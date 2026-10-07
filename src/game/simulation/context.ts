@@ -63,7 +63,7 @@ export function computeModifiers(s: GameState, L: SiteLayout): Modifiers {
 }
 
 export function makeContext(s: GameState, fx: SimEffect[], dt: number): SimContext {
-  const L = getLayout(s.upgrades);
+  const L = getLayout(s);
   return { s, L, fx, dt, mods: computeModifiers(s, L) };
 }
 

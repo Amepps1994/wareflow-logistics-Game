@@ -72,11 +72,3 @@ export const LEVELS: LevelDef[] = [
 export function levelDef(level: number): LevelDef {
   return LEVELS[Math.max(0, Math.min(LEVELS.length - 1, level - 1))]!;
 }
-
-/** Network sites shown in the site selector. Southfield is the playable site. */
-export const NETWORK_SITES = [
-  { id: 'southfield', code: 'WH-01', name: 'Southfield Distribution Center', unlockLevel: 1, playable: true, address: '2200 Southfield Ave' },
-  { id: 'riverside', code: 'WH-02', name: 'Riverside Hub', unlockLevel: 2, playable: false, address: '12 Riverside Dr' },
-  { id: 'eastport', code: 'WH-03', name: 'Eastport Cold Chain', unlockLevel: 3, playable: false, address: '7 Harbor Way' },
-  { id: 'regional', code: 'WH-04', name: 'Regional Distribution Center', unlockLevel: 4, playable: false, address: '480 Interstate Blvd' },
-];

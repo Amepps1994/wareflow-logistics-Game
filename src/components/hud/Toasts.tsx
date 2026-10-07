@@ -3,6 +3,9 @@ import { useUiStore, type Toast } from '../../stores/uiStore';
 import { cx } from '../ui/primitives';
 import { IconCircleAlert, IconCircleCheck, IconInfo, IconTriangleAlert, IconX } from '../ui/icons';
 import { selectAndFocus } from './actions';
+import { useGameStore } from '../../stores/gameStore';
+import { goToSite } from '../ui/TopBar';
+import { isSiteId, siteDef, type SiteId } from '../../game/config/sites';
 import s from './Toasts.module.css';
 
 const ICON = { info: IconInfo, success: IconCircleCheck, warning: IconTriangleAlert, critical: IconCircleAlert } as const;
@@ -34,16 +37,19 @@ function ToastItem({ toast }: { toast: Toast }) {
       <div className={s.text}>
         <strong>{toast.title}</strong>
         {toast.body ? <span>{toast.body}</span> : null}
-        {toast.entity ? (
+        {toast.entity || toast.siteId ? (
           <button
             type="button"
             className={s.view}
             onClick={() => {
-              selectAndFocus(toast.entity!);
+              const net = useGameStore.getState().network;
+              const elsewhere = toast.siteId && isSiteId(toast.siteId) && toast.siteId !== net.activeId && net.sites.has(toast.siteId);
+              if (elsewhere) goToSite(toast.siteId as SiteId, () => toast.entity && selectAndFocus(toast.entity));
+              else if (toast.entity) selectAndFocus(toast.entity);
               useUiStore.getState().dismissToast(toast.id);
             }}
           >
-            Show me
+            {toast.siteId ? `Go to ${siteDef(toast.siteId).short}` : 'Show me'}
           </button>
         ) : null}
       </div>

@@ -20,7 +20,9 @@ import { startTask } from '../systems/taskSystem';
 import { refreshActiveSkus, TUTORIAL_TRUCK } from '../systems/progressionSystem';
 import { nextRandom } from './rng';
 import { product } from '../../data/products';
-import { computeInventory } from './helpers';
+import { computeInventory, slotAccepts, spend } from './helpers';
+import { siteDef, type SiteId } from '../config/sites';
+import { scheduleInbound, scheduleOutbound } from '../systems/scheduleSystem';
 
 export interface NewGameOptions {
   tutorial: boolean;
@@ -29,7 +31,8 @@ export interface NewGameOptions {
 
 const min = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
 
-export function emptyState(seed: number): GameState {
+export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameState {
+  const site = siteDef(siteId);
   return {
     schema: SAVE.version,
     seed,
@@ -37,8 +40,8 @@ export function emptyState(seed: number): GameState {
     time: 0,
     tick: 0,
     day: 1,
-    siteId: 'southfield',
-    siteName: 'Southfield Distribution Center',
+    siteId: site.id,
+    siteName: site.name,
     docks: {},
     trucks: {},
     forklifts: {},
@@ -89,7 +92,7 @@ export function emptyState(seed: number): GameState {
     events: [],
     notifications: [],
     scheduler: { nextInboundAt: min(16), nextOutboundAt: min(22), nextEventAt: EVENTS.firstAfter, lastEventKinds: [], surge: 0 },
-    counters: { truck: 2490, shipment: 78466, pallet: 1000, task: 0, event: 0, notification: 0, lot: 870 },
+    counters: { ...site.counters, task: 0, event: 0, notification: 0 },
     tutorial: { active: false, step: 0, done: false },
     settings: { autopilot: true, taskPolicy: 'balanced', chargeThreshold: 20 },
     activeSkus: [],
@@ -102,7 +105,7 @@ export function emptyState(seed: number): GameState {
 
 /** Make sure every dock, slot and charger in the current layout has state. */
 export function syncLayoutState(s: GameState): SiteLayout {
-  const L = getLayout(s.upgrades);
+  const L = getLayout(s);
   for (const id of Object.keys(L.slots)) s.slots[id] ??= { palletId: null, reservedBy: null };
   for (const d of L.docks) {
     s.docks[d.id] ??= {
@@ -124,22 +127,27 @@ export function syncLayoutState(s: GameState): SiteLayout {
   return L;
 }
 
-/** Spread starting stock over the racks (low levels first, deterministic). */
+/**
+ * Spread starting stock over the racks: general racks in a shuffled order
+ * that favours low levels, then the cold room and hazard cage, each pallet in
+ * the first free slot that accepts its product (deterministic per seed).
+ */
 function seedStock(s: GameState, L: SiteLayout, stock: Record<string, number>): void {
-  const slots = L.rackSlotIds.filter((id) => L.slots[id]!.zone === 'general');
-  const order = slots
+  const general = L.rackSlotIds.filter((id) => L.slots[id]!.zone === 'general');
+  const order = general
     .map((id) => ({ id, k: nextRandom(s) + L.slots[id]!.level * 0.55 }))
     .sort((a, b) => a.k - b.k)
     .map((x) => x.id);
-  let i = 0;
+  const pool = [...order, ...L.rackSlotIds.filter((id) => L.slots[id]!.zone !== 'general')];
   for (const [sku, units] of Object.entries(stock)) {
     let left = units;
     const per = product(sku).unitsPerPallet;
-    while (left > 0 && i < order.length) {
+    for (const slotId of pool) {
+      if (left <= 0) break;
+      if (s.slots[slotId]!.palletId || !slotAccepts(L.slots[slotId]!, sku)) continue;
       const u = Math.min(per, left);
-      const slotId = order[i++]!;
       const p = createPallet(s, sku, { kind: 'slot', slotId }, u);
-      p.receivedAt = -min(60 * 24 * nextRandom(s));
+      p.receivedAt = s.time - min(60 * 24 * nextRandom(s));
       s.slots[slotId]!.palletId = p.id;
       left -= u;
     }
@@ -447,6 +455,79 @@ export function createInitialState(opts: NewGameOptions): GameState {
     severity: 'info',
     title: 'Shift started',
     body: `${s.siteName}: 3 docks, 2 forklifts, ${s.metrics.stockAtDayStart.toLocaleString('en-US')} units in stock.`,
+    entity: null,
+    read: false,
+  });
+  return s;
+}
+
+export interface SiteOpening {
+  seed: number;
+  /** Network clock: a new site starts in step with the others. */
+  time: number;
+  tick: number;
+  day: number;
+  cash: number;
+  reputation: number;
+  progress: GameState['progress'];
+  /** Operating preferences carried over from the site the player is running. */
+  settings?: Partial<GameState['settings']>;
+}
+
+/**
+ * A newly opened site (Riverside, Eastport, Regional): its fixtures, fleet and
+ * stock from the site catalogue, the first contracts already booked so the
+ * yard comes alive within minutes, and the opening cost on its ledger.
+ */
+export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
+  const site = siteDef(siteId);
+  const s = emptyState(o.seed, siteId);
+  s.time = o.time;
+  s.tick = o.tick;
+  s.day = o.day;
+  s.progress = o.progress;
+  s.reputation = o.reputation;
+  s.economy.cash = o.cash;
+  s.settings = { ...s.settings, autopilot: true, ...o.settings };
+  s.scheduler.nextInboundAt = o.time + min(18);
+  s.scheduler.nextOutboundAt = o.time + min(24);
+  s.scheduler.nextEventAt = o.time + EVENTS.firstAfter;
+  s.lastCapacityAlert = o.time - 1000;
+  s.lastQueueAlert = o.time - 1000;
+  s.metrics.lastSampleAt = o.time;
+  const L = syncLayoutState(s);
+  s.lowStockAlerted = [];
+  const ctx = makeContext(s, [], TICK);
+
+  seedStock(s, L, site.stock);
+
+  // forklifts parked along the cross aisle, charged and ready
+  for (let i = 0; i < site.forklifts; i++) {
+    const spot = L.parkSpots[i % L.parkSpots.length]!;
+    const f = createForklift(s, i + 1, spot.x, spot.z, HEADINGS.north);
+    f.parked = Math.abs(INTERIOR.crossZ - spot.z);
+    f.parkedAt = `P:${spot.x}`;
+    f.battery = 78 + Math.round(nextRandom(s) * 20);
+    f.homeZone = i % 2 === 0 ? 'Docks 1–3' : 'Docks 3–5';
+    f.idleSince = o.time;
+  }
+
+  // first contracts: a delivery due shortly and an order to pick
+  scheduleInbound(ctx, { etaMinutes: 4 });
+  scheduleOutbound(ctx, { etaMinutes: 10 });
+
+  if (site.openCost > 0) spend(ctx, site.openCost, `Opened ${site.short}`, 'purchase');
+  s.metrics.stockAtDayStart = Object.values(s.pallets)
+    .filter((p) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack')
+    .reduce((a, p) => a + p.recordedUnits, 0);
+  const inv0 = computeInventory(s, L);
+  for (const sku of s.activeSkus) if ((inv0[sku]?.quantity ?? 0) < product(sku).reorderThreshold) s.lowStockAlerted.push(sku);
+  s.notifications.unshift({
+    id: 'N-0',
+    t: o.time,
+    severity: 'success',
+    title: `${site.name} is open`,
+    body: `${L.docks.length} docks, ${site.forklifts} forklifts, ${s.metrics.stockAtDayStart.toLocaleString('en-US')} units in stock. The yard autopilot is on.`,
     entity: null,
     read: false,
   });

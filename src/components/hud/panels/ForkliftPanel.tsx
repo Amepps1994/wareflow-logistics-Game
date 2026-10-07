@@ -16,7 +16,7 @@ export function ForkliftPanel({ id }: { id: string }) {
   const v = useSim((st) => {
     const f = st.forklifts[id];
     if (!f) return null;
-    const L = getLayout(st.upgrades);
+    const L = getLayout(st);
     const task = f.taskId ? st.tasks[f.taskId] : undefined;
     const carried = f.carried ? st.pallets[f.carried] : undefined;
     const taskPallet = task?.palletId ? st.pallets[task.palletId] : undefined;

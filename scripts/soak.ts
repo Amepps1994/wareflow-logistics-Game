@@ -49,7 +49,7 @@ for (let i = 0; i < minutes * 60 * 30; i++) {
   }
   if (s().time - lastReport >= 120) {
     lastReport = s().time;
-    const L = getLayout(s().upgrades);
+    const L = getLayout(s());
     const trucks = Object.values(s().trucks).filter((t) => t.spawned);
     const by: Record<string, number> = {};
     for (const t of trucks) by[t.status] = (by[t.status] ?? 0) + 1;

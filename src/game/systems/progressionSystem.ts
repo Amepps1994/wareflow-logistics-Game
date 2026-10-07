@@ -7,9 +7,11 @@ import { PRODUCTS } from '../../data/products';
 import type { GameState } from '../../types/game';
 import type { SimContext } from '../simulation/context';
 import { notify } from '../simulation/helpers';
+import { effectiveFixtures } from '../config/sites';
 
 export function activeSkusFor(s: GameState): string[] {
-  return PRODUCTS.filter((p) => p.unlockLevel <= s.progress.level && (p.storage !== 'cold' || (s.upgrades.coldRoom ?? 0) > 0)).map((p) => p.sku);
+  const cold = effectiveFixtures(s.siteId, s.upgrades).coldRoom;
+  return PRODUCTS.filter((p) => p.unlockLevel <= s.progress.level && (p.storage !== 'cold' || cold)).map((p) => p.sku);
 }
 
 /**

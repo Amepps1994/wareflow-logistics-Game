@@ -2,7 +2,8 @@ import { useSim, rowsEqual } from '../../../hooks/useSim';
 import { useUiStore } from '../../../stores/uiStore';
 import { runCommand } from '../../../stores/gameStore';
 import { warehouseSummary, inventoryRows, forkliftRows, bottlenecks } from '../../../game/ui-model/views';
-import { NETWORK_SITES, levelDef } from '../../../game/config/levels';
+import { levelDef } from '../../../game/config/levels';
+import { siteDef } from '../../../game/config/sites';
 import { ECONOMY } from '../../../game/config/balance';
 import { fmtInt } from '../../../utils/format';
 import { AnimatedNumber, Chip, IconTile, Progress, Section, cx } from '../../ui/primitives';
@@ -10,22 +11,21 @@ import { IconWarehouse, IconCircleAlert, IconTriangleAlert, IconInfo, IconForkli
 import { BatteryMeter, ProductSwatch, panelStyles as s } from './common';
 import { selectAndFocus } from '../actions';
 
-const SITE = NETWORK_SITES[0]!;
-
 /** Warehouse summary shown when nothing is selected (and for the warehouse itself). */
 export function OverviewPanel() {
   const w = useSim(warehouseSummary);
   const level = useSim((st) => st.progress.level);
+  const site = siteDef(useSim((st) => st.siteId));
   const lvl = levelDef(level);
   return (
     <div className={s.view}>
       <header className={s.head} style={{ gridTemplateColumns: 'auto 1fr' }}>
         <IconTile icon={IconWarehouse} tone="info" size="lg" />
         <div className={s.headText}>
-          <span className={s.eyebrow}>Distribution center · {SITE.code}</span>
-          <h2 className={s.title}>{SITE.name}</h2>
+          <span className={s.eyebrow}>Distribution center · {site.code}</span>
+          <h2 className={s.title}>{site.name}</h2>
           <span className={s.subtitle}>
-            {SITE.address} · Level {level} {lvl.name}
+            {site.address} · Network level {level} {lvl.name}
           </span>
         </div>
       </header>

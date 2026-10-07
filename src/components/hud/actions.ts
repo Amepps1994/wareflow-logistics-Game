@@ -280,7 +280,7 @@ export function forkliftsForPallet(s: GameState, L: SiteLayout, p: Pallet): { f:
 }
 
 export function palletPickActions(s: GameState, p: Pallet): Action[] {
-  const L = getLayout(s.upgrades);
+  const L = getLayout(s);
   if (p.loc.kind === 'forklift') return [];
   return forkliftsForPallet(s, L, p)
     .slice(0, 3)
@@ -455,7 +455,7 @@ function ownActions(s: GameState, ref: EntityRef): Action[] {
 /** Build the context menu for a right-click at `screen` on `target`. */
 export function buildContextMenu(target: PickTarget, screen: { x: number; y: number }): { title: string; subtitle?: string; items: MenuItem[] } | null {
   const s = state();
-  const L = getLayout(s.upgrades);
+  const L = getLayout(s);
   lastMenuPoint = screen;
   const sel = ui().selection;
   const ref = target.entity;

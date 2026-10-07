@@ -40,6 +40,7 @@ import {
 import { truckProgress } from '../systems/truckSystem';
 import { sampleAt } from '../../utils/math';
 import { isSet } from '../../utils/format';
+import { siteDef } from '../config/sites';
 import { product } from '../../data/products';
 
 export interface PickResult {
@@ -96,6 +97,8 @@ export class WorldRenderer {
   private resizeObs: ResizeObserver;
   private time = 0;
   private ready = false;
+  private scenery: THREE.Group | null = null;
+  private sceneryFor = '';
   onContext: ContextHandler | null = null;
 
   constructor(private container: HTMLElement) {
@@ -141,7 +144,7 @@ export class WorldRenderer {
   async init(): Promise<void> {
     await waitForFonts(1400);
     if (this.disposed) return;
-    this.scene.add(buildStaticWorld());
+    this.setScenery(useGameStore.getState().sim.state.siteId);
     this.ready = true;
     if (import.meta.env.DEV) this.exposeDebug();
     this.last = performance.now();
@@ -156,6 +159,27 @@ export class WorldRenderer {
     this.renderer.dispose();
     this.renderer.domElement.remove();
     if (instance === this) instance = null;
+  }
+
+  /** Swap the surroundings when the site on screen changes. */
+  private setScenery(siteId: string): void {
+    if (siteId === this.sceneryFor && this.scenery) return;
+    if (this.scenery) {
+      this.scene.remove(this.scenery);
+      this.scenery.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.geometry.dispose();
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) {
+            (m as THREE.MeshBasicMaterial).map?.dispose();
+            m.dispose();
+          }
+        }
+      });
+    }
+    this.scenery = buildStaticWorld(siteId);
+    this.sceneryFor = siteId;
+    this.scene.add(this.scenery);
   }
 
   private resize(): void {
@@ -323,14 +347,14 @@ export class WorldRenderer {
 
   focusEntity(ref: EntityRef, follow = false, zoom?: number): void {
     const s = useGameStore.getState().sim.state;
-    const L = getLayout(s.upgrades);
+    const L = getLayout(s);
     const p = entityWorldPos(s, L, ref);
     if (!p) return;
     this.rig.focus(p.x, p.z, Math.max(this.rig.desiredZoom, zoom ?? 1.6));
     if (follow && (ref.kind === 'truck' || ref.kind === 'forklift')) {
       this.rig.follow = () => {
         const st = useGameStore.getState().sim.state;
-        const q = entityWorldPos(st, getLayout(st.upgrades), ref);
+        const q = entityWorldPos(st, getLayout(st), ref);
         return q ? new THREE.Vector3(q.x, 0, q.z) : null;
       };
     } else this.rig.follow = null;
@@ -346,7 +370,7 @@ export class WorldRenderer {
       renderer: this,
       game: useGameStore,
       ui: useUiStore,
-      layout: () => getLayout(useGameStore.getState().sim.state.upgrades),
+      layout: () => getLayout(useGameStore.getState().sim.state),
     };
   }
 
@@ -364,13 +388,14 @@ export class WorldRenderer {
       this.session = store.session;
       this.vehicles.clear();
       this.labels.clear();
+      if (this.ready) this.setScenery(sim.state.siteId);
     }
     let ticks = 0;
-    if (store.started) ticks = sim.advance(rawDt);
+    if (store.started) ticks = store.network.advance(rawDt);
     else this.rig.desiredYaw += dt * 0.035;
     const s = sim.state;
-    const L = getLayout(s.upgrades);
-    this.processEffects(sim.drainEffects());
+    const L = getLayout(s);
+    this.processEffects(store.network.drainEffects());
 
     // camera requests & settings
     const req = ui.camera;
@@ -402,8 +427,8 @@ export class WorldRenderer {
     }
     const wantInterior = isInterior(s, L, ui.selection) || (s.tutorial.active && s.tutorial.step === 3);
     const cut = mode === 'on' ? 1 : mode === 'off' ? 0 : this.cutAuto || wantInterior ? 1 : 0;
-    this.warehouse.setSorter((s.upgrades.automatedSorting ?? 0) > 0, L);
-    this.warehouse.sync(L);
+    this.warehouse.setSorter((s.upgrades.automatedSorting ?? 0) > 0, L, s.siteId);
+    this.warehouse.sync(L, s.siteId);
     this.picks.sync(L);
     this.warehouse.update(dt, s, this.rig.camDir, cut);
 
@@ -455,7 +480,7 @@ export class WorldRenderer {
     audio.setEnabled(settings.sound);
     audio.setVolume(settings.volume);
     for (const e of fx) {
-      if (e.type === 'toast') ui.pushToast({ severity: e.severity, title: e.title, body: e.body, entity: e.entity ?? null });
+      if (e.type === 'toast') ui.pushToast({ severity: e.severity, title: e.title, body: e.body, entity: e.entity ?? null, siteId: e.siteId ?? null });
       else if (e.type === 'float') this.labels.addFloat(e.x, e.y, e.z, e.text, e.tone);
       else if (e.type === 'sound') audio.play(e.id, e.x !== undefined ? { x: e.x, z: e.z } : undefined);
     }
@@ -725,7 +750,7 @@ export class WorldRenderer {
           return c ? { key: `ch:${ref.id}`, title: `Charger ${ref.id}`, sub: st?.forkliftId ? `${st.forkliftId} charging` : 'Free', tone, pos: new THREE.Vector3(c.x + 1.4, FLOOR_Y + 2.2, c.z), compact } : null;
         }
         case 'warehouse':
-          return { key: 'wh', title: s.siteName, sub: 'Warehouse WH-01', tone, pos: new THREE.Vector3(-16, BUILDING.height + 2.5, -30), compact };
+          return { key: 'wh', title: s.siteName, sub: `Warehouse ${siteDef(s.siteId).code}`, tone, pos: new THREE.Vector3(-16, BUILDING.height + 2.5, -30), compact };
         case 'gate':
           return { key: 'gate', title: 'Site gate', sub: s.gate.entryTruck ? `${s.gate.entryTruck} at barrier` : 'Clear', tone, pos: new THREE.Vector3(LANES.spine.x, 4, LANES.gateZ), compact };
         default:

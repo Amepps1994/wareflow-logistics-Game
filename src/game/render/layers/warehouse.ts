@@ -21,6 +21,7 @@ import {
   type SiteLayout,
 } from '../../layout/siteLayout';
 import { dockPlate, doorSlats, floorNumber, wallSign } from '../textures';
+import { siteDef, type SiteDef } from '../../config/sites';
 
 type Side = 'N' | 'S' | 'E' | 'W';
 const NORMALS: Record<Side, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
@@ -46,6 +47,7 @@ interface DoorParts {
 export class WarehouseLayer {
   readonly group = new THREE.Group();
   private signature = '';
+  private site: SiteDef = siteDef('southfield');
   private walls: WallSide[] = [];
   private roof = new THREE.Group();
   private roofMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: false });
@@ -61,9 +63,12 @@ export class WarehouseLayer {
   }
 
   /** Rebuild if the layout (docks, racks, rooms) changed. */
-  sync(L: SiteLayout): void {
-    if (L.signature === this.signature) return;
-    this.signature = L.signature;
+  /** Rebuild when the layout or the site (its signs) changes. */
+  sync(L: SiteLayout, siteId: string): void {
+    const key = `${siteId}:${L.signature}`;
+    if (key === this.signature) return;
+    this.signature = key;
+    this.site = siteDef(siteId);
     this.dispose();
     this.build(L);
   }
@@ -72,6 +77,12 @@ export class WarehouseLayer {
     this.group.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose();
+        // signs, plates and lights get their own basic materials per build
+        const m = o.material;
+        if (m instanceof THREE.MeshBasicMaterial) {
+          m.map?.dispose();
+          m.dispose();
+        }
       }
     });
     this.group.clear();
@@ -370,10 +381,10 @@ export class WarehouseLayer {
         this.doors.push({ dockId: dk.id, door, light, lightMat, open: 0 });
       }
       // wall signs
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', 'WH-01 · Southfield DC'), transparent: true }));
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', `${this.site.code} · ${this.site.short}`), transparent: true }));
       sign.position.set(-0.75, FLOOR_Y + DOOR_HEIGHT - 0.4, zW + T / 2 + 0.02);
       south.details.add(sign);
-      const sign2 = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', 'Southfield Distribution Center'), transparent: true }));
+      const sign2 = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', this.site.name), transparent: true }));
       sign2.position.set(x1 + T / 2 + 0.02, H - 2.2, -27);
       sign2.rotation.y = Math.PI / 2;
       east.details.add(sign2);
@@ -414,11 +425,11 @@ export class WarehouseLayer {
   private sorter = false;
 
   /** Upgrades that only change decoration. */
-  setSorter(on: boolean, L: SiteLayout): void {
+  setSorter(on: boolean, L: SiteLayout, siteId: string): void {
     if (on === this.sorter) return;
     this.sorter = on;
     this.signature = '';
-    this.sync(L);
+    this.sync(L, siteId);
   }
 
   /**

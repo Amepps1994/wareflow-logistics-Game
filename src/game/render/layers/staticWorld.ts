@@ -1,6 +1,8 @@
 /**
  * Static scenery: ground, public road, yard paving and paint, fence, gate
- * house, office, trees, light poles, containers and the surrounding city.
+ * house, office, trees, light poles and props, plus surroundings that depend
+ * on the site: city blocks (Southfield), a river quay (Riverside), a container
+ * harbour (Eastport) or an interstate with a trailer park (Regional).
  * Everything is merged into a handful of vertex-coloured meshes.
  */
 import * as THREE from 'three';
@@ -8,6 +10,7 @@ import { GeoBuilder, mesh } from '../geo';
 import { P } from '../palette';
 import { APRON, BUILDING, DOCK_XS, GATE_OPENING, LANES, SITE, STALL_XS, STALL_Z } from '../../layout/siteLayout';
 import { arrowTexture, floorNumber } from '../textures';
+import { siteDef, type Scenery } from '../../config/sites';
 
 function shade(hex: string, f: number): string {
   const c = new THREE.Color(hex);
@@ -23,9 +26,10 @@ function rng(seed: number) {
   };
 }
 
-export function buildStaticWorld(): THREE.Group {
+export function buildStaticWorld(siteId: string): THREE.Group {
+  const scenery: Scenery = siteDef(siteId).scenery;
   const root = new THREE.Group();
-  root.name = 'static-world';
+  root.name = `static-world:${siteId}`;
 
   // --- ground & paving (receive shadows only) ------------------------------------
   const g = new GeoBuilder();
@@ -201,12 +205,32 @@ export function buildStaticWorld(): THREE.Group {
       b.box(0.08, 2.4, 2.48, x + Math.cos(rotY) * off, y + 1.3, z - Math.sin(rotY) * off, shade(color, 0.82), { ry: rotY, ao: 0.9 });
     }
   };
-  container(22, -44, 0, P.container1);
-  container(22, -41.3, 0, P.container2);
-  container(22, -44, 2.62, P.container3);
-  container(30, -46, 0, P.container2);
-  container(30, -43.3, 0, P.container1);
-  container(38, -38, 0, P.container3, Math.PI / 2);
+  if (scenery === 'harbour') {
+    // reefer containers on power points
+    for (let k = 0; k < 4; k++) {
+      container(22 + (k % 2) * 8, -45 + Math.floor(k / 2) * 2.7, 0, P.trailerWhite);
+      b.box(0.9, 1.4, 0.5, 22 + (k % 2) * 8 + 3.3, 1.3, -45 + Math.floor(k / 2) * 2.7, '#5b7fd6');
+    }
+    container(22, -45, 2.62, P.trailerWhite);
+    for (const z of [-46, -42]) b.block(0.35, 1.2, 0.35, 36, 0, z, '#9aa5b7');
+  } else if (scenery === 'interstate') {
+    // drop trailers waiting for pickup
+    for (let k = 0; k < 3; k++) {
+      const tz = -46 + k * 3.4;
+      b.block(12.5, 3.0, 2.5, 30, 1.1, tz, P.trailerWhite, { ao: 0.86 });
+      b.box(12.6, 0.35, 2.55, 30, 3.0, tz, k === 1 ? P.hullRed : P.craneBlue);
+      for (const x of [25.4, 26.6]) b.cyl(0.5, 0.5, 2.6, 10, x, 0.5, tz, P.tyre, { rx: Math.PI / 2 });
+      b.block(0.15, 1.1, 0.15, 35.4, 0, tz - 0.9, '#8e98ab');
+      b.block(0.15, 1.1, 0.15, 35.4, 0, tz + 0.9, '#8e98ab');
+    }
+  } else {
+    container(22, -44, 0, P.container1);
+    container(22, -41.3, 0, P.container2);
+    container(22, -44, 2.62, P.container3);
+    container(30, -46, 0, P.container2);
+    container(30, -43.3, 0, P.container1);
+    container(38, -38, 0, P.container3, Math.PI / 2);
+  }
   // outdoor pallet stacks near the building
   for (const [x, z] of [
     [18.5, -18],
@@ -277,10 +301,162 @@ export function buildStaticWorld(): THREE.Group {
     if (r2() > 0.4) block(x + 8, 112 + r2() * 10, 12, 12, 5 + r2() * 10);
   }
   for (let z = -140; z <= 30; z += 30) {
-    block(-100 - r2() * 10, z, 16, 18, 5 + r2() * 12);
-    block(90 + r2() * 10, z + 8, 16, 16, 5 + r2() * 12);
+    const clear = scenery === 'city' || z > SITE.z0 - 12; // water and highway lie to the north elsewhere
+    if (clear) block(-100 - r2() * 10, z, 16, 18, 5 + r2() * 12);
+    if (scenery !== 'harbour' && scenery !== 'interstate') block(90 + r2() * 10, z + 8, 16, 16, 5 + r2() * 12);
   }
-  for (let x = -60; x <= 60; x += 34) block(x, -100 - r2() * 8, 18, 14, 6 + r2() * 10);
+  if (scenery === 'city') for (let x = -60; x <= 60; x += 34) block(x, -100 - r2() * 8, 18, 14, 6 + r2() * 10);
+  root.add(mesh(b.build()));
+  if (scenery === 'river') root.add(buildRiver());
+  else if (scenery === 'harbour') root.add(buildHarbour());
+  else if (scenery === 'interstate') root.add(buildInterstate());
+  return root;
+}
+
+// ---------------------------------------------------------------------------
+// Site surroundings
+// ---------------------------------------------------------------------------
+
+const BANK_Z = SITE.z0 - 9;
+
+/** Water to the north of the site with a paved quay along its edge. */
+function waterfront(g: GeoBuilder, b: GeoBuilder, farZ: number): void {
+  g.flat(900, BANK_Z - farZ, 0, 0.015, (BANK_Z + farZ) / 2, P.water);
+  g.flat(900, (BANK_Z - farZ) * 0.45, 0, 0.018, farZ + (BANK_Z - farZ) * 0.22, P.waterDeep);
+  g.flat(900, 4.2, 0, 0.03, BANK_Z + 2.1, P.quay);
+  b.block(900, 0.5, 0.6, 0, -0.2, BANK_Z, P.quayEdge);
+  for (let x = -150; x <= 150; x += 12) b.cyl(0.22, 0.28, 0.6, 8, x, 0.3, BANK_Z + 0.7, '#3a414f');
+}
+
+function containerStack(b: GeoBuilder, x: number, z: number, rows: number, cols: number, tiers: number, seed: number, rotY = 0): void {
+  const r = rng(seed);
+  const colors = [P.container1, P.container2, P.container3, P.hullRed, '#f0a020', P.trailerWhite];
+  for (let i = 0; i < rows; i++)
+    for (let j = 0; j < cols; j++) {
+      const h = 1 + Math.floor(r() * tiers);
+      for (let t = 0; t < h; t++) {
+        const cx = x + (rotY ? i * 2.6 : j * 6.4);
+        const cz = z + (rotY ? j * 6.4 : i * 2.6);
+        b.block(rotY ? 2.44 : 6.1, 2.55, rotY ? 6.1 : 2.44, cx, t * 2.6, cz, colors[Math.floor(r() * colors.length)]!, { ao: 0.85 });
+      }
+    }
+}
+
+function ship(b: GeoBuilder, x: number, z: number, len: number): void {
+  b.block(len, 4.2, 13, x, -1.8, z, P.hull, { ao: 0.8 });
+  b.block(len, 0.6, 13.2, x, 1.8, z, P.hullRed);
+  b.block(len * 0.92, 0.2, 12, x, 2.4, z, '#9aa5b7');
+  // bridge at the stern
+  b.block(7, 9, 11, x + len / 2 - 6, 2.4, z, P.craneWhite, { ao: 0.84 });
+  b.box(7.1, 1.1, 11.1, x + len / 2 - 6, 9.6, z, P.windowDark);
+  b.block(1.4, 4, 1.4, x + len / 2 - 8, 11.4, z, P.hullRed);
+  containerStack(b, x - len / 2 + 6, z - 4.8, 4, Math.floor((len - 22) / 6.4), 3, 11);
+}
+
+function gantryCrane(b: GeoBuilder, x: number, z: number): void {
+  const legH = 24;
+  for (const dx of [-5, 5]) for (const dz of [-8, 8]) b.block(0.9, legH, 0.9, x + dx, 0, z + dz, P.craneBlue);
+  for (const dz of [-8, 8]) b.box(11, 1.2, 1.2, x, legH - 4, z + dz, P.craneBlue);
+  b.box(1.4, 1.6, 54, x, legH + 0.8, z - 12, P.craneBlue);
+  b.box(1.1, 0.8, 52, x, legH + 2.2, z - 12, P.craneWhite);
+  b.block(2.6, 2.4, 3, x, legH - 3, z - 18, P.craneWhite, { ao: 0.9 });
+  b.box(0.1, 9, 0.1, x - 0.6, legH - 7, z - 24, '#3a414f');
+  b.box(0.1, 9, 0.1, x + 0.6, legH - 7, z - 24, '#3a414f');
+  b.block(6.1, 2.55, 2.44, x, legH - 14, z - 24, P.container2);
+}
+
+function buildRiver(): THREE.Group {
+  const root = new THREE.Group();
+  const g = new GeoBuilder();
+  const b = new GeoBuilder();
+  waterfront(g, b, -150);
+  g.flat(900, 3, 0, 0.02, -150, P.grass);
+  // far bank: park and low buildings
+  const r = rng(91);
+  for (let x = -160; x <= 160; x += 11) {
+    b.cyl(0.12, 0.16, 1.7, 6, x + r() * 4, 0.85, -156 - r() * 6, P.trunk);
+    b.sphere(1.3, x + r() * 4, 2.6, -156 - r() * 6, r() < 0.5 ? P.tree : P.treeDark, 10, 8);
+  }
+  for (let x = -150; x <= 150; x += 30) b.block(16, 4 + r() * 8, 12, x + r() * 6, 0, -172 - r() * 8, P.cityBlock, { ao: 0.86 });
+  // a river barge with containers tied up at the quay
+  b.block(46, 2.2, 10, -6, -1.2, BANK_Z - 9, P.hull, { ao: 0.8 });
+  b.block(46.2, 0.4, 10.2, -6, 0.9, BANK_Z - 9, P.hullRed);
+  b.block(6, 4, 8, 13, 1.0, BANK_Z - 9, P.craneWhite, { ao: 0.86 });
+  b.box(6.1, 1, 8.1, 13, 4.2, BANK_Z - 9, P.windowDark);
+  containerStack(b, -26, BANK_Z - 12.8, 3, 5, 2, 23);
+  // a road bridge to the west
+  b.block(14, 1.2, 120, -120, 6, -100, '#dfe5f0', { ao: 0.9 });
+  for (const z of [-70, -100, -130]) b.block(3, 6, 3, -120, 0, z, P.quayEdge);
+  b.box(0.3, 1, 120, -126.8, 7.7, -100, P.barrier);
+  b.box(0.3, 1, 120, -113.2, 7.7, -100, P.barrier);
+  root.add(mesh(g.build(), undefined, 'receive'));
+  root.add(mesh(b.build()));
+  return root;
+}
+
+function buildHarbour(): THREE.Group {
+  const root = new THREE.Group();
+  const g = new GeoBuilder();
+  const b = new GeoBuilder();
+  waterfront(g, b, -260);
+  // container terminal east of the site
+  g.flat(110, 120, 112, 0.012, -6, P.quay);
+  containerStack(b, 62, -40, 6, 4, 4, 51);
+  containerStack(b, 96, -40, 6, 4, 3, 52);
+  containerStack(b, 62, 0, 5, 4, 4, 53);
+  containerStack(b, 96, 0, 5, 4, 2, 54);
+  // ship alongside with two cranes working it
+  ship(b, 20, BANK_Z - 14, 120);
+  gantryCrane(b, -8, BANK_Z + 2);
+  gantryCrane(b, 40, BANK_Z + 2);
+  // breakwater and lighthouse far out
+  b.block(240, 1.6, 6, -40, -0.5, -235, P.quayEdge);
+  b.cyl(1.4, 1.8, 12, 12, 78, 6, -235, P.craneWhite);
+  b.cyl(1.0, 1.2, 2.2, 12, 78, 13.1, -235, P.hullRed);
+  root.add(mesh(g.build(), undefined, 'receive'));
+  root.add(mesh(b.build()));
+  return root;
+}
+
+function buildInterstate(): THREE.Group {
+  const root = new THREE.Group();
+  const g = new GeoBuilder();
+  const b = new GeoBuilder();
+  const z0 = SITE.z0 - 30;
+  // six-lane highway with a central barrier
+  g.flat(900, 36, 0, 0.02, z0 - 18, P.highway);
+  for (const k of [1, 2, 4, 5]) g.dashed(-450, z0 - k * 6, 450, z0 - k * 6, 0.18, 0.035, P.laneWhite, 4, 6);
+  g.line(-450, z0 - 0.6, 450, z0 - 0.6, 0.2, 0.035, P.laneWhite);
+  g.line(-450, z0 - 35.4, 450, z0 - 35.4, 0.2, 0.035, P.laneWhite);
+  b.block(900, 0.9, 0.6, 0, 0, z0 - 18, P.barrier);
+  // traffic
+  const r = rng(77);
+  for (let k = 0; k < 18; k++) {
+    const lane = [3, 9, 15, 21, 27, 33][k % 6]!;
+    const x = -220 + r() * 440;
+    if (k % 3 === 0) {
+      b.block(16, 3.2, 2.5, x, 0.9, z0 - lane, P.trailerWhite, { ao: 0.86 });
+      b.block(3.2, 2.8, 2.5, x + (lane < 18 ? 9.6 : -9.6), 0.4, z0 - lane, [P.craneBlue, P.hullRed, '#11a58c'][k % 3]!);
+    } else b.rbox(4.2, 1.3, 1.9, 0.3, x, 0.9, z0 - lane, ['#e14b3f', '#f4f6fb', '#2554e8', '#3a414f'][k % 4]!);
+  }
+  // overhead sign gantry
+  for (const z of [z0 + 1, z0 - 37]) b.block(0.6, 7.5, 0.6, -70, 0, z, '#aeb8ca');
+  b.box(0.8, 0.8, 39, -70, 7.4, z0 - 18, '#aeb8ca');
+  b.box(0.3, 2.6, 10, -70, 5.8, z0 - 9, '#1f7a4d');
+  b.box(0.3, 2.6, 10, -70, 5.8, z0 - 27, '#1f7a4d');
+  // trailer park east of the site
+  g.flat(70, 90, 90, 0.015, -4, P.apron);
+  for (let row = 0; row < 3; row++)
+    for (let k = 0; k < 9; k++) {
+      if (r() < 0.2) continue;
+      const x = 62 + row * 18;
+      const z = -42 + k * 3.6;
+      b.block(13, 3.0, 2.5, x, 1.1, z, P.trailerWhite, { ao: 0.86 });
+      b.box(13.1, 0.3, 2.55, x, 3.0, z, [P.craneBlue, P.hullRed, '#11a58c', '#f0a020'][Math.floor(r() * 4)]!);
+      b.block(0.15, 1.1, 0.15, x - 5.5, 0, z, '#8e98ab');
+    }
+  for (let k = 0; k <= 9; k++) g.line(55, -44 + k * 3.6, 105, -44 + k * 3.6, 0.1, 0.03, P.laneWhite);
+  root.add(mesh(g.build(), undefined, 'receive'));
   root.add(mesh(b.build()));
   return root;
 }

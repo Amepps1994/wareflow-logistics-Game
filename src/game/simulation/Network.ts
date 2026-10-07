@@ -1,0 +1,211 @@
+/**
+ * Network — every open site, simulated together.
+ *
+ * Each site is its own `Simulation` (its own trucks, forklifts, stock and
+ * clock-driven systems). The network steps all of them in lockstep with the
+ * same fixed tick, so the site on screen and the ones in the background share
+ * one clock and one game speed.
+ *
+ * The company is shared: cash and reputation are handed from site to site
+ * like a baton during a tick (each site starts its tick with the value the
+ * previous one ended with), then copied to every site; all sites hold the same
+ * `progress` object. Anything that changed a site's cash or reputation between
+ * ticks (a command, an event decision) is folded into the company total first,
+ * so no site's change is lost when the baton passes. Only the site on screen sends sounds and effects to the
+ * UI; serious problems at the others are forwarded as alerts naming the site.
+ */
+import type { GameState, Progress, SimEffect } from '../../types/game';
+import { MAX_FRAME_DT, MAX_TICKS_PER_FRAME, TICK } from '../config/balance';
+import { SITES, isSiteId, siteDef, type SiteId } from '../config/sites';
+import { Simulation, type GameSpeed } from './Simulation';
+import { createSiteState } from './createInitialState';
+
+export interface NetworkResult {
+  ok: boolean;
+  message: string;
+}
+
+/** Minimum sim seconds between forwarded warnings from the same background site. */
+const ALERT_GAP = 90;
+
+export class Network {
+  readonly sites = new Map<SiteId, Simulation>();
+  activeId: SiteId;
+  speed: GameSpeed = 1;
+  /** Interpolation factor between the last two ticks (all sites tick together). */
+  alpha = 1;
+  /** Shared progress record (the same object sits in every site's state). */
+  progress: Progress;
+  private acc = 0;
+  private lastAlert = new Map<SiteId, number>();
+  /** Company cash and reputation as last copied to every site. */
+  private cash = 0;
+  private rep = 0;
+
+  constructor(states: GameState[], activeId?: string) {
+    if (!states.length) throw new Error('A network needs at least one site.');
+    for (const st of states) {
+      const id = isSiteId(st.siteId) ? st.siteId : 'southfield';
+      st.siteId = id;
+      this.sites.set(id, new Simulation(st));
+    }
+    this.activeId = isSiteId(activeId) && this.sites.has(activeId) ? activeId : (this.order()[0] ?? 'southfield');
+    // one progress record for the company: the most advanced of the saved copies
+    const best = states.reduce((a, b) => (b.progress.xp > a.progress.xp ? b : a));
+    this.progress = { ...best.progress, level: Math.max(...states.map((x) => x.progress.level)) };
+    for (const st of states) st.progress = this.progress;
+    this.spread(this.active.state);
+  }
+
+  /** Open sites in network order (WH-01 first). */
+  order(): SiteId[] {
+    return SITES.map((s) => s.id).filter((id) => this.sites.has(id));
+  }
+
+  get active(): Simulation {
+    return this.sites.get(this.activeId)!;
+  }
+
+  get states(): GameState[] {
+    return this.order().map((id) => this.sites.get(id)!.state);
+  }
+
+  get gameOver(): boolean {
+    for (const sim of this.sites.values()) if (sim.state.gameOver) return true;
+    return false;
+  }
+
+  /** Copy the company values from one site's state to every other site. */
+  spread(from: GameState): void {
+    for (const sim of this.sites.values()) {
+      const s = sim.state;
+      s.progress = this.progress;
+      if (s === from) continue;
+      s.economy.cash = from.economy.cash;
+      s.reputation = from.reputation;
+      if (from.gameOver) s.gameOver = true;
+    }
+    this.cash = from.economy.cash;
+    this.rep = from.reputation;
+  }
+
+  /**
+   * Fold changes made at any site since the last spread into one company
+   * total (two sites each earning $100 between ticks is $200, not $100).
+   */
+  private settle(): void {
+    let cash = this.cash;
+    let rep = this.rep;
+    for (const sim of this.sites.values()) {
+      cash += sim.state.economy.cash - this.cash;
+      rep += sim.state.reputation - this.rep;
+    }
+    rep = Math.max(0, Math.min(100, rep));
+    for (const sim of this.sites.values()) {
+      sim.state.economy.cash = cash;
+      sim.state.reputation = rep;
+    }
+    this.cash = cash;
+    this.rep = rep;
+  }
+
+  /** Advance by a real-time delta (seconds); returns the number of ticks run. */
+  advance(realDt: number): number {
+    const dt = Math.min(Math.max(realDt, 0), MAX_FRAME_DT);
+    if (this.speed === 0 || this.gameOver) {
+      this.setAlpha(1);
+      return 0;
+    }
+    this.acc += dt * this.speed;
+    let n = 0;
+    while (this.acc >= TICK && n < MAX_TICKS_PER_FRAME) {
+      this.tick();
+      this.acc -= TICK;
+      n++;
+    }
+    if (n >= MAX_TICKS_PER_FRAME && this.acc > TICK) this.acc = 0;
+    this.setAlpha(Math.min(1, this.acc / TICK));
+    return n;
+  }
+
+  private setAlpha(a: number): void {
+    this.alpha = a;
+    for (const sim of this.sites.values()) sim.alpha = a;
+  }
+
+  /** One fixed tick for every site, passing the company cash and reputation along. */
+  tick(): void {
+    this.settle();
+    let lead = this.active.state;
+    for (const id of this.order()) {
+      const sim = this.sites.get(id)!;
+      const s = sim.state;
+      if (s !== lead) {
+        s.economy.cash = lead.economy.cash;
+        s.reputation = lead.reputation;
+        if (lead.gameOver) s.gameOver = true;
+      }
+      sim.tick();
+      lead = s;
+    }
+    this.spread(lead);
+  }
+
+  /** Effects for the UI: everything from the site on screen, alerts from the rest. */
+  drainEffects(): SimEffect[] {
+    const out = this.active.drainEffects();
+    for (const [id, sim] of this.sites) {
+      if (id === this.activeId) continue;
+      const fx = sim.drainEffects();
+      for (const e of fx) {
+        if (e.type !== 'toast') continue;
+        if (e.severity !== 'critical' && e.severity !== 'warning') continue;
+        const t = sim.state.time;
+        if (e.severity === 'warning' && t - (this.lastAlert.get(id) ?? -Infinity) < ALERT_GAP) continue;
+        this.lastAlert.set(id, t);
+        out.push({ ...e, title: `${siteDef(id).short}: ${e.title}`, siteId: id });
+        out.push({ type: 'sound', id: 'warning' });
+      }
+    }
+    return out;
+  }
+
+  /** Can this site be opened now? Returns the reason it cannot, or null. */
+  openBlocker(id: SiteId): string | null {
+    const def = siteDef(id);
+    if (this.sites.has(id)) return `${def.name} is already open.`;
+    if (this.progress.level < def.unlockLevel) return `Opens at network level ${def.unlockLevel}.`;
+    if (this.active.state.economy.cash < def.openCost) return `Opening costs $${def.openCost.toLocaleString('en-US')}.`;
+    return null;
+  }
+
+  /** Lease, fit out and staff a new site; it starts running straight away. */
+  openSite(id: SiteId): NetworkResult {
+    const why = this.openBlocker(id);
+    if (why) return { ok: false, message: why };
+    const lead = this.active.state;
+    const index = SITES.findIndex((s) => s.id === id);
+    const state = createSiteState(id, {
+      seed: (lead.seed * 7919 + index * 104729) % 2147483647,
+      time: lead.time,
+      tick: lead.tick,
+      day: lead.day,
+      cash: lead.economy.cash,
+      reputation: lead.reputation,
+      progress: this.progress,
+      settings: { taskPolicy: lead.settings.taskPolicy, chargeThreshold: lead.settings.chargeThreshold },
+    });
+    this.sites.set(id, new Simulation(state));
+    this.spread(state);
+    return { ok: true, message: `${siteDef(id).name} is open.` };
+  }
+
+  switchTo(id: SiteId): boolean {
+    if (!this.sites.has(id) || id === this.activeId) return false;
+    // leave the old site's pending effects behind (its sounds should not play here)
+    this.active.drainEffects();
+    this.activeId = id;
+    this.active.drainEffects();
+    return true;
+  }
+}

@@ -10,6 +10,7 @@ import { IconPackage, IconGrid2X2, IconSquareParking, IconBatteryCharging, IconD
 import { focusAction, palletPickActions, perform, pointOf } from '../actions';
 import { ActionButtons, BatteryMeter, EntityLink, Note, PanelHead, ProductSwatch, panelStyles as s } from './common';
 import { Gone } from './TruckPanel';
+import { siteDef } from '../../../game/config/sites';
 import { runCommand } from '../../../stores/gameStore';
 
 // ---------------------------------------------------------------------------
@@ -20,7 +21,7 @@ export function PalletPanel({ id }: { id: string }) {
   const v = useSim((st) => {
     const p = st.pallets[id];
     if (!p) return null;
-    const L = getLayout(st.upgrades);
+    const L = getLayout(st);
     const pr = product(p.sku);
     let where = '';
     let whereTone: 'good' | 'info' | 'accent' | 'warn' = 'info';
@@ -131,7 +132,7 @@ export function PalletPanel({ id }: { id: string }) {
 
 export function SlotPanel({ id }: { id: string }) {
   const v = useSim((st) => {
-    const L = getLayout(st.upgrades);
+    const L = getLayout(st);
     const def = L.slots[id];
     const state = st.slots[id];
     if (!def || !state) return null;
@@ -313,6 +314,7 @@ export function ShipmentPanel({ id }: { id: string }) {
     if (!sh) return null;
     const left = Math.round(gameMinutes(sh.deadline - st.time));
     return {
+      here: siteDef(st.siteId).short,
       id: sh.id,
       type: sh.type,
       customer: sh.customer,
@@ -359,8 +361,8 @@ export function ShipmentPanel({ id }: { id: string }) {
       ) : null}
       <Section title="Route">
         <div className={s.kvs}>
-          <KV label="From">{v.type === 'inbound' ? v.origin : 'Southfield DC'}</KV>
-          <KV label="To">{v.type === 'inbound' ? 'Southfield DC' : v.destination}</KV>
+          <KV label="From">{v.type === 'inbound' ? v.origin : v.here}</KV>
+          <KV label="To">{v.type === 'inbound' ? v.here : v.destination}</KV>
           <KV label="Carrier">{v.carrier}</KV>
           <KV label="Truck">{v.truckId ? <EntityLink entity={{ kind: 'truck', id: v.truckId }}>{v.truckId}</EntityLink> : '—'}</KV>
           <KV label="Dock">{v.dock ? `Dock ${v.dock.slice(1)}` : 'Not assigned'}</KV>

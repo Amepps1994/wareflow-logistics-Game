@@ -7,13 +7,13 @@
 import { useEffect } from 'react';
 import { useGameStore } from '../stores/gameStore';
 import { useUiStore } from '../stores/uiStore';
-import { saveGame } from '../game/save/saveSystem';
+import { saveNetwork } from '../game/save/saveSystem';
 import { SAVE } from '../game/config/balance';
 
 export function saveNow(): boolean {
   const g = useGameStore.getState();
-  if (!g.started || g.sim.state.gameOver) return false;
-  return saveGame(g.sim.state, useUiStore.getState().settings);
+  if (!g.started || g.network.gameOver) return false;
+  return saveNetwork(g.network, useUiStore.getState().settings);
 }
 
 export function useAutosave(): void {

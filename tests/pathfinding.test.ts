@@ -11,7 +11,7 @@ const layouts: [string, Partial<Record<UpgradeId, number>>][] = [
 
 for (const [name, upgrades] of layouts) {
   test(`every storage slot and charger is reachable from every dock (${name})`, () => {
-    const L = getLayout(upgrades);
+    const L = getLayout({ siteId: 'southfield', upgrades });
     for (const d of L.docks) {
       for (const id of L.rackSlotIds) {
         const path = findPath(L, d.doorNode, L.slots[id]!.node);
@@ -24,7 +24,7 @@ for (const [name, upgrades] of layouts) {
 }
 
 test('paths follow graph edges and polylines keep to the right of the lane', () => {
-  const L = getLayout({});
+  const L = getLayout({ siteId: 'southfield', upgrades: {} });
   const from = L.docks[0]!.doorNode;
   const to = L.slots[L.rackSlotIds.at(-1)!]!.node;
   const ids = findPath(L, from, to)!;
@@ -34,7 +34,7 @@ test('paths follow graph edges and polylines keep to the right of the lane', () 
 });
 
 test('nearestNode snaps to the closest graph node', () => {
-  const L = getLayout({});
+  const L = getLayout({ siteId: 'southfield', upgrades: {} });
   const door = L.nodes[L.docks[1]!.doorNode]!;
   assert.equal(nearestNode(L, door.x + 0.2, door.z - 0.2).id, door.id);
 });

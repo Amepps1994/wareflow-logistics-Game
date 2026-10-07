@@ -30,6 +30,8 @@ export interface Toast {
   title: string;
   body?: string;
   entity?: EntityRef | null;
+  /** Site the alert comes from, when it is not the one on screen. */
+  siteId?: string | null;
   createdAt: number;
 }
 

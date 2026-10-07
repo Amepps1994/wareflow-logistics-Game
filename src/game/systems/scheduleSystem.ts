@@ -8,6 +8,7 @@ import { CARRIERS, DESTINATIONS, DRIVERS, SUPPLIERS } from '../../data/carriers'
 import { PRODUCTS, product } from '../../data/products';
 import { ECONOMY } from '../config/balance';
 import { levelDef } from '../config/levels';
+import { demandWeight, effectiveFixtures, siteDef } from '../config/sites';
 import { TRUCK_SPECS } from '../config/vehicles';
 import { createPallet, createShipment, createTruck, randomPlate } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
@@ -26,14 +27,15 @@ export function scheduleSystem(ctx: SimContext): void {
   if (s.tutorial.active && s.tutorial.step < 3) return; // keep the opening calm while learning
   const busy = trafficLoad(s);
   const lvl = levelDef(s.progress.level);
-  const cap = 7 + s.progress.level * 2;
+  const site = siteDef(s.siteId);
+  const cap = 7 + s.progress.level * 2 + (site.fixtures.docks - 3) * 2;
   if (s.time >= sch.nextInboundAt) {
     if (busy < cap) scheduleInbound(ctx);
-    sch.nextInboundAt = s.time + simSecondsFromGameMinutes(rand(s, ...lvl.inboundEvery) * pace(s));
+    sch.nextInboundAt = s.time + simSecondsFromGameMinutes(rand(s, ...lvl.inboundEvery) * pace(s) * site.volume);
   }
   if (s.time >= sch.nextOutboundAt) {
     if (busy < cap) scheduleOutbound(ctx);
-    sch.nextOutboundAt = s.time + simSecondsFromGameMinutes(rand(s, ...lvl.outboundEvery) * pace(s));
+    sch.nextOutboundAt = s.time + simSecondsFromGameMinutes(rand(s, ...lvl.outboundEvery) * pace(s) * site.volume);
   }
   if (sch.surge > 0 && s.tick % 30 === 0 && chance(s, 0.04)) {
     sch.surge--;
@@ -61,7 +63,7 @@ export function repMult(s: GameState): number {
 
 function storable(s: GameState, sku: string): boolean {
   const st = product(sku).storage;
-  if (st === 'cold') return (s.upgrades.coldRoom ?? 0) > 0;
+  if (st === 'cold') return effectiveFixtures(s.siteId, s.upgrades).coldRoom;
   return true;
 }
 
@@ -99,7 +101,7 @@ export function scheduleInbound(ctx: SimContext, opts: InboundOpts = {}): string
     const e = inv[sku];
     const pr = product(sku);
     const have = (e?.quantity ?? 0) + (e?.incoming ?? 0);
-    return clamp(1.7 - have / (pr.reorderThreshold * 3.2), 0.12, 1.7);
+    return clamp(1.7 - have / (pr.reorderThreshold * 3.2), 0.12, 1.7) * demandWeight(s.siteId, sku);
   };
   const first = opts.sku ?? weightedPick(s, skus, weight);
   const chosen = [first];
@@ -184,16 +186,17 @@ export function scheduleOutbound(ctx: SimContext, opts: OutboundOpts = {}): stri
   const skus = s.activeSkus.filter((k) => storable(s, k));
   if (!skus.length) return null;
   const avail = (sku: string) => (inv[sku]?.pallets ?? 0) - (inv[sku]?.reserved ?? 0);
+  const want = (sku: string) => demandWeight(s.siteId, sku);
   let total = opts.pallets ?? randInt(s, Math.max(2, lvl.pallets[0] - 1), Math.max(3, lvl.pallets[1] - 1));
   // Most orders are for products in stock; some chase products that are running out.
   const chooseShort = chance(s, 0.12);
   const first =
     opts.sku ??
-    (chooseShort ? weightedPick(s, skus, (k) => 1 / (1 + avail(k))) : weightedPick(s, skus, (k) => Math.max(0, avail(k)) + 0.05));
+    (chooseShort ? weightedPick(s, skus, (k) => (1 / (1 + avail(k))) * want(k)) : weightedPick(s, skus, (k) => (Math.max(0, avail(k)) + 0.05) * want(k)));
   const chosen = [first];
   if (!opts.sku && chance(s, 0.4)) {
     const others = skus.filter((k) => k !== first && avail(k) > 0);
-    if (others.length) chosen.push(weightedPick(s, others, (k) => avail(k)));
+    if (others.length) chosen.push(weightedPick(s, others, (k) => avail(k) * want(k)));
   }
   if (!opts.pallets && !chooseShort) {
     const possible = chosen.reduce((a, k) => a + Math.max(0, avail(k)), 0);
@@ -202,7 +205,8 @@ export function scheduleOutbound(ctx: SimContext, opts: OutboundOpts = {}): stri
   const kind = pickKind(s, total);
   total = Math.min(total, TRUCK_SPECS[kind].capacity[1]);
   const lines = splitLines(s, chosen, total);
-  const dest = pick(s, DESTINATIONS);
+  const own = siteDef(s.siteId);
+  const dest = pick(s, DESTINATIONS.filter((d) => d.place !== own.short && d.customer !== own.name && d.place !== own.name));
   const priority: Priority = opts.priority ?? (chance(s, 0.18) ? 'express' : 'standard');
   const prioMult = priority === 'rush' ? ECONOMY.rushMult : priority === 'express' ? ECONOMY.expressMult : 1;
   const allowance = (opts.allowanceMinutes ?? 42) * lvl.deadlineSlack * (priority === 'express' ? 0.75 : priority === 'rush' ? 0.65 : 1);

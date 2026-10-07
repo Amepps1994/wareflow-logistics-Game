@@ -1,14 +1,16 @@
 /**
- * Southfield Distribution Center site plan.
+ * The WareFlow site plan, shared by every site in the network.
  *
  * World axes: +x east, +z south (towards the default camera), +y up. One unit
  * is one metre. The warehouse floor sits at dock height (FLOOR_Y) so trailers
  * and the floor line up at the dock doors.
  *
- * Geometry that depends on upgrades (docks, rack faces, chargers, cold room)
- * is produced by `getLayout(upgrades)`, which is cached per upgrade signature.
+ * Geometry that depends on a site's fixtures (docks, rack faces, chargers,
+ * cold room: what the site opened with plus its upgrades) is produced by
+ * `getLayout(state)`, cached per fixture signature.
  */
 import type { SlotZone, UpgradeId, Vec2 } from '../../types/game';
+import { effectiveFixtures, type SiteFixtures } from '../config/sites';
 
 export const FLOOR_Y = 1.2;
 
@@ -153,24 +155,36 @@ export interface SiteLayout {
 const HEADING = { east: 0, south: Math.PI / 2, west: Math.PI, north: -Math.PI / 2 };
 export const HEADINGS = HEADING;
 
-function upgradeSignature(u: Partial<Record<UpgradeId, number>>): string {
-  return [u.extraDock ?? 0, u.expandedStorage ?? 0, u.coldRoom ?? 0, u.fastCharger ?? 0].join('.');
+/** What a layout is built from: the site (its opening fixtures) and its upgrades. */
+export interface LayoutKey {
+  siteId: string;
+  upgrades: Partial<Record<UpgradeId, number>>;
 }
 
-let cache: SiteLayout | null = null;
-
-export function getLayout(upgrades: Partial<Record<UpgradeId, number>>): SiteLayout {
-  const sig = upgradeSignature(upgrades);
-  if (cache && cache.signature === sig) return cache;
-  cache = buildLayout(upgrades, sig);
-  return cache;
+function fixtureSignature(f: SiteFixtures): string {
+  return [f.docks, f.rackFaces, f.chargers, f.coldRoom ? 1 : 0].join('.');
 }
 
-function buildLayout(upgrades: Partial<Record<UpgradeId, number>>, signature: string): SiteLayout {
-  const dockCount = BASE_DOCKS + Math.min(DOCK_XS.length - BASE_DOCKS, upgrades.extraDock ?? 0);
-  const faceCount = BASE_RACK_FACES + Math.min(3, upgrades.expandedStorage ?? 0);
-  const coldRoom = (upgrades.coldRoom ?? 0) > 0;
-  const chargerCount = (upgrades.fastCharger ?? 0) > 0 ? 3 : 2;
+const cache = new Map<string, SiteLayout>();
+
+/** Layout for a site in its current state (several sites may share one). */
+export function getLayout(key: LayoutKey): SiteLayout {
+  const fixtures = effectiveFixtures(key.siteId, key.upgrades);
+  const sig = fixtureSignature(fixtures);
+  let L = cache.get(sig);
+  if (!L) {
+    if (cache.size > 32) cache.clear();
+    L = buildLayout(fixtures, sig);
+    cache.set(sig, L);
+  }
+  return L;
+}
+
+function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
+  const dockCount = Math.min(DOCK_XS.length, fixtures.docks);
+  const faceCount = Math.min(RACK_FACES.length, fixtures.rackFaces);
+  const coldRoom = fixtures.coldRoom;
+  const chargerCount = Math.min(INTERIOR.chargerZs.length, fixtures.chargers);
 
   const nodes: Record<string, NavNode> = {};
   const adj: Record<string, { to: string; cost: number }[]> = {};

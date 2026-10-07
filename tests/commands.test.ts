@@ -12,15 +12,15 @@ test('an extra dock is built into the layout and paid for', () => {
   assert.ok(r.ok, r.message);
   assert.equal(h.s.economy.cash, cash - cost);
   assert.ok(h.s.docks.D4);
-  assert.equal(getLayout(h.s.upgrades).docks.length, 4);
-  for (const sid of getLayout(h.s.upgrades).docks[3]!.stageSlots) assert.ok(h.s.slots[sid], `${sid} has state`);
+  assert.equal(getLayout(h.s).docks.length, 4);
+  for (const sid of getLayout(h.s).docks[3]!.stageSlots) assert.ok(h.s.slots[sid], `${sid} has state`);
 });
 
 test('more storage adds rack positions', () => {
   const h = harness();
-  const before = getLayout(h.s.upgrades).capacity;
+  const before = getLayout(h.s).capacity;
   h.cmd.purchaseUpgrade('expandedStorage');
-  assert.ok(getLayout(h.s.upgrades).capacity > before);
+  assert.ok(getLayout(h.s).capacity > before);
 });
 
 test('a new forklift joins the fleet and the running costs', () => {

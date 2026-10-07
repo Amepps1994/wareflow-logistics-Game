@@ -11,6 +11,7 @@ import { IconWarehouse, IconFocus } from '../../ui/icons';
 import { dockActions, focusAction, perform, pointOf, selectAndFocus } from '../actions';
 import { ActionButtons, EntityLink, Note, PanelHead, ProductSwatch, panelStyles as s } from './common';
 import { Gone } from './TruckPanel';
+import { siteDef } from '../../../game/config/sites';
 
 /** Loading dock panel: occupancy, queue, staging lane and dock mode. */
 export function DockPanel({ id }: { id: string }) {
@@ -36,6 +37,7 @@ export function DockPanel({ id }: { id: string }) {
       trucksToday: d.trucksToday,
       offlineUntil: d.status === 'offline' ? clockString(d.offlineUntil) : '',
       queueLen: d.queue.length,
+      siteCode: siteDef(st.siteId).code,
     };
   });
   const queue = useSim(
@@ -48,7 +50,7 @@ export function DockPanel({ id }: { id: string }) {
   );
   const lane = useSim(
     (st) => {
-      const L = getLayout(st.upgrades);
+      const L = getLayout(st);
       const def = L.docks.find((x) => x.id === id);
       if (!def) return [];
       return def.stageSlots.map((sid) => {
@@ -67,7 +69,7 @@ export function DockPanel({ id }: { id: string }) {
       <PanelHead
         icon={IconWarehouse}
         tone={v.status === 'offline' ? 'bad' : 'info'}
-        eyebrow={`Loading dock · WH-01`}
+        eyebrow={`Loading dock · ${v.siteCode}`}
         title={`Dock ${v.number}`}
         subtitle={`${DOCK_STATUS_LABEL[v.status]} · ${v.trucksToday} truck${v.trucksToday === 1 ? '' : 's'} today`}
         chip={v.label}

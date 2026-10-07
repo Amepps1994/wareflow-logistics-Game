@@ -10,6 +10,7 @@ import { computeInventory, inventoryAccuracy, isOnSite, stockOnHand, storageCoun
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
 import { truckProgress } from '../systems/truckSystem';
 import { clockString, gameMinutes, fmtDuration, isSet } from '../../utils/format';
+import { siteDef } from '../config/sites';
 import {
   FORKLIFT_STATUS_LABEL,
   FORKLIFT_STATUS_TONE,
@@ -38,7 +39,7 @@ export interface Kpis {
 }
 
 export function kpis(s: GameState): Kpis {
-  const L = getLayout(s.upgrades);
+  const L = getLayout(s);
   const stock = stockOnHand(s, L);
   let pallets = 0;
   for (const p of Object.values(s.pallets)) if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack') pallets++;
@@ -98,7 +99,7 @@ export interface WarehouseSummary {
 }
 
 export function warehouseSummary(s: GameState): WarehouseSummary {
-  const L = getLayout(s.upgrades);
+  const L = getLayout(s);
   const c = storageCounts(s, L);
   let docked = 0;
   let arriving = 0;
@@ -162,7 +163,7 @@ export interface InventoryRow {
 }
 
 export function inventoryRows(s: GameState): InventoryRow[] {
-  const L = getLayout(s.upgrades);
+  const L = getLayout(s);
   const inv = computeInventory(s, L);
   const rows: InventoryRow[] = [];
   for (const p of PRODUCTS) {
@@ -197,7 +198,7 @@ export interface ForkliftRow {
 }
 
 export function forkliftRows(s: GameState): ForkliftRow[] {
-  const L = getLayout(s.upgrades);
+  const L = getLayout(s);
   return Object.values(s.forklifts)
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((f) => ({
@@ -284,7 +285,7 @@ export function truckRows(s: GameState): TruckRow[] {
     switch (t.status) {
       case 'scheduled':
       case 'delayed':
-        where = 'To Southfield';
+        where = `To ${siteDef(s.siteId).short}`;
         eta = `${Math.max(0, Math.round(gameMinutes(t.eta - s.time)))} min`;
         break;
       case 'approaching':
@@ -338,6 +339,8 @@ export interface TimelineStep {
 
 export interface TrackingView {
   id: string;
+  /** Code of the site the shipment belongs to (WH-01…). */
+  siteCode: string;
   type: 'inbound' | 'outbound';
   status: string;
   tone: Tone;
@@ -401,7 +404,8 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
     type: sh.type,
     status: shipmentStatusText(sh, s.time),
     tone: shipmentTone(sh, s.time),
-    route: sh.type === 'inbound' ? `${sh.origin} → Southfield DC` : `Southfield DC → ${sh.destination}`,
+    route: sh.type === 'inbound' ? `${sh.origin} → ${siteDef(s.siteId).short}` : `${siteDef(s.siteId).short} → ${sh.destination}`,
+    siteCode: siteDef(s.siteId).code,
     truckId: sh.truckId,
     carrier: carrier(sh.carrierId).name,
     steps,
@@ -430,7 +434,7 @@ export interface PerfView {
 }
 
 export function perfView(s: GameState): PerfView {
-  const L = getLayout(s.upgrades);
+  const L = getLayout(s);
   const c = storageCounts(s, L);
   return {
     onTime: Math.round(onTimeRate(s) * 1000) / 10,
@@ -486,7 +490,7 @@ export interface Bottleneck {
  */
 export function bottlenecks(s: GameState): Bottleneck[] {
   const out: Bottleneck[] = [];
-  const L = getLayout(s.upgrades);
+  const L = getLayout(s);
   // docks offline
   for (const d of Object.values(s.docks)) {
     if (d.status === 'offline') out.push({ id: `off:${d.id}`, tone: 'bad', title: `Dock ${d.number} is offline`, detail: `Back ${clockString(d.offlineUntil)} unless you repair it now.`, entity: { kind: 'dock', id: d.id } });
@@ -532,7 +536,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
       tone: util >= 0.97 ? 'bad' : 'warn',
       title: `Racks ${Math.round(util * 100)}% full`,
       detail: util >= 0.97 ? 'Inbound unloading stops when there is nowhere to put pallets.' : 'Inbound pallets will soon have nowhere to go.',
-      entity: { kind: 'warehouse', id: 'WH-01' },
+      entity: { kind: 'warehouse', id: 'site' },
       upgrade: 'expandedStorage',
     });
   }

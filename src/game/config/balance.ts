@@ -108,7 +108,7 @@ export const SAVE = {
   backupKey: 'wareflow.save.backup',
   settingsKey: 'wareflow.settings',
   autosaveSeconds: 30,
-  version: 3,
+  version: 4,
 };
 
 export const ON_TIME_WINDOW = 56;

@@ -10,6 +10,7 @@
 import { useEffect, useReducer, useRef } from 'react';
 import { useGameStore } from '../stores/gameStore';
 import type { GameState } from '../types/game';
+import type { Network } from '../game/simulation/Network';
 
 export function shallowEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
@@ -44,6 +45,29 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   if (ka.length !== kb.length) return false;
   for (const k of ka) if (!deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
   return true;
+}
+
+/** Like useSim, but the selector sees the whole site network (every open site). */
+export function useNetwork<T>(selector: (n: Network) => T, eq: (a: T, b: T) => boolean = shallowEqual as (a: T, b: T) => boolean): T {
+  const network = useGameStore((s) => s.network);
+  const [, force] = useReducer((x: number) => x + 1, 0);
+  const selRef = useRef(selector);
+  selRef.current = selector;
+  const eqRef = useRef(eq);
+  eqRef.current = eq;
+  const value = selector(network);
+  const valRef = useRef(value);
+  valRef.current = value;
+  useEffect(
+    () =>
+      useGameStore.subscribe((st, prev) => {
+        if (st.version === prev.version && st.network === prev.network) return;
+        const next = selRef.current(st.network);
+        if (!eqRef.current(valRef.current, next)) force();
+      }),
+    [],
+  );
+  return value;
 }
 
 export function useSim<T>(selector: (s: GameState) => T, eq: (a: T, b: T) => boolean = shallowEqual as (a: T, b: T) => boolean): T {

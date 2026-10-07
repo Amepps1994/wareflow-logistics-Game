@@ -31,7 +31,7 @@ export function harness(opts: Partial<NewGameOptions> = {}): Harness {
     get s() {
       return sim.state;
     },
-    L: () => getLayout(sim.state.upgrades),
+    L: () => getLayout(sim.state),
     ctx: () => makeContext(sim.state, sim.effects, TICK),
     run(seconds, until) {
       const n = Math.round(seconds / TICK);

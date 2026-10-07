@@ -13,7 +13,7 @@ import { clockString } from '../src/utils/format';
 const sim = new Simulation(createInitialState({ tutorial: true }));
 const cmd = createCommands(sim);
 const s = () => sim.state;
-const L = () => getLayout(s().upgrades);
+const L = () => getLayout(s());
 const log = (msg: string) => console.log(`[${s().time.toFixed(1).padStart(6)}s ${clockString(s().time)}] ${msg}`);
 const checks: { name: string; ok: boolean; note?: string }[] = [];
 const check = (name: string, ok: boolean, note = '') => checks.push({ name, ok, note });

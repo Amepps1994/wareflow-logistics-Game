@@ -40,7 +40,7 @@ export class StaticPicks {
       this.group.add(proxy(3.6, 0.3, STALL_Z.south - STALL_Z.north, x, 0.15, (STALL_Z.north + STALL_Z.south) / 2, 'stall', String(i)));
     });
     for (const c of L.chargers) this.group.add(proxy(3.2, 1.9, 2.2, INTERIOR.chargerX + 0.4, FLOOR_Y + 0.9, c.z, 'charger', c.id, true));
-    this.group.add(proxy(BUILDING.x1 - BUILDING.x0, BUILDING.height + 1, BUILDING.z1 - BUILDING.z0, (BUILDING.x0 + BUILDING.x1) / 2, (BUILDING.height + 1) / 2, (BUILDING.z0 + BUILDING.z1) / 2, 'warehouse', 'WH-01'));
+    this.group.add(proxy(BUILDING.x1 - BUILDING.x0, BUILDING.height + 1, BUILDING.z1 - BUILDING.z0, (BUILDING.x0 + BUILDING.x1) / 2, (BUILDING.height + 1) / 2, (BUILDING.z0 + BUILDING.z1) / 2, 'warehouse', 'site'));
     this.group.add(proxy(10, 3, 10, LANES.spine.x + 2, 1.5, LANES.gateZ, 'gate', 'gate'));
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), pickMat);
     ground.rotation.x = -Math.PI / 2;

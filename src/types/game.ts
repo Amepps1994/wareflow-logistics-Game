@@ -683,7 +683,7 @@ export interface GameState {
 
 /** Transient effects the simulation emits for the UI/audio (not saved). */
 export type SimEffect =
-  | { type: 'toast'; severity: NotificationSeverity; title: string; body?: string; entity?: EntityRef | null }
+  | { type: 'toast'; severity: NotificationSeverity; title: string; body?: string; entity?: EntityRef | null; /** Set when it comes from a site that is not on screen. */ siteId?: string }
   | { type: 'float'; x: number; y: number; z: number; text: string; tone: 'good' | 'bad' | 'info' }
   | { type: 'sound'; id: SoundId; x?: number; z?: number }
   | { type: 'pulse'; entity: EntityRef };

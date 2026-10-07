@@ -1,7 +1,8 @@
 /**
  * SaveSystem — versioned localStorage saves.
  *
- * A save is `{ version, savedAt, state, settings, selectedSite }`. Loading
+ * A save is `{ version, savedAt, state, others, settings, selectedSite }`:
+ * `state` is the site on screen and `others` every other open site. Loading
  * migrates older versions forward, fills any missing fields from a fresh
  * state, and never overwrites a save it cannot understand: unknown/newer or
  * corrupt saves are copied to a backup key and left untouched. Every storage
@@ -11,6 +12,9 @@
 import type { GameState } from '../../types/game';
 import { SAVE } from '../config/balance';
 import { emptyState, syncLayoutState } from '../simulation/createInitialState';
+import { isSiteId } from '../config/sites';
+import { NOT_SET } from '../../utils/format';
+import type { Network } from '../simulation/Network';
 
 export interface UiSettings {
   labels: 'smart' | 'all' | 'off';
@@ -35,7 +39,10 @@ export const DEFAULT_SETTINGS: UiSettings = {
 export interface SaveFile {
   version: number;
   savedAt: string;
+  /** The site on screen. */
   state: GameState;
+  /** Every other open site. */
+  others: GameState[];
   settings: UiSettings;
   selectedSite: string;
 }
@@ -47,6 +54,9 @@ export interface SaveSummary {
   cash: number;
   level: number;
   version: number;
+  sites: number;
+  /** Site that was on screen. */
+  siteId: string;
 }
 
 function storage(): Storage | null {
@@ -66,15 +76,21 @@ export function storageAvailable(): boolean {
   return storage() !== null;
 }
 
-export function saveGame(state: GameState, settings: UiSettings, selectedSite = state.siteId): boolean {
+export function saveGame(state: GameState, settings: UiSettings, others: GameState[] = []): boolean {
   const ls = storage();
   if (!ls) return false;
   try {
-    ls.setItem(SAVE.key, JSON.stringify(makeSaveFile(state, settings, selectedSite)));
+    ls.setItem(SAVE.key, JSON.stringify(makeSaveFile(state, settings, others)));
     return true;
   } catch {
     return false;
   }
+}
+
+/** Save every open site of a network. */
+export function saveNetwork(network: Network, settings: UiSettings): boolean {
+  const active = network.active.state;
+  return saveGame(active, settings, network.states.filter((s) => s !== active));
 }
 
 /** Migrations from older save versions. Each step upgrades one version. */
@@ -105,6 +121,17 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
     }
     return { ...raw, version: 3 };
   },
+  // v3 → v4: several sites per save (`others`); "not yet" timestamps use NOT_SET instead of -1.
+  3: (raw) => {
+    const st = raw.state as Record<string, unknown> | undefined;
+    if (st && typeof st === 'object') {
+      st.siteId ??= 'southfield';
+      for (const t of Object.values((st.trucks as Record<string, Record<string, unknown>>) ?? {})) {
+        for (const k of ['gateInAt', 'dockedAt', 'waitStartAt']) if (t[k] === -1) t[k] = NOT_SET;
+      }
+    }
+    return { ...raw, others: [], version: 4 };
+  },
 };
 
 function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
@@ -122,7 +149,9 @@ function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
 
 /** Fill any fields a (migrated) save lacks from a fresh state so newer code never reads undefined. */
 function normalise(state: GameState): GameState {
-  const fresh = emptyState(state.seed ?? 1);
+  const siteId = isSiteId(state.siteId) ? state.siteId : 'southfield';
+  state.siteId = siteId;
+  const fresh = emptyState(state.seed ?? 1, siteId);
   const out = { ...fresh, ...state } as GameState;
   out.economy = { ...fresh.economy, ...state.economy };
   out.metrics = { ...fresh.metrics, ...state.metrics };
@@ -151,14 +180,17 @@ function quarantine(ls: Storage, text: string): void {
 }
 
 export interface LoadResult {
+  /** The site that was on screen. */
   state: GameState;
+  /** The other open sites. */
+  others: GameState[];
   settings: UiSettings;
   selectedSite: string;
 }
 
 /** Build a save file object (what `saveGame` stores) without writing it anywhere. */
-export function makeSaveFile(state: GameState, settings: UiSettings, selectedSite = state.siteId): SaveFile {
-  return { version: SAVE.version, savedAt: new Date().toISOString(), state, settings, selectedSite };
+export function makeSaveFile(state: GameState, settings: UiSettings, others: GameState[] = []): SaveFile {
+  return { version: SAVE.version, savedAt: new Date().toISOString(), state, others, settings, selectedSite: state.siteId };
 }
 
 /** Migrate and validate a parsed save object; null if it can't be used. */
@@ -167,10 +199,21 @@ export function restoreSave(raw: unknown): LoadResult | null {
   try {
     const migrated = migrate(raw as Record<string, unknown>);
     if (!migrated || !looksValid(migrated.state)) return null;
+    const state = normalise(migrated.state as GameState);
+    const seen = new Set([state.siteId]);
+    const others: GameState[] = [];
+    for (const o of Array.isArray(migrated.others) ? (migrated.others as unknown[]) : []) {
+      if (!looksValid(o)) continue;
+      const st = normalise(o);
+      if (seen.has(st.siteId)) continue;
+      seen.add(st.siteId);
+      others.push(st);
+    }
     return {
-      state: normalise(migrated.state as GameState),
+      state,
+      others,
       settings: { ...DEFAULT_SETTINGS, ...((migrated.settings as Partial<UiSettings>) ?? {}) },
-      selectedSite: (migrated.selectedSite as string) ?? 'southfield',
+      selectedSite: state.siteId,
     };
   } catch {
     return null;
@@ -213,6 +256,8 @@ export function saveSummary(): SaveSummary | null {
       cash: st.economy?.cash ?? 0,
       level: st.progress?.level ?? 1,
       version: raw.version ?? 0,
+      sites: 1 + (Array.isArray(raw.others) ? raw.others.length : 0),
+      siteId: typeof st.siteId === 'string' ? st.siteId : 'southfield',
     };
   } catch {
     return null;

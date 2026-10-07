@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EntityRef, GameState } from '../../types/game';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
-import { useSim, rowsEqual } from '../../hooks/useSim';
-import { NETWORK_SITES, levelDef, LEVELS } from '../../game/config/levels';
+import { useSim, useNetwork, rowsEqual } from '../../hooks/useSim';
+import { levelDef, LEVELS } from '../../game/config/levels';
+import { SITES, siteDef, type SiteId } from '../../game/config/sites';
+import { siteRows } from '../../game/ui-model/network';
 import { MANAGER, carrier } from '../../data/carriers';
 import { product } from '../../data/products';
 import { clockString, fmtMoney, fmtRelative } from '../../utils/format';
-import { getLayout } from '../../game/layout/siteLayout';
-import { storageCounts } from '../../game/simulation/helpers';
-import { saveGame } from '../../game/save/saveSystem';
+import { saveNetwork } from '../../game/save/saveSystem';
 import { saveNow } from '../../hooks/useAutosave';
 import { TRUCK_STATUS_LABEL, FORKLIFT_STATUS_LABEL, SHIPMENT_STATUS_LABEL } from '../../game/ui-model/describe';
 import { Kbd, Segmented, cx, Chip, Progress } from './primitives';
@@ -89,8 +89,8 @@ function searchState(st: GameState, q: string): SearchResult[] {
   if (!query) return [];
   const out: SearchResult[] = [];
   const has = (...xs: string[]) => xs.some((x) => x.toLowerCase().includes(query));
-  for (const site of NETWORK_SITES) {
-    if (has(site.name, site.code)) out.push({ key: `site:${site.id}`, icon: IconBuilding2, title: site.name, sub: `${site.code} · site`, ref: null, site: true });
+  for (const site of SITES) {
+    if (has(site.name, site.code, site.short)) out.push({ key: `site:${site.id}`, icon: IconBuilding2, title: site.name, sub: `${site.code} · ${site.id === st.siteId ? 'you are here' : 'site'}`, ref: null, site: true });
   }
   for (const t of Object.values(st.trucks)) {
     const c = carrier(t.carrierId).name;
@@ -138,8 +138,12 @@ function SearchBox() {
   const choose = (r: SearchResult | undefined) => {
     if (!r) return;
     const ui = useUiStore.getState();
-    if (r.site) ui.setOverlay('site');
-    else if (r.ref) {
+    if (r.site) {
+      const id = r.key.slice(5) as SiteId;
+      const net = useGameStore.getState().network;
+      if (net.sites.has(id) && id !== net.activeId) goToSite(id);
+      else ui.setOverlay('site');
+    } else if (r.ref) {
       if (r.ref.kind === 'shipment') {
         ui.trackShipment(r.ref.id);
         ui.select(r.ref);
@@ -213,18 +217,43 @@ function SearchBox() {
 // Site selector
 // ---------------------------------------------------------------------------
 
+/** Switch the view (and the HUD) to another open site. */
+export function goToSite(id: SiteId, then?: () => void): void {
+  const ui = useUiStore.getState();
+  ui.select(null);
+  ui.setHover(null);
+  ui.openContextMenu(null);
+  ui.setFollowing(false);
+  ui.trackShipment(null);
+  ui.setOverlay('none');
+  useGameStore.getState().switchSite(id);
+  then?.();
+}
+
 function SiteSelector() {
   const overlay = useUiStore((u) => u.overlay);
   const setOverlay = useUiStore((u) => u.setOverlay);
-  const info = useSim((st) => {
-    const L = getLayout(st.upgrades);
-    const c = storageCounts(st, L);
-    const docked = Object.values(st.docks).filter((d) => d.status === 'occupied').length;
-    return { full: c.capacity ? Math.round((c.used / c.capacity) * 100) : 0, docked, docks: Object.keys(st.docks).length, level: st.progress.level, xp: st.progress.xp };
-  });
+  const rows = useNetwork(siteRows, rowsEqual);
+  const lvl = useNetwork((n) => ({ level: n.progress.level, xp: n.progress.xp }));
+  const here = rows.find((r) => r.status === 'active') ?? rows[0]!;
+  const others = rows.filter((r) => r.status === 'open' && r.alerts > 0).length;
   const open = overlay === 'site';
-  const next = LEVELS.find((l) => l.level === info.level + 1);
-  const cur = levelDef(info.level);
+  const next = LEVELS.find((l) => l.level === lvl.level + 1);
+  const cur = levelDef(lvl.level);
+  const [msg, setMsg] = useState<{ id: string; text: string } | null>(null);
+  const openSite = (id: SiteId) => {
+    const r = useGameStore.getState().openSite(id);
+    if (!r.ok) {
+      setMsg({ id, text: r.message });
+      return;
+    }
+    const ui = useUiStore.getState();
+    ui.select(null);
+    ui.trackShipment(null);
+    ui.setOverlay('none');
+    ui.requestCamera({ kind: 'reset' });
+    ui.pushToast({ severity: 'success', title: `${siteDef(id).name} is open`, body: 'Its first trucks are already on the way. Every open site keeps running in the background.' });
+  };
   return (
     <div className={s.siteWrap}>
       <button
@@ -233,53 +262,101 @@ function SiteSelector() {
         onClick={() => setOverlay(open ? 'none' : 'site')}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`Site: Southfield Distribution Center, ${info.full}% full, ${info.docked} of ${info.docks} docks occupied. Open network menu`}
+        aria-label={`Site: ${here.name}, ${here.full}% full, ${here.docked} of ${here.docks} docks occupied. Open the network menu`}
       >
-        <span className={s.siteCode}>WH-01</span>
+        <span className={s.siteCode}>
+          {here.code}
+          {others ? <span className={s.siteAlert} aria-label={`${others} other site${others === 1 ? '' : 's'} need attention`} /> : null}
+        </span>
         <span className={s.siteText}>
           <span className={s.siteName}>
-            <span className={s.long}>Southfield Distribution Center</span>
-            <span className={s.short}>Southfield DC</span>
+            <span className={s.long}>{here.name}</span>
+            <span className={s.short}>{here.short}</span>
           </span>
           <span className={s.siteSub}>
-            {info.full}% full · {info.docked}/{info.docks} docked
+            {here.full}% full · {here.docked}/{here.docks} docked
           </span>
         </span>
         <IconChevronDown size={15} />
       </button>
       {open ? (
-        <div className={cx(s.popover, s.sitePop)} role="menu">
+        <div className={cx(s.popover, s.sitePop)} role="menu" aria-label="Network sites">
           <div className={s.popHead}>
             <strong>Network</strong>
             <span>
-              Level {info.level} · {cur.name}
+              Level {lvl.level} · {cur.name}
             </span>
           </div>
           {next ? (
             <div className={s.levelBar}>
-              <Progress value={(info.xp - cur.xp) / (next.xp - cur.xp)} tone="info" size="sm" label="Progress to next level" />
+              <Progress value={(lvl.xp - cur.xp) / (next.xp - cur.xp)} tone="info" size="sm" label="Progress to next level" />
               <span>
-                {info.xp.toLocaleString('en-US')} / {next.xp.toLocaleString('en-US')} XP to {next.name}
+                {lvl.xp.toLocaleString('en-US')} / {next.xp.toLocaleString('en-US')} XP · level {next.level} opens {SITES.find((x) => x.unlockLevel === next.level)?.name ?? next.name}
               </span>
             </div>
           ) : null}
-          {NETWORK_SITES.map((site) => {
-            const unlocked = info.level >= site.unlockLevel;
-            const current = site.playable;
-            return (
-              <div key={site.id} className={cx(s.siteRow, current && s.siteRowCurrent)} role="menuitem" aria-disabled={!current}>
-                <span className={cx(s.siteCode, !unlocked && s.siteCodeLocked)}>{site.code}</span>
+          {rows.map((r) => {
+            const live = r.status === 'active' || r.status === 'open';
+            const sub =
+              r.status === 'active'
+                ? `You are here · ${r.full}% full · ${r.docked}/${r.docks} docked`
+                : r.status === 'open'
+                  ? `${r.full}% full · ${r.docked}/${r.docks} docked${r.waiting ? ` · ${r.waiting} waiting` : ''} · ${fmtMoney(r.revenueToday, { compact: true })} today`
+                  : r.status === 'available'
+                    ? r.pitch
+                    : `Opens at network level ${r.unlockLevel} · ${r.pitch}`;
+            const body = (
+              <>
+                <span className={cx(s.siteCode, r.status === 'locked' && s.siteCodeLocked)}>{r.code}</span>
                 <span className={s.siteText}>
-                  <span className={s.siteName}>{site.name}</span>
-                  <span className={s.siteSub}>
-                    {current ? 'You are here' : unlocked ? 'Unlocked · partner site (contracts & products)' : `Unlocks at level ${site.unlockLevel}`}
-                  </span>
+                  <span className={s.siteName}>{r.name}</span>
+                  <span className={s.siteSub}>{msg?.id === r.id ? msg.text : sub}</span>
                 </span>
-                {current ? <Chip tone="good">Live</Chip> : unlocked ? <Chip tone="info">Partner</Chip> : <IconLock size={15} />}
+              </>
+            );
+            if (live) {
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  role="menuitem"
+                  className={cx(s.siteRow, s.siteRowButton, r.status === 'active' && s.siteRowCurrent)}
+                  aria-current={r.status === 'active' ? 'true' : undefined}
+                  onClick={() => (r.status === 'active' ? setOverlay('none') : goToSite(r.id))}
+                >
+                  {body}
+                  {r.status === 'active' ? (
+                    <Chip tone="good">Live</Chip>
+                  ) : r.alerts ? (
+                    <Chip tone="warn" icon={IconTriangleAlert}>
+                      {r.alerts}
+                    </Chip>
+                  ) : (
+                    <Chip tone="info">Open</Chip>
+                  )}
+                </button>
+              );
+            }
+            return (
+              <div key={r.id} className={s.siteRow} role="menuitem" aria-disabled={r.status === 'locked'}>
+                {body}
+                {r.status === 'available' ? (
+                  <button
+                    type="button"
+                    className={s.openSiteBtn}
+                    disabled={!!r.blocker}
+                    title={r.blocker ?? `Open ${r.name}`}
+                    onClick={() => openSite(r.id)}
+                  >
+                    Open · {fmtMoney(r.openCost, { compact: true })}
+                  </button>
+                ) : (
+                  <IconLock size={15} aria-label="Locked" />
+                )}
               </div>
             );
           })}
-          <p className={s.popNote}>Growing the network unlocks busier contracts, new products and bigger trucks at Southfield.</p>
+          <p className={s.popNote}>Every open site keeps running while you look at another. They share cash, reputation and the network level.</p>
         </div>
       ) : null}
     </div>
@@ -445,7 +522,7 @@ function Profile() {
             role="menuitem"
             className={s.menuItem}
             onClick={() => {
-              const ok = saveGame(useGameStore.getState().sim.state, useUiStore.getState().settings);
+              const ok = saveNetwork(useGameStore.getState().network, useUiStore.getState().settings);
               setSaved(ok ? 'Saved' : 'Storage unavailable');
               window.setTimeout(() => setSaved(''), 1600);
             }}

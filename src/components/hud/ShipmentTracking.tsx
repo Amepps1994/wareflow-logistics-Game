@@ -88,7 +88,7 @@ export function ShipmentTracking() {
                 <span className={s.cardRoute}>{view.route}</span>
                 <Chip tone={view.tone}>{view.status}</Chip>
                 <span className={cx(s.cardDetail, view.late && s.late)}>
-                  WH-01 · {view.detail} · {view.pallets}
+                  {view.siteCode} · {view.detail} · {view.pallets}
                 </span>
               </span>
             </button>

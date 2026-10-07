@@ -10,6 +10,7 @@ import { makeContext, type SimContext } from './context';
 import { TICK, ECONOMY, FORKLIFT } from '../config/balance';
 import { UPGRADE_BY_ID, upgradeCost } from '../config/upgrades';
 import { LEVELS, levelDef } from '../config/levels';
+import { effectiveFixtures, upgradeLimit } from '../config/sites';
 import { HEADINGS } from '../layout/siteLayout';
 import { createForklift, createTask } from '../entities/factories';
 import { isDockedStatus, notify, spend, specOf, findStorageSlot, slotAccepts } from './helpers';
@@ -420,7 +421,7 @@ export function createCommands(sim: Simulation) {
     const c = ctx();
     if (!s.activeSkus.includes(sku)) return fail('That product is not part of your contracts yet.');
     const pr = product(sku);
-    if (pr.storage === 'cold' && !(s.upgrades.coldRoom ?? 0)) return fail('Build a cold room first.');
+    if (pr.storage === 'cold' && !effectiveFixtures(s.siteId, s.upgrades).coldRoom) return fail('Build a cold room first.');
     spend(c, ECONOMY.reorderFee, `Expedited reorder ${sku}`);
     const lvl = levelDef(s.progress.level);
     const id = scheduleInbound(c, { sku, pallets: Math.min(lvl.pallets[1], 6), etaMinutes: 12, expedite: true });
@@ -438,7 +439,9 @@ export function createCommands(sim: Simulation) {
     const def = UPGRADE_BY_ID[id];
     if (!def) return fail('Unknown upgrade.');
     const level = s.upgrades[id] ?? 0;
-    if (level >= def.maxLevel) return fail('Already at maximum.');
+    const limit = upgradeLimit(def, s.siteId);
+    if (limit === 0) return fail('This site already has it.');
+    if (level >= limit) return fail('Already at maximum.');
     if (s.progress.level < def.requiresLevel) return fail(`Unlocks at network level ${def.requiresLevel} (${LEVELS[def.requiresLevel - 1]?.name}).`);
     const cost = upgradeCost(def, level);
     if (s.economy.cash < cost) return fail(`Not enough cash: $${cost.toLocaleString('en-US')} needed.`);

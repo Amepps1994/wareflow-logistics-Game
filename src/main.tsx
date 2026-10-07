@@ -27,7 +27,7 @@ function start(data: unknown): void {
   const restored = save ? restoreSave(save) : null;
   if (restored) {
     useUiStore.getState().updateSettings(restored.settings);
-    useGameStore.getState().loadState(restored.state);
+    useGameStore.getState().loadNetwork([restored.state, ...restored.others], restored.selectedSite);
   }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
@@ -39,8 +39,9 @@ function start(data: unknown): void {
 try {
   hook?.snapshot?.(() => {
     const g = useGameStore.getState();
-    if (!g.started || g.sim.state.gameOver) return {};
-    return { save: makeSaveFile(g.sim.state, useUiStore.getState().settings) };
+    if (!g.started || g.network.gameOver) return {};
+    const active = g.network.active.state;
+    return { save: makeSaveFile(active, useUiStore.getState().settings, g.network.states.filter((s) => s !== active)) };
   });
 } catch {
   /* the hook is optional */

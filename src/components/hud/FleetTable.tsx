@@ -4,11 +4,13 @@ import { dockRows, forkliftRows, truckRows } from '../../game/ui-model/views';
 import { Chip, Progress, cx } from '../ui/primitives';
 import { IconChevronRight, IconLayoutList, IconArrowDownToLine, IconArrowUpFromLine } from '../ui/icons';
 import { selectAndFocus } from './actions';
+import { siteDef } from '../../game/config/sites';
 import s from './FleetTable.module.css';
 
 /** Bottom-right operations table: docks, forklifts and trucks. Rows select and focus the object. */
 export function FleetTable() {
   const tab = useUiStore((u) => u.fleetTab);
+  const site = siteDef(useSim((st) => st.siteId));
   const setTab = useUiStore((u) => u.setFleetTab);
   const counts = useSim((st) => {
     const docks = Object.values(st.docks);
@@ -39,7 +41,7 @@ export function FleetTable() {
             </button>
           ))}
         </div>
-        <span className={s.site}>Southfield DC</span>
+        <span className={s.site}>{site.short}</span>
       </header>
       <div className={s.rows} role="tabpanel">
         {tab === 'docks' ? <DockRows /> : tab === 'forklifts' ? <ForkliftRows /> : <TruckRows />}
@@ -54,6 +56,7 @@ function useSelected() {
 
 function DockRows() {
   const rows = useSim(dockRows, rowsEqual);
+  const code = siteDef(useSim((st) => st.siteId)).code;
   const sel = useSelected();
   return (
     <>
@@ -67,7 +70,10 @@ function DockRows() {
         >
           <span className={s.cellId}>
             <b>Dock {r.number}</b>
-            <small>WH-01{r.mode !== 'any' ? ` · ${r.mode}` : ''}</small>
+            <small>
+              {code}
+              {r.mode !== 'any' ? ` · ${r.mode}` : ''}
+            </small>
           </span>
           <span className={s.cellMain}>
             {r.truckId ? (

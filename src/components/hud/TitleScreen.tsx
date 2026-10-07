@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
 import { deleteSave, loadGame, saveSummary, storageAvailable } from '../../game/save/saveSystem';
-import { levelDef } from '../../game/config/levels';
+import { siteDef } from '../../game/config/sites';
 import { clockString, fmtMoney } from '../../utils/format';
 import { Button, Kbd } from '../ui/primitives';
 import { IconPlay, IconRotateCcw, IconGraduationCap, IconFastForward, IconTriangleAlert } from '../ui/icons';
@@ -48,7 +48,7 @@ export function TitleScreen() {
     ui.updateSettings(res.settings);
     ui.select(null);
     ui.trackShipment(null);
-    useGameStore.getState().loadState(res.state);
+    useGameStore.getState().loadNetwork([res.state, ...res.others], res.selectedSite);
     ui.requestCamera({ kind: 'reset' });
   };
 
@@ -77,7 +77,8 @@ export function TitleScreen() {
             <span className={s.continueText}>
               <strong>Continue</strong>
               <span>
-                Day {summary.day} · {clockString(summary.clock)} · {fmtMoney(summary.cash)} · {levelDef(summary.level).name}
+                Day {summary.day} · {clockString(summary.clock)} · {fmtMoney(summary.cash)} · {siteDef(summary.siteId).short}
+                {summary.sites > 1 ? ` + ${summary.sites - 1} more site${summary.sites > 2 ? 's' : ''}` : ''} · level {summary.level}
               </span>
               <small>Saved {ago(summary.savedAt)}</small>
             </span>
