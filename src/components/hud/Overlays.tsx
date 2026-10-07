@@ -1,0 +1,140 @@
+import { useEffect, useRef } from 'react';
+import { useUiStore } from '../../stores/uiStore';
+import { useGameStore } from '../../stores/gameStore';
+import { useSim } from '../../hooks/useSim';
+import { fmtMoney } from '../../utils/format';
+import { Button, Kbd } from '../ui/primitives';
+import { IconX, IconMouse, IconKeyboard, IconTarget, IconCircleAlert } from '../ui/icons';
+import s from './Overlays.module.css';
+
+const MOUSE: [string, string][] = [
+  ['Left click', 'Select a truck, forklift, pallet, dock, slot or the warehouse'],
+  ['Right click', 'Give the selected unit an order (or open an object’s actions)'],
+  ['Drag', 'Pan the camera'],
+  ['Middle drag', 'Rotate freely (snaps to 90° on release)'],
+  ['Wheel', 'Zoom towards the pointer'],
+  ['Double click', 'Focus the camera on an object'],
+];
+
+const KEYS: [string[], string][] = [
+  [['Space'], 'Pause / resume'],
+  [['1', '2', '3'], 'Speed 1× / 2× / 4×'],
+  [['F'], 'Focus selected (press twice to follow)'],
+  [['Esc'], 'Close menu / deselect'],
+  [['Tab'], 'Cycle trucks and forklifts (Shift+Tab back)'],
+  [['W', 'A', 'S', 'D'], 'Pan (arrow keys too)'],
+  [['Q', 'E'], 'Rotate 90°'],
+  [['+', '−'], 'Zoom'],
+  [['R'], 'Reset camera'],
+  [['O'], 'Whole-site view'],
+  [['C'], 'Roof: auto / open / closed'],
+  [['L'], 'Labels: smart / all / off'],
+  [['/'], 'Search'],
+  [['H'], 'This help'],
+];
+
+const ORDERS: [string, string][] = [
+  ['Truck selected', 'Right-click a dock to assign it, a staging bay to park, the gate to depart'],
+  ['Forklift selected', 'Right-click a pallet to pick it up, a rack slot to store, a dock to deliver, the floor to drive'],
+  ['Pallet selected', 'Use “Pick up with FL-xx” to send the nearest free forklift'],
+];
+
+/** Controls reference. */
+export function HelpOverlay() {
+  const open = useUiStore((u) => u.overlay === 'help');
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) ref.current?.focus();
+  }, [open]);
+  if (!open) return null;
+  const close = () => useUiStore.getState().setOverlay('none');
+  return (
+    <div className={s.backdrop} onPointerDown={(e) => e.target === e.currentTarget && close()}>
+      <div ref={ref} className={s.dialog} role="dialog" aria-modal="true" aria-labelledby="wf-help-title" tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && close()}>
+        <header className={s.head}>
+          <h2 id="wf-help-title">Controls</h2>
+          <button type="button" className={s.close} aria-label="Close help" onClick={close}>
+            <IconX size={16} />
+          </button>
+        </header>
+        <div className={s.cols}>
+          <section>
+            <h3>
+              <IconMouse size={15} /> Mouse
+            </h3>
+            <dl className={s.list}>
+              {MOUSE.map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <h3>
+              <IconTarget size={15} /> Orders
+            </h3>
+            <dl className={s.list}>
+              {ORDERS.map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+          <section>
+            <h3>
+              <IconKeyboard size={15} /> Keyboard
+            </h3>
+            <dl className={s.list}>
+              {KEYS.map(([k, v]) => (
+                <div key={v}>
+                  <dt>
+                    {k.map((x) => (
+                      <Kbd key={x}>{x}</Kbd>
+                    ))}
+                  </dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        </div>
+        <p className={s.tip}>
+          Goal: keep shipments on time and the cash flowing. Trucks pay detention when they wait too long, late orders cost penalties and reputation, and
+          a full warehouse stops inbound unloading. Spend profits on docks, storage and forklifts before the next level brings more traffic.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** Shown when the company runs out of credit. */
+export function GameOverOverlay() {
+  const over = useSim((st) => st.gameOver);
+  const stats = useSim((st) => ({ day: st.day, shipments: st.progress.shipmentsCompleted, revenue: Math.round(st.economy.revenueTotal), level: st.progress.level }));
+  if (!over) return null;
+  return (
+    <div className={s.backdrop}>
+      <div className={s.dialog} role="alertdialog" aria-modal="true" aria-labelledby="wf-over-title" style={{ width: 'min(440px, 100%)' }}>
+        <header className={s.head}>
+          <h2 id="wf-over-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <IconCircleAlert size={20} style={{ color: 'var(--red-500)' }} /> Operations suspended
+          </h2>
+        </header>
+        <p className={s.tip} style={{ marginTop: 0 }}>
+          WareFlow ran past its credit line and the bank has frozen the account. You kept the doors open for {stats.day} day{stats.day === 1 ? '' : 's'}, completed{' '}
+          {stats.shipments} shipments and earned {fmtMoney(stats.revenue)} in revenue.
+        </p>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+          <Button variant="secondary" onClick={() => useGameStore.getState().setStarted(false)}>
+            Main menu
+          </Button>
+          <Button variant="primary" onClick={() => useGameStore.getState().newGame({ tutorial: false })}>
+            Start over
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,564 @@
+/**
+ * View models for HUD panels: plain data derived from GameState. Components
+ * call these through `useSim(...)` so they only re-render when a value changes.
+ */
+import type { EntityRef, GameState, Shipment, Truck, UpgradeId } from '../../types/game';
+import { PRODUCTS, product } from '../../data/products';
+import { carrier } from '../../data/carriers';
+import { getLayout } from '../layout/siteLayout';
+import { computeInventory, inventoryAccuracy, isOnSite, stockOnHand, storageCounts } from '../simulation/helpers';
+import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
+import { truckProgress } from '../systems/truckSystem';
+import { clockString, gameMinutes, fmtDuration } from '../../utils/format';
+import {
+  FORKLIFT_STATUS_LABEL,
+  FORKLIFT_STATUS_TONE,
+  TRUCK_STATUS_LABEL,
+  TRUCK_STATUS_TONE,
+  dockActivity,
+  forkliftActivity,
+  shipmentStatusText,
+  shipmentTone,
+  type Tone,
+} from './describe';
+
+export interface Kpis {
+  stock: number;
+  stockDelta: number;
+  stockPallets: number;
+  trucksOnSite: number;
+  trucksActive: number;
+  trucksWaiting: number;
+  onTime: number;
+  onTimeDelta: number;
+  activeShipments: number;
+  inboundShipments: number;
+  outboundShipments: number;
+  late: number;
+}
+
+export function kpis(s: GameState): Kpis {
+  const L = getLayout(s.upgrades);
+  const stock = stockOnHand(s, L);
+  let pallets = 0;
+  for (const p of Object.values(s.pallets)) if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack') pallets++;
+  let onSite = 0;
+  let waiting = 0;
+  for (const t of Object.values(s.trucks)) {
+    if (!isOnSite(t)) continue;
+    onSite++;
+    if (t.status === 'waitingAtGate' || t.status === 'queued' || t.status === 'waiting') waiting++;
+  }
+  let active = 0;
+  let inbound = 0;
+  let outbound = 0;
+  let late = 0;
+  for (const sh of Object.values(s.shipments)) {
+    if (sh.status === 'delivered' || sh.status === 'cancelled') continue;
+    active++;
+    if (sh.type === 'inbound') inbound++;
+    else outbound++;
+    if (s.time > sh.deadline) late++;
+  }
+  const rate = onTimeRate(s) * 100;
+  return {
+    stock,
+    stockDelta: stock - s.metrics.stockAtDayStart,
+    stockPallets: pallets,
+    trucksOnSite: onSite,
+    trucksActive: onSite - waiting,
+    trucksWaiting: waiting,
+    onTime: Math.round(rate * 10) / 10,
+    onTimeDelta: Math.round((rate - s.metrics.onTimeAtDayStart * 100) * 10) / 10,
+    activeShipments: active,
+    inboundShipments: inbound,
+    outboundShipments: outbound,
+    late,
+  };
+}
+
+export interface WarehouseSummary {
+  status: string;
+  statusTone: Tone;
+  docked: number;
+  arriving: number;
+  staged: number;
+  docksBusy: number;
+  docksTotal: number;
+  docksOffline: number;
+  stallsUsed: number;
+  stallsTotal: number;
+  outboundToday: number;
+  inboundToday: number;
+  putawayToday: number;
+  used: number;
+  capacity: number;
+  utilization: number;
+  stockUnits: number;
+}
+
+export function warehouseSummary(s: GameState): WarehouseSummary {
+  const L = getLayout(s.upgrades);
+  const c = storageCounts(s, L);
+  let docked = 0;
+  let arriving = 0;
+  for (const t of Object.values(s.trucks)) {
+    if (t.status === 'loading' || t.status === 'unloading' || t.status === 'waiting') docked++;
+    if (t.status === 'approaching' || t.status === 'waitingAtGate' || t.status === 'movingToDock' || t.status === 'docking') arriving++;
+  }
+  const docks = Object.values(s.docks);
+  const busy = docks.filter((d) => d.truckId).length;
+  const offline = docks.filter((d) => d.status === 'offline').length;
+  const stallsUsed = s.stalls.filter(Boolean).length;
+  const util = c.capacity ? c.used / c.capacity : 0;
+  const waiting = Object.values(s.trucks).filter((t) => isOnSite(t) && (t.status === 'waitingAtGate' || t.status === 'queued')).length;
+  let status = 'Operational';
+  let tone: Tone = 'good';
+  if (util >= 0.99) {
+    status = 'Storage full';
+    tone = 'bad';
+  } else if (offline > 0) {
+    status = 'Dock offline';
+    tone = 'warn';
+  } else if (util >= 0.9) {
+    status = 'Nearly full';
+    tone = 'warn';
+  } else if (waiting >= 4) {
+    status = 'Congested';
+    tone = 'warn';
+  }
+  return {
+    status,
+    statusTone: tone,
+    docked,
+    arriving,
+    staged: stallsUsed,
+    docksBusy: busy,
+    docksTotal: docks.length,
+    docksOffline: offline,
+    stallsUsed,
+    stallsTotal: s.stalls.length,
+    outboundToday: s.metrics.outboundTrucksToday,
+    inboundToday: s.metrics.inboundTrucksToday,
+    putawayToday: s.metrics.putawayToday,
+    used: c.used,
+    capacity: c.capacity,
+    utilization: util,
+    stockUnits: stockOnHand(s, L),
+  };
+}
+
+export interface InventoryRow {
+  sku: string;
+  name: string;
+  qty: number;
+  pallets: number;
+  incoming: number;
+  staged: number;
+  reserved: number;
+  status: string;
+  tone: Tone;
+  storage: string;
+}
+
+export function inventoryRows(s: GameState): InventoryRow[] {
+  const L = getLayout(s.upgrades);
+  const inv = computeInventory(s, L);
+  const rows: InventoryRow[] = [];
+  for (const p of PRODUCTS) {
+    const e = inv[p.sku];
+    if (!e) continue;
+    if (!s.activeSkus.includes(p.sku) && e.quantity === 0 && e.incoming === 0) continue;
+    const low = e.quantity < p.reorderThreshold;
+    rows.push({
+      sku: p.sku,
+      name: p.name,
+      qty: e.quantity,
+      pallets: e.pallets,
+      incoming: e.incoming,
+      staged: e.staged,
+      reserved: e.reserved,
+      status: e.quantity === 0 ? 'Out of stock' : low ? 'Low stock' : 'In stock',
+      tone: e.quantity === 0 ? 'bad' : low ? 'warn' : 'good',
+      storage: p.storage,
+    });
+  }
+  return rows;
+}
+
+export interface ForkliftRow {
+  id: string;
+  status: string;
+  tone: Tone;
+  activity: string;
+  battery: number;
+  efficiency: number;
+  operator: string;
+}
+
+export function forkliftRows(s: GameState): ForkliftRow[] {
+  const L = getLayout(s.upgrades);
+  return Object.values(s.forklifts)
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((f) => ({
+      id: f.id,
+      status: FORKLIFT_STATUS_LABEL[f.status],
+      tone: FORKLIFT_STATUS_TONE[f.status],
+      activity: forkliftActivity(s, f, L),
+      battery: Math.round(f.battery),
+      efficiency: Math.round(f.efficiency * 100),
+      operator: f.operator,
+    }));
+}
+
+export interface DockRow {
+  id: string;
+  number: number;
+  label: string;
+  tone: Tone;
+  progress: number | null;
+  truckId: string | null;
+  carrier: string;
+  queue: number;
+  mode: string;
+  cargo: string;
+}
+
+export function dockRows(s: GameState): DockRow[] {
+  return Object.values(s.docks)
+    .sort((a, b) => a.number - b.number)
+    .map((d) => {
+      const a = dockActivity(s, d.id);
+      const t = a.truck;
+      const sh = t ? s.shipments[t.shipmentId] : undefined;
+      return {
+        id: d.id,
+        number: d.number,
+        label: a.label,
+        tone: a.tone,
+        progress: a.progress === null ? null : Math.round(a.progress * 100) / 100,
+        truckId: t?.id ?? null,
+        carrier: t ? carrier(t.carrierId).name : '',
+        queue: d.queue.length,
+        mode: d.mode,
+        cargo: t && sh ? (t.direction === 'inbound' ? `${sh.totalPallets - t.cargo.length}/${sh.totalPallets}` : `${t.cargo.length}/${sh.totalPallets}`) : '',
+      };
+    });
+}
+
+export interface TruckRow {
+  id: string;
+  carrier: string;
+  status: string;
+  tone: Tone;
+  where: string;
+  direction: 'inbound' | 'outbound';
+  progress: number | null;
+  eta: string;
+  sort: number;
+}
+
+const STATUS_ORDER: Record<string, number> = {
+  loading: 0,
+  unloading: 0,
+  waiting: 1,
+  docking: 2,
+  movingToDock: 3,
+  waitingAtGate: 4,
+  queued: 5,
+  approaching: 6,
+  leaving: 7,
+  scheduled: 8,
+  delayed: 8,
+  inTransit: 9,
+  completed: 10,
+};
+
+export function truckRows(s: GameState): TruckRow[] {
+  const rows: TruckRow[] = [];
+  for (const t of Object.values(s.trucks)) {
+    if (t.status === 'inTransit' && !t.spawned) continue;
+    const dock = t.assignedDock ? `Dock ${t.assignedDock.slice(1)}` : '';
+    let where = '';
+    let eta = '';
+    switch (t.status) {
+      case 'scheduled':
+      case 'delayed':
+        where = 'To Southfield';
+        eta = `${Math.max(0, Math.round(gameMinutes(t.eta - s.time)))} min`;
+        break;
+      case 'approaching':
+        where = 'On the road';
+        eta = 'arriving';
+        break;
+      case 'waitingAtGate':
+        where = 'At the gate';
+        eta = waitText(s, t);
+        break;
+      case 'queued':
+        where = t.stall !== null ? `Staging bay ${t.stall + 1}` : 'To staging';
+        eta = waitText(s, t);
+        break;
+      case 'leaving':
+        where = t.direction === 'outbound' ? `To ${t.destination}` : 'To exit gate';
+        break;
+      case 'inTransit':
+        where = `To ${t.destination}`;
+        break;
+      default:
+        where = dock || '—';
+    }
+    const docked = t.status === 'loading' || t.status === 'unloading' || t.status === 'waiting';
+    rows.push({
+      id: t.id,
+      carrier: carrier(t.carrierId).name,
+      status: t.status === 'scheduled' ? 'En route' : TRUCK_STATUS_LABEL[t.status],
+      tone: TRUCK_STATUS_TONE[t.status],
+      where,
+      direction: t.direction,
+      progress: docked ? Math.round(truckProgress({ s }, t) * 100) / 100 : null,
+      eta,
+      sort: (STATUS_ORDER[t.status] ?? 9) * 1e6 + t.eta,
+    });
+  }
+  return rows.sort((a, b) => a.sort - b.sort);
+}
+
+function waitText(s: GameState, t: Truck): string {
+  const since = t.waitStartAt >= 0 ? t.waitStartAt : t.statusSince;
+  return `waiting ${fmtDuration(gameMinutes(s.time - since))}`;
+}
+
+export interface TimelineStep {
+  key: string;
+  label: string;
+  time: string;
+  state: 'done' | 'current' | 'pending';
+}
+
+export interface TrackingView {
+  id: string;
+  type: 'inbound' | 'outbound';
+  status: string;
+  tone: Tone;
+  route: string;
+  truckId: string | null;
+  carrier: string;
+  steps: TimelineStep[];
+  detail: string;
+  priority: string;
+  pallets: string;
+  late: boolean;
+}
+
+/** Five-step timeline: Order confirmed → Picked → Loaded → In transit → Delivered. */
+export function trackingView(s: GameState, sh: Shipment): TrackingView {
+  const t = (x: number | null) => (x === null ? '' : clockString(x));
+  const st = sh.steps;
+  const cur = sh.status;
+  const loadedLabel =
+    sh.type === 'outbound' && (cur === 'loading' || (cur === 'picked' && sh.loaded > 0)) ? `Loading ${sh.loaded}/${sh.totalPallets}` : 'Loaded';
+  const pickedLabel = sh.type === 'outbound' && st.picked === null && sh.released ? `Picked ${Math.min(sh.picked, sh.totalPallets)}/${sh.totalPallets}` : 'Picked';
+  const deliveredLabel =
+    sh.type === 'inbound' && (cur === 'unloading' || cur === 'arriving')
+      ? cur === 'unloading'
+        ? `Unloading ${sh.picked}/${sh.totalPallets}`
+        : 'Arriving'
+      : 'Delivered';
+  const truck = sh.truckId ? s.trucks[sh.truckId] : undefined;
+  const eta = (x: number) => `ETA ${clockString(x)}`;
+  let deliverEta = '';
+  if (sh.type === 'outbound') deliverEta = st.transit !== null ? eta(sh.deliverAt) : eta(Math.max(s.time, sh.eta) + sh.transitTime);
+  else deliverEta = eta(Math.max(s.time, sh.eta));
+  const steps: TimelineStep[] = [
+    { key: 'confirmed', label: 'Order confirmed', time: t(st.confirmed), state: 'done' },
+    { key: 'picked', label: pickedLabel, time: st.picked !== null ? t(st.picked) : '', state: st.picked !== null ? 'done' : 'pending' },
+    { key: 'loaded', label: loadedLabel, time: st.loaded !== null ? t(st.loaded) : sh.type === 'outbound' ? eta(Math.max(s.time, sh.eta)) : '', state: st.loaded !== null ? 'done' : 'pending' },
+    { key: 'transit', label: 'In transit', time: st.transit !== null ? t(st.transit) : '', state: st.transit !== null ? 'done' : 'pending' },
+    { key: 'delivered', label: deliveredLabel, time: st.delivered !== null ? t(st.delivered) : deliverEta, state: st.delivered !== null ? 'done' : 'pending' },
+  ];
+  // mark the first pending step as current (the one in progress)
+  if (sh.status !== 'delivered' && sh.status !== 'cancelled') {
+    const firstPending = steps.findIndex((x) => x.state === 'pending');
+    if (firstPending >= 0) steps[firstPending]!.state = 'current';
+    // inbound: once on site, the truck is past "in transit"
+    if (sh.type === 'inbound' && (cur === 'arriving' || cur === 'unloading')) {
+      steps[3]!.state = 'done';
+      steps[4]!.state = 'current';
+    }
+  }
+  let detail = '';
+  if (sh.status === 'delivered') detail = `Delivered ${clockString(st.delivered ?? s.time)}${sh.late ? ' (late)' : ''}`;
+  else if (sh.status === 'cancelled') detail = 'Cancelled';
+  else {
+    const left = Math.round(gameMinutes(sh.deadline - s.time));
+    const where = sh.dockId ?? sh.plannedDock;
+    const dockText = truck?.assignedDock ? `Dock ${truck.assignedDock.slice(1)}` : where ? `Dock ${where.slice(1)}` : '';
+    detail = [dockText, left >= 0 ? `${fmtDuration(left)} left` : `${fmtDuration(-left)} late`].filter(Boolean).join(' · ');
+  }
+  return {
+    id: sh.id,
+    type: sh.type,
+    status: shipmentStatusText(sh, s.time),
+    tone: shipmentTone(sh, s.time),
+    route: sh.type === 'inbound' ? `${sh.origin} → Southfield DC` : `Southfield DC → ${sh.destination}`,
+    truckId: sh.truckId,
+    carrier: carrier(sh.carrierId).name,
+    steps,
+    detail,
+    priority: sh.priority,
+    pallets: `${sh.type === 'inbound' ? sh.picked : sh.loaded}/${sh.totalPallets} pallets`,
+    late: s.time > sh.deadline && sh.status !== 'delivered',
+  };
+}
+
+export interface PerfView {
+  onTime: number;
+  turnaround: number;
+  dockUtil: number;
+  accuracy: number;
+  warehouseUtil: number;
+  forkliftUtil: number;
+  avgWait: number;
+  completed: number;
+  late: number;
+  revenueToday: number;
+  costsToday: number;
+  penaltiesToday: number;
+  throughput: number;
+  reputation: number;
+}
+
+export function perfView(s: GameState): PerfView {
+  const L = getLayout(s.upgrades);
+  const c = storageCounts(s, L);
+  return {
+    onTime: Math.round(onTimeRate(s) * 1000) / 10,
+    turnaround: Math.round(average(s.metrics.turnaroundSamples)),
+    dockUtil: Math.round(dockUtilization(s) * 100),
+    accuracy: Math.round(inventoryAccuracy(s) * 10) / 10,
+    warehouseUtil: c.capacity ? Math.round((c.used / c.capacity) * 100) : 0,
+    forkliftUtil: Math.round(forkliftUtilization(s) * 100),
+    avgWait: Math.round(average(s.metrics.waitSamples)),
+    completed: s.metrics.completedToday,
+    late: s.metrics.lateToday,
+    revenueToday: Math.round(s.economy.revenueToday),
+    costsToday: Math.round(s.economy.costsToday),
+    penaltiesToday: Math.round(s.economy.penaltiesToday),
+    throughput: throughputPerHour(s),
+    reputation: Math.round(s.reputation),
+  };
+}
+
+/** Shipments worth showing in pickers: active first, then most recent. */
+export function shipmentList(s: GameState): { id: string; label: string; tone: Tone; type: 'inbound' | 'outbound' }[] {
+  const active = Object.values(s.shipments).filter((x) => x.status !== 'delivered' && x.status !== 'cancelled');
+  active.sort((a, b) => a.eta - b.eta);
+  const done = Object.values(s.shipments)
+    .filter((x) => x.status === 'delivered' || x.status === 'cancelled')
+    .sort((a, b) => (b.steps.delivered ?? 0) - (a.steps.delivered ?? 0))
+    .slice(0, 6);
+  return [...active, ...done].map((x) => ({
+    id: x.id,
+    label: `${x.id} · ${x.type === 'inbound' ? `from ${x.origin}` : `to ${x.destination}`}`,
+    tone: shipmentTone(x, s.time),
+    type: x.type,
+  }));
+}
+
+export function productName(sku: string): string {
+  return product(sku).name;
+}
+
+export interface Bottleneck {
+  id: string;
+  tone: Tone;
+  title: string;
+  detail: string;
+  entity: EntityRef | null;
+  /** Upgrade that would help, if any. */
+  upgrade?: UpgradeId;
+}
+
+/**
+ * What is currently slowing the warehouse down, most severe first. Everything
+ * here is read from live state (queues, batteries, storage, stock-outs).
+ */
+export function bottlenecks(s: GameState): Bottleneck[] {
+  const out: Bottleneck[] = [];
+  const L = getLayout(s.upgrades);
+  // docks offline
+  for (const d of Object.values(s.docks)) {
+    if (d.status === 'offline') out.push({ id: `off:${d.id}`, tone: 'bad', title: `Dock ${d.number} is offline`, detail: `Back ${clockString(d.offlineUntil)} unless you repair it now.`, entity: { kind: 'dock', id: d.id } });
+  }
+  // late shipments
+  const late = Object.values(s.shipments).filter((x) => x.status !== 'delivered' && x.status !== 'cancelled' && s.time > x.deadline);
+  if (late.length) {
+    const first = late.sort((a, b) => a.deadline - b.deadline)[0]!;
+    out.push({
+      id: 'late',
+      tone: 'bad',
+      title: late.length === 1 ? `#${first.id} is late` : `${late.length} shipments are late`,
+      detail: 'Late shipments pay penalties and cost reputation.',
+      entity: first.truckId ? { kind: 'truck', id: first.truckId } : { kind: 'shipment', id: first.id },
+    });
+  }
+  // trucks waiting for a dock
+  const waiting = Object.values(s.trucks).filter((t) => isOnSite(t) && !t.assignedDock && (t.status === 'waitingAtGate' || t.status === 'queued'));
+  if (waiting.length) {
+    const longest = waiting.reduce((a, b) => ((a.waitStartAt >= 0 ? a.waitStartAt : a.statusSince) <= (b.waitStartAt >= 0 ? b.waitStartAt : b.statusSince) ? a : b));
+    const since = longest.waitStartAt >= 0 ? longest.waitStartAt : longest.statusSince;
+    const min = Math.round(gameMinutes(s.time - since));
+    out.push({
+      id: 'yard',
+      tone: waiting.length >= 3 || min >= 25 ? 'warn' : 'info',
+      title: waiting.length === 1 ? `${longest.id} is waiting for a dock` : `${waiting.length} trucks waiting for a dock`,
+      detail: `Longest wait ${fmtDuration(min)}. Assign a dock${waiting.length >= 3 ? ' or add another one' : ''}.`,
+      entity: { kind: 'truck', id: longest.id },
+      upgrade: waiting.length >= 3 ? 'extraDock' : undefined,
+    });
+  }
+  // docked trucks that cannot progress
+  for (const t of Object.values(s.trucks)) {
+    if (t.status !== 'waiting' || !t.assignedDock) continue;
+    out.push({ id: `stuck:${t.id}`, tone: 'warn', title: `${t.id} stuck at Dock ${t.assignedDock.slice(1)}`, detail: t.note || 'Waiting', entity: { kind: 'truck', id: t.id } });
+  }
+  // storage
+  const c = storageCounts(s, L);
+  const util = c.capacity ? c.used / c.capacity : 0;
+  if (util >= 0.88) {
+    out.push({
+      id: 'storage',
+      tone: util >= 0.97 ? 'bad' : 'warn',
+      title: `Racks ${Math.round(util * 100)}% full`,
+      detail: util >= 0.97 ? 'Inbound unloading stops when there is nowhere to put pallets.' : 'Inbound pallets will soon have nowhere to go.',
+      entity: { kind: 'warehouse', id: 'WH-01' },
+      upgrade: 'expandedStorage',
+    });
+  }
+  // short orders
+  for (const sh of Object.values(s.shipments)) {
+    if (sh.type !== 'outbound' || sh.short <= 0 || sh.status === 'delivered' || sh.status === 'cancelled') continue;
+    out.push({ id: `short:${sh.id}`, tone: 'warn', title: `#${sh.id} short ${sh.short} pallet${sh.short === 1 ? '' : 's'}`, detail: 'Not enough stock to fill the order. Reorder the product or ship it partial.', entity: { kind: 'shipment', id: sh.id } });
+  }
+  // forklifts
+  for (const f of Object.values(s.forklifts)) {
+    if (f.brokenUntil > s.time) out.push({ id: `broken:${f.id}`, tone: 'bad', title: `${f.id} broken down`, detail: `Back in service ${clockString(f.brokenUntil)}.`, entity: { kind: 'forklift', id: f.id } });
+    else if (f.battery < 20 && !f.chargerId) out.push({ id: `bat:${f.id}`, tone: 'warn', title: `${f.id} battery ${Math.round(f.battery)}%`, detail: 'Send it to a charger before it runs flat.', entity: { kind: 'forklift', id: f.id }, upgrade: 'fastCharger' });
+  }
+  const fu = forkliftUtilization(s);
+  const pendingTasks = Object.values(s.tasks).filter((k) => k.status === 'pending').length;
+  if (fu >= 0.85 && pendingTasks >= 4) {
+    out.push({ id: 'fleet', tone: 'warn', title: `Forklifts ${Math.round(fu * 100)}% busy`, detail: `${pendingTasks} jobs waiting for a free forklift.`, entity: null, upgrade: 'buyForklift' });
+  }
+  const order: Record<Tone, number> = { bad: 0, warn: 1, info: 2, accent: 3, neutral: 4, good: 5 };
+  return out.sort((a, b) => order[a.tone] - order[b.tone]).slice(0, 6);
+}
+
+/** Recent ledger lines for the economy panel. */
+export function ledgerRows(s: GameState, n = 6): { t: string; label: string; amount: number; kind: string }[] {
+  return s.economy.ledger
+    .slice(-n)
+    .reverse()
+    .map((e) => ({ t: clockString(e.t), label: e.label, amount: Math.round(e.amount), kind: e.kind }));
+}

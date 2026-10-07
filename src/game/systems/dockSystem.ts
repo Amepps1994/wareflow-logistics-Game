@@ -1,0 +1,214 @@
+/**
+ * DockSystem — runs each dock: creates unload/load work for the docked truck,
+ * decides when it is finished, releases the dock to the next queued truck and
+ * runs the yard autopilot that assigns waiting trucks to free docks.
+ */
+import type { Dock, Truck } from '../../types/game';
+import { createTask } from '../entities/factories';
+import type { SimContext } from '../simulation/context';
+import { isDockedStatus, notify, truckCenter } from '../simulation/helpers';
+import { deliverInbound } from './shipmentSystem';
+import { sendToExit, setTruckStatus, truckAtRest } from './truckSystem';
+import { taskPriority } from './taskSystem';
+import { clamp } from '../../utils/math';
+
+export function dockSystem(ctx: SimContext): void {
+  const { s, dt } = ctx;
+  for (const d of Object.values(s.docks)) {
+    if (d.status === 'offline' && d.offlineUntil > 0 && s.time >= d.offlineUntil) {
+      d.offlineUntil = 0;
+      d.faultEventId = null;
+      const t = d.truckId ? s.trucks[d.truckId] : undefined;
+      d.status = t ? (isDockedStatus(t) ? 'occupied' : 'reserved') : 'available';
+      notify(ctx, 'success', `Dock ${d.number} back online`, 'The door fault has been repaired.', { kind: 'dock', id: d.id });
+    }
+    const t = d.truckId ? s.trucks[d.truckId] : undefined;
+    if (d.truckId && !t) {
+      d.truckId = null;
+      if (d.status !== 'offline') d.status = 'available';
+    }
+    const docked = !!t && isDockedStatus(t) && t.assignedDock === d.id;
+    const target = docked ? 1 : 0;
+    d.door = clamp(d.door + (target > d.door ? dt * 0.9 : -dt * 0.9), 0, 1);
+    if (t) t.doors = clamp(t.doors + (docked ? dt * 1.2 : -dt * 1.2), 0, 1);
+    if (docked && t) {
+      d.busyTime += dt;
+      serviceDockedTruck(ctx, d, t);
+    }
+    if (!d.truckId && d.status !== 'offline') {
+      while (d.queue.length) {
+        const q = s.trucks[d.queue[0]!];
+        d.queue.shift();
+        if (q && q.assignedDock === d.id && truckAtRest(q) !== 'dock' && q.status !== 'leaving') {
+          d.truckId = q.id;
+          d.status = 'reserved';
+          break;
+        }
+      }
+    }
+  }
+  if (s.tick % 15 === 0) yardAutopilot(ctx);
+}
+
+function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck): void {
+  const { s } = ctx;
+  const sh = s.shipments[t.shipmentId];
+  if (!sh) return;
+  const offline = d.status === 'offline';
+  if (t.direction === 'inbound') {
+    if (!offline) {
+      for (const pid of t.cargo) {
+        const p = s.pallets[pid];
+        if (p && !p.taskId) {
+          createTask(s, 'unload', { kind: 'truck', truckId: t.id }, { kind: 'storage' }, {
+            palletId: pid,
+            truckId: t.id,
+            shipmentId: sh.id,
+            dockId: d.id,
+            priority: taskPriority(s, 'unload', t, sh),
+          });
+        }
+      }
+    }
+    if (t.cargo.length === 0) {
+      deliverInbound(ctx, sh, t);
+      finishAtDock(ctx, t);
+      return;
+    }
+  } else {
+    if (!offline) {
+      for (const pid of sh.palletIds) {
+        const p = s.pallets[pid];
+        if (!p || p.taskId || p.loc.kind !== 'slot') continue;
+        const def = ctx.L.slots[p.loc.slotId];
+        if (def?.kind !== 'stage') continue;
+        createTask(s, 'load', { kind: 'slot', slotId: p.loc.slotId }, { kind: 'truck', truckId: t.id }, {
+          palletId: pid,
+          truckId: t.id,
+          shipmentId: sh.id,
+          dockId: d.id,
+          priority: taskPriority(s, 'load', t, sh),
+        });
+      }
+    }
+    if (sh.loaded >= sh.totalPallets) {
+      sh.status = 'loaded';
+      if (sh.steps.loaded === null) sh.steps.loaded = s.time;
+      if (sh.steps.picked === null) sh.steps.picked = s.time;
+      finishAtDock(ctx, t);
+      return;
+    }
+    if (sh.loaded > 0 && sh.status !== 'loading') sh.status = 'loading';
+    // Autopilot gives up on stock-outs once the deadline has passed.
+    const inFlight = Object.values(s.tasks).some((k) => k.shipmentId === sh.id && k.status !== 'done');
+    if (sh.short > 0 && !inFlight && s.settings.autopilot && !t.manual && s.time > sh.deadline - sh.transitTime) {
+      notify(ctx, 'warning', `${t.id} left part-loaded`, `${sh.short} pallet(s) short for ${sh.id}. Autopilot dispatched what was ready.`, { kind: 'truck', id: t.id });
+      finishAtDock(ctx, t);
+      return;
+    }
+  }
+  // Waiting vs working status and the reason shown to the player.
+  const working = Object.values(s.tasks).some((k) => k.truckId === t.id && k.status === 'active');
+  if (working) t.lastProgressAt = Math.max(t.lastProgressAt, s.time - 1);
+  const stalled = s.time - t.lastProgressAt > 18 && !working;
+  if (offline) {
+    setTruckStatus(t, 'waiting', s.time);
+    t.note = `Dock ${d.number} is offline`;
+  } else if (stalled) {
+    setTruckStatus(t, 'waiting', s.time);
+    t.note = waitReason(ctx, t);
+  } else {
+    setTruckStatus(t, t.direction === 'inbound' ? 'unloading' : 'loading', s.time);
+    t.note = t.direction === 'inbound' ? 'Unloading' : 'Loading';
+  }
+}
+
+function waitReason(ctx: SimContext, t: Truck): string {
+  const { s } = ctx;
+  const sh = s.shipments[t.shipmentId];
+  const tasks = Object.values(s.tasks).filter((k) => k.truckId === t.id && k.status === 'pending');
+  const blocked = tasks.find((k) => k.blockedReason);
+  if (blocked) return blocked.blockedReason;
+  if (t.direction === 'outbound' && sh) {
+    if (sh.short > 0) return `Waiting for stock: ${sh.short} pallet(s) short`;
+    const picking = Object.values(s.tasks).some((k) => k.shipmentId === sh.id && k.type === 'pick');
+    if (picking) return 'Waiting for picks';
+  }
+  if (tasks.length) return 'Waiting for a free forklift';
+  return 'Waiting';
+}
+
+/** Truck is done at the dock: pull away and free the door. */
+export function finishAtDock(ctx: SimContext, t: Truck): void {
+  const { s } = ctx;
+  const d = t.assignedDock ? s.docks[t.assignedDock] : undefined;
+  // cancel any work still referencing this truck (e.g. partial departures)
+  for (const k of Object.values(s.tasks)) {
+    if (k.truckId === t.id && k.status === 'pending') {
+      if (k.destSlot && s.slots[k.destSlot]?.reservedBy === k.id) s.slots[k.destSlot]!.reservedBy = null;
+      const p = k.palletId ? s.pallets[k.palletId] : undefined;
+      if (p && p.taskId === k.id) p.taskId = null;
+      delete s.tasks[k.id];
+    }
+  }
+  const c = truckCenter(t);
+  ctx.fx.push({ type: 'pulse', entity: { kind: 'truck', id: t.id } });
+  ctx.fx.push({ type: 'sound', id: 'success', x: c.x, z: c.z });
+  sendToExit(ctx, t);
+  if (d) d.door = Math.min(d.door, 1);
+}
+
+// ---------------------------------------------------------------------------
+// Yard autopilot
+// ---------------------------------------------------------------------------
+
+function waitStart(t: Truck): number {
+  return t.waitStartAt >= 0 ? t.waitStartAt : t.statusSince;
+}
+
+/**
+ * Basic autopilot: first come, first served, lowest numbered free dock.
+ * With Operations Software it serves priority/rush loads first, uses the dock
+ * where an outbound order's pallets are staged and balances by deadline.
+ */
+export function yardAutopilot(ctx: SimContext): void {
+  const { s, mods } = ctx;
+  if (!s.settings.autopilot) return;
+  if (s.tutorial.active && s.tutorial.step < 4) return;
+  const free = Object.values(s.docks)
+    .filter((d) => !d.truckId && d.status === 'available' && d.queue.length === 0)
+    .sort((a, b) => a.number - b.number);
+  if (!free.length) return;
+  const candidates = Object.values(s.trucks).filter((t) => {
+    if (t.assignedDock || t.hold || t.tutorial) return false;
+    const rest = truckAtRest(t);
+    if (rest !== 'gate' && rest !== 'stall') return false;
+    return s.time - waitStart(t) >= mods.autopilotDelay;
+  });
+  if (!candidates.length) return;
+  const urgency = (t: Truck) => {
+    const sh = s.shipments[t.shipmentId];
+    let u = 0;
+    if (t.priority) u += 1000;
+    if (sh?.priority === 'rush') u += 500;
+    if (sh?.priority === 'express') u += 120;
+    if (sh) u += clamp(400 - (sh.deadline - s.time), 0, 400) * 0.4;
+    return u;
+  };
+  candidates.sort((a, b) => (mods.smart ? urgency(b) - urgency(a) : 0) || waitStart(a) - waitStart(b));
+  for (const t of candidates) {
+    if (!free.length) break;
+    const sh = s.shipments[t.shipmentId];
+    const fits = free.filter((d) => d.mode === 'any' || d.mode === t.direction);
+    if (!fits.length) continue;
+    let dock = fits[0]!;
+    if (mods.smart && sh) {
+      const planned = sh.plannedDock ? fits.find((d) => d.id === sh.plannedDock) : undefined;
+      if (planned) dock = planned;
+    }
+    t.assignedDock = dock.id;
+    dock.truckId = t.id;
+    dock.status = 'reserved';
+    free.splice(free.indexOf(dock), 1);
+  }
+}

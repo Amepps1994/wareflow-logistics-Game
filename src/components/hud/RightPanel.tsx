@@ -1,0 +1,121 @@
+import type { EntityRef } from '../../types/game';
+import { useUiStore, type RightTab } from '../../stores/uiStore';
+import { useSim } from '../../hooks/useSim';
+import { UPGRADES, upgradeCost } from '../../game/config/upgrades';
+import { cx, IconButton } from '../ui/primitives';
+import { IconChevronLeft, IconPanelRightClose, IconPanelRightOpen, IconLayoutDashboard, IconChartColumn, IconSparkles } from '../ui/icons';
+import { OverviewPanel } from './panels/OverviewPanel';
+import { PerformancePanel } from './panels/PerformancePanel';
+import { UpgradesPanel } from './panels/UpgradesPanel';
+import { TruckPanel } from './panels/TruckPanel';
+import { ForkliftPanel } from './panels/ForkliftPanel';
+import { DockPanel } from './panels/DockPanel';
+import { PalletPanel, SlotPanel, StallPanel, ChargerPanel, GatePanel, ShipmentPanel } from './panels/MiscPanels';
+import s from './RightPanel.module.css';
+
+const KIND_LABEL: Record<EntityRef['kind'], string> = {
+  truck: 'Truck',
+  forklift: 'Forklift',
+  pallet: 'Pallet',
+  dock: 'Loading dock',
+  slot: 'Storage position',
+  stall: 'Staging bay',
+  charger: 'Charger',
+  warehouse: 'Warehouse',
+  gate: 'Gate',
+  shipment: 'Shipment',
+  site: 'Site',
+};
+
+function Detail({ sel }: { sel: EntityRef }) {
+  switch (sel.kind) {
+    case 'truck':
+      return <TruckPanel id={sel.id} />;
+    case 'forklift':
+      return <ForkliftPanel id={sel.id} />;
+    case 'dock':
+      return <DockPanel id={sel.id} />;
+    case 'pallet':
+      return <PalletPanel id={sel.id} />;
+    case 'slot':
+      return <SlotPanel id={sel.id} />;
+    case 'stall':
+      return <StallPanel id={sel.id} />;
+    case 'charger':
+      return <ChargerPanel id={sel.id} />;
+    case 'gate':
+      return <GatePanel />;
+    case 'shipment':
+      return <ShipmentPanel id={sel.id} />;
+    default:
+      return <OverviewPanel />;
+  }
+}
+
+/** Contextual operations panel: site overview / performance / upgrades, or the selected object's details. */
+export function RightPanel() {
+  const sel = useUiStore((u) => u.selection);
+  const tab = useUiStore((u) => u.rightTab);
+  const setTab = useUiStore((u) => u.setRightTab);
+  const collapsed = useUiStore((u) => u.rightCollapsed);
+  const affordable = useSim((st) => UPGRADES.filter((u) => (st.upgrades[u.id] ?? 0) < u.maxLevel && st.progress.level >= u.requiresLevel && st.economy.cash >= upgradeCost(u, st.upgrades[u.id] ?? 0)).length);
+
+  const tabs: { id: RightTab; label: string; icon: typeof IconSparkles; badge?: number }[] = [
+    { id: 'overview', label: 'Overview', icon: IconLayoutDashboard },
+    { id: 'performance', label: 'Performance', icon: IconChartColumn },
+    { id: 'upgrades', label: 'Upgrades', icon: IconSparkles, badge: affordable },
+  ];
+
+  if (collapsed) {
+    return (
+      <aside className={cx(s.panel, s.collapsed)} aria-label="Operations panel (collapsed)" data-hud="right">
+        <IconButton icon={IconPanelRightOpen} label="Expand panel" onClick={() => useUiStore.getState().setRightCollapsed(false)} />
+        {tabs.map((t) => (
+          <IconButton
+            key={t.id}
+            icon={t.icon}
+            label={t.label}
+            active={!sel && tab === t.id}
+            badge={t.badge}
+            onClick={() => {
+              const u = useUiStore.getState();
+              u.select(null);
+              u.setRightTab(t.id);
+              u.setRightCollapsed(false);
+            }}
+          />
+        ))}
+      </aside>
+    );
+  }
+
+  return (
+    <aside className={s.panel} aria-label="Operations panel" data-hud="right">
+      {sel ? (
+        <div className={s.bar}>
+          <button type="button" className={s.back} onClick={() => useUiStore.getState().select(null)}>
+            <IconChevronLeft size={15} /> {tab === 'overview' ? 'Overview' : tab === 'performance' ? 'Performance' : 'Upgrades'}
+          </button>
+          <span className={s.kind}>{KIND_LABEL[sel.kind]}</span>
+          <IconButton icon={IconPanelRightClose} label="Collapse panel" size="sm" onClick={() => useUiStore.getState().setRightCollapsed(true)} />
+        </div>
+      ) : (
+        <div className={s.bar}>
+          <div className={s.tabs} role="tablist" aria-label="Operations views">
+            {tabs.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={cx(s.tab, tab === t.id && s.tabOn)} onClick={() => setTab(t.id)}>
+                <t.icon size={14} />
+                {t.label}
+                {t.badge ? <span className={s.tabBadge}>{t.badge}</span> : null}
+              </button>
+            ))}
+          </div>
+          <IconButton icon={IconPanelRightClose} label="Collapse panel" size="sm" onClick={() => useUiStore.getState().setRightCollapsed(true)} />
+        </div>
+      )}
+      <div className={s.body} key={sel ? `${sel.kind}:${sel.id}` : tab}>
+        {sel ? <Detail sel={sel} /> : tab === 'overview' ? <OverviewPanel /> : tab === 'performance' ? <PerformancePanel /> : <UpgradesPanel />}
+      </div>
+    </aside>
+  );
+}

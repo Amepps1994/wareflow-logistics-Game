@@ -1,0 +1,75 @@
+/* WareFlow design tokens. The UI blue matches the warehouse cladding so the
+   HUD and the world read as one system. */
+:root {
+  --font: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-cond: 'Barlow Semi Condensed', 'Barlow', 'Segoe UI', system-ui, sans-serif;
+
+  --ink-900: #14203b;
+  --ink-800: #1e2a4a;
+  --ink-700: #2d3a5c;
+  --ink-600: #45527a;
+  --ink-500: #5b6785;
+  --ink-400: #7d88a5;
+  --ink-300: #a7b0c6;
+  --ink-200: #d4dae8;
+  --ink-150: #e1e6f0;
+  --ink-100: #e9edf5;
+  --ink-50: #f4f6fb;
+
+  --paper: #ffffff;
+  --paper-glass: rgba(255, 255, 255, 0.94);
+  --world-bg: #e9eef8;
+
+  --blue-800: #15308f;
+  --blue-700: #1a3cb0;
+  --blue-600: #2554e8;
+  --blue-500: #3b6cf0;
+  --blue-300: #8fb1ff;
+  --blue-200: #c4d3ff;
+  --blue-100: #e7edff;
+  --blue-50: #f3f6ff;
+
+  --green-700: #11744a;
+  --green-600: #178a57;
+  --green-500: #1f9d62;
+  --green-100: #ddf3e7;
+
+  --amber-700: #915400;
+  --amber-600: #b56a00;
+  --amber-500: #f0a020;
+  --amber-100: #fff0d4;
+
+  --red-700: #a82a21;
+  --red-500: #e0483e;
+  --red-100: #fde5e2;
+
+  --violet-500: #6d5ce0;
+  --violet-100: #ece9ff;
+
+  --radius-xl: 16px;
+  --radius-lg: 13px;
+  --radius-md: 10px;
+  --radius-sm: 7px;
+  --radius-xs: 5px;
+
+  --shadow-panel: 0 1px 0 rgba(20, 32, 59, 0.04), 0 10px 28px -10px rgba(28, 48, 110, 0.22), 0 2px 6px rgba(28, 48, 110, 0.06);
+  --shadow-chip: 0 2px 8px -2px rgba(28, 48, 110, 0.22), 0 1px 2px rgba(28, 48, 110, 0.1);
+  --shadow-pop: 0 22px 60px -16px rgba(20, 32, 59, 0.36), 0 4px 12px rgba(20, 32, 59, 0.1);
+  --ring: 0 0 0 3px rgba(37, 84, 232, 0.32);
+  --hairline: 1px solid rgba(20, 32, 59, 0.08);
+
+  --topbar-h: 58px;
+  --gutter: 16px;
+  --right-w: 352px;
+  --fleet-h: 214px;
+  --track-h: 132px;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
+}
+
+@media (max-width: 1279px) {
+  :root {
+    --right-w: 312px;
+    --gutter: 12px;
+  }
+}

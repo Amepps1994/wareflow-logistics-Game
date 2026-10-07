@@ -1,0 +1,70 @@
+import type { GameState, SimEffect } from '../../types/game';
+import type { SiteLayout } from '../layout/siteLayout';
+import { getLayout } from '../layout/siteLayout';
+import { FORKLIFT, STORAGE } from '../config/balance';
+import { clamp } from '../../utils/math';
+
+/** Simulation variables derived from upgrades and live conditions. */
+export interface Modifiers {
+  /** Duration multiplier for picks, drops and fork moves (< 1 is faster). */
+  handling: number;
+  yardSpeed: number;
+  checkIn: number;
+  docking: number;
+  chargeRate: number;
+  forkliftSpeed: number;
+  batteryDrain: number;
+  detention: number;
+  /** Operations software: smarter yard autopilot and dispatch. */
+  smart: boolean;
+  /** Storage utilisation 0..1 and the slowdown it causes. */
+  utilization: number;
+  congestion: number;
+  autopilotDelay: number;
+}
+
+export interface SimContext {
+  s: GameState;
+  L: SiteLayout;
+  fx: SimEffect[];
+  dt: number;
+  mods: Modifiers;
+}
+
+export function computeModifiers(s: GameState, L: SiteLayout): Modifiers {
+  const u = s.upgrades;
+  let used = 0;
+  let cap = 0;
+  for (const id of L.rackSlotIds) {
+    const def = L.slots[id]!;
+    if (def.zone !== 'general') continue;
+    cap++;
+    const st = s.slots[id];
+    if (st && (st.palletId || st.reservedBy)) used++;
+  }
+  const utilization = cap > 0 ? used / cap : 0;
+  // Above ~90% full every put-away takes longer: forklifts hunt for space and shuffle.
+  const congestion = utilization > STORAGE.nearFull ? ((utilization - STORAGE.nearFull) / (1 - STORAGE.nearFull)) * STORAGE.slowdownAtFull : 0;
+  const sorting = (u.automatedSorting ?? 0) > 0 ? 1 / 1.15 : 1;
+  return {
+    handling: sorting * (1 + congestion),
+    yardSpeed: (u.improvedYard ?? 0) > 0 ? 1.2 : 1,
+    checkIn: (u.improvedYard ?? 0) > 0 ? 0.55 : 1,
+    docking: (u.yardTractor ?? 0) > 0 ? 1.6 : 1,
+    chargeRate: 1 + 0.6 * (u.fastCharger ?? 0),
+    forkliftSpeed: 1 + 0.12 * (u.forkliftSpeed ?? 0),
+    batteryDrain: (u.forkliftBattery ?? 0) > 0 ? 0.65 : 1,
+    detention: (u.yardTractor ?? 0) > 0 ? 0.5 : 1,
+    smart: (u.opsSoftware ?? 0) > 0,
+    utilization: clamp(utilization, 0, 1),
+    congestion,
+    autopilotDelay: (u.opsSoftware ?? 0) > 0 ? 3.5 : 11,
+  };
+}
+
+export function makeContext(s: GameState, fx: SimEffect[], dt: number): SimContext {
+  const L = getLayout(s.upgrades);
+  return { s, L, fx, dt, mods: computeModifiers(s, L) };
+}
+
+export const forkliftBaseSpeed = (loaded: boolean) => (loaded ? FORKLIFT.loadedSpeed : FORKLIFT.speed);

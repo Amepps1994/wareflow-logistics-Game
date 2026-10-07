@@ -1,0 +1,286 @@
+/**
+ * Static scenery: ground, public road, yard paving and paint, fence, gate
+ * house, office, trees, light poles, containers and the surrounding city.
+ * Everything is merged into a handful of vertex-coloured meshes.
+ */
+import * as THREE from 'three';
+import { GeoBuilder, mesh } from '../geo';
+import { P } from '../palette';
+import { APRON, BUILDING, DOCK_XS, GATE_OPENING, LANES, SITE, STALL_XS, STALL_Z } from '../../layout/siteLayout';
+import { arrowTexture, floorNumber } from '../textures';
+
+function shade(hex: string, f: number): string {
+  const c = new THREE.Color(hex);
+  c.multiplyScalar(f);
+  return `#${c.getHexString()}`;
+}
+
+function rng(seed: number) {
+  let s = seed;
+  return () => {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    return s / 4294967296;
+  };
+}
+
+export function buildStaticWorld(): THREE.Group {
+  const root = new THREE.Group();
+  root.name = 'static-world';
+
+  // --- ground & paving (receive shadows only) ------------------------------------
+  const g = new GeoBuilder();
+  g.flat(900, 900, 0, 0, 0, P.ground);
+  g.flat(SITE.x1 - SITE.x0, SITE.z1 - SITE.z0, (SITE.x0 + SITE.x1) / 2, 0.01, (SITE.z0 + SITE.z1) / 2, P.sitePaving);
+  // grass verges inside the fence
+  g.flat(SITE.x1 - SITE.x0, 3, (SITE.x0 + SITE.x1) / 2, 0.015, SITE.z0 + 1.5, P.grass);
+  g.flat(3, SITE.z1 - SITE.z0, SITE.x0 + 1.5, 0.015, (SITE.z0 + SITE.z1) / 2, P.grass);
+  g.flat(GATE_OPENING.x0 - SITE.x0, 3.2, (SITE.x0 + GATE_OPENING.x0) / 2, 0.015, SITE.z1 - 1.6, P.grass);
+  // public road with sidewalks and verges
+  const road = LANES.road;
+  g.flat(road.x1 - road.x0 + 200, road.half * 2, 0, 0.02, road.z, P.road);
+  g.flat(road.x1 - road.x0 + 200, 2.4, 0, 0.03, road.z - road.half - 1.2, P.sidewalk);
+  g.flat(road.x1 - road.x0 + 200, 2.4, 0, 0.03, road.z + road.half + 1.2, P.sidewalk);
+  g.flat(road.x1 - road.x0 + 200, 2.6, 0, 0.02, road.z + road.half + 3.7, P.grass);
+  g.flat(road.x1 - road.x0 + 200, 1.0, 0, 0.02, SITE.z1 + 0.7, P.grass);
+  // road paint
+  g.dashed(road.x0 - 100, road.z, road.x1 + 100, road.z, 0.22, 0.035, P.laneWhite, 4, 4);
+  g.line(road.x0 - 100, road.z - road.half + 0.35, road.x1 + 100, road.z - road.half + 0.35, 0.16, 0.035, P.laneWhite);
+  g.line(road.x0 - 100, road.z + road.half - 0.35, road.x1 + 100, road.z + road.half - 0.35, 0.16, 0.035, P.laneWhite);
+  // crosswalk stripes across the site entrance
+  for (let i = 0; i < 8; i++) g.flat(0.7, 2.2, LANES.spine.x - 4.2 + i * 1.2, 0.04, road.z - road.half - 1.2, '#dfe5f2');
+
+  // yard lanes (slightly darker paving) and markings
+  const lane = (x0: number, z0: number, x1: number, z1: number) => g.flat(x1 - x0, z1 - z0, (x0 + x1) / 2, 0.02, (z0 + z1) / 2, P.apron);
+  lane(LANES.dock.x0 - 4.5, LANES.dock.z - LANES.dock.half, LANES.dock.x1 + 4.5, LANES.dock.z + LANES.dock.half);
+  lane(LANES.aisle.x0 - 4.5, LANES.aisle.z - LANES.aisle.half, LANES.aisle.x1 + 4.5, LANES.aisle.z + LANES.aisle.half);
+  lane(LANES.spine.x - 4.5, LANES.dock.z - LANES.dock.half, LANES.spine.x + 4.5, SITE.z1 + 3.5);
+  lane(LANES.connector.x - 4.5, LANES.dock.z - LANES.dock.half, LANES.connector.x + 4.5, LANES.aisle.z + LANES.aisle.half);
+  lane(BUILDING.x0, APRON.z0, BUILDING.x1, APRON.z1 + 0.3);
+  g.dashed(LANES.dock.x0, LANES.dock.z, LANES.dock.x1 - 5, LANES.dock.z, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
+  g.dashed(LANES.aisle.x0, LANES.aisle.z, LANES.aisle.x1 - 5, LANES.aisle.z, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
+  g.dashed(LANES.spine.x, LANES.dock.z + 5, LANES.spine.x, LANES.aisle.z - 5, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
+  g.dashed(LANES.spine.x, LANES.aisle.z + 5, LANES.spine.x, SITE.z1 + 3, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
+  g.dashed(LANES.connector.x, LANES.dock.z + 5, LANES.connector.x, LANES.aisle.z - 5, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
+  // stop lines at the gate
+  g.line(LANES.spine.x + 0.3, LANES.gateZ + 0.5, LANES.spine.x + 4.3, LANES.gateZ + 0.5, 0.4, 0.035, P.laneWhite);
+  g.line(LANES.spine.x - 4.3, LANES.gateZ - 0.5, LANES.spine.x - 0.3, LANES.gateZ - 0.5, 0.4, 0.035, P.laneWhite);
+  // dock guide lines on the apron
+  for (let i = 0; i <= DOCK_XS.length; i++) {
+    const x = i < DOCK_XS.length ? DOCK_XS[i]! - 4 : DOCK_XS[DOCK_XS.length - 1]! + 4;
+    g.line(x, APRON.z0 + 0.3, x, APRON.z1 - 0.6, 0.16, 0.035, P.laneYellow);
+  }
+  for (const x of DOCK_XS) g.line(x - 1.6, APRON.z0 + 0.3, x - 1.6, APRON.z0 + 6, 0.1, 0.036, '#ffffff');
+  for (const x of DOCK_XS) g.line(x + 1.6, APRON.z0 + 0.3, x + 1.6, APRON.z0 + 6, 0.1, 0.036, '#ffffff');
+  // staging stalls
+  for (const x of STALL_XS) {
+    g.outline(x - 1.85, STALL_Z.north, x + 1.85, STALL_Z.south, 0.14, 0.035, P.stallLine);
+  }
+  const ground = mesh(g.build(), undefined, 'receive');
+  ground.name = 'ground';
+  root.add(ground);
+
+  // painted numbers & arrows (decals)
+  const decals = new THREE.Group();
+  const decal = (tex: THREE.Texture, w: number, h: number, x: number, z: number, rot = 0, opacity = 0.9) => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity, depthWrite: false }),
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = rot;
+    m.position.set(x, 0.05, z);
+    m.renderOrder = 1;
+    decals.add(m);
+  };
+  DOCK_XS.forEach((x, i) => decal(floorNumber(String(i + 1)), 2.6, 2.6, x, APRON.z1 - 2.2));
+  STALL_XS.forEach((x, i) => decal(floorNumber(`S${i + 1}`, '#e7b73a'), 2.4, 2.4, x, STALL_Z.north + 2.2, 0, 0.85));
+  const arrow = arrowTexture();
+  // lane direction arrows (right-hand traffic)
+  for (const x of [-40, -10, 14]) {
+    decal(arrow, 1.2, 2.4, x, LANES.dock.west, Math.PI / 2, 0.75);
+    decal(arrow, 1.2, 2.4, x - 6, LANES.dock.east, -Math.PI / 2, 0.75);
+  }
+  for (const x of [-44, -12, 12]) {
+    decal(arrow, 1.2, 2.4, x, LANES.aisle.west, Math.PI / 2, 0.75);
+    decal(arrow, 1.2, 2.4, x - 6, LANES.aisle.east, -Math.PI / 2, 0.75);
+  }
+  decal(arrow, 1.2, 2.4, LANES.spine.north, 22, 0, 0.75);
+  decal(arrow, 1.2, 2.4, LANES.spine.south, 16, Math.PI, 0.75);
+  root.add(decals);
+
+  // --- fence ---------------------------------------------------------------------------
+  const f = new GeoBuilder();
+  const fenceH = 2.1;
+  const postsAlong = (ax: number, az: number, bx: number, bz: number) => {
+    const len = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(1, Math.round(len / 3));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      f.block(0.1, fenceH, 0.1, ax + (bx - ax) * t, 0, az + (bz - az) * t, P.fencePost);
+    }
+    const midx = (ax + bx) / 2;
+    const midz = (az + bz) / 2;
+    const horiz = Math.abs(bz - az) < 1e-3;
+    for (const y of [0.25, fenceH - 0.05]) f.box(horiz ? len : 0.06, 0.06, horiz ? 0.06 : len, midx, y, midz, P.fencePost);
+  };
+  postsAlong(SITE.x0, SITE.z0, SITE.x1, SITE.z0);
+  postsAlong(SITE.x0, SITE.z0, SITE.x0, SITE.z1);
+  postsAlong(SITE.x1, SITE.z0, SITE.x1, SITE.z1);
+  postsAlong(SITE.x0, SITE.z1, GATE_OPENING.x0, SITE.z1);
+  postsAlong(GATE_OPENING.x1, SITE.z1, SITE.x1, SITE.z1);
+  root.add(mesh(f.build()));
+  const meshMat = new THREE.MeshLambertMaterial({ color: P.fenceMesh, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+  const panels = new THREE.Group();
+  const panel = (ax: number, az: number, bx: number, bz: number) => {
+    const len = Math.hypot(bx - ax, bz - az);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, fenceH - 0.3), meshMat);
+    m.position.set((ax + bx) / 2, fenceH / 2 + 0.05, (az + bz) / 2);
+    m.rotation.y = -Math.atan2(bz - az, bx - ax);
+    panels.add(m);
+  };
+  panel(SITE.x0, SITE.z0, SITE.x1, SITE.z0);
+  panel(SITE.x0, SITE.z0, SITE.x0, SITE.z1);
+  panel(SITE.x1, SITE.z0, SITE.x1, SITE.z1);
+  panel(SITE.x0, SITE.z1, GATE_OPENING.x0, SITE.z1);
+  panel(GATE_OPENING.x1, SITE.z1, SITE.x1, SITE.z1);
+  root.add(panels);
+
+  // --- buildings & props (cast + receive) ---------------------------------------------
+  const b = new GeoBuilder();
+  // gatehouse
+  const gx = LANES.spine.x + 8;
+  const gz = LANES.gateZ;
+  b.block(4, 0.25, 5, gx, 0, gz, P.curb);
+  b.rbox(3.2, 2.7, 4, 0.12, gx, 1.6, gz, P.office, { ao: 0.82 });
+  b.box(3.5, 0.25, 4.4, gx, 3.05, gz, P.wallBlue);
+  b.box(0.06, 1.0, 2.6, gx - 1.62, 2.0, gz, P.window);
+  b.box(2.2, 1.0, 0.06, gx, 2.0, gz + 2.02, P.window);
+  // traffic island & bollards between the gate lanes
+  b.block(0.9, 0.18, 9, LANES.spine.x, 0, gz, P.curb);
+  for (const z of [gz - 4, gz + 4]) b.block(0.22, 0.9, 0.22, LANES.spine.x, 0.18, z, P.laneYellow);
+  // barrier posts (arms are animated elsewhere)
+  b.block(0.5, 1.1, 0.5, LANES.spine.x + 5.0, 0, gz + 0.3, '#e9edf5');
+  b.block(0.5, 1.1, 0.5, LANES.spine.x - 5.0, 0, gz - 0.3, '#e9edf5');
+  // site sign by the entrance
+  b.block(0.2, 2.4, 0.2, GATE_OPENING.x0 - 3.6, 0, SITE.z1 + 1.2, P.fencePost);
+  b.block(0.2, 2.4, 0.2, GATE_OPENING.x0 - 0.6, 0, SITE.z1 + 1.2, P.fencePost);
+  b.box(3.6, 1.2, 0.18, GATE_OPENING.x0 - 2.1, 2.3, SITE.z1 + 1.2, P.wallBlue);
+
+  // office building
+  const ox0 = 33;
+  const ox1 = 45;
+  const oz0 = 4;
+  const oz1 = 22;
+  b.block(ox1 - ox0 + 1, 0.2, oz1 - oz0 + 1, (ox0 + ox1) / 2, 0, (oz0 + oz1) / 2, P.curb);
+  b.block(ox1 - ox0, 7.2, oz1 - oz0, (ox0 + ox1) / 2, 0.2, (oz0 + oz1) / 2, P.office, { ao: 0.84 });
+  b.block(ox1 - ox0 + 0.3, 0.4, oz1 - oz0 + 0.3, (ox0 + ox1) / 2, 7.4, (oz0 + oz1) / 2, P.officeTrim);
+  for (const y of [1.3, 4.6]) {
+    for (let z = oz0 + 1.5; z < oz1 - 0.5; z += 2.4) b.box(0.08, 1.7, 1.8, ox0 - 0.02, y + 0.85, z + 0.6, P.window);
+    for (let x = ox0 + 1.4; x < ox1 - 0.6; x += 2.4) b.box(1.8, 1.7, 0.08, x + 0.5, y + 0.85, oz1 + 0.02, P.window);
+  }
+  b.box(0.6, 0.12, 4, ox0 - 0.3, 3.2, (oz0 + oz1) / 2, P.wallBlue);
+  b.block(1.6, 1.1, 1.2, ox0 + 3, 7.8, oz0 + 4, P.hvac);
+  b.block(1.6, 1.1, 1.2, ox0 + 6, 7.8, oz0 + 4, P.hvac);
+  // car park
+  for (let i = 0; i < 6; i++) {
+    const x = ox0 + 1.4 + i * 2.1;
+    if (i % 2 === 0 || i === 5) {
+      const col = ['#e14b3f', '#f4f6fb', '#2554e8', '#3a414f', '#11a58c', '#f4f6fb'][i]!;
+      b.rbox(1.8, 0.75, 4.1, 0.28, x, 0.6, 31, col, { ao: 0.8 });
+      b.rbox(1.5, 0.55, 2.2, 0.22, x, 1.2, 31.3, P.glass);
+      b.cyl(0.32, 0.32, 1.85, 10, x, 0.32, 29.8, P.tyre, { rz: Math.PI / 2 });
+      b.cyl(0.32, 0.32, 1.85, 10, x, 0.32, 32.3, P.tyre, { rz: Math.PI / 2 });
+    }
+  }
+
+  // containers yard (north-east)
+  const container = (x: number, z: number, y: number, color: string, rotY = 0) => {
+    b.block(6.1, 2.6, 2.44, x, y, z, color, { ao: 0.82, ry: rotY });
+    for (let k = -2; k <= 2; k++) {
+      const off = k * 1.15;
+      b.box(0.08, 2.4, 2.48, x + Math.cos(rotY) * off, y + 1.3, z - Math.sin(rotY) * off, shade(color, 0.82), { ry: rotY, ao: 0.9 });
+    }
+  };
+  container(22, -44, 0, P.container1);
+  container(22, -41.3, 0, P.container2);
+  container(22, -44, 2.62, P.container3);
+  container(30, -46, 0, P.container2);
+  container(30, -43.3, 0, P.container1);
+  container(38, -38, 0, P.container3, Math.PI / 2);
+  // outdoor pallet stacks near the building
+  for (const [x, z] of [
+    [18.5, -18],
+    [20, -18],
+    [18.5, -20],
+    [24, -28],
+  ] as const) {
+    b.block(1.2, 0.14, 1.0, x, 0, z, P.palletWood);
+    b.block(1.1, 0.9, 0.9, x, 0.14, z, P.carton, { ao: 0.85 });
+  }
+  // light poles
+  const pole = (x: number, z: number, dir: number) => {
+    b.cyl(0.09, 0.12, 7.5, 8, x, 3.75, z, '#aeb8ca');
+    b.box(1.6, 0.1, 0.12, x + dir * 0.7, 7.45, z, '#aeb8ca');
+    b.box(0.7, 0.16, 0.36, x + dir * 1.4, 7.38, z, '#eef2f8');
+  };
+  for (const x of [-48, -28, -8, 12]) pole(x, LANES.dock.z + LANES.dock.half + 0.8, 1);
+  for (const x of [-48, -24, 0]) pole(x, LANES.aisle.z + LANES.aisle.half + 0.8, -1);
+  pole(LANES.spine.x + 5.2, 28, 1);
+
+  // trees
+  const rand = rng(7);
+  const tree = (x: number, z: number, scale = 1) => {
+    const kind = rand();
+    const s = scale * (0.85 + rand() * 0.35);
+    b.cyl(0.12 * s, 0.16 * s, 1.7 * s, 6, x, 0.85 * s, z, P.trunk);
+    const col = rand() < 0.33 ? P.treeLight : rand() < 0.5 ? P.treeDark : P.tree;
+    if (kind < 0.7) b.sphere(1.25 * s, x, 2.6 * s, z, col, 12, 9);
+    else {
+      b.sphere(1.0 * s, x, 2.3 * s, z, col, 10, 8);
+      b.sphere(0.75 * s, x + 0.2 * s, 3.25 * s, z - 0.1 * s, col, 10, 8);
+    }
+  };
+  for (let x = LANES.road.x0; x <= LANES.road.x1; x += 9) {
+    if (Math.abs(x - LANES.spine.x) < 9) continue;
+    tree(x, LANES.road.z + LANES.road.half + 3.6, 1);
+    if (x < GATE_OPENING.x0 - 5 || x > GATE_OPENING.x1 + 5) tree(x + 4, SITE.z1 + 1.9, 0.85);
+  }
+  for (let z = SITE.z0 + 4; z < SITE.z1 - 4; z += 8) tree(SITE.x0 - 3.5, z, 1.1);
+  for (let x = SITE.x0 + 4; x < SITE.x1; x += 8) tree(x, SITE.z0 - 3.5, 1.1);
+  for (let z = SITE.z0 + 4; z < SITE.z1; z += 9) tree(SITE.x1 + 3.5, z, 1.05);
+  for (const [x, z] of [
+    [-58, 20],
+    [-58, 28],
+    [-58, -6],
+    [-58, -30],
+    [-58, -44],
+    [42, 44],
+    [36, 44],
+    [44, -24],
+    [44, -8],
+    [16, -50],
+  ] as const) tree(x, z, 1);
+
+  // surrounding city blocks
+  const block = (x: number, z: number, w: number, d: number, h: number) => {
+    b.block(w, h, d, x, 0, z, P.cityBlock, { ao: 0.86 });
+    for (let y = 2.2; y < h - 1; y += 3) {
+      b.box(w + 0.05, 1.1, d * 0.86, x, y, z, P.cityWindow);
+      b.box(w * 0.86, 1.1, d + 0.05, x, y, z, P.cityWindow);
+    }
+    b.block(w + 0.2, 0.4, d + 0.2, x, h, z, '#e1e6f0');
+  };
+  const r2 = rng(42);
+  for (let x = -150; x <= 150; x += 26) {
+    const h = 6 + r2() * 14;
+    block(x + r2() * 6, 84 + r2() * 6, 14 + r2() * 6, 12 + r2() * 6, h);
+    if (r2() > 0.4) block(x + 8, 112 + r2() * 10, 12, 12, 5 + r2() * 10);
+  }
+  for (let z = -140; z <= 30; z += 30) {
+    block(-100 - r2() * 10, z, 16, 18, 5 + r2() * 12);
+    block(90 + r2() * 10, z + 8, 16, 16, 5 + r2() * 12);
+  }
+  for (let x = -60; x <= 60; x += 34) block(x, -100 - r2() * 8, 18, 14, 6 + r2() * 10);
+  root.add(mesh(b.build()));
+  return root;
+}

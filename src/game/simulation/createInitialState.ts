@@ -1,0 +1,454 @@
+/**
+ * New game: Southfield Distribution Center at 08:00 on day 1.
+ *
+ * This is also the acceptance-test scenario:
+ *  - Cash $25,000, three docks: Dock 1 occupied, Docks 2 and 3 available
+ *  - FL-01 idle, FL-02 loading Dock 1
+ *  - TRK-2481 (Atlas Freight, inbound, 8 pallets) arriving at the gate
+ *  - TRK-2206 loading at Dock 1, TRK-2489 waiting in staging
+ *  - one inbound and one outbound shipment live immediately
+ */
+import type { GameState } from '../../types/game';
+import { SAVE, START_CASH, START_REPUTATION, EVENTS, TICK, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
+import { TRUCK_SPECS } from '../config/vehicles';
+import { getLayout, INTERIOR, STALL_XS, DOCK_XS, HEADINGS, type SiteLayout } from '../layout/siteLayout';
+import { dockedChain, roadToGate, stallChain } from '../layout/truckRoutes';
+import { createForklift, createPallet, createShipment, createTask, createTruck } from '../entities/factories';
+import { makeContext } from './context';
+import { makeMotion, setTruckStatus } from '../systems/truckSystem';
+import { startTask } from '../systems/taskSystem';
+import { refreshActiveSkus, TUTORIAL_TRUCK } from '../systems/progressionSystem';
+import { nextRandom } from './rng';
+import { product } from '../../data/products';
+import { computeInventory } from './helpers';
+
+export interface NewGameOptions {
+  tutorial: boolean;
+  seed?: number;
+}
+
+const min = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
+
+export function emptyState(seed: number): GameState {
+  return {
+    schema: SAVE.version,
+    seed,
+    rng: seed,
+    time: 0,
+    tick: 0,
+    day: 1,
+    siteId: 'southfield',
+    siteName: 'Southfield Distribution Center',
+    docks: {},
+    trucks: {},
+    forklifts: {},
+    pallets: {},
+    slots: {},
+    tasks: {},
+    shipments: {},
+    chargers: {},
+    stalls: STALL_XS.map(() => null),
+    gate: { entryOpen: 0, exitOpen: 0, entryTruck: null },
+    locks: {},
+    lockQueue: {},
+    economy: {
+      cash: START_CASH,
+      revenueToday: 0,
+      costsToday: 0,
+      penaltiesToday: 0,
+      revenueTotal: 0,
+      costsTotal: 0,
+      penaltiesTotal: 0,
+      costAccumulator: 0,
+      ledger: [],
+      days: [],
+    },
+    metrics: {
+      onTimeWindow: [],
+      onTimeAtDayStart: 1,
+      stockAtDayStart: 0,
+      turnaroundSamples: [],
+      waitSamples: [],
+      dockBusy: 0,
+      dockTotal: 0,
+      forkliftBusy: 0,
+      forkliftTotal: 0,
+      completedToday: 0,
+      lateToday: 0,
+      putawayToday: 0,
+      outboundTrucksToday: 0,
+      inboundTrucksToday: 0,
+      moveStamps: [],
+      series: [],
+      lastSampleAt: 0,
+      shrinkToday: 0,
+    },
+    progress: { level: 1, xp: 0, shipmentsCompleted: 0 },
+    reputation: START_REPUTATION,
+    upgrades: {},
+    events: [],
+    notifications: [],
+    scheduler: { nextInboundAt: min(16), nextOutboundAt: min(22), nextEventAt: EVENTS.firstAfter, lastEventKinds: [], surge: 0 },
+    counters: { truck: 2490, shipment: 78466, pallet: 1000, task: 0, event: 0, notification: 0, lot: 870 },
+    tutorial: { active: false, step: 0, done: false },
+    settings: { autopilot: true, taskPolicy: 'balanced', chargeThreshold: 20 },
+    activeSkus: [],
+    gameOver: false,
+    lastCapacityAlert: -1000,
+    lowStockAlerted: [],
+    lastQueueAlert: -1000,
+  };
+}
+
+/** Make sure every dock, slot and charger in the current layout has state. */
+export function syncLayoutState(s: GameState): SiteLayout {
+  const L = getLayout(s.upgrades);
+  for (const id of Object.keys(L.slots)) s.slots[id] ??= { palletId: null, reservedBy: null };
+  for (const d of L.docks) {
+    s.docks[d.id] ??= {
+      id: d.id,
+      number: d.number,
+      status: 'available',
+      truckId: null,
+      queue: [],
+      mode: 'any',
+      offlineUntil: 0,
+      faultEventId: null,
+      trucksToday: 0,
+      busyTime: 0,
+      door: 0,
+    };
+  }
+  for (const c of L.chargers) s.chargers[c.id] ??= { id: c.id, forkliftId: null, sessionsToday: 0, energyToday: 0 };
+  refreshActiveSkus(s);
+  return L;
+}
+
+/** Spread starting stock over the racks (low levels first, deterministic). */
+function seedStock(s: GameState, L: SiteLayout, stock: Record<string, number>): void {
+  const slots = L.rackSlotIds.filter((id) => L.slots[id]!.zone === 'general');
+  const order = slots
+    .map((id) => ({ id, k: nextRandom(s) + L.slots[id]!.level * 0.55 }))
+    .sort((a, b) => a.k - b.k)
+    .map((x) => x.id);
+  let i = 0;
+  for (const [sku, units] of Object.entries(stock)) {
+    let left = units;
+    const per = product(sku).unitsPerPallet;
+    while (left > 0 && i < order.length) {
+      const u = Math.min(per, left);
+      const slotId = order[i++]!;
+      const p = createPallet(s, sku, { kind: 'slot', slotId }, u);
+      p.receivedAt = -min(60 * 24 * nextRandom(s));
+      s.slots[slotId]!.palletId = p.id;
+      left -= u;
+    }
+  }
+}
+
+export function createInitialState(opts: NewGameOptions): GameState {
+  const seed = opts.seed ?? 20481;
+  const s = emptyState(seed);
+  s.tutorial = { active: opts.tutorial, step: 0, done: false };
+  s.settings.autopilot = !opts.tutorial;
+  const L = syncLayoutState(s);
+  s.lowStockAlerted = []; // decided below, once the starting stock is in place
+  const ctx = makeContext(s, [], TICK);
+
+  // Demo inventory from the brief.
+  seedStock(s, L, { 'BX-M': 334, 'WTR-24': 364, 'GLV-N': 405, 'PLC-40': 208 });
+
+  // Rolling on-time record: 54 of the last 56 shipments on time (96.4%).
+  s.metrics.onTimeWindow = Array.from({ length: 56 }, (_, k) => k !== 17 && k !== 41);
+  s.metrics.onTimeAtDayStart = 54 / 56;
+  s.metrics.turnaroundSamples = [34, 41, 29, 38, 45, 36];
+  s.metrics.waitSamples = [6, 12, 4, 9, 15, 7];
+
+  // --- Forklifts --------------------------------------------------------------
+  const park0 = L.parkSpots[0]!;
+  const fl1 = createForklift(s, 1, park0.x, park0.z, HEADINGS.north);
+  fl1.parked = Math.abs(INTERIOR.crossZ - park0.z);
+  fl1.parkedAt = `P:${park0.x}`;
+  fl1.battery = 82;
+  fl1.efficiency = 0.68;
+  fl1.homeZone = 'Docks 1–3';
+  const fl2 = createForklift(s, 2, DOCK_XS[0]!, -20.2, HEADINGS.south);
+  fl2.battery = 61;
+  fl2.efficiency = 0.72;
+  fl2.homeZone = 'Docks 1–3';
+  fl2.movesToday = 14;
+  fl1.movesToday = 9;
+
+  // --- TRK-2206: outbound, loading at Dock 1 (5 of 6 pallets on board) -----------
+  const sh2206 = createShipment(s, {
+    id: 'SHP-78442',
+    type: 'outbound',
+    carrierId: 'northline',
+    customer: 'Riverside Hub',
+    origin: s.siteName,
+    destination: 'Riverside Hub',
+    lines: [
+      { sku: 'WTR-24', pallets: 4 },
+      { sku: 'PLC-40', pallets: 2 },
+    ],
+    eta: -min(14),
+    deadline: min(55) + min(40),
+    priority: 'standard',
+    revenue: 6 * 72,
+    penalty: Math.round(6 * 72 * 0.45),
+    transitTime: min(40),
+  });
+  sh2206.steps.confirmed = -min(62);
+  sh2206.steps.picked = -min(18);
+  sh2206.status = 'loading';
+  sh2206.released = true;
+  sh2206.plannedDock = 'D1';
+  sh2206.dockId = 'D1';
+  sh2206.picked = 6;
+  const t2206 = createTruck(s, {
+    id: 'TRK-2206',
+    carrierId: 'northline',
+    driver: 'Luis Ortega',
+    plate: 'NLH-4471',
+    kind: 'box',
+    direction: 'outbound',
+    shipmentId: sh2206.id,
+    origin: s.siteName,
+    destination: 'Riverside Hub',
+    eta: -min(14),
+    spawnAt: -1,
+    deadline: sh2206.deadline,
+    fromSide: -1,
+    exitSide: 1,
+    pts: dockedChain(TRUCK_SPECS.box, DOCK_XS[0]!),
+  });
+  sh2206.truckId = t2206.id;
+  t2206.spawned = true;
+  t2206.checkedIn = true;
+  t2206.assignedDock = 'D1';
+  t2206.gateInAt = -min(16);
+  t2206.dockedAt = -min(11);
+  t2206.doors = 1;
+  t2206.goal = { kind: 'dock', dockId: 'D1' };
+  setTruckStatus(t2206, 'loading', 0);
+  t2206.note = 'Loading';
+  const loadSkus = ['WTR-24', 'WTR-24', 'WTR-24', 'WTR-24', 'PLC-40'];
+  for (const sku of loadSkus) {
+    const p = createPallet(s, sku, { kind: 'truck', truckId: t2206.id });
+    p.shipmentId = sh2206.id;
+    t2206.cargo.push(p.id);
+    sh2206.palletIds.push(p.id);
+  }
+  sh2206.loaded = 5;
+  const staged = createPallet(s, 'PLC-40', { kind: 'slot', slotId: 'S-D1-3' });
+  staged.shipmentId = sh2206.id;
+  s.slots['S-D1-3']!.palletId = staged.id;
+  sh2206.palletIds.push(staged.id);
+  s.docks.D1!.status = 'occupied';
+  s.docks.D1!.truckId = t2206.id;
+  s.docks.D1!.door = 1;
+  s.docks.D1!.trucksToday = 1;
+  // FL-02 is mid-way through loading the last pallet
+  const loadTask = createTask(s, 'load', { kind: 'slot', slotId: 'S-D1-3' }, { kind: 'truck', truckId: t2206.id }, {
+    palletId: staged.id,
+    truckId: t2206.id,
+    shipmentId: sh2206.id,
+    dockId: 'D1',
+    priority: 62,
+  });
+  // FL-02 is already inside Dock 1's lane, so it holds that lane's lock.
+  s.locks['dock:D1'] = fl2.id;
+  fl2.locks = ['dock:D1'];
+  startTask(ctx, fl2, loadTask);
+
+  // --- TRK-2481: inbound, 8 pallets, arriving at the gate ----------------------------
+  const sh2481 = createShipment(s, {
+    id: 'SHP-78466',
+    type: 'inbound',
+    carrierId: 'atlas',
+    customer: 'Kingsport Packaging',
+    origin: 'Kingsport Packaging',
+    destination: s.siteName,
+    lines: [
+      { sku: 'BX-M', pallets: 5 },
+      { sku: 'HLM-Y', pallets: 3 },
+    ],
+    eta: 9,
+    deadline: 9 + min(80),
+    priority: 'standard',
+    revenue: 8 * 48,
+    penalty: Math.round(8 * 48 * 0.35),
+    transitTime: 0,
+  });
+  sh2481.steps.confirmed = -min(95);
+  sh2481.steps.picked = -min(70);
+  sh2481.steps.loaded = -min(52);
+  sh2481.steps.transit = -min(48);
+  sh2481.status = 'arriving';
+  const spec = TRUCK_SPECS.box;
+  const startX = -58;
+  const roadZ = 60.75;
+  const chain = [{ x: startX, z: roadZ }];
+  let cx = startX;
+  for (const l of spec.links) {
+    cx -= l;
+    chain.push({ x: cx, z: roadZ });
+  }
+  const t2481 = createTruck(s, {
+    id: TUTORIAL_TRUCK,
+    carrierId: 'atlas',
+    driver: 'Maya Okafor',
+    plate: 'ATF-2481',
+    kind: 'box',
+    direction: 'inbound',
+    shipmentId: sh2481.id,
+    origin: 'Kingsport Packaging',
+    destination: s.siteName,
+    eta: 9,
+    spawnAt: 0,
+    deadline: sh2481.deadline,
+    fromSide: -1,
+    exitSide: -1,
+    pts: chain,
+  });
+  t2481.capacity = 10;
+  t2481.spawned = true;
+  t2481.speed = 9;
+  t2481.tutorial = opts.tutorial;
+  t2481.motion = makeMotion(roadToGate(spec, -1, chain[0]!), false, 'gateStop');
+  setTruckStatus(t2481, 'approaching', 0);
+  t2481.note = 'On the road to the gate';
+  sh2481.truckId = t2481.id;
+  for (const line of sh2481.lines) {
+    for (let k = 0; k < line.pallets; k++) {
+      const p = createPallet(s, line.sku, { kind: 'truck', truckId: t2481.id });
+      p.shipmentId = sh2481.id;
+      t2481.cargo.push(p.id);
+      sh2481.palletIds.push(p.id);
+    }
+  }
+
+  // --- TRK-2489: outbound, waiting in staging; its order is staged at Dock 3 -----------
+  const sh2489 = createShipment(s, {
+    id: 'SHP-78450',
+    type: 'outbound',
+    carrierId: 'wareflow',
+    customer: 'Oakridge Market',
+    origin: s.siteName,
+    destination: 'Oakridge',
+    lines: [
+      { sku: 'GLV-N', pallets: 3 },
+      { sku: 'BX-M', pallets: 2 },
+    ],
+    eta: -min(6),
+    deadline: min(48) + min(55),
+    priority: 'express',
+    revenue: Math.round(5 * 72 * 1.35),
+    penalty: Math.round(5 * 72 * 1.35 * 0.45),
+    transitTime: min(55),
+  });
+  sh2489.steps.confirmed = -min(44);
+  sh2489.steps.picked = -min(9);
+  sh2489.status = 'picked';
+  sh2489.released = true;
+  sh2489.plannedDock = 'D3';
+  sh2489.picked = 5;
+  const stall = 1;
+  const t2489 = createTruck(s, {
+    id: 'TRK-2489',
+    carrierId: 'wareflow',
+    driver: 'Kenji Mori',
+    plate: 'WFL-2489',
+    kind: 'box',
+    direction: 'outbound',
+    shipmentId: sh2489.id,
+    origin: s.siteName,
+    destination: 'Oakridge',
+    eta: -min(6),
+    spawnAt: -1,
+    deadline: sh2489.deadline,
+    fromSide: 1,
+    exitSide: 1,
+    pts: stallChain(TRUCK_SPECS.box, stall),
+  });
+  sh2489.truckId = t2489.id;
+  t2489.spawned = true;
+  t2489.checkedIn = true;
+  t2489.stall = stall;
+  s.stalls[stall] = t2489.id;
+  t2489.gateInAt = -min(7);
+  t2489.waitStartAt = -min(6);
+  t2489.goal = { kind: 'stall', stall };
+  setTruckStatus(t2489, 'queued', -min(6));
+  t2489.note = 'Waiting for a free dock';
+  const stageIds = ['S-D3-0', 'S-D3-1', 'S-D3-2', 'S-D3-3', 'S-D3-4'];
+  const stageSkus = ['GLV-N', 'GLV-N', 'GLV-N', 'BX-M', 'BX-M'];
+  stageIds.forEach((sid, k) => {
+    const p = createPallet(s, stageSkus[k]!, { kind: 'slot', slotId: sid });
+    p.shipmentId = sh2489.id;
+    s.slots[sid]!.palletId = p.id;
+    sh2489.palletIds.push(p.id);
+  });
+
+  // --- Two earlier outbound loads still on the road (revenue lands soon) ----------------
+  const inTransit = [
+    { id: 'SHP-78431', customer: 'Sunvale Grocers', place: 'Sunvale', pallets: 6, sku: 'WTR-24', deliverIn: 9, carrier: 'wareflow' },
+    { id: 'SHP-78437', customer: 'Clearwater Clinic', place: 'Clearwater', pallets: 4, sku: 'GLV-N', deliverIn: 26, carrier: 'meridian' },
+  ];
+  for (const o of inTransit) {
+    const sh = createShipment(s, {
+      id: o.id,
+      type: 'outbound',
+      carrierId: o.carrier,
+      customer: o.customer,
+      origin: s.siteName,
+      destination: o.place,
+      lines: [{ sku: o.sku, pallets: o.pallets }],
+      eta: -min(80),
+      deadline: min(o.deliverIn + 15),
+      priority: 'standard',
+      revenue: o.pallets * 72,
+      penalty: Math.round(o.pallets * 72 * 0.45),
+      transitTime: min(45),
+    });
+    sh.status = 'inTransit';
+    sh.released = true;
+    sh.picked = o.pallets;
+    sh.loaded = o.pallets;
+    sh.steps = { confirmed: -min(150), picked: -min(95), loaded: -min(52), transit: -min(45 - o.deliverIn), delivered: null };
+    sh.deliverAt = min(o.deliverIn);
+    sh.dockId = 'D2';
+  }
+
+  s.metrics.stockAtDayStart = Object.values(s.pallets)
+    .filter((p) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack')
+    .reduce((a, p) => a + p.recordedUnits, 0);
+  // SKUs that start below their reorder point are listed once in the bell
+  // (no pop-up at t=0); the live alert fires again only after they recover.
+  const inv0 = computeInventory(s, L);
+  for (const sku of s.activeSkus) {
+    const pr = product(sku);
+    if ((inv0[sku]?.quantity ?? 0) < pr.reorderThreshold) {
+      s.lowStockAlerted.push(sku);
+      s.notifications.unshift({
+        id: `N-0-${sku}`,
+        t: 0,
+        severity: 'warning',
+        title: `Low stock: ${pr.name}`,
+        body: `${inv0[sku]?.quantity ?? 0} units in storage (reorder point ${pr.reorderThreshold}). Reorder from the Inventory list.`,
+        entity: null,
+        read: false,
+      });
+    }
+  }
+  s.notifications.unshift({
+    id: 'N-0',
+    t: 0,
+    severity: 'info',
+    title: 'Shift started',
+    body: `${s.siteName}: 3 docks, 2 forklifts, ${s.metrics.stockAtDayStart.toLocaleString('en-US')} units in stock.`,
+    entity: null,
+    read: false,
+  });
+  return s;
+}

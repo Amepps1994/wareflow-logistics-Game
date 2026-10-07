@@ -1,0 +1,145 @@
+import type { UpgradeId } from '../../types/game';
+
+export interface UpgradeDef {
+  id: UpgradeId;
+  name: string;
+  category: 'warehouse' | 'fleet';
+  /** What it does, in plain words. */
+  description: string;
+  /** Short effect summary shown on the card. */
+  effect: (nextLevel: number) => string;
+  maxLevel: number;
+  baseCost: number;
+  costStep: number;
+  requiresLevel: number;
+}
+
+export const UPGRADES: UpgradeDef[] = [
+  {
+    id: 'extraDock',
+    name: 'Additional loading dock',
+    category: 'warehouse',
+    description: 'Cuts a new dock door into the warehouse wall with its own apron and staging lane.',
+    effect: (n) => `Builds Dock ${3 + n}`,
+    maxLevel: 2,
+    baseCost: 12000,
+    costStep: 3000,
+    requiresLevel: 1,
+  },
+  {
+    id: 'expandedStorage',
+    name: 'Expanded storage',
+    category: 'warehouse',
+    description: 'Installs another rack face inside the warehouse.',
+    effect: () => '+20% warehouse capacity',
+    maxLevel: 3,
+    baseCost: 9000,
+    costStep: 2500,
+    requiresLevel: 1,
+  },
+  {
+    id: 'automatedSorting',
+    name: 'Automated sorting',
+    category: 'warehouse',
+    description: 'Conveyor sortation and scan tunnels speed up every pick, drop and load.',
+    effect: () => '+15% pallet processing speed',
+    maxLevel: 1,
+    baseCost: 15000,
+    costStep: 0,
+    requiresLevel: 1,
+  },
+  {
+    id: 'improvedYard',
+    name: 'Improved yard',
+    category: 'warehouse',
+    description: 'Resurfaced lanes, wider turns and an automatic gate barrier.',
+    effect: () => '+20% vehicle movement speed, faster check-in',
+    maxLevel: 1,
+    baseCost: 8000,
+    costStep: 0,
+    requiresLevel: 1,
+  },
+  {
+    id: 'fastCharger',
+    name: 'Forklift charger',
+    category: 'warehouse',
+    description: 'High-output chargers. The first level also adds a third charging bay.',
+    effect: (n) => (n === 1 ? 'Charging +60% and a third charger' : 'Charging +60% more'),
+    maxLevel: 2,
+    baseCost: 6000,
+    costStep: 4000,
+    requiresLevel: 1,
+  },
+  {
+    id: 'opsSoftware',
+    name: 'Operations software',
+    category: 'warehouse',
+    description: 'The yard autopilot sends trucks to the dock where their pallets are staged, serves rush loads first, and dispatches forklifts by battery and deadline.',
+    effect: () => 'Better automatic assignment',
+    maxLevel: 1,
+    baseCost: 10000,
+    costStep: 0,
+    requiresLevel: 1,
+  },
+  {
+    id: 'coldRoom',
+    name: 'Cold room',
+    category: 'warehouse',
+    description: 'An insulated chamber with 16 refrigerated pallet positions for frozen goods.',
+    effect: () => 'Stores cold-chain products',
+    maxLevel: 1,
+    baseCost: 14000,
+    costStep: 0,
+    requiresLevel: 3,
+  },
+  {
+    id: 'buyForklift',
+    name: 'Buy another forklift',
+    category: 'fleet',
+    description: 'An electric counterbalance forklift with a trained operator.',
+    effect: () => '+1 forklift (+$42/h running cost)',
+    maxLevel: 6,
+    baseCost: 7500,
+    costStep: 750,
+    requiresLevel: 1,
+  },
+  {
+    id: 'forkliftSpeed',
+    name: 'Forklift speed kit',
+    category: 'fleet',
+    description: 'Drive controller tune and better tyres for every forklift.',
+    effect: () => '+12% forklift speed',
+    maxLevel: 2,
+    baseCost: 4000,
+    costStep: 2000,
+    requiresLevel: 1,
+  },
+  {
+    id: 'forkliftBattery',
+    name: 'Forklift battery upgrade',
+    category: 'fleet',
+    description: 'Lithium-ion packs for the whole fleet.',
+    effect: () => 'Batteries drain 35% slower',
+    maxLevel: 1,
+    baseCost: 5000,
+    costStep: 0,
+    requiresLevel: 1,
+  },
+  {
+    id: 'yardTractor',
+    name: 'Yard tractor',
+    category: 'fleet',
+    description: 'A shunter that positions trailers on the docks for the drivers.',
+    effect: () => 'Docking 60% faster, detention fees halved',
+    maxLevel: 1,
+    baseCost: 11000,
+    costStep: 0,
+    requiresLevel: 2,
+  },
+];
+
+export const UPGRADE_BY_ID: Record<UpgradeId, UpgradeDef> = Object.fromEntries(UPGRADES.map((u) => [u.id, u])) as Record<UpgradeId, UpgradeDef>;
+
+export function upgradeCost(def: UpgradeDef, currentLevel: number): number {
+  return def.baseCost + def.costStep * currentLevel;
+}

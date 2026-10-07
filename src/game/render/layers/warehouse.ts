@@ -1,0 +1,472 @@
+/**
+ * The warehouse: raised floor slab, blue clad walls with dock doors, white
+ * roof with HVAC units and skylights, and the interior (racks, staging lanes,
+ * chargers, cold room, hazard cage, sorter).
+ *
+ * Cutaway: walls facing the camera drop to a low sill and the roof lifts away
+ * so forklift work inside stays readable. `update()` animates it per frame.
+ */
+import * as THREE from 'three';
+import type { GameState } from '../../../types/game';
+import { GeoBuilder, mesh, vertexColorMaterial } from '../geo';
+import { P } from '../palette';
+import {
+  BUILDING,
+  DOCK_XS,
+  DOOR_HEIGHT,
+  DOOR_WIDTH,
+  FLOOR_Y,
+  INTERIOR,
+  RACK_FACES,
+  type SiteLayout,
+} from '../../layout/siteLayout';
+import { dockPlate, doorSlats, floorNumber, wallSign } from '../textures';
+
+type Side = 'N' | 'S' | 'E' | 'W';
+const NORMALS: Record<Side, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+const H = BUILDING.height;
+const CUT_H = FLOOR_Y + 0.9;
+const T = BUILDING.wall;
+
+interface WallSide {
+  side: Side;
+  solid: THREE.Group;
+  details: THREE.Group;
+  cut: number;
+}
+
+interface DoorParts {
+  dockId: string;
+  door: THREE.Mesh;
+  light: THREE.Mesh;
+  lightMat: THREE.MeshBasicMaterial;
+  open: number;
+}
+
+export class WarehouseLayer {
+  readonly group = new THREE.Group();
+  private signature = '';
+  private walls: WallSide[] = [];
+  private roof = new THREE.Group();
+  private roofMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: false });
+  private doors: DoorParts[] = [];
+  private roofCut = 0;
+  private interior = new THREE.Group();
+  private doorMat: THREE.MeshLambertMaterial;
+
+  constructor() {
+    this.group.name = 'warehouse';
+    const slats = doorSlats();
+    this.doorMat = new THREE.MeshLambertMaterial({ map: slats, color: '#ffffff' });
+  }
+
+  /** Rebuild if the layout (docks, racks, rooms) changed. */
+  sync(L: SiteLayout): void {
+    if (L.signature === this.signature) return;
+    this.signature = L.signature;
+    this.dispose();
+    this.build(L);
+  }
+
+  private dispose(): void {
+    this.group.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+      }
+    });
+    this.group.clear();
+    this.walls = [];
+    this.doors = [];
+    this.roof = new THREE.Group();
+    this.interior = new THREE.Group();
+  }
+
+  private build(L: SiteLayout): void {
+    const { x0, x1, z0, z1 } = BUILDING;
+    const built = new Set(L.docks.map((d) => d.number - 1));
+
+    // --- slab & floor ---------------------------------------------------------------
+    const slab = new GeoBuilder();
+    slab.block(x1 - x0, FLOOR_Y, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2, P.slab, { ao: 0.8 });
+    slab.flat(x1 - x0 - 0.8, z1 - z0 - 0.8, (x0 + x1) / 2, FLOOR_Y + 0.005, (z0 + z1) / 2, P.floor);
+    // dock face: bumpers and levelers
+    for (const i of built) {
+      const dx = DOCK_XS[i]!;
+      for (const s of [-1, 1]) slab.block(0.35, 0.5, 0.3, dx + s * 1.35, 0.55, z1 + 0.15, P.bumper);
+      slab.flat(2.6, 1.6, dx, FLOOR_Y + 0.012, z1 - 0.8, P.leveler);
+      slab.box(2.6, 0.08, 0.3, dx, FLOOR_Y - 0.04, z1 + 0.1, P.leveler);
+    }
+    this.group.add(mesh(slab.build(), undefined, 'receive'));
+
+    // --- interior floor paint -----------------------------------------------------------
+    const paint = new GeoBuilder();
+    const y = FLOOR_Y + 0.02;
+    const cz = INTERIOR.crossZ;
+    paint.line(x0 + 0.6, cz + 2.1, x1 - 0.6, cz + 2.1, 0.12, y, P.floorLine);
+    paint.line(x0 + 0.6, cz - 2.1, x1 - 0.6, cz - 2.1, 0.12, y, P.floorLine);
+    paint.dashed(x0 + 1, cz, x1 - 1, cz, 0.08, y, '#ffffff', 1.2, 1.2);
+    for (const d of L.docks) {
+      // staging lanes either side of the dock path
+      for (const s of [-1, 1]) {
+        const sx = d.x + s * INTERIOR.stageDx;
+        paint.outline(sx - 0.75, INTERIOR.stageRows[3]! - 0.75, sx + 0.75, INTERIOR.stageRows[0]! + 0.75, 0.07, y, '#7fa0ff');
+      }
+      paint.line(d.x, z1 - 0.4, d.x, cz + 2.1, 0.06, y, '#c4ccda');
+    }
+    // charging bay
+    const cbx0 = BUILDING.x0 + 0.4;
+    const cbx1 = INTERIOR.chargerLaneX - 0.7;
+    paint.flat(cbx1 - cbx0, 8.4, (cbx0 + cbx1) / 2, y - 0.004, -30.2, '#d4efdf');
+    for (const zc of INTERIOR.chargerZs) paint.outline(cbx0 + 0.3, zc - 1.0, cbx1, zc + 1.0, 0.07, y, '#1f9d62');
+    // idle parking
+    for (const p of L.parkSpots) paint.outline(p.x - 0.75, p.z - 1.4, p.x + 0.75, p.z + 1.4, 0.06, y, '#ffffff');
+    // rack zone outline
+    const rackEndX = RACK_FACES[L.rackFaces - 1]!.x + 0.8;
+    paint.outline(x0 + 0.5, INTERIOR.rackBays[INTERIOR.rackBays.length - 1]! - 1.2, rackEndX, INTERIOR.rackBays[0]! + 1.1, 0.1, y, P.floorLine);
+    // hazard hatch
+    const hzx0 = BUILDING.x0 + 0.4;
+    const hzx1 = INTERIOR.chargerLaneX - 0.9;
+    paint.flat(hzx1 - hzx0, 7.4, (hzx0 + hzx1) / 2, y - 0.004, -41.8, '#fff4cf');
+    // east hall work zones (packing / sorting, dispatch office)
+    paint.outline(-14.9, -34.3, -6.9, -29.6, 0.08, y, P.floorLine);
+    paint.outline(-3.4, -34.3, 1.6, -29.6, 0.08, y, P.floorLine);
+    paint.dashed(INTERIOR.coldDoor.x, cz - 2.4, INTERIOR.coldDoor.x, -34.6, 0.07, y, '#ffffff', 0.9, 0.9);
+    for (let k = 0; k < 7; k++) paint.line(hzx0 + 0.2, -45.3 + k * 1.1, hzx1 - 0.2, -44.5 + k * 1.1, 0.12, y, '#f2c230');
+    const paintMesh = mesh(paint.build(), undefined, 'receive');
+    this.interior.add(paintMesh);
+
+    // painted dock numbers inside
+    for (const d of L.docks) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshBasicMaterial({ map: floorNumber(String(d.number), '#7fa0ff'), transparent: true, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(d.x, FLOOR_Y + 0.03, -22.2);
+      this.interior.add(m);
+    }
+
+    // --- racks ------------------------------------------------------------------------------
+    const rack = new GeoBuilder();
+    const bays = INTERIOR.rackBays;
+    const bayHalf = INTERIOR.bayLength / 2;
+    const zFront = bays[0]! + bayHalf;
+    const zBack = bays[bays.length - 1]! - bayHalf;
+    const topY = FLOOR_Y + INTERIOR.rackLevels[INTERIOR.rackLevels.length - 1]! + 1.45;
+    for (let f = 0; f < L.rackFaces; f++) {
+      const face = RACK_FACES[f]!;
+      const depth = INTERIOR.rackDepth;
+      const xs = [face.x - depth / 2 + 0.05, face.x + depth / 2 - 0.05];
+      for (let k = 0; k <= bays.length; k++) {
+        const z = zFront - k * INTERIOR.bayLength;
+        for (const x of xs) rack.block(0.08, topY - FLOOR_Y, 0.08, x, FLOOR_Y, z, P.rackUpright);
+        rack.box(0.05, 0.05, depth - 0.1, face.x, FLOOR_Y + 0.6, z, P.rackUpright, { ry: Math.PI / 2 });
+      }
+      for (const ly of INTERIOR.rackLevels.slice(1)) {
+        for (const x of xs) rack.box(0.07, 0.14, zFront - zBack, x, FLOOR_Y + ly - 0.08, (zFront + zBack) / 2, P.rackBeam);
+        rack.box(depth - 0.12, 0.03, zFront - zBack, face.x, FLOOR_Y + ly - 0.02, (zFront + zBack) / 2, P.rackDeck);
+      }
+      for (const x of xs) rack.box(0.07, 0.12, zFront - zBack, x, topY - 0.06, (zFront + zBack) / 2, P.rackBeam);
+    }
+    // cold room racks
+    if (L.coldRoom) {
+      const cz2 = INTERIOR.coldSlotZ;
+      const xsC = INTERIOR.coldBayXs;
+      const xa = xsC[0]! - 0.8;
+      const xb = xsC[xsC.length - 1]! + 0.8;
+      for (let k = 0; k <= xsC.length; k++) {
+        const x = xa + k * 1.6;
+        for (const z of [cz2 - 0.6, cz2 + 0.6]) rack.block(0.08, 3.0, 0.08, x, FLOOR_Y, z, P.rackUpright);
+      }
+      for (const z of [cz2 - 0.6, cz2 + 0.6]) {
+        rack.box(xb - xa, 0.14, 0.07, (xa + xb) / 2, FLOOR_Y + 1.64, z, P.rackBeam);
+        rack.box(xb - xa, 0.12, 0.07, (xa + xb) / 2, FLOOR_Y + 2.96, z, P.rackBeam);
+      }
+    }
+    this.interior.add(mesh(rack.build()));
+
+    // --- interior equipment ---------------------------------------------------------------
+    const eq = new GeoBuilder();
+    L.chargers.forEach((c) => {
+      eq.rbox(0.5, 1.5, 0.95, 0.06, BUILDING.x0 + 0.65, FLOOR_Y + 0.75, c.z, P.charger, { ao: 0.85 });
+      eq.box(0.04, 0.32, 0.5, BUILDING.x0 + 0.92, FLOOR_Y + 1.15, c.z, P.chargerScreen);
+      eq.box(0.6, 0.06, 0.06, BUILDING.x0 + 1.1, FLOOR_Y + 0.6, c.z + 0.3, '#2b2f3a');
+    });
+    // hazard cage against the west wall
+    {
+      const hx0 = BUILDING.x0 + 0.4;
+      const hx1 = INTERIOR.chargerLaneX - 0.9;
+      const hz0 = BUILDING.z0 + 0.4;
+      const hz1 = -38.0;
+      for (let x = hx0; x <= hx1 + 0.01; x += (hx1 - hx0) / 3) eq.block(0.1, 2.2, 0.1, x, FLOOR_Y, hz1, P.hazard);
+      for (let z = hz0; z <= hz1 + 0.01; z += (hz1 - hz0) / 4) eq.block(0.1, 2.2, 0.1, hx1, FLOOR_Y, z, P.hazard);
+      eq.box(hx1 - hx0, 0.08, 0.08, (hx0 + hx1) / 2, FLOOR_Y + 2.2, hz1, P.hazardDark);
+      eq.box(0.08, 0.08, hz1 - hz0, hx1, FLOOR_Y + 2.2, (hz0 + hz1) / 2, P.hazardDark);
+      eq.box(0.8, 0.8, 0.05, (hx0 + hx1) / 2, FLOOR_Y + 1.5, hz1 + 0.03, P.hazard);
+    }
+    // cold room shell
+    if (L.coldRoom) {
+      const cx0 = INTERIOR.coldRoom.x0;
+      const cx1 = INTERIOR.coldRoom.x1;
+      const cz0 = BUILDING.z0 + 0.4;
+      const cz1 = INTERIOR.coldDoor.z + 0.5;
+      const h = 3.6;
+      eq.block(cx1 - cx0, h, 0.25, (cx0 + cx1) / 2, FLOOR_Y, cz0, P.coldWall);
+      eq.block(0.25, h, cz1 - cz0, cx0, FLOOR_Y, (cz0 + cz1) / 2, P.coldWall, { ao: 0.9 });
+      eq.block(0.25, h, cz1 - cz0, cx1, FLOOR_Y, (cz0 + cz1) / 2, P.coldWall, { ao: 0.9 });
+      const dw = 3.4;
+      const dx = INTERIOR.coldDoor.x;
+      eq.block(dx - dw / 2 - cx0, h, 0.25, (cx0 + dx - dw / 2) / 2, FLOOR_Y, cz1, P.coldWall, { ao: 0.9 });
+      eq.block(cx1 - (dx + dw / 2), h, 0.25, (cx1 + dx + dw / 2) / 2, FLOOR_Y, cz1, P.coldWall, { ao: 0.9 });
+      eq.box(dw + 0.3, 0.4, 0.3, dx, FLOOR_Y + h - 0.2, cz1, P.coldDoor);
+      eq.flat(cx1 - cx0 - 0.3, cz1 - cz0 - 0.3, (cx0 + cx1) / 2, FLOOR_Y + 0.015, (cz0 + cz1) / 2, '#dce8ff');
+      eq.block(1.6, 0.7, 1.0, cx0 + 2, FLOOR_Y + h, cz0 + 1.2, P.hvac);
+    }
+    // East hall, between the forklift parking row and the cold-room wall. The
+    // corridor at x = coldDoor.x stays clear for forklifts heading to the cold room.
+    const hallZ0 = -30.4;
+    const hallZ1 = -33.6;
+    // automated sorter (upgrade): conveyor loop and scan tunnel, west of the corridor
+    if (this.sorter) {
+      const sx0 = -14.2;
+      const sx1 = -7.6;
+      for (const z of [hallZ1, hallZ0]) eq.block(sx1 - sx0, 0.75, 0.9, (sx0 + sx1) / 2, FLOOR_Y, z, P.conveyor, { top: 1.08 });
+      for (const x of [sx0, sx1]) eq.block(0.9, 0.75, hallZ0 - hallZ1 + 0.9, x, FLOOR_Y, (hallZ0 + hallZ1) / 2, P.conveyor, { top: 1.08 });
+      for (const z of [hallZ1, hallZ0]) for (const sgn of [-1, 1]) eq.box(sx1 - sx0, 0.05, 0.06, (sx0 + sx1) / 2, FLOOR_Y + 0.8, z + sgn * 0.42, '#6f7a8f');
+      eq.block(1.4, 2.2, 1.6, (sx0 + sx1) / 2, FLOOR_Y, hallZ0, P.wallBlue, { ao: 0.9 });
+      eq.box(1.0, 0.25, 0.04, (sx0 + sx1) / 2, FLOOR_Y + 1.7, hallZ0 + 0.81, '#1f9d62');
+      for (let k = 0; k < 3; k++) eq.block(0.5, 0.4, 0.5, sx0 + 1.4 + k * 2.2, FLOOR_Y + 0.75, hallZ1, P.carton);
+      eq.block(0.45, 0.35, 0.45, sx1, FLOOR_Y + 0.75, (hallZ0 + hallZ1) / 2, P.carton);
+    } else {
+      // manual packing benches with cartons, a monitor and a tape dispenser
+      for (const bx of [-12.4, -9.0]) {
+        eq.block(2.6, 0.06, 1.0, bx, FLOOR_Y + 0.86, hallZ0, '#e8d3b0');
+        for (const sx of [-1.2, 1.2]) for (const sz of [-0.42, 0.42]) eq.block(0.06, 0.86, 0.06, bx + sx, FLOOR_Y, hallZ0 + sz, '#7d879a');
+        eq.block(2.4, 0.04, 0.9, bx, FLOOR_Y + 0.3, hallZ0, '#c7ced9');
+        eq.block(0.6, 0.42, 0.5, bx - 0.7, FLOOR_Y + 0.92, hallZ0 + 0.1, P.carton);
+        eq.block(0.42, 0.3, 0.4, bx + 0.25, FLOOR_Y + 0.92, hallZ0 - 0.1, P.cartonTape);
+        eq.box(0.5, 0.32, 0.04, bx + 0.95, FLOOR_Y + 1.2, hallZ0 - 0.3, '#2b2f3a');
+        eq.box(0.06, 0.2, 0.06, bx + 0.95, FLOOR_Y + 0.98, hallZ0 - 0.3, '#2b2f3a');
+        eq.block(0.5, 0.42, 0.5, bx - 0.2, FLOOR_Y, hallZ0 + 0.9, P.carton);
+      }
+      // stretch wrapper with a finished pallet on its turntable
+      eq.cyl(0.95, 0.95, 0.14, 24, -12.6, FLOOR_Y + 0.07, hallZ1, '#8a94a6');
+      eq.block(0.3, 2.3, 0.3, -11.35, FLOOR_Y, hallZ1, '#2a3550');
+      eq.block(0.5, 0.5, 0.3, -11.35, FLOOR_Y + 1.1, hallZ1 + 0.3, '#3864f0');
+      eq.block(1.2, 0.14, 1.0, -12.6, FLOOR_Y + 0.14, hallZ1, P.palletWood);
+      eq.block(1.15, 1.1, 0.95, -12.6, FLOOR_Y + 0.28, hallZ1, P.wrap, { ao: 0.92 });
+      // finished, wrapped pallets waiting for collection
+      for (const wx of [-9.9, -8.5]) {
+        eq.block(1.2, 0.14, 1.0, wx, FLOOR_Y, hallZ1, P.palletWood);
+        eq.block(1.15, 1.0, 0.95, wx, FLOOR_Y + 0.14, hallZ1, P.wrap, { ao: 0.9 });
+      }
+    }
+    // dispatch office east of the corridor
+    {
+      const ox = 0.1;
+      const oz = (hallZ0 + hallZ1) / 2 - 0.2;
+      const ow = 2.8;
+      const od = 3.0;
+      eq.block(ow, 1.0, od, ox, FLOOR_Y, oz, P.office, { ao: 0.86 });
+      eq.block(ow - 0.04, 1.05, od - 0.04, ox, FLOOR_Y + 1.0, oz, '#cfe0fb');
+      eq.block(ow + 0.2, 0.16, od + 0.2, ox, FLOOR_Y + 2.05, oz, P.officeTrim);
+      for (const dx of [-ow / 2, -ow / 6, ow / 6, ow / 2]) eq.block(0.06, 1.05, od + 0.02, ox + dx, FLOOR_Y + 1.0, oz, '#9aa5b7');
+      eq.box(0.05, 1.9, 0.85, ox - ow / 2 - 0.02, FLOOR_Y + 0.95, oz + 0.75, '#2d3a5c');
+      eq.block(1.2, 0.5, 0.5, ox + 0.5, FLOOR_Y + 2.21, oz - 0.6, P.hvac);
+      // empty pallet stack beside the office
+      for (let k = 0; k < 7; k++) eq.block(1.2, 0.13, 1.0, -2.3, FLOOR_Y + k * 0.15, hallZ0 + 0.2, k % 2 ? P.palletWoodDark : P.palletWood);
+    }
+    this.interior.add(mesh(eq.build()));
+    this.group.add(this.interior);
+
+    // --- walls ----------------------------------------------------------------------------------
+    const mkSide = (side: Side): WallSide => {
+      const ws: WallSide = { side, solid: new THREE.Group(), details: new THREE.Group(), cut: 0 };
+      this.walls.push(ws);
+      this.group.add(ws.solid, ws.details);
+      return ws;
+    };
+    const ribs = (g: GeoBuilder, ax: number, az: number, bx: number, bz: number, nx: number, nz: number, h0: number, h1: number) => {
+      const len = Math.hypot(bx - ax, bz - az);
+      const n = Math.floor(len / 1.1);
+      for (let k = 1; k < n; k++) {
+        const t = k / n;
+        const x = ax + (bx - ax) * t + nx * (T / 2 + 0.03);
+        const z = az + (bz - az) * t + nz * (T / 2 + 0.03);
+        g.block(Math.abs(nx) > 0 ? 0.06 : 0.16, h1 - h0, Math.abs(nz) > 0 ? 0.06 : 0.16, x, h0, z, P.wallBlueLight);
+      }
+    };
+    const plainWall = (side: Side, ax: number, az: number, bx: number, bz: number) => {
+      const ws = mkSide(side);
+      const g = new GeoBuilder();
+      const [nx, nz] = NORMALS[side];
+      const len = Math.hypot(bx - ax, bz - az) + (side === 'E' || side === 'W' ? 0 : T);
+      const horiz = Math.abs(bz - az) < 1e-3;
+      const cx = (ax + bx) / 2;
+      const czz = (az + bz) / 2;
+      g.block(horiz ? len : T, H, horiz ? T : len, cx, 0, czz, P.wallBlue, { ao: 0.72 });
+      g.block(horiz ? len + 0.02 : T + 0.06, 0.32, horiz ? T + 0.06 : len + 0.02, cx, H - 0.32, czz, '#f4f7fd');
+      g.block(horiz ? len + 0.02 : T + 0.04, FLOOR_Y, horiz ? T + 0.04 : len + 0.02, cx, 0, czz, P.wallBlueDark);
+      ribs(g, ax, az, bx, bz, nx, nz, FLOOR_Y, H - 0.35);
+      ws.solid.add(mesh(g.build()));
+      return ws;
+    };
+    plainWall('N', x0, z0, x1, z0);
+    plainWall('W', x0, z0, x0, z1);
+    const east = plainWall('E', x1, z0, x1, z1);
+
+    // dock wall with openings
+    const south = mkSide('S');
+    {
+      const g = new GeoBuilder();
+      const d = new GeoBuilder();
+      const zW = z1;
+      const openings = DOCK_XS.map((x, i) => ({ x, open: built.has(i) }));
+      let cursor = x0 - T / 2;
+      const top = FLOOR_Y + DOOR_HEIGHT;
+      for (const o of openings) {
+        const left = o.x - DOOR_WIDTH / 2;
+        const right = o.x + DOOR_WIDTH / 2;
+        if (left > cursor) g.block(left - cursor, H, T, (cursor + left) / 2, 0, zW, P.wallBlue, { ao: 0.72 });
+        if (o.open) {
+          d.block(DOOR_WIDTH, H - top, T, o.x, top, zW, P.wallBlue, { ao: 0.95 });
+          g.block(DOOR_WIDTH, FLOOR_Y, T, o.x, 0, zW, P.wallBlueDark);
+          // frame & shelter
+          d.block(DOOR_WIDTH + 0.5, 0.25, 0.3, o.x, top, zW + 0.2, P.trimNavy);
+          for (const s of [-1, 1]) d.block(0.25, DOOR_HEIGHT, 0.3, o.x + s * (DOOR_WIDTH / 2 + 0.12), FLOOR_Y, zW + 0.2, P.trimNavy);
+          d.block(DOOR_WIDTH + 1.1, 0.5, 0.7, o.x, top + 0.25, zW + 0.5, P.shelter);
+          for (const s of [-1, 1]) d.block(0.45, DOOR_HEIGHT - 0.4, 0.7, o.x + s * (DOOR_WIDTH / 2 + 0.32), FLOOR_Y + 0.2, zW + 0.5, P.shelter);
+          // dock light
+          d.box(0.35, 0.22, 0.35, o.x + DOOR_WIDTH / 2 + 0.9, top - 0.3, zW + 0.4, '#e9edf5');
+        } else {
+          g.block(DOOR_WIDTH, H, T, o.x, 0, zW, P.wallBlue, { ao: 0.72 });
+        }
+        cursor = right;
+      }
+      if (x1 + T / 2 > cursor) g.block(x1 + T / 2 - cursor, H, T, (cursor + x1 + T / 2) / 2, 0, zW, P.wallBlue, { ao: 0.72 });
+      g.block(x1 - x0 + T + 0.02, 0.32, T + 0.06, (x0 + x1) / 2, H - 0.32, zW, '#f4f7fd');
+      // ribs only on solid stretches
+      let c2 = x0;
+      for (const o of openings) {
+        const l = o.x - DOOR_WIDTH / 2 - (o.open ? 0.7 : 0);
+        if (l > c2 + 1.2) ribs(g, c2, zW, l, zW, 0, 1, FLOOR_Y, H - 0.35);
+        c2 = o.x + DOOR_WIDTH / 2 + (o.open ? 0.7 : 0);
+      }
+      ribs(g, c2, zW, x1, zW, 0, 1, FLOOR_Y, H - 0.35);
+      south.solid.add(mesh(g.build()));
+      south.details.add(mesh(d.build()));
+      // roll-up doors, plates and status lights per dock
+      for (const dk of L.docks) {
+        const door = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_WIDTH - 0.06, DOOR_HEIGHT - 0.05), this.doorMat);
+        door.position.set(dk.x, FLOOR_Y + DOOR_HEIGHT / 2, zW + T / 2 + 0.01);
+        door.castShadow = false;
+        door.receiveShadow = true;
+        (door.material as THREE.MeshLambertMaterial).map!.repeat.set(1, 3);
+        south.details.add(door);
+        const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), new THREE.MeshBasicMaterial({ map: dockPlate(dk.number) }));
+        plate.position.set(dk.x, FLOOR_Y + DOOR_HEIGHT + 1.15, zW + 0.9);
+        south.details.add(plate);
+        const lightMat = new THREE.MeshBasicMaterial({ color: '#1f9d62' });
+        const light = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), lightMat);
+        light.position.set(dk.x - DOOR_WIDTH / 2 - 0.9, FLOOR_Y + DOOR_HEIGHT - 0.3, zW + 0.45);
+        south.details.add(light);
+        this.doors.push({ dockId: dk.id, door, light, lightMat, open: 0 });
+      }
+      // wall signs
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', 'WH-01 · Southfield DC'), transparent: true }));
+      sign.position.set(-0.75, FLOOR_Y + DOOR_HEIGHT - 0.4, zW + T / 2 + 0.02);
+      south.details.add(sign);
+      const sign2 = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', 'Southfield Distribution Center'), transparent: true }));
+      sign2.position.set(x1 + T / 2 + 0.02, H - 2.2, -27);
+      sign2.rotation.y = Math.PI / 2;
+      east.details.add(sign2);
+    }
+
+    // --- roof --------------------------------------------------------------------------------
+    const r = new GeoBuilder();
+    r.block(x1 - x0 + T, 0.3, z1 - z0 + T, (x0 + x1) / 2, H - 0.05, (z0 + z1) / 2, P.roof, { top: 1.03 });
+    // parapet trim
+    r.block(x1 - x0 + T + 0.2, 0.55, 0.3, (x0 + x1) / 2, H, z1 + T / 2, P.roofTrim);
+    r.block(x1 - x0 + T + 0.2, 0.55, 0.3, (x0 + x1) / 2, H, z0 - T / 2, P.roofTrim);
+    r.block(0.3, 0.55, z1 - z0 + T, x0 - T / 2, H, (z0 + z1) / 2, P.roofTrim);
+    r.block(0.3, 0.55, z1 - z0 + T, x1 + T / 2, H, (z0 + z1) / 2, P.roofTrim);
+    // skylights
+    for (let x = x0 + 5; x < x1 - 4; x += 7.5) r.block(2.2, 0.18, 22, x, H + 0.25, (z0 + z1) / 2 - 1, P.skylight, { top: 1.05 });
+    // HVAC units
+    for (const [hx, hz] of [
+      [-38, -40],
+      [-26, -40],
+      [-14, -40],
+      [-4, -40],
+      [-32, -19],
+      [-8, -19],
+    ] as const) {
+      r.block(2.6, 1.2, 1.8, hx, H + 0.25, hz, P.hvac, { ao: 0.85 });
+      r.cyl(0.55, 0.55, 0.06, 14, hx - 0.6, H + 1.48, hz, P.hvacDark);
+      r.cyl(0.55, 0.55, 0.06, 14, hx + 0.6, H + 1.48, hz, P.hvacDark);
+    }
+    // big roof logo disc
+    r.cyl(3.2, 3.2, 0.06, 32, -20, H + 0.27, -30, P.wallBlue);
+    const roofMesh = new THREE.Mesh(r.build(), this.roofMat);
+    roofMesh.castShadow = true;
+    roofMesh.receiveShadow = true;
+    this.roof.add(roofMesh);
+    this.group.add(this.roof);
+  }
+
+  private sorter = false;
+
+  /** Upgrades that only change decoration. */
+  setSorter(on: boolean, L: SiteLayout): void {
+    if (on === this.sorter) return;
+    this.sorter = on;
+    this.signature = '';
+    this.sync(L);
+  }
+
+  /**
+   * Per-frame animation. `camDir` is the horizontal direction from the view
+   * target towards the camera; `cutTarget` 0..1 is how far to cut away.
+   */
+  update(dt: number, s: GameState, camDir: { x: number; z: number }, cutTarget: number): void {
+    const k = 1 - Math.exp(-dt * 7);
+    for (const w of this.walls) {
+      const [nx, nz] = NORMALS[w.side];
+      const facing = nx * camDir.x + nz * camDir.z > 0.18;
+      const target = facing ? cutTarget : 0;
+      w.cut += (target - w.cut) * k;
+      if (Math.abs(target - w.cut) < 0.002) w.cut = target;
+      const sy = 1 - (1 - CUT_H / H) * w.cut;
+      w.solid.scale.y = sy;
+      w.details.visible = w.cut < 0.35;
+    }
+    this.roofCut += (cutTarget - this.roofCut) * k;
+    if (Math.abs(cutTarget - this.roofCut) < 0.002) this.roofCut = cutTarget;
+    const rc = this.roofCut;
+    this.roof.visible = rc < 0.985;
+    this.roof.position.y = rc * 6;
+    const transparent = rc > 0.01;
+    if (this.roofMat.transparent !== transparent) {
+      this.roofMat.transparent = transparent;
+      this.roofMat.needsUpdate = true;
+    }
+    this.roofMat.opacity = 1 - rc;
+    this.roofMat.depthWrite = rc < 0.5;
+    // doors and status lights
+    for (const d of this.doors) {
+      const dock = s.docks[d.dockId];
+      if (!dock) continue;
+      d.open += (dock.door - d.open) * k;
+      const h = 1 - 0.86 * d.open;
+      d.door.scale.y = h;
+      d.door.position.y = FLOOR_Y + DOOR_HEIGHT - (DOOR_HEIGHT * h) / 2;
+      const color =
+        dock.status === 'offline' ? '#e0483e' : dock.status === 'available' ? '#1f9d62' : dock.status === 'reserved' ? '#f0a020' : '#e0483e';
+      d.lightMat.color.set(color);
+    }
+  }
+
+  /** How cut away the building currently is (0..1) — used to gate interior picking. */
+  get cutAmount(): number {
+    return this.roofCut;
+  }
+}
+
+export { vertexColorMaterial };

@@ -1,0 +1,177 @@
+import { useSim, rowsEqual } from '../../../hooks/useSim';
+import { runCommand } from '../../../stores/gameStore';
+import { getLayout } from '../../../game/layout/siteLayout';
+import { carrier } from '../../../data/carriers';
+import { product } from '../../../data/products';
+import { DOCK_STATUS_LABEL, TRUCK_STATUS_LABEL, dockActivity } from '../../../game/ui-model/describe';
+import { clockString } from '../../../utils/format';
+import type { DockMode } from '../../../types/game';
+import { KV, Progress, Section, Segmented, Chip, IconButton, cx } from '../../ui/primitives';
+import { IconWarehouse, IconFocus } from '../../ui/icons';
+import { dockActions, focusAction, perform, pointOf, selectAndFocus } from '../actions';
+import { ActionButtons, EntityLink, Note, PanelHead, ProductSwatch, panelStyles as s } from './common';
+import { Gone } from './TruckPanel';
+
+/** Loading dock panel: occupancy, queue, staging lane and dock mode. */
+export function DockPanel({ id }: { id: string }) {
+  const v = useSim((st) => {
+    const d = st.docks[id];
+    if (!d) return null;
+    const a = dockActivity(st, id);
+    const t = a.truck;
+    const sh = t ? st.shipments[t.shipmentId] : undefined;
+    return {
+      id: d.id,
+      number: d.number,
+      status: d.status,
+      label: a.label,
+      tone: a.tone,
+      progress: a.progress === null ? null : Math.round(a.progress * 100) / 100,
+      truckId: t?.id ?? null,
+      truckStatus: t ? TRUCK_STATUS_LABEL[t.status] : '',
+      carrier: t ? carrier(t.carrierId).name : '',
+      direction: t?.direction ?? null,
+      cargo: t && sh ? (t.direction === 'inbound' ? `${sh.totalPallets - t.cargo.length}/${sh.totalPallets}` : `${t.cargo.length}/${sh.totalPallets}`) : '',
+      mode: d.mode,
+      trucksToday: d.trucksToday,
+      offlineUntil: d.status === 'offline' ? clockString(d.offlineUntil) : '',
+      queueLen: d.queue.length,
+    };
+  });
+  const queue = useSim(
+    (st) =>
+      (st.docks[id]?.queue ?? []).map((tid) => {
+        const t = st.trucks[tid];
+        return { id: tid, status: t ? TRUCK_STATUS_LABEL[t.status] : '', dir: t?.direction ?? '' };
+      }),
+    rowsEqual,
+  );
+  const lane = useSim(
+    (st) => {
+      const L = getLayout(st.upgrades);
+      const def = L.docks.find((x) => x.id === id);
+      if (!def) return [];
+      return def.stageSlots.map((sid) => {
+        const pid = st.slots[sid]?.palletId ?? null;
+        const p = pid ? st.pallets[pid] : undefined;
+        return { sid, pid, sku: p?.sku ?? null, ship: p?.shipmentId ?? null, reserved: !!st.slots[sid]?.reservedBy };
+      });
+    },
+    rowsEqual,
+  );
+  if (!v) return <Gone what="Unknown dock." />;
+  const used = lane.filter((x) => x.pid).length;
+  const ref = { kind: 'dock' as const, id };
+  return (
+    <div className={s.view}>
+      <PanelHead
+        icon={IconWarehouse}
+        tone={v.status === 'offline' ? 'bad' : 'info'}
+        eyebrow={`Loading dock · WH-01`}
+        title={`Dock ${v.number}`}
+        subtitle={`${DOCK_STATUS_LABEL[v.status]} · ${v.trucksToday} truck${v.trucksToday === 1 ? '' : 's'} today`}
+        chip={v.label}
+        chipTone={v.tone}
+        actions={<IconButton icon={IconFocus} label="Focus camera (F)" size="sm" onClick={(e) => perform(focusAction(ref), pointOf(e))} />}
+      />
+
+      {v.offlineUntil ? <Note tone="bad">Door fault: the dock is offline until {v.offlineUntil}. Trucks can’t use it until it is repaired.</Note> : null}
+
+      {v.truckId ? (
+        <div className={s.progressBlock}>
+          <div className={s.progressHead}>
+            <span>
+              <EntityLink entity={{ kind: 'truck', id: v.truckId }}>{v.truckId}</EntityLink> · {v.carrier}
+            </span>
+            <b>{v.cargo ? `${v.cargo} pallets` : v.truckStatus}</b>
+          </div>
+          {v.progress !== null ? <Progress value={v.progress} tone="good" label="Dock progress" /> : <span className={s.tileSub}>{v.truckStatus}</span>}
+        </div>
+      ) : null}
+
+      <Section title="Use this dock for">
+        <Segmented<DockMode>
+          label="Dock mode"
+          size="sm"
+          value={v.mode}
+          onChange={(m) => runCommand('setDockMode', id, m)}
+          options={[
+            { value: 'any', label: 'Both', title: 'Inbound and outbound trucks' },
+            { value: 'inbound', label: 'Inbound', title: 'Only receiving' },
+            { value: 'outbound', label: 'Outbound', title: 'Only shipping' },
+          ]}
+        />
+        <p className={s.hint}>The yard autopilot respects this. Your own assignments can still use any dock.</p>
+      </Section>
+
+      <Section title="Queue" aside={queue.length ? `${queue.length} waiting` : 'empty'}>
+        {queue.length === 0 ? (
+          <span className={s.tileSub}>No trucks queued for this dock.</span>
+        ) : (
+          <div className={s.list}>
+            {queue.map((q, i) => (
+              <div key={q.id} className={s.row} style={{ gridTemplateColumns: 'auto 1fr auto' }}>
+                <span className={s.mono}>{i + 1}.</span>
+                <EntityLink entity={{ kind: 'truck', id: q.id }}>{q.id}</EntityLink>
+                <Chip tone="warn">{q.status}</Chip>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section title="Staging lane" aside={`${used}/${lane.length} pallets`}>
+        <div className={s.laneGrid}>
+          {lane.map((x, i) =>
+            x.pid && x.sku ? (
+              <button
+                key={x.sid}
+                type="button"
+                className={cx(s.laneCell, s.laneFull)}
+                title={`${product(x.sku).name}${x.ship ? ` · ${x.ship}` : ''}`}
+                onClick={() => selectAndFocus({ kind: 'pallet', id: x.pid! })}
+              >
+                <ProductSwatch sku={x.sku} size={20} />
+              </button>
+            ) : (
+              <span key={x.sid} className={cx(s.laneCell, x.reserved && s.laneReserved)} title={x.reserved ? 'Reserved for an incoming pallet' : `Position ${i + 1}: empty`}>
+                {i + 1}
+              </span>
+            ),
+          )}
+        </div>
+        {used ? (
+          <div className={s.lines}>
+            {Object.entries(
+              lane.reduce<Record<string, number>>((acc, x) => {
+                if (x.sku) acc[x.sku] = (acc[x.sku] ?? 0) + 1;
+                return acc;
+              }, {}),
+            ).map(([sku, n]) => (
+              <div key={sku} className={s.lineRow}>
+                <ProductSwatch sku={sku} size={16} />
+                <span>{product(sku).name}</span>
+                <span className={s.rowQty}>
+                  {n} pallet{n === 1 ? '' : 's'}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <span className={s.tileSub}>Nothing staged. Outbound orders are picked to this lane before their truck docks.</span>
+        )}
+      </Section>
+
+      <Section title="Actions">
+        <ActionButtons build={(st) => (st.docks[id] ? dockActions(st, st.docks[id]!) : [])} columns={1} />
+      </Section>
+
+      <Section title="Stats">
+        <div className={s.kvs}>
+          <KV label="Trucks today">{v.trucksToday}</KV>
+          <KV label="Mode">{v.mode === 'any' ? 'Inbound & outbound' : `${v.mode} only`}</KV>
+        </div>
+      </Section>
+    </div>
+  );
+}

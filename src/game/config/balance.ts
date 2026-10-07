@@ -1,0 +1,114 @@
+/**
+ * All gameplay tuning lives here. Units: metres, sim seconds, dollars.
+ * One sim second advances the game clock by GAME_SECONDS_PER_SIM_SECOND, so a
+ * real minute at 1× is ten minutes on the site clock.
+ */
+
+export const TICK = 1 / 30;
+export const MAX_TICKS_PER_FRAME = 48;
+export const MAX_FRAME_DT = 0.25;
+export const GAME_SECONDS_PER_SIM_SECOND = 10;
+export const SIM_SECONDS_PER_GAME_MINUTE = 60 / GAME_SECONDS_PER_SIM_SECOND;
+export const SHIFT_START_HOUR = 8;
+export const DAY_SIM_SECONDS = (24 * 3600) / GAME_SECONDS_PER_SIM_SECOND;
+
+export const START_CASH = 25000;
+export const START_REPUTATION = 72;
+export const CREDIT_LIMIT = -15000;
+
+export const TRUCK = {
+  roadSpeed: 11,
+  yardSpeed: 5.2,
+  reverseSpeed: 1.9,
+  accel: 3.2,
+  decel: 6,
+  turnSlowdownRadius: 8,
+  checkInTime: 3,
+  exitCheckTime: 1.2,
+  /** Seconds a checked-in truck waits at the gate for a decision before going to staging. */
+  gateDecisionWindow: 9,
+  /** Distance kept to the vehicle ahead. */
+  followGap: 2.4,
+  /** Seconds blocked before a truck may ghost through (deadlock breaker). */
+  ghostAfter: 9,
+  /** Free road needed at the map edge before the next truck may enter. */
+  spawnClearance: 16,
+};
+
+export const FORKLIFT = {
+  speed: 4.4,
+  loadedSpeed: 3.9,
+  turnRate: 4.4,
+  forkSpeed: 2.4,
+  advanceSpeed: 1.9,
+  transferTime: 0.45,
+  travelForkHeight: 0.18,
+  reach: 1.45,
+  /** Battery % per second while driving / lifting / idling. */
+  drainMove: 0.12,
+  drainLift: 0.22,
+  drainIdle: 0.008,
+  chargeRate: 0.55,
+  chargeTarget: 96,
+  lowBattery: 20,
+  criticalBattery: 8,
+  /** Speed multiplier when the battery is nearly flat. */
+  limpFactor: 0.55,
+  followGap: 2.1,
+  laneOffset: 0.85,
+  ghostAfter: 3.2,
+};
+
+export const ECONOMY = {
+  inboundPerPallet: 48,
+  outboundPerPallet: 72,
+  expressMult: 1.35,
+  rushMult: 1.9,
+  latePenaltyShare: 0.45,
+  onTimeBonusShare: 0.12,
+  /** Operating costs in dollars per game hour. */
+  forkliftPerHour: 42,
+  facilityPerHour: 95,
+  energyPerPercent: 0.85,
+  /** Free dwell time for a truck on site (game minutes) before detention fees. */
+  detentionFreeMinutes: 50,
+  detentionPerMinute: 4,
+  /** Reputation lost per game minute for each truck queued back to the road. */
+  roadQueueRepPerMinute: 0.04,
+  recountCost: 120,
+  repackCost: 350,
+  reorderFee: 450,
+};
+
+export const REPUTATION = {
+  onTime: 1.1,
+  late: -3,
+  partial: -4,
+  declinedRush: -1.5,
+  min: 0,
+  max: 100,
+};
+
+export const STORAGE = {
+  /** Warehouse utilisation above which handling slows and alerts fire. */
+  nearFull: 0.9,
+  slowdownAtFull: 0.25,
+};
+
+export const EVENTS = {
+  /** Sim seconds between decision events (randomised in this range). */
+  minGap: 150,
+  maxGap: 260,
+  firstAfter: 170,
+  decisionTimeout: 45,
+};
+
+export const SAVE = {
+  key: 'wareflow.save',
+  backupKey: 'wareflow.save.backup',
+  settingsKey: 'wareflow.settings',
+  autosaveSeconds: 30,
+  version: 3,
+};
+
+export const ON_TIME_WINDOW = 56;

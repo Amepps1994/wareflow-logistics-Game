@@ -1,0 +1,106 @@
+/**
+ * EconomySystem — running costs (wages, facility, energy), detention fees for
+ * trucks kept too long, reputation loss for queues backing up onto the public
+ * road, day rollover and bankruptcy.
+ */
+import { CREDIT_LIMIT, ECONOMY, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
+import type { SimContext } from '../simulation/context';
+import { addLedger, adjustReputation, isOnSite, notify, penalize, stockOnHand } from '../simulation/helpers';
+import { dayOf, gameMinutes } from '../../utils/format';
+import { LANES } from '../layout/siteLayout';
+
+const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
+
+export function economySystem(ctx: SimContext): void {
+  const { s, dt } = ctx;
+  const e = s.economy;
+  const forklifts = Object.keys(s.forklifts).length;
+  const perSecond = (forklifts * ECONOMY.forkliftPerHour + ECONOMY.facilityPerHour) / GAME_HOUR;
+  e.costAccumulator += perSecond * dt;
+  // book running costs in chunks so the ledger stays readable
+  if (e.costAccumulator >= 25) {
+    const amount = Math.floor(e.costAccumulator);
+    e.costAccumulator -= amount;
+    e.cash -= amount;
+    e.costsToday += amount;
+    e.costsTotal += amount;
+    const last = e.ledger[e.ledger.length - 1];
+    if (last && last.kind === 'cost' && last.label === 'Wages, energy & facility' && s.time - last.t < 60) {
+      last.amount -= amount;
+      last.t = s.time;
+    } else addLedger(ctx, 'cost', -amount, 'Wages, energy & facility');
+  }
+
+  if (s.tick % 30 === 3) {
+    // Detention: carriers bill for time on site beyond the free window.
+    for (const t of Object.values(s.trucks)) {
+      if (!isOnSite(t) || t.gateInAt < 0) continue;
+      const dwell = gameMinutes(s.time - t.gateInAt);
+      const over = dwell - ECONOMY.detentionFreeMinutes;
+      if (over <= 0) continue;
+      const owed = Math.floor(over * ECONOMY.detentionPerMinute * ctx.mods.detention);
+      const due = owed - t.detentionCharged;
+      if (due >= 20) {
+        t.detentionCharged += due;
+        penalize(ctx, due, `Detention ${t.id}`);
+      }
+    }
+    // Queue backing up onto the road hurts reputation.
+    const roadQueue = Object.values(s.trucks).filter(
+      (t) => t.status === 'approaching' && t.speed < 0.4 && t.pts[0]!.z > LANES.gateZ + 2 && t.motion && t.motion.cum[t.motion.cum.length - 1]! - t.motion.s > 1,
+    ).length;
+    if (roadQueue > 0) {
+      adjustReputation(s, -ECONOMY.roadQueueRepPerMinute * roadQueue * (30 / SIM_SECONDS_PER_GAME_MINUTE));
+      if (s.time - s.lastQueueAlert > 200) {
+        s.lastQueueAlert = s.time;
+        notify(ctx, 'warning', 'Trucks queuing on the public road', `${roadQueue} truck(s) are waiting outside the gate. Free up docks or staging bays.`, { kind: 'gate', id: 'gate' });
+      }
+    }
+  }
+
+  // Day rollover at midnight on the site clock.
+  const day = dayOf(s.time);
+  if (day > s.day) {
+    e.days.push({
+      day: s.day,
+      revenue: e.revenueToday,
+      costs: e.costsToday,
+      penalties: e.penaltiesToday,
+      shipments: s.metrics.completedToday,
+      late: s.metrics.lateToday,
+    });
+    if (e.days.length > 14) e.days.shift();
+    e.revenueToday = 0;
+    e.costsToday = 0;
+    e.penaltiesToday = 0;
+    const m = s.metrics;
+    m.completedToday = 0;
+    m.lateToday = 0;
+    m.putawayToday = 0;
+    m.outboundTrucksToday = 0;
+    m.inboundTrucksToday = 0;
+    m.shrinkToday = 0;
+    m.dockBusy = 0;
+    m.dockTotal = 0;
+    m.forkliftBusy = 0;
+    m.forkliftTotal = 0;
+    m.stockAtDayStart = stockOnHand(s, ctx.L);
+    m.onTimeAtDayStart = m.onTimeWindow.length ? m.onTimeWindow.filter(Boolean).length / m.onTimeWindow.length : 1;
+    for (const d of Object.values(s.docks)) d.trucksToday = 0;
+    for (const f of Object.values(s.forklifts)) {
+      f.movesToday = 0;
+      f.distanceToday = 0;
+    }
+    for (const c of Object.values(s.chargers)) {
+      c.sessionsToday = 0;
+      c.energyToday = 0;
+    }
+    s.day = day;
+    notify(ctx, 'info', `Day ${day} begins`, 'Daily counters have been reset.');
+  }
+
+  if (!s.gameOver && e.cash < CREDIT_LIMIT) {
+    s.gameOver = true;
+    notify(ctx, 'critical', 'Credit line exhausted', 'WareFlow can no longer pay its bills. Start a new game to try again.');
+  }
+}

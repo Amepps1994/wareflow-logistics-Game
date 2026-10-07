@@ -1,0 +1,87 @@
+/**
+ * Glue between player selection, the shipment tracker, the tutorial and audio:
+ * - selecting a truck/pallet/shipment shows its shipment in the tracking panel
+ * - tutorial step 1 completes when the arriving truck is selected
+ * - the camera is guided at the start of each tutorial step
+ * - audio is unlocked on the first user gesture (browser autoplay rules)
+ */
+import { useEffect } from 'react';
+import { useGameStore, runCommand } from '../stores/gameStore';
+import { useUiStore } from '../stores/uiStore';
+import { TUTORIAL_TRUCK, TUTORIAL_OUTBOUND_TRUCK } from '../game/systems/progressionSystem';
+import { audio } from '../game/audio/audioService';
+
+export function useGameFlow(): void {
+  // selection → tracking panel
+  useEffect(
+    () =>
+      useUiStore.subscribe((u, prev) => {
+        if (u.selection === prev.selection || !u.selection) return;
+        const sel = u.selection;
+        const st = useGameStore.getState().sim.state;
+        if (sel.kind === 'truck') {
+          const t = st.trucks[sel.id];
+          if (t && st.shipments[t.shipmentId]) u.trackShipment(t.shipmentId);
+        } else if (sel.kind === 'shipment') u.trackShipment(sel.id);
+        else if (sel.kind === 'pallet') {
+          const p = st.pallets[sel.id];
+          if (p?.shipmentId && st.shipments[p.shipmentId]) u.trackShipment(p.shipmentId);
+        } else if (sel.kind === 'dock') {
+          const d = st.docks[sel.id];
+          const t = d?.truckId ? st.trucks[d.truckId] : undefined;
+          if (t && st.shipments[t.shipmentId]) u.trackShipment(t.shipmentId);
+        }
+      }),
+    [],
+  );
+
+  // tutorial: advance step 1 on selection, guide the camera at each step
+  useEffect(() => {
+    let lastStep = -1;
+    let lastSession = -1;
+    const check = () => {
+      const g = useGameStore.getState();
+      const st = g.sim.state;
+      const ui = useUiStore.getState();
+      if (!g.started || !st.tutorial.active) {
+        lastStep = -1;
+        return;
+      }
+      if (g.session !== lastSession) {
+        lastSession = g.session;
+        lastStep = -1;
+      }
+      const truck = st.trucks[TUTORIAL_TRUCK];
+      if (st.tutorial.step === 1 && truck && (ui.selection?.id === TUTORIAL_TRUCK || truck.assignedDock)) runCommand('tutorialAdvance', 2);
+      const step = st.tutorial.step;
+      if (step === lastStep) return;
+      lastStep = step;
+      if (step === 1) ui.requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_TRUCK } });
+      else if (step === 3) ui.requestCamera({ kind: 'point', x: -26, z: -18, zoom: 1.55 });
+      else if (step === 4 && st.trucks[TUTORIAL_OUTBOUND_TRUCK]) ui.requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_OUTBOUND_TRUCK } });
+    };
+    const unsubGame = useGameStore.subscribe(check);
+    const unsubUi = useUiStore.subscribe((u, prev) => {
+      if (u.selection !== prev.selection) check();
+    });
+    return () => {
+      unsubGame();
+      unsubUi();
+    };
+  }, []);
+
+  // audio unlock on first gesture
+  useEffect(() => {
+    const unlock = () => {
+      audio.unlock();
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+}

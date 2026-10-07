@@ -1,0 +1,144 @@
+.menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 228px;
+  max-width: 320px;
+  padding: 5px;
+  border: var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  box-shadow: var(--shadow-pop);
+  outline: none;
+  animation: menuIn 0.14s var(--ease-out);
+}
+
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.head {
+  display: grid;
+  gap: 1px;
+  padding: 6px 9px 7px;
+  margin-bottom: 3px;
+  border-bottom: 1px solid var(--ink-100);
+}
+
+.head strong {
+  font: 700 13px var(--font);
+  color: var(--ink-900);
+}
+
+.head span {
+  font-size: 11.5px;
+  color: var(--ink-500);
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  grid-template-areas:
+    'icon label'
+    '. hint';
+  column-gap: 9px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.active:not(:disabled) {
+  background: var(--blue-50);
+}
+
+.active:not(:disabled) .label {
+  color: var(--blue-700);
+}
+
+.icon {
+  grid-area: icon;
+  display: grid;
+  place-items: center;
+  color: var(--ink-500);
+}
+
+.active .icon {
+  color: var(--blue-600);
+}
+
+.label {
+  grid-area: label;
+  font: 600 13px var(--font);
+  color: var(--ink-900);
+}
+
+.hint {
+  grid-area: hint;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--ink-500);
+}
+
+.danger .label,
+.danger .icon {
+  color: var(--red-700);
+}
+
+.sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--ink-100);
+}
+
+/* ---------- command ping ---------- */
+.ping {
+  position: fixed;
+  z-index: 90;
+  max-width: 320px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font: 600 12px/1.35 var(--font);
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 12px));
+  box-shadow: var(--shadow-chip);
+  animation: ping 0.25s var(--ease-spring);
+}
+
+@keyframes ping {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 4px)) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, calc(-100% - 12px));
+  }
+}
+
+.pingOk {
+  background: var(--ink-900);
+  color: #fff;
+}
+
+.pingFail {
+  background: var(--red-700);
+  color: #fff;
+}

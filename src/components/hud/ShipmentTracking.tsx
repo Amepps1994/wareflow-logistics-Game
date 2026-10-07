@@ -1,0 +1,126 @@
+import { useEffect } from 'react';
+import { useSim, rowsEqual, deepEqual } from '../../hooks/useSim';
+import { useUiStore } from '../../stores/uiStore';
+import { trackingView, shipmentList, type TimelineStep } from '../../game/ui-model/views';
+import { Chip, IconButton, cx } from '../ui/primitives';
+import {
+  IconRoute,
+  IconClipboardCheck,
+  IconPackageCheck,
+  IconPackage,
+  IconTruck,
+  IconCircleCheck,
+  IconChevronLeft,
+  IconChevronRight,
+  IconArrowDownToLine,
+  type IconComponent,
+} from '../ui/icons';
+import { selectAndFocus } from './actions';
+import s from './ShipmentTracking.module.css';
+
+const STEP_ICON: Record<string, IconComponent> = {
+  confirmed: IconClipboardCheck,
+  picked: IconPackageCheck,
+  loaded: IconPackage,
+  transit: IconTruck,
+  delivered: IconCircleCheck,
+};
+
+/** Bottom-left shipment timeline: Order confirmed → Picked → Loaded → In transit → Delivered. */
+export function ShipmentTracking() {
+  const tracked = useUiStore((u) => u.trackedShipment);
+  const list = useSim(shipmentList, rowsEqual);
+  const view = useSim((st) => {
+    const sh = tracked ? st.shipments[tracked] : undefined;
+    return sh ? trackingView(st, sh) : null;
+  }, deepEqual);
+
+  // fall back to the most relevant shipment if the tracked one disappeared
+  useEffect(() => {
+    if (!view && list.length) useUiStore.getState().trackShipment(list[0]!.id);
+  }, [view, list]);
+
+  const idx = view ? list.findIndex((x) => x.id === view.id) : -1;
+  const step = (d: 1 | -1) => {
+    if (!list.length) return;
+    const next = list[(Math.max(0, idx) + d + list.length) % list.length]!;
+    useUiStore.getState().trackShipment(next.id);
+  };
+
+  return (
+    <section className={s.panel} aria-label="Shipment tracking" data-hud="track">
+      <header className={s.head}>
+        <span className={s.title}>
+          <span className={s.titleIcon}>
+            <IconRoute size={15} />
+          </span>
+          Shipment Tracking
+        </span>
+        {view ? (
+          <span className={s.meta}>
+            {view.truckId ? (
+              <button type="button" className={s.metaLink} onClick={() => selectAndFocus({ kind: 'truck', id: view.truckId! })}>
+                {view.truckId}
+              </button>
+            ) : null}
+            {view.truckId ? ' · ' : ''}
+            {view.carrier}
+          </span>
+        ) : null}
+      </header>
+      {view ? (
+        <div className={s.content}>
+          <ol className={s.timeline}>
+            {view.steps.map((st, i) => (
+              <Step key={st.key} step={st} icon={view.type === 'inbound' && st.key === 'delivered' && st.state !== 'done' ? IconArrowDownToLine : STEP_ICON[st.key]!} last={i === view.steps.length - 1} next={view.steps[i + 1]} />
+            ))}
+          </ol>
+          <div className={s.card}>
+            <button type="button" className={s.cardMain} onClick={() => selectAndFocus({ kind: 'shipment', id: view.id })} title="Show shipment details">
+              <span className={cx(s.truckThumb, view.type === 'inbound' ? s.thumbIn : s.thumbOut)} aria-hidden>
+                <IconTruck size={22} />
+              </span>
+              <span className={s.cardText}>
+                <span className={s.cardId}>
+                  #{view.id}
+                  {view.priority !== 'standard' ? <span className={s.prio}>{view.priority}</span> : null}
+                </span>
+                <span className={s.cardRoute}>{view.route}</span>
+                <Chip tone={view.tone}>{view.status}</Chip>
+                <span className={cx(s.cardDetail, view.late && s.late)}>
+                  WH-01 · {view.detail} · {view.pallets}
+                </span>
+              </span>
+            </button>
+            <div className={s.nav}>
+              <IconButton icon={IconChevronLeft} label="Previous shipment" size="sm" onClick={() => step(-1)} />
+              <span className={s.count}>
+                {idx + 1}/{list.length}
+              </span>
+              <IconButton icon={IconChevronRight} label="Next shipment" size="sm" onClick={() => step(1)} />
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className={s.empty}>No shipments yet.</div>
+      )}
+    </section>
+  );
+}
+
+function Step({ step, icon: Icon, last, next }: { step: TimelineStep; icon: IconComponent; last: boolean; next?: TimelineStep }) {
+  const reached = step.state === 'done';
+  const nextReached = next ? next.state !== 'pending' : false;
+  return (
+    <li className={cx(s.step, s[step.state])} aria-current={step.state === 'current' ? 'step' : undefined}>
+      <span className={s.node}>
+        <span className={s.circle}>
+          <Icon size={14} strokeWidth={2.3} />
+        </span>
+        {!last ? <span className={cx(s.line, reached && nextReached && s.lineDone, reached && !nextReached && s.lineHalf)} /> : null}
+      </span>
+      <span className={s.label}>{step.label}</span>
+      <span className={s.time}>{step.time || (step.state === 'pending' ? '—' : '')}</span>
+    </li>
+  );
+}

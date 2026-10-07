@@ -1,0 +1,352 @@
+/**
+ * EventSystem — occasional operational incidents that ask the player for a
+ * decision. Only one decision is open at a time; each has a default that is
+ * applied if the player lets the timer run out.
+ */
+import type { EventKind, EventOption, GameEvent, GameState } from '../../types/game';
+import { EVENTS, ECONOMY, REPUTATION } from '../config/balance';
+import { createTask, nextEventId } from '../entities/factories';
+import { product } from '../../data/products';
+import type { SimContext } from '../simulation/context';
+import { adjustReputation, computeInventory, notify, spend } from '../simulation/helpers';
+import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
+import { fmtDuration, simSecondsFromGameMinutes, clockString } from '../../utils/format';
+import { scheduleOutbound } from './scheduleSystem';
+
+const opt = (id: string, label: string, tone: EventOption['tone'], hint: string): EventOption => ({ id, label, tone, hint });
+
+export function eventSystem(ctx: SimContext): void {
+  const { s } = ctx;
+  for (const ev of s.events) {
+    if (!ev.resolved && s.time >= ev.expiresAt) resolveEvent(ctx, ev.id, ev.defaultOption, true);
+  }
+  // keep recently resolved events briefly so the UI can animate them out
+  s.events = s.events.filter((e) => !e.resolved || s.time - e.expiresAt < 20);
+  if (s.tutorial.active) return;
+  const open = s.events.some((e) => !e.resolved);
+  if (open || s.time < s.scheduler.nextEventAt) return;
+  const ev = createRandomEvent(ctx);
+  s.scheduler.nextEventAt = s.time + (ev ? rand(s, EVENTS.minGap, EVENTS.maxGap) : 20);
+}
+
+const WEIGHTS: Record<EventKind, number> = {
+  rushOrder: 1.3,
+  forkliftBreakdown: 1,
+  trafficDelay: 1,
+  dockFault: 0.8,
+  inventoryMismatch: 0.9,
+  earlyArrival: 0.9,
+  peakSurge: 0.6,
+  damagedPallet: 0.8,
+};
+
+function createRandomEvent(ctx: SimContext): GameEvent | null {
+  const { s } = ctx;
+  const kinds = (Object.keys(WEIGHTS) as EventKind[]).filter((k) => !s.scheduler.lastEventKinds.slice(-2).includes(k));
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const kind = weightedPick(s, kinds, (k) => WEIGHTS[k]);
+    const ev = buildEvent(ctx, kind);
+    if (ev) {
+      s.events.push(ev);
+      s.scheduler.lastEventKinds.push(kind);
+      if (s.scheduler.lastEventKinds.length > 4) s.scheduler.lastEventKinds.shift();
+      ctx.fx.push({ type: 'sound', id: ev.severity === 'info' ? 'chime' : 'warning' });
+      return ev;
+    }
+  }
+  return null;
+}
+
+function base(s: GameState, kind: EventKind, title: string, message: string, severity: GameEvent['severity'], options: EventOption[], def: string): GameEvent {
+  return {
+    id: nextEventId(s),
+    kind,
+    title,
+    message,
+    severity,
+    createdAt: s.time,
+    expiresAt: s.time + EVENTS.decisionTimeout,
+    options,
+    defaultOption: def,
+    resolved: false,
+    chosen: null,
+    entity: null,
+    data: {},
+  };
+}
+
+function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
+  const { s, L } = ctx;
+  switch (kind) {
+    case 'rushOrder': {
+      const inv = computeInventory(s, L);
+      const skus = s.activeSkus.filter((k) => (inv[k]?.pallets ?? 0) - (inv[k]?.reserved ?? 0) >= 2);
+      if (!skus.length) return null;
+      const sku = pick(s, skus);
+      const pallets = Math.min(randInt(s, 2, 4), (inv[sku]!.pallets - inv[sku]!.reserved));
+      const minutes = 50;
+      const ev = base(
+        s,
+        kind,
+        'Rush order',
+        `Priority shipment requested: ${pallets} pallets of ${product(sku).name}. Truck arrives in about 8 min; deliver within ${minutes} min of pickup for a ${Math.round((ECONOMY.rushMult - 1) * 100)}% premium.`,
+        'info',
+        [opt('accept', 'Accept', 'primary', 'Premium revenue, tight deadline'), opt('decline', 'Decline', 'neutral', 'Small reputation loss')],
+        'decline',
+      );
+      ev.data = { sku, units: pallets, minutes };
+      return ev;
+    }
+    case 'forkliftBreakdown': {
+      const fl = Object.values(s.forklifts).filter((f) => f.brokenUntil <= s.time && !f.carried && f.status !== 'charging');
+      if (fl.length < 2) return null;
+      const f = pick(s, fl);
+      const seconds = 90;
+      f.brokenUntil = s.time + seconds;
+      // put its current job back in the queue
+      if (f.taskId) {
+        const task = s.tasks[f.taskId];
+        if (task) {
+          task.status = 'pending';
+          task.forkliftId = null;
+          if (task.destSlot && s.slots[task.destSlot]?.reservedBy === task.id) s.slots[task.destSlot]!.reservedBy = null;
+          task.destSlot = null;
+          if (task.type === 'pick' && task.shipmentId) task.to = { kind: 'outbound', shipmentId: task.shipmentId };
+        }
+        f.taskId = null;
+      }
+      for (const z of f.locks) if (s.locks[z] === f.id) delete s.locks[z];
+      f.locks = [];
+      if (f.waitingFor) {
+        s.lockQueue[f.waitingFor] = (s.lockQueue[f.waitingFor] ?? []).filter((x) => x !== f.id);
+        f.waitingFor = null;
+      }
+      f.steps = [];
+      f.stepIndex = 0;
+      f.stepProgress = 0;
+      f.speed = 0;
+      const ev = base(
+        s,
+        kind,
+        'Forklift breakdown',
+        `${f.id} has a hydraulic fault and is unavailable for ${fmtDuration(seconds / 6)}. A mobile technician can fix it now.`,
+        'warning',
+        [opt('repair', 'Repair now · $600', 'primary', 'Back in service in about 2 min'), opt('wait', 'Wait it out', 'neutral', 'Free, but one forklift down')],
+        'wait',
+      );
+      ev.entity = { kind: 'forklift', id: f.id };
+      ev.data = { forkliftId: f.id };
+      return ev;
+    }
+    case 'trafficDelay': {
+      const trucks = Object.values(s.trucks).filter((t) => (t.status === 'scheduled' || t.status === 'delayed') && t.spawnAt - s.time > 8 && t.delayMinutes === 0);
+      if (!trucks.length) return null;
+      const t = pick(s, trucks);
+      const minutes = randInt(s, 18, 32);
+      const delay = simSecondsFromGameMinutes(minutes);
+      t.delayMinutes = minutes;
+      t.spawnAt += delay;
+      t.eta += delay;
+      t.status = 'delayed';
+      const ev = base(
+        s,
+        kind,
+        'Traffic delay',
+        `${t.id} (${t.direction}) is stuck in traffic. New arrival ${clockString(t.eta)}, ${minutes} min late.`,
+        'warning',
+        [opt('expedite', 'Reroute · $400', 'primary', 'Driver takes the toll road: delay halved'), opt('accept', 'Accept delay', 'neutral', 'Free; deadlines may slip')],
+        'accept',
+      );
+      ev.entity = { kind: 'truck', id: t.id };
+      ev.data = { truckId: t.id, minutes };
+      return ev;
+    }
+    case 'dockFault': {
+      const docks = Object.values(s.docks).filter((d) => d.status !== 'offline');
+      if (docks.length < 2) return null;
+      // prefer an empty dock so the fault is felt as lost capacity
+      const empty = docks.filter((d) => !d.truckId);
+      const d = empty.length && chance(s, 0.7) ? pick(s, empty) : pick(s, docks);
+      d.status = 'offline';
+      d.offlineUntil = s.time + 120;
+      const ev = base(
+        s,
+        kind,
+        'Dock fault',
+        `Dock ${d.number} door motor tripped. The dock is offline for ${fmtDuration(20)} unless repaired now.`,
+        'warning',
+        [opt('repair', 'Repair now · $800', 'primary', 'Back online in ~3 min'), opt('schedule', 'Schedule repair', 'neutral', 'Free, offline for 20 min')],
+        'schedule',
+      );
+      d.faultEventId = ev.id;
+      ev.entity = { kind: 'dock', id: d.id };
+      ev.data = { dockId: d.id };
+      return ev;
+    }
+    case 'inventoryMismatch': {
+      const stored = Object.values(s.pallets).filter((p) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack' && !p.taskId && p.units > 10);
+      if (!stored.length) return null;
+      const p = pick(s, stored);
+      const units = Math.min(p.units - 1, randInt(s, 5, 12));
+      p.units -= units; // physical shrinkage; system records still show them
+      const pr = product(p.sku);
+      const ev = base(
+        s,
+        kind,
+        'Inventory mismatch',
+        `Cycle count flagged ${units} units missing from ${pr.sku} (${pr.name}) on ${p.id}. Records and shelves disagree.`,
+        'warning',
+        [
+          opt('recount', `Recount · $${ECONOMY.recountCost}`, 'primary', 'A forklift checks the slot and fixes records'),
+          opt('writeoff', `Write off · $${Math.round(units * pr.unitValue)}`, 'neutral', 'Adjust records now'),
+          opt('ignore', 'Ignore', 'danger', 'Accuracy stays low'),
+        ],
+        'ignore',
+      );
+      ev.entity = { kind: 'pallet', id: p.id };
+      ev.data = { palletId: p.id, sku: p.sku, units };
+      return ev;
+    }
+    case 'earlyArrival': {
+      const trucks = Object.values(s.trucks).filter((t) => t.direction === 'inbound' && t.status === 'scheduled' && t.spawnAt - s.time > 40);
+      if (!trucks.length) return null;
+      const t = pick(s, trucks);
+      const minutes = Math.round((t.spawnAt - s.time) / 6);
+      const ev = base(
+        s,
+        kind,
+        'Supplier early arrival',
+        `${t.id} from ${t.origin} is ${minutes} min ahead of schedule and can come in now.`,
+        'info',
+        [opt('accept', 'Let it in now', 'primary', 'Unload early, earn sooner'), opt('hold', 'Keep the booked slot', 'neutral', 'Truck waits off-site')],
+        'hold',
+      );
+      ev.entity = { kind: 'truck', id: t.id };
+      ev.data = { truckId: t.id, minutes };
+      return ev;
+    }
+    case 'peakSurge': {
+      const n = randInt(s, 2, 3);
+      const ev = base(
+        s,
+        kind,
+        'Peak demand',
+        `A retailer offers ${n} extra inbound loads over the next hour at a 20% premium. Make sure you have dock and storage capacity.`,
+        'info',
+        [opt('accept', 'Take the loads', 'primary', `+${n} inbound trucks`), opt('decline', 'Decline', 'neutral', 'No change')],
+        'decline',
+      );
+      ev.data = { units: n };
+      return ev;
+    }
+    case 'damagedPallet': {
+      const stored = Object.values(s.pallets).filter((p) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack' && !p.damaged);
+      if (!stored.length) return null;
+      const p = pick(s, stored);
+      p.damaged = true;
+      const pr = product(p.sku);
+      const ev = base(
+        s,
+        kind,
+        'Damaged pallet',
+        `${p.id} (${pr.name}) was found crushed during a stock check. Shipping it as-is risks a customer claim.`,
+        'warning',
+        [opt('repack', `Repack · $${ECONOMY.repackCost}`, 'primary', 'Pallet is good as new'), opt('ship', 'Ship as is', 'danger', 'Claim + reputation hit if shipped')],
+        'ship',
+      );
+      ev.entity = { kind: 'pallet', id: p.id };
+      ev.data = { palletId: p.id };
+      return ev;
+    }
+    default:
+      return null;
+  }
+}
+
+export function resolveEvent(ctx: SimContext, eventId: string, optionId: string, timedOut = false): boolean {
+  const { s } = ctx;
+  const ev = s.events.find((e) => e.id === eventId);
+  if (!ev || ev.resolved) return false;
+  ev.resolved = true;
+  ev.chosen = optionId;
+  ev.expiresAt = s.time;
+  const d = ev.data;
+  switch (ev.kind) {
+    case 'rushOrder':
+      if (optionId === 'accept' && d.sku) {
+        const id = scheduleOutbound(ctx, { priority: 'rush', sku: d.sku, pallets: d.units ?? 2, etaMinutes: 8, allowanceMinutes: d.minutes ?? 50 });
+        notify(ctx, 'info', 'Rush order accepted', id ? `${id} released for picking. Prioritise its truck when it arrives.` : '', id ? { kind: 'shipment', id } : null);
+      } else adjustReputation(s, REPUTATION.declinedRush);
+      break;
+    case 'forkliftBreakdown': {
+      const f = d.forkliftId ? s.forklifts[d.forkliftId] : undefined;
+      if (f && optionId === 'repair') {
+        spend(ctx, 600, `Repair ${f.id}`);
+        f.brokenUntil = Math.min(f.brokenUntil, s.time + 12);
+      }
+      break;
+    }
+    case 'trafficDelay': {
+      const t = d.truckId ? s.trucks[d.truckId] : undefined;
+      if (t && optionId === 'expedite' && !t.spawned) {
+        spend(ctx, 400, `Reroute ${t.id}`);
+        const back = simSecondsFromGameMinutes((t.delayMinutes || 0) / 2);
+        t.spawnAt = Math.max(s.time, t.spawnAt - back);
+        t.eta -= back;
+        t.delayMinutes = Math.round(t.delayMinutes / 2);
+      }
+      break;
+    }
+    case 'dockFault': {
+      const dock = d.dockId ? s.docks[d.dockId] : undefined;
+      if (dock && optionId === 'repair' && dock.status === 'offline') {
+        spend(ctx, 800, `Repair Dock ${dock.number}`);
+        dock.offlineUntil = Math.min(dock.offlineUntil, s.time + 18);
+      }
+      break;
+    }
+    case 'inventoryMismatch': {
+      const p = d.palletId ? s.pallets[d.palletId] : undefined;
+      if (!p) break;
+      if (optionId === 'recount') {
+        spend(ctx, ECONOMY.recountCost, `Recount ${p.id}`);
+        if (p.loc.kind === 'slot' && !p.taskId) {
+          createTask(s, 'recount', { kind: 'slot', slotId: p.loc.slotId }, { kind: 'slot', slotId: p.loc.slotId }, { palletId: p.id, priority: 66 });
+        } else p.recordedUnits = p.units;
+      } else if (optionId === 'writeoff') {
+        const units = p.recordedUnits - p.units;
+        spend(ctx, Math.round(units * product(p.sku).unitValue), `Write-off ${p.sku}`);
+        p.recordedUnits = p.units;
+        s.metrics.shrinkToday += units;
+      }
+      break;
+    }
+    case 'earlyArrival': {
+      const t = d.truckId ? s.trucks[d.truckId] : undefined;
+      if (t && optionId === 'accept' && !t.spawned) {
+        const shift = t.spawnAt - s.time;
+        t.spawnAt = s.time;
+        t.eta -= shift;
+      }
+      break;
+    }
+    case 'peakSurge':
+      if (optionId === 'accept') s.scheduler.surge += d.units ?? 2;
+      break;
+    case 'damagedPallet': {
+      const p = d.palletId ? s.pallets[d.palletId] : undefined;
+      if (p && optionId === 'repack') {
+        spend(ctx, ECONOMY.repackCost, `Repack ${p.id}`);
+        p.damaged = false;
+      }
+      break;
+    }
+    default:
+      break;
+  }
+  if (timedOut) {
+    const chosen = ev.options.find((o) => o.id === optionId);
+    notify(ctx, 'info', `${ev.title}: ${chosen?.label ?? optionId}`, 'No decision was made in time; the default was applied.', ev.entity, false);
+  }
+  return true;
+}

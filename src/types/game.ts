@@ -1,0 +1,700 @@
+/**
+ * WareFlow core data model.
+ *
+ * The whole simulation is one plain, JSON-serialisable `GameState` object.
+ * Systems mutate it in place on every fixed tick; React never owns it. Nothing
+ * in here may hold class instances, functions or Three.js objects, so a save
+ * is simply `JSON.stringify(state)`.
+ */
+
+export interface Vec2 {
+  x: number;
+  z: number;
+}
+
+// ---------------------------------------------------------------------------
+// Products & inventory
+// ---------------------------------------------------------------------------
+
+export type StorageType = 'general' | 'fragile' | 'cold' | 'hazard' | 'oversize';
+
+/** Visual style of a pallet load; picks the instanced mesh it is drawn with. */
+export type LoadStyle = 'cartons' | 'crates' | 'wrapped' | 'drums' | 'frozen' | 'helmets';
+
+export interface Product {
+  sku: string;
+  name: string;
+  category: string;
+  /** Units on a full pallet. */
+  unitsPerPallet: number;
+  /** Kilograms per unit. */
+  unitWeight: number;
+  /** Dollar value of one unit (used for shrinkage / damage write-offs). */
+  unitValue: number;
+  storage: StorageType;
+  /** Low-stock threshold in units. */
+  reorderThreshold: number;
+  style: LoadStyle;
+  /** Network level at which contracts for this product start to appear. */
+  unlockLevel: number;
+}
+
+/** Derived per-SKU inventory view (computed from pallets, never stored). */
+export interface InventoryEntry {
+  sku: string;
+  /** System (recorded) units in storage — what the WMS believes. */
+  quantity: number;
+  /** Physical units actually in storage. */
+  physical: number;
+  /** Pallets in rack storage. */
+  pallets: number;
+  /** Pallets in storage already allocated to outbound orders. */
+  reserved: number;
+  /** Units on inbound trucks that have not been put away yet. */
+  incoming: number;
+  /** Units picked/staged for outbound but not loaded yet. */
+  staged: number;
+}
+
+// ---------------------------------------------------------------------------
+// Pallets & storage
+// ---------------------------------------------------------------------------
+
+export type PalletLocation =
+  | { kind: 'truck'; truckId: string }
+  | { kind: 'slot'; slotId: string }
+  | { kind: 'forklift'; forkliftId: string };
+
+export interface Pallet {
+  id: string;
+  sku: string;
+  /** Physical units on the pallet. */
+  units: number;
+  /** Units the system has on record (differs after shrinkage until recounted). */
+  recordedUnits: number;
+  lot: string;
+  receivedAt: number;
+  loc: PalletLocation;
+  /** Outbound shipment this pallet is allocated to (or inbound it arrived on). */
+  shipmentId: string | null;
+  /** Task currently responsible for moving this pallet. */
+  taskId: string | null;
+  damaged: boolean;
+  /** Visual variation seed (0..1). */
+  variant: number;
+}
+
+export type SlotKind = 'rack' | 'stage';
+export type SlotZone = 'general' | 'cold' | 'hazard';
+
+/** Dynamic occupancy for a storage location; geometry lives in the layout. */
+export interface SlotState {
+  palletId: string | null;
+  /** Task that has reserved this slot as its destination. */
+  reservedBy: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Vehicles
+// ---------------------------------------------------------------------------
+
+export type TruckKind = 'van' | 'box' | 'semi';
+
+export type TruckStatus =
+  | 'scheduled' // booked, still off the map
+  | 'delayed' // booked and running late, off the map
+  | 'approaching' // on the public road heading for the gate
+  | 'waitingAtGate'
+  | 'queued' // parked in staging waiting for a dock
+  | 'movingToDock'
+  | 'docking' // reversing onto the dock
+  | 'loading'
+  | 'unloading'
+  | 'waiting' // docked but blocked (no stock, storage full, held)
+  | 'leaving'
+  | 'inTransit' // left the site with an outbound load
+  | 'completed';
+
+export type TruckDirection = 'inbound' | 'outbound';
+
+/** Where the truck is going right now (drives the route builder). */
+export type TruckGoal =
+  | { kind: 'none' }
+  | { kind: 'gate' }
+  | { kind: 'dock'; dockId: string }
+  | { kind: 'stall'; stall: number }
+  | { kind: 'exit' };
+
+export interface TruckMotion {
+  /** Polyline the lead point follows. */
+  path: Vec2[];
+  /** Cumulative lengths for `path`. */
+  cum: number[];
+  /** Distance of the lead point along the path. */
+  s: number;
+  /** When true the rear of the vehicle leads (reversing). */
+  reverse: boolean;
+  /** What happens when the end of the path is reached. */
+  onArrive: 'gateStop' | 'stallPark' | 'dockApproach' | 'docked' | 'exitGate' | 'despawn' | 'none';
+  /** Stop before this distance along the path (exit gate check), or -1. */
+  holdAt: number;
+  /** True while the alignment assist should pull the chain onto the dock axis. */
+  docking: boolean;
+  /** Dock axis used by the docking assist. */
+  dockX: number;
+}
+
+export interface Truck {
+  id: string;
+  carrierId: string;
+  driver: string;
+  plate: string;
+  kind: TruckKind;
+  direction: TruckDirection;
+  shipmentId: string;
+  origin: string;
+  destination: string;
+  /** Pallet ids on board, in loading order. */
+  cargo: string[];
+  capacity: number;
+  /** Booked arrival at the gate (sim seconds). */
+  eta: number;
+  /** Sim time when it should appear on the road. */
+  spawnAt: number;
+  /** Hard deadline for its shipment's handling at this site. */
+  deadline: number;
+  assignedDock: string | null;
+  stall: number | null;
+  status: TruckStatus;
+  statusSince: number;
+  /** Arrival delay in game minutes (traffic etc.). */
+  delayMinutes: number;
+  /** 0..100 vehicle condition (cosmetic + damage risk). */
+  condition: number;
+  priority: boolean;
+  hold: boolean;
+  /** Player instructed this truck explicitly (autopilot leaves it alone). */
+  manual: boolean;
+  spawned: boolean;
+  checkedIn: boolean;
+  /** Road side it arrives from / leaves towards (-1 west, 1 east). */
+  fromSide: -1 | 1;
+  exitSide: -1 | 1;
+  goal: TruckGoal;
+  /** Chain points: [front axle, (fifth wheel), rear axle]. */
+  pts: Vec2[];
+  prevPts: Vec2[];
+  motion: TruckMotion | null;
+  speed: number;
+  /** Seconds this truck has been stopped by traffic. */
+  blockedFor: number;
+  /** Ignore traffic until this sim time (deadlock breaker). */
+  ghostUntil: number;
+  /** Vehicle currently stopping this truck (traffic cycle detection). */
+  blockedBy?: string | null;
+  /** While ghosting, the one vehicle this truck may pass through. */
+  ghostOf?: string | null;
+  /** Start time of the current timed wait (gate check-out etc.). */
+  timer: number;
+  /** Sim time when it passed the entry gate, or -1. */
+  gateInAt: number;
+  dockedAt: number;
+  /** Time it first started waiting for a dock, or -1. */
+  waitStartAt: number;
+  /** Accumulated waiting time (s) for metrics. */
+  waitTotal: number;
+  /** Time the current dock operation progressed last (for stall detection). */
+  lastProgressAt: number;
+  /** Detention cost already charged for this truck. */
+  detentionCharged: number;
+  /** Rear door animation 0 (closed) .. 1 (open). */
+  doors: number;
+  /** Livery variant chosen at creation. */
+  livery: number;
+  /** Notes shown in the detail panel (why it waits etc.). */
+  note: string;
+  /** Tutorial focus truck: autopilot must not touch it. */
+  tutorial: boolean;
+}
+
+export type ForkliftStatus =
+  | 'idle'
+  | 'moving'
+  | 'pickingUp'
+  | 'carrying'
+  | 'droppingOff'
+  | 'charging'
+  | 'blocked'
+  | 'broken';
+
+/** One primitive step of a forklift job. The task system compiles tasks into these. */
+export type ForkliftStep =
+  | { op: 'drive'; path: Vec2[] }
+  | { op: 'turn'; heading: number }
+  | { op: 'advance'; dist: number }
+  | { op: 'fork'; height: number }
+  | { op: 'acquire'; zone: string; wait: Vec2 }
+  | { op: 'release'; zone: string }
+  | { op: 'pick' }
+  | { op: 'drop' }
+  | { op: 'charge'; chargerId: string }
+  | { op: 'scan'; seconds: number }
+  /** Manual control: wait with a pallet on the forks for the player's next order. */
+  | { op: 'hold'; until: number }
+  | { op: 'finish' };
+
+export interface Forklift {
+  id: string;
+  operator: string;
+  model: string;
+  x: number;
+  z: number;
+  heading: number;
+  prevX: number;
+  prevZ: number;
+  prevHeading: number;
+  /** Fork height above the floor (m). */
+  fork: number;
+  prevFork: number;
+  status: ForkliftStatus;
+  taskId: string | null;
+  /** 0..100 */
+  battery: number;
+  /** Pallets it can carry at once. */
+  capacity: number;
+  carried: string | null;
+  /** Rolling efficiency score 0..1 (busy share × speed). */
+  efficiency: number;
+  homeZone: string;
+  steps: ForkliftStep[];
+  /** Progress inside the current step (path index, distance, timer…). */
+  stepIndex: number;
+  stepProgress: number;
+  /** Zone locks currently held. */
+  locks: string[];
+  /** Zone it is queueing for, if any. */
+  waitingFor: string | null;
+  blockedFor: number;
+  /** Ghost through traffic until this sim time (deadlock breaker). */
+  ghostUntil: number;
+  speed: number;
+  brokenUntil: number;
+  chargerId: string | null;
+  /** Player asked it to charge to this level. */
+  chargeTarget: number;
+  movesToday: number;
+  busyTime: number;
+  totalTime: number;
+  distanceToday: number;
+  /** Player has taken direct control; autopilot will not assign work until idle. */
+  manual: boolean;
+  /** Where it is parked (park spot index or charger id), if anywhere. */
+  parkedAt: string | null;
+  /** Distance it advanced off its lane node into the parking/charger spot. */
+  parked: number;
+  /** Sim time it became idle (for parking). */
+  idleSince: number;
+}
+
+// ---------------------------------------------------------------------------
+// Docks, chargers, yard
+// ---------------------------------------------------------------------------
+
+export type DockStatus = 'available' | 'reserved' | 'occupied' | 'offline';
+export type DockMode = 'any' | 'inbound' | 'outbound';
+
+export interface Dock {
+  id: string;
+  number: number;
+  status: DockStatus;
+  /** Truck docked at or heading to this dock. */
+  truckId: string | null;
+  /** Trucks waiting for this specific dock. */
+  queue: string[];
+  mode: DockMode;
+  offlineUntil: number;
+  /** Event id of an open fault, if any. */
+  faultEventId: string | null;
+  trucksToday: number;
+  busyTime: number;
+  /** Door animation target 0..1. */
+  door: number;
+}
+
+export interface Charger {
+  id: string;
+  forkliftId: string | null;
+  sessionsToday: number;
+  energyToday: number;
+}
+
+export interface GateState {
+  entryOpen: number;
+  exitOpen: number;
+  /** Truck currently at the entry barrier. */
+  entryTruck: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Tasks & shipments
+// ---------------------------------------------------------------------------
+
+export type TaskType = 'unload' | 'putaway' | 'pick' | 'load' | 'move' | 'recount';
+export type TaskStatus = 'pending' | 'active' | 'done' | 'cancelled';
+
+export type TaskEndpoint =
+  | { kind: 'truck'; truckId: string }
+  | { kind: 'slot'; slotId: string }
+  /** Resolve to a compatible rack slot when the forklift picks up. */
+  | { kind: 'storage' }
+  /** Resolve to the outbound truck (if docked) or its dock staging. */
+  | { kind: 'outbound'; shipmentId: string };
+
+export interface Task {
+  id: string;
+  type: TaskType;
+  status: TaskStatus;
+  priority: number;
+  palletId: string | null;
+  shipmentId: string | null;
+  truckId: string | null;
+  dockId: string | null;
+  from: TaskEndpoint;
+  to: TaskEndpoint;
+  forkliftId: string | null;
+  createdAt: number;
+  startedAt: number;
+  /** Destination slot reserved for the drop. */
+  destSlot: string | null;
+  manual: boolean;
+  blockedReason: string;
+}
+
+export type ShipmentType = 'inbound' | 'outbound';
+export type ShipmentStatus =
+  | 'orderConfirmed'
+  | 'picked'
+  | 'loading'
+  | 'loaded'
+  | 'inTransit'
+  | 'arriving'
+  | 'unloading'
+  | 'delivered'
+  | 'delayed'
+  | 'cancelled';
+export type Priority = 'standard' | 'express' | 'rush';
+
+export interface ShipmentLine {
+  sku: string;
+  pallets: number;
+}
+
+export interface ShipmentSteps {
+  confirmed: number | null;
+  picked: number | null;
+  loaded: number | null;
+  transit: number | null;
+  delivered: number | null;
+}
+
+export interface Shipment {
+  id: string;
+  type: ShipmentType;
+  carrierId: string;
+  customer: string;
+  origin: string;
+  destination: string;
+  lines: ShipmentLine[];
+  totalPallets: number;
+  /** Outbound: pallets picked from storage. Inbound: pallets off the truck. */
+  picked: number;
+  /** Outbound: pallets loaded on the truck. Inbound: pallets put away. */
+  loaded: number;
+  /** Pallets that could not be allocated (stock-out). */
+  short: number;
+  eta: number;
+  deadline: number;
+  status: ShipmentStatus;
+  priority: Priority;
+  truckId: string | null;
+  dockId: string | null;
+  /** Dock where outbound pallets are being staged. */
+  plannedDock: string | null;
+  revenue: number;
+  penalty: number;
+  createdAt: number;
+  steps: ShipmentSteps;
+  /** Outbound: sim seconds between departure and delivery. */
+  transitTime: number;
+  deliverAt: number;
+  late: boolean;
+  revenueEarned: number;
+  penaltyCharged: number;
+  /** Pallet ids on this shipment (outbound allocations / inbound cargo). */
+  palletIds: string[];
+  /** Picking/loading released (outbound). */
+  released: boolean;
+  /** Damaged pallets that were shipped anyway (claims on delivery). */
+  damagedShipped: number;
+}
+
+// ---------------------------------------------------------------------------
+// Economy, metrics, events, progression
+// ---------------------------------------------------------------------------
+
+export type LedgerKind = 'revenue' | 'cost' | 'penalty' | 'purchase';
+
+export interface LedgerEntry {
+  t: number;
+  kind: LedgerKind;
+  amount: number;
+  label: string;
+}
+
+export interface DayRecord {
+  day: number;
+  revenue: number;
+  costs: number;
+  penalties: number;
+  shipments: number;
+  late: number;
+}
+
+export interface Economy {
+  cash: number;
+  revenueToday: number;
+  costsToday: number;
+  penaltiesToday: number;
+  revenueTotal: number;
+  costsTotal: number;
+  penaltiesTotal: number;
+  /** Accumulated fractional operating cost not yet booked. */
+  costAccumulator: number;
+  ledger: LedgerEntry[];
+  days: DayRecord[];
+}
+
+export interface MetricSample {
+  t: number;
+  stock: number;
+  onTime: number;
+  dockUtil: number;
+  cash: number;
+  throughput: number;
+  queue: number;
+}
+
+export interface Metrics {
+  /** Rolling on-time outcomes, newest last (true = on time). */
+  onTimeWindow: boolean[];
+  onTimeAtDayStart: number;
+  stockAtDayStart: number;
+  turnaroundSamples: number[];
+  waitSamples: number[];
+  dockBusy: number;
+  dockTotal: number;
+  forkliftBusy: number;
+  forkliftTotal: number;
+  completedToday: number;
+  lateToday: number;
+  putawayToday: number;
+  outboundTrucksToday: number;
+  inboundTrucksToday: number;
+  /** Sim timestamps of pallet moves completed recently (for throughput/hour). */
+  moveStamps: number[];
+  series: MetricSample[];
+  lastSampleAt: number;
+  /** Units written off or found during recounts today. */
+  shrinkToday: number;
+}
+
+export type EventKind =
+  | 'rushOrder'
+  | 'forkliftBreakdown'
+  | 'trafficDelay'
+  | 'dockFault'
+  | 'inventoryMismatch'
+  | 'earlyArrival'
+  | 'peakSurge'
+  | 'damagedPallet';
+
+export interface EventOption {
+  id: string;
+  label: string;
+  tone: 'primary' | 'neutral' | 'danger';
+  hint: string;
+}
+
+export interface EntityRef {
+  kind: EntityKind;
+  id: string;
+}
+
+export interface GameEvent {
+  id: string;
+  kind: EventKind;
+  title: string;
+  message: string;
+  severity: 'info' | 'warning' | 'critical';
+  createdAt: number;
+  expiresAt: number;
+  options: EventOption[];
+  defaultOption: string;
+  resolved: boolean;
+  chosen: string | null;
+  entity: EntityRef | null;
+  data: {
+    truckId?: string;
+    forkliftId?: string;
+    dockId?: string;
+    sku?: string;
+    units?: number;
+    palletId?: string;
+    shipmentId?: string;
+    amount?: number;
+    minutes?: number;
+  };
+}
+
+export type NotificationSeverity = 'info' | 'success' | 'warning' | 'critical';
+
+export interface GameNotification {
+  id: string;
+  t: number;
+  severity: NotificationSeverity;
+  title: string;
+  body: string;
+  entity: EntityRef | null;
+  read: boolean;
+}
+
+export type UpgradeId =
+  | 'extraDock'
+  | 'expandedStorage'
+  | 'automatedSorting'
+  | 'improvedYard'
+  | 'fastCharger'
+  | 'opsSoftware'
+  | 'coldRoom'
+  | 'buyForklift'
+  | 'forkliftSpeed'
+  | 'forkliftBattery'
+  | 'yardTractor';
+
+export interface Progress {
+  level: number;
+  xp: number;
+  shipmentsCompleted: number;
+}
+
+export interface TutorialState {
+  active: boolean;
+  step: number;
+  done: boolean;
+}
+
+export type TaskPolicy = 'balanced' | 'inbound' | 'outbound';
+
+export interface SimSettings {
+  autopilot: boolean;
+  taskPolicy: TaskPolicy;
+  /** Forklifts head to a charger automatically below this battery level. */
+  chargeThreshold: number;
+}
+
+export interface Counters {
+  truck: number;
+  shipment: number;
+  pallet: number;
+  task: number;
+  event: number;
+  notification: number;
+  lot: number;
+}
+
+export interface Scheduler {
+  nextInboundAt: number;
+  nextOutboundAt: number;
+  nextEventAt: number;
+  lastEventKinds: EventKind[];
+  /** Outstanding extra inbound trucks from a peak surge. */
+  surge: number;
+}
+
+export type EntityKind =
+  | 'truck'
+  | 'forklift'
+  | 'pallet'
+  | 'dock'
+  | 'slot'
+  | 'stall'
+  | 'charger'
+  | 'warehouse'
+  | 'gate'
+  | 'shipment'
+  | 'site';
+
+export interface GameState {
+  schema: number;
+  seed: number;
+  rng: number;
+  /** Sim seconds since the save began. */
+  time: number;
+  tick: number;
+  day: number;
+  siteId: string;
+  siteName: string;
+  docks: Record<string, Dock>;
+  trucks: Record<string, Truck>;
+  forklifts: Record<string, Forklift>;
+  pallets: Record<string, Pallet>;
+  slots: Record<string, SlotState>;
+  tasks: Record<string, Task>;
+  shipments: Record<string, Shipment>;
+  chargers: Record<string, Charger>;
+  /** Staging stall occupancy (truck id per stall). */
+  stalls: (string | null)[];
+  gate: GateState;
+  /** Zone locks for narrow forklift areas: zone -> forklift id. */
+  locks: Record<string, string>;
+  /** FIFO waiting lists per zone. */
+  lockQueue: Record<string, string[]>;
+  economy: Economy;
+  metrics: Metrics;
+  progress: Progress;
+  reputation: number;
+  upgrades: Partial<Record<UpgradeId, number>>;
+  events: GameEvent[];
+  notifications: GameNotification[];
+  scheduler: Scheduler;
+  counters: Counters;
+  tutorial: TutorialState;
+  settings: SimSettings;
+  /** Ids of products whose contracts are active at this level. */
+  activeSkus: string[];
+  gameOver: boolean;
+  /** Last time a "storage nearly full" alert fired. */
+  lastCapacityAlert: number;
+  /** SKUs currently flagged as low stock (alert sent). */
+  lowStockAlerted: string[];
+  /** Last time a road-queue warning fired. */
+  lastQueueAlert: number;
+}
+
+/** Transient effects the simulation emits for the UI/audio (not saved). */
+export type SimEffect =
+  | { type: 'toast'; severity: NotificationSeverity; title: string; body?: string; entity?: EntityRef | null }
+  | { type: 'float'; x: number; y: number; z: number; text: string; tone: 'good' | 'bad' | 'info' }
+  | { type: 'sound'; id: SoundId; x?: number; z?: number }
+  | { type: 'pulse'; entity: EntityRef };
+
+export type SoundId =
+  | 'engineIdle'
+  | 'reverseBeep'
+  | 'forklift'
+  | 'loadClunk'
+  | 'chime'
+  | 'click'
+  | 'success'
+  | 'warning'
+  | 'cash';

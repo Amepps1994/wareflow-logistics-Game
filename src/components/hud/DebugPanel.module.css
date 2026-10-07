@@ -1,0 +1,150 @@
+.panel {
+  position: absolute;
+  left: calc(var(--gutter) + 346px);
+  top: calc(var(--topbar-h) + 104px);
+  z-index: 50;
+  width: 290px;
+  padding: 10px 12px 12px;
+  border: 1px solid #2e3b5e;
+  border-radius: var(--radius-lg);
+  background: rgba(20, 32, 59, 0.94);
+  color: #dfe6f7;
+  box-shadow: var(--shadow-pop);
+  font-size: 12px;
+  animation: in 0.2s var(--ease-out);
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 9px;
+  color: #ffd27a;
+}
+
+.head strong {
+  font: 700 13px var(--font);
+  color: #fff;
+}
+
+.fps {
+  margin-left: auto;
+  font: 600 11px var(--font);
+  color: #9fb0d6;
+  font-variant-numeric: tabular-nums;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #9fb0d6;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.grid button {
+  justify-content: flex-start;
+  min-width: 0;
+  overflow: hidden;
+  border-color: #34426a;
+  background: #1f2c4d;
+  color: #e8edfa;
+}
+
+.grid button:hover:not(:disabled) {
+  border-color: #5a73b8;
+  background: #2a3a63;
+  color: #fff;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 9px;
+  color: #b8c4e2;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 12px;
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid #2e3b5e;
+}
+
+.stats > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.stats dt {
+  color: #8b9bc2;
+}
+
+.stats dd {
+  margin: 0;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ok,
+.fail {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+}
+
+.ok {
+  color: #7be0a8;
+}
+
+.fail {
+  color: #ff9c92;
+}
+
+.foot {
+  margin: 8px 0 0;
+  font-size: 10.5px;
+  color: #7f8fb6;
+}
+
+.foot code {
+  color: #c9d4f2;
+}
+
+@media (max-width: 760px) {
+  .panel {
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+  }
+}

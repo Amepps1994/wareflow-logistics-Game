@@ -1,0 +1,504 @@
+/**
+ * Player actions for selected entities and right-click targets.
+ *
+ * Both the detail panels and the context menu are built from these helpers,
+ * so a command is offered (and validated) the same way everywhere. Every
+ * action ultimately calls a simulation command through `runCommand`, which
+ * validates against the live state and returns a human-readable result.
+ */
+import type { Dock, EntityRef, Forklift, GameState, Pallet, Truck } from '../../types/game';
+import { runCommand, useGameStore } from '../../stores/gameStore';
+import { useUiStore, type MenuItem } from '../../stores/uiStore';
+import type { CommandResult } from '../../game/simulation/commands';
+import { truckAtRest } from '../../game/systems/truckSystem';
+import { isDockedStatus, palletWorldPos } from '../../game/simulation/helpers';
+import { getLayout, dockX, BUILDING, type SiteLayout } from '../../game/layout/siteLayout';
+import { FORKLIFT } from '../../game/config/balance';
+import { product } from '../../data/products';
+import { TRUCK_STATUS_LABEL, entityLabel } from '../../game/ui-model/describe';
+import { audio } from '../../game/audio/audioService';
+
+export type ActionIcon =
+  | 'dock'
+  | 'hold'
+  | 'release'
+  | 'priority'
+  | 'staging'
+  | 'depart'
+  | 'focus'
+  | 'follow'
+  | 'shipment'
+  | 'charge'
+  | 'resume'
+  | 'pickup'
+  | 'store'
+  | 'deliver'
+  | 'move'
+  | 'repair'
+  | 'mode'
+  | 'details'
+  | 'truck';
+
+export interface Action {
+  id: string;
+  label: string;
+  hint?: string;
+  icon: ActionIcon;
+  primary?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  run: () => CommandResult | null;
+}
+
+const ui = () => useUiStore.getState();
+const state = () => useGameStore.getState().sim.state;
+
+/** Run an action and show its result near the pointer (or as a toast). */
+export function perform(action: Action, at?: { x: number; y: number }): void {
+  if (action.disabled) return;
+  const r = action.run();
+  if (!r) return;
+  if (r.ok) audio.play('click');
+  if (at && r.message) ui().showPing(at.x, at.y, r.message, r.ok);
+  else if (!r.ok) ui().pushToast({ severity: 'warning', title: r.message });
+}
+
+/** Mouse/keyboard event → screen point for command feedback. */
+export function pointOf(e: { clientX: number; clientY: number; currentTarget: EventTarget | null }): { x: number; y: number } {
+  if (e.clientX || e.clientY) return { x: e.clientX, y: e.clientY };
+  const el = e.currentTarget as HTMLElement | null;
+  const r = el?.getBoundingClientRect();
+  return r ? { x: r.left + r.width / 2, y: r.top } : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+}
+
+// ---------------------------------------------------------------------------
+// Camera helpers
+// ---------------------------------------------------------------------------
+
+export function focusAction(ref: EntityRef): Action {
+  return {
+    id: 'focus',
+    label: 'Focus camera',
+    hint: 'F',
+    icon: 'focus',
+    run: () => {
+      ui().requestCamera({ kind: 'focus', entity: ref });
+      return null;
+    },
+  };
+}
+
+export function followAction(ref: EntityRef): Action {
+  const following = ui().following && ui().selection?.id === ref.id;
+  return {
+    id: 'follow',
+    label: following ? 'Stop following' : 'Follow with camera',
+    icon: 'follow',
+    run: () => {
+      const u = ui();
+      u.select(ref);
+      u.setFollowing(!following);
+      if (!following) u.requestCamera({ kind: 'focus', entity: ref, follow: true });
+      return null;
+    },
+  };
+}
+
+export function selectAndFocus(ref: EntityRef): void {
+  const u = ui();
+  u.select(ref);
+  if (ref.kind === 'shipment') u.trackShipment(ref.id);
+  else u.requestCamera({ kind: 'focus', entity: ref });
+}
+
+// ---------------------------------------------------------------------------
+// Trucks
+// ---------------------------------------------------------------------------
+
+export function canTakeDock(t: Truck): boolean {
+  if (!t.spawned) return false;
+  return t.status === 'approaching' || t.status === 'waitingAtGate' || t.status === 'queued';
+}
+
+export interface DockOption {
+  dockId: string;
+  number: number;
+  state: 'free' | 'busy' | 'offline' | 'assigned';
+  detail: string;
+  recommended: boolean;
+  action: Action;
+}
+
+/** One "Assign Dock N" option per dock, with availability and a recommendation. */
+export function dockOptionsForTruck(s: GameState, t: Truck): DockOption[] {
+  const sh = s.shipments[t.shipmentId];
+  const docks = Object.values(s.docks).sort((a, b) => a.number - b.number);
+  const free = docks.filter((d) => d.status !== 'offline' && !d.truckId);
+  const staged = t.direction === 'outbound' ? sh?.plannedDock ?? null : null;
+  const fits = (d: Dock) => d.mode === 'any' || d.mode === t.direction;
+  const best = (staged && free.find((d) => d.id === staged)) || free.find(fits) || free[0] || null;
+  return docks.map((d) => {
+    let st: DockOption['state'] = 'free';
+    let detail = d.mode === 'any' ? 'Free' : `Free · ${d.mode} only`;
+    if (t.assignedDock === d.id) {
+      st = 'assigned';
+      detail = isDockedStatus(t) ? 'Docked here' : 'Assigned';
+    } else if (d.status === 'offline') {
+      st = 'offline';
+      detail = 'Offline';
+    } else if (d.truckId) {
+      st = 'busy';
+      const other = s.trucks[d.truckId];
+      detail = other ? `${other.id} ${TRUCK_STATUS_LABEL[other.status].toLowerCase()}` : 'Busy';
+      if (d.queue.length) detail += ` · ${d.queue.length} queued`;
+    }
+    if (staged === d.id && st !== 'assigned') detail += ' · order staged here';
+    const queue = st === 'busy';
+    const action: Action = {
+      id: `assign:${d.id}`,
+      label: queue ? `Queue for Dock ${d.number}` : `Assign Dock ${d.number}`,
+      hint: detail,
+      icon: 'dock',
+      primary: best?.id === d.id,
+      disabled: st === 'offline' || st === 'assigned' || !canTakeDock(t),
+      run: () => runCommand('assignDock', t.id, d.id),
+    };
+    return { dockId: d.id, number: d.number, state: st, detail, recommended: best?.id === d.id, action };
+  });
+}
+
+export function truckActions(s: GameState, t: Truck): Action[] {
+  const out: Action[] = [];
+  const rest = truckAtRest(t);
+  const docked = isDockedStatus(t);
+  const committed = t.status === 'movingToDock' || t.status === 'docking' || docked;
+  const leaving = t.status === 'leaving' || t.status === 'inTransit' || t.status === 'completed';
+  const sh = s.shipments[t.shipmentId];
+  if (!committed && !leaving && t.spawned) {
+    out.push({
+      id: 'hold',
+      label: t.hold ? 'Release hold' : 'Hold in yard',
+      hint: t.hold ? 'Let the autopilot dock it again' : 'Keep it out of the autopilot',
+      icon: t.hold ? 'release' : 'hold',
+      run: () => runCommand('holdTruck', t.id, !t.hold),
+    });
+  }
+  if (!leaving) {
+    out.push({
+      id: 'priority',
+      label: t.priority ? 'Remove priority' : 'Prioritize',
+      hint: t.priority ? 'Back to normal order' : 'First in line for docks and forklifts',
+      icon: 'priority',
+      run: () => runCommand('prioritizeTruck', t.id),
+    });
+  }
+  if (rest === 'gate' || rest === 'dock') {
+    out.push({ id: 'staging', label: 'Move to staging', hint: 'Park in a staging bay', icon: 'staging', run: () => runCommand('moveTruckToStaging', t.id) });
+  }
+  if (rest) {
+    let label = 'Depart site';
+    let hint = 'Leave through the exit gate';
+    let danger = false;
+    if (docked && t.direction === 'outbound' && sh && sh.loaded < sh.totalPallets) {
+      label = `Dispatch part-loaded (${sh.loaded}/${sh.totalPallets})`;
+      hint = 'Revenue is pro-rated';
+      danger = true;
+    } else if (docked && t.direction === 'inbound' && t.cargo.length) {
+      label = 'Send away unfinished';
+      hint = `${t.cargo.length} pallets go back to the supplier`;
+      danger = true;
+    } else if (!docked && sh && sh.status !== 'delivered') {
+      label = 'Turn away';
+      hint = 'Cancels the shipment and costs reputation';
+      danger = true;
+    }
+    out.push({ id: 'depart', label, hint, icon: 'depart', danger, run: () => runCommand('departTruck', t.id) });
+  }
+  if (sh) {
+    out.push({
+      id: 'shipment',
+      label: `View shipment #${sh.id}`,
+      icon: 'shipment',
+      run: () => {
+        ui().trackShipment(sh.id);
+        ui().select({ kind: 'shipment', id: sh.id });
+        return null;
+      },
+    });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Forklifts
+// ---------------------------------------------------------------------------
+
+export function forkliftReady(s: GameState, f: Forklift): string | null {
+  if (f.brokenUntil > s.time) return 'broken down';
+  if (f.battery <= FORKLIFT.criticalBattery) return 'battery flat';
+  return null;
+}
+
+export function forkliftActions(s: GameState, f: Forklift): Action[] {
+  const out: Action[] = [];
+  const charging = !!f.chargerId && f.steps.some((x) => x.op === 'charge');
+  if (!charging) {
+    out.push({
+      id: 'charge',
+      label: 'Charge now',
+      hint: f.carried ? 'After it sets down its pallet' : `${Math.round(f.battery)}% battery`,
+      icon: 'charge',
+      disabled: f.brokenUntil > s.time,
+      run: () => runCommand('forkliftCharge', f.id),
+    });
+  }
+  if (f.manual || charging || f.steps.some((x) => x.op === 'hold')) {
+    out.push({
+      id: 'resume',
+      label: 'Resume automatic work',
+      hint: 'Let dispatch assign jobs again',
+      icon: 'resume',
+      disabled: !!f.carried,
+      run: () => runCommand('forkliftResume', f.id),
+    });
+  }
+  return out;
+}
+
+/** Forklifts that could take a manual pick-up of this pallet, nearest first. */
+export function forkliftsForPallet(s: GameState, L: SiteLayout, p: Pallet): { f: Forklift; dist: number; note: string }[] {
+  const wp = palletWorldPos(s, L, p);
+  const list: { f: Forklift; dist: number; note: string }[] = [];
+  for (const f of Object.values(s.forklifts)) {
+    if (forkliftReady(s, f) || f.carried) continue;
+    const dist = Math.hypot(f.x - wp.x, f.z - wp.z);
+    const note = f.taskId ? 'busy' : f.chargerId ? 'charging' : 'idle';
+    list.push({ f, dist, note });
+  }
+  return list.sort((a, b) => (a.note === 'idle' ? 0 : 1) - (b.note === 'idle' ? 0 : 1) || a.dist - b.dist);
+}
+
+export function palletPickActions(s: GameState, p: Pallet): Action[] {
+  const L = getLayout(s.upgrades);
+  if (p.loc.kind === 'forklift') return [];
+  return forkliftsForPallet(s, L, p)
+    .slice(0, 3)
+    .map(({ f, dist, note }) => ({
+      id: `pick:${f.id}`,
+      label: `Pick up with ${f.id}`,
+      hint: `${note} · ${Math.round(dist)} m away`,
+      icon: 'pickup' as const,
+      run: () => {
+        const r = runCommand('forkliftPickUp', f.id, p.id);
+        if (r.ok) ui().select({ kind: 'forklift', id: f.id });
+        return r;
+      },
+    }));
+}
+
+// ---------------------------------------------------------------------------
+// Docks
+// ---------------------------------------------------------------------------
+
+export function waitingTrucksFor(s: GameState): Truck[] {
+  return Object.values(s.trucks)
+    .filter((t) => canTakeDock(t) && !t.assignedDock)
+    .sort((a, b) => (a.waitStartAt >= 0 ? a.waitStartAt : a.statusSince) - (b.waitStartAt >= 0 ? b.waitStartAt : b.statusSince));
+}
+
+export function dockActions(s: GameState, d: Dock): Action[] {
+  const out: Action[] = [];
+  if (d.status === 'offline') out.push({ id: 'repair', label: 'Repair now', hint: 'Dispatch the maintenance crew', icon: 'repair', primary: true, run: () => runCommand('repairDock', d.id) });
+  if (!d.truckId && d.status !== 'offline') {
+    for (const t of waitingTrucksFor(s).slice(0, 4)) {
+      out.push({
+        id: `assign:${t.id}`,
+        label: `Assign ${t.id}`,
+        hint: `${t.direction} · ${TRUCK_STATUS_LABEL[t.status].toLowerCase()}`,
+        icon: 'truck',
+        run: () => runCommand('assignDock', t.id, d.id),
+      });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Right-click context menu
+// ---------------------------------------------------------------------------
+
+export interface PickTarget {
+  entity: EntityRef | null;
+  surface: 'ground' | 'floor' | null;
+  point: { x: number; y: number; z: number } | null;
+}
+
+function toItem(a: Action): MenuItem {
+  return { id: a.id, label: a.label, hint: a.hint, icon: a.icon, danger: a.danger, disabled: a.disabled, run: () => perform(a, lastMenuPoint) };
+}
+
+let lastMenuPoint = { x: 0, y: 0 };
+
+const selectItem = (ref: EntityRef, label = 'Show details'): MenuItem => ({
+  id: 'select',
+  label,
+  icon: 'details',
+  run: () => ui().select(ref),
+});
+
+/** Commands for a selected forklift aimed at the right-clicked target. */
+function forkliftCommands(s: GameState, L: SiteLayout, f: Forklift, target: PickTarget): Action[] {
+  const out: Action[] = [];
+  const ref = target.entity;
+  const carrying = f.carried ? s.pallets[f.carried] : undefined;
+  const task = f.taskId ? s.tasks[f.taskId] : undefined;
+  const hasJobPallet = !!carrying || (!!task?.palletId && task.manual);
+  if (ref?.kind === 'pallet') {
+    const p = s.pallets[ref.id];
+    if (p && p.loc.kind !== 'forklift') {
+      out.push({
+        id: 'pickup',
+        label: `Pick up ${p.id}`,
+        hint: product(p.sku).name,
+        icon: 'pickup',
+        primary: true,
+        disabled: !!f.carried,
+        run: () => runCommand('forkliftPickUp', f.id, p.id),
+      });
+    }
+  } else if (ref?.kind === 'slot') {
+    const st = s.slots[ref.id];
+    const def = L.slots[ref.id];
+    if (st?.palletId) {
+      const p = s.pallets[st.palletId]!;
+      out.push({ id: 'pickup', label: `Pick up ${p.id}`, hint: product(p.sku).name, icon: 'pickup', primary: true, disabled: !!f.carried, run: () => runCommand('forkliftPickUp', f.id, p.id) });
+    } else if (hasJobPallet) {
+      out.push({ id: 'store', label: 'Store here', hint: def?.label, icon: 'store', primary: true, run: () => runCommand('forkliftStoreAt', f.id, ref.id) });
+    } else if (def) {
+      out.push({ id: 'move', label: 'Drive here', hint: def.label, icon: 'move', run: () => runCommand('forkliftMoveTo', f.id, def.x, def.z) });
+    }
+  } else if (ref?.kind === 'dock') {
+    const d = s.docks[ref.id];
+    if (d) {
+      if (carrying) out.push({ id: 'deliver', label: `Deliver to Dock ${d.number}`, hint: product(carrying.sku).name, icon: 'deliver', primary: true, run: () => runCommand('forkliftDeliverToDock', f.id, d.id) });
+      else out.push({ id: 'move', label: `Drive to Dock ${d.number}`, icon: 'move', run: () => runCommand('forkliftMoveTo', f.id, dockX(d.id), BUILDING.z1 - 2.5) });
+    }
+  } else if (ref?.kind === 'truck') {
+    const t = s.trucks[ref.id];
+    if (t && isDockedStatus(t) && t.assignedDock) {
+      if (t.direction === 'inbound' && t.cargo.length && !f.carried) {
+        const pid = t.cargo[t.cargo.length - 1]!;
+        out.push({ id: 'unload', label: `Unload a pallet from ${t.id}`, hint: product(s.pallets[pid]!.sku).name, icon: 'pickup', primary: true, run: () => runCommand('forkliftPickUp', f.id, pid) });
+      }
+      if (t.direction === 'outbound' && carrying) {
+        out.push({ id: 'load', label: `Load onto ${t.id}`, icon: 'deliver', primary: true, run: () => runCommand('forkliftDeliverToDock', f.id, t.assignedDock!) });
+      }
+    }
+  } else if (ref?.kind === 'charger') {
+    out.push({ id: 'charge', label: `Charge at ${ref.id}`, icon: 'charge', primary: true, run: () => runCommand('forkliftCharge', f.id, ref.id) });
+  } else if (target.surface === 'floor' && target.point) {
+    const { x, z } = target.point;
+    out.push({ id: 'move', label: 'Drive here', icon: 'move', primary: true, run: () => runCommand('forkliftMoveTo', f.id, x, z) });
+  }
+  return out;
+}
+
+/** Commands for a selected truck aimed at the right-clicked target. */
+function truckCommands(s: GameState, t: Truck, target: PickTarget): Action[] {
+  const ref = target.entity;
+  if (ref?.kind === 'dock') {
+    const opt = dockOptionsForTruck(s, t).find((o) => o.dockId === ref.id);
+    return opt ? [{ ...opt.action, primary: true }] : [];
+  }
+  const all = truckActions(s, t);
+  if (ref?.kind === 'stall') return all.filter((a) => a.id === 'staging').map((a) => ({ ...a, primary: true }));
+  if (ref?.kind === 'gate') return all.filter((a) => a.id === 'depart').map((a) => ({ ...a, primary: true }));
+  if (target.surface === 'ground' && !ref) return all.filter((a) => a.id === 'staging' || a.id === 'depart');
+  return [];
+}
+
+/** Everything that can be done to an entity itself (no selection involved). */
+function ownActions(s: GameState, ref: EntityRef): Action[] {
+  switch (ref.kind) {
+    case 'truck': {
+      const t = s.trucks[ref.id];
+      if (!t) return [];
+      const docks = canTakeDock(t) ? dockOptionsForTruck(s, t).filter((o) => !o.action.disabled).map((o) => o.action) : [];
+      return [...docks, ...truckActions(s, t).filter((a) => a.id !== 'shipment')];
+    }
+    case 'forklift': {
+      const f = s.forklifts[ref.id];
+      return f ? forkliftActions(s, f) : [];
+    }
+    case 'dock': {
+      const d = s.docks[ref.id];
+      return d ? dockActions(s, d) : [];
+    }
+    case 'pallet': {
+      const p = s.pallets[ref.id];
+      return p ? palletPickActions(s, p) : [];
+    }
+    case 'charger': {
+      const c = s.chargers[ref.id];
+      if (!c || c.forkliftId) return [];
+      const low = Object.values(s.forklifts)
+        .filter((f) => !f.chargerId && !forkliftReady(s, f) && !f.carried)
+        .sort((a, b) => a.battery - b.battery)[0];
+      return low ? [{ id: 'charge', label: `Send ${low.id} to charge`, hint: `${Math.round(low.battery)}% battery`, icon: 'charge', run: () => runCommand('forkliftCharge', low.id, ref.id) }] : [];
+    }
+    default:
+      return [];
+  }
+}
+
+/** Build the context menu for a right-click at `screen` on `target`. */
+export function buildContextMenu(target: PickTarget, screen: { x: number; y: number }): { title: string; subtitle?: string; items: MenuItem[] } | null {
+  const s = state();
+  const L = getLayout(s.upgrades);
+  lastMenuPoint = screen;
+  const sel = ui().selection;
+  const ref = target.entity;
+  const items: MenuItem[] = [];
+  let title = ref ? (ref.kind === 'slot' ? L.slots[ref.id]?.label ?? ref.id : entityLabel(s, ref)) : target.surface === 'floor' ? 'Warehouse floor' : 'Yard';
+  let subtitle: string | undefined;
+
+  const selIsTarget = !!sel && !!ref && sel.kind === ref.kind && sel.id === ref.id;
+  // 1. orders for the selected unit aimed at the target
+  if (sel && !selIsTarget) {
+    let cmds: Action[] = [];
+    if (sel.kind === 'forklift' && s.forklifts[sel.id]) cmds = forkliftCommands(s, L, s.forklifts[sel.id]!, target);
+    else if (sel.kind === 'truck' && s.trucks[sel.id]) cmds = truckCommands(s, s.trucks[sel.id]!, target);
+    if (cmds.length) {
+      subtitle = `Orders for ${sel.id}`;
+      items.push(...cmds.map(toItem));
+    }
+  }
+  // 2. the target's own actions
+  if (ref) {
+    // the target's own actions, minus any that duplicate an order for the selected unit
+    const dup = (a: Action) => !!sel && items.length > 0 && (a.id === `pick:${sel.id}` || a.id === `assign:${sel.id}`);
+    const own = ownActions(s, ref).filter((a) => !dup(a));
+    if (own.length && items.length) items.push({ id: 'sep', label: '', run: () => undefined, disabled: true });
+    items.push(...own.map(toItem));
+    if (!selIsTarget) items.push(selectItem(ref));
+    items.push(toItem(focusAction(ref)));
+    if (!subtitle) subtitle = sel && !selIsTarget ? `No orders for ${sel.id} here` : undefined;
+  } else if (!items.length) {
+    if (sel?.kind === 'forklift' && target.surface === 'ground') subtitle = 'Forklifts work inside the warehouse';
+    else if (sel) subtitle = `No orders for ${sel.id} here`;
+    if (target.point) {
+      const { x, z } = target.point;
+      items.push({
+        id: 'center',
+        label: 'Center camera here',
+        icon: 'focus',
+        run: () => ui().requestCamera({ kind: 'point', x, z }),
+      });
+    }
+    if (sel) items.push({ id: 'deselect', label: 'Clear selection', hint: 'Esc', icon: 'release', run: () => ui().select(null) });
+  }
+  if (!items.length) return null;
+  if (!ref && !title) title = 'Site';
+  return { title, subtitle, items };
+}
+

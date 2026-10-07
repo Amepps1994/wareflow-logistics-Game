@@ -1,0 +1,54 @@
+.menu {
+  display: grid;
+  gap: 4px;
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  margin: -2px -4px;
+  padding: 2px 4px;
+}
+
+.title {
+  margin: 0 0 2px;
+  font: 700 15px/1.2 var(--font);
+  color: var(--ink-900);
+}
+
+.group {
+  padding: 4px 0 2px;
+}
+
+.group h3 {
+  margin: 8px 0 0;
+  font: 700 10.5px/1 var(--font);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-400);
+}
+
+.range {
+  width: 120px;
+  accent-color: var(--blue-600);
+}
+
+.rangeWrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rangeWrap .range {
+  width: 96px;
+}
+
+.rangeValue {
+  min-width: 32px;
+  font: 700 12px var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-800);
+  text-align: right;
+}
+
+.confirm {
+  display: flex;
+  gap: 4px;
+}

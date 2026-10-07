@@ -1,0 +1,104 @@
+/**
+ * The simulation loop.
+ *
+ * `advance(realDt)` clamps the frame delta, scales it by the game speed and
+ * runs fixed 1/30 s ticks (bounded per frame), so 1×, 2× and 4× produce the
+ * same results — only faster — and a slow frame can never explode the sim.
+ * Each tick runs the systems in a fixed order:
+ *
+ *   1. schedule + events   2. trucks   3. docks   4. forklift tasks + forklifts
+ *   5. inventory           6. shipments 7. economy 8. metrics (+ progression)
+ *
+ * Vehicle positions from the previous tick are kept so the renderer can
+ * interpolate smoothly between ticks (`alpha`).
+ */
+import type { GameState, SimEffect } from '../../types/game';
+import { MAX_FRAME_DT, MAX_TICKS_PER_FRAME, TICK } from '../config/balance';
+import { makeContext } from './context';
+import { scheduleSystem } from '../systems/scheduleSystem';
+import { eventSystem } from '../systems/eventSystem';
+import { truckSystem } from '../systems/truckSystem';
+import { dockSystem } from '../systems/dockSystem';
+import { taskSystem } from '../systems/taskSystem';
+import { forkliftSystem } from '../systems/forkliftSystem';
+import { inventorySystem } from '../systems/inventorySystem';
+import { shipmentSystem } from '../systems/shipmentSystem';
+import { economySystem } from '../systems/economySystem';
+import { metricsSystem } from '../systems/metricsSystem';
+import { progressionSystem } from '../systems/progressionSystem';
+
+export type GameSpeed = 0 | 1 | 2 | 4;
+
+export class Simulation {
+  state: GameState;
+  speed: GameSpeed = 1;
+  /** Interpolation factor between the previous and current tick (0..1). */
+  alpha = 1;
+  /** Transient effects produced since the UI last drained them. */
+  effects: SimEffect[] = [];
+  private acc = 0;
+
+  constructor(state: GameState) {
+    this.state = state;
+  }
+
+  /** Advance by a real-time delta (seconds). Returns the number of ticks run. */
+  advance(realDt: number): number {
+    const dt = Math.min(Math.max(realDt, 0), MAX_FRAME_DT);
+    if (this.speed === 0 || this.state.gameOver) {
+      this.alpha = 1;
+      return 0;
+    }
+    this.acc += dt * this.speed;
+    let n = 0;
+    while (this.acc >= TICK && n < MAX_TICKS_PER_FRAME) {
+      this.tick(TICK);
+      this.acc -= TICK;
+      n++;
+    }
+    if (n >= MAX_TICKS_PER_FRAME && this.acc > TICK) this.acc = 0; // drop backlog rather than spiral
+    this.alpha = Math.min(1, this.acc / TICK);
+    return n;
+  }
+
+  tick(dt: number = TICK): void {
+    const s = this.state;
+    for (const t of Object.values(s.trucks)) {
+      for (let i = 0; i < t.pts.length; i++) {
+        const p = t.prevPts[i];
+        if (p) {
+          p.x = t.pts[i]!.x;
+          p.z = t.pts[i]!.z;
+        } else t.prevPts[i] = { ...t.pts[i]! };
+      }
+      t.prevPts.length = t.pts.length;
+    }
+    for (const f of Object.values(s.forklifts)) {
+      f.prevX = f.x;
+      f.prevZ = f.z;
+      f.prevHeading = f.heading;
+      f.prevFork = f.fork;
+    }
+    const ctx = makeContext(s, this.effects, dt);
+    scheduleSystem(ctx);
+    eventSystem(ctx);
+    truckSystem(ctx);
+    dockSystem(ctx);
+    taskSystem(ctx);
+    forkliftSystem(ctx);
+    inventorySystem(ctx);
+    shipmentSystem(ctx);
+    economySystem(ctx);
+    metricsSystem(ctx);
+    progressionSystem(ctx);
+    s.time += dt;
+    s.tick++;
+    if (this.effects.length > 400) this.effects.splice(0, this.effects.length - 400);
+  }
+
+  drainEffects(): SimEffect[] {
+    const out = this.effects;
+    this.effects = [];
+    return out;
+  }
+}

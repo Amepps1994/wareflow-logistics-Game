@@ -1,0 +1,310 @@
+/**
+ * Pure helpers that turn simulation state into words, tones and positions for
+ * the HUD and world labels. No React in here.
+ */
+import type {
+  DockStatus,
+  EntityRef,
+  Forklift,
+  ForkliftStatus,
+  GameState,
+  Shipment,
+  ShipmentStatus,
+  Truck,
+  TruckStatus,
+} from '../../types/game';
+import { product } from '../../data/products';
+import { carrier } from '../../data/carriers';
+import { BUILDING, FLOOR_Y, INTERIOR, LANES, STALL_XS, STALL_Z, dockX, type SiteLayout } from '../layout/siteLayout';
+import { palletWorldPos, truckCenter } from '../simulation/helpers';
+import { truckProgress } from '../systems/truckSystem';
+import { clockString, fmtRelative, gameMinutes } from '../../utils/format';
+
+export type Tone = 'good' | 'info' | 'warn' | 'bad' | 'neutral' | 'accent';
+
+export const TRUCK_STATUS_LABEL: Record<TruckStatus, string> = {
+  scheduled: 'En route',
+  delayed: 'Delayed',
+  approaching: 'Approaching',
+  waitingAtGate: 'At gate',
+  queued: 'Queued',
+  movingToDock: 'Moving to dock',
+  docking: 'Docking',
+  loading: 'Loading',
+  unloading: 'Unloading',
+  waiting: 'Waiting',
+  leaving: 'Leaving',
+  inTransit: 'In transit',
+  completed: 'Completed',
+};
+
+export const TRUCK_STATUS_TONE: Record<TruckStatus, Tone> = {
+  scheduled: 'neutral',
+  delayed: 'warn',
+  approaching: 'info',
+  waitingAtGate: 'warn',
+  queued: 'warn',
+  movingToDock: 'info',
+  docking: 'info',
+  loading: 'good',
+  unloading: 'good',
+  waiting: 'warn',
+  leaving: 'neutral',
+  inTransit: 'accent',
+  completed: 'neutral',
+};
+
+export const FORKLIFT_STATUS_LABEL: Record<ForkliftStatus, string> = {
+  idle: 'Idle',
+  moving: 'Moving',
+  pickingUp: 'Picking up',
+  carrying: 'Carrying',
+  droppingOff: 'Dropping off',
+  charging: 'Charging',
+  blocked: 'Blocked',
+  broken: 'Broken down',
+};
+
+export const FORKLIFT_STATUS_TONE: Record<ForkliftStatus, Tone> = {
+  idle: 'neutral',
+  moving: 'info',
+  pickingUp: 'good',
+  carrying: 'good',
+  droppingOff: 'good',
+  charging: 'warn',
+  blocked: 'warn',
+  broken: 'bad',
+};
+
+export const DOCK_STATUS_LABEL: Record<DockStatus, string> = {
+  available: 'Available',
+  reserved: 'Booked',
+  occupied: 'Occupied',
+  offline: 'Offline',
+};
+
+export const SHIPMENT_STATUS_LABEL: Record<ShipmentStatus, string> = {
+  orderConfirmed: 'Order confirmed',
+  picked: 'Picked',
+  loading: 'Loading',
+  loaded: 'Loaded',
+  inTransit: 'In transit',
+  arriving: 'Arriving',
+  unloading: 'Unloading',
+  delivered: 'Delivered',
+  delayed: 'Delayed',
+  cancelled: 'Cancelled',
+};
+
+export function shipmentTone(sh: Shipment, now: number): Tone {
+  if (sh.status === 'cancelled') return 'neutral';
+  if (sh.status === 'delivered') return sh.late ? 'warn' : 'good';
+  if (now > sh.deadline) return 'bad';
+  if (sh.short > 0) return 'warn';
+  if (sh.status === 'loading' || sh.status === 'unloading') return 'good';
+  return 'info';
+}
+
+/** Display status: lifecycle status, or "Delayed" once past the deadline. */
+export function shipmentStatusText(sh: Shipment, now: number): string {
+  if (sh.status !== 'delivered' && sh.status !== 'cancelled' && now > sh.deadline) return 'Delayed';
+  return SHIPMENT_STATUS_LABEL[sh.status];
+}
+
+/** Effective dock status for tables (adds loading/unloading/docking detail). */
+export function dockActivity(s: GameState, dockId: string): { label: string; tone: Tone; progress: number | null; truck: Truck | null } {
+  const d = s.docks[dockId];
+  if (!d) return { label: '—', tone: 'neutral', progress: null, truck: null };
+  const t = d.truckId ? s.trucks[d.truckId] ?? null : null;
+  if (d.status === 'offline') return { label: 'Offline', tone: 'bad', progress: null, truck: t };
+  if (!t) return { label: d.queue.length ? `Available · ${d.queue.length} queued` : 'Available', tone: 'neutral', progress: null, truck: null };
+  if (t.status === 'movingToDock' || t.status === 'approaching' || t.status === 'waitingAtGate' || t.status === 'queued')
+    return { label: 'Booked', tone: 'info', progress: null, truck: t };
+  if (t.status === 'docking') return { label: 'Docking', tone: 'info', progress: null, truck: t };
+  const p = truckProgress({ s }, t);
+  if (t.status === 'waiting') return { label: 'Waiting', tone: 'warn', progress: p, truck: t };
+  if (t.status === 'loading' || t.status === 'unloading') return { label: TRUCK_STATUS_LABEL[t.status], tone: 'good', progress: p, truck: t };
+  return { label: TRUCK_STATUS_LABEL[t.status], tone: TRUCK_STATUS_TONE[t.status], progress: null, truck: t };
+}
+
+export function truckCargoText(s: GameState, t: Truck): string {
+  const sh = s.shipments[t.shipmentId];
+  if (!sh) return `${t.cargo.length} pallets`;
+  if (t.direction === 'inbound') return `${sh.totalPallets - t.cargo.length}/${sh.totalPallets}`;
+  return `${t.cargo.length}/${sh.totalPallets}`;
+}
+
+/** Short activity line for a truck: "Unloading 3/8 at Dock 2". */
+export function truckActivity(s: GameState, t: Truck): string {
+  const dock = t.assignedDock ? `Dock ${t.assignedDock.slice(1)}` : '';
+  switch (t.status) {
+    case 'scheduled':
+      return `Arrives ${clockString(t.eta)} (${fmtRelative(t.eta - s.time)})`;
+    case 'delayed':
+      return `Delayed ${t.delayMinutes} min, now ${clockString(t.eta)}`;
+    case 'approaching':
+      return t.note || 'On the road to the gate';
+    case 'waitingAtGate':
+      return t.note || 'At the gate';
+    case 'queued':
+      return t.note || 'Waiting in staging';
+    case 'movingToDock':
+      return `Heading to ${dock}`;
+    case 'docking':
+      return `Reversing onto ${dock}`;
+    case 'loading':
+    case 'unloading':
+      return `${TRUCK_STATUS_LABEL[t.status]} ${truckCargoText(s, t)} at ${dock}`;
+    case 'waiting':
+      return `${t.note || 'Waiting'} · ${dock}`;
+    case 'leaving':
+      return t.note || 'Leaving the site';
+    case 'inTransit':
+      return `On the way to ${t.destination}`;
+    default:
+      return TRUCK_STATUS_LABEL[t.status];
+  }
+}
+
+/** "Unloading TRK-2481 at Dock 2" style line for a forklift. */
+export function forkliftActivity(s: GameState, f: Forklift, L?: SiteLayout): string {
+  if (f.status === 'broken') return `Broken down, back ${fmtRelative(f.brokenUntil - s.time)}`;
+  const step = f.steps[f.stepIndex];
+  if (step?.op === 'charge') return `Charging at ${step.chargerId}`;
+  if (!f.taskId) {
+    if (f.chargerId) return `Parked at charger ${f.chargerId}`;
+    if (f.steps.some((x) => x.op === 'charge')) return 'Heading to a charger';
+    if (f.steps.length) return 'Repositioning';
+    return f.manual ? 'Holding position' : 'Waiting for work';
+  }
+  const task = s.tasks[f.taskId];
+  if (!task) return 'Working';
+  if (f.waitingFor) {
+    const z = f.waitingFor;
+    const where = z.startsWith('dock:') ? `Dock ${z.slice(6)}` : z.startsWith('aisle:') ? `aisle ${z.slice(7)}` : z;
+    return `Waiting for ${where} to clear`;
+  }
+  const dock = task.dockId ? `Dock ${task.dockId.slice(1)}` : '';
+  switch (task.type) {
+    case 'unload':
+      return `Unloading ${task.truckId ?? ''} at ${dock}`;
+    case 'load':
+      return `Loading ${task.truckId ?? ''} at ${dock}`;
+    case 'pick': {
+      const sh = task.shipmentId ? s.shipments[task.shipmentId] : undefined;
+      return `Picking for ${sh?.id ?? 'order'}${f.carried ? ' → staging' : ''}`;
+    }
+    case 'putaway':
+      return 'Putting stock away';
+    case 'recount':
+      return 'Recounting a rack slot';
+    case 'move': {
+      if (f.steps[f.stepIndex]?.op === 'hold') return 'Holding a pallet: awaiting orders';
+      const dest = task.destSlot && L ? L.slots[task.destSlot]?.label : '';
+      return dest ? `Moving pallet to ${dest}` : 'Moving a pallet';
+    }
+    default:
+      return 'Working';
+  }
+}
+
+export function entityLabel(s: GameState, ref: EntityRef): string {
+  switch (ref.kind) {
+    case 'dock':
+      return `Dock ${ref.id.slice(1)}`;
+    case 'stall':
+      return `Staging bay ${Number(ref.id) + 1}`;
+    case 'charger':
+      return `Charger ${ref.id}`;
+    case 'warehouse':
+      return s.siteName;
+    case 'gate':
+      return 'Site gate';
+    case 'slot':
+      return ref.id;
+    default:
+      return ref.id;
+  }
+}
+
+/** World position used to focus the camera on an entity. */
+export function entityWorldPos(s: GameState, L: SiteLayout, ref: EntityRef): { x: number; y: number; z: number } | null {
+  switch (ref.kind) {
+    case 'truck': {
+      const t = s.trucks[ref.id];
+      if (!t || !t.spawned) return null;
+      const c = truckCenter(t);
+      return { x: c.x, y: 0, z: c.z };
+    }
+    case 'forklift': {
+      const f = s.forklifts[ref.id];
+      return f ? { x: f.x, y: FLOOR_Y, z: f.z } : null;
+    }
+    case 'pallet': {
+      const p = s.pallets[ref.id];
+      if (!p) return null;
+      const wp = palletWorldPos(s, L, p);
+      if (!wp.visible && p.loc.kind === 'truck') {
+        const t = s.trucks[p.loc.truckId];
+        if (t?.spawned) {
+          const c = truckCenter(t);
+          return { x: c.x, y: 0, z: c.z };
+        }
+        return null;
+      }
+      return { x: wp.x, y: wp.y, z: wp.z };
+    }
+    case 'dock':
+      return { x: dockX(ref.id), y: 0, z: BUILDING.z1 + 3 };
+    case 'slot': {
+      const d = L.slots[ref.id];
+      return d ? { x: d.x, y: d.y, z: d.z } : null;
+    }
+    case 'stall': {
+      const x = STALL_XS[Number(ref.id)];
+      return x === undefined ? null : { x, y: 0, z: (STALL_Z.north + STALL_Z.south) / 2 };
+    }
+    case 'charger': {
+      const c = L.chargers.find((k) => k.id === ref.id);
+      return c ? { x: c.x, y: FLOOR_Y, z: c.z } : null;
+    }
+    case 'warehouse':
+      return { x: (BUILDING.x0 + BUILDING.x1) / 2, y: 0, z: (BUILDING.z0 + BUILDING.z1) / 2 };
+    case 'gate':
+      return { x: LANES.spine.x, y: 0, z: LANES.gateZ };
+    case 'shipment': {
+      const sh = s.shipments[ref.id];
+      if (sh?.truckId) return entityWorldPos(s, L, { kind: 'truck', id: sh.truckId });
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** Is the entity inside the warehouse (needs the cutaway to be seen)? */
+export function isInterior(s: GameState, L: SiteLayout, ref: EntityRef | null): boolean {
+  if (!ref) return false;
+  if (ref.kind === 'forklift' || ref.kind === 'slot' || ref.kind === 'charger') return true;
+  if (ref.kind === 'pallet') {
+    const p = s.pallets[ref.id];
+    return !!p && (p.loc.kind === 'slot' || p.loc.kind === 'forklift');
+  }
+  void L;
+  return false;
+}
+
+export function palletTitle(s: GameState, id: string): string {
+  const p = s.pallets[id];
+  return p ? `${product(p.sku).name}` : id;
+}
+
+export function carrierName(id: string): string {
+  return carrier(id).name;
+}
+
+export function minutesLeft(s: GameState, simTime: number): number {
+  return Math.round(gameMinutes(simTime - s.time));
+}
+
+export const INTERIOR_Z = INTERIOR.crossZ;
