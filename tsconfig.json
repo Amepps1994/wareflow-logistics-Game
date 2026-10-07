@@ -12,7 +12,6 @@
     "jsx": "react-jsx",
     "skipLibCheck": true,
     "types": [],
-
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
@@ -20,5 +19,5 @@
     "noImplicitOverride": true,
     "noImplicitReturns": true
   },
-  "include": ["src", "scripts"]
+  "include": ["src"]
 }

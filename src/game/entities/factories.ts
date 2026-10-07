@@ -20,6 +20,7 @@ import { FORKLIFT_MODELS, OPERATORS } from '../../data/carriers';
 import { product } from '../../data/products';
 import { TRUCK_SPECS } from '../config/vehicles';
 import { nextRandom } from '../simulation/rng';
+import { NOT_SET } from '../../utils/format';
 
 export function nextTruckId(s: GameState): string {
   s.counters.truck += 1 + Math.floor(nextRandom(s) * 3);
@@ -182,9 +183,9 @@ export function createTruck(s: GameState, init: TruckInit): Truck {
     blockedFor: 0,
     ghostUntil: 0,
     timer: 0,
-    gateInAt: -1,
-    dockedAt: -1,
-    waitStartAt: -1,
+    gateInAt: NOT_SET,
+    dockedAt: NOT_SET,
+    waitStartAt: NOT_SET,
     waitTotal: 0,
     lastProgressAt: s.time,
     detentionCharged: 0,

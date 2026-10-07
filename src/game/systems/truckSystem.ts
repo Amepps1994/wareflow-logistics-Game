@@ -17,6 +17,7 @@ import * as routes from '../layout/truckRoutes';
 import type { SimContext } from '../simulation/context';
 import { isOnSite, notify, specOf } from '../simulation/helpers';
 import { clamp, cumulative, dist, lerp, norm, sampleAt, segSegDist, smoothstep, sub, turnAhead } from '../../utils/math';
+import { NOT_SET, isSet } from '../../utils/format';
 
 export function setTruckStatus(t: Truck, status: TruckStatus, now: number): void {
   if (t.status !== status) {
@@ -69,9 +70,9 @@ export function dispatchToDock(ctx: SimContext, t: Truck): boolean {
   t.goal = { kind: 'dock', dockId };
   setTruckStatus(t, 'movingToDock', s.time);
   t.note = `Heading to Dock ${d.number}`;
-  if (t.waitStartAt >= 0) {
+  if (isSet(t.waitStartAt)) {
     t.waitTotal += s.time - t.waitStartAt;
-    t.waitStartAt = -1;
+    t.waitStartAt = NOT_SET;
   }
   return true;
 }
@@ -117,7 +118,7 @@ export function sendToStall(ctx: SimContext, t: Truck): boolean {
   t.goal = { kind: 'stall', stall };
   setTruckStatus(t, 'queued', s.time);
   t.note = `Heading to staging bay ${stall + 1}`;
-  if (t.waitStartAt < 0) t.waitStartAt = s.time;
+  if (!isSet(t.waitStartAt)) t.waitStartAt = s.time;
   return true;
 }
 
@@ -132,7 +133,7 @@ export function undock(ctx: SimContext, t: Truck): void {
     }
   }
   t.assignedDock = null;
-  t.dockedAt = -1;
+  t.dockedAt = NOT_SET;
 }
 
 /** Leave the site from wherever the truck rests. */
@@ -163,9 +164,9 @@ export function sendToExit(ctx: SimContext, t: Truck): boolean {
   t.goal = { kind: 'exit' };
   setTruckStatus(t, 'leaving', s.time);
   t.note = 'Leaving the site';
-  if (t.waitStartAt >= 0) {
+  if (isSet(t.waitStartAt)) {
     t.waitTotal += s.time - t.waitStartAt;
-    t.waitStartAt = -1;
+    t.waitStartAt = NOT_SET;
   }
   return true;
 }
@@ -230,7 +231,7 @@ function idleLogic(ctx: SimContext, t: Truck): void {
           t.checkedIn = true;
           t.gateInAt = s.time;
           t.timer = s.time;
-          if (t.waitStartAt < 0) t.waitStartAt = s.time;
+          if (!isSet(t.waitStartAt)) t.waitStartAt = s.time;
           ctx.fx.push({ type: 'sound', id: 'click' });
         }
         return;
@@ -283,7 +284,7 @@ function idleLogic(ctx: SimContext, t: Truck): void {
 
 function leaveSite(ctx: SimContext, t: Truck): void {
   const { s } = ctx;
-  if (t.gateInAt >= 0) {
+  if (isSet(t.gateInAt)) {
     const minutes = ((s.time - t.gateInAt) / SIM_SECONDS_PER_GAME_MINUTE);
     s.metrics.turnaroundSamples.push(minutes);
     if (s.metrics.turnaroundSamples.length > 24) s.metrics.turnaroundSamples.shift();
@@ -335,7 +336,7 @@ function arrive(ctx: SimContext, t: Truck): void {
     case 'stallPark':
       if (t.stall !== null) t.pts = routes.stallChain(spec, t.stall);
       setTruckStatus(t, 'queued', s.time);
-      if (t.waitStartAt < 0) t.waitStartAt = s.time;
+      if (!isSet(t.waitStartAt)) t.waitStartAt = s.time;
       break;
     case 'dockApproach': {
       const n = t.pts.length;

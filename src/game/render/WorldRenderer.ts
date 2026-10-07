@@ -39,6 +39,7 @@ import {
 } from '../ui-model/describe';
 import { truckProgress } from '../systems/truckSystem';
 import { sampleAt } from '../../utils/math';
+import { isSet } from '../../utils/format';
 import { product } from '../../data/products';
 
 export interface PickResult {
@@ -628,7 +629,7 @@ export class WorldRenderer {
       const waitLong =
         (t.status === 'waiting' && s.time - t.statusSince > 8) ||
         (t.status === 'waitingAtGate' && t.checkedIn && s.time - t.statusSince > 20) ||
-        (t.status === 'queued' && t.waitStartAt >= 0 && s.time - t.waitStartAt > 90 && !t.motion);
+        (t.status === 'queued' && isSet(t.waitStartAt) && s.time - t.waitStartAt > 90 && !t.motion);
       const tutorialPin = s.tutorial.active && s.tutorial.step === 1 && t.tutorial;
       if (waitLong || tutorialPin) {
         const fp = this.footprint(s, L, { kind: 'truck', id: t.id });

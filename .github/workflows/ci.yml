@@ -1,0 +1,57 @@
+# Type-check, unit tests, the acceptance scenario and a production build on
+# every push and pull request. The built game is uploaded as an artifact.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          # Cache only once a lockfile is committed (see lockfile.yml).
+          cache: ${{ hashFiles('package-lock.json') != '' && 'npm' || '' }}
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            echo "::warning::No package-lock.json yet; resolving dependencies fresh. Run the Lockfile workflow once to add one."
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Acceptance scenario
+        run: npm run sim:test
+
+      - name: Production build
+        run: npx vite build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wareflow-dist
+          path: dist
+          retention-days: 14

@@ -6,7 +6,7 @@ import { TRUCK_STATUS_LABEL, TRUCK_STATUS_TONE, truckActivity } from '../../../g
 import { truckProgress } from '../../../game/systems/truckSystem';
 import { isDockedStatus, isOnSite } from '../../../game/simulation/helpers';
 import { TUTORIAL_TRUCK } from '../../../game/systems/progressionSystem';
-import { clockString, fmtDuration, fmtSpeedKmh, gameMinutes } from '../../../utils/format';
+import { NOT_SET, clockString, fmtDuration, fmtSpeedKmh, gameMinutes, isSet } from '../../../utils/format';
 import { KV, Progress, Section, cx } from '../../ui/primitives';
 import { IconTruck, IconFocus, IconLocateFixed, IconStar } from '../../ui/icons';
 import { IconButton } from '../../ui/primitives';
@@ -22,7 +22,7 @@ export function TruckPanel({ id }: { id: string }) {
     if (!t) return null;
     const sh = st.shipments[t.shipmentId];
     const docked = isDockedStatus(t);
-    const since = t.waitStartAt >= 0 ? t.waitStartAt : -1;
+    const since = isSet(t.waitStartAt) ? t.waitStartAt : NOT_SET;
     return {
       id: t.id,
       carrier: carrier(t.carrierId).name,
@@ -37,7 +37,7 @@ export function TruckPanel({ id }: { id: string }) {
       destination: t.direction === 'inbound' ? `${st.siteName}${t.assignedDock ? ` · Dock ${t.assignedDock.slice(1)}` : ''}` : t.destination,
       priorityClass: sh?.priority ?? 'standard',
       eta: clockString(t.eta),
-      arrivedAt: t.gateInAt >= 0 ? clockString(t.gateInAt) : '',
+      arrivedAt: isSet(t.gateInAt) ? clockString(t.gateInAt) : '',
       speed: Math.round(Math.abs(t.speed) * 10) / 10,
       onSite: isOnSite(t),
       spawned: t.spawned,
@@ -46,7 +46,7 @@ export function TruckPanel({ id }: { id: string }) {
       total: sh?.totalPallets ?? t.cargo.length,
       done: sh ? (t.direction === 'inbound' ? sh.totalPallets - t.cargo.length : t.cargo.length) : 0,
       progress: docked ? Math.round(truckProgress({ s: st }, t) * 100) / 100 : null,
-      waitMin: since >= 0 ? Math.round(gameMinutes(st.time - since)) : 0,
+      waitMin: isSet(since) ? Math.round(gameMinutes(st.time - since)) : 0,
       deadline: sh ? clockString(sh.deadline) : '',
       minsLeft: sh ? Math.round(gameMinutes(sh.deadline - st.time)) : 0,
       hold: t.hold,

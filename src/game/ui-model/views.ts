@@ -9,7 +9,7 @@ import { getLayout } from '../layout/siteLayout';
 import { computeInventory, inventoryAccuracy, isOnSite, stockOnHand, storageCounts } from '../simulation/helpers';
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
 import { truckProgress } from '../systems/truckSystem';
-import { clockString, gameMinutes, fmtDuration } from '../../utils/format';
+import { clockString, gameMinutes, fmtDuration, isSet } from '../../utils/format';
 import {
   FORKLIFT_STATUS_LABEL,
   FORKLIFT_STATUS_TONE,
@@ -325,7 +325,7 @@ export function truckRows(s: GameState): TruckRow[] {
 }
 
 function waitText(s: GameState, t: Truck): string {
-  const since = t.waitStartAt >= 0 ? t.waitStartAt : t.statusSince;
+  const since = isSet(t.waitStartAt) ? t.waitStartAt : t.statusSince;
   return `waiting ${fmtDuration(gameMinutes(s.time - since))}`;
 }
 
@@ -506,8 +506,8 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   // trucks waiting for a dock
   const waiting = Object.values(s.trucks).filter((t) => isOnSite(t) && !t.assignedDock && (t.status === 'waitingAtGate' || t.status === 'queued'));
   if (waiting.length) {
-    const longest = waiting.reduce((a, b) => ((a.waitStartAt >= 0 ? a.waitStartAt : a.statusSince) <= (b.waitStartAt >= 0 ? b.waitStartAt : b.statusSince) ? a : b));
-    const since = longest.waitStartAt >= 0 ? longest.waitStartAt : longest.statusSince;
+    const longest = waiting.reduce((a, b) => ((isSet(a.waitStartAt) ? a.waitStartAt : a.statusSince) <= (isSet(b.waitStartAt) ? b.waitStartAt : b.statusSince) ? a : b));
+    const since = isSet(longest.waitStartAt) ? longest.waitStartAt : longest.statusSince;
     const min = Math.round(gameMinutes(s.time - since));
     out.push({
       id: 'yard',

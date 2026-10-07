@@ -35,6 +35,14 @@ export function clockString(simTime: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+/**
+ * Sentinel for "this moment has not happened yet" in sim-time fields. Times
+ * before the shift started are negative (the opening scenario has trucks that
+ * checked in at 07:44), so -1 cannot be used to mean "unset".
+ */
+export const NOT_SET = -1e9;
+export const isSet = (t: number): boolean => t > NOT_SET / 2;
+
 /** Game day number (1-based) for a sim time. */
 export function dayOf(simTime: number): number {
   const total = SHIFT_START_HOUR * 3600 + simTime * GAME_SECONDS_PER_SIM_SECOND;

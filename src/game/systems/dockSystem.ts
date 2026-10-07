@@ -11,6 +11,7 @@ import { deliverInbound } from './shipmentSystem';
 import { sendToExit, setTruckStatus, truckAtRest } from './truckSystem';
 import { taskPriority } from './taskSystem';
 import { clamp } from '../../utils/math';
+import { isSet } from '../../utils/format';
 
 export function dockSystem(ctx: SimContext): void {
   const { s, dt } = ctx;
@@ -163,7 +164,7 @@ export function finishAtDock(ctx: SimContext, t: Truck): void {
 // ---------------------------------------------------------------------------
 
 function waitStart(t: Truck): number {
-  return t.waitStartAt >= 0 ? t.waitStartAt : t.statusSince;
+  return isSet(t.waitStartAt) ? t.waitStartAt : t.statusSince;
 }
 
 /**

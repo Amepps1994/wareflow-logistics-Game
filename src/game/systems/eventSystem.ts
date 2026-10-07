@@ -57,6 +57,15 @@ function createRandomEvent(ctx: SimContext): GameEvent | null {
   return null;
 }
 
+/** Raise a specific event now (debug tools and tests). Null when its preconditions are not met. */
+export function triggerEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
+  const ev = buildEvent(ctx, kind);
+  if (!ev) return null;
+  ctx.s.events.push(ev);
+  ctx.fx.push({ type: 'sound', id: ev.severity === 'info' ? 'chime' : 'warning' });
+  return ev;
+}
+
 function base(s: GameState, kind: EventKind, title: string, message: string, severity: GameEvent['severity'], options: EventOption[], def: string): GameEvent {
   return {
     id: nextEventId(s),

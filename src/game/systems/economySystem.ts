@@ -6,7 +6,7 @@
 import { CREDIT_LIMIT, ECONOMY, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { SimContext } from '../simulation/context';
 import { addLedger, adjustReputation, isOnSite, notify, penalize, stockOnHand } from '../simulation/helpers';
-import { dayOf, gameMinutes } from '../../utils/format';
+import { dayOf, gameMinutes, isSet } from '../../utils/format';
 import { LANES } from '../layout/siteLayout';
 
 const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
@@ -34,7 +34,7 @@ export function economySystem(ctx: SimContext): void {
   if (s.tick % 30 === 3) {
     // Detention: carriers bill for time on site beyond the free window.
     for (const t of Object.values(s.trucks)) {
-      if (!isOnSite(t) || t.gateInAt < 0) continue;
+      if (!isOnSite(t) || !isSet(t.gateInAt)) continue;
       const dwell = gameMinutes(s.time - t.gateInAt);
       const over = dwell - ECONOMY.detentionFreeMinutes;
       if (over <= 0) continue;

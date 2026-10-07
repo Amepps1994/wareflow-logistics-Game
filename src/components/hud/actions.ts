@@ -8,6 +8,7 @@
  */
 import type { Dock, EntityRef, Forklift, GameState, Pallet, Truck } from '../../types/game';
 import { runCommand, useGameStore } from '../../stores/gameStore';
+import { isSet } from '../../utils/format';
 import { useUiStore, type MenuItem } from '../../stores/uiStore';
 import type { CommandResult } from '../../game/simulation/commands';
 import { truckAtRest } from '../../game/systems/truckSystem';
@@ -303,7 +304,7 @@ export function palletPickActions(s: GameState, p: Pallet): Action[] {
 export function waitingTrucksFor(s: GameState): Truck[] {
   return Object.values(s.trucks)
     .filter((t) => canTakeDock(t) && !t.assignedDock)
-    .sort((a, b) => (a.waitStartAt >= 0 ? a.waitStartAt : a.statusSince) - (b.waitStartAt >= 0 ? b.waitStartAt : b.statusSince));
+    .sort((a, b) => (isSet(a.waitStartAt) ? a.waitStartAt : a.statusSince) - (isSet(b.waitStartAt) ? b.waitStartAt : b.statusSince));
 }
 
 export function dockActions(s: GameState, d: Dock): Action[] {
