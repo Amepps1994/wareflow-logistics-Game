@@ -73,6 +73,9 @@ export function SettingsMenu() {
             onChange={(e) => update({ volume: Number(e.target.value) })}
           />
         </Field>
+        <Field label="Ambience" hint="Truck engines, forklift motors and the yard in the background.">
+          <Toggle label="Ambience" checked={settings.ambience} disabled={!settings.sound} onChange={(ambience) => update({ ambience })} />
+        </Field>
       </section>
 
       <section className={s.group} aria-label="Operations">

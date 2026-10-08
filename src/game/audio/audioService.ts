@@ -1,20 +1,27 @@
 /**
- * AudioService — sound hooks for the game.
+ * AudioService — every sound in the game.
  *
- * Every sound has an id; by default it is synthesised with WebAudio so the
- * game needs no asset files. To use recorded audio, set `url` for an id in
- * SOUND_REGISTRY (put files in /public/audio) and the service will load and
- * play the sample instead. Positional sounds are attenuated by distance from
- * the camera's look-at point. Browsers require a user gesture before audio
- * can start: call `unlock()` from the first click.
+ * Sounds are MP3 samples in public/audio (see ./samples.ts and
+ * scripts/gen-audio.py). They load once audio is unlocked by the first user
+ * gesture (browsers refuse to start audio before that). Until a sample has
+ * loaded, or if it fails to load, a small WebAudio synth plays that one-shot
+ * instead, so the game never depends on the files.
+ *
+ * - One-shots (`play`) are attenuated by distance from the camera's look-at
+ *   point when they have a position, and rate-limited per sound.
+ * - Three loops (truck engines, forklift motors, yard ambience) run
+ *   continuously; `setLoopLevels` sets how loud each is (from
+ *   ./soundscape.ts), ramping smoothly. Without their samples they stay silent.
+ * - Sound off or volume 0 silences everything; the Ambience setting silences
+ *   only the loops; audio suspends while the tab is hidden.
  */
 import type { SoundId } from '../../types/game';
+import { LOOP_CHANNELS, LOOP_FILES, LOOP_SECONDS, SOUND_FILES, loopWindow, sampleFiles, sampleUrl, type LoopChannel, type LoopLevels } from './samples';
 
 type Synth = (ctx: AudioContext, out: AudioNode, t: number) => void;
 
 interface SoundDef {
-  /** Optional recorded asset, e.g. '/audio/reverse-beep.ogg'. */
-  url?: string;
+  /** Fallback while the sample is missing. */
   synth: Synth;
   /** Minimum seconds between plays. */
   cooldown: number;
@@ -94,57 +101,160 @@ export const SOUND_REGISTRY: Record<SoundId, SoundDef> = {
     cooldown: 1.4,
     gain: 0.9,
   },
+  // Engines and forklift motors are continuous loops now; these one-shots remain for scripted use.
   forklift: { synth: (c, o, t) => tone(c, o, t, 180, 0.5, 'sawtooth', 0.03, 120), cooldown: 0.6, gain: 0.6 },
   engineIdle: { synth: (c, o, t) => noise(c, o, t, 0.8, 140, 0.25), cooldown: 2, gain: 0.5 },
 };
 
+/** Mix level of each loop at full strength (the samples are pre-levelled; loops sit under the one-shots). */
+const LOOP_MIX: Record<LoopChannel, number> = { engine: 0.85, forklift: 0.8, ambience: 0.55 };
+/** Seconds for loop levels to settle after a change. */
+const LOOP_RAMP = 0.25;
+
+interface LoopVoice {
+  gain: GainNode;
+  source: AudioBufferSourceNode | null;
+}
+
 class AudioService {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private loopBus: GainNode | null = null;
+  /** Decoded samples by file name. */
   private buffers = new Map<string, AudioBuffer>();
+  private failed = new Set<string>();
+  private loops = new Map<LoopChannel, LoopVoice>();
+  private levels: LoopLevels = { engine: 0, forklift: 0, ambience: 0 };
   private last = new Map<SoundId, number>();
   enabled = true;
   volume = 0.5;
+  ambience = true;
   /** Listener position (camera target) for distance attenuation. */
   listener = { x: 0, z: 0, zoom: 1 };
 
   unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      if (this.ctx.state === 'suspended' && !this.hidden()) void this.ctx.resume();
       return;
     }
     const Ctor = (globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext ??
       (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
     try {
-      this.ctx = new Ctor();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = this.volume * 0.6;
-      this.master.connect(this.ctx.destination);
-      for (const [id, def] of Object.entries(SOUND_REGISTRY)) if (def.url) void this.load(id, def.url);
+      const ctx = new Ctor();
+      this.ctx = ctx;
+      this.master = ctx.createGain();
+      this.master.gain.value = this.masterLevel();
+      this.master.connect(ctx.destination);
+      this.loopBus = ctx.createGain();
+      this.loopBus.gain.value = this.ambience ? 1 : 0;
+      this.loopBus.connect(this.master);
+      for (const ch of LOOP_CHANNELS) {
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+        gain.connect(this.loopBus);
+        this.loops.set(ch, { gain, source: null });
+      }
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (!this.ctx) return;
+          if (this.hidden()) void this.ctx.suspend();
+          else void this.ctx.resume();
+        });
+      }
+      void this.loadAll();
     } catch {
       this.ctx = null;
     }
   }
 
-  private async load(id: string, url: string): Promise<void> {
-    if (!this.ctx) return;
-    try {
-      const res = await fetch(url);
-      const data = await res.arrayBuffer();
-      this.buffers.set(id, await this.ctx.decodeAudioData(data));
-    } catch {
-      /* fall back to the synth */
+  private hidden(): boolean {
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  }
+
+  private masterLevel(): number {
+    return this.enabled ? this.volume * 0.6 : 0;
+  }
+
+  private async loadAll(): Promise<void> {
+    const base = import.meta.env?.BASE_URL ?? './';
+    await Promise.all(
+      sampleFiles().map(async (file) => {
+        const ctx = this.ctx;
+        if (!ctx) return;
+        try {
+          const res = await fetch(sampleUrl(file, base));
+          if (!res.ok) throw new Error(`${res.status}`);
+          const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+          this.buffers.set(file, buf);
+          for (const ch of LOOP_CHANNELS) if (LOOP_FILES[ch] === file) this.startLoop(ch);
+        } catch {
+          this.failed.add(file); // one-shots fall back to the synth; a loop stays silent
+        }
+      }),
+    );
+  }
+
+  /** Start a loop's source once its sample is in; it then runs for good (silent at level 0). */
+  private startLoop(ch: LoopChannel): void {
+    const ctx = this.ctx;
+    const voice = this.loops.get(ch);
+    const buf = this.buffers.get(LOOP_FILES[ch]);
+    if (!ctx || !voice || !buf || voice.source) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const win = loopWindow(buf.duration, LOOP_SECONDS[ch], quietHead(buf));
+    if (win) {
+      src.loopStart = win.start;
+      src.loopEnd = win.end;
     }
+    src.connect(voice.gain);
+    // start each loop at a different point so they never pulse together
+    const offset = (win?.start ?? 0) + ((LOOP_CHANNELS.indexOf(ch) * 0.37) % LOOP_SECONDS[ch]);
+    src.start(0, offset);
+    voice.source = src;
+    this.applyLoop(ch);
+  }
+
+  private applyLoop(ch: LoopChannel): void {
+    const ctx = this.ctx;
+    const voice = this.loops.get(ch);
+    if (!ctx || !voice) return;
+    const target = Math.max(0, Math.min(1, this.levels[ch])) * LOOP_MIX[ch];
+    voice.gain.gain.setTargetAtTime(target, ctx.currentTime, LOOP_RAMP / 3);
+  }
+
+  /** How loud each loop should be (0..1); changes ramp in over about a quarter of a second. */
+  setLoopLevels(levels: LoopLevels): void {
+    // skip imperceptible changes, but always let a loop fall to true silence
+    const changed = LOOP_CHANNELS.some((ch) => Math.abs(levels[ch] - this.levels[ch]) > 0.004 || (levels[ch] === 0 && this.levels[ch] !== 0));
+    if (!changed) return;
+    this.levels = { ...levels };
+    for (const ch of LOOP_CHANNELS) this.applyLoop(ch);
   }
 
   setVolume(v: number): void {
+    if (v === this.volume) return;
     this.volume = v;
-    if (this.master) this.master.gain.value = v * 0.6;
+    this.rampMaster();
   }
 
   setEnabled(on: boolean): void {
+    if (on === this.enabled) return;
     this.enabled = on;
+    this.rampMaster();
+  }
+
+  /** Background loops on or off (one-shots unaffected). */
+  setAmbience(on: boolean): void {
+    if (on === this.ambience) return;
+    this.ambience = on;
+    if (this.ctx && this.loopBus) this.loopBus.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.08);
+  }
+
+  private rampMaster(): void {
+    if (this.ctx && this.master) this.master.gain.setTargetAtTime(this.masterLevel(), this.ctx.currentTime, 0.04);
   }
 
   play(id: SoundId, pos?: { x?: number; z?: number }): void {
@@ -163,7 +273,7 @@ class AudioService {
     const out = this.ctx.createGain();
     out.gain.value = gain;
     out.connect(this.master);
-    const buf = this.buffers.get(id);
+    const buf = this.buffers.get(SOUND_FILES[id]);
     if (buf) {
       const src = this.ctx.createBufferSource();
       src.buffer = buf;
@@ -171,6 +281,37 @@ class AudioService {
       src.start(now);
     } else def.synth(this.ctx, out, now);
   }
+
+  /** What is loaded and how loud the loops are (for tests and the debug tools). */
+  debugState(): { context: string; loaded: string[]; failed: string[]; loops: Record<LoopChannel, { playing: boolean; gain: number }>; levels: LoopLevels } {
+    const loops = {} as Record<LoopChannel, { playing: boolean; gain: number }>;
+    for (const ch of LOOP_CHANNELS) {
+      const v = this.loops.get(ch);
+      loops[ch] = { playing: !!v?.source, gain: v ? Math.round(v.gain.gain.value * 1000) / 1000 : 0 };
+    }
+    return {
+      context: this.ctx?.state ?? 'locked',
+      loaded: [...this.buffers.keys()].sort(),
+      failed: [...this.failed].sort(),
+      loops,
+      levels: { ...this.levels },
+    };
+  }
+}
+
+/** True when a decoded buffer starts with near-silence (an MP3 decoder that kept the encoder's priming). */
+function quietHead(buf: AudioBuffer): boolean {
+  const data = buf.getChannelData(0);
+  const head = Math.min(data.length, Math.round(0.02 * buf.sampleRate));
+  let headSum = 0;
+  for (let i = 0; i < head; i++) headSum += data[i]! * data[i]!;
+  let sum = 0;
+  const step = Math.max(1, Math.floor(data.length / 20000));
+  let n = 0;
+  for (let i = 0; i < data.length; i += step, n++) sum += data[i]! * data[i]!;
+  const headRms = Math.sqrt(headSum / Math.max(1, head));
+  const rms = Math.sqrt(sum / Math.max(1, n));
+  return headRms < rms * 0.1;
 }
 
 export const audio = new AudioService();

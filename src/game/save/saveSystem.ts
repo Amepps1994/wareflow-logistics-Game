@@ -24,6 +24,8 @@ export interface UiSettings {
   devTools: boolean;
   reducedMotion: boolean;
   edgePan: boolean;
+  /** Background loops (engines, forklifts, the yard); off keeps only one-shot sounds. */
+  ambience: boolean;
 }
 
 export const DEFAULT_SETTINGS: UiSettings = {
@@ -34,6 +36,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   devTools: false,
   reducedMotion: false,
   edgePan: false,
+  ambience: true,
 };
 
 export interface SaveFile {

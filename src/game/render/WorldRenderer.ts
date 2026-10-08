@@ -15,6 +15,7 @@ import { TRUCK_SPECS } from '../config/vehicles';
 import { reverseIntoDock, dockLeadZ } from '../layout/truckRoutes';
 import { palletWorldPos, specOf } from '../simulation/helpers';
 import { audio } from '../audio/audioService';
+import { loopLevels } from '../audio/soundscape';
 import { CameraRig } from './CameraRig';
 import { buildStaticWorld } from './layers/staticWorld';
 import { WarehouseLayer } from './layers/warehouse';
@@ -104,6 +105,7 @@ export class WorldRenderer {
   private touch = new TouchGestures();
   private lastTouchAt = -1e9;
   private pressRing: HTMLDivElement;
+  private lastSoundscape = 0;
   onContext: ContextHandler | null = null;
 
   constructor(private container: HTMLElement) {
@@ -480,6 +482,7 @@ export class WorldRenderer {
       renderer: this,
       game: useGameStore,
       ui: useUiStore,
+      audio,
       layout: () => getLayout(useGameStore.getState().sim.state),
     };
   }
@@ -529,6 +532,15 @@ export class WorldRenderer {
     if (ri.left !== ins.left || ri.right !== ins.right || ri.top !== ins.top || ri.bottom !== ins.bottom) this.rig.setInsets({ ...ins });
     this.rig.update(dt);
     audio.listener = { x: this.rig.target.x, z: this.rig.target.z, zoom: this.rig.zoom };
+    if (now - this.lastSoundscape > 200) {
+      // loops follow the view a few times a second; only the site on screen is heard
+      this.lastSoundscape = now;
+      audio.setEnabled(ui.settings.sound);
+      audio.setVolume(ui.settings.volume);
+      audio.setAmbience(ui.settings.ambience);
+      const paused = !store.started || store.speed === 0 || s.gameOver;
+      audio.setLoopLevels(loopLevels(s, audio.listener, paused));
+    }
 
     // cutaway
     const mode = ui.settings.cutaway;
