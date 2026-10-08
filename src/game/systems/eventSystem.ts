@@ -44,7 +44,8 @@ function createRandomEvent(ctx: SimContext): GameEvent | null {
   const { s } = ctx;
   const kinds = (Object.keys(WEIGHTS) as EventKind[]).filter((k) => !s.scheduler.lastEventKinds.slice(-2).includes(k));
   for (let attempt = 0; attempt < 4; attempt++) {
-    const kind = weightedPick(s, kinds, (k) => WEIGHTS[k]);
+    // grouped storage keeps each product together, so stock goes missing (or uncounted) less often
+    const kind = weightedPick(s, kinds, (k) => WEIGHTS[k] * (k === 'inventoryMismatch' && s.slotting?.strategy === 'grouped' ? 0.4 : 1));
     const ev = buildEvent(ctx, kind);
     if (ev) {
       s.events.push(ev);

@@ -1,0 +1,227 @@
+/* Storage (slotting) section: strategy, product classes, rack map, travel. */
+
+.explain {
+  margin: 7px 0 9px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-500);
+}
+
+/* ---------- products by demand ---------- */
+.products {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px 10px;
+  margin-bottom: 10px;
+}
+
+.product {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--ink-800);
+}
+
+.productName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rate {
+  font-size: 11px;
+  color: var(--ink-400);
+  font-variant-numeric: tabular-nums;
+}
+
+.badge {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  font: 800 10px/1 var(--font);
+}
+
+/* ---------- class colours: darker = faster ---------- */
+.clsA {
+  background: var(--blue-700);
+  color: #fff;
+}
+
+.clsB {
+  background: var(--blue-300);
+  color: var(--blue-800);
+}
+
+.clsC {
+  background: var(--ink-150);
+  color: var(--ink-600);
+  box-shadow: inset 0 0 0 1px var(--ink-300);
+}
+
+.empty {
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--ink-200);
+}
+
+/* ---------- rack map ---------- */
+.map {
+  display: grid;
+  gap: 3px;
+  padding: 8px 8px 6px;
+  border-radius: 10px;
+  background: var(--ink-50);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+
+.rowLabel {
+  font: 700 10.5px var(--font);
+  color: var(--ink-500);
+  white-space: nowrap;
+}
+
+.cols {
+  display: grid;
+  gap: 2px;
+}
+
+.col {
+  display: grid;
+  gap: 1px;
+}
+
+.cell {
+  height: 8px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.cell:hover {
+  outline: 1.5px solid var(--ink-800);
+  outline-offset: 0;
+}
+
+.cell.empty {
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--ink-200);
+}
+
+/* demand strategy: empty slots tinted by the class zone they belong to */
+.zoneA.empty {
+  box-shadow: inset 0 0 0 1px var(--blue-300);
+}
+
+.zoneB.empty {
+  box-shadow: inset 0 0 0 1px var(--blue-200);
+}
+
+.incoming {
+  background: repeating-linear-gradient(135deg, var(--blue-100) 0 2px, var(--paper) 2px 4px);
+}
+
+.reslot {
+  outline: 2px solid var(--amber-500);
+  outline-offset: 0;
+  z-index: 1;
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 3px 0 0 36px;
+  font-size: 10px;
+  color: var(--ink-400);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0 2px;
+  font: 600 11.5px var(--font);
+  color: var(--ink-700);
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend small {
+  font-weight: 500;
+  color: var(--ink-400);
+  font-variant-numeric: tabular-nums;
+}
+
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+/* ---------- travel ---------- */
+.travel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.travel > div {
+  display: grid;
+  gap: 1px;
+  padding: 8px 10px;
+  border: 1px solid var(--ink-100);
+  border-radius: 10px;
+}
+
+.travelLabel {
+  font-size: 11px;
+  color: var(--ink-500);
+}
+
+.travelValue {
+  font: 800 17px/1.2 var(--font);
+  color: var(--ink-900);
+  font-variant-numeric: tabular-nums;
+}
+
+.travelSub {
+  font-size: 11px;
+  color: var(--ink-400);
+}
+
+.moving {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--amber-700);
+}
+
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: 700 11.5px var(--font);
+  color: var(--blue-600);
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}

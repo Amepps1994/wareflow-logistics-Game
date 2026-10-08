@@ -8,7 +8,8 @@ import { product } from '../../data/products';
 import { INTERIOR } from '../layout/siteLayout';
 import type { SimContext } from '../simulation/context';
 import { forkliftBaseSpeed } from '../simulation/context';
-import { findStageSlot, findStorageSlot, notify, palletWorldPos } from '../simulation/helpers';
+import { findStageSlot, notify, palletWorldPos } from '../simulation/helpers';
+import { chooseStorageSlot, recordDemand } from './slottingSystem';
 import { angleDiff, approachAngle, clamp } from '../../utils/math';
 import { cancelTask, chargeSteps, compileDropSteps, forkliftAvailable, leaveCharger, parkSteps } from './taskSystem';
 
@@ -179,7 +180,7 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
       }
       if (s.time >= step.until) {
         // nobody gave an order: put the pallet away automatically
-        const slot = findStorageSlot(ctx, p.sku, f.x, f.z) ?? findStageSlot(ctx, ctx.L.docks[0]!.id);
+        const slot = chooseStorageSlot(ctx, p.sku, f.x, f.z) ?? findStageSlot(ctx, ctx.L.docks[0]!.id);
         if (slot) {
           s.slots[slot]!.reservedBy = task.id;
           task.destSlot = slot;
@@ -305,7 +306,10 @@ function doPick(ctx: SimContext, f: Forklift): void {
     f.carried = pid;
     const def = L.slots[task.from.slotId];
     const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
-    if (def?.kind === 'rack' && sh?.type === 'outbound' && task.type === 'pick') sh.picked++;
+    if (def?.kind === 'rack' && sh?.type === 'outbound' && task.type === 'pick') {
+      sh.picked++;
+      recordDemand(s, p.sku); // slotting: every outbound pick counts towards the product's demand
+    }
   }
   const pos = { x: f.x + Math.cos(f.heading) * FORKLIFT.reach, z: f.z + Math.sin(f.heading) * FORKLIFT.reach };
   ctx.fx.push({ type: 'sound', id: 'loadClunk', x: pos.x, z: pos.z });

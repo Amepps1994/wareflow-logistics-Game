@@ -95,6 +95,22 @@ export const STORAGE = {
   slowdownAtFull: 0.25,
 };
 
+export const SLOTTING = {
+  /** Demand halves every this many sim seconds (3.5 game hours). */
+  halfLife: 3.5 * 60 * 6,
+  /** Demand seeded at the start, spread over the products (≈ picks over one half-life). */
+  seedTotal: 24,
+  /** Share of all picks that makes a product class A, and A+B together. */
+  aShare: 0.5,
+  bShare: 0.8,
+  /** Gap between re-slot moves (sim seconds; 2 game minutes). */
+  reslotCooldown: 12,
+  /** A re-slot must change a pallet's handling cost by at least this many metres. */
+  reslotMinGain: 8,
+  /** Re-slot jobs wait behind all real work. */
+  reslotPriority: 12,
+};
+
 export const EVENTS = {
   /** Sim seconds between decision events (randomised in this range). */
   minGap: 150,

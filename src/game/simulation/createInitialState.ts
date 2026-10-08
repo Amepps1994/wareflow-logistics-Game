@@ -18,6 +18,7 @@ import { makeContext } from './context';
 import { makeMotion, setTruckStatus } from '../systems/truckSystem';
 import { startTask } from '../systems/taskSystem';
 import { refreshActiveSkus, TUTORIAL_TRUCK } from '../systems/progressionSystem';
+import { emptySlotting } from '../systems/slottingSystem';
 import { nextRandom } from './rng';
 import { product } from '../../data/products';
 import { computeInventory, slotAccepts, spend } from './helpers';
@@ -85,6 +86,10 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
       series: [],
       lastSampleAt: 0,
       shrinkToday: 0,
+      travelToday: 0,
+      travelMovesToday: 0,
+      travelYesterday: 0,
+      travelMovesYesterday: 0,
     },
     progress: { level: 1, xp: 0, shipmentsCompleted: 0 },
     reputation: START_REPUTATION,
@@ -100,6 +105,7 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
     lastCapacityAlert: -1000,
     lowStockAlerted: [],
     lastQueueAlert: -1000,
+    slotting: emptySlotting(),
   };
 }
 

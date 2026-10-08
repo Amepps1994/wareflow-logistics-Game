@@ -48,6 +48,10 @@ export function computeInventory(s: GameState, L: SiteLayout): Record<string, In
     } else if (p.loc.kind === 'truck') {
       const t = s.trucks[p.loc.truckId];
       if (t?.direction === 'inbound') e.incoming += p.recordedUnits;
+    } else if (p.loc.kind === 'forklift' && inRackMove(s, L, p)) {
+      e.quantity += p.recordedUnits;
+      e.physical += p.units;
+      e.pallets += 1;
     } else if (p.loc.kind === 'forklift') {
       const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
       if (sh?.type === 'outbound') e.staged += p.recordedUnits;
@@ -60,9 +64,20 @@ export function computeInventory(s: GameState, L: SiteLayout): Record<string, In
 export function stockOnHand(s: GameState, L: SiteLayout): number {
   let total = 0;
   for (const p of Object.values(s.pallets)) {
-    if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack') total += p.recordedUnits;
+    if ((p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack') || inRackMove(s, L, p)) total += p.recordedUnits;
   }
   return total;
+}
+
+/**
+ * A pallet on its way from one rack slot to another (a re-slot or a player's
+ * move) is still stock: counting it out while it rides the forks would make
+ * stock on hand dip and recover for no reason.
+ */
+export function inRackMove(s: GameState, L: SiteLayout, p: Pallet): boolean {
+  if (p.loc.kind !== 'forklift' || p.shipmentId || !p.taskId) return false;
+  const task = s.tasks[p.taskId];
+  return !!task && task.type === 'move' && task.from.kind === 'slot' && L.slots[task.from.slotId]?.kind === 'rack';
 }
 
 export function storageCounts(s: GameState, L: SiteLayout): { used: number; capacity: number; reserved: number } {

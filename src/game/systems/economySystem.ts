@@ -80,6 +80,13 @@ export function economySystem(ctx: SimContext): void {
     m.outboundTrucksToday = 0;
     m.inboundTrucksToday = 0;
     m.shrinkToday = 0;
+    m.travelYesterday = m.travelToday;
+    m.travelMovesYesterday = m.travelMovesToday;
+    m.travelToday = 0;
+    m.travelMovesToday = 0;
+    s.slotting.movesToday = 0;
+    s.slotting.reslotTravelToday = 0;
+    s.slotting.day = day;
     m.dockBusy = 0;
     m.dockTotal = 0;
     m.forkliftBusy = 0;

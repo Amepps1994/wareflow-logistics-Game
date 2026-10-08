@@ -6,7 +6,7 @@
  * same results — only faster — and a slow frame can never explode the sim.
  * Each tick runs the systems in a fixed order:
  *
- *   1. schedule + events   2. trucks   3. docks   4. forklift tasks + forklifts
+ *   1. schedule + events   2. trucks   3. docks   4. slotting, forklift tasks + forklifts
  *   5. inventory           6. shipments 7. economy 8. metrics (+ progression)
  *
  * Vehicle positions from the previous tick are kept so the renderer can
@@ -19,6 +19,7 @@ import { scheduleSystem } from '../systems/scheduleSystem';
 import { eventSystem } from '../systems/eventSystem';
 import { truckSystem } from '../systems/truckSystem';
 import { dockSystem } from '../systems/dockSystem';
+import { slottingSystem } from '../systems/slottingSystem';
 import { taskSystem } from '../systems/taskSystem';
 import { forkliftSystem } from '../systems/forkliftSystem';
 import { inventorySystem } from '../systems/inventorySystem';
@@ -84,6 +85,7 @@ export class Simulation {
     eventSystem(ctx);
     truckSystem(ctx);
     dockSystem(ctx);
+    slottingSystem(ctx);
     taskSystem(ctx);
     forkliftSystem(ctx);
     inventorySystem(ctx);

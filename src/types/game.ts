@@ -506,6 +506,12 @@ export interface Metrics {
   lastSampleAt: number;
   /** Units written off or found during recounts today. */
   shrinkToday: number;
+  /** Slotting: metres driven for completed put-away, pick and move jobs today, and how many there were. */
+  travelToday: number;
+  travelMovesToday: number;
+  /** The same for the previous day (shown for comparison). */
+  travelYesterday: number;
+  travelMovesYesterday: number;
 }
 
 export type EventKind =
@@ -679,6 +685,58 @@ export interface GameState {
   lowStockAlerted: string[];
   /** Last time a road-queue warning fired. */
   lastQueueAlert: number;
+  /** Storage strategy (slotting): where put-aways go, product demand, re-slotting. */
+  slotting: SlottingState;
+}
+
+// ---------------------------------------------------------------------------
+// Storage strategy (slotting)
+// ---------------------------------------------------------------------------
+
+/** Where put-aways go: the nearest free slot, by demand class, or next to the same product. */
+export type SlottingStrategy = 'nearest' | 'demand' | 'grouped';
+
+/** Demand class: A fast movers (half of all picks), B, C slow movers. */
+export type DemandClass = 'A' | 'B' | 'C';
+
+/** A forklift job measured for the travel-per-move metric. */
+export interface SlottingTrip {
+  forkliftId: string;
+  type: TaskType;
+  /** The forklift's distanceToday and movesToday when the job started, and the day. */
+  odo: number;
+  moves: number;
+  day: number;
+}
+
+/** The re-slot move in progress. */
+export interface ReslotMove {
+  taskId: string;
+  palletId: string;
+  from: string;
+  to: string;
+  /** 'forward': a fast mover brought nearer the docks; 'back': a slow mover moved out of prime space. */
+  kind: 'forward' | 'back';
+}
+
+export interface SlottingState {
+  strategy: SlottingStrategy;
+  /** Completed outbound picks per SKU, decaying with a half-life of a few game hours. */
+  demand: Record<string, number>;
+  lastDecayAt: number;
+  /** Demand has been seeded from the site's customer mix and stock. */
+  seeded: boolean;
+  /** Re-slot move under way (one at a time). */
+  move: ReslotMove | null;
+  /** Sim time the last re-slot move ended (cooldown before the next). */
+  lastMoveAt: number;
+  /** Re-slot moves completed today and the metres driven for them. */
+  movesToday: number;
+  reslotTravelToday: number;
+  /** Day the daily counters belong to. */
+  day: number;
+  /** Jobs being measured for the travel metric, by task id. */
+  trips: Record<string, SlottingTrip>;
 }
 
 /** Transient effects the simulation emits for the UI/audio (not saved). */

@@ -201,6 +201,7 @@ export function forkliftActivity(s: GameState, f: Forklift, L?: SiteLayout): str
     case 'move': {
       if (f.steps[f.stepIndex]?.op === 'hold') return 'Holding a pallet: awaiting orders';
       const dest = task.destSlot && L ? L.slots[task.destSlot]?.label : '';
+      if (s.slotting?.move?.taskId === task.id) return `Re-slotting${dest ? ` to ${dest}` : ''} (quiet time)`;
       return dest ? `Moving pallet to ${dest}` : 'Moving a pallet';
     }
     default:

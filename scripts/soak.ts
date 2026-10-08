@@ -1,6 +1,6 @@
 /**
  * Long-run stability test: autopilot only, events auto-resolved.
- * Usage: npm run sim:soak -- [simMinutes=60] [upgrades=a,b] [seed]
+ * Usage: npm run sim:soak -- [simMinutes=60] [upgrades=a,b] [seed] [storage=nearest|demand|grouped]
  */
 import { createInitialState } from '../src/game/simulation/createInitialState';
 import { Simulation } from '../src/game/simulation/Simulation';
@@ -9,16 +9,19 @@ import { getLayout } from '../src/game/layout/siteLayout';
 import { stockOnHand, storageCounts } from '../src/game/simulation/helpers';
 import { onTimeRate, throughputPerHour, average, dockUtilization, forkliftUtilization } from '../src/game/systems/metricsSystem';
 import { clockString } from '../src/utils/format';
-import type { UpgradeId } from '../src/types/game';
+import type { SlottingStrategy, UpgradeId } from '../src/types/game';
+import { travelPerMove } from '../src/game/systems/slottingSystem';
 
 const argv = ((globalThis as { process?: { argv: string[] } }).process?.argv ?? []).slice(2);
 const minutes = Number(argv[0] ?? 60);
 const upgrades = (argv[1] ?? '').split(',').filter(Boolean) as UpgradeId[];
-const seed = Number(argv[2] ?? 20481);
+const seed = Number(argv[2] || 20481);
+const storage = (argv[3] ?? 'nearest') as SlottingStrategy;
 
 const sim = new Simulation(createInitialState({ tutorial: false, seed }));
 const cmd = createCommands(sim);
 const s = () => sim.state;
+if (storage !== 'nearest') console.log('storage', storage, cmd.setSlotting(storage).message);
 for (const u of upgrades) {
   s().economy.cash += 60000;
   console.log('upgrade', u, cmd.purchaseUpgrade(u).message);
@@ -76,5 +79,7 @@ for (let i = 0; i < minutes * 60 * 30; i++) {
     break;
   }
 }
+const tpm = travelPerMove(s());
+console.log(`travel per pallet move: today ${tpm.today?.toFixed(1) ?? '—'} m over ${s().metrics.travelMovesToday} moves (yesterday ${tpm.yesterday?.toFixed(1) ?? '—'} m); re-slots today ${s().slotting.movesToday}`);
 console.log(`done: ${minutes} sim minutes in ${((Date.now() - t0) / 1000).toFixed(1)}s real; stuck reports=${stuckReports}`);
 console.log(s().notifications.slice(0, 14).map((n) => `  ${n.severity}: ${n.title} — ${n.body}`).join('\n'));

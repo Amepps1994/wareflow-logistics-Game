@@ -4,7 +4,7 @@
  * Commands mutate the simulation state directly; the store then bumps its
  * version so the HUD refreshes.
  */
-import type { DockMode, Forklift, GameState, TaskPolicy, UpgradeId } from '../../types/game';
+import type { DockMode, Forklift, GameState, SlottingStrategy, TaskPolicy, UpgradeId } from '../../types/game';
 import type { Simulation } from './Simulation';
 import { makeContext, type SimContext } from './context';
 import { TICK, ECONOMY, FORKLIFT } from '../config/balance';
@@ -386,6 +386,19 @@ export function createCommands(sim: Simulation) {
     return ok(`Dock ${d.number}: ${mode === 'any' ? 'inbound & outbound' : `${mode} only`}`);
   }
 
+  const STRATEGY_TEXT: Record<SlottingStrategy, string> = {
+    nearest: 'Storage: nearest free slot',
+    demand: 'Storage: by demand (fast movers near the docks)',
+    grouped: 'Storage: grouped by product',
+  };
+
+  function setSlotting(strategy: SlottingStrategy): CommandResult {
+    const s = S();
+    if (!(strategy in STRATEGY_TEXT)) return fail('Unknown storage strategy.');
+    s.slotting.strategy = strategy;
+    return ok(STRATEGY_TEXT[strategy]);
+  }
+
   function repairDock(dockId: string): CommandResult {
     const s = S();
     const d = s.docks[dockId];
@@ -626,6 +639,7 @@ export function createCommands(sim: Simulation) {
     forkliftCharge,
     forkliftResume,
     setDockMode,
+    setSlotting,
     repairDock,
     setAutopilot,
     setTaskPolicy,

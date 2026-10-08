@@ -163,6 +163,7 @@ function normalise(state: GameState): GameState {
   out.settings = { ...fresh.settings, ...state.settings };
   out.tutorial = { ...fresh.tutorial, ...state.tutorial };
   out.gate = { ...fresh.gate, ...state.gate };
+  out.slotting = { ...fresh.slotting, ...state.slotting };
   out.schema = SAVE.version;
   syncLayoutState(out);
   return out;

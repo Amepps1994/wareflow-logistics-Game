@@ -15,7 +15,8 @@ import { FORKLIFT } from '../config/balance';
 import { FLOOR_Y, HEADINGS, INTERIOR, dockX, type SiteLayout } from '../layout/siteLayout';
 import { findPath, isLockedZone, nearestNode, nodesToPolyline } from '../pathfinding/navGraph';
 import type { SimContext } from '../simulation/context';
-import { findStageSlot, findStorageSlot, isDockedStatus, slotFree } from '../simulation/helpers';
+import { findStageSlot, isDockedStatus, slotFree } from '../simulation/helpers';
+import { chooseStorageSlot, noteTripStart } from './slottingSystem';
 
 // ---------------------------------------------------------------------------
 // Priorities
@@ -133,7 +134,7 @@ function resolveDestination(ctx: SimContext, task: Task): boolean {
   switch (task.type) {
     case 'unload': {
       const dx = task.dockId ? dockX(task.dockId) : 0;
-      const slot = findStorageSlot(ctx, pallet.sku, dx, INTERIOR.crossZ);
+      const slot = chooseStorageSlot(ctx, pallet.sku, dx, INTERIOR.crossZ);
       if (slot) {
         reserve(slot);
         return true;
@@ -148,7 +149,7 @@ function resolveDestination(ctx: SimContext, task: Task): boolean {
     }
     case 'putaway': {
       const def = pallet.loc.kind === 'slot' ? L.slots[pallet.loc.slotId] : undefined;
-      const slot = findStorageSlot(ctx, pallet.sku, def?.x ?? 0, INTERIOR.crossZ);
+      const slot = chooseStorageSlot(ctx, pallet.sku, def?.x ?? 0, INTERIOR.crossZ);
       if (!slot) {
         task.blockedReason = 'Storage full';
         return false;
@@ -249,6 +250,7 @@ export function startTask(ctx: SimContext, f: Forklift, task: Task): void {
   task.blockedReason = '';
   f.taskId = task.id;
   if (f.chargerId) leaveCharger(s, f);
+  noteTripStart(s, f, task.id, task.type);
   const steps = compileTaskSteps(ctx, f, task);
   f.steps = steps;
   f.stepIndex = 0;

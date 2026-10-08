@@ -10,6 +10,7 @@ import { AnimatedNumber, Chip, IconTile, Progress, Section, cx } from '../../ui/
 import { IconWarehouse, IconCircleAlert, IconTriangleAlert, IconInfo, IconForklift } from '../../ui/icons';
 import { BatteryMeter, ProductSwatch, panelStyles as s } from './common';
 import { selectAndFocus } from '../actions';
+import { StorageSection } from './StorageSection';
 
 /** Warehouse summary shown when nothing is selected (and for the warehouse itself). */
 export function OverviewPanel() {
@@ -75,6 +76,7 @@ export function OverviewPanel() {
       </div>
       <Attention />
       <Inventory />
+      <StorageSection />
       <Fleet />
     </div>
   );
