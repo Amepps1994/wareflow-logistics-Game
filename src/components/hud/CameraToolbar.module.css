@@ -46,3 +46,11 @@
     margin: 0 3px;
   }
 }
+
+/* touch screens: 40 px buttons */
+@media (pointer: coarse) {
+  .bar button {
+    width: 40px;
+    height: 40px;
+  }
+}

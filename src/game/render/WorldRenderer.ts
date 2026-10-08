@@ -23,6 +23,7 @@ import { PalletLayer } from './layers/pallets';
 import { StaticPicks } from './layers/picks';
 import { MarkerLayer, type Footprint, type PinSpec } from './layers/markers';
 import { LabelLayer, type LabelSpec, type LabelTone } from './labels';
+import { TouchGestures, type GestureEvent } from './touchGestures';
 import { P } from './palette';
 import { GeoBuilder, mesh } from './geo';
 import { waitForFonts } from './textures';
@@ -99,6 +100,10 @@ export class WorldRenderer {
   private ready = false;
   private scenery: THREE.Group | null = null;
   private sceneryFor = '';
+  /** Touch input: gesture recognition, the last touch time, the long-press ring. */
+  private touch = new TouchGestures();
+  private lastTouchAt = -1e9;
+  private pressRing: HTMLDivElement;
   onContext: ContextHandler | null = null;
 
   constructor(private container: HTMLElement) {
@@ -116,6 +121,11 @@ export class WorldRenderer {
     canvas.tabIndex = 0;
     container.appendChild(canvas);
     this.labels = new LabelLayer(container);
+    this.pressRing = document.createElement('div');
+    this.pressRing.className = 'wf-press';
+    this.pressRing.hidden = true;
+    this.pressRing.setAttribute('aria-hidden', 'true');
+    container.appendChild(this.pressRing);
 
     this.scene.background = new THREE.Color(P.background);
     this.scene.fog = new THREE.Fog(P.background, 300, 560);
@@ -156,6 +166,7 @@ export class WorldRenderer {
     cancelAnimationFrame(this.raf);
     this.resizeObs.disconnect();
     this.labels.dispose();
+    this.pressRing.remove();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     if (instance === this) instance = null;
@@ -212,15 +223,34 @@ export class WorldRenderer {
   // -------------------------------------------------------------------------
 
   private bindInput(canvas: HTMLCanvasElement): void {
+    // Touch pointers go through the gesture recognizer; mouse and pen use the paths below.
+    const isTouch = (e: PointerEvent) => e.pointerType === 'touch';
+    const recentTouch = () => performance.now() - this.lastTouchAt < 900;
+    // When the event happened (not when a busy frame let us handle it), so taps time correctly.
+    const when = (e: PointerEvent) => {
+      const now = performance.now();
+      return e.timeStamp > now - 5000 && e.timeStamp <= now + 50 ? e.timeStamp : now;
+    };
     canvas.addEventListener('pointerdown', (e) => {
       audio.unlock();
       canvas.focus({ preventScroll: true });
+      if (isTouch(e)) {
+        this.lastTouchAt = performance.now();
+        useUiStore.getState().openContextMenu(null);
+        this.onGestures(this.touch.down(e.pointerId, e.offsetX, e.offsetY, when(e), performance.now()));
+        return;
+      }
       if (e.button === 2) return;
       canvas.setPointerCapture(e.pointerId);
       this.down = { x: e.offsetX, y: e.offsetY, button: e.button, px: e.offsetX, py: e.offsetY, t: performance.now(), dragging: false };
       useUiStore.getState().openContextMenu(null);
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (isTouch(e)) {
+        this.lastTouchAt = performance.now();
+        this.onGestures(this.touch.move(e.pointerId, e.offsetX, e.offsetY, when(e)));
+        return;
+      }
       this.pointer.x = e.offsetX;
       this.pointer.y = e.offsetY;
       this.pointer.inside = true;
@@ -246,6 +276,11 @@ export class WorldRenderer {
       }
     });
     const end = (e: PointerEvent) => {
+      if (isTouch(e)) {
+        this.lastTouchAt = performance.now();
+        this.onGestures(this.touch.up(e.pointerId, e.offsetX, e.offsetY, when(e)));
+        return;
+      }
       const d = this.down;
       this.down = null;
       if (!d) return;
@@ -262,15 +297,21 @@ export class WorldRenderer {
       }
     };
     canvas.addEventListener('pointerup', end);
-    canvas.addEventListener('pointercancel', () => {
+    canvas.addEventListener('pointercancel', (e) => {
+      if (isTouch(e)) {
+        this.onGestures(this.touch.cancel(e.pointerId));
+        return;
+      }
       this.down = null;
       this.rig.endDrag();
     });
-    canvas.addEventListener('pointerleave', () => {
+    canvas.addEventListener('pointerleave', (e) => {
+      if (isTouch(e)) return;
       this.pointer.inside = false;
       useUiStore.getState().setHover(null);
     });
     canvas.addEventListener('dblclick', (e) => {
+      if (recentTouch()) return; // double taps are handled by the recognizer
       const pick = this.pickAt(e.offsetX, e.offsetY);
       if (pick.entity) this.focusEntity(pick.entity, false, 1.9);
     });
@@ -285,11 +326,80 @@ export class WorldRenderer {
     );
     canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
+      if (recentTouch()) return; // a long press opens the orders menu through the recognizer
       audio.unlock();
       const pick = this.pickAt(e.offsetX, e.offsetY);
-      const rect = canvas.getBoundingClientRect();
-      this.onContext?.(pick, { x: e.clientX - rect.left + rect.left, y: e.clientY });
+      this.onContext?.(pick, { x: e.clientX, y: e.clientY });
     });
+  }
+
+  /** Act on recognised touch gestures. Positions are canvas-relative pixels. */
+  private onGestures(events: GestureEvent[]): void {
+    for (const g of events) {
+      switch (g.type) {
+        case 'tap': {
+          useUiStore.getState().openContextMenu(null);
+          const pick = this.pickAt(g.x, g.y);
+          useUiStore.getState().select(pick.entity);
+          if (pick.entity) audio.play('click');
+          break;
+        }
+        case 'doubleTap': {
+          const pick = this.pickAt(g.x, g.y);
+          if (pick.entity) {
+            useUiStore.getState().select(pick.entity);
+            this.focusEntity(pick.entity, false, 1.9);
+          }
+          break;
+        }
+        case 'longPressProgress':
+          this.showPressRing(g.x, g.y, g.progress);
+          break;
+        case 'longPressCancel':
+          this.pressRing.hidden = true;
+          break;
+        case 'longPress': {
+          this.pressRing.hidden = true;
+          try {
+            navigator.vibrate?.(10);
+          } catch {
+            /* vibration is optional */
+          }
+          const pick = this.pickAt(g.x, g.y);
+          const rect = this.renderer.domElement.getBoundingClientRect();
+          this.onContext?.(pick, { x: rect.left + g.x, y: rect.top + g.y });
+          break;
+        }
+        case 'panStart':
+          this.rig.beginDrag();
+          useUiStore.getState().setFollowing(false);
+          break;
+        case 'pan':
+          this.rig.dragPan(g.px, g.py, g.x, g.y, g.dt);
+          break;
+        case 'panEnd':
+          this.rig.endDrag();
+          break;
+        case 'pinch':
+          this.rig.zoomAtNow(g.scale, g.x, g.y);
+          break;
+        case 'rotate':
+          this.rig.rotateAt(g.dAngle, g.x, g.y);
+          break;
+        case 'gestureEnd':
+          // no fling after a pinch or twist: two-finger midpoints are too jittery to coast on
+          this.rig.stopInertia();
+          if (g.rotated) this.rig.snapYaw();
+          break;
+      }
+    }
+  }
+
+  private showPressRing(x: number, y: number, progress: number): void {
+    const el = this.pressRing;
+    el.hidden = false;
+    el.style.transform = `translate(${x}px, ${y}px)`;
+    el.style.setProperty('--p', String(Math.min(1, Math.max(0, progress))));
   }
 
   private interiorVisible(): boolean {
@@ -390,6 +500,7 @@ export class WorldRenderer {
       this.labels.clear();
       if (this.ready) this.setScenery(sim.state.siteId);
     }
+    if (this.touch.active) this.onGestures(this.touch.tick(performance.now()));
     let ticks = 0;
     if (store.started) ticks = store.network.advance(rawDt);
     else this.rig.desiredYaw += dt * 0.035;

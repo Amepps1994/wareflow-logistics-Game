@@ -110,6 +110,11 @@ export class CameraRig {
     this.dragging = false;
   }
 
+  /** Cancel any glide left over from a drag. */
+  stopInertia(): void {
+    this.velocity.set(0, 0);
+  }
+
   /** Direct-manipulation pan: keep the ground point under the cursor fixed. */
   dragPan(px: number, py: number, x: number, y: number, dt: number): void {
     const a = new THREE.Vector3();
@@ -134,6 +139,39 @@ export class CameraRig {
   zoomBy(factor: number): void {
     this.zoomAnchor = null;
     this.desiredZoom = clamp(this.desiredZoom * factor, ZOOM_MIN, ZOOM_MAX);
+  }
+
+  /** Shift the view so the ground point `before` sits under screen (sx, sy) again. */
+  private pin(before: THREE.Vector3, sx: number, sy: number): void {
+    const after = new THREE.Vector3();
+    if (!this.screenToGround(sx, sy, after)) return;
+    this.target.x += before.x - after.x;
+    this.target.z += before.z - after.z;
+    this.desired.copy(this.target);
+    this.clampTarget();
+    this.apply();
+  }
+
+  /** Pinch: zoom immediately, keeping the ground under (sx, sy) in place. */
+  zoomAtNow(factor: number, sx: number, sy: number): void {
+    const before = new THREE.Vector3();
+    const hit = this.screenToGround(sx, sy, before);
+    this.zoomAnchor = null;
+    this.zoom = this.desiredZoom = clamp(this.zoom * factor, ZOOM_MIN, ZOOM_MAX);
+    this.apply();
+    if (hit) this.pin(before, sx, sy);
+  }
+
+  /**
+   * Twist: turn the view by a screen angle (radians, clockwise positive as
+   * screen y grows downwards) around (sx, sy), so the world turns with the fingers.
+   */
+  rotateAt(dAngle: number, sx: number, sy: number): void {
+    const before = new THREE.Vector3();
+    const hit = this.screenToGround(sx, sy, before);
+    this.yaw = this.desiredYaw = this.yaw - dAngle;
+    this.apply();
+    if (hit) this.pin(before, sx, sy);
   }
 
   rotateStep(dir: 1 | -1): void {

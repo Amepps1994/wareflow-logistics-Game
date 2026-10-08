@@ -40,7 +40,48 @@ button {
 .wf-canvas {
   display: block;
   outline: none;
+  /* touch: gestures belong to the game, not the page (no scroll, zoom, callout or selection) */
   touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* long-press ring: fills around the finger, then the orders menu opens */
+.wf-press {
+  --p: 0;
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    conic-gradient(var(--blue-600) calc(var(--p) * 360deg), rgba(37, 84, 232, 0.16) 0),
+    transparent;
+  -webkit-mask: radial-gradient(circle, transparent 24px, #000 25px);
+  mask: radial-gradient(circle, transparent 24px, #000 25px);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7);
+  animation: wfPressIn 0.12s var(--ease-out);
+}
+
+.wf-press[hidden] {
+  display: none;
+}
+
+@keyframes wfPressIn {
+  from {
+    opacity: 0;
+    scale: 0.7;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
 }
 
 .sr-only {

@@ -4,7 +4,7 @@ import { useGameStore } from '../../stores/gameStore';
 import { useSim } from '../../hooks/useSim';
 import { fmtMoney } from '../../utils/format';
 import { Button, Kbd } from '../ui/primitives';
-import { IconX, IconMouse, IconKeyboard, IconTarget, IconCircleAlert } from '../ui/icons';
+import { IconX, IconMouse, IconKeyboard, IconTarget, IconCircleAlert, IconHand } from '../ui/icons';
 import s from './Overlays.module.css';
 
 const MOUSE: [string, string][] = [
@@ -15,6 +15,18 @@ const MOUSE: [string, string][] = [
   ['Wheel', 'Zoom towards the pointer'],
   ['Double click', 'Focus the camera on an object'],
 ];
+
+const TOUCH: [string, string][] = [
+  ['Tap', 'Select'],
+  ['One-finger drag', 'Pan'],
+  ['Pinch', 'Zoom around the fingers'],
+  ['Two-finger twist', 'Rotate (snaps to 90° when you let go)'],
+  ['Two-finger drag', 'Pan'],
+  ['Long press (½ s)', 'Orders menu at that point, like a right-click'],
+  ['Double tap', 'Focus the camera on an object'],
+];
+
+const hasTouch = () => typeof window !== 'undefined' && ('ontouchstart' in window || (navigator.maxTouchPoints ?? 0) > 0);
 
 const KEYS: [string[], string][] = [
   [['Space'], 'Pause / resume'],
@@ -39,6 +51,24 @@ const ORDERS: [string, string][] = [
   ['Pallet selected', 'Use “Pick up with FL-xx” to send the nearest free forklift'],
 ];
 
+function TouchList() {
+  return (
+    <>
+      <h3>
+        <IconHand size={15} /> Touch
+      </h3>
+      <dl className={s.list}>
+        {TOUCH.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
 /** Controls reference. */
 export function HelpOverlay() {
   const open = useUiStore((u) => u.overlay === 'help');
@@ -48,6 +78,7 @@ export function HelpOverlay() {
   }, [open]);
   if (!open) return null;
   const close = () => useUiStore.getState().setOverlay('none');
+  const touchFirst = hasTouch();
   return (
     <div className={s.backdrop} onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div ref={ref} className={s.dialog} role="dialog" aria-modal="true" aria-labelledby="wf-help-title" tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && close()}>
@@ -59,6 +90,7 @@ export function HelpOverlay() {
         </header>
         <div className={s.cols}>
           <section>
+            {touchFirst ? <TouchList /> : null}
             <h3>
               <IconMouse size={15} /> Mouse
             </h3>
@@ -70,6 +102,7 @@ export function HelpOverlay() {
                 </div>
               ))}
             </dl>
+            {touchFirst ? null : <TouchList />}
             <h3>
               <IconTarget size={15} /> Orders
             </h3>

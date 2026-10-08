@@ -108,6 +108,17 @@
   background: var(--ink-100);
 }
 
+/* touch screens: rows big enough for a fingertip */
+@media (pointer: coarse) {
+  .item {
+    min-height: 44px;
+    padding: 9px 10px;
+  }
+  .label {
+    font-size: 14px;
+  }
+}
+
 /* ---------- command ping ---------- */
 .ping {
   position: fixed;
