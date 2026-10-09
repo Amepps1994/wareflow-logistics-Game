@@ -26,17 +26,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          # Cache only once a lockfile is committed (see lockfile.yml).
-          cache: ${{ hashFiles('package-lock.json') != '' && 'npm' || '' }}
+          cache: npm
 
-      - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci --no-audit --no-fund
-          else
-            echo "::warning::No package-lock.json yet; resolving dependencies fresh. Run the Lockfile workflow once to add one."
-            npm install --no-audit --no-fund
-          fi
+      - name: Install dependencies (exact versions from package-lock.json)
+        run: npm ci --no-audit --no-fund
 
       - name: Type-check
         run: npm run typecheck

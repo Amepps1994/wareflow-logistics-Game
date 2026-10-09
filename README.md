@@ -16,7 +16,7 @@ grows.
 Requirements: Node.js 22 or newer (see `.nvmrc`).
 
 ```bash
-npm install
+npm ci             # installs the exact versions pinned in package-lock.json
 npm run dev        # opens http://localhost:5173
 ```
 
@@ -35,15 +35,18 @@ Other scripts:
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` runs the type-check, the unit tests, the acceptance
-scenario and a production build on every push and pull request, and uploads
-`dist/` as a build artifact. The repository does not include a
-`package-lock.json` yet (it could not be generated where the project was
-built). Run the **Lockfile** workflow once from the Actions tab: it resolves the
-dependencies on Node 22, checks them with `npm ci`, the type-check and the
-tests, and opens a pull request that adds the lockfile. From then on CI installs
-with `npm ci` and caches dependencies. Running `npm install` locally and
-committing `package-lock.json` works just as well.
+`.github/workflows/ci.yml` runs on every push and pull request: it installs
+the locked dependencies with `npm ci` (cached between runs), then runs the
+type-check, the unit tests, the acceptance scenario and a production build, and
+uploads `dist/` as a build artifact. `package-lock.json` pins every package,
+including the platform builds of esbuild and Rollup for Linux, macOS and
+Windows, so a fresh clone installs the same versions everywhere.
+
+To pick up newer versions, run the **Refresh lockfile** workflow from the
+Actions tab: it runs `npm update` within the ranges in `package.json`, proves
+the result installs cleanly with `npm ci` and passes every check and the build,
+and opens a pull request with the new lockfile. Locally, `npm update` followed
+by `npm run check` does the same.
 
 ## How to play
 
