@@ -12,6 +12,8 @@ import { clockString, fmtMoney, fmtRelative } from '../../utils/format';
 import { saveNetwork } from '../../game/save/saveSystem';
 import { saveNow } from '../../hooks/useAutosave';
 import { TRUCK_STATUS_LABEL, FORKLIFT_STATUS_LABEL, SHIPMENT_STATUS_LABEL, TRACTOR_STATUS_LABEL } from '../../game/ui-model/describe';
+import { STAFF_STATUS_LABEL } from '../../game/ui-model/staff';
+import { ROLE_LABEL } from '../../game/config/staff';
 import { Kbd, Segmented, cx, Chip, Progress } from './primitives';
 import {
   IconBell,
@@ -24,6 +26,7 @@ import {
   IconPause,
   IconSearch,
   IconTractor,
+  IconHardHat,
   IconSettings,
   IconTruck,
   IconWarehouse,
@@ -99,6 +102,14 @@ function searchState(st: GameState, q: string): SearchResult[] {
   }
   for (const f of Object.values(st.forklifts)) {
     if (has(f.id, f.operator)) out.push({ key: f.id, icon: IconForklift, title: f.id, sub: `${f.operator} · ${FORKLIFT_STATUS_LABEL[f.status]}`, ref: { kind: 'forklift', id: f.id } });
+  }
+  let people = 0;
+  for (const m of Object.values(st.staff ?? {})) {
+    if (people >= 4) break;
+    if (m.status !== 'offsite' && has(m.name, m.id)) {
+      out.push({ key: m.id, icon: IconHardHat, title: m.name, sub: `${ROLE_LABEL[m.role]} · ${STAFF_STATUS_LABEL[m.status]}`, ref: { kind: 'staff', id: m.id } });
+      people++;
+    }
   }
   const yt = st.yard?.tractor;
   if (yt && has(yt.id, 'yard tractor', 'terminal tractor', 'shunter')) {

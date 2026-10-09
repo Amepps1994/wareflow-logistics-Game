@@ -2,12 +2,13 @@
  * View models for HUD panels: plain data derived from GameState. Components
  * call these through `useSim(...)` so they only re-render when a value changes.
  */
-import type { EntityRef, GameState, Shipment, Truck, UpgradeId } from '../../types/game';
+import type { EntityRef, GameState, Shipment, Truck, UpgradeId, StaffMember } from '../../types/game';
 import { PRODUCTS, product } from '../../data/products';
 import { carrier } from '../../data/carriers';
 import { getLayout } from '../layout/siteLayout';
 import { computeInventory, inventoryAccuracy, isOnSite, stockOnHand, storageCounts } from '../simulation/helpers';
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
+import { checkerAt, clerksAtGate, crewed, dockNeedsChecker } from '../systems/staffSystem';
 import { truckProgress } from '../systems/truckSystem';
 import { clockString, gameMinutes, fmtDuration, isSet } from '../../utils/format';
 import { siteDef } from '../config/sites';
@@ -428,6 +429,8 @@ export interface PerfView {
   late: number;
   revenueToday: number;
   costsToday: number;
+  /** Staff wages paid today (part of costsToday). */
+  wagesToday: number;
   penaltiesToday: number;
   throughput: number;
   reputation: number;
@@ -448,6 +451,7 @@ export function perfView(s: GameState): PerfView {
     late: s.metrics.lateToday,
     revenueToday: Math.round(s.economy.revenueToday),
     costsToday: Math.round(s.economy.costsToday),
+    wagesToday: Math.round(Math.min(s.staffing?.wagesToday ?? 0, s.economy.costsToday)),
     penaltiesToday: Math.round(s.economy.penaltiesToday),
     throughput: throughputPerHour(s),
     reputation: Math.round(s.reputation),
@@ -482,6 +486,8 @@ export interface Bottleneck {
   entity: EntityRef | null;
   /** Upgrade that would help, if any. */
   upgrade?: UpgradeId;
+  /** Fixed in the Staff tab (crew, checkers, clerks). */
+  staff?: boolean;
 }
 
 /**
@@ -549,6 +555,19 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   for (const f of Object.values(s.forklifts)) {
     if (f.brokenUntil > s.time) out.push({ id: `broken:${f.id}`, tone: 'bad', title: `${f.id} broken down`, detail: `Back in service ${clockString(f.brokenUntil)}.`, entity: { kind: 'forklift', id: f.id } });
     else if (f.battery < 20 && !f.chargerId) out.push({ id: `bat:${f.id}`, tone: 'warn', title: `${f.id} battery ${Math.round(f.battery)}%`, detail: 'Send it to a charger before it runs flat.', entity: { kind: 'forklift', id: f.id }, upgrade: 'fastCharger' });
+  }
+  // crew: forklifts nobody drives, docks without a checker, the gate on self-service
+  const coming = (p: (m: StaffMember) => boolean) => Object.values(s.staff ?? {}).some((m) => m.status !== 'offsite' && m.status !== 'leaving' && p(m));
+  for (const f of Object.values(s.forklifts)) {
+    if (crewed(s, f) || coming((m) => m.post?.kind === 'forklift' && m.post.id === f.id)) continue;
+    out.push({ id: `crew:${f.id}`, tone: 'warn', title: `${f.id} has no operator`, detail: 'A forklift with nobody aboard stays parked. Add an operator for this shift.', entity: { kind: 'forklift', id: f.id }, staff: true });
+  }
+  for (const d of Object.values(s.docks)) {
+    if (!dockNeedsChecker(s, d.id) || checkerAt(s, d.id) || coming((m) => m.post?.kind === 'dock' && m.post.id === d.id)) continue;
+    out.push({ id: `chk:${d.id}`, tone: 'info', title: `No dock checker at Dock ${d.number}`, detail: 'Unloading and loading are slower: the operator signs for every pallet.', entity: { kind: 'dock', id: d.id }, staff: true });
+  }
+  if (s.staff && clerksAtGate(s) === 0 && !coming((m) => m.role === 'clerk')) {
+    out.push({ id: 'kiosk', tone: 'info', title: 'Gate on self-service', detail: 'With no gate clerk, check-in takes 2.5 times as long.', entity: { kind: 'gate', id: 'gate' }, staff: true });
   }
   const fu = forkliftUtilization(s);
   const pendingTasks = Object.values(s.tasks).filter((k) => k.status === 'pending').length;

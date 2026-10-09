@@ -1,20 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
+import { shiftWagePerHour } from '../src/game/systems/staffSystem';
 import { CREDIT_LIMIT, DAY_SIM_SECONDS, ECONOMY, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { dockUtilization, throughputPerHour, onTimeRate } from '../src/game/systems/metricsSystem';
 
 const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
 
-test('running costs accrue per game hour for the facility and each forklift', () => {
+test('running costs accrue per game hour for the facility, each forklift and the crew on site', () => {
   const h = harness();
   quiet(h.s);
   for (const f of Object.values(h.s.forklifts)) f.battery = 100; // no charging during the hour
-  const before = h.s.economy.costsTotal + h.s.economy.costAccumulator;
+  const spentSoFar = () => h.s.economy.costsTotal + h.s.economy.costAccumulator + h.s.staffing.wageAccumulator;
+  const before = spentSoFar();
   h.run(GAME_HOUR);
-  const spent = h.s.economy.costsTotal + h.s.economy.costAccumulator - before;
-  const expected = ECONOMY.facilityPerHour + 2 * ECONOMY.forkliftPerHour;
+  const spent = spentSoFar() - before;
+  // the day crew at 08:00: two operators, a checker for each of the three doors, one gate clerk
+  const wages = shiftWagePerHour(h.s, 'day');
+  assert.equal(wages, 2 * 26 + 3 * 18 + 18);
+  const expected = ECONOMY.facilityPerHour + 2 * ECONOMY.forkliftPerHour + wages;
   assert.ok(Math.abs(spent - expected) < 6, `spent $${spent.toFixed(2)}, expected about $${expected}`);
+  assert.equal(expected, 179, 'a new game costs what it did before staff were added');
 });
 
 test('carriers bill detention when a truck stays beyond the free window', () => {

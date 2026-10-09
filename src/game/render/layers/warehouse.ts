@@ -21,6 +21,7 @@ import {
   type SiteLayout,
 } from '../../layout/siteLayout';
 import { dockPlate, doorSlats, floorNumber, wallSign } from '../textures';
+import { BREAK_TABLE, WALK, walkGraph } from '../../layout/walkways';
 import { siteDef, type SiteDef } from '../../config/sites';
 
 type Side = 'N' | 'S' | 'E' | 'W';
@@ -143,6 +144,41 @@ export class WarehouseLayer {
     paint.outline(-3.4, -34.3, 1.6, -29.6, 0.08, y, P.floorLine);
     paint.dashed(INTERIOR.coldDoor.x, cz - 2.4, INTERIOR.coldDoor.x, -34.6, 0.07, y, '#ffffff', 0.9, 0.9);
     for (let k = 0; k < 7; k++) paint.line(hzx0 + 0.2, -45.3 + k * 1.1, hzx1 - 0.2, -44.5 + k * 1.1, 0.12, y, '#f2c230');
+    // pedestrian walkways (green, white edges) and the break area by the staff door
+    {
+      const wz = WALK.corridorZ;
+      const g = walkGraph(L);
+      const xs = Object.entries(g.nodes)
+        .filter(([id]) => id.startsWith('c:'))
+        .map(([, n]) => n.x);
+      const wx0 = Math.min(...xs);
+      const wx1 = WALK.doorIn.x + 0.4;
+      const walkway = (ax: number, az: number, bx: number, bz: number, w = 0.8) => {
+        const horiz = Math.abs(az - bz) < 1e-3;
+        const len = horiz ? Math.abs(bx - ax) : Math.abs(bz - az);
+        paint.flat(horiz ? len : w, horiz ? w : len, (ax + bx) / 2, y - 0.002, (az + bz) / 2, '#cfeedd');
+        const o = w / 2;
+        if (horiz) {
+          paint.line(ax, az - o, bx, bz - o, 0.06, y, '#ffffff');
+          paint.line(ax, az + o, bx, bz + o, 0.06, y, '#ffffff');
+        } else {
+          paint.line(ax - o, az, bx - o, bz, 0.06, y, '#ffffff');
+          paint.line(ax + o, az, bx + o, bz, 0.06, y, '#ffffff');
+        }
+      };
+      walkway(wx0, wz, wx1, wz);
+      walkway(WALK.doorIn.x, WALK.doorIn.z, WALK.doorIn.x, wz);
+      for (const d of L.docks) walkway(d.x + 4, wz, d.x + 4, WALK.checkerZ - 0.2, 0.7);
+      // zebra crossings over the main aisle to the forklift parking row
+      for (const px of INTERIOR.parkXs) {
+        const x = Math.min(px + 1.25, WALK.doorIn.x);
+        for (let k = 0; k < 4; k++) paint.flat(0.9, 0.32, x, y - 0.001, cz + 0.95 - k * 0.65, '#ffffff');
+      }
+      // break area floor
+      const ba = WALK.breakArea;
+      paint.flat(ba.x1 - ba.x0, ba.z1 - ba.z0, (ba.x0 + ba.x1) / 2, y - 0.003, (ba.z0 + ba.z1) / 2, '#dbeaf9');
+      paint.outline(ba.x0, ba.z0, ba.x1, ba.z1, 0.07, y, '#3864f0');
+    }
     const paintMesh = mesh(paint.build(), undefined, 'receive');
     this.interior.add(paintMesh);
 
@@ -284,6 +320,27 @@ export class WarehouseLayer {
       // empty pallet stack beside the office
       for (let k = 0; k < 7; k++) eq.block(1.2, 0.13, 1.0, -2.3, FLOOR_Y + k * 0.15, hallZ0 + 0.2, k % 2 ? P.palletWoodDark : P.palletWood);
     }
+    // break area: a long table with benches, lockers, a coffee machine
+    {
+      const t = BREAK_TABLE;
+      eq.block(t.w, 0.05, t.d, t.x, FLOOR_Y + 0.72, t.z, '#f4f6fa');
+      for (const sx of [-1, 1]) eq.block(0.08, 0.72, t.d - 0.12, t.x + sx * (t.w / 2 - 0.15), FLOOR_Y, t.z, '#7d879a');
+      for (const sz of [-1, 1]) eq.block(t.w, 0.06, 0.3, t.x, FLOOR_Y + 0.42, t.z + sz * (t.d / 2 + 0.38), '#3864f0');
+      for (const sz of [-1, 1]) for (const sx of [-1, 1]) eq.block(0.06, 0.42, 0.06, t.x + sx * (t.w / 2 - 0.2), FLOOR_Y, t.z + sz * (t.d / 2 + 0.38), '#7d879a');
+      // mugs and a lunch box
+      eq.cyl(0.05, 0.05, 0.1, 8, t.x - 0.5, FLOOR_Y + 0.8, t.z + 0.1, '#e14b3f');
+      eq.cyl(0.05, 0.05, 0.1, 8, t.x + 0.6, FLOOR_Y + 0.8, t.z - 0.12, '#f4f6fa');
+      eq.block(0.3, 0.12, 0.2, t.x + 0.1, FLOOR_Y + 0.75, t.z + 0.05, '#11a58c');
+      // lockers along the back of the break area
+      for (let k = 0; k < 4; k++) {
+        const lx = -2.15 + k * 0.42;
+        eq.block(0.4, 1.9, 0.42, lx, FLOOR_Y, -22.0, k % 2 ? '#5d84f6' : '#3864f0', { ao: 0.9 });
+        eq.box(0.04, 0.16, 0.02, lx + 0.12, FLOOR_Y + 1.1, -21.78, '#e9edf5');
+      }
+      // coffee machine by the door
+      eq.block(0.55, 1.65, 0.5, 1.25, FLOOR_Y, -18.0, '#2b2f3a', { ao: 0.9 });
+      eq.box(0.04, 0.4, 0.34, 0.97, FLOOR_Y + 1.1, -18.0, '#c8473d');
+    }
     this.interior.add(mesh(eq.build()));
     this.group.add(this.interior);
 
@@ -388,6 +445,24 @@ export class WarehouseLayer {
       sign2.position.set(x1 + T / 2 + 0.02, H - 2.2, -27);
       sign2.rotation.y = Math.PI / 2;
       east.details.add(sign2);
+      // personnel door in the east wall, with a canopy and a step
+      const pd = new GeoBuilder();
+      const dz = WALK.doorIn.z;
+      for (const sx of [1, -1]) {
+        const fx = x1 + sx * (T / 2 + 0.03);
+        pd.block(0.06, 2.25, 1.15, fx, FLOOR_Y, dz, '#2d3a5c');
+        pd.block(0.07, 0.1, 1.35, fx, FLOOR_Y + 2.25, dz, '#f4f7fd');
+        for (const s of [-1, 1]) pd.block(0.07, 2.25, 0.1, fx, FLOOR_Y, dz + s * 0.62, '#f4f7fd');
+        pd.box(0.03, 0.5, 0.36, fx + sx * 0.02, FLOOR_Y + 1.55, dz, '#9ec1ff'); // window
+        pd.box(0.05, 0.05, 0.16, fx + sx * 0.04, FLOOR_Y + 1.05, dz - 0.38, '#e9edf5'); // handle
+      }
+      pd.block(1.1, 0.08, 1.7, x1 + T / 2 + 0.55, FLOOR_Y + 2.55, dz, P.wallBlueDark);
+      pd.block(1.0, FLOOR_Y, 1.5, x1 + T / 2 + 0.5, 0, dz, '#d9e0ee');
+      east.details.add(mesh(pd.build()));
+      const staffSign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.55), new THREE.MeshBasicMaterial({ map: wallSign('Staff', 'Hi-vis past this door'), transparent: true }));
+      staffSign.position.set(x1 + T / 2 + 0.03, FLOOR_Y + 3.1, dz);
+      staffSign.rotation.y = Math.PI / 2;
+      east.details.add(staffSign);
     }
 
     // --- roof --------------------------------------------------------------------------------

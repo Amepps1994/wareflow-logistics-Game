@@ -43,6 +43,8 @@ import {
 } from '../ui-model/describe';
 import { truckProgress } from '../systems/truckSystem';
 import { TRACTOR, tractorBody } from '../systems/yardSystem';
+import { staffActivity } from '../systems/staffSystem';
+import { PeopleLayer } from './layers/people';
 import { sampleAt } from '../../utils/math';
 import { isSet } from '../../utils/format';
 import { siteDef } from '../config/sites';
@@ -60,6 +62,7 @@ export type ContextHandler = (pick: PickResult, screen: { x: number; y: number }
 const PRIORITY: Record<string, number> = {
   truck: 0,
   tractor: 0,
+  staff: 0.5,
   forklift: 1,
   pallet: 2,
   charger: 3,
@@ -84,6 +87,7 @@ export class WorldRenderer {
   private sun: THREE.DirectionalLight;
   private warehouse = new WarehouseLayer();
   private vehicles = new VehicleLayer();
+  private people = new PeopleLayer();
   private pallets = new PalletLayer();
   private picks = new StaticPicks();
   private markers = new MarkerLayer();
@@ -148,7 +152,7 @@ export class WorldRenderer {
     sc.far = 420;
     this.scene.add(this.sun, this.sun.target);
 
-    this.scene.add(this.warehouse.group, this.vehicles.group, this.pallets.group, this.picks.group, this.markers.group);
+    this.scene.add(this.warehouse.group, this.vehicles.group, this.people.group, this.pallets.group, this.picks.group, this.markers.group);
     this.buildGateArms();
 
     this.resizeObs = new ResizeObserver(() => this.resize());
@@ -416,7 +420,7 @@ export class WorldRenderer {
     const ndc = new THREE.Vector2((sx / this.rig.width) * 2 - 1, -(sy / this.rig.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.rig.camera);
     this.raycaster.layers.set(PICK_LAYER);
-    const objects: THREE.Object3D[] = [...this.vehicles.pickables, this.pallets.pick, this.picks.group];
+    const objects: THREE.Object3D[] = [...this.vehicles.pickables, this.pallets.pick, this.people.pick, this.picks.group];
     const hits = this.raycaster.intersectObjects(objects, true);
     const inside = this.interiorVisible();
     let best: { entity: EntityRef | null; surface: PickResult['surface']; pri: number; dist: number; point: THREE.Vector3 } | null = null;
@@ -424,7 +428,11 @@ export class WorldRenderer {
       let kind: string | null = null;
       let id: string | null = null;
       let interior = false;
-      if (h.object === this.pallets.pick && h.instanceId !== undefined) {
+      if (h.object === this.people.pick && h.instanceId !== undefined) {
+        kind = 'staff';
+        id = this.people.ids[h.instanceId] ?? null;
+        interior = !!this.people.indoor[h.instanceId];
+      } else if (h.object === this.pallets.pick && h.instanceId !== undefined) {
         kind = 'pallet';
         id = this.pallets.ids[h.instanceId] ?? null;
       } else if (h.object === this.picks.slotMesh && h.instanceId !== undefined) {
@@ -504,6 +512,7 @@ export class WorldRenderer {
     if (store.session !== this.session) {
       this.session = store.session;
       this.vehicles.clear();
+      this.people.clear();
       this.labels.clear();
       if (this.ready) this.setScenery(sim.state.siteId);
     }
@@ -561,6 +570,7 @@ export class WorldRenderer {
 
     // dynamic layers
     this.vehicles.update(s, sim.alpha, this.time);
+    this.people.update(s, sim.alpha);
     this.pallets.update(s, L, sim.alpha, this.interiorVisible());
     this.entryArm.rotation.z = -s.gate.entryOpen * Math.PI * 0.46;
     this.exitArm.rotation.z = s.gate.exitOpen * Math.PI * 0.46;
@@ -647,6 +657,15 @@ export class WorldRenderer {
           width: spec.width,
           heading: Math.atan2(front.z - rear.z, front.x - rear.x),
         };
+      }
+      case 'staff': {
+        const m = s.staff?.[ref.id];
+        if (!m || m.status === 'offsite') return null;
+        const f = m.post?.kind === 'forklift' && s.forklifts[m.post.id]?.driverId === m.id ? s.forklifts[m.post.id] : undefined;
+        if (f) return this.footprint(s, L, { kind: 'forklift', id: f.id });
+        const x = m.prevX + (m.x - m.prevX) * alpha;
+        const z = m.prevZ + (m.z - m.prevZ) * alpha;
+        return { x, z, y: m.indoor ? FLOOR_Y : 0, length: 0.9, width: 0.9, heading: m.heading };
       }
       case 'tractor': {
         const y = s.yard?.tractor;
@@ -860,6 +879,15 @@ export class WorldRenderer {
         case 'truck': {
           const t = s.trucks[ref.id];
           return t?.spawned ? this.truckLabel(s, t, tone, compact) : null;
+        }
+        case 'staff': {
+          const m = s.staff?.[ref.id];
+          if (!m || m.status === 'offsite') return null;
+          const onForklift = m.post?.kind === 'forklift' && s.forklifts[m.post.id]?.driverId === m.id;
+          const anchor = onForklift ? this.vehicles.anchorOf('forklift', (m.post as { id: string }).id) : this.people.anchorOf(s, m.id);
+          if (!anchor) return null;
+          if (m.indoor && !this.interiorVisible() && !onForklift) return null;
+          return { key: `st:${m.id}`, title: m.name, sub: staffActivity(s, m), tone, pos: anchor, compact };
         }
         case 'tractor': {
           const y = s.yard?.tractor;

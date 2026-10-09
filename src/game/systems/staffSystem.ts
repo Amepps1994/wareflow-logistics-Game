@@ -1,0 +1,817 @@
+/**
+ * StaffSystem — people on foot and shift scheduling.
+ *
+ * Three shifts (day 06–14, evening 14–22, night 22–06) and three roles:
+ * forklift operators drive the forklifts (a forklift with nobody aboard takes
+ * no work), dock checkers stand at doors where trucks are docked (without one
+ * the operator signs for each pallet at the door), and gate clerks check
+ * trucks in and out (none: a slow self-service kiosk; two: a fast lane).
+ *
+ * Each shift's crew is called about 12 game minutes before the shift starts:
+ * they walk in from the car park (operators and checkers through the
+ * personnel door to the break area, clerks to the gate booth). At the change
+ * the new crew takes over: drivers finish the job in hand, park and hand the
+ * forklift to the incoming operator standing beside it, checkers and clerks
+ * leave when relieved, and anyone without relief goes home once the work in
+ * hand is done. Wages are paid by the game hour for everyone on site.
+ *
+ * Runs after the forklift system; walkers give way to moving forklifts.
+ */
+import type { Forklift, GameState, ShiftId, StaffMember, StaffPost, StaffRole, StaffRoster, Staffing, Vec2 } from '../../types/game';
+import { SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
+import { ROLES, SHIFT_BY_ID, SHIFT_IDS, STAFF, nextShiftChange, shiftAt, shiftStartedAt, wageRate } from '../config/staff';
+import { staffName } from '../../data/people';
+import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, parkSide, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
+import { BUILDING, type SiteLayout } from '../layout/siteLayout';
+import type { SimContext } from '../simulation/context';
+import { addLedger } from '../simulation/helpers';
+import { approachAngle, dist } from '../../utils/math';
+import { dayOf } from '../../utils/format';
+
+const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
+const NOT_ON_SITE = -1;
+/** Statuses of people who are on site and not on their way home. */
+const PRESENT = new Set<StaffMember['status']>(['arriving', 'walking', 'waiting', 'boarding', 'working', 'idle', 'handover']);
+
+// ---------------------------------------------------------------------------
+// Roster
+// ---------------------------------------------------------------------------
+
+/** Every forklift crewed, a dock checker for every door and one gate clerk, on every shift. */
+export function defaultRoster(docks = 3): StaffRoster {
+  const c = () => ({ operator: 2, checker: docks, clerk: 1 });
+  return { autoCrew: true, counts: { day: c(), evening: c(), night: c() } };
+}
+
+export function emptyStaffing(docks = 3): Staffing {
+  return { roster: defaultRoster(docks), seq: 0, wagesToday: 0, wagesTotal: 0, wageAccumulator: 0, wageDay: 1 };
+}
+
+/** People wanted on a shift in a role (with "crew every forklift", one operator per forklift). */
+export function wanted(s: GameState, shift: ShiftId, role: StaffRole): number {
+  if (role === 'operator' && s.staffing.roster.autoCrew) return Object.keys(s.forklifts).length;
+  return s.staffing.roster.counts[shift][role];
+}
+
+/** Wages per game hour for a full shift crew as rostered (premium included). */
+export function shiftWagePerHour(s: GameState, shift: ShiftId): number {
+  return ROLES.reduce((sum, r) => sum + wanted(s, shift, r) * wageRate(r, shift), 0);
+}
+
+export function members(s: GameState): StaffMember[] {
+  return Object.values(s.staff ?? {});
+}
+
+export const onSite = (m: StaffMember) => m.status !== 'offsite';
+
+function hire(s: GameState, role: StaffRole, shift: ShiftId, name?: string): StaffMember {
+  const n = ++s.staffing.seq;
+  const id = `ST-${String(n).padStart(3, '0')}`;
+  const m: StaffMember = {
+    id,
+    name: name ?? staffName(s.seed, n),
+    role,
+    shift,
+    status: 'offsite',
+    x: WALK.car.x,
+    z: WALK.car.z,
+    heading: -Math.PI / 2,
+    prevX: WALK.car.x,
+    prevZ: WALK.car.z,
+    prevHeading: -Math.PI / 2,
+    path: [],
+    speed: 0,
+    stride: 0,
+    post: null,
+    indoor: false,
+    timer: 0,
+    yieldTo: null,
+    blockedFor: 0,
+    onSiteSince: NOT_ON_SITE,
+    dismissed: false,
+  };
+  s.staff[id] = m;
+  return m;
+}
+
+/** Hire or let go so each shift has the people the roster asks for. */
+export function syncRoster(s: GameState): void {
+  for (const shift of SHIFT_IDS) {
+    for (const role of ROLES) {
+      const want = wanted(s, shift, role);
+      const list = members(s).filter((m) => m.shift === shift && m.role === role && !m.dismissed);
+      if (list.length < want) {
+        // bring back someone who was let go but has not left yet, then hire
+        const back = members(s).filter((m) => m.shift === shift && m.role === role && m.dismissed && onSite(m));
+        for (const m of back.slice(0, want - list.length)) {
+          m.dismissed = false;
+          list.push(m);
+        }
+        for (let k = list.length; k < want; k++) hire(s, role, shift);
+      } else if (list.length > want) {
+        // let go of people at home first, then the newest on site
+        const order = [...list].sort((a, b) => Number(onSite(a)) - Number(onSite(b)) || b.id.localeCompare(a.id));
+        for (const m of order.slice(0, list.length - want)) {
+          if (!onSite(m)) delete s.staff[m.id];
+          else m.dismissed = true;
+        }
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Queries used by other systems and the UI
+// ---------------------------------------------------------------------------
+
+export function driverOf(s: GameState, f: Forklift): StaffMember | null {
+  return f.driverId ? (s.staff?.[f.driverId] ?? null) : null;
+}
+
+/** Someone is aboard and driving. */
+export function crewed(s: GameState, f: Forklift): boolean {
+  const d = driverOf(s, f);
+  return !!d && (d.status === 'working' || d.status === 'handover');
+}
+
+/** The shift a member belongs to is on (or about to start and they are here early). */
+function shiftActive(s: GameState, m: StaffMember): boolean {
+  return m.shift === shiftAt(s.time) && !m.dismissed;
+}
+
+/** May this forklift take new work? Crewed, by someone whose shift is on. */
+export function canWork(s: GameState, f: Forklift): boolean {
+  if (!s.staff) return true;
+  const d = driverOf(s, f);
+  return !!d && d.status === 'working' && shiftActive(s, d);
+}
+
+/** Dock checker standing at this dock's door, if any. */
+export function checkerAt(s: GameState, dockId: string): StaffMember | null {
+  for (const m of members(s)) {
+    if (m.role === 'checker' && m.status === 'working' && m.post?.kind === 'dock' && m.post.id === dockId) return m;
+  }
+  return null;
+}
+
+export function clerksAtGate(s: GameState): number {
+  let n = 0;
+  for (const m of members(s)) if (m.role === 'clerk' && m.status === 'working' && m.post?.kind === 'gate') n++;
+  return n;
+}
+
+/** Gate check-in/out time multiplier from the clerks on duty. */
+export function gateFactor(s: GameState): number {
+  if (!s.staff) return 1;
+  const n = clerksAtGate(s);
+  return n === 0 ? STAFF.gateNoClerk : n === 1 ? STAFF.gateOneClerk : STAFF.gateTwoClerks;
+}
+
+// ---------------------------------------------------------------------------
+// Placing people
+// ---------------------------------------------------------------------------
+
+const insideBuilding = (p: Vec2) => p.x > BUILDING.x0 && p.x < BUILDING.x1 && p.z > BUILDING.z0 && p.z < BUILDING.z1;
+
+function place(m: StaffMember, p: Vec2, heading = m.heading): void {
+  m.x = m.prevX = p.x;
+  m.z = m.prevZ = p.z;
+  m.heading = m.prevHeading = heading;
+  m.path = [];
+  m.speed = 0;
+  m.indoor = insideBuilding(p);
+}
+
+/** Where a forklift is waiting for its operator, and the spot to climb aboard from. */
+export function boardingSpot(L: SiteLayout, f: Forklift): Vec2 {
+  if (f.chargerId) {
+    const c = L.chargers.find((k) => k.id === f.chargerId);
+    if (c) return chargerSide(c.z);
+  }
+  if (f.parkedAt?.startsWith('P:')) {
+    const px = Number(f.parkedAt.slice(2));
+    if (Number.isFinite(px)) return parkSide(px);
+  }
+  // beside it, on the side towards the dock wall
+  const side = Math.sin(f.heading) > 0.5 ? -1 : 1;
+  return { x: f.x - Math.sin(f.heading) * 1.25 * side, z: f.z + Math.cos(f.heading) * 1.25 * side };
+}
+
+/**
+ * Where to meet a forklift to take it over: beside its parking spot or
+ * charger, or beside it if it stands still; null while it is out working
+ * (the operator waits in the break area until it parks).
+ */
+function meetingSpot(L: SiteLayout, f: Forklift): Vec2 | null {
+  if (f.chargerId || f.parkedAt?.startsWith('P:') || freeForHandover(f)) return boardingSpot(L, f);
+  return null;
+}
+
+/** A free seat in the break area (the one nearest to `near`). */
+function breakSlot(s: GameState, m: StaffMember): number {
+  const used = new Set<number>();
+  for (const o of members(s)) if (o !== m && o.post?.kind === 'break' && onSite(o)) used.add(o.post.slot);
+  let best = 0;
+  for (let i = 0; i < BREAK_SLOTS.length; i++) {
+    if (!used.has(i)) {
+      best = i;
+      break;
+    }
+    best = (m.id.charCodeAt(m.id.length - 1) + i) % BREAK_SLOTS.length;
+  }
+  return best;
+}
+
+function postSpot(s: GameState, L: SiteLayout, post: StaffPost): Vec2 | null {
+  switch (post.kind) {
+    case 'break':
+      return BREAK_SLOTS[post.slot % BREAK_SLOTS.length]!;
+    case 'gate':
+      return WALK.gateSlots[post.slot] ?? WALK.gateSlots[0]!;
+    case 'dock': {
+      const d = L.docks.find((k) => k.id === post.id);
+      return d ? checkerSpot(d.x) : null;
+    }
+    case 'forklift': {
+      const f = s.forklifts[post.id];
+      return f ? meetingSpot(L, f) : null;
+    }
+  }
+}
+
+function postNode(L: SiteLayout, g: WalkGraph, post: StaffPost, spot: Vec2): string {
+  switch (post.kind) {
+    case 'break':
+      return `seat${post.slot % BREAK_SLOTS.length}`;
+    case 'gate':
+      return `gate${post.slot}`;
+    case 'dock':
+      return `dk:${post.id}`;
+    case 'forklift': {
+      // the walkway node closest to the boarding spot
+      let best = 'brk';
+      let bd = Infinity;
+      for (const [id, n] of Object.entries(g.nodes)) {
+        if (!g.indoor.has(id) || id.startsWith('seat')) continue;
+        const d = Math.hypot(n.x - spot.x, n.z - spot.z);
+        if (d < bd) {
+          bd = d;
+          best = id;
+        }
+      }
+      void L;
+      return best;
+    }
+  }
+}
+
+/** Send someone on their way to a post. */
+function goTo(s: GameState, L: SiteLayout, m: StaffMember, post: StaffPost, status: StaffMember['status'] = 'walking'): void {
+  const spot = postSpot(s, L, post);
+  m.post = post;
+  m.status = status;
+  if (!spot) {
+    // nowhere to go yet: wait in the break area
+    const g = walkGraph(L);
+    const seat = BREAK_SLOTS[breakSlot(s, m)]!;
+    m.path = dist(m, seat) > 0.3 && m.indoor ? walkRoute(g, { x: m.x, z: m.z }, true, 'brk', seat) : m.indoor ? [] : walkRoute(g, { x: m.x, z: m.z }, false, 'brk', seat);
+    return;
+  }
+  const g = walkGraph(L);
+  const node = postNode(L, g, post, spot);
+  const exact = g.nodes[node] && dist(g.nodes[node]!, spot) < 0.05;
+  m.path = walkRoute(g, { x: m.x, z: m.z }, m.indoor, node, exact ? undefined : spot);
+}
+
+function sendHome(_s: GameState, L: SiteLayout, m: StaffMember): void {
+  m.post = null;
+  m.status = 'leaving';
+  const g = walkGraph(L);
+  m.path = walkRoute(g, { x: m.x, z: m.z }, m.indoor, 'car');
+}
+
+function arrive(s: GameState, L: SiteLayout, m: StaffMember): void {
+  place(m, WALK.car, -Math.PI / 2);
+  m.onSiteSince = s.time;
+  m.blockedFor = 0;
+  m.yieldTo = null;
+  if (m.role === 'clerk') {
+    // wait by the booth until a window is free
+    m.post = null;
+    m.status = 'arriving';
+    m.path = walkRoute(walkGraph(L), WALK.car, false, 'g2');
+  } else goTo(s, L, m, { kind: 'break', slot: breakSlot(s, m) }, 'arriving');
+}
+
+/**
+ * Put the crew of the shift on the clock at their posts straight away: for a
+ * new game, a newly opened site, or a save from before staff existed.
+ * Operators already aboard are named after the forklift's previous operator
+ * when `keepNames` is set.
+ */
+export function crewAtPosts(s: GameState, L: SiteLayout, keepNames = false): void {
+  s.staff ??= {};
+  s.staffing ??= emptyStaffing();
+  syncRoster(s);
+  const cur = shiftAt(s.time);
+  const crew = members(s).filter((m) => m.shift === cur && !m.dismissed);
+  // they came in at the start of the shift
+  const since = Math.min(s.time, shiftStartedAt(s.time));
+  for (const m of crew) m.onSiteSince = since;
+  const forklifts = Object.values(s.forklifts).sort((a, b) => a.id.localeCompare(b.id));
+  const ops = crew.filter((m) => m.role === 'operator');
+  forklifts.forEach((f, i) => {
+    const m = ops[i];
+    if (!m) {
+      f.driverId = null;
+      f.operator = 'No operator';
+      return;
+    }
+    if (keepNames && f.operator && f.operator !== 'No operator') m.name = f.operator;
+    seat(s, m, f);
+  });
+  for (const m of ops.slice(forklifts.length)) {
+    m.post = { kind: 'break', slot: breakSlot(s, m) };
+    m.status = 'idle';
+    place(m, BREAK_SLOTS[m.post.slot]!, 0);
+  }
+  let gateSlot = 0;
+  for (const m of crew) {
+    if (m.role === 'operator') continue;
+    if (m.role === 'clerk' && gateSlot < WALK.gateSlots.length) {
+      m.post = { kind: 'gate', slot: gateSlot++ };
+      m.status = 'working';
+      place(m, WALK.gateSlots[m.post.slot]!, Math.PI);
+    } else if (m.role === 'checker') {
+      const busy = L.docks.find((d) => dockNeedsChecker(s, d.id) && !checkerAt(s, d.id));
+      if (busy) {
+        m.post = { kind: 'dock', id: busy.id };
+        m.status = 'working';
+        place(m, checkerSpot(busy.x), Math.PI / 2);
+      } else {
+        m.post = { kind: 'break', slot: breakSlot(s, m) };
+        m.status = 'idle';
+        place(m, BREAK_SLOTS[m.post.slot]!, 0);
+      }
+    } else {
+      m.post = null;
+      m.status = 'idle';
+      place(m, { x: WALK.gateSlots[0]!.x + 2, z: LANES_GATE_WAIT_Z }, Math.PI);
+    }
+  }
+}
+
+const LANES_GATE_WAIT_Z = WALK.gateSlots[0]!.z - 3.4;
+
+function seat(s: GameState, m: StaffMember, f: Forklift): void {
+  m.post = { kind: 'forklift', id: f.id };
+  m.status = 'working';
+  if (m.onSiteSince === NOT_ON_SITE) m.onSiteSince = s.time;
+  f.driverId = m.id;
+  f.operator = m.name;
+  place(m, { x: f.x, z: f.z }, f.heading);
+  m.indoor = true;
+}
+
+// ---------------------------------------------------------------------------
+// The shift timeline: calling crews, handing over, going home
+// ---------------------------------------------------------------------------
+
+/** Is this member's crew due on site now (their shift, or the next one about to start)? */
+function due(s: GameState, m: StaffMember): boolean {
+  if (m.dismissed) return false;
+  if (m.shift === shiftAt(s.time)) return true;
+  const next = nextShiftChange(s.time);
+  return m.shift === next.shift && next.at - s.time <= STAFF.callLeadMinutes * SIM_SECONDS_PER_GAME_MINUTE;
+}
+
+export function dockNeedsChecker(s: GameState, dockId: string): boolean {
+  const d = s.docks[dockId];
+  const t = d?.truckId ? s.trucks[d.truckId] : undefined;
+  if (!t || t.assignedDock !== dockId) return false;
+  // on its way in, reversing on, or at the door
+  return t.status === 'movingToDock' || t.status === 'docking' || t.status === 'loading' || t.status === 'unloading' || t.status === 'waiting';
+}
+
+/** A forklift is free to change drivers: no job in hand and not driving anywhere. */
+function freeForHandover(f: Forklift): boolean {
+  if (f.taskId || f.carried) return false;
+  const step = f.steps[f.stepIndex];
+  return !f.steps.length || step?.op === 'charge';
+}
+
+function assignPosts(ctx: SimContext, cur: ShiftId): void {
+  const { s, L } = ctx;
+  const crew = members(s).filter((m) => m.shift === cur && !m.dismissed && PRESENT.has(m.status));
+  const arrived = (m: StaffMember) => m.status === 'idle' || (m.status === 'walking' && m.post?.kind === 'break');
+  const free = (role: StaffRole) => crew.filter((m) => m.role === role && arrived(m) && (!m.post || m.post.kind === 'break'));
+
+  // operators: every forklift without a driver of this shift gets one
+  const ops = crew.filter((m) => m.role === 'operator');
+  const covered = new Set(ops.filter((m) => m.post?.kind === 'forklift').map((m) => (m.post as { id: string }).id));
+  const idleOps = free('operator');
+  for (const f of Object.values(s.forklifts).sort((a, b) => a.id.localeCompare(b.id))) {
+    if (covered.has(f.id) || f.brokenUntil > s.time + 600) continue;
+    const m = idleOps.shift();
+    if (!m) break;
+    goTo(s, L, m, { kind: 'forklift', id: f.id });
+    covered.add(f.id);
+  }
+
+  // dock checkers: docks with a truck on them (a checker whose truck has gone can move on)
+  const checkers = crew.filter((m) => m.role === 'checker');
+  const idleCheckers = [
+    ...free('checker'),
+    ...checkers.filter((m) => m.post?.kind === 'dock' && !dockNeedsChecker(s, m.post.id) && (m.status === 'working' || m.status === 'walking')),
+  ];
+  for (const d of L.docks) {
+    if (!dockNeedsChecker(s, d.id)) continue;
+    if (checkers.some((m) => m.post?.kind === 'dock' && m.post.id === d.id)) continue;
+    if (!idleCheckers.length) break;
+    const spot = checkerSpot(d.x);
+    idleCheckers.sort((a, b) => dist(a, spot) - dist(b, spot));
+    goTo(s, L, idleCheckers.shift()!, { kind: 'dock', id: d.id });
+  }
+  // a checker whose truck has gone waits a minute by the door, then goes back to the break area
+  for (const m of checkers) {
+    if (m.post?.kind !== 'dock') continue;
+    if (dockNeedsChecker(s, m.post.id)) {
+      m.timer = s.time;
+      continue;
+    }
+    if (m.status === 'working' && s.time - m.timer > STAFF.idleReturnSeconds) goTo(s, L, m, { kind: 'break', slot: breakSlot(s, m) });
+  }
+
+  // gate clerks: the booth window first, then the barrier
+  const clerks = crew.filter((m) => m.role === 'clerk');
+  const idleClerks = crew.filter((m) => m.role === 'clerk' && !m.post && (m.status === 'idle' || m.status === 'arriving' || m.status === 'walking'));
+  for (let slot = 0; slot < WALK.gateSlots.length; slot++) {
+    if (clerks.some((m) => m.post?.kind === 'gate' && m.post.slot === slot)) continue;
+    const m = idleClerks.shift();
+    if (!m) break;
+    goTo(s, L, m, { kind: 'gate', slot });
+  }
+}
+
+/** People whose shift is over (or who were let go) hand over and go home. */
+function releaseOutgoing(ctx: SimContext, cur: ShiftId): void {
+  const { s, L } = ctx;
+  const shiftEnd = shiftStartedAt(s.time);
+  const late = s.time - shiftEnd;
+  for (const m of members(s)) {
+    if (!PRESENT.has(m.status) || (!m.dismissed && due(s, m))) continue;
+    const post = m.post;
+    // relief: someone of the current shift heading for (or at) the same post
+    const reliefFor = (p: StaffPost) =>
+      members(s).find(
+        (o) =>
+          o !== m &&
+          o.shift === cur &&
+          !o.dismissed &&
+          o.role === m.role &&
+          PRESENT.has(o.status) &&
+          o.post?.kind === p.kind &&
+          (p.kind === 'gate' ? (o.post as { slot: number }).slot === p.slot : (o.post as { id: string }).id === (p as { id: string }).id),
+      );
+    if (post?.kind === 'forklift') {
+      const f = s.forklifts[post.id];
+      if (!f || f.driverId !== m.id) {
+        sendHome(s, L, m);
+        continue;
+      }
+      if (m.status === 'working') m.status = 'handover';
+      const relief = reliefFor(post);
+      // the handover itself happens when the relief is standing beside the forklift (see step)
+      if (relief && late < STAFF.reliefGrace) continue;
+      if (freeForHandover(f)) alight(s, m, f);
+      continue;
+    }
+    if (post?.kind === 'dock' || post?.kind === 'gate') {
+      const relief = reliefFor(post);
+      if (relief && relief.status === 'working') sendHome(s, L, m);
+      else if (!relief && late > 2 * SIM_SECONDS_PER_GAME_MINUTE) sendHome(s, L, m);
+      else if (late > STAFF.reliefGrace) sendHome(s, L, m);
+      continue;
+    }
+    sendHome(s, L, m);
+  }
+}
+
+function alight(s: GameState, m: StaffMember, f: Forklift): void {
+  m.status = 'alighting';
+  m.timer = s.time;
+  f.driverId = null;
+  f.operator = 'No operator';
+  m.x = m.prevX = f.x;
+  m.z = m.prevZ = f.z;
+}
+
+// ---------------------------------------------------------------------------
+// Moving and the short beats (boarding, climbing off)
+// ---------------------------------------------------------------------------
+
+/** A moving forklift close ahead (or right beside) a walker. */
+function trafficAhead(s: GameState, m: StaffMember, dx: number, dz: number): string | null {
+  if (!m.indoor) return null;
+  const l = Math.hypot(dx, dz) || 1;
+  const ux = dx / l;
+  const uz = dz / l;
+  for (const f of Object.values(s.forklifts)) {
+    if (f.speed < 0.2) continue;
+    const ox = f.x - m.x;
+    const oz = f.z - m.z;
+    const d = Math.hypot(ox, oz);
+    if (d > STAFF.yieldDistance + 1.6) continue;
+    const ahead = ox * ux + oz * uz;
+    const lateral = Math.abs(-ox * uz + oz * ux);
+    // in our way, or heading at us
+    const toward = (Math.cos(f.heading) * -ox + Math.sin(f.heading) * -oz) / (d || 1);
+    if ((ahead > -0.4 && ahead < STAFF.yieldDistance + 1.2 && lateral < 1.7) || (d < 2.4 && toward > 0.3)) return f.id;
+  }
+  return null;
+}
+
+function walk(ctx: SimContext, m: StaffMember): boolean {
+  const { s, dt } = ctx;
+  if (!m.path.length) {
+    m.speed = 0;
+    return true;
+  }
+  const target = m.path[0]!;
+  const dx = target.x - m.x;
+  const dz = target.z - m.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 0.05) {
+    m.path.shift();
+    return !m.path.length;
+  }
+  const yieldTo = m.blockedFor < STAFF.giveWayAfter ? trafficAhead(s, m, dx, dz) : null;
+  if (yieldTo) {
+    m.yieldTo = yieldTo;
+    m.speed = 0;
+    m.blockedFor += dt;
+    return false;
+  }
+  if (m.blockedFor >= STAFF.giveWayAfter) m.blockedFor = Math.max(0, m.blockedFor - dt * 0.5);
+  else m.blockedFor = 0;
+  m.yieldTo = null;
+  m.heading = approachAngle(m.heading, Math.atan2(dz, dx), STAFF.turnRate * dt);
+  m.speed = Math.min(STAFF.walkSpeed, m.speed + 3 * dt);
+  const step = Math.min(m.speed * dt, d);
+  m.x += (dx / d) * step;
+  m.z += (dz / d) * step;
+  m.stride += step;
+  m.indoor = insideBuilding(m);
+  if (step >= d - 1e-6) m.path.shift();
+  return !m.path.length;
+}
+
+/** Face something while standing. */
+function face(m: StaffMember, heading: number, dt: number): void {
+  m.heading = approachAngle(m.heading, heading, STAFF.turnRate * dt);
+}
+
+function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
+  const { s, L, dt } = ctx;
+  m.prevX = m.x;
+  m.prevZ = m.z;
+  m.prevHeading = m.heading;
+  switch (m.status) {
+    case 'offsite':
+      return;
+    case 'leaving':
+      if (walk(ctx, m)) {
+        m.status = 'offsite';
+        m.onSiteSince = NOT_ON_SITE;
+        m.post = null;
+        if (m.dismissed) delete s.staff[m.id];
+      }
+      return;
+    case 'alighting':
+      m.speed = 0;
+      if (s.time - m.timer >= STAFF.boardSeconds) {
+        const f = m.post?.kind === 'forklift' ? s.forklifts[m.post.id] : undefined;
+        if (f) {
+          const spot = boardingSpot(L, f);
+          place(m, { x: spot.x + Math.cos(f.heading) * 0.7, z: spot.z + Math.sin(f.heading) * 0.7 }, m.heading);
+        }
+        // the relief climbs aboard
+        const relief = f ? members(s).find((o) => o !== m && o.post?.kind === 'forklift' && o.post.id === f.id && o.status === 'waiting') : undefined;
+        if (relief) {
+          relief.status = 'boarding';
+          relief.timer = s.time;
+        }
+        sendHome(s, L, m);
+      }
+      return;
+    case 'boarding': {
+      m.speed = 0;
+      const f = m.post?.kind === 'forklift' ? s.forklifts[m.post.id] : undefined;
+      if (!f) {
+        m.status = 'idle';
+        m.post = null;
+        return;
+      }
+      face(m, Math.atan2(f.z - m.z, f.x - m.x), dt);
+      if (s.time - m.timer >= STAFF.boardSeconds) {
+        if (f.driverId && f.driverId !== m.id) {
+          m.status = 'waiting';
+          return;
+        }
+        seat(s, m, f);
+      }
+      return;
+    }
+    case 'working':
+    case 'handover': {
+      if (m.post?.kind === 'forklift') {
+        const f = s.forklifts[m.post.id];
+        if (!f || f.driverId !== m.id) {
+          m.status = 'idle';
+          m.post = null;
+          return;
+        }
+        m.x = f.x;
+        m.z = f.z;
+        m.heading = f.heading;
+        m.indoor = true;
+        m.speed = f.speed;
+        return;
+      }
+      if (m.path.length) {
+        walk(ctx, m);
+        return;
+      }
+      m.speed = 0;
+      if (m.post?.kind === 'dock') face(m, Math.PI / 2, dt);
+      else if (m.post?.kind === 'gate') face(m, m.post.slot === 0 ? Math.PI : Math.PI * 0.75, dt);
+      return;
+    }
+    case 'arriving':
+    case 'walking':
+    case 'idle':
+    case 'waiting': {
+      const post = m.post;
+      // follow a forklift that has moved since we set off
+      if (post?.kind === 'forklift' && s.tick % 15 === 7) {
+        const f = s.forklifts[post.id];
+        const spot = f ? meetingSpot(L, f) : null;
+        if (spot) {
+          const end = m.path[m.path.length - 1] ?? { x: m.x, z: m.z };
+          if (dist(end, spot) > 1.0) goTo(s, L, m, post, 'walking');
+        }
+      }
+      const done = walk(ctx, m);
+      if (!done) return;
+      m.speed = 0;
+      if (!post) {
+        if (m.status === 'arriving') m.status = 'idle';
+        return;
+      }
+      if (post.kind === 'break') {
+        if (m.status === 'arriving' || m.status === 'walking') m.status = 'idle';
+        face(m, Math.atan2(BREAK_TABLE.z - m.z, (m.x < BREAK_TABLE.x - 1 ? BREAK_TABLE.x - 0.6 : m.x > BREAK_TABLE.x + 1 ? BREAK_TABLE.x + 0.6 : m.x) - m.x + 1e-3), dt);
+        return;
+      }
+      if (post.kind === 'dock' || post.kind === 'gate') {
+        m.status = 'working';
+        m.timer = s.time;
+        return;
+      }
+      // beside the forklift
+      const f = s.forklifts[post.id];
+      if (!f) {
+        m.post = null;
+        m.status = 'idle';
+        return;
+      }
+      const meet = meetingSpot(L, f);
+      if (!meet || dist(m, meet) > 1.2) return; // still out working, or it moved: the re-route above catches up
+      face(m, Math.atan2(f.z - m.z, f.x - m.x), dt);
+      const driver = driverOf(s, f);
+      if (!driver) {
+        if (freeForHandover(f) || f.steps[f.stepIndex]?.op === 'charge' || !f.steps.length) {
+          m.status = 'boarding';
+          m.timer = s.time;
+        } else m.status = 'waiting';
+        return;
+      }
+      m.status = 'waiting';
+      // the outgoing driver hands over once the forklift is free and their shift is over
+      if (driver.shift !== cur && freeForHandover(f) && (driver.status === 'working' || driver.status === 'handover')) alight(s, driver, f);
+      return;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Wages
+// ---------------------------------------------------------------------------
+
+function payWages(ctx: SimContext): void {
+  const { s, dt } = ctx;
+  const st = s.staffing;
+  const day = dayOf(s.time);
+  if (day !== st.wageDay) {
+    st.wageDay = day;
+    st.wagesToday = 0;
+  }
+  let rate = 0;
+  for (const m of members(s)) if (m.status !== 'offsite') rate += wageRate(m.role, m.shift);
+  const amount = (rate / GAME_HOUR) * dt;
+  st.wageAccumulator += amount;
+  st.wagesToday += amount;
+  st.wagesTotal += amount;
+  if (st.wageAccumulator >= 25) {
+    const due = Math.floor(st.wageAccumulator);
+    st.wageAccumulator -= due;
+    const e = s.economy;
+    e.cash -= due;
+    e.costsToday += due;
+    e.costsTotal += due;
+    const last = e.ledger[e.ledger.length - 1];
+    if (last && last.kind === 'cost' && last.label === 'Wages' && s.time - last.t < 60) {
+      last.amount -= due;
+      last.t = s.time;
+    } else addLedger(ctx, 'cost', -due, 'Wages');
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+export function staffSystem(ctx: SimContext): void {
+  const { s, L } = ctx;
+  if (!s.staff || !s.staffing) return;
+  const cur = shiftAt(s.time);
+  if (s.tick % 15 === 0) {
+    syncRoster(s);
+    // call the crews that are due
+    for (const m of members(s)) if (m.status === 'offsite' && due(s, m)) arrive(s, L, m);
+    assignPosts(ctx, cur);
+    releaseOutgoing(ctx, cur);
+  }
+  for (const m of members(s)) step(ctx, m, cur);
+  payWages(ctx);
+  // keep each forklift's operator name in step with who is aboard
+  if (s.tick % 30 === 0) {
+    for (const f of Object.values(s.forklifts)) {
+      const d = driverOf(s, f);
+      f.operator = d && (d.status === 'working' || d.status === 'handover') ? d.name : 'No operator';
+      if (f.driverId && !d) f.driverId = null;
+    }
+  }
+}
+
+/** One line on what someone is doing right now. */
+export function staffActivity(s: GameState, m: StaffMember): string {
+  const where = (p: StaffPost | null): string => {
+    if (!p) return '';
+    if (p.kind === 'forklift') return p.id;
+    if (p.kind === 'dock') return `Dock ${p.id.slice(1)}`;
+    if (p.kind === 'gate') return p.slot === 0 ? 'the gate booth' : 'the entry barrier';
+    return 'the break area';
+  };
+  switch (m.status) {
+    case 'offsite':
+      return `Off duty until the ${SHIFT_BY_ID[m.shift].label.toLowerCase()} shift`;
+    case 'arriving':
+      return m.role === 'clerk' ? 'Walking in from the car park to the gate' : 'Walking in from the car park';
+    case 'walking':
+      if (m.post?.kind === 'forklift') return `Walking to ${m.post.id} to take it over`;
+      if (m.post?.kind === 'break') return 'Walking to the break area';
+      return `Walking to ${where(m.post)}`;
+    case 'waiting': {
+      const f = m.post?.kind === 'forklift' ? s.forklifts[m.post.id] : undefined;
+      const d = f ? driverOf(s, f) : null;
+      return d ? `Waiting to take over ${f!.id} from ${d.name.split(' ')[0]}` : `Waiting for ${where(m.post)}`;
+    }
+    case 'boarding':
+      return `Climbing onto ${where(m.post)}`;
+    case 'alighting':
+      return `Handing ${where(m.post)} over`;
+    case 'handover': {
+      const f = m.post?.kind === 'forklift' ? s.forklifts[m.post.id] : undefined;
+      return f?.taskId ? `Finishing the job in hand on ${f.id} before handing over` : `Parking ${f?.id ?? 'the forklift'} to hand it over`;
+    }
+    case 'working': {
+      if (m.post?.kind === 'forklift') {
+        const f = s.forklifts[m.post.id];
+        if (!f) return 'Driving';
+        if (f.chargerId && f.steps[f.stepIndex]?.op === 'charge') return `Charging ${f.id}`;
+        return f.taskId ? `Driving ${f.id}` : `On ${f.id}, waiting for work`;
+      }
+      if (m.post?.kind === 'dock') {
+        const d = s.docks[m.post.id];
+        const t = d?.truckId ? s.trucks[d.truckId] : undefined;
+        return t ? `Checking pallets for ${t.id} at Dock ${m.post.id.slice(1)}` : `By the door at Dock ${m.post.id.slice(1)}`;
+      }
+      if (m.post?.kind === 'gate') return m.post.slot === 0 ? 'Checking trucks in and out at the gate booth' : 'Running the fast lane at the barrier';
+      return 'Working';
+    }
+    case 'idle':
+      return m.role === 'clerk' ? 'Waiting by the gate booth' : 'In the break area';
+    case 'leaving':
+      return 'Going home';
+  }
+}
+

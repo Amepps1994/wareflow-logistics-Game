@@ -98,6 +98,7 @@ function Attention() {
               className={s.alertMain}
               onClick={() => {
                 if (b.entity) selectAndFocus(b.entity);
+                else if (b.staff) useUiStore.getState().setRightTab('staff');
                 else if (b.upgrade) useUiStore.getState().setRightTab('upgrades');
               }}
             >
@@ -107,15 +108,15 @@ function Attention() {
                 <span>{b.detail}</span>
               </span>
             </button>
-            {b.upgrade ? (
+            {b.upgrade || b.staff ? (
               <button
                 type="button"
                 className={s.alertFix}
-                title="Open upgrades"
+                title={b.staff ? 'Open the Staff tab' : 'Open upgrades'}
                 onClick={() => {
                   const u = useUiStore.getState();
                   u.select(null);
-                  u.setRightTab('upgrades');
+                  u.setRightTab(b.staff ? 'staff' : 'upgrades');
                 }}
               >
                 Fix

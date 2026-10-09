@@ -47,7 +47,7 @@ export type CameraRequest =
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type CameraRequestInput = DistributiveOmit<CameraRequest, 'seq'>;
 
-export type RightTab = 'overview' | 'performance' | 'upgrades';
+export type RightTab = 'overview' | 'performance' | 'upgrades' | 'staff';
 export type FleetTab = 'docks' | 'forklifts' | 'trucks';
 export type Overlay = 'none' | 'search' | 'notifications' | 'settings' | 'help' | 'site' | 'profile';
 

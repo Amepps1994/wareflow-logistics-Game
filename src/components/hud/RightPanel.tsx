@@ -2,8 +2,9 @@ import type { EntityRef } from '../../types/game';
 import { useUiStore, type RightTab } from '../../stores/uiStore';
 import { useSim } from '../../hooks/useSim';
 import { UPGRADES, upgradeCost } from '../../game/config/upgrades';
+import { crewed } from '../../game/systems/staffSystem';
 import { cx, IconButton } from '../ui/primitives';
-import { IconChevronLeft, IconPanelRightClose, IconPanelRightOpen, IconLayoutDashboard, IconChartColumn, IconSparkles } from '../ui/icons';
+import { IconChevronLeft, IconPanelRightClose, IconPanelRightOpen, IconLayoutDashboard, IconChartColumn, IconSparkles, IconUsers } from '../ui/icons';
 import { OverviewPanel } from './panels/OverviewPanel';
 import { PerformancePanel } from './panels/PerformancePanel';
 import { UpgradesPanel } from './panels/UpgradesPanel';
@@ -12,6 +13,8 @@ import { ForkliftPanel } from './panels/ForkliftPanel';
 import { DockPanel } from './panels/DockPanel';
 import { PalletPanel, SlotPanel, StallPanel, ChargerPanel, GatePanel, ShipmentPanel } from './panels/MiscPanels';
 import { TractorPanel } from './panels/TractorPanel';
+import { StaffPanel } from './panels/StaffPanel';
+import { PersonPanel } from './panels/PersonPanel';
 import s from './RightPanel.module.css';
 
 const KIND_LABEL: Record<EntityRef['kind'], string> = {
@@ -27,6 +30,7 @@ const KIND_LABEL: Record<EntityRef['kind'], string> = {
   shipment: 'Shipment',
   site: 'Site',
   tractor: 'Yard tractor',
+  staff: 'Member of staff',
 };
 
 function Detail({ sel }: { sel: EntityRef }) {
@@ -47,6 +51,8 @@ function Detail({ sel }: { sel: EntityRef }) {
       return <ChargerPanel id={sel.id} />;
     case 'tractor':
       return <TractorPanel />;
+    case 'staff':
+      return <PersonPanel id={sel.id} />;
     case 'gate':
       return <GatePanel />;
     case 'shipment':
@@ -63,11 +69,13 @@ export function RightPanel() {
   const setTab = useUiStore((u) => u.setRightTab);
   const collapsed = useUiStore((u) => u.rightCollapsed);
   const affordable = useSim((st) => UPGRADES.filter((u) => (st.upgrades[u.id] ?? 0) < u.maxLevel && st.progress.level >= u.requiresLevel && st.economy.cash >= upgradeCost(u, st.upgrades[u.id] ?? 0)).length);
+  const staffIssues = useSim((st) => Object.values(st.forklifts).filter((f) => !crewed(st, f)).length);
 
   const tabs: { id: RightTab; label: string; icon: typeof IconSparkles; badge?: number }[] = [
     { id: 'overview', label: 'Overview', icon: IconLayoutDashboard },
     { id: 'performance', label: 'Performance', icon: IconChartColumn },
     { id: 'upgrades', label: 'Upgrades', icon: IconSparkles, badge: affordable },
+    { id: 'staff', label: 'Staff', icon: IconUsers, badge: staffIssues },
   ];
 
   if (collapsed) {
@@ -98,7 +106,7 @@ export function RightPanel() {
       {sel ? (
         <div className={s.bar}>
           <button type="button" className={s.back} onClick={() => useUiStore.getState().select(null)}>
-            <IconChevronLeft size={15} /> {tab === 'overview' ? 'Overview' : tab === 'performance' ? 'Performance' : 'Upgrades'}
+            <IconChevronLeft size={15} /> {tab === 'overview' ? 'Overview' : tab === 'performance' ? 'Performance' : tab === 'upgrades' ? 'Upgrades' : 'Staff'}
           </button>
           <span className={s.kind}>{KIND_LABEL[sel.kind]}</span>
           <IconButton icon={IconPanelRightClose} label="Collapse panel" size="sm" onClick={() => useUiStore.getState().setRightCollapsed(true)} />
@@ -118,7 +126,7 @@ export function RightPanel() {
         </div>
       )}
       <div className={s.body} key={sel ? `${sel.kind}:${sel.id}` : tab}>
-        {sel ? <Detail sel={sel} /> : tab === 'overview' ? <OverviewPanel /> : tab === 'performance' ? <PerformancePanel /> : <UpgradesPanel />}
+        {sel ? <Detail sel={sel} /> : tab === 'overview' ? <OverviewPanel /> : tab === 'performance' ? <PerformancePanel /> : tab === 'upgrades' ? <UpgradesPanel /> : <StaffPanel />}
       </div>
     </aside>
   );

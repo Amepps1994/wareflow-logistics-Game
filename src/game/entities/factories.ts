@@ -271,6 +271,7 @@ export function createForklift(s: GameState, index: number, x: number, z: number
     manual: false,
     parkedAt: null,
     parked: 0,
+    driverId: null,
     idleSince: 0,
   };
   s.forklifts[id] = f;

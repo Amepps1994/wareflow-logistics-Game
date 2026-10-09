@@ -65,7 +65,8 @@ export function PerformancePanel() {
         </div>
         <div className={s.kvs}>
           <Row label="Revenue" value={<span className={s.pos}>{fmtMoney(p.revenueToday, { sign: true })}</span>} />
-          <Row label="Operating costs" value={<span className={s.neg}>{fmtMoney(-p.costsToday)}</span>} />
+          <Row label="Staff wages" value={<span className={s.neg}>{fmtMoney(-p.wagesToday)}</span>} />
+          <Row label="Facility, equipment & energy" value={<span className={s.neg}>{fmtMoney(-(p.costsToday - p.wagesToday))}</span>} />
           <Row label="Penalties & fees" value={<span className={p.penaltiesToday ? s.neg : undefined}>{fmtMoney(-p.penaltiesToday)}</span>} />
           <Row label={<b>Net today</b>} value={<b className={net >= 0 ? s.pos : s.neg}>{fmtMoney(net, { sign: true })}</b>} />
         </div>

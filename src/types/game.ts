@@ -241,7 +241,9 @@ export type ForkliftStep =
   | { op: 'scan'; seconds: number }
   /** Manual control: wait with a pallet on the forks for the player's next order. */
   | { op: 'hold'; until: number }
-  | { op: 'finish' };
+  | { op: 'finish' }
+  /** At a truck door: the operator checks and signs for the pallet unless a dock checker is there. */
+  | { op: 'paperwork'; dockId: string };
 
 export interface Forklift {
   id: string;
@@ -294,6 +296,8 @@ export interface Forklift {
   parked: number;
   /** Sim time it became idle (for parking). */
   idleSince: number;
+  /** Staff member aboard and driving it; a forklift without one stays parked. */
+  driverId: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -640,7 +644,9 @@ export type EntityKind =
   | 'shipment'
   | 'site'
   /** YT-1, the yard tractor (upgrade). */
-  | 'tractor';
+  | 'tractor'
+  /** A member of staff (operator, dock checker, gate clerk). */
+  | 'staff';
 
 export interface GameState {
   schema: number;
@@ -691,6 +697,10 @@ export interface GameState {
   slotting: SlottingState;
   /** The yard tractor, once bought. */
   yard: YardState;
+  /** Everyone on this site's payroll by id (ST-001…), on duty or at home. */
+  staff: Record<string, StaffMember>;
+  /** Shift roster and wage bookkeeping. */
+  staffing: Staffing;
 }
 
 // ---------------------------------------------------------------------------
@@ -825,3 +835,84 @@ export type SoundId =
   | 'success'
   | 'warning'
   | 'cash';
+
+// ---------------------------------------------------------------------------
+// Staff & shifts
+// ---------------------------------------------------------------------------
+
+/** Forklift operator (orange vest), dock checker (lime) or gate clerk (blue). */
+export type StaffRole = 'operator' | 'checker' | 'clerk';
+
+/** Day 06–14, evening 14–22, night 22–06. */
+export type ShiftId = 'day' | 'evening' | 'night';
+
+export type StaffStatus =
+  | 'offsite' // at home, off the clock
+  | 'arriving' // walking in from the car park
+  | 'walking' // on site, walking to a post
+  | 'waiting' // beside a forklift, waiting to take it over
+  | 'boarding' // climbing onto a forklift
+  | 'working' // at the post: driving, checking at a dock door, at the gate booth
+  | 'idle' // on site with nothing to do right now (break area)
+  | 'handover' // operator finishing the job in hand before handing the forklift over
+  | 'alighting' // climbing off a forklift at the end of a shift
+  | 'leaving'; // walking out to the car park
+
+/** Where a member of staff is heading or working. */
+export type StaffPost =
+  | { kind: 'forklift'; id: string }
+  | { kind: 'dock'; id: string }
+  | { kind: 'gate'; slot: number }
+  | { kind: 'break'; slot: number };
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  role: StaffRole;
+  shift: ShiftId;
+  status: StaffStatus;
+  x: number;
+  z: number;
+  heading: number;
+  prevX: number;
+  prevZ: number;
+  prevHeading: number;
+  /** Waypoints still ahead on the current walk (empty when standing). */
+  path: Vec2[];
+  /** Walking speed right now (0 while standing). */
+  speed: number;
+  /** Metres walked (drives the walk animation). */
+  stride: number;
+  post: StaffPost | null;
+  /** Inside the warehouse. */
+  indoor: boolean;
+  /** Start of the current timed beat (boarding, alighting). */
+  timer: number;
+  /** Vehicle they stopped for, while it passes. */
+  yieldTo: string | null;
+  /** Sim seconds stopped for traffic (they step through after a while). */
+  blockedFor: number;
+  /** Sim time they arrived on site for this visit, or -1 when at home. */
+  onSiteSince: number;
+  /** Taken off the roster: goes home at the end of this visit and is then removed. */
+  dismissed: boolean;
+}
+
+export interface StaffRoster {
+  /** Crew every forklift on every shift (operator counts follow the fleet). */
+  autoCrew: boolean;
+  /** People per shift and role (operator counts apply while autoCrew is off). */
+  counts: Record<ShiftId, Record<StaffRole, number>>;
+}
+
+export interface Staffing {
+  roster: StaffRoster;
+  /** Last staff number handed out (ST-001…). */
+  seq: number;
+  wagesToday: number;
+  wagesTotal: number;
+  /** Wages accrued but not booked on the ledger yet. */
+  wageAccumulator: number;
+  /** Day number `wagesToday` belongs to. */
+  wageDay: number;
+}

@@ -16,6 +16,7 @@ import { isSiteId } from '../config/sites';
 import { NOT_SET } from '../../utils/format';
 import type { Network } from '../simulation/Network';
 import { ensureTractor } from '../systems/yardSystem';
+import { crewAtPosts, emptyStaffing } from '../systems/staffSystem';
 
 export interface UiSettings {
   labels: 'smart' | 'all' | 'off';
@@ -166,9 +167,19 @@ function normalise(state: GameState): GameState {
   out.gate = { ...fresh.gate, ...state.gate };
   out.slotting = { ...fresh.slotting, ...state.slotting };
   out.yard = { ...fresh.yard, ...state.yard };
+  out.staffing = { ...fresh.staffing, ...state.staffing };
+  out.staffing.roster = { ...fresh.staffing.roster, ...state.staffing?.roster };
+  out.staffing.roster.counts = { ...fresh.staffing.roster.counts, ...state.staffing?.roster?.counts };
+  out.staff = state.staff ?? {};
+  for (const f of Object.values(out.forklifts)) f.driverId ??= null;
   out.schema = SAVE.version;
-  syncLayoutState(out);
+  const L = syncLayoutState(out);
   ensureTractor(out); // a save from before the tractor existed, with the upgrade bought
+  // a save from before staff existed: a checker for every door, and the shift on the clock is already at work
+  if (!state.staff) {
+    out.staffing = emptyStaffing(L.docks.length);
+    crewAtPosts(out, L);
+  }
   return out;
 }
 

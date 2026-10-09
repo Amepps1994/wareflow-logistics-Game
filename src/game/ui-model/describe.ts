@@ -295,6 +295,8 @@ export function entityLabel(s: GameState, ref: EntityRef): string {
       return `Charger ${ref.id}`;
     case 'tractor':
       return `Yard tractor ${ref.id}`;
+    case 'staff':
+      return s.staff?.[ref.id]?.name ?? ref.id;
     case 'warehouse':
       return s.siteName;
     case 'gate':
@@ -352,6 +354,11 @@ export function entityWorldPos(s: GameState, L: SiteLayout, ref: EntityRef): { x
       if (!y) return null;
       return { x: (y.pts[0]!.x + y.pts[1]!.x) / 2, y: 0, z: (y.pts[0]!.z + y.pts[1]!.z) / 2 };
     }
+    case 'staff': {
+      const m = s.staff?.[ref.id];
+      if (!m || m.status === 'offsite') return null;
+      return { x: m.x, y: m.indoor ? FLOOR_Y : 0, z: m.z };
+    }
     case 'warehouse':
       return { x: (BUILDING.x0 + BUILDING.x1) / 2, y: 0, z: (BUILDING.z0 + BUILDING.z1) / 2 };
     case 'gate':
@@ -370,6 +377,7 @@ export function entityWorldPos(s: GameState, L: SiteLayout, ref: EntityRef): { x
 export function isInterior(s: GameState, L: SiteLayout, ref: EntityRef | null): boolean {
   if (!ref) return false;
   if (ref.kind === 'forklift' || ref.kind === 'slot' || ref.kind === 'charger') return true;
+  if (ref.kind === 'staff') return !!s.staff?.[ref.id]?.indoor;
   if (ref.kind === 'pallet') {
     const p = s.pallets[ref.id];
     return !!p && (p.loc.kind === 'slot' || p.loc.kind === 'forklift');

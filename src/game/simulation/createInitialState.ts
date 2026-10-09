@@ -19,6 +19,7 @@ import { makeMotion, setTruckStatus } from '../systems/truckSystem';
 import { startTask } from '../systems/taskSystem';
 import { refreshActiveSkus, TUTORIAL_TRUCK } from '../systems/progressionSystem';
 import { emptySlotting } from '../systems/slottingSystem';
+import { crewAtPosts, emptyStaffing } from '../systems/staffSystem';
 import { nextRandom } from './rng';
 import { product } from '../../data/products';
 import { computeInventory, slotAccepts, spend } from './helpers';
@@ -107,6 +108,8 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
     lastQueueAlert: -1000,
     slotting: emptySlotting(),
     yard: { tractor: null },
+    staff: {},
+    staffing: emptyStaffing(),
   };
 }
 
@@ -465,6 +468,8 @@ export function createInitialState(opts: NewGameOptions): GameState {
     entity: null,
     read: false,
   });
+  // the day shift's crew at their posts: FL-01 and FL-02 keep their operators
+  crewAtPosts(s, L, true);
   return s;
 }
 
@@ -538,5 +543,8 @@ export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
     entity: null,
     read: false,
   });
+  // a dock checker for every door; the crew of the shift on the clock is already at work
+  s.staffing = emptyStaffing(L.docks.length);
+  crewAtPosts(s, L);
   return s;
 }

@@ -78,6 +78,11 @@
   color: var(--ink-900);
 }
 
+/* four tabs share 352 px: labels only */
+.tabs .tab svg {
+  display: none;
+}
+
 .tabOn {
   background: var(--paper);
   color: var(--ink-900);

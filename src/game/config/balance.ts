@@ -66,9 +66,9 @@ export const ECONOMY = {
   rushMult: 1.9,
   latePenaltyShare: 0.45,
   onTimeBonusShare: 0.12,
-  /** Operating costs in dollars per game hour. */
-  forkliftPerHour: 42,
-  facilityPerHour: 95,
+  /** Operating costs in dollars per game hour (staff wages are separate: config/staff.ts). */
+  forkliftPerHour: 14,
+  facilityPerHour: 27,
   energyPerPercent: 0.85,
   /** Free dwell time for a truck on site (game minutes) before detention fees. */
   detentionFreeMinutes: 50,

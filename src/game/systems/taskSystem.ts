@@ -17,6 +17,7 @@ import { findPath, isLockedZone, nearestNode, nodesToPolyline } from '../pathfin
 import type { SimContext } from '../simulation/context';
 import { findStageSlot, isDockedStatus, slotFree } from '../simulation/helpers';
 import { chooseStorageSlot, noteTripStart } from './slottingSystem';
+import { canWork } from './staffSystem';
 
 // ---------------------------------------------------------------------------
 // Priorities
@@ -70,6 +71,8 @@ export function effectivePriority(ctx: SimContext, task: Task): number {
 
 export function forkliftAvailable(s: GameState, f: Forklift): boolean {
   if (f.brokenUntil > s.time || f.taskId || f.manual) return false;
+  // nobody aboard (or the driver's shift is over): it takes no new work
+  if (!canWork(s, f)) return false;
   if (f.battery <= FORKLIFT.criticalBattery) return false;
   // charging forklifts stay put unless nearly full
   if (f.chargerId && f.battery < Math.min(f.chargeTarget || FORKLIFT.chargeTarget, 90)) return false;
@@ -275,6 +278,8 @@ interface WorkPoint {
   heading: number;
   advance: number;
   fork: number;
+  /** At a truck door: the pallet is checked and signed for here. */
+  dockId?: string;
 }
 
 function workPointFrom(ctx: SimContext, task: Task): WorkPoint | null {
@@ -284,7 +289,7 @@ function workPointFrom(ctx: SimContext, task: Task): WorkPoint | null {
     if (!t?.assignedDock) return null;
     const dock = L.docks.find((d) => d.id === t.assignedDock);
     if (!dock) return null;
-    return { node: dock.doorNode, heading: HEADINGS.south, advance: INTERIOR.truckPalletZ - FORKLIFT.reach - INTERIOR.doorNodeZ, fork: 0.08 };
+    return { node: dock.doorNode, heading: HEADINGS.south, advance: INTERIOR.truckPalletZ - FORKLIFT.reach - INTERIOR.doorNodeZ, fork: 0.08, dockId: dock.id };
   }
   if (task.from.kind === 'slot') {
     const def = L.slots[task.from.slotId];
@@ -306,7 +311,7 @@ function workPointTo(ctx: SimContext, task: Task): WorkPoint | null {
     if (!t?.assignedDock) return null;
     const dock = L.docks.find((d) => d.id === t.assignedDock);
     if (!dock) return null;
-    return { node: dock.doorNode, heading: HEADINGS.south, advance: INTERIOR.truckPalletZ - FORKLIFT.reach - INTERIOR.doorNodeZ, fork: 0.1 };
+    return { node: dock.doorNode, heading: HEADINGS.south, advance: INTERIOR.truckPalletZ - FORKLIFT.reach - INTERIOR.doorNodeZ, fork: 0.1, dockId: dock.id };
   }
   return null;
 }
@@ -394,6 +399,8 @@ function workSteps(wp: WorkPoint, action: 'pick' | 'drop' | 'scan'): ForkliftSte
   else out.push({ op: action });
   if (action === 'pick') out.push({ op: 'fork', height: wp.fork + 0.12 });
   if (Math.abs(wp.advance) > 0.02) out.push({ op: 'advance', dist: -wp.advance });
+  // at a truck door the pallet is signed for (quick with a dock checker there)
+  if (wp.dockId && action !== 'scan') out.push({ op: 'paperwork', dockId: wp.dockId });
   out.push({ op: 'fork', height: FORKLIFT.travelForkHeight });
   return out;
 }

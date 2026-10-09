@@ -1,0 +1,210 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { harness, quiet, type Harness } from './harness';
+import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { STAFF, nextShiftChange, shiftAt, wageRate } from '../src/game/config/staff';
+import { canWork, checkerAt, clerksAtGate, crewed, driverOf, gateFactor, members, shiftWagePerHour } from '../src/game/systems/staffSystem';
+import { makeSaveFile, restoreSave, DEFAULT_SETTINGS } from '../src/game/save/saveSystem';
+import { Network } from '../src/game/simulation/Network';
+import { Simulation } from '../src/game/simulation/Simulation';
+import { clockString } from '../src/utils/format';
+import type { GameState } from '../src/types/game';
+
+const HOUR = 60 * SIM_SECONDS_PER_GAME_MINUTE;
+/** Sim time of a clock time on day 1 (a new game starts at 08:00). */
+const at = (h: number, m = 0) => (h - 8) * HOUR + m * SIM_SECONDS_PER_GAME_MINUTE;
+
+function onSite(s: GameState) {
+  return members(s).filter((m) => m.status !== 'offsite');
+}
+
+/** No two people aboard one forklift, and every driver is the one on the forklift. */
+function oneDriverEach(s: GameState): string | null {
+  const aboard = new Map<string, string>();
+  for (const m of members(s)) {
+    if (m.post?.kind !== 'forklift' || (m.status !== 'working' && m.status !== 'handover')) continue;
+    if (aboard.has(m.post.id)) return `${m.post.id}: ${aboard.get(m.post.id)} and ${m.id}`;
+    aboard.set(m.post.id, m.id);
+    if (s.forklifts[m.post.id]?.driverId !== m.id) return `${m.id} thinks they drive ${m.post.id}`;
+  }
+  return null;
+}
+
+test('shifts run 06–14, 14–22 and 22–06 with evening and night premiums', () => {
+  assert.equal(shiftAt(at(6)), 'day');
+  assert.equal(shiftAt(at(13, 59)), 'day');
+  assert.equal(shiftAt(at(14)), 'evening');
+  assert.equal(shiftAt(at(21, 59)), 'evening');
+  assert.equal(shiftAt(at(22)), 'night');
+  assert.equal(shiftAt(at(29, 59)), 'night'); // 05:59 next day
+  assert.deepEqual(nextShiftChange(at(8)), { shift: 'evening', at: at(14) });
+  assert.equal(wageRate('operator', 'evening'), wageRate('operator', 'day') * 1.1);
+  assert.equal(wageRate('clerk', 'night'), wageRate('clerk', 'day') * 1.3);
+});
+
+test('a new game starts with the day crew at work', () => {
+  const h = harness();
+  const s = h.s;
+  assert.equal(driverOf(s, s.forklifts['FL-01']!)?.name, 'Dana Brooks');
+  assert.equal(driverOf(s, s.forklifts['FL-02']!)?.name, 'Leo Park');
+  assert.ok(crewed(s, s.forklifts['FL-01']!) && crewed(s, s.forklifts['FL-02']!));
+  assert.equal(clerksAtGate(s), 1);
+  assert.ok(checkerAt(s, 'D1'), 'a checker stands at Dock 1, where a truck is loading');
+  const here = onSite(s);
+  assert.ok(here.every((m) => m.shift === 'day'));
+  assert.equal(here.length, 2 + 3 + 1, 'two operators, a checker for each of the three doors, one clerk');
+  assert.equal(members(s).length, 3 * 6, 'three crews on the payroll');
+});
+
+test('a forklift with nobody aboard takes no work and stays parked', () => {
+  const h = harness();
+  const s = h.s;
+  assert.ok(h.cmd.setAutoCrew(false).ok);
+  assert.ok(h.cmd.setStaffCount('day', 'operator', 1).ok);
+  const f2 = s.forklifts['FL-02']!;
+  // Leo finishes the job in hand, parks and goes home
+  assert.ok(h.run(240, () => !crewed(s, f2)), 'FL-02 lost its operator');
+  assert.equal(f2.operator, 'No operator');
+  h.run(3);
+  const x = f2.x;
+  const z = f2.z;
+  let jobs = 0;
+  h.run(300, () => {
+    if (f2.taskId) jobs++;
+    return false;
+  });
+  assert.equal(jobs, 0, 'no jobs for an uncrewed forklift');
+  assert.ok(Math.abs(f2.x - x) < 0.01 && Math.abs(f2.z - z) < 0.01, 'it did not move');
+  assert.ok(!canWork(s, f2));
+  assert.equal(h.cmd.forkliftCharge('FL-02').ok, false, 'orders need an operator');
+  // FL-01 carries on
+  assert.ok(crewed(s, s.forklifts['FL-01']!));
+});
+
+/** Seconds from the first truck reversing onto a dock until it is unloaded. */
+function unloadTime(h: Harness): number {
+  quiet(h.s);
+  let id = '';
+  let start = 0;
+  h.run(900, () => {
+    const t = id ? h.s.trucks[id] : Object.values(h.s.trucks).find((x) => x.direction === 'inbound' && (x.status === 'unloading' || x.status === 'docking'));
+    if (!t) return false;
+    if (!id) {
+      id = t.id;
+      start = h.s.time;
+    }
+    return t.cargo.length === 0;
+  });
+  assert.ok(id, 'a truck unloaded');
+  return h.s.time - start;
+}
+
+test('without a dock checker each pallet at the door takes about 50 game seconds longer', () => {
+  const withChecker = unloadTime(harness());
+  const h = harness();
+  h.cmd.setStaffCount('day', 'checker', 0);
+  h.run(1);
+  const without = unloadTime(h);
+  const pallets = 6;
+  assert.ok(without - withChecker > pallets * STAFF.paperworkSeconds * 0.6, `unloading took ${without.toFixed(0)}s without a checker, ${withChecker.toFixed(0)}s with one`);
+});
+
+test('gate clerks set the check-in speed: kiosk, one clerk, fast lane', () => {
+  const h = harness();
+  const s = h.s;
+  assert.equal(gateFactor(s), 1);
+  h.cmd.setStaffCount('day', 'clerk', 0);
+  h.run(1);
+  assert.equal(clerksAtGate(s), 0);
+  assert.equal(gateFactor(s), STAFF.gateNoClerk);
+  h.cmd.setStaffCount('day', 'clerk', 2);
+  assert.ok(h.run(240, () => clerksAtGate(s) === 2), 'two clerks walked in to the gate');
+  assert.equal(gateFactor(s), STAFF.gateTwoClerks);
+});
+
+test('at the shift change the evening crew takes over the forklifts without a gap in the work', () => {
+  const h = harness();
+  const s = h.s;
+  h.run(at(13, 30));
+  const dayDrivers = Object.values(s.forklifts).map((f) => f.driverId);
+  let problem: string | null = null;
+  let leftEarly = false;
+  h.run(at(14, 40) - s.time, () => {
+    problem ??= oneDriverEach(s);
+    for (const m of members(s)) {
+      // nobody from the day crew walks out of a forklift before its relief is beside it
+      if (m.shift === 'day' && m.role === 'operator' && m.status === 'leaving' && s.time < at(14)) leftEarly = true;
+    }
+    return false;
+  });
+  assert.equal(problem, null);
+  assert.ok(!leftEarly, 'nobody left before 14:00');
+  for (const f of Object.values(s.forklifts)) {
+    const d = driverOf(s, f);
+    assert.ok(d && d.shift === 'evening', `${f.id} is driven by the evening crew at ${clockString(s.time)}`);
+    assert.ok(!dayDrivers.includes(d.id));
+  }
+  assert.ok(onSite(s).every((m) => m.shift === 'evening' || m.status === 'leaving'), 'the day crew has gone home');
+  const moves = Object.values(s.forklifts).reduce((a, f) => a + f.movesToday, 0);
+  h.run(HOUR);
+  assert.ok(Object.values(s.forklifts).reduce((a, f) => a + f.movesToday, 0) > moves, 'work goes on');
+});
+
+test('wages are paid by the hour for the people on site', () => {
+  const h = harness();
+  const s = h.s;
+  quiet(s);
+  h.run(HOUR / 2);
+  const before = s.staffing.wagesToday;
+  h.run(HOUR);
+  const paid = s.staffing.wagesToday - before;
+  const expected = onSite(s).reduce((a, m) => a + wageRate(m.role, m.shift), 0);
+  assert.ok(Math.abs(paid - expected) < 1, `paid $${paid.toFixed(2)}, expected $${expected}`);
+  assert.equal(expected, shiftWagePerHour(s, 'day'), 'only the day crew is paid at 09:00');
+  assert.ok(s.economy.ledger.some((e) => e.label === 'Wages'));
+});
+
+test('buying a forklift brings an operator in to drive it', () => {
+  const h = harness();
+  const s = h.s;
+  s.economy.cash += 50000;
+  s.progress.level = 5;
+  const r = h.cmd.purchaseUpgrade('buyForklift');
+  assert.ok(r.ok, r.message);
+  const f3 = s.forklifts['FL-03']!;
+  assert.ok(!crewed(s, f3));
+  // the new operator walks in from the car park (about ten game minutes) and climbs aboard
+  assert.ok(h.run(15 * SIM_SECONDS_PER_GAME_MINUTE, () => crewed(s, f3)), 'an operator walked in and climbed aboard within a quarter of an hour');
+  assert.equal(driverOf(s, f3)?.shift, 'day');
+});
+
+test('a save from before staff existed gets the crew of the shift on duty', () => {
+  const h = harness();
+  h.run(20);
+  const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))) as { state: Record<string, unknown> & { forklifts: Record<string, Record<string, unknown>> } };
+  delete file.state.staff;
+  delete file.state.staffing;
+  for (const f of Object.values(file.state.forklifts)) delete f.driverId;
+  const s = restoreSave(file)!.state;
+  for (const f of Object.values(s.forklifts)) assert.ok(crewed(s, f), `${f.id} crewed`);
+  assert.equal(clerksAtGate(s), 1);
+  assert.equal(s.staffing.roster.counts.night.checker, 3);
+  // and it plays on
+  const sim = new Simulation(s);
+  for (let i = 0; i < 30 * 60; i++) sim.tick();
+  assert.ok(Object.values(sim.state.forklifts).every((f) => crewed(sim.state, f)));
+});
+
+test('a newly opened site starts with its crew at work', () => {
+  const h = harness();
+  const s = h.s;
+  s.progress.level = 2;
+  s.economy.cash = 100000;
+  const net = new Network([s]);
+  const r = net.openSite('riverside');
+  assert.ok(r.ok, r.message);
+  const rs = net.sites.get('riverside')!.state;
+  assert.ok(Object.values(rs.forklifts).every((f) => crewed(rs, f)));
+  assert.equal(clerksAtGate(rs), 1);
+  assert.equal(rs.staffing.roster.counts.day.checker, Object.keys(rs.docks).length, 'a checker for each of its doors');
+});

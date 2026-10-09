@@ -19,6 +19,7 @@ import { isOnSite, notify, specOf } from '../simulation/helpers';
 import { clamp, cumulative, dist, lerp, norm, sampleAt, segSegDist, smoothstep, sub, turnAhead } from '../../utils/math';
 import { NOT_SET, isSet } from '../../utils/format';
 import { TRACTOR, tractorAssisting, tractorBody } from './yardSystem';
+import { gateFactor } from './staffSystem';
 
 export function setTruckStatus(t: Truck, status: TruckStatus, now: number): void {
   if (t.status !== status) {
@@ -228,7 +229,7 @@ function idleLogic(ctx: SimContext, t: Truck): void {
     case 'waitingAtGate': {
       if (!t.checkedIn) {
         t.note = 'Checking in at the gate';
-        if (s.time - t.statusSince >= TRUCK.checkInTime * mods.checkIn) {
+        if (s.time - t.statusSince >= TRUCK.checkInTime * mods.checkIn * gateFactor(s)) {
           t.checkedIn = true;
           t.gateInAt = s.time;
           t.timer = s.time;
@@ -275,7 +276,7 @@ function idleLogic(ctx: SimContext, t: Truck): void {
     }
     case 'leaving': {
       // stopped at the exit barrier for check-out
-      if (s.time - t.timer >= TRUCK.exitCheckTime) leaveSite(ctx, t);
+      if (s.time - t.timer >= TRUCK.exitCheckTime * gateFactor(s)) leaveSite(ctx, t);
       return;
     }
     default:
@@ -579,7 +580,7 @@ function updateBarriers(ctx: SimContext, live: Truck[]): void {
     if (t.status === 'leaving' || t.status === 'inTransit') {
       const tail = t.pts[t.pts.length - 1]!;
       const near = (p: Vec2) => Math.abs(p.x - LANES.spine.south) < 3 && Math.abs(p.z - LANES.gateZ) < 9;
-      if ((near(f) || near(tail)) && (t.motion?.onArrive === 'despawn' || s.time - t.timer > TRUCK.exitCheckTime * 0.5)) exit = true;
+      if ((near(f) || near(tail)) && (t.motion?.onArrive === 'despawn' || s.time - t.timer > TRUCK.exitCheckTime * gateFactor(s) * 0.5)) exit = true;
     }
   }
   const rate = dt * 1.8;

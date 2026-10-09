@@ -68,6 +68,22 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   // stop lines at the gate
   g.line(LANES.spine.x + 0.3, LANES.gateZ + 0.5, LANES.spine.x + 4.3, LANES.gateZ + 0.5, 0.4, 0.035, P.laneWhite);
   g.line(LANES.spine.x - 4.3, LANES.gateZ - 0.5, LANES.spine.x - 0.3, LANES.gateZ - 0.5, 0.4, 0.035, P.laneWhite);
+  // staff footpaths: car park → personnel door, and to the gate booth
+  {
+    const path = (ax: number, az: number, bx: number, bz: number) => {
+      const horiz = Math.abs(az - bz) < 1e-3;
+      const len = (horiz ? Math.abs(bx - ax) : Math.abs(bz - az)) + 1.4;
+      g.flat(horiz ? len : 1.4, horiz ? 1.4 : len, (ax + bx) / 2, 0.025, (az + bz) / 2, '#d3ecdb');
+      if (horiz) for (const o of [-0.7, 0.7]) g.line(ax, az + o, bx, bz + o, 0.08, 0.03, '#a3d4b4');
+      else for (const o of [-0.7, 0.7]) g.line(ax + o, az, bx + o, bz, 0.08, 0.03, '#a3d4b4');
+    };
+    const px = 31.6;
+    path(36.5, 27.4, px, 27.4);
+    path(px, 27.4, px, -16.6);
+    path(px, -16.6, BUILDING.x1 + 0.6, -16.6);
+    path(36.5, 27.4, 36.5, LANES.gateZ - 4.4);
+    path(36.5, LANES.gateZ - 4.4, px, LANES.gateZ - 4.4);
+  }
   // dock guide lines on the apron
   for (let i = 0; i <= DOCK_XS.length; i++) {
     const x = i < DOCK_XS.length ? DOCK_XS[i]! - 4 : DOCK_XS[DOCK_XS.length - 1]! + 4;

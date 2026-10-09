@@ -268,3 +268,8 @@
     display: none;
   }
 }
+
+.noCrew {
+  color: var(--amber-700) !important;
+  font-weight: 700;
+}

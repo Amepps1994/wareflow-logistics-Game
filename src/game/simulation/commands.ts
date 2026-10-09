@@ -4,7 +4,7 @@
  * Commands mutate the simulation state directly; the store then bumps its
  * version so the HUD refreshes.
  */
-import type { DockMode, Forklift, GameState, SlottingStrategy, TaskPolicy, UpgradeId } from '../../types/game';
+import type { DockMode, Forklift, GameState, ShiftId, SlottingStrategy, StaffRole, TaskPolicy, UpgradeId } from '../../types/game';
 import type { Simulation } from './Simulation';
 import { makeContext, type SimContext } from './context';
 import { TICK, ECONOMY, FORKLIFT } from '../config/balance';
@@ -34,6 +34,8 @@ import { nearestNode } from '../pathfinding/navGraph';
 import { product } from '../../data/products';
 import { refreshActiveSkus } from '../systems/progressionSystem';
 import { ensureTractor, returnTractor, sendTractorTo } from '../systems/yardSystem';
+import { crewed, syncRoster } from '../systems/staffSystem';
+import { ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF } from '../config/staff';
 
 export interface CommandResult {
   ok: boolean;
@@ -197,6 +199,7 @@ export function createCommands(sim: Simulation) {
 
   function readyForOrders(s: GameState, f: Forklift): string | null {
     if (f.brokenUntil > s.time) return `${f.id} is broken down.`;
+    if (!crewed(s, f)) return `${f.id} has no operator aboard. Crew it in the Staff tab.`;
     if (f.battery <= FORKLIFT.criticalBattery) return `${f.id}'s battery is flat; send it to charge.`;
     return null;
   }
@@ -354,6 +357,7 @@ export function createCommands(sim: Simulation) {
     if (!f) return fail('Not available.');
     if (f.brokenUntil > s.time) return fail(`${f.id} is broken down.`);
     if (f.chargerId && f.steps.some((x) => x.op === 'charge')) return ok(`${f.id} is already charging.`);
+    if (!crewed(s, f)) return fail(`${f.id} has no operator aboard. Crew it in the Staff tab.`);
     if (f.carried) return fail(`${f.id} is carrying a pallet; it will charge after this job.`);
     const cid = chargerId ?? freeCharger(c);
     if (!cid) return fail('All chargers are busy.');
@@ -408,6 +412,37 @@ export function createCommands(sim: Simulation) {
     if (s.yard.tractor.at === 'bay') return ok('YT-1 is already in its bay.');
     returnTractor(s);
     return ok('YT-1 returning to its bay');
+  }
+
+  // -------------------------------------------------------------------------
+  // Staff and shifts
+  // -------------------------------------------------------------------------
+
+  function setAutoCrew(on: boolean): CommandResult {
+    const s = S();
+    const r = s.staffing.roster;
+    if (r.autoCrew === on) return ok(on ? 'Every forklift is already crewed.' : 'Operator counts are already set by hand.');
+    if (!on) {
+      // start from what is crewed now
+      const n = Object.keys(s.forklifts).length;
+      for (const sh of SHIFT_IDS) r.counts[sh].operator = n;
+    }
+    r.autoCrew = on;
+    syncRoster(s);
+    return ok(on ? 'Every forklift crewed on every shift' : 'Set the operators per shift by hand');
+  }
+
+  function setStaffCount(shift: ShiftId, role: StaffRole, count: number): CommandResult {
+    const s = S();
+    const r = s.staffing.roster;
+    if (!SHIFT_IDS.includes(shift) || !ROLES.includes(role)) return fail('Unknown shift or role.');
+    if (role === 'operator' && r.autoCrew) return fail('Turn off "Crew every forklift" to set operators by hand.');
+    const max = role === 'operator' ? Object.keys(s.forklifts).length : role === 'checker' ? STAFF.maxCheckers : STAFF.maxClerks;
+    const n = Math.max(0, Math.min(max, Math.round(count)));
+    if (n === r.counts[shift][role]) return ok(`${SHIFT_BY_ID[shift].label} shift: ${n} ${n === 1 ? ROLE_LABEL[role].toLowerCase() : ROLE_PLURAL[role].toLowerCase()}`);
+    r.counts[shift][role] = n;
+    syncRoster(s);
+    return ok(`${SHIFT_BY_ID[shift].label} shift: ${n} ${n === 1 ? ROLE_LABEL[role].toLowerCase() : ROLE_PLURAL[role].toLowerCase()}`);
   }
 
   function setSlotting(strategy: SlottingStrategy): CommandResult {
@@ -480,7 +515,6 @@ export function createCommands(sim: Simulation) {
     s.upgrades[id] = level + 1;
     let detail = def.effect(level + 1);
     switch (id) {
-      case 'extraDock':
       case 'expandedStorage':
       case 'coldRoom':
       case 'fastCharger':
@@ -496,7 +530,16 @@ export function createCommands(sim: Simulation) {
         f.parked = Math.abs(L.nodes[free.node]!.z - free.z);
         f.parkedAt = `P:${free.x}`;
         f.homeZone = n % 2 ? 'Docks 1–3' : 'Docks 4–6';
-        detail = `${f.id} (${f.operator}) joins the fleet.`;
+        f.operator = 'No operator';
+        syncRoster(s);
+        detail = s.staffing.roster.autoCrew
+          ? `${f.id} joins the fleet. An operator is on the way in to drive it.`
+          : `${f.id} joins the fleet. Add an operator in the Staff tab to drive it.`;
+        break;
+      }
+      case 'extraDock': {
+        syncLayoutState(s);
+        detail = `${def.effect(level + 1)}. Add a dock checker for the new door in the Staff tab.`;
         break;
       }
       case 'yardTractor':
@@ -662,6 +705,8 @@ export function createCommands(sim: Simulation) {
     forkliftResume,
     setDockMode,
     setSlotting,
+    setAutoCrew,
+    setStaffCount,
     sendTractor,
     returnTractorToBay,
     repairDock,

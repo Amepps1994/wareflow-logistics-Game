@@ -1,0 +1,158 @@
+/* Staff tab: issues, people on duty, roster grid. */
+
+.issues {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 2px;
+}
+
+.vestDot {
+  display: inline-block;
+  width: 12px;
+  height: 18px;
+  border-radius: 4px 4px 5px 5px;
+  box-shadow: inset 0 -5px 0 rgba(255, 255, 255, 0.55), inset 0 0 0 1px rgba(20, 32, 59, 0.18);
+}
+
+.vest {
+  display: inline-block;
+  width: 8px;
+  height: 11px;
+  border-radius: 2px 2px 3px 3px;
+  box-shadow: inset 0 -3px 0 rgba(255, 255, 255, 0.55);
+}
+
+/* ---------- auto-crew row ---------- */
+.autoRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 10px;
+}
+
+.autoRow b {
+  display: block;
+  font: 700 12.5px var(--font);
+  color: var(--ink-900);
+}
+
+.autoRow span {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-500);
+}
+
+/* ---------- roster grid ---------- */
+.grid {
+  display: grid;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--ink-100);
+  border-radius: 10px;
+}
+
+.gridRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)) minmax(0, 0.8fr);
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 2px 4px;
+  border-radius: 7px;
+}
+
+.gridHead {
+  min-height: 24px;
+  font: 700 10.5px var(--font);
+  letter-spacing: 0.02em;
+  color: var(--ink-500);
+}
+
+.roleHead {
+  display: block;
+  padding-bottom: 3px;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.current {
+  background: var(--blue-50);
+}
+
+.shiftCell {
+  display: grid;
+  min-width: 0;
+}
+
+.shiftCell b {
+  font: 700 12px var(--font);
+  color: var(--ink-900);
+}
+
+.shiftCell small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  color: var(--ink-500);
+}
+
+.num {
+  text-align: right;
+  font: 700 12px var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-800);
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.stepper b {
+  min-width: 14px;
+  text-align: center;
+  font: 800 13px var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-900);
+}
+
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--ink-200);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink-700);
+  cursor: pointer;
+}
+
+.stepper button:hover:not(:disabled) {
+  border-color: var(--blue-400);
+  color: var(--blue-700);
+}
+
+.stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.locked b {
+  color: var(--ink-500);
+}
+
+@media (pointer: coarse) {
+  .stepper button {
+    width: 26px;
+    height: 26px;
+  }
+}

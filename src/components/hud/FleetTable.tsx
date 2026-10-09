@@ -121,7 +121,7 @@ function ForkliftRows() {
         >
           <span className={s.cellId}>
             <b>{r.id}</b>
-            <small>{r.operator.split(' ')[0]}</small>
+            <small className={r.operator === 'No operator' ? s.noCrew : undefined}>{r.operator === 'No operator' ? 'No operator' : r.operator.split(' ')[0]}</small>
           </span>
           <span className={cx(s.cellMain, s.dim)} title={r.activity}>
             {r.activity}

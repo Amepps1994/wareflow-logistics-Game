@@ -7,7 +7,7 @@
  * Each tick runs the systems in a fixed order:
  *
  *   1. schedule + events   2. trucks + yard tractor   3. docks   4. slotting, forklift tasks + forklifts
- *   5. inventory           6. shipments 7. economy 8. metrics (+ progression)
+ *   5. staff               6. inventory 7. shipments 8. economy 9. metrics (+ progression)
  *
  * Vehicle positions from the previous tick are kept so the renderer can
  * interpolate smoothly between ticks (`alpha`).
@@ -23,6 +23,7 @@ import { dockSystem } from '../systems/dockSystem';
 import { slottingSystem } from '../systems/slottingSystem';
 import { taskSystem } from '../systems/taskSystem';
 import { forkliftSystem } from '../systems/forkliftSystem';
+import { staffSystem } from '../systems/staffSystem';
 import { inventorySystem } from '../systems/inventorySystem';
 import { shipmentSystem } from '../systems/shipmentSystem';
 import { economySystem } from '../systems/economySystem';
@@ -90,6 +91,7 @@ export class Simulation {
     slottingSystem(ctx);
     taskSystem(ctx);
     forkliftSystem(ctx);
+    staffSystem(ctx);
     inventorySystem(ctx);
     shipmentSystem(ctx);
     economySystem(ctx);

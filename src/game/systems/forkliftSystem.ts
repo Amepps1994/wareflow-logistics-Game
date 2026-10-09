@@ -12,6 +12,8 @@ import { findStageSlot, notify, palletWorldPos } from '../simulation/helpers';
 import { chooseStorageSlot, recordDemand } from './slottingSystem';
 import { angleDiff, approachAngle, clamp } from '../../utils/math';
 import { cancelTask, chargeSteps, compileDropSteps, forkliftAvailable, leaveCharger, parkSteps } from './taskSystem';
+import { canWork, checkerAt, crewed } from './staffSystem';
+import { STAFF } from '../config/staff';
 
 export function forkliftSystem(ctx: SimContext): void {
   const { s, dt } = ctx;
@@ -45,6 +47,11 @@ export function forkliftSystem(ctx: SimContext): void {
 }
 
 function execute(ctx: SimContext, f: Forklift, all: Forklift[]): void {
+  // nobody aboard: it only finishes charging
+  if (!crewed(ctx.s, f) && f.steps[f.stepIndex]?.op !== 'charge') {
+    f.speed = 0;
+    return;
+  }
   let guard = 0;
   while (f.stepIndex < f.steps.length && guard++ < 6) {
     const step = f.steps[f.stepIndex]!;
@@ -191,6 +198,13 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
     case 'finish': {
       finishTask(ctx, f);
       return 'doneYield';
+    }
+    case 'paperwork': {
+      // a dock checker at the door signs for the pallet; otherwise the operator does it
+      f.speed = 0;
+      if (checkerAt(s, step.dockId)) return 'done';
+      f.stepProgress += dt;
+      return f.stepProgress >= STAFF.paperworkSeconds ? 'doneYield' : 'wait';
     }
     default:
       return 'done';
@@ -455,9 +469,13 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
   const { s, L } = ctx;
   for (const f of all) {
     if (f.brokenUntil > s.time || f.taskId || f.steps.length) continue;
+    // nobody aboard: it stays where it is
+    if (!crewed(s, f)) continue;
+    // a driver whose shift is over just parks it for the next crew
+    const onShift = canWork(s, f);
     // Low battery: head for a charger (or wait for one to free up).
     const threshold = s.settings.chargeThreshold;
-    if (!f.chargerId && f.battery < threshold) {
+    if (onShift && !f.chargerId && f.battery < threshold) {
       const c = freeCharger(ctx);
       if (c) {
         sendToCharger(ctx, f, c);
@@ -465,7 +483,7 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
       }
     }
     // Smart dispatch tops up batteries during lulls.
-    if (!f.chargerId && ctx.mods.smart && f.battery < 45) {
+    if (onShift && !f.chargerId && ctx.mods.smart && f.battery < 45) {
       const pending = Object.values(s.tasks).filter((t) => t.status === 'pending').length;
       const idleCount = all.filter((o) => forkliftAvailable(s, o)).length;
       if (pending === 0 && idleCount > 1) {

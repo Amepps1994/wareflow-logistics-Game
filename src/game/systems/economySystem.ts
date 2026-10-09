@@ -1,5 +1,6 @@
 /**
- * EconomySystem — running costs (wages, facility, energy), detention fees for
+ * EconomySystem — running costs (facility, equipment, energy; wages are paid
+ * by staffSystem), detention fees for
  * trucks kept too long, reputation loss for queues backing up onto the public
  * road, day rollover and bankruptcy.
  */
@@ -25,10 +26,10 @@ export function economySystem(ctx: SimContext): void {
     e.costsToday += amount;
     e.costsTotal += amount;
     const last = e.ledger[e.ledger.length - 1];
-    if (last && last.kind === 'cost' && last.label === 'Wages, energy & facility' && s.time - last.t < 60) {
+    if (last && last.kind === 'cost' && last.label === 'Facility, equipment & energy' && s.time - last.t < 60) {
       last.amount -= amount;
       last.t = s.time;
-    } else addLedger(ctx, 'cost', -amount, 'Wages, energy & facility');
+    } else addLedger(ctx, 'cost', -amount, 'Facility, equipment & energy');
   }
 
   if (s.tick % 30 === 3) {
