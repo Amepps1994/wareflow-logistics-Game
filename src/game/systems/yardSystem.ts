@@ -207,6 +207,7 @@ function truckClaim(t: Truck): Box[] | null {
 }
 
 const AHEAD_STEP = 0.5;
+const AHEAD_SUBSTEP = 0.1;
 
 /**
  * The body rectangles the tractor will occupy over the next `metres` of its
@@ -221,15 +222,19 @@ function bodiesAhead(y: YardTractor, metres: number): { d: number; box: Box }[] 
   let at = y.s;
   const out: { d: number; box: Box }[] = [];
   for (let d = AHEAD_STEP; d <= metres + 1e-6 && at < total - 1e-6; d += AHEAD_STEP) {
-    const ds = Math.min(AHEAD_STEP, total - at);
-    at += ds;
-    const smp = sampleAt(leg.path, leg.cum, at);
-    if (!leg.reverse) {
-      f = smp.p;
-      r = dragFollower(f, r, TRACTOR.wheelbase, smp.t, 0.9, ds);
-    } else {
-      r = smp.p;
-      f = dragFollower(r, f, TRACTOR.wheelbase, smp.t, 0.9, ds);
+    // drag in small steps, as drive() does tick by tick: coarse steps under-estimate the tail's swing
+    const end = Math.min(at + AHEAD_STEP, total);
+    while (at < end - 1e-9) {
+      const ds = Math.min(AHEAD_SUBSTEP, end - at);
+      at += ds;
+      const smp = sampleAt(leg.path, leg.cum, at);
+      if (!leg.reverse) {
+        f = smp.p;
+        r = dragFollower(f, r, TRACTOR.wheelbase, smp.t, 0.9, ds);
+      } else {
+        r = smp.p;
+        f = dragFollower(r, f, TRACTOR.wheelbase, smp.t, 0.9, ds);
+      }
     }
     out.push({ d, box: chainBoxes(bodyOf(f, r), TRACTOR.width / 2)[0]! });
   }
@@ -301,7 +306,12 @@ function buildLeg(y: YardTractor, step: TractorPlanStep): TractorLeg | null {
       const tx = spotX(step.to);
       const fz = spotFrontZ(step.to);
       const pts: Vec2[] = [{ ...front }];
-      if (Math.abs(front.z - STRIP_Z) > 0.5) pts.push({ x: front.x, z: STRIP_Z });
+      const h = stripHeading(y);
+      if (h !== 0 && (tx - front.x) * h > 0 && Math.abs(front.z - STRIP_Z) > 0.05) {
+        // already driving along the strip, a little off its line: merge back gently ahead
+        // (squaring across to it would swing the tail sideways into a docked truck's nose)
+        pts.push({ x: front.x + h * Math.min(4, Math.abs(tx - front.x) / 2), z: STRIP_Z });
+      } else if (Math.abs(front.z - STRIP_Z) > 0.5) pts.push({ x: front.x, z: STRIP_Z });
       pts.push({ x: tx, z: STRIP_Z }, { x: tx, z: fz });
       const path = filletPath(pts, R);
       return path.length >= 2 ? legOf('driveTo', path, false) : null;

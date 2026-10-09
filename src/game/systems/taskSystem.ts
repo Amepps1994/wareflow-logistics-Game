@@ -18,6 +18,7 @@ import type { SimContext } from '../simulation/context';
 import { findStageSlot, isDockedStatus, slotFree } from '../simulation/helpers';
 import { chooseStorageSlot, noteTripStart } from './slottingSystem';
 import { canWork } from './staffSystem';
+import { gameMinutes, isSet } from '../../utils/format';
 
 // ---------------------------------------------------------------------------
 // Priorities
@@ -62,12 +63,18 @@ export function effectivePriority(ctx: SimContext, task: Task): number {
     const t = s.trucks[sh.truckId];
     if (t && (isDockedStatus(t) || t.status === 'docking' || t.status === 'movingToDock')) p += 22;
   }
+  // the longer a truck has stood at its door, the more its work counts (no truck is starved)
+  const truck = task.truckId ? s.trucks[task.truckId] : undefined;
+  if (truck && isDockedStatus(truck) && isSet(truck.dockedAt)) p += Math.min(DOCKED_AGING.max, gameMinutes(s.time - truck.dockedAt) * DOCKED_AGING.perMinute);
   if (ctx.mods.smart && sh) {
     const left = sh.deadline - s.time;
     p += Math.max(0, Math.min(25, (600 - left) / 24));
   }
   return p;
 }
+
+/** Priority a docked truck's jobs gain per game minute at the door, up to a cap. */
+export const DOCKED_AGING = { perMinute: 0.5, max: 20 };
 
 export function forkliftAvailable(s: GameState, f: Forklift): boolean {
   if (f.brokenUntil > s.time || f.taskId || f.manual) return false;
@@ -215,13 +222,26 @@ export function taskSystem(ctx: SimContext): void {
   if (s.tick % 6 !== 0) return;
   const available = Object.values(s.forklifts).filter((f) => forkliftAvailable(s, f));
   if (!available.length) return;
-  const pending = Object.values(s.tasks)
+  // forklifts already working each dock lane (see DOCK_LANE)
+  const atDock: Record<string, number> = {};
+  for (const t of Object.values(s.tasks)) {
+    if (t.status !== 'active') continue;
+    const d = laneOf(s, t);
+    if (d) atDock[d] = (atDock[d] ?? 0) + 1;
+  }
+  const queue = Object.values(s.tasks)
     .filter((t) => t.status === 'pending')
-    .map((t) => ({ t, p: effectivePriority(ctx, t) }))
-    .sort((a, b) => b.p - a.p || a.t.createdAt - b.t.createdAt)
-    .map((x) => x.t);
-  for (const task of pending) {
-    if (!available.length) break;
+    .map((t) => ({ t, p: effectivePriority(ctx, t), d: laneOf(s, t) }));
+  const rank = (x: (typeof queue)[number]) => x.p - (x.d ? lanePenalty(atDock[x.d] ?? 0) : 0);
+  while (available.length && queue.length) {
+    let bi = 0;
+    for (let i = 1; i < queue.length; i++) {
+      const a = queue[i]!;
+      const b = queue[bi]!;
+      const diff = rank(a) - rank(b);
+      if (diff > 0 || (diff === 0 && a.t.createdAt < b.t.createdAt)) bi = i;
+    }
+    const { t: task, d: lane } = queue.splice(bi, 1)[0]!;
     if (!assignable(ctx, task)) continue;
     const pick = pickupPoint(s, ctx.L, task);
     if (!pick) continue;
@@ -242,7 +262,28 @@ export function taskSystem(ctx: SimContext): void {
     if (!resolveDestination(ctx, task)) continue;
     startTask(ctx, best, task);
     available.splice(available.indexOf(best), 1);
+    if (lane) atDock[lane] = (atDock[lane] ?? 0) + 1;
   }
+}
+
+/**
+ * A dock lane takes one forklift at a time: two working the same door keep it
+ * busy (one inside, one on its way), a third would only queue at the junction.
+ * So from the second forklift on, further work at that door ranks lower and
+ * spare forklifts serve another truck instead.
+ */
+export const DOCK_LANE = { comfortable: 2, penalty: 14 };
+
+/** Priority lost by a job at a door that `working` forklifts are already serving. */
+export function lanePenalty(working: number): number {
+  return Math.max(0, working - DOCK_LANE.comfortable + 1) * DOCK_LANE.penalty;
+}
+
+/** The dock lane a task works in (a truck door or a staging lane), if any. */
+export function laneOf(s: GameState, task: Task): string | null {
+  if (task.dockId) return task.dockId;
+  if (task.type === 'pick' && task.shipmentId) return s.shipments[task.shipmentId]?.plannedDock ?? null;
+  return null;
 }
 
 export function startTask(ctx: SimContext, f: Forklift, task: Task): void {
