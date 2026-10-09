@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import type { GameState } from '../../../types/game';
-import { GeoBuilder, mesh, vertexColorMaterial } from '../geo';
+import { GeoBuilder, mesh, meshesIn, vertexColorMaterial } from '../geo';
 import { P } from '../palette';
 import {
   BUILDING,
@@ -75,17 +75,15 @@ export class WarehouseLayer {
   }
 
   private dispose(): void {
-    this.group.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
-        o.geometry.dispose();
-        // signs, plates and lights get their own basic materials per build
-        const m = o.material;
-        if (m instanceof THREE.MeshBasicMaterial) {
-          m.map?.dispose();
-          m.dispose();
-        }
+    for (const o of meshesIn(this.group)) {
+      o.geometry.dispose();
+      // signs, plates and lights get their own basic materials per build
+      const m = o.material;
+      if (m instanceof THREE.MeshBasicMaterial) {
+        m.map?.dispose();
+        m.dispose();
       }
-    });
+    }
     this.group.clear();
     this.walls = [];
     this.doors = [];
@@ -426,7 +424,7 @@ export class WarehouseLayer {
         door.position.set(dk.x, FLOOR_Y + DOOR_HEIGHT / 2, zW + T / 2 + 0.01);
         door.castShadow = false;
         door.receiveShadow = true;
-        (door.material as THREE.MeshLambertMaterial).map!.repeat.set(1, 3);
+        door.material.map!.repeat.set(1, 3);
         south.details.add(door);
         const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), new THREE.MeshBasicMaterial({ map: dockPlate(dk.number) }));
         plate.position.set(dk.x, FLOOR_Y + DOOR_HEIGHT + 1.15, zW + 0.9);

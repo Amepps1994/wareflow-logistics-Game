@@ -362,13 +362,12 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
 
   // --- chargers ------------------------------------------------------------------------
   const chargers: ChargerDef[] = [];
-  let chargeLaneEnd = nearestCross(INTERIOR.chargerLaneX);
+  let chargeLaneEnd: string;
   {
     const entry = nearestCross(INTERIOR.chargerLaneX);
     let prev = entry;
     for (let i = 0; i < chargerCount; i++) {
       const cz2 = INTERIOR.chargerZs[i]!;
-      const zone = `charger:C${i + 1}`;
       const n = addNode(`C${i + 1}:lane`, INTERIOR.chargerLaneX, cz2, 'chargelane', entry);
       link(prev, n);
       prev = n;
@@ -380,7 +379,6 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
         heading: INTERIOR.chargerX < INTERIOR.chargerLaneX ? HEADING.west : HEADING.east,
         advance: Math.abs(INTERIOR.chargerX - INTERIOR.chargerLaneX) - 0.2,
       });
-      void zone;
     }
     chargeLaneEnd = prev;
   }

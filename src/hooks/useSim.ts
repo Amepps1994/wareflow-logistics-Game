@@ -20,8 +20,8 @@ export function shallowEqual(a: unknown, b: unknown): boolean {
     for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
     return true;
   }
-  const ka = Object.keys(a as object);
-  const kb = Object.keys(b as object);
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
   if (ka.length !== kb.length) return false;
   for (const k of ka) if (!Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
   return true;
@@ -40,15 +40,15 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const ka = Object.keys(a as object);
-  const kb = Object.keys(b as object);
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
   if (ka.length !== kb.length) return false;
   for (const k of ka) if (!deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
   return true;
 }
 
 /** Like useSim, but the selector sees the whole site network (every open site). */
-export function useNetwork<T>(selector: (n: Network) => T, eq: (a: T, b: T) => boolean = shallowEqual as (a: T, b: T) => boolean): T {
+export function useNetwork<T>(selector: (n: Network) => T, eq: (a: T, b: T) => boolean = shallowEqual): T {
   const network = useGameStore((s) => s.network);
   const [, force] = useReducer((x: number) => x + 1, 0);
   const selRef = useRef(selector);
@@ -70,7 +70,7 @@ export function useNetwork<T>(selector: (n: Network) => T, eq: (a: T, b: T) => b
   return value;
 }
 
-export function useSim<T>(selector: (s: GameState) => T, eq: (a: T, b: T) => boolean = shallowEqual as (a: T, b: T) => boolean): T {
+export function useSim<T>(selector: (s: GameState) => T, eq: (a: T, b: T) => boolean = shallowEqual): T {
   const sim = useGameStore((s) => s.sim);
   const [, force] = useReducer((x: number) => x + 1, 0);
   const selRef = useRef(selector);

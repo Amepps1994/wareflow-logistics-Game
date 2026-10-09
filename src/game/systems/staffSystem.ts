@@ -58,8 +58,23 @@ export function shiftWagePerHour(s: GameState, shift: ShiftId): number {
   return ROLES.reduce((sum, r) => sum + wanted(s, shift, r) * wageRate(r, shift), 0);
 }
 
+/** The payroll as a list, kept until someone is hired or removed (several queries a tick read it). */
+const memberLists = new WeakMap<Record<string, StaffMember>, StaffMember[]>();
+
 export function members(s: GameState): StaffMember[] {
-  return Object.values(s.staff ?? {});
+  const staff = s.staff as GameState['staff'] | undefined; // absent in states from before staffing
+  if (!staff) return [];
+  let list = memberLists.get(staff);
+  if (!list) {
+    list = Object.values(staff);
+    memberLists.set(staff, list);
+  }
+  return list;
+}
+
+/** Call after adding or deleting someone in `s.staff`. */
+function payrollChanged(s: GameState): void {
+  if (s.staff) memberLists.delete(s.staff);
 }
 
 export const onSite = (m: StaffMember) => m.status !== 'offsite';
@@ -91,6 +106,7 @@ function hire(s: GameState, role: StaffRole, shift: ShiftId, name?: string): Sta
     dismissed: false,
   };
   s.staff[id] = m;
+  payrollChanged(s);
   return m;
 }
 
@@ -112,8 +128,10 @@ export function syncRoster(s: GameState): void {
         // let go of people at home first, then the newest on site
         const order = [...list].sort((a, b) => Number(onSite(a)) - Number(onSite(b)) || b.id.localeCompare(a.id));
         for (const m of order.slice(0, list.length - want)) {
-          if (!onSite(m)) delete s.staff[m.id];
-          else m.dismissed = true;
+          if (!onSite(m)) {
+            delete s.staff[m.id];
+            payrollChanged(s);
+          } else m.dismissed = true;
         }
       }
     }
@@ -288,7 +306,7 @@ function goTo(s: GameState, L: SiteLayout, m: StaffMember, post: StaffPost, stat
   }
   const g = walkGraph(L);
   const node = postNode(L, g, post, spot);
-  const exact = g.nodes[node] && dist(g.nodes[node]!, spot) < 0.05;
+  const exact = g.nodes[node] && dist(g.nodes[node], spot) < 0.05;
   m.path = walkRoute(g, { x: m.x, z: m.z }, m.indoor, node, exact ? undefined : spot);
 }
 
@@ -593,7 +611,10 @@ function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
         m.status = 'offsite';
         m.onSiteSince = NOT_ON_SITE;
         m.post = null;
-        if (m.dismissed) delete s.staff[m.id];
+        if (m.dismissed) {
+          delete s.staff[m.id];
+          payrollChanged(s);
+        }
       }
       return;
     case 'alighting':

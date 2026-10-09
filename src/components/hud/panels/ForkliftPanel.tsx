@@ -140,7 +140,7 @@ export function ForkliftPanel({ id }: { id: string }) {
       </Section>
 
       <Section title="Orders">
-        <ActionButtons build={(st) => (st.forklifts[id] ? forkliftActions(st, st.forklifts[id]!) : [])} />
+        <ActionButtons build={(st) => (st.forklifts[id] ? forkliftActions(st, st.forklifts[id]) : [])} />
         <p className={s.hint}>
           Right-click a pallet to pick it up, a rack slot to store it, a dock to deliver it, or the floor to drive there.
         </p>

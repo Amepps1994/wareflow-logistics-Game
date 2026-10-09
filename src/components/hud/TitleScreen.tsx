@@ -23,8 +23,8 @@ function ago(iso: string): string {
 
 /** Main menu: Continue / New game / Reset save. The live world idles behind it. */
 export function TitleScreen() {
-  const [version, setVersion] = useState(0);
-  const summary = useMemo(() => saveSummary(), [version]);
+  // read again after the save is deleted or found unreadable
+  const [summary, setSummary] = useState(saveSummary);
   const canStore = useMemo(() => storageAvailable(), []);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
@@ -41,7 +41,7 @@ export function TitleScreen() {
     const res = loadGame();
     if (!res) {
       setError('That save could not be read. It was kept as a backup; start a new game instead.');
-      setVersion((v) => v + 1);
+      setSummary(saveSummary());
       return;
     }
     const ui = useUiStore.getState();
@@ -121,7 +121,7 @@ export function TitleScreen() {
                   onClick={() => {
                     deleteSave();
                     setConfirm(false);
-                    setVersion((v) => v + 1);
+                    setSummary(saveSummary());
                   }}
                 >
                   Delete

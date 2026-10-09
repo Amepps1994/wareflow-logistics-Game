@@ -180,7 +180,7 @@ export function TruckPanel({ id }: { id: string }) {
       </Section>
 
       <Section title="Actions">
-        <ActionButtons build={(st) => (st.trucks[id] ? truckActions(st, st.trucks[id]!) : [])} />
+        <ActionButtons build={(st) => (st.trucks[id] ? truckActions(st, st.trucks[id]) : [])} />
       </Section>
     </div>
   );

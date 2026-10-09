@@ -25,7 +25,7 @@ check('Dock 1 occupied', st.docks.D1?.status === 'occupied');
 check('Dock 2 available', st.docks.D2?.status === 'available');
 check('Dock 3 available', st.docks.D3?.status === 'available');
 check('FL-01 idle', st.forklifts['FL-01']?.taskId === null);
-const fl2Task = st.forklifts['FL-02']?.taskId ? st.tasks[st.forklifts['FL-02']!.taskId!] : undefined;
+const fl2Task = st.forklifts['FL-02']?.taskId ? st.tasks[st.forklifts['FL-02'].taskId] : undefined;
 check('FL-02 loading Dock 1', fl2Task?.type === 'load' && fl2Task.dockId === 'D1');
 check('TRK-2481 inbound with 8 pallets', st.trucks['TRK-2481']?.cargo.length === 8 && st.trucks['TRK-2481']?.direction === 'inbound');
 log(`start: stock=${stockOnHand(st, L())} units, cash=$${st.economy.cash}`);
@@ -39,8 +39,7 @@ let lastFl = '';
 let lastStock = stockOnHand(s(), L());
 let assignedAt = -1;
 let arrivedGate = false;
-let drovePositions: number[] = [];
-let unloadPicks = 0;
+const drovePositions: number[] = [];
 let fl1GotUnload = false;
 let stockIncreases = 0;
 let stockIncreasedWhileOnForks = false;
@@ -49,7 +48,7 @@ let deliveredAt = -1;
 let leftAt = -1;
 let dock2FreeAt = -1;
 let progressSeen = 0;
-let completedBefore = s().metrics.completedToday;
+const completedBefore = s().metrics.completedToday;
 let maxCargoDropPerTick = 0;
 
 for (let i = 0; i < 30 * 60 * 12; i++) {
@@ -114,7 +113,7 @@ for (let i = 0; i < 30 * 60 * 12; i++) {
 }
 
 const sh = s().shipments[shipId];
-unloadPicks = sh?.picked ?? 0;
+const unloadPicks = sh?.picked ?? 0;
 check('A. TRK-2481 arrives at the gate', arrivedGate);
 check('C/D. Assign Dock 2 accepted, truck drives there', assignedAt > 0 && drovePositions.length > 30);
 check('E. FL-01 receives unloading tasks', fl1GotUnload);

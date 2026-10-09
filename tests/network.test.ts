@@ -170,7 +170,7 @@ test('a single-site save from version 3 loads as a one-site network', () => {
   const file = JSON.parse(JSON.stringify(makeSaveFile(s, DEFAULT_SETTINGS))) as Record<string, any>;
   file.version = 3;
   delete file.others;
-  for (const t of Object.values(file.state.trucks) as Record<string, unknown>[]) if (t.waitStartAt === -1e9) t.waitStartAt = -1;
+  for (const t of Object.values<Record<string, unknown>>(file.state.trucks)) if (t.waitStartAt === -1e9) t.waitStartAt = -1;
   const res = restoreSave(file)!;
   assert.ok(res);
   assert.deepEqual(res.others, []);

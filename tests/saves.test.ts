@@ -24,7 +24,7 @@ test('older saves are migrated forward and missing fields filled in', () => {
   const h = harness();
   const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))) as Record<string, any>;
   file.version = 1;
-  for (const f of Object.values(file.state.forklifts) as Record<string, unknown>[]) {
+  for (const f of Object.values<Record<string, unknown>>(file.state.forklifts)) {
     delete f.parkedAt;
     delete f.idleSince;
   }

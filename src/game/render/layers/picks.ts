@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { BUILDING, FLOOR_Y, INTERIOR, LANES, STALL_XS, STALL_Z, type SiteLayout } from '../../layout/siteLayout';
 import { PICK_LAYER } from './vehicles';
+import { meshesIn } from '../geo';
 
 const pickMat = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
 
@@ -28,9 +29,7 @@ export class StaticPicks {
   sync(L: SiteLayout): void {
     if (L.signature === this.signature) return;
     this.signature = L.signature;
-    this.group.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.geometry.dispose();
-    });
+    for (const m of meshesIn(this.group)) m.geometry.dispose();
     this.group.clear();
     for (const d of L.docks) {
       this.group.add(proxy(4.6, 5.6, 4.2, d.x, 2.8, BUILDING.z1 + 0.2, 'dock', d.id));

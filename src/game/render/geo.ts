@@ -33,7 +33,7 @@ export class GeoBuilder {
   private parts: THREE.BufferGeometry[] = [];
 
   add(geo: THREE.BufferGeometry, color: string | THREE.Color, x: number, y: number, z: number, opts: PartOpts = {}): this {
-    let g = geo.index ? geo.toNonIndexed() : geo;
+    const g = geo.index ? geo.toNonIndexed() : geo;
     if (g !== geo) geo.dispose();
     for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
     if (!g.attributes.normal) g.computeVertexNormals();
@@ -156,4 +156,18 @@ export function mesh(geo: THREE.BufferGeometry, material: THREE.Material = verte
   m.castShadow = shadows === 'both' || shadows === 'cast';
   m.receiveShadow = shadows === 'both' || shadows === 'receive';
   return m;
+}
+
+/** Every mesh under `root`, typed (an `instanceof THREE.Mesh` check yields `any` type arguments). */
+export function meshesIn(root: THREE.Object3D): THREE.Mesh[] {
+  const out: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) out.push(o as THREE.Mesh);
+  });
+  return out;
+}
+
+/** A mesh's material or materials as a list. */
+export function materialsOf(m: THREE.Mesh): THREE.Material[] {
+  return Array.isArray(m.material) ? m.material : [m.material];
 }

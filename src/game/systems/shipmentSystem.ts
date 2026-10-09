@@ -72,7 +72,7 @@ export function releaseOutbound(ctx: SimContext, sh: Shipment): void {
 export function allocate(ctx: SimContext, sh: Shipment): void {
   const { s, L } = ctx;
   let short = 0;
-  const truck = sh.truckId ? s.trucks[sh.truckId] : null;
+  const truck = (sh.truckId ? s.trucks[sh.truckId] : null) ?? null;
   const planned = sh.plannedDock ? dockX(sh.plannedDock) : 0;
   for (const line of sh.lines) {
     const have = sh.palletIds.filter((id) => s.pallets[id]?.sku === line.sku).length;

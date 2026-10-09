@@ -165,7 +165,7 @@ export function DockPanel({ id }: { id: string }) {
       </Section>
 
       <Section title="Actions">
-        <ActionButtons build={(st) => (st.docks[id] ? dockActions(st, st.docks[id]!) : [])} columns={1} />
+        <ActionButtons build={(st) => (st.docks[id] ? dockActions(st, st.docks[id]) : [])} columns={1} />
       </Section>
 
       <Section title="Stats">

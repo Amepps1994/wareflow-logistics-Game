@@ -190,3 +190,21 @@ export function boxGap(a: Box, b: Box): number {
   }
   return best;
 }
+
+/**
+ * Drag `follower` behind `leader` at distance `len` (a tractrix). `leaderDir` is
+ * the leader's direction of travel; `kappa` adds alignment beyond the plain
+ * tractrix so trailers and axles straighten out a little faster than physics would.
+ */
+export function dragFollower(leader: Vec2, follower: Vec2, len: number, leaderDir: Vec2, kappa: number, ds: number): Vec2 {
+  let ux = follower.x - leader.x;
+  let uz = follower.z - leader.z;
+  const d = Math.hypot(ux, uz) || 1e-6;
+  ux /= d;
+  uz /= d;
+  const k = 1 - Math.exp((-kappa * ds) / len);
+  ux += (-leaderDir.x - ux) * k;
+  uz += (-leaderDir.z - uz) * k;
+  const l = Math.hypot(ux, uz) || 1e-6;
+  return { x: leader.x + (ux / l) * len, z: leader.z + (uz / l) * len };
+}

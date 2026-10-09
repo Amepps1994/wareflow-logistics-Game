@@ -16,7 +16,7 @@ import { LANES, STALL_XS, dockX } from '../layout/siteLayout';
 import * as routes from '../layout/truckRoutes';
 import type { SimContext } from '../simulation/context';
 import { isOnSite, notify, specOf } from '../simulation/helpers';
-import { clamp, cumulative, dist, lerp, norm, sampleAt, segSegDist, smoothstep, sub, turnAhead } from '../../utils/math';
+import { clamp, cumulative, dist, dragFollower, lerp, norm, sampleAt, segSegDist, smoothstep, sub, turnAhead } from '../../utils/math';
 import { NOT_SET, isSet } from '../../utils/format';
 import { TRACTOR, tractorAssisting, tractorBody } from './yardSystem';
 import { gateFactor } from './staffSystem';
@@ -449,14 +449,14 @@ function moveChain(t: Truck, spec: TruckSpec, m: NonNullable<Truck['motion']>, d
     t.pts[0] = smp.p;
     let dir = smp.t;
     for (let i = 1; i < n; i++) {
-      t.pts[i] = drag(t.pts[i - 1]!, t.pts[i]!, links[i - 1]!, dir, kappa, ds);
+      t.pts[i] = dragFollower(t.pts[i - 1]!, t.pts[i]!, links[i - 1]!, dir, kappa, ds);
       dir = norm(sub(t.pts[i - 1]!, t.pts[i]!));
     }
   } else {
     t.pts[n - 1] = smp.p;
     let dir = smp.t; // direction of travel of the rear
     for (let i = n - 2; i >= 0; i--) {
-      t.pts[i] = drag(t.pts[i + 1]!, t.pts[i]!, links[i]!, dir, kappa, ds);
+      t.pts[i] = dragFollower(t.pts[i + 1]!, t.pts[i]!, links[i]!, dir, kappa, ds);
       dir = norm(sub(t.pts[i + 1]!, t.pts[i]!));
     }
   }
@@ -478,24 +478,6 @@ function moveChain(t: Truck, spec: TruckSpec, m: NonNullable<Truck['motion']>, d
       }
     }
   }
-}
-
-/**
- * Drag `follower` behind `leader` at distance `len`. `leaderDir` is the
- * leader's direction of travel; `kappa` adds alignment beyond the plain
- * tractrix so trailers straighten out a little faster than physics would.
- */
-function drag(leader: Vec2, follower: Vec2, len: number, leaderDir: Vec2, kappa: number, ds: number): Vec2 {
-  let ux = follower.x - leader.x;
-  let uz = follower.z - leader.z;
-  const d = Math.hypot(ux, uz) || 1e-6;
-  ux /= d;
-  uz /= d;
-  const k = 1 - Math.exp((-kappa * ds) / len);
-  ux = ux + (-leaderDir.x - ux) * k;
-  uz = uz + (-leaderDir.z - uz) * k;
-  const l = Math.hypot(ux, uz) || 1e-6;
-  return { x: leader.x + (ux / l) * len, z: leader.z + (uz / l) * len };
 }
 
 /** Body segments (bumper to bumper) of a truck for collision tests. */

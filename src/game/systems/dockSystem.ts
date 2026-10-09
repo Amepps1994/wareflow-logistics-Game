@@ -3,7 +3,7 @@
  * decides when it is finished, releases the dock to the next queued truck and
  * runs the yard autopilot that assigns waiting trucks to free docks.
  */
-import type { Dock, Truck } from '../../types/game';
+import type { Dock, Task, Truck } from '../../types/game';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
 import { isDockedStatus, notify, truckCenter } from '../simulation/helpers';
@@ -13,8 +13,38 @@ import { taskPriority } from './taskSystem';
 import { clamp } from '../../utils/math';
 import { isSet } from '../../utils/format';
 
+/** One pass over the task list per tick, instead of one per docked truck. */
+interface TaskScan {
+  /** Trucks a forklift is working on right now. */
+  activeTrucks: Set<string>;
+  /** Shipments with work not finished yet. */
+  liveShipments: Set<string>;
+  /** Shipments with pick jobs (queued or under way). */
+  pickingShipments: Set<string>;
+  /** Queued jobs per truck. */
+  pendingByTruck: Map<string, Task[]>;
+}
+
+function scanTasks(tasks: Iterable<Task>): TaskScan {
+  const scan: TaskScan = { activeTrucks: new Set(), liveShipments: new Set(), pickingShipments: new Set(), pendingByTruck: new Map() };
+  for (const k of tasks) noteTask(scan, k);
+  return scan;
+}
+
+function noteTask(scan: TaskScan, k: Task): void {
+  if (k.status === 'active' && k.truckId) scan.activeTrucks.add(k.truckId);
+  if (k.shipmentId && k.status !== 'done') scan.liveShipments.add(k.shipmentId);
+  if (k.shipmentId && k.type === 'pick') scan.pickingShipments.add(k.shipmentId);
+  if (k.status === 'pending' && k.truckId) {
+    const list = scan.pendingByTruck.get(k.truckId);
+    if (list) list.push(k);
+    else scan.pendingByTruck.set(k.truckId, [k]);
+  }
+}
+
 export function dockSystem(ctx: SimContext): void {
   const { s, dt } = ctx;
+  let scan: TaskScan | null = null;
   for (const d of Object.values(s.docks)) {
     if (d.status === 'offline' && d.offlineUntil > 0 && s.time >= d.offlineUntil) {
       d.offlineUntil = 0;
@@ -34,7 +64,8 @@ export function dockSystem(ctx: SimContext): void {
     if (t) t.doors = clamp(t.doors + (docked ? dt * 1.2 : -dt * 1.2), 0, 1);
     if (docked && t) {
       d.busyTime += dt;
-      serviceDockedTruck(ctx, d, t);
+      scan ??= scanTasks(Object.values(s.tasks));
+      serviceDockedTruck(ctx, d, t, scan);
     }
     if (!d.truckId && d.status !== 'offline') {
       while (d.queue.length) {
@@ -51,7 +82,7 @@ export function dockSystem(ctx: SimContext): void {
   if (s.tick % 15 === 0) yardAutopilot(ctx);
 }
 
-function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck): void {
+function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan): void {
   const { s } = ctx;
   const sh = s.shipments[t.shipmentId];
   if (!sh) return;
@@ -61,13 +92,14 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck): void {
       for (const pid of t.cargo) {
         const p = s.pallets[pid];
         if (p && !p.taskId) {
-          createTask(s, 'unload', { kind: 'truck', truckId: t.id }, { kind: 'storage' }, {
+          const k = createTask(s, 'unload', { kind: 'truck', truckId: t.id }, { kind: 'storage' }, {
             palletId: pid,
             truckId: t.id,
             shipmentId: sh.id,
             dockId: d.id,
             priority: taskPriority(s, 'unload', t, sh),
           });
+          noteTask(scan, k);
         }
       }
     }
@@ -83,13 +115,14 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck): void {
         if (!p || p.taskId || p.loc.kind !== 'slot') continue;
         const def = ctx.L.slots[p.loc.slotId];
         if (def?.kind !== 'stage') continue;
-        createTask(s, 'load', { kind: 'slot', slotId: p.loc.slotId }, { kind: 'truck', truckId: t.id }, {
+        const k = createTask(s, 'load', { kind: 'slot', slotId: p.loc.slotId }, { kind: 'truck', truckId: t.id }, {
           palletId: pid,
           truckId: t.id,
           shipmentId: sh.id,
           dockId: d.id,
           priority: taskPriority(s, 'load', t, sh),
         });
+        noteTask(scan, k);
       }
     }
     if (sh.loaded >= sh.totalPallets) {
@@ -101,7 +134,7 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck): void {
     }
     if (sh.loaded > 0 && sh.status !== 'loading') sh.status = 'loading';
     // Autopilot gives up on stock-outs once the deadline has passed.
-    const inFlight = Object.values(s.tasks).some((k) => k.shipmentId === sh.id && k.status !== 'done');
+    const inFlight = scan.liveShipments.has(sh.id);
     if (sh.short > 0 && !inFlight && s.settings.autopilot && !t.manual && s.time > sh.deadline - sh.transitTime) {
       notify(ctx, 'warning', `${t.id} left part-loaded`, `${sh.short} pallet(s) short for ${sh.id}. Autopilot dispatched what was ready.`, { kind: 'truck', id: t.id });
       finishAtDock(ctx, t);
@@ -109,7 +142,7 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck): void {
     }
   }
   // Waiting vs working status and the reason shown to the player.
-  const working = Object.values(s.tasks).some((k) => k.truckId === t.id && k.status === 'active');
+  const working = scan.activeTrucks.has(t.id);
   if (working) t.lastProgressAt = Math.max(t.lastProgressAt, s.time - 1);
   const stalled = s.time - t.lastProgressAt > 18 && !working;
   if (offline) {
@@ -117,23 +150,22 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck): void {
     t.note = `Dock ${d.number} is offline`;
   } else if (stalled) {
     setTruckStatus(t, 'waiting', s.time);
-    t.note = waitReason(ctx, t);
+    t.note = waitReason(ctx, t, scan);
   } else {
     setTruckStatus(t, t.direction === 'inbound' ? 'unloading' : 'loading', s.time);
     t.note = t.direction === 'inbound' ? 'Unloading' : 'Loading';
   }
 }
 
-function waitReason(ctx: SimContext, t: Truck): string {
+function waitReason(ctx: SimContext, t: Truck, scan: TaskScan): string {
   const { s } = ctx;
   const sh = s.shipments[t.shipmentId];
-  const tasks = Object.values(s.tasks).filter((k) => k.truckId === t.id && k.status === 'pending');
+  const tasks = scan.pendingByTruck.get(t.id) ?? [];
   const blocked = tasks.find((k) => k.blockedReason);
   if (blocked) return blocked.blockedReason;
   if (t.direction === 'outbound' && sh) {
     if (sh.short > 0) return `Waiting for stock: ${sh.short} pallet(s) short`;
-    const picking = Object.values(s.tasks).some((k) => k.shipmentId === sh.id && k.type === 'pick');
-    if (picking) return 'Waiting for picks';
+    if (scan.pickingShipments.has(sh.id)) return 'Waiting for picks';
   }
   if (tasks.length) return 'Waiting for a free forklift';
   return 'Waiting';

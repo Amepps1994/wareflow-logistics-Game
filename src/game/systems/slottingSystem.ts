@@ -355,11 +355,10 @@ export function noteTripStart(s: GameState, f: Forklift, taskId: string, type: T
 
 function trackTrips(s: GameState): void {
   const sl = s.slotting;
-  for (const task of Object.values(s.tasks)) {
-    if (task.status === 'active' && task.forkliftId && !sl.trips[task.id] && MEASURED.has(task.type)) {
-      const f = s.forklifts[task.forkliftId];
-      if (f) noteTripStart(s, f, task.id, task.type); // jobs started by player orders
-    }
+  // jobs started by player orders (dispatched jobs are noted when they start)
+  for (const f of Object.values(s.forklifts)) {
+    const task = f.taskId ? s.tasks[f.taskId] : undefined;
+    if (task && task.status === 'active' && task.forkliftId === f.id && !sl.trips[task.id] && MEASURED.has(task.type)) noteTripStart(s, f, task.id, task.type);
   }
   for (const [id, trip] of Object.entries(sl.trips)) {
     const task = s.tasks[id];

@@ -392,7 +392,7 @@ const selectItem = (ref: EntityRef, label = 'Show details'): MenuItem => ({
 });
 
 /** Commands for a selected forklift aimed at the right-clicked target. */
-function forkliftCommands(s: GameState, L: SiteLayout, f: Forklift, target: PickTarget): Action[] {
+function forkliftOrders(s: GameState, L: SiteLayout, f: Forklift, target: PickTarget): Action[] {
   const out: Action[] = [];
   const ref = target.entity;
   const carrying = f.carried ? s.pallets[f.carried] : undefined;
@@ -449,7 +449,7 @@ function forkliftCommands(s: GameState, L: SiteLayout, f: Forklift, target: Pick
 }
 
 /** Commands for a selected truck aimed at the right-clicked target. */
-function truckCommands(s: GameState, t: Truck, target: PickTarget): Action[] {
+function truckOrders(s: GameState, t: Truck, target: PickTarget): Action[] {
   const ref = target.entity;
   if (ref?.kind === 'dock') {
     const opt = dockOptionsForTruck(s, t).find((o) => o.dockId === ref.id);
@@ -513,8 +513,8 @@ export function buildContextMenu(target: PickTarget, screen: { x: number; y: num
   // 1. orders for the selected unit aimed at the target
   if (sel && !selIsTarget) {
     let cmds: Action[] = [];
-    if (sel.kind === 'forklift' && s.forklifts[sel.id]) cmds = forkliftCommands(s, L, s.forklifts[sel.id]!, target);
-    else if (sel.kind === 'truck' && s.trucks[sel.id]) cmds = truckCommands(s, s.trucks[sel.id]!, target);
+    if (sel.kind === 'forklift' && s.forklifts[sel.id]) cmds = forkliftOrders(s, L, s.forklifts[sel.id]!, target);
+    else if (sel.kind === 'truck' && s.trucks[sel.id]) cmds = truckOrders(s, s.trucks[sel.id]!, target);
     else if (sel.kind === 'tractor' && ref?.kind === 'dock') {
       const a = sendTractorAction(s, ref.id, true);
       if (a) cmds = [a];

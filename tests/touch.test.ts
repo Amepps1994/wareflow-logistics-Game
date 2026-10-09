@@ -139,7 +139,7 @@ test('a two-finger drag pans by the midpoint, and the last finger keeps panning'
   g.down(1, 100, 100, 0);
   assert.deepEqual(types(g.down(2, 200, 100, 0)), ['panStart']);
   const evs = [...g.move(1, 120, 140, 20), ...g.move(2, 220, 140, 30)];
-  const pans = evs.filter((e) => e.type === 'pan') as Extract<GestureEvent, { type: 'pan' }>[];
+  const pans = evs.filter((e): e is Extract<GestureEvent, { type: 'pan' }> => e.type === 'pan');
   // the midpoint travels (150,100) → (160,120) → (170,140)
   assert.deepEqual(
     pans.map((p) => [p.px, p.py, p.x, p.y]),

@@ -216,9 +216,9 @@ test('switching away from by-demand drops a re-slot that has not started', () =>
   h.run(3, () => !!s.slotting.move);
   assert.ok(s.slotting.move, 'a re-slot was planned');
   for (const f of Object.values(s.forklifts)) f.manual = true;
-  assert.equal(s.tasks[s.slotting.move!.taskId]!.status, 'pending');
-  const id = s.slotting.move!.taskId;
-  const to = s.slotting.move!.to;
+  assert.equal(s.tasks[s.slotting.move.taskId]!.status, 'pending');
+  const id = s.slotting.move.taskId;
+  const to = s.slotting.move.to;
   assert.equal(s.slots[to]!.reservedBy, id, 'its destination is held');
   h.cmd.setSlotting('nearest');
   h.run(1);

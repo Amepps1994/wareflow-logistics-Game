@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { EntityRef, GameState } from '../../types/game';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
@@ -140,9 +140,10 @@ function SearchBox() {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const version = useGameStore((g) => g.version);
+  // the state is mutated in place: subscribing to the version re-renders (and re-searches) as it changes
+  useGameStore((g) => g.version);
   const sim = useGameStore((g) => g.sim);
-  const results = useMemo(() => searchState(sim.state, q), [q, sim, version]);
+  const results = searchState(sim.state, q);
   const open = overlay === 'search' && q.trim().length > 0;
 
   useEffect(() => {

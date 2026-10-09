@@ -281,7 +281,7 @@ export function truckRows(s: GameState): TruckRow[] {
   for (const t of Object.values(s.trucks)) {
     if (t.status === 'inTransit' && !t.spawned) continue;
     const dock = t.assignedDock ? `Dock ${t.assignedDock.slice(1)}` : '';
-    let where = '';
+    let where: string;
     let eta = '';
     switch (t.status) {
       case 'scheduled':
@@ -371,9 +371,8 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
       : 'Delivered';
   const truck = sh.truckId ? s.trucks[sh.truckId] : undefined;
   const eta = (x: number) => `ETA ${clockString(x)}`;
-  let deliverEta = '';
-  if (sh.type === 'outbound') deliverEta = st.transit !== null ? eta(sh.deliverAt) : eta(Math.max(s.time, sh.eta) + sh.transitTime);
-  else deliverEta = eta(Math.max(s.time, sh.eta));
+  const deliverEta =
+    sh.type === 'outbound' ? (st.transit !== null ? eta(sh.deliverAt) : eta(Math.max(s.time, sh.eta) + sh.transitTime)) : eta(Math.max(s.time, sh.eta));
   const steps: TimelineStep[] = [
     { key: 'confirmed', label: 'Order confirmed', time: t(st.confirmed), state: 'done' },
     { key: 'picked', label: pickedLabel, time: st.picked !== null ? t(st.picked) : '', state: st.picked !== null ? 'done' : 'pending' },
@@ -391,7 +390,7 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
       steps[4]!.state = 'current';
     }
   }
-  let detail = '';
+  let detail: string;
   if (sh.status === 'delivered') detail = `Delivered ${clockString(st.delivered ?? s.time)}${sh.late ? ' (late)' : ''}`;
   else if (sh.status === 'cancelled') detail = 'Cancelled';
   else {

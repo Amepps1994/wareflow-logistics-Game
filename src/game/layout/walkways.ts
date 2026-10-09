@@ -198,7 +198,12 @@ function shortest(g: WalkGraph, from: string, to: string): string[] | null {
   while (open.size) {
     let cur = '';
     let cd = Infinity;
-    for (const id of open) if (dist[id]! < cd) ((cd = dist[id]!), (cur = id));
+    for (const id of open) {
+      if (dist[id]! < cd) {
+        cd = dist[id]!;
+        cur = id;
+      }
+    }
     open.delete(cur);
     if (cur === to) break;
     done.add(cur);

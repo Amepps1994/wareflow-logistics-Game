@@ -104,6 +104,8 @@ export class CameraRig {
     this.dragging = true;
     this.follow = null;
     this.velocity.set(0, 0);
+    // a zoom still easing in would keep pulling its anchor back under the cursor
+    this.zoomAnchor = null;
   }
 
   endDrag(): void {

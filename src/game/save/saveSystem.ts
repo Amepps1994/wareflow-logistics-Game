@@ -161,7 +161,7 @@ function normalise(state: GameState): GameState {
   const siteId = isSiteId(state.siteId) ? state.siteId : 'southfield';
   state.siteId = siteId;
   const fresh = emptyState(state.seed ?? 1, siteId);
-  const out = { ...fresh, ...state } as GameState;
+  const out = { ...fresh, ...state };
   out.economy = { ...fresh.economy, ...state.economy };
   out.metrics = { ...fresh.metrics, ...state.metrics };
   out.scheduler = { ...fresh.scheduler, ...state.scheduler };
@@ -221,7 +221,7 @@ export function restoreSave(raw: unknown): LoadResult | null {
   try {
     const migrated = migrate(raw as Record<string, unknown>);
     if (!migrated || !looksValid(migrated.state)) return null;
-    const state = normalise(migrated.state as GameState);
+    const state = normalise(migrated.state);
     const seen = new Set([state.siteId]);
     const others: GameState[] = [];
     for (const o of Array.isArray(migrated.others) ? (migrated.others as unknown[]) : []) {
@@ -245,14 +245,14 @@ export function restoreSave(raw: unknown): LoadResult | null {
 export function loadGame(): LoadResult | null {
   const ls = storage();
   if (!ls) return null;
-  let text: string | null = null;
+  let text: string | null;
   try {
     text = ls.getItem(SAVE.key);
   } catch {
     return null;
   }
   if (!text) return null;
-  let res: LoadResult | null = null;
+  let res: LoadResult | null;
   try {
     res = restoreSave(JSON.parse(text));
   } catch {

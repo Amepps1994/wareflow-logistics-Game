@@ -103,8 +103,8 @@ function Kpi({
         <span className={s.valueRow}>
           <span className={s.value}>{value}</span>
           {showDelta ? (
-            <span className={cx(s.delta, delta! > 0 ? s.up : s.down)}>
-              {delta! > 0 ? <IconArrowUp size={11} strokeWidth={3} /> : <IconArrowDown size={11} strokeWidth={3} />}
+            <span className={cx(s.delta, delta > 0 ? s.up : s.down)}>
+              {delta > 0 ? <IconArrowUp size={11} strokeWidth={3} /> : <IconArrowDown size={11} strokeWidth={3} />}
               {deltaText!.replace(/^[+−-]/, '')}
             </span>
           ) : null}

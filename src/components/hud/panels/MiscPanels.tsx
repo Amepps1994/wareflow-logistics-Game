@@ -23,9 +23,9 @@ export function PalletPanel({ id }: { id: string }) {
     if (!p) return null;
     const L = getLayout(st);
     const pr = product(p.sku);
-    let where = '';
+    let where: string;
     let whereTone: 'good' | 'info' | 'accent' | 'warn' = 'info';
-    let locRef: { kind: 'truck' | 'forklift' | 'slot'; id: string } | null = null;
+    let locRef: { kind: 'truck' | 'forklift' | 'slot'; id: string };
     if (p.loc.kind === 'slot') {
       const def = L.slots[p.loc.slotId];
       locRef = { kind: 'slot', id: p.loc.slotId };
@@ -119,7 +119,7 @@ export function PalletPanel({ id }: { id: string }) {
         </div>
       </Section>
       <Section title="Move it">
-        <ActionButtons build={(st) => (st.pallets[id] ? palletPickActions(st, st.pallets[id]!) : [])} columns={1} />
+        <ActionButtons build={(st) => (st.pallets[id] ? palletPickActions(st, st.pallets[id]) : [])} columns={1} />
         <p className={s.hint}>Or select a forklift and right-click this pallet.</p>
       </Section>
     </div>

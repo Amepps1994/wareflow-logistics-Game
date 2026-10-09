@@ -34,7 +34,7 @@ import { TRUCK_SPECS } from '../config/vehicles';
 import { BUILDING, DOCK_XS, LANES } from '../layout/siteLayout';
 import * as routes from '../layout/truckRoutes';
 import type { SimContext } from '../simulation/context';
-import { boxGap, chainBoxes, clamp, cumulative, dist, filletPath, norm, sampleAt, sub, turnAhead, type Box } from '../../utils/math';
+import { boxGap, chainBoxes, clamp, cumulative, dist, dragFollower, filletPath, norm, sampleAt, sub, turnAhead, type Box } from '../../utils/math';
 import { truckBody, truckProgress } from './truckSystem';
 
 export const TRACTOR = {
@@ -226,10 +226,10 @@ function bodiesAhead(y: YardTractor, metres: number): { d: number; box: Box }[] 
     const smp = sampleAt(leg.path, leg.cum, at);
     if (!leg.reverse) {
       f = smp.p;
-      r = drag(f, r, TRACTOR.wheelbase, smp.t, ds);
+      r = dragFollower(f, r, TRACTOR.wheelbase, smp.t, 0.9, ds);
     } else {
       r = smp.p;
-      f = drag(r, f, TRACTOR.wheelbase, smp.t, ds);
+      f = dragFollower(r, f, TRACTOR.wheelbase, smp.t, 0.9, ds);
     }
     out.push({ d, box: chainBoxes(bodyOf(f, r), TRACTOR.width / 2)[0]! });
   }
@@ -583,20 +583,6 @@ export function returnTractor(s: GameState): boolean {
 // Driving
 // ---------------------------------------------------------------------------
 
-/** Drag the follower axle behind the leader (tractrix with a little extra alignment). */
-function drag(leader: Vec2, follower: Vec2, len: number, leaderDir: Vec2, ds: number): Vec2 {
-  let ux = follower.x - leader.x;
-  let uz = follower.z - leader.z;
-  const d = Math.hypot(ux, uz) || 1e-6;
-  ux /= d;
-  uz /= d;
-  const k = 1 - Math.exp((-0.9 * ds) / len);
-  ux += (-leaderDir.x - ux) * k;
-  uz += (-leaderDir.z - uz) * k;
-  const l = Math.hypot(ux, uz) || 1e-6;
-  return { x: leader.x + (ux / l) * len, z: leader.z + (uz / l) * len };
-}
-
 function drive(ctx: SimContext, y: YardTractor, trucks: Truck[]): void {
   const { s, dt } = ctx;
   const leg = y.leg!;
@@ -633,15 +619,15 @@ function drive(ctx: SimContext, y: YardTractor, trucks: Truck[]): void {
   const smp = sampleAt(leg.path, leg.cum, y.s);
   if (!leg.reverse) {
     y.pts[0] = smp.p;
-    y.pts[1] = drag(y.pts[0], y.pts[1]!, TRACTOR.wheelbase, smp.t, ds);
+    y.pts[1] = dragFollower(y.pts[0], y.pts[1]!, TRACTOR.wheelbase, smp.t, 0.9, ds);
   } else {
     y.pts[1] = smp.p;
-    y.pts[0] = drag(y.pts[1], y.pts[0]!, TRACTOR.wheelbase, smp.t, ds);
+    y.pts[0] = dragFollower(y.pts[1], y.pts[0]!, TRACTOR.wheelbase, smp.t, 0.9, ds);
   }
   if (ds > 0.01 && !leg.reverse) {
     const last = y.trail[y.trail.length - 1];
-    if (!last || dist(last, y.pts[0]!) > 0.5) {
-      y.trail.push({ ...y.pts[0]! });
+    if (!last || dist(last, y.pts[0]) > 0.5) {
+      y.trail.push({ ...y.pts[0] });
       if (y.trail.length > 40) y.trail.shift();
     }
   }
