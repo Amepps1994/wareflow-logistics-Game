@@ -52,3 +52,49 @@
   display: flex;
   gap: 4px;
 }
+
+/* ---------- sound credits ---------- */
+.credits {
+  margin: 6px 0 2px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-500);
+}
+
+.credits summary {
+  width: fit-content;
+  cursor: pointer;
+  font: 600 11.5px var(--font);
+  color: var(--ink-600);
+}
+
+.credits summary:hover {
+  color: var(--blue-700);
+}
+
+.credits ul {
+  display: grid;
+  gap: 6px;
+  max-width: 300px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.credits li {
+  display: grid;
+}
+
+.credits b {
+  font-weight: 700;
+  color: var(--ink-800);
+}
+
+.credits a {
+  color: var(--blue-700);
+}
+
+.credits small {
+  font-size: 10.5px;
+  color: var(--ink-400);
+}

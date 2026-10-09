@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createInitialState } from '../src/game/simulation/createInitialState';
 import { falloff, loopLevels, zoomGain } from '../src/game/audio/soundscape';
 import { LOOP_FILES, LOOP_SECONDS, MP3_PRIMING, SOUND_FILES, loopWindow, sampleFiles, sampleUrl } from '../src/game/audio/samples';
+import { SOUND_CREDITS } from '../src/game/audio/credits';
 import type { GameState, SoundId, Truck, TruckStatus } from '../src/types/game';
 
 /** A state with no vehicles, plus one truck (status, centre) if asked. */
@@ -124,6 +125,29 @@ test('every sound and loop has a sample file in public/audio', () => {
     assert.ok(fs.existsSync(p), `missing ${p}`);
     assert.ok(fs.statSync(p).size > 500, `${p} looks empty`);
   }
+});
+
+test('every sample credits its recordings, with licences and links', () => {
+  assert.deepEqual(SOUND_CREDITS.map((c) => c.file).sort(), sampleFiles().sort());
+  for (const c of SOUND_CREDITS) {
+    assert.match(c.license, /^(CC0 1\.0|CC BY(-SA)? \d\.\d)$/, `${c.file} licence`);
+    assert.ok(c.sources.length > 0, `${c.file} has no source`);
+    for (const s of c.sources) {
+      assert.ok(s.title && s.author, `${c.file}: source without title or author`);
+      assert.match(s.license, /^(CC0 1\.0|CC BY(-SA)? \d\.\d)$/, `${c.file}: ${s.title} licence`);
+      assert.match(s.link, /^https:\/\//, `${c.file}: ${s.title} link`);
+    }
+  }
+  const md = fs.readFileSync(path.join(import.meta.dirname, '..', 'public', 'audio', 'CREDITS.md'), 'utf8');
+  for (const c of SOUND_CREDITS) assert.ok(md.includes(`## ${c.file}.mp3 (${c.license})`), `CREDITS.md lacks ${c.file}`);
+});
+
+test('loop lengths match what the audio build cuts', () => {
+  const py = fs.readFileSync(path.join(import.meta.dirname, '..', 'scripts', 'build-audio.py'), 'utf8');
+  const m = /^LOOP = \{([^}]*)\}/m.exec(py);
+  assert.ok(m, 'LOOP not found in scripts/build-audio.py');
+  const built = Object.fromEntries([...m[1]!.matchAll(/'(\w+)': ([\d.]+)/g)].map((g) => [g[1], Number(g[2])]));
+  assert.deepEqual(built, LOOP_SECONDS);
 });
 
 test('loop windows skip MP3 priming and padding only when they are there', () => {

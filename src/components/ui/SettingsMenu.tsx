@@ -3,6 +3,7 @@ import { useUiStore } from '../../stores/uiStore';
 import { useGameStore, runCommand } from '../../stores/gameStore';
 import { useSim } from '../../hooks/useSim';
 import { deleteSave } from '../../game/save/saveSystem';
+import { SOUND_CREDITS } from '../../game/audio/credits';
 import type { TaskPolicy } from '../../types/game';
 import { Field, Segmented, Toggle, Button } from './primitives';
 import { IconRotateCcw } from './icons';
@@ -76,6 +77,7 @@ export function SettingsMenu() {
         <Field label="Ambience" hint="Truck engines, forklift motors and the yard in the background.">
           <Toggle label="Ambience" checked={settings.ambience} disabled={!settings.sound} onChange={(ambience) => update({ ambience })} />
         </Field>
+        <SoundCredits />
       </section>
 
       <section className={s.group} aria-label="Operations">
@@ -152,5 +154,44 @@ export function SettingsMenu() {
         </Field>
       </section>
     </div>
+  );
+}
+
+const SOUND_LABEL: Record<string, string> = {
+  click: 'Click',
+  chime: 'Chime',
+  success: 'Success',
+  warning: 'Warning',
+  cash: 'Cash register',
+  'load-clunk': 'Pallet clunk',
+  'reverse-beep': 'Reversing beeper',
+  'engine-idle': 'Truck engines',
+  'forklift-motor': 'Forklift motors',
+  'yard-ambience': 'Yard ambience',
+};
+
+/** Who recorded each sound, with licences (the files list their edits in audio/CREDITS.md). */
+function SoundCredits() {
+  return (
+    <details className={s.credits}>
+      <summary>Sound credits</summary>
+      <ul>
+        {SOUND_CREDITS.map((c) => (
+          <li key={c.file}>
+            <b>{SOUND_LABEL[c.file] ?? c.file}</b>
+            {c.sources.map((src) => (
+              <span key={src.link}>
+                {src.title} by{' '}
+                <a href={src.link} target="_blank" rel="noreferrer">
+                  {src.author}
+                </a>{' '}
+                ({src.license})
+              </span>
+            ))}
+            {c.license !== 'CC0 1.0' ? <small>This sample: {c.license}</small> : null}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

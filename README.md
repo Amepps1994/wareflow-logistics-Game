@@ -31,7 +31,7 @@ Other scripts:
 | `npm run sim:test` | Headless run of the acceptance scenario (A–O checks, see below) |
 | `npm run check` | Type-check, unit tests and the acceptance scenario together |
 | `npm run sim:soak -- 120 buyForklift,extraDock` | Long headless run (sim minutes, then optional upgrades, seed, storage strategy and network level) that reports throughput, money and anything stuck |
-| `npm run audio` | Rebuild the sound samples in `public/audio` (Python 3 and ffmpeg, see Sound) |
+| `npm run audio` | Rebuild the sound samples in `public/audio` from the original recordings (git, Python 3 with NumPy and SciPy, ffmpeg; see Sound) |
 
 ### Continuous integration
 
@@ -203,14 +203,28 @@ tractor **YT-1** selected, right-click a dock to send it there.
 
 ## Sound
 
-Sounds are MP3 samples in `public/audio`: one-shots (clicks, chimes, the load
-clunk, the reverse beeper, cash and warning tones) and three loops whose volume
-follows the view (truck engines idling nearby, forklift motors, the yard's
-background ambience). The samples are **synthesised**, not field recordings:
-`scripts/gen-audio.py` (`npm run audio`) builds them from oscillators, filtered
-noise and envelopes and encodes them with ffmpeg. To use real recordings,
-replace the files with your own under the same names. If a file can't be loaded,
-a WebAudio synth stands in for one-shots, so the game never depends on them.
+Every sound comes from published, freely licensed sound files. The click and
+the warning tone are Kenney's Interface Sounds; everything else is a recording.
+One-shots: a struck bell for good news and successes (re-pitched into a
+two-note chime and a three-note rise), a cash register, a pallet set down in
+Adafruit's warehouse and a truck's reversing alarm. Three loops follow the view: a diesel truck idling
+(BigSoundBank's "Truck engine" by Joseph Sardin), an electric whirr for the
+forklifts (factory fans recorded by IanStarGem, raised in pitch), and the yard
+in the background (an outdoor recording by Apostolinkyyti over an air
+conditioner's rumble by LudwigMueller). Settings → Sound lists who recorded
+what, and `public/audio/CREDITS.md` gives each file's sources, edits and
+licence: all are CC0 except the reversing beeper and the yard ambience, which
+are CC BY-SA 4.0 because their source files come from the CC-Sounds pack.
+
+`scripts/build-audio.py` (`npm run audio`) makes the samples: it fetches the
+original files from their public Git repositories at pinned commits (only the
+files it uses, cached in `.cache/audio-sources`), trims and filters them, cuts
+the loops where each recording best matches itself and cross-fades the seam,
+resamples them by a fraction of a percent to their exact lengths
+(`LOOP_SECONDS` in `src/game/audio/samples.ts`), levels everything to fixed
+loudness targets and encodes 96 kbit/s mono MP3s. It also writes the credits
+(`CREDITS.md` and `src/game/audio/credits.ts`). If a file can't be loaded, a
+WebAudio synth stands in for one-shots, so the game never depends on them.
 Settings has Sound, Volume and Ambience (the background loops) switches.
 
 ## Acceptance scenario
@@ -239,7 +253,7 @@ src/
     systems/               Schedule, Event, Truck, Yard, Dock, Slotting, Task, Forklift, Staff,
                            Inventory, Shipment, Economy, Metrics, Progression systems
     save/                  Versioned localStorage saves with migrations
-    audio/                 Audio service (samples with synth fallback, positional one-shots, loops)
+    audio/                 Audio service (samples with synth fallback, positional one-shots, loops), credits
     render/                Three.js world: camera rig, layers (incl. people), models, labels, picking
     ui-model/              Pure view-models that turn state into HUD data
   stores/                  Zustand: game store (site network + version) and UI store
@@ -249,8 +263,8 @@ src/
     ui/                    Top bar (site menu), settings, primitives, generated icon set
     hud/                   KPI cards, right panel + detail panels (incl. Staff), tracking,
                            fleet table, context menu, toasts, tutorial, events, title, debug panel
-public/audio/              Sound samples (generated, see Sound)
-scripts/                   Headless acceptance and soak tests, test runner
+public/audio/              Sound samples and their CREDITS.md (built from recordings, see Sound)
+scripts/                   Headless acceptance and soak tests, test runner, audio build
 tests/                     Unit tests per system (docks, trucks, forklifts, inventory, shipments,
                            economy, events, pathfinding, staff, yard tractor, slotting, network)
 ```

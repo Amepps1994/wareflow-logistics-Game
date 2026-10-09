@@ -1,11 +1,12 @@
 /**
  * AudioService — every sound in the game.
  *
- * Sounds are MP3 samples in public/audio (see ./samples.ts and
- * scripts/gen-audio.py). They load once audio is unlocked by the first user
- * gesture (browsers refuse to start audio before that). Until a sample has
- * loaded, or if it fails to load, a small WebAudio synth plays that one-shot
- * instead, so the game never depends on the files.
+ * Sounds are MP3 samples in public/audio, cut from freely licensed
+ * recordings (see ./samples.ts, ./credits.ts and scripts/build-audio.py).
+ * They load once audio is unlocked by the first user gesture (browsers refuse
+ * to start audio before that). Until a sample has loaded, or if it fails to
+ * load, a small WebAudio synth plays that one-shot instead, so the game never
+ * depends on the files.
  *
  * - One-shots (`play`) are attenuated by distance from the camera's look-at
  *   point when they have a position, and rate-limited per sound.

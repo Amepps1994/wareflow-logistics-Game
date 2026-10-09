@@ -15,7 +15,7 @@
     "test": "node scripts/run-tests.mjs",
     "sim:test": "tsx scripts/acceptance.ts",
     "sim:soak": "tsx scripts/soak.ts",
-    "audio": "python3 scripts/gen-audio.py",
+    "audio": "python3 scripts/build-audio.py",
     "check": "npm run typecheck && npm test && npm run sim:test"
   },
   "dependencies": {
