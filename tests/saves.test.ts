@@ -45,3 +45,18 @@ test('saves from a newer version or with a broken state are refused', () => {
   assert.equal(restoreSave('not a save'), null);
   assert.equal(restoreSave(null), null);
 });
+
+test('a version 4 save (before staff, the yard tractor and storage strategies) loads as version 5 with a crew on duty', () => {
+  const h = harness();
+  h.run(30);
+  const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))) as Record<string, unknown> & { state: Record<string, unknown> & { forklifts: Record<string, Record<string, unknown>> } };
+  file.version = 4;
+  for (const k of ['staff', 'staffing', 'yard', 'slotting']) delete file.state[k];
+  for (const f of Object.values(file.state.forklifts)) delete f.driverId;
+  const res = restoreSave(file)!;
+  assert.ok(res, 'it loads');
+  assert.equal(res.state.schema, 5);
+  assert.equal(res.state.slotting.strategy, 'nearest');
+  assert.equal(res.state.yard.tractor, null);
+  assert.ok(Object.values(res.state.forklifts).every((f) => f.driverId && res.state.staff[f.driverId]?.status === 'working'));
+});

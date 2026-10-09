@@ -2,7 +2,7 @@ import type { EntityRef } from '../../types/game';
 import { useUiStore, type RightTab } from '../../stores/uiStore';
 import { useSim } from '../../hooks/useSim';
 import { UPGRADES, upgradeCost } from '../../game/config/upgrades';
-import { crewed } from '../../game/systems/staffSystem';
+import { uncrewedForklifts } from '../../game/systems/staffSystem';
 import { cx, IconButton } from '../ui/primitives';
 import { IconChevronLeft, IconPanelRightClose, IconPanelRightOpen, IconLayoutDashboard, IconChartColumn, IconSparkles, IconUsers } from '../ui/icons';
 import { OverviewPanel } from './panels/OverviewPanel';
@@ -69,7 +69,7 @@ export function RightPanel() {
   const setTab = useUiStore((u) => u.setRightTab);
   const collapsed = useUiStore((u) => u.rightCollapsed);
   const affordable = useSim((st) => UPGRADES.filter((u) => (st.upgrades[u.id] ?? 0) < u.maxLevel && st.progress.level >= u.requiresLevel && st.economy.cash >= upgradeCost(u, st.upgrades[u.id] ?? 0)).length);
-  const staffIssues = useSim((st) => Object.values(st.forklifts).filter((f) => !crewed(st, f)).length);
+  const staffIssues = useSim((st) => uncrewedForklifts(st).length);
 
   const tabs: { id: RightTab; label: string; icon: typeof IconSparkles; badge?: number }[] = [
     { id: 'overview', label: 'Overview', icon: IconLayoutDashboard },

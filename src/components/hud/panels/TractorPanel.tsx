@@ -7,6 +7,8 @@ import { focusAction, followAction, perform, pointOf, tractorActions } from '../
 import { ActionButtons, EntityLink, Note, PanelHead, panelStyles as s } from './common';
 import { Gone } from './TruckPanel';
 
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
 /** Yard tractor (YT-1) detail panel: what it is doing, the help it has given, and orders. */
 export function TractorPanel() {
   const v = useSim((st) => {
@@ -17,7 +19,7 @@ export function TractorPanel() {
       id: y.id,
       status: y.status,
       activity: tractorActivity(st, y),
-      where: y.at ? tractorSpotText(st, y.at) : y.dest ? `heading ${tractorSpotText(st, y.dest)}` : 'in the yard',
+      where: cap(y.at ? tractorSpotText(st, y.at) : y.dest ? `heading ${tractorSpotText(st, y.dest)}` : 'in the yard'),
       dockId: y.dockId && st.docks[y.dockId] ? y.dockId : null,
       truckId: truck?.spawned ? truck.id : null,
       helped: y.helpedToday,

@@ -4,7 +4,7 @@
 import type { GameState, ShiftId, StaffMember, StaffRole, StaffStatus } from '../../types/game';
 import { ROLES, ROLE_LABEL, ROLE_SHORT, SHIFTS, SHIFT_BY_ID, STAFF, VEST_COLOR, nextShiftChange, shiftAt, shiftHours, wageRate } from '../config/staff';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
-import { checkerAt, clerksAtGate, crewed, dockNeedsChecker, members, shiftWagePerHour, staffActivity, wanted } from '../systems/staffSystem';
+import { checkerAt, clerksAtGate, dockNeedsChecker, members, shiftWagePerHour, staffActivity, uncrewedForklifts, wanted } from '../systems/staffSystem';
 import type { Tone } from './describe';
 import { fmtDuration, gameMinutes } from '../../utils/format';
 
@@ -100,8 +100,8 @@ export function staffView(s: GameState): StaffView {
       .map((m) => staffRow(s, m)),
   }));
   const issues: StaffView['issues'] = [];
-  for (const f of Object.values(s.forklifts).sort((a, b) => a.id.localeCompare(b.id))) {
-    if (!crewed(s, f) && !here.some((m) => m.post?.kind === 'forklift' && m.post.id === f.id)) issues.push({ key: `fl:${f.id}`, text: `${f.id} has no operator: it stays parked.`, tone: 'bad' });
+  for (const f of uncrewedForklifts(s).sort((a, b) => a.id.localeCompare(b.id))) {
+    issues.push({ key: `fl:${f.id}`, text: `${f.id} has no operator: it stays parked.`, tone: 'bad' });
   }
   for (const d of Object.values(s.docks).sort((a, b) => a.number - b.number)) {
     if (dockNeedsChecker(s, d.id) && !checkerAt(s, d.id) && !here.some((m) => m.post?.kind === 'dock' && m.post.id === d.id)) {

@@ -8,6 +8,7 @@ import { IconForklift, IconFocus, IconLocateFixed } from '../../ui/icons';
 import { focusAction, followAction, forkliftActions, perform, pointOf } from '../actions';
 import { ActionButtons, EntityLink, Note, PanelHead, ProductSwatch, panelStyles as s } from './common';
 import { Gone } from './TruckPanel';
+import { crewed, driverOf } from '../../../game/systems/staffSystem';
 
 const TASK_LABEL = { unload: 'Unload truck', putaway: 'Put away', pick: 'Pick order', load: 'Load truck', move: 'Move pallet', recount: 'Cycle count' } as const;
 
@@ -56,6 +57,8 @@ export function ForkliftPanel({ id }: { id: string }) {
       holding: f.steps[f.stepIndex]?.op === 'hold',
       waitingFor: f.waitingFor,
       blocked: f.status === 'blocked' ? Math.round(f.blockedFor) : 0,
+      driverId: crewed(st, f) ? f.driverId : null,
+      driverShift: crewed(st, f) ? (driverOf(st, f)?.shift ?? null) : null,
     };
   });
   if (!v) return <Gone what="This forklift is no longer in the fleet." />;
@@ -90,6 +93,7 @@ export function ForkliftPanel({ id }: { id: string }) {
       </div>
 
       {v.broken ? <Note tone="bad">Broken down. A technician is on the way; back in service at {v.broken}.</Note> : null}
+      {!v.driverId ? <Note tone="warn">Nobody is aboard, so it stays parked. Add an operator for this shift in the Staff tab.</Note> : null}
       {v.blocked > 4 ? <Note tone="warn">Blocked by traffic for {v.blocked}s. It will reroute or wait for the lane to clear.</Note> : null}
       {v.holding ? <Note>Holding a pallet for your orders: right-click an empty rack slot to store it, or a dock to deliver it.</Note> : null}
 
@@ -124,6 +128,13 @@ export function ForkliftPanel({ id }: { id: string }) {
           <KV label="Moves today">{v.moves}</KV>
           <KV label="Distance today">{v.distance} m</KV>
           <KV label="Speed">{fmtSpeedKmh(v.speed)}</KV>
+          <KV label="Operator">
+            {v.driverId ? (
+              <EntityLink entity={{ kind: 'staff', id: v.driverId }}>{`${v.operator} · ${v.driverShift} shift`}</EntityLink>
+            ) : (
+              'Nobody aboard'
+            )}
+          </KV>
           <KV label="Control">{v.manual ? 'Your orders' : 'Automatic dispatch'}</KV>
         </div>
       </Section>

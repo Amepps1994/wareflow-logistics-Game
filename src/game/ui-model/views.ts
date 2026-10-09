@@ -8,7 +8,7 @@ import { carrier } from '../../data/carriers';
 import { getLayout } from '../layout/siteLayout';
 import { computeInventory, inventoryAccuracy, isOnSite, stockOnHand, storageCounts } from '../simulation/helpers';
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
-import { checkerAt, clerksAtGate, crewed, dockNeedsChecker } from '../systems/staffSystem';
+import { checkerAt, clerksAtGate, dockNeedsChecker, uncrewedForklifts } from '../systems/staffSystem';
 import { truckProgress } from '../systems/truckSystem';
 import { clockString, gameMinutes, fmtDuration, isSet } from '../../utils/format';
 import { siteDef } from '../config/sites';
@@ -558,8 +558,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   }
   // crew: forklifts nobody drives, docks without a checker, the gate on self-service
   const coming = (p: (m: StaffMember) => boolean) => Object.values(s.staff ?? {}).some((m) => m.status !== 'offsite' && m.status !== 'leaving' && p(m));
-  for (const f of Object.values(s.forklifts)) {
-    if (crewed(s, f) || coming((m) => m.post?.kind === 'forklift' && m.post.id === f.id)) continue;
+  for (const f of uncrewedForklifts(s)) {
     out.push({ id: `crew:${f.id}`, tone: 'warn', title: `${f.id} has no operator`, detail: 'A forklift with nobody aboard stays parked. Add an operator for this shift.', entity: { kind: 'forklift', id: f.id }, staff: true });
   }
   for (const d of Object.values(s.docks)) {

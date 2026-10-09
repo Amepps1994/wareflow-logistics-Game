@@ -137,6 +137,10 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
     }
     return { ...raw, others: [], version: 4 };
   },
+  // v4 → v5: staff and shifts (`staff`, `staffing`, `driverId` on forklifts), the yard
+  // tractor (`yard`) and storage strategies (`slotting`). Nothing to convert: normalise()
+  // fills them in from a fresh state and puts the shift on the clock's crew at their posts.
+  4: (raw) => ({ ...raw, version: 5 }),
 };
 
 function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {

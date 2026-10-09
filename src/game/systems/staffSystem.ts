@@ -146,6 +146,15 @@ export function canWork(s: GameState, f: Forklift): boolean {
   return !!d && d.status === 'working' && shiftActive(s, d);
 }
 
+/** Forklifts with nobody aboard and nobody on the way to take them over. */
+export function uncrewedForklifts(s: GameState): Forklift[] {
+  if (!s.staff) return [];
+  const coming = new Set<string>();
+  for (const m of members(s)) if (m.post?.kind === 'forklift' && PRESENT.has(m.status)) coming.add(m.post.id);
+  for (const m of members(s)) if (m.status === 'alighting' && m.post?.kind === 'forklift') coming.add(m.post.id);
+  return Object.values(s.forklifts).filter((f) => !crewed(s, f) && !coming.has(f.id));
+}
+
 /** Dock checker standing at this dock's door, if any. */
 export function checkerAt(s: GameState, dockId: string): StaffMember | null {
   for (const m of members(s)) {

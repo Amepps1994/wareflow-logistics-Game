@@ -180,8 +180,8 @@ function SearchBox() {
         ref={input}
         className={s.searchInput}
         value={q}
-        placeholder="Search sites, trucks, forklifts, pallets, shipments..."
-        aria-label="Search sites, trucks, forklifts, pallets and shipments"
+        placeholder="Search trucks, forklifts, people, pallets…"
+        aria-label="Search sites, trucks, forklifts, people, pallets and shipments"
         onChange={(e) => {
           setQ(e.target.value);
           setActive(0);
