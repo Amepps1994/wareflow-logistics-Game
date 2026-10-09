@@ -32,6 +32,8 @@ import {
   DOCK_STATUS_LABEL,
   FORKLIFT_STATUS_LABEL,
   FORKLIFT_STATUS_TONE,
+  TRACTOR_STATUS_LABEL,
+  TRACTOR_STATUS_TONE,
   TRUCK_STATUS_LABEL,
   TRUCK_STATUS_TONE,
   isInterior,
@@ -40,6 +42,7 @@ import {
   type Tone,
 } from '../ui-model/describe';
 import { truckProgress } from '../systems/truckSystem';
+import { TRACTOR, tractorBody } from '../systems/yardSystem';
 import { sampleAt } from '../../utils/math';
 import { isSet } from '../../utils/format';
 import { siteDef } from '../config/sites';
@@ -56,6 +59,7 @@ export type ContextHandler = (pick: PickResult, screen: { x: number; y: number }
 
 const PRIORITY: Record<string, number> = {
   truck: 0,
+  tractor: 0,
   forklift: 1,
   pallet: 2,
   charger: 3,
@@ -644,6 +648,25 @@ export class WorldRenderer {
           heading: Math.atan2(front.z - rear.z, front.x - rear.x),
         };
       }
+      case 'tractor': {
+        const y = s.yard?.tractor;
+        if (!y) return null;
+        const ip = (i: number) => {
+          const a = y.prevPts[i] ?? y.pts[i]!;
+          const b = y.pts[i]!;
+          return { x: a.x + (b.x - a.x) * alpha, z: a.z + (b.z - a.z) * alpha };
+        };
+        const body = tractorBody({ ...y, pts: [ip(0), ip(1)] });
+        const [front, rear] = [body[0]!, body[1]!];
+        return {
+          x: (front.x + rear.x) / 2,
+          z: (front.z + rear.z) / 2,
+          y: 0,
+          length: Math.hypot(front.x - rear.x, front.z - rear.z),
+          width: TRACTOR.width,
+          heading: Math.atan2(front.z - rear.z, front.x - rear.x),
+        };
+      }
       case 'forklift': {
         const f = s.forklifts[ref.id];
         if (!f) return null;
@@ -838,6 +861,13 @@ export class WorldRenderer {
           const t = s.trucks[ref.id];
           return t?.spawned ? this.truckLabel(s, t, tone, compact) : null;
         }
+        case 'tractor': {
+          const y = s.yard?.tractor;
+          const anchor = this.vehicles.anchorOf('tractor', ref.id);
+          if (!y || !anchor) return null;
+          const sub = y.status === 'assisting' && y.dockId ? `Guiding in at Dock ${y.dockId.slice(1)}` : TRACTOR_STATUS_LABEL[y.status];
+          return { key: 'yt', title: y.id, sub, tone, pos: anchor, compact };
+        }
         case 'forklift': {
           const f = s.forklifts[ref.id];
           const anchor = this.vehicles.anchorOf('forklift', ref.id);
@@ -889,6 +919,8 @@ export class WorldRenderer {
         const alert = t.status === 'waitingAtGate' || t.status === 'waiting';
         if (mode === 'all' || docked || alert || t.status === 'docking') push(this.truckLabel(s, t, toneOf(TRUCK_STATUS_TONE[t.status]), true));
       }
+      const yt = s.yard?.tractor;
+      if (yt && (mode === 'all' || yt.status === 'assisting')) push(labelFor({ kind: 'tractor', id: yt.id }, toneOf(TRACTOR_STATUS_TONE[yt.status]), true));
       for (const f of Object.values(s.forklifts)) {
         const show = mode === 'all' || f.status === 'broken' || (f.status === 'blocked' && f.blockedFor > 6);
         if (show && this.interiorVisible()) push(labelFor({ kind: 'forklift', id: f.id }, toneOf(FORKLIFT_STATUS_TONE[f.status]), true));

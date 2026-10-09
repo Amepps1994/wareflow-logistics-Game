@@ -2,7 +2,8 @@ import { useSim, rowsEqual } from '../../hooks/useSim';
 import { useUiStore, type FleetTab } from '../../stores/uiStore';
 import { dockRows, forkliftRows, truckRows } from '../../game/ui-model/views';
 import { Chip, Progress, cx } from '../ui/primitives';
-import { IconChevronRight, IconLayoutList, IconArrowDownToLine, IconArrowUpFromLine } from '../ui/icons';
+import { IconChevronRight, IconLayoutList, IconArrowDownToLine, IconArrowUpFromLine, IconTractor } from '../ui/icons';
+import { TRACTOR_STATUS_SHORT, TRACTOR_STATUS_TONE, tractorSpotShort } from '../../game/ui-model/describe';
 import { selectAndFocus } from './actions';
 import { siteDef } from '../../game/config/sites';
 import s from './FleetTable.module.css';
@@ -142,12 +143,53 @@ function ForkliftRows() {
   );
 }
 
+/** YT-1 heads the trucks tab when the site has a yard tractor. */
+function TractorRow() {
+  const r = useSim(
+    (st) => {
+      const y = st.yard?.tractor;
+      if (!y) return null;
+      const where = y.at ? tractorSpotShort(st, y.at) : y.dest ? `To ${tractorSpotShort(st, y.dest).replace('Bay', 'bay')}` : 'Yard';
+      return { id: y.id, status: TRACTOR_STATUS_SHORT[y.status], tone: TRACTOR_STATUS_TONE[y.status], where, helped: y.helpedToday };
+    },
+    (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  );
+  const sel = useSelected();
+  if (!r) return null;
+  return (
+    <button
+      type="button"
+      className={cx(s.row, sel?.kind === 'tractor' && s.rowOn)}
+      onClick={() => selectAndFocus({ kind: 'tractor', id: r.id })}
+      aria-label={`Yard tractor ${r.id}: ${r.status}, ${r.where}`}
+    >
+      <span className={s.cellId}>
+        <b>{r.id}</b>
+        <small>Yard tractor</small>
+      </span>
+      <span className={s.cellMain}>
+        <IconTractor size={13} className={s.dirIn} aria-hidden />
+        {r.where}
+      </span>
+      <Chip tone={r.tone} className={s.chip}>
+        {r.status}
+      </Chip>
+      <span className={s.cellEnd}>
+        <small className={s.dim}>{r.helped} guided</small>
+      </span>
+      <IconChevronRight size={15} className={s.chev} />
+    </button>
+  );
+}
+
 function TruckRows() {
   const rows = useSim(truckRows, rowsEqual);
   const sel = useSelected();
-  if (!rows.length) return <div className={s.empty}>No trucks on the books right now.</div>;
+  const hasTractor = useSim((st) => !!st.yard?.tractor);
+  if (!rows.length && !hasTractor) return <div className={s.empty}>No trucks on the books right now.</div>;
   return (
     <>
+      <TractorRow />
       {rows.map((r) => (
         <button
           key={r.id}

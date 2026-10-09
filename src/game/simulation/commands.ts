@@ -33,6 +33,7 @@ import { deliverOutbound } from '../systems/shipmentSystem';
 import { nearestNode } from '../pathfinding/navGraph';
 import { product } from '../../data/products';
 import { refreshActiveSkus } from '../systems/progressionSystem';
+import { ensureTractor, returnTractor, sendTractorTo } from '../systems/yardSystem';
 
 export interface CommandResult {
   ok: boolean;
@@ -392,6 +393,23 @@ export function createCommands(sim: Simulation) {
     grouped: 'Storage: grouped by product',
   };
 
+  function sendTractor(dockId: string): CommandResult {
+    const s = S();
+    if (!s.yard?.tractor) return fail('This site has no yard tractor.');
+    const d = s.docks[dockId];
+    if (!d) return fail('Unknown dock.');
+    sendTractorTo(s, dockId);
+    return ok(`YT-1 heading for Dock ${d.number}`);
+  }
+
+  function returnTractorToBay(): CommandResult {
+    const s = S();
+    if (!s.yard?.tractor) return fail('This site has no yard tractor.');
+    if (s.yard.tractor.at === 'bay') return ok('YT-1 is already in its bay.');
+    returnTractor(s);
+    return ok('YT-1 returning to its bay');
+  }
+
   function setSlotting(strategy: SlottingStrategy): CommandResult {
     const s = S();
     if (!(strategy in STRATEGY_TEXT)) return fail('Unknown storage strategy.');
@@ -481,6 +499,10 @@ export function createCommands(sim: Simulation) {
         detail = `${f.id} (${f.operator}) joins the fleet.`;
         break;
       }
+      case 'yardTractor':
+        ensureTractor(s);
+        detail = 'YT-1 is in its bay east of the docks. It drives to the door a truck is heading for and guides it in.';
+        break;
       default:
         break;
     }
@@ -640,6 +662,8 @@ export function createCommands(sim: Simulation) {
     forkliftResume,
     setDockMode,
     setSlotting,
+    sendTractor,
+    returnTractorToBay,
     repairDock,
     setAutopilot,
     setTaskPolicy,

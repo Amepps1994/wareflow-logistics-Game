@@ -50,11 +50,11 @@ export function computeModifiers(s: GameState, L: SiteLayout): Modifiers {
     handling: sorting * (1 + congestion),
     yardSpeed: (u.improvedYard ?? 0) > 0 ? 1.2 : 1,
     checkIn: (u.improvedYard ?? 0) > 0 ? 0.55 : 1,
-    docking: (u.yardTractor ?? 0) > 0 ? 1.6 : 1,
+    docking: 1, // the yard tractor speeds docking only while it stands beside the door (yardSystem)
     chargeRate: 1 + 0.6 * (u.fastCharger ?? 0),
     forkliftSpeed: 1 + 0.12 * (u.forkliftSpeed ?? 0),
     batteryDrain: (u.forkliftBattery ?? 0) > 0 ? 0.65 : 1,
-    detention: (u.yardTractor ?? 0) > 0 ? 0.5 : 1,
+    detention: 1,
     smart: (u.opsSoftware ?? 0) > 0,
     utilization: clamp(utilization, 0, 1),
     congestion,

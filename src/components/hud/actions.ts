@@ -20,6 +20,7 @@ import { TRUCK_STATUS_LABEL, entityLabel } from '../../game/ui-model/describe';
 import { audio } from '../../game/audio/audioService';
 
 export type ActionIcon =
+  | 'tractor'
   | 'dock'
   | 'hold'
   | 'release'
@@ -325,6 +326,49 @@ export function dockActions(s: GameState, d: Dock): Action[] {
 }
 
 // ---------------------------------------------------------------------------
+// Yard tractor
+// ---------------------------------------------------------------------------
+
+/** "Send YT-1 to Dock N" for one dock (`short` labels it "To Dock N" for the panel). */
+export function sendTractorAction(s: GameState, dockId: string, primary = false, short = false): Action | null {
+  const y = s.yard?.tractor;
+  const d = s.docks[dockId];
+  if (!y || !d) return null;
+  const there = !!y.at && y.at !== 'bay' && y.dockId === dockId && !y.leg;
+  return {
+    id: `tractor:${dockId}`,
+    label: short ? `To Dock ${d.number}` : `Send ${y.id} to Dock ${d.number}`,
+    hint: there ? 'Already there' : 'Wait beside this door',
+    icon: 'tractor',
+    primary,
+    disabled: there,
+    run: () => runCommand('sendTractor', dockId),
+  };
+}
+
+/** Orders for YT-1: back to the bay, or to a dock (`short` labels for the panel's buttons). */
+export function tractorActions(s: GameState, short = true): Action[] {
+  const y = s.yard?.tractor;
+  if (!y) return [];
+  const home = y.at === 'bay' && !y.leg;
+  const out: Action[] = [
+    {
+      id: 'tractorBay',
+      label: 'Return to bay',
+      hint: home ? 'Already in its bay' : y.dest === 'bay' ? 'On its way' : 'Park until the next truck',
+      icon: 'staging',
+      disabled: home || y.dest === 'bay',
+      run: () => runCommand('returnTractorToBay'),
+    },
+  ];
+  for (const d of Object.values(s.docks).sort((a, b) => a.number - b.number)) {
+    const a = sendTractorAction(s, d.id, false, short);
+    if (a) out.push(a);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Right-click context menu
 // ---------------------------------------------------------------------------
 
@@ -439,6 +483,8 @@ function ownActions(s: GameState, ref: EntityRef): Action[] {
       const p = s.pallets[ref.id];
       return p ? palletPickActions(s, p) : [];
     }
+    case 'tractor':
+      return tractorActions(s, false).filter((a) => !a.disabled);
     case 'charger': {
       const c = s.chargers[ref.id];
       if (!c || c.forkliftId) return [];
@@ -469,6 +515,10 @@ export function buildContextMenu(target: PickTarget, screen: { x: number; y: num
     let cmds: Action[] = [];
     if (sel.kind === 'forklift' && s.forklifts[sel.id]) cmds = forkliftCommands(s, L, s.forklifts[sel.id]!, target);
     else if (sel.kind === 'truck' && s.trucks[sel.id]) cmds = truckCommands(s, s.trucks[sel.id]!, target);
+    else if (sel.kind === 'tractor' && ref?.kind === 'dock') {
+      const a = sendTractorAction(s, ref.id, true);
+      if (a) cmds = [a];
+    }
     if (cmds.length) {
       subtitle = `Orders for ${sel.id}`;
       items.push(...cmds.map(toItem));

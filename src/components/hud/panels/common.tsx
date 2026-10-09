@@ -33,12 +33,14 @@ import {
   IconBatteryLow,
   IconBatteryMedium,
   IconBatteryFull,
+  IconTractor,
   type IconComponent,
 } from '../../ui/icons';
 import { perform, pointOf, selectAndFocus, type Action, type ActionIcon } from '../actions';
 import s from './Panel.module.css';
 
 export const ACTION_ICONS: Record<ActionIcon, IconComponent> = {
+  tractor: IconTractor,
   dock: IconWarehouse,
   hold: IconPause,
   release: IconPlay,

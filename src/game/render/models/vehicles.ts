@@ -129,6 +129,68 @@ export function truckGeometries(kind: TruckKind, accent: string, cabAccent: bool
   return result;
 }
 
+let tractorCache: THREE.BufferGeometry | null = null;
+
+/**
+ * YT-1, a terminal tractor: one-seat cab offset to the left, low engine hood
+ * beside it, a sloped rear deck with a fifth wheel and chunky wheels. Built
+ * facing +x with the origin on the front axle; wheelbase 2.9 m.
+ */
+export function tractorGeometry(): THREE.BufferGeometry {
+  if (tractorCache) return tractorCache;
+  const b = new GeoBuilder();
+  const wb = 2.9;
+  const fo = 0.9;
+  const ro = 0.8;
+  const W = 2.4;
+  const O = P.tractorOrange;
+  const OD = P.tractorOrangeDark;
+  // chassis rails
+  b.box(wb + fo + ro - 0.15, 0.36, 1.05, (fo - wb - ro) / 2, 0.78, 0, P.truckDark);
+  // front bumper with step
+  b.box(0.26, 0.34, W * 0.96, fo - 0.12, 0.62, 0, P.truckDark);
+  b.box(0.3, 0.06, 0.7, fo - 0.2, 0.42, 0.62, P.truckGrey);
+  // engine hood on the right
+  b.rbox(1.85, 0.75, 1.1, 0.12, fo - 1.05, 1.32, -0.6, O, { ao: 0.9 });
+  b.box(0.05, 0.36, 0.86, fo - 0.12, 1.3, -0.6, P.truckDark); // grille
+  b.box(0.05, 0.12, 0.26, fo - 0.11, 1.52, -0.98, P.headlight);
+  // cab on the left: steel frame with lots of glass
+  const cx0 = fo - 0.2;
+  const cx1 = -1.0;
+  const ccx = (cx0 + cx1) / 2;
+  const cl = cx0 - cx1;
+  b.rbox(cl, 0.62, 1.12, 0.1, ccx, 1.31, 0.6, O, { ao: 0.88 });
+  b.rbox(cl, 1.25, 1.12, 0.12, ccx, 2.24, 0.6, O, { ao: 0.95 });
+  b.box(0.05, 0.86, 0.94, cx0 + 0.005, 2.28, 0.6, P.glass); // windscreen
+  b.box(0.05, 0.86, 0.94, cx1 - 0.005, 2.28, 0.6, P.glass); // rear window
+  b.box(cl * 0.8, 0.8, 0.05, ccx, 2.28, 1.165, P.glass); // door window
+  b.box(cl * 0.8, 0.8, 0.05, ccx, 2.28, 0.035, P.glass);
+  b.rbox(cl + 0.12, 0.1, 1.22, 0.04, ccx, 2.9, 0.6, P.truckWhite); // roof
+  b.box(0.08, 0.06, 0.62, cx0 + 0.02, 2.82, 0.6, P.headlight); // roof work lights
+  // grab handle and mirror
+  b.box(0.05, 0.7, 0.05, cx0 - 0.15, 1.6, 1.2, P.truckGrey);
+  b.box(0.1, 0.36, 0.1, cx0 + 0.08, 2.35, 1.3, P.truckDark);
+  // exhaust stack behind the hood
+  b.cyl(0.07, 0.07, 1.7, 8, -0.85, 2.05, -0.95, P.truckDark);
+  // sloped rear deck: high behind the cab, dropping to the rear
+  const d0 = -1.05;
+  const d1 = -(wb + ro) + 0.05;
+  const dl = d0 - d1;
+  b.box(dl, 0.12, 1.9, (d0 + d1) / 2, 1.28, 0, OD, { rz: 0.08 });
+  // fifth wheel with its jaw slot and lift arms
+  b.cyl(0.58, 0.58, 0.14, 18, -2.35, 1.42, 0, '#3a4150');
+  b.box(0.75, 0.16, 0.18, -2.75, 1.44, 0, P.truckDark);
+  for (const s of [-1, 1]) b.box(0.9, 0.12, 0.12, -1.85, 1.1, s * 0.45, P.truckGrey, { rz: -0.35 });
+  // mudguards and rear light bar
+  for (const s of [-1, 1]) b.box(1.1, 0.08, 0.6, -wb, 1.22, s * (W / 2 - 0.3), OD);
+  b.box(0.08, 0.14, W * 0.8, -(wb + ro) + 0.02, 0.98, 0, P.taillight);
+  // chunky wheels: singles at the front, duals at the back
+  wheels(b, 0, W / 2 - 0.28, 0.56);
+  wheels(b, -wb, W / 2 - 0.3, 0.56, true);
+  tractorCache = b.build();
+  return tractorCache;
+}
+
 /** Two-sided decal panel geometry for a body of the given width. */
 export function decalGeometry(len: number, h: number, cx: number, y: number, width: number): THREE.BufferGeometry {
   const right = new THREE.PlaneGeometry(len, h);

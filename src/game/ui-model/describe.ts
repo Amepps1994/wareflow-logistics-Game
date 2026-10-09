@@ -10,8 +10,10 @@ import type {
   GameState,
   Shipment,
   ShipmentStatus,
+  TractorStatus,
   Truck,
   TruckStatus,
+  YardTractor,
 } from '../../types/game';
 import { product } from '../../data/products';
 import { carrier } from '../../data/carriers';
@@ -75,6 +77,80 @@ export const FORKLIFT_STATUS_TONE: Record<ForkliftStatus, Tone> = {
   blocked: 'warn',
   broken: 'bad',
 };
+
+export const TRACTOR_STATUS_LABEL: Record<TractorStatus, string> = {
+  parked: 'In its bay',
+  driving: 'Driving',
+  assisting: 'Guiding a truck in',
+  waiting: 'Waiting by the docks',
+  returning: 'Returning to bay',
+  yielding: 'Giving way',
+};
+
+export const TRACTOR_STATUS_TONE: Record<TractorStatus, Tone> = {
+  parked: 'neutral',
+  driving: 'info',
+  assisting: 'good',
+  waiting: 'neutral',
+  returning: 'info',
+  yielding: 'warn',
+};
+
+/** Short status words for tables. */
+export const TRACTOR_STATUS_SHORT: Record<TractorStatus, string> = {
+  parked: 'In bay',
+  driving: 'Driving',
+  assisting: 'Guiding',
+  waiting: 'Waiting',
+  returning: 'To bay',
+  yielding: 'Giving way',
+};
+
+/** A spot in a few characters: 'Bay', 'Docks 1–2', 'Dock 1'. */
+export function tractorSpotShort(s: GameState, spot: string | null): string {
+  if (!spot) return 'Yard';
+  if (spot === 'bay') return 'Bay';
+  const k = Number(spot.slice(1));
+  const has = (n: number) => !!s.docks[`D${n}`];
+  if (has(k) && has(k + 1)) return `Docks ${k}–${k + 1}`;
+  if (has(k)) return `Dock ${k}`;
+  if (has(k + 1)) return `Dock ${k + 1}`;
+  return 'Docks';
+}
+
+/** Where a yard-tractor spot is, in words ('bay' or a gap between docks). */
+export function tractorSpotText(s: GameState, spot: string | null): string {
+  if (!spot) return '';
+  if (spot === 'bay') return 'in its bay';
+  const k = Number(spot.slice(1));
+  const has = (n: number) => !!s.docks[`D${n}`];
+  if (has(k) && has(k + 1)) return `between Docks ${k} and ${k + 1}`;
+  if (has(k)) return `beside Dock ${k}`;
+  if (has(k + 1)) return `beside Dock ${k + 1}`;
+  return 'by the docks';
+}
+
+/** One line on what YT-1 is doing right now. */
+export function tractorActivity(s: GameState, y: YardTractor): string {
+  const truck = y.truckId ? s.trucks[y.truckId] : undefined;
+  const dock = y.dockId ? `Dock ${y.dockId.slice(1)}` : '';
+  switch (y.status) {
+    case 'parked':
+      return 'Parked in its bay east of the docks. It drives out when trucks are on their way to the docks.';
+    case 'assisting':
+      return `Guiding ${truck?.id ?? 'a truck'} onto ${dock || 'the dock'}: it reverses 60% faster.`;
+    case 'waiting':
+      return y.manual ? `Waiting ${tractorSpotText(s, y.at)}, as ordered.` : `Waiting ${tractorSpotText(s, y.at)} for the next truck.`;
+    case 'returning':
+      return 'Heading back to its bay: the yard is quiet.';
+    case 'yielding':
+      return 'Stopped to give way to a truck.';
+    default:
+      if (truck && dock) return `On the way to ${dock} to guide ${truck.id} in.`;
+      if (y.dest && y.dest !== 'bay') return `Moving to wait ${tractorSpotText(s, y.dest)}.`;
+      return 'Driving across the yard.';
+  }
+}
 
 export const DOCK_STATUS_LABEL: Record<DockStatus, string> = {
   available: 'Available',
@@ -217,6 +293,8 @@ export function entityLabel(s: GameState, ref: EntityRef): string {
       return `Staging bay ${Number(ref.id) + 1}`;
     case 'charger':
       return `Charger ${ref.id}`;
+    case 'tractor':
+      return `Yard tractor ${ref.id}`;
     case 'warehouse':
       return s.siteName;
     case 'gate':
@@ -268,6 +346,11 @@ export function entityWorldPos(s: GameState, L: SiteLayout, ref: EntityRef): { x
     case 'charger': {
       const c = L.chargers.find((k) => k.id === ref.id);
       return c ? { x: c.x, y: FLOOR_Y, z: c.z } : null;
+    }
+    case 'tractor': {
+      const y = s.yard?.tractor;
+      if (!y) return null;
+      return { x: (y.pts[0]!.x + y.pts[1]!.x) / 2, y: 0, z: (y.pts[0]!.z + y.pts[1]!.z) / 2 };
     }
     case 'warehouse':
       return { x: (BUILDING.x0 + BUILDING.x1) / 2, y: 0, z: (BUILDING.z0 + BUILDING.z1) / 2 };

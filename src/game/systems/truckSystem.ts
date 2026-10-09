@@ -9,7 +9,7 @@
  * the chain straight on final approaches so trucks finish square to docks and
  * stalls even though the yard is much tighter than a real one.
  */
-import type { Truck, TruckStatus, Vec2 } from '../../types/game';
+import type { Truck, TruckStatus, Vec2, YardTractor } from '../../types/game';
 import { TRUCK, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { TruckSpec } from '../config/vehicles';
 import { LANES, STALL_XS, dockX } from '../layout/siteLayout';
@@ -18,6 +18,7 @@ import type { SimContext } from '../simulation/context';
 import { isOnSite, notify, specOf } from '../simulation/helpers';
 import { clamp, cumulative, dist, lerp, norm, sampleAt, segSegDist, smoothstep, sub, turnAhead } from '../../utils/math';
 import { NOT_SET, isSet } from '../../utils/format';
+import { TRACTOR, tractorAssisting, tractorBody } from './yardSystem';
 
 export function setTruckStatus(t: Truck, status: TruckStatus, now: number): void {
   if (t.status !== status) {
@@ -395,30 +396,33 @@ function drive(ctx: SimContext, t: Truck, all: Truck[]): void {
   const lead = m.reverse ? t.pts[t.pts.length - 1]! : t.pts[0]!;
   const onRoad = lead.z > LANES.road.z - LANES.road.half - 1.5;
 
-  let vmax = m.reverse ? TRUCK.reverseSpeed * mods.docking : onRoad ? TRUCK.roadSpeed : TRUCK.yardSpeed * mods.yardSpeed;
+  // YT-1 standing beside the door guides a reversing truck in faster (and it gets going sooner)
+  const assist = m.reverse && t.status === 'docking' && tractorAssisting(s, t.assignedDock) ? TRACTOR.assist : 1;
+  let vmax = m.reverse ? TRUCK.reverseSpeed * mods.docking * assist : onRoad ? TRUCK.roadSpeed : TRUCK.yardSpeed * mods.yardSpeed;
   if (!m.reverse) {
     const turn = turnAhead(m.path, m.cum, m.s, 10);
     vmax = Math.min(vmax, lerp(vmax, 2.6, clamp(turn / (Math.PI / 2), 0, 1)));
   }
   const ghostOf = s.time < t.ghostUntil ? t.ghostOf ?? null : null;
-  const hit = obstacleAhead(t, spec, m, all, ghostOf);
+  const hit = obstacleAhead(t, spec, m, all, ghostOf, s.yard?.tractor ?? null);
   const obstacle = hit ? hit.d : Infinity;
   const endStop = Math.sqrt(2 * TRUCK.decel * remaining) + 0.4;
   const obsStop = obstacle === Infinity ? Infinity : Math.sqrt(2 * TRUCK.decel * Math.max(0, obstacle - TRUCK.followGap));
   const target = Math.min(vmax, endStop, obsStop);
-  if (t.speed < target) t.speed = Math.min(target, t.speed + TRUCK.accel * dt);
+  if (t.speed < target) t.speed = Math.min(target, t.speed + TRUCK.accel * assist * dt);
   else t.speed = Math.max(target, t.speed - TRUCK.decel * 1.6 * dt);
 
   if (hit && obsStop < 0.2 && remaining > 0.3) {
     t.blockedFor += dt;
-    t.blockedBy = hit.by.id;
+    t.blockedBy = hit.id;
     // Deadlock breaker: after a while a blocked truck may pass through the
     // vehicle in its way. In single-file lines (gate approach, exit) trucks
     // wait their turn, unless the blockers form a cycle (two queues merging),
-    // in which case exactly one truck of the cycle goes first.
-    if (t.blockedFor > TRUCK.ghostAfter && (!singleFile(t, hit.by) || cycleLeader(s, t))) {
+    // in which case exactly one truck of the cycle goes first. The yard
+    // tractor normally backs off first (yardSystem); this is the last resort.
+    if (t.blockedFor > TRUCK.ghostAfter && (!hit.truck || !singleFile(t, hit.truck) || cycleLeader(s, t))) {
       t.ghostUntil = s.time + 4;
-      t.ghostOf = hit.by.id;
+      t.ghostOf = hit.id;
       t.blockedFor = 0;
       t.blockedBy = null;
     }
@@ -527,16 +531,26 @@ function singleFile(t: Truck, by: Truck): boolean {
   return (gateLine(t) && gateLine(by)) || (exitLine(t) && exitLine(by));
 }
 
-/** Distance along our path to the first other vehicle in the way, and which one (or null). */
-function obstacleAhead(t: Truck, spec: TruckSpec, m: NonNullable<Truck['motion']>, all: Truck[], ignore: string | null): { d: number; by: Truck } | null {
+/** Distance along our path to the first other vehicle in the way, and which one (`truck` is null for the yard tractor). */
+function obstacleAhead(
+  t: Truck,
+  spec: TruckSpec,
+  m: NonNullable<Truck['motion']>,
+  all: Truck[],
+  ignore: string | null,
+  tractor: YardTractor | null,
+): { d: number; id: string; truck: Truck | null } | null {
   const lookahead = Math.min(28, (t.speed * t.speed) / (2 * TRUCK.decel) + 9);
   const leadOffset = m.reverse ? spec.rearOverhang : spec.frontOverhang;
   const lead = m.reverse ? t.pts[t.pts.length - 1]! : t.pts[0]!;
-  const others: { body: Vec2[]; half: number; truck: Truck }[] = [];
+  const others: { body: Vec2[]; half: number; id: string; truck: Truck | null }[] = [];
   for (const o of all) {
     if (o === t || !o.spawned || !o.pts.length || o.id === ignore) continue;
     if (Math.abs(o.pts[0]!.x - lead.x) > 50 || Math.abs(o.pts[0]!.z - lead.z) > 50) continue;
-    others.push({ body: truckBody(o), half: specOf(o).width / 2, truck: o });
+    others.push({ body: truckBody(o), half: specOf(o).width / 2, id: o.id, truck: o });
+  }
+  if (tractor && tractor.id !== ignore && Math.abs(tractor.pts[0]!.x - lead.x) < 40 && Math.abs(tractor.pts[0]!.z - lead.z) < 40) {
+    others.push({ body: tractorBody(tractor), half: TRACTOR.width / 2, id: tractor.id, truck: null });
   }
   if (!others.length) return null;
   const myHalf = spec.width / 2;
@@ -548,7 +562,7 @@ function obstacleAhead(t: Truck, spec: TruckSpec, m: NonNullable<Truck['motion']
     const q = { x: smp.p.x + smp.t.x * (leadOffset - 1.2), z: smp.p.z + smp.t.z * (leadOffset - 1.2) };
     for (const o of others) {
       for (let i = 1; i < o.body.length; i++) {
-        if (segSegDist(q, p, o.body[i - 1]!, o.body[i]!) < myHalf + o.half + 0.25) return { d, by: o.truck };
+        if (segSegDist(q, p, o.body[i - 1]!, o.body[i]!) < myHalf + o.half + 0.25) return { d, id: o.id, truck: o.truck };
       }
     }
   }

@@ -11,6 +11,7 @@ import { TruckPanel } from './panels/TruckPanel';
 import { ForkliftPanel } from './panels/ForkliftPanel';
 import { DockPanel } from './panels/DockPanel';
 import { PalletPanel, SlotPanel, StallPanel, ChargerPanel, GatePanel, ShipmentPanel } from './panels/MiscPanels';
+import { TractorPanel } from './panels/TractorPanel';
 import s from './RightPanel.module.css';
 
 const KIND_LABEL: Record<EntityRef['kind'], string> = {
@@ -25,6 +26,7 @@ const KIND_LABEL: Record<EntityRef['kind'], string> = {
   gate: 'Gate',
   shipment: 'Shipment',
   site: 'Site',
+  tractor: 'Yard tractor',
 };
 
 function Detail({ sel }: { sel: EntityRef }) {
@@ -43,6 +45,8 @@ function Detail({ sel }: { sel: EntityRef }) {
       return <StallPanel id={sel.id} />;
     case 'charger':
       return <ChargerPanel id={sel.id} />;
+    case 'tractor':
+      return <TractorPanel />;
     case 'gate':
       return <GatePanel />;
     case 'shipment':

@@ -638,7 +638,9 @@ export type EntityKind =
   | 'warehouse'
   | 'gate'
   | 'shipment'
-  | 'site';
+  | 'site'
+  /** YT-1, the yard tractor (upgrade). */
+  | 'tractor';
 
 export interface GameState {
   schema: number;
@@ -687,6 +689,73 @@ export interface GameState {
   lastQueueAlert: number;
   /** Storage strategy (slotting): where put-aways go, product demand, re-slotting. */
   slotting: SlottingState;
+  /** The yard tractor, once bought. */
+  yard: YardState;
+}
+
+// ---------------------------------------------------------------------------
+// Yard tractor
+// ---------------------------------------------------------------------------
+
+export type TractorStatus =
+  | 'parked' // in its bay
+  | 'driving' // on the way to a dock
+  | 'assisting' // beside a dock while a truck reverses onto it
+  | 'waiting' // beside a dock, nothing to do
+  | 'returning' // on the way back to its bay
+  | 'yielding'; // stopped for a truck
+
+/** One stretch of driving: the lead point (front axle, or rear axle when reversing) follows `path`. */
+export interface TractorLeg {
+  /** The plan step this leg carries out. */
+  kind: TractorPlanStep['kind'];
+  path: Vec2[];
+  cum: number[];
+  reverse: boolean;
+}
+
+/** What a planned leg is for; paths are built when the leg starts, from where the tractor really is. */
+export type TractorPlanStep =
+  | { kind: 'backOut'; dir: 1 | -1 }
+  | { kind: 'driveTo'; to: string }
+  | { kind: 'backOff'; metres: number };
+
+export interface YardTractor {
+  id: string;
+  status: TractorStatus;
+  /** [front axle, rear axle]. */
+  pts: Vec2[];
+  prevPts: Vec2[];
+  speed: number;
+  /** Remaining plan; the first entry is under way when `leg` is set. */
+  plan: TractorPlanStep[];
+  leg: TractorLeg | null;
+  /** Distance of the lead point along the current leg. */
+  s: number;
+  /** Spot it is parked at ('bay' or a dock gap 'G0'…'G5'), or null while driving. */
+  at: string | null;
+  /** Spot it is heading for. */
+  dest: string | null;
+  /** Dock and truck it is helping (or on its way to help). */
+  dockId: string | null;
+  truckId: string | null;
+  /** Sent by the player: stays at that dock until a truck needs it elsewhere. */
+  manual: boolean;
+  /** Sim time since which no truck has needed it. */
+  quietSince: number;
+  blockedFor: number;
+  ghostUntil: number;
+  /** Recent front-axle positions, newest last (for backing off the way it came). */
+  trail: Vec2[];
+  /** Trucks helped onto a dock today, and the reversing time saved (sim seconds). */
+  helpedToday: number;
+  savedToday: number;
+  /** Trucks already counted today. */
+  helped: string[];
+}
+
+export interface YardState {
+  tractor: YardTractor | null;
 }
 
 // ---------------------------------------------------------------------------

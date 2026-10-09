@@ -143,3 +143,50 @@ export function pointSegDist(p: Vec2, a: Vec2, b: Vec2): number {
 export function segSegDist(a: Vec2, b: Vec2, c: Vec2, d: Vec2): number {
   return Math.min(pointSegDist(a, c, d), pointSegDist(b, c, d), pointSegDist(c, a, b), pointSegDist(d, a, b));
 }
+
+/** An oriented rectangle: centre, unit axis along its length, half length and half width. */
+export interface Box {
+  c: Vec2;
+  u: Vec2;
+  hl: number;
+  hw: number;
+}
+
+/** Rectangles covering a vehicle outline given as a chain of points (bumper to bumper), `hw` either side. */
+export function chainBoxes(chain: Vec2[], hw: number): Box[] {
+  const out: Box[] = [];
+  for (let i = 1; i < chain.length; i++) {
+    const a = chain[i - 1]!;
+    const b = chain[i]!;
+    const dx = a.x - b.x;
+    const dz = a.z - b.z;
+    const l = Math.hypot(dx, dz) || 1e-6;
+    out.push({ c: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, u: { x: dx / l, z: dz / l }, hl: l / 2, hw });
+  }
+  return out;
+}
+
+/** A rectangle `length` long whose front edge is at `front`, facing `u`. */
+export function boxBehind(front: Vec2, u: Vec2, length: number, hw: number): Box {
+  return { c: { x: front.x - (u.x * length) / 2, z: front.z - (u.z * length) / 2 }, u, hl: length / 2, hw };
+}
+
+function boxRadius(b: Box, ax: Vec2): number {
+  return Math.abs(b.u.x * ax.x + b.u.z * ax.z) * b.hl + Math.abs(-b.u.z * ax.x + b.u.x * ax.z) * b.hw;
+}
+
+/**
+ * Clearance between two rectangles along their best separating axis: positive
+ * when apart (a lower bound on the true gap), negative when they overlap.
+ */
+export function boxGap(a: Box, b: Box): number {
+  const dx = b.c.x - a.c.x;
+  const dz = b.c.z - a.c.z;
+  let best = -Infinity;
+  const axes = [a.u, { x: -a.u.z, z: a.u.x }, b.u, { x: -b.u.z, z: b.u.x }];
+  for (const ax of axes) {
+    const sep = Math.abs(dx * ax.x + dz * ax.z) - boxRadius(a, ax) - boxRadius(b, ax);
+    if (sep > best) best = sep;
+  }
+  return best;
+}

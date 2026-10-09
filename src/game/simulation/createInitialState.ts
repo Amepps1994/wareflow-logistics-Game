@@ -106,6 +106,7 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
     lowStockAlerted: [],
     lastQueueAlert: -1000,
     slotting: emptySlotting(),
+    yard: { tractor: null },
   };
 }
 

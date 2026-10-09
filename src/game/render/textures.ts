@@ -234,6 +234,39 @@ export function carrierDecal(name: string, accent: string): THREE.Texture {
   });
 }
 
+/** Painted parking bay for the yard tractor: yellow outline, hatched nose and "YT-1". */
+export function tractorBayTexture(): THREE.Texture {
+  return cached('tractorBay', () => {
+    const [c, ctx] = canvas(256, 512);
+    ctx.clearRect(0, 0, 256, 512);
+    ctx.strokeStyle = '#f2c230';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(10, 10, 236, 492);
+    // hatched stop band at the top (the nose end)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(10, 10, 236, 70);
+    ctx.clip();
+    ctx.lineWidth = 12;
+    for (let x = -80; x < 300; x += 34) {
+      ctx.beginPath();
+      ctx.moveTo(x, 10);
+      ctx.lineTo(x + 70, 80);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = '#f2c230';
+    ctx.font = `800 76px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.save();
+    ctx.translate(128, 300);
+    ctx.fillText('YT-1', 0, 0);
+    ctx.restore();
+    return toTexture(c, { aniso: 8 });
+  });
+}
+
 /** Painted ground arrow. */
 export function arrowTexture(): THREE.Texture {
   return cached('arrow', () => {

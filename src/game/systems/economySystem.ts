@@ -87,6 +87,11 @@ export function economySystem(ctx: SimContext): void {
     s.slotting.movesToday = 0;
     s.slotting.reslotTravelToday = 0;
     s.slotting.day = day;
+    if (s.yard?.tractor) {
+      s.yard.tractor.helpedToday = 0;
+      s.yard.tractor.savedToday = 0;
+      s.yard.tractor.helped = [];
+    }
     m.dockBusy = 0;
     m.dockTotal = 0;
     m.forkliftBusy = 0;

@@ -1,6 +1,6 @@
 /**
  * Long-run stability test: autopilot only, events auto-resolved.
- * Usage: npm run sim:soak -- [simMinutes=60] [upgrades=a,b] [seed] [storage=nearest|demand|grouped]
+ * Usage: npm run sim:soak -- [simMinutes=60] [upgrades=a,b] [seed] [storage=nearest|demand|grouped] [level]
  */
 import { createInitialState } from '../src/game/simulation/createInitialState';
 import { Simulation } from '../src/game/simulation/Simulation';
@@ -16,11 +16,16 @@ const argv = ((globalThis as { process?: { argv: string[] } }).process?.argv ?? 
 const minutes = Number(argv[0] ?? 60);
 const upgrades = (argv[1] ?? '').split(',').filter(Boolean) as UpgradeId[];
 const seed = Number(argv[2] || 20481);
-const storage = (argv[3] ?? 'nearest') as SlottingStrategy;
+const storage = (argv[3] || 'nearest') as SlottingStrategy;
+const level = Number(argv[4] || 0);
 
 const sim = new Simulation(createInitialState({ tutorial: false, seed }));
 const cmd = createCommands(sim);
 const s = () => sim.state;
+if (level > s().progress.level) {
+  s().progress.level = level;
+  console.log('network level', level);
+}
 if (storage !== 'nearest') console.log('storage', storage, cmd.setSlotting(storage).message);
 for (const u of upgrades) {
   s().economy.cash += 60000;

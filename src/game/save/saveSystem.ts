@@ -15,6 +15,7 @@ import { emptyState, syncLayoutState } from '../simulation/createInitialState';
 import { isSiteId } from '../config/sites';
 import { NOT_SET } from '../../utils/format';
 import type { Network } from '../simulation/Network';
+import { ensureTractor } from '../systems/yardSystem';
 
 export interface UiSettings {
   labels: 'smart' | 'all' | 'off';
@@ -164,8 +165,10 @@ function normalise(state: GameState): GameState {
   out.tutorial = { ...fresh.tutorial, ...state.tutorial };
   out.gate = { ...fresh.gate, ...state.gate };
   out.slotting = { ...fresh.slotting, ...state.slotting };
+  out.yard = { ...fresh.yard, ...state.yard };
   out.schema = SAVE.version;
   syncLayoutState(out);
+  ensureTractor(out); // a save from before the tractor existed, with the upgrade bought
   return out;
 }
 

@@ -81,6 +81,10 @@ export const P = {
   headlight: '#fff6d6',
   taillight: '#e2483e',
 
+  tractorOrange: '#f07f1d',
+  tractorOrangeDark: '#c75f14',
+  bayPaint: '#f2c230',
+
   forkliftYellow: '#f6b417',
   forkliftOrange: '#f29b13',
   forkliftDark: '#2a2f39',

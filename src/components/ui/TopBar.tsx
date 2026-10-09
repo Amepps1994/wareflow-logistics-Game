@@ -11,7 +11,7 @@ import { product } from '../../data/products';
 import { clockString, fmtMoney, fmtRelative } from '../../utils/format';
 import { saveNetwork } from '../../game/save/saveSystem';
 import { saveNow } from '../../hooks/useAutosave';
-import { TRUCK_STATUS_LABEL, FORKLIFT_STATUS_LABEL, SHIPMENT_STATUS_LABEL } from '../../game/ui-model/describe';
+import { TRUCK_STATUS_LABEL, FORKLIFT_STATUS_LABEL, SHIPMENT_STATUS_LABEL, TRACTOR_STATUS_LABEL } from '../../game/ui-model/describe';
 import { Kbd, Segmented, cx, Chip, Progress } from './primitives';
 import {
   IconBell,
@@ -23,6 +23,7 @@ import {
   IconPackage,
   IconPause,
   IconSearch,
+  IconTractor,
   IconSettings,
   IconTruck,
   IconWarehouse,
@@ -98,6 +99,10 @@ function searchState(st: GameState, q: string): SearchResult[] {
   }
   for (const f of Object.values(st.forklifts)) {
     if (has(f.id, f.operator)) out.push({ key: f.id, icon: IconForklift, title: f.id, sub: `${f.operator} · ${FORKLIFT_STATUS_LABEL[f.status]}`, ref: { kind: 'forklift', id: f.id } });
+  }
+  const yt = st.yard?.tractor;
+  if (yt && has(yt.id, 'yard tractor', 'terminal tractor', 'shunter')) {
+    out.push({ key: yt.id, icon: IconTractor, title: yt.id, sub: `Yard tractor · ${TRACTOR_STATUS_LABEL[yt.status]}`, ref: { kind: 'tractor', id: yt.id } });
   }
   for (const sh of Object.values(st.shipments)) {
     if (has(sh.id, sh.customer, sh.destination, sh.origin))

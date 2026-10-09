@@ -3,13 +3,14 @@
  * from the simulation, interpolating between the last two ticks.
  */
 import * as THREE from 'three';
-import type { Forklift, GameState, Truck } from '../../../types/game';
+import type { Forklift, GameState, Truck, YardTractor } from '../../../types/game';
 import { carrier } from '../../../data/carriers';
 import { TRUCK_SPECS } from '../../config/vehicles';
 import { FLOOR_Y } from '../../layout/siteLayout';
 import { vertexColorMaterial } from '../geo';
-import { decalGeometry, forkliftGeometries, truckGeometries } from '../models/vehicles';
-import { carrierDecal, rectShadow } from '../textures';
+import { decalGeometry, forkliftGeometries, tractorGeometry, truckGeometries } from '../models/vehicles';
+import { carrierDecal, rectShadow, tractorBayTexture } from '../textures';
+import { TRACTOR, spotX } from '../../systems/yardSystem';
 import { lerpAngle } from '../../../utils/math';
 
 export const PICK_LAYER = 1;
@@ -66,10 +67,23 @@ interface ForkliftView {
   seen: number;
 }
 
+interface TractorView {
+  root: THREE.Group;
+  pick: THREE.Mesh;
+  beacon: THREE.Mesh;
+  shadow: THREE.Mesh;
+  bay: THREE.Mesh;
+}
+
+/** Tractor body length (bumper to bumper) and where its middle sits behind the front axle. */
+const TRACTOR_LEN = TRACTOR.frontOverhang + TRACTOR.wheelbase + TRACTOR.rearOverhang;
+const TRACTOR_MID = TRACTOR.frontOverhang - TRACTOR_LEN / 2;
+
 export class VehicleLayer {
   readonly group = new THREE.Group();
   private trucks = new Map<string, TruckView>();
   private forklifts = new Map<string, ForkliftView>();
+  private tractor: TractorView | null = null;
   private frame = 0;
   /** Pick proxies live in the scene too (invisible, layer 1). */
   readonly pickables: THREE.Object3D[] = [];
@@ -145,8 +159,66 @@ export class VehicleLayer {
     return { id: f.id, root, pick, carriage, beacon, shadow, seen: 0 };
   }
 
+  private createTractor(y: YardTractor): TractorView {
+    const root = new THREE.Group();
+    const body = new THREE.Mesh(tractorGeometry(), vertexColorMaterial());
+    body.castShadow = true;
+    body.receiveShadow = true;
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), beaconOff);
+    beacon.position.set(-0.15, 3.03, 0.6);
+    const pick = pickBox(TRACTOR_LEN + 0.3, 3.2, TRACTOR.width + 0.2, TRACTOR_MID, 1.6, 0, { kind: 'tractor', id: y.id });
+    root.add(body, beacon, pick);
+    this.pickables.push(pick);
+    const shadow = shadowPlane(TRACTOR_LEN, TRACTOR.width);
+    // the painted bay east of the building (nose to the north)
+    const bay = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.3, 5.8),
+      new THREE.MeshLambertMaterial({ map: tractorBayTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
+    );
+    bay.rotation.x = -Math.PI / 2;
+    const bx = spotX('bay');
+    bay.position.set(bx, 0.035, -6 + TRACTOR.wheelbase / 2 + 0.05);
+    bay.renderOrder = 1;
+    this.group.add(root, shadow, bay);
+    return { root, pick, beacon, shadow, bay };
+  }
+
+  private updateTractor(y: YardTractor | null, alpha: number, time: number): void {
+    if (!y) {
+      if (this.tractor) this.removeTractor();
+      return;
+    }
+    const v = (this.tractor ??= this.createTractor(y));
+    const ip = (i: number) => {
+      const a = y.prevPts[i] ?? y.pts[i]!;
+      const b = y.pts[i]!;
+      return { x: a.x + (b.x - a.x) * alpha, z: a.z + (b.z - a.z) * alpha };
+    };
+    const f = ip(0);
+    const r = ip(1);
+    const h = Math.atan2(f.z - r.z, f.x - r.x);
+    v.root.position.set(f.x, 0, f.z);
+    v.root.rotation.y = -h;
+    v.shadow.position.set(f.x + Math.cos(h) * TRACTOR_MID, 0.045, f.z + Math.sin(h) * TRACTOR_MID);
+    v.shadow.rotation.z = -h;
+    const moving = !!y.leg && y.speed > 0.05;
+    const on = (moving || y.status === 'assisting') && Math.floor(time * 2.5) % 2 === 0;
+    v.beacon.material = on ? beaconOn : beaconOff;
+    v.root.position.y = moving ? Math.sin(time * 30 + f.x) * 0.008 : 0;
+  }
+
+  private removeTractor(): void {
+    const v = this.tractor;
+    if (!v) return;
+    this.group.remove(v.root, v.shadow, v.bay);
+    const i = this.pickables.indexOf(v.pick);
+    if (i >= 0) this.pickables.splice(i, 1);
+    this.tractor = null;
+  }
+
   update(s: GameState, alpha: number, time: number): void {
     this.frame++;
+    this.updateTractor(s.yard?.tractor ?? null, alpha, time);
     for (const t of Object.values(s.trucks)) {
       if (!t.spawned || t.pts.length < 2) continue;
       let v = this.trucks.get(t.id);
@@ -239,7 +311,13 @@ export class VehicleLayer {
   }
 
   /** World-space anchor for labels above a vehicle. */
-  anchorOf(kind: 'truck' | 'forklift', id: string): THREE.Vector3 | null {
+  anchorOf(kind: 'truck' | 'forklift' | 'tractor', id: string): THREE.Vector3 | null {
+    if (kind === 'tractor') {
+      const v = this.tractor;
+      if (!v) return null;
+      const h = -v.root.rotation.y;
+      return v.root.position.clone().add(new THREE.Vector3(Math.cos(h) * TRACTOR_MID, 3.9, Math.sin(h) * TRACTOR_MID));
+    }
     if (kind === 'truck') {
       const v = this.trucks.get(id);
       if (!v) return null;
@@ -256,6 +334,7 @@ export class VehicleLayer {
     this.trucks.clear();
     for (const v of this.forklifts.values()) this.group.remove(v.root, v.shadow);
     this.forklifts.clear();
+    this.removeTractor();
     this.pickables.length = 0;
   }
 }
