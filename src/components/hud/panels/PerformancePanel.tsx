@@ -5,6 +5,7 @@ import { fmtMoney, fmtInt } from '../../../utils/format';
 import type { Tone } from '../../../game/ui-model/describe';
 import { AnimatedNumber, Progress, Section, Sparkline, cx } from '../../ui/primitives';
 import { panelStyles as s } from './common';
+import { DelaySection } from './DelaySection';
 
 function Metric({ label, value, unit, sub, series, tone = 'info', title }: { label: string; value: ReactNode; unit?: string; sub?: ReactNode; series?: number[]; tone?: Tone; title?: string }) {
   return (
@@ -50,6 +51,8 @@ export function PerformancePanel() {
           <Metric label="Late shipments" value={fmtInt(p.late)} sub="today" tone={p.late ? 'bad' : 'neutral'} />
         </div>
       </Section>
+
+      <DelaySection />
 
       <Section title="Finances" aside="today" className={s.block}>
         <div className={s.money}>

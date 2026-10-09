@@ -20,6 +20,7 @@ import { clamp, cumulative, dist, dragFollower, lerp, norm, sampleAt, segSegDist
 import { NOT_SET, isSet } from '../../utils/format';
 import { TRACTOR, tractorAssisting, tractorBody } from './yardSystem';
 import { gateFactor } from './staffSystem';
+import { addDelay } from './delaySystem';
 
 export function setTruckStatus(t: Truck, status: TruckStatus, now: number): void {
   if (t.status !== status) {
@@ -234,6 +235,8 @@ function idleLogic(ctx: SimContext, t: Truck): void {
           t.gateInAt = s.time;
           t.timer = s.time;
           if (!isSet(t.waitStartAt)) t.waitStartAt = s.time;
+          // time it lost on the public road (traffic events)
+          if (t.delayMinutes > 0) addDelay(s, t, 'road', t.delayMinutes * SIM_SECONDS_PER_GAME_MINUTE);
           ctx.fx.push({ type: 'sound', id: 'click' });
         }
         return;

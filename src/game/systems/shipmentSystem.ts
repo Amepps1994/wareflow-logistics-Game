@@ -13,6 +13,8 @@ import { taskPriority } from './taskSystem';
 import { cancelTask } from './taskSystem';
 import { product } from '../../data/products';
 import { gameMinutes } from '../../utils/format';
+import { DELAY, DELAY_NOTICE_MIN } from '../config/delays';
+import { mainDelay } from './delaySystem';
 
 export function shipmentSystem(ctx: SimContext): void {
   const { s } = ctx;
@@ -151,11 +153,26 @@ function recordOutcome(ctx: SimContext, sh: Shipment, onTime: boolean, fraction:
   m.onTimeWindow.push(onTime);
   if (m.onTimeWindow.length > ON_TIME_WINDOW) m.onTimeWindow.shift();
   m.completedToday++;
-  if (!onTime) m.lateToday++;
+  if (!onTime) {
+    m.lateToday++;
+    const cause = mainDelay(sh);
+    if (cause) {
+      const by = (m.lateByCause ??= {});
+      by[cause] = (by[cause] ?? 0) + 1;
+    }
+  }
   adjustReputation(s, onTime ? REPUTATION.onTime : REPUTATION.late);
   if (fraction < 0.999) adjustReputation(s, REPUTATION.partial * (1 - fraction));
   s.progress.xp += Math.round(sh.totalPallets * fraction * 10 * (onTime ? 1.5 : 1) * (sh.priority === 'rush' ? 1.5 : 1));
   s.progress.shipmentsCompleted++;
+}
+
+/** ", lost 31 min waiting for a free dock" for a late notice, or '' when no delay stands out. */
+export function lateReason(sh: Shipment): string {
+  const cause = mainDelay(sh);
+  if (!cause) return '';
+  const min = Math.round(gameMinutes(sh.delays[cause] ?? 0));
+  return min >= DELAY_NOTICE_MIN ? `, lost ${min} min ${DELAY[cause].doing}` : '';
 }
 
 /** Inbound shipments are delivered when the last pallet is off the truck. */
@@ -184,7 +201,7 @@ export function deliverInbound(ctx: SimContext, sh: Shipment, t: Truck): void {
     `${sh.id} delivered`,
     onTime
       ? `${t.id} unloaded ${sh.picked} pallets from ${sh.origin}. +$${sh.revenueEarned.toLocaleString('en-US')}`
-      : `Unloaded ${lateBy} min late. Penalty $${sh.penaltyCharged.toLocaleString('en-US')}.`,
+      : `Unloaded ${lateBy} min late${lateReason(sh)}. Penalty $${sh.penaltyCharged.toLocaleString('en-US')}.`,
     { kind: 'shipment', id: sh.id },
   );
 }
@@ -219,7 +236,7 @@ export function deliverOutbound(ctx: SimContext, sh: Shipment): void {
     `${sh.id} delivered to ${sh.destination}`,
     onTime
       ? `${sh.loaded}/${sh.totalPallets} pallets on time. +$${sh.revenueEarned.toLocaleString('en-US')}`
-      : `${lateBy} min late. Penalty $${(sh.penaltyCharged ?? 0).toLocaleString('en-US')}.`,
+      : `${lateBy} min late${lateReason(sh)}. Penalty $${sh.penaltyCharged.toLocaleString('en-US')}.`,
     { kind: 'shipment', id: sh.id },
   );
 }

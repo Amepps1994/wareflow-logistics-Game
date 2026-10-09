@@ -69,6 +69,7 @@ export function economySystem(ctx: SimContext): void {
       penalties: e.penaltiesToday,
       shipments: s.metrics.completedToday,
       late: s.metrics.lateToday,
+      delays: { ...s.metrics.delayToday },
     });
     if (e.days.length > 14) e.days.shift();
     e.revenueToday = 0;
@@ -77,6 +78,8 @@ export function economySystem(ctx: SimContext): void {
     const m = s.metrics;
     m.completedToday = 0;
     m.lateToday = 0;
+    m.delayToday = {};
+    m.lateByCause = {};
     m.putawayToday = 0;
     m.outboundTrucksToday = 0;
     m.inboundTrucksToday = 0;

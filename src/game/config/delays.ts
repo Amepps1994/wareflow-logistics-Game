@@ -1,0 +1,77 @@
+import type { DelayCause, UpgradeId } from '../../types/game';
+
+/** Every cause, in the order the breakdown lists them when equal. */
+export const DELAY_CAUSES: DelayCause[] = ['dock', 'forklift', 'picking', 'stock', 'storage', 'gate', 'traffic', 'fault', 'road'];
+
+export interface DelayCauseDef {
+  /** Short label for charts and lists. */
+  label: string;
+  /** Completes "lost N min …" in notices. */
+  doing: string;
+  /** What helps, in plain words. */
+  advice: string;
+  /** Upgrade that addresses it, if any. */
+  upgrade?: UpgradeId;
+  /** Fixed by crewing (Staff tab). */
+  staff?: boolean;
+  /** Outside the site's control. */
+  external?: boolean;
+}
+
+export const DELAY: Record<DelayCause, DelayCauseDef> = {
+  dock: {
+    label: 'Waiting for a dock',
+    doing: 'waiting for a free dock',
+    advice: 'Add a dock, or shorten each truck’s stay with more forklifts and a dock checker at every door.',
+    upgrade: 'extraDock',
+  },
+  forklift: {
+    label: 'Waiting for forklifts',
+    doing: 'waiting at the door for a forklift',
+    advice: 'Buy another forklift and keep every forklift crewed; automated sorting and the speed kit make each one faster.',
+    upgrade: 'buyForklift',
+  },
+  picking: {
+    label: 'Waiting for picks',
+    doing: 'waiting at the door for its picks',
+    advice: 'Operations software stages orders at the right dock and dispatches by deadline; or set forklifts to favour outbound work.',
+    upgrade: 'opsSoftware',
+  },
+  stock: {
+    label: 'Waiting for stock',
+    doing: 'waiting for stock to arrive',
+    advice: 'Reorder products that run low before orders need them.',
+  },
+  storage: {
+    label: 'Racks full',
+    doing: 'waiting for rack space',
+    advice: 'Expand storage, or ship stock out faster than it arrives.',
+    upgrade: 'expandedStorage',
+  },
+  gate: {
+    label: 'Gate queue',
+    doing: 'queuing at the gate',
+    advice: 'Put a gate clerk on every shift (two run a fast lane); the improved yard speeds check-in.',
+    staff: true,
+  },
+  traffic: {
+    label: 'Yard traffic',
+    doing: 'held up by traffic in the yard',
+    advice: 'The improved yard speeds every manoeuvre and the yard tractor guides trucks onto the docks.',
+    upgrade: 'improvedYard',
+  },
+  fault: {
+    label: 'Dock faults',
+    doing: 'waiting for a dock repair',
+    advice: 'Repair dock faults straight away instead of waiting for them to clear.',
+  },
+  road: {
+    label: 'Late on the road',
+    doing: 'stuck in traffic on the road',
+    advice: 'Traffic on the public road made trucks late; nothing at the site can fix that.',
+    external: true,
+  },
+};
+
+/** Shorter delays than this (game minutes) are not worth naming in a notice. */
+export const DELAY_NOTICE_MIN = 3;

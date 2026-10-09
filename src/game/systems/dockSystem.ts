@@ -3,7 +3,7 @@
  * decides when it is finished, releases the dock to the next queued truck and
  * runs the yard autopilot that assigns waiting trucks to free docks.
  */
-import type { Dock, Task, Truck } from '../../types/game';
+import type { DelayCause, Dock, Task, Truck } from '../../types/game';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
 import { isDockedStatus, notify, truckCenter } from '../simulation/helpers';
@@ -148,27 +148,40 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
   if (offline) {
     setTruckStatus(t, 'waiting', s.time);
     t.note = `Dock ${d.number} is offline`;
+    t.waitCause = 'fault';
   } else if (stalled) {
     setTruckStatus(t, 'waiting', s.time);
-    t.note = waitReason(ctx, t, scan);
+    const why = waitReason(ctx, t, scan);
+    t.note = why.note;
+    t.waitCause = why.cause;
   } else {
     setTruckStatus(t, t.direction === 'inbound' ? 'unloading' : 'loading', s.time);
     t.note = t.direction === 'inbound' ? 'Unloading' : 'Loading';
+    t.waitCause = null;
   }
 }
 
-function waitReason(ctx: SimContext, t: Truck, scan: TaskScan): string {
+/** What a blocked job's reason says about the cause. */
+function causeOfBlock(reason: string): DelayCause {
+  if (/offline/i.test(reason)) return 'fault';
+  if (/storage/i.test(reason)) return 'storage';
+  if (/staging/i.test(reason)) return 'picking';
+  return 'forklift';
+}
+
+/** Why a docked truck is not being worked, for the player and the delay breakdown. */
+function waitReason(ctx: SimContext, t: Truck, scan: TaskScan): { note: string; cause: DelayCause } {
   const { s } = ctx;
   const sh = s.shipments[t.shipmentId];
   const tasks = scan.pendingByTruck.get(t.id) ?? [];
   const blocked = tasks.find((k) => k.blockedReason);
-  if (blocked) return blocked.blockedReason;
+  if (blocked) return { note: blocked.blockedReason, cause: causeOfBlock(blocked.blockedReason) };
   if (t.direction === 'outbound' && sh) {
-    if (sh.short > 0) return `Waiting for stock: ${sh.short} pallet(s) short`;
-    if (scan.pickingShipments.has(sh.id)) return 'Waiting for picks';
+    if (sh.short > 0) return { note: `Waiting for stock: ${sh.short} pallet(s) short`, cause: 'stock' };
+    if (scan.pickingShipments.has(sh.id)) return { note: 'Waiting for picks', cause: 'picking' };
   }
-  if (tasks.length) return 'Waiting for a free forklift';
-  return 'Waiting';
+  if (tasks.length) return { note: 'Waiting for a free forklift', cause: 'forklift' };
+  return { note: 'Waiting', cause: t.direction === 'outbound' ? 'picking' : 'forklift' };
 }
 
 /** Truck is done at the dock: pull away and free the door. */

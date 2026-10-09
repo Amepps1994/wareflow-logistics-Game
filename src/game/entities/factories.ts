@@ -121,6 +121,7 @@ export function createShipment(s: GameState, init: ShipmentInit): Shipment {
     palletIds: [],
     released: false,
     damagedShipped: 0,
+    delays: {},
   };
   s.shipments[id] = sh;
   return sh;
@@ -192,6 +193,7 @@ export function createTruck(s: GameState, init: TruckInit): Truck {
     doors: 0,
     livery: nextRandom(s),
     note: '',
+    waitCause: null,
     tutorial: false,
   };
   s.trucks[id] = t;

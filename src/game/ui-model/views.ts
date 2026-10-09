@@ -12,6 +12,7 @@ import { checkerAt, clerksAtGate, dockNeedsChecker, uncrewedForklifts } from '..
 import { truckProgress } from '../systems/truckSystem';
 import { clockString, gameMinutes, fmtDuration, isSet } from '../../utils/format';
 import { siteDef } from '../config/sites';
+import { shipmentDelayText } from './delays';
 import {
   FORKLIFT_STATUS_LABEL,
   FORKLIFT_STATUS_TONE,
@@ -353,6 +354,8 @@ export interface TrackingView {
   priority: string;
   pallets: string;
   late: boolean;
+  /** Time lost and its main causes, or ''. */
+  lost: string;
 }
 
 /** Five-step timeline: Order confirmed → Picked → Loaded → In transit → Delivered. */
@@ -413,6 +416,7 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
     priority: sh.priority,
     pallets: `${sh.type === 'inbound' ? sh.picked : sh.loaded}/${sh.totalPallets} pallets`,
     late: s.time > sh.deadline && sh.status !== 'delivered',
+    lost: shipmentDelayText(sh),
   };
 }
 

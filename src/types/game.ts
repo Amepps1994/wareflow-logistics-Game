@@ -213,6 +213,8 @@ export interface Truck {
   livery: number;
   /** Notes shown in the detail panel (why it waits etc.). */
   note: string;
+  /** Why it is held at the door while its status is 'waiting'. */
+  waitCause: DelayCause | null;
   /** Tutorial focus truck: autopilot must not touch it. */
   tutorial: boolean;
 }
@@ -388,6 +390,13 @@ export type ShipmentStatus =
   | 'cancelled';
 export type Priority = 'standard' | 'express' | 'rush';
 
+/**
+ * Why a shipment's truck lost time (see delaySystem): late on the road, at the
+ * gate, waiting for a dock, held up in yard traffic, or at the door waiting for
+ * a forklift, for its picks, for stock, for rack space or for a dock repair.
+ */
+export type DelayCause = 'road' | 'gate' | 'dock' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault';
+
 export interface ShipmentLine {
   sku: string;
   pallets: number;
@@ -440,6 +449,8 @@ export interface Shipment {
   released: boolean;
   /** Damaged pallets that were shipped anyway (claims on delivery). */
   damagedShipped: number;
+  /** Time lost per cause (sim seconds) on the way in and on site. */
+  delays: Partial<Record<DelayCause, number>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -462,6 +473,8 @@ export interface DayRecord {
   penalties: number;
   shipments: number;
   late: number;
+  /** Time lost that day by cause (sim seconds). */
+  delays?: Partial<Record<DelayCause, number>>;
 }
 
 export interface Economy {
@@ -516,6 +529,9 @@ export interface Metrics {
   /** The same for the previous day (shown for comparison). */
   travelYesterday: number;
   travelMovesYesterday: number;
+  /** Time lost today by cause (sim seconds, over every truck) and today's late shipments by main cause. */
+  delayToday: Partial<Record<DelayCause, number>>;
+  lateByCause: Partial<Record<DelayCause, number>>;
 }
 
 export type EventKind =

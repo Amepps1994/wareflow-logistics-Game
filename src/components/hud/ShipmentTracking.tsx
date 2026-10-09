@@ -87,8 +87,9 @@ export function ShipmentTracking() {
                 </span>
                 <span className={s.cardRoute}>{view.route}</span>
                 <Chip tone={view.tone}>{view.status}</Chip>
-                <span className={cx(s.cardDetail, view.late && s.late)}>
+                <span className={cx(s.cardDetail, view.late && s.late)} title={view.lost ? `Time lost: ${view.lost}` : undefined}>
                   {view.siteCode} · {view.detail} · {view.pallets}
+                  {view.lost ? ` · lost ${view.lost.split(' · ')[0]}` : ''}
                 </span>
               </span>
             </button>

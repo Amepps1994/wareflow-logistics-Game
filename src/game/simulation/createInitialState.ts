@@ -91,6 +91,8 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
       travelMovesToday: 0,
       travelYesterday: 0,
       travelMovesYesterday: 0,
+      delayToday: {},
+      lateByCause: {},
     },
     progress: { level: 1, xp: 0, shipmentsCompleted: 0 },
     reputation: START_REPUTATION,

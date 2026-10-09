@@ -11,6 +11,7 @@ import { KV, Progress, Section, cx } from '../../ui/primitives';
 import { IconTruck, IconFocus, IconLocateFixed, IconStar } from '../../ui/icons';
 import { IconButton } from '../../ui/primitives';
 import { dockOptionsForTruck, focusAction, followAction, perform, pointOf, truckActions, canTakeDock } from '../actions';
+import { shipmentDelayText } from '../../../game/ui-model/delays';
 import { ActionButtons, EntityLink, Note, PanelHead, panelStyles as s } from './common';
 
 const KIND_LABEL = { van: 'Delivery van', box: 'Box truck', semi: 'Tractor-trailer' } as const;
@@ -47,6 +48,7 @@ export function TruckPanel({ id }: { id: string }) {
       done: sh ? (t.direction === 'inbound' ? sh.totalPallets - t.cargo.length : t.cargo.length) : 0,
       progress: docked ? Math.round(truckProgress({ s: st }, t) * 100) / 100 : null,
       waitMin: isSet(since) ? Math.round(gameMinutes(st.time - since)) : 0,
+      lost: sh ? shipmentDelayText(sh) : '',
       deadline: sh ? clockString(sh.deadline) : '',
       minsLeft: sh ? Math.round(gameMinutes(sh.deadline - st.time)) : 0,
       hold: t.hold,
@@ -170,6 +172,11 @@ export function TruckPanel({ id }: { id: string }) {
           {v.waitMin > 0 ? (
             <KV label="Waiting" tone={v.waitMin > 25 ? 'warn' : undefined}>
               {fmtDuration(v.waitMin)}
+            </KV>
+          ) : null}
+          {v.lost ? (
+            <KV label="Time lost" tone={v.minsLeft < 0 ? 'bad' : undefined}>
+              {v.lost}
             </KV>
           ) : null}
           <KV label="Priority">{v.priority ? 'Prioritized by you' : v.priorityClass === 'standard' ? 'Standard' : v.priorityClass === 'rush' ? 'Rush order' : 'Express'}</KV>
