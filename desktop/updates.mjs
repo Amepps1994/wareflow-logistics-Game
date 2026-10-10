@@ -1,7 +1,8 @@
 /**
  * Updates for the Windows app (used by main.mjs). Once per launch the game asks
  * GitHub for the newest release: electron-updater reads the latest.yml that
- * .github/workflows/windows.yml publishes with every v* tag. The installed copy
+ * .github/workflows/windows.yml publishes with every v* tag on the public
+ * download repo (the publish section of electron-builder.yml). The installed copy
  * then downloads the new installer in the background (straight away with
  * automatic updates on, the default; when the player presses Update with them
  * off), checks it against the SHA-512 in latest.yml, and runs it silently when
@@ -20,8 +21,8 @@ import path from 'node:path';
 
 const { NsisUpdater } = electronUpdater;
 
-/** Where releases are published, one per v* tag. */
-const RELEASES = 'https://github.com/Amepps1994/wareflow-logistics-Game/releases';
+/** Where releases are published, one per v* tag: the public repo in electron-builder.yml's publish section. */
+const RELEASES = 'https://github.com/Amepps1994/wareflow-releases/releases';
 
 /**
  * A newer release and how far this copy has got with it (src/game/desktop.ts

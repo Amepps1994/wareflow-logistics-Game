@@ -50,12 +50,14 @@ browser or Node.js needed. Every build comes in two forms:
 - `WareFlow-<version>-portable.exe` is a single file that runs without
   installing.
 
-**Getting it.** The **Windows app** workflow builds both on every push to
-`main`: open the run in the Actions tab and download the `wareflow-windows`
-artifact (a zip with both files). Pushing a version tag (for example
-`git tag v1.2.0 && git push origin v1.2.0`, matching `version` in
-`package.json`) also publishes them as a GitHub release, which is how
-installed copies get updates (see Updates below). To build them
+**Getting it.** Players download both from the
+[releases page](https://github.com/Amepps1994/wareflow-releases/releases) of
+the public `wareflow-releases` repository, which holds nothing but the
+downloads, so this repository's code stays private. A release goes there for
+each version tag (see Updates below), and installed copies update from it. The
+**Windows app** workflow also builds both on every push to `main`: open the run
+in the Actions tab and download the `wareflow-windows` artifact (a zip with
+both files). To build them
 yourself, run `npm ci` and `npm run desktop:win` on a Windows PC; they land in
 `release/`. The builds are not code-signed, so the first launch shows
 "Windows protected your PC": choose **More info → Run anyway**.
@@ -89,20 +91,35 @@ Advanced control this: **Automatic updates** off makes the title screen ask
 first (**Update** downloads it), and **Check for updates** off stops the game
 asking GitHub at all. The portable .exe can't replace itself, so it only says
 when a newer version is out and links to its release page. Nothing reaches
-players until you publish a release:
+players until you publish a release. Once, before the first one:
+
+1. Create a public repository named `wareflow-releases` with **Add a README
+   file** ticked (a release needs a commit to attach its tag to). It holds only
+   releases; the game's code never goes there.
+2. Create a fine-grained personal access token (GitHub → Settings → Developer
+   settings → Personal access tokens → Fine-grained tokens) with access to only
+   `wareflow-releases` and the **Contents: Read and write** permission.
+3. In this repository, add it under Settings → Secrets and variables → Actions
+   as a secret named `RELEASES_TOKEN`. When the token expires, make a new one
+   and replace the secret; until then a version tag stops at its first step.
+
+Then, for each release:
 
 1. Set the new `version` in `package.json` (for example `1.3.0`), commit it and
    merge it to `main`.
 2. Tag that commit and push the tag: `git tag v1.3.0 && git push origin v1.3.0`.
    The workflow refuses a tag that doesn't match `package.json`.
 3. The **Windows app** workflow builds and tests the release and publishes it
-   with both `.exe` files, `latest.yml` and the installer's `.blockmap`.
-   Installed copies pick it up the next time they start.
+   on `wareflow-releases` with both `.exe` files, `latest.yml` and the
+   installer's `.blockmap`. Installed copies pick it up the next time they
+   start.
 
-An installed copy only ever installs what that repository's latest release
-lists in `latest.yml`, fetched over HTTPS, and checks the download against the
-SHA-512 there before running it; a draft or pre-release is ignored, and
-deleting the release (or publishing a newer one) stops it spreading. A copy
+An installed copy only ever installs what the latest release on
+`wareflow-releases` lists in `latest.yml`, fetched over HTTPS, and checks the
+download against the SHA-512 there before running it; a draft or pre-release
+is ignored, and deleting the release (or publishing a newer one) stops it
+spreading. Whoever holds the token can publish there, so it lives only in that
+secret. A copy
 downloads only what changed when it can (the `.blockmap` files), otherwise the
 whole installer. What the updater did on the last launch is in `update.log`
 next to the save.

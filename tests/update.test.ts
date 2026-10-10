@@ -5,7 +5,7 @@ import type { UpdateInfo } from '../src/game/desktop';
 
 const found = (over: Partial<UpdateInfo> = {}): UpdateInfo => ({
   version: '1.3.0',
-  url: 'https://github.com/Amepps1994/wareflow-logistics-Game/releases/tag/v1.3.0',
+  url: 'https://github.com/Amepps1994/wareflow-releases/releases/tag/v1.3.0',
   state: 'available',
   percent: 0,
   canInstall: true,

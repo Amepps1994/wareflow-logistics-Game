@@ -16,13 +16,15 @@ files:
   - desktop/icon.png
   - package.json
 npmRebuild: false
-# Where the installed app looks for updates: the GitHub release for each v*
-# tag (.github/workflows/windows.yml uploads the installer, its .blockmap and
-# latest.yml there). Building writes this into the app as app-update.yml.
+# Where players download the game and installed copies look for updates: the
+# public repo wareflow-releases, which holds nothing but releases, so this repo's
+# code stays private. .github/workflows/windows.yml publishes a release there
+# for each v* tag, with the installer, its .blockmap and latest.yml. Building
+# writes this into the app as app-update.yml.
 publish:
   provider: github
   owner: Amepps1994
-  repo: wareflow-logistics-Game
+  repo: wareflow-releases
 win:
   icon: desktop/icon.ico
   target:
