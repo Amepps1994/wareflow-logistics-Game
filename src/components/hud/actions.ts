@@ -17,6 +17,7 @@ import { getLayout, dockX, BUILDING, type SiteLayout } from '../../game/layout/s
 import { FORKLIFT } from '../../game/config/balance';
 import { product } from '../../data/products';
 import { TRUCK_STATUS_LABEL, entityLabel } from '../../game/ui-model/describe';
+import { bottleneckTab, bottlenecks } from '../../game/ui-model/views';
 import { audio } from '../../game/audio/audioService';
 
 export type ActionIcon =
@@ -111,6 +112,33 @@ export function selectAndFocus(ref: EntityRef): void {
   u.select(ref);
   if (ref.kind === 'shipment') u.trackShipment(ref.id);
   else u.requestCamera({ kind: 'focus', entity: ref });
+}
+
+let lastIssue = '';
+
+/**
+ * The N key: go to the next thing that needs attention (the Overview tab's
+ * list, most severe first), or the previous one with Shift. Shows "2/5: …"
+ * at the top of the world so the player knows how many are left.
+ */
+export function jumpToIssue(dir: 1 | -1): void {
+  const u = ui();
+  const items = bottlenecks(state());
+  const at = { x: (window.innerWidth - u.insets.right) / 2, y: u.insets.top + 56 };
+  if (!items.length) {
+    lastIssue = '';
+    u.showPing(at.x, at.y, 'Nothing needs attention', true);
+    return;
+  }
+  const i = items.findIndex((b) => b.id === lastIssue);
+  const next = i < 0 ? (dir > 0 ? 0 : items.length - 1) : (i + dir + items.length) % items.length;
+  const b = items[next]!;
+  lastIssue = b.id;
+  const tab = bottleneckTab(b);
+  if (b.entity) selectAndFocus(b.entity);
+  else if (tab) u.openTab(tab);
+  else u.openTab('overview');
+  u.showPing(at.x, at.y, `${next + 1}/${items.length}: ${b.title}`, true);
 }
 
 // ---------------------------------------------------------------------------

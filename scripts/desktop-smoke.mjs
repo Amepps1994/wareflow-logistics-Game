@@ -53,6 +53,7 @@ try {
     check(r.previousRuns === run - 1, `localStorage remembered ${r.previousRuns} earlier launches, expected ${run - 1}`);
     check(r.bridge?.zoom === 1 && r.bridge?.fullscreen === false, `desktop bridge answered ${JSON.stringify(r.bridge)}`);
     check(r.quit, 'the title screen has no Quit button');
+    check(r.update === null, `the update check answered ${JSON.stringify(r.update)}`);
     check(!r.errors?.length, `console errors: ${r.errors?.join(' | ')}`);
   }
 } catch (err) {

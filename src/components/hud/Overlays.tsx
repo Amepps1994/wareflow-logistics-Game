@@ -35,6 +35,7 @@ const KEYS: [string[], string][] = [
   [['F'], 'Focus selected (press twice to follow)'],
   [['Esc'], 'Close menu / deselect'],
   [['Tab'], 'Cycle trucks and forklifts (Shift+Tab back)'],
+  [['N'], 'Next thing that needs attention (Shift+N back)'],
   [['W', 'A', 'S', 'D'], 'Pan (arrow keys too)'],
   [['Q', 'E'], 'Rotate 90°'],
   [['+', '−'], 'Zoom'],

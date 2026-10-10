@@ -4,11 +4,15 @@ import { harness } from './harness';
 import {
   DEFAULT_SETTINGS,
   activeSaveSlot,
+  checkSaveText,
   deleteSave,
+  exportSave,
+  importSave,
   latestSave,
   loadGame,
   makeSaveFile,
   restoreSave,
+  saveFileName,
   saveGame,
   saveSlots,
   saveSummary,
@@ -170,4 +174,38 @@ test('loading a save keeps this computer’s display settings', () => {
   assert.equal(out.frameCap, 30);
   assert.equal(out.showFps, true);
   assert.equal(out.pauseInBackground, true);
+});
+
+test('a save exported to a file imports into another slot unchanged', () => {
+  withStorage((ls) => {
+    const a = harness({ seed: 3 });
+    a.s.economy.cash = 54321;
+    assert.ok(saveGame(a.s, DEFAULT_SETTINGS, [], 1));
+    assert.equal(exportSave(2), null, 'nothing to export from an empty slot');
+    const text = exportSave(1)!;
+    assert.equal(text, ls.getItem(SAVE.key), 'the file is the save as stored');
+    assert.match(saveFileName(1, saveSummary(1)), /^WareFlow slot 1, day 1\.json$/);
+    const res = importSave(text, 3);
+    assert.ok(res.ok && res.summary.day === 1 && res.summary.sites === 1);
+    assert.equal(loadGame(3)!.state.economy.cash, 54321);
+  });
+});
+
+test('an import that is not a usable save is refused and stores nothing', () => {
+  withStorage((ls) => {
+    const a = harness({ seed: 4 });
+    const newer = JSON.stringify({ ...makeSaveFile(a.s, DEFAULT_SETTINGS), version: SAVE.version + 1 });
+    const bad = [
+      ['not json at all', /not a WareFlow save/],
+      ['{"hello": "world"}', /not a WareFlow save/],
+      [JSON.stringify({ version: SAVE.version, state: { time: 'soon' } }), /not a WareFlow save/],
+      [newer, /newer version/],
+    ] as const;
+    for (const [text, why] of bad) {
+      const check = checkSaveText(text);
+      assert.ok(!check.ok && why.test(check.message), `${text.slice(0, 30)}: ${check.ok ? 'accepted' : check.message}`);
+      assert.equal(importSave(text, 2).ok, false);
+    }
+    assert.equal(ls.data.size, 0, 'no slot was written');
+  });
 });

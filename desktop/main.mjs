@@ -11,7 +11,10 @@
  * The window comes back where it was left (size, position, maximized or
  * fullscreen) along with the interface size, which Ctrl+= / Ctrl+- / Ctrl+0
  * change like a browser's zoom. A small preload bridge (preload.cjs) lets the
- * game's Settings and menus do the same, and quit.
+ * game's Settings and menus do the same, and quit. Exported saves go through
+ * a Save dialog that starts in Documents. Once per launch the installed app
+ * asks GitHub for the latest release, so the title screen can say when a
+ * newer version is out (it never downloads or installs anything itself).
  *
  * WAREFLOW_SMOKE_TEST=<folder> runs a self-check instead of a normal session:
  * it keeps its data in that folder, writes `result.json` there once the game
@@ -30,6 +33,10 @@ const APP_ID = 'io.github.amepps1994.wareflow';
 const SMOKE_DIR = process.env.WAREFLOW_SMOKE_TEST;
 /** Interface sizes (page zoom), the same list as ZOOM_STEPS in src/game/desktop.ts. */
 const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25];
+/** Where releases are published (.github/workflows/windows.yml makes one for every v* tag). */
+const RELEASES_API = 'https://api.github.com/repos/Amepps1994/wareflow-logistics-Game/releases/latest';
+// run from source, WAREFLOW_UPDATE_FEED=<url> stands in for GitHub so the notice can be tried out
+const UPDATE_FEED = app.isPackaged ? null : process.env.WAREFLOW_UPDATE_FEED || null;
 
 // Only the game's own files; inline styles for React's style props, data: for small inlined assets.
 const CSP = [
@@ -132,6 +139,39 @@ function stepZoom(current, dir) {
   return ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, next))];
 }
 
+/** "v1.10.2" → [1, 10, 2]; null for anything else (pre-releases included). */
+function parseVersion(v) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(v ?? '').trim());
+  return m ? m.slice(1).map(Number) : null;
+}
+
+const isNewer = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+let updateCheck = null;
+
+/** The latest release if it is newer than this copy; null when up to date, offline, or on any error. Asked once per launch. */
+function checkForUpdate() {
+  const feed = UPDATE_FEED ?? (app.isPackaged && !SMOKE_DIR ? RELEASES_API : null);
+  if (!feed) return Promise.resolve(null);
+  updateCheck ??= (async () => {
+    try {
+      const res = await net.fetch(feed, {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': `WareFlow/${app.getVersion()}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) return null;
+      const release = await res.json();
+      const latest = parseVersion(release?.tag_name);
+      const current = parseVersion(app.getVersion());
+      const url = typeof release?.html_url === 'string' && release.html_url.startsWith('https://github.com/') ? release.html_url : null;
+      return latest && current && url && isNewer(latest, current) > 0 ? { version: latest.join('.'), url } : null;
+    } catch {
+      return null;
+    }
+  })();
+  return updateCheck;
+}
+
 const windowState = (win) => ({ fullscreen: win.isFullScreen(), zoom: win.webContents.getZoomFactor() });
 const tellPage = (win) => win.webContents.send('wareflow:state', windowState(win));
 
@@ -206,6 +246,14 @@ function createWindow() {
     openExternal(url);
     return { action: 'deny' };
   });
+  // an exported save: a Save dialog that starts in Documents, for a .json file
+  win.webContents.session.on('will-download', (_event, item) => {
+    item.setSaveDialogOptions({
+      title: 'Export saved game',
+      defaultPath: path.join(app.getPath('documents'), item.getFilename()),
+      filters: [{ name: 'WareFlow save', extensions: ['json'] }],
+    });
+  });
   win.webContents.on('will-navigate', (event) => {
     if (event.url.startsWith(`${ORIGIN}/`)) return;
     event.preventDefault();
@@ -237,7 +285,9 @@ const PROBE = `(async () => {
   localStorage.setItem('wareflow.smoke', String(previousRuns + 1));
   const bridge = typeof window.wareflowDesktop?.getState === 'function' ? await window.wareflowDesktop.getState() : null;
   const quit = !!document.querySelector('[data-desktop-quit]');
-  return { url: location.href, title: document.title, rendered, webgl, fonts, audio, previousRuns, bridge, quit };
+  // the self-check never asks GitHub, so the answer is null when the handler is there
+  const update = typeof window.wareflowDesktop?.checkForUpdate === 'function' ? await window.wareflowDesktop.checkForUpdate() : 'missing';
+  return { url: location.href, title: document.title, rendered, webgl, fonts, audio, previousRuns, bridge, quit, update };
 })()`;
 
 function smokeTest(win) {
@@ -291,6 +341,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on('wareflow:quit', (event) => {
     if (fromGame(event)) app.quit();
   });
+  ipcMain.handle('wareflow:update', (event) => (fromGame(event) ? checkForUpdate() : null));
 
   // not a top-level await: Electron only gets ready once this module has finished loading
   void app.whenReady().then(() => {

@@ -68,11 +68,17 @@ remembered too. The game pauses while its window is in the background and
 carries on when you come back (Settings → Display → Pause in background). Quit
 from the title screen or with **Save and quit** in the account menu. On laptops
 with two graphics chips it asks Windows for the faster one. One copy runs at a
-time (starting it again brings the open window forward).
+time (starting it again brings the open window forward). The title screen
+shows the version, and when a newer release is out on GitHub it says so with
+a link to download it; nothing is downloaded or installed by itself, and the
+check (once per launch) can be turned off under Settings → Advanced.
 Progress is saved under `%APPDATA%\WareFlow`, shared by the installed and the
 portable copy, separate from any browser's save, and kept when the game is
 updated or uninstalled. Fonts and sounds ship inside the game, so it plays
 offline; links such as the sound credits open in your default browser.
+**Export** on a saved game writes it to a `.json` file (the Save dialog starts
+in Documents) and **Import save** reads one back, so a career can move between
+computers or from the browser version to the app.
 
 **How it works.** `desktop/main.mjs` is a small [Electron](https://www.electronjs.org/)
 shell around the same `dist/` build the browser gets, and `electron-builder.yml`
@@ -81,12 +87,16 @@ which gives it a fixed origin (so `localStorage` saves persist) and lets it
 fetch its sounds; the window has no menu bar, runs the page sandboxed with a
 content security policy, and never navigates away from the game.
 `desktop/preload.cjs` hands the page a small bridge (`window.wareflowDesktop`,
-wrapped by `src/game/desktop.ts`) for fullscreen, the interface size and
-quitting; the window's place and size live in `window-state.json` next to the
+wrapped by `src/game/desktop.ts`) for fullscreen, the interface size,
+quitting and the update check, which asks the GitHub releases API for the
+latest release (only in the installed app; run from source,
+`WAREFLOW_UPDATE_FEED=<url>` stands in for GitHub to try the notice). The
+window's place and size live in `window-state.json` next to the
 save. `npm run desktop:smoke` launches the app twice with `WAREFLOW_SMOKE_TEST` set:
 each launch waits for the title screen and checks WebGL, the bundled fonts, a
-sound sample, the bridge and the Quit button, and that the second launch sees
-what the first one saved. The
+sound sample, the bridge (including the update check, which a self-check never
+sends) and the Quit button, and that the second launch sees what the first one
+saved. The
 workflow runs it against the packaged `WareFlow.exe` before uploading.
 
 ### Continuous integration
@@ -112,8 +122,15 @@ skip it (the yard autopilot is then on). Progress autosaves every 30 seconds.
 There are three save slots, so you can keep three careers side by side: a new
 game goes into the first empty slot and never replaces a career without asking
 which one. **Continue** resumes the most recent career, **Saved games** on the
-title screen loads or deletes any of them, and the account menu has **Save
-now** and **Main menu**.
+title screen loads, exports (to a `.json` file) or deletes any of them,
+**Import save** adds an exported one (into an empty slot, or one you choose to
+replace), and the account menu has **Save now** and **Main menu**.
+
+At midnight a **day report** sums up the day that just closed: revenue, costs,
+penalties and the net result against the day before, shipments and how many
+were late, a line per site once you run several, and the delay most worth
+fixing tomorrow with a button to the upgrade or staff change that helps. It
+does not pause the game; turn it off under Settings → View.
 
 The job: keep goods moving and shipments on time, for clients who pay for it.
 
@@ -135,7 +152,7 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   full unloading stops; when stock runs out orders ship short; batteries run
   down and forklifts must charge; a forklift with nobody aboard stays parked.
   The **Needs attention** list explains what is slowing you down and links to a
-  fix, and **Where time went** (Performance tab) shows which waits cost the
+  fix (press `N` to jump from one item to the next), and **Where time went** (Performance tab) shows which waits cost the
   most and what made shipments late.
 - **Upgrades** (right panel) change the simulation: extra docks and rack faces
   are built into the warehouse, more forklifts join the fleet, sorting speeds
@@ -299,6 +316,7 @@ tractor **YT-1** selected, right-click a dock to send it there.
 | `F` | Focus selected (press twice to follow) |
 | `Esc` | Close menu, stop following, deselect |
 | `Tab` / `Shift+Tab` | Cycle through trucks and forklifts |
+| `N` / `Shift+N` | Go to the next (or previous) thing that needs attention |
 | `W A S D` / arrows | Pan |
 | `Q` `E` | Rotate 90° |
 | `+` `-` | Zoom |
@@ -375,8 +393,9 @@ src/
     simulation/            Simulation loop, site Network, commands (all player actions), helpers
     systems/               Contract, Schedule, Event, Truck, Yard, Dock, Delay, Slotting, Task,
                            Forklift, Staff, Inventory, Shipment, Economy, Metrics, Progression
-    save/                  Versioned localStorage saves in three slots, with migrations
-    desktop.ts             Bridge to the Windows app's window (fullscreen, interface size, quit)
+    save/                  Versioned localStorage saves in three slots, with migrations, export and import
+    desktop.ts             Bridge to the Windows app's window (fullscreen, interface size, quit, update check)
+    version.ts             The build's version (from package.json, via Vite)
     audio/                 Audio service (samples with synth fallback, positional one-shots, loops), credits
     render/                Three.js world: camera rig, layers (incl. people), models, labels, picking
     ui-model/              Pure view-models that turn state into HUD data
@@ -393,7 +412,7 @@ scripts/                   Headless acceptance, soak and career runs, test runne
                            desktop smoke test
 tests/                     Unit tests per system (contracts, docks, dispatch, delays, trucks,
                            forklifts, inventory, shipments, economy, events, pathfinding, staff,
-                           yard tractor, slotting, network, saves, rendering helpers)
+                           yard tractor, slotting, network, saves, day report, rendering helpers)
 ```
 
 - **Simulation** (`game/simulation/Simulation.ts`) runs fixed 1/30 s ticks,
@@ -482,7 +501,9 @@ clients, and one from before staffing gets the current shift's crew put on
 duty). A save that can't be read keeps its slot until you delete it, and is
 copied to its slot's backup key (`wareflow.save.backup`, `wareflow.save.2.backup`
 …) when you try to load it. Loading a save brings back its settings except the
-display ones (graphics, frame cap, FPS, pause in background), which belong to
-the computer. If storage is unavailable the game simply runs without saving.
+display ones (graphics, frame cap, FPS, pause in background, update check),
+which belong to the computer. An exported file is the save exactly as stored;
+importing checks that this version can load it (and refuses one from a newer
+version) before it takes a slot. If storage is unavailable the game simply runs without saving.
 The Windows app keeps its own save in `%APPDATA%\WareFlow` (see Windows
 desktop app).

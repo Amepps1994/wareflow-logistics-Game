@@ -1,7 +1,7 @@
 import { useSim, rowsEqual } from '../../../hooks/useSim';
 import { useUiStore } from '../../../stores/uiStore';
 import { runCommand } from '../../../stores/gameStore';
-import { warehouseSummary, inventoryRows, forkliftRows, bottlenecks, type Bottleneck } from '../../../game/ui-model/views';
+import { warehouseSummary, inventoryRows, forkliftRows, bottlenecks, bottleneckTab } from '../../../game/ui-model/views';
 import { levelDef } from '../../../game/config/levels';
 import { siteDef } from '../../../game/config/sites';
 import { ECONOMY } from '../../../game/config/balance';
@@ -84,11 +84,6 @@ export function OverviewPanel() {
 
 const ALERT_ICON = { bad: IconCircleAlert, warn: IconTriangleAlert } as const;
 
-/** The tab where an issue is dealt with, if any. */
-function fixTab(b: Bottleneck): 'staff' | 'contracts' | 'upgrades' | null {
-  return b.staff ? 'staff' : b.contracts ? 'contracts' : b.upgrade ? 'upgrades' : null;
-}
-
 const FIX_TITLE = { staff: 'Open the Staff tab', contracts: 'Open the Contracts tab', upgrades: 'Open upgrades' } as const;
 
 function Attention() {
@@ -104,7 +99,7 @@ function Attention() {
               type="button"
               className={s.alertMain}
               onClick={() => {
-                const fix = fixTab(b);
+                const fix = bottleneckTab(b);
                 if (b.entity) selectAndFocus(b.entity);
                 else if (fix) useUiStore.getState().openTab(fix);
               }}
@@ -115,8 +110,8 @@ function Attention() {
                 <span>{b.detail}</span>
               </span>
             </button>
-            {fixTab(b) ? (
-              <button type="button" className={s.alertFix} title={FIX_TITLE[fixTab(b)!]} onClick={() => useUiStore.getState().openTab(fixTab(b)!)}>
+            {bottleneckTab(b) ? (
+              <button type="button" className={s.alertFix} title={FIX_TITLE[bottleneckTab(b)!]} onClick={() => useUiStore.getState().openTab(bottleneckTab(b)!)}>
                 {b.contracts ? 'Open' : 'Fix'}
               </button>
             ) : null}

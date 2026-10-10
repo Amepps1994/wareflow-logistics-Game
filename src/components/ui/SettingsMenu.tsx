@@ -5,6 +5,7 @@ import { useSim } from '../../hooks/useSim';
 import { useDesktopState } from '../../hooks/useDesktopState';
 import { activeSaveSlot, deleteSave, type GraphicsQuality, type UiSettings } from '../../game/save/saveSystem';
 import { desktop, ZOOM_STEPS } from '../../game/desktop';
+import { APP_VERSION } from '../../game/version';
 import { SOUND_CREDITS } from '../../game/audio/credits';
 import type { TaskPolicy } from '../../types/game';
 import { Field, Segmented, Toggle, Button } from './primitives';
@@ -57,6 +58,9 @@ export function SettingsMenu() {
         </Field>
         <Field label="Reduced motion" hint="Calmer camera and fewer UI animations.">
           <Toggle label="Reduced motion" checked={settings.reducedMotion} onChange={(reducedMotion) => update({ reducedMotion })} />
+        </Field>
+        <Field label="Day report" hint="A summary of each day when it closes at midnight.">
+          <Toggle label="Day report" checked={settings.dayReport} onChange={(dayReport) => update({ dayReport })} />
         </Field>
       </section>
 
@@ -179,6 +183,11 @@ export function SettingsMenu() {
 
       <section className={s.group} aria-label="Advanced">
         <h3>Advanced</h3>
+        {desktop?.checkForUpdate ? (
+          <Field label="Check for updates" hint={`Version ${APP_VERSION}. Asks GitHub at launch whether a newer version is out; nothing installs by itself.`}>
+            <Toggle label="Check for updates" checked={settings.updateCheck} onChange={(updateCheck) => update({ updateCheck })} />
+          </Field>
+        ) : null}
         <Field label="Developer tools" hint="Shows the debug panel (also toggled with the ` key).">
           <Toggle
             label="Developer tools"

@@ -497,6 +497,11 @@ export interface Bottleneck {
   contracts?: boolean;
 }
 
+/** The tab where an issue is dealt with, if any. */
+export function bottleneckTab(b: Bottleneck): 'staff' | 'contracts' | 'upgrades' | null {
+  return b.staff ? 'staff' : b.contracts ? 'contracts' : b.upgrade ? 'upgrades' : null;
+}
+
 /**
  * What is currently slowing the warehouse down, most severe first. Everything
  * here is read from live state (queues, batteries, storage, stock-outs).
