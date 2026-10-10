@@ -6,11 +6,17 @@
  * Everything is merged into a handful of vertex-coloured meshes.
  */
 import * as THREE from 'three';
-import { GeoBuilder, mesh } from '../geo';
+import { GeoBuilder, groundMaterial, mesh, planarUV } from '../geo';
 import { P } from '../palette';
 import { APRON, BUILDING, DOCK_XS, GATE_OPENING, LANES, SITE, STALL_XS, STALL_Z } from '../../layout/siteLayout';
-import { arrowTexture, floorNumber } from '../textures';
+import { arrowTexture, concreteTexture, floorNumber, grainTexture } from '../textures';
 import { siteDef, type Scenery } from '../../config/sites';
+import { ContactShadows } from '../contactShadows';
+import { glowingMaterial, lightPools, litMaterial, type PoolSpot } from '../nightLights';
+
+/** Metres of ground per repeat of the concrete (two slabs) and the open-ground grain. */
+const CONCRETE_TILE = 10;
+const GRAIN_TILE = 16;
 
 function shade(hex: string, f: number): string {
   const c = new THREE.Color(hex);
@@ -32,20 +38,24 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   root.name = `static-world:${siteId}`;
 
   // --- ground & paving (receive shadows only) ------------------------------------
+  // open ground, verges and the road carry a fine grain; the yard is concrete
+  // slabs; paint goes on top untextured
+  const land = new GeoBuilder();
+  const pave = new GeoBuilder();
   const g = new GeoBuilder();
-  g.flat(900, 900, 0, 0, 0, P.ground);
-  g.flat(SITE.x1 - SITE.x0, SITE.z1 - SITE.z0, (SITE.x0 + SITE.x1) / 2, 0.01, (SITE.z0 + SITE.z1) / 2, P.sitePaving);
+  land.flat(900, 900, 0, 0, 0, P.ground);
+  pave.flat(SITE.x1 - SITE.x0, SITE.z1 - SITE.z0, (SITE.x0 + SITE.x1) / 2, 0.01, (SITE.z0 + SITE.z1) / 2, P.sitePaving);
   // grass verges inside the fence
-  g.flat(SITE.x1 - SITE.x0, 3, (SITE.x0 + SITE.x1) / 2, 0.015, SITE.z0 + 1.5, P.grass);
-  g.flat(3, SITE.z1 - SITE.z0, SITE.x0 + 1.5, 0.015, (SITE.z0 + SITE.z1) / 2, P.grass);
-  g.flat(GATE_OPENING.x0 - SITE.x0, 3.2, (SITE.x0 + GATE_OPENING.x0) / 2, 0.015, SITE.z1 - 1.6, P.grass);
+  land.flat(SITE.x1 - SITE.x0, 3, (SITE.x0 + SITE.x1) / 2, 0.015, SITE.z0 + 1.5, P.grass);
+  land.flat(3, SITE.z1 - SITE.z0, SITE.x0 + 1.5, 0.015, (SITE.z0 + SITE.z1) / 2, P.grass);
+  land.flat(GATE_OPENING.x0 - SITE.x0, 3.2, (SITE.x0 + GATE_OPENING.x0) / 2, 0.015, SITE.z1 - 1.6, P.grass);
   // public road with sidewalks and verges
   const road = LANES.road;
-  g.flat(road.x1 - road.x0 + 200, road.half * 2, 0, 0.02, road.z, P.road);
-  g.flat(road.x1 - road.x0 + 200, 2.4, 0, 0.03, road.z - road.half - 1.2, P.sidewalk);
-  g.flat(road.x1 - road.x0 + 200, 2.4, 0, 0.03, road.z + road.half + 1.2, P.sidewalk);
-  g.flat(road.x1 - road.x0 + 200, 2.6, 0, 0.02, road.z + road.half + 3.7, P.grass);
-  g.flat(road.x1 - road.x0 + 200, 1.0, 0, 0.02, SITE.z1 + 0.7, P.grass);
+  land.flat(road.x1 - road.x0 + 200, road.half * 2, 0, 0.02, road.z, P.road);
+  pave.flat(road.x1 - road.x0 + 200, 2.4, 0, 0.03, road.z - road.half - 1.2, P.sidewalk);
+  pave.flat(road.x1 - road.x0 + 200, 2.4, 0, 0.03, road.z + road.half + 1.2, P.sidewalk);
+  land.flat(road.x1 - road.x0 + 200, 2.6, 0, 0.02, road.z + road.half + 3.7, P.grass);
+  land.flat(road.x1 - road.x0 + 200, 1.0, 0, 0.02, SITE.z1 + 0.7, P.grass);
   // road paint
   g.dashed(road.x0 - 100, road.z, road.x1 + 100, road.z, 0.22, 0.035, P.laneWhite, 4, 4);
   g.line(road.x0 - 100, road.z - road.half + 0.35, road.x1 + 100, road.z - road.half + 0.35, 0.16, 0.035, P.laneWhite);
@@ -54,7 +64,7 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   for (let i = 0; i < 8; i++) g.flat(0.7, 2.2, LANES.spine.x - 4.2 + i * 1.2, 0.04, road.z - road.half - 1.2, '#dfe5f2');
 
   // yard lanes (slightly darker paving) and markings
-  const lane = (x0: number, z0: number, x1: number, z1: number) => g.flat(x1 - x0, z1 - z0, (x0 + x1) / 2, 0.02, (z0 + z1) / 2, P.apron);
+  const lane = (x0: number, z0: number, x1: number, z1: number) => pave.flat(x1 - x0, z1 - z0, (x0 + x1) / 2, 0.02, (z0 + z1) / 2, P.apron);
   lane(LANES.dock.x0 - 4.5, LANES.dock.z - LANES.dock.half, LANES.dock.x1 + 4.5, LANES.dock.z + LANES.dock.half);
   lane(LANES.aisle.x0 - 4.5, LANES.aisle.z - LANES.aisle.half, LANES.aisle.x1 + 4.5, LANES.aisle.z + LANES.aisle.half);
   lane(LANES.spine.x - 4.5, LANES.dock.z - LANES.dock.half, LANES.spine.x + 4.5, SITE.z1 + 3.5);
@@ -73,7 +83,7 @@ export function buildStaticWorld(siteId: string): THREE.Group {
     const path = (ax: number, az: number, bx: number, bz: number) => {
       const horiz = Math.abs(az - bz) < 1e-3;
       const len = (horiz ? Math.abs(bx - ax) : Math.abs(bz - az)) + 1.4;
-      g.flat(horiz ? len : 1.4, horiz ? 1.4 : len, (ax + bx) / 2, 0.025, (az + bz) / 2, '#d3ecdb');
+      pave.flat(horiz ? len : 1.4, horiz ? 1.4 : len, (ax + bx) / 2, 0.025, (az + bz) / 2, '#d3ecdb');
       if (horiz) for (const o of [-0.7, 0.7]) g.line(ax, az + o, bx, bz + o, 0.08, 0.03, '#a3d4b4');
       else for (const o of [-0.7, 0.7]) g.line(ax + o, az, bx + o, bz, 0.08, 0.03, '#a3d4b4');
     };
@@ -95,16 +105,20 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   for (const x of STALL_XS) {
     g.outline(x - 1.85, STALL_Z.north, x + 1.85, STALL_Z.south, 0.14, 0.035, P.stallLine);
   }
-  const ground = mesh(g.build(), undefined, 'receive');
+  const ground = mesh(planarUV(land.build(), GRAIN_TILE), groundMaterial(grainTexture()), 'receive');
   ground.name = 'ground';
-  root.add(ground);
+  const paving = mesh(planarUV(pave.build(), CONCRETE_TILE), groundMaterial(concreteTexture()), 'receive');
+  paving.name = 'paving';
+  const paint = mesh(g.build(), undefined, 'receive');
+  paint.name = 'paint';
+  root.add(ground, paving, paint);
 
   // painted numbers & arrows (decals)
   const decals = new THREE.Group();
   const decal = (tex: THREE.Texture, w: number, h: number, x: number, z: number, rot = 0, opacity = 0.9) => {
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity, depthWrite: false }),
+      litMaterial({ map: tex, transparent: true, opacity, depthWrite: false }),
     );
     m.rotation.x = -Math.PI / 2;
     m.rotation.z = rot;
@@ -167,14 +181,23 @@ export function buildStaticWorld(siteId: string): THREE.Group {
 
   // --- buildings & props (cast + receive) ---------------------------------------------
   const b = new GeoBuilder();
+  // windows and lamp heads that light up after dark
+  const lit = new GeoBuilder();
+  const pools: PoolSpot[] = [];
+  const contact = new ContactShadows();
+  const CY = 0.045;
+  const T = BUILDING.wall;
+  contact.around(BUILDING.x0 - T / 2, BUILDING.z0 - T / 2, BUILDING.x1 + T / 2, BUILDING.z1 + T / 2, 2.6, 0.3, CY);
   // gatehouse
   const gx = LANES.spine.x + 8;
   const gz = LANES.gateZ;
   b.block(4, 0.25, 5, gx, 0, gz, P.curb);
   b.rbox(3.2, 2.7, 4, 0.12, gx, 1.6, gz, P.office, { ao: 0.82 });
   b.box(3.5, 0.25, 4.4, gx, 3.05, gz, P.wallBlue);
-  b.box(0.06, 1.0, 2.6, gx - 1.62, 2.0, gz, P.window);
-  b.box(2.2, 1.0, 0.06, gx, 2.0, gz + 2.02, P.window);
+  lit.box(0.06, 1.0, 2.6, gx - 1.62, 2.0, gz, P.window);
+  lit.box(2.2, 1.0, 0.06, gx, 2.0, gz + 2.02, P.window);
+  contact.aroundBox(gx, gz, 4, 5, 1.3, 0.24, CY);
+  pools.push({ x: gx - 2.5, z: gz + 1.5, r: 5.5 });
   // traffic island & bollards between the gate lanes
   b.block(0.9, 0.18, 9, LANES.spine.x, 0, gz, P.curb);
   for (const z of [gz - 4, gz + 4]) b.block(0.22, 0.9, 0.22, LANES.spine.x, 0.18, z, P.laneYellow);
@@ -194,9 +217,12 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   b.block(ox1 - ox0 + 1, 0.2, oz1 - oz0 + 1, (ox0 + ox1) / 2, 0, (oz0 + oz1) / 2, P.curb);
   b.block(ox1 - ox0, 7.2, oz1 - oz0, (ox0 + ox1) / 2, 0.2, (oz0 + oz1) / 2, P.office, { ao: 0.84 });
   b.block(ox1 - ox0 + 0.3, 0.4, oz1 - oz0 + 0.3, (ox0 + ox1) / 2, 7.4, (oz0 + oz1) / 2, P.officeTrim);
+  contact.around(ox0 - 0.5, oz0 - 0.5, ox1 + 0.5, oz1 + 0.5, 2.0, 0.28, CY);
+  // about two in three office windows are lit after dark
+  const rw = rng(5);
   for (const y of [1.3, 4.6]) {
-    for (let z = oz0 + 1.5; z < oz1 - 0.5; z += 2.4) b.box(0.08, 1.7, 1.8, ox0 - 0.02, y + 0.85, z + 0.6, P.window);
-    for (let x = ox0 + 1.4; x < ox1 - 0.6; x += 2.4) b.box(1.8, 1.7, 0.08, x + 0.5, y + 0.85, oz1 + 0.02, P.window);
+    for (let z = oz0 + 1.5; z < oz1 - 0.5; z += 2.4) (rw() < 0.68 ? lit : b).box(0.08, 1.7, 1.8, ox0 - 0.02, y + 0.85, z + 0.6, P.window);
+    for (let x = ox0 + 1.4; x < ox1 - 0.6; x += 2.4) (rw() < 0.68 ? lit : b).box(1.8, 1.7, 0.08, x + 0.5, y + 0.85, oz1 + 0.02, P.window);
   }
   b.box(0.6, 0.12, 4, ox0 - 0.3, 3.2, (oz0 + oz1) / 2, P.wallBlue);
   b.block(1.6, 1.1, 1.2, ox0 + 3, 7.8, oz0 + 4, P.hvac);
@@ -210,12 +236,14 @@ export function buildStaticWorld(siteId: string): THREE.Group {
       b.rbox(1.5, 0.55, 2.2, 0.22, x, 1.2, 31.3, P.glass);
       b.cyl(0.32, 0.32, 1.85, 10, x, 0.32, 29.8, P.tyre, { rz: Math.PI / 2 });
       b.cyl(0.32, 0.32, 1.85, 10, x, 0.32, 32.3, P.tyre, { rz: Math.PI / 2 });
+      contact.aroundBox(x, 31, 1.8, 4.1, 0.7, 0.24, CY);
     }
   }
 
   // containers yard (north-east)
   const container = (x: number, z: number, y: number, color: string, rotY = 0) => {
     b.block(6.1, 2.6, 2.44, x, y, z, color, { ao: 0.82, ry: rotY });
+    if (y === 0) contact.aroundBox(x, z, 6.1, 2.44, 1.2, 0.26, CY, rotY !== 0);
     for (let k = -2; k <= 2; k++) {
       const off = k * 1.15;
       b.box(0.08, 2.4, 2.48, x + Math.cos(rotY) * off, y + 1.3, z - Math.sin(rotY) * off, shade(color, 0.82), { ry: rotY, ao: 0.9 });
@@ -234,6 +262,7 @@ export function buildStaticWorld(siteId: string): THREE.Group {
     for (let k = 0; k < 3; k++) {
       const tz = -46 + k * 3.4;
       b.block(12.5, 3.0, 2.5, 30, 1.1, tz, P.trailerWhite, { ao: 0.86 });
+      contact.aroundBox(30, tz, 12.5, 2.5, 1.0, 0.2, CY);
       b.box(12.6, 0.35, 2.55, 30, 3.0, tz, k === 1 ? P.hullRed : P.craneBlue);
       for (const x of [25.4, 26.6]) b.cyl(0.5, 0.5, 2.6, 10, x, 0.5, tz, P.tyre, { rx: Math.PI / 2 });
       b.block(0.15, 1.1, 0.15, 35.4, 0, tz - 0.9, '#8e98ab');
@@ -256,12 +285,14 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   ] as const) {
     b.block(1.2, 0.14, 1.0, x, 0, z, P.palletWood);
     b.block(1.1, 0.9, 0.9, x, 0.14, z, P.carton, { ao: 0.85 });
+    contact.aroundBox(x, z, 1.2, 1.0, 0.6, 0.26, CY);
   }
   // light poles
   const pole = (x: number, z: number, dir: number) => {
     b.cyl(0.09, 0.12, 7.5, 8, x, 3.75, z, '#aeb8ca');
     b.box(1.6, 0.1, 0.12, x + dir * 0.7, 7.45, z, '#aeb8ca');
-    b.box(0.7, 0.16, 0.36, x + dir * 1.4, 7.38, z, '#eef2f8');
+    lit.box(0.7, 0.16, 0.36, x + dir * 1.4, 7.38, z, '#eef2f8');
+    pools.push({ x: x + dir * 1.4, z, r: 7.5 });
   };
   for (const x of [-48, -28, -8, 12]) pole(x, LANES.dock.z + LANES.dock.half + 0.8, 1);
   for (const x of [-48, -24, 0]) pole(x, LANES.aisle.z + LANES.aisle.half + 0.8, -1);
@@ -302,11 +333,14 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   ] as const) tree(x, z, 1);
 
   // surrounding city blocks
+  const rc = rng(17);
   const block = (x: number, z: number, w: number, d: number, h: number) => {
     b.block(w, h, d, x, 0, z, P.cityBlock, { ao: 0.86 });
+    // after dark some floors stay lit
     for (let y = 2.2; y < h - 1; y += 3) {
-      b.box(w + 0.05, 1.1, d * 0.86, x, y, z, P.cityWindow);
-      b.box(w * 0.86, 1.1, d + 0.05, x, y, z, P.cityWindow);
+      const floor = rc() < 0.45 ? lit : b;
+      floor.box(w + 0.05, 1.1, d * 0.86, x, y, z, P.cityWindow);
+      floor.box(w * 0.86, 1.1, d + 0.05, x, y, z, P.cityWindow);
     }
     b.block(w + 0.2, 0.4, d + 0.2, x, h, z, '#e1e6f0');
   };
@@ -323,6 +357,7 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   }
   if (scenery === 'city') for (let x = -60; x <= 60; x += 34) block(x, -100 - r2() * 8, 18, 14, 6 + r2() * 10);
   root.add(mesh(b.build()));
+  root.add(mesh(lit.build(), glowingMaterial()), contact.build(), lightPools(pools));
   if (scenery === 'river') root.add(buildRiver());
   else if (scenery === 'harbour') root.add(buildHarbour());
   else if (scenery === 'interstate') root.add(buildInterstate());

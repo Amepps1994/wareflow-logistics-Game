@@ -8,8 +8,10 @@
  */
 import * as THREE from 'three';
 import type { GameState } from '../../../types/game';
-import { GeoBuilder, mesh, meshesIn, vertexColorMaterial } from '../geo';
+import { GeoBuilder, groundMaterial, mesh, meshesIn, planarUV, vertexColorMaterial } from '../geo';
 import { P } from '../palette';
+import { ContactShadows } from '../contactShadows';
+import { glowingMaterial, lightPools, litMaterial } from '../nightLights';
 import {
   BUILDING,
   DOCK_XS,
@@ -20,7 +22,7 @@ import {
   RACK_FACES,
   type SiteLayout,
 } from '../../layout/siteLayout';
-import { dockPlate, doorSlats, floorNumber, wallSign } from '../textures';
+import { concreteTexture, dockPlate, doorSlats, floorNumber, wallSign } from '../textures';
 import { BREAK_TABLE, WALK, walkGraph } from '../../layout/walkways';
 import { siteDef, type SiteDef } from '../../config/sites';
 
@@ -51,7 +53,7 @@ export class WarehouseLayer {
   private site: SiteDef = siteDef('southfield');
   private walls: WallSide[] = [];
   private roof = new THREE.Group();
-  private roofMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: false });
+  private roofMat = litMaterial({ vertexColors: true, transparent: false });
   private doors: DoorParts[] = [];
   private roofCut = 0;
   private interior = new THREE.Group();
@@ -60,7 +62,7 @@ export class WarehouseLayer {
   constructor() {
     this.group.name = 'warehouse';
     const slats = doorSlats();
-    this.doorMat = new THREE.MeshLambertMaterial({ map: slats, color: '#ffffff' });
+    this.doorMat = litMaterial({ map: slats, color: '#ffffff' });
   }
 
   /** Rebuild if the layout (docks, racks, rooms) changed. */
@@ -77,9 +79,9 @@ export class WarehouseLayer {
   private dispose(): void {
     for (const o of meshesIn(this.group)) {
       o.geometry.dispose();
-      // signs, plates and lights get their own basic materials per build
+      // signs, plates, lights and floor numbers get their own materials per build
       const m = o.material;
-      if (m instanceof THREE.MeshBasicMaterial) {
+      if ((m instanceof THREE.MeshBasicMaterial || m instanceof THREE.MeshLambertMaterial) && !m.userData.shared && m !== this.roofMat && m !== this.doorMat) {
         m.map?.dispose();
         m.dispose();
       }
@@ -98,7 +100,10 @@ export class WarehouseLayer {
     // --- slab & floor ---------------------------------------------------------------
     const slab = new GeoBuilder();
     slab.block(x1 - x0, FLOOR_Y, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2, P.slab, { ao: 0.8 });
-    slab.flat(x1 - x0 - 0.8, z1 - z0 - 0.8, (x0 + x1) / 2, FLOOR_Y + 0.005, (z0 + z1) / 2, P.floor);
+    // the floor: polished concrete in larger slabs than the yard
+    const floor = new GeoBuilder();
+    floor.flat(x1 - x0 - 0.8, z1 - z0 - 0.8, (x0 + x1) / 2, FLOOR_Y + 0.005, (z0 + z1) / 2, P.floor);
+    this.group.add(mesh(planarUV(floor.build(), 14), groundMaterial(concreteTexture()), 'receive'));
     // dock face: bumpers and levelers
     for (const i of built) {
       const dx = DOCK_XS[i]!;
@@ -182,11 +187,23 @@ export class WarehouseLayer {
 
     // painted dock numbers inside
     for (const d of L.docks) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshBasicMaterial({ map: floorNumber(String(d.number), '#7fa0ff'), transparent: true, depthWrite: false }));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), litMaterial({ map: floorNumber(String(d.number), '#7fa0ff'), transparent: true, depthWrite: false }));
       m.rotation.x = -Math.PI / 2;
       m.position.set(d.x, FLOOR_Y + 0.03, -22.2);
       this.interior.add(m);
     }
+
+    // --- contact shadows on the floor -------------------------------------------------------
+    const contact = new ContactShadows();
+    const cy = FLOOR_Y + 0.03;
+    const ix0 = x0 + T / 2;
+    const ix1 = x1 - T / 2;
+    const iz0 = z0 + T / 2;
+    const iz1 = z1 - T / 2;
+    contact.edge(ix0, iz0, ix1, iz0, 0, 1, 1.6, 0.22, cy);
+    contact.edge(ix0, iz1, ix1, iz1, 0, -1, 1.6, 0.22, cy);
+    contact.edge(ix0, iz0, ix0, iz1, 1, 0, 1.6, 0.22, cy);
+    contact.edge(ix1, iz0, ix1, iz1, -1, 0, 1.6, 0.22, cy);
 
     // --- racks ------------------------------------------------------------------------------
     const rack = new GeoBuilder();
@@ -209,6 +226,7 @@ export class WarehouseLayer {
         rack.box(depth - 0.12, 0.03, zFront - zBack, face.x, FLOOR_Y + ly - 0.02, (zFront + zBack) / 2, P.rackDeck);
       }
       for (const x of xs) rack.box(0.07, 0.12, zFront - zBack, x, topY - 0.06, (zFront + zBack) / 2, P.rackBeam);
+      contact.around(face.x - depth / 2, zBack, face.x + depth / 2, zFront, 0.9, 0.2, cy, 0.14);
     }
     // cold room racks
     if (L.coldRoom) {
@@ -226,6 +244,7 @@ export class WarehouseLayer {
       }
     }
     this.interior.add(mesh(rack.build()));
+    this.interior.add(contact.build());
 
     // --- interior equipment ---------------------------------------------------------------
     const eq = new GeoBuilder();
@@ -383,6 +402,8 @@ export class WarehouseLayer {
     {
       const g = new GeoBuilder();
       const d = new GeoBuilder();
+      const lamps = new GeoBuilder();
+      const pools: { x: number; z: number; r: number }[] = [];
       const zW = z1;
       const openings = DOCK_XS.map((x, i) => ({ x, open: built.has(i) }));
       let cursor = x0 - T / 2;
@@ -399,8 +420,9 @@ export class WarehouseLayer {
           for (const s of [-1, 1]) d.block(0.25, DOOR_HEIGHT, 0.3, o.x + s * (DOOR_WIDTH / 2 + 0.12), FLOOR_Y, zW + 0.2, P.trimNavy);
           d.block(DOOR_WIDTH + 1.1, 0.5, 0.7, o.x, top + 0.25, zW + 0.5, P.shelter);
           for (const s of [-1, 1]) d.block(0.45, DOOR_HEIGHT - 0.4, 0.7, o.x + s * (DOOR_WIDTH / 2 + 0.32), FLOOR_Y + 0.2, zW + 0.5, P.shelter);
-          // dock light
-          d.box(0.35, 0.22, 0.35, o.x + DOOR_WIDTH / 2 + 0.9, top - 0.3, zW + 0.4, '#e9edf5');
+          // dock floodlight (lights up after dark)
+          lamps.box(0.35, 0.22, 0.35, o.x + DOOR_WIDTH / 2 + 0.9, top - 0.3, zW + 0.4, '#e9edf5');
+          pools.push({ x: o.x, z: zW + 3.6, r: 5 });
         } else {
           g.block(DOOR_WIDTH, H, T, o.x, 0, zW, P.wallBlue, { ao: 0.72 });
         }
@@ -418,6 +440,9 @@ export class WarehouseLayer {
       ribs(g, c2, zW, x1, zW, 0, 1, FLOOR_Y, H - 0.35);
       south.solid.add(mesh(g.build()));
       south.details.add(mesh(d.build()));
+      if (!lamps.empty) south.details.add(mesh(lamps.build(), glowingMaterial()));
+      // on the apron, so they stay when the wall is cut away
+      this.group.add(lightPools(pools));
       // roll-up doors, plates and status lights per dock
       for (const dk of L.docks) {
         const door = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_WIDTH - 0.06, DOOR_HEIGHT - 0.05), this.doorMat);

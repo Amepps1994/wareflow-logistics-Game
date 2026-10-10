@@ -36,6 +36,8 @@ export interface UiSettings {
   dayReport: boolean;
   /** Render resolution and shadows (see render/graphics.ts). */
   graphics: GraphicsQuality;
+  /** Light follows the site clock: sunrise, golden evenings, lamps and lit windows at night (see render/daylight.ts). */
+  dayNight: boolean;
   /** Frames per second at most; 0 follows the display. */
   frameCap: 0 | 30 | 60;
   showFps: boolean;
@@ -60,6 +62,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   ambience: true,
   dayReport: true,
   graphics: 'high',
+  dayNight: true,
   frameCap: 0,
   showFps: false,
   // a desktop game stops when you switch away; a browser tab already stops when hidden
@@ -69,7 +72,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
 };
 
 /** Settings that belong to this computer rather than to a career: loading a save keeps the current ones. */
-const DEVICE_SETTINGS = ['graphics', 'frameCap', 'showFps', 'pauseInBackground', 'updateCheck', 'autoUpdate'] as const satisfies readonly (keyof UiSettings)[];
+const DEVICE_SETTINGS = ['graphics', 'dayNight', 'frameCap', 'showFps', 'pauseInBackground', 'updateCheck', 'autoUpdate'] as const satisfies readonly (keyof UiSettings)[];
 
 /** A save's settings with this computer's display and performance settings kept. */
 export function withDeviceSettings(saved: UiSettings, current: UiSettings): UiSettings {

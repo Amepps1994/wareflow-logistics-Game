@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { litMaterial } from './nightLights';
 
 export interface PartOpts {
   rx?: number;
@@ -147,8 +148,62 @@ export class GeoBuilder {
 /** One shared material for all vertex-coloured geometry. */
 let sharedVC: THREE.MeshLambertMaterial | null = null;
 export function vertexColorMaterial(): THREE.MeshLambertMaterial {
-  if (!sharedVC) sharedVC = new THREE.MeshLambertMaterial({ vertexColors: true });
+  if (!sharedVC) {
+    sharedVC = litMaterial({ vertexColors: true });
+    sharedVC.userData.shared = true;
+  }
   return sharedVC;
+}
+
+/**
+ * Texture coordinates from world position seen from above, `tile` metres to
+ * one repeat of the texture: ground textures then line up across separate
+ * meshes and never stretch.
+ */
+export function planarUV(geo: THREE.BufferGeometry, tile: number): THREE.BufferGeometry {
+  const pos = geo.attributes.position!;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = pos.getX(i) / tile;
+    uv[i * 2 + 1] = -pos.getZ(i) / tile;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
+
+const groundMats = new Map<THREE.Texture, THREE.MeshLambertMaterial>();
+const groundDetail = { texture: true, anisotropy: 8 };
+
+function applyGroundDetail(map: THREE.Texture, m: THREE.MeshLambertMaterial): void {
+  const want = groundDetail.texture ? map : null;
+  if (m.map !== want) {
+    m.map = want;
+    m.needsUpdate = true;
+  }
+  if (map.anisotropy !== groundDetail.anisotropy) {
+    map.anisotropy = groundDetail.anisotropy;
+    map.needsUpdate = true;
+  }
+}
+
+/** Vertex-coloured ground shaded by a tiling texture (see planarUV), when the Graphics setting draws it. */
+export function groundMaterial(map: THREE.Texture): THREE.MeshLambertMaterial {
+  let m = groundMats.get(map);
+  if (!m) {
+    m = litMaterial({ vertexColors: true, map });
+    m.userData.shared = true;
+    groundMats.set(map, m);
+    applyGroundDetail(map, m);
+  }
+  return m;
+}
+
+/** Ground texture on or off and its filtering, from the Graphics setting (render/graphics.ts). */
+export function setGroundDetail(texture: boolean, anisotropy: number): void {
+  if (groundDetail.texture === texture && groundDetail.anisotropy === anisotropy) return;
+  groundDetail.texture = texture;
+  groundDetail.anisotropy = anisotropy;
+  for (const [map, m] of groundMats) applyGroundDetail(map, m);
 }
 
 export function mesh(geo: THREE.BufferGeometry, material: THREE.Material = vertexColorMaterial(), shadows: 'both' | 'cast' | 'receive' | 'none' = 'both'): THREE.Mesh {

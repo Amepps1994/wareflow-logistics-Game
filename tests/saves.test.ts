@@ -166,11 +166,16 @@ test('an unreadable save keeps its slot and goes to that slot’s backup when lo
 });
 
 test('loading a save keeps this computer’s display settings', () => {
-  const saved = { ...DEFAULT_SETTINGS, volume: 0.2, graphics: 'high' as const, frameCap: 0 as const, showFps: false, pauseInBackground: false, autoUpdate: true };
-  const current = { ...DEFAULT_SETTINGS, volume: 0.9, graphics: 'low' as const, frameCap: 30 as const, showFps: true, pauseInBackground: true, autoUpdate: false };
+  const saved = { ...DEFAULT_SETTINGS, volume: 0.2, graphics: 'high' as const, dayNight: true, frameCap: 0 as const, showFps: false, pauseInBackground: false, autoUpdate: true };
+  const current = { ...DEFAULT_SETTINGS, volume: 0.9, graphics: 'low' as const, dayNight: false, frameCap: 30 as const, showFps: true, pauseInBackground: true, autoUpdate: false };
   const out = withDeviceSettings(saved, current);
   assert.equal(out.volume, 0.2, 'career settings come from the save');
   assert.equal(out.graphics, 'low');
+  assert.equal(out.dayNight, false, 'day and night belongs to the computer');
+  // a save from before day and night had no such setting: this computer's choice stands
+  const old = { ...saved } as Partial<typeof saved>;
+  delete old.dayNight;
+  assert.equal(withDeviceSettings(old as typeof saved, DEFAULT_SETTINGS).dayNight, true);
   assert.equal(out.frameCap, 30);
   assert.equal(out.showFps, true);
   assert.equal(out.pauseInBackground, true);
