@@ -72,7 +72,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
   newGame: (opts) => {
     const next = attach(new Network([createInitialState(opts)]));
-    const speed = get().speed === 0 ? 1 : get().speed;
+    // a guided first shift starts at 1x, whatever speed the last game ran at
+    const speed = opts.tutorial || get().speed === 0 ? 1 : get().speed;
     next.network.speed = speed;
     set((s) => ({ ...next, version: s.version + 1, session: s.session + 1, speed, started: true }));
   },

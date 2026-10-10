@@ -5,6 +5,8 @@
   display: grid;
   place-items: center;
   padding: 24px;
+  /* on a short window (a 1080p laptop at 150% scaling) the card with three save slots is taller than the screen */
+  overflow-y: auto;
   background:
     radial-gradient(1200px 600px at 50% 40%, rgba(233, 238, 248, 0.2), rgba(233, 238, 248, 0.78)),
     linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(220, 229, 248, 0.6));
