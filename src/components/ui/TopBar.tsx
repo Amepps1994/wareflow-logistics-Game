@@ -7,7 +7,7 @@ import { levelDef, LEVELS, XP_PER_PALLET } from '../../game/config/levels';
 import { tierDef } from '../../game/config/contracts';
 import { SITES, siteDef, type SiteId } from '../../game/config/sites';
 import { siteRows } from '../../game/ui-model/network';
-import { MANAGER, carrier } from '../../data/carriers';
+import { carrier } from '../../data/carriers';
 import { product } from '../../data/products';
 import { clockString, fmtMoney, fmtRelative } from '../../utils/format';
 import { saveNetwork } from '../../game/save/saveSystem';
@@ -24,6 +24,7 @@ import {
   IconBuilding2,
   IconChevronDown,
   IconCircleHelp,
+  IconIdCard,
   IconForklift,
   IconLock,
   IconPackage,
@@ -45,6 +46,8 @@ import {
   type IconComponent,
 } from './icons';
 import { SettingsMenu } from './SettingsMenu';
+import { Avatar, ProfileEditor } from './Profile';
+import { useProfileStore } from '../../stores/profileStore';
 import s from './TopBar.module.css';
 
 export function Logo() {
@@ -527,30 +530,68 @@ function Notifications() {
 function Profile() {
   const overlay = useUiStore((u) => u.overlay);
   const setOverlay = useUiStore((u) => u.setOverlay);
+  const profile = useProfileStore((p) => p.profile);
   const open = overlay === 'profile';
   const [saved, setSaved] = useState('');
+  const [editing, setEditing] = useState(false);
+  const name = profile?.name ?? 'Your profile';
+  const role = profile?.title ?? 'Not set up yet';
+  const showEditor = open && editing;
+  const close = () => {
+    setEditing(false);
+    setOverlay('none');
+  };
   return (
     <div className={s.profileWrap}>
       <button
         type="button"
         className={cx(s.profile, open && s.siteOpen)}
-        onClick={() => setOverlay(open ? 'none' : 'profile')}
+        onClick={() => {
+          if (open) close();
+          else {
+            setEditing(false);
+            setOverlay('profile');
+          }
+        }}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`${MANAGER.name}, ${MANAGER.role}: account menu`}
-        title={`${MANAGER.name} · ${MANAGER.role}`}
+        aria-label={`${name}, ${role}: account menu`}
+        title={`${name} · ${role}`}
+        data-profile-button
       >
-        <span className={s.avatar} aria-hidden>
-          {MANAGER.initials}
-        </span>
+        <Avatar profile={profile} />
         <span className={s.profileText}>
-          <span className={s.profileName}>{MANAGER.name}</span>
-          <span className={s.profileRole}>{MANAGER.role}</span>
+          <span className={s.profileName}>{name}</span>
+          <span className={s.profileRole}>{role}</span>
         </span>
         <IconChevronDown size={15} />
       </button>
-      {open ? (
+      {showEditor ? (
+        <div className={cx(s.popover, s.profilePop)} role="dialog" aria-label={profile ? 'Edit profile' : 'Create your profile'}>
+          <ProfileEditor
+            heading={profile ? 'Edit profile' : 'Create your profile'}
+            intro={profile ? undefined : 'Your name and badge show at the top of the screen. They stay on this computer.'}
+            submitLabel={profile ? 'Save' : 'Create profile'}
+            cancelLabel="Back"
+            onDone={close}
+            onCancel={() => setEditing(false)}
+          />
+        </div>
+      ) : null}
+      {open && !showEditor ? (
         <div className={cx(s.popover, s.menuPop)} role="menu">
+          {profile ? (
+            <div className={s.menuHead}>
+              <Avatar profile={profile} size={38} />
+              <span className={s.menuHeadText}>
+                <strong>{profile.name}</strong>
+                <span>{profile.title}</span>
+              </span>
+            </div>
+          ) : null}
+          <button type="button" role="menuitem" className={s.menuItem} onClick={() => setEditing(true)} data-profile-edit>
+            <IconIdCard size={16} /> {profile ? 'Edit profile' : 'Create your profile'}
+          </button>
           <button
             type="button"
             role="menuitem"
