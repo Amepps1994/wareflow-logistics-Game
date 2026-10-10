@@ -13,7 +13,7 @@
 //
 //   node scripts/desktop-update-test.mjs [arguments for the game]    on Windows, after npm run desktop:win
 import { spawn, spawnSync } from 'node:child_process';
-import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -27,6 +27,8 @@ const next = `${major}.${minor}.${patch + 1}`;
 const installer = path.join(root, 'release', `WareFlow-Setup-${current}.exe`);
 const nextDir = path.join(root, 'release-next');
 const installed = path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'WareFlow', 'WareFlow.exe');
+// where the game downloads to (updaterCacheDirName in desktop/updates.mjs's stand-in feed)
+const pending = path.join(process.env.LOCALAPPDATA ?? '', 'wareflow-updater-test', 'pending');
 const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-update-'));
 
 const failures = [];
@@ -66,6 +68,20 @@ function launch(name, env) {
   });
 }
 
+const MB = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
+/** What the server was asked for and how much of it went out, to tell a stalled server from a stalled game. */
+const requests = [];
+const describeRequests = () => requests.map((r) => `${r.url}: ${MB(r.sent)} of ${MB(r.size)} sent, ${r.state} after ${((Date.now() - r.started) / 1000).toFixed(0)} s`);
+
+/** How much the game has written of the installer it is downloading. */
+function downloaded() {
+  try {
+    return readdirSync(pending).map((f) => `${f} ${MB(statSync(path.join(pending, f)).size)}`);
+  } catch {
+    return [];
+  }
+}
+
 /** A plain file server for release-next/, standing in for the GitHub release. */
 function serve() {
   const server = createServer((req, res) => {
@@ -75,8 +91,14 @@ function serve() {
       res.writeHead(404).end();
       return;
     }
-    res.writeHead(200, { 'Content-Length': statSync(file).size });
-    createReadStream(file).pipe(res);
+    const entry = { url: req.url, size: statSync(file).size, sent: 0, started: Date.now(), state: 'sending' };
+    requests.push(entry);
+    res.writeHead(200, { 'Content-Length': entry.size, 'Content-Type': 'application/octet-stream' });
+    const stream = createReadStream(file);
+    stream.on('data', (chunk) => (entry.sent += chunk.length));
+    res.on('finish', () => (entry.state = 'finished'));
+    res.on('close', () => entry.state === 'sending' && (entry.state = 'closed by the game'));
+    stream.pipe(res);
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
@@ -102,7 +124,8 @@ try {
 
   server = await serve();
   const feed = `http://127.0.0.1:${server.address().port}/`;
-  const first = await launch(`version ${current}, update feed ${feed}`, { WAREFLOW_UPDATE_FEED: feed });
+  const progress = setInterval(() => console.log(`  server: ${describeRequests().join('; ') || 'nothing asked yet'} | game's download: ${downloaded().join(', ') || 'nothing yet'}`), 20_000);
+  const first = await launch(`version ${current}, update feed ${feed}`, { WAREFLOW_UPDATE_FEED: feed }).finally(() => clearInterval(progress));
   check(!first.error, first.error);
   check(first.version === current, `the first launch was version ${first.version}, expected ${current}`);
   check(first.canInstallUpdates === true, 'the installed game says it cannot install updates');
@@ -126,7 +149,11 @@ try {
   failures.push(err.message);
 } finally {
   server?.close();
-  if (failures.length && existsSync(path.join(dir, 'update.log'))) console.log(`update.log:\n${readFileSync(path.join(dir, 'update.log'), 'utf8')}`);
+  if (failures.length) {
+    console.log(`Requests: ${describeRequests().join('; ') || 'none'}`);
+    console.log(`Download folder: ${downloaded().join(', ') || 'empty'}`);
+    if (existsSync(path.join(dir, 'update.log'))) console.log(`update.log:\n${readFileSync(path.join(dir, 'update.log'), 'utf8')}`);
+  }
   rmSync(dir, { recursive: true, force: true });
 }
 

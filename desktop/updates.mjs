@@ -86,8 +86,13 @@ export function setUpUpdates(options) {
     // a plain file server: no range requests, so always the whole installer
     updater.disableDifferentialDownload = true;
   }
+  let logged = -1;
   updater.on('download-progress', (progress) => {
     const percent = Math.floor(progress.percent);
+    if (Math.floor(percent / 10) > logged) {
+      logged = Math.floor(percent / 10);
+      updater?.logger?.info(`Downloaded ${percent}% of ${(progress.total / 1e6).toFixed(1)} MB at ${(progress.bytesPerSecond / 1e6).toFixed(1)} MB/s`);
+    }
     if (status?.state === 'downloading' && percent !== status.percent) set({ ...status, percent });
   });
   // the save the page made on its way out is on disk before the installer starts replacing files
