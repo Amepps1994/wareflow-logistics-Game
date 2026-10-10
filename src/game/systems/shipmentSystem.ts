@@ -5,6 +5,7 @@
  */
 import type { Shipment, Truck } from '../../types/game';
 import { ECONOMY, ON_TIME_WINDOW, REPUTATION } from '../config/balance';
+import { XP_PER_PALLET } from '../config/levels';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
 import { adjustReputation, earn, notify, penalize, truckCenter } from '../simulation/helpers';
@@ -164,7 +165,7 @@ function recordOutcome(ctx: SimContext, sh: Shipment, onTime: boolean, fraction:
   }
   adjustReputation(s, onTime ? REPUTATION.onTime : REPUTATION.late);
   if (fraction < 0.999) adjustReputation(s, REPUTATION.partial * (1 - fraction));
-  s.progress.xp += Math.round(sh.totalPallets * fraction * 10 * (onTime ? 1.5 : 1) * (sh.priority === 'rush' ? 1.5 : 1));
+  s.progress.xp += Math.round(sh.totalPallets * fraction * (onTime ? XP_PER_PALLET.onTime : XP_PER_PALLET.late) * (sh.priority === 'rush' ? XP_PER_PALLET.rushMult : 1));
   s.progress.shipmentsCompleted++;
   recordContractOutcome(ctx, sh, onTime);
 }

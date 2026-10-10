@@ -91,12 +91,11 @@
   background-color: var(--blue-500);
 }
 
-/* the comfortable limit (70%) */
+/* the comfortable limit (LOAD_MARK) */
 .mark {
   position: absolute;
   top: -1px;
   bottom: -1px;
-  left: 70%;
   width: 2px;
   background: rgba(20, 32, 59, 0.35);
 }

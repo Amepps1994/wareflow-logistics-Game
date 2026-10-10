@@ -107,6 +107,36 @@ export const FIRST_DELIVERY: [number, number] = [12, 25];
 export const FIRST_ORDER: [number, number] = [150, 210];
 
 /**
+ * Traffic over the day, relative to normal hours: the rush hours bring a
+ * quarter more trucks, the night much fewer. Clients book their stated
+ * trucks a day on average, so the rush hours run about 40% above the
+ * day's average (PEAK_LOAD) — what the workload bars show.
+ */
+export const TRAFFIC = {
+  rush: 1.25,
+  night: 1 / 1.7,
+  rushHours: [
+    [9, 11.5],
+    [14, 16.5],
+  ] as [number, number][],
+  /** Night from…to (wrapping midnight). */
+  nightHours: [20, 6] as [number, number],
+};
+
+/** Booking rate at an hour of the day (0–24), relative to normal hours. */
+export function rateAt(hour: number): number {
+  if (TRAFFIC.rushHours.some(([a, b]) => hour >= a && hour < b)) return TRAFFIC.rush;
+  if (hour >= TRAFFIC.nightHours[0] || hour < TRAFFIC.nightHours[1]) return TRAFFIC.night;
+  return 1;
+}
+
+/** The day's average of rateAt (so a contract books its stated trucks per day). */
+export const RATE_MEAN = Array.from({ length: 24 * 4 }, (_, i) => rateAt(i / 4)).reduce((a, r) => a + r, 0) / (24 * 4);
+
+/** Load in the rush hours relative to the day's average. */
+export const PEAK_LOAD = TRAFFIC.rush / RATE_MEAN;
+
+/**
  * Workload estimate (shown when weighing an offer). Forklift capacity grows a
  * little less than the fleet: lanes and aisles take one forklift at a time.
  * Calibrated against saturated runs of the simulation.

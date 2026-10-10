@@ -1,8 +1,9 @@
 /**
- * ProgressionSystem — network level-ups (more traffic, products, bigger
- * trucks, tighter deadlines) and the first-session tutorial checks.
+ * ProgressionSystem — network level-ups (bigger contract offers, new goods,
+ * the next site; the traffic itself comes from the contracts signed) and the
+ * first-session tutorial checks.
  */
-import { LEVELS, levelDef } from '../config/levels';
+import { LEVELS } from '../config/levels';
 import type { GameState } from '../../types/game';
 import type { SimContext } from '../simulation/context';
 import { notify } from '../simulation/helpers';
@@ -69,7 +70,15 @@ export function tutorialSystem(ctx: SimContext): void {
       tut.active = false;
       tut.done = true;
       s.settings.autopilot = true;
-      notify(ctx, 'success', 'Tutorial complete', `Your outbound delivery is on its way. The yard autopilot is now on; ${levelDef(s.progress.level).name} is yours to run.`);
+      notify(
+        ctx,
+        'success',
+        'Tutorial complete',
+        `Your outbound delivery is on its way and the yard autopilot is on. New clients will offer contracts: weigh them against your workload in the Contracts tab.`,
+        null,
+        true,
+        'contracts',
+      );
     }
   }
 }

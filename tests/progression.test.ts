@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
-import { LEVELS } from '../src/game/config/levels';
+import { LEVELS, XP_PER_PALLET } from '../src/game/config/levels';
+import { deliverOutbound } from '../src/game/systems/shipmentSystem';
 import { PRODUCTS } from '../src/data/products';
 
 test('earning enough XP raises the network level; new products come with contracts, not the level', () => {
@@ -35,4 +36,24 @@ test('skipping the tutorial turns the yard autopilot on', () => {
   assert.equal(h.s.tutorial.active, false);
   assert.equal(h.s.settings.autopilot, true);
   assert.ok(Object.values(h.s.trucks).every((t) => !t.tutorial));
+});
+
+test('on-time shipments earn the XP: a late one earns a quarter as much', () => {
+  const h = harness();
+  quiet(h.s);
+  const [a, b] = Object.values(h.s.shipments).filter((sh) => sh.type === 'outbound' && sh.status !== 'delivered');
+  assert.ok(a && b, 'two open orders');
+  for (const sh of [a, b]) sh.loaded = sh.totalPallets;
+  a.deadline = h.s.time + 100;
+  b.deadline = h.s.time - 100;
+  let xp = h.s.progress.xp;
+  deliverOutbound(h.ctx(), a);
+  const onTime = h.s.progress.xp - xp;
+  xp = h.s.progress.xp;
+  deliverOutbound(h.ctx(), b);
+  const late = h.s.progress.xp - xp;
+  const rush = (sh: typeof a) => (sh.priority === 'rush' ? XP_PER_PALLET.rushMult : 1);
+  assert.equal(onTime, Math.round(a.totalPallets * XP_PER_PALLET.onTime * rush(a)));
+  assert.equal(late, Math.round(b.totalPallets * XP_PER_PALLET.late * rush(b)));
+  assert.ok(XP_PER_PALLET.late * 4 <= XP_PER_PALLET.onTime);
 });

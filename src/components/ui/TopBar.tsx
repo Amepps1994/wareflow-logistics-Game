@@ -3,7 +3,8 @@ import type { EntityRef, GameState } from '../../types/game';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useSim, useNetwork, rowsEqual } from '../../hooks/useSim';
-import { levelDef, LEVELS } from '../../game/config/levels';
+import { levelDef, LEVELS, XP_PER_PALLET } from '../../game/config/levels';
+import { tierDef } from '../../game/config/contracts';
 import { SITES, siteDef, type SiteId } from '../../game/config/sites';
 import { siteRows } from '../../game/ui-model/network';
 import { MANAGER, carrier } from '../../data/carriers';
@@ -305,10 +306,11 @@ function SiteSelector() {
             </span>
           </div>
           {next ? (
-            <div className={s.levelBar}>
+            <div className={s.levelBar} title={`Shipments earn XP: ${XP_PER_PALLET.onTime} per pallet on time, ${XP_PER_PALLET.late} when late.`}>
               <Progress value={(lvl.xp - cur.xp) / (next.xp - cur.xp)} tone="info" size="sm" label="Progress to next level" />
               <span>
-                {lvl.xp.toLocaleString('en-US')} / {next.xp.toLocaleString('en-US')} XP · level {next.level} opens {SITES.find((x) => x.unlockLevel === next.level)?.name ?? next.name}
+                {lvl.xp.toLocaleString('en-US')} / {next.xp.toLocaleString('en-US')} XP from on-time shipments · level {next.level} opens{' '}
+                {SITES.find((x) => x.unlockLevel === next.level)?.name ?? next.name} and {tierDef(next.level).label.toLowerCase()} contracts
               </span>
             </div>
           ) : null}

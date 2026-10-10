@@ -134,8 +134,9 @@ export function HelpOverlay() {
           </section>
         </div>
         <p className={s.tip}>
-          Goal: keep shipments on time and the cash flowing. Trucks pay detention when they wait too long, late orders cost penalties and reputation, and
-          a full warehouse stops inbound unloading. Spend profits on docks, storage and forklifts before the next level brings more traffic.
+          Goal: keep shipments on time and the cash flowing. The work comes from the clients you sign in the Contracts tab: check the rush-hour workload
+          before you accept, and keep each client’s on-time share above what they agreed or they walk away. Late orders cost penalties and reputation,
+          and a full warehouse stops inbound unloading. Spend profits on docks, storage and forklifts to take on bigger clients.
         </p>
       </div>
     </div>

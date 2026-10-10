@@ -12,29 +12,31 @@ import type { Tone } from './describe';
 
 const minutesToSim = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
 
+/** Load in the rush hours (whole percent of capacity), when queues build first. */
 export interface LoadView {
-  /** Whole percent. */
   forklifts: number;
   docks: number;
   overall: number;
   tone: Tone;
-  /** One-word reading of the overall load. */
+  /** A few words reading the overall load. */
   label: string;
 }
 
-/** Comfortable below 70%, stretched to 88%, overloaded above. */
+/** Rush-hour load: comfortable below the mark, stretched up to full capacity, overloaded beyond. */
+export const LOAD_MARK = 0.85;
+
 export function loadTone(share: number): Tone {
-  return share < 0.7 ? 'good' : share < 0.88 ? 'warn' : 'bad';
+  return share < LOAD_MARK ? 'good' : share < 1 ? 'warn' : 'bad';
 }
 
 export function loadView(w: Workload): LoadView {
-  const tone = loadTone(w.overall);
+  const tone = loadTone(w.peak);
   return {
-    forklifts: Math.round(w.forklifts * 100),
-    docks: Math.round(w.docks * 100),
-    overall: Math.round(w.overall * 100),
+    forklifts: Math.round(w.peakForklifts * 100),
+    docks: Math.round(w.peakDocks * 100),
+    overall: Math.round(w.peak * 100),
     tone,
-    label: tone === 'good' ? 'Room to grow' : tone === 'warn' ? 'Busy' : 'Overloaded',
+    label: tone === 'good' ? 'Room to grow' : tone === 'warn' ? 'Stretched' : 'Overloaded',
   };
 }
 

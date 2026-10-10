@@ -1,0 +1,192 @@
+/**
+ * Career run: a simple player on top of the autopilot, for pacing the
+ * progression and the economy. Every ten game minutes it accepts the most
+ * valuable offer that keeps the estimated workload under a limit (and every
+ * renewal that does), and buys a forklift, a dock or rack space when the
+ * load calls for it and the cash allows. Events take their defaults.
+ *
+ * Reports every few game hours (level, XP, cash, profit, on-time share,
+ * workload, clients) and, at the end, when each level was reached.
+ *
+ * Usage: npm run sim:career -- [gameHours=48] [seed=20481] [maxLoad=0.85] [reportEvery=4]
+ * (maxLoad is the rush-hour workload, as the Contracts tab shows it.)
+ */
+import { createInitialState } from '../src/game/simulation/createInitialState';
+import { Simulation } from '../src/game/simulation/Simulation';
+import { createCommands } from '../src/game/simulation/commands';
+import { getLayout } from '../src/game/layout/siteLayout';
+import { storageCounts } from '../src/game/simulation/helpers';
+import { dockUtilization, forkliftUtilization, onTimeRate } from '../src/game/systems/metricsSystem';
+import { dailyValue, missingFor, workload } from '../src/game/systems/contractSystem';
+import { UPGRADES, upgradeCost } from '../src/game/config/upgrades';
+import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { WORKLOAD } from '../src/game/config/contracts';
+import { effectiveFixtures } from '../src/game/config/sites';
+import { clockString } from '../src/utils/format';
+import type { ContractTerms, GameState, UpgradeId } from '../src/types/game';
+
+const argv = ((globalThis as { process?: { argv: string[] } }).process?.argv ?? []).slice(2);
+const hours = Number(argv[0] ?? 48);
+const seed = Number(argv[1] || 20481);
+const maxLoad = Number(argv[2] || 0.85);
+const reportEvery = Number(argv[3] || 4);
+
+const sim = new Simulation(createInitialState({ tutorial: false, seed }));
+const cmd = createCommands(sim);
+const s = (): GameState => sim.state;
+const HOUR = 60 * SIM_SECONDS_PER_GAME_MINUTE;
+
+const log: string[] = [];
+const levelAt: Record<number, number> = { 1: 0 };
+const tally = { accepted: 0, renewed: 0, declined: 0, bought: [] as string[] };
+
+/** Workload if `terms` replaced the terms of contract `id` (a renewal), or were added. */
+function loadWith(terms: ContractTerms, replaces: string | null): number {
+  const c = replaces ? s().contracts.active[replaces] : undefined;
+  if (!c) return workload(s(), terms).peak;
+  const old = c.terms;
+  c.terms = terms;
+  try {
+    return workload(s()).peak;
+  } finally {
+    c.terms = old;
+  }
+}
+
+/** Forklift and dock load with `terms` added and `forklifts`/`docks` more of each. */
+function loadIfBought(terms: ContractTerms, forklifts: number, docks: number): { fl: number; dk: number } {
+  const w = workload(s(), terms);
+  const n = Object.keys(s().forklifts).length;
+  const d = effectiveFixtures(s().siteId, s().upgrades).docks;
+  return { fl: (w.peakForklifts * Math.pow(n, WORKLOAD.fleetExponent)) / Math.pow(n + forklifts, WORKLOAD.fleetExponent), dk: (w.peakDocks * d) / (d + docks) };
+}
+
+/** Upgrades that would make room for an offer (at most one forklift and one dock), if they are affordable. */
+function roomFor(terms: ContractTerms): UpgradeId[] | null {
+  for (const [f, d] of [[1, 0], [0, 1], [1, 1]] as const) {
+    const l = loadIfBought(terms, f, d);
+    if (Math.max(l.fl, l.dk) > maxLoad) continue;
+    const ids: UpgradeId[] = [...(f ? (['buyForklift'] as const) : []), ...(d ? (['extraDock'] as const) : [])];
+    const cost = ids.reduce((a, id) => {
+      const def = UPGRADES.find((u) => u.id === id)!;
+      const lvl = s().upgrades[id] ?? 0;
+      return lvl >= def.maxLevel ? Infinity : a + upgradeCost(def, lvl);
+    }, 0);
+    if (s().economy.cash >= cost + 4000) return ids;
+  }
+  return null;
+}
+
+function decideOffers(): void {
+  const offers = [...s().contracts.offers].sort((a, b) => dailyValue(b.terms) - dailyValue(a.terms));
+  for (const o of offers) {
+    if (missingFor(s(), o.skus)) continue;
+    const load = loadWith(o.terms, o.renewalOf);
+    if (load > maxLoad + (o.renewalOf ? 0.05 : 0)) {
+      // a player makes room for a good client: another forklift or dock
+      const ids = o.renewalOf ? null : roomFor(o.terms);
+      if (!ids) continue;
+      for (const id of ids) buy(id, 0);
+    }
+    const r = cmd.acceptOffer(o.id);
+    if (!r.ok) continue;
+    if (o.renewalOf) tally.renewed++;
+    else tally.accepted++;
+    log.push(`  ${clockString(s().time)} d${s().day} ${o.renewalOf ? 'renewed' : 'signed'} ${o.client} (load ${Math.round(load * 100)}%, $${dailyValue(o.terms)}/day)`);
+    return; // one decision at a time: the workload has changed
+  }
+}
+
+function buy(id: UpgradeId, reserve: number): boolean {
+  const def = UPGRADES.find((u) => u.id === id)!;
+  const lvl = s().upgrades[id] ?? 0;
+  if (lvl >= def.maxLevel || s().progress.level < def.requiresLevel) return false;
+  const cost = upgradeCost(def, lvl);
+  if (s().economy.cash < cost + reserve) return false;
+  const r = cmd.purchaseUpgrade(id);
+  if (r.ok) {
+    tally.bought.push(`${id}@d${s().day} ${clockString(s().time)}`);
+    log.push(`  ${clockString(s().time)} d${s().day} bought ${def.name} ($${cost})`);
+  }
+  return r.ok;
+}
+
+function decideUpgrades(): void {
+  const w = workload(s());
+  const L = getLayout(s());
+  const c = storageCounts(s(), L);
+  if (c.capacity && c.used / c.capacity > 0.85 && buy('expandedStorage', 3000)) return;
+  if (w.peakForklifts > maxLoad - 0.05 && buy('buyForklift', 4000)) return;
+  if (w.peakDocks > maxLoad - 0.05 && buy('extraDock', 4000)) return;
+  // nothing pressing: chargers and speed when the cash is plentiful
+  if (s().economy.cash > 40000) {
+    if (buy('fastCharger', 20000)) return;
+    if (buy('forkliftSpeed', 25000)) return;
+    if (buy('yardTractor', 25000)) return;
+  }
+}
+
+const t0 = Date.now();
+let lastCash = s().economy.cash;
+let lastRev = s().economy.revenueTotal;
+let lastCost = s().economy.costsTotal + s().economy.penaltiesTotal;
+console.log(`career: ${hours} game hours, seed ${seed}, accept offers up to ${Math.round(maxLoad * 100)}% rush-hour workload`);
+console.log('time     lvl    xp     cash   rev/h  cost/h profit/h onTime  rep  fl%  dk%  clients offers');
+const totalTicks = Math.round(hours * HOUR * 30);
+for (let i = 0; i < totalTicks; i++) {
+  sim.tick();
+  if (i % 60 === 0) sim.drainEffects();
+  for (const ev of s().events) if (!ev.resolved) ev.expiresAt = s().time;
+  if (s().progress.level > Object.keys(levelAt).length) levelAt[s().progress.level] = s().time;
+  if (i % (10 * 6 * 30) === 0) {
+    decideOffers();
+    decideUpgrades();
+  }
+  if (i > 0 && i % Math.round(reportEvery * HOUR * 30) === 0) {
+    const e = s().economy;
+    const rev = (e.revenueTotal - lastRev) / reportEvery;
+    const cost = (e.costsTotal + e.penaltiesTotal - lastCost) / reportEvery;
+    const w = workload(s());
+    const row = [
+      `${clockString(s().time)} d${s().day}`.padEnd(8),
+      String(s().progress.level).padStart(3),
+      String(s().progress.xp).padStart(6),
+      String(Math.round(e.cash)).padStart(8),
+      String(Math.round(rev)).padStart(6),
+      String(Math.round(cost)).padStart(6),
+      String(Math.round((e.cash - lastCash) / reportEvery)).padStart(8),
+      `${(onTimeRate(s()) * 100).toFixed(0)}%`.padStart(6),
+      s().reputation.toFixed(0).padStart(4),
+      String(Math.round(w.peakForklifts * 100)).padStart(4),
+      String(Math.round(w.peakDocks * 100)).padStart(4),
+      String(Object.keys(s().contracts.active).length).padStart(7),
+      String(s().contracts.offers.length).padStart(6),
+    ];
+    const late = Object.entries(s().metrics.lateByCause ?? {})
+      .sort((a, b) => b[1] - a[1])
+      .map(([k, n]) => `${k} ${n}`)
+      .join(', ');
+    console.log(`${row.join(' ')}  ${late ? `late today: ${late}` : ''}  util fl ${Math.round(forkliftUtilization(s()) * 100)}% dk ${Math.round(dockUtilization(s()) * 100)}%`);
+    for (const l of log.splice(0)) console.log(l);
+    lastCash = e.cash;
+    lastRev = e.revenueTotal;
+    lastCost = e.costsTotal + e.penaltiesTotal;
+  }
+  if (s().gameOver) {
+    console.log('GAME OVER');
+    break;
+  }
+}
+for (const l of log.splice(0)) console.log(l);
+const levels = Object.entries(levelAt)
+  .map(([lvl, t]) => `L${lvl} at ${(t / HOUR).toFixed(1)} h`)
+  .join(', ');
+const past = s().contracts.past;
+const outcome = (k: string) => past.filter((c) => c.status === k).length;
+console.log(`levels: ${levels}`);
+console.log(
+  `clients: ${Object.keys(s().contracts.active).length} active, signed ${tally.accepted}, renewed ${tally.renewed}; ended ${outcome('ended')}, walked away ${outcome('terminated')}, cancelled ${outcome('cancelled')} (last ${past.length} past)`,
+);
+console.log(`bought: ${tally.bought.join(', ') || 'nothing'}`);
+console.log(`final: cash $${Math.round(s().economy.cash)}, reputation ${s().reputation.toFixed(1)}, on-time ${(onTimeRate(s()) * 100).toFixed(1)}%`);
+console.log(`done in ${((Date.now() - t0) / 1000).toFixed(0)}s real`);

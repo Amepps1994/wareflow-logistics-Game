@@ -9,7 +9,7 @@
 import type { Contract, ContractBook, ContractOffer, ContractTerms, GameState, Shipment } from '../../types/game';
 import { CLIENTS, clientDef, type ClientDef } from '../../data/clients';
 import { product } from '../../data/products';
-import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, RENEWAL, SLA, STANDARD, STARTERS, WORKLOAD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
+import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, WORKLOAD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
 import { DAY_SIM_SECONDS } from '../config/balance';
 import { effectiveFixtures, siteDef, type SiteId } from '../config/sites';
 import type { SimContext } from '../simulation/context';
@@ -393,12 +393,16 @@ export function contractSystem(ctx: SimContext): void {
 // ---------------------------------------------------------------------------
 
 export interface Workload {
-  /** Share of forklift capacity the contracts need (1 = flat out). */
+  /** Share of forklift capacity the contracts need on an average day (1 = flat out). */
   forklifts: number;
   /** Share of dock time they need. */
   docks: number;
   /** The tighter of the two. */
   overall: number;
+  /** The same in the rush hours, which bring about 40% more trucks than the day's average. */
+  peakForklifts: number;
+  peakDocks: number;
+  peak: number;
   movesPerHour: number;
   capacityPerHour: number;
 }
@@ -435,6 +439,9 @@ export function workload(s: GameState, extra?: ContractTerms | null): Workload {
     forklifts,
     docks: dockShare,
     overall: Math.max(forklifts, dockShare),
+    peakForklifts: forklifts * PEAK_LOAD,
+    peakDocks: dockShare * PEAK_LOAD,
+    peak: Math.max(forklifts, dockShare) * PEAK_LOAD,
     movesPerHour: moves,
     capacityPerHour: capacity,
   };

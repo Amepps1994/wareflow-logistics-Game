@@ -16,6 +16,7 @@
     "test": "node scripts/run-tests.mjs",
     "sim:test": "tsx scripts/acceptance.ts",
     "sim:soak": "tsx scripts/soak.ts",
+    "sim:career": "tsx scripts/career.ts",
     "audio": "python3 scripts/build-audio.py",
     "check": "npm run typecheck && npm run lint && npm test && npm run sim:test"
   },

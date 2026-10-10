@@ -2,7 +2,7 @@ import { useState, type MouseEvent } from 'react';
 import { useSim, deepEqual } from '../../../hooks/useSim';
 import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
-import { contractsView, loadTone, type ContractCard, type LoadView, type OfferCard } from '../../../game/ui-model/contracts';
+import { LOAD_MARK, contractsView, loadTone, type ContractCard, type LoadView, type OfferCard } from '../../../game/ui-model/contracts';
 import { siteDef } from '../../../game/config/sites';
 import { SLA } from '../../../game/config/contracts';
 import { audio } from '../../../game/audio/audioService';
@@ -85,12 +85,15 @@ function Workload({ load }: { load: LoadView }) {
   return (
     <div className={cs.load}>
       <div className={cs.loadHead}>
-        <span>Daily workload</span>
+        <span>Rush-hour workload</span>
         <Chip tone={load.tone}>{load.label}</Chip>
       </div>
       <LoadBar label="Forklifts" now={load.forklifts} />
       <LoadBar label="Docks" now={load.docks} />
-      <p className={cs.loadHint}>Share of the site’s capacity your clients need. Past the mark (70%) rush hours and breakdowns start making shipments late.</p>
+      <p className={cs.loadHint}>
+        Share of the site’s capacity your clients need at the busiest hours (9–11:30, 14–16:30). Past the mark ({Math.round(LOAD_MARK * 100)}%) trucks start to queue and
+        shipments run late.
+      </p>
     </div>
   );
 }
@@ -107,7 +110,7 @@ function LoadBar({ label, now, after }: { label: string; now: number; after?: nu
       <span className={cs.track} role="img" aria-label={after === undefined ? `${label} ${now}%` : `${label} ${now}% now, ${after}% if accepted`}>
         <span className={cx(cs.fill, cs[toneNow])} style={{ width: `${pct(now)}%` }} />
         {after !== undefined && after > now ? <span className={cx(cs.extra, cs[toneAfter])} style={{ left: `${pct(now)}%`, width: `${pct(after) - pct(now)}%` }} /> : null}
-        <span className={cs.mark} />
+        <span className={cs.mark} style={{ left: `${LOAD_MARK * 100}%` }} />
       </span>
       <span className={cs.barValue}>
         {after === undefined ? (

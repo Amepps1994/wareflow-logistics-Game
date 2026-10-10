@@ -9,7 +9,7 @@ import type { Contract, GameState, Priority, ShipmentLine, TruckKind } from '../
 import { CARRIERS, DESTINATIONS, DRIVERS, SUPPLIERS } from '../../data/carriers';
 import { product } from '../../data/products';
 import { ECONOMY } from '../config/balance';
-import { COVER_HOURS, STANDARD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
+import { COVER_HOURS, RATE_MEAN, STANDARD, inboundPallets, outboundPallets, payForReputation, rateAt, tierDef } from '../config/contracts';
 import { demandWeight, effectiveFixtures, siteDef } from '../config/sites';
 import { TRUCK_SPECS } from '../config/vehicles';
 import { createPallet, createShipment, createTruck, randomPlate } from '../entities/factories';
@@ -123,17 +123,7 @@ function trafficLoad(s: GameState): number {
   return n;
 }
 
-/** Relative booking rate by hour: rush hours are busier, nights quieter. */
-function rateAt(hour: number): number {
-  if ((hour >= 9 && hour < 11.5) || (hour >= 14 && hour < 16.5)) return 1.25;
-  if (hour >= 20 || hour < 6) return 1 / 1.7;
-  return 1;
-}
-
-/** The day's average of rateAt, so a contract books its stated trucks per day. */
-const RATE_MEAN = (5 * 1.25 + 10 / 1.7 + 9) / 24;
-
-/** Sim seconds until the next booking for a flow of `perDay` trucks a day. */
+/** Sim seconds until the next booking for a flow of `perDay` trucks a day (rush hours busier, nights quieter: TRAFFIC). */
 export function bookingInterval(s: GameState, perDay: number): number {
   const minutes = ((24 * 60) / Math.max(0.1, perDay)) * (RATE_MEAN / rateAt(hourOf(s.time)));
   return simSecondsFromGameMinutes(minutes * rand(s, 0.75, 1.25));
