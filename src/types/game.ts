@@ -228,6 +228,9 @@ export type ForkliftStatus =
   | 'carrying'
   | 'droppingOff'
   | 'charging'
+  /** Waiting its turn for a one-forklift lane (a dock, an aisle) that another forklift is using. */
+  | 'queued'
+  /** Held up by traffic on the move. */
   | 'blocked'
   | 'broken';
 
@@ -237,7 +240,20 @@ export type ForkliftStep =
   | { op: 'turn'; heading: number }
   | { op: 'advance'; dist: number }
   | { op: 'fork'; height: number }
-  | { op: 'acquire'; zone: string; wait: Vec2 }
+  | {
+      op: 'acquire';
+      zone: string;
+      wait: Vec2;
+      /** Waits inside the lane it is leaving (no room to queue on the cross aisle between the two). */
+      hold?: boolean;
+      /** Waits where it stands before setting off (parked, plugged in or already on the cross aisle). */
+      start?: boolean;
+      /** Already moved to a good spot to wait: wait here whatever. */
+      settled?: boolean;
+      /** Destination node of the route this step belongs to, and how many of its steps follow this one. */
+      to?: string;
+      rest?: number;
+    }
   | { op: 'release'; zone: string }
   | { op: 'pick' }
   | { op: 'drop' }
@@ -283,6 +299,8 @@ export interface Forklift {
   blockedFor: number;
   /** Ghost through traffic until this sim time (deadlock breaker). */
   ghostUntil: number;
+  /** Forklift standing in its way while it is stopped by traffic. */
+  blockedBy?: string | null;
   speed: number;
   brokenUntil: number;
   chargerId: string | null;

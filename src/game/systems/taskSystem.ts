@@ -12,8 +12,8 @@
  */
 import type { Forklift, ForkliftStep, GameState, Shipment, Task, TaskType, Truck, Vec2 } from '../../types/game';
 import { FORKLIFT } from '../config/balance';
-import { FLOOR_Y, HEADINGS, INTERIOR, dockX, type SiteLayout } from '../layout/siteLayout';
-import { findPath, isLockedZone, nearestNode, nodesToPolyline } from '../pathfinding/navGraph';
+import { FLOOR_Y, HEADINGS, INTERIOR, dockX, type NavNode, type SiteLayout } from '../layout/siteLayout';
+import { findPath, isLockedZone, lanePoints, mainEntry, mouths, nearestNode, pathLength } from '../pathfinding/navGraph';
 import type { SimContext } from '../simulation/context';
 import { findStageSlot, isDockedStatus, slotFree } from '../simulation/helpers';
 import { chooseStorageSlot, noteTripStart } from './slottingSystem';
@@ -303,6 +303,27 @@ export function startTask(ctx: SimContext, f: Forklift, task: Task): void {
   f.stepProgress = 0;
 }
 
+/** Leave whatever lane queue the forklift is in. */
+export function leaveQueue(s: GameState, f: Forklift): void {
+  if (!f.waitingFor) return;
+  s.lockQueue[f.waitingFor] = (s.lockQueue[f.waitingFor] ?? []).filter((x) => x !== f.id);
+  f.waitingFor = null;
+}
+
+/**
+ * A forklift's plans were cut short (a new order, a breakdown): it leaves any
+ * lane queue and hands on its locks, except the lane it is standing in. That
+ * one it keeps until it has driven out, or the next forklift would meet it
+ * head-on inside.
+ */
+export function dropLocks(ctx: SimContext, f: Forklift): void {
+  const { s, L } = ctx;
+  const here = L.nodes[currentNode(L, f)]?.zone;
+  for (const z of f.locks) if (z !== here && s.locks[z] === f.id) delete s.locks[z];
+  f.locks = f.locks.filter((z) => z === here && s.locks[z] === f.id);
+  leaveQueue(s, f);
+}
+
 export function leaveCharger(s: GameState, f: Forklift): void {
   if (f.chargerId) {
     const c = s.chargers[f.chargerId];
@@ -365,74 +386,294 @@ export function currentNode(L: SiteLayout, f: Forklift): string {
 }
 
 /**
- * Drive steps between two graph nodes, inserting zone lock acquire/release
- * steps at zone boundaries. Forklifts queue for a locked zone a couple of
- * metres before its junction so they do not block the junction itself.
+ * Where a route out of the forklift's position starts. Standing on the cross
+ * aisle between two junctions, it sets off towards whichever of them makes
+ * the shorter trip instead of first doubling back to the nearer one.
  */
-export function routeSteps(ctx: SimContext, _f: Forklift, fromNode: string, toNode: string, held: Set<string>): ForkliftStep[] {
+function departure(ctx: SimContext, f: Forklift, toNode: string): { node: string; startAt?: Vec2 } {
+  const { L } = ctx;
+  const node = currentNode(L, f);
+  if (f.parked > 0.01 || Math.abs(f.z - INTERIOR.crossZ) > 1.3) return { node };
+  let west: NavNode | null = null;
+  let east: NavNode | null = null;
+  for (const n of Object.values(L.nodes)) {
+    if (n.zone !== 'main') continue;
+    if (n.x <= f.x && (!west || n.x > west.x)) west = n;
+    if (n.x >= f.x && (!east || n.x < east.x)) east = n;
+  }
+  if (!west || !east || west === east || Math.min(f.x - west.x, east.x - f.x) < 0.3) return { node };
+  let best = node;
+  let bestCost = Infinity;
+  for (const n of [west, east]) {
+    const ids = findPath(L, n.id, toNode);
+    if (!ids) continue;
+    const cost = Math.abs(f.x - n.x) + pathLength(L, ids);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = n.id;
+    }
+  }
+  return { node: best, startAt: { x: f.x, z: f.z } };
+}
+
+/** Does a forklift standing at `x` on the cross aisle, facing `dir` (+1 east, -1 west), keep clear of every lane mouth? */
+function clearOfMouths(L: SiteLayout, x: number, dir: number): boolean {
+  const a = x - dir * FORKLIFT.bodyRear;
+  const b = x + dir * FORKLIFT.bodyFront;
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  return mouths(L).every((m) => hi <= m.x - FORKLIFT.mouthHalf || lo >= m.x + FORKLIFT.mouthHalf);
+}
+
+/** Cross-aisle node coordinates west to east. */
+function mainXs(L: SiteLayout): number[] {
+  return Object.values(L.nodes)
+    .filter((n) => n.zone === 'main')
+    .map((n) => n.x)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * The nearest place on the cross aisle, driving from `fromX` in direction
+ * `dir`, where a forklift can stop without standing in any lane mouth, and
+ * the cross-aisle nodes just beyond it and just before it.
+ */
+export function clearSpot(L: SiteLayout, fromX: number, dir: number): { x: number; beyond: string; before: string } | null {
+  const xs = mainXs(L);
+  const min = xs[0]! + FORKLIFT.bodyRear;
+  const max = xs[xs.length - 1]! - FORKLIFT.bodyRear;
+  for (let o = FORKLIFT.releaseClear; o < 24; o += 0.1) {
+    const x = fromX + dir * o;
+    if (x < min || x > max) return null;
+    if (!clearOfMouths(L, x, dir)) continue;
+    const beyond = dir > 0 ? xs.find((v) => v >= x) : [...xs].reverse().find((v) => v <= x);
+    const before = dir > 0 ? [...xs].reverse().find((v) => v < x) : xs.find((v) => v > x);
+    if (beyond === undefined || before === undefined) return null;
+    const id = (v: number) => Object.values(L.nodes).find((n) => n.zone === 'main' && n.x === v)!.id;
+    return { x, beyond: id(beyond), before: id(before) };
+  }
+  return null;
+}
+
+interface RouteOptions {
+  /** The forklift's own position when it is not standing on the start node. */
+  startAt?: Vec2;
+  /** End on the cross aisle at this x instead of at the last node. */
+  endX?: number;
+}
+
+/** A point of a route polyline, with the index of the path node it belongs to (-1: the start position). */
+interface RoutePoint extends Vec2 {
+  n: number;
+}
+
+/** A polyline with arc lengths, for cutting a route into drive steps at chosen distances. */
+class Route {
+  readonly s: number[] = [0];
+  constructor(readonly pts: RoutePoint[]) {
+    for (let k = 1; k < pts.length; k++) this.s.push(this.s[k - 1]! + Math.hypot(pts[k]!.x - pts[k - 1]!.x, pts[k]!.z - pts[k - 1]!.z));
+  }
+  get length(): number {
+    return this.s[this.s.length - 1]!;
+  }
+  /** Segment containing arc length `d` (the earlier one at a vertex). */
+  seg(d: number): number {
+    for (let k = 1; k < this.s.length; k++) if (d <= this.s[k]! + 1e-9) return k - 1;
+    return Math.max(0, this.s.length - 2);
+  }
+  at(d: number): Vec2 {
+    if (this.pts.length < 2) return { x: this.pts[0]!.x, z: this.pts[0]!.z };
+    const k = this.seg(d);
+    const a = this.pts[k]!;
+    const b = this.pts[k + 1]!;
+    const len = this.s[k + 1]! - this.s[k]!;
+    const t = len > 1e-9 ? Math.min(1, Math.max(0, (d - this.s[k]!) / len)) : 0;
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+  }
+  slice(d0: number, d1: number): Vec2[] {
+    const out: Vec2[] = [this.at(d0)];
+    for (let k = 0; k < this.pts.length; k++) if (this.s[k]! > d0 + 1e-6 && this.s[k]! < d1 - 1e-6) out.push({ x: this.pts[k]!.x, z: this.pts[k]!.z });
+    out.push(this.at(d1));
+    return out.filter((p, i) => i === 0 || Math.hypot(p.x - out[i - 1]!.x, p.z - out[i - 1]!.z) > 0.01);
+  }
+}
+
+/**
+ * Drive steps between two graph nodes, with zone lock acquire/release steps.
+ *
+ * Only one forklift at a time may be inside a dock lane, rack aisle, cold
+ * room or hazard cage, so a forklift heading into one queues for it first.
+ * Where it queues decides whether traffic flows:
+ * - On the cross aisle, it stops at the nearest point of its approach lane
+ *   where its whole body is clear of every lane mouth. Waiting in a mouth
+ *   (the old spot, right at the junction) shut in the very forklift it was
+ *   waiting for, and the two stood nose to nose until one drove through the other.
+ * - Crossing straight from one lane into the one opposite (an aisle and the
+ *   dock in front of it), there is no such room between them, so it waits
+ *   inside the lane it is leaving and keeps that lane's lock meanwhile. Two
+ *   forklifts each waiting for the other's lane are sorted out by the
+ *   forklift system (one backs out to the cross aisle, see giveWay).
+ * - With no room at all (it starts right by the junction), it waits where it is.
+ * A lane it leaves is handed on once it is `releaseClear` from the junction,
+ * not the moment it reaches the cross aisle, so the next forklift does not
+ * turn in on top of it.
+ */
+export function routeSteps(ctx: SimContext, _f: Forklift, fromNode: string, toNode: string, held: Set<string>, opts: RouteOptions = {}): ForkliftStep[] {
   const { L } = ctx;
   const ids = findPath(L, fromNode, toNode);
   if (!ids) return [];
-  const steps: ForkliftStep[] = [];
-  let seg: string[] = [ids[0]!];
-  const flush = (endAt?: Vec2) => {
-    if (seg.length < 2 && !endAt) {
-      seg = seg.slice(-1);
-      return;
-    }
-    const poly = nodesToPolyline(L, seg, FORKLIFT.laneOffset);
-    if (endAt) poly.push(endAt);
-    if (poly.length >= 2) steps.push({ op: 'drive', path: poly });
-    seg = seg.slice(-1);
-  };
+  const zoneOf = (n: number) => L.nodes[ids[Math.max(0, n)]!]!.zone;
+  let pts: RoutePoint[] = lanePoints(L, ids, FORKLIFT.laneOffset).map((p, n) => ({ ...p, n }));
+  if (opts.startAt && Math.hypot(opts.startAt.x - pts[0]!.x, opts.startAt.z - pts[0]!.z) > 0.3) pts.unshift({ x: opts.startAt.x, z: opts.startAt.z, n: -1 });
+  if (opts.endX !== undefined) pts = cutAt(pts, zoneOf, opts.endX);
+  pts = changeLaneAtStart(pts, zoneOf);
+  const route = new Route(pts);
+  const where = (n: number) => pts.findIndex((p) => p.n === n);
+  const onMain = (k: number) => zoneOf(pts[k]!.n) === 'main' && zoneOf(pts[k + 1]!.n) === 'main';
+
+  const events: { d: number; order: number; step: ForkliftStep }[] = [];
+  const holding = new Set(held);
+  // stopped inside a lane it does not hold (a player's order cut a job short): claim it before moving
+  const z0 = zoneOf(0);
+  if (isLockedZone(z0) && !holding.has(z0)) {
+    events.push({ d: 0, order: 1, step: { op: 'acquire', zone: z0, wait: { x: pts[0]!.x, z: pts[0]!.z }, start: true } });
+    holding.add(z0);
+  }
+  /** Arc length where the open floor of the current stretch begins. */
+  let openFrom = 0;
+  /** The held lane this route most recently left, and the point inside it where it could wait. */
+  let left: { zone: string; inside: number } | null = null;
   for (let i = 1; i < ids.length; i++) {
-    const a = L.nodes[ids[i - 1]!]!;
-    const b = L.nodes[ids[i]!]!;
-    const za = a.zone;
-    const zb = b.zone;
-    if (zb !== za && isLockedZone(zb) && !held.has(zb)) {
-      // entering a locked zone: stop short of the junction and queue
-      const prevNode = i >= 2 ? L.nodes[ids[i - 2]!] : undefined;
-      let wait: Vec2 = { x: a.x, z: a.z };
-      if (prevNode && prevNode.zone === 'main') {
-        const dx = a.x - prevNode.x;
-        const dz = a.z - prevNode.z;
-        const l = Math.hypot(dx, dz);
-        if (l > 3.2) {
-          const ux = dx / l;
-          const uz = dz / l;
-          wait = { x: a.x - ux * 2.6 - uz * FORKLIFT.laneOffset, z: a.z - uz * 2.6 + ux * FORKLIFT.laneOffset };
-          seg.pop();
-          flush(wait);
-          seg = [ids[i - 1]!];
-          steps.push({ op: 'acquire', zone: zb, wait });
-          held.add(zb);
-          seg.push(ids[i]!);
-          continue;
-        }
-      }
-      flush();
-      steps.push({ op: 'acquire', zone: zb, wait });
-      held.add(zb);
-      seg.push(ids[i]!);
-      continue;
+    const za = zoneOf(i - 1);
+    const zb = zoneOf(i);
+    if (za === zb) continue;
+    const ka = where(i - 1);
+    const kb = where(i);
+    if (ka < 0 || kb < 0) break; // cut off by endX
+    if (isLockedZone(za) && holding.has(za)) {
+      const j = L.nodes[ids[i]!]!;
+      let d = route.s[kb]!;
+      while (d < route.length && Math.hypot(route.at(d).x - j.x, route.at(d).z - j.z) < FORKLIFT.releaseClear) d = Math.min(route.length, d + 0.1);
+      events.push({ d, order: 0, step: { op: 'release', zone: za } });
+      holding.delete(za);
+      left = { zone: za, inside: route.s[ka]! };
+      openFrom = d;
     }
-    seg.push(ids[i]!);
-    if (za !== zb && isLockedZone(za) && held.has(za)) {
-      flush();
-      steps.push({ op: 'release', zone: za });
-      held.delete(za);
+    if (isLockedZone(zb) && !holding.has(zb)) {
+      let wait: { d: number; hold?: boolean; start?: boolean } | null = null;
+      for (let d = route.s[ka]!; d >= openFrom - 1e-6; d -= 0.1) {
+        const k = route.seg(d);
+        if (!onMain(k)) continue;
+        const a = pts[k]!;
+        const b = pts[k + 1]!;
+        if (Math.abs(b.z - a.z) > 0.3 || Math.abs(b.x - a.x) < 0.2) continue;
+        if (!clearOfMouths(L, route.at(d).x, Math.sign(b.x - a.x))) continue;
+        wait = { d };
+        break;
+      }
+      if (!wait && left) wait = { d: left.inside, hold: true };
+      if (!wait) wait = { d: 0, start: true };
+      const p = route.at(wait.d);
+      const step: ForkliftStep = { op: 'acquire', zone: zb, wait: { x: p.x, z: p.z } };
+      if (wait.hold) step.hold = true;
+      if (wait.start) step.start = true;
+      events.push({ d: wait.d, order: 1, step });
+      holding.add(zb);
     }
   }
-  flush();
+  events.sort((a, b) => a.d - b.d || a.order - b.order);
+
+  const steps: ForkliftStep[] = [];
+  let cur = 0;
+  const drive = (to: number) => {
+    if (to <= cur + 1e-3) return;
+    const path = route.slice(cur, to);
+    if (path.length >= 2) steps.push({ op: 'drive', path });
+    cur = to;
+  };
+  for (const ev of events) {
+    drive(ev.d);
+    steps.push(ev.step);
+  }
+  drive(route.length);
+  steps.forEach((st, i) => {
+    if (st.op !== 'acquire') return;
+    st.to = toNode;
+    st.rest = steps.length - 1 - i;
+  });
+  held.clear();
+  for (const z of holding) held.add(z);
   return steps;
 }
 
-/** Steps that leave any locked zone the forklift is standing in. */
+/**
+ * Setting off along the cross aisle from the wrong lane (it stopped facing
+ * the other way): cross over to the right lane where it stands rather than
+ * cutting across further on, perhaps right in a lane mouth.
+ */
+function changeLaneAtStart(pts: RoutePoint[], zoneOf: (n: number) => string): RoutePoint[] {
+  const start = pts[0]!;
+  const first = pts[1];
+  if (start.n !== -1 || !first || zoneOf(0) !== 'main' || Math.abs(start.z - INTERIOR.crossZ) > 1.3) return pts;
+  if (Math.abs(first.z - start.z) < 0.3 || Math.abs(first.z - INTERIOR.crossZ) < 0.3) return pts;
+  // the lane `first` is on runs in this direction
+  const dir = Math.sign(first.z - INTERIOR.crossZ);
+  const x = start.x + dir * 1.0;
+  if ((first.x - x) * dir < 0.3) return pts;
+  return [start, { x, z: first.z, n: -1 }, ...pts.slice(1)];
+}
+
+/** Shorten (or lengthen) a route so it ends on the cross aisle at `x`. */
+function cutAt(pts: RoutePoint[], zoneOf: (n: number) => string, x: number): RoutePoint[] {
+  for (let k = pts.length - 2; k >= 0; k--) {
+    const a = pts[k]!;
+    const b = pts[k + 1]!;
+    if (zoneOf(a.n) !== 'main' || zoneOf(b.n) !== 'main') continue;
+    if ((x - a.x) * (x - b.x) > 1e-9 || Math.abs(b.x - a.x) < 1e-6) continue;
+    const t = (x - a.x) / (b.x - a.x);
+    return [...pts.slice(0, k + 1), { x, z: a.z + (b.z - a.z) * t, n: a.n }];
+  }
+  const last = pts[pts.length - 1]!;
+  return [...pts, { x, z: last.z, n: last.n }];
+}
+
+/**
+ * Steps that leave the locked zone the forklift is standing in and pull up
+ * on the cross aisle clear of every lane mouth, so it never idles where it
+ * blocks a lane.
+ */
 function exitZoneSteps(ctx: SimContext, f: Forklift, node: string, held: Set<string>): ForkliftStep[] {
-  const n = ctx.L.nodes[node];
-  if (!n || !isLockedZone(n.zone) || !n.entry) return [];
-  return routeSteps(ctx, f, node, n.entry, held);
+  const { L } = ctx;
+  const n = L.nodes[node];
+  if (!n || !isLockedZone(n.zone)) return [];
+  const entry = mainEntry(L, node);
+  if (!entry) return [];
+  const ex = L.nodes[entry]!.x;
+  const spots = [clearSpot(L, ex, 1), clearSpot(L, ex, -1)].filter((p) => !!p);
+  spots.sort((a, b) => Math.abs(a.x - ex) - Math.abs(b.x - ex));
+  const spot = spots[0];
+  if (!spot) return routeSteps(ctx, f, node, entry, held);
+  return routeSteps(ctx, f, node, spot.beyond, held, { endX: spot.x });
+}
+
+/** The job is done once the forklift is out of the lane: the drive to a clear spot can be cut short by the next job. */
+function finishOnceClear(steps: ForkliftStep[]): ForkliftStep[] {
+  const last = steps.length - 1;
+  if (steps[last]?.op !== 'finish') return steps;
+  let k = last - 1;
+  while (k >= 0 && steps[k]!.op === 'drive') k--;
+  if (k < 0 || k === last - 1 || steps[k]!.op !== 'release') return steps;
+  return [...steps.slice(0, k + 1), { op: 'finish' }, ...steps.slice(k + 1, last)];
+}
+
+/** Back out of a parking or charging spot (unless the forklift must first wait for a lane: it waits in the spot), then route. */
+function setOff(ctx: SimContext, f: Forklift, toNode: string, held: Set<string>): ForkliftStep[] {
+  const dep = departure(ctx, f, toNode);
+  const route = routeSteps(ctx, f, dep.node, toNode, held, dep.startAt ? { startAt: dep.startAt } : {});
+  if (f.parked <= 0.01) return route;
+  const first = route[0];
+  const out: ForkliftStep = { op: 'advance', dist: -f.parked };
+  return first?.op === 'acquire' && first.start ? [first, out, ...route.slice(1)] : [out, ...route];
 }
 
 function workSteps(wp: WorkPoint, action: 'pick' | 'drop' | 'scan'): ForkliftStep[] {
@@ -451,16 +692,14 @@ function workSteps(wp: WorkPoint, action: 'pick' | 'drop' | 'scan'): ForkliftSte
 export function compileTaskSteps(ctx: SimContext, f: Forklift, task: Task): ForkliftStep[] {
   const steps: ForkliftStep[] = [];
   const held = new Set(f.locks);
-  if (f.parked > 0.01) steps.push({ op: 'advance', dist: -f.parked });
-  const start = currentNode(ctx.L, f);
   const from = workPointFrom(ctx, task);
   if (!from) return [{ op: 'finish' }];
-  steps.push(...routeSteps(ctx, f, start, from.node, held));
+  steps.push(...setOff(ctx, f, from.node, held));
   if (task.type === 'recount') {
     steps.push(...workSteps(from, 'scan'));
     steps.push(...exitZoneSteps(ctx, f, from.node, held));
     steps.push({ op: 'finish' });
-    return steps;
+    return finishOnceClear(steps);
   }
   steps.push(...workSteps(from, 'pick'));
   const to = workPointTo(ctx, task);
@@ -472,31 +711,27 @@ export function compileTaskSteps(ctx: SimContext, f: Forklift, task: Task): Fork
   steps.push(...workSteps(to, 'drop'));
   steps.push(...exitZoneSteps(ctx, f, to.node, held));
   steps.push({ op: 'finish' });
-  return steps;
+  return finishOnceClear(steps);
 }
 
 /** Steps from wherever the forklift is (carrying a pallet) to the task's destination. */
 export function compileDropSteps(ctx: SimContext, f: Forklift, task: Task): ForkliftStep[] {
   const held = new Set(f.locks);
-  const steps: ForkliftStep[] = [];
-  if (f.parked > 0.01) steps.push({ op: 'advance', dist: -f.parked });
   const to = workPointTo(ctx, task);
   if (!to) return [{ op: 'finish' }];
-  steps.push(...routeSteps(ctx, f, currentNode(ctx.L, f), to.node, held));
+  const steps = setOff(ctx, f, to.node, held);
   steps.push(...workSteps(to, 'drop'));
   steps.push(...exitZoneSteps(ctx, f, to.node, held));
   steps.push({ op: 'finish' });
-  return steps;
+  return finishOnceClear(steps);
 }
 
 /** Pick-up-and-hold steps for a manual "Pick up" order. */
 export function compileHoldSteps(ctx: SimContext, f: Forklift, task: Task, holdUntil: number): ForkliftStep[] {
   const held = new Set(f.locks);
-  const steps: ForkliftStep[] = [];
-  if (f.parked > 0.01) steps.push({ op: 'advance', dist: -f.parked });
   const from = workPointFrom(ctx, task);
   if (!from) return [{ op: 'finish' }];
-  steps.push(...routeSteps(ctx, f, currentNode(ctx.L, f), from.node, held));
+  const steps = setOff(ctx, f, from.node, held);
   steps.push(...workSteps(from, 'pick'));
   steps.push({ op: 'hold', until: holdUntil });
   return steps;
@@ -507,9 +742,7 @@ export function chargeSteps(ctx: SimContext, f: Forklift, chargerId: string): Fo
   const c = ctx.L.chargers.find((x) => x.id === chargerId);
   if (!c) return [];
   const held = new Set(f.locks);
-  const steps: ForkliftStep[] = [];
-  if (f.parked > 0.01) steps.push({ op: 'advance', dist: -f.parked });
-  steps.push(...routeSteps(ctx, f, currentNode(ctx.L, f), c.node, held));
+  const steps = setOff(ctx, f, c.node, held);
   steps.push({ op: 'turn', heading: c.heading }, { op: 'fork', height: 0.05 }, { op: 'advance', dist: c.advance }, { op: 'charge', chargerId });
   return steps;
 }
@@ -517,9 +750,7 @@ export function chargeSteps(ctx: SimContext, f: Forklift, chargerId: string): Fo
 /** Steps to park in an idle spot facing the racks. */
 export function parkSteps(ctx: SimContext, f: Forklift, spot: { x: number; z: number; node: string }): ForkliftStep[] {
   const held = new Set(f.locks);
-  const steps: ForkliftStep[] = [];
-  if (f.parked > 0.01) steps.push({ op: 'advance', dist: -f.parked });
-  steps.push(...routeSteps(ctx, f, currentNode(ctx.L, f), spot.node, held));
+  const steps = setOff(ctx, f, spot.node, held);
   const node = ctx.L.nodes[spot.node]!;
   steps.push({ op: 'turn', heading: HEADINGS.north }, { op: 'fork', height: 0.05 }, { op: 'advance', dist: Math.abs(node.z - spot.z) }, { op: 'finish' });
   return steps;
@@ -528,12 +759,117 @@ export function parkSteps(ctx: SimContext, f: Forklift, spot: { x: number; z: nu
 /** Steps for a player "move here" order on open floor. */
 export function moveSteps(ctx: SimContext, f: Forklift, node: string): ForkliftStep[] {
   const held = new Set(f.locks);
-  const steps: ForkliftStep[] = [];
-  if (f.parked > 0.01) steps.push({ op: 'advance', dist: -f.parked });
-  steps.push(...routeSteps(ctx, f, currentNode(ctx.L, f), node, held));
+  const steps = setOff(ctx, f, node, held);
   steps.push(...exitZoneSteps(ctx, f, node, held));
   steps.push({ op: 'finish' });
   return steps;
+}
+
+/** How far ahead along its route a forklift looks for traffic (see forkliftSystem). */
+export const LOOK_AHEAD = FORKLIFT.followGap + 1.2;
+
+/**
+ * Could a forklift standing at `x` on the cross aisle, facing `dir`, wait
+ * there for the lane entered at `jx`? Its body must be clear of every lane
+ * mouth, and facing away from the lane it must stand beyond where the lane's
+ * last user hands it on and looks ahead, or that forklift could never get by
+ * to hand it on.
+ */
+function queueSpotOk(L: SiteLayout, x: number, dir: number, jx: number): boolean {
+  if (!clearOfMouths(L, x, dir)) return false;
+  const away = dir * (x - jx) > 0;
+  return !away || Math.abs(x - jx) >= FORKLIFT.releaseClear + LOOK_AHEAD + 0.3;
+}
+
+/** The cross-aisle junction of the lane a route ends in. */
+function junctionX(L: SiteLayout, node: string): number | null {
+  const e = mainEntry(L, node);
+  return e ? L.nodes[e]!.x : null;
+}
+
+/** May the forklift wait where it stands for the lane its acquire step at `at` asks for? */
+export function canWaitHere(ctx: SimContext, f: Forklift, at: number): boolean {
+  const { L } = ctx;
+  const step = f.steps[at];
+  if (step?.op !== 'acquire' || !step.start || step.settled || step.to === undefined) return true;
+  // tucked into a parking or charging bay, or not on the cross aisle at all
+  if (f.parked > 0.01 || Math.abs(f.z - INTERIOR.crossZ) > 1.3) return true;
+  const jx = junctionX(L, step.to);
+  if (jx === null) return true;
+  const c = Math.cos(f.heading);
+  return Math.abs(c) >= 0.7 && queueSpotOk(L, f.x, Math.sign(c), jx);
+}
+
+/**
+ * The forklift has to wait for a lane but stands where it would be in the
+ * way: it pulls up at the nearest good spot on the cross aisle (turning round
+ * to face the lane when that is closer), queues there, then carries on with
+ * the rest of its job.
+ */
+export function queueSpotSteps(ctx: SimContext, f: Forklift, at: number): ForkliftStep[] | null {
+  const { L } = ctx;
+  const step = f.steps[at];
+  if (step?.op !== 'acquire' || step.to === undefined || step.rest === undefined) return null;
+  const jx = junctionX(L, step.to);
+  if (jx === null) return null;
+  const xs = mainXs(L);
+  const facing = Math.sign(Math.cos(f.heading)) || 1;
+  let best: { x: number; dir: number; cost: number } | null = null;
+  for (const dir of [1, -1]) {
+    for (let x = xs[0]! + FORKLIFT.bodyRear; x <= xs[xs.length - 1]! - FORKLIFT.bodyRear; x += 0.1) {
+      if (!queueSpotOk(L, x, dir, jx)) continue;
+      // reached facing `dir`: from behind it, or by turning round in front of it
+      const behind = dir * (x - f.x) >= 0;
+      const cost = Math.abs(x - f.x) + Math.abs(x - jx) + (dir === facing && behind ? 0 : 4);
+      if (!best || cost < best.cost) best = { x, dir, cost };
+    }
+  }
+  if (!best) return null;
+  const z = INTERIOR.crossZ + best.dir * FORKLIFT.laneOffset;
+  const spot = { x: best.x, z };
+  // arrive along the lane, so it stands square to it
+  const lead = { x: best.x - best.dir * 1.2, z };
+  const path: Vec2[] = [{ x: f.x, z: f.z }];
+  if (Math.hypot(lead.x - f.x, lead.z - f.z) > 0.3 && (best.dir * (best.x - f.x) < 1.2 || Math.abs(f.z - z) > 0.3)) path.push(lead);
+  path.push(spot);
+  const toward = Math.sign(jx - best.x) || best.dir;
+  const startNode = Object.values(L.nodes)
+    .filter((n) => n.zone === 'main' && toward * (n.x - best.x) >= 0)
+    .sort((a, b) => Math.abs(a.x - best.x) - Math.abs(b.x - best.x))[0];
+  if (!startNode) return null;
+  const held = new Set(f.locks);
+  const route = routeSteps(ctx, f, startNode.id, step.to, held, { startAt: spot });
+  const first = route[0];
+  if (first?.op === 'acquire' && first.start) first.settled = true;
+  return [{ op: 'drive', path }, ...route, ...f.steps.slice(at + step.rest + 1)];
+}
+
+/**
+ * A forklift waiting inside one lane for another gives way: it drives out to
+ * the cross aisle, clear of both lanes' mouths, hands its lane on and queues
+ * there instead, then carries on with the rest of its job. Returns false when
+ * there is nowhere to go.
+ */
+export function giveWaySteps(ctx: SimContext, f: Forklift, at: number): ForkliftStep[] | null {
+  const { L } = ctx;
+  const step = f.steps[at];
+  if (step?.op !== 'acquire' || step.to === undefined || step.rest === undefined) return null;
+  const here = currentNode(L, f);
+  const j1 = mainEntry(L, here);
+  const j2 = mainEntry(L, step.to);
+  if (!j1 || !j2) return null;
+  const x1 = L.nodes[j1]!.x;
+  const x2 = L.nodes[j2]!.x;
+  const away = x1 === x2 ? (x1 < -20 ? 1 : -1) : Math.sign(x1 - x2);
+  const spot = clearSpot(L, x1, away) ?? clearSpot(L, x1, -away);
+  if (!spot) return null;
+  const held = new Set(f.locks);
+  const out = routeSteps(ctx, f, here, spot.beyond, held, { endX: spot.x });
+  let end: Vec2 | undefined;
+  for (const x of out) if (x.op === 'drive') end = x.path[x.path.length - 1];
+  if (!end) return null;
+  const back = routeSteps(ctx, f, spot.before, step.to, held, { startAt: end });
+  return [...out, ...back, ...f.steps.slice(at + step.rest + 1)];
 }
 
 export function cancelTask(s: GameState, task: Task): void {

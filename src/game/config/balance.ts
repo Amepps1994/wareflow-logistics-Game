@@ -57,6 +57,15 @@ export const FORKLIFT = {
   followGap: 2.1,
   laneOffset: 0.85,
   ghostAfter: 3.2,
+  /** How far the body reaches ahead of (forks and load) and behind (counterweight) the forklift's position. */
+  bodyFront: 2.0,
+  bodyRear: 1.3,
+  /** Half the width of a side lane's mouth on the cross aisle, with a margin: nobody waits in it. */
+  mouthHalf: 1.2,
+  /** A lane is handed to the next forklift once its last one is this far from the junction. */
+  releaseClear: 2.6,
+  /** Seconds a forklift waits for a lane inside another lane before backing out to let others in. */
+  giveWayAfter: 15,
 };
 
 export const ECONOMY = {
