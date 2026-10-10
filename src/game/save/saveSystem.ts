@@ -43,6 +43,8 @@ export interface UiSettings {
   pauseInBackground: boolean;
   /** Desktop app: ask GitHub at launch whether a newer version is out. */
   updateCheck: boolean;
+  /** Installed desktop app: download a newer version by itself and install it when the game quits. */
+  autoUpdate: boolean;
 }
 
 export type GraphicsQuality = 'high' | 'balanced' | 'low';
@@ -63,10 +65,11 @@ export const DEFAULT_SETTINGS: UiSettings = {
   // a desktop game stops when you switch away; a browser tab already stops when hidden
   pauseInBackground: IN_DESKTOP_APP,
   updateCheck: true,
+  autoUpdate: true,
 };
 
 /** Settings that belong to this computer rather than to a career: loading a save keeps the current ones. */
-const DEVICE_SETTINGS = ['graphics', 'frameCap', 'showFps', 'pauseInBackground', 'updateCheck'] as const satisfies readonly (keyof UiSettings)[];
+const DEVICE_SETTINGS = ['graphics', 'frameCap', 'showFps', 'pauseInBackground', 'updateCheck', 'autoUpdate'] as const satisfies readonly (keyof UiSettings)[];
 
 /** A save's settings with this computer's display and performance settings kept. */
 export function withDeviceSettings(saved: UiSettings, current: UiSettings): UiSettings {

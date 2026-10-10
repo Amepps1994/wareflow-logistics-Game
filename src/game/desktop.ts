@@ -2,7 +2,7 @@
  * The Windows desktop app (desktop/main.mjs) serves the game from
  * wareflow://game/ and gives the page a small bridge (desktop/preload.cjs) for
  * what a web page cannot do itself: fullscreen, the interface size,
- * quitting and asking GitHub for a newer release. In a browser `desktop` is
+ * quitting and updates (desktop/updates.mjs). In a browser `desktop` is
  * null and none of this shows.
  */
 export interface DesktopState {
@@ -11,22 +11,44 @@ export interface DesktopState {
   zoom: number;
 }
 
-/** A published release newer than this copy. */
+/** A published release newer than this copy, and how far this copy has got with it. */
 export interface UpdateInfo {
   version: string;
   /** Its GitHub release page. */
   url: string;
+  /**
+   * available: out, not downloaded yet; downloading; ready: downloaded and
+   * checked, installs when the game quits; failed: the download did not
+   * work, the release page has the installer.
+   */
+  state: 'available' | 'downloading' | 'ready' | 'failed';
+  /** How much of the download is done, 0–100. */
+  percent: number;
+  /** False in the portable .exe, which can't replace itself: it links to the release page. */
+  canInstall: boolean;
 }
 
 export interface DesktopBridge {
+  /** This copy's version. */
+  version?: string;
+  /** Whether this copy downloads and installs new versions itself (the installed app, not the portable .exe). */
+  canInstallUpdates?: boolean;
   getState(): Promise<DesktopState>;
   setFullscreen(on: boolean): void;
   setZoom(factor: number): void;
   quit(): void;
   /** Called when the window changes (F11, Ctrl+= and so on); returns an unsubscribe. */
   onState(cb: (state: DesktopState) => void): () => void;
-  /** The newest release if it is newer than this copy; null when up to date, offline or run from source. */
-  checkForUpdate?(): Promise<UpdateInfo | null>;
+  /**
+   * The newest release if it is newer than this copy; null when up to date,
+   * offline or run from source. The first call asks GitHub, once per launch;
+   * with `auto` the installed app starts downloading what it found.
+   */
+  checkForUpdate?(auto: boolean): Promise<UpdateInfo | null>;
+  /** Available: download it. Ready: restart into the new version now. */
+  installUpdate?(): void;
+  /** Called as the update moves on (found, downloading, ready); returns an unsubscribe. */
+  onUpdate?(cb: (info: UpdateInfo | null) => void): () => void;
 }
 
 export const IN_DESKTOP_APP = typeof location !== 'undefined' && location.protocol === 'wareflow:';

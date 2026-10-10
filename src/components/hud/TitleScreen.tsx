@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
 import {
@@ -17,7 +17,9 @@ import {
 } from '../../game/save/saveSystem';
 import { SAVE } from '../../game/config/balance';
 import { siteDef } from '../../game/config/sites';
-import { desktop, IN_DESKTOP_APP, type UpdateInfo } from '../../game/desktop';
+import { desktop, IN_DESKTOP_APP } from '../../game/desktop';
+import { describeUpdate } from '../../game/ui-model/update';
+import { runUpdateAction, useUpdate } from '../../hooks/useUpdate';
 import { APP_VERSION } from '../../game/version';
 import { clockString, fmtMoney } from '../../utils/format';
 import { Button, Kbd, cx } from '../ui/primitives';
@@ -53,26 +55,6 @@ function download(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** The newer release the desktop app found at launch, if any (asked once; null in a browser or with the check off). */
-function useUpdateNotice(): UpdateInfo | null {
-  const enabled = useUiStore((u) => u.settings.updateCheck);
-  const [update, setUpdate] = useState<UpdateInfo | null>(null);
-  useEffect(() => {
-    if (!enabled || !desktop?.checkForUpdate) return;
-    let live = true;
-    desktop.checkForUpdate().then(
-      (info) => {
-        if (live) setUpdate(info);
-      },
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [enabled]);
-  return enabled ? update : null;
-}
-
 /** A new game, or an imported save, waiting for the player to pick a career to replace (every slot is in use). */
 type Replacing = { kind: 'new'; tutorial: boolean } | { kind: 'import'; text: string };
 
@@ -94,7 +76,8 @@ export function TitleScreen() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
-  const update = useUpdateNotice();
+  const update = useUpdate();
+  const updateView = update ? describeUpdate(update, APP_VERSION) : null;
   const say = (message: { error?: string; notice?: string }) => {
     setError(message.error ?? '');
     setNotice(message.notice ?? '');
@@ -200,13 +183,15 @@ export function TitleScreen() {
           </button>
         ) : null}
 
-        {update ? (
+        {update && updateView ? (
           <div className={s.update} role="status">
             <IconSparkles size={16} />
-            <span>WareFlow {update.version} is out. You have {APP_VERSION}; your saves carry over.</span>
-            <Button size="sm" variant="secondary" onClick={() => window.open(update.url, '_blank')} data-update-link>
-              Get it
-            </Button>
+            <span>{updateView.text}</span>
+            {updateView.action ? (
+              <Button size="sm" variant="secondary" onClick={() => runUpdateAction(update, updateView.action!)} data-update-action={updateView.action.kind}>
+                {updateView.action.label}
+              </Button>
+            ) : null}
           </div>
         ) : null}
 

@@ -6,7 +6,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['dist', 'release', 'node_modules', 'coverage', '.cache', 'public'] },
+  { ignores: ['dist', 'release', 'release-next', 'node_modules', 'coverage', '.cache', 'public'] },
   js.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],
