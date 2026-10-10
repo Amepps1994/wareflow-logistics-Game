@@ -744,7 +744,9 @@ export interface TractorLeg {
 export type TractorPlanStep =
   | { kind: 'backOut'; dir: 1 | -1 }
   | { kind: 'driveTo'; to: string }
-  | { kind: 'backOff'; metres: number };
+  | { kind: 'backOff'; metres: number }
+  /** Getting out of a truck's way along a path worked out on the spot (lead axle; reversing or not). */
+  | { kind: 'escape'; path: Vec2[]; reverse: boolean };
 
 export interface YardTractor {
   id: string;

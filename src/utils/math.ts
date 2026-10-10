@@ -78,6 +78,17 @@ export function sampleAt(path: Vec2[], cum: number[], s: number): { p: Vec2; t: 
   return { p: { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) }, t: norm(sub(b, a)), i: lo };
 }
 
+/** The stretch of a polyline between arc lengths `from` and `to` (ends interpolated). */
+export function subPath(path: Vec2[], cum: number[], from: number, to: number): Vec2[] {
+  const total = cum[cum.length - 1] ?? 0;
+  const a = clamp(from, 0, total);
+  const b = clamp(to, a, total);
+  const out: Vec2[] = [sampleAt(path, cum, a).p];
+  for (let i = 0; i < path.length; i++) if (cum[i]! > a + 1e-6 && cum[i]! < b - 1e-6) out.push({ ...path[i]! });
+  out.push(sampleAt(path, cum, b).p);
+  return out;
+}
+
 /** Curvature-ish measure: turning angle within the next `ahead` metres. */
 export function turnAhead(path: Vec2[], cum: number[], s: number, ahead: number): number {
   const a = sampleAt(path, cum, s).t;

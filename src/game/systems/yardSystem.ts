@@ -20,10 +20,13 @@
  *   reversing truck swings its cab out on the approach side.
  *
  * Traffic: YT-1 is a two-axle chain driven like the trucks. Trucks treat it as
- * an obstacle (truckSystem.obstacleAhead). It gives way: it will not drive
- * into the area a moving truck is about to sweep (the truck's body and path
- * ahead, widened where the path turns or reverses, for trailer off-tracking),
- * and if a truck is held up by it, it backs off the way it came. As with
+ * an obstacle, their whole body included (a trailer swinging out on a turn
+ * stops short of it: truckSystem.tractorInSweep). It gives way: it will not
+ * drive into the area a moving truck is about to sweep (the truck's body and
+ * path ahead, widened where the path turns or reverses, for trailer
+ * off-tracking), and if a truck is held up by it, it gets out of the way by
+ * the shortest route — carrying on along its leg, or going back the way it
+ * came — that clears everything the truck will sweep (planEscape). As with
  * trucks, a blocked vehicle may finally pass through the other, so nothing
  * waits forever. Clearances use oriented rectangles, so driving along a row
  * of docked noses does not count as a collision.
@@ -34,8 +37,8 @@ import { TRUCK_SPECS } from '../config/vehicles';
 import { BUILDING, DOCK_XS, LANES } from '../layout/siteLayout';
 import * as routes from '../layout/truckRoutes';
 import type { SimContext } from '../simulation/context';
-import { boxGap, chainBoxes, clamp, cumulative, dist, dragFollower, filletPath, norm, sampleAt, sub, turnAhead, type Box } from '../../utils/math';
-import { truckBody, truckProgress } from './truckSystem';
+import { boxGap, chainBoxes, clamp, cumulative, dist, dragFollower, filletPath, norm, sampleAt, sub, subPath, turnAhead, type Box } from '../../utils/math';
+import { truckBody, truckProgress, truckSweep } from './truckSystem';
 
 export const TRACTOR = {
   id: 'YT-1',
@@ -209,18 +212,25 @@ function truckClaim(t: Truck): Box[] | null {
 const AHEAD_STEP = 0.5;
 const AHEAD_SUBSTEP = 0.1;
 
+interface BodyAhead {
+  d: number;
+  box: Box;
+  f: Vec2;
+  r: Vec2;
+}
+
 /**
- * The body rectangles the tractor will occupy over the next `metres` of its
- * leg (every half metre), with the rear axle dragged as drive() drags it —
- * so the swing of its tail on a turn is included.
+ * The body rectangles the tractor will occupy over the next `metres` of a
+ * leg from distance `from` along it (every half metre), with the trailing
+ * axle dragged as drive() drags it — so the swing of its tail on a turn is
+ * included.
  */
-function bodiesAhead(y: YardTractor, metres: number): { d: number; box: Box }[] {
-  const leg = y.leg!;
+function bodiesAlong(y: YardTractor, leg: TractorLeg, from: number, metres: number): BodyAhead[] {
   const total = leg.cum[leg.cum.length - 1]!;
   let f = { ...y.pts[0]! };
   let r = { ...y.pts[1]! };
-  let at = y.s;
-  const out: { d: number; box: Box }[] = [];
+  let at = from;
+  const out: BodyAhead[] = [];
   for (let d = AHEAD_STEP; d <= metres + 1e-6 && at < total - 1e-6; d += AHEAD_STEP) {
     // drag in small steps, as drive() does tick by tick: coarse steps under-estimate the tail's swing
     const end = Math.min(at + AHEAD_STEP, total);
@@ -236,24 +246,48 @@ function bodiesAhead(y: YardTractor, metres: number): { d: number; box: Box }[] 
         f = dragFollower(r, f, TRACTOR.wheelbase, smp.t, 0.9, ds);
       }
     }
-    out.push({ d, box: chainBoxes(bodyOf(f, r), TRACTOR.width / 2)[0]! });
+    out.push({ d, box: chainBoxes(bodyOf(f, r), TRACTOR.width / 2)[0]!, f, r });
   }
   return out;
 }
 
-/** Distance along its leg to the first truck body its own body would come too close to, or Infinity. */
-function obstacleAhead(y: YardTractor, trucks: Truck[], ahead: { d: number; box: Box }[]): number {
-  const lead = y.leg!.reverse ? y.pts[1]! : y.pts[0]!;
-  // keep a margin from moving trucks; parked and docked ones it may pass close by
-  const boxes: { box: Box; margin: number }[] = [];
+/** The body rectangles over the next `metres` of the current leg. */
+function bodiesAhead(y: YardTractor, metres: number): BodyAhead[] {
+  return bodiesAlong(y, y.leg!, y.s, metres);
+}
+
+/**
+ * Clearance YT-1 keeps from a truck: room to carry on for one on the move,
+ * very little from one standing still (it may pass close by the noses of
+ * docked trucks, or of one waiting for it to clear the way).
+ */
+function marginFor(t: Truck): number {
+  return t.motion && t.speed > 0.3 ? TRACTOR.margin : 0.05;
+}
+
+/**
+ * Distance along a stretch of bodies to the first truck it would come too
+ * close to, or Infinity. Already closer than the margin to a truck, it may
+ * still move as long as it does not get closer.
+ */
+function firstContact(y: YardTractor, trucks: Truck[], ahead: BodyAhead[]): number {
+  if (!ahead.length) return Infinity;
+  const lead = ahead[0]!.r;
+  const now = tractorBox(y);
+  const boxes: { box: Box; limit: number }[] = [];
   for (const t of trucks) {
     if (Math.abs(t.pts[0]!.x - lead.x) > 40 || Math.abs(t.pts[0]!.z - lead.z) > 40) continue;
-    const margin = t.motion ? TRACTOR.margin : 0.05;
-    for (const box of truckBoxes(t)) boxes.push({ box, margin });
+    const margin = marginFor(t);
+    for (const box of truckBoxes(t)) boxes.push({ box, limit: Math.min(margin, boxGap(now, box) - 0.01) });
   }
   if (!boxes.length) return Infinity;
-  for (const a of ahead) for (const b of boxes) if (boxGap(a.box, b.box) < b.margin) return a.d - AHEAD_STEP;
+  for (const a of ahead) for (const b of boxes) if (boxGap(a.box, b.box) < b.limit) return a.d - AHEAD_STEP;
   return Infinity;
+}
+
+/** Distance along its leg to the first truck body its own body would come too close to, or Infinity. */
+function obstacleAhead(y: YardTractor, trucks: Truck[], ahead: BodyAhead[]): number {
+  return firstContact(y, trucks, ahead);
 }
 
 /**
@@ -317,31 +351,46 @@ function buildLeg(y: YardTractor, step: TractorPlanStep): TractorLeg | null {
       return path.length >= 2 ? legOf('driveTo', path, false) : null;
     }
     case 'backOff': {
-      // Reverse the way it came, rear axle leading. The trail holds past
-      // front-axle positions; the rear is about one wheelbase behind the front,
-      // so skip the trail up to there and follow the older points.
-      const back: Vec2[] = [{ ...rear }];
-      let fromFront = 0;
-      let used = 0;
-      let prev = front;
-      for (let i = y.trail.length - 1; i >= 0; i--) {
-        const p = y.trail[i]!;
-        fromFront += dist(p, prev);
-        prev = p;
-        if (fromFront <= TRACTOR.wheelbase + 0.3) continue;
-        back.push({ ...p });
-        used = i;
-        if (fromFront > TRACTOR.wheelbase + step.metres) break;
-      }
-      if (back.length >= 2) y.trail = y.trail.slice(0, used);
-      else {
-        // no trail (it has only just moved off): straight back
-        const d = norm(sub(rear, front));
-        back.push({ x: rear.x + d.x * step.metres, z: rear.z + d.z * step.metres });
-      }
-      return legOf('backOff', back, true);
+      const { path, used } = trailBack(y, step.metres);
+      if (used >= 0) y.trail = y.trail.slice(0, used);
+      return legOf('backOff', path, true);
+    }
+    case 'escape': {
+      // worked out a moment ago from where it stands (planEscape); drop the trail it reverses over
+      if (step.reverse) y.trail = [];
+      return step.path.length >= 2 ? legOf('escape', step.path, step.reverse) : null;
     }
   }
+}
+
+/**
+ * Path for reversing `metres` the way it came, rear axle leading, and the
+ * index of the oldest trail point used (-1 without a trail). The trail holds
+ * past front-axle positions; the rear is about one wheelbase behind the
+ * front, so the trail is skipped up to there and the older points followed.
+ * With no trail (it has only just moved off) the path goes straight back.
+ */
+function trailBack(y: YardTractor, metres: number): { path: Vec2[]; used: number } {
+  const [front, rear] = [y.pts[0]!, y.pts[1]!];
+  const back: Vec2[] = [{ ...rear }];
+  let fromFront = 0;
+  let used = -1;
+  let prev = front;
+  for (let i = y.trail.length - 1; i >= 0; i--) {
+    const p = y.trail[i]!;
+    fromFront += dist(p, prev);
+    prev = p;
+    if (fromFront <= TRACTOR.wheelbase + 0.3) continue;
+    back.push({ ...p });
+    used = i;
+    if (fromFront > TRACTOR.wheelbase + metres) break;
+  }
+  if (back.length < 2) {
+    const d = norm(sub(rear, front));
+    back.push({ x: rear.x + d.x * metres, z: rear.z + d.z * metres });
+    used = -1;
+  }
+  return { path: back, used };
 }
 
 /** Which way along the strip it is facing (+1 east, -1 west), or 0 when it is not on the strip. */
@@ -391,7 +440,11 @@ function startLeg(y: YardTractor): void {
   const next = y.plan[0];
   if (step.kind === 'driveTo' && !y.at) {
     const h = stripHeading(y);
-    if (h !== 0 && (spotX(step.to) - y.pts[0]!.x) * h < TRACTOR.turnRadius + 1) {
+    if (h === 0 && y.pts[0]!.z < y.pts[1]!.z - 0.5) {
+      // nose towards the building, off the strip (it pulled back into a gap to let a truck by): back out first
+      y.plan.unshift(step);
+      step = { kind: 'backOut', dir: spotX(step.to) >= y.pts[1]!.x ? 1 : -1 };
+    } else if (h !== 0 && (spotX(step.to) - y.pts[0]!.x) * h < TRACTOR.turnRadius + 1) {
       const turn = spotAhead(y.pts[0]!.x, h);
       if (turn) {
         y.plan.unshift({ kind: 'backOut', dir: h === 1 ? -1 : 1 }, step);
@@ -661,6 +714,85 @@ function arrive(y: YardTractor): void {
   y.trail = [];
 }
 
+/** How far it looks for a way out of a truck's path (m), and the room it leaves the truck. */
+const ESCAPE = { reach: 14, clearance: 0.35 };
+
+interface Way {
+  path: Vec2[];
+  reverse: boolean;
+}
+
+/**
+ * Ways out of a truck's path while on the move: carry on along the current
+ * leg, or go back the way it came — reversing along its trail after driving
+ * forward, or driving forward over its own tracks after reversing (back into
+ * the gap it was leaving, say).
+ */
+function waysOut(y: YardTractor): Way[] {
+  const out: Way[] = [];
+  const leg = y.leg;
+  if (leg) {
+    const total = leg.cum[leg.cum.length - 1]!;
+    if (total - y.s > 0.3) out.push({ path: subPath(leg.path, leg.cum, y.s, total), reverse: leg.reverse });
+  }
+  if (leg?.reverse) {
+    // nose first over the ground the rear axle has just covered; the front is a wheelbase ahead of it
+    const covered = subPath(leg.path, leg.cum, 0, y.s).reverse();
+    const path: Vec2[] = [{ ...y.pts[0]! }];
+    let acc = 0;
+    for (let i = 1; i < covered.length; i++) {
+      acc += dist(covered[i]!, covered[i - 1]!);
+      if (acc > TRACTOR.wheelbase + 0.3) path.push({ ...covered[i]! });
+    }
+    if (path.length >= 2) out.push({ path, reverse: false });
+  } else out.push({ path: trailBack(y, ESCAPE.reach).path, reverse: true });
+  return out;
+}
+
+/**
+ * A truck is waiting for YT-1 to clear its way: take the shortest way out
+ * that gets clear of everything the truck will sweep, without touching
+ * another vehicle, leaving the yard or driving into another moving truck's
+ * area. Returns false when there is none (the old back-off is used then).
+ */
+function planEscape(y: YardTractor, held: Truck, trucks: Truck[]): boolean {
+  const half = TRUCK_SPECS[held.kind].width / 2;
+  const swept = [truckBody(held), ...truckSweep(held, 28).map((st) => st.body)].flatMap((body) => chainBoxes(body, half));
+  const clear = (box: Box) => swept.every((b) => boxGap(b, box) > ESCAPE.clearance);
+  const now = tractorBox(y);
+  // areas of other moving trucks it is not already in: it must not drive into them on the way out
+  const claims = trucks
+    .filter((t) => t !== held)
+    .map(truckClaim)
+    .filter((c): c is Box[] => !!c && !c.some((b) => boxGap(b, now) < 0));
+  const allowed = (b: BodyAhead) => inYard(b.f) && inYard(b.r) && !claims.some((c) => c.some((k) => boxGap(k, b.box) < 0));
+  let best: { way: Way; end: number } | null = null;
+  for (const way of waysOut(y)) {
+    const leg = legOf('escape', way.path, way.reverse);
+    const bodies = bodiesAlong(y, leg, 0, ESCAPE.reach);
+    const contact = firstContact(y, trucks, bodies);
+    for (let i = 0; i < bodies.length; i++) {
+      const b = bodies[i]!;
+      if (b.d > contact || !allowed(b)) break;
+      if (!clear(b.box)) continue;
+      // clear: go half a metre further if that is fine too, for a little room
+      const next = bodies[i + 1];
+      const end = next && next.d <= contact && allowed(next) ? next.d : b.d;
+      if (end < (best?.end ?? Infinity)) best = { way, end };
+      break;
+    }
+  }
+  if (!best) return false;
+  const leg = legOf('escape', best.way.path, best.way.reverse);
+  y.plan = [
+    { kind: 'escape', path: subPath(leg.path, leg.cum, 0, best.end), reverse: best.way.reverse },
+    ...(y.dest ? ([{ kind: 'driveTo', to: y.dest }] as TractorPlanStep[]) : []),
+  ];
+  y.leg = null;
+  y.s = 0;
+  return true;
+}
+
 /** Parked in a gap and in a truck's way: move to the next gap away from it. */
 function escapeGap(y: YardTractor, t: Truck): string | null {
   if (!y.at || y.at === 'bay') return null;
@@ -686,7 +818,9 @@ export function yardSystem(ctx: SimContext): void {
     } else y.prevPts[i] = { ...y.pts[i]! };
   }
   const trucks = Object.values(s.trucks).filter((t) => t.spawned && t.pts.length >= 2);
-  const backingOff = y.leg?.kind === 'backOff' || y.plan.some((p) => p.kind === 'backOff');
+  // getting out of a truck's way (unless that has stalled too: then think again)
+  const clearing = (k: TractorPlanStep['kind'] | undefined) => k === 'backOff' || k === 'escape';
+  const backingOff = (clearing(y.leg?.kind) || y.plan.some((p) => clearing(p.kind))) && y.blockedFor < 3;
 
   if (s.tick % 15 === 0 && !backingOff) chooseJob(ctx, y);
 
@@ -694,9 +828,11 @@ export function yardSystem(ctx: SimContext): void {
   if (!backingOff && (!y.leg || y.status === 'yielding' || y.speed < 0.2)) {
     const held = trucks.find((t) => t.blockedBy === TRACTOR.id && t.blockedFor > 1.2);
     if (held && y.at === null) {
-      y.plan = [{ kind: 'backOff', metres: 7 }, ...(y.dest ? ([{ kind: 'driveTo', to: y.dest }] as TractorPlanStep[]) : [])];
-      y.leg = null;
-      y.s = 0;
+      if (!planEscape(y, held, trucks)) {
+        y.plan = [{ kind: 'backOff', metres: 7 }, ...(y.dest ? ([{ kind: 'driveTo', to: y.dest }] as TractorPlanStep[]) : [])];
+        y.leg = null;
+        y.s = 0;
+      }
     } else if (held && y.at && !y.leg) {
       const gap = escapeGap(y, held);
       if (gap) planTrip(y, gap);

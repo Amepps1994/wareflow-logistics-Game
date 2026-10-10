@@ -16,9 +16,9 @@ import { LANES, STALL_XS, dockX } from '../layout/siteLayout';
 import * as routes from '../layout/truckRoutes';
 import type { SimContext } from '../simulation/context';
 import { isOnSite, notify, specOf } from '../simulation/helpers';
-import { clamp, cumulative, dist, dragFollower, lerp, norm, sampleAt, segSegDist, smoothstep, sub, turnAhead } from '../../utils/math';
+import { boxGap, chainBoxes, clamp, cumulative, dist, dragFollower, lerp, norm, sampleAt, segSegDist, smoothstep, sub, turnAhead } from '../../utils/math';
 import { NOT_SET, isSet } from '../../utils/format';
-import { TRACTOR, tractorAssisting, tractorBody } from './yardSystem';
+import { TRACTOR, tractorAssisting, tractorBody, tractorBox } from './yardSystem';
 import { gateFactor } from './staffSystem';
 import { addDelay } from './delaySystem';
 
@@ -408,7 +408,13 @@ function drive(ctx: SimContext, t: Truck, all: Truck[]): void {
     vmax = Math.min(vmax, lerp(vmax, 2.6, clamp(turn / (Math.PI / 2), 0, 1)));
   }
   const ghostOf = s.time < t.ghostUntil ? t.ghostOf ?? null : null;
-  const hit = obstacleAhead(t, spec, m, all, ghostOf, s.yard?.tractor ?? null);
+  const tractor = s.yard?.tractor ?? null;
+  let hit = obstacleAhead(t, spec, m, all, ghostOf, tractor);
+  if (tractor && ghostOf !== tractor.id) {
+    const reach = Math.min(16, (t.speed * t.speed) / (2 * TRUCK.decel) + TRUCK.followGap + 4);
+    const d = tractorInSweep(t, tractor, reach);
+    if (d < (hit?.d ?? Infinity)) hit = { d, id: tractor.id, truck: null };
+  }
   const obstacle = hit ? hit.d : Infinity;
   const endStop = Math.sqrt(2 * TRUCK.decel * remaining) + 0.4;
   const obsStop = obstacle === Infinity ? Infinity : Math.sqrt(2 * TRUCK.decel * Math.max(0, obstacle - TRUCK.followGap));
@@ -437,34 +443,34 @@ function drive(ctx: SimContext, t: Truck, all: Truck[]): void {
 
   const ds = Math.min(t.speed * dt, remaining);
   m.s += ds;
-  moveChain(t, spec, m, ds);
+  advanceChain(t.pts, spec, m, m.s, ds);
   if (m.s >= total - 1e-3) arrive(ctx, t);
 }
 
-/** Position the lead point on the path and drag the rest of the chain. */
-function moveChain(t: Truck, spec: TruckSpec, m: NonNullable<Truck['motion']>, ds: number): void {
-  const smp = sampleAt(m.path, m.cum, m.s);
-  const n = t.pts.length;
+/** Put the lead point at distance `at` along the path (having moved `ds`) and drag the rest of the chain `pts` behind it. */
+function advanceChain(pts: Vec2[], spec: TruckSpec, m: NonNullable<Truck['motion']>, at: number, ds: number): void {
+  const smp = sampleAt(m.path, m.cum, at);
+  const n = pts.length;
   const links = spec.links;
   const total = m.cum[m.cum.length - 1]!;
   const kappa = m.reverse ? 2.2 : 0.7;
   if (!m.reverse) {
-    t.pts[0] = smp.p;
+    pts[0] = smp.p;
     let dir = smp.t;
     for (let i = 1; i < n; i++) {
-      t.pts[i] = dragFollower(t.pts[i - 1]!, t.pts[i]!, links[i - 1]!, dir, kappa, ds);
-      dir = norm(sub(t.pts[i - 1]!, t.pts[i]!));
+      pts[i] = dragFollower(pts[i - 1]!, pts[i]!, links[i - 1]!, dir, kappa, ds);
+      dir = norm(sub(pts[i - 1]!, pts[i]!));
     }
   } else {
-    t.pts[n - 1] = smp.p;
+    pts[n - 1] = smp.p;
     let dir = smp.t; // direction of travel of the rear
     for (let i = n - 2; i >= 0; i--) {
-      t.pts[i] = dragFollower(t.pts[i + 1]!, t.pts[i]!, links[i]!, dir, kappa, ds);
-      dir = norm(sub(t.pts[i + 1]!, t.pts[i]!));
+      pts[i] = dragFollower(pts[i + 1]!, pts[i]!, links[i]!, dir, kappa, ds);
+      dir = norm(sub(pts[i + 1]!, pts[i]!));
     }
   }
   // Final-approach assist: pull the trailing points onto the straight line behind the lead.
-  const remaining = total - m.s;
+  const remaining = total - at;
   if (remaining < 9) {
     const end = sampleAt(m.path, m.cum, total);
     const w = m.docking ? smoothstep(9, 0, remaining) * 0.35 : smoothstep(9, 0, remaining) * 0.12;
@@ -475,12 +481,64 @@ function moveChain(t: Truck, spec: TruckSpec, m: NonNullable<Truck['motion']>, d
       for (let k = 1; k < n; k++) {
         const idx = leadIdx + step * k;
         acc += links[m.reverse ? idx : idx - 1]!;
-        const ideal = { x: t.pts[leadIdx]!.x - end.t.x * acc, z: t.pts[leadIdx]!.z - end.t.z * acc };
-        const p = t.pts[idx]!;
-        t.pts[idx] = { x: p.x + (ideal.x - p.x) * w, z: p.z + (ideal.z - p.z) * w };
+        const ideal = { x: pts[leadIdx]!.x - end.t.x * acc, z: pts[leadIdx]!.z - end.t.z * acc };
+        const p = pts[idx]!;
+        pts[idx] = { x: p.x + (ideal.x - p.x) * w, z: p.z + (ideal.z - p.z) * w };
       }
     }
   }
+}
+
+/** Step used to predict a truck's motion: about one tick's travel at yard speed, as drive() moves it. */
+const SWEEP_SUBSTEP = 0.15;
+
+/**
+ * The outlines (bumper to bumper) the truck will have over the next `metres`
+ * of its path, one every `every` metres, with the trailer's swing on turns —
+ * its motion replayed on a copy, exactly as drive() will move it.
+ */
+export function truckSweep(t: Truck, metres: number, every = 0.5): { d: number; body: Vec2[] }[] {
+  const m = t.motion;
+  if (!m) return [];
+  const spec = specOf(t);
+  const total = m.cum[m.cum.length - 1]!;
+  const ghost: Truck = { ...t, pts: t.pts.map((p) => ({ ...p })) };
+  const out: { d: number; body: Vec2[] }[] = [];
+  let at = m.s;
+  let d = 0;
+  let mark = every;
+  while (d < metres - 1e-9 && at < total - 1e-9) {
+    const ds = Math.min(SWEEP_SUBSTEP, total - at, metres - d);
+    at += ds;
+    d += ds;
+    advanceChain(ghost.pts, spec, m, at, ds);
+    if (d >= mark - 1e-9 || at >= total - 1e-9 || d >= metres - 1e-9) {
+      out.push({ d, body: truckBody(ghost) });
+      mark = d + every;
+    }
+  }
+  return out;
+}
+
+/** Clearance a truck keeps from YT-1's body, trailer swing included (m). */
+const TRACTOR_CLEARANCE = 0.08;
+
+/**
+ * Distance along its path the truck can go before any part of it — the
+ * trailer swinging out on a turn included — would touch YT-1, or Infinity.
+ * (obstacleAhead only looks along the path of the lead axle.)
+ */
+function tractorInSweep(t: Truck, tractor: YardTractor | null, metres: number): number {
+  if (!tractor) return Infinity;
+  const lead = t.pts[0]!;
+  if (Math.abs(tractor.pts[0]!.x - lead.x) > 32 || Math.abs(tractor.pts[0]!.z - lead.z) > 32) return Infinity;
+  const yt = tractorBox(tractor);
+  const half = specOf(t).width / 2;
+  const touching = (body: Vec2[]) => chainBoxes(body, half).some((b) => boxGap(b, yt) < TRACTOR_CLEARANCE);
+  // already touching (YT-1 passing through): leave that to the deadlock rules
+  if (touching(truckBody(t))) return Infinity;
+  for (const step of truckSweep(t, metres)) if (touching(step.body)) return Math.max(0, step.d - 0.5);
+  return Infinity;
 }
 
 /** Body segments (bumper to bumper) of a truck for collision tests. */
