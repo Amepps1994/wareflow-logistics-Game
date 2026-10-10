@@ -4,6 +4,7 @@ import type {
   GameState,
   InventoryEntry,
   LedgerKind,
+  NotificationLink,
   NotificationSeverity,
   Pallet,
   Truck,
@@ -276,11 +277,12 @@ export function notify(
   body = '',
   entity: EntityRef | null = null,
   toast = true,
+  link?: NotificationLink,
 ): void {
   const s = ctx.s;
-  s.notifications.unshift({ id: nextNotificationId(s), t: s.time, severity, title, body, entity, read: false });
+  s.notifications.unshift({ id: nextNotificationId(s), t: s.time, severity, title, body, entity, ...(link ? { link } : {}), read: false });
   if (s.notifications.length > 60) s.notifications.length = 60;
-  if (toast) ctx.fx.push({ type: 'toast', severity, title, body, entity });
+  if (toast) ctx.fx.push({ type: 'toast', severity, title, body, entity, ...(link ? { link } : {}) });
   if (severity === 'warning' || severity === 'critical') ctx.fx.push({ type: 'sound', id: 'warning' });
   else if (severity === 'success') ctx.fx.push({ type: 'sound', id: 'chime' });
 }

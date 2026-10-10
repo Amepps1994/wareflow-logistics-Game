@@ -330,13 +330,15 @@ export function recordContractOutcome(ctx: SimContext, sh: Shipment, onTime: boo
         'warning',
         `${c.client} is unhappy with the service`,
         `Only ${pct}% of their recent shipments were on time; the contract asks for ${Math.round(c.terms.sla * 100)}%. Improve within ${SLA.grace} shipments or they walk away.`,
+        null,
+        true,
+        'contracts',
       );
       return;
     }
     if (++c.sinceWarning >= SLA.grace) {
       adjustReputation(s, SLA.terminatedRep);
-      notify(ctx, 'critical', `${c.client} ended the contract`, `Service stayed below ${Math.round(c.terms.sla * 100)}% on time. Reputation ${SLA.terminatedRep}.`);
-      ctx.fx.push({ type: 'sound', id: 'warning' });
+      notify(ctx, 'critical', `${c.client} ended the contract`, `Service stayed below ${Math.round(c.terms.sla * 100)}% on time. Reputation ${SLA.terminatedRep}.`, null, true, 'contracts');
       endContract(ctx, c, 'terminated');
     }
   } else if (c.warnedAt >= 0) {
@@ -365,7 +367,7 @@ export function contractSystem(ctx: SimContext): void {
       const offer = makeOffer(s);
       if (offer) {
         book.offers.push(offer);
-        notify(ctx, 'info', `Contract offer: ${offer.client}`, `${offer.terms.inPerDay} deliveries and ${offer.terms.outPerDay} orders a day, about $${dailyValue(offer.terms).toLocaleString('en-US')} a day. See the Contracts tab.`);
+        notify(ctx, 'info', `Contract offer: ${offer.client}`, `${offer.terms.inPerDay} deliveries and ${offer.terms.outPerDay} orders a day, about $${dailyValue(offer.terms).toLocaleString('en-US')} a day.`, null, true, 'contracts');
       }
     }
   }
@@ -376,11 +378,11 @@ export function contractSystem(ctx: SimContext): void {
       c.renewalOffered = true;
       if (c.warnedAt < 0 && onTimeShare(c) >= c.terms.sla) {
         book.offers.push(renewalOffer(s, c));
-        notify(ctx, 'info', `${c.client} would like to renew`, `Their contract ends in ${Math.round(RENEWAL.lead / 60)} h. Renew it in the Contracts tab.`);
+        notify(ctx, 'info', `${c.client} would like to renew`, `Their contract ends in ${Math.round(RENEWAL.lead / 60)} h.`, null, true, 'contracts');
       }
     }
     if (s.time >= c.endsAt) {
-      notify(ctx, 'info', `${c.client}'s contract has ended`, 'No more trucks will be booked for them.', null, false);
+      notify(ctx, 'info', `${c.client}'s contract has ended`, 'No more trucks will be booked for them.', null, false, 'contracts');
       endContract(ctx, c, 'ended');
     }
   }

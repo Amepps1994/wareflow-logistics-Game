@@ -3,7 +3,7 @@
  * None of this is simulation state; only `settings` is persisted.
  */
 import { create } from 'zustand';
-import type { EntityRef, NotificationSeverity } from '../types/game';
+import type { EntityRef, NotificationLink, NotificationSeverity } from '../types/game';
 import { DEFAULT_SETTINGS, loadSettings, storeSettings, type UiSettings } from '../game/save/saveSystem';
 
 export interface MenuItem {
@@ -30,6 +30,8 @@ export interface Toast {
   title: string;
   body?: string;
   entity?: EntityRef | null;
+  /** Panel it opens, when it is about something other than an object in the world. */
+  link?: NotificationLink;
   /** Site the alert comes from, when it is not the one on screen. */
   siteId?: string | null;
   createdAt: number;
@@ -47,7 +49,7 @@ export type CameraRequest =
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type CameraRequestInput = DistributiveOmit<CameraRequest, 'seq'>;
 
-export type RightTab = 'overview' | 'performance' | 'upgrades' | 'staff';
+export type RightTab = 'overview' | 'contracts' | 'performance' | 'upgrades' | 'staff';
 export type FleetTab = 'docks' | 'forklifts' | 'trucks';
 export type Overlay = 'none' | 'search' | 'notifications' | 'settings' | 'help' | 'site' | 'profile';
 
@@ -81,6 +83,8 @@ export interface UiStore {
   setHover: (ref: EntityRef | null) => void;
   trackShipment: (id: string | null) => void;
   setRightTab: (t: RightTab) => void;
+  /** Show a tab of the operations panel: clears the selection and expands the panel. */
+  openTab: (t: RightTab) => void;
   setFleetTab: (t: FleetTab) => void;
   openContextMenu: (m: ContextMenuState | null) => void;
   pushToast: (t: Omit<Toast, 'id' | 'createdAt'>) => void;
@@ -129,6 +133,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   },
   trackShipment: (id) => set({ trackedShipment: id }),
   setRightTab: (rightTab) => set({ rightTab }),
+  openTab: (rightTab) => set({ rightTab, selection: null, following: false, rightCollapsed: false }),
   setFleetTab: (fleetTab) => set({ fleetTab }),
   openContextMenu: (contextMenu) => set({ contextMenu }),
   pushToast: (t) => {

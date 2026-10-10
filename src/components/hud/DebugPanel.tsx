@@ -74,6 +74,9 @@ export function DebugPanel() {
         <Button size="sm" onClick={run(() => withBump(() => dbg().levelUp(), bump))}>
           Level up
         </Button>
+        <Button size="sm" onClick={run(() => withBump(() => dbg().contractOffer(), bump))}>
+          Contract offer
+        </Button>
       </div>
       <div className={s.row}>
         <span>Game speed</span>

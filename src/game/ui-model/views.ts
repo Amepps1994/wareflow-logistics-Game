@@ -12,6 +12,8 @@ import { checkerAt, clerksAtGate, dockNeedsChecker, uncrewedForklifts } from '..
 import { truckProgress } from '../systems/truckSystem';
 import { clockString, gameMinutes, fmtDuration, isSet } from '../../utils/format';
 import { siteDef } from '../config/sites';
+import { SLA } from '../config/contracts';
+import { onTimeShare } from '../systems/contractSystem';
 import { shipmentDelayText } from './delays';
 import {
   FORKLIFT_STATUS_LABEL,
@@ -491,6 +493,8 @@ export interface Bottleneck {
   upgrade?: UpgradeId;
   /** Fixed in the Staff tab (crew, checkers, clerks). */
   staff?: boolean;
+  /** Dealt with in the Contracts tab (an unhappy client, offers waiting). */
+  contracts?: boolean;
 }
 
 /**
@@ -576,8 +580,40 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   if (fu >= 0.85 && pendingTasks >= 4) {
     out.push({ id: 'fleet', tone: 'warn', title: `Forklifts ${Math.round(fu * 100)}% busy`, detail: `${pendingTasks} jobs waiting for a free forklift.`, entity: null, upgrade: 'buyForklift' });
   }
+  out.push(...clientIssues(s));
   const order: Record<Tone, number> = { bad: 0, warn: 1, info: 2, accent: 3, neutral: 4, good: 5 };
   return out.sort((a, b) => order[a.tone] - order[b.tone]).slice(0, 6);
+}
+
+/** Clients unhappy with the service, and contract offers waiting for an answer. */
+function clientIssues(s: GameState): Bottleneck[] {
+  const out: Bottleneck[] = [];
+  for (const c of Object.values(s.contracts.active)) {
+    if (c.status !== 'active' || c.warnedAt < 0) continue;
+    const left = Math.max(0, SLA.grace - c.sinceWarning);
+    out.push({
+      id: `sla:${c.id}`,
+      tone: 'bad',
+      title: `${c.client} is unhappy with the service`,
+      detail: `${Math.round(onTimeShare(c) * 100)}% on time against ${Math.round(c.terms.sla * 100)}% agreed. ${left} more shipment${left === 1 ? '' : 's'} to put it right, or they leave.`,
+      entity: null,
+      contracts: true,
+    });
+  }
+  const offers = [...s.contracts.offers].sort((a, b) => a.expiresAt - b.expiresAt);
+  const first = offers[0];
+  if (first) {
+    const renewal = offers.length === 1 && first.renewalOf;
+    out.push({
+      id: 'offers',
+      tone: 'info',
+      title: offers.length > 1 ? `${offers.length} contract offers waiting` : renewal ? `${first.client} would like to renew` : `Contract offer from ${first.client}`,
+      detail: `${offers.length > 1 ? 'The first expires' : 'Expires'} in ${fmtDuration(Math.max(0, gameMinutes(first.expiresAt - s.time)))}. Weigh the extra work in the Contracts tab.`,
+      entity: null,
+      contracts: true,
+    });
+  }
+  return out;
 }
 
 /** Recent ledger lines for the economy panel. */

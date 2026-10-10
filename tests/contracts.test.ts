@@ -12,6 +12,8 @@ import { RENEWAL, SLA } from '../src/game/config/contracts';
 import { DAY_SIM_SECONDS, SAVE, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { cancelFee, makeOffer, onTimeShare, recordContractOutcome, workload } from '../src/game/systems/contractSystem';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
+import { contractsView, remaining } from '../src/game/ui-model/contracts';
+import { bottlenecks } from '../src/game/ui-model/views';
 
 const min = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
 
@@ -204,4 +206,38 @@ test('a version 5 save gets its site’s opening clients; contracts and offers s
   h.cmd.debug.contractOffer();
   const again = restoreSave(JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))))!;
   assert.deepEqual(again.state.contracts, h.s.contracts);
+});
+
+test('the Contracts tab shows what an offer adds to the workload; unhappy clients and offers need attention', () => {
+  const h = harness();
+  quiet(h.s);
+  const offer = makeOffer(h.s)!;
+  h.s.contracts.offers.push(offer);
+  const v = contractsView(h.s);
+  assert.equal(v.active.length, 2);
+  const card = v.offers[0]!;
+  assert.equal(card.id, offer.id);
+  assert.ok(card.after.forklifts > card.before.forklifts, `${card.before.forklifts}% → ${card.after.forklifts}%`);
+  assert.match(card.flows, /^\d+ deliveries \+ \d+ orders a day$/);
+  let items = bottlenecks(h.s);
+  assert.ok(items.some((b) => b.id === 'offers' && b.contracts), 'an offer is waiting');
+  const c = Object.values(h.s.contracts.active)[0]!;
+  c.record = [true, false, false, true, false, false, true, false];
+  c.warnedAt = h.s.time;
+  c.sinceWarning = 3;
+  items = bottlenecks(h.s);
+  const unhappy = items.find((b) => b.id === `sla:${c.id}`)!;
+  assert.ok(unhappy && unhappy.tone === 'bad' && unhappy.contracts);
+  assert.match(unhappy.detail, new RegExp(`${SLA.grace - 3} more shipments`));
+  const cc = contractsView(h.s).active[0]!;
+  assert.equal(cc.client, c.client, 'the unhappy client is listed first');
+  assert.equal(cc.status, 'Unhappy');
+  assert.equal(cc.graceLeft, SLA.grace - 3);
+});
+
+test('time left reads in days and hours from two days up', () => {
+  const hours = (n: number) => min(n * 60);
+  assert.equal(remaining(hours(3.5)), '3 h 30 min');
+  assert.equal(remaining(hours(50)), '2 d 2 h');
+  assert.equal(remaining(hours(72) - min(0.4)), '3 d');
 });

@@ -348,7 +348,7 @@ export class WorldRenderer {
     audio.setEnabled(settings.sound);
     audio.setVolume(settings.volume);
     for (const e of fx) {
-      if (e.type === 'toast') ui.pushToast({ severity: e.severity, title: e.title, body: e.body, entity: e.entity ?? null, siteId: e.siteId ?? null });
+      if (e.type === 'toast') ui.pushToast({ severity: e.severity, title: e.title, body: e.body, entity: e.entity ?? null, link: e.link, siteId: e.siteId ?? null });
       else if (e.type === 'float') this.labels.addFloat(e.x, e.y, e.z, e.text, e.tone);
       else if (e.type === 'sound') audio.play(e.id, e.x !== undefined ? { x: e.x, z: e.z } : undefined);
     }

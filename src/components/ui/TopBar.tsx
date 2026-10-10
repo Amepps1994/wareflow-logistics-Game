@@ -435,7 +435,7 @@ function Notifications() {
   const open = overlay === 'notifications';
   const unread = useSim((st) => st.notifications.filter((n) => !n.read).length);
   const items = useSim(
-    (st) => st.notifications.slice(0, 30).map((n) => ({ id: n.id, sev: n.severity, title: n.title, body: n.body, t: n.t, read: n.read, entity: n.entity })),
+    (st) => st.notifications.slice(0, 30).map((n) => ({ id: n.id, sev: n.severity, title: n.title, body: n.body, t: n.t, read: n.read, entity: n.entity, link: n.link })),
     rowsEqual,
   );
   const now = useSim((st) => Math.floor(st.time / 6));
@@ -478,7 +478,10 @@ function Notifications() {
                     const st = useGameStore.getState().sim.state;
                     const item = st.notifications.find((x) => x.id === n.id);
                     if (item) item.read = true;
-                    if (n.entity) {
+                    if (n.link) {
+                      useUiStore.getState().openTab(n.link);
+                      setOverlay('none');
+                    } else if (n.entity) {
                       const ui = useUiStore.getState();
                       if (n.entity.kind === 'shipment') ui.trackShipment(n.entity.id);
                       ui.select(n.entity);

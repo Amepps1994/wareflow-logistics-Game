@@ -55,12 +55,13 @@
 .tab {
   position: relative;
   display: inline-flex;
-  flex: 1;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   gap: 5px;
+  min-width: 36px;
   height: 28px;
-  padding: 0 6px;
+  padding: 0 8px;
   border: none;
   border-radius: 7px;
   background: transparent;
@@ -78,12 +79,13 @@
   color: var(--ink-900);
 }
 
-/* four tabs share 352 px: labels only */
-.tabs .tab svg {
+/* five tabs share 352 px: icons, with the open tab's name beside its icon */
+.tabLabel {
   display: none;
 }
 
 .tabOn {
+  flex: 1 1 auto;
   background: var(--paper);
   color: var(--ink-900);
   box-shadow: 0 1px 3px rgba(20, 32, 59, 0.14);
@@ -91,6 +93,10 @@
 
 .tabOn svg {
   color: var(--blue-600);
+}
+
+.tabOn .tabLabel {
+  display: inline;
 }
 
 .tabBadge {
@@ -102,6 +108,22 @@
   color: #fff;
   font: 700 10px/16px var(--font);
   text-align: center;
+}
+
+/* on an icon-only tab the badge sits on the icon's corner */
+.tab:not(.tabOn) .tabBadge {
+  position: absolute;
+  top: 0;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 14px;
+}
+
+.tabBadgeAlarm {
+  background: var(--red-500);
 }
 
 .back {
@@ -144,9 +166,6 @@
 }
 
 @media (max-width: 1279px) {
-  .tab svg {
-    display: none;
-  }
   .body {
     padding: 12px 13px 14px;
   }

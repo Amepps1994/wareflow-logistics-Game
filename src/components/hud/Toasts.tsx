@@ -37,19 +37,23 @@ function ToastItem({ toast }: { toast: Toast }) {
       <div className={s.text}>
         <strong>{toast.title}</strong>
         {toast.body ? <span>{toast.body}</span> : null}
-        {toast.entity || toast.siteId ? (
+        {toast.entity || toast.link || toast.siteId ? (
           <button
             type="button"
             className={s.view}
             onClick={() => {
               const net = useGameStore.getState().network;
               const elsewhere = toast.siteId && isSiteId(toast.siteId) && toast.siteId !== net.activeId && net.sites.has(toast.siteId);
-              if (elsewhere) goToSite(toast.siteId as SiteId, () => toast.entity && selectAndFocus(toast.entity));
-              else if (toast.entity) selectAndFocus(toast.entity);
+              const show = () => {
+                if (toast.link) useUiStore.getState().openTab(toast.link);
+                else if (toast.entity) selectAndFocus(toast.entity);
+              };
+              if (elsewhere) goToSite(toast.siteId as SiteId, show);
+              else show();
               useUiStore.getState().dismissToast(toast.id);
             }}
           >
-            {toast.siteId ? `Go to ${siteDef(toast.siteId).short}` : 'Show me'}
+            {toast.siteId ? `Go to ${siteDef(toast.siteId).short}` : toast.link ? 'Open contracts' : 'Show me'}
           </button>
         ) : null}
       </div>

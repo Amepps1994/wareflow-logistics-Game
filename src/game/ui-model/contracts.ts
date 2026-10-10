@@ -4,10 +4,13 @@
  */
 import type { Contract, ContractOffer, ContractTerms, GameState, TruckKind } from '../../types/game';
 import { product } from '../../data/products';
-import { tierDef } from '../config/contracts';
+import { OFFERS, SLA, payForReputation, tierDef } from '../config/contracts';
 import { cancelFee, dailyValue, meanPallets, missingFor, onTimeShare, workload, type Workload } from '../systems/contractSystem';
 import { fmtDuration, fmtMoney, gameMinutes } from '../../utils/format';
+import { SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { Tone } from './describe';
+
+const minutesToSim = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
 
 export interface LoadView {
   /** Whole percent. */
@@ -44,8 +47,7 @@ function trucksText(kinds: TruckKind[]): string {
 
 /** "9 deliveries + 10 orders a day". */
 export function flowsText(t: ContractTerms): string {
-  const n = (x: number) => (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10);
-  return `${n(t.inPerDay)} deliveries + ${n(t.outPerDay)} orders a day`;
+  return `${Math.max(1, Math.round(t.inPerDay))} deliveries + ${Math.max(1, Math.round(t.outPerDay))} orders a day`;
 }
 
 function termsLines(t: ContractTerms): { pallets: string; trucks: string; windows: string; pay: string; daily: string; sla: string } {
@@ -101,6 +103,8 @@ export interface ContractCard {
   recentShare: number;
   /** The service level is below target: a warning is open. */
   warned: boolean;
+  /** "On target", "Slipping" or "Unhappy". */
+  status: string;
   /** Shipments the client still allows to put it right (when warned). */
   graceLeft: number;
   tone: Tone;
@@ -126,14 +130,22 @@ export interface ContractsView {
   past: PastCard[];
   /** Daily value of the running contracts. */
   dailyTotal: string;
+  /** "Level 2 · offers up to Medium". */
+  reach: string;
+  /** "New clients pay 7% more (reputation 72)". */
+  payNote: string;
+  /** When the next offer is likely ('' when the table is full). */
+  nextOffer: string;
 }
 
 const productNames = (skus: string[]) => skus.map((k) => product(k).name);
 
-function remaining(simDelta: number): string {
+/** Time left: minutes and hours, or days and hours from two days up. */
+export function remaining(simDelta: number): string {
   const m = Math.max(0, gameMinutes(simDelta));
-  if (m >= 48 * 60) return `${Math.floor(m / 1440)} d ${Math.round((m % 1440) / 60)} h`;
-  return fmtDuration(m);
+  if (m < 48 * 60) return fmtDuration(m);
+  const h = Math.round(m / 60);
+  return h % 24 ? `${Math.floor(h / 24)} d ${h % 24} h` : `${h / 24} d`;
 }
 
 export function offerCard(s: GameState, o: ContractOffer, before: Workload): OfferCard {
@@ -176,6 +188,7 @@ export function contractCard(s: GameState, c: Contract): ContractCard {
   const judged = c.record.length;
   const warned = c.warnedAt >= 0;
   const tone: Tone = warned ? 'bad' : judged >= 4 && share < c.terms.sla ? 'warn' : 'good';
+  const status = warned ? 'Unhappy' : tone === 'warn' ? 'Slipping' : judged ? 'On target' : 'New';
   return {
     id: c.id,
     client: c.client,
@@ -190,7 +203,8 @@ export function contractCard(s: GameState, c: Contract): ContractCard {
     recentTotal: judged,
     recentShare: Math.round(share * 100),
     warned,
-    graceLeft: warned ? Math.max(0, 8 - c.sinceWarning) : 0,
+    status,
+    graceLeft: warned ? Math.max(0, SLA.grace - c.sinceWarning) : 0,
     tone,
     shipments: c.shipments,
     revenue: fmtMoney(c.revenue),
@@ -213,6 +227,9 @@ export function contractsView(s: GameState): ContractsView {
     .filter((c) => c.status === 'active')
     .sort((a, b) => Number(b.warnedAt >= 0) - Number(a.warnedAt >= 0) || a.signedAt - b.signedAt);
   const daily = active.reduce((a, c) => a + dailyValue(c.terms), 0);
+  const level = s.progress.level;
+  const pay = payForReputation(s.reputation) - 1;
+  const open = s.contracts.offers.filter((o) => !o.renewalOf).length;
   return {
     load: loadView(now),
     offers: [...s.contracts.offers].sort((a, b) => Number(!!b.renewalOf) - Number(!!a.renewalOf) || a.expiresAt - b.expiresAt).map((o) => offerCard(s, o, now)),
@@ -222,5 +239,8 @@ export function contractsView(s: GameState): ContractsView {
       return { id: c.id, client: c.client, outcome: o.text, tone: o.tone };
     }),
     dailyTotal: fmtMoney(daily),
+    reach: `Level ${level} · offers up to ${tierDef(level).label}`,
+    payNote: `New clients pay ${Math.abs(Math.round(pay * 100))}% ${pay >= 0 ? 'more' : 'less'} (reputation ${Math.round(s.reputation)})`,
+    nextOffer: open < OFFERS.maxOpen && !s.tutorial.active ? `about ${remaining(Math.max(s.contracts.nextOfferAt - s.time, minutesToSim(15)))}` : '',
   };
 }
