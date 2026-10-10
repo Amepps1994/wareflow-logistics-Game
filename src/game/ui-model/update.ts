@@ -13,7 +13,7 @@ export interface UpdateView {
 export function describeUpdate(u: UpdateInfo, current: string): UpdateView {
   switch (u.state) {
     case 'downloading':
-      return { text: `Downloading WareFlow ${u.version}: ${u.percent}%. It installs when you quit.`, action: null };
+      return { text: `Downloading WareFlow ${u.version}: ${u.percent}%. Once it has finished, it installs when you quit.`, action: null };
     case 'ready':
       return { text: `WareFlow ${u.version} is ready and installs when you quit; your saves carry over.`, action: { kind: 'restart', label: 'Restart now' } };
     case 'failed':

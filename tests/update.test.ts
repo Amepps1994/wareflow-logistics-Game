@@ -25,6 +25,8 @@ test('the portable copy links to the release page instead', () => {
 test('a download shows how far it has got, with nothing to press', () => {
   const v = describeUpdate(found({ state: 'downloading', percent: 42 }), '1.2.0');
   assert.match(v.text, /42%/);
+  // quitting before the download finishes installs nothing
+  assert.match(v.text, /Once it has finished/);
   assert.equal(v.action, null);
 });
 

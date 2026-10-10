@@ -37,6 +37,7 @@ let status = null;
 /** @type {Promise<void> | null} */
 let checked = null;
 let canInstall = false;
+let restarting = false;
 /** @type {(status: UpdateStatus | null) => void} */
 let onChange = () => undefined;
 
@@ -138,7 +139,9 @@ export async function checkForUpdate(auto) {
 /** Update: download the newer version. Restart now: install the downloaded one and start it. */
 export function installUpdate() {
   if (status?.state === 'available') download();
-  else if (status?.state === 'ready' && updater) {
+  // once only: a second quitAndInstall would make electron-updater start another installer as the game quits
+  else if (status?.state === 'ready' && updater && !restarting) {
+    restarting = true;
     session.defaultSession.flushStorageData();
     updater.quitAndInstall(true, true);
   }
