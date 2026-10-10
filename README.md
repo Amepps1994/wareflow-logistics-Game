@@ -173,6 +173,13 @@ by `npm run check` does the same.
 
 ## How to play
 
+The first time the game starts, the title screen asks for your **profile**: the
+name, job title and badge colour you play under, shown at the top of the screen
+in every game. It stays on the computer (there is no online account), apart from
+the save slots, so exported saves don't carry it. **Skip for now** plays without
+one; the badge in the title screen's corner, or **Edit profile** in the account
+menu, makes or changes it later.
+
 Start a **New game** for a five-step guided first shift, or **Quick start** to
 skip it (the yard autopilot is then on). Progress autosaves every 30 seconds.
 There are three save slots, so you can keep three careers side by side: a new

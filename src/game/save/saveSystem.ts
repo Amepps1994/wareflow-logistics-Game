@@ -102,7 +102,8 @@ export interface SaveSummary {
   siteId: string;
 }
 
-function storage(): Storage | null {
+/** localStorage when it can be written, else null. */
+export function storage(): Storage | null {
   try {
     const ls = globalThis.localStorage;
     if (!ls) return null;
