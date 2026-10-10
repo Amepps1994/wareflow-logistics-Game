@@ -1,7 +1,8 @@
 # Windows desktop build: `npm run desktop:win` writes an installer and a
 # portable .exe to release/ (see "Desktop app" in the README). The game itself
-# is the Vite build in dist/; Vite has already bundled every dependency into
-# it, so no node_modules are packed.
+# is the Vite build in dist/; Vite has already bundled everything the page
+# uses (React, Three.js and the rest are devDependencies for that reason), so
+# the only node_modules packed are the main process's: electron-updater.
 appId: io.github.amepps1994.wareflow
 productName: WareFlow
 directories:
@@ -10,11 +11,20 @@ directories:
 files:
   - dist/**/*
   - desktop/main.mjs
+  - desktop/updates.mjs
   - desktop/preload.cjs
   - desktop/icon.png
   - package.json
-  - "!node_modules/**/*"
 npmRebuild: false
+# Where players download the game and installed copies look for updates: the
+# public repo wareflow-releases, which holds nothing but releases, so this repo's
+# code stays private. .github/workflows/windows.yml publishes a release there
+# for each v* tag, with the installer, its .blockmap and latest.yml. Building
+# writes this into the app as app-update.yml.
+publish:
+  provider: github
+  owner: Amepps1994
+  repo: wareflow-releases
 win:
   icon: desktop/icon.ico
   target:
@@ -22,6 +32,8 @@ win:
       arch: x64
     - target: portable
       arch: x64
+# for the current Windows user only (desktop/installer.nsh skips the all-users choice),
+# so updates install without administrator approval
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

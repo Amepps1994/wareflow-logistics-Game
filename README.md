@@ -50,11 +50,14 @@ browser or Node.js needed. Every build comes in two forms:
 - `WareFlow-<version>-portable.exe` is a single file that runs without
   installing.
 
-**Getting it.** The **Windows app** workflow builds both on every push to
-`main`: open the run in the Actions tab and download the `wareflow-windows`
-artifact (a zip with both files). Pushing a version tag (for example
-`git tag v1.2.0 && git push origin v1.2.0`, matching `version` in
-`package.json`) also publishes them as a GitHub release. To build them
+**Getting it.** Players download both from the
+[releases page](https://github.com/Amepps1994/wareflow-releases/releases) of
+the public `wareflow-releases` repository, which holds nothing but the
+downloads, so this repository's code stays private. A release goes there for
+each version tag (see Updates below), and installed copies update from it. The
+**Windows app** workflow also builds both on every push to `main`: open the run
+in the Actions tab and download the `wareflow-windows` artifact (a zip with
+both files). To build them
 yourself, run `npm ci` and `npm run desktop:win` on a Windows PC; they land in
 `release/`. The builds are not code-signed, so the first launch shows
 "Windows protected your PC": choose **More info → Run anyway**.
@@ -67,11 +70,11 @@ whose Windows display scaling leaves the panels covering the warehouse; it is
 remembered too. The game pauses while its window is in the background and
 carries on when you come back (Settings → Display → Pause in background). Quit
 from the title screen or with **Save and quit** in the account menu. On laptops
-with two graphics chips it asks Windows for the faster one. One copy runs at a
-time (starting it again brings the open window forward). The title screen
-shows the version, and when a newer release is out on GitHub it says so with
-a link to download it; nothing is downloaded or installed by itself, and the
-check (once per launch) can be turned off under Settings → Advanced.
+with two graphics chips it asks Windows for the faster one, and where the
+graphics driver can't be used (missing, blocked by Chromium, or a virtual
+machine) it draws in software instead, slowly; Graphics: Low helps there. One
+copy runs at a time (starting it again brings the open window forward). The
+title screen shows the version.
 Progress is saved under `%APPDATA%\WareFlow`, shared by the installed and the
 portable copy, separate from any browser's save, and kept when the game is
 updated or uninstalled. Fonts and sounds ship inside the game, so it plays
@@ -79,6 +82,49 @@ offline; links such as the sound credits open in your default browser.
 **Export** on a saved game writes it to a `.json` file (the Save dialog starts
 in Documents) and **Import save** reads one back, so a career can move between
 computers or from the browser version to the app.
+
+**Updates.** Once per launch the game asks GitHub whether a newer release is
+out. The installed game then downloads it in the background and installs it
+when you quit, so the next launch is the new version; the title screen and
+Settings → Advanced show how far it has got, with **Restart now** to install it
+straight away (the game in progress is saved first). Saves carry over, since
+the installer replaces only the game's own files. Two switches under Settings →
+Advanced control this: **Automatic updates** off makes the title screen ask
+first (**Update** downloads it), and **Check for updates** off stops the game
+asking GitHub at all. The portable .exe can't replace itself, so it only says
+when a newer version is out and links to its release page. Nothing reaches
+players until you publish a release. Once, before the first one:
+
+1. Create a public repository named `wareflow-releases` with **Add a README
+   file** ticked (a release needs a commit to attach its tag to). It holds only
+   releases; the game's code never goes there.
+2. Create a fine-grained personal access token (GitHub → Settings → Developer
+   settings → Personal access tokens → Fine-grained tokens) with access to only
+   `wareflow-releases` and the **Contents: Read and write** permission.
+3. In this repository, add it under Settings → Secrets and variables → Actions
+   as a secret named `RELEASES_TOKEN`. When the token expires, make a new one
+   and replace the secret; until then a version tag stops at its first step.
+
+Then, for each release:
+
+1. Set the new `version` in `package.json` (for example `1.3.0`), commit it and
+   merge it to `main`.
+2. Tag that commit and push the tag: `git tag v1.3.0 && git push origin v1.3.0`.
+   The workflow refuses a tag that doesn't match `package.json`.
+3. The **Windows app** workflow builds and tests the release and publishes it
+   on `wareflow-releases` with both `.exe` files, `latest.yml` and the
+   installer's `.blockmap`. Installed copies pick it up the next time they
+   start.
+
+An installed copy only ever installs what the latest release on
+`wareflow-releases` lists in `latest.yml`, fetched over HTTPS, and checks the
+download against the SHA-512 there before running it; a draft or pre-release
+is ignored, and deleting the release (or publishing a newer one) stops it
+spreading. Whoever holds the token can publish there, so it lives only in that
+secret. A copy
+downloads only what changed when it can (the `.blockmap` files), otherwise the
+whole installer. What the updater did on the last launch is in `update.log`
+next to the save.
 
 **How it works.** `desktop/main.mjs` is a small [Electron](https://www.electronjs.org/)
 shell around the same `dist/` build the browser gets, and `electron-builder.yml`
@@ -88,16 +134,24 @@ fetch its sounds; the window has no menu bar, runs the page sandboxed with a
 content security policy, and never navigates away from the game.
 `desktop/preload.cjs` hands the page a small bridge (`window.wareflowDesktop`,
 wrapped by `src/game/desktop.ts`) for fullscreen, the interface size,
-quitting and the update check, which asks the GitHub releases API for the
-latest release (only in the installed app; run from source,
-`WAREFLOW_UPDATE_FEED=<url>` stands in for GitHub to try the notice). The
+quitting and updates. `desktop/updates.mjs` runs updates with
+[electron-updater](https://www.electron.build/auto-update), which reads the
+`app-update.yml` that `electron-builder.yml`'s `publish` section puts in the
+app; electron-updater is the app's only runtime dependency, since Vite bundles
+everything the page uses. Run from source, `WAREFLOW_UPDATE_FEED=<folder URL>`
+stands in for GitHub: a folder with a `latest.yml` (`latest-linux.yml` on
+Linux) and the installer it names, to try the notice and the download. The
 window's place and size live in `window-state.json` next to the
 save. `npm run desktop:smoke` launches the app twice with `WAREFLOW_SMOKE_TEST` set:
 each launch waits for the title screen and checks WebGL, the bundled fonts, a
 sound sample, the bridge (including the update check, which a self-check never
-sends) and the Quit button, and that the second launch sees what the first one
-saved. The
-workflow runs it against the packaged `WareFlow.exe` before uploading.
+sends), the Quit button and, packaged, `app-update.yml`, and that the second
+launch sees what the first one saved. The workflow runs it against the
+packaged `WareFlow.exe`, then runs `scripts/desktop-update-test.mjs`, which
+installs the setup `.exe`, packages the same game as the next patch version,
+serves that to the installed game in place of GitHub and checks that the game
+downloads it, installs it as it quits, and starts as the new version with its
+save intact.
 
 ### Continuous integration
 
@@ -394,7 +448,7 @@ src/
     systems/               Contract, Schedule, Event, Truck, Yard, Dock, Delay, Slotting, Task,
                            Forklift, Staff, Inventory, Shipment, Economy, Metrics, Progression
     save/                  Versioned localStorage saves in three slots, with migrations, export and import
-    desktop.ts             Bridge to the Windows app's window (fullscreen, interface size, quit, update check)
+    desktop.ts             Bridge to the Windows app (fullscreen, interface size, quit, updates)
     version.ts             The build's version (from package.json, via Vite)
     audio/                 Audio service (samples with synth fallback, positional one-shots, loops), credits
     render/                Three.js world: camera rig, layers (incl. people), models, labels, picking
@@ -407,9 +461,9 @@ src/
     hud/                   KPI cards, right panel + detail panels (incl. Staff), tracking,
                            fleet table, context menu, toasts, tutorial, events, title, debug panel
 public/audio/              Sound samples and their CREDITS.md (built from recordings, see Sound)
-desktop/                   Electron shell for the Windows app (main process, preload bridge, icons)
+desktop/                   Electron shell for the Windows app (main process, updates, preload bridge, icons)
 scripts/                   Headless acceptance, soak and career runs, test runner, audio build,
-                           desktop smoke test
+                           desktop smoke and update tests
 tests/                     Unit tests per system (contracts, docks, dispatch, delays, trucks,
                            forklifts, inventory, shipments, economy, events, pathfinding, staff,
                            yard tractor, slotting, network, saves, day report, rendering helpers)
@@ -501,7 +555,7 @@ clients, and one from before staffing gets the current shift's crew put on
 duty). A save that can't be read keeps its slot until you delete it, and is
 copied to its slot's backup key (`wareflow.save.backup`, `wareflow.save.2.backup`
 …) when you try to load it. Loading a save brings back its settings except the
-display ones (graphics, frame cap, FPS, pause in background, update check),
+display ones (graphics, frame cap, FPS, pause in background, update settings),
 which belong to the computer. An exported file is the save exactly as stored;
 importing checks that this version can load it (and refuses one from a newer
 version) before it takes a slot. If storage is unavailable the game simply runs without saving.

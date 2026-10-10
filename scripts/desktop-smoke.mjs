@@ -1,7 +1,8 @@
 // Launches the desktop app twice in self-check mode (WAREFLOW_SMOKE_TEST, see
 // desktop/main.mjs) and fails unless the game came up both times with WebGL,
 // its bundled fonts and sound files and the desktop bridge (preload.cjs), and
-// kept what the first launch saved.
+// kept what the first launch saved. A packaged app must also carry
+// app-update.yml, which tells it where to look for updates.
 //
 //   node scripts/desktop-smoke.mjs                          the app from source (run `vite build` first)
 //   node scripts/desktop-smoke.mjs release/win-unpacked/WareFlow.exe
@@ -19,6 +20,7 @@ const exe = argv[0]?.startsWith('-') ? undefined : argv.shift();
 const command = exe ? path.resolve(exe) : (await import('electron')).default;
 const args = exe ? argv : [root, ...argv];
 const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-smoke-'));
+const expectedVersion = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 
 function launch(run) {
   const started = Date.now();
@@ -54,6 +56,8 @@ try {
     check(r.bridge?.zoom === 1 && r.bridge?.fullscreen === false, `desktop bridge answered ${JSON.stringify(r.bridge)}`);
     check(r.quit, 'the title screen has no Quit button');
     check(r.update === null, `the update check answered ${JSON.stringify(r.update)}`);
+    check(r.version === expectedVersion, `the bridge reported version ${r.version}, expected ${expectedVersion}`);
+    check(!exe || r.updateConfig === true, 'the packaged app has no app-update.yml');
     check(!r.errors?.length, `console errors: ${r.errors?.join(' | ')}`);
   }
 } catch (err) {

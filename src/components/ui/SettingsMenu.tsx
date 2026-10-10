@@ -5,6 +5,8 @@ import { useSim } from '../../hooks/useSim';
 import { useDesktopState } from '../../hooks/useDesktopState';
 import { activeSaveSlot, deleteSave, type GraphicsQuality, type UiSettings } from '../../game/save/saveSystem';
 import { desktop, ZOOM_STEPS } from '../../game/desktop';
+import { describeUpdate } from '../../game/ui-model/update';
+import { runUpdateAction, useUpdate } from '../../hooks/useUpdate';
 import { APP_VERSION } from '../../game/version';
 import { SOUND_CREDITS } from '../../game/audio/credits';
 import type { TaskPolicy } from '../../types/game';
@@ -19,6 +21,8 @@ export function SettingsMenu() {
   const sim = useSim((st) => ({ autopilot: st.settings.autopilot, policy: st.settings.taskPolicy, charge: st.settings.chargeThreshold, tutorial: st.tutorial.active }));
   const [confirmReset, setConfirmReset] = useState(false);
   const win = useDesktopState();
+  const newer = useUpdate();
+  const newerView = newer ? describeUpdate(newer, APP_VERSION) : null;
   const zoomIndex = win ? ZOOM_STEPS.reduce((best, z, i) => (Math.abs(z - win.zoom) < Math.abs(ZOOM_STEPS[best]! - win.zoom) ? i : best), 0) : 0;
 
   return (
@@ -184,8 +188,25 @@ export function SettingsMenu() {
       <section className={s.group} aria-label="Advanced">
         <h3>Advanced</h3>
         {desktop?.checkForUpdate ? (
-          <Field label="Check for updates" hint={`Version ${APP_VERSION}. Asks GitHub at launch whether a newer version is out; nothing installs by itself.`}>
+          <Field label="Check for updates" hint={`Version ${APP_VERSION}. Asks GitHub at launch whether a newer version is out.`}>
             <Toggle label="Check for updates" checked={settings.updateCheck} onChange={(updateCheck) => update({ updateCheck })} />
+          </Field>
+        ) : null}
+        {desktop?.canInstallUpdates ? (
+          <Field
+            label="Automatic updates"
+            hint={settings.updateCheck ? 'Downloads a new version in the background and installs it when you quit. Off: the title screen asks first.' : 'Needs Check for updates.'}
+          >
+            <Toggle label="Automatic updates" checked={settings.autoUpdate} disabled={!settings.updateCheck} onChange={(autoUpdate) => update({ autoUpdate })} />
+          </Field>
+        ) : null}
+        {newer && newerView ? (
+          <Field label={`Version ${newer.version}`} hint={newerView.text}>
+            {newerView.action ? (
+              <Button size="sm" variant="secondary" onClick={() => runUpdateAction(newer, newerView.action!)}>
+                {newerView.action.label}
+              </Button>
+            ) : null}
           </Field>
         ) : null}
         <Field label="Developer tools" hint="Shows the debug panel (also toggled with the ` key).">

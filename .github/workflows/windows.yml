@@ -1,9 +1,13 @@
 # Builds the Windows desktop app (an installer and a portable .exe) on a
 # Windows runner, launches the packaged game twice to prove it starts, renders
-# and keeps its saves, and uploads both .exe files as the `wareflow-windows`
-# artifact. Pushing a version tag such as v1.2.0 also publishes them as a
-# GitHub release. Pull requests only run it when they touch the desktop shell
-# or the dependencies, since Windows runners cost more minutes.
+# and keeps its saves, installs it and has it update itself to a newer build,
+# and uploads both .exe files with the installer's update files (latest.yml and
+# the .blockmap) as the `wareflow-windows` artifact. Pushing a version tag such
+# as v1.2.0 (it must match package.json) also publishes them as a release on
+# the public repo Amepps1994/wareflow-releases, where players download the game
+# and installed copies find their updates; this repo's code stays private.
+# Pull requests only run it when they touch the desktop shell or the
+# dependencies, since Windows runners cost more minutes.
 name: Windows app
 
 on:
@@ -19,7 +23,9 @@ on:
       - index.html
       - src/main.tsx
       - src/game/desktop.ts
+      - src/hooks/useUpdate.ts
       - scripts/desktop-smoke.mjs
+      - scripts/desktop-update-test.mjs
       - .github/workflows/windows.yml
   workflow_dispatch:
 
@@ -34,7 +40,7 @@ jobs:
   build:
     name: Build the Windows app
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -43,22 +49,45 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
+      # installed copies compare their version with latest.yml, so a release has to carry the version it is tagged with;
+      # and the release job needs its token, so a tag without one stops here rather than after the build
+      - name: Check the tag matches the version in package.json and the release token is set
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in package.json; set the version, commit, then tag v<version>."
+            exit 1
+          fi
+          if [ -z "$RELEASES_TOKEN" ]; then
+            echo "::error::The RELEASES_TOKEN secret is not set; see Updates in the README for the one-time setup."
+            exit 1
+          fi
+
       - name: Install dependencies (exact versions from package-lock.json)
         run: npm ci --no-audit --no-fund
 
       - name: Type-check, build the game and package it
         run: npm run desktop:win
 
-      # the runner has no GPU, so WebGL runs on Chromium's software renderer
+      # the runner has no GPU, so this also checks the game falls back to drawing in software, as on a player's PC without one
       - name: Launch the packaged game
-        run: node scripts/desktop-smoke.mjs release/win-unpacked/WareFlow.exe --ignore-gpu-blocklist --enable-unsafe-swiftshader
+        run: node scripts/desktop-smoke.mjs release/win-unpacked/WareFlow.exe
+
+      - name: Install the game and have it update itself to a newer build
+        run: node scripts/desktop-update-test.mjs
 
       - uses: actions/upload-artifact@v4
         with:
           name: wareflow-windows
           path: |
             release/WareFlow-Setup-*.exe
+            release/WareFlow-Setup-*.exe.blockmap
             release/WareFlow-*-portable.exe
+            release/latest.yml
           if-no-files-found: error
           retention-days: 30
 
@@ -67,14 +96,20 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: wareflow-windows
 
-      - name: Create a GitHub release with both .exe files
+      # On the public download repo (the publish section of electron-builder.yml), which holds nothing but releases.
+      # This job's own token only reaches this repo, so RELEASES_TOKEN is a fine-grained token with Contents: read and
+      # write on that one. latest.yml and the .blockmap are what installed copies read to find, download and check the
+      # new installer.
+      - name: Publish both .exe files and the update files on the download repo
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" WareFlow-*.exe --repo "$GITHUB_REPOSITORY" --title "WareFlow $GITHUB_REF_NAME" --generate-notes
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASES_REPO: Amepps1994/wareflow-releases
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          notes="Install with WareFlow-Setup-$version.exe, or run WareFlow-$version-portable.exe without installing. An installed copy downloads and installs new versions by itself, and your saves carry over. The game isn't code-signed, so Windows may say \"Windows protected your PC\": choose More info, then Run anyway."
+          gh release create "$GITHUB_REF_NAME" WareFlow-*.exe WareFlow-Setup-*.exe.blockmap latest.yml --repo "$RELEASES_REPO" --title "WareFlow $version" --notes "$notes"

@@ -12,18 +12,22 @@
  * fullscreen) along with the interface size, which Ctrl+= / Ctrl+- / Ctrl+0
  * change like a browser's zoom. A small preload bridge (preload.cjs) lets the
  * game's Settings and menus do the same, and quit. Exported saves go through
- * a Save dialog that starts in Documents. Once per launch the installed app
- * asks GitHub for the latest release, so the title screen can say when a
- * newer version is out (it never downloads or installs anything itself).
+ * a Save dialog that starts in Documents. Once per launch the game asks GitHub
+ * for the newest release; the installed copy downloads it and installs it when
+ * the game quits (updates.mjs).
  *
  * WAREFLOW_SMOKE_TEST=<folder> runs a self-check instead of a normal session:
  * it keeps its data in that folder, writes `result.json` there once the game
- * is up, and quits (see scripts/desktop-smoke.mjs).
+ * is up, and quits (see scripts/desktop-smoke.mjs). With WAREFLOW_UPDATE_FEED
+ * as well it then minimizes and waits for the update from that feed to
+ * download, so it installs as the self-check quits
+ * (scripts/desktop-update-test.mjs).
  */
 import { app, BrowserWindow, ipcMain, Menu, net, protocol, screen, shell } from 'electron';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { canInstallUpdates, checkForUpdate, installUpdate, setUpUpdates } from './updates.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, '..', 'dist');
@@ -33,10 +37,10 @@ const APP_ID = 'io.github.amepps1994.wareflow';
 const SMOKE_DIR = process.env.WAREFLOW_SMOKE_TEST;
 /** Interface sizes (page zoom), the same list as ZOOM_STEPS in src/game/desktop.ts. */
 const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25];
-/** Where releases are published (.github/workflows/windows.yml makes one for every v* tag). */
-const RELEASES_API = 'https://api.github.com/repos/Amepps1994/wareflow-logistics-Game/releases/latest';
-// run from source, WAREFLOW_UPDATE_FEED=<url> stands in for GitHub so the notice can be tried out
-const UPDATE_FEED = app.isPackaged ? null : process.env.WAREFLOW_UPDATE_FEED || null;
+// run from source or in a self-check, WAREFLOW_UPDATE_FEED=<folder URL with latest.yml> stands in for GitHub
+const UPDATE_FEED = !app.isPackaged || SMOKE_DIR ? process.env.WAREFLOW_UPDATE_FEED || null : null;
+// the portable .exe runs from a temporary folder each time, so it has nothing to update in place
+const PORTABLE = !!process.env.PORTABLE_EXECUTABLE_FILE;
 
 // Only the game's own files; inline styles for React's style props, data: for small inlined assets.
 const CSP = [
@@ -59,6 +63,9 @@ if (SMOKE_DIR) app.setPath('userData', path.resolve(SMOKE_DIR));
 
 // on laptops with two GPUs, draw with the fast one rather than the power-saving one
 if (process.platform === 'win32') app.commandLine.appendSwitch('force_high_performance_gpu');
+// where Chromium won't use the GPU for WebGL (no driver, a blocklisted one, a VM), draw in software
+// rather than open to an empty window; "unsafe" is about untrusted web pages, and this page is the game's own
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
 /** File under dist/ for a game URL, or null if it points anywhere else. */
 function gameFile(url) {
@@ -117,9 +124,9 @@ function loadWindowState() {
   };
 }
 
-function saveWindowState(win, bounds) {
+function saveWindowState(win, bounds, maximized) {
   try {
-    const state = { bounds, maximized: win.isMaximized(), fullscreen: win.isFullScreen(), zoom: win.webContents.getZoomFactor() };
+    const state = { bounds, maximized, fullscreen: win.isFullScreen(), zoom: win.webContents.getZoomFactor() };
     writeFileSync(stateFile(), JSON.stringify(state));
   } catch {
     /* not worth failing a quit over */
@@ -137,39 +144,6 @@ function stepZoom(current, dir) {
   const exact = Math.abs(ZOOM_STEPS[at] - current) < 0.001;
   const next = dir > 0 ? (exact ? at + 1 : at) : at - 1;
   return ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, next))];
-}
-
-/** "v1.10.2" → [1, 10, 2]; null for anything else (pre-releases included). */
-function parseVersion(v) {
-  const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(v ?? '').trim());
-  return m ? m.slice(1).map(Number) : null;
-}
-
-const isNewer = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-
-let updateCheck = null;
-
-/** The latest release if it is newer than this copy; null when up to date, offline, or on any error. Asked once per launch. */
-function checkForUpdate() {
-  const feed = UPDATE_FEED ?? (app.isPackaged && !SMOKE_DIR ? RELEASES_API : null);
-  if (!feed) return Promise.resolve(null);
-  updateCheck ??= (async () => {
-    try {
-      const res = await net.fetch(feed, {
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': `WareFlow/${app.getVersion()}` },
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!res.ok) return null;
-      const release = await res.json();
-      const latest = parseVersion(release?.tag_name);
-      const current = parseVersion(app.getVersion());
-      const url = typeof release?.html_url === 'string' && release.html_url.startsWith('https://github.com/') ? release.html_url : null;
-      return latest && current && url && isNewer(latest, current) > 0 ? { version: latest.join('.'), url } : null;
-    } catch {
-      return null;
-    }
-  })();
-  return updateCheck;
 }
 
 const windowState = (win) => ({ fullscreen: win.isFullScreen(), zoom: win.webContents.getZoomFactor() });
@@ -207,15 +181,21 @@ function createWindow() {
     if (saved?.fullscreen) win.setFullScreen(true);
     win.show();
   });
-  // the size and place it has when neither maximized nor fullscreen, to come back to
+  // the size and place it has when neither maximized nor fullscreen, to come back to; and whether it
+  // was maximized, as last seen while neither minimized nor fullscreen (Windows reports neither as maximized)
   let normalBounds = win.getBounds();
+  let maximized = !saved || saved.maximized;
   const remember = () => {
-    if (!win.isMaximized() && !win.isFullScreen() && !win.isMinimized()) normalBounds = win.getBounds();
+    if (win.isMinimized() || win.isFullScreen()) return;
+    maximized = win.isMaximized();
+    if (!maximized) normalBounds = win.getBounds();
   };
   win.on('resize', remember);
   win.on('move', remember);
+  win.on('maximize', remember);
+  win.on('unmaximize', remember);
   win.on('close', () => {
-    if (!SMOKE_DIR) saveWindowState(win, normalBounds);
+    if (!SMOKE_DIR) saveWindowState(win, normalBounds, maximized);
   });
   win.on('enter-full-screen', () => tellPage(win));
   win.on('leave-full-screen', () => tellPage(win));
@@ -265,12 +245,13 @@ function createWindow() {
   return win;
 }
 
-/** In the page: wait for the title screen, then check WebGL, fonts, sound files and saves. */
+/** In the page: wait for the title screen, then check WebGL, fonts, sound files, saves and the bridge. */
 const PROBE = `(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (ok, ms) => {
     for (const end = Date.now() + ms; !ok(); ) {
       if (Date.now() > end) return false;
-      await new Promise((r) => setTimeout(r, 100));
+      await sleep(100);
     }
     return true;
   };
@@ -283,11 +264,12 @@ const PROBE = `(async () => {
   const audio = sample.ok && (await sample.arrayBuffer()).byteLength > 0;
   const previousRuns = Number(localStorage.getItem('wareflow.smoke') ?? 0);
   localStorage.setItem('wareflow.smoke', String(previousRuns + 1));
-  const bridge = typeof window.wareflowDesktop?.getState === 'function' ? await window.wareflowDesktop.getState() : null;
+  const desktop = window.wareflowDesktop;
+  const bridge = typeof desktop?.getState === 'function' ? await desktop.getState() : null;
   const quit = !!document.querySelector('[data-desktop-quit]');
-  // the self-check never asks GitHub, so the answer is null when the handler is there
-  const update = typeof window.wareflowDesktop?.checkForUpdate === 'function' ? await window.wareflowDesktop.checkForUpdate() : 'missing';
-  return { url: location.href, title: document.title, rendered, webgl, fonts, audio, previousRuns, bridge, quit, update };
+  // without a stand-in feed a self-check never asks GitHub, so the answer is null when the handler is there
+  const update = typeof desktop?.checkForUpdate === 'function' ? await desktop.checkForUpdate(true) : 'missing';
+  return { url: location.href, title: document.title, version: desktop?.version, canInstallUpdates: desktop?.canInstallUpdates, rendered, webgl, fonts, audio, previousRuns, bridge, quit, update };
 })()`;
 
 function smokeTest(win) {
@@ -297,17 +279,36 @@ function smokeTest(win) {
     if (done) return;
     done = true;
     clearTimeout(timeout);
-    writeFileSync(path.join(app.getPath('userData'), 'result.json'), JSON.stringify({ ...result, errors }, null, 2));
+    // the packaged app carries electron-updater's settings (where to look for releases)
+    const updateConfig = app.isPackaged ? existsSync(path.join(process.resourcesPath, 'app-update.yml')) : null;
+    writeFileSync(path.join(app.getPath('userData'), 'result.json'), JSON.stringify({ ...result, updateConfig, errors }, null, 2));
     app.quit();
   };
-  const timeout = setTimeout(() => finish({ error: 'timed out waiting for the game' }), 60_000);
+  const timeout = setTimeout(() => finish({ error: 'timed out waiting for the game' }), UPDATE_FEED ? 900_000 : 60_000);
   win.webContents.on('console-message', (event) => {
     if (event.level === 'error') errors.push(event.message);
   });
   win.webContents.on('did-fail-load', (_event, code, description, url) => errors.push(`${description} (${code}) ${url}`));
   win.webContents.once('did-finish-load', () => {
-    win.webContents.executeJavaScript(PROBE).then(finish, (err) => finish({ error: String(err) }));
+    win.webContents.executeJavaScript(PROBE).then(
+      async (result) => finish(UPDATE_FEED ? { ...result, update: await downloadedUpdate(win) } : result),
+      (err) => finish({ error: String(err) }),
+    );
   });
+}
+
+/** With a stand-in feed: the update once it has downloaded (or failed to), so it installs as the self-check quits. */
+async function downloadedUpdate(win) {
+  // a minimized window stops drawing: on a machine without a GPU (CI runners)
+  // the software renderer otherwise takes the CPU the download needs
+  if (win.isVisible()) win.minimize();
+  else win.once('show', () => win.minimize());
+  let update = await checkForUpdate(true);
+  for (const end = Date.now() + 600_000; (update?.state === 'available' || update?.state === 'downloading') && Date.now() < end; ) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    update = await checkForUpdate(true);
+  }
+  return update;
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -341,11 +342,26 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on('wareflow:quit', (event) => {
     if (fromGame(event)) app.quit();
   });
-  ipcMain.handle('wareflow:update', (event) => (fromGame(event) ? checkForUpdate() : null));
+  ipcMain.handle('wareflow:update-check', (event, auto) => (fromGame(event) ? checkForUpdate(auto === true) : null));
+  ipcMain.on('wareflow:update-install', (event) => {
+    if (fromGame(event)) installUpdate();
+  });
+  // asked once as the page loads: nothing secret, so any frame may know it
+  ipcMain.on('wareflow:info', (event) => {
+    event.returnValue = { version: app.getVersion(), canInstallUpdates: canInstallUpdates() };
+  });
 
   // not a top-level await: Electron only gets ready once this module has finished loading
   void app.whenReady().then(() => {
     protocol.handle(SCHEME, serve);
+    setUpUpdates({
+      feed: UPDATE_FEED,
+      selfCheck: !!SMOKE_DIR,
+      portable: PORTABLE,
+      onChange: (status) => {
+        if (win && !win.isDestroyed()) win.webContents.send('wareflow:update-status', status);
+      },
+    });
     win = createWindow();
   });
 }
