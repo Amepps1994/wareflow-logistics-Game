@@ -19,8 +19,9 @@
  * WAREFLOW_SMOKE_TEST=<folder> runs a self-check instead of a normal session:
  * it keeps its data in that folder, writes `result.json` there once the game
  * is up, and quits (see scripts/desktop-smoke.mjs). With WAREFLOW_UPDATE_FEED
- * as well it first waits for the update from that feed to download, so it
- * installs as the self-check quits (scripts/desktop-update-test.mjs).
+ * as well it then minimizes and waits for the update from that feed to
+ * download, so it installs as the self-check quits
+ * (scripts/desktop-update-test.mjs).
  */
 import { app, BrowserWindow, ipcMain, Menu, net, protocol, screen, shell } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -235,12 +236,8 @@ function createWindow() {
   return win;
 }
 
-/**
- * In the page: wait for the title screen, then check WebGL, fonts, sound files,
- * saves and the bridge. With a stand-in update feed, also wait for the update
- * to download, so it installs as the self-check quits.
- */
-const probe = (waitForUpdate) => `(async () => {
+/** In the page: wait for the title screen, then check WebGL, fonts, sound files, saves and the bridge. */
+const PROBE = `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (ok, ms) => {
     for (const end = Date.now() + ms; !ok(); ) {
@@ -262,13 +259,7 @@ const probe = (waitForUpdate) => `(async () => {
   const bridge = typeof desktop?.getState === 'function' ? await desktop.getState() : null;
   const quit = !!document.querySelector('[data-desktop-quit]');
   // without a stand-in feed a self-check never asks GitHub, so the answer is null when the handler is there
-  let update = typeof desktop?.checkForUpdate === 'function' ? await desktop.checkForUpdate(${waitForUpdate}) : 'missing';
-  if (${waitForUpdate}) {
-    for (const end = Date.now() + 180000; (update?.state === 'available' || update?.state === 'downloading') && Date.now() < end; ) {
-      await sleep(500);
-      update = await desktop.checkForUpdate(true);
-    }
-  }
+  const update = typeof desktop?.checkForUpdate === 'function' ? await desktop.checkForUpdate(true) : 'missing';
   return { url: location.href, title: document.title, version: desktop?.version, canInstallUpdates: desktop?.canInstallUpdates, rendered, webgl, fonts, audio, previousRuns, bridge, quit, update };
 })()`;
 
@@ -284,14 +275,31 @@ function smokeTest(win) {
     writeFileSync(path.join(app.getPath('userData'), 'result.json'), JSON.stringify({ ...result, updateConfig, errors }, null, 2));
     app.quit();
   };
-  const timeout = setTimeout(() => finish({ error: 'timed out waiting for the game' }), UPDATE_FEED ? 240_000 : 60_000);
+  const timeout = setTimeout(() => finish({ error: 'timed out waiting for the game' }), UPDATE_FEED ? 900_000 : 60_000);
   win.webContents.on('console-message', (event) => {
     if (event.level === 'error') errors.push(event.message);
   });
   win.webContents.on('did-fail-load', (_event, code, description, url) => errors.push(`${description} (${code}) ${url}`));
   win.webContents.once('did-finish-load', () => {
-    win.webContents.executeJavaScript(probe(!!UPDATE_FEED)).then(finish, (err) => finish({ error: String(err) }));
+    win.webContents.executeJavaScript(PROBE).then(
+      async (result) => finish(UPDATE_FEED ? { ...result, update: await downloadedUpdate(win) } : result),
+      (err) => finish({ error: String(err) }),
+    );
   });
+}
+
+/** With a stand-in feed: the update once it has downloaded (or failed to), so it installs as the self-check quits. */
+async function downloadedUpdate(win) {
+  // a minimized window stops drawing: on a machine without a GPU (CI runners)
+  // the software renderer otherwise takes the CPU the download needs
+  if (win.isVisible()) win.minimize();
+  else win.once('show', () => win.minimize());
+  let update = await checkForUpdate(true);
+  for (const end = Date.now() + 600_000; (update?.state === 'available' || update?.state === 'downloading') && Date.now() < end; ) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    update = await checkForUpdate(true);
+  }
+  return update;
 }
 
 if (!app.requestSingleInstanceLock()) {

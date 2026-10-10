@@ -54,7 +54,8 @@ function launch(name, env) {
   return new Promise((resolve, reject) => {
     const started = Date.now();
     const child = spawn(installed, gameArgs, { env: { ...process.env, WAREFLOW_SMOKE_TEST: dir, ...env }, stdio: 'inherit' });
-    const timer = setTimeout(() => child.kill(), 300_000);
+    // the first launch waits for the download, which a CI runner without a GPU makes slow
+    const timer = setTimeout(() => child.kill(), 960_000);
     child.on('error', reject);
     child.on('exit', (code) => {
       clearTimeout(timer);
