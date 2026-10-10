@@ -18,7 +18,7 @@ import { isSiteId } from '../config/sites';
 import { NOT_SET } from '../../utils/format';
 import type { Network } from '../simulation/Network';
 import { ensureTractor } from '../systems/yardSystem';
-import { crewAtPosts, emptyStaffing } from '../systems/staffSystem';
+import { crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
 import { adoptShipments, emptyContracts, signStarters } from '../systems/contractSystem';
 import { IN_DESKTOP_APP } from '../desktop';
 
@@ -221,6 +221,9 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
     }
     return { ...raw, version: 6 };
   },
+  // v6 → v7: staff traits and experience (`trait`, `xp` on each member of staff). Nothing to
+  // convert: normalise() gives everyone the trait their staff number brings and no experience yet.
+  6: (raw) => ({ ...raw, version: 7 }),
 };
 
 function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
@@ -271,6 +274,7 @@ function normalise(state: GameState): GameState {
     out.staffing = emptyStaffing(L.docks.length);
     crewAtPosts(out, L);
   }
+  ensureSkills(out); // a save from before traits and experience
   return out;
 }
 

@@ -1,17 +1,32 @@
+import type { MouseEvent } from 'react';
 import { useSim, deepEqual } from '../../../hooks/useSim';
 import { personView } from '../../../game/ui-model/staff';
+import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
-import { KV, Section, IconButton } from '../../ui/primitives';
-import { IconFocus, IconHardHat, IconLocateFixed, IconUsers } from '../../ui/icons';
+import { fmtMoney } from '../../../utils/format';
+import { Button, KV, Progress, Section, IconButton } from '../../ui/primitives';
+import { IconFocus, IconGraduationCap, IconHardHat, IconLocateFixed, IconUsers } from '../../ui/icons';
+import { audio } from '../../../game/audio/audioService';
 import { focusAction, followAction, perform, pointOf } from '../actions';
 import { EntityLink, Note, PanelHead, panelStyles as s } from './common';
 import { Gone } from './TruckPanel';
+import { SkillPips } from './StaffPanel';
+import st from './StaffPanel.module.css';
 
 /** A member of staff: who they are, their shift, and what they are doing. */
 export function PersonPanel({ id }: { id: string }) {
-  const v = useSim((st) => personView(st, id), deepEqual);
+  const v = useSim((g) => {
+    const p = personView(g, id);
+    return p ? { ...p, cash: Math.round(g.economy.cash) } : null;
+  }, deepEqual);
   if (!v) return <Gone what="This person is no longer on the payroll." />;
   const ref = { kind: 'staff' as const, id };
+  const affordable = v.trainCost !== null && v.cash >= v.trainCost;
+  const train = (e: MouseEvent) => {
+    const r = runCommand('trainStaff', id);
+    useUiStore.getState().showPing(e.clientX, e.clientY, r.message, r.ok);
+    if (!r.ok) audio.play('warning');
+  };
   return (
     <div className={s.view}>
       <PanelHead
@@ -33,6 +48,43 @@ export function PersonPanel({ id }: { id: string }) {
         {v.activity}
       </p>
       {v.dismissed ? <Note tone="warn">Taken off the roster: goes home at the end of this visit.</Note> : null}
+      <Section title="Skills" aside={v.learnText || undefined}>
+        <div className={s.progressBlock}>
+          <div className={s.progressHead}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+              <b>{v.levelLabel}</b>
+              <SkillPips level={v.level} label={v.levelLabel} />
+            </span>
+            <span>{v.progressText}</span>
+          </div>
+          <Progress value={v.progress} tone={v.level === 3 ? 'good' : 'info'} label={v.progressText} />
+          <span className={s.tileSub} style={{ whiteSpace: 'normal' }}>
+            {v.skillText}
+          </span>
+        </div>
+        <div className={s.kvs}>
+          <KV label="Trait">
+            <span className={st.trait}>{v.trait}</span>
+          </KV>
+        </div>
+        <p className={s.hint} style={{ marginTop: 4 }}>
+          {v.traitText}
+        </p>
+        {v.trainCost !== null && !v.dismissed ? (
+          <Button
+            block
+            size="sm"
+            icon={IconGraduationCap}
+            variant={affordable ? 'primary' : 'secondary'}
+            disabled={!affordable}
+            title={affordable ? undefined : `Need ${fmtMoney(v.trainCost - v.cash)} more`}
+            onClick={train}
+            style={{ marginTop: 8 }}
+          >
+            {`Train to ${v.trainTo} · ${fmtMoney(v.trainCost)}`}
+          </Button>
+        ) : null}
+      </Section>
       <Section title="Details">
         <div className={s.kvs}>
           <KV label="Role">

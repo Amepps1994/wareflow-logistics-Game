@@ -3,7 +3,7 @@ import type { UpgradeId } from '../../types/game';
 export interface UpgradeDef {
   id: UpgradeId;
   name: string;
-  category: 'warehouse' | 'fleet';
+  category: 'warehouse' | 'fleet' | 'staff';
   /** What it does, in plain words. */
   description: string;
   /** Short effect summary shown on the card. */
@@ -134,6 +134,17 @@ export const UPGRADES: UpgradeDef[] = [
     maxLevel: 1,
     baseCost: 11000,
     costStep: 0,
+    requiresLevel: 2,
+  },
+  {
+    id: 'trainingCentre',
+    name: 'Training centre',
+    category: 'staff',
+    description: 'A classroom and a practice lane on site. Staff learn faster on the job and training costs less; at the second level new hires arrive already skilled.',
+    effect: (n) => (n === 1 ? 'Experience 50% faster, training 25% cheaper' : 'New hires start Skilled'),
+    maxLevel: 2,
+    baseCost: 6000,
+    costStep: 4000,
     requiresLevel: 2,
   },
 ];

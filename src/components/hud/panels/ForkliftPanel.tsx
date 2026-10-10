@@ -8,7 +8,8 @@ import { IconForklift, IconFocus, IconLocateFixed } from '../../ui/icons';
 import { focusAction, followAction, forkliftActions, perform, pointOf } from '../actions';
 import { ActionButtons, EntityLink, Note, PanelHead, ProductSwatch, panelStyles as s } from './common';
 import { Gone } from './TruckPanel';
-import { crewed, driverOf } from '../../../game/systems/staffSystem';
+import { crewed, driverOf, traitOf } from '../../../game/systems/staffSystem';
+import { skillLabel, skillLevel } from '../../../game/config/staff';
 
 const TASK_LABEL = { unload: 'Unload truck', putaway: 'Put away', pick: 'Pick order', load: 'Load truck', move: 'Move pallet', recount: 'Cycle count' } as const;
 
@@ -29,6 +30,7 @@ export function ForkliftPanel({ id }: { id: string }) {
       return `order ${ep.shipmentId}`;
     };
     const charging = !!f.chargerId && f.steps.some((x) => x.op === 'charge');
+    const driver = crewed(st, f) ? driverOf(st, f) : null;
     return {
       id: f.id,
       operator: f.operator,
@@ -57,8 +59,9 @@ export function ForkliftPanel({ id }: { id: string }) {
       holding: f.steps[f.stepIndex]?.op === 'hold',
       waitingFor: f.waitingFor,
       blocked: f.status === 'blocked' ? Math.round(f.blockedFor) : 0,
-      driverId: crewed(st, f) ? f.driverId : null,
-      driverShift: crewed(st, f) ? (driverOf(st, f)?.shift ?? null) : null,
+      driverId: driver ? f.driverId : null,
+      driverShift: driver?.shift ?? null,
+      driverSkill: driver ? `${skillLabel(skillLevel(driver.xp))} · ${traitOf(driver).label}` : '',
     };
   });
   if (!v) return <Gone what="This forklift is no longer in the fleet." />;
@@ -135,6 +138,7 @@ export function ForkliftPanel({ id }: { id: string }) {
               'Nobody aboard'
             )}
           </KV>
+          {v.driverSkill ? <KV label="Operator skill">{v.driverSkill}</KV> : null}
           <KV label="Control">{v.manual ? 'Your orders' : 'Automatic dispatch'}</KV>
         </div>
       </Section>

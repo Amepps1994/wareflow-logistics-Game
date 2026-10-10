@@ -221,7 +221,8 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   are built into the warehouse, more forklifts join the fleet, sorting speeds
   every pallet move, the yard upgrade speeds trucks, chargers charge faster, the
   operations software makes the autopilot smarter, the cold room stores frozen
-  goods, and the yard tractor helps trucks onto the docks.
+  goods, the yard tractor helps trucks onto the docks, and the training centre
+  makes your staff learn faster (see Skills and traits).
 - **Events** (rush orders, breakdowns, dock faults, traffic, stock mismatches,
   early arrivals, surges, damaged pallets) ask for a decision; if you ignore
   one, its default happens when the timer runs out.
@@ -314,6 +315,42 @@ wages are paid for everyone on site and appear as their own line under
 Performance. The **Needs attention** list flags a forklift with no operator, a
 dock without a checker and a gate on self-service, with a link to the Staff
 tab.
+
+#### Skills and traits
+
+Everyone on the payroll is a person with a **trait** of their own, shown as a
+purple tag beside their name, and a **skill level** shown as three pips:
+
+| Trait | Who | What it does |
+| --- | --- | --- |
+| Lead foot | Operators | Drives 10% faster, but the battery runs down 10% sooner |
+| Steady hands | Operators | Lifts, picks up and sets down pallets 20% faster |
+| Eco driver | Operators | The battery lasts a third longer |
+| Quick counter | Dock checkers | Pallets change hands 20% faster at the door they check |
+| Fast typist | Gate clerks | Checks trucks in and out 25% faster |
+| Night owl | Night shift, any role | Works 8% faster |
+| Quick learner | Anyone | Gains experience twice as fast |
+| Brisk walker | Anyone | Walks 30% faster, so reaches their post and takes over sooner |
+| Veteran | Anyone | Joins already Skilled |
+
+Staff start as **Rookies** and learn on the job: every hour at their post
+(aboard a forklift, at a dock door, at the gate) counts, and they become
+**Skilled** after 16 hours and **Experts** after 48. Skilled staff do the job
+7% faster than rookies and experts 14% (operators drive, corner and handle
+pallets faster, checkers speed up the pallets at their door, clerks check
+trucks in and out sooner), and they are paid $2 and $4 an hour more. A
+promotion on the job is announced.
+
+**Skills and training** at the bottom of the Staff tab lists each shift's crew
+with their trait, level and hours towards the next level. **Train** moves
+someone up a level at once ($600 to Skilled, $1,500 to Expert), and one button
+trains a whole shift. A person's panel shows the same, with what their level
+and trait do. The **Training centre** upgrade (Staff, level 2) makes everyone
+learn 50% faster and training a quarter cheaper; its second level has new hires
+arrive already Skilled. When you cut a shift's crew the least skilled go first,
+so your experts stay. Traits are picked like names, from the site and the staff
+number, so a site always has the same people and hiring never changes how the
+rest of the game plays out.
 
 ### Yard tractor
 
@@ -475,7 +512,8 @@ scripts/                   Headless acceptance, soak and career runs, test runne
                            desktop smoke and update tests
 tests/                     Unit tests per system (contracts, docks, dispatch, delays, trucks,
                            forklifts, inventory, shipments, economy, events, pathfinding, staff,
-                           yard tractor, slotting, network, saves, day report, rendering helpers)
+                           staff skills, yard tractor, slotting, network, saves, day report,
+                           rendering helpers)
 ```
 
 - **Simulation** (`game/simulation/Simulation.ts`) runs fixed 1/30 s ticks,
@@ -518,7 +556,9 @@ tests/                     Unit tests per system (contracts, docks, dispatch, de
   it is charged.
 - **Staff** walk along fixed walkways between the personnel door, the break
   area, the dock doors and the gate, hand forklifts over at shift changes and
-  are paid by the hour while on site.
+  are paid by the hour while on site. Their trait and skill level set how fast
+  the forklift they drive goes and handles pallets, how quickly pallets move
+  at the door they check and how long the gate's check-in takes.
 - **Inventory** is derived from where pallets physically are, so every number in
   the HUD changes exactly when a pallet moves.
 - **Rendering** uses vanilla Three.js with an orthographic isometric camera,
@@ -557,11 +597,13 @@ truck queue, level up and conjure a contract offer. In dev builds the console al
 Saves are `{ version, savedAt, state, others, settings, selectedSite }` under
 `wareflow.save` (slot 1, where a save from before slots stays) and
 `wareflow.save.2` / `.3`: `state` is the site on screen and `others` every other open
-site (version 6: client contracts and offers, and the time each shipment lost
-to each cause). Older versions are migrated step by step and missing fields are
-filled from a fresh state (a save from before contracts gets its site's opening
-clients, and one from before staffing gets the current shift's crew put on
-duty). A save that can't be read keeps its slot until you delete it, and is
+site (version 7: each member of staff's trait and experience; version 6 added
+client contracts and offers, and the time each shipment lost to each cause).
+Older versions are migrated step by step and missing fields are filled from a
+fresh state (a save from before contracts gets its site's opening clients, one
+from before staffing gets the current shift's crew put on duty, and one from
+before skills gives everyone the trait their staff number brings and no
+experience yet). A save that can't be read keeps its slot until you delete it, and is
 copied to its slot's backup key (`wareflow.save.backup`, `wareflow.save.2.backup`
 …) when you try to load it. Loading a save brings back its settings except the
 display ones (graphics, frame cap, FPS, pause in background, update settings),
