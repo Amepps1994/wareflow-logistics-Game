@@ -87,6 +87,8 @@ test('in a busy yard YT-1 never touches a truck, never holds one up for long and
   const base = createInitialState({ tutorial: false, seed: 20481 });
   const st = createSiteState('regional', { seed: 20481, time: 0, tick: 0, day: 1, cash: 200000, reputation: 80, progress: { ...base.progress, level: 4 } });
   st.upgrades.yardTractor = 1;
+  // a yard busier than any opening day: every client sends 80% more trucks
+  for (const c of Object.values(st.contracts.active)) c.terms = { ...c.terms, inPerDay: c.terms.inPerDay * 1.8, outPerDay: c.terms.outPerDay * 1.8 };
   const sim = new Simulation(st);
   const s = (): GameState => sim.state;
   let worst = 0;

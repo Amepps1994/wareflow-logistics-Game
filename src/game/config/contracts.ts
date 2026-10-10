@@ -160,7 +160,11 @@ export interface StarterDef {
   outPerDay: number;
 }
 
-/** Each site's opening clients (tier-1 terms at Southfield, the site's own tier elsewhere). */
+/**
+ * Each site's opening clients (tier-1 terms at Southfield, the site's own tier
+ * elsewhere), sized so a newly opened site runs at about three quarters of
+ * its rush-hour capacity: room for one more client before it needs upgrades.
+ */
 export const STARTERS: Record<SiteId, { tier: number; termDays: number; clients: StarterDef[] }> = {
   southfield: {
     tier: 1,
@@ -174,9 +178,9 @@ export const STARTERS: Record<SiteId, { tier: number; termDays: number; clients:
     tier: 2,
     termDays: 3,
     clients: [
-      { client: 'Summit Electronics', skus: ['ELC-T', 'BX-M'], inPerDay: 10, outPerDay: 11 },
-      { client: 'Lakeview Hardware', skus: ['MCH-P', 'TPE-48', 'GLV-N'], inPerDay: 9, outPerDay: 10 },
-      { client: 'Oakridge Market', skus: ['WTR-24', 'TPE-48'], inPerDay: 6, outPerDay: 6 },
+      { client: 'Summit Electronics', skus: ['ELC-T', 'BX-M'], inPerDay: 9, outPerDay: 10 },
+      { client: 'Lakeview Hardware', skus: ['MCH-P', 'TPE-48', 'GLV-N'], inPerDay: 8, outPerDay: 9 },
+      { client: 'Oakridge Market', skus: ['WTR-24', 'TPE-48'], inPerDay: 5, outPerDay: 5 },
     ],
   },
   eastport: {
@@ -191,11 +195,11 @@ export const STARTERS: Record<SiteId, { tier: number; termDays: number; clients:
     tier: 4,
     termDays: 3,
     clients: [
-      { client: 'Chemco Solutions', skus: ['SLV-H', 'PLC-40'], inPerDay: 6, outPerDay: 6 },
-      { client: 'Kingsport Packaging', skus: ['BX-M', 'TPE-48', 'PLC-40'], inPerDay: 8, outPerDay: 9 },
-      { client: 'Clearwater Clinic', skus: ['GLV-N', 'HLM-Y'], inPerDay: 6, outPerDay: 7 },
-      { client: 'Brightline Components', skus: ['ELC-T', 'MCH-P'], inPerDay: 6, outPerDay: 6 },
-      { client: 'Harbor & Co.', skus: ['PEA-F', 'WTR-24'], inPerDay: 6, outPerDay: 7 },
+      { client: 'Chemco Solutions', skus: ['SLV-H', 'PLC-40'], inPerDay: 3, outPerDay: 3 },
+      { client: 'Kingsport Packaging', skus: ['BX-M', 'TPE-48', 'PLC-40'], inPerDay: 5, outPerDay: 5 },
+      { client: 'Clearwater Clinic', skus: ['GLV-N', 'HLM-Y'], inPerDay: 4, outPerDay: 4 },
+      { client: 'Brightline Components', skus: ['ELC-T', 'MCH-P'], inPerDay: 3, outPerDay: 3 },
+      { client: 'Harbor & Co.', skus: ['PEA-F', 'WTR-24'], inPerDay: 3, outPerDay: 4 },
     ],
   },
 };
