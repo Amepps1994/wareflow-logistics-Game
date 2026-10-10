@@ -239,3 +239,167 @@
     max-height: calc(100% - var(--topbar-h) - 162px - 200px);
   }
 }
+
+.report {
+  border-left: 4px solid var(--green-500);
+}
+
+.report-warn {
+  border-left-color: var(--amber-500);
+}
+
+.report-bad {
+  border-left-color: var(--red-500);
+}
+
+.report .badge {
+  background: var(--green-100);
+  color: var(--green-600);
+}
+
+.report-warn .badge {
+  background: var(--amber-100);
+  color: var(--amber-600);
+}
+
+.report-bad .badge {
+  background: var(--red-100);
+  color: var(--red-500);
+}
+
+.pos {
+  color: var(--green-600);
+}
+
+.neg {
+  color: var(--red-500);
+}
+
+.reportNet {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--ink-500);
+}
+
+.reportNet strong {
+  font: 800 20px var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.reportFigures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px 10px;
+  margin: 9px 0 0;
+}
+
+.reportFigures div {
+  display: grid;
+  gap: 1px;
+}
+
+.reportFigures dt {
+  font: 700 10px var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-400);
+}
+
+.reportFigures dd {
+  margin: 0;
+  font: 700 13px var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-800);
+}
+
+.reportSites {
+  display: grid;
+  gap: 3px;
+  margin: 10px 0 0;
+  padding: 8px 0 0;
+  border-top: var(--hairline);
+  list-style: none;
+  font-size: 12px;
+  color: var(--ink-600);
+}
+
+.reportSites li {
+  display: grid;
+  grid-template-columns: 1fr auto 62px;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.reportSites li > span:first-child {
+  overflow: hidden;
+  font-weight: 700;
+  color: var(--ink-800);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reportSites li > span:nth-child(2) {
+  font-size: 11px;
+  color: var(--ink-500);
+}
+
+.reportSites li > span:last-child {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.reportAdvice {
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--ink-50);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-600);
+}
+
+.reportAdvice b {
+  color: var(--ink-800);
+}
+
+.reportAdviceLabel {
+  font: 700 10px var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-400);
+}
+
+/* short windows (a 1080p laptop at 150% scaling is 720 tall): keep the report's buttons in view */
+@media (max-height: 820px) {
+  .report .title {
+    margin-top: 7px;
+  }
+
+  .reportFigures {
+    margin-top: 6px;
+    row-gap: 4px;
+  }
+
+  .reportSites {
+    margin-top: 7px;
+    padding-top: 6px;
+  }
+
+  .reportAdvice {
+    margin-top: 7px;
+    padding: 6px 9px;
+  }
+
+  .reportAdvice > span:last-child {
+    display: none;
+  }
+
+  .report .actions {
+    margin-top: 8px;
+  }
+}

@@ -1,8 +1,10 @@
 /**
- * SaveSystem — versioned localStorage saves.
+ * SaveSystem — versioned localStorage saves in three slots.
  *
  * A save is `{ version, savedAt, state, others, settings, selectedSite }`:
- * `state` is the site on screen and `others` every other open site. Loading
+ * `state` is the site on screen and `others` every other open site. Each slot
+ * holds one career; the game reads and writes the active slot (picked on the
+ * title screen), and a save from before slots existed is slot 1. Loading
  * migrates older versions forward, fills any missing fields from a fresh
  * state, and never overwrites a save it cannot understand: unknown/newer or
  * corrupt saves are copied to a backup key and left untouched. Every storage
@@ -18,6 +20,7 @@ import type { Network } from '../simulation/Network';
 import { ensureTractor } from '../systems/yardSystem';
 import { crewAtPosts, emptyStaffing } from '../systems/staffSystem';
 import { adoptShipments, emptyContracts, signStarters } from '../systems/contractSystem';
+import { IN_DESKTOP_APP } from '../desktop';
 
 export interface UiSettings {
   labels: 'smart' | 'all' | 'off';
@@ -29,7 +32,20 @@ export interface UiSettings {
   edgePan: boolean;
   /** Background loops (engines, forklifts, the yard); off keeps only one-shot sounds. */
   ambience: boolean;
+  /** Show a summary card when each day closes at midnight. */
+  dayReport: boolean;
+  /** Render resolution and shadows (see render/graphics.ts). */
+  graphics: GraphicsQuality;
+  /** Frames per second at most; 0 follows the display. */
+  frameCap: 0 | 30 | 60;
+  showFps: boolean;
+  /** Pause while the game window is in the background, and resume on return. */
+  pauseInBackground: boolean;
+  /** Desktop app: ask GitHub at launch whether a newer version is out. */
+  updateCheck: boolean;
 }
+
+export type GraphicsQuality = 'high' | 'balanced' | 'low';
 
 export const DEFAULT_SETTINGS: UiSettings = {
   labels: 'smart',
@@ -40,7 +56,24 @@ export const DEFAULT_SETTINGS: UiSettings = {
   reducedMotion: false,
   edgePan: false,
   ambience: true,
+  dayReport: true,
+  graphics: 'high',
+  frameCap: 0,
+  showFps: false,
+  // a desktop game stops when you switch away; a browser tab already stops when hidden
+  pauseInBackground: IN_DESKTOP_APP,
+  updateCheck: true,
 };
+
+/** Settings that belong to this computer rather than to a career: loading a save keeps the current ones. */
+const DEVICE_SETTINGS = ['graphics', 'frameCap', 'showFps', 'pauseInBackground', 'updateCheck'] as const satisfies readonly (keyof UiSettings)[];
+
+/** A save's settings with this computer's display and performance settings kept. */
+export function withDeviceSettings(saved: UiSettings, current: UiSettings): UiSettings {
+  const out = { ...saved };
+  for (const k of DEVICE_SETTINGS) (out as Record<string, unknown>)[k] = current[k];
+  return out;
+}
 
 export interface SaveFile {
   version: number;
@@ -54,6 +87,7 @@ export interface SaveFile {
 }
 
 export interface SaveSummary {
+  slot: number;
   savedAt: string;
   day: number;
   clock: number;
@@ -82,11 +116,28 @@ export function storageAvailable(): boolean {
   return storage() !== null;
 }
 
-export function saveGame(state: GameState, settings: UiSettings, others: GameState[] = []): boolean {
+/** Slot numbers, 1-based. */
+export const SAVE_SLOTS: readonly number[] = Array.from({ length: SAVE.slots }, (_, i) => i + 1);
+
+const slotKey = (slot: number): string => (slot === 1 ? SAVE.key : `${SAVE.key}.${slot}`);
+const backupKey = (slot: number): string => (slot === 1 ? SAVE.backupKey : `${SAVE.key}.${slot}.backup`);
+
+let activeSlot = 1;
+
+/** The slot the game in progress saves to. */
+export function activeSaveSlot(): number {
+  return activeSlot;
+}
+
+export function setActiveSaveSlot(slot: number): void {
+  if (SAVE_SLOTS.includes(slot)) activeSlot = slot;
+}
+
+export function saveGame(state: GameState, settings: UiSettings, others: GameState[] = [], slot = activeSlot): boolean {
   const ls = storage();
   if (!ls) return false;
   try {
-    ls.setItem(SAVE.key, JSON.stringify(makeSaveFile(state, settings, others)));
+    ls.setItem(slotKey(slot), JSON.stringify(makeSaveFile(state, settings, others)));
     return true;
   } catch {
     return false;
@@ -94,9 +145,9 @@ export function saveGame(state: GameState, settings: UiSettings, others: GameSta
 }
 
 /** Save every open site of a network. */
-export function saveNetwork(network: Network, settings: UiSettings): boolean {
+export function saveNetwork(network: Network, settings: UiSettings, slot = activeSlot): boolean {
   const active = network.active.state;
-  return saveGame(active, settings, network.states.filter((s) => s !== active));
+  return saveGame(active, settings, network.states.filter((s) => s !== active), slot);
 }
 
 /** Migrations from older save versions. Each step upgrades one version. */
@@ -225,9 +276,9 @@ function looksValid(st: unknown): st is GameState {
   return typeof s.time === 'number' && !!s.trucks && !!s.forklifts && !!s.pallets && !!s.docks && !!s.economy;
 }
 
-function quarantine(ls: Storage, text: string): void {
+function quarantine(ls: Storage, text: string, slot: number): void {
   try {
-    ls.setItem(SAVE.backupKey, text);
+    ls.setItem(backupKey(slot), text);
   } catch {
     /* ignore */
   }
@@ -274,12 +325,12 @@ export function restoreSave(raw: unknown): LoadResult | null {
   }
 }
 
-export function loadGame(): LoadResult | null {
+export function loadGame(slot = activeSlot): LoadResult | null {
   const ls = storage();
   if (!ls) return null;
   let text: string | null;
   try {
-    text = ls.getItem(SAVE.key);
+    text = ls.getItem(slotKey(slot));
   } catch {
     return null;
   }
@@ -290,20 +341,21 @@ export function loadGame(): LoadResult | null {
   } catch {
     res = null;
   }
-  if (!res) quarantine(ls, text);
+  if (!res) quarantine(ls, text, slot);
   return res;
 }
 
-export function saveSummary(): SaveSummary | null {
+export function saveSummary(slot = activeSlot): SaveSummary | null {
   const ls = storage();
   if (!ls) return null;
   try {
-    const text = ls.getItem(SAVE.key);
+    const text = ls.getItem(slotKey(slot));
     if (!text) return null;
     const raw = JSON.parse(text) as Partial<SaveFile>;
     const st = raw.state;
     if (!st || typeof st.time !== 'number') return null;
     return {
+      slot,
       savedAt: raw.savedAt ?? '',
       day: st.day ?? 1,
       clock: st.time,
@@ -318,14 +370,95 @@ export function saveSummary(): SaveSummary | null {
   }
 }
 
-export function deleteSave(): void {
+export interface SlotInfo {
+  slot: number;
+  /** Null when the slot is empty or its save cannot be read. */
+  summary: SaveSummary | null;
+  /** Something is stored there (a save, or one that cannot be read). */
+  used: boolean;
+}
+
+/** What each slot holds. */
+export function saveSlots(): SlotInfo[] {
+  const ls = storage();
+  return SAVE_SLOTS.map((slot) => {
+    let used = false;
+    try {
+      used = !!ls?.getItem(slotKey(slot));
+    } catch {
+      /* unavailable */
+    }
+    return { slot, summary: used ? saveSummary(slot) : null, used };
+  });
+}
+
+/** The most recently saved career that this version can load, for Continue. */
+export function latestSave(slots: SlotInfo[] = saveSlots()): SaveSummary | null {
+  let best: SaveSummary | null = null;
+  for (const { summary } of slots) {
+    if (!summary || summary.version > SAVE.version) continue;
+    if (!best || (Date.parse(summary.savedAt) || 0) > (Date.parse(best.savedAt) || 0)) best = summary;
+  }
+  return best;
+}
+
+export function deleteSave(slot = activeSlot): void {
   const ls = storage();
   if (!ls) return;
   try {
-    ls.removeItem(SAVE.key);
+    ls.removeItem(slotKey(slot));
   } catch {
     /* ignore */
   }
+}
+
+/** The save in a slot exactly as stored, to write to a file; null when the slot is empty. */
+export function exportSave(slot = activeSlot): string | null {
+  try {
+    return storage()?.getItem(slotKey(slot)) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** File name for an exported save, e.g. "WareFlow slot 2, day 14.json". */
+export function saveFileName(slot: number, summary: SaveSummary | null): string {
+  return `WareFlow slot ${slot}${summary ? `, day ${summary.day}` : ''}.json`;
+}
+
+/** Larger than any real save (about 400 KB with four sites), so a wrong file is refused before parsing. */
+const IMPORT_MAX_BYTES = 20_000_000;
+
+export type SaveCheck = { ok: true; summary: { day: number; sites: number } } | { ok: false; message: string };
+
+/** Whether a file's text is a save this version can load, without storing it. */
+export function checkSaveText(text: string): SaveCheck {
+  const notASave = { ok: false, message: 'That file is not a WareFlow save, or it is damaged.' } as const;
+  if (text.length > IMPORT_MAX_BYTES) return notASave;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return notASave;
+  }
+  const version = (raw as Partial<SaveFile> | null)?.version;
+  if (typeof version === 'number' && version > SAVE.version) return { ok: false, message: 'That save is from a newer version of WareFlow. Update the game to load it.' };
+  const res = restoreSave(raw);
+  return res ? { ok: true, summary: { day: res.state.day, sites: 1 + res.others.length } } : notASave;
+}
+
+/** Store a save file's text in a slot, replacing what was there, once it checks out. */
+export function importSave(text: string, slot: number): SaveCheck {
+  const check = checkSaveText(text);
+  if (!check.ok) return check;
+  const ls = storage();
+  if (!ls || !SAVE_SLOTS.includes(slot)) return { ok: false, message: 'Saving is unavailable in this window.' };
+  try {
+    ls.setItem(slotKey(slot), text);
+  } catch {
+    return { ok: false, message: 'There is no room left to store that save.' };
+  }
+  return check;
 }
 
 export function loadSettings(): UiSettings {

@@ -1,6 +1,7 @@
 // Launches the desktop app twice in self-check mode (WAREFLOW_SMOKE_TEST, see
 // desktop/main.mjs) and fails unless the game came up both times with WebGL,
-// its bundled fonts and sound files, and kept what the first launch saved.
+// its bundled fonts and sound files and the desktop bridge (preload.cjs), and
+// kept what the first launch saved.
 //
 //   node scripts/desktop-smoke.mjs                          the app from source (run `vite build` first)
 //   node scripts/desktop-smoke.mjs release/win-unpacked/WareFlow.exe
@@ -50,6 +51,9 @@ try {
     check(r.fonts, 'bundled fonts did not load');
     check(r.audio, 'sound samples did not load');
     check(r.previousRuns === run - 1, `localStorage remembered ${r.previousRuns} earlier launches, expected ${run - 1}`);
+    check(r.bridge?.zoom === 1 && r.bridge?.fullscreen === false, `desktop bridge answered ${JSON.stringify(r.bridge)}`);
+    check(r.quit, 'the title screen has no Quit button');
+    check(r.update === null, `the update check answered ${JSON.stringify(r.update)}`);
     check(!r.errors?.length, `console errors: ${r.errors?.join(' | ')}`);
   }
 } catch (err) {

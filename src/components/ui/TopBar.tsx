@@ -11,7 +11,10 @@ import { MANAGER, carrier } from '../../data/carriers';
 import { product } from '../../data/products';
 import { clockString, fmtMoney, fmtRelative } from '../../utils/format';
 import { saveNetwork } from '../../game/save/saveSystem';
+import { FAST_FORWARD_DECISION_SPEED } from '../../game/simulation/Network';
+import type { GameSpeed } from '../../game/simulation/Simulation';
 import { saveNow } from '../../hooks/useAutosave';
+import { desktop } from '../../game/desktop';
 import { TRUCK_STATUS_LABEL, FORKLIFT_STATUS_LABEL, SHIPMENT_STATUS_LABEL, TRACTOR_STATUS_LABEL } from '../../game/ui-model/describe';
 import { STAFF_STATUS_LABEL } from '../../game/ui-model/staff';
 import { ROLE_LABEL } from '../../game/config/staff';
@@ -34,6 +37,7 @@ import {
   IconRoute,
   IconSave,
   IconGamepad2,
+  IconLogOut,
   IconCircleAlert,
   IconCircleCheck,
   IconInfo,
@@ -389,25 +393,33 @@ function SiteSelector() {
 function ClockAndSpeed() {
   const speed = useGameStore((g) => g.speed);
   const clock = useSim((st) => ({ t: clockString(st.time), day: st.day }));
+  // fast-forward eases off while a decision waits (Network.effectiveSpeed)
+  const decision = useSim((st) => st.events.some((e) => !e.resolved));
+  const easing = speed === 8 && decision;
   const paused = speed === 0;
   return (
     <div className={s.clockWrap}>
-      <div className={cx(s.live, paused && s.livePaused)} aria-live="off">
+      <div
+        className={cx(s.live, paused && s.livePaused)}
+        aria-live="off"
+        title={easing ? `Fast-forward runs at ${FAST_FORWARD_DECISION_SPEED}× until the decision is made` : undefined}
+      >
         {paused ? <IconPause size={12} /> : <span className={s.liveDot} />}
-        <span className={s.liveText}>{paused ? 'Paused' : 'Live'}</span>
+        <span className={s.liveText}>{paused ? 'Paused' : easing ? `${FAST_FORWARD_DECISION_SPEED}×` : 'Live'}</span>
         <span className={s.clock}>{clock.t}</span>
         <span className={s.day}>Day {clock.day}</span>
       </div>
       <Segmented
         label="Simulation speed"
         size="sm"
-        value={String(speed) as '0' | '1' | '2' | '4'}
-        onChange={(v) => useGameStore.getState().setSpeed(Number(v) as 0 | 1 | 2 | 4)}
+        value={String(speed) as `${GameSpeed}`}
+        onChange={(v) => useGameStore.getState().setSpeed(Number(v) as GameSpeed)}
         options={[
           { value: '0', label: <IconPause size={13} />, title: 'Pause (Space)' },
           { value: '1', label: '1×', title: 'Normal speed (1)' },
           { value: '2', label: '2×', title: 'Double speed (2)' },
           { value: '4', label: '4×', title: 'Fast (3)' },
+          { value: '8', label: '8×', title: `Fast-forward (4): slows to ${FAST_FORWARD_DECISION_SPEED}× while a decision is open` },
         ]}
       />
     </div>
@@ -561,8 +573,21 @@ function Profile() {
               useGameStore.getState().setStarted(false);
             }}
           >
-            <IconGamepad2 size={16} /> Main menu (new game, continue, reset)
+            <IconGamepad2 size={16} /> Main menu (saved games, new game)
           </button>
+          {desktop ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={s.menuItem}
+              onClick={() => {
+                saveNow();
+                desktop?.quit();
+              }}
+            >
+              <IconLogOut size={16} /> Save and quit
+            </button>
+          ) : null}
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('help')}>
             <IconCircleHelp size={16} /> Controls &amp; help
           </button>

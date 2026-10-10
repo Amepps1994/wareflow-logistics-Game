@@ -1,0 +1,14 @@
+.fps {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  z-index: 40;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  background: rgba(20, 32, 59, 0.62);
+  font: 600 11px/1.4 var(--font-cond);
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  pointer-events: none;
+  transform: translateX(-50%);
+}

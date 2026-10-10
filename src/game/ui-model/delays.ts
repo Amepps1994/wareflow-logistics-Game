@@ -40,7 +40,7 @@ export function lostText(minutes: number): string {
 }
 
 /** Below this many game minutes lost in a day, nothing needs fixing. */
-const ADVICE_MIN = 20;
+export const ADVICE_MIN = 20;
 
 export function delayView(s: GameState): DelayView {
   const today = s.metrics.delayToday ?? {};

@@ -8,6 +8,7 @@ import type { EntityRef } from '../types/game';
 import { useGameStore } from '../stores/gameStore';
 import { useUiStore } from '../stores/uiStore';
 import { getRenderer } from '../game/render/WorldRenderer';
+import { jumpToIssue } from '../components/hud/actions';
 
 const PAN_SPEED = 46; // world units per second at zoom 1
 const EDGE = 10; // px
@@ -71,8 +72,10 @@ export function useKeyboardShortcuts(): void {
           game.setSpeed(2);
           return;
         case '3':
-        case '4':
           game.setSpeed(4);
+          return;
+        case '4':
+          game.setSpeed(8);
           return;
         case 'f': {
           const sel = ui.selection;
@@ -111,6 +114,9 @@ export function useKeyboardShortcuts(): void {
           ui.requestCamera({ kind: 'focus', entity: next });
           return;
         }
+        case 'n':
+          jumpToIssue(e.shiftKey ? -1 : 1);
+          return;
         case 'q':
           ui.requestCamera({ kind: 'rotate', dir: -1 });
           return;

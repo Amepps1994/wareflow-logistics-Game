@@ -2,7 +2,7 @@
  * The simulation loop.
  *
  * `advance(realDt)` clamps the frame delta, scales it by the game speed and
- * runs fixed 1/30 s ticks (bounded per frame), so 1×, 2× and 4× produce the
+ * runs fixed 1/30 s ticks (bounded per frame), so 1× to 8× produce the
  * same results — only faster — and a slow frame can never explode the sim.
  * Each tick runs the systems in a fixed order:
  *
@@ -32,7 +32,7 @@ import { economySystem } from '../systems/economySystem';
 import { metricsSystem } from '../systems/metricsSystem';
 import { progressionSystem } from '../systems/progressionSystem';
 
-export type GameSpeed = 0 | 1 | 2 | 4;
+export type GameSpeed = 0 | 1 | 2 | 4 | 8;
 
 export class Simulation {
   state: GameState;

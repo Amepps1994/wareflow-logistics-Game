@@ -1,19 +1,22 @@
-import type { MouseEvent } from 'react';
-import { useSim, deepEqual } from '../../hooks/useSim';
+import { useEffect, useState, type MouseEvent } from 'react';
+import { useSim, useNetwork, deepEqual } from '../../hooks/useSim';
 import { useUiStore } from '../../stores/uiStore';
-import { runCommand } from '../../stores/gameStore';
+import { runCommand, useGameStore } from '../../stores/gameStore';
 import { TUTORIAL_TRUCK, TUTORIAL_OUTBOUND_TRUCK } from '../../game/systems/progressionSystem';
+import { dayReport, lastRecordedDay } from '../../game/ui-model/dayReport';
+import { fmtMoney } from '../../utils/format';
 import { Button, Progress, cx } from '../ui/primitives';
-import { IconGraduationCap, IconCircleAlert, IconTriangleAlert, IconInfo, IconX, IconCrosshair } from '../ui/icons';
+import { IconGraduationCap, IconCircleAlert, IconTriangleAlert, IconInfo, IconX, IconCrosshair, IconCalendarClock, IconChartColumn } from '../ui/icons';
 import { selectAndFocus } from './actions';
 import s from './LeftStack.module.css';
 
-/** Left column under the KPI cards: the tutorial coach and open decision events. */
+/** Left column under the KPI cards: the tutorial coach, open decision events and the end-of-day report. */
 export function LeftStack() {
   return (
     <div className={s.stack}>
       <TutorialCard />
       <EventCards />
+      <DayReportCard />
     </div>
   );
 }
@@ -201,5 +204,128 @@ function EventCards() {
         );
       })}
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// End-of-day report
+// ---------------------------------------------------------------------------
+
+/** Shown when a day closes at midnight while playing (not for days already on record when the career was opened). */
+function DayReportCard() {
+  const [day, setDay] = useState<number | null>(null);
+  useEffect(() => {
+    let network = useGameStore.getState().network;
+    let seen = lastRecordedDay(network.states);
+    return useGameStore.subscribe((st) => {
+      if (st.network !== network) {
+        // another career: its old days are not news
+        network = st.network;
+        seen = lastRecordedDay(network.states);
+        setDay(null);
+        return;
+      }
+      const d = lastRecordedDay(network.states);
+      if (d <= seen) return;
+      seen = d;
+      if (useUiStore.getState().settings.dayReport) setDay(d);
+    });
+  }, []);
+  const r = useNetwork((n) => (day === null ? null : dayReport(n.states, day)), deepEqual);
+  if (!r) return null;
+  const ui = useUiStore.getState;
+  const close = () => setDay(null);
+  const open = (tab: 'performance' | 'upgrades' | 'staff') => {
+    ui().openTab(tab);
+    close();
+  };
+  return (
+    <section className={cx(s.card, s.report, s[`report-${r.tone}`])} aria-label={`Day ${r.day} report`} aria-live="polite">
+      <header className={s.cardHead}>
+        <span className={s.badge}>
+          <IconCalendarClock size={15} />
+        </span>
+        <span className={s.eyebrow}>Day {r.day} report</span>
+        <button type="button" className={s.close} aria-label="Close the day report" title="Close" onClick={close}>
+          <IconX size={14} />
+        </button>
+      </header>
+      <h3 className={s.title}>{r.headline}</h3>
+      <div className={s.reportNet}>
+        <strong className={r.net >= 0 ? s.pos : s.neg}>{fmtMoney(r.net, { sign: true })}</strong>
+        <span>
+          net
+          {r.vsPrevious !== null ? (
+            <>
+              {' · '}
+              <span className={r.vsPrevious >= 0 ? s.pos : s.neg}>{fmtMoney(r.vsPrevious, { sign: true, compact: true })}</span> vs day {r.day - 1}
+            </>
+          ) : null}
+        </span>
+      </div>
+      <dl className={s.reportFigures}>
+        <div>
+          <dt>Revenue</dt>
+          <dd>{fmtMoney(r.revenue, { compact: true })}</dd>
+        </div>
+        <div>
+          <dt>Costs</dt>
+          <dd>{fmtMoney(r.costs, { compact: true })}</dd>
+        </div>
+        <div>
+          <dt>Penalties</dt>
+          <dd className={cx(r.penalties > 0 && s.neg)}>{fmtMoney(r.penalties, { compact: true })}</dd>
+        </div>
+        <div>
+          <dt>Shipped</dt>
+          <dd>{r.shipments}</dd>
+        </div>
+        <div>
+          <dt>Late</dt>
+          <dd className={cx(r.late > 0 && s.neg)}>{r.late}</dd>
+        </div>
+        <div>
+          <dt>On time</dt>
+          <dd>{r.onTime === null ? '–' : `${Math.round(r.onTime * 100)}%`}</dd>
+        </div>
+      </dl>
+      {r.sites.length ? (
+        <ul className={s.reportSites} aria-label="By site">
+          {r.sites.map((x) => (
+            <li key={x.siteId}>
+              <span>{x.name}</span>
+              <span>
+                {x.shipments} shipped{x.late ? `, ${x.late} late` : ''}
+              </span>
+              <span className={x.net >= 0 ? s.pos : s.neg}>{fmtMoney(x.net, { sign: true, compact: true })}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {r.advice ? (
+        <div className={s.reportAdvice}>
+          <span className={s.reportAdviceLabel}>Fix first</span>
+          <b>{r.advice.title}</b>
+          <span>{r.advice.detail}</span>
+        </div>
+      ) : null}
+      <footer className={s.actions}>
+        <Button size="sm" variant="secondary" icon={IconChartColumn} onClick={() => open('performance')}>
+          Performance
+        </Button>
+        {r.advice?.upgrade ? (
+          <Button size="sm" variant="ghost" onClick={() => open('upgrades')}>
+            Upgrades
+          </Button>
+        ) : r.advice?.staff ? (
+          <Button size="sm" variant="ghost" onClick={() => open('staff')}>
+            Staff
+          </Button>
+        ) : null}
+        <Button size="sm" variant="ghost" onClick={close}>
+          Close
+        </Button>
+      </footer>
+    </section>
   );
 }

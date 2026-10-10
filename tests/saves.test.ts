@@ -1,7 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness } from './harness';
-import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
+import {
+  DEFAULT_SETTINGS,
+  activeSaveSlot,
+  checkSaveText,
+  deleteSave,
+  exportSave,
+  importSave,
+  latestSave,
+  loadGame,
+  makeSaveFile,
+  restoreSave,
+  saveFileName,
+  saveGame,
+  saveSlots,
+  saveSummary,
+  setActiveSaveSlot,
+  withDeviceSettings,
+} from '../src/game/save/saveSystem';
 import { SAVE } from '../src/game/config/balance';
 
 test('a save round-trips through JSON', () => {
@@ -59,4 +76,136 @@ test('a version 4 save (before staff, the yard tractor and storage strategies) l
   assert.equal(res.state.slotting.strategy, 'nearest');
   assert.equal(res.state.yard.tractor, null);
   assert.ok(Object.values(res.state.forklifts).every((f) => f.driverId && res.state.staff[f.driverId]?.status === 'working'));
+});
+
+/** A Map-backed stand-in for the browser's localStorage. */
+function fakeStorage(): Storage & { data: Map<string, string> } {
+  const data = new Map<string, string>();
+  return {
+    data,
+    get length() {
+      return data.size;
+    },
+    clear: () => data.clear(),
+    getItem: (k: string) => data.get(k) ?? null,
+    key: (i: number) => [...data.keys()][i] ?? null,
+    removeItem: (k: string) => void data.delete(k),
+    setItem: (k: string, v: string) => void data.set(k, String(v)),
+  };
+}
+
+function withStorage(fn: (ls: ReturnType<typeof fakeStorage>) => void): void {
+  const g = globalThis as { localStorage?: Storage };
+  const before = g.localStorage;
+  const ls = fakeStorage();
+  g.localStorage = ls;
+  try {
+    fn(ls);
+  } finally {
+    g.localStorage = before;
+    setActiveSaveSlot(1);
+  }
+}
+
+test('three save slots: slot 1 is the save from before slots, and each slot keeps its own career', () => {
+  withStorage((ls) => {
+    const a = harness({ seed: 1 });
+    const b = harness({ seed: 2 });
+    b.s.economy.cash = 12345;
+    // a save written before slots existed shows up in slot 1
+    ls.setItem(SAVE.key, JSON.stringify(makeSaveFile(a.s, DEFAULT_SETTINGS)));
+    assert.equal(activeSaveSlot(), 1);
+    assert.deepEqual(
+      saveSlots().map((x) => x.used),
+      [true, false, false],
+    );
+    assert.ok(saveGame(b.s, DEFAULT_SETTINGS, [], 2));
+    assert.ok(ls.getItem(`${SAVE.key}.2`), 'slot 2 has its own key');
+    assert.equal(loadGame(1)!.state.seed, 1, 'slot 1 untouched');
+    assert.equal(loadGame(2)!.state.economy.cash, 12345);
+    const slots = saveSlots();
+    assert.deepEqual(
+      slots.map((x) => x.summary?.slot ?? null),
+      [1, 2, null],
+    );
+    // the active slot is where saves go by default
+    setActiveSaveSlot(3);
+    assert.ok(saveGame(a.s, DEFAULT_SETTINGS));
+    assert.equal(saveSummary(3)!.slot, 3);
+    setActiveSaveSlot(7);
+    assert.equal(activeSaveSlot(), 3, 'no such slot');
+    deleteSave(2);
+    assert.deepEqual(
+      saveSlots().map((x) => x.used),
+      [true, false, true],
+    );
+  });
+});
+
+test('Continue picks the most recently saved career this version can load', () => {
+  withStorage((ls) => {
+    const h = harness();
+    const at = (iso: string, version: number = SAVE.version) => JSON.stringify({ ...makeSaveFile(h.s, DEFAULT_SETTINGS), savedAt: iso, version });
+    ls.setItem(SAVE.key, at('2026-10-01T10:00:00Z'));
+    ls.setItem(`${SAVE.key}.2`, at('2026-10-03T10:00:00Z'));
+    ls.setItem(`${SAVE.key}.3`, at('2026-10-05T10:00:00Z', SAVE.version + 1));
+    assert.equal(latestSave()!.slot, 2, 'a save from a newer version is skipped');
+  });
+});
+
+test('an unreadable save keeps its slot and goes to that slot’s backup when loaded', () => {
+  withStorage((ls) => {
+    ls.setItem(`${SAVE.key}.2`, '{ broken');
+    const slot = saveSlots()[1]!;
+    assert.equal(slot.used, true, 'a new game will not take the slot without asking');
+    assert.equal(slot.summary, null);
+    assert.equal(loadGame(2), null);
+    assert.equal(ls.getItem(`${SAVE.key}.2.backup`), '{ broken');
+    assert.equal(ls.getItem(SAVE.backupKey), null, 'slot 1’s backup untouched');
+  });
+});
+
+test('loading a save keeps this computer’s display settings', () => {
+  const saved = { ...DEFAULT_SETTINGS, volume: 0.2, graphics: 'high' as const, frameCap: 0 as const, showFps: false, pauseInBackground: false };
+  const current = { ...DEFAULT_SETTINGS, volume: 0.9, graphics: 'low' as const, frameCap: 30 as const, showFps: true, pauseInBackground: true };
+  const out = withDeviceSettings(saved, current);
+  assert.equal(out.volume, 0.2, 'career settings come from the save');
+  assert.equal(out.graphics, 'low');
+  assert.equal(out.frameCap, 30);
+  assert.equal(out.showFps, true);
+  assert.equal(out.pauseInBackground, true);
+});
+
+test('a save exported to a file imports into another slot unchanged', () => {
+  withStorage((ls) => {
+    const a = harness({ seed: 3 });
+    a.s.economy.cash = 54321;
+    assert.ok(saveGame(a.s, DEFAULT_SETTINGS, [], 1));
+    assert.equal(exportSave(2), null, 'nothing to export from an empty slot');
+    const text = exportSave(1)!;
+    assert.equal(text, ls.getItem(SAVE.key), 'the file is the save as stored');
+    assert.match(saveFileName(1, saveSummary(1)), /^WareFlow slot 1, day 1\.json$/);
+    const res = importSave(text, 3);
+    assert.ok(res.ok && res.summary.day === 1 && res.summary.sites === 1);
+    assert.equal(loadGame(3)!.state.economy.cash, 54321);
+  });
+});
+
+test('an import that is not a usable save is refused and stores nothing', () => {
+  withStorage((ls) => {
+    const a = harness({ seed: 4 });
+    const newer = JSON.stringify({ ...makeSaveFile(a.s, DEFAULT_SETTINGS), version: SAVE.version + 1 });
+    const bad = [
+      ['not json at all', /not a WareFlow save/],
+      ['{"hello": "world"}', /not a WareFlow save/],
+      [JSON.stringify({ version: SAVE.version, state: { time: 'soon' } }), /not a WareFlow save/],
+      [newer, /newer version/],
+    ] as const;
+    for (const [text, why] of bad) {
+      const check = checkSaveText(text);
+      assert.ok(!check.ok && why.test(check.message), `${text.slice(0, 30)}: ${check.ok ? 'accepted' : check.message}`);
+      assert.equal(importSave(text, 2).ok, false);
+    }
+    assert.equal(ls.data.size, 0, 'no slot was written');
+  });
 });

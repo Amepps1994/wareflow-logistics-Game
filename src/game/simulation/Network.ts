@@ -28,6 +28,9 @@ export interface NetworkResult {
 /** Minimum sim seconds between forwarded warnings from the same background site. */
 const ALERT_GAP = 90;
 
+/** Fast-forward runs at this speed while a decision is open on screen. */
+export const FAST_FORWARD_DECISION_SPEED = 2;
+
 export class Network {
   readonly sites = new Map<SiteId, Simulation>();
   activeId: SiteId;
@@ -116,7 +119,7 @@ export class Network {
       this.setAlpha(1);
       return 0;
     }
-    this.acc += dt * this.speed;
+    this.acc += dt * this.effectiveSpeed();
     let n = 0;
     while (this.acc >= TICK && n < MAX_TICKS_PER_FRAME) {
       this.tick();
@@ -126,6 +129,20 @@ export class Network {
     if (n >= MAX_TICKS_PER_FRAME && this.acc > TICK) this.acc = 0;
     this.setAlpha(Math.min(1, this.acc / TICK));
     return n;
+  }
+
+  /** The site on screen is waiting for the player to decide something. */
+  get decisionOpen(): boolean {
+    return this.active.state.events.some((e) => !e.resolved);
+  }
+
+  /**
+   * Speed the clock really runs at: fast-forward (8×) eases to 2× while the
+   * site on screen waits for a decision, so there is time to read it, and
+   * picks up again once it is settled.
+   */
+  effectiveSpeed(): GameSpeed {
+    return this.speed === 8 && this.decisionOpen ? FAST_FORWARD_DECISION_SPEED : this.speed;
   }
 
   private setAlpha(a: number): void {
