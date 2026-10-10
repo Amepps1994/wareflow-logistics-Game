@@ -1,0 +1,32 @@
+# Windows desktop build: `npm run desktop:win` writes an installer and a
+# portable .exe to release/ (see "Desktop app" in the README). The game itself
+# is the Vite build in dist/; Vite has already bundled every dependency into
+# it, so no node_modules are packed.
+appId: io.github.amepps1994.wareflow
+productName: WareFlow
+directories:
+  output: release
+  buildResources: desktop
+files:
+  - dist/**/*
+  - desktop/main.mjs
+  - desktop/icon.png
+  - package.json
+  - "!node_modules/**/*"
+npmRebuild: false
+win:
+  icon: desktop/icon.ico
+  target:
+    - target: nsis
+      arch: x64
+    - target: portable
+      arch: x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: WareFlow
+  artifactName: WareFlow-Setup-${version}.exe
+portable:
+  artifactName: WareFlow-${version}-portable.exe

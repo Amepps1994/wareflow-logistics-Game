@@ -21,6 +21,9 @@ function ago(iso: string): string {
   return new Date(t).toLocaleDateString();
 }
 
+/** The Windows desktop app serves the game from wareflow://game/ (desktop/main.mjs). */
+const IN_DESKTOP_APP = typeof location !== 'undefined' && location.protocol === 'wareflow:';
+
 /** Main menu: Continue / New game / Reset save. The live world idles behind it. */
 export function TitleScreen() {
   // read again after the save is deleted or found unreadable
@@ -133,7 +136,7 @@ export function TitleScreen() {
               </Button>
             )
           ) : (
-            <span className={s.note}>{canStore ? 'Progress saves automatically in this browser.' : 'Saving is unavailable in this browser window.'}</span>
+            <span className={s.note}>{canStore ? `Progress saves automatically ${IN_DESKTOP_APP ? 'on this computer' : 'in this browser'}.` : 'Saving is unavailable in this browser window.'}</span>
           )}
         </footer>
       </div>
