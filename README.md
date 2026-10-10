@@ -117,8 +117,9 @@ The **Contracts** tab (handshake icon) is where the work comes from:
   little more pay. You can cancel a contract early for half a day's revenue
   (at least $1,000) and some reputation.
 
-Deliveries keep about twelve hours of each client's orders in stock, so the
-racks neither empty nor overflow as clients come and go. Unhappy clients and
+Deliveries keep about eight hours of each client's orders in stock (a client
+skips a delivery while it holds twice that, after you take on extra loads, say),
+so the racks neither empty nor overflow as clients come and go. Unhappy clients and
 waiting offers appear under Needs attention, and contract notifications open
 the tab.
 

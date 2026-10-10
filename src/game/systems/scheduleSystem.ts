@@ -9,7 +9,7 @@ import type { Contract, GameState, Priority, ShipmentLine, TruckKind } from '../
 import { CARRIERS, DESTINATIONS, DRIVERS, SUPPLIERS } from '../../data/carriers';
 import { product } from '../../data/products';
 import { ECONOMY } from '../config/balance';
-import { COVER_HOURS, RATE_MEAN, STANDARD, inboundPallets, outboundPallets, payForReputation, rateAt, tierDef } from '../config/contracts';
+import { COVER_HOURS, COVER_SKIP, RATE_MEAN, STANDARD, inboundPallets, outboundPallets, payForReputation, rateAt, tierDef } from '../config/contracts';
 import { demandWeight, effectiveFixtures, siteDef } from '../config/sites';
 import { TRUCK_SPECS } from '../config/vehicles';
 import { createPallet, createShipment, createTruck, randomPlate } from '../entities/factories';
@@ -102,7 +102,7 @@ export function scheduleSystem(ctx: SimContext): void {
   for (const c of Object.values(s.contracts.active)) {
     if (c.status !== 'active') continue;
     if (s.time >= c.nextInAt) {
-      if (busy < cap && scheduleInbound(ctx, { booking: contractBooking(c) })) busy++;
+      if (busy < cap && scheduleInbound(ctx, { booking: contractBooking(c), routine: true })) busy++;
       c.nextInAt = s.time + (busy < cap ? bookingInterval(s, c.terms.inPerDay) : simSecondsFromGameMinutes(10));
     }
     if (s.time >= c.nextOutAt) {
@@ -151,6 +151,8 @@ function splitLines(s: GameState, skus: string[], total: number): ShipmentLine[]
 
 export interface InboundOpts {
   booking?: Booking;
+  /** A client's routine delivery: skipped when its stock is already well above its target. */
+  routine?: boolean;
   surge?: boolean;
   sku?: string;
   pallets?: number;
@@ -181,6 +183,8 @@ export function scheduleInbound(ctx: SimContext, opts: InboundOpts = {}): string
   if (b.cover && opts.pallets === undefined) {
     // the client tops its stock up towards its target: bigger loads when low, smaller when it piles up
     const have = skus.reduce((a, k) => a + (inv[k]?.pallets ?? 0) + (inv[k]?.incoming ?? 0) / product(k).unitsPerPallet, 0);
+    // well stocked (extra loads taken on, orders running slow): no delivery this time
+    if (opts.routine && have >= b.cover.target * COVER_SKIP) return null;
     const factor = clamp(b.cover.balance * (2 - have / b.cover.target), 0.25, 1.5);
     total = Math.max(1, Math.round(total * factor));
   }

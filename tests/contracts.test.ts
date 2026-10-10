@@ -8,7 +8,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import type { ContractOffer, Shipment } from '../src/types/game';
-import { RENEWAL, SLA } from '../src/game/config/contracts';
+import { COVER_HOURS, COVER_SKIP, RENEWAL, SLA } from '../src/game/config/contracts';
+import { contractBooking, scheduleInbound } from '../src/game/systems/scheduleSystem';
 import { DAY_SIM_SECONDS, SAVE, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { cancelFee, makeOffer, onTimeShare, recordContractOutcome, workload } from '../src/game/systems/contractSystem';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
@@ -240,4 +241,15 @@ test('time left reads in days and hours from two days up', () => {
   assert.equal(remaining(hours(3.5)), '3 h 30 min');
   assert.equal(remaining(hours(50)), '2 d 2 h');
   assert.equal(remaining(hours(72) - min(0.4)), '3 d');
+});
+
+test('a client holding plenty of stock skips its routine delivery (extra loads do not overfill the racks)', () => {
+  const h = harness();
+  quiet(h.s);
+  const c = Object.values(h.s.contracts.active)[0]!;
+  const b = contractBooking(c);
+  b.cover = { ...b.cover!, target: 0.5 }; // what it holds is far above this target
+  assert.equal(scheduleInbound(h.ctx(), { booking: b, routine: true }), null, 'routine delivery skipped');
+  assert.ok(scheduleInbound(h.ctx(), { booking: b }), 'a booking that is not routine still comes');
+  assert.ok(COVER_SKIP >= 1.5 && COVER_HOURS > 0);
 });

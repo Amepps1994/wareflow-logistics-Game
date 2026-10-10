@@ -23,10 +23,13 @@ export function outboundPallets(t: { pallets: [number, number] }): number {
 
 /**
  * Stock each client keeps on site: this many hours of its orders. Deliveries
- * grow when its stock runs below that and shrink when it piles up, so the
- * racks neither empty nor fill over the days.
+ * grow when its stock runs below that and shrink when it piles up (and are
+ * skipped above COVER_SKIP times it), so the racks neither empty nor fill.
  */
-export const COVER_HOURS = 12;
+export const COVER_HOURS = 8;
+
+/** A client skips a routine delivery while it holds this many times its target (after extra loads were taken on, say). */
+export const COVER_SKIP = 2;
 
 export interface TierDef {
   tier: number;
