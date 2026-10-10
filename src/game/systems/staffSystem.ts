@@ -15,16 +15,42 @@
  * leave when relieved, and anyone without relief goes home once the work in
  * hand is done. Wages are paid by the game hour for everyone on site.
  *
+ * Everyone has a trait (a personal strength, picked like their name) and
+ * grows from rookie to skilled to expert with hours at their post, or by
+ * training: their own work gets faster and their pay rises. The forklift
+ * system asks here how fast the operator aboard drives and handles pallets
+ * and how quickly the checker at a door speeds pallets through; the gate's
+ * check-in time follows its clerks.
+ *
  * Runs after the forklift system; walkers give way to moving forklifts.
  */
 import type { Forklift, GameState, ShiftId, StaffMember, StaffPost, StaffRole, StaffRoster, Staffing, Vec2 } from '../../types/game';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
-import { ROLES, SHIFT_BY_ID, SHIFT_IDS, STAFF, nextShiftChange, shiftAt, shiftStartedAt, wageRate } from '../config/staff';
+import {
+  ROLES,
+  ROLE_LABEL,
+  SHIFT_BY_ID,
+  SHIFT_IDS,
+  SKILL,
+  STAFF,
+  TRAINING_CENTRE,
+  TRAIT_BY_ID,
+  memberWage,
+  nextShiftChange,
+  shiftAt,
+  shiftStartedAt,
+  skillLabel,
+  skillLevel,
+  traitFor,
+  wageRate,
+  type SkillLevel,
+  type TraitDef,
+} from '../config/staff';
 import { staffName } from '../../data/people';
 import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, parkSide, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
 import { BUILDING, type SiteLayout } from '../layout/siteLayout';
 import type { SimContext } from '../simulation/context';
-import { addLedger } from '../simulation/helpers';
+import { addLedger, notify } from '../simulation/helpers';
 import { approachAngle, dist } from '../../utils/math';
 import { dayOf } from '../../utils/format';
 
@@ -53,9 +79,17 @@ export function wanted(s: GameState, shift: ShiftId, role: StaffRole): number {
   return s.staffing.roster.counts[shift][role];
 }
 
-/** Wages per game hour for a full shift crew as rostered (premium included). */
+/** Wages per game hour for a full shift crew as rostered (premium and skill included; anyone still to be hired as a rookie). */
 export function shiftWagePerHour(s: GameState, shift: ShiftId): number {
-  return ROLES.reduce((sum, r) => sum + wanted(s, shift, r) * wageRate(r, shift), 0);
+  let sum = 0;
+  for (const r of ROLES) {
+    const want = wanted(s, shift, r);
+    const crew = members(s)
+      .filter((m) => m.shift === shift && m.role === r && !m.dismissed)
+      .slice(0, want);
+    sum += crew.reduce((a, m) => a + memberWage(m), 0) + Math.max(0, want - crew.length) * wageRate(r, shift);
+  }
+  return sum;
 }
 
 /** The payroll as a list, kept until someone is hired or removed (several queries a tick read it). */
@@ -82,6 +116,7 @@ export const onSite = (m: StaffMember) => m.status !== 'offsite';
 function hire(s: GameState, role: StaffRole, shift: ShiftId, name?: string): StaffMember {
   const n = ++s.staffing.seq;
   const id = `ST-${String(n).padStart(3, '0')}`;
+  const trait = traitFor(s.seed, n, role, shift);
   const m: StaffMember = {
     id,
     name: name ?? staffName(s.seed, n),
@@ -104,6 +139,8 @@ function hire(s: GameState, role: StaffRole, shift: ShiftId, name?: string): Sta
     blockedFor: 0,
     onSiteSince: NOT_ON_SITE,
     dismissed: false,
+    trait,
+    xp: Math.max(TRAIT_BY_ID[trait].startXp ?? 0, (s.upgrades.trainingCentre ?? 0) >= 2 ? TRAINING_CENTRE.hireXp : 0),
   };
   s.staff[id] = m;
   payrollChanged(s);
@@ -117,16 +154,18 @@ export function syncRoster(s: GameState): void {
       const want = wanted(s, shift, role);
       const list = members(s).filter((m) => m.shift === shift && m.role === role && !m.dismissed);
       if (list.length < want) {
-        // bring back someone who was let go but has not left yet, then hire
-        const back = members(s).filter((m) => m.shift === shift && m.role === role && m.dismissed && onSite(m));
+        // bring back someone who was let go but has not left yet (the most experienced first), then hire
+        const back = members(s)
+          .filter((m) => m.shift === shift && m.role === role && m.dismissed && onSite(m))
+          .sort((a, b) => b.xp - a.xp);
         for (const m of back.slice(0, want - list.length)) {
           m.dismissed = false;
           list.push(m);
         }
         for (let k = list.length; k < want; k++) hire(s, role, shift);
       } else if (list.length > want) {
-        // let go of people at home first, then the newest on site
-        const order = [...list].sort((a, b) => Number(onSite(a)) - Number(onSite(b)) || b.id.localeCompare(a.id));
+        // keep the most skilled: let go of the least skilled, those at home before those on site, the newest first
+        const order = [...list].sort((a, b) => skillLevel(a.xp) - skillLevel(b.xp) || Number(onSite(a)) - Number(onSite(b)) || b.id.localeCompare(a.id));
         for (const m of order.slice(0, list.length - want)) {
           if (!onSite(m)) {
             delete s.staff[m.id];
@@ -187,11 +226,109 @@ export function clerksAtGate(s: GameState): number {
   return n;
 }
 
-/** Gate check-in/out time multiplier from the clerks on duty. */
+/** Gate check-in/out time multiplier from the clerks on duty (how many, and how quick they are). */
 export function gateFactor(s: GameState): number {
   if (!s.staff) return 1;
-  const n = clerksAtGate(s);
-  return n === 0 ? STAFF.gateNoClerk : n === 1 ? STAFF.gateOneClerk : STAFF.gateTwoClerks;
+  let n = 0;
+  let speed = 0;
+  for (const m of members(s)) {
+    if (m.role !== 'clerk' || m.status !== 'working' || m.post?.kind !== 'gate') continue;
+    n++;
+    speed += paceOf(m) * (traitOf(m).gate ?? 1);
+  }
+  if (n === 0) return STAFF.gateNoClerk;
+  return (n === 1 ? STAFF.gateOneClerk : STAFF.gateTwoClerks) / (speed / n);
+}
+
+// ---------------------------------------------------------------------------
+// Skills and traits
+// ---------------------------------------------------------------------------
+
+const NO_TRAIT: Omit<TraitDef, 'id'> = { label: '', text: '', roles: [], weight: 0 };
+
+export function traitOf(m: StaffMember): Omit<TraitDef, 'id'> {
+  return TRAIT_BY_ID[m.trait] ?? NO_TRAIT;
+}
+
+/** How much faster than a rookie someone does all their work (level and trait). */
+export function paceOf(m: StaffMember): number {
+  return SKILL.pace[skillLevel(m.xp) - 1]! * (traitOf(m).pace ?? 1);
+}
+
+export interface OperatorPace {
+  /** Driving speed and fork-work speed multipliers (above 1 is faster). */
+  drive: number;
+  handling: number;
+  /** Battery drain multiplier. */
+  drain: number;
+}
+
+const ROOKIE_PACE: OperatorPace = { drive: 1, handling: 1, drain: 1 };
+
+/** How the operator aboard a forklift drives it (a rookie with no driving trait: the forklift as specified). */
+export function operatorPace(s: GameState, f: Forklift): OperatorPace {
+  const d = driverOf(s, f);
+  if (!d) return ROOKIE_PACE;
+  const t = traitOf(d);
+  const p = paceOf(d);
+  return { drive: p * (t.drive ?? 1), handling: p * (t.handling ?? 1), drain: t.drain ?? 1 };
+}
+
+/** How much faster pallets change hands at a truck door thanks to the dock checker there (1 without one). */
+export function doorPace(s: GameState, dockId: string): number {
+  const c = checkerAt(s, dockId);
+  return c ? paceOf(c) * (traitOf(c).door ?? 1) : 1;
+}
+
+/** Experience gained per hour at the post (trait and training centre). */
+export function learnRate(s: GameState, m: StaffMember): number {
+  return (traitOf(m).learn ?? 1) * ((s.upgrades.trainingCentre ?? 0) >= 1 ? TRAINING_CENTRE.learnRate : 1);
+}
+
+/** What training this person up one level costs, or null when they are an expert already. */
+export function trainingCost(s: GameState, m: StaffMember): number | null {
+  const level = skillLevel(m.xp);
+  if (level >= 3) return null;
+  const base = SKILL.trainCost[level]!;
+  return Math.round(base * ((s.upgrades.trainingCentre ?? 0) >= 1 ? TRAINING_CENTRE.costFactor : 1));
+}
+
+/** Train someone up to the next level (the caller pays). Returns the new level. */
+export function trainUp(m: StaffMember): SkillLevel {
+  const next = Math.min(3, skillLevel(m.xp) + 1) as SkillLevel;
+  m.xp = Math.max(m.xp, SKILL.xpFor[next - 1]!);
+  return next;
+}
+
+/** Fill in traits and experience for staff from a save made before they existed. */
+export function ensureSkills(s: GameState): void {
+  for (const m of members(s)) {
+    if (!TRAIT_BY_ID[m.trait]) m.trait = traitFor(s.seed, Number(m.id.slice(3)) || 0, m.role, m.shift);
+    if (typeof m.xp !== 'number' || !Number.isFinite(m.xp)) m.xp = TRAIT_BY_ID[m.trait].startXp ?? 0;
+  }
+}
+
+/** Doing the job at their post: driving, at a dock door, at the gate. */
+function onTheJob(m: StaffMember): boolean {
+  return (m.status === 'working' || m.status === 'handover') && !!m.post && m.post.kind !== 'break';
+}
+
+function gainExperience(ctx: SimContext, m: StaffMember): void {
+  if (!onTheJob(m)) return;
+  const { s, dt } = ctx;
+  const before = skillLevel(m.xp);
+  m.xp += (dt / GAME_HOUR) * learnRate(s, m);
+  const after = skillLevel(m.xp);
+  if (after > before) levelledUp(ctx, m, after, 'experience');
+}
+
+/** A member of staff reached a new level, on the job or by training. */
+export function levelledUp(ctx: SimContext, m: StaffMember, level: SkillLevel, how: 'experience' | 'training'): void {
+  const faster = Math.round((SKILL.pace[level - 1]! - 1) * 100);
+  const rise = SKILL.payRise[level - 1]!;
+  const title = `${m.name} is now ${skillLabel(level)}`;
+  const body = `${how === 'experience' ? 'Experience on the job' : 'Training'}: works ${faster}% faster than a rookie ${ROLE_LABEL[m.role].toLowerCase()}, paid $${rise}/h more.`;
+  notify(ctx, 'success', title, body, { kind: 'staff', id: m.id }, how === 'experience');
 }
 
 // ---------------------------------------------------------------------------
@@ -583,7 +720,7 @@ function walk(ctx: SimContext, m: StaffMember): boolean {
   else m.blockedFor = 0;
   m.yieldTo = null;
   m.heading = approachAngle(m.heading, Math.atan2(dz, dx), STAFF.turnRate * dt);
-  m.speed = Math.min(STAFF.walkSpeed, m.speed + 3 * dt);
+  m.speed = Math.min(STAFF.walkSpeed * (traitOf(m).walk ?? 1), m.speed + 3 * dt);
   const step = Math.min(m.speed * dt, d);
   m.x += (dx / d) * step;
   m.z += (dz / d) * step;
@@ -747,7 +884,7 @@ function payWages(ctx: SimContext): void {
     st.wagesToday = 0;
   }
   let rate = 0;
-  for (const m of members(s)) if (m.status !== 'offsite') rate += wageRate(m.role, m.shift);
+  for (const m of members(s)) if (m.status !== 'offsite') rate += memberWage(m);
   const amount = (rate / GAME_HOUR) * dt;
   st.wageAccumulator += amount;
   st.wagesToday += amount;
@@ -780,7 +917,10 @@ export function staffSystem(ctx: SimContext): void {
     assignPosts(ctx, cur);
     releaseOutgoing(ctx, cur);
   }
-  for (const m of members(s)) step(ctx, m, cur);
+  for (const m of members(s)) {
+    step(ctx, m, cur);
+    gainExperience(ctx, m);
+  }
   payWages(ctx);
   // keep each forklift's operator name in step with who is aboard
   if (s.tick % 30 === 0) {

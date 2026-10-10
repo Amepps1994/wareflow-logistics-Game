@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet, type Harness } from './harness';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
-import { STAFF, nextShiftChange, shiftAt, wageRate } from '../src/game/config/staff';
+import { STAFF, memberWage, nextShiftChange, shiftAt, wageRate } from '../src/game/config/staff';
 import { canWork, checkerAt, clerksAtGate, crewed, driverOf, gateFactor, members, shiftWagePerHour } from '../src/game/systems/staffSystem';
 import { makeSaveFile, restoreSave, DEFAULT_SETTINGS } from '../src/game/save/saveSystem';
 import { Network } from '../src/game/simulation/Network';
@@ -109,15 +109,25 @@ test('without a dock checker each pallet at the door takes about 50 game seconds
   assert.ok(without - withChecker > pallets * STAFF.paperworkSeconds * 0.6, `unloading took ${without.toFixed(0)}s without a checker, ${withChecker.toFixed(0)}s with one`);
 });
 
+/** Make everyone a rookie with a trait that does not change the pace of their work. */
+function rookies(s: GameState): void {
+  for (const m of members(s)) {
+    m.trait = 'quickLearner';
+    m.xp = 0;
+  }
+}
+
 test('gate clerks set the check-in speed: kiosk, one clerk, fast lane', () => {
   const h = harness();
   const s = h.s;
+  rookies(s);
   assert.equal(gateFactor(s), 1);
   h.cmd.setStaffCount('day', 'clerk', 0);
   h.run(1);
   assert.equal(clerksAtGate(s), 0);
   assert.equal(gateFactor(s), STAFF.gateNoClerk);
   h.cmd.setStaffCount('day', 'clerk', 2);
+  rookies(s);
   assert.ok(h.run(240, () => clerksAtGate(s) === 2), 'two clerks walked in to the gate');
   assert.equal(gateFactor(s), STAFF.gateTwoClerks);
 });
@@ -158,7 +168,7 @@ test('wages are paid by the hour for the people on site', () => {
   const before = s.staffing.wagesToday;
   h.run(HOUR);
   const paid = s.staffing.wagesToday - before;
-  const expected = onSite(s).reduce((a, m) => a + wageRate(m.role, m.shift), 0);
+  const expected = onSite(s).reduce((a, m) => a + memberWage(m), 0);
   assert.ok(Math.abs(paid - expected) < 1, `paid $${paid.toFixed(2)}, expected $${expected}`);
   assert.equal(expected, shiftWagePerHour(s, 'day'), 'only the day crew is paid at 09:00');
   assert.ok(s.economy.ledger.some((e) => e.label === 'Wages'));

@@ -1,11 +1,14 @@
+import { useState, type MouseEvent } from 'react';
 import { useSim, deepEqual } from '../../../hooks/useSim';
 import { runCommand } from '../../../stores/gameStore';
-import { staffView, type StaffRow } from '../../../game/ui-model/staff';
-import { ROLE_SHORT, STAFF, VEST_COLOR } from '../../../game/config/staff';
+import { useUiStore } from '../../../stores/uiStore';
+import { staffView, type StaffRow, type TrainRow, type TrainingCrew } from '../../../game/ui-model/staff';
+import { ROLE_LABEL, ROLE_SHORT, SKILL, STAFF, VEST_COLOR } from '../../../game/config/staff';
 import type { ShiftId, StaffRole } from '../../../types/game';
 import { fmtMoney } from '../../../utils/format';
-import { Chip, IconTile, Section, Toggle, cx } from '../../ui/primitives';
-import { IconMinus, IconMoon, IconPlus, IconSun, IconSunset } from '../../ui/icons';
+import { Button, Chip, IconTile, Progress, Section, Segmented, Toggle, cx } from '../../ui/primitives';
+import { IconGraduationCap, IconMinus, IconMoon, IconPlus, IconSun, IconSunset } from '../../ui/icons';
+import { audio } from '../../../game/audio/audioService';
 import { selectAndFocus } from '../actions';
 import { Note, panelStyles as ps } from './common';
 import st from './StaffPanel.module.css';
@@ -104,24 +107,126 @@ export function StaffPanel() {
           ))}
         </div>
         <p className={ps.hint}>
-          Hourly pay: operator ${STAFF.wagePerHour.operator}, dock checker ${STAFF.wagePerHour.checker}, gate clerk ${STAFF.wagePerHour.clerk}. No clerk: a slow
-          self-service kiosk; two: a fast lane.
+          Hourly pay for a rookie: operator ${STAFF.wagePerHour.operator}, dock checker ${STAFF.wagePerHour.checker}, gate clerk ${STAFF.wagePerHour.clerk}{' '}
+          (skilled staff ${SKILL.payRise[1]} more, experts ${SKILL.payRise[2]}). No clerk: a slow self-service kiosk; two: a fast lane.
         </p>
       </Section>
+
+      <TrainingSection key={v.shift} crews={v.training} current={v.shift} cash={v.cash} centre={v.trainingCentre} />
     </div>
+  );
+}
+
+/** Skill level as three pips: one for a rookie, two skilled, three expert. */
+export function SkillPips({ level, label }: { level: number; label: string }) {
+  return (
+    <span className={st.pips} title={label} role="img" aria-label={label}>
+      {[1, 2, 3].map((i) => (
+        <span key={i} className={cx(st.pip, i <= level && st[`pip${level}`])} />
+      ))}
+    </span>
   );
 }
 
 function PersonRow({ r }: { r: StaffRow }) {
   return (
-    <button type="button" className={ps.row} style={{ gridTemplateColumns: 'auto minmax(0, 1fr) auto' }} onClick={() => selectAndFocus({ kind: 'staff', id: r.id })}>
+    <button
+      type="button"
+      className={ps.row}
+      style={{ gridTemplateColumns: 'auto minmax(0, 1fr) auto' }}
+      title={`${r.levelLabel} · ${r.trait}: ${r.traitText}`}
+      onClick={() => selectAndFocus({ kind: 'staff', id: r.id })}
+    >
       <i className={st.vestDot} style={{ background: r.vest }} aria-hidden />
       <span className={ps.rowName}>
-        {r.name}
+        <span className={st.nameLine}>
+          <span className={st.name}>{r.name}</span>
+          <SkillPips level={r.level} label={r.levelLabel} />
+          <span className={st.trait}>{r.trait}</span>
+        </span>
         <span className={ps.rowSub}>{r.activity}</span>
       </span>
       <Chip tone={r.tone}>{r.status}</Chip>
     </button>
+  );
+}
+
+/** Run a training command and show its result by the pointer. */
+function train(e: MouseEvent, run: () => { ok: boolean; message: string }) {
+  const r = run();
+  useUiStore.getState().showPing(e.clientX, e.clientY, r.message, r.ok);
+  if (!r.ok) audio.play('warning');
+}
+
+/** Each shift's crew with their level, trait and experience, and training to the next level. */
+function TrainingSection({ crews, current, cash, centre }: { crews: TrainingCrew[]; current: ShiftId; cash: number; centre: number }) {
+  const [shift, setShift] = useState<ShiftId>(current);
+  const crew = crews.find((c) => c.shift === shift) ?? crews[0]!;
+  const affordable = cash >= crew.total;
+  const discount = centre >= 1 ? ' (a quarter off with the training centre)' : '';
+  return (
+    <Section title="Skills and training" aside={`${crew.skilled} skilled · ${crew.experts} expert`}>
+      <Segmented value={shift} options={crews.map((c) => ({ value: c.shift, label: c.label }))} onChange={setShift} label="Crew to show" size="sm" />
+      <div className={cx(ps.list, st.trainList)}>
+        {crew.rows.map((r) => (
+          <TrainRowView key={r.id} r={r} cash={cash} />
+        ))}
+      </div>
+      {crew.trainable ? (
+        <Button
+          block
+          size="sm"
+          icon={IconGraduationCap}
+          variant={affordable ? 'secondary' : 'ghost'}
+          disabled={!affordable}
+          title={affordable ? undefined : `Need ${fmtMoney(crew.total - cash)} more`}
+          onClick={(e) => train(e, () => runCommand('trainShift', shift))}
+          className={st.trainAll}
+        >
+          {`Train the ${crew.label.toLowerCase()} shift up a level · ${fmtMoney(crew.total)}`}
+        </Button>
+      ) : null}
+      <p className={ps.hint}>
+        Everyone has a trait of their own and learns on the job: Skilled after {SKILL.xpFor[1]} hours at their post, Expert after {SKILL.xpFor[2]}. Each level works{' '}
+        {Math.round((SKILL.pace[1]! - 1) * 100)}% faster than a rookie and is paid ${SKILL.payRise[1]}/h more. Training moves someone up a level at once: {fmtMoney(SKILL.trainCost[1]!)}{' '}
+        to Skilled, {fmtMoney(SKILL.trainCost[2]!)} to Expert{discount}.{centre < 1 ? ' The training centre (Upgrades) speeds up learning.' : ''} Cutting a shift keeps its most skilled people.
+      </p>
+    </Section>
+  );
+}
+
+function TrainRowView({ r, cash }: { r: TrainRow; cash: number }) {
+  const affordable = r.cost !== null && cash >= r.cost;
+  return (
+    <div className={cx(ps.row, st.trainRow)} title={`${r.trait}: ${r.traitText}`}>
+      <i className={st.vestDot} style={{ background: r.vest }} aria-hidden />
+      <span className={ps.rowName}>
+        <button type="button" className={st.nameButton} onClick={() => selectAndFocus({ kind: 'staff', id: r.id })} aria-label={`${r.name}, ${ROLE_LABEL[r.role].toLowerCase()}`}>
+          <span className={st.nameLine}>
+            <span className={st.name}>{r.name}</span>
+            <SkillPips level={r.level} label={r.levelLabel} />
+            <span className={st.trait}>{r.trait}</span>
+          </span>
+        </button>
+        <span className={st.xpLine}>
+          <Progress value={r.progress} size="sm" tone={r.level === 3 ? 'good' : 'info'} label={r.progressText} />
+          <span>{r.progressText}</span>
+        </span>
+      </span>
+      {r.cost !== null ? (
+        <Button
+          size="sm"
+          variant={affordable ? 'secondary' : 'ghost'}
+          disabled={!affordable}
+          title={affordable ? `Train ${r.name.split(' ')[0]} up a level` : `Need ${fmtMoney(r.cost - cash)} more`}
+          onClick={(e) => train(e, () => runCommand('trainStaff', r.id))}
+        >
+          {fmtMoney(r.cost)}
+        </Button>
+      ) : (
+        <Chip tone="good">Expert</Chip>
+      )}
+    </div>
   );
 }
 
