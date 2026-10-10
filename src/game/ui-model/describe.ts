@@ -63,6 +63,7 @@ export const FORKLIFT_STATUS_LABEL: Record<ForkliftStatus, string> = {
   carrying: 'Carrying',
   droppingOff: 'Dropping off',
   charging: 'Charging',
+  queued: 'Waiting for lane',
   blocked: 'Blocked',
   broken: 'Broken down',
 };
@@ -74,9 +75,15 @@ export const FORKLIFT_STATUS_TONE: Record<ForkliftStatus, Tone> = {
   carrying: 'good',
   droppingOff: 'good',
   charging: 'warn',
+  queued: 'info',
   blocked: 'warn',
   broken: 'bad',
 };
+
+/** Held up long enough to flag on the map: a few seconds stuck in traffic, or a long wait for a lane. */
+export function forkliftHeldUp(f: Forklift): boolean {
+  return (f.status === 'blocked' && f.blockedFor > 6) || (f.status === 'queued' && f.blockedFor > 45);
+}
 
 export const TRACTOR_STATUS_LABEL: Record<TractorStatus, string> = {
   parked: 'In its bay',

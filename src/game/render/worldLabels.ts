@@ -21,6 +21,7 @@ import {
   TRUCK_STATUS_LABEL,
   TRUCK_STATUS_TONE,
   entityWorldPos,
+  forkliftHeldUp,
   truckCargoText,
   type Tone,
 } from '../ui-model/describe';
@@ -161,7 +162,7 @@ export function worldLabelSpecs(s: GameState, L: SiteLayout, view: LabelView): L
   if (yt && (mode === 'all' || yt.status === 'assisting')) push(labelFor(s, L, { kind: 'tractor', id: yt.id }, toneOf(TRACTOR_STATUS_TONE[yt.status]), view, true));
   if (view.interior) {
     for (const f of Object.values(s.forklifts)) {
-      const show = mode === 'all' || f.status === 'broken' || (f.status === 'blocked' && f.blockedFor > 6);
+      const show = mode === 'all' || f.status === 'broken' || forkliftHeldUp(f);
       if (show) push(labelFor(s, L, { kind: 'forklift', id: f.id }, toneOf(FORKLIFT_STATUS_TONE[f.status]), view, true));
     }
   }

@@ -12,7 +12,7 @@ import { adjustReputation, computeInventory, notify, spend } from '../simulation
 import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
 import { fmtDuration, simSecondsFromGameMinutes, clockString } from '../../utils/format';
 import { bookingForSku, scheduleOutbound } from './scheduleSystem';
-import { leaveCharger } from './taskSystem';
+import { dropLocks, leaveCharger } from './taskSystem';
 
 const opt = (id: string, label: string, tone: EventOption['tone'], hint: string): EventOption => ({ id, label, tone, hint });
 
@@ -129,12 +129,8 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
         }
         f.taskId = null;
       }
-      for (const z of f.locks) if (s.locks[z] === f.id) delete s.locks[z];
-      f.locks = [];
-      if (f.waitingFor) {
-        s.lockQueue[f.waitingFor] = (s.lockQueue[f.waitingFor] ?? []).filter((x) => x !== f.id);
-        f.waitingFor = null;
-      }
+      // a breakdown inside a lane keeps that lane shut until it is repaired and drives out
+      dropLocks(ctx, f);
       f.steps = [];
       f.stepIndex = 0;
       f.stepProgress = 0;

@@ -97,7 +97,7 @@ export function ForkliftPanel({ id }: { id: string }) {
 
       {v.broken ? <Note tone="bad">Broken down. A technician is on the way; back in service at {v.broken}.</Note> : null}
       {!v.driverId ? <Note tone="warn">Nobody is aboard, so it stays parked. Add an operator for this shift in the Staff tab.</Note> : null}
-      {v.blocked > 4 ? <Note tone="warn">Blocked by traffic for {v.blocked}s. It will reroute or wait for the lane to clear.</Note> : null}
+      {v.blocked > 4 ? <Note tone="warn">Held up by traffic for {v.blocked}s. It drives on once the way ahead clears.</Note> : null}
       {v.holding ? <Note>Holding a pallet for your orders: right-click an empty rack slot to store it, or a dock to deliver it.</Note> : null}
 
       {v.taskType ? (

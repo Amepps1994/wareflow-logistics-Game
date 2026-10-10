@@ -11,6 +11,7 @@ import { dockLeadZ, reverseIntoDock } from '../layout/truckRoutes';
 import { palletWorldPos, specOf } from '../simulation/helpers';
 import { isSet } from '../../utils/format';
 import { sampleAt } from '../../utils/math';
+import { forkliftHeldUp } from '../ui-model/describe';
 import { footprintOf } from './footprints';
 import type { Footprint, MarkerLayer, PinSpec } from './layers/markers';
 
@@ -119,7 +120,7 @@ export function alertPins(s: GameState, L: SiteLayout, interior: boolean, alpha:
   }
   for (const f of Object.values(s.forklifts)) {
     if (f.status === 'broken') pins.push({ x: f.x, y: FLOOR_Y + 3, z: f.z, color: 'red' });
-    else if (interior && f.status === 'blocked' && f.blockedFor > 6) pins.push({ x: f.x, y: FLOOR_Y + 3, z: f.z, color: 'amber' });
+    else if (interior && forkliftHeldUp(f)) pins.push({ x: f.x, y: FLOOR_Y + 3, z: f.z, color: 'amber' });
   }
   if (interior) {
     for (const p of Object.values(s.pallets)) {

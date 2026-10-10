@@ -2,7 +2,7 @@
  * ForkliftSystem — executes compiled steps, moves forklifts, handles zone
  * locks, battery drain/charging, pallet transfers and idle behaviour.
  */
-import type { Forklift, ForkliftStatus, ForkliftStep, Task } from '../../types/game';
+import type { Forklift, ForkliftStatus, ForkliftStep, GameState, Task, Vec2 } from '../../types/game';
 import { ECONOMY, FORKLIFT, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import { product } from '../../data/products';
 import { INTERIOR } from '../layout/siteLayout';
@@ -11,7 +11,7 @@ import { forkliftBaseSpeed } from '../simulation/context';
 import { findStageSlot, notify, palletWorldPos } from '../simulation/helpers';
 import { chooseStorageSlot, recordDemand } from './slottingSystem';
 import { angleDiff, approachAngle, clamp } from '../../utils/math';
-import { cancelTask, chargeSteps, compileDropSteps, forkliftAvailable, leaveCharger, parkSteps } from './taskSystem';
+import { LOOK_AHEAD, canWaitHere, cancelTask, chargeSteps, compileDropSteps, dropLocks, forkliftAvailable, giveWaySteps, leaveCharger, leaveQueue, parkSteps, queueSpotSteps } from './taskSystem';
 import { canWork, checkerAt, crewed, doorPace, operatorPace } from './staffSystem';
 import { STAFF } from '../config/staff';
 
@@ -49,6 +49,10 @@ export function forkliftSystem(ctx: SimContext): void {
 }
 
 function execute(ctx: SimContext, f: Forklift, all: Forklift[]): void {
+  // a queue place is kept only while the forklift is actually at that lane's acquire step
+  const now = f.steps[f.stepIndex];
+  if (f.waitingFor && !(now?.op === 'acquire' && now.zone === f.waitingFor)) leaveQueue(ctx.s, f);
+  if (now?.op !== 'drive') f.blockedBy = null;
   // nobody aboard: it only finishes charging
   if (!crewed(ctx.s, f) && f.steps[f.stepIndex]?.op !== 'charge') {
     f.speed = 0;
@@ -126,22 +130,37 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
       return Math.abs(step.height - f.fork) < 0.004 ? 'doneYield' : 'wait';
     }
     case 'acquire': {
-      const q = (s.lockQueue[step.zone] ??= []);
-      if (!q.includes(f.id)) q.push(f.id);
-      const holder = s.locks[step.zone];
-      if ((!holder || holder === f.id) && q[0] === f.id) {
-        s.locks[step.zone] = f.id;
-        q.shift();
-        if (!f.locks.includes(step.zone)) f.locks.push(step.zone);
+      const zone = step.zone;
+      if (tryLock(s, f, zone)) {
         f.waitingFor = null;
         f.blockedFor = 0;
         return 'done';
       }
-      // stale holder (e.g. forklift removed) — reclaim
-      if (holder && !s.forklifts[holder]) delete s.locks[step.zone];
-      f.waitingFor = step.zone;
+      // not a place to stand and wait (in a lane mouth, or on the way out of the lane it waits for): move up first
+      if (!f.waitingFor && !canWaitHere(ctx, f, f.stepIndex)) {
+        const steps = queueSpotSteps(ctx, f, f.stepIndex);
+        if (steps) {
+          s.lockQueue[zone] = (s.lockQueue[zone] ?? []).filter((id) => id !== f.id);
+          f.steps = steps;
+          f.stepIndex = 0;
+          f.stepProgress = 0;
+          return 'wait';
+        }
+      }
+      f.waitingFor = zone;
       f.speed = 0;
       f.blockedFor += dt;
+      // waiting inside another lane: back out to the cross aisle rather than keep a lane shut
+      if (f.locks.length && (waitsOnItself(s, f, zone) || (f.blockedFor > FORKLIFT.giveWayAfter && othersWaitFor(s, f)))) {
+        const steps = giveWaySteps(ctx, f, f.stepIndex);
+        if (steps) {
+          leaveQueue(s, f);
+          f.steps = steps;
+          f.stepIndex = 0;
+          f.stepProgress = 0;
+          f.blockedFor = 0;
+        }
+      }
       return 'wait';
     }
     case 'release': {
@@ -261,21 +280,36 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
   let vmax = forkliftBaseSpeed(!!f.carried) * mods.forkliftSpeed * pace * (f.battery < FORKLIFT.criticalBattery ? FORKLIFT.limpFactor : 1);
   vmax *= 1 - Math.min(0.6, Math.abs(diff) * 0.7);
   // slow before a sharp corner at the next waypoint, and at the end of the path
-  const next = path[i + 1];
+  // (unless the route carries straight on: past a lane it hands on, or into one that is free)
+  const next = path[i + 1] ?? (i === path.length - 1 ? carriesOn(ctx, f, d) : null);
   if (next) {
     const turn = Math.abs(angleDiff(desired, Math.atan2(next.z - target.z, next.x - target.x)));
     if (turn > 0.5) vmax = Math.min(vmax, (1.1 + d * 1.2) * pace);
   } else vmax = Math.min(vmax, (Math.sqrt(2 * 2.4 * d) + 0.25) * pace);
-  if (s.time >= f.ghostUntil && blockedByTraffic(f, all)) {
-    f.speed = 0;
-    f.blockedFor += dt;
-    if (f.blockedFor > FORKLIFT.ghostAfter) {
-      f.ghostUntil = s.time + 2.2;
-      f.blockedFor = 0;
+  const o = s.time >= f.ghostUntil ? trafficAhead(f, lookAhead(s, f, path, i), all) : null;
+  if (o) {
+    // following a forklift that is driving away: keep its pace instead of stopping
+    const driving = o.steps[o.stepIndex]?.op === 'drive' && o.speed > 0.05;
+    const away = driving ? o.speed * Math.cos(angleDiff(f.heading, o.heading)) : 0;
+    if (away > 0.3) vmax = Math.min(vmax, away);
+    else {
+      f.speed = 0;
+      f.blockedFor += dt;
+      f.blockedBy = o.id;
+      const why = holdUp(s, f, o);
+      // Deadlock breaker of last resort: pass through only when the way will not clear by
+      // itself. A queue for the same lane, or a line behind someone still on the move, will.
+      if (f.blockedFor > FORKLIFT.ghostAfter) {
+        if (why === 'deadlock' || why === 'stuck' || f.blockedFor > FORKLIFT.ghostAfter * 10) {
+          f.ghostUntil = s.time + 2.2;
+          f.blockedFor = 0;
+        }
+      }
+      return 'wait';
     }
-    return 'wait';
   }
   f.blockedFor = 0;
+  f.blockedBy = null;
   f.speed = f.speed < vmax ? Math.min(vmax, f.speed + 3.2 * dt) : Math.max(vmax, f.speed - 6 * dt);
   const step = Math.min(f.speed * dt, d);
   f.x += (dx / d) * step;
@@ -289,21 +323,165 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
   return 'wait';
 }
 
-/** Another forklift directly ahead in our lane? */
-function blockedByTraffic(f: Forklift, all: Forklift[]): boolean {
-  const hx = Math.cos(f.heading);
-  const hz = Math.sin(f.heading);
+/**
+ * The stretch of route in front of the forklift, about LOOK_AHEAD long:
+ * round the next corner and on into the next drive when the route carries on
+ * through a lane it hands on or already holds.
+ */
+function lookAhead(s: GameState, f: Forklift, path: Vec2[], i: number): Vec2[] {
+  const out: Vec2[] = [{ x: f.x, z: f.z }];
+  let len = 0;
+  const add = (pts: Vec2[]) => {
+    for (const p of pts) {
+      const last = out[out.length - 1]!;
+      len += Math.hypot(p.x - last.x, p.z - last.z);
+      out.push(p);
+      if (len >= LOOK_AHEAD) return true;
+    }
+    return false;
+  };
+  if (add(path.slice(i))) return out;
+  for (let k = f.stepIndex + 1; k < f.steps.length; k++) {
+    const st = f.steps[k]!;
+    if (st.op === 'release' || (st.op === 'acquire' && s.locks[st.zone] === f.id)) continue;
+    if (st.op !== 'drive' || add(st.path)) break;
+  }
+  return out;
+}
+
+/** The nearest forklift standing on (or driving along) the route ahead, if any. */
+function trafficAhead(f: Forklift, ahead: Vec2[], all: Forklift[]): Forklift | null {
+  let best: Forklift | null = null;
+  let bestAlong = Infinity;
   for (const o of all) {
     if (o === f) continue;
-    const dx = o.x - f.x;
-    const dz = o.z - f.z;
-    if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
-    const ahead = dx * hx + dz * hz;
-    if (ahead <= 0.3 || ahead > FORKLIFT.followGap + 1.2) continue;
-    const lateral = Math.abs(-dx * hz + dz * hx);
-    if (lateral < 1.2) return true;
+    if (Math.abs(o.x - f.x) > LOOK_AHEAD + 2 || Math.abs(o.z - f.z) > LOOK_AHEAD + 2) continue;
+    let s0 = 0;
+    for (let k = 1; k < ahead.length && s0 < LOOK_AHEAD; k++) {
+      const a = ahead[k - 1]!;
+      const b = ahead[k]!;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len < 1e-6) continue;
+      const ux = (b.x - a.x) / len;
+      const uz = (b.z - a.z) / len;
+      const t = clamp((o.x - a.x) * ux + (o.z - a.z) * uz, 0, len);
+      const along = s0 + t;
+      if (along > 0.3 && along <= LOOK_AHEAD && along < bestAlong && Math.hypot(o.x - a.x - ux * t, o.z - a.z - uz * t) < 1.2) {
+        bestAlong = along;
+        best = o;
+      }
+      s0 += len;
+    }
+  }
+  return best;
+}
+
+/** The next lane this forklift's route queues for (from its current step on), if any. */
+function nextLane(f: Forklift): string | null {
+  for (let k = f.stepIndex; k < f.steps.length; k++) {
+    const st = f.steps[k]!;
+    if (st.op === 'acquire' && !f.locks.includes(st.zone)) return st.zone;
+    if (st.op !== 'drive' && st.op !== 'release' && st.op !== 'acquire') return null;
+  }
+  return null;
+}
+
+/**
+ * What the line of forklifts in front of `f` (starting with `o`) is held up
+ * by: a ring of forklifts each blocking the next ('deadlock'), a forklift that
+ * will not move off by itself, parked, broken down, uncrewed or queueing for
+ * another lane ('stuck'), the lane `f` queues for too ('queue'), or one still
+ * driving or working that will clear the way ('moving').
+ */
+function holdUp(s: GameState, f: Forklift, o: Forklift): 'deadlock' | 'stuck' | 'queue' | 'moving' {
+  const lane = nextLane(f);
+  const seen = new Set<string>([f.id]);
+  let cur: Forklift | undefined = o;
+  for (let k = 0; cur && k < 16; k++) {
+    if (seen.has(cur.id)) return 'deadlock';
+    seen.add(cur.id);
+    if (cur.brokenUntil > s.time || !cur.steps.length || !crewed(s, cur)) return 'stuck';
+    const op = cur.steps[cur.stepIndex]?.op;
+    if (op === 'hold') return 'stuck';
+    if (op === 'acquire' && cur.waitingFor) return cur.waitingFor === lane ? 'queue' : 'stuck';
+    if (op !== 'drive' || cur.speed > 0.05 || !cur.blockedBy) return 'moving';
+    cur = s.forklifts[cur.blockedBy];
+  }
+  return cur ? 'deadlock' : 'moving';
+}
+
+/** Take the lane's lock if it is free and nobody is ahead in its queue (stale places are dropped). */
+function tryLock(s: GameState, f: Forklift, zone: string): boolean {
+  const holder = s.locks[zone];
+  if (holder === f.id) return claim(s, f, zone);
+  if (holder && !s.forklifts[holder]) delete s.locks[zone]; // stale holder (forklift removed)
+  const q = (s.lockQueue[zone] = (s.lockQueue[zone] ?? []).filter((id) => id === f.id || s.forklifts[id]?.waitingFor === zone));
+  if (!q.includes(f.id)) q.push(f.id);
+  if (s.locks[zone] || q[0] !== f.id) return false;
+  return claim(s, f, zone);
+}
+
+function claim(s: GameState, f: Forklift, zone: string): boolean {
+  s.locks[zone] = f.id;
+  const q = s.lockQueue[zone];
+  if (q) s.lockQueue[zone] = q.filter((id) => id !== f.id);
+  if (!f.locks.includes(zone)) f.locks.push(zone);
+  return true;
+}
+
+/** Could `f` take the lane's lock right now without waiting? */
+function lockFree(s: GameState, f: Forklift, zone: string): boolean {
+  const holder = s.locks[zone];
+  if (holder === f.id) return true;
+  if (holder && s.forklifts[holder]) return false;
+  const q = (s.lockQueue[zone] ?? []).filter((id) => s.forklifts[id]?.waitingFor === zone && id !== f.id);
+  return q.length === 0;
+}
+
+/** Does the chain of forklifts holding the lane `zone` (each waiting for the next) lead back to `f`? */
+function waitsOnItself(s: GameState, f: Forklift, zone: string): boolean {
+  let z: string | null = zone;
+  const seen = new Set<string>();
+  for (let k = 0; z && k < 12; k++) {
+    const h: string | undefined = s.locks[z];
+    if (!h) return false;
+    if (h === f.id) return true;
+    if (seen.has(h)) return false;
+    seen.add(h);
+    z = s.forklifts[h]?.waitingFor ?? null;
   }
   return false;
+}
+
+/** Is anyone queueing for a lane `f` holds? */
+function othersWaitFor(s: GameState, f: Forklift): boolean {
+  return f.locks.some((z) => (s.lockQueue[z] ?? []).some((id) => id !== f.id && s.forklifts[id]?.waitingFor === z));
+}
+
+/**
+ * At the end of a drive, where the route carries on: past a lane it hands on
+ * and into one it can take now, the next drive's first waypoint (so the
+ * forklift does not brake to a stop in between). A free lane ahead is claimed
+ * as the forklift closes in, so nobody else takes it at the last moment.
+ */
+function carriesOn(ctx: SimContext, f: Forklift, remaining: number): Vec2 | null {
+  const { s } = ctx;
+  const end = (f.steps[f.stepIndex] as { path: Vec2[] }).path.at(-1)!;
+  for (let k = f.stepIndex + 1; k < f.steps.length; k++) {
+    const st = f.steps[k]!;
+    if (st.op === 'release') continue;
+    if (st.op === 'acquire') {
+      if (!lockFree(s, f, st.zone)) return null;
+      const brake = (f.speed * f.speed) / (2 * 2.4) + 1;
+      if (remaining > brake) return null;
+      tryLock(s, f, st.zone);
+      if (s.locks[st.zone] !== f.id) return null;
+      continue;
+    }
+    if (st.op !== 'drive') return null;
+    return st.path.find((p) => Math.hypot(p.x - end.x, p.z - end.z) > 0.05) ?? null;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -462,7 +640,8 @@ export function finishTask(ctx: SimContext, f: Forklift): void {
 function deriveStatus(_ctx: SimContext, f: Forklift): ForkliftStatus {
   const step = f.steps[f.stepIndex];
   if (step?.op === 'charge') return 'charging';
-  if (f.waitingFor || f.blockedFor > 0.6) return 'blocked';
+  if (f.waitingFor) return 'queued';
+  if (f.blockedFor > 0.6) return 'blocked';
   if (!f.steps.length) return 'idle';
   if (!f.taskId) return 'moving';
   // where are we relative to the pick and drop steps?
@@ -599,13 +778,7 @@ export function cancelTaskBack(ctx: SimContext, f: Forklift, task: Task): void {
   if (task.type === 'pick' && task.to.kind === 'truck' && task.shipmentId) task.to = { kind: 'outbound', shipmentId: task.shipmentId };
   if (task.manual) cancelTask(s, task);
   f.taskId = null;
-  // release any locks held, they will be re-acquired by whoever goes next
-  for (const z of f.locks) if (s.locks[z] === f.id) delete s.locks[z];
-  f.locks = [];
-  if (f.waitingFor) {
-    s.lockQueue[f.waitingFor] = (s.lockQueue[f.waitingFor] ?? []).filter((x) => x !== f.id);
-    f.waitingFor = null;
-  }
+  dropLocks(ctx, f);
 }
 
 export const DOCK_DOOR_Z = INTERIOR.doorNodeZ;

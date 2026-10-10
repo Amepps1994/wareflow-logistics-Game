@@ -6,7 +6,7 @@ import { nearestNode } from '../../pathfinding/navGraph';
 import { product } from '../../../data/products';
 import type { SimContext } from '../context';
 import { isDockedStatus, slotAccepts } from '../helpers';
-import { cancelTask, compileDropSteps, compileHoldSteps, leaveCharger, moveSteps } from '../../systems/taskSystem';
+import { cancelTask, compileDropSteps, compileHoldSteps, dropLocks, leaveCharger, moveSteps } from '../../systems/taskSystem';
 import { cancelTaskBack, freeCharger, sendToCharger } from '../../systems/forkliftSystem';
 import { crewed } from '../../systems/staffSystem';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
@@ -26,14 +26,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     if (f.taskId) {
       const task = s.tasks[f.taskId];
       if (task) cancelTaskBack(c, f, task);
-    } else {
-      for (const z of f.locks) if (s.locks[z] === f.id) delete s.locks[z];
-      f.locks = [];
-      if (f.waitingFor) {
-        s.lockQueue[f.waitingFor] = (s.lockQueue[f.waitingFor] ?? []).filter((x) => x !== f.id);
-        f.waitingFor = null;
-      }
-    }
+    } else dropLocks(c, f);
     if (f.chargerId) leaveCharger(s, f);
     f.steps = [];
     f.stepIndex = 0;

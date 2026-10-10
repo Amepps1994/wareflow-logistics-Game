@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { harness, quiet } from './harness';
+import { autoResolve, harness, quiet } from './harness';
 import { createTask } from '../src/game/entities/factories';
-import { forkliftAvailable } from '../src/game/systems/taskSystem';
+import { currentNode, forkliftAvailable } from '../src/game/systems/taskSystem';
+import { mouths } from '../src/game/pathfinding/navGraph';
+import { INTERIOR } from '../src/game/layout/siteLayout';
+import { FORKLIFT } from '../src/game/config/balance';
 
 /** Both forklifts idle on the open floor at chosen spots, nothing else going on. */
 function idleFleet() {
@@ -92,4 +95,69 @@ test('a manual pick-up waits for orders, then stores where the player says', () 
   assert.ok(r2.ok, r2.message);
   assert.ok(h.run(120, () => h.s.pallets[pid]!.loc.kind === 'slot'), 'stored');
   assert.deepEqual(h.s.pallets[pid]!.loc, { kind: 'slot', slotId: target });
+});
+
+/** Four forklifts working one small site, where the cross aisle gets busy. */
+function busyFleet() {
+  const h = harness({ seed: 9 });
+  h.s.economy.cash += 50000;
+  h.cmd.purchaseUpgrade('buyForklift');
+  h.cmd.purchaseUpgrade('buyForklift');
+  return h;
+}
+
+test('forklifts queue for a lane clear of every lane mouth', () => {
+  const h = busyFleet();
+  const ms = mouths(h.L());
+  let waits = 0;
+  const inMouth: string[] = [];
+  h.run(900, () => {
+    for (const f of Object.values(h.s.forklifts)) {
+      if (!f.waitingFor || Math.abs(f.z - INTERIOR.crossZ) > 1.3) continue;
+      waits++;
+      const d = Math.sign(Math.cos(f.heading));
+      const lo = Math.min(f.x - d * FORKLIFT.bodyRear, f.x + d * FORKLIFT.bodyFront);
+      const hi = Math.max(f.x - d * FORKLIFT.bodyRear, f.x + d * FORKLIFT.bodyFront);
+      const m = ms.find((m) => hi > m.x - FORKLIFT.mouthHalf + 0.05 && lo < m.x + FORKLIFT.mouthHalf - 0.05);
+      if (m && inMouth.length < 5) inMouth.push(`${f.id} waits for ${f.waitingFor} at x=${f.x.toFixed(1)} in the mouth of ${m.zone}`);
+    }
+    autoResolve(h);
+    return false;
+  });
+  assert.ok(waits > 0, 'some forklift had to queue');
+  assert.deepEqual(inMouth, []);
+});
+
+test('a busy fleet rarely has to break a jam by driving through another forklift', () => {
+  const h = busyFleet();
+  let ghosts = 0;
+  const last = new Map<string, number>();
+  h.run(1800, () => {
+    for (const f of Object.values(h.s.forklifts)) {
+      if (f.ghostUntil > (last.get(f.id) ?? 0)) ghosts++;
+      last.set(f.id, f.ghostUntil);
+    }
+    autoResolve(h);
+    return false;
+  });
+  // forklifts used to queue in lane mouths and shut in whoever was driving out: about 100 here
+  assert.ok(ghosts <= 40, `${ghosts} forklifts drove through another`);
+});
+
+test('a forklift called away from inside an aisle keeps the aisle until it has driven out', () => {
+  const h = idleFleet();
+  const L = h.L();
+  const slotId = L.rackSlotIds.find((id) => h.s.slots[id]!.palletId)!;
+  const pid = h.s.slots[slotId]!.palletId!;
+  const f = h.s.forklifts['FL-01']!;
+  const zone = () => L.nodes[currentNode(L, f)]!.zone;
+  assert.ok(h.cmd.forkliftPickUp('FL-01', pid).ok);
+  assert.ok(h.run(90, () => zone().startsWith('aisle:') && !f.carried), 'drove into the aisle');
+  const aisle = zone();
+  assert.equal(h.s.locks[aisle], 'FL-01');
+  const park = L.parkSpots[0]!;
+  assert.ok(h.cmd.forkliftMoveTo('FL-01', park.x, park.z).ok);
+  assert.equal(h.s.locks[aisle], 'FL-01', 'nobody else is let in while it stands there');
+  assert.ok(h.run(60, () => h.s.locks[aisle] !== 'FL-01'), 'hands the aisle on');
+  assert.notEqual(zone(), aisle, 'only once it is out');
 });
