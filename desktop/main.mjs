@@ -63,6 +63,9 @@ if (SMOKE_DIR) app.setPath('userData', path.resolve(SMOKE_DIR));
 
 // on laptops with two GPUs, draw with the fast one rather than the power-saving one
 if (process.platform === 'win32') app.commandLine.appendSwitch('force_high_performance_gpu');
+// where Chromium won't use the GPU for WebGL (no driver, a blocklisted one, a VM), draw in software
+// rather than open to an empty window; "unsafe" is about untrusted web pages, and this page is the game's own
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
 /** File under dist/ for a game URL, or null if it points anywhere else. */
 function gameFile(url) {
@@ -121,9 +124,9 @@ function loadWindowState() {
   };
 }
 
-function saveWindowState(win, bounds) {
+function saveWindowState(win, bounds, maximized) {
   try {
-    const state = { bounds, maximized: win.isMaximized(), fullscreen: win.isFullScreen(), zoom: win.webContents.getZoomFactor() };
+    const state = { bounds, maximized, fullscreen: win.isFullScreen(), zoom: win.webContents.getZoomFactor() };
     writeFileSync(stateFile(), JSON.stringify(state));
   } catch {
     /* not worth failing a quit over */
@@ -178,15 +181,21 @@ function createWindow() {
     if (saved?.fullscreen) win.setFullScreen(true);
     win.show();
   });
-  // the size and place it has when neither maximized nor fullscreen, to come back to
+  // the size and place it has when neither maximized nor fullscreen, to come back to; and whether it
+  // was maximized, as last seen while neither minimized nor fullscreen (Windows reports neither as maximized)
   let normalBounds = win.getBounds();
+  let maximized = !saved || saved.maximized;
   const remember = () => {
-    if (!win.isMaximized() && !win.isFullScreen() && !win.isMinimized()) normalBounds = win.getBounds();
+    if (win.isMinimized() || win.isFullScreen()) return;
+    maximized = win.isMaximized();
+    if (!maximized) normalBounds = win.getBounds();
   };
   win.on('resize', remember);
   win.on('move', remember);
+  win.on('maximize', remember);
+  win.on('unmaximize', remember);
   win.on('close', () => {
-    if (!SMOKE_DIR) saveWindowState(win, normalBounds);
+    if (!SMOKE_DIR) saveWindowState(win, normalBounds, maximized);
   });
   win.on('enter-full-screen', () => tellPage(win));
   win.on('leave-full-screen', () => tellPage(win));

@@ -73,12 +73,12 @@ jobs:
       - name: Type-check, build the game and package it
         run: npm run desktop:win
 
-      # the runner has no GPU, so WebGL runs on Chromium's software renderer
+      # the runner has no GPU, so this also checks the game falls back to drawing in software, as on a player's PC without one
       - name: Launch the packaged game
-        run: node scripts/desktop-smoke.mjs release/win-unpacked/WareFlow.exe --ignore-gpu-blocklist --enable-unsafe-swiftshader
+        run: node scripts/desktop-smoke.mjs release/win-unpacked/WareFlow.exe
 
       - name: Install the game and have it update itself to a newer build
-        run: node scripts/desktop-update-test.mjs --ignore-gpu-blocklist --enable-unsafe-swiftshader
+        run: node scripts/desktop-update-test.mjs
 
       - uses: actions/upload-artifact@v4
         with:

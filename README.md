@@ -70,9 +70,11 @@ whose Windows display scaling leaves the panels covering the warehouse; it is
 remembered too. The game pauses while its window is in the background and
 carries on when you come back (Settings → Display → Pause in background). Quit
 from the title screen or with **Save and quit** in the account menu. On laptops
-with two graphics chips it asks Windows for the faster one. One copy runs at a
-time (starting it again brings the open window forward). The title screen
-shows the version.
+with two graphics chips it asks Windows for the faster one, and where the
+graphics driver can't be used (missing, blocked by Chromium, or a virtual
+machine) it draws in software instead, slowly; Graphics: Low helps there. One
+copy runs at a time (starting it again brings the open window forward). The
+title screen shows the version.
 Progress is saved under `%APPDATA%\WareFlow`, shared by the installed and the
 portable copy, separate from any browser's save, and kept when the game is
 updated or uninstalled. Fonts and sounds ship inside the game, so it plays
