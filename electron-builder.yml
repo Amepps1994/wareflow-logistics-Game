@@ -32,6 +32,8 @@ win:
       arch: x64
     - target: portable
       arch: x64
+# for the current Windows user only (desktop/installer.nsh skips the all-users choice),
+# so updates install without administrator approval
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

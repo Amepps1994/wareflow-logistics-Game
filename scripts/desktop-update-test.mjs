@@ -119,7 +119,7 @@ try {
   for (const f of ['latest.yml', `WareFlow-Setup-${next}.exe`, `WareFlow-Setup-${next}.exe.blockmap`]) check(existsSync(path.join(nextDir, f)), `release-next/${f} was not built`);
 
   console.log(`Installing ${path.basename(installer)} ...`);
-  run(installer, ['/S', '/currentuser']);
+  run(installer, ['/S']);
   if (!existsSync(installed)) throw new Error(`the installer did not put the game in ${installed}`);
   check(installedVersion() === current, `the installed game is version ${installedVersion()}, expected ${current}`);
 
