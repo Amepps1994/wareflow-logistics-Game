@@ -9,6 +9,7 @@ import type { GameState, StaffMember } from '../../../types/game';
 import { FLOOR_Y } from '../../layout/siteLayout';
 import { VEST_COLOR } from '../../config/staff';
 import { GeoBuilder } from '../geo';
+import { litMaterial } from '../nightLights';
 import { lerpAngle } from '../../../utils/math';
 import { PICK_LAYER } from './vehicles';
 
@@ -79,11 +80,11 @@ export class PeopleLayer {
 
   constructor() {
     this.group.name = 'people';
-    this.body = this.make(bodyGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
-    this.vest = this.make(vestGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    this.body = this.make(bodyGeometry(), litMaterial({ vertexColors: true }));
+    this.vest = this.make(vestGeometry(), litMaterial({ vertexColors: true }));
     this.band = this.make(bandGeometry(), new THREE.MeshBasicMaterial({ color: '#e6edf7' }));
-    this.legL = this.make(legGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
-    this.legR = this.make(legGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    this.legL = this.make(legGeometry(), litMaterial({ vertexColors: true }));
+    this.legR = this.make(legGeometry(), litMaterial({ vertexColors: true }));
     this.pick = this.makePick();
     this.grow(MAX_START);
   }

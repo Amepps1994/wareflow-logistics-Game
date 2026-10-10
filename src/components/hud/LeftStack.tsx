@@ -1,6 +1,8 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { useSim, useNetwork, deepEqual } from '../../hooks/useSim';
 import { useUiStore } from '../../stores/uiStore';
+import { useProfileStore } from '../../stores/profileStore';
+import { firstName } from '../../game/save/profile';
 import { runCommand, useGameStore } from '../../stores/gameStore';
 import { TUTORIAL_TRUCK, TUTORIAL_OUTBOUND_TRUCK } from '../../game/systems/progressionSystem';
 import { dayReport, lastRecordedDay } from '../../game/ui-model/dayReport';
@@ -39,6 +41,7 @@ const STEPS: StepCopy[] = [
 ];
 
 function TutorialCard() {
+  const profile = useProfileStore((p) => p.profile);
   const t = useSim((st) => {
     const tut = st.tutorial;
     if (!tut.active) return null;
@@ -79,7 +82,7 @@ function TutorialCard() {
           <IconX size={14} />
         </button>
       </header>
-      <h3 className={s.title}>{copy.title}</h3>
+      <h3 className={s.title}>{t.step === 0 && profile ? `${copy.title}, ${firstName(profile)}` : copy.title}</h3>
       <p className={s.body}>{copy.body}</p>
       {t.step === 3 ? (
         <div className={s.meter}>

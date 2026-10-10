@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { FrameLimiter, FrameMeter, GRAPHICS, SLOW_FPS, pixelRatioFor } from '../src/game/render/graphics';
+import { daylightAt, FIXED_HOUR } from '../src/game/render/daylight';
+import { ContactShadows } from '../src/game/render/contactShadows';
 
 /** Frames drawn in `ms` on a display refreshing `hz` times a second, with a frame cap. */
 function drawn(hz: number, cap: number, ms = 10_000): number {
@@ -30,6 +33,76 @@ test('graphics presets: lower settings cap the resolution, Low drops the shadows
   assert.equal(pixelRatioFor('balanced', 1), 1, 'never above the display');
   assert.ok(pixelRatioFor('low', 1) < 1);
   assert.ok(GRAPHICS.high.shadows && GRAPHICS.balanced.shadows && !GRAPHICS.low.shadows);
+  assert.ok(GRAPHICS.high.groundTexture && GRAPHICS.balanced.groundTexture, 'the ground is textured on High and Balanced');
+  assert.equal(GRAPHICS.low.groundTexture, false, 'Low keeps a plain ground: software drawing pays for every texture read');
+  assert.ok(GRAPHICS.high.anisotropy > GRAPHICS.balanced.anisotropy);
+});
+
+/** Light reaching the ground, roughly: sky fill plus the sun at its elevation. */
+const groundLight = (hour: number) => {
+  const d = daylightAt(hour);
+  return d.hemiIntensity * (d.sky.r + d.sky.g + d.sky.b) / 3 + d.sunIntensity * Math.max(0, d.sunDir.y);
+};
+
+test('day and night: bright days, lit-up nights that stay playable', () => {
+  assert.equal(daylightAt(13).night, 0, 'no lamps at midday');
+  assert.equal(daylightAt(2).night, 1, 'lamps on in the small hours');
+  assert.ok(daylightAt(20.5).night > 0.5, 'lamps on by dusk');
+  assert.equal(daylightAt(FIXED_HOUR).night, 0, 'day and night off keeps it daytime');
+  assert.ok(groundLight(13) > groundLight(2) * 1.6, `midday ${groundLight(13)} vs night ${groundLight(2)}`);
+  assert.ok(groundLight(2) > 0.5, 'night is a blue hour, not darkness');
+  // the light is overhead at midday, low at sunrise and dusk, and never under the ground
+  assert.ok(daylightAt(12.5).sunDir.y > daylightAt(6).sunDir.y);
+  assert.ok(daylightAt(18.8).sunDir.y < 0.4, 'long evening shadows');
+  for (let h = 0; h < 24; h += 0.25) assert.ok(daylightAt(h).sunDir.y > 0, `light above the horizon at ${h}`);
+  // the morning sun is in the east (+x), the evening sun in the west
+  assert.ok(daylightAt(7).sunDir.x > 0 && daylightAt(18.8).sunDir.x < 0);
+});
+
+test('day and night change smoothly, through midnight too', () => {
+  const step = 1 / 60; // a game minute
+  let prev = daylightAt(0);
+  for (let h = step; h <= 24.001; h += step) {
+    const d = daylightAt(h);
+    assert.ok(Math.abs(d.night - prev.night) < 0.02, `night jumps at ${h.toFixed(2)}`);
+    assert.ok(Math.abs(d.sunIntensity - prev.sunIntensity) < 0.05, `sun jumps at ${h.toFixed(2)}`);
+    assert.ok(d.sunDir.angleTo(prev.sunDir) < 0.03, `light swings at ${h.toFixed(2)}`);
+    assert.ok(Math.abs(d.horizon.r - prev.horizon.r) < 0.02, `sky jumps at ${h.toFixed(2)}`);
+    prev = d;
+  }
+  const a = daylightAt(23.99);
+  const b = daylightAt(24.01);
+  assert.ok(Math.abs(a.night - b.night) < 1e-6 && a.sunDir.angleTo(b.sunDir) < 1e-3, 'midnight joins up');
+  assert.deepEqual(daylightAt(-1).sunDir.toArray(), daylightAt(23).sunDir.toArray(), 'hours wrap');
+});
+
+test('contact shadows face the sky and fade out to nothing', () => {
+  const m = new ContactShadows().around(0, 0, 10, 4, 2, 0.3, 0.05).edge(0, 0, 5, 0, 0, 1, 1, 0.2, 0.05).build();
+  const pos = m.geometry.attributes.position!;
+  const col = m.geometry.attributes.color!;
+  assert.equal(col.itemSize, 4, 'strength is in the vertex alpha');
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1);
+    c.fromBufferAttribute(pos, i + 2);
+    const n = new THREE.Triangle(a, b, c).getNormal(new THREE.Vector3());
+    assert.ok(n.y > 0.99, `triangle ${i / 3} faces up (drawn single-sided)`);
+  }
+  let strongest = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const alpha = col.getW(i);
+    strongest = Math.max(strongest, alpha);
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    // outside the box by the full radius: nothing left
+    const out = Math.max(0 - x, x - 10, 0 - z, z - 4);
+    if (out > 1.99 && z < 0) assert.equal(alpha, 0, `faded out at ${x}, ${z}`);
+  }
+  assert.ok(Math.abs(strongest - 0.3) < 1e-6, 'full strength against the wall');
+  assert.ok(pos.count < 400, `a box costs few triangles (${pos.count / 3})`);
 });
 
 test('a slow game suggests lower graphics once, and only while it is being played', () => {

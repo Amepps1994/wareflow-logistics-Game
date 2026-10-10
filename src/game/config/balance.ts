@@ -135,9 +135,11 @@ export const SAVE = {
   /** Separate careers kept side by side. */
   slots: 3,
   settingsKey: 'wareflow.settings',
+  /** The player's profile (save/profile.ts): one per computer, apart from the slots. */
+  profileKey: 'wareflow.profile',
   autosaveSeconds: 30,
-  /** 6: client contracts and the delay breakdown (5: staff and shifts, the yard tractor, storage strategies). */
-  version: 6,
+  /** 7: staff traits and experience (6: client contracts and the delay breakdown; 5: staff and shifts, the yard tractor, storage strategies). */
+  version: 7,
 };
 
 export const ON_TIME_WINDOW = 56;

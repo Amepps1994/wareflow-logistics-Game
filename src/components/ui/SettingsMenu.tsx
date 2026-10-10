@@ -105,6 +105,9 @@ export function SettingsMenu() {
             ]}
           />
         </Field>
+        <Field label="Day and night" hint="Light follows the site clock: sunrise, golden evenings, and lamps and lit windows after dark. Off keeps it daytime.">
+          <Toggle label="Day and night" checked={settings.dayNight} onChange={(dayNight) => update({ dayNight })} />
+        </Field>
         <Field label="Frame rate limit" hint="A cap saves power and keeps a laptop cooler.">
           <Segmented
             label="Frame rate limit"

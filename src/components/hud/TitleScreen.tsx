@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useGameStore } from '../../stores/gameStore';
+import { useProfileStore } from '../../stores/profileStore';
 import { useUiStore } from '../../stores/uiStore';
 import {
   checkSaveText,
@@ -25,6 +26,7 @@ import { clockString, fmtMoney } from '../../utils/format';
 import { Button, Kbd, cx } from '../ui/primitives';
 import { IconPlay, IconGraduationCap, IconFastForward, IconTriangleAlert, IconTrash2, IconLogOut, IconArrowDownToLine, IconArrowUpFromLine, IconSparkles, IconCircleCheck } from '../ui/icons';
 import { Logo } from '../ui/TopBar';
+import { Avatar, ProfileEditor } from '../ui/Profile';
 import { audio } from '../../game/audio/audioService';
 import s from './TitleScreen.module.css';
 
@@ -62,7 +64,8 @@ type Replacing = { kind: 'new'; tutorial: boolean } | { kind: 'import'; text: st
  * Main menu: Continue / New game / Quick start, the careers in each save slot
  * (load, export to a file, delete), importing a save file, and in the desktop
  * app the version, a notice when a newer one is out, and Quit. The live world
- * idles behind it.
+ * idles behind it. Until the player has a profile it opens on the form to make
+ * one (which they can skip), and the player's badge in the corner edits it.
  */
 export function TitleScreen() {
   // read again after a save is deleted or found unreadable
@@ -76,6 +79,10 @@ export function TitleScreen() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
+  const profile = useProfileStore((p) => p.profile);
+  const skippedProfile = useProfileStore((p) => p.skipped);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const profileForm = editingProfile || (!profile && !skippedProfile);
   const update = useUpdate();
   const updateView = update ? describeUpdate(update, APP_VERSION) : null;
   const say = (message: { error?: string; notice?: string }) => {
@@ -160,13 +167,49 @@ export function TitleScreen() {
             </h1>
             <span className={s.sub}>Logistics Command</span>
           </div>
+          {profileForm ? null : (
+            <button
+              type="button"
+              className={s.profileChip}
+              onClick={() => {
+                say({});
+                setReplacing(null);
+                setConfirmDelete(null);
+                setEditingProfile(true);
+              }}
+              title={profile ? 'Edit your profile' : 'Create your profile'}
+              data-profile-chip
+            >
+              <Avatar profile={profile} size={30} />
+              <span className={s.profileChipText}>
+                <strong>{profile ? profile.name : 'Create profile'}</strong>
+                <span>{profile ? 'Edit profile' : 'Not set up yet'}</span>
+              </span>
+            </button>
+          )}
         </div>
         <p className={s.pitch}>
           Run Southfield Distribution Center from above. Dock the trucks, dispatch the forklifts, keep the racks stocked and every shipment on time, then grow a
           logistics network.
         </p>
 
-        {latest && !replacing ? (
+        {profileForm ? (
+          <section className={s.profileCard}>
+            <ProfileEditor
+              heading={profile ? 'Edit profile' : 'Create your profile'}
+              intro={profile ? undefined : 'Pick the name and badge you play under. They show at the top of the screen in every game on this computer.'}
+              submitLabel={profile ? 'Save' : 'Create profile'}
+              cancelLabel={profile ? 'Cancel' : 'Skip for now'}
+              onDone={() => setEditingProfile(false)}
+              onCancel={() => {
+                if (!profile) useProfileStore.getState().skip();
+                setEditingProfile(false);
+              }}
+            />
+          </section>
+        ) : null}
+
+        {latest && !replacing && !profileForm ? (
           <button type="button" className={s.continue} onClick={() => resume(latest.slot)} autoFocus>
             <span className={s.continueIcon}>
               <IconPlay size={18} />
@@ -195,7 +238,7 @@ export function TitleScreen() {
           </div>
         ) : null}
 
-        {replacing ? (
+        {profileForm ? null : replacing ? (
           <div className={s.replaceNote} role="alert">
             <span>
               All {SAVE.slots} save slots are in use. Pick the career to replace with{' '}
@@ -220,7 +263,7 @@ export function TitleScreen() {
           </div>
         )}
 
-        {used ? (
+        {used && !profileForm ? (
           <section className={s.slots} aria-label="Saved games">
             <h2 className={s.slotsTitle}>Saved games</h2>
             <ul>

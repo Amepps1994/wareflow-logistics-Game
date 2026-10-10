@@ -22,6 +22,7 @@ import {
   IconLock,
   IconTrendingUp,
   IconCheck,
+  IconGraduationCap,
   type IconComponent,
 } from '../../ui/icons';
 import { audio } from '../../../game/audio/audioService';
@@ -39,6 +40,7 @@ const ICONS: Record<UpgradeId, IconComponent> = {
   forkliftSpeed: IconGauge,
   forkliftBattery: IconBatteryFull,
   yardTractor: IconTruck,
+  trainingCentre: IconGraduationCap,
 };
 
 /** Upgrade shop. Every purchase changes simulation variables or the site layout. */
@@ -48,6 +50,7 @@ export function UpgradesPanel() {
   const groups: { title: string; items: UpgradeDef[] }[] = [
     { title: 'Warehouse', items: UPGRADES.filter((u) => u.category === 'warehouse') },
     { title: 'Fleet', items: UPGRADES.filter((u) => u.category === 'fleet') },
+    { title: 'Staff', items: UPGRADES.filter((u) => u.category === 'staff') },
   ];
   return (
     <div className={s.view}>

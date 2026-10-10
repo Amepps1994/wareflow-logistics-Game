@@ -631,7 +631,8 @@ export type UpgradeId =
   | 'buyForklift'
   | 'forkliftSpeed'
   | 'forkliftBattery'
-  | 'yardTractor';
+  | 'yardTractor'
+  | 'trainingCentre';
 
 export interface Progress {
   level: number;
@@ -890,6 +891,18 @@ export type StaffRole = 'operator' | 'checker' | 'clerk';
 /** Day 06–14, evening 14–22, night 22–06. */
 export type ShiftId = 'day' | 'evening' | 'night';
 
+/** A personal strength each member of staff has for life (see TRAITS in config/staff.ts). */
+export type StaffTraitId =
+  | 'leadFoot'
+  | 'steadyHands'
+  | 'ecoDriver'
+  | 'quickCounter'
+  | 'fastTypist'
+  | 'nightOwl'
+  | 'quickLearner'
+  | 'briskWalker'
+  | 'veteran';
+
 export type StaffStatus =
   | 'offsite' // at home, off the clock
   | 'arriving' // walking in from the car park
@@ -940,6 +953,10 @@ export interface StaffMember {
   onSiteSince: number;
   /** Taken off the roster: goes home at the end of this visit and is then removed. */
   dismissed: boolean;
+  /** Their personal strength, fixed when they are hired. */
+  trait: StaffTraitId;
+  /** Game hours worked at their post: sets their skill level (rookie, skilled, expert), training adds to it. */
+  xp: number;
 }
 
 export interface StaffRoster {

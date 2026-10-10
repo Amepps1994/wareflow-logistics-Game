@@ -18,7 +18,7 @@ import { isSiteId } from '../config/sites';
 import { NOT_SET } from '../../utils/format';
 import type { Network } from '../simulation/Network';
 import { ensureTractor } from '../systems/yardSystem';
-import { crewAtPosts, emptyStaffing } from '../systems/staffSystem';
+import { crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
 import { adoptShipments, emptyContracts, signStarters } from '../systems/contractSystem';
 import { IN_DESKTOP_APP } from '../desktop';
 
@@ -36,6 +36,8 @@ export interface UiSettings {
   dayReport: boolean;
   /** Render resolution and shadows (see render/graphics.ts). */
   graphics: GraphicsQuality;
+  /** Light follows the site clock: sunrise, golden evenings, lamps and lit windows at night (see render/daylight.ts). */
+  dayNight: boolean;
   /** Frames per second at most; 0 follows the display. */
   frameCap: 0 | 30 | 60;
   showFps: boolean;
@@ -60,6 +62,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   ambience: true,
   dayReport: true,
   graphics: 'high',
+  dayNight: true,
   frameCap: 0,
   showFps: false,
   // a desktop game stops when you switch away; a browser tab already stops when hidden
@@ -69,7 +72,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
 };
 
 /** Settings that belong to this computer rather than to a career: loading a save keeps the current ones. */
-const DEVICE_SETTINGS = ['graphics', 'frameCap', 'showFps', 'pauseInBackground', 'updateCheck', 'autoUpdate'] as const satisfies readonly (keyof UiSettings)[];
+const DEVICE_SETTINGS = ['graphics', 'dayNight', 'frameCap', 'showFps', 'pauseInBackground', 'updateCheck', 'autoUpdate'] as const satisfies readonly (keyof UiSettings)[];
 
 /** A save's settings with this computer's display and performance settings kept. */
 export function withDeviceSettings(saved: UiSettings, current: UiSettings): UiSettings {
@@ -102,7 +105,8 @@ export interface SaveSummary {
   siteId: string;
 }
 
-function storage(): Storage | null {
+/** localStorage when it can be written, else null. */
+export function storage(): Storage | null {
   try {
     const ls = globalThis.localStorage;
     if (!ls) return null;
@@ -220,6 +224,9 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
     }
     return { ...raw, version: 6 };
   },
+  // v6 → v7: staff traits and experience (`trait`, `xp` on each member of staff). Nothing to
+  // convert: normalise() gives everyone the trait their staff number brings and no experience yet.
+  6: (raw) => ({ ...raw, version: 7 }),
 };
 
 function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
@@ -270,6 +277,7 @@ function normalise(state: GameState): GameState {
     out.staffing = emptyStaffing(L.docks.length);
     crewAtPosts(out, L);
   }
+  ensureSkills(out); // a save from before traits and experience
   return out;
 }
 

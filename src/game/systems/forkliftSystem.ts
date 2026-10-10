@@ -12,7 +12,7 @@ import { findStageSlot, notify, palletWorldPos } from '../simulation/helpers';
 import { chooseStorageSlot, recordDemand } from './slottingSystem';
 import { angleDiff, approachAngle, clamp } from '../../utils/math';
 import { LOOK_AHEAD, canWaitHere, cancelTask, chargeSteps, compileDropSteps, dropLocks, forkliftAvailable, giveWaySteps, leaveCharger, leaveQueue, parkSteps, queueSpotSteps } from './taskSystem';
-import { canWork, checkerAt, crewed } from './staffSystem';
+import { canWork, checkerAt, crewed, doorPace, operatorPace } from './staffSystem';
 import { STAFF } from '../config/staff';
 
 export function forkliftSystem(ctx: SimContext): void {
@@ -34,7 +34,7 @@ export function forkliftSystem(ctx: SimContext): void {
     const moving = f.speed > 0.05;
     const step = f.steps[f.stepIndex];
     const lifting = step?.op === 'fork';
-    const drain = (moving ? FORKLIFT.drainMove : lifting ? FORKLIFT.drainLift : FORKLIFT.drainIdle) * ctx.mods.batteryDrain;
+    const drain = (moving ? FORKLIFT.drainMove : lifting ? FORKLIFT.drainLift : FORKLIFT.drainIdle) * ctx.mods.batteryDrain * operatorPace(s, f).drain;
     // charging, or plugged in at a charger after a charge: no drain
     const plugged = !!f.chargerId && !f.steps.length && atCharger(ctx, f);
     if (step?.op !== 'charge' && !plugged) f.battery = clamp(f.battery - drain * dt, 0, 100);
@@ -78,6 +78,22 @@ function execute(ctx: SimContext, f: Forklift, all: Forklift[]): void {
 
 type StepResult = 'wait' | 'done' | 'doneYield';
 
+/** The truck door a forklift is working at: its steps run into a paperwork step before it drives off. */
+function doorAt(f: Forklift): string | null {
+  for (let i = f.stepIndex; i < f.steps.length && i < f.stepIndex + 8; i++) {
+    const st = f.steps[i]!;
+    if (st.op === 'paperwork') return st.dockId;
+    if (st.op === 'drive' || st.op === 'acquire' || st.op === 'release' || st.op === 'finish') return null;
+  }
+  return null;
+}
+
+/** Duration multiplier for fork work: upgrades and storage, the operator's skill and, at a truck door, its dock checker's. */
+function handlingFor(ctx: SimContext, f: Forklift): number {
+  const door = doorAt(f);
+  return ctx.mods.handling / (operatorPace(ctx.s, f).handling * (door ? doorPace(ctx.s, door) : 1));
+}
+
 function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift[]): StepResult {
   const { s, dt, mods } = ctx;
   switch (step.op) {
@@ -85,12 +101,12 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
       return runDrive(ctx, f, step.path, all);
     case 'turn': {
       f.speed = 0;
-      f.heading = approachAngle(f.heading, step.heading, FORKLIFT.turnRate * dt);
+      f.heading = approachAngle(f.heading, step.heading, FORKLIFT.turnRate * operatorPace(s, f).drive * dt);
       return Math.abs(angleDiff(f.heading, step.heading)) < 0.01 ? 'doneYield' : 'wait';
     }
     case 'advance': {
       const total = Math.abs(step.dist);
-      const v = FORKLIFT.advanceSpeed / mods.handling;
+      const v = FORKLIFT.advanceSpeed / handlingFor(ctx, f);
       const d = Math.min(v * dt, total - f.stepProgress);
       const sign = Math.sign(step.dist);
       f.x += Math.cos(f.heading) * d * sign;
@@ -106,7 +122,7 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
       return 'wait';
     }
     case 'fork': {
-      const v = FORKLIFT.forkSpeed / mods.handling;
+      const v = FORKLIFT.forkSpeed / handlingFor(ctx, f);
       const diff = step.height - f.fork;
       const d = Math.sign(diff) * Math.min(Math.abs(diff), v * dt);
       f.fork += d;
@@ -155,21 +171,21 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
     case 'pick': {
       f.speed = 0;
       f.stepProgress += dt;
-      if (f.stepProgress < FORKLIFT.transferTime * mods.handling) return 'wait';
+      if (f.stepProgress < FORKLIFT.transferTime * handlingFor(ctx, f)) return 'wait';
       doPick(ctx, f);
       return 'doneYield';
     }
     case 'drop': {
       f.speed = 0;
       f.stepProgress += dt;
-      if (f.stepProgress < FORKLIFT.transferTime * mods.handling) return 'wait';
+      if (f.stepProgress < FORKLIFT.transferTime * handlingFor(ctx, f)) return 'wait';
       doDrop(ctx, f);
       return 'doneYield';
     }
     case 'scan': {
       f.speed = 0;
       f.stepProgress += dt;
-      if (f.stepProgress < step.seconds * mods.handling) return 'wait';
+      if (f.stepProgress < step.seconds * handlingFor(ctx, f)) return 'wait';
       doScan(ctx, f);
       return 'doneYield';
     }
@@ -251,7 +267,9 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
   }
   const desired = Math.atan2(dz, dx);
   const diff = angleDiff(f.heading, desired);
-  const turnStep = FORKLIFT.turnRate * dt;
+  // a skilled operator (or a lead foot) is quicker everywhere: on the straight, round corners and in turns
+  const pace = operatorPace(s, f).drive;
+  const turnStep = FORKLIFT.turnRate * pace * dt;
   if (Math.abs(diff) > 0.85) {
     // pivot on the spot before driving off
     f.heading = approachAngle(f.heading, desired, turnStep * 1.15);
@@ -259,15 +277,15 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
     return 'wait';
   }
   f.heading = approachAngle(f.heading, desired, turnStep);
-  let vmax = forkliftBaseSpeed(!!f.carried) * mods.forkliftSpeed * (f.battery < FORKLIFT.criticalBattery ? FORKLIFT.limpFactor : 1);
+  let vmax = forkliftBaseSpeed(!!f.carried) * mods.forkliftSpeed * pace * (f.battery < FORKLIFT.criticalBattery ? FORKLIFT.limpFactor : 1);
   vmax *= 1 - Math.min(0.6, Math.abs(diff) * 0.7);
   // slow before a sharp corner at the next waypoint, and at the end of the path
   // (unless the route carries straight on: past a lane it hands on, or into one that is free)
   const next = path[i + 1] ?? (i === path.length - 1 ? carriesOn(ctx, f, d) : null);
   if (next) {
     const turn = Math.abs(angleDiff(desired, Math.atan2(next.z - target.z, next.x - target.x)));
-    if (turn > 0.5) vmax = Math.min(vmax, 1.1 + d * 1.2);
-  } else vmax = Math.min(vmax, Math.sqrt(2 * 2.4 * d) + 0.25);
+    if (turn > 0.5) vmax = Math.min(vmax, (1.1 + d * 1.2) * pace);
+  } else vmax = Math.min(vmax, (Math.sqrt(2 * 2.4 * d) + 0.25) * pace);
   const o = s.time >= f.ghostUntil ? trafficAhead(f, lookAhead(s, f, path, i), all) : null;
   if (o) {
     // following a forklift that is driving away: keep its pace instead of stopping

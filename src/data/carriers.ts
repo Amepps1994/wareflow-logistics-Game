@@ -75,5 +75,3 @@ export const SUPPLIERS: Record<string, string[]> = {
   'Frozen food': ['Polar Farms'],
   Chemicals: ['Chemco Solutions'],
 };
-
-export const MANAGER = { name: 'Alex Morgan', role: 'Operations Manager', initials: 'AM' };

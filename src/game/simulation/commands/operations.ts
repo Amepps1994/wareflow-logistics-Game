@@ -13,8 +13,8 @@ import { resolveEvent as resolveEventImpl } from '../../systems/eventSystem';
 import { bookingForSku, scheduleInbound } from '../../systems/scheduleSystem';
 import { refreshActiveSkus } from '../../systems/progressionSystem';
 import { ensureTractor, returnTractor, sendTractorTo } from '../../systems/yardSystem';
-import { syncRoster } from '../../systems/staffSystem';
-import { ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF } from '../../config/staff';
+import { levelledUp, members, syncRoster, trainUp, trainingCost } from '../../systems/staffSystem';
+import { ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF, skillLabel } from '../../config/staff';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
 
 export function operationsCommands({ S, ctx }: CommandEnv) {
@@ -77,6 +77,39 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     r.counts[shift][role] = n;
     syncRoster(s);
     return ok(`${SHIFT_BY_ID[shift].label} shift: ${n} ${n === 1 ? ROLE_LABEL[role].toLowerCase() : ROLE_PLURAL[role].toLowerCase()}`);
+  }
+
+  /** Pay for someone to be trained up one level (rookie to skilled, skilled to expert). */
+  function trainStaff(id: string): CommandResult {
+    const s = S();
+    const m = s.staff?.[id];
+    if (!m) return fail('Nobody by that name works here.');
+    if (m.dismissed) return fail(`${m.name} is leaving at the end of this visit.`);
+    const cost = trainingCost(s, m);
+    if (cost === null) return fail(`${m.name} is already an expert.`);
+    if (s.economy.cash < cost) return fail(`Not enough cash: $${cost.toLocaleString('en-US')} needed.`);
+    const c = ctx();
+    spend(c, cost, `Training: ${m.name}`);
+    const level = trainUp(m);
+    levelledUp(c, m, level, 'training');
+    c.fx.push({ type: 'sound', id: 'success' });
+    return ok(`${m.name} trained: now ${skillLabel(level)}.`);
+  }
+
+  /** Train everyone on a shift's crew up one level, if the cash covers all of it. */
+  function trainShift(shift: ShiftId): CommandResult {
+    const s = S();
+    if (!SHIFT_IDS.includes(shift)) return fail('Unknown shift.');
+    const crew = members(s).filter((m) => m.shift === shift && !m.dismissed && trainingCost(s, m) !== null);
+    if (!crew.length) return fail(`Everyone on the ${SHIFT_BY_ID[shift].label.toLowerCase()} shift is an expert already.`);
+    const total = crew.reduce((a, m) => a + trainingCost(s, m)!, 0);
+    if (s.economy.cash < total) return fail(`Not enough cash: $${total.toLocaleString('en-US')} needed.`);
+    const c = ctx();
+    spend(c, total, `Training: ${SHIFT_BY_ID[shift].label.toLowerCase()} shift`);
+    for (const m of crew) trainUp(m);
+    c.fx.push({ type: 'sound', id: 'success' });
+    notify(c, 'success', `${SHIFT_BY_ID[shift].label} shift trained`, `${crew.length} ${crew.length === 1 ? 'person' : 'people'} up a level.`, null, false);
+    return ok(`${SHIFT_BY_ID[shift].label} shift trained: ${crew.length} ${crew.length === 1 ? 'person' : 'people'} up a level for $${total.toLocaleString('en-US')}.`);
   }
 
   function setSlotting(strategy: SlottingStrategy): CommandResult {
@@ -213,5 +246,5 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     return ok('Tutorial skipped. Yard autopilot is on.');
   }
 
-  return { setDockMode, sendTractor, returnTractorToBay, setAutoCrew, setStaffCount, setSlotting, repairDock, setAutopilot, setTaskPolicy, setChargeThreshold, reorderSku, purchaseUpgrade, resolveEvent, tutorialAdvance, skipTutorial };
+  return { setDockMode, sendTractor, returnTractorToBay, setAutoCrew, setStaffCount, trainStaff, trainShift, setSlotting, repairDock, setAutopilot, setTaskPolicy, setChargeThreshold, reorderSku, purchaseUpgrade, resolveEvent, tutorialAdvance, skipTutorial };
 }

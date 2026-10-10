@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
-import { shiftWagePerHour } from '../src/game/systems/staffSystem';
+import { members, shiftWagePerHour } from '../src/game/systems/staffSystem';
+import { SKILL, skillLevel } from '../src/game/config/staff';
 import { CREDIT_LIMIT, DAY_SIM_SECONDS, ECONOMY, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { dockUtilization, throughputPerHour, onTimeRate } from '../src/game/systems/metricsSystem';
 
@@ -16,11 +17,15 @@ test('running costs accrue per game hour for the facility, each forklift and the
   h.run(GAME_HOUR);
   const spent = spentSoFar() - before;
   // the day crew at 08:00: two operators, a checker for each of the three doors, one gate clerk
+  // (veterans join already skilled, and are paid a little more)
   const wages = shiftWagePerHour(h.s, 'day');
-  assert.equal(wages, 2 * 26 + 3 * 18 + 18);
+  const skilledPay = members(h.s)
+    .filter((m) => m.shift === 'day')
+    .reduce((a, m) => a + SKILL.payRise[skillLevel(m.xp) - 1]!, 0);
+  assert.equal(wages, 2 * 26 + 3 * 18 + 18 + skilledPay);
   const expected = ECONOMY.facilityPerHour + 2 * ECONOMY.forkliftPerHour + wages;
   assert.ok(Math.abs(spent - expected) < 6, `spent $${spent.toFixed(2)}, expected about $${expected}`);
-  assert.equal(expected, 179, 'a new game costs what it did before staff were added');
+  assert.equal(expected - skilledPay, 179, 'a new game costs what it did before staff were added, but for skilled pay');
 });
 
 test('carriers bill detention when a truck stays beyond the free window', () => {
