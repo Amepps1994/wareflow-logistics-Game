@@ -434,10 +434,18 @@ In the Windows app, `F11` (or `Alt+Enter`) toggles fullscreen and `Ctrl +` /
 ### Display and performance
 
 Settings → Display sets **Graphics**: High draws the world at the display's
-full sharpness (up to 2× on high-DPI screens) with soft shadows, Balanced at up
-to 1.25× with lighter shadows, and Low a little under 1× with no shadows, for
-integrated graphics and older laptops. The panels and labels are HTML, so they
-stay sharp at every setting. **Frame rate limit** caps drawing at 60 or 30
+full sharpness (up to 2× on high-DPI screens) with soft shadows and the
+concrete and grass texture on the ground, Balanced at up to 1.25× with lighter
+shadows and simpler texture filtering, and Low a little under 1× with no
+shadows and a plain ground, for integrated graphics, older laptops and PCs that
+draw in software. Soft contact shadows where walls, racks, containers and
+pallets meet the ground show at every setting, so the world stays grounded on
+Low too. The panels and labels are HTML, so they stay sharp at every setting.
+**Day and night** (on by default) lights the world by the site clock: a pink
+sunrise, bright middays, golden evenings with long shadows, and after dark the
+yard lamps, dock floodlights, lit office windows and headlights come on and the
+warehouse glows from inside when the roof is cut away. Night is kept light
+enough to play; turn the switch off for constant daylight. **Frame rate limit** caps drawing at 60 or 30
 frames a second to save power, and **Show FPS** puts a frame counter at the
 bottom of the screen. If the game runs below 24 frames a second for a while,
 it suggests a lower setting once. A frame cap does not slow the game clock.
@@ -564,7 +572,15 @@ tests/                     Unit tests per system (contracts, docks, dispatch, de
 - **Rendering** uses vanilla Three.js with an orthographic isometric camera,
   merged vertex-coloured geometry, instanced pallets and people, interpolated
   vehicle motion, a roof cutaway and DOM labels. Scenery around the site
-  (river quay, container harbour, trailer park) changes with the site.
+  (river quay, container harbour, trailer park) changes with the site. Light
+  follows the hour (`render/daylight.ts`, keyframes for sun or moon, sky and
+  fog); what lights up after dark (`render/nightLights.ts`) costs no real
+  lights: lamp pools and headlight beams are additive decals skipped by day,
+  windows glow through an emissive material, and the lit materials carry a
+  small shader patch that brightens whatever stands inside the warehouse.
+  Ground textures are generated at start-up and mapped by world position;
+  contact shadows (`render/contactShadows.ts`) are baked into one transparent
+  mesh per layer.
 
 ### Stack notes
 
@@ -606,7 +622,7 @@ before skills gives everyone the trait their staff number brings and no
 experience yet). A save that can't be read keeps its slot until you delete it, and is
 copied to its slot's backup key (`wareflow.save.backup`, `wareflow.save.2.backup`
 …) when you try to load it. Loading a save brings back its settings except the
-display ones (graphics, frame cap, FPS, pause in background, update settings),
+display ones (graphics, day and night, frame cap, FPS, pause in background, update settings),
 which belong to the computer. An exported file is the save exactly as stored;
 importing checks that this version can load it (and refuses one from a newer
 version) before it takes a slot. If storage is unavailable the game simply runs without saving.

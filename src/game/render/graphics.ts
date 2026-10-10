@@ -1,8 +1,9 @@
 /**
- * Graphics quality presets: how sharp the world is drawn and whether it casts
- * shadows. The HUD and the world labels are HTML, so they stay crisp at every
- * setting; only the 3D view gets softer. Low suits integrated graphics and
- * older laptops, and a laptop on battery lasts longer with a frame cap.
+ * Graphics quality presets: how sharp the world is drawn, whether it casts
+ * shadows and whether the ground carries its concrete and grass texture. The
+ * HUD and the world labels are HTML, so they stay crisp at every setting; only
+ * the 3D view gets softer. Low suits integrated graphics, older laptops and PCs
+ * that draw in software; a laptop on battery lasts longer with a frame cap.
  */
 import type { GraphicsQuality } from '../save/saveSystem';
 
@@ -11,12 +12,16 @@ export interface GraphicsPreset {
   maxPixelRatio: number;
   shadows: boolean;
   shadowMapSize: number;
+  /** Concrete slabs and grain on the ground (a texture read for most of the screen). */
+  groundTexture: boolean;
+  /** Ground texture filtering: higher keeps the slab joints sharp towards the horizon. */
+  anisotropy: number;
 }
 
 export const GRAPHICS: Record<GraphicsQuality, GraphicsPreset> = {
-  high: { maxPixelRatio: 2, shadows: true, shadowMapSize: 2048 },
-  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024 },
-  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024 },
+  high: { maxPixelRatio: 2, shadows: true, shadowMapSize: 2048, groundTexture: true, anisotropy: 8 },
+  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, groundTexture: true, anisotropy: 2 },
+  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024, groundTexture: false, anisotropy: 1 },
 };
 
 export function pixelRatioFor(quality: GraphicsQuality, devicePixelRatio: number): number {

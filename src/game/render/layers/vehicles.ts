@@ -12,6 +12,7 @@ import { decalGeometry, forkliftGeometries, tractorGeometry, truckGeometries } f
 import { carrierDecal, rectShadow, tractorBayTexture } from '../textures';
 import { TRACTOR, spotX } from '../../systems/yardSystem';
 import { lerpAngle } from '../../../utils/math';
+import { headlightBeam, litMaterial } from '../nightLights';
 
 export const PICK_LAYER = 1;
 
@@ -25,7 +26,7 @@ const decalMats = new Map<string, THREE.MeshLambertMaterial>();
 function decalMat(name: string, accent: string): THREE.MeshLambertMaterial {
   let m = decalMats.get(name);
   if (!m) {
-    m = new THREE.MeshLambertMaterial({ map: carrierDecal(name, accent), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    m = litMaterial({ map: carrierDecal(name, accent), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     decalMats.set(name, m);
   }
   return m;
@@ -54,6 +55,8 @@ interface TruckView {
   shadows: THREE.Mesh[];
   shadowRoot: THREE.Group;
   reverse: THREE.Mesh;
+  /** Headlights on the road ahead (after dark, while driving forwards). */
+  beam: THREE.Mesh;
   seen: number;
 }
 
@@ -64,6 +67,7 @@ interface ForkliftView {
   carriage: THREE.Mesh;
   beacon: THREE.Mesh;
   shadow: THREE.Mesh;
+  beam: THREE.Mesh;
   seen: number;
 }
 
@@ -71,6 +75,7 @@ interface TractorView {
   root: THREE.Group;
   pick: THREE.Mesh;
   beacon: THREE.Mesh;
+  beam: THREE.Mesh;
   shadow: THREE.Mesh;
   bay: THREE.Mesh;
 }
@@ -131,13 +136,15 @@ export class VehicleLayer {
     const rearX = trailer ? -(spec.links[1]! + spec.rearOverhang) - 0.05 : -(spec.links[0]! + spec.rearOverhang) - 0.05;
     reverse.position.set(rearX, trailer ? 1.55 : 1.3, 0);
     (trailer ?? body).add(reverse);
+    const beam = headlightBeam(spec.frontOverhang + 0.2, 10, 3.6, 0.07);
+    body.add(beam);
     root.add(body);
     if (trailer) root.add(trailer);
     this.group.add(root, shadowRoot);
     root.traverse((o) => {
       if (o.layers.isEnabled(PICK_LAYER) && !o.layers.isEnabled(0)) this.pickables.push(o);
     });
-    return { id: t.id, root, body, trailer, shadows, shadowRoot, reverse, seen: 0 };
+    return { id: t.id, root, body, trailer, shadows, shadowRoot, reverse, beam, seen: 0 };
   }
 
   private createForklift(f: Forklift): ForkliftView {
@@ -151,12 +158,13 @@ export class VehicleLayer {
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), beaconOff);
     beacon.position.set(-0.7, 2.42, 0);
     const shadow = shadowPlane(2.6, 1.2);
-    root.add(body, carriage, beacon);
+    const beam = headlightBeam(1.4, 3.6, 2.0, 0.04);
+    root.add(body, carriage, beacon, beam);
     const pick = pickBox(3.2, 2.4, 1.6, 0.3, 1.2, 0, { kind: 'forklift', id: f.id });
     root.add(pick);
     this.pickables.push(pick);
     this.group.add(root, shadow);
-    return { id: f.id, root, pick, carriage, beacon, shadow, seen: 0 };
+    return { id: f.id, root, pick, carriage, beacon, shadow, beam, seen: 0 };
   }
 
   private createTractor(y: YardTractor): TractorView {
@@ -167,20 +175,21 @@ export class VehicleLayer {
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), beaconOff);
     beacon.position.set(-0.15, 3.03, 0.6);
     const pick = pickBox(TRACTOR_LEN + 0.3, 3.2, TRACTOR.width + 0.2, TRACTOR_MID, 1.6, 0, { kind: 'tractor', id: y.id });
-    root.add(body, beacon, pick);
+    const beam = headlightBeam(TRACTOR.frontOverhang + 0.1, 7, 3, 0.07);
+    root.add(body, beacon, pick, beam);
     this.pickables.push(pick);
     const shadow = shadowPlane(TRACTOR_LEN, TRACTOR.width);
     // the painted bay east of the building (nose to the north)
     const bay = new THREE.Mesh(
       new THREE.PlaneGeometry(3.3, 5.8),
-      new THREE.MeshLambertMaterial({ map: tractorBayTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
+      litMaterial({ map: tractorBayTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
     );
     bay.rotation.x = -Math.PI / 2;
     const bx = spotX('bay');
     bay.position.set(bx, 0.035, -6 + TRACTOR.wheelbase / 2 + 0.05);
     bay.renderOrder = 1;
     this.group.add(root, shadow, bay);
-    return { root, pick, beacon, shadow, bay };
+    return { root, pick, beacon, beam, shadow, bay };
   }
 
   private updateTractor(y: YardTractor | null, alpha: number, time: number): void {
@@ -204,6 +213,7 @@ export class VehicleLayer {
     const moving = !!y.leg && y.speed > 0.05;
     const on = (moving || y.status === 'assisting') && Math.floor(time * 2.5) % 2 === 0;
     v.beacon.material = on ? beaconOn : beaconOff;
+    v.beam.visible = moving;
     v.root.position.y = moving ? Math.sin(time * 30 + f.x) * 0.008 : 0;
   }
 
@@ -211,6 +221,7 @@ export class VehicleLayer {
     const v = this.tractor;
     if (!v) return;
     this.group.remove(v.root, v.shadow, v.bay);
+    v.beam.geometry.dispose();
     const i = this.pickables.indexOf(v.pick);
     if (i >= 0) this.pickables.splice(i, 1);
     this.tractor = null;
@@ -254,12 +265,14 @@ export class VehicleLayer {
       const blinking = f.status !== 'idle' && f.status !== 'charging' && f.status !== 'broken';
       const on = f.status === 'broken' ? Math.floor(time * 3) % 2 === 0 : blinking && Math.floor(time * 2.5) % 2 === 0;
       v.beacon.material = on ? beaconOn : beaconOff;
+      v.beam.visible = blinking;
       // a little vibration when moving
       v.root.position.y = FLOOR_Y + (f.speed > 0.2 ? Math.sin(time * 40 + x) * 0.006 : 0);
     }
     for (const [id, v] of this.forklifts) {
       if (v.seen !== this.frame) {
         this.group.remove(v.root, v.shadow);
+        v.beam.geometry.dispose();
         this.forklifts.delete(id);
         const i = this.pickables.indexOf(v.pick);
         if (i >= 0) this.pickables.splice(i, 1);
@@ -299,6 +312,7 @@ export class VehicleLayer {
       placeShadow(v.shadows[0]!, p0.x + Math.cos(h0) * mid, p0.z + Math.sin(h0) * mid, h0);
     }
     v.reverse.visible = !!t.motion?.reverse && Math.floor(performance.now() / 300) % 2 === 0;
+    v.beam.visible = !!t.motion && !t.motion.reverse;
   }
 
   private removeTruck(v: TruckView): void {
@@ -308,6 +322,7 @@ export class VehicleLayer {
       if (i >= 0) this.pickables.splice(i, 1);
     });
     for (const s of v.shadows) s.geometry.dispose();
+    v.beam.geometry.dispose();
   }
 
   /** World-space anchor for labels above a vehicle. */
@@ -332,7 +347,10 @@ export class VehicleLayer {
   clear(): void {
     for (const v of this.trucks.values()) this.removeTruck(v);
     this.trucks.clear();
-    for (const v of this.forklifts.values()) this.group.remove(v.root, v.shadow);
+    for (const v of this.forklifts.values()) {
+      this.group.remove(v.root, v.shadow);
+      v.beam.geometry.dispose();
+    }
     this.forklifts.clear();
     this.removeTractor();
     this.pickables.length = 0;

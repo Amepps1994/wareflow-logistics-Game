@@ -24,7 +24,7 @@ import { MarkerLayer } from './layers/markers';
 import { LabelLayer } from './labels';
 import { PeopleLayer } from './layers/people';
 import { P } from './palette';
-import { GeoBuilder, materialsOf, mesh, meshesIn } from './geo';
+import { GeoBuilder, materialsOf, mesh, meshesIn, setGroundDetail } from './geo';
 import { waitForFonts } from './textures';
 import { isInterior, entityWorldPos } from '../ui-model/describe';
 import { WorldPicker, type ContextHandler, type PickResult } from './picking';
@@ -33,6 +33,9 @@ import { updateWorldMarkers } from './worldMarkers';
 import { worldLabelSpecs, type LabelAnchors } from './worldLabels';
 import { FrameLimiter, FrameMeter, GRAPHICS, pixelRatioFor } from './graphics';
 import type { GraphicsQuality } from '../save/saveSystem';
+import { daylightAt, FIXED_HOUR, type Daylight } from './daylight';
+import { setNight } from './nightLights';
+import { hourOf } from '../../utils/format';
 
 export type { ContextHandler, PickResult } from './picking';
 
@@ -46,6 +49,11 @@ export class WorldRenderer {
   private scene = new THREE.Scene();
   readonly rig = new CameraRig();
   private sun: THREE.DirectionalLight;
+  private hemi: THREE.HemisphereLight;
+  private fog: THREE.Fog;
+  private light: Daylight = daylightAt(FIXED_HOUR);
+  /** Hour of the day to light the world for instead of the site clock (screenshots and checks in dev builds). */
+  debugHour: number | null = null;
   private warehouse = new WarehouseLayer();
   private vehicles = new VehicleLayer();
   private people = new PeopleLayer();
@@ -104,9 +112,11 @@ export class WorldRenderer {
     };
 
     this.scene.background = new THREE.Color(P.background);
-    this.scene.fog = new THREE.Fog(P.background, 300, 560);
-    const hemi = new THREE.HemisphereLight('#f6f9ff', '#c2cce2', 1.75);
-    this.scene.add(hemi);
+    this.fog = new THREE.Fog(P.background, 300, 560);
+    this.scene.fog = this.fog;
+    // colours and strengths follow the hour of the day (applyDaylight)
+    this.hemi = new THREE.HemisphereLight('#f6f9ff', '#c2cce2', 1.75);
+    this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#ffffff', 2.15);
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.03;
@@ -130,7 +140,7 @@ export class WorldRenderer {
     return this.meter.fps;
   }
 
-  /** Render resolution and shadows for a quality setting; also follows the display's pixel ratio (another monitor, the interface size). */
+  /** Render resolution, shadows and ground texture for a quality setting; also follows the display's pixel ratio (another monitor, the interface size). */
   private applyGraphics(quality: GraphicsQuality): void {
     const dpr = window.devicePixelRatio || 1;
     if (quality === this.quality && dpr === this.dpr) return;
@@ -139,6 +149,7 @@ export class WorldRenderer {
     const preset = GRAPHICS[quality];
     this.renderer.setPixelRatio(pixelRatioFor(quality, dpr));
     this.sun.castShadow = preset.shadows;
+    setGroundDetail(preset.groundTexture, preset.anisotropy);
     if (this.sun.shadow.mapSize.x !== preset.shadowMapSize) {
       this.sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
       this.sun.shadow.map?.dispose();
@@ -175,6 +186,7 @@ export class WorldRenderer {
       for (const o of meshesIn(this.scenery)) {
         o.geometry.dispose();
         for (const m of materialsOf(o)) {
+          if (m.userData.shared) continue; // used by other layers and the next site too
           (m as THREE.MeshBasicMaterial).map?.dispose();
           m.dispose();
         }
@@ -346,6 +358,8 @@ export class WorldRenderer {
     this.labels.update(worldLabelSpecs(s, L, { mode: ui.settings.labels, selection: ui.selection, hover: ui.hover, interior, anchors: this.anchors }), this.rig);
     this.labels.updateFloats(dt, this.rig);
 
+    this.applyDaylight(this.debugHour ?? (ui.settings.dayNight ? hourOf(s.time) : FIXED_HOUR));
+
     // shadow camera follows the view
     const half = Math.min(110, 62 / this.rig.zoom + 18);
     const sc = this.sun.shadow.camera;
@@ -360,7 +374,8 @@ export class WorldRenderer {
     const tx = Math.round(this.rig.target.x / texel) * texel;
     const tz = Math.round(this.rig.target.z / texel) * texel;
     this.sun.target.position.set(tx, 0, tz);
-    this.sun.position.set(tx - 70, 125, tz + 55);
+    const sd = this.light.sunDir;
+    this.sun.position.set(tx + sd.x * 150, sd.y * 150, tz + sd.z * 150);
 
     if (this.ready) this.renderer.render(this.scene, this.rig.camera);
     if (this.meter.frame(now, store.started && store.speed > 0 && !s.gameOver) && ui.settings.graphics !== 'low') {
@@ -375,6 +390,19 @@ export class WorldRenderer {
       store.bump();
     }
   };
+
+  /** Sun or moon, sky, fog and the lights that come on after dark, for an hour of the day. */
+  private applyDaylight(hour: number): void {
+    const d = daylightAt(hour, this.light);
+    this.sun.color.copy(d.sun);
+    this.sun.intensity = d.sunIntensity;
+    this.hemi.color.copy(d.sky);
+    this.hemi.groundColor.copy(d.ground);
+    this.hemi.intensity = d.hemiIntensity;
+    (this.scene.background as THREE.Color).copy(d.horizon);
+    this.fog.color.copy(d.horizon);
+    setNight(d.night);
+  }
 
   private processEffects(fx: SimEffect[]): void {
     if (!fx.length) return;

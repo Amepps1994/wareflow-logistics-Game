@@ -336,3 +336,126 @@ export function windowGrid(): THREE.Texture {
     return toTexture(c, { repeat: true });
   });
 }
+
+function seeded(seed: number): () => number {
+  let s = seed;
+  return () => {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    return s / 4294967296;
+  };
+}
+
+/** Soft blots on a tileable canvas: each drawn at every wrap so the edges join up. */
+function blots(ctx: CanvasRenderingContext2D, n: number, size: number, r: () => number, rgb: string, alpha: [number, number], radius: [number, number]): void {
+  for (let k = 0; k < n; k++) {
+    const x = r() * size;
+    const y = r() * size;
+    const rad = radius[0] + r() * (radius[1] - radius[0]);
+    const a = alpha[0] + r() * (alpha[1] - alpha[0]);
+    for (const ox of [-size, 0, size])
+      for (const oy of [-size, 0, size]) {
+        const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rad);
+        g.addColorStop(0, `rgba(${rgb},${a})`);
+        g.addColorStop(1, `rgba(${rgb},0)`);
+        ctx.fillStyle = g;
+        ctx.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+      }
+  }
+}
+
+/** Fine per-pixel grain of ±`amount` (0–255 scale). */
+function grain(ctx: CanvasRenderingContext2D, size: number, r: () => number, amount: number): void {
+  const img = ctx.getImageData(0, 0, size, size);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = (r() - 0.5) * 2 * amount;
+    d[i] = d[i]! + v;
+    d[i + 1] = d[i + 1]! + v;
+    d[i + 2] = d[i + 2]! + v;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+/**
+ * Concrete paving, near white so it only shades the colour underneath: a few
+ * tonal differences between slabs, faint stains, fine grain and the saw-cut
+ * joints between slabs. Covers two by two slabs; tiles.
+ */
+export function concreteTexture(): THREE.Texture {
+  return cached('concrete', () => {
+    const N = 512;
+    const [c, ctx] = canvas(N, N);
+    const r = seeded(11);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, N, N);
+    for (let i = 0; i < 2; i++)
+      for (let j = 0; j < 2; j++) {
+        ctx.fillStyle = `rgba(52,62,92,${0.01 + r() * 0.03})`;
+        ctx.fillRect(i * 256, j * 256, 256, 256);
+      }
+    blots(ctx, 14, N, r, '52,62,92', [0.012, 0.03], [50, 120]);
+    grain(ctx, N, r, 5);
+    // joints: a dark cut with a light edge
+    for (const p of [0, 256]) {
+      ctx.fillStyle = 'rgba(40,50,80,0.2)';
+      ctx.fillRect(p, 0, 2, N);
+      ctx.fillRect(0, p, N, 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillRect(p + 2, 0, 1, N);
+      ctx.fillRect(0, p + 2, N, 1);
+    }
+    return toTexture(c, { repeat: true, aniso: 8 });
+  });
+}
+
+/** Ground grain for asphalt, verges and open ground: broad mottling and fine noise, no joints. Tiles. */
+export function grainTexture(): THREE.Texture {
+  return cached('grain', () => {
+    const N = 256;
+    const [c, ctx] = canvas(N, N);
+    const r = seeded(29);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, N, N);
+    blots(ctx, 6, N, r, '48,58,88', [0.01, 0.025], [50, 110]);
+    grain(ctx, N, r, 6);
+    return toTexture(c, { repeat: true, aniso: 8 });
+  });
+}
+
+/** Round pool of light, bright in the middle and fading to nothing (used with additive blending). */
+export function glowTexture(): THREE.Texture {
+  return cached('glow', () => {
+    const [c, ctx] = canvas(128, 128);
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 63);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+    g.addColorStop(0.7, 'rgba(255,255,255,0.16)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    return toTexture(c);
+  });
+}
+
+/** Headlight beam on the ground: widens and fades away from the lamp (the lamp at the left edge). */
+export function beamTexture(): THREE.Texture {
+  return cached('beam', () => {
+    const W = 256;
+    const H = 128;
+    const [c, ctx] = canvas(W, H);
+    const along = ctx.createLinearGradient(0, 0, W, 0);
+    along.addColorStop(0, 'rgba(255,255,255,0.9)');
+    along.addColorStop(0.45, 'rgba(255,255,255,0.45)');
+    along.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = along;
+    ctx.filter = 'blur(6px)';
+    ctx.beginPath();
+    ctx.moveTo(4, H * 0.36);
+    ctx.lineTo(W - 8, 8);
+    ctx.lineTo(W - 8, H - 8);
+    ctx.lineTo(4, H * 0.64);
+    ctx.closePath();
+    ctx.fill();
+    return toTexture(c);
+  });
+}
