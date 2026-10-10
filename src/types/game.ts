@@ -164,6 +164,8 @@ export interface Truck {
   /** Hard deadline for its shipment's handling at this site. */
   deadline: number;
   assignedDock: string | null;
+  /** Dock it has just pulled out of: held until the truck is clear of the door's approach, so the next truck cannot box it in. */
+  clearingDock: string | null;
   stall: number | null;
   status: TruckStatus;
   statusSince: number;

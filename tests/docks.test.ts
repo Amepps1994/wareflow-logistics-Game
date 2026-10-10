@@ -56,3 +56,26 @@ test('the autopilot leaves trucks alone while it is switched off', () => {
   assert.equal(h.s.trucks['TRK-2489']!.assignedDock, null);
   assert.equal(h.s.trucks['TRK-2481']!.assignedDock, null);
 });
+
+test('a truck pulling out keeps its dock until it is clear of the door, so the next one cannot box it in', () => {
+  const h = harness();
+  quiet(h.s);
+  const t = h.s.trucks['TRK-2206']!;
+  const d = h.s.docks.D1!;
+  // the staged truck is queued for Dock 1 while TRK-2206 finishes loading there
+  const next = h.s.trucks['TRK-2489']!;
+  h.cmd.assignDock(next.id, 'D1');
+  assert.ok(h.run(240, () => t.status === 'leaving'), 'TRK-2206 leaves');
+  assert.equal(t.clearingDock, 'D1');
+  assert.equal(d.truckId, t.id, 'still held while it pulls out');
+  assert.equal(d.status, 'reserved');
+  h.run(1);
+  assert.notEqual(next.status, 'movingToDock', 'the next truck is not sent across the way out');
+  // once the leaving truck is well along the lane the dock is handed on
+  assert.ok(
+    h.run(60, () => !t.clearingDock),
+    'released',
+  );
+  assert.ok(t.pts.every((p) => p.x > -38 + 12 || p.z > 13), 'clear of the door when released');
+  assert.ok(h.run(10, () => next.status === 'movingToDock' || next.status === 'docking'), 'then the queued truck goes in');
+});

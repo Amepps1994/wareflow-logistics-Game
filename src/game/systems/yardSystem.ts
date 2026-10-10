@@ -209,7 +209,7 @@ function truckClaim(t: Truck): Box[] | null {
   return out;
 }
 
-const AHEAD_STEP = 0.5;
+const AHEAD_STEP = 0.25;
 const AHEAD_SUBSTEP = 0.1;
 
 interface BodyAhead {
@@ -221,7 +221,7 @@ interface BodyAhead {
 
 /**
  * The body rectangles the tractor will occupy over the next `metres` of a
- * leg from distance `from` along it (every half metre), with the trailing
+ * leg from distance `from` along it (every quarter metre), with the trailing
  * axle dragged as drive() drags it — so the swing of its tail on a turn is
  * included.
  */
@@ -268,7 +268,8 @@ function marginFor(t: Truck): number {
 /**
  * Distance along a stretch of bodies to the first truck it would come too
  * close to, or Infinity. Already closer than the margin to a truck, it may
- * still move as long as it does not get closer.
+ * still move, but never to within 2 cm of it (and, already that close, not
+ * any closer), so small steps cannot add up to a scrape.
  */
 function firstContact(y: YardTractor, trucks: Truck[], ahead: BodyAhead[]): number {
   if (!ahead.length) return Infinity;
@@ -278,7 +279,10 @@ function firstContact(y: YardTractor, trucks: Truck[], ahead: BodyAhead[]): numb
   for (const t of trucks) {
     if (Math.abs(t.pts[0]!.x - lead.x) > 40 || Math.abs(t.pts[0]!.z - lead.z) > 40) continue;
     const margin = marginFor(t);
-    for (const box of truckBoxes(t)) boxes.push({ box, limit: Math.min(margin, boxGap(now, box) - 0.01) });
+    for (const box of truckBoxes(t)) {
+      const g = boxGap(now, box);
+      boxes.push({ box, limit: g >= 0.02 ? Math.min(margin, Math.max(0.02, g - 0.01)) : g - 1e-6 });
+    }
   }
   if (!boxes.length) return Infinity;
   for (const a of ahead) for (const b of boxes) if (boxGap(a.box, b.box) < b.limit) return a.d - AHEAD_STEP;
@@ -424,7 +428,9 @@ function planTrip(y: YardTractor, to: string): void {
     return;
   }
   const leg = y.leg;
-  if (leg && (leg.reverse || stripHeading(y) === 0)) {
+  // nose already dipping off the strip towards a spot: a fresh leg from there would swing the tail into a docked truck
+  const turningIn = !!leg && !leg.reverse && y.pts[0]!.z < STRIP_Z - 0.5;
+  if (leg && (leg.reverse || stripHeading(y) === 0 || turningIn)) {
     // finish this leg (reversing, or already turning into a spot), then go
     y.plan = leg.reverse ? [{ kind: 'driveTo', to }] : [{ kind: 'backOut', dir }, { kind: 'driveTo', to }];
     return;
@@ -775,7 +781,7 @@ function planEscape(y: YardTractor, held: Truck, trucks: Truck[]): boolean {
       const b = bodies[i]!;
       if (b.d > contact || !allowed(b)) break;
       if (!clear(b.box)) continue;
-      // clear: go half a metre further if that is fine too, for a little room
+      // clear: go a step further if that is fine too, for a little room
       const next = bodies[i + 1];
       const end = next && next.d <= contact && allowed(next) ? next.d : b.d;
       if (end < (best?.end ?? Infinity)) best = { way, end };

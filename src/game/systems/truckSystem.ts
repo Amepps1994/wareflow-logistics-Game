@@ -116,7 +116,7 @@ export function sendToStall(ctx: SimContext, t: Truck): boolean {
     if (s.gate.entryTruck === t.id) s.gate.entryTruck = null;
   } else {
     t.motion = makeMotion(routes.dockToStall(spec, t.pts[0]!, stall), false, 'stallPark');
-    undock(ctx, t);
+    pullOut(ctx, t);
   }
   t.goal = { kind: 'stall', stall };
   setTruckStatus(t, 'queued', s.time);
@@ -139,6 +139,38 @@ export function undock(ctx: SimContext, t: Truck): void {
   t.dockedAt = NOT_SET;
 }
 
+/**
+ * Pull out of a dock. The dock stays held (reserved) until the truck is clear
+ * of the door's approach (releaseClearedDock): handing it over at once let
+ * the next truck pull up across the way out and box the leaving one in.
+ */
+function pullOut(ctx: SimContext, t: Truck): void {
+  const d = t.assignedDock ? ctx.s.docks[t.assignedDock] : undefined;
+  if (d && d.truckId === t.id) {
+    t.clearingDock = d.id;
+    if (d.status !== 'offline') d.status = 'reserved';
+  }
+  t.assignedDock = null;
+  t.dockedAt = NOT_SET;
+}
+
+/** Room a truck pulling out leaves along the lane before its dock is handed on (m), and the longest it may hold it (sim s). */
+const CLEAR_OF_DOCK = { metres: 13, maxHold: 90 };
+
+/** Hand a dock on once the truck that pulled out of it is clear of its approach (heading east along the dock lane, or gone). */
+function releaseClearedDock(s: SimContext['s'], t: Truck): void {
+  if (!t.clearingDock) return;
+  const x = dockX(t.clearingDock);
+  const clear = !t.spawned || t.pts.every((p) => p.x > x + CLEAR_OF_DOCK.metres || p.z > LANES.dock.east + 3) || s.time - t.statusSince > CLEAR_OF_DOCK.maxHold;
+  if (!clear) return;
+  const d = s.docks[t.clearingDock];
+  if (d && d.truckId === t.id) {
+    d.truckId = null;
+    if (d.status !== 'offline') d.status = 'available';
+  }
+  t.clearingDock = null;
+}
+
 /** Leave the site from wherever the truck rests. */
 export function sendToExit(ctx: SimContext, t: Truck): boolean {
   const { s } = ctx;
@@ -152,7 +184,7 @@ export function sendToExit(ctx: SimContext, t: Truck): boolean {
     releaseStall(ctx, t);
   } else if (rest === 'dock') {
     t.motion = makeMotion(routes.dockToExitGate(spec, t.pts[0]!), false, 'exitGate');
-    undock(ctx, t);
+    pullOut(ctx, t);
   } else return false;
   // a truck that was queued for a dock gives up its place
   for (const d of Object.values(s.docks)) d.queue = d.queue.filter((q) => q !== t.id);
@@ -191,6 +223,7 @@ export function truckSystem(ctx: SimContext): void {
     if (!s.trucks[t.id]) continue; // despawned this tick
     if (t.motion) drive(ctx, t, live);
     else idleLogic(ctx, t);
+    if (t.clearingDock) releaseClearedDock(s, t);
   }
   updateBarriers(ctx, live);
 }

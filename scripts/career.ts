@@ -127,6 +127,9 @@ function decideUpgrades(): void {
 }
 
 const t0 = Date.now();
+let lastDone = 0;
+let lastDoneAt = 0;
+let stuckWarned = false;
 let lastCash = s().economy.cash;
 let lastRev = s().economy.revenueTotal;
 let lastCost = s().economy.costsTotal + s().economy.penaltiesTotal;
@@ -138,6 +141,17 @@ for (let i = 0; i < totalTicks; i++) {
   if (i % 60 === 0) sim.drainEffects();
   for (const ev of s().events) if (!ev.resolved) ev.expiresAt = s().time;
   if (s().progress.level > Object.keys(levelAt).length) levelAt[s().progress.level] = s().time;
+  // a yard where nothing has finished for two game hours while trucks wait is stuck
+  if (i % 300 === 0) {
+    const done = s().progress.shipmentsCompleted;
+    if (done !== lastDone) {
+      lastDone = done;
+      lastDoneAt = s().time;
+    } else if (s().time - lastDoneAt > 2 * HOUR && Object.values(s().trucks).filter((t) => t.spawned).length >= 3 && !stuckWarned) {
+      stuckWarned = true;
+      log.push(`  ${clockString(s().time)} d${s().day} STUCK: nothing finished for 2 h; trucks: ${Object.values(s().trucks).filter((t) => t.spawned).map((t) => `${t.id} ${t.status}`).join(', ')}`);
+    }
+  }
   if (i % (10 * 6 * 30) === 0) {
     decideOffers();
     decideUpgrades();
@@ -178,6 +192,7 @@ for (let i = 0; i < totalTicks; i++) {
   }
 }
 for (const l of log.splice(0)) console.log(l);
+if (stuckWarned) console.log('WARNING: the yard got stuck at least once (see STUCK above)');
 const levels = Object.entries(levelAt)
   .map(([lvl, t]) => `L${lvl} at ${(t / HOUR).toFixed(1)} h`)
   .join(', ');

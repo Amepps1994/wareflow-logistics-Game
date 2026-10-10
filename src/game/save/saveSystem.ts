@@ -159,7 +159,10 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
         sh.contractId ??= null;
         sh.delays ??= {};
       }
-      for (const t of Object.values((s.trucks as Record<string, Record<string, unknown>>) ?? {})) t.waitCause ??= null;
+      for (const t of Object.values((s.trucks as Record<string, Record<string, unknown>>) ?? {})) {
+        t.waitCause ??= null;
+        t.clearingDock ??= null;
+      }
     }
     return { ...raw, version: 6 };
   },

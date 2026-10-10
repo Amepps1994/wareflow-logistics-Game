@@ -165,6 +165,7 @@ export function createTruck(s: GameState, init: TruckInit): Truck {
     spawnAt: init.spawnAt,
     deadline: init.deadline,
     assignedDock: null,
+    clearingDock: null,
     stall: null,
     status: 'scheduled',
     statusSince: s.time,
