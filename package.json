@@ -1,9 +1,11 @@
 {
   "name": "wareflow-logistics-command",
+  "productName": "WareFlow",
   "private": true,
   "version": "1.2.0",
   "description": "WareFlow: Logistics Command — an isometric warehouse logistics management game (React + TypeScript + Three.js).",
   "type": "module",
+  "main": "desktop/main.mjs",
   "engines": {
     "node": ">=22"
   },
@@ -18,9 +20,14 @@
     "sim:soak": "tsx scripts/soak.ts",
     "sim:career": "tsx scripts/career.ts",
     "audio": "python3 scripts/build-audio.py",
-    "check": "npm run typecheck && npm run lint && npm test && npm run sim:test"
+    "check": "npm run typecheck && npm run lint && npm test && npm run sim:test",
+    "desktop": "vite build && electron .",
+    "desktop:win": "npm run build && electron-builder --win --publish never",
+    "desktop:smoke": "node scripts/desktop-smoke.mjs"
   },
   "dependencies": {
+    "@fontsource/barlow": "^5.3.0",
+    "@fontsource/barlow-semi-condensed": "^5.3.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "three": "^0.185.0",
@@ -33,6 +40,8 @@
     "@types/react-dom": "^19.2.0",
     "@types/three": "^0.185.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^44.5.1",
+    "electron-builder": "^26.15.3",
     "eslint": "^10.12.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.13.0",

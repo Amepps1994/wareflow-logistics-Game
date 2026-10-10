@@ -1,6 +1,7 @@
 # WareFlow: Logistics Command
 
-An isometric warehouse logistics management game for the browser. You start at
+An isometric warehouse logistics management game for the browser and for
+Windows (see Windows desktop app). You start at
 **Southfield Distribution Center**, seen from above: trucks arrive at the gate,
 reverse onto loading docks and leave; forklifts carry every pallet between the
 trucks, the racks and the dock staging lanes; staff walk the floor and work in
@@ -34,13 +35,55 @@ Other scripts:
 | `npm run sim:soak -- 120 buyForklift,extraDock` | Long headless run (sim minutes, then optional upgrades, seed, storage strategy and network level) that reports throughput, money and anything stuck |
 | `npm run sim:career -- 72 20481 0.85` | A headless career (game hours, seed, rush-hour workload limit): a simple player accepts the offers that fit, buys a forklift or a dock to make room, and the run reports levels, profit, on-time share, workload and why shipments ran late — for balancing |
 | `npm run audio` | Rebuild the sound samples in `public/audio` from the original recordings (git, Python 3 with NumPy and SciPy, ffmpeg; see Sound) |
+| `npm run desktop` | Build the game and open it in the desktop app from source (any OS) |
+| `npm run desktop:win` | Type-check, build and package the Windows installer and portable .exe into `release/` (run it on Windows) |
+| `npm run desktop:smoke` | Launch the desktop app on the current `dist/` build twice in self-check mode (see Windows desktop app); pass a packaged `.exe` to check that instead |
+
+### Windows desktop app
+
+WareFlow also runs as a desktop game on 64-bit Windows 10 and 11, with no
+browser or Node.js needed. Every build comes in two forms:
+
+- `WareFlow-Setup-<version>.exe` installs the game for your Windows user (you
+  can pick the folder) with Start menu and desktop shortcuts; remove it from
+  Settings → Apps.
+- `WareFlow-<version>-portable.exe` is a single file that runs without
+  installing.
+
+**Getting it.** The **Windows app** workflow builds both on every push to
+`main`: open the run in the Actions tab and download the `wareflow-windows`
+artifact (a zip with both files). Pushing a version tag (for example
+`git tag v1.2.0 && git push origin v1.2.0`, matching `version` in
+`package.json`) also publishes them as a GitHub release. To build them
+yourself, run `npm ci` and `npm run desktop:win` on a Windows PC; they land in
+`release/`. The builds are not code-signed, so the first launch shows
+"Windows protected your PC": choose **More info → Run anyway**.
+
+**Playing.** The game opens maximized; F11 or Alt+Enter toggles fullscreen.
+One copy runs at a time (starting it again brings the open window forward).
+Progress is saved under `%APPDATA%\WareFlow`, shared by the installed and the
+portable copy, separate from any browser's save, and kept when the game is
+updated or uninstalled. Fonts and sounds ship inside the game, so it plays
+offline; links such as the sound credits open in your default browser.
+
+**How it works.** `desktop/main.mjs` is a small [Electron](https://www.electronjs.org/)
+shell around the same `dist/` build the browser gets, and `electron-builder.yml`
+packages it. The game is served from `wareflow://game/` rather than from files,
+which gives it a fixed origin (so `localStorage` saves persist) and lets it
+fetch its sounds; the window has no menu bar, runs the page sandboxed with a
+content security policy, and never navigates away from the game.
+`npm run desktop:smoke` launches the app twice with `WAREFLOW_SMOKE_TEST` set:
+each launch waits for the title screen and checks WebGL, the bundled fonts, a
+sound sample and that the second launch sees what the first one saved. The
+workflow runs it against the packaged `WareFlow.exe` before uploading.
 
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs on every push and pull request: it installs
 the locked dependencies with `npm ci` (cached between runs), then runs the
 type-check, the linter, the unit tests, the acceptance scenario and a production build, and
-uploads `dist/` as a build artifact. `package-lock.json` pins every package,
+uploads `dist/` as a build artifact. `.github/workflows/windows.yml` builds
+and checks the Windows app (see above). `package-lock.json` pins every package,
 including the platform builds of esbuild and Rollup for Linux, macOS and
 Windows, so a fresh clone installs the same versions everywhere.
 
@@ -314,7 +357,9 @@ src/
     hud/                   KPI cards, right panel + detail panels (incl. Staff), tracking,
                            fleet table, context menu, toasts, tutorial, events, title, debug panel
 public/audio/              Sound samples and their CREDITS.md (built from recordings, see Sound)
-scripts/                   Headless acceptance, soak and career runs, test runner, audio build
+desktop/                   Electron shell for the Windows app (main process, icons)
+scripts/                   Headless acceptance, soak and career runs, test runner, audio build,
+                           desktop smoke test
 tests/                     Unit tests per system (contracts, docks, dispatch, delays, trucks,
                            forklifts, inventory, shipments, economy, events, pathfinding, staff,
                            yard tractor, slotting, network, saves, rendering helpers)
@@ -381,6 +426,10 @@ design tokens. Two deliberate differences from the suggested stack:
 - Icons are a **generated subset of Lucide** (`components/ui/icons.tsx`, ISC
   license) rather than the `lucide-react` package, so only the icons used ship.
 
+The Barlow fonts ship with the build (`@fontsource`, SIL Open Font License)
+instead of loading from Google Fonts, and the Windows app wraps the build in
+Electron (see Windows desktop app).
+
 ## Debug tools
 
 In development builds (or with Settings → Developer tools on) press `` ` `` for
@@ -400,3 +449,5 @@ filled from a fresh state (a save from before contracts gets its site's opening
 clients, and one from before staffing gets the current shift's crew put on
 duty). A save that can't be read is copied to `wareflow.save.backup` and never
 overwritten. If storage is unavailable the game simply runs without saving.
+The Windows app keeps its own save in `%APPDATA%\WareFlow` (see Windows
+desktop app).

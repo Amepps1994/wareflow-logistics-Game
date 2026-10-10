@@ -1,0 +1,79 @@
+# Builds the Windows desktop app (an installer and a portable .exe) on a
+# Windows runner, launches the packaged game twice to prove it starts, renders
+# and keeps its saves, and uploads both .exe files as the `wareflow-windows`
+# artifact. Pushing a version tag such as v1.2.0 also publishes them as a
+# GitHub release. Pull requests only run it when they touch the desktop shell
+# or the dependencies, since Windows runners cost more minutes.
+name: Windows app
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    paths:
+      - desktop/**
+      - electron-builder.yml
+      - package.json
+      - package-lock.json
+      - index.html
+      - src/main.tsx
+      - scripts/desktop-smoke.mjs
+      - .github/workflows/windows.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the Windows app
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies (exact versions from package-lock.json)
+        run: npm ci --no-audit --no-fund
+
+      - name: Type-check, build the game and package it
+        run: npm run desktop:win
+
+      # the runner has no GPU, so WebGL runs on Chromium's software renderer
+      - name: Launch the packaged game
+        run: node scripts/desktop-smoke.mjs release/win-unpacked/WareFlow.exe --ignore-gpu-blocklist --enable-unsafe-swiftshader
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wareflow-windows
+          path: |
+            release/WareFlow-Setup-*.exe
+            release/WareFlow-*-portable.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish the release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wareflow-windows
+
+      - name: Create a GitHub release with both .exe files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" WareFlow-*.exe --repo "$GITHUB_REPOSITORY" --title "WareFlow $GITHUB_REF_NAME" --generate-notes

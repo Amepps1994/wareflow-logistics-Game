@@ -6,7 +6,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'coverage', '.cache', 'public'] },
+  { ignores: ['dist', 'release', 'node_modules', 'coverage', '.cache', 'public'] },
   js.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],
@@ -42,8 +42,8 @@ export default tseslint.config(
     },
   },
   {
-    // headless scripts and tests print their results
-    files: ['scripts/**/*.{ts,mjs,js}', 'tests/**/*.ts', 'eslint.config.js', 'vite.config.ts'],
+    // headless scripts and tests print their results; desktop/ is the Electron main process
+    files: ['scripts/**/*.{ts,mjs,js}', 'tests/**/*.ts', 'desktop/**/*.mjs', 'eslint.config.js', 'vite.config.ts'],
     languageOptions: { globals: globals.node },
     rules: { 'no-console': 'off' },
   },
