@@ -6,8 +6,8 @@ reverse onto loading docks and leave; forklifts carry every pallet between the
 trucks, the racks and the dock staging lanes; staff walk the floor and work in
 shifts; stock, shipments, money and performance all follow from what physically
 happens in the world. Click anything like an RTS unit, give orders with a
-right-click, buy upgrades, roster your crews, and open more sites as the network
-grows.
+right-click, sign clients and keep them happy, buy upgrades, roster your crews,
+and open more sites as the network grows.
 
 ![WareFlow in play](docs/screenshot-overview.png)
 
@@ -27,17 +27,19 @@ Other scripts:
 | `npm run build` | Type-check, then build a production bundle into `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm run typecheck` | Strict TypeScript check only |
+| `npm run lint` | ESLint with type-aware rules (`typescript-eslint`, React hooks) |
 | `npm test` | Unit tests for every simulation system (Node's test runner via `tsx`); `npm test -- staff` runs one file |
 | `npm run sim:test` | Headless run of the acceptance scenario (A–O checks, see below) |
-| `npm run check` | Type-check, unit tests and the acceptance scenario together |
+| `npm run check` | Type-check, lint, unit tests and the acceptance scenario together |
 | `npm run sim:soak -- 120 buyForklift,extraDock` | Long headless run (sim minutes, then optional upgrades, seed, storage strategy and network level) that reports throughput, money and anything stuck |
+| `npm run sim:career -- 72 20481 0.85` | A headless career (game hours, seed, rush-hour workload limit): a simple player accepts the offers that fit, buys a forklift or a dock to make room, and the run reports levels, profit, on-time share, workload and why shipments ran late — for balancing |
 | `npm run audio` | Rebuild the sound samples in `public/audio` from the original recordings (git, Python 3 with NumPy and SciPy, ffmpeg; see Sound) |
 
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs on every push and pull request: it installs
 the locked dependencies with `npm ci` (cached between runs), then runs the
-type-check, the unit tests, the acceptance scenario and a production build, and
+type-check, the linter, the unit tests, the acceptance scenario and a production build, and
 uploads `dist/` as a build artifact. `package-lock.json` pins every package,
 including the platform builds of esbuild and Rollup for Linux, macOS and
 Windows, so a fresh clone installs the same versions everywhere.
@@ -54,8 +56,11 @@ Start a **New game** for a five-step guided first shift, or **Quick start** to
 skip it (the yard autopilot is then on). Progress autosaves every 30 seconds to
 `localStorage`; **Continue** resumes it and **Reset save** clears it.
 
-The job: keep goods moving and shipments on time.
+The job: keep goods moving and shipments on time, for clients who pay for it.
 
+- **Clients** send the trucks. Each site opens with a few clients under
+  contract; new ones offer contracts every few hours (see Clients and
+  contracts). Sign them to grow, but only as far as the site can cope.
 - **Inbound trucks** bring pallets. Give them a dock; forklifts unload each
   pallet and carry it into the racks. Stock on hand only rises when a pallet
   lands in storage.
@@ -71,7 +76,8 @@ The job: keep goods moving and shipments on time.
   full unloading stops; when stock runs out orders ship short; batteries run
   down and forklifts must charge; a forklift with nobody aboard stays parked.
   The **Needs attention** list explains what is slowing you down and links to a
-  fix.
+  fix, and **Where time went** (Performance tab) shows which waits cost the
+  most and what made shipments late.
 - **Upgrades** (right panel) change the simulation: extra docks and rack faces
   are built into the warehouse, more forklifts join the fleet, sorting speeds
   every pallet move, the yard upgrade speeds trucks, chargers charge faster, the
@@ -80,9 +86,50 @@ The job: keep goods moving and shipments on time.
 - **Events** (rush orders, breakdowns, dock faults, traffic, stock mismatches,
   early arrivals, surges, damaged pallets) ask for a decision; if you ignore
   one, its default happens when the timer runs out.
-- **Progression**: completed shipments earn XP. Each network level brings
-  busier contracts, new products, bigger trucks and tighter deadlines, and
-  unlocks the next site.
+- **Progression**: shipments earn XP, 12 per pallet on time and only 3 when
+  late. Each network level brings bigger contract offers (more trucks, bigger
+  loads, tighter windows, better pay), new kinds of goods and the next site.
+  A level never adds traffic by itself: the work comes from the contracts you
+  sign.
+
+### Clients and contracts
+
+The **Contracts** tab (handshake icon) is where the work comes from:
+
+![The Contracts tab with an offer](docs/screenshot-contracts.png)
+
+- **Workload**: the share of the site's forklift and dock capacity your
+  clients need in the rush hours (9–11:30 and 14–16:30, about 40% busier than
+  the day's average). Past the mark (85%) trucks start to queue and shipments
+  run late. More forklifts and docks lower it.
+- **Offers** arrive every few hours (sooner with a good reputation), up to
+  three at a time, and expire after a few hours. Each states the client's
+  products, deliveries and orders a day, pallets per truck and truck types,
+  how long you have to unload a delivery or get an order out, the pay per
+  pallet, the service level it expects (80–85% on time), the term (2–4 days)
+  and what accepting it would do to your workload. Offers are sized to the
+  network level and pay more the better your reputation. Frozen food needs a
+  cold room first.
+- **Clients** each show their recent on-time share against what they agreed.
+  Fall below it and the client warns you; if it does not recover within eight
+  more shipments, they walk away (reputation −6). A client in good standing
+  offers to renew near the end of the term, for a little more work at a
+  little more pay. You can cancel a contract early for half a day's revenue
+  (at least $1,000) and some reputation.
+
+Deliveries keep about twelve hours of each client's orders in stock, so the
+racks neither empty nor overflow as clients come and go. Unhappy clients and
+waiting offers appear under Needs attention, and contract notifications open
+the tab.
+
+### Why shipments are late
+
+Every minute a truck or an order waits is booked to a cause: waiting for a
+dock, for forklifts, for picks, for stock, racks full, the gate queue, yard
+traffic, dock faults or traffic on the public road. **Where time went**
+(Performance tab) shows today's split, how many late shipments each cause
+made, and the upgrade or staff change that would help most; a truck's panel
+lists the time it lost, and a late notice says what held it up.
 
 ### Sites
 
@@ -133,9 +180,11 @@ tab.
 The **Yard tractor** upgrade (level 2) adds YT-1, a terminal tractor parked in
 a painted bay east of the docks. When a truck heads for a dock, the tractor
 drives to the gap beside that door and waits there; while it stands there the
-truck reverses onto the dock 60% faster. It gives way to trucks, backs out of
-the way if it is blocking one, waits by the docks between jobs and returns to
-its bay when the yard is quiet. Select it to see how many trucks it has guided
+truck reverses onto the dock 60% faster. It gives way to trucks; if it is
+holding one up it gets out of the way by the shortest route that clears
+everything the truck will sweep (carrying on, or going back the way it came),
+and trucks stop short of it, trailer swing included. It waits by the docks
+between jobs and returns to its bay when the yard is quiet. Select it to see how many trucks it has guided
 in today and the docking time saved; with YT-1 selected, right-click a dock to
 send it there.
 
@@ -250,8 +299,8 @@ src/
     pathfinding/           Forklift lane graph + A*
     entities/              Factories and id helpers
     simulation/            Simulation loop, site Network, commands (all player actions), helpers
-    systems/               Schedule, Event, Truck, Yard, Dock, Slotting, Task, Forklift, Staff,
-                           Inventory, Shipment, Economy, Metrics, Progression systems
+    systems/               Contract, Schedule, Event, Truck, Yard, Dock, Delay, Slotting, Task,
+                           Forklift, Staff, Inventory, Shipment, Economy, Metrics, Progression
     save/                  Versioned localStorage saves with migrations
     audio/                 Audio service (samples with synth fallback, positional one-shots, loops), credits
     render/                Three.js world: camera rig, layers (incl. people), models, labels, picking
@@ -264,16 +313,22 @@ src/
     hud/                   KPI cards, right panel + detail panels (incl. Staff), tracking,
                            fleet table, context menu, toasts, tutorial, events, title, debug panel
 public/audio/              Sound samples and their CREDITS.md (built from recordings, see Sound)
-scripts/                   Headless acceptance and soak tests, test runner, audio build
-tests/                     Unit tests per system (docks, trucks, forklifts, inventory, shipments,
-                           economy, events, pathfinding, staff, yard tractor, slotting, network)
+scripts/                   Headless acceptance, soak and career runs, test runner, audio build
+tests/                     Unit tests per system (contracts, docks, dispatch, delays, trucks,
+                           forklifts, inventory, shipments, economy, events, pathfinding, staff,
+                           yard tractor, slotting, network, saves, rendering helpers)
 ```
 
 - **Simulation** (`game/simulation/Simulation.ts`) runs fixed 1/30 s ticks,
   scaled by the game speed and clamped per frame, so 1×, 2× and 4× give the same
   results and pause truly freezes everything. Systems run in a fixed order:
-  schedule + events → trucks + yard tractor → docks → slotting, forklift tasks +
-  forklifts → staff → inventory → shipments → economy → metrics + progression.
+  contracts → schedule + events → trucks + yard tractor → docks → delays →
+  slotting, forklift tasks + forklifts → staff → inventory → shipments →
+  economy → metrics + progression.
+- **Contracts** (`systems/contractSystem.ts`, `config/contracts.ts`) hold each
+  client's terms; the schedule books every client's deliveries and orders at
+  its daily rates, busier in the rush hours. The workload estimate behind the
+  Contracts tab is calibrated against saturated runs of the simulation.
 - **Network** (`game/simulation/Network.ts`) holds one Simulation per open
   site and ticks them all in lockstep. Before each site ticks it gets the shared
   cash and reputation and afterwards they are read back; all sites share one
@@ -290,12 +345,18 @@ tests/                     Unit tests per system (docks, trucks, forklifts, inve
   their distance in traffic, queue single-file at the gate and break genuine
   deadlocks by letting one vehicle pass. The yard tractor is a two-axle chain
   driven the same way; it yields to trucks (gap acceptance over the area a
-  truck will sweep, including trailer off-tracking) and trucks treat it as an
-  obstacle.
+  truck will sweep, including trailer off-tracking), and when it holds one up
+  it replays the truck's own motion to find the shortest way clear. Trucks
+  check their whole body against it, so a swinging trailer stops short.
 - **Forklifts** get tasks from a priority queue (nearest suitable forklift,
   battery- and deadline-aware), compile them into drive/turn/lift/pick/drop
   steps over the lane graph and lock narrow zones (dock lanes, rack aisles) so
-  they never meet head-on. Only crewed forklifts take work.
+  they never meet head-on. Work is spread over the dock doors (a lane with
+  forklifts already in it ranks lower) and a docked truck's jobs gain
+  priority as it waits, so extra forklifts add throughput instead of
+  queueing in one lane. Only crewed forklifts take work. A forklift low on
+  battery goes to charge before taking new work and stays plugged in until
+  it is charged.
 - **Staff** walk along fixed walkways between the personnel door, the break
   area, the dock doors and the gate, hand forklifts over at shift changes and
   are paid by the hour while on site.
@@ -324,7 +385,7 @@ design tokens. Two deliberate differences from the suggested stack:
 In development builds (or with Settings → Developer tools on) press `` ` `` for
 the debug panel: spawn inbound/outbound trucks, spawn a shipment, add $10,000,
 set the game speed, complete the current task, refill batteries, clear the
-truck queue and level up. In dev builds the console also exposes
+truck queue, level up and conjure a contract offer. In dev builds the console also exposes
 `__wf.game.getState()` (the site network, the active site's `commands`,
 `switchSite` and `openSite`) for scripted testing.
 
@@ -332,8 +393,9 @@ truck queue and level up. In dev builds the console also exposes
 
 Saves are `{ version, savedAt, state, others, settings, selectedSite }` under
 `wareflow.save`: `state` is the site on screen and `others` every other open
-site (version 5: staff and shifts, the yard tractor and storage strategies).
-Older versions are migrated step by step and missing fields are filled from a
-fresh state (a save from before staffing gets the current shift's crew put on
+site (version 6: client contracts and offers, and the time each shipment lost
+to each cause). Older versions are migrated step by step and missing fields are
+filled from a fresh state (a save from before contracts gets its site's opening
+clients, and one from before staffing gets the current shift's crew put on
 duty). A save that can't be read is copied to `wareflow.save.backup` and never
 overwritten. If storage is unavailable the game simply runs without saving.
