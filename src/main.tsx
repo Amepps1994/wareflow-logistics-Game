@@ -14,7 +14,7 @@ import './styles/global.css';
 import { App } from './App';
 import { useGameStore } from './stores/gameStore';
 import { useUiStore } from './stores/uiStore';
-import { makeSaveFile, restoreSave } from './game/save/saveSystem';
+import { activeSaveSlot, makeSaveFile, restoreSave, setActiveSaveSlot, withDeviceSettings } from './game/save/saveSystem';
 
 /**
  * Optional live-update hook. When WareFlow is published as a hosted page, the
@@ -32,10 +32,12 @@ interface LiveUpdateHook {
 const hook = (window as unknown as { claude?: { hot?: LiveUpdateHook } }).claude?.hot;
 
 function start(data: unknown): void {
-  const save = (data as { save?: unknown } | null | undefined)?.save;
+  const { save, slot } = (data as { save?: unknown; slot?: number } | null | undefined) ?? {};
   const restored = save ? restoreSave(save) : null;
   if (restored) {
-    useUiStore.getState().updateSettings(restored.settings);
+    if (typeof slot === 'number') setActiveSaveSlot(slot);
+    const ui = useUiStore.getState();
+    ui.updateSettings(withDeviceSettings(restored.settings, ui.settings));
     useGameStore.getState().loadNetwork([restored.state, ...restored.others], restored.selectedSite);
   }
   createRoot(document.getElementById('root')!).render(
@@ -50,7 +52,7 @@ try {
     const g = useGameStore.getState();
     if (!g.started || g.network.gameOver) return {};
     const active = g.network.active.state;
-    return { save: makeSaveFile(active, useUiStore.getState().settings, g.network.states.filter((s) => s !== active)) };
+    return { save: makeSaveFile(active, useUiStore.getState().settings, g.network.states.filter((s) => s !== active)), slot: activeSaveSlot() };
   });
 } catch {
   /* the hook is optional */

@@ -273,6 +273,10 @@ export function IconMinus(props: IconProps) {
   return <svg {...base(props)}><path d="M5 12h14" /></svg>;
 }
 
+export function IconMonitor(props: IconProps) {
+  return <svg {...base(props)}><rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" /></svg>;
+}
+
 export function IconMoon(props: IconProps) {
   return <svg {...base(props)}><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg>;
 }
@@ -419,6 +423,10 @@ export function IconTractor(props: IconProps) {
 
 export function IconTrendingUp(props: IconProps) {
   return <svg {...base(props)}><polyline points="22 7 13.5 15.5 8.5 10.5 2 17" /><polyline points="16 7 22 7 22 13" /></svg>;
+}
+
+export function IconTrash2(props: IconProps) {
+  return <svg {...base(props)}><path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /><line x1="10" x2="10" y1="11" y2="17" /><line x1="14" x2="14" y1="11" y2="17" /></svg>;
 }
 
 export function IconTriangleAlert(props: IconProps) {

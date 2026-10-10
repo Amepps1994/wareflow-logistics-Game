@@ -31,6 +31,8 @@ import { WorldPicker, type ContextHandler, type PickResult } from './picking';
 import { WorldInput } from './worldInput';
 import { updateWorldMarkers } from './worldMarkers';
 import { worldLabelSpecs, type LabelAnchors } from './worldLabels';
+import { FrameLimiter, FrameMeter, GRAPHICS, pixelRatioFor } from './graphics';
+import type { GraphicsQuality } from '../save/saveSystem';
 
 export type { ContextHandler, PickResult } from './picking';
 
@@ -69,12 +71,15 @@ export class WorldRenderer {
   private scenery: THREE.Group | null = null;
   private sceneryFor = '';
   private lastSoundscape = 0;
+  private quality: GraphicsQuality | null = null;
+  private dpr = 0;
+  private limiter = new FrameLimiter();
+  private meter = new FrameMeter();
   onContext: ContextHandler | null = null;
 
   constructor(private container: HTMLElement) {
     WorldRenderer.current = this;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.02;
@@ -103,8 +108,6 @@ export class WorldRenderer {
     const hemi = new THREE.HemisphereLight('#f6f9ff', '#c2cce2', 1.75);
     this.scene.add(hemi);
     this.sun = new THREE.DirectionalLight('#ffffff', 2.15);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.03;
     this.sun.shadow.radius = 3;
@@ -116,9 +119,31 @@ export class WorldRenderer {
     this.scene.add(this.warehouse.group, this.vehicles.group, this.people.group, this.pallets.group, this.picks.group, this.markers.group);
     this.buildGateArms();
 
+    this.applyGraphics(useUiStore.getState().settings.graphics);
     this.resizeObs = new ResizeObserver(() => this.resize());
     this.resizeObs.observe(container);
     this.resize();
+  }
+
+  /** Frames per second drawn recently (Settings → Show FPS). */
+  get fps(): number {
+    return this.meter.fps;
+  }
+
+  /** Render resolution and shadows for a quality setting; also follows the display's pixel ratio (another monitor, the interface size). */
+  private applyGraphics(quality: GraphicsQuality): void {
+    const dpr = window.devicePixelRatio || 1;
+    if (quality === this.quality && dpr === this.dpr) return;
+    this.quality = quality;
+    this.dpr = dpr;
+    const preset = GRAPHICS[quality];
+    this.renderer.setPixelRatio(pixelRatioFor(quality, dpr));
+    this.sun.castShadow = preset.shadows;
+    if (this.sun.shadow.mapSize.x !== preset.shadowMapSize) {
+      this.sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
   }
 
   async init(): Promise<void> {
@@ -231,13 +256,16 @@ export class WorldRenderer {
   private frame = (now: number) => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.frame);
+    const ui = useUiStore.getState();
+    if (!this.limiter.allow(now, ui.settings.frameCap)) return;
+    if (now - this.last > 500) this.meter.reset(); // the window was hidden, not slow
     const rawDt = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
     const dt = Math.min(0.1, rawDt);
     this.last = now;
     this.time += dt;
     const store = useGameStore.getState();
-    const ui = useUiStore.getState();
     const sim = store.sim;
+    this.applyGraphics(ui.settings.graphics);
     if (store.session !== this.session) {
       this.session = store.session;
       this.vehicles.clear();
@@ -328,13 +356,20 @@ export class WorldRenderer {
       sc.bottom = -half;
       sc.updateProjectionMatrix();
     }
-    const texel = (half * 2) / 2048;
+    const texel = (half * 2) / this.sun.shadow.mapSize.x;
     const tx = Math.round(this.rig.target.x / texel) * texel;
     const tz = Math.round(this.rig.target.z / texel) * texel;
     this.sun.target.position.set(tx, 0, tz);
     this.sun.position.set(tx - 70, 125, tz + 55);
 
     if (this.ready) this.renderer.render(this.scene, this.rig.camera);
+    if (this.meter.frame(now, store.started && store.speed > 0 && !s.gameOver) && ui.settings.graphics !== 'low') {
+      ui.pushToast({
+        severity: 'info',
+        title: 'The game is running slowly',
+        body: `About ${Math.round(this.meter.fps)} frames a second. A lower Graphics setting (Settings, top right) should make it smoother.`,
+      });
+    }
     if (ticks > 0 && now - this.lastBump > 120) {
       this.lastBump = now;
       store.bump();

@@ -71,8 +71,10 @@ export function useKeyboardShortcuts(): void {
           game.setSpeed(2);
           return;
         case '3':
-        case '4':
           game.setSpeed(4);
+          return;
+        case '4':
+          game.setSpeed(8);
           return;
         case 'f': {
           const sel = ui.selection;

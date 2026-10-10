@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Network } from '../src/game/simulation/Network';
+import { FAST_FORWARD_DECISION_SPEED, Network } from '../src/game/simulation/Network';
+import { triggerEvent } from '../src/game/systems/eventSystem';
 import { createInitialState } from '../src/game/simulation/createInitialState';
 import { createCommands } from '../src/game/simulation/commands';
 import { makeContext } from '../src/game/simulation/context';
@@ -176,4 +177,27 @@ test('a single-site save from version 3 loads as a one-site network', () => {
   assert.deepEqual(res.others, []);
   const t = Object.values(res.state.trucks).find((x) => x.id === 'TRK-2481')!;
   assert.ok(t.waitStartAt < -1e6, 'old -1 timestamps become NOT_SET');
+});
+
+test('fast-forward (8×) eases to 2× while a decision is open on screen, and only for the site on screen', () => {
+  const n = network();
+  for (const ev of n.active.state.events) ev.resolved = true;
+  n.speed = 8;
+  assert.equal(n.effectiveSpeed(), 8);
+  assert.equal(n.advance(0.1), 24, '8× runs 0.8 sim seconds in a tenth of a second');
+  const ev = triggerEvent(makeContext(n.active.state, n.active.effects, TICK), 'trafficDelay') ?? triggerEvent(makeContext(n.active.state, n.active.effects, TICK), 'forkliftBreakdown');
+  assert.ok(ev, 'a decision is open');
+  assert.equal(n.effectiveSpeed(), FAST_FORWARD_DECISION_SPEED);
+  assert.equal(n.advance(0.1), 6, 'eased to 2× while it waits');
+  n.speed = 4;
+  assert.equal(n.effectiveSpeed(), 4, 'the other speeds are left alone');
+  n.speed = 8;
+  ev.resolved = true;
+  assert.equal(n.effectiveSpeed(), 8, 'back to full speed once it is settled');
+  // a decision at a site in the background takes its default there; it does not slow the clock
+  n.openSite('riverside');
+  n.switchTo('riverside');
+  for (const e of n.active.state.events) e.resolved = true;
+  ev.resolved = false;
+  assert.equal(n.effectiveSpeed(), 8);
 });

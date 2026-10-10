@@ -2,19 +2,23 @@ import { useState } from 'react';
 import { useUiStore } from '../../stores/uiStore';
 import { useGameStore, runCommand } from '../../stores/gameStore';
 import { useSim } from '../../hooks/useSim';
-import { deleteSave } from '../../game/save/saveSystem';
+import { useDesktopState } from '../../hooks/useDesktopState';
+import { activeSaveSlot, deleteSave, type GraphicsQuality, type UiSettings } from '../../game/save/saveSystem';
+import { desktop, ZOOM_STEPS } from '../../game/desktop';
 import { SOUND_CREDITS } from '../../game/audio/credits';
 import type { TaskPolicy } from '../../types/game';
 import { Field, Segmented, Toggle, Button } from './primitives';
 import { IconRotateCcw } from './icons';
 import s from './SettingsMenu.module.css';
 
-/** Settings popover: view, sound, operations policy and developer options. */
+/** Settings popover: view, display, sound, operations policy and developer options. */
 export function SettingsMenu() {
   const settings = useUiStore((u) => u.settings);
   const update = useUiStore((u) => u.updateSettings);
   const sim = useSim((st) => ({ autopilot: st.settings.autopilot, policy: st.settings.taskPolicy, charge: st.settings.chargeThreshold, tutorial: st.tutorial.active }));
   const [confirmReset, setConfirmReset] = useState(false);
+  const win = useDesktopState();
+  const zoomIndex = win ? ZOOM_STEPS.reduce((best, z, i) => (Math.abs(z - win.zoom) < Math.abs(ZOOM_STEPS[best]! - win.zoom) ? i : best), 0) : 0;
 
   return (
     <div className={s.menu}>
@@ -53,6 +57,64 @@ export function SettingsMenu() {
         </Field>
         <Field label="Reduced motion" hint="Calmer camera and fewer UI animations.">
           <Toggle label="Reduced motion" checked={settings.reducedMotion} onChange={(reducedMotion) => update({ reducedMotion })} />
+        </Field>
+      </section>
+
+      <section className={s.group} aria-label="Display">
+        <h3>Display</h3>
+        {win && desktop ? (
+          <>
+            <Field label="Fullscreen" hint="F11 or Alt+Enter also switch it.">
+              <Toggle label="Fullscreen" checked={win.fullscreen} onChange={(on) => desktop?.setFullscreen(on)} />
+            </Field>
+            <Field label="Interface size" hint="Panels and text. Ctrl + and Ctrl − change it too, Ctrl 0 resets.">
+              <span className={s.rangeWrap}>
+                <input
+                  className={s.range}
+                  type="range"
+                  min={0}
+                  max={ZOOM_STEPS.length - 1}
+                  step={1}
+                  value={zoomIndex}
+                  aria-label="Interface size"
+                  onChange={(e) => desktop?.setZoom(ZOOM_STEPS[Number(e.target.value)] ?? 1)}
+                />
+                <span className={s.rangeValue}>{Math.round((ZOOM_STEPS[zoomIndex] ?? 1) * 100)}%</span>
+              </span>
+            </Field>
+          </>
+        ) : null}
+        <Field label="Graphics" hint="Balanced and Low draw the world at a lower resolution, Low without shadows: for integrated graphics and older laptops.">
+          <Segmented<GraphicsQuality>
+            label="Graphics quality"
+            size="sm"
+            value={settings.graphics}
+            onChange={(graphics) => update({ graphics })}
+            options={[
+              { value: 'high', label: 'High' },
+              { value: 'balanced', label: 'Balanced' },
+              { value: 'low', label: 'Low' },
+            ]}
+          />
+        </Field>
+        <Field label="Frame rate limit" hint="A cap saves power and keeps a laptop cooler.">
+          <Segmented
+            label="Frame rate limit"
+            size="sm"
+            value={String(settings.frameCap) as `${UiSettings['frameCap']}`}
+            onChange={(v) => update({ frameCap: Number(v) as UiSettings['frameCap'] })}
+            options={[
+              { value: '0', label: 'Off' },
+              { value: '60', label: '60' },
+              { value: '30', label: '30' },
+            ]}
+          />
+        </Field>
+        <Field label="Show FPS">
+          <Toggle label="Show FPS" checked={settings.showFps} onChange={(showFps) => update({ showFps })} />
+        </Field>
+        <Field label="Pause in background" hint="Pauses when you switch to another window and carries on when you come back.">
+          <Toggle label="Pause in background" checked={settings.pauseInBackground} onChange={(pauseInBackground) => update({ pauseInBackground })} />
         </Field>
       </section>
 
@@ -127,7 +189,10 @@ export function SettingsMenu() {
             }}
           />
         </Field>
-        <Field label="Saved game" hint={confirmReset ? 'This deletes your saved progress. Sure?' : 'Progress saves automatically every 30 seconds.'}>
+        <Field
+          label="Saved game"
+          hint={confirmReset ? `This deletes the career in slot ${activeSaveSlot()}. Sure?` : `Saves to slot ${activeSaveSlot()} automatically every 30 seconds.`}
+        >
           {confirmReset ? (
             <span className={s.confirm}>
               <Button size="sm" variant="ghost" onClick={() => setConfirmReset(false)}>

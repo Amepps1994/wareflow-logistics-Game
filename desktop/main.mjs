@@ -8,12 +8,17 @@
  * and lets it fetch its sound samples. Links to other sites open in the
  * default browser; the game window never navigates away from the game.
  *
+ * The window comes back where it was left (size, position, maximized or
+ * fullscreen) along with the interface size, which Ctrl+= / Ctrl+- / Ctrl+0
+ * change like a browser's zoom. A small preload bridge (preload.cjs) lets the
+ * game's Settings and menus do the same, and quit.
+ *
  * WAREFLOW_SMOKE_TEST=<folder> runs a self-check instead of a normal session:
  * it keeps its data in that folder, writes `result.json` there once the game
  * is up, and quits (see scripts/desktop-smoke.mjs).
  */
-import { app, BrowserWindow, Menu, net, protocol, shell } from 'electron';
-import { writeFileSync } from 'node:fs';
+import { app, BrowserWindow, ipcMain, Menu, net, protocol, screen, shell } from 'electron';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -23,6 +28,8 @@ const SCHEME = 'wareflow';
 const ORIGIN = `${SCHEME}://game`;
 const APP_ID = 'io.github.amepps1994.wareflow';
 const SMOKE_DIR = process.env.WAREFLOW_SMOKE_TEST;
+/** Interface sizes (page zoom), the same list as ZOOM_STEPS in src/game/desktop.ts. */
+const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25];
 
 // Only the game's own files; inline styles for React's style props, data: for small inlined assets.
 const CSP = [
@@ -42,6 +49,9 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 if (SMOKE_DIR) app.setPath('userData', path.resolve(SMOKE_DIR));
+
+// on laptops with two GPUs, draw with the fast one rather than the power-saving one
+if (process.platform === 'win32') app.commandLine.appendSwitch('force_high_performance_gpu');
 
 /** File under dist/ for a game URL, or null if it points anywhere else. */
 function gameFile(url) {
@@ -76,10 +86,64 @@ function openExternal(url) {
   if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
 }
 
+const stateFile = () => path.join(app.getPath('userData'), 'window-state.json');
+
+/** Where the window was left last time, if that still fits on a connected display. */
+function loadWindowState() {
+  let saved;
+  try {
+    saved = JSON.parse(readFileSync(stateFile(), 'utf8'));
+  } catch {
+    return null;
+  }
+  const b = saved?.bounds;
+  const valid = b && [b.x, b.y, b.width, b.height].every(Number.isFinite) && b.width >= 400 && b.height >= 300;
+  // the title bar has to land on a screen, or the window could open where nobody can reach it
+  const onScreen =
+    valid &&
+    screen.getAllDisplays().some(({ workArea: a }) => b.x + b.width - 120 > a.x && b.x + 120 < a.x + a.width && b.y >= a.y - 8 && b.y + 40 <= a.y + a.height);
+  return {
+    bounds: onScreen ? b : null,
+    maximized: saved.maximized !== false,
+    fullscreen: saved.fullscreen === true,
+    zoom: clampZoom(saved.zoom),
+  };
+}
+
+function saveWindowState(win, bounds) {
+  try {
+    const state = { bounds, maximized: win.isMaximized(), fullscreen: win.isFullScreen(), zoom: win.webContents.getZoomFactor() };
+    writeFileSync(stateFile(), JSON.stringify(state));
+  } catch {
+    /* not worth failing a quit over */
+  }
+}
+
+function clampZoom(z) {
+  return Number.isFinite(z) ? Math.min(ZOOM_STEPS.at(-1), Math.max(ZOOM_STEPS[0], z)) : 1;
+}
+
+/** The next interface size up (dir 1) or down (-1) from the current one. */
+function stepZoom(current, dir) {
+  const i = ZOOM_STEPS.findIndex((z) => z >= current - 0.001);
+  const at = i < 0 ? ZOOM_STEPS.length - 1 : i;
+  const exact = Math.abs(ZOOM_STEPS[at] - current) < 0.001;
+  const next = dir > 0 ? (exact ? at + 1 : at) : at - 1;
+  return ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, next))];
+}
+
+const windowState = (win) => ({ fullscreen: win.isFullScreen(), zoom: win.webContents.getZoomFactor() });
+const tellPage = (win) => win.webContents.send('wareflow:state', windowState(win));
+
+function setZoom(win, factor) {
+  win.webContents.setZoomFactor(clampZoom(factor));
+  tellPage(win);
+}
+
 function createWindow() {
+  const saved = SMOKE_DIR ? null : loadWindowState();
   const win = new BrowserWindow({
-    width: 1600,
-    height: 900,
+    ...(saved?.bounds ?? { width: 1600, height: 900 }),
     minWidth: 1024,
     minHeight: 600,
     show: false,
@@ -87,25 +151,51 @@ function createWindow() {
     backgroundColor: '#e9eef8', // --world-bg, so the window never flashes white
     icon: path.join(HERE, 'icon.png'),
     webPreferences: {
+      preload: path.join(HERE, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
       devTools: !app.isPackaged,
+      zoomFactor: saved?.zoom ?? 1,
     },
   });
 
   win.once('ready-to-show', () => {
-    win.maximize();
+    // first launch: maximized; after that, as it was left
+    if (!saved || saved.maximized) win.maximize();
+    if (saved?.fullscreen) win.setFullScreen(true);
     win.show();
   });
+  // the size and place it has when neither maximized nor fullscreen, to come back to
+  let normalBounds = win.getBounds();
+  const remember = () => {
+    if (!win.isMaximized() && !win.isFullScreen() && !win.isMinimized()) normalBounds = win.getBounds();
+  };
+  win.on('resize', remember);
+  win.on('move', remember);
+  win.on('close', () => {
+    if (!SMOKE_DIR) saveWindowState(win, normalBounds);
+  });
+  win.on('enter-full-screen', () => tellPage(win));
+  win.on('leave-full-screen', () => tellPage(win));
 
-  // F11 or Alt+Enter: fullscreen. F12: developer tools when run from source.
+  // F11 or Alt+Enter: fullscreen. Ctrl+= / Ctrl+- / Ctrl+0: interface size. F12: developer tools when run from source.
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
+    const zoomKey = input.control && !input.alt && !input.meta;
     if (input.key === 'F11' || (input.alt && input.key === 'Enter')) {
       event.preventDefault();
       win.setFullScreen(!win.isFullScreen());
+    } else if (zoomKey && (input.key === '=' || input.key === '+' || input.code === 'NumpadAdd')) {
+      event.preventDefault();
+      setZoom(win, stepZoom(win.webContents.getZoomFactor(), 1));
+    } else if (zoomKey && (input.key === '-' || input.key === '_' || input.code === 'NumpadSubtract')) {
+      event.preventDefault();
+      setZoom(win, stepZoom(win.webContents.getZoomFactor(), -1));
+    } else if (zoomKey && (input.key === '0' || input.code === 'Numpad0')) {
+      event.preventDefault();
+      setZoom(win, 1);
     } else if (input.key === 'F12' && !app.isPackaged) {
       event.preventDefault();
       win.webContents.toggleDevTools();
@@ -145,7 +235,9 @@ const PROBE = `(async () => {
   const audio = sample.ok && (await sample.arrayBuffer()).byteLength > 0;
   const previousRuns = Number(localStorage.getItem('wareflow.smoke') ?? 0);
   localStorage.setItem('wareflow.smoke', String(previousRuns + 1));
-  return { url: location.href, title: document.title, rendered, webgl, fonts, audio, previousRuns };
+  const bridge = typeof window.wareflowDesktop?.getState === 'function' ? await window.wareflowDesktop.getState() : null;
+  const quit = !!document.querySelector('[data-desktop-quit]');
+  return { url: location.href, title: document.title, rendered, webgl, fonts, audio, previousRuns, bridge, quit };
 })()`;
 
 function smokeTest(win) {
@@ -181,6 +273,24 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit());
   if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
+
+  // the page's bridge (preload.cjs): only the game's own page may use it
+  const fromGame = (event) => event.senderFrame?.url.startsWith(`${ORIGIN}/`) && BrowserWindow.fromWebContents(event.sender);
+  ipcMain.handle('wareflow:state', (event) => {
+    const w = fromGame(event);
+    return w ? windowState(w) : null;
+  });
+  ipcMain.on('wareflow:fullscreen', (event, on) => {
+    const w = fromGame(event);
+    if (w) w.setFullScreen(on === true);
+  });
+  ipcMain.on('wareflow:zoom', (event, factor) => {
+    const w = fromGame(event);
+    if (w) setZoom(w, Number(factor));
+  });
+  ipcMain.on('wareflow:quit', (event) => {
+    if (fromGame(event)) app.quit();
+  });
 
   // not a top-level await: Electron only gets ready once this module has finished loading
   void app.whenReady().then(() => {

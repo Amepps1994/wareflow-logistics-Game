@@ -12,6 +12,7 @@ import { ContextMenu, CommandPing } from './components/hud/ContextMenu';
 import { TitleScreen } from './components/hud/TitleScreen';
 import { HelpOverlay, GameOverOverlay } from './components/hud/Overlays';
 import { DebugPanel } from './components/hud/DebugPanel';
+import { FpsMeter } from './components/hud/FpsMeter';
 import { buildContextMenu } from './components/hud/actions';
 import { useGameStore } from './stores/gameStore';
 import { useUiStore } from './stores/uiStore';
@@ -19,6 +20,7 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useAutosave } from './hooks/useAutosave';
 import { useHudLayout } from './hooks/useHudLayout';
 import { useGameFlow } from './hooks/useGameFlow';
+import { usePauseInBackground } from './hooks/usePauseInBackground';
 import type { WorldRenderer } from './game/render/WorldRenderer';
 import s from './App.module.css';
 
@@ -36,6 +38,7 @@ export function App() {
   useAutosave();
   useHudLayout(root);
   useGameFlow();
+  usePauseInBackground();
   useCloseOverlaysOnOutsideClick();
 
   const onReady = useCallback((r: WorldRenderer) => {
@@ -59,6 +62,7 @@ export function App() {
           <ShipmentTracking />
           <FleetTable />
           <Toasts />
+          <FpsMeter />
           {import.meta.env.DEV || devTools ? <DebugPanel /> : null}
           <ContextMenu />
           <CommandPing />

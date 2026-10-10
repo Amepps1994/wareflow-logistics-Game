@@ -18,6 +18,7 @@ on:
       - package-lock.json
       - index.html
       - src/main.tsx
+      - src/game/desktop.ts
       - scripts/desktop-smoke.mjs
       - .github/workflows/windows.yml
   workflow_dispatch:

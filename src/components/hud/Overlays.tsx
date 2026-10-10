@@ -3,6 +3,7 @@ import { useUiStore } from '../../stores/uiStore';
 import { useGameStore } from '../../stores/gameStore';
 import { useSim } from '../../hooks/useSim';
 import { fmtMoney } from '../../utils/format';
+import { desktop } from '../../game/desktop';
 import { Button, Kbd } from '../ui/primitives';
 import { IconX, IconMouse, IconKeyboard, IconTarget, IconCircleAlert, IconHand } from '../ui/icons';
 import s from './Overlays.module.css';
@@ -30,7 +31,7 @@ const hasTouch = () => typeof window !== 'undefined' && ('ontouchstart' in windo
 
 const KEYS: [string[], string][] = [
   [['Space'], 'Pause / resume'],
-  [['1', '2', '3'], 'Speed 1× / 2× / 4×'],
+  [['1', '2', '3', '4'], 'Speed 1× / 2× / 4× / 8× (8× slows to 2× for decisions)'],
   [['F'], 'Focus selected (press twice to follow)'],
   [['Esc'], 'Close menu / deselect'],
   [['Tab'], 'Cycle trucks and forklifts (Shift+Tab back)'],
@@ -43,6 +44,12 @@ const KEYS: [string[], string][] = [
   [['L'], 'Labels: smart / all / off'],
   [['/'], 'Search'],
   [['H'], 'This help'],
+];
+
+/** Window keys of the desktop app (desktop/main.mjs). */
+const DESKTOP_KEYS: [string[], string][] = [
+  [['F11'], 'Fullscreen (Alt+Enter too)'],
+  [['Ctrl', '+', '−'], 'Interface size (Ctrl 0 resets)'],
 ];
 
 const ORDERS: [string, string][] = [
@@ -120,7 +127,7 @@ export function HelpOverlay() {
               <IconKeyboard size={15} /> Keyboard
             </h3>
             <dl className={s.list}>
-              {KEYS.map(([k, v]) => (
+              {(desktop ? [...KEYS, ...DESKTOP_KEYS] : KEYS).map(([k, v]) => (
                 <div key={v}>
                   <dt>
                     {k.map((x) => (

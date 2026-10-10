@@ -3,6 +3,7 @@ import { useUiStore } from '../../stores/uiStore';
 import { useGameStore } from '../../stores/gameStore';
 import { useSim } from '../../hooks/useSim';
 import type { CommandResult } from '../../game/simulation/commands';
+import type { GameSpeed } from '../../game/simulation/Simulation';
 import { Button, Segmented } from '../ui/primitives';
 import { IconBug, IconX } from '../ui/icons';
 import s from './DebugPanel.module.css';
@@ -83,13 +84,14 @@ export function DebugPanel() {
         <Segmented
           label="Game speed"
           size="sm"
-          value={String(speed) as '0' | '1' | '2' | '4'}
-          onChange={(v) => useGameStore.getState().setSpeed(Number(v) as 0 | 1 | 2 | 4)}
+          value={String(speed) as `${GameSpeed}`}
+          onChange={(v) => useGameStore.getState().setSpeed(Number(v) as GameSpeed)}
           options={[
             { value: '0', label: '0×' },
             { value: '1', label: '1×' },
             { value: '2', label: '2×' },
             { value: '4', label: '4×' },
+            { value: '8', label: '8×' },
           ]}
         />
       </div>

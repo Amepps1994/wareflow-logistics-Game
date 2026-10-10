@@ -120,8 +120,11 @@ export const EVENTS = {
 };
 
 export const SAVE = {
+  /** Slot 1; slots 2 and 3 add `.2` / `.3` (a save from before slots is slot 1). */
   key: 'wareflow.save',
   backupKey: 'wareflow.save.backup',
+  /** Separate careers kept side by side. */
+  slots: 3,
   settingsKey: 'wareflow.settings',
   autosaveSeconds: 30,
   /** 6: client contracts and the delay breakdown (5: staff and shifts, the yard tractor, storage strategies). */
