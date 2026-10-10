@@ -1,0 +1,207 @@
+/**
+ * Client contracts: the opening clients, offers to accept or decline, bookings
+ * from each contract, the service level (warning, then termination),
+ * renewals, the end of a term, cancelling, storage requirements, the workload
+ * estimate and saves.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { harness, quiet } from './harness';
+import type { ContractOffer, Shipment } from '../src/types/game';
+import { RENEWAL, SLA } from '../src/game/config/contracts';
+import { DAY_SIM_SECONDS, SAVE, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { cancelFee, makeOffer, onTimeShare, recordContractOutcome, workload } from '../src/game/systems/contractSystem';
+import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
+
+const min = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
+
+/** A finished shipment of contract `id` (only what the service judgement reads). */
+const outcome = (id: string) => ({ contractId: id, revenueEarned: 100, penaltyCharged: 0 }) as Shipment;
+
+test('a new game starts with Southfield’s two clients, their products and the opening trucks billed to them', () => {
+  const h = harness();
+  const active = Object.values(h.s.contracts.active);
+  assert.deepEqual(
+    active.map((c) => c.client).sort(),
+    ['Metro Builders', 'Northgate Retail'],
+  );
+  assert.ok(active.every((c) => c.starter && c.status === 'active'));
+  for (const c of active) for (const k of c.skus) assert.ok(h.s.activeSkus.includes(k), k);
+  const opening = Object.values(h.s.shipments).filter((sh) => sh.status !== 'delivered');
+  assert.ok(opening.length >= 3);
+  assert.ok(opening.every((sh) => sh.contractId && h.s.contracts.active[sh.contractId]), 'every open shipment belongs to a client');
+  assert.equal(h.s.contracts.offers.length, 0, 'no offers on the first minute');
+});
+
+test('each client books its own deliveries and orders', () => {
+  const h = harness();
+  const before = new Set(Object.keys(h.s.shipments));
+  h.run(min(150), () => false);
+  const fresh = Object.values(h.s.shipments).filter((sh) => !before.has(sh.id));
+  for (const c of Object.values(h.s.contracts.active)) {
+    const mine = fresh.filter((sh) => sh.contractId === c.id);
+    assert.ok(mine.some((sh) => sh.type === 'inbound'), `${c.client} sent a delivery`);
+    assert.ok(mine.some((sh) => sh.type === 'outbound'), `${c.client} placed an order`);
+    for (const sh of mine) assert.ok(sh.lines.every((l) => c.skus.includes(l.sku)), `${c.client} only ships its own products`);
+  }
+});
+
+test('an offer arrives after a while; accepting it signs the client, declining drops it', () => {
+  const h = harness();
+  assert.ok(
+    h.run(min(400), () => h.s.contracts.offers.length > 0),
+    'an offer came in',
+  );
+  const offer = h.s.contracts.offers[0]!;
+  assert.ok(h.s.notifications.some((n) => n.title === `Contract offer: ${offer.client}`));
+  const w0 = workload(h.s);
+  const r = h.cmd.acceptOffer(offer.id);
+  assert.ok(r.ok, r.message);
+  const c = Object.values(h.s.contracts.active).find((k) => k.client === offer.client)!;
+  assert.ok(c && !c.starter);
+  assert.deepEqual(c.terms, offer.terms);
+  assert.equal(h.s.contracts.offers.includes(offer), false);
+  for (const k of c.skus) assert.ok(h.s.activeSkus.includes(k));
+  assert.ok(workload(h.s).forklifts > w0.forklifts, 'the new client adds work');
+  assert.ok(c.nextInAt - h.s.time < min(30), 'its first delivery comes soon');
+  assert.ok(c.nextOutAt > c.nextInAt, 'orders start after the stock arrives');
+  // a second offer, declined
+  assert.ok(h.cmd.debug.contractOffer().ok);
+  const second = h.s.contracts.offers[h.s.contracts.offers.length - 1]!;
+  assert.ok(h.cmd.declineOffer(second.id).ok);
+  assert.equal(h.s.contracts.offers.some((o) => o.id === second.id), false);
+  assert.equal(h.cmd.acceptOffer(second.id).ok, false, 'a declined offer is gone');
+});
+
+test('an offer nobody takes expires', () => {
+  const h = harness();
+  quiet(h.s);
+  const offer = makeOffer(h.s)!;
+  offer.expiresAt = h.s.time + 5;
+  h.s.contracts.offers.push(offer);
+  h.run(8);
+  assert.equal(h.s.contracts.offers.length, 0);
+});
+
+test('poor service brings a warning, then the client walks away', () => {
+  const h = harness();
+  quiet(h.s);
+  const c = Object.values(h.s.contracts.active)[0]!;
+  const rep = h.s.reputation;
+  for (let i = 0; i < SLA.minShipments; i++) recordContractOutcome(h.ctx(), outcome(c.id), false);
+  assert.ok(c.warnedAt >= 0, 'warned');
+  assert.ok(h.s.notifications.some((n) => n.title === `${c.client} is unhappy with the service`));
+  for (let i = 0; i < SLA.grace; i++) recordContractOutcome(h.ctx(), outcome(c.id), false);
+  assert.equal(c.status, 'terminated');
+  assert.equal(h.s.contracts.active[c.id], undefined);
+  assert.equal(h.s.contracts.past[0], c);
+  assert.equal(h.s.reputation, Math.max(0, rep + SLA.terminatedRep));
+  assert.ok(h.s.notifications.some((n) => n.title === `${c.client} ended the contract`));
+});
+
+test('good service after a warning clears it', () => {
+  const h = harness();
+  quiet(h.s);
+  const c = Object.values(h.s.contracts.active)[0]!;
+  // five on time, then three late: below the target once judged
+  for (const ok of [true, true, true, true, true, false, false, false]) recordContractOutcome(h.ctx(), outcome(c.id), ok);
+  assert.ok(c.warnedAt >= 0, 'warned');
+  // back on track within the grace period
+  for (let i = 0; i < SLA.grace; i++) recordContractOutcome(h.ctx(), outcome(c.id), true);
+  assert.equal(c.warnedAt, -1);
+  assert.equal(c.status, 'active');
+  assert.ok(onTimeShare(c) >= c.terms.sla);
+});
+
+test('a happy client offers to renew near the end of the term; renewing extends it on better terms', () => {
+  const h = harness();
+  quiet(h.s);
+  const c = Object.values(h.s.contracts.active)[0]!;
+  const ends = h.s.time + min(RENEWAL.lead) - 3;
+  c.endsAt = ends;
+  h.run(5);
+  const renewal = h.s.contracts.offers.find((o) => o.renewalOf === c.id)!;
+  assert.ok(renewal, 'a renewal is on the table');
+  assert.ok(renewal.terms.inPerDay > c.terms.inPerDay && renewal.terms.rateOut > c.terms.rateOut);
+  assert.ok(h.cmd.acceptOffer(renewal.id).ok);
+  assert.equal(c.endsAt, ends + renewal.terms.termDays * DAY_SIM_SECONDS);
+  assert.deepEqual(c.terms, renewal.terms);
+});
+
+test('a contract ends with its term unless it is renewed, and its products leave the list', () => {
+  const h = harness();
+  quiet(h.s);
+  const c = Object.values(h.s.contracts.active).find((k) => k.client === 'Metro Builders')!;
+  c.renewalOffered = true;
+  c.endsAt = h.s.time + 2;
+  h.run(4);
+  assert.equal(c.status, 'ended');
+  assert.equal(h.s.contracts.active[c.id], undefined);
+  assert.ok(!h.s.activeSkus.includes('HLM-Y'), 'helmets were only Metro Builders’');
+});
+
+test('cancelling a contract costs a fee and some reputation', () => {
+  const h = harness();
+  quiet(h.s);
+  const c = Object.values(h.s.contracts.active)[0]!;
+  const cash = h.s.economy.cash;
+  const rep = h.s.reputation;
+  const fee = cancelFee(c);
+  assert.ok(fee >= SLA.cancelFeeMin);
+  const r = h.cmd.cancelContract(c.id);
+  assert.ok(r.ok, r.message);
+  assert.equal(c.status, 'cancelled');
+  assert.equal(h.s.economy.cash, cash - fee);
+  assert.equal(h.s.reputation, rep + SLA.cancelledRep);
+  assert.equal(h.cmd.cancelContract(c.id).ok, false);
+});
+
+test('frozen-food clients need a cold room before they can be signed', () => {
+  const h = harness();
+  quiet(h.s);
+  h.s.progress.level = 3;
+  let found: ContractOffer | null = null;
+  for (let i = 0; i < 60 && !found?.skus.includes('PEA-F'); i++) found = makeOffer(h.s);
+  assert.ok(found?.skus.includes('PEA-F'), 'a frozen-food client made an offer');
+  const offer = found!;
+  h.s.contracts.offers.push(offer);
+  const refused = h.cmd.acceptOffer(offer.id);
+  assert.equal(refused.ok, false);
+  assert.match(refused.message, /cold room/);
+  h.s.economy.cash += 50000;
+  assert.ok(h.cmd.purchaseUpgrade('coldRoom').ok);
+  assert.ok(h.cmd.acceptOffer(offer.id).ok);
+  assert.ok(h.s.activeSkus.includes('PEA-F'));
+});
+
+test('the workload estimate grows with the contracts and eases with another forklift', () => {
+  const h = harness();
+  quiet(h.s);
+  const base = workload(h.s);
+  assert.ok(base.forklifts > 0.3 && base.forklifts < 1, `opening forklift workload ${base.forklifts.toFixed(2)}`);
+  assert.ok(base.docks > 0 && base.docks < 1);
+  const extra = makeOffer(h.s)!.terms;
+  assert.ok(workload(h.s, extra).forklifts > base.forklifts);
+  h.s.economy.cash += 50000;
+  h.cmd.purchaseUpgrade('buyForklift');
+  assert.ok(workload(h.s).forklifts < base.forklifts);
+});
+
+test('a version 5 save gets its site’s opening clients; contracts and offers survive a save', () => {
+  const h = harness();
+  h.run(30);
+  const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS)));
+  file.version = 5;
+  delete file.state.contracts;
+  for (const sh of Object.values<Record<string, unknown>>(file.state.shipments)) delete sh.contractId;
+  file.state.scheduler.nextInboundAt = 100;
+  const res = restoreSave(file)!;
+  assert.ok(res);
+  assert.equal(res.state.schema, SAVE.version);
+  assert.equal(Object.keys(res.state.contracts.active).length, 2);
+  assert.equal('nextInboundAt' in res.state.scheduler, false, 'the old booking timers are gone');
+  // a round trip keeps everything
+  h.cmd.debug.contractOffer();
+  const again = restoreSave(JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))))!;
+  assert.deepEqual(again.state.contracts, h.s.contracts);
+});

@@ -1,20 +1,15 @@
-import type { TruckKind } from '../../types/game';
-
+/**
+ * Network levels. XP comes from completed shipments; each level opens bigger
+ * contract offers (see TIERS in contracts.ts), new kinds of goods and the next
+ * site. Levels never add traffic by themselves: the work comes from the
+ * contracts the player signs.
+ */
 export interface LevelDef {
   level: number;
   /** Network milestone name shown in the UI. */
   name: string;
   /** Total XP needed to reach this level. */
   xp: number;
-  /** Game-minute ranges between new contracts. */
-  inboundEvery: [number, number];
-  outboundEvery: [number, number];
-  pallets: [number, number];
-  truckKinds: TruckKind[];
-  /** Multiplier on outbound deadline allowances (lower = tighter). */
-  deadlineSlack: number;
-  /** Contract value multiplier. */
-  valueMult: number;
   unlockText: string;
 }
 
@@ -23,49 +18,25 @@ export const LEVELS: LevelDef[] = [
     level: 1,
     name: 'Southfield Depot',
     xp: 0,
-    inboundEvery: [52, 66],
-    outboundEvery: [48, 62],
-    pallets: [3, 7],
-    truckKinds: ['van', 'box', 'box'],
-    deadlineSlack: 1.15,
-    valueMult: 1,
-    unlockText: 'One warehouse, three docks and two forklifts.',
+    unlockText: 'One warehouse, three docks and two forklifts, with two clients already signed.',
   },
   {
     level: 2,
     name: 'Riverside Hub',
     xp: 900,
-    inboundEvery: [40, 52],
-    outboundEvery: [36, 48],
-    pallets: [4, 9],
-    truckKinds: ['van', 'box', 'box', 'semi'],
-    deadlineSlack: 1.0,
-    valueMult: 1.12,
-    unlockText: 'Riverside Hub joins the network: busier contracts, electronics and machine parts, first tractor-trailers.',
+    unlockText: 'Medium contract offers: electronics, machine parts and the first tractor-trailers. Riverside Hub can open.',
   },
   {
     level: 3,
     name: 'Eastport Cold Chain',
     xp: 2800,
-    inboundEvery: [30, 40],
-    outboundEvery: [27, 36],
-    pallets: [5, 11],
-    truckKinds: ['box', 'box', 'semi'],
-    deadlineSlack: 0.88,
-    valueMult: 1.25,
-    unlockText: 'Eastport Cold Chain opens frozen-food contracts (build a cold room to store them).',
+    unlockText: 'Large contract offers and frozen food (build a cold room to take it on). Eastport Cold Chain can open.',
   },
   {
     level: 4,
     name: 'Regional Distribution Center',
     xp: 6500,
-    inboundEvery: [22, 30],
-    outboundEvery: [20, 28],
-    pallets: [6, 14],
-    truckKinds: ['box', 'semi', 'semi'],
-    deadlineSlack: 0.78,
-    valueMult: 1.4,
-    unlockText: 'Regional status: the heaviest traffic, hazardous goods and the tightest deadlines.',
+    unlockText: 'Major contract offers and hazardous goods. The Regional Distribution Center can open.',
   },
 ];
 

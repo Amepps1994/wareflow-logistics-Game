@@ -1,0 +1,171 @@
+/**
+ * Client contracts: offer sizes by tier, how often offers come, the service
+ * level clients expect, renewals, and each site's opening clients.
+ * Units: game minutes and days, dollars, trucks per day.
+ */
+import type { TruckKind } from '../../types/game';
+import type { SiteId } from './sites';
+
+/** Pay multiplier from reputation for new offers and spot work (0.85 at 0, 1.15 at 100). */
+export function payForReputation(reputation: number): number {
+  return 0.85 + (reputation / 100) * 0.3;
+}
+
+/** Mean pallets on a delivery. */
+export function inboundPallets(t: { pallets: [number, number] }): number {
+  return (t.pallets[0] + t.pallets[1]) / 2;
+}
+
+/** Mean pallets on an order (orders run about a pallet smaller than deliveries, at least 2–3). */
+export function outboundPallets(t: { pallets: [number, number] }): number {
+  return (Math.max(2, t.pallets[0] - 1) + Math.max(3, t.pallets[1] - 1)) / 2;
+}
+
+/**
+ * Stock each client keeps on site: this many hours of its orders. Deliveries
+ * grow when its stock runs below that and shrink when it piles up, so the
+ * racks neither empty nor fill over the days.
+ */
+export const COVER_HOURS = 12;
+
+export interface TierDef {
+  tier: number;
+  label: string;
+  /** Deliveries or orders per day (each direction). */
+  perDay: [number, number];
+  pallets: [number, number];
+  truckKinds: TruckKind[];
+  /** Multiplier on the standard windows (below 1 is tighter). */
+  slack: number;
+  /** Multiplier on the standard pay per pallet. */
+  value: number;
+  expressShare: number;
+  sla: number;
+}
+
+/** Offer tiers; the network level is the highest tier on offer. */
+export const TIERS: TierDef[] = [
+  { tier: 1, label: 'Small', perDay: [5, 9], pallets: [3, 7], truckKinds: ['van', 'box', 'box'], slack: 1.15, value: 1, expressShare: 0.16, sla: 0.8 },
+  { tier: 2, label: 'Medium', perDay: [7, 12], pallets: [4, 9], truckKinds: ['van', 'box', 'box', 'semi'], slack: 1, value: 1.12, expressShare: 0.2, sla: 0.8 },
+  { tier: 3, label: 'Large', perDay: [8, 14], pallets: [5, 11], truckKinds: ['box', 'box', 'semi'], slack: 0.92, value: 1.25, expressShare: 0.24, sla: 0.82 },
+  { tier: 4, label: 'Major', perDay: [10, 16], pallets: [6, 14], truckKinds: ['box', 'semi', 'semi'], slack: 0.85, value: 1.4, expressShare: 0.28, sla: 0.85 },
+];
+
+export function tierDef(tier: number): TierDef {
+  return TIERS[Math.max(0, Math.min(TIERS.length - 1, tier - 1))]!;
+}
+
+/** Standard terms before tier and client adjustments. */
+export const STANDARD = {
+  /** Game minutes to unload a delivery after its booked arrival. */
+  unloadWindow: 75,
+  /** Game minutes for an order's truck to leave loaded after its booked pickup. */
+  loadWindow: 42,
+  /** Express orders get this share of the window, and pay this much more. */
+  expressWindow: 0.75,
+  expressPay: 1.35,
+  rateIn: 48,
+  rateOut: 72,
+};
+
+export const OFFERS = {
+  /** First offer this long after the start (game minutes), then one every so often while fewer than `maxOpen` are open. */
+  firstAfter: 90,
+  every: [150, 270] as [number, number],
+  /** How long an offer stays open (game minutes). */
+  expires: [300, 480] as [number, number],
+  maxOpen: 3,
+  /** Term length in days. */
+  termDays: [2, 4] as [number, number],
+};
+
+export const SLA = {
+  /** Outcomes the client judges (the most recent ones). */
+  window: 10,
+  /** No judgement before this many outcomes. */
+  minShipments: 8,
+  /** Outcomes after a warning before a client still unhappy walks away. */
+  grace: 8,
+  /** Reputation lost when a client ends the contract over poor service, or when you cancel one. */
+  terminatedRep: -6,
+  cancelledRep: -4,
+  /** Cancelling costs this share of a day's expected revenue (at least the minimum). */
+  cancelFeeDays: 0.5,
+  cancelFeeMin: 1000,
+};
+
+export const RENEWAL = {
+  /** A client in good standing offers to renew this long before the term ends (game minutes). */
+  lead: 240,
+  /** Renewals ask for a little more work and pay a little more. */
+  volume: 1.1,
+  pay: 1.04,
+};
+
+/** A newly signed client's first delivery comes in this many game minutes; its first order once some stock is in. */
+export const FIRST_DELIVERY: [number, number] = [12, 25];
+export const FIRST_ORDER: [number, number] = [150, 210];
+
+/**
+ * Workload estimate (shown when weighing an offer). Forklift capacity grows a
+ * little less than the fleet: lanes and aisles take one forklift at a time.
+ * Calibrated against saturated runs of the simulation.
+ */
+export const WORKLOAD = {
+  movesPerHour: 14,
+  fleetExponent: 0.62,
+  /** Pallet moves per outbound pallet (pick to the staging lane, then load). */
+  outboundMoves: 1.6,
+  /** Dock minutes per truck: manoeuvres plus time per pallet at the door. */
+  dockBase: 6,
+  dockPerPallet: 3.5,
+  /** Share of the day a dock can realistically be in use. */
+  dockUsable: 0.8,
+};
+
+export interface StarterDef {
+  client: string;
+  skus: string[];
+  inPerDay: number;
+  outPerDay: number;
+}
+
+/** Each site's opening clients (tier-1 terms at Southfield, the site's own tier elsewhere). */
+export const STARTERS: Record<SiteId, { tier: number; termDays: number; clients: StarterDef[] }> = {
+  southfield: {
+    tier: 1,
+    termDays: 3,
+    clients: [
+      { client: 'Northgate Retail', skus: ['WTR-24', 'BX-M', 'PLC-40'], inPerDay: 12, outPerDay: 13 },
+      { client: 'Metro Builders', skus: ['GLV-N', 'HLM-Y', 'TPE-48'], inPerDay: 11, outPerDay: 12 },
+    ],
+  },
+  riverside: {
+    tier: 2,
+    termDays: 3,
+    clients: [
+      { client: 'Summit Electronics', skus: ['ELC-T', 'BX-M'], inPerDay: 10, outPerDay: 11 },
+      { client: 'Lakeview Hardware', skus: ['MCH-P', 'TPE-48', 'GLV-N'], inPerDay: 9, outPerDay: 10 },
+      { client: 'Oakridge Market', skus: ['WTR-24', 'TPE-48'], inPerDay: 6, outPerDay: 6 },
+    ],
+  },
+  eastport: {
+    tier: 3,
+    termDays: 3,
+    clients: [
+      { client: 'Polar Farms', skus: ['PEA-F', 'WTR-24'], inPerDay: 9, outPerDay: 10 },
+      { client: 'Sunvale Grocers', skus: ['WTR-24', 'BX-M', 'PLC-40'], inPerDay: 8, outPerDay: 9 },
+    ],
+  },
+  regional: {
+    tier: 4,
+    termDays: 3,
+    clients: [
+      { client: 'Chemco Solutions', skus: ['SLV-H', 'PLC-40'], inPerDay: 6, outPerDay: 6 },
+      { client: 'Kingsport Packaging', skus: ['BX-M', 'TPE-48', 'PLC-40'], inPerDay: 8, outPerDay: 9 },
+      { client: 'Clearwater Clinic', skus: ['GLV-N', 'HLM-Y'], inPerDay: 6, outPerDay: 7 },
+      { client: 'Brightline Components', skus: ['ELC-T', 'MCH-P'], inPerDay: 6, outPerDay: 6 },
+      { client: 'Harbor & Co.', skus: ['PEA-F', 'WTR-24'], inPerDay: 6, outPerDay: 7 },
+    ],
+  },
+};

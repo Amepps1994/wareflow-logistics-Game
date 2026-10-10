@@ -83,6 +83,8 @@ export function forkliftAvailable(s: GameState, f: Forklift): boolean {
   if (f.battery <= FORKLIFT.criticalBattery) return false;
   // charging forklifts stay put unless nearly full
   if (f.chargerId && f.battery < Math.min(f.chargeTarget || FORKLIFT.chargeTarget, 90)) return false;
+  // below the charge threshold it goes to charge rather than start another job, if a charger is free
+  if (!f.chargerId && f.battery < s.settings.chargeThreshold && Object.values(s.chargers).some((c) => !c.forkliftId)) return false;
   // parking manoeuvres can be interrupted only on the open floor
   if (f.steps.length && (f.locks.length || f.waitingFor)) return false;
   return true;

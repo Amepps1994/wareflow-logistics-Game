@@ -11,7 +11,8 @@ import type { SimContext } from '../simulation/context';
 import { adjustReputation, computeInventory, notify, spend } from '../simulation/helpers';
 import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
 import { fmtDuration, simSecondsFromGameMinutes, clockString } from '../../utils/format';
-import { scheduleOutbound } from './scheduleSystem';
+import { bookingForSku, scheduleOutbound } from './scheduleSystem';
+import { leaveCharger } from './taskSystem';
 
 const opt = (id: string, label: string, tone: EventOption['tone'], hint: string): EventOption => ({ id, label, tone, hint });
 
@@ -95,11 +96,12 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
       const sku = pick(s, skus);
       const pallets = Math.min(randInt(s, 2, 4), (inv[sku]!.pallets - inv[sku]!.reserved));
       const minutes = 50;
+      const client = bookingForSku(s, sku).client;
       const ev = base(
         s,
         kind,
         'Rush order',
-        `Priority shipment requested: ${pallets} pallets of ${product(sku).name}. Truck arrives in about 8 min; deliver within ${minutes} min of pickup for a ${Math.round((ECONOMY.rushMult - 1) * 100)}% premium.`,
+        `${client ? `${client} asks for a priority shipment` : 'Priority shipment requested'}: ${pallets} pallets of ${product(sku).name}. Truck arrives in about 8 min; deliver within ${minutes} min of pickup for a ${Math.round((ECONOMY.rushMult - 1) * 100)}% premium.`,
         'info',
         [opt('accept', 'Accept', 'primary', 'Premium revenue, tight deadline'), opt('decline', 'Decline', 'neutral', 'Small reputation loss')],
         'decline',
@@ -113,6 +115,8 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
       const f = pick(s, fl);
       const seconds = 90;
       f.brokenUntil = s.time + seconds;
+      // a charger it was heading for is free again (it is sent back once repaired)
+      if (f.chargerId) leaveCharger(s, f);
       // put its current job back in the queue
       if (f.taskId) {
         const task = s.tasks[f.taskId];

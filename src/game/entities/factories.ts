@@ -122,6 +122,7 @@ export function createShipment(s: GameState, init: ShipmentInit): Shipment {
     released: false,
     damagedShipped: 0,
     delays: {},
+    contractId: null,
   };
   s.shipments[id] = sh;
   return sh;

@@ -45,11 +45,14 @@ export function harness(opts: Partial<NewGameOptions> = {}): Harness {
   };
 }
 
-/** No random events and no new contracts, so a test only sees what it sets up. */
+/** No random events, no new bookings from the clients and no new offers, so a test only sees what it sets up. */
 export function quiet(s: GameState): void {
   s.scheduler.nextEventAt = 1e12;
-  s.scheduler.nextInboundAt = 1e12;
-  s.scheduler.nextOutboundAt = 1e12;
+  s.contracts.nextOfferAt = 1e12;
+  for (const c of Object.values(s.contracts.active)) {
+    c.nextInAt = 1e12;
+    c.nextOutAt = 1e12;
+  }
 }
 
 /** Resolve open decision events with their default option right away. */

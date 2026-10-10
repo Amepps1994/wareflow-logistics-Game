@@ -8,6 +8,7 @@ import { cancelTask } from '../../systems/taskSystem';
 import { doDrop, finishTask } from '../../systems/forkliftSystem';
 import { scheduleInbound, scheduleOutbound } from '../../systems/scheduleSystem';
 import { deliverOutbound } from '../../systems/shipmentSystem';
+import { forceOffer } from '../../systems/contractSystem';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
 
 export function debugCommands({ S, ctx }: CommandEnv) {
@@ -62,6 +63,10 @@ export function debugCommands({ S, ctx }: CommandEnv) {
         }
       }
       return ok(`${n} waiting truck(s) sent away.`);
+    },
+    contractOffer(): CommandResult {
+      const offer = forceOffer(ctx());
+      return offer ? ok(`Offer from ${offer.client} added to the Contracts tab.`) : fail('No client has an offer for this site right now.');
     },
     levelUp(): CommandResult {
       const s = S();

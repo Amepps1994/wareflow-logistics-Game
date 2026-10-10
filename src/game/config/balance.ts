@@ -124,8 +124,8 @@ export const SAVE = {
   backupKey: 'wareflow.save.backup',
   settingsKey: 'wareflow.settings',
   autosaveSeconds: 30,
-  /** 5: staff and shifts, the yard tractor and storage strategies (filled in for older saves). */
-  version: 5,
+  /** 6: client contracts and the delay breakdown (5: staff and shifts, the yard tractor, storage strategies). */
+  version: 6,
 };
 
 export const ON_TIME_WINDOW = 56;

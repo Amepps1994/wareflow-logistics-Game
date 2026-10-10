@@ -6,7 +6,7 @@
  * same results — only faster — and a slow frame can never explode the sim.
  * Each tick runs the systems in a fixed order:
  *
- *   1. schedule + events   2. trucks + yard tractor   3. docks (+ delay bookkeeping)   4. slotting, forklift tasks + forklifts
+ *   1. contracts + schedule + events   2. trucks + yard tractor   3. docks (+ delay bookkeeping)   4. slotting, forklift tasks + forklifts
  *   5. staff               6. inventory 7. shipments 8. economy 9. metrics (+ progression)
  *
  * Vehicle positions from the previous tick are kept so the renderer can
@@ -16,6 +16,7 @@ import type { GameState, SimEffect } from '../../types/game';
 import { MAX_FRAME_DT, MAX_TICKS_PER_FRAME, TICK } from '../config/balance';
 import { makeContext } from './context';
 import { scheduleSystem } from '../systems/scheduleSystem';
+import { contractSystem } from '../systems/contractSystem';
 import { eventSystem } from '../systems/eventSystem';
 import { truckSystem } from '../systems/truckSystem';
 import { yardSystem } from '../systems/yardSystem';
@@ -84,6 +85,7 @@ export class Simulation {
       f.prevFork = f.fork;
     }
     const ctx = makeContext(s, this.effects, dt);
+    contractSystem(ctx);
     scheduleSystem(ctx);
     eventSystem(ctx);
     truckSystem(ctx);

@@ -17,6 +17,7 @@ import { NOT_SET } from '../../utils/format';
 import type { Network } from '../simulation/Network';
 import { ensureTractor } from '../systems/yardSystem';
 import { crewAtPosts, emptyStaffing } from '../systems/staffSystem';
+import { adoptShipments, emptyContracts, signStarters } from '../systems/contractSystem';
 
 export interface UiSettings {
   labels: 'smart' | 'all' | 'off';
@@ -141,6 +142,27 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
   // tractor (`yard`) and storage strategies (`slotting`). Nothing to convert: normalise()
   // fills them in from a fresh state and puts the shift on the clock's crew at their posts.
   4: (raw) => ({ ...raw, version: 5 }),
+  // v5 → v6: client contracts replace the level-driven booking timers; shipments record
+  // their contract and the time they lost by cause, trucks why they wait at the door.
+  // A save from before contracts gets its site's opening clients (normalise()).
+  5: (raw) => {
+    const states = [raw.state, ...(Array.isArray(raw.others) ? (raw.others as unknown[]) : [])];
+    for (const st of states) {
+      if (!st || typeof st !== 'object') continue;
+      const s = st as Record<string, unknown>;
+      const sch = s.scheduler as Record<string, unknown> | undefined;
+      if (sch) {
+        delete sch.nextInboundAt;
+        delete sch.nextOutboundAt;
+      }
+      for (const sh of Object.values((s.shipments as Record<string, Record<string, unknown>>) ?? {})) {
+        sh.contractId ??= null;
+        sh.delays ??= {};
+      }
+      for (const t of Object.values((s.trucks as Record<string, Record<string, unknown>>) ?? {})) t.waitCause ??= null;
+    }
+    return { ...raw, version: 6 };
+  },
 };
 
 function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
@@ -177,6 +199,13 @@ function normalise(state: GameState): GameState {
   out.staff = state.staff ?? {};
   for (const f of Object.values(out.forklifts)) f.driverId ??= null;
   out.schema = SAVE.version;
+  if (state.contracts) out.contracts = { ...emptyContracts(out.time), ...state.contracts };
+  else {
+    // a save from before contracts: the site's opening clients take over its traffic
+    out.contracts = emptyContracts(out.time);
+    signStarters(out, siteId);
+    adoptShipments(out);
+  }
   const L = syncLayoutState(out);
   ensureTractor(out); // a save from before the tractor existed, with the upgrade bought
   // a save from before staff existed: a checker for every door, and the shift on the clock is already at work

@@ -2,7 +2,7 @@
 import type { DockMode, ShiftId, SlottingStrategy, StaffRole, TaskPolicy, UpgradeId } from '../../../types/game';
 import { ECONOMY } from '../../config/balance';
 import { UPGRADE_BY_ID, upgradeCost } from '../../config/upgrades';
-import { LEVELS, levelDef } from '../../config/levels';
+import { LEVELS } from '../../config/levels';
 import { effectiveFixtures, upgradeLimit } from '../../config/sites';
 import { HEADINGS } from '../../layout/siteLayout';
 import { createForklift } from '../../entities/factories';
@@ -10,7 +10,7 @@ import { product } from '../../../data/products';
 import { notify, spend } from '../helpers';
 import { syncLayoutState } from '../createInitialState';
 import { resolveEvent as resolveEventImpl } from '../../systems/eventSystem';
-import { scheduleInbound } from '../../systems/scheduleSystem';
+import { bookingForSku, scheduleInbound } from '../../systems/scheduleSystem';
 import { refreshActiveSkus } from '../../systems/progressionSystem';
 import { ensureTractor, returnTractor, sendTractorTo } from '../../systems/yardSystem';
 import { syncRoster } from '../../systems/staffSystem';
@@ -123,8 +123,8 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const pr = product(sku);
     if (pr.storage === 'cold' && !effectiveFixtures(s.siteId, s.upgrades).coldRoom) return fail('Build a cold room first.');
     spend(c, ECONOMY.reorderFee, `Expedited reorder ${sku}`);
-    const lvl = levelDef(s.progress.level);
-    const id = scheduleInbound(c, { sku, pallets: Math.min(lvl.pallets[1], 6), etaMinutes: 12, expedite: true });
+    const booking = bookingForSku(s, sku);
+    const id = scheduleInbound(c, { booking, sku, pallets: Math.min(booking.pallets[1], 6), etaMinutes: 12, expedite: true });
     notify(c, 'info', `Reorder placed: ${pr.name}`, id ? `${id} arrives in about 12 min.` : '', id ? { kind: 'shipment', id } : null, false);
     return ok(`Expedited delivery of ${pr.name} booked ($${ECONOMY.reorderFee}).`);
   }

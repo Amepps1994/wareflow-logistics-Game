@@ -35,7 +35,9 @@ export function forkliftSystem(ctx: SimContext): void {
     const step = f.steps[f.stepIndex];
     const lifting = step?.op === 'fork';
     const drain = (moving ? FORKLIFT.drainMove : lifting ? FORKLIFT.drainLift : FORKLIFT.drainIdle) * ctx.mods.batteryDrain;
-    if (step?.op !== 'charge') f.battery = clamp(f.battery - drain * dt, 0, 100);
+    // charging, or plugged in at a charger after a charge: no drain
+    const plugged = !!f.chargerId && !f.steps.length && atCharger(ctx, f);
+    if (step?.op !== 'charge' && !plugged) f.battery = clamp(f.battery - drain * dt, 0, 100);
     f.status = deriveStatus(ctx, f);
     const busy = f.status !== 'idle' && f.status !== 'charging' && f.status !== 'broken';
     if (busy) f.busyTime += dt;
@@ -469,6 +471,17 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
   const { s, L } = ctx;
   for (const f of all) {
     if (f.brokenUntil > s.time || f.taskId || f.steps.length) continue;
+    // A charger reservation with no charge under way (a breakdown or an order cut the trip
+    // short, or it sat plugged in a long while): carry on charging, or go back to a charger.
+    if (f.chargerId && f.battery < FORKLIFT.chargeTarget - 6) {
+      if (atCharger(ctx, f)) {
+        f.steps = [{ op: 'charge', chargerId: f.chargerId }];
+        f.stepIndex = 0;
+        f.stepProgress = 0;
+        continue;
+      }
+      leaveCharger(s, f);
+    }
     // nobody aboard: it stays where it is
     if (!crewed(s, f)) continue;
     // a driver whose shift is over just parks it for the next crew
@@ -521,6 +534,12 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
     if (f.parkedAt && f.taskId) f.parkedAt = null;
     if (f.chargerId && f.taskId) leaveCharger(s, f);
   }
+}
+
+/** Is the forklift standing in its reserved charging bay? */
+function atCharger(ctx: SimContext, f: Forklift): boolean {
+  const c = f.chargerId ? ctx.L.chargers.find((k) => k.id === f.chargerId) : undefined;
+  return !!c && Math.hypot(f.x - c.x, f.z - c.z) < 1.8;
 }
 
 export function freeCharger(ctx: SimContext): string | null {

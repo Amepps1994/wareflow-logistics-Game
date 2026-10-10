@@ -15,6 +15,7 @@ import { truckCommands } from './trucks';
 import { forkliftCommands } from './forklifts';
 import { operationsCommands } from './operations';
 import { debugCommands } from './debug';
+import { contractCommands } from './contracts';
 
 export type { CommandResult } from './result';
 
@@ -30,6 +31,7 @@ export function createCommands(sim: Simulation) {
     ...truckCommands(env),
     ...forkliftCommands(env),
     ...operationsCommands(env),
+    ...contractCommands(env),
     debug: debugCommands(env),
     /** Exposed for the debug panel: is the forklift free for automatic work? */
     forkliftAvailable: (id: string) => {

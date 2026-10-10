@@ -15,6 +15,7 @@ import { product } from '../../data/products';
 import { gameMinutes } from '../../utils/format';
 import { DELAY, DELAY_NOTICE_MIN } from '../config/delays';
 import { mainDelay } from './delaySystem';
+import { recordContractOutcome } from './contractSystem';
 
 export function shipmentSystem(ctx: SimContext): void {
   const { s } = ctx;
@@ -165,6 +166,7 @@ function recordOutcome(ctx: SimContext, sh: Shipment, onTime: boolean, fraction:
   if (fraction < 0.999) adjustReputation(s, REPUTATION.partial * (1 - fraction));
   s.progress.xp += Math.round(sh.totalPallets * fraction * 10 * (onTime ? 1.5 : 1) * (sh.priority === 'rush' ? 1.5 : 1));
   s.progress.shipmentsCompleted++;
+  recordContractOutcome(ctx, sh, onTime);
 }
 
 /** ", lost 31 min waiting for a free dock" for a late notice, or '' when no delay stands out. */

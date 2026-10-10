@@ -3,26 +3,23 @@
  * trucks, tighter deadlines) and the first-session tutorial checks.
  */
 import { LEVELS, levelDef } from '../config/levels';
-import { PRODUCTS } from '../../data/products';
 import type { GameState } from '../../types/game';
 import type { SimContext } from '../simulation/context';
 import { notify } from '../simulation/helpers';
-import { effectiveFixtures } from '../config/sites';
+import { contractSkus, refreshSkus } from './contractSystem';
 
+/** Products the site handles: those of its active client contracts (that it can store). */
 export function activeSkusFor(s: GameState): string[] {
-  const cold = effectiveFixtures(s.siteId, s.upgrades).coldRoom;
-  return PRODUCTS.filter((p) => p.unlockLevel <= s.progress.level && (p.storage !== 'cold' || cold)).map((p) => p.sku);
+  return contractSkus(s);
 }
 
 /**
- * Refresh the active product list. Newly contracted products start with no
- * stock, which is expected rather than an emergency, so they are marked as
- * already alerted (the level-up notice explains them) until they recover.
+ * Refresh the active product list. Products a new contract brings start with
+ * no stock, which is expected rather than an emergency, so they are marked as
+ * already alerted until they recover.
  */
 export function refreshActiveSkus(s: GameState): void {
-  const want = activeSkusFor(s);
-  for (const sku of want) if (!s.activeSkus.includes(sku) && !s.lowStockAlerted.includes(sku)) s.lowStockAlerted.push(sku);
-  s.activeSkus = want;
+  refreshSkus(s);
 }
 
 export function progressionSystem(ctx: SimContext): void {

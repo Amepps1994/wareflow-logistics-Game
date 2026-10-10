@@ -451,6 +451,8 @@ export interface Shipment {
   damagedShipped: number;
   /** Time lost per cause (sim seconds) on the way in and on site. */
   delays: Partial<Record<DelayCause, number>>;
+  /** Client contract this shipment belongs to (null for one-off loads). */
+  contractId: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -639,8 +641,6 @@ export interface Counters {
 }
 
 export interface Scheduler {
-  nextInboundAt: number;
-  nextOutboundAt: number;
   nextEventAt: number;
   lastEventKinds: EventKind[];
   /** Outstanding extra inbound trucks from a peak surge. */
@@ -717,6 +717,8 @@ export interface GameState {
   staff: Record<string, StaffMember>;
   /** Shift roster and wage bookkeeping. */
   staffing: Staffing;
+  /** Client contracts (where the work comes from) and open offers. */
+  contracts: ContractBook;
 }
 
 // ---------------------------------------------------------------------------
@@ -933,4 +935,92 @@ export interface Staffing {
   wageAccumulator: number;
   /** Day number `wagesToday` belongs to. */
   wageDay: number;
+}
+
+// ---------------------------------------------------------------------------
+// Client contracts
+// ---------------------------------------------------------------------------
+
+/** What a client contract asks for and pays. Fixed for a term; a renewal can change it. */
+export interface ContractTerms {
+  /** Deliveries (inbound trucks) and orders (outbound trucks) per day, on average. */
+  inPerDay: number;
+  outPerDay: number;
+  /** Pallets per truck. */
+  pallets: [number, number];
+  truckKinds: TruckKind[];
+  /** Share of orders that are express (tighter deadline, better pay). */
+  expressShare: number;
+  /** Game minutes from a delivery's booked arrival until it must be unloaded. */
+  unloadWindow: number;
+  /** Game minutes from an order's booked pickup until its truck must leave loaded. */
+  loadWindow: number;
+  /** Dollars per pallet received and per pallet shipped (express orders pay more). */
+  rateIn: number;
+  rateOut: number;
+  /** On-time share the client expects over its recent shipments (0..1). */
+  sla: number;
+  termDays: number;
+}
+
+export type ContractStatus = 'active' | 'ended' | 'terminated' | 'cancelled';
+
+export interface Contract {
+  /** CT-101… */
+  id: string;
+  client: string;
+  /** Short line of business ("Retail", "Frozen food"…). */
+  category: string;
+  skus: string[];
+  /** Places its orders go to (see DESTINATIONS). */
+  destinations: string[];
+  terms: ContractTerms;
+  status: ContractStatus;
+  signedAt: number;
+  /** The current term ends here (sim time). */
+  endsAt: number;
+  endedAt: number;
+  /** When its next delivery and next order are booked. */
+  nextInAt: number;
+  nextOutAt: number;
+  /** Recent outcomes, newest last (true = on time): the service level the client judges. */
+  record: boolean[];
+  shipments: number;
+  onTime: number;
+  revenue: number;
+  penalties: number;
+  /** Sim time of an open service warning, or -1 in good standing. */
+  warnedAt: number;
+  /** Outcomes since the warning (it ends the contract if the service is still poor after a few more). */
+  sinceWarning: number;
+  /** A renewal offer has been made for the current term. */
+  renewalOffered: boolean;
+  /** Signed before the player took over (the site's opening clients). */
+  starter: boolean;
+}
+
+export interface ContractOffer {
+  /** OF-12… */
+  id: string;
+  client: string;
+  category: string;
+  skus: string[];
+  destinations: string[];
+  terms: ContractTerms;
+  /** Size class (1 small … 4 largest), from the network level when it was made. */
+  tier: number;
+  expiresAt: number;
+  /** Renewing this contract (accepting extends it with these terms). */
+  renewalOf: string | null;
+}
+
+export interface ContractBook {
+  active: Record<string, Contract>;
+  offers: ContractOffer[];
+  /** Ended, terminated or cancelled contracts, newest first (a few kept for the panel). */
+  past: Contract[];
+  nextOfferAt: number;
+  /** Last contract and offer numbers handed out. */
+  seq: number;
+  offerSeq: number;
 }

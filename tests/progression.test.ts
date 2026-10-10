@@ -4,17 +4,18 @@ import { harness, quiet } from './harness';
 import { LEVELS } from '../src/game/config/levels';
 import { PRODUCTS } from '../src/data/products';
 
-test('earning enough XP raises the network level and adds products', () => {
+test('earning enough XP raises the network level; new products come with contracts, not the level', () => {
   const h = harness();
   quiet(h.s);
-  const before = h.s.activeSkus.length;
+  const before = [...h.s.activeSkus];
   h.s.progress.xp = LEVELS[1]!.xp;
   h.run(2);
   assert.equal(h.s.progress.level, 2);
-  assert.ok(h.s.activeSkus.length > before);
-  const newOnes = PRODUCTS.filter((p) => p.unlockLevel === 2).map((p) => p.sku);
-  for (const sku of newOnes) assert.ok(h.s.activeSkus.includes(sku), sku);
+  assert.deepEqual(h.s.activeSkus, before, 'a level-up adds no traffic or products by itself');
   assert.ok(h.s.notifications.some((n) => n.title.startsWith('Network level 2')));
+  // level-2 products arrive once a client that stocks them is signed
+  const newOnes = PRODUCTS.filter((p) => p.unlockLevel === 2).map((p) => p.sku);
+  assert.ok(newOnes.every((k) => !h.s.activeSkus.includes(k)));
 });
 
 test('the tutorial advances from what the player does', () => {

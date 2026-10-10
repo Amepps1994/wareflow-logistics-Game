@@ -24,7 +24,8 @@ import { nextRandom } from './rng';
 import { product } from '../../data/products';
 import { computeInventory, slotAccepts, spend } from './helpers';
 import { siteDef, type SiteId } from '../config/sites';
-import { scheduleInbound, scheduleOutbound } from '../systems/scheduleSystem';
+import { contractBooking, scheduleInbound, scheduleOutbound } from '../systems/scheduleSystem';
+import { adoptShipments, emptyContracts, signStarters } from '../systems/contractSystem';
 
 export interface NewGameOptions {
   tutorial: boolean;
@@ -99,7 +100,7 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
     upgrades: {},
     events: [],
     notifications: [],
-    scheduler: { nextInboundAt: min(16), nextOutboundAt: min(22), nextEventAt: EVENTS.firstAfter, lastEventKinds: [], surge: 0 },
+    scheduler: { nextEventAt: EVENTS.firstAfter, lastEventKinds: [], surge: 0 },
     counters: { ...site.counters, task: 0, event: 0, notification: 0 },
     tutorial: { active: false, step: 0, done: false },
     settings: { autopilot: true, taskPolicy: 'balanced', chargeThreshold: 20 },
@@ -112,6 +113,7 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
     yard: { tractor: null },
     staff: {},
     staffing: emptyStaffing(),
+    contracts: emptyContracts(),
   };
 }
 
@@ -171,6 +173,8 @@ export function createInitialState(opts: NewGameOptions): GameState {
   const s = emptyState(seed);
   s.tutorial = { active: opts.tutorial, step: 0, done: false };
   s.settings.autopilot = !opts.tutorial;
+  // Southfield's two opening clients; their own trucks start about 16 min in
+  signStarters(s, 'southfield');
   const L = syncLayoutState(s);
   s.lowStockAlerted = []; // decided below, once the starting stock is in place
   const ctx = makeContext(s, [], TICK);
@@ -470,6 +474,8 @@ export function createInitialState(opts: NewGameOptions): GameState {
     entity: null,
     read: false,
   });
+  // the opening shipments belong to the two starter clients
+  adoptShipments(s);
   // the day shift's crew at their posts: FL-01 and FL-02 keep their operators
   crewAtPosts(s, L, true);
   return s;
@@ -503,9 +509,9 @@ export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
   s.reputation = o.reputation;
   s.economy.cash = o.cash;
   s.settings = { ...s.settings, autopilot: true, ...o.settings };
-  s.scheduler.nextInboundAt = o.time + min(18);
-  s.scheduler.nextOutboundAt = o.time + min(24);
   s.scheduler.nextEventAt = o.time + EVENTS.firstAfter;
+  s.contracts = emptyContracts(o.time);
+  const starters = signStarters(s, siteId);
   s.lastCapacityAlert = o.time - 1000;
   s.lastQueueAlert = o.time - 1000;
   s.metrics.lastSampleAt = o.time;
@@ -526,9 +532,12 @@ export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
     f.idleSince = o.time;
   }
 
-  // first contracts: a delivery due shortly and an order to pick
-  scheduleInbound(ctx, { etaMinutes: 4 });
-  scheduleOutbound(ctx, { etaMinutes: 10 });
+  // the opening clients' first trucks: a delivery due shortly and an order to pick
+  const first = starters[0];
+  if (first) {
+    scheduleInbound(ctx, { booking: contractBooking(first), etaMinutes: 4 });
+    scheduleOutbound(ctx, { booking: contractBooking(starters[1] ?? first), etaMinutes: 10 });
+  }
 
   if (site.openCost > 0) spend(ctx, site.openCost, `Opened ${site.short}`, 'purchase');
   s.metrics.stockAtDayStart = Object.values(s.pallets)
