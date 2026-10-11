@@ -606,8 +606,8 @@ export interface GameEvent {
 
 export type NotificationSeverity = 'info' | 'success' | 'warning' | 'critical';
 
-/** A panel a notification opens (rather than an object in the world). */
-export type NotificationLink = 'contracts';
+/** Where a notification's button goes: the Contracts tab, or the goals list. */
+export type NotificationLink = 'contracts' | 'goals';
 
 export interface GameNotification {
   id: string;
@@ -638,6 +638,8 @@ export interface Progress {
   level: number;
   xp: number;
   shipmentsCompleted: number;
+  /** Career goals already met (ids from config/goals); missing in a save from before goals. */
+  goals?: string[];
 }
 
 export interface TutorialState {

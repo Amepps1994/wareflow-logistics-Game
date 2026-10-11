@@ -8,7 +8,9 @@ import type { EntityRef } from '../types/game';
 import { useGameStore } from '../stores/gameStore';
 import { useUiStore } from '../stores/uiStore';
 import { getRenderer } from '../game/render/WorldRenderer';
-import { jumpToIssue } from '../components/hud/actions';
+import { jumpToIssue, pingTop } from '../components/hud/actions';
+import { goToSite } from '../components/ui/TopBar';
+import { siteDef } from '../game/config/sites';
 
 const PAN_SPEED = 46; // world units per second at zoom 1
 const EDGE = 10; // px
@@ -117,6 +119,23 @@ export function useKeyboardShortcuts(): void {
         case 'n':
           jumpToIssue(e.shiftKey ? -1 : 1);
           return;
+        case 'g':
+          ui.setOverlay(ui.overlay === 'goals' ? 'none' : 'goals');
+          return;
+        case '[':
+        case ']': {
+          // previous / next open site, in network order
+          const order = game.network.order();
+          if (order.length < 2) {
+            pingTop(`Only ${siteDef(game.network.activeId).short} is open. More sites open from the site menu.`);
+            return;
+          }
+          const i = order.indexOf(game.network.activeId);
+          const id = order[(i + (key === ']' ? 1 : -1) + order.length) % order.length]!;
+          goToSite(id);
+          pingTop(`${siteDef(id).code} · ${siteDef(id).name}`);
+          return;
+        }
         case 'q':
           ui.requestCamera({ kind: 'rotate', dir: -1 });
           return;

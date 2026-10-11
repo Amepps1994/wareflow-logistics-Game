@@ -158,6 +158,9 @@ export function SettingsMenu() {
         <Field label="Yard autopilot" hint={sim.tutorial ? 'Turns on when the tutorial ends.' : 'Assigns free docks to waiting trucks. Your own orders always win.'}>
           <Toggle label="Yard autopilot" checked={sim.autopilot} onChange={(v) => runCommand('setAutopilot', v)} />
         </Field>
+        <Field label="Pause for decisions" hint="Stops the clock when an event needs your call, and carries on once you decide.">
+          <Toggle label="Pause for decisions" checked={settings.pauseForDecisions} onChange={(pauseForDecisions) => update({ pauseForDecisions })} />
+        </Field>
         <Field label="Job priority" hint="Which work forklifts pick first when both are waiting.">
           <Segmented<TaskPolicy>
             label="Forklift priority"

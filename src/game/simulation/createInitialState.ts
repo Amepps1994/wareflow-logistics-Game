@@ -95,7 +95,7 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
       delayToday: {},
       lateByCause: {},
     },
-    progress: { level: 1, xp: 0, shipmentsCompleted: 0 },
+    progress: { level: 1, xp: 0, shipmentsCompleted: 0, goals: [] },
     reputation: START_REPUTATION,
     upgrades: {},
     events: [],

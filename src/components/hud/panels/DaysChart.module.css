@@ -1,0 +1,72 @@
+.wrap {
+  position: relative;
+  margin: 2px 0 8px;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.grid {
+  stroke: var(--ink-100);
+  stroke-width: 1;
+}
+
+.zero {
+  stroke: var(--ink-300);
+  stroke-width: 1;
+}
+
+.tick {
+  font: 600 9.5px var(--font);
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-400);
+}
+
+/* profit and loss: a blue/red pair that stays apart for colour-blind players, and position says which anyway */
+.profit {
+  fill: var(--blue-500);
+}
+
+.loss {
+  fill: var(--red-500);
+}
+
+.profit,
+.loss {
+  transition: opacity 0.15s ease;
+}
+
+.hit {
+  fill: transparent;
+  cursor: default;
+}
+
+.tip {
+  position: absolute;
+  top: -6px;
+  z-index: 2;
+  display: grid;
+  gap: 1px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--ink-900);
+  box-shadow: var(--shadow-chip);
+  font: 600 11px/1.35 var(--font);
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+}
+
+.tip strong {
+  font-weight: 800;
+}
+
+.tip span {
+  color: var(--ink-200);
+}

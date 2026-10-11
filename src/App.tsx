@@ -11,6 +11,7 @@ import { Toasts } from './components/hud/Toasts';
 import { ContextMenu, CommandPing } from './components/hud/ContextMenu';
 import { TitleScreen } from './components/hud/TitleScreen';
 import { HelpOverlay, GameOverOverlay } from './components/hud/Overlays';
+import { GoalsOverlay } from './components/hud/Goals';
 import { DebugPanel } from './components/hud/DebugPanel';
 import { FpsMeter } from './components/hud/FpsMeter';
 import { buildContextMenu } from './components/hud/actions';
@@ -21,6 +22,7 @@ import { useAutosave } from './hooks/useAutosave';
 import { useHudLayout } from './hooks/useHudLayout';
 import { useGameFlow } from './hooks/useGameFlow';
 import { usePauseInBackground } from './hooks/usePauseInBackground';
+import { usePauseForDecisions } from './hooks/usePauseForDecisions';
 import type { WorldRenderer } from './game/render/WorldRenderer';
 import s from './App.module.css';
 
@@ -39,6 +41,7 @@ export function App() {
   useHudLayout(root);
   useGameFlow();
   usePauseInBackground();
+  usePauseForDecisions();
   useCloseOverlaysOnOutsideClick();
 
   const onReady = useCallback((r: WorldRenderer) => {
@@ -67,6 +70,7 @@ export function App() {
           <ContextMenu />
           <CommandPing />
           <HelpOverlay />
+          <GoalsOverlay />
           <GameOverOverlay />
         </div>
       ) : (

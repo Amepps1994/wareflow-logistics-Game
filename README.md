@@ -193,7 +193,10 @@ At midnight a **day report** sums up the day that just closed: revenue, costs,
 penalties and the net result against the day before, shipments and how many
 were late, a line per site once you run several, and the delay most worth
 fixing tomorrow with a button to the upgrade or staff change that helps. It
-does not pause the game; turn it off under Settings → View.
+does not pause the game; turn it off under Settings → View. The Performance tab
+keeps a chart of each day's net result for the last two weeks (profit above the
+line, a loss below it; point at a bar for that day's figures), with the last
+seven days in a table under it.
 
 The job: keep goods moving and shipments on time, for clients who pay for it.
 
@@ -225,12 +228,29 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   makes your staff learn faster (see Skills and traits).
 - **Events** (rush orders, breakdowns, dock faults, traffic, stock mismatches,
   early arrivals, surges, damaged pallets) ask for a decision; if you ignore
-  one, its default happens when the timer runs out.
+  one, its default happens when the timer runs out. Turn on Settings →
+  Operations → **Pause for decisions** and the clock stops when one appears at
+  the site on screen, then carries on at the same speed once you decide
+  (unpausing by hand while it waits is respected).
 - **Progression**: shipments earn XP, 12 per pallet on time and only 3 when
   late. Each network level brings bigger contract offers (more trucks, bigger
   loads, tighter windows, better pay), new kinds of goods and the next site.
   A level never adds traffic by itself: the work comes from the contracts you
   sign.
+
+### Goals
+
+The **Goals** card in the left column shows the next three career goals, how
+close each one is and what it pays. There are 16 in three chapters: **Find
+your feet** (ten shipments, a new client, a first upgrade, a day in profit,
+storing by demand), **Grow the business** (level 2, five clients, 90
+reputation, an Expert on the team, a second site, a day 95% on time) and **Run
+the network** (level 4, all four sites, a $30,000 day, ten Experts, 2,000
+shipments). Each pays $500 to $12,000 into the company's cash the moment it is
+met, at any site, with a toast saying what to aim for next. Press `G` (or
+**All goals** on the card, or **Goals** in the account menu) for the full list;
+the arrow on the card folds it down to one line. A career started before goals
+existed keeps the ones it has already met, without paying for them.
 
 ### Clients and contracts
 
@@ -286,7 +306,7 @@ site keeps running while you look at another one; they share the company's
 cash, reputation and network level, so a busy site pays for a quiet one. A
 critical problem at a site you are not watching pops up as an alert naming the
 site, and the site menu shows how each one is doing. Click a site to switch to
-it.
+it, or press `[` and `]` to step through the open sites.
 
 ### Staff and shifts
 
@@ -417,6 +437,8 @@ tractor **YT-1** selected, right-click a dock to send it there.
 | `Esc` | Close menu, stop following, deselect |
 | `Tab` / `Shift+Tab` | Cycle through trucks and forklifts |
 | `N` / `Shift+N` | Go to the next (or previous) thing that needs attention |
+| `[` / `]` | Previous / next open site |
+| `G` | Goals |
 | `W A S D` / arrows | Pan |
 | `Q` `E` | Rotate 90° |
 | `+` `-` | Zoom |
@@ -494,7 +516,7 @@ src/
   types/game.ts            Strongly typed, JSON-serialisable GameState and entities
   data/                    Products, carriers, people, destinations
   game/
-    config/                Balance, vehicle specs, levels, upgrades, sites, staff
+    config/                Balance, vehicle specs, levels, upgrades, sites, staff, career goals
     layout/                Site plan, dock/rack/slot geometry (with handling cost), truck routes
     pathfinding/           Forklift lane graph + A*
     entities/              Factories and id helpers
@@ -521,7 +543,7 @@ scripts/                   Headless acceptance, soak and career runs, test runne
 tests/                     Unit tests per system (contracts, docks, dispatch, delays, trucks,
                            forklifts, inventory, shipments, economy, events, pathfinding, staff,
                            staff skills, yard tractor, slotting, network, saves, day report,
-                           rendering helpers)
+                           goals, rendering helpers)
 ```
 
 - **Simulation** (`game/simulation/Simulation.ts`) runs fixed 1/30 s ticks,
@@ -537,7 +559,9 @@ tests/                     Unit tests per system (contracts, docks, dispatch, de
 - **Network** (`game/simulation/Network.ts`) holds one Simulation per open
   site and ticks them all in lockstep. Before each site ticks it gets the shared
   cash and reputation and afterwards they are read back; all sites share one
-  progress record. Only the site on screen sends sounds and toasts to the UI;
+  progress record. Once a second it checks the career goals
+  (`config/goals.ts`) against every site and pays any newly met one into the
+  shared cash. Only the site on screen sends sounds and toasts to the UI;
   other sites' critical alerts are forwarded with the site's name.
 - **State** is one plain object per site mutated in place by the systems. React
   never owns it: the game store only bumps a version a few times per second (and

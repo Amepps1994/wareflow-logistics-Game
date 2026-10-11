@@ -34,6 +34,10 @@ export interface UiSettings {
   ambience: boolean;
   /** Show a summary card when each day closes at midnight. */
   dayReport: boolean;
+  /** The Goals card shows only its heading. */
+  goalsCollapsed: boolean;
+  /** Pause when an event on screen needs a decision, and carry on once it is decided. */
+  pauseForDecisions: boolean;
   /** Render resolution and shadows (see render/graphics.ts). */
   graphics: GraphicsQuality;
   /** Light follows the site clock: sunrise, golden evenings, lamps and lit windows at night (see render/daylight.ts). */
@@ -61,6 +65,8 @@ export const DEFAULT_SETTINGS: UiSettings = {
   edgePan: false,
   ambience: true,
   dayReport: true,
+  goalsCollapsed: false,
+  pauseForDecisions: false,
   graphics: 'high',
   dayNight: true,
   frameCap: 0,
@@ -72,7 +78,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
 };
 
 /** Settings that belong to this computer rather than to a career: loading a save keeps the current ones. */
-const DEVICE_SETTINGS = ['graphics', 'dayNight', 'frameCap', 'showFps', 'pauseInBackground', 'updateCheck', 'autoUpdate'] as const satisfies readonly (keyof UiSettings)[];
+const DEVICE_SETTINGS = ['graphics', 'dayNight', 'frameCap', 'showFps', 'pauseInBackground', 'pauseForDecisions', 'updateCheck', 'autoUpdate'] as const satisfies readonly (keyof UiSettings)[];
 
 /** A save's settings with this computer's display and performance settings kept. */
 export function withDeviceSettings(saved: UiSettings, current: UiSettings): UiSettings {

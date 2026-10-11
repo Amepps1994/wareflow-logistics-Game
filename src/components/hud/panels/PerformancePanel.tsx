@@ -6,6 +6,7 @@ import type { Tone } from '../../../game/ui-model/describe';
 import { AnimatedNumber, Progress, Section, Sparkline, cx } from '../../ui/primitives';
 import { panelStyles as s } from './common';
 import { DelaySection } from './DelaySection';
+import { DaysChart } from './DaysChart';
 
 function Metric({ label, value, unit, sub, series, tone = 'info', title }: { label: string; value: ReactNode; unit?: string; sub?: ReactNode; series?: number[]; tone?: Tone; title?: string }) {
   return (
@@ -33,7 +34,7 @@ export function PerformancePanel() {
   const cashSeries = useSim((st) => st.metrics.series.slice(-30).map((x) => Math.round(x.cash)));
   const cash = useSim((st) => Math.round(st.economy.cash));
   const ledger = useSim((st) => ledgerRows(st, 7), rowsEqual);
-  const days = useSim((st) => st.economy.days.slice(-5).reverse(), rowsEqual);
+  const days = useSim((st) => st.economy.days.slice(-7).reverse(), rowsEqual);
   const net = p.revenueToday - p.costsToday - p.penaltiesToday;
   return (
     <div className={s.view}>
@@ -99,27 +100,33 @@ export function PerformancePanel() {
       </Section>
 
       {days.length ? (
-        <Section title="Previous days" className={s.block}>
+        <Section title="Previous days" aside="net result per day" className={s.block}>
+          <DaysChart />
           <table className={s.days}>
             <thead>
               <tr>
                 <th>Day</th>
                 <th>Revenue</th>
                 <th>Costs</th>
-                <th>Shipments</th>
+                <th>Net</th>
+                <th>Shipped</th>
                 <th>Late</th>
               </tr>
             </thead>
             <tbody>
-              {days.map((d) => (
-                <tr key={d.day}>
-                  <td>Day {d.day}</td>
-                  <td>{fmtMoney(d.revenue, { compact: true })}</td>
-                  <td>{fmtMoney(d.costs + d.penalties, { compact: true })}</td>
-                  <td>{d.shipments}</td>
-                  <td className={cx(d.late > 0 && s.neg)}>{d.late}</td>
-                </tr>
-              ))}
+              {days.map((d) => {
+                const dayNet = d.revenue - d.costs - d.penalties;
+                return (
+                  <tr key={d.day}>
+                    <td>Day {d.day}</td>
+                    <td>{fmtMoney(d.revenue, { compact: true })}</td>
+                    <td>{fmtMoney(d.costs + d.penalties, { compact: true })}</td>
+                    <td className={dayNet >= 0 ? s.pos : s.neg}>{fmtMoney(dayNet, { compact: true, sign: true })}</td>
+                    <td>{d.shipments}</td>
+                    <td className={cx(d.late > 0 && s.neg)}>{d.late}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </Section>
