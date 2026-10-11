@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { FrameLimiter, FrameMeter, GRAPHICS, SLOW_FPS, pixelRatioFor } from '../src/game/render/graphics';
+import { FrameLimiter, FrameMeter, GRAPHICS, SLOW_FPS, drawsInSoftware, pixelRatioFor } from '../src/game/render/graphics';
 import { daylightAt, FIXED_HOUR } from '../src/game/render/daylight';
 import { ContactShadows } from '../src/game/render/contactShadows';
 
@@ -118,4 +118,25 @@ test('a slow game suggests lower graphics once, and only while it is being playe
   assert.ok(slow.meter.fps < SLOW_FPS);
   assert.equal(run(SLOW_FPS / 2, 30, true, slow.meter).suggested, 0, 'and never again');
   assert.equal(run(SLOW_FPS / 2, 5, true).suggested, 0, 'a short stutter is not enough');
+  // a PC drawing in software can take over half a second a frame, and needs the hint most
+  assert.equal(run(1.6, 30, true).suggested, 1, 'under two frames a second still gets it');
+});
+
+test('WebGL drawn by the CPU is told apart from a GPU', () => {
+  for (const name of [
+    'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
+    'Google SwiftShader',
+    'llvmpipe (LLVM 15.0.7, 256 bits)',
+    'ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0, D3D11)',
+  ])
+    assert.ok(drawsInSoftware(name), name);
+  for (const name of [
+    'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    'ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    'Apple M1',
+    'WebKit WebGL',
+    '',
+  ])
+    assert.ok(!drawsInSoftware(name), name);
 });

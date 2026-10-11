@@ -31,7 +31,7 @@ import { WorldPicker, type ContextHandler, type PickResult } from './picking';
 import { WorldInput } from './worldInput';
 import { updateWorldMarkers } from './worldMarkers';
 import { worldLabelSpecs, type LabelAnchors } from './worldLabels';
-import { FrameLimiter, FrameMeter, GRAPHICS, pixelRatioFor } from './graphics';
+import { FrameLimiter, FrameMeter, GRAPHICS, drawsInSoftware, pixelRatioFor } from './graphics';
 import type { GraphicsQuality } from '../save/saveSystem';
 import { daylightAt, FIXED_HOUR, type Daylight } from './daylight';
 import { setNight } from './nightLights';
@@ -83,6 +83,12 @@ export class WorldRenderer {
   private dpr = 0;
   private limiter = new FrameLimiter();
   private meter = new FrameMeter();
+  /** No usable GPU: WebGL is drawn by the CPU, so the ground stays plain (see applyGraphics). */
+  private readonly software: boolean;
+  // drawing stops while the window is hidden: that gap is a pause, not a slow frame
+  private readonly onVisibility = () => {
+    if (!document.hidden) this.meter.reset();
+  };
   onContext: ContextHandler | null = null;
 
   constructor(private container: HTMLElement) {
@@ -93,6 +99,10 @@ export class WorldRenderer {
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    this.software = drawsInSoftware(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? ''));
+    document.addEventListener('visibilitychange', this.onVisibility);
     const canvas = this.renderer.domElement;
     canvas.className = 'wf-canvas';
     canvas.setAttribute('aria-label', 'Warehouse world view. Click vehicles, docks and pallets to inspect them; right-click to give orders.');
@@ -149,7 +159,7 @@ export class WorldRenderer {
     const preset = GRAPHICS[quality];
     this.renderer.setPixelRatio(pixelRatioFor(quality, dpr));
     this.sun.castShadow = preset.shadows;
-    setGroundDetail(preset.groundTexture, preset.anisotropy);
+    setGroundDetail(preset.groundTexture && !this.software, preset.anisotropy);
     if (this.sun.shadow.mapSize.x !== preset.shadowMapSize) {
       this.sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
       this.sun.shadow.map?.dispose();
@@ -171,6 +181,7 @@ export class WorldRenderer {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.resizeObs.disconnect();
+    document.removeEventListener('visibilitychange', this.onVisibility);
     this.input.dispose();
     this.labels.dispose();
     this.renderer.dispose();
@@ -270,7 +281,6 @@ export class WorldRenderer {
     this.raf = requestAnimationFrame(this.frame);
     const ui = useUiStore.getState();
     if (!this.limiter.allow(now, ui.settings.frameCap)) return;
-    if (now - this.last > 500) this.meter.reset(); // the window was hidden, not slow
     const rawDt = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
     const dt = Math.min(0.1, rawDt);
     this.last = now;
