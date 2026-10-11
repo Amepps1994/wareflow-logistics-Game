@@ -12,7 +12,7 @@ export interface GraphicsPreset {
   maxPixelRatio: number;
   shadows: boolean;
   shadowMapSize: number;
-  /** Concrete slabs and grain on the ground (a texture read for most of the screen). */
+  /** Concrete slabs and grain on the ground (a texture read for most of the screen); left plain where WebGL draws in software (drawsInSoftware). */
   groundTexture: boolean;
   /** Ground texture filtering: higher keeps the slab joints sharp towards the horizon. */
   anisotropy: number;
@@ -26,6 +26,14 @@ export const GRAPHICS: Record<GraphicsQuality, GraphicsPreset> = {
 
 export function pixelRatioFor(quality: GraphicsQuality, devicePixelRatio: number): number {
   return Math.min(devicePixelRatio || 1, GRAPHICS[quality].maxPixelRatio);
+}
+
+/**
+ * WebGL drawn by the CPU because there is no usable GPU: Chromium's SwiftShader, Mesa's llvmpipe,
+ * Windows' Basic Render Driver. The ground texture costs about a third of the frame rate there.
+ */
+export function drawsInSoftware(renderer: string): boolean {
+  return /swiftshader|llvmpipe|softpipe|basic render|software/i.test(renderer);
 }
 
 /** Below this many frames per second, sustained, the game suggests a lower setting. */
