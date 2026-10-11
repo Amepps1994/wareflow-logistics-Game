@@ -166,8 +166,8 @@ test('an unreadable save keeps its slot and goes to that slot’s backup when lo
 });
 
 test('loading a save keeps this computer’s display settings', () => {
-  const saved = { ...DEFAULT_SETTINGS, volume: 0.2, graphics: 'high' as const, dayNight: true, frameCap: 0 as const, showFps: false, pauseInBackground: false, autoUpdate: true };
-  const current = { ...DEFAULT_SETTINGS, volume: 0.9, graphics: 'low' as const, dayNight: false, frameCap: 30 as const, showFps: true, pauseInBackground: true, autoUpdate: false };
+  const saved = { ...DEFAULT_SETTINGS, volume: 0.2, graphics: 'high' as const, dayNight: true, frameCap: 0 as const, showFps: false, pauseInBackground: false, pauseForDecisions: false, autoUpdate: true };
+  const current = { ...DEFAULT_SETTINGS, volume: 0.9, graphics: 'low' as const, dayNight: false, frameCap: 30 as const, showFps: true, pauseInBackground: true, pauseForDecisions: true, autoUpdate: false };
   const out = withDeviceSettings(saved, current);
   assert.equal(out.volume, 0.2, 'career settings come from the save');
   assert.equal(out.graphics, 'low');
@@ -179,6 +179,7 @@ test('loading a save keeps this computer’s display settings', () => {
   assert.equal(out.frameCap, 30);
   assert.equal(out.showFps, true);
   assert.equal(out.pauseInBackground, true);
+  assert.equal(out.pauseForDecisions, true, 'pausing for decisions is a habit of whoever plays here, not of the career');
   assert.equal(out.autoUpdate, false, 'automatic updates belong to the computer');
 });
 

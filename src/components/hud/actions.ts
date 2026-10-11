@@ -6,7 +6,7 @@
  * action ultimately calls a simulation command through `runCommand`, which
  * validates against the live state and returns a human-readable result.
  */
-import type { Dock, EntityRef, Forklift, GameState, Pallet, Truck } from '../../types/game';
+import type { Dock, EntityRef, Forklift, GameState, NotificationLink, Pallet, Truck } from '../../types/game';
 import { runCommand, useGameStore } from '../../stores/gameStore';
 import { isSet } from '../../utils/format';
 import { useUiStore, type MenuItem } from '../../stores/uiStore';
@@ -114,6 +114,12 @@ export function selectAndFocus(ref: EntityRef): void {
   else u.requestCamera({ kind: 'focus', entity: ref });
 }
 
+/** Follow a notification's link: the Contracts tab, or the goals list. */
+export function openLink(link: NotificationLink): void {
+  if (link === 'goals') ui().setOverlay('goals');
+  else ui().openTab(link);
+}
+
 let lastIssue = '';
 
 /**
@@ -124,10 +130,9 @@ let lastIssue = '';
 export function jumpToIssue(dir: 1 | -1): void {
   const u = ui();
   const items = bottlenecks(state());
-  const at = { x: (window.innerWidth - u.insets.right) / 2, y: u.insets.top + 56 };
   if (!items.length) {
     lastIssue = '';
-    u.showPing(at.x, at.y, 'Nothing needs attention', true);
+    pingTop('Nothing needs attention');
     return;
   }
   const i = items.findIndex((b) => b.id === lastIssue);
@@ -138,7 +143,13 @@ export function jumpToIssue(dir: 1 | -1): void {
   if (b.entity) selectAndFocus(b.entity);
   else if (tab) u.openTab(tab);
   else u.openTab('overview');
-  u.showPing(at.x, at.y, `${next + 1}/${items.length}: ${b.title}`, true);
+  pingTop(`${next + 1}/${items.length}: ${b.title}`);
+}
+
+/** Feedback for a keyboard command: a short note at the top of the world view. */
+export function pingTop(text: string): void {
+  const u = ui();
+  u.showPing((window.innerWidth - u.insets.right) / 2, u.insets.top + 56, text, true);
 }
 
 // ---------------------------------------------------------------------------

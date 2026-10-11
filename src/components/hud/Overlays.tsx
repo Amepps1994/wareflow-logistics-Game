@@ -36,6 +36,8 @@ const KEYS: [string[], string][] = [
   [['Esc'], 'Close menu / deselect'],
   [['Tab'], 'Cycle trucks and forklifts (Shift+Tab back)'],
   [['N'], 'Next thing that needs attention (Shift+N back)'],
+  [['[', ']'], 'Previous / next site'],
+  [['G'], 'Goals'],
   [['W', 'A', 'S', 'D'], 'Pan (arrow keys too)'],
   [['Q', 'E'], 'Rotate 90°'],
   [['+', '−'], 'Zoom'],

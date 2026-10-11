@@ -13,9 +13,16 @@
  * ticks (a command, an event decision) is folded into the company total first,
  * so no site's change is lost when the baton passes. Only the site on screen sends sounds and effects to the
  * UI; serious problems at the others are forwarded as alerts naming the site.
+ *
+ * Career goals (config/goals.ts) belong to the company too: the network
+ * checks them once a sim second and pays each reward into the company cash.
  */
 import type { GameState, Progress, SimEffect } from '../../types/game';
 import { MAX_FRAME_DT, MAX_TICKS_PER_FRAME, TICK } from '../config/balance';
+import { GOALS, goalFacts, goalStatus, goalsMet } from '../config/goals';
+import { addLedger, notify } from './helpers';
+import { makeContext } from './context';
+import { fmtMoney } from '../../utils/format';
 import { SITES, isSiteId, siteDef, type SiteId } from '../config/sites';
 import { Simulation, type GameSpeed } from './Simulation';
 import { createSiteState } from './createInitialState';
@@ -57,6 +64,8 @@ export class Network {
     const best = states.reduce((a, b) => (b.progress.xp > a.progress.xp ? b : a));
     this.progress = { ...best.progress, level: Math.max(...states.map((x) => x.progress.level)) };
     for (const st of states) st.progress = this.progress;
+    // a career from before goals: what it has already done counts, without a burst of rewards
+    if (!Array.isArray(this.progress.goals)) this.progress.goals = goalsMet(states, this.progress);
     this.spread(this.active.state);
   }
 
@@ -166,6 +175,27 @@ export class Network {
       lead = s;
     }
     this.spread(lead);
+    if (lead.tick % 30 === 17) this.checkGoals();
+  }
+
+  /** Pay out any career goal met since the last check (into the company cash, through the site on screen). */
+  checkGoals(): void {
+    const done = (this.progress.goals ??= []);
+    // the guided first shift has its own steps; goals met during it pay out when it ends
+    if (done.length >= GOALS.length || this.active.state.tutorial.active) return;
+    const facts = goalFacts(this.states, this.progress);
+    for (const g of GOALS) {
+      if (done.includes(g.id) || !goalStatus(g, facts).done) continue;
+      done.push(g.id);
+      const s = this.active.state;
+      const ctx = makeContext(s, this.active.effects, TICK);
+      // folded into the company total on the next tick, like any change between ticks
+      s.economy.cash += g.reward;
+      addLedger(ctx, 'revenue', g.reward, `Goal: ${g.title}`);
+      const next = GOALS.find((x) => !done.includes(x.id));
+      notify(ctx, 'success', `Goal complete: ${g.title}`, `${fmtMoney(g.reward, { sign: true })} to the company.${next ? ` Next: ${next.title}.` : ' Every goal is done.'}`, null, true, 'goals');
+      ctx.fx.push({ type: 'sound', id: 'success' });
+    }
   }
 
   /** Effects for the UI: everything from the site on screen, alerts from the rest. */

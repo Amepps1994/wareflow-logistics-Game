@@ -15,6 +15,7 @@ import { FAST_FORWARD_DECISION_SPEED } from '../../game/simulation/Network';
 import type { GameSpeed } from '../../game/simulation/Simulation';
 import { saveNow } from '../../hooks/useAutosave';
 import { desktop } from '../../game/desktop';
+import { openLink } from '../hud/actions';
 import { TRUCK_STATUS_LABEL, FORKLIFT_STATUS_LABEL, SHIPMENT_STATUS_LABEL, TRACTOR_STATUS_LABEL } from '../../game/ui-model/describe';
 import { STAFF_STATUS_LABEL } from '../../game/ui-model/staff';
 import { ROLE_LABEL } from '../../game/config/staff';
@@ -24,6 +25,7 @@ import {
   IconBuilding2,
   IconChevronDown,
   IconCircleHelp,
+  IconTarget,
   IconIdCard,
   IconForklift,
   IconLock,
@@ -496,8 +498,8 @@ function Notifications() {
                     const item = st.notifications.find((x) => x.id === n.id);
                     if (item) item.read = true;
                     if (n.link) {
-                      useUiStore.getState().openTab(n.link);
                       setOverlay('none');
+                      openLink(n.link);
                     } else if (n.entity) {
                       const ui = useUiStore.getState();
                       if (n.entity.kind === 'shipment') ui.trackShipment(n.entity.id);
@@ -629,6 +631,9 @@ function Profile() {
               <IconLogOut size={16} /> Save and quit
             </button>
           ) : null}
+          <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('goals')}>
+            <IconTarget size={16} /> Goals
+          </button>
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('help')}>
             <IconCircleHelp size={16} /> Controls &amp; help
           </button>

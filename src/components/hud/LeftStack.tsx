@@ -10,15 +10,17 @@ import { fmtMoney } from '../../utils/format';
 import { Button, Progress, cx } from '../ui/primitives';
 import { IconGraduationCap, IconCircleAlert, IconTriangleAlert, IconInfo, IconX, IconCrosshair, IconCalendarClock, IconChartColumn } from '../ui/icons';
 import { selectAndFocus } from './actions';
+import { GoalsCard } from './Goals';
 import s from './LeftStack.module.css';
 
-/** Left column under the KPI cards: the tutorial coach, open decision events and the end-of-day report. */
+/** Left column under the KPI cards: the tutorial coach, open decision events, the end-of-day report and career goals. */
 export function LeftStack() {
   return (
     <div className={s.stack}>
       <TutorialCard />
       <EventCards />
       <DayReportCard />
+      <GoalsCard />
     </div>
   );
 }

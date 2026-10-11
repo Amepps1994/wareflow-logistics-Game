@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useUiStore, type Toast } from '../../stores/uiStore';
 import { cx } from '../ui/primitives';
 import { IconCircleAlert, IconCircleCheck, IconInfo, IconTriangleAlert, IconX } from '../ui/icons';
-import { selectAndFocus } from './actions';
+import { openLink, selectAndFocus } from './actions';
 import { useGameStore } from '../../stores/gameStore';
 import { goToSite } from '../ui/TopBar';
 import { isSiteId, siteDef, type SiteId } from '../../game/config/sites';
@@ -45,7 +45,7 @@ function ToastItem({ toast }: { toast: Toast }) {
               const net = useGameStore.getState().network;
               const elsewhere = toast.siteId && isSiteId(toast.siteId) && toast.siteId !== net.activeId && net.sites.has(toast.siteId);
               const show = () => {
-                if (toast.link) useUiStore.getState().openTab(toast.link);
+                if (toast.link) openLink(toast.link);
                 else if (toast.entity) selectAndFocus(toast.entity);
               };
               if (elsewhere) goToSite(toast.siteId as SiteId, show);
@@ -53,7 +53,7 @@ function ToastItem({ toast }: { toast: Toast }) {
               useUiStore.getState().dismissToast(toast.id);
             }}
           >
-            {toast.siteId ? `Go to ${siteDef(toast.siteId).short}` : toast.link ? 'Open contracts' : 'Show me'}
+            {toast.siteId ? `Go to ${siteDef(toast.siteId).short}` : toast.link === 'goals' ? 'See goals' : toast.link ? 'Open contracts' : 'Show me'}
           </button>
         ) : null}
       </div>

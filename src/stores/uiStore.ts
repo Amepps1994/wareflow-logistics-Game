@@ -51,7 +51,7 @@ export type CameraRequestInput = DistributiveOmit<CameraRequest, 'seq'>;
 
 export type RightTab = 'overview' | 'contracts' | 'performance' | 'upgrades' | 'staff';
 export type FleetTab = 'docks' | 'forklifts' | 'trucks';
-export type Overlay = 'none' | 'search' | 'notifications' | 'settings' | 'help' | 'site' | 'profile';
+export type Overlay = 'none' | 'search' | 'notifications' | 'settings' | 'help' | 'site' | 'profile' | 'goals';
 
 export interface HudInsets {
   left: number;
