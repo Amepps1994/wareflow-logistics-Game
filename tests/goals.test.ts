@@ -46,6 +46,26 @@ test('a goal pays its reward once, into the company cash, with a notice', () => 
   assert.ok(Math.abs(s.economy.cash - (before + 500)) < 200, `cash after a tick ${s.economy.cash}`);
 });
 
+test('goals met together pay each reward, and only the last notice names what comes next', () => {
+  const n = fresh();
+  const s = n.active.state;
+  n.checkGoals();
+  const before = s.economy.cash;
+  const sounds = () => n.active.effects.filter((e) => e.type === 'sound' && e.id === 'success').length;
+  const soundsBefore = sounds();
+  s.slotting.strategy = 'demand';
+  n.progress.shipmentsCompleted = 10;
+  n.checkGoals();
+  assert.ok(n.progress.goals!.includes('ship-10') && n.progress.goals!.includes('by-demand'));
+  assert.equal(s.economy.cash, before + 500 + 500);
+  const [last, first] = s.notifications;
+  assert.equal(first!.title, 'Goal complete: Complete 10 shipments');
+  assert.ok(!first!.body.includes('Next'), first!.body);
+  assert.equal(last!.title, 'Goal complete: Store by demand');
+  assert.match(last!.body, /Next: Sign a new client\./);
+  assert.equal(sounds() - soundsBefore, 1, 'one chime for the pair');
+});
+
 test('the network checks goals as it runs', () => {
   const n = fresh();
   n.active.state.slotting.strategy = 'demand';
