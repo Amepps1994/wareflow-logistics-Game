@@ -6,12 +6,14 @@
 import type { DelayCause, Dock, Task, Truck } from '../../types/game';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
-import { isDockedStatus, notify, slotAccepts, slotFree, truckCenter } from '../simulation/helpers';
+import { adjustReputation, isDockedStatus, notify, slotAccepts, slotFree, truckCenter } from '../simulation/helpers';
 import { deliverInbound } from './shipmentSystem';
-import { sendToExit, setTruckStatus, truckAtRest } from './truckSystem';
-import { taskPriority } from './taskSystem';
+import { sendToExit, sendToStall, setTruckStatus, truckAtRest } from './truckSystem';
+import { cancelTask, taskPriority } from './taskSystem';
 import { clamp } from '../../utils/math';
-import { isSet } from '../../utils/format';
+import { product } from '../../data/products';
+import { NOT_SET, isSet, plural } from '../../utils/format';
+import { TRUCK } from '../config/balance';
 
 /** One pass over the task list per tick, instead of one per docked truck. */
 interface TaskScan {
@@ -225,20 +227,104 @@ function waitStart(t: Truck): number {
   return isSet(t.waitStartAt) ? t.waitStartAt : t.statusSince;
 }
 
-/** Nowhere to put a pallet off this truck: every rack slot that takes its cargo (its zone, level) and every staging slot is taken or booked. */
-function storageBlocked(ctx: SimContext, t: Truck): boolean {
+/** The rack zone a product is stored in (fragile and oversize goods use the general racks, on their low levels). */
+function rackZone(sku: string): string {
+  const st = product(sku).storage;
+  return st === 'cold' || st === 'hazard' ? st : 'general';
+}
+
+/**
+ * Room for this inbound truck's pallets: free rack slots that take its cargo (zone and level) and free staging
+ * slots, less what the inbound trucks already at or heading for a door will take first. Their pallets use up this
+ * truck's racks when they go to the same zone, and staging only once their own zone is full; a pallet whose
+ * destination is already booked is not counted twice.
+ */
+export function storageRoom(ctx: SimContext, t: Truck): number {
   const { s, L } = ctx;
-  const skus = new Set<string>();
+  const mine = new Set<string>();
   for (const pid of t.cargo) {
     const p = s.pallets[pid];
-    if (p) skus.add(p.sku);
+    if (p) mine.add(p.sku);
   }
+  const zones = new Set([...mine].map(rackZone));
+  const freeByZone: Record<string, number> = {};
+  let room = 0;
   for (const id of L.rackSlotIds) {
     if (!slotFree(s, id)) continue;
     const def = L.slots[id]!;
-    for (const sku of skus) if (slotAccepts(def, sku)) return false;
+    freeByZone[def.zone] = (freeByZone[def.zone] ?? 0) + 1;
+    if ([...mine].some((sku) => slotAccepts(def, sku))) room++;
   }
-  for (const d of L.docks) for (const sid of d.stageSlots) if (slotFree(s, sid)) return false;
+  for (const d of L.docks) for (const sid of d.stageSlots) if (slotFree(s, sid)) room++;
+  const ahead: Record<string, number> = {};
+  for (const o of Object.values(s.trucks)) {
+    if (o === t || o.direction !== 'inbound' || !o.assignedDock) continue;
+    for (const pid of o.cargo) {
+      const p = s.pallets[pid];
+      if (!p || (p.taskId && s.tasks[p.taskId]?.destSlot)) continue;
+      const z = rackZone(p.sku);
+      ahead[z] = (ahead[z] ?? 0) + 1;
+    }
+  }
+  for (const [z, n] of Object.entries(ahead)) room -= zones.has(z) ? n : Math.max(0, n - (freeByZone[z] ?? 0));
+  return room;
+}
+
+/**
+ * Every door an outbound truck could use holds an inbound truck, and an outbound truck with pallets to load waits:
+ * one of those that cannot unload for lack of storage is parked in a staging bay. With every bay full too, and every
+ * one of those doors stuck, the yard is jammed; once that has lasted TRUCK.jamSendAway seconds one delivery is sent
+ * away, a part-unloaded one first (what came off is received) and the one with the fewest pallets left among those.
+ */
+function freeDoorForOutbound(ctx: SimContext, doors: Dock[]): boolean {
+  const { s } = ctx;
+  const blocked = (t: Truck) =>
+    t.status === 'waiting' && t.waitCause === 'storage' && truckAtRest(t) === 'dock' && !Object.values(s.tasks).some((k) => k.truckId === t.id && k.status === 'active');
+  const atDoors = doors.map((d) => s.trucks[d.truckId!]!);
+  const stuck = atDoors
+    // a door the player has queued another truck for would go to that one, not to the outbound truck
+    .filter((t) => blocked(t) && !t.manual && !t.hold && !t.tutorial && s.docks[t.assignedDock!]!.queue.length === 0)
+    .sort((a, b) => s.docks[a.assignedDock!]!.number - s.docks[b.assignedDock!]!.number);
+  const t = stuck[0];
+  const number = t ? s.docks[t.assignedDock!]!.number : 0;
+  if (t && sendToStall(ctx, t)) {
+    s.yardJamSince = NOT_SET;
+    for (const k of Object.values(s.tasks)) if (k.truckId === t.id && k.status === 'pending') cancelTask(s, k);
+    notify(
+      ctx,
+      'info',
+      `${t.id} moved to staging bay ${(t.stall ?? 0) + 1}`,
+      `Storage is full, so it could not unload at Dock ${number}; the door goes to an outbound truck, whose loading frees rack space.`,
+      { kind: 'truck', id: t.id },
+    );
+    return true;
+  }
+  // an outbound truck at a door, even one that went offline under it, frees rack space as it loads
+  const outboundAtDoor = Object.values(s.docks).some((d) => d.truckId && s.trucks[d.truckId]?.direction === 'outbound');
+  if (!t || outboundAtDoor || !atDoors.every(blocked)) {
+    s.yardJamSince = NOT_SET;
+    return false;
+  }
+  if (!isSet(s.yardJamSince)) s.yardJamSince = s.time;
+  if (s.time - s.yardJamSince < TRUCK.jamSendAway) return false;
+  const picked = (o: Truck) => (s.shipments[o.shipmentId]?.picked ?? 0) > 0;
+  const last = stuck.filter((o) => !o.priority).sort((a, b) => Number(picked(b)) - Number(picked(a)) || a.cargo.length - b.cargo.length)[0];
+  const sh = last ? s.shipments[last.shipmentId] : undefined;
+  if (!last || !sh) return false;
+  s.yardJamSince = NOT_SET;
+  notify(
+    ctx,
+    'warning',
+    `${last.id} sent away with ${plural(last.cargo.length, 'pallet')}`,
+    `Storage and every staging bay are full, so the autopilot freed Dock ${s.docks[last.assignedDock!]!.number} for an outbound truck. The rest of the delivery is refused and goes back to the supplier.`,
+    { kind: 'truck', id: last.id },
+  );
+  if (sh.picked > 0) deliverInbound(ctx, sh, last);
+  else if (sh.status !== 'delivered') {
+    sh.status = 'cancelled';
+    adjustReputation(s, -3);
+  }
+  finishAtDock(ctx, last);
   return true;
 }
 
@@ -249,8 +335,34 @@ function storageBlocked(ctx: SimContext, t: Truck): boolean {
  */
 export function yardAutopilot(ctx: SimContext): void {
   const { s, mods } = ctx;
-  if (!s.settings.autopilot) return;
-  if (s.tutorial.active && s.tutorial.step < 4) return;
+  if (!s.settings.autopilot || (s.tutorial.active && s.tutorial.step < 4)) {
+    s.yardJamSince = NOT_SET;
+    return;
+  }
+  const outboundWaiting = Object.values(s.trucks).some((t) => {
+    if (t.direction !== 'outbound' || t.assignedDock || t.hold || t.tutorial) return false;
+    const rest = truckAtRest(t);
+    if (rest !== 'gate' && rest !== 'stall') return false;
+    // an order wholly short of stock has nothing to load, so its truck frees no rack space
+    const sh = s.shipments[t.shipmentId];
+    return !!sh && sh.totalPallets - sh.loaded - sh.short > 0;
+  });
+  // every door an outbound truck could use is held by an inbound one: if those cannot unload, one makes way
+  const doors = Object.values(s.docks).filter((d) => d.mode !== 'inbound' && d.status !== 'offline');
+  const allInbound =
+    outboundWaiting &&
+    doors.length > 0 &&
+    doors.every((d) => {
+      const t = d.truckId ? s.trucks[d.truckId] : undefined;
+      return !!t && t.direction === 'inbound' && t.assignedDock === d.id;
+    });
+  if (!allInbound) s.yardJamSince = NOT_SET;
+  else if (freeDoorForOutbound(ctx, doors)) return;
+  // a delivery held back for storage is no longer held once no outbound truck waits or its load fits
+  for (const t of Object.values(s.trucks)) {
+    if (t.direction !== 'inbound' || t.waitCause !== 'storage' || t.assignedDock) continue;
+    if (!outboundWaiting || storageRoom(ctx, t) >= t.cargo.length) t.waitCause = null;
+  }
   const free = Object.values(s.docks)
     .filter((d) => !d.truckId && d.status === 'available' && d.queue.length === 0)
     .sort((a, b) => a.number - b.number);
@@ -272,17 +384,18 @@ export function yardAutopilot(ctx: SimContext): void {
     return u;
   };
   candidates.sort((a, b) => (mods.smart ? urgency(b) - urgency(a) : 0) || waitStart(a) - waitStart(b));
-  // With the racks its cargo could go to and staging full, an inbound truck could not unload and would hold its
-  // door for good; only an outbound truck frees rack space, so while one waits the doors go to outbound work.
-  const outboundWaiting = Object.values(s.trucks).some((t) => {
-    const rest = truckAtRest(t);
-    return t.direction === 'outbound' && !t.assignedDock && !t.hold && !t.tutorial && (rest === 'gate' || rest === 'stall');
-  });
+  // Only an outbound truck frees rack space. While one waits, an inbound truck whose whole load would not fit is
+  // kept to inbound-only doors, so the doors the outbound truck can use are not taken by trucks that cannot unload;
+  // it is told why, and its wait is booked to storage.
   for (const t of candidates) {
     if (!free.length) break;
-    if (outboundWaiting && t.direction === 'inbound' && storageBlocked(ctx, t)) continue;
     const sh = s.shipments[t.shipmentId];
-    const fits = free.filter((d) => d.mode === 'any' || d.mode === t.direction);
+    let fits = free.filter((d) => d.mode === 'any' || d.mode === t.direction);
+    if (t.direction === 'inbound') {
+      const short = outboundWaiting && t.cargo.length > 0 && storageRoom(ctx, t) < t.cargo.length;
+      if (short) fits = fits.filter((d) => d.mode === 'inbound');
+      t.waitCause = short && !fits.length ? 'storage' : null;
+    }
     if (!fits.length) continue;
     let dock = fits[0]!;
     if (mods.smart && sh) {

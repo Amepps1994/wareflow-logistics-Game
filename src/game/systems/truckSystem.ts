@@ -38,8 +38,10 @@ export function makeMotion(path: Vec2[], reverse: boolean, onArrive: NonNullable
 // ---------------------------------------------------------------------------
 
 /** What a truck in staging with no dock yet is told: with the autopilot off (the guided shift, or by choice) only the player can send it to one. */
-export function waitingForDockNote(s: GameState): string {
-  return s.settings.autopilot ? 'Waiting for a free dock' : 'Waiting for your dock assignment';
+export function waitingForDockNote(s: GameState, t?: Truck): string {
+  if (!s.settings.autopilot) return 'Waiting for your dock assignment';
+  // held back by the autopilot (dockSystem): the racks could not take its load while an outbound truck waits
+  return t?.waitCause === 'storage' ? 'Storage too full to unload: free doors go to outbound trucks first' : 'Waiting for a free dock';
 }
 
 /** Is the truck parked somewhere it can be given a new destination? */
@@ -311,7 +313,7 @@ function idleLogic(ctx: SimContext, t: Truck): void {
         }
         t.note = d?.status === 'offline' ? `Dock ${d.number} is offline` : `Queued for Dock ${d?.number ?? '?'}`;
       } else {
-        t.note = t.hold ? 'On hold in staging' : waitingForDockNote(s);
+        t.note = t.hold ? 'On hold in staging' : waitingForDockNote(s, t);
       }
       return;
     }

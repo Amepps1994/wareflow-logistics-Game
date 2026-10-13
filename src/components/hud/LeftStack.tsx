@@ -224,7 +224,7 @@ function EventCards() {
             <div className={s.optionHints}>
               {options.map((o) => (
                 <span key={o.id}>
-                  <b>{o.label}:</b> {o.hint}
+                  <b>{o.label}:</b> {o.why ?? o.hint}
                 </span>
               ))}
             </div>

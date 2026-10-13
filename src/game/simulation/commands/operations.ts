@@ -271,7 +271,8 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     }
     refreshActiveSkus(s);
     c.fx.push({ type: 'sound', id: 'success' });
-    notify(c, 'success', `Upgrade: ${def.name}`, detail, null, false);
+    // shown as well as logged: it says what this site got, and what is left to do (an operator, a dock checker)
+    notify(c, 'success', `Upgrade: ${def.name}`, detail, null, true, /Staff tab/.test(detail) ? 'staff' : undefined);
     return ok(`${def.name} purchased. ${detail}`);
   }
 

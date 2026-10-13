@@ -195,14 +195,16 @@ test('a decision the player watched on screen is not announced again when they l
   for (let i = 0; i < Math.round(30 / TICK); i++) n.tick();
   n.switchTo('southfield');
   assert.equal(toasts(n.drainEffects()).filter((t) => t.title.includes('Decision needed')).length, 0, 'the player saw it already');
-  // a card that opened out of sight says how long it really has
+  // a card that opened out of sight says how long it really has, in the real seconds the card will count at this speed
   const late = triggerEvent(ctx, 'peakSurge') ?? triggerEvent(ctx, 'trafficDelay');
   assert.ok(late);
   late.expiresAt = sim.state.time + 20;
+  n.speed = 8;
   const out = toasts(n.drainEffects()).filter((t) => t.title.includes('Decision needed'));
   assert.equal(out.length, 1);
   const body = out[0]?.body ?? '';
-  assert.ok(body.startsWith('Its 20 s timer waits'), body);
+  assert.ok(body.startsWith(`Its ${realSecondsLeft(20, 8)} s timer waits`), body);
+  assert.equal(realSecondsLeft(20, 8), 10);
 });
 
 test('a new network level is announced at the site on screen, whichever site raised it', () => {

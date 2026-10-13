@@ -83,7 +83,7 @@ export function DockPanel({ id }: { id: string }) {
       {v.offlineUntil ? (
         <Note tone="bad">
           {v.repairing
-            ? `Door fault: a repair crew is on it. The dock is back at ${v.offlineUntil}.`
+            ? `Door fault: the dock is back at ${v.offlineUntil}. Trucks can’t use it until then.`
             : `Door fault: the dock is offline until ${v.offlineUntil}, or about ${fmtDuration(gameMinutes(DOCK_REPAIR.seconds))} after you pay ${fmtMoney(DOCK_REPAIR.cost)} for a repair crew. Trucks can’t use it until then.`}
         </Note>
       ) : null}

@@ -331,10 +331,11 @@ export function isDockedStatus(t: Truck): boolean {
 }
 
 /**
- * A repair crew is already on its way to an offline dock: a repair (from the
- * decision card or the dock's button) brings it back within DOCK_REPAIR.seconds,
- * so a click now would pay again for nothing. The button, the dock panel,
- * Needs attention and the command all read this.
+ * An offline dock is due back within DOCK_REPAIR.seconds, because a repair was
+ * paid for (from the decision card or the dock's button) or the fault is running
+ * out: a repair now would not bring it back any sooner, so it would be paid for
+ * nothing. The button, the dock panel, Needs attention, the command and the
+ * decision card all read this.
  */
 export function dockRepairing(s: GameState, d: Dock): boolean {
   return d.status === 'offline' && d.offlineUntil - s.time <= DOCK_REPAIR.seconds;

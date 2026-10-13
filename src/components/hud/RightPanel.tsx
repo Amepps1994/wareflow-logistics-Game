@@ -109,7 +109,7 @@ export function RightPanel() {
   if (collapsed) {
     return (
       <aside className={cx(s.panel, s.collapsed)} aria-label="Operations panel (collapsed)" data-hud="right">
-        <IconButton icon={IconPanelRightOpen} label="Expand panel" onClick={() => useUiStore.getState().setRightCollapsed(false)} />
+        <IconButton icon={IconPanelRightOpen} label={sel ? 'Show details' : 'Expand panel'} active={!!sel} onClick={() => useUiStore.getState().setRightCollapsed(false)} />
         {tabs.map((t) => (
           <IconButton
             key={t.id}

@@ -585,7 +585,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
       id: `off:${d.id}`,
       tone: 'bad',
       title: `Dock ${d.number} is offline`,
-      detail: repairing ? `A repair crew is on it: back ${clockString(d.offlineUntil)}.` : `Back ${clockString(d.offlineUntil)}, or repair it now for ${fmtMoney(DOCK_REPAIR.cost)}.`,
+      detail: repairing ? `Back ${clockString(d.offlineUntil)}.` : `Back ${clockString(d.offlineUntil)}, or repair it now for ${fmtMoney(DOCK_REPAIR.cost)}.`,
       entity: { kind: 'dock', id: d.id },
     });
   }

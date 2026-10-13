@@ -779,6 +779,11 @@ export interface GameState {
   lowStockAlerted: string[];
   /** Last time a road-queue warning fired. */
   lastQueueAlert: number;
+  /**
+   * Since when every door an outbound truck could use has held a delivery that cannot unload, with every staging bay
+   * full and an outbound truck waiting to load (NOT_SET while it has not).
+   */
+  yardJamSince: number;
   /** Last time the low-cash warning fired; -1 until it has. */
   cashWarnedAt: number;
   /** Storage strategy (slotting): where put-aways go, product demand, re-slotting. */

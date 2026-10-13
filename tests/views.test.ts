@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { createPallet, createTask } from '../src/game/entities/factories';
 import { bottlenecks, inventoryRows, shipmentList, warehouseSummary } from '../src/game/ui-model/views';
-import { buildContextMenu, dockActions, forkliftActions, forkliftsForPallet, palletPickActions } from '../src/components/hud/actions';
+import { buildContextMenu, dockActions, forkliftActions, forkliftsForPallet, palletPickActions, selectAndFocus, truckActions } from '../src/components/hud/actions';
 import { useGameStore } from '../src/stores/gameStore';
 import { useUiStore } from '../src/stores/uiStore';
 import { crewed } from '../src/game/systems/staffSystem';
+import { isDockedStatus } from '../src/game/simulation/helpers';
 import { scheduleInbound } from '../src/game/systems/scheduleSystem';
-import { DOCK_REPAIR, TICK } from '../src/game/config/balance';
+import { truckAtRest } from '../src/game/systems/truckSystem';
+import { CREDIT_LIMIT, DOCK_REPAIR, TICK } from '../src/game/config/balance';
 import { product } from '../src/data/products';
 
 test('the inventory list says "Arriving" when a delivery already covers the shortfall, and offers no reorder for a product nobody orders', () => {
@@ -126,7 +128,7 @@ test('a full cold room shows in the Overview status and under Needs attention, b
   assert.ok(!bottlenecks(s).some((b) => b.id === 'zone:hazard'));
 });
 
-test("the dock's Repair now button shows its price and waits while a repair crew is already on the way", () => {
+test("the dock's Repair now button shows its price and waits while a repair would not bring the dock back sooner", () => {
   const h = harness();
   quiet(h.s);
   const s = h.s;
@@ -141,8 +143,22 @@ test("the dock's Repair now button shows its price and waits while a repair crew
   assert.ok(h.cmd.repairDock('D3').ok);
   [repair] = dockActions(s, d);
   assert.equal(repair!.disabled, true, 'a second click would pay again for nothing');
-  assert.match(repair!.hint!, /already on it/);
-  assert.match(bottlenecks(s).find((b) => b.id === 'off:D3')!.detail, /repair crew is on it/);
+  assert.match(repair!.hint!, /would not be any sooner/);
+  assert.doesNotMatch(bottlenecks(s).find((b) => b.id === 'off:D3')!.detail, /repair it now/);
+  // the last stretch of a fault nobody paid for is the same: nothing to buy
+  const d2 = s.docks.D2!;
+  d2.status = 'offline';
+  d2.offlineUntil = s.time + 10;
+  [repair] = dockActions(s, d2);
+  assert.equal(repair!.disabled, true);
+  // past the credit line the button says so instead of offering a repair the command would refuse
+  const d1 = s.docks.D1!;
+  d1.status = 'offline';
+  d1.offlineUntil = s.time + 120;
+  s.economy.cash = CREDIT_LIMIT + 100;
+  [repair] = dockActions(s, d1);
+  assert.equal(repair!.disabled, true);
+  assert.match(repair!.hint!, /credit line/);
 });
 
 test('a forklift with nobody aboard is listed last for a pick-up, disabled, and cannot be sent to charge', () => {
@@ -187,5 +203,32 @@ test('a right-click on a slot or a truck whose pallet record is gone (a damaged 
   assert.ok(onSlot && !onSlot.items.some((i) => i.id === 'pickup'), 'nothing to pick up from a slot whose pallet is gone');
   const onTruck = buildContextMenu({ entity: { kind: 'truck', id: truck.id }, surface: 'ground', point: null }, at);
   assert.ok(onTruck && !onTruck.items.some((i) => i.id === 'unload'), 'nothing to unload when the top pallet is gone');
+  useUiStore.getState().select(null);
+});
+
+test('an inbound truck at its door is turned away until a pallet is off, then sent away unfinished', () => {
+  const h = harness();
+  quiet(h.s);
+  h.cmd.setAutopilot(false);
+  const t = h.s.trucks['TRK-2481']!;
+  const sh = h.s.shipments[t.shipmentId]!;
+  assert.ok(h.run(120, () => truckAtRest(t) === 'stall' || truckAtRest(t) === 'gate'));
+  assert.ok(h.cmd.assignDock(t.id, 'D1').ok);
+  assert.ok(h.run(300, () => isDockedStatus(t)), t.status);
+  assert.equal(sh.picked, 0);
+  let depart = truckActions(h.s, t).find((a) => a.id === 'depart')!;
+  assert.equal(depart.label, 'Turn away', 'nothing is received: the delivery is refused');
+  assert.match(depart.hint!, /Cancels the shipment/);
+  assert.ok(h.run(300, () => sh.picked > 0));
+  depart = truckActions(h.s, t).find((a) => a.id === 'depart')!;
+  assert.equal(depart.label, 'Send away unfinished');
+});
+
+test('picking a truck from a list or a link opens a collapsed operations panel at its details', () => {
+  const u = useUiStore.getState();
+  u.setRightCollapsed(true);
+  selectAndFocus({ kind: 'truck', id: 'TRK-2481' });
+  assert.equal(useUiStore.getState().rightCollapsed, false);
+  assert.deepEqual(useUiStore.getState().selection, { kind: 'truck', id: 'TRK-2481' });
   useUiStore.getState().select(null);
 });

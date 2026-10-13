@@ -168,7 +168,7 @@ export function SettingsMenu() {
       <section className={s.group} aria-label={`Operations at ${sim.site}`}>
         <h3>Operations at {sim.site}</h3>
         <p className={s.groupNote}>Each site keeps its own autopilot, job priority and charge level. These apply to the site on screen.</p>
-        <Field label="Yard autopilot" hint={sim.tutorial ? 'Turns on when the tutorial ends.' : 'Assigns free docks to waiting trucks. Your own orders always win.'}>
+        <Field label="Yard autopilot" hint={sim.tutorial ? 'Turns on when the tutorial ends.' : 'Assigns free docks to waiting trucks. When storage is full it moves a stuck delivery to staging to let an outbound truck in, or sends it away if staging is full too. Your own orders always win.'}>
           <Toggle label="Yard autopilot" checked={sim.autopilot} onChange={(v) => runCommand('setAutopilot', v)} />
         </Field>
         <Field label="Job priority" hint="Which work forklifts pick first when both are waiting.">

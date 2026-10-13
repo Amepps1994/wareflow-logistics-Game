@@ -22,12 +22,15 @@ function fittingDockFree(s: GameState, t: Truck): boolean {
 }
 
 /**
- * Why a checked-in truck still waits for a door: a dock shortage when none fits it; otherwise nobody has sent it
- * to the free one yet, which is nothing to book against a truck the player is holding in the yard on purpose.
+ * Why a checked-in truck still waits for a door: a dock shortage when none fits it; rack space when the autopilot
+ * keeps it off the free one because its load would not fit; otherwise nobody has sent it to the free one yet,
+ * which is nothing to book against a truck the player is holding in the yard on purpose.
  */
 function dockWait(s: GameState, t: Truck): DelayCause | null {
   if (!fittingDockFree(s, t)) return 'dock';
-  return t.hold ? null : 'assign';
+  if (t.hold) return null;
+  // kept off a free door by the autopilot because the racks could not take its load
+  return s.settings.autopilot && t.waitCause === 'storage' ? 'storage' : 'assign';
 }
 
 /** Why this truck is losing time right now, or null while it is moving or being worked. */

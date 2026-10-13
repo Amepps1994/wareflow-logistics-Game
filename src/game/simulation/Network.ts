@@ -42,9 +42,12 @@ const ALERT_GAP = 90;
 /** The second credit alert comes once this much of the line is left (cash below −$10,000). */
 const CREDIT_ALERT_LEFT = 5000;
 
-/** How far into the credit line the company is: 0 in the black, 1 overdrawn, 2 close to the limit. */
-function creditBand(cash: number): number {
-  return cash >= 0 ? 0 : cash - CREDIT_LIMIT >= CREDIT_ALERT_LEFT ? 1 : 2;
+/** Cash has to climb this far back over a credit threshold before dropping under it again is news (wages and sales move it to and fro). */
+const CREDIT_ALERT_MARGIN = 1000;
+
+/** How far into the credit line the company is: 0 in the black, 1 overdrawn, 2 close to the limit (each threshold raised by `margin`). */
+function creditBand(cash: number, margin = 0): number {
+  return cash >= margin ? 0 : cash - CREDIT_LIMIT >= CREDIT_ALERT_LEFT + margin ? 1 : 2;
 }
 
 /** Any faster speed runs at this one while a decision is open on screen. */
@@ -265,9 +268,12 @@ export class Network {
     const lead = this.active.state;
     if (lead.gameOver || lead.tutorial.active) return;
     const band = creditBand(lead.economy.cash);
-    const crossed = band > this.creditAlerted;
+    if (band <= this.creditAlerted) {
+      // back over a threshold only counts once clear of it, so cash hovering at one is told once
+      this.creditAlerted = Math.min(this.creditAlerted, creditBand(lead.economy.cash, CREDIT_ALERT_MARGIN));
+      return;
+    }
     this.creditAlerted = band;
-    if (!crossed) return;
     const ctx = makeContext(lead, this.active.effects, TICK);
     const left = fmtMoney(creditLeft(lead));
     const line = fmtMoney(-CREDIT_LIMIT);
@@ -335,7 +341,8 @@ export class Network {
           type: 'toast',
           severity: 'warning',
           title: `${short}: Decision needed: ${ev.title}`,
-          body: `Its ${Math.round(ev.expiresAt - sim.state.time)} s timer waits until you are there; ${def} if it runs out.`,
+          // in real seconds at this speed, as the card will count them
+          body: `Its ${realSecondsLeft(Math.round(ev.expiresAt - sim.state.time), this.speed)} s timer waits until you are there; ${def} if it runs out.`,
           entity: null,
           siteId: id,
         });

@@ -26,6 +26,7 @@ import { computeInventory, slotAccepts, spend } from './helpers';
 import { siteDef, type SiteId } from '../config/sites';
 import { contractBooking, scheduleInbound, scheduleOutbound } from '../systems/scheduleSystem';
 import { adoptShipments, emptyContracts, signStarters } from '../systems/contractSystem';
+import { NOT_SET } from '../../utils/format';
 
 export interface NewGameOptions {
   tutorial: boolean;
@@ -109,6 +110,7 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
     lastCapacityAlert: -1000,
     lowStockAlerted: [],
     lastQueueAlert: -1000,
+    yardJamSince: NOT_SET,
     cashWarnedAt: -1,
     slotting: emptySlotting(),
     yard: { tractor: null },

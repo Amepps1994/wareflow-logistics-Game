@@ -213,6 +213,11 @@ export class WorldRenderer {
     return this.meter.fps;
   }
 
+  /** Drawing is held to IDLE_FPS because nothing moves (paused, or the title screen). */
+  get idling(): boolean {
+    return this.idle;
+  }
+
   /**
    * A soft, neutral interior as the environment: enough for the sky to show in paint
    * and sealed floors without mirroring anything in particular (a few milliseconds on the GPU).

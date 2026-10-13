@@ -13,12 +13,13 @@ import { useUiStore, type MenuItem } from '../../stores/uiStore';
 import type { CommandResult } from '../../game/simulation/commands';
 import { truckAtRest } from '../../game/systems/truckSystem';
 import { crewed } from '../../game/systems/staffSystem';
-import { dockRepairing, isDockedStatus, palletWorldPos } from '../../game/simulation/helpers';
+import { creditLeft, dockRepairing, isDockedStatus, palletWorldPos } from '../../game/simulation/helpers';
 import { getLayout, dockX, BUILDING, type SiteLayout } from '../../game/layout/siteLayout';
 import { DOCK_REPAIR, FORKLIFT } from '../../game/config/balance';
 import { product } from '../../data/products';
 import { TRUCK_STATUS_LABEL, entityLabel } from '../../game/ui-model/describe';
 import { bottleneckTab, bottlenecks } from '../../game/ui-model/views';
+import { creditBlocker } from '../../game/ui-model/blockers';
 import { audio } from '../../game/audio/audioService';
 
 export type ActionIcon =
@@ -111,6 +112,8 @@ export function followAction(ref: EntityRef): Action {
 export function selectAndFocus(ref: EntityRef): void {
   const u = ui();
   u.select(ref);
+  // picked from a list, a card or a link: its details are what the player asked for
+  u.setRightCollapsed(false);
   if (ref.kind === 'shipment') u.trackShipment(ref.id);
   else u.requestCamera({ kind: 'focus', entity: ref });
 }
@@ -246,12 +249,13 @@ export function truckActions(s: GameState, t: Truck): Action[] {
       label = `Dispatch part-loaded (${sh.loaded}/${sh.totalPallets})`;
       hint = 'Revenue is pro-rated';
       danger = true;
-    } else if (t.direction === 'inbound' && t.cargo.length && (docked || (sh && sh.status !== 'delivered' && sh.picked > 0))) {
-      // at its door, or part-unloaded and moved to staging since: what came off is received, the rest goes back
+    } else if (t.direction === 'inbound' && t.cargo.length && sh && sh.status !== 'delivered' && sh.picked > 0) {
+      // part-unloaded, at its door or moved to staging since: what came off is received, the rest goes back
       label = 'Send away unfinished';
       hint = `${t.cargo.length} pallets go back to the supplier`;
       danger = true;
-    } else if (!docked && sh && sh.status !== 'delivered') {
+    } else if ((!docked || t.direction === 'inbound') && sh && sh.status !== 'delivered') {
+      // nothing off it yet (at its door too): the delivery is refused
       label = 'Turn away';
       hint = 'Cancels the shipment and costs reputation';
       danger = true;
@@ -358,13 +362,15 @@ export function dockActions(s: GameState, d: Dock): Action[] {
   const out: Action[] = [];
   if (d.status === 'offline') {
     const repairing = dockRepairing(s, d);
+    // past the credit line the command refuses it: the button says why instead of offering it
+    const broke = repairing ? null : creditBlocker(creditLeft(s), DOCK_REPAIR.cost);
     out.push({
       id: 'repair',
       label: `Repair now · ${fmtMoney(DOCK_REPAIR.cost)}`,
-      hint: repairing ? `A repair crew is already on it: back ${clockString(d.offlineUntil)}` : `Back online in about ${fmtDuration(gameMinutes(DOCK_REPAIR.seconds))}`,
+      hint: repairing ? `Back ${clockString(d.offlineUntil)}: a repair would not be any sooner` : broke ?? `Back online in about ${fmtDuration(gameMinutes(DOCK_REPAIR.seconds))}`,
       icon: 'repair',
       primary: true,
-      disabled: repairing,
+      disabled: repairing || !!broke,
       run: () => runCommand('repairDock', d.id),
     });
   }

@@ -4,12 +4,12 @@
  * applied if the player lets the timer run out.
  */
 import type { EventKind, EventOption, GameEvent, GameState, Truck } from '../../types/game';
-import { DOCK_REPAIR, EVENTS, ECONOMY, REPUTATION } from '../config/balance';
+import { DOCK_REPAIR, EVENTS, ECONOMY, FORKLIFT_REPAIR, REPUTATION } from '../config/balance';
 import { STANDARD } from '../config/contracts';
 import { createTask, nextEventId } from '../entities/factories';
 import { product } from '../../data/products';
 import type { SimContext } from '../simulation/context';
-import { adjustReputation, computeInventory, notify, spend } from '../simulation/helpers';
+import { adjustReputation, computeInventory, dockRepairing, notify, spend } from '../simulation/helpers';
 import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
 import { fmtDuration, gameMinutes, simSecondsFromGameMinutes, clockString } from '../../utils/format';
 import { bookingForSku, scheduleOutbound } from './scheduleSystem';
@@ -43,17 +43,20 @@ export function eventSystem(ctx: SimContext): void {
   s.scheduler.nextEventAt = s.time + (ev ? rand(s, EVENTS.minGap, EVENTS.maxGap) : 20);
 }
 
-/** The event's subject has passed on its own (the dock is back, the forklift repaired, the truck in), so the card only offers money for nothing. */
+/**
+ * The event's subject has passed on its own (the dock is back, the forklift repaired, the truck in), or so nearly that
+ * a repair would not bring it back any sooner, so the card only offers money for nothing.
+ */
 function overtaken(s: GameState, ev: GameEvent): boolean {
   const d = ev.data;
   switch (ev.kind) {
     case 'dockFault': {
       const dock = d.dockId ? s.docks[d.dockId] : undefined;
-      return !dock || dock.status !== 'offline';
+      return !dock || dock.status !== 'offline' || dockRepairing(s, dock);
     }
     case 'forkliftBreakdown': {
       const f = d.forkliftId ? s.forklifts[d.forkliftId] : undefined;
-      return !f || f.brokenUntil <= s.time;
+      return !f || f.brokenUntil - s.time <= FORKLIFT_REPAIR.seconds;
     }
     case 'trafficDelay':
     case 'earlyArrival': {
@@ -181,7 +184,7 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
         'Forklift breakdown',
         `${f.id} has a hydraulic fault and is unavailable for ${fmtDuration(seconds / 6)}. A mobile technician can fix it now.`,
         'warning',
-        [opt('repair', 'Repair now · $600', 'primary', 'Back in service in about 2 min', 600), opt('wait', 'Wait it out', 'neutral', 'Free, but one forklift down')],
+        [opt('repair', `Repair now · $${FORKLIFT_REPAIR.cost}`, 'primary', `Back in service in about ${fmtDuration(gameMinutes(FORKLIFT_REPAIR.seconds))}`, FORKLIFT_REPAIR.cost), opt('wait', 'Wait it out', 'neutral', 'Free, but one forklift down')],
         'wait',
       );
       ev.entity = { kind: 'forklift', id: f.id };
@@ -331,10 +334,10 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
       break;
     case 'forkliftBreakdown': {
       const f = d.forkliftId ? s.forklifts[d.forkliftId] : undefined;
-      // nothing to pay for once it is back at work (a decision held at a background site can outlast the fault)
-      if (f && optionId === 'repair' && f.brokenUntil > s.time) {
-        spend(ctx, 600, `Repair ${f.id}`);
-        f.brokenUntil = Math.min(f.brokenUntil, s.time + 12);
+      // nothing to pay for once a repair would not bring it back any sooner (a decision held at a background site can outlast the fault)
+      if (f && optionId === 'repair' && f.brokenUntil - s.time > FORKLIFT_REPAIR.seconds) {
+        spend(ctx, FORKLIFT_REPAIR.cost, `Repair ${f.id}`);
+        f.brokenUntil = s.time + FORKLIFT_REPAIR.seconds;
       }
       break;
     }
@@ -352,7 +355,7 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
     }
     case 'dockFault': {
       const dock = d.dockId ? s.docks[d.dockId] : undefined;
-      if (dock && optionId === 'repair' && dock.status === 'offline') {
+      if (dock && optionId === 'repair' && dock.status === 'offline' && !dockRepairing(s, dock)) {
         spend(ctx, DOCK_REPAIR.cost, `Repair Dock ${dock.number}`);
         dock.offlineUntil = Math.min(dock.offlineUntil, s.time + DOCK_REPAIR.seconds);
       }

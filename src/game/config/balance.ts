@@ -33,6 +33,11 @@ export const TRUCK = {
   ghostAfter: 9,
   /** Free road needed at the map edge before the next truck may enter. */
   spawnClearance: 16,
+  /**
+   * Seconds a delivery stuck at a door on full storage waits, with every staging bay full and an outbound truck
+   * waiting for that door, before the autopilot sends it away.
+   */
+  jamSendAway: 30,
 };
 
 export const FORKLIFT = {
@@ -111,6 +116,9 @@ export const STORAGE = {
 
 /** A dock door fault: what the repair crew costs and how long it takes (the fault itself lasts 120 s). The HUD prices the repair from here. */
 export const DOCK_REPAIR = { cost: 800, seconds: 18 };
+
+/** A forklift breakdown: what the call-out costs and how long the repair takes (the breakdown itself lasts 90 s). */
+export const FORKLIFT_REPAIR = { cost: 600, seconds: 12 };
 
 export const SLOTTING = {
   /** Demand halves every this many sim seconds (3.5 game hours). */

@@ -31,6 +31,17 @@ test('a new forklift joins the fleet and the running costs', () => {
   assert.ok(h.s.forklifts['FL-03']);
 });
 
+test('a purchase is shown as well as logged, with what this site got and the way to what is left to do', () => {
+  const h = harness();
+  h.sim.drainEffects();
+  assert.ok(h.cmd.purchaseUpgrade('extraDock').ok);
+  const toast = h.sim.drainEffects().find((e) => e.type === 'toast');
+  assert.ok(toast && toast.type === 'toast', 'a toast says what was bought');
+  assert.equal(toast.title, `Upgrade: ${UPGRADE_BY_ID.extraDock.name}`);
+  assert.match(toast.body ?? '', /dock checker/);
+  assert.equal(toast.link, 'staff', 'it opens the Staff tab, where the checker is added');
+});
+
 test('upgrades need cash and the right network level', () => {
   const h = harness();
   h.s.economy.cash = 100;

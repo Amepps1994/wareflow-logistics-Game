@@ -222,6 +222,33 @@ test('going below zero and then deep into the credit line each raise one critica
   assert.equal(titles().length, 3, 'nothing new on load');
 });
 
+test('cash hovering at a credit threshold (a sale, then wages) is told once, not at every crossing', () => {
+  const h = harness();
+  quiet(h.s);
+  const { run } = network(h);
+  const titles = () => h.s.notifications.filter((x) => x.severity === 'critical').map((x) => x.title);
+  h.s.economy.cash = -10_001;
+  run(2);
+  assert.deepEqual(titles(), ['Credit line nearly used up']);
+  for (const cash of [-9_990, -10_010, -9_500, -10_200]) {
+    h.s.economy.cash = cash;
+    run(2);
+  }
+  assert.deepEqual(titles(), ['Credit line nearly used up'], 'told once while it hovers near the limit');
+  h.s.economy.cash = -8_000;
+  run(2);
+  h.s.economy.cash = -10_050;
+  run(2);
+  assert.deepEqual(titles(), ['Credit line nearly used up', 'Credit line nearly used up'], 'clear of it and back: a new crossing');
+  h.s.economy.cash = 300;
+  run(2);
+  for (const cash of [-40, 600, -20]) {
+    h.s.economy.cash = cash;
+    run(2);
+  }
+  assert.equal(titles().filter((t) => t === 'Cash is below zero').length, 0, 'a few hundred either side of zero is not news');
+});
+
 test('a forklift blocked for more than 20 s is a bottleneck; a brief hold-up, a charging or a broken one is not', () => {
   const h = harness();
   quiet(h.s);
