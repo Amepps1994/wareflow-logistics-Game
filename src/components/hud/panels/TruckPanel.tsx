@@ -58,6 +58,7 @@ export function TruckPanel({ id }: { id: string }) {
       plannedDock: t.direction === 'outbound' && sh?.plannedDock && !t.assignedDock ? sh.plannedDock.slice(1) : '',
       stagedReady: t.direction === 'outbound' && sh ? sh.picked >= sh.totalPallets - sh.short : false,
       tutorialAssign: st.tutorial.active && st.tutorial.step === 2 && t.id === TUTORIAL_TRUCK,
+      dock1Truck: st.docks.D1?.truckId ?? null,
       canDock: canTakeDock(t),
       assignedDock: t.assignedDock,
     };
@@ -117,7 +118,13 @@ export function TruckPanel({ id }: { id: string }) {
         </div>
       ) : null}
 
-      {v.tutorialAssign ? <Note>Dock 1 is busy loading TRK-2206. Click “Assign Dock 2” below, or right-click Dock 2 in the yard.</Note> : null}
+      {v.tutorialAssign ? (
+        <Note>
+          {v.dock1Truck
+            ? `Dock 1 is busy loading ${v.dock1Truck}. Click “Assign Dock 2” below, or right-click Dock 2 in the yard.`
+            : 'Click the highlighted “Assign Dock” button below (that dock is free), or right-click a free dock in the yard.'}
+        </Note>
+      ) : null}
       {v.plannedDock && v.canDock ? (
         <Note>
           This order is staged at Dock {v.plannedDock}

@@ -49,6 +49,18 @@ test('the UI size is Standard by default and belongs to this computer', () => {
   assert.equal(withDeviceSettings(old as typeof saved, current).uiScale, 'compact');
 });
 
+test('sound, reduced motion and edge scrolling belong to this computer, not to the save', () => {
+  const saved = { ...DEFAULT_SETTINGS, sound: true, volume: 0.5, ambience: true, reducedMotion: false, edgePan: false, labels: 'off' as const };
+  const current = { ...DEFAULT_SETTINGS, sound: false, volume: 0.1, ambience: false, reducedMotion: true, edgePan: true, labels: 'smart' as const };
+  const out = withDeviceSettings(saved, current);
+  assert.deepEqual(
+    { sound: out.sound, volume: out.volume, ambience: out.ambience, reducedMotion: out.reducedMotion, edgePan: out.edgePan },
+    { sound: false, volume: 0.1, ambience: false, reducedMotion: true, edgePan: true },
+    'loading a save neither unmutes the game nor turns animations back on',
+  );
+  assert.equal(out.labels, 'off', 'labels still come with the career');
+});
+
 test('UI sizes: Standard is 1, Compact a little smaller, Large a little bigger', () => {
   assert.deepEqual(UI_SCALE, { compact: 0.9, standard: 1, large: 1.15 });
   assert.ok(UI_SCALE.compact < UI_SCALE.standard && UI_SCALE.standard < UI_SCALE.large);

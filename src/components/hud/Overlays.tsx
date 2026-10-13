@@ -1,10 +1,13 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useUiStore } from '../../stores/uiStore';
 import { useGameStore } from '../../stores/gameStore';
 import { useNetwork, useSim } from '../../hooks/useSim';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { fmtMoney } from '../../utils/format';
 import { desktop } from '../../game/desktop';
+import { activeSaveSlot } from '../../game/save/saveSystem';
+import { SAVE } from '../../game/config/balance';
+import { slotForNewCareer, startCareer } from './startCareer';
 import { Button, Kbd } from '../ui/primitives';
 import { IconX, IconMouse, IconKeyboard, IconTarget, IconCircleAlert, IconHand } from '../ui/icons';
 import s from './Overlays.module.css';
@@ -173,9 +176,25 @@ export function GameOverOverlay() {
   const stats = useSim((st) => ({ day: st.day, shipments: st.progress.shipmentsCompleted, level: st.progress.level }));
   // the company's revenue: every site, like the shipment count (cash and progress are shared, revenue is kept per site)
   const revenue = useNetwork((n) => Math.round(n.states.reduce((a, st) => a + st.economy.revenueTotal, 0)));
+  // every slot holds a career: Start over asks before it replaces this one
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(ref, over, { initial: 'first' });
   if (!over) return null;
+  // the bankrupt career keeps its last playable save: a new game takes a free slot, like New game on the title screen
+  const startOver = () => {
+    const slot = slotForNewCareer();
+    if (slot === null) setConfirmReplace(true);
+    else startCareer(false, slot);
+  };
+  const replace = () => {
+    setConfirmReplace(false);
+    startCareer(false, activeSaveSlot());
+  };
+  const mainMenu = () => {
+    setConfirmReplace(false);
+    useGameStore.getState().setStarted(false);
+  };
   return (
     <div className={s.backdrop}>
       <div ref={ref} className={s.dialog} role="alertdialog" aria-modal="true" aria-labelledby="wf-over-title" tabIndex={-1} style={{ width: 'min(440px, 100%)' }}>
@@ -188,13 +207,29 @@ export function GameOverOverlay() {
           WareFlow ran past its credit line and the bank has frozen the account. You kept the doors open for {stats.day} day{stats.day === 1 ? '' : 's'}, completed{' '}
           {stats.shipments} shipments and earned {fmtMoney(revenue)} in revenue.
         </p>
+        {confirmReplace ? (
+          <p className={s.tip} role="alert">
+            All {SAVE.slots} save slots are in use. Starting over here replaces this career in slot {activeSaveSlot()}; to replace another one, go to the main menu.
+          </p>
+        ) : null}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
-          <Button variant="secondary" onClick={() => useGameStore.getState().setStarted(false)}>
+          <Button variant="secondary" onClick={mainMenu}>
             Main menu
           </Button>
-          <Button variant="primary" onClick={() => useGameStore.getState().newGame({ tutorial: false })}>
-            Start over
-          </Button>
+          {confirmReplace ? (
+            <>
+              <Button variant="ghost" onClick={() => setConfirmReplace(false)}>
+                Keep it
+              </Button>
+              <Button variant="danger" onClick={replace}>
+                Replace and start over
+              </Button>
+            </>
+          ) : (
+            <Button variant="primary" onClick={startOver}>
+              Start over
+            </Button>
+          )}
         </div>
       </div>
     </div>

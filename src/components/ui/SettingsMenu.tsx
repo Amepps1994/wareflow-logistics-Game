@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useUiStore } from '../../stores/uiStore';
 import { useGameStore, runCommand } from '../../stores/gameStore';
 import { useSim } from '../../hooks/useSim';
 import { useDesktopState } from '../../hooks/useDesktopState';
-import { activeSaveSlot, deleteSave, type GraphicsQuality, type UiScale, type UiSettings } from '../../game/save/saveSystem';
+import { activeSaveSlot, deleteSave, storageAvailable, type GraphicsQuality, type UiScale, type UiSettings } from '../../game/save/saveSystem';
 import { desktop } from '../../game/desktop';
 import { describeUpdate } from '../../game/ui-model/update';
 import { runUpdateAction, useUpdate } from '../../hooks/useUpdate';
@@ -20,6 +20,8 @@ export function SettingsMenu() {
   const update = useUiStore((u) => u.updateSettings);
   const sim = useSim((st) => ({ autopilot: st.settings.autopilot, policy: st.settings.taskPolicy, charge: st.settings.chargeThreshold, tutorial: st.tutorial.active }));
   const [confirmReset, setConfirmReset] = useState(false);
+  // probed once per opening, like the title screen: storage does not come and go while the dialog is up
+  const canStore = useMemo(() => storageAvailable(), []);
   const win = useDesktopState();
   const newer = useUpdate();
   const newerView = newer ? describeUpdate(newer, APP_VERSION) : null;
@@ -232,7 +234,13 @@ export function SettingsMenu() {
         </Field>
         <Field
           label="Saved game"
-          hint={confirmReset ? `This deletes the career in slot ${activeSaveSlot()}. Sure?` : `Saves to slot ${activeSaveSlot()} automatically every 30 seconds.`}
+          hint={
+            confirmReset
+              ? `This deletes the career in slot ${activeSaveSlot()}. Sure?`
+              : canStore
+                ? `Saves to slot ${activeSaveSlot()} automatically every 30 seconds.`
+                : 'Not saving: storage is blocked in this window.'
+          }
         >
           {confirmReset ? (
             <span className={s.confirm}>

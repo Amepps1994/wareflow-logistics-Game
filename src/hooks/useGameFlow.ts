@@ -65,8 +65,14 @@ export function useGameFlow(): void {
       const step = st.tutorial.step;
       if (step === lastStep) return;
       lastStep = step;
-      if (step === 1) ui.requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_TRUCK } });
-      else if (step === 3) ui.requestCamera({ kind: 'point', x: -26, z: -18, zoom: 1.55 });
+      if (step === 1) {
+        ui.requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_TRUCK } });
+        // the step names the Trucks table, so that is the table on screen
+        ui.setFleetTab('trucks');
+        ui.setBottomCollapsed(false);
+      }
+      // the dock the truck was given (usually Dock 1, once TRK-2206 has left it), like the card's Show me
+      else if (step === 3) ui.requestCamera({ kind: 'focus', entity: { kind: 'dock', id: truck?.assignedDock ?? 'D2' } });
       else if (step === 4 && st.trucks[TUTORIAL_OUTBOUND_TRUCK]) ui.requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_OUTBOUND_TRUCK } });
     };
     const unsubGame = useGameStore.subscribe(check);

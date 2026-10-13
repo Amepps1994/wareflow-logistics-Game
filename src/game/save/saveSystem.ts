@@ -18,6 +18,7 @@ import { isSiteId } from '../config/sites';
 import { NOT_SET } from '../../utils/format';
 import type { Network } from '../simulation/Network';
 import { ensureTractor } from '../systems/yardSystem';
+import { cancelTask } from '../systems/taskSystem';
 import { crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
 import { adoptShipments, emptyContracts, signStarters } from '../systems/contractSystem';
 import { IN_DESKTOP_APP } from '../desktop';
@@ -85,8 +86,27 @@ export const DEFAULT_SETTINGS: UiSettings = {
   uiScale: 'standard',
 };
 
-/** Settings that belong to this computer rather than to a career: loading a save keeps the current ones. */
-const DEVICE_SETTINGS = ['graphics', 'dayNight', 'frameCap', 'showFps', 'pauseInBackground', 'pauseForDecisions', 'updateCheck', 'autoUpdate', 'uiScale'] as const satisfies readonly (keyof UiSettings)[];
+/**
+ * Settings that belong to this computer (display, performance, updates) or to
+ * whoever plays here (sound, reduced motion, edge scrolling) rather than to a
+ * career: loading a save keeps the current ones.
+ */
+const DEVICE_SETTINGS = [
+  'graphics',
+  'dayNight',
+  'frameCap',
+  'showFps',
+  'pauseInBackground',
+  'pauseForDecisions',
+  'updateCheck',
+  'autoUpdate',
+  'uiScale',
+  'sound',
+  'volume',
+  'ambience',
+  'reducedMotion',
+  'edgePan',
+] as const satisfies readonly (keyof UiSettings)[];
 
 /** The values each setting that is a choice may take; the other settings are booleans, and `volume` a number. */
 const SETTING_VALUES = {
@@ -124,7 +144,7 @@ export function sanitizeSettings(raw: unknown): UiSettings {
   return out;
 }
 
-/** A save's settings with this computer's display and performance settings kept. */
+/** A save's settings with this computer's display, performance and personal settings kept. */
 export function withDeviceSettings(saved: UiSettings, current: UiSettings): UiSettings {
   const out = { ...saved };
   for (const k of DEVICE_SETTINGS) (out as Record<string, unknown>)[k] = current[k];
@@ -292,33 +312,129 @@ function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
   return cur;
 }
 
-/** Fill any fields a (migrated) save lacks from a fresh state so newer code never reads undefined. */
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * A saved object over a fresh one: every field the fresh one has keeps its kind
+ * (a number stays a finite number, a list an array, a record an object, a flag
+ * a boolean), so a hand-edited or damaged file cannot leave the game with a
+ * cash figure of "40000", a null event list or a progress record of 7, which
+ * blank the screen or show $NaN. Fields the fresh object lacks pass through.
+ */
+function over<T extends object>(fresh: T, saved: unknown): T {
+  const out = { ...fresh } as Record<string, unknown>;
+  if (!isRecord(saved)) return out as T;
+  for (const [k, v] of Object.entries(saved)) {
+    const d = out[k];
+    if (typeof d === 'number') {
+      if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+    } else if (typeof d === 'boolean' || typeof d === 'string') {
+      if (typeof v === typeof d) out[k] = v;
+    } else if (Array.isArray(d)) {
+      if (Array.isArray(v)) out[k] = v;
+    } else if (isRecord(d)) {
+      if (isRecord(v)) out[k] = v;
+    } else out[k] = v;
+  }
+  return out as T;
+}
+
+/** A record of entities (trucks, pallets, …) without the entries an edited file may have nulled. */
+function entities<T>(saved: unknown): Record<string, T> {
+  const out: Record<string, T> = {};
+  if (isRecord(saved)) for (const [k, v] of Object.entries(saved)) if (isRecord(v)) out[k] = v as T;
+  return out;
+}
+
+/**
+ * Clear every reference to a truck, pallet, forklift or task that is not there
+ * (an edited file nulled it, see `entities`), the way the systems clear them
+ * when a truck leaves: otherwise a rack slot stays taken for the rest of the
+ * career, a door waits for a truck that never comes, a shipment never finishes
+ * and a right-click on the slot reads a pallet that does not exist.
+ */
+function dropStaleReferences(s: GameState): void {
+  const { trucks, pallets, forklifts, tasks } = s;
+  // pallets aboard a vehicle that is gone left with it, like a truck's cargo at the exit gate
+  for (const p of Object.values(pallets)) {
+    if ((p.loc.kind === 'truck' && !trucks[p.loc.truckId]) || (p.loc.kind === 'forklift' && !forklifts[p.loc.forkliftId])) delete pallets[p.id];
+  }
+  for (const sh of Object.values(s.shipments)) {
+    sh.palletIds = sh.palletIds.filter((id) => !!pallets[id]);
+    // an outbound load on the road no longer needs its truck here; any other shipment whose truck is gone is over,
+    // like one whose truck was turned away: its stock goes back on the shelf
+    const done = sh.status === 'delivered' || sh.status === 'cancelled' || (sh.type === 'outbound' && sh.status === 'inTransit');
+    if (done || !sh.truckId || trucks[sh.truckId]) continue;
+    sh.status = 'cancelled';
+    for (const id of sh.palletIds) {
+      const p = pallets[id];
+      if (p && p.shipmentId === sh.id) p.shipmentId = null;
+    }
+    for (const k of Object.values(tasks)) if (k.shipmentId === sh.id && k.status === 'pending') cancelTask(s, k);
+  }
+  for (const k of Object.values(tasks)) {
+    if ((k.palletId && !pallets[k.palletId]) || (k.forkliftId && !forklifts[k.forkliftId]) || (k.truckId && !trucks[k.truckId])) cancelTask(s, k);
+  }
+  for (const p of Object.values(pallets)) if (p.taskId && !tasks[p.taskId]) p.taskId = null;
+  for (const st of Object.values(s.slots)) {
+    if (st.palletId && !pallets[st.palletId]) st.palletId = null;
+    if (st.reservedBy && !tasks[st.reservedBy]) st.reservedBy = null;
+  }
+  for (const f of Object.values(forklifts)) {
+    if (f.carried && !pallets[f.carried]) f.carried = null;
+    if (f.taskId && !tasks[f.taskId]) f.taskId = null;
+  }
+  for (const c of Object.values(s.chargers)) if (c.forkliftId && !forklifts[c.forkliftId]) c.forkliftId = null;
+  for (const t of Object.values(trucks)) t.cargo = t.cargo.filter((id) => !!pallets[id]);
+  for (const d of Object.values(s.docks)) {
+    if (d.truckId && !trucks[d.truckId]) {
+      d.truckId = null;
+      if (d.status !== 'offline') d.status = 'available';
+    }
+    d.queue = d.queue.filter((id) => !!trucks[id]);
+  }
+  s.stalls = s.stalls.map((id) => (id && trucks[id] ? id : null));
+  if (s.gate.entryTruck && !trucks[s.gate.entryTruck]) s.gate.entryTruck = null;
+}
+
+/** Fill any fields a (migrated) save lacks from a fresh state so newer code never reads undefined, and drop what it cannot use. */
 function normalise(state: GameState): GameState {
   const siteId = isSiteId(state.siteId) ? state.siteId : 'southfield';
   state.siteId = siteId;
-  const fresh = emptyState(state.seed ?? 1, siteId);
-  const out = { ...fresh, ...state };
-  out.economy = { ...fresh.economy, ...state.economy };
-  out.metrics = { ...fresh.metrics, ...state.metrics };
-  out.scheduler = { ...fresh.scheduler, ...state.scheduler };
-  out.counters = { ...fresh.counters, ...state.counters };
-  out.settings = { ...fresh.settings, ...state.settings };
-  out.tutorial = { ...fresh.tutorial, ...state.tutorial };
-  out.gate = { ...fresh.gate, ...state.gate };
-  out.slotting = { ...fresh.slotting, ...state.slotting };
-  out.yard = { ...fresh.yard, ...state.yard };
-  out.staffing = { ...fresh.staffing, ...state.staffing };
-  out.staffing.roster = { ...fresh.staffing.roster, ...state.staffing?.roster };
-  out.staffing.roster.counts = { ...fresh.staffing.roster.counts, ...state.staffing?.roster?.counts };
-  out.staff = state.staff ?? {};
+  const fresh = emptyState(typeof state.seed === 'number' && Number.isFinite(state.seed) ? state.seed : 1, siteId);
+  const out = over(fresh, state);
+  out.docks = entities(state.docks);
+  out.trucks = entities(state.trucks);
+  out.forklifts = entities(state.forklifts);
+  out.pallets = entities(state.pallets);
+  out.slots = entities(state.slots);
+  out.tasks = entities(state.tasks);
+  out.shipments = entities(state.shipments);
+  out.chargers = entities(state.chargers);
+  out.economy = over(fresh.economy, state.economy);
+  out.metrics = over(fresh.metrics, state.metrics);
+  // `goals` is left out on purpose: a save from before goals has none, and the Network reads that as "met before, never paid"
+  out.progress = over({ level: fresh.progress.level, xp: fresh.progress.xp, shipmentsCompleted: fresh.progress.shipmentsCompleted }, state.progress);
+  out.scheduler = over(fresh.scheduler, state.scheduler);
+  out.counters = over(fresh.counters, state.counters);
+  out.settings = over(fresh.settings, state.settings);
+  out.tutorial = over(fresh.tutorial, state.tutorial);
+  out.gate = over(fresh.gate, state.gate);
+  out.slotting = over(fresh.slotting, state.slotting);
+  out.yard = over(fresh.yard, state.yard);
+  out.staffing = over(fresh.staffing, state.staffing);
+  out.staffing.roster = over(fresh.staffing.roster, out.staffing.roster);
+  out.staffing.roster.counts = over(fresh.staffing.roster.counts, out.staffing.roster.counts);
+  out.staff = entities(state.staff);
   for (const f of Object.values(out.forklifts)) f.driverId ??= null;
+  dropStaleReferences(out);
   // a decision saved before its paid option carried a price: read it off the label ("Repair now · $800")
   for (const ev of out.events) for (const o of ev.options) if (o.cost === undefined) {
     const m = /·\s*\$([\d,]+)/.exec(o.label);
     if (m) o.cost = Number(m[1]!.replace(/,/g, ''));
   }
   out.schema = SAVE.version;
-  if (state.contracts) out.contracts = { ...emptyContracts(out.time), ...state.contracts };
+  if (isRecord(state.contracts)) out.contracts = over(emptyContracts(out.time), state.contracts);
   else {
     // a save from before contracts: the site's opening clients take over its traffic
     out.contracts = emptyContracts(out.time);
@@ -328,7 +444,7 @@ function normalise(state: GameState): GameState {
   const L = syncLayoutState(out);
   ensureTractor(out); // a save from before the tractor existed, with the upgrade bought
   // a save from before staff existed: a checker for every door, and the shift on the clock is already at work
-  if (!state.staff) {
+  if (!isRecord(state.staff)) {
     out.staffing = emptyStaffing(L.docks.length);
     crewAtPosts(out, L);
   }

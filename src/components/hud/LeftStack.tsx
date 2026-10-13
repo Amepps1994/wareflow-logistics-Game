@@ -12,7 +12,7 @@ import { dayReport, lastRecordedDay } from '../../game/ui-model/dayReport';
 import { fmtMoney } from '../../utils/format';
 import { Button, Progress, cx } from '../ui/primitives';
 import { IconGraduationCap, IconCircleAlert, IconTriangleAlert, IconInfo, IconX, IconCrosshair, IconCalendarClock, IconChartColumn } from '../ui/icons';
-import { selectAndFocus } from './actions';
+import { pointOf, selectAndFocus } from './actions';
 import { GoalsCard } from './Goals';
 import s from './LeftStack.module.css';
 
@@ -40,10 +40,13 @@ interface StepCopy {
 const STEPS: StepCopy[] = [
   { title: 'Welcome to WareFlow', body: 'Keep goods moving and shipments on time. You run Southfield Distribution Center: trucks, docks, forklifts and stock are all live.' },
   { title: 'Click the arriving truck', body: `${TUTORIAL_TRUCK} is pulling up to the gate with 8 pallets of supplies. Click it in the yard (blue marker) or in the Trucks table.` },
-  { title: 'Assign it to a dock', body: 'Dock 1 is busy loading TRK-2206, so press “Assign Dock 2” in the truck panel, or right-click Dock 2 in the yard.' },
+  { title: 'Assign it to a dock', body: 'Press the highlighted “Assign Dock” button in the truck panel (that dock is free), or right-click a free dock in the yard.' },
   { title: 'Watch your forklifts unload', body: 'FL-01 lifts each pallet off the truck and carries it to the racks. Stock on hand only rises when a pallet lands in storage.' },
   { title: 'Complete your first outbound delivery', body: `${TUTORIAL_OUTBOUND_TRUCK} is waiting in staging. Its express order is already staged at Dock 3: assign it there and watch it load and leave.` },
 ];
+
+/** Step 3 while TRK-2206 is still loading at Dock 1 (it leaves a few seconds into the shift, so most players see the line above). */
+const dock1BusyBody = (truckId: string) => `Dock 1 is busy loading ${truckId}, so press “Assign Dock 2” in the truck panel, or right-click Dock 2 in the yard.`;
 
 function TutorialCard() {
   const profile = useProfileStore((p) => p.profile);
@@ -62,10 +65,13 @@ function TutorialCard() {
       outLoaded: osh ? osh.loaded : 0,
       outTotal: osh ? osh.totalPallets : 5,
       outDock: out?.assignedDock ?? null,
+      dock1Truck: st.docks.D1?.truckId ?? null,
+      dock: truck?.assignedDock ?? null,
     };
   });
   if (!t) return null;
   const copy = STEPS[t.step]!;
+  const body = t.step === 2 && t.dock1Truck ? dock1BusyBody(t.dock1Truck) : copy.body;
   const ui = useUiStore.getState;
   // the card is gone once the tutorial ends, so the command's answer is shown as a toast
   const skip = () => {
@@ -76,7 +82,7 @@ function TutorialCard() {
     e.preventDefault();
     if (t.step === 1) ui().requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_TRUCK } });
     else if (t.step === 2) selectAndFocus({ kind: 'truck', id: TUTORIAL_TRUCK });
-    else if (t.step === 3) ui().requestCamera({ kind: 'focus', entity: { kind: 'dock', id: 'D2' } });
+    else if (t.step === 3) ui().requestCamera({ kind: 'focus', entity: { kind: 'dock', id: t.dock ?? 'D2' } });
     else if (t.step === 4) selectAndFocus({ kind: 'truck', id: TUTORIAL_OUTBOUND_TRUCK });
   };
   return (
@@ -93,7 +99,7 @@ function TutorialCard() {
         </button>
       </header>
       <h3 className={s.title}>{t.step === 0 && profile ? `${copy.title}, ${firstName(profile)}` : copy.title}</h3>
-      <p className={s.body}>{copy.body}</p>
+      <p className={s.body}>{body}</p>
       {t.step === 3 ? (
         <div className={s.meter}>
           <span>
@@ -206,8 +212,9 @@ function EventCards() {
                   title={o.why ?? o.hint}
                   disabled={!!o.why}
                   onClick={(ev: MouseEvent) => {
+                    const at = pointOf(ev); // a keyboard "click" has no pointer position: ping over the button, before the card goes
                     const r = runCommand('resolveEvent', e.id, o.id);
-                    useUiStore.getState().showPing(ev.clientX, ev.clientY, r.ok ? o.label : r.message, r.ok);
+                    useUiStore.getState().showPing(at.x, at.y, r.ok ? o.label : r.message, r.ok);
                   }}
                 >
                   {o.label}

@@ -177,14 +177,17 @@ The first time the game starts, the title screen asks for your **profile**: the
 name, job title and badge colour you play under, shown at the top of the screen
 in every game. It stays on the computer (there is no online account), apart from
 the save slots, so exported saves don't carry it. **Skip for now** plays without
-one; the badge in the title screen's corner, or **Edit profile** in the account
-menu, makes or changes it later.
+one and is remembered, so the form does not come back at the next launch; the
+badge in the title screen's corner, or **Edit profile** in the account menu,
+makes or changes it later.
 
 Start a **New game** for a five-step guided first shift, or **Quick start** to
 skip it (the yard autopilot is then on). Progress autosaves every 30 seconds.
 There are three save slots, so you can keep three careers side by side: a new
 game goes into the first empty slot and never replaces a career without asking
-which one. **Continue** resumes the most recent career, **Saved games** on the
+which one (**Start over** after a bankruptcy takes a free slot too, and otherwise
+asks before replacing the bankrupt career's own slot, so its last save stays
+loadable). **Continue** resumes the most recent career, **Saved games** on the
 title screen loads, exports (to a `.json` file) or deletes any of them,
 **Import save** adds an exported one (into an empty slot, or one you choose to
 replace), and the account menu has **Save now** and **Main menu**.
@@ -655,8 +658,9 @@ before skills gives everyone the trait their staff number brings and no
 experience yet). A save that can't be read keeps its slot until you delete it, and is
 copied to its slot's backup key (`wareflow.save.backup`, `wareflow.save.2.backup`
 …) when you try to load it. Loading a save brings back its settings except the
-display ones (graphics, day and night, frame cap, FPS, pause in background, update settings),
-which belong to the computer. An exported file is the save exactly as stored;
+display ones (graphics, day and night, frame cap, FPS, pause in background, update settings,
+UI size), which belong to the computer, and the personal ones (sound, volume, ambience,
+reduced motion, edge scrolling), which stay with whoever plays here. An exported file is the save exactly as stored;
 importing checks that this version can load it (and refuses one from a newer
 version) before it takes a slot. If storage is unavailable the game simply runs without saving.
 The Windows app keeps its own save in `%APPDATA%\WareFlow` (see Windows

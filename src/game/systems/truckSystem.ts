@@ -9,7 +9,7 @@
  * the chain straight on final approaches so trucks finish square to docks and
  * stalls even though the yard is much tighter than a real one.
  */
-import type { Truck, TruckStatus, Vec2, YardTractor } from '../../types/game';
+import type { GameState, Truck, TruckStatus, Vec2, YardTractor } from '../../types/game';
 import { TRUCK, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { TruckSpec } from '../config/vehicles';
 import { LANES, STALL_XS, dockX } from '../layout/siteLayout';
@@ -36,6 +36,11 @@ export function makeMotion(path: Vec2[], reverse: boolean, onArrive: NonNullable
 // ---------------------------------------------------------------------------
 // Public helpers used by commands and the dock system
 // ---------------------------------------------------------------------------
+
+/** What a truck in staging with no dock yet is told: with the autopilot off (the guided shift, or by choice) only the player can send it to one. */
+export function waitingForDockNote(s: GameState): string {
+  return s.settings.autopilot ? 'Waiting for a free dock' : 'Waiting for your dock assignment';
+}
 
 /** Is the truck parked somewhere it can be given a new destination? */
 export function truckAtRest(t: Truck): 'gate' | 'stall' | 'dock' | null {
@@ -306,7 +311,7 @@ function idleLogic(ctx: SimContext, t: Truck): void {
         }
         t.note = d?.status === 'offline' ? `Dock ${d.number} is offline` : `Queued for Dock ${d?.number ?? '?'}`;
       } else {
-        t.note = t.hold ? 'On hold in staging' : 'Waiting for a free dock';
+        t.note = t.hold ? 'On hold in staging' : waitingForDockNote(s);
       }
       return;
     }

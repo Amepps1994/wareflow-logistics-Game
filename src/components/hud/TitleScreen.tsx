@@ -16,6 +16,7 @@ import {
   withDeviceSettings,
   type SaveSummary,
 } from '../../game/save/saveSystem';
+import { slotForNewCareer, startCareer } from './startCareer';
 import { SAVE } from '../../game/config/balance';
 import { siteDef } from '../../game/config/sites';
 import { desktop, IN_DESKTOP_APP } from '../../game/desktop';
@@ -92,19 +93,10 @@ export function TitleScreen() {
     setNotice(message.notice ?? '');
   };
 
-  const begin = (tutorial: boolean, slot: number) => {
-    audio.unlock();
-    useUiStore.getState().setTitleHint(null);
-    setActiveSaveSlot(slot);
-    useUiStore.getState().openTab('overview');
-    useUiStore.getState().trackShipment(tutorial ? 'SHP-78466' : null);
-    useGameStore.getState().newGame({ tutorial });
-    useUiStore.getState().requestCamera({ kind: 'reset' });
-  };
   // a new game takes the first empty slot; it never overwrites a career without asking
   const start = (tutorial: boolean) => {
-    const free = slots.find((x) => !x.used);
-    if (free || !canStore) begin(tutorial, free?.slot ?? 1);
+    const slot = slotForNewCareer(slots);
+    if (slot !== null) startCareer(tutorial, slot);
     else {
       say({});
       setConfirmDelete(null);
@@ -257,7 +249,7 @@ export function TitleScreen() {
             {replay ? (
               <p className={s.update} role="status" data-title-hint="replay">
                 <IconGraduationCap size={16} />
-                <span>Pick New game to play the guided first shift again; your career is saved.</span>
+                <span>Pick New game to play the guided first shift again{canStore ? '; your career is saved' : ''}.</span>
               </p>
             ) : null}
             <div className={s.grid}>
@@ -306,7 +298,7 @@ export function TitleScreen() {
                         <Button
                           size="sm"
                           variant={taken ? 'danger' : 'primary'}
-                          onClick={() => (replacing.kind === 'import' ? store(replacing.text, slot) : begin(replacing.tutorial, slot))}
+                          onClick={() => (replacing.kind === 'import' ? store(replacing.text, slot) : startCareer(replacing.tutorial, slot))}
                         >
                           {taken ? 'Replace' : 'Use'}
                         </Button>

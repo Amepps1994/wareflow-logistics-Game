@@ -737,6 +737,23 @@
   color: var(--green-600);
 }
 
+/* "leave without saving?" under the menu items */
+.menuConfirm {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 10px;
+  border-top: 1px solid var(--ink-100);
+  font-size: var(--fs-meta);
+  color: var(--red-700);
+}
+
+.menuConfirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
 /* ---------- settings dialog ---------- */
 /* a centred modal, rendered into <body> (see SettingsButton), over everything in the HUD */
 .dialogBackdrop {

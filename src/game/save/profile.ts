@@ -119,3 +119,25 @@ export function storeProfile(profile: PlayerProfile): boolean {
     return false;
   }
 }
+
+/** "Skip for now" on the profile form, kept under its own key so the title screen does not ask again at every launch. */
+const skippedKey = `${SAVE.profileKey}.skipped`;
+
+export function loadProfileSkipped(): boolean {
+  try {
+    return storage()?.getItem(skippedKey) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function storeProfileSkipped(skipped: boolean): void {
+  const ls = storage();
+  if (!ls) return;
+  try {
+    if (skipped) ls.setItem(skippedKey, '1');
+    else ls.removeItem(skippedKey);
+  } catch {
+    /* ignore */
+  }
+}

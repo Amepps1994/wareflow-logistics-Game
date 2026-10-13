@@ -50,6 +50,11 @@ export function tutorialSystem(ctx: SimContext): void {
   const tut = s.tutorial;
   if (!tut.active) return;
   const truck = s.trucks[TUTORIAL_TRUCK];
+  // the player turned the delivery away before docking it: there is nothing left to unload, so on to the outbound order
+  if ((tut.step === 1 || tut.step === 2) && !truck) {
+    tut.step = 4;
+    notify(ctx, 'info', 'Delivery turned away', `Let's send an order out instead: assign ${TUTORIAL_OUTBOUND_TRUCK} to Dock 3.`, null, true);
+  }
   if (tut.step === 2 && truck && truck.assignedDock) {
     tut.step = 3;
     truck.tutorial = false;

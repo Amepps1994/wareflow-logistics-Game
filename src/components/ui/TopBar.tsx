@@ -23,7 +23,7 @@ import { openLink } from '../hud/actions';
 import { TRUCK_STATUS_LABEL, FORKLIFT_STATUS_LABEL, SHIPMENT_STATUS_LABEL, TRACTOR_STATUS_LABEL } from '../../game/ui-model/describe';
 import { STAFF_STATUS_LABEL } from '../../game/ui-model/staff';
 import { ROLE_LABEL } from '../../game/config/staff';
-import { Kbd, Segmented, cx, Chip, Progress } from './primitives';
+import { Button, Kbd, Segmented, cx, Chip, Progress } from './primitives';
 import {
   IconBell,
   IconBuilding2,
@@ -548,12 +548,31 @@ function Profile() {
   const open = overlay === 'profile';
   const [saved, setSaved] = useState('');
   const [editing, setEditing] = useState(false);
+  // where the player is going when the game could not be saved first, until they say so
+  const [leaving, setLeaving] = useState<'menu' | 'replay' | 'quit' | null>(null);
   const name = profile?.name ?? 'Your profile';
   const role = profile?.title ?? 'Not set up yet';
   const showEditor = open && editing;
   const close = () => {
     setEditing(false);
+    setLeaving(null);
     setOverlay('none');
+  };
+  const leave = (to: 'menu' | 'replay' | 'quit') => {
+    close();
+    if (to === 'quit') {
+      desktop?.quit();
+      return;
+    }
+    // back to the main menu with a note: New game there runs the guided shift again
+    if (to === 'replay') useUiStore.getState().setTitleHint('replay');
+    useGameStore.getState().setStarted(false);
+  };
+  // the title screen (or a closed window) has no way back to the game in memory, so when the save fails
+  // (storage blocked in this window) the player decides; a finished run saves nothing anyway and leaves at once
+  const saveAndLeave = (to: 'menu' | 'replay' | 'quit') => {
+    if (saveNow() || useGameStore.getState().network.gameOver) leave(to);
+    else setLeaving(to);
   };
   return (
     <div className={s.profileWrap}>
@@ -564,6 +583,7 @@ function Profile() {
           if (open) close();
           else {
             setEditing(false);
+            setLeaving(null);
             setOverlay('profile');
           }
         }}
@@ -618,51 +638,36 @@ function Profile() {
           >
             <IconSave size={16} /> Save now {saved ? <em className={s.menuNote}>{saved}</em> : null}
           </button>
-          <button
-            type="button"
-            role="menuitem"
-            className={s.menuItem}
-            onClick={() => {
-              setOverlay('none');
-              saveNow();
-              useGameStore.getState().setStarted(false);
-            }}
-          >
+          <button type="button" role="menuitem" className={s.menuItem} onClick={() => saveAndLeave('menu')}>
             <IconGamepad2 size={16} /> Main menu (saved games, new game)
           </button>
           {desktop ? (
-            <button
-              type="button"
-              role="menuitem"
-              className={s.menuItem}
-              onClick={() => {
-                saveNow();
-                desktop?.quit();
-              }}
-            >
+            <button type="button" role="menuitem" className={s.menuItem} onClick={() => saveAndLeave('quit')}>
               <IconLogOut size={16} /> Save and quit
             </button>
           ) : null}
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('goals')}>
             <IconTarget size={16} /> Goals
           </button>
-          <button
-            type="button"
-            role="menuitem"
-            className={s.menuItem}
-            onClick={() => {
-              // back to the main menu with a note: New game there runs the guided shift again; this career is saved first
-              setOverlay('none');
-              saveNow();
-              useUiStore.getState().setTitleHint('replay');
-              useGameStore.getState().setStarted(false);
-            }}
-          >
+          <button type="button" role="menuitem" className={s.menuItem} onClick={() => saveAndLeave('replay')}>
             <IconGraduationCap size={16} /> Replay the guided shift
           </button>
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('help')}>
             <IconCircleHelp size={16} /> Controls &amp; help
           </button>
+          {leaving ? (
+            <div className={s.menuConfirm} role="alert">
+              <span>This game can’t be saved in this window. {leaving === 'quit' ? 'Quit' : 'Leave it'} anyway?</span>
+              <span className={s.menuConfirmActions}>
+                <Button size="sm" variant="ghost" onClick={() => setLeaving(null)}>
+                  Stay
+                </Button>
+                <Button size="sm" variant="danger" onClick={() => leave(leaving)}>
+                  {leaving === 'quit' ? 'Quit' : 'Leave'}
+                </Button>
+              </span>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

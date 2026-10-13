@@ -465,8 +465,9 @@ function forkliftOrders(s: GameState, L: SiteLayout, f: Forklift, target: PickTa
   } else if (ref?.kind === 'slot') {
     const st = s.slots[ref.id];
     const def = L.slots[ref.id];
-    if (st?.palletId) {
-      const p = s.pallets[st.palletId]!;
+    // a slot can name a pallet that is gone (a damaged save): nothing to pick up there
+    const p = st?.palletId ? s.pallets[st.palletId] : undefined;
+    if (p) {
       out.push({ id: 'pickup', label: `Pick up ${p.id}`, hint: product(p.sku).name, icon: 'pickup', primary: true, disabled: !!f.carried, run: () => runCommand('forkliftPickUp', f.id, p.id) });
     } else if (hasJobPallet) {
       out.push({ id: 'store', label: 'Store here', hint: def?.label, icon: 'store', primary: true, run: () => runCommand('forkliftStoreAt', f.id, ref.id) });
@@ -482,9 +483,10 @@ function forkliftOrders(s: GameState, L: SiteLayout, f: Forklift, target: PickTa
   } else if (ref?.kind === 'truck') {
     const t = s.trucks[ref.id];
     if (t && isDockedStatus(t) && t.assignedDock) {
-      if (t.direction === 'inbound' && t.cargo.length && !f.carried) {
-        const pid = t.cargo[t.cargo.length - 1]!;
-        out.push({ id: 'unload', label: `Unload a pallet from ${t.id}`, hint: product(s.pallets[pid]!.sku).name, icon: 'pickup', primary: true, run: () => runCommand('forkliftPickUp', f.id, pid) });
+      const last = t.cargo[t.cargo.length - 1];
+      const top = last ? s.pallets[last] : undefined;
+      if (t.direction === 'inbound' && top && !f.carried) {
+        out.push({ id: 'unload', label: `Unload a pallet from ${t.id}`, hint: product(top.sku).name, icon: 'pickup', primary: true, run: () => runCommand('forkliftPickUp', f.id, top.id) });
       }
       if (t.direction === 'outbound' && carrying) {
         out.push({ id: 'load', label: `Load onto ${t.id}`, icon: 'deliver', primary: true, run: () => runCommand('forkliftDeliverToDock', f.id, t.assignedDock!) });

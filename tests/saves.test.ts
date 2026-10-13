@@ -20,7 +20,10 @@ import {
   setActiveSaveSlot,
   withDeviceSettings,
 } from '../src/game/save/saveSystem';
-import { SAVE } from '../src/game/config/balance';
+import { SAVE, TICK } from '../src/game/config/balance';
+import { Network } from '../src/game/simulation/Network';
+import { createCommands } from '../src/game/simulation/commands';
+import type { GameState } from '../src/types/game';
 
 test('a save round-trips through JSON', () => {
   const h = harness();
@@ -74,6 +77,98 @@ test('saves from a newer version or with a broken state are refused', () => {
   assert.equal(restoreSave({ ...file, state: { nonsense: true } }), null);
   assert.equal(restoreSave('not a save'), null);
   assert.equal(restoreSave(null), null);
+});
+
+test('a hand-edited save with the wrong kinds of values loads with those parts made good, and runs', () => {
+  const h = harness({ seed: 5 });
+  h.run(60);
+  const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))) as Record<string, any>;
+  const st = file.state;
+  st.progress = null;
+  st.events = null;
+  st.notifications = null;
+  st.stalls = 'none';
+  st.economy.cash = '40000';
+  st.economy.revenueTotal = null; // what JSON makes of Infinity
+  st.day = 'three';
+  st.tutorial = 7;
+  st.settings = [];
+  st.scheduler.nextEventAt = 'soon';
+  const gone = Object.keys(st.trucks).at(-1)!;
+  st.trucks[gone] = null;
+  const text = JSON.stringify(file);
+  assert.ok(checkSaveText(text).ok, 'it is still recognisably a save');
+  const res = restoreSave(JSON.parse(text))!;
+  assert.ok(res);
+  const s = res.state;
+  assert.ok(typeof s.economy.cash === 'number' && Number.isFinite(s.economy.cash), 'cash is a number again, not "40000" (which would grow into $NaN)');
+  assert.equal(s.economy.revenueTotal, 0);
+  assert.equal(s.day, 1);
+  assert.deepEqual(s.progress, { level: 1, xp: 0, shipmentsCompleted: 0 });
+  assert.deepEqual(s.events, []);
+  assert.deepEqual(s.notifications, []);
+  assert.ok(Array.isArray(s.stalls));
+  assert.equal(s.tutorial.active, false);
+  assert.equal(s.settings.autopilot, true);
+  assert.equal(typeof s.scheduler.nextEventAt, 'number');
+  assert.ok(!(gone in s.trucks), 'a nulled truck is dropped rather than left to crash the yard');
+  // and the game it describes can be played: the world builds, runs for a few minutes and the cash stays a number
+  const net = new Network([s, ...res.others], res.selectedSite);
+  for (let i = 0; i < Math.round(300 / TICK); i++) net.active.tick();
+  assert.ok(Number.isFinite(net.active.state.economy.cash));
+  assert.ok(net.active.state.time > 299);
+});
+
+test('a save with a racked pallet and a docked truck nulled loads with nothing still pointing at them, and the slot takes stock again', () => {
+  const h = harness({ seed: 5 });
+  h.run(60);
+  const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))) as Record<string, any>;
+  const st = file.state;
+  const slotId = 'R-1-1-1';
+  const pallet = st.slots[slotId].palletId as string;
+  const truck = Object.values<any>(st.trucks).find((t) => t.status === 'unloading');
+  assert.ok(pallet && truck?.cargo.length, 'the set-up: a pallet in that rack slot and an inbound truck at a door with pallets still aboard');
+  st.pallets[pallet] = null;
+  st.trucks[truck.id] = null;
+  const res = restoreSave(JSON.parse(JSON.stringify(file)))!;
+  assert.ok(res);
+  const gone = new Set<string>([pallet, truck.id, ...truck.cargo]);
+  const stale = (id: string | null | undefined) => !!id && gone.has(id);
+  const nothingPointsAtThem = (s: GameState) => {
+    for (const x of Object.values(s.slots)) assert.ok(!stale(x.palletId) && !stale(x.reservedBy), 'a slot still holds what is gone');
+    for (const k of Object.values(s.tasks)) assert.ok(!stale(k.palletId) && !stale(k.truckId), `${k.id} still works on what is gone`);
+    for (const d of Object.values(s.docks)) assert.ok(!stale(d.truckId) && !d.queue.some(stale), `${d.id} still waits for the truck`);
+    for (const t of Object.values(s.trucks)) assert.ok(!t.cargo.some(stale));
+    for (const f of Object.values(s.forklifts)) assert.ok(!stale(f.carried));
+    for (const sh of Object.values(s.shipments)) {
+      assert.ok(!sh.palletIds.some(stale), `${sh.id} still lists a pallet that is gone`);
+      const over = sh.status === 'delivered' || sh.status === 'cancelled' || sh.status === 'inTransit';
+      if (sh.truckId && !s.trucks[sh.truckId]) assert.ok(over, `${sh.id} is ${sh.status}, waiting on a truck that is gone`);
+    }
+    assert.ok(!s.stalls.some(stale) && !stale(s.gate.entryTruck));
+  };
+  const s = res.state;
+  nothingPointsAtThem(s);
+  assert.equal(s.slots[slotId]!.palletId, null, 'the rack slot is free, not taken for the rest of the career');
+  assert.equal(s.docks[truck.assignedDock]!.status, 'available', 'the door the truck stood at is free');
+  assert.equal(s.shipments[truck.shipmentId]!.status, 'cancelled', 'its delivery is over, like one whose truck was turned away');
+  // the slot can be used: a forklift with a pallet on its hands is sent there, and the pallet lands
+  const net = new Network([s, ...res.others], res.selectedSite);
+  const cmd = createCommands(net.active);
+  const f = Object.values(net.active.state.forklifts).find((x) => x.taskId && net.active.state.tasks[x.taskId]?.palletId);
+  assert.ok(f, 'a forklift with a pallet on its hands');
+  const pid = net.active.state.tasks[f.taskId!]!.palletId;
+  const r = cmd.forkliftStoreAt(f.id, slotId);
+  assert.ok(r.ok, `the slot takes a pallet again: ${r.message}`);
+  let landed = false;
+  for (let i = 0; i < Math.round(600 / TICK); i++) {
+    net.active.tick();
+    landed ||= net.active.state.slots[slotId]!.palletId === pid;
+  }
+  assert.ok(landed, 'the pallet was put in the slot');
+  const after = net.active.state;
+  nothingPointsAtThem(after);
+  assert.ok(Number.isFinite(after.economy.cash));
 });
 
 test('a version 4 save (before staff, the yard tractor and storage strategies) loads with a crew on duty', () => {
@@ -178,11 +273,16 @@ test('an unreadable save keeps its slot and goes to that slot’s backup when lo
   });
 });
 
-test('loading a save keeps this computer’s display settings', () => {
-  const saved = { ...DEFAULT_SETTINGS, volume: 0.2, graphics: 'high' as const, dayNight: true, frameCap: 0 as const, showFps: false, pauseInBackground: false, pauseForDecisions: false, autoUpdate: true };
-  const current = { ...DEFAULT_SETTINGS, volume: 0.9, graphics: 'low' as const, dayNight: false, frameCap: 30 as const, showFps: true, pauseInBackground: true, pauseForDecisions: true, autoUpdate: false };
+test('loading a save keeps this computer’s display settings and the player’s own', () => {
+  const saved = { ...DEFAULT_SETTINGS, volume: 0.2, labels: 'all' as const, graphics: 'high' as const, dayNight: true, frameCap: 0 as const, showFps: false, pauseInBackground: false, pauseForDecisions: false, autoUpdate: true };
+  const current = { ...DEFAULT_SETTINGS, volume: 0.9, sound: false, ambience: false, reducedMotion: true, edgePan: true, graphics: 'low' as const, dayNight: false, frameCap: 30 as const, showFps: true, pauseInBackground: true, pauseForDecisions: true, autoUpdate: false };
   const out = withDeviceSettings(saved, current);
-  assert.equal(out.volume, 0.2, 'career settings come from the save');
+  assert.equal(out.labels, 'all', 'career settings come from the save');
+  assert.equal(out.volume, 0.9, 'the sound level belongs to whoever plays here, not to the career');
+  assert.equal(out.sound, false, 'a muted game stays muted when another career is loaded');
+  assert.equal(out.ambience, false);
+  assert.equal(out.reducedMotion, true, 'reduced motion is a preference of the person, not of the career');
+  assert.equal(out.edgePan, true);
   assert.equal(out.graphics, 'low');
   assert.equal(out.dayNight, false, 'day and night belongs to the computer');
   // a save from before day and night had no such setting: this computer's choice stands

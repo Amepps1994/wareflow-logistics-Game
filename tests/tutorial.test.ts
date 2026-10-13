@@ -28,6 +28,25 @@ test('completing the guided shift leaves the first random decision a normal gap 
   assert.equal(h.s.events.length, 0, 'no decision inside the gap');
 });
 
+test('turning the delivery away during the guided shift moves on to the outbound order instead of getting stuck', () => {
+  const h = harness({ tutorial: true });
+  h.cmd.tutorialAdvance(2);
+  assert.ok(h.run(120, () => !!h.s.trucks[TUTORIAL_TRUCK]?.checkedIn), 'the tutorial truck reached the gate');
+  const r = h.cmd.departTruck(TUTORIAL_TRUCK);
+  assert.equal(r.ok, true, r.message);
+  assert.ok(h.run(120, () => h.s.tutorial.step === 4), 'once the truck is gone the shift moves on to the outbound delivery');
+  assert.equal(h.s.tutorial.active, true);
+  assert.ok(
+    h.s.notifications.some((n) => n.title === 'Delivery turned away' && n.body.includes(TUTORIAL_OUTBOUND_TRUCK)),
+    'the player is told what to do next',
+  );
+  assert.equal(h.s.trucks[TUTORIAL_OUTBOUND_TRUCK]?.note, 'Waiting for your dock assignment', 'with the autopilot off, only the player can dock it');
+  assert.ok(h.cmd.assignDock(TUTORIAL_OUTBOUND_TRUCK, 'D3').ok);
+  assert.ok(h.run(900, () => h.s.tutorial.step === 5), 'the outbound delivery left');
+  assert.equal(h.s.tutorial.done, true);
+  assert.equal(h.s.settings.autopilot, true);
+});
+
 test('the step-4 completion branch itself delays the next event and never runs twice', () => {
   const h = harness({ tutorial: true });
   h.s.tutorial.step = 4;

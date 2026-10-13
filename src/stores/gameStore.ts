@@ -37,6 +37,7 @@ export interface GameStore {
   bump: () => void;
   setSpeed: (speed: GameSpeed) => void;
   togglePause: () => void;
+  /** A new career; without `seed` it gets a random one. */
   newGame: (opts: { tutorial: boolean; seed?: number }) => void;
   /** Load a single-site game (older saves) or the site on screen of a network. */
   loadState: (state: GameState) => void;
@@ -50,6 +51,19 @@ function attach(network: Network) {
   for (const st of network.states) syncLayoutState(st);
   const sim = network.active;
   return { network, sim, commands: createCommands(sim), siteId: network.activeId };
+}
+
+/**
+ * A seed for a new career, so no two careers (New game, Quick start, Start
+ * over) replay the same crew, stock and opening incidents. In 1..2^31-2, which
+ * mulberry32 and the per-site seeds derived from it (Network.openSite) take
+ * without precision loss. Tests, scripts and the idle world behind the title
+ * screen pass or default to a fixed seed and stay deterministic.
+ */
+function randomSeed(): number {
+  const a = new Uint32Array(1);
+  globalThis.crypto?.getRandomValues?.(a);
+  return ((a[0] || Math.floor(Math.random() * 2 ** 31)) % 2147483646) + 1;
 }
 
 const initial = attach(new Network([createInitialState({ tutorial: true })]));
@@ -71,7 +85,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     setSpeed(speed === 0 ? resumeSpeed : 0);
   },
   newGame: (opts) => {
-    const next = attach(new Network([createInitialState(opts)]));
+    const next = attach(new Network([createInitialState({ ...opts, seed: opts.seed ?? randomSeed() })]));
     // a guided first shift starts at 1x, whatever speed the last game ran at
     const last = get().speed;
     const speed = opts.tutorial || last === 0 ? 1 : last;
