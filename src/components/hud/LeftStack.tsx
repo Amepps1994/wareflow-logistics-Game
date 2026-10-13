@@ -169,7 +169,7 @@ function EventCards() {
         const options = e.options;
         const defLabel = options.find((o) => o.id === e.def)?.label ?? '';
         return (
-          <section key={e.id} ref={revealDecision} className={cx(s.card, s.event, s[`ev-${e.severity}`])} aria-label={`Decision: ${e.title}`} role="alertdialog">
+          <section key={e.id} ref={revealDecision} className={cx(s.card, s.event, s[`ev-${e.severity}`])} aria-label={`Decision: ${e.title}`} role="region">
             <header className={s.cardHead}>
               <span className={s.badge}>
                 <Icon size={15} />

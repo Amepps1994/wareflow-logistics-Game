@@ -2,7 +2,6 @@
  * Keeps the camera framing in sync with the HUD: measures the panels that
  * cover the world and passes the uncovered rectangle to the camera rig (via
  * the UI store), so "focus" centres objects in the visible part of the screen.
- * Also mirrors a couple of settings onto the document (reduced motion).
  */
 import { useEffect, useLayoutEffect, type RefObject } from 'react';
 import { useUiStore } from '../stores/uiStore';
@@ -26,11 +25,6 @@ export function useHudLayout(root: RefObject<HTMLElement | null>): void {
     });
   }, []);
   const started = useGameStore((g) => g.started);
-  const reduced = useUiStore((u) => u.settings.reducedMotion);
-
-  useEffect(() => {
-    document.documentElement.toggleAttribute('data-reduced-motion', reduced);
-  }, [reduced]);
 
   useLayoutEffect(() => {
     const el = root.current;

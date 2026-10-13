@@ -3,8 +3,8 @@ import { useUiStore } from '../../stores/uiStore';
 import { useGameStore, runCommand } from '../../stores/gameStore';
 import { useSim } from '../../hooks/useSim';
 import { useDesktopState } from '../../hooks/useDesktopState';
-import { activeSaveSlot, deleteSave, type GraphicsQuality, type UiSettings } from '../../game/save/saveSystem';
-import { desktop, ZOOM_STEPS } from '../../game/desktop';
+import { activeSaveSlot, deleteSave, type GraphicsQuality, type UiScale, type UiSettings } from '../../game/save/saveSystem';
+import { desktop } from '../../game/desktop';
 import { describeUpdate } from '../../game/ui-model/update';
 import { runUpdateAction, useUpdate } from '../../hooks/useUpdate';
 import { APP_VERSION } from '../../game/version';
@@ -23,7 +23,6 @@ export function SettingsMenu() {
   const win = useDesktopState();
   const newer = useUpdate();
   const newerView = newer ? describeUpdate(newer, APP_VERSION) : null;
-  const zoomIndex = win ? ZOOM_STEPS.reduce((best, z, i) => (Math.abs(z - win.zoom) < Math.abs(ZOOM_STEPS[best]! - win.zoom) ? i : best), 0) : 0;
 
   return (
     <div className={s.menu}>
@@ -75,23 +74,28 @@ export function SettingsMenu() {
             <Field label="Fullscreen" hint="F11 or Alt+Enter also switch it.">
               <Toggle label="Fullscreen" checked={win.fullscreen} onChange={(on) => desktop?.setFullscreen(on)} />
             </Field>
-            <Field label="Interface size" hint="Panels and text. Ctrl + and Ctrl − change it too, Ctrl 0 resets.">
-              <span className={s.rangeWrap}>
-                <input
-                  className={s.range}
-                  type="range"
-                  min={0}
-                  max={ZOOM_STEPS.length - 1}
-                  step={1}
-                  value={zoomIndex}
-                  aria-label="Interface size"
-                  onChange={(e) => desktop?.setZoom(ZOOM_STEPS[Number(e.target.value)] ?? 1)}
-                />
-                <span className={s.rangeValue}>{Math.round((ZOOM_STEPS[zoomIndex] ?? 1) * 100)}%</span>
-              </span>
-            </Field>
+            {Math.abs(win.zoom - 1) > 0.001 ? (
+              <Field label="Window zoom" hint="Ctrl + and Ctrl − zoom the whole window, world included. Ctrl 0 or Reset returns to 100%.">
+                <Button size="sm" onClick={() => desktop?.setZoom(1)}>
+                  Reset {Math.round(win.zoom * 100)}%
+                </Button>
+              </Field>
+            ) : null}
           </>
         ) : null}
+        <Field label="UI size" hint="Text, panels and controls. The warehouse view does not change.">
+          <Segmented<UiScale>
+            label="UI size"
+            size="sm"
+            value={settings.uiScale}
+            onChange={(uiScale) => update({ uiScale })}
+            options={[
+              { value: 'compact', label: 'Compact' },
+              { value: 'standard', label: 'Standard' },
+              { value: 'large', label: 'Large' },
+            ]}
+          />
+        </Field>
         <Field label="Graphics" hint="Ultra and High draw sharper, softer shadows. Balanced and Low draw the world at a lower resolution, Low without shadows or reflections: for integrated graphics and older laptops.">
           <Segmented<GraphicsQuality>
             label="Graphics quality"

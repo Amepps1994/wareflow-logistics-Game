@@ -41,20 +41,20 @@
 
 .previewText > span {
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
   color: var(--ink-500);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .heading {
-  font: 700 15px/1.2 var(--font);
+  font: 700 var(--fs-sub)/1.2 var(--font);
   color: var(--ink-900);
 }
 
 .intro {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.5;
   color: var(--ink-600);
 }
@@ -65,7 +65,7 @@
 }
 
 .label > span {
-  font: 700 11px/1 var(--font);
+  font: 700 var(--fs-caption)/1 var(--font);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-500);
@@ -79,7 +79,7 @@
   border-radius: 10px;
   outline: none;
   background: var(--ink-50);
-  font: 500 13.5px var(--font);
+  font: 500 var(--fs-body)/var(--lh-tight) var(--font);
   color: var(--ink-900);
   transition:
     border-color 0.15s ease,
@@ -147,7 +147,7 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--red-700);
 }
 

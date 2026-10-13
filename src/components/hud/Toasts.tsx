@@ -57,7 +57,7 @@ function ToastItem({ toast }: { toast: Toast }) {
           </button>
         ) : null}
       </div>
-      <button type="button" className={s.close} aria-label="Dismiss" onClick={() => useUiStore.getState().dismissToast(toast.id)}>
+      <button type="button" className={s.close} aria-label={toast.title ? `Dismiss: ${toast.title}` : 'Dismiss'} onClick={() => useUiStore.getState().dismissToast(toast.id)}>
         <IconX size={14} />
       </button>
       <span className={s.timer} style={{ animationDuration: `${LIFE[toast.severity]}ms` }} />

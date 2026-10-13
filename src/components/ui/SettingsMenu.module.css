@@ -9,7 +9,7 @@
 
 .title {
   margin: 0 0 2px;
-  font: 700 15px/1.2 var(--font);
+  font: 700 var(--fs-sub)/1.2 var(--font);
   color: var(--ink-900);
 }
 
@@ -19,7 +19,7 @@
 
 .group h3 {
   margin: 8px 0 0;
-  font: 700 10.5px/1 var(--font);
+  font: 700 var(--fs-xs)/1 var(--font);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ink-400);
@@ -27,6 +27,8 @@
 
 .range {
   width: 120px;
+  min-height: 24px; /* the target; the track stays centred in it */
+  margin: 0;
   accent-color: var(--blue-600);
 }
 
@@ -42,7 +44,7 @@
 
 .rangeValue {
   min-width: 32px;
-  font: 700 12px var(--font);
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--ink-800);
   text-align: right;
@@ -55,16 +57,20 @@
 
 /* ---------- sound credits ---------- */
 .credits {
-  margin: 6px 0 2px;
-  font-size: 11px;
+  margin: 2px 0;
+  font-size: var(--fs-caption);
   line-height: 1.4;
   color: var(--ink-500);
 }
 
+/* padding, not flex, so the disclosure marker stays; 24px tall at Standard */
 .credits summary {
   width: fit-content;
+  min-height: 24px;
+  padding: 5px 0;
+  box-sizing: border-box;
   cursor: pointer;
-  font: 600 11.5px var(--font);
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
   color: var(--ink-600);
 }
 
@@ -76,7 +82,7 @@
   display: grid;
   gap: 6px;
   max-width: 300px;
-  margin: 6px 0 0;
+  margin: 2px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -95,6 +101,6 @@
 }
 
 .credits small {
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--ink-400);
 }

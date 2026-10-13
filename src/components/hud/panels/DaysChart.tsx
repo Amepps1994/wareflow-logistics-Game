@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSim, rowsEqual } from '../../../hooks/useSim';
 import { fmtMoney } from '../../../utils/format';
 import s from './DaysChart.module.css';
 
-const W = 320;
+const FALLBACK_W = 320; // the chart's width until its panel has been measured
 const H = 116;
 const TOP = 8;
 const BOTTOM = 18; // room for the day labels
@@ -61,7 +61,26 @@ export function DaysChart() {
   );
   const [hover, setHover] = useState<number | null>(null);
   const [below, setBelow] = useState(false);
+  // the viewBox is as wide as the panel, so one SVG unit is one CSS px and the tick text keeps its token size
+  const [W, setW] = useState(FALLBACK_W);
+  const [left, setLeft] = useState(LEFT);
   const wrap = useRef<HTMLDivElement>(null);
+  const drawn = days.length >= 2;
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (!el || !drawn) return;
+    const measure = () => {
+      const w = Math.round(el.getBoundingClientRect().width);
+      if (w) setW(w);
+      // the axis labels grow with the UI size, so the gutter they sit in follows
+      const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')) || 1;
+      setLeft(Math.ceil(LEFT * scale));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [drawn]);
   // touch has no hover: a tap leaves the figures up, and a tap anywhere else puts them away
   useEffect(() => {
     if (hover === null) return;
@@ -91,7 +110,7 @@ export function DaysChart() {
   const plotH = H - TOP - BOTTOM;
   const y = (v: number) => TOP + ((hi - v) / span) * plotH;
   const base = y(0);
-  const slot = (W - LEFT) / days.length;
+  const slot = (W - left) / days.length;
   const bw = Math.min(MAX_BAR, slot - 2);
   // the zero line always (also when every day is a loss); the top and bottom values only where their labels clear it
   const ticks = [0, ...[hi, lo].filter((v) => v !== 0 && Math.abs(y(v) - base) >= 12)];
@@ -103,14 +122,14 @@ export function DaysChart() {
       <svg viewBox={`0 0 ${W} ${H}`} className={s.svg} role="img" aria-label={`Net result per day, days ${days[0]!.day} to ${days.at(-1)!.day}; best day ${best.day} at ${fmtMoney(best.net, { sign: true })}`}>
         {ticks.map((v) => (
           <g key={v}>
-            <line x1={LEFT} x2={W} y1={y(v)} y2={y(v)} className={v === 0 ? s.zero : s.grid} />
-            <text x={LEFT - 6} y={y(v) + 3.5} className={s.tick} textAnchor="end">
+            <line x1={left} x2={W} y1={y(v)} y2={y(v)} className={v === 0 ? s.zero : s.grid} />
+            <text x={left - 6} y={y(v) + 3.5} className={s.tick} textAnchor="end">
               {axisLabel(v)}
             </text>
           </g>
         ))}
         {days.map((d, i) => {
-          const x = LEFT + i * slot + (slot - bw) / 2;
+          const x = left + i * slot + (slot - bw) / 2;
           return (
             <g key={d.day}>
               {d.net !== 0 ? <path d={barPath(x, bw, base, y(d.net))} className={d.net > 0 ? s.profit : s.loss} opacity={hover === null || hover === i ? 1 : 0.45} /> : null}
@@ -120,7 +139,7 @@ export function DaysChart() {
                 </text>
               ) : null}
               {/* the whole column answers the pointer, not just the bar */}
-              <rect x={LEFT + i * slot} y={0} width={slot} height={H - BOTTOM} className={s.hit}
+              <rect x={left + i * slot} y={0} width={slot} height={H - BOTTOM} className={s.hit}
                 onPointerEnter={(e) => e.pointerType !== 'touch' && show(i)}
                 onPointerDown={(e) => (e.pointerType === 'touch' && hover === i ? setHover(null) : show(i))}
               />
@@ -129,7 +148,7 @@ export function DaysChart() {
         })}
       </svg>
       {h ? (
-        <div className={below ? `${s.tip} ${s.tipBelow}` : s.tip} style={{ left: `${Math.min(80, Math.max(20, ((LEFT + (hover! + 0.5) * slot) / W) * 100))}%` }} role="status">
+        <div className={below ? `${s.tip} ${s.tipBelow}` : s.tip} style={{ left: `${Math.min(80, Math.max(20, ((left + (hover! + 0.5) * slot) / W) * 100))}%` }} role="status">
           <strong>Day {h.day}</strong>
           <span>{fmtMoney(h.net, { sign: true })} net</span>
           <span>

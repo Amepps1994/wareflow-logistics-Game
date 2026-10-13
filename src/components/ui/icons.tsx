@@ -10,6 +10,8 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'ref'> {
 export type IconComponent = (props: IconProps) => React.JSX.Element;
 
 function base({ size = 16, strokeWidth = 2, ...rest }: IconProps) {
+  // a labelled icon is an image to assistive tech; an unlabelled one is decoration
+  const labelled = rest['aria-label'] !== undefined || rest['aria-labelledby'] !== undefined;
   return {
     width: size,
     height: size,
@@ -19,7 +21,7 @@ function base({ size = 16, strokeWidth = 2, ...rest }: IconProps) {
     strokeWidth,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
-    'aria-hidden': true,
+    ...(labelled ? { role: 'img' } : { 'aria-hidden': true }),
     focusable: false,
     ...rest,
   };

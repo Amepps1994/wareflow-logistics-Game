@@ -51,9 +51,16 @@ export interface UiSettings {
   updateCheck: boolean;
   /** Installed desktop app: download a newer version by itself and install it when the game quits. */
   autoUpdate: boolean;
+  /** UI size: text, panels and controls, not the world. */
+  uiScale: UiScale;
 }
 
 export type GraphicsQuality = 'ultra' | 'high' | 'balanced' | 'low';
+
+export type UiScale = 'compact' | 'standard' | 'large';
+
+/** Factor every type and layout size follows at each UI size (tokens.css multiplies by --ui-scale). */
+export const UI_SCALE: Record<UiScale, number> = { compact: 0.9, standard: 1, large: 1.15 };
 
 export const DEFAULT_SETTINGS: UiSettings = {
   labels: 'smart',
@@ -75,10 +82,47 @@ export const DEFAULT_SETTINGS: UiSettings = {
   pauseInBackground: IN_DESKTOP_APP,
   updateCheck: true,
   autoUpdate: true,
+  uiScale: 'standard',
 };
 
 /** Settings that belong to this computer rather than to a career: loading a save keeps the current ones. */
-const DEVICE_SETTINGS = ['graphics', 'dayNight', 'frameCap', 'showFps', 'pauseInBackground', 'pauseForDecisions', 'updateCheck', 'autoUpdate'] as const satisfies readonly (keyof UiSettings)[];
+const DEVICE_SETTINGS = ['graphics', 'dayNight', 'frameCap', 'showFps', 'pauseInBackground', 'pauseForDecisions', 'updateCheck', 'autoUpdate', 'uiScale'] as const satisfies readonly (keyof UiSettings)[];
+
+/** The values each setting that is a choice may take; the other settings are booleans, and `volume` a number. */
+const SETTING_VALUES = {
+  labels: ['smart', 'all', 'off'],
+  cutaway: ['auto', 'on', 'off'],
+  graphics: ['ultra', 'high', 'balanced', 'low'],
+  frameCap: [0, 30, 60],
+  uiScale: ['compact', 'standard', 'large'],
+} as const satisfies { [K in keyof UiSettings]?: readonly UiSettings[K][] };
+
+/**
+ * Settings read from storage or a save, made safe to use: every known key with a valid
+ * value is kept (a choice must be one on offer, a boolean a boolean, the volume a finite
+ * number, clamped to 0..1), anything else takes its default and unknown keys are dropped.
+ * So a stale or edited value can no longer stop the game from starting.
+ */
+export function sanitizeSettings(raw: unknown): UiSettings {
+  const out = { ...DEFAULT_SETTINGS };
+  if (!raw || typeof raw !== 'object') return out;
+  const src = raw as Record<string, unknown>;
+  const dst = out as Record<string, unknown>;
+  const choices = SETTING_VALUES as Partial<Record<keyof UiSettings, readonly unknown[]>>;
+  for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof UiSettings)[]) {
+    const v = src[key];
+    if (v === undefined) continue;
+    const allowed = choices[key];
+    if (allowed) {
+      if (allowed.includes(v)) dst[key] = v;
+    } else if (key === 'volume') {
+      if (typeof v === 'number' && Number.isFinite(v)) out.volume = Math.min(1, Math.max(0, v));
+    } else if (typeof v === typeof DEFAULT_SETTINGS[key]) {
+      dst[key] = v;
+    }
+  }
+  return out;
+}
 
 /** A save's settings with this computer's display and performance settings kept. */
 export function withDeviceSettings(saved: UiSettings, current: UiSettings): UiSettings {
@@ -334,7 +378,7 @@ export function restoreSave(raw: unknown): LoadResult | null {
     return {
       state,
       others,
-      settings: { ...DEFAULT_SETTINGS, ...((migrated.settings as Partial<UiSettings>) ?? {}) },
+      settings: sanitizeSettings(migrated.settings),
       selectedSite: state.siteId,
     };
   } catch {
@@ -483,7 +527,7 @@ export function loadSettings(): UiSettings {
   if (!ls) return { ...DEFAULT_SETTINGS };
   try {
     const text = ls.getItem(SAVE.settingsKey);
-    return text ? { ...DEFAULT_SETTINGS, ...(JSON.parse(text) as Partial<UiSettings>) } : { ...DEFAULT_SETTINGS };
+    return text ? sanitizeSettings(JSON.parse(text)) : { ...DEFAULT_SETTINGS };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

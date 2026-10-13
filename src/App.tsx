@@ -20,6 +20,7 @@ import { useUiStore } from './stores/uiStore';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useAutosave } from './hooks/useAutosave';
 import { useHudLayout } from './hooks/useHudLayout';
+import { useDocumentSettings } from './hooks/useDocumentSettings';
 import { useGameFlow } from './hooks/useGameFlow';
 import { usePauseInBackground } from './hooks/usePauseInBackground';
 import { usePauseForDecisions } from './hooks/usePauseForDecisions';
@@ -36,6 +37,7 @@ export function App() {
   const devTools = useUiStore((u) => u.settings.devTools);
   const root = useRef<HTMLElement>(null);
 
+  useDocumentSettings();
   useKeyboardShortcuts();
   useAutosave();
   useHudLayout(root);

@@ -289,11 +289,11 @@ function SiteSelector() {
         onClick={() => setOverlay(open ? 'none' : 'site')}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`Site: ${here.name}, ${here.full}% full, ${here.docked} of ${here.docks} docks occupied. Open the network menu`}
+        aria-label={`Site: ${here.name}, ${here.full}% full, ${here.docked} of ${here.docks} docks occupied.${others ? ` ${others} other site${others === 1 ? ' needs' : 's need'} attention.` : ''} Open the network menu`}
       >
         <span className={s.siteCode}>
           {here.code}
-          {others ? <span className={s.siteAlert} aria-label={`${others} other site${others === 1 ? '' : 's'} need attention`} /> : null}
+          {others ? <span className={s.siteAlert} /> : null}
         </span>
         <span className={s.siteText}>
           <span className={s.siteName}>
@@ -416,11 +416,11 @@ function ClockAndSpeed() {
       </div>
       <Segmented
         label="Simulation speed"
-        size="sm"
+        size="md"
         value={String(speed) as `${GameSpeed}`}
         onChange={(v) => useGameStore.getState().setSpeed(Number(v) as GameSpeed)}
         options={[
-          { value: '0', label: <IconPause size={13} />, title: 'Pause (Space)' },
+          { value: '0', label: <IconPause size={13} aria-label="Pause" />, title: 'Pause (Space)' },
           { value: '1', label: '1×', title: 'Normal speed (1)' },
           { value: '2', label: '2×', title: 'Double speed (2)' },
           { value: '4', label: '4×', title: 'Fast (3)' },

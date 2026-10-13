@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { useUiStore } from '../../stores/uiStore';
 import { useGameStore } from '../../stores/gameStore';
 import { useSim } from '../../hooks/useSim';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { fmtMoney } from '../../utils/format';
 import { desktop } from '../../game/desktop';
 import { Button, Kbd } from '../ui/primitives';
@@ -52,7 +53,7 @@ const KEYS: [string[], string][] = [
 /** Window keys of the desktop app (desktop/main.mjs). */
 const DESKTOP_KEYS: [string[], string][] = [
   [['F11'], 'Fullscreen (Alt+Enter too)'],
-  [['Ctrl', '+', '−'], 'Interface size (Ctrl 0 resets)'],
+  [['Ctrl', '+', '−'], 'Window zoom (Ctrl 0 resets)'],
 ];
 
 const ORDERS: [string, string][] = [
@@ -83,9 +84,7 @@ function TouchList() {
 export function HelpOverlay() {
   const open = useUiStore((u) => u.overlay === 'help');
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (open) ref.current?.focus();
-  }, [open]);
+  useFocusTrap(ref, open);
   if (!open) return null;
   const close = () => useUiStore.getState().setOverlay('none');
   const touchFirst = hasTouch();
@@ -157,10 +156,12 @@ export function HelpOverlay() {
 export function GameOverOverlay() {
   const over = useSim((st) => st.gameOver);
   const stats = useSim((st) => ({ day: st.day, shipments: st.progress.shipmentsCompleted, revenue: Math.round(st.economy.revenueTotal), level: st.progress.level }));
+  const ref = useRef<HTMLDivElement>(null);
+  useFocusTrap(ref, over, { initial: 'first' });
   if (!over) return null;
   return (
     <div className={s.backdrop}>
-      <div className={s.dialog} role="alertdialog" aria-modal="true" aria-labelledby="wf-over-title" style={{ width: 'min(440px, 100%)' }}>
+      <div ref={ref} className={s.dialog} role="alertdialog" aria-modal="true" aria-labelledby="wf-over-title" tabIndex={-1} style={{ width: 'min(440px, 100%)' }}>
         <header className={s.head}>
           <h2 id="wf-over-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <IconCircleAlert size={20} style={{ color: 'var(--red-500)' }} /> Operations suspended

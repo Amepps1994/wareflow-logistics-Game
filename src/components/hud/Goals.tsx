@@ -1,5 +1,6 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useRef, type RefObject } from 'react';
 import { deepEqual, useNetwork, useSim } from '../../hooks/useSim';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useUiStore } from '../../stores/uiStore';
 import { goalsView, type GoalRow } from '../../game/ui-model/goals';
 import { GOAL_CHAPTERS } from '../../game/config/goals';
@@ -73,9 +74,7 @@ function GoalItem({ g, detail }: { g: GoalRow; detail: boolean }) {
 export function GoalsOverlay() {
   const open = useUiStore((u) => u.overlay === 'goals');
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (open) ref.current?.focus();
-  }, [open]);
+  useFocusTrap(ref, open);
   if (!open) return null;
   return <GoalsDialog dialogRef={ref} />;
 }
@@ -104,7 +103,7 @@ function GoalsDialog({ dialogRef }: { dialogRef: RefObject<HTMLDivElement | null
                 .filter((g) => g.chapter === chapter)
                 .map((g) => (
                   <li key={g.id} className={cx(s.row, g.done && s.rowDone)}>
-                    <span className={s.mark} aria-label={g.done ? 'Done' : 'Not done yet'}>
+                    <span className={s.mark} role="img" aria-label={g.done ? 'Done' : 'Not done yet'}>
                       {g.done ? <IconCircleCheck size={17} /> : <span className={s.ring} />}
                     </span>
                     <span className={s.rowText}>

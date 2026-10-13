@@ -1,13 +1,13 @@
 .stack {
   position: absolute;
-  top: calc(var(--topbar-h) + 104px);
+  top: calc(var(--topbar-h) + var(--kpi-space));
   left: var(--gutter);
   z-index: 30;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  width: 330px;
-  max-height: calc(100vh - var(--topbar-h) - 104px - var(--track-h) - var(--gutter) - 24px);
+  width: calc(330px * var(--ui-scale));
+  max-height: calc(100vh - var(--topbar-h) - var(--kpi-space) - var(--track-h) - var(--gutter) - 24px);
   overflow-y: auto;
   pointer-events: none;
   scrollbar-width: none;
@@ -83,7 +83,7 @@
 
 .eyebrow {
   flex: 1;
-  font: 700 10.5px var(--font);
+  font: 700 var(--fs-xs)/var(--lh-tight) var(--font);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-500);
@@ -92,8 +92,8 @@
 .close {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -107,20 +107,20 @@
 }
 
 .timerText {
-  font: 700 11.5px var(--font);
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--ink-500);
 }
 
 .title {
   margin: 9px 0 3px;
-  font: 800 15px/1.25 var(--font);
+  font: 800 var(--fs-sub)/1.25 var(--font);
   color: var(--ink-900);
 }
 
 .body {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
   line-height: 1.5;
   color: var(--ink-600);
 }
@@ -129,7 +129,7 @@
   display: grid;
   gap: 5px;
   margin-top: 9px;
-  font: 600 11.5px var(--font);
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
   color: var(--blue-700);
 }
 
@@ -162,11 +162,14 @@
 }
 
 .link {
-  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  margin-top: 2px;
   padding: 0;
   border: none;
   background: none;
-  font: 700 12px var(--font);
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   color: var(--blue-600);
   cursor: pointer;
 }
@@ -186,7 +189,7 @@
   display: grid;
   gap: 2px;
   margin-top: 8px;
-  font-size: 11px;
+  font-size: var(--fs-meta);
   line-height: 1.4;
   color: var(--ink-500);
 }
@@ -221,25 +224,23 @@
   background: var(--red-500);
 }
 
-@media (max-width: 1279px) {
-  .stack {
-    width: 300px;
-  }
+:global(:root[data-density='narrow']) .stack {
+  width: calc(300px * var(--ui-scale));
 }
 
 @media (max-width: 1023px) {
   .stack {
-    top: calc(var(--topbar-h) + 176px);
-    max-height: calc(100vh - var(--topbar-h) - 176px - var(--track-h) - var(--gutter) - 24px);
+    top: calc(var(--topbar-h) + 176px * var(--ui-scale));
+    max-height: calc(100vh - var(--topbar-h) - 176px * var(--ui-scale) - var(--track-h) - var(--gutter) - 24px);
   }
 }
 
 @media (max-width: 760px) {
   .stack {
-    top: calc(var(--topbar-h) + 162px);
+    top: calc(var(--topbar-h) + 162px * var(--ui-scale));
     right: calc(var(--gutter) + 58px);
     width: auto;
-    max-height: calc(100% - var(--topbar-h) - 162px - 200px);
+    max-height: calc(100% - var(--topbar-h) - 162px * var(--ui-scale) - 200px);
   }
 }
 
@@ -282,12 +283,12 @@
   display: flex;
   align-items: baseline;
   gap: 7px;
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--ink-500);
 }
 
 .reportNet strong {
-  font: 800 20px var(--font);
+  font: 800 var(--fs-h1)/var(--lh-tight) var(--font);
   font-variant-numeric: tabular-nums;
 }
 
@@ -304,7 +305,7 @@
 }
 
 .reportFigures dt {
-  font: 700 10px var(--font);
+  font: 700 var(--fs-xs)/var(--lh-tight) var(--font);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-400);
@@ -312,7 +313,7 @@
 
 .reportFigures dd {
   margin: 0;
-  font: 700 13px var(--font);
+  font: 700 var(--fs-body)/var(--lh-tight) var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--ink-800);
 }
@@ -324,7 +325,7 @@
   padding: 8px 0 0;
   border-top: var(--hairline);
   list-style: none;
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--ink-600);
 }
 
@@ -344,7 +345,7 @@
 }
 
 .reportSites li > span:nth-child(2) {
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
 }
 
@@ -361,7 +362,7 @@
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   background: var(--ink-50);
-  font-size: 12px;
+  font-size: var(--fs-meta);
   line-height: 1.45;
   color: var(--ink-600);
 }
@@ -371,7 +372,7 @@
 }
 
 .reportAdviceLabel {
-  font: 700 10px var(--font);
+  font: 700 var(--fs-xs)/var(--lh-tight) var(--font);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-400);

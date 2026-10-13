@@ -65,7 +65,7 @@
   border: none;
   border-radius: 7px;
   background: transparent;
-  font: 600 12px var(--font);
+  font: 600 var(--fs-meta)/var(--lh-tight) var(--font);
   color: var(--ink-600);
   white-space: nowrap;
   cursor: pointer;
@@ -99,14 +99,15 @@
   display: inline;
 }
 
+/* the pill is sized in em so it fits its count at every UI size (18 px at Standard) */
 .tabBadge {
-  min-width: 16px;
-  height: 16px;
+  min-width: 1.5em;
+  height: 1.5em;
   padding: 0 4px;
   border-radius: 999px;
   background: var(--green-500);
   color: #fff;
-  font: 700 10px/16px var(--font);
+  font: 700 var(--fs-caption)/1.5 var(--font);
   text-align: center;
 }
 
@@ -115,11 +116,7 @@
   position: absolute;
   top: 0;
   right: 1px;
-  min-width: 14px;
-  height: 14px;
   padding: 0 3px;
-  font-size: 9px;
-  line-height: 14px;
 }
 
 .tabBadgeAlarm {
@@ -135,7 +132,7 @@
   border: none;
   border-radius: 7px;
   background: transparent;
-  font: 600 12.5px var(--font);
+  font: 600 var(--fs-meta)/var(--lh-tight) var(--font);
   color: var(--blue-600);
   cursor: pointer;
 }
@@ -146,7 +143,7 @@
 
 .kind {
   flex: 1;
-  font: 600 11.5px var(--font);
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
   color: var(--ink-400);
   text-align: right;
 }
@@ -165,10 +162,8 @@
   margin-top: 0;
 }
 
-@media (max-width: 1279px) {
-  .body {
-    padding: 12px 13px 14px;
-  }
+:global(:root[data-density='narrow']) .body {
+  padding: 12px 13px 14px;
 }
 
 /* phones: the panel opens as a full-width sheet; collapsed it is an icon column */
@@ -182,7 +177,7 @@
     max-height: calc(100% - var(--topbar-h) - 26px);
   }
   .collapsed {
-    top: calc(var(--topbar-h) + 162px);
+    top: calc(var(--topbar-h) + 162px * var(--ui-scale));
     left: auto;
     z-index: 25;
   }

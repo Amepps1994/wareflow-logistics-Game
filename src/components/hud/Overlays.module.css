@@ -51,7 +51,7 @@
 
 .head h2 {
   margin: 0;
-  font: 800 20px var(--font);
+  font: 800 var(--fs-h1)/var(--lh-tight) var(--font);
   color: var(--ink-900);
 }
 
@@ -83,7 +83,7 @@
   align-items: center;
   gap: 7px;
   margin: 8px 0 6px;
-  font: 700 12px var(--font);
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--blue-600);
@@ -107,13 +107,13 @@
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
-  font: 700 12.5px var(--font);
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   color: var(--ink-900);
 }
 
 .list dd {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
   line-height: 1.4;
   color: var(--ink-600);
 }
@@ -123,7 +123,7 @@
   padding: 12px 14px;
   border-radius: 12px;
   background: var(--blue-50);
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.55;
   color: var(--blue-800);
 }
