@@ -21,13 +21,44 @@ export interface GraphicsPreset {
   anisotropy: number;
   /** Strength of the sky's reflections on paint, metal and sealed floors (0: none, and no environment lookup per pixel). */
   environment: number;
+  /** Post-processing on DirectX 12 / Metal (render/postprocess.ts); null draws straight to the screen with MSAA, as DirectX 11 always does. */
+  effects: Effects | null;
+}
+
+/** What the post-processing pass does (WebGPU only). */
+export interface Effects {
+  /** Ambient occlusion: how many directions it samples, at what fraction of the screen's resolution, and whether the result is denoised. */
+  ao: { samples: number; resolution: number; denoise: boolean } | null;
+  /** Lamp heads, lit windows and headlights glow after dark. */
+  bloom: boolean;
+  /** Edge smoothing on the finished frame (in place of MSAA). */
+  smaa: boolean;
 }
 
 export const GRAPHICS: Record<GraphicsQuality, GraphicsPreset> = {
-  ultra: { maxPixelRatio: 3, shadows: true, shadowMapSize: 4096, shadowRadius: 5, groundTexture: true, anisotropy: 16, environment: 1 },
-  high: { maxPixelRatio: 2, shadows: true, shadowMapSize: 2048, shadowRadius: 3.5, groundTexture: true, anisotropy: 8, environment: 1 },
-  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, shadowRadius: 2, groundTexture: true, anisotropy: 2, environment: 1 },
-  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024, shadowRadius: 1, groundTexture: false, anisotropy: 1, environment: 0 },
+  ultra: {
+    maxPixelRatio: 3,
+    shadows: true,
+    shadowMapSize: 4096,
+    shadowRadius: 5,
+    groundTexture: true,
+    anisotropy: 16,
+    environment: 1,
+    effects: { ao: { samples: 16, resolution: 0.5, denoise: true }, bloom: true, smaa: true },
+  },
+  high: {
+    maxPixelRatio: 2,
+    shadows: true,
+    shadowMapSize: 2048,
+    shadowRadius: 3.5,
+    groundTexture: true,
+    anisotropy: 8,
+    environment: 1,
+    // the post pass halves an integrated GPU's frame rate at 1080p (73 fps with occlusion and SMAA, docs/desktop-dx12-plan.md): Ultra's
+    effects: null,
+  },
+  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, shadowRadius: 2, groundTexture: true, anisotropy: 2, environment: 1, effects: null },
+  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024, shadowRadius: 1, groundTexture: false, anisotropy: 1, environment: 0, effects: null },
 };
 
 export function pixelRatioFor(quality: GraphicsQuality, devicePixelRatio: number): number {

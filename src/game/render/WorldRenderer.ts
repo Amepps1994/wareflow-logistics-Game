@@ -194,6 +194,8 @@ export class WorldRenderer {
     this.envStrength = this.envMap ? preset.environment : 0;
     this.scene.environment = this.envStrength > 0 ? this.envMap : null;
     this.scene.environmentIntensity = this.envStrength * (ENVIRONMENT.day - (ENVIRONMENT.day - ENVIRONMENT.night) * this.light.night);
+    // ambient occlusion, bloom and SMAA on DirectX 12 / Metal (nothing on the other paths)
+    this.backend.setEffects(this.scene, this.rig.camera, preset.effects);
   }
 
   async init(): Promise<void> {
@@ -420,7 +422,7 @@ export class WorldRenderer {
     const sd = this.light.sunDir;
     this.sun.position.set(tx + sd.x * 150, sd.y * 150, tz + sd.z * 150);
 
-    if (this.ready) this.renderer.render(this.scene, this.rig.camera);
+    if (this.ready) this.backend.render(this.scene, this.rig.camera);
     if (this.meter.frame(now, store.started && store.speed > 0 && !s.gameOver) && ui.settings.graphics !== 'low') {
       ui.pushToast({
         severity: 'info',

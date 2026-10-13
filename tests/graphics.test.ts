@@ -41,6 +41,14 @@ test('graphics presets: lower settings cap the resolution, Low drops the shadows
   assert.ok(GRAPHICS.ultra.anisotropy >= GRAPHICS.high.anisotropy && GRAPHICS.high.anisotropy > GRAPHICS.balanced.anisotropy);
   assert.ok(GRAPHICS.ultra.environment > 0 && GRAPHICS.high.environment > 0 && GRAPHICS.balanced.environment > 0, 'reflections on every GPU setting');
   assert.equal(GRAPHICS.low.environment, 0, 'Low skips the environment lookup');
+  // post-processing (DirectX 12 / Metal only): occlusion, bloom and edge smoothing on Ultra; the other settings keep
+  // the plain path, which an integrated GPU can run at full speed
+  const ultra = GRAPHICS.ultra.effects!;
+  assert.ok(ultra.ao && ultra.smaa && ultra.bloom, 'Ultra adds ambient occlusion, SMAA and bloom');
+  assert.ok(ultra.ao.denoise, 'the occlusion is denoised: the raw result speckles');
+  assert.equal(GRAPHICS.high.effects, null);
+  assert.equal(GRAPHICS.balanced.effects, null);
+  assert.equal(GRAPHICS.low.effects, null);
 });
 
 /** Light reaching the ground, roughly: sky fill plus the sun at its elevation. */

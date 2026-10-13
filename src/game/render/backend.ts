@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { RendererChoice } from '../save/saveSystem';
-import { drawsInSoftware } from './graphics';
+import { drawsInSoftware, type Effects } from './graphics';
 import { setMaterialTier } from './nightLights';
 
 export type GraphicsApi = 'webgpu' | 'webgl';
@@ -42,6 +42,13 @@ export interface Backend {
   clearTo(scene: THREE.Scene, colour: THREE.Color): void;
   /** Called if the GPU device is lost for good (a driver reset under WebGPU); WebGL restores its own context. */
   onLost(handler: () => void): void;
+  /** Draws a frame: through the post-processing pass when effects are on, else straight to the screen. */
+  render(scene: THREE.Scene, camera: THREE.Camera): void;
+  /**
+   * The post-processing for a Graphics setting (postprocess.ts): ambient occlusion, bloom and SMAA on WebGPU;
+   * null, or any effects on WebGL, means none. Returns whether any are on.
+   */
+  setEffects(scene: THREE.Scene, camera: THREE.Camera, effects: Effects | null): boolean;
 }
 
 /** Whether a Graphics API setting asks for WebGPU first. */
@@ -94,6 +101,7 @@ async function createWebGPU(): Promise<Backend | null> {
     configure(renderer);
     webgpu.drawStraightToScreen(renderer);
     setMaterialTier('pbr', webgpu.addIndoorLightNode);
+    let post: { effects: Effects; pipeline: { render(): void; dispose(): void } } | null = null;
     return {
       api: 'webgpu',
       renderer,
@@ -106,6 +114,18 @@ async function createWebGPU(): Promise<Backend | null> {
           console.error(`WebGPU device lost: ${info.message}`);
           handler();
         };
+      },
+      render: (scene, camera) => {
+        if (post) post.pipeline.render();
+        else renderer.render(scene, camera);
+      },
+      setEffects: (scene, camera, effects) => {
+        if (post?.effects === effects) return !!post;
+        post?.pipeline.dispose();
+        post = null;
+        webgpu.setOutputMode(renderer, effects ? 'post' : 'screen');
+        if (effects) post = { effects, pipeline: webgpu.createPost(renderer, scene, camera, effects) };
+        return !!post;
       },
     };
   } catch {
@@ -135,6 +155,8 @@ function createWebGL(): Backend {
       else scene.background = colour.clone();
     },
     onLost: () => undefined,
+    render: (scene, camera) => renderer.render(scene, camera),
+    setEffects: () => false,
   };
 }
 

@@ -99,7 +99,10 @@ export function SettingsMenu() {
             </Field>
           </>
         ) : null}
-        <Field label="Graphics" hint="Ultra and High draw sharper, softer shadows. Balanced and Low draw the world at a lower resolution, Low without shadows or reflections: for integrated graphics and older laptops.">
+        <Field
+          label="Graphics"
+          hint={`Ultra and High draw sharper, softer shadows${api === 'DirectX 12' || api === 'Metal' ? '; Ultra also shades the corners, smooths the edges and makes the lamps glow at night' : ''}. Balanced and Low draw the world at a lower resolution, Low without shadows or reflections: for integrated graphics and older laptops.`}
+        >
           <Segmented<GraphicsQuality>
             label="Graphics quality"
             size="sm"

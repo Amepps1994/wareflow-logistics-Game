@@ -12,6 +12,8 @@ import { context, diffuseColor, float, materialEmissive, positionWorld, step, to
 import { indoorLight, type LitMaterial } from './nightLights';
 import { neutralToneMap } from './graphics';
 
+export { createPost } from './postprocess';
+
 /**
  * A core WebGPU adapter and its device: a real GPU with every core feature, which in Chromium means Direct3D 12
  * on Windows and Metal on macOS (Dawn's D3D11 and OpenGL ES adapters are "compatibility" ones and never core).
@@ -73,11 +75,31 @@ export function createWebGPURenderer(device: GPUDevice): WebGPURenderer {
   return new WebGPURenderer({ device, antialias: true });
 }
 
+/**
+ * How a frame reaches the screen: 'screen' as above, or 'post' through the post-processing pass
+ * (postprocess.ts), which draws the world into a linear buffer and tone-maps it at the end itself.
+ * Switching rebuilds the shaders (the renderer's context is part of their cache key).
+ */
+export type OutputMode = 'screen' | 'post';
+const modes = new WeakMap<WebGPURenderer, OutputMode>();
+
+export function setOutputMode(renderer: WebGPURenderer, mode: OutputMode): void {
+  modes.set(renderer, mode);
+  if (mode === 'screen') {
+    renderer.toneMapping = NoToneMapping;
+    renderer.outputColorSpace = LinearSRGBColorSpace;
+    renderer.contextNode = screenOutput;
+  } else {
+    // read by the pass's final tone-mapping step, not by the materials
+    renderer.toneMapping = NeutralToneMapping;
+    renderer.outputColorSpace = SRGBColorSpace;
+    renderer.contextNode = context();
+  }
+}
+
 /** After the shared output settings (backend.ts): draw straight to the screen, as above. */
 export function drawStraightToScreen(renderer: WebGPURenderer): void {
-  renderer.toneMapping = NoToneMapping;
-  renderer.outputColorSpace = LinearSRGBColorSpace;
-  renderer.contextNode = screenOutput;
+  setOutputMode(renderer, 'screen');
 }
 
 /** The sky and surroundings as a prefiltered environment map, generated on the GPU (in linear light, without the screen output). */
@@ -93,8 +115,17 @@ export function webgpuEnvironment(renderer: WebGPURenderer, scene: Scene, sigma:
 
 const clear = new Color();
 
-/** The sky behind everything: cleared to directly, tone-mapped and in sRGB like the materials' output (the background is not drawn through them). */
+/**
+ * The sky behind everything. Through the post-processing pass it is the scene's background, tone-mapped
+ * with the rest at the end; straight to the screen it is the clear colour, tone-mapped and in sRGB here
+ * like the materials' output (the background is not drawn through them).
+ */
 export function clearTo(renderer: WebGPURenderer, scene: Scene, colour: Color): void {
+  if (modes.get(renderer) === 'post') {
+    if (scene.background instanceof Color) scene.background.copy(colour);
+    else scene.background = colour.clone();
+    return;
+  }
   scene.background = null;
   // stored as the sRGB numbers themselves, which the renderer writes to the screen unchanged
   renderer.setClearColor(neutralToneMap(colour, clear).convertLinearToSRGB(), 1);

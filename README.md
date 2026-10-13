@@ -490,6 +490,11 @@ falls back to DirectX 11 (WebGL) anywhere else, including PCs that draw in
 software; DirectX 11 can also be chosen outright for an older driver. A change
 applies the next time the game starts, and Show FPS says which API is in use
 (see `docs/desktop-dx12-plan.md` for the measurements behind the default).
+On DirectX 12, Ultra adds a post-processing pass: ambient occlusion grounds
+racks, pallets, vehicles and walls where they meet the floor, SMAA smooths the
+edges, and the lamp heads, lit windows and headlights bloom after dark. It
+costs an integrated GPU about half its frame rate, so High and below, and
+DirectX 11 at every setting, draw straight to the screen as before.
 **Day and night** (on by default) lights the world by the site clock: a pink
 sunrise, bright middays, golden evenings with long shadows, and after dark the
 yard lamps, dock floodlights, lit office windows and headlights come on and the

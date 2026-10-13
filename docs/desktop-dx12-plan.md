@@ -182,3 +182,35 @@ waits for Andrew's decision on that; everything else needs no new service, accou
   per-draw cost, which is higher in Dawn's D3D12 path for this many small draws. At 1080p, where an
   integrated-graphics laptop actually plays, the two are within 7 % and both far above 60 fps, so Auto
   picks WebGPU; the Low tier is faster on WebGPU.
+
+### Stage 3: post-processing on DirectX 12 (done)
+
+- `src/game/render/postprocess.ts` builds a `RenderPipeline` from Three's TSL display nodes: one scene
+  pass (no MSAA, so its depth is readable) with the view-space normals and the emissive light as extra
+  targets (MRT), then GTAO from that depth and those normals, denoised, multiplied into the colour; bloom
+  of the emissive target added on top; tone mapping and sRGB (`renderOutput`); SMAA last, on what the
+  screen will show. `pipeline.outputColorTransform = false` so the order is ours.
+- The renderer swaps between its two output modes (`setOutputMode` in `webgpu.ts`): straight to the screen
+  with per-material tone mapping and MSAA, or linear into the pass's buffer with tone mapping at the end.
+  The sky follows: the clear colour in one, `scene.background` in the other. The renderer's context is part
+  of the shader cache key, so a switch rebuilds the shaders rather than drawing stale ones.
+- Tuning from the dev window on the RTX (`npm run dev -- --remote-debugging-port=9333`, driving the page
+  over CDP): GTAO at half resolution without denoising speckles under the trucks; denoised it is clean, and
+  half resolution denoised is indistinguishable from full at a glance. Radius 1.4 m (a pallet's height)
+  darkens corners without greying the yard. Bloom reads the emissive target with a 0.7 threshold, so lamp
+  heads and lit windows (1.1) glow and the lit interior (≤ 0.6) does not; by day nothing is emissive enough.
+- Tiers: **Ultra** = GTAO (16 samples, half resolution, denoised) + bloom + SMAA; High, Balanced and Low
+  stay on the plain MSAA path, as does DirectX 11 at every setting. High with GTAO + SMAA was tried and ran
+  at 73 fps on the Intel GPU at 1080p against 153 plain, too big a cut for the default setting on an
+  integrated-graphics laptop. Ultra is the strong-GPU tier already (4096² shadows, up to 3× pixel ratio).
+- Benchmark, WebGPU, busy save, vsync off:
+
+| GPU, resolution | Ultra plain (stage 2) | Ultra with the pass |
+| --- | ---: | ---: |
+| RTX 5070 Ti, 3819×1993 | 681 fps | 297 fps (188 with full-resolution GTAO) |
+| Intel Xe-LPG, 1920×1080 | 137 fps | 61 fps (43 with full-resolution GTAO) |
+
+- What to look at on the PC, on DirectX 12 and Ultra: the soft shading under trucks and along the dock
+  shelters and the building's base, racks and pallets inside the cutaway, smooth edges on the rack bars and
+  lane lines, and after dark the glow on lamp heads and the lit office windows. Then High for the plain
+  look at full speed; the two should differ only in those things.
