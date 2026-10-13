@@ -261,9 +261,35 @@ export type ForkliftStep =
   | { op: 'scan'; seconds: number }
   /** Manual control: wait with a pallet on the forks for the player's next order. */
   | { op: 'hold'; until: number }
+  /** Work out the rest of the current job again from where the forklift now stands (after it pulled out of someone's way). */
+  | { op: 'replan' }
   | { op: 'finish' }
   /** At a truck door: the operator checks and signs for the pallet unless a dock checker is there. */
   | { op: 'paperwork'; dockId: string };
+
+/**
+ * The right of way through one junction box on the cross aisle: which of its
+ * two lanes (cells: 1 the north lane, 2 the south one) the forklift's route
+ * uses, and its direction when it drives straight along one lane (+1 east,
+ * -1 west; 0 for a turn, which takes both).
+ */
+export interface JunctionHold {
+  box: string;
+  cells: number;
+  dir: number;
+  /** Its body has been inside the box (it lets go once the body is out again). */
+  entered: boolean;
+  /** Sim time it was given the box. */
+  at: number;
+}
+
+/** A forklift stopped short of a junction box, waiting for the box to clear (first come, first served). */
+export interface JunctionWait {
+  box: string;
+  cells: number;
+  dir: number;
+  since: number;
+}
 
 export interface Forklift {
   id: string;
@@ -301,6 +327,12 @@ export interface Forklift {
   ghostUntil: number;
   /** Forklift standing in its way while it is stopped by traffic. */
   blockedBy?: string | null;
+  /** Junction boxes on the cross aisle it has the right of way through (see junctions.ts). */
+  junctions?: JunctionHold[];
+  /** The junction box it is waiting to drive into, if any. */
+  junctionWait?: JunctionWait | null;
+  /** Seconds it has stood still mid-drive (whatever it was waiting for); only moving resets it. */
+  stalledFor?: number;
   speed: number;
   brokenUntil: number;
   chargerId: string | null;

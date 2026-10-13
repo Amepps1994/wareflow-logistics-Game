@@ -140,8 +140,9 @@ test('a busy fleet rarely has to break a jam by driving through another forklift
     autoResolve(h);
     return false;
   });
-  // forklifts used to queue in lane mouths and shut in whoever was driving out: about 100 here
-  assert.ok(ghosts <= 40, `${ghosts} forklifts drove through another`);
+  // forklifts used to queue in lane mouths and shut in whoever was driving out: about 100 here, 40 once
+  // they queued clear of the mouths, 15 with junction right-of-way and overtaking (tests/traffic.test.ts)
+  assert.ok(ghosts <= 20, `${ghosts} forklifts drove through another`);
 });
 
 test('a forklift called away from inside an aisle keeps the aisle until it has driven out', () => {

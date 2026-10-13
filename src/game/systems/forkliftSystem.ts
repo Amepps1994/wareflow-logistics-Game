@@ -11,9 +11,18 @@ import { forkliftBaseSpeed } from '../simulation/context';
 import { findStageSlot, notify, palletWorldPos } from '../simulation/helpers';
 import { chooseStorageSlot, recordDemand } from './slottingSystem';
 import { angleDiff, approachAngle, clamp } from '../../utils/math';
-import { LOOK_AHEAD, canWaitHere, cancelTask, chargeSteps, compileDropSteps, dropLocks, forkliftAvailable, giveWaySteps, leaveCharger, leaveQueue, parkSteps, queueSpotSteps } from './taskSystem';
+import { LOOK_AHEAD, canWaitHere, cancelTask, chargeSteps, clearSpot, compileDropSteps, compileHoldSteps, compileTaskSteps, dropLocks, forkliftAvailable, giveWaySteps, leaveCharger, leaveQueue, parkSteps, queueSpotSteps } from './taskSystem';
 import { canWork, checkerAt, crewed, doorPace, operatorPace } from './staffSystem';
 import { STAFF } from '../config/staff';
+import { GATE_SIGHT, bayExitBlocked, bodiesOverlap, junctionGate, manoeuvreBlocker, pivotBlocker, settleJunctions, stretchAround } from './junctions';
+import { tryOvertake } from './overtaking';
+
+/**
+ * Development and test hook, off (null) in the game: told whenever a forklift
+ * breaks a jam by driving through the one in its way (see runDrive), with
+ * what held the line up.
+ */
+export const trafficTrace: { ghost: ((f: Forklift, o: Forklift, why: string) => void) | null } = { ghost: null };
 
 export function forkliftSystem(ctx: SimContext): void {
   const { s, dt } = ctx;
@@ -23,13 +32,19 @@ export function forkliftSystem(ctx: SimContext): void {
     if (f.brokenUntil > s.time) {
       f.status = 'broken';
       f.speed = 0;
+      settleJunctions(s, ctx.L, f);
       continue;
     }
     if (f.status === 'broken') {
       f.status = 'idle';
       notify(ctx, 'success', `${f.id} repaired`, 'Back in service.', { kind: 'forklift', id: f.id }, false);
     }
+    const wasAt = { x: f.x, z: f.z, h: f.heading, op: f.steps[f.stepIndex]?.op };
     execute(ctx, f, all);
+    settleJunctions(s, ctx.L, f);
+    // the watchdog's clock: standing still in the middle of a drive, whatever the reason
+    const moved = Math.hypot(f.x - wasAt.x, f.z - wasAt.z) > 0.02 || Math.abs(angleDiff(f.heading, wasAt.h)) > 0.005;
+    f.stalledFor = wasAt.op === 'drive' && f.steps[f.stepIndex]?.op === 'drive' && !moved ? (f.stalledFor ?? 0) + dt : 0;
     // battery
     const moving = f.speed > 0.05;
     const step = f.steps[f.stepIndex];
@@ -52,7 +67,7 @@ function execute(ctx: SimContext, f: Forklift, all: Forklift[]): void {
   // a queue place is kept only while the forklift is actually at that lane's acquire step
   const now = f.steps[f.stepIndex];
   if (f.waitingFor && !(now?.op === 'acquire' && now.zone === f.waitingFor)) leaveQueue(ctx.s, f);
-  if (now?.op !== 'drive') f.blockedBy = null;
+  if (now?.op !== 'drive' && now?.op !== 'advance') f.blockedBy = null;
   // nobody aboard: it only finishes charging
   if (!crewed(ctx.s, f) && f.steps[f.stepIndex]?.op !== 'charge') {
     f.speed = 0;
@@ -106,6 +121,27 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
     }
     case 'advance': {
       const total = Math.abs(step.dist);
+      if (f.stepProgress === 0) {
+        // backing out of a parking bay onto the cross aisle (or pulling in across it): look both ways first
+        const by = f.blockedFor < BAY_PATIENCE ? manoeuvreBlocker(s, ctx.L, f, step.dist) : null;
+        if (by) {
+          f.speed = 0;
+          f.blockedFor += dt;
+          f.blockedBy = by;
+          // It took a lane while waiting in its bay, and now someone stands across its way out (perhaps
+          // queueing for that very lane): it hands the lane back and waits again, so that one can go.
+          const before = f.steps[f.stepIndex - 1];
+          if (f.blockedFor > 2 && f.parked > 0.01 && before?.op === 'acquire' && before.start && s.locks[before.zone] === f.id && bayExitBlocked(s, f, step.dist)) {
+            delete s.locks[before.zone];
+            f.locks = f.locks.filter((z) => z !== before.zone);
+            f.stepIndex--;
+            f.blockedFor = 0;
+          }
+          return 'wait';
+        }
+        f.blockedFor = 0;
+        f.blockedBy = null;
+      }
       const v = FORKLIFT.advanceSpeed / handlingFor(ctx, f);
       const d = Math.min(v * dt, total - f.stepProgress);
       const sign = Math.sign(step.dist);
@@ -131,6 +167,15 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
     }
     case 'acquire': {
       const zone = step.zone;
+      // Waiting in a parking bay with a forklift standing across its way out: it does not take the
+      // lane yet (that forklift may well be queueing for the same lane, and would never move).
+      const out = step.start && f.parked > 0.01 ? f.steps[f.stepIndex + 1] : undefined;
+      if (out?.op === 'advance' && out.dist < 0 && bayExitBlocked(s, f, out.dist)) {
+        leaveQueue(s, f);
+        f.speed = 0;
+        f.blockedFor += dt;
+        return 'wait';
+      }
       if (tryLock(s, f, zone)) {
         f.waitingFor = null;
         f.blockedFor = 0;
@@ -150,6 +195,22 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
       f.waitingFor = zone;
       f.speed = 0;
       f.blockedFor += dt;
+      // Waiting on the cross aisle where a forklift with a lane (going into it or coming out) cannot get
+      // by: it moves along and waits off this stretch of aisle rather than shut that one in (the lane
+      // it waits for may well be waiting on that very forklift).
+      if (!step.hold && f.parked <= 0.01 && Math.abs(f.z - INTERIOR.crossZ) < 1.3 && f.blockedFor > 1.5) {
+        if (all.some((h) => h !== f && h.blockedBy === f.id && h.speed < 0.05 && h.blockedFor > 1 && h.locks.length > 0)) {
+          const steps = queueSpotSteps(ctx, f, f.stepIndex, stretchAround(ctx.L, f.x));
+          if (steps) {
+            leaveQueue(s, f);
+            f.steps = steps;
+            f.stepIndex = 0;
+            f.stepProgress = 0;
+            f.blockedFor = 0;
+            return 'wait';
+          }
+        }
+      }
       // waiting inside another lane: back out to the cross aisle rather than keep a lane shut
       if (f.locks.length && (waitsOnItself(s, f, zone) || (f.blockedFor > FORKLIFT.giveWayAfter && othersWaitFor(s, f)))) {
         const steps = giveWaySteps(ctx, f, f.stepIndex);
@@ -236,6 +297,12 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
       finishTask(ctx, f);
       return 'doneYield';
     }
+    case 'replan': {
+      f.steps = recompile(ctx, f);
+      f.stepIndex = 0;
+      f.stepProgress = 0;
+      return 'wait';
+    }
     case 'paperwork': {
       // a dock checker at the door signs for the pallet; otherwise the operator does it
       f.speed = 0;
@@ -271,7 +338,31 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
   const pace = operatorPace(s, f).drive;
   const turnStep = FORKLIFT.turnRate * pace * dt;
   if (Math.abs(diff) > 0.85) {
-    // pivot on the spot before driving off
+    // Pivot on the spot before driving off. From a standstill on the cross aisle, not while a forklift
+    // stands where it is turning to (the lane it would cross into) or within the sweep of its body.
+    // One that is waiting on this very forklift to move: it pulls forward out of the way first.
+    // Nor into a junction box its body would swing into while someone else has the right of way there.
+    if (f.speed < 0.05 && Math.abs(f.z - INTERIOR.crossZ) < 1.3 && f.blockedFor < PIVOT_PATIENCE && (f.stalledFor ?? 0) < FORKLIFT.watchdog) {
+      const stopped = (g: Forklift) => g.speed < 0.05 && (g.blockedFor > 0.5 || standsStill(s, g));
+      const near = (g: Forklift) => Math.hypot(g.x - f.x, g.z - f.z) < 1.9 || Math.hypot(g.x - target.x, g.z - target.z) < FORKLIFT.bodyFront + FORKLIFT.bodyRear - 0.4;
+      const o = all.find((g) => g !== f && stopped(g) && near(g)) ?? s.forklifts[pivotBlocker(s, ctx.L, f) ?? ''];
+      if (o) {
+        if (all.some((g) => g !== f && g.blockedBy === f.id && g.speed < 0.05 && behind(f, g))) {
+          const steps = moveOnSteps(ctx, f);
+          if (steps) {
+            f.steps = steps;
+            f.stepIndex = 0;
+            f.stepProgress = 0;
+            f.blockedFor = 0;
+            f.blockedBy = null;
+            return 'wait';
+          }
+        }
+        f.blockedFor += dt;
+        f.blockedBy = o.id;
+        return 'wait';
+      }
+    }
     f.heading = approachAngle(f.heading, desired, turnStep * 1.15);
     f.speed = Math.max(0, f.speed - 6 * dt);
     return 'wait';
@@ -286,27 +377,83 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
     const turn = Math.abs(angleDiff(desired, Math.atan2(next.z - target.z, next.x - target.x)));
     if (turn > 0.5) vmax = Math.min(vmax, (1.1 + d * 1.2) * pace);
   } else vmax = Math.min(vmax, (Math.sqrt(2 * 2.4 * d) + 0.25) * pace);
-  const o = s.time >= f.ghostUntil ? trafficAhead(f, lookAhead(s, f, path, i), all) : null;
-  if (o) {
-    // following a forklift that is driving away: keep its pace instead of stopping
+  const ghosting = s.time < f.ghostUntil;
+  // right of way through the junction boxes ahead: it stops short of one it cannot have yet
+  const gate = junctionGate(s, ctx.L, f, lookAhead(s, f, path, i, GATE_SIGHT), ghosting);
+  if (gate) vmax = Math.min(vmax, Math.sqrt(2 * 2.4 * gate.stop));
+  // (breaking a jam, it drives through the traffic in front of it)
+  const ahead = trafficAhead(f, lookAhead(s, f, path, i, LOOK_AHEAD), all);
+  let o = ahead?.o ?? null;
+  const last = path[path.length - 1]!;
+  if (o && ghosting) o = null;
+  // still inside the forklift it drove through when the time was up: it carries on until it is clear
+  if (o && !ghosting && s.time < f.ghostUntil + 2 && bodiesOverlap(f, o)) o = null;
+  let blocker: Forklift | null = null;
+  if (o && ahead) {
+    // following a forklift that is driving on along the route: keep its pace instead of stopping
     const driving = o.steps[o.stepIndex]?.op === 'drive' && o.speed > 0.05;
-    const away = driving ? o.speed * Math.cos(angleDiff(f.heading, o.heading)) : 0;
+    const away = driving ? o.speed * (Math.cos(o.heading) * ahead.ux + Math.sin(o.heading) * ahead.uz) : 0;
     if (away > 0.3) vmax = Math.min(vmax, away);
     else {
-      f.speed = 0;
-      f.blockedFor += dt;
-      f.blockedBy = o.id;
-      const why = holdUp(s, f, o);
-      // Deadlock breaker of last resort: pass through only when the way will not clear by
-      // itself. A queue for the same lane, or a line behind someone still on the move, will.
-      if (f.blockedFor > FORKLIFT.ghostAfter) {
-        if (why === 'deadlock' || why === 'stuck' || f.blockedFor > FORKLIFT.ghostAfter * 10) {
-          f.ghostUntil = s.time + 2.2;
-          f.blockedFor = 0;
-        }
-      }
-      return 'wait';
+      blocker = o;
+      // held up short of the box by traffic: it is not waiting at the box, so it keeps no place in line for it
+      f.junctionWait = null;
     }
+  }
+  if (!blocker && gate && gate.stop < 0.05 && gate.by) blocker = s.forklifts[gate.by] ?? null;
+  if (blocker) {
+    f.speed = 0;
+    f.blockedFor += dt;
+    f.blockedBy = blocker.id;
+    // Heading for a spot to queue for a lane, and a forklift already stands on it (queueing too, or
+    // idle): it picks another spot rather than pull up behind, where it might stand in a junction.
+    const nxt = f.steps[f.stepIndex + 1];
+    const end = last;
+    // a forklift standing on the spot this drive ends at (queueing, idle, broken down): go somewhere else
+    const atEnd = standsStill(s, blocker) && Math.hypot(blocker.x - end.x, blocker.z - end.z) < FORKLIFT.bodyFront + FORKLIFT.bodyRear;
+    if (atEnd && nxt?.op === 'acquire' && !nxt.start && !nxt.hold) {
+      const steps = queueSpotSteps(ctx, f, f.stepIndex + 1);
+      if (steps) {
+        f.steps = steps;
+        f.stepIndex = 0;
+        f.stepProgress = 0;
+        f.blockedFor = 0;
+        f.blockedBy = null;
+        return 'wait';
+      }
+    }
+    // Driving out of a lane to pull up clear of it, and a forklift already stands on that spot: it
+    // pulls up at the next clear spot beyond instead (or waits where it is, out of the junction).
+    if (atEnd && !nxt && Math.abs(end.z - INTERIOR.crossZ) < 1.3 && Math.abs(blocker.z - INTERIOR.crossZ) < 1.3) {
+      const dir = Math.sign(end.x - f.x) || Math.sign(Math.cos(f.heading)) || 1;
+      const spot = clearSpot(ctx.L, blocker.x + dir * (FORKLIFT.bodyFront + FORKLIFT.bodyRear), dir);
+      if (spot && (spot.x - end.x) * dir > 0.5) {
+        path.push({ x: spot.x, z: end.z });
+        return 'wait';
+      }
+    }
+    const why = holdUp(s, f, blocker);
+    // stuck behind one standing still in its lane (not queueing for the same lane): pull out and pass when the way is clear
+    if (why !== 'queue' && f.blockedFor > FORKLIFT.passAfter && f.stepProgress !== 0.5 && tryOvertake(ctx, f, path, i, blocker, all)) return 'wait';
+    // Deadlock breaker of last resort: drive through only when the way will not clear by itself
+    // (a ring of forklifts each waiting for the next), or after a long wait behind one that will
+    // not move off (broken down, nobody aboard) and cannot be passed. A queue for the same lane,
+    // or a line behind someone still at work, clears by itself; a very long one is timed out.
+    // The watchdog: however the rules above come out, a forklift that has not moved for a long while
+    // drives on, so that no knot of forklifts can hold the warehouse up for good.
+    const limit = why === 'deadlock' ? FORKLIFT.ghostAfter : why === 'stuck' ? FORKLIFT.ghostAfter * 4 : FORKLIFT.ghostAfter * 25;
+    if (f.blockedFor > limit || (f.stalledFor ?? 0) > FORKLIFT.watchdog) {
+      if (trafficTrace.ghost) {
+        const chain: string[] = [];
+        holdUp(s, f, blocker, chain);
+        const label = (f.stalledFor ?? 0) > FORKLIFT.watchdog && f.blockedFor <= limit ? 'watchdog' : why === 'deadlock' || why === 'stuck' ? why : `${why} (timed out)`;
+        trafficTrace.ghost(f, blocker, `${label} [${f.id}→${chain.join('→')}]`);
+      }
+      f.stalledFor = 0;
+      f.ghostUntil = s.time + 2.2;
+      f.blockedFor = 0;
+    }
+    return 'wait';
   }
   f.blockedFor = 0;
   f.blockedBy = null;
@@ -324,11 +471,11 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
 }
 
 /**
- * The stretch of route in front of the forklift, about LOOK_AHEAD long:
+ * The stretch of route in front of the forklift, about `reach` long:
  * round the next corner and on into the next drive when the route carries on
  * through a lane it hands on or already holds.
  */
-function lookAhead(s: GameState, f: Forklift, path: Vec2[], i: number): Vec2[] {
+function lookAhead(s: GameState, f: Forklift, path: Vec2[], i: number, reach: number): Vec2[] {
   const out: Vec2[] = [{ x: f.x, z: f.z }];
   let len = 0;
   const add = (pts: Vec2[]) => {
@@ -336,7 +483,7 @@ function lookAhead(s: GameState, f: Forklift, path: Vec2[], i: number): Vec2[] {
       const last = out[out.length - 1]!;
       len += Math.hypot(p.x - last.x, p.z - last.z);
       out.push(p);
-      if (len >= LOOK_AHEAD) return true;
+      if (len >= reach) return true;
     }
     return false;
   };
@@ -349,9 +496,9 @@ function lookAhead(s: GameState, f: Forklift, path: Vec2[], i: number): Vec2[] {
   return out;
 }
 
-/** The nearest forklift standing on (or driving along) the route ahead, if any. */
-function trafficAhead(f: Forklift, ahead: Vec2[], all: Forklift[]): Forklift | null {
-  let best: Forklift | null = null;
+/** The nearest forklift standing on (or driving along) the route ahead, if any, and the route's direction where it is. */
+function trafficAhead(f: Forklift, ahead: Vec2[], all: Forklift[]): { o: Forklift; ux: number; uz: number } | null {
+  let best: { o: Forklift; ux: number; uz: number } | null = null;
   let bestAlong = Infinity;
   for (const o of all) {
     if (o === f) continue;
@@ -368,12 +515,63 @@ function trafficAhead(f: Forklift, ahead: Vec2[], all: Forklift[]): Forklift | n
       const along = s0 + t;
       if (along > 0.3 && along <= LOOK_AHEAD && along < bestAlong && Math.hypot(o.x - a.x - ux * t, o.z - a.z - uz * t) < 1.2) {
         bestAlong = along;
-        best = o;
+        best = { o, ux, uz };
       }
       s0 += len;
     }
   }
   return best;
+}
+
+/** The rest of the forklift's current job, planned afresh from where it stands. */
+function recompile(ctx: SimContext, f: Forklift): ForkliftStep[] {
+  const { s, L } = ctx;
+  const task = f.taskId ? s.tasks[f.taskId] : undefined;
+  if (task) {
+    if (f.carried) {
+      if (!task.destSlot && task.to.kind !== 'truck') return [{ op: 'hold', until: s.time + 40 }];
+      return compileDropSteps(ctx, f, task);
+    }
+    if (task.manual && f.manual) return compileHoldSteps(ctx, f, task, s.time + 40);
+    return compileTaskSteps(ctx, f, task);
+  }
+  if (f.chargerId) return chargeSteps(ctx, f, f.chargerId);
+  const spot = f.parkedAt ? L.parkSpots.find((p) => `P:${p.x}` === f.parkedAt) : undefined;
+  if (spot) return parkSteps(ctx, f, spot);
+  return [];
+}
+
+/**
+ * Steps that take a forklift standing on the cross aisle forward, the way it faces, to the next spot
+ * clear of every lane mouth (out of the way of whoever waits behind it), and then plan on from there.
+ */
+function moveOnSteps(ctx: SimContext, f: Forklift): ForkliftStep[] | null {
+  const c = Math.cos(f.heading);
+  if (Math.abs(c) < 0.7 || Math.abs(f.z - INTERIOR.crossZ) > 1.3) return null;
+  const dir = Math.sign(c);
+  const spot = clearSpot(ctx.L, f.x + dir * 0.5, dir);
+  if (!spot || (spot.x - f.x) * dir < 1.5) return null;
+  const z = INTERIOR.crossZ + dir * FORKLIFT.laneOffset;
+  return [{ op: 'drive', path: [{ x: f.x, z: f.z }, { x: spot.x, z }] }, { op: 'replan' }];
+}
+
+/** Seconds a forklift holds off turning round beside a stopped forklift before it turns anyway. */
+const PIVOT_PATIENCE = 5;
+/** Seconds a forklift waits in its bay for the aisle in front to clear before it backs out anyway. */
+const BAY_PATIENCE = 12;
+
+
+/** Is `g` behind `f` (on the side `f`'s tail points to)? */
+function behind(f: Forklift, g: Forklift): boolean {
+  return (g.x - f.x) * Math.cos(f.heading) + (g.z - f.z) * Math.sin(f.heading) < 0;
+}
+
+/** Stopped and staying stopped for now: queueing for a lane, idle, broken down or without a driver. */
+function standsStill(s: GameState, o: Forklift): boolean {
+  if (o.speed > 0.05) return false;
+  if (!o.steps.length || o.brokenUntil > s.time || !crewed(s, o)) return true;
+  const op = o.steps[o.stepIndex]?.op;
+  return op === 'acquire' || op === 'hold';
 }
 
 /** The next lane this forklift's route queues for (from its current step on), if any. */
@@ -388,23 +586,32 @@ function nextLane(f: Forklift): string | null {
 
 /**
  * What the line of forklifts in front of `f` (starting with `o`) is held up
- * by: a ring of forklifts each blocking the next ('deadlock'), a forklift that
- * will not move off by itself, parked, broken down, uncrewed or queueing for
- * another lane ('stuck'), the lane `f` queues for too ('queue'), or one still
- * driving or working that will clear the way ('moving').
+ * by: a ring of forklifts each waiting for the next ('deadlock'; a forklift
+ * queueing for a lane waits for the one in it), a forklift that will not move
+ * off by itself: parked, broken down, uncrewed or holding a pallet for orders
+ * ('stuck'), the lane `f` queues for too ('queue'), or one still driving or
+ * working that will clear the way ('moving').
  */
-function holdUp(s: GameState, f: Forklift, o: Forklift): 'deadlock' | 'stuck' | 'queue' | 'moving' {
+function holdUp(s: GameState, f: Forklift, o: Forklift, chain?: string[]): 'deadlock' | 'stuck' | 'queue' | 'moving' {
   const lane = nextLane(f);
   const seen = new Set<string>([f.id]);
   let cur: Forklift | undefined = o;
   for (let k = 0; cur && k < 16; k++) {
+    chain?.push(cur.id);
     if (seen.has(cur.id)) return 'deadlock';
     seen.add(cur.id);
     if (cur.brokenUntil > s.time || !cur.steps.length || !crewed(s, cur)) return 'stuck';
     const op = cur.steps[cur.stepIndex]?.op;
     if (op === 'hold') return 'stuck';
-    if (op === 'acquire' && cur.waitingFor) return cur.waitingFor === lane ? 'queue' : 'stuck';
-    if (op !== 'drive' || cur.speed > 0.05 || !cur.blockedBy) return 'moving';
+    if (op === 'acquire' && cur.waitingFor) {
+      if (cur.waitingFor === lane) return 'queue';
+      // it goes once the forklift in that lane has come out
+      const holder: string | undefined = s.locks[cur.waitingFor];
+      if (!holder || !s.forklifts[holder]) return 'moving';
+      cur = s.forklifts[holder];
+      continue;
+    }
+    if ((op !== 'drive' && op !== 'advance') || cur.speed > 0.05 || !cur.blockedBy) return 'moving';
     cur = s.forklifts[cur.blockedBy];
   }
   return cur ? 'deadlock' : 'moving';
@@ -668,6 +875,16 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
   const { s, L } = ctx;
   for (const f of all) {
     if (f.brokenUntil > s.time || f.taskId || f.steps.length) continue;
+    // idle on the cross aisle with a forklift held up behind it: it pulls forward out of the way
+    if (!f.chargerId && !f.parkedAt && crewed(s, f) && all.some((g) => g !== f && g.blockedBy === f.id && g.speed < 0.05 && behind(f, g))) {
+      const steps = moveOnSteps(ctx, f);
+      if (steps) {
+        f.steps = steps.slice(0, 1);
+        f.stepIndex = 0;
+        f.stepProgress = 0;
+        continue;
+      }
+    }
     // A charger reservation with no charge under way (a breakdown or an order cut the trip
     // short, or it sat plugged in a long while): carry on charging, or go back to a charger.
     if (f.chargerId && f.battery < FORKLIFT.chargeTarget - 6) {
@@ -706,11 +923,14 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
     }
     // Park when idle for a moment (not when already parked or plugged in).
     if (!f.chargerId && !f.parkedAt && s.time - f.idleSince > 1.5) {
+      // a bay is taken while it is booked, or while a forklift is still in it (one called away gives
+      // up its booking before it has backed out)
       const taken = new Set(all.filter((o) => o !== f && o.parkedAt).map((o) => o.parkedAt));
+      const occupied = (p: { x: number; z: number }) => all.some((o) => o !== f && Math.abs(o.x - p.x) < 1.2 && Math.abs(o.z - p.z) < 2.2);
       let best: { x: number; z: number; node: string } | null = null;
       let bd = Infinity;
       L.parkSpots.forEach((p) => {
-        if (taken.has(`P:${p.x}`)) return;
+        if (taken.has(`P:${p.x}`) || occupied(p)) return;
         const d = Math.abs(p.x - f.x) + Math.abs(p.z - f.z);
         if (d < bd) {
           bd = d;
@@ -723,6 +943,10 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
         f.stepIndex = 0;
         f.stepProgress = 0;
         f.parkedAt = `P:${spot.x}`;
+      } else if (onShift) {
+        // every bay taken (a big fleet): it plugs in at a free charger rather than stand on the cross aisle
+        const c = freeCharger(ctx);
+        if (c) sendToCharger(ctx, f, c);
       }
     }
   }

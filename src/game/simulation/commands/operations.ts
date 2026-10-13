@@ -1,10 +1,11 @@
 /** Site operations: docks, the yard tractor, staff, storage strategy, settings, reorders, upgrades, events, tutorial. */
-import type { DockMode, ShiftId, SlottingStrategy, StaffRole, TaskPolicy, UpgradeId } from '../../../types/game';
-import { ECONOMY } from '../../config/balance';
+import type { DockMode, Forklift, GameState, ShiftId, SlottingStrategy, StaffRole, TaskPolicy, UpgradeId } from '../../../types/game';
+import { ECONOMY, FORKLIFT } from '../../config/balance';
 import { UPGRADE_BY_ID, upgradeCost } from '../../config/upgrades';
 import { LEVELS } from '../../config/levels';
 import { effectiveFixtures, upgradeLimit } from '../../config/sites';
-import { HEADINGS } from '../../layout/siteLayout';
+import { HEADINGS, INTERIOR, type SiteLayout } from '../../layout/siteLayout';
+import { clearSpot } from '../../systems/taskSystem';
 import { createForklift } from '../../entities/factories';
 import { product } from '../../../data/products';
 import { notify, spend } from '../helpers';
@@ -16,6 +17,45 @@ import { ensureTractor, returnTractor, sendTractorTo } from '../../systems/yardS
 import { levelledUp, members, syncRoster, trainUp, trainingCost } from '../../systems/staffSystem';
 import { ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF, skillLabel } from '../../config/staff';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
+
+/**
+ * Where a newly bought forklift starts: a free parking bay, else plugged in at a free charger, else
+ * on the cross aisle clear of every lane mouth. Never on top of another forklift (two used to share
+ * a bay once the bays ran out, and stood inside each other).
+ */
+function placeNewForklift(s: GameState, L: SiteLayout, n: number): Forklift {
+  const near = (x: number, z: number) => Object.values(s.forklifts).some((o) => Math.hypot(o.x - x, o.z - z) < 2.4);
+  const taken = new Set(Object.values(s.forklifts).map((f) => f.parkedAt));
+  const spot = L.parkSpots.find((p) => !taken.has(`P:${p.x}`) && !near(p.x, p.z));
+  if (spot) {
+    const f = createForklift(s, n, spot.x, spot.z, HEADINGS.north);
+    f.parked = Math.abs(L.nodes[spot.node]!.z - spot.z);
+    f.parkedAt = `P:${spot.x}`;
+    return f;
+  }
+  for (const c of L.chargers) {
+    const st = s.chargers[c.id];
+    const node = L.nodes[c.node];
+    if (!st || st.forkliftId || !node) continue;
+    const x = node.x + Math.cos(c.heading) * c.advance;
+    const z = node.z + Math.sin(c.heading) * c.advance;
+    if (near(x, z)) continue;
+    const f = createForklift(s, n, x, z, c.heading);
+    f.parked = c.advance;
+    f.chargerId = c.id;
+    st.forkliftId = f.id;
+    return f;
+  }
+  const xs = Object.values(L.nodes)
+    .filter((k) => k.zone === 'main')
+    .map((k) => k.x);
+  const z = INTERIOR.crossZ - FORKLIFT.laneOffset;
+  for (let from = Math.min(...xs); from < Math.max(...xs); from += 0.5) {
+    const c = clearSpot(L, from, 1);
+    if (c && !near(c.x, z)) return createForklift(s, n, c.x, z, HEADINGS.east);
+  }
+  return createForklift(s, n, L.parkSpots[0]!.x, INTERIOR.crossZ, HEADINGS.east);
+}
 
 export function operationsCommands({ S, ctx }: CommandEnv) {
   function setDockMode(dockId: string, mode: DockMode): CommandResult {
@@ -190,12 +230,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
       case 'buyForklift': {
         const n = Object.keys(s.forklifts).length + 1;
         const L = syncLayoutState(s);
-        const spot = L.parkSpots[(n - 1) % L.parkSpots.length]!;
-        const taken = new Set(Object.values(s.forklifts).map((f) => f.parkedAt));
-        const free = L.parkSpots.find((p) => !taken.has(`P:${p.x}`)) ?? spot;
-        const f = createForklift(s, n, free.x, free.z, HEADINGS.north);
-        f.parked = Math.abs(L.nodes[free.node]!.z - free.z);
-        f.parkedAt = `P:${free.x}`;
+        const f = placeNewForklift(s, L, n);
         f.homeZone = n % 2 ? 'Docks 1–3' : 'Docks 4–6';
         f.operator = 'No operator';
         syncRoster(s);

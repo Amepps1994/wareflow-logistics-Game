@@ -19,6 +19,7 @@
     "sim:test": "tsx scripts/acceptance.ts",
     "sim:soak": "tsx scripts/soak.ts",
     "sim:career": "tsx scripts/career.ts",
+    "sim:traffic": "tsx scripts/traffic.ts",
     "audio": "python3 scripts/build-audio.py",
     "check": "npm run typecheck && npm run lint && npm test && npm run sim:test",
     "desktop": "vite build && electron .",

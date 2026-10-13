@@ -56,7 +56,12 @@ export const FORKLIFT = {
   limpFactor: 0.55,
   followGap: 2.1,
   laneOffset: 0.85,
+  /** Seconds held up behind a forklift standing still in its lane before pulling out to pass it (when the way is clear). */
+  passAfter: 0.8,
+  /** Seconds held up in a ring of forklifts each waiting for the next before one breaks it by driving through (last resort). */
   ghostAfter: 3.2,
+  /** Seconds a forklift may stand still mid-drive, whatever it waits for, before it drives on regardless (the watchdog). */
+  watchdog: 24,
   /** How far the body reaches ahead of (forks and load) and behind (counterweight) the forklift's position. */
   bodyFront: 2.0,
   bodyRear: 1.3,

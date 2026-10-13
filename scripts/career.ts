@@ -150,6 +150,19 @@ for (let i = 0; i < totalTicks; i++) {
     } else if (s().time - lastDoneAt > 2 * HOUR && Object.values(s().trucks).filter((t) => t.spawned).length >= 3 && !stuckWarned) {
       stuckWarned = true;
       log.push(`  ${clockString(s().time)} d${s().day} STUCK: nothing finished for 2 h; trucks: ${Object.values(s().trucks).filter((t) => t.spawned).map((t) => `${t.id} ${t.status}`).join(', ')}`);
+      for (const f of Object.values(s().forklifts)) {
+        const st = f.steps[f.stepIndex];
+        const bits = [`${f.id} ${f.status} at (${f.x.toFixed(1)}, ${f.z.toFixed(1)}) heading ${f.heading.toFixed(2)} op=${st?.op ?? 'none'}`];
+        if (st?.op === 'drive') bits.push(`next ${st.path.slice(f.stepProgress === 0.5 ? 0 : Math.floor(f.stepProgress), 3).map((p) => `(${p.x.toFixed(1)},${p.z.toFixed(1)})`).join(' ')}`);
+        if (f.waitingFor) bits.push(`waitingFor=${f.waitingFor}`);
+        if (f.locks.length) bits.push(`locks=${f.locks.join('+')}`);
+        if (f.taskId) bits.push(`task=${f.taskId}`);
+        if (f.blockedBy) bits.push(`blockedBy=${f.blockedBy} for ${f.blockedFor.toFixed(0)}s`);
+        if (f.junctions?.length) bits.push(`boxes=${f.junctions.map((j) => `${j.box}:${j.cells}/${j.dir}`).join('+')}`);
+        if (!f.driverId) bits.push('no driver');
+        if (f.brokenUntil > s().time) bits.push('broken');
+        log.push(`      ${bits.join(' ')}`);
+      }
     }
   }
   if (i % (10 * 6 * 30) === 0) {
