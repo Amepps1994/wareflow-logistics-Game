@@ -10,7 +10,24 @@
   max-height: calc(100vh - var(--topbar-h) - var(--kpi-space) - var(--track-h) - var(--gutter) - 24px);
   overflow-y: auto;
   pointer-events: none;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-200) transparent;
+}
+
+/* short windows (under 640 CSS px at Standard; data-short is set by useDocumentSettings): the
+   stack may run down to the bottom gutter, over the tracking panel (z 20), rather than hide a
+   decision's buttons behind it */
+:global(:root[data-short]) .stack {
+  max-height: calc(100vh - var(--topbar-h) - var(--kpi-space) - var(--gutter));
+  z-index: 30;
+}
+
+/* clean view: the KPI strip is gone, so the stack moves up under the top bar. The second selector
+   outranks the short-window rule, so the taller budget wins when both apply. */
+:global(:root [data-hud-mode='clean']) .stack,
+:global(:root[data-short] [data-hud-mode='clean']) .stack {
+  top: calc(var(--topbar-h) + 14px);
+  max-height: calc(100vh - var(--topbar-h) - 14px - var(--gutter));
 }
 
 .card {

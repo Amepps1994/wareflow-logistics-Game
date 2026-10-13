@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { EntityRef, GameState } from '../../types/game';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
@@ -14,6 +15,7 @@ import { saveNetwork } from '../../game/save/saveSystem';
 import { FAST_FORWARD_DECISION_SPEED } from '../../game/simulation/Network';
 import type { GameSpeed } from '../../game/simulation/Simulation';
 import { saveNow } from '../../hooks/useAutosave';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { desktop } from '../../game/desktop';
 import { openLink } from '../hud/actions';
 import { TRUCK_STATUS_LABEL, FORKLIFT_STATUS_LABEL, SHIPMENT_STATUS_LABEL, TRACTOR_STATUS_LABEL } from '../../game/ui-model/describe';
@@ -45,6 +47,7 @@ import {
   IconCircleCheck,
   IconInfo,
   IconTriangleAlert,
+  IconX,
   type IconComponent,
 } from './icons';
 import { SettingsMenu } from './SettingsMenu';
@@ -643,20 +646,44 @@ function Profile() {
   );
 }
 
+/**
+ * Settings opens as a centred modal dialog. It is rendered into <body> (a portal) rather than
+ * under the bar: the bar's backdrop-filter would make it the containing block of the fixed
+ * backdrop, and the bar's stacking context would keep the dialog under toasts and the debug panel.
+ */
 function SettingsButton() {
   const overlay = useUiStore((u) => u.overlay);
   const setOverlay = useUiStore((u) => u.setOverlay);
   const open = overlay === 'settings';
+  const ref = useRef<HTMLDivElement>(null);
+  // focus moves into the dialog and back to this button when it closes
+  useFocusTrap(ref, open);
+  const close = () => setOverlay('none');
   return (
     <div className={s.bellWrap}>
       <button type="button" className={cx(s.iconBtn, open && s.iconBtnOn)} aria-label="Settings" title="Settings" onClick={() => setOverlay(open ? 'none' : 'settings')}>
         <IconSettings size={18} />
       </button>
-      {open ? (
-        <div className={cx(s.popover, s.settingsPop)} role="dialog" aria-label="Settings">
-          <SettingsMenu />
-        </div>
-      ) : null}
+      {open
+        ? createPortal(
+            <div className={s.dialogBackdrop} onPointerDown={(e) => e.target === e.currentTarget && close()}>
+              <div ref={ref} className={s.settingsDialog} role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} onKeyDown={(e) => {
+                  // handled here: the global Escape chain must not go on to deselect or leave the clean view
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    close();
+                  }
+                }}
+              >
+                <button type="button" className={s.dialogClose} aria-label="Close settings" title="Close settings (Esc)" onClick={close}>
+                  <IconX size={16} />
+                </button>
+                <SettingsMenu />
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
@@ -667,7 +694,8 @@ export function useCloseOverlaysOnOutsideClick(): void {
       const ui = useUiStore.getState();
       if (ui.overlay === 'none' || ui.overlay === 'help' || ui.overlay === 'goals') return;
       const el = e.target as HTMLElement | null;
-      if (el?.closest(`.${s.popover}, .${s.search}, .${s.siteWrap}, .${s.bellWrap}, .${s.profileWrap}`)) return;
+      // the Settings dialog (and its backdrop, which closes it itself) handles its own clicks
+      if (el?.closest(`.${s.popover}, .${s.search}, .${s.siteWrap}, .${s.bellWrap}, .${s.profileWrap}, .${s.dialogBackdrop}`)) return;
       ui.setOverlay('none');
     };
     window.addEventListener('pointerdown', onDown, true);

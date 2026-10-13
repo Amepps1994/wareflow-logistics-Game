@@ -39,6 +39,7 @@ const KEYS: [string[], string][] = [
   [['N'], 'Next thing that needs attention (Shift+N back)'],
   [['[', ']'], 'Previous / next site'],
   [['G'], 'Goals'],
+  [['V'], 'Warehouse view: hide the panels (Esc brings them back)'],
   [['W', 'A', 'S', 'D'], 'Pan (arrow keys too)'],
   [['Q', 'E'], 'Rotate 90°'],
   [['+', '−'], 'Zoom'],
@@ -90,7 +91,14 @@ export function HelpOverlay() {
   const touchFirst = hasTouch();
   return (
     <div className={s.backdrop} onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div ref={ref} className={s.dialog} role="dialog" aria-modal="true" aria-labelledby="wf-help-title" tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && close()}>
+      <div ref={ref} className={s.dialog} role="dialog" aria-modal="true" aria-labelledby="wf-help-title" tabIndex={-1}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            close();
+          }
+        }}
+      >
         <header className={s.head}>
           <h2 id="wf-help-title">Controls</h2>
           <button type="button" className={s.close} aria-label="Close help" onClick={close}>

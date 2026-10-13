@@ -32,6 +32,26 @@
   background: var(--ink-150);
 }
 
+/* Short windows (data-short on <html>: under 640 CSS px tall at Standard size, e.g. the
+   1024x600 minimum): a single column of buttons would run into the tracking panel, so
+   the bar folds into two columns. The separators, the clean-view button and the last
+   button (alone in its row) span both. */
+:global(:root[data-short]) .bar {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  justify-items: center;
+}
+
+:global(:root[data-short]) .sep {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+:global(:root[data-short]) .view,
+:global(:root[data-short]) .bar > button:last-child {
+  grid-column: 1 / -1;
+}
+
 /* phones: a horizontal strip above the tracking panel */
 @media (max-width: 760px) {
   .bar {

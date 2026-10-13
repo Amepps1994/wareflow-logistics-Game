@@ -1,12 +1,11 @@
+/* a flex child of the right column (RightColumn.module.css positions it): it shrinks to
+   the room above the fleet table and its body scrolls */
 .panel {
-  position: absolute;
-  top: calc(var(--topbar-h) + 14px);
-  right: var(--gutter);
-  z-index: 25;
   display: flex;
+  flex: 0 1 auto;
   flex-direction: column;
   width: var(--right-w);
-  max-height: calc(100vh - var(--topbar-h) - 14px - var(--gutter) - var(--fleet-h) - 12px);
+  min-height: 0;
   border: var(--hairline);
   border-radius: var(--radius-xl);
   background: var(--paper-glass);
@@ -28,6 +27,7 @@
 }
 
 .collapsed {
+  flex: none;
   width: auto;
   align-items: center;
   gap: 4px;
@@ -43,9 +43,11 @@
   border-bottom: 1px solid var(--ink-100);
 }
 
+/* the bar can shrink: the open tab's name takes an ellipsis before the collapse button is pushed out */
 .tabs {
   display: flex;
   flex: 1;
+  min-width: 0;
   gap: 2px;
   padding: 2px;
   border-radius: 9px;
@@ -79,9 +81,18 @@
   color: var(--ink-900);
 }
 
+.tab svg {
+  flex: none;
+}
+
 /* five tabs share 352 px: icons, with the open tab's name beside its icon */
 .tabLabel {
   display: none;
+}
+
+:global(:root[data-density='narrow']) .tab {
+  min-width: 32px;
+  padding: 0 6px;
 }
 
 .tabOn {
@@ -96,11 +107,15 @@
 }
 
 .tabOn .tabLabel {
-  display: inline;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* the pill is sized in em so it fits its count at every UI size (18 px at Standard) */
 .tabBadge {
+  flex: none;
   min-width: 1.5em;
   height: 1.5em;
   padding: 0 4px;

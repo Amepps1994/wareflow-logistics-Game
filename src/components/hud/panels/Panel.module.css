@@ -38,21 +38,27 @@
   color: var(--blue-600);
 }
 
+/* names wrap to a second line before they clip (the narrow panel is 312 px wide) */
 .title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   margin: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font: 800 var(--fs-h2)/1.2 var(--font);
   letter-spacing: -0.01em;
   color: var(--ink-900);
 }
 
 .subtitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: var(--fs-meta);
+  line-height: 1.3;
   color: var(--ink-500);
 }
 
@@ -182,19 +188,19 @@ button.row:hover + button.row {
   border-top-color: transparent;
 }
 
+/* names and activity notes wrap instead of clipping; the row grows with them */
 .rowName {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: 600;
 }
 
 .rowSub {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: 500;
   font-size: var(--fs-caption);
   color: var(--ink-500);
@@ -363,10 +369,13 @@ button.row:hover + button.row {
 }
 
 .dockBtnDetail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: var(--fs-caption);
+  line-height: 1.3;
   color: var(--ink-500);
 }
 
@@ -497,9 +506,11 @@ button.row:hover + button.row {
 }
 
 .ledgerLabel {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--ink-700);
 }
 

@@ -100,6 +100,7 @@ export function useKeyboardShortcuts(): void {
           else if (ui.overlay !== 'none') ui.setOverlay('none');
           else if (ui.following) ui.setFollowing(false);
           else if (ui.selection) ui.select(null);
+          else if (ui.hudMode === 'clean') ui.setHudMode('full');
           return;
         case 'Tab': {
           // Tab cycles units only while the world (not a UI control) has focus.
@@ -122,6 +123,13 @@ export function useKeyboardShortcuts(): void {
         case 'g':
           ui.setOverlay(ui.overlay === 'goals' ? 'none' : 'goals');
           return;
+        case 'v': {
+          ui.toggleHudMode();
+          const next = useUiStore.getState().hudMode;
+          // a frame later, once useHudLayout has re-measured the uncovered area the ping is centred in
+          requestAnimationFrame(() => pingTop(next === 'clean' ? 'Warehouse view · V or Esc brings the panels back' : 'Panels shown'));
+          return;
+        }
         case '[':
         case ']': {
           // previous / next open site, in network order

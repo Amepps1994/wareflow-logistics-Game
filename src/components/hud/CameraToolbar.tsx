@@ -1,6 +1,6 @@
 import { useUiStore } from '../../stores/uiStore';
 import { IconButton } from '../ui/primitives';
-import { IconPlus, IconMinus, IconRotateCcw, IconRotateCw, IconHouse, IconScan, IconLayers, IconTag, IconLocateFixed } from '../ui/icons';
+import { IconPlus, IconMinus, IconRotateCcw, IconRotateCw, IconHouse, IconScan, IconLayers, IconTag, IconLocateFixed, IconFocus } from '../ui/icons';
 import s from './CameraToolbar.module.css';
 
 const ROOF_NEXT = { auto: 'on', on: 'off', off: 'auto' } as const;
@@ -8,16 +8,26 @@ const ROOF_LABEL = { auto: 'Roof: automatic', on: 'Roof: open (cutaway)', off: '
 const LABEL_NEXT = { smart: 'all', all: 'off', off: 'smart' } as const;
 const LABEL_LABEL = { smart: 'Labels: smart', all: 'Labels: all', off: 'Labels: off' } as const;
 
-/** Floating camera controls (zoom, rotate, reset, roof cutaway, labels, follow). */
+/** Floating camera controls (clean view, zoom, rotate, reset, roof cutaway, labels, follow). */
 export function CameraToolbar() {
   const req = useUiStore((u) => u.requestCamera);
   const settings = useUiStore((u) => u.settings);
   const update = useUiStore((u) => u.updateSettings);
   const selection = useUiStore((u) => u.selection);
   const following = useUiStore((u) => u.following);
+  const clean = useUiStore((u) => u.hudMode === 'clean');
   const canFollow = selection?.kind === 'truck' || selection?.kind === 'forklift';
   return (
     <nav className={s.bar} aria-label="Camera controls">
+      <IconButton
+        icon={IconFocus}
+        label={clean ? 'Show the panels (V or Esc)' : 'Warehouse view: hide the panels (V)'}
+        active={clean}
+        aria-pressed={clean}
+        className={s.view}
+        onClick={() => useUiStore.getState().toggleHudMode()}
+      />
+      <span className={s.sep} />
       <IconButton icon={IconPlus} label="Zoom in (+)" onClick={() => req({ kind: 'zoom', factor: 1.35 })} />
       <IconButton icon={IconMinus} label="Zoom out (−)" onClick={() => req({ kind: 'zoom', factor: 1 / 1.35 })} />
       <span className={s.sep} />

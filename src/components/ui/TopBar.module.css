@@ -554,7 +554,11 @@
 }
 
 .notifPop {
+  display: flex;
+  flex-direction: column;
   width: 380px;
+  max-height: calc(100vh - var(--topbar-h) - 24px);
+  overflow: hidden; /* the list below is the one scroller */
   padding-bottom: 6px;
 }
 
@@ -574,8 +578,11 @@
 }
 
 .notifList {
-  max-height: min(460px, calc(100vh - 140px));
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 460px;
   overflow-y: auto;
+  scrollbar-width: thin;
   margin: 0 -6px;
   padding: 0 6px 6px;
 }
@@ -723,9 +730,64 @@
   color: var(--green-600);
 }
 
-.settingsPop {
-  width: 340px;
-  padding: 14px;
+/* ---------- settings dialog ---------- */
+/* a centred modal, rendered into <body> (see SettingsButton), over everything in the HUD */
+.dialogBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(20, 32, 59, 0.28);
+  backdrop-filter: blur(2px);
+  animation: fade 0.2s ease both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* a flex column: SettingsMenu's .menu fills it and is the part that scrolls */
+.settingsDialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: min(85vh, 760px);
+  overflow: hidden;
+  padding: 16px 18px 18px;
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: var(--shadow-pop);
+  outline: none;
+  animation: pop 0.16s var(--ease-out);
+}
+
+.dialogClose {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-500);
+  cursor: pointer;
+}
+
+.dialogClose:hover {
+  background: var(--ink-100);
+  color: var(--ink-900);
 }
 
 /* ---------- responsive ---------- */
@@ -782,6 +844,20 @@
   .profile > svg {
     display: none;
   }
+}
+
+/* the narrow layout (a 1280 px window at Standard, 1113 px at Large: data-density from useDocumentSettings)
+   tightens the bar the way the 1060 px rule below does, so a scaled-up bar still fits its window */
+:global(:root[data-density='narrow']) .bar {
+  gap: 8px;
+}
+
+:global(:root[data-density='narrow']) .right {
+  gap: 6px;
+}
+
+:global(:root[data-density='narrow']) .search {
+  min-width: 140px;
 }
 
 @media (max-width: 1060px) {

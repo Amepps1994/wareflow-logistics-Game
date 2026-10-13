@@ -316,6 +316,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* room for a 24 px link hit area (panels' .link) inside the clipped box, without opening the row */
+  padding: 5px 0;
+  margin: -5px 0;
 }
 
 .section {

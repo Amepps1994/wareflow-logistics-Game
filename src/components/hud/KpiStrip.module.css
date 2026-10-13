@@ -185,6 +185,19 @@
   }
 }
 
+/* short, narrow windows (data-short and data-density from useDocumentSettings, e.g. 1024x600 at Large):
+   the strip shares the top row with the two-column camera toolbar and the right column, so the cards
+   take only the width their text needs */
+:global(:root[data-short][data-density='narrow']) .strip {
+  gap: 8px;
+}
+
+:global(:root[data-short][data-density='narrow']) .card {
+  width: auto;
+  min-width: 0;
+  padding: 8px 10px;
+}
+
 @media (max-width: 1023px) {
   .strip {
     display: grid;

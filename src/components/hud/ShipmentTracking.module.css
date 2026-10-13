@@ -27,13 +27,18 @@
 .head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   margin-bottom: 10px;
 }
 
+/* collapsed to its header (uiStore.trackCollapsed) */
+.collapsed .head {
+  margin-bottom: 0;
+}
+
 .title {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   font: 700 var(--fs-body)/var(--lh-tight) var(--font);
@@ -50,8 +55,22 @@
   color: var(--blue-600);
 }
 
+.headEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-left: auto;
+}
+
 .meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--fs-meta);
+  line-height: 24px; /* the truck link inside is a 24 px target */
+  padding: 2px 0; /* at Large the link's box is 26 px; keep it inside the clipped box */
+  margin: -2px 0;
   color: var(--ink-500);
   white-space: nowrap;
 }
@@ -70,6 +89,20 @@
 .metaLink:hover {
   color: var(--blue-600);
   text-decoration: underline;
+}
+
+/* the one chevron icon serves both states: down to collapse, turned over to expand */
+.collapseBtn {
+  flex: none;
+  margin: -1px 0;
+}
+
+.collapseBtn svg {
+  transition: transform 0.2s var(--ease-out);
+}
+
+.collapsed .collapseBtn svg {
+  transform: rotate(180deg);
 }
 
 .content {
@@ -278,13 +311,26 @@
   text-transform: uppercase;
 }
 
-.cardRoute,
-.cardDetail {
+.cardRoute {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--fs-caption);
+  color: var(--ink-500);
+}
+
+/* the status note (dock, time left, pallets, time lost) wraps to up to three lines before it clips */
+.cardDetail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-caption);
+  line-height: 1.3;
   color: var(--ink-500);
 }
 

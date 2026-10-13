@@ -21,7 +21,7 @@ export function GoalsCard() {
   if (tutorial || !v.next.length) return null;
   const toggle = () => useUiStore.getState().updateSettings({ goalsCollapsed: !collapsed });
   return (
-    <section className={cx(l.card, s.card)} aria-label="Goals">
+    <section className={cx(l.card, s.card)} data-hud="goals" aria-label="Goals">
       <header className={l.cardHead}>
         <span className={cx(l.badge, s.badge)}>
           <IconTarget size={15} />
@@ -84,7 +84,14 @@ function GoalsDialog({ dialogRef }: { dialogRef: RefObject<HTMLDivElement | null
   const close = () => useUiStore.getState().setOverlay('none');
   return (
     <div className={o.backdrop} onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div ref={dialogRef} className={cx(o.dialog, s.dialog)} role="dialog" aria-modal="true" aria-labelledby="wf-goals-title" tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && close()}>
+      <div ref={dialogRef} className={cx(o.dialog, s.dialog)} role="dialog" aria-modal="true" aria-labelledby="wf-goals-title" tabIndex={-1}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            close();
+          }
+        }}
+      >
         <header className={o.head}>
           <h2 id="wf-goals-title">Goals</h2>
           <button type="button" className={o.close} aria-label="Close goals" onClick={close}>

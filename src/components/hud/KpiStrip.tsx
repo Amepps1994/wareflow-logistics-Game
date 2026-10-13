@@ -12,7 +12,7 @@ export function KpiStrip() {
   const k = useSim(kpis);
   const ui = useUiStore.getState;
   return (
-    <div className={s.strip} role="group" aria-label="Key performance indicators">
+    <div className={s.strip} data-hud="kpi" role="group" aria-label="Key performance indicators">
       <Kpi
         icon={IconBoxes}
         label="Stock on hand"

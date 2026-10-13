@@ -10,6 +10,7 @@ import {
   IconPackage,
   IconTruck,
   IconCircleCheck,
+  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
   IconArrowDownToLine,
@@ -29,6 +30,7 @@ const STEP_ICON: Record<string, IconComponent> = {
 /** Bottom-left shipment timeline: Order confirmed → Picked → Loaded → In transit → Delivered. */
 export function ShipmentTracking() {
   const tracked = useUiStore((u) => u.trackedShipment);
+  const collapsed = useUiStore((u) => u.trackCollapsed);
   const list = useSim(shipmentList, rowsEqual);
   const view = useSim((st) => {
     const sh = tracked ? st.shipments[tracked] : undefined;
@@ -48,7 +50,7 @@ export function ShipmentTracking() {
   };
 
   return (
-    <section className={s.panel} aria-label="Shipment tracking" data-hud="track">
+    <section className={cx(s.panel, collapsed && s.collapsed)} aria-label="Shipment tracking" data-hud="track">
       <header className={s.head}>
         <span className={s.title}>
           <span className={s.titleIcon}>
@@ -56,19 +58,29 @@ export function ShipmentTracking() {
           </span>
           Shipment Tracking
         </span>
-        {view ? (
-          <span className={s.meta}>
-            {view.truckId ? (
-              <button type="button" className={s.metaLink} onClick={() => selectAndFocus({ kind: 'truck', id: view.truckId! })}>
-                {view.truckId}
-              </button>
-            ) : null}
-            {view.truckId ? ' · ' : ''}
-            {view.carrier}
-          </span>
-        ) : null}
+        <span className={s.headEnd}>
+          {view ? (
+            <span className={s.meta}>
+              {view.truckId ? (
+                <button type="button" className={s.metaLink} onClick={() => selectAndFocus({ kind: 'truck', id: view.truckId! })}>
+                  {view.truckId}
+                </button>
+              ) : null}
+              {view.truckId ? ' · ' : ''}
+              {view.carrier}
+            </span>
+          ) : null}
+          <IconButton
+            icon={IconChevronDown}
+            label={collapsed ? 'Expand shipment tracking' : 'Collapse shipment tracking'}
+            size="sm"
+            aria-expanded={!collapsed}
+            className={s.collapseBtn}
+            onClick={() => useUiStore.getState().setTrackCollapsed(!collapsed)}
+          />
+        </span>
       </header>
-      {view ? (
+      {collapsed ? null : view ? (
         <div className={s.content}>
           <ol className={s.timeline}>
             {view.steps.map((st, i) => (
@@ -85,7 +97,9 @@ export function ShipmentTracking() {
                   #{view.id}
                   {view.priority !== 'standard' ? <span className={s.prio}>{view.priority}</span> : null}
                 </span>
-                <span className={s.cardRoute}>{view.route}</span>
+                <span className={s.cardRoute} title={view.route}>
+                  {view.route}
+                </span>
                 <Chip tone={view.tone}>{view.status}</Chip>
                 <span className={cx(s.cardDetail, view.late && s.late)} title={view.lost ? `Time lost: ${view.lost}` : undefined}>
                   {view.siteCode} · {view.detail} · {view.pallets}

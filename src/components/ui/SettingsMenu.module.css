@@ -1,14 +1,23 @@
+/* the scrolling part of the Settings dialog (TopBar.module.css .settingsDialog is the flex column it fills) */
 .menu {
   display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
   gap: 4px;
-  max-height: calc(100vh - 110px);
   overflow-y: auto;
   margin: -2px -4px;
-  padding: 2px 4px;
+  padding: 2px 6px 2px 4px; /* room on the right for the scrollbar */
 }
 
+/* stays put while the groups scroll under it; pulled up over the menu's 2px top padding so
+   nothing peeks through above it */
 .title {
-  margin: 0 0 2px;
+  position: sticky;
+  top: -2px;
+  z-index: 1;
+  margin: -2px 0 2px;
+  padding-top: 2px;
+  background: var(--paper);
   font: 700 var(--fs-sub)/1.2 var(--font);
   color: var(--ink-900);
 }

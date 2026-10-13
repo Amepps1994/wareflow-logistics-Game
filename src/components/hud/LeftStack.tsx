@@ -13,12 +13,12 @@ import { selectAndFocus } from './actions';
 import { GoalsCard } from './Goals';
 import s from './LeftStack.module.css';
 
-/** Left column under the KPI cards: the tutorial coach, open decision events, the end-of-day report and career goals. */
+/** Left column under the KPI cards: open decision events first (never pushed below the fold by the rest), then the tutorial coach, the end-of-day report and career goals. */
 export function LeftStack() {
   return (
-    <div className={s.stack}>
-      <TutorialCard />
+    <div className={s.stack} data-hud="left">
       <EventCards />
+      <TutorialCard />
       <DayReportCard />
       <GoalsCard />
     </div>

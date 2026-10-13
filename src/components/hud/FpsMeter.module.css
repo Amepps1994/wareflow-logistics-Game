@@ -1,6 +1,6 @@
 .fps {
   position: absolute;
-  bottom: 4px;
+  bottom: calc(var(--track-h, 0px) + var(--gutter) + 4px); /* above the tracking panel; at the bottom edge when it is hidden */
   left: 50%;
   z-index: 40;
   padding: 2px 7px;
