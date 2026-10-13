@@ -71,6 +71,9 @@
 .c-dock {
   background: var(--blue-600);
 }
+.c-assign {
+  background: var(--blue-300);
+}
 .c-forklift {
   background: var(--amber-500);
 }

@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { autoResolve, harness, quiet } from './harness';
-import { createTask } from '../src/game/entities/factories';
+import { createPallet, createTask } from '../src/game/entities/factories';
 import { currentNode, forkliftAvailable } from '../src/game/systems/taskSystem';
+import { triggerEvent } from '../src/game/systems/eventSystem';
 import { mouths } from '../src/game/pathfinding/navGraph';
 import { INTERIOR } from '../src/game/layout/siteLayout';
 import { FORKLIFT } from '../src/game/config/balance';
@@ -161,4 +162,191 @@ test('a forklift called away from inside an aisle keeps the aisle until it has d
   assert.equal(h.s.locks[aisle], 'FL-01', 'nobody else is let in while it stands there');
   assert.ok(h.run(60, () => h.s.locks[aisle] !== 'FL-01'), 'hands the aisle on');
   assert.notEqual(zone(), aisle, 'only once it is out');
+});
+
+/** A free general rack slot (optionally in a given lane zone, at a given level, or away from a rack face). */
+function freeRackSlot(h: ReturnType<typeof harness>, where: { zone?: string; level?: number; notGroup?: number } = {}): string {
+  const L = h.L();
+  const id = L.rackSlotIds.find((id) => {
+    const def = L.slots[id]!;
+    const st = h.s.slots[id]!;
+    if (def.zone !== 'general' || st.palletId || st.reservedBy) return false;
+    if (where.zone && L.nodes[def.node]!.zone !== where.zone) return false;
+    if (where.level !== undefined && def.level !== where.level) return false;
+    return where.notGroup === undefined || def.group !== where.notGroup;
+  });
+  assert.ok(id, `a free slot ${JSON.stringify(where)}`);
+  return id;
+}
+
+test('a loaded forklift redirected before it enters the lane it claimed gives that lane up', () => {
+  const h = idleFleet();
+  const L = h.L();
+  const zoneOf = (slotId: string) => L.nodes[L.slots[slotId]!.node]!.zone;
+  const f = h.s.forklifts['FL-01']!;
+  const stored = L.rackSlotIds.find((id) => h.s.slots[id]!.palletId)!;
+  const pid = h.s.slots[stored]!.palletId!;
+  const lanes = [...new Set(L.rackSlotIds.map(zoneOf))].filter((z) => z.startsWith('aisle:') && z !== zoneOf(stored));
+  const first = lanes[lanes.length - 1]!;
+  const second = lanes[0]!;
+  assert.ok(h.cmd.forkliftPickUp('FL-01', pid).ok);
+  assert.ok(h.run(90, () => f.carried === pid), 'picked up');
+  assert.ok(h.cmd.forkliftStoreAt('FL-01', freeRackSlot(h, { zone: first })).ok);
+  // the claim window: it holds the lane but is still on the cross aisle
+  assert.ok(h.run(120, () => f.locks.includes(first) && L.nodes[currentNode(L, f)]!.zone === 'main'), 'lane claimed from the cross aisle');
+  const target = freeRackSlot(h, { zone: second });
+  assert.ok(h.cmd.forkliftStoreAt('FL-01', target).ok);
+  assert.ok(!h.s.locks[first], 'the lane it will not enter is released at once');
+  assert.ok(h.run(240, () => !f.taskId && !f.steps.length), 'finished');
+  assert.deepEqual(h.s.pallets[pid]!.loc, { kind: 'slot', slotId: target });
+  assert.deepEqual(h.s.locks, {}, 'no lane stays locked');
+  assert.deepEqual(f.locks, []);
+});
+
+test('a pallet lifted from an upper beam comes down to travel height before the forklift drives off with it', () => {
+  for (const orderBeforePick of [true, false]) {
+    const h = idleFleet();
+    const L = h.L();
+    const upper = freeRackSlot(h, { level: 1 });
+    const p = createPallet(h.s, 'BX-M', { kind: 'slot', slotId: upper });
+    h.s.slots[upper]!.palletId = p.id;
+    const f = h.s.forklifts['FL-01']!;
+    const target = freeRackSlot(h, { level: 0, notGroup: L.slots[upper]!.group });
+    assert.ok(h.cmd.forkliftPickUp('FL-01', p.id).ok);
+    if (!orderBeforePick) assert.ok(h.run(90, () => f.carried === p.id), 'picked up');
+    assert.ok(h.cmd.forkliftStoreAt('FL-01', target).ok);
+    let highest = 0;
+    const watch = () => { if (f.carried && f.speed > 1) highest = Math.max(highest, f.fork); return false; };
+    if (orderBeforePick) assert.ok(h.run(90, () => { watch(); return f.carried === p.id; }), 'picked up');
+    const stored = h.run(240, () => watch() || h.s.pallets[p.id]!.loc.kind === 'slot');
+    assert.ok(stored, 'stored');
+    assert.deepEqual(h.s.pallets[p.id]!.loc, { kind: 'slot', slotId: target });
+    assert.ok(highest < FORKLIFT.travelForkHeight + 0.1, `drove loaded with the fork at ${highest.toFixed(2)} m (order ${orderBeforePick ? 'before' : 'after'} the pick)`);
+  }
+});
+
+test('a forklift that breaks down on the way to its bay parks there once repaired', () => {
+  const h = idleFleet();
+  const L = h.L();
+  // both out on the cross aisle, away from their bays, so whichever one the event picks is on a parking trip
+  const xs = [-44.2, -12.6];
+  Object.values(h.s.forklifts).forEach((f, i) => Object.assign(f, { x: xs[i], z: -24.2, parked: 0, parkedAt: null, idleSince: 0 }));
+  h.run(1);
+  assert.equal(Object.values(h.s.forklifts).filter((f) => f.parkedAt && f.steps.length).length, 2, 'both are driving to a bay');
+  const ev = triggerEvent(h.ctx(), 'forkliftBreakdown')!;
+  const f = h.s.forklifts[ev.data.forkliftId!]!;
+  assert.equal(f.parkedAt, null, 'the interrupted parking trip is forgotten');
+  h.cmd.resolveEvent(ev.id, 'repair');
+  assert.ok(h.run(30, () => f.status !== 'broken'), 'repaired');
+  assert.ok(h.run(90, () => !!f.parkedAt && !f.steps.length), 'parked again');
+  const spot = L.parkSpots.find((p) => `P:${p.x}` === f.parkedAt)!;
+  const off = Math.hypot(f.x - spot.x, f.z - spot.z);
+  assert.ok(off < 1, `standing in its bay (${off.toFixed(1)} m off)`);
+});
+
+test('a charge order to a busy charger is refused without touching the forklift’s job', () => {
+  const h = idleFleet();
+  const L = h.L();
+  assert.ok(h.cmd.forkliftCharge('FL-01', 'C1').ok);
+  const slotId = L.rackSlotIds.find((id) => h.s.slots[id]!.palletId)!;
+  const f = h.s.forklifts['FL-02']!;
+  assert.ok(h.cmd.forkliftPickUp('FL-02', h.s.slots[slotId]!.palletId!).ok);
+  h.run(2);
+  const taskId = f.taskId!;
+  const steps = f.steps;
+  const at = f.stepIndex;
+  const r = h.cmd.forkliftCharge('FL-02', 'C1');
+  assert.equal(r.ok, false);
+  assert.match(r.message, /in use by FL-01/);
+  assert.equal(f.taskId, taskId);
+  assert.ok(h.s.tasks[taskId], 'the pick-up order survives');
+  assert.equal(f.steps, steps);
+  assert.equal(f.stepIndex, at);
+  assert.equal(h.s.chargers.C1!.forkliftId, 'FL-01');
+});
+
+test('a forklift plugged in at its charger can be told to charge there again', () => {
+  const h = idleFleet();
+  const f = h.s.forklifts['FL-01']!;
+  f.battery = 90;
+  assert.ok(h.cmd.forkliftCharge('FL-01', 'C1').ok);
+  assert.ok(h.run(120, () => f.battery > 99.9 && !f.steps.length), `charged and plugged in (${f.battery.toFixed(0)}%, ${f.steps.length} steps)`);
+  // the other charger is taken, so only its own will do
+  assert.ok(h.cmd.forkliftCharge('FL-02', 'C2').ok);
+  f.battery = 60;
+  const r = h.cmd.forkliftCharge('FL-01');
+  assert.ok(r.ok, r.message);
+  assert.match(r.message, /C1/);
+  assert.ok(h.run(10, () => f.status === 'charging'), f.status);
+});
+
+test('a charge ordered while carrying happens once the pallet is down', () => {
+  const h = idleFleet();
+  const L = h.L();
+  const slotId = L.rackSlotIds.find((id) => h.s.slots[id]!.palletId)!;
+  const pid = h.s.slots[slotId]!.palletId!;
+  const f = h.s.forklifts['FL-01']!;
+  assert.ok(h.cmd.forkliftPickUp('FL-01', pid).ok);
+  assert.ok(h.run(90, () => f.carried === pid), 'picked up');
+  const r = h.cmd.forkliftCharge('FL-01');
+  assert.ok(r.ok, r.message);
+  assert.equal(f.chargeAfterJob, true);
+  assert.ok(h.cmd.forkliftStoreAt('FL-01', freeRackSlot(h)).ok);
+  assert.ok(h.run(120, () => h.s.pallets[pid]!.loc.kind === 'slot'), 'stored');
+  assert.ok(h.run(90, () => f.status === 'charging'), `then charges (${f.status})`);
+  assert.equal(f.chargeAfterJob, false);
+});
+
+/** FL-01 carrying a pallet under a manual pick-up, ordered from charger C2's menu to charge there. */
+function carryingAndBoundForC2(h: ReturnType<typeof idleFleet>): { f: (typeof h.s.forklifts)[string]; pid: string } {
+  const L = h.L();
+  const slotId = L.rackSlotIds.find((id) => h.s.slots[id]!.palletId)!;
+  const pid = h.s.slots[slotId]!.palletId!;
+  const f = h.s.forklifts['FL-01']!;
+  assert.ok(h.cmd.forkliftPickUp('FL-01', pid).ok);
+  assert.ok(h.run(90, () => f.carried === pid), 'picked up');
+  const r = h.cmd.forkliftCharge('FL-01', 'C2');
+  assert.ok(r.ok, r.message);
+  assert.match(r.message, /C2/);
+  assert.equal(f.chargeAfterJob, 'C2');
+  return { f, pid };
+}
+
+test('a charge ordered from a charger’s menu while carrying goes to that charger once the pallet is down', () => {
+  const h = idleFleet();
+  const { f, pid } = carryingAndBoundForC2(h);
+  assert.ok(h.cmd.forkliftStoreAt('FL-01', freeRackSlot(h)).ok);
+  assert.ok(h.run(120, () => h.s.pallets[pid]!.loc.kind === 'slot'), 'stored');
+  assert.ok(h.run(90, () => f.status === 'charging'), `then charges (${f.status})`);
+  assert.equal(f.chargerId, 'C2', 'at the charger it was given, not the first free one');
+  assert.equal(f.chargeAfterJob, false);
+});
+
+test('a charger chosen while carrying that is taken by the time the pallet is down gives way to a free one', () => {
+  const h = idleFleet();
+  const { f, pid } = carryingAndBoundForC2(h);
+  assert.ok(h.cmd.forkliftCharge('FL-02', 'C2').ok);
+  assert.ok(h.cmd.forkliftStoreAt('FL-01', freeRackSlot(h)).ok);
+  assert.ok(h.run(120, () => h.s.pallets[pid]!.loc.kind === 'slot'), 'stored');
+  assert.ok(h.run(90, () => f.status === 'charging'), `then charges (${f.status})`);
+  assert.equal(f.chargerId, 'C1');
+  assert.equal(h.s.chargers.C2!.forkliftId, 'FL-02');
+  assert.equal(f.chargeAfterJob, false);
+});
+
+test('a pallet whose shipment record is gone becomes plain stock when it is racked', () => {
+  const h = idleFleet();
+  const L = h.L();
+  const slotId = L.rackSlotIds.find((id) => h.s.slots[id]!.palletId)!;
+  const pid = h.s.slots[slotId]!.palletId!;
+  const p = h.s.pallets[pid]!;
+  // an inbound tag left behind by a pruned save: no shipment of that id exists any more
+  p.shipmentId = 'SHP-00000';
+  assert.ok(h.cmd.forkliftPickUp('FL-01', pid).ok);
+  assert.ok(h.run(90, () => h.s.forklifts['FL-01']!.carried === pid), 'picked up');
+  const target = freeRackSlot(h);
+  assert.ok(h.cmd.forkliftStoreAt('FL-01', target).ok);
+  assert.ok(h.run(120, () => p.loc.kind === 'slot'), 'stored');
+  assert.deepEqual(p.loc, { kind: 'slot', slotId: target });
+  assert.equal(p.shipmentId, null, 'sellable again');
 });

@@ -6,7 +6,7 @@
 import type { DelayCause, Dock, Task, Truck } from '../../types/game';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
-import { isDockedStatus, notify, truckCenter } from '../simulation/helpers';
+import { isDockedStatus, notify, slotAccepts, slotFree, truckCenter } from '../simulation/helpers';
 import { deliverInbound } from './shipmentSystem';
 import { sendToExit, setTruckStatus, truckAtRest } from './truckSystem';
 import { taskPriority } from './taskSystem';
@@ -133,12 +133,25 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
       return;
     }
     if (sh.loaded > 0 && sh.status !== 'loading') sh.status = 'loading';
-    // Autopilot gives up on stock-outs once the deadline has passed.
+    // Autopilot gives up on stock-outs once the deadline has passed. A truck under the
+    // player's orders is theirs to dispatch, so they are told once that it is waiting.
     const inFlight = scan.liveShipments.has(sh.id);
-    if (sh.short > 0 && !inFlight && s.settings.autopilot && !t.manual && s.time > sh.deadline - sh.transitTime) {
-      notify(ctx, 'warning', `${t.id} left part-loaded`, `${sh.short} pallet(s) short for ${sh.id}. Autopilot dispatched what was ready.`, { kind: 'truck', id: t.id });
-      finishAtDock(ctx, t);
-      return;
+    if (sh.short > 0 && !inFlight && s.time > sh.deadline - sh.transitTime) {
+      if (s.settings.autopilot && !t.manual) {
+        notify(ctx, 'warning', `${t.id} left part-loaded`, `${sh.short} pallet(s) short for ${sh.id}. Autopilot dispatched what was ready.`, { kind: 'truck', id: t.id });
+        finishAtDock(ctx, t);
+        return;
+      }
+      if (!t.missedDepartureNoticed) {
+        t.missedDepartureNoticed = true;
+        notify(
+          ctx,
+          'warning',
+          `${t.id} has missed its departure`,
+          `${sh.short} pallet(s) short for ${sh.id}, and the autopilot won't dispatch a truck you are handling. Dispatch it part-loaded or wait for stock.`,
+          { kind: 'truck', id: t.id },
+        );
+      }
     }
   }
   // Waiting vs working status and the reason shown to the player.
@@ -212,6 +225,23 @@ function waitStart(t: Truck): number {
   return isSet(t.waitStartAt) ? t.waitStartAt : t.statusSince;
 }
 
+/** Nowhere to put a pallet off this truck: every rack slot that takes its cargo (its zone, level) and every staging slot is taken or booked. */
+function storageBlocked(ctx: SimContext, t: Truck): boolean {
+  const { s, L } = ctx;
+  const skus = new Set<string>();
+  for (const pid of t.cargo) {
+    const p = s.pallets[pid];
+    if (p) skus.add(p.sku);
+  }
+  for (const id of L.rackSlotIds) {
+    if (!slotFree(s, id)) continue;
+    const def = L.slots[id]!;
+    for (const sku of skus) if (slotAccepts(def, sku)) return false;
+  }
+  for (const d of L.docks) for (const sid of d.stageSlots) if (slotFree(s, sid)) return false;
+  return true;
+}
+
 /**
  * Basic autopilot: first come, first served, lowest numbered free dock.
  * With Operations Software it serves priority/rush loads first, uses the dock
@@ -242,8 +272,15 @@ export function yardAutopilot(ctx: SimContext): void {
     return u;
   };
   candidates.sort((a, b) => (mods.smart ? urgency(b) - urgency(a) : 0) || waitStart(a) - waitStart(b));
+  // With the racks its cargo could go to and staging full, an inbound truck could not unload and would hold its
+  // door for good; only an outbound truck frees rack space, so while one waits the doors go to outbound work.
+  const outboundWaiting = Object.values(s.trucks).some((t) => {
+    const rest = truckAtRest(t);
+    return t.direction === 'outbound' && !t.assignedDock && !t.hold && !t.tutorial && (rest === 'gate' || rest === 'stall');
+  });
   for (const t of candidates) {
     if (!free.length) break;
+    if (outboundWaiting && t.direction === 'inbound' && storageBlocked(ctx, t)) continue;
     const sh = s.shipments[t.shipmentId];
     const fits = free.filter((d) => d.mode === 'any' || d.mode === t.direction);
     if (!fits.length) continue;

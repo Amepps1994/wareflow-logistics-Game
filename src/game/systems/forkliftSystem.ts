@@ -8,7 +8,7 @@ import { product } from '../../data/products';
 import { INTERIOR } from '../layout/siteLayout';
 import type { SimContext } from '../simulation/context';
 import { forkliftBaseSpeed } from '../simulation/context';
-import { findStageSlot, notify, palletWorldPos } from '../simulation/helpers';
+import { findStageSlot, isDockedStatus, notify, palletWorldPos } from '../simulation/helpers';
 import { chooseStorageSlot, recordDemand } from './slottingSystem';
 import { angleDiff, approachAngle, clamp } from '../../utils/math';
 import { LOOK_AHEAD, canWaitHere, cancelTask, chargeSteps, clearSpot, compileDropSteps, compileHoldSteps, compileTaskSteps, dropLocks, forkliftAvailable, giveWaySteps, leaveCharger, leaveQueue, parkSteps, queueSpotSteps } from './taskSystem';
@@ -701,7 +701,8 @@ function doPick(ctx: SimContext, f: Forklift): void {
   if (!task) return;
   if (task.from.kind === 'truck') {
     const t = s.trucks[task.from.truckId];
-    if (!t) return;
+    // nothing comes off a truck that is no longer at this door (sent away mid-unload)
+    if (!t || !isDockedStatus(t) || (task.dockId && t.assignedDock !== task.dockId)) return;
     let pid = task.palletId && t.cargo.includes(task.palletId) ? task.palletId : null;
     if (!pid) pid = t.cargo[t.cargo.length - 1] ?? null;
     if (!pid) return;
@@ -752,8 +753,9 @@ export function doDrop(ctx: SimContext, f: Forklift): void {
     const def = L.slots[task.destSlot];
     if (def?.kind === 'rack') {
       const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
-      if (sh?.type === 'inbound') {
-        sh.loaded++;
+      // an inbound tag, or one whose record is already gone, comes off: the pallet is plain stock now
+      if (!sh || sh.type === 'inbound') {
+        if (sh) sh.loaded++;
         p.shipmentId = null;
       }
       if (task.type === 'unload' || task.type === 'putaway') {
@@ -898,6 +900,16 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
     }
     // nobody aboard: it stays where it is
     if (!crewed(s, f)) continue;
+    // A charge ordered while it was carrying: go now the pallet is down, to the charger it was given unless that
+    // one has been taken meanwhile (it waits, out of dispatch, until a charger is free).
+    if (f.chargeAfterJob) {
+      const chosen = typeof f.chargeAfterJob === 'string' && chargerOpen(s, f, f.chargeAfterJob) ? f.chargeAfterJob : null;
+      const c = chosen ?? f.chargerId ?? freeCharger(ctx);
+      if (c && sendToCharger(ctx, f, c, 100)) {
+        f.chargeAfterJob = false;
+        continue;
+      }
+    }
     // a driver whose shift is over just parks it for the next crew
     const onShift = canWork(s, f);
     // Low battery: head for a charger (or wait for one to free up).
@@ -961,6 +973,12 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
 function atCharger(ctx: SimContext, f: Forklift): boolean {
   const c = f.chargerId ? ctx.L.chargers.find((k) => k.id === f.chargerId) : undefined;
   return !!c && Math.hypot(f.x - c.x, f.z - c.z) < 1.8;
+}
+
+/** The charger is open to this forklift: nobody on it, or its own reservation. */
+function chargerOpen(s: GameState, f: Forklift, chargerId: string): boolean {
+  const st = s.chargers[chargerId];
+  return !!st && (!st.forkliftId || st.forkliftId === f.id);
 }
 
 export function freeCharger(ctx: SimContext): string | null {

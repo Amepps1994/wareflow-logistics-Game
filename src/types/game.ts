@@ -219,6 +219,8 @@ export interface Truck {
   waitCause: DelayCause | null;
   /** Tutorial focus truck: autopilot must not touch it. */
   tutorial: boolean;
+  /** The player was told that this truck, under their orders and short of stock, has missed its departure. */
+  missedDepartureNoticed?: boolean;
 }
 
 export type ForkliftStatus =
@@ -346,6 +348,8 @@ export interface Forklift {
   manual: boolean;
   /** Where it is parked (park spot index or charger id), if anywhere. */
   parkedAt: string | null;
+  /** A charge the player ordered while it was carrying: it goes once the pallet is down, to the charger named here or (true) to any free one. */
+  chargeAfterJob: string | boolean;
   /** Distance it advanced off its lane node into the parking/charger spot. */
   parked: number;
   /** Sim time it became idle (for parking). */
@@ -444,10 +448,11 @@ export type Priority = 'standard' | 'express' | 'rush';
 
 /**
  * Why a shipment's truck lost time (see delaySystem): late on the road, at the
- * gate, waiting for a dock, held up in yard traffic, or at the door waiting for
- * a forklift, for its picks, for stock, for rack space or for a dock repair.
+ * gate, waiting for a dock (none free) or for a dock assignment (one stands
+ * free), held up in yard traffic, or at the door waiting for a forklift, for
+ * its picks, for stock, for rack space or for a dock repair.
  */
-export type DelayCause = 'road' | 'gate' | 'dock' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault';
+export type DelayCause = 'road' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault';
 
 export interface ShipmentLine {
   sku: string;

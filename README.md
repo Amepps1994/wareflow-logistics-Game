@@ -296,8 +296,9 @@ the tab.
 ### Why shipments are late
 
 Every minute a truck or an order waits is booked to a cause: waiting for a
-dock, for forklifts, for picks, for stock, racks full, the gate queue, yard
-traffic, dock faults or traffic on the public road. **Where time went**
+dock (none free) or for a dock assignment (one stands free), for forklifts, for
+picks, for stock, racks full, the gate queue, yard traffic, dock faults or
+traffic on the public road. **Where time went**
 (Performance tab) shows today's split, how many late shipments each cause
 made, and the upgrade or staff change that would help most; a truck's panel
 lists the time it lost, and a late notice says what held it up.

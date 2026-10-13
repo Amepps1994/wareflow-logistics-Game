@@ -1,7 +1,7 @@
 import type { GameState, SimEffect } from '../../types/game';
 import type { SiteLayout } from '../layout/siteLayout';
 import { getLayout } from '../layout/siteLayout';
-import { FORKLIFT, STORAGE } from '../config/balance';
+import { FORKLIFT, STORAGE, TRUCK } from '../config/balance';
 import { clamp } from '../../utils/math';
 
 /** Simulation variables derived from upgrades and live conditions. */
@@ -58,7 +58,9 @@ export function computeModifiers(s: GameState, L: SiteLayout): Modifiers {
     smart: (u.opsSoftware ?? 0) > 0,
     utilization: clamp(utilization, 0, 1),
     congestion,
-    autopilotDelay: (u.opsSoftware ?? 0) > 0 ? 3.5 : 11,
+    // The basic autopilot must act before a checked-in truck gives up on the gate and drives to staging
+    // (TRUCK.gateDecisionWindow), or every truck detours; its passes run every half second, hence the margin.
+    autopilotDelay: (u.opsSoftware ?? 0) > 0 ? 3.5 : TRUCK.gateDecisionWindow - 2,
   };
 }
 

@@ -99,14 +99,16 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     task.to = { kind: 'slot', slotId };
     task.manual = true;
     if (f.carried) {
+      dropLocks(c, f);
       f.steps = compileDropSteps(c, f, task);
       f.stepIndex = 0;
       f.stepProgress = 0;
     } else {
-      // not picked yet: keep the pick part, then head for the new destination
+      // not picked yet: keep the pick part (lifting off and lowering to travel height included), then head for the new destination
       const pickIdx = f.steps.findIndex((x) => x.op === 'pick');
       if (pickIdx >= 0 && f.stepIndex <= pickIdx) {
-        f.steps = f.steps.slice(0, pickIdx + 1).concat([{ op: 'hold', until: s.time }]);
+        const lowered = f.steps.findIndex((x, i) => i > pickIdx && x.op === 'fork' && x.height === FORKLIFT.travelForkHeight);
+        f.steps = f.steps.slice(0, (lowered >= 0 ? lowered : pickIdx) + 1).concat([{ op: 'hold', until: s.time }]);
       }
     }
     c.fx.push({ type: 'sound', id: 'click' });
@@ -129,6 +131,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
       task.destSlot = null;
       task.to = { kind: 'truck', truckId: t.id };
       task.truckId = t.id;
+      dropLocks(c, f);
       f.steps = compileDropSteps(c, f, task);
       f.stepIndex = 0;
       f.stepProgress = 0;
@@ -166,11 +169,23 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     if (f.brokenUntil > s.time) return fail(`${f.id} is broken down.`);
     if (f.chargerId && f.steps.some((x) => x.op === 'charge')) return ok(`${f.id} is already charging.`);
     if (!crewed(s, f)) return fail(`${f.id} has no operator aboard. Crew it in the Staff tab.`);
-    if (f.carried) return fail(`${f.id} is carrying a pallet; it will charge after this job.`);
-    const cid = chargerId ?? freeCharger(c);
+    // the chosen charger is checked before anything is interrupted: a refused order changes nothing
+    if (chargerId) {
+      const st = s.chargers[chargerId];
+      if (!st) return fail('Unknown charger.');
+      if (st.forkliftId && st.forkliftId !== f.id) return fail(`${chargerId} is in use by ${st.forkliftId}.`);
+    }
+    if (f.carried) {
+      // it goes once the pallet is down (idleBehaviour), to the charger chosen here or any free one, and dispatch gives it nothing else first
+      f.chargeAfterJob = chargerId ?? true;
+      return ok(`${f.id} will charge${chargerId ? ` at ${chargerId}` : ''} after it sets down ${f.carried}.`);
+    }
+    // its own reserved charger counts as free (a forklift plugged in after a charge can be topped up)
+    const cid = chargerId ?? f.chargerId ?? freeCharger(c);
     if (!cid) return fail('All chargers are busy.');
     if (!interrupt(c, f)) return fail(`${f.id} is busy.`);
     if (!sendToCharger(c, f, cid, 100)) return fail('That charger is busy.');
+    f.chargeAfterJob = false;
     f.manual = false;
     return ok(`${f.id} → charger ${cid}`);
   }
@@ -184,6 +199,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     interrupt(c, f);
     f.manual = false;
     f.chargeTarget = 0;
+    f.chargeAfterJob = false;
     f.idleSince = s.time;
     return ok(`${f.id} is available for work.`);
   }

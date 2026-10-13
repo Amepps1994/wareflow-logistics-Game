@@ -257,6 +257,7 @@ export function forkliftActivity(s: GameState, f: Forklift, L?: SiteLayout): str
   if (!f.taskId) {
     if (f.chargerId) return `Parked at charger ${f.chargerId}`;
     if (f.steps.some((x) => x.op === 'charge')) return 'Heading to a charger';
+    if (f.chargeAfterJob) return 'Waiting for a free charger';
     if (f.steps.length) return 'Repositioning';
     return f.manual ? 'Holding position' : 'Waiting for work';
   }

@@ -79,6 +79,8 @@ export const DOCKED_AGING = { perMinute: 0.5, max: 20 };
 
 export function forkliftAvailable(s: GameState, f: Forklift): boolean {
   if (f.brokenUntil > s.time || f.taskId || f.manual) return false;
+  // a charge the player ordered comes before the next job
+  if (f.chargeAfterJob) return false;
   // nobody aboard (or the driver's shift is over): it takes no new work
   if (!canWork(s, f)) return false;
   if (f.battery <= FORKLIFT.criticalBattery) return false;
@@ -743,6 +745,11 @@ export function compileDropSteps(ctx: SimContext, f: Forklift, task: Task): Fork
   const to = workPointTo(ctx, task);
   if (!to) return [{ op: 'finish' }];
   const steps = setOff(ctx, f, to.node, held);
+  // a pallet still up at beam height (re-planned mid-pick) comes down to travel height before the first drive
+  if (f.fork > FORKLIFT.travelForkHeight + 0.05) {
+    const k = steps.findIndex((x) => x.op === 'drive');
+    steps.splice(k < 0 ? steps.length : k, 0, { op: 'fork', height: FORKLIFT.travelForkHeight });
+  }
   steps.push(...workSteps(to, 'drop'));
   steps.push(...exitZoneSteps(ctx, f, to.node, held));
   steps.push({ op: 'finish' });

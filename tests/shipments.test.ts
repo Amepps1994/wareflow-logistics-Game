@@ -4,6 +4,7 @@ import { harness, quiet } from './harness';
 import { scheduleOutbound } from '../src/game/systems/scheduleSystem';
 import { deliverOutbound } from '../src/game/systems/shipmentSystem';
 import { onTimeRate } from '../src/game/systems/metricsSystem';
+import { ECONOMY, REPUTATION } from '../src/game/config/balance';
 
 test('an outbound order reserves stored pallets and creates pick jobs', () => {
   const h = harness();
@@ -54,6 +55,30 @@ test('a late delivery is penalised and hurts reputation', () => {
   assert.ok(sh.penaltyCharged > 0);
   assert.ok(h.s.reputation < rep);
   assert.ok(onTimeRate(h.s) < rate);
+});
+
+test('a delivery that leaves short is paid pro rata but is not an on-time one for the record or the client', () => {
+  const h = harness();
+  quiet(h.s);
+  const sh = h.s.shipments['SHP-78437']!; // a client's order, in transit
+  const c = h.s.contracts.active[sh.contractId!]!;
+  sh.totalPallets = 4;
+  sh.loaded = 1;
+  sh.deadline = h.s.time + 600;
+  const rep = h.s.reputation;
+  const late = h.s.metrics.lateToday;
+  const record = c.record.length;
+  deliverOutbound(h.ctx(), sh);
+  assert.equal(sh.late, false, 'not late');
+  assert.equal(sh.revenueEarned, Math.round(sh.revenue * 0.25 * (1 + ECONOMY.onTimeBonusShare)));
+  assert.equal(h.s.metrics.onTimeWindow.at(-1), false, 'not on time and in full');
+  assert.equal(c.record.length, record + 1);
+  assert.equal(c.record.at(-1), false, 'the client does not count it as served');
+  assert.equal(h.s.metrics.lateToday, late, 'but it was not late');
+  assert.ok(Math.abs(h.s.reputation - (rep + REPUTATION.onTime + REPUTATION.partial * 0.75)) < 1e-9, 'reputation: on time, less the missing share');
+  const notice = h.s.notifications.find((n) => n.title.startsWith(`${sh.id} delivered`))!;
+  assert.equal(notice.severity, 'warning');
+  assert.match(notice.body, /1\/4 pallets/);
 });
 
 test('a picked order moves through loading to in transit and delivered', () => {

@@ -1,8 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { harness, quiet } from './harness';
+import { fillRacks, harness, quiet } from './harness';
 import { triggerEvent } from '../src/game/systems/eventSystem';
 import { CREDIT_LIMIT } from '../src/game/config/balance';
+import { createPallet } from '../src/game/entities/factories';
+import { isDockedStatus, slotFree } from '../src/game/simulation/helpers';
+import { truckAtRest } from '../src/game/systems/truckSystem';
+import { scheduleInbound } from '../src/game/systems/scheduleSystem';
 
 test('docking an inbound truck creates one unload job per pallet', () => {
   const h = harness({ tutorial: true });
@@ -113,4 +117,76 @@ test('a truck pulling out keeps its dock until it is clear of the door, so the n
   );
   assert.ok(t.pts.every((p) => p.x > -38 + 12 || p.z > 13), 'clear of the door when released');
   assert.ok(h.run(10, () => next.status === 'movingToDock' || next.status === 'docking'), 'then the queued truck goes in');
+});
+
+test('with a free door, a checked-in truck is sent straight to it instead of detouring through staging', () => {
+  const h = harness();
+  quiet(h.s);
+  const t = h.s.trucks['TRK-2481']!;
+  const seen = new Set<string>();
+  assert.ok(
+    h.run(240, () => {
+      seen.add(t.status);
+      return isDockedStatus(t);
+    }),
+    `docked (${t.status})`,
+  );
+  assert.ok(!seen.has('queued'), `went ${[...seen].join(' → ')}`);
+  const sh = h.s.shipments[t.shipmentId]!;
+  assert.equal(sh.delays.dock ?? 0, 0, 'no dock shortage was booked while doors stood free');
+});
+
+test('with the racks and staging full, a free door goes to a waiting outbound truck before another inbound one', () => {
+  const h = harness();
+  quiet(h.s);
+  h.cmd.setAutopilot(false);
+  const inb = h.s.trucks['TRK-2481']!;
+  const out = h.s.trucks['TRK-2489']!; // outbound, waiting in staging from the start
+  assert.ok(h.run(120, () => truckAtRest(inb) === 'stall' || truckAtRest(inb) === 'gate'), `inbound waiting (${inb.status})`);
+  fillRacks(h);
+  const L = h.L();
+  for (const d of L.docks) {
+    for (const sid of d.stageSlots) {
+      if (!slotFree(h.s, sid)) continue;
+      h.s.slots[sid]!.palletId = createPallet(h.s, 'BX-M', { kind: 'slot', slotId: sid }).id;
+    }
+  }
+  // first come first served would give the inbound truck the next door
+  inb.waitStartAt = 0;
+  out.waitStartAt = h.s.time;
+  h.cmd.setAutopilot(true);
+  h.run(5);
+  assert.equal(inb.assignedDock, null, 'held back while nothing could be put away and an outbound truck waits');
+  assert.ok(h.run(10, () => !!out.assignedDock), 'the outbound truck gets the door');
+  assert.equal(inb.assignedDock, null);
+});
+
+test('an inbound truck whose cargo goes to the cold room is not held back from a door while only the general racks are full', () => {
+  const h = harness();
+  quiet(h.s);
+  h.cmd.setAutopilot(false);
+  h.s.progress.level = 3;
+  assert.ok(h.cmd.purchaseUpgrade('coldRoom').ok);
+  h.cmd.holdTruck('TRK-2481', true); // the general-goods delivery stays out of the way
+  const id = scheduleInbound(h.ctx(), { sku: 'PEA-F', pallets: 4, etaMinutes: 1 })!;
+  const sh = h.s.shipments[id]!;
+  const inb = () => h.s.trucks[sh.truckId!]!;
+  const out = h.s.trucks['TRK-2489']!; // outbound, waiting in staging from the start
+  assert.ok(h.run(300, () => truckAtRest(inb()) === 'stall' || truckAtRest(inb()) === 'gate'), `frozen goods waiting (${inb().status})`);
+  fillRacks(h);
+  const L = h.L();
+  for (const d of L.docks) {
+    for (const sid of d.stageSlots) {
+      if (!slotFree(h.s, sid)) continue;
+      h.s.slots[sid]!.palletId = createPallet(h.s, 'BX-M', { kind: 'slot', slotId: sid }).id;
+    }
+  }
+  // one door to be had, and the inbound truck has waited longest
+  const open = Object.values(h.s.docks).filter((d) => !d.truckId && d.status === 'available');
+  for (const d of open.slice(1)) d.status = 'offline';
+  inb().waitStartAt = 0;
+  out.waitStartAt = h.s.time;
+  h.cmd.setAutopilot(true);
+  assert.ok(h.run(10, () => !!inb().assignedDock), `the cold room has room for it, so the door is its (${inb().status})`);
+  assert.equal(out.assignedDock, null, 'the outbound truck waits its turn');
 });

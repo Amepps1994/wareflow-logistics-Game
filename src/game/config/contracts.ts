@@ -67,6 +67,8 @@ export const STANDARD = {
   /** Express orders get this share of the window, and pay this much more. */
   expressWindow: 0.75,
   expressPay: 1.35,
+  /** Rush orders (decision cards) get this share of their allowance. */
+  rushWindow: 0.65,
   rateIn: 48,
   rateOut: 72,
 };

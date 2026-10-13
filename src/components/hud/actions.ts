@@ -241,11 +241,13 @@ export function truckActions(s: GameState, t: Truck): Action[] {
     let label = 'Depart site';
     let hint = 'Leave through the exit gate';
     let danger = false;
-    if (docked && t.direction === 'outbound' && sh && sh.loaded < sh.totalPallets) {
+    // an outbound truck with pallets aboard is dispatched with them wherever it stands; only an empty one is turned away
+    if (t.direction === 'outbound' && sh && sh.status !== 'delivered' && (docked || sh.loaded > 0) && sh.loaded < sh.totalPallets) {
       label = `Dispatch part-loaded (${sh.loaded}/${sh.totalPallets})`;
       hint = 'Revenue is pro-rated';
       danger = true;
-    } else if (docked && t.direction === 'inbound' && t.cargo.length) {
+    } else if (t.direction === 'inbound' && t.cargo.length && (docked || (sh && sh.status !== 'delivered' && sh.picked > 0))) {
+      // at its door, or part-unloaded and moved to staging since: what came off is received, the rest goes back
       label = 'Send away unfinished';
       hint = `${t.cargo.length} pallets go back to the supplier`;
       danger = true;
@@ -295,7 +297,7 @@ export function forkliftActions(s: GameState, f: Forklift): Action[] {
       run: () => runCommand('forkliftCharge', f.id),
     });
   }
-  if (f.manual || charging || f.steps.some((x) => x.op === 'hold')) {
+  if (f.manual || charging || f.chargeAfterJob || f.steps.some((x) => x.op === 'hold')) {
     out.push({
       id: 'resume',
       label: 'Resume automatic work',
@@ -497,7 +499,9 @@ function forkliftOrders(s: GameState, L: SiteLayout, f: Forklift, target: PickTa
       }
     }
   } else if (ref?.kind === 'charger') {
-    out.push({ id: 'charge', label: `Charge at ${ref.id}`, icon: 'charge', primary: true, run: () => runCommand('forkliftCharge', f.id, ref.id) });
+    const occupant = s.chargers[ref.id]?.forkliftId;
+    const busy = !!occupant && occupant !== f.id;
+    out.push({ id: 'charge', label: `Charge at ${ref.id}`, hint: busy ? `In use by ${occupant}` : undefined, icon: 'charge', primary: true, disabled: busy, run: () => runCommand('forkliftCharge', f.id, ref.id) });
   } else if (target.surface === 'floor' && target.point) {
     const { x, z } = target.point;
     out.push({ id: 'move', label: 'Drive here', icon: 'move', primary: true, run: () => runCommand('forkliftMoveTo', f.id, x, z) });

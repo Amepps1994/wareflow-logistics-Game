@@ -17,7 +17,7 @@ import { adjustReputation, notify, spend } from '../simulation/helpers';
 import { chance, rand, randInt, weightedPick } from '../simulation/rng';
 import { clamp } from '../../utils/math';
 import { gameMinutes, simSecondsFromGameMinutes } from '../../utils/format';
-import { canWork } from './staffSystem';
+import { wanted } from './staffSystem';
 
 const minutes = simSecondsFromGameMinutes;
 
@@ -407,11 +407,11 @@ export interface Workload {
   capacityPerHour: number;
 }
 
-/** Forklifts that can work (crewed now, or every forklift when every one is crewed). */
+/** Forklifts crewed in the rush hours: the thinner of the day and evening rosters (every forklift when every one is crewed). */
 function workingFleet(s: GameState): number {
-  const all = Object.values(s.forklifts);
-  if (s.staffing.roster.autoCrew) return all.length;
-  return Math.max(1, all.filter((f) => canWork(s, f)).length);
+  const all = Object.keys(s.forklifts).length;
+  if (s.staffing.roster.autoCrew) return all;
+  return Math.max(1, Math.min(all, wanted(s, 'day', 'operator'), wanted(s, 'evening', 'operator')));
 }
 
 /** How busy the site's contracts keep it (plus `extra` terms being considered). */

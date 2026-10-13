@@ -149,10 +149,16 @@ function releaseLeftovers(ctx: SimContext, sh: Shipment): void {
 // Completion
 // ---------------------------------------------------------------------------
 
+/**
+ * Book a finished shipment. The on-time record and the client's service level count it
+ * only when it was on time AND in full; reputation and XP follow the time, with the
+ * partial penalty for whatever was missing.
+ */
 function recordOutcome(ctx: SimContext, sh: Shipment, onTime: boolean, fraction: number): void {
   const { s } = ctx;
   const m = s.metrics;
-  m.onTimeWindow.push(onTime);
+  const inFull = fraction >= 0.999;
+  m.onTimeWindow.push(onTime && inFull);
   if (m.onTimeWindow.length > ON_TIME_WINDOW) m.onTimeWindow.shift();
   m.completedToday++;
   if (!onTime) {
@@ -164,10 +170,10 @@ function recordOutcome(ctx: SimContext, sh: Shipment, onTime: boolean, fraction:
     }
   }
   adjustReputation(s, onTime ? REPUTATION.onTime : REPUTATION.late);
-  if (fraction < 0.999) adjustReputation(s, REPUTATION.partial * (1 - fraction));
+  if (!inFull) adjustReputation(s, REPUTATION.partial * (1 - fraction));
   s.progress.xp += Math.round(sh.totalPallets * fraction * (onTime ? XP_PER_PALLET.onTime : XP_PER_PALLET.late) * (sh.priority === 'rush' ? XP_PER_PALLET.rushMult : 1));
   s.progress.shipmentsCompleted++;
-  recordContractOutcome(ctx, sh, onTime);
+  recordContractOutcome(ctx, sh, onTime && inFull);
 }
 
 /** The delay that cost a late shipment the most time, when it is worth naming in a notice (DELAY_NOTICE_MIN); null otherwise. */
@@ -249,12 +255,13 @@ export function deliverOutbound(ctx: SimContext, sh: Shipment): void {
   }
   recordOutcome(ctx, sh, onTime, fraction);
   const lateBy = Math.round(gameMinutes(s.time - sh.deadline));
+  const short = fraction < 0.999;
   notify(
     ctx,
-    onTime ? 'success' : 'warning',
+    onTime && !short ? 'success' : 'warning',
     `${sh.id} delivered to ${sh.destination}`,
     onTime
-      ? `${sh.loaded}/${sh.totalPallets} pallets on time. +$${sh.revenueEarned.toLocaleString('en-US')}`
+      ? `${sh.loaded}/${sh.totalPallets} pallets on time${short ? ', short of the order' : ''}. +$${sh.revenueEarned.toLocaleString('en-US')}`
       : `${lateBy} min late${lateReason(sh)}. Penalty $${sh.penaltyCharged.toLocaleString('en-US')}.`,
     { kind: 'shipment', id: sh.id },
     true,

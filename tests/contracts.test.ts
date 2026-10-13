@@ -205,6 +205,22 @@ test('the workload estimate grows with the contracts and eases with another fork
   assert.ok(workload(h.s).forklifts < base.forklifts);
 });
 
+test('with crews set by hand, the rush-hour workload follows the day and evening rosters, not who is aboard now', () => {
+  const h = harness();
+  quiet(h.s);
+  const auto = workload(h.s).forklifts;
+  assert.ok(h.cmd.setAutoCrew(false).ok);
+  assert.equal(workload(h.s).forklifts, auto, 'the same crews, the same estimate');
+  // a driver off the forklift right now (a handover, a thin night) changes nothing
+  for (const f of Object.values(h.s.forklifts)) if (f.driverId) h.s.staff[f.driverId]!.status = 'offsite';
+  assert.equal(workload(h.s).forklifts, auto);
+  assert.ok(h.cmd.setStaffCount('night', 'operator', 1).ok);
+  assert.equal(workload(h.s).forklifts, auto);
+  // a thinner evening crew does: the rush hours are day and evening work
+  assert.ok(h.cmd.setStaffCount('evening', 'operator', 1).ok);
+  assert.ok(workload(h.s).forklifts > auto);
+});
+
 test('a version 5 save gets its site’s opening clients; contracts and offers survive a save', () => {
   const h = harness();
   h.run(30);

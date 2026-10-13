@@ -426,7 +426,10 @@ function normalise(state: GameState): GameState {
   out.staffing.roster = over(fresh.staffing.roster, out.staffing.roster);
   out.staffing.roster.counts = over(fresh.staffing.roster.counts, out.staffing.roster.counts);
   out.staff = entities(state.staff);
-  for (const f of Object.values(out.forklifts)) f.driverId ??= null;
+  for (const f of Object.values(out.forklifts)) {
+    f.driverId ??= null;
+    f.chargeAfterJob ??= false;
+  }
   dropStaleReferences(out);
   // a decision saved before its paid option carried a price: read it off the label ("Repair now · $800")
   for (const ev of out.events) for (const o of ev.options) if (o.cost === undefined) {

@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { triggerEvent } from '../src/game/systems/eventSystem';
-import { CREDIT_LIMIT, ECONOMY, EVENTS, TICK } from '../src/game/config/balance';
+import { scheduleInbound } from '../src/game/systems/scheduleSystem';
+import { CREDIT_LIMIT, ECONOMY, EVENTS, SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
 
 test('forklift breakdown: repairing costs money and returns it to service', () => {
   const h = harness();
@@ -85,6 +86,34 @@ test('accepting a rush order books a rush shipment', () => {
   const rush = Object.values(h.s.shipments).filter((sh) => sh.priority === 'rush');
   assert.equal(rush.length, 1);
   assert.ok(rush[0]!.revenue > 0);
+  // the card promises the window the booking really gets
+  const minutes = Number(ev.message.match(/leave within (\d+) min/)![1]);
+  assert.equal((rush[0]!.deadline - rush[0]!.eta - rush[0]!.transitTime) / SIM_SECONDS_PER_GAME_MINUTE, minutes);
+});
+
+test('traffic delays and early arrivals move the shipment’s ETA with the truck’s', () => {
+  const h = harness();
+  quiet(h.s);
+  const id = scheduleInbound(h.ctx(), { etaMinutes: 30 })!;
+  const sh = h.s.shipments[id]!;
+  const t = h.s.trucks[sh.truckId!]!;
+  const booked = t.eta;
+  assert.equal(sh.eta, booked);
+  const ev = triggerEvent(h.ctx(), 'trafficDelay')!;
+  assert.equal(ev.data.truckId, t.id, 'the only truck on the road');
+  assert.ok(t.eta > booked, 'delayed');
+  assert.equal(sh.eta, t.eta, 'tracking shows the new arrival');
+  h.cmd.resolveEvent(ev.id, 'expedite');
+  assert.equal(sh.eta, t.eta, 'and the rerouted one');
+  // a delayed truck is never early; a second booking is the only one still on schedule
+  const id2 = scheduleInbound(h.ctx(), { etaMinutes: 30 })!;
+  const sh2 = h.s.shipments[id2]!;
+  const t2 = h.s.trucks[sh2.truckId!]!;
+  const early = triggerEvent(h.ctx(), 'earlyArrival')!;
+  assert.equal(early.data.truckId, t2.id);
+  h.cmd.resolveEvent(early.id, 'accept');
+  assert.equal(t2.spawnAt, h.s.time);
+  assert.equal(sh2.eta, t2.eta, 'and the early one');
 });
 
 test('a damaged pallet can be repacked', () => {

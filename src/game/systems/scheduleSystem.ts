@@ -292,7 +292,8 @@ export function scheduleOutbound(ctx: SimContext, opts: OutboundOpts = {}): stri
   const dest = pick(s, listed.length ? listed : DESTINATIONS.filter(notHere));
   const priority: Priority = opts.priority ?? (chance(s, b.expressShare) ? 'express' : 'standard');
   const prioMult = priority === 'rush' ? ECONOMY.rushMult : priority === 'express' ? ECONOMY.expressMult : 1;
-  const allowance = (opts.allowanceMinutes ?? b.loadWindow) * (priority === 'express' ? STANDARD.expressWindow : priority === 'rush' ? 0.65 : 1);
+  // an explicit allowance (a rush card) is the real window; a booking's own window is scaled by priority
+  const allowance = opts.allowanceMinutes ?? b.loadWindow * (priority === 'express' ? STANDARD.expressWindow : priority === 'rush' ? STANDARD.rushWindow : 1);
   const eta = s.time + simSecondsFromGameMinutes(opts.etaMinutes ?? randInt(s, 24, 38));
   const transit = simSecondsFromGameMinutes(dest.transit);
   const deadline = eta + simSecondsFromGameMinutes(allowance) + transit;

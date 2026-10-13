@@ -3,8 +3,9 @@
  * decision. Only one decision is open at a time; each has a default that is
  * applied if the player lets the timer run out.
  */
-import type { EventKind, EventOption, GameEvent, GameState } from '../../types/game';
+import type { EventKind, EventOption, GameEvent, GameState, Truck } from '../../types/game';
 import { DOCK_REPAIR, EVENTS, ECONOMY, REPUTATION } from '../config/balance';
+import { STANDARD } from '../config/contracts';
 import { createTask, nextEventId } from '../entities/factories';
 import { product } from '../../data/products';
 import type { SimContext } from '../simulation/context';
@@ -15,6 +16,15 @@ import { bookingForSku, scheduleOutbound } from './scheduleSystem';
 import { dropLocks, leaveCharger } from './taskSystem';
 
 const opt = (id: string, label: string, tone: EventOption['tone'], hint: string, cost?: number): EventOption => ({ id, label, tone, hint, ...(cost ? { cost } : {}) });
+
+/** Game minutes a rush order's truck may take to leave after it arrives (the card and the booking use the same figure). */
+const RUSH_MINUTES = Math.round(50 * STANDARD.rushWindow);
+
+/** The shipment's booked arrival follows its truck's, so tracking and the truck panel agree. */
+function syncEta(s: GameState, t: Truck): void {
+  const sh = s.shipments[t.shipmentId];
+  if (sh) sh.eta = t.eta;
+}
 
 export function eventSystem(ctx: SimContext): void {
   const { s } = ctx;
@@ -122,13 +132,13 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
       if (!skus.length) return null;
       const sku = pick(s, skus);
       const pallets = Math.min(randInt(s, 2, 4), (inv[sku]!.pallets - inv[sku]!.reserved));
-      const minutes = 50;
+      const minutes = RUSH_MINUTES;
       const client = bookingForSku(s, sku).client;
       const ev = base(
         s,
         kind,
         'Rush order',
-        `${client ? `${client} asks for a priority shipment` : 'Priority shipment requested'}: ${pallets} pallets of ${product(sku).name}. Truck arrives in about 8 min; deliver within ${minutes} min of pickup for a ${Math.round((ECONOMY.rushMult - 1) * 100)}% premium.`,
+        `${client ? `${client} asks for a priority shipment` : 'Priority shipment requested'}: ${pallets} pallets of ${product(sku).name}. The truck arrives in about 8 min and must leave within ${minutes} min of arriving, for a ${Math.round((ECONOMY.rushMult - 1) * 100)}% premium.`,
         'info',
         [opt('accept', 'Accept', 'primary', 'Premium revenue, tight deadline'), opt('decline', 'Decline', 'neutral', 'Small reputation loss')],
         'decline',
@@ -144,6 +154,9 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
       f.brokenUntil = s.time + seconds;
       // a charger it was heading for is free again (it is sent back once repaired)
       if (f.chargerId) leaveCharger(s, f);
+      f.chargeAfterJob = false;
+      // a parking trip cut short: it parks again once repaired (one already standing in its bay keeps it)
+      if (f.steps.length) f.parkedAt = null;
       // put its current job back in the queue
       if (f.taskId) {
         const task = s.tasks[f.taskId];
@@ -184,6 +197,7 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
       t.delayMinutes = minutes;
       t.spawnAt += delay;
       t.eta += delay;
+      syncEta(s, t);
       t.status = 'delayed';
       const ev = base(
         s,
@@ -311,7 +325,7 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
   switch (ev.kind) {
     case 'rushOrder':
       if (optionId === 'accept' && d.sku) {
-        const id = scheduleOutbound(ctx, { priority: 'rush', sku: d.sku, pallets: d.units ?? 2, etaMinutes: 8, allowanceMinutes: d.minutes ?? 50 });
+        const id = scheduleOutbound(ctx, { priority: 'rush', sku: d.sku, pallets: d.units ?? 2, etaMinutes: 8, allowanceMinutes: d.minutes ?? RUSH_MINUTES });
         notify(ctx, 'info', 'Rush order accepted', id ? `${id} released for picking. Prioritise its truck when it arrives.` : '', id ? { kind: 'shipment', id } : null);
       } else adjustReputation(s, REPUTATION.declinedRush);
       break;
@@ -331,6 +345,7 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
         const back = simSecondsFromGameMinutes((t.delayMinutes || 0) / 2);
         t.spawnAt = Math.max(s.time, t.spawnAt - back);
         t.eta -= back;
+        syncEta(s, t);
         t.delayMinutes = Math.round(t.delayMinutes / 2);
       }
       break;
@@ -365,6 +380,7 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
         const shift = t.spawnAt - s.time;
         t.spawnAt = s.time;
         t.eta -= shift;
+        syncEta(s, t);
       }
       break;
     }
