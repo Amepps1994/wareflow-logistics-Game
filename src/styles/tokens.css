@@ -62,7 +62,7 @@
   --gutter: 16px;
   --right-w: 352px;
   --fleet-h: 214px;
-  --track-h: 132px;
+  --track-h: 162px; /* the Shipment Tracking panel's rendered height */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
 }

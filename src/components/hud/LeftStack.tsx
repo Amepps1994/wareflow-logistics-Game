@@ -138,6 +138,11 @@ function TutorialCard() {
 
 const SEV_ICON = { info: IconInfo, warning: IconTriangleAlert, critical: IconCircleAlert } as const;
 
+/** A new decision mounts at the top of the column: if the player has scrolled the column down, bring it back up so the decision shows whole. Module level, so React calls it once per card, not on every render. */
+const revealDecision = (el: HTMLElement | null) => {
+  el?.parentElement?.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
 function EventCards() {
   const events = useSim(
     (st) =>
@@ -164,7 +169,7 @@ function EventCards() {
         const options = e.options;
         const defLabel = options.find((o) => o.id === e.def)?.label ?? '';
         return (
-          <section key={e.id} className={cx(s.card, s.event, s[`ev-${e.severity}`])} aria-label={`Decision: ${e.title}`} role="alertdialog">
+          <section key={e.id} ref={revealDecision} className={cx(s.card, s.event, s[`ev-${e.severity}`])} aria-label={`Decision: ${e.title}`} role="alertdialog">
             <header className={s.cardHead}>
               <span className={s.badge}>
                 <Icon size={15} />

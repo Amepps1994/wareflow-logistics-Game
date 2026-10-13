@@ -672,6 +672,8 @@ export interface Progress {
   shipmentsCompleted: number;
   /** Career goals already met (ids from config/goals); missing in a save from before goals. */
   goals?: string[];
+  /** Goals a career from before goals had already met when it was first loaded: counted as done, never paid. */
+  goalsCarried?: string[];
 }
 
 export interface TutorialState {

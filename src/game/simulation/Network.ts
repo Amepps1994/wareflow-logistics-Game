@@ -65,7 +65,11 @@ export class Network {
     this.progress = { ...best.progress, level: Math.max(...states.map((x) => x.progress.level)) };
     for (const st of states) st.progress = this.progress;
     // a career from before goals: what it has already done counts, without a burst of rewards
-    if (!Array.isArray(this.progress.goals)) this.progress.goals = goalsMet(states, this.progress);
+    if (!Array.isArray(this.progress.goals)) {
+      this.progress.goals = goalsMet(states, this.progress);
+      // a copy: checkGoals adds to goals
+      this.progress.goalsCarried = [...this.progress.goals];
+    }
     this.spread(this.active.state);
   }
 
@@ -184,18 +188,23 @@ export class Network {
     // the guided first shift has its own steps; goals met during it pay out when it ends
     if (done.length >= GOALS.length || this.active.state.tutorial.active) return;
     const facts = goalFacts(this.states, this.progress);
-    for (const g of GOALS) {
-      if (done.includes(g.id) || !goalStatus(g, facts).done) continue;
-      done.push(g.id);
-      const s = this.active.state;
-      const ctx = makeContext(s, this.active.effects, TICK);
-      // folded into the company total on the next tick, like any change between ticks
+    const met = GOALS.filter((g) => !done.includes(g.id) && goalStatus(g, facts).done);
+    if (!met.length) return;
+    done.push(...met.map((g) => g.id));
+    // several can land in one check (a forklift bought and a client signed in the same pause): only the last notice
+    // points at what comes next, so none names a goal that is already done
+    const next = GOALS.find((x) => !done.includes(x.id));
+    const s = this.active.state;
+    const ctx = makeContext(s, this.active.effects, TICK);
+    met.forEach((g, i) => {
       s.economy.cash += g.reward;
       addLedger(ctx, 'revenue', g.reward, `Goal: ${g.title}`);
-      const next = GOALS.find((x) => !done.includes(x.id));
-      notify(ctx, 'success', `Goal complete: ${g.title}`, `${fmtMoney(g.reward, { sign: true })} to the company.${next ? ` Next: ${next.title}.` : ' Every goal is done.'}`, null, true, 'goals');
-      ctx.fx.push({ type: 'sound', id: 'success' });
-    }
+      const after = i < met.length - 1 ? '' : next ? ` Next: ${next.title}.` : ' Every goal is done.';
+      notify(ctx, 'success', `Goal complete: ${g.title}`, `${fmtMoney(g.reward, { sign: true })} to the company.${after}`, null, true, 'goals');
+    });
+    ctx.fx.push({ type: 'sound', id: 'success' });
+    // into the company total now, so switching site and acting there before the next tick cannot drop it
+    this.settle();
   }
 
   /** Effects for the UI: everything from the site on screen, alerts from the rest. */

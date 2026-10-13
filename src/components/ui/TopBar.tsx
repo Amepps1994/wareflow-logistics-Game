@@ -665,7 +665,7 @@ export function useCloseOverlaysOnOutsideClick(): void {
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
       const ui = useUiStore.getState();
-      if (ui.overlay === 'none' || ui.overlay === 'help') return;
+      if (ui.overlay === 'none' || ui.overlay === 'help' || ui.overlay === 'goals') return;
       const el = e.target as HTMLElement | null;
       if (el?.closest(`.${s.popover}, .${s.search}, .${s.siteWrap}, .${s.bellWrap}, .${s.profileWrap}`)) return;
       ui.setOverlay('none');

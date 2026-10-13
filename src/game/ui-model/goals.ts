@@ -14,6 +14,8 @@ export interface GoalRow {
   share: number;
   /** "4 / 10", "$12.4k / $30k", "92% / 95%"; empty for a yes-or-no goal. */
   progress: string;
+  /** Already met when a career from before goals first loaded: done, but its reward was never paid. */
+  carried: boolean;
 }
 
 export interface GoalsView {
@@ -25,6 +27,10 @@ export interface GoalsView {
   next: GoalRow[];
   /** Name of the chapter the first open goal is in (null once all are done). */
   chapter: string | null;
+  /** Rewards paid so far (goals carried over from a career before goals paid nothing). */
+  earned: number;
+  /** How many goals were carried over that way. */
+  carried: number;
 }
 
 function progressText(g: GoalDef, value: number, target: number): string {
@@ -37,6 +43,7 @@ function progressText(g: GoalDef, value: number, target: number): string {
 export function goalsView(states: GameState[], progress: Progress, show = 3): GoalsView {
   const facts = goalFacts(states, progress);
   const met = new Set(progress.goals ?? []);
+  const carried = new Set(progress.goalsCarried ?? []);
   const rows: GoalRow[] = GOALS.map((g) => {
     const st = goalStatus(g, facts);
     const done = met.has(g.id);
@@ -50,6 +57,7 @@ export function goalsView(states: GameState[], progress: Progress, show = 3): Go
       // whole percent keeps the card from re-rendering on every bit of XP
       share: done ? 1 : st.target > 0 ? Math.round(Math.max(0, Math.min(1, st.value / st.target)) * 100) / 100 : 0,
       progress: done ? '' : progressText(g, st.value, st.target),
+      carried: done && carried.has(g.id),
     };
   });
   const open = rows.filter((r) => !r.done);
@@ -59,5 +67,7 @@ export function goalsView(states: GameState[], progress: Progress, show = 3): Go
     rows,
     next: open.slice(0, show),
     chapter: open[0] ? GOAL_CHAPTERS[open[0].chapter] : null,
+    earned: rows.reduce((a, r) => a + (r.done && !r.carried ? r.reward : 0), 0),
+    carried: rows.filter((r) => r.carried).length,
   };
 }

@@ -114,6 +114,7 @@
   font-size: 13px;
   line-height: 1.5;
   color: var(--ink-600);
+  text-wrap: pretty;
 }
 
 .chapter h3 {

@@ -8,6 +8,10 @@ test('a guided new game starts at 1x after a game at 8x', () => {
   store.newGame({ tutorial: true });
   assert.equal(useGameStore.getState().speed, 1);
   assert.equal(useGameStore.getState().network.speed, 1);
+  // pausing and carrying on keeps the new game's pace, not the last game's
+  useGameStore.getState().togglePause();
+  useGameStore.getState().togglePause();
+  assert.equal(useGameStore.getState().speed, 1);
 });
 
 test('a new game without the guide keeps the speed the last one ran at', () => {

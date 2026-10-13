@@ -46,6 +46,26 @@ test('a goal pays its reward once, into the company cash, with a notice', () => 
   assert.ok(Math.abs(s.economy.cash - (before + 500)) < 200, `cash after a tick ${s.economy.cash}`);
 });
 
+test('goals met together pay each reward, and only the last notice names what comes next', () => {
+  const n = fresh();
+  const s = n.active.state;
+  n.checkGoals();
+  const before = s.economy.cash;
+  const sounds = () => n.active.effects.filter((e) => e.type === 'sound' && e.id === 'success').length;
+  const soundsBefore = sounds();
+  s.slotting.strategy = 'demand';
+  n.progress.shipmentsCompleted = 10;
+  n.checkGoals();
+  assert.ok(n.progress.goals!.includes('ship-10') && n.progress.goals!.includes('by-demand'));
+  assert.equal(s.economy.cash, before + 500 + 500);
+  const [last, first] = s.notifications;
+  assert.equal(first!.title, 'Goal complete: Complete 10 shipments');
+  assert.ok(!first!.body.includes('Next'), first!.body);
+  assert.equal(last!.title, 'Goal complete: Store by demand');
+  assert.match(last!.body, /Next: Sign a new client\./);
+  assert.equal(sounds() - soundsBefore, 1, 'one chime for the pair');
+});
+
 test('the network checks goals as it runs', () => {
   const n = fresh();
   n.active.state.slotting.strategy = 'demand';
@@ -77,6 +97,37 @@ test('a career from before goals keeps what it has done without a burst of rewar
   assert.ok(!n.progress.goals!.includes('sign'));
   n.checkGoals();
   assert.equal(n.active.state.economy.cash, cash, 'nothing paid for goals met before');
+  // and the goals list does not claim that money was earned
+  const v = goalsView(n.states, n.progress);
+  assert.equal(v.earned, 0);
+  assert.equal(v.carried, n.progress.goals!.length);
+  assert.ok(v.rows.filter((r) => r.done).every((r) => r.carried), 'each carried row says it paid nothing');
+  n.active.state.slotting.strategy = 'nearest';
+  n.progress.shipmentsCompleted = 40;
+  n.active.state.upgrades = { ...n.active.state.upgrades, buyForklift: 1 };
+  n.checkGoals();
+  assert.ok(n.progress.goals!.includes('upgrade'));
+  assert.equal(goalsView(n.states, n.progress).earned, GOAL_BY_ID['upgrade']!.reward, 'a goal met after loading counts as earned');
+  assert.ok(!n.progress.goalsCarried!.includes('upgrade'));
+  assert.equal(goalsView(n.states, n.progress).rows.find((r) => r.id === 'upgrade')!.carried, false, 'a goal paid after loading shows its reward');
+});
+
+test('a reward reaches every site at once, so a site switch before the next tick keeps it', () => {
+  const n = fresh();
+  n.active.state.economy.cash = 200000;
+  n.spread(n.active.state);
+  n.progress.level = 2;
+  assert.ok(n.openSite('riverside').ok);
+  n.switchTo('southfield');
+  n.checkGoals();
+  const cash = n.active.state.economy.cash;
+  n.active.state.slotting.strategy = 'demand';
+  n.checkGoals();
+  for (const st of n.states) assert.equal(st.economy.cash, cash + 500, st.siteId);
+  // switching and acting at the other site copies its cash everywhere: the reward must already be in it
+  n.switchTo('riverside');
+  n.spread(n.active.state);
+  assert.equal(n.active.state.economy.cash, cash + 500);
 });
 
 test('goals done are kept in the save', () => {
