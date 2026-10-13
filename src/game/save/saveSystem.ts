@@ -53,7 +53,7 @@ export interface UiSettings {
   autoUpdate: boolean;
 }
 
-export type GraphicsQuality = 'high' | 'balanced' | 'low';
+export type GraphicsQuality = 'ultra' | 'high' | 'balanced' | 'low';
 
 export const DEFAULT_SETTINGS: UiSettings = {
   labels: 'smart',

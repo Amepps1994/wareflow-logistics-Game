@@ -12,16 +12,21 @@ export interface GraphicsPreset {
   maxPixelRatio: number;
   shadows: boolean;
   shadowMapSize: number;
+  /** How far the shadow filter reaches (texels): wider is softer-edged and costs a few more texture reads per pixel. */
+  shadowRadius: number;
   /** Concrete slabs and grain on the ground (a texture read for most of the screen); left plain where WebGL draws in software (drawsInSoftware). */
   groundTexture: boolean;
   /** Ground texture filtering: higher keeps the slab joints sharp towards the horizon. */
   anisotropy: number;
+  /** Strength of the sky's reflections on paint, metal and sealed floors (0: none, and no environment lookup per pixel). */
+  environment: number;
 }
 
 export const GRAPHICS: Record<GraphicsQuality, GraphicsPreset> = {
-  high: { maxPixelRatio: 2, shadows: true, shadowMapSize: 2048, groundTexture: true, anisotropy: 8 },
-  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, groundTexture: true, anisotropy: 2 },
-  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024, groundTexture: false, anisotropy: 1 },
+  ultra: { maxPixelRatio: 3, shadows: true, shadowMapSize: 4096, shadowRadius: 5, groundTexture: true, anisotropy: 16, environment: 1 },
+  high: { maxPixelRatio: 2, shadows: true, shadowMapSize: 2048, shadowRadius: 3.5, groundTexture: true, anisotropy: 8, environment: 1 },
+  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, shadowRadius: 2, groundTexture: true, anisotropy: 2, environment: 1 },
+  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024, shadowRadius: 1, groundTexture: false, anisotropy: 1, environment: 0 },
 };
 
 export function pixelRatioFor(quality: GraphicsQuality, devicePixelRatio: number): number {

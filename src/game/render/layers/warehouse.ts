@@ -11,7 +11,7 @@ import type { GameState } from '../../../types/game';
 import { GeoBuilder, groundMaterial, mesh, meshesIn, planarUV, vertexColorMaterial } from '../geo';
 import { P } from '../palette';
 import { ContactShadows } from '../contactShadows';
-import { glowingMaterial, lightPools, litMaterial } from '../nightLights';
+import { glowingMaterial, lightPools, litMaterial, type LitMaterial } from '../nightLights';
 import {
   BUILDING,
   DOCK_XS,
@@ -57,12 +57,12 @@ export class WarehouseLayer {
   private doors: DoorParts[] = [];
   private roofCut = 0;
   private interior = new THREE.Group();
-  private doorMat: THREE.MeshLambertMaterial;
+  private doorMat: LitMaterial;
 
   constructor() {
     this.group.name = 'warehouse';
     const slats = doorSlats();
-    this.doorMat = litMaterial({ map: slats, color: '#ffffff' });
+    this.doorMat = litMaterial({ map: slats, color: '#ffffff' }, { roughness: 0.55, metalness: 0.1 });
   }
 
   /** Rebuild if the layout (docks, racks, rooms) changed. */
@@ -81,7 +81,7 @@ export class WarehouseLayer {
       o.geometry.dispose();
       // signs, plates, lights and floor numbers get their own materials per build
       const m = o.material;
-      if ((m instanceof THREE.MeshBasicMaterial || m instanceof THREE.MeshLambertMaterial) && !m.userData.shared && m !== this.roofMat && m !== this.doorMat) {
+      if ((m instanceof THREE.MeshBasicMaterial || m instanceof THREE.MeshLambertMaterial || m instanceof THREE.MeshStandardMaterial) && !m.userData.shared && m !== this.roofMat && m !== this.doorMat) {
         m.map?.dispose();
         m.dispose();
       }

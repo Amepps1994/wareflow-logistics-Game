@@ -7,12 +7,12 @@ import type { Forklift, GameState, Truck, YardTractor } from '../../../types/gam
 import { carrier } from '../../../data/carriers';
 import { TRUCK_SPECS } from '../../config/vehicles';
 import { FLOOR_Y } from '../../layout/siteLayout';
-import { vertexColorMaterial } from '../geo';
+import { vehicleMaterial } from '../geo';
 import { decalGeometry, forkliftGeometries, tractorGeometry, truckGeometries } from '../models/vehicles';
 import { carrierDecal, rectShadow, tractorBayTexture } from '../textures';
 import { TRACTOR, spotX } from '../../systems/yardSystem';
 import { lerpAngle } from '../../../utils/math';
-import { headlightBeam, litMaterial } from '../nightLights';
+import { headlightBeam, litMaterial, type LitMaterial } from '../nightLights';
 
 export const PICK_LAYER = 1;
 
@@ -21,12 +21,12 @@ const pickMat = new THREE.MeshBasicMaterial({ visible: false });
 const reverseLightMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
 const beaconOn = new THREE.MeshBasicMaterial({ color: '#ffb020' });
 const beaconOff = new THREE.MeshLambertMaterial({ color: '#c2731a' });
-const decalMats = new Map<string, THREE.MeshLambertMaterial>();
+const decalMats = new Map<string, LitMaterial>();
 
-function decalMat(name: string, accent: string): THREE.MeshLambertMaterial {
+function decalMat(name: string, accent: string): LitMaterial {
   let m = decalMats.get(name);
   if (!m) {
-    m = litMaterial({ map: carrierDecal(name, accent), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    m = litMaterial({ map: carrierDecal(name, accent), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }, { roughness: 0.5 });
     decalMats.set(name, m);
   }
   return m;
@@ -103,7 +103,7 @@ export class VehicleLayer {
     const geos = truckGeometries(t.kind, c.accent, c.cab === 'accent');
     const root = new THREE.Group();
     const body = new THREE.Group();
-    const bodyMesh = new THREE.Mesh(geos.body, vertexColorMaterial());
+    const bodyMesh = new THREE.Mesh(geos.body, vehicleMaterial());
     bodyMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
     body.add(bodyMesh);
@@ -115,7 +115,7 @@ export class VehicleLayer {
     const shadows: THREE.Mesh[] = [];
     if (geos.trailer) {
       trailer = new THREE.Group();
-      const tm = new THREE.Mesh(geos.trailer, vertexColorMaterial());
+      const tm = new THREE.Mesh(geos.trailer, vehicleMaterial());
       tm.castShadow = true;
       tm.receiveShadow = true;
       trailer.add(tm, decal);
@@ -150,10 +150,10 @@ export class VehicleLayer {
   private createForklift(f: Forklift): ForkliftView {
     const g = forkliftGeometries();
     const root = new THREE.Group();
-    const body = new THREE.Mesh(g.body, vertexColorMaterial());
+    const body = new THREE.Mesh(g.body, vehicleMaterial());
     body.castShadow = true;
     body.receiveShadow = true;
-    const carriage = new THREE.Mesh(g.carriage, vertexColorMaterial());
+    const carriage = new THREE.Mesh(g.carriage, vehicleMaterial());
     carriage.castShadow = true;
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), beaconOff);
     beacon.position.set(-0.7, 2.42, 0);
@@ -169,7 +169,7 @@ export class VehicleLayer {
 
   private createTractor(y: YardTractor): TractorView {
     const root = new THREE.Group();
-    const body = new THREE.Mesh(tractorGeometry(), vertexColorMaterial());
+    const body = new THREE.Mesh(tractorGeometry(), vehicleMaterial());
     body.castShadow = true;
     body.receiveShadow = true;
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), beaconOff);

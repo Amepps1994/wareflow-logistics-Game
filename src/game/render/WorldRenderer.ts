@@ -8,6 +8,7 @@
  * class wires them together once per frame.
  */
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { EntityRef, SimEffect } from '../../types/game';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
@@ -34,7 +35,7 @@ import { worldLabelSpecs, type LabelAnchors } from './worldLabels';
 import { FrameLimiter, FrameMeter, GRAPHICS, drawsInSoftware, pixelRatioFor } from './graphics';
 import type { GraphicsQuality } from '../save/saveSystem';
 import { daylightAt, FIXED_HOUR, type Daylight } from './daylight';
-import { setNight } from './nightLights';
+import { setMaterialTier, setNight } from './nightLights';
 import { hourOf } from '../../utils/format';
 
 export type { ContextHandler, PickResult } from './picking';
@@ -42,11 +43,44 @@ export type { ContextHandler, PickResult } from './picking';
 /** The renderer on screen (keyboard panning reaches the camera through it). */
 export const getRenderer = (): WorldRenderer | null => WorldRenderer.current;
 
+function makeRenderer(): THREE.WebGLRenderer {
+  const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+  r.outputColorSpace = THREE.SRGBColorSpace;
+  r.toneMapping = THREE.NeutralToneMapping;
+  r.toneMappingExposure = 1.0;
+  r.shadowMap.enabled = true;
+  r.shadowMap.type = THREE.PCFShadowMap;
+  return r;
+}
+
+/** What draws the WebGL: a GPU's name, or a software rasteriser's. */
+function rendererName(r: THREE.WebGLRenderer): string {
+  const gl = r.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+}
+
+/** Physically based materials on a GPU, the cheaper flat shading in software; decided before the first material is made. */
+function chooseMaterialTier(software: boolean): boolean {
+  setMaterialTier(software ? 'flat' : 'pbr');
+  return !software;
+}
+
+/** How strongly the sky's reflections show by day, and at night. */
+const ENVIRONMENT = { day: 0.5, night: 0.12 };
+
 export class WorldRenderer {
   /** The live renderer, if one is mounted. */
   static current: WorldRenderer | null = null;
-  private renderer: THREE.WebGLRenderer;
+  private renderer = makeRenderer();
+  /** No usable GPU: WebGL is drawn by the CPU, so the ground stays plain and surfaces keep the flat shading (see applyGraphics). */
+  private readonly software = drawsInSoftware(rendererName(this.renderer));
+  /** Physically based materials with the sky reflected in them (set before the layers below make their materials). */
+  private readonly pbr = chooseMaterialTier(this.software);
   private scene = new THREE.Scene();
+  /** The sky and surroundings as seen by shiny surfaces (PBR tier only). */
+  private envMap: THREE.Texture | null = null;
+  private envStrength = 0;
   readonly rig = new CameraRig();
   private sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
@@ -83,8 +117,6 @@ export class WorldRenderer {
   private dpr = 0;
   private limiter = new FrameLimiter();
   private meter = new FrameMeter();
-  /** No usable GPU: WebGL is drawn by the CPU, so the ground stays plain (see applyGraphics). */
-  private readonly software: boolean;
   // drawing stops while the window is hidden: that gap is a pause, not a slow frame
   private readonly onVisibility = () => {
     if (!document.hidden) this.meter.reset();
@@ -93,15 +125,6 @@ export class WorldRenderer {
 
   constructor(private container: HTMLElement) {
     WorldRenderer.current = this;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    const gl = this.renderer.getContext();
-    const info = gl.getExtension('WEBGL_debug_renderer_info');
-    this.software = drawsInSoftware(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? ''));
     document.addEventListener('visibilitychange', this.onVisibility);
     const canvas = this.renderer.domElement;
     canvas.className = 'wf-canvas';
@@ -130,11 +153,17 @@ export class WorldRenderer {
     this.sun = new THREE.DirectionalLight('#ffffff', 2.15);
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.03;
-    this.sun.shadow.radius = 3;
     const sc = this.sun.shadow.camera;
     sc.near = 1;
     sc.far = 420;
     this.scene.add(this.sun, this.sun.target);
+    if (this.pbr) {
+      // a soft, neutral interior as the environment: enough for the sky to show in paint and sealed floors
+      // without mirroring anything in particular (generated once, a few milliseconds on the GPU)
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    }
 
     this.scene.add(this.warehouse.group, this.vehicles.group, this.people.group, this.pallets.group, this.picks.group, this.markers.group);
     this.buildGateArms();
@@ -165,6 +194,10 @@ export class WorldRenderer {
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
     }
+    this.sun.shadow.radius = preset.shadowRadius;
+    this.envStrength = this.envMap ? preset.environment : 0;
+    this.scene.environment = this.envStrength > 0 ? this.envMap : null;
+    this.scene.environmentIntensity = this.envStrength * (ENVIRONMENT.day - (ENVIRONMENT.day - ENVIRONMENT.night) * this.light.night);
   }
 
   async init(): Promise<void> {
@@ -184,6 +217,7 @@ export class WorldRenderer {
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.input.dispose();
     this.labels.dispose();
+    this.envMap?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     if (WorldRenderer.current === this) WorldRenderer.current = null;
@@ -411,6 +445,8 @@ export class WorldRenderer {
     this.hemi.intensity = d.hemiIntensity;
     (this.scene.background as THREE.Color).copy(d.horizon);
     this.fog.color.copy(d.horizon);
+    // reflections dim with the sky after dark
+    this.scene.environmentIntensity = this.envStrength * (ENVIRONMENT.day - (ENVIRONMENT.day - ENVIRONMENT.night) * d.night);
     setNight(d.night);
   }
 

@@ -92,13 +92,14 @@ export function SettingsMenu() {
             </Field>
           </>
         ) : null}
-        <Field label="Graphics" hint="Balanced and Low draw the world at a lower resolution, Low without shadows: for integrated graphics and older laptops.">
+        <Field label="Graphics" hint="Ultra and High draw sharper, softer shadows. Balanced and Low draw the world at a lower resolution, Low without shadows or reflections: for integrated graphics and older laptops.">
           <Segmented<GraphicsQuality>
             label="Graphics quality"
             size="sm"
             value={settings.graphics}
             onChange={(graphics) => update({ graphics })}
             options={[
+              { value: 'ultra', label: 'Ultra' },
               { value: 'high', label: 'High' },
               { value: 'balanced', label: 'Balanced' },
               { value: 'low', label: 'Low' },
