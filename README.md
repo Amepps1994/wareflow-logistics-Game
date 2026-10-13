@@ -14,7 +14,7 @@ and open more sites as the network grows.
 
 ## Run it
 
-Requirements: Node.js 22 or newer (see `.nvmrc`).
+Requirements: Node.js 22.12 or newer (see `.nvmrc`; Vite 8 needs at least 20.19 or 22.12).
 
 ```bash
 npm ci             # installs the exact versions pinned in package-lock.json
