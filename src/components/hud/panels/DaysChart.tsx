@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSim, rowsEqual } from '../../../hooks/useSim';
 import { fmtMoney } from '../../../utils/format';
 import s from './DaysChart.module.css';
@@ -10,6 +10,14 @@ const BOTTOM = 18; // room for the day labels
 const LEFT = 34; // room for the axis labels
 const MAX_BAR = 16;
 const R = 4;
+const TIP_ROOM = 70; // the tooltip's height (three lines) and its gap
+
+/** True when the scrolling panel would cut the tooltip off above the chart. */
+function cutOffAbove(el: HTMLElement): boolean {
+  let sc = el.parentElement;
+  while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+  return el.getBoundingClientRect().top - (sc ? sc.getBoundingClientRect().top : 0) < TIP_ROOM;
+}
 
 /** A bar from the baseline to y, rounded only at its data end (top when positive, bottom when negative). */
 function barPath(x: number, w: number, base: number, y: number): string {
@@ -52,7 +60,30 @@ export function DaysChart() {
     rowsEqual,
   );
   const [hover, setHover] = useState<number | null>(null);
+  const [below, setBelow] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  // touch has no hover: a tap leaves the figures up, and a tap anywhere else puts them away
+  useEffect(() => {
+    if (hover === null) return;
+    const away = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setHover(null);
+    };
+    // the panel can scroll under a still pointer: choose above or below again
+    const place = () => wrap.current && setBelow(cutOffAbove(wrap.current));
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('scroll', place, true);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('scroll', place, true);
+    };
+  }, [hover]);
   if (days.length < 2) return null;
+
+  // the tooltip sits above the chart unless the scrolling panel would cut it off there
+  const show = (i: number) => {
+    if (wrap.current) setBelow(cutOffAbove(wrap.current));
+    setHover(i);
+  };
 
   const hi = niceCeil(Math.max(0, ...days.map((d) => d.net)));
   const lo = -niceCeil(Math.max(0, ...days.map((d) => -d.net)));
@@ -62,12 +93,13 @@ export function DaysChart() {
   const base = y(0);
   const slot = (W - LEFT) / days.length;
   const bw = Math.min(MAX_BAR, slot - 2);
-  const ticks = [hi, 0, lo].filter((v, i, a) => a.indexOf(v) === i && (v !== 0 || i === 1));
+  // the zero line always (also when every day is a loss); the top and bottom values only where their labels clear it
+  const ticks = [0, ...[hi, lo].filter((v) => v !== 0 && Math.abs(y(v) - base) >= 12)];
   const h = hover === null ? null : days[hover]!;
   const best = days.reduce((a, d) => (d.net > a.net ? d : a), days[0]!);
 
   return (
-    <div className={s.wrap} onPointerLeave={() => setHover(null)}>
+    <div ref={wrap} className={s.wrap} onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)} onPointerCancel={() => setHover(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} className={s.svg} role="img" aria-label={`Net result per day, days ${days[0]!.day} to ${days.at(-1)!.day}; best day ${best.day} at ${fmtMoney(best.net, { sign: true })}`}>
         {ticks.map((v) => (
           <g key={v}>
@@ -88,13 +120,16 @@ export function DaysChart() {
                 </text>
               ) : null}
               {/* the whole column answers the pointer, not just the bar */}
-              <rect x={LEFT + i * slot} y={0} width={slot} height={H - BOTTOM} className={s.hit} onPointerEnter={() => setHover(i)} onPointerDown={() => setHover(i)} />
+              <rect x={LEFT + i * slot} y={0} width={slot} height={H - BOTTOM} className={s.hit}
+                onPointerEnter={(e) => e.pointerType !== 'touch' && show(i)}
+                onPointerDown={(e) => (e.pointerType === 'touch' && hover === i ? setHover(null) : show(i))}
+              />
             </g>
           );
         })}
       </svg>
       {h ? (
-        <div className={s.tip} style={{ left: `${Math.min(80, Math.max(20, ((LEFT + (hover! + 0.5) * slot) / W) * 100))}%` }} role="status">
+        <div className={below ? `${s.tip} ${s.tipBelow}` : s.tip} style={{ left: `${Math.min(80, Math.max(20, ((LEFT + (hover! + 0.5) * slot) / W) * 100))}%` }} role="status">
           <strong>Day {h.day}</strong>
           <span>{fmtMoney(h.net, { sign: true })} net</span>
           <span>

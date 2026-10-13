@@ -97,6 +97,37 @@ test('a career from before goals keeps what it has done without a burst of rewar
   assert.ok(!n.progress.goals!.includes('sign'));
   n.checkGoals();
   assert.equal(n.active.state.economy.cash, cash, 'nothing paid for goals met before');
+  // and the goals list does not claim that money was earned
+  const v = goalsView(n.states, n.progress);
+  assert.equal(v.earned, 0);
+  assert.equal(v.carried, n.progress.goals!.length);
+  assert.ok(v.rows.filter((r) => r.done).every((r) => r.carried), 'each carried row says it paid nothing');
+  n.active.state.slotting.strategy = 'nearest';
+  n.progress.shipmentsCompleted = 40;
+  n.active.state.upgrades = { ...n.active.state.upgrades, buyForklift: 1 };
+  n.checkGoals();
+  assert.ok(n.progress.goals!.includes('upgrade'));
+  assert.equal(goalsView(n.states, n.progress).earned, GOAL_BY_ID['upgrade']!.reward, 'a goal met after loading counts as earned');
+  assert.ok(!n.progress.goalsCarried!.includes('upgrade'));
+  assert.equal(goalsView(n.states, n.progress).rows.find((r) => r.id === 'upgrade')!.carried, false, 'a goal paid after loading shows its reward');
+});
+
+test('a reward reaches every site at once, so a site switch before the next tick keeps it', () => {
+  const n = fresh();
+  n.active.state.economy.cash = 200000;
+  n.spread(n.active.state);
+  n.progress.level = 2;
+  assert.ok(n.openSite('riverside').ok);
+  n.switchTo('southfield');
+  n.checkGoals();
+  const cash = n.active.state.economy.cash;
+  n.active.state.slotting.strategy = 'demand';
+  n.checkGoals();
+  for (const st of n.states) assert.equal(st.economy.cash, cash + 500, st.siteId);
+  // switching and acting at the other site copies its cash everywhere: the reward must already be in it
+  n.switchTo('riverside');
+  n.spread(n.active.state);
+  assert.equal(n.active.state.economy.cash, cash + 500);
 });
 
 test('goals done are kept in the save', () => {

@@ -22,6 +22,8 @@
   box-shadow: var(--shadow-pop);
   pointer-events: auto;
   overflow: hidden;
+  /* keep each card whole: a full column scrolls rather than squeezing a decision until its buttons are hidden */
+  flex-shrink: 0;
   animation: cardIn 0.38s var(--ease-spring) both;
 }
 
@@ -228,6 +230,7 @@
 @media (max-width: 1023px) {
   .stack {
     top: calc(var(--topbar-h) + 176px);
+    max-height: calc(100vh - var(--topbar-h) - 176px - var(--track-h) - var(--gutter) - 24px);
   }
 }
 

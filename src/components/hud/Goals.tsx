@@ -83,7 +83,6 @@ export function GoalsOverlay() {
 function GoalsDialog({ dialogRef }: { dialogRef: RefObject<HTMLDivElement | null> }) {
   const v = useNetwork((n) => goalsView(n.states, n.progress), deepEqual);
   const close = () => useUiStore.getState().setOverlay('none');
-  const earned = v.rows.reduce((a, g) => a + (g.done ? g.reward : 0), 0);
   return (
     <div className={o.backdrop} onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div ref={dialogRef} className={cx(o.dialog, s.dialog)} role="dialog" aria-modal="true" aria-labelledby="wf-goals-title" tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && close()}>
@@ -94,7 +93,8 @@ function GoalsDialog({ dialogRef }: { dialogRef: RefObject<HTMLDivElement | null
           </button>
         </header>
         <p className={s.summary}>
-          {v.done} of {v.total} done{earned ? `, ${fmtMoney(earned)} earned` : ''}. Each pays its reward to the company the moment it is met, at any site.
+          {v.done} of {v.total} done{v.earned ? `, ${fmtMoney(v.earned)} earned` : ''}. Each pays its reward to the company the moment it is met, at any site.
+          {v.carried ? ` ${v.carried === 1 ? 'One goal was' : `${v.carried}\u00a0goals were`} already met when this career first loaded with goals, so ${v.carried === 1 ? 'it counts' : 'they count'} as done without a reward.` : ''}
         </p>
         {GOAL_CHAPTERS.map((name, chapter) => (
           <section key={name} className={s.chapter}>
@@ -117,7 +117,9 @@ function GoalsDialog({ dialogRef }: { dialogRef: RefObject<HTMLDivElement | null
                         </span>
                       ) : null}
                     </span>
-                    <span className={s.reward}>{fmtMoney(g.reward, { sign: true })}</span>
+                    <span className={s.reward} title={g.carried ? 'Met before this career had goals, so no reward was paid' : undefined}>
+                      {g.carried ? 'No reward' : fmtMoney(g.reward, { sign: true })}
+                    </span>
                   </li>
                 ))}
             </ul>
