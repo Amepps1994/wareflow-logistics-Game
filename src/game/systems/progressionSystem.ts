@@ -9,7 +9,7 @@ import { EVENTS } from '../config/balance';
 import type { GameState } from '../../types/game';
 import type { SimContext } from '../simulation/context';
 import { notify } from '../simulation/helpers';
-import { contractSkus, refreshSkus } from './contractSystem';
+import { contractSkus, refreshSkus, restartStarterFlows } from './contractSystem';
 
 /** Products the site handles: those of its active client contracts (that it can store). */
 export function activeSkusFor(s: GameState): string[] {
@@ -77,6 +77,7 @@ export function tutorialSystem(ctx: SimContext): void {
       s.settings.autopilot = true;
       // a quiet landing: the first random decision waits the normal gap instead of landing on the completion toast
       s.scheduler.nextEventAt = Math.max(s.scheduler.nextEventAt, s.time + EVENTS.minGap);
+      restartStarterFlows(ctx);
       notify(
         ctx,
         'success',

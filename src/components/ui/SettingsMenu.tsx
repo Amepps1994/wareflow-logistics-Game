@@ -136,7 +136,7 @@ export function SettingsMenu() {
         <Field label="Show FPS">
           <Toggle label="Show FPS" checked={settings.showFps} onChange={(showFps) => update({ showFps })} />
         </Field>
-        <Field label="Pause in background" hint="Pauses when you switch to another window and carries on when you come back.">
+        <Field label="Pause in background" hint="On: pauses when you switch to another window and carries on when you come back. Off: keeps running while the window can be seen (on a second monitor, say); a minimized window always stops.">
           <Toggle label="Pause in background" checked={settings.pauseInBackground} onChange={(pauseInBackground) => update({ pauseInBackground })} />
         </Field>
       </section>

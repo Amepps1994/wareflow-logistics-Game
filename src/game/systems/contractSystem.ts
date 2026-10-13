@@ -18,6 +18,7 @@ import { chance, rand, randInt, weightedPick } from '../simulation/rng';
 import { clamp } from '../../utils/math';
 import { gameMinutes, simSecondsFromGameMinutes } from '../../utils/format';
 import { wanted } from './staffSystem';
+import { contractBooking, scheduleInbound, scheduleOutbound } from './scheduleSystem';
 
 const minutes = simSecondsFromGameMinutes;
 
@@ -135,12 +136,37 @@ export function signStarters(s: GameState, siteId: SiteId): Contract[] {
       termDays: def.termDays,
     };
     const c = newContract(s, { client: st.client, category: client?.category ?? 'General', skus: st.skus, destinations: client?.destinations ?? [], terms }, true);
-    // stagger the opening flows so the first hour is not one burst
-    c.nextInAt = s.time + minutes(16 + i * 9);
-    c.nextOutAt = s.time + minutes(22 + i * 11);
+    c.nextInAt = s.time + starterStagger(i).in;
+    c.nextOutAt = s.time + starterStagger(i).out;
     out.push(c);
   });
   return out;
+}
+
+/** The opening flows are staggered so the first hour is not one burst: sim seconds until the i-th client's first booking of each kind. */
+function starterStagger(i: number): { in: number; out: number } {
+  return { in: minutes(16 + i * 9), out: minutes(22 + i * 11) };
+}
+
+/**
+ * The guided shift has ended: the opening clients' flows start, never sooner than already due. Straight after a
+ * skip the opening trucks still keep the yard busy, so the flows start as they would at a fresh site; after a
+ * finished shift the yard is empty, so each client's first delivery and first order are already on their way, a
+ * few minutes apart, and the flows follow.
+ */
+export function restartStarterFlows(ctx: SimContext): void {
+  const { s } = ctx;
+  const yardEmpty = Object.values(s.trucks).every((t) => t.status === 'leaving' || t.status === 'inTransit' || t.status === 'completed');
+  Object.values(s.contracts.active)
+    .filter((c) => c.status === 'active')
+    .forEach((c, i) => {
+      if (yardEmpty) {
+        scheduleInbound(ctx, { booking: contractBooking(c), etaMinutes: 2 + i * 6 });
+        scheduleOutbound(ctx, { booking: contractBooking(c), etaMinutes: 5 + i * 7 });
+      }
+      c.nextInAt = Math.max(c.nextInAt, s.time + starterStagger(i).in);
+      c.nextOutAt = Math.max(c.nextOutAt, s.time + starterStagger(i).out);
+    });
 }
 
 /** Bill shipments booked outside the contract flows (the opening scenario) to the client whose products they carry. */

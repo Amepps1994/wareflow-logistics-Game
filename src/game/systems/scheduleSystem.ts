@@ -99,7 +99,9 @@ export function bookingForSku(s: GameState, sku: string): Booking {
 
 export function scheduleSystem(ctx: SimContext): void {
   const { s } = ctx;
-  if (s.tutorial.active && s.tutorial.step < 3) return; // keep the opening calm while learning
+  // the guided shift is about its own trucks: with the autopilot off, client trucks would only queue and run late,
+  // so the clients' flows start when it ends (restartStarterFlows)
+  if (s.tutorial.active) return;
   const site = siteDef(s.siteId);
   // safety valve: a yard this full defers new bookings a little (they are not lost)
   const cap = 9 + (site.fixtures.docks + (s.upgrades.extraDock ?? 0)) * 3;

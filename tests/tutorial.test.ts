@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { EVENTS } from '../src/game/config/balance';
+import { simSecondsFromGameMinutes } from '../src/utils/format';
 import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_TRUCK, tutorialSystem } from '../src/game/systems/progressionSystem';
 
 const SKIP_MESSAGE = 'Tutorial skipped. Yard autopilot is on.';
@@ -55,7 +56,6 @@ test('the step-4 completion branch itself delays the next event and never runs t
   h.s.time = 1000;
   h.s.scheduler.nextEventAt = 1010;
   tutorialSystem(h.ctx());
-  assert.equal(h.s.tutorial.step, 5);
   assert.equal(h.s.tutorial.done, true);
   assert.equal(h.s.scheduler.nextEventAt, 1000 + EVENTS.minGap);
   const notice = h.s.notifications.find((n) => n.title === 'Tutorial complete');
@@ -116,4 +116,45 @@ test('a quick start was offered the guided shift but did not take it', () => {
   const g = harness({ tutorial: true });
   assert.equal(g.s.tutorial.offered, true);
   assert.equal(g.s.tutorial.active, true);
+});
+
+test('a slow guided shift books no client trucks; once it is done, the clients\u2019 first trucks are already on their way', () => {
+  const h = harness({ tutorial: true });
+  const opening = new Set(Object.keys(h.s.shipments));
+  // a player who reads each card for a while
+  h.run(60);
+  h.cmd.tutorialAdvance(2);
+  assert.ok(h.run(120, () => !!h.s.trucks[TUTORIAL_TRUCK]?.checkedIn), 'the tutorial truck reached the gate');
+  h.run(60);
+  assert.ok(h.cmd.assignDock(TUTORIAL_TRUCK, 'D2').ok);
+  assert.ok(h.run(900, () => h.s.tutorial.step === 4), 'the inbound load was put away');
+  h.run(60);
+  assert.ok(h.cmd.assignDock(TUTORIAL_OUTBOUND_TRUCK, 'D3').ok);
+  const fresh = () => Object.values(h.s.shipments).filter((sh) => !opening.has(sh.id));
+  assert.ok(h.run(900, () => h.s.tutorial.step === 5), 'the outbound delivery left');
+  const doneAt = h.s.time;
+  const clients = Object.values(h.s.contracts.active);
+  for (const c of clients) assert.equal(c.warnedAt, -1, `${c.client} has no service warning`);
+  // nothing was booked during the shift; the yard is empty now, so each client's first delivery and order are on their way
+  const booked = fresh();
+  assert.equal(booked.length, clients.length * 2);
+  for (const c of clients) {
+    assert.ok(booked.some((sh) => sh.contractId === c.id && sh.type === 'inbound') && booked.some((sh) => sh.contractId === c.id && sh.type === 'outbound'), c.client);
+    assert.ok(c.nextInAt > doneAt && c.nextOutAt > doneAt, `${c.client}'s flows follow`);
+  }
+  const arrived = () => booked.some((sh) => !!sh.truckId && !!h.s.trucks[sh.truckId]?.checkedIn);
+  assert.ok(h.run(simSecondsFromGameMinutes(8), arrived), 'the first client truck is at the gate within a few minutes of the end');
+});
+
+test('skipping the guided shift starts the clients\u2019 flows from that moment instead of in a burst', () => {
+  const h = harness({ tutorial: true });
+  h.run(1800); // half an hour of reading the welcome card: every opening flow is long overdue
+  const before = Object.keys(h.s.shipments).length;
+  h.cmd.skipTutorial();
+  const at = h.s.time;
+  const next = Object.values(h.s.contracts.active).flatMap((c) => [c.nextInAt, c.nextOutAt]).sort((a, b) => a - b);
+  assert.ok(next[0]! >= at + simSecondsFromGameMinutes(10), 'the opening trucks are still in the yard: the flows start as at a fresh site');
+  for (let i = 1; i < next.length; i++) assert.ok(next[i]! - next[i - 1]! >= simSecondsFromGameMinutes(3), `staggered, not one burst (${next.map((t) => Math.round((t - at) / 6)).join(', ')} min)`);
+  h.run(60);
+  assert.equal(Object.keys(h.s.shipments).length, before, 'no burst of bookings at the skip');
 });

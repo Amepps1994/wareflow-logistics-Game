@@ -69,22 +69,23 @@ fullscreen (also under Settings → Display). Ctrl + and Ctrl − change the
 interface size from 80% to 125% (Ctrl 0 resets it), which helps on a laptop
 whose Windows display scaling leaves the panels covering the warehouse; it is
 remembered too. The game pauses while its window is in the background and
-carries on when you come back (Settings → Display → Pause in background). Quit
-from the title screen or with **Save and quit** in the account menu. On laptops
-with two graphics chips it asks Windows for the faster one, and where the
-graphics driver can't be used (missing, blocked by Chromium, or a virtual
-machine) it draws in software instead, slowly; Graphics: Low helps there. One
-copy runs at a time (starting it again brings the open window forward). The
-title screen shows the version. If the game's page ever stops or freezes, a
-message offers to reload it (progress autosaves every 30 seconds) or quit.
-Progress is saved under `%APPDATA%\WareFlow`, shared by the installed and the
-portable copy, separate from any browser's save, and kept when the game is
-updated or uninstalled. Fonts and sounds ship inside the game, so it plays
-offline; links such as the sound credits open in your default browser.
-**Export** on a saved game writes it to a `.json` file (the Save dialog starts
-in Documents, and the title screen then says where it went) and **Import save**
-reads one back, so a career can move between computers or from the browser
-version to the app.
+carries on when you come back (Settings → Display → Pause in background; with
+it off the game keeps running while its window can be seen, but a minimized
+window always stops). Quit from the title screen or with **Save and quit** in
+the account menu. On laptops with two graphics chips it asks Windows for the
+faster one, and where the graphics driver can't be used (missing, blocked by
+Chromium, or a virtual machine) it draws in software instead, slowly; Graphics:
+Low helps there. One copy runs at a time (starting it again brings the open
+window forward). The title screen shows the version. If the game's page ever
+stops or freezes, a message offers to reload it (progress autosaves every 30
+seconds) or quit. Progress is saved under `%APPDATA%\WareFlow`, shared by the
+installed and the portable copy, separate from any browser's save, and kept
+when the game is updated or uninstalled. Fonts and sounds ship inside the game,
+so it plays offline; links such as the sound credits open in your default
+browser. **Export** on a saved game writes it to a `.json` file (the Save
+dialog starts in Documents, and the title screen then says where it went) and
+**Import save** reads one back, so a career can move between computers or from
+the browser version to the app.
 
 **Updates.** Once per launch the game asks GitHub whether a newer release is
 out. The installed game then downloads it in the background and installs it

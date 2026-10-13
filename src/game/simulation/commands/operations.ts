@@ -13,6 +13,7 @@ import { creditBlocker } from '../../ui-model/blockers';
 import { gameMinutes } from '../../../utils/format';
 import { syncLayoutState } from '../createInitialState';
 import { resolveEvent as resolveEventImpl } from '../../systems/eventSystem';
+import { restartStarterFlows } from '../../systems/contractSystem';
 import { bookingForSku, scheduleInbound } from '../../systems/scheduleSystem';
 import { refreshActiveSkus } from '../../systems/progressionSystem';
 import { ensureTractor, returnTractor, sendTractorTo } from '../../systems/yardSystem';
@@ -303,7 +304,10 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     s.settings.autopilot = true;
     for (const t of Object.values(s.trucks)) t.tutorial = false;
     // a quiet landing: the first random decision waits the normal gap instead of landing on the skip
-    if (wasActive) s.scheduler.nextEventAt = Math.max(s.scheduler.nextEventAt, s.time + EVENTS.minGap);
+    if (wasActive) {
+      s.scheduler.nextEventAt = Math.max(s.scheduler.nextEventAt, s.time + EVENTS.minGap);
+      restartStarterFlows(ctx());
+    }
     return ok('Tutorial skipped. Yard autopilot is on.');
   }
 
