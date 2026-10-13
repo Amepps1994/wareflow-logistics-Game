@@ -2,15 +2,31 @@
  * EconomySystem — running costs (facility, equipment, energy; wages are paid
  * by staffSystem), detention fees for
  * trucks kept too long, reputation loss for queues backing up onto the public
- * road, day rollover and bankruptcy.
+ * road, day rollover and bankruptcy. The low-cash warning is the company's,
+ * so the network raises it (Network.checkCash) with every site's wages added up.
  */
+import type { GameState } from '../../types/game';
 import { CREDIT_LIMIT, ECONOMY, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
+import { SHIFT_BY_ID, nextShiftChange } from '../config/staff';
 import type { SimContext } from '../simulation/context';
 import { addLedger, adjustReputation, isOnSite, notify, penalize, stockOnHand } from '../simulation/helpers';
 import { dayOf, gameMinutes, isSet } from '../../utils/format';
 import { LANES } from '../layout/siteLayout';
+import { shiftWagePerHour } from './staffSystem';
 
 const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
+
+/**
+ * What the next shift's wages come to as rostered (the shift's hours at its
+ * hourly rate), or eight hours of running costs in a state from before staffing.
+ */
+export function nextShiftWages(s: GameState): number {
+  if (!s.staff || !s.staffing) return (Object.keys(s.forklifts).length * ECONOMY.forkliftPerHour + ECONOMY.facilityPerHour) * 8;
+  const { shift } = nextShiftChange(s.time);
+  const def = SHIFT_BY_ID[shift];
+  const hours = (def.end - def.start + 24) % 24;
+  return shiftWagePerHour(s, shift) * hours;
+}
 
 export function economySystem(ctx: SimContext): void {
   const { s, dt } = ctx;

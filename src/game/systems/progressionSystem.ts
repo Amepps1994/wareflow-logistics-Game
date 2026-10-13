@@ -4,6 +4,7 @@
  * first-session tutorial checks.
  */
 import { LEVELS } from '../config/levels';
+import { EVENTS } from '../config/balance';
 import type { GameState } from '../../types/game';
 import type { SimContext } from '../simulation/context';
 import { notify } from '../simulation/helpers';
@@ -70,6 +71,8 @@ export function tutorialSystem(ctx: SimContext): void {
       tut.active = false;
       tut.done = true;
       s.settings.autopilot = true;
+      // a quiet landing: the first random decision waits the normal gap instead of landing on the completion toast
+      s.scheduler.nextEventAt = Math.max(s.scheduler.nextEventAt, s.time + EVENTS.minGap);
       notify(
         ctx,
         'success',

@@ -75,6 +75,8 @@ export function inventorySystem(ctx: SimContext): void {
       util >= 0.99 ? 'Storage full' : `Storage ${Math.round(util * 100)}% full`,
       'Put-aways slow down and inbound pallets will back up in the staging lanes. Expand storage or ship more out.',
       { kind: 'warehouse', id: 'site' },
+      true,
+      'upgrades',
     );
   }
 }

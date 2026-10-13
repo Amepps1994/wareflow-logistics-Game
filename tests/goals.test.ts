@@ -4,12 +4,13 @@ import { Network } from '../src/game/simulation/Network';
 import { createInitialState } from '../src/game/simulation/createInitialState';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
 import { GOALS, GOAL_BY_ID, goalFacts, goalStatus, ON_TIME_DAY_MIN } from '../src/game/config/goals';
-import { goalsView } from '../src/game/ui-model/goals';
+import { goalsView, type GoalRow } from '../src/game/ui-model/goals';
 import { LEVELS } from '../src/game/config/levels';
 import { TICK } from '../src/game/config/balance';
 import type { DayRecord } from '../src/types/game';
 
 const fresh = () => new Network([createInitialState({ tutorial: false, seed: 20481 })]);
+const byId = (rows: GoalRow[]) => Object.fromEntries(rows.map((r) => [r.id, r]));
 const rec = (day: number, over: Partial<DayRecord> = {}): DayRecord => ({ day, revenue: 10000, costs: 6000, penalties: 0, shipments: 30, late: 0, delays: {}, ...over });
 
 test('a new career starts with no goals done and the first ones to aim for', () => {
@@ -24,6 +25,12 @@ test('a new career starts with no goals done and the first ones to aim for', () 
   );
   assert.equal(v.chapter, 'Find your feet');
   assert.equal(new Set(GOALS.map((g) => g.id)).size, GOALS.length, 'goal ids are unique');
+  const rows = byId(v.rows);
+  assert.equal(rows['ship-10']!.state, 'available', 'nothing counted yet');
+  assert.equal(rows['sign']!.state, 'available', 'a yes-or-no goal is available until done');
+  assert.equal(rows['clients-5']!.state, 'active', 'the two starter clients already count');
+  assert.equal(rows['second-site']!.state, 'locked');
+  assert.ok(v.rows.every((r) => (r.state === 'locked') === (r.reason !== null)), 'only a locked goal carries a reason');
 });
 
 test('a goal pays its reward once, into the company cash, with a notice', () => {
@@ -40,7 +47,10 @@ test('a goal pays its reward once, into the company cash, with a notice', () => 
   assert.ok(n.active.effects.some((e) => e.type === 'toast' && e.title === 'Goal complete: Store by demand'));
   assert.equal(s.economy.ledger.at(-1)!.label, 'Goal: Store by demand');
   n.checkGoals();
-  assert.equal(s.economy.cash, before + 500, 'paid only once');
+  n.checkGoals();
+  assert.equal(s.economy.cash, before + 500, 'paid only once, however often the goals are checked');
+  assert.equal(n.progress.goals!.filter((id) => id === 'by-demand').length, 1, 'recorded once');
+  assert.equal(s.economy.ledger.filter((e) => e.label === 'Goal: Store by demand').length, 1, 'one ledger line');
   // the reward survives the next tick's settle-and-spread to every site
   n.tick();
   assert.ok(Math.abs(s.economy.cash - (before + 500)) < 200, `cash after a tick ${s.economy.cash}`);
@@ -102,6 +112,7 @@ test('a career from before goals keeps what it has done without a burst of rewar
   assert.equal(v.earned, 0);
   assert.equal(v.carried, n.progress.goals!.length);
   assert.ok(v.rows.filter((r) => r.done).every((r) => r.carried), 'each carried row says it paid nothing');
+  assert.ok(v.rows.filter((r) => r.carried).every((r) => r.state === 'done' && r.reason === null), 'a carried goal is done, with no reason to show');
   n.active.state.slotting.strategy = 'nearest';
   n.progress.shipmentsCompleted = 40;
   n.active.state.upgrades = { ...n.active.state.upgrades, buyForklift: 1 };
@@ -167,4 +178,124 @@ test('progress reads in the goal’s own units', () => {
   assert.equal(rows['on-time-day']!.progress, '92% / 95%');
   assert.equal(rows['sign']!.progress, '', 'a yes-or-no goal has no count');
   assert.ok(TICK > 0);
+});
+
+test('a locked goal carries its reason, in the words the site menu and the Upgrades tab use', () => {
+  const n = fresh();
+  const s = n.active.state;
+  const view = () => byId(goalsView(n.states, n.progress).rows);
+  let rows = view();
+  assert.equal(rows['second-site']!.state, 'locked');
+  assert.equal(rows['second-site']!.reason, 'Opens at network level 2.');
+  assert.equal(rows['second-site']!.reason, n.openBlocker('riverside'), 'the site menu says the same');
+  assert.equal(rows['all-sites']!.reason, 'Opens at network level 2.', 'the next site to open is the one that counts');
+  assert.equal(rows['level-4']!.reason, null, 'a progress goal has no prerequisite');
+  assert.equal(rows['upgrade']!.state, 'available', 'an upgrade is affordable with the starting cash');
+  // the level is met, the cash is not
+  n.progress.level = 2;
+  s.economy.cash = 17600;
+  rows = view();
+  assert.equal(rows['second-site']!.state, 'locked');
+  assert.equal(rows['second-site']!.reason, 'Riverside Hub costs $30,000; $12,400 more needed.');
+  assert.equal(rows['second-site']!.reason, n.openBlocker('riverside'));
+  // too poor for any upgrade: the cheapest one is named by price
+  s.economy.cash = 1000;
+  rows = view();
+  assert.equal(rows['upgrade']!.state, 'locked');
+  assert.equal(rows['upgrade']!.reason, 'The cheapest upgrade costs $4,000; $3,000 more needed.');
+  assert.equal(goalFacts(n.states, n.progress).cheapestUpgrade, 4000);
+  // affordable: nothing stands in the way, and one site of two counts as progress
+  s.economy.cash = 40000;
+  rows = view();
+  assert.equal(rows['second-site']!.state, 'active');
+  assert.equal(rows['second-site']!.reason, null);
+  assert.equal(rows['upgrade']!.state, 'available');
+  assert.ok(n.openSite('riverside').ok);
+  rows = view();
+  assert.equal(rows['second-site']!.state, 'active', 'met, but not yet paid: checkGoals has not run');
+  assert.equal(rows['all-sites']!.reason, 'Opens at network level 3.');
+  assert.equal(goalFacts(n.states, n.progress).nextSite?.name, 'Eastport Cold Chain');
+});
+
+test('the card puts goals that can be worked on first and a locked one never leads while another remains', () => {
+  const n = fresh();
+  const ids = GOALS.map((g) => g.id);
+  // only a locked pair and one open goal left: the open one leads
+  n.progress.goals = ids.filter((id) => !['second-site', 'all-sites', 'ship-2000'].includes(id));
+  let v = goalsView(n.states, n.progress);
+  assert.deepEqual(
+    v.next.map((r) => r.id),
+    ['ship-2000', 'second-site', 'all-sites'],
+  );
+  assert.equal(v.next[0]!.state, 'available');
+  assert.equal(v.chapter, 'Run the network', 'the chapter follows the first row on the card');
+  // an earlier chapter's locked goal does not push later open goals off the top
+  n.progress.goals = ids.filter((id) => !['second-site', 'level-4', 'big-day', 'experts-10'].includes(id));
+  v = goalsView(n.states, n.progress);
+  assert.deepEqual(
+    v.next.map((r) => r.id),
+    ['level-4', 'big-day', 'experts-10'],
+  );
+  assert.equal(v.rows.find((r) => r.id === 'second-site')!.state, 'locked');
+  // within a chapter, the goals already moving come first, in their own order
+  n.progress.goals = ids.filter((id) => !['level-2', 'clients-5', 'expert', 'on-time-day'].includes(id));
+  n.progress.xp = 300;
+  v = goalsView(n.states, n.progress);
+  assert.deepEqual(
+    v.next.map((r) => r.id),
+    ['level-2', 'clients-5', 'expert'],
+  );
+  assert.deepEqual(
+    v.next.map((r) => r.state),
+    ['active', 'active', 'available'],
+  );
+  // every open goal locked: they still show, and the card does not pretend otherwise
+  n.progress.goals = ids.filter((id) => !['second-site', 'all-sites'].includes(id));
+  v = goalsView(n.states, n.progress);
+  assert.deepEqual(
+    v.next.map((r) => r.id),
+    ['second-site', 'all-sites'],
+  );
+  assert.ok(v.next.every((r) => r.state === 'locked'));
+  // the rule holds whatever is done, at every level and purse
+  for (let level = 1; level <= 4; level++) {
+    for (const cash of [0, 5000, 100000]) {
+      n.progress.level = level;
+      n.active.state.economy.cash = cash;
+      for (let k = 0; k < ids.length; k++) {
+        n.progress.goals = ids.filter((_, i) => (i * 7 + k) % 3 !== 0);
+        const w = goalsView(n.states, n.progress);
+        const open = w.rows.filter((r) => !r.done);
+        if (open.some((r) => r.state !== 'locked')) assert.notEqual(w.next[0]?.state, 'locked', `level ${level}, $${cash}, k ${k}`);
+        assert.equal(w.next.length, Math.min(3, open.length));
+      }
+    }
+  }
+});
+
+test('goal states are worked out from the save, not kept in it', () => {
+  const n = fresh();
+  n.progress.shipmentsCompleted = 3;
+  const file = JSON.parse(JSON.stringify(makeSaveFile(n.active.state, DEFAULT_SETTINGS)));
+  const saved = JSON.stringify(file.state.progress);
+  assert.ok(!saved.includes('"state"') && !saved.includes('"reason"'), saved);
+  const res = restoreSave(file)!;
+  const back = new Network([res.state, ...res.others]);
+  const rows = byId(goalsView(back.states, back.progress).rows);
+  assert.equal(rows['ship-10']!.state, 'active');
+  assert.equal(rows['ship-10']!.progress, '3 / 10');
+  assert.equal(rows['second-site']!.state, 'locked');
+  assert.equal(rows['second-site']!.reason, 'Opens at network level 2.');
+  // a save from before goals: the carried goals are done, the rest get their states too
+  const old = JSON.parse(JSON.stringify(makeSaveFile(n.active.state, DEFAULT_SETTINGS)));
+  delete old.state.progress.goals;
+  old.state.slotting.strategy = 'demand';
+  const older = restoreSave(old)!;
+  const m = new Network([older.state, ...older.others]);
+  const v = goalsView(m.states, m.progress);
+  const r = byId(v.rows);
+  assert.equal(r['by-demand']!.state, 'done');
+  assert.ok(r['by-demand']!.carried, 'met before: counts as done without a reward');
+  assert.equal(r['ship-10']!.state, 'active');
+  assert.ok(v.rows.every((x) => ['done', 'active', 'available', 'locked'].includes(x.state)));
 });

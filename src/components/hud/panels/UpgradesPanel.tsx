@@ -4,7 +4,7 @@ import { useSim } from '../../../hooks/useSim';
 import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { UPGRADES, upgradeCost, type UpgradeDef } from '../../../game/config/upgrades';
-import { LEVELS } from '../../../game/config/levels';
+import { cashBlocker, levelBlocker } from '../../../game/ui-model/blockers';
 import { fmtMoney } from '../../../utils/format';
 import { Button, IconTile, Section, cx } from '../../ui/primitives';
 import {
@@ -105,7 +105,7 @@ function UpgradeCard({ def, level, cash, netLevel }: { def: UpgradeDef; level: n
           </span>
         ) : locked ? (
           <span className={s.lockNote}>
-            <IconLock size={13} /> Unlocks at level {def.requiresLevel} · {LEVELS[def.requiresLevel - 1]?.name}
+            <IconLock size={13} /> {levelBlocker(netLevel, def.requiresLevel)}
           </span>
         ) : (
           <span className={s.upgradeEffect}>
@@ -115,7 +115,7 @@ function UpgradeCard({ def, level, cash, netLevel }: { def: UpgradeDef; level: n
         {maxed || locked ? null : (
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className={cx(s.price, !affordable && s.priceLow)}>{fmtMoney(cost)}</span>
-            <Button size="sm" variant={affordable ? 'primary' : 'secondary'} disabled={!affordable} onClick={buy} title={affordable ? `Buy for ${fmtMoney(cost)}` : `Need ${fmtMoney(cost - cash)} more`}>
+            <Button size="sm" variant={affordable ? 'primary' : 'secondary'} disabled={!affordable} onClick={buy} title={cashBlocker(cash, cost, def.name) ?? `Buy for ${fmtMoney(cost)}`}>
               Buy
             </Button>
           </span>

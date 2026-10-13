@@ -64,6 +64,11 @@ function TutorialCard() {
   if (!t) return null;
   const copy = STEPS[t.step]!;
   const ui = useUiStore.getState;
+  // the card is gone once the tutorial ends, so the command's answer is shown as a toast
+  const skip = () => {
+    const r = runCommand('skipTutorial');
+    if (r.message) ui().pushToast({ severity: r.ok ? 'info' : 'warning', title: r.message });
+  };
   const focus = (e: MouseEvent) => {
     e.preventDefault();
     if (t.step === 1) ui().requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_TRUCK } });
@@ -80,7 +85,7 @@ function TutorialCard() {
         <span className={s.eyebrow}>
           Tutorial · step {t.step + 1} of {STEPS.length}
         </span>
-        <button type="button" className={s.close} aria-label="Skip tutorial" title="Skip tutorial" onClick={() => runCommand('skipTutorial')}>
+        <button type="button" className={s.close} aria-label="Skip tutorial" title="Skip tutorial" onClick={skip}>
           <IconX size={14} />
         </button>
       </header>
@@ -113,7 +118,7 @@ function TutorialCard() {
             <Button size="sm" variant="primary" onClick={() => runCommand('tutorialAdvance', 1)}>
               Start
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => runCommand('skipTutorial')}>
+            <Button size="sm" variant="ghost" onClick={skip}>
               Skip tutorial
             </Button>
           </>
@@ -122,7 +127,7 @@ function TutorialCard() {
             <Button size="sm" variant="secondary" icon={IconCrosshair} onClick={focus}>
               Show me
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => runCommand('skipTutorial')}>
+            <Button size="sm" variant="ghost" onClick={skip}>
               Skip
             </Button>
           </>

@@ -1,7 +1,7 @@
 /**
  * Glue between player selection, the shipment tracker, the tutorial and audio:
  * - selecting a truck/pallet/shipment shows its shipment in the tracking panel
- * - tutorial step 1 completes when the arriving truck is selected
+ * - tutorial step 1 completes when the arriving truck is selected (or its shipment, or one of its pallets)
  * - the camera is guided at the start of each tutorial step
  * - audio is unlocked on the first user gesture (browser autoplay rules)
  */
@@ -52,7 +52,16 @@ export function useGameFlow(): void {
         lastStep = -1;
       }
       const truck = st.trucks[TUTORIAL_TRUCK];
-      if (st.tutorial.step === 1 && truck && (ui.selection?.id === TUTORIAL_TRUCK || truck.assignedDock)) runCommand('tutorialAdvance', 2);
+      if (st.tutorial.step === 1 && truck) {
+        // the truck itself, its shipment (the tracking panel's card, the Trucks table's link) or one of its pallets all count as finding it
+        const sel = ui.selection;
+        const found =
+          !!sel &&
+          (sel.id === TUTORIAL_TRUCK ||
+            (sel.kind === 'shipment' && sel.id === truck.shipmentId) ||
+            (sel.kind === 'pallet' && st.pallets[sel.id]?.shipmentId === truck.shipmentId));
+        if (found || truck.assignedDock) runCommand('tutorialAdvance', 2);
+      }
       const step = st.tutorial.step;
       if (step === lastStep) return;
       lastStep = step;

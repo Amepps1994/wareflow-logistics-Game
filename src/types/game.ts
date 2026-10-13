@@ -639,7 +639,7 @@ export interface GameEvent {
 export type NotificationSeverity = 'info' | 'success' | 'warning' | 'critical';
 
 /** Where a notification's button goes: the Contracts tab, or the goals list. */
-export type NotificationLink = 'contracts' | 'goals';
+export type NotificationLink = 'contracts' | 'goals' | 'upgrades' | 'staff' | 'performance';
 
 export interface GameNotification {
   id: string;
@@ -680,6 +680,8 @@ export interface TutorialState {
   active: boolean;
   step: number;
   done: boolean;
+  /** The title screen offered the guided shift (New game and Quick start alike); false on saves from before. */
+  offered: boolean;
 }
 
 export type TaskPolicy = 'balanced' | 'inbound' | 'outbound';
@@ -770,6 +772,8 @@ export interface GameState {
   lowStockAlerted: string[];
   /** Last time a road-queue warning fired. */
   lastQueueAlert: number;
+  /** Last time the low-cash warning fired; -1 until it has. */
+  cashWarnedAt: number;
   /** Storage strategy (slotting): where put-aways go, product demand, re-slotting. */
   slotting: SlottingState;
   /** The yard tractor, once bought. */

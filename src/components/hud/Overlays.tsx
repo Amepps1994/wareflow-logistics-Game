@@ -84,6 +84,8 @@ function TouchList() {
 /** Controls reference. */
 export function HelpOverlay() {
   const open = useUiStore((u) => u.overlay === 'help');
+  // the guided shift on the site on screen: running, or over (done, skipped, or never taken on a quick start)
+  const tutorialActive = useSim((st) => st.tutorial.active);
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(ref, open);
   if (!open) return null;
@@ -148,6 +150,11 @@ export function HelpOverlay() {
                 </div>
               ))}
             </dl>
+            <p className={s.tip}>
+              {tutorialActive
+                ? 'The guided shift is running: its card sits under the KPI cards; Skip ends it.'
+                : 'Replay the guided shift from the account menu (top right) or with New game on the main menu.'}
+            </p>
           </section>
         </div>
         <p className={s.tip}>

@@ -1,6 +1,6 @@
 /** Site operations: docks, the yard tractor, staff, storage strategy, settings, reorders, upgrades, events, tutorial. */
 import type { DockMode, Forklift, GameState, ShiftId, SlottingStrategy, StaffRole, TaskPolicy, UpgradeId } from '../../../types/game';
-import { ECONOMY, FORKLIFT } from '../../config/balance';
+import { ECONOMY, EVENTS, FORKLIFT } from '../../config/balance';
 import { UPGRADE_BY_ID, upgradeCost } from '../../config/upgrades';
 import { LEVELS } from '../../config/levels';
 import { effectiveFixtures, upgradeLimit } from '../../config/sites';
@@ -272,12 +272,16 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     return ok('');
   }
 
+  /** End the guided shift early. Harmless when it is not running: the state is already as a skip leaves it. */
   function skipTutorial(): CommandResult {
     const s = S();
+    const wasActive = s.tutorial.active;
     s.tutorial.active = false;
     s.tutorial.done = true;
     s.settings.autopilot = true;
     for (const t of Object.values(s.trucks)) t.tutorial = false;
+    // a quiet landing: the first random decision waits the normal gap instead of landing on the skip
+    if (wasActive) s.scheduler.nextEventAt = Math.max(s.scheduler.nextEventAt, s.time + EVENTS.minGap);
     return ok('Tutorial skipped. Yard autopilot is on.');
   }
 

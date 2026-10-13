@@ -105,6 +105,23 @@
   color: var(--ink-600);
 }
 
+/* why a goal is locked: one line, with the lock on the card */
+.reason {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 600 var(--fs-caption)/1.4 var(--font);
+  color: var(--ink-500);
+}
+
+.reason svg {
+  flex: none;
+}
+
+.itemLocked .itemHead strong {
+  color: var(--ink-600);
+}
+
 .meter {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -157,12 +174,26 @@
   gap: 2px;
 }
 
+.rowTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
 .rowText strong {
   font: 700 var(--fs-body)/var(--lh-tight) var(--font);
   color: var(--ink-900);
 }
 
-.rowText > span:not(.meter) {
+/* the state word at the end of the title line (Done, Active, Locked) */
+.stateWord {
+  flex: none;
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
+  letter-spacing: 0.02em;
+  color: var(--ink-400);
+}
+
+.rowText > span:not(.meter, .rowTitle, .reason) {
   font-size: var(--fs-meta);
   line-height: 1.45;
   color: var(--ink-600);
@@ -181,10 +212,33 @@
 }
 
 .ring {
+  display: grid;
+  place-items: center;
   width: 14px;
   height: 14px;
   border: 2px solid var(--ink-200);
   border-radius: 50%;
+}
+
+/* a goal with progress: the ring takes the meter's colour and a filled centre */
+.ringActive {
+  border-color: var(--blue-600);
+}
+
+.ringActive::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--blue-600);
+}
+
+.rowLocked .mark {
+  color: var(--ink-400);
+}
+
+.rowLocked .rowText strong {
+  color: var(--ink-600);
 }
 
 .rowDone .rowText strong {

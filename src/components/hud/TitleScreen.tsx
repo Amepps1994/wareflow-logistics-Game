@@ -85,6 +85,8 @@ export function TitleScreen() {
   const profileForm = editingProfile || (!profile && !skippedProfile);
   const update = useUpdate();
   const updateView = update ? describeUpdate(update, APP_VERSION) : null;
+  // set by "Replay the guided shift" in the account menu; gone once any game starts
+  const replay = useUiStore((u) => u.titleHint === 'replay');
   const say = (message: { error?: string; notice?: string }) => {
     setError(message.error ?? '');
     setNotice(message.notice ?? '');
@@ -92,8 +94,9 @@ export function TitleScreen() {
 
   const begin = (tutorial: boolean, slot: number) => {
     audio.unlock();
+    useUiStore.getState().setTitleHint(null);
     setActiveSaveSlot(slot);
-    useUiStore.getState().select(null);
+    useUiStore.getState().openTab('overview');
     useUiStore.getState().trackShipment(tutorial ? 'SHP-78466' : null);
     useGameStore.getState().newGame({ tutorial });
     useUiStore.getState().requestCamera({ kind: 'reset' });
@@ -149,8 +152,9 @@ export function TitleScreen() {
     }
     setActiveSaveSlot(slot);
     const ui = useUiStore.getState();
+    ui.setTitleHint(null);
     ui.updateSettings(withDeviceSettings(res.settings, ui.settings));
-    ui.select(null);
+    ui.openTab('overview');
     ui.trackShipment(null);
     useGameStore.getState().loadNetwork([res.state, ...res.others], res.selectedSite);
     ui.requestCamera({ kind: 'reset' });
@@ -210,7 +214,7 @@ export function TitleScreen() {
         ) : null}
 
         {latest && !replacing && !profileForm ? (
-          <button type="button" className={s.continue} onClick={() => resume(latest.slot)} autoFocus>
+          <button type="button" className={s.continue} onClick={() => resume(latest.slot)} autoFocus={!replay}>
             <span className={s.continueIcon}>
               <IconPlay size={18} />
             </span>
@@ -249,18 +253,26 @@ export function TitleScreen() {
             </Button>
           </div>
         ) : (
-          <div className={s.grid}>
-            <button type="button" className={s.option} onClick={() => start(true)} autoFocus={!latest}>
-              <IconGraduationCap size={20} />
-              <strong>New game</strong>
-              <span>With a short guided first shift</span>
-            </button>
-            <button type="button" className={s.option} onClick={() => start(false)}>
-              <IconFastForward size={20} />
-              <strong>Quick start</strong>
-              <span>Skip the tutorial, autopilot on</span>
-            </button>
-          </div>
+          <>
+            {replay ? (
+              <p className={s.update} role="status" data-title-hint="replay">
+                <IconGraduationCap size={16} />
+                <span>Pick New game to play the guided first shift again; your career is saved.</span>
+              </p>
+            ) : null}
+            <div className={s.grid}>
+              <button type="button" className={s.option} onClick={() => start(true)} autoFocus={!latest || replay}>
+                <IconGraduationCap size={20} />
+                <strong>New game</strong>
+                <span>With a short guided first shift</span>
+              </button>
+              <button type="button" className={s.option} onClick={() => start(false)}>
+                <IconFastForward size={20} />
+                <strong>Quick start</strong>
+                <span>Skip the tutorial, autopilot on</span>
+              </button>
+            </div>
+          </>
         )}
 
         {used && !profileForm ? (

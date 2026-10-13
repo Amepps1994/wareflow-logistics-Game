@@ -56,6 +56,9 @@ export type Overlay = 'none' | 'search' | 'notifications' | 'settings' | 'help' 
 /** Full HUD, or the clean Warehouse View with the panels hidden. */
 export type HudMode = 'full' | 'clean';
 
+/** Why the player came back to the main menu, when it should say so: 'replay' after "Replay the guided shift". Session only. */
+export type TitleHint = 'replay';
+
 export interface HudInsets {
   left: number;
   right: number;
@@ -87,6 +90,8 @@ export interface UiStore {
   insets: HudInsets;
   /** Last command feedback shown near the cursor. */
   ping: { x: number; y: number; text: string; ok: boolean; seq: number } | null;
+  /** One line the title screen shows above its options; cleared when a game starts. */
+  titleHint: TitleHint | null;
   select: (ref: EntityRef | null) => void;
   setHover: (ref: EntityRef | null) => void;
   trackShipment: (id: string | null) => void;
@@ -109,6 +114,7 @@ export interface UiStore {
   setTrackCollapsed: (v: boolean) => void;
   setInsets: (i: HudInsets) => void;
   showPing: (x: number, y: number, text: string, ok: boolean) => void;
+  setTitleHint: (hint: TitleHint | null) => void;
 }
 
 let toastSeq = 1;
@@ -134,6 +140,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   trackCollapsed: false,
   insets: { left: 16, right: 380, top: 72, bottom: 190 },
   ping: null,
+  titleHint: null,
   select: (ref) => {
     const cur = get().selection;
     if (cur && ref && cur.kind === ref.kind && cur.id === ref.id) return;
@@ -174,4 +181,5 @@ export const useUiStore = create<UiStore>((set, get) => ({
     set({ insets });
   },
   showPing: (x, y, text, ok) => set({ ping: { x, y, text, ok, seq: pingSeq++ } }),
+  setTitleHint: (titleHint) => set({ titleHint }),
 }));

@@ -3,7 +3,7 @@
  * progression driven by what trucks and forklifts physically did, delivery,
  * revenue, penalties and the on-time record.
  */
-import type { Shipment, Truck } from '../../types/game';
+import type { DelayCause, NotificationLink, Shipment, Truck } from '../../types/game';
 import { ECONOMY, ON_TIME_WINDOW, REPUTATION } from '../config/balance';
 import { XP_PER_PALLET } from '../config/levels';
 import { createTask } from '../entities/factories';
@@ -170,12 +170,26 @@ function recordOutcome(ctx: SimContext, sh: Shipment, onTime: boolean, fraction:
   recordContractOutcome(ctx, sh, onTime);
 }
 
+/** The delay that cost a late shipment the most time, when it is worth naming in a notice (DELAY_NOTICE_MIN); null otherwise. */
+function namedDelay(sh: Shipment): DelayCause | null {
+  const cause = mainDelay(sh);
+  if (!cause) return null;
+  return Math.round(gameMinutes(sh.delays[cause] ?? 0)) >= DELAY_NOTICE_MIN ? cause : null;
+}
+
 /** ", lost 31 min waiting for a free dock" for a late notice, or '' when no delay stands out. */
 export function lateReason(sh: Shipment): string {
-  const cause = mainDelay(sh);
+  const cause = namedDelay(sh);
   if (!cause) return '';
-  const min = Math.round(gameMinutes(sh.delays[cause] ?? 0));
-  return min >= DELAY_NOTICE_MIN ? `, lost ${min} min ${DELAY[cause].doing}` : '';
+  return `, lost ${Math.round(gameMinutes(sh.delays[cause] ?? 0))} min ${DELAY[cause].doing}`;
+}
+
+/** The tab that deals with the delay a late notice names: Upgrades when an upgrade addresses it, Staff when crewing does; none otherwise. */
+export function lateLink(sh: Shipment): NotificationLink | undefined {
+  const cause = namedDelay(sh);
+  if (!cause) return undefined;
+  const def = DELAY[cause];
+  return def.upgrade ? 'upgrades' : def.staff ? 'staff' : undefined;
 }
 
 /** Inbound shipments are delivered when the last pallet is off the truck. */
@@ -206,6 +220,8 @@ export function deliverInbound(ctx: SimContext, sh: Shipment, t: Truck): void {
       ? `${t.id} unloaded ${sh.picked} pallets from ${sh.origin}. +$${sh.revenueEarned.toLocaleString('en-US')}`
       : `Unloaded ${lateBy} min late${lateReason(sh)}. Penalty $${sh.penaltyCharged.toLocaleString('en-US')}.`,
     { kind: 'shipment', id: sh.id },
+    true,
+    onTime ? undefined : lateLink(sh),
   );
 }
 
@@ -241,6 +257,8 @@ export function deliverOutbound(ctx: SimContext, sh: Shipment): void {
       ? `${sh.loaded}/${sh.totalPallets} pallets on time. +$${sh.revenueEarned.toLocaleString('en-US')}`
       : `${lateBy} min late${lateReason(sh)}. Penalty $${sh.penaltyCharged.toLocaleString('en-US')}.`,
     { kind: 'shipment', id: sh.id },
+    true,
+    onTime ? undefined : lateLink(sh),
   );
 }
 

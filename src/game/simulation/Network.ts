@@ -18,14 +18,16 @@
  * checks them once a sim second and pays each reward into the company cash.
  */
 import type { GameState, Progress, SimEffect } from '../../types/game';
-import { MAX_FRAME_DT, MAX_TICKS_PER_FRAME, TICK } from '../config/balance';
+import { DAY_SIM_SECONDS, MAX_FRAME_DT, MAX_TICKS_PER_FRAME, TICK } from '../config/balance';
 import { GOALS, goalFacts, goalStatus, goalsMet } from '../config/goals';
 import { addLedger, notify } from './helpers';
 import { makeContext } from './context';
 import { fmtMoney } from '../../utils/format';
+import { cashBlocker, levelBlocker } from '../ui-model/blockers';
 import { SITES, isSiteId, siteDef, type SiteId } from '../config/sites';
 import { Simulation, type GameSpeed } from './Simulation';
 import { createSiteState } from './createInitialState';
+import { nextShiftWages } from '../systems/economySystem';
 
 export interface NetworkResult {
   ok: boolean;
@@ -179,7 +181,34 @@ export class Network {
       lead = s;
     }
     this.spread(lead);
+    if (lead.tick % 30 === 3) this.checkCash();
     if (lead.tick % 30 === 17) this.checkGoals();
+  }
+
+  /**
+   * One low-cash warning a day for the company, once the balance no longer covers the next
+   * shift's wages at every site together (not during the guided shift, not once the game is over).
+   * Raised through the site on screen; every site records the time so a save from any of them keeps it.
+   */
+  checkCash(): void {
+    const lead = this.active.state;
+    if (lead.gameOver || lead.tutorial.active) return;
+    const warnedAt = Math.max(...this.states.map((st) => st.cashWarnedAt));
+    if (warnedAt >= 0 && lead.time - warnedAt <= DAY_SIM_SECONDS) return;
+    const need = Math.ceil(this.states.reduce((sum, st) => sum + nextShiftWages(st), 0));
+    const cash = lead.economy.cash;
+    if (cash >= need) return;
+    for (const st of this.states) st.cashWarnedAt = lead.time;
+    const ctx = makeContext(lead, this.active.effects, TICK);
+    notify(
+      ctx,
+      'warning',
+      'Cash is running low',
+      `${fmtMoney(cash)} in the account against ${fmtMoney(need)} for the next shift's wages. Deliver the orders you have and hold off on purchases until it recovers.`,
+      null,
+      true,
+      'performance',
+    );
   }
 
   /** Pay out any career goal met since the last check (into the company cash, through the site on screen). */
@@ -226,13 +255,11 @@ export class Network {
     return out;
   }
 
-  /** Can this site be opened now? Returns the reason it cannot, or null. */
+  /** Can this site be opened now? Returns the reason it cannot (worded as everywhere else, see ui-model/blockers), or null. */
   openBlocker(id: SiteId): string | null {
     const def = siteDef(id);
     if (this.sites.has(id)) return `${def.name} is already open.`;
-    if (this.progress.level < def.unlockLevel) return `Opens at network level ${def.unlockLevel}.`;
-    if (this.active.state.economy.cash < def.openCost) return `Opening costs $${def.openCost.toLocaleString('en-US')}.`;
-    return null;
+    return levelBlocker(this.progress.level, def.unlockLevel) ?? cashBlocker(this.active.state.economy.cash, def.openCost, def.name);
   }
 
   /** Lease, fit out and staff a new site; it starts running straight away. */

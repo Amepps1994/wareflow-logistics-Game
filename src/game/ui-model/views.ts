@@ -10,6 +10,7 @@ import { computeInventory, inventoryAccuracy, isOnSite, stockOnHand, storageCoun
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
 import { checkerAt, clerksAtGate, dockNeedsChecker, uncrewedForklifts } from '../systems/staffSystem';
 import { truckProgress } from '../systems/truckSystem';
+import { TUTORIAL_OUTBOUND_TRUCK } from '../systems/progressionSystem';
 import { clockString, gameMinutes, fmtDuration, isSet } from '../../utils/format';
 import { siteDef } from '../config/sites';
 import { SLA } from '../config/contracts';
@@ -525,8 +526,15 @@ export function bottlenecks(s: GameState): Bottleneck[] {
       entity: first.truckId ? { kind: 'truck', id: first.truckId } : { kind: 'shipment', id: first.id },
     });
   }
-  // trucks waiting for a dock
-  const waiting = Object.values(s.trucks).filter((t) => isOnSite(t) && !t.assignedDock && (t.status === 'waitingAtGate' || t.status === 'queued'));
+  // trucks waiting for a dock; the guided shift's trucks wait their turn until the tutorial reaches the outbound step
+  const holdTutorialTrucks = s.tutorial.active && s.tutorial.step < 4;
+  const waiting = Object.values(s.trucks).filter(
+    (t) =>
+      isOnSite(t) &&
+      !t.assignedDock &&
+      (t.status === 'waitingAtGate' || t.status === 'queued') &&
+      !(holdTutorialTrucks && (t.tutorial || t.id === TUTORIAL_OUTBOUND_TRUCK)),
+  );
   if (waiting.length) {
     const longest = waiting.reduce((a, b) => ((isSet(a.waitStartAt) ? a.waitStartAt : a.statusSince) <= (isSet(b.waitStartAt) ? b.waitStartAt : b.statusSince) ? a : b));
     const since = isSet(longest.waitStartAt) ? longest.waitStartAt : longest.statusSince;
@@ -565,8 +573,18 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   }
   // forklifts
   for (const f of Object.values(s.forklifts)) {
-    if (f.brokenUntil > s.time) out.push({ id: `broken:${f.id}`, tone: 'bad', title: `${f.id} broken down`, detail: `Back in service ${clockString(f.brokenUntil)}.`, entity: { kind: 'forklift', id: f.id } });
+    const broken = f.brokenUntil > s.time;
+    if (broken) out.push({ id: `broken:${f.id}`, tone: 'bad', title: `${f.id} broken down`, detail: `Back in service ${clockString(f.brokenUntil)}.`, entity: { kind: 'forklift', id: f.id } });
     else if (f.battery < 20 && !f.chargerId) out.push({ id: `bat:${f.id}`, tone: 'warn', title: `${f.id} battery ${Math.round(f.battery)}%`, detail: 'Send it to a charger before it runs flat.', entity: { kind: 'forklift', id: f.id }, upgrade: 'fastCharger' });
+    if (!broken && f.status !== 'charging' && f.blockedFor > 20) {
+      out.push({
+        id: `blocked:${f.id}`,
+        tone: 'warn',
+        title: `${f.id} is blocked`,
+        detail: `Stuck behind traffic for ${Math.round(f.blockedFor)} s. Move the vehicle in its way or let it reroute.`,
+        entity: { kind: 'forklift', id: f.id },
+      });
+    }
   }
   // crew: forklifts nobody drives, docks without a checker, the gate on self-service
   const coming = (p: (m: StaffMember) => boolean) => Object.values(s.staff ?? {}).some((m) => m.status !== 'offsite' && m.status !== 'leaving' && p(m));

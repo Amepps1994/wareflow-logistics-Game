@@ -8,7 +8,10 @@
  */
 import type { GameState, Progress } from '../../types/game';
 import { LEVELS } from './levels';
+import { SITES, upgradeLimit } from './sites';
+import { UPGRADES, upgradeCost } from './upgrades';
 import { skillLevel } from './staff';
+import { cashBlocker, levelBlocker } from '../ui-model/blockers';
 
 /** What the goals are measured against: the whole company, every open site. */
 export interface GoalFacts {
@@ -30,6 +33,12 @@ export interface GoalFacts {
   bestDayNet: number | null;
   /** Best on-time share of a day with at least ON_TIME_DAY_MIN shipments (0..1, null before one). */
   bestOnTimeDay: number | null;
+  /** Company cash as the player sees it. */
+  cash: number;
+  /** Price of the cheapest upgrade any site can still buy at this network level (null when there is none). */
+  cheapestUpgrade: number | null;
+  /** The first site not yet open and what it takes to open it (null once all four are). */
+  nextSite: { name: string; unlockLevel: number; openCost: number } | null;
 }
 
 export type GoalFormat = 'count' | 'money' | 'percent' | 'flag';
@@ -51,6 +60,12 @@ export interface GoalDef {
   reward: number;
   format: GoalFormat;
   measure(f: GoalFacts): GoalMeasure;
+  /**
+   * Why the goal cannot be reached right now (a level or cash the player does
+   * not have), in the words used everywhere else (ui-model/blockers); null when
+   * nothing stands in the way. Only goals with a real prerequisite define one.
+   */
+  blocker?(f: GoalFacts): string | null;
 }
 
 export const GOAL_CHAPTERS = ['Find your feet', 'Grow the business', 'Run the network'] as const;
@@ -63,6 +78,9 @@ const levelGoal = (level: number) => (f: GoalFacts): GoalMeasure => {
   const target = LEVELS[level - 1]!.xp;
   return { value: Math.min(f.xp, target), target, done: f.level >= level };
 };
+/** Opening the next site needs its network level first, then its opening cost. */
+const nextSiteBlocker = (f: GoalFacts): string | null =>
+  f.nextSite ? (levelBlocker(f.level, f.nextSite.unlockLevel) ?? cashBlocker(f.cash, f.nextSite.openCost, f.nextSite.name)) : null;
 
 export const GOALS: GoalDef[] = [
   {
@@ -91,6 +109,7 @@ export const GOALS: GoalDef[] = [
     reward: 1000,
     format: 'flag',
     measure: (f) => flag(f.upgrades > 0),
+    blocker: (f) => (f.cheapestUpgrade === null ? null : cashBlocker(f.cash, f.cheapestUpgrade, 'The cheapest upgrade')),
   },
   {
     id: 'profit-day',
@@ -154,6 +173,7 @@ export const GOALS: GoalDef[] = [
     reward: 4000,
     format: 'count',
     measure: (f) => ({ value: Math.min(f.sites, 2), target: 2 }),
+    blocker: nextSiteBlocker,
   },
   {
     id: 'on-time-day',
@@ -181,6 +201,7 @@ export const GOALS: GoalDef[] = [
     reward: 12000,
     format: 'count',
     measure: (f) => ({ value: Math.min(f.sites, 4), target: 4 }),
+    blocker: nextSiteBlocker,
   },
   {
     id: 'big-day',
@@ -219,6 +240,7 @@ export function goalFacts(states: GameState[], progress: Progress): GoalFacts {
   let upgrades = 0;
   let experts = 0;
   let byDemand = false;
+  let cheapestUpgrade: number | null = null;
   // the company's days: each site's record for the same day added together
   const days = new Map<number, { net: number; shipments: number; late: number }>();
   for (const s of states) {
@@ -228,6 +250,12 @@ export function goalFacts(states: GameState[], progress: Progress): GoalFacts {
     }
     for (const c of s.contracts.past) if (!c.starter) signed++;
     for (const n of Object.values(s.upgrades)) upgrades += n ?? 0;
+    for (const u of UPGRADES) {
+      const level = s.upgrades[u.id] ?? 0;
+      if (u.requiresLevel > progress.level || level >= upgradeLimit(u, s.siteId)) continue;
+      const cost = upgradeCost(u, level);
+      if (cheapestUpgrade === null || cost < cheapestUpgrade) cheapestUpgrade = cost;
+    }
     for (const p of Object.values(s.staff)) if (!p.dismissed && skillLevel(p.xp) === 3) experts++;
     if (s.slotting.strategy === 'demand') byDemand = true;
     for (const d of s.economy.days) {
@@ -247,6 +275,7 @@ export function goalFacts(states: GameState[], progress: Progress): GoalFacts {
       bestOnTimeDay = bestOnTimeDay === null ? share : Math.max(bestOnTimeDay, share);
     }
   }
+  const next = SITES.find((def) => !states.some((s) => s.siteId === def.id));
   return {
     shipments: progress.shipmentsCompleted,
     level: progress.level,
@@ -260,6 +289,9 @@ export function goalFacts(states: GameState[], progress: Progress): GoalFacts {
     byDemand,
     bestDayNet,
     bestOnTimeDay,
+    cash: states[0]?.economy.cash ?? 0,
+    cheapestUpgrade,
+    nextSite: next ? { name: next.name, unlockLevel: next.unlockLevel, openCost: next.openCost } : null,
   };
 }
 

@@ -8,6 +8,7 @@ import { levelDef, LEVELS, XP_PER_PALLET } from '../../game/config/levels';
 import { tierDef } from '../../game/config/contracts';
 import { SITES, siteDef, type SiteId } from '../../game/config/sites';
 import { siteRows } from '../../game/ui-model/network';
+import { levelBlocker } from '../../game/ui-model/blockers';
 import { carrier } from '../../data/carriers';
 import { product } from '../../data/products';
 import { clockString, fmtMoney, fmtRelative } from '../../utils/format';
@@ -42,6 +43,7 @@ import {
   IconRoute,
   IconSave,
   IconGamepad2,
+  IconGraduationCap,
   IconLogOut,
   IconCircleAlert,
   IconCircleCheck,
@@ -335,7 +337,7 @@ function SiteSelector() {
                   ? `${r.full}% full · ${r.docked}/${r.docks} docked${r.waiting ? ` · ${r.waiting} waiting` : ''} · ${fmtMoney(r.revenueToday, { compact: true })} today`
                   : r.status === 'available'
                     ? r.pitch
-                    : `Opens at network level ${r.unlockLevel} · ${r.pitch}`;
+                    : `${levelBlocker(lvl.level, r.unlockLevel) ?? ''} ${r.pitch}`.trim();
             const body = (
               <>
                 <span className={cx(s.siteCode, r.status === 'locked' && s.siteCodeLocked)}>{r.code}</span>
@@ -636,6 +638,20 @@ function Profile() {
           ) : null}
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('goals')}>
             <IconTarget size={16} /> Goals
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={s.menuItem}
+            onClick={() => {
+              // back to the main menu with a note: New game there runs the guided shift again; this career is saved first
+              setOverlay('none');
+              saveNow();
+              useUiStore.getState().setTitleHint('replay');
+              useGameStore.getState().setStarted(false);
+            }}
+          >
+            <IconGraduationCap size={16} /> Replay the guided shift
           </button>
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('help')}>
             <IconCircleHelp size={16} /> Controls &amp; help
