@@ -1,7 +1,8 @@
 // Preload for the game window. The page runs sandboxed, so this is CommonJS and
 // only bridges what a web page cannot do itself: fullscreen, the interface
-// size (page zoom), quitting and updates. The page sees it as window.wareflowDesktop
-// (src/game/desktop.ts); nothing else of Electron or Node reaches the page.
+// size (page zoom), quitting, updates and how an exported save went. The page
+// sees it as window.wareflowDesktop (src/game/desktop.ts); nothing else of
+// Electron or Node reaches the page.
 const { contextBridge, ipcRenderer } = require('electron');
 
 const info = ipcRenderer.sendSync('wareflow:info');
@@ -24,5 +25,10 @@ contextBridge.exposeInMainWorld('wareflowDesktop', {
     const listener = (_event, status) => callback(status);
     ipcRenderer.on('wareflow:update-status', listener);
     return () => ipcRenderer.removeListener('wareflow:update-status', listener);
+  },
+  onExportDone: (callback) => {
+    const listener = (_event, result) => callback(result);
+    ipcRenderer.on('wareflow:export-done', listener);
+    return () => ipcRenderer.removeListener('wareflow:export-done', listener);
   },
 });

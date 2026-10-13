@@ -12,9 +12,10 @@
  * fullscreen) along with the interface size, which Ctrl+= / Ctrl+- / Ctrl+0
  * change like a browser's zoom. A small preload bridge (preload.cjs) lets the
  * game's Settings and menus do the same, and quit. Exported saves go through
- * a Save dialog that starts in Documents. Once per launch the game asks GitHub
- * for the newest release; the installed copy downloads it and installs it when
- * the game quits (updates.mjs).
+ * a Save dialog that starts in Documents, and the page hears how that went.
+ * Once per launch the game asks GitHub for the newest release; the installed
+ * copy downloads it and installs it when the game quits (updates.mjs). If the
+ * page's process dies or stops answering, a message offers a reload or quit.
  *
  * WAREFLOW_SMOKE_TEST=<folder> runs a self-check instead of a normal session:
  * it keeps its data in that folder, writes `result.json` there once the game
@@ -23,7 +24,7 @@
  * download, so it installs as the self-check quits
  * (scripts/desktop-update-test.mjs).
  */
-import { app, BrowserWindow, ipcMain, Menu, net, protocol, screen, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, screen, shell } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -117,10 +118,27 @@ function loadWindowState() {
     valid &&
     screen.getAllDisplays().some(({ workArea: a }) => b.x + b.width - 120 > a.x && b.x + 120 < a.x + a.width && b.y >= a.y - 8 && b.y + 40 <= a.y + a.height);
   return {
-    bounds: onScreen ? b : null,
+    bounds: onScreen ? fitToDisplay(b) : null,
     maximized: saved.maximized !== false,
     fullscreen: saved.fullscreen === true,
     zoom: clampZoom(saved.zoom),
+  };
+}
+
+/**
+ * The bounds pulled into the work area of the display they are on: a window
+ * left on a larger monitor otherwise comes back with its right and bottom edges
+ * off the smaller screen it opens on (Electron only shrinks it, never moves it).
+ */
+function fitToDisplay(b) {
+  const a = screen.getDisplayMatching(b).workArea;
+  const width = Math.min(b.width, a.width);
+  const height = Math.min(b.height, a.height);
+  return {
+    width,
+    height,
+    x: Math.min(Math.max(b.x, a.x), a.x + a.width - width),
+    y: Math.min(Math.max(b.y, a.y), a.y + a.height - height),
   };
 }
 
@@ -175,12 +193,19 @@ function createWindow() {
     },
   });
 
-  win.once('ready-to-show', () => {
-    // first launch: maximized; after that, as it was left
+  // first launch: maximized; after that, as it was left. Shown once the page has painted, or after
+  // 10 s regardless: a page whose process died or stalled before its first frame would otherwise
+  // leave an invisible window holding the single-instance lock, so every later launch exits silently
+  let shown = false;
+  const show = () => {
+    if (shown || win.isDestroyed()) return;
+    shown = true;
     if (!saved || saved.maximized) win.maximize();
     if (saved?.fullscreen) win.setFullScreen(true);
     win.show();
-  });
+  };
+  win.once('ready-to-show', show);
+  setTimeout(show, 10_000);
   // the size and place it has when neither maximized nor fullscreen, to come back to; and whether it
   // was maximized, as last seen while neither minimized nor fullscreen (Windows reports neither as maximized)
   let normalBounds = win.getBounds();
@@ -226,12 +251,17 @@ function createWindow() {
     openExternal(url);
     return { action: 'deny' };
   });
-  // an exported save: a Save dialog that starts in Documents, for a .json file
+  // an exported save: a Save dialog that starts in Documents, for a .json file. Electron has no
+  // download bar, so the page is told how it went (written, cancelled or interrupted) and says
+  // where the file went or that it failed
   win.webContents.session.on('will-download', (_event, item) => {
     item.setSaveDialogOptions({
       title: 'Export saved game',
       defaultPath: path.join(app.getPath('documents'), item.getFilename()),
       filters: [{ name: 'WareFlow save', extensions: ['json'] }],
+    });
+    item.once('done', (_e, state) => {
+      if (!win.isDestroyed()) win.webContents.send('wareflow:export-done', { state, file: state === 'completed' ? item.getSavePath() : '' });
     });
   });
   win.webContents.on('will-navigate', (event) => {
@@ -241,8 +271,83 @@ function createWindow() {
   });
 
   if (SMOKE_DIR) smokeTest(win);
+  else recover(win, show);
   void win.loadURL(`${ORIGIN}/index.html`);
-  return win;
+  return { win, show };
+}
+
+/**
+ * A page whose process has died (out of memory, a graphics driver fault,
+ * security software) or stopped answering (a stuck loop) would leave a blank
+ * or frozen window: say so instead and offer a fresh start. A game under way
+ * autosaves every 30 s, so a reload loses little. A self-check reports rather
+ * than asks (smokeTest).
+ */
+function recover(win, show) {
+  // the title screen and a bankruptcy save nothing (useAutosave), and a reload lands on the title screen
+  const AUTOSAVED = 'If you were playing, your game was autosaved within the last 30 seconds.';
+  const ask = (options) => dialog.showMessageBox(win, { title: 'WareFlow', noLink: true, ...options });
+  // by URL, not reload(): a page that died before its first commit (blocked at launch) has nothing to reload
+  const reload = () => {
+    void win.loadURL(`${ORIGIN}/index.html`);
+  };
+  // what to do once a page we ended ourselves (see the hang below) is gone
+  let next = null;
+  win.webContents.on('render-process-gone', (_event, { reason, exitCode }) => {
+    if (win.isDestroyed() || reason === 'clean-exit') return;
+    if (next) {
+      const action = next;
+      next = null;
+      action();
+      return;
+    }
+    show(); // a crash before the first frame left it hidden
+    void ask({
+      type: 'error',
+      message: 'WareFlow stopped unexpectedly',
+      detail: `${AUTOSAVED} Reload and press Continue to pick it up, or quit.\n\n(The game's page stopped: ${reason}, code ${exitCode}.)`,
+      buttons: ['Reload', 'Quit'],
+      defaultId: 0,
+      cancelId: 1,
+    }).then(({ response }) => {
+      if (win.isDestroyed()) return;
+      if (response === 0) reload();
+      else app.quit();
+    });
+  });
+
+  // Electron says so once the page has not answered for a while; give it a little longer (a slow PC
+  // can stall that long compiling shaders), and the question goes away by itself if the page comes
+  // back. Never reload on our own
+  let grace = null;
+  let open = null;
+  win.on('unresponsive', () => {
+    grace ??= setTimeout(() => {
+      grace = null;
+      open = new AbortController();
+      void ask({
+        type: 'warning',
+        message: 'WareFlow is not responding',
+        detail: `It may just be busy. ${AUTOSAVED} You can wait, reload the game and press Continue to pick it up, or quit.`,
+        buttons: ['Wait', 'Reload', 'Quit'],
+        defaultId: 0,
+        cancelId: 0,
+        signal: open.signal,
+      }).then(({ response }) => {
+        open = null;
+        if (response === 0 || win.isDestroyed()) return;
+        // a stuck page never answers a reload or a close: end its process (Electron's way out of
+        // 'unresponsive'), then do as asked once it is gone
+        next = response === 1 ? reload : () => app.quit();
+        win.webContents.forcefullyCrashRenderer();
+      });
+    }, 10_000);
+  });
+  win.on('responsive', () => {
+    clearTimeout(grace);
+    grace = null;
+    open?.abort();
+  });
 }
 
 /** In the page: wait for the title screen, then check WebGL, fonts, sound files, saves and the bridge. */
@@ -289,6 +394,10 @@ function smokeTest(win) {
     if (event.level === 'error') errors.push(event.message);
   });
   win.webContents.on('did-fail-load', (_event, code, description, url) => errors.push(`${description} (${code}) ${url}`));
+  // a self-check never asks what to do (recover): a page that dies is its result
+  win.webContents.on('render-process-gone', (_event, { reason, exitCode }) => {
+    if (reason !== 'clean-exit') finish({ error: `the game's page stopped: ${reason}, code ${exitCode}` });
+  });
   win.webContents.once('did-finish-load', () => {
     win.webContents.executeJavaScript(PROBE).then(
       async (result) => finish(UPDATE_FEED ? { ...result, update: await downloadedUpdate(win) } : result),
@@ -316,8 +425,10 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   let win = null;
+  let show = null; // createWindow's: brings the window up as it was left (maximized, fullscreen), once
   app.on('second-instance', () => {
     if (!win) return;
+    show(); // still waiting for its first frame? up it comes now: focus() does nothing to a hidden window
     if (win.isMinimized()) win.restore();
     win.focus();
   });
@@ -362,6 +473,6 @@ if (!app.requestSingleInstanceLock()) {
         if (win && !win.isDestroyed()) win.webContents.send('wareflow:update-status', status);
       },
     });
-    win = createWindow();
+    ({ win, show } = createWindow());
   });
 }

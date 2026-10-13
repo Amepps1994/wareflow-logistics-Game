@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useGameStore } from '../../stores/gameStore';
 import { useProfileStore } from '../../stores/profileStore';
 import { useUiStore } from '../../stores/uiStore';
@@ -92,6 +92,16 @@ export function TitleScreen() {
     setError(message.error ?? '');
     setNotice(message.notice ?? '');
   };
+  // the desktop app's Save dialog closes without a word (a browser has its own download bar): say where the export
+  // went or that it failed. One the player cancelled needs no word
+  useEffect(
+    () =>
+      desktop?.onExportDone?.(({ state, file }) => {
+        setError(state === 'interrupted' ? 'Export failed: the save could not be written there. Try another folder.' : '');
+        setNotice(state === 'completed' ? `Save exported to ${file}` : '');
+      }),
+    [],
+  );
 
   // a new game takes the first empty slot; it never overwrites a career without asking
   const start = (tutorial: boolean) => {

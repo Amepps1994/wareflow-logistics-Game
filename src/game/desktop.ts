@@ -2,8 +2,8 @@
  * The Windows desktop app (desktop/main.mjs) serves the game from
  * wareflow://game/ and gives the page a small bridge (desktop/preload.cjs) for
  * what a web page cannot do itself: fullscreen, the interface size,
- * quitting and updates (desktop/updates.mjs). In a browser `desktop` is
- * null and none of this shows.
+ * quitting, updates (desktop/updates.mjs) and how an exported save went. In
+ * a browser `desktop` is null and none of this shows.
  */
 export interface DesktopState {
   fullscreen: boolean;
@@ -28,6 +28,13 @@ export interface UpdateInfo {
   canInstall: boolean;
 }
 
+/** How an exported save went once its Save dialog closed: written, cancelled, or interrupted (nothing written). */
+export interface ExportResult {
+  state: 'completed' | 'cancelled' | 'interrupted';
+  /** The file it was written to, when completed. */
+  file: string;
+}
+
 export interface DesktopBridge {
   /** This copy's version. */
   version?: string;
@@ -49,6 +56,8 @@ export interface DesktopBridge {
   installUpdate?(): void;
   /** Called as the update moves on (found, downloading, ready); returns an unsubscribe. */
   onUpdate?(cb: (info: UpdateInfo | null) => void): () => void;
+  /** Called when an export's Save dialog has closed (the desktop app has no download bar to say so); returns an unsubscribe. */
+  onExportDone?(cb: (result: ExportResult) => void): () => void;
 }
 
 export const IN_DESKTOP_APP = typeof location !== 'undefined' && location.protocol === 'wareflow:';

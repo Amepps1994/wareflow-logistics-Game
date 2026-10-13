@@ -63,7 +63,8 @@ yourself, run `npm ci` and `npm run desktop:win` on a Windows PC; they land in
 "Windows protected your PC": choose **More info → Run anyway**.
 
 **Playing.** The game opens maximized the first time, and after that where you
-left it: size, position, maximized or fullscreen. F11 or Alt+Enter toggles
+left it: size, position, maximized or fullscreen (fitted to the screen it
+opens on, if that one is smaller). F11 or Alt+Enter toggles
 fullscreen (also under Settings → Display). Ctrl + and Ctrl − change the
 interface size from 80% to 125% (Ctrl 0 resets it), which helps on a laptop
 whose Windows display scaling leaves the panels covering the warehouse; it is
@@ -74,14 +75,16 @@ with two graphics chips it asks Windows for the faster one, and where the
 graphics driver can't be used (missing, blocked by Chromium, or a virtual
 machine) it draws in software instead, slowly; Graphics: Low helps there. One
 copy runs at a time (starting it again brings the open window forward). The
-title screen shows the version.
+title screen shows the version. If the game's page ever stops or freezes, a
+message offers to reload it (progress autosaves every 30 seconds) or quit.
 Progress is saved under `%APPDATA%\WareFlow`, shared by the installed and the
 portable copy, separate from any browser's save, and kept when the game is
 updated or uninstalled. Fonts and sounds ship inside the game, so it plays
 offline; links such as the sound credits open in your default browser.
 **Export** on a saved game writes it to a `.json` file (the Save dialog starts
-in Documents) and **Import save** reads one back, so a career can move between
-computers or from the browser version to the app.
+in Documents, and the title screen then says where it went) and **Import save**
+reads one back, so a career can move between computers or from the browser
+version to the app.
 
 **Updates.** Once per launch the game asks GitHub whether a newer release is
 out. The installed game then downloads it in the background and installs it
@@ -136,11 +139,11 @@ fetch its sounds; the window has no menu bar, runs the page sandboxed with a
 content security policy, and never navigates away from the game.
 `desktop/preload.cjs` hands the page a small bridge (`window.wareflowDesktop`,
 wrapped by `src/game/desktop.ts`) for fullscreen, the interface size,
-quitting and updates. `desktop/updates.mjs` runs updates with
-[electron-updater](https://www.electron.build/auto-update), which reads the
-`app-update.yml` that `electron-builder.yml`'s `publish` section puts in the
-app; electron-updater is the app's only runtime dependency, since Vite bundles
-everything the page uses. Run from source, `WAREFLOW_UPDATE_FEED=<folder URL>`
+quitting, updates and how an exported save went. `desktop/updates.mjs` runs
+updates with [electron-updater](https://www.electron.build/auto-update), which
+reads the `app-update.yml` that `electron-builder.yml`'s `publish` section puts
+in the app; electron-updater is the app's only runtime dependency, since Vite
+bundles everything the page uses. Run from source, `WAREFLOW_UPDATE_FEED=<folder URL>`
 stands in for GitHub: a folder with a `latest.yml` (`latest-linux.yml` on
 Linux) and the installer it names, to try the notice and the download. The
 window's place and size live in `window-state.json` next to the
