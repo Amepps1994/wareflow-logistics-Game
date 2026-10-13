@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { RendererChoice } from '../save/saveSystem';
 import { drawsInSoftware, type Effects } from './graphics';
+import type { Emitter } from './layers/vehicles';
 import { setMaterialTier } from './nightLights';
 
 export type GraphicsApi = 'webgpu' | 'webgl';
@@ -49,6 +50,10 @@ export interface Backend {
    * null, or any effects on WebGL, means none. Returns whether any are on.
    */
   setEffects(scene: THREE.Scene, camera: THREE.Camera, effects: Effects | null): boolean;
+  /** Exhaust and dust particles, simulated on the GPU (particles.ts): on WebGPU only. Returns whether they are on. */
+  setParticles(scene: THREE.Scene, on: boolean): boolean;
+  /** This frame's emitters and the real time that passed: the particles move on. */
+  emit(emitters: readonly (Emitter | undefined)[], dt: number): void;
 }
 
 /** Whether a Graphics API setting asks for WebGPU first. */
@@ -102,6 +107,7 @@ async function createWebGPU(): Promise<Backend | null> {
     webgpu.drawStraightToScreen(renderer);
     setMaterialTier('pbr', webgpu.addIndoorLightNode);
     let post: { effects: Effects; pipeline: { render(): void; dispose(): void } } | null = null;
+    let particles: { update(emitters: readonly (Emitter | undefined)[], dt: number): void; dispose(): void } | null = null;
     return {
       api: 'webgpu',
       renderer,
@@ -127,6 +133,13 @@ async function createWebGPU(): Promise<Backend | null> {
         if (effects) post = { effects, pipeline: webgpu.createPost(renderer, scene, camera, effects) };
         return !!post;
       },
+      setParticles: (scene, on) => {
+        if (on === !!particles) return on;
+        particles?.dispose();
+        particles = on ? webgpu.createParticles(renderer, scene) : null;
+        return on;
+      },
+      emit: (emitters, dt) => particles?.update(emitters, dt),
     };
   } catch {
     return null;
@@ -157,6 +170,8 @@ function createWebGL(): Backend {
     onLost: () => undefined,
     render: (scene, camera) => renderer.render(scene, camera),
     setEffects: () => false,
+    setParticles: () => false,
+    emit: () => undefined,
   };
 }
 

@@ -72,6 +72,7 @@ interface ForkliftView {
 }
 
 interface TractorView {
+  id: string;
   root: THREE.Group;
   pick: THREE.Mesh;
   beacon: THREE.Mesh;
@@ -84,6 +85,24 @@ interface TractorView {
 const TRACTOR_LEN = TRACTOR.frontOverhang + TRACTOR.wheelbase + TRACTOR.rearOverhang;
 const TRACTOR_MID = TRACTOR.frontOverhang - TRACTOR_LEN / 2;
 
+/**
+ * Where a vehicle gives off exhaust or kicks up dust this frame, for the GPU particles (render/particles.ts):
+ * a point in the world, the direction of travel, and whether it is moving now. Each vehicle keeps the same
+ * slot while it is on site, so its puffs stay its own; a slot that stops moving lets them drift away.
+ */
+export interface Emitter {
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dz: number;
+  kind: 'exhaust' | 'dust';
+  active: boolean;
+}
+
+/** Exhaust stack behind the cab, and the rear wheels, measured back from a truck's front point along its heading. */
+const EXHAUST = { back: 2.6, up: 3.1, side: 0.9 };
+
 export class VehicleLayer {
   readonly group = new THREE.Group();
   private trucks = new Map<string, TruckView>();
@@ -92,6 +111,43 @@ export class VehicleLayer {
   private frame = 0;
   /** Pick proxies live in the scene too (invisible, layer 1). */
   readonly pickables: THREE.Object3D[] = [];
+  /** This frame's exhaust and dust sources (trucks and the tractor; forklifts are electric), slot by slot. */
+  readonly emitters: (Emitter | undefined)[] = [];
+  private slots = new Map<string, number>();
+
+  /** The emitter slot a vehicle keeps while it is on site (two for a truck: exhaust and dust). */
+  private slotFor(id: string): number {
+    let s = this.slots.get(id);
+    if (s === undefined) {
+      s = 0;
+      while (this.emitters[s] !== undefined) s++;
+      this.slots.set(id, s);
+    }
+    return s;
+  }
+
+  private emit(id: string, kind: Emitter['kind'], x: number, y: number, z: number, h: number, active: boolean): void {
+    const s = this.slotFor(`${id}:${kind}`);
+    const e = this.emitters[s];
+    if (e) {
+      e.x = x;
+      e.y = y;
+      e.z = z;
+      e.dx = Math.cos(h);
+      e.dz = Math.sin(h);
+      e.active = active;
+    } else this.emitters[s] = { x, y, z, dx: Math.cos(h), dz: Math.sin(h), kind, active };
+  }
+
+  private dropEmitters(id: string): void {
+    for (const kind of ['exhaust', 'dust'] as const) {
+      const s = this.slots.get(`${id}:${kind}`);
+      if (s === undefined) continue;
+      this.slots.delete(`${id}:${kind}`);
+      this.emitters[s] = undefined;
+    }
+    while (this.emitters.length && this.emitters[this.emitters.length - 1] === undefined) this.emitters.pop();
+  }
 
   constructor() {
     this.group.name = 'vehicles';
@@ -189,7 +245,7 @@ export class VehicleLayer {
     bay.position.set(bx, 0.035, -6 + TRACTOR.wheelbase / 2 + 0.05);
     bay.renderOrder = 1;
     this.group.add(root, shadow, bay);
-    return { root, pick, beacon, beam, shadow, bay };
+    return { id: y.id, root, pick, beacon, beam, shadow, bay };
   }
 
   private updateTractor(y: YardTractor | null, alpha: number, time: number): void {
@@ -215,11 +271,14 @@ export class VehicleLayer {
     v.beacon.material = on ? beaconOn : beaconOff;
     v.beam.visible = moving;
     v.root.position.y = moving ? Math.sin(time * 30 + f.x) * 0.008 : 0;
+    // a short stack behind the cab
+    this.emit(y.id, 'exhaust', f.x - Math.cos(h) * 1.6 + Math.sin(h) * 0.7, 2.9, f.z - Math.sin(h) * 1.6 - Math.cos(h) * 0.7, h, moving);
   }
 
   private removeTractor(): void {
     const v = this.tractor;
     if (!v) return;
+    this.dropEmitters(v.id);
     this.group.remove(v.root, v.shadow, v.bay);
     v.beam.geometry.dispose();
     const i = this.pickables.indexOf(v.pick);
@@ -313,9 +372,19 @@ export class VehicleLayer {
     }
     v.reverse.visible = !!t.motion?.reverse && Math.floor(performance.now() / 300) % 2 === 0;
     v.beam.visible = !!t.motion && !t.motion.reverse;
+    // the stack behind the cab, and dust off the rearmost wheels while rolling forwards on the yard
+    const moving = !!t.motion;
+    const cx = Math.cos(h0);
+    const sz = Math.sin(h0);
+    this.emit(t.id, 'exhaust', p0.x - cx * EXHAUST.back + sz * EXHAUST.side, EXHAUST.up, p0.z - sz * EXHAUST.back - cx * EXHAUST.side, h0, moving);
+    const rear = v.trailer && n >= 3 ? p(1) : p0;
+    const rh = v.trailer && n >= 3 ? Math.atan2(p0.z - rear.z, p0.x - rear.x) : h0;
+    const rearBack = v.trailer ? spec.links[1]! + spec.rearOverhang - 0.8 : spec.length - spec.frontOverhang - 0.8;
+    this.emit(t.id, 'dust', rear.x - Math.cos(rh) * rearBack, 0.25, rear.z - Math.sin(rh) * rearBack, rh, moving && !t.motion?.reverse);
   }
 
   private removeTruck(v: TruckView): void {
+    this.dropEmitters(v.id);
     this.group.remove(v.root, v.shadowRoot);
     v.root.traverse((o) => {
       const i = this.pickables.indexOf(o);
@@ -354,5 +423,7 @@ export class VehicleLayer {
     this.forklifts.clear();
     this.removeTractor();
     this.pickables.length = 0;
+    this.emitters.length = 0;
+    this.slots.clear();
   }
 }

@@ -38,6 +38,8 @@ export interface UiSettings {
   goalsCollapsed: boolean;
   /** Pause when an event on screen needs a decision, and carry on once it is decided. */
   pauseForDecisions: boolean;
+  /** A wash on the ground showing where vehicles have been driving lately (render/heatmap.ts). */
+  trafficMap: boolean;
   /** Render resolution and shadows (see render/graphics.ts). */
   graphics: GraphicsQuality;
   /** Graphics API: WebGPU (DirectX 12, Metal) or WebGL (DirectX 11), from the next start (see render/backend.ts). */
@@ -70,6 +72,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   dayReport: true,
   goalsCollapsed: false,
   pauseForDecisions: false,
+  trafficMap: false,
   graphics: 'high',
   renderer: 'auto',
   dayNight: true,

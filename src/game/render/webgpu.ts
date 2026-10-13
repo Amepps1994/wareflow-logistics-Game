@@ -13,6 +13,7 @@ import { indoorLight, type LitMaterial } from './nightLights';
 import { neutralToneMap } from './graphics';
 
 export { createPost } from './postprocess';
+export { createParticles } from './particles';
 
 /**
  * A core WebGPU adapter and its device: a real GPU with every core feature, which in Chromium means Direct3D 12

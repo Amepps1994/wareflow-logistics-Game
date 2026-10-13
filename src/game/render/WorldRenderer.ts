@@ -38,6 +38,7 @@ import type { GraphicsQuality } from '../save/saveSystem';
 import { daylightAt, FIXED_HOUR, type Daylight } from './daylight';
 import { setNight } from './nightLights';
 import { createBackend, type Backend } from './backend';
+import { HeatMap } from './heatmap';
 import { desktop } from '../desktop';
 import { hourOf } from '../../utils/format';
 
@@ -72,6 +73,7 @@ export class WorldRenderer {
   private pallets = new PalletLayer();
   private picks = new StaticPicks();
   private markers = new MarkerLayer();
+  private heat = new HeatMap();
   private labels: LabelLayer;
   private input: WorldInput;
   private picker: WorldPicker;
@@ -161,7 +163,7 @@ export class WorldRenderer {
       this.envMap = backend.environment(new RoomEnvironment(), 0.04);
     }
 
-    this.scene.add(this.warehouse.group, this.vehicles.group, this.people.group, this.pallets.group, this.picks.group, this.markers.group);
+    this.scene.add(this.warehouse.group, this.vehicles.group, this.people.group, this.pallets.group, this.picks.group, this.markers.group, this.heat.group);
     this.buildGateArms();
 
     this.applyGraphics(useUiStore.getState().settings.graphics);
@@ -194,8 +196,9 @@ export class WorldRenderer {
     this.envStrength = this.envMap ? preset.environment : 0;
     this.scene.environment = this.envStrength > 0 ? this.envMap : null;
     this.scene.environmentIntensity = this.envStrength * (ENVIRONMENT.day - (ENVIRONMENT.day - ENVIRONMENT.night) * this.light.night);
-    // ambient occlusion, bloom and SMAA on DirectX 12 / Metal (nothing on the other paths)
+    // ambient occlusion, bloom and SMAA, and exhaust and dust, on DirectX 12 / Metal (nothing on the other paths)
     this.backend.setEffects(this.scene, this.rig.camera, preset.effects);
+    this.backend.setParticles(this.scene, preset.particles);
   }
 
   async init(): Promise<void> {
@@ -218,6 +221,7 @@ export class WorldRenderer {
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.input.dispose();
     this.labels.dispose();
+    this.heat.dispose();
     this.envMap?.dispose();
     void this.renderer.dispose(); // WebGPU's returns a promise
     this.renderer.domElement.remove();
@@ -328,6 +332,7 @@ export class WorldRenderer {
       this.vehicles.clear();
       this.people.clear();
       this.labels.clear();
+      this.heat.clear();
       if (this.ready) this.setScenery(sim.state.siteId);
     }
     this.input.tick(performance.now());
@@ -384,6 +389,8 @@ export class WorldRenderer {
 
     // dynamic layers
     this.vehicles.update(s, sim.alpha, this.time);
+    this.backend.emit(this.vehicles.emitters, dt);
+    this.heat.update(s, dt, ui.settings.trafficMap);
     this.people.update(s, sim.alpha);
     this.pallets.update(s, L, sim.alpha, this.interiorVisible());
     this.entryArm.rotation.z = -s.gate.entryOpen * Math.PI * 0.46;

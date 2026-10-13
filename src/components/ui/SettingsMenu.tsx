@@ -73,6 +73,9 @@ export function SettingsMenu() {
         <Field label="Day report" hint="A summary of each day when it closes at midnight.">
           <Toggle label="Day report" checked={settings.dayReport} onChange={(dayReport) => update({ dayReport })} />
         </Field>
+        <Field label="Traffic heat map" hint="Colours the ground where trucks, forklifts and the tractor have been driving over the last hour or so: blue is light, red is busy.">
+          <Toggle label="Traffic heat map" checked={settings.trafficMap} onChange={(trafficMap) => update({ trafficMap })} />
+        </Field>
       </section>
 
       <section className={s.group} aria-label="Display">

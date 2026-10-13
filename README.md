@@ -494,7 +494,14 @@ On DirectX 12, Ultra adds a post-processing pass: ambient occlusion grounds
 racks, pallets, vehicles and walls where they meet the floor, SMAA smooths the
 edges, and the lamp heads, lit windows and headlights bloom after dark. It
 costs an integrated GPU about half its frame rate, so High and below, and
-DirectX 11 at every setting, draw straight to the screen as before.
+DirectX 11 at every setting, draw straight to the screen as before. On
+DirectX 12, High and Ultra also give the trucks and the yard tractor exhaust,
+and dust off their wheels on the yard, simulated on the GPU. Settings → View →
+**Traffic heat map** (any API) colours the ground and the warehouse floor
+where vehicles have been driving over roughly the last game hour, blue for
+light and red for busy, which shows where a new dock, the tractor or a
+re-slotting would ease things; only driving counts, so a truck waiting at a
+dock leaves no mark.
 **Day and night** (on by default) lights the world by the site clock: a pink
 sunrise, bright middays, golden evenings with long shadows, and after dark the
 yard lamps, dock floodlights, lit office windows and headlights come on and the

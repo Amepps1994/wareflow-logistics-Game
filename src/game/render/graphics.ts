@@ -23,6 +23,8 @@ export interface GraphicsPreset {
   environment: number;
   /** Post-processing on DirectX 12 / Metal (render/postprocess.ts); null draws straight to the screen with MSAA, as DirectX 11 always does. */
   effects: Effects | null;
+  /** Exhaust and dust from the trucks and the tractor, simulated on the GPU (render/particles.ts; DirectX 12 / Metal only). */
+  particles: boolean;
 }
 
 /** What the post-processing pass does (WebGPU only). */
@@ -45,6 +47,7 @@ export const GRAPHICS: Record<GraphicsQuality, GraphicsPreset> = {
     anisotropy: 16,
     environment: 1,
     effects: { ao: { samples: 16, resolution: 0.5, denoise: true }, bloom: true, smaa: true },
+    particles: true,
   },
   high: {
     maxPixelRatio: 2,
@@ -56,9 +59,10 @@ export const GRAPHICS: Record<GraphicsQuality, GraphicsPreset> = {
     environment: 1,
     // the post pass halves an integrated GPU's frame rate at 1080p (73 fps with occlusion and SMAA, docs/desktop-dx12-plan.md): Ultra's
     effects: null,
+    particles: true,
   },
-  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, shadowRadius: 2, groundTexture: true, anisotropy: 2, environment: 1, effects: null },
-  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024, shadowRadius: 1, groundTexture: false, anisotropy: 1, environment: 0, effects: null },
+  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, shadowRadius: 2, groundTexture: true, anisotropy: 2, environment: 1, effects: null, particles: false },
+  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024, shadowRadius: 1, groundTexture: false, anisotropy: 1, environment: 0, effects: null, particles: false },
 };
 
 export function pixelRatioFor(quality: GraphicsQuality, devicePixelRatio: number): number {

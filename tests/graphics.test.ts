@@ -49,6 +49,8 @@ test('graphics presets: lower settings cap the resolution, Low drops the shadows
   assert.equal(GRAPHICS.high.effects, null);
   assert.equal(GRAPHICS.balanced.effects, null);
   assert.equal(GRAPHICS.low.effects, null);
+  // exhaust and dust on the GPU: cheap, so from High up; Balanced and Low are for GPUs with no room to spare
+  assert.ok(GRAPHICS.ultra.particles && GRAPHICS.high.particles && !GRAPHICS.balanced.particles && !GRAPHICS.low.particles);
 });
 
 /** Light reaching the ground, roughly: sky fill plus the sun at its elevation. */

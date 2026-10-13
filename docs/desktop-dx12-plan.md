@@ -214,3 +214,30 @@ waits for Andrew's decision on that; everything else needs no new service, accou
   shelters and the building's base, racks and pallets inside the cutaway, smooth edges on the rack bars and
   lane lines, and after dark the glow on lamp heads and the lit office windows. Then High for the plain
   look at full speed; the two should differ only in those things.
+
+### Stage 4: GPU particles and a traffic heat map (done)
+
+- `src/game/render/particles.ts` (WebGPU only, High and Ultra): exhaust from the trucks' stacks and the
+  tractor, and dust off the trucks' rear wheels while they roll forwards, as 1,920 sprites whose positions,
+  velocities and ages live in GPU storage buffers. A compute kernel (TSL `Fn` + `compute`) ages and moves
+  every particle each frame and respawns the dead ones at their emitter; the sprites read the same buffers
+  through `toAttribute()`, so nothing comes back to the CPU. Each emitting vehicle keeps a slot (40
+  particles) while it is on site (`VehicleLayer.emitters`), with its position, direction of travel and
+  whether it is moving; an inactive slot lets its puffs drift off and fade, and births are staggered so a
+  slot that starts moving does not puff all at once. Forklifts are electric and emit nothing.
+- `src/game/render/heatmap.ts` (both APIs; Settings → View → Traffic heat map): one cell per metre over the
+  site, on the CPU (eleven thousand cells, a few dozen splats and one decay a frame are nothing, so no
+  compute pass is warranted and DirectX 11 gets it too). Each frame the distance each moving truck, forklift
+  and tractor drove goes into its cell (so a pass through a cell counts about one, whatever the speed, and
+  a truck waiting at a dock counts nothing); heat halves every 30 game minutes. A colour ramp (clear → blue
+  → yellow → red, six passes for red) paints a texture that two planes show: one on the yard, one on the
+  raised floor inside the building, under the roof until the cutaway opens. Cleared with the session.
+- Tuning from the dev window: counting time rather than distance made the map depend on speed and left
+  lanes invisible; the first colour scale (red at 90) showed nothing at all. Exhaust at opacity 0.42 was
+  too faint on the light yard; 0.55 reads as a plume behind a moving cab without smearing the scene.
+- Touch points outside `src/game/render`: `trafficMap: boolean` in `UiSettings` (next to `renderer`,
+  default off, not a device setting), one Field at the end of the View section of `SettingsMenu.tsx`,
+  the `particles` flag on the graphics presets, README.
+- Cost (benchmark, WebGPU, busy save, vsync off): the particles take about 5 % on High (RTX 5070 Ti at
+  3819×1993: 738 → 702 fps; Intel Xe-LPG at 1920×1080: 153 → 146 fps); Ultra is unchanged at 300 and 60.
+  The heat map's CPU work is below the benchmark's noise.
