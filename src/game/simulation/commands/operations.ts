@@ -126,7 +126,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const s = S();
     const m = s.staff?.[id];
     if (!m) return fail('Nobody by that name works here.');
-    if (m.dismissed) return fail(`${m.name} is leaving at the end of this visit.`);
+    if (m.dismissed) return fail(`${m.name} has been taken off the roster.`);
     const cost = trainingCost(s, m);
     if (cost === null) return fail(`${m.name} is already an expert.`);
     if (s.economy.cash < cost) return fail(`Not enough cash: $${cost.toLocaleString('en-US')} needed.`);

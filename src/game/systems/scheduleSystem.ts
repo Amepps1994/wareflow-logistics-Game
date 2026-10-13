@@ -62,6 +62,11 @@ export function contractBooking(c: Contract): Booking {
   };
 }
 
+/** Game minutes a window grows by for a load of `pallets` (big loads take longer at the door; see STANDARD.perPallet). */
+export function loadAllowance(pallets: number): number {
+  return Math.max(0, pallets - STANDARD.basePallets) * STANDARD.perPallet;
+}
+
 /** Pay multiplier from reputation for spot work and new offers. */
 export function repMult(s: GameState): number {
   return payForReputation(s.reputation);
@@ -197,7 +202,7 @@ export function scheduleInbound(ctx: SimContext, opts: InboundOpts = {}): string
   const supplierList = SUPPLIERS[product(first).category] ?? ['Generic Supply'];
   const supplier = pick(s, supplierList);
   const eta = s.time + simSecondsFromGameMinutes(opts.etaMinutes ?? randInt(s, 20, 34));
-  const deadline = eta + simSecondsFromGameMinutes(b.unloadWindow);
+  const deadline = eta + simSecondsFromGameMinutes(b.unloadWindow + loadAllowance(total));
   let revenue = total * b.rateIn;
   if (opts.surge) revenue *= 1.2;
   const sh = createShipment(s, {
@@ -292,8 +297,8 @@ export function scheduleOutbound(ctx: SimContext, opts: OutboundOpts = {}): stri
   const dest = pick(s, listed.length ? listed : DESTINATIONS.filter(notHere));
   const priority: Priority = opts.priority ?? (chance(s, b.expressShare) ? 'express' : 'standard');
   const prioMult = priority === 'rush' ? ECONOMY.rushMult : priority === 'express' ? ECONOMY.expressMult : 1;
-  // an explicit allowance (a rush card) is the real window; a booking's own window is scaled by priority
-  const allowance = opts.allowanceMinutes ?? b.loadWindow * (priority === 'express' ? STANDARD.expressWindow : priority === 'rush' ? STANDARD.rushWindow : 1);
+  // an explicit allowance (a rush card) is the real window; a booking's own window is scaled by priority and grows with the load
+  const allowance = opts.allowanceMinutes ?? b.loadWindow * (priority === 'express' ? STANDARD.expressWindow : priority === 'rush' ? STANDARD.rushWindow : 1) + loadAllowance(total);
   const eta = s.time + simSecondsFromGameMinutes(opts.etaMinutes ?? randInt(s, 24, 38));
   const transit = simSecondsFromGameMinutes(dest.transit);
   const deadline = eta + simSecondsFromGameMinutes(allowance) + transit;

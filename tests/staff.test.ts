@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet, type Harness } from './harness';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
-import { STAFF, memberWage, nextShiftChange, shiftAt, wageRate } from '../src/game/config/staff';
+import { SKILL, STAFF, memberWage, nextShiftChange, shiftAt, wageRate } from '../src/game/config/staff';
 import { canWork, checkerAt, clerksAtGate, crewed, driverOf, gateFactor, members, shiftWagePerHour } from '../src/game/systems/staffSystem';
 import { makeSaveFile, restoreSave, DEFAULT_SETTINGS } from '../src/game/save/saveSystem';
 import { Network } from '../src/game/simulation/Network';
@@ -217,4 +217,80 @@ test('a newly opened site starts with its crew at work', () => {
   assert.ok(Object.values(rs.forklifts).every((f) => crewed(rs, f)));
   assert.equal(clerksAtGate(rs), 1);
   assert.equal(rs.staffing.roster.counts.day.checker, Object.keys(rs.docks).length, 'a checker for each of its doors');
+});
+
+test('cutting an off-duty shift keeps the people on the books; enlarging it again brings back the most experienced, not a rookie', () => {
+  const h = harness();
+  const s = h.s;
+  // 08:00: the evening crew is at home, all rookies
+  const evening = () => members(s).filter((m) => m.shift === 'evening' && m.role === 'checker').sort((a, b) => a.id.localeCompare(b.id));
+  const [first, second, third] = evening();
+  assert.equal(evening().length, 3);
+  assert.ok(evening().every((m) => m.status === 'offsite'));
+  for (const m of evening()) m.xp = 0;
+  const payroll = members(s).length;
+  const seq = s.staffing.seq;
+  assert.ok(h.cmd.setStaffCount('evening', 'checker', 1).ok);
+  // the two newest were let go, but nobody was struck off
+  assert.deepEqual(evening().filter((m) => m.dismissed).map((m) => m.id), [second!.id, third!.id]);
+  assert.ok(!first!.dismissed);
+  assert.equal(second!.dismissedAt, s.time);
+  assert.equal(members(s).length, payroll);
+  h.run(60);
+  assert.ok(evening().every((m) => m.status === 'offsite'), 'nobody was called in');
+  // one more: the expert among those let go comes back, nobody new is hired
+  third!.xp = SKILL.xpFor[2]!;
+  assert.ok(h.cmd.setStaffCount('evening', 'checker', 2).ok);
+  assert.ok(!third!.dismissed && third!.dismissedAt < 0, `${third!.name} is back on the roster`);
+  assert.ok(second!.dismissed);
+  assert.equal(s.staffing.seq, seq, 'nobody new was hired');
+  assert.equal(members(s).length, payroll);
+  // and it is those two who walk in for the evening shift
+  h.run(at(14, 30) - s.time);
+  assert.deepEqual(
+    evening()
+      .filter((m) => m.status !== 'offsite')
+      .map((m) => m.id),
+    [first!.id, third!.id],
+  );
+});
+
+test('someone let go on duty goes home, stays on the books and is called back if the count goes up again', () => {
+  const h = harness();
+  const s = h.s;
+  quiet(s);
+  assert.ok(h.cmd.setStaffCount('day', 'checker', 2).ok);
+  const gone = members(s).find((m) => m.shift === 'day' && m.role === 'checker' && m.dismissed)!;
+  assert.ok(gone, 'one checker was let go');
+  assert.ok(h.run(20 * SIM_SECONDS_PER_GAME_MINUTE, () => gone.status === 'offsite'), 'they walked home');
+  assert.equal(s.staff[gone.id], gone, 'still on the books');
+  assert.ok(gone.dismissed);
+  assert.ok(h.cmd.setStaffCount('day', 'checker', 3).ok);
+  assert.ok(!gone.dismissed);
+  // the same person walks back in (and waits in the break area until a door needs them)
+  assert.ok(h.run(20 * SIM_SECONDS_PER_GAME_MINUTE, () => gone.status !== 'offsite'), 'the same person came back');
+  assert.ok(gone.onSiteSince >= 0 && members(s).filter((m) => m.shift === 'day' && m.role === 'checker' && !m.dismissed).length === 3);
+});
+
+test('someone let go is struck off after a day at home', () => {
+  const h = harness();
+  const s = h.s;
+  assert.ok(h.cmd.setStaffCount('night', 'clerk', 0).ok);
+  const m = members(s).find((x) => x.shift === 'night' && x.role === 'clerk')!;
+  assert.ok(m.dismissed && m.status === 'offsite');
+  h.run(HOUR);
+  assert.equal(s.staff[m.id], m, 'still on the books an hour later');
+  m.dismissedAt -= STAFF.rehireHours * HOUR; // let go a day ago
+  h.run(1);
+  assert.equal(s.staff[m.id], undefined, 'struck off');
+  assert.ok(!members(s).includes(m));
+  // a save from before people let go stayed on the books loads with nobody let go, and someone let go in it
+  // (still walking out) gets the same day of grace from the moment it loads
+  const file = JSON.parse(JSON.stringify(makeSaveFile(s, DEFAULT_SETTINGS))) as { state: { time: number; staff: Record<string, Record<string, unknown>> } };
+  for (const v of Object.values(file.state.staff)) delete v.dismissedAt;
+  const leaving = Object.values(file.state.staff)[0]!;
+  leaving.dismissed = true;
+  const restored = restoreSave(file)!.state;
+  for (const v of Object.values(restored.staff)) assert.equal(v.dismissedAt, v.dismissed ? file.state.time : -1, v.name);
+  assert.ok(Object.values(restored.staff).some((v) => v.dismissed), 'the one walking out is still on the books');
 });

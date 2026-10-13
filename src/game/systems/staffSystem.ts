@@ -56,6 +56,7 @@ import { dayOf } from '../../utils/format';
 
 const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
 const NOT_ON_SITE = -1;
+const NOT_DISMISSED = -1;
 /** Statuses of people who are on site and not on their way home. */
 const PRESENT = new Set<StaffMember['status']>(['arriving', 'walking', 'waiting', 'boarding', 'working', 'idle', 'handover']);
 
@@ -139,6 +140,7 @@ function hire(s: GameState, role: StaffRole, shift: ShiftId, name?: string): Sta
     blockedFor: 0,
     onSiteSince: NOT_ON_SITE,
     dismissed: false,
+    dismissedAt: NOT_DISMISSED,
     trait,
     xp: Math.max(TRAIT_BY_ID[trait].startXp ?? 0, (s.upgrades.trainingCentre ?? 0) >= 2 ? TRAINING_CENTRE.hireXp : 0),
   };
@@ -147,19 +149,31 @@ function hire(s: GameState, role: StaffRole, shift: ShiftId, name?: string): Sta
   return m;
 }
 
-/** Hire or let go so each shift has the people the roster asks for. */
+/**
+ * Hire or let go so each shift has the people the roster asks for. Someone
+ * let go stays on the books for a day (STAFF.rehireHours) and comes back,
+ * the most experienced first, before anyone new is hired; they cost nothing
+ * while at home (no wages off site, and due() never calls them in).
+ */
 export function syncRoster(s: GameState): void {
+  // strike off anyone let go a day ago who is at home
+  for (const m of members(s)) {
+    if (!m.dismissed || onSite(m) || s.time - m.dismissedAt < STAFF.rehireHours * GAME_HOUR) continue;
+    delete s.staff[m.id];
+    payrollChanged(s);
+  }
   for (const shift of SHIFT_IDS) {
     for (const role of ROLES) {
       const want = wanted(s, shift, role);
       const list = members(s).filter((m) => m.shift === shift && m.role === role && !m.dismissed);
       if (list.length < want) {
-        // bring back someone who was let go but has not left yet (the most experienced first), then hire
+        // bring back the people who were let go (on site or at home), the most experienced first, then hire
         const back = members(s)
-          .filter((m) => m.shift === shift && m.role === role && m.dismissed && onSite(m))
+          .filter((m) => m.shift === shift && m.role === role && m.dismissed)
           .sort((a, b) => b.xp - a.xp);
         for (const m of back.slice(0, want - list.length)) {
           m.dismissed = false;
+          m.dismissedAt = NOT_DISMISSED;
           list.push(m);
         }
         for (let k = list.length; k < want; k++) hire(s, role, shift);
@@ -167,10 +181,8 @@ export function syncRoster(s: GameState): void {
         // keep the most skilled: let go of the least skilled, those at home before those on site, the newest first
         const order = [...list].sort((a, b) => skillLevel(a.xp) - skillLevel(b.xp) || Number(onSite(a)) - Number(onSite(b)) || b.id.localeCompare(a.id));
         for (const m of order.slice(0, list.length - want)) {
-          if (!onSite(m)) {
-            delete s.staff[m.id];
-            payrollChanged(s);
-          } else m.dismissed = true;
+          m.dismissed = true;
+          m.dismissedAt = s.time;
         }
       }
     }
@@ -745,13 +757,10 @@ function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
       return;
     case 'leaving':
       if (walk(ctx, m)) {
+        // someone let go stays on the books at home for a day (see syncRoster)
         m.status = 'offsite';
         m.onSiteSince = NOT_ON_SITE;
         m.post = null;
-        if (m.dismissed) {
-          delete s.staff[m.id];
-          payrollChanged(s);
-        }
       }
       return;
     case 'alighting':
@@ -943,7 +952,7 @@ export function staffActivity(s: GameState, m: StaffMember): string {
   };
   switch (m.status) {
     case 'offsite':
-      return `Off duty until the ${SHIFT_BY_ID[m.shift].label.toLowerCase()} shift`;
+      return m.dismissed ? 'At home, off the roster' : `Off duty until the ${SHIFT_BY_ID[m.shift].label.toLowerCase()} shift`;
     case 'arriving':
       return m.role === 'clerk' ? 'Walking in from the car park to the gate' : 'Walking in from the car park';
     case 'walking':

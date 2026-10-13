@@ -60,6 +60,12 @@ export const STAFF = {
   reliefGrace: 20 * SIM_SECONDS_PER_GAME_MINUTE,
   /** A driver going home without relief leaves a forklift that cannot find a parking spot after this long. */
   parkTimeout: 10,
+  /**
+   * Someone taken off the roster stays on the books this many game hours:
+   * enlarging the shift again brings them back before anyone new is hired
+   * (the person panel calls this "a day").
+   */
+  rehireHours: 24,
 };
 
 export const ROLE_LABEL: Record<StaffRole, string> = { operator: 'Forklift operator', checker: 'Dock checker', clerk: 'Gate clerk' };

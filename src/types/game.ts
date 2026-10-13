@@ -998,8 +998,14 @@ export interface StaffMember {
   blockedFor: number;
   /** Sim time they arrived on site for this visit, or -1 when at home. */
   onSiteSince: number;
-  /** Taken off the roster: goes home at the end of this visit and is then removed. */
+  /**
+   * Taken off the roster: goes home at the end of this visit (or stays at
+   * home) and is brought back first if the shift grows again within a day
+   * (STAFF.rehireHours), then struck off.
+   */
   dismissed: boolean;
+  /** Sim time they were taken off the roster (-1 while on it). */
+  dismissedAt: number;
   /** Their personal strength, fixed when they are hired. */
   trait: StaffTraitId;
   /** Game hours worked at their post: sets their skill level (rookie, skilled, expert), training adds to it. */

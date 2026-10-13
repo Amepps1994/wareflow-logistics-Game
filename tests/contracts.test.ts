@@ -8,9 +8,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import type { ContractOffer, Shipment } from '../src/types/game';
-import { COVER_HOURS, COVER_SKIP, RENEWAL, SLA } from '../src/game/config/contracts';
-import { contractBooking, scheduleInbound } from '../src/game/systems/scheduleSystem';
+import { COVER_HOURS, COVER_SKIP, RENEWAL, SLA, STANDARD, tierDef } from '../src/game/config/contracts';
+import { contractBooking, loadAllowance, scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
 import { CREDIT_LIMIT, DAY_SIM_SECONDS, SAVE, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { gameMinutes } from '../src/utils/format';
 import { cancelFee, makeOffer, onTimeShare, recordContractOutcome, workload } from '../src/game/systems/contractSystem';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
 import { contractsView, remaining } from '../src/game/ui-model/contracts';
@@ -283,4 +284,30 @@ test('a client holding plenty of stock skips its routine delivery (extra loads d
   assert.equal(scheduleInbound(h.ctx(), { booking: b, routine: true }), null, 'routine delivery skipped');
   assert.ok(scheduleInbound(h.ctx(), { booking: b }), 'a booking that is not routine still comes');
   assert.ok(COVER_SKIP >= 1.5 && COVER_HOURS > 0);
+});
+
+test('windows grow with the load: the biggest tier-4 load fits its window, even as an express order', () => {
+  const h = harness();
+  quiet(h.s);
+  // the tightest base windows and the biggest loads there are
+  const t = tierDef(4);
+  const c = Object.values(h.s.contracts.active)[0]!;
+  c.terms = { ...c.terms, pallets: [...t.pallets], truckKinds: t.truckKinds, unloadWindow: Math.round(STANDARD.unloadWindow * t.slack), loadWindow: Math.round(STANDARD.loadWindow * t.slack) };
+  const pallets = t.pallets[1];
+  // a truck takes about 9 game minutes to reach a door, then at least 3 a pallet
+  const service = 9 + pallets * 3;
+  const close = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const order = h.s.shipments[scheduleOutbound(h.ctx(), { booking: contractBooking(c), pallets, priority: 'express' })!]!;
+  const loadMinutes = gameMinutes(order.deadline - order.eta - order.transitTime);
+  assert.ok(loadMinutes >= service, `a ${pallets}-pallet express order gets ${loadMinutes} min for ${service} min of work`);
+  assert.ok(close(loadMinutes, c.terms.loadWindow * STANDARD.expressWindow + loadAllowance(pallets)), 'the express share applies to the base window only');
+  const delivery = h.s.shipments[scheduleInbound(h.ctx(), { booking: contractBooking(c), pallets })!]!;
+  const unloadMinutes = gameMinutes(delivery.deadline - delivery.eta);
+  assert.ok(unloadMinutes >= service, `a ${pallets}-pallet delivery gets ${unloadMinutes} min for ${service} min of work`);
+  assert.ok(close(unloadMinutes, c.terms.unloadWindow + loadAllowance(pallets)));
+  // a small load keeps the plain window (so the lower tiers' usual loads are as they were)
+  const small = Object.values(h.s.contracts.active)[1]!;
+  const sh = h.s.shipments[scheduleOutbound(h.ctx(), { booking: contractBooking(small), pallets: STANDARD.basePallets, priority: 'standard' })!]!;
+  assert.ok(close(gameMinutes(sh.deadline - sh.eta - sh.transitTime), small.terms.loadWindow));
+  assert.equal(loadAllowance(STANDARD.basePallets - 1), 0);
 });

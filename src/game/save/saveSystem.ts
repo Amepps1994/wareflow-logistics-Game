@@ -426,6 +426,8 @@ function normalise(state: GameState): GameState {
   out.staffing.roster = over(fresh.staffing.roster, out.staffing.roster);
   out.staffing.roster.counts = over(fresh.staffing.roster.counts, out.staffing.roster.counts);
   out.staff = entities(state.staff);
+  // from before people let go stayed on the books: someone let go in that save gets the same day of grace
+  for (const m of Object.values(out.staff)) m.dismissedAt ??= m.dismissed ? out.time : -1;
   for (const f of Object.values(out.forklifts)) {
     f.driverId ??= null;
     f.chargeAfterJob ??= false;

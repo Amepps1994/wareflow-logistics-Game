@@ -272,7 +272,8 @@ export interface PersonView extends StaffRow {
   wage: number;
   onSiteFor: string;
   post: { kind: 'forklift' | 'dock' | 'truck'; id: string; label: string }[];
-  dismissed: boolean;
+  /** A note when they have been taken off the roster (null while on it). */
+  dismissed: string | null;
   /** Skill: progress to the next level, what their level does, what training costs. */
   progressText: string;
   progress: number;
@@ -322,7 +323,9 @@ export function personView(s: GameState, id: string): PersonView | null {
     wage: Math.round(memberWage(m) * 100) / 100,
     onSiteFor: mins < 0 ? '—' : fmtDuration(mins),
     post,
-    dismissed: m.dismissed,
+    dismissed: m.dismissed
+      ? `Taken off the roster: ${mins < 0 ? 'at home' : 'goes home at the end of this visit'}. Enlarging the shift again within a day brings them back before anyone new is hired.`
+      : null,
     progressText: p.text,
     progress: p.progress,
     skillText: paceText(m),

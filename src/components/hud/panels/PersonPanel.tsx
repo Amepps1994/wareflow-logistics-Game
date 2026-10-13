@@ -47,7 +47,7 @@ export function PersonPanel({ id }: { id: string }) {
       <p className={s.hint} style={{ marginTop: 6 }}>
         {v.activity}
       </p>
-      {v.dismissed ? <Note tone="warn">Taken off the roster: goes home at the end of this visit.</Note> : null}
+      {v.dismissed ? <Note tone="warn">{v.dismissed}</Note> : null}
       <Section title="Skills" aside={v.learnText || undefined}>
         <div className={s.progressBlock}>
           <div className={s.progressHead}>

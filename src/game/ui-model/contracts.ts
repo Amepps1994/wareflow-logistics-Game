@@ -4,7 +4,7 @@
  */
 import type { Contract, ContractOffer, ContractTerms, GameState, TruckKind } from '../../types/game';
 import { product } from '../../data/products';
-import { OFFERS, SLA, payForReputation, tierDef } from '../config/contracts';
+import { OFFERS, SLA, STANDARD, payForReputation, tierDef } from '../config/contracts';
 import { cancelFee, dailyValue, meanPallets, missingFor, onTimeShare, workload, type Workload } from '../systems/contractSystem';
 import { fmtDuration, fmtMoney, gameMinutes } from '../../utils/format';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
@@ -56,7 +56,7 @@ function termsLines(t: ContractTerms): { pallets: string; trucks: string; window
   return {
     pallets: `${t.pallets[0]}–${t.pallets[1]} pallets a truck (≈${Math.round(meanPallets(t))})`,
     trucks: trucksText(t.truckKinds),
-    windows: `unload within ${fmtDuration(t.unloadWindow)} · orders leave within ${fmtDuration(t.loadWindow)}${t.expressShare >= 0.05 ? ` · ${Math.round(t.expressShare * 100)}% express` : ''}`,
+    windows: `unload within ${fmtDuration(t.unloadWindow)} · orders leave within ${fmtDuration(t.loadWindow)} · both +${STANDARD.perPallet} min a pallet over ${STANDARD.basePallets}${t.expressShare >= 0.05 ? ` · ${Math.round(t.expressShare * 100)}% express` : ''}`,
     pay: `$${t.rateIn} in · $${t.rateOut} out per pallet`,
     daily: fmtMoney(dailyValue(t)),
     sla: `${Math.round(t.sla * 100)}% on time`,

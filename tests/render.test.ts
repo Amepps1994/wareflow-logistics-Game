@@ -11,6 +11,8 @@ import { alertPins, routePreview } from '../src/game/render/worldMarkers';
 import { worldLabelSpecs, type LabelAnchors } from '../src/game/render/worldLabels';
 import { specOf } from '../src/game/simulation/helpers';
 import { members, syncRoster } from '../src/game/systems/staffSystem';
+import { STAFF } from '../src/game/config/staff';
+import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 
 const anchors: LabelAnchors = {
   vehicle: () => new THREE.Vector3(),
@@ -86,7 +88,10 @@ test('the cached staff list follows hiring and letting go', () => {
   assert.equal(members(h.s).length, n + 1, 'one more clerk hired');
   h.cmd.setStaffCount('night', 'clerk', 0);
   syncRoster(h.s);
-  assert.ok(members(h.s).length <= n, 'clerks at home are removed from the payroll');
+  assert.equal(members(h.s).length, n + 1, 'clerks let go at home stay on the books for a day');
+  for (const m of members(h.s)) if (m.dismissed) m.dismissedAt -= STAFF.rehireHours * 60 * SIM_SECONDS_PER_GAME_MINUTE;
+  syncRoster(h.s);
+  assert.ok(members(h.s).length <= n, 'and are struck off after it');
   assert.deepEqual(
     members(h.s).map((m) => m.id).sort(),
     Object.keys(h.s.staff).sort(),

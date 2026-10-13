@@ -64,6 +64,15 @@ export const STANDARD = {
   unloadWindow: 75,
   /** Game minutes for an order's truck to leave loaded after its booked pickup. */
   loadWindow: 42,
+  /**
+   * Windows grow with the load: this many game minutes more for each pallet
+   * over `basePallets`. A truck takes about 9 minutes to reach a door and
+   * then 3–5 a pallet, so the bigger loads of the higher tiers would not fit
+   * the tier's (tighter) base window otherwise. The tier and express
+   * multipliers apply to the base window only.
+   */
+  perPallet: 4,
+  basePallets: 4,
   /** Express orders get this share of the window, and pay this much more. */
   expressWindow: 0.75,
   expressPay: 1.35,

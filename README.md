@@ -275,9 +275,10 @@ The **Contracts** tab (handshake icon) is where the work comes from:
 - **Offers** arrive every few hours (sooner with a good reputation), up to
   three at a time, and expire after a few hours. Each states the client's
   products, deliveries and orders a day, pallets per truck and truck types,
-  how long you have to unload a delivery or get an order out, the pay per
-  pallet, the service level it expects (80–85% on time), the term (2–4 days)
-  and what accepting it would do to your workload. Offers are sized to the
+  how long you have to unload a delivery or get an order out (four minutes
+  more for each pallet over four, so big loads get the door time they need),
+  the pay per pallet, the service level it expects (80–85% on time), the
+  term (2–4 days) and what accepting it would do to your workload. Offers are sized to the
   network level and pay more the better your reputation. Frozen food needs a
   cold room first.
 - **Clients** each show their recent on-time share against what they agreed.
@@ -345,9 +346,10 @@ they are doing.
 By default every forklift is crewed and every door has a dock checker on every
 shift, with one gate clerk. The roster shows what each shift costs per hour;
 wages are paid for everyone on site and appear as their own line under
-Performance. The **Needs attention** list flags a forklift with no operator, a
-dock without a checker and a gate on self-service, with a link to the Staff
-tab.
+Performance. Someone cut from a shift stays on the books for a day and comes
+back, the most experienced first, if you raise the count again. The **Needs
+attention** list flags a forklift with no operator, a dock without a checker
+and a gate on self-service, with a link to the Staff tab.
 
 #### Skills and traits
 
