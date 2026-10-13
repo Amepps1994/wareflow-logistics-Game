@@ -1,0 +1,121 @@
+# Desktop only, on DirectX 12: findings and staged plan (October 2026)
+
+WareFlow becomes a desktop game only (Windows now, Mac later, no browser version) and moves its 3D view
+onto DirectX 12. This is the findings-and-plan step: what the game draws with today, what DirectX 12 would
+change, measured on a real PC, and the stages to get there. Nothing here changes the game yet.
+
+## The direction
+
+Keep the Electron, React and Three.js game and reach DirectX 12 through **WebGPU**. Electron's Chromium
+runs WebGPU on Dawn, which talks to **Direct3D 12 on Windows and Metal on macOS**, so one codebase covers
+"PC now, Mac later". Three.js r186 (already in the project) has a WebGPU renderer that draws the same
+scene, materials, lights and shadows. The current WebGL renderer stays as the fallback for PCs where
+DirectX 12 can't be used.
+
+Not in scope unless asked for: a native DirectX 12 rewrite in C++ or a move to another engine (Unity,
+Unreal, Godot). Either is a new game client, Windows-only in the C++ case, and months of work before it
+matches what the game already does.
+
+## What the game draws with today
+
+- `src/game/render/WorldRenderer.ts` makes one `THREE.WebGLRenderer` (MSAA, sRGB output, Neutral tone
+  mapping, PCF shadows, fog, a sky environment map on the PBR tier).
+- In Electron on Windows, Chromium's ANGLE turns WebGL into **Direct3D 11** calls
+  (`ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti ... Direct3D11 vs_5_0 ps_5_0, D3D11)`). So the game is
+  already a DirectX game; the step is 11 to 12.
+- Where no GPU can be used (missing driver, blocklisted driver, a virtual machine) it draws in software
+  (SwiftShader, enabled by `desktop/main.mjs`) with cheaper flat shading and a plain ground.
+- One custom shader: `indoorPatch` in `src/game/render/nightLights.ts` (GLSL patched in with
+  `onBeforeCompile`) lights the warehouse interior at night. Everything else is stock Three.js materials,
+  sprites, instanced meshes and canvas textures, which the WebGPU renderer converts by itself.
+
+## Feasibility on Andrew's PC
+
+Electron 44.7.0 (Chromium 152), Windows 11, Intel Core Ultra 7 270K Plus, NVIDIA GeForce RTX 5070 Ti
+(driver 32.0.16.1742, D3D 12.2) driving a 3840×2160 60 Hz display at 150 % scaling, and the CPU's Intel
+Xe-LPG graphics (driver 32.0.101.5869).
+
+- `chrome://gpu` in Electron: **WebGPU: Hardware accelerated**, Dawn adapters
+  `D3D12 backend - NVIDIA GeForce RTX 5070 Ti` and `D3D12 backend - Intel(R) Graphics`.
+- From the game's own `wareflow://` origin (a secure context, which WebGPU needs) `navigator.gpu` gives a
+  core (not compatibility) adapter, so Direct3D 12 rather than Dawn's D3D11 compatibility path.
+- With no GPU (`--disable-gpu`) there is no WebGPU adapter at all, so the fallback matters.
+- A first test render with `WebGPURenderer` (a throwaway spike, not committed) looks the same as today:
+  PBR materials, sky reflections, shadows, fog, sprites and labels all came across. The night interior
+  light did not (the GLSL patch has to be rewritten in TSL, Three's shader language, which compiles to
+  WGSL for Direct3D 12 and Metal).
+
+## Measurements
+
+`scripts/desktop-bench.mjs` (new) loads a busy saved game (day 2, five docks, four forklifts, the yard
+tractor, 179 pallets) in the desktop app at the size of a maximized window (canvas 3819×1993 on High and
+Ultra), plays it for 8 s, then counts frames for 10 s with vsync off so a fast GPU shows its headroom.
+
+| GPU | Graphics | Today: WebGL on D3D11 | Test: WebGPU on D3D12 |
+| --- | --- | ---: | ---: |
+| RTX 5070 Ti | Ultra | 990 fps | 681 fps |
+| | High | 1010 fps | 724 fps |
+| | Balanced | 992 fps | 756 fps |
+| | Low | 1146 fps | 919 fps |
+| Intel Xe-LPG | Ultra | 64 fps | 50 fps |
+| | High | 68 fps | 51 fps (54 with an 8-bit output buffer) |
+| | Balanced | 90 fps | 71 fps |
+| | Low | 239 fps | 204 fps |
+| No GPU (software) | Balanced | 6.2 fps | 2.5 fps (Three's WebGL2 fallback) |
+| | Low | 15.8 fps | 5.9 fps |
+
+What the numbers say:
+
+1. **DirectX 12 does not make today's scene faster by itself.** On the RTX the frame is limited by the CPU
+   side of the renderer (0.8 ms a frame today, 1.1 ms with WebGPU); either way it is far past any display's
+   refresh rate. On the Intel GPU the WebGPU path is 20–25 % slower, mostly because it always draws into an
+   off-screen buffer and tone-maps in an extra full-screen pass, and its generated shaders are heavier.
+2. That extra pass is also where the new effects plug in (ambient occlusion, better anti-aliasing, bloom),
+   so on DirectX 12 they cost little more than the pass already does.
+3. **Three's own WebGL2 fallback is 2.5× slower in software than the current renderer**, so the fallback
+   should stay the current `WebGLRenderer`, not Three's built-in one.
+
+## What DirectX 12 (WebGPU) brings to WareFlow
+
+- **Compute shaders**: effects simulated on the GPU, such as exhaust and dust particles, rain and snow,
+  sparks, and a live traffic heat map of where forklifts and trucks spend their time.
+- **The modern Three.js post-processing stack** (TSL nodes): GTAO ambient occlusion, SMAA/TRAA
+  anti-aliasing, bloom on lamps at night, reflections on the sealed floor. In r186 these are built for
+  the WebGPU renderer.
+- **Storage buffers and GPU timing**: many more animated people and vehicles on screen, larger sites, and
+  real GPU frame times (timestamp queries) in the Show FPS overlay.
+- **Metal on Mac** from the same code.
+- What it does not change: the simulation (trucks, forklifts, orders, money) runs on the CPU in
+  TypeScript and plays the same. The gameplay gain is showing more at once and new visual information
+  (heat maps, weather), not different rules.
+
+## Risks
+
+- Speed on integrated graphics (measured above); handled by optimising before DirectX 12 becomes the
+  default, and by the fallback.
+- Two renderers to keep working: the scene and materials are shared; only the night interior light exists
+  twice (GLSL and TSL), and new effects are DirectX 12 only (the fallback keeps today's look).
+- Driver problems on players' PCs: Auto picks DirectX 12 only on a core WebGPU adapter, falls back to
+  DirectX 11 on any failure (adapter, device lost), and a Settings switch lets a player force DirectX 11.
+- Shader compile hitches the first time a material is drawn (WebGPU compiles pipelines lazily): warmed up
+  with `compileAsync` behind the title screen.
+- Saves: unaffected. The renderer choice is a per-computer setting like Graphics. The desktop app keeps the
+  `wareflow://game` origin and the `%APPDATA%\WareFlow` folder, so saves carry over between versions, and
+  a future Steam build can keep the same folder.
+
+## Stages
+
+Each stage is one local commit on this branch with typecheck, lint, unit tests, the acceptance scenario,
+the build and the desktop smoke test passing, benchmark numbers on both GPUs and screenshots, and a note
+of what to look at on the PC. Nothing is pushed until Andrew says so.
+
+| Stage | What changes | What to look at |
+| --- | --- | --- |
+| 0 (this) | Benchmark tools (`scripts/desktop-bench.mjs`, `scripts/bench-save.ts`) and this plan | Nothing in the game |
+| 1. Desktop only | `npm run dev` opens the game in its own window (with hot reload) instead of a browser tab; browser preview, the web build artifact in CI and browser wording go; Mac build prepared (dmg for Apple Silicon and Intel, icon, macOS menu) but not signed or built yet | `npm.cmd run dev` opens a WareFlow window; game plays as before |
+| 2. DirectX 12 renderer | `WebGPURenderer` on Direct3D 12 when the GPU supports it, today's renderer as the fallback; night interior light in TSL; Settings → Display gains a Graphics API choice (Auto, DirectX 12, DirectX 11); Show FPS says which is in use; shaders warmed up behind the title screen; optimised until the Intel GPU is within about 5 % of today on High (Auto stays on DirectX 11 until then) | FPS on High and Ultra on both APIs, day and night, the cutaway at night |
+| 3. Post-processing | Ambient occlusion (GTAO) and better anti-aliasing on High and Ultra, bloom on lamps at night on Ultra, DirectX 12 only | Corners and racks look grounded, edges crisp, lamps glow; FPS per tier |
+| 4. Compute effects | GPU particles (exhaust, dust, weather), a traffic heat-map overlay, room for more vehicles and people | The new effects and overlay; FPS in a busy yard |
+
+Signing and notarising a Mac build needs an Apple Developer account (a paid service), so the Mac build
+waits for Andrew's decision on that; everything else needs no new service, account or telemetry.

@@ -38,6 +38,7 @@ Other scripts:
 | `npm run desktop` | Build the game and open it in the desktop app from source (any OS) |
 | `npm run desktop:win` | Type-check, build and package the Windows installer and portable .exe into `release/` (run it on Windows) |
 | `npm run desktop:smoke` | Launch the desktop app on the current `dist/` build twice in self-check mode (see Windows desktop app); pass a packaged `.exe` to check that instead |
+| `npm run desktop:bench -- high,low 15` | Play a busy saved game in the desktop app on the current `dist/` build at each Graphics setting and report frames per second and frame times (vsync off; `--vsync`, `--shots=<folder>` and Chromium switches after `--`, see the script) |
 
 ### Windows desktop app
 

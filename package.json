@@ -24,7 +24,8 @@
     "check": "npm run typecheck && npm run lint && npm test && npm run sim:test",
     "desktop": "vite build && electron .",
     "desktop:win": "npm run build && electron-builder --win --publish never",
-    "desktop:smoke": "node scripts/desktop-smoke.mjs"
+    "desktop:smoke": "node scripts/desktop-smoke.mjs",
+    "desktop:bench": "node scripts/desktop-bench.mjs"
   },
   "dependencies": {
     "electron-updater": "^6.8.9"
