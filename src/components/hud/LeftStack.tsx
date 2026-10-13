@@ -5,6 +5,9 @@ import { useProfileStore } from '../../stores/profileStore';
 import { firstName } from '../../game/save/profile';
 import { runCommand, useGameStore } from '../../stores/gameStore';
 import { TUTORIAL_TRUCK, TUTORIAL_OUTBOUND_TRUCK } from '../../game/systems/progressionSystem';
+import { realSecondsLeft } from '../../game/simulation/Network';
+import { creditLeft } from '../../game/simulation/helpers';
+import { creditBlocker } from '../../game/ui-model/blockers';
 import { dayReport, lastRecordedDay } from '../../game/ui-model/dayReport';
 import { fmtMoney } from '../../utils/format';
 import { Button, Progress, cx } from '../ui/primitives';
@@ -160,13 +163,16 @@ function EventCards() {
           severity: e.severity,
           left: Math.max(0, (e.expiresAt - st.time) / Math.max(1, e.expiresAt - e.createdAt)),
           leftSec: Math.max(0, Math.ceil(e.expiresAt - st.time)),
-          options: e.options.map((o) => ({ id: o.id, label: o.label, tone: o.tone, hint: o.hint })),
+          // a paid option past the credit line is shown but cannot be taken (the command refuses it too)
+          options: e.options.map((o) => ({ id: o.id, label: o.label, tone: o.tone, hint: o.hint, why: o.cost ? creditBlocker(creditLeft(st), o.cost) : null })),
           def: e.defaultOption,
           entityKind: e.entity?.kind ?? '',
           entityId: e.entity?.id ?? '',
         })),
     deepEqual,
   );
+  // the timer counts sim seconds; the label shows the real ones at the speed the clock runs while it waits
+  const speed = useGameStore((g) => g.speed);
   return (
     <>
       {events.map((e) => {
@@ -180,7 +186,9 @@ function EventCards() {
                 <Icon size={15} />
               </span>
               <span className={s.eyebrow}>Decision needed</span>
-              <span className={s.timerText}>{e.leftSec}s</span>
+              <span className={s.timerText} title="Real seconds left to decide">
+                {realSecondsLeft(e.leftSec, speed)}s
+              </span>
             </header>
             <h3 className={s.title}>{e.title}</h3>
             <p className={s.body}>{e.message}</p>
@@ -195,7 +203,8 @@ function EventCards() {
                   key={o.id}
                   size="sm"
                   variant={o.tone === 'primary' ? 'primary' : o.tone === 'danger' ? 'danger' : 'secondary'}
-                  title={o.hint}
+                  title={o.why ?? o.hint}
+                  disabled={!!o.why}
                   onClick={(ev: MouseEvent) => {
                     const r = runCommand('resolveEvent', e.id, o.id);
                     useUiStore.getState().showPing(ev.clientX, ev.clientY, r.ok ? o.label : r.message, r.ok);

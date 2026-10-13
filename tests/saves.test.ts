@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness } from './harness';
+import { triggerEvent } from '../src/game/systems/eventSystem';
 import {
   DEFAULT_SETTINGS,
   activeSaveSlot,
@@ -52,6 +53,18 @@ test('older saves are migrated forward and missing fields filled in', () => {
   for (const f of Object.values(res.state.forklifts)) assert.ok('parkedAt' in f && 'idleSince' in f);
   assert.ok(Array.isArray(res.state.lowStockAlerted));
   assert.equal(res.state.schema, SAVE.version);
+});
+
+test('a decision saved before its paid option carried a price gets it back from the label', () => {
+  const h = harness();
+  const ev = triggerEvent(h.ctx(), 'dockFault')!;
+  const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))) as Record<string, any>;
+  const events = file.state.events as { id: string; options: Record<string, unknown>[] }[];
+  for (const o of events.find((e) => e.id === ev.id)!.options) delete o.cost;
+  const res = restoreSave(file)!;
+  const saved = res.state.events.find((e) => e.id === ev.id)!;
+  assert.equal(saved.options.find((o) => o.id === 'repair')?.cost, 800);
+  assert.equal(saved.options.find((o) => o.id === 'schedule')?.cost, undefined);
 });
 
 test('saves from a newer version or with a broken state are refused', () => {

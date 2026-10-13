@@ -14,12 +14,15 @@ import { fmtDuration, simSecondsFromGameMinutes, clockString } from '../../utils
 import { bookingForSku, scheduleOutbound } from './scheduleSystem';
 import { dropLocks, leaveCharger } from './taskSystem';
 
-const opt = (id: string, label: string, tone: EventOption['tone'], hint: string): EventOption => ({ id, label, tone, hint });
+const opt = (id: string, label: string, tone: EventOption['tone'], hint: string, cost?: number): EventOption => ({ id, label, tone, hint, ...(cost ? { cost } : {}) });
 
 export function eventSystem(ctx: SimContext): void {
   const { s } = ctx;
   for (const ev of s.events) {
-    if (!ev.resolved && s.time >= ev.expiresAt) resolveEvent(ctx, ev.id, ev.defaultOption, true);
+    if (ev.resolved) continue;
+    if (s.time >= ev.expiresAt) resolveEvent(ctx, ev.id, ev.defaultOption, true);
+    // a decision held while the site was in the background can outlast what it was about: nothing is left to decide
+    else if (overtaken(s, ev)) resolveEvent(ctx, ev.id, ev.defaultOption);
   }
   // keep recently resolved events briefly so the UI can animate them out
   s.events = s.events.filter((e) => !e.resolved || s.time - e.expiresAt < 20);
@@ -28,6 +31,30 @@ export function eventSystem(ctx: SimContext): void {
   if (open || s.time < s.scheduler.nextEventAt) return;
   const ev = createRandomEvent(ctx);
   s.scheduler.nextEventAt = s.time + (ev ? rand(s, EVENTS.minGap, EVENTS.maxGap) : 20);
+}
+
+/** The event's subject has passed on its own (the dock is back, the forklift repaired, the truck in), so the card only offers money for nothing. */
+function overtaken(s: GameState, ev: GameEvent): boolean {
+  const d = ev.data;
+  switch (ev.kind) {
+    case 'dockFault': {
+      const dock = d.dockId ? s.docks[d.dockId] : undefined;
+      return !dock || dock.status !== 'offline';
+    }
+    case 'forkliftBreakdown': {
+      const f = d.forkliftId ? s.forklifts[d.forkliftId] : undefined;
+      return !f || f.brokenUntil <= s.time;
+    }
+    case 'trafficDelay':
+    case 'earlyArrival': {
+      const t = d.truckId ? s.trucks[d.truckId] : undefined;
+      return !t || t.spawned;
+    }
+    case 'damagedPallet':
+      return !(d.palletId && s.pallets[d.palletId]);
+    default:
+      return false;
+  }
 }
 
 const WEIGHTS: Record<EventKind, number> = {
@@ -141,7 +168,7 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
         'Forklift breakdown',
         `${f.id} has a hydraulic fault and is unavailable for ${fmtDuration(seconds / 6)}. A mobile technician can fix it now.`,
         'warning',
-        [opt('repair', 'Repair now · $600', 'primary', 'Back in service in about 2 min'), opt('wait', 'Wait it out', 'neutral', 'Free, but one forklift down')],
+        [opt('repair', 'Repair now · $600', 'primary', 'Back in service in about 2 min', 600), opt('wait', 'Wait it out', 'neutral', 'Free, but one forklift down')],
         'wait',
       );
       ev.entity = { kind: 'forklift', id: f.id };
@@ -164,7 +191,7 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
         'Traffic delay',
         `${t.id} (${t.direction}) is stuck in traffic. New arrival ${clockString(t.eta)}, ${minutes} min late.`,
         'warning',
-        [opt('expedite', 'Reroute · $400', 'primary', 'Driver takes the toll road: delay halved'), opt('accept', 'Accept delay', 'neutral', 'Free; deadlines may slip')],
+        [opt('expedite', 'Reroute · $400', 'primary', 'Driver takes the toll road: delay halved', 400), opt('accept', 'Accept delay', 'neutral', 'Free; deadlines may slip')],
         'accept',
       );
       ev.entity = { kind: 'truck', id: t.id };
@@ -185,7 +212,7 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
         'Dock fault',
         `Dock ${d.number} door motor tripped. The dock is offline for ${fmtDuration(20)} unless repaired now.`,
         'warning',
-        [opt('repair', 'Repair now · $800', 'primary', 'Back online in ~3 min'), opt('schedule', 'Schedule repair', 'neutral', 'Free, offline for 20 min')],
+        [opt('repair', 'Repair now · $800', 'primary', 'Back online in ~3 min', 800), opt('schedule', 'Schedule repair', 'neutral', 'Free, offline for 20 min')],
         'schedule',
       );
       d.faultEventId = ev.id;
@@ -207,8 +234,8 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
         `Cycle count flagged ${units} units missing from ${pr.sku} (${pr.name}) on ${p.id}. Records and shelves disagree.`,
         'warning',
         [
-          opt('recount', `Recount · $${ECONOMY.recountCost}`, 'primary', 'A forklift checks the slot and fixes records'),
-          opt('writeoff', `Write off · $${Math.round(units * pr.unitValue)}`, 'neutral', 'Adjust records now'),
+          opt('recount', `Recount · $${ECONOMY.recountCost}`, 'primary', 'A forklift checks the slot and fixes records', ECONOMY.recountCost),
+          opt('writeoff', `Write off · $${Math.round(units * pr.unitValue)}`, 'neutral', 'Adjust records now', Math.round(units * pr.unitValue)),
           opt('ignore', 'Ignore', 'danger', 'Accuracy stays low'),
         ],
         'ignore',
@@ -261,7 +288,7 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
         'Damaged pallet',
         `${p.id} (${pr.name}) was found crushed during a stock check. Shipping it as-is risks a customer claim.`,
         'warning',
-        [opt('repack', `Repack · $${ECONOMY.repackCost}`, 'primary', 'Pallet is good as new'), opt('ship', 'Ship as is', 'danger', 'Claim + reputation hit if shipped')],
+        [opt('repack', `Repack · $${ECONOMY.repackCost}`, 'primary', 'Pallet is good as new', ECONOMY.repackCost), opt('ship', 'Ship as is', 'danger', 'Claim + reputation hit if shipped')],
         'ship',
       );
       ev.entity = { kind: 'pallet', id: p.id };
@@ -290,7 +317,8 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
       break;
     case 'forkliftBreakdown': {
       const f = d.forkliftId ? s.forklifts[d.forkliftId] : undefined;
-      if (f && optionId === 'repair') {
+      // nothing to pay for once it is back at work (a decision held at a background site can outlast the fault)
+      if (f && optionId === 'repair' && f.brokenUntil > s.time) {
         spend(ctx, 600, `Repair ${f.id}`);
         f.brokenUntil = Math.min(f.brokenUntil, s.time + 12);
       }
@@ -345,9 +373,14 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
       break;
     case 'damagedPallet': {
       const p = d.palletId ? s.pallets[d.palletId] : undefined;
-      if (p && optionId === 'repack') {
+      if (p && optionId === 'repack' && p.damaged) {
         spend(ctx, ECONOMY.repackCost, `Repack ${p.id}`);
         p.damaged = false;
+        // already aboard a truck (a decision held at a background site): the claim booked at loading is withdrawn
+        if (p.loc.kind === 'truck') {
+          const sh = s.shipments[s.trucks[p.loc.truckId]?.shipmentId ?? ''];
+          if (sh && sh.damagedShipped > 0) sh.damagedShipped--;
+        }
       }
       break;
     }

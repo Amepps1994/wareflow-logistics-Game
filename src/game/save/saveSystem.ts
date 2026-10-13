@@ -312,6 +312,11 @@ function normalise(state: GameState): GameState {
   out.staffing.roster.counts = { ...fresh.staffing.roster.counts, ...state.staffing?.roster?.counts };
   out.staff = state.staff ?? {};
   for (const f of Object.values(out.forklifts)) f.driverId ??= null;
+  // a decision saved before its paid option carried a price: read it off the label ("Repair now · $800")
+  for (const ev of out.events) for (const o of ev.options) if (o.cost === undefined) {
+    const m = /·\s*\$([\d,]+)/.exec(o.label);
+    if (m) o.cost = Number(m[1]!.replace(/,/g, ''));
+  }
   out.schema = SAVE.version;
   if (state.contracts) out.contracts = { ...emptyContracts(out.time), ...state.contracts };
   else {

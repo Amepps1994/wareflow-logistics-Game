@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { harness } from './harness';
+import { harness, quiet } from './harness';
 import { getLayout } from '../src/game/layout/siteLayout';
 import { UPGRADE_BY_ID, upgradeCost } from '../src/game/config/upgrades';
+import { CREDIT_LIMIT, ECONOMY } from '../src/game/config/balance';
 
 test('an extra dock is built into the layout and paid for', () => {
   const h = harness();
@@ -40,6 +41,37 @@ test('upgrades need cash and the right network level', () => {
   assert.match(r.message, /level 3/);
   for (let i = 0; i < 2; i++) h.cmd.purchaseUpgrade('extraDock');
   assert.equal(h.cmd.purchaseUpgrade('extraDock').ok, false, 'maximum reached');
+});
+
+test('an expedited reorder books one truck: not while a delivery of the product is already booked, not for a product under no contract, not past the credit line', () => {
+  const h = harness();
+  quiet(h.s);
+  const inbound = () => Object.values(h.s.shipments).filter((sh) => sh.type === 'inbound' && sh.status !== 'delivered' && sh.status !== 'cancelled');
+  // the opening delivery on the road already carries boxes
+  const booked = inbound().find((sh) => sh.lines.some((l) => l.sku === 'BX-M'))!;
+  assert.ok(booked, 'a delivery of BX-M is on its way');
+  const r = h.cmd.reorderSku('BX-M');
+  assert.equal(r.ok, false);
+  assert.match(r.message, new RegExp(`^${booked.id} already brings .+ and (arrives in about \\d+ min|is at the site now)\\.$`));
+  // a product nobody takes (the solvent can be stored here, it just has no client)
+  assert.ok(!h.s.activeSkus.includes('SLV-H'));
+  assert.match(h.cmd.reorderSku('SLV-H').message, /^No active client takes .+: it is not under contract right now\.$/);
+  // past the credit line
+  assert.ok(h.s.activeSkus.includes('WTR-24') && !inbound().some((sh) => sh.lines.some((l) => l.sku === 'WTR-24')));
+  h.s.economy.cash = CREDIT_LIMIT + ECONOMY.reorderFee - 1;
+  const short = h.cmd.reorderSku('WTR-24');
+  assert.equal(short.ok, false);
+  assert.match(short.message, /credit line; \$449 of credit is left/);
+  assert.equal(inbound().length, 1, 'nothing was booked');
+  // with the fee covered it books once; the second click finds that truck already booked
+  h.s.economy.cash = 5000;
+  assert.ok(h.cmd.reorderSku('WTR-24').ok);
+  assert.equal(h.s.economy.cash, 5000 - ECONOMY.reorderFee);
+  assert.equal(inbound().length, 2);
+  const twice = h.cmd.reorderSku('WTR-24');
+  assert.equal(twice.ok, false);
+  assert.match(twice.message, /already brings/);
+  assert.equal(h.s.economy.cash, 5000 - ECONOMY.reorderFee, 'the fee was taken once');
 });
 
 test('dock assignment validates its inputs', () => {

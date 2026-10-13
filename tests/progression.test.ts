@@ -1,19 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
+import { Network } from '../src/game/simulation/Network';
 import { LEVELS, XP_PER_PALLET } from '../src/game/config/levels';
 import { deliverOutbound } from '../src/game/systems/shipmentSystem';
 import { PRODUCTS } from '../src/data/products';
 
-test('earning enough XP raises the network level; new products come with contracts, not the level', () => {
+test('earning enough XP raises the network level, which the network announces; new products come with contracts, not the level', () => {
   const h = harness();
   quiet(h.s);
+  // the level is the company's: its notice comes from the network, through the site on screen
+  const n = new Network([h.s]);
   const before = [...h.s.activeSkus];
   h.s.progress.xp = LEVELS[1]!.xp;
-  h.run(2);
+  for (let i = 0; i < 60; i++) n.tick();
   assert.equal(h.s.progress.level, 2);
   assert.deepEqual(h.s.activeSkus, before, 'a level-up adds no traffic or products by itself');
-  assert.ok(h.s.notifications.some((n) => n.title.startsWith('Network level 2')));
+  assert.equal(h.s.notifications.filter((x) => x.title.startsWith('Network level 2')).length, 1);
+  assert.ok(n.drainEffects().some((e) => e.type === 'toast' && e.title.startsWith('Network level 2')), 'and it is toasted');
   // level-2 products arrive once a client that stocks them is signed
   const newOnes = PRODUCTS.filter((p) => p.unlockLevel === 2).map((p) => p.sku);
   assert.ok(newOnes.every((k) => !h.s.activeSkus.includes(k)));

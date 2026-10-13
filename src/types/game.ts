@@ -603,6 +603,8 @@ export interface EventOption {
   label: string;
   tone: 'primary' | 'neutral' | 'danger';
   hint: string;
+  /** What choosing it costs, when it is not free (refused past the credit line). */
+  cost?: number;
 }
 
 export interface EntityRef {

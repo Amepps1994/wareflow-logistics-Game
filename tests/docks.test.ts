@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
+import { triggerEvent } from '../src/game/systems/eventSystem';
+import { CREDIT_LIMIT } from '../src/game/config/balance';
 
 test('docking an inbound truck creates one unload job per pallet', () => {
   const h = harness({ tutorial: true });
@@ -36,6 +38,39 @@ test('an offline dock refuses trucks until it is repaired', () => {
   assert.equal(h.s.economy.cash, cash - 800);
   assert.ok(h.run(30, () => h.s.docks.D3!.status === 'available'), 'repaired within half a minute');
   assert.ok(h.cmd.assignDock('TRK-2481', 'D3').ok);
+});
+
+test('"Repair now" is billed once: a click while the crew is on its way is free, and one past the credit line is refused', () => {
+  const h = harness();
+  quiet(h.s);
+  const ev = triggerEvent(h.ctx(), 'dockFault')!;
+  const d = h.s.docks[ev.data.dockId!]!;
+  const cash = h.s.economy.cash;
+  assert.ok(h.cmd.repairDock(d.id).ok);
+  assert.equal(ev.resolved, true, 'the open fault card is answered');
+  assert.equal(h.s.economy.cash, cash - 800);
+  h.run(1);
+  assert.equal(d.status, 'offline', 'the crew is still at work');
+  const again = h.cmd.repairDock(d.id);
+  assert.ok(again.ok);
+  assert.match(again.message, /^Dock \d is already due back in \d+ s\.$/);
+  assert.equal(h.s.economy.cash, cash - 800, 'no second bill');
+  assert.equal(h.s.economy.ledger.filter((l) => l.label.startsWith('Repair Dock')).length, 1);
+  assert.ok(h.run(25, () => d.status !== 'offline'), 'back online');
+  // a fault left to its default can still be hurried, but not past the credit line
+  const ev2 = triggerEvent(h.ctx(), 'dockFault')!;
+  const d2 = h.s.docks[ev2.data.dockId!]!;
+  assert.ok(h.cmd.resolveEvent(ev2.id, 'schedule').ok);
+  assert.ok(d2.offlineUntil > h.s.time + 60, 'offline for a while');
+  h.s.economy.cash = CREDIT_LIMIT + 100;
+  const refused = h.cmd.repairDock(d2.id);
+  assert.equal(refused.ok, false);
+  assert.match(refused.message, /credit line; \$100 of credit is left/);
+  assert.equal(h.s.economy.cash, CREDIT_LIMIT + 100);
+  h.s.economy.cash = 10000;
+  assert.ok(h.cmd.repairDock(d2.id).ok);
+  assert.equal(h.s.economy.cash, 9200);
+  assert.ok(d2.offlineUntil <= h.s.time + 18, 'the wait is cut short');
 });
 
 test('the yard autopilot respects dock modes', () => {

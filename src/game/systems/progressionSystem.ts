@@ -1,7 +1,8 @@
 /**
  * ProgressionSystem — network level-ups (bigger contract offers, new goods,
  * the next site; the traffic itself comes from the contracts signed) and the
- * first-session tutorial checks.
+ * first-session tutorial checks. The level is the company's, so the network
+ * announces a new one through the site on screen (Network.tick).
  */
 import { LEVELS } from '../config/levels';
 import { EVENTS } from '../config/balance';
@@ -31,8 +32,6 @@ export function progressionSystem(ctx: SimContext): void {
   if (next && s.progress.xp >= next.xp) {
     s.progress.level = next.level;
     refreshActiveSkus(s);
-    notify(ctx, 'success', `Network level ${next.level}: ${next.name}`, next.unlockText);
-    ctx.fx.push({ type: 'sound', id: 'success' });
   }
   if (activeSkusFor(s).length !== s.activeSkus.length) refreshActiveSkus(s);
   tutorialSystem(ctx);

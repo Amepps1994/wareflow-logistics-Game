@@ -349,7 +349,19 @@ export function waitingTrucksFor(s: GameState): Truck[] {
 
 export function dockActions(s: GameState, d: Dock): Action[] {
   const out: Action[] = [];
-  if (d.status === 'offline') out.push({ id: 'repair', label: 'Repair now', hint: 'Dispatch the maintenance crew', icon: 'repair', primary: true, run: () => runCommand('repairDock', d.id) });
+  if (d.status === 'offline') {
+    // a crew on its way (the last 18 s of a fault) cannot be hurried, so the button rests until the door is back
+    const underWay = d.offlineUntil <= s.time + 18;
+    out.push({
+      id: 'repair',
+      label: underWay ? 'Repair under way' : 'Repair now · $800',
+      hint: underWay ? `Back in ${Math.max(1, Math.ceil(d.offlineUntil - s.time))} s` : 'Dispatch the maintenance crew',
+      icon: 'repair',
+      primary: !underWay,
+      disabled: underWay,
+      run: () => runCommand('repairDock', d.id),
+    });
+  }
   if (!d.truckId && d.status !== 'offline') {
     for (const t of waitingTrucksFor(s).slice(0, 4)) {
       out.push({

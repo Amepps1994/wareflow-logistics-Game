@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { triggerEvent } from '../src/game/systems/eventSystem';
-import { EVENTS } from '../src/game/config/balance';
+import { CREDIT_LIMIT, ECONOMY, EVENTS, TICK } from '../src/game/config/balance';
 
 test('forklift breakdown: repairing costs money and returns it to service', () => {
   const h = harness();
@@ -26,6 +26,45 @@ test('dock fault: the dock goes offline until it is repaired', () => {
   assert.equal(d.status, 'offline');
   h.cmd.resolveEvent(ev.id, 'repair');
   assert.ok(h.run(25, () => d.status !== 'offline'));
+});
+
+test('a decision whose subject has passed on its own closes quietly, before its timer runs out', () => {
+  const h = harness();
+  quiet(h.s);
+  const ev = triggerEvent(h.ctx(), 'forkliftBreakdown')!;
+  const f = h.s.forklifts[ev.data.forkliftId!]!;
+  // held at a background site: the card outlives the breakdown
+  ev.expiresAt = h.s.time + 10_000;
+  f.brokenUntil = h.s.time + 1;
+  h.run(5);
+  assert.equal(ev.resolved, true, 'nothing was left to decide');
+  assert.equal(ev.chosen, ev.defaultOption);
+  assert.ok(!h.s.notifications.some((n) => n.body.startsWith('No decision was made')), 'and no "no decision was made" notice');
+  const fault = triggerEvent(h.ctx(), 'dockFault')!;
+  fault.expiresAt = h.s.time + 10_000;
+  const d = h.s.docks[fault.data.dockId!]!;
+  d.offlineUntil = h.s.time + 1;
+  h.run(5);
+  assert.equal(d.status !== 'offline', true);
+  assert.equal(fault.resolved, true, 'the dock is back: the repair card is gone');
+});
+
+test('repacking a damaged pallet that already went aboard withdraws the claim booked at loading', () => {
+  const h = harness();
+  quiet(h.s);
+  const ev = triggerEvent(h.ctx(), 'damagedPallet')!;
+  const p = h.s.pallets[ev.data.palletId!]!;
+  assert.equal(p.damaged, true);
+  // the pallet was picked and loaded while the card was held at a background site
+  const t = Object.values(h.s.trucks)[0]!;
+  const sh = h.s.shipments[t.shipmentId]!;
+  p.loc = { kind: 'truck', truckId: t.id };
+  sh.damagedShipped = 1;
+  const cash = h.s.economy.cash;
+  assert.ok(h.cmd.resolveEvent(ev.id, 'repack').ok);
+  assert.equal(h.s.economy.cash, cash - ECONOMY.repackCost);
+  assert.equal(p.damaged, false);
+  assert.equal(sh.damagedShipped, 0, 'no claim on delivery');
 });
 
 test('an ignored decision takes its default when the timer runs out', () => {
@@ -56,6 +95,29 @@ test('a damaged pallet can be repacked', () => {
   assert.equal(p.damaged, true);
   h.cmd.resolveEvent(ev.id, 'repack');
   assert.equal(p.damaged, false);
+});
+
+test('a paid option that would pass the credit line is refused and the card stays open; the free default still works', () => {
+  const h = harness();
+  quiet(h.s);
+  const ev = triggerEvent(h.ctx(), 'dockFault')!;
+  assert.equal(ev.options.find((o) => o.id === 'repair')?.cost, 800, 'the option carries its price');
+  assert.equal(ev.options.find((o) => o.id === 'schedule')?.cost, undefined, 'the default is free');
+  const cash = CREDIT_LIMIT + 300;
+  h.s.economy.cash = cash;
+  const r = h.cmd.resolveEvent(ev.id, 'repair');
+  assert.equal(r.ok, false);
+  assert.equal(r.message, 'That would pass the $15,000 credit line; $300 of credit is left.');
+  assert.equal(ev.resolved, false, 'the decision is still open');
+  assert.equal(h.s.economy.cash, cash, 'nothing was charged');
+  assert.ok(h.cmd.resolveEvent(ev.id, 'schedule').ok, 'the free option is always there');
+  h.run(TICK);
+  assert.equal(h.s.gameOver, false, 'the click did not end the run');
+  // the other paid options carry their prices too
+  const mismatch = triggerEvent(h.ctx(), 'inventoryMismatch')!;
+  assert.equal(mismatch.options.find((o) => o.id === 'recount')?.cost, ECONOMY.recountCost);
+  assert.ok((mismatch.options.find((o) => o.id === 'writeoff')?.cost ?? 0) > 0);
+  assert.equal(mismatch.options.find((o) => o.id === 'ignore')?.cost, undefined);
 });
 
 test('inventory mismatch: a recount corrects the records', () => {

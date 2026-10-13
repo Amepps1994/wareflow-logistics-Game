@@ -14,7 +14,7 @@ import { TRUCK_SPECS, type TruckSpec } from '../config/vehicles';
 import { FLOOR_Y, type SiteLayout, type SlotDef, truckPalletPos, dockX } from '../layout/siteLayout';
 import { nextNotificationId } from '../entities/factories';
 import type { SimContext } from './context';
-import { FORKLIFT } from '../config/balance';
+import { CREDIT_LIMIT, FORKLIFT } from '../config/balance';
 
 export const specOf = (t: Truck): TruckSpec => TRUCK_SPECS[t.kind];
 
@@ -258,6 +258,11 @@ export function penalize(ctx: SimContext, amount: number, label: string, at?: { 
   e.penaltiesTotal += amount;
   addLedger(ctx, 'penalty', -amount, label);
   if (at) ctx.fx.push({ type: 'float', x: at.x, y: 5, z: at.z, text: `−$${Math.round(amount).toLocaleString('en-US')}`, tone: 'bad' });
+}
+
+/** Credit still available before the bank freezes the account (the run ends below CREDIT_LIMIT). */
+export function creditLeft(s: GameState): number {
+  return s.economy.cash - CREDIT_LIMIT;
 }
 
 export function spend(ctx: SimContext, amount: number, label: string, kind: LedgerKind = 'cost'): void {

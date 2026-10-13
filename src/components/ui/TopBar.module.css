@@ -327,6 +327,13 @@
   color: var(--ink-900);
 }
 
+/* credit left, shown next to the figure while overdrawn */
+.cashSub {
+  margin-left: 6px;
+  font: 600 var(--fs-xs)/1 var(--font);
+  white-space: nowrap;
+}
+
 .cashNeg {
   background: var(--red-100);
   border-color: #f6c9c3;

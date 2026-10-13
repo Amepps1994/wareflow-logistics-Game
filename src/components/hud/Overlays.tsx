@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useUiStore } from '../../stores/uiStore';
 import { useGameStore } from '../../stores/gameStore';
-import { useSim } from '../../hooks/useSim';
+import { useNetwork, useSim } from '../../hooks/useSim';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { fmtMoney } from '../../utils/format';
 import { desktop } from '../../game/desktop';
@@ -32,7 +32,7 @@ const hasTouch = () => typeof window !== 'undefined' && ('ontouchstart' in windo
 
 const KEYS: [string[], string][] = [
   [['Space'], 'Pause / resume'],
-  [['1', '2', '3', '4'], 'Speed 1× / 2× / 4× / 8× (8× slows to 2× for decisions)'],
+  [['1', '2', '3', '4'], 'Speed 1× / 2× / 4× / 8× (4× and 8× slow to 2× for decisions)'],
   [['F'], 'Focus selected (press twice to follow)'],
   [['Esc'], 'Close menu / deselect'],
   [['Tab'], 'Cycle trucks and forklifts (Shift+Tab back)'],
@@ -170,7 +170,9 @@ export function HelpOverlay() {
 /** Shown when the company runs out of credit. */
 export function GameOverOverlay() {
   const over = useSim((st) => st.gameOver);
-  const stats = useSim((st) => ({ day: st.day, shipments: st.progress.shipmentsCompleted, revenue: Math.round(st.economy.revenueTotal), level: st.progress.level }));
+  const stats = useSim((st) => ({ day: st.day, shipments: st.progress.shipmentsCompleted, level: st.progress.level }));
+  // the company's revenue: every site, like the shipment count (cash and progress are shared, revenue is kept per site)
+  const revenue = useNetwork((n) => Math.round(n.states.reduce((a, st) => a + st.economy.revenueTotal, 0)));
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(ref, over, { initial: 'first' });
   if (!over) return null;
@@ -184,7 +186,7 @@ export function GameOverOverlay() {
         </header>
         <p className={s.tip} style={{ marginTop: 0 }}>
           WareFlow ran past its credit line and the bank has frozen the account. You kept the doors open for {stats.day} day{stats.day === 1 ? '' : 's'}, completed{' '}
-          {stats.shipments} shipments and earned {fmtMoney(stats.revenue)} in revenue.
+          {stats.shipments} shipments and earned {fmtMoney(revenue)} in revenue.
         </p>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
           <Button variant="secondary" onClick={() => useGameStore.getState().setStarted(false)}>

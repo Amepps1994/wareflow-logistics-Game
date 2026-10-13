@@ -8,7 +8,9 @@ import { HEADINGS, INTERIOR, type SiteLayout } from '../../layout/siteLayout';
 import { clearSpot } from '../../systems/taskSystem';
 import { createForklift } from '../../entities/factories';
 import { product } from '../../../data/products';
-import { notify, spend } from '../helpers';
+import { creditLeft, notify, spend } from '../helpers';
+import { creditBlocker } from '../../ui-model/blockers';
+import { gameMinutes } from '../../../utils/format';
 import { syncLayoutState } from '../createInitialState';
 import { resolveEvent as resolveEventImpl } from '../../systems/eventSystem';
 import { bookingForSku, scheduleInbound } from '../../systems/scheduleSystem';
@@ -159,17 +161,26 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     return ok(STRATEGY_TEXT[strategy]);
   }
 
+  /** A repair crew has the door back in this long (the dock fault's "Repair now" option too). */
+  const DOCK_REPAIR_SECONDS = 18;
+
   function repairDock(dockId: string): CommandResult {
     const s = S();
     const d = s.docks[dockId];
     if (!d || d.status !== 'offline') return fail('Dock is not offline.');
     const ev = d.faultEventId ? s.events.find((e) => e.id === d.faultEventId && !e.resolved) : undefined;
     if (ev) {
+      const why = creditBlocker(creditLeft(s), ev.options.find((o) => o.id === 'repair')?.cost ?? 0);
+      if (why) return fail(why);
       resolveEventImpl(ctx(), ev.id, 'repair');
       return ok(`Repair crew dispatched to Dock ${d.number}.`);
     }
+    // a crew already on its way cannot be hurried: a second click is not a second bill
+    if (d.offlineUntil <= s.time + DOCK_REPAIR_SECONDS) return ok(`Dock ${d.number} is already due back in ${Math.max(1, Math.ceil(d.offlineUntil - s.time))} s.`);
+    const why = creditBlocker(creditLeft(s), 800);
+    if (why) return fail(why);
     spend(ctx(), 800, `Repair Dock ${d.number}`);
-    d.offlineUntil = Math.min(d.offlineUntil, s.time + 18);
+    d.offlineUntil = Math.min(d.offlineUntil, s.time + DOCK_REPAIR_SECONDS);
     return ok(`Repair crew dispatched to Dock ${d.number}.`);
   }
 
@@ -192,9 +203,17 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
   function reorderSku(sku: string): CommandResult {
     const s = S();
     const c = ctx();
-    if (!s.activeSkus.includes(sku)) return fail('That product is not part of your contracts yet.');
     const pr = product(sku);
     if (pr.storage === 'cold' && !effectiveFixtures(s.siteId, s.upgrades).coldRoom) return fail('Build a cold room first.');
+    if (!s.activeSkus.includes(sku)) return fail(`No active client takes ${pr.name}: it is not under contract right now.`);
+    // a delivery already booked brings the stock; a second truck is a fee for nothing
+    const pending = Object.values(s.shipments).find((sh) => sh.type === 'inbound' && sh.status !== 'delivered' && sh.status !== 'cancelled' && sh.lines.some((l) => l.sku === sku));
+    if (pending) {
+      const when = pending.eta > s.time ? `arrives in about ${Math.max(1, Math.round(gameMinutes(pending.eta - s.time)))} min` : 'is at the site now';
+      return fail(`${pending.id} already brings ${pr.name} and ${when}.`);
+    }
+    const why = creditBlocker(creditLeft(s), ECONOMY.reorderFee);
+    if (why) return fail(why);
     spend(c, ECONOMY.reorderFee, `Expedited reorder ${sku}`);
     const booking = bookingForSku(s, sku);
     const id = scheduleInbound(c, { booking, sku, pallets: Math.min(booking.pallets[1], 6), etaMinutes: 12, expedite: true });
@@ -262,6 +281,11 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
   // -------------------------------------------------------------------------
 
   function resolveEvent(eventId: string, optionId: string): CommandResult {
+    const s = S();
+    // a paid option past the credit line is refused and the card stays open; the defaults are all free
+    const ev = s.events.find((e) => e.id === eventId && !e.resolved);
+    const why = ev ? creditBlocker(creditLeft(s), ev.options.find((o) => o.id === optionId)?.cost ?? 0) : null;
+    if (why) return fail(why);
     return resolveEventImpl(ctx(), eventId, optionId) ? ok('Decision applied.') : fail('That decision has already been made.');
   }
 

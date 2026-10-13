@@ -212,7 +212,10 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
 - **Money**: revenue on delivery (bonuses for express and rush work, pro-rated
   for part-loads), wages for everyone on site, equipment and building costs,
   detention fees for trucks kept waiting, penalties for late orders and claims
-  for damaged goods. Fall below the credit line and the run ends.
+  for damaged goods. The bank allows $15,000 of credit: fall below −$15,000
+  and the run ends. The cash chip shows the credit left once you are overdrawn,
+  and anything that would cross the line (a paid decision, a dock repair, an
+  expedited reorder, a contract's cancellation fee) is refused instead.
 - **Bottlenecks** are real: when every dock is busy trucks queue in staging and
   then on the public road; when forklifts are busy jobs wait; when the racks are
   full unloading stops; when stock runs out orders ship short; batteries run
@@ -228,7 +231,8 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   makes your staff learn faster (see Skills and traits).
 - **Events** (rush orders, breakdowns, dock faults, traffic, stock mismatches,
   early arrivals, surges, damaged pallets) ask for a decision; if you ignore
-  one, its default happens when the timer runs out. Turn on Settings →
+  one, its default happens when the timer runs out (a decision at a site you
+  are not looking at waits until you get there). Turn on Settings →
   Operations → **Pause for decisions** and the clock stops when one appears at
   the site on screen, then carries on at the same speed once you decide
   (unpausing by hand while it waits is respected).
@@ -304,8 +308,10 @@ parts with four docks, Eastport runs a cold room for frozen goods around the
 clock, Regional is the largest building and takes hazardous goods. Every open
 site keeps running while you look at another one; they share the company's
 cash, reputation and network level, so a busy site pays for a quiet one. A
-critical problem at a site you are not watching pops up as an alert naming the
-site, and the site menu shows how each one is doing. Click a site to switch to
+serious problem, a new decision or contract news (an offer, a renewal, an
+unhappy client) at a site you are not watching pops up as an alert naming the
+site, a decision there keeps its full timer until you arrive, and the site menu
+shows how each one is doing and what is waiting there. Click a site to switch to
 it, or press `[` and `]` to step through the open sites.
 
 ### Staff and shifts
@@ -432,7 +438,7 @@ tractor **YT-1** selected, right-click a dock to send it there.
 | Keyboard | |
 | --- | --- |
 | `Space` | Pause / resume |
-| `1` `2` `3` `4` | Speed 1× / 2× / 4× / 8× (8× runs at 2× while a decision waits, so there is time to read it) |
+| `1` `2` `3` `4` | Speed 1× / 2× / 4× / 8× (4× and 8× run at 2× while a decision waits, so there is time to read it) |
 | `F` | Focus selected (press twice to follow) |
 | `Esc` | Close menu, stop following, deselect |
 | `Tab` / `Shift+Tab` | Cycle through trucks and forklifts |
@@ -561,8 +567,11 @@ tests/                     Unit tests per system (contracts, docks, dispatch, de
   cash and reputation and afterwards they are read back; all sites share one
   progress record. Once a second it checks the career goals
   (`config/goals.ts`) against every site and pays any newly met one into the
-  shared cash. Only the site on screen sends sounds and toasts to the UI;
-  other sites' critical alerts are forwarded with the site's name.
+  shared cash, announces a new network level and watches the credit line. Only
+  the site on screen sends sounds and toasts to the UI; the other sites'
+  serious alerts, contract notices and new decisions are forwarded with the
+  site's name, and their open decisions keep their timers until they are on
+  screen.
 - **State** is one plain object per site mutated in place by the systems. React
   never owns it: the game store only bumps a version a few times per second (and
   after every command), and components read derived values through

@@ -180,6 +180,48 @@ test('with two sites the warning is one for the company and counts both sites\' 
   assert.equal(warnings().length, 1, 'still one that day');
 });
 
+test('going below zero and then deep into the credit line each raise one critical notice, once per crossing', () => {
+  const h = harness();
+  quiet(h.s);
+  const { run } = network(h);
+  const titles = () => h.s.notifications.filter((x) => x.severity === 'critical').map((x) => x.title);
+  h.s.economy.cash = 50;
+  run(2);
+  assert.deepEqual(titles(), [], 'in the black: nothing');
+  h.s.economy.cash = -1;
+  run(2);
+  assert.deepEqual(titles(), ['Cash is below zero']);
+  const n = h.s.notifications.find((x) => x.title === 'Cash is below zero')!;
+  assert.equal(n.link, 'performance');
+  assert.match(n.body, /allows \$15,000 of credit and freezes the account at −\$15,000/);
+  assert.match(n.body, /\$14,999 of credit is left\./);
+  h.s.economy.cash = -9000;
+  run(30);
+  assert.deepEqual(titles(), ['Cash is below zero'], 'still overdrawn: not told again');
+  h.s.economy.cash = -10_001;
+  run(2);
+  assert.deepEqual(titles(), ['Credit line nearly used up', 'Cash is below zero']);
+  const deep = h.s.notifications.find((x) => x.title === 'Credit line nearly used up')!;
+  assert.match(deep.body, /^\$4,999 of the \$15,000 credit line is left; below −\$15,000 the bank freezes the account\./);
+  // back in the black and overdrawn again: a new crossing
+  h.s.economy.cash = 2000;
+  run(2);
+  h.s.economy.cash = -5;
+  run(2);
+  assert.equal(titles().filter((t) => t === 'Cash is below zero').length, 2);
+  // the daily low-cash warning says how much of the line is left once overdrawn (the earlier one came at +$50)
+  h.s.cashWarnedAt = h.s.time - DAY_SIM_SECONDS - 1;
+  h.s.economy.cash = -5;
+  run(2);
+  const low = h.s.notifications.find((x) => x.title === CASH_TITLE)!;
+  assert.match(low.body, /^−\$5 in the account against .+ \$14,995 of the \$15,000 credit line is left\.$/);
+  // a save loaded in debt is not a crossing
+  h.s.economy.cash = -12_000;
+  const m = new Network([h.s]);
+  for (let i = 0; i < 60; i++) m.tick();
+  assert.equal(titles().length, 3, 'nothing new on load');
+});
+
 test('a forklift blocked for more than 20 s is a bottleneck; a brief hold-up, a charging or a broken one is not', () => {
   const h = harness();
   quiet(h.s);

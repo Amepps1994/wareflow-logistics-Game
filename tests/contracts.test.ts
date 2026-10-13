@@ -10,7 +10,7 @@ import { harness, quiet } from './harness';
 import type { ContractOffer, Shipment } from '../src/types/game';
 import { COVER_HOURS, COVER_SKIP, RENEWAL, SLA } from '../src/game/config/contracts';
 import { contractBooking, scheduleInbound } from '../src/game/systems/scheduleSystem';
-import { DAY_SIM_SECONDS, SAVE, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { CREDIT_LIMIT, DAY_SIM_SECONDS, SAVE, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { cancelFee, makeOffer, onTimeShare, recordContractOutcome, workload } from '../src/game/systems/contractSystem';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
 import { contractsView, remaining } from '../src/game/ui-model/contracts';
@@ -157,6 +157,21 @@ test('cancelling a contract costs a fee and some reputation', () => {
   assert.equal(h.s.economy.cash, cash - fee);
   assert.equal(h.s.reputation, rep + SLA.cancelledRep);
   assert.equal(h.cmd.cancelContract(c.id).ok, false);
+});
+
+test('cancelling is refused when its fee would pass the credit line', () => {
+  const h = harness();
+  quiet(h.s);
+  const c = Object.values(h.s.contracts.active)[0]!;
+  const cash = CREDIT_LIMIT + cancelFee(c) - 1;
+  h.s.economy.cash = cash;
+  const r = h.cmd.cancelContract(c.id);
+  assert.equal(r.ok, false);
+  assert.match(r.message, /^That would pass the \$15,000 credit line; \$[\d,]+ of credit is left\.$/);
+  assert.equal(c.status, 'active', 'the contract runs on');
+  assert.equal(h.s.economy.cash, cash, 'no fee was taken');
+  h.s.economy.cash = cash + 1;
+  assert.ok(h.cmd.cancelContract(c.id).ok, 'with exactly the fee left it goes through');
 });
 
 test('frozen-food clients need a cold room before they can be signed', () => {

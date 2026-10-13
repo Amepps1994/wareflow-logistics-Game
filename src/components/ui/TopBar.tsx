@@ -14,6 +14,7 @@ import { product } from '../../data/products';
 import { clockString, fmtMoney, fmtRelative } from '../../utils/format';
 import { saveNetwork } from '../../game/save/saveSystem';
 import { FAST_FORWARD_DECISION_SPEED } from '../../game/simulation/Network';
+import { CREDIT_LIMIT } from '../../game/config/balance';
 import type { GameSpeed } from '../../game/simulation/Simulation';
 import { saveNow } from '../../hooks/useAutosave';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
@@ -405,14 +406,14 @@ function ClockAndSpeed() {
   const clock = useSim((st) => ({ t: clockString(st.time), day: st.day }));
   // fast-forward eases off while a decision waits (Network.effectiveSpeed)
   const decision = useSim((st) => st.events.some((e) => !e.resolved));
-  const easing = speed === 8 && decision;
+  const easing = speed > FAST_FORWARD_DECISION_SPEED && decision;
   const paused = speed === 0;
   return (
     <div className={s.clockWrap}>
       <div
         className={cx(s.live, paused && s.livePaused)}
         aria-live="off"
-        title={easing ? `Fast-forward runs at ${FAST_FORWARD_DECISION_SPEED}× until the decision is made` : undefined}
+        title={easing ? `Running at ${FAST_FORWARD_DECISION_SPEED}× until the decision is made` : undefined}
       >
         {paused ? <IconPause size={12} /> : <span className={s.liveDot} />}
         <span className={s.liveText}>{paused ? 'Paused' : easing ? `${FAST_FORWARD_DECISION_SPEED}×` : 'Live'}</span>
@@ -428,7 +429,7 @@ function ClockAndSpeed() {
           { value: '0', label: <IconPause size={13} aria-label="Pause" />, title: 'Pause (Space)' },
           { value: '1', label: '1×', title: 'Normal speed (1)' },
           { value: '2', label: '2×', title: 'Double speed (2)' },
-          { value: '4', label: '4×', title: 'Fast (3)' },
+          { value: '4', label: '4×', title: `Fast (3): slows to ${FAST_FORWARD_DECISION_SPEED}× while a decision is open` },
           { value: '8', label: '8×', title: `Fast-forward (4): slows to ${FAST_FORWARD_DECISION_SPEED}× while a decision is open` },
         ]}
       />
@@ -438,11 +439,17 @@ function ClockAndSpeed() {
 
 function CashChip() {
   const cash = useSim((st) => Math.round(st.economy.cash));
-  const today = useSim((st) => Math.round(st.economy.revenueToday - st.economy.costsToday - st.economy.penaltiesToday));
+  // the company's day: every open site, not only the one on screen (cash is shared, the day's figures are kept per site)
+  const net = useNetwork((n) => ({ today: Math.round(n.states.reduce((a, st) => a + st.economy.revenueToday - st.economy.costsToday - st.economy.penaltiesToday, 0)), sites: n.states.length }));
+  // overdrawn: what is left of the credit line before the bank freezes the account
+  const credit = cash < 0 ? `${fmtMoney(cash - CREDIT_LIMIT)} of ${fmtMoney(-CREDIT_LIMIT)} credit left` : '';
   return (
-    <div className={cx(s.cash, cash < 0 && s.cashNeg)} title={`Net today ${fmtMoney(today, { sign: true })}`}>
+    <div className={cx(s.cash, cash < 0 && s.cashNeg)} title={`Net today${net.sites > 1 ? ' (all sites)' : ''} ${fmtMoney(net.today, { sign: true })}${credit ? ` · ${credit}` : ''}`}>
       <span className={s.cashLabel}>Cash</span>
-      <span className={s.cashValue}>{fmtMoney(cash)}</span>
+      <span className={s.cashValue}>
+        {fmtMoney(cash)}
+        {cash < 0 ? <span className={s.cashSub}>{fmtMoney(cash - CREDIT_LIMIT, { compact: true })} credit left</span> : null}
+      </span>
     </div>
   );
 }
