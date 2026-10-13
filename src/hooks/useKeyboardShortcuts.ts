@@ -1,7 +1,9 @@
 /**
  * Global keyboard shortcuts and continuous camera panning (keys + optional
- * edge scrolling). Shortcuts are ignored while typing in a text field or when
- * another handler already consumed the key (e.g. the context menu).
+ * edge scrolling). Shortcuts are ignored while typing in a text field, while
+ * a modal dialog is open (Settings, Help, Goals, Game over: only Escape and
+ * the dialog's own key get through) or when another handler already consumed
+ * the key (e.g. the context menu).
  */
 import { useEffect } from 'react';
 import type { EntityRef } from '../types/game';
@@ -20,6 +22,12 @@ function isTyping(t: EventTarget | null): boolean {
   if (!el || !el.tagName) return false;
   const tag = el.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+}
+
+/** A control that Space operates (a button or a button-like switch, radio or menu item). */
+function isControl(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  return !!el?.matches?.('button, [role="switch"], [role="radio"], [role="menuitem"]');
 }
 
 /** Trucks on site and forklifts, in a stable order, for Tab cycling. */
@@ -42,11 +50,15 @@ export function useKeyboardShortcuts(): void {
   useEffect(() => {
     const held = new Set<string>();
     const pointer = { x: -1, y: -1, overWorld: false };
+    // focus reached its control by Tab (not by a click): Space then operates the control rather than pausing.
+    // Tracked here because Chromium counts any key press as keyboard focus, so :focus-visible cannot tell the two apart.
+    let tabbed = false;
     let lastF = 0;
     let raf = 0;
     let last = performance.now();
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') tabbed = true;
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       if (isTyping(e.target)) return;
       const game = useGameStore.getState();
@@ -54,6 +66,12 @@ export function useKeyboardShortcuts(): void {
       if (!game.started) return;
       const key = e.key;
       const lower = key.length === 1 ? key.toLowerCase() : key;
+
+      // a modal dialog keeps the keys to itself (it handles Escape); only its own toggle key reaches through
+      if (key !== 'Escape' && document.querySelector('[aria-modal="true"]')) {
+        const own = (ui.overlay === 'help' && (lower === 'h' || lower === '?')) || (ui.overlay === 'goals' && lower === 'g');
+        if (!own) return;
+      }
 
       // continuous pan keys
       if (['w', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(lower)) {
@@ -63,10 +81,14 @@ export function useKeyboardShortcuts(): void {
       }
 
       switch (lower) {
-        case ' ':
+        case ' ': {
+          // Space on a control the keyboard focused, or on one in a dialog, presses it; after a mouse click it still pauses
+          const t = e.target as HTMLElement | null;
+          if (isControl(t) && (tabbed || t?.closest?.('[role="dialog"]'))) return;
           e.preventDefault();
           game.togglePause();
           return;
+        }
         case '1':
           game.setSpeed(1);
           return;
@@ -192,10 +214,15 @@ export function useKeyboardShortcuts(): void {
       held.delete(k);
     };
     const onBlur = () => held.clear();
+    const onPointerDown = () => {
+      tabbed = false;
+    };
     const onMove = (e: PointerEvent) => {
       pointer.x = e.clientX;
       pointer.y = e.clientY;
-      pointer.overWorld = (e.target as HTMLElement | null)?.classList?.contains('wf-canvas') ?? false;
+      const t = e.target as HTMLElement | null;
+      // the top bar sits flush with the window edge, so the outer band over it counts as world (its controls sit lower)
+      pointer.overWorld = !!t?.classList?.contains('wf-canvas') || (e.clientY <= EDGE && !!t?.closest?.('[data-hud="top"]'));
     };
     const onLeave = () => {
       pointer.overWorld = false;
@@ -230,6 +257,7 @@ export function useKeyboardShortcuts(): void {
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    window.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
     window.addEventListener('pointermove', onMove, { passive: true });
     document.addEventListener('pointerleave', onLeave);
     return () => {
@@ -237,6 +265,7 @@ export function useKeyboardShortcuts(): void {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('pointerdown', onPointerDown, { capture: true });
       window.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerleave', onLeave);
     };

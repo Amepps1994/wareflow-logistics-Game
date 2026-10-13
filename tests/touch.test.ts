@@ -24,11 +24,30 @@ test('a short press that stays put is a tap; moving past the slop pans instead',
   assert.deepEqual(types(h.up(1, 140, 110, 90)), ['panEnd']);
 });
 
-test('a press held longer than the tap time is not a tap', () => {
+test('a slow press released before the long press fires is still a tap', () => {
   const g = new TouchGestures();
   g.down(1, 50, 50, 0);
-  g.tick(200);
-  assert.deepEqual(types(g.up(1, 50, 50, 400)), ['longPressCancel']);
+  g.tick(200); // the ring has started to fill
+  assert.deepEqual(types(g.up(1, 50, 50, 400)), ['longPressCancel', 'tap']);
+});
+
+test('a press lifted just past the long-press time, before a frame could fire it, is still a tap', () => {
+  const g = new TouchGestures();
+  g.down(1, 50, 50, 0);
+  g.tick(480); // the ring is nearly full; the next frame would have opened the menu
+  assert.deepEqual(types(g.up(1, 50, 50, 510)), ['longPressCancel', 'tap']);
+});
+
+test('after a long press has fired, the finger sliding towards the menu does not pan', () => {
+  const g = new TouchGestures();
+  g.down(1, 80, 90, 1000);
+  assert.deepEqual(types(g.tick(1500)), ['longPress']);
+  assert.deepEqual(g.move(1, 120, 90, 1600), []);
+  assert.deepEqual(g.move(1, 160, 120, 1700), []);
+  assert.deepEqual(g.up(1, 160, 120, 1800), []);
+  // the next touch starts fresh
+  g.down(2, 10, 10, 2000);
+  assert.deepEqual(types(g.up(2, 10, 10, 2100)), ['tap']);
 });
 
 test('two taps close in time and place make a double tap', () => {

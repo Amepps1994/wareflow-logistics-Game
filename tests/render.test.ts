@@ -13,6 +13,7 @@ import { specOf } from '../src/game/simulation/helpers';
 import { members, syncRoster } from '../src/game/systems/staffSystem';
 import { STAFF } from '../src/game/config/staff';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { BUILDING } from '../src/game/layout/siteLayout';
 
 const anchors: LabelAnchors = {
   vehicle: () => new THREE.Vector3(),
@@ -60,6 +61,16 @@ test('offline docks and broken forklifts get pins', () => {
   const pins = alertPins(h.s, h.L(), true, 1);
   assert.equal(pins.length, before + 2);
   assert.ok(pins.filter((p) => p.color === 'red').length >= 2);
+});
+
+test('a broken forklift’s pin floats above the roof while the interior is hidden', () => {
+  const h = harness();
+  quiet(h.s);
+  const f = h.s.forklifts['FL-01']!;
+  f.status = 'broken';
+  const pin = (interior: boolean) => alertPins(h.s, h.L(), interior, 1).find((p) => p.color === 'red' && p.x === f.x && p.z === f.z)!;
+  assert.ok(pin(false).y > BUILDING.height, 'roof on: the pin is over the roof, not under it');
+  assert.ok(pin(true).y < BUILDING.height, 'cutaway: the pin sits over the forklift on the floor');
 });
 
 test('labels follow the Labels setting, with the selection always first', () => {

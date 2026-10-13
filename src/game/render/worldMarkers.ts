@@ -119,7 +119,8 @@ export function alertPins(s: GameState, L: SiteLayout, interior: boolean, alpha:
     if (d2 && !d2.truckId) pins.push({ x: dockX('D2'), y: 0.4, z: BUILDING.z1 + 6, color: 'blue' });
   }
   for (const f of Object.values(s.forklifts)) {
-    if (f.status === 'broken') pins.push({ x: f.x, y: FLOOR_Y + 3, z: f.z, color: 'red' });
+    // a breakdown shows at any zoom: with the roof on, the pin floats above it over the forklift
+    if (f.status === 'broken') pins.push({ x: f.x, y: interior ? FLOOR_Y + 3 : BUILDING.height + 1.2, z: f.z, color: 'red' });
     else if (interior && forkliftHeldUp(f)) pins.push({ x: f.x, y: FLOOR_Y + 3, z: f.z, color: 'amber' });
   }
   if (interior) {

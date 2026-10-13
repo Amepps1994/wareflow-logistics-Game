@@ -1,6 +1,7 @@
 /** Small, reusable HUD building blocks. */
 import { useEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import type { Tone } from '../../game/ui-model/describe';
+import { reducedMotion } from '../../hooks/useDocumentSettings';
 import {
   IconCircleAlert,
   IconCircleCheck,
@@ -203,6 +204,13 @@ export function AnimatedNumber({ value, format, className, flash = true }: { val
     cancelAnimationFrame(raf.current);
     from.current = cur.current;
     if (flash) setDir(value > cur.current ? 1 : -1);
+    const timer = window.setTimeout(() => setDir(0), 900);
+    if (reducedMotion()) {
+      // no count-up: the new value shows at once (the colour still says which way it went)
+      cur.current = value;
+      setShown(value);
+      return () => window.clearTimeout(timer);
+    }
     const start = performance.now();
     const dur = 650;
     const step = (t: number) => {
@@ -214,7 +222,6 @@ export function AnimatedNumber({ value, format, className, flash = true }: { val
       if (k < 1) raf.current = requestAnimationFrame(step);
     };
     raf.current = requestAnimationFrame(step);
-    const timer = window.setTimeout(() => setDir(0), 900);
     return () => {
       cancelAnimationFrame(raf.current);
       window.clearTimeout(timer);

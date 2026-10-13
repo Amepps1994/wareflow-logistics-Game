@@ -109,7 +109,8 @@ export class LabelLayer {
     this.floats.push({ el, pos: new THREE.Vector3(x, y, z), age: 0 });
   }
 
-  updateFloats(dt: number, rig: CameraRig): void {
+  /** Floats drift upwards as they fade; with `still` (reduced motion) they only fade. */
+  updateFloats(dt: number, rig: CameraRig, still = false): void {
     const life = 2.2;
     this.floats = this.floats.filter((f) => {
       f.age += dt;
@@ -118,7 +119,7 @@ export class LabelLayer {
         return false;
       }
       rig.worldToScreen(f.pos, this.sp);
-      const rise = f.age * 26;
+      const rise = still ? 0 : f.age * 26;
       const alpha = f.age < 0.2 ? f.age / 0.2 : 1 - Math.max(0, (f.age - 1.3) / (life - 1.3));
       f.el.style.opacity = String(alpha);
       f.el.style.visibility = this.sp.visible ? '' : 'hidden';

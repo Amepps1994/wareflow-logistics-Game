@@ -63,7 +63,7 @@ export function SettingsMenu() {
         <Field label="Edge scrolling" hint="Pan when the pointer touches the screen edge.">
           <Toggle label="Edge scrolling" checked={settings.edgePan} onChange={(edgePan) => update({ edgePan })} />
         </Field>
-        <Field label="Reduced motion" hint="Calmer camera and fewer UI animations.">
+        <Field label="Reduced motion" hint="The camera jumps instead of gliding, and fewer UI animations. Also follows the system setting.">
           <Toggle label="Reduced motion" checked={settings.reducedMotion} onChange={(reducedMotion) => update({ reducedMotion })} />
         </Field>
         <Field label="Day report" hint="A summary of each day when it closes at midnight.">

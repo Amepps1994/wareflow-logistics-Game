@@ -90,6 +90,8 @@ export class WorldInput {
         return;
       }
       if (e.button === 2) return;
+      // a press whose release was never delivered (focus left the window mid-drag) ends here, so the rig cannot stay in drag mode
+      this.finish(when(e));
       canvas.setPointerCapture(e.pointerId);
       this.down = { x: e.offsetX, y: e.offsetY, button: e.button, px: e.offsetX, py: e.offsetY, t: performance.now(), dragging: false };
       useUiStore.getState().openContextMenu(null);
@@ -106,6 +108,11 @@ export class WorldInput {
       this.pointer.moved = true;
       const d = this.down;
       if (!d) return;
+      // the button is no longer held: the release was lost (Alt+Tab, a prompt stealing focus), so the press is over
+      if ((e.buttons & (d.button === 1 ? 4 : 1)) === 0) {
+        this.finish(when(e));
+        return;
+      }
       if (!d.dragging && Math.hypot(e.offsetX - d.x, e.offsetY - d.y) > 5) {
         d.dragging = true;
         if (d.button === 0) {
@@ -116,7 +123,8 @@ export class WorldInput {
       if (d.dragging) {
         const now = performance.now();
         const dt = Math.max(0.001, (now - d.t) / 1000);
-        if (d.button === 0) rig.dragPan(d.px, d.py, e.offsetX, e.offsetY, dt);
+        // the pan is stamped with the event's own time, like the release, so a move handled late does not shorten the hold measured at letting go
+        if (d.button === 0) rig.dragPan(d.px, d.py, e.offsetX, e.offsetY, dt, when(e));
         else if (d.button === 1) rig.rotateFree((e.offsetX - d.px) * 0.006);
         d.px = e.offsetX;
         d.py = e.offsetY;
@@ -130,24 +138,24 @@ export class WorldInput {
         return;
       }
       const d = this.down;
-      this.down = null;
       if (!d) return;
       if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
-      if (d.dragging) {
-        rig.endDrag();
-        if (d.button === 1) rig.snapYaw();
-        return;
-      }
-      if (d.button === 0) this.select(this.host.pickAt(e.offsetX, e.offsetY));
+      // the event's own time, so a busy frame delivering the last move and the release together is not taken for a hold
+      this.finish(when(e));
+      if (!d.dragging && d.button === 0) this.select(this.host.pickAt(e.offsetX, e.offsetY));
     });
     on('pointercancel', (e) => {
       if (isTouch(e)) {
         this.onGestures(this.touch.cancel(e.pointerId));
         return;
       }
-      this.down = null;
-      rig.endDrag();
+      this.finish(when(e));
     });
+    // capture can be lost without a pointerup (the OS took the pointer); the window losing focus mid-drag is the same case
+    on('lostpointercapture', (e) => {
+      if (!isTouch(e)) this.finish(when(e));
+    });
+    window.addEventListener('blur', () => this.finish(), { signal: this.abort.signal });
     on('pointerleave', (e) => {
       if (isTouch(e)) return;
       this.pointer.inside = false;
@@ -173,6 +181,16 @@ export class WorldInput {
       audio.unlock();
       this.host.context(this.host.pickAt(e.offsetX, e.offsetY), { x: e.clientX, y: e.clientY });
     });
+  }
+
+  /** End the mouse or pen press, if any: a drag releases the rig (`now` is when the press ended, ms). */
+  private finish(now = performance.now()): void {
+    const d = this.down;
+    if (!d) return;
+    this.down = null;
+    if (!d.dragging) return;
+    this.host.rig.endDrag(now);
+    if (d.button === 1) this.host.rig.snapYaw();
   }
 
   private select(pick: PickResult): void {

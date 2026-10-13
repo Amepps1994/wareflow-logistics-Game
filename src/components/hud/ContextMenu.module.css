@@ -3,6 +3,12 @@
   z-index: 80;
   min-width: 228px;
   max-width: 320px;
+  /* a long orders menu on a short window scrolls instead of losing its last rows; the dynamic viewport where there is one,
+     so on a phone the rows do not end under the browser's toolbar */
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 5px;
   border: var(--hairline);
   border-radius: var(--radius-lg);

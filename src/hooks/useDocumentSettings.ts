@@ -26,6 +26,15 @@ export const SHORT_MAX_HEIGHT = 640;
 /** Window width, in CSS px at Standard size, at or under which the top bar drops the profile name, full site name and day label (data-bar-tight on <html>). */
 export const BAR_TIGHT_MAX_WIDTH = 1500;
 
+let reducedQuery: MediaQueryList | null | undefined;
+
+/** Less motion was asked for: Settings → Reduced motion, or the OS preference (CSS reads both on its own). */
+export function reducedMotion(): boolean {
+  if (useUiStore.getState().settings.reducedMotion) return true;
+  if (reducedQuery === undefined) reducedQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  return !!reducedQuery?.matches;
+}
+
 export function useDocumentSettings(): void {
   const uiScale = useUiStore((u) => u.settings.uiScale);
   const reduced = useUiStore((u) => u.settings.reducedMotion);

@@ -639,7 +639,9 @@ design tokens. Two deliberate differences from the suggested stack:
 
 The Barlow fonts ship with the build (`@fontsource`, SIL Open Font License)
 instead of loading from Google Fonts, and the Windows app wraps the build in
-Electron (see Windows desktop app).
+Electron (see Windows desktop app). The build writes the copyright and licence
+texts of everything it bundles, the icons and fonts included, to
+`dist/THIRD-PARTY-NOTICES.md`, which ships inside the desktop app.
 
 ## Debug tools
 

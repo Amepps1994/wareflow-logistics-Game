@@ -17,14 +17,21 @@ export function ContextMenu() {
       setPos(null);
       return;
     }
-    const r = ref.current.getBoundingClientRect();
-    const x = Math.min(menu.x, window.innerWidth - r.width - 8);
-    const y = Math.min(menu.y, window.innerHeight - r.height - 8);
+    // layout size, not the bounding box: the open animation still has the menu scaled down at this point
+    const w = ref.current.offsetWidth;
+    const h = ref.current.offsetHeight;
+    const x = Math.min(menu.x, window.innerWidth - w - 8);
+    const y = Math.min(menu.y, window.innerHeight - h - 8);
     setPos({ x: Math.max(8, x), y: Math.max(8, y) });
     const first = menu.items.findIndex((i) => !i.disabled && i.id !== 'sep');
     setActive(Math.max(0, first));
     ref.current.focus({ preventScroll: true });
   }, [menu]);
+
+  // a menu taller than the window scrolls: keep the row the arrow keys land on in view
+  useEffect(() => {
+    ref.current?.querySelector('[role="menuitem"][data-active]')?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
 
   useEffect(() => {
     if (!menu) return;
@@ -92,6 +99,7 @@ export function ContextMenu() {
             type="button"
             role="menuitem"
             className={cx(s.item, i === active && s.active, it.danger && s.danger)}
+            data-active={i === active ? '' : undefined}
             disabled={it.disabled}
             onMouseEnter={() => setActive(i)}
             onClick={() => runAt(i)}
