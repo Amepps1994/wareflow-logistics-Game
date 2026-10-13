@@ -144,7 +144,7 @@ try {
   check(!second.error, second.error);
   check(second.version === next, `after the update the game is version ${second.version}, expected ${next}`);
   check(second.previousRuns === 1, `after the update the game remembered ${second.previousRuns} earlier launches, expected 1 (the save did not carry over)`);
-  check(second.rendered && second.webgl, 'after the update the title screen did not render');
+  check(second.rendered && !!second.api, 'after the update the title screen did not render');
   check(!second.errors?.length, `console errors: ${second.errors?.join(' | ')}`);
 } catch (err) {
   failures.push(err.message);

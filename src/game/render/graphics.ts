@@ -5,7 +5,8 @@
  * the 3D view gets softer. Low suits integrated graphics, older laptops and PCs
  * that draw in software; a laptop on battery lasts longer with a frame cap.
  */
-import type { GraphicsQuality } from '../save/saveSystem';
+import type * as THREE from 'three';
+import type { GraphicsQuality, RendererChoice } from '../save/saveSystem';
 
 export interface GraphicsPreset {
   /** Render resolution as device pixels per CSS pixel, at most (the display's own ratio caps it too). */
@@ -39,6 +40,43 @@ export function pixelRatioFor(quality: GraphicsQuality, devicePixelRatio: number
  */
 export function drawsInSoftware(renderer: string): boolean {
   return /swiftshader|llvmpipe|softpipe|basic render|software/i.test(renderer);
+}
+
+/**
+ * Settings → Graphics API, in the names players know: DirectX on Windows; on a Mac both run on Metal, so the
+ * choice is between the APIs themselves (render/backend.ts).
+ */
+export function rendererChoices(userAgent: string): { value: RendererChoice; label: string }[] {
+  const windows = !/Mac OS X|Macintosh/.test(userAgent);
+  return [
+    { value: 'auto', label: 'Auto' },
+    { value: 'webgpu', label: windows ? 'DirectX 12' : 'WebGPU' },
+    { value: 'webgl', label: windows ? 'DirectX 11' : 'WebGL' },
+  ];
+}
+
+/** One choice's name on this computer. */
+export function apiChoiceLabel(choice: RendererChoice, userAgent = navigator.userAgent): string {
+  return rendererChoices(userAgent).find((c) => c.value === choice)?.label ?? choice;
+}
+
+/**
+ * Khronos PBR Neutral tone mapping, as Three's NeutralToneMapping does it on the GPU, written into `out`
+ * (exposure 1). The WebGPU renderer clears the screen to the sky colour mapped this way (webgpu.ts).
+ */
+export function neutralToneMap(c: { r: number; g: number; b: number }, out: THREE.Color): THREE.Color {
+  const start = 0.8 - 0.04;
+  const desaturation = 0.15;
+  const x = Math.min(c.r, c.g, c.b);
+  const offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+  out.setRGB(c.r - offset, c.g - offset, c.b - offset);
+  const peak = Math.max(out.r, out.g, out.b);
+  if (peak < start) return out;
+  const d = 1 - start;
+  const newPeak = 1 - (d * d) / (peak + d - start);
+  out.multiplyScalar(newPeak / peak);
+  const g = 1 - 1 / (desaturation * (peak - newPeak) + 1);
+  return out.setRGB(out.r + (newPeak - out.r) * g, out.g + (newPeak - out.g) * g, out.b + (newPeak - out.b) * g);
 }
 
 /** Below this many frames per second, sustained, the game suggests a lower setting. */

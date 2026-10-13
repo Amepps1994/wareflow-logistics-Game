@@ -1,7 +1,8 @@
 /**
  * WorldRenderer — the imperative Three.js view of the simulation.
  *
- * Owns the WebGL renderer, scene, lights, camera rig and all render layers and
+ * Owns the renderer (WebGPU or WebGL, picked by backend.ts before anything
+ * else is made), scene, lights, camera rig and all render layers and
  * drives the simulation from requestAnimationFrame (the sim itself runs on its
  * own fixed tick). Pointer input (worldInput), picking (picking), markers
  * (worldMarkers) and labels (worldLabels) live in their own modules; this
@@ -32,10 +33,12 @@ import { WorldPicker, type ContextHandler, type PickResult } from './picking';
 import { WorldInput } from './worldInput';
 import { updateWorldMarkers } from './worldMarkers';
 import { worldLabelSpecs, type LabelAnchors } from './worldLabels';
-import { FrameLimiter, FrameMeter, GRAPHICS, drawsInSoftware, pixelRatioFor } from './graphics';
+import { FrameLimiter, FrameMeter, GRAPHICS, apiChoiceLabel, pixelRatioFor } from './graphics';
 import type { GraphicsQuality } from '../save/saveSystem';
 import { daylightAt, FIXED_HOUR, type Daylight } from './daylight';
-import { setMaterialTier, setNight } from './nightLights';
+import { setNight } from './nightLights';
+import { createBackend, type Backend } from './backend';
+import { desktop } from '../desktop';
 import { hourOf } from '../../utils/format';
 
 export type { ContextHandler, PickResult } from './picking';
@@ -43,40 +46,15 @@ export type { ContextHandler, PickResult } from './picking';
 /** The renderer on screen (keyboard panning reaches the camera through it). */
 export const getRenderer = (): WorldRenderer | null => WorldRenderer.current;
 
-function makeRenderer(): THREE.WebGLRenderer {
-  const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-  r.outputColorSpace = THREE.SRGBColorSpace;
-  r.toneMapping = THREE.NeutralToneMapping;
-  r.toneMappingExposure = 1.0;
-  r.shadowMap.enabled = true;
-  r.shadowMap.type = THREE.PCFShadowMap;
-  return r;
-}
-
-/** What draws the WebGL: a GPU's name, or a software rasteriser's. */
-function rendererName(r: THREE.WebGLRenderer): string {
-  const gl = r.getContext();
-  const info = gl.getExtension('WEBGL_debug_renderer_info');
-  return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
-}
-
-/** Physically based materials on a GPU, the cheaper flat shading in software; decided before the first material is made. */
-function chooseMaterialTier(software: boolean): boolean {
-  setMaterialTier(software ? 'flat' : 'pbr');
-  return !software;
-}
-
 /** How strongly the sky's reflections show by day, and at night. */
 const ENVIRONMENT = { day: 0.5, night: 0.12 };
 
 export class WorldRenderer {
   /** The live renderer, if one is mounted. */
   static current: WorldRenderer | null = null;
-  private renderer = makeRenderer();
+  private readonly renderer: Backend['renderer'];
   /** No usable GPU: WebGL is drawn by the CPU, so the ground stays plain and surfaces keep the flat shading (see applyGraphics). */
-  private readonly software = drawsInSoftware(rendererName(this.renderer));
-  /** Physically based materials with the sky reflected in them (set before the layers below make their materials). */
-  private readonly pbr = chooseMaterialTier(this.software);
+  private readonly software: boolean;
   private scene = new THREE.Scene();
   /** The sky and surroundings as seen by shiny surfaces (PBR tier only). */
   private envMap: THREE.Texture | null = null;
@@ -122,12 +100,32 @@ export class WorldRenderer {
     if (!document.hidden) this.meter.reset();
   };
   onContext: ContextHandler | null = null;
+  /** The GPU device was lost (a graphics driver reset): GameViewport builds the view again on a new one. */
+  onLost: (() => void) | null = null;
 
-  constructor(private container: HTMLElement) {
+  /**
+   * Starts the renderer for Settings → Graphics API (WebGPU is asynchronous to start) and then builds the
+   * world on it: the material tier and the interior light's form are set before the first material is made.
+   */
+  static async create(container: HTMLElement): Promise<WorldRenderer> {
+    return new WorldRenderer(container, await createBackend(desktop?.renderer ?? useUiStore.getState().settings.renderer));
+  }
+
+  private constructor(
+    private container: HTMLElement,
+    readonly backend: Backend,
+  ) {
+    this.renderer = backend.renderer;
+    this.software = backend.software;
+    backend.onLost(() => {
+      if (!this.disposed) this.onLost?.();
+    });
     WorldRenderer.current = this;
     document.addEventListener('visibilitychange', this.onVisibility);
     const canvas = this.renderer.domElement;
     canvas.className = 'wf-canvas';
+    // which API draws it, for the desktop self-check (desktop/main.mjs) and the benchmark
+    canvas.dataset.api = backend.api;
     canvas.setAttribute('aria-label', 'Warehouse world view. Click vehicles, docks and pallets to inspect them; right-click to give orders.');
     canvas.tabIndex = 0;
     container.appendChild(canvas);
@@ -144,7 +142,7 @@ export class WorldRenderer {
       person: (s, id) => this.people.anchorOf(s, id),
     };
 
-    this.scene.background = new THREE.Color(P.background);
+    backend.clearTo(this.scene, new THREE.Color(P.background));
     this.fog = new THREE.Fog(P.background, 300, 560);
     this.scene.fog = this.fog;
     // colours and strengths follow the hour of the day (applyDaylight)
@@ -157,12 +155,10 @@ export class WorldRenderer {
     sc.near = 1;
     sc.far = 420;
     this.scene.add(this.sun, this.sun.target);
-    if (this.pbr) {
-      // a soft, neutral interior as the environment: enough for the sky to show in paint and sealed floors
-      // without mirroring anything in particular (generated once, a few milliseconds on the GPU)
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      pmrem.dispose();
+    if (!this.software) {
+      // physically based materials (the GPU tier): a soft, neutral interior as the environment, enough for the sky
+      // to show in paint and sealed floors without mirroring anything in particular (made once, a few ms on the GPU)
+      this.envMap = backend.environment(new RoomEnvironment(), 0.04);
     }
 
     this.scene.add(this.warehouse.group, this.vehicles.group, this.people.group, this.pallets.group, this.picks.group, this.markers.group);
@@ -204,6 +200,9 @@ export class WorldRenderer {
     await waitForFonts(1400);
     if (this.disposed) return;
     this.setScenery(useGameStore.getState().sim.state.siteId);
+    // build the shaders now rather than stall the first frames (WebGPU compiles each pipeline on first use)
+    await this.renderer.compileAsync(this.scene, this.rig.camera).catch(() => undefined);
+    if (this.disposed) return;
     this.ready = true;
     if (import.meta.env.DEV) this.exposeDebug();
     this.last = performance.now();
@@ -218,7 +217,7 @@ export class WorldRenderer {
     this.input.dispose();
     this.labels.dispose();
     this.envMap?.dispose();
-    this.renderer.dispose();
+    void this.renderer.dispose(); // WebGPU's returns a promise
     this.renderer.domElement.remove();
     if (WorldRenderer.current === this) WorldRenderer.current = null;
   }
@@ -426,7 +425,7 @@ export class WorldRenderer {
       ui.pushToast({
         severity: 'info',
         title: 'The game is running slowly',
-        body: `About ${Math.round(this.meter.fps)} frames a second. A lower Graphics setting (Settings, top right) should make it smoother.`,
+        body: `About ${Math.round(this.meter.fps)} frames a second. A lower Graphics setting (Settings, top right) should make it smoother${this.backend.api === 'webgpu' ? `, and on integrated graphics Graphics API: ${apiChoiceLabel('webgl')} from the next start` : ''}.`,
       });
     }
     if (ticks > 0 && now - this.lastBump > 120) {
@@ -443,7 +442,7 @@ export class WorldRenderer {
     this.hemi.color.copy(d.sky);
     this.hemi.groundColor.copy(d.ground);
     this.hemi.intensity = d.hemiIntensity;
-    (this.scene.background as THREE.Color).copy(d.horizon);
+    this.backend.clearTo(this.scene, d.horizon);
     this.fog.color.copy(d.horizon);
     // reflections dim with the sky after dark
     this.scene.environmentIntensity = this.envStrength * (ENVIRONMENT.day - (ENVIRONMENT.day - ENVIRONMENT.night) * d.night);

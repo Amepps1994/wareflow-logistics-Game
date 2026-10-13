@@ -9,6 +9,7 @@ const info = ipcRenderer.sendSync('wareflow:info');
 contextBridge.exposeInMainWorld('wareflowDesktop', {
   version: String(info?.version ?? ''),
   canInstallUpdates: info?.canInstallUpdates === true,
+  ...(info?.renderer === 'webgpu' || info?.renderer === 'webgl' ? { renderer: info.renderer } : {}),
   getState: () => ipcRenderer.invoke('wareflow:state'),
   setFullscreen: (on) => ipcRenderer.send('wareflow:fullscreen', on === true),
   setZoom: (factor) => ipcRenderer.send('wareflow:zoom', Number(factor)),

@@ -34,6 +34,8 @@ export interface DesktopBridge {
   version?: string;
   /** Whether this copy downloads and installs new versions itself (the installed app, not the portable .exe). */
   canInstallUpdates?: boolean;
+  /** A Graphics API forced by WAREFLOW_RENDERER (run from source, or in a self-check) over the setting. */
+  renderer?: 'webgpu' | 'webgl';
   getState(): Promise<DesktopState>;
   setFullscreen(on: boolean): void;
   setZoom(factor: number): void;

@@ -139,3 +139,46 @@ waits for Andrew's decision on that; everything else needs no new service, accou
 - Left for after the polish thread's UI changes land, to avoid conflicts: the title screen's "in this
   browser" note (only shown without the desktop bridge), touch and narrow-screen CSS (touch stays: Windows
   touch laptops use it), the F11 hint on a Mac, and turning the GitHub updater off in a future Steam build.
+
+### Stage 2: DirectX 12 renderer (done)
+
+- `src/game/render/backend.ts` picks the renderer before the world is built: `WebGPURenderer` on a core
+  WebGPU adapter (Direct3D 12 on Windows, Metal on a Mac), else the `WebGLRenderer` (Direct3D 11, or
+  software). Any failure on the way (no adapter, a fallback adapter, `requestDevice` or `init` throwing)
+  lands on WebGL. `src/game/render/webgpu.ts` holds the WebGPU-only code and is loaded only when used
+  (a separate 690 KB chunk), so the WebGL path costs nothing extra.
+- The interior light at night exists twice: the GLSL patch for WebGL and a TSL `emissiveNode` for WebGPU
+  (`addIndoorLightNode`), both driven by the same `Color` that `setNight()` writes every frame.
+- WebGPU draws straight to the screen: tone mapping and sRGB are done in each material's shader (a
+  `getOutput` context) rather than in WebGPURenderer's default extra pass through a half-float buffer,
+  which cost Intel Xe graphics 7–15 % at 4K. The sky is the clear colour, tone-mapped on the CPU with the
+  same Khronos Neutral curve (`neutralToneMap`). Stage 3's post-processing brings the buffer back on purpose.
+- `WorldRenderer.create()` is async (`GameViewport` awaits it); shaders are compiled with `compileAsync`
+  behind the title screen so the first frames don't hitch; a lost WebGPU device (a driver reset) rebuilds
+  the view and tells the player.
+- Settings → Display → **Graphics API**: Auto (WebGPU where it can), DirectX 12, DirectX 11 (WebGPU and
+  WebGL on a Mac); a per-computer setting (`renderer` in `UiSettings`), applied at the next start. Show FPS
+  says which API is drawing. The slow-game toast suggests DirectX 11 on integrated graphics.
+- Run from source or in a self-check, `WAREFLOW_RENDERER=webgpu|webgl` forces one. The desktop smoke test
+  now launches four times: twice on Auto, then once per API; it also passes with `--disable-gpu`, where
+  all four draw with WebGL in software.
+- Benchmark (`npm run desktop:bench -- high --renderer=webgpu`, also `--size=1920x1080`,
+  `--minutes=940` for a night scene, `--settings='{"cutaway":"on"}'`):
+
+| GPU, resolution | Graphics | DirectX 11 (WebGL) | DirectX 12 (WebGPU) |
+| --- | --- | ---: | ---: |
+| RTX 5070 Ti, 3819×1993 | High | 1023 fps | 738 fps |
+| | Low | 1195 fps | 968 fps |
+| Intel Xe-LPG, 3819×1993 | High | 68 fps | 55 fps |
+| | Low | 237 fps | 229 fps |
+| Intel Xe-LPG, 1920×1080 | Ultra | 146 fps | 137 fps |
+| | High | 165 fps | 153 fps |
+| | Balanced | 172 fps | 159 fps |
+| | Low | 271 fps | 305 fps |
+
+  Where the remaining gap comes from, measured by switching things off in the dev window on the Intel
+  GPU at 4K on High: shadows cost 10 fps on both APIs; the environment map costs 18 fps on WebGPU and 27 on
+  WebGL (reflections are cheaper on D3D12); MSAA costs 8 fps on WebGPU and 12 on WebGL; what is left is the
+  per-draw cost, which is higher in Dawn's D3D12 path for this many small draws. At 1080p, where an
+  integrated-graphics laptop actually plays, the two are within 7 % and both far above 60 fps, so Auto
+  picks WebGPU; the Low tier is faster on WebGPU.

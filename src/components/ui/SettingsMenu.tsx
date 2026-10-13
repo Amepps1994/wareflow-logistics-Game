@@ -13,6 +13,12 @@ import type { TaskPolicy } from '../../types/game';
 import { Field, Segmented, Toggle, Button } from './primitives';
 import { IconRotateCcw } from './icons';
 import s from './SettingsMenu.module.css';
+import type { RendererChoice } from '../../game/save/saveSystem';
+import { rendererChoices } from '../../game/render/graphics';
+import { getRenderer } from '../../game/render/WorldRenderer';
+
+/** Settings → Graphics API in this platform's names (DirectX on Windows). */
+const apiChoices = rendererChoices(typeof navigator !== 'undefined' ? navigator.userAgent : '');
 
 /** Settings popover: view, display, sound, operations policy and developer options. */
 export function SettingsMenu() {
@@ -23,6 +29,7 @@ export function SettingsMenu() {
   const win = useDesktopState();
   const newer = useUpdate();
   const newerView = newer ? describeUpdate(newer, APP_VERSION) : null;
+  const api = getRenderer()?.backend.label;
   const zoomIndex = win ? ZOOM_STEPS.reduce((best, z, i) => (Math.abs(z - win.zoom) < Math.abs(ZOOM_STEPS[best]! - win.zoom) ? i : best), 0) : 0;
 
   return (
@@ -105,6 +112,12 @@ export function SettingsMenu() {
               { value: 'low', label: 'Low' },
             ]}
           />
+        </Field>
+        <Field
+          label="Graphics API"
+          hint={`Auto draws with ${apiChoices[1]!.label} where the graphics card supports it, which the newest effects need; ${apiChoices[2]!.label} suits older drivers. A change applies the next time the game starts.${api ? ` In use now: ${api}.` : ''}`}
+        >
+          <Segmented<RendererChoice> label="Graphics API" size="sm" value={settings.renderer} onChange={(renderer) => update({ renderer })} options={apiChoices} />
         </Field>
         <Field label="Day and night" hint="Light follows the site clock: sunrise, golden evenings, and lamps and lit windows after dark. Off keeps it daytime.">
           <Toggle label="Day and night" checked={settings.dayNight} onChange={(dayNight) => update({ dayNight })} />

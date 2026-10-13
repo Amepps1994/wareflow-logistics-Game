@@ -49,6 +49,8 @@ const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25];
 const UPDATE_FEED = !app.isPackaged || SMOKE_DIR ? process.env.WAREFLOW_UPDATE_FEED || null : null;
 // the portable .exe runs from a temporary folder each time, so it has nothing to update in place
 const PORTABLE = !!process.env.PORTABLE_EXECUTABLE_FILE;
+// run from source or in a self-check, WAREFLOW_RENDERER=webgpu|webgl overrides Settings → Graphics API (src/game/render/backend.ts)
+const RENDERER = !app.isPackaged || SMOKE_DIR ? process.env.WAREFLOW_RENDERER || null : null;
 
 // Only the game's own files; inline styles for React's style props, data: for small inlined assets.
 const CSP = [
@@ -255,7 +257,7 @@ function createWindow() {
   return win;
 }
 
-/** In the page: wait for the title screen, then check WebGL, fonts, sound files, saves and the bridge. */
+/** In the page: wait for the title screen and the 3D view, then check which graphics API draws it, fonts, sound files, saves and the bridge. */
 const PROBE = `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (ok, ms) => {
@@ -266,8 +268,9 @@ const PROBE = `(async () => {
     return true;
   };
   const rendered = await until(() => (document.getElementById('root')?.childElementCount ?? 0) > 0, 20000);
-  const canvas = document.querySelector('canvas');
-  const webgl = !!canvas && !!canvas.getContext('webgl2');
+  // the renderer starts asynchronously and marks its canvas with the API it draws with (src/game/render/backend.ts)
+  await until(() => document.querySelector('canvas[data-api]'), 20000);
+  const api = document.querySelector('canvas[data-api]')?.dataset.api ?? null;
   const fonts = (await document.fonts.load('800 16px Barlow')).length > 0
     && (await document.fonts.load('600 16px "Barlow Semi Condensed"')).length > 0;
   const sample = await fetch('./audio/click.mp3');
@@ -279,7 +282,7 @@ const PROBE = `(async () => {
   const quit = !!document.querySelector('[data-desktop-quit]');
   // without a stand-in feed a self-check never asks GitHub, so the answer is null when the handler is there
   const update = typeof desktop?.checkForUpdate === 'function' ? await desktop.checkForUpdate(true) : 'missing';
-  return { url: location.href, title: document.title, version: desktop?.version, canInstallUpdates: desktop?.canInstallUpdates, rendered, webgl, fonts, audio, previousRuns, bridge, quit, update };
+  return { url: location.href, title: document.title, version: desktop?.version, canInstallUpdates: desktop?.canInstallUpdates, rendered, api, fonts, audio, previousRuns, bridge, quit, update };
 })()`;
 
 function smokeTest(win) {
@@ -291,7 +294,9 @@ function smokeTest(win) {
     clearTimeout(timeout);
     // the packaged app carries electron-updater's settings (where to look for releases)
     const updateConfig = app.isPackaged ? existsSync(path.join(process.resourcesPath, 'app-update.yml')) : null;
-    writeFileSync(path.join(app.getPath('userData'), 'result.json'), JSON.stringify({ ...result, updateConfig, errors }, null, 2));
+    // whether Chromium offers WebGPU here (on a PC without a GPU it doesn't, and the game draws with WebGL)
+    const webgpu = app.getGPUFeatureStatus().webgpu;
+    writeFileSync(path.join(app.getPath('userData'), 'result.json'), JSON.stringify({ ...result, webgpu, renderer: RENDERER, updateConfig, errors }, null, 2));
     app.quit();
   };
   const timeout = setTimeout(() => finish({ error: 'timed out waiting for the game' }), UPDATE_FEED ? 900_000 : 60_000);
@@ -364,7 +369,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   // asked once as the page loads: nothing secret, so any frame may know it
   ipcMain.on('wareflow:info', (event) => {
-    event.returnValue = { version: app.getVersion(), canInstallUpdates: canInstallUpdates() };
+    event.returnValue = { version: app.getVersion(), canInstallUpdates: canInstallUpdates(), renderer: RENDERER };
   });
 
   // not a top-level await: Electron only gets ready once this module has finished loading

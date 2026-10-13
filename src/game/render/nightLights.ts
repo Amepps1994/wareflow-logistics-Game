@@ -21,11 +21,15 @@ const INDOOR = {
 };
 const INDOOR_LIGHT = new THREE.Color('#fff4e2');
 
+/** The same values for the WebGPU renderer's version of the patch (webgpu.ts): the light's colour now, and the box it fills. */
+export const indoorLight = { colour: INDOOR.wfIndoor.value, box: INDOOR.wfIndoorBox.value, top: INDOOR.wfIndoorTop.value };
+
 /**
- * Adds the interior light to a lit material: a world-position test in the
- * fragment shader, a few instructions, no extra pass. Every patched material
- * shares one compiled program per variant (the cache key is this function).
- * The hooks are lines both the Lambert and the Standard shaders have.
+ * Adds the interior light to a lit material for the WebGL renderer: a
+ * world-position test in the fragment shader, a few instructions, no extra
+ * pass. Every patched material shares one compiled program per variant (the
+ * cache key is this function). The hooks are lines both the Lambert and the
+ * Standard shaders have. WebGPU ignores it and uses webgpu.ts's node instead.
  */
 export function indoorPatch(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }): void {
   Object.assign(shader.uniforms, INDOOR);
@@ -53,13 +57,20 @@ export function indoorPatch(shader: { uniforms: Record<string, THREE.IUniform>; 
  * MeshStandardMaterial, with roughness and metalness per kind of surface and
  * the environment map's reflections (see WorldRenderer). 'flat': the cheaper
  * MeshLambertMaterial, for PCs that draw WebGL in software, where every
- * fragment instruction shows. Chosen once, before the first material is made.
+ * fragment instruction shows. Chosen once, before the first material is made,
+ * along with how the interior light reaches it (the GLSL patch for WebGL, a
+ * TSL node for WebGPU).
  */
 export type MaterialTier = 'pbr' | 'flat';
 let tier: MaterialTier = 'pbr';
+const glslIndoorLight = (m: LitMaterial): void => {
+  m.onBeforeCompile = indoorPatch;
+};
+let addIndoorLight = glslIndoorLight;
 
-export function setMaterialTier(t: MaterialTier): void {
+export function setMaterialTier(t: MaterialTier, indoor: (m: LitMaterial) => void = glslIndoorLight): void {
   tier = t;
+  addIndoorLight = indoor;
 }
 
 export function materialTier(): MaterialTier {
@@ -93,7 +104,7 @@ export function litMaterial(params: LitParams = {}, surface: Surface = {}): LitM
     tier === 'pbr'
       ? new THREE.MeshStandardMaterial({ ...params, roughness: surface.roughness ?? SURFACE_DEFAULT.roughness, metalness: surface.metalness ?? SURFACE_DEFAULT.metalness })
       : new THREE.MeshLambertMaterial(params);
-  m.onBeforeCompile = indoorPatch;
+  addIndoorLight(m);
   return m;
 }
 

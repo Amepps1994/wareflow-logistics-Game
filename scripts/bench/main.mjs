@@ -8,6 +8,9 @@
  *   WAREFLOW_BENCH_DIR      folder for this run's profile data and bench.json
  *   WAREFLOW_BENCH_SAVE     the save to load (scripts/bench-save.ts writes one)
  *   WAREFLOW_BENCH_QUALITY  ultra | high | balanced | low
+ *   WAREFLOW_BENCH_RENDERER auto | webgpu | webgl (Settings → Graphics API)
+ *   WAREFLOW_BENCH_SETTINGS more settings as JSON, e.g. {"cutaway":"on"}
+ *   WAREFLOW_BENCH_SIZE     the page's size in CSS pixels, e.g. 1920x1080 (default: the screen's work area)
  *   WAREFLOW_BENCH_SECONDS  measured seconds (after WAREFLOW_BENCH_WARMUP)
  */
 import { app, BrowserWindow, net, protocol, screen } from 'electron';
@@ -19,8 +22,13 @@ const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..',
 const DIR = path.resolve(process.env.WAREFLOW_BENCH_DIR ?? '.');
 const SAVE = readFileSync(process.env.WAREFLOW_BENCH_SAVE ?? '', 'utf8');
 const QUALITY = process.env.WAREFLOW_BENCH_QUALITY ?? 'high';
+const RENDERER = process.env.WAREFLOW_BENCH_RENDERER ?? 'auto';
+// more settings as JSON, e.g. {"cutaway":"on"} to see inside the warehouse
+const EXTRA = process.env.WAREFLOW_BENCH_SETTINGS || '{}';
 const SECONDS = Number(process.env.WAREFLOW_BENCH_SECONDS ?? 15);
 const WARMUP = Number(process.env.WAREFLOW_BENCH_WARMUP ?? 8);
+// a window size such as 1920x1080 instead of the whole screen's work area
+const SIZE = /^(\d+)x(\d+)$/.exec(process.env.WAREFLOW_BENCH_SIZE ?? '');
 
 // as desktop/main.mjs
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'";
@@ -47,7 +55,7 @@ async function serve(request) {
 const SEED = `(() => {
   localStorage.clear();
   localStorage.setItem('wareflow.save', ${JSON.stringify(SAVE)});
-  localStorage.setItem('wareflow.settings', JSON.stringify({ graphics: ${JSON.stringify(QUALITY)}, frameCap: 0, showFps: false, dayNight: true, pauseInBackground: false, pauseForDecisions: false, sound: false, dayReport: false }));
+  localStorage.setItem('wareflow.settings', JSON.stringify({ graphics: ${JSON.stringify(QUALITY)}, renderer: ${JSON.stringify(RENDERER)}, frameCap: 0, showFps: false, dayNight: true, pauseInBackground: false, pauseForDecisions: false, sound: false, dayReport: false, ...${EXTRA} }));
   localStorage.setItem('wareflow.profile', JSON.stringify({ name: 'Bench', title: 'Manager', badge: 'blue', createdAt: new Date(0).toISOString() }));
   return true;
 })()`;
@@ -77,14 +85,14 @@ const MEASURE = `(async () => {
   const total = times.reduce((a, b) => a + b, 0);
   let gl = null;
   try { const c = canvas.getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); gl = c ? c.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : c.RENDERER) : null; } catch {}
-  const wf = window.__wfBench ? window.__wfBench() : null;
-  return { frames: times.length, fps: (times.length * 1000) / total, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), worst: sorted.at(-1), canvas: [canvas.width, canvas.height], dpr: devicePixelRatio, gl, renderer: wf };
+  return { frames: times.length, fps: (times.length * 1000) / total, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), worst: sorted.at(-1), canvas: [canvas.width, canvas.height], dpr: devicePixelRatio, api: canvas.dataset.api, gl };
 })()`;
 
 app.whenReady().then(() => {
   protocol.handle('wareflow', serve);
   const { workArea } = screen.getPrimaryDisplay();
-  const win = new BrowserWindow({ ...workArea, show: false, focusable: false, skipTaskbar: true, backgroundColor: '#e9eef8', webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+  const bounds = SIZE ? { x: workArea.x, y: workArea.y, width: Number(SIZE[1]), height: Number(SIZE[2]) } : workArea;
+  const win = new BrowserWindow({ ...bounds, useContentSize: !!SIZE, show: false, focusable: false, skipTaskbar: true, backgroundColor: '#e9eef8', webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
   const errors = [];
   win.webContents.on('console-message', (e) => {
     if (e.level === 'error' || e.level === 'warning') errors.push(`${e.level}: ${e.message}`.slice(0, 400));
@@ -98,7 +106,10 @@ app.whenReady().then(() => {
   win.webContents.on('did-finish-load', () => {
     if (!seeded) {
       seeded = true;
-      void win.webContents.executeJavaScript(SEED).then(() => win.webContents.reload());
+      void win.webContents.executeJavaScript(SEED).then(() => {
+        errors.length = 0; // only what the measured load says
+        win.webContents.reload();
+      });
       return;
     }
     win.webContents.executeJavaScript(MEASURE).then(

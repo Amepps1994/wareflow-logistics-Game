@@ -155,7 +155,7 @@ stands in for GitHub: a folder with a `latest.yml` (`latest-linux.yml` on
 Linux) and the installer it names, to try the notice and the download. The
 window's place and size live in `window-state.json` next to the
 save. `npm run desktop:smoke` launches the app twice with `WAREFLOW_SMOKE_TEST` set:
-each launch waits for the title screen and checks WebGL, the bundled fonts, a
+each launch waits for the title screen and checks which graphics API draws the 3D view (WebGPU where Chromium offers it), the bundled fonts, a
 sound sample, the bridge (including the update check, which a self-check never
 sends), the Quit button and, packaged, `app-update.yml`, and that the second
 launch sees what the first one saved. The workflow runs it against the
@@ -484,6 +484,12 @@ shadows and a plain ground, for integrated graphics, older laptops and PCs that
 draw in software. Soft contact shadows where walls, racks, containers and
 pallets meet the ground show at every setting, so the world stays grounded on
 Low too. The panels and labels are HTML, so they stay sharp at every setting.
+**Graphics API** picks what draws the world: Auto uses DirectX 12 (through
+WebGPU; Metal on a Mac) wherever the graphics card and driver support it and
+falls back to DirectX 11 (WebGL) anywhere else, including PCs that draw in
+software; DirectX 11 can also be chosen outright for an older driver. A change
+applies the next time the game starts, and Show FPS says which API is in use
+(see `docs/desktop-dx12-plan.md` for the measurements behind the default).
 **Day and night** (on by default) lights the world by the site clock: a pink
 sunrise, bright middays, golden evenings with long shadows, and after dark the
 yard lamps, dock floodlights, lit office windows and headlights come on and the

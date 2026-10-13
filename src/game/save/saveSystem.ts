@@ -40,6 +40,8 @@ export interface UiSettings {
   pauseForDecisions: boolean;
   /** Render resolution and shadows (see render/graphics.ts). */
   graphics: GraphicsQuality;
+  /** Graphics API: WebGPU (DirectX 12, Metal) or WebGL (DirectX 11), from the next start (see render/backend.ts). */
+  renderer: RendererChoice;
   /** Light follows the site clock: sunrise, golden evenings, lamps and lit windows at night (see render/daylight.ts). */
   dayNight: boolean;
   /** Frames per second at most; 0 follows the display. */
@@ -54,6 +56,7 @@ export interface UiSettings {
 }
 
 export type GraphicsQuality = 'ultra' | 'high' | 'balanced' | 'low';
+export type RendererChoice = 'auto' | 'webgpu' | 'webgl';
 
 export const DEFAULT_SETTINGS: UiSettings = {
   labels: 'smart',
@@ -68,6 +71,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   goalsCollapsed: false,
   pauseForDecisions: false,
   graphics: 'high',
+  renderer: 'auto',
   dayNight: true,
   frameCap: 0,
   showFps: false,
@@ -78,7 +82,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
 };
 
 /** Settings that belong to this computer rather than to a career: loading a save keeps the current ones. */
-const DEVICE_SETTINGS = ['graphics', 'dayNight', 'frameCap', 'showFps', 'pauseInBackground', 'pauseForDecisions', 'updateCheck', 'autoUpdate'] as const satisfies readonly (keyof UiSettings)[];
+const DEVICE_SETTINGS = ['graphics', 'renderer', 'dayNight', 'frameCap', 'showFps', 'pauseInBackground', 'pauseForDecisions', 'updateCheck', 'autoUpdate'] as const satisfies readonly (keyof UiSettings)[];
 
 /** A save's settings with this computer's display and performance settings kept. */
 export function withDeviceSettings(saved: UiSettings, current: UiSettings): UiSettings {
