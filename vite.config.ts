@@ -11,12 +11,15 @@ export default defineConfig({
   plugins: [react()],
   // the version shown on the title screen (src/game/version.ts)
   define: { __APP_VERSION__: JSON.stringify(version) },
+  // `npm run dev` (scripts/dev.mjs) opens the game in its desktop window, not a browser tab
   server: {
     port: 5173,
-    open: true,
+    strictPort: true,
+    open: false,
   },
   build: {
-    target: 'es2020',
+    // the game only runs in its desktop app: Electron 44's Chromium 152
+    target: 'chrome140',
     chunkSizeWarningLimit: 1600,
   },
 });

@@ -1,12 +1,18 @@
 /**
- * Desktop shell (Electron main process): runs the built game from `dist/` in a
- * window of its own, so it installs and launches like any Windows game with
- * no browser or Node.js needed. The page is the same build the browser gets.
+ * Desktop shell (Electron main process): WareFlow is a desktop game, for
+ * Windows and later macOS, and this runs the built game from `dist/` in a
+ * window of its own, so it installs and launches like any other game with no
+ * browser or Node.js needed.
  *
  * The game is served from `wareflow://game/` rather than `file://`, which
  * gives it a fixed origin (saves in localStorage persist between launches)
  * and lets it fetch its sound samples. Links to other sites open in the
  * default browser; the game window never navigates away from the game.
+ * `npm run dev` (scripts/dev.mjs) sets WAREFLOW_DEV_SERVER to Vite's dev
+ * server instead, which the window then loads for hot reload. Run from source
+ * (dev or `npm run desktop`) the game keeps its data in `WareFlow Dev` next to
+ * the installed game's `WareFlow` folder, so a build in progress never touches
+ * the saves of the game you play.
  *
  * The window comes back where it was left (size, position, maximized or
  * fullscreen) along with the interface size, which Ctrl+= / Ctrl+- / Ctrl+0
@@ -32,8 +38,10 @@ import { canInstallUpdates, checkForUpdate, installUpdate, setUpUpdates } from '
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, '..', 'dist');
 const SCHEME = 'wareflow';
-const ORIGIN = `${SCHEME}://game`;
+const DEV_SERVER = app.isPackaged ? null : process.env.WAREFLOW_DEV_SERVER || null;
+const ORIGIN = DEV_SERVER ?? `${SCHEME}://game`;
 const APP_ID = 'io.github.amepps1994.wareflow';
+const MAC = process.platform === 'darwin';
 const SMOKE_DIR = process.env.WAREFLOW_SMOKE_TEST;
 /** Interface sizes (page zoom), the same list as ZOOM_STEPS in src/game/desktop.ts. */
 const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25];
@@ -60,6 +68,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 if (SMOKE_DIR) app.setPath('userData', path.resolve(SMOKE_DIR));
+else if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), `${app.getName()} Dev`));
 
 // on laptops with two GPUs, draw with the fast one rather than the power-saving one
 if (process.platform === 'win32') app.commandLine.appendSwitch('force_high_performance_gpu');
@@ -200,10 +209,11 @@ function createWindow() {
   win.on('enter-full-screen', () => tellPage(win));
   win.on('leave-full-screen', () => tellPage(win));
 
-  // F11 or Alt+Enter: fullscreen. Ctrl+= / Ctrl+- / Ctrl+0: interface size. F12: developer tools when run from source.
+  // F11 or Alt+Enter: fullscreen (on a Mac also Ctrl+Cmd+F, from the menu). Ctrl+= / Ctrl+- / Ctrl+0 (Cmd on a Mac):
+  // interface size. F12: developer tools when run from source.
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
-    const zoomKey = input.control && !input.alt && !input.meta;
+    const zoomKey = (MAC ? input.meta && !input.control : input.control && !input.meta) && !input.alt;
     if (input.key === 'F11' || (input.alt && input.key === 'Enter')) {
       event.preventDefault();
       win.setFullScreen(!win.isFullScreen());
@@ -311,6 +321,11 @@ async function downloadedUpdate(win) {
   return update;
 }
 
+/** The Mac menu bar: About, Hide and Quit; copy and paste for the game's text fields; fullscreen; the window. */
+function macMenu() {
+  return Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: 'View', submenu: [{ role: 'togglefullscreen' }] }, { role: 'windowMenu' }]);
+}
+
 if (!app.requestSingleInstanceLock()) {
   // the game is already open: one copy at a time, so two windows never overwrite each other's save
   app.quit();
@@ -323,7 +338,8 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('window-all-closed', () => app.quit());
   if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
-  if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
+  // no menu bar on Windows; a Mac always has one, so it gets the usual short one (no reload or developer tools)
+  Menu.setApplicationMenu(MAC ? macMenu() : null);
 
   // the page's bridge (preload.cjs): only the game's own page may use it
   const fromGame = (event) => event.senderFrame?.url.startsWith(`${ORIGIN}/`) && BrowserWindow.fromWebContents(event.sender);

@@ -1,7 +1,7 @@
 # WareFlow: Logistics Command
 
-An isometric warehouse logistics management game for the browser and for
-Windows (see Windows desktop app). You start at
+An isometric warehouse logistics management game for Windows PCs, with a Mac
+version prepared (see Windows desktop app and Mac). You start at
 **Southfield Distribution Center**, seen from above: trucks arrive at the gate,
 reverse onto loading docks and leave; forklifts carry every pallet between the
 trucks, the racks and the dock staging lanes; staff walk the floor and work in
@@ -18,15 +18,22 @@ Requirements: Node.js 22.12 or newer (see `.nvmrc`; Vite 8 needs at least 20.19 
 
 ```bash
 npm ci             # installs the exact versions pinned in package-lock.json
-npm run dev        # opens http://localhost:5173
+npm run dev        # opens the game in its desktop window, with hot reload
 ```
+
+WareFlow is a desktop game only: `npm run dev` starts Vite's dev server and the
+desktop app on top of it, and edits to the game reload in the window. The first
+run downloads Electron's own binary. Arguments after `--` go to Electron, so
+`npm run dev -- --disable-gpu` shows the game on a PC without a usable GPU.
+Run from source, the game keeps its saves in `%APPDATA%\WareFlow Dev`, apart
+from the installed game's; **Export** and **Import save** on the title screen
+move a career between the two.
 
 Other scripts:
 
 | Script | What it does |
 | --- | --- |
 | `npm run build` | Type-check, then build a production bundle into `dist/` |
-| `npm run preview` | Serve the production build locally |
 | `npm run typecheck` | Strict TypeScript check only |
 | `npm run lint` | ESLint with type-aware rules (`typescript-eslint`, React hooks) |
 | `npm test` | Unit tests for every simulation system (Node's test runner via `tsx`); `npm test -- staff` runs one file |
@@ -37,13 +44,14 @@ Other scripts:
 | `npm run audio` | Rebuild the sound samples in `public/audio` from the original recordings (git, Python 3 with NumPy and SciPy, ffmpeg; see Sound) |
 | `npm run desktop` | Build the game and open it in the desktop app from source (any OS) |
 | `npm run desktop:win` | Type-check, build and package the Windows installer and portable .exe into `release/` (run it on Windows) |
+| `npm run desktop:mac` | Type-check, build and package the Mac `.dmg` files into `release/` (run it on a Mac; see Mac) |
 | `npm run desktop:smoke` | Launch the desktop app on the current `dist/` build twice in self-check mode (see Windows desktop app); pass a packaged `.exe` to check that instead |
 | `npm run desktop:bench -- high,low 15` | Play a busy saved game in the desktop app on the current `dist/` build at each Graphics setting and report frames per second and frame times (vsync off; `--vsync`, `--shots=<folder>` and Chromium switches after `--`, see the script) |
 
 ### Windows desktop app
 
-WareFlow also runs as a desktop game on 64-bit Windows 10 and 11, with no
-browser or Node.js needed. Every build comes in two forms:
+WareFlow is a desktop game for 64-bit Windows 10 and 11, with no browser or
+Node.js needed. Every build comes in two forms:
 
 - `WareFlow-Setup-<version>.exe` installs the game for your Windows user (you
   can pick the folder) with Start menu and desktop shortcuts; remove it from
@@ -77,12 +85,12 @@ machine) it draws in software instead, slowly; Graphics: Low helps there. One
 copy runs at a time (starting it again brings the open window forward). The
 title screen shows the version.
 Progress is saved under `%APPDATA%\WareFlow`, shared by the installed and the
-portable copy, separate from any browser's save, and kept when the game is
-updated or uninstalled. Fonts and sounds ship inside the game, so it plays
-offline; links such as the sound credits open in your default browser.
+portable copy, and kept when the game is updated or uninstalled. Fonts and
+sounds ship inside the game, so it plays offline; links such as the sound
+credits open in your default browser.
 **Export** on a saved game writes it to a `.json` file (the Save dialog starts
 in Documents) and **Import save** reads one back, so a career can move between
-computers or from the browser version to the app.
+computers.
 
 **Updates.** Once per launch the game asks GitHub whether a newer release is
 out. The installed game then downloads it in the background and installs it
@@ -130,8 +138,9 @@ whole installer. What the updater did on the last launch is in `update.log`
 next to the save.
 
 **How it works.** `desktop/main.mjs` is a small [Electron](https://www.electronjs.org/)
-shell around the same `dist/` build the browser gets, and `electron-builder.yml`
-packages it. The game is served from `wareflow://game/` rather than from files,
+shell around the `dist/` build, and `electron-builder.yml` packages it.
+`npm run dev` (`scripts/dev.mjs`) points the same shell at Vite's dev server
+instead, through `WAREFLOW_DEV_SERVER`. The game is served from `wareflow://game/` rather than from files,
 which gives it a fixed origin (so `localStorage` saves persist) and lets it
 fetch its sounds; the window has no menu bar, runs the page sandboxed with a
 content security policy, and never navigates away from the game.
@@ -156,13 +165,24 @@ serves that to the installed game in place of GitHub and checks that the game
 downloads it, installs it as it quits, and starts as the new version with its
 save intact.
 
+### Mac
+
+The Mac version is prepared but not released. `npm run desktop:mac`, run on a
+Mac, packages `.dmg` files for Apple silicon and Intel Macs into `release/`.
+The app has the usual Mac menu bar (About, Hide, Quit, copy and paste,
+fullscreen), takes Cmd + / Cmd − / Cmd 0 for the interface size and
+Ctrl+Cmd+F (or F11) for fullscreen, and keeps its saves in
+`~/Library/Application Support/WareFlow`. Until the app is signed with an Apple
+Developer ID and notarised, macOS asks before its first launch and the game
+does not update itself on a Mac; signing needs an Apple Developer account.
+
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs on every push and pull request: it installs
 the locked dependencies with `npm ci` (cached between runs), then runs the
-type-check, the linter, the unit tests, the acceptance scenario and a production build, and
-uploads `dist/` as a build artifact. `.github/workflows/windows.yml` builds
-and checks the Windows app (see above). `package-lock.json` pins every package,
+type-check, the linter, the unit tests, the acceptance scenario and a production build.
+`.github/workflows/windows.yml` builds and checks the Windows app (see above)
+and uploads it. `package-lock.json` pins every package,
 including the platform builds of esbuild and Rollup for Linux, macOS and
 Windows, so a fresh clone installs the same versions everywhere.
 
@@ -451,8 +471,8 @@ tractor **YT-1** selected, right-click a dock to send it there.
 | `H` | Controls help |
 | `` ` `` | Debug tools (dev builds, or Settings → Developer tools) |
 
-In the Windows app, `F11` (or `Alt+Enter`) toggles fullscreen and `Ctrl +` /
-`Ctrl −` / `Ctrl 0` set the interface size.
+`F11` (or `Alt+Enter`) toggles fullscreen and `Ctrl +` / `Ctrl −` / `Ctrl 0`
+set the interface size (on a Mac, `Ctrl+Cmd+F` and `Cmd`).
 
 ### Display and performance
 
@@ -525,7 +545,7 @@ src/
     systems/               Contract, Schedule, Event, Truck, Yard, Dock, Delay, Slotting, Task,
                            Forklift, Staff, Inventory, Shipment, Economy, Metrics, Progression
     save/                  Versioned localStorage saves in three slots, with migrations, export and import
-    desktop.ts             Bridge to the Windows app (fullscreen, interface size, quit, updates)
+    desktop.ts             Bridge to the desktop app (fullscreen, interface size, quit, updates)
     version.ts             The build's version (from package.json, via Vite)
     audio/                 Audio service (samples with synth fallback, positional one-shots, loops), credits
     render/                Three.js world: camera rig, layers (incl. people), models, labels, picking
@@ -538,9 +558,9 @@ src/
     hud/                   KPI cards, right panel + detail panels (incl. Staff), tracking,
                            fleet table, context menu, toasts, tutorial, events, title, debug panel
 public/audio/              Sound samples and their CREDITS.md (built from recordings, see Sound)
-desktop/                   Electron shell for the Windows app (main process, updates, preload bridge, icons)
-scripts/                   Headless acceptance, soak and career runs, test runner, audio build,
-                           desktop smoke and update tests
+desktop/                   Electron shell for Windows and macOS (main process, updates, preload bridge, icons)
+scripts/                   Dev launcher, headless acceptance, soak and career runs, test runner, audio build,
+                           desktop smoke and update tests, desktop benchmark
 tests/                     Unit tests per system (contracts, docks, dispatch, delays, trucks,
                            forklifts, inventory, shipments, economy, events, pathfinding, staff,
                            staff skills, yard tractor, slotting, network, saves, day report,
@@ -621,8 +641,8 @@ design tokens. Two deliberate differences from the suggested stack:
   license) rather than the `lucide-react` package, so only the icons used ship.
 
 The Barlow fonts ship with the build (`@fontsource`, SIL Open Font License)
-instead of loading from Google Fonts, and the Windows app wraps the build in
-Electron (see Windows desktop app).
+instead of loading from Google Fonts, and the game runs in Electron, its only
+target (see Windows desktop app).
 
 ## Debug tools
 
@@ -651,5 +671,6 @@ display ones (graphics, day and night, frame cap, FPS, pause in background, upda
 which belong to the computer. An exported file is the save exactly as stored;
 importing checks that this version can load it (and refuses one from a newer
 version) before it takes a slot. If storage is unavailable the game simply runs without saving.
-The Windows app keeps its own save in `%APPDATA%\WareFlow` (see Windows
-desktop app).
+The game keeps its saves in `%APPDATA%\WareFlow` (on a Mac
+`~/Library/Application Support/WareFlow`; run from source, `WareFlow Dev`
+beside it), see Windows desktop app.

@@ -1,9 +1,10 @@
 /**
- * The Windows desktop app (desktop/main.mjs) serves the game from
- * wareflow://game/ and gives the page a small bridge (desktop/preload.cjs) for
- * what a web page cannot do itself: fullscreen, the interface size,
- * quitting and updates (desktop/updates.mjs). In a browser `desktop` is
- * null and none of this shows.
+ * WareFlow runs in its desktop app (desktop/main.mjs), which serves the game
+ * from wareflow://game/ (or Vite's dev server in `npm run dev`) and gives the
+ * page a small bridge (desktop/preload.cjs) for fullscreen, the interface
+ * size, quitting and updates (desktop/updates.mjs). Only outside the app (unit
+ * tests, the dev server opened in a browser by tooling) is `desktop` null, and
+ * none of this shows.
  */
 export interface DesktopState {
   fullscreen: boolean;
@@ -51,9 +52,9 @@ export interface DesktopBridge {
   onUpdate?(cb: (info: UpdateInfo | null) => void): () => void;
 }
 
-export const IN_DESKTOP_APP = typeof location !== 'undefined' && location.protocol === 'wareflow:';
-
 export const desktop: DesktopBridge | null = (typeof window !== 'undefined' && (window as { wareflowDesktop?: DesktopBridge }).wareflowDesktop) || null;
+
+export const IN_DESKTOP_APP = desktop !== null;
 
 /** Interface sizes on offer (Ctrl+= and Ctrl+- step through the same list in desktop/main.mjs). */
 export const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25] as const;

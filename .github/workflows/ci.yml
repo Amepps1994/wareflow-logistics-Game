@@ -1,5 +1,6 @@
 # Type-check, unit tests, the acceptance scenario and a production build on
-# every push and pull request. The built game is uploaded as an artifact.
+# every push and pull request. The game ships only as the desktop app, which
+# the Windows app workflow builds and uploads.
 name: CI
 
 on:
@@ -45,9 +46,3 @@ jobs:
 
       - name: Production build
         run: npx vite build
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wareflow-dist
-          path: dist
-          retention-days: 14

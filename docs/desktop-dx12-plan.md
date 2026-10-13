@@ -119,3 +119,23 @@ of what to look at on the PC. Nothing is pushed until Andrew says so.
 
 Signing and notarising a Mac build needs an Apple Developer account (a paid service), so the Mac build
 waits for Andrew's decision on that; everything else needs no new service, account or telemetry.
+
+## Progress
+
+### Stage 1: desktop only (done)
+
+- `npm run dev` runs `scripts/dev.mjs`: Vite's dev server plus the desktop app pointed at it
+  (`WAREFLOW_DEV_SERVER`), with hot reload; closing the window stops both. Arguments after `--` go to
+  Electron (`--disable-gpu`, `--use-adapter-luid=...`). Checked: the bridge, the Quit button and WebGPU
+  work in the dev window, and a CSS edit hot-updates.
+- Run from source, the app keeps its data in `%APPDATA%\WareFlow Dev`, so dev builds never touch the
+  installed game's saves in `%APPDATA%\WareFlow`. Saves move between them with Export and Import save.
+- `IN_DESKTOP_APP` now means "the desktop bridge is there", which holds in the dev window too.
+- Gone: `npm run preview`, the browser preview launch config, the `wareflow-dist` web artifact in CI,
+  the hosted-page live-update hook in `src/main.tsx`, `theme-color`, browser wording in the README.
+  Vite builds for Electron's Chromium (`chrome140`) instead of generic ES2020.
+- Mac prepared: `npm run desktop:mac` (dmg for arm64 and x64, run on a Mac), the Mac menu bar, Cmd for
+  the interface-size keys, self-updates off on a Mac until it is signed. Not built (needs a Mac).
+- Left for after the polish thread's UI changes land, to avoid conflicts: the title screen's "in this
+  browser" note (only shown without the desktop bridge), touch and narrow-screen CSS (touch stays: Windows
+  touch laptops use it), the F11 hint on a Mac, and turning the GitHub updater off in a future Steam build.

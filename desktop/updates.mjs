@@ -73,6 +73,8 @@ function fileLogger() {
 export function setUpUpdates(options) {
   onChange = options.onChange;
   if (!options.feed && (!app.isPackaged || options.selfCheck)) return;
+  // a Mac build can only replace itself once it is signed and notarised, which it isn't yet
+  if (process.platform === 'darwin') return;
   canInstall = !options.portable;
   updater = new NsisUpdater();
   updater.logger = fileLogger();
