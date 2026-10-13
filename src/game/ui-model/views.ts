@@ -6,13 +6,14 @@ import type { EntityRef, GameState, Shipment, Truck, UpgradeId, StaffMember } fr
 import { PRODUCTS, product } from '../../data/products';
 import { carrier } from '../../data/carriers';
 import { getLayout } from '../layout/siteLayout';
-import { computeInventory, inventoryAccuracy, isOnSite, stockOnHand, storageCounts } from '../simulation/helpers';
+import { computeInventory, dockRepairing, inboundFor, inventoryAccuracy, isOnSite, stockOnHand, storageCounts } from '../simulation/helpers';
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
 import { checkerAt, clerksAtGate, dockNeedsChecker, uncrewedForklifts } from '../systems/staffSystem';
 import { truckProgress } from '../systems/truckSystem';
 import { TUTORIAL_OUTBOUND_TRUCK } from '../systems/progressionSystem';
-import { clockString, gameMinutes, fmtDuration, isSet } from '../../utils/format';
-import { siteDef } from '../config/sites';
+import { clockString, gameMinutes, fmtDuration, fmtMoney, isSet } from '../../utils/format';
+import { canBuyUpgrade, siteDef } from '../config/sites';
+import { DOCK_REPAIR } from '../config/balance';
 import { SLA } from '../config/contracts';
 import { onTimeShare } from '../systems/contractSystem';
 import { shipmentDelayText } from './delays';
@@ -101,11 +102,40 @@ export interface WarehouseSummary {
   capacity: number;
   utilization: number;
   stockUnits: number;
+  /** The cold room and hazard cage, positions taken or spoken for (capacity 0 where the site has none). */
+  coldUsed: number;
+  coldCapacity: number;
+  hazardUsed: number;
+  hazardCapacity: number;
+}
+
+const ZONE_LABEL = { cold: 'Cold room', hazard: 'Hazard cage' } as const;
+const ZONE_GOODS = { cold: 'frozen', hazard: 'hazardous' } as const;
+
+/**
+ * A special zone (cold room, hazard cage): how full it is and how many of its
+ * pallets are stuck because it has no room. The general racks' numbers never
+ * show this, so the Overview would otherwise say "Operational" at 11%.
+ */
+function zoneState(s: GameState, L: ReturnType<typeof getLayout>, zone: 'cold' | 'hazard'): { taken: number; capacity: number; full: boolean; waiting: number } {
+  const c = storageCounts(s, L, zone);
+  const taken = c.used + c.reserved;
+  let waiting = 0;
+  if (c.capacity) {
+    for (const k of Object.values(s.tasks)) {
+      if (k.status !== 'pending' || !k.palletId || !/storage full/i.test(k.blockedReason)) continue;
+      const p = s.pallets[k.palletId];
+      if (p && product(p.sku).storage === zone) waiting++;
+    }
+  }
+  return { taken, capacity: c.capacity, full: c.capacity > 0 && taken >= c.capacity, waiting };
 }
 
 export function warehouseSummary(s: GameState): WarehouseSummary {
   const L = getLayout(s);
   const c = storageCounts(s, L);
+  const cold = zoneState(s, L, 'cold');
+  const hazard = zoneState(s, L, 'hazard');
   let docked = 0;
   let arriving = 0;
   for (const t of Object.values(s.trucks)) {
@@ -123,11 +153,20 @@ export function warehouseSummary(s: GameState): WarehouseSummary {
   if (util >= 0.99) {
     status = 'Storage full';
     tone = 'bad';
+  } else if (cold.full && cold.waiting) {
+    status = 'Cold room full';
+    tone = 'bad';
+  } else if (hazard.full && hazard.waiting) {
+    status = 'Hazard cage full';
+    tone = 'bad';
   } else if (offline > 0) {
     status = 'Dock offline';
     tone = 'warn';
   } else if (util >= 0.9) {
     status = 'Nearly full';
+    tone = 'warn';
+  } else if (cold.full || hazard.full) {
+    status = cold.full ? 'Cold room full' : 'Hazard cage full';
     tone = 'warn';
   } else if (waiting >= 4) {
     status = 'Congested';
@@ -151,6 +190,10 @@ export function warehouseSummary(s: GameState): WarehouseSummary {
     capacity: c.capacity,
     utilization: util,
     stockUnits: stockOnHand(s, L),
+    coldUsed: cold.taken,
+    coldCapacity: cold.capacity,
+    hazardUsed: hazard.taken,
+    hazardCapacity: hazard.capacity,
   };
 }
 
@@ -165,6 +208,8 @@ export interface InventoryRow {
   status: string;
   tone: Tone;
   storage: string;
+  /** A current client orders it, so it can be reordered. */
+  active: boolean;
 }
 
 export function inventoryRows(s: GameState): InventoryRow[] {
@@ -174,8 +219,21 @@ export function inventoryRows(s: GameState): InventoryRow[] {
   for (const p of PRODUCTS) {
     const e = inv[p.sku];
     if (!e) continue;
-    if (!s.activeSkus.includes(p.sku) && e.quantity === 0 && e.incoming === 0) continue;
+    const active = s.activeSkus.includes(p.sku);
+    if (!active && e.quantity === 0 && e.incoming === 0) continue;
     const low = e.quantity < p.reorderThreshold;
+    let status = e.quantity === 0 ? 'Out of stock' : low ? 'Low stock' : 'In stock';
+    let tone: Tone = e.quantity === 0 ? 'bad' : low ? 'warn' : 'good';
+    if (!active) {
+      // stock left from a client who has gone: nobody orders it and a reorder would be refused
+      status = 'No client';
+      tone = 'neutral';
+    } else if (low && (inboundFor(s, p.sku) || e.quantity + e.incoming >= p.reorderThreshold)) {
+      // a truck already brings some (the reorder command refuses a second one while it is on the way), or
+      // pallets already unloaded into the staging lanes cover the shortfall: a red "reorder" here would be a dead click
+      status = 'Arriving';
+      tone = 'info';
+    }
     rows.push({
       sku: p.sku,
       name: p.name,
@@ -184,9 +242,10 @@ export function inventoryRows(s: GameState): InventoryRow[] {
       incoming: e.incoming,
       staged: e.staged,
       reserved: e.reserved,
-      status: e.quantity === 0 ? 'Out of stock' : low ? 'Low stock' : 'In stock',
-      tone: e.quantity === 0 ? 'bad' : low ? 'warn' : 'good',
+      status,
+      tone,
       storage: p.storage,
+      active,
     });
   }
   return rows;
@@ -464,14 +523,20 @@ export function perfView(s: GameState): PerfView {
   };
 }
 
-/** Shipments worth showing in pickers: active first, then most recent. */
-export function shipmentList(s: GameState): { id: string; label: string; tone: Tone; type: 'inbound' | 'outbound' }[] {
+/**
+ * Shipments worth showing in pickers: active first, then the six most recently
+ * finished. `keep` (the tracked shipment) stays listed once it is older than
+ * those, so the tracker's counter and arrows always have it to work from.
+ */
+export function shipmentList(s: GameState, keep: string | null = null): { id: string; label: string; tone: Tone; type: 'inbound' | 'outbound' }[] {
   const active = Object.values(s.shipments).filter((x) => x.status !== 'delivered' && x.status !== 'cancelled');
   active.sort((a, b) => a.eta - b.eta);
+  // a cancelled shipment has no delivered time; its ETA is close to when it was turned away
+  const finishedAt = (x: Shipment) => x.steps.delivered ?? x.eta;
   const done = Object.values(s.shipments)
     .filter((x) => x.status === 'delivered' || x.status === 'cancelled')
-    .sort((a, b) => (b.steps.delivered ?? 0) - (a.steps.delivered ?? 0))
-    .slice(0, 6);
+    .sort((a, b) => finishedAt(b) - finishedAt(a))
+    .filter((x, i) => i < 6 || x.id === keep);
   return [...active, ...done].map((x) => ({
     id: x.id,
     label: `${x.id} · ${x.type === 'inbound' ? `from ${x.origin}` : `to ${x.destination}`}`,
@@ -510,9 +575,19 @@ export function bottleneckTab(b: Bottleneck): 'staff' | 'contracts' | 'upgrades'
 export function bottlenecks(s: GameState): Bottleneck[] {
   const out: Bottleneck[] = [];
   const L = getLayout(s);
+  // an upgrade is only worth pointing at where the site can still buy it
+  const buyable = (id: UpgradeId): UpgradeId | undefined => (canBuyUpgrade(s.siteId, s.upgrades, id) ? id : undefined);
   // docks offline
   for (const d of Object.values(s.docks)) {
-    if (d.status === 'offline') out.push({ id: `off:${d.id}`, tone: 'bad', title: `Dock ${d.number} is offline`, detail: `Back ${clockString(d.offlineUntil)} unless you repair it now.`, entity: { kind: 'dock', id: d.id } });
+    if (d.status !== 'offline') continue;
+    const repairing = dockRepairing(s, d);
+    out.push({
+      id: `off:${d.id}`,
+      tone: 'bad',
+      title: `Dock ${d.number} is offline`,
+      detail: repairing ? `A repair crew is on it: back ${clockString(d.offlineUntil)}.` : `Back ${clockString(d.offlineUntil)}, or repair it now for ${fmtMoney(DOCK_REPAIR.cost)}.`,
+      entity: { kind: 'dock', id: d.id },
+    });
   }
   // late shipments
   const late = Object.values(s.shipments).filter((x) => x.status !== 'delivered' && x.status !== 'cancelled' && s.time > x.deadline);
@@ -539,13 +614,14 @@ export function bottlenecks(s: GameState): Bottleneck[] {
     const longest = waiting.reduce((a, b) => ((isSet(a.waitStartAt) ? a.waitStartAt : a.statusSince) <= (isSet(b.waitStartAt) ? b.waitStartAt : b.statusSince) ? a : b));
     const since = isSet(longest.waitStartAt) ? longest.waitStartAt : longest.statusSince;
     const min = Math.round(gameMinutes(s.time - since));
+    const moreDocks = waiting.length >= 3 ? buyable('extraDock') : undefined;
     out.push({
       id: 'yard',
       tone: waiting.length >= 3 || min >= 25 ? 'warn' : 'info',
       title: waiting.length === 1 ? `${longest.id} is waiting for a dock` : `${waiting.length} trucks waiting for a dock`,
-      detail: `Longest wait ${fmtDuration(min)}. Assign a dock${waiting.length >= 3 ? ' or add another one' : ''}.`,
+      detail: `Longest wait ${fmtDuration(min)}. Assign a dock${moreDocks ? ' or add another one' : ''}.`,
       entity: { kind: 'truck', id: longest.id },
-      upgrade: waiting.length >= 3 ? 'extraDock' : undefined,
+      upgrade: moreDocks,
     });
   }
   // docked trucks that cannot progress
@@ -563,7 +639,19 @@ export function bottlenecks(s: GameState): Bottleneck[] {
       title: `Racks ${Math.round(util * 100)}% full`,
       detail: util >= 0.97 ? 'Inbound unloading stops when there is nowhere to put pallets.' : 'Inbound pallets will soon have nowhere to go.',
       entity: { kind: 'warehouse', id: 'site' },
-      upgrade: 'expandedStorage',
+      upgrade: buyable('expandedStorage'),
+    });
+  }
+  // the cold room and hazard cage fill up on their own, out of sight of the general racks' numbers
+  for (const zone of ['cold', 'hazard'] as const) {
+    const z = zoneState(s, L, zone);
+    if (!z.full) continue;
+    out.push({
+      id: `zone:${zone}`,
+      tone: z.waiting ? 'bad' : 'warn',
+      title: `${ZONE_LABEL[zone]} full`,
+      detail: `${z.taken}/${z.capacity} positions taken. ${z.waiting ? `${z.waiting} ${ZONE_GOODS[zone]} pallet${z.waiting === 1 ? '' : 's'} waiting with nowhere to go.` : `The next ${ZONE_GOODS[zone]} delivery has nowhere to go.`}`,
+      entity: { kind: 'warehouse', id: 'site' },
     });
   }
   // short orders
@@ -575,7 +663,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   for (const f of Object.values(s.forklifts)) {
     const broken = f.brokenUntil > s.time;
     if (broken) out.push({ id: `broken:${f.id}`, tone: 'bad', title: `${f.id} broken down`, detail: `Back in service ${clockString(f.brokenUntil)}.`, entity: { kind: 'forklift', id: f.id } });
-    else if (f.battery < 20 && !f.chargerId) out.push({ id: `bat:${f.id}`, tone: 'warn', title: `${f.id} battery ${Math.round(f.battery)}%`, detail: 'Send it to a charger before it runs flat.', entity: { kind: 'forklift', id: f.id }, upgrade: 'fastCharger' });
+    else if (f.battery < 20 && !f.chargerId) out.push({ id: `bat:${f.id}`, tone: 'warn', title: `${f.id} battery ${Math.round(f.battery)}%`, detail: 'Send it to a charger before it runs flat.', entity: { kind: 'forklift', id: f.id }, upgrade: buyable('fastCharger') });
     if (!broken && f.status !== 'charging' && f.blockedFor > 20) {
       out.push({
         id: `blocked:${f.id}`,
@@ -601,7 +689,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   const fu = forkliftUtilization(s);
   const pendingTasks = Object.values(s.tasks).filter((k) => k.status === 'pending').length;
   if (fu >= 0.85 && pendingTasks >= 4) {
-    out.push({ id: 'fleet', tone: 'warn', title: `Forklifts ${Math.round(fu * 100)}% busy`, detail: `${pendingTasks} jobs waiting for a free forklift.`, entity: null, upgrade: 'buyForklift' });
+    out.push({ id: 'fleet', tone: 'warn', title: `Forklifts ${Math.round(fu * 100)}% busy`, detail: `${pendingTasks} jobs waiting for a free forklift.`, entity: null, upgrade: buyable('buyForklift') });
   }
   out.push(...clientIssues(s));
   const order: Record<Tone, number> = { bad: 0, warn: 1, info: 2, accent: 3, neutral: 4, good: 5 };

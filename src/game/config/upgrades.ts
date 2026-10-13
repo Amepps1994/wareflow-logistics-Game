@@ -6,7 +6,7 @@ export interface UpgradeDef {
   category: 'warehouse' | 'fleet' | 'staff';
   /** What it does, in plain words. */
   description: string;
-  /** Short effect summary shown on the card. */
+  /** Short effect summary, the same at every site; `upgradeEffectText` (config/sites) names the dock, rack face or charger a site actually gets. */
   effect: (nextLevel: number) => string;
   maxLevel: number;
   baseCost: number;
@@ -20,7 +20,7 @@ export const UPGRADES: UpgradeDef[] = [
     name: 'Additional loading dock',
     category: 'warehouse',
     description: 'Cuts a new dock door into the warehouse wall with its own apron and staging lane.',
-    effect: (n) => `Builds Dock ${3 + n}`,
+    effect: () => 'Builds another loading dock',
     maxLevel: 2,
     baseCost: 12000,
     costStep: 3000,
@@ -31,7 +31,7 @@ export const UPGRADES: UpgradeDef[] = [
     name: 'Expanded storage',
     category: 'warehouse',
     description: 'Installs another rack face inside the warehouse.',
-    effect: () => '+20% warehouse capacity',
+    effect: () => '+1 rack face',
     maxLevel: 3,
     baseCost: 9000,
     costStep: 2500,
@@ -63,8 +63,8 @@ export const UPGRADES: UpgradeDef[] = [
     id: 'fastCharger',
     name: 'Forklift charger',
     category: 'warehouse',
-    description: 'High-output chargers. The first level also adds a third charging bay.',
-    effect: (n) => (n === 1 ? 'Charging +60% and a third charger' : 'Charging +60% more'),
+    description: 'High-output chargers. At a site with two charging bays, the first level also adds a third.',
+    effect: (n) => (n === 1 ? 'Charging +60%' : 'Charging +60% more'),
     maxLevel: 2,
     baseCost: 6000,
     costStep: 4000,

@@ -1,5 +1,6 @@
 /** Shared simulation helpers: inventory views, slot search, money and notifications. */
 import type {
+  Dock,
   EntityRef,
   GameState,
   InventoryEntry,
@@ -7,6 +8,8 @@ import type {
   NotificationLink,
   NotificationSeverity,
   Pallet,
+  Shipment,
+  SlotZone,
   Truck,
 } from '../../types/game';
 import { PRODUCTS, product } from '../../data/products';
@@ -14,7 +17,7 @@ import { TRUCK_SPECS, type TruckSpec } from '../config/vehicles';
 import { FLOOR_Y, type SiteLayout, type SlotDef, truckPalletPos, dockX } from '../layout/siteLayout';
 import { nextNotificationId } from '../entities/factories';
 import type { SimContext } from './context';
-import { CREDIT_LIMIT, FORKLIFT } from '../config/balance';
+import { CREDIT_LIMIT, DOCK_REPAIR, FORKLIFT } from '../config/balance';
 
 export const specOf = (t: Truck): TruckSpec => TRUCK_SPECS[t.kind];
 
@@ -62,6 +65,17 @@ export function computeInventory(s: GameState, L: SiteLayout): Record<string, In
   return inv;
 }
 
+/**
+ * The inbound shipment already booked with a product aboard, if any: on its
+ * way or at the site, not yet delivered or turned away. A reorder while one
+ * exists is a fee for a second truck, so the command refuses it and the
+ * Inventory row reads "Arriving" instead of offering it, however little the
+ * truck carries.
+ */
+export function inboundFor(s: GameState, sku: string): Shipment | undefined {
+  return Object.values(s.shipments).find((sh) => sh.type === 'inbound' && sh.status !== 'delivered' && sh.status !== 'cancelled' && sh.lines.some((l) => l.sku === sku));
+}
+
 export function stockOnHand(s: GameState, L: SiteLayout): number {
   let total = 0;
   for (const p of Object.values(s.pallets)) {
@@ -81,13 +95,14 @@ export function inRackMove(s: GameState, L: SiteLayout, p: Pallet): boolean {
   return !!task && task.type === 'move' && task.from.kind === 'slot' && L.slots[task.from.slotId]?.kind === 'rack';
 }
 
-export function storageCounts(s: GameState, L: SiteLayout): { used: number; capacity: number; reserved: number } {
+/** Rack positions of one zone: the general racks by default, or the cold room or hazard cage (capacity 0 where the site has none). */
+export function storageCounts(s: GameState, L: SiteLayout, zone: SlotZone = 'general'): { used: number; capacity: number; reserved: number } {
   let used = 0;
   let reserved = 0;
   let capacity = 0;
   for (const id of L.rackSlotIds) {
     const def = L.slots[id]!;
-    if (def.zone !== 'general') continue;
+    if (def.zone !== zone) continue;
     capacity++;
     const st = s.slots[id];
     if (st?.palletId) used++;
@@ -313,4 +328,14 @@ export function isOnSite(t: Truck): boolean {
 
 export function isDockedStatus(t: Truck): boolean {
   return t.status === 'loading' || t.status === 'unloading' || t.status === 'waiting';
+}
+
+/**
+ * A repair crew is already on its way to an offline dock: a repair (from the
+ * decision card or the dock's button) brings it back within DOCK_REPAIR.seconds,
+ * so a click now would pay again for nothing. The button, the dock panel,
+ * Needs attention and the command all read this.
+ */
+export function dockRepairing(s: GameState, d: Dock): boolean {
+  return d.status === 'offline' && d.offlineUntil - s.time <= DOCK_REPAIR.seconds;
 }

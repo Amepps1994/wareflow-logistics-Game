@@ -10,11 +10,11 @@ import { earn, notify } from '../src/game/simulation/helpers';
 import { getLayout } from '../src/game/layout/siteLayout';
 import { siteLive } from '../src/game/ui-model/network';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
-import { SITE_BY_ID, upgradeLimit } from '../src/game/config/sites';
+import { SITE_BY_ID, canBuyUpgrade, upgradeEffectText, upgradeLimit } from '../src/game/config/sites';
 import { UPGRADE_BY_ID } from '../src/game/config/upgrades';
 import { LEVELS } from '../src/game/config/levels';
 import { CREDIT_LIMIT, EVENTS, TICK } from '../src/game/config/balance';
-import type { GameState, SimEffect } from '../src/types/game';
+import type { GameState, SimEffect, UpgradeId } from '../src/types/game';
 
 type ToastFx = Extract<SimEffect, { type: 'toast' }>;
 const toasts = (fx: SimEffect[]) => fx.filter((e): e is ToastFx => e.type === 'toast');
@@ -232,6 +232,24 @@ test('the building limits what each site can still add', () => {
   n.openSite('regional');
   const r = createCommands(n.sites.get('regional')!).purchaseUpgrade('extraDock');
   assert.equal(r.ok, false);
+  assert.equal(canBuyUpgrade('regional', {}, 'extraDock'), false);
+  assert.equal(canBuyUpgrade('riverside', {}, 'extraDock'), true);
+  assert.equal(canBuyUpgrade('riverside', { extraDock: 1 }, 'extraDock'), false);
+  // the card names the dock a site would actually build, and a third charger only where there are two
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.extraDock, 1, 'southfield'), 'Builds Dock 4');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.extraDock, 1, 'riverside'), 'Builds Dock 5');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.fastCharger, 1, 'southfield'), 'Charging +60% and a third charger');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.fastCharger, 1, 'eastport'), 'Charging +60%');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.expandedStorage, 1, 'southfield'), '+20% warehouse capacity');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.expandedStorage, 1, 'riverside'), '+17% warehouse capacity');
+  // the purchase toast repeats the card's line, not the generic effect text
+  n.active.state.economy.cash = 1e6;
+  n.spread(n.active.state);
+  const buy = (id: UpgradeId) => createCommands(n.sites.get('southfield')!).purchaseUpgrade(id);
+  assert.equal(buy('extraDock').message, 'Additional loading dock purchased. Builds Dock 4. Add a dock checker for the new door in the Staff tab.');
+  assert.equal(buy('fastCharger').message, 'Forklift charger purchased. Charging +60% and a third charger');
+  assert.equal(buy('expandedStorage').message, 'Expanded storage purchased. +20% warehouse capacity');
+  assert.equal(buy('extraDock').message, 'Additional loading dock purchased. Builds Dock 5. Add a dock checker for the new door in the Staff tab.');
 });
 
 test('a whole network round-trips through a save', () => {

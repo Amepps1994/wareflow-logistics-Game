@@ -4,6 +4,7 @@
  */
 import type { DelayCause, GameState, Shipment, UpgradeId } from '../../types/game';
 import { DELAY, DELAY_CAUSES } from '../config/delays';
+import { canBuyUpgrade } from '../config/sites';
 import { gameMinutes } from '../../utils/format';
 
 export interface DelayRow {
@@ -55,12 +56,14 @@ export function delayView(s: GameState): DelayView {
     .filter((r) => r.minutes >= 1 || r.late > 0)
     .sort((a, b) => b.minutes - a.minutes || DELAY_CAUSES.indexOf(a.cause) - DELAY_CAUSES.indexOf(b.cause));
   const top = rows.find((r) => !r.external && r.minutes >= ADVICE_MIN);
+  // only point at an upgrade the site can still buy
+  const upgrade = top ? DELAY[top.cause].upgrade : undefined;
   const advice: DelayAdvice | null = top
     ? {
         cause: top.cause,
         title: `${DELAY[top.cause].label}: ${lostText(top.minutes)} lost today`,
         detail: DELAY[top.cause].advice,
-        upgrade: DELAY[top.cause].upgrade,
+        upgrade: upgrade && canBuyUpgrade(s.siteId, s.upgrades, upgrade) ? upgrade : undefined,
         staff: DELAY[top.cause].staff,
       }
     : null;

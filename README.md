@@ -239,7 +239,7 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   early arrivals, surges, damaged pallets) ask for a decision; if you ignore
   one, its default happens when the timer runs out (a decision at a site you
   are not looking at waits until you get there). Turn on Settings →
-  Operations → **Pause for decisions** and the clock stops when one appears at
+  View → **Pause for decisions** and the clock stops when one appears at
   the site on screen, then carries on at the same speed once you decide
   (unpausing by hand while it waits is respected).
 - **Progression**: shipments earn XP, 12 per pallet on time and only 3 when

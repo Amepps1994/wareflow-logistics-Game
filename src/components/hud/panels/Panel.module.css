@@ -410,15 +410,18 @@ button.row:hover + button.row {
 }
 
 /* ---------- performance ---------- */
+/* minmax(0, 1fr): a plain 1fr track is at least as wide as its caption, which would push the grid past the panel */
 .metricGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .metric {
   display: grid;
+  align-content: start;
   gap: 2px;
+  min-width: 0;
   padding: 9px 11px;
   border-radius: var(--radius-md);
   border: 1px solid var(--ink-100);
@@ -437,7 +440,6 @@ button.row:hover + button.row {
   gap: 5px;
   font-size: var(--fs-caption);
   color: var(--ink-500);
-  white-space: nowrap;
 }
 
 .metricValue {
@@ -453,10 +455,11 @@ button.row:hover + button.row {
   color: var(--ink-500);
 }
 
+/* captions wrap rather than widen the card */
 .metricSub {
   font-size: var(--fs-caption);
   color: var(--ink-400);
-  white-space: nowrap;
+  text-wrap: pretty;
 }
 
 .money {

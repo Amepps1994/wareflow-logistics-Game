@@ -652,6 +652,9 @@ function Profile() {
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => saveAndLeave('replay')}>
             <IconGraduationCap size={16} /> Replay the guided shift
           </button>
+          <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('settings')}>
+            <IconSettings size={16} /> Settings
+          </button>
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('help')}>
             <IconCircleHelp size={16} /> Controls &amp; help
           </button>
@@ -677,7 +680,8 @@ function Profile() {
 /**
  * Settings opens as a centred modal dialog. It is rendered into <body> (a portal) rather than
  * under the bar: the bar's backdrop-filter would make it the containing block of the fixed
- * backdrop, and the bar's stacking context would keep the dialog under toasts and the debug panel.
+ * backdrop, and the bar's stacking context would keep the dialog under the debug panel.
+ * The account menu opens it too, for when the bar is too wide for the gear to show.
  */
 function SettingsButton() {
   const overlay = useUiStore((u) => u.overlay);

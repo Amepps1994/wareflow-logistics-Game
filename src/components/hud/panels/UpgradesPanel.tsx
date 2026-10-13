@@ -4,6 +4,7 @@ import { useSim } from '../../../hooks/useSim';
 import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { UPGRADES, upgradeCost, type UpgradeDef } from '../../../game/config/upgrades';
+import { upgradeEffectText, upgradeLimit } from '../../../game/config/sites';
 import { cashBlocker, levelBlocker } from '../../../game/ui-model/blockers';
 import { fmtMoney } from '../../../utils/format';
 import { Button, IconTile, Section, cx } from '../../ui/primitives';
@@ -45,7 +46,7 @@ const ICONS: Record<UpgradeId, IconComponent> = {
 
 /** Upgrade shop. Every purchase changes simulation variables or the site layout. */
 export function UpgradesPanel() {
-  const st = useSim((g) => ({ cash: Math.round(g.economy.cash), level: g.progress.level, sig: JSON.stringify(g.upgrades) }));
+  const st = useSim((g) => ({ cash: Math.round(g.economy.cash), level: g.progress.level, siteId: g.siteId, sig: JSON.stringify(g.upgrades) }));
   const owned = JSON.parse(st.sig) as Partial<Record<UpgradeId, number>>;
   const groups: { title: string; items: UpgradeDef[] }[] = [
     { title: 'Warehouse', items: UPGRADES.filter((u) => u.category === 'warehouse') },
@@ -62,7 +63,7 @@ export function UpgradesPanel() {
       {groups.map((g) => (
         <Section key={g.title} title={g.title} className={s.block}>
           {g.items.map((u) => (
-            <UpgradeCard key={u.id} def={u} level={owned[u.id] ?? 0} cash={st.cash} netLevel={st.level} />
+            <UpgradeCard key={u.id} def={u} level={owned[u.id] ?? 0} cash={st.cash} netLevel={st.level} siteId={st.siteId} />
           ))}
         </Section>
       ))}
@@ -70,13 +71,18 @@ export function UpgradesPanel() {
   );
 }
 
-function UpgradeCard({ def, level, cash, netLevel }: { def: UpgradeDef; level: number; cash: number; netLevel: number }) {
-  const maxed = level >= def.maxLevel;
+function UpgradeCard({ def, level, cash, netLevel, siteId }: { def: UpgradeDef; level: number; cash: number; netLevel: number; siteId: string }) {
+  // the building caps what it can take: Riverside fits one more dock, Eastport's cold room is already there
+  const limit = upgradeLimit(def, siteId);
+  const builtIn = limit === 0;
+  const maxed = level >= limit;
   const locked = netLevel < def.requiresLevel;
   const cost = upgradeCost(def, level);
   const affordable = cash >= cost;
   const Icon = ICONS[def.id];
   const buy = (e: MouseEvent) => {
+    // the second click of a double-click would buy the next level too
+    if (e.detail > 1) return;
     const r = runCommand('purchaseUpgrade', def.id);
     const ui = useUiStore.getState();
     ui.showPing(e.clientX, e.clientY, r.ok ? `${def.name} purchased` : r.message, r.ok);
@@ -90,18 +96,22 @@ function UpgradeCard({ def, level, cash, netLevel }: { def: UpgradeDef; level: n
           <div className={s.upgradeName}>{def.name}</div>
           <div className={s.upgradeDesc}>{def.description}</div>
         </div>
-        {def.maxLevel > 1 ? (
-          <span className={s.pips} title={`Level ${level} of ${def.maxLevel}`} aria-label={`Level ${level} of ${def.maxLevel}`}>
-            {Array.from({ length: def.maxLevel }, (_, i) => (
+        {limit > 1 ? (
+          <span className={s.pips} title={`Level ${level} of ${limit}`} aria-label={`Level ${level} of ${limit}`}>
+            {Array.from({ length: limit }, (_, i) => (
               <span key={i} className={cx(s.pip, i < level && s.pipOn)} />
             ))}
           </span>
         ) : null}
       </div>
       <div className={s.upgradeBottom}>
-        {maxed ? (
+        {builtIn ? (
           <span className={s.upgradeEffect}>
-            <IconCheck size={14} strokeWidth={2.6} /> {def.maxLevel > 1 ? 'Fully upgraded' : 'Installed'}
+            <IconCheck size={14} strokeWidth={2.6} /> Built into this site
+          </span>
+        ) : maxed ? (
+          <span className={s.upgradeEffect}>
+            <IconCheck size={14} strokeWidth={2.6} /> {limit > 1 ? 'Fully upgraded' : 'Installed'}
           </span>
         ) : locked ? (
           <span className={s.lockNote}>
@@ -109,7 +119,7 @@ function UpgradeCard({ def, level, cash, netLevel }: { def: UpgradeDef; level: n
           </span>
         ) : (
           <span className={s.upgradeEffect}>
-            <IconTrendingUp size={14} /> {def.effect(level + 1)}
+            <IconTrendingUp size={14} /> {upgradeEffectText(def, level + 1, siteId)}
           </span>
         )}
         {maxed || locked ? null : (

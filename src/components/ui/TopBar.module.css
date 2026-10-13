@@ -1,7 +1,8 @@
+/* above the toasts (45): the bar is a stacking context, so its popovers (the bell, the site and account menus) take its level */
 .bar {
   position: absolute;
   inset: 0 0 auto 0;
-  z-index: 40;
+  z-index: 46;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -835,6 +836,22 @@
   .day {
     display: none;
   }
+}
+
+/* the same step for a scaled-up bar: data-bar-tight from useDocumentSettings (1500 px at Standard, 1725 px at Large),
+   so the Settings gear at the end of the bar stays on a 1536 px window at Large */
+:global(:root[data-bar-tight]) .profileText,
+:global(:root[data-bar-tight]) .long,
+:global(:root[data-bar-tight]) .day {
+  display: none;
+}
+
+:global(:root[data-bar-tight]) .profile {
+  padding-right: 6px;
+}
+
+:global(:root[data-bar-tight]) .short {
+  display: inline;
 }
 
 @media (max-width: 1360px) {

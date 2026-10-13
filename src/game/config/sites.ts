@@ -5,7 +5,7 @@
  * (5 docks, 8 rack lines, 3 chargers, one cold room).
  */
 import type { UpgradeId } from '../../types/game';
-import type { UpgradeDef } from './upgrades';
+import { UPGRADE_BY_ID, type UpgradeDef } from './upgrades';
 
 export type SiteId = 'southfield' | 'riverside' | 'eastport' | 'regional';
 export type Scenery = 'city' | 'river' | 'harbour' | 'interstate';
@@ -160,6 +160,30 @@ export function upgradeLimit(def: UpgradeDef, siteId: string): number {
       return base.coldRoom ? 0 : def.maxLevel;
     default:
       return def.maxLevel;
+  }
+}
+
+/** Whether a site can still buy another level of an upgrade. */
+export function canBuyUpgrade(siteId: string, upgrades: Partial<Record<UpgradeId, number>>, id: UpgradeId): boolean {
+  return (upgrades[id] ?? 0) < upgradeLimit(UPGRADE_BY_ID[id], siteId);
+}
+
+/**
+ * The card's effect line for the next level at a site. Docks, rack faces and
+ * chargers are named from what the building already has: Riverside's first
+ * extra dock is Dock 5, and a site with three chargers gets no "third charger".
+ */
+export function upgradeEffectText(def: UpgradeDef, nextLevel: number, siteId: string): string {
+  const base = siteDef(siteId).fixtures;
+  switch (def.id) {
+    case 'extraDock':
+      return `Builds Dock ${base.docks + nextLevel}`;
+    case 'expandedStorage':
+      return `+${Math.round(100 / (base.rackFaces + nextLevel - 1))}% warehouse capacity`;
+    case 'fastCharger':
+      return nextLevel === 1 && base.chargers < FIXTURE_LIMITS.chargers ? 'Charging +60% and a third charger' : def.effect(nextLevel);
+    default:
+      return def.effect(nextLevel);
   }
 }
 

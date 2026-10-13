@@ -117,6 +117,8 @@ export function ActionButtons({ build, columns = 2 }: { build: (st: GameState) =
   const list = useSim((st) => build(st).map(strip), rowsEqual);
   if (!list.length) return null;
   const run = (id: string, e: MouseEvent<HTMLButtonElement>) => {
+    // one order per gesture: the second click of a double-click is dropped (keyboard activation has detail 0)
+    if (e.detail > 1) return;
     const a = build(getState()).find((x) => x.id === id);
     if (a) perform(a, pointOf(e));
   };

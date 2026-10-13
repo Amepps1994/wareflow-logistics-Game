@@ -31,7 +31,8 @@ const STEP_ICON: Record<string, IconComponent> = {
 export function ShipmentTracking() {
   const tracked = useUiStore((u) => u.trackedShipment);
   const collapsed = useUiStore((u) => u.trackCollapsed);
-  const list = useSim(shipmentList, rowsEqual);
+  // the tracked shipment stays in the list after it finishes, so the counter and arrows always have it to work from
+  const list = useSim((st) => shipmentList(st, tracked), rowsEqual);
   const view = useSim((st) => {
     const sh = tracked ? st.shipments[tracked] : undefined;
     return sh ? trackingView(st, sh) : null;
@@ -45,7 +46,8 @@ export function ShipmentTracking() {
   const idx = view ? list.findIndex((x) => x.id === view.id) : -1;
   const step = (d: 1 | -1) => {
     if (!list.length) return;
-    const next = list[(Math.max(0, idx) + d + list.length) % list.length]!;
+    // from nothing tracked, Next starts at the first entry and Previous at the last
+    const next = list[idx < 0 ? (d > 0 ? 0 : list.length - 1) : (idx + d + list.length) % list.length]!;
     useUiStore.getState().trackShipment(next.id);
   };
 

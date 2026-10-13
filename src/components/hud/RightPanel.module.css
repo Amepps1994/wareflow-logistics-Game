@@ -126,12 +126,15 @@
   text-align: center;
 }
 
-/* on an icon-only tab the badge sits on the icon's corner */
+/* on an icon-only tab the badge hangs off the icon's top-right corner, small enough to leave the icon readable */
 .tab:not(.tabOn) .tabBadge {
   position: absolute;
-  top: 0;
-  right: 1px;
+  top: -3px;
+  right: -3px;
+  z-index: 1;
   padding: 0 3px;
+  transform: scale(0.85);
+  transform-origin: top right;
 }
 
 .tabBadgeAlarm {

@@ -4,13 +4,13 @@
  * applied if the player lets the timer run out.
  */
 import type { EventKind, EventOption, GameEvent, GameState } from '../../types/game';
-import { EVENTS, ECONOMY, REPUTATION } from '../config/balance';
+import { DOCK_REPAIR, EVENTS, ECONOMY, REPUTATION } from '../config/balance';
 import { createTask, nextEventId } from '../entities/factories';
 import { product } from '../../data/products';
 import type { SimContext } from '../simulation/context';
 import { adjustReputation, computeInventory, notify, spend } from '../simulation/helpers';
 import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
-import { fmtDuration, simSecondsFromGameMinutes, clockString } from '../../utils/format';
+import { fmtDuration, gameMinutes, simSecondsFromGameMinutes, clockString } from '../../utils/format';
 import { bookingForSku, scheduleOutbound } from './scheduleSystem';
 import { dropLocks, leaveCharger } from './taskSystem';
 
@@ -212,7 +212,7 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
         'Dock fault',
         `Dock ${d.number} door motor tripped. The dock is offline for ${fmtDuration(20)} unless repaired now.`,
         'warning',
-        [opt('repair', 'Repair now · $800', 'primary', 'Back online in ~3 min', 800), opt('schedule', 'Schedule repair', 'neutral', 'Free, offline for 20 min')],
+        [opt('repair', `Repair now · $${DOCK_REPAIR.cost}`, 'primary', `Back online in ~${fmtDuration(gameMinutes(DOCK_REPAIR.seconds))}`, DOCK_REPAIR.cost), opt('schedule', 'Schedule repair', 'neutral', 'Free, offline for 20 min')],
         'schedule',
       );
       d.faultEventId = ev.id;
@@ -338,8 +338,8 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
     case 'dockFault': {
       const dock = d.dockId ? s.docks[d.dockId] : undefined;
       if (dock && optionId === 'repair' && dock.status === 'offline') {
-        spend(ctx, 800, `Repair Dock ${dock.number}`);
-        dock.offlineUntil = Math.min(dock.offlineUntil, s.time + 18);
+        spend(ctx, DOCK_REPAIR.cost, `Repair Dock ${dock.number}`);
+        dock.offlineUntil = Math.min(dock.offlineUntil, s.time + DOCK_REPAIR.seconds);
       }
       break;
     }

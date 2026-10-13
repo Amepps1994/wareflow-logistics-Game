@@ -109,6 +109,9 @@ export const STORAGE = {
   slowdownAtFull: 0.25,
 };
 
+/** A dock door fault: what the repair crew costs and how long it takes (the fault itself lasts 120 s). The HUD prices the repair from here. */
+export const DOCK_REPAIR = { cost: 800, seconds: 18 };
+
 export const SLOTTING = {
   /** Demand halves every this many sim seconds (3.5 game hours). */
   halfLife: 3.5 * 60 * 6,

@@ -34,6 +34,14 @@
   color: var(--ink-400);
 }
 
+/* one line under a group heading, for a group that needs saying what it covers */
+.groupNote {
+  margin: 6px 0 2px;
+  font-size: var(--fs-caption);
+  line-height: 1.35;
+  color: var(--ink-500);
+}
+
 .range {
   width: 120px;
   min-height: 24px; /* the target; the track stays centred in it */

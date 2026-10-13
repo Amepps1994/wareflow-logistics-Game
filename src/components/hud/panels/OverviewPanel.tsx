@@ -46,6 +46,9 @@ export function OverviewPanel() {
           <Progress value={w.utilization} tone={w.utilization > 0.9 ? 'warn' : 'info'} size="sm" label="Rack utilization" />
           <span className={s.tileSub}>
             {w.used}/{w.capacity} positions · {Math.round(w.utilization * 100)}%
+            {/* the cold room is a site's defining fixture; every site has a small hazard cage, worth a mention once it holds something */}
+            {w.coldCapacity ? ` · cold ${w.coldUsed}/${w.coldCapacity}` : ''}
+            {w.hazardUsed ? ` · hazard ${w.hazardUsed}/${w.hazardCapacity}` : ''}
           </span>
         </div>
         <div className={s.tile} title="Docks with a truck docked or on its way.">
@@ -137,8 +140,9 @@ function Inventory() {
             <span className={s.rowQty}>
               <AnimatedNumber value={r.qty} format={fmtInt} />
             </span>
-            {r.tone === 'good' ? (
-              <Chip tone="good">{r.status}</Chip>
+            {!r.active || (r.tone !== 'bad' && r.tone !== 'warn') ? (
+              // in stock, already on its way, or nobody's product any more: nothing to book
+              <Chip tone={r.tone}>{r.status}</Chip>
             ) : (
               <button
                 type="button"

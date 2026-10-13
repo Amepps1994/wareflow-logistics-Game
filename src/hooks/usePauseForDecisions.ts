@@ -1,5 +1,5 @@
 /**
- * Pause for decisions (Settings → Operations): when an event on the site on
+ * Pause for decisions (Settings → View): when an event on the site on
  * screen asks for a decision, the game pauses so there is all the time needed
  * to read it, and carries on at the speed it was running once that decision
  * is settled, even if the player looks at another site meanwhile. Events at

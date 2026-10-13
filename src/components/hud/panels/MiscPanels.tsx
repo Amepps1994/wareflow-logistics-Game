@@ -11,6 +11,7 @@ import { focusAction, palletPickActions, perform, pointOf } from '../actions';
 import { ActionButtons, BatteryMeter, EntityLink, Note, PanelHead, ProductSwatch, panelStyles as s } from './common';
 import { Gone } from './TruckPanel';
 import { siteDef } from '../../../game/config/sites';
+import { crewed } from '../../../game/systems/staffSystem';
 import { runCommand } from '../../../stores/gameStore';
 
 // ---------------------------------------------------------------------------
@@ -247,7 +248,7 @@ export function ChargerPanel({ id }: { id: string }) {
             const c = st.chargers[id];
             if (!c || c.forkliftId) return [];
             const low = Object.values(st.forklifts)
-              .filter((f) => !f.chargerId && !f.carried && f.brokenUntil <= st.time)
+              .filter((f) => !f.chargerId && !f.carried && f.brokenUntil <= st.time && crewed(st, f))
               .sort((a, b) => a.battery - b.battery)[0];
             return low ? [{ id: 'charge', label: `Send ${low.id} to charge`, hint: `${Math.round(low.battery)}% battery`, icon: 'charge', run: () => runCommand('forkliftCharge', low.id, id) }] : [];
           }}

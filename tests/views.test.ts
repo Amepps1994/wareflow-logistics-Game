@@ -1,0 +1,191 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { harness, quiet } from './harness';
+import { createPallet, createTask } from '../src/game/entities/factories';
+import { bottlenecks, inventoryRows, shipmentList, warehouseSummary } from '../src/game/ui-model/views';
+import { buildContextMenu, dockActions, forkliftActions, forkliftsForPallet, palletPickActions } from '../src/components/hud/actions';
+import { useGameStore } from '../src/stores/gameStore';
+import { useUiStore } from '../src/stores/uiStore';
+import { crewed } from '../src/game/systems/staffSystem';
+import { scheduleInbound } from '../src/game/systems/scheduleSystem';
+import { DOCK_REPAIR, TICK } from '../src/game/config/balance';
+import { product } from '../src/data/products';
+
+test('the inventory list says "Arriving" when a delivery already covers the shortfall, and offers no reorder for a product nobody orders', () => {
+  const h = harness();
+  quiet(h.s);
+  // Safety Helmet: nothing in the racks yet, three pallets on the truck at the gate
+  const helmets = inventoryRows(h.s).find((r) => r.sku === 'HLM-Y')!;
+  assert.equal(helmets.qty, 0);
+  assert.ok(helmets.incoming >= product('HLM-Y').reorderThreshold, `${helmets.incoming} incoming covers the reorder point`);
+  assert.equal(helmets.status, 'Arriving');
+  assert.equal(helmets.tone, 'info');
+  assert.ok(helmets.active);
+  // Packing Tape: nothing anywhere, so a reorder is the right call
+  const tape = inventoryRows(h.s).find((r) => r.sku === 'TPE-48')!;
+  assert.equal(tape.status, 'Out of stock');
+  assert.equal(tape.tone, 'bad');
+  assert.ok(tape.active);
+  // a client's product after the client has gone: the stock stays listed, the chip goes neutral
+  h.s.activeSkus = h.s.activeSkus.filter((sku) => sku !== 'BX-M');
+  const boxes = inventoryRows(h.s).find((r) => r.sku === 'BX-M')!;
+  assert.ok(boxes.qty > 0);
+  assert.equal(boxes.active, false);
+  assert.equal(boxes.status, 'No client');
+  assert.equal(boxes.tone, 'neutral');
+});
+
+test('the inventory list says "Arriving" as soon as any truck brings a product, because a reorder is refused while one is on the way', () => {
+  const h = harness();
+  quiet(h.s);
+  const tape = product('TPE-48');
+  assert.equal(inventoryRows(h.s).find((r) => r.sku === tape.sku)!.status, 'Out of stock');
+  // one routine pallet: well short of the reorder point, yet the command would refuse a second truck
+  const id = scheduleInbound(h.ctx(), { sku: tape.sku, pallets: 1 });
+  assert.ok(id, 'the delivery is booked');
+  const row = inventoryRows(h.s).find((r) => r.sku === tape.sku)!;
+  assert.ok(row.incoming < tape.reorderThreshold, `${row.incoming} incoming does not cover the reorder point of ${tape.reorderThreshold}`);
+  assert.equal(row.status, 'Arriving');
+  assert.equal(row.tone, 'info', 'an info chip: the panel offers the reorder button only on a bad or warn row');
+  assert.ok(row.active, 'the client is still under contract');
+  const r = h.cmd.reorderSku(tape.sku);
+  assert.equal(r.ok, false);
+  assert.ok(r.message.startsWith(`${id} already brings ${tape.name}`), r.message);
+});
+
+test('the shipment list keeps the tracked shipment once it is older than the six most recent, and a turned-away shipment sorts by its ETA', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  const ids = Object.keys(s.shipments);
+  assert.ok(ids.length >= 5);
+  // every shipment finished, the first one longest ago
+  ids.forEach((id, i) => {
+    const sh = s.shipments[id]!;
+    sh.status = 'delivered';
+    sh.steps.delivered = 100 + i * 10;
+  });
+  // pad with more finished shipments so the oldest falls off the recent six
+  for (let i = 0; i < 6; i++) {
+    const src = s.shipments[ids[1]!]!;
+    const id = `SHP-9${i}`;
+    s.shipments[id] = { ...src, id, steps: { ...src.steps, delivered: 1000 + i * 10 } };
+  }
+  const oldest = ids[0]!;
+  assert.equal(shipmentList(s).length, 6, 'six recent finished shipments');
+  assert.ok(!shipmentList(s).some((x) => x.id === oldest), 'the oldest is off the plain list');
+  const kept = shipmentList(s, oldest);
+  assert.equal(kept.length, 7);
+  assert.ok(kept.some((x) => x.id === oldest), 'the tracked shipment stays listed');
+  // a cancelled shipment has no delivered time: its ETA places it among the recent ones instead of last
+  const cancelled = s.shipments[ids[2]!]!;
+  cancelled.status = 'cancelled';
+  cancelled.steps.delivered = null;
+  cancelled.eta = 2000;
+  assert.equal(shipmentList(s)[0]!.id, cancelled.id, 'the shipment turned away just now comes first');
+});
+
+test('a full cold room shows in the Overview status and under Needs attention, bad once frozen pallets are stuck', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  s.progress.level = 3;
+  assert.ok(h.cmd.purchaseUpgrade('coldRoom').ok);
+  const L = h.L();
+  const cold = L.rackSlotIds.filter((id) => L.slots[id]!.zone === 'cold');
+  assert.equal(cold.length, 16);
+  for (const id of cold) {
+    const p = createPallet(s, 'PEA-F', { kind: 'slot', slotId: id });
+    s.slots[id]!.palletId = p.id;
+  }
+  let w = warehouseSummary(s);
+  assert.equal(w.coldUsed, 16);
+  assert.equal(w.coldCapacity, 16);
+  assert.ok(w.utilization < 0.5, 'the general racks are far from full');
+  assert.equal(w.status, 'Cold room full');
+  assert.equal(w.statusTone, 'warn');
+  let item = bottlenecks(s).find((b) => b.id === 'zone:cold')!;
+  assert.equal(item.tone, 'warn');
+  assert.equal(item.title, 'Cold room full');
+  assert.match(item.detail, /16\/16 positions taken/);
+  assert.equal(item.upgrade, undefined, 'the cold room cannot be enlarged');
+  // a frozen pallet stuck in a staging lane because its put-away has nowhere to go
+  const stage = L.docks[0]!.stageSlots[0]!;
+  const p = createPallet(s, 'PEA-F', { kind: 'slot', slotId: stage });
+  s.slots[stage]!.palletId = p.id;
+  const task = createTask(s, 'putaway', { kind: 'slot', slotId: stage }, { kind: 'storage' }, { palletId: p.id });
+  task.blockedReason = 'Storage full';
+  w = warehouseSummary(s);
+  assert.equal(w.status, 'Cold room full');
+  assert.equal(w.statusTone, 'bad');
+  item = bottlenecks(s).find((b) => b.id === 'zone:cold')!;
+  assert.equal(item.tone, 'bad');
+  assert.match(item.detail, /1 frozen pallet waiting with nowhere to go/);
+  // the hazard cage is empty, so nothing is said about it
+  assert.equal(w.hazardUsed, 0);
+  assert.ok(!bottlenecks(s).some((b) => b.id === 'zone:hazard'));
+});
+
+test("the dock's Repair now button shows its price and waits while a repair crew is already on the way", () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  const d = s.docks.D3!;
+  d.status = 'offline';
+  d.offlineUntil = s.time + 120;
+  let [repair] = dockActions(s, d);
+  assert.equal(repair!.label, `Repair now · $${DOCK_REPAIR.cost}`);
+  assert.equal(repair!.disabled, false);
+  assert.match(repair!.hint!, /about 3 min/);
+  assert.match(bottlenecks(s).find((b) => b.id === 'off:D3')!.detail, /or repair it now for \$800/);
+  assert.ok(h.cmd.repairDock('D3').ok);
+  [repair] = dockActions(s, d);
+  assert.equal(repair!.disabled, true, 'a second click would pay again for nothing');
+  assert.match(repair!.hint!, /already on it/);
+  assert.match(bottlenecks(s).find((b) => b.id === 'off:D3')!.detail, /repair crew is on it/);
+});
+
+test('a forklift with nobody aboard is listed last for a pick-up, disabled, and cannot be sent to charge', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  assert.ok(h.cmd.setAutoCrew(false).ok);
+  assert.ok(h.cmd.setStaffCount('day', 'operator', 1).ok);
+  const f2 = s.forklifts['FL-02']!;
+  assert.ok(h.run(240, () => !crewed(s, f2)), 'FL-02 lost its operator');
+  const L = h.L();
+  const pallet = Object.values(s.pallets).find((p) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack')!;
+  const offered = forkliftsForPallet(s, L, pallet);
+  assert.equal(offered.at(-1)!.f.id, 'FL-02');
+  assert.equal(offered.at(-1)!.note, 'no operator');
+  const pick = palletPickActions(s, pallet).find((a) => a.id === 'pick:FL-02')!;
+  assert.equal(pick.disabled, true);
+  assert.equal(pick.hint, 'No operator aboard');
+  const charge = forkliftActions(s, f2).find((a) => a.id === 'charge')!;
+  assert.equal(charge.disabled, true);
+  assert.equal(charge.hint, 'No operator aboard');
+  // a crewed forklift carrying a pallet: the hint says what the order does
+  const f1 = s.forklifts['FL-01']!;
+  assert.ok(crewed(s, f1));
+  f1.carried = pallet.id;
+  assert.equal(forkliftActions(s, f1).find((a) => a.id === 'charge')!.hint, 'Will charge after it sets down this pallet');
+});
+
+test('a right-click on a slot or a truck whose pallet record is gone (a damaged save) opens a menu instead of throwing', () => {
+  useGameStore.getState().newGame({ tutorial: false, seed: 5 });
+  const sim = useGameStore.getState().sim;
+  for (let i = 0; i < Math.round(60 / TICK); i++) sim.tick(); // the first delivery is at a door by now
+  const s = sim.state;
+  const [slotId, slot] = Object.entries(s.slots).find(([id, x]) => id.startsWith('R-') && x.palletId)!;
+  delete s.pallets[slot.palletId!];
+  const truck = Object.values(s.trucks).find((t) => t.direction === 'inbound' && t.assignedDock && t.cargo.length)!;
+  assert.ok(truck, 'the set-up: an inbound truck at a door with pallets aboard');
+  delete s.pallets[truck.cargo[truck.cargo.length - 1]!];
+  useUiStore.getState().select({ kind: 'forklift', id: 'FL-01' });
+  const at = { x: 0, y: 0 };
+  const onSlot = buildContextMenu({ entity: { kind: 'slot', id: slotId }, surface: 'floor', point: null }, at);
+  assert.ok(onSlot && !onSlot.items.some((i) => i.id === 'pickup'), 'nothing to pick up from a slot whose pallet is gone');
+  const onTruck = buildContextMenu({ entity: { kind: 'truck', id: truck.id }, surface: 'ground', point: null }, at);
+  assert.ok(onTruck && !onTruck.items.some((i) => i.id === 'unload'), 'nothing to unload when the top pallet is gone');
+  useUiStore.getState().select(null);
+});

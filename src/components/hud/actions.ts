@@ -8,13 +8,14 @@
  */
 import type { Dock, EntityRef, Forklift, GameState, NotificationLink, Pallet, Truck } from '../../types/game';
 import { runCommand, useGameStore } from '../../stores/gameStore';
-import { isSet } from '../../utils/format';
+import { clockString, fmtDuration, fmtMoney, gameMinutes, isSet } from '../../utils/format';
 import { useUiStore, type MenuItem } from '../../stores/uiStore';
 import type { CommandResult } from '../../game/simulation/commands';
 import { truckAtRest } from '../../game/systems/truckSystem';
-import { isDockedStatus, palletWorldPos } from '../../game/simulation/helpers';
+import { crewed } from '../../game/systems/staffSystem';
+import { dockRepairing, isDockedStatus, palletWorldPos } from '../../game/simulation/helpers';
 import { getLayout, dockX, BUILDING, type SiteLayout } from '../../game/layout/siteLayout';
-import { FORKLIFT } from '../../game/config/balance';
+import { DOCK_REPAIR, FORKLIFT } from '../../game/config/balance';
 import { product } from '../../data/products';
 import { TRUCK_STATUS_LABEL, entityLabel } from '../../game/ui-model/describe';
 import { bottleneckTab, bottlenecks } from '../../game/ui-model/views';
@@ -284,12 +285,13 @@ export function forkliftActions(s: GameState, f: Forklift): Action[] {
   const out: Action[] = [];
   const charging = !!f.chargerId && f.steps.some((x) => x.op === 'charge');
   if (!charging) {
+    const manned = crewed(s, f);
     out.push({
       id: 'charge',
       label: 'Charge now',
-      hint: f.carried ? 'After it sets down its pallet' : `${Math.round(f.battery)}% battery`,
+      hint: !manned ? 'No operator aboard' : f.carried ? 'Will charge after it sets down this pallet' : `${Math.round(f.battery)}% battery`,
       icon: 'charge',
-      disabled: f.brokenUntil > s.time,
+      disabled: f.brokenUntil > s.time || !manned,
       run: () => runCommand('forkliftCharge', f.id),
     });
   }
@@ -306,17 +308,19 @@ export function forkliftActions(s: GameState, f: Forklift): Action[] {
   return out;
 }
 
-/** Forklifts that could take a manual pick-up of this pallet, nearest first. */
+/** Forklifts that could take a manual pick-up of this pallet: idle ones first, nearest first, one with nobody aboard last. */
 export function forkliftsForPallet(s: GameState, L: SiteLayout, p: Pallet): { f: Forklift; dist: number; note: string }[] {
   const wp = palletWorldPos(s, L, p);
   const list: { f: Forklift; dist: number; note: string }[] = [];
   for (const f of Object.values(s.forklifts)) {
     if (forkliftReady(s, f) || f.carried) continue;
     const dist = Math.hypot(f.x - wp.x, f.z - wp.z);
-    const note = f.taskId ? 'busy' : f.chargerId ? 'charging' : 'idle';
+    // a parked forklift with no operator has no task either, so it would otherwise read "idle" and lead the list
+    const note = !crewed(s, f) ? 'no operator' : f.taskId ? 'busy' : f.chargerId ? 'charging' : 'idle';
     list.push({ f, dist, note });
   }
-  return list.sort((a, b) => (a.note === 'idle' ? 0 : 1) - (b.note === 'idle' ? 0 : 1) || a.dist - b.dist);
+  const rank = (note: string) => (note === 'idle' ? 0 : note === 'no operator' ? 2 : 1);
+  return list.sort((a, b) => rank(a.note) - rank(b.note) || a.dist - b.dist);
 }
 
 export function palletPickActions(s: GameState, p: Pallet): Action[] {
@@ -327,8 +331,9 @@ export function palletPickActions(s: GameState, p: Pallet): Action[] {
     .map(({ f, dist, note }) => ({
       id: `pick:${f.id}`,
       label: `Pick up with ${f.id}`,
-      hint: `${note} · ${Math.round(dist)} m away`,
+      hint: note === 'no operator' ? 'No operator aboard' : `${note} · ${Math.round(dist)} m away`,
       icon: 'pickup' as const,
+      disabled: note === 'no operator',
       run: () => {
         const r = runCommand('forkliftPickUp', f.id, p.id);
         if (r.ok) ui().select({ kind: 'forklift', id: f.id });
@@ -350,15 +355,14 @@ export function waitingTrucksFor(s: GameState): Truck[] {
 export function dockActions(s: GameState, d: Dock): Action[] {
   const out: Action[] = [];
   if (d.status === 'offline') {
-    // a crew on its way (the last 18 s of a fault) cannot be hurried, so the button rests until the door is back
-    const underWay = d.offlineUntil <= s.time + 18;
+    const repairing = dockRepairing(s, d);
     out.push({
       id: 'repair',
-      label: underWay ? 'Repair under way' : 'Repair now · $800',
-      hint: underWay ? `Back in ${Math.max(1, Math.ceil(d.offlineUntil - s.time))} s` : 'Dispatch the maintenance crew',
+      label: `Repair now · ${fmtMoney(DOCK_REPAIR.cost)}`,
+      hint: repairing ? `A repair crew is already on it: back ${clockString(d.offlineUntil)}` : `Back online in about ${fmtDuration(gameMinutes(DOCK_REPAIR.seconds))}`,
       icon: 'repair',
-      primary: !underWay,
-      disabled: underWay,
+      primary: true,
+      disabled: repairing,
       run: () => runCommand('repairDock', d.id),
     });
   }
@@ -542,7 +546,7 @@ function ownActions(s: GameState, ref: EntityRef): Action[] {
       const c = s.chargers[ref.id];
       if (!c || c.forkliftId) return [];
       const low = Object.values(s.forklifts)
-        .filter((f) => !f.chargerId && !forkliftReady(s, f) && !f.carried)
+        .filter((f) => !f.chargerId && !forkliftReady(s, f) && !f.carried && crewed(s, f))
         .sort((a, b) => a.battery - b.battery)[0];
       return low ? [{ id: 'charge', label: `Send ${low.id} to charge`, hint: `${Math.round(low.battery)}% battery`, icon: 'charge', run: () => runCommand('forkliftCharge', low.id, ref.id) }] : [];
     }

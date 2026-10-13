@@ -2,6 +2,7 @@ import type { EntityRef } from '../../types/game';
 import { useUiStore, type RightTab } from '../../stores/uiStore';
 import { useSim } from '../../hooks/useSim';
 import { UPGRADES, upgradeCost } from '../../game/config/upgrades';
+import { upgradeLimit } from '../../game/config/sites';
 import { uncrewedForklifts } from '../../game/systems/staffSystem';
 import { cx, IconButton } from '../ui/primitives';
 import { IconChevronLeft, IconPanelRightClose, IconPanelRightOpen, IconLayoutDashboard, IconChartColumn, IconSparkles, IconUsers, IconHandshake } from '../ui/icons';
@@ -92,7 +93,8 @@ export function RightPanel() {
   const tab = useUiStore((u) => u.rightTab);
   const setTab = useUiStore((u) => u.setRightTab);
   const collapsed = useUiStore((u) => u.rightCollapsed);
-  const affordable = useSim((st) => UPGRADES.filter((u) => (st.upgrades[u.id] ?? 0) < u.maxLevel && st.progress.level >= u.requiresLevel && st.economy.cash >= upgradeCost(u, st.upgrades[u.id] ?? 0)).length);
+  // upgrades the player could buy right now, within what this site's building can take
+  const affordable = useSim((st) => UPGRADES.filter((u) => (st.upgrades[u.id] ?? 0) < upgradeLimit(u, st.siteId) && st.progress.level >= u.requiresLevel && st.economy.cash >= upgradeCost(u, st.upgrades[u.id] ?? 0)).length);
   const staffIssues = useSim((st) => uncrewedForklifts(st).length);
   const clients = useSim((st) => ({ offers: st.contracts.offers.length, unhappy: Object.values(st.contracts.active).filter((c) => c.warnedAt >= 0).length }));
 

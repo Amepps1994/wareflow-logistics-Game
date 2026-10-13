@@ -9,6 +9,7 @@ import { describeUpdate } from '../../game/ui-model/update';
 import { runUpdateAction, useUpdate } from '../../hooks/useUpdate';
 import { APP_VERSION } from '../../game/version';
 import { SOUND_CREDITS } from '../../game/audio/credits';
+import { siteDef } from '../../game/config/sites';
 import type { TaskPolicy } from '../../types/game';
 import { Field, Segmented, Toggle, Button } from './primitives';
 import { IconRotateCcw } from './icons';
@@ -18,7 +19,8 @@ import s from './SettingsMenu.module.css';
 export function SettingsMenu() {
   const settings = useUiStore((u) => u.settings);
   const update = useUiStore((u) => u.updateSettings);
-  const sim = useSim((st) => ({ autopilot: st.settings.autopilot, policy: st.settings.taskPolicy, charge: st.settings.chargeThreshold, tutorial: st.tutorial.active }));
+  // the operations settings belong to the site on screen: each site keeps its own
+  const sim = useSim((st) => ({ site: siteDef(st.siteId).short, autopilot: st.settings.autopilot, policy: st.settings.taskPolicy, charge: st.settings.chargeThreshold, tutorial: st.tutorial.active }));
   const [confirmReset, setConfirmReset] = useState(false);
   // probed once per opening, like the title screen: storage does not come and go while the dialog is up
   const canStore = useMemo(() => storageAvailable(), []);
@@ -66,6 +68,9 @@ export function SettingsMenu() {
         </Field>
         <Field label="Day report" hint="A summary of each day when it closes at midnight.">
           <Toggle label="Day report" checked={settings.dayReport} onChange={(dayReport) => update({ dayReport })} />
+        </Field>
+        <Field label="Pause for decisions" hint="Stops the clock when an event needs your call, and carries on once you decide.">
+          <Toggle label="Pause for decisions" checked={settings.pauseForDecisions} onChange={(pauseForDecisions) => update({ pauseForDecisions })} />
         </Field>
       </section>
 
@@ -160,13 +165,11 @@ export function SettingsMenu() {
         <SoundCredits />
       </section>
 
-      <section className={s.group} aria-label="Operations">
-        <h3>Operations</h3>
+      <section className={s.group} aria-label={`Operations at ${sim.site}`}>
+        <h3>Operations at {sim.site}</h3>
+        <p className={s.groupNote}>Each site keeps its own autopilot, job priority and charge level. These apply to the site on screen.</p>
         <Field label="Yard autopilot" hint={sim.tutorial ? 'Turns on when the tutorial ends.' : 'Assigns free docks to waiting trucks. Your own orders always win.'}>
           <Toggle label="Yard autopilot" checked={sim.autopilot} onChange={(v) => runCommand('setAutopilot', v)} />
-        </Field>
-        <Field label="Pause for decisions" hint="Stops the clock when an event needs your call, and carries on once you decide.">
-          <Toggle label="Pause for decisions" checked={settings.pauseForDecisions} onChange={(pauseForDecisions) => update({ pauseForDecisions })} />
         </Field>
         <Field label="Job priority" hint="Which work forklifts pick first when both are waiting.">
           <Segmented<TaskPolicy>

@@ -1,14 +1,14 @@
 /** Site operations: docks, the yard tractor, staff, storage strategy, settings, reorders, upgrades, events, tutorial. */
 import type { DockMode, Forklift, GameState, ShiftId, SlottingStrategy, StaffRole, TaskPolicy, UpgradeId } from '../../../types/game';
-import { ECONOMY, EVENTS, FORKLIFT } from '../../config/balance';
+import { DOCK_REPAIR, ECONOMY, EVENTS, FORKLIFT } from '../../config/balance';
 import { UPGRADE_BY_ID, upgradeCost } from '../../config/upgrades';
 import { LEVELS } from '../../config/levels';
-import { effectiveFixtures, upgradeLimit } from '../../config/sites';
+import { effectiveFixtures, upgradeEffectText, upgradeLimit } from '../../config/sites';
 import { HEADINGS, INTERIOR, type SiteLayout } from '../../layout/siteLayout';
 import { clearSpot } from '../../systems/taskSystem';
 import { createForklift } from '../../entities/factories';
 import { product } from '../../../data/products';
-import { creditLeft, notify, spend } from '../helpers';
+import { creditLeft, dockRepairing, inboundFor, notify, spend } from '../helpers';
 import { creditBlocker } from '../../ui-model/blockers';
 import { gameMinutes } from '../../../utils/format';
 import { syncLayoutState } from '../createInitialState';
@@ -161,9 +161,6 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     return ok(STRATEGY_TEXT[strategy]);
   }
 
-  /** A repair crew has the door back in this long (the dock fault's "Repair now" option too). */
-  const DOCK_REPAIR_SECONDS = 18;
-
   function repairDock(dockId: string): CommandResult {
     const s = S();
     const d = s.docks[dockId];
@@ -176,11 +173,11 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
       return ok(`Repair crew dispatched to Dock ${d.number}.`);
     }
     // a crew already on its way cannot be hurried: a second click is not a second bill
-    if (d.offlineUntil <= s.time + DOCK_REPAIR_SECONDS) return ok(`Dock ${d.number} is already due back in ${Math.max(1, Math.ceil(d.offlineUntil - s.time))} s.`);
-    const why = creditBlocker(creditLeft(s), 800);
+    if (dockRepairing(s, d)) return ok(`Dock ${d.number} is already due back in ${Math.max(1, Math.ceil(d.offlineUntil - s.time))} s.`);
+    const why = creditBlocker(creditLeft(s), DOCK_REPAIR.cost);
     if (why) return fail(why);
-    spend(ctx(), 800, `Repair Dock ${d.number}`);
-    d.offlineUntil = Math.min(d.offlineUntil, s.time + DOCK_REPAIR_SECONDS);
+    spend(ctx(), DOCK_REPAIR.cost, `Repair Dock ${d.number}`);
+    d.offlineUntil = Math.min(d.offlineUntil, s.time + DOCK_REPAIR.seconds);
     return ok(`Repair crew dispatched to Dock ${d.number}.`);
   }
 
@@ -207,7 +204,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     if (pr.storage === 'cold' && !effectiveFixtures(s.siteId, s.upgrades).coldRoom) return fail('Build a cold room first.');
     if (!s.activeSkus.includes(sku)) return fail(`No active client takes ${pr.name}: it is not under contract right now.`);
     // a delivery already booked brings the stock; a second truck is a fee for nothing
-    const pending = Object.values(s.shipments).find((sh) => sh.type === 'inbound' && sh.status !== 'delivered' && sh.status !== 'cancelled' && sh.lines.some((l) => l.sku === sku));
+    const pending = inboundFor(s, sku);
     if (pending) {
       const when = pending.eta > s.time ? `arrives in about ${Math.max(1, Math.round(gameMinutes(pending.eta - s.time)))} min` : 'is at the site now';
       return fail(`${pending.id} already brings ${pr.name} and ${when}.`);
@@ -239,7 +236,8 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     if (s.economy.cash < cost) return fail(`Not enough cash: $${cost.toLocaleString('en-US')} needed.`);
     spend(c, cost, def.name, 'purchase');
     s.upgrades[id] = level + 1;
-    let detail = def.effect(level + 1);
+    // the toast says what the card said: the dock, rack face or charger this site actually gets
+    let detail = upgradeEffectText(def, level + 1, s.siteId);
     switch (id) {
       case 'expandedStorage':
       case 'coldRoom':
@@ -260,7 +258,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
       }
       case 'extraDock': {
         syncLayoutState(s);
-        detail = `${def.effect(level + 1)}. Add a dock checker for the new door in the Staff tab.`;
+        detail = `${upgradeEffectText(def, level + 1, s.siteId)}. Add a dock checker for the new door in the Staff tab.`;
         break;
       }
       case 'yardTractor':
