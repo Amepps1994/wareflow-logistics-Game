@@ -70,8 +70,9 @@ export function PerformancePanel() {
         <div className={s.kvs}>
           <Row label="Revenue" value={<span className={s.pos}>{fmtMoney(p.revenueToday, { sign: true })}</span>} />
           <Row label="Staff wages" value={<span className={s.neg}>{fmtMoney(-p.wagesToday)}</span>} />
-          <Row label="Facility, equipment & energy" value={<span className={s.neg}>{fmtMoney(-(p.costsToday - p.wagesToday))}</span>} />
-          <Row label="Penalties & fees" value={<span className={p.penaltiesToday ? s.neg : undefined}>{fmtMoney(-p.penaltiesToday)}</span>} />
+          <Row label="Facility, equipment & energy" value={<span className={s.neg}>{fmtMoney(-Math.max(0, p.costsToday - p.wagesToday - p.feesToday))}</span>} />
+          <Row label="Fees, repairs & training" value={<span className={p.feesToday ? s.neg : undefined}>{fmtMoney(-p.feesToday)}</span>} />
+          <Row label="Penalties, claims & detention" value={<span className={p.penaltiesToday ? s.neg : undefined}>{fmtMoney(-p.penaltiesToday)}</span>} />
           <Row label={<b>Net today</b>} value={<b className={net >= 0 ? s.pos : s.neg}>{fmtMoney(net, { sign: true })}</b>} />
         </div>
         <div className={s.progressBlock} style={{ marginTop: 10 }}>

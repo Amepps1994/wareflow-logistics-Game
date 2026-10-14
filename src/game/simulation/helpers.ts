@@ -283,9 +283,14 @@ export function creditLeft(s: GameState): number {
 export function spend(ctx: SimContext, amount: number, label: string, kind: LedgerKind = 'cost'): void {
   const e = ctx.s.economy;
   e.cash -= amount;
-  if (kind === 'cost') {
+  if (kind === 'cost' || kind === 'fee') {
     e.costsToday += amount;
     e.costsTotal += amount;
+  }
+  // a fee is a cost of the day too (net and the day report are unchanged); Finances shows it apart from the running costs
+  if (kind === 'fee') {
+    e.feesToday += amount;
+    e.feesTotal += amount;
   }
   addLedger(ctx, kind, -amount, label);
 }

@@ -3,14 +3,16 @@ import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { createPallet, createTask } from '../src/game/entities/factories';
 import { bottlenecks, inventoryRows, shipmentList, warehouseSummary } from '../src/game/ui-model/views';
-import { buildContextMenu, dockActions, forkliftActions, forkliftsForPallet, palletPickActions, selectAndFocus, truckActions } from '../src/components/hud/actions';
+import { buildContextMenu, dockActions, forkliftActions, forkliftsForPallet, palletFixActions, palletPickActions, selectAndFocus, truckActions } from '../src/components/hud/actions';
 import { useGameStore } from '../src/stores/gameStore';
 import { useUiStore } from '../src/stores/uiStore';
 import { crewed } from '../src/game/systems/staffSystem';
 import { isDockedStatus } from '../src/game/simulation/helpers';
 import { scheduleInbound } from '../src/game/systems/scheduleSystem';
 import { truckAtRest } from '../src/game/systems/truckSystem';
-import { CREDIT_LIMIT, DOCK_REPAIR, TICK } from '../src/game/config/balance';
+import { CREDIT_LIMIT, DOCK_REPAIR, ECONOMY, TICK } from '../src/game/config/balance';
+import { makeContext } from '../src/game/simulation/context';
+import { resolveEvent, triggerEvent } from '../src/game/systems/eventSystem';
 import { product } from '../src/data/products';
 
 test('the inventory list says "Arriving" when a delivery already covers the shortfall, and offers no reorder for a product nobody orders', () => {
@@ -224,6 +226,43 @@ test('an inbound truck at its door is turned away until a pallet is off, then se
   assert.ok(h.run(300, () => sh.picked > 0));
   depart = truckActions(h.s, t).find((a) => a.id === 'depart')!;
   assert.equal(depart.label, 'Send away unfinished');
+});
+
+test('a damaged or miscounted pallet offers Repack and Recount at their prices, in its panel and its right-click menu', () => {
+  useGameStore.getState().newGame({ tutorial: false, seed: 5 });
+  const sim = useGameStore.getState().sim;
+  const s = sim.state;
+  quiet(s);
+  const ctx = makeContext(s, sim.effects, TICK);
+  const ev = triggerEvent(ctx, 'damagedPallet')!;
+  resolveEvent(ctx, ev.id, 'ship', true);
+  const p = s.pallets[ev.data.palletId!]!;
+  let [repack] = palletFixActions(s, p);
+  assert.equal(repack!.label, `Repack · $${ECONOMY.repackCost}`);
+  assert.equal(repack!.disabled, false);
+  const menu = buildContextMenu({ entity: { kind: 'pallet', id: p.id }, surface: null, point: null }, { x: 0, y: 0 })!;
+  assert.equal(menu.items.find((i) => i.id === 'repack')?.label, `Repack · $${ECONOMY.repackCost}`, 'the right-click menu has it too');
+  // past the credit line the button says so instead of offering a repack the command would refuse
+  const cash = s.economy.cash;
+  s.economy.cash = CREDIT_LIMIT + 100;
+  [repack] = palletFixActions(s, p);
+  assert.equal(repack!.disabled, true);
+  assert.match(repack!.hint!, /credit line/);
+  s.economy.cash = cash;
+  assert.ok(palletFixActions(s, p)[0]!.run()!.ok);
+  assert.equal(p.damaged, false);
+  assert.deepEqual(palletFixActions(s, p), [], 'a sound pallet has nothing to put right');
+  // a mismatch: Recount, then the booked recount says so
+  const mismatch = triggerEvent(ctx, 'inventoryMismatch')!;
+  resolveEvent(ctx, mismatch.id, 'ignore', true);
+  const q = s.pallets[mismatch.data.palletId!]!;
+  let [recount] = palletFixActions(s, q);
+  assert.equal(recount!.label, `Recount · $${ECONOMY.recountCost}`);
+  assert.equal(recount!.disabled, false);
+  assert.ok(recount!.run()!.ok);
+  [recount] = palletFixActions(s, q);
+  assert.equal(recount!.disabled, true);
+  assert.equal(recount!.hint, 'Booked: a forklift will count it');
 });
 
 test('picking a truck from a list or a link opens a collapsed operations panel at its details', () => {

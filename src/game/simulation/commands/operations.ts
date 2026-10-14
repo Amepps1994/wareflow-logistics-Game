@@ -1,4 +1,4 @@
-/** Site operations: docks, the yard tractor, staff, storage strategy, settings, reorders, upgrades, events, tutorial. */
+/** Site operations: docks, the yard tractor, staff, storage strategy, settings, reorders, damaged and miscounted pallets, upgrades, events, tutorial. */
 import type { DockMode, Forklift, GameState, ShiftId, SlottingStrategy, StaffRole, TaskPolicy, UpgradeId } from '../../../types/game';
 import { DOCK_REPAIR, ECONOMY, EVENTS, FORKLIFT } from '../../config/balance';
 import { UPGRADE_BY_ID, upgradeCost } from '../../config/upgrades';
@@ -12,7 +12,7 @@ import { creditLeft, dockRepairing, inboundFor, notify, spend } from '../helpers
 import { creditBlocker } from '../../ui-model/blockers';
 import { gameMinutes } from '../../../utils/format';
 import { syncLayoutState } from '../createInitialState';
-import { resolveEvent as resolveEventImpl } from '../../systems/eventSystem';
+import { openPalletEvent, recountPallet as recountPalletImpl, repackPallet as repackPalletImpl, resolveEvent as resolveEventImpl } from '../../systems/eventSystem';
 import { restartStarterFlows } from '../../systems/contractSystem';
 import { bookingForSku, scheduleInbound } from '../../systems/scheduleSystem';
 import { refreshActiveSkus } from '../../systems/progressionSystem';
@@ -132,7 +132,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     if (cost === null) return fail(`${m.name} is already an expert.`);
     if (s.economy.cash < cost) return fail(`Not enough cash: $${cost.toLocaleString('en-US')} needed.`);
     const c = ctx();
-    spend(c, cost, `Training: ${m.name}`);
+    spend(c, cost, `Training: ${m.name}`, 'fee');
     const level = trainUp(m);
     levelledUp(c, m, level, 'training');
     c.fx.push({ type: 'sound', id: 'success' });
@@ -148,7 +148,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const total = crew.reduce((a, m) => a + trainingCost(s, m)!, 0);
     if (s.economy.cash < total) return fail(`Not enough cash: $${total.toLocaleString('en-US')} needed.`);
     const c = ctx();
-    spend(c, total, `Training: ${SHIFT_BY_ID[shift].label.toLowerCase()} shift`);
+    spend(c, total, `Training: ${SHIFT_BY_ID[shift].label.toLowerCase()} shift`, 'fee');
     for (const m of crew) trainUp(m);
     c.fx.push({ type: 'sound', id: 'success' });
     notify(c, 'success', `${SHIFT_BY_ID[shift].label} shift trained`, `${crew.length} ${crew.length === 1 ? 'person' : 'people'} up a level.`, null, false);
@@ -177,7 +177,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     if (dockRepairing(s, d)) return ok(`Dock ${d.number} is already due back in ${Math.max(1, Math.ceil(d.offlineUntil - s.time))} s.`);
     const why = creditBlocker(creditLeft(s), DOCK_REPAIR.cost);
     if (why) return fail(why);
-    spend(ctx(), DOCK_REPAIR.cost, `Repair Dock ${d.number}`);
+    spend(ctx(), DOCK_REPAIR.cost, `Repair Dock ${d.number}`, 'fee');
     d.offlineUntil = Math.min(d.offlineUntil, s.time + DOCK_REPAIR.seconds);
     return ok(`Repair crew dispatched to Dock ${d.number}.`);
   }
@@ -212,11 +212,51 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     }
     const why = creditBlocker(creditLeft(s), ECONOMY.reorderFee);
     if (why) return fail(why);
-    spend(c, ECONOMY.reorderFee, `Expedited reorder ${sku}`);
+    spend(c, ECONOMY.reorderFee, `Expedited reorder ${sku}`, 'fee');
     const booking = bookingForSku(s, sku);
     const id = scheduleInbound(c, { booking, sku, pallets: Math.min(booking.pallets[1], 6), etaMinutes: 12, expedite: true });
     notify(c, 'info', `Reorder placed: ${pr.name}`, id ? `${id} arrives in about 12 min.` : '', id ? { kind: 'shipment', id } : null, false);
     return ok(`Expedited delivery of ${pr.name} booked ($${ECONOMY.reorderFee}).`);
+  }
+
+  // -------------------------------------------------------------------------
+  // Damaged and miscounted pallets (also once their decision card has gone)
+  // -------------------------------------------------------------------------
+
+  /** Repack a damaged pallet where it stands: in the racks, or picked for an order and waiting in a staging lane. */
+  function repackPallet(palletId: string): CommandResult {
+    const s = S();
+    const p = s.pallets[palletId];
+    if (!p) return fail('That pallet has left the site.');
+    if (!p.damaged) return fail(`${p.id} is not damaged.`);
+    if (p.loc.kind === 'forklift') return fail(`${p.id} can be repacked once ${p.loc.forkliftId} sets it down.`);
+    if (p.loc.kind !== 'slot') return fail(`${p.id} is already aboard ${p.loc.truckId}.`);
+    const why = creditBlocker(creditLeft(s), ECONOMY.repackCost);
+    if (why) return fail(why);
+    // a card still open about it is answered, so the repack is paid once
+    const ev = openPalletEvent(s, 'damagedPallet', p.id);
+    if (ev) resolveEventImpl(ctx(), ev.id, 'repack');
+    else repackPalletImpl(ctx(), p);
+    return ok(`${p.id} repacked: good as new.`);
+  }
+
+  /** Send a forklift to count a racked pallet whose records disagree with what is on it. */
+  function recountPallet(palletId: string): CommandResult {
+    const s = S();
+    const c = ctx();
+    const p = s.pallets[palletId];
+    if (!p) return fail('That pallet has left the site.');
+    if (p.recordedUnits === p.units) return fail(`${p.id} matches its records.`);
+    const task = p.taskId ? s.tasks[p.taskId] : undefined;
+    if (task?.type === 'recount') return fail(`A recount of ${p.id} is already booked.`);
+    if (p.loc.kind !== 'slot' || c.L.slots[p.loc.slotId]?.kind !== 'rack') return fail(`${p.id} can be recounted while it stands in the racks.`);
+    if (task) return fail(`${p.id} is busy with another job.`);
+    const why = creditBlocker(creditLeft(s), ECONOMY.recountCost);
+    if (why) return fail(why);
+    const ev = openPalletEvent(s, 'inventoryMismatch', p.id);
+    if (ev) resolveEventImpl(c, ev.id, 'recount');
+    else recountPalletImpl(c, p);
+    return ok(`Recount booked: a forklift will count ${p.id}.`);
   }
 
   // -------------------------------------------------------------------------
@@ -312,5 +352,5 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     return ok('Tutorial skipped. Yard autopilot is on.');
   }
 
-  return { setDockMode, sendTractor, returnTractorToBay, setAutoCrew, setStaffCount, trainStaff, trainShift, setSlotting, repairDock, setAutopilot, setTaskPolicy, setChargeThreshold, reorderSku, purchaseUpgrade, resolveEvent, tutorialAdvance, skipTutorial };
+  return { setDockMode, sendTractor, returnTractorToBay, setAutoCrew, setStaffCount, trainStaff, trainShift, setSlotting, repairDock, setAutopilot, setTaskPolicy, setChargeThreshold, reorderSku, repackPallet, recountPallet, purchaseUpgrade, resolveEvent, tutorialAdvance, skipTutorial };
 }

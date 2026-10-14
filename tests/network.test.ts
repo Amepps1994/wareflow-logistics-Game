@@ -109,6 +109,27 @@ test('commands at the site on screen spend the shared cash', () => {
   assert.equal(n.sites.get('riverside')!.state.docks.D5, undefined, 'the dock was built at Southfield only');
 });
 
+test("a fee paid at one site is that site's cost and fee of the day, and the company's net counts it once", () => {
+  const n = network();
+  n.openSite('riverside');
+  n.switchTo('southfield');
+  const cmd = createCommands(n.active);
+  const south = n.sites.get('southfield')!.state;
+  const river = n.sites.get('riverside')!.state;
+  // the top bar's company net: every site's revenue less its costs and penalties
+  const net = () => n.states.reduce((a, st) => a + st.economy.revenueToday - st.economy.costsToday - st.economy.penaltiesToday, 0);
+  const before = net();
+  const cash = south.economy.cash;
+  assert.ok(cmd.trainShift('day').ok);
+  n.spread(n.active.state);
+  const paid = cash - south.economy.cash;
+  assert.ok(paid > 0);
+  assert.equal(river.economy.cash, cash - paid, 'out of the shared account');
+  assert.equal(south.economy.feesToday, paid);
+  assert.equal(river.economy.feesToday, 0, 'the other site paid nothing');
+  assert.equal(before - net(), paid);
+});
+
 test('bankruptcy at any site ends the game everywhere', () => {
   const n = network();
   n.openSite('riverside');

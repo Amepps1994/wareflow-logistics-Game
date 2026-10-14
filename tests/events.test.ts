@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { triggerEvent } from '../src/game/systems/eventSystem';
 import { scheduleInbound } from '../src/game/systems/scheduleSystem';
+import { createTask } from '../src/game/entities/factories';
 import { CREDIT_LIMIT, ECONOMY, EVENTS, SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
 
 test('forklift breakdown: repairing costs money and returns it to service', () => {
@@ -157,4 +158,99 @@ test('inventory mismatch: a recount corrects the records', () => {
   assert.ok(p.recordedUnits > p.units);
   h.cmd.resolveEvent(ev.id, 'recount');
   assert.ok(h.run(240, () => p.recordedUnits === p.units), 'a forklift scanned it');
+});
+
+test('a damaged pallet whose card ran out can still be repacked, once', () => {
+  const h = harness();
+  quiet(h.s);
+  const ev = triggerEvent(h.ctx(), 'damagedPallet')!;
+  const p = h.s.pallets[ev.data.palletId!]!;
+  h.run(EVENTS.decisionTimeout + 1);
+  assert.equal(ev.chosen, 'ship', 'nobody decided: it would ship as is');
+  assert.equal(p.damaged, true);
+  assert.equal(p.loc.kind, 'slot', 'the set-up: still in the racks');
+  const cash = h.s.economy.cash;
+  const r = h.cmd.repackPallet(p.id);
+  assert.ok(r.ok, r.message);
+  assert.equal(p.damaged, false, 'no claim when it ships');
+  assert.equal(h.s.economy.cash, cash - ECONOMY.repackCost);
+  assert.equal(h.cmd.repackPallet(p.id).message, `${p.id} is not damaged.`);
+  assert.equal(h.s.economy.cash, cash - ECONOMY.repackCost, 'a second click is not a second bill');
+});
+
+test('a stock mismatch left as it was can still be recounted, and a forklift puts the records right', () => {
+  const h = harness();
+  quiet(h.s);
+  const ev = triggerEvent(h.ctx(), 'inventoryMismatch')!;
+  const p = h.s.pallets[ev.data.palletId!]!;
+  h.run(EVENTS.decisionTimeout + 1);
+  assert.equal(ev.chosen, 'ignore');
+  assert.ok(p.recordedUnits > p.units);
+  assert.equal(p.taskId, null, 'the set-up: standing in the racks');
+  const cash = h.s.economy.cash;
+  const r = h.cmd.recountPallet(p.id);
+  assert.ok(r.ok, r.message);
+  assert.equal(h.s.economy.cash, cash - ECONOMY.recountCost);
+  assert.equal(h.cmd.recountPallet(p.id).message, `A recount of ${p.id} is already booked.`);
+  assert.equal(h.s.economy.cash, cash - ECONOMY.recountCost, 'booked once, paid once');
+  assert.ok(h.run(240, () => p.recordedUnits === p.units), 'a forklift counted it');
+  assert.equal(h.cmd.recountPallet(p.id).message, `${p.id} matches its records.`);
+});
+
+test('a repack or recount ordered while its card is still open answers the card, so it is paid once', () => {
+  const h = harness();
+  quiet(h.s);
+  const ev = triggerEvent(h.ctx(), 'damagedPallet')!;
+  const p = h.s.pallets[ev.data.palletId!]!;
+  const cash = h.s.economy.cash;
+  assert.ok(h.cmd.repackPallet(p.id).ok);
+  assert.equal(ev.resolved, true);
+  assert.equal(ev.chosen, 'repack');
+  assert.equal(h.cmd.resolveEvent(ev.id, 'repack').ok, false, 'the card has gone');
+  const mismatch = triggerEvent(h.ctx(), 'inventoryMismatch')!;
+  const q = h.s.pallets[mismatch.data.palletId!]!;
+  assert.ok(h.cmd.recountPallet(q.id).ok);
+  assert.equal(mismatch.chosen, 'recount');
+  assert.equal(h.s.tasks[q.taskId!]?.type, 'recount', 'a forklift is booked to count it');
+  assert.equal(h.cmd.resolveEvent(mismatch.id, 'recount').ok, false);
+  assert.equal(h.s.economy.cash, cash - ECONOMY.repackCost - ECONOMY.recountCost);
+  assert.equal(h.s.economy.feesToday, ECONOMY.repackCost + ECONOMY.recountCost, 'both on the Finances fees row');
+});
+
+test('a repack or recount the pallet cannot take is refused with the reason, and nothing is charged', () => {
+  const h = harness();
+  quiet(h.s);
+  const ev = triggerEvent(h.ctx(), 'damagedPallet')!;
+  h.cmd.resolveEvent(ev.id, 'ship');
+  const p = h.s.pallets[ev.data.palletId!]!;
+  const racked = p.loc;
+  if (racked.kind !== 'slot') throw new Error('the set-up: a racked pallet');
+  const cash = h.s.economy.cash;
+  // past the credit line
+  h.s.economy.cash = CREDIT_LIMIT + 100;
+  assert.match(h.cmd.repackPallet(p.id).message, /credit line/);
+  h.s.economy.cash = cash;
+  // up on a forklift's forks, or already aboard a truck
+  p.loc = { kind: 'forklift', forkliftId: 'FL-01' };
+  assert.equal(h.cmd.repackPallet(p.id).message, `${p.id} can be repacked once FL-01 sets it down.`);
+  const t = Object.values(h.s.trucks)[0]!;
+  p.loc = { kind: 'truck', truckId: t.id };
+  assert.equal(h.cmd.repackPallet(p.id).message, `${p.id} is already aboard ${t.id}.`);
+  assert.equal(p.damaged, true);
+  assert.equal(h.s.economy.cash, cash);
+  // a mismatch is counted in the racks, not in a staging lane on its way out
+  const stage = Object.keys(h.L().slots).find((id) => h.L().slots[id]!.kind === 'stage')!;
+  p.loc = { kind: 'slot', slotId: stage };
+  p.recordedUnits = p.units + 4;
+  assert.equal(h.cmd.recountPallet(p.id).message, `${p.id} can be recounted while it stands in the racks.`);
+  // nor while it is busy with another job
+  p.loc = racked;
+  createTask(h.s, 'move', { kind: 'slot', slotId: racked.slotId }, { kind: 'storage' }, { palletId: p.id });
+  assert.equal(h.cmd.recountPallet(p.id).message, `${p.id} is busy with another job.`);
+  assert.equal(h.s.economy.cash, cash);
+  // a damaged pallet picked for an order is still repacked where it waits in the staging lane
+  p.loc = { kind: 'slot', slotId: stage };
+  assert.ok(h.cmd.repackPallet(p.id).ok);
+  assert.equal(p.damaged, false);
+  assert.equal(h.s.economy.cash, cash - ECONOMY.repackCost);
 });

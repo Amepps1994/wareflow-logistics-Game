@@ -7,7 +7,7 @@ import { TRUCK_STATUS_LABEL, shipmentStatusText, shipmentTone } from '../../../g
 import { clockString, fmtDuration, fmtMoney, fmtWeight, gameMinutes } from '../../../utils/format';
 import { KV, Section, Chip, IconButton } from '../../ui/primitives';
 import { IconPackage, IconGrid2X2, IconSquareParking, IconBatteryCharging, IconDoorOpen, IconRoute, IconFocus, IconTriangleAlert } from '../../ui/icons';
-import { focusAction, palletPickActions, perform, pointOf } from '../actions';
+import { focusAction, palletFixActions, palletPickActions, perform, pointOf } from '../actions';
 import { ActionButtons, BatteryMeter, EntityLink, Note, PanelHead, ProductSwatch, panelStyles as s } from './common';
 import { Gone } from './TruckPanel';
 import { siteDef } from '../../../game/config/sites';
@@ -72,6 +72,8 @@ export function PalletPanel({ id }: { id: string }) {
       damaged: p.damaged,
     };
   });
+  // repack or recount: still on offer once the decision card has gone
+  const fixes = useSim((st) => (st.pallets[id] ? palletFixActions(st, st.pallets[id]).length : 0));
   if (!v) return <Gone what="This pallet has left the site." />;
   const ref = { kind: 'pallet' as const, id };
   return (
@@ -96,6 +98,11 @@ export function PalletPanel({ id }: { id: string }) {
           </span>
         </span>
       </div>
+      {fixes ? (
+        <Section title="Put it right">
+          <ActionButtons build={(st) => (st.pallets[id] ? palletFixActions(st, st.pallets[id]) : [])} columns={1} />
+        </Section>
+      ) : null}
       <Section title="Details">
         <div className={s.kvs}>
           <KV label="SKU">{v.sku}</KV>

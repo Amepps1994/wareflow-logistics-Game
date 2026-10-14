@@ -62,6 +62,20 @@ test('older saves are migrated forward and missing fields filled in', () => {
   assert.equal(res.state.schema, SAVE.version);
 });
 
+test('a save from before fees were kept apart loads with none, and books the next one', () => {
+  const h = harness();
+  const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))) as Record<string, any>;
+  delete file.state.economy.feesToday;
+  delete file.state.economy.feesTotal;
+  const res = restoreSave(file)!;
+  assert.equal(res.state.economy.feesToday, 0);
+  assert.equal(res.state.economy.feesTotal, 0);
+  const sim = new Network([res.state]).active;
+  assert.ok(createCommands(sim).trainShift('day').ok);
+  assert.ok(sim.state.economy.feesToday > 0, 'a number, not NaN');
+  assert.equal(sim.state.economy.feesTotal, sim.state.economy.feesToday);
+});
+
 test('a decision saved before its paid option carried a price gets it back from the label', () => {
   const h = harness();
   const ev = triggerEvent(h.ctx(), 'dockFault')!;

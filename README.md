@@ -239,7 +239,9 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
 - **Events** (rush orders, breakdowns, dock faults, traffic, stock mismatches,
   early arrivals, surges, damaged pallets) ask for a decision; if you ignore
   one, its default happens when the timer runs out (a decision at a site you
-  are not looking at waits until you get there). Turn on Settings →
+  are not looking at waits until you get there). A damaged pallet or a stock
+  mismatch left as it was can still be repacked or recounted later, from the
+  pallet's panel or its right-click menu. Turn on Settings →
   View → **Pause for decisions** and the clock stops when one appears at
   the site on screen, then carries on at the same speed once you decide
   (unpausing by hand while it waits is respected).

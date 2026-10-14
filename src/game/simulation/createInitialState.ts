@@ -66,6 +66,8 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
       revenueTotal: 0,
       costsTotal: 0,
       penaltiesTotal: 0,
+      feesToday: 0,
+      feesTotal: 0,
       costAccumulator: 0,
       ledger: [],
       days: [],

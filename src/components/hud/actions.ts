@@ -15,7 +15,7 @@ import { truckAtRest } from '../../game/systems/truckSystem';
 import { crewed } from '../../game/systems/staffSystem';
 import { creditLeft, dockRepairing, isDockedStatus, palletWorldPos } from '../../game/simulation/helpers';
 import { getLayout, dockX, BUILDING, type SiteLayout } from '../../game/layout/siteLayout';
-import { DOCK_REPAIR, FORKLIFT } from '../../game/config/balance';
+import { DOCK_REPAIR, ECONOMY, FORKLIFT } from '../../game/config/balance';
 import { product } from '../../data/products';
 import { TRUCK_STATUS_LABEL, entityLabel } from '../../game/ui-model/describe';
 import { bottleneckTab, bottlenecks } from '../../game/ui-model/views';
@@ -40,6 +40,8 @@ export type ActionIcon =
   | 'deliver'
   | 'move'
   | 'repair'
+  | 'repack'
+  | 'recount'
   | 'mode'
   | 'details'
   | 'truck';
@@ -348,6 +350,42 @@ export function palletPickActions(s: GameState, p: Pallet): Action[] {
     }));
 }
 
+/**
+ * Repack a damaged pallet, recount one whose records disagree: the same orders as its decision card, still there
+ * once the card has gone. Past the credit line, or while the pallet is busy, the button says why instead.
+ */
+export function palletFixActions(s: GameState, p: Pallet): Action[] {
+  const out: Action[] = [];
+  if (p.damaged && p.loc.kind !== 'truck') {
+    const carried = p.loc.kind === 'forklift' ? p.loc.forkliftId : null;
+    const broke = carried ? null : creditBlocker(creditLeft(s), ECONOMY.repackCost);
+    out.push({
+      id: 'repack',
+      label: `Repack · ${fmtMoney(ECONOMY.repackCost)}`,
+      hint: carried ? `Once ${carried} sets it down` : broke ?? 'Good as new: no claim when it ships',
+      icon: 'repack',
+      primary: true,
+      disabled: !!carried || !!broke,
+      run: () => runCommand('repackPallet', p.id),
+    });
+  }
+  const racked = p.loc.kind === 'slot' && getLayout(s).slots[p.loc.slotId]?.kind === 'rack';
+  if (p.recordedUnits !== p.units && racked) {
+    const task = p.taskId ? s.tasks[p.taskId] : undefined;
+    const broke = task ? null : creditBlocker(creditLeft(s), ECONOMY.recountCost);
+    out.push({
+      id: 'recount',
+      label: `Recount · ${fmtMoney(ECONOMY.recountCost)}`,
+      hint: task?.type === 'recount' ? 'Booked: a forklift will count it' : task ? 'Busy with another job' : broke ?? 'A forklift checks the slot and fixes the records',
+      icon: 'recount',
+      primary: true,
+      disabled: !!task || !!broke,
+      run: () => runCommand('recountPallet', p.id),
+    });
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Docks
 // ---------------------------------------------------------------------------
@@ -548,7 +586,7 @@ function ownActions(s: GameState, ref: EntityRef): Action[] {
     }
     case 'pallet': {
       const p = s.pallets[ref.id];
-      return p ? palletPickActions(s, p) : [];
+      return p ? [...palletFixActions(s, p), ...palletPickActions(s, p)] : [];
     }
     case 'tractor':
       return tractorActions(s, false).filter((a) => !a.disabled);

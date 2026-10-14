@@ -521,7 +521,8 @@ export interface Shipment {
 // Economy, metrics, events, progression
 // ---------------------------------------------------------------------------
 
-export type LedgerKind = 'revenue' | 'cost' | 'penalty' | 'purchase';
+/** 'fee' is a one-off spend by decision (training, repairs, cancellation and reorder fees): it counts in the day's costs and in the fees as well. */
+export type LedgerKind = 'revenue' | 'cost' | 'fee' | 'penalty' | 'purchase';
 
 export interface LedgerEntry {
   t: number;
@@ -549,6 +550,10 @@ export interface Economy {
   revenueTotal: number;
   costsTotal: number;
   penaltiesTotal: number;
+  /** One-off fees, repairs and training paid today (already part of `costsToday`). */
+  feesToday: number;
+  /** One-off fees, repairs and training since the site opened (already part of `costsTotal`). */
+  feesTotal: number;
   /** Accumulated fractional operating cost not yet booked. */
   costAccumulator: number;
   ledger: LedgerEntry[];

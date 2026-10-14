@@ -302,7 +302,7 @@ export function cancelContract(ctx: SimContext, id: string): { ok: boolean; mess
   const c = s.contracts.active[id];
   if (!c || c.status !== 'active') return { ok: false, message: 'That contract is not running.' };
   const fee = cancelFee(c);
-  spend(ctx, fee, `Cancelled ${c.client}`);
+  spend(ctx, fee, `Cancelled ${c.client}`, 'fee');
   adjustReputation(s, SLA.cancelledRep);
   endContract(ctx, c, 'cancelled');
   return { ok: true, message: `Cancelled ${c.client}: $${fee.toLocaleString('en-US')} fee. Booked trucks still come.` };

@@ -3,7 +3,7 @@
  * decision. Only one decision is open at a time; each has a default that is
  * applied if the player lets the timer run out.
  */
-import type { EventKind, EventOption, GameEvent, GameState, Truck } from '../../types/game';
+import type { EventKind, EventOption, GameEvent, GameState, Pallet, Truck } from '../../types/game';
 import { DOCK_REPAIR, EVENTS, ECONOMY, FORKLIFT_REPAIR, REPUTATION } from '../config/balance';
 import { STANDARD } from '../config/contracts';
 import { createTask, nextEventId } from '../entities/factories';
@@ -336,7 +336,7 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
       const f = d.forkliftId ? s.forklifts[d.forkliftId] : undefined;
       // nothing to pay for once a repair would not bring it back any sooner (a decision held at a background site can outlast the fault)
       if (f && optionId === 'repair' && f.brokenUntil - s.time > FORKLIFT_REPAIR.seconds) {
-        spend(ctx, FORKLIFT_REPAIR.cost, `Repair ${f.id}`);
+        spend(ctx, FORKLIFT_REPAIR.cost, `Repair ${f.id}`, 'fee');
         f.brokenUntil = s.time + FORKLIFT_REPAIR.seconds;
       }
       break;
@@ -344,7 +344,7 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
     case 'trafficDelay': {
       const t = d.truckId ? s.trucks[d.truckId] : undefined;
       if (t && optionId === 'expedite' && !t.spawned) {
-        spend(ctx, 400, `Reroute ${t.id}`);
+        spend(ctx, 400, `Reroute ${t.id}`, 'fee');
         const back = simSecondsFromGameMinutes((t.delayMinutes || 0) / 2);
         t.spawnAt = Math.max(s.time, t.spawnAt - back);
         t.eta -= back;
@@ -356,7 +356,7 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
     case 'dockFault': {
       const dock = d.dockId ? s.docks[d.dockId] : undefined;
       if (dock && optionId === 'repair' && dock.status === 'offline' && !dockRepairing(s, dock)) {
-        spend(ctx, DOCK_REPAIR.cost, `Repair Dock ${dock.number}`);
+        spend(ctx, DOCK_REPAIR.cost, `Repair Dock ${dock.number}`, 'fee');
         dock.offlineUntil = Math.min(dock.offlineUntil, s.time + DOCK_REPAIR.seconds);
       }
       break;
@@ -364,14 +364,10 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
     case 'inventoryMismatch': {
       const p = d.palletId ? s.pallets[d.palletId] : undefined;
       if (!p) break;
-      if (optionId === 'recount') {
-        spend(ctx, ECONOMY.recountCost, `Recount ${p.id}`);
-        if (p.loc.kind === 'slot' && !p.taskId) {
-          createTask(s, 'recount', { kind: 'slot', slotId: p.loc.slotId }, { kind: 'slot', slotId: p.loc.slotId }, { palletId: p.id, priority: 66 });
-        } else p.recordedUnits = p.units;
-      } else if (optionId === 'writeoff') {
+      if (optionId === 'recount') recountPallet(ctx, p);
+      else if (optionId === 'writeoff') {
         const units = p.recordedUnits - p.units;
-        spend(ctx, Math.round(units * product(p.sku).unitValue), `Write-off ${p.sku}`);
+        spend(ctx, Math.round(units * product(p.sku).unitValue), `Write-off ${p.sku}`, 'fee');
         p.recordedUnits = p.units;
         s.metrics.shrinkToday += units;
       }
@@ -392,15 +388,7 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
       break;
     case 'damagedPallet': {
       const p = d.palletId ? s.pallets[d.palletId] : undefined;
-      if (p && optionId === 'repack' && p.damaged) {
-        spend(ctx, ECONOMY.repackCost, `Repack ${p.id}`);
-        p.damaged = false;
-        // already aboard a truck (a decision held at a background site): the claim booked at loading is withdrawn
-        if (p.loc.kind === 'truck') {
-          const sh = s.shipments[s.trucks[p.loc.truckId]?.shipmentId ?? ''];
-          if (sh && sh.damagedShipped > 0) sh.damagedShipped--;
-        }
-      }
+      if (p && optionId === 'repack' && p.damaged) repackPallet(ctx, p);
       break;
     }
     default:
@@ -411,4 +399,30 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
     notify(ctx, 'info', `${ev.title}: ${chosen?.label ?? optionId}`, 'No decision was made in time; the default was applied.', ev.entity, false);
   }
   return true;
+}
+
+/** The open decision about this pallet, if any (an order from its panel answers the card instead of paying twice). */
+export function openPalletEvent(s: GameState, kind: 'damagedPallet' | 'inventoryMismatch', palletId: string): GameEvent | undefined {
+  return s.events.find((e) => !e.resolved && e.kind === kind && e.data.palletId === palletId);
+}
+
+/** Repack a damaged pallet: paid, and it is good as new. */
+export function repackPallet(ctx: SimContext, p: Pallet): void {
+  const { s } = ctx;
+  spend(ctx, ECONOMY.repackCost, `Repack ${p.id}`, 'fee');
+  p.damaged = false;
+  // already aboard a truck (a decision held at a background site): the claim booked at loading is withdrawn
+  if (p.loc.kind === 'truck') {
+    const sh = s.shipments[s.trucks[p.loc.truckId]?.shipmentId ?? ''];
+    if (sh && sh.damagedShipped > 0) sh.damagedShipped--;
+  }
+}
+
+/** Recount a pallet: paid, and a forklift scans it where it stands (one already on the move has its records corrected at once). */
+export function recountPallet(ctx: SimContext, p: Pallet): void {
+  const { s } = ctx;
+  spend(ctx, ECONOMY.recountCost, `Recount ${p.id}`, 'fee');
+  if (p.loc.kind === 'slot' && !p.taskId) {
+    createTask(s, 'recount', { kind: 'slot', slotId: p.loc.slotId }, { kind: 'slot', slotId: p.loc.slotId }, { palletId: p.id, priority: 66 });
+  } else p.recordedUnits = p.units;
 }
