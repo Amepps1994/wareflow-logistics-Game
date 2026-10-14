@@ -116,7 +116,9 @@ jobs:
             release/WareFlow-*-portable.exe
             release/latest.yml
           if-no-files-found: error
-          retention-days: 30
+          # each run's download is over 200 MB, and the repository's Actions storage fills up if they are kept a month;
+          # the release job takes its files from this same run, so a week only limits how long a build can be downloaded
+          retention-days: 7
 
   release:
     name: Publish the release
