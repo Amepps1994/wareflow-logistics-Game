@@ -7,9 +7,9 @@ import { fmtMoney } from '../../utils/format';
 import { desktop } from '../../game/desktop';
 import { activeSaveSlot } from '../../game/save/saveSystem';
 import { SAVE } from '../../game/config/balance';
-import { slotForNewCareer, startCareer } from './startCareer';
+import { backToCareer, slotForNewCareer, startCareer } from './startCareer';
 import { Button, Kbd } from '../ui/primitives';
-import { IconX, IconMouse, IconKeyboard, IconTarget, IconCircleAlert, IconHand } from '../ui/icons';
+import { IconX, IconMouse, IconKeyboard, IconTarget, IconCircleAlert, IconHand, IconTriangleAlert } from '../ui/icons';
 import s from './Overlays.module.css';
 
 const MOUSE: [string, string][] = [
@@ -178,6 +178,8 @@ export function GameOverOverlay() {
   const revenue = useNetwork((n) => Math.round(n.states.reduce((a, st) => a + st.economy.revenueTotal, 0)));
   // every slot holds a career: Start over asks before it replaces this one
   const [confirmReplace, setConfirmReplace] = useState(false);
+  // a practice run has no slot of its own (the active one is the career it came from): it goes back to that career instead
+  const practice = useGameStore((g) => g.practice);
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(ref, over, { initial: 'first' });
   if (!over) return null;
@@ -216,7 +218,11 @@ export function GameOverOverlay() {
           <Button variant="secondary" onClick={mainMenu}>
             Main menu
           </Button>
-          {confirmReplace ? (
+          {practice ? (
+            <Button variant="primary" onClick={backToCareer}>
+              Back to my career
+            </Button>
+          ) : confirmReplace ? (
             <>
               <Button variant="ghost" onClick={() => setConfirmReplace(false)}>
                 Keep it
@@ -232,6 +238,31 @@ export function GameOverOverlay() {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Shown once the player has opened this career in another browser tab: that tab saves it now and this one
+ * has stopped saving and paused (useAutosave). The main menu's Continue takes the career back here.
+ */
+export function OpenElsewhereBanner() {
+  const show = useGameStore((g) => g.openElsewhere);
+  if (!show) return null;
+  return (
+    <div className={s.banner} role="alert" data-open-elsewhere>
+      <IconTriangleAlert size={16} />
+      <span>This career was opened in another tab. Progress here is no longer saved.</span>
+      <Button
+        size="sm"
+        variant="primary"
+        onClick={() => {
+          useUiStore.getState().setOverlay('none');
+          useGameStore.getState().setStarted(false);
+        }}
+      >
+        Main menu
+      </Button>
     </div>
   );
 }

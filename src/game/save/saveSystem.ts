@@ -7,9 +7,11 @@
  * title screen), and a save from before slots existed is slot 1. Loading
  * migrates older versions forward, fills any missing fields from a fresh
  * state, and never overwrites a save it cannot understand: unknown/newer or
- * corrupt saves are copied to a backup key and left untouched. Every storage
- * call is guarded because storage can be unavailable (private windows,
- * sandboxed previews); the game simply runs without persistence then.
+ * corrupt saves are copied to a backup key and left untouched. The tab that
+ * started or loaded a career last owns its slot (claimSlot), so an older tab
+ * left open on it cannot save over it. Every storage call is guarded because
+ * storage can be unavailable (private windows, sandboxed previews); the game
+ * simply runs without persistence then.
  */
 import type { GameState } from '../../types/game';
 import { SAVE } from '../config/balance';
@@ -211,9 +213,46 @@ export function setActiveSaveSlot(slot: number): void {
   if (SAVE_SLOTS.includes(slot)) activeSlot = slot;
 }
 
+/** This page's mark on the slots it claims: new each time the game is opened, in every tab. */
+const PAGE_ID = (() => {
+  const a = new Uint32Array(2);
+  globalThis.crypto?.getRandomValues?.(a);
+  return `${(a[0] || Math.floor(Math.random() * 2 ** 32)).toString(36)}${a[1]!.toString(36)}.${Date.now().toString(36)}`;
+})();
+
+/** Where a slot records the page that last started or loaded its career. */
+export const slotOwnerKey = (slot: number): string => `${slotKey(slot)}.owner`;
+
+/**
+ * Two browser tabs on one career: the tab that started or loaded it last owns
+ * its slot, and an older tab still open on it stops saving instead of writing
+ * its stale world over the newer one (saveGame refuses, useAutosave says so).
+ * The desktop app runs one copy at a time, so its page always owns what it plays.
+ */
+export function claimSlot(slot = activeSlot): void {
+  try {
+    storage()?.setItem(slotOwnerKey(slot), PAGE_ID);
+  } catch {
+    /* unavailable: nothing is saved anyway */
+  }
+}
+
+/** Another tab has claimed `slot` since this one did. A slot nobody claimed (an older save) or an owner that can't be read stops nothing. */
+export function slotTakenElsewhere(slot = activeSlot): boolean {
+  try {
+    // read without storage()'s probe write, which other tabs would hear as a change
+    const owner = globalThis.localStorage?.getItem(slotOwnerKey(slot));
+    return !!owner && owner !== PAGE_ID;
+  } catch {
+    return false;
+  }
+}
+
 export function saveGame(state: GameState, settings: UiSettings, others: GameState[] = [], slot = activeSlot): boolean {
   const ls = storage();
   if (!ls) return false;
+  // the player opened this career in another tab since: that tab's progress is the one to keep
+  if (slotTakenElsewhere(slot)) return false;
   try {
     ls.setItem(slotKey(slot), JSON.stringify(makeSaveFile(state, settings, others)));
     return true;
@@ -655,6 +694,8 @@ export function importSave(text: string, slot: number): SaveCheck {
   } catch {
     return { ok: false, message: 'There is no room left to store that save.' };
   }
+  // a tab still playing the career it replaced must not write it back over the import
+  claimSlot(slot);
   return check;
 }
 

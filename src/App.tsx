@@ -10,7 +10,7 @@ import { LeftStack } from './components/hud/LeftStack';
 import { Toasts } from './components/hud/Toasts';
 import { ContextMenu, CommandPing } from './components/hud/ContextMenu';
 import { TitleScreen } from './components/hud/TitleScreen';
-import { HelpOverlay, GameOverOverlay } from './components/hud/Overlays';
+import { HelpOverlay, GameOverOverlay, OpenElsewhereBanner } from './components/hud/Overlays';
 import { GoalsOverlay } from './components/hud/Goals';
 import { DebugPanel } from './components/hud/DebugPanel';
 import { FpsMeter } from './components/hud/FpsMeter';
@@ -80,6 +80,7 @@ export function App() {
           <HelpOverlay />
           <GoalsOverlay />
           <GameOverOverlay />
+          <OpenElsewhereBanner />
         </div>
       ) : (
         <TitleScreen />

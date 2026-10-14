@@ -1,22 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { useGameStore } from '../../stores/gameStore';
 import { useProfileStore } from '../../stores/profileStore';
 import { useUiStore } from '../../stores/uiStore';
-import {
-  checkSaveText,
-  deleteSave,
-  exportSave,
-  importSave,
-  latestSave,
-  loadGame,
-  saveFileName,
-  saveSlots,
-  setActiveSaveSlot,
-  storageAvailable,
-  withDeviceSettings,
-  type SaveSummary,
-} from '../../game/save/saveSystem';
-import { slotForNewCareer, startCareer } from './startCareer';
+import { checkSaveText, deleteSave, exportSave, importSave, latestSave, saveFileName, saveSlots, storageAvailable, type SaveSummary } from '../../game/save/saveSystem';
+import { resumeCareer, startCareer, startFromTitle } from './startCareer';
 import { SAVE } from '../../game/config/balance';
 import { siteDef } from '../../game/config/sites';
 import { desktop, IN_DESKTOP_APP } from '../../game/desktop';
@@ -28,7 +14,6 @@ import { Button, Kbd, cx } from '../ui/primitives';
 import { IconPlay, IconGraduationCap, IconFastForward, IconTriangleAlert, IconTrash2, IconLogOut, IconArrowDownToLine, IconArrowUpFromLine, IconSparkles, IconCircleCheck } from '../ui/icons';
 import { Logo } from '../ui/TopBar';
 import { Avatar, ProfileEditor } from '../ui/Profile';
-import { audio } from '../../game/audio/audioService';
 import s from './TitleScreen.module.css';
 
 function ago(iso: string): string {
@@ -103,15 +88,13 @@ export function TitleScreen() {
     [],
   );
 
-  // a new game takes the first empty slot; it never overwrites a career without asking
+  // a new game takes the first empty slot; it never overwrites a career without asking. After "Replay the
+  // guided shift", New game is a practice run that takes no slot, so it never asks
   const start = (tutorial: boolean) => {
-    const slot = slotForNewCareer(slots);
-    if (slot !== null) startCareer(tutorial, slot);
-    else {
-      say({});
-      setConfirmDelete(null);
-      setReplacing({ kind: 'new', tutorial });
-    }
+    if (startFromTitle(tutorial, replay, slots)) return;
+    say({});
+    setConfirmDelete(null);
+    setReplacing({ kind: 'new', tutorial });
   };
   // an imported save also takes the first empty slot, or asks which career it replaces
   const store = (text: string, slot: number) => {
@@ -145,21 +128,9 @@ export function TitleScreen() {
     if (text) download(saveFileName(slot, summary), text);
   };
   const resume = (slot: number) => {
-    audio.unlock();
-    const res = loadGame(slot);
-    if (!res) {
-      setError(`The save in slot ${slot} could not be read. It was kept as a backup; load another or start a new game.`);
-      refresh();
-      return;
-    }
-    setActiveSaveSlot(slot);
-    const ui = useUiStore.getState();
-    ui.setTitleHint(null);
-    ui.updateSettings(withDeviceSettings(res.settings, ui.settings));
-    ui.openTab('overview');
-    ui.trackShipment(null);
-    useGameStore.getState().loadNetwork([res.state, ...res.others], res.selectedSite);
-    ui.requestCamera({ kind: 'reset' });
+    if (resumeCareer(slot)) return;
+    setError(`The save in slot ${slot} could not be read. It was kept as a backup; load another or start a new game.`);
+    refresh();
   };
 
   return (
@@ -259,7 +230,11 @@ export function TitleScreen() {
             {replay ? (
               <p className={s.update} role="status" data-title-hint="replay">
                 <IconGraduationCap size={16} />
-                <span>Pick New game to play the guided first shift again{canStore ? '; your career is saved' : ''}.</span>
+                <span>
+                  {canStore
+                    ? 'Pick New game to play the guided first shift again as a practice run: it is not saved, and your career stays as you left it.'
+                    : 'Pick New game to play the guided first shift again.'}
+                </span>
               </p>
             ) : null}
             <div className={s.grid}>

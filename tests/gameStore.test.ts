@@ -32,3 +32,31 @@ test('every new career gets its own seed unless one is given', () => {
   useGameStore.getState().newGame({ tutorial: false, seed: 20481 });
   assert.equal(useGameStore.getState().sim.state.seed, 20481, 'a given seed is kept, so tests and scripts stay deterministic');
 });
+
+test('only a practice run goes unsaved: every other new game and every load clears the flag', () => {
+  const store = () => useGameStore.getState();
+  store().newGame({ tutorial: true, practice: true });
+  assert.equal(store().practice, true);
+  store().newGame({ tutorial: true });
+  assert.equal(store().practice, false, 'a real new game after a practice run saves again');
+  store().newGame({ tutorial: true, practice: true });
+  const st = store().sim.state;
+  store().loadNetwork([st], st.siteId);
+  assert.equal(store().practice, false, 'a loaded career saves again');
+});
+
+test('a career taken over by another tab pauses here, and the next game or load saves again', () => {
+  const store = () => useGameStore.getState();
+  store().newGame({ tutorial: false });
+  store().setSpeed(4);
+  store().markOpenElsewhere();
+  assert.equal(store().openElsewhere, true);
+  assert.equal(store().speed, 0, 'paused');
+  assert.equal(store().resumeSpeed, 4);
+  const st = store().sim.state;
+  store().loadNetwork([st], st.siteId);
+  assert.equal(store().openElsewhere, false);
+  store().markOpenElsewhere();
+  store().newGame({ tutorial: false });
+  assert.equal(store().openElsewhere, false);
+});

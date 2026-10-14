@@ -12,7 +12,6 @@ import { levelBlocker } from '../../game/ui-model/blockers';
 import { carrier } from '../../data/carriers';
 import { product } from '../../data/products';
 import { clockString, fmtMoney, fmtRelative } from '../../utils/format';
-import { saveNetwork } from '../../game/save/saveSystem';
 import { FAST_FORWARD_DECISION_SPEED } from '../../game/simulation/Network';
 import { CREDIT_LIMIT } from '../../game/config/balance';
 import type { GameSpeed } from '../../game/simulation/Simulation';
@@ -20,6 +19,7 @@ import { saveNow } from '../../hooks/useAutosave';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { desktop } from '../../game/desktop';
 import { openLink } from '../hud/actions';
+import { backToCareer } from '../hud/startCareer';
 import { TRUCK_STATUS_LABEL, FORKLIFT_STATUS_LABEL, SHIPMENT_STATUS_LABEL, TRACTOR_STATUS_LABEL } from '../../game/ui-model/describe';
 import { STAFF_STATUS_LABEL } from '../../game/ui-model/staff';
 import { ROLE_LABEL } from '../../game/config/staff';
@@ -46,6 +46,7 @@ import {
   IconGamepad2,
   IconGraduationCap,
   IconLogOut,
+  IconPlay,
   IconCircleAlert,
   IconCircleCheck,
   IconInfo,
@@ -545,6 +546,8 @@ function Profile() {
   const overlay = useUiStore((u) => u.overlay);
   const setOverlay = useUiStore((u) => u.setOverlay);
   const profile = useProfileStore((p) => p.profile);
+  // a practice run ("Replay the guided shift") saves nothing: its menu leads back to the career instead
+  const practice = useGameStore((g) => g.practice);
   const open = overlay === 'profile';
   const [saved, setSaved] = useState('');
   const [editing, setEditing] = useState(false);
@@ -564,14 +567,18 @@ function Profile() {
       desktop?.quit();
       return;
     }
-    // back to the main menu with a note: New game there runs the guided shift again
+    // back to the main menu with a note: New game there runs the guided shift again, as a practice run
     if (to === 'replay') useUiStore.getState().setTitleHint('replay');
     useGameStore.getState().setStarted(false);
   };
   // the title screen (or a closed window) has no way back to the game in memory, so when the save fails
-  // (storage blocked in this window) the player decides; a finished run saves nothing anyway and leaves at once
+  // (storage blocked in this window) the player decides. A finished run, a practice run and a career another
+  // tab plays now save nothing anyway and leave at once
   const saveAndLeave = (to: 'menu' | 'replay' | 'quit') => {
-    if (saveNow() || useGameStore.getState().network.gameOver) leave(to);
+    const ok = saveNow();
+    // read after the save, which may just have found the career taken over by another tab
+    const g = useGameStore.getState();
+    if (ok || g.network.gameOver || g.practice || g.openElsewhere) leave(to);
     else setLeaving(to);
   };
   return (
@@ -626,32 +633,49 @@ function Profile() {
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => setEditing(true)} data-profile-edit>
             <IconIdCard size={16} /> {profile ? 'Edit profile' : 'Create your profile'}
           </button>
-          <button
-            type="button"
-            role="menuitem"
-            className={s.menuItem}
-            onClick={() => {
-              const ok = saveNetwork(useGameStore.getState().network, useUiStore.getState().settings);
-              setSaved(ok ? 'Saved' : 'Storage unavailable');
-              window.setTimeout(() => setSaved(''), 1600);
-            }}
-          >
-            <IconSave size={16} /> Save now {saved ? <em className={s.menuNote}>{saved}</em> : null}
-          </button>
+          {practice ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={s.menuItem}
+              onClick={() => {
+                close();
+                backToCareer();
+              }}
+              data-back-to-career
+            >
+              <IconPlay size={16} /> Back to my career
+            </button>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              className={s.menuItem}
+              onClick={() => {
+                const ok = saveNow();
+                setSaved(ok ? 'Saved' : useGameStore.getState().openElsewhere ? 'Open in another tab' : 'Storage unavailable');
+                window.setTimeout(() => setSaved(''), 1600);
+              }}
+            >
+              <IconSave size={16} /> Save now {saved ? <em className={s.menuNote}>{saved}</em> : null}
+            </button>
+          )}
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => saveAndLeave('menu')}>
             <IconGamepad2 size={16} /> Main menu (saved games, new game)
           </button>
           {desktop ? (
             <button type="button" role="menuitem" className={s.menuItem} onClick={() => saveAndLeave('quit')}>
-              <IconLogOut size={16} /> Save and quit
+              <IconLogOut size={16} /> {practice ? 'Quit' : 'Save and quit'}
             </button>
           ) : null}
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('goals')}>
             <IconTarget size={16} /> Goals
           </button>
-          <button type="button" role="menuitem" className={s.menuItem} onClick={() => saveAndLeave('replay')}>
-            <IconGraduationCap size={16} /> Replay the guided shift
-          </button>
+          {practice ? null : (
+            <button type="button" role="menuitem" className={s.menuItem} onClick={() => saveAndLeave('replay')}>
+              <IconGraduationCap size={16} /> Replay the guided shift
+            </button>
+          )}
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('settings')}>
             <IconSettings size={16} /> Settings
           </button>

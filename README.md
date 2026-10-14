@@ -194,7 +194,10 @@ asks before replacing the bankrupt career's own slot, so its last save stays
 loadable). **Continue** resumes the most recent career, **Saved games** on the
 title screen loads, exports (to a `.json` file) or deletes any of them,
 **Import save** adds an exported one (into an empty slot, or one you choose to
-replace), and the account menu has **Save now** and **Main menu**.
+replace), and the account menu has **Save now** and **Main menu**. **Replay the
+guided shift** in the account menu saves the career and makes the next **New
+game** a practice run: it takes no slot and is never saved, Continue still
+resumes the career, and **Back to my career** in the account menu returns to it.
 
 At midnight a **day report** sums up the day that just closed: revenue, costs,
 penalties and the net result against the day before, shipments and how many
@@ -698,5 +701,9 @@ UI size), which belong to the computer, and the personal ones (sound, volume, am
 reduced motion, edge scrolling), which stay with whoever plays here. An exported file is the save exactly as stored;
 importing checks that this version can load it (and refuses one from a newer
 version) before it takes a slot. If storage is unavailable the game simply runs without saving.
+In a browser, the tab that started or loaded a career last owns its slot
+(`wareflow.save.owner`, `wareflow.save.2.owner` …): a tab left open on the same
+career stops saving, pauses and says so, instead of writing its older game over
+the newer one; **Main menu** and Continue there take the career back.
 The Windows app keeps its own save in `%APPDATA%\WareFlow` (see Windows
 desktop app).

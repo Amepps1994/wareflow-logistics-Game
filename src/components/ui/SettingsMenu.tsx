@@ -22,6 +22,10 @@ export function SettingsMenu() {
   // the operations settings belong to the site on screen: each site keeps its own
   const sim = useSim((st) => ({ site: siteDef(st.siteId).short, autopilot: st.settings.autopilot, policy: st.settings.taskPolicy, charge: st.settings.chargeThreshold, tutorial: st.tutorial.active }));
   const [confirmReset, setConfirmReset] = useState(false);
+  // a practice run saves nothing, and a career opened in another tab is saved there: Reset would delete a career this game is not
+  const practice = useGameStore((g) => g.practice);
+  const openElsewhere = useGameStore((g) => g.openElsewhere);
+  const resetting = confirmReset && !practice && !openElsewhere;
   // probed once per opening, like the title screen: storage does not come and go while the dialog is up
   const canStore = useMemo(() => storageAvailable(), []);
   const win = useDesktopState();
@@ -238,14 +242,18 @@ export function SettingsMenu() {
         <Field
           label="Saved game"
           hint={
-            confirmReset
-              ? `This deletes the career in slot ${activeSaveSlot()}. Sure?`
-              : canStore
-                ? `Saves to slot ${activeSaveSlot()} automatically every 30 seconds.`
-                : 'Not saving: storage is blocked in this window.'
+            practice
+              ? `Practice run: not saved. Your career in slot ${activeSaveSlot()} stays as you left it.`
+              : openElsewhere
+                ? 'Not saving: this career is open in another tab.'
+                : resetting
+                  ? `This deletes the career in slot ${activeSaveSlot()}. Sure?`
+                  : canStore
+                    ? `Saves to slot ${activeSaveSlot()} automatically every 30 seconds.`
+                    : 'Not saving: storage is blocked in this window.'
           }
         >
-          {confirmReset ? (
+          {resetting ? (
             <span className={s.confirm}>
               <Button size="sm" variant="ghost" onClick={() => setConfirmReset(false)}>
                 Keep
@@ -264,7 +272,7 @@ export function SettingsMenu() {
               </Button>
             </span>
           ) : (
-            <Button size="sm" variant="secondary" icon={IconRotateCcw} onClick={() => setConfirmReset(true)}>
+            <Button size="sm" variant="secondary" icon={IconRotateCcw} disabled={practice || openElsewhere} onClick={() => setConfirmReset(true)}>
               Reset
             </Button>
           )}

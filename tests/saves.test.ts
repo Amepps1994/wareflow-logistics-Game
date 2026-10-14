@@ -6,6 +6,7 @@ import {
   DEFAULT_SETTINGS,
   activeSaveSlot,
   checkSaveText,
+  claimSlot,
   deleteSave,
   exportSave,
   importSave,
@@ -18,6 +19,8 @@ import {
   saveSlots,
   saveSummary,
   setActiveSaveSlot,
+  slotOwnerKey,
+  slotTakenElsewhere,
   withDeviceSettings,
 } from '../src/game/save/saveSystem';
 import { SAVE, TICK } from '../src/game/config/balance';
@@ -345,5 +348,59 @@ test('an import that is not a usable save is refused and stores nothing', () => 
       assert.equal(importSave(text, 2).ok, false);
     }
     assert.equal(ls.data.size, 0, 'no slot was written');
+  });
+});
+
+test('two tabs on one career: the tab that started or loaded it last owns the slot, and an older tab can no longer save over it', () => {
+  withStorage((ls) => {
+    const h = harness({ seed: 6 });
+    // a slot nobody has claimed (a save from before owners, or a test) can be written by anyone
+    assert.ok(saveGame(h.s, DEFAULT_SETTINGS, [], 1));
+    assert.equal(slotTakenElsewhere(1), false);
+    claimSlot(1);
+    assert.ok(ls.getItem(slotOwnerKey(1)), 'the claim is stored next to the save');
+    assert.equal(slotTakenElsewhere(1), false, 'this tab owns it');
+    h.s.economy.cash = 111;
+    assert.ok(saveGame(h.s, DEFAULT_SETTINGS, [], 1));
+    // the player presses Continue on the same career in another tab, which claims it and saves its progress
+    ls.setItem(slotOwnerKey(1), 'another-tab');
+    const theirs = ls.getItem(SAVE.key);
+    assert.equal(slotTakenElsewhere(1), true);
+    h.s.economy.cash = 222;
+    assert.equal(saveGame(h.s, DEFAULT_SETTINGS, [], 1), false, 'the older tab is refused');
+    assert.equal(ls.getItem(SAVE.key), theirs, 'the newer tab’s save is untouched');
+    assert.ok(saveGame(h.s, DEFAULT_SETTINGS, [], 2), 'other slots are not affected');
+    // loading the career here again takes it back
+    claimSlot(1);
+    assert.ok(saveGame(h.s, DEFAULT_SETTINGS, [], 1));
+    assert.equal(loadGame(1)!.state.economy.cash, 222);
+    // an import replaces the career in a slot: a tab still playing that career must not write it back over the import
+    ls.setItem(slotOwnerKey(3), 'another-tab');
+    assert.ok(importSave(exportSave(1)!, 3).ok);
+    assert.notEqual(ls.getItem(slotOwnerKey(3)), 'another-tab', 'the import claimed slot 3');
+    assert.equal(slotTakenElsewhere(3), false);
+  });
+});
+
+test('slot claims never stop a save where storage is missing or the claim cannot be read', () => {
+  // a private window or a sandboxed preview: no storage at all
+  const g = globalThis as { localStorage?: Storage };
+  const before = g.localStorage;
+  g.localStorage = undefined;
+  try {
+    claimSlot(1);
+    assert.equal(slotTakenElsewhere(1), false);
+  } finally {
+    g.localStorage = before;
+  }
+  // storage that refuses to read the claim: the save goes ahead as it did before claims existed
+  withStorage((ls) => {
+    ls.getItem = (k: string) => {
+      if (k.endsWith('.owner')) throw new Error('blocked');
+      return ls.data.get(k) ?? null;
+    };
+    assert.equal(slotTakenElsewhere(1), false);
+    assert.ok(saveGame(harness().s, DEFAULT_SETTINGS, [], 1));
+    assert.ok(ls.data.get(SAVE.key));
   });
 });

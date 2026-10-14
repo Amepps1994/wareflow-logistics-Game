@@ -133,3 +133,30 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* "opened in another tab": under the top bar, over the panels, below dialogs */
+.banner {
+  position: absolute;
+  top: calc(var(--topbar-h) + 10px);
+  left: 50%;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--amber-500);
+  border-radius: 14px;
+  background: #fffaf0;
+  box-shadow: var(--shadow-pop);
+  font: 600 var(--fs-body)/1.35 var(--font);
+  color: var(--ink-800);
+  transform: translateX(-50%);
+  animation: fade 0.2s ease both;
+}
+
+.banner > svg {
+  flex: none;
+  color: var(--amber-600);
+}
