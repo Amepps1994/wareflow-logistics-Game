@@ -4,7 +4,7 @@
  * applied if the player lets the timer run out.
  */
 import type { EventKind, EventOption, GameEvent, GameState, Pallet, Truck } from '../../types/game';
-import { DOCK_REPAIR, EVENTS, ECONOMY, FORKLIFT_REPAIR, REPUTATION } from '../config/balance';
+import { DOCK_REPAIR, EVENTS, ECONOMY, EXIT_ALLOWANCE, FORKLIFT_REPAIR, REPUTATION } from '../config/balance';
 import { STANDARD } from '../config/contracts';
 import { createTask, nextEventId } from '../entities/factories';
 import { product } from '../../data/products';
@@ -17,7 +17,7 @@ import { dropLocks, holdingPosition, leaveCharger } from './taskSystem';
 
 const opt = (id: string, label: string, tone: EventOption['tone'], hint: string, cost?: number): EventOption => ({ id, label, tone, hint, ...(cost ? { cost } : {}) });
 
-/** Game minutes a rush order's truck may take to leave after it arrives (the card and the booking use the same figure). */
+/** Game minutes from a rush order's arrival until its truck must be out of the gate (the booking's allowance; the card gives its leave-by, EXIT_ALLOWANCE sooner). */
 const RUSH_MINUTES = Math.round(50 * STANDARD.rushWindow);
 
 /** The shipment's booked arrival follows its truck's, so tracking and the truck panel agree. */
@@ -136,12 +136,14 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
       const sku = pick(s, skus);
       const pallets = Math.min(randInt(s, 2, 4), (inv[sku]!.pallets - inv[sku]!.reserved));
       const minutes = RUSH_MINUTES;
+      // the allowance runs to the exit gate; its truck must pull out of the dock the drive out of the yard sooner
+      const leaveWithin = minutes - gameMinutes(EXIT_ALLOWANCE);
       const client = bookingForSku(s, sku).client;
       const ev = base(
         s,
         kind,
         'Rush order',
-        `${client ? `${client} asks for a priority shipment` : 'Priority shipment requested'}: ${pallets} pallets of ${product(sku).name}. The truck arrives in about 8 min and must leave within ${minutes} min of arriving, for a ${Math.round((ECONOMY.rushMult - 1) * 100)}% premium.`,
+        `${client ? `${client} asks for a priority shipment` : 'Priority shipment requested'}: ${pallets} pallets of ${product(sku).name}. The truck arrives in about 8 min and must leave within ${leaveWithin} min of arriving, for a ${Math.round((ECONOMY.rushMult - 1) * 100)}% premium.`,
         'info',
         [opt('accept', 'Accept', 'primary', 'Premium revenue, tight deadline'), opt('decline', 'Decline', 'neutral', 'Small reputation loss')],
         'decline',

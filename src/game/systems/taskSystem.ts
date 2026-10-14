@@ -16,7 +16,7 @@ import { FLOOR_Y, HEADINGS, INTERIOR, dockX, getLayout, type NavNode, type SiteL
 import { bodiesOverlap, inAnyBox } from './junctions';
 import { findPath, isLockedZone, lanePoints, mainEntry, mouths, nearestNode, pathLength } from '../pathfinding/navGraph';
 import type { SimContext } from '../simulation/context';
-import { findStageSlot, isDockedStatus, slotFree } from '../simulation/helpers';
+import { findStageSlot, isDockedStatus, leaveBy, slotFree } from '../simulation/helpers';
 import { chooseStorageSlot, noteTripStart } from './slottingSystem';
 import { canWork } from './staffSystem';
 import { gameMinutes, isSet } from '../../utils/format';
@@ -56,7 +56,8 @@ export function taskPriority(s: GameState, type: TaskType, truck: Truck | null, 
 /**
  * Priority used for dispatch: the stored priority plus live urgency. Picks for
  * a truck that is already on a dock jump ahead (it is burning dock time);
- * operations software also weighs how close the deadline is.
+ * operations software also weighs how close its deadline is (for an
+ * outbound load, its leave-by time).
  */
 export function effectivePriority(ctx: SimContext, task: Task): number {
   const { s } = ctx;
@@ -70,7 +71,8 @@ export function effectivePriority(ctx: SimContext, task: Task): number {
   const truck = task.truckId ? s.trucks[task.truckId] : undefined;
   if (truck && isDockedStatus(truck) && isSet(truck.dockedAt)) p += Math.min(DOCKED_AGING.max, gameMinutes(s.time - truck.dockedAt) * DOCKED_AGING.perMinute);
   if (ctx.mods.smart && sh) {
-    const left = sh.deadline - s.time;
+    // an outbound load must be done by its leave-by time, a road trip before the customer's deadline
+    const left = leaveBy(sh) - s.time;
     p += Math.max(0, Math.min(25, (600 - left) / 24));
   }
   return p;

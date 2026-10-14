@@ -71,7 +71,8 @@ function TutorialCard() {
   });
   if (!t) return null;
   const copy = STEPS[t.step]!;
-  const body = t.step === 2 && t.dock1Truck ? dock1BusyBody(t.dock1Truck) : copy.body;
+  // once the truck has a dock the step moves on within a second: Dock 1 may be its own by then
+  const body = t.step === 2 && t.dock1Truck && !t.dock ? dock1BusyBody(t.dock1Truck) : copy.body;
   const ui = useUiStore.getState;
   // the card is gone once the tutorial ends, so the command's answer is shown as a toast
   const skip = () => {

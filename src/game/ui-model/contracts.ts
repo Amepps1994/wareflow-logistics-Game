@@ -7,7 +7,7 @@ import { product } from '../../data/products';
 import { OFFERS, SLA, STANDARD, payForReputation, tierDef } from '../config/contracts';
 import { cancelFee, dailyValue, inStarterGrace, inStarterTerm, judgedFrom, meanPallets, missingFor, onTimeShare, workload, type Workload } from '../systems/contractSystem';
 import { clockString, fmtDuration, fmtMoney, gameMinutes } from '../../utils/format';
-import { SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
+import { EXIT_ALLOWANCE, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { Tone } from './describe';
 
 const minutesToSim = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
@@ -56,7 +56,8 @@ function termsLines(t: ContractTerms): { pallets: string; trucks: string; window
   return {
     pallets: `${t.pallets[0]}–${t.pallets[1]} pallets a truck (≈${Math.round(meanPallets(t))})`,
     trucks: trucksText(t.truckKinds),
-    windows: `unload within ${fmtDuration(t.unloadWindow)} · orders leave within ${fmtDuration(t.loadWindow)} · both +${STANDARD.perPallet} min a pallet over ${STANDARD.basePallets}${t.expressShare >= 0.05 ? ` · ${Math.round(t.expressShare * 100)}% express` : ''}`,
+    // an order's window runs to the exit gate: its truck must pull out of the dock the drive out of the yard sooner
+    windows: `unload within ${fmtDuration(t.unloadWindow)} · orders leave within ${fmtDuration(t.loadWindow - gameMinutes(EXIT_ALLOWANCE))} · both +${STANDARD.perPallet} min a pallet over ${STANDARD.basePallets}${t.expressShare >= 0.05 ? ` · ${Math.round(t.expressShare * 100)}% express` : ''}`,
     pay: `$${t.rateIn} in · $${t.rateOut} out per pallet`,
     daily: fmtMoney(dailyValue(t)),
     // the share and the count it asks for over the shipments judged (8 of the last 10)

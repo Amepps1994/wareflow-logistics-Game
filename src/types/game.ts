@@ -1072,7 +1072,10 @@ export interface ContractTerms {
   expressShare: number;
   /** Game minutes from a delivery's booked arrival until it must be unloaded. */
   unloadWindow: number;
-  /** Game minutes from an order's booked pickup until its truck must leave loaded. */
+  /**
+   * Game minutes from an order's booked pickup until its loaded truck must be out of the gate; it must pull out of
+   * the dock EXIT_ALLOWANCE sooner (its leave-by time).
+   */
   loadWindow: number;
   /** Dollars per pallet received and per pallet shipped (express orders pay more). */
   rateIn: number;

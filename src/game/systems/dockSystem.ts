@@ -381,7 +381,8 @@ export function yardAutopilot(ctx: SimContext): void {
     if (t.priority) u += 1000;
     if (sh?.priority === 'rush') u += 500;
     if (sh?.priority === 'express') u += 120;
-    if (sh) u += clamp(400 - (sh.deadline - s.time), 0, 400) * 0.4;
+    // how close the time its panel counts down to is (an outbound load's leave-by, not delivery at the customer)
+    if (sh) u += clamp(400 - (leaveBy(sh) - s.time), 0, 400) * 0.4;
     return u;
   };
   candidates.sort((a, b) => (mods.smart ? urgency(b) - urgency(a) : 0) || waitStart(a) - waitStart(b));

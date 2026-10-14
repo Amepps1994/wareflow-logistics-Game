@@ -4,6 +4,7 @@ import { harness, quiet } from './harness';
 import { EVENTS } from '../src/game/config/balance';
 import { simSecondsFromGameMinutes } from '../src/utils/format';
 import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_TRUCK, tutorialSystem } from '../src/game/systems/progressionSystem';
+import { shipmentStatusText } from '../src/game/ui-model/describe';
 
 const SKIP_MESSAGE = 'Tutorial skipped. Yard autopilot is on.';
 
@@ -144,6 +145,47 @@ test('a slow guided shift books no client trucks; once it is done, the clients\u
   }
   const arrived = () => booked.some((sh) => !!sh.truckId && !!h.s.trucks[sh.truckId]?.checkedIn);
   assert.ok(h.run(simSecondsFromGameMinutes(8), arrived), 'the first client truck is at the gate within a few minutes of the end');
+});
+
+for (const pace of [15, 60]) {
+  test(`a player who takes ${pace} s at each step of the guided shift still sends its express order out on time`, () => {
+    const h = harness({ tutorial: true });
+    const sh = h.s.shipments['SHP-78450']!;
+    let delayed = '';
+    const watch = () => {
+      if (!delayed && shipmentStatusText(sh, h.s) === 'Delayed') delayed = `Delayed at ${Math.round(h.s.time)} s`;
+      return false;
+    };
+    const react = () => h.run(pace, watch);
+    react();
+    h.cmd.tutorialAdvance(1);
+    react();
+    h.cmd.tutorialAdvance(2);
+    assert.ok(h.run(120, () => !!h.s.trucks[TUTORIAL_TRUCK]?.checkedIn), 'the tutorial truck reached the gate');
+    react();
+    assert.ok(h.cmd.assignDock(TUTORIAL_TRUCK, 'D2').ok);
+    assert.ok(h.run(1800, () => watch() || h.s.tutorial.step === 4), 'the inbound load was put away');
+    // the wait the shift imposed is not booked as a missed dock assignment
+    assert.equal(sh.delays?.assign ?? 0, 0);
+    react();
+    assert.ok(h.cmd.assignDock(TUTORIAL_OUTBOUND_TRUCK, 'D3').ok);
+    assert.ok(h.run(3600, () => watch() || sh.status === 'delivered'), 'the express order was delivered');
+    assert.equal(delayed, '', 'never shown Delayed during the shift');
+    assert.equal(sh.late, false, 'delivered on time');
+    assert.equal(sh.penaltyCharged, 0);
+  });
+}
+
+test('the guided shift holds its express order only while the player is kept on the delivery: after that it runs late', () => {
+  const h = harness({ tutorial: true });
+  const sh = h.s.shipments['SHP-78450']!;
+  h.cmd.tutorialAdvance(2);
+  assert.ok(h.run(120, () => !!h.s.trucks[TUTORIAL_TRUCK]?.checkedIn), 'the tutorial truck reached the gate');
+  assert.ok(h.cmd.assignDock(TUTORIAL_TRUCK, 'D2').ok);
+  assert.ok(h.run(1800, () => h.s.tutorial.step === 4), 'the inbound load was put away');
+  const deadline = sh.deadline;
+  assert.ok(h.run(3600, () => shipmentStatusText(sh, h.s) === 'Delayed'), 'left in the yard, it turns Delayed');
+  assert.equal(sh.deadline, deadline, 'the deadline stopped moving once the order was the player\u2019s to send');
 });
 
 test('skipping the guided shift starts the clients\u2019 flows from that moment instead of in a burst', () => {

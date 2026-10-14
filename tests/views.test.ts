@@ -11,7 +11,7 @@ import { crewed } from '../src/game/systems/staffSystem';
 import { isDockedStatus, leaveBy } from '../src/game/simulation/helpers';
 import { scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
 import { truckAtRest } from '../src/game/systems/truckSystem';
-import { CREDIT_LIMIT, DOCK_REPAIR, ECONOMY, EXIT_ALLOWANCE, SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
+import { COLLECTION, CREDIT_LIMIT, DOCK_REPAIR, ECONOMY, EXIT_ALLOWANCE, SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
 import { makeContext } from '../src/game/simulation/context';
 import { resolveEvent, triggerEvent } from '../src/game/systems/eventSystem';
 import { clockString, fmtDuration, gameMinutes } from '../src/utils/format';
@@ -342,15 +342,44 @@ test("an outbound order counts down to when its truck must leave, and shows Dela
   assert.equal(view.late, true);
   assert.equal(kpis(h.s).late, 1);
   assert.ok(flagged(), 'under Needs attention');
-  // its truck pulling out now still gets there in time, so it counts down to the delivery instead
-  h.s.trucks[sh.truckId!]!.status = 'leaving';
+  // its truck pulling out now, after its leave-by, is allowed no more time to reach the road than that gave it: still Delayed
+  const truck = h.s.trucks[sh.truckId!]!;
+  truck.status = 'leaving';
+  truck.statusSince = h.s.time;
+  clock = shipmentClock(h.s, sh);
+  assert.deepEqual([clock.label, clock.text, clock.due, clock.late], ['Due at customer', `${clockString(sh.deadline)} · 1 min late`, '', true]);
+  view = trackingView(h.s, sh);
+  assert.equal(view.status, 'Delayed');
+  // the tracking card says what it now counts down to, and no longer names the dock it left
+  assert.equal(view.detail, `due ${clockString(sh.deadline)} · 1 min late`);
+  // one that pulled out a minute before its leave-by counts down to the delivery instead
+  sh.deadline += 2 * min;
   clock = shipmentClock(h.s, sh);
   assert.deepEqual([clock.label, clock.due, clock.late], ['Due at customer', '', false]);
   assert.notEqual(trackingView(h.s, sh).status, 'Delayed');
+  // and only turns Delayed once its drive out runs past the allowance
+  h.s.time += EXIT_ALLOWANCE + 2 * min;
+  assert.equal(shipmentClock(h.s, sh).late, true);
+  h.s.time -= EXIT_ALLOWANCE + 2 * min;
   // on the road to a delivery after the deadline: late at once, by as much as it will miss it
   sh.status = 'inTransit';
   sh.deliverAt = sh.deadline + 4 * min;
   clock = shipmentClock(h.s, sh);
   assert.deepEqual([clock.label, clock.text, clock.late], ['Due at customer', `${clockString(sh.deadline)} · 4 min late`, true]);
   assert.equal(trackingView(h.s, sh).status, 'Delayed');
+});
+
+test('a collection has no deadline: its clock row is never amber or red, open or done, and its tracking card says so', () => {
+  const h = harness();
+  quiet(h.s);
+  const id = scheduleOutbound(h.ctx(), { sku: 'BX-M', pallets: 2, etaMinutes: 1, collection: true, allowanceMinutes: COLLECTION.windowMinutes })!;
+  const sh = h.s.shipments[id]!;
+  const none = { label: 'Deadline', countdown: '', text: 'None: a collection', left: Infinity, late: false, due: '' };
+  assert.deepEqual(shipmentClock(h.s, sh), none);
+  assert.ok(trackingView(h.s, sh).detail.endsWith('no deadline'), trackingView(h.s, sh).detail);
+  // long past its window, still no deadline to show
+  h.s.time = sh.deadline + 60;
+  assert.deepEqual(shipmentClock(h.s, sh), none);
+  sh.status = 'delivered';
+  assert.deepEqual(shipmentClock(h.s, sh), none, 'a delivered collection shows no time it was due');
 });

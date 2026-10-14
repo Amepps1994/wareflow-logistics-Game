@@ -19,6 +19,7 @@ import { product } from '../../data/products';
 import { carrier } from '../../data/carriers';
 import { BUILDING, FLOOR_Y, INTERIOR, LANES, STALL_XS, STALL_Z, dockX, type SiteLayout } from '../layout/siteLayout';
 import { leaveBy, palletWorldPos, truckCenter } from '../simulation/helpers';
+import { EXIT_ALLOWANCE } from '../config/balance';
 import { truckProgress } from '../systems/truckSystem';
 import { clockString, fmtDuration, fmtRelative, gameMinutes } from '../../utils/format';
 
@@ -180,11 +181,22 @@ export const SHIPMENT_STATUS_LABEL: Record<ShipmentStatus, string> = {
 };
 
 /** An outbound load whose truck has pulled out of its dock (or left the site): only the road trip is left. */
-function onItsWay(s: GameState, sh: Shipment): boolean {
+export function onItsWay(s: GameState, sh: Shipment): boolean {
   if (sh.type !== 'outbound') return false;
   if (sh.status === 'inTransit') return true;
   const t = sh.truckId ? s.trucks[sh.truckId] : undefined;
   return t?.status === 'leaving';
+}
+
+/**
+ * When an outbound load whose truck is driving out of the yard will reach the customer. It is allowed the same
+ * time to reach the road (EXIT_ALLOWANCE from pulling out) as its leave-by time allows, so a truck that pulled out
+ * after that time stays Delayed instead of briefly reading on time until the drive out runs past the allowance.
+ */
+function leavingArrival(s: GameState, sh: Shipment): number {
+  const t = sh.truckId ? s.trucks[sh.truckId] : undefined;
+  const out = t?.status === 'leaving' ? t.statusSince : s.time;
+  return Math.max(s.time, out + EXIT_ALLOWANCE) + sh.transitTime;
 }
 
 /**
@@ -196,7 +208,7 @@ export function runningLate(s: GameState, sh: Shipment): boolean {
   if (sh.status === 'delivered' || sh.status === 'cancelled' || sh.collection) return false;
   if (sh.type === 'inbound') return s.time > sh.deadline;
   if (sh.status === 'inTransit') return sh.deliverAt > sh.deadline;
-  if (onItsWay(s, sh)) return s.time + sh.transitTime > sh.deadline;
+  if (onItsWay(s, sh)) return leavingArrival(s, sh) > sh.deadline;
   return s.time > leaveBy(sh);
 }
 
@@ -222,7 +234,7 @@ export interface ShipmentClock {
   countdown: string;
   /** The time and the countdown: "09:31 · 39 min left". */
   text: string;
-  /** Game minutes left before that time (negative once past). */
+  /** Game minutes left before that time (negative once past; Infinity for a collection, which has none). */
   left: number;
   late: boolean;
   /** An outbound load still at the site: its delivery deadline and the drive there, for a second line ('' otherwise). */
@@ -236,7 +248,7 @@ export interface ShipmentClock {
 export function shipmentClock(s: GameState, sh: Shipment): ShipmentClock {
   const outbound = sh.type === 'outbound';
   const done = sh.status === 'delivered' || sh.status === 'cancelled';
-  if (sh.collection && !done) return { label: 'Deadline', countdown: '', text: 'None: a collection', left: 0, late: false, due: '' };
+  if (sh.collection) return { label: 'Deadline', countdown: '', text: 'None: a collection', left: Infinity, late: false, due: '' };
   const atSite = outbound && !done && !onItsWay(s, sh);
   const until = atSite ? leaveBy(sh) : sh.deadline;
   const label = atSite ? 'Leave by' : outbound ? 'Due at customer' : 'Deadline';
@@ -244,7 +256,7 @@ export function shipmentClock(s: GameState, sh: Shipment): ShipmentClock {
   const left = Math.round(gameMinutes(until - s.time));
   const late = runningLate(s, sh);
   // on its way: how late it will reach the customer (fixed once on the road), not how long ago the deadline was
-  const arrives = outbound && !atSite ? (sh.status === 'inTransit' ? Math.max(sh.deliverAt, s.time) : s.time + sh.transitTime) : s.time;
+  const arrives = outbound && !atSite ? (sh.status === 'inTransit' ? Math.max(sh.deliverAt, s.time) : leavingArrival(s, sh)) : s.time;
   const countdown = done ? (sh.late ? 'was late' : '') : late ? `${fmtDuration(Math.max(1, gameMinutes(arrives - until)))} late` : `${fmtDuration(left)} left`;
   return { label, countdown, text: [clockString(until), countdown].filter(Boolean).join(' · '), left, late, due };
 }

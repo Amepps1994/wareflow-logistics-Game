@@ -24,6 +24,7 @@ import {
   TRUCK_STATUS_TONE,
   dockActivity,
   forkliftActivity,
+  onItsWay,
   runningLate,
   shipmentClock,
   shipmentStatusText,
@@ -467,10 +468,13 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
   else if (sh.status === 'cancelled') detail = 'Cancelled';
   else {
     const clock = shipmentClock(s, sh);
+    const away = onItsWay(s, sh);
     const where = sh.dockId ?? sh.plannedDock;
-    const dockText = truck?.assignedDock ? `Dock ${truck.assignedDock.slice(1)}` : where ? `Dock ${where.slice(1)}` : '';
-    // an outbound load at the site counts down to when it must leave, not to delivery at the customer
-    detail = [dockText, clock.due ? `leave by ${clock.text}` : clock.countdown].filter(Boolean).join(' · ');
+    const dockText = away ? '' : truck?.assignedDock ? `Dock ${truck.assignedDock.slice(1)}` : where ? `Dock ${where.slice(1)}` : '';
+    // an outbound load at the site counts down to when it must leave, not to delivery at the customer; once on its
+    // way, to delivery, labelled so the countdown does not seem to jump at pull-out. A collection has no deadline.
+    const when = sh.collection ? 'no deadline' : clock.due ? `leave by ${clock.text}` : away ? `due ${clock.text}` : clock.countdown;
+    detail = [dockText, when].filter(Boolean).join(' · ');
   }
   return {
     id: sh.id,

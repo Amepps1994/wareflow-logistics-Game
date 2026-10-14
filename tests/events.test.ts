@@ -4,7 +4,7 @@ import { harness, quiet } from './harness';
 import { triggerEvent } from '../src/game/systems/eventSystem';
 import { scheduleInbound } from '../src/game/systems/scheduleSystem';
 import { createTask } from '../src/game/entities/factories';
-import { isDockedStatus } from '../src/game/simulation/helpers';
+import { isDockedStatus, leaveBy } from '../src/game/simulation/helpers';
 import { CREDIT_LIMIT, ECONOMY, EVENTS, SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
 
 test('forklift breakdown: repairing costs money and returns it to service', () => {
@@ -88,9 +88,9 @@ test('accepting a rush order books a rush shipment', () => {
   const rush = Object.values(h.s.shipments).filter((sh) => sh.priority === 'rush');
   assert.equal(rush.length, 1);
   assert.ok(rush[0]!.revenue > 0);
-  // the card promises the window the booking really gets
+  // the card promises the window the booking really gets: until its leave-by time, when it turns Delayed
   const minutes = Number(ev.message.match(/leave within (\d+) min/)![1]);
-  assert.equal((rush[0]!.deadline - rush[0]!.eta - rush[0]!.transitTime) / SIM_SECONDS_PER_GAME_MINUTE, minutes);
+  assert.equal((leaveBy(rush[0]!) - rush[0]!.eta) / SIM_SECONDS_PER_GAME_MINUTE, minutes);
 });
 
 test('traffic delays and early arrivals move the shipment’s ETA with the truck’s', () => {

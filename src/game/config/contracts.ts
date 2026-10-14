@@ -67,7 +67,7 @@ export function tierDef(tier: number): TierDef {
 export const STANDARD = {
   /** Game minutes to unload a delivery after its booked arrival. */
   unloadWindow: 75,
-  /** Game minutes for an order's truck to leave loaded after its booked pickup. */
+  /** Game minutes for an order's loaded truck to be out of the gate after its booked pickup (it leaves the dock EXIT_ALLOWANCE sooner). */
   loadWindow: 42,
   /**
    * Windows grow with the load: this many game minutes more for each pallet

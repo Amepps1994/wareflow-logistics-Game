@@ -63,7 +63,7 @@ export function TruckPanel({ id }: { id: string }) {
       condition: Math.round(t.condition),
       plannedDock: t.direction === 'outbound' && sh?.plannedDock && !t.assignedDock ? sh.plannedDock.slice(1) : '',
       stagedReady: t.direction === 'outbound' && sh ? sh.picked >= sh.totalPallets - sh.short : false,
-      tutorialAssign: st.tutorial.active && st.tutorial.step === 2 && t.id === TUTORIAL_TRUCK,
+      tutorialAssign: st.tutorial.active && st.tutorial.step === 2 && t.id === TUTORIAL_TRUCK && !t.assignedDock,
       dock1Truck: st.docks.D1?.truckId ?? null,
       canDock: canTakeDock(t),
       assignedDock: t.assignedDock,
