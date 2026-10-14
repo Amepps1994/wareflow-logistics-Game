@@ -85,9 +85,9 @@ export class Network {
     }
     this.activeId = isSiteId(activeId) && this.sites.has(activeId) ? activeId : (this.order()[0] ?? 'southfield');
     this.creditAlerted = creditBand(this.active.state.economy.cash);
-    // one progress record for the company: the most advanced of the saved copies
+    // one progress record for the company: the most advanced of the saved copies, marked if any copy is
     const best = states.reduce((a, b) => (b.progress.xp > a.progress.xp ? b : a));
-    this.progress = { ...best.progress, level: Math.max(...states.map((x) => x.progress.level)) };
+    this.progress = { ...best.progress, level: Math.max(...states.map((x) => x.progress.level)), devToolsUsed: states.some((x) => x.progress.devToolsUsed) };
     for (const st of states) st.progress = this.progress;
     // a career from before goals: what it has already done counts, without a burst of rewards
     if (!Array.isArray(this.progress.goals)) {

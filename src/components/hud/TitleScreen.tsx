@@ -267,7 +267,10 @@ export function TitleScreen() {
                           <strong>
                             Day {summary.day} · {clockString(summary.clock)} · {where(summary)}
                           </strong>
-                          <span>{newer ? 'Saved by a newer version of WareFlow' : `Level ${summary.level} · ${fmtMoney(summary.cash)} · saved ${ago(summary.savedAt)}`}</span>
+                          <span>
+                            {newer ? 'Saved by a newer version of WareFlow' : `Level ${summary.level} · ${fmtMoney(summary.cash)} · saved ${ago(summary.savedAt)}`}
+                            {summary.devToolsUsed ? ' · Developer tools used' : ''}
+                          </span>
                         </>
                       ) : taken ? (
                         <>

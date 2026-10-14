@@ -5,6 +5,7 @@ import { useSim } from '../../hooks/useSim';
 import { useDesktopState } from '../../hooks/useDesktopState';
 import { activeSaveSlot, deleteSave, storageAvailable, type GraphicsQuality, type UiScale, type UiSettings } from '../../game/save/saveSystem';
 import { desktop } from '../../game/desktop';
+import { DEV_TOOLS } from '../../game/devTools';
 import { describeUpdate } from '../../game/ui-model/update';
 import { runUpdateAction, useUpdate } from '../../hooks/useUpdate';
 import { APP_VERSION } from '../../game/version';
@@ -229,16 +230,18 @@ export function SettingsMenu() {
             ) : null}
           </Field>
         ) : null}
-        <Field label="Developer tools" hint="Shows the debug panel (also toggled with the ` key).">
-          <Toggle
-            label="Developer tools"
-            checked={settings.devTools}
-            onChange={(devTools) => {
-              update({ devTools });
-              if (devTools !== useUiStore.getState().debugOpen) useUiStore.getState().toggleDebug();
-            }}
-          />
-        </Field>
+        {DEV_TOOLS ? (
+          <Field label="Developer tools" hint="Shows the debug panel (also toggled with the ` key). A career its commands have changed says so on its saved game.">
+            <Toggle
+              label="Developer tools"
+              checked={settings.devTools}
+              onChange={(devTools) => {
+                update({ devTools });
+                if (devTools !== useUiStore.getState().debugOpen) useUiStore.getState().toggleDebug();
+              }}
+            />
+          </Field>
+        ) : null}
         <Field
           label="Saved game"
           hint={

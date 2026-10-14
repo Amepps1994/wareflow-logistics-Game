@@ -1,0 +1,20 @@
+# Steam build: `npm run desktop:steam` writes the game as a plain folder,
+# release-steam/win-unpacked/, which is what a Steam depot is made from.
+# Everything else comes from electron-builder.yml. Steam installs and updates
+# this copy itself, so it has no installer and no app-update.yml (only an
+# installer target writes one, and publish is off), and wareflowChannel in the
+# packaged package.json keeps the GitHub updater in desktop/main.mjs off: it
+# would otherwise install a second, non-Steam copy whenever GitHub has a newer
+# release.
+extends: ./electron-builder.yml
+directories:
+  output: release-steam
+extraMetadata:
+  wareflowChannel: steam
+publish: null
+win:
+  # a single target, not a list: a list would be added to the installer and
+  # portable targets of electron-builder.yml rather than replace them
+  target:
+    target: dir
+    arch: x64

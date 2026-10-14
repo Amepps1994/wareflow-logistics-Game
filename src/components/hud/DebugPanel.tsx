@@ -8,7 +8,10 @@ import { Button, Segmented } from '../ui/primitives';
 import { IconBug, IconX } from '../ui/icons';
 import s from './DebugPanel.module.css';
 
-/** Developer panel (dev builds, or Settings → Developer tools). Toggle with the ` key. */
+/**
+ * Developer panel (dev builds, or Settings → Developer tools in a build started with them: see game/devTools.ts).
+ * Toggle with the ` key. Its commands mark the career (commands/debug.ts).
+ */
 export function DebugPanel() {
   const open = useUiStore((u) => u.debugOpen);
   const speed = useGameStore((g) => g.speed);

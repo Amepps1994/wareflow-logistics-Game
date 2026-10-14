@@ -10,6 +10,11 @@
  * version. The installer replaces the game's files and nothing else, so the
  * saves in %APPDATA%\WareFlow carry over. The portable .exe can't replace
  * itself: it only says a newer version is out and links to its release page.
+ * Whether a download installs on quit is settled as the game quits, from the
+ * player's update switches as they are then (setUpdatePrefs), so turning them
+ * off after a download has started still keeps the new version out. A failed
+ * download can be tried again, and a check that failed (offline at launch) is
+ * made again the next time the title screen or Settings asks.
  *
  * What electron-updater did is written to update.log next to the save (afresh
  * each launch), so an update that never arrives can be looked into.
@@ -27,7 +32,7 @@ const RELEASES = 'https://github.com/Amepps1994/wareflow-releases/releases';
 /**
  * A newer release and how far this copy has got with it (src/game/desktop.ts
  * describes it for the page).
- * @typedef {{ version: string, url: string, state: 'available' | 'downloading' | 'ready' | 'failed', percent: number, canInstall: boolean }} UpdateStatus
+ * @typedef {{ version: string, url: string, state: 'available' | 'downloading' | 'ready' | 'failed', percent: number, canInstall: boolean, installsOnQuit: boolean }} UpdateStatus
  */
 
 /** @type {InstanceType<typeof NsisUpdater> | null} */
@@ -38,11 +43,18 @@ let status = null;
 let checked = null;
 let canInstall = false;
 let restarting = false;
+/** The page's Check for updates and Automatic updates switches; until it says otherwise, both on (the defaults). */
+let prefs = { check: true, auto: true };
+/** The player pressed Update (or Try again) for this download, so it installs on quit even with Automatic updates off. */
+let consented = false;
 /** @type {(status: UpdateStatus | null) => void} */
 let onChange = () => undefined;
 
+/** Whether a downloaded update installs as the game quits, as things stand. */
+const installsOnQuit = () => canInstall && prefs.check && (prefs.auto || consented);
+
 function set(next) {
-  status = next;
+  status = next && { ...next, installsOnQuit: installsOnQuit() };
   onChange(status);
 }
 
@@ -97,17 +109,34 @@ export function setUpUpdates(options) {
     }
     if (status?.state === 'downloading' && percent !== status.percent) set({ ...status, percent });
   });
-  // the save the page made on its way out is on disk before the installer starts replacing files
+  // decided here, as the game quits (before electron-updater's own quit handler reads the flag), not when
+  // the switches change: electron-updater only adds that handler if the flag is on when a download
+  // finishes, so turning it off and on again in between would lose the install
   app.on('will-quit', () => {
+    if (updater) updater.autoInstallOnAppQuit = installsOnQuit();
+    // the save the page made on its way out is on disk before the installer starts replacing files
     if (status?.state === 'ready') session.defaultSession.flushStorageData();
   });
+}
+
+/**
+ * The page's update switches (Settings → Advanced), sent whenever they change.
+ * Off after a download has started, it finishes but does not install on quit
+ * (Restart now still installs it), unless the player pressed Update for it.
+ * @param {{ check?: unknown, auto?: unknown }} next
+ */
+export function setUpdatePrefs(next) {
+  prefs = { check: next?.check !== false, auto: next?.auto !== false };
+  // the notice says whether it installs on quit
+  if (status && status.installsOnQuit !== installsOnQuit()) set(status);
 }
 
 /** Whether this copy can download and install a new version itself (the installed app, not the portable .exe). */
 export const canInstallUpdates = () => !!updater && canInstall;
 
+/** Start (or, after a failed one, retry) the download. */
 function download() {
-  if (!updater || status?.state !== 'available' || !status.canInstall) return;
+  if (!updater || !status?.canInstall || (status.state !== 'available' && status.state !== 'failed')) return;
   set({ ...status, state: 'downloading', percent: 0 });
   updater.downloadUpdate().then(
     () => set({ ...status, state: 'ready', percent: 100 }),
@@ -117,8 +146,10 @@ function download() {
 
 /**
  * The newer release, if there is one. The first call asks GitHub; offline, with
- * no release yet or on any error the answer is null (update.log says why).
- * With `auto` the installed copy starts downloading what was found.
+ * no release yet or on any error the answer is null (update.log says why), and
+ * after an error the next call asks again. With `auto` the installed copy
+ * starts downloading what was found (a failed download waits for Try again,
+ * rather than starting over each time the page asks).
  * @param {boolean} auto
  */
 export async function checkForUpdate(auto) {
@@ -129,18 +160,22 @@ export async function checkForUpdate(auto) {
       const version = result.updateInfo.version;
       set({ version, url: `${RELEASES}/tag/v${version}`, state: 'available', percent: 0, canInstall });
     },
-    () => undefined,
+    () => {
+      checked = null;
+    },
   );
   await checked;
-  if (auto) download();
+  if (auto && status?.state === 'available') download();
   return status;
 }
 
-/** Update: download the newer version. Restart now: install the downloaded one and start it. */
+/** Update or Try again: download the newer version. Restart now: install the downloaded one and start it. */
 export function installUpdate() {
-  if (status?.state === 'available') download();
-  // once only: a second quitAndInstall would make electron-updater start another installer as the game quits
-  else if (status?.state === 'ready' && updater && !restarting) {
+  if (status?.state === 'available' || status?.state === 'failed') {
+    consented = true;
+    download();
+  } else if (status?.state === 'ready' && updater && !restarting) {
+    // once only: a second quitAndInstall would make electron-updater start another installer as the game quits
     restarting = true;
     session.defaultSession.flushStorageData();
     updater.quitAndInstall(true, true);

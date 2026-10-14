@@ -21,6 +21,7 @@ import { useUiStore } from '../stores/uiStore';
 import { getRenderer } from '../game/render/WorldRenderer';
 import { goToSite, jumpToIssue, pingTop } from '../components/hud/actions';
 import { siteDef } from '../game/config/sites';
+import { DEV_TOOLS } from '../game/devTools';
 
 const PAN_SPEED = 46; // world units per second at zoom 1
 const EDGE = 10; // px
@@ -212,7 +213,7 @@ export function installKeyboardShortcuts(): () => void {
         ui.setOverlay(ui.overlay === 'help' ? 'none' : 'help');
         return;
       case '`':
-        if (import.meta.env.DEV || ui.settings.devTools) ui.toggleDebug();
+        if (DEV_TOOLS && (import.meta.env.DEV || ui.settings.devTools)) ui.toggleDebug();
         return;
       default:
     }

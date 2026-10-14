@@ -1,5 +1,8 @@
-/** Debug tools (the debug panel and scripted tests): spawn work, add cash, finish tasks, level up. */
-import type { Forklift } from '../../../types/game';
+/**
+ * Debug tools (the debug panel and scripted tests): spawn work, add cash, finish tasks, level up.
+ * Each one that does something marks the career (Progress.devToolsUsed) for good.
+ */
+import type { Forklift, GameState } from '../../../types/game';
 import { LEVELS } from '../../config/levels';
 import type { SimContext } from '../context';
 import { findStorageSlot } from '../helpers';
@@ -124,5 +127,18 @@ export function debugCommands({ S, ctx }: CommandEnv) {
     finishTask(c, f);
   }
 
-  return debug;
+  return marking(debug, S);
+}
+
+/** The same commands, each marking the career once it has done something (one that failed changed nothing). */
+function marking<T extends Record<string, (...args: never[]) => CommandResult>>(commands: T, S: () => GameState): T {
+  const out: Record<string, unknown> = {};
+  for (const [name, command] of Object.entries(commands)) {
+    out[name] = (...args: never[]) => {
+      const r = command(...args);
+      if (r.ok) S().progress.devToolsUsed = true;
+      return r;
+    };
+  }
+  return out as T;
 }

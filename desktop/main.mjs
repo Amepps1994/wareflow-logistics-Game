@@ -14,8 +14,11 @@
  * game's Settings and menus do the same, and quit. Exported saves go through
  * a Save dialog that starts in Documents, and the page hears how that went.
  * Once per launch the game asks GitHub for the newest release; the installed
- * copy downloads it and installs it when the game quits (updates.mjs). If the
- * page's process dies or stops answering, a message offers a reload or quit.
+ * copy downloads it and installs it when the game quits (updates.mjs). The
+ * Steam build (electron-builder.steam.yml) leaves that to Steam. If the page's
+ * process dies or stops answering, a message offers a reload or quit.
+ * Started with --dev-tools, the page offers its developer tools (the debug
+ * panel), which a shipped game otherwise hides.
  *
  * WAREFLOW_SMOKE_TEST=<folder> runs a self-check instead of a normal session:
  * it keeps its data in that folder, writes `result.json` there once the game
@@ -28,7 +31,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, screen, shell
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { canInstallUpdates, checkForUpdate, installUpdate, setUpUpdates } from './updates.mjs';
+import { canInstallUpdates, checkForUpdate, installUpdate, setUpdatePrefs, setUpUpdates } from './updates.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, '..', 'dist');
@@ -42,6 +45,29 @@ const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25];
 const UPDATE_FEED = !app.isPackaged || SMOKE_DIR ? process.env.WAREFLOW_UPDATE_FEED || null : null;
 // the portable .exe runs from a temporary folder each time, so it has nothing to update in place
 const PORTABLE = !!process.env.PORTABLE_EXECUTABLE_FILE;
+// the debug panel (add cash, level up, finish tasks) only when asked for (src/game/devTools.ts)
+const DEV_TOOLS = process.argv.includes('--dev-tools');
+
+/**
+ * Where this copy came from: 'steam' for the Steam build, whose packaged
+ * package.json says so (electron-builder.steam.yml), or a copy the Steam client
+ * started (it sets SteamAppId); otherwise 'github', the download from the
+ * releases page.
+ */
+function distributionChannel() {
+  try {
+    if (JSON.parse(readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).wareflowChannel === 'steam') return 'steam';
+  } catch {
+    /* no package.json to read: not the Steam build */
+  }
+  const steamApp = process.env.SteamAppId;
+  return steamApp && steamApp !== '0' ? 'steam' : 'github';
+}
+const CHANNEL = distributionChannel();
+// Steam updates its own copy: the GitHub updater would install a second copy beside it whenever GitHub is ahead.
+// Otherwise updates run from source (asking a stand-in feed, if any) and in a packaged copy that carries
+// electron-builder's app-update.yml, which only the installer build writes
+const UPDATES = CHANNEL !== 'steam' && (!!UPDATE_FEED || !app.isPackaged || existsSync(path.join(process.resourcesPath, 'app-update.yml')));
 
 // Only the game's own files; inline styles for React's style props, data: for small inlined assets.
 const CSP = [
@@ -386,7 +412,7 @@ function smokeTest(win) {
     clearTimeout(timeout);
     // the packaged app carries electron-updater's settings (where to look for releases)
     const updateConfig = app.isPackaged ? existsSync(path.join(process.resourcesPath, 'app-update.yml')) : null;
-    writeFileSync(path.join(app.getPath('userData'), 'result.json'), JSON.stringify({ ...result, updateConfig, errors }, null, 2));
+    writeFileSync(path.join(app.getPath('userData'), 'result.json'), JSON.stringify({ ...result, updateConfig, channel: CHANNEL, errors }, null, 2));
     app.quit();
   };
   const timeout = setTimeout(() => finish({ error: 'timed out waiting for the game' }), UPDATE_FEED ? 900_000 : 60_000);
@@ -457,22 +483,27 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on('wareflow:update-install', (event) => {
     if (fromGame(event)) installUpdate();
   });
+  ipcMain.on('wareflow:update-prefs', (event, prefs) => {
+    if (fromGame(event)) setUpdatePrefs(prefs);
+  });
   // asked once as the page loads: nothing secret, so any frame may know it
   ipcMain.on('wareflow:info', (event) => {
-    event.returnValue = { version: app.getVersion(), canInstallUpdates: canInstallUpdates() };
+    event.returnValue = { version: app.getVersion(), canInstallUpdates: canInstallUpdates(), updates: UPDATES, devTools: DEV_TOOLS };
   });
 
   // not a top-level await: Electron only gets ready once this module has finished loading
   void app.whenReady().then(() => {
     protocol.handle(SCHEME, serve);
-    setUpUpdates({
-      feed: UPDATE_FEED,
-      selfCheck: !!SMOKE_DIR,
-      portable: PORTABLE,
-      onChange: (status) => {
-        if (win && !win.isDestroyed()) win.webContents.send('wareflow:update-status', status);
-      },
-    });
+    if (UPDATES) {
+      setUpUpdates({
+        feed: UPDATE_FEED,
+        selfCheck: !!SMOKE_DIR,
+        portable: PORTABLE,
+        onChange: (status) => {
+          if (win && !win.isDestroyed()) win.webContents.send('wareflow:update-status', status);
+        },
+      });
+    }
     ({ win, show } = createWindow());
   });
 }

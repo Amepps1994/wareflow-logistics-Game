@@ -2,29 +2,36 @@
 // only bridges what a web page cannot do itself: fullscreen, the interface
 // size (page zoom), quitting, updates and how an exported save went. The page
 // sees it as window.wareflowDesktop (src/game/desktop.ts); nothing else of
-// Electron or Node reaches the page.
+// Electron or Node reaches the page. A copy that does not update itself (the
+// Steam build) gets no update calls, so Settings shows no update switches.
 const { contextBridge, ipcRenderer } = require('electron');
 
 const info = ipcRenderer.sendSync('wareflow:info');
 
-contextBridge.exposeInMainWorld('wareflowDesktop', {
-  version: String(info?.version ?? ''),
-  canInstallUpdates: info?.canInstallUpdates === true,
-  getState: () => ipcRenderer.invoke('wareflow:state'),
-  setFullscreen: (on) => ipcRenderer.send('wareflow:fullscreen', on === true),
-  setZoom: (factor) => ipcRenderer.send('wareflow:zoom', Number(factor)),
-  quit: () => ipcRenderer.send('wareflow:quit'),
+const updates = {
   checkForUpdate: (auto) => ipcRenderer.invoke('wareflow:update-check', auto === true),
   installUpdate: () => ipcRenderer.send('wareflow:update-install'),
-  onState: (callback) => {
-    const listener = (_event, state) => callback(state);
-    ipcRenderer.on('wareflow:state', listener);
-    return () => ipcRenderer.removeListener('wareflow:state', listener);
-  },
+  setUpdatePrefs: (prefs) => ipcRenderer.send('wareflow:update-prefs', { check: prefs?.check !== false, auto: prefs?.auto !== false }),
   onUpdate: (callback) => {
     const listener = (_event, status) => callback(status);
     ipcRenderer.on('wareflow:update-status', listener);
     return () => ipcRenderer.removeListener('wareflow:update-status', listener);
+  },
+};
+
+contextBridge.exposeInMainWorld('wareflowDesktop', {
+  version: String(info?.version ?? ''),
+  canInstallUpdates: info?.canInstallUpdates === true,
+  devTools: info?.devTools === true,
+  getState: () => ipcRenderer.invoke('wareflow:state'),
+  setFullscreen: (on) => ipcRenderer.send('wareflow:fullscreen', on === true),
+  setZoom: (factor) => ipcRenderer.send('wareflow:zoom', Number(factor)),
+  quit: () => ipcRenderer.send('wareflow:quit'),
+  ...(info?.updates === true ? updates : {}),
+  onState: (callback) => {
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on('wareflow:state', listener);
+    return () => ipcRenderer.removeListener('wareflow:state', listener);
   },
   onExportDone: (callback) => {
     const listener = (_event, result) => callback(result);

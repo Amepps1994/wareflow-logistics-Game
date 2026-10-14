@@ -109,7 +109,7 @@ test('goals wait for the guided first shift to end', () => {
 
 test('a career from before goals keeps what it has done without a burst of rewards', () => {
   const st = createInitialState({ tutorial: false, seed: 7 });
-  st.progress = { level: 2, xp: LEVELS[1]!.xp + 10, shipmentsCompleted: 40 };
+  st.progress = { level: 2, xp: LEVELS[1]!.xp + 10, shipmentsCompleted: 40, devToolsUsed: false };
   st.slotting.strategy = 'demand';
   signedClient(st, 0, 12);
   const cash = st.economy.cash;

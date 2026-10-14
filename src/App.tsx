@@ -17,6 +17,7 @@ import { FpsMeter } from './components/hud/FpsMeter';
 import { buildContextMenu } from './components/hud/actions';
 import { useGameStore } from './stores/gameStore';
 import { useUiStore } from './stores/uiStore';
+import { DEV_TOOLS } from './game/devTools';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useAutosave } from './hooks/useAutosave';
 import { useHudLayout } from './hooks/useHudLayout';
@@ -74,7 +75,7 @@ export function App() {
           <ShipmentTracking />
           <Toasts />
           <FpsMeter />
-          {import.meta.env.DEV || devTools ? <DebugPanel /> : null}
+          {DEV_TOOLS && (import.meta.env.DEV || devTools) ? <DebugPanel /> : null}
           <ContextMenu />
           <CommandPing />
           <HelpOverlay />

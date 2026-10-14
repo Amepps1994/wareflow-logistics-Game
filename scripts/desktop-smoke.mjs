@@ -2,10 +2,13 @@
 // desktop/main.mjs) and fails unless the game came up both times with WebGL,
 // its bundled fonts and sound files and the desktop bridge (preload.cjs), and
 // kept what the first launch saved. A packaged app must also carry
-// app-update.yml, which tells it where to look for updates.
+// app-update.yml, which tells it where to look for updates; the Steam build
+// (electron-builder.steam.yml), which Steam updates, must carry none and offer
+// the page no update calls.
 //
 //   node scripts/desktop-smoke.mjs                          the app from source (run `vite build` first)
 //   node scripts/desktop-smoke.mjs release/win-unpacked/WareFlow.exe
+//   node scripts/desktop-smoke.mjs release-steam/win-unpacked/WareFlow.exe
 //
 // Arguments after the executable are passed on to it (e.g. --no-sandbox when running as root on Linux).
 import { spawnSync } from 'node:child_process';
@@ -55,9 +58,11 @@ try {
     check(r.previousRuns === run - 1, `localStorage remembered ${r.previousRuns} earlier launches, expected ${run - 1}`);
     check(r.bridge?.zoom === 1 && r.bridge?.fullscreen === false, `desktop bridge answered ${JSON.stringify(r.bridge)}`);
     check(r.quit, 'the title screen has no Quit button');
-    check(r.update === null, `the update check answered ${JSON.stringify(r.update)}`);
+    const steam = r.channel === 'steam';
+    check(steam ? r.update === 'missing' : r.update === null, `the update check answered ${JSON.stringify(r.update)}${steam ? ' in the Steam build, which should have none' : ''}`);
     check(r.version === expectedVersion, `the bridge reported version ${r.version}, expected ${expectedVersion}`);
-    check(!exe || r.updateConfig === true, 'the packaged app has no app-update.yml');
+    if (steam) check(!exe || r.updateConfig === false, 'the Steam build carries app-update.yml, so it would update itself from GitHub');
+    else check(!exe || r.updateConfig === true, 'the packaged app has no app-update.yml');
     check(!r.errors?.length, `console errors: ${r.errors?.join(' | ')}`);
   }
 } catch (err) {

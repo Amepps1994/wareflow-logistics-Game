@@ -697,6 +697,8 @@ export interface Progress {
   goals?: string[];
   /** Goals a career from before goals had already met when it was first loaded: counted as done, never paid. */
   goalsCarried?: string[];
+  /** A debug command (the developer tools) has changed this career: for good, so achievements and leaderboards can leave it out. */
+  devToolsUsed: boolean;
 }
 
 export interface TutorialState {

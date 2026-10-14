@@ -125,7 +125,7 @@ test('a hand-edited save with the wrong kinds of values loads with those parts m
   assert.ok(typeof s.economy.cash === 'number' && Number.isFinite(s.economy.cash), 'cash is a number again, not "40000" (which would grow into $NaN)');
   assert.equal(s.economy.revenueTotal, 0);
   assert.equal(s.day, 1);
-  assert.deepEqual(s.progress, { level: 1, xp: 0, shipmentsCompleted: 0 });
+  assert.deepEqual(s.progress, { level: 1, xp: 0, shipmentsCompleted: 0, devToolsUsed: false });
   assert.deepEqual(s.events, []);
   assert.deepEqual(s.notifications, []);
   assert.ok(Array.isArray(s.stalls));
@@ -268,6 +268,22 @@ test('three save slots: slot 1 is the save from before slots, and each slot keep
       saveSlots().map((x) => x.used),
       [true, false, true],
     );
+  });
+});
+
+test('a save from before the developer-tools mark loads unmarked; a marked career says so on its saved game', () => {
+  const h = harness();
+  const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))) as Record<string, any>;
+  delete file.state.progress.devToolsUsed;
+  assert.equal(restoreSave(file)!.state.progress.devToolsUsed, false);
+  file.state.progress.devToolsUsed = 'yes';
+  assert.equal(restoreSave(file)!.state.progress.devToolsUsed, false, 'only a real true counts');
+  withStorage(() => {
+    assert.ok(saveGame(h.s, DEFAULT_SETTINGS, [], 1));
+    assert.equal(saveSummary(1)!.devToolsUsed, false);
+    h.cmd.debug.addCash(1000);
+    assert.ok(saveGame(h.s, DEFAULT_SETTINGS, [], 2));
+    assert.equal(saveSummary(2)!.devToolsUsed, true, 'the title screen shows Developer tools used');
   });
 });
 

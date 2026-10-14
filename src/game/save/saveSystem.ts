@@ -176,6 +176,8 @@ export interface SaveSummary {
   sites: number;
   /** Site that was on screen. */
   siteId: string;
+  /** The developer tools changed this career (Progress.devToolsUsed). */
+  devToolsUsed: boolean;
 }
 
 /** localStorage when it can be written, else null. */
@@ -454,7 +456,10 @@ function normalise(state: GameState): GameState {
   out.economy = over(fresh.economy, state.economy);
   out.metrics = over(fresh.metrics, state.metrics);
   // `goals` is left out on purpose: a save from before goals has none, and the Network reads that as "met before, never paid"
-  out.progress = over({ level: fresh.progress.level, xp: fresh.progress.xp, shipmentsCompleted: fresh.progress.shipmentsCompleted }, state.progress);
+  out.progress = over(
+    { level: fresh.progress.level, xp: fresh.progress.xp, shipmentsCompleted: fresh.progress.shipmentsCompleted, devToolsUsed: fresh.progress.devToolsUsed },
+    state.progress,
+  );
   out.scheduler = over(fresh.scheduler, state.scheduler);
   out.counters = over(fresh.counters, state.counters);
   out.settings = over(fresh.settings, state.settings);
@@ -590,6 +595,7 @@ export function saveSummary(slot = activeSlot): SaveSummary | null {
     const raw = JSON.parse(text) as Partial<SaveFile>;
     const st = raw.state;
     if (!st || typeof st.time !== 'number') return null;
+    const others = Array.isArray(raw.others) ? raw.others : [];
     return {
       slot,
       savedAt: raw.savedAt ?? '',
@@ -598,8 +604,9 @@ export function saveSummary(slot = activeSlot): SaveSummary | null {
       cash: st.economy?.cash ?? 0,
       level: st.progress?.level ?? 1,
       version: raw.version ?? 0,
-      sites: 1 + (Array.isArray(raw.others) ? raw.others.length : 0),
+      sites: 1 + others.length,
       siteId: typeof st.siteId === 'string' ? st.siteId : 'southfield',
+      devToolsUsed: [st, ...others].some((s) => s?.progress?.devToolsUsed === true),
     };
   } catch {
     return null;

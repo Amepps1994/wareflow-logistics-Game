@@ -37,6 +37,7 @@ Other scripts:
 | `npm run audio` | Rebuild the sound samples in `public/audio` from the original recordings (git, Python 3 with NumPy and SciPy, ffmpeg; see Sound) |
 | `npm run desktop` | Build the game and open it in the desktop app from source (any OS) |
 | `npm run desktop:win` | Type-check, build and package the Windows installer and portable .exe into `release/` (run it on Windows) |
+| `npm run desktop:steam` | The same game packaged as a plain folder for a Steam depot, `release-steam/win-unpacked/`, which leaves updates to Steam (run it on Windows) |
 | `npm run desktop:smoke` | Launch the desktop app on the current `dist/` build twice in self-check mode (see Windows desktop app); pass a packaged `.exe` to check that instead |
 
 ### Windows desktop app
@@ -95,8 +96,14 @@ straight away (the game in progress is saved first). Saves carry over, since
 the installer replaces only the game's own files. Two switches under Settings →
 Advanced control this: **Automatic updates** off makes the title screen ask
 first (**Update** downloads it), and **Check for updates** off stops the game
-asking GitHub at all. The portable .exe can't replace itself, so it only says
-when a newer version is out and links to its release page. Nothing reaches
+asking GitHub at all. Switched off while a new version is already
+downloading, Automatic updates keeps it from installing when you quit (only
+**Restart now** installs it then), unless you pressed **Update** for it; Check
+for updates off keeps it out either way. If a download fails, **Try again**
+starts it over, and a launch that found no network asks GitHub again the next
+time you open Settings or the title screen. The portable .exe can't replace
+itself, so it only says when a newer version is out and links to its release
+page. Nothing reaches
 players until you publish a release. Once, before the first one:
 
 1. Create a public repository named `wareflow-releases` with **Add a README
@@ -132,6 +139,17 @@ downloads only what changed when it can (the `.blockmap` files), otherwise the
 whole installer. What the updater did on the last launch is in `update.log`
 next to the save.
 
+**Steam build.** `npm run desktop:steam` (on Windows) packages the same game
+as a plain folder, `release-steam/win-unpacked/`, to make a Steam depot from;
+`electron-builder.steam.yml` changes only that on top of
+`electron-builder.yml`. Steam installs and updates that copy, so it has no
+installer and no `app-update.yml`, its packaged `package.json` names the
+`steam` channel, and the game never runs its own updater there (which would
+otherwise install a second, non-Steam copy whenever GitHub is ahead):
+Settings shows no update switches. A copy the Steam client starts
+(`SteamAppId` set) leaves updates to Steam as well.
+`npm run desktop:smoke -- release-steam/win-unpacked/WareFlow.exe` checks it.
+
 **How it works.** `desktop/main.mjs` is a small [Electron](https://www.electronjs.org/)
 shell around the same `dist/` build the browser gets, and `electron-builder.yml`
 packages it. The game is served from `wareflow://game/` rather than from files,
@@ -151,7 +169,8 @@ window's place and size live in `window-state.json` next to the
 save. `npm run desktop:smoke` launches the app twice with `WAREFLOW_SMOKE_TEST` set:
 each launch waits for the title screen and checks WebGL, the bundled fonts, a
 sound sample, the bridge (including the update check, which a self-check never
-sends), the Quit button and, packaged, `app-update.yml`, and that the second
+sends, and which the Steam build leaves out), the Quit button and, packaged,
+`app-update.yml` (which the Steam build must not have), and that the second
 launch sees what the first one saved. The workflow runs it against the
 packaged `WareFlow.exe`, then runs `scripts/desktop-update-test.mjs`, which
 installs the setup `.exe`, packages the same game as the next patch version,
@@ -172,7 +191,11 @@ Windows, so a fresh clone installs the same versions everywhere.
 To pick up newer versions, run the **Refresh lockfile** workflow from the
 Actions tab: it runs `npm update` within the ranges in `package.json`, proves
 the result installs cleanly with `npm ci` and passes every check and the build,
-and opens a pull request with the new lockfile. Locally, `npm update` followed
+and opens a pull request with the new lockfile. The new packages run with a
+read-only token and none left on disk; a second job, which runs no npm, pushes
+the branch and opens the pull request. A pull request a workflow opens starts
+no runs by itself, so that job also starts CI and the **Windows app** workflow
+on the branch: check both passed before merging. Locally, `npm update` followed
 by `npm run check` does the same.
 
 ## How to play
@@ -493,7 +516,7 @@ right-click a dock to send it there.
 | `L` | Labels: smart / all / off |
 | `/` | Search |
 | `H` | Controls help |
-| `` ` `` | Debug tools (dev builds, or Settings → Developer tools) |
+| `` ` `` | Debug tools (dev builds, or Settings → Developer tools in a build started with them; see Debug tools) |
 
 On other keyboard layouts, pan and rotate go by where the keys sit, so on a
 French AZERTY keyboard they are `Z Q S D` and `A` `E`; the Controls help and
@@ -682,10 +705,17 @@ texts of everything it bundles, the icons and fonts included, to
 
 ## Debug tools
 
-In development builds (or with Settings → Developer tools on) press `` ` `` for
-the debug panel: spawn inbound/outbound trucks, spawn a shipment, add $10,000,
-set the game speed, complete the current task, refill batteries, clear the
-truck queue, level up and conjure a contract offer. In dev builds the console also exposes
+In development builds press `` ` `` for the debug panel: spawn inbound/outbound
+trucks, spawn a shipment, add $10,000, set the game speed, complete the current
+task, refill batteries, clear the truck queue, level up and conjure a contract
+offer. A shipped build hides it, and Settings → Developer tools with it, unless
+asked for: add `?devtools` to the browser build's address (for example
+`…/index.html?devtools`) or start the desktop app with `--dev-tools`
+(`WareFlow.exe --dev-tools`); then Settings → Advanced → Developer tools turns
+the panel on. A career any of its commands changed is marked for good
+(`progress.devToolsUsed` in the save), and its saved game on the title screen
+says **Developer tools used**, so achievements or leaderboards can leave it
+out. In dev builds the console also exposes
 `__wf.game.getState()` (the site network, the active site's `commands`,
 `switchSite` and `openSite`) for scripted testing.
 
