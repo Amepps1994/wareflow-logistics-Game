@@ -285,19 +285,19 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
 
 The **Goals** card in the left column shows the next three career goals, how
 close each one is and what it pays. There are 16 in three chapters: **Find
-your feet** (a new client, ten shipments for it, a first upgrade, a day in
-profit, storing by demand, level 2), **Grow the business** (five clients, 90
-reputation, an Expert on the team, a second site, a day 95% on time at one
-site) and **Run the network** (level 4, all four sites, a $30,000 day, ten
-Experts, 2,000 shipments). The goals your opening clients would reach on their
-own (ten shipments, a day in profit, level 2, 90 reputation, the on-time day)
-count once you have signed a client of your own, and the two day goals count
-from the day you sign. Each pays $500 to $12,000 into the company's cash the
-moment it is met, at any site, with a toast saying what to aim for next. Press
-`G` (or **All goals** on the card, or **Goals** in the account menu) for the
-full list; the arrow on the card folds it down to one line. A career started
-before goals existed keeps the ones it has already met, without paying for
-them.
+your feet** (a new client, ten shipments for new clients, a first upgrade, a
+day in profit, storing by demand, level 2), **Grow the business** (five
+clients, 90 reputation, an Expert on the team, a second site, a day 95% on
+time at one site) and **Run the network** (level 4, all four sites, a $30,000
+day, ten Experts, 2,000 shipments). The goals your opening clients would reach
+on their own (ten shipments, a day in profit, level 2, 90 reputation, the
+on-time day) count once you have signed a client of your own, and the two day
+goals count from the day you sign (the next day if you sign after 16:00). Each
+pays $500 to $12,000 into the company's cash the moment it is met, at any
+site, with a toast saying what to aim for next. Press `G` (or **All goals** on
+the card, or **Goals** in the account menu) for the full list; the arrow on
+the card folds it down to one line. A career started before goals existed
+keeps the ones it has already met, without paying for them.
 
 ### Clients and contracts
 
@@ -322,9 +322,11 @@ The **Contracts** tab (handshake icon) is where the work comes from:
   Fall below it and the client warns you; if it does not recover within eight
   more shipments, they walk away (reputation −6). A site's opening clients
   give it twelve hours to settle in: nothing shipped for them before then is
-  judged. A client in good standing offers to renew near the end of the term,
-  for a little more work at a little more pay. You can cancel a contract early
-  for half a day's revenue (at least $1,000) and some reputation.
+  judged. In their first term they warn but do not walk away: poor service
+  costs their renewal instead. A client in good standing offers to renew near
+  the end of the term, for a little more work at a little more pay. You can
+  cancel a contract early for half a day's revenue (at least $1,000) and some
+  reputation.
 - **A client who leaves** (term over, walked away or cancelled) still sends
   the trucks already booked. Two hours on, once those are in, it collects the
   stock no remaining client orders, a truckload at a time, and pays $20 a

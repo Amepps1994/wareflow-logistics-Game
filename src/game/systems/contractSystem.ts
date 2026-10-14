@@ -335,6 +335,14 @@ export function onTimeShare(c: Contract): number {
   return c.record.length ? c.record.filter(Boolean).length / c.record.length : 1;
 }
 
+/**
+ * Below the agreed service: more misses than the agreed share allows over the last SLA.window (8 of 10 allows 2),
+ * so the count an offer states holds while the record is still filling up.
+ */
+export function belowService(c: Contract): boolean {
+  return c.record.filter((x) => !x).length > SLA.window - Math.round(c.terms.sla * SLA.window);
+}
+
 /** Sim time an opening client starts judging the service (SLA.starterGrace after it was signed). */
 export function judgedFrom(c: Contract): number {
   return c.signedAt + minutes(SLA.starterGrace);
@@ -343,6 +351,15 @@ export function judgedFrom(c: Contract): number {
 /** An opening client still in its first hours, when no outcome counts towards its service level. */
 export function inStarterGrace(s: GameState, c: Contract): boolean {
   return c.starter && s.time < judgedFrom(c);
+}
+
+/**
+ * An opening client in its first term: poor service brings a warning and costs the renewal, but the client stays
+ * to the end of the term. A renewal extends the same contract at the same term length, so the first term still
+ * ends termDays after signing.
+ */
+export function inStarterTerm(s: GameState, c: Contract): boolean {
+  return c.starter && s.time < c.signedAt + c.terms.termDays * DAY_SIM_SECONDS;
 }
 
 /** A shipment of a contract finished: judge the client's service level. */
@@ -361,23 +378,25 @@ export function recordContractOutcome(ctx: SimContext, sh: Shipment, onTime: boo
   c.record.push(onTime);
   if (c.record.length > SLA.window) c.record.shift();
   if (c.record.length < SLA.minShipments) return;
-  const share = onTimeShare(c);
-  const pct = Math.round(share * 100);
-  if (share < c.terms.sla) {
+  const pct = Math.round(onTimeShare(c) * 100);
+  if (belowService(c)) {
     if (c.warnedAt < 0) {
       c.warnedAt = s.time;
       c.sinceWarning = 0;
+      const then = inStarterTerm(s, c) ? 'They stay to the end of this term, but will not renew unless service improves.' : `Improve within ${SLA.grace} shipments or they walk away.`;
       notify(
         ctx,
         'warning',
         `${c.client} is unhappy with the service`,
-        `Only ${pct}% of their recent shipments were on time; the contract asks for ${Math.round(c.terms.sla * 100)}%. Improve within ${SLA.grace} shipments or they walk away.`,
+        `Only ${pct}% of their recent shipments were on time; the contract asks for ${Math.round(c.terms.sla * 100)}%. ${then}`,
         null,
         true,
         'contracts',
       );
       return;
     }
+    // an opening client sees its first term out: the shipments it allows to put things right count from then
+    if (inStarterTerm(s, c)) return;
     if (++c.sinceWarning >= SLA.grace) {
       adjustReputation(s, SLA.terminatedRep);
       notify(ctx, 'critical', `${c.client} ended the contract`, `Service stayed below ${Math.round(c.terms.sla * 100)}% on time. Reputation ${SLA.terminatedRep}.`, null, true, 'contracts');
@@ -418,7 +437,7 @@ export function contractSystem(ctx: SimContext): void {
     if (c.status !== 'active') continue;
     if (!c.renewalOffered && s.time >= c.endsAt - minutes(RENEWAL.lead)) {
       c.renewalOffered = true;
-      if (c.warnedAt < 0 && onTimeShare(c) >= c.terms.sla) {
+      if (c.warnedAt < 0 && !belowService(c)) {
         book.offers.push(renewalOffer(s, c));
         notify(ctx, 'info', `${c.client} would like to renew`, `Their contract ends in ${Math.round(RENEWAL.lead / 60)} h.`, null, true, 'contracts');
       }

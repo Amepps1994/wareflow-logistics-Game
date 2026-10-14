@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { Network } from '../src/game/simulation/Network';
 import { createInitialState } from '../src/game/simulation/createInitialState';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
-import { GOALS, GOAL_BY_ID, goalFacts, goalStatus, ON_TIME_DAY_MIN } from '../src/game/config/goals';
+import { GOALS, GOAL_BY_ID, goalFacts, goalStatus, ON_TIME_DAY_MIN, SIGNED_DAY_HOURS } from '../src/game/config/goals';
 import { goalsView, type GoalRow } from '../src/game/ui-model/goals';
 import { LEVELS } from '../src/game/config/levels';
-import { DAY_SIM_SECONDS, TICK } from '../src/game/config/balance';
+import { DAY_SIM_SECONDS, SHIFT_START_HOUR, SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
 import type { Contract, DayRecord, GameState } from '../src/types/game';
 import { createCommands } from '../src/game/simulation/commands';
 
@@ -184,6 +184,30 @@ test('a day’s profit adds up every site’s day; the on-time day is one site�
   assert.equal(goalFacts([a], a.progress).bestOnTimeDay, null, 'too few shipments to count');
 });
 
+test('a client signed late in the day does not make that day count for the day goals', () => {
+  const st = createInitialState({ tutorial: false, seed: 4 });
+  // the opening clients' day 1 was good, day 2 (after the signing) was not
+  st.economy.days = [rec(1, { shipments: 40 }), rec(2, { revenue: 5000, shipments: 40, late: 10 })];
+  /** Sim time of a clock time on day 1. */
+  const at = (hour: number) => (hour - SHIFT_START_HOUR) * 60 * SIM_SECONDS_PER_GAME_MINUTE;
+  const c = signedClient(st, at(23.75));
+  let f = goalFacts([st], st.progress);
+  assert.equal(f.bestSignedDayNet, -1000, 'signed at 23:45: day 1 does not count, day 2 does');
+  assert.equal(f.bestOnTimeDay, 0.75);
+  for (const id of ['profit-day', 'on-time-day']) assert.equal(goalStatus(GOAL_BY_ID[id]!, f).done, false, id);
+  c.signedAt = at(24 - SIGNED_DAY_HOURS + 0.05);
+  assert.equal(goalFacts([st], st.progress).bestSignedDayNet, -1000, 'signed at 16:03: still too late');
+  // signed with eight hours of the day to run, the day counts
+  c.signedAt = at(24 - SIGNED_DAY_HOURS - 0.05);
+  f = goalFacts([st], st.progress);
+  assert.equal(f.bestSignedDayNet, 4000);
+  assert.equal(f.bestOnTimeDay, 1);
+  for (const id of ['profit-day', 'on-time-day']) {
+    assert.ok(goalStatus(GOAL_BY_ID[id]!, f).done, id);
+    assert.match(GOAL_BY_ID[id]!.detail, /on the day you sign your first client \(by 16:00\) or any day after\.$/, id);
+  }
+});
+
 test('goals the opening clients would meet on their own wait for a client of your own', () => {
   const n = fresh();
   const s = n.active.state;
@@ -201,6 +225,7 @@ test('goals the opening clients would meet on their own wait for a client of you
   for (const id of passive) {
     assert.equal(rows[id]!.state, 'locked', id);
     assert.equal(rows[id]!.reason, SIGN_FIRST, id);
+    assert.ok(!rows[id]!.detail.includes('Counts once'), `${id}: the reason is not repeated in the detail`);
   }
   assert.equal(rows['rep-90']!.progress, '90 / 90', 'the progress still shows');
   // the player signs a client on day 2: what is already true counts now, the days from today on

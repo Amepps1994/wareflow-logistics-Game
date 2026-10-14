@@ -14,7 +14,7 @@ import { SITES, upgradeLimit } from './sites';
 import { UPGRADES, upgradeCost } from './upgrades';
 import { skillLevel } from './staff';
 import { cashBlocker, levelBlocker } from '../ui-model/blockers';
-import { dayOf } from '../../utils/format';
+import { dayOf, simSecondsFromGameMinutes } from '../../utils/format';
 
 /** What the goals are measured against: the whole company, every open site. */
 export interface GoalFacts {
@@ -36,13 +36,16 @@ export interface GoalFacts {
   byDemand: boolean;
   /** Best day's net result for the company (null before the first midnight). */
   bestDayNet: number | null;
-  /** The same, counting only days from the one the player signed their first client on (null before such a day closes). */
+  /**
+   * The same, counting only days that closed at least SIGNED_DAY_HOURS after
+   * the player signed their first client (null before such a day closes).
+   */
   bestSignedDayNet: number | null;
   /**
    * Best on-time share of one site's day with at least ON_TIME_DAY_MIN
-   * shipments, from the day the player signed their first client on (0..1,
-   * null before one). Each site on its own, so a newly opened site still
-   * finding its feet does not pull the others' days down.
+   * shipments, among the days that count for bestSignedDayNet (0..1, null
+   * before one). Each site on its own, so a newly opened site still finding
+   * its feet does not pull the others' days down.
    */
   bestOnTimeDay: number | null;
   /** Company cash as the player sees it. */
@@ -85,6 +88,14 @@ export const GOAL_CHAPTERS = ['Find your feet', 'Grow the business', 'Run the ne
 
 /** A day only counts for the on-time goal with at least this many shipments. */
 export const ON_TIME_DAY_MIN = 20;
+/**
+ * The two day goals count a day only if the player's first client was signed
+ * at least this many game hours before it closed at midnight (by 16:00), so a
+ * late click does not collect a day the opening clients ran on their own.
+ */
+export const SIGNED_DAY_HOURS = 8;
+/** The day's last signing time that still counts, for the goal texts ("16:00"). */
+const SIGNED_BY = `${24 - SIGNED_DAY_HOURS}:00`;
 
 const flag = (on: boolean): GoalMeasure => ({ value: on ? 1 : 0, target: 1 });
 /** A measure that is only done once the player has signed a client (the progress shows either way). */
@@ -112,7 +123,7 @@ export const GOALS: GoalDef[] = [
   {
     id: 'ship-10',
     chapter: 0,
-    title: 'Complete 10 shipments for a new client',
+    title: 'Complete 10 shipments for new clients',
     detail: 'Every delivery and every order for a client you signed counts: dock its trucks and let the forklifts work.',
     reward: 500,
     format: 'count',
@@ -133,7 +144,7 @@ export const GOALS: GoalDef[] = [
     id: 'profit-day',
     chapter: 0,
     title: 'Close a day in profit',
-    detail: 'Revenue beats wages, running costs and penalties by midnight, on the day you sign your first client or any day after.',
+    detail: `Revenue beats wages, running costs and penalties by midnight, on the day you sign your first client (by ${SIGNED_BY}) or any day after.`,
     reward: 1000,
     format: 'flag',
     measure: (f) => flag((f.bestSignedDayNet ?? 0) > 0),
@@ -152,7 +163,7 @@ export const GOALS: GoalDef[] = [
     id: 'level-2',
     chapter: 0,
     title: 'Reach network level 2',
-    detail: 'Counts once you have signed a client. On-time shipments earn the most XP; level 2 brings bigger clients and Riverside Hub.',
+    detail: 'On-time shipments earn the most XP; level 2 brings bigger clients and Riverside Hub.',
     reward: 1000,
     format: 'count',
     measure: (f) => signedOnly(f, levelGoal(2)(f)),
@@ -171,7 +182,7 @@ export const GOALS: GoalDef[] = [
     id: 'rep-90',
     chapter: 1,
     title: 'Reach 90 reputation',
-    detail: 'Counts once you have signed a client. On-time work and happy clients raise it; late orders and queues on the road cost it.',
+    detail: 'On-time work and happy clients raise it; late orders and queues on the road cost it.',
     reward: 2500,
     format: 'count',
     measure: (f) => signedOnly(f, { value: Math.min(Math.floor(f.reputation), 90), target: 90 }),
@@ -200,7 +211,7 @@ export const GOALS: GoalDef[] = [
     id: 'on-time-day',
     chapter: 1,
     title: 'A day 95% on time',
-    detail: `Close a day at one site with at least ${ON_TIME_DAY_MIN} shipments and 95% of them on time, on the day you sign your first client or any day after.`,
+    detail: `Close a day at one site with at least ${ON_TIME_DAY_MIN} shipments and 95% of them on time, on the day you sign your first client (by ${SIGNED_BY}) or any day after.`,
     reward: 3000,
     format: 'percent',
     measure: (f) => ({ value: Math.min(f.bestOnTimeDay ?? 0, 0.95), target: 0.95, done: (f.bestOnTimeDay ?? 0) >= 0.95 }),
@@ -259,8 +270,8 @@ export const GOAL_BY_ID: Record<string, GoalDef> = Object.fromEntries(GOALS.map(
 export function goalFacts(states: GameState[], progress: Progress): GoalFacts {
   let signed = 0;
   let signedShipments = 0;
-  /** Day the player signed their first client (Infinity before one). */
-  let signedDay = Infinity;
+  /** Sim time the player signed their first client (Infinity before one). */
+  let firstSigned = Infinity;
   let clients = 0;
   let upgrades = 0;
   let experts = 0;
@@ -274,7 +285,7 @@ export function goalFacts(states: GameState[], progress: Progress): GoalFacts {
       if (c.starter) continue;
       signed++;
       signedShipments += c.shipments;
-      signedDay = Math.min(signedDay, dayOf(c.signedAt));
+      firstSigned = Math.min(firstSigned, c.signedAt);
     }
     for (const n of Object.values(s.upgrades)) upgrades += n ?? 0;
     for (const u of UPGRADES) {
@@ -288,6 +299,8 @@ export function goalFacts(states: GameState[], progress: Progress): GoalFacts {
     for (const d of s.economy.days) days.set(d.day, (days.get(d.day) ?? 0) + d.revenue - d.costs - d.penalties);
   }
   const best = (a: number | null, b: number) => (a === null ? b : Math.max(a, b));
+  // the first day that closes more than SIGNED_DAY_HOURS after the first signing (Infinity before one)
+  const signedDay = dayOf(firstSigned + simSecondsFromGameMinutes(SIGNED_DAY_HOURS * 60));
   let bestDayNet: number | null = null;
   let bestSignedDayNet: number | null = null;
   for (const [day, net] of days) {

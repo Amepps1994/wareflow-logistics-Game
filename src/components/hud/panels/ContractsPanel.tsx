@@ -220,8 +220,10 @@ function Client({ c }: { c: ContractCard }) {
       <Service c={c} />
       {c.warned ? (
         <Note tone="bad">
-          Back to {c.slaTarget}% on time within {c.graceLeft} more shipment{c.graceLeft === 1 ? '' : 's'}, or they leave (reputation {SLA.terminatedRep}). The Performance tab shows what is
-          making shipments late.
+          {c.staysTerm
+            ? `Back to ${c.slaTarget}% on time, or they will not renew (they stay to the end of this term).`
+            : `Back to ${c.slaTarget}% on time within ${c.graceLeft} more shipment${c.graceLeft === 1 ? '' : 's'}, or they leave (reputation ${SLA.terminatedRep}).`}{' '}
+          The Performance tab shows what is making shipments late.
         </Note>
       ) : null}
       <div className={cs.stats}>

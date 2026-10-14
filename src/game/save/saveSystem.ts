@@ -22,7 +22,7 @@ import type { Network } from '../simulation/Network';
 import { ensureTractor } from '../systems/yardSystem';
 import { cancelTask } from '../systems/taskSystem';
 import { crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
-import { adoptShipments, emptyContracts, signStarters } from '../systems/contractSystem';
+import { adoptShipments, emptyContracts, judgedFrom, signStarters } from '../systems/contractSystem';
 import { SLA } from '../config/contracts';
 import { IN_DESKTOP_APP } from '../desktop';
 
@@ -493,6 +493,15 @@ function normalise(state: GameState): GameState {
     // a share between whole shipments comes down to the count below it, 8 of 10, as every tier asks now
     for (const c of [...Object.values(out.contracts.active), ...out.contracts.offers]) {
       if (isRecord(c?.terms) && typeof c.terms.sla === 'number') c.terms.sla = Math.floor(c.terms.sla * SLA.window + 1e-9) / SLA.window;
+    }
+    // from before a site's opening clients gave it twelve hours to settle in: what they judged in those hours no
+    // longer counts, so a client warned then starts afresh once judging begins
+    for (const c of Object.values(out.contracts.active)) {
+      if (c?.starter && typeof c.signedAt === 'number' && out.time < judgedFrom(c)) {
+        c.record = [];
+        c.warnedAt = -1;
+        c.sinceWarning = 0;
+      }
     }
   } else {
     // a save from before contracts: the site's opening clients take over its traffic

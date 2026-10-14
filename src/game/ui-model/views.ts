@@ -15,7 +15,7 @@ import { clockString, gameMinutes, fmtDuration, fmtMoney, isSet } from '../../ut
 import { canBuyUpgrade, siteDef } from '../config/sites';
 import { DOCK_REPAIR } from '../config/balance';
 import { SLA } from '../config/contracts';
-import { collecting, onTimeShare } from '../systems/contractSystem';
+import { collecting, inStarterTerm, onTimeShare } from '../systems/contractSystem';
 import { shipmentDelayText } from './delays';
 import {
   FORKLIFT_STATUS_LABEL,
@@ -715,11 +715,13 @@ function clientIssues(s: GameState): Bottleneck[] {
   for (const c of Object.values(s.contracts.active)) {
     if (c.status !== 'active' || c.warnedAt < 0) continue;
     const left = Math.max(0, SLA.grace - c.sinceWarning);
+    // an opening client in its first term stays to its end: what is at stake is the renewal
+    const then = inStarterTerm(s, c) ? 'Put it right, or they will not renew.' : `${left} more shipment${left === 1 ? '' : 's'} to put it right, or they leave.`;
     out.push({
       id: `sla:${c.id}`,
       tone: 'bad',
       title: `${c.client} is unhappy with the service`,
-      detail: `${Math.round(onTimeShare(c) * 100)}% on time against ${Math.round(c.terms.sla * 100)}% agreed. ${left} more shipment${left === 1 ? '' : 's'} to put it right, or they leave.`,
+      detail: `${Math.round(onTimeShare(c) * 100)}% on time against ${Math.round(c.terms.sla * 100)}% agreed. ${then}`,
       entity: null,
       contracts: true,
     });

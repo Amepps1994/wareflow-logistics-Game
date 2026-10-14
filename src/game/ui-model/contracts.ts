@@ -5,7 +5,7 @@
 import type { Contract, ContractOffer, ContractTerms, GameState, TruckKind } from '../../types/game';
 import { product } from '../../data/products';
 import { OFFERS, SLA, STANDARD, payForReputation, tierDef } from '../config/contracts';
-import { cancelFee, dailyValue, inStarterGrace, judgedFrom, meanPallets, missingFor, onTimeShare, workload, type Workload } from '../systems/contractSystem';
+import { cancelFee, dailyValue, inStarterGrace, inStarterTerm, judgedFrom, meanPallets, missingFor, onTimeShare, workload, type Workload } from '../systems/contractSystem';
 import { clockString, fmtDuration, fmtMoney, gameMinutes } from '../../utils/format';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { Tone } from './describe';
@@ -106,12 +106,14 @@ export interface ContractCard {
   recentShare: number;
   /** The service level is below target: a warning is open. */
   warned: boolean;
-  /** "On target", "Slipping", "Unhappy", "Settling in" (an opening client's first hours) or "New". */
+  /** "On target", "Slipping", "Unhappy", "Settling in" (an opening client's first hours) or "New" (a client you signed, before anything is judged). */
   status: string;
   /** Clock time an opening client starts judging the service, while it has not yet (null otherwise). */
   judgedFrom: string | null;
   /** Shipments the client still allows to put it right (when warned). */
   graceLeft: number;
+  /** An opening client in its first term: poor service costs the renewal, and the client stays to the end of the term. */
+  staysTerm: boolean;
   tone: Tone;
   shipments: number;
   revenue: string;
@@ -194,7 +196,8 @@ export function contractCard(s: GameState, c: Contract): ContractCard {
   const warned = c.warnedAt >= 0;
   const settling = inStarterGrace(s, c);
   const tone: Tone = warned ? 'bad' : judged >= 4 && share < c.terms.sla ? 'warn' : 'good';
-  const status = warned ? 'Unhappy' : tone === 'warn' ? 'Slipping' : judged ? 'On target' : settling ? 'Settling in' : 'New';
+  // an opening client past its first hours has run since the site opened: not new while its first judged shipment is to come
+  const status = warned ? 'Unhappy' : tone === 'warn' ? 'Slipping' : judged ? 'On target' : settling ? 'Settling in' : c.starter ? 'On target' : 'New';
   return {
     id: c.id,
     client: c.client,
@@ -212,6 +215,7 @@ export function contractCard(s: GameState, c: Contract): ContractCard {
     status,
     judgedFrom: settling ? clockString(judgedFrom(c)) : null,
     graceLeft: warned ? Math.max(0, SLA.grace - c.sinceWarning) : 0,
+    staysTerm: inStarterTerm(s, c),
     tone,
     shipments: c.shipments,
     revenue: fmtMoney(c.revenue),
