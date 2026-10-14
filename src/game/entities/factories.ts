@@ -276,6 +276,7 @@ export function createForklift(s: GameState, index: number, x: number, z: number
     manual: false,
     parkedAt: null,
     chargeAfterJob: false,
+    holdX: null,
     parked: 0,
     driverId: null,
     idleSince: 0,

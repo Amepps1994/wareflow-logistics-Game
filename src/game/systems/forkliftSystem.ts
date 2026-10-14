@@ -11,7 +11,7 @@ import { forkliftBaseSpeed } from '../simulation/context';
 import { findStageSlot, isDockedStatus, notify, palletWorldPos } from '../simulation/helpers';
 import { chooseStorageSlot, recordDemand } from './slottingSystem';
 import { angleDiff, approachAngle, clamp } from '../../utils/math';
-import { LOOK_AHEAD, canWaitHere, cancelTask, chargeSteps, clearSpot, compileDropSteps, compileHoldSteps, compileTaskSteps, dropLocks, forkliftAvailable, giveWaySteps, leaveCharger, leaveQueue, parkSteps, queueSpotSteps } from './taskSystem';
+import { LOOK_AHEAD, canHoldHere, canWaitHere, cancelTask, chargeSteps, clearSpot, compileDropSteps, compileHoldSteps, compileTaskSteps, dropLocks, forkliftAvailable, giveWaySteps, holdSpot, holdingPosition, leaveCharger, leaveQueue, moveOnSpot, moveSteps, parkSteps, queueSpotSteps } from './taskSystem';
 import { canWork, checkerAt, crewed, doorPace, operatorPace } from './staffSystem';
 import { STAFF } from '../config/staff';
 import { GATE_SIGHT, bayExitBlocked, bodiesOverlap, junctionGate, manoeuvreBlocker, pivotBlocker, settleJunctions, stretchAround } from './junctions';
@@ -411,7 +411,8 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
     const end = last;
     // a forklift standing on the spot this drive ends at (queueing, idle, broken down): go somewhere else
     const atEnd = standsStill(s, blocker) && Math.hypot(blocker.x - end.x, blocker.z - end.z) < FORKLIFT.bodyFront + FORKLIFT.bodyRear;
-    if (atEnd && nxt?.op === 'acquire' && !nxt.start && !nxt.hold) {
+    // (one holding position for the player moves up for a forklift waiting behind it: it waits for that)
+    if (atEnd && nxt?.op === 'acquire' && !nxt.start && !nxt.hold && !(makesWay(s, blocker) && behind(blocker, f))) {
       const steps = queueSpotSteps(ctx, f, f.stepIndex + 1);
       if (steps) {
         f.steps = steps;
@@ -538,6 +539,9 @@ function recompile(ctx: SimContext, f: Forklift): ForkliftStep[] {
   if (f.chargerId) return chargeSteps(ctx, f, f.chargerId);
   const spot = f.parkedAt ? L.parkSpots.find((p) => `P:${p.x}` === f.parkedAt) : undefined;
   if (spot) return parkSteps(ctx, f, spot);
+  // on its way to where the player sent it: on from here
+  const hold = holdingPosition(f) ? holdSpot(L, f, f.holdX!) : null;
+  if (hold) return moveSteps(ctx, f, hold);
   return [];
 }
 
@@ -549,7 +553,7 @@ function moveOnSteps(ctx: SimContext, f: Forklift): ForkliftStep[] | null {
   const c = Math.cos(f.heading);
   if (Math.abs(c) < 0.7 || Math.abs(f.z - INTERIOR.crossZ) > 1.3) return null;
   const dir = Math.sign(c);
-  const spot = clearSpot(ctx.L, f.x + dir * 0.5, dir);
+  const spot = moveOnSpot(ctx.L, f.x, dir);
   if (!spot || (spot.x - f.x) * dir < 1.5) return null;
   const z = INTERIOR.crossZ + dir * FORKLIFT.laneOffset;
   return [{ op: 'drive', path: [{ x: f.x, z: f.z }, { x: spot.x, z }] }, { op: 'replan' }];
@@ -572,6 +576,11 @@ function standsStill(s: GameState, o: Forklift): boolean {
   if (!o.steps.length || o.brokenUntil > s.time || !crewed(s, o)) return true;
   const op = o.steps[o.stepIndex]?.op;
   return op === 'acquire' || op === 'hold';
+}
+
+/** Holding position for the player: it pulls forward (or gives up its place) for a forklift waiting behind it (see idleBehaviour). */
+function makesWay(s: GameState, o: Forklift): boolean {
+  return holdingPosition(o) && !o.taskId && !o.steps.length && o.brokenUntil <= s.time && crewed(s, o);
 }
 
 /** The next lane this forklift's route queues for (from its current step on), if any. */
@@ -886,6 +895,13 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
         f.stepProgress = 0;
         continue;
       }
+      // holding position for the player at the end of the line, with no room to pull forward: it gives up the
+      // hold (and drives off to park or work, below) rather than shut that one in
+      if (holdingPosition(f)) {
+        f.manual = false;
+        f.holdX = null;
+        notify(ctx, 'info', `${f.id} gave up its position`, 'It stood in another forklift’s way with no room to pull forward, so it went back to automatic work.', { kind: 'forklift', id: f.id });
+      }
     }
     // A charger reservation with no charge under way (a breakdown or an order cut the trip
     // short, or it sat plugged in a long while): carry on charging, or go back to a charger.
@@ -910,16 +926,30 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
         continue;
       }
     }
-    // a driver whose shift is over just parks it for the next crew
+    // a driver whose shift is over just parks it for the next crew (unless it is holding position, below)
     const onShift = canWork(s, f);
-    // Low battery: head for a charger (or wait for one to free up).
+    // Low battery: head for a charger (or wait for one to free up). One holding position for the player
+    // goes too, so it never runs flat there; that ends the hold, and once charged it is back on automatic work.
     const threshold = s.settings.chargeThreshold;
     if (onShift && !f.chargerId && f.battery < threshold) {
       const c = freeCharger(ctx);
       if (c) {
+        if (holdingPosition(f)) {
+          f.manual = false;
+          f.holdX = null;
+          notify(ctx, 'info', `${f.id} left its position to charge`, `Battery at ${Math.round(f.battery)}%. Once charged it goes back to automatic work.`, { kind: 'forklift', id: f.id });
+        }
         sendToCharger(ctx, f, c);
         continue;
       }
+    }
+    // Holding position where the player sent it: it stays put (making way, above, when it must) until resumed,
+    // handed over where it stands at a change of crew (with no relief coming the driver parks it: see staffSystem).
+    // Anywhere it may not wait (in a lane or a junction) it goes back to automatic work.
+    if (holdingPosition(f)) {
+      if (canHoldHere(L, f)) continue;
+      f.manual = false;
+      f.holdX = null;
     }
     // Smart dispatch tops up batteries during lulls.
     if (onShift && !f.chargerId && ctx.mods.smart && f.battery < 45) {

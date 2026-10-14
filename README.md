@@ -359,7 +359,9 @@ night 22–06 at +30%) and three roles, each with a coloured vest in the world:
   a slow self-service kiosk; two run a fast lane.
 
 At each shift change the next crew walks in and takes over: drivers finish the
-job in hand, park, and hand the forklift over before walking home. Walkers stop
+job in hand, park, and hand the forklift over before walking home. A forklift
+holding position for you is handed over where it stands; with no relief coming,
+its driver parks it first. Walkers stop
 for forklifts crossing their path. Click anyone to see who they are and what
 they are doing.
 
@@ -461,8 +463,13 @@ with the travel per pallet move today underneath.
 Right-click orders: with a **truck** selected, right-click a dock to assign it,
 a staging bay to park, the gate to depart. With a **forklift** selected,
 right-click a pallet to pick it up, an empty rack slot to store it, a dock to
-deliver it, a charger to charge, or the floor to drive there. With the yard
-tractor **YT-1** selected, right-click a dock to send it there.
+deliver it, a charger to charge, or the floor to drive there. A forklift sent
+somewhere waits on the cross aisle at the clear spot nearest it (out of the
+dock lanes and aisles, which other forklifts need) and holds position until
+you choose **Resume automatic work**. It still pulls forward to let traffic
+by, gives the spot up if it has nowhere to pull forward to, and leaves to
+charge when its battery runs low. With the yard tractor **YT-1** selected,
+right-click a dock to send it there.
 
 | Keyboard | |
 | --- | --- |

@@ -11,7 +11,8 @@
  * they walk in from the car park (operators and checkers through the
  * personnel door to the break area, clerks to the gate booth). At the change
  * the new crew takes over: drivers finish the job in hand, park and hand the
- * forklift to the incoming operator standing beside it, checkers and clerks
+ * forklift to the incoming operator standing beside it (one holding position
+ * for the player is handed over where it stands), checkers and clerks
  * leave when relieved, and anyone without relief goes home once the work in
  * hand is done. Wages are paid by the game hour for everyone on site.
  *
@@ -659,7 +660,18 @@ function releaseOutgoing(ctx: SimContext, cur: ShiftId): void {
       const relief = reliefFor(post);
       // the handover itself happens when the relief is standing beside the forklift (see step)
       if (relief && late < STAFF.reliefGrace) continue;
-      if (freeForHandover(f)) alight(s, m, f);
+      if (!freeForHandover(f)) continue;
+      // Holding position for the player with nobody to take over: left empty there it could not make way for
+      // traffic, so the hold ends and the driver parks it (the forklift system, next tick) before going home
+      // (taskSystem's holdingPosition, spelled out: that module imports this one).
+      if (f.manual && typeof f.holdX === 'number' && !f.parkedAt && !f.chargerId && f.brokenUntil <= s.time) {
+        f.manual = false;
+        f.holdX = null;
+        f.idleSince = Math.min(f.idleSince, s.time - 2);
+        notify(ctx, 'info', `${f.id} parked at the shift change`, `Nobody came to take over from ${m.name}, so it stopped holding position and was parked.`, { kind: 'forklift', id: f.id });
+        continue;
+      }
+      alight(s, m, f);
       continue;
     }
     if (post?.kind === 'dock' || post?.kind === 'gate') {

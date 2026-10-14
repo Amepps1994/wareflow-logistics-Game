@@ -435,10 +435,13 @@ function departure(ctx: SimContext, f: Forklift, toNode: string): { node: string
   return { node: best, startAt: { x: f.x, z: f.z } };
 }
 
-/** Does a forklift standing at `x` on the cross aisle, facing `dir` (+1 east, -1 west), keep clear of every lane mouth? */
-function clearOfMouths(L: SiteLayout, x: number, dir: number): boolean {
-  const a = x - dir * FORKLIFT.bodyRear;
-  const b = x + dir * FORKLIFT.bodyFront;
+/**
+ * Does a forklift standing at `x` on the cross aisle, facing `dir` (+1 east, -1 west), keep clear of every lane mouth
+ * (by `slack` more at each end of its body; less when negative)?
+ */
+function clearOfMouths(L: SiteLayout, x: number, dir: number, slack = 0): boolean {
+  const a = x - dir * (FORKLIFT.bodyRear + slack);
+  const b = x + dir * (FORKLIFT.bodyFront + slack);
   const lo = Math.min(a, b);
   const hi = Math.max(a, b);
   return mouths(L).every((m) => hi <= m.x - FORKLIFT.mouthHalf || lo >= m.x + FORKLIFT.mouthHalf);
@@ -472,6 +475,15 @@ export function clearSpot(L: SiteLayout, fromX: number, dir: number): { x: numbe
     return { x, beyond: id(beyond), before: id(before) };
   }
   return null;
+}
+
+/**
+ * Where a forklift standing at `x` on the cross aisle, facing `dir`, pulls
+ * forward to when it is in someone's way (the next spot clear of the lane
+ * mouths ahead), or null at the end of the line.
+ */
+export function moveOnSpot(L: SiteLayout, x: number, dir: number): { x: number; beyond: string; before: string } | null {
+  return clearSpot(L, x + dir * 0.5, dir);
 }
 
 interface RouteOptions {
@@ -691,9 +703,9 @@ function finishOnceClear(steps: ForkliftStep[]): ForkliftStep[] {
  * cross aisle like everyone else: waiting in the bay with the lane taken, it could be shut in by
  * the forklift queueing for that very lane in front of it.
  */
-function setOff(ctx: SimContext, f: Forklift, toNode: string, held: Set<string>): ForkliftStep[] {
+function setOff(ctx: SimContext, f: Forklift, toNode: string, held: Set<string>, opts: RouteOptions = {}): ForkliftStep[] {
   const dep = departure(ctx, f, toNode);
-  const route = routeSteps(ctx, f, dep.node, toNode, held, dep.startAt ? { startAt: dep.startAt } : {});
+  const route = routeSteps(ctx, f, dep.node, toNode, held, dep.startAt ? { ...opts, startAt: dep.startAt } : opts);
   if (f.parked <= 0.01) return route;
   const first = route[0];
   const out: ForkliftStep = { op: 'advance', dist: -f.parked };
@@ -794,12 +806,95 @@ export function parkSteps(ctx: SimContext, f: Forklift, spot: { x: number; z: nu
   return steps;
 }
 
-/** Steps for a player "move here" order on open floor. */
-export function moveSteps(ctx: SimContext, f: Forklift, node: string): ForkliftStep[] {
+/** Room a forklift sent to wait on the cross aisle keeps from every lane mouth, beyond its body (it stops up to 4 cm short). */
+const HOLD_MARGIN = 0.05;
+/** Shortest run along the cross aisle for a forklift that has to turn onto it (out of a bay or a lane, or turning round), so it ends up square to the aisle. */
+const HOLD_RUN = 2;
+
+/** The way the forklift faces along the cross aisle (+1 east, -1 west) when it stands square in it, else 0. */
+function aisleFacing(f: Forklift): number {
+  const c = Math.cos(f.heading);
+  if (f.parked > 0.01 || Math.abs(f.z - INTERIOR.crossZ) > 1.3 || Math.abs(c) < 0.7) return 0;
+  return Math.sign(c);
+}
+
+/**
+ * Where a player's "drive here" order takes the forklift: the point on the
+ * cross aisle nearest `x` where it can wait facing the way it arrives (`dir`),
+ * its body clear of every lane mouth and with a clear spot ahead to pull
+ * forward to when it is in someone's way. A forklift may not wait inside a
+ * lane (one at a time goes in) or in a junction, so beside a dock lane, rack
+ * aisle or the cold room is as close as it gets, and towards either end of
+ * the aisle it stops short. Null if there is nowhere.
+ */
+export function holdSpot(L: SiteLayout, f: Forklift, x: number): { x: number; dir: number } | null {
+  const xs = mainXs(L);
+  const node = L.nodes[currentNode(L, f)]!;
+  const facing = aisleFacing(f);
+  // where it sets off along the cross aisle: where it stands, or the junction of the lane or bay it comes out of
+  const from = facing ? f.x : L.nodes[mainEntry(L, node.id) ?? node.id]!.x;
+  const lo = xs[0]! + FORKLIFT.bodyRear;
+  const hi = xs[xs.length - 1]! - FORKLIFT.bodyRear;
+  const tx = Math.min(hi, Math.max(lo, x));
+  // outwards from the point asked for; of two as near, the one it reaches sooner
+  for (let k = 0; k * 0.1 <= hi - lo; k++) {
+    let best: { x: number; dir: number; run: number } | null = null;
+    for (const c of k ? [tx - k * 0.1, tx + k * 0.1] : [tx]) {
+      if (c < lo || c > hi) continue;
+      const d = c - from;
+      // straight on the way it faces (or staying put), else turning onto the aisle with room to straighten up
+      const straightOn = facing !== 0 && (Math.abs(d) < 0.3 || Math.sign(d) === facing);
+      if (!straightOn && Math.abs(d) < HOLD_RUN) continue;
+      const dir = straightOn ? facing : Math.sign(d);
+      // clear of the lane mouths, and with room ahead to pull forward when it is in someone's way
+      if (!clearOfMouths(L, c, dir, HOLD_MARGIN) || !moveOnSpot(L, c, dir)) continue;
+      if (!best || Math.abs(d) < best.run) best = { x: c, dir, run: Math.abs(d) };
+    }
+    if (best) return { x: best.x, dir: best.dir };
+  }
+  return null;
+}
+
+/**
+ * Can a forklift wait where it stands for the player: on the cross aisle,
+ * square to it and clear of every lane mouth (give or take where it stopped)?
+ */
+export function canHoldHere(L: SiteLayout, f: Forklift): boolean {
+  const dir = aisleFacing(f);
+  return dir !== 0 && clearOfMouths(L, f.x, dir, -0.2);
+}
+
+/**
+ * Sent somewhere by a player's "drive here" order: holding position there (or
+ * on its way) until resumed. A manual job is not this: its forklift parks when
+ * it has nothing to do, as before.
+ */
+export function holdingPosition(f: Forklift): boolean {
+  return f.manual && typeof f.holdX === 'number';
+}
+
+/**
+ * Steps for a player's "drive here" order: to the spot on the cross aisle
+ * that `holdSpot` chose, pulling up in the lane for the way it arrives. It
+ * has no finish step: the forklift stays under the player's orders, holding
+ * position, until it is told to resume automatic work.
+ */
+export function moveSteps(ctx: SimContext, f: Forklift, spot: { x: number; dir: number }): ForkliftStep[] {
+  const { L } = ctx;
+  if (aisleFacing(f) === spot.dir && Math.abs(f.x - spot.x) < 0.3) return []; // already there
+  const xs = mainXs(L);
+  const beyond = spot.dir > 0 ? xs.find((v) => v >= spot.x) : [...xs].reverse().find((v) => v <= spot.x);
+  const node = Object.values(L.nodes).find((n) => n.zone === 'main' && n.x === beyond);
+  if (!node) return [];
   const held = new Set(f.locks);
-  const steps = setOff(ctx, f, node, held);
-  steps.push(...exitZoneSteps(ctx, f, node, held));
-  steps.push({ op: 'finish' });
+  const steps = setOff(ctx, f, node.id, held, { endX: spot.x });
+  // square in its lane at the end (not part way across, when it set off from the other lane)
+  for (let k = steps.length - 1; k >= 0; k--) {
+    const st = steps[k]!;
+    if (st.op !== 'drive') continue;
+    st.path[st.path.length - 1] = { x: spot.x, z: INTERIOR.crossZ + spot.dir * FORKLIFT.laneOffset };
+    break;
+  }
   return steps;
 }
 

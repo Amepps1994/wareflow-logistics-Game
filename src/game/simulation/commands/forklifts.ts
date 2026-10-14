@@ -2,14 +2,26 @@
 import type { Forklift, GameState } from '../../../types/game';
 import { FORKLIFT } from '../../config/balance';
 import { createTask } from '../../entities/factories';
-import { nearestNode } from '../../pathfinding/navGraph';
+import { mainEntry, nearestNode } from '../../pathfinding/navGraph';
 import { product } from '../../../data/products';
 import type { SimContext } from '../context';
 import { isDockedStatus, slotAccepts } from '../helpers';
-import { cancelTask, compileDropSteps, compileHoldSteps, dropLocks, leaveCharger, moveSteps } from '../../systems/taskSystem';
+import { cancelTask, compileDropSteps, compileHoldSteps, dropLocks, holdSpot, leaveCharger, moveSteps } from '../../systems/taskSystem';
 import { cancelTaskBack, freeCharger, sendToCharger } from '../../systems/forkliftSystem';
+import { BOX_DEPTH } from '../../systems/junctions';
 import { crewed } from '../../systems/staffSystem';
+import { INTERIOR } from '../../layout/siteLayout';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
+
+/** A side lane's name for the player (null for the cross aisle and the parking bays beside it). */
+function laneName(zone: string): string | null {
+  if (zone.startsWith('dock:')) return `Dock ${zone.slice(6)}`;
+  if (zone.startsWith('aisle:')) return `aisle ${zone.slice(7)}`;
+  if (zone === 'cold') return 'the cold room';
+  if (zone === 'hazard') return 'the hazard cage';
+  if (zone === 'chargelane') return 'the charging lane';
+  return null;
+}
 
 export function forkliftCommands({ S, ctx }: CommandEnv) {
   function readyForOrders(s: GameState, f: Forklift): string | null {
@@ -32,6 +44,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     f.stepIndex = 0;
     f.stepProgress = 0;
     f.parkedAt = null;
+    f.holdX = null;
     return true;
   }
 
@@ -151,14 +164,24 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     const why = readyForOrders(s, f);
     if (why) return fail(why);
     if (f.carried) return fail(`${f.id} is carrying a pallet: right-click a rack slot or dock to set it down.`);
+    const spot = holdSpot(c.L, f, x);
+    if (!spot) return fail(`${f.id} has nowhere clear to wait near there.`);
     if (!interrupt(c, f)) return fail(`${f.id} is busy.`);
-    const node = nearestNode(c.L, x, z, 'main');
-    f.steps = moveSteps(c, f, node.id);
+    f.steps = moveSteps(c, f, spot);
     f.stepIndex = 0;
     f.stepProgress = 0;
     f.manual = true;
-    f.idleSince = s.time + 25; // stay put for a while before parking
-    return ok(`${f.id} → moving`);
+    f.holdX = x;
+    // Say where it will wait: by the lane (dock, aisle, cold room) the player pointed at, or on the cross aisle there,
+    // unless the nearest place it may wait is further off (the far end of the aisle has no room to make way from).
+    const node = Math.abs(z - INTERIOR.crossZ) > BOX_DEPTH ? nearestNode(c.L, x, z) : null;
+    const lane = node ? laneName(node.zone) : null;
+    const ref = lane && node ? c.L.nodes[mainEntry(c.L, node.id) ?? node.id]!.x : x;
+    const near = Math.abs(spot.x - ref) <= 6;
+    const where = near ? `the cross aisle ${lane ? `by ${lane}` : 'there'}` : `the nearest clear spot on the cross aisle${lane ? ` to ${lane}` : ''}`;
+    const how = lane ? 'it waits there, out of the lane,' : 'it holds position';
+    const low = f.battery < s.settings.chargeThreshold ? ` Its battery is low (${Math.round(f.battery)}%), so it leaves to charge once a charger is free.` : '';
+    return ok(`${f.id} → ${where}: ${how} until you resume automatic work.${low}`);
   }
 
   function forkliftCharge(forkliftId: string, chargerId?: string): CommandResult {

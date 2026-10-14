@@ -344,8 +344,14 @@ export interface Forklift {
   busyTime: number;
   totalTime: number;
   distanceToday: number;
-  /** Player has taken direct control; autopilot will not assign work until idle. */
+  /**
+   * Player has taken direct control; autopilot will not assign work. A manual job ends it; after a "drive here"
+   * order it holds position until the player resumes automatic work (or it leaves to charge, has nowhere to pull
+   * forward to for traffic, or is parked at a shift change with no relief).
+   */
   manual: boolean;
+  /** Where on the cross aisle (x) a "drive here" order sent it, to carry on to if it has to make way on the way. */
+  holdX?: number | null;
   /** Where it is parked (park spot index or charger id), if anywhere. */
   parkedAt: string | null;
   /** A charge the player ordered while it was carrying: it goes once the pallet is down, to the charger named here or (true) to any free one. */

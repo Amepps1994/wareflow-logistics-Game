@@ -13,7 +13,7 @@ import { adjustReputation, computeInventory, dockRepairing, notify, spend } from
 import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
 import { fmtDuration, gameMinutes, simSecondsFromGameMinutes, clockString } from '../../utils/format';
 import { bookingForSku, scheduleOutbound } from './scheduleSystem';
-import { dropLocks, leaveCharger } from './taskSystem';
+import { dropLocks, holdingPosition, leaveCharger } from './taskSystem';
 
 const opt = (id: string, label: string, tone: EventOption['tone'], hint: string, cost?: number): EventOption => ({ id, label, tone, hint, ...(cost ? { cost } : {}) });
 
@@ -160,6 +160,12 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
       f.chargeAfterJob = false;
       // a parking trip cut short: it parks again once repaired (one already standing in its bay keeps it)
       if (f.steps.length) f.parkedAt = null;
+      // a "drive here" order cut short on the way: it is back on automatic work once repaired (one already holding
+      // position for the player holds on there)
+      if (holdingPosition(f) && f.steps.length) {
+        f.manual = false;
+        f.holdX = null;
+      }
       // put its current job back in the queue
       if (f.taskId) {
         const task = s.tasks[f.taskId];

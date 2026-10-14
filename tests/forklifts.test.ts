@@ -2,11 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { autoResolve, harness, quiet } from './harness';
 import { createPallet, createTask } from '../src/game/entities/factories';
-import { currentNode, forkliftAvailable } from '../src/game/systems/taskSystem';
+import { canHoldHere, currentNode, forkliftAvailable, holdSpot, moveOnSpot } from '../src/game/systems/taskSystem';
 import { triggerEvent } from '../src/game/systems/eventSystem';
+import { trafficTrace } from '../src/game/systems/forkliftSystem';
+import { inAnyBox } from '../src/game/systems/junctions';
 import { mouths } from '../src/game/pathfinding/navGraph';
-import { INTERIOR } from '../src/game/layout/siteLayout';
-import { FORKLIFT } from '../src/game/config/balance';
+import { BUILDING, HEADINGS, INTERIOR, dockX, getLayout } from '../src/game/layout/siteLayout';
+import { FORKLIFT, SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
+import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
+import { Simulation } from '../src/game/simulation/Simulation';
+import { driverOf } from '../src/game/systems/staffSystem';
+import { forkliftActivity } from '../src/game/ui-model/describe';
+import type { Forklift } from '../src/types/game';
 
 /** Both forklifts idle on the open floor at chosen spots, nothing else going on. */
 function idleFleet() {
@@ -349,4 +356,201 @@ test('a pallet whose shipment record is gone becomes plain stock when it is rack
   assert.ok(h.run(120, () => p.loc.kind === 'slot'), 'stored');
   assert.deepEqual(p.loc, { kind: 'slot', slotId: target });
   assert.equal(p.shipmentId, null, 'sellable again');
+});
+
+/** A pallet in a rack slot of the given aisle (one is put there if none is). */
+function palletInAisle(h: ReturnType<typeof harness>, zone: string): string {
+  const L = h.L();
+  const inAisle = (id: string) => L.nodes[L.slots[id]!.node]!.zone === zone && L.slots[id]!.zone === 'general';
+  const stored = L.rackSlotIds.find((id) => inAisle(id) && h.s.slots[id]!.palletId);
+  if (stored) return h.s.slots[stored]!.palletId!;
+  const slotId = L.rackSlotIds.find((id) => inAisle(id) && !h.s.slots[id]!.reservedBy)!;
+  const p = createPallet(h.s, 'BX-M', { kind: 'slot', slotId });
+  h.s.slots[slotId]!.palletId = p.id;
+  return p.id;
+}
+
+test('“Drive to Dock 2” takes the forklift to the cross aisle by the dock lane, clear of the junctions, and it holds there until resumed', () => {
+  const h = idleFleet();
+  const L = h.L();
+  const f = h.s.forklifts['FL-01']!;
+  const r = h.cmd.forkliftMoveTo('FL-01', dockX('D2'), BUILDING.z1 - 2.5);
+  assert.ok(r.ok, r.message);
+  assert.match(r.message, /the cross aisle by Dock 2: it waits there, out of the lane, until you resume automatic work/);
+  assert.ok(h.run(120, () => !f.steps.length), 'arrived');
+  // it used to stop at the junction node, in the lane mouth, 7 to 10 m short of the dock
+  assert.ok(Math.abs(f.z - INTERIOR.crossZ) < 1.3 && !inAnyBox(L, f), `on the cross aisle, clear of every junction (${f.x.toFixed(1)}, ${f.z.toFixed(1)})`);
+  assert.ok(Math.abs(f.x - dockX('D2')) < 4, `beside the dock lane (x ${f.x.toFixed(1)})`);
+  assert.equal(f.manual, true, 'still under the player’s orders');
+  assert.equal(forkliftActivity(h.s, f, L), 'Holding position');
+  assert.equal(forkliftAvailable(h.s, f), false, 'dispatch passes it by');
+  const at = { x: f.x, z: f.z };
+  h.run(120);
+  // and it used to drive off to park about 2 s after it got there
+  assert.ok(Math.hypot(f.x - at.x, f.z - at.z) < 0.05 && !f.parkedAt && f.manual, 'still holding position, not parked');
+  assert.ok(h.cmd.forkliftResume('FL-01').ok);
+  assert.ok(h.run(60, () => !!f.parkedAt && !f.steps.length), 'parks once it is back on automatic work');
+});
+
+test('a forklift holding position pulls forward out of the way of one held up behind it, and holds on there', () => {
+  const h = idleFleet();
+  const L = h.L();
+  const f = h.s.forklifts['FL-01']!;
+  const g = h.s.forklifts['FL-02']!;
+  assert.ok(h.cmd.forkliftMoveTo('FL-01', dockX('D2'), BUILDING.z1 - 2.5).ok);
+  assert.ok(h.run(120, () => !f.steps.length), 'holding by Dock 2');
+  const x0 = f.x;
+  const ghosts: string[] = [];
+  trafficTrace.ghost = (a, b, why) => ghosts.push(`${a.id} through ${b.id}: ${why}`);
+  try {
+    // FL-02 comes along the cross aisle behind it, for a pallet in the aisle just past it
+    const pid = palletInAisle(h, 'aisle:A2');
+    assert.ok(h.cmd.forkliftPickUp('FL-02', pid).ok);
+    assert.ok(h.run(150, () => g.carried === pid), 'FL-02 got by and picked the pallet up');
+    h.run(20);
+  } finally {
+    trafficTrace.ghost = null;
+  }
+  assert.ok(Math.abs(f.x - x0) > 1, `FL-01 moved up (from ${x0.toFixed(1)} to ${f.x.toFixed(1)})`);
+  assert.ok(f.manual && !f.steps.length && !f.parkedAt, 'and holds position there');
+  assert.ok(Math.abs(f.z - INTERIOR.crossZ) < 1.3 && !inAnyBox(L, f), 'clear of every junction');
+  assert.deepEqual(ghosts, []);
+});
+
+test('a forklift holding position whose battery runs low leaves to charge, and is back on automatic work', () => {
+  const h = idleFleet();
+  const f = h.s.forklifts['FL-01']!;
+  assert.ok(h.cmd.forkliftMoveTo('FL-01', -14, INTERIOR.crossZ).ok);
+  assert.ok(h.run(120, () => !f.steps.length), 'arrived');
+  h.run(10);
+  assert.ok(f.manual && !f.chargerId && !f.steps.length, 'holding position');
+  f.battery = h.s.settings.chargeThreshold - 1;
+  assert.ok(h.run(10, () => !!f.chargerId), 'heads for a charger');
+  assert.equal(f.manual, false, 'the hold is over');
+  assert.ok(h.s.notifications.some((n) => n.title === 'FL-01 left its position to charge'), 'and the player is told why it left');
+  assert.ok(h.run(240, () => f.status === 'charging'), `charges (${f.status})`);
+  // sent off with a low battery already: the order says so
+  const g = h.s.forklifts['FL-02']!;
+  g.battery = h.s.settings.chargeThreshold - 1;
+  assert.match(h.cmd.forkliftMoveTo('FL-02', -14, INTERIOR.crossZ).message, /battery is low \(\d+%\), so it leaves to charge once a charger is free/);
+});
+
+test('a forklift holding position where it cannot pull forward gives up the hold rather than shut in the one behind it', () => {
+  const h = idleFleet();
+  const L = h.L();
+  const f = h.s.forklifts['FL-01']!;
+  const g = h.s.forklifts['FL-02']!;
+  // sent to Dock 2 and moved up out of the way since: facing west past the dock, as far west as a forklift can stand
+  // clear of the lane mouths, with nowhere further to pull forward to
+  Object.assign(f, { x: -33.05, z: INTERIOR.crossZ - FORKLIFT.laneOffset, heading: HEADINGS.west, parked: 0, parkedAt: null, manual: true, holdX: dockX('D2'), steps: [], stepIndex: 0, stepProgress: 0 });
+  assert.ok(canHoldHere(L, f) && !moveOnSpot(L, f.x, -1), 'the premise');
+  // a drive order from the east never leaves it there: it would wait short of Dock 2, with room to pull forward
+  const spot = holdSpot(L, { ...g, x: -12, z: INTERIOR.crossZ - FORKLIFT.laneOffset, heading: HEADINGS.west, parked: 0 }, f.x);
+  assert.ok(spot && spot.dir === -1 && spot.x > -30, `it would wait elsewhere (${spot?.x.toFixed(2)})`);
+  h.run(5);
+  assert.ok(f.manual && Math.abs(f.x + 33.05) < 0.01, 'holding');
+  // FL-02 comes along behind it, for a pallet in the aisle beyond it
+  const pid = palletInAisle(h, 'aisle:A1');
+  assert.ok(h.cmd.forkliftPickUp('FL-02', pid).ok);
+  assert.ok(h.run(60, () => !f.manual), 'gives up the hold');
+  assert.ok(h.s.notifications.some((n) => n.title === 'FL-01 gave up its position'), 'and the player is told why');
+  assert.ok(h.run(150, () => g.carried === pid), 'FL-02 gets by');
+});
+
+test('a drive order cut short by a breakdown is over, but a forklift already holding position holds on through one', () => {
+  for (const arrived of [false, true]) {
+    const h = idleFleet();
+    assert.ok(h.cmd.forkliftMoveTo('FL-01', -16, INTERIOR.crossZ).ok);
+    assert.ok(h.cmd.forkliftMoveTo('FL-02', -6, INTERIOR.crossZ).ok);
+    const all = Object.values(h.s.forklifts);
+    if (arrived) assert.ok(h.run(120, () => all.every((x) => !x.steps.length)), 'both holding');
+    else h.run(1);
+    const ev = triggerEvent(h.ctx(), 'forkliftBreakdown')!;
+    const f = h.s.forklifts[ev.data.forkliftId!]!;
+    const at = { x: f.x, z: f.z };
+    h.cmd.resolveEvent(ev.id, 'repair');
+    assert.ok(h.run(30, () => f.status !== 'broken'), 'repaired');
+    if (arrived) {
+      h.run(30);
+      assert.ok(f.manual && Math.hypot(f.x - at.x, f.z - at.z) < 0.05, 'holds on where it was');
+    } else {
+      assert.equal(f.manual, false, 'back on automatic work');
+      assert.ok(h.run(90, () => !!f.parkedAt && !f.steps.length), 'parks like any idle forklift');
+    }
+  }
+});
+
+test('at the shift change a forklift holding position is handed over where it stands; with no relief coming its driver parks it', () => {
+  const HOUR = 60 * SIM_SECONDS_PER_GAME_MINUTE;
+  const at = (hh: number, m = 0) => (hh - 8) * HOUR + m * SIM_SECONDS_PER_GAME_MINUTE; // a new game starts at 08:00
+  for (const relief of [true, false]) {
+    const h = harness();
+    quiet(h.s);
+    h.run(at(13, 40));
+    if (!relief) {
+      assert.ok(h.cmd.setAutoCrew(false).ok);
+      assert.ok(h.cmd.setStaffCount('evening', 'operator', 0).ok);
+    }
+    const f = h.s.forklifts['FL-01']!;
+    assert.ok(h.run(120, () => !f.taskId && !f.carried), 'free for orders');
+    assert.ok(h.cmd.forkliftMoveTo('FL-01', dockX('D2'), BUILDING.z1 - 2.5).ok);
+    assert.ok(h.run(120, () => !f.steps.length), 'holding by Dock 2');
+    const spot = { x: f.x, z: f.z };
+    h.run(at(14, 30) - h.s.time);
+    const d = driverOf(h.s, f);
+    if (relief) {
+      assert.equal(d?.shift, 'evening', 'the evening crew took it over');
+      assert.ok(f.manual && Math.hypot(f.x - spot.x, f.z - spot.z) < 0.05, 'and it holds on where it was');
+    } else {
+      // left empty on the cross aisle it could not make way for anyone
+      assert.equal(d, null, 'its driver went home');
+      assert.ok(!f.manual && !!f.parkedAt && !f.steps.length, `parked first (${f.x.toFixed(1)}, ${f.z.toFixed(1)})`);
+      assert.ok(h.s.notifications.some((n) => n.title === 'FL-01 parked at the shift change'), 'and the player is told why');
+    }
+  }
+});
+
+test('a forklift on its way to hold position carries on after a save and load; a save from before holding position loads without one', () => {
+  const h = idleFleet();
+  assert.ok(h.cmd.forkliftMoveTo('FL-01', dockX('D2'), BUILDING.z1 - 2.5).ok);
+  h.run(3);
+  const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS)));
+  const copy = new Simulation(restoreSave(file)!.state);
+  const f = copy.state.forklifts['FL-01']!;
+  assert.equal(f.holdX, dockX('D2'), 'it remembers where it was sent');
+  for (let i = 0; i < 120 / TICK && f.steps.length; i++) copy.tick();
+  assert.ok(f.manual && canHoldHere(getLayout(copy.state), f) && !f.parkedAt, `holding by Dock 2 (${f.x.toFixed(1)}, ${f.z.toFixed(1)})`);
+  // older saves have no such field: nobody is holding position in them
+  for (const g of Object.values<Record<string, unknown>>(file.state.forklifts)) delete g.holdX;
+  const old = restoreSave(file)!.state;
+  assert.ok(Object.values(old.forklifts).every((g) => g.holdX === null));
+});
+
+test('wherever a forklift is sent, on any site, it waits on the cross aisle clear of every junction, with room to pull forward', () => {
+  const h = harness();
+  const base = h.s.forklifts['FL-01']!;
+  const layouts = ['southfield', 'riverside', 'eastport', 'regional'].map((siteId) => getLayout({ siteId, upgrades: {} }));
+  layouts.push(getLayout({ siteId: 'southfield', upgrades: { extraDock: 2, expandedStorage: 3, coldRoom: 1, fastCharger: 1 } }));
+  for (const L of layouts) {
+    const park = L.parkSpots[0]!;
+    const door = L.nodes[L.docks[0]!.doorNode]!;
+    // setting off from a parking bay, from a dock door, and along either lane of the cross aisle
+    const starts: Partial<Forklift>[] = [
+      { x: park.x, z: park.z, heading: HEADINGS.north, parked: Math.abs(INTERIOR.crossZ - park.z) },
+      { x: door.x, z: door.z, heading: HEADINGS.north, parked: 0 },
+      { x: -20, z: INTERIOR.crossZ + FORKLIFT.laneOffset, heading: HEADINGS.east, parked: 0 },
+      { x: -20, z: INTERIOR.crossZ - FORKLIFT.laneOffset, heading: HEADINGS.west, parked: 0 },
+    ];
+    for (const start of starts) {
+      for (let x = BUILDING.x0; x <= BUILDING.x1; x += 0.5) {
+        const f: Forklift = { ...base, ...start };
+        const spot = holdSpot(L, f, x);
+        assert.ok(spot, `somewhere to wait for x=${x}`);
+        // where it pulls up (up to 4 cm short), facing the way it came
+        const at: Forklift = { ...f, x: spot.x - spot.dir * 0.04, z: INTERIOR.crossZ + spot.dir * FORKLIFT.laneOffset, heading: spot.dir > 0 ? HEADINGS.east : HEADINGS.west, parked: 0 };
+        assert.ok(!inAnyBox(L, at) && canHoldHere(L, at), `x=${x} from (${start.x}, ${start.z}): it waits at ${spot.x.toFixed(2)}, clear of every junction`);
+        assert.ok(moveOnSpot(L, spot.x, spot.dir), `x=${x}: room to pull forward from ${spot.x.toFixed(2)}`);
+      }
+    }
+  }
 });

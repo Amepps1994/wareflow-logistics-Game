@@ -432,6 +432,7 @@ function normalise(state: GameState): GameState {
   for (const f of Object.values(out.forklifts)) {
     f.driverId ??= null;
     f.chargeAfterJob ??= false;
+    f.holdX ??= null;
   }
   // from before clients collected the stock they left
   for (const sh of Object.values(out.shipments)) sh.collection ??= false;
