@@ -264,6 +264,8 @@ export interface OutboundOpts {
   pallets?: number;
   etaMinutes?: number;
   allowanceMinutes?: number;
+  /** A client who has gone collecting its leftover stock: no late penalty, no on-time record (see Shipment.collection). */
+  collection?: boolean;
 }
 
 export function scheduleOutbound(ctx: SimContext, opts: OutboundOpts = {}): string | null {
@@ -317,10 +319,11 @@ export function scheduleOutbound(ctx: SimContext, opts: OutboundOpts = {}): stri
     deadline,
     priority,
     revenue,
-    penalty: Math.round(revenue * ECONOMY.latePenaltyShare),
+    penalty: opts.collection ? 0 : Math.round(revenue * ECONOMY.latePenaltyShare),
     transitTime: transit,
   });
   sh.contractId = b.contractId;
+  sh.collection = !!opts.collection;
   const side: -1 | 1 = chance(s, 0.5) ? -1 : 1;
   const spawnAt = Math.max(s.time, eta - (side < 0 ? ROAD_TRAVEL.west : ROAD_TRAVEL.east));
   const t = createTruck(s, {

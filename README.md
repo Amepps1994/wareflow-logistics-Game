@@ -293,6 +293,14 @@ The **Contracts** tab (handshake icon) is where the work comes from:
   judged. A client in good standing offers to renew near the end of the term,
   for a little more work at a little more pay. You can cancel a contract early
   for half a day's revenue (at least $1,000) and some reputation.
+- **A client who leaves** (term over, walked away or cancelled) still sends
+  the trucks already booked. Two hours on, once those are in, it collects the
+  stock no remaining client orders, a truckload at a time, and pays $20 a
+  pallet for the handling; a collection has no deadline, earns no XP and does
+  not count as a shipment. Until then the Inventory list marks that stock
+  **No client** (awaiting collection), and the storage alert says when it
+  fills much of the racks. Sign a client who stocks the same products and the
+  stock stays: a collection not yet loading is called off.
 
 Deliveries keep about eight hours of each client's orders in stock (a client
 skips a delivery while it holds twice that, after you take on extra loads, say),

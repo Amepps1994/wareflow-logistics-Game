@@ -51,10 +51,14 @@ test('older saves are migrated forward and missing fields filled in', () => {
   }
   delete file.state.lowStockAlerted;
   delete file.state.lastQueueAlert;
+  // from before clients collected the stock they left
+  for (const sh of Object.values<Record<string, unknown>>(file.state.shipments)) delete sh.collection;
   const res = restoreSave(file)!;
   assert.ok(res, 'v1 save accepted');
   for (const f of Object.values(res.state.forklifts)) assert.ok('parkedAt' in f && 'idleSince' in f);
   assert.ok(Array.isArray(res.state.lowStockAlerted));
+  assert.ok(Object.keys(res.state.shipments).length > 0);
+  for (const sh of Object.values(res.state.shipments)) assert.equal(sh.collection, false, `${sh.id} is an order of the site's`);
   assert.equal(res.state.schema, SAVE.version);
 });
 

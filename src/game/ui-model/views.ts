@@ -15,7 +15,7 @@ import { clockString, gameMinutes, fmtDuration, fmtMoney, isSet } from '../../ut
 import { canBuyUpgrade, siteDef } from '../config/sites';
 import { DOCK_REPAIR } from '../config/balance';
 import { SLA } from '../config/contracts';
-import { onTimeShare } from '../systems/contractSystem';
+import { collecting, onTimeShare } from '../systems/contractSystem';
 import { shipmentDelayText } from './delays';
 import {
   FORKLIFT_STATUS_LABEL,
@@ -65,7 +65,7 @@ export function kpis(s: GameState): Kpis {
     active++;
     if (sh.type === 'inbound') inbound++;
     else outbound++;
-    if (s.time > sh.deadline) late++;
+    if (s.time > sh.deadline && !sh.collection) late++;
   }
   const rate = onTimeRate(s) * 100;
   return {
@@ -210,12 +210,15 @@ export interface InventoryRow {
   storage: string;
   /** A current client orders it, so it can be reordered. */
   active: boolean;
+  /** Stock nobody orders any more: whether its collection is booked yet ('' for a product a client orders). */
+  note: string;
 }
 
 export function inventoryRows(s: GameState): InventoryRow[] {
   const L = getLayout(s);
   const inv = computeInventory(s, L);
   const rows: InventoryRow[] = [];
+  const collected = new Set(Object.values(s.shipments).flatMap((sh) => (collecting(sh) ? sh.lines.map((l) => l.sku) : [])));
   for (const p of PRODUCTS) {
     const e = inv[p.sku];
     if (!e) continue;
@@ -246,6 +249,8 @@ export function inventoryRows(s: GameState): InventoryRow[] {
       tone,
       storage: p.storage,
       active,
+      // the client who stocked it collects it (contractSystem)
+      note: active ? '' : collected.has(p.sku) ? 'Collection booked' : 'Awaiting collection',
     });
   }
   return rows;
@@ -590,7 +595,8 @@ export function bottlenecks(s: GameState): Bottleneck[] {
     });
   }
   // late shipments
-  const late = Object.values(s.shipments).filter((x) => x.status !== 'delivered' && x.status !== 'cancelled' && s.time > x.deadline);
+  // a collection has no deadline to miss: no penalty, no reputation
+  const late = Object.values(s.shipments).filter((x) => x.status !== 'delivered' && x.status !== 'cancelled' && s.time > x.deadline && !x.collection);
   if (late.length) {
     const first = late.sort((a, b) => a.deadline - b.deadline)[0]!;
     out.push({
@@ -656,7 +662,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   }
   // short orders
   for (const sh of Object.values(s.shipments)) {
-    if (sh.type !== 'outbound' || sh.short <= 0 || sh.status === 'delivered' || sh.status === 'cancelled') continue;
+    if (sh.type !== 'outbound' || sh.short <= 0 || sh.status === 'delivered' || sh.status === 'cancelled' || sh.collection) continue;
     out.push({ id: `short:${sh.id}`, tone: 'warn', title: `#${sh.id} short ${sh.short} pallet${sh.short === 1 ? '' : 's'}`, detail: 'Not enough stock to fill the order. Reorder the product or ship it partial.', entity: { kind: 'shipment', id: sh.id } });
   }
   // forklifts

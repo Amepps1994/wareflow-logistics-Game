@@ -433,6 +433,8 @@ function normalise(state: GameState): GameState {
     f.driverId ??= null;
     f.chargeAfterJob ??= false;
   }
+  // from before clients collected the stock they left
+  for (const sh of Object.values(out.shipments)) sh.collection ??= false;
   dropStaleReferences(out);
   // a decision saved before its paid option carried a price: read it off the label ("Repair now · $800")
   for (const ev of out.events) for (const o of ev.options) if (o.cost === undefined) {

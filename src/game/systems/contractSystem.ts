@@ -4,21 +4,25 @@
  * or declines them. Active contracts book their deliveries and orders through
  * the schedule system, are judged on their recent on-time record (a warning,
  * then termination if service stays poor), offer to renew near the end of a
- * term when they are happy, and can be cancelled for a fee.
+ * term when they are happy, and can be cancelled for a fee. A client who has
+ * gone collects the stock no remaining client orders.
  */
 import type { Contract, ContractBook, ContractOffer, ContractTerms, GameState, Shipment } from '../../types/game';
 import { CLIENTS, clientDef, type ClientDef } from '../../data/clients';
 import { product } from '../../data/products';
 import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, WORKLOAD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
-import { DAY_SIM_SECONDS } from '../config/balance';
+import { COLLECTION, DAY_SIM_SECONDS } from '../config/balance';
 import { effectiveFixtures, siteDef, type SiteId } from '../config/sites';
 import type { SimContext } from '../simulation/context';
-import { adjustReputation, notify, spend } from '../simulation/helpers';
+import { adjustReputation, computeInventory, notify, slotAccepts, slotFree, spend } from '../simulation/helpers';
 import { chance, rand, randInt, weightedPick } from '../simulation/rng';
 import { clamp } from '../../utils/math';
-import { gameMinutes, simSecondsFromGameMinutes } from '../../utils/format';
+import { clockString, gameMinutes, plural, simSecondsFromGameMinutes } from '../../utils/format';
 import { wanted } from './staffSystem';
-import { contractBooking, scheduleInbound, scheduleOutbound } from './scheduleSystem';
+import { contractBooking, scheduleInbound, scheduleOutbound, spotBooking } from './scheduleSystem';
+import { finishAtDock } from './dockSystem';
+import { sendToExit, truckAtRest } from './truckSystem';
+import { cancelTask } from './taskSystem';
 
 const minutes = simSecondsFromGameMinutes;
 
@@ -424,6 +428,113 @@ export function contractSystem(ctx: SimContext): void {
       endContract(ctx, c, 'ended');
     }
   }
+  collectLeftovers(ctx);
+}
+
+// ---------------------------------------------------------------------------
+// Stock left by clients who have gone
+// ---------------------------------------------------------------------------
+
+/** A collection still to be loaded here: booked, being picked or at a door, not yet on the road. */
+export function collecting(sh: Shipment): boolean {
+  return sh.collection && sh.status !== 'inTransit' && sh.status !== 'delivered' && sh.status !== 'cancelled';
+}
+
+/**
+ * Stock nobody orders any more (its client has gone and no client left stocks the product) goes back to the
+ * client who owned it, a truckload at a time. Once that contract has been over for COLLECTION.afterMinutes, none
+ * of the product is still on its way into racks with room for it and no order still waits for some, a collection
+ * is booked for what stands free in the racks: the product with the most first, a few at a time, their trucks
+ * spaced out. A product under contract again keeps its stock, so a collection not yet loading is called off.
+ */
+function collectLeftovers(ctx: SimContext): void {
+  const { s, L } = ctx;
+  const book = s.contracts;
+  const under = new Set(contractSkus(s));
+  const open: Shipment[] = [];
+  for (const sh of Object.values(s.shipments)) {
+    if (!collecting(sh)) continue;
+    if (sh.lines.some((l) => under.has(l.sku)) && callOffCollection(ctx, sh)) continue;
+    open.push(sh);
+  }
+  if (open.length >= COLLECTION.maxOpen) return;
+  // what an order could take: in a rack, on no order, not being moved
+  const free = new Map<string, number>();
+  for (const p of Object.values(s.pallets)) {
+    if (under.has(p.sku) || p.shipmentId || p.taskId || p.loc.kind !== 'slot' || L.slots[p.loc.slotId]?.kind !== 'rack') continue;
+    free.set(p.sku, (free.get(p.sku) ?? 0) + 1);
+  }
+  if (!free.size) return;
+  const waiting = new Set(open.flatMap((sh) => sh.lines.map((l) => l.sku)));
+  // the client's last orders still short of the product take what comes in
+  for (const sh of Object.values(s.shipments)) {
+    if (sh.type !== 'outbound' || sh.short <= 0 || sh.status === 'delivered' || sh.status === 'cancelled') continue;
+    for (const l of sh.lines) if (sh.palletIds.filter((id) => s.pallets[id]?.sku === l.sku).length < l.pallets) waiting.add(l.sku);
+  }
+  // and its last deliveries come in first, so one truck takes the lot: unless no rack has room for them (in racks
+  // full of the client's stock, or a full cold room, they could only go in once the collection has made room)
+  const inv = computeInventory(s, L);
+  const room = (sku: string) => L.rackSlotIds.some((id) => slotFree(s, id) && slotAccepts(L.slots[id]!, sku));
+  const owner = (sku: string) => book.past.find((c) => c.skus.includes(sku));
+  const next = [...free]
+    .filter(([sku]) => {
+      if (waiting.has(sku) || ((inv[sku]?.incoming ?? 0) > 0 && room(sku))) return false;
+      const c = owner(sku);
+      return !c || s.time - c.endedAt >= minutes(COLLECTION.afterMinutes);
+    })
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  if (!next) return;
+  const [sku, pallets] = next;
+  const c = owner(sku);
+  // spaced out behind a collection already on its way
+  const after = open.reduce((t, sh) => Math.max(t, sh.eta), s.time);
+  const id = scheduleOutbound(ctx, {
+    // the owner's trucks and places (spot ones once its contract has dropped off the books), at the handling fee
+    booking: { ...(c ? contractBooking(c) : spotBooking(s)), rateOut: COLLECTION.feePerPallet, expressShare: 0 },
+    sku,
+    pallets,
+    priority: 'standard',
+    etaMinutes: open.length ? gameMinutes(after - s.time) + COLLECTION.stagger : undefined,
+    allowanceMinutes: COLLECTION.windowMinutes,
+    collection: true,
+  });
+  const sh = id ? s.shipments[id] : undefined;
+  if (!sh) return;
+  notify(
+    ctx,
+    'info',
+    `Collection booked: ${plural(sh.totalPallets, 'pallet')} of ${product(sku).name}`,
+    `No client here orders it any more, so ${sh.customer} takes it away and pays $${COLLECTION.feePerPallet} a pallet for the handling. Truck due ${clockString(sh.eta)}.`,
+    { kind: 'shipment', id: sh.id },
+    false,
+  );
+}
+
+/**
+ * The product is under contract again, so its stock stays: a collection that has not started loading is called
+ * off. A truck not yet on the road never comes, one in the yard or at a door leaves empty, and what was picked
+ * for it goes back into the racks. One already loading leaves with what it has, and one still driving is called
+ * off once it stops (false until then).
+ */
+function callOffCollection(ctx: SimContext, sh: Shipment): boolean {
+  const { s } = ctx;
+  if (sh.loaded > 0 || Object.values(s.tasks).some((k) => k.shipmentId === sh.id && k.status === 'active' && k.to.kind === 'truck')) return false;
+  const t = sh.truckId ? s.trucks[sh.truckId] : undefined;
+  if (t && !t.spawned) delete s.trucks[t.id];
+  else if (t) {
+    const rest = truckAtRest(t);
+    if (rest === 'dock') finishAtDock(ctx, t);
+    else if (!rest || !sendToExit(ctx, t)) return false;
+  }
+  sh.status = 'cancelled';
+  for (const pid of sh.palletIds) {
+    const p = s.pallets[pid];
+    if (p && p.shipmentId === sh.id && p.loc.kind !== 'truck') p.shipmentId = null;
+  }
+  for (const k of Object.values(s.tasks)) if (k.shipmentId === sh.id && k.status === 'pending') cancelTask(s, k);
+  const names = sh.lines.map((l) => product(l.sku).name).join(' and ');
+  notify(ctx, 'info', `Collection ${sh.id} called off`, `A client here orders ${names} again, so the stock stays.`, { kind: 'shipment', id: sh.id }, false);
+  return true;
 }
 
 // ---------------------------------------------------------------------------

@@ -131,11 +131,18 @@ function Inventory() {
     <Section title="Inventory" aside="units">
       <div className={s.list}>
         {rows.map((r) => (
-          <div key={r.sku} className={s.row} title={`${r.sku} · ${r.pallets} pallets in racks${r.incoming ? ` · ${r.incoming} incoming` : ''}${r.reserved ? ` · ${r.reserved} pallets reserved for orders` : ''}`}>
+          <div
+            key={r.sku}
+            className={s.row}
+            title={`${r.sku} · ${r.pallets} pallets in racks${r.incoming ? ` · ${r.incoming} incoming` : ''}${r.reserved ? ` · ${r.reserved} pallets reserved for orders` : ''}${
+              r.note ? ' · no client here orders it any more, so the client who left it takes it away' : ''
+            }`}
+          >
             <ProductSwatch sku={r.sku} />
             <span className={s.rowName}>
               {r.name}
               {r.incoming ? <span className={s.rowSub}>+{fmtInt(r.incoming)} arriving</span> : null}
+              {r.note ? <span className={s.rowSub}>{r.note}</span> : null}
             </span>
             <span className={s.rowQty}>
               <AnimatedNumber value={r.qty} format={fmtInt} />

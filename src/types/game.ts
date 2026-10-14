@@ -510,6 +510,11 @@ export interface Shipment {
   delays: Partial<Record<DelayCause, number>>;
   /** Client contract this shipment belongs to (null for one-off loads). */
   contractId: string | null;
+  /**
+   * Outbound: a client who has gone collecting its leftover stock. It pays a handling fee, has no deadline to
+   * miss, and stays out of the on-time record, the client's service level, XP and the shipment counts.
+   */
+  collection: boolean;
 }
 
 // ---------------------------------------------------------------------------

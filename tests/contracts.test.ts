@@ -2,20 +2,23 @@
  * Client contracts: the opening clients, offers to accept or decline, bookings
  * from each contract, the service level (warning, then termination),
  * renewals, the end of a term, cancelling, storage requirements, the workload
- * estimate and saves.
+ * estimate, saves, and the stock a client who has gone collects.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { harness, quiet } from './harness';
-import type { Contract, ContractOffer, Shipment } from '../src/types/game';
+import { fillRacks, harness, quiet } from './harness';
+import type { Contract, ContractOffer, GameState, Shipment } from '../src/types/game';
 import { COVER_HOURS, COVER_SKIP, RENEWAL, SLA, STANDARD, TIERS, tierDef } from '../src/game/config/contracts';
 import { contractBooking, loadAllowance, scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
-import { CREDIT_LIMIT, DAY_SIM_SECONDS, SAVE, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { COLLECTION, CREDIT_LIMIT, DAY_SIM_SECONDS, SAVE, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { gameMinutes } from '../src/utils/format';
 import { cancelFee, makeOffer, onTimeShare, recordContractOutcome, signStarters, workload } from '../src/game/systems/contractSystem';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
 import { contractsView, remaining } from '../src/game/ui-model/contracts';
-import { bottlenecks } from '../src/game/ui-model/views';
+import { bottlenecks, inventoryRows } from '../src/game/ui-model/views';
+import { deliverOutbound } from '../src/game/systems/shipmentSystem';
+import { createPallet } from '../src/game/entities/factories';
+import { computeInventory } from '../src/game/simulation/helpers';
 
 const min = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
 
@@ -396,4 +399,184 @@ test('windows grow with the load: the biggest tier-4 load fits its window, even 
   const sh = h.s.shipments[scheduleOutbound(h.ctx(), { booking: contractBooking(small), pallets: STANDARD.basePallets, priority: 'standard' })!]!;
   assert.ok(close(gameMinutes(sh.deadline - sh.eta - sh.transitTime), small.terms.loadWindow));
   assert.equal(loadAllowance(STANDARD.basePallets - 1), 0);
+});
+
+// ---------------------------------------------------------------------------
+// Stock left by a client who has gone
+// ---------------------------------------------------------------------------
+
+const collections = (s: GameState) => Object.values(s.shipments).filter((sh) => sh.collection);
+const metroOf = (s: GameState) => Object.values(s.contracts.active).find((k) => k.client === 'Metro Builders')!;
+/** A new client for these products, on Metro Builders' terms. */
+const offerFor = (s: GameState, id: string, client: string, skus: string[]): ContractOffer => ({
+  id,
+  client,
+  category: 'Hardware',
+  skus,
+  destinations: [],
+  terms: { ...Object.values(s.contracts.active)[0]!.terms },
+  tier: 1,
+  expiresAt: s.time + min(600),
+  renewalOf: null,
+});
+
+test('a client who has gone collects the stock no other client orders: after a while, a truckload at a time, for a handling fee', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  const metro = metroOf(s);
+  const L = h.L();
+  const racked = (sku: string) => Object.values(s.pallets).filter((p) => p.sku === sku && p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack').length;
+  assert.ok(racked('GLV-N') > 0, 'gloves in the racks from the opening stock');
+  assert.ok(h.cmd.cancelContract(metro.id).ok);
+  const row = (sku: string) => inventoryRows(s).find((r) => r.sku === sku)!;
+  assert.equal(row('GLV-N').status, 'No client');
+  assert.equal(row('GLV-N').note, 'Awaiting collection');
+  assert.equal(row('BX-M').note, '', 'Northgate Retail still orders boxes');
+  // nothing goes straight away: its last trucks come in, and the player can sign someone who stocks it
+  h.run(min(COLLECTION.afterMinutes) - 2);
+  assert.equal(collections(s).length, 0);
+  assert.ok(h.run(min(10), () => collections(s).length > 0), 'a collection is booked once the contract has been over a while');
+  const first = collections(s)[0]!;
+  const sku = first.lines[0]!.sku;
+  assert.equal(first.lines.length, 1, 'one product a truck');
+  assert.ok(metro.skus.includes(sku));
+  assert.equal(first.customer, 'Metro Builders');
+  assert.equal(first.contractId, metro.id);
+  assert.equal(first.revenue, first.totalPallets * COLLECTION.feePerPallet, 'the handling fee, not an order’s pay');
+  assert.equal(first.penalty, 0);
+  assert.equal(first.palletIds.length, first.totalPallets, 'its pallets are allocated');
+  assert.equal(row(sku).note, 'Collection booked');
+  // a few at a time, their trucks spaced out
+  h.run(5);
+  const open = collections(s);
+  assert.ok(open.length >= 2 && open.length <= COLLECTION.maxOpen, `${open.length} collections open`);
+  assert.ok(open[1]!.eta - open[0]!.eta >= min(COLLECTION.stagger) - 1e-6);
+  // the stock goes and the fee is paid
+  assert.ok(
+    h.run(min(360), () => collections(s).every((sh) => sh.status === 'delivered') && racked('GLV-N') + racked('HLM-Y') + racked('TPE-48') === 0),
+    'Metro Builders’ stock has gone',
+  );
+  for (const sh of collections(s)) assert.equal(sh.revenueEarned, sh.revenue);
+  assert.ok(s.economy.ledger.some((e) => e.label === `Collected ${first.id}` && e.amount === first.revenue));
+  assert.ok(!inventoryRows(s).some((r) => metro.skus.includes(r.sku)), 'nothing of theirs left to list');
+});
+
+test('a collection pays its fee and stays out of the on-time record, the client’s service level, XP and the day’s shipment counts', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  const metro = metroOf(s);
+  assert.ok(h.cmd.cancelContract(metro.id).ok);
+  metro.endedAt -= min(COLLECTION.afterMinutes);
+  assert.ok(h.run(3, () => collections(s).length > 0));
+  const sh = collections(s)[0]!;
+  // on the road, and well past its window
+  sh.status = 'inTransit';
+  sh.loaded = sh.totalPallets;
+  sh.deadline = s.time - min(60);
+  assert.ok(!bottlenecks(s).some((b) => b.id === 'late'), 'nothing late to point at: a collection has no penalty to pay');
+  const before = { cash: s.economy.cash, m: structuredClone(s.metrics), xp: s.progress.xp, done: s.progress.shipmentsCompleted, rep: s.reputation, c: structuredClone(metro) };
+  deliverOutbound(h.ctx(), sh);
+  assert.equal(sh.status, 'delivered');
+  assert.equal(sh.late, false);
+  assert.equal(sh.revenueEarned, sh.totalPallets * COLLECTION.feePerPallet, 'the fee, with no on-time bonus');
+  assert.equal(sh.penaltyCharged, 0);
+  assert.equal(s.economy.cash, before.cash + sh.revenueEarned);
+  assert.equal(s.reputation, before.rep);
+  assert.deepEqual(s.metrics.onTimeWindow, before.m.onTimeWindow);
+  assert.equal(s.metrics.completedToday, before.m.completedToday, 'the day report counts the site’s own shipments');
+  assert.equal(s.metrics.lateToday, before.m.lateToday);
+  assert.deepEqual(s.metrics.lateByCause, before.m.lateByCause);
+  assert.equal(s.progress.xp, before.xp);
+  assert.equal(s.progress.shipmentsCompleted, before.done, 'no shipment towards the goals');
+  assert.equal(metro.shipments, before.c.shipments);
+  assert.deepEqual(metro.record, before.c.record);
+  assert.equal(metro.revenue, before.c.revenue);
+  const n = s.notifications[0]!;
+  assert.equal(n.title, `${sh.id} collected`);
+  assert.match(n.body, /^Metro Builders took \d+ pallets? of .+\. Handling fee \+\$\d+$/);
+});
+
+test('a client signed for the product keeps its stock: a collection not yet loading is called off and its truck never comes', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  const metro = metroOf(s);
+  assert.ok(h.cmd.cancelContract(metro.id).ok);
+  metro.endedAt -= min(COLLECTION.afterMinutes);
+  assert.ok(h.run(3, () => collections(s).length > 0));
+  const sh = collections(s).find((x) => x.lines[0]!.sku === 'GLV-N')!;
+  assert.ok(sh, 'the gloves are being collected');
+  const truck = s.trucks[sh.truckId!]!;
+  assert.equal(truck.spawned, false, 'its truck is not on the road yet');
+  assert.ok(Object.values(s.tasks).some((k) => k.shipmentId === sh.id), 'picking has started');
+  const offer = offerFor(s, 'OF-T1', 'Clearwater Clinic', ['GLV-N', 'HLM-Y']);
+  s.contracts.offers.push(offer);
+  assert.ok(h.cmd.acceptOffer(offer.id).ok);
+  h.run(2);
+  assert.equal(sh.status, 'cancelled');
+  assert.equal(s.trucks[truck.id], undefined, 'a truck not yet on the road never comes');
+  assert.ok(!Object.values(s.pallets).some((p) => p.shipmentId === sh.id), 'its pallets are stock again');
+  assert.ok(!Object.values(s.tasks).some((k) => k.shipmentId === sh.id && k.status === 'pending'));
+  assert.equal(inventoryRows(s).find((r) => r.sku === 'GLV-N')!.note, '');
+  assert.match(s.notifications.find((n) => n.title === `Collection ${sh.id} called off`)!.body, /orders Nitrile Gloves again/);
+  h.run(5);
+  assert.ok(!collections(s).some((x) => x.status !== 'cancelled' && x.lines.some((l) => l.sku === 'GLV-N' || l.sku === 'HLM-Y')), 'and none is booked again');
+});
+
+test('a collection called off with its truck already in the yard sends the truck away empty', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  s.settings.autopilot = false; // nobody sends it to a door
+  const metro = metroOf(s);
+  assert.ok(h.cmd.cancelContract(metro.id).ok);
+  metro.endedAt -= min(COLLECTION.afterMinutes);
+  assert.ok(h.run(3, () => collections(s).length > 0));
+  const sh = collections(s)[0]!;
+  const truck = s.trucks[sh.truckId!]!;
+  assert.ok(h.run(min(90), () => truck.status === 'queued' || (truck.status === 'waitingAtGate' && truck.checkedIn)), 'the truck waits in the yard');
+  const offer = offerFor(s, 'OF-T2', 'Lakeview Hardware', [sh.lines[0]!.sku]);
+  s.contracts.offers.push(offer);
+  assert.ok(h.cmd.acceptOffer(offer.id).ok);
+  h.run(2);
+  assert.equal(sh.status, 'cancelled');
+  assert.equal(truck.status, 'leaving');
+  assert.equal(truck.cargo.length, 0);
+  assert.ok(!Object.values(s.pallets).some((p) => p.shipmentId === sh.id));
+});
+
+test('the client’s deliveries still on their way come in first, and one collection takes the lot', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  const metro = metroOf(s);
+  const L = h.L();
+  // three pallets of tape in the racks, and four more on a truck due after the wait
+  const slots = L.rackSlotIds.filter((id) => L.slots[id]!.zone === 'general' && !s.slots[id]!.palletId && !s.slots[id]!.reservedBy).slice(0, 3);
+  for (const id of slots) s.slots[id]!.palletId = createPallet(s, 'TPE-48', { kind: 'slot', slotId: id }).id;
+  const inbound = s.shipments[scheduleInbound(h.ctx(), { booking: contractBooking(metro), sku: 'TPE-48', pallets: 4, etaMinutes: COLLECTION.afterMinutes + 10 })!]!;
+  assert.ok(h.cmd.cancelContract(metro.id).ok);
+  const tape = () => collections(s).find((sh) => sh.lines[0]!.sku === 'TPE-48');
+  h.run(min(COLLECTION.afterMinutes) + 30);
+  assert.ok(collections(s).length > 0, 'the gloves are already being collected');
+  assert.equal(tape(), undefined, 'the tape waits for its delivery');
+  assert.ok(h.run(min(240), () => !!tape()), 'then it is collected');
+  assert.equal(inbound.status, 'delivered');
+  assert.equal(tape()!.totalPallets, 7, 'what was racked and what came in, on one truck');
+});
+
+test('a last delivery that cannot get into racks full of the client’s stock does not hold up its collection', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  const metro = metroOf(s);
+  scheduleInbound(h.ctx(), { booking: contractBooking(metro), sku: 'TPE-48', pallets: 4, etaMinutes: 5 });
+  assert.ok(h.cmd.cancelContract(metro.id).ok);
+  // every free rack taken by tape nobody orders now
+  fillRacks(h, 'TPE-48');
+  h.run(min(COLLECTION.afterMinutes) + 5);
+  assert.ok(computeInventory(s, h.L())['TPE-48']!.incoming > 0, 'the delivery’s tape still waits for rack space');
+  assert.ok(collections(s).some((sh) => sh.lines[0]!.sku === 'TPE-48'), 'the tape is collected all the same, which makes room');
 });

@@ -35,6 +35,8 @@ test('the inventory list says "Arriving" when a delivery already covers the shor
   assert.equal(boxes.active, false);
   assert.equal(boxes.status, 'No client');
   assert.equal(boxes.tone, 'neutral');
+  assert.equal(boxes.note, 'Awaiting collection', 'the client who left takes it away');
+  assert.equal(tape.note, '');
 });
 
 test('the inventory list says "Arriving" as soon as any truck brings a product, because a reorder is refused while one is on the way', () => {

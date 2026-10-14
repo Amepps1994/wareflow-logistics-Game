@@ -339,6 +339,7 @@ export function ShipmentPanel({ id }: { id: string }) {
       earned: sh.revenueEarned,
       penalty: sh.penaltyCharged,
       late: sh.late,
+      collection: sh.collection,
     };
   });
   const lines = useSim((st) => st.shipments[id]?.lines ?? [], rowsEqual);
@@ -348,7 +349,7 @@ export function ShipmentPanel({ id }: { id: string }) {
       <PanelHead
         icon={IconRoute}
         tone={v.type === 'inbound' ? 'info' : 'accent'}
-        eyebrow={`${v.type === 'inbound' ? 'Inbound' : 'Outbound'} shipment · ${v.priority}`}
+        eyebrow={v.collection ? 'Collection of stock left behind' : `${v.type === 'inbound' ? 'Inbound' : 'Outbound'} shipment · ${v.priority}`}
         title={`#${v.id}`}
         subtitle={v.customer}
         chip={v.status}

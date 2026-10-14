@@ -112,6 +112,26 @@ export const STORAGE = {
   /** Warehouse utilisation above which handling slows and alerts fire. */
   nearFull: 0.9,
   slowdownAtFull: 0.25,
+  /** The storage alert names the stock left by clients who have gone once it fills this share of the racks. */
+  leftoverShare: 0.25,
+};
+
+/**
+ * Stock left by a client who has gone (no client left stocks the product) is collected by that client, a truckload
+ * at a time (contractSystem). It waits a while first, so the client's last deliveries are in and the player can sign
+ * someone who would use the stock instead. The client pays a handling fee for each pallet it takes: about what
+ * picking and loading one costs (an operator at $26 an hour moves some 14 pallets, and a pallet out takes 1.6 moves)
+ * with a little over, far below an order's $72 a pallet, so a client leaving never pays like one staying.
+ */
+export const COLLECTION = {
+  /** Game minutes after the contract ends before its stock is collected. */
+  afterMinutes: 120,
+  feePerPallet: 20,
+  /** Collections open at once, and the game minutes between their trucks. */
+  maxOpen: 2,
+  stagger: 20,
+  /** Game minutes the truck has to load: a long window, since a collection has no deadline to miss. */
+  windowMinutes: 480,
 };
 
 /** A dock door fault: what the repair crew costs and how long it takes (the fault itself lasts 120 s). The HUD prices the repair from here. */

@@ -1,6 +1,7 @@
 /**
  * Notices that lead somewhere: late deliveries and the storage alert link to the
- * tab that deals with their cause, the low-cash warning fires once a day, and
+ * tab that deals with their cause (the alert names stock left by clients who
+ * have gone when it fills much of the racks), the low-cash warning fires once a day, and
  * the Overview's bottleneck list names blocked forklifts while holding back the
  * guided shift's trucks until the tutorial reaches them.
  */
@@ -98,6 +99,22 @@ test('the storage alert links to Upgrades', () => {
   assert.equal(n.link, 'upgrades');
   assert.deepEqual(n.entity, { kind: 'warehouse', id: 'site' });
   assert.match(n.body, /Expand storage or ship more out\./);
+});
+
+test('when stock left by clients who have gone fills much of the racks, the storage alert says so instead of "ship more out"', () => {
+  const h = harness();
+  quiet(h.s);
+  const metro = Object.values(h.s.contracts.active).find((c) => c.client === 'Metro Builders')!;
+  assert.ok(h.cmd.cancelContract(metro.id).ok);
+  // helmets were only Metro Builders': nothing can ship them out
+  const left = fillRacks(h, 'HLM-Y').length;
+  assert.ok(h.run(3, () => h.s.notifications.some((n) => /^Storage/.test(n.title))), 'the alert fired');
+  const n = h.s.notifications.find((x) => /^Storage/.test(x.title))!;
+  assert.doesNotMatch(n.body, /ship more out/);
+  const m = /^Put-aways slow down .*\. (\d+) pallets in the racks were left by clients who have gone: they collect them a truckload at a time, or sign a client who stocks those products\. Expand storage meanwhile\.$/.exec(n.body);
+  assert.ok(m, n.body);
+  assert.ok(Number(m[1]) >= left, `${m[1]} counts the ${left} helmet pallets (and Metro Builders' gloves)`);
+  assert.equal(n.link, 'upgrades');
 });
 
 test('the cash warning fires once when cash drops under a shift of wages, and again only a day later', () => {

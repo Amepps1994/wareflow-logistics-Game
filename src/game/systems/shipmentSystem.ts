@@ -13,7 +13,7 @@ import { dockX, LANES } from '../layout/siteLayout';
 import { taskPriority } from './taskSystem';
 import { cancelTask } from './taskSystem';
 import { product } from '../../data/products';
-import { gameMinutes } from '../../utils/format';
+import { gameMinutes, plural } from '../../utils/format';
 import { DELAY, DELAY_NOTICE_MIN } from '../config/delays';
 import { mainDelay } from './delaySystem';
 import { recordContractOutcome } from './contractSystem';
@@ -236,6 +236,10 @@ export function deliverOutbound(ctx: SimContext, sh: Shipment): void {
   if (sh.status === 'delivered') return;
   sh.status = 'delivered';
   sh.steps.delivered = s.time;
+  if (sh.collection) {
+    deliverCollection(ctx, sh);
+    return;
+  }
   const fraction = sh.totalPallets ? sh.loaded / sh.totalPallets : 1;
   const onTime = s.time <= sh.deadline;
   sh.late = !onTime;
@@ -246,9 +250,7 @@ export function deliverOutbound(ctx: SimContext, sh: Shipment): void {
   earn(ctx, sh.revenueEarned, `Delivered ${sh.id}`, at);
   let penalty = 0;
   if (!onTime) penalty += sh.penalty * fraction;
-  // damaged pallets shipped "as is" come back as claims
-  penalty += sh.damagedShipped * 220;
-  if (sh.damagedShipped > 0) adjustReputation(s, -2 * sh.damagedShipped);
+  penalty += damageClaims(ctx, sh);
   if (penalty > 0) {
     sh.penaltyCharged = Math.round(penalty);
     penalize(ctx, sh.penaltyCharged, onTime ? `Damage claim ${sh.id}` : `Late delivery ${sh.id}`);
@@ -267,6 +269,27 @@ export function deliverOutbound(ctx: SimContext, sh: Shipment): void {
     true,
     onTime ? undefined : lateLink(sh),
   );
+}
+
+/**
+ * A client who has gone took its leftover stock: it pays the handling fee for what went (no on-time bonus, and no
+ * deadline to miss), plus claims for damaged pallets like any order. It is no shipment of the site's: the on-time
+ * record, the client's service level, XP and the day's shipment counts leave it out.
+ */
+function deliverCollection(ctx: SimContext, sh: Shipment): void {
+  sh.late = false;
+  sh.revenueEarned = Math.round(sh.revenue * (sh.totalPallets ? sh.loaded / sh.totalPallets : 1));
+  earn(ctx, sh.revenueEarned, `Collected ${sh.id}`, { x: LANES.spine.south, z: LANES.road.z });
+  sh.penaltyCharged = damageClaims(ctx, sh);
+  penalize(ctx, sh.penaltyCharged, `Damage claim ${sh.id}`);
+  const names = sh.lines.map((l) => product(l.sku).name).join(' and ');
+  notify(ctx, 'info', `${sh.id} collected`, `${sh.customer} took ${plural(sh.loaded, 'pallet')} of ${names}. Handling fee +$${sh.revenueEarned.toLocaleString('en-US')}`, { kind: 'shipment', id: sh.id }, false);
+}
+
+/** Damaged pallets shipped "as is" come back as claims, and cost reputation: what the claims come to. */
+function damageClaims(ctx: SimContext, sh: Shipment): number {
+  if (sh.damagedShipped > 0) adjustReputation(ctx.s, -2 * sh.damagedShipped);
+  return sh.damagedShipped * 220;
 }
 
 function prune(ctx: SimContext): void {
