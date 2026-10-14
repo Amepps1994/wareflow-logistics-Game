@@ -512,7 +512,7 @@ selected, right-click a dock to send it there.
 | Keyboard | |
 | --- | --- |
 | `Space` | Pause / resume |
-| `1` `2` `3` `4` | Speed 1× / 2× / 4× / 8× (4× and 8× run at 2× while a decision waits, so there is time to read it) |
+| `1` `2` `3` `4` | Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× run at 2× while a decision waits, so there is time to read it) |
 | `F` | Focus selected (press twice to follow) |
 | `Esc` | Close menu, stop following, deselect |
 | `Tab` / `Shift+Tab` | Cycle through trucks and forklifts |
@@ -532,10 +532,15 @@ selected, right-click a dock to send it there.
 
 On other keyboard layouts, pan and rotate go by where the keys sit, so on a
 French AZERTY keyboard they are `Z Q S D` and `A` `E`; the Controls help and
-the camera tooltips show the letters of your layout (in the Windows app and
-Chromium browsers). The speed keys also work on the top row without Shift,
-`[` and `]` work when typed with AltGr, and the other letter keys follow the
-character you type.
+the camera tooltips show the letters of your layout in the Windows app and
+Chromium browsers, and elsewhere say that the US letters stand for key
+positions. A layout that puts a lettered shortcut on one of those keys, such
+as Dvorak (`O`) or Colemak (`R` and `F`), keeps pan and rotate on the letters
+`W A S D` and `Q` `E` instead (in Firefox and Safari, from the first time you
+press that shortcut). The top-row keys 1 to 4 set the speed without Shift
+whatever they type (`&` `é` `"` `'` on French, `+` on the Czech 1), `[` and
+`]` work when typed with AltGr, and the other letter keys follow the character
+you type.
 
 In the Windows app, `F11` (or `Alt+Enter`) toggles fullscreen and `Ctrl +` /
 `Ctrl −` / `Ctrl 0` set the interface size.

@@ -3,7 +3,7 @@ import { useUiStore } from '../../stores/uiStore';
 import { useGameStore } from '../../stores/gameStore';
 import { useNetwork, useSim } from '../../hooks/useSim';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { refreshKeyLabels, useKeyLabels, type KeyLabels } from '../../hooks/useKeyLabels';
+import { labelsByPosition, refreshKeyLabels, useKeyLabels, type KeyLabels } from '../../hooks/useKeyLabels';
 import { fmtMoney } from '../../utils/format';
 import { desktop } from '../../game/desktop';
 import { activeSaveSlot, type SlotClaim } from '../../game/save/saveSystem';
@@ -34,10 +34,13 @@ const TOUCH: [string, string][] = [
 
 const hasTouch = () => typeof window !== 'undefined' && ('ontouchstart' in window || (navigator.maxTouchPoints ?? 0) > 0);
 
-/** The keyboard list; pan and rotate go by key position, so they show the letters of the player's layout. */
-const keyList = (k: KeyLabels): [string[], string][] => [
+/**
+ * The keyboard list; pan and rotate show their keys as the player's layout prints them (see useKeyLabels),
+ * and say they go by position where the browser cannot tell the layout and the letters are US ones (byPosition).
+ */
+const keyList = (k: KeyLabels, byPosition: boolean): [string[], string][] => [
   [['Space'], 'Pause / resume'],
-  [['1', '2', '3', '4'], 'Speed 1× / 2× / 4× / 8× (4× and 8× slow to 2× for decisions)'],
+  [['1', '2', '3', '4'], 'Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× slow to 2× for decisions)'],
   [['F'], 'Focus selected (press twice to follow)'],
   [['Esc'], 'Close menu / deselect'],
   [['Tab'], 'Cycle trucks and forklifts (Shift+Tab back)'],
@@ -45,8 +48,8 @@ const keyList = (k: KeyLabels): [string[], string][] => [
   [['[', ']'], 'Previous / next site'],
   [['G'], 'Goals'],
   [['V'], 'Warehouse view: hide the panels (Esc brings them back)'],
-  [[k.KeyW, k.KeyA, k.KeyS, k.KeyD], 'Pan (arrow keys too)'],
-  [[k.KeyQ, k.KeyE], 'Rotate 90°'],
+  [[k.KeyW, k.KeyA, k.KeyS, k.KeyD], byPosition ? 'Pan, by key position: Z Q S D on a French keyboard (arrow keys too)' : 'Pan (arrow keys too)'],
+  [[k.KeyQ, k.KeyE], byPosition ? 'Rotate 90°, by key position: A and E on a French keyboard' : 'Rotate 90°'],
   [['+', '−'], 'Zoom'],
   [['R'], 'Reset camera'],
   [['O'], 'Whole-site view'],
@@ -149,7 +152,7 @@ export function HelpOverlay() {
               <IconKeyboard size={15} /> Keyboard
             </h3>
             <dl className={s.list}>
-              {[...keyList(keys), ...(desktop ? DESKTOP_KEYS : [])].map(([k, v]) => (
+              {[...keyList(keys, labelsByPosition()), ...(desktop ? DESKTOP_KEYS : [])].map(([k, v]) => (
                 <div key={v}>
                   <dt>
                     {k.map((x) => (

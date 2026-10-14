@@ -23,7 +23,7 @@ const { WorldRenderer } = await import('../src/game/render/WorldRenderer');
 const { useGameStore } = await import('../src/stores/gameStore');
 const { useUiStore } = await import('../src/stores/uiStore');
 const { LEVELS } = await import('../src/game/config/levels');
-const { US_KEY_LABELS, keyLabels, layoutLabels, refreshKeyLabels } = await import('../src/hooks/useKeyLabels');
+const { US_KEY_LABELS, keyLabels, labelsByPosition, layoutLabels, layoutReadable, panByLetter, refreshKeyLabels } = await import('../src/hooks/useKeyLabels');
 // the window the listeners go on; the store modules above were loaded while there was none
 const win = Object.assign(new EventTarget(), { innerWidth: 1366, innerHeight: 768 });
 (globalThis as { window?: unknown }).window = win;
@@ -99,6 +99,14 @@ function start(): () => void {
   return installKeyboardShortcuts();
 }
 
+const nav = globalThis.navigator as unknown as Record<string, unknown>;
+/** The layout as Chromium's Keyboard API reports it, or none (Firefox, Safari) after a US one, which forgets what earlier presses showed. */
+async function layout(map: Map<string, string> | null): Promise<void> {
+  Object.defineProperty(nav, 'keyboard', { value: { getLayoutMap: () => Promise.resolve(map ?? new Map()) }, configurable: true });
+  await refreshKeyLabels();
+  if (!map) delete nav.keyboard;
+}
+
 test('AZERTY: the top-row keys set the speed without Shift, and Shift still works', () => {
   const stop = start();
   try {
@@ -118,6 +126,23 @@ test('AZERTY: the top-row keys set the speed without Shift, and Shift still work
     assert.equal(g().speed, 4);
     tap('End', 'Numpad1');
     assert.equal(g().speed, 4, 'Num Lock off: the pad 1 is End, not a speed key');
+  } finally {
+    stop();
+  }
+});
+
+test('Czech and Slovak: the top-row 1 sets the speed without Shift though it types +', () => {
+  const stop = start();
+  try {
+    g().setSpeed(8);
+    const seq = camSeq();
+    tap('+', 'Digit1');
+    assert.equal(g().speed, 1);
+    assert.equal(camSeq(), seq, 'and does not zoom');
+    tap('ě', 'Digit2');
+    assert.equal(g().speed, 2);
+    tap('1', 'Digit1', { shift: true });
+    assert.equal(g().speed, 1, 'Shift+1 types 1');
   } finally {
     stop();
   }
@@ -188,7 +213,7 @@ test('a pan key is let go by the key, whatever it types by then', () => {
   }
 });
 
-test('letter shortcuts follow the character typed, so a layout that moves the letters keeps them', () => {
+test('letter shortcuts follow the character typed, so a layout that moves the letters keeps them', async () => {
   const stop = start();
   try {
     // Dvorak types o where US has S
@@ -205,6 +230,127 @@ test('letter shortcuts follow the character typed, so a layout that moves the le
     assert.equal(g().speed, 8);
   } finally {
     stop();
+    // that O where US has S showed a Dvorak layout, so pan went by letter from then on: forget it
+    await layout(null);
+  }
+});
+
+/** The character each key types on a French AZERTY keyboard, as Chromium's getLayoutMap() gives it. */
+const AZERTY = new Map([
+  ['KeyW', 'z'],
+  ['KeyA', 'q'],
+  ['KeyS', 's'],
+  ['KeyD', 'd'],
+  ['KeyQ', 'a'],
+  ['KeyE', 'e'],
+  ['Digit1', '&'],
+]);
+
+/** The character each key types on Colemak and Dvorak, as getLayoutMap() gives it (the keys used here). */
+const COLEMAK = new Map([
+  ['KeyW', 'w'],
+  ['KeyA', 'a'],
+  ['KeyS', 'r'],
+  ['KeyD', 's'],
+  ['KeyQ', 'q'],
+  ['KeyE', 'f'],
+  ['KeyG', 'd'],
+  ['KeyK', 'e'],
+]);
+const DVORAK = new Map([
+  ['KeyW', ','],
+  ['KeyA', 'a'],
+  ['KeyS', 'o'],
+  ['KeyD', 'e'],
+  ['KeyQ', "'"],
+  ['KeyE', '.'],
+  ['Semicolon', 's'],
+]);
+
+test('Colemak and Dvorak, which put R, F or O on the pan and rotate keys, keep pan and rotate on the letters', async () => {
+  await layout(COLEMAK);
+  const stop = start();
+  try {
+    assert.equal(panByLetter(), true);
+    assert.deepEqual(keyLabels(), US_KEY_LABELS, 'Help and the tooltips name W A S D and Q E, the letters to type');
+    assert.equal(labelsByPosition(), false);
+    useUiStore.getState().select(null);
+    // R sits where US has S: it resets the camera and does not pan
+    tap('r', 'KeyS');
+    assert.equal(useUiStore.getState().camera?.kind, 'reset');
+    assert.deepEqual(panStep(), { x: 0, z: 0 });
+    // S (where US has D) pans down and D (where US has G) right; letting go of S leaves D panning
+    down('d', 'KeyG');
+    down('s', 'KeyD');
+    assert.deepEqual(panStep(), { x: 1, z: -1 });
+    up('s', 'KeyD');
+    assert.deepEqual(panStep(), { x: 1, z: 0 });
+    up('d', 'KeyG');
+    assert.deepEqual(panStep(), { x: 0, z: 0 });
+    // F sits where US has E: it is Focus (nothing is selected), not a rotation; E rotates wherever it sits
+    const seq = camSeq();
+    tap('f', 'KeyE');
+    assert.equal(camSeq(), seq);
+    tap('e', 'KeyK');
+    assert.deepEqual(useUiStore.getState().camera, { kind: 'rotate', dir: 1, seq: camSeq() });
+
+    await layout(DVORAK);
+    assert.equal(panByLetter(), true);
+    tap('o', 'KeyS');
+    assert.equal(useUiStore.getState().camera?.kind, 'overview');
+    down('s', 'Semicolon');
+    assert.deepEqual(panStep(), { x: 0, z: -1 }, 'S pans down where Dvorak has it');
+    up('s', 'Semicolon');
+    down(',', 'KeyW');
+    assert.deepEqual(panStep(), { x: 0, z: 0 }, 'the key in the W position is a comma there, not a pan key');
+    up(',', 'KeyW');
+
+    // back to a layout with no shortcut on those keys: by position again
+    await layout(AZERTY);
+    assert.equal(panByLetter(), false);
+    down('z', 'KeyW');
+    assert.deepEqual(panStep(), { x: 0, z: 1 });
+    up('z', 'KeyW');
+  } finally {
+    stop();
+    await layout(null);
+  }
+});
+
+test('without the Keyboard API, Help says the keys go by position, until a press shows a shortcut letter on one of them', async () => {
+  assert.equal(layoutReadable(), false);
+  assert.equal(labelsByPosition(), true, 'Firefox, Safari: the US letters stand for where the keys sit, and Help says so');
+  const stop = start();
+  try {
+    // a French player: A rotates and Z pans by position, as Help says
+    tap('a', 'KeyQ');
+    assert.deepEqual(useUiStore.getState().camera, { kind: 'rotate', dir: -1, seq: camSeq() });
+    down('z', 'KeyW');
+    assert.deepEqual(panStep(), { x: 0, z: 1 });
+    up('z', 'KeyW');
+    assert.equal(labelsByPosition(), true);
+    // Dvorak: the comma where US has W pans until O, where US has S, shows the layout
+    down(',', 'KeyW');
+    assert.deepEqual(panStep(), { x: 0, z: 1 });
+    tap('o', 'KeyS');
+    assert.equal(useUiStore.getState().camera?.kind, 'overview');
+    assert.equal(panByLetter(), true);
+    assert.equal(labelsByPosition(), false, 'Help now lists W A S D and Q E as plain letters');
+    up(',', 'KeyW');
+    assert.deepEqual(panStep(), { x: 0, z: 0 }, 'the key held from before still lets go');
+    down('s', 'Semicolon');
+    assert.deepEqual(panStep(), { x: 0, z: -1 });
+    up('s', 'Semicolon');
+  } finally {
+    stop();
+    await layout(null);
+  }
+  Object.defineProperty(nav, 'keyboard', { value: { getLayoutMap: () => Promise.resolve(new Map()) }, configurable: true });
+  try {
+    assert.equal(layoutReadable(), true);
+    assert.equal(labelsByPosition(), false, 'Chromium and the desktop app show the letters of the layout');
+  } finally {
+    delete nav.keyboard;
   }
 });
 
@@ -247,17 +393,6 @@ test('AltGr reaches [ and ]; Ctrl and Alt shortcuts of the browser are still lef
   }
 });
 
-/** The character each key types on a French AZERTY keyboard, as Chromium's getLayoutMap() gives it. */
-const AZERTY = new Map([
-  ['KeyW', 'z'],
-  ['KeyA', 'q'],
-  ['KeyS', 's'],
-  ['KeyD', 'd'],
-  ['KeyQ', 'a'],
-  ['KeyE', 'e'],
-  ['Digit1', '&'],
-]);
-
 test('Help and the tooltips name the pan and rotate keys as the layout prints them', () => {
   assert.deepEqual(layoutLabels(AZERTY), { KeyW: 'Z', KeyA: 'Q', KeyS: 'S', KeyD: 'D', KeyQ: 'A', KeyE: 'E' });
   // a key the layout leaves out, or one that types nothing printable, keeps its US letter
@@ -268,7 +403,6 @@ test('the key labels come from the browser when it can tell the layout, and stay
   assert.deepEqual(keyLabels(), US_KEY_LABELS, 'no Keyboard API (Firefox, Safari): US letters');
   await refreshKeyLabels();
   assert.deepEqual(keyLabels(), US_KEY_LABELS);
-  const nav = globalThis.navigator as unknown as Record<string, unknown>;
   try {
     Object.defineProperty(nav, 'keyboard', { value: { getLayoutMap: () => Promise.reject(new Error('not allowed in a frame')) }, configurable: true });
     await refreshKeyLabels();

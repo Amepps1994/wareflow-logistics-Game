@@ -9,9 +9,11 @@
  * layout puts it. Pan (W A S D) and rotate (Q E) go by where the key sits, so
  * the cluster stays together on any layout (Z Q S D and A E on a French
  * keyboard; Help and the tooltips show the layout's letters, see useKeyLabels),
- * and the speed keys also answer to the top-row key without Shift (French
- * types & é " ' there). AltGr, which types [ and ] on most European layouts,
- * is not taken for Ctrl+Alt.
+ * except on a layout that puts a lettered shortcut there (Dvorak, Colemak):
+ * those keep the letters W A S D and Q E. The top-row keys 1 to 4 set the
+ * speed without Shift whatever they type (French & é " ', Czech + on the 1).
+ * AltGr, which types [ and ] on most European layouts, is not taken for
+ * Ctrl+Alt.
  */
 import { useEffect } from 'react';
 import type { EntityRef } from '../types/game';
@@ -22,6 +24,7 @@ import { getRenderer } from '../game/render/WorldRenderer';
 import { goToSite, jumpToIssue, pingTop } from '../components/hud/actions';
 import { siteDef } from '../game/config/sites';
 import { DEV_TOOLS } from '../game/devTools';
+import { noteKey, panByLetter } from './useKeyLabels';
 
 const PAN_SPEED = 46; // world units per second at zoom 1
 const EDGE = 10; // px
@@ -29,7 +32,7 @@ const EDGE = 10; // px
 /** Game speed of the number keys. */
 const SPEED_KEYS: Record<string, GameSpeed> = { 1: 1, 2: 2, 3: 4, 4: 8 };
 const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-/** The key bound by position that each letter names on a US keyboard, standing in when the browser does not say which key it was (some on-screen keyboards). */
+/** The key bound by position that each letter names on a US keyboard, standing in when the browser does not say which key it was (some on-screen keyboards) and on a layout where pan goes by letter. */
 const CODE_OF_LETTER: Record<string, string> = { w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'KeyD', q: 'KeyQ', e: 'KeyE' };
 
 /** The physical key, by its name on a US keyboard (KeyW, Digit1...), or '' when it is not known. */
@@ -69,7 +72,12 @@ const LABEL_NEXT = { smart: 'all', all: 'off', off: 'smart' } as const;
 
 /** Listen for the shortcuts and run the pan loop; returns the cleanup. */
 export function installKeyboardShortcuts(): () => void {
-  const held = new Set<string>();
+  // the pan keys held down, each by the key itself (so one let go after Shift changed what it types still stops) with the way it pans
+  const held = new Map<string, string>();
+  const panning = (dir: string) => {
+    for (const d of held.values()) if (d === dir) return true;
+    return false;
+  };
   const pointer = { x: -1, y: -1, overWorld: false };
   // focus reached its control by Tab (not by a click): Space then operates the control rather than pausing.
   // Tracked here because Chromium counts any key press as keyboard focus, so :focus-visible cannot tell the two apart.
@@ -83,12 +91,15 @@ export function installKeyboardShortcuts(): () => void {
     // Chromium on Windows reports AltGr as Ctrl+Alt; it types characters, so it is not a browser or system shortcut
     const altGr = e.getModifierState('AltGraph');
     if (e.defaultPrevented || e.metaKey || ((e.ctrlKey || e.altKey) && !altGr)) return;
+    // where the browser cannot tell the layout, a press shows whether it puts a lettered shortcut on a pan or rotate key
+    if (!altGr) noteKey(e.code, e.key);
     if (isTyping(e.target)) return;
     const game = useGameStore.getState();
     const ui = useUiStore.getState();
     if (!game.started) return;
     const key = e.key;
     const lower = key.length === 1 ? key.toLowerCase() : key;
+    const code = codeOf(e);
 
     // a modal dialog keeps the keys to itself (it handles Escape); only its own toggle key reaches through
     if (key !== 'Escape' && document.querySelector('[aria-modal="true"]')) {
@@ -96,10 +107,16 @@ export function installKeyboardShortcuts(): () => void {
       if (!own) return;
     }
 
-    // continuous pan: the arrows here (the number pad's too, with Num Lock off), W A S D by position below
+    // continuous pan: the arrows here (the number pad's too, with Num Lock off), W A S D below
     if (ARROWS.includes(key)) {
-      held.add(key);
+      held.set(code || key, key);
       e.preventDefault();
+      return;
+    }
+    // the top-row 1 to 4 without Shift set the speed whatever they type (French & é " ', Czech and Slovak + on the 1).
+    // Not the number pad: it types digits on every layout, and with Num Lock off its 2 and 4 are arrows.
+    if (!e.shiftKey && !altGr && /^Digit[1-4]$/.test(code)) {
+      game.setSpeed(SPEED_KEYS[code.slice(5)]!);
       return;
     }
     const speed = SPEED_KEYS[key];
@@ -218,15 +235,16 @@ export function installKeyboardShortcuts(): () => void {
       default:
     }
 
-    // no shortcut on the character: the keys bound by where they sit. With AltGr the character was the point.
+    // no shortcut on the character: the keys bound by where they sit, or by their letters where the layout put a shortcut
+    // on one of them (see panByLetter). With AltGr the character was the point.
     if (altGr) return;
-    const code = codeOf(e);
-    switch (code) {
+    const bound = panByLetter() ? (CODE_OF_LETTER[lower] ?? '') : code;
+    switch (bound) {
       case 'KeyW':
       case 'KeyA':
       case 'KeyS':
       case 'KeyD':
-        held.add(code);
+        held.set(code, bound);
         return;
       case 'KeyQ':
         ui.requestCamera({ kind: 'rotate', dir: -1 });
@@ -235,8 +253,7 @@ export function installKeyboardShortcuts(): () => void {
         ui.requestCamera({ kind: 'rotate', dir: 1 });
         return;
       default: {
-        // a top-row 1 to 4 that types something else (French & é " ': the digits need Shift there).
-        // Not the number pad: it types digits on every layout, and with Num Lock off its 2 and 4 are arrows.
+        // with Shift, a top-row 1 to 4 that types neither a digit nor a shortcut (US ! @ # $) still sets the speed
         const bySlot = code.startsWith('Digit') ? SPEED_KEYS[code.slice(5)] : undefined;
         if (bySlot) game.setSpeed(bySlot);
       }
@@ -244,9 +261,7 @@ export function installKeyboardShortcuts(): () => void {
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
-    // pan keys are held by position, so one let go after Shift changed its character still stops
-    held.delete(e.key);
-    held.delete(codeOf(e));
+    held.delete(codeOf(e) || e.key);
   };
   const onBlur = () => held.clear();
   const onPointerDown = () => {
@@ -269,10 +284,10 @@ export function installKeyboardShortcuts(): () => void {
     last = now;
     let dx = 0;
     let dz = 0;
-    if (held.has('KeyA') || held.has('ArrowLeft')) dx -= 1;
-    if (held.has('KeyD') || held.has('ArrowRight')) dx += 1;
-    if (held.has('KeyW') || held.has('ArrowUp')) dz += 1;
-    if (held.has('KeyS') || held.has('ArrowDown')) dz -= 1;
+    if (panning('KeyA') || panning('ArrowLeft')) dx -= 1;
+    if (panning('KeyD') || panning('ArrowRight')) dx += 1;
+    if (panning('KeyW') || panning('ArrowUp')) dz += 1;
+    if (panning('KeyS') || panning('ArrowDown')) dz -= 1;
     const ui = useUiStore.getState();
     if (ui.settings.edgePan && pointer.overWorld && useGameStore.getState().started) {
       if (pointer.x <= EDGE) dx -= 1;

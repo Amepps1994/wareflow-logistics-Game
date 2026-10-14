@@ -419,10 +419,10 @@ function ClockAndSpeed() {
         onChange={(v) => useGameStore.getState().setSpeed(Number(v) as GameSpeed)}
         options={[
           { value: '0', label: <IconPause size={13} aria-label="Pause" />, title: 'Pause (Space)' },
-          { value: '1', label: '1×', title: 'Normal speed (1)' },
-          { value: '2', label: '2×', title: 'Double speed (2)' },
-          { value: '4', label: '4×', title: `Fast (3): slows to ${FAST_FORWARD_DECISION_SPEED}× while a decision is open` },
-          { value: '8', label: '8×', title: `Fast-forward (4): slows to ${FAST_FORWARD_DECISION_SPEED}× while a decision is open` },
+          { value: '1', label: '1×', title: 'Normal speed, 1× · key 1' },
+          { value: '2', label: '2×', title: 'Double speed, 2× · key 2' },
+          { value: '4', label: '4×', title: `Fast, 4× · key 3: slows to ${FAST_FORWARD_DECISION_SPEED}× while a decision is open` },
+          { value: '8', label: '8×', title: `Fast-forward, 8× · key 4: slows to ${FAST_FORWARD_DECISION_SPEED}× while a decision is open` },
         ]}
       />
     </div>
