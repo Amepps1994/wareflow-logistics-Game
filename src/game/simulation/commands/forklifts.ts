@@ -2,14 +2,14 @@
 import type { Forklift, GameState } from '../../../types/game';
 import { FORKLIFT } from '../../config/balance';
 import { createTask } from '../../entities/factories';
-import { mainEntry, nearestNode } from '../../pathfinding/navGraph';
+import { mainEntry, mouths, nearestNode } from '../../pathfinding/navGraph';
 import { product } from '../../../data/products';
 import type { SimContext } from '../context';
 import { isDockedStatus, slotAccepts } from '../helpers';
-import { cancelTask, compileDropSteps, compileHoldSteps, dropLocks, holdSpot, leaveCharger, moveSteps } from '../../systems/taskSystem';
+import { HOLD_NEAR, cancelTask, compileDropSteps, compileHoldSteps, dropLocks, heldSpots, holdSpot, leaveCharger, moveSteps } from '../../systems/taskSystem';
 import { cancelTaskBack, freeCharger, sendToCharger } from '../../systems/forkliftSystem';
 import { BOX_DEPTH } from '../../systems/junctions';
-import { crewed } from '../../systems/staffSystem';
+import { canWork, crewed } from '../../systems/staffSystem';
 import { INTERIOR } from '../../layout/siteLayout';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
 
@@ -166,7 +166,13 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     const why = readyForOrders(s, f);
     if (why) return fail(why);
     if (f.carried) return fail(`${f.id} is carrying a pallet: right-click a rack slot or dock to set it down.`);
-    const spot = holdSpot(c.L, f, x);
+    // low on battery with a charger to go to: it would leave to charge as soon as it got there (see idleBehaviour)
+    const low = f.battery < s.settings.chargeThreshold;
+    if (low && canWork(s, f) && (f.chargerId || freeCharger(c))) {
+      return fail(`${f.id}'s battery is low (${Math.round(f.battery)}%), so it would go straight back to charge. Let it charge first, or lower the Auto-charge below setting (Settings, top right).`);
+    }
+    // not where another forklift holds position, or is on its way to
+    const spot = holdSpot(c.L, f, x, heldSpots(s, f));
     if (!spot) return fail(`${f.id} has nowhere clear to wait near there.`);
     if (!interrupt(c, f)) return fail(`${f.id} is busy.`);
     f.steps = moveSteps(c, f, spot);
@@ -175,15 +181,17 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     f.manual = true;
     f.holdX = x;
     // Say where it will wait: by the lane (dock, aisle, cold room) the player pointed at, or on the cross aisle there,
-    // unless the nearest place it may wait is further off (the far end of the aisle has no room to make way from).
+    // unless the nearest place it may wait is further off (the far end of the aisle has no room to make way from), or
+    // has another lane's mouth between it and that lane.
     const node = Math.abs(z - INTERIOR.crossZ) > BOX_DEPTH ? nearestNode(c.L, x, z) : null;
     const lane = node ? laneName(node.zone) : null;
     const ref = lane && node ? c.L.nodes[mainEntry(c.L, node.id) ?? node.id]!.x : x;
-    const near = Math.abs(spot.x - ref) <= 6;
+    const across = !!lane && mouths(c.L).some((m) => Math.abs(m.x - ref) > 0.5 && (m.x - spot.x) * (m.x - ref) < 0);
+    const near = Math.abs(spot.x - ref) <= HOLD_NEAR && !across;
     const where = near ? `the cross aisle ${lane ? `by ${lane}` : 'there'}` : `the nearest clear spot on the cross aisle${lane ? ` to ${lane}` : ''}`;
     const how = lane ? 'it waits there, out of the lane,' : 'it holds position';
-    const low = f.battery < s.settings.chargeThreshold ? ` Its battery is low (${Math.round(f.battery)}%), so it leaves to charge once a charger is free.` : '';
-    return ok(`${f.id} → ${where}: ${how} until you resume automatic work.${low}`);
+    const later = low ? ` Its battery is low (${Math.round(f.battery)}%), so it leaves to charge once a charger is free.` : '';
+    return ok(`${f.id} → ${where}: ${how} until you resume automatic work.${later}`);
   }
 
   function forkliftCharge(forkliftId: string, chargerId?: string): CommandResult {

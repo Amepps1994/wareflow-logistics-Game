@@ -461,17 +461,17 @@ function mainXs(L: SiteLayout): number[] {
 
 /**
  * The nearest place on the cross aisle, driving from `fromX` in direction
- * `dir`, where a forklift can stop without standing in any lane mouth, and
- * the cross-aisle nodes just beyond it and just before it.
+ * `dir`, where a forklift can stop without standing in any lane mouth (by
+ * `slack` to spare), and the cross-aisle nodes just beyond it and just before it.
  */
-export function clearSpot(L: SiteLayout, fromX: number, dir: number): { x: number; beyond: string; before: string } | null {
+export function clearSpot(L: SiteLayout, fromX: number, dir: number, slack = 0): { x: number; beyond: string; before: string } | null {
   const xs = mainXs(L);
   const min = xs[0]! + FORKLIFT.bodyRear;
   const max = xs[xs.length - 1]! - FORKLIFT.bodyRear;
   for (let o = FORKLIFT.releaseClear; o < 24; o += 0.1) {
     const x = fromX + dir * o;
     if (x < min || x > max) return null;
-    if (!clearOfMouths(L, x, dir)) continue;
+    if (!clearOfMouths(L, x, dir, slack)) continue;
     const beyond = dir > 0 ? xs.find((v) => v >= x) : [...xs].reverse().find((v) => v <= x);
     const before = dir > 0 ? [...xs].reverse().find((v) => v < x) : xs.find((v) => v > x);
     if (beyond === undefined || before === undefined) return null;
@@ -484,10 +484,11 @@ export function clearSpot(L: SiteLayout, fromX: number, dir: number): { x: numbe
 /**
  * Where a forklift standing at `x` on the cross aisle, facing `dir`, pulls
  * forward to when it is in someone's way (the next spot clear of the lane
- * mouths ahead), or null at the end of the line.
+ * mouths ahead, with the margin a held forklift keeps: it may stop a little
+ * short), or null at the end of the line.
  */
 export function moveOnSpot(L: SiteLayout, x: number, dir: number): { x: number; beyond: string; before: string } | null {
-  return clearSpot(L, x + dir * 0.5, dir);
+  return clearSpot(L, x + dir * 0.5, dir, HOLD_MARGIN);
 }
 
 interface RouteOptions {
@@ -814,6 +815,8 @@ export function parkSteps(ctx: SimContext, f: Forklift, spot: { x: number; z: nu
 const HOLD_MARGIN = 0.05;
 /** Shortest run along the cross aisle for a forklift that has to turn onto it (out of a bay or a lane, or turning round), so it ends up square to the aisle. */
 const HOLD_RUN = 2;
+/** How far (m) from where the player sent it a forklift holding position still counts as there: about a lane's width. */
+export const HOLD_NEAR = 6;
 
 /** The way the forklift faces along the cross aisle (+1 east, -1 west) when it stands square in it, else 0. */
 function aisleFacing(f: Forklift): number {
@@ -829,9 +832,10 @@ function aisleFacing(f: Forklift): number {
  * forward to when it is in someone's way. A forklift may not wait inside a
  * lane (one at a time goes in) or in a junction, so beside a dock lane, rack
  * aisle or the cold room is as close as it gets, and towards either end of
- * the aisle it stops short. Null if there is nowhere.
+ * the aisle it stops short. Nor where another forklift holds or is heading to
+ * hold (`taken`, see heldSpots). Null if there is nowhere.
  */
-export function holdSpot(L: SiteLayout, f: Forklift, x: number): { x: number; dir: number } | null {
+export function holdSpot(L: SiteLayout, f: Forklift, x: number, taken: { x: number; dir: number }[] = []): { x: number; dir: number } | null {
   const xs = mainXs(L);
   const node = L.nodes[currentNode(L, f)]!;
   const facing = aisleFacing(f);
@@ -852,6 +856,8 @@ export function holdSpot(L: SiteLayout, f: Forklift, x: number): { x: number; di
       const dir = straightOn ? facing : Math.sign(d);
       // clear of the lane mouths, and with room ahead to pull forward when it is in someone's way
       if (!clearOfMouths(L, c, dir, HOLD_MARGIN) || !moveOnSpot(L, c, dir)) continue;
+      // not where another forklift holds (or is heading to hold) in the same lane
+      if (taken.some((t) => t.dir === dir && Math.abs(t.x - c) < FORKLIFT.bodyFront + FORKLIFT.bodyRear + 0.5)) continue;
       if (!best || Math.abs(d) < best.run) best = { x: c, dir, run: Math.abs(d) };
     }
     if (best) return { x: best.x, dir: best.dir };
@@ -875,6 +881,18 @@ export function canHoldHere(L: SiteLayout, f: Forklift): boolean {
  */
 export function holdingPosition(f: Forklift): boolean {
   return f.manual && typeof f.holdX === 'number';
+}
+
+/** Where the other forklifts holding position for the player stand, or are heading to (and the lane: +1 east, -1 west). */
+export function heldSpots(s: GameState, f: Forklift): { x: number; dir: number }[] {
+  const out: { x: number; dir: number }[] = [];
+  for (const o of Object.values(s.forklifts)) {
+    if (o === f || !holdingPosition(o)) continue;
+    const last = [...o.steps].reverse().find((st) => st.op === 'drive');
+    const p = last?.op === 'drive' ? last.path[last.path.length - 1]! : { x: o.x, z: o.z };
+    out.push({ x: p.x, dir: Math.sign(p.z - INTERIOR.crossZ) || 1 });
+  }
+  return out;
 }
 
 /**

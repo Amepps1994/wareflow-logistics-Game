@@ -238,7 +238,12 @@ export type ForkliftStatus =
 
 /** One primitive step of a forklift job. The task system compiles tasks into these. */
 export type ForkliftStep =
-  | { op: 'drive'; path: Vec2[] }
+  | {
+      op: 'drive';
+      path: Vec2[];
+      /** Pulling forward from where it stood idle, out of the way of a forklift held up behind it (one holding position for the player keeps its hold through a breakdown then). */
+      makeWay?: true;
+    }
   | { op: 'turn'; heading: number }
   | { op: 'advance'; dist: number }
   | { op: 'fork'; height: number }

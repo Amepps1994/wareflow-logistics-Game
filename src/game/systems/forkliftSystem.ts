@@ -11,7 +11,7 @@ import { forkliftBaseSpeed } from '../simulation/context';
 import { findStageSlot, isDockedStatus, notify, palletWorldPos } from '../simulation/helpers';
 import { chooseStorageSlot, recordDemand } from './slottingSystem';
 import { angleDiff, approachAngle, clamp } from '../../utils/math';
-import { LOOK_AHEAD, canHoldHere, canWaitHere, cancelTask, chargeSteps, clearSpot, compileDropSteps, compileHoldSteps, compileTaskSteps, dropLocks, forkliftAvailable, giveWaySteps, holdSpot, holdingPosition, leaveCharger, leaveQueue, moveOnSpot, moveSteps, parkSteps, queueSpotSteps } from './taskSystem';
+import { HOLD_NEAR, LOOK_AHEAD, canHoldHere, canWaitHere, cancelTask, chargeSteps, clearSpot, compileDropSteps, compileHoldSteps, compileTaskSteps, dropLocks, forkliftAvailable, giveWaySteps, heldSpots, holdSpot, holdingPosition, leaveCharger, leaveQueue, moveOnSpot, moveSteps, parkSteps, queueSpotSteps } from './taskSystem';
 import { canWork, checkerAt, crewed, doorPace, operatorPace } from './staffSystem';
 import { STAFF } from '../config/staff';
 import { GATE_SIGHT, bayExitBlocked, bodiesOverlap, junctionGate, manoeuvreBlocker, pivotBlocker, settleJunctions, stretchAround } from './junctions';
@@ -423,6 +423,23 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
         return 'wait';
       }
     }
+    // On its way to hold position for the player, and a forklift already stands on that spot: it holds at
+    // the next place free of it instead, with the margin and the room to pull forward a hold needs. (One in
+    // the other lane, in its way only as it crosses over, leaves the spot free: it would pick the same again.)
+    const now = f.steps[f.stepIndex];
+    const onSpot = Math.abs(blocker.z - end.z) < FORKLIFT.laneOffset;
+    if (atEnd && onSpot && !nxt && holdingPosition(f) && !(now?.op === 'drive' && now.makeWay)) {
+      const spot = holdSpot(ctx.L, f, f.holdX!, [...heldSpots(s, f), { x: blocker.x, dir: Math.sign(blocker.z - INTERIOR.crossZ) || 1 }]);
+      const steps = spot ? moveSteps(ctx, f, spot) : [];
+      if (steps.length) {
+        f.steps = steps;
+        f.stepIndex = 0;
+        f.stepProgress = 0;
+        f.blockedFor = 0;
+        f.blockedBy = null;
+        return 'wait';
+      }
+    }
     // Driving out of a lane to pull up clear of it, and a forklift already stands on that spot: it
     // pulls up at the next clear spot beyond instead (or waits where it is, out of the junction).
     if (atEnd && !nxt && Math.abs(end.z - INTERIOR.crossZ) < 1.3 && Math.abs(blocker.z - INTERIOR.crossZ) < 1.3) {
@@ -540,7 +557,7 @@ function recompile(ctx: SimContext, f: Forklift): ForkliftStep[] {
   const spot = f.parkedAt ? L.parkSpots.find((p) => `P:${p.x}` === f.parkedAt) : undefined;
   if (spot) return parkSteps(ctx, f, spot);
   // on its way to where the player sent it: on from here
-  const hold = holdingPosition(f) ? holdSpot(L, f, f.holdX!) : null;
+  const hold = holdingPosition(f) ? holdSpot(L, f, f.holdX!, heldSpots(s, f)) : null;
   if (hold) return moveSteps(ctx, f, hold);
   return [];
 }
@@ -886,18 +903,29 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
   const { s, L } = ctx;
   for (const f of all) {
     if (f.brokenUntil > s.time || f.taskId || f.steps.length) continue;
-    // idle on the cross aisle with a forklift held up behind it: it pulls forward out of the way
-    if (!f.chargerId && !f.parkedAt && crewed(s, f) && all.some((g) => g !== f && g.blockedBy === f.id && g.speed < 0.05 && behind(f, g))) {
-      const steps = moveOnSteps(ctx, f);
-      if (steps) {
-        f.steps = steps.slice(0, 1);
+    // idle on the cross aisle with a forklift held up behind it: it pulls forward out of the way (one holding
+    // position for the player also for a forklift backing out of a parking bay across it, or pulling into one)
+    const waiting = (g: Forklift) => behind(f, g) || (holdingPosition(f) && g.steps[g.stepIndex]?.op === 'advance');
+    if (!f.chargerId && !f.parkedAt && crewed(s, f) && all.some((g) => g !== f && g.blockedBy === f.id && g.speed < 0.05 && waiting(g))) {
+      const drive = moveOnSteps(ctx, f)?.[0];
+      if (drive?.op === 'drive') {
+        // Holding position for the player, and this would take it a long way from where it was sent (past the next
+        // lanes): it gives the place up rather than creep off along the aisle, and still pulls forward to let that one by.
+        const away = holdingPosition(f) ? Math.abs(drive.path[drive.path.length - 1]!.x - f.holdX!) : 0;
+        if (away > HOLD_NEAR && away > Math.abs(f.x - f.holdX!)) {
+          f.manual = false;
+          f.holdX = null;
+          notify(ctx, 'info', `${f.id} gave up its position`, 'It had to pull forward a long way from where you sent it to let traffic by, so it went back to automatic work.', { kind: 'forklift', id: f.id });
+        }
+        f.steps = [{ ...drive, makeWay: true }];
         f.stepIndex = 0;
         f.stepProgress = 0;
         continue;
       }
       // holding position for the player at the end of the line, with no room to pull forward: it gives up the
-      // hold (and drives off to park or work, below) rather than shut that one in
-      if (holdingPosition(f)) {
+      // hold (and drives off to park or work, below) rather than shut that one in (one stopped short of a place
+      // it may wait, by a breakdown as it pulled forward, moves on to one first: below)
+      if (holdingPosition(f) && canHoldHere(L, f)) {
         f.manual = false;
         f.holdX = null;
         notify(ctx, 'info', `${f.id} gave up its position`, 'It stood in another forklift’s way with no room to pull forward, so it went back to automatic work.', { kind: 'forklift', id: f.id });
@@ -945,11 +973,21 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
     }
     // Holding position where the player sent it: it stays put (making way, above, when it must) until resumed,
     // handed over where it stands at a change of crew (with no relief coming the driver parks it: see staffSystem).
-    // Anywhere it may not wait (in a lane or a junction) it goes back to automatic work.
+    // Anywhere it may not wait (in a lane or a junction, where a breakdown as it pulled forward left it) it moves on to
+    // the nearest place it may, if that is no further from where it was sent, or failing that goes back to automatic work.
     if (holdingPosition(f)) {
       if (canHoldHere(L, f)) continue;
+      const spot = holdSpot(L, f, f.holdX!, heldSpots(s, f));
+      const steps = spot && Math.abs(spot.x - f.holdX!) <= Math.max(HOLD_NEAR, Math.abs(f.x - f.holdX!)) ? moveSteps(ctx, f, spot) : [];
+      if (steps.length) {
+        f.steps = steps;
+        f.stepIndex = 0;
+        f.stepProgress = 0;
+        continue;
+      }
       f.manual = false;
       f.holdX = null;
+      notify(ctx, 'info', `${f.id} gave up its position`, 'It had stopped where it may not wait, with nowhere near to move on to, so it went back to automatic work.', { kind: 'forklift', id: f.id });
     }
     // Smart dispatch tops up batteries during lulls.
     if (onShift && !f.chargerId && ctx.mods.smart && f.battery < 45) {

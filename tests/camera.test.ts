@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { harness } from './harness';
 import { CameraRig } from '../src/game/render/CameraRig';
 import type { PickSources } from '../src/game/render/picking';
-import { BUILDING, DOCK_XS } from '../src/game/layout/siteLayout';
+import { BUILDING, DOCK_XS, FLOOR_Y } from '../src/game/layout/siteLayout';
 
 // --- stub DOM: a canvas whose 2D context accepts anything, and plain elements for the press ring ---
 const ctx2d = new Proxy(
@@ -292,6 +292,39 @@ test('with the roof on, a dock is picked at its door from the yard but not throu
       assert.notEqual(kind, 'dock', `a dock under the cursor over the roof at (${x}, ${z})`);
     }
   }
+});
+
+test('with the roof cut away, a click on the bare warehouse floor picks the floor, not the building', () => {
+  const h = harness();
+  const picks = new StaticPicks();
+  picks.sync(h.L());
+  picks.group.updateMatrixWorld(true);
+  const none = () => new THREE.Mesh();
+  const picker = new WorldPicker({
+    vehicles: { pickables: [] },
+    pallets: { pick: none(), ids: [] },
+    people: { pick: none(), ids: [], indoor: [] },
+    picks,
+  } as unknown as PickSources);
+  const rig = new CameraRig();
+  rig.resize(W, H);
+  const cx = (BUILDING.x0 + BUILDING.x1) / 2;
+  rig.target.set(cx, 0, (BUILDING.z0 + BUILDING.z1) / 2);
+  rig.zoom = 1.6;
+  rig.yaw = Math.PI / 4;
+  rig.apply();
+  const pickAt = (spot: THREE.Vector3, interior: boolean) => {
+    const o = screen(rig, spot);
+    return picker.pick(rig.camera, o.x, o.y, W, H, interior);
+  };
+  // open floor between the racks and the cross aisle: where "Drive here" is given (it used to pick the building)
+  const floor = new THREE.Vector3(-18, FLOOR_Y + 0.05, -17);
+  const open = pickAt(floor, true);
+  assert.equal(open.surface, 'floor');
+  assert.equal(open.entity, null);
+  assert.equal(pickAt(floor, false).entity?.kind, 'warehouse', 'with the roof on it is the building');
+  // the top of a wall, where there is no floor under the cursor, is still the building
+  assert.equal(pickAt(new THREE.Vector3(cx, 2.5, BUILDING.z0), true).entity?.kind, 'warehouse', 'the north wall');
 });
 
 test('a truck’s label is anchored to the truck on the frame its view is made', () => {

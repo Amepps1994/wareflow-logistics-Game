@@ -162,9 +162,11 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
       f.chargeAfterJob = false;
       // a parking trip cut short: it parks again once repaired (one already standing in its bay keeps it)
       if (f.steps.length) f.parkedAt = null;
-      // a "drive here" order cut short on the way: it is back on automatic work once repaired (one already holding
-      // position for the player holds on there)
-      if (holdingPosition(f) && f.steps.length) {
+      // a "drive here" order cut short on the way: it is back on automatic work once repaired, and the card says so
+      // (one already holding position for the player holds on there, pulling forward out of someone's way included)
+      const step = f.steps[f.stepIndex];
+      const orderOver = holdingPosition(f) && f.steps.length > 0 && !(step?.op === 'drive' && step.makeWay);
+      if (orderOver) {
         f.manual = false;
         f.holdX = null;
       }
@@ -190,7 +192,7 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
         s,
         kind,
         'Forklift breakdown',
-        `${f.id} has a hydraulic fault and is unavailable for ${fmtDuration(seconds / 6)}. A mobile technician can fix it now.`,
+        `${f.id} has a hydraulic fault and is unavailable for ${fmtDuration(seconds / 6)}. A mobile technician can fix it now.${orderOver ? ' Its drive order is cancelled: once repaired it goes back to automatic work.' : ''}`,
         'warning',
         [opt('repair', `Repair now · $${FORKLIFT_REPAIR.cost}`, 'primary', `Back in service in about ${fmtDuration(gameMinutes(FORKLIFT_REPAIR.seconds))}`, FORKLIFT_REPAIR.cost), opt('wait', 'Wait it out', 'neutral', 'Free, but one forklift down')],
         'wait',

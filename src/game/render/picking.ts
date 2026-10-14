@@ -99,7 +99,8 @@ export class WorldPicker {
       // the half of a dock proxy inside the footprint only counts when the ray came in through the dock wall (the door seen
       // from the yard); from behind or the side the roof or another wall is in front of it
       if (h.distance > occluder && OUTDOOR.has(hit.kind) && !(inBuilding(h.point) && entry && throughDockWall(entry))) continue;
-      const pri = PRIORITY[hit.kind] ?? 20;
+      // with the roof cut away the open floor is where a forklift is sent; the building only wins where there is no floor (its walls)
+      const pri = hit.kind === 'warehouse' && interior ? PRIORITY.floor! + 0.5 : (PRIORITY[hit.kind] ?? 20);
       if (best && (pri > best.pri || (pri === best.pri && h.distance >= best.dist))) continue;
       const surface = hit.kind === 'ground' ? 'ground' : hit.kind === 'floor' ? 'floor' : null;
       best = { entity: surface ? null : { kind: hit.kind as EntityKind, id: hit.id }, surface, pri, dist: h.distance, point: h.point.clone() };

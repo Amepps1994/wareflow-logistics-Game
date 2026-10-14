@@ -500,10 +500,13 @@ right-click a pallet to pick it up, an empty rack slot to store it, a dock to
 deliver it, a charger to charge, or the floor to drive there. A forklift sent
 somewhere waits on the cross aisle at the clear spot nearest it (out of the
 dock lanes and aisles, which other forklifts need) and holds position until
-you choose **Resume automatic work**. It still pulls forward to let traffic
-by, gives the spot up if it has nowhere to pull forward to, and leaves to
-charge when its battery runs low. With the yard tractor **YT-1** selected,
-right-click a dock to send it there.
+you choose **Resume automatic work** (a second forklift sent to the same place
+waits at the next clear spot). It still pulls forward to let traffic by, but
+not far: when it has nowhere to pull forward to within about a lane of where
+you sent it, it gives the spot up and goes back to automatic work, and tells
+you. It leaves to charge when its battery runs low, so a forklift already low
+on battery is not sent while a charger is free. With the yard tractor **YT-1**
+selected, right-click a dock to send it there.
 
 | Keyboard | |
 | --- | --- |
