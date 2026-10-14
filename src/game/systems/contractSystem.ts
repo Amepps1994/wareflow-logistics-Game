@@ -20,7 +20,7 @@ import { chance, rand, randInt, weightedPick } from '../simulation/rng';
 import { clamp } from '../../utils/math';
 import { clockString, gameMinutes, plural, simSecondsFromGameMinutes } from '../../utils/format';
 import { wanted } from './staffSystem';
-import { contractBooking, scheduleInbound, scheduleOutbound, spotBooking } from './scheduleSystem';
+import { bookingInterval, contractBooking, scheduleInbound, scheduleOutbound, spotBooking } from './scheduleSystem';
 import { finishAtDock } from './dockSystem';
 import { sendToExit, truckAtRest } from './truckSystem';
 import { cancelTask } from './taskSystem';
@@ -34,6 +34,11 @@ export function emptyContracts(time = 0): ContractBook {
 // ---------------------------------------------------------------------------
 // Terms
 // ---------------------------------------------------------------------------
+
+/** Deliveries or orders a day as offers state them (the notice and the Contracts tab alike): whole, at least one. */
+export function perDay(n: number): number {
+  return Math.max(1, Math.round(n));
+}
 
 /** Mean pallets per delivery. */
 export function meanPallets(t: ContractTerms): number {
@@ -154,24 +159,27 @@ function starterStagger(i: number): { in: number; out: number } {
 }
 
 /**
- * The guided shift has ended: the opening clients' flows start, never sooner than already due. Straight after a
- * skip the opening trucks still keep the yard busy, so the flows start as they would at a fresh site; after a
- * finished shift the yard is empty, so each client's first delivery and first order are already on their way, a
- * few minutes apart, and the flows follow.
+ * The guided shift has ended: the opening clients' flows start as they would at a fresh site, never sooner than
+ * already due. Straight after a skip the opening trucks still keep the yard busy. After a finished shift the yard is
+ * empty, so, as at a newly opened site, a first delivery is already on its way and a first order is booked with the
+ * usual time to pick it before its truck arrives; those two flows then run at their usual pace. (Every client's
+ * first delivery and order at once, the order's truck due within minutes, jammed the docks within the hour.)
  */
 export function restartStarterFlows(ctx: SimContext): void {
   const { s } = ctx;
   const yardEmpty = Object.values(s.trucks).every((t) => t.status === 'leaving' || t.status === 'inTransit' || t.status === 'completed');
-  Object.values(s.contracts.active)
-    .filter((c) => c.status === 'active')
-    .forEach((c, i) => {
-      if (yardEmpty) {
-        scheduleInbound(ctx, { booking: contractBooking(c), etaMinutes: 2 + i * 6 });
-        scheduleOutbound(ctx, { booking: contractBooking(c), etaMinutes: 5 + i * 7 });
-      }
-      c.nextInAt = Math.max(c.nextInAt, s.time + starterStagger(i).in);
-      c.nextOutAt = Math.max(c.nextOutAt, s.time + starterStagger(i).out);
-    });
+  const active = Object.values(s.contracts.active).filter((c) => c.status === 'active');
+  active.forEach((c, i) => {
+    c.nextInAt = Math.max(c.nextInAt, s.time + starterStagger(i).in);
+    c.nextOutAt = Math.max(c.nextOutAt, s.time + starterStagger(i).out);
+  });
+  const first = active[0];
+  if (!yardEmpty || !first) return;
+  const second = active[1] ?? first;
+  scheduleInbound(ctx, { booking: contractBooking(first), etaMinutes: 2 });
+  scheduleOutbound(ctx, { booking: contractBooking(second) });
+  first.nextInAt = Math.max(first.nextInAt, s.time + bookingInterval(s, first.terms.inPerDay));
+  second.nextOutAt = Math.max(second.nextOutAt, s.time + bookingInterval(s, second.terms.outPerDay));
 }
 
 /** Bill shipments booked outside the contract flows (the opening scenario) to the client whose products they carry. */
@@ -280,7 +288,7 @@ export function acceptOffer(ctx: SimContext, offerId: string): { ok: boolean; me
   refreshSkus(s);
   notify(ctx, 'success', `Contract signed: ${c.client}`, `First delivery in about ${Math.round(gameMinutes(c.nextInAt - s.time))} min; orders start once their stock is in.`, null, false);
   ctx.fx.push({ type: 'sound', id: 'cash' });
-  return { ok: true, message: `Signed ${c.client}: ${c.terms.inPerDay} deliveries and ${c.terms.outPerDay} orders a day.`, contract: c };
+  return { ok: true, message: `Signed ${c.client}: ${perDay(c.terms.inPerDay)} deliveries and ${perDay(c.terms.outPerDay)} orders a day.`, contract: c };
 }
 
 export function declineOffer(ctx: SimContext, offerId: string): { ok: boolean; message: string } {
@@ -429,7 +437,7 @@ export function contractSystem(ctx: SimContext): void {
       const offer = makeOffer(s);
       if (offer) {
         book.offers.push(offer);
-        notify(ctx, 'info', `Contract offer: ${offer.client}`, `${offer.terms.inPerDay} deliveries and ${offer.terms.outPerDay} orders a day, about $${dailyValue(offer.terms).toLocaleString('en-US')} a day.`, null, true, 'contracts');
+        notify(ctx, 'info', `Contract offer: ${offer.client}`, `${perDay(offer.terms.inPerDay)} deliveries and ${perDay(offer.terms.outPerDay)} orders a day, about $${dailyValue(offer.terms).toLocaleString('en-US')} a day.`, null, true, 'contracts');
       }
     }
   }

@@ -330,8 +330,10 @@
 }
 
 /* the chip takes the room of the brand name and of the profile's name and title (the account menu still shows them;
-   a long name would push the Settings gear off the bar); narrower bars shorten its note, then drop it, then its cap
-   and the button's longer label, then the search box, and a phone keeps the button's icon */
+   a long name would push the Settings gear off the bar); narrower bars shorten its note, which stays down to 1000 px
+   at every UI size: the search box gives up its room for it, and the site's name goes too (data-bar-narrow from
+   useDocumentSettings: 1100 px at Standard, 1265 px at Large). Below 1000 px the chip drops its note, its cap and
+   the button's longer label, then the search box goes, and a phone keeps the button's icon */
 .practising .wordmark,
 .practising .profileText {
   display: none;
@@ -339,6 +341,15 @@
 
 .practising .profile {
   padding-right: 6px;
+}
+
+/* under the narrow layout's floor (140 px), still wide enough to click into */
+:global(:root) .bar.practising .search {
+  min-width: 96px;
+}
+
+:global(:root[data-bar-narrow]) .practising .siteText {
+  display: none;
 }
 
 @media (max-width: 1600px) {
@@ -350,17 +361,12 @@
   }
 }
 
-@media (max-width: 1280px) {
-  .practiceNote {
-    display: none;
-  }
-}
-
 @media (max-width: 1000px) {
   .practice {
     padding-left: 2px;
   }
   .practice > svg,
+  .practiceNote,
   .practiceLong {
     display: none;
   }

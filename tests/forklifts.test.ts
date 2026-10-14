@@ -82,6 +82,25 @@ test('a forklift low on battery drives to a charger and charges', () => {
   assert.ok(f.battery > before + 5, `battery ${before.toFixed(1)} → ${f.battery.toFixed(1)}`);
 });
 
+test('a forklift on its way to a charger reads as heading there, then charging, then parked there once charged', () => {
+  const h = idleFleet();
+  const L = h.L();
+  const f = h.s.forklifts['FL-01']!;
+  f.battery = h.s.settings.chargeThreshold - 5;
+  assert.ok(h.run(10, () => !!f.chargerId), 'sets off for a charger');
+  const c = f.chargerId!;
+  // the charger is booked as it sets off: it used to read "Parked at charger C1" all the way there
+  assert.equal(forkliftActivity(h.s, f, L), `Heading to charger ${c}`);
+  assert.ok(h.run(60, () => f.status === 'charging'), `plugged in (${f.status})`);
+  assert.equal(forkliftActivity(h.s, f, L), `Charging at ${c}`);
+  f.battery = FORKLIFT.chargeTarget - 0.1;
+  // the tick the charge ends its finished steps are still listed (cleared on the next): it is parked there already
+  assert.ok(h.run(10, () => f.steps.length > 0 && f.stepIndex >= f.steps.length), 'charged');
+  assert.equal(forkliftActivity(h.s, f, L), `Parked at charger ${c}`);
+  assert.ok(h.run(10, () => !f.steps.length), 'steps cleared');
+  assert.equal(forkliftActivity(h.s, f, L), `Parked at charger ${c}`);
+});
+
 test('broken or flat forklifts are not given work', () => {
   const h = harness();
   const f = h.s.forklifts['FL-01']!;
@@ -106,6 +125,26 @@ test('a manual pick-up waits for orders, then stores where the player says', () 
   assert.ok(r2.ok, r2.message);
   assert.ok(h.run(120, () => h.s.pallets[pid]!.loc.kind === 'slot'), 'stored');
   assert.deepEqual(h.s.pallets[pid]!.loc, { kind: 'slot', slotId: target });
+});
+
+test('a pallet picked up with no order after it is put away by the forklift itself, and the player is told where', () => {
+  const h = idleFleet();
+  const L = h.L();
+  const f = h.s.forklifts['FL-01']!;
+  const slotId = L.rackSlotIds.find((id) => h.s.slots[id]!.palletId)!;
+  const pid = h.s.slots[slotId]!.palletId!;
+  assert.ok(h.cmd.forkliftPickUp('FL-01', pid).ok);
+  assert.ok(h.run(90, () => h.s.pallets[pid]!.loc.kind === 'forklift'), 'picked up');
+  assert.ok(h.run(120, () => !!h.s.tasks[f.taskId ?? '']?.destSlot), 'gives up waiting for orders');
+  const dest = h.s.tasks[f.taskId!]!.destSlot!;
+  // it used to put the pallet away without a word
+  const note = h.s.notifications.find((n) => n.title === `FL-01 is putting ${pid} away`);
+  assert.ok(note, 'the player is told');
+  assert.match(note.body, /^No order came for it in \d+ min, so it is (storing it at|returning it to) /);
+  assert.ok(note.body.includes(L.slots[dest]!.label), note.body);
+  assert.ok(h.run(120, () => !f.taskId), 'stored');
+  assert.deepEqual(h.s.pallets[pid]!.loc, { kind: 'slot', slotId: dest });
+  assert.equal(f.manual, false, 'and back on automatic work');
 });
 
 /** Four forklifts working one small site, where the cross aisle gets busy. */
@@ -379,7 +418,7 @@ test('“Drive to Dock 2” takes the forklift to the cross aisle by the dock la
   const f = h.s.forklifts['FL-01']!;
   const r = h.cmd.forkliftMoveTo('FL-01', dockX('D2'), BUILDING.z1 - 2.5);
   assert.ok(r.ok, r.message);
-  assert.match(r.message, /the cross aisle by Dock 2: it waits there, out of the lane, until you resume automatic work/);
+  assert.match(r.message, /the cross aisle by Dock 2: it waits there, out of the lane, until you resume automatic work\. It gives way to traffic, and goes back to automatic work if it would have to move far\./);
   assert.ok(h.run(120, () => !f.steps.length), 'arrived');
   // it used to stop at the junction node, in the lane mouth, 7 to 10 m short of the dock
   assert.ok(Math.abs(f.z - INTERIOR.crossZ) < 1.3 && !inAnyBox(L, f), `on the cross aisle, clear of every junction (${f.x.toFixed(1)}, ${f.z.toFixed(1)})`);
@@ -393,6 +432,30 @@ test('“Drive to Dock 2” takes the forklift to the cross aisle by the dock la
   assert.ok(Math.hypot(f.x - at.x, f.z - at.z) < 0.05 && !f.parkedAt && f.manual, 'still holding position, not parked');
   assert.ok(h.cmd.forkliftResume('FL-01').ok);
   assert.ok(h.run(60, () => !!f.parkedAt && !f.steps.length), 'parks once it is back on automatic work');
+});
+
+test('a forklift’s status changes with an order at once, also while the game is paused', () => {
+  const h = idleFleet();
+  const L = h.L();
+  const f = h.s.forklifts['FL-01']!;
+  const g = h.s.forklifts['FL-02']!;
+  assert.ok(h.cmd.forkliftCharge('FL-02').ok);
+  assert.ok(h.run(120, () => g.status === 'charging'), `FL-02 charging (${g.status})`);
+  // FL-01 on an automatic job, lifting a pallet
+  const slotId = L.rackSlotIds.find((id) => h.s.slots[id]!.palletId && L.slots[id]!.group === 4)!;
+  const dest = L.docks[2]!.stageSlots[0]!;
+  createTask(h.s, 'move', { kind: 'slot', slotId }, { kind: 'slot', slotId: dest }, { palletId: h.s.slots[slotId]!.palletId!, destSlot: dest, priority: 60 });
+  assert.ok(h.run(120, () => f.status === 'pickingUp'), `FL-01 picking up (${f.status})`);
+  // paused: no tick runs between the orders and the panel; the chips used to keep "Charging" and "Picking up"
+  for (const x of [f, g]) {
+    assert.ok(h.cmd.forkliftMoveTo(x.id, dockX('D3'), BUILDING.z1 - 2.5).ok);
+    assert.equal(forkliftActivity(h.s, x, L), 'Repositioning');
+    assert.equal(x.status, 'moving', `${x.id}'s chip`);
+  }
+  assert.ok(h.cmd.forkliftResume('FL-01').ok);
+  assert.equal(f.status, 'idle');
+  assert.ok(h.cmd.forkliftCharge('FL-01').ok);
+  assert.equal(f.status, 'moving');
 });
 
 test('a drive order says “by” a dock only when no other lane’s mouth lies between where it waits and that dock', () => {

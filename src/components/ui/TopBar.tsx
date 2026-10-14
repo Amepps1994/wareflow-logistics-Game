@@ -505,6 +505,8 @@ function Notifications() {
                       setOverlay('none');
                       openLink(n.link);
                     } else if (n.entity) {
+                      // out of the way of the panel it opens (a pallet's Recount or Repack sits where the list hangs)
+                      setOverlay('none');
                       const ui = useUiStore.getState();
                       if (n.entity.kind === 'shipment') ui.trackShipment(n.entity.id);
                       ui.select(n.entity);
@@ -536,8 +538,8 @@ function Notifications() {
 /**
  * A practice run ("Replay the guided shift") saves nothing: the bar says so for as long as it runs, with the way
  * back to the career, which stands out once the guided shift is over. Only the button leaves the run. Narrower
- * bars keep less of it (the chip's title still says what it is): a shorter note, then the cap and the button, then
- * a shorter button, then on a phone, where the account menu is hidden, the button's icon alone.
+ * bars keep less of it (the chip's title still says what it is): a shorter note, which stays down to 1000 px wide at
+ * every UI size, then a shorter button alone, then on a phone, where the account menu is hidden, the button's icon.
  */
 function PracticeChip() {
   const over = useSim((st) => st.tutorial.done);

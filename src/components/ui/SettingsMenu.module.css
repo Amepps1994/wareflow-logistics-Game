@@ -10,13 +10,14 @@
 }
 
 /* stays put while the groups scroll under it; pulled up over the menu's 2px top padding so
-   nothing peeks through above it */
+   nothing peeks through above it, and 8px of paper under it so scrolled lines end clear of
+   the title (the margin takes the room back, so the groups sit where they did) */
 .title {
   position: sticky;
   top: -2px;
   z-index: 1;
-  margin: -2px 0 2px;
-  padding-top: 2px;
+  margin: -2px 0 -6px;
+  padding: 2px 0 8px;
   background: var(--paper);
   font: 700 var(--fs-sub)/1.2 var(--font);
   color: var(--ink-900);

@@ -321,6 +321,11 @@
   margin: -5px 0;
 }
 
+.kvWrap {
+  white-space: normal;
+  text-wrap: pretty;
+}
+
 .section {
   margin-top: 14px;
 }

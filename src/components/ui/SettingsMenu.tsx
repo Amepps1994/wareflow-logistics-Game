@@ -12,7 +12,7 @@ import { APP_VERSION } from '../../game/version';
 import { SOUND_CREDITS } from '../../game/audio/credits';
 import { siteDef } from '../../game/config/sites';
 import type { TaskPolicy } from '../../types/game';
-import { Field, Segmented, Toggle, Button } from './primitives';
+import { Field, Segmented, Toggle, Button, Kbd } from './primitives';
 import { IconRotateCcw } from './icons';
 import s from './SettingsMenu.module.css';
 
@@ -231,7 +231,14 @@ export function SettingsMenu() {
           </Field>
         ) : null}
         {DEV_TOOLS ? (
-          <Field label="Developer tools" hint="Shows the debug panel (the ` key also toggles it). A career changed with the panel is marked “Developer tools used” on its saved game.">
+          <Field
+            label="Developer tools"
+            hint={
+              <>
+                Shows the debug panel (the <Kbd>`</Kbd> backtick key also toggles it). A career changed with the panel is marked “Developer tools used” on its saved game.
+              </>
+            }
+          >
             <Toggle
               label="Developer tools"
               checked={settings.devTools}

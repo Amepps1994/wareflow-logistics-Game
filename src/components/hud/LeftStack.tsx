@@ -48,6 +48,9 @@ const STEPS: StepCopy[] = [
 /** Step 3 while TRK-2206 is still loading at Dock 1 (it leaves a few seconds into the shift, so most players see the line above). */
 const dock1BusyBody = (truckId: string) => `Dock 1 is busy loading ${truckId}, so press “Assign Dock 2” in the truck panel, or right-click Dock 2 in the yard.`;
 
+/** Step 5 once the truck leaves (loaded, or sent off early by the player): the shift ends as it checks out. */
+const leavingBody = (to: string, loaded: boolean) => `${TUTORIAL_OUTBOUND_TRUCK} is ${loaded ? 'loaded and ' : ''}leaving for ${to}. The tutorial is complete once it is through the gate.`;
+
 function TutorialCard() {
   const profile = useProfileStore((p) => p.profile);
   const t = useSim((st) => {
@@ -65,6 +68,9 @@ function TutorialCard() {
       outLoaded: osh ? osh.loaded : 0,
       outTotal: osh ? osh.totalPallets : 5,
       outDock: out?.assignedDock ?? null,
+      // a turned-away order is not going to its customer
+      outLeaving: out?.status === 'leaving' && osh?.status !== 'cancelled',
+      outTo: out?.destination ?? '',
       dock1Truck: st.docks.D1?.truckId ?? null,
       dock: truck?.assignedDock ?? null,
     };
@@ -72,7 +78,7 @@ function TutorialCard() {
   if (!t) return null;
   const copy = STEPS[t.step]!;
   // once the truck has a dock the step moves on within a second: Dock 1 may be its own by then
-  const body = t.step === 2 && t.dock1Truck && !t.dock ? dock1BusyBody(t.dock1Truck) : copy.body;
+  const body = t.step === 2 && t.dock1Truck && !t.dock ? dock1BusyBody(t.dock1Truck) : t.step === 4 && t.outLeaving ? leavingBody(t.outTo, t.outLoaded >= t.outTotal) : copy.body;
   const ui = useUiStore.getState;
   // the card is gone once the tutorial ends, so the command's answer is shown as a toast
   const skip = () => {
@@ -109,10 +115,10 @@ function TutorialCard() {
           <Progress value={t.stored / Math.max(1, t.total)} tone="info" size="sm" label="Unload progress" />
         </div>
       ) : null}
-      {t.step === 4 && t.outDock ? (
+      {t.step === 4 && (t.outDock || t.outLeaving) ? (
         <div className={s.meter}>
           <span>
-            Loaded {t.outLoaded}/{t.outTotal} at Dock {t.outDock.slice(1)}
+            Loaded {t.outLoaded}/{t.outTotal} {t.outDock ? `at Dock ${t.outDock.slice(1)}` : `· leaving for ${t.outTo}`}
           </span>
           <Progress value={t.outLoaded / Math.max(1, t.outTotal)} tone="info" size="sm" label="Loading progress" />
         </div>

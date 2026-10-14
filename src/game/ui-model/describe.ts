@@ -19,7 +19,7 @@ import { product } from '../../data/products';
 import { carrier } from '../../data/carriers';
 import { BUILDING, FLOOR_Y, INTERIOR, LANES, STALL_XS, STALL_Z, dockX, type SiteLayout } from '../layout/siteLayout';
 import { leaveBy, palletWorldPos, truckCenter } from '../simulation/helpers';
-import { EXIT_ALLOWANCE } from '../config/balance';
+import { EXIT_ALLOWANCE, GAME_SECONDS_PER_SIM_SECOND, SHIFT_START_HOUR } from '../config/balance';
 import { truckProgress } from '../systems/truckSystem';
 import { clockString, fmtDuration, fmtRelative, gameMinutes } from '../../utils/format';
 
@@ -239,7 +239,12 @@ export interface ShipmentClock {
   late: boolean;
   /** An outbound load still at the site: its delivery deadline and the drive there, for a second line ('' otherwise). */
   due: string;
+  /** An outbound load on its way: when it reaches the customer, the time its lateness is counted to (null otherwise). */
+  eta: number | null;
 }
+
+/** Minutes since the shift start on the clock clockString shows, so two times' difference is the one a player reads off them. */
+const clockMinute = (t: number): number => Math.floor((SHIFT_START_HOUR * 3600 + t * GAME_SECONDS_PER_SIM_SECOND) / 60);
 
 /**
  * What a shipment's countdown runs to. An outbound load counts down to its leave-by time while it is at the
@@ -248,7 +253,7 @@ export interface ShipmentClock {
 export function shipmentClock(s: GameState, sh: Shipment): ShipmentClock {
   const outbound = sh.type === 'outbound';
   const done = sh.status === 'delivered' || sh.status === 'cancelled';
-  if (sh.collection) return { label: 'Deadline', countdown: '', text: 'None: a collection', left: Infinity, late: false, due: '' };
+  if (sh.collection) return { label: 'Deadline', countdown: '', text: 'None: a collection', left: Infinity, late: false, due: '', eta: null };
   const atSite = outbound && !done && !onItsWay(s, sh);
   const until = atSite ? leaveBy(sh) : sh.deadline;
   const label = atSite ? 'Leave by' : outbound ? 'Due at customer' : 'Deadline';
@@ -256,9 +261,10 @@ export function shipmentClock(s: GameState, sh: Shipment): ShipmentClock {
   const left = Math.round(gameMinutes(until - s.time));
   const late = runningLate(s, sh);
   // on its way: how late it will reach the customer (fixed once on the road), not how long ago the deadline was
-  const arrives = outbound && !atSite ? (sh.status === 'inTransit' ? Math.max(sh.deliverAt, s.time) : leavingArrival(s, sh)) : s.time;
-  const countdown = done ? (sh.late ? 'was late' : '') : late ? `${fmtDuration(Math.max(1, gameMinutes(arrives - until)))} late` : `${fmtDuration(left)} left`;
-  return { label, countdown, text: [clockString(until), countdown].filter(Boolean).join(' · '), left, late, due };
+  const onWay = outbound && !atSite && !done;
+  const arrives = onWay ? (sh.status === 'inTransit' ? Math.max(sh.deliverAt, s.time) : leavingArrival(s, sh)) : s.time;
+  const countdown = done ? (sh.late ? 'was late' : '') : late ? `${fmtDuration(Math.max(1, clockMinute(arrives) - clockMinute(until)))} late` : `${fmtDuration(left)} left`;
+  return { label, countdown, text: [clockString(until), countdown].filter(Boolean).join(' · '), left, late, due, eta: onWay ? arrives : null };
 }
 
 /** Effective dock status for tables (adds loading/unloading/docking detail). */
@@ -322,8 +328,10 @@ export function forkliftActivity(s: GameState, f: Forklift, L?: SiteLayout): str
   const step = f.steps[f.stepIndex];
   if (step?.op === 'charge') return `Charging at ${step.chargerId}`;
   if (!f.taskId) {
+    // the charger is booked as it sets off: plugged in only once it gets there
+    const plug = f.steps.find((x, i) => i >= f.stepIndex && x.op === 'charge');
+    if (plug?.op === 'charge') return `Heading to charger ${plug.chargerId}`;
     if (f.chargerId) return `Parked at charger ${f.chargerId}`;
-    if (f.steps.some((x) => x.op === 'charge')) return 'Heading to a charger';
     if (f.chargeAfterJob) return 'Waiting for a free charger';
     if (f.steps.length) return 'Repositioning';
     return f.manual ? 'Holding position' : 'Waiting for work';

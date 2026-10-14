@@ -1,21 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness } from './harness';
-import { DEFAULT_SETTINGS, activeSaveSlot, latestSave, loadGame, makeSaveFile, saveNetwork, saveSlots, setActiveSaveSlot, slotClaimElsewhere, slotOwnerKey, slotTakenElsewhere } from '../src/game/save/saveSystem';
+import { DEFAULT_SETTINGS, activeSaveSlot, claimSlot, latestSave, loadGame, makeSaveFile, saveNetwork, saveSlots, setActiveSaveSlot, setPlayingSlot, slotClaimElsewhere, slotOwnerKey, slotsOpenElsewhere, slotTakenElsewhere } from '../src/game/save/saveSystem';
 import { SAVE, TICK } from '../src/game/config/balance';
 import { useGameStore } from '../src/stores/gameStore';
 import { useUiStore } from '../src/stores/uiStore';
 import { backToCareer, resumeCareer, slotForNewCareer, startCareer, startFromTitle } from '../src/components/hud/startCareer';
-import { noticeSlotClaim, saveNow } from '../src/hooks/useAutosave';
+import { noticeSlotClaim, playingSlot, saveNow } from '../src/hooks/useAutosave';
 import type * as SaveSystem from '../src/game/save/saveSystem';
 
 /** A second tab on the same storage: its own copy of the save system, with its own mark on the slots it claims. */
 const otherTab = (await import(new URL('../src/game/save/saveSystem.ts?tab=other', import.meta.url).href)) as typeof SaveSystem;
 
 /** A Map-backed stand-in for the browser's localStorage. */
-function withStorage(fn: (data: Map<string, string>) => void): void {
-  const data = new Map<string, string>();
-  const ls: Storage = {
+function memoryStorage(data: Map<string, string>): Storage {
+  return {
     get length() {
       return data.size;
     },
@@ -25,9 +24,14 @@ function withStorage(fn: (data: Map<string, string>) => void): void {
     removeItem: (k) => void data.delete(k),
     setItem: (k, v) => void data.set(k, String(v)),
   };
+}
+
+/** Run `fn` with a fresh stand-in as localStorage. */
+function withStorage(fn: (data: Map<string, string>) => void): void {
+  const data = new Map<string, string>();
   const g = globalThis as { localStorage?: Storage };
   const before = g.localStorage;
-  g.localStorage = ls;
+  g.localStorage = memoryStorage(data);
   try {
     fn(data);
   } finally {
@@ -135,6 +139,40 @@ test('Replay the guided shift is a practice run: no slot, nothing saved, Continu
     assert.equal(back.sim.state.tutorial.active, false);
     assert.ok(saveNow(), 'and it saves again');
     assert.equal(loadGame(2)!.state.seed, 32);
+  });
+});
+
+test('Back to my career finds the career paused, or at the speed it ran, as the player left it for the practice run', () => {
+  withStorage((data) => {
+    storeCareer(data, 1, 61, '2026-10-01T10:00:00Z');
+    for (const [speed, resume] of [
+      [0, 4],
+      [8, 8],
+    ] as const) {
+      assert.ok(resumeCareer(1));
+      const g = useGameStore.getState();
+      g.setSpeed(resume);
+      g.setSpeed(speed);
+      // account menu > Replay the guided shift, then New game: the guided shift runs at 1x
+      useUiStore.getState().setTitleHint('replay');
+      g.setStarted(false);
+      assert.ok(startFromTitle(true, true));
+      assert.equal(useGameStore.getState().practice, true);
+      assert.equal(useGameStore.getState().speed, 1);
+      useGameStore.getState().setSpeed(2);
+      backToCareer();
+      const back = useGameStore.getState();
+      assert.equal(back.practice, false);
+      assert.equal(back.speed, speed, speed ? 'running at the speed it had' : 'still paused');
+      assert.equal(back.network.speed, speed);
+      // and Play carries on at the speed it ran before the pause
+      if (speed === 0) back.togglePause();
+      assert.equal(useGameStore.getState().speed, resume);
+    }
+    // Continue on the main menu loads a career at 1x, as before
+    useGameStore.getState().setStarted(false);
+    assert.ok(resumeCareer(1));
+    assert.equal(useGameStore.getState().speed, 1);
   });
 });
 
@@ -270,5 +308,89 @@ test('a career deleted or replaced in another tab stays that way: the tab still 
     otherTab.claimSlot(2);
     assert.equal(slotClaimElsewhere(2), 'opened');
     assert.equal(otherTab.slotClaimElsewhere(2), null);
+  });
+});
+
+/**
+ * A stand-in for the browser's Web Locks, shared by both tabs: a lock is held until the promise its callback returns
+ * settles. `close` lets go of every lock, as the browser does for a tab that closes.
+ */
+function withLocks(fn: (close: () => void) => Promise<void>): Promise<void> {
+  const held = new Map<string, () => void>();
+  const locks = {
+    request: (name: string, cb: () => Promise<void>) =>
+      new Promise<void>((done) => {
+        held.set(name, done);
+        void cb().then(() => {
+          held.delete(name);
+          done();
+        });
+      }),
+    query: () => Promise.resolve({ held: [...held.keys()].map((name) => ({ name, mode: 'exclusive', clientId: 'tab' })), pending: [] }),
+  };
+  const nav = globalThis.navigator as unknown as Record<string, unknown>;
+  Object.defineProperty(nav, 'locks', { value: locks, configurable: true });
+  return fn(() => held.clear()).finally(() => {
+    setPlayingSlot(null);
+    otherTab.setPlayingSlot(null);
+    delete nav.locks;
+  });
+}
+
+test('the title screen tells a career another tab is playing now from one a closed or idle tab last had', async () => {
+  // without Web Locks nothing can be told, so nothing is marked
+  assert.deepEqual(await slotsOpenElsewhere(), []);
+  const data = new Map<string, string>();
+  const g = globalThis as { localStorage?: Storage };
+  const before = g.localStorage;
+  g.localStorage = memoryStorage(data);
+  try {
+    await withLocks(async (close) => {
+      // the other tab plays slot 2, this one slot 1
+      otherTab.claimSlot(2);
+      otherTab.setPlayingSlot(2);
+      claimSlot(1);
+      setPlayingSlot(1);
+      assert.deepEqual(await slotsOpenElsewhere(), [2]);
+      assert.deepEqual(await otherTab.slotsOpenElsewhere(), [1]);
+      // the other tab goes to the main menu: its mark stays on the slot, but it plays nothing
+      otherTab.setPlayingSlot(null);
+      await Promise.resolve();
+      assert.deepEqual(await slotsOpenElsewhere(), []);
+      // it continues the career, then closes
+      otherTab.setPlayingSlot(2);
+      assert.deepEqual(await slotsOpenElsewhere(), [2]);
+      close();
+      assert.deepEqual(await slotsOpenElsewhere(), []);
+      // a tab still playing a career another tab has claimed since is not the one that counts
+      otherTab.setPlayingSlot(3);
+      data.set(slotOwnerKey(3), 'third-tab opened');
+      assert.deepEqual(await slotsOpenElsewhere(), []);
+    });
+  } finally {
+    g.localStorage = before;
+    setActiveSaveSlot(1);
+  }
+});
+
+test('a tab holds its playing lock only while it plays the career in its slot', () => {
+  withStorage(() => {
+    startCareer(false, 2);
+    assert.ok(saveNow());
+    const g = () => useGameStore.getState();
+    assert.equal(playingSlot(g()), 2);
+    // the main menu, a practice run, a career another tab took: none
+    g().setStarted(false);
+    assert.equal(playingSlot(g()), null);
+    assert.ok(resumeCareer(2));
+    assert.equal(playingSlot(g()), 2);
+    useUiStore.getState().setTitleHint('replay');
+    g().setStarted(false);
+    assert.ok(startFromTitle(true, true));
+    assert.equal(playingSlot(g()), null);
+    backToCareer();
+    assert.equal(playingSlot(g()), 2);
+    g().markOpenElsewhere('opened');
+    assert.equal(playingSlot(g()), null);
   });
 });

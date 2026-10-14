@@ -121,9 +121,9 @@ export function PerformancePanel() {
                 return (
                   <tr key={d.day}>
                     <td>Day {d.day}</td>
-                    <td>{fmtMoney(d.revenue, { compact: true })}</td>
-                    <td>{fmtMoney(d.costs + d.penalties, { compact: true })}</td>
-                    <td className={dayNet >= 0 ? s.pos : s.neg}>{fmtMoney(dayNet, { compact: true, sign: true })}</td>
+                    <td>{fmtMoney(d.revenue)}</td>
+                    <td>{fmtMoney(d.costs + d.penalties)}</td>
+                    <td className={dayNet >= 0 ? s.pos : s.neg}>{fmtMoney(dayNet, { sign: true })}</td>
                     <td>{d.shipments}</td>
                     <td className={cx(d.late > 0 && s.neg)}>{d.late}</td>
                   </tr>

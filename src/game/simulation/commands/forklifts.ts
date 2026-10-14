@@ -7,7 +7,7 @@ import { product } from '../../../data/products';
 import type { SimContext } from '../context';
 import { isDockedStatus, slotAccepts } from '../helpers';
 import { HOLD_NEAR, cancelTask, compileDropSteps, compileHoldSteps, dropLocks, heldSpots, holdSpot, leaveCharger, moveSteps } from '../../systems/taskSystem';
-import { cancelTaskBack, freeCharger, sendToCharger } from '../../systems/forkliftSystem';
+import { cancelTaskBack, freeCharger, refreshStatus, sendToCharger } from '../../systems/forkliftSystem';
 import { BOX_DEPTH } from '../../systems/junctions';
 import { canWork, crewed } from '../../systems/staffSystem';
 import { INTERIOR } from '../../layout/siteLayout';
@@ -88,6 +88,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     f.steps = compileHoldSteps(c, f, task, s.time + 40);
     f.stepIndex = 0;
     f.stepProgress = 0;
+    refreshStatus(c, f);
     c.fx.push({ type: 'sound', id: 'click' });
     return ok(`${f.id} → pick up ${p.id}. Then right-click a rack slot or dock to place it.`);
   }
@@ -126,6 +127,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
         f.steps = f.steps.slice(0, (lowered >= 0 ? lowered : pickIdx) + 1).concat([{ op: 'hold', until: s.time }]);
       }
     }
+    refreshStatus(c, f);
     c.fx.push({ type: 'sound', id: 'click' });
     return ok(`${f.id} → store ${p.id} at ${def.label}`);
   }
@@ -150,6 +152,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
       f.steps = compileDropSteps(c, f, task);
       f.stepIndex = 0;
       f.stepProgress = 0;
+      refreshStatus(c, f);
       return ok(`${f.id} → load ${p.id} onto ${t.id}`);
     }
     const dockDef = c.L.docks.find((x) => x.id === dockId);
@@ -180,6 +183,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     f.stepProgress = 0;
     f.manual = true;
     f.holdX = x;
+    refreshStatus(c, f);
     // Say where it will wait: by the lane (dock, aisle, cold room) the player pointed at, or on the cross aisle there,
     // unless the nearest place it may wait is further off (the far end of the aisle has no room to make way from), or
     // has another lane's mouth between it and that lane.
@@ -191,7 +195,8 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     const where = near ? `the cross aisle ${lane ? `by ${lane}` : 'there'}` : `the nearest clear spot on the cross aisle${lane ? ` to ${lane}` : ''}`;
     const how = lane ? 'it waits there, out of the lane,' : 'it holds position';
     const later = low ? ` Its battery is low (${Math.round(f.battery)}%), so it leaves to charge once a charger is free.` : '';
-    return ok(`${f.id} → ${where}: ${how} until you resume automatic work.${later}`);
+    // making way is not a promise to stay: it gives the spot up rather than be pushed far off (see idleBehaviour)
+    return ok(`${f.id} → ${where}: ${how} until you resume automatic work. It gives way to traffic, and goes back to automatic work if it would have to move far.${later}`);
   }
 
   function forkliftCharge(forkliftId: string, chargerId?: string): CommandResult {
@@ -220,6 +225,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     if (!sendToCharger(c, f, cid, 100)) return fail('That charger is busy.');
     f.chargeAfterJob = false;
     f.manual = false;
+    refreshStatus(c, f);
     return ok(`${f.id} → charger ${cid}`);
   }
 
@@ -234,6 +240,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     f.chargeTarget = 0;
     f.chargeAfterJob = false;
     f.idleSince = s.time;
+    refreshStatus(c, f);
     return ok(`${f.id} is available for work.`);
   }
 

@@ -7,7 +7,7 @@ import { TRUCK_STATUS_LABEL, shipmentClock, shipmentStatusText, shipmentTone } f
 import { clockString, fmtDuration, fmtMoney, fmtWeight, gameMinutes } from '../../../utils/format';
 import { KV, Section, Chip, IconButton } from '../../ui/primitives';
 import { IconPackage, IconGrid2X2, IconSquareParking, IconBatteryCharging, IconDoorOpen, IconRoute, IconFocus, IconTriangleAlert } from '../../ui/icons';
-import { focusAction, palletFixActions, palletPickActions, perform, pointOf } from '../actions';
+import { focusAction, palletFixActions, palletPickActions, palletPickBlocked, perform, pointOf } from '../actions';
 import { ActionButtons, BatteryMeter, EntityLink, Note, PanelHead, ProductSwatch, panelStyles as s } from './common';
 import { Gone } from './TruckPanel';
 import { siteDef } from '../../../game/config/sites';
@@ -75,6 +75,8 @@ export function PalletPanel({ id }: { id: string }) {
   // repack or recount: still on offer once the decision card has gone; a greyed one says why in words, not only on hover
   const fixes = useSim((st) => (st.pallets[id] ? palletFixActions(st, st.pallets[id]).map((a) => (a.disabled ? (a.hint ?? '') : '')) : []), rowsEqual);
   const why = [...new Set(fixes.filter(Boolean))];
+  // with no pick-up button to offer, say why instead of offering the other way ("Or …") on its own
+  const noPick = useSim((st) => (st.pallets[id] ? palletPickBlocked(st, st.pallets[id]) : ''));
   if (!v) return <Gone what="This pallet has left the site." />;
   const ref = { kind: 'pallet' as const, id };
   return (
@@ -134,7 +136,7 @@ export function PalletPanel({ id }: { id: string }) {
       </Section>
       <Section title="Move it">
         <ActionButtons build={(st) => (st.pallets[id] ? palletPickActions(st, st.pallets[id]) : [])} columns={1} />
-        <p className={s.hint}>Or select a forklift and right-click this pallet.</p>
+        <p className={s.hint}>{noPick || 'Or select a forklift and right-click this pallet.'}</p>
       </Section>
     </div>
   );

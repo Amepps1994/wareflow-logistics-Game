@@ -82,6 +82,11 @@ export interface GoalDef {
    * with a real prerequisite define one.
    */
   blocker?(f: GoalFacts): string | null;
+  /**
+   * What the reward still waits for while the progress already counts (a client of the player's own), in a line;
+   * null when nothing does. Unlike a blocker it does not lock the goal: it reads active, with its progress.
+   */
+  waitsFor?(f: GoalFacts): string | null;
 }
 
 export const GOAL_CHAPTERS = ['Find your feet', 'Grow the business', 'Run the network'] as const;
@@ -109,6 +114,8 @@ const nextSiteBlocker = (f: GoalFacts): string | null =>
   f.nextSite ? (levelBlocker(f.level, f.nextSite.unlockLevel) ?? cashBlocker(f.cash, f.nextSite.openCost, f.nextSite.name)) : null;
 /** Goals the opening clients would meet on their own count once the player has signed a client. */
 const signedBlocker = (f: GoalFacts): string | null => (f.signed > 0 ? null : 'Counts once you sign a client (Contracts tab).');
+/** The same for a goal whose progress counts from the start (XP, reputation): only its reward waits. */
+const signedPayout = (f: GoalFacts): string | null => (f.signed > 0 ? null : 'Pays out once you sign a client (Contracts tab).');
 
 export const GOALS: GoalDef[] = [
   {
@@ -167,7 +174,7 @@ export const GOALS: GoalDef[] = [
     reward: 1000,
     format: 'count',
     measure: (f) => signedOnly(f, levelGoal(2)(f)),
-    blocker: signedBlocker,
+    waitsFor: signedPayout,
   },
   {
     id: 'clients-5',
@@ -186,7 +193,7 @@ export const GOALS: GoalDef[] = [
     reward: 2500,
     format: 'count',
     measure: (f) => signedOnly(f, { value: Math.min(Math.floor(f.reputation), 90), target: 90 }),
-    blocker: signedBlocker,
+    waitsFor: signedPayout,
   },
   {
     id: 'expert',

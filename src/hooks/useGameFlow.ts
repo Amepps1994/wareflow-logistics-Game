@@ -19,17 +19,25 @@ export function useGameFlow(): void {
         if (u.selection === prev.selection || !u.selection) return;
         const sel = u.selection;
         const st = useGameStore.getState().sim.state;
+        // following a selection does not pin a shipment under way: the tracker moves on once it is done. One already
+        // done is what the player asked to see, so it stays; a pick made along with the selection (a notice, a search)
+        // has tracked it already, and is kept as it is.
+        const follow = (id: string) => {
+          if (id === u.trackedShipment) return;
+          const sh = st.shipments[id];
+          u.trackShipment(id, !sh || sh.status === 'delivered' || sh.status === 'cancelled');
+        };
         if (sel.kind === 'truck') {
           const t = st.trucks[sel.id];
-          if (t && st.shipments[t.shipmentId]) u.trackShipment(t.shipmentId);
-        } else if (sel.kind === 'shipment') u.trackShipment(sel.id);
+          if (t && st.shipments[t.shipmentId]) follow(t.shipmentId);
+        } else if (sel.kind === 'shipment') follow(sel.id);
         else if (sel.kind === 'pallet') {
           const p = st.pallets[sel.id];
-          if (p?.shipmentId && st.shipments[p.shipmentId]) u.trackShipment(p.shipmentId);
+          if (p?.shipmentId && st.shipments[p.shipmentId]) follow(p.shipmentId);
         } else if (sel.kind === 'dock') {
           const d = st.docks[sel.id];
           const t = d?.truckId ? st.trucks[d.truckId] : undefined;
-          if (t && st.shipments[t.shipmentId]) u.trackShipment(t.shipmentId);
+          if (t && st.shipments[t.shipmentId]) follow(t.shipmentId);
         }
       }),
     [],

@@ -74,10 +74,17 @@ test('an offer arrives after a while; accepting it signs the client, declining d
     'an offer came in',
   );
   const offer = h.s.contracts.offers[0]!;
-  assert.ok(h.s.notifications.some((n) => n.title === `Contract offer: ${offer.client}`));
+  const notice = h.s.notifications.find((n) => n.title === `Contract offer: ${offer.client}`)!;
+  // the notice gives the whole numbers a day the card does, not the terms' fractions (5.8 deliveries)
+  const card = contractsView(h.s).offers.find((o) => o.id === offer.id)!;
+  const flows = card.flows.replace(' + ', ' and ');
+  assert.ok(!Number.isInteger(offer.terms.inPerDay) || !Number.isInteger(offer.terms.outPerDay), 'the terms have fractions to round');
+  assert.ok(notice.body.startsWith(`${flows}, about `), `${notice.body} / ${card.flows}`);
+  assert.equal(card.term, `term ${offer.terms.termDays} days`);
   const w0 = workload(h.s);
   const r = h.cmd.acceptOffer(offer.id);
   assert.ok(r.ok, r.message);
+  assert.equal(r.message, `Signed ${offer.client}: ${flows}.`);
   const c = Object.values(h.s.contracts.active).find((k) => k.client === offer.client)!;
   assert.ok(c && !c.starter);
   assert.deepEqual(c.terms, offer.terms);
@@ -153,12 +160,16 @@ test('an opening client judges nothing in its first twelve hours; a client you s
   assert.ok(signed.warnedAt >= 0, 'the client signed at the same moment is');
   let card = contractsView(h.s).active.find((k) => k.id === c.id)!;
   assert.equal(card.status, 'Settling in');
+  assert.equal(card.tone, 'neutral', 'nothing judged: not on target either');
   assert.equal(card.judgedFrom, '20:00', 'judged from twelve hours after the 08:00 start');
   // from then on every outcome counts
   h.s.time = c.signedAt + min(SLA.starterGrace);
   card = contractsView(h.s).active.find((k) => k.id === c.id)!;
-  assert.equal(card.status, 'On target', 'running since the morning, it is not new while its first judged shipment is to come');
+  assert.deepEqual([card.status, card.tone], ['Not judged yet', 'neutral'], 'running since the morning, it is not new while its first judged shipment is to come');
   assert.equal(card.judgedFrom, null);
+  recordContractOutcome(h.ctx(), outcome(c.id), true);
+  card = contractsView(h.s).active.find((k) => k.id === c.id)!;
+  assert.deepEqual([card.status, card.tone], ['On target', 'good'], 'on target from its first judged shipment');
   for (let i = 0; i < SLA.minShipments; i++) recordContractOutcome(h.ctx(), outcome(c.id), false);
   assert.ok(c.warnedAt >= 0, 'warned once its opening hours are over');
   card = contractsView(h.s).active.find((k) => k.id === c.id)!;

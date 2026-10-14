@@ -16,7 +16,7 @@ import { canBuyUpgrade, siteDef } from '../config/sites';
 import { DOCK_REPAIR } from '../config/balance';
 import { SLA } from '../config/contracts';
 import { collecting, inStarterTerm, onTimeShare } from '../systems/contractSystem';
-import { shipmentDelayText } from './delays';
+import { shipmentDelayText, shipmentLostText } from './delays';
 import {
   FORKLIFT_STATUS_LABEL,
   FORKLIFT_STATUS_TONE,
@@ -426,6 +426,8 @@ export interface TrackingView {
   late: boolean;
   /** Time lost and its main causes, or ''. */
   lost: string;
+  /** Time lost in all ("31 min"), or ''. */
+  lostTotal: string;
 }
 
 /** Five-step timeline: Order confirmed → Picked → Loaded → In transit → Delivered. */
@@ -436,22 +438,37 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
   const loadedLabel =
     sh.type === 'outbound' && (cur === 'loading' || (cur === 'picked' && sh.loaded > 0)) ? `Loading ${sh.loaded}/${sh.totalPallets}` : 'Loaded';
   const pickedLabel = sh.type === 'outbound' && st.picked === null && sh.released ? `Picked ${Math.min(sh.picked, sh.totalPallets)}/${sh.totalPallets}` : 'Picked';
-  const deliveredLabel =
-    sh.type === 'inbound' && (cur === 'unloading' || cur === 'arriving')
-      ? cur === 'unloading'
-        ? `Unloading ${sh.picked}/${sh.totalPallets}`
-        : 'Arriving'
-      : 'Delivered';
   const truck = sh.truckId ? s.trucks[sh.truckId] : undefined;
-  const eta = (x: number) => `ETA ${clockString(x)}`;
-  const deliverEta =
-    sh.type === 'outbound' ? (st.transit !== null ? eta(sh.deliverAt) : eta(Math.max(s.time, sh.eta) + sh.transitTime)) : eta(Math.max(s.time, sh.eta));
+  // an inbound truck at the gate or in the yard reads where it is and since when, not an ETA that is always the time now
+  const yard = sh.type === 'inbound' && cur === 'arriving' && truck && (truck.status === 'waitingAtGate' || isSet(truck.gateInAt)) ? truck : undefined;
+  const deliveredLabel =
+    sh.type === 'inbound' && cur === 'unloading'
+      ? `Unloading ${sh.picked}/${sh.totalPallets}`
+      : yard
+        ? yard.status === 'waitingAtGate'
+          ? 'At the gate'
+          : 'In the yard'
+        : sh.type === 'inbound' && cur === 'arriving'
+          ? 'Arriving'
+          : 'Delivered';
+  const clock = shipmentClock(s, sh);
+  const at = (prefix: string, x: number) => `${prefix} ${clockString(x)}`;
+  // an outbound load still at the site has its leave-by and due times to go by: an ETA from the time now would leave
+  // out the loading and the drive out of the yard still to come. Once on its way, its ETA is the one it is judged by.
+  // One turned away has no times to come (its ETA would be the time now).
+  let deliverTime: string;
+  if (cur === 'cancelled') deliverTime = '';
+  else if (sh.type === 'outbound') deliverTime = clock.eta !== null ? at('ETA', clock.eta) : sh.collection ? '' : at('due', sh.deadline);
+  else if (cur === 'unloading' && truck && isSet(truck.dockedAt)) deliverTime = at('since', truck.dockedAt);
+  else if (yard) deliverTime = at('since', isSet(yard.gateInAt) ? yard.gateInAt : yard.statusSince);
+  else deliverTime = at('ETA', Math.max(s.time, truck?.eta ?? sh.eta));
+  const loadedTime = sh.type === 'outbound' && !sh.collection && cur !== 'cancelled' ? at('by', leaveBy(sh)) : '';
   const steps: TimelineStep[] = [
     { key: 'confirmed', label: 'Order confirmed', time: t(st.confirmed), state: 'done' },
     { key: 'picked', label: pickedLabel, time: st.picked !== null ? t(st.picked) : '', state: st.picked !== null ? 'done' : 'pending' },
-    { key: 'loaded', label: loadedLabel, time: st.loaded !== null ? t(st.loaded) : sh.type === 'outbound' ? eta(Math.max(s.time, sh.eta)) : '', state: st.loaded !== null ? 'done' : 'pending' },
+    { key: 'loaded', label: loadedLabel, time: st.loaded !== null ? t(st.loaded) : loadedTime, state: st.loaded !== null ? 'done' : 'pending' },
     { key: 'transit', label: 'In transit', time: st.transit !== null ? t(st.transit) : '', state: st.transit !== null ? 'done' : 'pending' },
-    { key: 'delivered', label: deliveredLabel, time: st.delivered !== null ? t(st.delivered) : deliverEta, state: st.delivered !== null ? 'done' : 'pending' },
+    { key: 'delivered', label: deliveredLabel, time: st.delivered !== null ? t(st.delivered) : deliverTime, state: st.delivered !== null ? 'done' : 'pending' },
   ];
   // mark the first pending step as current (the one in progress)
   if (sh.status !== 'delivered' && sh.status !== 'cancelled') {
@@ -467,7 +484,6 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
   if (sh.status === 'delivered') detail = `Delivered ${clockString(st.delivered ?? s.time)}${sh.late ? ' (late)' : ''}`;
   else if (sh.status === 'cancelled') detail = 'Cancelled';
   else {
-    const clock = shipmentClock(s, sh);
     const away = onItsWay(s, sh);
     const where = sh.dockId ?? sh.plannedDock;
     const dockText = away ? '' : truck?.assignedDock ? `Dock ${truck.assignedDock.slice(1)}` : where ? `Dock ${where.slice(1)}` : '';
@@ -491,6 +507,7 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
     pallets: `${sh.type === 'inbound' ? sh.picked : sh.loaded}/${sh.totalPallets} pallets`,
     late: runningLate(s, sh),
     lost: shipmentDelayText(sh),
+    lostTotal: shipmentLostText(sh),
   };
 }
 
@@ -545,10 +562,7 @@ export function perfView(s: GameState): PerfView {
  * those, so the tracker's counter and arrows always have it to work from.
  */
 export function shipmentList(s: GameState, keep: string | null = null): { id: string; label: string; tone: Tone; type: 'inbound' | 'outbound' }[] {
-  const active = Object.values(s.shipments).filter((x) => x.status !== 'delivered' && x.status !== 'cancelled');
-  active.sort((a, b) => a.eta - b.eta);
-  // a cancelled shipment has no delivered time; its ETA is close to when it was turned away
-  const finishedAt = (x: Shipment) => x.steps.delivered ?? x.eta;
+  const active = activeShipments(s);
   const done = Object.values(s.shipments)
     .filter((x) => x.status === 'delivered' || x.status === 'cancelled')
     .sort((a, b) => finishedAt(b) - finishedAt(a))
@@ -559,6 +573,31 @@ export function shipmentList(s: GameState, keep: string | null = null): { id: st
     tone: shipmentTone(x, s),
     type: x.type,
   }));
+}
+
+/** Shipments under way (not delivered or turned away), the one expected first first. */
+function activeShipments(s: GameState): Shipment[] {
+  return Object.values(s.shipments)
+    .filter((x) => x.status !== 'delivered' && x.status !== 'cancelled')
+    .sort((a, b) => a.eta - b.eta);
+}
+
+// a cancelled shipment has no delivered time; its ETA is close to when it was turned away
+const finishedAt = (x: Shipment) => x.steps.delivered ?? x.eta;
+
+/** Game minutes a finished shipment the player did not pick stays on the tracker before it moves on. */
+export const TRACK_LINGER_MINUTES = 5;
+
+/**
+ * Where the tracker moves on to from shipment `id` when the player did not pick it: once it has been delivered or
+ * turned away for TRACK_LINGER_MINUTES, the shipment under way expected first. Null while it is still under way or
+ * just finished, or when nothing else is.
+ */
+export function nextTracked(s: GameState, id: string | null): string | null {
+  const sh = id ? s.shipments[id] : undefined;
+  if (!sh || (sh.status !== 'delivered' && sh.status !== 'cancelled')) return null;
+  if (gameMinutes(s.time - finishedAt(sh)) < TRACK_LINGER_MINUTES) return null;
+  return activeShipments(s)[0]?.id ?? null;
 }
 
 export function productName(sku: string): string {

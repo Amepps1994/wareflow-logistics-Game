@@ -134,17 +134,19 @@
   }
 }
 
-/* "opened in another tab": under the top bar, over the panels, below dialogs */
+/* "opened in another tab": centred over the world just above the tracking panel (--track-h from useHudLayout;
+   OpenElsewhereBanner keeps it between the side panels when they leave room), over the panels, below dialogs */
 .banner {
   position: absolute;
-  top: calc(var(--topbar-h) + 10px);
-  left: 50%;
+  bottom: calc(var(--track-h) + var(--gutter));
+  left: var(--gutter);
+  right: var(--gutter);
   z-index: 55;
   display: flex;
   align-items: center;
   gap: 10px;
-  width: max-content;
-  max-width: calc(100% - 32px);
+  width: fit-content;
+  margin: 0 auto;
   padding: 8px 8px 8px 12px;
   border: 1px solid var(--amber-500);
   border-radius: 14px;
@@ -152,7 +154,6 @@
   box-shadow: var(--shadow-pop);
   font: 600 var(--fs-body)/1.35 var(--font);
   color: var(--ink-800);
-  transform: translateX(-50%);
   animation: fade 0.2s ease both;
 }
 

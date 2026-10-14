@@ -10,7 +10,7 @@ import { CREDIT_LIMIT, ECONOMY, SIM_SECONDS_PER_GAME_MINUTE } from '../config/ba
 import { SHIFT_BY_ID, nextShiftChange } from '../config/staff';
 import type { SimContext } from '../simulation/context';
 import { addLedger, adjustReputation, isOnSite, notify, penalize, stockOnHand } from '../simulation/helpers';
-import { dayOf, gameMinutes, isSet } from '../../utils/format';
+import { dayOf, gameMinutes, isSet, plural } from '../../utils/format';
 import { LANES } from '../layout/siteLayout';
 import { shiftWagePerHour } from './staffSystem';
 
@@ -71,7 +71,7 @@ export function economySystem(ctx: SimContext): void {
       adjustReputation(s, -ECONOMY.roadQueueRepPerMinute * roadQueue * (30 / SIM_SECONDS_PER_GAME_MINUTE));
       if (s.time - s.lastQueueAlert > 200) {
         s.lastQueueAlert = s.time;
-        notify(ctx, 'warning', 'Trucks queuing on the public road', `${roadQueue} truck(s) are waiting outside the gate. Free up docks or staging bays.`, { kind: 'gate', id: 'gate' });
+        notify(ctx, 'warning', 'Trucks queuing on the public road', `${plural(roadQueue, 'truck')} ${roadQueue === 1 ? 'is' : 'are'} waiting outside the gate. Free up docks or staging bays.`, { kind: 'gate', id: 'gate' });
       }
     }
   }

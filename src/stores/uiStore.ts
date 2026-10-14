@@ -71,6 +71,8 @@ export interface UiStore {
   hover: EntityRef | null;
   /** Shipment shown in the tracking panel. */
   trackedShipment: string | null;
+  /** The player chose it (the arrows, a click on it, a search, a notice): it stays once done instead of moving on to the next one under way. */
+  trackPicked: boolean;
   rightTab: RightTab;
   fleetTab: FleetTab;
   contextMenu: ContextMenuState | null;
@@ -94,7 +96,8 @@ export interface UiStore {
   titleHint: TitleHint | null;
   select: (ref: EntityRef | null) => void;
   setHover: (ref: EntityRef | null) => void;
-  trackShipment: (id: string | null) => void;
+  /** Show a shipment in the tracking panel; `picked` is false when the game chose it rather than the player, or it only follows a selection. */
+  trackShipment: (id: string | null, picked?: boolean) => void;
   setRightTab: (t: RightTab) => void;
   /** Show a tab of the operations panel: clears the selection, expands the panel and leaves the clean view. */
   openTab: (t: RightTab) => void;
@@ -125,6 +128,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   selection: null,
   hover: null,
   trackedShipment: 'SHP-78466',
+  trackPicked: false,
   rightTab: 'overview',
   fleetTab: 'docks',
   contextMenu: null,
@@ -151,7 +155,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
     if (cur === ref || (cur && ref && cur.kind === ref.kind && cur.id === ref.id)) return;
     set({ hover: ref });
   },
-  trackShipment: (id) => set({ trackedShipment: id }),
+  trackShipment: (id, picked = true) => set({ trackedShipment: id, trackPicked: id !== null && picked }),
   setRightTab: (rightTab) => set({ rightTab }),
   openTab: (rightTab) => set({ rightTab, selection: null, following: false, rightCollapsed: false, hudMode: 'full' }),
   setFleetTab: (fleetTab) => set({ fleetTab }),

@@ -11,6 +11,7 @@ import { forkliftBaseSpeed } from '../simulation/context';
 import { findStageSlot, isDockedStatus, notify, palletWorldPos } from '../simulation/helpers';
 import { chooseStorageSlot, recordDemand } from './slottingSystem';
 import { angleDiff, approachAngle, clamp } from '../../utils/math';
+import { fmtDuration, gameMinutes } from '../../utils/format';
 import { HOLD_NEAR, LOOK_AHEAD, canHoldHere, canWaitHere, cancelTask, chargeSteps, clearSpot, compileDropSteps, compileHoldSteps, compileTaskSteps, dropLocks, forkliftAvailable, giveWaySteps, heldSpots, holdSpot, holdingPosition, leaveCharger, leaveQueue, moveOnSpot, moveSteps, parkSteps, queueSpotSteps } from './taskSystem';
 import { canWork, checkerAt, crewed, doorPace, operatorPace } from './staffSystem';
 import { STAFF } from '../config/staff';
@@ -284,11 +285,14 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
         return 'wait';
       }
       if (s.time >= step.until) {
-        // nobody gave an order: put the pallet away automatically
+        // nobody gave an order: put the pallet away automatically, and say where
         const slot = chooseStorageSlot(ctx, p.sku, f.x, f.z) ?? findStageSlot(ctx, ctx.L.docks[0]!.id);
         if (slot) {
           s.slots[slot]!.reservedBy = task.id;
           task.destSlot = slot;
+          const waited = fmtDuration(gameMinutes(s.time - task.startedAt));
+          const where = task.from.kind === 'slot' && task.from.slotId === slot ? 'returning it to' : 'storing it at';
+          notify(ctx, 'info', `${f.id} is putting ${p.id} away`, `No order came for it in ${waited}, so it is ${where} ${ctx.L.slots[slot]!.label} and going back to automatic work.`, { kind: 'pallet', id: p.id });
         } else step.until = s.time + 10;
       }
       return 'wait';
@@ -871,6 +875,11 @@ export function finishTask(ctx: SimContext, f: Forklift): void {
 // ---------------------------------------------------------------------------
 // Status & idle behaviour
 // ---------------------------------------------------------------------------
+
+/** A player's order shows in the forklift's status at once, also while the game is paused (the tick re-derives it too). */
+export function refreshStatus(ctx: SimContext, f: Forklift): void {
+  if (f.brokenUntil <= ctx.s.time) f.status = deriveStatus(ctx, f);
+}
 
 function deriveStatus(_ctx: SimContext, f: Forklift): ForkliftStatus {
   const step = f.steps[f.stepIndex];

@@ -367,6 +367,29 @@ export function palletPickActions(s: GameState, p: Pallet): Action[] {
     }));
 }
 
+/** What keeps a forklift from a pick-up order (forkliftsForPallet leaves it out), as "FL-01 is …" / "FL-01 and FL-02 are …". */
+const UNFIT: Record<string, [string, string]> = {
+  carrying: ['is carrying a pallet', 'are carrying pallets'],
+  'broken down': ['is broken down', 'are broken down'],
+  'battery flat': ['has a flat battery', 'have flat batteries'],
+};
+
+/** "FL-01", "FL-01 and FL-02", "FL-01, FL-02 and FL-03". */
+const andList = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : (xs[0] ?? ''));
+
+/** Why the pallet panel has no pick-up button for a pallet (palletPickActions is empty), or '' when it has one. */
+export function palletPickBlocked(s: GameState, p: Pallet): string {
+  if (p.loc.kind === 'forklift') return `${p.loc.forkliftId} is carrying it.`;
+  if (palletPickActions(s, p).length) return '';
+  const by = new Map<string, string[]>();
+  for (const f of Object.values(s.forklifts)) {
+    const why = f.carried ? 'carrying' : forkliftReady(s, f);
+    if (why) by.set(why, [...(by.get(why) ?? []), f.id]);
+  }
+  const parts = [...by].map(([why, ids]) => `${andList(ids)} ${UNFIT[why]![ids.length === 1 ? 0 : 1]}`);
+  return parts.length ? `No forklift can pick it up now: ${andList(parts)}.` : 'No forklift can pick it up now.';
+}
+
 /**
  * Repack a damaged pallet, recount one whose records disagree: the same orders as its decision card, still there
  * once the card has gone. Past the credit line, or once a recount is booked, the button says why instead.
@@ -658,7 +681,9 @@ export function buildContextMenu(target: PickTarget, screen: { x: number; y: num
     items.push(...own.map(toItem));
     if (!selIsTarget) items.push(selectItem(ref));
     items.push(toItem(focusAction(ref)));
-    if (!subtitle) subtitle = sel && !selIsTarget ? `No orders for ${sel.id} here` : undefined;
+    // with the roof closed a click inside lands on the building: the floor a forklift is sent to is under it
+    const roofOn = ref.kind === 'warehouse' && sel?.kind === 'forklift' && ui().settings.cutaway === 'off';
+    if (!subtitle) subtitle = sel && !selIsTarget ? (roofOn ? `Open the roof (C) to give ${sel.id} orders inside` : `No orders for ${sel.id} here`) : undefined;
   } else if (!items.length) {
     if (sel?.kind === 'forklift' && target.surface === 'ground') subtitle = 'Forklifts work inside the warehouse';
     else if (sel) subtitle = `No orders for ${sel.id} here`;

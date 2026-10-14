@@ -95,11 +95,12 @@ export function Progress({ value, tone = 'good', size = 'md', label }: { value: 
 // Layout helpers
 // ---------------------------------------------------------------------------
 
-export function KV({ label, children, tone }: { label: ReactNode; children: ReactNode; tone?: Tone }) {
+/** A label and its value on one line; a value too long for it ends in an ellipsis, or with `wrap` (a sentence) wraps. */
+export function KV({ label, children, tone, wrap }: { label: ReactNode; children: ReactNode; tone?: Tone; wrap?: boolean }) {
   return (
     <div className={s.kv}>
       <span className={s.kvLabel}>{label}</span>
-      <span className={cx(s.kvValue, tone && s[`text-${tone}`])}>{children}</span>
+      <span className={cx(s.kvValue, wrap && s.kvWrap, tone && s[`text-${tone}`])}>{children}</span>
     </div>
   );
 }

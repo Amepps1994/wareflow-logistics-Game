@@ -424,6 +424,12 @@
   white-space: nowrap;
 }
 
+/* a career another tab plays now: replacing or deleting it here asks once more */
+.slotText .slotOpen {
+  font-weight: 600;
+  color: var(--amber-700);
+}
+
 .slotActions {
   display: flex;
   flex: none;

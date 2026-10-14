@@ -222,7 +222,8 @@ replace), and the account menu has **Save now** and **Main menu**. **Replay the
 guided shift** in the account menu saves the career and makes the next **New
 game** a practice run: it takes no slot and is never saved, Continue still
 resumes the career, and the top bar says so for as long as it runs, with **Back
-to my career** (also in the account menu) to return to it.
+to my career** (also in the account menu) to return to it, paused or running as
+you left it.
 
 At midnight a **day report** sums up the day that just closed: revenue, costs,
 penalties and the net result against the day before, shipments and how many
@@ -499,16 +500,19 @@ with the travel per pallet move today underneath.
 Right-click orders: with a **truck** selected, right-click a dock to assign it,
 a staging bay to park, the gate to depart. With a **forklift** selected,
 right-click a pallet to pick it up, an empty rack slot to store it, a dock to
-deliver it, a charger to charge, or the floor to drive there. A forklift sent
-somewhere waits on the cross aisle at the clear spot nearest it (out of the
-dock lanes and aisles, which other forklifts need) and holds position until
-you choose **Resume automatic work** (a second forklift sent to the same place
-waits at the next clear spot). It still pulls forward to let traffic by, but
-not far: when it has nowhere to pull forward to within about a lane of where
-you sent it, it gives the spot up and goes back to automatic work, and tells
-you. It leaves to charge when its battery runs low, so a forklift already low
-on battery is not sent while a charger is free. With the yard tractor **YT-1**
-selected, right-click a dock to send it there.
+deliver it, a charger to charge, or the floor to drive there. A forklift you
+send to pick a pallet up waits a few minutes for your next order, then stores
+the pallet itself and tells you where. A forklift sent somewhere waits on the
+cross aisle at the clear spot nearest it (out of the dock lanes and aisles,
+which other forklifts need) and holds position until you choose **Resume
+automatic work** (a second forklift sent to the same place waits at the next
+clear spot). It gives way to traffic, pulling forward to let it by, but not
+far: when it has nowhere to pull forward to within about a lane of where you
+sent it, it gives the spot up and goes back to automatic work, and tells you.
+Beside the docks and aisles in use, where most traffic passes, that can happen
+within minutes. It leaves to charge when its battery runs low, so a forklift
+already low on battery is not sent while a charger is free. With the yard
+tractor **YT-1** selected, right-click a dock to send it there.
 
 | Keyboard | |
 | --- | --- |
@@ -759,6 +763,9 @@ version) before it takes a slot. If storage is unavailable the game simply runs 
 In a browser, the tab that started or loaded a career last owns its slot
 (`wareflow.save.owner`, `wareflow.save.2.owner` …): a tab left open on the same
 career stops saving, pauses and says so, instead of writing its older game over
-the newer one; **Main menu** and Continue there take the career back.
+the newer one; **Main menu** and Continue there take the career back. A career
+being played in another tab reads **Open in another tab** in Saved games (the
+playing tab holds a Web Lock on its slot, which the browser lets go of when the
+tab closes), and replacing or deleting it there asks once more.
 The Windows app keeps its own save in `%APPDATA%\WareFlow` (see Windows
 desktop app).

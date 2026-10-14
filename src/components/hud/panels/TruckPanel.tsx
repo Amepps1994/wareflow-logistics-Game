@@ -189,7 +189,7 @@ export function TruckPanel({ id }: { id: string }) {
             </KV>
           ) : null}
           {v.lost ? (
-            <KV label="Time lost" tone={v.overdue ? 'bad' : undefined}>
+            <KV label="Time lost" tone={v.overdue ? 'bad' : undefined} wrap>
               {v.lost}
             </KV>
           ) : null}

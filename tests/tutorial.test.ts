@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { EVENTS } from '../src/game/config/balance';
-import { simSecondsFromGameMinutes } from '../src/utils/format';
+import { gameMinutes, simSecondsFromGameMinutes } from '../src/utils/format';
 import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_TRUCK, tutorialSystem } from '../src/game/systems/progressionSystem';
 import { shipmentStatusText } from '../src/game/ui-model/describe';
 
@@ -119,7 +119,7 @@ test('a quick start was offered the guided shift but did not take it', () => {
   assert.equal(g.s.tutorial.active, true);
 });
 
-test('a slow guided shift books no client trucks; once it is done, the clients\u2019 first trucks are already on their way', () => {
+test('a slow guided shift books no client trucks; once it is done, a first delivery is on its way and a first order has time to be picked', () => {
   const h = harness({ tutorial: true });
   const opening = new Set(Object.keys(h.s.shipments));
   // a player who reads each card for a while
@@ -136,15 +136,40 @@ test('a slow guided shift books no client trucks; once it is done, the clients\u
   const doneAt = h.s.time;
   const clients = Object.values(h.s.contracts.active);
   for (const c of clients) assert.equal(c.warnedAt, -1, `${c.client} has no service warning`);
-  // nothing was booked during the shift; the yard is empty now, so each client's first delivery and order are on their way
+  // nothing was booked during the shift; the yard is empty now, so a first delivery is on its way and a first order is
+  // booked with time to pick it before its truck comes (it used to be every client's delivery and order at once)
   const booked = fresh();
-  assert.equal(booked.length, clients.length * 2);
-  for (const c of clients) {
-    assert.ok(booked.some((sh) => sh.contractId === c.id && sh.type === 'inbound') && booked.some((sh) => sh.contractId === c.id && sh.type === 'outbound'), c.client);
-    assert.ok(c.nextInAt > doneAt && c.nextOutAt > doneAt, `${c.client}'s flows follow`);
-  }
+  assert.deepEqual(booked.map((sh) => sh.type).sort(), ['inbound', 'outbound']);
+  const order = booked.find((sh) => sh.type === 'outbound')!;
+  assert.ok(order.eta - doneAt >= simSecondsFromGameMinutes(20), `the order's truck is due ${Math.round(gameMinutes(order.eta - doneAt))} min after the end`);
+  for (const c of clients) assert.ok(c.nextInAt >= doneAt + simSecondsFromGameMinutes(15) && c.nextOutAt >= doneAt + simSecondsFromGameMinutes(15), `${c.client}'s flows follow`);
   const arrived = () => booked.some((sh) => !!sh.truckId && !!h.s.trucks[sh.truckId]?.checkedIn);
   assert.ok(h.run(simSecondsFromGameMinutes(8), arrived), 'the first client truck is at the gate within a few minutes of the end');
+});
+
+test('after a guided shift played at a new player\u2019s pace, no order runs late in the first hour on autopilot', () => {
+  // about 45 real seconds (at 1x) to read each card and act, as in a play-test where an order went Delayed by 10:23
+  const pace = 45;
+  for (const seed of [4, 5, 8, 10]) {
+    const h = harness({ tutorial: true, seed });
+    h.run(pace);
+    h.cmd.tutorialAdvance(1);
+    h.run(pace);
+    h.cmd.tutorialAdvance(2);
+    assert.ok(h.run(120, () => !!h.s.trucks[TUTORIAL_TRUCK]?.checkedIn), 'the tutorial truck reached the gate');
+    h.run(pace);
+    assert.ok(h.cmd.assignDock(TUTORIAL_TRUCK, h.s.docks.D1?.truckId ? 'D2' : 'D1').ok);
+    assert.ok(h.run(1800, () => h.s.tutorial.step === 4), 'the inbound load was put away');
+    h.run(pace * 2);
+    assert.ok(h.cmd.assignDock(TUTORIAL_OUTBOUND_TRUCK, 'D3').ok);
+    assert.ok(h.run(1800, () => h.s.tutorial.step === 5), 'the guided shift is over');
+    const late = new Set<string>();
+    h.run(simSecondsFromGameMinutes(60), () => {
+      if (h.s.tick % 30 === 0) for (const sh of Object.values(h.s.shipments)) if (shipmentStatusText(sh, h.s) === 'Delayed' || sh.late) late.add(sh.id);
+      return false;
+    });
+    assert.deepEqual([...late], [], `seed ${seed}: late within the hour`);
+  }
 });
 
 for (const pace of [15, 60]) {

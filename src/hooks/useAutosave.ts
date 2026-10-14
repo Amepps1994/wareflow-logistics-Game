@@ -4,12 +4,14 @@
  * title screen and after bankruptcy so a finished run never overwrites the
  * last playable save, in a practice run (it takes no slot), and once the
  * player has opened this career in another tab (that tab saves it from then
- * on) or replaced or deleted it there: this one pauses and says so.
+ * on) or replaced or deleted it there: this one pauses and says so. While
+ * the tab plays the career in its slot it holds that slot's playing lock, so
+ * a title screen in another tab can say the career is open here.
  */
 import { useEffect } from 'react';
-import { useGameStore } from '../stores/gameStore';
+import { useGameStore, type GameStore } from '../stores/gameStore';
 import { useUiStore } from '../stores/uiStore';
-import { activeSaveSlot, saveNetwork, slotClaimElsewhere, slotOwnerKey } from '../game/save/saveSystem';
+import { activeSaveSlot, saveNetwork, setPlayingSlot, slotClaimElsewhere, slotOwnerKey } from '../game/save/saveSystem';
 import { SAVE } from '../game/config/balance';
 
 export function saveNow(): boolean {
@@ -30,6 +32,11 @@ export function noticeSlotClaim(key: string | null): void {
   if (taken) g.markOpenElsewhere(taken);
 }
 
+/** The slot whose career this tab plays now: none on the title screen, in a practice run (it takes no slot) or once another tab has taken it. */
+export function playingSlot(g: GameStore): number | null {
+  return g.started && !g.practice && !g.openElsewhere ? activeSaveSlot() : null;
+}
+
 export function useAutosave(): void {
   useEffect(() => {
     const interval = window.setInterval(saveNow, SAVE.autosaveSeconds * 1000);
@@ -37,7 +44,9 @@ export function useAutosave(): void {
       if (document.visibilityState === 'hidden') saveNow();
     };
     const onStorage = (e: StorageEvent) => noticeSlotClaim(e.key);
+    setPlayingSlot(playingSlot(useGameStore.getState()));
     const unsub = useGameStore.subscribe((s, prev) => {
+      setPlayingSlot(playingSlot(s));
       if (s.session !== prev.session && s.started) window.setTimeout(saveNow, 0);
     });
     document.addEventListener('visibilitychange', onVisibility);
@@ -47,6 +56,7 @@ export function useAutosave(): void {
     return () => {
       window.clearInterval(interval);
       unsub();
+      setPlayingSlot(null);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', saveNow);
       window.removeEventListener('beforeunload', saveNow);

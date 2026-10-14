@@ -21,6 +21,8 @@ export interface GoalRow {
   state: GoalState;
   /** Why it is locked, in one line (null in every other state). */
   reason: string | null;
+  /** What its reward still waits for while the progress counts ("Pays out once you sign a client"), or null. */
+  note: string | null;
   /** 0..1 towards the target. */
   share: number;
   /** "4 / 10", "$12.4k / $30k", "92% / 95%"; empty for a yes-or-no goal. */
@@ -51,9 +53,12 @@ function progressText(g: GoalDef, value: number, target: number): string {
   return `${value.toLocaleString('en-US')} / ${target.toLocaleString('en-US')}`;
 }
 
-/** Card order: locked goals wait at the end; the rest follow the player's journey, with the ones already moving ahead within a chapter. */
+/**
+ * Card order: locked goals, and those whose reward waits for something else first, wait at the end; the rest follow
+ * the player's journey, with the ones already moving ahead within a chapter.
+ */
 function cardRank(r: GoalRow): number {
-  return (r.state === 'locked' ? 100 : 0) + r.chapter * 10 + (r.state === 'active' ? 0 : 1);
+  return (r.state === 'locked' || r.note ? 100 : 0) + r.chapter * 10 + (r.state === 'active' ? 0 : 1);
 }
 
 export function goalsView(states: GameState[], progress: Progress, show = 3): GoalsView {
@@ -65,6 +70,7 @@ export function goalsView(states: GameState[], progress: Progress, show = 3): Go
     const done = met.has(g.id);
     // a goal whose condition is already met (paid, or waiting for the next check) is never locked
     const reason = done || st.done ? null : (g.blocker?.(facts) ?? null);
+    const note = done || st.done || reason ? null : (g.waitsFor?.(facts) ?? null);
     const state: GoalState = done ? 'done' : reason ? 'locked' : g.format !== 'flag' && st.value > 0 ? 'active' : 'available';
     return {
       id: g.id,
@@ -75,6 +81,7 @@ export function goalsView(states: GameState[], progress: Progress, show = 3): Go
       done,
       state,
       reason,
+      note,
       // whole percent keeps the card from re-rendering on every bit of XP
       share: done ? 1 : st.target > 0 ? Math.round(Math.max(0, Math.min(1, st.value / st.target)) * 100) / 100 : 0,
       progress: done ? '' : progressText(g, st.value, st.target),

@@ -67,7 +67,7 @@ const DESKTOP_KEYS: [string[], string][] = [
 
 const ORDERS: [string, string][] = [
   ['Truck selected', 'Right-click a dock to assign it, a staging bay to park, the gate to depart'],
-  ['Forklift selected', 'Right-click a pallet to pick it up, a rack slot to store, a dock to deliver, the floor to drive'],
+  ['Forklift selected', 'Right-click a pallet to pick it up, a rack slot to store, a dock to deliver, the floor to drive there (it gives way to traffic, and goes back to automatic work if it would have to move far)'],
   ['Pallet selected', 'Use “Pick up with FL-xx” to send the nearest free forklift'],
 ];
 
@@ -259,16 +259,33 @@ const TAKEN_ELSEWHERE: Record<SlotClaim, string> = {
   deleted: 'This career was deleted in another tab.',
 };
 
+/** The narrowest the banner sits between the side panels; a narrower window has it across the whole width. */
+const BANNER_MIN_WIDTH = 280;
+
+/** How much further in than the operations panel the camera toolbar and the docks table reach (RightColumn.module.css), plus a gap. */
+const BANNER_RIGHT_CLEAR = 64;
+
 /**
  * Shown once the player has opened this career in another browser tab (that tab saves it now), or replaced or
  * deleted it there: this one has stopped saving and paused (useAutosave). For a career opened elsewhere, the
- * main menu's Continue takes it back here.
+ * main menu's Continue takes it back here. It sits just above the tracking panel, between the left column's
+ * cards and the camera toolbar (useHudLayout's insets), so they and the KPI cards stay readable.
  */
 export function OpenElsewhereBanner() {
   const why = useGameStore((g) => g.openElsewhere);
+  const insets = useUiStore((u) => u.insets);
+  // read on resize as well: the insets stay the same while a narrowing window leaves the banner less room
+  const [width, setWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const onResize = () => setWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   if (!why) return null;
+  const right = insets.right + BANNER_RIGHT_CLEAR;
+  const between = width - insets.left - 8 - right >= BANNER_MIN_WIDTH;
   return (
-    <div className={s.banner} role="alert" data-open-elsewhere={why}>
+    <div className={s.banner} style={between ? { left: insets.left + 8, right } : undefined} role="alert" data-open-elsewhere={why}>
       <IconTriangleAlert size={16} />
       <span>{TAKEN_ELSEWHERE[why]} Progress here is no longer saved.</span>
       <Button

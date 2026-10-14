@@ -9,6 +9,7 @@ import { harness, quiet, autoResolve } from './harness';
 import { addDelay, mainDelay, totalDelay } from '../src/game/systems/delaySystem';
 import { deliverOutbound, lateReason } from '../src/game/systems/shipmentSystem';
 import { delayView, shipmentDelayText } from '../src/game/ui-model/delays';
+import { trackingView } from '../src/game/ui-model/views';
 import { DAY_SIM_SECONDS, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { DELAY } from '../src/game/config/delays';
 
@@ -105,7 +106,24 @@ test('a late delivery’s notice names what cost it the most time', () => {
   assert.match(notice.body, /lost 31 min waiting for a free dock/);
   assert.equal(h.s.metrics.lateByCause.dock, 1);
   assert.ok(Math.abs(totalDelay(sh) - min(37)) < 1e-6);
-  assert.match(shipmentDelayText(sh), /^37 min · waiting for a dock 31, waiting for forklifts 6$/);
+  assert.equal(shipmentDelayText(sh), '37 min · 31 min waiting for a dock, 6 min waiting for forklifts', 'each cause has its unit');
+});
+
+test('a truck’s time lost reads in minutes for each cause, and the tracking card’s total adds them up', () => {
+  const h = harness();
+  quiet(h.s);
+  const sh = Object.values(h.s.shipments).find((x) => x.truckId && h.s.trucks[x.truckId] && x.status !== 'inTransit')!;
+  const t = h.s.trucks[sh.truckId!]!;
+  sh.delays = {};
+  addDelay(h.s, t, 'assign', min(17));
+  assert.equal(shipmentDelayText(sh), '17 min waiting for a dock assignment', 'one cause: no total ahead of it');
+  assert.equal(trackingView(h.s, sh).lostTotal, '17 min');
+  // 16.6 and 16.6 minutes: the total is the two minutes shown added up, not 33
+  sh.delays = {};
+  addDelay(h.s, t, 'dock', min(16.6));
+  addDelay(h.s, t, 'forklift', min(16.6));
+  assert.equal(shipmentDelayText(sh), '34 min · 17 min waiting for a dock, 17 min waiting for forklifts');
+  assert.equal(trackingView(h.s, sh).lostTotal, '34 min');
 });
 
 test('today’s totals are kept with the day and reset at midnight', () => {

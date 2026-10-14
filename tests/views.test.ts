@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { createPallet, createTask } from '../src/game/entities/factories';
-import { bottlenecks, inventoryRows, kpis, shipmentList, trackingView, warehouseSummary } from '../src/game/ui-model/views';
+import { TRACK_LINGER_MINUTES, bottlenecks, inventoryRows, kpis, nextTracked, shipmentList, trackingView, warehouseSummary } from '../src/game/ui-model/views';
 import { shipmentClock } from '../src/game/ui-model/describe';
-import { buildContextMenu, dockActions, forkliftActions, forkliftsForPallet, palletFixActions, palletPickActions, selectAndFocus, truckActions } from '../src/components/hud/actions';
+import { buildContextMenu, dockActions, forkliftActions, forkliftsForPallet, palletFixActions, palletPickActions, palletPickBlocked, selectAndFocus, truckActions } from '../src/components/hud/actions';
 import { useGameStore } from '../src/stores/gameStore';
 import { useUiStore } from '../src/stores/uiStore';
 import { crewed } from '../src/game/systems/staffSystem';
@@ -91,6 +91,106 @@ test('the shipment list keeps the tracked shipment once it is older than the six
   cancelled.steps.delivered = null;
   cancelled.eta = 2000;
   assert.equal(shipmentList(s)[0]!.id, cancelled.id, 'the shipment turned away just now comes first');
+});
+
+test('the tracker moves on from a finished shipment a few minutes after it is done, unless the player picked it', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  const active = Object.values(s.shipments)
+    .filter((x) => x.status !== 'delivered' && x.status !== 'cancelled')
+    .sort((a, b) => a.eta - b.eta);
+  const [first, second] = active;
+  assert.ok(first && second);
+  assert.equal(nextTracked(s, first.id), null, 'under way: it stays');
+  first.status = 'delivered';
+  first.steps.delivered = s.time;
+  assert.equal(nextTracked(s, first.id), null, 'just delivered: it shows as delivered for a while');
+  s.time += (TRACK_LINGER_MINUTES + 1) * SIM_SECONDS_PER_GAME_MINUTE;
+  assert.equal(nextTracked(s, first.id), second.id, 'then the shipment under way expected first');
+  for (const x of active) x.status = 'delivered';
+  assert.equal(nextTracked(s, first.id), null, 'nothing else under way: it stays');
+  // the game's own choices can move on; the player's picks (a click on it, a search, the arrows) stay
+  const u = useUiStore.getState();
+  u.trackShipment(second.id, false);
+  assert.equal(useUiStore.getState().trackPicked, false);
+  u.trackShipment(second.id);
+  assert.equal(useUiStore.getState().trackPicked, true);
+  selectAndFocus({ kind: 'shipment', id: first.id });
+  assert.deepEqual([useUiStore.getState().trackedShipment, useUiStore.getState().trackPicked], [first.id, true]);
+  u.trackShipment(null);
+  assert.equal(useUiStore.getState().trackPicked, false);
+  u.select(null);
+});
+
+test('the tracking card’s times hold still and agree with the truck panel', () => {
+  const min = SIM_SECONDS_PER_GAME_MINUTE;
+  const g = harness({ tutorial: true });
+  g.run(40);
+  // an inbound truck at the gate says since when, not an ETA that is always the time now
+  const t = g.s.trucks['TRK-2481']!;
+  assert.equal(t.status, 'waitingAtGate');
+  assert.ok(t.checkedIn);
+  const atGate = trackingView(g.s, g.s.shipments['SHP-78466']!).steps[4]!;
+  assert.deepEqual([atGate.label, atGate.time], ['At the gate', `since ${clockString(t.gateInAt)}`], 'the time its panel says it arrived');
+  // an outbound load at the site: loaded by its leave-by time and due at the customer, as its truck panel says
+  const express = g.s.shipments['SHP-78450']!;
+  const clock = shipmentClock(g.s, express);
+  let steps = trackingView(g.s, express).steps;
+  assert.equal(steps[2]!.time, `by ${clockString(leaveBy(express))}`);
+  assert.ok(clock.text.startsWith(clockString(leaveBy(express))));
+  assert.equal(steps[4]!.time, `due ${clockString(express.deadline)}`);
+  assert.ok(clock.due.startsWith(clockString(express.deadline)));
+  g.run(5 * min);
+  assert.equal(trackingView(g.s, g.s.shipments['SHP-78466']!).steps[4]!.time, atGate.time, 'five minutes on, the same');
+  // turned away: no time to come, where the ETA was the time now
+  assert.ok(g.cmd.departTruck('TRK-2481').ok);
+  assert.equal(g.s.shipments['SHP-78466']!.status, 'cancelled');
+  assert.equal(trackingView(g.s, g.s.shipments['SHP-78466']!).steps[4]!.time, '');
+  express.status = 'cancelled';
+  assert.deepEqual([2, 4].map((i) => trackingView(g.s, express).steps[i]!.time), ['', '']);
+  // on its way, late: the ETA less the due time is the lateness the card gives, in clock minutes
+  const h = harness();
+  quiet(h.s);
+  const sh = Object.values(h.s.shipments).find((x) => x.type === 'outbound' && x.truckId && h.s.trucks[x.truckId])!;
+  const truck = h.s.trucks[sh.truckId!]!;
+  const minuteOf = (x: string) => Number(x.slice(-5, -3)) * 60 + Number(x.slice(-2));
+  const lateBy = (detail: string) => Number(/(\d+) min late$/.exec(detail)![1]);
+  truck.status = 'leaving';
+  truck.statusSince = h.s.time;
+  const base = Math.floor(h.s.time / min) * min;
+  sh.deadline = base + sh.transitTime + 2 * min + 1;
+  let v = trackingView(h.s, sh);
+  assert.equal(v.status, 'Delayed');
+  assert.equal(minuteOf(v.steps[4]!.time) - minuteOf(clockString(sh.deadline)), lateBy(v.detail), `${v.steps[4]!.time}, ${v.detail}`);
+  sh.status = 'inTransit';
+  sh.steps.transit = h.s.time;
+  // due at hh:mm:10, there at hh:mm:50 eight clock minutes on (8 min 40 s): eight minutes late, not nine
+  sh.deadline = base + 70 * min + 1;
+  sh.deliverAt = base + 78 * min + 5;
+  v = trackingView(h.s, sh);
+  steps = v.steps;
+  assert.equal(steps[4]!.time, `ETA ${clockString(sh.deliverAt)}`);
+  assert.equal(lateBy(v.detail), 8, v.detail);
+});
+
+test('a pallet with no forklift free to pick it up says why instead of offering only the right-click', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  const L = h.L();
+  const pallet = Object.values(s.pallets).find((p) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack')!;
+  assert.equal(palletPickBlocked(s, pallet), '', 'a pick-up button is on offer');
+  const [f1, f2] = [s.forklifts['FL-01']!, s.forklifts['FL-02']!];
+  f1.carried = 'PAL-x1';
+  f2.carried = 'PAL-x2';
+  assert.equal(palletPickActions(s, pallet).length, 0);
+  assert.equal(palletPickBlocked(s, pallet), 'No forklift can pick it up now: FL-01 and FL-02 are carrying pallets.');
+  f2.carried = null;
+  f2.brokenUntil = s.time + 100;
+  assert.equal(palletPickBlocked(s, pallet), 'No forklift can pick it up now: FL-01 is carrying a pallet and FL-02 is broken down.');
+  pallet.loc = { kind: 'forklift', forkliftId: 'FL-01' };
+  assert.equal(palletPickBlocked(s, pallet), 'FL-01 is carrying it.');
 });
 
 test('a full cold room shows in the Overview status and under Needs attention, bad once frozen pallets are stuck', () => {
@@ -210,6 +310,25 @@ test('a right-click on a slot or a truck whose pallet record is gone (a damaged 
   const onTruck = buildContextMenu({ entity: { kind: 'truck', id: truck.id }, surface: 'ground', point: null }, at);
   assert.ok(onTruck && !onTruck.items.some((i) => i.id === 'unload'), 'nothing to unload when the top pallet is gone');
   useUiStore.getState().select(null);
+});
+
+test('right-clicking the closed roof with a forklift selected says how to open it', () => {
+  useGameStore.getState().newGame({ tutorial: false, seed: 5 });
+  const ui = useUiStore.getState();
+  const was = ui.settings.cutaway;
+  const roof = () => buildContextMenu({ entity: { kind: 'warehouse', id: 'site' }, surface: null, point: null }, { x: 0, y: 0 })!;
+  try {
+    ui.select({ kind: 'forklift', id: 'FL-01' });
+    ui.updateSettings({ cutaway: 'off' });
+    // it used to say only "No orders for FL-01 here"
+    assert.equal(roof().subtitle, 'Open the roof (C) to give FL-01 orders inside');
+    // with the roof open a click lands on the building only at its walls
+    ui.updateSettings({ cutaway: 'auto' });
+    assert.equal(roof().subtitle, 'No orders for FL-01 here');
+  } finally {
+    ui.updateSettings({ cutaway: was });
+    ui.select(null);
+  }
 });
 
 test('an inbound truck at its door is turned away until a pallet is off, then sent away unfinished', () => {
@@ -374,7 +493,7 @@ test('a collection has no deadline: its clock row is never amber or red, open or
   quiet(h.s);
   const id = scheduleOutbound(h.ctx(), { sku: 'BX-M', pallets: 2, etaMinutes: 1, collection: true, allowanceMinutes: COLLECTION.windowMinutes })!;
   const sh = h.s.shipments[id]!;
-  const none = { label: 'Deadline', countdown: '', text: 'None: a collection', left: Infinity, late: false, due: '' };
+  const none = { label: 'Deadline', countdown: '', text: 'None: a collection', left: Infinity, late: false, due: '', eta: null };
   assert.deepEqual(shipmentClock(h.s, sh), none);
   assert.ok(trackingView(h.s, sh).detail.endsWith('no deadline'), trackingView(h.s, sh).detail);
   // long past its window, still no deadline to show

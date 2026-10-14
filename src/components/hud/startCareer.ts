@@ -6,7 +6,7 @@
  * tab, and the HUD is reset so nothing from the last game (tab, tracked
  * shipment, camera) carries over.
  */
-import { useGameStore } from '../../stores/gameStore';
+import { useGameStore, type GameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
 import { activeSaveSlot, claimSlot, loadGame, saveSlots, setActiveSaveSlot, storageAvailable, withDeviceSettings, type SlotInfo } from '../../game/save/saveSystem';
 import { audio } from '../../game/audio/audioService';
@@ -30,7 +30,7 @@ function begin(tutorial: boolean, practice: boolean): void {
   const ui = useUiStore.getState();
   ui.setTitleHint(null);
   ui.openTab('overview');
-  ui.trackShipment(tutorial ? TUTORIAL_SHIPMENT : null);
+  ui.trackShipment(tutorial ? TUTORIAL_SHIPMENT : null, false);
   useGameStore.getState().newGame({ tutorial, practice });
   ui.requestCamera({ kind: 'reset' });
 }
@@ -43,12 +43,18 @@ export function startCareer(tutorial: boolean, slot: number): void {
   begin(tutorial, false);
 }
 
+/** How the career was running when the player left it for a practice run (paused or not, and at what speed), for Back to my career. */
+let careerSpeed: Pick<GameStore, 'speed' | 'resumeSpeed'> | null = null;
+
 /**
  * The guided shift again, from "Replay the guided shift": a practice run that
  * takes no slot and saves nothing. The active slot stays the career's, for
  * Back to my career and Continue.
  */
 export function startPractice(): void {
+  const g = useGameStore.getState();
+  // the career is still the game in memory (the title screen does not run it)
+  if (!g.practice) careerSpeed = { speed: g.speed, resumeSpeed: g.resumeSpeed };
   begin(true, true);
 }
 
@@ -88,7 +94,19 @@ export function resumeCareer(slot: number): boolean {
   return true;
 }
 
-/** Leave a practice run for the career it came from, or for the main menu when that save is gone or cannot be read. */
+/**
+ * Leave a practice run for the career it came from, paused or running as the
+ * player left it, or for the main menu when that save is gone or cannot be read.
+ */
 export function backToCareer(): void {
-  if (!resumeCareer(activeSaveSlot())) useGameStore.getState().setStarted(false);
+  const left = careerSpeed;
+  careerSpeed = null;
+  if (!resumeCareer(activeSaveSlot())) {
+    useGameStore.getState().setStarted(false);
+    return;
+  }
+  if (!left) return;
+  // the speed Play brings back is set on its own, so a game paused for a decision on load still carries on once it is settled
+  useGameStore.setState({ resumeSpeed: left.resumeSpeed });
+  useGameStore.getState().setSpeed(left.speed);
 }

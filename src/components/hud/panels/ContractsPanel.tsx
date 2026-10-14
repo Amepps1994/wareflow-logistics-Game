@@ -228,7 +228,7 @@ function Client({ c }: { c: ContractCard }) {
       ) : null}
       <div className={cs.stats}>
         <span>
-          <b>{c.shipments}</b> shipments
+          <b>{c.shipments}</b> {c.shipments === 1 ? 'shipment' : 'shipments'}
         </span>
         <span>
           <b>{c.revenue}</b> earned

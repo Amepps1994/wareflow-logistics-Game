@@ -9,9 +9,10 @@
  * state, and never overwrites a save it cannot understand: unknown/newer or
  * corrupt saves are copied to a backup key and left untouched. The tab that
  * started or loaded a career last owns its slot (claimSlot), so an older tab
- * left open on it cannot save over it. Every storage call is guarded because
- * storage can be unavailable (private windows, sandboxed previews); the game
- * simply runs without persistence then.
+ * left open on it cannot save over it, and holds a lock while it plays it
+ * (setPlayingSlot), so the title screen in another tab can say so. Every
+ * storage call is guarded because storage can be unavailable (private
+ * windows, sandboxed previews); the game simply runs without persistence then.
  */
 import type { GameState } from '../../types/game';
 import { SAVE } from '../config/balance';
@@ -264,6 +265,50 @@ export function slotClaimElsewhere(slot = activeSlot): SlotClaim | null {
 /** Another tab has claimed `slot` since this one did (slotClaimElsewhere). */
 export function slotTakenElsewhere(slot = activeSlot): boolean {
   return slotClaimElsewhere(slot) !== null;
+}
+
+/**
+ * The Web Lock a page holds while it plays the career in `slot`. The browser lets go of a closed tab's locks, so
+ * another tab can tell a career open in a tab now from an owner mark left by a tab that has since closed.
+ */
+const playingLock = (slot: number, page = PAGE_ID): string => `${slotKey(slot)}.playing ${page}`;
+
+let playing: { slot: number; release: () => void } | null = null;
+
+/** The slot whose career this page plays now (its playing lock is held), or null: the title screen, a practice run, a career another tab took. */
+export function setPlayingSlot(slot: number | null): void {
+  if ((playing?.slot ?? null) === slot) return;
+  playing?.release();
+  playing = null;
+  const locks = globalThis.navigator?.locks;
+  if (slot === null || !locks) return;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  try {
+    locks.request(playingLock(slot), () => held).catch(() => {});
+  } catch {
+    /* no locks here (an opaque origin): other tabs just cannot tell */
+  }
+  playing = { slot, release };
+}
+
+/**
+ * The slots whose career another tab is playing now: that tab's page owns the slot (claimSlot) and holds its
+ * playing lock. Empty where the browser has no Web Locks, so nothing is claimed that cannot be told.
+ */
+export async function slotsOpenElsewhere(): Promise<number[]> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return [];
+  try {
+    const held = new Set(((await locks.query()).held ?? []).map((l) => l.name));
+    return SAVE_SLOTS.filter((slot) => {
+      // read without storage()'s probe write, as slotClaimElsewhere does
+      const page = globalThis.localStorage?.getItem(slotOwnerKey(slot))?.split(' ')[0];
+      return !!page && page !== PAGE_ID && held.has(playingLock(slot, page));
+    });
+  } catch {
+    return [];
+  }
 }
 
 export function saveGame(state: GameState, settings: UiSettings, others: GameState[] = [], slot = activeSlot): boolean {

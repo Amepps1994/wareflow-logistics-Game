@@ -5,8 +5,8 @@
 import type { Contract, ContractOffer, ContractTerms, GameState, TruckKind } from '../../types/game';
 import { product } from '../../data/products';
 import { OFFERS, SLA, STANDARD, payForReputation, tierDef } from '../config/contracts';
-import { cancelFee, dailyValue, inStarterGrace, inStarterTerm, judgedFrom, meanPallets, missingFor, onTimeShare, workload, type Workload } from '../systems/contractSystem';
-import { clockString, fmtDuration, fmtMoney, gameMinutes } from '../../utils/format';
+import { cancelFee, dailyValue, inStarterGrace, inStarterTerm, judgedFrom, meanPallets, missingFor, onTimeShare, perDay, workload, type Workload } from '../systems/contractSystem';
+import { clockString, fmtDuration, fmtMoney, gameMinutes, plural } from '../../utils/format';
 import { EXIT_ALLOWANCE, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { Tone } from './describe';
 
@@ -49,7 +49,7 @@ function trucksText(kinds: TruckKind[]): string {
 
 /** "9 deliveries + 10 orders a day". */
 export function flowsText(t: ContractTerms): string {
-  return `${Math.max(1, Math.round(t.inPerDay))} deliveries + ${Math.max(1, Math.round(t.outPerDay))} orders a day`;
+  return `${perDay(t.inPerDay)} deliveries + ${perDay(t.outPerDay)} orders a day`;
 }
 
 function termsLines(t: ContractTerms): { pallets: string; trucks: string; windows: string; pay: string; daily: string; sla: string } {
@@ -107,7 +107,10 @@ export interface ContractCard {
   recentShare: number;
   /** The service level is below target: a warning is open. */
   warned: boolean;
-  /** "On target", "Slipping", "Unhappy", "Settling in" (an opening client's first hours) or "New" (a client you signed, before anything is judged). */
+  /**
+   * "On target", "Slipping", "Unhappy", and before anything is judged (in a neutral tone) "Settling in" (an opening
+   * client's first hours), "Not judged yet" (an opening client after them) or "New" (a client you signed).
+   */
   status: string;
   /** Clock time an opening client starts judging the service, while it has not yet (null otherwise). */
   judgedFrom: string | null;
@@ -170,7 +173,7 @@ export function offerCard(s: GameState, o: ContractOffer, before: Workload): Off
     products: productNames(o.skus),
     flows: flowsText(o.terms),
     ...lines,
-    term: `${o.terms.termDays} days`,
+    term: `term ${plural(o.terms.termDays, 'day')}`,
     expiresIn: remaining(o.expiresAt - s.time),
     expiring: gameMinutes(o.expiresAt - s.time) < 60,
     missing: missingFor(s, o.skus),
@@ -196,9 +199,10 @@ export function contractCard(s: GameState, c: Contract): ContractCard {
   const judged = c.record.length;
   const warned = c.warnedAt >= 0;
   const settling = inStarterGrace(s, c);
-  const tone: Tone = warned ? 'bad' : judged >= 4 && share < c.terms.sla ? 'warn' : 'good';
+  // nothing judged yet is not on target either: a neutral pill until the first judged shipment
+  const tone: Tone = warned ? 'bad' : judged >= 4 && share < c.terms.sla ? 'warn' : judged ? 'good' : 'neutral';
   // an opening client past its first hours has run since the site opened: not new while its first judged shipment is to come
-  const status = warned ? 'Unhappy' : tone === 'warn' ? 'Slipping' : judged ? 'On target' : settling ? 'Settling in' : c.starter ? 'On target' : 'New';
+  const status = warned ? 'Unhappy' : tone === 'warn' ? 'Slipping' : judged ? 'On target' : settling ? 'Settling in' : c.starter ? 'Not judged yet' : 'New';
   return {
     id: c.id,
     client: c.client,

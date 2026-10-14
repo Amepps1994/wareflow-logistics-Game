@@ -1,7 +1,10 @@
 /* Shared styles for the right-hand operations panel and its detail views. */
 
+/* minmax(0, 1fr) here and on .kvs: an auto track is as wide as the longest line that cannot wrap (a key/value's value),
+   which would push the view past the panel behind a scrollbar instead of the value taking an ellipsis or wrapping */
 .view {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
   animation: viewIn 0.22s var(--ease-out);
 }
@@ -246,6 +249,7 @@ button.row:hover + button.row {
 
 .kvs {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin-top: 8px;
 }
 

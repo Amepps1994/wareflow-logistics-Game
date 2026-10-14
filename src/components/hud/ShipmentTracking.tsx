@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useSim, rowsEqual, deepEqual } from '../../hooks/useSim';
 import { useUiStore } from '../../stores/uiStore';
-import { trackingView, shipmentList, type TimelineStep } from '../../game/ui-model/views';
+import { nextTracked, trackingView, shipmentList, type TimelineStep } from '../../game/ui-model/views';
 import { Chip, IconButton, cx } from '../ui/primitives';
 import {
   IconRoute,
@@ -30,6 +30,7 @@ const STEP_ICON: Record<string, IconComponent> = {
 /** Bottom-left shipment timeline: Order confirmed → Picked → Loaded → In transit → Delivered. */
 export function ShipmentTracking() {
   const tracked = useUiStore((u) => u.trackedShipment);
+  const picked = useUiStore((u) => u.trackPicked);
   const collapsed = useUiStore((u) => u.trackCollapsed);
   // the tracked shipment stays in the list after it finishes, so the counter and arrows always have it to work from
   const list = useSim((st) => shipmentList(st, tracked), rowsEqual);
@@ -38,10 +39,14 @@ export function ShipmentTracking() {
     return sh ? trackingView(st, sh) : null;
   }, deepEqual);
 
+  // one the player did not pick moves on to the next shipment under way a little after it is done
+  const next = useSim((st) => (picked ? null : nextTracked(st, tracked)));
+
   // fall back to the most relevant shipment if the tracked one disappeared
   useEffect(() => {
-    if (!view && list.length) useUiStore.getState().trackShipment(list[0]!.id);
-  }, [view, list]);
+    if (next) useUiStore.getState().trackShipment(next, false);
+    else if (!view && list.length) useUiStore.getState().trackShipment(list[0]!.id, false);
+  }, [view, list, next]);
 
   const idx = view ? list.findIndex((x) => x.id === view.id) : -1;
   const step = (d: 1 | -1) => {
@@ -105,7 +110,7 @@ export function ShipmentTracking() {
                 <Chip tone={view.tone}>{view.status}</Chip>
                 <span className={cx(s.cardDetail, view.late && s.late)} title={view.lost ? `Time lost: ${view.lost}` : undefined}>
                   {view.siteCode} · {view.detail} · {view.pallets}
-                  {view.lost ? ` · lost ${view.lost.split(' · ')[0]}` : ''}
+                  {view.lostTotal ? ` · lost ${view.lostTotal}` : ''}
                 </span>
               </span>
             </button>

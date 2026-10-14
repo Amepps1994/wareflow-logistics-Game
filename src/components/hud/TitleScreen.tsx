@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useProfileStore } from '../../stores/profileStore';
 import { useUiStore } from '../../stores/uiStore';
-import { checkSaveText, deleteSave, exportSave, importSave, latestSave, saveFileName, saveSlots, storageAvailable, type SaveSummary } from '../../game/save/saveSystem';
+import { checkSaveText, deleteSave, exportSave, importSave, latestSave, saveFileName, saveSlots, slotsOpenElsewhere, storageAvailable, type SaveSummary } from '../../game/save/saveSystem';
 import { resumeCareer, startCareer, startFromTitle } from './startCareer';
 import { SAVE } from '../../game/config/balance';
 import { siteDef } from '../../game/config/sites';
@@ -65,11 +65,34 @@ export function TitleScreen() {
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
+  // the careers another tab is playing now: read with the list and every couple of seconds, as a tab that closes
+  // says nothing
+  const [elsewhere, setElsewhere] = useState<number[]>([]);
+  useEffect(() => {
+    let live = true;
+    const check = () => void slotsOpenElsewhere().then((open) => live && setElsewhere((cur) => (cur.join() === open.join() ? cur : open)));
+    check();
+    const timer = window.setInterval(check, 2000);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [slots]);
   const latest = useMemo(() => latestSave(slots), [slots]);
   const used = slots.filter((x) => x.used).length;
   const canStore = useMemo(() => storageAvailable(), []);
   const [replacing, setReplacing] = useState<Replacing | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  // replacing or deleting a career another tab plays ends it there too, so it is asked about once more
+  const [confirmOpen, setConfirmOpen] = useState<number | null>(null);
+  const unlessOpenElsewhere = (slot: number, go: () => void) => {
+    // asked afresh: the list may be a moment behind
+    void slotsOpenElsewhere().then((open) => {
+      setElsewhere(open);
+      if (open.includes(slot)) setConfirmOpen(slot);
+      else go();
+    });
+  };
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -104,12 +127,14 @@ export function TitleScreen() {
     refresh();
     say({});
     setConfirmDelete(null);
+    setConfirmOpen(null);
     setReplacing({ kind: 'new', tutorial });
   };
   // an imported save also takes the first empty slot, or asks which career it replaces
   const store = (text: string, slot: number) => {
     const res = importSave(text, slot);
     setReplacing(null);
+    setConfirmOpen(null);
     refresh();
     if (!res.ok) say({ error: res.message });
     else say({ notice: `Imported into slot ${slot}: day ${res.summary.day}${res.summary.sites > 1 ? `, ${res.summary.sites} sites` : ''}. Press Load to play it.` });
@@ -127,6 +152,7 @@ export function TitleScreen() {
         else {
           say({});
           setConfirmDelete(null);
+          setConfirmOpen(null);
           setReplacing({ kind: 'import', text });
         }
       },
@@ -136,6 +162,18 @@ export function TitleScreen() {
   const exportSlot = (slot: number, summary: SaveSummary | null) => {
     const text = exportSave(slot);
     if (text) download(saveFileName(slot, summary), text);
+  };
+  // the new game or the imported save into `slot`, once the player has picked it
+  const put = (slot: number) => {
+    if (!replacing) return;
+    if (replacing.kind === 'import') store(replacing.text, slot);
+    else startCareer(replacing.tutorial, slot);
+  };
+  const remove = (slot: number) => {
+    deleteSave(slot);
+    setConfirmDelete(null);
+    setConfirmOpen(null);
+    refresh();
   };
   const resume = (slot: number) => {
     if (resumeCareer(slot)) return;
@@ -231,7 +269,14 @@ export function TitleScreen() {
               All {SAVE.slots} save slots are in use. Pick the career to replace with{' '}
               {replacing.kind === 'import' ? 'the imported save' : `your ${replacing.tutorial ? 'new game' : 'quick start'}`}.
             </span>
-            <Button size="sm" variant="ghost" onClick={() => setReplacing(null)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setReplacing(null);
+                setConfirmOpen(null);
+              }}
+            >
               Cancel
             </Button>
           </div>
@@ -268,6 +313,7 @@ export function TitleScreen() {
             <ul>
               {slots.map(({ slot, summary, used: taken }) => {
                 const newer = !!summary && summary.version > SAVE.version;
+                const playedElsewhere = taken && elsewhere.includes(slot);
                 return (
                   <li key={slot} className={cx(s.slot, !taken && s.slotEmpty)}>
                     <span className={s.slotNo}>{slot}</span>
@@ -280,8 +326,13 @@ export function TitleScreen() {
                           <span>
                             {newer ? 'Saved by a newer version of WareFlow' : `Level ${summary.level} · ${fmtMoney(summary.cash)} · saved ${ago(summary.savedAt)}`}
                           </span>
-                          {/* a line of its own, so the ellipsis on the line above never hides it */}
+                          {/* lines of their own, so the ellipsis on the line above never hides them */}
                           {summary.devToolsUsed ? <span title="This career was changed with the debug panel.">Developer tools used</span> : null}
+                          {playedElsewhere ? (
+                            <span className={s.slotOpen} title="Replacing or deleting it here stops that tab saving it.">
+                              Open in another tab
+                            </span>
+                          ) : null}
                         </>
                       ) : taken ? (
                         <>
@@ -294,31 +345,49 @@ export function TitleScreen() {
                     </span>
                     <span className={s.slotActions}>
                       {replacing ? (
-                        <Button
-                          size="sm"
-                          variant={taken ? 'danger' : 'primary'}
-                          onClick={() => {
-                            // a slot shown empty that another tab has filled since: show it as it is, to be replaced on purpose
-                            if (!taken && saveSlots()[slot - 1]?.used) refresh();
-                            else if (replacing.kind === 'import') store(replacing.text, slot);
-                            else startCareer(replacing.tutorial, slot);
-                          }}
-                        >
-                          {taken ? 'Replace' : 'Use'}
-                        </Button>
+                        confirmOpen === slot ? (
+                          <span className={s.confirm}>
+                            Replace anyway?
+                            <Button size="sm" variant="ghost" onClick={() => setConfirmOpen(null)}>
+                              Keep
+                            </Button>
+                            <Button size="sm" variant="danger" onClick={() => put(slot)}>
+                              Replace
+                            </Button>
+                          </span>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant={taken ? 'danger' : 'primary'}
+                            onClick={() => {
+                              // a slot shown empty that another tab has filled since: show it as it is, to be replaced on purpose
+                              if (!taken && saveSlots()[slot - 1]?.used) refresh();
+                              else if (taken) unlessOpenElsewhere(slot, () => put(slot));
+                              else put(slot);
+                            }}
+                          >
+                            {taken ? 'Replace' : 'Use'}
+                          </Button>
+                        )
                       ) : confirmDelete === slot ? (
                         <span className={s.confirm}>
-                          Delete?
-                          <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(null)}>
+                          {confirmOpen === slot ? 'Delete anyway?' : 'Delete?'}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setConfirmDelete(null);
+                              setConfirmOpen(null);
+                            }}
+                          >
                             Keep
                           </Button>
                           <Button
                             size="sm"
                             variant="danger"
                             onClick={() => {
-                              deleteSave(slot);
-                              setConfirmDelete(null);
-                              refresh();
+                              if (confirmOpen === slot) remove(slot);
+                              else unlessOpenElsewhere(slot, () => remove(slot));
                             }}
                           >
                             Delete
@@ -342,7 +411,16 @@ export function TitleScreen() {
                               <IconArrowDownToLine size={15} />
                             </button>
                           ) : null}
-                          <button type="button" className={cx(s.slotIcon, s.slotDelete)} aria-label={`Delete the save in slot ${slot}`} title="Delete this save" onClick={() => setConfirmDelete(slot)}>
+                          <button
+                            type="button"
+                            className={cx(s.slotIcon, s.slotDelete)}
+                            aria-label={`Delete the save in slot ${slot}`}
+                            title="Delete this save"
+                            onClick={() => {
+                              setConfirmOpen(null);
+                              setConfirmDelete(slot);
+                            }}
+                          >
                             <IconTrash2 size={15} />
                           </button>
                         </>

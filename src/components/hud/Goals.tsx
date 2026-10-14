@@ -56,7 +56,7 @@ export function GoalsCard() {
   );
 }
 
-/** One card row: title and reward, the detail on the first row, and for a locked goal the reason in its place. */
+/** One card row: title and reward, the detail on the first row, and for a locked goal the reason in its place (or what the reward waits for). */
 function GoalItem({ g, detail }: { g: GoalRow; detail: boolean }) {
   const locked = g.state === 'locked';
   return (
@@ -70,6 +70,8 @@ function GoalItem({ g, detail }: { g: GoalRow; detail: boolean }) {
           <IconLock size={13} aria-label="Locked" />
           {g.reason}
         </span>
+      ) : g.note ? (
+        <span className={s.reason}>{g.note}</span>
       ) : detail ? (
         <span className={s.detail}>{g.detail}</span>
       ) : null}
@@ -129,7 +131,7 @@ function GoalsDialog({ dialogRef }: { dialogRef: RefObject<HTMLDivElement | null
                         <strong>{g.title}</strong>
                         {STATE_WORD[g.state] ? <span className={s.stateWord}>{STATE_WORD[g.state]}</span> : null}
                       </span>
-                      {g.reason ? <span className={s.reason}>{g.reason}</span> : null}
+                      {g.reason || g.note ? <span className={s.reason}>{g.reason ?? g.note}</span> : null}
                       <span>{g.detail}</span>
                       {g.progress ? (
                         <span className={s.meter}>

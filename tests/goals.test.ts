@@ -14,6 +14,7 @@ const fresh = () => new Network([createInitialState({ tutorial: false, seed: 204
 const byId = (rows: GoalRow[]) => Object.fromEntries(rows.map((r) => [r.id, r]));
 const rec = (day: number, over: Partial<DayRecord> = {}): DayRecord => ({ day, revenue: 10000, costs: 6000, penalties: 0, shipments: 30, late: 0, delays: {}, ...over });
 const SIGN_FIRST = 'Counts once you sign a client (Contracts tab).';
+const PAYS_ON_SIGN = 'Pays out once you sign a client (Contracts tab).';
 
 /** A client the player signed at `signedAt` (on the books as ended, with `shipments` done for it). */
 function signedClient(s: GameState, signedAt: number, shipments = 0): Contract {
@@ -221,20 +222,35 @@ test('goals the opening clients would meet on their own wait for a client of you
   n.checkGoals();
   const passive = ['ship-10', 'profit-day', 'level-2', 'rep-90', 'on-time-day'];
   for (const id of passive) assert.ok(!n.progress.goals!.includes(id), `${id} needs a decision`);
-  let rows = byId(goalsView(n.states, n.progress).rows);
-  for (const id of passive) {
+  let v = goalsView(n.states, n.progress);
+  let rows = byId(v.rows);
+  // nothing counts towards these before a client of your own: locked
+  for (const id of ['ship-10', 'profit-day', 'on-time-day']) {
     assert.equal(rows[id]!.state, 'locked', id);
     assert.equal(rows[id]!.reason, SIGN_FIRST, id);
+    assert.equal(rows[id]!.note, null, id);
     assert.ok(!rows[id]!.detail.includes('Counts once'), `${id}: the reason is not repeated in the detail`);
   }
+  // XP and reputation count from the start, as for level 4: active with their progress, only the reward waits
+  for (const id of ['level-2', 'rep-90']) {
+    assert.equal(rows[id]!.state, 'active', id);
+    assert.equal(rows[id]!.reason, null, id);
+    assert.equal(rows[id]!.note, PAYS_ON_SIGN, id);
+    assert.ok(!rows[id]!.detail.includes('Pays out'), `${id}: the note is not repeated in the detail`);
+  }
   assert.equal(rows['rep-90']!.progress, '90 / 90', 'the progress still shows');
+  assert.equal(rows['level-4']!.state, 'active');
+  assert.equal(rows['level-4']!.note, null);
+  assert.ok(!v.next.some((r) => r.id === 'level-2' || r.id === 'rep-90'), 'the card still leads with what can be done now');
   // the player signs a client on day 2: what is already true counts now, the days from today on
   assert.ok(createCommands(n.active).debug.contractOffer().ok);
   assert.ok(createCommands(n.active).acceptOffer(s.contracts.offers.at(-1)!.id).ok);
   n.checkGoals();
   for (const id of ['sign', 'level-2', 'rep-90']) assert.ok(n.progress.goals!.includes(id), id);
   for (const id of ['ship-10', 'profit-day', 'on-time-day']) assert.ok(!n.progress.goals!.includes(id), id);
-  rows = byId(goalsView(n.states, n.progress).rows);
+  v = goalsView(n.states, n.progress);
+  rows = byId(v.rows);
+  assert.ok(v.rows.every((r) => r.note === null), 'nothing waits once a client is signed');
   assert.equal(rows['ship-10']!.state, 'available', 'a new client’s shipments come next');
   assert.equal(rows['ship-10']!.progress, '0 / 10');
   assert.equal(rows['profit-day']!.reason, null);

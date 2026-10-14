@@ -121,7 +121,8 @@ export function CommandPing() {
   useEffect(() => {
     if (!ping) return;
     setVisible(true);
-    const id = window.setTimeout(() => setVisible(false), ping.ok ? 1700 : 2600);
+    // a longer answer (a drive order's terms) stays up long enough to read
+    const id = window.setTimeout(() => setVisible(false), Math.max(ping.ok ? 1700 : 2600, ping.text.length * 40));
     return () => window.clearTimeout(id);
   }, [ping]);
   if (!ping || !visible) return null;
