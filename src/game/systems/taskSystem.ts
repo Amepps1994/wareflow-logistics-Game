@@ -44,6 +44,8 @@ export function taskPriority(s: GameState, type: TaskType, truck: Truck | null, 
   if (sh?.priority === 'rush') p += 30;
   else if (sh?.priority === 'express') p += 10;
   if (truck?.priority) p += 40;
+  // a collection has no deadline: its picks wait behind every order and put-away until its truck is at the door
+  if (type === 'pick' && sh?.collection) p -= 25;
   return p;
 }
 

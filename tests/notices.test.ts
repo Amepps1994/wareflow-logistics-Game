@@ -88,6 +88,28 @@ test('a delay too short to name carries no link, and an on-time delivery never d
   const on = h.s.notifications.find((x) => x.title.startsWith(`${onTime.id} delivered`))!;
   assert.equal(on.severity, 'success');
   assert.equal(on.link, undefined);
+  assert.doesNotMatch(on.body, /claims/, 'no damaged pallets, no claims');
+});
+
+test('a delivery on time, or a collection, names the claims for damaged pallets it shipped', () => {
+  const h = harness();
+  quiet(h.s);
+  const order = h.s.shipments['SHP-78431']!;
+  order.deadline = h.s.time + 1000;
+  order.loaded = order.totalPallets;
+  order.damagedShipped = 2;
+  deliverOutbound(h.ctx(), order);
+  assert.equal(order.penaltyCharged, 440);
+  const on = h.s.notifications.find((x) => x.title.startsWith(`${order.id} delivered`))!;
+  assert.match(on.body, /^\d+\/\d+ pallets on time\. \+\$[\d,]+, damage claims −\$440 \(2 damaged pallets\)$/);
+
+  const collection = h.s.shipments['SHP-78437']!;
+  collection.collection = true;
+  collection.loaded = collection.totalPallets;
+  collection.damagedShipped = 1;
+  deliverOutbound(h.ctx(), collection);
+  const n = h.s.notifications.find((x) => x.title === `${collection.id} collected`)!;
+  assert.match(n.body, /\. Handling fee \+\$[\d,]+, damage claims −\$220 \(1 damaged pallet\)$/);
 });
 
 test('the storage alert links to Upgrades', () => {

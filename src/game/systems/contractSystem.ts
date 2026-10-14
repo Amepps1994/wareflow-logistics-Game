@@ -7,8 +7,9 @@
  * term when they are happy, and can be cancelled for a fee. A client who has
  * gone collects the stock no remaining client orders.
  */
-import type { Contract, ContractBook, ContractOffer, ContractTerms, GameState, Shipment } from '../../types/game';
+import type { Contract, ContractBook, ContractOffer, ContractTerms, GameState, Shipment, Truck } from '../../types/game';
 import { CLIENTS, clientDef, type ClientDef } from '../../data/clients';
+import { SUPPLIERS } from '../../data/carriers';
 import { product } from '../../data/products';
 import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, WORKLOAD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
 import { COLLECTION, DAY_SIM_SECONDS } from '../config/balance';
@@ -461,10 +462,11 @@ export function collecting(sh: Shipment): boolean {
 
 /**
  * Stock nobody orders any more (its client has gone and no client left stocks the product) goes back to the
- * client who owned it, a truckload at a time. Once that contract has been over for COLLECTION.afterMinutes, none
- * of the product is still on its way into racks with room for it and no order still waits for some, a collection
- * is booked for what stands free in the racks: the product with the most first, a few at a time, their trucks
- * spaced out. A product under contract again keeps its stock, so a collection not yet loading is called off.
+ * client who owned it, a truckload at a time (to its supplier when no client on the books had it). Once that
+ * contract has been over for COLLECTION.afterMinutes, none of the product is still on its way into racks with
+ * room for it and no order still waits for some, a collection is booked for what stands free in the racks: the
+ * product with the most first, a few at a time, their trucks spaced out. A product under contract again keeps its
+ * stock, so a collection not yet loading is called off.
  */
 function collectLeftovers(ctx: SimContext): void {
   const { s, L } = ctx;
@@ -472,6 +474,8 @@ function collectLeftovers(ctx: SimContext): void {
   const under = new Set(contractSkus(s));
   const open: Shipment[] = [];
   for (const sh of Object.values(s.shipments)) {
+    // one called off while its truck was driving: the truck goes once it stops
+    if (sh.collection && sh.status === 'cancelled' && sh.truckId && s.trucks[sh.truckId]) sendOffEmpty(ctx, s.trucks[sh.truckId]!);
     if (!collecting(sh)) continue;
     if (sh.lines.some((l) => under.has(l.sku)) && callOffCollection(ctx, sh)) continue;
     open.push(sh);
@@ -507,9 +511,11 @@ function collectLeftovers(ctx: SimContext): void {
   const c = owner(sku);
   // spaced out behind a collection already on its way
   const after = open.reduce((t, sh) => Math.max(t, sh.eta), s.time);
+  // the owner's trucks and places, at the handling fee; stock whose contract has dropped off the books (or from a
+  // save before contracts) has no client to name, so it goes back to its supplier on spot terms
+  const booking = c ? contractBooking(c) : { ...spotBooking(s), client: SUPPLIERS[product(sku).category]?.[0] ?? 'Generic Supply' };
   const id = scheduleOutbound(ctx, {
-    // the owner's trucks and places (spot ones once its contract has dropped off the books), at the handling fee
-    booking: { ...(c ? contractBooking(c) : spotBooking(s)), rateOut: COLLECTION.feePerPallet, expressShare: 0 },
+    booking: { ...booking, rateOut: COLLECTION.feePerPallet, expressShare: 0 },
     sku,
     pallets,
     priority: 'standard',
@@ -519,11 +525,12 @@ function collectLeftovers(ctx: SimContext): void {
   });
   const sh = id ? s.shipments[id] : undefined;
   if (!sh) return;
+  const who = c ? `${sh.customer} takes it away and pays` : `it goes back to its supplier, ${sh.customer}, which pays`;
   notify(
     ctx,
     'info',
     `Collection booked: ${plural(sh.totalPallets, 'pallet')} of ${product(sku).name}`,
-    `No client here orders it any more, so ${sh.customer} takes it away and pays $${COLLECTION.feePerPallet} a pallet for the handling. Truck due ${clockString(sh.eta)}.`,
+    `No client here orders it any more, so ${who} $${COLLECTION.feePerPallet} a pallet for the handling. Truck due ${clockString(sh.eta)}.`,
     { kind: 'shipment', id: sh.id },
     false,
   );
@@ -531,29 +538,34 @@ function collectLeftovers(ctx: SimContext): void {
 
 /**
  * The product is under contract again, so its stock stays: a collection that has not started loading is called
- * off. A truck not yet on the road never comes, one in the yard or at a door leaves empty, and what was picked
- * for it goes back into the racks. One already loading leaves with what it has, and one still driving is called
- * off once it stops (false until then).
+ * off. A truck not yet on the road never comes, one in the yard or at a door leaves empty, one still driving
+ * leaves empty once it stops, and what was picked for it goes back into the racks. One already loading leaves
+ * with what it has (false).
  */
 function callOffCollection(ctx: SimContext, sh: Shipment): boolean {
   const { s } = ctx;
   if (sh.loaded > 0 || Object.values(s.tasks).some((k) => k.shipmentId === sh.id && k.status === 'active' && k.to.kind === 'truck')) return false;
   const t = sh.truckId ? s.trucks[sh.truckId] : undefined;
   if (t && !t.spawned) delete s.trucks[t.id];
-  else if (t) {
-    const rest = truckAtRest(t);
-    if (rest === 'dock') finishAtDock(ctx, t);
-    else if (!rest || !sendToExit(ctx, t)) return false;
-  }
   sh.status = 'cancelled';
   for (const pid of sh.palletIds) {
     const p = s.pallets[pid];
     if (p && p.shipmentId === sh.id && p.loc.kind !== 'truck') p.shipmentId = null;
   }
+  // so a truck that reaches its door before it is sent off is given none of them to load
+  sh.palletIds = sh.palletIds.filter((pid) => s.pallets[pid]?.loc.kind === 'truck');
   for (const k of Object.values(s.tasks)) if (k.shipmentId === sh.id && k.status === 'pending') cancelTask(s, k);
+  if (t?.spawned) sendOffEmpty(ctx, t);
   const names = sh.lines.map((l) => product(l.sku).name).join(' and ');
   notify(ctx, 'info', `Collection ${sh.id} called off`, `A client here orders ${names} again, so the stock stays.`, { kind: 'shipment', id: sh.id }, false);
   return true;
+}
+
+/** A called-off collection's truck leaves empty from the gate, staging or its door (nothing yet while it drives). */
+function sendOffEmpty(ctx: SimContext, t: Truck): void {
+  const rest = truckAtRest(t);
+  if (rest === 'dock') finishAtDock(ctx, t);
+  else if (rest) sendToExit(ctx, t);
 }
 
 // ---------------------------------------------------------------------------

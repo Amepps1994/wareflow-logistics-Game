@@ -10,7 +10,7 @@ import { fillRacks, harness, quiet, type Harness } from './harness';
 import type { Contract, ContractOffer, GameState, Shipment } from '../src/types/game';
 import { COVER_HOURS, COVER_SKIP, RENEWAL, SLA, STANDARD, TIERS, tierDef } from '../src/game/config/contracts';
 import { contractBooking, loadAllowance, scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
-import { COLLECTION, CREDIT_LIMIT, DAY_SIM_SECONDS, SAVE, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { COLLECTION, CREDIT_LIMIT, DAY_SIM_SECONDS, ECONOMY, SAVE, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { gameMinutes } from '../src/utils/format';
 import { cancelFee, makeOffer, onTimeShare, recordContractOutcome, signStarters, workload } from '../src/game/systems/contractSystem';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
@@ -548,6 +548,23 @@ test('a client who has gone collects the stock no other client orders: after a w
   assert.ok(!inventoryRows(s).some((r) => metro.skus.includes(r.sku)), 'nothing of theirs left to list');
 });
 
+test('stock no client on the books ever had goes back to its supplier, not to a client who never stored it', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  const L = h.L();
+  // electronics no client here stocks (as a save from before contracts could hold)
+  const slots = L.rackSlotIds.filter((id) => L.slots[id]!.zone === 'general' && !s.slots[id]!.palletId && !s.slots[id]!.reservedBy).slice(0, 3);
+  for (const id of slots) s.slots[id]!.palletId = createPallet(s, 'ELC-T', { kind: 'slot', slotId: id }).id;
+  assert.ok(h.run(3, () => collections(s).length > 0));
+  const sh = collections(s)[0]!;
+  assert.equal(sh.contractId, null);
+  assert.equal(sh.customer, 'Brightline Components', 'the electronics supplier');
+  assert.equal(sh.revenue, 3 * COLLECTION.feePerPallet);
+  const n = s.notifications.find((x) => x.title === 'Collection booked: 3 pallets of Electronics')!;
+  assert.match(n.body, /^No client here orders it any more, so it goes back to its supplier, Brightline Components, which pays \$\d+ a pallet for the handling\. Truck due \d\d:\d\d\.$/);
+});
+
 test('a collection pays its fee and stays out of the on-time record, the client’s service level, XP and the day’s shipment counts', () => {
   const h = harness();
   quiet(h.s);
@@ -582,6 +599,47 @@ test('a collection pays its fee and stays out of the on-time record, the client�
   const n = s.notifications[0]!;
   assert.equal(n.title, `${sh.id} collected`);
   assert.match(n.body, /^Metro Builders took \d+ pallets? of .+\. Handling fee \+\$\d+$/);
+});
+
+test('without operations software a collection’s picks wait behind a paying order’s, even one booked after it', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  assert.ok(!(s.upgrades.opsSoftware ?? 0));
+  const fleet = Object.values(s.forklifts);
+  for (const f of fleet) f.brokenUntil = s.time + 1e6; // nobody picks yet
+  const metro = metroOf(s);
+  assert.ok(h.cmd.cancelContract(metro.id).ok);
+  metro.endedAt -= min(COLLECTION.afterMinutes);
+  assert.ok(h.run(3, () => collections(s).length > 0));
+  const col = collections(s)[0]!;
+  const northgate = Object.values(s.contracts.active).find((k) => k.client === 'Northgate Retail')!;
+  const order = s.shipments[scheduleOutbound(h.ctx(), { booking: contractBooking(northgate), sku: 'BX-M', pallets: 2 })!]!;
+  const picks = (sh: Shipment) => Object.values(s.tasks).filter((k) => k.type === 'pick' && k.shipmentId === sh.id);
+  assert.ok(picks(col).length > 0 && picks(order).length > 0, 'both are released');
+  assert.ok(picks(col)[0]!.priority < picks(order)[0]!.priority);
+  fleet[0]!.brokenUntil = 0; // one forklift back at work
+  const started = (sh: Shipment) => picks(sh).some((k) => k.status === 'active');
+  assert.ok(h.run(min(30), () => started(col) || started(order)));
+  assert.ok(started(order) && !started(col), 'the order is picked first');
+});
+
+test('a collection’s truck kept waiting in the yard is billed no detention', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  s.settings.autopilot = false; // nobody sends it to a door
+  const metro = metroOf(s);
+  assert.ok(h.cmd.cancelContract(metro.id).ok);
+  metro.endedAt -= min(COLLECTION.afterMinutes);
+  assert.ok(h.run(3, () => collections(s).length > 0));
+  const sh = collections(s)[0]!;
+  const truck = s.trucks[sh.truckId!]!;
+  assert.ok(h.run(min(90), () => truck.status === 'queued' || (truck.status === 'waitingAtGate' && truck.checkedIn)), 'the truck waits in the yard');
+  truck.gateInAt = s.time - min(ECONOMY.detentionFreeMinutes + 60);
+  h.run(2);
+  assert.equal(truck.detentionCharged, 0);
+  assert.ok(!s.economy.ledger.some((e) => e.label === `Detention ${truck.id}`));
 });
 
 test('a client signed for the product keeps its stock: a collection not yet loading is called off and its truck never comes', () => {
@@ -631,6 +689,34 @@ test('a collection called off with its truck already in the yard sends the truck
   assert.equal(truck.status, 'leaving');
   assert.equal(truck.cargo.length, 0);
   assert.ok(!Object.values(s.pallets).some((p) => p.shipmentId === sh.id));
+});
+
+test('a collection called off while its truck drives to its door loads nothing: the truck leaves empty once it stops', () => {
+  const h = harness();
+  quiet(h.s);
+  const s = h.s;
+  const metro = metroOf(s);
+  assert.ok(h.cmd.cancelContract(metro.id).ok);
+  metro.endedAt -= min(COLLECTION.afterMinutes);
+  assert.ok(h.run(3, () => collections(s).length > 0));
+  const sh = collections(s)[0]!;
+  const truck = s.trucks[sh.truckId!]!;
+  assert.ok(h.run(min(120), () => truck.status === 'movingToDock'), 'the truck drives to its door');
+  assert.ok(sh.picked > 0, 'some of its stock is already staged');
+  const offer = offerFor(s, 'OF-T3', 'Lakeview Hardware', [sh.lines[0]!.sku]);
+  s.contracts.offers.push(offer);
+  assert.ok(h.cmd.acceptOffer(offer.id).ok);
+  // the next pass of the contracts, before the truck has stopped
+  h.run(2, () => s.tick % 30 === 8);
+  assert.ok(truck.status === 'movingToDock' || truck.status === 'docking', truck.status);
+  assert.equal(sh.status, 'cancelled');
+  assert.ok(!Object.values(s.pallets).some((p) => p.shipmentId === sh.id), 'its pallets are stock again');
+  assert.ok(!Object.values(s.tasks).some((k) => k.shipmentId === sh.id && k.status === 'pending'));
+  assert.ok(h.run(min(30), () => truck.status === 'leaving'), 'it leaves from its door');
+  assert.equal(sh.status, 'cancelled');
+  assert.equal(sh.loaded, 0);
+  assert.equal(truck.cargo.length, 0, 'with nothing aboard');
+  assert.equal(s.notifications.filter((n) => n.title === `Collection ${sh.id} called off`).length, 1);
 });
 
 test('the client’s deliveries still on their way come in first, and one collection takes the lot', () => {

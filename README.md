@@ -330,11 +330,14 @@ The **Contracts** tab (handshake icon) is where the work comes from:
 - **A client who leaves** (term over, walked away or cancelled) still sends
   the trucks already booked. Two hours on, once those are in, it collects the
   stock no remaining client orders, a truckload at a time, and pays $20 a
-  pallet for the handling; a collection has no deadline, earns no XP and does
-  not count as a shipment. Until then the Inventory list marks that stock
-  **No client** (awaiting collection), and the storage alert says when it
-  fills much of the racks. Sign a client who stocks the same products and the
-  stock stays: a collection not yet loading is called off.
+  pallet for the handling (damaged pallets bring claims, as on any order). A
+  collection has no deadline, so its picks wait behind your orders and its
+  truck bills no detention; it earns no XP and does not count as a shipment.
+  Until then the Inventory list marks that stock **No client** (awaiting
+  collection), and the storage alert says when it fills much of the racks.
+  Sign a client who stocks the same products and the stock stays: a
+  collection not yet loading is called off, even one whose truck is on its
+  way to the door.
 
 Deliveries keep about eight hours of each client's orders in stock (a client
 skips a delivery while it holds twice that, after you take on extra loads, say),

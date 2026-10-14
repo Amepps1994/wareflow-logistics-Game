@@ -49,9 +49,10 @@ export function economySystem(ctx: SimContext): void {
   }
 
   if (s.tick % 30 === 3) {
-    // Detention: carriers bill for time on site beyond the free window.
+    // Detention: carriers bill for time on site beyond the free window. A collection's truck waits its turn on
+    // purpose (it has no deadline), so it bills none.
     for (const t of Object.values(s.trucks)) {
-      if (!isOnSite(t) || !isSet(t.gateInAt)) continue;
+      if (!isOnSite(t) || !isSet(t.gateInAt) || s.shipments[t.shipmentId]?.collection) continue;
       const dwell = gameMinutes(s.time - t.gateInAt);
       const over = dwell - ECONOMY.detentionFreeMinutes;
       if (over <= 0) continue;

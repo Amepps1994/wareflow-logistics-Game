@@ -263,7 +263,7 @@ export function deliverOutbound(ctx: SimContext, sh: Shipment): void {
     onTime && !short ? 'success' : 'warning',
     `${sh.id} delivered to ${sh.destination}`,
     onTime
-      ? `${sh.loaded}/${sh.totalPallets} pallets on time${short ? ', short of the order' : ''}. +$${sh.revenueEarned.toLocaleString('en-US')}`
+      ? `${sh.loaded}/${sh.totalPallets} pallets on time${short ? ', short of the order' : ''}. +$${sh.revenueEarned.toLocaleString('en-US')}${claimsNote(sh)}`
       : `${lateBy} min late${lateReason(sh)}. Penalty $${sh.penaltyCharged.toLocaleString('en-US')}.`,
     { kind: 'shipment', id: sh.id },
     true,
@@ -283,7 +283,12 @@ function deliverCollection(ctx: SimContext, sh: Shipment): void {
   sh.penaltyCharged = damageClaims(ctx, sh);
   penalize(ctx, sh.penaltyCharged, `Damage claim ${sh.id}`);
   const names = sh.lines.map((l) => product(l.sku).name).join(' and ');
-  notify(ctx, 'info', `${sh.id} collected`, `${sh.customer} took ${plural(sh.loaded, 'pallet')} of ${names}. Handling fee +$${sh.revenueEarned.toLocaleString('en-US')}`, { kind: 'shipment', id: sh.id }, false);
+  notify(ctx, 'info', `${sh.id} collected`, `${sh.customer} took ${plural(sh.loaded, 'pallet')} of ${names}. Handling fee +$${sh.revenueEarned.toLocaleString('en-US')}${claimsNote(sh)}`, { kind: 'shipment', id: sh.id }, false);
+}
+
+/** What a delivery's notice adds for the damaged pallets it took: the claims they brought. */
+function claimsNote(sh: Shipment): string {
+  return sh.penaltyCharged > 0 ? `, damage claims −$${sh.penaltyCharged.toLocaleString('en-US')} (${plural(sh.damagedShipped, 'damaged pallet')})` : '';
 }
 
 /** Damaged pallets shipped "as is" come back as claims, and cost reputation: what the claims come to. */
