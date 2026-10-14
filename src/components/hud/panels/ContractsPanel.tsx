@@ -262,7 +262,13 @@ function Client({ c }: { c: ContractCard }) {
 
 /** Recent shipments on time, against the agreed share. */
 function Service({ c }: { c: ContractCard }) {
-  if (!c.recentTotal) return <p className={cs.serviceNone}>No shipments judged yet · {c.slaTarget}% on time agreed</p>;
+  if (!c.recentTotal) {
+    return (
+      <p className={cs.serviceNone}>
+        {c.judgedFrom ? `Settling in: service judged from ${c.judgedFrom}` : 'No shipments judged yet'} · {c.slaTarget}% on time agreed
+      </p>
+    );
+  }
   return (
     <div className={cs.service}>
       <div className={cs.serviceHead}>

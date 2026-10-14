@@ -5,6 +5,7 @@ import { scheduleOutbound } from '../src/game/systems/scheduleSystem';
 import { deliverOutbound } from '../src/game/systems/shipmentSystem';
 import { onTimeRate } from '../src/game/systems/metricsSystem';
 import { ECONOMY, REPUTATION } from '../src/game/config/balance';
+import { judgedFrom } from '../src/game/systems/contractSystem';
 
 test('an outbound order reserves stored pallets and creates pick jobs', () => {
   const h = harness();
@@ -62,6 +63,8 @@ test('a delivery that leaves short is paid pro rata but is not an on-time one fo
   quiet(h.s);
   const sh = h.s.shipments['SHP-78437']!; // a client's order, in transit
   const c = h.s.contracts.active[sh.contractId!]!;
+  // past the opening client's first hours, when it starts judging
+  h.s.time = judgedFrom(c);
   sh.totalPallets = 4;
   sh.loaded = 1;
   sh.deadline = h.s.time + 600;

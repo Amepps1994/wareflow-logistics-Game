@@ -21,6 +21,7 @@ import { ensureTractor } from '../systems/yardSystem';
 import { cancelTask } from '../systems/taskSystem';
 import { crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
 import { adoptShipments, emptyContracts, signStarters } from '../systems/contractSystem';
+import { SLA } from '../config/contracts';
 import { IN_DESKTOP_APP } from '../desktop';
 
 export interface UiSettings {
@@ -439,8 +440,14 @@ function normalise(state: GameState): GameState {
     if (m) o.cost = Number(m[1]!.replace(/,/g, ''));
   }
   out.schema = SAVE.version;
-  if (isRecord(state.contracts)) out.contracts = over(emptyContracts(out.time), state.contracts);
-  else {
+  if (isRecord(state.contracts)) {
+    out.contracts = over(emptyContracts(out.time), state.contracts);
+    // from when the bigger clients asked for 82% or 85% of their last 10 (really 9 of 10, and a renewal kept it):
+    // a share between whole shipments comes down to the count below it, 8 of 10, as every tier asks now
+    for (const c of [...Object.values(out.contracts.active), ...out.contracts.offers]) {
+      if (isRecord(c?.terms) && typeof c.terms.sla === 'number') c.terms.sla = Math.floor(c.terms.sla * SLA.window + 1e-9) / SLA.window;
+    }
+  } else {
     // a save from before contracts: the site's opening clients take over its traffic
     out.contracts = emptyContracts(out.time);
     signStarters(out, siteId);

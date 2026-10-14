@@ -6,12 +6,21 @@ import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/sa
 import { GOALS, GOAL_BY_ID, goalFacts, goalStatus, ON_TIME_DAY_MIN } from '../src/game/config/goals';
 import { goalsView, type GoalRow } from '../src/game/ui-model/goals';
 import { LEVELS } from '../src/game/config/levels';
-import { TICK } from '../src/game/config/balance';
-import type { DayRecord } from '../src/types/game';
+import { DAY_SIM_SECONDS, TICK } from '../src/game/config/balance';
+import type { Contract, DayRecord, GameState } from '../src/types/game';
+import { createCommands } from '../src/game/simulation/commands';
 
 const fresh = () => new Network([createInitialState({ tutorial: false, seed: 20481 })]);
 const byId = (rows: GoalRow[]) => Object.fromEntries(rows.map((r) => [r.id, r]));
 const rec = (day: number, over: Partial<DayRecord> = {}): DayRecord => ({ day, revenue: 10000, costs: 6000, penalties: 0, shipments: 30, late: 0, delays: {}, ...over });
+const SIGN_FIRST = 'Counts once you sign a client (Contracts tab).';
+
+/** A client the player signed at `signedAt` (on the books as ended, with `shipments` done for it). */
+function signedClient(s: GameState, signedAt: number, shipments = 0): Contract {
+  const c: Contract = { ...Object.values(s.contracts.active)[0]!, id: `CT-${900 + s.contracts.past.length}`, starter: false, status: 'ended', signedAt, shipments, record: [] };
+  s.contracts.past.unshift(c);
+  return c;
+}
 
 test('a new career starts with no goals done and the first ones to aim for', () => {
   const n = fresh();
@@ -21,13 +30,14 @@ test('a new career starts with no goals done and the first ones to aim for', () 
   assert.equal(v.total, GOALS.length);
   assert.deepEqual(
     v.next.map((g) => g.id),
-    ['ship-10', 'sign', 'upgrade'],
+    ['sign', 'upgrade', 'by-demand'],
   );
   assert.equal(v.chapter, 'Find your feet');
   assert.equal(new Set(GOALS.map((g) => g.id)).size, GOALS.length, 'goal ids are unique');
   const rows = byId(v.rows);
-  assert.equal(rows['ship-10']!.state, 'available', 'nothing counted yet');
   assert.equal(rows['sign']!.state, 'available', 'a yes-or-no goal is available until done');
+  assert.equal(rows['ship-10']!.state, 'locked', 'the shipments that count are a new client’s');
+  assert.equal(rows['ship-10']!.reason, SIGN_FIRST);
   assert.equal(rows['clients-5']!.state, 'active', 'the two starter clients already count');
   assert.equal(rows['second-site']!.state, 'locked');
   assert.ok(v.rows.every((r) => (r.state === 'locked') === (r.reason !== null)), 'only a locked goal carries a reason');
@@ -64,12 +74,12 @@ test('goals met together pay each reward, and only the last notice names what co
   const sounds = () => n.active.effects.filter((e) => e.type === 'sound' && e.id === 'success').length;
   const soundsBefore = sounds();
   s.slotting.strategy = 'demand';
-  n.progress.shipmentsCompleted = 10;
+  s.upgrades = { ...s.upgrades, buyForklift: 1 };
   n.checkGoals();
-  assert.ok(n.progress.goals!.includes('ship-10') && n.progress.goals!.includes('by-demand'));
-  assert.equal(s.economy.cash, before + 500 + 500);
+  assert.ok(n.progress.goals!.includes('upgrade') && n.progress.goals!.includes('by-demand'));
+  assert.equal(s.economy.cash, before + 1000 + 500);
   const [last, first] = s.notifications;
-  assert.equal(first!.title, 'Goal complete: Complete 10 shipments');
+  assert.equal(first!.title, 'Goal complete: Buy an upgrade');
   assert.ok(!first!.body.includes('Next'), first!.body);
   assert.equal(last!.title, 'Goal complete: Store by demand');
   assert.match(last!.body, /Next: Sign a new client\./);
@@ -101,10 +111,11 @@ test('a career from before goals keeps what it has done without a burst of rewar
   const st = createInitialState({ tutorial: false, seed: 7 });
   st.progress = { level: 2, xp: LEVELS[1]!.xp + 10, shipmentsCompleted: 40 };
   st.slotting.strategy = 'demand';
+  signedClient(st, 0, 12);
   const cash = st.economy.cash;
   const n = new Network([st]);
-  for (const id of ['ship-10', 'by-demand', 'level-2']) assert.ok(n.progress.goals!.includes(id), id);
-  assert.ok(!n.progress.goals!.includes('sign'));
+  for (const id of ['sign', 'ship-10', 'by-demand', 'level-2']) assert.ok(n.progress.goals!.includes(id), id);
+  assert.ok(!n.progress.goals!.includes('upgrade'));
   n.checkGoals();
   assert.equal(n.active.state.economy.cash, cash, 'nothing paid for goals met before');
   // and the goals list does not claim that money was earned
@@ -149,28 +160,70 @@ test('goals done are kept in the save', () => {
   assert.deepEqual(back.progress.goals, ['ship-10', 'upgrade']);
 });
 
-test('day goals add up every site’s day, and the on-time day needs enough shipments', () => {
+test('a day’s profit adds up every site’s day; the on-time day is one site’s; both count from the first client signed', () => {
   const a = createInitialState({ tutorial: false, seed: 1 });
   const b = createInitialState({ tutorial: false, seed: 2 });
   b.siteId = 'riverside';
-  a.economy.days = [rec(1, { revenue: 30000 }), rec(2, { late: 1 })];
-  b.economy.days = [rec(1, { revenue: 16000 }), rec(2, { shipments: 5, late: 3 })];
-  const f = goalFacts([a, b], a.progress);
+  a.economy.days = [rec(1, { revenue: 30000 }), rec(2, { late: 1 }), rec(3)];
+  // day 3 at the new site went badly: the company's day 3 is 50 of 60 on time
+  b.economy.days = [rec(1, { revenue: 16000 }), rec(2, { shipments: 5, late: 3 }), rec(3, { late: 10 })];
+  let f = goalFacts([a, b], a.progress);
   // day 1: (30000 − 6000) + (16000 − 6000)
   assert.equal(f.bestDayNet, 34000);
-  // day 2: 35 shipments, 4 late; day 1: 60 shipments, none late
-  assert.equal(f.bestOnTimeDay, 1);
   assert.ok(goalStatus(GOAL_BY_ID['big-day']!, f).done);
-  const small = goalFacts([a], { ...a.progress });
-  a.economy.days = [rec(1, { shipments: ON_TIME_DAY_MIN - 1 })];
+  assert.equal(f.bestSignedDayNet, null, 'no client signed: no day counts for a day in profit');
+  assert.equal(f.bestOnTimeDay, null, 'nor for the on-time day');
+  for (const id of ['profit-day', 'on-time-day']) assert.equal(goalStatus(GOAL_BY_ID[id]!, f).done, false, id);
+  // a client signed on day 3: days 1 and 2 no longer count, and Southfield's own day 3 is all on time
+  signedClient(a, 2 * DAY_SIM_SECONDS);
+  f = goalFacts([a, b], a.progress);
+  assert.equal(f.bestSignedDayNet, 4000 + 4000);
+  assert.equal(f.bestOnTimeDay, 1, 'one site’s day, not the company’s 50 of 60');
+  for (const id of ['profit-day', 'on-time-day']) assert.ok(goalStatus(GOAL_BY_ID[id]!, f).done, id);
+  a.economy.days = [rec(3, { shipments: ON_TIME_DAY_MIN - 1 })];
   assert.equal(goalFacts([a], a.progress).bestOnTimeDay, null, 'too few shipments to count');
-  assert.ok(small.bestDayNet !== null);
+});
+
+test('goals the opening clients would meet on their own wait for a client of your own', () => {
+  const n = fresh();
+  const s = n.active.state;
+  // a passive first day: shipments, level 2, a good name, a profitable day, all on time
+  n.progress.shipmentsCompleted = 40;
+  n.progress.level = 2;
+  n.progress.xp = LEVELS[1]!.xp + 10;
+  s.reputation = 99;
+  s.economy.days = [rec(1, { shipments: 40 })];
+  s.time = DAY_SIM_SECONDS;
+  n.checkGoals();
+  const passive = ['ship-10', 'profit-day', 'level-2', 'rep-90', 'on-time-day'];
+  for (const id of passive) assert.ok(!n.progress.goals!.includes(id), `${id} needs a decision`);
+  let rows = byId(goalsView(n.states, n.progress).rows);
+  for (const id of passive) {
+    assert.equal(rows[id]!.state, 'locked', id);
+    assert.equal(rows[id]!.reason, SIGN_FIRST, id);
+  }
+  assert.equal(rows['rep-90']!.progress, '90 / 90', 'the progress still shows');
+  // the player signs a client on day 2: what is already true counts now, the days from today on
+  assert.ok(createCommands(n.active).debug.contractOffer().ok);
+  assert.ok(createCommands(n.active).acceptOffer(s.contracts.offers.at(-1)!.id).ok);
+  n.checkGoals();
+  for (const id of ['sign', 'level-2', 'rep-90']) assert.ok(n.progress.goals!.includes(id), id);
+  for (const id of ['ship-10', 'profit-day', 'on-time-day']) assert.ok(!n.progress.goals!.includes(id), id);
+  rows = byId(goalsView(n.states, n.progress).rows);
+  assert.equal(rows['ship-10']!.state, 'available', 'a new client’s shipments come next');
+  assert.equal(rows['ship-10']!.progress, '0 / 10');
+  assert.equal(rows['profit-day']!.reason, null);
+  const c = Object.values(s.contracts.active).find((k) => !k.starter)!;
+  c.shipments = 10;
+  s.economy.days.push(rec(2, { shipments: 40 }));
+  n.checkGoals();
+  for (const id of passive) assert.ok(n.progress.goals!.includes(id), id);
 });
 
 test('progress reads in the goal’s own units', () => {
   const st = createInitialState({ tutorial: false, seed: 3 });
   st.economy.days = [rec(1, { revenue: 18400, late: 3 }), rec(2, { shipments: 40, late: 3 })];
-  st.progress.shipmentsCompleted = 4;
+  signedClient(st, 0, 4);
   const rows = Object.fromEntries(goalsView([st], st.progress).rows.map((r) => [r.id, r]));
   assert.equal(rows['ship-10']!.progress, '4 / 10');
   assert.equal(rows['ship-10']!.share, 0.4);
@@ -238,17 +291,19 @@ test('the card puts goals that can be worked on first and a locked one never lea
   );
   assert.equal(v.rows.find((r) => r.id === 'second-site')!.state, 'locked');
   // within a chapter, the goals already moving come first, in their own order
-  n.progress.goals = ids.filter((id) => !['level-2', 'clients-5', 'expert', 'on-time-day'].includes(id));
-  n.progress.xp = 300;
+  n.progress.goals = ids.filter((id) => !['clients-5', 'expert', 'second-site'].includes(id));
+  n.progress.level = 2;
+  n.active.state.economy.cash = 40000;
   v = goalsView(n.states, n.progress);
   assert.deepEqual(
     v.next.map((r) => r.id),
-    ['level-2', 'clients-5', 'expert'],
+    ['clients-5', 'second-site', 'expert'],
   );
   assert.deepEqual(
     v.next.map((r) => r.state),
     ['active', 'active', 'available'],
   );
+  n.progress.level = 1;
   // every open goal locked: they still show, and the card does not pretend otherwise
   n.progress.goals = ids.filter((id) => !['second-site', 'all-sites'].includes(id));
   v = goalsView(n.states, n.progress);
@@ -282,8 +337,10 @@ test('goal states are worked out from the save, not kept in it', () => {
   const res = restoreSave(file)!;
   const back = new Network([res.state, ...res.others]);
   const rows = byId(goalsView(back.states, back.progress).rows);
-  assert.equal(rows['ship-10']!.state, 'active');
-  assert.equal(rows['ship-10']!.progress, '3 / 10');
+  assert.equal(rows['ship-2000']!.state, 'active');
+  assert.equal(rows['ship-2000']!.progress, '3 / 2,000');
+  assert.equal(rows['ship-10']!.state, 'locked');
+  assert.equal(rows['ship-10']!.reason, SIGN_FIRST);
   assert.equal(rows['second-site']!.state, 'locked');
   assert.equal(rows['second-site']!.reason, 'Opens at network level 2.');
   // a save from before goals: the carried goals are done, the rest get their states too
@@ -296,6 +353,6 @@ test('goal states are worked out from the save, not kept in it', () => {
   const r = byId(v.rows);
   assert.equal(r['by-demand']!.state, 'done');
   assert.ok(r['by-demand']!.carried, 'met before: counts as done without a reward');
-  assert.equal(r['ship-10']!.state, 'active');
+  assert.equal(r['ship-2000']!.state, 'active');
   assert.ok(v.rows.every((x) => ['done', 'active', 'available', 'locked'].includes(x.state)));
 });

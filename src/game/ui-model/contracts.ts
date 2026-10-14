@@ -5,8 +5,8 @@
 import type { Contract, ContractOffer, ContractTerms, GameState, TruckKind } from '../../types/game';
 import { product } from '../../data/products';
 import { OFFERS, SLA, STANDARD, payForReputation, tierDef } from '../config/contracts';
-import { cancelFee, dailyValue, meanPallets, missingFor, onTimeShare, workload, type Workload } from '../systems/contractSystem';
-import { fmtDuration, fmtMoney, gameMinutes } from '../../utils/format';
+import { cancelFee, dailyValue, inStarterGrace, judgedFrom, meanPallets, missingFor, onTimeShare, workload, type Workload } from '../systems/contractSystem';
+import { clockString, fmtDuration, fmtMoney, gameMinutes } from '../../utils/format';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { Tone } from './describe';
 
@@ -59,7 +59,8 @@ function termsLines(t: ContractTerms): { pallets: string; trucks: string; window
     windows: `unload within ${fmtDuration(t.unloadWindow)} · orders leave within ${fmtDuration(t.loadWindow)} · both +${STANDARD.perPallet} min a pallet over ${STANDARD.basePallets}${t.expressShare >= 0.05 ? ` · ${Math.round(t.expressShare * 100)}% express` : ''}`,
     pay: `$${t.rateIn} in · $${t.rateOut} out per pallet`,
     daily: fmtMoney(dailyValue(t)),
-    sla: `${Math.round(t.sla * 100)}% on time`,
+    // the share and the count it asks for over the shipments judged (8 of the last 10)
+    sla: `${Math.round(t.sla * 100)}% on time (${Math.round(t.sla * SLA.window)} of the last ${SLA.window})`,
   };
 }
 
@@ -105,8 +106,10 @@ export interface ContractCard {
   recentShare: number;
   /** The service level is below target: a warning is open. */
   warned: boolean;
-  /** "On target", "Slipping" or "Unhappy". */
+  /** "On target", "Slipping", "Unhappy", "Settling in" (an opening client's first hours) or "New". */
   status: string;
+  /** Clock time an opening client starts judging the service, while it has not yet (null otherwise). */
+  judgedFrom: string | null;
   /** Shipments the client still allows to put it right (when warned). */
   graceLeft: number;
   tone: Tone;
@@ -189,8 +192,9 @@ export function contractCard(s: GameState, c: Contract): ContractCard {
   const recentOnTime = c.record.filter(Boolean).length;
   const judged = c.record.length;
   const warned = c.warnedAt >= 0;
+  const settling = inStarterGrace(s, c);
   const tone: Tone = warned ? 'bad' : judged >= 4 && share < c.terms.sla ? 'warn' : 'good';
-  const status = warned ? 'Unhappy' : tone === 'warn' ? 'Slipping' : judged ? 'On target' : 'New';
+  const status = warned ? 'Unhappy' : tone === 'warn' ? 'Slipping' : judged ? 'On target' : settling ? 'Settling in' : 'New';
   return {
     id: c.id,
     client: c.client,
@@ -206,6 +210,7 @@ export function contractCard(s: GameState, c: Contract): ContractCard {
     recentShare: Math.round(share * 100),
     warned,
     status,
+    judgedFrom: settling ? clockString(judgedFrom(c)) : null,
     graceLeft: warned ? Math.max(0, SLA.grace - c.sinceWarning) : 0,
     tone,
     shipments: c.shipments,

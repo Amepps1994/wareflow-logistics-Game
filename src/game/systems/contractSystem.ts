@@ -331,6 +331,16 @@ export function onTimeShare(c: Contract): number {
   return c.record.length ? c.record.filter(Boolean).length / c.record.length : 1;
 }
 
+/** Sim time an opening client starts judging the service (SLA.starterGrace after it was signed). */
+export function judgedFrom(c: Contract): number {
+  return c.signedAt + minutes(SLA.starterGrace);
+}
+
+/** An opening client still in its first hours, when no outcome counts towards its service level. */
+export function inStarterGrace(s: GameState, c: Contract): boolean {
+  return c.starter && s.time < judgedFrom(c);
+}
+
 /** A shipment of a contract finished: judge the client's service level. */
 export function recordContractOutcome(ctx: SimContext, sh: Shipment, onTime: boolean): void {
   const { s } = ctx;
@@ -342,6 +352,8 @@ export function recordContractOutcome(ctx: SimContext, sh: Shipment, onTime: boo
   c.revenue += sh.revenueEarned;
   c.penalties += sh.penaltyCharged;
   if (c.status !== 'active') return;
+  // an opening client gives the site time to settle in: nothing before then is judged
+  if (inStarterGrace(s, c)) return;
   c.record.push(onTime);
   if (c.record.length > SLA.window) c.record.shift();
   if (c.record.length < SLA.minShipments) return;

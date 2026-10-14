@@ -7,12 +7,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
-import type { ContractOffer, Shipment } from '../src/types/game';
-import { COVER_HOURS, COVER_SKIP, RENEWAL, SLA, STANDARD, tierDef } from '../src/game/config/contracts';
+import type { Contract, ContractOffer, Shipment } from '../src/types/game';
+import { COVER_HOURS, COVER_SKIP, RENEWAL, SLA, STANDARD, TIERS, tierDef } from '../src/game/config/contracts';
 import { contractBooking, loadAllowance, scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
 import { CREDIT_LIMIT, DAY_SIM_SECONDS, SAVE, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { gameMinutes } from '../src/utils/format';
-import { cancelFee, makeOffer, onTimeShare, recordContractOutcome, workload } from '../src/game/systems/contractSystem';
+import { cancelFee, makeOffer, onTimeShare, recordContractOutcome, signStarters, workload } from '../src/game/systems/contractSystem';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
 import { contractsView, remaining } from '../src/game/ui-model/contracts';
 import { bottlenecks } from '../src/game/ui-model/views';
@@ -21,6 +21,12 @@ const min = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
 
 /** A finished shipment of contract `id` (only what the service judgement reads). */
 const outcome = (id: string) => ({ contractId: id, revenueEarned: 100, penaltyCharged: 0 }) as Shipment;
+
+/** An opening client past its first hours, so every outcome counts towards its service level. */
+const judging = (c: Contract) => {
+  c.signedAt -= min(SLA.starterGrace);
+  return c;
+};
 
 test('a new game starts with Southfield’s two clients, their products and the opening trucks billed to them', () => {
   const h = harness();
@@ -90,7 +96,7 @@ test('an offer nobody takes expires', () => {
 test('poor service brings a warning, then the client walks away', () => {
   const h = harness();
   quiet(h.s);
-  const c = Object.values(h.s.contracts.active)[0]!;
+  const c = judging(Object.values(h.s.contracts.active)[0]!);
   const rep = h.s.reputation;
   for (let i = 0; i < SLA.minShipments; i++) recordContractOutcome(h.ctx(), outcome(c.id), false);
   assert.ok(c.warnedAt >= 0, 'warned');
@@ -106,7 +112,7 @@ test('poor service brings a warning, then the client walks away', () => {
 test('good service after a warning clears it', () => {
   const h = harness();
   quiet(h.s);
-  const c = Object.values(h.s.contracts.active)[0]!;
+  const c = judging(Object.values(h.s.contracts.active)[0]!);
   // five on time, then three late: below the target once judged
   for (const ok of [true, true, true, true, true, false, false, false]) recordContractOutcome(h.ctx(), outcome(c.id), ok);
   assert.ok(c.warnedAt >= 0, 'warned');
@@ -115,6 +121,68 @@ test('good service after a warning clears it', () => {
   assert.equal(c.warnedAt, -1);
   assert.equal(c.status, 'active');
   assert.ok(onTimeShare(c) >= c.terms.sla);
+});
+
+test('an opening client judges nothing in its first twelve hours; a client you sign judges from the first shipment', () => {
+  const h = harness();
+  quiet(h.s);
+  const c = Object.values(h.s.contracts.active)[0]!;
+  assert.ok(c.starter);
+  assert.ok(h.cmd.debug.contractOffer().ok);
+  const offer = h.s.contracts.offers.at(-1)!;
+  assert.ok(h.cmd.acceptOffer(offer.id).ok);
+  const signed = Object.values(h.s.contracts.active).find((k) => k.client === offer.client)!;
+  // a bad first half-day: every shipment late
+  for (let i = 0; i < SLA.minShipments + SLA.grace; i++) recordContractOutcome(h.ctx(), outcome(c.id), false);
+  assert.equal(c.status, 'active');
+  assert.equal(c.warnedAt, -1, 'the opening client is not warned in its first hours');
+  assert.deepEqual(c.record, [], 'nothing judged yet');
+  assert.equal(c.shipments, SLA.minShipments + SLA.grace, 'the shipments still count in its totals');
+  for (let i = 0; i < SLA.minShipments; i++) recordContractOutcome(h.ctx(), outcome(signed.id), false);
+  assert.ok(signed.warnedAt >= 0, 'the client signed at the same moment is');
+  let card = contractsView(h.s).active.find((k) => k.id === c.id)!;
+  assert.equal(card.status, 'Settling in');
+  assert.equal(card.judgedFrom, '20:00', 'judged from twelve hours after the 08:00 start');
+  // from then on every outcome counts
+  h.s.time = c.signedAt + min(SLA.starterGrace);
+  for (let i = 0; i < SLA.minShipments; i++) recordContractOutcome(h.ctx(), outcome(c.id), false);
+  assert.ok(c.warnedAt >= 0, 'warned once its opening hours are over');
+  card = contractsView(h.s).active.find((k) => k.id === c.id)!;
+  assert.equal(card.judgedFrom, null);
+  assert.equal(card.status, 'Unhappy');
+});
+
+test('a newly opened site’s clients get the same opening hours', () => {
+  const h = harness();
+  quiet(h.s);
+  h.s.time += DAY_SIM_SECONDS;
+  for (const c of signStarters(h.s, 'regional')) {
+    for (let i = 0; i < SLA.minShipments; i++) recordContractOutcome(h.ctx(), outcome(c.id), false);
+    assert.equal(c.warnedAt, -1, c.client);
+  }
+});
+
+test('every tier asks for a whole number of its last shipments, and an offer says how many', () => {
+  for (const t of TIERS) {
+    const count = t.sla * SLA.window;
+    assert.ok(Math.abs(count - Math.round(count)) < 1e-9, `tier ${t.tier}: ${t.sla} of ${SLA.window} is not a whole number of shipments`);
+  }
+  const h = harness();
+  quiet(h.s);
+  h.s.progress.level = 4;
+  const offer = makeOffer(h.s)!;
+  h.s.contracts.offers.push(offer);
+  const card = contractsView(h.s).offers.find((o) => o.id === offer.id)!;
+  const want = Math.round(offer.terms.sla * SLA.window);
+  assert.equal(card.sla, `${Math.round(offer.terms.sla * 100)}% on time (${want} of the last ${SLA.window})`);
+  // what the share says is what is judged: at the top tier, 8 of 10 on time keeps the client, 7 of 10 does not
+  const c = judging(Object.values(h.s.contracts.active)[0]!);
+  c.terms = { ...c.terms, sla: tierDef(4).sla };
+  assert.equal(Math.round(c.terms.sla * SLA.window), 8);
+  for (const ok of [true, true, false, true, true, true, false, true, true, true]) recordContractOutcome(h.ctx(), outcome(c.id), ok);
+  assert.equal(c.warnedAt, -1, '8 of the last 10 on time is what a tier-4 client agreed');
+  recordContractOutcome(h.ctx(), outcome(c.id), false);
+  assert.ok(c.warnedAt >= 0, '7 of the last 10 is not');
 });
 
 test('a happy client offers to renew near the end of the term; renewing extends it on better terms', () => {
@@ -239,6 +307,24 @@ test('a version 5 save gets its site’s opening clients; contracts and offers s
   h.cmd.debug.contractOffer();
   const again = restoreSave(JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))))!;
   assert.deepEqual(again.state.contracts, h.s.contracts);
+});
+
+test('a contract saved asking for a share between whole shipments asks for the count its share shows', () => {
+  const h = harness();
+  quiet(h.s);
+  assert.ok(h.cmd.debug.contractOffer().ok);
+  const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS)));
+  // from before the tiers changed: 82% and 85% over the last 10 asked for 9 of 10
+  const [a, b] = Object.values<Contract>(file.state.contracts.active);
+  a!.terms.sla = 0.82;
+  b!.terms.sla = 0.85;
+  file.state.contracts.offers[0].terms.sla = 0.82;
+  const res = restoreSave(file)!;
+  for (const c of Object.values(res.state.contracts.active)) assert.equal(c.terms.sla, 0.8, c.client);
+  assert.equal(res.state.contracts.offers[0]!.terms.sla, 0.8);
+  // a whole count is kept as it was
+  const again = restoreSave(JSON.parse(JSON.stringify(makeSaveFile(res.state, DEFAULT_SETTINGS))))!;
+  assert.deepEqual(again.state.contracts, res.state.contracts);
 });
 
 test('the Contracts tab shows what an offer adds to the workload; unhappy clients and offers need attention', () => {
