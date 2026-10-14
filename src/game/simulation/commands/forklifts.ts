@@ -64,7 +64,9 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     }
     if (p.taskId) {
       const existing = s.tasks[p.taskId];
-      if (existing?.status === 'active') return fail(`${existing.forkliftId} is already moving ${p.id}.`);
+      if (existing?.status === 'active') return fail(existing.type === 'recount' ? `${existing.forkliftId} is counting ${p.id}.` : `${existing.forkliftId} is already moving ${p.id}.`);
+      // a recount booked and paid for is done as it is lifted, as for a pallet already on the move
+      if (existing?.type === 'recount') p.recordedUnits = p.units;
       if (existing) cancelTask(s, existing);
     }
     if (!interrupt(c, f)) return fail(`${f.id} is carrying a pallet; drop it first.`);

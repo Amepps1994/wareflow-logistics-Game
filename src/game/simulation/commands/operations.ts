@@ -8,7 +8,7 @@ import { HEADINGS, INTERIOR, type SiteLayout } from '../../layout/siteLayout';
 import { clearSpot } from '../../systems/taskSystem';
 import { createForklift } from '../../entities/factories';
 import { product } from '../../../data/products';
-import { creditLeft, dockRepairing, inboundFor, notify, spend } from '../helpers';
+import { creditLeft, dockRepairing, inboundFor, isDockedStatus, notify, spend } from '../helpers';
 import { creditBlocker } from '../../ui-model/blockers';
 import { gameMinutes } from '../../../utils/format';
 import { syncLayoutState } from '../createInitialState';
@@ -223,14 +223,19 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
   // Damaged and miscounted pallets (also once their decision card has gone)
   // -------------------------------------------------------------------------
 
-  /** Repack a damaged pallet where it stands: in the racks, or picked for an order and waiting in a staging lane. */
+  /**
+   * Repack a damaged pallet where it stands: in the racks, picked for an order and waiting in a staging lane, on
+   * a forklift's forks, or aboard a truck still at its dock (the claim booked at loading is withdrawn).
+   */
   function repackPallet(palletId: string): CommandResult {
     const s = S();
     const p = s.pallets[palletId];
     if (!p) return fail('That pallet has left the site.');
     if (!p.damaged) return fail(`${p.id} is not damaged.`);
-    if (p.loc.kind === 'forklift') return fail(`${p.id} can be repacked once ${p.loc.forkliftId} sets it down.`);
-    if (p.loc.kind !== 'slot') return fail(`${p.id} is already aboard ${p.loc.truckId}.`);
+    if (p.loc.kind === 'truck') {
+      const t = s.trucks[p.loc.truckId];
+      if (!t || !isDockedStatus(t)) return fail(`${p.id} is aboard ${p.loc.truckId}, which has left its dock.`);
+    }
     const why = creditBlocker(creditLeft(s), ECONOMY.repackCost);
     if (why) return fail(why);
     // a card still open about it is answered, so the repack is paid once
@@ -240,7 +245,10 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     return ok(`${p.id} repacked: good as new.`);
   }
 
-  /** Send a forklift to count a racked pallet whose records disagree with what is on it. */
+  /**
+   * Recount a pallet whose records disagree with what is on it, as its card does: standing in the racks a
+   * forklift is sent to count it; picked for an order or on the move, its records are fixed at once.
+   */
   function recountPallet(palletId: string): CommandResult {
     const s = S();
     const c = ctx();
@@ -249,14 +257,13 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     if (p.recordedUnits === p.units) return fail(`${p.id} matches its records.`);
     const task = p.taskId ? s.tasks[p.taskId] : undefined;
     if (task?.type === 'recount') return fail(`A recount of ${p.id} is already booked.`);
-    if (p.loc.kind !== 'slot' || c.L.slots[p.loc.slotId]?.kind !== 'rack') return fail(`${p.id} can be recounted while it stands in the racks.`);
-    if (task) return fail(`${p.id} is busy with another job.`);
+    if (p.loc.kind === 'truck') return fail(`${p.id} is already aboard ${p.loc.truckId}.`);
     const why = creditBlocker(creditLeft(s), ECONOMY.recountCost);
     if (why) return fail(why);
     const ev = openPalletEvent(s, 'inventoryMismatch', p.id);
     if (ev) resolveEventImpl(c, ev.id, 'recount');
     else recountPalletImpl(c, p);
-    return ok(`Recount booked: a forklift will count ${p.id}.`);
+    return ok(p.recordedUnits === p.units ? `${p.id} recounted: its records are fixed.` : `Recount booked: a forklift will count ${p.id}.`);
   }
 
   // -------------------------------------------------------------------------

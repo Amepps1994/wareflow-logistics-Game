@@ -560,6 +560,8 @@ export interface Economy {
   feesToday: number;
   /** One-off fees, repairs and training since the site opened (already part of `costsTotal`). */
   feesTotal: number;
+  /** Staff wages booked today (already part of `costsToday`; the staff's own `wagesToday` also counts what is not booked yet). */
+  wagesPaidToday: number;
   /** Accumulated fractional operating cost not yet booked. */
   costAccumulator: number;
   ledger: LedgerEntry[];

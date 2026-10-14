@@ -917,6 +917,7 @@ function payWages(ctx: SimContext): void {
     e.cash -= due;
     e.costsToday += due;
     e.costsTotal += due;
+    e.wagesPaidToday += due;
     const last = e.ledger[e.ledger.length - 1];
     if (last && last.kind === 'cost' && last.label === 'Wages' && s.time - last.t < 60) {
       last.amount -= due;

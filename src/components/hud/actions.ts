@@ -348,12 +348,15 @@ export function forkliftsForPallet(s: GameState, L: SiteLayout, p: Pallet): { f:
 export function palletPickActions(s: GameState, p: Pallet): Action[] {
   const L = getLayout(s);
   if (p.loc.kind === 'forklift') return [];
+  // a recount already paid for is not lost: the pick-up puts the records right (once a forklift is counting it, it is left to finish)
+  const task = p.taskId ? s.tasks[p.taskId] : undefined;
+  const recount = task?.type === 'recount' && task.status !== 'active';
   return forkliftsForPallet(s, L, p)
     .slice(0, 3)
     .map(({ f, dist, note }) => ({
       id: `pick:${f.id}`,
       label: `Pick up with ${f.id}`,
-      hint: note === 'no operator' ? 'No operator aboard' : `${note} · ${Math.round(dist)} m away`,
+      hint: note === 'no operator' ? 'No operator aboard' : `${note} · ${Math.round(dist)} m away${recount ? ' · does the booked recount' : ''}`,
       icon: 'pickup' as const,
       disabled: note === 'no operator',
       run: () => {
@@ -366,34 +369,37 @@ export function palletPickActions(s: GameState, p: Pallet): Action[] {
 
 /**
  * Repack a damaged pallet, recount one whose records disagree: the same orders as its decision card, still there
- * once the card has gone. Past the credit line, or while the pallet is busy, the button says why instead.
+ * once the card has gone. Past the credit line, or once a recount is booked, the button says why instead.
  */
 export function palletFixActions(s: GameState, p: Pallet): Action[] {
   const out: Action[] = [];
-  if (p.damaged && p.loc.kind !== 'truck') {
-    const carried = p.loc.kind === 'forklift' ? p.loc.forkliftId : null;
-    const broke = carried ? null : creditBlocker(creditLeft(s), ECONOMY.repackCost);
+  // on the forks too, and aboard a truck still at its dock (the claim booked at loading is withdrawn)
+  const truck = p.loc.kind === 'truck' ? s.trucks[p.loc.truckId] : undefined;
+  if (p.damaged && (p.loc.kind !== 'truck' || (truck && isDockedStatus(truck)))) {
+    const broke = creditBlocker(creditLeft(s), ECONOMY.repackCost);
     out.push({
       id: 'repack',
       label: `Repack · ${fmtMoney(ECONOMY.repackCost)}`,
-      hint: carried ? `Once ${carried} sets it down` : broke ?? 'Good as new: no claim when it ships',
+      hint: broke ?? 'Good as new: no claim when it ships',
       icon: 'repack',
       primary: true,
-      disabled: !!carried || !!broke,
+      disabled: !!broke,
       run: () => runCommand('repackPallet', p.id),
     });
   }
-  const racked = p.loc.kind === 'slot' && getLayout(s).slots[p.loc.slotId]?.kind === 'rack';
-  if (p.recordedUnits !== p.units && racked) {
+  if (p.recordedUnits !== p.units && p.loc.kind !== 'truck') {
     const task = p.taskId ? s.tasks[p.taskId] : undefined;
-    const broke = task ? null : creditBlocker(creditLeft(s), ECONOMY.recountCost);
+    const booked = task?.type === 'recount';
+    const broke = booked ? null : creditBlocker(creditLeft(s), ECONOMY.recountCost);
+    // standing in the racks a forklift counts it; picked for an order or on the move, the records are fixed at once
+    const scan = !task && p.loc.kind === 'slot' && getLayout(s).slots[p.loc.slotId]?.kind === 'rack';
     out.push({
       id: 'recount',
       label: `Recount · ${fmtMoney(ECONOMY.recountCost)}`,
-      hint: task?.type === 'recount' ? 'Booked: a forklift will count it' : task ? 'Busy with another job' : broke ?? 'A forklift checks the slot and fixes the records',
+      hint: booked ? 'Booked: a forklift will count it' : broke ?? (scan ? 'A forklift checks the slot and fixes the records' : 'The records are fixed at once'),
       icon: 'recount',
       primary: true,
-      disabled: !!task || !!broke,
+      disabled: booked || !!broke,
       run: () => runCommand('recountPallet', p.id),
     });
   }

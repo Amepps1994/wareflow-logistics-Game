@@ -73,6 +73,23 @@ test('a broken forklift’s pin floats above the roof while the interior is hidd
   assert.ok(pin(true).y < BUILDING.height, 'cutaway: the pin sits over the forklift on the floor');
 });
 
+test('a miscounted pallet gets an amber pin in the cutaway, as a damaged one gets a red one', () => {
+  const h = harness();
+  quiet(h.s);
+  const p = Object.values(h.s.pallets).find((x) => x.loc.kind === 'slot' && h.L().slots[x.loc.slotId]?.kind === 'rack')!;
+  const pinned = (interior: boolean, color: string) => alertPins(h.s, h.L(), interior, 1).filter((x) => x.color === color).length;
+  const amber = pinned(true, 'amber');
+  const roofOn = pinned(false, 'amber');
+  p.recordedUnits = p.units + 6;
+  assert.equal(pinned(true, 'amber'), amber + 1, 'found in the racks once its card has gone');
+  assert.equal(pinned(false, 'amber'), roofOn, 'not through the roof');
+  p.damaged = true;
+  assert.equal(pinned(true, 'amber'), amber, 'damaged and miscounted: one red pin');
+  p.damaged = false;
+  p.recordedUnits = p.units;
+  assert.equal(pinned(true, 'amber'), amber, 'counted: the pin goes');
+});
+
 test('labels follow the Labels setting, with the selection always first', () => {
   const h = harness();
   quiet(h.s);

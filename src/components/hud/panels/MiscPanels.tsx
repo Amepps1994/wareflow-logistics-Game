@@ -72,8 +72,9 @@ export function PalletPanel({ id }: { id: string }) {
       damaged: p.damaged,
     };
   });
-  // repack or recount: still on offer once the decision card has gone
-  const fixes = useSim((st) => (st.pallets[id] ? palletFixActions(st, st.pallets[id]).length : 0));
+  // repack or recount: still on offer once the decision card has gone; a greyed one says why in words, not only on hover
+  const fixes = useSim((st) => (st.pallets[id] ? palletFixActions(st, st.pallets[id]).map((a) => (a.disabled ? (a.hint ?? '') : '')) : []), rowsEqual);
+  const why = [...new Set(fixes.filter(Boolean))];
   if (!v) return <Gone what="This pallet has left the site." />;
   const ref = { kind: 'pallet' as const, id };
   return (
@@ -98,9 +99,14 @@ export function PalletPanel({ id }: { id: string }) {
           </span>
         </span>
       </div>
-      {fixes ? (
+      {fixes.length ? (
         <Section title="Put it right">
           <ActionButtons build={(st) => (st.pallets[id] ? palletFixActions(st, st.pallets[id]) : [])} columns={1} />
+          {why.map((w) => (
+            <p key={w} className={s.hint}>
+              {w}
+            </p>
+          ))}
         </Section>
       ) : null}
       <Section title="Details">

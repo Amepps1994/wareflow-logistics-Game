@@ -93,6 +93,7 @@ export function economySystem(ctx: SimContext): void {
     e.costsToday = 0;
     e.penaltiesToday = 0;
     e.feesToday = 0;
+    e.wagesPaidToday = 0;
     const m = s.metrics;
     m.completedToday = 0;
     m.lateToday = 0;

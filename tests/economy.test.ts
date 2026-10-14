@@ -117,6 +117,27 @@ test('training, repairs and fees are costs of the day, shown apart from the runn
   assert.ok(e.days.at(-1)!.costs >= before.costs + fees, 'the closed day counts them as costs');
 });
 
+test('Finances shows the wages booked so far, so the running costs never go down as the clock runs', () => {
+  const h = harness();
+  quiet(h.s);
+  const running = (v: PerfView) => v.costsToday - v.wagesToday - v.feesToday;
+  let last = running(perfView(h.s));
+  // two game hours, looked at every game minute: wages accrue every tick but are booked $25 at a time
+  for (let minute = 1; minute <= 120; minute++) {
+    h.run(SIM_SECONDS_PER_GAME_MINUTE);
+    const v = perfView(h.s);
+    assert.ok(running(v) >= last, `minute ${minute}: running costs went from $${last} to $${running(v)}`);
+    assert.equal(v.wagesToday, Math.round(h.s.staffing.wagesToday - h.s.staffing.wageAccumulator), 'the wages on the books');
+    last = running(v);
+  }
+  assert.ok(last > 0 && perfView(h.s).wagesToday > 0);
+  // midnight: the day's wages close with the day
+  h.s.time = DAY_SIM_SECONDS - 8 * 3600 / 10 - 2;
+  h.run(4);
+  assert.equal(h.s.day, 2);
+  assert.ok(h.s.economy.wagesPaidToday <= 25, 'at most the first payment of the new day');
+});
+
 test('running out of credit ends the game', () => {
   const h = harness();
   h.s.economy.cash = CREDIT_LIMIT - 1;

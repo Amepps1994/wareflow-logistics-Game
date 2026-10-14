@@ -470,6 +470,11 @@ function normalise(state: GameState): GameState {
   out.staffing = over(fresh.staffing, state.staffing);
   out.staffing.roster = over(fresh.staffing.roster, out.staffing.roster);
   out.staffing.roster.counts = over(fresh.staffing.roster.counts, out.staffing.roster.counts);
+  // from before booked wages were kept apart: today's wages less those not booked yet, within the day's other costs
+  if (!isRecord(state.economy) || typeof state.economy.wagesPaidToday !== 'number') {
+    const e = out.economy;
+    e.wagesPaidToday = Math.max(0, Math.min(Math.round(out.staffing.wagesToday - out.staffing.wageAccumulator), e.costsToday - e.feesToday));
+  }
   out.staff = entities(state.staff);
   // from before people let go stayed on the books: someone let go in that save gets the same day of grace
   for (const m of Object.values(out.staff)) m.dismissedAt ??= m.dismissed ? out.time : -1;

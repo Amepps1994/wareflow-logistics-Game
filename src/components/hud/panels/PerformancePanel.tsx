@@ -108,7 +108,8 @@ export function PerformancePanel() {
               <tr>
                 <th>Day</th>
                 <th>Revenue</th>
-                <th>Costs</th>
+                {/* not the day report's Costs: penalties are in here too, so the row adds up to its net */}
+                <th title="Costs plus penalties, claims and detention">All costs</th>
                 <th>Net</th>
                 <th>Shipped</th>
                 <th>Late</th>

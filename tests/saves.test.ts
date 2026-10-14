@@ -79,6 +79,17 @@ test('a save from before fees were kept apart loads with none, and books the nex
   assert.equal(sim.state.economy.feesTotal, sim.state.economy.feesToday);
 });
 
+test('a save from before booked wages were kept apart loads with the wages booked so far that day', () => {
+  const h = harness();
+  h.run(600);
+  const paid = h.s.economy.wagesPaidToday;
+  assert.ok(paid > 0, 'the set-up: wages on the books');
+  const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))) as Record<string, any>;
+  delete file.state.economy.wagesPaidToday;
+  const res = restoreSave(file)!;
+  assert.equal(res.state.economy.wagesPaidToday, paid, 'not $0 until midnight');
+});
+
 test('a decision saved before its paid option carried a price gets it back from the label', () => {
   const h = harness();
   const ev = triggerEvent(h.ctx(), 'dockFault')!;

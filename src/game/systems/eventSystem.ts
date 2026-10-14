@@ -400,9 +400,13 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
     default:
       break;
   }
-  if (timedOut) {
+  // a pallet left as it was keeps a link in the bell, so its Repack or Recount can be found later (not one already aboard its truck)
+  const left = d.palletId ? s.pallets[d.palletId] : undefined;
+  const leftAsIs = !!left && left.loc.kind !== 'truck' && ((ev.kind === 'damagedPallet' && optionId === 'ship') || (ev.kind === 'inventoryMismatch' && optionId === 'ignore'));
+  if (timedOut || leftAsIs) {
     const chosen = ev.options.find((o) => o.id === optionId);
-    notify(ctx, 'info', `${ev.title}: ${chosen?.label ?? optionId}`, 'No decision was made in time; the default was applied.', ev.entity, false);
+    const body = timedOut ? 'No decision was made in time; the default was applied.' : `Left as it was: open the pallet to ${ev.kind === 'damagedPallet' ? 'repack' : 'recount'} it later.`;
+    notify(ctx, 'info', `${ev.title}: ${chosen?.label ?? optionId}`, body, ev.entity, false);
   }
   return true;
 }
@@ -417,18 +421,21 @@ export function repackPallet(ctx: SimContext, p: Pallet): void {
   const { s } = ctx;
   spend(ctx, ECONOMY.repackCost, `Repack ${p.id}`, 'fee');
   p.damaged = false;
-  // already aboard a truck (a decision held at a background site): the claim booked at loading is withdrawn
+  // already aboard a truck (repacked at the dock, or a decision held at a background site): the claim booked at loading is withdrawn
   if (p.loc.kind === 'truck') {
     const sh = s.shipments[s.trucks[p.loc.truckId]?.shipmentId ?? ''];
     if (sh && sh.damagedShipped > 0) sh.damagedShipped--;
   }
 }
 
-/** Recount a pallet: paid, and a forklift scans it where it stands (one already on the move has its records corrected at once). */
+/**
+ * Recount a pallet: paid, and a forklift scans it where it stands in the racks (one picked for an order or on
+ * the move has its records corrected at once, so its loading never waits for a count).
+ */
 export function recountPallet(ctx: SimContext, p: Pallet): void {
   const { s } = ctx;
   spend(ctx, ECONOMY.recountCost, `Recount ${p.id}`, 'fee');
-  if (p.loc.kind === 'slot' && !p.taskId) {
+  if (p.loc.kind === 'slot' && ctx.L.slots[p.loc.slotId]?.kind === 'rack' && !p.taskId) {
     createTask(s, 'recount', { kind: 'slot', slotId: p.loc.slotId }, { kind: 'slot', slotId: p.loc.slotId }, { palletId: p.id, priority: 66 });
   } else p.recordedUnits = p.units;
 }

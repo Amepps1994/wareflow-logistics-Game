@@ -267,6 +267,42 @@ test('a damaged or miscounted pallet offers Repack and Recount at their prices, 
   assert.equal(recount!.hint, 'Booked: a forklift will count it');
 });
 
+test('Repack and Recount stay on offer while the pallet is on the move, but not once its truck has left', () => {
+  const h = harness();
+  quiet(h.s);
+  const ev = triggerEvent(h.ctx(), 'damagedPallet')!;
+  h.cmd.resolveEvent(ev.id, 'ship');
+  const p = h.s.pallets[ev.data.palletId!]!;
+  const racked = p.loc;
+  if (racked.kind !== 'slot') throw new Error('the set-up: a racked pallet');
+  p.recordedUnits = p.units + 4;
+  const offered = () => palletFixActions(h.s, p).map((a) => `${a.id}${a.disabled ? ' (off)' : ''}: ${a.hint}`);
+  assert.deepEqual(offered(), ['repack: Good as new: no claim when it ships', 'recount: A forklift checks the slot and fixes the records']);
+  // picked for an order, or up on the forks: nothing to wait for
+  const job = createTask(h.s, 'pick', { kind: 'slot', slotId: racked.slotId }, { kind: 'storage' }, { palletId: p.id });
+  assert.deepEqual(offered(), ['repack: Good as new: no claim when it ships', 'recount: The records are fixed at once']);
+  delete h.s.tasks[job.id];
+  p.taskId = null;
+  p.loc = { kind: 'forklift', forkliftId: 'FL-01' };
+  assert.deepEqual(offered(), ['repack: Good as new: no claim when it ships', 'recount: The records are fixed at once']);
+  // aboard a truck: repacked while it is at its dock, never recounted
+  const docked = Object.values(h.s.trucks).find(isDockedStatus)!;
+  p.loc = { kind: 'truck', truckId: docked.id };
+  assert.deepEqual(offered(), ['repack: Good as new: no claim when it ships']);
+  const gone = Object.values(h.s.trucks).find((t) => !isDockedStatus(t))!;
+  p.loc = { kind: 'truck', truckId: gone.id };
+  assert.deepEqual(offered(), []);
+  // back in the racks with a recount booked: the greyed button says so, and a pick-up says it does that recount
+  p.loc = racked;
+  p.damaged = false;
+  assert.ok(h.cmd.recountPallet(p.id).ok);
+  assert.deepEqual(offered(), ['recount (off): Booked: a forklift will count it']);
+  assert.match(palletPickActions(h.s, p)[0]!.hint!, /does the booked recount$/);
+  // once a forklift is counting it the pick-up is refused, so it promises no recount
+  h.s.tasks[p.taskId!]!.status = 'active';
+  assert.doesNotMatch(palletPickActions(h.s, p)[0]!.hint!, /recount/);
+});
+
 test('picking a truck from a list or a link opens a collapsed operations panel at its details', () => {
   const u = useUiStore.getState();
   u.setRightCollapsed(true);

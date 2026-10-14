@@ -502,7 +502,7 @@ export interface PerfView {
   late: number;
   revenueToday: number;
   costsToday: number;
-  /** Staff wages paid today (part of costsToday). */
+  /** Staff wages booked today (part of costsToday). */
   wagesToday: number;
   /** One-off fees, repairs and training paid today (part of costsToday): the rest is running costs. */
   feesToday: number;
@@ -526,8 +526,8 @@ export function perfView(s: GameState): PerfView {
     late: s.metrics.lateToday,
     revenueToday: Math.round(s.economy.revenueToday),
     costsToday: Math.round(s.economy.costsToday),
-    // wages accrue before they are booked: never more than the costs that are not fees, so running costs never read below zero
-    wagesToday: Math.round(Math.min(s.staffing?.wagesToday ?? 0, s.economy.costsToday - s.economy.feesToday)),
+    // the wages on the books, not those still accruing, so the running costs left over never go down as the clock runs
+    wagesToday: Math.round(s.economy.wagesPaidToday),
     feesToday: Math.round(s.economy.feesToday),
     penaltiesToday: Math.round(s.economy.penaltiesToday),
     throughput: throughputPerHour(s),
