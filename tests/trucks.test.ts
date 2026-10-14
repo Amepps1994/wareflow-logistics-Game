@@ -1,9 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet, type Harness } from './harness';
-import { ECONOMY, REPUTATION, TICK, TRUCK } from '../src/game/config/balance';
+import { ECONOMY, EXIT_ALLOWANCE, REPUTATION, TICK, TRUCK } from '../src/game/config/balance';
 import { scheduleOutbound } from '../src/game/systems/scheduleSystem';
 import { truckAtRest } from '../src/game/systems/truckSystem';
+import { leaveBy } from '../src/game/simulation/helpers';
+import { trackingView } from '../src/game/ui-model/views';
+import { clockString } from '../src/utils/format';
 import type { Truck } from '../src/types/game';
 
 test('an arriving truck drives to the gate and checks in', () => {
@@ -270,7 +273,7 @@ test('a short outbound truck under the player’s orders is told once that it ha
   assert.ok(h.cmd.assignDock(t().id, 'D3').ok);
   assert.ok(h.run(200, () => truckAtRest(t()) === 'dock'), 'docked by hand');
   const title = `${t().id} has missed its departure`;
-  sh.deadline = h.s.time + sh.transitTime - 1;
+  sh.deadline = h.s.time + sh.transitTime + EXIT_ALLOWANCE - 1; // its leave-by time has just passed
   h.run(30);
   assert.equal(h.s.notifications.filter((n) => n.title === title).length, 1, 'one warning');
   assert.deepEqual(h.s.notifications.find((n) => n.title === title)!.entity, { kind: 'truck', id: t().id }, 'linked to the truck');
@@ -281,4 +284,28 @@ test('a short outbound truck under the player’s orders is told once that it ha
   t().manual = false;
   assert.ok(h.run(30, () => truckAtRest(t()) !== 'dock'), 'the autopilot dispatched it');
   assert.ok(h.s.notifications.some((n) => n.title === `${t().id} left part-loaded`));
+});
+
+test('the autopilot sends a short outbound truck off part-loaded at its leave-by time, so it still reaches the customer on time', () => {
+  const h = harness();
+  quiet(h.s);
+  h.cmd.holdTruck('TRK-2481', true); // the inbound delivery stays out of the way
+  const id = scheduleOutbound(h.ctx(), { sku: 'PLC-40', pallets: 8, etaMinutes: 1 })!;
+  const sh = h.s.shipments[id]!;
+  assert.equal(sh.short, 2, 'six in stock, so the order is two short');
+  const t = () => h.s.trucks[sh.truckId!]!;
+  let delayed = false;
+  const watch = (until: () => boolean) => () => {
+    delayed ||= trackingView(h.s, sh).status === 'Delayed';
+    return until();
+  };
+  assert.ok(h.run(900, watch(() => t().status === 'leaving')), `the autopilot gave up on the missing pallets (${t().status}, ${sh.loaded}/${sh.totalPallets})`);
+  assert.equal(sh.loaded, 6, 'with what there is');
+  assert.ok(h.s.notifications.some((n) => n.title === `${t().id} left part-loaded`));
+  const after = h.s.time - leaveBy(sh);
+  assert.ok(after > 0 && after <= TICK + 1e-9, `pulled out as its leave-by time passed (${after.toFixed(3)} s after)`);
+  assert.ok(h.run(900, watch(() => sh.status === 'delivered')), `delivered (${sh.status})`);
+  assert.equal(sh.late, false, `delivered ${clockString(sh.steps.delivered!)}, due ${clockString(sh.deadline)}`);
+  assert.equal(sh.penaltyCharged, 0);
+  assert.equal(delayed, false, 'never shown as Delayed: it left in time');
 });

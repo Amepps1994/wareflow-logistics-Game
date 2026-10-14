@@ -17,7 +17,7 @@ import { TRUCK_SPECS, type TruckSpec } from '../config/vehicles';
 import { FLOOR_Y, type SiteLayout, type SlotDef, truckPalletPos, dockX } from '../layout/siteLayout';
 import { nextNotificationId } from '../entities/factories';
 import type { SimContext } from './context';
-import { CREDIT_LIMIT, DOCK_REPAIR, FORKLIFT } from '../config/balance';
+import { CREDIT_LIMIT, DOCK_REPAIR, EXIT_ALLOWANCE, FORKLIFT } from '../config/balance';
 
 export const specOf = (t: Truck): TruckSpec => TRUCK_SPECS[t.kind];
 
@@ -74,6 +74,15 @@ export function computeInventory(s: GameState, L: SiteLayout): Record<string, In
  */
 export function inboundFor(s: GameState, sku: string): Shipment | undefined {
   return Object.values(s.shipments).find((sh) => sh.type === 'inbound' && sh.status !== 'delivered' && sh.status !== 'cancelled' && sh.lines.some((l) => l.sku === sku));
+}
+
+/**
+ * When a shipment's work at this site must be done. An outbound deadline is delivery at the customer, so its
+ * truck must pull out of the dock the road trip and the drive out of the yard (EXIT_ALLOWANCE) sooner; an
+ * inbound deadline is already at this site.
+ */
+export function leaveBy(sh: Shipment): number {
+  return sh.type === 'outbound' ? sh.deadline - sh.transitTime - EXIT_ALLOWANCE : sh.deadline;
 }
 
 export function stockOnHand(s: GameState, L: SiteLayout): number {

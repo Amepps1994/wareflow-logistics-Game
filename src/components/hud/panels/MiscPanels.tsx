@@ -3,7 +3,7 @@ import { useUiStore } from '../../../stores/uiStore';
 import { getLayout } from '../../../game/layout/siteLayout';
 import { product, STORAGE_LABEL } from '../../../data/products';
 import { carrier } from '../../../data/carriers';
-import { TRUCK_STATUS_LABEL, shipmentStatusText, shipmentTone } from '../../../game/ui-model/describe';
+import { TRUCK_STATUS_LABEL, shipmentClock, shipmentStatusText, shipmentTone } from '../../../game/ui-model/describe';
 import { clockString, fmtDuration, fmtMoney, fmtWeight, gameMinutes } from '../../../utils/format';
 import { KV, Section, Chip, IconButton } from '../../ui/primitives';
 import { IconPackage, IconGrid2X2, IconSquareParking, IconBatteryCharging, IconDoorOpen, IconRoute, IconFocus, IconTriangleAlert } from '../../ui/icons';
@@ -320,7 +320,8 @@ export function ShipmentPanel({ id }: { id: string }) {
   const v = useSim((st) => {
     const sh = st.shipments[id];
     if (!sh) return null;
-    const left = Math.round(gameMinutes(sh.deadline - st.time));
+    // an outbound load at the site counts down to its leave-by time; the delivery deadline is the second line
+    const clock = shipmentClock(st, sh);
     return {
       here: siteDef(st.siteId).short,
       id: sh.id,
@@ -329,14 +330,16 @@ export function ShipmentPanel({ id }: { id: string }) {
       origin: sh.origin,
       destination: sh.destination,
       carrier: carrier(sh.carrierId).name,
-      status: shipmentStatusText(sh, st.time),
-      tone: shipmentTone(sh, st.time),
+      status: shipmentStatusText(sh, st),
+      tone: shipmentTone(sh, st),
       priority: sh.priority,
       truckId: sh.truckId && st.trucks[sh.truckId] ? sh.truckId : null,
       dock: sh.dockId ?? sh.plannedDock,
       eta: clockString(sh.eta),
-      deadline: clockString(sh.deadline),
-      left,
+      clockLabel: clock.label,
+      clockText: clock.text,
+      due: clock.due,
+      overdue: clock.late,
       done: sh.status === 'delivered' || sh.status === 'cancelled',
       total: sh.totalPallets,
       picked: sh.picked,
@@ -345,7 +348,6 @@ export function ShipmentPanel({ id }: { id: string }) {
       revenue: sh.revenue,
       earned: sh.revenueEarned,
       penalty: sh.penaltyCharged,
-      late: sh.late,
       collection: sh.collection,
     };
   });
@@ -376,10 +378,10 @@ export function ShipmentPanel({ id }: { id: string }) {
           <KV label="Truck">{v.truckId ? <EntityLink entity={{ kind: 'truck', id: v.truckId }}>{v.truckId}</EntityLink> : '—'}</KV>
           <KV label="Dock">{v.dock ? `Dock ${v.dock.slice(1)}` : 'Not assigned'}</KV>
           <KV label="ETA">{v.eta}</KV>
-          <KV label="Deadline" tone={!v.done && v.left < 0 ? 'bad' : undefined}>
-            {v.deadline}
-            {!v.done ? ` · ${v.left >= 0 ? `${fmtDuration(v.left)} left` : `${fmtDuration(-v.left)} late`}` : v.late ? ' · was late' : ''}
+          <KV label={v.clockLabel} tone={v.overdue ? 'bad' : undefined}>
+            {v.clockText}
           </KV>
+          {v.due ? <KV label="Due at customer">{v.due}</KV> : null}
         </div>
       </Section>
       <Section title="Products" aside={`${v.total} pallets`}>

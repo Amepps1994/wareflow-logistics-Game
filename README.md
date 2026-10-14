@@ -215,7 +215,11 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   lands in storage.
 - **Outbound orders** are picked from the racks to a dock's staging lane. Dock
   the truck there and forklifts load it. When it leaves, the order is in
-  transit and pays on delivery.
+  transit and pays on delivery. Its deadline is at the customer, so the truck
+  and shipment panels count down to when it must **leave by**: the drive there
+  and six minutes to get out of the yard come off the deadline. Past that
+  time the order shows Delayed, and the yard autopilot sends a truck still
+  waiting for stock off with what it has.
 - **Money**: revenue on delivery (bonuses for express and rush work, pro-rated
   for part-loads), wages for everyone on site, equipment and building costs,
   detention fees for trucks kept waiting, penalties for late orders and claims

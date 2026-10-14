@@ -40,6 +40,13 @@ export const TRUCK = {
   jamSendAway: 30,
 };
 
+/**
+ * Time an outbound truck allows from pulling out of its dock to checking out at the exit gate: about 4 game
+ * minutes from most doors, nearly 6 from the far end of a busy yard. An order's leave-by time is this much
+ * before its delivery deadline less the road trip.
+ */
+export const EXIT_ALLOWANCE = 6 * SIM_SECONDS_PER_GAME_MINUTE;
+
 export const FORKLIFT = {
   speed: 4.4,
   loadedSpeed: 3.9,

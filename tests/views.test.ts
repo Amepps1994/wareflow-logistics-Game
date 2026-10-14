@@ -2,17 +2,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { createPallet, createTask } from '../src/game/entities/factories';
-import { bottlenecks, inventoryRows, shipmentList, warehouseSummary } from '../src/game/ui-model/views';
+import { bottlenecks, inventoryRows, kpis, shipmentList, trackingView, warehouseSummary } from '../src/game/ui-model/views';
+import { shipmentClock } from '../src/game/ui-model/describe';
 import { buildContextMenu, dockActions, forkliftActions, forkliftsForPallet, palletFixActions, palletPickActions, selectAndFocus, truckActions } from '../src/components/hud/actions';
 import { useGameStore } from '../src/stores/gameStore';
 import { useUiStore } from '../src/stores/uiStore';
 import { crewed } from '../src/game/systems/staffSystem';
-import { isDockedStatus } from '../src/game/simulation/helpers';
-import { scheduleInbound } from '../src/game/systems/scheduleSystem';
+import { isDockedStatus, leaveBy } from '../src/game/simulation/helpers';
+import { scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
 import { truckAtRest } from '../src/game/systems/truckSystem';
-import { CREDIT_LIMIT, DOCK_REPAIR, ECONOMY, TICK } from '../src/game/config/balance';
+import { CREDIT_LIMIT, DOCK_REPAIR, ECONOMY, EXIT_ALLOWANCE, SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
 import { makeContext } from '../src/game/simulation/context';
 import { resolveEvent, triggerEvent } from '../src/game/systems/eventSystem';
+import { clockString, fmtDuration, gameMinutes } from '../src/utils/format';
 import { product } from '../src/data/products';
 
 test('the inventory list says "Arriving" when a delivery already covers the shortfall, and offers no reorder for a product nobody orders', () => {
@@ -272,4 +274,47 @@ test('picking a truck from a list or a link opens a collapsed operations panel a
   assert.equal(useUiStore.getState().rightCollapsed, false);
   assert.deepEqual(useUiStore.getState().selection, { kind: 'truck', id: 'TRK-2481' });
   useUiStore.getState().select(null);
+});
+
+test("an outbound order counts down to when its truck must leave, and shows Delayed once that has passed, a road trip before the customer's deadline", () => {
+  const h = harness();
+  quiet(h.s);
+  const id = scheduleOutbound(h.ctx(), { sku: 'BX-M', pallets: 2, etaMinutes: 1 })!;
+  const sh = h.s.shipments[id]!;
+  const min = SIM_SECONDS_PER_GAME_MINUTE;
+  const flagged = () => bottlenecks(h.s).some((b) => b.id === 'late');
+  assert.equal(kpis(h.s).late, 0);
+  // a minute before it must leave: the customer's deadline is the drive out of the yard and the road trip later
+  sh.deadline = h.s.time + min + EXIT_ALLOWANCE + sh.transitTime;
+  const due = `${clockString(sh.deadline)} · ${fmtDuration(gameMinutes(sh.transitTime))} drive`;
+  let clock = shipmentClock(h.s, sh);
+  assert.deepEqual([clock.label, clock.text, clock.due, clock.late], ['Leave by', `${clockString(leaveBy(sh))} · 1 min left`, due, false]);
+  let view = trackingView(h.s, sh);
+  assert.equal(view.status, 'Order confirmed');
+  assert.notEqual(view.tone, 'bad');
+  assert.ok(view.detail.endsWith(`leave by ${clockString(leaveBy(sh))} · 1 min left`), view.detail);
+  assert.equal(kpis(h.s).late, 0);
+  assert.equal(flagged(), false);
+  // two minutes on it is late leaving, though the customer's deadline is still more than the road trip away
+  sh.deadline -= 2 * min;
+  assert.ok(sh.deadline - h.s.time > sh.transitTime);
+  clock = shipmentClock(h.s, sh);
+  assert.deepEqual([clock.label, clock.text, clock.late], ['Leave by', `${clockString(leaveBy(sh))} · 1 min late`, true]);
+  view = trackingView(h.s, sh);
+  assert.equal(view.status, 'Delayed');
+  assert.equal(view.tone, 'bad');
+  assert.equal(view.late, true);
+  assert.equal(kpis(h.s).late, 1);
+  assert.ok(flagged(), 'under Needs attention');
+  // its truck pulling out now still gets there in time, so it counts down to the delivery instead
+  h.s.trucks[sh.truckId!]!.status = 'leaving';
+  clock = shipmentClock(h.s, sh);
+  assert.deepEqual([clock.label, clock.due, clock.late], ['Due at customer', '', false]);
+  assert.notEqual(trackingView(h.s, sh).status, 'Delayed');
+  // on the road to a delivery after the deadline: late at once, by as much as it will miss it
+  sh.status = 'inTransit';
+  sh.deliverAt = sh.deadline + 4 * min;
+  clock = shipmentClock(h.s, sh);
+  assert.deepEqual([clock.label, clock.text, clock.late], ['Due at customer', `${clockString(sh.deadline)} · 4 min late`, true]);
+  assert.equal(trackingView(h.s, sh).status, 'Delayed');
 });

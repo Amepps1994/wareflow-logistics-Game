@@ -6,7 +6,7 @@ import type { EntityRef, GameState, Shipment, Truck, UpgradeId, StaffMember } fr
 import { PRODUCTS, product } from '../../data/products';
 import { carrier } from '../../data/carriers';
 import { getLayout } from '../layout/siteLayout';
-import { computeInventory, dockRepairing, inboundFor, inventoryAccuracy, isOnSite, stockOnHand, storageCounts } from '../simulation/helpers';
+import { computeInventory, dockRepairing, inboundFor, inventoryAccuracy, isOnSite, leaveBy, stockOnHand, storageCounts } from '../simulation/helpers';
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
 import { checkerAt, clerksAtGate, dockNeedsChecker, uncrewedForklifts } from '../systems/staffSystem';
 import { truckProgress } from '../systems/truckSystem';
@@ -24,6 +24,8 @@ import {
   TRUCK_STATUS_TONE,
   dockActivity,
   forkliftActivity,
+  runningLate,
+  shipmentClock,
   shipmentStatusText,
   shipmentTone,
   type Tone,
@@ -65,7 +67,7 @@ export function kpis(s: GameState): Kpis {
     active++;
     if (sh.type === 'inbound') inbound++;
     else outbound++;
-    if (s.time > sh.deadline && !sh.collection) late++;
+    if (runningLate(s, sh)) late++;
   }
   const rate = onTimeRate(s) * 100;
   return {
@@ -464,16 +466,17 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
   if (sh.status === 'delivered') detail = `Delivered ${clockString(st.delivered ?? s.time)}${sh.late ? ' (late)' : ''}`;
   else if (sh.status === 'cancelled') detail = 'Cancelled';
   else {
-    const left = Math.round(gameMinutes(sh.deadline - s.time));
+    const clock = shipmentClock(s, sh);
     const where = sh.dockId ?? sh.plannedDock;
     const dockText = truck?.assignedDock ? `Dock ${truck.assignedDock.slice(1)}` : where ? `Dock ${where.slice(1)}` : '';
-    detail = [dockText, left >= 0 ? `${fmtDuration(left)} left` : `${fmtDuration(-left)} late`].filter(Boolean).join(' · ');
+    // an outbound load at the site counts down to when it must leave, not to delivery at the customer
+    detail = [dockText, clock.due ? `leave by ${clock.text}` : clock.countdown].filter(Boolean).join(' · ');
   }
   return {
     id: sh.id,
     type: sh.type,
-    status: shipmentStatusText(sh, s.time),
-    tone: shipmentTone(sh, s.time),
+    status: shipmentStatusText(sh, s),
+    tone: shipmentTone(sh, s),
     route: sh.type === 'inbound' ? `${sh.origin} → ${siteDef(s.siteId).short}` : `${siteDef(s.siteId).short} → ${sh.destination}`,
     siteCode: siteDef(s.siteId).code,
     truckId: sh.truckId,
@@ -482,7 +485,7 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
     detail,
     priority: sh.priority,
     pallets: `${sh.type === 'inbound' ? sh.picked : sh.loaded}/${sh.totalPallets} pallets`,
-    late: s.time > sh.deadline && sh.status !== 'delivered',
+    late: runningLate(s, sh),
     lost: shipmentDelayText(sh),
   };
 }
@@ -549,7 +552,7 @@ export function shipmentList(s: GameState, keep: string | null = null): { id: st
   return [...active, ...done].map((x) => ({
     id: x.id,
     label: `${x.id} · ${x.type === 'inbound' ? `from ${x.origin}` : `to ${x.destination}`}`,
-    tone: shipmentTone(x, s.time),
+    tone: shipmentTone(x, s),
     type: x.type,
   }));
 }
@@ -598,17 +601,17 @@ export function bottlenecks(s: GameState): Bottleneck[] {
       entity: { kind: 'dock', id: d.id },
     });
   }
-  // late shipments
-  // a collection has no deadline to miss: no penalty, no reputation
-  const late = Object.values(s.shipments).filter((x) => x.status !== 'delivered' && x.status !== 'cancelled' && s.time > x.deadline && !x.collection);
+  // late shipments: an outbound load is once its leave-by time has passed, not only once the customer's deadline has;
+  // a collection has no deadline to miss (no penalty, no reputation)
+  const late = Object.values(s.shipments).filter((x) => runningLate(s, x));
   if (late.length) {
-    const first = late.sort((a, b) => a.deadline - b.deadline)[0]!;
+    const first = late.sort((a, b) => leaveBy(a) - leaveBy(b))[0]!;
     out.push({
       id: 'late',
       tone: 'bad',
       title: late.length === 1 ? `#${first.id} is late` : `${late.length} shipments are late`,
       detail: 'Late shipments pay penalties and cost reputation.',
-      entity: first.truckId ? { kind: 'truck', id: first.truckId } : { kind: 'shipment', id: first.id },
+      entity: first.truckId && s.trucks[first.truckId] ? { kind: 'truck', id: first.truckId } : { kind: 'shipment', id: first.id },
     });
   }
   // trucks waiting for a dock; the guided shift's trucks wait their turn until the tutorial reaches the outbound step

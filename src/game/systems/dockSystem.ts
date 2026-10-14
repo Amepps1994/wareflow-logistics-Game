@@ -6,7 +6,7 @@
 import type { DelayCause, Dock, Task, Truck } from '../../types/game';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
-import { adjustReputation, isDockedStatus, notify, slotAccepts, slotFree, truckCenter } from '../simulation/helpers';
+import { adjustReputation, isDockedStatus, leaveBy, notify, slotAccepts, slotFree, truckCenter } from '../simulation/helpers';
 import { deliverInbound } from './shipmentSystem';
 import { sendToExit, sendToStall, setTruckStatus, truckAtRest } from './truckSystem';
 import { cancelTask, taskPriority } from './taskSystem';
@@ -135,10 +135,11 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
       return;
     }
     if (sh.loaded > 0 && sh.status !== 'loading') sh.status = 'loading';
-    // Autopilot gives up on stock-outs once the deadline has passed. A truck under the
+    // Autopilot gives up on stock-outs in the tick the order's leave-by time passes (so it is never shown late
+    // before it goes), and what it sends still reaches the customer by the deadline. A truck under the
     // player's orders is theirs to dispatch, so they are told once that it is waiting.
     const inFlight = scan.liveShipments.has(sh.id);
-    if (sh.short > 0 && !inFlight && s.time > sh.deadline - sh.transitTime) {
+    if (sh.short > 0 && !inFlight && s.time + ctx.dt > leaveBy(sh)) {
       if (s.settings.autopilot && !t.manual) {
         notify(ctx, 'warning', `${t.id} left part-loaded`, `${sh.short} pallet(s) short for ${sh.id}. Autopilot dispatched what was ready.`, { kind: 'truck', id: t.id });
         finishAtDock(ctx, t);
