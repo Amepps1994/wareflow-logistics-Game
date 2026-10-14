@@ -147,7 +147,7 @@ installer and no `app-update.yml`, its packaged `package.json` names the
 `steam` channel, and the game never runs its own updater there (which would
 otherwise install a second, non-Steam copy whenever GitHub is ahead):
 Settings shows no update switches. A copy the Steam client starts
-(`SteamAppId` set) leaves updates to Steam as well.
+(`SteamAppId` set to a Steam game's id) leaves updates to Steam as well.
 `npm run desktop:smoke -- release-steam/win-unpacked/WareFlow.exe` checks it.
 
 **How it works.** `desktop/main.mjs` is a small [Electron](https://www.electronjs.org/)
@@ -172,7 +172,8 @@ sound sample, the bridge (including the update check, which a self-check never
 sends, and which the Steam build leaves out), the Quit button and, packaged,
 `app-update.yml` (which the Steam build must not have), and that the second
 launch sees what the first one saved. The workflow runs it against the
-packaged `WareFlow.exe`, then runs `scripts/desktop-update-test.mjs`, which
+packaged `WareFlow.exe` and the Steam build's (which it packages but never
+uploads), then runs `scripts/desktop-update-test.mjs`, which
 installs the setup `.exe`, packages the same game as the next patch version,
 serves that to the installed game in place of GitHub and checks that the game
 downloads it, installs it as it quits, and starts as the new version with its

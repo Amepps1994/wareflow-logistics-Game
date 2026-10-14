@@ -231,7 +231,7 @@ export function SettingsMenu() {
           </Field>
         ) : null}
         {DEV_TOOLS ? (
-          <Field label="Developer tools" hint="Shows the debug panel (also toggled with the ` key). A career its commands have changed says so on its saved game.">
+          <Field label="Developer tools" hint="Shows the debug panel (the ` key also toggles it). A career changed with the panel is marked “Developer tools used” on its saved game.">
             <Toggle
               label="Developer tools"
               checked={settings.devTools}

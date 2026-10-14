@@ -279,8 +279,9 @@ export function TitleScreen() {
                           </strong>
                           <span>
                             {newer ? 'Saved by a newer version of WareFlow' : `Level ${summary.level} · ${fmtMoney(summary.cash)} · saved ${ago(summary.savedAt)}`}
-                            {summary.devToolsUsed ? ' · Developer tools used' : ''}
                           </span>
+                          {/* a line of its own, so the ellipsis on the line above never hides it */}
+                          {summary.devToolsUsed ? <span title="This career was changed with the debug panel.">Developer tools used</span> : null}
                         </>
                       ) : taken ? (
                         <>

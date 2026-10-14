@@ -45,7 +45,7 @@ let canInstall = false;
 let restarting = false;
 /** The page's Check for updates and Automatic updates switches; until it says otherwise, both on (the defaults). */
 let prefs = { check: true, auto: true };
-/** The player pressed Update (or Try again) for this download, so it installs on quit even with Automatic updates off. */
+/** The player pressed Update (or Try again) for this download with Automatic updates off, so it installs on quit even with them off. */
 let consented = false;
 /** @type {(status: UpdateStatus | null) => void} */
 let onChange = () => undefined;
@@ -122,7 +122,8 @@ export function setUpUpdates(options) {
 /**
  * The page's update switches (Settings → Advanced), sent whenever they change.
  * Off after a download has started, it finishes but does not install on quit
- * (Restart now still installs it), unless the player pressed Update for it.
+ * (Restart now still installs it), unless the player pressed Update (or Try
+ * again) for it with Automatic updates off.
  * @param {{ check?: unknown, auto?: unknown }} next
  */
 export function setUpdatePrefs(next) {
@@ -172,7 +173,8 @@ export async function checkForUpdate(auto) {
 /** Update or Try again: download the newer version. Restart now: install the downloaded one and start it. */
 export function installUpdate() {
   if (status?.state === 'available' || status?.state === 'failed') {
-    consented = true;
+    // with Automatic updates on, the press asks for no more than they do: turning them off later still keeps it from installing on quit
+    if (!prefs.auto) consented = true;
     download();
   } else if (status?.state === 'ready' && updater && !restarting) {
     // once only: a second quitAndInstall would make electron-updater start another installer as the game quits
