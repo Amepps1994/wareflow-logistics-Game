@@ -1,4 +1,5 @@
 import { useUiStore } from '../../stores/uiStore';
+import { useKeyLabels } from '../../hooks/useKeyLabels';
 import { IconButton } from '../ui/primitives';
 import { IconPlus, IconMinus, IconRotateCcw, IconRotateCw, IconHouse, IconScan, IconLayers, IconTag, IconLocateFixed, IconFocus } from '../ui/icons';
 import s from './CameraToolbar.module.css';
@@ -16,6 +17,8 @@ export function CameraToolbar() {
   const selection = useUiStore((u) => u.selection);
   const following = useUiStore((u) => u.following);
   const clean = useUiStore((u) => u.hudMode === 'clean');
+  // rotate goes by key position: the letters of the player's layout (A and E on AZERTY)
+  const keys = useKeyLabels();
   const canFollow = selection?.kind === 'truck' || selection?.kind === 'forklift';
   return (
     <nav className={s.bar} aria-label="Camera controls">
@@ -31,8 +34,8 @@ export function CameraToolbar() {
       <IconButton icon={IconPlus} label="Zoom in (+)" onClick={() => req({ kind: 'zoom', factor: 1.35 })} />
       <IconButton icon={IconMinus} label="Zoom out (−)" onClick={() => req({ kind: 'zoom', factor: 1 / 1.35 })} />
       <span className={s.sep} />
-      <IconButton icon={IconRotateCcw} label="Rotate left (Q)" onClick={() => req({ kind: 'rotate', dir: -1 })} />
-      <IconButton icon={IconRotateCw} label="Rotate right (E)" onClick={() => req({ kind: 'rotate', dir: 1 })} />
+      <IconButton icon={IconRotateCcw} label={`Rotate left (${keys.KeyQ})`} onClick={() => req({ kind: 'rotate', dir: -1 })} />
+      <IconButton icon={IconRotateCw} label={`Rotate right (${keys.KeyE})`} onClick={() => req({ kind: 'rotate', dir: 1 })} />
       <IconButton icon={IconHouse} label="Reset view (R)" onClick={() => req({ kind: 'reset' })} />
       <IconButton icon={IconScan} label="Whole site (O)" onClick={() => req({ kind: 'overview' })} />
       <span className={s.sep} />

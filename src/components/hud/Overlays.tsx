@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useUiStore } from '../../stores/uiStore';
 import { useGameStore } from '../../stores/gameStore';
 import { useNetwork, useSim } from '../../hooks/useSim';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { refreshKeyLabels, useKeyLabels, type KeyLabels } from '../../hooks/useKeyLabels';
 import { fmtMoney } from '../../utils/format';
 import { desktop } from '../../game/desktop';
 import { activeSaveSlot } from '../../game/save/saveSystem';
@@ -33,7 +34,8 @@ const TOUCH: [string, string][] = [
 
 const hasTouch = () => typeof window !== 'undefined' && ('ontouchstart' in window || (navigator.maxTouchPoints ?? 0) > 0);
 
-const KEYS: [string[], string][] = [
+/** The keyboard list; pan and rotate go by key position, so they show the letters of the player's layout. */
+const keyList = (k: KeyLabels): [string[], string][] => [
   [['Space'], 'Pause / resume'],
   [['1', '2', '3', '4'], 'Speed 1× / 2× / 4× / 8× (4× and 8× slow to 2× for decisions)'],
   [['F'], 'Focus selected (press twice to follow)'],
@@ -43,8 +45,8 @@ const KEYS: [string[], string][] = [
   [['[', ']'], 'Previous / next site'],
   [['G'], 'Goals'],
   [['V'], 'Warehouse view: hide the panels (Esc brings them back)'],
-  [['W', 'A', 'S', 'D'], 'Pan (arrow keys too)'],
-  [['Q', 'E'], 'Rotate 90°'],
+  [[k.KeyW, k.KeyA, k.KeyS, k.KeyD], 'Pan (arrow keys too)'],
+  [[k.KeyQ, k.KeyE], 'Rotate 90°'],
   [['+', '−'], 'Zoom'],
   [['R'], 'Reset camera'],
   [['O'], 'Whole-site view'],
@@ -89,8 +91,13 @@ export function HelpOverlay() {
   const open = useUiStore((u) => u.overlay === 'help');
   // the guided shift on the site on screen: running, or over (done, skipped, or never taken on a quick start)
   const tutorialActive = useSim((st) => st.tutorial.active);
+  const keys = useKeyLabels();
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(ref, open);
+  // the layout may have been switched since the game started
+  useEffect(() => {
+    if (open) void refreshKeyLabels();
+  }, [open]);
   if (!open) return null;
   const close = () => useUiStore.getState().setOverlay('none');
   const touchFirst = hasTouch();
@@ -142,7 +149,7 @@ export function HelpOverlay() {
               <IconKeyboard size={15} /> Keyboard
             </h3>
             <dl className={s.list}>
-              {(desktop ? [...KEYS, ...DESKTOP_KEYS] : KEYS).map(([k, v]) => (
+              {[...keyList(keys), ...(desktop ? DESKTOP_KEYS : [])].map(([k, v]) => (
                 <div key={v}>
                   <dt>
                     {k.map((x) => (

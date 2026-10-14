@@ -18,7 +18,7 @@ import type { GameSpeed } from '../../game/simulation/Simulation';
 import { saveNow } from '../../hooks/useAutosave';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { desktop } from '../../game/desktop';
-import { openLink } from '../hud/actions';
+import { goToSite, openLink } from '../hud/actions';
 import { backToCareer } from '../hud/startCareer';
 import { TRUCK_STATUS_LABEL, FORKLIFT_STATUS_LABEL, SHIPMENT_STATUS_LABEL, TRACTOR_STATUS_LABEL } from '../../game/ui-model/describe';
 import { STAFF_STATUS_LABEL } from '../../game/ui-model/staff';
@@ -250,19 +250,6 @@ function SearchBox() {
 // ---------------------------------------------------------------------------
 // Site selector
 // ---------------------------------------------------------------------------
-
-/** Switch the view (and the HUD) to another open site. */
-export function goToSite(id: SiteId, then?: () => void): void {
-  const ui = useUiStore.getState();
-  ui.select(null);
-  ui.setHover(null);
-  ui.openContextMenu(null);
-  ui.setFollowing(false);
-  ui.trackShipment(null);
-  ui.setOverlay('none');
-  useGameStore.getState().switchSite(id);
-  then?.();
-}
 
 function SiteSelector() {
   const overlay = useUiStore((u) => u.overlay);

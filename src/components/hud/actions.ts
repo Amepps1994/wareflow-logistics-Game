@@ -21,6 +21,7 @@ import { TRUCK_STATUS_LABEL, entityLabel } from '../../game/ui-model/describe';
 import { bottleneckTab, bottlenecks } from '../../game/ui-model/views';
 import { creditBlocker } from '../../game/ui-model/blockers';
 import { audio } from '../../game/audio/audioService';
+import type { SiteId } from '../../game/config/sites';
 
 export type ActionIcon =
   | 'tractor'
@@ -124,6 +125,19 @@ export function selectAndFocus(ref: EntityRef): void {
 export function openLink(link: NotificationLink): void {
   if (link === 'goals') ui().setOverlay('goals');
   else ui().openTab(link);
+}
+
+/** Switch the view (and the HUD) to another open site. */
+export function goToSite(id: SiteId, then?: () => void): void {
+  const u = ui();
+  u.select(null);
+  u.setHover(null);
+  u.openContextMenu(null);
+  u.setFollowing(false);
+  u.trackShipment(null);
+  u.setOverlay('none');
+  useGameStore.getState().switchSite(id);
+  then?.();
 }
 
 let lastIssue = '';

@@ -495,6 +495,13 @@ right-click a dock to send it there.
 | `H` | Controls help |
 | `` ` `` | Debug tools (dev builds, or Settings → Developer tools) |
 
+On other keyboard layouts, pan and rotate go by where the keys sit, so on a
+French AZERTY keyboard they are `Z Q S D` and `A` `E`; the Controls help and
+the camera tooltips show the letters of your layout (in the Windows app and
+Chromium browsers). The speed keys also work on the top row without Shift,
+`[` and `]` work when typed with AltGr, and the other letter keys follow the
+character you type.
+
 In the Windows app, `F11` (or `Alt+Enter`) toggles fullscreen and `Ctrl +` /
 `Ctrl −` / `Ctrl 0` set the interface size.
 
