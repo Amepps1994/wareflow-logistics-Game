@@ -9,16 +9,18 @@ import { harness, quiet, autoResolve } from './harness';
 import { addDelay, mainDelay, totalDelay } from '../src/game/systems/delaySystem';
 import { deliverOutbound, lateReason } from '../src/game/systems/shipmentSystem';
 import { delayView, shipmentDelayText } from '../src/game/ui-model/delays';
+import { trackingView } from '../src/game/ui-model/views';
 import { DAY_SIM_SECONDS, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { DELAY } from '../src/game/config/delays';
 
 const min = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
 
-test('a truck waiting in staging for a dock books the time to “dock”', () => {
+test('a truck waiting in staging with no door to be had books the time to “dock”', () => {
   const h = harness({ tutorial: true });
   quiet(h.s);
   h.cmd.setAutopilot(false);
-  // fill every dock so the arriving truck has to wait
-  for (const d of Object.values(h.s.docks)) if (!d.truckId) d.status = 'offline';
+  // every door out of action (the one being loaded stays offline once its truck has gone), so the arriving truck has to wait
+  for (const d of Object.values(h.s.docks)) d.status = 'offline';
   h.run(120, () => h.s.trucks['TRK-2481']?.status === 'queued' || !!h.s.trucks['TRK-2481']?.checkedIn);
   const t = h.s.trucks['TRK-2481']!;
   h.cmd.moveTruckToStaging(t.id);
@@ -27,6 +29,41 @@ test('a truck waiting in staging for a dock books the time to “dock”', () =>
   assert.ok((sh.delays.dock ?? 0) > 30, `dock delay ${sh.delays.dock}`);
   assert.ok((h.s.metrics.delayToday.dock ?? 0) >= (sh.delays.dock ?? 0));
   assert.equal(mainDelay(sh), 'dock');
+  assert.equal(sh.delays.assign ?? 0, 0);
+});
+
+test('a checked-in truck kept waiting while a door stands free books the time to “assign”, whose advice is not another dock', () => {
+  const h = harness({ tutorial: true }); // the tutorial truck waits at the gate for the player, with two doors free
+  quiet(h.s);
+  h.run(60, () => !!h.s.trucks['TRK-2481']?.checkedIn);
+  h.run(30);
+  const t = h.s.trucks['TRK-2481']!;
+  const sh = h.s.shipments[t.shipmentId]!;
+  assert.ok((sh.delays.assign ?? 0) > 20, `assign delay ${sh.delays.assign}`);
+  assert.equal(sh.delays.dock ?? 0, 0, 'no dock shortage');
+  assert.equal(mainDelay(sh), 'assign');
+  assert.notEqual(DELAY.assign.upgrade, 'extraDock');
+  h.s.metrics.delayToday = { assign: min(40) };
+  assert.equal(delayView(h.s).advice?.upgrade, 'opsSoftware');
+});
+
+test('a truck the player holds in staging books nothing while a door stands free, and “dock” only once none fits', () => {
+  const h = harness({ tutorial: true });
+  quiet(h.s);
+  const id = 'TRK-2481';
+  h.run(60, () => !!h.s.trucks[id]?.checkedIn);
+  assert.ok(h.cmd.holdTruck(id, true).ok);
+  const t = h.s.trucks[id]!;
+  assert.ok(h.run(90, () => t.status === 'queued' && !t.motion), `in staging (${t.status})`);
+  const sh = h.s.shipments[t.shipmentId]!;
+  const assign = sh.delays.assign ?? 0;
+  h.run(60);
+  assert.equal(sh.delays.assign ?? 0, assign, 'its wait is the player’s choice, not a slow autopilot');
+  assert.equal(sh.delays.dock ?? 0, 0, 'and no dock shortage while doors stand free');
+  for (const d of Object.values(h.s.docks)) d.status = 'offline';
+  h.run(60);
+  assert.ok((sh.delays.dock ?? 0) > 30, `dock delay ${sh.delays.dock}`);
+  assert.equal(sh.delays.assign ?? 0, assign);
 });
 
 test('a docked truck nobody works books the time to “forklift”', () => {
@@ -69,7 +106,24 @@ test('a late delivery’s notice names what cost it the most time', () => {
   assert.match(notice.body, /lost 31 min waiting for a free dock/);
   assert.equal(h.s.metrics.lateByCause.dock, 1);
   assert.ok(Math.abs(totalDelay(sh) - min(37)) < 1e-6);
-  assert.match(shipmentDelayText(sh), /^37 min · waiting for a dock 31, waiting for forklifts 6$/);
+  assert.equal(shipmentDelayText(sh), '37 min · 31 min waiting for a dock, 6 min waiting for forklifts', 'each cause has its unit');
+});
+
+test('a truck’s time lost reads in minutes for each cause, and the tracking card’s total adds them up', () => {
+  const h = harness();
+  quiet(h.s);
+  const sh = Object.values(h.s.shipments).find((x) => x.truckId && h.s.trucks[x.truckId] && x.status !== 'inTransit')!;
+  const t = h.s.trucks[sh.truckId!]!;
+  sh.delays = {};
+  addDelay(h.s, t, 'assign', min(17));
+  assert.equal(shipmentDelayText(sh), '17 min waiting for a dock assignment', 'one cause: no total ahead of it');
+  assert.equal(trackingView(h.s, sh).lostTotal, '17 min');
+  // 16.6 and 16.6 minutes: the total is the two minutes shown added up, not 33
+  sh.delays = {};
+  addDelay(h.s, t, 'dock', min(16.6));
+  addDelay(h.s, t, 'forklift', min(16.6));
+  assert.equal(shipmentDelayText(sh), '34 min · 17 min waiting for a dock, 17 min waiting for forklifts');
+  assert.equal(trackingView(h.s, sh).lostTotal, '34 min');
 });
 
 test('today’s totals are kept with the day and reset at midnight', () => {

@@ -18,9 +18,10 @@ import type {
 import { product } from '../../data/products';
 import { carrier } from '../../data/carriers';
 import { BUILDING, FLOOR_Y, INTERIOR, LANES, STALL_XS, STALL_Z, dockX, type SiteLayout } from '../layout/siteLayout';
-import { palletWorldPos, truckCenter } from '../simulation/helpers';
+import { leaveBy, palletWorldPos, truckCenter } from '../simulation/helpers';
+import { EXIT_ALLOWANCE, GAME_SECONDS_PER_SIM_SECOND, SHIFT_START_HOUR } from '../config/balance';
 import { truckProgress } from '../systems/truckSystem';
-import { clockString, fmtRelative, gameMinutes } from '../../utils/format';
+import { clockString, fmtDuration, fmtRelative, gameMinutes } from '../../utils/format';
 
 export type Tone = 'good' | 'info' | 'warn' | 'bad' | 'neutral' | 'accent';
 
@@ -179,19 +180,91 @@ export const SHIPMENT_STATUS_LABEL: Record<ShipmentStatus, string> = {
   cancelled: 'Cancelled',
 };
 
-export function shipmentTone(sh: Shipment, now: number): Tone {
+/** An outbound load whose truck has pulled out of its dock (or left the site): only the road trip is left. */
+export function onItsWay(s: GameState, sh: Shipment): boolean {
+  if (sh.type !== 'outbound') return false;
+  if (sh.status === 'inTransit') return true;
+  const t = sh.truckId ? s.trucks[sh.truckId] : undefined;
+  return t?.status === 'leaving';
+}
+
+/**
+ * When an outbound load whose truck is driving out of the yard will reach the customer. It is allowed the same
+ * time to reach the road (EXIT_ALLOWANCE from pulling out) as its leave-by time allows, so a truck that pulled out
+ * after that time stays Delayed instead of briefly reading on time until the drive out runs past the allowance.
+ */
+function leavingArrival(s: GameState, sh: Shipment): number {
+  const t = sh.truckId ? s.trucks[sh.truckId] : undefined;
+  const out = t?.status === 'leaving' ? t.statusSince : s.time;
+  return Math.max(s.time, out + EXIT_ALLOWANCE) + sh.transitTime;
+}
+
+/**
+ * Is a shipment running late? An outbound load still at the site is once its leave-by time has passed (the
+ * deadline is at the customer, a road trip away); once its truck is on its way, when it will reach the customer
+ * after the deadline. An inbound delivery is once past its deadline. A collection never is: it has no deadline to miss.
+ */
+export function runningLate(s: GameState, sh: Shipment): boolean {
+  if (sh.status === 'delivered' || sh.status === 'cancelled' || sh.collection) return false;
+  if (sh.type === 'inbound') return s.time > sh.deadline;
+  if (sh.status === 'inTransit') return sh.deliverAt > sh.deadline;
+  if (onItsWay(s, sh)) return leavingArrival(s, sh) > sh.deadline;
+  return s.time > leaveBy(sh);
+}
+
+export function shipmentTone(sh: Shipment, s: GameState): Tone {
   if (sh.status === 'cancelled') return 'neutral';
   if (sh.status === 'delivered') return sh.late ? 'warn' : 'good';
-  if (now > sh.deadline) return 'bad';
+  if (runningLate(s, sh)) return 'bad';
   if (sh.short > 0) return 'warn';
   if (sh.status === 'loading' || sh.status === 'unloading') return 'good';
   return 'info';
 }
 
-/** Display status: lifecycle status, or "Delayed" once past the deadline. */
-export function shipmentStatusText(sh: Shipment, now: number): string {
-  if (sh.status !== 'delivered' && sh.status !== 'cancelled' && now > sh.deadline) return 'Delayed';
+/** Display status: lifecycle status, or "Delayed" once it is running late (an outbound load past its leave-by time). */
+export function shipmentStatusText(sh: Shipment, s: GameState): string {
+  if (runningLate(s, sh)) return 'Delayed';
   return SHIPMENT_STATUS_LABEL[sh.status];
+}
+
+export interface ShipmentClock {
+  /** "Leave by" while an outbound load is still at the site, "Due at customer" once it is on its way, "Deadline" inbound. */
+  label: string;
+  /** "39 min left", "6 min late"; once finished, "was late" or ''. */
+  countdown: string;
+  /** The time and the countdown: "09:31 · 39 min left". */
+  text: string;
+  /** Game minutes left before that time (negative once past; Infinity for a collection, which has none). */
+  left: number;
+  late: boolean;
+  /** An outbound load still at the site: its delivery deadline and the drive there, for a second line ('' otherwise). */
+  due: string;
+  /** An outbound load on its way: when it reaches the customer, the time its lateness is counted to (null otherwise). */
+  eta: number | null;
+}
+
+/** Minutes since the shift start on the clock clockString shows, so two times' difference is the one a player reads off them. */
+const clockMinute = (t: number): number => Math.floor((SHIFT_START_HOUR * 3600 + t * GAME_SECONDS_PER_SIM_SECOND) / 60);
+
+/**
+ * What a shipment's countdown runs to. An outbound load counts down to its leave-by time while it is at the
+ * site: counting to its delivery deadline would add the whole road trip (35-75 min) to the time it has.
+ */
+export function shipmentClock(s: GameState, sh: Shipment): ShipmentClock {
+  const outbound = sh.type === 'outbound';
+  const done = sh.status === 'delivered' || sh.status === 'cancelled';
+  if (sh.collection) return { label: 'Deadline', countdown: '', text: 'None: a collection', left: Infinity, late: false, due: '', eta: null };
+  const atSite = outbound && !done && !onItsWay(s, sh);
+  const until = atSite ? leaveBy(sh) : sh.deadline;
+  const label = atSite ? 'Leave by' : outbound ? 'Due at customer' : 'Deadline';
+  const due = atSite ? `${clockString(sh.deadline)} · ${fmtDuration(gameMinutes(sh.transitTime))} drive` : '';
+  const left = Math.round(gameMinutes(until - s.time));
+  const late = runningLate(s, sh);
+  // on its way: how late it will reach the customer (fixed once on the road), not how long ago the deadline was
+  const onWay = outbound && !atSite && !done;
+  const arrives = onWay ? (sh.status === 'inTransit' ? Math.max(sh.deliverAt, s.time) : leavingArrival(s, sh)) : s.time;
+  const countdown = done ? (sh.late ? 'was late' : '') : late ? `${fmtDuration(Math.max(1, clockMinute(arrives) - clockMinute(until)))} late` : `${fmtDuration(left)} left`;
+  return { label, countdown, text: [clockString(until), countdown].filter(Boolean).join(' · '), left, late, due, eta: onWay ? arrives : null };
 }
 
 /** Effective dock status for tables (adds loading/unloading/docking detail). */
@@ -255,8 +328,11 @@ export function forkliftActivity(s: GameState, f: Forklift, L?: SiteLayout): str
   const step = f.steps[f.stepIndex];
   if (step?.op === 'charge') return `Charging at ${step.chargerId}`;
   if (!f.taskId) {
+    // the charger is booked as it sets off: plugged in only once it gets there
+    const plug = f.steps.find((x, i) => i >= f.stepIndex && x.op === 'charge');
+    if (plug?.op === 'charge') return `Heading to charger ${plug.chargerId}`;
     if (f.chargerId) return `Parked at charger ${f.chargerId}`;
-    if (f.steps.some((x) => x.op === 'charge')) return 'Heading to a charger';
+    if (f.chargeAfterJob) return 'Waiting for a free charger';
     if (f.steps.length) return 'Repositioning';
     return f.manual ? 'Holding position' : 'Waiting for work';
   }

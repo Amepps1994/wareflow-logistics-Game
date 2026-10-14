@@ -11,6 +11,9 @@ import { alertPins, routePreview } from '../src/game/render/worldMarkers';
 import { worldLabelSpecs, type LabelAnchors } from '../src/game/render/worldLabels';
 import { specOf } from '../src/game/simulation/helpers';
 import { members, syncRoster } from '../src/game/systems/staffSystem';
+import { STAFF } from '../src/game/config/staff';
+import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { BUILDING } from '../src/game/layout/siteLayout';
 
 const anchors: LabelAnchors = {
   vehicle: () => new THREE.Vector3(),
@@ -60,6 +63,33 @@ test('offline docks and broken forklifts get pins', () => {
   assert.ok(pins.filter((p) => p.color === 'red').length >= 2);
 });
 
+test('a broken forklift’s pin floats above the roof while the interior is hidden', () => {
+  const h = harness();
+  quiet(h.s);
+  const f = h.s.forklifts['FL-01']!;
+  f.status = 'broken';
+  const pin = (interior: boolean) => alertPins(h.s, h.L(), interior, 1).find((p) => p.color === 'red' && p.x === f.x && p.z === f.z)!;
+  assert.ok(pin(false).y > BUILDING.height, 'roof on: the pin is over the roof, not under it');
+  assert.ok(pin(true).y < BUILDING.height, 'cutaway: the pin sits over the forklift on the floor');
+});
+
+test('a miscounted pallet gets an amber pin in the cutaway, as a damaged one gets a red one', () => {
+  const h = harness();
+  quiet(h.s);
+  const p = Object.values(h.s.pallets).find((x) => x.loc.kind === 'slot' && h.L().slots[x.loc.slotId]?.kind === 'rack')!;
+  const pinned = (interior: boolean, color: string) => alertPins(h.s, h.L(), interior, 1).filter((x) => x.color === color).length;
+  const amber = pinned(true, 'amber');
+  const roofOn = pinned(false, 'amber');
+  p.recordedUnits = p.units + 6;
+  assert.equal(pinned(true, 'amber'), amber + 1, 'found in the racks once its card has gone');
+  assert.equal(pinned(false, 'amber'), roofOn, 'not through the roof');
+  p.damaged = true;
+  assert.equal(pinned(true, 'amber'), amber, 'damaged and miscounted: one red pin');
+  p.damaged = false;
+  p.recordedUnits = p.units;
+  assert.equal(pinned(true, 'amber'), amber, 'counted: the pin goes');
+});
+
 test('labels follow the Labels setting, with the selection always first', () => {
   const h = harness();
   quiet(h.s);
@@ -86,7 +116,10 @@ test('the cached staff list follows hiring and letting go', () => {
   assert.equal(members(h.s).length, n + 1, 'one more clerk hired');
   h.cmd.setStaffCount('night', 'clerk', 0);
   syncRoster(h.s);
-  assert.ok(members(h.s).length <= n, 'clerks at home are removed from the payroll');
+  assert.equal(members(h.s).length, n + 1, 'clerks let go at home stay on the books for a day');
+  for (const m of members(h.s)) if (m.dismissed) m.dismissedAt -= STAFF.rehireHours * 60 * SIM_SECONDS_PER_GAME_MINUTE;
+  syncRoster(h.s);
+  assert.ok(members(h.s).length <= n, 'and are struck off after it');
   assert.deepEqual(
     members(h.s).map((m) => m.id).sort(),
     Object.keys(h.s.staff).sort(),

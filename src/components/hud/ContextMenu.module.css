@@ -3,6 +3,12 @@
   z-index: 80;
   min-width: 228px;
   max-width: 320px;
+  /* a long orders menu on a short window scrolls instead of losing its last rows; the dynamic viewport where there is one,
+     so on a phone the rows do not end under the browser's toolbar */
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 5px;
   border: var(--hairline);
   border-radius: var(--radius-lg);
@@ -32,12 +38,12 @@
 }
 
 .head strong {
-  font: 700 13px var(--font);
+  font: 700 var(--fs-body)/var(--lh-tight) var(--font);
   color: var(--ink-900);
 }
 
 .head span {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
 }
 
@@ -84,7 +90,7 @@
 
 .label {
   grid-area: label;
-  font: 600 13px var(--font);
+  font: 600 var(--fs-body)/var(--lh-tight) var(--font);
   color: var(--ink-900);
 }
 
@@ -93,7 +99,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
 }
 
@@ -115,7 +121,7 @@
     padding: 9px 10px;
   }
   .label {
-    font-size: 14px;
+    font-size: var(--fs-body);
   }
 }
 
@@ -126,7 +132,7 @@
   max-width: 320px;
   padding: 6px 10px;
   border-radius: 9px;
-  font: 600 12px/1.35 var(--font);
+  font: 600 var(--fs-meta)/1.35 var(--font);
   pointer-events: none;
   transform: translate(-50%, calc(-100% - 12px));
   box-shadow: var(--shadow-chip);

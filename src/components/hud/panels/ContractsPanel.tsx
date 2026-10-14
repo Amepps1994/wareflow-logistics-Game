@@ -220,13 +220,15 @@ function Client({ c }: { c: ContractCard }) {
       <Service c={c} />
       {c.warned ? (
         <Note tone="bad">
-          Back to {c.slaTarget}% on time within {c.graceLeft} more shipment{c.graceLeft === 1 ? '' : 's'}, or they leave (reputation {SLA.terminatedRep}). The Performance tab shows what is
-          making shipments late.
+          {c.staysTerm
+            ? `Back to ${c.slaTarget}% on time, or they will not renew (they stay to the end of this term).`
+            : `Back to ${c.slaTarget}% on time within ${c.graceLeft} more shipment${c.graceLeft === 1 ? '' : 's'}, or they leave (reputation ${SLA.terminatedRep}).`}{' '}
+          The Performance tab shows what is making shipments late.
         </Note>
       ) : null}
       <div className={cs.stats}>
         <span>
-          <b>{c.shipments}</b> shipments
+          <b>{c.shipments}</b> {c.shipments === 1 ? 'shipment' : 'shipments'}
         </span>
         <span>
           <b>{c.revenue}</b> earned
@@ -262,7 +264,13 @@ function Client({ c }: { c: ContractCard }) {
 
 /** Recent shipments on time, against the agreed share. */
 function Service({ c }: { c: ContractCard }) {
-  if (!c.recentTotal) return <p className={cs.serviceNone}>No shipments judged yet · {c.slaTarget}% on time agreed</p>;
+  if (!c.recentTotal) {
+    return (
+      <p className={cs.serviceNone}>
+        {c.judgedFrom ? `Settling in: service judged from ${c.judgedFrom}` : 'No shipments judged yet'} · {c.slaTarget}% on time agreed
+      </p>
+    );
+  }
   return (
     <div className={cs.service}>
       <div className={cs.serviceHead}>

@@ -16,3 +16,19 @@
 :where(.hud) > :where(*) {
   pointer-events: auto;
 }
+
+/* Clean Warehouse View (V, the toolbar button or Esc): the HUD root carries
+   data-hud-mode="clean" and the panels that frame the world go away, so the
+   warehouse fills the window. Only the top bar, the camera toolbar, the left
+   stack (decisions, tutorial, day report), toasts, the FPS meter, the debug
+   panel, the context menu and the overlays stay. The operations panel comes
+   back for as long as something is selected (data-selected on the root).
+   display: none, not visibility, so useHudLayout measures zero rects and the
+   camera framing widens accordingly. */
+.hud[data-hud-mode='clean'] [data-hud='kpi'],
+.hud[data-hud-mode='clean'] [data-hud='goals'],
+.hud[data-hud-mode='clean'] [data-hud='fleet'],
+.hud[data-hud-mode='clean'] [data-hud='track'],
+.hud[data-hud-mode='clean']:not([data-selected]) [data-hud='right'] {
+  display: none;
+}

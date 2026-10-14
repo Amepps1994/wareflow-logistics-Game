@@ -16,13 +16,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font: 700 12px var(--font);
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   color: var(--ink-800);
 }
 
 .loadHint {
   margin: 1px 0 0;
-  font-size: 11px;
+  font-size: var(--fs-caption);
   line-height: 1.4;
   color: var(--ink-500);
 }
@@ -32,7 +32,7 @@
   grid-template-columns: 62px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-600);
 }
 
@@ -43,7 +43,7 @@
 .barValue {
   min-width: 34px;
   text-align: right;
-  font: 700 11.5px var(--font);
+  font: 700 var(--fs-caption)/var(--lh-tight) var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--ink-800);
   white-space: nowrap;
@@ -166,15 +166,19 @@
 }
 
 .who b {
-  font: 700 13.5px/1.25 var(--font);
+  font: 700 var(--fs-body)/1.25 var(--font);
   color: var(--ink-900);
 }
 
+/* category and product list: two lines before it clips */
 .who span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11.5px;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-caption);
+  line-height: 1.3;
   color: var(--ink-500);
 }
 
@@ -183,13 +187,13 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  font: 700 12.5px var(--font);
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   color: var(--ink-800);
 }
 
 .daily {
   flex: none;
-  font: 700 12px var(--font);
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--green-700);
 }
@@ -199,7 +203,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: 3px 10px;
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--fs-meta);
   line-height: 1.35;
 }
 
@@ -221,7 +225,7 @@
 }
 
 .impactHead {
-  font: 700 10.5px var(--font);
+  font: 700 var(--fs-xs)/var(--lh-tight) var(--font);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-500);
@@ -235,14 +239,15 @@
   min-height: 30px;
 }
 
+/* "Term ends in 2 days" wraps beside the buttons rather than running under them */
 .when {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: var(--fs-meta);
+  line-height: 1.3;
   color: var(--ink-500);
-  white-space: nowrap;
 }
 
 .urgent {
@@ -266,7 +271,7 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
 }
 
@@ -277,7 +282,7 @@
 
 .serviceNone {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
 }
 
@@ -285,7 +290,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
 }
 

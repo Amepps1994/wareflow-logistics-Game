@@ -14,7 +14,7 @@ and open more sites as the network grows.
 
 ## Run it
 
-Requirements: Node.js 22 or newer (see `.nvmrc`).
+Requirements: Node.js 22.12 or newer (see `.nvmrc`; Vite 8 needs at least 20.19 or 22.12).
 
 ```bash
 npm ci             # installs the exact versions pinned in package-lock.json
@@ -37,6 +37,7 @@ Other scripts:
 | `npm run audio` | Rebuild the sound samples in `public/audio` from the original recordings (git, Python 3 with NumPy and SciPy, ffmpeg; see Sound) |
 | `npm run desktop` | Build the game and open it in the desktop app from source (any OS) |
 | `npm run desktop:win` | Type-check, build and package the Windows installer and portable .exe into `release/` (run it on Windows) |
+| `npm run desktop:steam` | The same game packaged as a plain folder for a Steam depot, `release-steam/win-unpacked/`, which leaves updates to Steam (run it on Windows) |
 | `npm run desktop:smoke` | Launch the desktop app on the current `dist/` build twice in self-check mode (see Windows desktop app); pass a packaged `.exe` to check that instead |
 
 ### Windows desktop app
@@ -63,25 +64,29 @@ yourself, run `npm ci` and `npm run desktop:win` on a Windows PC; they land in
 "Windows protected your PC": choose **More info → Run anyway**.
 
 **Playing.** The game opens maximized the first time, and after that where you
-left it: size, position, maximized or fullscreen. F11 or Alt+Enter toggles
+left it: size, position, maximized or fullscreen (fitted to the screen it
+opens on, if that one is smaller). F11 or Alt+Enter toggles
 fullscreen (also under Settings → Display). Ctrl + and Ctrl − change the
 interface size from 80% to 125% (Ctrl 0 resets it), which helps on a laptop
 whose Windows display scaling leaves the panels covering the warehouse; it is
 remembered too. The game pauses while its window is in the background and
-carries on when you come back (Settings → Display → Pause in background). Quit
-from the title screen or with **Save and quit** in the account menu. On laptops
-with two graphics chips it asks Windows for the faster one, and where the
-graphics driver can't be used (missing, blocked by Chromium, or a virtual
-machine) it draws in software instead, slowly; Graphics: Low helps there. One
-copy runs at a time (starting it again brings the open window forward). The
-title screen shows the version.
-Progress is saved under `%APPDATA%\WareFlow`, shared by the installed and the
-portable copy, separate from any browser's save, and kept when the game is
-updated or uninstalled. Fonts and sounds ship inside the game, so it plays
-offline; links such as the sound credits open in your default browser.
-**Export** on a saved game writes it to a `.json` file (the Save dialog starts
-in Documents) and **Import save** reads one back, so a career can move between
-computers or from the browser version to the app.
+carries on when you come back (Settings → Display → Pause in background; with
+it off the game keeps running while its window can be seen, but a minimized
+window always stops). Quit from the title screen or with **Save and quit** in
+the account menu. On laptops with two graphics chips it asks Windows for the
+faster one, and where the graphics driver can't be used (missing, blocked by
+Chromium, or a virtual machine) it draws in software instead, slowly; Graphics:
+Low helps there. One copy runs at a time (starting it again brings the open
+window forward). The title screen shows the version. If the game's page ever
+stops or freezes, a message offers to reload it (progress autosaves every 30
+seconds) or quit. Progress is saved under `%APPDATA%\WareFlow`, shared by the
+installed and the portable copy, separate from any browser's save, and kept
+when the game is updated or uninstalled. Fonts and sounds ship inside the game,
+so it plays offline; links such as the sound credits open in your default
+browser. **Export** on a saved game writes it to a `.json` file (the Save
+dialog starts in Documents, and the title screen then says where it went) and
+**Import save** reads one back, so a career can move between computers or from
+the browser version to the app.
 
 **Updates.** Once per launch the game asks GitHub whether a newer release is
 out. The installed game then downloads it in the background and installs it
@@ -91,8 +96,14 @@ straight away (the game in progress is saved first). Saves carry over, since
 the installer replaces only the game's own files. Two switches under Settings →
 Advanced control this: **Automatic updates** off makes the title screen ask
 first (**Update** downloads it), and **Check for updates** off stops the game
-asking GitHub at all. The portable .exe can't replace itself, so it only says
-when a newer version is out and links to its release page. Nothing reaches
+asking GitHub at all. Switched off while a new version is already
+downloading, Automatic updates keeps it from installing when you quit (only
+**Restart now** installs it then), unless you pressed **Update** for it; Check
+for updates off keeps it out either way. If a download fails, **Try again**
+starts it over, and a launch that found no network asks GitHub again the next
+time you open Settings or the title screen. The portable .exe can't replace
+itself, so it only says when a newer version is out and links to its release
+page. Nothing reaches
 players until you publish a release. Once, before the first one:
 
 1. Create a public repository named `wareflow-releases` with **Add a README
@@ -128,6 +139,17 @@ downloads only what changed when it can (the `.blockmap` files), otherwise the
 whole installer. What the updater did on the last launch is in `update.log`
 next to the save.
 
+**Steam build.** `npm run desktop:steam` (on Windows) packages the same game
+as a plain folder, `release-steam/win-unpacked/`, to make a Steam depot from;
+`electron-builder.steam.yml` changes only that on top of
+`electron-builder.yml`. Steam installs and updates that copy, so it has no
+installer and no `app-update.yml`, its packaged `package.json` names the
+`steam` channel, and the game never runs its own updater there (which would
+otherwise install a second, non-Steam copy whenever GitHub is ahead):
+Settings shows no update switches. A copy the Steam client starts
+(`SteamAppId` set to a Steam game's id) leaves updates to Steam as well.
+`npm run desktop:smoke -- release-steam/win-unpacked/WareFlow.exe` checks it.
+
 **How it works.** `desktop/main.mjs` is a small [Electron](https://www.electronjs.org/)
 shell around the same `dist/` build the browser gets, and `electron-builder.yml`
 packages it. The game is served from `wareflow://game/` rather than from files,
@@ -136,20 +158,22 @@ fetch its sounds; the window has no menu bar, runs the page sandboxed with a
 content security policy, and never navigates away from the game.
 `desktop/preload.cjs` hands the page a small bridge (`window.wareflowDesktop`,
 wrapped by `src/game/desktop.ts`) for fullscreen, the interface size,
-quitting and updates. `desktop/updates.mjs` runs updates with
-[electron-updater](https://www.electron.build/auto-update), which reads the
-`app-update.yml` that `electron-builder.yml`'s `publish` section puts in the
-app; electron-updater is the app's only runtime dependency, since Vite bundles
-everything the page uses. Run from source, `WAREFLOW_UPDATE_FEED=<folder URL>`
+quitting, updates and how an exported save went. `desktop/updates.mjs` runs
+updates with [electron-updater](https://www.electron.build/auto-update), which
+reads the `app-update.yml` that `electron-builder.yml`'s `publish` section puts
+in the app; electron-updater is the app's only runtime dependency, since Vite
+bundles everything the page uses. Run from source, `WAREFLOW_UPDATE_FEED=<folder URL>`
 stands in for GitHub: a folder with a `latest.yml` (`latest-linux.yml` on
 Linux) and the installer it names, to try the notice and the download. The
 window's place and size live in `window-state.json` next to the
 save. `npm run desktop:smoke` launches the app twice with `WAREFLOW_SMOKE_TEST` set:
 each launch waits for the title screen and checks WebGL, the bundled fonts, a
 sound sample, the bridge (including the update check, which a self-check never
-sends), the Quit button and, packaged, `app-update.yml`, and that the second
+sends, and which the Steam build leaves out), the Quit button and, packaged,
+`app-update.yml` (which the Steam build must not have), and that the second
 launch sees what the first one saved. The workflow runs it against the
-packaged `WareFlow.exe`, then runs `scripts/desktop-update-test.mjs`, which
+packaged `WareFlow.exe` and the Steam build's (which it packages but never
+uploads), then runs `scripts/desktop-update-test.mjs`, which
 installs the setup `.exe`, packages the same game as the next patch version,
 serves that to the installed game in place of GitHub and checks that the game
 downloads it, installs it as it quits, and starts as the new version with its
@@ -168,7 +192,11 @@ Windows, so a fresh clone installs the same versions everywhere.
 To pick up newer versions, run the **Refresh lockfile** workflow from the
 Actions tab: it runs `npm update` within the ranges in `package.json`, proves
 the result installs cleanly with `npm ci` and passes every check and the build,
-and opens a pull request with the new lockfile. Locally, `npm update` followed
+and opens a pull request with the new lockfile. The new packages run with a
+read-only token and none left on disk; a second job, which runs no npm, pushes
+the branch and opens the pull request. A pull request a workflow opens starts
+no runs by itself, so that job also starts CI and the **Windows app** workflow
+on the branch: check both passed before merging. Locally, `npm update` followed
 by `npm run check` does the same.
 
 ## How to play
@@ -177,17 +205,25 @@ The first time the game starts, the title screen asks for your **profile**: the
 name, job title and badge colour you play under, shown at the top of the screen
 in every game. It stays on the computer (there is no online account), apart from
 the save slots, so exported saves don't carry it. **Skip for now** plays without
-one; the badge in the title screen's corner, or **Edit profile** in the account
-menu, makes or changes it later.
+one and is remembered, so the form does not come back at the next launch; the
+badge in the title screen's corner, or **Edit profile** in the account menu,
+makes or changes it later.
 
 Start a **New game** for a five-step guided first shift, or **Quick start** to
 skip it (the yard autopilot is then on). Progress autosaves every 30 seconds.
 There are three save slots, so you can keep three careers side by side: a new
 game goes into the first empty slot and never replaces a career without asking
-which one. **Continue** resumes the most recent career, **Saved games** on the
+which one (**Start over** after a bankruptcy takes a free slot too, and otherwise
+asks before replacing the bankrupt career's own slot, so its last save stays
+loadable). **Continue** resumes the most recent career, **Saved games** on the
 title screen loads, exports (to a `.json` file) or deletes any of them,
 **Import save** adds an exported one (into an empty slot, or one you choose to
-replace), and the account menu has **Save now** and **Main menu**.
+replace), and the account menu has **Save now** and **Main menu**. **Replay the
+guided shift** in the account menu saves the career and makes the next **New
+game** a practice run: it takes no slot and is never saved, Continue still
+resumes the career, and the top bar says so for as long as it runs, with **Back
+to my career** (also in the account menu) to return to it, paused or running as
+you left it.
 
 At midnight a **day report** sums up the day that just closed: revenue, costs,
 penalties and the net result against the day before, shipments and how many
@@ -208,11 +244,18 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   lands in storage.
 - **Outbound orders** are picked from the racks to a dock's staging lane. Dock
   the truck there and forklifts load it. When it leaves, the order is in
-  transit and pays on delivery.
+  transit and pays on delivery. Its deadline is at the customer, so the truck
+  and shipment panels count down to when it must **leave by**: the drive there
+  and six minutes to get out of the yard come off the deadline. Past that
+  time the order shows Delayed, and the yard autopilot sends a truck still
+  waiting for stock off with what it has.
 - **Money**: revenue on delivery (bonuses for express and rush work, pro-rated
   for part-loads), wages for everyone on site, equipment and building costs,
   detention fees for trucks kept waiting, penalties for late orders and claims
-  for damaged goods. Fall below the credit line and the run ends.
+  for damaged goods. The bank allows $15,000 of credit: fall below −$15,000
+  and the run ends. The cash chip shows the credit left once you are overdrawn,
+  and anything that would cross the line (a paid decision, a dock repair, an
+  expedited reorder, a contract's cancellation fee) is refused instead.
 - **Bottlenecks** are real: when every dock is busy trucks queue in staging and
   then on the public road; when forklifts are busy jobs wait; when the racks are
   full unloading stops; when stock runs out orders ship short; batteries run
@@ -228,8 +271,14 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   makes your staff learn faster (see Skills and traits).
 - **Events** (rush orders, breakdowns, dock faults, traffic, stock mismatches,
   early arrivals, surges, damaged pallets) ask for a decision; if you ignore
-  one, its default happens when the timer runs out. Turn on Settings →
-  Operations → **Pause for decisions** and the clock stops when one appears at
+  one, its default happens when the timer runs out (a decision at a site you
+  are not looking at waits until you get there). A damaged pallet or a stock
+  mismatch left as it was can still be repacked or recounted later, from the
+  pallet's panel or its right-click menu (a repack even aboard its truck,
+  until the truck pulls away). The notification bell keeps a link to it, and
+  with the roof cut away a damaged pallet has a red pin and a miscounted one
+  an amber pin. Turn on Settings →
+  View → **Pause for decisions** and the clock stops when one appears at
   the site on screen, then carries on at the same speed once you decide
   (unpausing by hand while it waits is respected).
 - **Progression**: shipments earn XP, 12 per pallet on time and only 3 when
@@ -242,15 +291,19 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
 
 The **Goals** card in the left column shows the next three career goals, how
 close each one is and what it pays. There are 16 in three chapters: **Find
-your feet** (ten shipments, a new client, a first upgrade, a day in profit,
-storing by demand), **Grow the business** (level 2, five clients, 90
-reputation, an Expert on the team, a second site, a day 95% on time) and **Run
-the network** (level 4, all four sites, a $30,000 day, ten Experts, 2,000
-shipments). Each pays $500 to $12,000 into the company's cash the moment it is
-met, at any site, with a toast saying what to aim for next. Press `G` (or
-**All goals** on the card, or **Goals** in the account menu) for the full list;
-the arrow on the card folds it down to one line. A career started before goals
-existed keeps the ones it has already met, without paying for them.
+your feet** (a new client, ten shipments for new clients, a first upgrade, a
+day in profit, storing by demand, level 2), **Grow the business** (five
+clients, 90 reputation, an Expert on the team, a second site, a day 95% on
+time at one site) and **Run the network** (level 4, all four sites, a $30,000
+day, ten Experts, 2,000 shipments). The goals your opening clients would reach
+on their own (ten shipments, a day in profit, level 2, 90 reputation, the
+on-time day) count once you have signed a client of your own, and the two day
+goals count from the day you sign (the next day if you sign after 16:00). Each
+pays $500 to $12,000 into the company's cash the moment it is met, at any
+site, with a toast saying what to aim for next. Press `G` (or **All goals** on
+the card, or **Goals** in the account menu) for the full list; the arrow on
+the card folds it down to one line. A career started before goals existed
+keeps the ones it has already met, without paying for them.
 
 ### Clients and contracts
 
@@ -265,17 +318,32 @@ The **Contracts** tab (handshake icon) is where the work comes from:
 - **Offers** arrive every few hours (sooner with a good reputation), up to
   three at a time, and expire after a few hours. Each states the client's
   products, deliveries and orders a day, pallets per truck and truck types,
-  how long you have to unload a delivery or get an order out, the pay per
-  pallet, the service level it expects (80–85% on time), the term (2–4 days)
-  and what accepting it would do to your workload. Offers are sized to the
-  network level and pay more the better your reputation. Frozen food needs a
-  cold room first.
+  how long you have to unload a delivery or get an order out (four minutes
+  more for each pallet over four, so big loads get the door time they need),
+  the pay per pallet, the service level it expects (80% on time: 8 of its last
+  10 shipments), the term (2–4 days) and what accepting it would do to your
+  workload. Offers are sized to the network level and pay more the better
+  your reputation. Frozen food needs a cold room first.
 - **Clients** each show their recent on-time share against what they agreed.
   Fall below it and the client warns you; if it does not recover within eight
-  more shipments, they walk away (reputation −6). A client in good standing
-  offers to renew near the end of the term, for a little more work at a
-  little more pay. You can cancel a contract early for half a day's revenue
-  (at least $1,000) and some reputation.
+  more shipments, they walk away (reputation −6). A site's opening clients
+  give it twelve hours to settle in: nothing shipped for them before then is
+  judged. In their first term they warn but do not walk away: poor service
+  costs their renewal instead. A client in good standing offers to renew near
+  the end of the term, for a little more work at a little more pay. You can
+  cancel a contract early for half a day's revenue (at least $1,000) and some
+  reputation.
+- **A client who leaves** (term over, walked away or cancelled) still sends
+  the trucks already booked. Two hours on, once those are in, it collects the
+  stock no remaining client orders, a truckload at a time, and pays $20 a
+  pallet for the handling (damaged pallets bring claims, as on any order). A
+  collection has no deadline, so its picks wait behind your orders and its
+  truck bills no detention; it earns no XP and does not count as a shipment.
+  Until then the Inventory list marks that stock **No client** (awaiting
+  collection), and the storage alert says when it fills much of the racks.
+  Sign a client who stocks the same products and the stock stays: a
+  collection not yet loading is called off, even one whose truck is on its
+  way to the door.
 
 Deliveries keep about eight hours of each client's orders in stock (a client
 skips a delivery while it holds twice that, after you take on extra loads, say),
@@ -286,8 +354,9 @@ the tab.
 ### Why shipments are late
 
 Every minute a truck or an order waits is booked to a cause: waiting for a
-dock, for forklifts, for picks, for stock, racks full, the gate queue, yard
-traffic, dock faults or traffic on the public road. **Where time went**
+dock (none free) or for a dock assignment (one stands free), for forklifts, for
+picks, for stock, racks full, the gate queue, yard traffic, dock faults or
+traffic on the public road. **Where time went**
 (Performance tab) shows today's split, how many late shipments each cause
 made, and the upgrade or staff change that would help most; a truck's panel
 lists the time it lost, and a late notice says what held it up.
@@ -304,8 +373,10 @@ parts with four docks, Eastport runs a cold room for frozen goods around the
 clock, Regional is the largest building and takes hazardous goods. Every open
 site keeps running while you look at another one; they share the company's
 cash, reputation and network level, so a busy site pays for a quiet one. A
-critical problem at a site you are not watching pops up as an alert naming the
-site, and the site menu shows how each one is doing. Click a site to switch to
+serious problem, a new decision or contract news (an offer, a renewal, an
+unhappy client) at a site you are not watching pops up as an alert naming the
+site, a decision there keeps its full timer until you arrive, and the site menu
+shows how each one is doing and what is waiting there. Click a site to switch to
 it, or press `[` and `]` to step through the open sites.
 
 ### Staff and shifts
@@ -325,16 +396,19 @@ night 22–06 at +30%) and three roles, each with a coloured vest in the world:
   a slow self-service kiosk; two run a fast lane.
 
 At each shift change the next crew walks in and takes over: drivers finish the
-job in hand, park, and hand the forklift over before walking home. Walkers stop
+job in hand, park, and hand the forklift over before walking home. A forklift
+holding position for you is handed over where it stands; with no relief coming,
+its driver parks it first. Walkers stop
 for forklifts crossing their path. Click anyone to see who they are and what
 they are doing.
 
 By default every forklift is crewed and every door has a dock checker on every
 shift, with one gate clerk. The roster shows what each shift costs per hour;
 wages are paid for everyone on site and appear as their own line under
-Performance. The **Needs attention** list flags a forklift with no operator, a
-dock without a checker and a gate on self-service, with a link to the Staff
-tab.
+Performance. Someone cut from a shift stays on the books for a day and comes
+back, the most experienced first, if you raise the count again. The **Needs
+attention** list flags a forklift with no operator, a dock without a checker
+and a gate on self-service, with a link to the Staff tab.
 
 #### Skills and traits
 
@@ -426,13 +500,24 @@ with the travel per pallet move today underneath.
 Right-click orders: with a **truck** selected, right-click a dock to assign it,
 a staging bay to park, the gate to depart. With a **forklift** selected,
 right-click a pallet to pick it up, an empty rack slot to store it, a dock to
-deliver it, a charger to charge, or the floor to drive there. With the yard
+deliver it, a charger to charge, or the floor to drive there. A forklift you
+send to pick a pallet up waits a few minutes for your next order, then stores
+the pallet itself and tells you where. A forklift sent somewhere waits on the
+cross aisle at the clear spot nearest it (out of the dock lanes and aisles,
+which other forklifts need) and holds position until you choose **Resume
+automatic work** (a second forklift sent to the same place waits at the next
+clear spot). It gives way to traffic, pulling forward to let it by, but not
+far: when it has nowhere to pull forward to within about a lane of where you
+sent it, it gives the spot up and goes back to automatic work, and tells you.
+Beside the docks and aisles in use, where most traffic passes, that can happen
+within minutes. It leaves to charge when its battery runs low, so a forklift
+already low on battery is not sent while a charger is free. With the yard
 tractor **YT-1** selected, right-click a dock to send it there.
 
 | Keyboard | |
 | --- | --- |
 | `Space` | Pause / resume |
-| `1` `2` `3` `4` | Speed 1× / 2× / 4× / 8× (8× runs at 2× while a decision waits, so there is time to read it) |
+| `1` `2` `3` `4` | Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× run at 2× while a decision waits, so there is time to read it) |
 | `F` | Focus selected (press twice to follow) |
 | `Esc` | Close menu, stop following, deselect |
 | `Tab` / `Shift+Tab` | Cycle through trucks and forklifts |
@@ -448,7 +533,19 @@ tractor **YT-1** selected, right-click a dock to send it there.
 | `L` | Labels: smart / all / off |
 | `/` | Search |
 | `H` | Controls help |
-| `` ` `` | Debug tools (dev builds, or Settings → Developer tools) |
+| `` ` `` | Debug tools (dev builds, or Settings → Developer tools in a build started with them; see Debug tools) |
+
+On other keyboard layouts, pan and rotate go by where the keys sit, so on a
+French AZERTY keyboard they are `Z Q S D` and `A` `E`; the Controls help and
+the camera tooltips show the letters of your layout in the Windows app and
+Chromium browsers, and elsewhere say that the US letters stand for key
+positions. A layout that puts a lettered shortcut on one of those keys, such
+as Dvorak (`O`) or Colemak (`R` and `F`), keeps pan and rotate on the letters
+`W A S D` and `Q` `E` instead (in Firefox and Safari, from the first time you
+press that shortcut). The top-row keys 1 to 4 set the speed without Shift
+whatever they type (`&` `é` `"` `'` on French, `+` on the Czech 1), `[` and
+`]` work when typed with AltGr, and the other letter keys follow the character
+you type.
 
 In the Windows app, `F11` (or `Alt+Enter`) toggles fullscreen and `Ctrl +` /
 `Ctrl −` / `Ctrl 0` set the interface size.
@@ -561,8 +658,11 @@ tests/                     Unit tests per system (contracts, docks, dispatch, de
   cash and reputation and afterwards they are read back; all sites share one
   progress record. Once a second it checks the career goals
   (`config/goals.ts`) against every site and pays any newly met one into the
-  shared cash. Only the site on screen sends sounds and toasts to the UI;
-  other sites' critical alerts are forwarded with the site's name.
+  shared cash, announces a new network level and watches the credit line. Only
+  the site on screen sends sounds and toasts to the UI; the other sites'
+  serious alerts, contract notices and new decisions are forwarded with the
+  site's name, and their open decisions keep their timers until they are on
+  screen.
 - **State** is one plain object per site mutated in place by the systems. React
   never owns it: the game store only bumps a version a few times per second (and
   after every command), and components read derived values through
@@ -621,14 +721,23 @@ design tokens. Two deliberate differences from the suggested stack:
 
 The Barlow fonts ship with the build (`@fontsource`, SIL Open Font License)
 instead of loading from Google Fonts, and the Windows app wraps the build in
-Electron (see Windows desktop app).
+Electron (see Windows desktop app). The build writes the copyright and licence
+texts of everything it bundles, the icons and fonts included, to
+`dist/THIRD-PARTY-NOTICES.md`, which ships inside the desktop app.
 
 ## Debug tools
 
-In development builds (or with Settings → Developer tools on) press `` ` `` for
-the debug panel: spawn inbound/outbound trucks, spawn a shipment, add $10,000,
-set the game speed, complete the current task, refill batteries, clear the
-truck queue, level up and conjure a contract offer. In dev builds the console also exposes
+In development builds press `` ` `` for the debug panel: spawn inbound/outbound
+trucks, spawn a shipment, add $10,000, set the game speed, complete the current
+task, refill batteries, clear the truck queue, level up and conjure a contract
+offer. A shipped build hides it, and Settings → Developer tools with it, unless
+asked for: add `?devtools` to the browser build's address (for example
+`…/index.html?devtools`) or start the desktop app with `--dev-tools`
+(`WareFlow.exe --dev-tools`); then Settings → Advanced → Developer tools turns
+the panel on. A career any of its commands changed is marked for good
+(`progress.devToolsUsed` in the save), and its saved game on the title screen
+says **Developer tools used**, so achievements or leaderboards can leave it
+out. In dev builds the console also exposes
 `__wf.game.getState()` (the site network, the active site's `commands`,
 `switchSite` and `openSite`) for scripted testing.
 
@@ -646,9 +755,17 @@ before skills gives everyone the trait their staff number brings and no
 experience yet). A save that can't be read keeps its slot until you delete it, and is
 copied to its slot's backup key (`wareflow.save.backup`, `wareflow.save.2.backup`
 …) when you try to load it. Loading a save brings back its settings except the
-display ones (graphics, day and night, frame cap, FPS, pause in background, update settings),
-which belong to the computer. An exported file is the save exactly as stored;
+display ones (graphics, day and night, frame cap, FPS, pause in background, update settings,
+UI size), which belong to the computer, and the personal ones (sound, volume, ambience,
+reduced motion, edge scrolling), which stay with whoever plays here. An exported file is the save exactly as stored;
 importing checks that this version can load it (and refuses one from a newer
 version) before it takes a slot. If storage is unavailable the game simply runs without saving.
+In a browser, the tab that started or loaded a career last owns its slot
+(`wareflow.save.owner`, `wareflow.save.2.owner` …): a tab left open on the same
+career stops saving, pauses and says so, instead of writing its older game over
+the newer one; **Main menu** and Continue there take the career back. A career
+being played in another tab reads **Open in another tab** in Saved games (the
+playing tab holds a Web Lock on its slot, which the browser lets go of when the
+tab closes), and replacing or deleting it there asks once more.
 The Windows app keeps its own save in `%APPDATA%\WareFlow` (see Windows
 desktop app).

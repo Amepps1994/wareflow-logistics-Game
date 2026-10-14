@@ -211,7 +211,8 @@ test('cutting a shift keeps its most skilled people', () => {
   checkers[0]!.xp = SKILL.xpFor[2]!;
   checkers[1]!.xp = SKILL.xpFor[1]!;
   h.cmd.setStaffCount('evening', 'checker', 2);
-  const left = members(s).filter((m) => m.shift === 'evening' && m.role === 'checker');
+  // the rookie is let go (and stays on the books at home for a day)
+  const left = members(s).filter((m) => m.shift === 'evening' && m.role === 'checker' && !m.dismissed);
   assert.deepEqual(left.map((m) => m.id).sort(), [checkers[0]!.id, checkers[1]!.id].sort());
 });
 

@@ -3,14 +3,15 @@ import { useUiStore } from '../../../stores/uiStore';
 import { getLayout } from '../../../game/layout/siteLayout';
 import { product, STORAGE_LABEL } from '../../../data/products';
 import { carrier } from '../../../data/carriers';
-import { TRUCK_STATUS_LABEL, shipmentStatusText, shipmentTone } from '../../../game/ui-model/describe';
+import { TRUCK_STATUS_LABEL, shipmentClock, shipmentStatusText, shipmentTone } from '../../../game/ui-model/describe';
 import { clockString, fmtDuration, fmtMoney, fmtWeight, gameMinutes } from '../../../utils/format';
 import { KV, Section, Chip, IconButton } from '../../ui/primitives';
 import { IconPackage, IconGrid2X2, IconSquareParking, IconBatteryCharging, IconDoorOpen, IconRoute, IconFocus, IconTriangleAlert } from '../../ui/icons';
-import { focusAction, palletPickActions, perform, pointOf } from '../actions';
+import { focusAction, palletFixActions, palletPickActions, palletPickBlocked, perform, pointOf } from '../actions';
 import { ActionButtons, BatteryMeter, EntityLink, Note, PanelHead, ProductSwatch, panelStyles as s } from './common';
 import { Gone } from './TruckPanel';
 import { siteDef } from '../../../game/config/sites';
+import { crewed } from '../../../game/systems/staffSystem';
 import { runCommand } from '../../../stores/gameStore';
 
 // ---------------------------------------------------------------------------
@@ -71,6 +72,11 @@ export function PalletPanel({ id }: { id: string }) {
       damaged: p.damaged,
     };
   });
+  // repack or recount: still on offer once the decision card has gone; a greyed one says why in words, not only on hover
+  const fixes = useSim((st) => (st.pallets[id] ? palletFixActions(st, st.pallets[id]).map((a) => (a.disabled ? (a.hint ?? '') : '')) : []), rowsEqual);
+  const why = [...new Set(fixes.filter(Boolean))];
+  // with no pick-up button to offer, say why instead of offering the other way ("Or …") on its own
+  const noPick = useSim((st) => (st.pallets[id] ? palletPickBlocked(st, st.pallets[id]) : ''));
   if (!v) return <Gone what="This pallet has left the site." />;
   const ref = { kind: 'pallet' as const, id };
   return (
@@ -95,6 +101,16 @@ export function PalletPanel({ id }: { id: string }) {
           </span>
         </span>
       </div>
+      {fixes.length ? (
+        <Section title="Put it right">
+          <ActionButtons build={(st) => (st.pallets[id] ? palletFixActions(st, st.pallets[id]) : [])} columns={1} />
+          {why.map((w) => (
+            <p key={w} className={s.hint}>
+              {w}
+            </p>
+          ))}
+        </Section>
+      ) : null}
       <Section title="Details">
         <div className={s.kvs}>
           <KV label="SKU">{v.sku}</KV>
@@ -120,7 +136,7 @@ export function PalletPanel({ id }: { id: string }) {
       </Section>
       <Section title="Move it">
         <ActionButtons build={(st) => (st.pallets[id] ? palletPickActions(st, st.pallets[id]) : [])} columns={1} />
-        <p className={s.hint}>Or select a forklift and right-click this pallet.</p>
+        <p className={s.hint}>{noPick || 'Or select a forklift and right-click this pallet.'}</p>
       </Section>
     </div>
   );
@@ -247,7 +263,7 @@ export function ChargerPanel({ id }: { id: string }) {
             const c = st.chargers[id];
             if (!c || c.forkliftId) return [];
             const low = Object.values(st.forklifts)
-              .filter((f) => !f.chargerId && !f.carried && f.brokenUntil <= st.time)
+              .filter((f) => !f.chargerId && !f.carried && f.brokenUntil <= st.time && crewed(st, f))
               .sort((a, b) => a.battery - b.battery)[0];
             return low ? [{ id: 'charge', label: `Send ${low.id} to charge`, hint: `${Math.round(low.battery)}% battery`, icon: 'charge', run: () => runCommand('forkliftCharge', low.id, id) }] : [];
           }}
@@ -312,7 +328,8 @@ export function ShipmentPanel({ id }: { id: string }) {
   const v = useSim((st) => {
     const sh = st.shipments[id];
     if (!sh) return null;
-    const left = Math.round(gameMinutes(sh.deadline - st.time));
+    // an outbound load at the site counts down to its leave-by time; the delivery deadline is the second line
+    const clock = shipmentClock(st, sh);
     return {
       here: siteDef(st.siteId).short,
       id: sh.id,
@@ -321,14 +338,16 @@ export function ShipmentPanel({ id }: { id: string }) {
       origin: sh.origin,
       destination: sh.destination,
       carrier: carrier(sh.carrierId).name,
-      status: shipmentStatusText(sh, st.time),
-      tone: shipmentTone(sh, st.time),
+      status: shipmentStatusText(sh, st),
+      tone: shipmentTone(sh, st),
       priority: sh.priority,
       truckId: sh.truckId && st.trucks[sh.truckId] ? sh.truckId : null,
       dock: sh.dockId ?? sh.plannedDock,
       eta: clockString(sh.eta),
-      deadline: clockString(sh.deadline),
-      left,
+      clockLabel: clock.label,
+      clockText: clock.text,
+      due: clock.due,
+      overdue: clock.late,
       done: sh.status === 'delivered' || sh.status === 'cancelled',
       total: sh.totalPallets,
       picked: sh.picked,
@@ -337,7 +356,7 @@ export function ShipmentPanel({ id }: { id: string }) {
       revenue: sh.revenue,
       earned: sh.revenueEarned,
       penalty: sh.penaltyCharged,
-      late: sh.late,
+      collection: sh.collection,
     };
   });
   const lines = useSim((st) => st.shipments[id]?.lines ?? [], rowsEqual);
@@ -347,7 +366,7 @@ export function ShipmentPanel({ id }: { id: string }) {
       <PanelHead
         icon={IconRoute}
         tone={v.type === 'inbound' ? 'info' : 'accent'}
-        eyebrow={`${v.type === 'inbound' ? 'Inbound' : 'Outbound'} shipment · ${v.priority}`}
+        eyebrow={v.collection ? 'Collection of stock left behind' : `${v.type === 'inbound' ? 'Inbound' : 'Outbound'} shipment · ${v.priority}`}
         title={`#${v.id}`}
         subtitle={v.customer}
         chip={v.status}
@@ -367,10 +386,10 @@ export function ShipmentPanel({ id }: { id: string }) {
           <KV label="Truck">{v.truckId ? <EntityLink entity={{ kind: 'truck', id: v.truckId }}>{v.truckId}</EntityLink> : '—'}</KV>
           <KV label="Dock">{v.dock ? `Dock ${v.dock.slice(1)}` : 'Not assigned'}</KV>
           <KV label="ETA">{v.eta}</KV>
-          <KV label="Deadline" tone={!v.done && v.left < 0 ? 'bad' : undefined}>
-            {v.deadline}
-            {!v.done ? ` · ${v.left >= 0 ? `${fmtDuration(v.left)} left` : `${fmtDuration(-v.left)} late`}` : v.late ? ' · was late' : ''}
+          <KV label={v.clockLabel} tone={v.overdue ? 'bad' : undefined}>
+            {v.clockText}
           </KV>
+          {v.due ? <KV label="Due at customer">{v.due}</KV> : null}
         </div>
       </Section>
       <Section title="Products" aside={`${v.total} pallets`}>

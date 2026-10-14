@@ -1,7 +1,10 @@
 /* Shared styles for the right-hand operations panel and its detail views. */
 
+/* minmax(0, 1fr) here and on .kvs: an auto track is as wide as the longest line that cannot wrap (a key/value's value),
+   which would push the view past the panel behind a scrollbar instead of the value taking an ellipsis or wrapping */
 .view {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
   animation: viewIn 0.22s var(--ease-out);
 }
@@ -32,27 +35,33 @@
 }
 
 .eyebrow {
-  font: 700 10px/1.2 var(--font);
+  font: 700 var(--fs-xs)/1.2 var(--font);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--blue-600);
 }
 
+/* names wrap to a second line before they clip (the narrow panel is 312 px wide) */
 .title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   margin: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 800 17px/1.2 var(--font);
+  overflow-wrap: anywhere;
+  font: 800 var(--fs-h2)/1.2 var(--font);
   letter-spacing: -0.01em;
   color: var(--ink-900);
 }
 
 .subtitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-meta);
+  line-height: 1.3;
   color: var(--ink-500);
 }
 
@@ -68,7 +77,7 @@
   align-items: center;
   gap: 6px 8px;
   margin-top: 11px;
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--ink-500);
 }
 
@@ -78,7 +87,7 @@
 }
 
 .dotSep {
-  color: var(--ink-300);
+  color: var(--ink-400);
 }
 
 /* ---------- stat tiles ---------- */
@@ -113,7 +122,7 @@ button.tile:hover {
 }
 
 .tileLabel {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
   white-space: nowrap;
 }
@@ -122,23 +131,21 @@ button.tile:hover {
   display: flex;
   align-items: baseline;
   gap: 4px;
-  font: 800 16px/1.2 var(--font);
+  font: 800 var(--fs-sub)/1.2 var(--font);
   color: var(--ink-900);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .tileValue small {
-  font: 600 11.5px var(--font);
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
   color: var(--ink-500);
 }
 
 .tileSub {
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--ink-400);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-wrap: pretty;
 }
 
 .tile :global([role='progressbar']) {
@@ -162,7 +169,7 @@ button.tile:hover {
   border-radius: 8px;
   background: transparent;
   text-align: left;
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
   color: var(--ink-800);
 }
 
@@ -184,21 +191,21 @@ button.row:hover + button.row {
   border-top-color: transparent;
 }
 
+/* names and activity notes wrap instead of clipping; the row grows with them */
 .rowName {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: 600;
 }
 
 .rowSub {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: 500;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
 }
 
@@ -220,7 +227,7 @@ button.row:hover + button.row {
 }
 
 .mono {
-  font: 700 12px var(--font-cond);
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font-cond);
   letter-spacing: 0.02em;
   color: var(--ink-900);
 }
@@ -230,7 +237,7 @@ button.row:hover + button.row {
   grid-template-columns: 54px auto;
   align-items: center;
   gap: 6px;
-  font: 700 11.5px var(--font);
+  font: 700 var(--fs-caption)/var(--lh-tight) var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--ink-700);
 }
@@ -242,6 +249,7 @@ button.row:hover + button.row {
 
 .kvs {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin-top: 8px;
 }
 
@@ -257,7 +265,7 @@ button.row:hover + button.row {
 .progressHead {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--ink-500);
 }
 
@@ -272,7 +280,7 @@ button.row:hover + button.row {
   border-radius: var(--radius-md);
   background: var(--blue-50);
   color: var(--blue-800);
-  font-size: 12px;
+  font-size: var(--fs-meta);
   line-height: 1.45;
 }
 
@@ -287,7 +295,9 @@ button.row:hover + button.row {
 }
 
 .link {
-  padding: 0;
+  /* a 24 px hit area that does not open up the line it sits in */
+  padding: 5px 0;
+  margin: -5px 0;
   border: none;
   background: none;
   font: inherit;
@@ -358,15 +368,18 @@ button.row:hover + button.row {
   display: flex;
   align-items: center;
   gap: 5px;
-  font: 700 12.5px var(--font);
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   color: var(--ink-900);
 }
 
 .dockBtnDetail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-caption);
+  line-height: 1.3;
   color: var(--ink-500);
 }
 
@@ -395,38 +408,46 @@ button.row:hover + button.row {
 
 .hint {
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   line-height: 1.45;
   color: var(--ink-500);
 }
 
 /* ---------- performance ---------- */
+/* minmax(0, 1fr): a plain 1fr track is at least as wide as its caption, which would push the grid past the panel */
 .metricGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .metric {
   display: grid;
+  align-content: start;
   gap: 2px;
+  min-width: 0;
   padding: 9px 11px;
   border-radius: var(--radius-md);
   border: 1px solid var(--ink-100);
   background: var(--paper);
 }
 
+/* the sparkline is drawn 128 px wide; in the narrow panel it scales down to the card instead of overflowing */
+.metric svg {
+  max-width: 100%;
+  height: auto;
+}
+
 .metricLabel {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
-  white-space: nowrap;
 }
 
 .metricValue {
-  font: 800 17px/1.2 var(--font);
+  font: 800 var(--fs-h2)/1.2 var(--font);
   color: var(--ink-900);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -434,14 +455,15 @@ button.row:hover + button.row {
 
 .metricValue small {
   margin-left: 2px;
-  font: 600 11.5px var(--font);
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
   color: var(--ink-500);
 }
 
+/* captions wrap rather than widen the card */
 .metricSub {
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--ink-400);
-  white-space: nowrap;
+  text-wrap: pretty;
 }
 
 .money {
@@ -461,7 +483,7 @@ button.row:hover + button.row {
 }
 
 .moneyValue {
-  font: 800 24px/1.1 var(--font);
+  font: 800 var(--fs-display)/1.1 var(--font);
   letter-spacing: -0.01em;
   color: var(--ink-900);
   font-variant-numeric: tabular-nums;
@@ -477,7 +499,7 @@ button.row:hover + button.row {
   grid-template-columns: 40px 1fr auto;
   gap: 8px;
   padding: 5px 0;
-  font-size: 12px;
+  font-size: var(--fs-meta);
   border-bottom: 1px solid var(--ink-100);
 }
 
@@ -491,9 +513,11 @@ button.row:hover + button.row {
 }
 
 .ledgerLabel {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--ink-700);
 }
 
@@ -512,13 +536,13 @@ button.row:hover + button.row {
 .days {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-meta);
 }
 
 .days th {
   padding: 4px 0;
   font-weight: 600;
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--ink-400);
   text-align: right;
 }
@@ -558,13 +582,13 @@ button.row:hover + button.row {
 }
 
 .upgradeName {
-  font: 700 13px/1.25 var(--font);
+  font: 700 var(--fs-body)/1.25 var(--font);
   color: var(--ink-900);
 }
 
 .upgradeDesc {
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   line-height: 1.4;
   color: var(--ink-500);
 }
@@ -573,7 +597,7 @@ button.row:hover + button.row {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font: 600 12px var(--font);
+  font: 600 var(--fs-meta)/var(--lh-tight) var(--font);
   color: var(--green-700);
 }
 
@@ -601,7 +625,7 @@ button.row:hover + button.row {
 }
 
 .price {
-  font: 800 14px var(--font);
+  font: 800 var(--fs-body)/var(--lh-tight) var(--font);
   color: var(--ink-900);
   font-variant-numeric: tabular-nums;
 }
@@ -622,7 +646,7 @@ button.row:hover + button.row {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
 }
 
@@ -683,24 +707,27 @@ button.row:hover + button.row {
 }
 
 .alertText strong {
-  font: 700 12.5px/1.3 var(--font);
+  font: 700 var(--fs-meta)/1.3 var(--font);
   color: var(--ink-900);
 }
 
 .alertText span {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   line-height: 1.35;
   color: var(--ink-600);
 }
 
 .alertFix {
+  display: inline-flex;
+  align-items: center;
   flex: none;
+  min-height: 24px;
   margin-right: 8px;
   padding: 4px 8px;
   border: none;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.85);
-  font: 700 11px var(--font);
+  font: 700 var(--fs-body)/var(--lh-tight) var(--font);
   color: var(--blue-700);
   white-space: nowrap;
   cursor: pointer;
@@ -722,7 +749,7 @@ button.row:hover + button.row {
   grid-template-columns: auto 1fr auto;
   gap: 8px;
   align-items: center;
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
 }
 
 /* ---------- dock staging lane ---------- */
@@ -740,8 +767,8 @@ button.row:hover + button.row {
   border: 1.5px dashed var(--ink-200);
   border-radius: 8px;
   background: transparent;
-  font: 600 11px var(--font);
-  color: var(--ink-300);
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
+  color: var(--ink-400);
 }
 
 .laneFull {

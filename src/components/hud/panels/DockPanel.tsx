@@ -4,7 +4,7 @@ import { getLayout } from '../../../game/layout/siteLayout';
 import { carrier } from '../../../data/carriers';
 import { product } from '../../../data/products';
 import { DOCK_STATUS_LABEL, TRUCK_STATUS_LABEL, dockActivity } from '../../../game/ui-model/describe';
-import { clockString } from '../../../utils/format';
+import { clockString, fmtDuration, fmtMoney, gameMinutes } from '../../../utils/format';
 import type { DockMode } from '../../../types/game';
 import { KV, Progress, Section, Segmented, Chip, IconButton, cx } from '../../ui/primitives';
 import { IconWarehouse, IconFocus } from '../../ui/icons';
@@ -12,6 +12,8 @@ import { dockActions, focusAction, perform, pointOf, selectAndFocus } from '../a
 import { ActionButtons, EntityLink, Note, PanelHead, ProductSwatch, panelStyles as s } from './common';
 import { Gone } from './TruckPanel';
 import { siteDef } from '../../../game/config/sites';
+import { DOCK_REPAIR } from '../../../game/config/balance';
+import { dockRepairing } from '../../../game/simulation/helpers';
 
 /** Loading dock panel: occupancy, queue, staging lane and dock mode. */
 export function DockPanel({ id }: { id: string }) {
@@ -36,6 +38,7 @@ export function DockPanel({ id }: { id: string }) {
       mode: d.mode,
       trucksToday: d.trucksToday,
       offlineUntil: d.status === 'offline' ? clockString(d.offlineUntil) : '',
+      repairing: dockRepairing(st, d),
       queueLen: d.queue.length,
       siteCode: siteDef(st.siteId).code,
     };
@@ -77,7 +80,13 @@ export function DockPanel({ id }: { id: string }) {
         actions={<IconButton icon={IconFocus} label="Focus camera (F)" size="sm" onClick={(e) => perform(focusAction(ref), pointOf(e))} />}
       />
 
-      {v.offlineUntil ? <Note tone="bad">Door fault: the dock is offline until {v.offlineUntil}. Trucks can’t use it until it is repaired.</Note> : null}
+      {v.offlineUntil ? (
+        <Note tone="bad">
+          {v.repairing
+            ? `Door fault: the dock is back at ${v.offlineUntil}. Trucks can’t use it until then.`
+            : `Door fault: the dock is offline until ${v.offlineUntil}, or about ${fmtDuration(gameMinutes(DOCK_REPAIR.seconds))} after you pay ${fmtMoney(DOCK_REPAIR.cost)} for a repair crew. Trucks can’t use it until then.`}
+        </Note>
+      ) : null}
 
       {v.truckId ? (
         <div className={s.progressBlock}>

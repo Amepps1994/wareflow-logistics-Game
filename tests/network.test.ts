@@ -1,18 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FAST_FORWARD_DECISION_SPEED, Network } from '../src/game/simulation/Network';
+import { FAST_FORWARD_DECISION_SPEED, Network, realSecondsLeft } from '../src/game/simulation/Network';
 import { triggerEvent } from '../src/game/systems/eventSystem';
+import { forceOffer } from '../src/game/systems/contractSystem';
 import { createInitialState } from '../src/game/simulation/createInitialState';
 import { createCommands } from '../src/game/simulation/commands';
 import { makeContext } from '../src/game/simulation/context';
 import { earn, notify } from '../src/game/simulation/helpers';
 import { getLayout } from '../src/game/layout/siteLayout';
+import { siteLive } from '../src/game/ui-model/network';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
-import { SITE_BY_ID, upgradeLimit } from '../src/game/config/sites';
+import { SITE_BY_ID, canBuyUpgrade, upgradeEffectText, upgradeLimit } from '../src/game/config/sites';
 import { UPGRADE_BY_ID } from '../src/game/config/upgrades';
 import { LEVELS } from '../src/game/config/levels';
-import { CREDIT_LIMIT, TICK } from '../src/game/config/balance';
-import type { GameState } from '../src/types/game';
+import { CREDIT_LIMIT, EVENTS, TICK } from '../src/game/config/balance';
+import type { GameState, SimEffect, UpgradeId } from '../src/types/game';
+
+type ToastFx = Extract<SimEffect, { type: 'toast' }>;
+const toasts = (fx: SimEffect[]) => fx.filter((e): e is ToastFx => e.type === 'toast');
 
 function network(level = 4, cash = 400000): Network {
   const n = new Network([createInitialState({ tutorial: false, seed: 20481 })]);
@@ -104,6 +109,27 @@ test('commands at the site on screen spend the shared cash', () => {
   assert.equal(n.sites.get('riverside')!.state.docks.D5, undefined, 'the dock was built at Southfield only');
 });
 
+test("a fee paid at one site is that site's cost and fee of the day, and the company's net counts it once", () => {
+  const n = network();
+  n.openSite('riverside');
+  n.switchTo('southfield');
+  const cmd = createCommands(n.active);
+  const south = n.sites.get('southfield')!.state;
+  const river = n.sites.get('riverside')!.state;
+  // the top bar's company net: every site's revenue less its costs and penalties
+  const net = () => n.states.reduce((a, st) => a + st.economy.revenueToday - st.economy.costsToday - st.economy.penaltiesToday, 0);
+  const before = net();
+  const cash = south.economy.cash;
+  assert.ok(cmd.trainShift('day').ok);
+  n.spread(n.active.state);
+  const paid = cash - south.economy.cash;
+  assert.ok(paid > 0);
+  assert.equal(river.economy.cash, cash - paid, 'out of the shared account');
+  assert.equal(south.economy.feesToday, paid);
+  assert.equal(river.economy.feesToday, 0, 'the other site paid nothing');
+  assert.equal(before - net(), paid);
+});
+
 test('bankruptcy at any site ends the game everywhere', () => {
   const n = network();
   n.openSite('riverside');
@@ -115,7 +141,7 @@ test('bankruptcy at any site ends the game everywhere', () => {
   assert.equal(n.active.state.time, t, 'nothing moves after the game is over');
 });
 
-test('background sites forward only serious alerts, naming the site', () => {
+test('background sites forward serious alerts and contract news, naming the site', () => {
   const n = network();
   n.openSite('riverside');
   n.switchTo('southfield');
@@ -125,13 +151,98 @@ test('background sites forward only serious alerts, naming the site', () => {
   notify(ctx, 'info', 'Day 2 begins');
   notify(ctx, 'critical', 'Storage full', 'No room for inbound pallets.');
   notify(ctx, 'warning', 'Low stock: Electronics');
-  const toasts = n.drainEffects().filter((e) => e.type === 'toast');
+  notify(ctx, 'info', 'Oakridge Market would like to renew', 'Their contract ends in 4 h.', null, true, 'contracts');
+  const out = toasts(n.drainEffects());
   assert.deepEqual(
-    toasts.map((t) => (t.type === 'toast' ? t.title : '')),
-    ['Riverside Hub: Storage full'],
-    'the info is dropped and the warning straight after a critical alert is held back',
+    out.map((t) => t.title),
+    ['Riverside Hub: Storage full', 'Riverside Hub: Oakridge Market would like to renew'],
+    'plain info is dropped, the warning straight after a critical alert is held back, contract news always comes through',
   );
-  assert.equal(toasts[0]!.type === 'toast' && toasts[0]!.siteId, 'riverside');
+  assert.equal(out[0]!.siteId, 'riverside');
+  assert.equal(out[1]!.siteId, 'riverside');
+  assert.equal(out[1]!.link, 'contracts', 'its button still opens the Contracts tab there');
+  assert.equal(out[1]!.severity, 'info');
+});
+
+test('a decision at a background site is announced once, counts in the site menu and keeps its full timer until the player arrives', () => {
+  const n = network();
+  n.openSite('riverside');
+  n.switchTo('southfield');
+  n.drainEffects();
+  const sim = n.sites.get('riverside')!;
+  for (const e of sim.state.events) e.resolved = true;
+  const before = siteLive(sim.state).alerts;
+  const ctx = makeContext(sim.state, sim.effects, TICK);
+  const ev = triggerEvent(ctx, 'trafficDelay') ?? triggerEvent(ctx, 'peakSurge');
+  assert.ok(ev, 'a decision is open at Riverside');
+  const out = toasts(n.drainEffects());
+  assert.equal(out.length, 1);
+  assert.equal(out[0]!.title, `Riverside Hub: Decision needed: ${ev.title}`);
+  assert.equal(out[0]!.severity, 'warning');
+  assert.equal(out[0]!.siteId, 'riverside', 'the toast takes the player there');
+  const def = ev.options.find((o) => o.id === ev.defaultOption)!.label;
+  assert.equal(out[0]!.body, `Its ${EVENTS.decisionTimeout} s timer waits until you are there; ${def} if it runs out.`);
+  assert.equal(toasts(n.drainEffects()).length, 0, 'told once');
+  assert.equal(siteLive(sim.state).alerts, before + 1, 'the site menu counts it');
+  forceOffer(ctx);
+  assert.equal(siteLive(sim.state).alerts, before + 2, 'and an offer waiting for an answer');
+  // the timer holds while the site is in the background, well past the timeout, and so does the gap to the next event
+  const left = ev.expiresAt - sim.state.time;
+  const gap = sim.state.scheduler.nextEventAt - sim.state.time;
+  for (let i = 0; i < Math.round((EVENTS.decisionTimeout + 15) / TICK); i++) n.tick();
+  assert.equal(ev.resolved, false, 'no default applied behind the player\'s back');
+  assert.ok(Math.abs(ev.expiresAt - sim.state.time - left) < 1e-6, `the full ${left} s are still there`);
+  assert.ok(Math.abs(ev.expiresAt - ev.createdAt - EVENTS.decisionTimeout) < 1e-6, 'the countdown bar is still full');
+  assert.ok(Math.abs(sim.state.scheduler.nextEventAt - sim.state.time - gap) < 1e-6, 'the next event there waits as long');
+  // on screen it runs out as usual, and the next card does not land on top of it
+  n.switchTo('riverside');
+  for (let i = 0; i < Math.round((EVENTS.decisionTimeout + 2) / TICK); i++) n.tick();
+  assert.equal(ev.resolved, true);
+  assert.equal(ev.chosen, ev.defaultOption);
+  assert.equal(sim.state.events.filter((e) => !e.resolved).length, 0, 'no second decision straight after the first');
+});
+
+test('a decision the player watched on screen is not announced again when they leave, and the notice says what is left on its timer', () => {
+  const n = network();
+  n.openSite('riverside');
+  n.switchTo('riverside');
+  n.drainEffects();
+  const sim = n.sites.get('riverside')!;
+  for (const e of sim.state.events) e.resolved = true;
+  const ctx = makeContext(sim.state, sim.effects, TICK);
+  const ev = triggerEvent(ctx, 'peakSurge') ?? triggerEvent(ctx, 'trafficDelay');
+  assert.ok(ev, 'a decision is open on screen');
+  n.drainEffects();
+  for (let i = 0; i < Math.round(30 / TICK); i++) n.tick();
+  n.switchTo('southfield');
+  assert.equal(toasts(n.drainEffects()).filter((t) => t.title.includes('Decision needed')).length, 0, 'the player saw it already');
+  // a card that opened out of sight says how long it really has, in the real seconds the card will count at this speed
+  const late = triggerEvent(ctx, 'peakSurge') ?? triggerEvent(ctx, 'trafficDelay');
+  assert.ok(late);
+  late.expiresAt = sim.state.time + 20;
+  n.speed = 8;
+  const out = toasts(n.drainEffects()).filter((t) => t.title.includes('Decision needed'));
+  assert.equal(out.length, 1);
+  const body = out[0]?.body ?? '';
+  assert.ok(body.startsWith(`Its ${realSecondsLeft(20, 8)} s timer waits`), body);
+  assert.equal(realSecondsLeft(20, 8), 10);
+});
+
+test('a new network level is announced at the site on screen, whichever site raised it', () => {
+  const n = network(2);
+  n.openSite('riverside');
+  n.switchTo('riverside');
+  n.drainEffects();
+  n.progress.xp = LEVELS[2]!.xp;
+  for (let i = 0; i < 31; i++) n.tick();
+  assert.equal(n.progress.level, 3);
+  const fx = n.drainEffects();
+  const toast = toasts(fx).find((t) => t.title.startsWith('Network level 3'));
+  assert.ok(toast, 'the level-up reaches the player at Riverside');
+  assert.equal(toast.siteId, undefined, 'as company news, not an alert from another site');
+  assert.ok(fx.some((e) => e.type === 'sound' && e.id === 'success'));
+  assert.ok(n.active.state.notifications.some((x) => x.title.startsWith('Network level 3')), 'and sits in the bell of the site on screen');
+  assert.equal(n.sites.get('southfield')!.state.notifications.filter((x) => x.title.startsWith('Network level')).length, 0, 'told once, not at every site');
 });
 
 test('the building limits what each site can still add', () => {
@@ -144,6 +255,24 @@ test('the building limits what each site can still add', () => {
   n.openSite('regional');
   const r = createCommands(n.sites.get('regional')!).purchaseUpgrade('extraDock');
   assert.equal(r.ok, false);
+  assert.equal(canBuyUpgrade('regional', {}, 'extraDock'), false);
+  assert.equal(canBuyUpgrade('riverside', {}, 'extraDock'), true);
+  assert.equal(canBuyUpgrade('riverside', { extraDock: 1 }, 'extraDock'), false);
+  // the card names the dock a site would actually build, and a third charger only where there are two
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.extraDock, 1, 'southfield'), 'Builds Dock 4');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.extraDock, 1, 'riverside'), 'Builds Dock 5');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.fastCharger, 1, 'southfield'), 'Charging +60% and a third charger');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.fastCharger, 1, 'eastport'), 'Charging +60%');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.expandedStorage, 1, 'southfield'), '+20% warehouse capacity');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.expandedStorage, 1, 'riverside'), '+17% warehouse capacity');
+  // the purchase toast repeats the card's line, not the generic effect text
+  n.active.state.economy.cash = 1e6;
+  n.spread(n.active.state);
+  const buy = (id: UpgradeId) => createCommands(n.sites.get('southfield')!).purchaseUpgrade(id);
+  assert.equal(buy('extraDock').message, 'Additional loading dock purchased. Builds Dock 4. Add a dock checker for the new door in the Staff tab.');
+  assert.equal(buy('fastCharger').message, 'Forklift charger purchased. Charging +60% and a third charger');
+  assert.equal(buy('expandedStorage').message, 'Expanded storage purchased. +20% warehouse capacity');
+  assert.equal(buy('extraDock').message, 'Additional loading dock purchased. Builds Dock 5. Add a dock checker for the new door in the Staff tab.');
 });
 
 test('a whole network round-trips through a save', () => {
@@ -179,7 +308,16 @@ test('a single-site save from version 3 loads as a one-site network', () => {
   assert.ok(t.waitStartAt < -1e6, 'old -1 timestamps become NOT_SET');
 });
 
-test('fast-forward (8×) eases to 2× while a decision is open on screen, and only for the site on screen', () => {
+test('the decision countdown reads in real seconds at the speed the clock runs while it waits', () => {
+  assert.equal(realSecondsLeft(45, 1), 45);
+  assert.equal(realSecondsLeft(45, 2), 23);
+  assert.equal(realSecondsLeft(45, 4), 23, '4× eases to 2×, so it is never shorter than 8×');
+  assert.equal(realSecondsLeft(45, 8), 23);
+  assert.equal(realSecondsLeft(45, 0), 45, 'paused: what it will be at 1×');
+  assert.equal(realSecondsLeft(0, 8), 0);
+});
+
+test('fast-forward (4× and 8×) eases to 2× while a decision is open on screen, and only for the site on screen', () => {
   const n = network();
   for (const ev of n.active.state.events) ev.resolved = true;
   n.speed = 8;
@@ -190,7 +328,9 @@ test('fast-forward (8×) eases to 2× while a decision is open on screen, and on
   assert.equal(n.effectiveSpeed(), FAST_FORWARD_DECISION_SPEED);
   assert.equal(n.advance(0.1), 6, 'eased to 2× while it waits');
   n.speed = 4;
-  assert.equal(n.effectiveSpeed(), 4, 'the other speeds are left alone');
+  assert.equal(n.effectiveSpeed(), FAST_FORWARD_DECISION_SPEED, '4× eases too: it used to give half the reading time of 8×');
+  n.speed = 2;
+  assert.equal(n.effectiveSpeed(), 2, '2× and 1× are left alone');
   n.speed = 8;
   ev.resolved = true;
   assert.equal(n.effectiveSpeed(), 8, 'back to full speed once it is settled');

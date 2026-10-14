@@ -8,17 +8,20 @@
  */
 import type { Dock, EntityRef, Forklift, GameState, NotificationLink, Pallet, Truck } from '../../types/game';
 import { runCommand, useGameStore } from '../../stores/gameStore';
-import { isSet } from '../../utils/format';
+import { clockString, fmtDuration, fmtMoney, gameMinutes, isSet } from '../../utils/format';
 import { useUiStore, type MenuItem } from '../../stores/uiStore';
 import type { CommandResult } from '../../game/simulation/commands';
 import { truckAtRest } from '../../game/systems/truckSystem';
-import { isDockedStatus, palletWorldPos } from '../../game/simulation/helpers';
+import { crewed } from '../../game/systems/staffSystem';
+import { creditLeft, dockRepairing, isDockedStatus, palletWorldPos } from '../../game/simulation/helpers';
 import { getLayout, dockX, BUILDING, type SiteLayout } from '../../game/layout/siteLayout';
-import { FORKLIFT } from '../../game/config/balance';
+import { DOCK_REPAIR, ECONOMY, FORKLIFT } from '../../game/config/balance';
 import { product } from '../../data/products';
 import { TRUCK_STATUS_LABEL, entityLabel } from '../../game/ui-model/describe';
 import { bottleneckTab, bottlenecks } from '../../game/ui-model/views';
+import { creditBlocker } from '../../game/ui-model/blockers';
 import { audio } from '../../game/audio/audioService';
+import type { SiteId } from '../../game/config/sites';
 
 export type ActionIcon =
   | 'tractor'
@@ -38,6 +41,8 @@ export type ActionIcon =
   | 'deliver'
   | 'move'
   | 'repair'
+  | 'repack'
+  | 'recount'
   | 'mode'
   | 'details'
   | 'truck';
@@ -110,6 +115,8 @@ export function followAction(ref: EntityRef): Action {
 export function selectAndFocus(ref: EntityRef): void {
   const u = ui();
   u.select(ref);
+  // picked from a list, a card or a link: its details are what the player asked for
+  u.setRightCollapsed(false);
   if (ref.kind === 'shipment') u.trackShipment(ref.id);
   else u.requestCamera({ kind: 'focus', entity: ref });
 }
@@ -118,6 +125,19 @@ export function selectAndFocus(ref: EntityRef): void {
 export function openLink(link: NotificationLink): void {
   if (link === 'goals') ui().setOverlay('goals');
   else ui().openTab(link);
+}
+
+/** Switch the view (and the HUD) to another open site. */
+export function goToSite(id: SiteId, then?: () => void): void {
+  const u = ui();
+  u.select(null);
+  u.setHover(null);
+  u.openContextMenu(null);
+  u.setFollowing(false);
+  u.trackShipment(null);
+  u.setOverlay('none');
+  useGameStore.getState().switchSite(id);
+  then?.();
 }
 
 let lastIssue = '';
@@ -240,15 +260,18 @@ export function truckActions(s: GameState, t: Truck): Action[] {
     let label = 'Depart site';
     let hint = 'Leave through the exit gate';
     let danger = false;
-    if (docked && t.direction === 'outbound' && sh && sh.loaded < sh.totalPallets) {
+    // an outbound truck with pallets aboard is dispatched with them wherever it stands; only an empty one is turned away
+    if (t.direction === 'outbound' && sh && sh.status !== 'delivered' && (docked || sh.loaded > 0) && sh.loaded < sh.totalPallets) {
       label = `Dispatch part-loaded (${sh.loaded}/${sh.totalPallets})`;
       hint = 'Revenue is pro-rated';
       danger = true;
-    } else if (docked && t.direction === 'inbound' && t.cargo.length) {
+    } else if (t.direction === 'inbound' && t.cargo.length && sh && sh.status !== 'delivered' && sh.picked > 0) {
+      // part-unloaded, at its door or moved to staging since: what came off is received, the rest goes back
       label = 'Send away unfinished';
       hint = `${t.cargo.length} pallets go back to the supplier`;
       danger = true;
-    } else if (!docked && sh && sh.status !== 'delivered') {
+    } else if ((!docked || t.direction === 'inbound') && sh && sh.status !== 'delivered') {
+      // nothing off it yet (at its door too): the delivery is refused
       label = 'Turn away';
       hint = 'Cancels the shipment and costs reputation';
       danger = true;
@@ -284,16 +307,17 @@ export function forkliftActions(s: GameState, f: Forklift): Action[] {
   const out: Action[] = [];
   const charging = !!f.chargerId && f.steps.some((x) => x.op === 'charge');
   if (!charging) {
+    const manned = crewed(s, f);
     out.push({
       id: 'charge',
       label: 'Charge now',
-      hint: f.carried ? 'After it sets down its pallet' : `${Math.round(f.battery)}% battery`,
+      hint: !manned ? 'No operator aboard' : f.carried ? 'Will charge after it sets down this pallet' : `${Math.round(f.battery)}% battery`,
       icon: 'charge',
-      disabled: f.brokenUntil > s.time,
+      disabled: f.brokenUntil > s.time || !manned,
       run: () => runCommand('forkliftCharge', f.id),
     });
   }
-  if (f.manual || charging || f.steps.some((x) => x.op === 'hold')) {
+  if (f.manual || charging || f.chargeAfterJob || f.steps.some((x) => x.op === 'hold')) {
     out.push({
       id: 'resume',
       label: 'Resume automatic work',
@@ -306,35 +330,103 @@ export function forkliftActions(s: GameState, f: Forklift): Action[] {
   return out;
 }
 
-/** Forklifts that could take a manual pick-up of this pallet, nearest first. */
+/** Forklifts that could take a manual pick-up of this pallet: idle ones first, nearest first, one with nobody aboard last. */
 export function forkliftsForPallet(s: GameState, L: SiteLayout, p: Pallet): { f: Forklift; dist: number; note: string }[] {
   const wp = palletWorldPos(s, L, p);
   const list: { f: Forklift; dist: number; note: string }[] = [];
   for (const f of Object.values(s.forklifts)) {
     if (forkliftReady(s, f) || f.carried) continue;
     const dist = Math.hypot(f.x - wp.x, f.z - wp.z);
-    const note = f.taskId ? 'busy' : f.chargerId ? 'charging' : 'idle';
+    // a parked forklift with no operator has no task either, so it would otherwise read "idle" and lead the list
+    const note = !crewed(s, f) ? 'no operator' : f.taskId ? 'busy' : f.chargerId ? 'charging' : 'idle';
     list.push({ f, dist, note });
   }
-  return list.sort((a, b) => (a.note === 'idle' ? 0 : 1) - (b.note === 'idle' ? 0 : 1) || a.dist - b.dist);
+  const rank = (note: string) => (note === 'idle' ? 0 : note === 'no operator' ? 2 : 1);
+  return list.sort((a, b) => rank(a.note) - rank(b.note) || a.dist - b.dist);
 }
 
 export function palletPickActions(s: GameState, p: Pallet): Action[] {
   const L = getLayout(s);
   if (p.loc.kind === 'forklift') return [];
+  // a recount already paid for is not lost: the pick-up puts the records right (once a forklift is counting it, it is left to finish)
+  const task = p.taskId ? s.tasks[p.taskId] : undefined;
+  const recount = task?.type === 'recount' && task.status !== 'active';
   return forkliftsForPallet(s, L, p)
     .slice(0, 3)
     .map(({ f, dist, note }) => ({
       id: `pick:${f.id}`,
       label: `Pick up with ${f.id}`,
-      hint: `${note} · ${Math.round(dist)} m away`,
+      hint: note === 'no operator' ? 'No operator aboard' : `${note} · ${Math.round(dist)} m away${recount ? ' · does the booked recount' : ''}`,
       icon: 'pickup' as const,
+      disabled: note === 'no operator',
       run: () => {
         const r = runCommand('forkliftPickUp', f.id, p.id);
         if (r.ok) ui().select({ kind: 'forklift', id: f.id });
         return r;
       },
     }));
+}
+
+/** What keeps a forklift from a pick-up order (forkliftsForPallet leaves it out), as "FL-01 is …" / "FL-01 and FL-02 are …". */
+const UNFIT: Record<string, [string, string]> = {
+  carrying: ['is carrying a pallet', 'are carrying pallets'],
+  'broken down': ['is broken down', 'are broken down'],
+  'battery flat': ['has a flat battery', 'have flat batteries'],
+};
+
+/** "FL-01", "FL-01 and FL-02", "FL-01, FL-02 and FL-03". */
+const andList = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : (xs[0] ?? ''));
+
+/** Why the pallet panel has no pick-up button for a pallet (palletPickActions is empty), or '' when it has one. */
+export function palletPickBlocked(s: GameState, p: Pallet): string {
+  if (p.loc.kind === 'forklift') return `${p.loc.forkliftId} is carrying it.`;
+  if (palletPickActions(s, p).length) return '';
+  const by = new Map<string, string[]>();
+  for (const f of Object.values(s.forklifts)) {
+    const why = f.carried ? 'carrying' : forkliftReady(s, f);
+    if (why) by.set(why, [...(by.get(why) ?? []), f.id]);
+  }
+  const parts = [...by].map(([why, ids]) => `${andList(ids)} ${UNFIT[why]![ids.length === 1 ? 0 : 1]}`);
+  return parts.length ? `No forklift can pick it up now: ${andList(parts)}.` : 'No forklift can pick it up now.';
+}
+
+/**
+ * Repack a damaged pallet, recount one whose records disagree: the same orders as its decision card, still there
+ * once the card has gone. Past the credit line, or once a recount is booked, the button says why instead.
+ */
+export function palletFixActions(s: GameState, p: Pallet): Action[] {
+  const out: Action[] = [];
+  // on the forks too, and aboard a truck still at its dock (the claim booked at loading is withdrawn)
+  const truck = p.loc.kind === 'truck' ? s.trucks[p.loc.truckId] : undefined;
+  if (p.damaged && (p.loc.kind !== 'truck' || (truck && isDockedStatus(truck)))) {
+    const broke = creditBlocker(creditLeft(s), ECONOMY.repackCost);
+    out.push({
+      id: 'repack',
+      label: `Repack · ${fmtMoney(ECONOMY.repackCost)}`,
+      hint: broke ?? 'Good as new: no claim when it ships',
+      icon: 'repack',
+      primary: true,
+      disabled: !!broke,
+      run: () => runCommand('repackPallet', p.id),
+    });
+  }
+  if (p.recordedUnits !== p.units && p.loc.kind !== 'truck') {
+    const task = p.taskId ? s.tasks[p.taskId] : undefined;
+    const booked = task?.type === 'recount';
+    const broke = booked ? null : creditBlocker(creditLeft(s), ECONOMY.recountCost);
+    // standing in the racks a forklift counts it; picked for an order or on the move, the records are fixed at once
+    const scan = !task && p.loc.kind === 'slot' && getLayout(s).slots[p.loc.slotId]?.kind === 'rack';
+    out.push({
+      id: 'recount',
+      label: `Recount · ${fmtMoney(ECONOMY.recountCost)}`,
+      hint: booked ? 'Booked: a forklift will count it' : broke ?? (scan ? 'A forklift checks the slot and fixes the records' : 'The records are fixed at once'),
+      icon: 'recount',
+      primary: true,
+      disabled: booked || !!broke,
+      run: () => runCommand('recountPallet', p.id),
+    });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -349,7 +441,20 @@ export function waitingTrucksFor(s: GameState): Truck[] {
 
 export function dockActions(s: GameState, d: Dock): Action[] {
   const out: Action[] = [];
-  if (d.status === 'offline') out.push({ id: 'repair', label: 'Repair now', hint: 'Dispatch the maintenance crew', icon: 'repair', primary: true, run: () => runCommand('repairDock', d.id) });
+  if (d.status === 'offline') {
+    const repairing = dockRepairing(s, d);
+    // past the credit line the command refuses it: the button says why instead of offering it
+    const broke = repairing ? null : creditBlocker(creditLeft(s), DOCK_REPAIR.cost);
+    out.push({
+      id: 'repair',
+      label: `Repair now · ${fmtMoney(DOCK_REPAIR.cost)}`,
+      hint: repairing ? `Back ${clockString(d.offlineUntil)}: a repair would not be any sooner` : broke ?? `Back online in about ${fmtDuration(gameMinutes(DOCK_REPAIR.seconds))}`,
+      icon: 'repair',
+      primary: true,
+      disabled: repairing || !!broke,
+      run: () => runCommand('repairDock', d.id),
+    });
+  }
   if (!d.truckId && d.status !== 'offline') {
     for (const t of waitingTrucksFor(s).slice(0, 4)) {
       out.push({
@@ -453,8 +558,9 @@ function forkliftOrders(s: GameState, L: SiteLayout, f: Forklift, target: PickTa
   } else if (ref?.kind === 'slot') {
     const st = s.slots[ref.id];
     const def = L.slots[ref.id];
-    if (st?.palletId) {
-      const p = s.pallets[st.palletId]!;
+    // a slot can name a pallet that is gone (a damaged save): nothing to pick up there
+    const p = st?.palletId ? s.pallets[st.palletId] : undefined;
+    if (p) {
       out.push({ id: 'pickup', label: `Pick up ${p.id}`, hint: product(p.sku).name, icon: 'pickup', primary: true, disabled: !!f.carried, run: () => runCommand('forkliftPickUp', f.id, p.id) });
     } else if (hasJobPallet) {
       out.push({ id: 'store', label: 'Store here', hint: def?.label, icon: 'store', primary: true, run: () => runCommand('forkliftStoreAt', f.id, ref.id) });
@@ -470,16 +576,19 @@ function forkliftOrders(s: GameState, L: SiteLayout, f: Forklift, target: PickTa
   } else if (ref?.kind === 'truck') {
     const t = s.trucks[ref.id];
     if (t && isDockedStatus(t) && t.assignedDock) {
-      if (t.direction === 'inbound' && t.cargo.length && !f.carried) {
-        const pid = t.cargo[t.cargo.length - 1]!;
-        out.push({ id: 'unload', label: `Unload a pallet from ${t.id}`, hint: product(s.pallets[pid]!.sku).name, icon: 'pickup', primary: true, run: () => runCommand('forkliftPickUp', f.id, pid) });
+      const last = t.cargo[t.cargo.length - 1];
+      const top = last ? s.pallets[last] : undefined;
+      if (t.direction === 'inbound' && top && !f.carried) {
+        out.push({ id: 'unload', label: `Unload a pallet from ${t.id}`, hint: product(top.sku).name, icon: 'pickup', primary: true, run: () => runCommand('forkliftPickUp', f.id, top.id) });
       }
       if (t.direction === 'outbound' && carrying) {
         out.push({ id: 'load', label: `Load onto ${t.id}`, icon: 'deliver', primary: true, run: () => runCommand('forkliftDeliverToDock', f.id, t.assignedDock!) });
       }
     }
   } else if (ref?.kind === 'charger') {
-    out.push({ id: 'charge', label: `Charge at ${ref.id}`, icon: 'charge', primary: true, run: () => runCommand('forkliftCharge', f.id, ref.id) });
+    const occupant = s.chargers[ref.id]?.forkliftId;
+    const busy = !!occupant && occupant !== f.id;
+    out.push({ id: 'charge', label: `Charge at ${ref.id}`, hint: busy ? `In use by ${occupant}` : undefined, icon: 'charge', primary: true, disabled: busy, run: () => runCommand('forkliftCharge', f.id, ref.id) });
   } else if (target.surface === 'floor' && target.point) {
     const { x, z } = target.point;
     out.push({ id: 'move', label: 'Drive here', icon: 'move', primary: true, run: () => runCommand('forkliftMoveTo', f.id, x, z) });
@@ -520,7 +629,7 @@ function ownActions(s: GameState, ref: EntityRef): Action[] {
     }
     case 'pallet': {
       const p = s.pallets[ref.id];
-      return p ? palletPickActions(s, p) : [];
+      return p ? [...palletFixActions(s, p), ...palletPickActions(s, p)] : [];
     }
     case 'tractor':
       return tractorActions(s, false).filter((a) => !a.disabled);
@@ -528,7 +637,7 @@ function ownActions(s: GameState, ref: EntityRef): Action[] {
       const c = s.chargers[ref.id];
       if (!c || c.forkliftId) return [];
       const low = Object.values(s.forklifts)
-        .filter((f) => !f.chargerId && !forkliftReady(s, f) && !f.carried)
+        .filter((f) => !f.chargerId && !forkliftReady(s, f) && !f.carried && crewed(s, f))
         .sort((a, b) => a.battery - b.battery)[0];
       return low ? [{ id: 'charge', label: `Send ${low.id} to charge`, hint: `${Math.round(low.battery)}% battery`, icon: 'charge', run: () => runCommand('forkliftCharge', low.id, ref.id) }] : [];
     }
@@ -572,7 +681,9 @@ export function buildContextMenu(target: PickTarget, screen: { x: number; y: num
     items.push(...own.map(toItem));
     if (!selIsTarget) items.push(selectItem(ref));
     items.push(toItem(focusAction(ref)));
-    if (!subtitle) subtitle = sel && !selIsTarget ? `No orders for ${sel.id} here` : undefined;
+    // with the roof closed a click inside lands on the building: the floor a forklift is sent to is under it
+    const roofOn = ref.kind === 'warehouse' && sel?.kind === 'forklift' && ui().settings.cutaway === 'off';
+    if (!subtitle) subtitle = sel && !selIsTarget ? (roofOn ? `Open the roof (C) to give ${sel.id} orders inside` : `No orders for ${sel.id} here`) : undefined;
   } else if (!items.length) {
     if (sel?.kind === 'forklift' && target.surface === 'ground') subtitle = 'Forklifts work inside the warehouse';
     else if (sel) subtitle = `No orders for ${sel.id} here`;

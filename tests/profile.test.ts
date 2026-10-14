@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness } from './harness';
-import { DEFAULT_TITLE, cleanText, firstName, initials, loadProfile, makeProfile, profileProblem, readProfile, storeProfile } from '../src/game/save/profile';
+import { DEFAULT_TITLE, cleanText, firstName, initials, loadProfile, loadProfileSkipped, makeProfile, profileProblem, readProfile, storeProfile, storeProfileSkipped } from '../src/game/save/profile';
 import { DEFAULT_SETTINGS, exportSave, loadGame, saveGame } from '../src/game/save/saveSystem';
 import { SAVE } from '../src/game/config/balance';
 import { useProfileStore } from '../src/stores/profileStore';
@@ -120,4 +120,30 @@ test('the profile store saves edits, keeps when the profile was made, and can be
     assert.deepEqual(loadProfile(), edited);
     store.setState({ profile: null, skipped: false });
   });
+});
+
+test('"Skip for now" is remembered on this computer, so the title screen does not ask again next launch', () => {
+  withStorage((data) => {
+    const store = useProfileStore;
+    store.setState({ profile: null, skipped: false });
+    assert.equal(loadProfileSkipped(), false, 'nothing decided yet');
+    store.getState().skip();
+    assert.equal(loadProfileSkipped(), true, 'what the next launch reads');
+    assert.ok(data.has(`${SAVE.profileKey}.skipped`), 'kept apart from the profile and the save slots');
+    assert.equal(loadProfile(), null, 'skipping stores no profile');
+    // making a profile later clears it, so a profile that goes missing is asked for again
+    assert.ok(store.getState().save({ name: 'Sam', title: '', badge: 'amber' }));
+    assert.equal(loadProfileSkipped(), false);
+    store.setState({ profile: null, skipped: false });
+  });
+  // without storage the choice lasts the session, and nothing throws
+  const g = globalThis as { localStorage?: Storage };
+  const before = g.localStorage;
+  g.localStorage = undefined;
+  try {
+    storeProfileSkipped(true);
+    assert.equal(loadProfileSkipped(), false);
+  } finally {
+    g.localStorage = before;
+  }
 });

@@ -2,7 +2,7 @@
 
 .explain {
   margin: 7px 0 9px;
-  font-size: 12px;
+  font-size: var(--fs-meta);
   line-height: 1.45;
   color: var(--ink-500);
 }
@@ -21,7 +21,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-800);
 }
 
@@ -32,7 +32,7 @@
 }
 
 .rate {
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--ink-400);
   font-variant-numeric: tabular-nums;
 }
@@ -43,7 +43,7 @@
   width: 17px;
   height: 17px;
   border-radius: 5px;
-  font: 800 10px/1 var(--font);
+  font: 800 var(--fs-xs)/1 var(--font);
 }
 
 /* ---------- class colours: darker = faster ---------- */
@@ -85,7 +85,7 @@
 }
 
 .rowLabel {
-  font: 700 10.5px var(--font);
+  font: 700 var(--fs-caption)/var(--lh-tight) var(--font);
   color: var(--ink-500);
   white-space: nowrap;
 }
@@ -100,8 +100,9 @@
   gap: 1px;
 }
 
+/* every slot is a target: 16 px tall so it can be pointed at; the map grows and the panel scrolls */
 .cell {
-  height: 8px;
+  height: 16px;
   min-width: 0;
   padding: 0;
   border: none;
@@ -142,7 +143,7 @@
   display: flex;
   justify-content: space-between;
   margin: 3px 0 0 36px;
-  font-size: 10px;
+  font-size: var(--fs-xs);
   color: var(--ink-400);
 }
 
@@ -151,7 +152,7 @@
   flex-wrap: wrap;
   gap: 4px 12px;
   margin: 8px 0 2px;
-  font: 600 11.5px var(--font);
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
   color: var(--ink-700);
 }
 
@@ -191,33 +192,35 @@
 }
 
 .travelLabel {
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
 }
 
 .travelValue {
-  font: 800 17px/1.2 var(--font);
+  font: 800 var(--fs-h2)/1.2 var(--font);
   color: var(--ink-900);
   font-variant-numeric: tabular-nums;
 }
 
 .travelSub {
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--ink-400);
 }
 
 .moving {
   margin: 8px 0 0;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   line-height: 1.4;
   color: var(--amber-700);
 }
 
 .link {
-  padding: 0;
+  /* a 24 px hit area that does not open up the line it sits in */
+  padding: 5px 0;
+  margin: -5px 0;
   border: none;
   background: none;
-  font: 700 11.5px var(--font);
+  font: 700 var(--fs-caption)/var(--lh-tight) var(--font);
   color: var(--blue-600);
   cursor: pointer;
 }

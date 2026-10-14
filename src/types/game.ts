@@ -219,6 +219,8 @@ export interface Truck {
   waitCause: DelayCause | null;
   /** Tutorial focus truck: autopilot must not touch it. */
   tutorial: boolean;
+  /** The player was told that this truck, under their orders and short of stock, has missed its departure. */
+  missedDepartureNoticed?: boolean;
 }
 
 export type ForkliftStatus =
@@ -236,7 +238,12 @@ export type ForkliftStatus =
 
 /** One primitive step of a forklift job. The task system compiles tasks into these. */
 export type ForkliftStep =
-  | { op: 'drive'; path: Vec2[] }
+  | {
+      op: 'drive';
+      path: Vec2[];
+      /** Pulling forward from where it stood idle, out of the way of a forklift held up behind it (one holding position for the player keeps its hold through a breakdown then). */
+      makeWay?: true;
+    }
   | { op: 'turn'; heading: number }
   | { op: 'advance'; dist: number }
   | { op: 'fork'; height: number }
@@ -261,9 +268,35 @@ export type ForkliftStep =
   | { op: 'scan'; seconds: number }
   /** Manual control: wait with a pallet on the forks for the player's next order. */
   | { op: 'hold'; until: number }
+  /** Work out the rest of the current job again from where the forklift now stands (after it pulled out of someone's way). */
+  | { op: 'replan' }
   | { op: 'finish' }
   /** At a truck door: the operator checks and signs for the pallet unless a dock checker is there. */
   | { op: 'paperwork'; dockId: string };
+
+/**
+ * The right of way through one junction box on the cross aisle: which of its
+ * two lanes (cells: 1 the north lane, 2 the south one) the forklift's route
+ * uses, and its direction when it drives straight along one lane (+1 east,
+ * -1 west; 0 for a turn, which takes both).
+ */
+export interface JunctionHold {
+  box: string;
+  cells: number;
+  dir: number;
+  /** Its body has been inside the box (it lets go once the body is out again). */
+  entered: boolean;
+  /** Sim time it was given the box. */
+  at: number;
+}
+
+/** A forklift stopped short of a junction box, waiting for the box to clear (first come, first served). */
+export interface JunctionWait {
+  box: string;
+  cells: number;
+  dir: number;
+  since: number;
+}
 
 export interface Forklift {
   id: string;
@@ -301,6 +334,12 @@ export interface Forklift {
   ghostUntil: number;
   /** Forklift standing in its way while it is stopped by traffic. */
   blockedBy?: string | null;
+  /** Junction boxes on the cross aisle it has the right of way through (see junctions.ts). */
+  junctions?: JunctionHold[];
+  /** The junction box it is waiting to drive into, if any. */
+  junctionWait?: JunctionWait | null;
+  /** Seconds it has stood still mid-drive (whatever it was waiting for); only moving resets it. */
+  stalledFor?: number;
   speed: number;
   brokenUntil: number;
   chargerId: string | null;
@@ -310,10 +349,18 @@ export interface Forklift {
   busyTime: number;
   totalTime: number;
   distanceToday: number;
-  /** Player has taken direct control; autopilot will not assign work until idle. */
+  /**
+   * Player has taken direct control; autopilot will not assign work. A manual job ends it; after a "drive here"
+   * order it holds position until the player resumes automatic work (or it leaves to charge, has nowhere to pull
+   * forward to for traffic, or is parked at a shift change with no relief).
+   */
   manual: boolean;
+  /** Where on the cross aisle (x) a "drive here" order sent it, to carry on to if it has to make way on the way. */
+  holdX?: number | null;
   /** Where it is parked (park spot index or charger id), if anywhere. */
   parkedAt: string | null;
+  /** A charge the player ordered while it was carrying: it goes once the pallet is down, to the charger named here or (true) to any free one. */
+  chargeAfterJob: string | boolean;
   /** Distance it advanced off its lane node into the parking/charger spot. */
   parked: number;
   /** Sim time it became idle (for parking). */
@@ -412,10 +459,11 @@ export type Priority = 'standard' | 'express' | 'rush';
 
 /**
  * Why a shipment's truck lost time (see delaySystem): late on the road, at the
- * gate, waiting for a dock, held up in yard traffic, or at the door waiting for
- * a forklift, for its picks, for stock, for rack space or for a dock repair.
+ * gate, waiting for a dock (none free) or for a dock assignment (one stands
+ * free), held up in yard traffic, or at the door waiting for a forklift, for
+ * its picks, for stock, for rack space or for a dock repair.
  */
-export type DelayCause = 'road' | 'gate' | 'dock' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault';
+export type DelayCause = 'road' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault';
 
 export interface ShipmentLine {
   sku: string;
@@ -473,13 +521,19 @@ export interface Shipment {
   delays: Partial<Record<DelayCause, number>>;
   /** Client contract this shipment belongs to (null for one-off loads). */
   contractId: string | null;
+  /**
+   * Outbound: a client who has gone collecting its leftover stock. It pays a handling fee, has no deadline to
+   * miss, and stays out of the on-time record, the client's service level, XP and the shipment counts.
+   */
+  collection: boolean;
 }
 
 // ---------------------------------------------------------------------------
 // Economy, metrics, events, progression
 // ---------------------------------------------------------------------------
 
-export type LedgerKind = 'revenue' | 'cost' | 'penalty' | 'purchase';
+/** 'fee' is a one-off spend by decision (training, repairs, cancellation and reorder fees): it counts in the day's costs and in the fees as well. */
+export type LedgerKind = 'revenue' | 'cost' | 'fee' | 'penalty' | 'purchase';
 
 export interface LedgerEntry {
   t: number;
@@ -507,6 +561,12 @@ export interface Economy {
   revenueTotal: number;
   costsTotal: number;
   penaltiesTotal: number;
+  /** One-off fees, repairs and training paid today (already part of `costsToday`). */
+  feesToday: number;
+  /** One-off fees, repairs and training since the site opened (already part of `costsTotal`). */
+  feesTotal: number;
+  /** Staff wages booked today (already part of `costsToday`; the staff's own `wagesToday` also counts what is not booked yet). */
+  wagesPaidToday: number;
   /** Accumulated fractional operating cost not yet booked. */
   costAccumulator: number;
   ledger: LedgerEntry[];
@@ -571,6 +631,8 @@ export interface EventOption {
   label: string;
   tone: 'primary' | 'neutral' | 'danger';
   hint: string;
+  /** What choosing it costs, when it is not free (refused past the credit line). */
+  cost?: number;
 }
 
 export interface EntityRef {
@@ -607,7 +669,7 @@ export interface GameEvent {
 export type NotificationSeverity = 'info' | 'success' | 'warning' | 'critical';
 
 /** Where a notification's button goes: the Contracts tab, or the goals list. */
-export type NotificationLink = 'contracts' | 'goals';
+export type NotificationLink = 'contracts' | 'goals' | 'upgrades' | 'staff' | 'performance';
 
 export interface GameNotification {
   id: string;
@@ -640,12 +702,18 @@ export interface Progress {
   shipmentsCompleted: number;
   /** Career goals already met (ids from config/goals); missing in a save from before goals. */
   goals?: string[];
+  /** Goals a career from before goals had already met when it was first loaded: counted as done, never paid. */
+  goalsCarried?: string[];
+  /** A debug command (the developer tools) has changed this career: for good, so achievements and leaderboards can leave it out. */
+  devToolsUsed: boolean;
 }
 
 export interface TutorialState {
   active: boolean;
   step: number;
   done: boolean;
+  /** The title screen offered the guided shift (New game and Quick start alike); false on saves from before. */
+  offered: boolean;
 }
 
 export type TaskPolicy = 'balanced' | 'inbound' | 'outbound';
@@ -736,6 +804,13 @@ export interface GameState {
   lowStockAlerted: string[];
   /** Last time a road-queue warning fired. */
   lastQueueAlert: number;
+  /**
+   * Since when every door an outbound truck could use has held a delivery that cannot unload, with every staging bay
+   * full and an outbound truck waiting to load (NOT_SET while it has not).
+   */
+  yardJamSince: number;
+  /** Last time the low-cash warning fired; -1 until it has. */
+  cashWarnedAt: number;
   /** Storage strategy (slotting): where put-aways go, product demand, re-slotting. */
   slotting: SlottingState;
   /** The yard tractor, once bought. */
@@ -953,8 +1028,14 @@ export interface StaffMember {
   blockedFor: number;
   /** Sim time they arrived on site for this visit, or -1 when at home. */
   onSiteSince: number;
-  /** Taken off the roster: goes home at the end of this visit and is then removed. */
+  /**
+   * Taken off the roster: goes home at the end of this visit (or stays at
+   * home) and is brought back first if the shift grows again within a day
+   * (STAFF.rehireHours), then struck off.
+   */
   dismissed: boolean;
+  /** Sim time they were taken off the roster (-1 while on it). */
+  dismissedAt: number;
   /** Their personal strength, fixed when they are hired. */
   trait: StaffTraitId;
   /** Game hours worked at their post: sets their skill level (rookie, skilled, expert), training adds to it. */
@@ -996,7 +1077,10 @@ export interface ContractTerms {
   expressShare: number;
   /** Game minutes from a delivery's booked arrival until it must be unloaded. */
   unloadWindow: number;
-  /** Game minutes from an order's booked pickup until its truck must leave loaded. */
+  /**
+   * Game minutes from an order's booked pickup until its loaded truck must be out of the gate; it must pull out of
+   * the dock EXIT_ALLOWANCE sooner (its leave-by time).
+   */
   loadWindow: number;
   /** Dollars per pallet received and per pallet shipped (express orders pay more). */
   rateIn: number;

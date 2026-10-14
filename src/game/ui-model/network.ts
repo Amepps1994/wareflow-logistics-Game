@@ -22,7 +22,7 @@ export interface SiteRow {
   docks: number;
   forklifts: number;
   waiting: number;
-  /** Things that need the player: open decisions, offline docks, near-full storage. */
+  /** Things that need the player: open decisions, contract offers and renewals waiting, offline docks, near-full storage. */
   alerts: number;
   revenueToday: number;
   openCost: number;
@@ -49,13 +49,15 @@ export function siteLive(s: GameState): SiteLive {
   const waiting = Object.values(s.trucks).filter((t) => isOnSite(t) && (t.status === 'waitingAtGate' || t.status === 'queued' || t.status === 'waiting')).length;
   const offline = Object.values(s.docks).filter((d) => d.status === 'offline').length;
   const decisions = s.events.filter((e) => !e.resolved).length;
+  // offers and renewals expire unanswered, so they count while they wait
+  const offers = s.contracts.offers.length;
   return {
     full,
     docked: Object.values(s.docks).filter((d) => d.status === 'occupied').length,
     docks: Object.keys(s.docks).length,
     forklifts: Object.keys(s.forklifts).length,
     waiting,
-    alerts: decisions + offline + (full >= 90 ? 1 : 0),
+    alerts: decisions + offers + offline + (full >= 90 ? 1 : 0),
     revenueToday: Math.round(s.economy.revenueToday),
   };
 }

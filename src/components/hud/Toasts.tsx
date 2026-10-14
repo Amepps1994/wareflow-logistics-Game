@@ -2,14 +2,16 @@ import { useEffect } from 'react';
 import { useUiStore, type Toast } from '../../stores/uiStore';
 import { cx } from '../ui/primitives';
 import { IconCircleAlert, IconCircleCheck, IconInfo, IconTriangleAlert, IconX } from '../ui/icons';
-import { openLink, selectAndFocus } from './actions';
+import { goToSite, openLink, selectAndFocus } from './actions';
 import { useGameStore } from '../../stores/gameStore';
-import { goToSite } from '../ui/TopBar';
 import { isSiteId, siteDef, type SiteId } from '../../game/config/sites';
+import type { NotificationLink } from '../../types/game';
 import s from './Toasts.module.css';
 
 const ICON = { info: IconInfo, success: IconCircleCheck, warning: IconTriangleAlert, critical: IconCircleAlert } as const;
 const LIFE = { info: 4600, success: 4600, warning: 6500, critical: 9000 } as const;
+/** What the link button opens. */
+const LINK_LABEL: Record<NotificationLink, string> = { goals: 'See goals', contracts: 'Open contracts', upgrades: 'Open upgrades', staff: 'Open staff', performance: 'Open performance' };
 
 /** Transient notifications (the bell keeps the full history). */
 export function Toasts() {
@@ -53,11 +55,11 @@ function ToastItem({ toast }: { toast: Toast }) {
               useUiStore.getState().dismissToast(toast.id);
             }}
           >
-            {toast.siteId ? `Go to ${siteDef(toast.siteId).short}` : toast.link === 'goals' ? 'See goals' : toast.link ? 'Open contracts' : 'Show me'}
+            {toast.siteId ? `Go to ${siteDef(toast.siteId).short}` : toast.link ? LINK_LABEL[toast.link] : 'Show me'}
           </button>
         ) : null}
       </div>
-      <button type="button" className={s.close} aria-label="Dismiss" onClick={() => useUiStore.getState().dismissToast(toast.id)}>
+      <button type="button" className={s.close} aria-label={toast.title ? `Dismiss: ${toast.title}` : 'Dismiss'} onClick={() => useUiStore.getState().dismissToast(toast.id)}>
         <IconX size={14} />
       </button>
       <span className={s.timer} style={{ animationDuration: `${LIFE[toast.severity]}ms` }} />

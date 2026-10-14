@@ -1,8 +1,8 @@
 import { useSim, rowsEqual } from '../../hooks/useSim';
 import { useUiStore, type FleetTab } from '../../stores/uiStore';
 import { dockRows, forkliftRows, truckRows } from '../../game/ui-model/views';
-import { Chip, Progress, cx } from '../ui/primitives';
-import { IconChevronRight, IconLayoutList, IconArrowDownToLine, IconArrowUpFromLine, IconTractor } from '../ui/icons';
+import { Chip, IconButton, Progress, cx } from '../ui/primitives';
+import { IconChevronDown, IconChevronRight, IconLayoutList, IconArrowDownToLine, IconArrowUpFromLine, IconTractor } from '../ui/icons';
 import { TRACTOR_STATUS_SHORT, TRACTOR_STATUS_TONE, tractorSpotShort } from '../../game/ui-model/describe';
 import { selectAndFocus } from './actions';
 import { siteDef } from '../../game/config/sites';
@@ -13,6 +13,8 @@ export function FleetTable() {
   const tab = useUiStore((u) => u.fleetTab);
   const site = siteDef(useSim((st) => st.siteId));
   const setTab = useUiStore((u) => u.setFleetTab);
+  const collapsed = useUiStore((u) => u.bottomCollapsed);
+  const setCollapsed = useUiStore((u) => u.setBottomCollapsed);
   const counts = useSim((st) => {
     const docks = Object.values(st.docks);
     const fl = Object.values(st.forklifts);
@@ -30,23 +32,45 @@ export function FleetTable() {
     { id: 'trucks', label: 'Trucks', count: String(counts.trucks) },
   ];
   return (
-    <section className={s.panel} aria-label="Docks, forklifts and trucks">
+    <section className={cx(s.panel, collapsed && s.collapsed)} aria-label="Docks, forklifts and trucks" data-hud="fleet">
       <header className={s.head}>
         <span className={s.headIcon} aria-hidden>
           <IconLayoutList size={15} />
         </span>
         <div className={s.tabs} role="tablist" aria-label="Fleet table">
           {tabs.map((t) => (
-            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={cx(s.tab, tab === t.id && s.tabOn)} onClick={() => setTab(t.id)}>
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              className={cx(s.tab, tab === t.id && s.tabOn)}
+              onClick={() => {
+                setTab(t.id);
+                if (collapsed) setCollapsed(false);
+              }}
+            >
               {t.label} <span className={s.count}>{t.count}</span>
             </button>
           ))}
         </div>
-        <span className={s.site}>{site.short}</span>
+        <span className={s.headEnd}>
+          <span className={s.site}>{site.short}</span>
+          <IconButton
+            icon={IconChevronDown}
+            label={collapsed ? 'Expand fleet table' : 'Collapse fleet table'}
+            size="sm"
+            aria-expanded={!collapsed}
+            className={s.collapseBtn}
+            onClick={() => setCollapsed(!collapsed)}
+          />
+        </span>
       </header>
-      <div className={s.rows} role="tabpanel">
-        {tab === 'docks' ? <DockRows /> : tab === 'forklifts' ? <ForkliftRows /> : <TruckRows />}
-      </div>
+      {collapsed ? null : (
+        <div className={s.rows} role="tabpanel">
+          {tab === 'docks' ? <DockRows /> : tab === 'forklifts' ? <ForkliftRows /> : <TruckRows />}
+        </div>
+      )}
     </section>
   );
 }

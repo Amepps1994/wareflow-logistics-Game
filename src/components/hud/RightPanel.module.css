@@ -1,12 +1,11 @@
+/* a flex child of the right column (RightColumn.module.css positions it): it shrinks to
+   the room above the fleet table and its body scrolls */
 .panel {
-  position: absolute;
-  top: calc(var(--topbar-h) + 14px);
-  right: var(--gutter);
-  z-index: 25;
   display: flex;
+  flex: 0 1 auto;
   flex-direction: column;
   width: var(--right-w);
-  max-height: calc(100vh - var(--topbar-h) - 14px - var(--gutter) - var(--fleet-h) - 12px);
+  min-height: 0;
   border: var(--hairline);
   border-radius: var(--radius-xl);
   background: var(--paper-glass);
@@ -28,6 +27,7 @@
 }
 
 .collapsed {
+  flex: none;
   width: auto;
   align-items: center;
   gap: 4px;
@@ -43,9 +43,11 @@
   border-bottom: 1px solid var(--ink-100);
 }
 
+/* the bar can shrink: the open tab's name takes an ellipsis before the collapse button is pushed out */
 .tabs {
   display: flex;
   flex: 1;
+  min-width: 0;
   gap: 2px;
   padding: 2px;
   border-radius: 9px;
@@ -65,7 +67,7 @@
   border: none;
   border-radius: 7px;
   background: transparent;
-  font: 600 12px var(--font);
+  font: 600 var(--fs-meta)/var(--lh-tight) var(--font);
   color: var(--ink-600);
   white-space: nowrap;
   cursor: pointer;
@@ -79,9 +81,18 @@
   color: var(--ink-900);
 }
 
+.tab svg {
+  flex: none;
+}
+
 /* five tabs share 352 px: icons, with the open tab's name beside its icon */
 .tabLabel {
   display: none;
+}
+
+:global(:root[data-density='narrow']) .tab {
+  min-width: 32px;
+  padding: 0 6px;
 }
 
 .tabOn {
@@ -96,30 +107,34 @@
 }
 
 .tabOn .tabLabel {
-  display: inline;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
+/* the pill is sized in em so it fits its count at every UI size (18 px at Standard) */
 .tabBadge {
-  min-width: 16px;
-  height: 16px;
+  flex: none;
+  min-width: 1.5em;
+  height: 1.5em;
   padding: 0 4px;
   border-radius: 999px;
   background: var(--green-500);
   color: #fff;
-  font: 700 10px/16px var(--font);
+  font: 700 var(--fs-caption)/1.5 var(--font);
   text-align: center;
 }
 
-/* on an icon-only tab the badge sits on the icon's corner */
+/* on an icon-only tab the badge hangs off the icon's top-right corner, small enough to leave the icon readable */
 .tab:not(.tabOn) .tabBadge {
   position: absolute;
-  top: 0;
-  right: 1px;
-  min-width: 14px;
-  height: 14px;
+  top: -3px;
+  right: -3px;
+  z-index: 1;
   padding: 0 3px;
-  font-size: 9px;
-  line-height: 14px;
+  transform: scale(0.85);
+  transform-origin: top right;
 }
 
 .tabBadgeAlarm {
@@ -135,7 +150,7 @@
   border: none;
   border-radius: 7px;
   background: transparent;
-  font: 600 12.5px var(--font);
+  font: 600 var(--fs-meta)/var(--lh-tight) var(--font);
   color: var(--blue-600);
   cursor: pointer;
 }
@@ -146,7 +161,7 @@
 
 .kind {
   flex: 1;
-  font: 600 11.5px var(--font);
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
   color: var(--ink-400);
   text-align: right;
 }
@@ -165,10 +180,8 @@
   margin-top: 0;
 }
 
-@media (max-width: 1279px) {
-  .body {
-    padding: 12px 13px 14px;
-  }
+:global(:root[data-density='narrow']) .body {
+  padding: 12px 13px 14px;
 }
 
 /* phones: the panel opens as a full-width sheet; collapsed it is an icon column */
@@ -182,7 +195,7 @@
     max-height: calc(100% - var(--topbar-h) - 26px);
   }
   .collapsed {
-    top: calc(var(--topbar-h) + 162px);
+    top: calc(var(--topbar-h) + 162px * var(--ui-scale));
     left: auto;
     z-index: 25;
   }

@@ -414,10 +414,13 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
   }
 
   // --- parking spots (idle forklifts) ----------------------------------------------------
-  const parkSpots = INTERIOR.parkXs.map((px) => {
-    const node = nearestCross(px);
-    return { x: nodes[node]!.x, z: INTERIOR.parkZ, node };
-  });
+  // (not in the cold room's doorway: a forklift parked there would shut the cold room)
+  const parkSpots = INTERIOR.parkXs
+    .map((px) => {
+      const node = nearestCross(px);
+      return { x: nodes[node]!.x, z: INTERIOR.parkZ, node };
+    })
+    .filter((p) => !coldRoom || Math.abs(p.x - INTERIOR.coldDoor.x) > 1.8);
 
   const capacity = rackSlotIds.filter((id) => slots[id]!.zone === 'general').length;
 

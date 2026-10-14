@@ -7,12 +7,12 @@ import type { Forklift, GameState, Truck, YardTractor } from '../../../types/gam
 import { carrier } from '../../../data/carriers';
 import { TRUCK_SPECS } from '../../config/vehicles';
 import { FLOOR_Y } from '../../layout/siteLayout';
-import { vertexColorMaterial } from '../geo';
+import { vehicleMaterial } from '../geo';
 import { decalGeometry, forkliftGeometries, tractorGeometry, truckGeometries } from '../models/vehicles';
 import { carrierDecal, rectShadow, tractorBayTexture } from '../textures';
 import { TRACTOR, spotX } from '../../systems/yardSystem';
 import { lerpAngle } from '../../../utils/math';
-import { headlightBeam, litMaterial } from '../nightLights';
+import { headlightBeam, litMaterial, type LitMaterial } from '../nightLights';
 
 export const PICK_LAYER = 1;
 
@@ -21,12 +21,12 @@ const pickMat = new THREE.MeshBasicMaterial({ visible: false });
 const reverseLightMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
 const beaconOn = new THREE.MeshBasicMaterial({ color: '#ffb020' });
 const beaconOff = new THREE.MeshLambertMaterial({ color: '#c2731a' });
-const decalMats = new Map<string, THREE.MeshLambertMaterial>();
+const decalMats = new Map<string, LitMaterial>();
 
-function decalMat(name: string, accent: string): THREE.MeshLambertMaterial {
+function decalMat(name: string, accent: string): LitMaterial {
   let m = decalMats.get(name);
   if (!m) {
-    m = litMaterial({ map: carrierDecal(name, accent), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    m = litMaterial({ map: carrierDecal(name, accent), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }, { roughness: 0.5 });
     decalMats.set(name, m);
   }
   return m;
@@ -54,6 +54,8 @@ interface TruckView {
   trailer: THREE.Group | null;
   shadows: THREE.Mesh[];
   shadowRoot: THREE.Group;
+  /** Carrier livery panel (its own geometry: sized to the body). */
+  decal: THREE.Mesh;
   reverse: THREE.Mesh;
   /** Headlights on the road ahead (after dark, while driving forwards). */
   beam: THREE.Mesh;
@@ -103,7 +105,7 @@ export class VehicleLayer {
     const geos = truckGeometries(t.kind, c.accent, c.cab === 'accent');
     const root = new THREE.Group();
     const body = new THREE.Group();
-    const bodyMesh = new THREE.Mesh(geos.body, vertexColorMaterial());
+    const bodyMesh = new THREE.Mesh(geos.body, vehicleMaterial());
     bodyMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
     body.add(bodyMesh);
@@ -115,7 +117,7 @@ export class VehicleLayer {
     const shadows: THREE.Mesh[] = [];
     if (geos.trailer) {
       trailer = new THREE.Group();
-      const tm = new THREE.Mesh(geos.trailer, vertexColorMaterial());
+      const tm = new THREE.Mesh(geos.trailer, vehicleMaterial());
       tm.castShadow = true;
       tm.receiveShadow = true;
       trailer.add(tm, decal);
@@ -144,16 +146,16 @@ export class VehicleLayer {
     root.traverse((o) => {
       if (o.layers.isEnabled(PICK_LAYER) && !o.layers.isEnabled(0)) this.pickables.push(o);
     });
-    return { id: t.id, root, body, trailer, shadows, shadowRoot, reverse, beam, seen: 0 };
+    return { id: t.id, root, body, trailer, shadows, shadowRoot, decal, reverse, beam, seen: 0 };
   }
 
   private createForklift(f: Forklift): ForkliftView {
     const g = forkliftGeometries();
     const root = new THREE.Group();
-    const body = new THREE.Mesh(g.body, vertexColorMaterial());
+    const body = new THREE.Mesh(g.body, vehicleMaterial());
     body.castShadow = true;
     body.receiveShadow = true;
-    const carriage = new THREE.Mesh(g.carriage, vertexColorMaterial());
+    const carriage = new THREE.Mesh(g.carriage, vehicleMaterial());
     carriage.castShadow = true;
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), beaconOff);
     beacon.position.set(-0.7, 2.42, 0);
@@ -169,7 +171,7 @@ export class VehicleLayer {
 
   private createTractor(y: YardTractor): TractorView {
     const root = new THREE.Group();
-    const body = new THREE.Mesh(tractorGeometry(), vertexColorMaterial());
+    const body = new THREE.Mesh(tractorGeometry(), vehicleMaterial());
     body.castShadow = true;
     body.receiveShadow = true;
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), beaconOff);
@@ -221,7 +223,12 @@ export class VehicleLayer {
     const v = this.tractor;
     if (!v) return;
     this.group.remove(v.root, v.shadow, v.bay);
+    // what was made for this view alone; the body geometry, textures and the shared materials stay cached
     v.beam.geometry.dispose();
+    v.beacon.geometry.dispose();
+    v.shadow.geometry.dispose();
+    v.bay.geometry.dispose();
+    (v.bay.material as THREE.Material).dispose();
     const i = this.pickables.indexOf(v.pick);
     if (i >= 0) this.pickables.splice(i, 1);
     this.tractor = null;
@@ -271,13 +278,19 @@ export class VehicleLayer {
     }
     for (const [id, v] of this.forklifts) {
       if (v.seen !== this.frame) {
-        this.group.remove(v.root, v.shadow);
-        v.beam.geometry.dispose();
+        this.removeForklift(v);
         this.forklifts.delete(id);
-        const i = this.pickables.indexOf(v.pick);
-        if (i >= 0) this.pickables.splice(i, 1);
       }
     }
+  }
+
+  private removeForklift(v: ForkliftView): void {
+    this.group.remove(v.root, v.shadow);
+    v.beam.geometry.dispose();
+    v.beacon.geometry.dispose();
+    v.shadow.geometry.dispose();
+    const i = this.pickables.indexOf(v.pick);
+    if (i >= 0) this.pickables.splice(i, 1);
   }
 
   private placeTruck(v: TruckView, t: Truck, alpha: number): void {
@@ -321,8 +334,11 @@ export class VehicleLayer {
       const i = this.pickables.indexOf(o);
       if (i >= 0) this.pickables.splice(i, 1);
     });
+    // per-truck geometries (the body comes from the shared cache)
     for (const s of v.shadows) s.geometry.dispose();
     v.beam.geometry.dispose();
+    v.decal.geometry.dispose();
+    v.reverse.geometry.dispose();
   }
 
   /** World-space anchor for labels above a vehicle. */
@@ -336,8 +352,10 @@ export class VehicleLayer {
     if (kind === 'truck') {
       const v = this.trucks.get(id);
       if (!v) return null;
-      const target = v.trailer ?? v.body;
-      return new THREE.Vector3().setFromMatrixPosition(target.matrixWorld).add(new THREE.Vector3(0, 4.6, 0));
+      // the position set this frame (root and the layer group are never transformed); matrixWorld only updates when the scene is drawn,
+      // which comes after the labels, so a truck made this frame would sit at the origin and a moving one a frame behind
+      const p = (v.trailer ?? v.body).position;
+      return new THREE.Vector3(p.x, 4.6, p.z);
     }
     const f = this.forklifts.get(id);
     if (!f) return null;
@@ -347,10 +365,7 @@ export class VehicleLayer {
   clear(): void {
     for (const v of this.trucks.values()) this.removeTruck(v);
     this.trucks.clear();
-    for (const v of this.forklifts.values()) {
-      this.group.remove(v.root, v.shadow);
-      v.beam.geometry.dispose();
-    }
+    for (const v of this.forklifts.values()) this.removeForklift(v);
     this.forklifts.clear();
     this.removeTractor();
     this.pickables.length = 0;

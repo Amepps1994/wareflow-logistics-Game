@@ -1,15 +1,25 @@
+/* the scrolling part of the Settings dialog (TopBar.module.css .settingsDialog is the flex column it fills) */
 .menu {
   display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
   gap: 4px;
-  max-height: calc(100vh - 110px);
   overflow-y: auto;
   margin: -2px -4px;
-  padding: 2px 4px;
+  padding: 2px 6px 2px 4px; /* room on the right for the scrollbar */
 }
 
+/* stays put while the groups scroll under it; pulled up over the menu's 2px top padding so
+   nothing peeks through above it, and 8px of paper under it so scrolled lines end clear of
+   the title (the margin takes the room back, so the groups sit where they did) */
 .title {
-  margin: 0 0 2px;
-  font: 700 15px/1.2 var(--font);
+  position: sticky;
+  top: -2px;
+  z-index: 1;
+  margin: -2px 0 -6px;
+  padding: 2px 0 8px;
+  background: var(--paper);
+  font: 700 var(--fs-sub)/1.2 var(--font);
   color: var(--ink-900);
 }
 
@@ -19,14 +29,24 @@
 
 .group h3 {
   margin: 8px 0 0;
-  font: 700 10.5px/1 var(--font);
+  font: 700 var(--fs-xs)/1 var(--font);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ink-400);
 }
 
+/* one line under a group heading, for a group that needs saying what it covers */
+.groupNote {
+  margin: 6px 0 2px;
+  font-size: var(--fs-caption);
+  line-height: 1.35;
+  color: var(--ink-500);
+}
+
 .range {
   width: 120px;
+  min-height: 24px; /* the target; the track stays centred in it */
+  margin: 0;
   accent-color: var(--blue-600);
 }
 
@@ -42,7 +62,7 @@
 
 .rangeValue {
   min-width: 32px;
-  font: 700 12px var(--font);
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--ink-800);
   text-align: right;
@@ -55,16 +75,20 @@
 
 /* ---------- sound credits ---------- */
 .credits {
-  margin: 6px 0 2px;
-  font-size: 11px;
+  margin: 2px 0;
+  font-size: var(--fs-caption);
   line-height: 1.4;
   color: var(--ink-500);
 }
 
+/* padding, not flex, so the disclosure marker stays; 24px tall at Standard */
 .credits summary {
   width: fit-content;
+  min-height: 24px;
+  padding: 5px 0;
+  box-sizing: border-box;
   cursor: pointer;
-  font: 600 11.5px var(--font);
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
   color: var(--ink-600);
 }
 
@@ -76,7 +100,7 @@
   display: grid;
   gap: 6px;
   max-width: 300px;
-  margin: 6px 0 0;
+  margin: 2px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -95,6 +119,6 @@
 }
 
 .credits small {
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--ink-400);
 }

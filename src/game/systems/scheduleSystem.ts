@@ -62,6 +62,11 @@ export function contractBooking(c: Contract): Booking {
   };
 }
 
+/** Game minutes a window grows by for a load of `pallets` (big loads take longer at the door; see STANDARD.perPallet). */
+export function loadAllowance(pallets: number): number {
+  return Math.max(0, pallets - STANDARD.basePallets) * STANDARD.perPallet;
+}
+
 /** Pay multiplier from reputation for spot work and new offers. */
 export function repMult(s: GameState): number {
   return payForReputation(s.reputation);
@@ -94,7 +99,9 @@ export function bookingForSku(s: GameState, sku: string): Booking {
 
 export function scheduleSystem(ctx: SimContext): void {
   const { s } = ctx;
-  if (s.tutorial.active && s.tutorial.step < 3) return; // keep the opening calm while learning
+  // the guided shift is about its own trucks: with the autopilot off, client trucks would only queue and run late,
+  // so the clients' flows start when it ends (restartStarterFlows)
+  if (s.tutorial.active) return;
   const site = siteDef(s.siteId);
   // safety valve: a yard this full defers new bookings a little (they are not lost)
   const cap = 9 + (site.fixtures.docks + (s.upgrades.extraDock ?? 0)) * 3;
@@ -197,7 +204,7 @@ export function scheduleInbound(ctx: SimContext, opts: InboundOpts = {}): string
   const supplierList = SUPPLIERS[product(first).category] ?? ['Generic Supply'];
   const supplier = pick(s, supplierList);
   const eta = s.time + simSecondsFromGameMinutes(opts.etaMinutes ?? randInt(s, 20, 34));
-  const deadline = eta + simSecondsFromGameMinutes(b.unloadWindow);
+  const deadline = eta + simSecondsFromGameMinutes(b.unloadWindow + loadAllowance(total));
   let revenue = total * b.rateIn;
   if (opts.surge) revenue *= 1.2;
   const sh = createShipment(s, {
@@ -257,6 +264,8 @@ export interface OutboundOpts {
   pallets?: number;
   etaMinutes?: number;
   allowanceMinutes?: number;
+  /** A client who has gone collecting its leftover stock: no late penalty, no on-time record (see Shipment.collection). */
+  collection?: boolean;
 }
 
 export function scheduleOutbound(ctx: SimContext, opts: OutboundOpts = {}): string | null {
@@ -292,7 +301,8 @@ export function scheduleOutbound(ctx: SimContext, opts: OutboundOpts = {}): stri
   const dest = pick(s, listed.length ? listed : DESTINATIONS.filter(notHere));
   const priority: Priority = opts.priority ?? (chance(s, b.expressShare) ? 'express' : 'standard');
   const prioMult = priority === 'rush' ? ECONOMY.rushMult : priority === 'express' ? ECONOMY.expressMult : 1;
-  const allowance = (opts.allowanceMinutes ?? b.loadWindow) * (priority === 'express' ? STANDARD.expressWindow : priority === 'rush' ? 0.65 : 1);
+  // an explicit allowance (a rush card) is the real window; a booking's own window is scaled by priority and grows with the load
+  const allowance = opts.allowanceMinutes ?? b.loadWindow * (priority === 'express' ? STANDARD.expressWindow : priority === 'rush' ? STANDARD.rushWindow : 1) + loadAllowance(total);
   const eta = s.time + simSecondsFromGameMinutes(opts.etaMinutes ?? randInt(s, 24, 38));
   const transit = simSecondsFromGameMinutes(dest.transit);
   const deadline = eta + simSecondsFromGameMinutes(allowance) + transit;
@@ -309,10 +319,11 @@ export function scheduleOutbound(ctx: SimContext, opts: OutboundOpts = {}): stri
     deadline,
     priority,
     revenue,
-    penalty: Math.round(revenue * ECONOMY.latePenaltyShare),
+    penalty: opts.collection ? 0 : Math.round(revenue * ECONOMY.latePenaltyShare),
     transitTime: transit,
   });
   sh.contractId = b.contractId;
+  sh.collection = !!opts.collection;
   const side: -1 | 1 = chance(s, 0.5) ? -1 : 1;
   const spawnAt = Math.max(s.time, eta - (side < 0 ? ROAD_TRAVEL.west : ROAD_TRAVEL.east));
   const t = createTruck(s, {

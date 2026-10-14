@@ -1,5 +1,6 @@
 /** Shared simulation helpers: inventory views, slot search, money and notifications. */
 import type {
+  Dock,
   EntityRef,
   GameState,
   InventoryEntry,
@@ -7,6 +8,8 @@ import type {
   NotificationLink,
   NotificationSeverity,
   Pallet,
+  Shipment,
+  SlotZone,
   Truck,
 } from '../../types/game';
 import { PRODUCTS, product } from '../../data/products';
@@ -14,7 +17,7 @@ import { TRUCK_SPECS, type TruckSpec } from '../config/vehicles';
 import { FLOOR_Y, type SiteLayout, type SlotDef, truckPalletPos, dockX } from '../layout/siteLayout';
 import { nextNotificationId } from '../entities/factories';
 import type { SimContext } from './context';
-import { FORKLIFT } from '../config/balance';
+import { CREDIT_LIMIT, DOCK_REPAIR, EXIT_ALLOWANCE, FORKLIFT } from '../config/balance';
 
 export const specOf = (t: Truck): TruckSpec => TRUCK_SPECS[t.kind];
 
@@ -62,6 +65,26 @@ export function computeInventory(s: GameState, L: SiteLayout): Record<string, In
   return inv;
 }
 
+/**
+ * The inbound shipment already booked with a product aboard, if any: on its
+ * way or at the site, not yet delivered or turned away. A reorder while one
+ * exists is a fee for a second truck, so the command refuses it and the
+ * Inventory row reads "Arriving" instead of offering it, however little the
+ * truck carries.
+ */
+export function inboundFor(s: GameState, sku: string): Shipment | undefined {
+  return Object.values(s.shipments).find((sh) => sh.type === 'inbound' && sh.status !== 'delivered' && sh.status !== 'cancelled' && sh.lines.some((l) => l.sku === sku));
+}
+
+/**
+ * When a shipment's work at this site must be done. An outbound deadline is delivery at the customer, so its
+ * truck must pull out of the dock the road trip and the drive out of the yard (EXIT_ALLOWANCE) sooner; an
+ * inbound deadline is already at this site.
+ */
+export function leaveBy(sh: Shipment): number {
+  return sh.type === 'outbound' ? sh.deadline - sh.transitTime - EXIT_ALLOWANCE : sh.deadline;
+}
+
 export function stockOnHand(s: GameState, L: SiteLayout): number {
   let total = 0;
   for (const p of Object.values(s.pallets)) {
@@ -81,13 +104,14 @@ export function inRackMove(s: GameState, L: SiteLayout, p: Pallet): boolean {
   return !!task && task.type === 'move' && task.from.kind === 'slot' && L.slots[task.from.slotId]?.kind === 'rack';
 }
 
-export function storageCounts(s: GameState, L: SiteLayout): { used: number; capacity: number; reserved: number } {
+/** Rack positions of one zone: the general racks by default, or the cold room or hazard cage (capacity 0 where the site has none). */
+export function storageCounts(s: GameState, L: SiteLayout, zone: SlotZone = 'general'): { used: number; capacity: number; reserved: number } {
   let used = 0;
   let reserved = 0;
   let capacity = 0;
   for (const id of L.rackSlotIds) {
     const def = L.slots[id]!;
-    if (def.zone !== 'general') continue;
+    if (def.zone !== zone) continue;
     capacity++;
     const st = s.slots[id];
     if (st?.palletId) used++;
@@ -260,12 +284,22 @@ export function penalize(ctx: SimContext, amount: number, label: string, at?: { 
   if (at) ctx.fx.push({ type: 'float', x: at.x, y: 5, z: at.z, text: `−$${Math.round(amount).toLocaleString('en-US')}`, tone: 'bad' });
 }
 
+/** Credit still available before the bank freezes the account (the run ends below CREDIT_LIMIT). */
+export function creditLeft(s: GameState): number {
+  return s.economy.cash - CREDIT_LIMIT;
+}
+
 export function spend(ctx: SimContext, amount: number, label: string, kind: LedgerKind = 'cost'): void {
   const e = ctx.s.economy;
   e.cash -= amount;
-  if (kind === 'cost') {
+  if (kind === 'cost' || kind === 'fee') {
     e.costsToday += amount;
     e.costsTotal += amount;
+  }
+  // a fee is a cost of the day too (net and the day report are unchanged); Finances shows it apart from the running costs
+  if (kind === 'fee') {
+    e.feesToday += amount;
+    e.feesTotal += amount;
   }
   addLedger(ctx, kind, -amount, label);
 }
@@ -308,4 +342,15 @@ export function isOnSite(t: Truck): boolean {
 
 export function isDockedStatus(t: Truck): boolean {
   return t.status === 'loading' || t.status === 'unloading' || t.status === 'waiting';
+}
+
+/**
+ * An offline dock is due back within DOCK_REPAIR.seconds, because a repair was
+ * paid for (from the decision card or the dock's button) or the fault is running
+ * out: a repair now would not bring it back any sooner, so it would be paid for
+ * nothing. The button, the dock panel, Needs attention, the command and the
+ * decision card all read this.
+ */
+export function dockRepairing(s: GameState, d: Dock): boolean {
+  return d.status === 'offline' && d.offlineUntil - s.time <= DOCK_REPAIR.seconds;
 }

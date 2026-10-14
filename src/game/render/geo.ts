@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { litMaterial } from './nightLights';
+import { litMaterial, type LitMaterial } from './nightLights';
 
 export interface PartOpts {
   rx?: number;
@@ -145,14 +145,24 @@ export class GeoBuilder {
   }
 }
 
-/** One shared material for all vertex-coloured geometry. */
-let sharedVC: THREE.MeshLambertMaterial | null = null;
-export function vertexColorMaterial(): THREE.MeshLambertMaterial {
+/** One shared material for all vertex-coloured geometry: painted steel, cladding, racks, cartons, wood. */
+let sharedVC: LitMaterial | null = null;
+export function vertexColorMaterial(): LitMaterial {
   if (!sharedVC) {
     sharedVC = litMaterial({ vertexColors: true });
     sharedVC.userData.shared = true;
   }
   return sharedVC;
+}
+
+/** Vehicle bodywork: painted metal with a clear coat's sheen, so trucks and forklifts catch the sky. */
+let sharedVehicle: LitMaterial | null = null;
+export function vehicleMaterial(): LitMaterial {
+  if (!sharedVehicle) {
+    sharedVehicle = litMaterial({ vertexColors: true }, { roughness: 0.42, metalness: 0.12 });
+    sharedVehicle.userData.shared = true;
+  }
+  return sharedVehicle;
 }
 
 /**
@@ -171,10 +181,10 @@ export function planarUV(geo: THREE.BufferGeometry, tile: number): THREE.BufferG
   return geo;
 }
 
-const groundMats = new Map<THREE.Texture, THREE.MeshLambertMaterial>();
+const groundMats = new Map<THREE.Texture, LitMaterial>();
 const groundDetail = { texture: true, anisotropy: 8 };
 
-function applyGroundDetail(map: THREE.Texture, m: THREE.MeshLambertMaterial): void {
+function applyGroundDetail(map: THREE.Texture, m: LitMaterial): void {
   const want = groundDetail.texture ? map : null;
   if (m.map !== want) {
     m.map = want;
@@ -186,11 +196,11 @@ function applyGroundDetail(map: THREE.Texture, m: THREE.MeshLambertMaterial): vo
   }
 }
 
-/** Vertex-coloured ground shaded by a tiling texture (see planarUV), when the Graphics setting draws it. */
-export function groundMaterial(map: THREE.Texture): THREE.MeshLambertMaterial {
+/** Vertex-coloured ground shaded by a tiling texture (see planarUV), when the Graphics setting draws it: sealed concrete and asphalt, a little sheen. */
+export function groundMaterial(map: THREE.Texture): LitMaterial {
   let m = groundMats.get(map);
   if (!m) {
-    m = litMaterial({ vertexColors: true, map });
+    m = litMaterial({ vertexColors: true, map }, { roughness: 0.7 });
     m.userData.shared = true;
     groundMats.set(map, m);
     applyGroundDetail(map, m);

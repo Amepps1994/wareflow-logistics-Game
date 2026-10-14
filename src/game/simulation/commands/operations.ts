@@ -1,21 +1,64 @@
-/** Site operations: docks, the yard tractor, staff, storage strategy, settings, reorders, upgrades, events, tutorial. */
-import type { DockMode, ShiftId, SlottingStrategy, StaffRole, TaskPolicy, UpgradeId } from '../../../types/game';
-import { ECONOMY } from '../../config/balance';
+/** Site operations: docks, the yard tractor, staff, storage strategy, settings, reorders, damaged and miscounted pallets, upgrades, events, tutorial. */
+import type { DockMode, Forklift, GameState, ShiftId, SlottingStrategy, StaffRole, TaskPolicy, UpgradeId } from '../../../types/game';
+import { DOCK_REPAIR, ECONOMY, EVENTS, FORKLIFT } from '../../config/balance';
 import { UPGRADE_BY_ID, upgradeCost } from '../../config/upgrades';
 import { LEVELS } from '../../config/levels';
-import { effectiveFixtures, upgradeLimit } from '../../config/sites';
-import { HEADINGS } from '../../layout/siteLayout';
+import { effectiveFixtures, upgradeEffectText, upgradeLimit } from '../../config/sites';
+import { HEADINGS, INTERIOR, type SiteLayout } from '../../layout/siteLayout';
+import { clearSpot } from '../../systems/taskSystem';
 import { createForklift } from '../../entities/factories';
 import { product } from '../../../data/products';
-import { notify, spend } from '../helpers';
+import { creditLeft, dockRepairing, inboundFor, isDockedStatus, notify, spend } from '../helpers';
+import { creditBlocker } from '../../ui-model/blockers';
+import { gameMinutes } from '../../../utils/format';
 import { syncLayoutState } from '../createInitialState';
-import { resolveEvent as resolveEventImpl } from '../../systems/eventSystem';
+import { openPalletEvent, recountPallet as recountPalletImpl, repackPallet as repackPalletImpl, resolveEvent as resolveEventImpl } from '../../systems/eventSystem';
+import { restartStarterFlows } from '../../systems/contractSystem';
 import { bookingForSku, scheduleInbound } from '../../systems/scheduleSystem';
 import { refreshActiveSkus } from '../../systems/progressionSystem';
 import { ensureTractor, returnTractor, sendTractorTo } from '../../systems/yardSystem';
 import { levelledUp, members, syncRoster, trainUp, trainingCost } from '../../systems/staffSystem';
 import { ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF, skillLabel } from '../../config/staff';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
+
+/**
+ * Where a newly bought forklift starts: a free parking bay, else plugged in at a free charger, else
+ * on the cross aisle clear of every lane mouth. Never on top of another forklift (two used to share
+ * a bay once the bays ran out, and stood inside each other).
+ */
+function placeNewForklift(s: GameState, L: SiteLayout, n: number): Forklift {
+  const near = (x: number, z: number) => Object.values(s.forklifts).some((o) => Math.hypot(o.x - x, o.z - z) < 2.4);
+  const taken = new Set(Object.values(s.forklifts).map((f) => f.parkedAt));
+  const spot = L.parkSpots.find((p) => !taken.has(`P:${p.x}`) && !near(p.x, p.z));
+  if (spot) {
+    const f = createForklift(s, n, spot.x, spot.z, HEADINGS.north);
+    f.parked = Math.abs(L.nodes[spot.node]!.z - spot.z);
+    f.parkedAt = `P:${spot.x}`;
+    return f;
+  }
+  for (const c of L.chargers) {
+    const st = s.chargers[c.id];
+    const node = L.nodes[c.node];
+    if (!st || st.forkliftId || !node) continue;
+    const x = node.x + Math.cos(c.heading) * c.advance;
+    const z = node.z + Math.sin(c.heading) * c.advance;
+    if (near(x, z)) continue;
+    const f = createForklift(s, n, x, z, c.heading);
+    f.parked = c.advance;
+    f.chargerId = c.id;
+    st.forkliftId = f.id;
+    return f;
+  }
+  const xs = Object.values(L.nodes)
+    .filter((k) => k.zone === 'main')
+    .map((k) => k.x);
+  const z = INTERIOR.crossZ - FORKLIFT.laneOffset;
+  for (let from = Math.min(...xs); from < Math.max(...xs); from += 0.5) {
+    const c = clearSpot(L, from, 1);
+    if (c && !near(c.x, z)) return createForklift(s, n, c.x, z, HEADINGS.east);
+  }
+  return createForklift(s, n, L.parkSpots[0]!.x, INTERIOR.crossZ, HEADINGS.east);
+}
 
 export function operationsCommands({ S, ctx }: CommandEnv) {
   function setDockMode(dockId: string, mode: DockMode): CommandResult {
@@ -84,12 +127,12 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const s = S();
     const m = s.staff?.[id];
     if (!m) return fail('Nobody by that name works here.');
-    if (m.dismissed) return fail(`${m.name} is leaving at the end of this visit.`);
+    if (m.dismissed) return fail(`${m.name} has been taken off the roster.`);
     const cost = trainingCost(s, m);
     if (cost === null) return fail(`${m.name} is already an expert.`);
     if (s.economy.cash < cost) return fail(`Not enough cash: $${cost.toLocaleString('en-US')} needed.`);
     const c = ctx();
-    spend(c, cost, `Training: ${m.name}`);
+    spend(c, cost, `Training: ${m.name}`, 'fee');
     const level = trainUp(m);
     levelledUp(c, m, level, 'training');
     c.fx.push({ type: 'sound', id: 'success' });
@@ -105,7 +148,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const total = crew.reduce((a, m) => a + trainingCost(s, m)!, 0);
     if (s.economy.cash < total) return fail(`Not enough cash: $${total.toLocaleString('en-US')} needed.`);
     const c = ctx();
-    spend(c, total, `Training: ${SHIFT_BY_ID[shift].label.toLowerCase()} shift`);
+    spend(c, total, `Training: ${SHIFT_BY_ID[shift].label.toLowerCase()} shift`, 'fee');
     for (const m of crew) trainUp(m);
     c.fx.push({ type: 'sound', id: 'success' });
     notify(c, 'success', `${SHIFT_BY_ID[shift].label} shift trained`, `${crew.length} ${crew.length === 1 ? 'person' : 'people'} up a level.`, null, false);
@@ -125,11 +168,17 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     if (!d || d.status !== 'offline') return fail('Dock is not offline.');
     const ev = d.faultEventId ? s.events.find((e) => e.id === d.faultEventId && !e.resolved) : undefined;
     if (ev) {
+      const why = creditBlocker(creditLeft(s), ev.options.find((o) => o.id === 'repair')?.cost ?? 0);
+      if (why) return fail(why);
       resolveEventImpl(ctx(), ev.id, 'repair');
       return ok(`Repair crew dispatched to Dock ${d.number}.`);
     }
-    spend(ctx(), 800, `Repair Dock ${d.number}`);
-    d.offlineUntil = Math.min(d.offlineUntil, s.time + 18);
+    // a crew already on its way cannot be hurried: a second click is not a second bill
+    if (dockRepairing(s, d)) return ok(`Dock ${d.number} is already due back in ${Math.max(1, Math.ceil(d.offlineUntil - s.time))} s.`);
+    const why = creditBlocker(creditLeft(s), DOCK_REPAIR.cost);
+    if (why) return fail(why);
+    spend(ctx(), DOCK_REPAIR.cost, `Repair Dock ${d.number}`, 'fee');
+    d.offlineUntil = Math.min(d.offlineUntil, s.time + DOCK_REPAIR.seconds);
     return ok(`Repair crew dispatched to Dock ${d.number}.`);
   }
 
@@ -152,14 +201,69 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
   function reorderSku(sku: string): CommandResult {
     const s = S();
     const c = ctx();
-    if (!s.activeSkus.includes(sku)) return fail('That product is not part of your contracts yet.');
     const pr = product(sku);
     if (pr.storage === 'cold' && !effectiveFixtures(s.siteId, s.upgrades).coldRoom) return fail('Build a cold room first.');
-    spend(c, ECONOMY.reorderFee, `Expedited reorder ${sku}`);
+    if (!s.activeSkus.includes(sku)) return fail(`No active client takes ${pr.name}: it is not under contract right now.`);
+    // a delivery already booked brings the stock; a second truck is a fee for nothing
+    const pending = inboundFor(s, sku);
+    if (pending) {
+      const when = pending.eta > s.time ? `arrives in about ${Math.max(1, Math.round(gameMinutes(pending.eta - s.time)))} min` : 'is at the site now';
+      return fail(`${pending.id} already brings ${pr.name} and ${when}.`);
+    }
+    const why = creditBlocker(creditLeft(s), ECONOMY.reorderFee);
+    if (why) return fail(why);
+    spend(c, ECONOMY.reorderFee, `Expedited reorder ${sku}`, 'fee');
     const booking = bookingForSku(s, sku);
     const id = scheduleInbound(c, { booking, sku, pallets: Math.min(booking.pallets[1], 6), etaMinutes: 12, expedite: true });
     notify(c, 'info', `Reorder placed: ${pr.name}`, id ? `${id} arrives in about 12 min.` : '', id ? { kind: 'shipment', id } : null, false);
     return ok(`Expedited delivery of ${pr.name} booked ($${ECONOMY.reorderFee}).`);
+  }
+
+  // -------------------------------------------------------------------------
+  // Damaged and miscounted pallets (also once their decision card has gone)
+  // -------------------------------------------------------------------------
+
+  /**
+   * Repack a damaged pallet where it stands: in the racks, picked for an order and waiting in a staging lane, on
+   * a forklift's forks, or aboard a truck still at its dock (the claim booked at loading is withdrawn).
+   */
+  function repackPallet(palletId: string): CommandResult {
+    const s = S();
+    const p = s.pallets[palletId];
+    if (!p) return fail('That pallet has left the site.');
+    if (!p.damaged) return fail(`${p.id} is not damaged.`);
+    if (p.loc.kind === 'truck') {
+      const t = s.trucks[p.loc.truckId];
+      if (!t || !isDockedStatus(t)) return fail(`${p.id} is aboard ${p.loc.truckId}, which has left its dock.`);
+    }
+    const why = creditBlocker(creditLeft(s), ECONOMY.repackCost);
+    if (why) return fail(why);
+    // a card still open about it is answered, so the repack is paid once
+    const ev = openPalletEvent(s, 'damagedPallet', p.id);
+    if (ev) resolveEventImpl(ctx(), ev.id, 'repack');
+    else repackPalletImpl(ctx(), p);
+    return ok(`${p.id} repacked: good as new.`);
+  }
+
+  /**
+   * Recount a pallet whose records disagree with what is on it, as its card does: standing in the racks a
+   * forklift is sent to count it; picked for an order or on the move, its records are fixed at once.
+   */
+  function recountPallet(palletId: string): CommandResult {
+    const s = S();
+    const c = ctx();
+    const p = s.pallets[palletId];
+    if (!p) return fail('That pallet has left the site.');
+    if (p.recordedUnits === p.units) return fail(`${p.id} matches its records.`);
+    const task = p.taskId ? s.tasks[p.taskId] : undefined;
+    if (task?.type === 'recount') return fail(`A recount of ${p.id} is already booked.`);
+    if (p.loc.kind === 'truck') return fail(`${p.id} is already aboard ${p.loc.truckId}.`);
+    const why = creditBlocker(creditLeft(s), ECONOMY.recountCost);
+    if (why) return fail(why);
+    const ev = openPalletEvent(s, 'inventoryMismatch', p.id);
+    if (ev) resolveEventImpl(c, ev.id, 'recount');
+    else recountPalletImpl(c, p);
+    return ok(p.recordedUnits === p.units ? `${p.id} recounted: its records are fixed.` : `Recount booked: a forklift will count ${p.id}.`);
   }
 
   // -------------------------------------------------------------------------
@@ -180,7 +284,8 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     if (s.economy.cash < cost) return fail(`Not enough cash: $${cost.toLocaleString('en-US')} needed.`);
     spend(c, cost, def.name, 'purchase');
     s.upgrades[id] = level + 1;
-    let detail = def.effect(level + 1);
+    // the toast says what the card said: the dock, rack face or charger this site actually gets
+    let detail = upgradeEffectText(def, level + 1, s.siteId);
     switch (id) {
       case 'expandedStorage':
       case 'coldRoom':
@@ -190,12 +295,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
       case 'buyForklift': {
         const n = Object.keys(s.forklifts).length + 1;
         const L = syncLayoutState(s);
-        const spot = L.parkSpots[(n - 1) % L.parkSpots.length]!;
-        const taken = new Set(Object.values(s.forklifts).map((f) => f.parkedAt));
-        const free = L.parkSpots.find((p) => !taken.has(`P:${p.x}`)) ?? spot;
-        const f = createForklift(s, n, free.x, free.z, HEADINGS.north);
-        f.parked = Math.abs(L.nodes[free.node]!.z - free.z);
-        f.parkedAt = `P:${free.x}`;
+        const f = placeNewForklift(s, L, n);
         f.homeZone = n % 2 ? 'Docks 1–3' : 'Docks 4–6';
         f.operator = 'No operator';
         syncRoster(s);
@@ -206,7 +306,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
       }
       case 'extraDock': {
         syncLayoutState(s);
-        detail = `${def.effect(level + 1)}. Add a dock checker for the new door in the Staff tab.`;
+        detail = `${upgradeEffectText(def, level + 1, s.siteId)}. Add a dock checker for the new door in the Staff tab.`;
         break;
       }
       case 'yardTractor':
@@ -218,7 +318,8 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     }
     refreshActiveSkus(s);
     c.fx.push({ type: 'sound', id: 'success' });
-    notify(c, 'success', `Upgrade: ${def.name}`, detail, null, false);
+    // shown as well as logged: it says what this site got, and what is left to do (an operator, a dock checker)
+    notify(c, 'success', `Upgrade: ${def.name}`, detail, null, true, /Staff tab/.test(detail) ? 'staff' : undefined);
     return ok(`${def.name} purchased. ${detail}`);
   }
 
@@ -227,6 +328,11 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
   // -------------------------------------------------------------------------
 
   function resolveEvent(eventId: string, optionId: string): CommandResult {
+    const s = S();
+    // a paid option past the credit line is refused and the card stays open; the defaults are all free
+    const ev = s.events.find((e) => e.id === eventId && !e.resolved);
+    const why = ev ? creditBlocker(creditLeft(s), ev.options.find((o) => o.id === optionId)?.cost ?? 0) : null;
+    if (why) return fail(why);
     return resolveEventImpl(ctx(), eventId, optionId) ? ok('Decision applied.') : fail('That decision has already been made.');
   }
 
@@ -237,14 +343,21 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     return ok('');
   }
 
+  /** End the guided shift early. Harmless when it is not running: the state is already as a skip leaves it. */
   function skipTutorial(): CommandResult {
     const s = S();
+    const wasActive = s.tutorial.active;
     s.tutorial.active = false;
     s.tutorial.done = true;
     s.settings.autopilot = true;
     for (const t of Object.values(s.trucks)) t.tutorial = false;
+    // a quiet landing: the first random decision waits the normal gap instead of landing on the skip
+    if (wasActive) {
+      s.scheduler.nextEventAt = Math.max(s.scheduler.nextEventAt, s.time + EVENTS.minGap);
+      restartStarterFlows(ctx());
+    }
     return ok('Tutorial skipped. Yard autopilot is on.');
   }
 
-  return { setDockMode, sendTractor, returnTractorToBay, setAutoCrew, setStaffCount, trainStaff, trainShift, setSlotting, repairDock, setAutopilot, setTaskPolicy, setChargeThreshold, reorderSku, purchaseUpgrade, resolveEvent, tutorialAdvance, skipTutorial };
+  return { setDockMode, sendTractor, returnTractorToBay, setAutoCrew, setStaffCount, trainStaff, trainShift, setSlotting, repairDock, setAutopilot, setTaskPolicy, setChargeThreshold, reorderSku, repackPallet, recountPallet, purchaseUpgrade, resolveEvent, tutorialAdvance, skipTutorial };
 }

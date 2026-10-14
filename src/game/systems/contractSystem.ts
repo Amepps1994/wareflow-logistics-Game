@@ -4,20 +4,26 @@
  * or declines them. Active contracts book their deliveries and orders through
  * the schedule system, are judged on their recent on-time record (a warning,
  * then termination if service stays poor), offer to renew near the end of a
- * term when they are happy, and can be cancelled for a fee.
+ * term when they are happy, and can be cancelled for a fee. A client who has
+ * gone collects the stock no remaining client orders.
  */
-import type { Contract, ContractBook, ContractOffer, ContractTerms, GameState, Shipment } from '../../types/game';
+import type { Contract, ContractBook, ContractOffer, ContractTerms, GameState, Shipment, Truck } from '../../types/game';
 import { CLIENTS, clientDef, type ClientDef } from '../../data/clients';
+import { SUPPLIERS } from '../../data/carriers';
 import { product } from '../../data/products';
 import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, WORKLOAD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
-import { DAY_SIM_SECONDS } from '../config/balance';
+import { COLLECTION, DAY_SIM_SECONDS } from '../config/balance';
 import { effectiveFixtures, siteDef, type SiteId } from '../config/sites';
 import type { SimContext } from '../simulation/context';
-import { adjustReputation, notify, spend } from '../simulation/helpers';
+import { adjustReputation, computeInventory, notify, slotAccepts, slotFree, spend } from '../simulation/helpers';
 import { chance, rand, randInt, weightedPick } from '../simulation/rng';
 import { clamp } from '../../utils/math';
-import { gameMinutes, simSecondsFromGameMinutes } from '../../utils/format';
-import { canWork } from './staffSystem';
+import { clockString, gameMinutes, plural, simSecondsFromGameMinutes } from '../../utils/format';
+import { wanted } from './staffSystem';
+import { bookingInterval, contractBooking, scheduleInbound, scheduleOutbound, spotBooking } from './scheduleSystem';
+import { finishAtDock } from './dockSystem';
+import { sendToExit, truckAtRest } from './truckSystem';
+import { cancelTask } from './taskSystem';
 
 const minutes = simSecondsFromGameMinutes;
 
@@ -28,6 +34,11 @@ export function emptyContracts(time = 0): ContractBook {
 // ---------------------------------------------------------------------------
 // Terms
 // ---------------------------------------------------------------------------
+
+/** Deliveries or orders a day as offers state them (the notice and the Contracts tab alike): whole, at least one. */
+export function perDay(n: number): number {
+  return Math.max(1, Math.round(n));
+}
 
 /** Mean pallets per delivery. */
 export function meanPallets(t: ContractTerms): number {
@@ -135,12 +146,40 @@ export function signStarters(s: GameState, siteId: SiteId): Contract[] {
       termDays: def.termDays,
     };
     const c = newContract(s, { client: st.client, category: client?.category ?? 'General', skus: st.skus, destinations: client?.destinations ?? [], terms }, true);
-    // stagger the opening flows so the first hour is not one burst
-    c.nextInAt = s.time + minutes(16 + i * 9);
-    c.nextOutAt = s.time + minutes(22 + i * 11);
+    c.nextInAt = s.time + starterStagger(i).in;
+    c.nextOutAt = s.time + starterStagger(i).out;
     out.push(c);
   });
   return out;
+}
+
+/** The opening flows are staggered so the first hour is not one burst: sim seconds until the i-th client's first booking of each kind. */
+function starterStagger(i: number): { in: number; out: number } {
+  return { in: minutes(16 + i * 9), out: minutes(22 + i * 11) };
+}
+
+/**
+ * The guided shift has ended: the opening clients' flows start as they would at a fresh site, never sooner than
+ * already due. Straight after a skip the opening trucks still keep the yard busy. After a finished shift the yard is
+ * empty, so, as at a newly opened site, a first delivery is already on its way and a first order is booked with the
+ * usual time to pick it before its truck arrives; those two flows then run at their usual pace. (Every client's
+ * first delivery and order at once, the order's truck due within minutes, jammed the docks within the hour.)
+ */
+export function restartStarterFlows(ctx: SimContext): void {
+  const { s } = ctx;
+  const yardEmpty = Object.values(s.trucks).every((t) => t.status === 'leaving' || t.status === 'inTransit' || t.status === 'completed');
+  const active = Object.values(s.contracts.active).filter((c) => c.status === 'active');
+  active.forEach((c, i) => {
+    c.nextInAt = Math.max(c.nextInAt, s.time + starterStagger(i).in);
+    c.nextOutAt = Math.max(c.nextOutAt, s.time + starterStagger(i).out);
+  });
+  const first = active[0];
+  if (!yardEmpty || !first) return;
+  const second = active[1] ?? first;
+  scheduleInbound(ctx, { booking: contractBooking(first), etaMinutes: 2 });
+  scheduleOutbound(ctx, { booking: contractBooking(second) });
+  first.nextInAt = Math.max(first.nextInAt, s.time + bookingInterval(s, first.terms.inPerDay));
+  second.nextOutAt = Math.max(second.nextOutAt, s.time + bookingInterval(s, second.terms.outPerDay));
 }
 
 /** Bill shipments booked outside the contract flows (the opening scenario) to the client whose products they carry. */
@@ -249,7 +288,7 @@ export function acceptOffer(ctx: SimContext, offerId: string): { ok: boolean; me
   refreshSkus(s);
   notify(ctx, 'success', `Contract signed: ${c.client}`, `First delivery in about ${Math.round(gameMinutes(c.nextInAt - s.time))} min; orders start once their stock is in.`, null, false);
   ctx.fx.push({ type: 'sound', id: 'cash' });
-  return { ok: true, message: `Signed ${c.client}: ${c.terms.inPerDay} deliveries and ${c.terms.outPerDay} orders a day.`, contract: c };
+  return { ok: true, message: `Signed ${c.client}: ${perDay(c.terms.inPerDay)} deliveries and ${perDay(c.terms.outPerDay)} orders a day.`, contract: c };
 }
 
 export function declineOffer(ctx: SimContext, offerId: string): { ok: boolean; message: string } {
@@ -272,7 +311,7 @@ export function cancelContract(ctx: SimContext, id: string): { ok: boolean; mess
   const c = s.contracts.active[id];
   if (!c || c.status !== 'active') return { ok: false, message: 'That contract is not running.' };
   const fee = cancelFee(c);
-  spend(ctx, fee, `Cancelled ${c.client}`);
+  spend(ctx, fee, `Cancelled ${c.client}`, 'fee');
   adjustReputation(s, SLA.cancelledRep);
   endContract(ctx, c, 'cancelled');
   return { ok: true, message: `Cancelled ${c.client}: $${fee.toLocaleString('en-US')} fee. Booked trucks still come.` };
@@ -305,6 +344,33 @@ export function onTimeShare(c: Contract): number {
   return c.record.length ? c.record.filter(Boolean).length / c.record.length : 1;
 }
 
+/**
+ * Below the agreed service: more misses than the agreed share allows over the last SLA.window (8 of 10 allows 2),
+ * so the count an offer states holds while the record is still filling up.
+ */
+export function belowService(c: Contract): boolean {
+  return c.record.filter((x) => !x).length > SLA.window - Math.round(c.terms.sla * SLA.window);
+}
+
+/** Sim time an opening client starts judging the service (SLA.starterGrace after it was signed). */
+export function judgedFrom(c: Contract): number {
+  return c.signedAt + minutes(SLA.starterGrace);
+}
+
+/** An opening client still in its first hours, when no outcome counts towards its service level. */
+export function inStarterGrace(s: GameState, c: Contract): boolean {
+  return c.starter && s.time < judgedFrom(c);
+}
+
+/**
+ * An opening client in its first term: poor service brings a warning and costs the renewal, but the client stays
+ * to the end of the term. A renewal extends the same contract at the same term length, so the first term still
+ * ends termDays after signing.
+ */
+export function inStarterTerm(s: GameState, c: Contract): boolean {
+  return c.starter && s.time < c.signedAt + c.terms.termDays * DAY_SIM_SECONDS;
+}
+
 /** A shipment of a contract finished: judge the client's service level. */
 export function recordContractOutcome(ctx: SimContext, sh: Shipment, onTime: boolean): void {
   const { s } = ctx;
@@ -316,26 +382,30 @@ export function recordContractOutcome(ctx: SimContext, sh: Shipment, onTime: boo
   c.revenue += sh.revenueEarned;
   c.penalties += sh.penaltyCharged;
   if (c.status !== 'active') return;
+  // an opening client gives the site time to settle in: nothing before then is judged
+  if (inStarterGrace(s, c)) return;
   c.record.push(onTime);
   if (c.record.length > SLA.window) c.record.shift();
   if (c.record.length < SLA.minShipments) return;
-  const share = onTimeShare(c);
-  const pct = Math.round(share * 100);
-  if (share < c.terms.sla) {
+  const pct = Math.round(onTimeShare(c) * 100);
+  if (belowService(c)) {
     if (c.warnedAt < 0) {
       c.warnedAt = s.time;
       c.sinceWarning = 0;
+      const then = inStarterTerm(s, c) ? 'They stay to the end of this term, but will not renew unless service improves.' : `Improve within ${SLA.grace} shipments or they walk away.`;
       notify(
         ctx,
         'warning',
         `${c.client} is unhappy with the service`,
-        `Only ${pct}% of their recent shipments were on time; the contract asks for ${Math.round(c.terms.sla * 100)}%. Improve within ${SLA.grace} shipments or they walk away.`,
+        `Only ${pct}% of their recent shipments were on time; the contract asks for ${Math.round(c.terms.sla * 100)}%. ${then}`,
         null,
         true,
         'contracts',
       );
       return;
     }
+    // an opening client sees its first term out: the shipments it allows to put things right count from then
+    if (inStarterTerm(s, c)) return;
     if (++c.sinceWarning >= SLA.grace) {
       adjustReputation(s, SLA.terminatedRep);
       notify(ctx, 'critical', `${c.client} ended the contract`, `Service stayed below ${Math.round(c.terms.sla * 100)}% on time. Reputation ${SLA.terminatedRep}.`, null, true, 'contracts');
@@ -367,7 +437,7 @@ export function contractSystem(ctx: SimContext): void {
       const offer = makeOffer(s);
       if (offer) {
         book.offers.push(offer);
-        notify(ctx, 'info', `Contract offer: ${offer.client}`, `${offer.terms.inPerDay} deliveries and ${offer.terms.outPerDay} orders a day, about $${dailyValue(offer.terms).toLocaleString('en-US')} a day.`, null, true, 'contracts');
+        notify(ctx, 'info', `Contract offer: ${offer.client}`, `${perDay(offer.terms.inPerDay)} deliveries and ${perDay(offer.terms.outPerDay)} orders a day, about $${dailyValue(offer.terms).toLocaleString('en-US')} a day.`, null, true, 'contracts');
       }
     }
   }
@@ -376,7 +446,7 @@ export function contractSystem(ctx: SimContext): void {
     if (c.status !== 'active') continue;
     if (!c.renewalOffered && s.time >= c.endsAt - minutes(RENEWAL.lead)) {
       c.renewalOffered = true;
-      if (c.warnedAt < 0 && onTimeShare(c) >= c.terms.sla) {
+      if (c.warnedAt < 0 && !belowService(c)) {
         book.offers.push(renewalOffer(s, c));
         notify(ctx, 'info', `${c.client} would like to renew`, `Their contract ends in ${Math.round(RENEWAL.lead / 60)} h.`, null, true, 'contracts');
       }
@@ -386,6 +456,124 @@ export function contractSystem(ctx: SimContext): void {
       endContract(ctx, c, 'ended');
     }
   }
+  collectLeftovers(ctx);
+}
+
+// ---------------------------------------------------------------------------
+// Stock left by clients who have gone
+// ---------------------------------------------------------------------------
+
+/** A collection still to be loaded here: booked, being picked or at a door, not yet on the road. */
+export function collecting(sh: Shipment): boolean {
+  return sh.collection && sh.status !== 'inTransit' && sh.status !== 'delivered' && sh.status !== 'cancelled';
+}
+
+/**
+ * Stock nobody orders any more (its client has gone and no client left stocks the product) goes back to the
+ * client who owned it, a truckload at a time (to its supplier when no client on the books had it). Once that
+ * contract has been over for COLLECTION.afterMinutes, none of the product is still on its way into racks with
+ * room for it and no order still waits for some, a collection is booked for what stands free in the racks: the
+ * product with the most first, a few at a time, their trucks spaced out. A product under contract again keeps its
+ * stock, so a collection not yet loading is called off.
+ */
+function collectLeftovers(ctx: SimContext): void {
+  const { s, L } = ctx;
+  const book = s.contracts;
+  const under = new Set(contractSkus(s));
+  const open: Shipment[] = [];
+  for (const sh of Object.values(s.shipments)) {
+    // one called off while its truck was driving: the truck goes once it stops
+    if (sh.collection && sh.status === 'cancelled' && sh.truckId && s.trucks[sh.truckId]) sendOffEmpty(ctx, s.trucks[sh.truckId]!);
+    if (!collecting(sh)) continue;
+    if (sh.lines.some((l) => under.has(l.sku)) && callOffCollection(ctx, sh)) continue;
+    open.push(sh);
+  }
+  if (open.length >= COLLECTION.maxOpen) return;
+  // what an order could take: in a rack, on no order, not being moved
+  const free = new Map<string, number>();
+  for (const p of Object.values(s.pallets)) {
+    if (under.has(p.sku) || p.shipmentId || p.taskId || p.loc.kind !== 'slot' || L.slots[p.loc.slotId]?.kind !== 'rack') continue;
+    free.set(p.sku, (free.get(p.sku) ?? 0) + 1);
+  }
+  if (!free.size) return;
+  const waiting = new Set(open.flatMap((sh) => sh.lines.map((l) => l.sku)));
+  // the client's last orders still short of the product take what comes in
+  for (const sh of Object.values(s.shipments)) {
+    if (sh.type !== 'outbound' || sh.short <= 0 || sh.status === 'delivered' || sh.status === 'cancelled') continue;
+    for (const l of sh.lines) if (sh.palletIds.filter((id) => s.pallets[id]?.sku === l.sku).length < l.pallets) waiting.add(l.sku);
+  }
+  // and its last deliveries come in first, so one truck takes the lot: unless no rack has room for them (in racks
+  // full of the client's stock, or a full cold room, they could only go in once the collection has made room)
+  const inv = computeInventory(s, L);
+  const room = (sku: string) => L.rackSlotIds.some((id) => slotFree(s, id) && slotAccepts(L.slots[id]!, sku));
+  const owner = (sku: string) => book.past.find((c) => c.skus.includes(sku));
+  const next = [...free]
+    .filter(([sku]) => {
+      if (waiting.has(sku) || ((inv[sku]?.incoming ?? 0) > 0 && room(sku))) return false;
+      const c = owner(sku);
+      return !c || s.time - c.endedAt >= minutes(COLLECTION.afterMinutes);
+    })
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  if (!next) return;
+  const [sku, pallets] = next;
+  const c = owner(sku);
+  // spaced out behind a collection already on its way
+  const after = open.reduce((t, sh) => Math.max(t, sh.eta), s.time);
+  // the owner's trucks and places, at the handling fee; stock whose contract has dropped off the books (or from a
+  // save before contracts) has no client to name, so it goes back to its supplier on spot terms
+  const booking = c ? contractBooking(c) : { ...spotBooking(s), client: SUPPLIERS[product(sku).category]?.[0] ?? 'Generic Supply' };
+  const id = scheduleOutbound(ctx, {
+    booking: { ...booking, rateOut: COLLECTION.feePerPallet, expressShare: 0 },
+    sku,
+    pallets,
+    priority: 'standard',
+    etaMinutes: open.length ? gameMinutes(after - s.time) + COLLECTION.stagger : undefined,
+    allowanceMinutes: COLLECTION.windowMinutes,
+    collection: true,
+  });
+  const sh = id ? s.shipments[id] : undefined;
+  if (!sh) return;
+  const who = c ? `${sh.customer} takes it away and pays` : `it goes back to its supplier, ${sh.customer}, which pays`;
+  notify(
+    ctx,
+    'info',
+    `Collection booked: ${plural(sh.totalPallets, 'pallet')} of ${product(sku).name}`,
+    `No client here orders it any more, so ${who} $${COLLECTION.feePerPallet} a pallet for the handling. Truck due ${clockString(sh.eta)}.`,
+    { kind: 'shipment', id: sh.id },
+    false,
+  );
+}
+
+/**
+ * The product is under contract again, so its stock stays: a collection that has not started loading is called
+ * off. A truck not yet on the road never comes, one in the yard or at a door leaves empty, one still driving
+ * leaves empty once it stops, and what was picked for it goes back into the racks. One already loading leaves
+ * with what it has (false).
+ */
+function callOffCollection(ctx: SimContext, sh: Shipment): boolean {
+  const { s } = ctx;
+  if (sh.loaded > 0 || Object.values(s.tasks).some((k) => k.shipmentId === sh.id && k.status === 'active' && k.to.kind === 'truck')) return false;
+  const t = sh.truckId ? s.trucks[sh.truckId] : undefined;
+  if (t && !t.spawned) delete s.trucks[t.id];
+  sh.status = 'cancelled';
+  for (const pid of sh.palletIds) {
+    const p = s.pallets[pid];
+    if (p && p.shipmentId === sh.id && p.loc.kind !== 'truck') p.shipmentId = null;
+  }
+  // so a truck that reaches its door before it is sent off is given none of them to load
+  sh.palletIds = sh.palletIds.filter((pid) => s.pallets[pid]?.loc.kind === 'truck');
+  for (const k of Object.values(s.tasks)) if (k.shipmentId === sh.id && k.status === 'pending') cancelTask(s, k);
+  if (t?.spawned) sendOffEmpty(ctx, t);
+  const names = sh.lines.map((l) => product(l.sku).name).join(' and ');
+  notify(ctx, 'info', `Collection ${sh.id} called off`, `A client here orders ${names} again, so the stock stays.`, { kind: 'shipment', id: sh.id }, false);
+  return true;
+}
+
+/** A called-off collection's truck leaves empty from the gate, staging or its door (nothing yet while it drives). */
+function sendOffEmpty(ctx: SimContext, t: Truck): void {
+  const rest = truckAtRest(t);
+  if (rest === 'dock') finishAtDock(ctx, t);
+  else if (rest) sendToExit(ctx, t);
 }
 
 // ---------------------------------------------------------------------------
@@ -407,11 +595,11 @@ export interface Workload {
   capacityPerHour: number;
 }
 
-/** Forklifts that can work (crewed now, or every forklift when every one is crewed). */
+/** Forklifts crewed in the rush hours: the thinner of the day and evening rosters (every forklift when every one is crewed). */
 function workingFleet(s: GameState): number {
-  const all = Object.values(s.forklifts);
-  if (s.staffing.roster.autoCrew) return all.length;
-  return Math.max(1, all.filter((f) => canWork(s, f)).length);
+  const all = Object.keys(s.forklifts).length;
+  if (s.staffing.roster.autoCrew) return all;
+  return Math.max(1, Math.min(all, wanted(s, 'day', 'operator'), wanted(s, 'evening', 'operator')));
 }
 
 /** How busy the site's contracts keep it (plus `extra` terms being considered). */

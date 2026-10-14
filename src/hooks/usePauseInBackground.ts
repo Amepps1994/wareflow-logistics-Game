@@ -3,7 +3,8 @@
  * (alt-tab, another window in front, minimised) the game pauses, so trucks do
  * not pile up and clients do not walk away while nobody is watching. Coming
  * back resumes at the speed it was running, unless the game was already
- * paused or has gone back to the title screen.
+ * paused, has gone back to the title screen or was opened in another tab
+ * meanwhile (it stays paused then, see useAutosave).
  */
 import { useEffect } from 'react';
 import { useGameStore } from '../stores/gameStore';
@@ -22,7 +23,7 @@ export function usePauseInBackground(): void {
       if (!autoPaused) return;
       autoPaused = false;
       const g = useGameStore.getState();
-      if (g.started && g.speed === 0) g.setSpeed(g.resumeSpeed);
+      if (g.started && g.speed === 0 && !g.openElsewhere) g.setSpeed(g.resumeSpeed);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') away();

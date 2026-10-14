@@ -153,6 +153,8 @@ function PersonRow({ r }: { r: StaffRow }) {
 
 /** Run a training command and show its result by the pointer. */
 function train(e: MouseEvent, run: () => { ok: boolean; message: string }) {
+  // the second click of a double-click would train the next level too
+  if (e.detail > 1) return;
   const r = run();
   useUiStore.getState().showPing(e.clientX, e.clientY, r.message, r.ok);
   if (!r.ok) audio.play('warning');

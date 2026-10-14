@@ -1,16 +1,18 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useUiStore } from '../../stores/uiStore';
 import { useGameStore, runCommand } from '../../stores/gameStore';
 import { useSim } from '../../hooks/useSim';
 import { useDesktopState } from '../../hooks/useDesktopState';
-import { activeSaveSlot, deleteSave, type GraphicsQuality, type UiSettings } from '../../game/save/saveSystem';
-import { desktop, ZOOM_STEPS } from '../../game/desktop';
+import { activeSaveSlot, deleteSave, storageAvailable, type GraphicsQuality, type UiScale, type UiSettings } from '../../game/save/saveSystem';
+import { desktop } from '../../game/desktop';
+import { DEV_TOOLS } from '../../game/devTools';
 import { describeUpdate } from '../../game/ui-model/update';
 import { runUpdateAction, useUpdate } from '../../hooks/useUpdate';
 import { APP_VERSION } from '../../game/version';
 import { SOUND_CREDITS } from '../../game/audio/credits';
+import { siteDef } from '../../game/config/sites';
 import type { TaskPolicy } from '../../types/game';
-import { Field, Segmented, Toggle, Button } from './primitives';
+import { Field, Segmented, Toggle, Button, Kbd } from './primitives';
 import { IconRotateCcw } from './icons';
 import s from './SettingsMenu.module.css';
 
@@ -18,12 +20,18 @@ import s from './SettingsMenu.module.css';
 export function SettingsMenu() {
   const settings = useUiStore((u) => u.settings);
   const update = useUiStore((u) => u.updateSettings);
-  const sim = useSim((st) => ({ autopilot: st.settings.autopilot, policy: st.settings.taskPolicy, charge: st.settings.chargeThreshold, tutorial: st.tutorial.active }));
+  // the operations settings belong to the site on screen: each site keeps its own
+  const sim = useSim((st) => ({ site: siteDef(st.siteId).short, autopilot: st.settings.autopilot, policy: st.settings.taskPolicy, charge: st.settings.chargeThreshold, tutorial: st.tutorial.active }));
   const [confirmReset, setConfirmReset] = useState(false);
+  // a practice run saves nothing, and a career opened in another tab is saved there: Reset would delete a career this game is not
+  const practice = useGameStore((g) => g.practice);
+  const openElsewhere = useGameStore((g) => g.openElsewhere);
+  const resetting = confirmReset && !practice && !openElsewhere;
+  // probed once per opening, like the title screen: storage does not come and go while the dialog is up
+  const canStore = useMemo(() => storageAvailable(), []);
   const win = useDesktopState();
   const newer = useUpdate();
   const newerView = newer ? describeUpdate(newer, APP_VERSION) : null;
-  const zoomIndex = win ? ZOOM_STEPS.reduce((best, z, i) => (Math.abs(z - win.zoom) < Math.abs(ZOOM_STEPS[best]! - win.zoom) ? i : best), 0) : 0;
 
   return (
     <div className={s.menu}>
@@ -60,11 +68,14 @@ export function SettingsMenu() {
         <Field label="Edge scrolling" hint="Pan when the pointer touches the screen edge.">
           <Toggle label="Edge scrolling" checked={settings.edgePan} onChange={(edgePan) => update({ edgePan })} />
         </Field>
-        <Field label="Reduced motion" hint="Calmer camera and fewer UI animations.">
+        <Field label="Reduced motion" hint="The camera jumps instead of gliding, and fewer UI animations. Also follows the system setting.">
           <Toggle label="Reduced motion" checked={settings.reducedMotion} onChange={(reducedMotion) => update({ reducedMotion })} />
         </Field>
         <Field label="Day report" hint="A summary of each day when it closes at midnight.">
           <Toggle label="Day report" checked={settings.dayReport} onChange={(dayReport) => update({ dayReport })} />
+        </Field>
+        <Field label="Pause for decisions" hint="Stops the clock when an event needs your call, and carries on once you decide.">
+          <Toggle label="Pause for decisions" checked={settings.pauseForDecisions} onChange={(pauseForDecisions) => update({ pauseForDecisions })} />
         </Field>
       </section>
 
@@ -75,30 +86,36 @@ export function SettingsMenu() {
             <Field label="Fullscreen" hint="F11 or Alt+Enter also switch it.">
               <Toggle label="Fullscreen" checked={win.fullscreen} onChange={(on) => desktop?.setFullscreen(on)} />
             </Field>
-            <Field label="Interface size" hint="Panels and text. Ctrl + and Ctrl − change it too, Ctrl 0 resets.">
-              <span className={s.rangeWrap}>
-                <input
-                  className={s.range}
-                  type="range"
-                  min={0}
-                  max={ZOOM_STEPS.length - 1}
-                  step={1}
-                  value={zoomIndex}
-                  aria-label="Interface size"
-                  onChange={(e) => desktop?.setZoom(ZOOM_STEPS[Number(e.target.value)] ?? 1)}
-                />
-                <span className={s.rangeValue}>{Math.round((ZOOM_STEPS[zoomIndex] ?? 1) * 100)}%</span>
-              </span>
-            </Field>
+            {Math.abs(win.zoom - 1) > 0.001 ? (
+              <Field label="Window zoom" hint="Ctrl + and Ctrl − zoom the whole window, world included. Ctrl 0 or Reset returns to 100%.">
+                <Button size="sm" onClick={() => desktop?.setZoom(1)}>
+                  Reset {Math.round(win.zoom * 100)}%
+                </Button>
+              </Field>
+            ) : null}
           </>
         ) : null}
-        <Field label="Graphics" hint="Balanced and Low draw the world at a lower resolution, Low without shadows: for integrated graphics and older laptops.">
+        <Field label="UI size" hint="Text, panels and controls. The warehouse view does not change.">
+          <Segmented<UiScale>
+            label="UI size"
+            size="sm"
+            value={settings.uiScale}
+            onChange={(uiScale) => update({ uiScale })}
+            options={[
+              { value: 'compact', label: 'Compact' },
+              { value: 'standard', label: 'Standard' },
+              { value: 'large', label: 'Large' },
+            ]}
+          />
+        </Field>
+        <Field label="Graphics" hint="Ultra and High draw sharper, softer shadows. Balanced and Low draw the world at a lower resolution, Low without shadows or reflections: for integrated graphics and older laptops.">
           <Segmented<GraphicsQuality>
             label="Graphics quality"
             size="sm"
             value={settings.graphics}
             onChange={(graphics) => update({ graphics })}
             options={[
+              { value: 'ultra', label: 'Ultra' },
               { value: 'high', label: 'High' },
               { value: 'balanced', label: 'Balanced' },
               { value: 'low', label: 'Low' },
@@ -124,7 +141,7 @@ export function SettingsMenu() {
         <Field label="Show FPS">
           <Toggle label="Show FPS" checked={settings.showFps} onChange={(showFps) => update({ showFps })} />
         </Field>
-        <Field label="Pause in background" hint="Pauses when you switch to another window and carries on when you come back.">
+        <Field label="Pause in background" hint="On: pauses when you switch to another window and carries on when you come back. Off: keeps running while the window can be seen (on a second monitor, say); a minimized window always stops.">
           <Toggle label="Pause in background" checked={settings.pauseInBackground} onChange={(pauseInBackground) => update({ pauseInBackground })} />
         </Field>
       </section>
@@ -153,13 +170,11 @@ export function SettingsMenu() {
         <SoundCredits />
       </section>
 
-      <section className={s.group} aria-label="Operations">
-        <h3>Operations</h3>
-        <Field label="Yard autopilot" hint={sim.tutorial ? 'Turns on when the tutorial ends.' : 'Assigns free docks to waiting trucks. Your own orders always win.'}>
+      <section className={s.group} aria-label={`Operations at ${sim.site}`}>
+        <h3>Operations at {sim.site}</h3>
+        <p className={s.groupNote}>Each site keeps its own autopilot, job priority and charge level. These apply to the site on screen.</p>
+        <Field label="Yard autopilot" hint={sim.tutorial ? 'Turns on when the tutorial ends.' : 'Assigns free docks to waiting trucks. When storage is full it moves a stuck delivery to staging to let an outbound truck in, or sends it away if staging is full too. Your own orders always win.'}>
           <Toggle label="Yard autopilot" checked={sim.autopilot} onChange={(v) => runCommand('setAutopilot', v)} />
-        </Field>
-        <Field label="Pause for decisions" hint="Stops the clock when an event needs your call, and carries on once you decide.">
-          <Toggle label="Pause for decisions" checked={settings.pauseForDecisions} onChange={(pauseForDecisions) => update({ pauseForDecisions })} />
         </Field>
         <Field label="Job priority" hint="Which work forklifts pick first when both are waiting.">
           <Segmented<TaskPolicy>
@@ -215,21 +230,40 @@ export function SettingsMenu() {
             ) : null}
           </Field>
         ) : null}
-        <Field label="Developer tools" hint="Shows the debug panel (also toggled with the ` key).">
-          <Toggle
+        {DEV_TOOLS ? (
+          <Field
             label="Developer tools"
-            checked={settings.devTools}
-            onChange={(devTools) => {
-              update({ devTools });
-              if (devTools !== useUiStore.getState().debugOpen) useUiStore.getState().toggleDebug();
-            }}
-          />
-        </Field>
+            hint={
+              <>
+                Shows the debug panel (the <Kbd>`</Kbd> backtick key also toggles it). A career changed with the panel is marked “Developer tools used” on its saved game.
+              </>
+            }
+          >
+            <Toggle
+              label="Developer tools"
+              checked={settings.devTools}
+              onChange={(devTools) => {
+                update({ devTools });
+                if (devTools !== useUiStore.getState().debugOpen) useUiStore.getState().toggleDebug();
+              }}
+            />
+          </Field>
+        ) : null}
         <Field
           label="Saved game"
-          hint={confirmReset ? `This deletes the career in slot ${activeSaveSlot()}. Sure?` : `Saves to slot ${activeSaveSlot()} automatically every 30 seconds.`}
+          hint={
+            practice
+              ? `Practice run: not saved. Your career in slot ${activeSaveSlot()} stays as you left it.`
+              : openElsewhere
+                ? `Not saving: this career ${openElsewhere === 'opened' ? 'is open' : `was ${openElsewhere}`} in another tab.`
+                : resetting
+                  ? `This deletes the career in slot ${activeSaveSlot()}. Sure?`
+                  : canStore
+                    ? `Saves to slot ${activeSaveSlot()} automatically every 30 seconds.`
+                    : 'Not saving: storage is blocked in this window.'
+          }
         >
-          {confirmReset ? (
+          {resetting ? (
             <span className={s.confirm}>
               <Button size="sm" variant="ghost" onClick={() => setConfirmReset(false)}>
                 Keep
@@ -248,7 +282,7 @@ export function SettingsMenu() {
               </Button>
             </span>
           ) : (
-            <Button size="sm" variant="secondary" icon={IconRotateCcw} onClick={() => setConfirmReset(true)}>
+            <Button size="sm" variant="secondary" icon={IconRotateCcw} disabled={practice || !!openElsewhere} onClick={() => setConfirmReset(true)}>
               Reset
             </Button>
           )}

@@ -6,18 +6,29 @@ import type { UpdateInfo } from '../desktop';
 
 export interface UpdateView {
   text: string;
-  /** download: fetch it now; restart: install the downloaded version and start it; page: open the release page. */
+  /** download: fetch it now (again, after a failed download); restart: install the downloaded version and start it; page: open the release page. */
   action: { kind: 'download' | 'restart' | 'page'; label: string } | null;
 }
 
 export function describeUpdate(u: UpdateInfo, current: string): UpdateView {
+  // !installsOnQuit: Automatic updates was turned off after the download had started, so quitting no longer installs it
   switch (u.state) {
     case 'downloading':
-      return { text: `Downloading WareFlow ${u.version}: ${u.percent}%. Once it has finished, it installs when you quit.`, action: null };
+      return {
+        text: `Downloading WareFlow ${u.version}: ${u.percent}%. ${u.installsOnQuit ? 'Once it has finished, it installs when you quit.' : 'Automatic updates are off, so once it has finished it installs only with Restart now.'}`,
+        action: null,
+      };
     case 'ready':
-      return { text: `WareFlow ${u.version} is ready and installs when you quit; your saves carry over.`, action: { kind: 'restart', label: 'Restart now' } };
+      return {
+        text: `WareFlow ${u.version} is ready${u.installsOnQuit ? ' and installs when you quit' : '. Automatic updates are off, so it installs only with Restart now'}; your saves carry over.`,
+        action: { kind: 'restart', label: 'Restart now' },
+      };
     case 'failed':
-      return { text: `WareFlow ${u.version} is out, but the download did not finish.`, action: { kind: 'page', label: 'Get it' } };
+      // the installed app downloads it again; the portable copy, which never downloads, would only have the page
+      return {
+        text: `WareFlow ${u.version} is out, but the download did not finish.`,
+        action: u.canInstall ? { kind: 'download', label: 'Try again' } : { kind: 'page', label: 'Get it' },
+      };
     case 'available':
       return {
         text: `WareFlow ${u.version} is out. You have ${current}; your saves carry over.`,

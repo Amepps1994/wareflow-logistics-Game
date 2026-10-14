@@ -1,7 +1,7 @@
 /**
  * Glue between player selection, the shipment tracker, the tutorial and audio:
  * - selecting a truck/pallet/shipment shows its shipment in the tracking panel
- * - tutorial step 1 completes when the arriving truck is selected
+ * - tutorial step 1 completes when the arriving truck is selected (or its shipment, or one of its pallets)
  * - the camera is guided at the start of each tutorial step
  * - audio is unlocked on the first user gesture (browser autoplay rules)
  */
@@ -19,17 +19,25 @@ export function useGameFlow(): void {
         if (u.selection === prev.selection || !u.selection) return;
         const sel = u.selection;
         const st = useGameStore.getState().sim.state;
+        // following a selection does not pin a shipment under way: the tracker moves on once it is done. One already
+        // done is what the player asked to see, so it stays; a pick made along with the selection (a notice, a search)
+        // has tracked it already, and is kept as it is.
+        const follow = (id: string) => {
+          if (id === u.trackedShipment) return;
+          const sh = st.shipments[id];
+          u.trackShipment(id, !sh || sh.status === 'delivered' || sh.status === 'cancelled');
+        };
         if (sel.kind === 'truck') {
           const t = st.trucks[sel.id];
-          if (t && st.shipments[t.shipmentId]) u.trackShipment(t.shipmentId);
-        } else if (sel.kind === 'shipment') u.trackShipment(sel.id);
+          if (t && st.shipments[t.shipmentId]) follow(t.shipmentId);
+        } else if (sel.kind === 'shipment') follow(sel.id);
         else if (sel.kind === 'pallet') {
           const p = st.pallets[sel.id];
-          if (p?.shipmentId && st.shipments[p.shipmentId]) u.trackShipment(p.shipmentId);
+          if (p?.shipmentId && st.shipments[p.shipmentId]) follow(p.shipmentId);
         } else if (sel.kind === 'dock') {
           const d = st.docks[sel.id];
           const t = d?.truckId ? st.trucks[d.truckId] : undefined;
-          if (t && st.shipments[t.shipmentId]) u.trackShipment(t.shipmentId);
+          if (t && st.shipments[t.shipmentId]) follow(t.shipmentId);
         }
       }),
     [],
@@ -52,12 +60,27 @@ export function useGameFlow(): void {
         lastStep = -1;
       }
       const truck = st.trucks[TUTORIAL_TRUCK];
-      if (st.tutorial.step === 1 && truck && (ui.selection?.id === TUTORIAL_TRUCK || truck.assignedDock)) runCommand('tutorialAdvance', 2);
+      if (st.tutorial.step === 1 && truck) {
+        // the truck itself, its shipment (the tracking panel's card, the Trucks table's link) or one of its pallets all count as finding it
+        const sel = ui.selection;
+        const found =
+          !!sel &&
+          (sel.id === TUTORIAL_TRUCK ||
+            (sel.kind === 'shipment' && sel.id === truck.shipmentId) ||
+            (sel.kind === 'pallet' && st.pallets[sel.id]?.shipmentId === truck.shipmentId));
+        if (found || truck.assignedDock) runCommand('tutorialAdvance', 2);
+      }
       const step = st.tutorial.step;
       if (step === lastStep) return;
       lastStep = step;
-      if (step === 1) ui.requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_TRUCK } });
-      else if (step === 3) ui.requestCamera({ kind: 'point', x: -26, z: -18, zoom: 1.55 });
+      if (step === 1) {
+        ui.requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_TRUCK } });
+        // the step names the Trucks table, so that is the table on screen
+        ui.setFleetTab('trucks');
+        ui.setBottomCollapsed(false);
+      }
+      // the dock the truck was given (usually Dock 1, once TRK-2206 has left it), like the card's Show me
+      else if (step === 3) ui.requestCamera({ kind: 'focus', entity: { kind: 'dock', id: truck?.assignedDock ?? 'D2' } });
       else if (step === 4 && st.trucks[TUTORIAL_OUTBOUND_TRUCK]) ui.requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_OUTBOUND_TRUCK } });
     };
     const unsubGame = useGameStore.subscribe(check);

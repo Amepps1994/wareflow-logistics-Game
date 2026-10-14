@@ -1,21 +1,8 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { useGameStore } from '../../stores/gameStore';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useProfileStore } from '../../stores/profileStore';
 import { useUiStore } from '../../stores/uiStore';
-import {
-  checkSaveText,
-  deleteSave,
-  exportSave,
-  importSave,
-  latestSave,
-  loadGame,
-  saveFileName,
-  saveSlots,
-  setActiveSaveSlot,
-  storageAvailable,
-  withDeviceSettings,
-  type SaveSummary,
-} from '../../game/save/saveSystem';
+import { checkSaveText, deleteSave, exportSave, importSave, latestSave, saveFileName, saveSlots, slotsOpenElsewhere, storageAvailable, type SaveSummary } from '../../game/save/saveSystem';
+import { resumeCareer, startCareer, startFromTitle } from './startCareer';
 import { SAVE } from '../../game/config/balance';
 import { siteDef } from '../../game/config/sites';
 import { desktop, IN_DESKTOP_APP } from '../../game/desktop';
@@ -27,7 +14,6 @@ import { Button, Kbd, cx } from '../ui/primitives';
 import { IconPlay, IconGraduationCap, IconFastForward, IconTriangleAlert, IconTrash2, IconLogOut, IconArrowDownToLine, IconArrowUpFromLine, IconSparkles, IconCircleCheck } from '../ui/icons';
 import { Logo } from '../ui/TopBar';
 import { Avatar, ProfileEditor } from '../ui/Profile';
-import { audio } from '../../game/audio/audioService';
 import s from './TitleScreen.module.css';
 
 function ago(iso: string): string {
@@ -68,14 +54,45 @@ type Replacing = { kind: 'new'; tutorial: boolean } | { kind: 'import'; text: st
  * one (which they can skip), and the player's badge in the corner edits it.
  */
 export function TitleScreen() {
-  // read again after a save is deleted or found unreadable
+  // read again after a save is deleted or found unreadable, and whenever another tab saves, starts, imports or
+  // deletes a career, so the list and Continue stay current while the game is open in more than one tab
   const [slots, setSlots] = useState(saveSlots);
   const refresh = () => setSlots(saveSlots());
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key.startsWith(SAVE.key)) setSlots(saveSlots());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+  // the careers another tab is playing now: read with the list and every couple of seconds, as a tab that closes
+  // says nothing
+  const [elsewhere, setElsewhere] = useState<number[]>([]);
+  useEffect(() => {
+    let live = true;
+    const check = () => void slotsOpenElsewhere().then((open) => live && setElsewhere((cur) => (cur.join() === open.join() ? cur : open)));
+    check();
+    const timer = window.setInterval(check, 2000);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [slots]);
   const latest = useMemo(() => latestSave(slots), [slots]);
   const used = slots.filter((x) => x.used).length;
   const canStore = useMemo(() => storageAvailable(), []);
   const [replacing, setReplacing] = useState<Replacing | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  // replacing or deleting a career another tab plays ends it there too, so it is asked about once more
+  const [confirmOpen, setConfirmOpen] = useState<number | null>(null);
+  const unlessOpenElsewhere = (slot: number, go: () => void) => {
+    // asked afresh: the list may be a moment behind
+    void slotsOpenElsewhere().then((open) => {
+      setElsewhere(open);
+      if (open.includes(slot)) setConfirmOpen(slot);
+      else go();
+    });
+  };
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -85,33 +102,39 @@ export function TitleScreen() {
   const profileForm = editingProfile || (!profile && !skippedProfile);
   const update = useUpdate();
   const updateView = update ? describeUpdate(update, APP_VERSION) : null;
+  // set by "Replay the guided shift" in the account menu; gone once any game starts
+  const replay = useUiStore((u) => u.titleHint === 'replay');
   const say = (message: { error?: string; notice?: string }) => {
     setError(message.error ?? '');
     setNotice(message.notice ?? '');
   };
+  // the desktop app's Save dialog closes without a word (a browser has its own download bar): say where the export
+  // went or that it failed. One the player cancelled needs no word
+  useEffect(
+    () =>
+      desktop?.onExportDone?.(({ state, file }) => {
+        setError(state === 'interrupted' ? 'Export failed: the save could not be written there. Try another folder.' : '');
+        setNotice(state === 'completed' ? `Save exported to ${file}` : '');
+      }),
+    [],
+  );
 
-  const begin = (tutorial: boolean, slot: number) => {
-    audio.unlock();
-    setActiveSaveSlot(slot);
-    useUiStore.getState().select(null);
-    useUiStore.getState().trackShipment(tutorial ? 'SHP-78466' : null);
-    useGameStore.getState().newGame({ tutorial });
-    useUiStore.getState().requestCamera({ kind: 'reset' });
-  };
-  // a new game takes the first empty slot; it never overwrites a career without asking
+  // a new game takes the first empty slot; it never overwrites a career without asking. After "Replay the
+  // guided shift", New game is a practice run that takes no slot, so it never asks. The slots are read afresh:
+  // another tab may have started a career in one this list still shows empty
   const start = (tutorial: boolean) => {
-    const free = slots.find((x) => !x.used);
-    if (free || !canStore) begin(tutorial, free?.slot ?? 1);
-    else {
-      say({});
-      setConfirmDelete(null);
-      setReplacing({ kind: 'new', tutorial });
-    }
+    if (startFromTitle(tutorial, replay)) return;
+    refresh();
+    say({});
+    setConfirmDelete(null);
+    setConfirmOpen(null);
+    setReplacing({ kind: 'new', tutorial });
   };
   // an imported save also takes the first empty slot, or asks which career it replaces
   const store = (text: string, slot: number) => {
     const res = importSave(text, slot);
     setReplacing(null);
+    setConfirmOpen(null);
     refresh();
     if (!res.ok) say({ error: res.message });
     else say({ notice: `Imported into slot ${slot}: day ${res.summary.day}${res.summary.sites > 1 ? `, ${res.summary.sites} sites` : ''}. Press Load to play it.` });
@@ -129,6 +152,7 @@ export function TitleScreen() {
         else {
           say({});
           setConfirmDelete(null);
+          setConfirmOpen(null);
           setReplacing({ kind: 'import', text });
         }
       },
@@ -139,21 +163,22 @@ export function TitleScreen() {
     const text = exportSave(slot);
     if (text) download(saveFileName(slot, summary), text);
   };
+  // the new game or the imported save into `slot`, once the player has picked it
+  const put = (slot: number) => {
+    if (!replacing) return;
+    if (replacing.kind === 'import') store(replacing.text, slot);
+    else startCareer(replacing.tutorial, slot);
+  };
+  const remove = (slot: number) => {
+    deleteSave(slot);
+    setConfirmDelete(null);
+    setConfirmOpen(null);
+    refresh();
+  };
   const resume = (slot: number) => {
-    audio.unlock();
-    const res = loadGame(slot);
-    if (!res) {
-      setError(`The save in slot ${slot} could not be read. It was kept as a backup; load another or start a new game.`);
-      refresh();
-      return;
-    }
-    setActiveSaveSlot(slot);
-    const ui = useUiStore.getState();
-    ui.updateSettings(withDeviceSettings(res.settings, ui.settings));
-    ui.select(null);
-    ui.trackShipment(null);
-    useGameStore.getState().loadNetwork([res.state, ...res.others], res.selectedSite);
-    ui.requestCamera({ kind: 'reset' });
+    if (resumeCareer(slot)) return;
+    setError(`The save in slot ${slot} could not be read. It was kept as a backup; load another or start a new game.`);
+    refresh();
   };
 
   return (
@@ -210,7 +235,7 @@ export function TitleScreen() {
         ) : null}
 
         {latest && !replacing && !profileForm ? (
-          <button type="button" className={s.continue} onClick={() => resume(latest.slot)} autoFocus>
+          <button type="button" className={s.continue} onClick={() => resume(latest.slot)} autoFocus={!replay}>
             <span className={s.continueIcon}>
               <IconPlay size={18} />
             </span>
@@ -244,23 +269,42 @@ export function TitleScreen() {
               All {SAVE.slots} save slots are in use. Pick the career to replace with{' '}
               {replacing.kind === 'import' ? 'the imported save' : `your ${replacing.tutorial ? 'new game' : 'quick start'}`}.
             </span>
-            <Button size="sm" variant="ghost" onClick={() => setReplacing(null)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setReplacing(null);
+                setConfirmOpen(null);
+              }}
+            >
               Cancel
             </Button>
           </div>
         ) : (
-          <div className={s.grid}>
-            <button type="button" className={s.option} onClick={() => start(true)} autoFocus={!latest}>
-              <IconGraduationCap size={20} />
-              <strong>New game</strong>
-              <span>With a short guided first shift</span>
-            </button>
-            <button type="button" className={s.option} onClick={() => start(false)}>
-              <IconFastForward size={20} />
-              <strong>Quick start</strong>
-              <span>Skip the tutorial, autopilot on</span>
-            </button>
-          </div>
+          <>
+            {replay ? (
+              <p className={s.update} role="status" data-title-hint="replay">
+                <IconGraduationCap size={16} />
+                <span>
+                  {canStore
+                    ? 'Pick New game to play the guided first shift again as a practice run: it is not saved, and your career stays as you left it.'
+                    : 'Pick New game to play the guided first shift again.'}
+                </span>
+              </p>
+            ) : null}
+            <div className={s.grid}>
+              <button type="button" className={s.option} onClick={() => start(true)} autoFocus={!latest || replay}>
+                <IconGraduationCap size={20} />
+                <strong>New game</strong>
+                <span>With a short guided first shift</span>
+              </button>
+              <button type="button" className={s.option} onClick={() => start(false)}>
+                <IconFastForward size={20} />
+                <strong>Quick start</strong>
+                <span>Skip the tutorial, autopilot on</span>
+              </button>
+            </div>
+          </>
         )}
 
         {used && !profileForm ? (
@@ -269,6 +313,7 @@ export function TitleScreen() {
             <ul>
               {slots.map(({ slot, summary, used: taken }) => {
                 const newer = !!summary && summary.version > SAVE.version;
+                const playedElsewhere = taken && elsewhere.includes(slot);
                 return (
                   <li key={slot} className={cx(s.slot, !taken && s.slotEmpty)}>
                     <span className={s.slotNo}>{slot}</span>
@@ -278,7 +323,16 @@ export function TitleScreen() {
                           <strong>
                             Day {summary.day} · {clockString(summary.clock)} · {where(summary)}
                           </strong>
-                          <span>{newer ? 'Saved by a newer version of WareFlow' : `Level ${summary.level} · ${fmtMoney(summary.cash)} · saved ${ago(summary.savedAt)}`}</span>
+                          <span>
+                            {newer ? 'Saved by a newer version of WareFlow' : `Level ${summary.level} · ${fmtMoney(summary.cash)} · saved ${ago(summary.savedAt)}`}
+                          </span>
+                          {/* lines of their own, so the ellipsis on the line above never hides them */}
+                          {summary.devToolsUsed ? <span title="This career was changed with the debug panel.">Developer tools used</span> : null}
+                          {playedElsewhere ? (
+                            <span className={s.slotOpen} title="Replacing or deleting it here stops that tab saving it.">
+                              Open in another tab
+                            </span>
+                          ) : null}
                         </>
                       ) : taken ? (
                         <>
@@ -291,26 +345,49 @@ export function TitleScreen() {
                     </span>
                     <span className={s.slotActions}>
                       {replacing ? (
-                        <Button
-                          size="sm"
-                          variant={taken ? 'danger' : 'primary'}
-                          onClick={() => (replacing.kind === 'import' ? store(replacing.text, slot) : begin(replacing.tutorial, slot))}
-                        >
-                          {taken ? 'Replace' : 'Use'}
-                        </Button>
+                        confirmOpen === slot ? (
+                          <span className={s.confirm}>
+                            Replace anyway?
+                            <Button size="sm" variant="ghost" onClick={() => setConfirmOpen(null)}>
+                              Keep
+                            </Button>
+                            <Button size="sm" variant="danger" onClick={() => put(slot)}>
+                              Replace
+                            </Button>
+                          </span>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant={taken ? 'danger' : 'primary'}
+                            onClick={() => {
+                              // a slot shown empty that another tab has filled since: show it as it is, to be replaced on purpose
+                              if (!taken && saveSlots()[slot - 1]?.used) refresh();
+                              else if (taken) unlessOpenElsewhere(slot, () => put(slot));
+                              else put(slot);
+                            }}
+                          >
+                            {taken ? 'Replace' : 'Use'}
+                          </Button>
+                        )
                       ) : confirmDelete === slot ? (
                         <span className={s.confirm}>
-                          Delete?
-                          <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(null)}>
+                          {confirmOpen === slot ? 'Delete anyway?' : 'Delete?'}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setConfirmDelete(null);
+                              setConfirmOpen(null);
+                            }}
+                          >
                             Keep
                           </Button>
                           <Button
                             size="sm"
                             variant="danger"
                             onClick={() => {
-                              deleteSave(slot);
-                              setConfirmDelete(null);
-                              refresh();
+                              if (confirmOpen === slot) remove(slot);
+                              else unlessOpenElsewhere(slot, () => remove(slot));
                             }}
                           >
                             Delete
@@ -334,7 +411,16 @@ export function TitleScreen() {
                               <IconArrowDownToLine size={15} />
                             </button>
                           ) : null}
-                          <button type="button" className={cx(s.slotIcon, s.slotDelete)} aria-label={`Delete the save in slot ${slot}`} title="Delete this save" onClick={() => setConfirmDelete(slot)}>
+                          <button
+                            type="button"
+                            className={cx(s.slotIcon, s.slotDelete)}
+                            aria-label={`Delete the save in slot ${slot}`}
+                            title="Delete this save"
+                            onClick={() => {
+                              setConfirmOpen(null);
+                              setConfirmDelete(slot);
+                            }}
+                          >
                             <IconTrash2 size={15} />
                           </button>
                         </>

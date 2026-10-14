@@ -43,6 +43,11 @@ export interface TierDef {
   /** Multiplier on the standard pay per pallet. */
   value: number;
   expressShare: number;
+  /**
+   * On-time share the clients expect over their last SLA.window shipments. A
+   * whole number of them (0.8 is 8 of 10): a share in between, like 0.82,
+   * would show as 82% but ask for 9 of 10.
+   */
   sla: number;
 }
 
@@ -50,8 +55,8 @@ export interface TierDef {
 export const TIERS: TierDef[] = [
   { tier: 1, label: 'Small', perDay: [5, 9], pallets: [3, 7], truckKinds: ['van', 'box', 'box'], slack: 1.15, value: 1, expressShare: 0.16, sla: 0.8 },
   { tier: 2, label: 'Medium', perDay: [7, 12], pallets: [4, 9], truckKinds: ['van', 'box', 'box', 'semi'], slack: 1, value: 1.12, expressShare: 0.2, sla: 0.8 },
-  { tier: 3, label: 'Large', perDay: [8, 14], pallets: [5, 11], truckKinds: ['box', 'box', 'semi'], slack: 0.92, value: 1.25, expressShare: 0.24, sla: 0.82 },
-  { tier: 4, label: 'Major', perDay: [10, 16], pallets: [6, 14], truckKinds: ['box', 'semi', 'semi'], slack: 0.85, value: 1.4, expressShare: 0.28, sla: 0.85 },
+  { tier: 3, label: 'Large', perDay: [8, 14], pallets: [5, 11], truckKinds: ['box', 'box', 'semi'], slack: 0.92, value: 1.25, expressShare: 0.24, sla: 0.8 },
+  { tier: 4, label: 'Major', perDay: [10, 16], pallets: [6, 14], truckKinds: ['box', 'semi', 'semi'], slack: 0.85, value: 1.4, expressShare: 0.28, sla: 0.8 },
 ];
 
 export function tierDef(tier: number): TierDef {
@@ -62,11 +67,22 @@ export function tierDef(tier: number): TierDef {
 export const STANDARD = {
   /** Game minutes to unload a delivery after its booked arrival. */
   unloadWindow: 75,
-  /** Game minutes for an order's truck to leave loaded after its booked pickup. */
+  /** Game minutes for an order's loaded truck to be out of the gate after its booked pickup (it leaves the dock EXIT_ALLOWANCE sooner). */
   loadWindow: 42,
+  /**
+   * Windows grow with the load: this many game minutes more for each pallet
+   * over `basePallets`. A truck takes about 9 minutes to reach a door and
+   * then 3–5 a pallet, so the bigger loads of the higher tiers would not fit
+   * the tier's (tighter) base window otherwise. The tier and express
+   * multipliers apply to the base window only.
+   */
+  perPallet: 4,
+  basePallets: 4,
   /** Express orders get this share of the window, and pay this much more. */
   expressWindow: 0.75,
   expressPay: 1.35,
+  /** Rush orders (decision cards) get this share of their allowance. */
+  rushWindow: 0.65,
   rateIn: 48,
   rateOut: 72,
 };
@@ -89,6 +105,12 @@ export const SLA = {
   minShipments: 8,
   /** Outcomes after a warning before a client still unhappy walks away. */
   grace: 8,
+  /**
+   * A site's opening clients judge nothing in their first this many game
+   * minutes: a newly opened site needs its first hours to settle in, and the
+   * misses then should not cost it the clients it opened with.
+   */
+  starterGrace: 720,
   /** Reputation lost when a client ends the contract over poor service, or when you cancel one. */
   terminatedRep: -6,
   cancelledRep: -4,

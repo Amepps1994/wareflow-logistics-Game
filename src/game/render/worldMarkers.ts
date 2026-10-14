@@ -96,7 +96,7 @@ export function routePreview(s: GameState, L: SiteLayout, sel: EntityRef | null)
   return out;
 }
 
-/** Pins over trucks waiting too long, offline docks, broken or stuck forklifts and damaged pallets. */
+/** Pins over trucks waiting too long, offline docks, broken or stuck forklifts and damaged or miscounted pallets. */
 export function alertPins(s: GameState, L: SiteLayout, interior: boolean, alpha: number): PinSpec[] {
   const pins: PinSpec[] = [];
   for (const t of Object.values(s.trucks)) {
@@ -119,14 +119,17 @@ export function alertPins(s: GameState, L: SiteLayout, interior: boolean, alpha:
     if (d2 && !d2.truckId) pins.push({ x: dockX('D2'), y: 0.4, z: BUILDING.z1 + 6, color: 'blue' });
   }
   for (const f of Object.values(s.forklifts)) {
-    if (f.status === 'broken') pins.push({ x: f.x, y: FLOOR_Y + 3, z: f.z, color: 'red' });
+    // a breakdown shows at any zoom: with the roof on, the pin floats above it over the forklift
+    if (f.status === 'broken') pins.push({ x: f.x, y: interior ? FLOOR_Y + 3 : BUILDING.height + 1.2, z: f.z, color: 'red' });
     else if (interior && forkliftHeldUp(f)) pins.push({ x: f.x, y: FLOOR_Y + 3, z: f.z, color: 'amber' });
   }
   if (interior) {
+    // a miscounted pallet (records and count disagree until a recount) has no tint of its own: an amber pin finds it
     for (const p of Object.values(s.pallets)) {
-      if (!p.damaged) continue;
+      const miscounted = p.recordedUnits !== p.units && p.loc.kind !== 'truck';
+      if (!p.damaged && !miscounted) continue;
       const wp = palletWorldPos(s, L, p);
-      if (wp.visible) pins.push({ x: wp.x, y: wp.y + 1.5, z: wp.z, color: 'red' });
+      if (wp.visible) pins.push({ x: wp.x, y: wp.y + 1.5, z: wp.z, color: p.damaged ? 'red' : 'amber' });
     }
   }
   return pins;

@@ -15,7 +15,7 @@ import { getLayout, INTERIOR, STALL_XS, DOCK_XS, HEADINGS, type SiteLayout } fro
 import { dockedChain, roadToGate, stallChain } from '../layout/truckRoutes';
 import { createForklift, createPallet, createShipment, createTask, createTruck } from '../entities/factories';
 import { makeContext } from './context';
-import { makeMotion, setTruckStatus } from '../systems/truckSystem';
+import { makeMotion, setTruckStatus, waitingForDockNote } from '../systems/truckSystem';
 import { startTask } from '../systems/taskSystem';
 import { refreshActiveSkus, TUTORIAL_TRUCK } from '../systems/progressionSystem';
 import { emptySlotting } from '../systems/slottingSystem';
@@ -26,6 +26,7 @@ import { computeInventory, slotAccepts, spend } from './helpers';
 import { siteDef, type SiteId } from '../config/sites';
 import { contractBooking, scheduleInbound, scheduleOutbound } from '../systems/scheduleSystem';
 import { adoptShipments, emptyContracts, signStarters } from '../systems/contractSystem';
+import { NOT_SET } from '../../utils/format';
 
 export interface NewGameOptions {
   tutorial: boolean;
@@ -65,6 +66,9 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
       revenueTotal: 0,
       costsTotal: 0,
       penaltiesTotal: 0,
+      feesToday: 0,
+      feesTotal: 0,
+      wagesPaidToday: 0,
       costAccumulator: 0,
       ledger: [],
       days: [],
@@ -95,20 +99,22 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
       delayToday: {},
       lateByCause: {},
     },
-    progress: { level: 1, xp: 0, shipmentsCompleted: 0, goals: [] },
+    progress: { level: 1, xp: 0, shipmentsCompleted: 0, goals: [], devToolsUsed: false },
     reputation: START_REPUTATION,
     upgrades: {},
     events: [],
     notifications: [],
     scheduler: { nextEventAt: EVENTS.firstAfter, lastEventKinds: [], surge: 0 },
     counters: { ...site.counters, task: 0, event: 0, notification: 0 },
-    tutorial: { active: false, step: 0, done: false },
+    tutorial: { active: false, step: 0, done: false, offered: false },
     settings: { autopilot: true, taskPolicy: 'balanced', chargeThreshold: 20 },
     activeSkus: [],
     gameOver: false,
     lastCapacityAlert: -1000,
     lowStockAlerted: [],
     lastQueueAlert: -1000,
+    yardJamSince: NOT_SET,
+    cashWarnedAt: -1,
     slotting: emptySlotting(),
     yard: { tractor: null },
     staff: {},
@@ -171,7 +177,7 @@ function seedStock(s: GameState, L: SiteLayout, stock: Record<string, number>): 
 export function createInitialState(opts: NewGameOptions): GameState {
   const seed = opts.seed ?? 20481;
   const s = emptyState(seed);
-  s.tutorial = { active: opts.tutorial, step: 0, done: false };
+  s.tutorial = { active: opts.tutorial, step: 0, done: false, offered: true };
   s.settings.autopilot = !opts.tutorial;
   // Southfield's two opening clients; their own trucks start about 16 min in
   signStarters(s, 'southfield');
@@ -404,7 +410,7 @@ export function createInitialState(opts: NewGameOptions): GameState {
   t2489.waitStartAt = -min(6);
   t2489.goal = { kind: 'stall', stall };
   setTruckStatus(t2489, 'queued', -min(6));
-  t2489.note = 'Waiting for a free dock';
+  t2489.note = waitingForDockNote(s);
   const stageIds = ['S-D3-0', 'S-D3-1', 'S-D3-2', 'S-D3-3', 'S-D3-4'];
   const stageSkus = ['GLV-N', 'GLV-N', 'GLV-N', 'BX-M', 'BX-M'];
   stageIds.forEach((sid, k) => {

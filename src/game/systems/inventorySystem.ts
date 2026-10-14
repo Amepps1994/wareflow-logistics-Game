@@ -69,12 +69,31 @@ export function inventorySystem(ctx: SimContext): void {
   const util = c.capacity ? (c.used + c.reserved) / c.capacity : 0;
   if (util >= STORAGE.nearFull && s.time - s.lastCapacityAlert > 240) {
     s.lastCapacityAlert = s.time;
+    // stock left by clients who have gone cannot be shipped out: they collect it, or a new client for it would use it
+    const left = leftoverPallets(ctx);
     notify(
       ctx,
       util >= 0.99 ? 'critical' : 'warning',
       util >= 0.99 ? 'Storage full' : `Storage ${Math.round(util * 100)}% full`,
-      'Put-aways slow down and inbound pallets will back up in the staging lanes. Expand storage or ship more out.',
+      `Put-aways slow down and inbound pallets will back up in the staging lanes. ${
+        left >= c.capacity * STORAGE.leftoverShare
+          ? `${left} pallets in the racks were left by clients who have gone: they collect them a truckload at a time, or sign a client who stocks those products. Expand storage meanwhile.`
+          : 'Expand storage or ship more out.'
+      }`,
       { kind: 'warehouse', id: 'site' },
+      true,
+      'upgrades',
     );
   }
+}
+
+/** Pallets in the general racks that no client orders any more (its client has gone: see contractSystem). */
+function leftoverPallets(ctx: SimContext): number {
+  const { s, L } = ctx;
+  let n = 0;
+  for (const p of Object.values(s.pallets)) {
+    const def = p.loc.kind === 'slot' ? L.slots[p.loc.slotId] : undefined;
+    if (def?.kind === 'rack' && def.zone === 'general' && !s.activeSkus.includes(p.sku)) n++;
+  }
+  return n;
 }

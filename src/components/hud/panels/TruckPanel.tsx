@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react';
 import { useSim, rowsEqual } from '../../../hooks/useSim';
 import { getState } from '../../../stores/gameStore';
 import { carrier } from '../../../data/carriers';
-import { TRUCK_STATUS_LABEL, TRUCK_STATUS_TONE, truckActivity } from '../../../game/ui-model/describe';
+import { TRUCK_STATUS_LABEL, TRUCK_STATUS_TONE, shipmentClock, truckActivity } from '../../../game/ui-model/describe';
 import { truckProgress } from '../../../game/systems/truckSystem';
 import { isDockedStatus, isOnSite } from '../../../game/simulation/helpers';
 import { TUTORIAL_TRUCK } from '../../../game/systems/progressionSystem';
@@ -24,6 +24,8 @@ export function TruckPanel({ id }: { id: string }) {
     const sh = st.shipments[t.shipmentId];
     const docked = isDockedStatus(t);
     const since = isSet(t.waitStartAt) ? t.waitStartAt : NOT_SET;
+    // an outbound truck counts down to when it must leave, not to delivery at the customer a road trip later
+    const clock = sh ? shipmentClock(st, sh) : null;
     return {
       id: t.id,
       carrier: carrier(t.carrierId).name,
@@ -49,15 +51,20 @@ export function TruckPanel({ id }: { id: string }) {
       progress: docked ? Math.round(truckProgress({ s: st }, t) * 100) / 100 : null,
       waitMin: isSet(since) ? Math.round(gameMinutes(st.time - since)) : 0,
       lost: sh ? shipmentDelayText(sh) : '',
-      deadline: sh ? clockString(sh.deadline) : '',
-      minsLeft: sh ? Math.round(gameMinutes(sh.deadline - st.time)) : 0,
+      clockLabel: clock?.label ?? 'Deadline',
+      clockText: clock?.text ?? '—',
+      due: clock?.due ?? '',
+      minsLeft: clock?.left ?? 0,
+      overdue: clock?.late ?? false,
+      finished: sh ? sh.status === 'delivered' || sh.status === 'cancelled' : false,
       hold: t.hold,
       priority: t.priority,
       note: t.note,
       condition: Math.round(t.condition),
       plannedDock: t.direction === 'outbound' && sh?.plannedDock && !t.assignedDock ? sh.plannedDock.slice(1) : '',
       stagedReady: t.direction === 'outbound' && sh ? sh.picked >= sh.totalPallets - sh.short : false,
-      tutorialAssign: st.tutorial.active && st.tutorial.step === 2 && t.id === TUTORIAL_TRUCK,
+      tutorialAssign: st.tutorial.active && st.tutorial.step === 2 && t.id === TUTORIAL_TRUCK && !t.assignedDock,
+      dock1Truck: st.docks.D1?.truckId ?? null,
       canDock: canTakeDock(t),
       assignedDock: t.assignedDock,
     };
@@ -117,7 +124,13 @@ export function TruckPanel({ id }: { id: string }) {
         </div>
       ) : null}
 
-      {v.tutorialAssign ? <Note>Dock 1 is busy loading TRK-2206. Click “Assign Dock 2” below, or right-click Dock 2 in the yard.</Note> : null}
+      {v.tutorialAssign ? (
+        <Note>
+          {v.dock1Truck
+            ? `Dock 1 is busy loading ${v.dock1Truck}. Click “Assign Dock 2” below, or right-click Dock 2 in the yard.`
+            : 'Click the highlighted “Assign Dock” button below (that dock is free), or right-click a free dock in the yard.'}
+        </Note>
+      ) : null}
       {v.plannedDock && v.canDock ? (
         <Note>
           This order is staged at Dock {v.plannedDock}
@@ -162,9 +175,10 @@ export function TruckPanel({ id }: { id: string }) {
           <KV label={v.direction === 'inbound' ? 'From' : 'Destination'}>{v.direction === 'inbound' ? v.origin : v.destination}</KV>
           {v.direction === 'inbound' ? <KV label="Deliver to">{v.destination}</KV> : null}
           <KV label={v.arrivedAt ? 'Arrived' : 'ETA'}>{v.arrivedAt || v.eta}</KV>
-          <KV label="Deadline" tone={v.minsLeft < 0 ? 'bad' : v.minsLeft < 15 ? 'warn' : undefined}>
-            {v.deadline} · {v.minsLeft >= 0 ? `${fmtDuration(v.minsLeft)} left` : `${fmtDuration(-v.minsLeft)} late`}
+          <KV label={v.clockLabel} tone={v.overdue ? 'bad' : !v.finished && v.minsLeft < 15 ? 'warn' : undefined}>
+            {v.clockText}
           </KV>
+          {v.due ? <KV label="Due at customer">{v.due}</KV> : null}
           <KV label="Speed">{v.spawned ? `${fmtSpeedKmh(v.speed)}${v.onSite ? ' inside facility' : ''}` : 'Not on site yet'}</KV>
           <KV label="Cargo">
             {v.onBoard} / {v.capacity} pallets
@@ -175,7 +189,7 @@ export function TruckPanel({ id }: { id: string }) {
             </KV>
           ) : null}
           {v.lost ? (
-            <KV label="Time lost" tone={v.minsLeft < 0 ? 'bad' : undefined}>
+            <KV label="Time lost" tone={v.overdue ? 'bad' : undefined} wrap>
               {v.lost}
             </KV>
           ) : null}

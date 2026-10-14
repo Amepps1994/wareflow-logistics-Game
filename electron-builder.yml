@@ -2,7 +2,8 @@
 # portable .exe to release/ (see "Desktop app" in the README). The game itself
 # is the Vite build in dist/; Vite has already bundled everything the page
 # uses (React, Three.js and the rest are devDependencies for that reason), so
-# the only node_modules packed are the main process's: electron-updater.
+# the only node_modules packed are the main process's: electron-updater. The
+# Steam build (electron-builder.steam.yml) starts from this one.
 appId: io.github.amepps1994.wareflow
 productName: WareFlow
 directories:

@@ -4,10 +4,10 @@
  */
 import type { Contract, ContractOffer, ContractTerms, GameState, TruckKind } from '../../types/game';
 import { product } from '../../data/products';
-import { OFFERS, SLA, payForReputation, tierDef } from '../config/contracts';
-import { cancelFee, dailyValue, meanPallets, missingFor, onTimeShare, workload, type Workload } from '../systems/contractSystem';
-import { fmtDuration, fmtMoney, gameMinutes } from '../../utils/format';
-import { SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
+import { OFFERS, SLA, STANDARD, payForReputation, tierDef } from '../config/contracts';
+import { cancelFee, dailyValue, inStarterGrace, inStarterTerm, judgedFrom, meanPallets, missingFor, onTimeShare, perDay, workload, type Workload } from '../systems/contractSystem';
+import { clockString, fmtDuration, fmtMoney, gameMinutes, plural } from '../../utils/format';
+import { EXIT_ALLOWANCE, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { Tone } from './describe';
 
 const minutesToSim = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
@@ -49,17 +49,19 @@ function trucksText(kinds: TruckKind[]): string {
 
 /** "9 deliveries + 10 orders a day". */
 export function flowsText(t: ContractTerms): string {
-  return `${Math.max(1, Math.round(t.inPerDay))} deliveries + ${Math.max(1, Math.round(t.outPerDay))} orders a day`;
+  return `${perDay(t.inPerDay)} deliveries + ${perDay(t.outPerDay)} orders a day`;
 }
 
 function termsLines(t: ContractTerms): { pallets: string; trucks: string; windows: string; pay: string; daily: string; sla: string } {
   return {
     pallets: `${t.pallets[0]}–${t.pallets[1]} pallets a truck (≈${Math.round(meanPallets(t))})`,
     trucks: trucksText(t.truckKinds),
-    windows: `unload within ${fmtDuration(t.unloadWindow)} · orders leave within ${fmtDuration(t.loadWindow)}${t.expressShare >= 0.05 ? ` · ${Math.round(t.expressShare * 100)}% express` : ''}`,
+    // an order's window runs to the exit gate: its truck must pull out of the dock the drive out of the yard sooner
+    windows: `unload within ${fmtDuration(t.unloadWindow)} · orders leave within ${fmtDuration(t.loadWindow - gameMinutes(EXIT_ALLOWANCE))} · both +${STANDARD.perPallet} min a pallet over ${STANDARD.basePallets}${t.expressShare >= 0.05 ? ` · ${Math.round(t.expressShare * 100)}% express` : ''}`,
     pay: `$${t.rateIn} in · $${t.rateOut} out per pallet`,
     daily: fmtMoney(dailyValue(t)),
-    sla: `${Math.round(t.sla * 100)}% on time`,
+    // the share and the count it asks for over the shipments judged (8 of the last 10)
+    sla: `${Math.round(t.sla * 100)}% on time (${Math.round(t.sla * SLA.window)} of the last ${SLA.window})`,
   };
 }
 
@@ -105,10 +107,17 @@ export interface ContractCard {
   recentShare: number;
   /** The service level is below target: a warning is open. */
   warned: boolean;
-  /** "On target", "Slipping" or "Unhappy". */
+  /**
+   * "On target", "Slipping", "Unhappy", and before anything is judged (in a neutral tone) "Settling in" (an opening
+   * client's first hours), "Not judged yet" (an opening client after them) or "New" (a client you signed).
+   */
   status: string;
+  /** Clock time an opening client starts judging the service, while it has not yet (null otherwise). */
+  judgedFrom: string | null;
   /** Shipments the client still allows to put it right (when warned). */
   graceLeft: number;
+  /** An opening client in its first term: poor service costs the renewal, and the client stays to the end of the term. */
+  staysTerm: boolean;
   tone: Tone;
   shipments: number;
   revenue: string;
@@ -164,7 +173,7 @@ export function offerCard(s: GameState, o: ContractOffer, before: Workload): Off
     products: productNames(o.skus),
     flows: flowsText(o.terms),
     ...lines,
-    term: `${o.terms.termDays} days`,
+    term: `term ${plural(o.terms.termDays, 'day')}`,
     expiresIn: remaining(o.expiresAt - s.time),
     expiring: gameMinutes(o.expiresAt - s.time) < 60,
     missing: missingFor(s, o.skus),
@@ -189,8 +198,11 @@ export function contractCard(s: GameState, c: Contract): ContractCard {
   const recentOnTime = c.record.filter(Boolean).length;
   const judged = c.record.length;
   const warned = c.warnedAt >= 0;
-  const tone: Tone = warned ? 'bad' : judged >= 4 && share < c.terms.sla ? 'warn' : 'good';
-  const status = warned ? 'Unhappy' : tone === 'warn' ? 'Slipping' : judged ? 'On target' : 'New';
+  const settling = inStarterGrace(s, c);
+  // nothing judged yet is not on target either: a neutral pill until the first judged shipment
+  const tone: Tone = warned ? 'bad' : judged >= 4 && share < c.terms.sla ? 'warn' : judged ? 'good' : 'neutral';
+  // an opening client past its first hours has run since the site opened: not new while its first judged shipment is to come
+  const status = warned ? 'Unhappy' : tone === 'warn' ? 'Slipping' : judged ? 'On target' : settling ? 'Settling in' : c.starter ? 'Not judged yet' : 'New';
   return {
     id: c.id,
     client: c.client,
@@ -206,7 +218,9 @@ export function contractCard(s: GameState, c: Contract): ContractCard {
     recentShare: Math.round(share * 100),
     warned,
     status,
+    judgedFrom: settling ? clockString(judgedFrom(c)) : null,
     graceLeft: warned ? Math.max(0, SLA.grace - c.sinceWarning) : 0,
+    staysTerm: inStarterTerm(s, c),
     tone,
     shipments: c.shipments,
     revenue: fmtMoney(c.revenue),

@@ -8,6 +8,7 @@
  * class wires them together once per frame.
  */
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { EntityRef, SimEffect } from '../../types/game';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
@@ -34,7 +35,7 @@ import { worldLabelSpecs, type LabelAnchors } from './worldLabels';
 import { FrameLimiter, FrameMeter, GRAPHICS, drawsInSoftware, pixelRatioFor } from './graphics';
 import type { GraphicsQuality } from '../save/saveSystem';
 import { daylightAt, FIXED_HOUR, type Daylight } from './daylight';
-import { setNight } from './nightLights';
+import { setMaterialTier, setNight } from './nightLights';
 import { hourOf } from '../../utils/format';
 
 export type { ContextHandler, PickResult } from './picking';
@@ -42,11 +43,49 @@ export type { ContextHandler, PickResult } from './picking';
 /** The renderer on screen (keyboard panning reaches the camera through it). */
 export const getRenderer = (): WorldRenderer | null => WorldRenderer.current;
 
+function makeRenderer(): THREE.WebGLRenderer {
+  const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+  r.outputColorSpace = THREE.SRGBColorSpace;
+  r.toneMapping = THREE.NeutralToneMapping;
+  r.toneMappingExposure = 1.0;
+  r.shadowMap.enabled = true;
+  r.shadowMap.type = THREE.PCFShadowMap;
+  return r;
+}
+
+/** What draws the WebGL: a GPU's name, or a software rasteriser's. */
+function rendererName(r: THREE.WebGLRenderer): string {
+  const gl = r.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+}
+
+/** Physically based materials on a GPU, the cheaper flat shading in software; decided before the first material is made. */
+function chooseMaterialTier(software: boolean): boolean {
+  setMaterialTier(software ? 'flat' : 'pbr');
+  return !software;
+}
+
+/** How strongly the sky's reflections show by day, and at night. */
+const ENVIRONMENT = { day: 0.5, night: 0.12 };
+
+/** Frame rate while nothing moves (paused, over, or the title screen with the camera at rest): easy on laptops left paused. */
+const IDLE_FPS = 30;
+/** A resting pointer is picked again this often (ms), so a vehicle driving under it changes the hover. */
+const HOVER_REPICK_MS = 150;
+
 export class WorldRenderer {
   /** The live renderer, if one is mounted. */
   static current: WorldRenderer | null = null;
-  private renderer: THREE.WebGLRenderer;
+  private renderer = makeRenderer();
+  /** No usable GPU: WebGL is drawn by the CPU, so the ground stays plain and surfaces keep the flat shading (see applyGraphics). */
+  private readonly software = drawsInSoftware(rendererName(this.renderer));
+  /** Physically based materials with the sky reflected in them (set before the layers below make their materials). */
+  private readonly pbr = chooseMaterialTier(this.software);
   private scene = new THREE.Scene();
+  /** The sky and surroundings as seen by shiny surfaces (PBR tier only). */
+  private envMap: THREE.Texture | null = null;
+  private envStrength = 0;
   readonly rig = new CameraRig();
   private sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
@@ -83,30 +122,54 @@ export class WorldRenderer {
   private dpr = 0;
   private limiter = new FrameLimiter();
   private meter = new FrameMeter();
-  /** No usable GPU: WebGL is drawn by the CPU, so the ground stays plain (see applyGraphics). */
-  private readonly software: boolean;
+  /** The HUD insets have reached the rig once (the first framing centres in the free area rather than holding the world still). */
+  private insetsSynced = false;
+  /** The camera as drawn last frame: the view moving under a still pointer needs a new hover pick, and a view at rest can draw slower. */
+  private lastView = new THREE.Matrix4();
+  private lastProj = new THREE.Matrix4();
+  private lastHoverPick = 0;
+  private idle = false;
+  /** The OS asks for less motion (`matches` is live). */
+  private readonly reducedMotionQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  /** The game was running when the WebGL context went, so it resumes when the context is back. */
+  private resumeAfterContextLoss = false;
   // drawing stops while the window is hidden: that gap is a pause, not a slow frame
   private readonly onVisibility = () => {
     if (!document.hidden) this.meter.reset();
+  };
+  // A driver reset or a GPU switch takes the WebGL context away. three asks for it back; until then the canvas is
+  // blank, so the game waits paused and says so rather than running on unseen.
+  private readonly onContextLost = () => {
+    const store = useGameStore.getState();
+    this.resumeAfterContextLoss = store.started && store.speed > 0;
+    if (this.resumeAfterContextLoss) store.setSpeed(0);
+    useUiStore.getState().pushToast({ severity: 'warning', title: 'Graphics were reset', body: 'The game is paused while the view is restored.' });
+  };
+  private readonly onContextRestored = () => {
+    // three has re-created its GL state; the environment map lived on the GPU only, so it is made again
+    if (this.envMap) {
+      this.envMap.dispose();
+      this.envMap = this.makeEnvironment();
+    }
+    this.quality = null; // applyGraphics attaches the new map and the shadow settings again
+    this.meter.reset();
+    const store = useGameStore.getState();
+    if (this.resumeAfterContextLoss && store.speed === 0) store.setSpeed(store.resumeSpeed);
+    this.resumeAfterContextLoss = false;
+    useUiStore.getState().pushToast({ severity: 'info', title: 'Graphics restored' });
   };
   onContext: ContextHandler | null = null;
 
   constructor(private container: HTMLElement) {
     WorldRenderer.current = this;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    const gl = this.renderer.getContext();
-    const info = gl.getExtension('WEBGL_debug_renderer_info');
-    this.software = drawsInSoftware(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? ''));
     document.addEventListener('visibilitychange', this.onVisibility);
     const canvas = this.renderer.domElement;
     canvas.className = 'wf-canvas';
     canvas.setAttribute('aria-label', 'Warehouse world view. Click vehicles, docks and pallets to inspect them; right-click to give orders.');
     canvas.tabIndex = 0;
+    // after three's own listeners, so its GL state is back before the environment is rebuilt
+    canvas.addEventListener('webglcontextlost', this.onContextLost);
+    canvas.addEventListener('webglcontextrestored', this.onContextRestored);
     container.appendChild(canvas);
     this.labels = new LabelLayer(container);
     this.picker = new WorldPicker({ vehicles: this.vehicles, pallets: this.pallets, people: this.people, picks: this.picks });
@@ -130,11 +193,11 @@ export class WorldRenderer {
     this.sun = new THREE.DirectionalLight('#ffffff', 2.15);
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.03;
-    this.sun.shadow.radius = 3;
     const sc = this.sun.shadow.camera;
     sc.near = 1;
     sc.far = 420;
     this.scene.add(this.sun, this.sun.target);
+    if (this.pbr) this.envMap = this.makeEnvironment();
 
     this.scene.add(this.warehouse.group, this.vehicles.group, this.people.group, this.pallets.group, this.picks.group, this.markers.group);
     this.buildGateArms();
@@ -148,6 +211,22 @@ export class WorldRenderer {
   /** Frames per second drawn recently (Settings → Show FPS). */
   get fps(): number {
     return this.meter.fps;
+  }
+
+  /** Drawing is held to IDLE_FPS because nothing moves (paused, or the title screen). */
+  get idling(): boolean {
+    return this.idle;
+  }
+
+  /**
+   * A soft, neutral interior as the environment: enough for the sky to show in paint
+   * and sealed floors without mirroring anything in particular (a few milliseconds on the GPU).
+   */
+  private makeEnvironment(): THREE.Texture {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    return env;
   }
 
   /** Render resolution, shadows and ground texture for a quality setting; also follows the display's pixel ratio (another monitor, the interface size). */
@@ -165,6 +244,10 @@ export class WorldRenderer {
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
     }
+    this.sun.shadow.radius = preset.shadowRadius;
+    this.envStrength = this.envMap ? preset.environment : 0;
+    this.scene.environment = this.envStrength > 0 ? this.envMap : null;
+    this.scene.environmentIntensity = this.envStrength * (ENVIRONMENT.day - (ENVIRONMENT.day - ENVIRONMENT.night) * this.light.night);
   }
 
   async init(): Promise<void> {
@@ -182,8 +265,11 @@ export class WorldRenderer {
     cancelAnimationFrame(this.raf);
     this.resizeObs.disconnect();
     document.removeEventListener('visibilitychange', this.onVisibility);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.input.dispose();
     this.labels.dispose();
+    this.envMap?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     if (WorldRenderer.current === this) WorldRenderer.current = null;
@@ -215,6 +301,8 @@ export class WorldRenderer {
     this.renderer.domElement.style.width = `${w}px`;
     this.renderer.domElement.style.height = `${h}px`;
     this.rig.resize(w, h);
+    // setSize clears the drawing buffer and the browser paints before the next frame: draw now so no resize shows an empty canvas
+    if (this.ready && !this.disposed) this.renderer.render(this.scene, this.rig.camera);
   }
 
   private buildGateArms(): void {
@@ -280,7 +368,8 @@ export class WorldRenderer {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.frame);
     const ui = useUiStore.getState();
-    if (!this.limiter.allow(now, ui.settings.frameCap)) return;
+    const cap = ui.settings.frameCap;
+    if (!this.limiter.allow(now, this.idle ? Math.min(cap || IDLE_FPS, IDLE_FPS) : cap)) return;
     const rawDt = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
     const dt = Math.min(0.1, rawDt);
     this.last = now;
@@ -296,9 +385,12 @@ export class WorldRenderer {
       if (this.ready) this.setScenery(sim.state.siteId);
     }
     this.input.tick(performance.now());
+    // Settings → Reduced motion, or the OS preference: the camera snaps, nothing coasts, the floats stay put
+    const calm = ui.settings.reducedMotion || !!this.reducedMotionQuery?.matches;
+    this.rig.reducedMotion = calm;
     let ticks = 0;
     if (store.started) ticks = store.network.advance(rawDt);
-    else this.rig.desiredYaw += dt * 0.035;
+    else if (!calm) this.rig.desiredYaw += dt * 0.035;
     const s = sim.state;
     const L = getLayout(s);
     this.processEffects(store.network.drainEffects());
@@ -311,8 +403,10 @@ export class WorldRenderer {
       else if (req.kind === 'reset') this.rig.reset();
       else if (req.kind === 'zoom') this.rig.zoomBy(req.factor);
       else if (req.kind === 'rotate') this.rig.rotateStep(req.dir);
-      else if (req.kind === 'overview') this.rig.focus(-8, -2, 0.62);
-      else if (req.kind === 'point') {
+      else if (req.kind === 'overview') {
+        this.rig.follow = null;
+        this.rig.focus(-8, -2, 0.62);
+      } else if (req.kind === 'point') {
         this.rig.follow = null;
         this.rig.focus(req.x, req.z, req.zoom);
       }
@@ -321,8 +415,21 @@ export class WorldRenderer {
     if (!ui.following && this.rig.follow) this.rig.follow = null;
     const ins = ui.insets;
     const ri = this.rig.insets;
-    if (ri.left !== ins.left || ri.right !== ins.right || ri.top !== ins.top || ri.bottom !== ins.bottom) this.rig.setInsets({ ...ins });
+    if (ri.left !== ins.left || ri.right !== ins.right || ri.top !== ins.top || ri.bottom !== ins.bottom) {
+      // a panel coming or going must not slide the world; the first framing and the title screen centre in the free area instead
+      this.rig.setInsets({ ...ins }, store.started && this.insetsSynced);
+      this.insetsSynced = true;
+    }
     this.rig.update(dt);
+    // ... and the UI says "following" only while the rig is: a reset, the whole-site view, a double click or the vehicle leaving end it
+    if (ui.following && !this.rig.follow) ui.setFollowing(false);
+    const cam = this.rig.camera;
+    const viewMoved = !cam.matrixWorld.equals(this.lastView) || !cam.projectionMatrix.equals(this.lastProj);
+    if (viewMoved) {
+      this.lastView.copy(cam.matrixWorld);
+      this.lastProj.copy(cam.projectionMatrix);
+    }
+    const paused = !store.started || store.speed === 0 || s.gameOver;
     audio.listener = { x: this.rig.target.x, z: this.rig.target.z, zoom: this.rig.zoom };
     if (now - this.lastSoundscape > 200) {
       // loops follow the view a few times a second; only the site on screen is heard
@@ -330,7 +437,6 @@ export class WorldRenderer {
       audio.setEnabled(ui.settings.sound);
       audio.setVolume(ui.settings.volume);
       audio.setAmbience(ui.settings.ambience);
-      const paused = !store.started || store.speed === 0 || s.gameOver;
       audio.setLoopLevels(loopLevels(s, audio.listener, paused));
     }
 
@@ -354,10 +460,12 @@ export class WorldRenderer {
     this.entryArm.rotation.z = -s.gate.entryOpen * Math.PI * 0.46;
     this.exitArm.rotation.z = s.gate.exitOpen * Math.PI * 0.46;
 
-    // hover picking (once per frame at most)
+    // hover picking (once per frame at most); the view or a vehicle moving under a resting pointer needs a fresh pick too
     const pointer = this.input.pointer;
+    if (pointer.inside && !this.input.dragging && (viewMoved || now - this.lastHoverPick > HOVER_REPICK_MS)) pointer.moved = true;
     if (pointer.moved && pointer.inside && !this.input.dragging) {
       pointer.moved = false;
+      this.lastHoverPick = now;
       const pick = this.pickAt(pointer.x, pointer.y);
       ui.setHover(pick.entity);
       this.renderer.domElement.style.cursor = pick.entity ? 'pointer' : 'default';
@@ -366,7 +474,7 @@ export class WorldRenderer {
     const interior = this.interiorVisible();
     updateWorldMarkers(this.markers, s, L, { selection: ui.selection, hover: ui.hover, interior, alpha: sim.alpha, time: this.time });
     this.labels.update(worldLabelSpecs(s, L, { mode: ui.settings.labels, selection: ui.selection, hover: ui.hover, interior, anchors: this.anchors }), this.rig);
-    this.labels.updateFloats(dt, this.rig);
+    this.labels.updateFloats(dt, this.rig, calm);
 
     this.applyDaylight(this.debugHour ?? (ui.settings.dayNight ? hourOf(s.time) : FIXED_HOUR));
 
@@ -388,7 +496,9 @@ export class WorldRenderer {
     this.sun.position.set(tx + sd.x * 150, sd.y * 150, tz + sd.z * 150);
 
     if (this.ready) this.renderer.render(this.scene, this.rig.camera);
-    if (this.meter.frame(now, store.started && store.speed > 0 && !s.gameOver) && ui.settings.graphics !== 'low') {
+    // the next frame can wait while nothing moves (the title screen's slow turn included)
+    this.idle = !store.started || (paused && !viewMoved && !this.input.dragging);
+    if (this.meter.frame(now, !paused) && ui.settings.graphics !== 'low') {
       ui.pushToast({
         severity: 'info',
         title: 'The game is running slowly',
@@ -411,6 +521,8 @@ export class WorldRenderer {
     this.hemi.intensity = d.hemiIntensity;
     (this.scene.background as THREE.Color).copy(d.horizon);
     this.fog.color.copy(d.horizon);
+    // reflections dim with the sky after dark
+    this.scene.environmentIntensity = this.envStrength * (ENVIRONMENT.day - (ENVIRONMENT.day - ENVIRONMENT.night) * d.night);
     setNight(d.night);
   }
 

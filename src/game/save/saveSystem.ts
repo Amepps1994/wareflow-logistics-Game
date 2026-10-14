@@ -7,9 +7,12 @@
  * title screen), and a save from before slots existed is slot 1. Loading
  * migrates older versions forward, fills any missing fields from a fresh
  * state, and never overwrites a save it cannot understand: unknown/newer or
- * corrupt saves are copied to a backup key and left untouched. Every storage
- * call is guarded because storage can be unavailable (private windows,
- * sandboxed previews); the game simply runs without persistence then.
+ * corrupt saves are copied to a backup key and left untouched. The tab that
+ * started or loaded a career last owns its slot (claimSlot), so an older tab
+ * left open on it cannot save over it, and holds a lock while it plays it
+ * (setPlayingSlot), so the title screen in another tab can say so. Every
+ * storage call is guarded because storage can be unavailable (private
+ * windows, sandboxed previews); the game simply runs without persistence then.
  */
 import type { GameState } from '../../types/game';
 import { SAVE } from '../config/balance';
@@ -18,8 +21,10 @@ import { isSiteId } from '../config/sites';
 import { NOT_SET } from '../../utils/format';
 import type { Network } from '../simulation/Network';
 import { ensureTractor } from '../systems/yardSystem';
+import { cancelTask } from '../systems/taskSystem';
 import { crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
-import { adoptShipments, emptyContracts, signStarters } from '../systems/contractSystem';
+import { adoptShipments, emptyContracts, judgedFrom, signStarters } from '../systems/contractSystem';
+import { SLA } from '../config/contracts';
 import { IN_DESKTOP_APP } from '../desktop';
 
 export interface UiSettings {
@@ -51,9 +56,16 @@ export interface UiSettings {
   updateCheck: boolean;
   /** Installed desktop app: download a newer version by itself and install it when the game quits. */
   autoUpdate: boolean;
+  /** UI size: text, panels and controls, not the world. */
+  uiScale: UiScale;
 }
 
-export type GraphicsQuality = 'high' | 'balanced' | 'low';
+export type GraphicsQuality = 'ultra' | 'high' | 'balanced' | 'low';
+
+export type UiScale = 'compact' | 'standard' | 'large';
+
+/** Factor every type and layout size follows at each UI size (tokens.css multiplies by --ui-scale). */
+export const UI_SCALE: Record<UiScale, number> = { compact: 0.9, standard: 1, large: 1.15 };
 
 export const DEFAULT_SETTINGS: UiSettings = {
   labels: 'smart',
@@ -75,12 +87,68 @@ export const DEFAULT_SETTINGS: UiSettings = {
   pauseInBackground: IN_DESKTOP_APP,
   updateCheck: true,
   autoUpdate: true,
+  uiScale: 'standard',
 };
 
-/** Settings that belong to this computer rather than to a career: loading a save keeps the current ones. */
-const DEVICE_SETTINGS = ['graphics', 'dayNight', 'frameCap', 'showFps', 'pauseInBackground', 'pauseForDecisions', 'updateCheck', 'autoUpdate'] as const satisfies readonly (keyof UiSettings)[];
+/**
+ * Settings that belong to this computer (display, performance, updates) or to
+ * whoever plays here (sound, reduced motion, edge scrolling) rather than to a
+ * career: loading a save keeps the current ones.
+ */
+const DEVICE_SETTINGS = [
+  'graphics',
+  'dayNight',
+  'frameCap',
+  'showFps',
+  'pauseInBackground',
+  'pauseForDecisions',
+  'updateCheck',
+  'autoUpdate',
+  'uiScale',
+  'sound',
+  'volume',
+  'ambience',
+  'reducedMotion',
+  'edgePan',
+] as const satisfies readonly (keyof UiSettings)[];
 
-/** A save's settings with this computer's display and performance settings kept. */
+/** The values each setting that is a choice may take; the other settings are booleans, and `volume` a number. */
+const SETTING_VALUES = {
+  labels: ['smart', 'all', 'off'],
+  cutaway: ['auto', 'on', 'off'],
+  graphics: ['ultra', 'high', 'balanced', 'low'],
+  frameCap: [0, 30, 60],
+  uiScale: ['compact', 'standard', 'large'],
+} as const satisfies { [K in keyof UiSettings]?: readonly UiSettings[K][] };
+
+/**
+ * Settings read from storage or a save, made safe to use: every known key with a valid
+ * value is kept (a choice must be one on offer, a boolean a boolean, the volume a finite
+ * number, clamped to 0..1), anything else takes its default and unknown keys are dropped.
+ * So a stale or edited value can no longer stop the game from starting.
+ */
+export function sanitizeSettings(raw: unknown): UiSettings {
+  const out = { ...DEFAULT_SETTINGS };
+  if (!raw || typeof raw !== 'object') return out;
+  const src = raw as Record<string, unknown>;
+  const dst = out as Record<string, unknown>;
+  const choices = SETTING_VALUES as Partial<Record<keyof UiSettings, readonly unknown[]>>;
+  for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof UiSettings)[]) {
+    const v = src[key];
+    if (v === undefined) continue;
+    const allowed = choices[key];
+    if (allowed) {
+      if (allowed.includes(v)) dst[key] = v;
+    } else if (key === 'volume') {
+      if (typeof v === 'number' && Number.isFinite(v)) out.volume = Math.min(1, Math.max(0, v));
+    } else if (typeof v === typeof DEFAULT_SETTINGS[key]) {
+      dst[key] = v;
+    }
+  }
+  return out;
+}
+
+/** A save's settings with this computer's display, performance and personal settings kept. */
 export function withDeviceSettings(saved: UiSettings, current: UiSettings): UiSettings {
   const out = { ...saved };
   for (const k of DEVICE_SETTINGS) (out as Record<string, unknown>)[k] = current[k];
@@ -109,6 +177,8 @@ export interface SaveSummary {
   sites: number;
   /** Site that was on screen. */
   siteId: string;
+  /** The developer tools changed this career (Progress.devToolsUsed). */
+  devToolsUsed: boolean;
 }
 
 /** localStorage when it can be written, else null. */
@@ -146,9 +216,106 @@ export function setActiveSaveSlot(slot: number): void {
   if (SAVE_SLOTS.includes(slot)) activeSlot = slot;
 }
 
+/** This page's mark on the slots it claims: new each time the game is opened, in every tab. */
+const PAGE_ID = (() => {
+  const a = new Uint32Array(2);
+  globalThis.crypto?.getRandomValues?.(a);
+  return `${(a[0] || Math.floor(Math.random() * 2 ** 32)).toString(36)}${a[1]!.toString(36)}.${Date.now().toString(36)}`;
+})();
+
+/** Where a slot records the page that last started, loaded, replaced or deleted its career, and which of those it did. */
+export const slotOwnerKey = (slot: number): string => `${slotKey(slot)}.owner`;
+
+/** What a tab did when it claimed a slot: opened the career in it, put another career there (a new game or an imported save), or deleted it. */
+export type SlotClaim = 'opened' | 'replaced' | 'deleted';
+
+/**
+ * Two browser tabs on one career: the tab that started or loaded it last owns
+ * its slot, and an older tab still open on it stops saving instead of writing
+ * its stale world over the newer one (saveGame refuses, useAutosave says so).
+ * A tab that replaces or deletes a career claims its slot too, so a tab still
+ * playing that career cannot write it back. The desktop app runs one copy at a
+ * time, so its page always owns what it plays.
+ */
+export function claimSlot(slot = activeSlot, why: SlotClaim = 'opened'): void {
+  try {
+    storage()?.setItem(slotOwnerKey(slot), `${PAGE_ID} ${why}`);
+  } catch {
+    /* unavailable: nothing is saved anyway */
+  }
+}
+
+/**
+ * What another tab did when it claimed `slot` since this one did, or null while this tab still owns it. A slot
+ * nobody claimed (an older save) or an owner that can't be read stops nothing.
+ */
+export function slotClaimElsewhere(slot = activeSlot): SlotClaim | null {
+  try {
+    // read without storage()'s probe write, which other tabs would hear as a change
+    const owner = globalThis.localStorage?.getItem(slotOwnerKey(slot));
+    if (!owner) return null;
+    const [page, why] = owner.split(' ');
+    if (page === PAGE_ID) return null;
+    return why === 'replaced' || why === 'deleted' ? why : 'opened';
+  } catch {
+    return null;
+  }
+}
+
+/** Another tab has claimed `slot` since this one did (slotClaimElsewhere). */
+export function slotTakenElsewhere(slot = activeSlot): boolean {
+  return slotClaimElsewhere(slot) !== null;
+}
+
+/**
+ * The Web Lock a page holds while it plays the career in `slot`. The browser lets go of a closed tab's locks, so
+ * another tab can tell a career open in a tab now from an owner mark left by a tab that has since closed.
+ */
+const playingLock = (slot: number, page = PAGE_ID): string => `${slotKey(slot)}.playing ${page}`;
+
+let playing: { slot: number; release: () => void } | null = null;
+
+/** The slot whose career this page plays now (its playing lock is held), or null: the title screen, a practice run, a career another tab took. */
+export function setPlayingSlot(slot: number | null): void {
+  if ((playing?.slot ?? null) === slot) return;
+  playing?.release();
+  playing = null;
+  const locks = globalThis.navigator?.locks;
+  if (slot === null || !locks) return;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  try {
+    locks.request(playingLock(slot), () => held).catch(() => {});
+  } catch {
+    /* no locks here (an opaque origin): other tabs just cannot tell */
+  }
+  playing = { slot, release };
+}
+
+/**
+ * The slots whose career another tab is playing now: that tab's page owns the slot (claimSlot) and holds its
+ * playing lock. Empty where the browser has no Web Locks, so nothing is claimed that cannot be told.
+ */
+export async function slotsOpenElsewhere(): Promise<number[]> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return [];
+  try {
+    const held = new Set(((await locks.query()).held ?? []).map((l) => l.name));
+    return SAVE_SLOTS.filter((slot) => {
+      // read without storage()'s probe write, as slotClaimElsewhere does
+      const page = globalThis.localStorage?.getItem(slotOwnerKey(slot))?.split(' ')[0];
+      return !!page && page !== PAGE_ID && held.has(playingLock(slot, page));
+    });
+  } catch {
+    return [];
+  }
+}
+
 export function saveGame(state: GameState, settings: UiSettings, others: GameState[] = [], slot = activeSlot): boolean {
   const ls = storage();
   if (!ls) return false;
+  // the player opened this career in another tab since: that tab's progress is the one to keep
+  if (slotTakenElsewhere(slot)) return false;
   try {
     ls.setItem(slotKey(slot), JSON.stringify(makeSaveFile(state, settings, others)));
     return true;
@@ -248,29 +415,161 @@ function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
   return cur;
 }
 
-/** Fill any fields a (migrated) save lacks from a fresh state so newer code never reads undefined. */
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * A saved object over a fresh one: every field the fresh one has keeps its kind
+ * (a number stays a finite number, a list an array, a record an object, a flag
+ * a boolean), so a hand-edited or damaged file cannot leave the game with a
+ * cash figure of "40000", a null event list or a progress record of 7, which
+ * blank the screen or show $NaN. Fields the fresh object lacks pass through.
+ */
+function over<T extends object>(fresh: T, saved: unknown): T {
+  const out = { ...fresh } as Record<string, unknown>;
+  if (!isRecord(saved)) return out as T;
+  for (const [k, v] of Object.entries(saved)) {
+    const d = out[k];
+    if (typeof d === 'number') {
+      if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+    } else if (typeof d === 'boolean' || typeof d === 'string') {
+      if (typeof v === typeof d) out[k] = v;
+    } else if (Array.isArray(d)) {
+      if (Array.isArray(v)) out[k] = v;
+    } else if (isRecord(d)) {
+      if (isRecord(v)) out[k] = v;
+    } else out[k] = v;
+  }
+  return out as T;
+}
+
+/** A record of entities (trucks, pallets, …) without the entries an edited file may have nulled. */
+function entities<T>(saved: unknown): Record<string, T> {
+  const out: Record<string, T> = {};
+  if (isRecord(saved)) for (const [k, v] of Object.entries(saved)) if (isRecord(v)) out[k] = v as T;
+  return out;
+}
+
+/**
+ * Clear every reference to a truck, pallet, forklift or task that is not there
+ * (an edited file nulled it, see `entities`), the way the systems clear them
+ * when a truck leaves: otherwise a rack slot stays taken for the rest of the
+ * career, a door waits for a truck that never comes, a shipment never finishes
+ * and a right-click on the slot reads a pallet that does not exist.
+ */
+function dropStaleReferences(s: GameState): void {
+  const { trucks, pallets, forklifts, tasks } = s;
+  // pallets aboard a vehicle that is gone left with it, like a truck's cargo at the exit gate
+  for (const p of Object.values(pallets)) {
+    if ((p.loc.kind === 'truck' && !trucks[p.loc.truckId]) || (p.loc.kind === 'forklift' && !forklifts[p.loc.forkliftId])) delete pallets[p.id];
+  }
+  for (const sh of Object.values(s.shipments)) {
+    sh.palletIds = sh.palletIds.filter((id) => !!pallets[id]);
+    // an outbound load on the road no longer needs its truck here; any other shipment whose truck is gone is over,
+    // like one whose truck was turned away: its stock goes back on the shelf
+    const done = sh.status === 'delivered' || sh.status === 'cancelled' || (sh.type === 'outbound' && sh.status === 'inTransit');
+    if (done || !sh.truckId || trucks[sh.truckId]) continue;
+    sh.status = 'cancelled';
+    for (const id of sh.palletIds) {
+      const p = pallets[id];
+      if (p && p.shipmentId === sh.id) p.shipmentId = null;
+    }
+    for (const k of Object.values(tasks)) if (k.shipmentId === sh.id && k.status === 'pending') cancelTask(s, k);
+  }
+  for (const k of Object.values(tasks)) {
+    if ((k.palletId && !pallets[k.palletId]) || (k.forkliftId && !forklifts[k.forkliftId]) || (k.truckId && !trucks[k.truckId])) cancelTask(s, k);
+  }
+  for (const p of Object.values(pallets)) if (p.taskId && !tasks[p.taskId]) p.taskId = null;
+  for (const st of Object.values(s.slots)) {
+    if (st.palletId && !pallets[st.palletId]) st.palletId = null;
+    if (st.reservedBy && !tasks[st.reservedBy]) st.reservedBy = null;
+  }
+  for (const f of Object.values(forklifts)) {
+    if (f.carried && !pallets[f.carried]) f.carried = null;
+    if (f.taskId && !tasks[f.taskId]) f.taskId = null;
+  }
+  for (const c of Object.values(s.chargers)) if (c.forkliftId && !forklifts[c.forkliftId]) c.forkliftId = null;
+  for (const t of Object.values(trucks)) t.cargo = t.cargo.filter((id) => !!pallets[id]);
+  for (const d of Object.values(s.docks)) {
+    if (d.truckId && !trucks[d.truckId]) {
+      d.truckId = null;
+      if (d.status !== 'offline') d.status = 'available';
+    }
+    d.queue = d.queue.filter((id) => !!trucks[id]);
+  }
+  s.stalls = s.stalls.map((id) => (id && trucks[id] ? id : null));
+  if (s.gate.entryTruck && !trucks[s.gate.entryTruck]) s.gate.entryTruck = null;
+}
+
+/** Fill any fields a (migrated) save lacks from a fresh state so newer code never reads undefined, and drop what it cannot use. */
 function normalise(state: GameState): GameState {
   const siteId = isSiteId(state.siteId) ? state.siteId : 'southfield';
   state.siteId = siteId;
-  const fresh = emptyState(state.seed ?? 1, siteId);
-  const out = { ...fresh, ...state };
-  out.economy = { ...fresh.economy, ...state.economy };
-  out.metrics = { ...fresh.metrics, ...state.metrics };
-  out.scheduler = { ...fresh.scheduler, ...state.scheduler };
-  out.counters = { ...fresh.counters, ...state.counters };
-  out.settings = { ...fresh.settings, ...state.settings };
-  out.tutorial = { ...fresh.tutorial, ...state.tutorial };
-  out.gate = { ...fresh.gate, ...state.gate };
-  out.slotting = { ...fresh.slotting, ...state.slotting };
-  out.yard = { ...fresh.yard, ...state.yard };
-  out.staffing = { ...fresh.staffing, ...state.staffing };
-  out.staffing.roster = { ...fresh.staffing.roster, ...state.staffing?.roster };
-  out.staffing.roster.counts = { ...fresh.staffing.roster.counts, ...state.staffing?.roster?.counts };
-  out.staff = state.staff ?? {};
-  for (const f of Object.values(out.forklifts)) f.driverId ??= null;
+  const fresh = emptyState(typeof state.seed === 'number' && Number.isFinite(state.seed) ? state.seed : 1, siteId);
+  const out = over(fresh, state);
+  out.docks = entities(state.docks);
+  out.trucks = entities(state.trucks);
+  out.forklifts = entities(state.forklifts);
+  out.pallets = entities(state.pallets);
+  out.slots = entities(state.slots);
+  out.tasks = entities(state.tasks);
+  out.shipments = entities(state.shipments);
+  out.chargers = entities(state.chargers);
+  out.economy = over(fresh.economy, state.economy);
+  out.metrics = over(fresh.metrics, state.metrics);
+  // `goals` is left out on purpose: a save from before goals has none, and the Network reads that as "met before, never paid"
+  out.progress = over(
+    { level: fresh.progress.level, xp: fresh.progress.xp, shipmentsCompleted: fresh.progress.shipmentsCompleted, devToolsUsed: fresh.progress.devToolsUsed },
+    state.progress,
+  );
+  out.scheduler = over(fresh.scheduler, state.scheduler);
+  out.counters = over(fresh.counters, state.counters);
+  out.settings = over(fresh.settings, state.settings);
+  out.tutorial = over(fresh.tutorial, state.tutorial);
+  out.gate = over(fresh.gate, state.gate);
+  out.slotting = over(fresh.slotting, state.slotting);
+  out.yard = over(fresh.yard, state.yard);
+  out.staffing = over(fresh.staffing, state.staffing);
+  out.staffing.roster = over(fresh.staffing.roster, out.staffing.roster);
+  out.staffing.roster.counts = over(fresh.staffing.roster.counts, out.staffing.roster.counts);
+  // from before booked wages were kept apart: today's wages less those not booked yet, within the day's other costs
+  if (!isRecord(state.economy) || typeof state.economy.wagesPaidToday !== 'number') {
+    const e = out.economy;
+    e.wagesPaidToday = Math.max(0, Math.min(Math.round(out.staffing.wagesToday - out.staffing.wageAccumulator), e.costsToday - e.feesToday));
+  }
+  out.staff = entities(state.staff);
+  // from before people let go stayed on the books: someone let go in that save gets the same day of grace
+  for (const m of Object.values(out.staff)) m.dismissedAt ??= m.dismissed ? out.time : -1;
+  for (const f of Object.values(out.forklifts)) {
+    f.driverId ??= null;
+    f.chargeAfterJob ??= false;
+    f.holdX ??= null;
+  }
+  // from before clients collected the stock they left
+  for (const sh of Object.values(out.shipments)) sh.collection ??= false;
+  dropStaleReferences(out);
+  // a decision saved before its paid option carried a price: read it off the label ("Repair now · $800")
+  for (const ev of out.events) for (const o of ev.options) if (o.cost === undefined) {
+    const m = /·\s*\$([\d,]+)/.exec(o.label);
+    if (m) o.cost = Number(m[1]!.replace(/,/g, ''));
+  }
   out.schema = SAVE.version;
-  if (state.contracts) out.contracts = { ...emptyContracts(out.time), ...state.contracts };
-  else {
+  if (isRecord(state.contracts)) {
+    out.contracts = over(emptyContracts(out.time), state.contracts);
+    // from when the bigger clients asked for 82% or 85% of their last 10 (really 9 of 10, and a renewal kept it):
+    // a share between whole shipments comes down to the count below it, 8 of 10, as every tier asks now
+    for (const c of [...Object.values(out.contracts.active), ...out.contracts.offers]) {
+      if (isRecord(c?.terms) && typeof c.terms.sla === 'number') c.terms.sla = Math.floor(c.terms.sla * SLA.window + 1e-9) / SLA.window;
+    }
+    // from before a site's opening clients gave it twelve hours to settle in: what they judged in those hours no
+    // longer counts, so a client warned then starts afresh once judging begins
+    for (const c of Object.values(out.contracts.active)) {
+      if (c?.starter && typeof c.signedAt === 'number' && out.time < judgedFrom(c)) {
+        c.record = [];
+        c.warnedAt = -1;
+        c.sinceWarning = 0;
+      }
+    }
+  } else {
     // a save from before contracts: the site's opening clients take over its traffic
     out.contracts = emptyContracts(out.time);
     signStarters(out, siteId);
@@ -279,7 +578,7 @@ function normalise(state: GameState): GameState {
   const L = syncLayoutState(out);
   ensureTractor(out); // a save from before the tractor existed, with the upgrade bought
   // a save from before staff existed: a checker for every door, and the shift on the clock is already at work
-  if (!state.staff) {
+  if (!isRecord(state.staff)) {
     out.staffing = emptyStaffing(L.docks.length);
     crewAtPosts(out, L);
   }
@@ -334,7 +633,7 @@ export function restoreSave(raw: unknown): LoadResult | null {
     return {
       state,
       others,
-      settings: { ...DEFAULT_SETTINGS, ...((migrated.settings as Partial<UiSettings>) ?? {}) },
+      settings: sanitizeSettings(migrated.settings),
       selectedSite: state.siteId,
     };
   } catch {
@@ -371,6 +670,7 @@ export function saveSummary(slot = activeSlot): SaveSummary | null {
     const raw = JSON.parse(text) as Partial<SaveFile>;
     const st = raw.state;
     if (!st || typeof st.time !== 'number') return null;
+    const others = Array.isArray(raw.others) ? raw.others : [];
     return {
       slot,
       savedAt: raw.savedAt ?? '',
@@ -379,8 +679,9 @@ export function saveSummary(slot = activeSlot): SaveSummary | null {
       cash: st.economy?.cash ?? 0,
       level: st.progress?.level ?? 1,
       version: raw.version ?? 0,
-      sites: 1 + (Array.isArray(raw.others) ? raw.others.length : 0),
+      sites: 1 + others.length,
       siteId: typeof st.siteId === 'string' ? st.siteId : 'southfield',
+      devToolsUsed: [st, ...others].some((s) => s?.progress?.devToolsUsed === true),
     };
   } catch {
     return null;
@@ -427,6 +728,8 @@ export function deleteSave(slot = activeSlot): void {
   } catch {
     /* ignore */
   }
+  // a tab still playing this career must not write it back
+  claimSlot(slot, 'deleted');
 }
 
 /** The save in a slot exactly as stored, to write to a file; null when the slot is empty. */
@@ -475,6 +778,8 @@ export function importSave(text: string, slot: number): SaveCheck {
   } catch {
     return { ok: false, message: 'There is no room left to store that save.' };
   }
+  // a tab still playing the career it replaced must not write it back over the import
+  claimSlot(slot, 'replaced');
   return check;
 }
 
@@ -483,7 +788,7 @@ export function loadSettings(): UiSettings {
   if (!ls) return { ...DEFAULT_SETTINGS };
   try {
     const text = ls.getItem(SAVE.settingsKey);
-    return text ? { ...DEFAULT_SETTINGS, ...(JSON.parse(text) as Partial<UiSettings>) } : { ...DEFAULT_SETTINGS };
+    return text ? sanitizeSettings(JSON.parse(text)) : { ...DEFAULT_SETTINGS };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

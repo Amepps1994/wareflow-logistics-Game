@@ -4,6 +4,7 @@
  */
 import type { DelayCause, GameState, Shipment, UpgradeId } from '../../types/game';
 import { DELAY, DELAY_CAUSES } from '../config/delays';
+import { canBuyUpgrade } from '../config/sites';
 import { gameMinutes } from '../../utils/format';
 
 export interface DelayRow {
@@ -55,12 +56,14 @@ export function delayView(s: GameState): DelayView {
     .filter((r) => r.minutes >= 1 || r.late > 0)
     .sort((a, b) => b.minutes - a.minutes || DELAY_CAUSES.indexOf(a.cause) - DELAY_CAUSES.indexOf(b.cause));
   const top = rows.find((r) => !r.external && r.minutes >= ADVICE_MIN);
+  // only point at an upgrade the site can still buy
+  const upgrade = top ? DELAY[top.cause].upgrade : undefined;
   const advice: DelayAdvice | null = top
     ? {
         cause: top.cause,
         title: `${DELAY[top.cause].label}: ${lostText(top.minutes)} lost today`,
         detail: DELAY[top.cause].advice,
-        upgrade: DELAY[top.cause].upgrade,
+        upgrade: upgrade && canBuyUpgrade(s.siteId, s.upgrades, upgrade) ? upgrade : undefined,
         staff: DELAY[top.cause].staff,
       }
     : null;
@@ -74,13 +77,22 @@ export function shipmentDelays(sh: Shipment): { cause: DelayCause; label: string
     .sort((a, b) => b.minutes - a.minutes);
 }
 
-/** "31 min · waiting for a dock 25, waiting for forklifts 6" (biggest two causes), or '' if it lost nothing. */
+/** "31 min" in all, or '' if it lost nothing: whole minutes per cause added up, so it agrees with shipmentDelayText's causes. */
+export function shipmentLostText(sh: Shipment): string {
+  const rows = shipmentDelays(sh);
+  return rows.length ? lostText(rows.reduce((a, r) => a + Math.round(r.minutes), 0)) : '';
+}
+
+/**
+ * "31 min · 25 min waiting for a dock, 6 min waiting for forklifts" (the biggest two causes), "6 min waiting for
+ * forklifts" when there is only one, or '' if it lost nothing.
+ */
 export function shipmentDelayText(sh: Shipment): string {
   const rows = shipmentDelays(sh);
   if (!rows.length) return '';
-  const total = rows.reduce((a, r) => a + r.minutes, 0);
-  return `${lostText(total)} · ${rows
+  const causes = rows
     .slice(0, 2)
-    .map((r) => `${r.label.toLowerCase()} ${Math.round(r.minutes)}`)
-    .join(', ')}`;
+    .map((r) => `${lostText(r.minutes)} ${r.label.toLowerCase()}`)
+    .join(', ');
+  return rows.length === 1 ? causes : `${shipmentLostText(sh)} · ${causes}`;
 }

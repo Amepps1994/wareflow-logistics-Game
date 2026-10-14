@@ -2,14 +2,26 @@
 import type { Forklift, GameState } from '../../../types/game';
 import { FORKLIFT } from '../../config/balance';
 import { createTask } from '../../entities/factories';
-import { nearestNode } from '../../pathfinding/navGraph';
+import { mainEntry, mouths, nearestNode } from '../../pathfinding/navGraph';
 import { product } from '../../../data/products';
 import type { SimContext } from '../context';
 import { isDockedStatus, slotAccepts } from '../helpers';
-import { cancelTask, compileDropSteps, compileHoldSteps, dropLocks, leaveCharger, moveSteps } from '../../systems/taskSystem';
-import { cancelTaskBack, freeCharger, sendToCharger } from '../../systems/forkliftSystem';
-import { crewed } from '../../systems/staffSystem';
+import { HOLD_NEAR, cancelTask, compileDropSteps, compileHoldSteps, dropLocks, heldSpots, holdSpot, leaveCharger, moveSteps } from '../../systems/taskSystem';
+import { cancelTaskBack, freeCharger, refreshStatus, sendToCharger } from '../../systems/forkliftSystem';
+import { BOX_DEPTH } from '../../systems/junctions';
+import { canWork, crewed } from '../../systems/staffSystem';
+import { INTERIOR } from '../../layout/siteLayout';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
+
+/** A side lane's name for the player (null for the cross aisle and the parking bays beside it). */
+function laneName(zone: string): string | null {
+  if (zone.startsWith('dock:')) return `Dock ${zone.slice(6)}`;
+  if (zone.startsWith('aisle:')) return `aisle ${zone.slice(7)}`;
+  if (zone === 'cold') return 'the cold room';
+  if (zone === 'hazard') return 'the hazard cage';
+  if (zone === 'chargelane') return 'the charging lane';
+  return null;
+}
 
 export function forkliftCommands({ S, ctx }: CommandEnv) {
   function readyForOrders(s: GameState, f: Forklift): string | null {
@@ -32,6 +44,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     f.stepIndex = 0;
     f.stepProgress = 0;
     f.parkedAt = null;
+    f.holdX = null;
     return true;
   }
 
@@ -51,7 +64,9 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     }
     if (p.taskId) {
       const existing = s.tasks[p.taskId];
-      if (existing?.status === 'active') return fail(`${existing.forkliftId} is already moving ${p.id}.`);
+      if (existing?.status === 'active') return fail(existing.type === 'recount' ? `${existing.forkliftId} is counting ${p.id}.` : `${existing.forkliftId} is already moving ${p.id}.`);
+      // a recount booked and paid for is done as it is lifted, as for a pallet already on the move
+      if (existing?.type === 'recount') p.recordedUnits = p.units;
       if (existing) cancelTask(s, existing);
     }
     if (!interrupt(c, f)) return fail(`${f.id} is carrying a pallet; drop it first.`);
@@ -73,6 +88,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     f.steps = compileHoldSteps(c, f, task, s.time + 40);
     f.stepIndex = 0;
     f.stepProgress = 0;
+    refreshStatus(c, f);
     c.fx.push({ type: 'sound', id: 'click' });
     return ok(`${f.id} → pick up ${p.id}. Then right-click a rack slot or dock to place it.`);
   }
@@ -99,16 +115,19 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     task.to = { kind: 'slot', slotId };
     task.manual = true;
     if (f.carried) {
+      dropLocks(c, f);
       f.steps = compileDropSteps(c, f, task);
       f.stepIndex = 0;
       f.stepProgress = 0;
     } else {
-      // not picked yet: keep the pick part, then head for the new destination
+      // not picked yet: keep the pick part (lifting off and lowering to travel height included), then head for the new destination
       const pickIdx = f.steps.findIndex((x) => x.op === 'pick');
       if (pickIdx >= 0 && f.stepIndex <= pickIdx) {
-        f.steps = f.steps.slice(0, pickIdx + 1).concat([{ op: 'hold', until: s.time }]);
+        const lowered = f.steps.findIndex((x, i) => i > pickIdx && x.op === 'fork' && x.height === FORKLIFT.travelForkHeight);
+        f.steps = f.steps.slice(0, (lowered >= 0 ? lowered : pickIdx) + 1).concat([{ op: 'hold', until: s.time }]);
       }
     }
+    refreshStatus(c, f);
     c.fx.push({ type: 'sound', id: 'click' });
     return ok(`${f.id} → store ${p.id} at ${def.label}`);
   }
@@ -129,9 +148,11 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
       task.destSlot = null;
       task.to = { kind: 'truck', truckId: t.id };
       task.truckId = t.id;
+      dropLocks(c, f);
       f.steps = compileDropSteps(c, f, task);
       f.stepIndex = 0;
       f.stepProgress = 0;
+      refreshStatus(c, f);
       return ok(`${f.id} → load ${p.id} onto ${t.id}`);
     }
     const dockDef = c.L.docks.find((x) => x.id === dockId);
@@ -148,14 +169,34 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     const why = readyForOrders(s, f);
     if (why) return fail(why);
     if (f.carried) return fail(`${f.id} is carrying a pallet: right-click a rack slot or dock to set it down.`);
+    // low on battery with a charger to go to: it would leave to charge as soon as it got there (see idleBehaviour)
+    const low = f.battery < s.settings.chargeThreshold;
+    if (low && canWork(s, f) && (f.chargerId || freeCharger(c))) {
+      return fail(`${f.id}'s battery is low (${Math.round(f.battery)}%), so it would go straight back to charge. Let it charge first, or lower the Auto-charge below setting (Settings, top right).`);
+    }
+    // not where another forklift holds position, or is on its way to
+    const spot = holdSpot(c.L, f, x, heldSpots(s, f));
+    if (!spot) return fail(`${f.id} has nowhere clear to wait near there.`);
     if (!interrupt(c, f)) return fail(`${f.id} is busy.`);
-    const node = nearestNode(c.L, x, z, 'main');
-    f.steps = moveSteps(c, f, node.id);
+    f.steps = moveSteps(c, f, spot);
     f.stepIndex = 0;
     f.stepProgress = 0;
     f.manual = true;
-    f.idleSince = s.time + 25; // stay put for a while before parking
-    return ok(`${f.id} → moving`);
+    f.holdX = x;
+    refreshStatus(c, f);
+    // Say where it will wait: by the lane (dock, aisle, cold room) the player pointed at, or on the cross aisle there,
+    // unless the nearest place it may wait is further off (the far end of the aisle has no room to make way from), or
+    // has another lane's mouth between it and that lane.
+    const node = Math.abs(z - INTERIOR.crossZ) > BOX_DEPTH ? nearestNode(c.L, x, z) : null;
+    const lane = node ? laneName(node.zone) : null;
+    const ref = lane && node ? c.L.nodes[mainEntry(c.L, node.id) ?? node.id]!.x : x;
+    const across = !!lane && mouths(c.L).some((m) => Math.abs(m.x - ref) > 0.5 && (m.x - spot.x) * (m.x - ref) < 0);
+    const near = Math.abs(spot.x - ref) <= HOLD_NEAR && !across;
+    const where = near ? `the cross aisle ${lane ? `by ${lane}` : 'there'}` : `the nearest clear spot on the cross aisle${lane ? ` to ${lane}` : ''}`;
+    const how = lane ? 'it waits there, out of the lane,' : 'it holds position';
+    const later = low ? ` Its battery is low (${Math.round(f.battery)}%), so it leaves to charge once a charger is free.` : '';
+    // making way is not a promise to stay: it gives the spot up rather than be pushed far off (see idleBehaviour)
+    return ok(`${f.id} → ${where}: ${how} until you resume automatic work. It gives way to traffic, and goes back to automatic work if it would have to move far.${later}`);
   }
 
   function forkliftCharge(forkliftId: string, chargerId?: string): CommandResult {
@@ -166,12 +207,25 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     if (f.brokenUntil > s.time) return fail(`${f.id} is broken down.`);
     if (f.chargerId && f.steps.some((x) => x.op === 'charge')) return ok(`${f.id} is already charging.`);
     if (!crewed(s, f)) return fail(`${f.id} has no operator aboard. Crew it in the Staff tab.`);
-    if (f.carried) return fail(`${f.id} is carrying a pallet; it will charge after this job.`);
-    const cid = chargerId ?? freeCharger(c);
+    // the chosen charger is checked before anything is interrupted: a refused order changes nothing
+    if (chargerId) {
+      const st = s.chargers[chargerId];
+      if (!st) return fail('Unknown charger.');
+      if (st.forkliftId && st.forkliftId !== f.id) return fail(`${chargerId} is in use by ${st.forkliftId}.`);
+    }
+    if (f.carried) {
+      // it goes once the pallet is down (idleBehaviour), to the charger chosen here or any free one, and dispatch gives it nothing else first
+      f.chargeAfterJob = chargerId ?? true;
+      return ok(`${f.id} will charge${chargerId ? ` at ${chargerId}` : ''} after it sets down ${f.carried}.`);
+    }
+    // its own reserved charger counts as free (a forklift plugged in after a charge can be topped up)
+    const cid = chargerId ?? f.chargerId ?? freeCharger(c);
     if (!cid) return fail('All chargers are busy.');
     if (!interrupt(c, f)) return fail(`${f.id} is busy.`);
     if (!sendToCharger(c, f, cid, 100)) return fail('That charger is busy.');
+    f.chargeAfterJob = false;
     f.manual = false;
+    refreshStatus(c, f);
     return ok(`${f.id} → charger ${cid}`);
   }
 
@@ -184,7 +238,9 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     interrupt(c, f);
     f.manual = false;
     f.chargeTarget = 0;
+    f.chargeAfterJob = false;
     f.idleSince = s.time;
+    refreshStatus(c, f);
     return ok(`${f.id} is available for work.`);
   }
 

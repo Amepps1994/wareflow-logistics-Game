@@ -13,7 +13,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 200px;
+  width: calc(200px * var(--ui-scale));
   padding: 11px 12px 11px 10px;
   border: var(--hairline);
   border-radius: var(--radius-lg);
@@ -60,8 +60,8 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 38px;
-  height: 38px;
+  width: calc(38px * var(--ui-scale));
+  height: calc(38px * var(--ui-scale));
   border-radius: 10px;
   background: linear-gradient(160deg, #eef3ff, #dbe5ff);
   color: var(--blue-600);
@@ -84,7 +84,7 @@
 }
 
 .label {
-  font: 600 11.5px/1.2 var(--font);
+  font: 600 var(--fs-caption)/1.2 var(--font);
   color: var(--ink-500);
   white-space: nowrap;
 }
@@ -96,7 +96,7 @@
 }
 
 .value {
-  font: 800 21px/1.15 var(--font);
+  font: 800 var(--fs-kpi)/1.15 var(--font);
   letter-spacing: -0.01em;
   color: var(--ink-900);
   white-space: nowrap;
@@ -106,10 +106,10 @@
   display: inline-flex;
   align-items: center;
   gap: 1px;
-  height: 17px;
+  height: 1.5em; /* fits the caption text at every UI size (18 px at Standard) */
   padding: 0 5px 0 3px;
   border-radius: 999px;
-  font: 700 11px/1 var(--font);
+  font: 700 var(--fs-caption)/1 var(--font);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -128,7 +128,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   line-height: 1.3;
   color: var(--ink-400);
 }
@@ -145,22 +145,22 @@
 
 @media (max-width: 1500px) {
   .card {
-    width: 190px;
+    width: calc(190px * var(--ui-scale));
   }
 }
 
 @media (max-width: 1360px) {
   .card {
-    width: 172px;
+    width: calc(172px * var(--ui-scale));
     padding: 9px 10px 9px 9px;
     gap: 8px;
   }
   .tile {
-    width: 32px;
-    height: 32px;
+    width: calc(32px * var(--ui-scale));
+    height: calc(32px * var(--ui-scale));
   }
   .value {
-    font-size: 19px;
+    font-size: var(--fs-h1);
   }
 }
 
@@ -169,7 +169,7 @@
     gap: 8px;
   }
   .card {
-    width: 150px;
+    width: calc(150px * var(--ui-scale));
   }
   .tile {
     display: none;
@@ -178,11 +178,24 @@
 
 @media (max-width: 1100px) {
   .card {
-    width: 138px;
+    width: calc(138px * var(--ui-scale));
   }
   .value {
-    font-size: 17px;
+    font-size: var(--fs-h2);
   }
+}
+
+/* short, narrow windows (data-short and data-density from useDocumentSettings, e.g. 1024x600 at Large):
+   the strip shares the top row with the two-column camera toolbar and the right column, so the cards
+   take only the width their text needs */
+:global(:root[data-short][data-density='narrow']) .strip {
+  gap: 8px;
+}
+
+:global(:root[data-short][data-density='narrow']) .card {
+  width: auto;
+  min-width: 0;
+  padding: 8px 10px;
 }
 
 @media (max-width: 1023px) {
@@ -207,6 +220,6 @@
     padding: 8px 10px;
   }
   .value {
-    font-size: 17px;
+    font-size: var(--fs-h2);
   }
 }

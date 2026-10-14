@@ -21,7 +21,7 @@
 }
 
 .tick {
-  font: 600 9.5px var(--font);
+  font: 600 var(--fs-xs)/var(--lh-tight) var(--font);
   font-variant-numeric: tabular-nums;
   fill: var(--ink-400);
 }
@@ -55,12 +55,17 @@
   border-radius: 8px;
   background: var(--ink-900);
   box-shadow: var(--shadow-chip);
-  font: 600 11px/1.35 var(--font);
+  font: 600 var(--fs-caption)/1.35 var(--font);
   font-variant-numeric: tabular-nums;
   color: #fff;
   white-space: nowrap;
   pointer-events: none;
   transform: translate(-50%, -100%);
+}
+
+.tipBelow {
+  top: calc(100% + 6px);
+  transform: translate(-50%, 0);
 }
 
 .tip strong {

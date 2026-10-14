@@ -7,15 +7,21 @@ import s from './FpsMeter.module.css';
 export function FpsMeter() {
   const on = useUiStore((u) => u.settings.showFps);
   const [fps, setFps] = useState(0);
+  const [idle, setIdle] = useState(false);
   useEffect(() => {
     if (!on) return;
-    const id = window.setInterval(() => setFps(Math.round(getRenderer()?.fps ?? 0)), 500);
+    const id = window.setInterval(() => {
+      const r = getRenderer();
+      setFps(Math.round(r?.fps ?? 0));
+      setIdle(!!r?.idling);
+    }, 500);
     return () => window.clearInterval(id);
   }, [on]);
   if (!on) return null;
+  // while nothing moves the game draws fewer frames to save power: say so, or 30 reads as a slowdown
   return (
     <div className={s.fps} aria-hidden>
-      {fps ? `${fps} FPS` : '… FPS'}
+      {fps ? `${fps} FPS${idle ? ' · idle' : ''}` : '… FPS'}
     </div>
   );
 }

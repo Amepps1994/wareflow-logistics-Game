@@ -12,7 +12,7 @@ export function KpiStrip() {
   const k = useSim(kpis);
   const ui = useUiStore.getState;
   return (
-    <div className={s.strip} role="group" aria-label="Key performance indicators">
+    <div className={s.strip} data-hud="kpi" role="group" aria-label="Key performance indicators">
       <Kpi
         icon={IconBoxes}
         label="Stock on hand"
@@ -21,10 +21,7 @@ export function KpiStrip() {
         deltaText={fmtSigned(k.stockDelta)}
         sub={`${fmtInt(k.stockPallets)} pallets in racks`}
         title="Units in rack storage. Rises when a pallet is put away, falls when one is picked."
-        onClick={() => {
-          ui().select(null);
-          ui().setRightTab('overview');
-        }}
+        onClick={() => ui().openTab('overview')}
       />
       <Kpi
         icon={IconTruck}
@@ -37,7 +34,7 @@ export function KpiStrip() {
         }
         tone={k.trucksWaiting >= 4 ? 'warn' : undefined}
         title="Trucks inside the gate. Waiting = at the gate or in staging without a dock."
-        onClick={() => ui().setFleetTab('trucks')}
+        onClick={() => showTrucks()}
       />
       <Kpi
         icon={IconClock3}
@@ -48,10 +45,7 @@ export function KpiStrip() {
         sub="last 56 shipments"
         tone={k.onTime < 85 ? 'bad' : k.onTime < 92 ? 'warn' : undefined}
         title="Share of recent shipments completed before their deadline."
-        onClick={() => {
-          ui().select(null);
-          ui().setRightTab('performance');
-        }}
+        onClick={() => ui().openTab('performance')}
       />
       <Kpi
         icon={IconRoute}
@@ -65,10 +59,17 @@ export function KpiStrip() {
         }
         tone={k.late ? 'bad' : undefined}
         title="Orders and deliveries not yet completed."
-        onClick={() => ui().setFleetTab('trucks')}
+        onClick={() => showTrucks()}
       />
     </div>
   );
+}
+
+/** The fleet table's Trucks tab, expanded if it was collapsed (openTab does the same for the operations panel). */
+function showTrucks(): void {
+  const u = useUiStore.getState();
+  u.setFleetTab('trucks');
+  u.setBottomCollapsed(false);
 }
 
 function Kpi({

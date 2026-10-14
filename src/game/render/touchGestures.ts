@@ -6,10 +6,13 @@
  * `tick(now)` once per frame so a long press can fire while the finger is
  * still. Every call returns the gestures it recognised:
  *
- * - one finger: `tap` (≤ 10 px of movement, ≤ 300 ms), `doubleTap` (second tap
- *   within 300 ms and 30 px of the first), `longPress` after 500 ms without
- *   moving (with `longPressProgress` while it fills and `longPressCancel` if it
- *   is abandoned), or a pan once it moves further than the slop;
+ * - one finger: `tap` (≤ 10 px of movement, lifted before the long press has
+ *   fired, however long it was held: no press is too slow for a tap and too
+ *   quick for the menu), `doubleTap` (second tap within 300 ms and 30 px of
+ *   the first), `longPress` after 500 ms without moving (with
+ *   `longPressProgress` while it fills and `longPressCancel` if it is
+ *   abandoned; the finger is then ignored until it lifts, so reaching for the
+ *   menu does not pan), or a pan once it moves further than the slop;
  * - two fingers: one combined gesture that pans by the midpoint, pinches by
  *   the distance ratio around the midpoint and twists by the angle change.
  *   Twisting only starts once the fingers have turned past a small threshold,
@@ -23,8 +26,6 @@
 export interface TouchConfig {
   /** Movement (px) that turns a press into a drag. */
   slop: number;
-  /** Longest press (ms) that still counts as a tap. */
-  tapTime: number;
   /** Gap (ms) and distance (px) between two taps for a double tap. */
   doubleTapTime: number;
   doubleTapDist: number;
@@ -38,7 +39,6 @@ export interface TouchConfig {
 
 export const TOUCH_DEFAULTS: TouchConfig = {
   slop: 10,
-  tapTime: 300,
   doubleTapTime: 300,
   doubleTapDist: 30,
   longPressTime: 500,
@@ -169,6 +169,12 @@ export class TouchGestures {
       return out;
     }
     const p = this.press;
+    // the long press has opened the menu: the same finger sliding towards it must not pan the world under it
+    if (p?.fired && !this.panning) {
+      f.x = x;
+      f.y = y;
+      return out;
+    }
     if (p && !p.dragging && !p.spoiled) {
       if (Math.hypot(x - p.x0, y - p.y0) <= this.cfg.slop) {
         f.x = x;
@@ -219,9 +225,10 @@ export class TouchGestures {
       return out;
     }
     if (!p || p.spoiled || p.dragging) return out;
+    // a press the long press has not claimed is a tap, however long it was held: the long press fires on a frame tick,
+    // so a cutoff of our own here would leave a gap between the two where lifting did nothing
     if (p.fired) return out;
     if (p.showing) out.push({ type: 'longPressCancel' });
-    if (t - p.t0 > this.cfg.tapTime) return out;
     const lt = this.lastTap;
     if (lt && t - lt.t <= this.cfg.doubleTapTime && Math.hypot(p.x0 - lt.x, p.y0 - lt.y) <= this.cfg.doubleTapDist) {
       this.lastTap = null;

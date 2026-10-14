@@ -29,13 +29,18 @@ test('the frame cap keeps an even rate on fast displays and stays out of the way
 test('graphics presets: lower settings cap the resolution, Low drops the shadows', () => {
   assert.equal(pixelRatioFor('high', 1.5), 1.5);
   assert.equal(pixelRatioFor('high', 3), 2);
+  assert.equal(pixelRatioFor('ultra', 3), 3);
   assert.equal(pixelRatioFor('balanced', 2), 1.25);
   assert.equal(pixelRatioFor('balanced', 1), 1, 'never above the display');
   assert.ok(pixelRatioFor('low', 1) < 1);
-  assert.ok(GRAPHICS.high.shadows && GRAPHICS.balanced.shadows && !GRAPHICS.low.shadows);
+  assert.ok(GRAPHICS.ultra.shadows && GRAPHICS.high.shadows && GRAPHICS.balanced.shadows && !GRAPHICS.low.shadows);
+  assert.ok(GRAPHICS.ultra.shadowRadius > GRAPHICS.high.shadowRadius && GRAPHICS.high.shadowRadius > GRAPHICS.balanced.shadowRadius, 'softer shadows the higher the setting');
+  assert.ok(GRAPHICS.ultra.shadowMapSize > GRAPHICS.high.shadowMapSize && GRAPHICS.high.shadowMapSize > GRAPHICS.balanced.shadowMapSize);
   assert.ok(GRAPHICS.high.groundTexture && GRAPHICS.balanced.groundTexture, 'the ground is textured on High and Balanced');
   assert.equal(GRAPHICS.low.groundTexture, false, 'Low keeps a plain ground: software drawing pays for every texture read');
-  assert.ok(GRAPHICS.high.anisotropy > GRAPHICS.balanced.anisotropy);
+  assert.ok(GRAPHICS.ultra.anisotropy >= GRAPHICS.high.anisotropy && GRAPHICS.high.anisotropy > GRAPHICS.balanced.anisotropy);
+  assert.ok(GRAPHICS.ultra.environment > 0 && GRAPHICS.high.environment > 0 && GRAPHICS.balanced.environment > 0, 'reflections on every GPU setting');
+  assert.equal(GRAPHICS.low.environment, 0, 'Low skips the environment lookup');
 });
 
 /** Light reaching the ground, roughly: sky fill plus the sun at its elevation. */

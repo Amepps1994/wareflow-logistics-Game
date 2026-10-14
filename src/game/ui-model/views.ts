@@ -6,15 +6,17 @@ import type { EntityRef, GameState, Shipment, Truck, UpgradeId, StaffMember } fr
 import { PRODUCTS, product } from '../../data/products';
 import { carrier } from '../../data/carriers';
 import { getLayout } from '../layout/siteLayout';
-import { computeInventory, inventoryAccuracy, isOnSite, stockOnHand, storageCounts } from '../simulation/helpers';
+import { computeInventory, dockRepairing, inboundFor, inventoryAccuracy, isOnSite, leaveBy, stockOnHand, storageCounts } from '../simulation/helpers';
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
 import { checkerAt, clerksAtGate, dockNeedsChecker, uncrewedForklifts } from '../systems/staffSystem';
 import { truckProgress } from '../systems/truckSystem';
-import { clockString, gameMinutes, fmtDuration, isSet } from '../../utils/format';
-import { siteDef } from '../config/sites';
+import { TUTORIAL_OUTBOUND_TRUCK } from '../systems/progressionSystem';
+import { clockString, gameMinutes, fmtDuration, fmtMoney, isSet } from '../../utils/format';
+import { canBuyUpgrade, siteDef } from '../config/sites';
+import { DOCK_REPAIR } from '../config/balance';
 import { SLA } from '../config/contracts';
-import { onTimeShare } from '../systems/contractSystem';
-import { shipmentDelayText } from './delays';
+import { collecting, inStarterTerm, onTimeShare } from '../systems/contractSystem';
+import { shipmentDelayText, shipmentLostText } from './delays';
 import {
   FORKLIFT_STATUS_LABEL,
   FORKLIFT_STATUS_TONE,
@@ -22,6 +24,9 @@ import {
   TRUCK_STATUS_TONE,
   dockActivity,
   forkliftActivity,
+  onItsWay,
+  runningLate,
+  shipmentClock,
   shipmentStatusText,
   shipmentTone,
   type Tone,
@@ -63,7 +68,7 @@ export function kpis(s: GameState): Kpis {
     active++;
     if (sh.type === 'inbound') inbound++;
     else outbound++;
-    if (s.time > sh.deadline) late++;
+    if (runningLate(s, sh)) late++;
   }
   const rate = onTimeRate(s) * 100;
   return {
@@ -100,11 +105,40 @@ export interface WarehouseSummary {
   capacity: number;
   utilization: number;
   stockUnits: number;
+  /** The cold room and hazard cage, positions taken or spoken for (capacity 0 where the site has none). */
+  coldUsed: number;
+  coldCapacity: number;
+  hazardUsed: number;
+  hazardCapacity: number;
+}
+
+const ZONE_LABEL = { cold: 'Cold room', hazard: 'Hazard cage' } as const;
+const ZONE_GOODS = { cold: 'frozen', hazard: 'hazardous' } as const;
+
+/**
+ * A special zone (cold room, hazard cage): how full it is and how many of its
+ * pallets are stuck because it has no room. The general racks' numbers never
+ * show this, so the Overview would otherwise say "Operational" at 11%.
+ */
+function zoneState(s: GameState, L: ReturnType<typeof getLayout>, zone: 'cold' | 'hazard'): { taken: number; capacity: number; full: boolean; waiting: number } {
+  const c = storageCounts(s, L, zone);
+  const taken = c.used + c.reserved;
+  let waiting = 0;
+  if (c.capacity) {
+    for (const k of Object.values(s.tasks)) {
+      if (k.status !== 'pending' || !k.palletId || !/storage full/i.test(k.blockedReason)) continue;
+      const p = s.pallets[k.palletId];
+      if (p && product(p.sku).storage === zone) waiting++;
+    }
+  }
+  return { taken, capacity: c.capacity, full: c.capacity > 0 && taken >= c.capacity, waiting };
 }
 
 export function warehouseSummary(s: GameState): WarehouseSummary {
   const L = getLayout(s);
   const c = storageCounts(s, L);
+  const cold = zoneState(s, L, 'cold');
+  const hazard = zoneState(s, L, 'hazard');
   let docked = 0;
   let arriving = 0;
   for (const t of Object.values(s.trucks)) {
@@ -122,11 +156,20 @@ export function warehouseSummary(s: GameState): WarehouseSummary {
   if (util >= 0.99) {
     status = 'Storage full';
     tone = 'bad';
+  } else if (cold.full && cold.waiting) {
+    status = 'Cold room full';
+    tone = 'bad';
+  } else if (hazard.full && hazard.waiting) {
+    status = 'Hazard cage full';
+    tone = 'bad';
   } else if (offline > 0) {
     status = 'Dock offline';
     tone = 'warn';
   } else if (util >= 0.9) {
     status = 'Nearly full';
+    tone = 'warn';
+  } else if (cold.full || hazard.full) {
+    status = cold.full ? 'Cold room full' : 'Hazard cage full';
     tone = 'warn';
   } else if (waiting >= 4) {
     status = 'Congested';
@@ -150,6 +193,10 @@ export function warehouseSummary(s: GameState): WarehouseSummary {
     capacity: c.capacity,
     utilization: util,
     stockUnits: stockOnHand(s, L),
+    coldUsed: cold.taken,
+    coldCapacity: cold.capacity,
+    hazardUsed: hazard.taken,
+    hazardCapacity: hazard.capacity,
   };
 }
 
@@ -164,17 +211,35 @@ export interface InventoryRow {
   status: string;
   tone: Tone;
   storage: string;
+  /** A current client orders it, so it can be reordered. */
+  active: boolean;
+  /** Stock nobody orders any more: whether its collection is booked yet ('' for a product a client orders). */
+  note: string;
 }
 
 export function inventoryRows(s: GameState): InventoryRow[] {
   const L = getLayout(s);
   const inv = computeInventory(s, L);
   const rows: InventoryRow[] = [];
+  const collected = new Set(Object.values(s.shipments).flatMap((sh) => (collecting(sh) ? sh.lines.map((l) => l.sku) : [])));
   for (const p of PRODUCTS) {
     const e = inv[p.sku];
     if (!e) continue;
-    if (!s.activeSkus.includes(p.sku) && e.quantity === 0 && e.incoming === 0) continue;
+    const active = s.activeSkus.includes(p.sku);
+    if (!active && e.quantity === 0 && e.incoming === 0) continue;
     const low = e.quantity < p.reorderThreshold;
+    let status = e.quantity === 0 ? 'Out of stock' : low ? 'Low stock' : 'In stock';
+    let tone: Tone = e.quantity === 0 ? 'bad' : low ? 'warn' : 'good';
+    if (!active) {
+      // stock left from a client who has gone: nobody orders it and a reorder would be refused
+      status = 'No client';
+      tone = 'neutral';
+    } else if (low && (inboundFor(s, p.sku) || e.quantity + e.incoming >= p.reorderThreshold)) {
+      // a truck already brings some (the reorder command refuses a second one while it is on the way), or
+      // pallets already unloaded into the staging lanes cover the shortfall: a red "reorder" here would be a dead click
+      status = 'Arriving';
+      tone = 'info';
+    }
     rows.push({
       sku: p.sku,
       name: p.name,
@@ -183,9 +248,12 @@ export function inventoryRows(s: GameState): InventoryRow[] {
       incoming: e.incoming,
       staged: e.staged,
       reserved: e.reserved,
-      status: e.quantity === 0 ? 'Out of stock' : low ? 'Low stock' : 'In stock',
-      tone: e.quantity === 0 ? 'bad' : low ? 'warn' : 'good',
+      status,
+      tone,
       storage: p.storage,
+      active,
+      // the client who stocked it collects it (contractSystem)
+      note: active ? '' : collected.has(p.sku) ? 'Collection booked' : 'Awaiting collection',
     });
   }
   return rows;
@@ -358,6 +426,8 @@ export interface TrackingView {
   late: boolean;
   /** Time lost and its main causes, or ''. */
   lost: string;
+  /** Time lost in all ("31 min"), or ''. */
+  lostTotal: string;
 }
 
 /** Five-step timeline: Order confirmed → Picked → Loaded → In transit → Delivered. */
@@ -368,22 +438,37 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
   const loadedLabel =
     sh.type === 'outbound' && (cur === 'loading' || (cur === 'picked' && sh.loaded > 0)) ? `Loading ${sh.loaded}/${sh.totalPallets}` : 'Loaded';
   const pickedLabel = sh.type === 'outbound' && st.picked === null && sh.released ? `Picked ${Math.min(sh.picked, sh.totalPallets)}/${sh.totalPallets}` : 'Picked';
-  const deliveredLabel =
-    sh.type === 'inbound' && (cur === 'unloading' || cur === 'arriving')
-      ? cur === 'unloading'
-        ? `Unloading ${sh.picked}/${sh.totalPallets}`
-        : 'Arriving'
-      : 'Delivered';
   const truck = sh.truckId ? s.trucks[sh.truckId] : undefined;
-  const eta = (x: number) => `ETA ${clockString(x)}`;
-  const deliverEta =
-    sh.type === 'outbound' ? (st.transit !== null ? eta(sh.deliverAt) : eta(Math.max(s.time, sh.eta) + sh.transitTime)) : eta(Math.max(s.time, sh.eta));
+  // an inbound truck at the gate or in the yard reads where it is and since when, not an ETA that is always the time now
+  const yard = sh.type === 'inbound' && cur === 'arriving' && truck && (truck.status === 'waitingAtGate' || isSet(truck.gateInAt)) ? truck : undefined;
+  const deliveredLabel =
+    sh.type === 'inbound' && cur === 'unloading'
+      ? `Unloading ${sh.picked}/${sh.totalPallets}`
+      : yard
+        ? yard.status === 'waitingAtGate'
+          ? 'At the gate'
+          : 'In the yard'
+        : sh.type === 'inbound' && cur === 'arriving'
+          ? 'Arriving'
+          : 'Delivered';
+  const clock = shipmentClock(s, sh);
+  const at = (prefix: string, x: number) => `${prefix} ${clockString(x)}`;
+  // an outbound load still at the site has its leave-by and due times to go by: an ETA from the time now would leave
+  // out the loading and the drive out of the yard still to come. Once on its way, its ETA is the one it is judged by.
+  // One turned away has no times to come (its ETA would be the time now).
+  let deliverTime: string;
+  if (cur === 'cancelled') deliverTime = '';
+  else if (sh.type === 'outbound') deliverTime = clock.eta !== null ? at('ETA', clock.eta) : sh.collection ? '' : at('due', sh.deadline);
+  else if (cur === 'unloading' && truck && isSet(truck.dockedAt)) deliverTime = at('since', truck.dockedAt);
+  else if (yard) deliverTime = at('since', isSet(yard.gateInAt) ? yard.gateInAt : yard.statusSince);
+  else deliverTime = at('ETA', Math.max(s.time, truck?.eta ?? sh.eta));
+  const loadedTime = sh.type === 'outbound' && !sh.collection && cur !== 'cancelled' ? at('by', leaveBy(sh)) : '';
   const steps: TimelineStep[] = [
     { key: 'confirmed', label: 'Order confirmed', time: t(st.confirmed), state: 'done' },
     { key: 'picked', label: pickedLabel, time: st.picked !== null ? t(st.picked) : '', state: st.picked !== null ? 'done' : 'pending' },
-    { key: 'loaded', label: loadedLabel, time: st.loaded !== null ? t(st.loaded) : sh.type === 'outbound' ? eta(Math.max(s.time, sh.eta)) : '', state: st.loaded !== null ? 'done' : 'pending' },
+    { key: 'loaded', label: loadedLabel, time: st.loaded !== null ? t(st.loaded) : loadedTime, state: st.loaded !== null ? 'done' : 'pending' },
     { key: 'transit', label: 'In transit', time: st.transit !== null ? t(st.transit) : '', state: st.transit !== null ? 'done' : 'pending' },
-    { key: 'delivered', label: deliveredLabel, time: st.delivered !== null ? t(st.delivered) : deliverEta, state: st.delivered !== null ? 'done' : 'pending' },
+    { key: 'delivered', label: deliveredLabel, time: st.delivered !== null ? t(st.delivered) : deliverTime, state: st.delivered !== null ? 'done' : 'pending' },
   ];
   // mark the first pending step as current (the one in progress)
   if (sh.status !== 'delivered' && sh.status !== 'cancelled') {
@@ -399,16 +484,19 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
   if (sh.status === 'delivered') detail = `Delivered ${clockString(st.delivered ?? s.time)}${sh.late ? ' (late)' : ''}`;
   else if (sh.status === 'cancelled') detail = 'Cancelled';
   else {
-    const left = Math.round(gameMinutes(sh.deadline - s.time));
+    const away = onItsWay(s, sh);
     const where = sh.dockId ?? sh.plannedDock;
-    const dockText = truck?.assignedDock ? `Dock ${truck.assignedDock.slice(1)}` : where ? `Dock ${where.slice(1)}` : '';
-    detail = [dockText, left >= 0 ? `${fmtDuration(left)} left` : `${fmtDuration(-left)} late`].filter(Boolean).join(' · ');
+    const dockText = away ? '' : truck?.assignedDock ? `Dock ${truck.assignedDock.slice(1)}` : where ? `Dock ${where.slice(1)}` : '';
+    // an outbound load at the site counts down to when it must leave, not to delivery at the customer; once on its
+    // way, to delivery, labelled so the countdown does not seem to jump at pull-out. A collection has no deadline.
+    const when = sh.collection ? 'no deadline' : clock.due ? `leave by ${clock.text}` : away ? `due ${clock.text}` : clock.countdown;
+    detail = [dockText, when].filter(Boolean).join(' · ');
   }
   return {
     id: sh.id,
     type: sh.type,
-    status: shipmentStatusText(sh, s.time),
-    tone: shipmentTone(sh, s.time),
+    status: shipmentStatusText(sh, s),
+    tone: shipmentTone(sh, s),
     route: sh.type === 'inbound' ? `${sh.origin} → ${siteDef(s.siteId).short}` : `${siteDef(s.siteId).short} → ${sh.destination}`,
     siteCode: siteDef(s.siteId).code,
     truckId: sh.truckId,
@@ -417,8 +505,9 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
     detail,
     priority: sh.priority,
     pallets: `${sh.type === 'inbound' ? sh.picked : sh.loaded}/${sh.totalPallets} pallets`,
-    late: s.time > sh.deadline && sh.status !== 'delivered',
+    late: runningLate(s, sh),
     lost: shipmentDelayText(sh),
+    lostTotal: shipmentLostText(sh),
   };
 }
 
@@ -434,8 +523,10 @@ export interface PerfView {
   late: number;
   revenueToday: number;
   costsToday: number;
-  /** Staff wages paid today (part of costsToday). */
+  /** Staff wages booked today (part of costsToday). */
   wagesToday: number;
+  /** One-off fees, repairs and training paid today (part of costsToday): the rest is running costs. */
+  feesToday: number;
   penaltiesToday: number;
   throughput: number;
   reputation: number;
@@ -456,27 +547,57 @@ export function perfView(s: GameState): PerfView {
     late: s.metrics.lateToday,
     revenueToday: Math.round(s.economy.revenueToday),
     costsToday: Math.round(s.economy.costsToday),
-    wagesToday: Math.round(Math.min(s.staffing?.wagesToday ?? 0, s.economy.costsToday)),
+    // the wages on the books, not those still accruing, so the running costs left over never go down as the clock runs
+    wagesToday: Math.round(s.economy.wagesPaidToday),
+    feesToday: Math.round(s.economy.feesToday),
     penaltiesToday: Math.round(s.economy.penaltiesToday),
     throughput: throughputPerHour(s),
     reputation: Math.round(s.reputation),
   };
 }
 
-/** Shipments worth showing in pickers: active first, then most recent. */
-export function shipmentList(s: GameState): { id: string; label: string; tone: Tone; type: 'inbound' | 'outbound' }[] {
-  const active = Object.values(s.shipments).filter((x) => x.status !== 'delivered' && x.status !== 'cancelled');
-  active.sort((a, b) => a.eta - b.eta);
+/**
+ * Shipments worth showing in pickers: active first, then the six most recently
+ * finished. `keep` (the tracked shipment) stays listed once it is older than
+ * those, so the tracker's counter and arrows always have it to work from.
+ */
+export function shipmentList(s: GameState, keep: string | null = null): { id: string; label: string; tone: Tone; type: 'inbound' | 'outbound' }[] {
+  const active = activeShipments(s);
   const done = Object.values(s.shipments)
     .filter((x) => x.status === 'delivered' || x.status === 'cancelled')
-    .sort((a, b) => (b.steps.delivered ?? 0) - (a.steps.delivered ?? 0))
-    .slice(0, 6);
+    .sort((a, b) => finishedAt(b) - finishedAt(a))
+    .filter((x, i) => i < 6 || x.id === keep);
   return [...active, ...done].map((x) => ({
     id: x.id,
     label: `${x.id} · ${x.type === 'inbound' ? `from ${x.origin}` : `to ${x.destination}`}`,
-    tone: shipmentTone(x, s.time),
+    tone: shipmentTone(x, s),
     type: x.type,
   }));
+}
+
+/** Shipments under way (not delivered or turned away), the one expected first first. */
+function activeShipments(s: GameState): Shipment[] {
+  return Object.values(s.shipments)
+    .filter((x) => x.status !== 'delivered' && x.status !== 'cancelled')
+    .sort((a, b) => a.eta - b.eta);
+}
+
+// a cancelled shipment has no delivered time; its ETA is close to when it was turned away
+const finishedAt = (x: Shipment) => x.steps.delivered ?? x.eta;
+
+/** Game minutes a finished shipment the player did not pick stays on the tracker before it moves on. */
+export const TRACK_LINGER_MINUTES = 5;
+
+/**
+ * Where the tracker moves on to from shipment `id` when the player did not pick it: once it has been delivered or
+ * turned away for TRACK_LINGER_MINUTES, the shipment under way expected first. Null while it is still under way or
+ * just finished, or when nothing else is.
+ */
+export function nextTracked(s: GameState, id: string | null): string | null {
+  const sh = id ? s.shipments[id] : undefined;
+  if (!sh || (sh.status !== 'delivered' && sh.status !== 'cancelled')) return null;
+  if (gameMinutes(s.time - finishedAt(sh)) < TRACK_LINGER_MINUTES) return null;
+  return activeShipments(s)[0]?.id ?? null;
 }
 
 export function productName(sku: string): string {
@@ -509,35 +630,54 @@ export function bottleneckTab(b: Bottleneck): 'staff' | 'contracts' | 'upgrades'
 export function bottlenecks(s: GameState): Bottleneck[] {
   const out: Bottleneck[] = [];
   const L = getLayout(s);
+  // an upgrade is only worth pointing at where the site can still buy it
+  const buyable = (id: UpgradeId): UpgradeId | undefined => (canBuyUpgrade(s.siteId, s.upgrades, id) ? id : undefined);
   // docks offline
   for (const d of Object.values(s.docks)) {
-    if (d.status === 'offline') out.push({ id: `off:${d.id}`, tone: 'bad', title: `Dock ${d.number} is offline`, detail: `Back ${clockString(d.offlineUntil)} unless you repair it now.`, entity: { kind: 'dock', id: d.id } });
+    if (d.status !== 'offline') continue;
+    const repairing = dockRepairing(s, d);
+    out.push({
+      id: `off:${d.id}`,
+      tone: 'bad',
+      title: `Dock ${d.number} is offline`,
+      detail: repairing ? `Back ${clockString(d.offlineUntil)}.` : `Back ${clockString(d.offlineUntil)}, or repair it now for ${fmtMoney(DOCK_REPAIR.cost)}.`,
+      entity: { kind: 'dock', id: d.id },
+    });
   }
-  // late shipments
-  const late = Object.values(s.shipments).filter((x) => x.status !== 'delivered' && x.status !== 'cancelled' && s.time > x.deadline);
+  // late shipments: an outbound load is once its leave-by time has passed, not only once the customer's deadline has;
+  // a collection has no deadline to miss (no penalty, no reputation)
+  const late = Object.values(s.shipments).filter((x) => runningLate(s, x));
   if (late.length) {
-    const first = late.sort((a, b) => a.deadline - b.deadline)[0]!;
+    const first = late.sort((a, b) => leaveBy(a) - leaveBy(b))[0]!;
     out.push({
       id: 'late',
       tone: 'bad',
       title: late.length === 1 ? `#${first.id} is late` : `${late.length} shipments are late`,
       detail: 'Late shipments pay penalties and cost reputation.',
-      entity: first.truckId ? { kind: 'truck', id: first.truckId } : { kind: 'shipment', id: first.id },
+      entity: first.truckId && s.trucks[first.truckId] ? { kind: 'truck', id: first.truckId } : { kind: 'shipment', id: first.id },
     });
   }
-  // trucks waiting for a dock
-  const waiting = Object.values(s.trucks).filter((t) => isOnSite(t) && !t.assignedDock && (t.status === 'waitingAtGate' || t.status === 'queued'));
+  // trucks waiting for a dock; the guided shift's trucks wait their turn until the tutorial reaches the outbound step
+  const holdTutorialTrucks = s.tutorial.active && s.tutorial.step < 4;
+  const waiting = Object.values(s.trucks).filter(
+    (t) =>
+      isOnSite(t) &&
+      !t.assignedDock &&
+      (t.status === 'waitingAtGate' || t.status === 'queued') &&
+      !(holdTutorialTrucks && (t.tutorial || t.id === TUTORIAL_OUTBOUND_TRUCK)),
+  );
   if (waiting.length) {
     const longest = waiting.reduce((a, b) => ((isSet(a.waitStartAt) ? a.waitStartAt : a.statusSince) <= (isSet(b.waitStartAt) ? b.waitStartAt : b.statusSince) ? a : b));
     const since = isSet(longest.waitStartAt) ? longest.waitStartAt : longest.statusSince;
     const min = Math.round(gameMinutes(s.time - since));
+    const moreDocks = waiting.length >= 3 ? buyable('extraDock') : undefined;
     out.push({
       id: 'yard',
       tone: waiting.length >= 3 || min >= 25 ? 'warn' : 'info',
       title: waiting.length === 1 ? `${longest.id} is waiting for a dock` : `${waiting.length} trucks waiting for a dock`,
-      detail: `Longest wait ${fmtDuration(min)}. Assign a dock${waiting.length >= 3 ? ' or add another one' : ''}.`,
+      detail: `Longest wait ${fmtDuration(min)}. Assign a dock${moreDocks ? ' or add another one' : ''}.`,
       entity: { kind: 'truck', id: longest.id },
-      upgrade: waiting.length >= 3 ? 'extraDock' : undefined,
+      upgrade: moreDocks,
     });
   }
   // docked trucks that cannot progress
@@ -555,18 +695,40 @@ export function bottlenecks(s: GameState): Bottleneck[] {
       title: `Racks ${Math.round(util * 100)}% full`,
       detail: util >= 0.97 ? 'Inbound unloading stops when there is nowhere to put pallets.' : 'Inbound pallets will soon have nowhere to go.',
       entity: { kind: 'warehouse', id: 'site' },
-      upgrade: 'expandedStorage',
+      upgrade: buyable('expandedStorage'),
+    });
+  }
+  // the cold room and hazard cage fill up on their own, out of sight of the general racks' numbers
+  for (const zone of ['cold', 'hazard'] as const) {
+    const z = zoneState(s, L, zone);
+    if (!z.full) continue;
+    out.push({
+      id: `zone:${zone}`,
+      tone: z.waiting ? 'bad' : 'warn',
+      title: `${ZONE_LABEL[zone]} full`,
+      detail: `${z.taken}/${z.capacity} positions taken. ${z.waiting ? `${z.waiting} ${ZONE_GOODS[zone]} pallet${z.waiting === 1 ? '' : 's'} waiting with nowhere to go.` : `The next ${ZONE_GOODS[zone]} delivery has nowhere to go.`}`,
+      entity: { kind: 'warehouse', id: 'site' },
     });
   }
   // short orders
   for (const sh of Object.values(s.shipments)) {
-    if (sh.type !== 'outbound' || sh.short <= 0 || sh.status === 'delivered' || sh.status === 'cancelled') continue;
+    if (sh.type !== 'outbound' || sh.short <= 0 || sh.status === 'delivered' || sh.status === 'cancelled' || sh.collection) continue;
     out.push({ id: `short:${sh.id}`, tone: 'warn', title: `#${sh.id} short ${sh.short} pallet${sh.short === 1 ? '' : 's'}`, detail: 'Not enough stock to fill the order. Reorder the product or ship it partial.', entity: { kind: 'shipment', id: sh.id } });
   }
   // forklifts
   for (const f of Object.values(s.forklifts)) {
-    if (f.brokenUntil > s.time) out.push({ id: `broken:${f.id}`, tone: 'bad', title: `${f.id} broken down`, detail: `Back in service ${clockString(f.brokenUntil)}.`, entity: { kind: 'forklift', id: f.id } });
-    else if (f.battery < 20 && !f.chargerId) out.push({ id: `bat:${f.id}`, tone: 'warn', title: `${f.id} battery ${Math.round(f.battery)}%`, detail: 'Send it to a charger before it runs flat.', entity: { kind: 'forklift', id: f.id }, upgrade: 'fastCharger' });
+    const broken = f.brokenUntil > s.time;
+    if (broken) out.push({ id: `broken:${f.id}`, tone: 'bad', title: `${f.id} broken down`, detail: `Back in service ${clockString(f.brokenUntil)}.`, entity: { kind: 'forklift', id: f.id } });
+    else if (f.battery < 20 && !f.chargerId) out.push({ id: `bat:${f.id}`, tone: 'warn', title: `${f.id} battery ${Math.round(f.battery)}%`, detail: 'Send it to a charger before it runs flat.', entity: { kind: 'forklift', id: f.id }, upgrade: buyable('fastCharger') });
+    if (!broken && f.status !== 'charging' && f.blockedFor > 20) {
+      out.push({
+        id: `blocked:${f.id}`,
+        tone: 'warn',
+        title: `${f.id} is blocked`,
+        detail: `Stuck behind traffic for ${Math.round(f.blockedFor)} s. Move the vehicle in its way or let it reroute.`,
+        entity: { kind: 'forklift', id: f.id },
+      });
+    }
   }
   // crew: forklifts nobody drives, docks without a checker, the gate on self-service
   const coming = (p: (m: StaffMember) => boolean) => Object.values(s.staff ?? {}).some((m) => m.status !== 'offsite' && m.status !== 'leaving' && p(m));
@@ -583,7 +745,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   const fu = forkliftUtilization(s);
   const pendingTasks = Object.values(s.tasks).filter((k) => k.status === 'pending').length;
   if (fu >= 0.85 && pendingTasks >= 4) {
-    out.push({ id: 'fleet', tone: 'warn', title: `Forklifts ${Math.round(fu * 100)}% busy`, detail: `${pendingTasks} jobs waiting for a free forklift.`, entity: null, upgrade: 'buyForklift' });
+    out.push({ id: 'fleet', tone: 'warn', title: `Forklifts ${Math.round(fu * 100)}% busy`, detail: `${pendingTasks} jobs waiting for a free forklift.`, entity: null, upgrade: buyable('buyForklift') });
   }
   out.push(...clientIssues(s));
   const order: Record<Tone, number> = { bad: 0, warn: 1, info: 2, accent: 3, neutral: 4, good: 5 };
@@ -596,11 +758,13 @@ function clientIssues(s: GameState): Bottleneck[] {
   for (const c of Object.values(s.contracts.active)) {
     if (c.status !== 'active' || c.warnedAt < 0) continue;
     const left = Math.max(0, SLA.grace - c.sinceWarning);
+    // an opening client in its first term stays to its end: what is at stake is the renewal
+    const then = inStarterTerm(s, c) ? 'Put it right, or they will not renew.' : `${left} more shipment${left === 1 ? '' : 's'} to put it right, or they leave.`;
     out.push({
       id: `sla:${c.id}`,
       tone: 'bad',
       title: `${c.client} is unhappy with the service`,
-      detail: `${Math.round(onTimeShare(c) * 100)}% on time against ${Math.round(c.terms.sla * 100)}% agreed. ${left} more shipment${left === 1 ? '' : 's'} to put it right, or they leave.`,
+      detail: `${Math.round(onTimeShare(c) * 100)}% on time against ${Math.round(c.terms.sla * 100)}% agreed. ${then}`,
       entity: null,
       contracts: true,
     });

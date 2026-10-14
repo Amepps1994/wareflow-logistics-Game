@@ -1,8 +1,12 @@
 /** Truck orders: assign a dock, hold, prioritise, send to staging, send away. */
-import { isDockedStatus, notify } from '../helpers';
+import type { Shipment, Truck } from '../../../types/game';
+import type { SimContext } from '../context';
+import { adjustReputation, isDockedStatus, notify } from '../helpers';
 import { dispatchToDock, sendToExit, sendToStall, truckAtRest } from '../../systems/truckSystem';
 import { finishAtDock } from '../../systems/dockSystem';
 import { cancelTask } from '../../systems/taskSystem';
+import { cancelTaskBack } from '../../systems/forkliftSystem';
+import { deliverInbound } from '../../systems/shipmentSystem';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
 
 export function truckCommands({ S, ctx }: CommandEnv) {
@@ -17,14 +21,14 @@ export function truckCommands({ S, ctx }: CommandEnv) {
     if (t.status === 'movingToDock' || t.status === 'docking' || isDockedStatus(t)) return fail(`${t.id} is already committed to Dock ${t.assignedDock?.slice(1)}.`);
     if (t.status === 'leaving' || t.status === 'inTransit' || t.status === 'completed') return fail(`${t.id} is leaving the site.`);
     if (d.status === 'offline') return fail(`Dock ${d.number} is offline.`);
-    // give up any previous reservation or queue place
+    // give up any previous reservation or queue place (a dock that went offline meanwhile stays offline)
     if (t.assignedDock) {
       const prev = s.docks[t.assignedDock];
       if (prev) {
         prev.queue = prev.queue.filter((q) => q !== t.id);
         if (prev.truckId === t.id) {
           prev.truckId = null;
-          prev.status = 'available';
+          if (prev.status !== 'offline') prev.status = 'available';
         }
       }
     }
@@ -52,12 +56,13 @@ export function truckCommands({ S, ctx }: CommandEnv) {
     const t = s.trucks[truckId];
     if (!t) return fail('That truck has left the site.');
     t.hold = hold;
-    t.manual = true;
+    // a release hands the truck back to the autopilot, as its hint promises
+    t.manual = hold;
     if (hold && t.assignedDock && !isDockedStatus(t) && t.status !== 'movingToDock' && t.status !== 'docking') {
       const d = s.docks[t.assignedDock];
       if (d && d.truckId === t.id) {
         d.truckId = null;
-        d.status = 'available';
+        if (d.status !== 'offline') d.status = 'available';
       }
       if (d) d.queue = d.queue.filter((q) => q !== t.id);
       t.assignedDock = null;
@@ -100,6 +105,40 @@ export function truckCommands({ S, ctx }: CommandEnv) {
     return ok(`${t.id} → staging bay ${(t.stall ?? 0) + 1}`);
   }
 
+  /** Forklifts on their way to unload this truck turn back; one already carrying keeps its pallet and stores it. */
+  function stopUnloading(c: SimContext, t: Truck): void {
+    const s = c.s;
+    for (const k of Object.values(s.tasks)) {
+      if (k.truckId !== t.id || k.status !== 'active' || k.from.kind !== 'truck') continue;
+      const f = k.forkliftId ? s.forklifts[k.forkliftId] : undefined;
+      if (!f || f.carried) continue;
+      cancelTaskBack(c, f, k);
+      f.steps = [];
+      f.stepIndex = 0;
+      f.stepProgress = 0;
+    }
+  }
+
+  function notifyPartLoaded(c: SimContext, t: Truck, sh: Shipment): void {
+    notify(c, 'warning', `${t.id} dispatched part-loaded`, `${sh.loaded}/${sh.totalPallets} pallets. Revenue is pro-rated and the customer will notice.`, { kind: 'truck', id: t.id });
+  }
+
+  /**
+   * An inbound truck leaves before it is empty, from its door or from staging: what came off is received
+   * (pro-rated revenue, any late penalty, the on-time record) and the rest goes back; nothing off is a refusal.
+   */
+  function sendAwayInbound(c: SimContext, t: Truck, sh: Shipment): void {
+    stopUnloading(c, t);
+    if (t.cargo.length > 0) {
+      notify(c, 'warning', `${t.id} sent away with ${t.cargo.length} pallets`, 'The rest of the delivery is refused and goes back to the supplier.', { kind: 'truck', id: t.id });
+    }
+    if (sh.picked > 0) deliverInbound(c, sh, t);
+    else if (sh.status !== 'delivered') {
+      sh.status = 'cancelled';
+      adjustReputation(c.s, -3);
+    }
+  }
+
   function departTruck(truckId: string): CommandResult {
     const s = S();
     const c = ctx();
@@ -112,21 +151,19 @@ export function truckCommands({ S, ctx }: CommandEnv) {
       const active = Object.values(s.tasks).some((k) => k.truckId === t.id && k.status === 'active' && k.to.kind === 'truck');
       if (active) return fail(`A forklift is loading ${t.id}; wait a moment.`);
       t.manual = true;
-      if (t.direction === 'outbound' && sh && sh.loaded < sh.totalPallets) {
-        notify(c, 'warning', `${t.id} dispatched part-loaded`, `${sh.loaded}/${sh.totalPallets} pallets. Revenue is pro-rated and the customer will notice.`, { kind: 'truck', id: t.id });
-      }
-      if (t.direction === 'inbound' && sh && t.cargo.length > 0) {
-        notify(c, 'warning', `${t.id} sent away with ${t.cargo.length} pallets`, 'The rest of the delivery is refused and goes back to the supplier.', { kind: 'truck', id: t.id });
-        sh.totalPallets = sh.picked;
-        if (sh.status !== 'delivered') {
-          sh.status = 'delivered';
-          sh.steps.delivered = s.time;
-        }
-      }
+      if (t.direction === 'outbound' && sh && sh.loaded < sh.totalPallets) notifyPartLoaded(c, t, sh);
+      if (t.direction === 'inbound' && sh) sendAwayInbound(c, t, sh);
       finishAtDock(c, t);
       return ok(`${t.id} is leaving.`);
     }
     if (t.direction === 'outbound' && sh && sh.status !== 'delivered') {
+      if (sh.loaded > 0) {
+        // part-loaded in staging (moved off a door): dispatched like from the dock, so what is on board is delivered and paid
+        notifyPartLoaded(c, t, sh);
+        sendToExit(c, t);
+        t.manual = true;
+        return ok(`${t.id} is leaving.`);
+      }
       // never loaded: the order is cancelled and its allocations released
       sh.status = 'cancelled';
       for (const pid of sh.palletIds) {
@@ -134,10 +171,18 @@ export function truckCommands({ S, ctx }: CommandEnv) {
         if (p && p.shipmentId === sh.id && p.loc.kind !== 'truck') p.shipmentId = null;
       }
       for (const k of Object.values(s.tasks)) if (k.shipmentId === sh.id && k.status === 'pending') cancelTask(s, k);
-      s.reputation = Math.max(0, s.reputation - 4);
+      adjustReputation(s, -4);
     } else if (t.direction === 'inbound' && sh && sh.status !== 'delivered') {
+      if (sh.picked > 0) {
+        // part-unloaded in staging (moved off a door): sent away like from the dock, so what came off is received and paid
+        sendAwayInbound(c, t, sh);
+        sendToExit(c, t);
+        t.manual = true;
+        return ok(`${t.id} is leaving.`);
+      }
+      // nothing came off: the delivery is refused
       sh.status = 'cancelled';
-      s.reputation = Math.max(0, s.reputation - 3);
+      adjustReputation(s, -3);
     }
     sendToExit(c, t);
     t.manual = true;

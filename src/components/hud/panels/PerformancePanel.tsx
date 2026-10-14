@@ -70,8 +70,9 @@ export function PerformancePanel() {
         <div className={s.kvs}>
           <Row label="Revenue" value={<span className={s.pos}>{fmtMoney(p.revenueToday, { sign: true })}</span>} />
           <Row label="Staff wages" value={<span className={s.neg}>{fmtMoney(-p.wagesToday)}</span>} />
-          <Row label="Facility, equipment & energy" value={<span className={s.neg}>{fmtMoney(-(p.costsToday - p.wagesToday))}</span>} />
-          <Row label="Penalties & fees" value={<span className={p.penaltiesToday ? s.neg : undefined}>{fmtMoney(-p.penaltiesToday)}</span>} />
+          <Row label="Facility, equipment & energy" value={<span className={s.neg}>{fmtMoney(-Math.max(0, p.costsToday - p.wagesToday - p.feesToday))}</span>} />
+          <Row label="Fees, repairs & training" value={<span className={p.feesToday ? s.neg : undefined}>{fmtMoney(-p.feesToday)}</span>} />
+          <Row label="Penalties, claims & detention" value={<span className={p.penaltiesToday ? s.neg : undefined}>{fmtMoney(-p.penaltiesToday)}</span>} />
           <Row label={<b>Net today</b>} value={<b className={net >= 0 ? s.pos : s.neg}>{fmtMoney(net, { sign: true })}</b>} />
         </div>
         <div className={s.progressBlock} style={{ marginTop: 10 }}>
@@ -107,7 +108,8 @@ export function PerformancePanel() {
               <tr>
                 <th>Day</th>
                 <th>Revenue</th>
-                <th>Costs</th>
+                {/* not the day report's Costs: penalties are in here too, so the row adds up to its net */}
+                <th title="Costs plus penalties, claims and detention">All costs</th>
                 <th>Net</th>
                 <th>Shipped</th>
                 <th>Late</th>
@@ -119,9 +121,9 @@ export function PerformancePanel() {
                 return (
                   <tr key={d.day}>
                     <td>Day {d.day}</td>
-                    <td>{fmtMoney(d.revenue, { compact: true })}</td>
-                    <td>{fmtMoney(d.costs + d.penalties, { compact: true })}</td>
-                    <td className={dayNet >= 0 ? s.pos : s.neg}>{fmtMoney(dayNet, { compact: true, sign: true })}</td>
+                    <td>{fmtMoney(d.revenue)}</td>
+                    <td>{fmtMoney(d.costs + d.penalties)}</td>
+                    <td className={dayNet >= 0 ? s.pos : s.neg}>{fmtMoney(dayNet, { sign: true })}</td>
                     <td>{d.shipments}</td>
                     <td className={cx(d.late > 0 && s.neg)}>{d.late}</td>
                   </tr>

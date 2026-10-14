@@ -1,7 +1,8 @@
+/* above the toasts (45): the bar is a stacking context, so its popovers (the bell, the site and account menus) take its level */
 .bar {
   position: absolute;
   inset: 0 0 auto 0;
-  z-index: 40;
+  z-index: 46;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -29,14 +30,14 @@
 .wordmark {
   display: flex;
   flex-direction: column;
-  font: 800 19px/1 var(--font);
+  font: 800 var(--fs-h1)/1 var(--font);
   letter-spacing: -0.02em;
   color: var(--ink-900);
 }
 
 .wordSub {
   margin-top: 3px;
-  font: 600 9.5px/1 var(--font);
+  font: 600 var(--fs-xs)/1 var(--font);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-400);
@@ -81,7 +82,7 @@
   border: none;
   outline: none;
   background: transparent;
-  font: 500 13px var(--font);
+  font: 500 var(--fs-body)/var(--lh-tight) var(--font);
   color: var(--ink-900);
 }
 
@@ -105,7 +106,7 @@
 
 .noResults {
   padding: 14px 10px;
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
   color: var(--ink-500);
   text-align: center;
 }
@@ -131,7 +132,7 @@
 }
 
 .resultTitle {
-  font: 700 13px var(--font);
+  font: 700 var(--fs-body)/var(--lh-tight) var(--font);
   color: var(--ink-900);
   white-space: nowrap;
 }
@@ -141,7 +142,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--ink-500);
 }
 
@@ -198,7 +199,7 @@
   border-radius: 7px;
   background: linear-gradient(160deg, var(--blue-500), var(--blue-700));
   color: #fff;
-  font: 700 10.5px/1 var(--font);
+  font: 700 var(--fs-xs)/1 var(--font);
   letter-spacing: 0.02em;
   box-shadow: 0 3px 8px -3px rgba(37, 84, 232, 0.6);
 }
@@ -220,12 +221,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 700 13px/1.2 var(--font);
+  font: 700 var(--fs-body)/1.2 var(--font);
   color: var(--ink-900);
 }
 
 .siteSub {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   line-height: 1.3;
   color: var(--ink-500);
   white-space: nowrap;
@@ -247,7 +248,7 @@
   border-radius: 999px;
   background: var(--green-100);
   color: var(--green-700);
-  font: 700 12.5px/1 var(--font);
+  font: 700 var(--fs-meta)/1 var(--font);
   white-space: nowrap;
 }
 
@@ -270,7 +271,7 @@
 }
 
 .clock {
-  font: 700 13px/1 var(--font);
+  font: 700 var(--fs-body)/1 var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--ink-900);
 }
@@ -299,6 +300,101 @@
   }
 }
 
+/* practice run: not saved, with the way back to the career */
+.practice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 2px 0 10px;
+  border-radius: 999px;
+  background: var(--blue-50);
+  box-shadow: inset 0 0 0 1px var(--blue-200);
+  color: var(--blue-700);
+  font: 700 var(--fs-meta)/1 var(--font);
+  white-space: nowrap;
+}
+
+.practice > svg {
+  flex: none;
+}
+
+.practice > button {
+  border-radius: 999px;
+}
+
+.practiceNote,
+.practiceShort,
+.practice > button > svg {
+  display: none;
+}
+
+/* the chip takes the room of the brand name and of the profile's name and title (the account menu still shows them;
+   a long name would push the Settings gear off the bar); narrower bars shorten its note, which stays down to 1000 px
+   at every UI size: the search box gives up its room for it, and the site's name goes too (data-bar-narrow from
+   useDocumentSettings: 1100 px at Standard, 1265 px at Large). Below 1000 px the chip drops its note, its cap and
+   the button's longer label, then the search box goes, and a phone keeps the button's icon */
+.practising .wordmark,
+.practising .profileText {
+  display: none;
+}
+
+.practising .profile {
+  padding-right: 6px;
+}
+
+/* under the narrow layout's floor (140 px), still wide enough to click into */
+:global(:root) .bar.practising .search {
+  min-width: 96px;
+}
+
+:global(:root[data-bar-narrow]) .practising .siteText {
+  display: none;
+}
+
+@media (max-width: 1600px) {
+  .practiceText {
+    display: none;
+  }
+  .practiceNote {
+    display: inline;
+  }
+}
+
+@media (max-width: 1000px) {
+  .practice {
+    padding-left: 2px;
+  }
+  .practice > svg,
+  .practiceNote,
+  .practiceLong {
+    display: none;
+  }
+  .practiceShort {
+    display: inline;
+  }
+}
+
+@media (max-width: 900px) {
+  .practising .search {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .practising .brand,
+  .practiceShort {
+    display: none;
+  }
+  .practice > button > svg {
+    display: block;
+  }
+  .practice > button {
+    width: 26px;
+    padding: 0;
+  }
+}
+
 /* cash */
 .cash {
   display: flex;
@@ -314,7 +410,7 @@
 }
 
 .cashLabel {
-  font: 600 10px/1 var(--font);
+  font: 600 var(--fs-xs)/1 var(--font);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-400);
@@ -322,9 +418,16 @@
 
 .cashValue {
   margin-top: 3px;
-  font: 800 14px/1 var(--font);
+  font: 800 var(--fs-body)/1 var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--ink-900);
+}
+
+/* credit left, shown next to the figure while overdrawn */
+.cashSub {
+  margin-left: 6px;
+  font: 600 var(--fs-xs)/1 var(--font);
+  white-space: nowrap;
 }
 
 .cashNeg {
@@ -363,17 +466,18 @@
   color: var(--blue-700);
 }
 
+/* the pill is sized in em so it fits its count at every UI size (18 px at Standard) */
 .badge {
   position: absolute;
-  top: 4px;
-  right: 3px;
-  min-width: 16px;
-  height: 16px;
+  top: 3px;
+  right: 2px;
+  min-width: 1.5em;
+  height: 1.5em;
   padding: 0 4px;
   border-radius: 999px;
   background: var(--red-500);
   color: #fff;
-  font: 700 9.5px/16px var(--font);
+  font: 700 var(--fs-caption)/1.5 var(--font);
   text-align: center;
   box-shadow: 0 0 0 2px var(--paper);
 }
@@ -389,7 +493,7 @@
 
 .profileName {
   overflow: hidden;
-  font: 700 13px/1.2 var(--font);
+  font: 700 var(--fs-body)/1.2 var(--font);
   color: var(--ink-900);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -397,7 +501,7 @@
 
 .profileRole {
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   line-height: 1.3;
   color: var(--ink-500);
   text-overflow: ellipsis;
@@ -439,12 +543,12 @@
 }
 
 .popHead strong {
-  font: 700 14px/1.2 var(--font);
+  font: 700 var(--fs-body)/1.2 var(--font);
   color: var(--ink-900);
 }
 
 .popHead span {
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--ink-500);
 }
 
@@ -485,7 +589,7 @@
   border-radius: 8px;
   background: var(--blue-600);
   color: #fff;
-  font: 700 12px var(--font);
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -520,7 +624,7 @@
   display: grid;
   gap: 6px;
   margin: 0 2px 10px;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
 }
 
@@ -547,21 +651,27 @@
 
 .popNote {
   margin: 10px 2px 0;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   line-height: 1.45;
   color: var(--ink-500);
 }
 
 .notifPop {
+  display: flex;
+  flex-direction: column;
   width: 380px;
+  max-height: calc(100vh - var(--topbar-h) - 24px);
+  overflow: hidden; /* the list below is the one scroller */
   padding-bottom: 6px;
 }
 
 .linkBtn {
   border: none;
   background: none;
-  padding: 0;
-  font: 600 12px var(--font);
+  /* a 24 px hit area that does not move the heading */
+  padding: 5px 0;
+  margin: -5px 0;
+  font: 600 var(--fs-meta)/var(--lh-tight) var(--font);
   color: var(--blue-600);
   cursor: pointer;
 }
@@ -571,8 +681,11 @@
 }
 
 .notifList {
-  max-height: min(460px, calc(100vh - 140px));
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 460px;
   overflow-y: auto;
+  scrollbar-width: thin;
   margin: 0 -6px;
   padding: 0 6px 6px;
 }
@@ -631,18 +744,18 @@
 }
 
 .notifText strong {
-  font: 700 12.5px/1.3 var(--font);
+  font: 700 var(--fs-meta)/1.3 var(--font);
   color: var(--ink-900);
 }
 
 .notifText span {
-  font-size: 12px;
+  font-size: var(--fs-meta);
   line-height: 1.4;
   color: var(--ink-500);
 }
 
 .notifTime {
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--ink-400);
   white-space: nowrap;
 }
@@ -662,7 +775,7 @@
   border: none;
   border-radius: 8px;
   background: transparent;
-  font: 600 13px var(--font);
+  font: 600 var(--fs-body)/var(--lh-tight) var(--font);
   color: var(--ink-800);
   text-align: left;
   cursor: pointer;
@@ -699,12 +812,12 @@
 }
 
 .menuHeadText strong {
-  font: 700 14px/1.2 var(--font);
+  font: 700 var(--fs-body)/1.2 var(--font);
   color: var(--ink-900);
 }
 
 .menuHeadText span {
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--ink-500);
 }
 
@@ -716,13 +829,85 @@
 .menuNote {
   margin-left: auto;
   font-style: normal;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--green-600);
 }
 
-.settingsPop {
-  width: 340px;
-  padding: 14px;
+/* "leave without saving?" under the menu items */
+.menuConfirm {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 10px;
+  border-top: 1px solid var(--ink-100);
+  font-size: var(--fs-meta);
+  color: var(--red-700);
+}
+
+.menuConfirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+/* ---------- settings dialog ---------- */
+/* a centred modal, rendered into <body> (see SettingsButton), over everything in the HUD */
+.dialogBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(20, 32, 59, 0.28);
+  backdrop-filter: blur(2px);
+  animation: fade 0.2s ease both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* a flex column: SettingsMenu's .menu fills it and is the part that scrolls */
+.settingsDialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: min(85vh, 760px);
+  overflow: hidden;
+  padding: 16px 18px 18px;
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: var(--shadow-pop);
+  outline: none;
+  animation: pop 0.16s var(--ease-out);
+}
+
+.dialogClose {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-500);
+  cursor: pointer;
+}
+
+.dialogClose:hover {
+  background: var(--ink-100);
+  color: var(--ink-900);
 }
 
 /* ---------- responsive ---------- */
@@ -746,6 +931,22 @@
   .day {
     display: none;
   }
+}
+
+/* the same step for a scaled-up bar: data-bar-tight from useDocumentSettings (1500 px at Standard, 1725 px at Large),
+   so the Settings gear at the end of the bar stays on a 1536 px window at Large */
+:global(:root[data-bar-tight]) .profileText,
+:global(:root[data-bar-tight]) .long,
+:global(:root[data-bar-tight]) .day {
+  display: none;
+}
+
+:global(:root[data-bar-tight]) .profile {
+  padding-right: 6px;
+}
+
+:global(:root[data-bar-tight]) .short {
+  display: inline;
 }
 
 @media (max-width: 1360px) {
@@ -781,6 +982,20 @@
   }
 }
 
+/* the narrow layout (a 1280 px window at Standard, 1113 px at Large: data-density from useDocumentSettings)
+   tightens the bar the way the 1060 px rule below does, so a scaled-up bar still fits its window */
+:global(:root[data-density='narrow']) .bar {
+  gap: 8px;
+}
+
+:global(:root[data-density='narrow']) .right {
+  gap: 6px;
+}
+
+:global(:root[data-density='narrow']) .search {
+  min-width: 140px;
+}
+
 @media (max-width: 1060px) {
   .bar {
     gap: 8px;
@@ -789,7 +1004,7 @@
     gap: 6px;
   }
   .wordmark {
-    font-size: 17px;
+    font-size: var(--fs-h2);
   }
   .siteText {
     display: none;

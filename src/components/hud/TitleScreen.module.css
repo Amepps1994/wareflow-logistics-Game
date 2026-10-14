@@ -80,11 +80,6 @@
   background: var(--blue-50);
 }
 
-.profileChip:focus-visible {
-  outline: none;
-  box-shadow: var(--ring);
-}
-
 .profileChipText {
   display: grid;
   min-width: 0;
@@ -99,12 +94,12 @@
 }
 
 .profileChipText strong {
-  font: 700 13px/1.25 var(--font);
+  font: 700 var(--fs-body)/1.25 var(--font);
   color: var(--ink-900);
 }
 
 .profileChipText span {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   line-height: 1.3;
   color: var(--blue-600);
 }
@@ -118,7 +113,7 @@
 
 .title {
   margin: 0;
-  font: 800 34px/1 var(--font);
+  font: 800 var(--fs-hero)/1 var(--font);
   letter-spacing: -0.03em;
   color: var(--ink-900);
 }
@@ -126,7 +121,7 @@
 .sub {
   display: block;
   margin-top: 5px;
-  font: 700 11px/1 var(--font);
+  font: 700 var(--fs-caption)/1 var(--font);
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--blue-600);
@@ -134,7 +129,7 @@
 
 .pitch {
   margin: 18px 0 20px;
-  font-size: 14px;
+  font-size: var(--fs-body);
   line-height: 1.55;
   color: var(--ink-600);
 }
@@ -178,16 +173,16 @@
 }
 
 .continueText strong {
-  font: 800 16px var(--font);
+  font: 800 var(--fs-sub)/var(--lh-tight) var(--font);
 }
 
 .continueText span {
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
   opacity: 0.92;
 }
 
 .continueText small {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   opacity: 0.7;
 }
 
@@ -222,12 +217,12 @@
 
 .option strong {
   margin-top: 4px;
-  font: 700 14px var(--font);
+  font: 700 var(--fs-body)/var(--lh-tight) var(--font);
   color: var(--ink-900);
 }
 
 .option span {
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--ink-500);
 }
 
@@ -236,7 +231,7 @@
   align-items: center;
   gap: 6px;
   margin: 12px 0 0;
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--red-700);
 }
 
@@ -256,7 +251,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
 }
 
@@ -269,7 +264,7 @@
 }
 
 .note {
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-400);
 }
 
@@ -290,7 +285,7 @@
 }
 
 .version {
-  font-size: 11px;
+  font-size: var(--fs-caption);
   color: var(--ink-400);
 }
 
@@ -299,7 +294,7 @@
   align-items: center;
   gap: 6px;
   margin: 12px 0 0;
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--green-700);
 }
 
@@ -312,7 +307,7 @@
   border: 1px solid var(--blue-200);
   border-radius: 14px;
   background: var(--blue-50);
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.4;
   color: var(--ink-800);
 }
@@ -330,7 +325,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--red-700);
 }
 
@@ -343,7 +338,7 @@
   border: 1px solid var(--amber-100);
   border-radius: 14px;
   background: #fffaf0;
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.4;
   color: var(--ink-800);
 }
@@ -354,7 +349,7 @@
 
 .slotsTitle {
   margin: 0 0 6px;
-  font: 700 11px/1 var(--font);
+  font: 700 var(--fs-caption)/1 var(--font);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-500);
@@ -392,7 +387,7 @@
   height: 24px;
   border-radius: 8px;
   background: var(--blue-50);
-  font: 700 12px var(--font);
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   color: var(--blue-600);
 }
 
@@ -410,7 +405,7 @@
 
 .slotText strong {
   overflow: hidden;
-  font: 600 13px var(--font);
+  font: 600 var(--fs-body)/var(--lh-tight) var(--font);
   color: var(--ink-900);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -423,10 +418,16 @@
 
 .slotText span {
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--ink-500);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* a career another tab plays now: replacing or deleting it here asks once more */
+.slotText .slotOpen {
+  font-weight: 600;
+  color: var(--amber-700);
 }
 
 .slotActions {
@@ -451,11 +452,6 @@
 .slotIcon:hover {
   background: var(--blue-50);
   color: var(--blue-600);
-}
-
-.slotIcon:focus-visible {
-  outline: none;
-  box-shadow: var(--ring);
 }
 
 .slotDelete:hover {

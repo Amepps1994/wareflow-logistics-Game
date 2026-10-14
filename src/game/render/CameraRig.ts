@@ -21,6 +21,8 @@ const DIST = 260;
 export const ZOOM_MIN = 0.42;
 export const ZOOM_MAX = 3.4;
 const BOUNDS = { x0: -110, x1: 90, z0: -90, z1: 100 };
+/** A pointer still for this long (ms) before release ends the drag without a glide. */
+const HOLD_MS = 80;
 
 export class CameraRig {
   readonly camera: THREE.OrthographicCamera;
@@ -35,8 +37,14 @@ export class CameraRig {
   insets: Insets = { left: 0, right: 0, top: 0, bottom: 0 };
   /** World position to follow each frame (focus/follow mode). */
   follow: (() => THREE.Vector3 | null) | null = null;
+  /** Reduced motion: focus, reset, rotation and zoom snap instead of gliding, and a drag never coasts. */
+  reducedMotion = false;
   private velocity = new THREE.Vector2();
   private dragging = false;
+  /** When the pan last moved (ms); a release after holding still must not coast. */
+  private lastPanAt = 0;
+  /** A focus or reset glide is under way, so new HUD insets shape its framing instead of being compensated. */
+  private framing = false;
   private zoomAnchor: { sx: number; sy: number; world: THREE.Vector3 } | null = null;
   private ray = new THREE.Raycaster();
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -54,8 +62,33 @@ export class CameraRig {
     this.apply();
   }
 
-  setInsets(i: Insets): void {
+  /**
+   * New HUD insets. The view offset moves the look-at target to the middle of the
+   * uncovered area; with `keepWorld` the ground stays where it is on screen (the
+   * target shifts instead), so a panel appearing or hiding does not slide the yard.
+   * A focus or reset glide in progress keeps its destination and is framed by the
+   * new insets.
+   */
+  setInsets(i: Insets, keepWorld = true): void {
+    const sx = this.width / 2;
+    const sy = this.height / 2;
+    const before = new THREE.Vector3();
+    const hit = keepWorld && this.screenToGround(sx, sy, before);
     this.insets = i;
+    this.apply();
+    if (!hit) return;
+    const after = new THREE.Vector3();
+    if (!this.screenToGround(sx, sy, after)) return;
+    // orthographic: the offset is the same shift for every ground point
+    const dx = before.x - after.x;
+    const dz = before.z - after.z;
+    this.target.x += dx;
+    this.target.z += dz;
+    if (!this.framing) {
+      this.desired.x += dx;
+      this.desired.z += dz;
+    }
+    this.clampTarget();
     this.apply();
   }
 
@@ -108,8 +141,11 @@ export class CameraRig {
     this.zoomAnchor = null;
   }
 
-  endDrag(): void {
+  /** `now` is when the release happened (ms, same clock as dragPan). */
+  endDrag(now = performance.now()): void {
     this.dragging = false;
+    // the speed is sampled on pointer moves only: a pointer held still before letting go must not coast on its last move
+    if (this.reducedMotion || now - this.lastPanAt > HOLD_MS) this.velocity.set(0, 0);
   }
 
   /** Cancel any glide left over from a drag. */
@@ -117,8 +153,8 @@ export class CameraRig {
     this.velocity.set(0, 0);
   }
 
-  /** Direct-manipulation pan: keep the ground point under the cursor fixed. */
-  dragPan(px: number, py: number, x: number, y: number, dt: number): void {
+  /** Direct-manipulation pan: keep the ground point under the cursor fixed. `now` is when the move happened (ms). */
+  dragPan(px: number, py: number, x: number, y: number, dt: number, now = performance.now()): void {
     const a = new THREE.Vector3();
     const b = new THREE.Vector3();
     if (!this.screenToGround(px, py, a) || !this.screenToGround(x, y, b)) return;
@@ -129,6 +165,7 @@ export class CameraRig {
     this.desired.copy(this.target);
     this.clampTarget();
     if (dt > 0) this.velocity.lerp(new THREE.Vector2(dx / dt, dz / dt), 0.5);
+    this.lastPanAt = now;
     this.apply();
   }
 
@@ -206,6 +243,7 @@ export class CameraRig {
   }
 
   focus(x: number, z: number, zoom?: number): void {
+    this.framing = true;
     this.desired.set(x, 0, z);
     if (zoom !== undefined) this.desiredZoom = clamp(zoom, ZOOM_MIN, ZOOM_MAX);
     this.zoomAnchor = null;
@@ -214,6 +252,7 @@ export class CameraRig {
 
   reset(): void {
     this.follow = null;
+    this.framing = true;
     this.desired.set(CAMERA_DEFAULT.x, 0, CAMERA_DEFAULT.z);
     this.desiredZoom = CAMERA_DEFAULT.zoom;
     const step = Math.PI * 2;
@@ -240,14 +279,17 @@ export class CameraRig {
       this.velocity.multiplyScalar(Math.exp(-dt * 6));
       this.clampTarget();
     }
-    const kz = damp(9, dt);
+    // reduced motion: no easing, everything lands this frame (keyboard and edge pans stay smooth, they move `desired` a little per frame)
+    const snap = this.reducedMotion;
+    const kz = snap ? 1 : damp(9, dt);
     this.zoom += (this.desiredZoom - this.zoom) * kz;
     if (Math.abs(this.desiredZoom - this.zoom) < 1e-4) this.zoom = this.desiredZoom;
-    const ky = damp(7, dt);
+    const ky = snap ? 1 : damp(7, dt);
     this.yaw += (this.desiredYaw - this.yaw) * ky;
     if (Math.abs(this.desiredYaw - this.yaw) < 1e-4) this.yaw = this.desiredYaw;
+    if (this.framing && Math.hypot(this.desired.x - this.target.x, this.desired.z - this.target.z) < 0.01) this.framing = false;
     if (!this.dragging) {
-      const kt = damp(this.follow ? 6 : 8, dt);
+      const kt = snap ? 1 : damp(this.follow ? 6 : 8, dt);
       this.target.x += (this.desired.x - this.target.x) * kt;
       this.target.z += (this.desired.z - this.target.z) * kt;
     }

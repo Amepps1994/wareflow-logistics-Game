@@ -22,11 +22,12 @@ const INDOOR = {
 const INDOOR_LIGHT = new THREE.Color('#fff4e2');
 
 /**
- * Adds the interior light to a Lambert material: a world-position test in the
+ * Adds the interior light to a lit material: a world-position test in the
  * fragment shader, a few instructions, no extra pass. Every patched material
  * shares one compiled program per variant (the cache key is this function).
+ * The hooks are lines both the Lambert and the Standard shaders have.
  */
-function indoorPatch(shader: THREE.WebGLProgramParametersWithUniforms): void {
+export function indoorPatch(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }): void {
   Object.assign(shader.uniforms, INDOOR);
   shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWfWorld;').replace(
     '#include <project_vertex>',
@@ -47,22 +48,64 @@ function indoorPatch(shader: THREE.WebGLProgramParametersWithUniforms): void {
     );
 }
 
-/** A Lambert material that the interior lighting reaches. */
-export function litMaterial(params: THREE.MeshLambertMaterialParameters = {}): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial(params);
+/**
+ * How surfaces are shaded. 'pbr' (the default on a GPU): physically based
+ * MeshStandardMaterial, with roughness and metalness per kind of surface and
+ * the environment map's reflections (see WorldRenderer). 'flat': the cheaper
+ * MeshLambertMaterial, for PCs that draw WebGL in software, where every
+ * fragment instruction shows. Chosen once, before the first material is made.
+ */
+export type MaterialTier = 'pbr' | 'flat';
+let tier: MaterialTier = 'pbr';
+
+export function setMaterialTier(t: MaterialTier): void {
+  tier = t;
+}
+
+export function materialTier(): MaterialTier {
+  return tier;
+}
+
+/** A lit material of either tier: everything the layers read or set is on both. */
+export type LitMaterial = THREE.MeshLambertMaterial | THREE.MeshStandardMaterial;
+
+/** The parameters the layers use, common to both material classes. */
+export type LitParams = Pick<
+  THREE.MeshStandardMaterialParameters,
+  'map' | 'color' | 'vertexColors' | 'emissive' | 'emissiveIntensity' | 'transparent' | 'opacity' | 'depthWrite' | 'polygonOffset' | 'polygonOffsetFactor' | 'polygonOffsetUnits' | 'side'
+>;
+
+/**
+ * What a surface is made of, for the PBR tier. Roughness 1 is matt (cardboard,
+ * concrete), 0 a mirror; metalness 1 is bare metal, 0 paint, plastic, wood.
+ */
+export interface Surface {
+  roughness?: number;
+  metalness?: number;
+}
+
+/** Painted and coated things: the default for everything not given a surface of its own. */
+export const SURFACE_DEFAULT: Required<Surface> = { roughness: 0.82, metalness: 0 };
+
+/** A lit material that the interior lighting reaches (Standard or Lambert, by tier). */
+export function litMaterial(params: LitParams = {}, surface: Surface = {}): LitMaterial {
+  const m =
+    tier === 'pbr'
+      ? new THREE.MeshStandardMaterial({ ...params, roughness: surface.roughness ?? SURFACE_DEFAULT.roughness, metalness: surface.metalness ?? SURFACE_DEFAULT.metalness })
+      : new THREE.MeshLambertMaterial(params);
   m.onBeforeCompile = indoorPatch;
   return m;
 }
 
 let night = 0;
-let glowing: THREE.MeshLambertMaterial | null = null;
+let glowing: LitMaterial | null = null;
 let pool: THREE.MeshBasicMaterial | null = null;
 let beam: THREE.MeshBasicMaterial | null = null;
 
 /** Lit windows and lamp heads: their own colours by day, a warm glow at night. */
-export function glowingMaterial(): THREE.MeshLambertMaterial {
+export function glowingMaterial(): LitMaterial {
   if (!glowing) {
-    glowing = litMaterial({ vertexColors: true, emissive: '#ffd79a', emissiveIntensity: 0 });
+    glowing = litMaterial({ vertexColors: true, emissive: '#ffd79a', emissiveIntensity: 0 }, { roughness: 0.6 });
     glowing.userData.shared = true;
     setNight(night);
   }

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useSim, rowsEqual, deepEqual } from '../../hooks/useSim';
 import { useUiStore } from '../../stores/uiStore';
-import { trackingView, shipmentList, type TimelineStep } from '../../game/ui-model/views';
+import { nextTracked, trackingView, shipmentList, type TimelineStep } from '../../game/ui-model/views';
 import { Chip, IconButton, cx } from '../ui/primitives';
 import {
   IconRoute,
@@ -10,6 +10,7 @@ import {
   IconPackage,
   IconTruck,
   IconCircleCheck,
+  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
   IconArrowDownToLine,
@@ -29,26 +30,34 @@ const STEP_ICON: Record<string, IconComponent> = {
 /** Bottom-left shipment timeline: Order confirmed → Picked → Loaded → In transit → Delivered. */
 export function ShipmentTracking() {
   const tracked = useUiStore((u) => u.trackedShipment);
-  const list = useSim(shipmentList, rowsEqual);
+  const picked = useUiStore((u) => u.trackPicked);
+  const collapsed = useUiStore((u) => u.trackCollapsed);
+  // the tracked shipment stays in the list after it finishes, so the counter and arrows always have it to work from
+  const list = useSim((st) => shipmentList(st, tracked), rowsEqual);
   const view = useSim((st) => {
     const sh = tracked ? st.shipments[tracked] : undefined;
     return sh ? trackingView(st, sh) : null;
   }, deepEqual);
 
+  // one the player did not pick moves on to the next shipment under way a little after it is done
+  const next = useSim((st) => (picked ? null : nextTracked(st, tracked)));
+
   // fall back to the most relevant shipment if the tracked one disappeared
   useEffect(() => {
-    if (!view && list.length) useUiStore.getState().trackShipment(list[0]!.id);
-  }, [view, list]);
+    if (next) useUiStore.getState().trackShipment(next, false);
+    else if (!view && list.length) useUiStore.getState().trackShipment(list[0]!.id, false);
+  }, [view, list, next]);
 
   const idx = view ? list.findIndex((x) => x.id === view.id) : -1;
   const step = (d: 1 | -1) => {
     if (!list.length) return;
-    const next = list[(Math.max(0, idx) + d + list.length) % list.length]!;
+    // from nothing tracked, Next starts at the first entry and Previous at the last
+    const next = list[idx < 0 ? (d > 0 ? 0 : list.length - 1) : (idx + d + list.length) % list.length]!;
     useUiStore.getState().trackShipment(next.id);
   };
 
   return (
-    <section className={s.panel} aria-label="Shipment tracking" data-hud="track">
+    <section className={cx(s.panel, collapsed && s.collapsed)} aria-label="Shipment tracking" data-hud="track">
       <header className={s.head}>
         <span className={s.title}>
           <span className={s.titleIcon}>
@@ -56,19 +65,29 @@ export function ShipmentTracking() {
           </span>
           Shipment Tracking
         </span>
-        {view ? (
-          <span className={s.meta}>
-            {view.truckId ? (
-              <button type="button" className={s.metaLink} onClick={() => selectAndFocus({ kind: 'truck', id: view.truckId! })}>
-                {view.truckId}
-              </button>
-            ) : null}
-            {view.truckId ? ' · ' : ''}
-            {view.carrier}
-          </span>
-        ) : null}
+        <span className={s.headEnd}>
+          {view ? (
+            <span className={s.meta}>
+              {view.truckId ? (
+                <button type="button" className={s.metaLink} onClick={() => selectAndFocus({ kind: 'truck', id: view.truckId! })}>
+                  {view.truckId}
+                </button>
+              ) : null}
+              {view.truckId ? ' · ' : ''}
+              {view.carrier}
+            </span>
+          ) : null}
+          <IconButton
+            icon={IconChevronDown}
+            label={collapsed ? 'Expand shipment tracking' : 'Collapse shipment tracking'}
+            size="sm"
+            aria-expanded={!collapsed}
+            className={s.collapseBtn}
+            onClick={() => useUiStore.getState().setTrackCollapsed(!collapsed)}
+          />
+        </span>
       </header>
-      {view ? (
+      {collapsed ? null : view ? (
         <div className={s.content}>
           <ol className={s.timeline}>
             {view.steps.map((st, i) => (
@@ -85,11 +104,13 @@ export function ShipmentTracking() {
                   #{view.id}
                   {view.priority !== 'standard' ? <span className={s.prio}>{view.priority}</span> : null}
                 </span>
-                <span className={s.cardRoute}>{view.route}</span>
+                <span className={s.cardRoute} title={view.route}>
+                  {view.route}
+                </span>
                 <Chip tone={view.tone}>{view.status}</Chip>
                 <span className={cx(s.cardDetail, view.late && s.late)} title={view.lost ? `Time lost: ${view.lost}` : undefined}>
                   {view.siteCode} · {view.detail} · {view.pallets}
-                  {view.lost ? ` · lost ${view.lost.split(' · ')[0]}` : ''}
+                  {view.lostTotal ? ` · lost ${view.lostTotal}` : ''}
                 </span>
               </span>
             </button>

@@ -23,6 +23,8 @@ export function PersonPanel({ id }: { id: string }) {
   const ref = { kind: 'staff' as const, id };
   const affordable = v.trainCost !== null && v.cash >= v.trainCost;
   const train = (e: MouseEvent) => {
+    // the second click of a double-click would train the next level too
+    if (e.detail > 1) return;
     const r = runCommand('trainStaff', id);
     useUiStore.getState().showPing(e.clientX, e.clientY, r.message, r.ok);
     if (!r.ok) audio.play('warning');
@@ -47,7 +49,7 @@ export function PersonPanel({ id }: { id: string }) {
       <p className={s.hint} style={{ marginTop: 6 }}>
         {v.activity}
       </p>
-      {v.dismissed ? <Note tone="warn">Taken off the roster: goes home at the end of this visit.</Note> : null}
+      {v.dismissed ? <Note tone="warn">{v.dismissed}</Note> : null}
       <Section title="Skills" aside={v.learnText || undefined}>
         <div className={s.progressBlock}>
           <div className={s.progressHead}>

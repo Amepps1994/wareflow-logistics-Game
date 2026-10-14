@@ -1,7 +1,7 @@
 .panel {
   position: absolute;
   left: calc(var(--gutter) + 346px);
-  top: calc(var(--topbar-h) + 104px);
+  top: calc(var(--topbar-h) + var(--kpi-space));
   z-index: 50;
   width: 290px;
   padding: 10px 12px 12px;
@@ -10,7 +10,7 @@
   background: rgba(20, 32, 59, 0.94);
   color: #dfe6f7;
   box-shadow: var(--shadow-pop);
-  font-size: 12px;
+  font-size: var(--fs-meta);
   animation: in 0.2s var(--ease-out);
 }
 
@@ -34,13 +34,13 @@
 }
 
 .head strong {
-  font: 700 13px var(--font);
+  font: 700 var(--fs-body)/var(--lh-tight) var(--font);
   color: #fff;
 }
 
 .fps {
   margin-left: auto;
-  font: 600 11px var(--font);
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
   color: #9fb0d6;
   font-variant-numeric: tabular-nums;
 }
@@ -120,7 +120,7 @@
 .ok,
 .fail {
   margin: 8px 0 0;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
 }
 
 .ok {
@@ -133,7 +133,7 @@
 
 .foot {
   margin: 8px 0 0;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: #7f8fb6;
 }
 

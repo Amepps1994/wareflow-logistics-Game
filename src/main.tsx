@@ -14,7 +14,7 @@ import './styles/global.css';
 import { App } from './App';
 import { useGameStore } from './stores/gameStore';
 import { useUiStore } from './stores/uiStore';
-import { activeSaveSlot, makeSaveFile, restoreSave, setActiveSaveSlot, withDeviceSettings } from './game/save/saveSystem';
+import { activeSaveSlot, claimSlot, makeSaveFile, restoreSave, setActiveSaveSlot, withDeviceSettings } from './game/save/saveSystem';
 
 /**
  * Optional live-update hook. When WareFlow is published as a hosted page, the
@@ -36,6 +36,8 @@ function start(data: unknown): void {
   const restored = save ? restoreSave(save) : null;
   if (restored) {
     if (typeof slot === 'number') setActiveSaveSlot(slot);
+    // the new page is a new tab as far as the slot knows (saveSystem.claimSlot)
+    claimSlot();
     const ui = useUiStore.getState();
     ui.updateSettings(withDeviceSettings(restored.settings, ui.settings));
     useGameStore.getState().loadNetwork([restored.state, ...restored.others], restored.selectedSite);
@@ -50,7 +52,9 @@ function start(data: unknown): void {
 try {
   hook?.snapshot?.(() => {
     const g = useGameStore.getState();
-    if (!g.started || g.network.gameOver) return {};
+    // a practice run lives in no slot (the active one is its career's), and a career another tab took over is
+    // saved there: the new version opens on the title screen for those, like after a bankruptcy
+    if (!g.started || g.network.gameOver || g.practice || g.openElsewhere) return {};
     const active = g.network.active.state;
     return { save: makeSaveFile(active, useUiStore.getState().settings, g.network.states.filter((s) => s !== active)), slot: activeSaveSlot() };
   });

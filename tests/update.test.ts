@@ -9,6 +9,7 @@ const found = (over: Partial<UpdateInfo> = {}): UpdateInfo => ({
   state: 'available',
   percent: 0,
   canInstall: true,
+  installsOnQuit: true,
   ...over,
 });
 
@@ -36,6 +37,18 @@ test('a downloaded version installs on quit, or now with a restart', () => {
   assert.deepEqual(v.action, { kind: 'restart', label: 'Restart now' });
 });
 
-test('a failed download points to the release page', () => {
-  assert.deepEqual(describeUpdate(found({ state: 'failed' }), '1.2.0').action, { kind: 'page', label: 'Get it' });
+test('a failed download can be tried again in the installed app', () => {
+  assert.deepEqual(describeUpdate(found({ state: 'failed' }), '1.2.0').action, { kind: 'download', label: 'Try again' });
+  // a copy that cannot install has only the release page
+  assert.deepEqual(describeUpdate(found({ state: 'failed', canInstall: false }), '1.2.0').action, { kind: 'page', label: 'Get it' });
+});
+
+test('with Automatic updates turned off mid-download, the notice no longer promises an install on quit', () => {
+  const downloading = describeUpdate(found({ state: 'downloading', percent: 42, installsOnQuit: false }), '1.2.0');
+  assert.doesNotMatch(downloading.text, /installs when you quit/);
+  assert.match(downloading.text, /only with Restart now/);
+  const ready = describeUpdate(found({ state: 'ready', percent: 100, installsOnQuit: false }), '1.2.0');
+  assert.doesNotMatch(ready.text, /installs when you quit/);
+  assert.match(ready.text, /Automatic updates are off, so it installs only with Restart now/);
+  assert.deepEqual(ready.action, { kind: 'restart', label: 'Restart now' });
 });

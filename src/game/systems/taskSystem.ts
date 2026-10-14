@@ -12,10 +12,11 @@
  */
 import type { Forklift, ForkliftStep, GameState, Shipment, Task, TaskType, Truck, Vec2 } from '../../types/game';
 import { FORKLIFT } from '../config/balance';
-import { FLOOR_Y, HEADINGS, INTERIOR, dockX, type NavNode, type SiteLayout } from '../layout/siteLayout';
+import { FLOOR_Y, HEADINGS, INTERIOR, dockX, getLayout, type NavNode, type SiteLayout } from '../layout/siteLayout';
+import { bodiesOverlap, inAnyBox } from './junctions';
 import { findPath, isLockedZone, lanePoints, mainEntry, mouths, nearestNode, pathLength } from '../pathfinding/navGraph';
 import type { SimContext } from '../simulation/context';
-import { findStageSlot, isDockedStatus, slotFree } from '../simulation/helpers';
+import { findStageSlot, isDockedStatus, leaveBy, slotFree } from '../simulation/helpers';
 import { chooseStorageSlot, noteTripStart } from './slottingSystem';
 import { canWork } from './staffSystem';
 import { gameMinutes, isSet } from '../../utils/format';
@@ -43,6 +44,8 @@ export function taskPriority(s: GameState, type: TaskType, truck: Truck | null, 
   if (sh?.priority === 'rush') p += 30;
   else if (sh?.priority === 'express') p += 10;
   if (truck?.priority) p += 40;
+  // a collection has no deadline: its picks wait behind every order and put-away until its truck is at the door
+  if (type === 'pick' && sh?.collection) p -= 25;
   return p;
 }
 
@@ -53,7 +56,8 @@ export function taskPriority(s: GameState, type: TaskType, truck: Truck | null, 
 /**
  * Priority used for dispatch: the stored priority plus live urgency. Picks for
  * a truck that is already on a dock jump ahead (it is burning dock time);
- * operations software also weighs how close the deadline is.
+ * operations software also weighs how close its deadline is (for an
+ * outbound load, its leave-by time).
  */
 export function effectivePriority(ctx: SimContext, task: Task): number {
   const { s } = ctx;
@@ -67,7 +71,8 @@ export function effectivePriority(ctx: SimContext, task: Task): number {
   const truck = task.truckId ? s.trucks[task.truckId] : undefined;
   if (truck && isDockedStatus(truck) && isSet(truck.dockedAt)) p += Math.min(DOCKED_AGING.max, gameMinutes(s.time - truck.dockedAt) * DOCKED_AGING.perMinute);
   if (ctx.mods.smart && sh) {
-    const left = sh.deadline - s.time;
+    // an outbound load must be done by its leave-by time, a road trip before the customer's deadline
+    const left = leaveBy(sh) - s.time;
     p += Math.max(0, Math.min(25, (600 - left) / 24));
   }
   return p;
@@ -78,6 +83,8 @@ export const DOCKED_AGING = { perMinute: 0.5, max: 20 };
 
 export function forkliftAvailable(s: GameState, f: Forklift): boolean {
   if (f.brokenUntil > s.time || f.taskId || f.manual) return false;
+  // a charge the player ordered comes before the next job
+  if (f.chargeAfterJob) return false;
   // nobody aboard (or the driver's shift is over): it takes no new work
   if (!canWork(s, f)) return false;
   if (f.battery <= FORKLIFT.criticalBattery) return false;
@@ -87,6 +94,9 @@ export function forkliftAvailable(s: GameState, f: Forklift): boolean {
   if (!f.chargerId && f.battery < s.settings.chargeThreshold && Object.values(s.chargers).some((c) => !c.forkliftId)) return false;
   // parking manoeuvres can be interrupted only on the open floor
   if (f.steps.length && (f.locks.length || f.waitingFor)) return false;
+  // still driving out of a junction, breaking a jam, or not yet clear of a forklift it drove through:
+  // the next job starts once it is clear (a new route would have it turn round where it stands)
+  if (f.steps.length && (inAnyBox(getLayout(s), f) || s.time < f.ghostUntil + 1.5 || Object.values(s.forklifts).some((o) => o !== f && bodiesOverlap(f, o)))) return false;
   return true;
 }
 
@@ -261,11 +271,24 @@ export function taskSystem(ctx: SimContext): void {
       }
     }
     if (!best) continue;
+    // a lane with a forklift inside and another already waiting takes no third: the job waits instead
+    if (laneBusy(ctx, pick)) continue;
     if (!resolveDestination(ctx, task)) continue;
     startTask(ctx, best, task);
     available.splice(available.indexOf(best), 1);
     if (lane) atDock[lane] = (atDock[lane] ?? 0) + 1;
   }
+}
+
+/**
+ * Is the lane a job's pick-up point lies in full: one forklift inside and one queueing for it? A
+ * third would only stand on the cross aisle in everyone's way, so dispatch holds the job back.
+ */
+function laneBusy(ctx: SimContext, pick: Vec2): boolean {
+  const { s, L } = ctx;
+  const zone = nearestNode(L, pick.x, pick.z).zone;
+  if (!isLockedZone(zone) || !s.locks[zone]) return false;
+  return (s.lockQueue[zone] ?? []).some((id) => s.forklifts[id]?.waitingFor === zone);
 }
 
 /**
@@ -416,10 +439,13 @@ function departure(ctx: SimContext, f: Forklift, toNode: string): { node: string
   return { node: best, startAt: { x: f.x, z: f.z } };
 }
 
-/** Does a forklift standing at `x` on the cross aisle, facing `dir` (+1 east, -1 west), keep clear of every lane mouth? */
-function clearOfMouths(L: SiteLayout, x: number, dir: number): boolean {
-  const a = x - dir * FORKLIFT.bodyRear;
-  const b = x + dir * FORKLIFT.bodyFront;
+/**
+ * Does a forklift standing at `x` on the cross aisle, facing `dir` (+1 east, -1 west), keep clear of every lane mouth
+ * (by `slack` more at each end of its body; less when negative)?
+ */
+function clearOfMouths(L: SiteLayout, x: number, dir: number, slack = 0): boolean {
+  const a = x - dir * (FORKLIFT.bodyRear + slack);
+  const b = x + dir * (FORKLIFT.bodyFront + slack);
   const lo = Math.min(a, b);
   const hi = Math.max(a, b);
   return mouths(L).every((m) => hi <= m.x - FORKLIFT.mouthHalf || lo >= m.x + FORKLIFT.mouthHalf);
@@ -435,17 +461,17 @@ function mainXs(L: SiteLayout): number[] {
 
 /**
  * The nearest place on the cross aisle, driving from `fromX` in direction
- * `dir`, where a forklift can stop without standing in any lane mouth, and
- * the cross-aisle nodes just beyond it and just before it.
+ * `dir`, where a forklift can stop without standing in any lane mouth (by
+ * `slack` to spare), and the cross-aisle nodes just beyond it and just before it.
  */
-export function clearSpot(L: SiteLayout, fromX: number, dir: number): { x: number; beyond: string; before: string } | null {
+export function clearSpot(L: SiteLayout, fromX: number, dir: number, slack = 0): { x: number; beyond: string; before: string } | null {
   const xs = mainXs(L);
   const min = xs[0]! + FORKLIFT.bodyRear;
   const max = xs[xs.length - 1]! - FORKLIFT.bodyRear;
   for (let o = FORKLIFT.releaseClear; o < 24; o += 0.1) {
     const x = fromX + dir * o;
     if (x < min || x > max) return null;
-    if (!clearOfMouths(L, x, dir)) continue;
+    if (!clearOfMouths(L, x, dir, slack)) continue;
     const beyond = dir > 0 ? xs.find((v) => v >= x) : [...xs].reverse().find((v) => v <= x);
     const before = dir > 0 ? [...xs].reverse().find((v) => v < x) : xs.find((v) => v > x);
     if (beyond === undefined || before === undefined) return null;
@@ -453,6 +479,16 @@ export function clearSpot(L: SiteLayout, fromX: number, dir: number): { x: numbe
     return { x, beyond: id(beyond), before: id(before) };
   }
   return null;
+}
+
+/**
+ * Where a forklift standing at `x` on the cross aisle, facing `dir`, pulls
+ * forward to when it is in someone's way (the next spot clear of the lane
+ * mouths ahead, with the margin a held forklift keeps: it may stop a little
+ * short), or null at the end of the line.
+ */
+export function moveOnSpot(L: SiteLayout, x: number, dir: number): { x: number; beyond: string; before: string } | null {
+  return clearSpot(L, x + dir * 0.5, dir, HOLD_MARGIN);
 }
 
 interface RouteOptions {
@@ -666,14 +702,20 @@ function finishOnceClear(steps: ForkliftStep[]): ForkliftStep[] {
   return [...steps.slice(0, k + 1), { op: 'finish' }, ...steps.slice(k + 1, last)];
 }
 
-/** Back out of a parking or charging spot (unless the forklift must first wait for a lane: it waits in the spot), then route. */
-function setOff(ctx: SimContext, f: Forklift, toNode: string, held: Set<string>): ForkliftStep[] {
+/**
+ * Back out of a parking or charging spot, then route. Out of a charging bay, a forklift that must
+ * first wait for a lane waits in the bay. Out of a parking bay it backs out first and queues on the
+ * cross aisle like everyone else: waiting in the bay with the lane taken, it could be shut in by
+ * the forklift queueing for that very lane in front of it.
+ */
+function setOff(ctx: SimContext, f: Forklift, toNode: string, held: Set<string>, opts: RouteOptions = {}): ForkliftStep[] {
   const dep = departure(ctx, f, toNode);
-  const route = routeSteps(ctx, f, dep.node, toNode, held, dep.startAt ? { startAt: dep.startAt } : {});
+  const route = routeSteps(ctx, f, dep.node, toNode, held, dep.startAt ? { ...opts, startAt: dep.startAt } : opts);
   if (f.parked <= 0.01) return route;
   const first = route[0];
   const out: ForkliftStep = { op: 'advance', dist: -f.parked };
-  return first?.op === 'acquire' && first.start ? [first, out, ...route.slice(1)] : [out, ...route];
+  const chargingBay = ctx.L.nodes[dep.node]?.zone !== 'main';
+  return chargingBay && first?.op === 'acquire' && first.start ? [first, out, ...route.slice(1)] : [out, ...route];
 }
 
 function workSteps(wp: WorkPoint, action: 'pick' | 'drop' | 'scan'): ForkliftStep[] {
@@ -720,6 +762,11 @@ export function compileDropSteps(ctx: SimContext, f: Forklift, task: Task): Fork
   const to = workPointTo(ctx, task);
   if (!to) return [{ op: 'finish' }];
   const steps = setOff(ctx, f, to.node, held);
+  // a pallet still up at beam height (re-planned mid-pick) comes down to travel height before the first drive
+  if (f.fork > FORKLIFT.travelForkHeight + 0.05) {
+    const k = steps.findIndex((x) => x.op === 'drive');
+    steps.splice(k < 0 ? steps.length : k, 0, { op: 'fork', height: FORKLIFT.travelForkHeight });
+  }
   steps.push(...workSteps(to, 'drop'));
   steps.push(...exitZoneSteps(ctx, f, to.node, held));
   steps.push({ op: 'finish' });
@@ -747,21 +794,129 @@ export function chargeSteps(ctx: SimContext, f: Forklift, chargerId: string): Fo
   return steps;
 }
 
-/** Steps to park in an idle spot facing the racks. */
+/**
+ * Steps to park in an idle spot facing the racks. It pulls in from wherever its route leaves it on
+ * the cross aisle (one lane or the other), all the way into the bay: measuring from the aisle's
+ * centre line left forklifts that came along the dock-side lane with their tails in the other lane.
+ */
 export function parkSteps(ctx: SimContext, f: Forklift, spot: { x: number; z: number; node: string }): ForkliftStep[] {
   const held = new Set(f.locks);
   const steps = setOff(ctx, f, spot.node, held);
-  const node = ctx.L.nodes[spot.node]!;
-  steps.push({ op: 'turn', heading: HEADINGS.north }, { op: 'fork', height: 0.05 }, { op: 'advance', dist: Math.abs(node.z - spot.z) }, { op: 'finish' });
+  let endZ = f.z;
+  for (const st of steps) {
+    if (st.op === 'drive') endZ = st.path[st.path.length - 1]!.z;
+    else if (st.op === 'advance') endZ += Math.sin(f.heading) * st.dist;
+  }
+  steps.push({ op: 'turn', heading: HEADINGS.north }, { op: 'fork', height: 0.05 }, { op: 'advance', dist: Math.abs(endZ - spot.z) }, { op: 'finish' });
   return steps;
 }
 
-/** Steps for a player "move here" order on open floor. */
-export function moveSteps(ctx: SimContext, f: Forklift, node: string): ForkliftStep[] {
+/** Room a forklift sent to wait on the cross aisle keeps from every lane mouth, beyond its body (it stops up to 4 cm short). */
+const HOLD_MARGIN = 0.05;
+/** Shortest run along the cross aisle for a forklift that has to turn onto it (out of a bay or a lane, or turning round), so it ends up square to the aisle. */
+const HOLD_RUN = 2;
+/** How far (m) from where the player sent it a forklift holding position still counts as there: about a lane's width. */
+export const HOLD_NEAR = 6;
+
+/** The way the forklift faces along the cross aisle (+1 east, -1 west) when it stands square in it, else 0. */
+function aisleFacing(f: Forklift): number {
+  const c = Math.cos(f.heading);
+  if (f.parked > 0.01 || Math.abs(f.z - INTERIOR.crossZ) > 1.3 || Math.abs(c) < 0.7) return 0;
+  return Math.sign(c);
+}
+
+/**
+ * Where a player's "drive here" order takes the forklift: the point on the
+ * cross aisle nearest `x` where it can wait facing the way it arrives (`dir`),
+ * its body clear of every lane mouth and with a clear spot ahead to pull
+ * forward to when it is in someone's way. A forklift may not wait inside a
+ * lane (one at a time goes in) or in a junction, so beside a dock lane, rack
+ * aisle or the cold room is as close as it gets, and towards either end of
+ * the aisle it stops short. Nor where another forklift holds or is heading to
+ * hold (`taken`, see heldSpots). Null if there is nowhere.
+ */
+export function holdSpot(L: SiteLayout, f: Forklift, x: number, taken: { x: number; dir: number }[] = []): { x: number; dir: number } | null {
+  const xs = mainXs(L);
+  const node = L.nodes[currentNode(L, f)]!;
+  const facing = aisleFacing(f);
+  // where it sets off along the cross aisle: where it stands, or the junction of the lane or bay it comes out of
+  const from = facing ? f.x : L.nodes[mainEntry(L, node.id) ?? node.id]!.x;
+  const lo = xs[0]! + FORKLIFT.bodyRear;
+  const hi = xs[xs.length - 1]! - FORKLIFT.bodyRear;
+  const tx = Math.min(hi, Math.max(lo, x));
+  // outwards from the point asked for; of two as near, the one it reaches sooner
+  for (let k = 0; k * 0.1 <= hi - lo; k++) {
+    let best: { x: number; dir: number; run: number } | null = null;
+    for (const c of k ? [tx - k * 0.1, tx + k * 0.1] : [tx]) {
+      if (c < lo || c > hi) continue;
+      const d = c - from;
+      // straight on the way it faces (or staying put), else turning onto the aisle with room to straighten up
+      const straightOn = facing !== 0 && (Math.abs(d) < 0.3 || Math.sign(d) === facing);
+      if (!straightOn && Math.abs(d) < HOLD_RUN) continue;
+      const dir = straightOn ? facing : Math.sign(d);
+      // clear of the lane mouths, and with room ahead to pull forward when it is in someone's way
+      if (!clearOfMouths(L, c, dir, HOLD_MARGIN) || !moveOnSpot(L, c, dir)) continue;
+      // not where another forklift holds (or is heading to hold) in the same lane
+      if (taken.some((t) => t.dir === dir && Math.abs(t.x - c) < FORKLIFT.bodyFront + FORKLIFT.bodyRear + 0.5)) continue;
+      if (!best || Math.abs(d) < best.run) best = { x: c, dir, run: Math.abs(d) };
+    }
+    if (best) return { x: best.x, dir: best.dir };
+  }
+  return null;
+}
+
+/**
+ * Can a forklift wait where it stands for the player: on the cross aisle,
+ * square to it and clear of every lane mouth (give or take where it stopped)?
+ */
+export function canHoldHere(L: SiteLayout, f: Forklift): boolean {
+  const dir = aisleFacing(f);
+  return dir !== 0 && clearOfMouths(L, f.x, dir, -0.2);
+}
+
+/**
+ * Sent somewhere by a player's "drive here" order: holding position there (or
+ * on its way) until resumed. A manual job is not this: its forklift parks when
+ * it has nothing to do, as before.
+ */
+export function holdingPosition(f: Forklift): boolean {
+  return f.manual && typeof f.holdX === 'number';
+}
+
+/** Where the other forklifts holding position for the player stand, or are heading to (and the lane: +1 east, -1 west). */
+export function heldSpots(s: GameState, f: Forklift): { x: number; dir: number }[] {
+  const out: { x: number; dir: number }[] = [];
+  for (const o of Object.values(s.forklifts)) {
+    if (o === f || !holdingPosition(o)) continue;
+    const last = [...o.steps].reverse().find((st) => st.op === 'drive');
+    const p = last?.op === 'drive' ? last.path[last.path.length - 1]! : { x: o.x, z: o.z };
+    out.push({ x: p.x, dir: Math.sign(p.z - INTERIOR.crossZ) || 1 });
+  }
+  return out;
+}
+
+/**
+ * Steps for a player's "drive here" order: to the spot on the cross aisle
+ * that `holdSpot` chose, pulling up in the lane for the way it arrives. It
+ * has no finish step: the forklift stays under the player's orders, holding
+ * position, until it is told to resume automatic work.
+ */
+export function moveSteps(ctx: SimContext, f: Forklift, spot: { x: number; dir: number }): ForkliftStep[] {
+  const { L } = ctx;
+  if (aisleFacing(f) === spot.dir && Math.abs(f.x - spot.x) < 0.3) return []; // already there
+  const xs = mainXs(L);
+  const beyond = spot.dir > 0 ? xs.find((v) => v >= spot.x) : [...xs].reverse().find((v) => v <= spot.x);
+  const node = Object.values(L.nodes).find((n) => n.zone === 'main' && n.x === beyond);
+  if (!node) return [];
   const held = new Set(f.locks);
-  const steps = setOff(ctx, f, node, held);
-  steps.push(...exitZoneSteps(ctx, f, node, held));
-  steps.push({ op: 'finish' });
+  const steps = setOff(ctx, f, node.id, held, { endX: spot.x });
+  // square in its lane at the end (not part way across, when it set off from the other lane)
+  for (let k = steps.length - 1; k >= 0; k--) {
+    const st = steps[k]!;
+    if (st.op !== 'drive') continue;
+    st.path[st.path.length - 1] = { x: spot.x, z: INTERIOR.crossZ + spot.dir * FORKLIFT.laneOffset };
+    break;
+  }
   return steps;
 }
 
@@ -806,7 +961,7 @@ export function canWaitHere(ctx: SimContext, f: Forklift, at: number): boolean {
  * to face the lane when that is closer), queues there, then carries on with
  * the rest of its job.
  */
-export function queueSpotSteps(ctx: SimContext, f: Forklift, at: number): ForkliftStep[] | null {
+export function queueSpotSteps(ctx: SimContext, f: Forklift, at: number, avoid?: { x0: number; x1: number }): ForkliftStep[] | null {
   const { L } = ctx;
   const step = f.steps[at];
   if (step?.op !== 'acquire' || step.to === undefined || step.rest === undefined) return null;
@@ -814,10 +969,14 @@ export function queueSpotSteps(ctx: SimContext, f: Forklift, at: number): Forkli
   if (jx === null) return null;
   const xs = mainXs(L);
   const facing = Math.sign(Math.cos(f.heading)) || 1;
+  // spots other forklifts already stand on (in that lane) are taken
+  const others = Object.values(ctx.s.forklifts).filter((o) => o !== f && Math.abs(o.z - INTERIOR.crossZ) < 1.4);
+  const taken = (x: number, dir: number) =>
+    others.some((o) => Math.sign(o.z - INTERIOR.crossZ) === dir && Math.abs(o.x - x) < FORKLIFT.bodyFront + FORKLIFT.bodyRear + 0.4);
   let best: { x: number; dir: number; cost: number } | null = null;
   for (const dir of [1, -1]) {
     for (let x = xs[0]! + FORKLIFT.bodyRear; x <= xs[xs.length - 1]! - FORKLIFT.bodyRear; x += 0.1) {
-      if (!queueSpotOk(L, x, dir, jx)) continue;
+      if (!queueSpotOk(L, x, dir, jx) || taken(x, dir) || (avoid && x > avoid.x0 && x < avoid.x1)) continue;
       // reached facing `dir`: from behind it, or by turning round in front of it
       const behind = dir * (x - f.x) >= 0;
       const cost = Math.abs(x - f.x) + Math.abs(x - jx) + (dir === facing && behind ? 0 : 4);

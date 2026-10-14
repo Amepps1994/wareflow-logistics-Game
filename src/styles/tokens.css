@@ -4,12 +4,30 @@
   --font: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-cond: 'Barlow Semi Condensed', 'Barlow', 'Segoe UI', system-ui, sans-serif;
 
+  /* UI size (Settings > Display): 0.9 Compact, 1 Standard, 1.15 Large. Set on <html> by
+     useDocumentSettings; every type and layout size below follows it, the world does not. */
+  --ui-scale: 1;
+
+  /* Type scale by role. Sizes are CSS px at Standard; nothing in the HUD sets a bare px font size. */
+  --fs-xs: calc(11px * var(--ui-scale)); /* overlines, badges, chart ticks */
+  --fs-caption: calc(12px * var(--ui-scale)); /* secondary meta: sublabels, hints, chips */
+  --fs-meta: calc(13px * var(--ui-scale)); /* compact labels, table cells, small controls */
+  --fs-body: calc(14px * var(--ui-scale)); /* body, buttons and other interactive labels */
+  --fs-sub: calc(16px * var(--ui-scale)); /* card titles */
+  --fs-h2: calc(17px * var(--ui-scale)); /* panel titles, metric values */
+  --fs-h1: calc(20px * var(--ui-scale)); /* dialog titles */
+  --fs-kpi: calc(21px * var(--ui-scale)); /* KPI values */
+  --fs-display: calc(24px * var(--ui-scale)); /* money */
+  --fs-hero: calc(34px * var(--ui-scale)); /* title screen */
+  --lh-tight: 1.2;
+  --lh-body: 1.4;
+
   --ink-900: #14203b;
   --ink-800: #1e2a4a;
   --ink-700: #2d3a5c;
   --ink-600: #45527a;
   --ink-500: #5b6785;
-  --ink-400: #7d88a5;
+  --ink-400: #6b7694; /* secondary text: 4.5:1 on white (was #7d88a5, 3.5:1) */
   --ink-300: #a7b0c6;
   --ink-200: #d4dae8;
   --ink-150: #e1e6f0;
@@ -58,18 +76,19 @@
   --ring: 0 0 0 3px rgba(37, 84, 232, 0.32);
   --hairline: 1px solid rgba(20, 32, 59, 0.08);
 
-  --topbar-h: 58px;
+  --topbar-h: calc(58px * var(--ui-scale));
   --gutter: 16px;
-  --right-w: 352px;
-  --fleet-h: 214px;
-  --track-h: 132px;
+  --right-w: calc(352px * var(--ui-scale));
+  --fleet-h: calc(214px * var(--ui-scale));
+  --track-h: calc(162px * var(--ui-scale)); /* the Shipment Tracking panel's rendered height */
+  --kpi-space: calc(104px * var(--ui-scale)); /* room under the top bar for the KPI strip */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
 }
 
-@media (max-width: 1279px) {
-  :root {
-    --right-w: 312px;
-    --gutter: 12px;
-  }
+/* Narrow layout: set on <html> by useDocumentSettings when the window is 1280 CSS px or
+   less at Standard size (the width is divided by --ui-scale, so Large switches earlier). */
+:root[data-density='narrow'] {
+  --right-w: calc(312px * var(--ui-scale));
+  --gutter: 12px;
 }

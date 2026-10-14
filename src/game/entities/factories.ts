@@ -123,6 +123,7 @@ export function createShipment(s: GameState, init: ShipmentInit): Shipment {
     damagedShipped: 0,
     delays: {},
     contractId: null,
+    collection: false,
   };
   s.shipments[id] = sh;
   return sh;
@@ -274,6 +275,8 @@ export function createForklift(s: GameState, index: number, x: number, z: number
     distanceToday: 0,
     manual: false,
     parkedAt: null,
+    chargeAfterJob: false,
+    holdX: null,
     parked: 0,
     driverId: null,
     idleSince: 0,

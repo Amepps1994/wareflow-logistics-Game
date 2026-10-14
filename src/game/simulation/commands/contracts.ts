@@ -1,8 +1,10 @@
 /** Client contracts: accept or decline offers, cancel a running contract. */
-import { acceptOffer as accept, cancelContract as cancel, declineOffer as decline } from '../../systems/contractSystem';
+import { acceptOffer as accept, cancelContract as cancel, cancelFee, declineOffer as decline } from '../../systems/contractSystem';
+import { creditLeft } from '../helpers';
+import { creditBlocker } from '../../ui-model/blockers';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
 
-export function contractCommands({ ctx }: CommandEnv) {
+export function contractCommands({ S, ctx }: CommandEnv) {
   function acceptOffer(offerId: string): CommandResult {
     const r = accept(ctx(), offerId);
     return r.ok ? ok(r.message) : fail(r.message);
@@ -14,6 +16,11 @@ export function contractCommands({ ctx }: CommandEnv) {
   }
 
   function cancelContract(contractId: string): CommandResult {
+    const s = S();
+    // the fee is a spend like any other: not past the credit line
+    const c = s.contracts.active[contractId];
+    const why = c?.status === 'active' ? creditBlocker(creditLeft(s), cancelFee(c)) : null;
+    if (why) return fail(why);
     const r = cancel(ctx(), contractId);
     return r.ok ? ok(r.message) : fail(r.message);
   }

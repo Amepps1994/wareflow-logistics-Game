@@ -1,6 +1,7 @@
 /** Small, reusable HUD building blocks. */
 import { useEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import type { Tone } from '../../game/ui-model/describe';
+import { reducedMotion } from '../../hooks/useDocumentSettings';
 import {
   IconCircleAlert,
   IconCircleCheck,
@@ -94,11 +95,12 @@ export function Progress({ value, tone = 'good', size = 'md', label }: { value: 
 // Layout helpers
 // ---------------------------------------------------------------------------
 
-export function KV({ label, children, tone }: { label: ReactNode; children: ReactNode; tone?: Tone }) {
+/** A label and its value on one line; a value too long for it ends in an ellipsis, or with `wrap` (a sentence) wraps. */
+export function KV({ label, children, tone, wrap }: { label: ReactNode; children: ReactNode; tone?: Tone; wrap?: boolean }) {
   return (
     <div className={s.kv}>
       <span className={s.kvLabel}>{label}</span>
-      <span className={cx(s.kvValue, tone && s[`text-${tone}`])}>{children}</span>
+      <span className={cx(s.kvValue, wrap && s.kvWrap, tone && s[`text-${tone}`])}>{children}</span>
     </div>
   );
 }
@@ -203,6 +205,13 @@ export function AnimatedNumber({ value, format, className, flash = true }: { val
     cancelAnimationFrame(raf.current);
     from.current = cur.current;
     if (flash) setDir(value > cur.current ? 1 : -1);
+    const timer = window.setTimeout(() => setDir(0), 900);
+    if (reducedMotion()) {
+      // no count-up: the new value shows at once (the colour still says which way it went)
+      cur.current = value;
+      setShown(value);
+      return () => window.clearTimeout(timer);
+    }
     const start = performance.now();
     const dur = 650;
     const step = (t: number) => {
@@ -214,7 +223,6 @@ export function AnimatedNumber({ value, format, className, flash = true }: { val
       if (k < 1) raf.current = requestAnimationFrame(step);
     };
     raf.current = requestAnimationFrame(step);
-    const timer = window.setTimeout(() => setDir(0), 900);
     return () => {
       cancelAnimationFrame(raf.current);
       window.clearTimeout(timer);

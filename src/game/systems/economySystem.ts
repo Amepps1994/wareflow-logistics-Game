@@ -2,15 +2,31 @@
  * EconomySystem — running costs (facility, equipment, energy; wages are paid
  * by staffSystem), detention fees for
  * trucks kept too long, reputation loss for queues backing up onto the public
- * road, day rollover and bankruptcy.
+ * road, day rollover and bankruptcy. The low-cash warning is the company's,
+ * so the network raises it (Network.checkCash) with every site's wages added up.
  */
+import type { GameState } from '../../types/game';
 import { CREDIT_LIMIT, ECONOMY, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
+import { SHIFT_BY_ID, nextShiftChange } from '../config/staff';
 import type { SimContext } from '../simulation/context';
 import { addLedger, adjustReputation, isOnSite, notify, penalize, stockOnHand } from '../simulation/helpers';
-import { dayOf, gameMinutes, isSet } from '../../utils/format';
+import { dayOf, gameMinutes, isSet, plural } from '../../utils/format';
 import { LANES } from '../layout/siteLayout';
+import { shiftWagePerHour } from './staffSystem';
 
 const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
+
+/**
+ * What the next shift's wages come to as rostered (the shift's hours at its
+ * hourly rate), or eight hours of running costs in a state from before staffing.
+ */
+export function nextShiftWages(s: GameState): number {
+  if (!s.staff || !s.staffing) return (Object.keys(s.forklifts).length * ECONOMY.forkliftPerHour + ECONOMY.facilityPerHour) * 8;
+  const { shift } = nextShiftChange(s.time);
+  const def = SHIFT_BY_ID[shift];
+  const hours = (def.end - def.start + 24) % 24;
+  return shiftWagePerHour(s, shift) * hours;
+}
 
 export function economySystem(ctx: SimContext): void {
   const { s, dt } = ctx;
@@ -33,9 +49,10 @@ export function economySystem(ctx: SimContext): void {
   }
 
   if (s.tick % 30 === 3) {
-    // Detention: carriers bill for time on site beyond the free window.
+    // Detention: carriers bill for time on site beyond the free window. A collection's truck waits its turn on
+    // purpose (it has no deadline), so it bills none.
     for (const t of Object.values(s.trucks)) {
-      if (!isOnSite(t) || !isSet(t.gateInAt)) continue;
+      if (!isOnSite(t) || !isSet(t.gateInAt) || s.shipments[t.shipmentId]?.collection) continue;
       const dwell = gameMinutes(s.time - t.gateInAt);
       const over = dwell - ECONOMY.detentionFreeMinutes;
       if (over <= 0) continue;
@@ -54,7 +71,7 @@ export function economySystem(ctx: SimContext): void {
       adjustReputation(s, -ECONOMY.roadQueueRepPerMinute * roadQueue * (30 / SIM_SECONDS_PER_GAME_MINUTE));
       if (s.time - s.lastQueueAlert > 200) {
         s.lastQueueAlert = s.time;
-        notify(ctx, 'warning', 'Trucks queuing on the public road', `${roadQueue} truck(s) are waiting outside the gate. Free up docks or staging bays.`, { kind: 'gate', id: 'gate' });
+        notify(ctx, 'warning', 'Trucks queuing on the public road', `${plural(roadQueue, 'truck')} ${roadQueue === 1 ? 'is' : 'are'} waiting outside the gate. Free up docks or staging bays.`, { kind: 'gate', id: 'gate' });
       }
     }
   }
@@ -75,6 +92,8 @@ export function economySystem(ctx: SimContext): void {
     e.revenueToday = 0;
     e.costsToday = 0;
     e.penaltiesToday = 0;
+    e.feesToday = 0;
+    e.wagesPaidToday = 0;
     const m = s.metrics;
     m.completedToday = 0;
     m.lateToday = 0;

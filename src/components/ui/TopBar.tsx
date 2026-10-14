@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { EntityRef, GameState } from '../../types/game';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
@@ -7,19 +8,23 @@ import { levelDef, LEVELS, XP_PER_PALLET } from '../../game/config/levels';
 import { tierDef } from '../../game/config/contracts';
 import { SITES, siteDef, type SiteId } from '../../game/config/sites';
 import { siteRows } from '../../game/ui-model/network';
+import { levelBlocker } from '../../game/ui-model/blockers';
 import { carrier } from '../../data/carriers';
 import { product } from '../../data/products';
 import { clockString, fmtMoney, fmtRelative } from '../../utils/format';
-import { saveNetwork } from '../../game/save/saveSystem';
 import { FAST_FORWARD_DECISION_SPEED } from '../../game/simulation/Network';
+import { CREDIT_LIMIT } from '../../game/config/balance';
 import type { GameSpeed } from '../../game/simulation/Simulation';
 import { saveNow } from '../../hooks/useAutosave';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { desktop } from '../../game/desktop';
-import { openLink } from '../hud/actions';
+import type { SlotClaim } from '../../game/save/saveSystem';
+import { goToSite, openLink } from '../hud/actions';
+import { backToCareer } from '../hud/startCareer';
 import { TRUCK_STATUS_LABEL, FORKLIFT_STATUS_LABEL, SHIPMENT_STATUS_LABEL, TRACTOR_STATUS_LABEL } from '../../game/ui-model/describe';
 import { STAFF_STATUS_LABEL } from '../../game/ui-model/staff';
 import { ROLE_LABEL } from '../../game/config/staff';
-import { Kbd, Segmented, cx, Chip, Progress } from './primitives';
+import { Button, Kbd, Segmented, cx, Chip, Progress } from './primitives';
 import {
   IconBell,
   IconBuilding2,
@@ -40,11 +45,14 @@ import {
   IconRoute,
   IconSave,
   IconGamepad2,
+  IconGraduationCap,
   IconLogOut,
+  IconPlay,
   IconCircleAlert,
   IconCircleCheck,
   IconInfo,
   IconTriangleAlert,
+  IconX,
   type IconComponent,
 } from './icons';
 import { SettingsMenu } from './SettingsMenu';
@@ -64,8 +72,10 @@ export function Logo() {
 }
 
 export function TopBar() {
+  // a practice run says so in the bar (PracticeChip), in the room of the brand name and the profile's name
+  const practice = useGameStore((g) => g.practice);
   return (
-    <header className={s.bar} data-hud="top">
+    <header className={cx(s.bar, practice && s.practising)} data-hud="top">
       <div className={s.brand}>
         <Logo />
         <span className={s.wordmark}>
@@ -74,6 +84,7 @@ export function TopBar() {
       </div>
       <SearchBox />
       <div className={s.right}>
+        {practice ? <PracticeChip /> : null}
         <SiteSelector />
         <ClockAndSpeed />
         <CashChip />
@@ -244,19 +255,6 @@ function SearchBox() {
 // Site selector
 // ---------------------------------------------------------------------------
 
-/** Switch the view (and the HUD) to another open site. */
-export function goToSite(id: SiteId, then?: () => void): void {
-  const ui = useUiStore.getState();
-  ui.select(null);
-  ui.setHover(null);
-  ui.openContextMenu(null);
-  ui.setFollowing(false);
-  ui.trackShipment(null);
-  ui.setOverlay('none');
-  useGameStore.getState().switchSite(id);
-  then?.();
-}
-
 function SiteSelector() {
   const overlay = useUiStore((u) => u.overlay);
   const setOverlay = useUiStore((u) => u.setOverlay);
@@ -289,11 +287,11 @@ function SiteSelector() {
         onClick={() => setOverlay(open ? 'none' : 'site')}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`Site: ${here.name}, ${here.full}% full, ${here.docked} of ${here.docks} docks occupied. Open the network menu`}
+        aria-label={`Site: ${here.name}, ${here.full}% full, ${here.docked} of ${here.docks} docks occupied.${others ? ` ${others} other site${others === 1 ? ' needs' : 's need'} attention.` : ''} Open the network menu`}
       >
         <span className={s.siteCode}>
           {here.code}
-          {others ? <span className={s.siteAlert} aria-label={`${others} other site${others === 1 ? '' : 's'} need attention`} /> : null}
+          {others ? <span className={s.siteAlert} /> : null}
         </span>
         <span className={s.siteText}>
           <span className={s.siteName}>
@@ -332,7 +330,7 @@ function SiteSelector() {
                   ? `${r.full}% full · ${r.docked}/${r.docks} docked${r.waiting ? ` · ${r.waiting} waiting` : ''} · ${fmtMoney(r.revenueToday, { compact: true })} today`
                   : r.status === 'available'
                     ? r.pitch
-                    : `Opens at network level ${r.unlockLevel} · ${r.pitch}`;
+                    : `${levelBlocker(lvl.level, r.unlockLevel) ?? ''} ${r.pitch}`.trim();
             const body = (
               <>
                 <span className={cx(s.siteCode, r.status === 'locked' && s.siteCodeLocked)}>{r.code}</span>
@@ -400,14 +398,14 @@ function ClockAndSpeed() {
   const clock = useSim((st) => ({ t: clockString(st.time), day: st.day }));
   // fast-forward eases off while a decision waits (Network.effectiveSpeed)
   const decision = useSim((st) => st.events.some((e) => !e.resolved));
-  const easing = speed === 8 && decision;
+  const easing = speed > FAST_FORWARD_DECISION_SPEED && decision;
   const paused = speed === 0;
   return (
     <div className={s.clockWrap}>
       <div
         className={cx(s.live, paused && s.livePaused)}
         aria-live="off"
-        title={easing ? `Fast-forward runs at ${FAST_FORWARD_DECISION_SPEED}× until the decision is made` : undefined}
+        title={easing ? `Running at ${FAST_FORWARD_DECISION_SPEED}× until the decision is made` : undefined}
       >
         {paused ? <IconPause size={12} /> : <span className={s.liveDot} />}
         <span className={s.liveText}>{paused ? 'Paused' : easing ? `${FAST_FORWARD_DECISION_SPEED}×` : 'Live'}</span>
@@ -416,15 +414,15 @@ function ClockAndSpeed() {
       </div>
       <Segmented
         label="Simulation speed"
-        size="sm"
+        size="md"
         value={String(speed) as `${GameSpeed}`}
         onChange={(v) => useGameStore.getState().setSpeed(Number(v) as GameSpeed)}
         options={[
-          { value: '0', label: <IconPause size={13} />, title: 'Pause (Space)' },
-          { value: '1', label: '1×', title: 'Normal speed (1)' },
-          { value: '2', label: '2×', title: 'Double speed (2)' },
-          { value: '4', label: '4×', title: 'Fast (3)' },
-          { value: '8', label: '8×', title: `Fast-forward (4): slows to ${FAST_FORWARD_DECISION_SPEED}× while a decision is open` },
+          { value: '0', label: <IconPause size={13} aria-label="Pause" />, title: 'Pause (Space)' },
+          { value: '1', label: '1×', title: 'Normal speed, 1× · key 1' },
+          { value: '2', label: '2×', title: 'Double speed, 2× · key 2' },
+          { value: '4', label: '4×', title: `Fast, 4× · key 3: slows to ${FAST_FORWARD_DECISION_SPEED}× while a decision is open` },
+          { value: '8', label: '8×', title: `Fast-forward, 8× · key 4: slows to ${FAST_FORWARD_DECISION_SPEED}× while a decision is open` },
         ]}
       />
     </div>
@@ -433,11 +431,17 @@ function ClockAndSpeed() {
 
 function CashChip() {
   const cash = useSim((st) => Math.round(st.economy.cash));
-  const today = useSim((st) => Math.round(st.economy.revenueToday - st.economy.costsToday - st.economy.penaltiesToday));
+  // the company's day: every open site, not only the one on screen (cash is shared, the day's figures are kept per site)
+  const net = useNetwork((n) => ({ today: Math.round(n.states.reduce((a, st) => a + st.economy.revenueToday - st.economy.costsToday - st.economy.penaltiesToday, 0)), sites: n.states.length }));
+  // overdrawn: what is left of the credit line before the bank freezes the account
+  const credit = cash < 0 ? `${fmtMoney(cash - CREDIT_LIMIT)} of ${fmtMoney(-CREDIT_LIMIT)} credit left` : '';
   return (
-    <div className={cx(s.cash, cash < 0 && s.cashNeg)} title={`Net today ${fmtMoney(today, { sign: true })}`}>
+    <div className={cx(s.cash, cash < 0 && s.cashNeg)} title={`Net today${net.sites > 1 ? ' (all sites)' : ''} ${fmtMoney(net.today, { sign: true })}${credit ? ` · ${credit}` : ''}`}>
       <span className={s.cashLabel}>Cash</span>
-      <span className={s.cashValue}>{fmtMoney(cash)}</span>
+      <span className={s.cashValue}>
+        {fmtMoney(cash)}
+        {cash < 0 ? <span className={s.cashSub}>{fmtMoney(cash - CREDIT_LIMIT, { compact: true })} credit left</span> : null}
+      </span>
     </div>
   );
 }
@@ -501,6 +505,8 @@ function Notifications() {
                       setOverlay('none');
                       openLink(n.link);
                     } else if (n.entity) {
+                      // out of the way of the panel it opens (a pallet's Recount or Repack sits where the list hangs)
+                      setOverlay('none');
                       const ui = useUiStore.getState();
                       if (n.entity.kind === 'shipment') ui.trackShipment(n.entity.id);
                       ui.select(n.entity);
@@ -529,19 +535,77 @@ function Notifications() {
 // Profile & settings
 // ---------------------------------------------------------------------------
 
+/**
+ * A practice run ("Replay the guided shift") saves nothing: the bar says so for as long as it runs, with the way
+ * back to the career, which stands out once the guided shift is over. Only the button leaves the run. Narrower
+ * bars keep less of it (the chip's title still says what it is): a shorter note, which stays down to 1000 px wide at
+ * every UI size, then a shorter button alone, then on a phone, where the account menu is hidden, the button's icon.
+ */
+function PracticeChip() {
+  const over = useSim((st) => st.tutorial.done);
+  return (
+    <span className={s.practice} title="Practice run: nothing here is saved. Your career stays as you left it." data-practice-chip>
+      <IconGraduationCap size={14} />
+      <span className={s.practiceText}>Practice run · not saved</span>
+      <span className={s.practiceNote}>Not saved</span>
+      <Button
+        size="sm"
+        variant={over ? 'primary' : 'secondary'}
+        icon={IconPlay}
+        aria-label="Back to my career"
+        onClick={() => {
+          useUiStore.getState().setOverlay('none');
+          backToCareer();
+        }}
+      >
+        <span className={s.practiceLong}>Back to my career</span>
+        <span className={s.practiceShort}>My career</span>
+      </Button>
+    </span>
+  );
+}
+
+/** Save now's note when another tab has taken this career's slot (useAutosave). */
+const TAKEN_NOTE: Record<SlotClaim, string> = { opened: 'Open in another tab', replaced: 'Replaced in another tab', deleted: 'Deleted in another tab' };
+
 function Profile() {
   const overlay = useUiStore((u) => u.overlay);
   const setOverlay = useUiStore((u) => u.setOverlay);
   const profile = useProfileStore((p) => p.profile);
+  // a practice run ("Replay the guided shift") saves nothing: its menu leads back to the career instead
+  const practice = useGameStore((g) => g.practice);
   const open = overlay === 'profile';
   const [saved, setSaved] = useState('');
   const [editing, setEditing] = useState(false);
+  // where the player is going when the game could not be saved first, until they say so
+  const [leaving, setLeaving] = useState<'menu' | 'replay' | 'quit' | null>(null);
   const name = profile?.name ?? 'Your profile';
   const role = profile?.title ?? 'Not set up yet';
   const showEditor = open && editing;
   const close = () => {
     setEditing(false);
+    setLeaving(null);
     setOverlay('none');
+  };
+  const leave = (to: 'menu' | 'replay' | 'quit') => {
+    close();
+    if (to === 'quit') {
+      desktop?.quit();
+      return;
+    }
+    // back to the main menu with a note: New game there runs the guided shift again, as a practice run
+    if (to === 'replay') useUiStore.getState().setTitleHint('replay');
+    useGameStore.getState().setStarted(false);
+  };
+  // the title screen (or a closed window) has no way back to the game in memory, so when the save fails
+  // (storage blocked in this window) the player decides. A finished run, a practice run and a career another
+  // tab plays now save nothing anyway and leave at once
+  const saveAndLeave = (to: 'menu' | 'replay' | 'quit') => {
+    const ok = saveNow();
+    // read after the save, which may just have found the career taken over by another tab
+    const g = useGameStore.getState();
+    if (ok || g.network.gameOver || g.practice || g.openElsewhere) leave(to);
+    else setLeaving(to);
   };
   return (
     <div className={s.profileWrap}>
@@ -552,6 +616,7 @@ function Profile() {
           if (open) close();
           else {
             setEditing(false);
+            setLeaving(null);
             setOverlay('profile');
           }
         }}
@@ -594,69 +659,114 @@ function Profile() {
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => setEditing(true)} data-profile-edit>
             <IconIdCard size={16} /> {profile ? 'Edit profile' : 'Create your profile'}
           </button>
-          <button
-            type="button"
-            role="menuitem"
-            className={s.menuItem}
-            onClick={() => {
-              const ok = saveNetwork(useGameStore.getState().network, useUiStore.getState().settings);
-              setSaved(ok ? 'Saved' : 'Storage unavailable');
-              window.setTimeout(() => setSaved(''), 1600);
-            }}
-          >
-            <IconSave size={16} /> Save now {saved ? <em className={s.menuNote}>{saved}</em> : null}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className={s.menuItem}
-            onClick={() => {
-              setOverlay('none');
-              saveNow();
-              useGameStore.getState().setStarted(false);
-            }}
-          >
-            <IconGamepad2 size={16} /> Main menu (saved games, new game)
-          </button>
-          {desktop ? (
+          {practice ? (
             <button
               type="button"
               role="menuitem"
               className={s.menuItem}
               onClick={() => {
-                saveNow();
-                desktop?.quit();
+                close();
+                backToCareer();
+              }}
+              data-back-to-career
+            >
+              <IconPlay size={16} /> Back to my career
+            </button>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              className={s.menuItem}
+              onClick={() => {
+                const ok = saveNow();
+                const taken = useGameStore.getState().openElsewhere;
+                setSaved(ok ? 'Saved' : taken ? TAKEN_NOTE[taken] : 'Storage unavailable');
+                window.setTimeout(() => setSaved(''), 1600);
               }}
             >
-              <IconLogOut size={16} /> Save and quit
+              <IconSave size={16} /> Save now {saved ? <em className={s.menuNote}>{saved}</em> : null}
+            </button>
+          )}
+          <button type="button" role="menuitem" className={s.menuItem} onClick={() => saveAndLeave('menu')}>
+            <IconGamepad2 size={16} /> Main menu (saved games, new game)
+          </button>
+          {desktop ? (
+            <button type="button" role="menuitem" className={s.menuItem} onClick={() => saveAndLeave('quit')}>
+              <IconLogOut size={16} /> {practice ? 'Quit' : 'Save and quit'}
             </button>
           ) : null}
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('goals')}>
             <IconTarget size={16} /> Goals
           </button>
+          {practice ? null : (
+            <button type="button" role="menuitem" className={s.menuItem} onClick={() => saveAndLeave('replay')}>
+              <IconGraduationCap size={16} /> Replay the guided shift
+            </button>
+          )}
+          <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('settings')}>
+            <IconSettings size={16} /> Settings
+          </button>
           <button type="button" role="menuitem" className={s.menuItem} onClick={() => setOverlay('help')}>
             <IconCircleHelp size={16} /> Controls &amp; help
           </button>
+          {leaving ? (
+            <div className={s.menuConfirm} role="alert">
+              <span>This game can’t be saved in this window. {leaving === 'quit' ? 'Quit' : 'Leave it'} anyway?</span>
+              <span className={s.menuConfirmActions}>
+                <Button size="sm" variant="ghost" onClick={() => setLeaving(null)}>
+                  Stay
+                </Button>
+                <Button size="sm" variant="danger" onClick={() => leave(leaving)}>
+                  {leaving === 'quit' ? 'Quit' : 'Leave'}
+                </Button>
+              </span>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
   );
 }
 
+/**
+ * Settings opens as a centred modal dialog. It is rendered into <body> (a portal) rather than
+ * under the bar: the bar's backdrop-filter would make it the containing block of the fixed
+ * backdrop, and the bar's stacking context would keep the dialog under the debug panel.
+ * The account menu opens it too, for when the bar is too wide for the gear to show.
+ */
 function SettingsButton() {
   const overlay = useUiStore((u) => u.overlay);
   const setOverlay = useUiStore((u) => u.setOverlay);
   const open = overlay === 'settings';
+  const ref = useRef<HTMLDivElement>(null);
+  // focus moves into the dialog and back to this button when it closes
+  useFocusTrap(ref, open);
+  const close = () => setOverlay('none');
   return (
     <div className={s.bellWrap}>
       <button type="button" className={cx(s.iconBtn, open && s.iconBtnOn)} aria-label="Settings" title="Settings" onClick={() => setOverlay(open ? 'none' : 'settings')}>
         <IconSettings size={18} />
       </button>
-      {open ? (
-        <div className={cx(s.popover, s.settingsPop)} role="dialog" aria-label="Settings">
-          <SettingsMenu />
-        </div>
-      ) : null}
+      {open
+        ? createPortal(
+            <div className={s.dialogBackdrop} onPointerDown={(e) => e.target === e.currentTarget && close()}>
+              <div ref={ref} className={s.settingsDialog} role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} onKeyDown={(e) => {
+                  // handled here: the global Escape chain must not go on to deselect or leave the clean view
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    close();
+                  }
+                }}
+              >
+                <button type="button" className={s.dialogClose} aria-label="Close settings" title="Close settings (Esc)" onClick={close}>
+                  <IconX size={16} />
+                </button>
+                <SettingsMenu />
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
@@ -665,9 +775,10 @@ export function useCloseOverlaysOnOutsideClick(): void {
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
       const ui = useUiStore.getState();
-      if (ui.overlay === 'none' || ui.overlay === 'help') return;
+      if (ui.overlay === 'none' || ui.overlay === 'help' || ui.overlay === 'goals') return;
       const el = e.target as HTMLElement | null;
-      if (el?.closest(`.${s.popover}, .${s.search}, .${s.siteWrap}, .${s.bellWrap}, .${s.profileWrap}`)) return;
+      // the Settings dialog (and its backdrop, which closes it itself) handles its own clicks
+      if (el?.closest(`.${s.popover}, .${s.search}, .${s.siteWrap}, .${s.bellWrap}, .${s.profileWrap}, .${s.dialogBackdrop}`)) return;
       ui.setOverlay('none');
     };
     window.addEventListener('pointerdown', onDown, true);
