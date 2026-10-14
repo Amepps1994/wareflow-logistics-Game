@@ -300,6 +300,95 @@
   }
 }
 
+/* practice run: not saved, with the way back to the career */
+.practice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 2px 0 10px;
+  border-radius: 999px;
+  background: var(--blue-50);
+  box-shadow: inset 0 0 0 1px var(--blue-200);
+  color: var(--blue-700);
+  font: 700 var(--fs-meta)/1 var(--font);
+  white-space: nowrap;
+}
+
+.practice > svg {
+  flex: none;
+}
+
+.practice > button {
+  border-radius: 999px;
+}
+
+.practiceNote,
+.practiceShort,
+.practice > button > svg {
+  display: none;
+}
+
+/* the chip takes the room of the brand name and of the profile's name and title (the account menu still shows them;
+   a long name would push the Settings gear off the bar); narrower bars shorten its note, then drop it, then its cap
+   and the button's longer label, then the search box, and a phone keeps the button's icon */
+.practising .wordmark,
+.practising .profileText {
+  display: none;
+}
+
+.practising .profile {
+  padding-right: 6px;
+}
+
+@media (max-width: 1600px) {
+  .practiceText {
+    display: none;
+  }
+  .practiceNote {
+    display: inline;
+  }
+}
+
+@media (max-width: 1280px) {
+  .practiceNote {
+    display: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .practice {
+    padding-left: 2px;
+  }
+  .practice > svg,
+  .practiceLong {
+    display: none;
+  }
+  .practiceShort {
+    display: inline;
+  }
+}
+
+@media (max-width: 900px) {
+  .practising .search {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .practising .brand,
+  .practiceShort {
+    display: none;
+  }
+  .practice > button > svg {
+    display: block;
+  }
+  .practice > button {
+    width: 26px;
+    padding: 0;
+  }
+}
+
 /* cash */
 .cash {
   display: flex;

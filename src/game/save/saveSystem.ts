@@ -222,32 +222,48 @@ const PAGE_ID = (() => {
   return `${(a[0] || Math.floor(Math.random() * 2 ** 32)).toString(36)}${a[1]!.toString(36)}.${Date.now().toString(36)}`;
 })();
 
-/** Where a slot records the page that last started or loaded its career. */
+/** Where a slot records the page that last started, loaded, replaced or deleted its career, and which of those it did. */
 export const slotOwnerKey = (slot: number): string => `${slotKey(slot)}.owner`;
+
+/** What a tab did when it claimed a slot: opened the career in it, put another career there (a new game or an imported save), or deleted it. */
+export type SlotClaim = 'opened' | 'replaced' | 'deleted';
 
 /**
  * Two browser tabs on one career: the tab that started or loaded it last owns
  * its slot, and an older tab still open on it stops saving instead of writing
  * its stale world over the newer one (saveGame refuses, useAutosave says so).
- * The desktop app runs one copy at a time, so its page always owns what it plays.
+ * A tab that replaces or deletes a career claims its slot too, so a tab still
+ * playing that career cannot write it back. The desktop app runs one copy at a
+ * time, so its page always owns what it plays.
  */
-export function claimSlot(slot = activeSlot): void {
+export function claimSlot(slot = activeSlot, why: SlotClaim = 'opened'): void {
   try {
-    storage()?.setItem(slotOwnerKey(slot), PAGE_ID);
+    storage()?.setItem(slotOwnerKey(slot), `${PAGE_ID} ${why}`);
   } catch {
     /* unavailable: nothing is saved anyway */
   }
 }
 
-/** Another tab has claimed `slot` since this one did. A slot nobody claimed (an older save) or an owner that can't be read stops nothing. */
-export function slotTakenElsewhere(slot = activeSlot): boolean {
+/**
+ * What another tab did when it claimed `slot` since this one did, or null while this tab still owns it. A slot
+ * nobody claimed (an older save) or an owner that can't be read stops nothing.
+ */
+export function slotClaimElsewhere(slot = activeSlot): SlotClaim | null {
   try {
     // read without storage()'s probe write, which other tabs would hear as a change
     const owner = globalThis.localStorage?.getItem(slotOwnerKey(slot));
-    return !!owner && owner !== PAGE_ID;
+    if (!owner) return null;
+    const [page, why] = owner.split(' ');
+    if (page === PAGE_ID) return null;
+    return why === 'replaced' || why === 'deleted' ? why : 'opened';
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Another tab has claimed `slot` since this one did (slotClaimElsewhere). */
+export function slotTakenElsewhere(slot = activeSlot): boolean {
+  return slotClaimElsewhere(slot) !== null;
 }
 
 export function saveGame(state: GameState, settings: UiSettings, others: GameState[] = [], slot = activeSlot): boolean {
@@ -667,6 +683,8 @@ export function deleteSave(slot = activeSlot): void {
   } catch {
     /* ignore */
   }
+  // a tab still playing this career must not write it back
+  claimSlot(slot, 'deleted');
 }
 
 /** The save in a slot exactly as stored, to write to a file; null when the slot is empty. */
@@ -716,7 +734,7 @@ export function importSave(text: string, slot: number): SaveCheck {
     return { ok: false, message: 'There is no room left to store that save.' };
   }
   // a tab still playing the career it replaced must not write it back over the import
-  claimSlot(slot);
+  claimSlot(slot, 'replaced');
   return check;
 }
 

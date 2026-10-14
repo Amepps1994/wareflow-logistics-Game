@@ -38,7 +38,8 @@ function begin(tutorial: boolean, practice: boolean): void {
 /** Start a new career in `slot` (the autosave writes it there at once). */
 export function startCareer(tutorial: boolean, slot: number): void {
   setActiveSaveSlot(slot);
-  claimSlot(slot);
+  // a tab still playing a career this one replaces hears that it was replaced, not opened
+  claimSlot(slot, 'replaced');
   begin(tutorial, false);
 }
 
@@ -55,14 +56,16 @@ export function startPractice(): void {
  * New game or Quick start on the title screen; after "Replay the guided shift"
  * New game is the practice run (where something can be saved: otherwise there
  * is no career to go back to). False when every slot holds a career and the
- * player has to pick which one to replace.
+ * player has to pick which one to replace. The slots are read as they are now,
+ * not as the title screen last listed them: another tab may have started a
+ * career in one since.
  */
-export function startFromTitle(tutorial: boolean, replay: boolean, slots: SlotInfo[] = saveSlots()): boolean {
+export function startFromTitle(tutorial: boolean, replay: boolean): boolean {
   if (tutorial && replay && storageAvailable()) {
     startPractice();
     return true;
   }
-  const slot = slotForNewCareer(slots);
+  const slot = slotForNewCareer();
   if (slot === null) return false;
   startCareer(tutorial, slot);
   return true;

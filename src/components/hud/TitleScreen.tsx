@@ -54,9 +54,17 @@ type Replacing = { kind: 'new'; tutorial: boolean } | { kind: 'import'; text: st
  * one (which they can skip), and the player's badge in the corner edits it.
  */
 export function TitleScreen() {
-  // read again after a save is deleted or found unreadable
+  // read again after a save is deleted or found unreadable, and whenever another tab saves, starts, imports or
+  // deletes a career, so the list and Continue stay current while the game is open in more than one tab
   const [slots, setSlots] = useState(saveSlots);
   const refresh = () => setSlots(saveSlots());
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key.startsWith(SAVE.key)) setSlots(saveSlots());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
   const latest = useMemo(() => latestSave(slots), [slots]);
   const used = slots.filter((x) => x.used).length;
   const canStore = useMemo(() => storageAvailable(), []);
@@ -89,9 +97,11 @@ export function TitleScreen() {
   );
 
   // a new game takes the first empty slot; it never overwrites a career without asking. After "Replay the
-  // guided shift", New game is a practice run that takes no slot, so it never asks
+  // guided shift", New game is a practice run that takes no slot, so it never asks. The slots are read afresh:
+  // another tab may have started a career in one this list still shows empty
   const start = (tutorial: boolean) => {
-    if (startFromTitle(tutorial, replay, slots)) return;
+    if (startFromTitle(tutorial, replay)) return;
+    refresh();
     say({});
     setConfirmDelete(null);
     setReplacing({ kind: 'new', tutorial });
@@ -286,7 +296,12 @@ export function TitleScreen() {
                         <Button
                           size="sm"
                           variant={taken ? 'danger' : 'primary'}
-                          onClick={() => (replacing.kind === 'import' ? store(replacing.text, slot) : startCareer(replacing.tutorial, slot))}
+                          onClick={() => {
+                            // a slot shown empty that another tab has filled since: show it as it is, to be replaced on purpose
+                            if (!taken && saveSlots()[slot - 1]?.used) refresh();
+                            else if (replacing.kind === 'import') store(replacing.text, slot);
+                            else startCareer(replacing.tutorial, slot);
+                          }}
                         >
                           {taken ? 'Replace' : 'Use'}
                         </Button>

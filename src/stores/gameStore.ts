@@ -18,6 +18,7 @@ import { Network, type NetworkResult } from '../game/simulation/Network';
 import { createCommands, type Commands, type CommandResult } from '../game/simulation/commands';
 import { createInitialState, syncLayoutState } from '../game/simulation/createInitialState';
 import type { SiteId } from '../game/config/sites';
+import type { SlotClaim } from '../game/save/saveSystem';
 
 export interface GameStore {
   network: Network;
@@ -40,8 +41,11 @@ export interface GameStore {
    * Continue resumes. Cleared by every other new game and every load.
    */
   practice: boolean;
-  /** This career was opened in another browser tab, which saves it now: this tab saves nothing more (see saveSystem.claimSlot). */
-  openElsewhere: boolean;
+  /**
+   * Another browser tab has claimed this career's slot (see saveSystem.claimSlot), and what it did: opened the
+   * career, which it saves now, or replaced or deleted it. This tab saves nothing more. Null while this tab owns it.
+   */
+  openElsewhere: SlotClaim | null;
   bump: () => void;
   setSpeed: (speed: GameSpeed) => void;
   togglePause: () => void;
@@ -54,7 +58,7 @@ export interface GameStore {
   switchSite: (id: SiteId) => void;
   openSite: (id: SiteId) => NetworkResult;
   /** Another tab has claimed this career's slot: stop saving here and pause. */
-  markOpenElsewhere: () => void;
+  markOpenElsewhere: (why: SlotClaim) => void;
 }
 
 function attach(network: Network) {
@@ -86,7 +90,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   started: false,
   session: 0,
   practice: false,
-  openElsewhere: false,
+  openElsewhere: null,
   bump: () => set((s) => ({ version: s.version + 1 })),
   setSpeed: (speed) => {
     get().network.speed = speed;
@@ -102,13 +106,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const last = get().speed;
     const speed = opts.tutorial || last === 0 ? 1 : last;
     next.network.speed = speed;
-    set((s) => ({ ...next, version: s.version + 1, session: s.session + 1, speed, resumeSpeed: speed, started: true, practice: !!opts.practice, openElsewhere: false }));
+    set((s) => ({ ...next, version: s.version + 1, session: s.session + 1, speed, resumeSpeed: speed, started: true, practice: !!opts.practice, openElsewhere: null }));
   },
   loadState: (state) => get().loadNetwork([state], state.siteId),
   loadNetwork: (states, activeId) => {
     const next = attach(new Network(states, activeId));
     next.network.speed = 1;
-    set((s) => ({ ...next, version: s.version + 1, session: s.session + 1, speed: 1, resumeSpeed: 1, started: true, practice: false, openElsewhere: false }));
+    set((s) => ({ ...next, version: s.version + 1, session: s.session + 1, speed: 1, resumeSpeed: 1, started: true, practice: false, openElsewhere: null }));
   },
   setStarted: (started) => set({ started }),
   switchSite: (id) => {
@@ -124,9 +128,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     else get().bump();
     return r;
   },
-  markOpenElsewhere: () => {
+  markOpenElsewhere: (why) => {
     get().setSpeed(0);
-    set({ openElsewhere: true });
+    set({ openElsewhere: why });
   },
 }));
 

@@ -18,6 +18,7 @@ import type { GameSpeed } from '../../game/simulation/Simulation';
 import { saveNow } from '../../hooks/useAutosave';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { desktop } from '../../game/desktop';
+import type { SlotClaim } from '../../game/save/saveSystem';
 import { goToSite, openLink } from '../hud/actions';
 import { backToCareer } from '../hud/startCareer';
 import { TRUCK_STATUS_LABEL, FORKLIFT_STATUS_LABEL, SHIPMENT_STATUS_LABEL, TRACTOR_STATUS_LABEL } from '../../game/ui-model/describe';
@@ -71,8 +72,10 @@ export function Logo() {
 }
 
 export function TopBar() {
+  // a practice run says so in the bar (PracticeChip), in the room of the brand name and the profile's name
+  const practice = useGameStore((g) => g.practice);
   return (
-    <header className={s.bar} data-hud="top">
+    <header className={cx(s.bar, practice && s.practising)} data-hud="top">
       <div className={s.brand}>
         <Logo />
         <span className={s.wordmark}>
@@ -81,6 +84,7 @@ export function TopBar() {
       </div>
       <SearchBox />
       <div className={s.right}>
+        {practice ? <PracticeChip /> : null}
         <SiteSelector />
         <ClockAndSpeed />
         <CashChip />
@@ -529,6 +533,39 @@ function Notifications() {
 // Profile & settings
 // ---------------------------------------------------------------------------
 
+/**
+ * A practice run ("Replay the guided shift") saves nothing: the bar says so for as long as it runs, with the way
+ * back to the career, which stands out once the guided shift is over. Only the button leaves the run. Narrower
+ * bars keep less of it (the chip's title still says what it is): a shorter note, then the cap and the button, then
+ * a shorter button, then on a phone, where the account menu is hidden, the button's icon alone.
+ */
+function PracticeChip() {
+  const over = useSim((st) => st.tutorial.done);
+  return (
+    <span className={s.practice} title="Practice run: nothing here is saved. Your career stays as you left it." data-practice-chip>
+      <IconGraduationCap size={14} />
+      <span className={s.practiceText}>Practice run · not saved</span>
+      <span className={s.practiceNote}>Not saved</span>
+      <Button
+        size="sm"
+        variant={over ? 'primary' : 'secondary'}
+        icon={IconPlay}
+        aria-label="Back to my career"
+        onClick={() => {
+          useUiStore.getState().setOverlay('none');
+          backToCareer();
+        }}
+      >
+        <span className={s.practiceLong}>Back to my career</span>
+        <span className={s.practiceShort}>My career</span>
+      </Button>
+    </span>
+  );
+}
+
+/** Save now's note when another tab has taken this career's slot (useAutosave). */
+const TAKEN_NOTE: Record<SlotClaim, string> = { opened: 'Open in another tab', replaced: 'Replaced in another tab', deleted: 'Deleted in another tab' };
+
 function Profile() {
   const overlay = useUiStore((u) => u.overlay);
   const setOverlay = useUiStore((u) => u.setOverlay);
@@ -640,7 +677,8 @@ function Profile() {
               className={s.menuItem}
               onClick={() => {
                 const ok = saveNow();
-                setSaved(ok ? 'Saved' : useGameStore.getState().openElsewhere ? 'Open in another tab' : 'Storage unavailable');
+                const taken = useGameStore.getState().openElsewhere;
+                setSaved(ok ? 'Saved' : taken ? TAKEN_NOTE[taken] : 'Storage unavailable');
                 window.setTimeout(() => setSaved(''), 1600);
               }}
             >

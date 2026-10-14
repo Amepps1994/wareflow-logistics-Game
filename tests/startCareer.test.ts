@@ -1,12 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness } from './harness';
-import { DEFAULT_SETTINGS, activeSaveSlot, latestSave, loadGame, makeSaveFile, saveNetwork, saveSlots, setActiveSaveSlot, slotOwnerKey, slotTakenElsewhere } from '../src/game/save/saveSystem';
+import { DEFAULT_SETTINGS, activeSaveSlot, latestSave, loadGame, makeSaveFile, saveNetwork, saveSlots, setActiveSaveSlot, slotClaimElsewhere, slotOwnerKey, slotTakenElsewhere } from '../src/game/save/saveSystem';
 import { SAVE, TICK } from '../src/game/config/balance';
 import { useGameStore } from '../src/stores/gameStore';
 import { useUiStore } from '../src/stores/uiStore';
 import { backToCareer, resumeCareer, slotForNewCareer, startCareer, startFromTitle } from '../src/components/hud/startCareer';
 import { noticeSlotClaim, saveNow } from '../src/hooks/useAutosave';
+import type * as SaveSystem from '../src/game/save/saveSystem';
+
+/** A second tab on the same storage: its own copy of the save system, with its own mark on the slots it claims. */
+const otherTab = (await import(new URL('../src/game/save/saveSystem.ts?tab=other', import.meta.url).href)) as typeof SaveSystem;
 
 /** A Map-backed stand-in for the browser's localStorage. */
 function withStorage(fn: (data: Map<string, string>) => void): void {
@@ -121,7 +125,7 @@ test('Replay the guided shift is a practice run: no slot, nothing saved, Continu
     // a practice run never claims the slot, so it does not react when another tab does
     data.set(slotOwnerKey(2), 'another-tab');
     noticeSlotClaim(slotOwnerKey(2));
-    assert.equal(useGameStore.getState().openElsewhere, false);
+    assert.equal(useGameStore.getState().openElsewhere, null);
     data.delete(slotOwnerKey(2));
     // account menu > Back to my career
     backToCareer();
@@ -173,17 +177,17 @@ test('a career opened in another tab: this tab stops saving, pauses and says so,
     const newer = data.get(SAVE.key);
     // a change to anything else is not news
     noticeSlotClaim(SAVE.settingsKey);
-    assert.equal(useGameStore.getState().openElsewhere, false);
+    assert.equal(useGameStore.getState().openElsewhere, null);
     noticeSlotClaim(slotOwnerKey(1));
     const g = useGameStore.getState();
-    assert.equal(g.openElsewhere, true, 'the banner shows');
+    assert.equal(g.openElsewhere, 'opened', 'the banner shows, and says the career was opened there');
     assert.equal(g.speed, 0, 'paused');
     assert.equal(saveNow(), false);
     assert.equal(data.get(SAVE.key), newer, 'the second tab’s progress is kept');
     // Main menu, then Continue in this tab: it takes the career back, as it stands now
     g.setStarted(false);
     assert.ok(resumeCareer(1));
-    assert.equal(useGameStore.getState().openElsewhere, false);
+    assert.equal(useGameStore.getState().openElsewhere, null);
     assert.equal(useGameStore.getState().sim.state.seed, 51);
     assert.equal(slotTakenElsewhere(1), false);
     assert.ok(saveNow());
@@ -199,7 +203,72 @@ test('a claim this tab never heard about (it was frozen in the background) stops
     const newer = data.get(`${SAVE.key}.2`);
     assert.equal(saveNow(), false);
     assert.equal(data.get(`${SAVE.key}.2`), newer);
-    assert.equal(useGameStore.getState().openElsewhere, true);
+    assert.equal(useGameStore.getState().openElsewhere, 'opened');
     assert.equal(useGameStore.getState().speed, 0);
+  });
+});
+
+test('New game on a title screen drawn before another tab started a career takes a slot that is free now, and leaves that career alone', () => {
+  withStorage((data) => {
+    storeCareer(data, 1, 31, '2026-10-01T10:00:00Z');
+    // this tab's title screen lists slot 2 as empty
+    assert.deepEqual(
+      saveSlots().map((x) => x.used),
+      [true, false, false],
+    );
+    // meanwhile another tab presses Quick start: its career takes slot 2 and saves
+    otherTab.claimSlot(2, 'replaced');
+    storeCareer(data, 2, 77, '2026-10-02T10:00:00Z');
+    const theirs = data.get(`${SAVE.key}.2`);
+    const owner = data.get(slotOwnerKey(2));
+    // New game here
+    assert.equal(startFromTitle(true, false), true);
+    assert.equal(activeSaveSlot(), 3, 'the slot that is really free');
+    assert.ok(saveNow());
+    assert.equal(data.get(`${SAVE.key}.2`), theirs, 'the other tab’s career is untouched');
+    assert.equal(data.get(slotOwnerKey(2)), owner);
+    assert.equal(otherTab.slotTakenElsewhere(2), false, 'and that tab still saves it');
+    // with every slot in use, New game asks which career to replace
+    assert.equal(startFromTitle(true, false), false);
+  });
+});
+
+test('a career deleted or replaced in another tab stays that way: the tab still playing it stops saving and says what happened', () => {
+  withStorage((data) => {
+    startCareer(false, 2);
+    useGameStore.getState().setSpeed(4);
+    assert.ok(saveNow());
+    assert.equal(otherTab.slotClaimElsewhere(2), 'replaced', 'a new career here replaced whatever another tab had in the slot');
+    // the player deletes it on the title screen of a second tab
+    otherTab.deleteSave(2);
+    assert.equal(otherTab.saveSlots()[1]!.used, false);
+    noticeSlotClaim(slotOwnerKey(2));
+    const g = useGameStore.getState();
+    assert.equal(g.openElsewhere, 'deleted');
+    assert.equal(g.speed, 0, 'paused');
+    assert.equal(saveNow(), false);
+    assert.equal(data.has(`${SAVE.key}.2`), false, 'it is not written back');
+    // a new career in slot 2 here, then the second tab imports a save over it
+    startCareer(false, 2);
+    assert.equal(useGameStore.getState().openElsewhere, null);
+    assert.ok(saveNow());
+    const exported = otherTab.exportSave(2)!;
+    assert.ok(otherTab.importSave(exported, 2).ok);
+    noticeSlotClaim(slotOwnerKey(2));
+    assert.equal(useGameStore.getState().openElsewhere, 'replaced');
+    assert.equal(saveNow(), false);
+    assert.equal(data.get(`${SAVE.key}.2`), exported, 'the import is kept');
+    // a tab that missed the news (frozen in the background) learns what happened on its next save
+    resumeCareer(2);
+    assert.ok(saveNow());
+    otherTab.deleteSave(2);
+    assert.equal(saveNow(), false);
+    assert.equal(useGameStore.getState().openElsewhere, 'deleted');
+    // the other tab's own claims, and claims from before the reason was kept, read as opened
+    data.set(slotOwnerKey(2), 'old-tab');
+    assert.equal(slotClaimElsewhere(2), 'opened');
+    otherTab.claimSlot(2);
+    assert.equal(slotClaimElsewhere(2), 'opened');
+    assert.equal(otherTab.slotClaimElsewhere(2), null);
   });
 });

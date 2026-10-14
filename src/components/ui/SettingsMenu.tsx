@@ -248,7 +248,7 @@ export function SettingsMenu() {
             practice
               ? `Practice run: not saved. Your career in slot ${activeSaveSlot()} stays as you left it.`
               : openElsewhere
-                ? 'Not saving: this career is open in another tab.'
+                ? `Not saving: this career ${openElsewhere === 'opened' ? 'is open' : `was ${openElsewhere}`} in another tab.`
                 : resetting
                   ? `This deletes the career in slot ${activeSaveSlot()}. Sure?`
                   : canStore
@@ -275,7 +275,7 @@ export function SettingsMenu() {
               </Button>
             </span>
           ) : (
-            <Button size="sm" variant="secondary" icon={IconRotateCcw} disabled={practice || openElsewhere} onClick={() => setConfirmReset(true)}>
+            <Button size="sm" variant="secondary" icon={IconRotateCcw} disabled={practice || !!openElsewhere} onClick={() => setConfirmReset(true)}>
               Reset
             </Button>
           )}

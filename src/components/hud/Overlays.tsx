@@ -6,7 +6,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { refreshKeyLabels, useKeyLabels, type KeyLabels } from '../../hooks/useKeyLabels';
 import { fmtMoney } from '../../utils/format';
 import { desktop } from '../../game/desktop';
-import { activeSaveSlot } from '../../game/save/saveSystem';
+import { activeSaveSlot, type SlotClaim } from '../../game/save/saveSystem';
 import { SAVE } from '../../game/config/balance';
 import { backToCareer, slotForNewCareer, startCareer } from './startCareer';
 import { Button, Kbd } from '../ui/primitives';
@@ -249,17 +249,25 @@ export function GameOverOverlay() {
   );
 }
 
+/** What another tab did with the career this one plays, in the banner below. */
+const TAKEN_ELSEWHERE: Record<SlotClaim, string> = {
+  opened: 'This career was opened in another tab.',
+  replaced: 'Another tab replaced this career with a new game or an imported save.',
+  deleted: 'This career was deleted in another tab.',
+};
+
 /**
- * Shown once the player has opened this career in another browser tab: that tab saves it now and this one
- * has stopped saving and paused (useAutosave). The main menu's Continue takes the career back here.
+ * Shown once the player has opened this career in another browser tab (that tab saves it now), or replaced or
+ * deleted it there: this one has stopped saving and paused (useAutosave). For a career opened elsewhere, the
+ * main menu's Continue takes it back here.
  */
 export function OpenElsewhereBanner() {
-  const show = useGameStore((g) => g.openElsewhere);
-  if (!show) return null;
+  const why = useGameStore((g) => g.openElsewhere);
+  if (!why) return null;
   return (
-    <div className={s.banner} role="alert" data-open-elsewhere>
+    <div className={s.banner} role="alert" data-open-elsewhere={why}>
       <IconTriangleAlert size={16} />
-      <span>This career was opened in another tab. Progress here is no longer saved.</span>
+      <span>{TAKEN_ELSEWHERE[why]} Progress here is no longer saved.</span>
       <Button
         size="sm"
         variant="primary"

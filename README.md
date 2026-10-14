@@ -220,7 +220,8 @@ title screen loads, exports (to a `.json` file) or deletes any of them,
 replace), and the account menu has **Save now** and **Main menu**. **Replay the
 guided shift** in the account menu saves the career and makes the next **New
 game** a practice run: it takes no slot and is never saved, Continue still
-resumes the career, and **Back to my career** in the account menu returns to it.
+resumes the career, and the top bar says so for as long as it runs, with **Back
+to my career** (also in the account menu) to return to it.
 
 At midnight a **day report** sums up the day that just closed: revenue, costs,
 penalties and the net result against the day before, shipments and how many
