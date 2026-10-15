@@ -9,8 +9,9 @@
  * cold room: what the site opened with plus its upgrades) is produced by
  * `getLayout(state)`, cached per fixture signature.
  */
-import type { SlotZone, UpgradeId, Vec2 } from '../../types/game';
+import type { SlotZone, Vec2 } from '../../types/game';
 import { effectiveFixtures, type SiteFixtures } from '../config/sites';
+import { sizeDef, type SizedSite } from '../config/warehouse';
 
 export const FLOOR_Y = 1.2;
 
@@ -155,11 +156,8 @@ export interface SiteLayout {
 const HEADING = { east: 0, south: Math.PI / 2, west: Math.PI, north: -Math.PI / 2 };
 export const HEADINGS = HEADING;
 
-/** What a layout is built from: the site (its opening fixtures) and its upgrades. */
-export interface LayoutKey {
-  siteId: string;
-  upgrades: Partial<Record<UpgradeId, number>>;
-}
+/** What a layout is built from: the site (its opening fixtures), its building's size and its upgrades. */
+export type LayoutKey = SizedSite;
 
 function fixtureSignature(f: SiteFixtures): string {
   return [f.docks, f.rackFaces, f.chargers, f.coldRoom ? 1 : 0].join('.');
@@ -169,7 +167,7 @@ const cache = new Map<string, SiteLayout>();
 
 /** Layout for a site in its current state (several sites may share one). */
 export function getLayout(key: LayoutKey): SiteLayout {
-  const fixtures = effectiveFixtures(key.siteId, key.upgrades);
+  const fixtures = effectiveFixtures(key);
   const sig = fixtureSignature(fixtures);
   let L = cache.get(sig);
   if (!L) {
@@ -437,6 +435,19 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
     coldRoom,
     capacity,
   };
+}
+
+/**
+ * Where the company's part of the building ends (x). A distribution centre (and a site from before warehouse
+ * sizes) has the whole building; a smaller size has the west end, room for the docks and rack lines that size can
+ * hold, and the rest of the building stands empty, to let, until the site grows into it.
+ */
+export function ownedEdge(s: SizedSite): number {
+  if (!s.building || s.building.size >= 3) return BUILDING.x1;
+  const def = sizeDef(s.building.size);
+  const dockEdge = DOCK_XS[Math.min(DOCK_XS.length, def.maxDocks) - 1]! + DOOR_WIDTH / 2 + 2.4;
+  const faceEdge = RACK_FACES[Math.min(RACK_FACES.length, def.maxRackFaces) - 1]!.x + 1.6;
+  return Math.min(BUILDING.x1, Math.max(dockEdge, faceEdge));
 }
 
 /** Pallet position when it sits at the back of a docked trailer. */

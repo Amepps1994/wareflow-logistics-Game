@@ -5,7 +5,7 @@ import { carrier } from '../../../data/carriers';
 import { TRUCK_STATUS_LABEL, TRUCK_STATUS_TONE, shipmentClock, truckActivity } from '../../../game/ui-model/describe';
 import { truckProgress } from '../../../game/systems/truckSystem';
 import { isDockedStatus, isOnSite } from '../../../game/simulation/helpers';
-import { TUTORIAL_TRUCK } from '../../../game/systems/progressionSystem';
+import { TUTORIAL_STEP, TUTORIAL_TRUCK } from '../../../game/systems/progressionSystem';
 import { NOT_SET, clockString, fmtDuration, fmtSpeedKmh, gameMinutes, isSet } from '../../../utils/format';
 import { KV, Progress, Section, cx } from '../../ui/primitives';
 import { IconTruck, IconFocus, IconLocateFixed, IconStar } from '../../ui/icons';
@@ -14,7 +14,7 @@ import { dockOptionsForTruck, focusAction, followAction, perform, pointOf, truck
 import { shipmentDelayText } from '../../../game/ui-model/delays';
 import { ActionButtons, EntityLink, Note, PanelHead, panelStyles as s } from './common';
 
-const KIND_LABEL = { van: 'Delivery van', box: 'Box truck', semi: 'Tractor-trailer' } as const;
+const KIND_LABEL = { van: 'Van', box: 'Lorry', semi: 'Artic (articulated lorry)' } as const;
 
 /** Vehicle detail panel: live status, cargo, progress and dock assignment. */
 export function TruckPanel({ id }: { id: string }) {
@@ -63,7 +63,7 @@ export function TruckPanel({ id }: { id: string }) {
       condition: Math.round(t.condition),
       plannedDock: t.direction === 'outbound' && sh?.plannedDock && !t.assignedDock ? sh.plannedDock.slice(1) : '',
       stagedReady: t.direction === 'outbound' && sh ? sh.picked >= sh.totalPallets - sh.short : false,
-      tutorialAssign: st.tutorial.active && st.tutorial.step === 2 && t.id === TUTORIAL_TRUCK && !t.assignedDock,
+      tutorialAssign: st.tutorial.active && st.tutorial.step === TUTORIAL_STEP.dock && t.id === TUTORIAL_TRUCK && !t.assignedDock,
       dock1Truck: st.docks.D1?.truckId ?? null,
       canDock: canTakeDock(t),
       assignedDock: t.assignedDock,

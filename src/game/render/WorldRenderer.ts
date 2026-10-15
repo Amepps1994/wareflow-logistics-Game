@@ -12,7 +12,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { EntityRef, SimEffect } from '../../types/game';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
-import { getLayout, LANES } from '../layout/siteLayout';
+import { getLayout, LANES, ownedEdge } from '../layout/siteLayout';
 import { audio } from '../audio/audioService';
 import { loopLevels } from '../audio/soundscape';
 import { CameraRig } from './CameraRig';
@@ -37,6 +37,7 @@ import type { GraphicsQuality } from '../save/saveSystem';
 import { daylightAt, FIXED_HOUR, type Daylight } from './daylight';
 import { setMaterialTier, setNight } from './nightLights';
 import { hourOf } from '../../utils/format';
+import { TUTORIAL_STEP } from '../config/tutorial';
 
 export type { ContextHandler, PickResult } from './picking';
 
@@ -446,10 +447,10 @@ export class WorldRenderer {
       if (!this.cutAuto && this.rig.zoom > 1.2) this.cutAuto = true;
       else if (this.cutAuto && this.rig.zoom < 1.08) this.cutAuto = false;
     }
-    const wantInterior = isInterior(s, L, ui.selection) || (s.tutorial.active && s.tutorial.step === 3);
+    const wantInterior = isInterior(s, L, ui.selection) || (s.tutorial.active && s.tutorial.step === TUTORIAL_STEP.unload);
     const cut = mode === 'on' ? 1 : mode === 'off' ? 0 : this.cutAuto || wantInterior ? 1 : 0;
     this.warehouse.setSorter((s.upgrades.automatedSorting ?? 0) > 0, L, s.siteId);
-    this.warehouse.sync(L, s.siteId);
+    this.warehouse.sync(L, s.siteId, ownedEdge(s));
     this.picks.sync(L);
     this.warehouse.update(dt, s, this.rig.camDir, cut);
 

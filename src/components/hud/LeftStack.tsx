@@ -4,7 +4,7 @@ import { useUiStore } from '../../stores/uiStore';
 import { useProfileStore } from '../../stores/profileStore';
 import { firstName } from '../../game/save/profile';
 import { runCommand, useGameStore } from '../../stores/gameStore';
-import { TUTORIAL_TRUCK, TUTORIAL_OUTBOUND_TRUCK } from '../../game/systems/progressionSystem';
+import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_REWARD, TUTORIAL_STEP, TUTORIAL_STEPS, TUTORIAL_TRUCK } from '../../game/config/tutorial';
 import { realSecondsLeft } from '../../game/simulation/Network';
 import { creditLeft } from '../../game/simulation/helpers';
 import { creditBlocker } from '../../game/ui-model/blockers';
@@ -29,27 +29,132 @@ export function LeftStack() {
 }
 
 // ---------------------------------------------------------------------------
-// Tutorial
+// Tutorial: the guided first shift, a mission in steps
 // ---------------------------------------------------------------------------
 
+type CoachTab = 'stock' | 'staff' | 'upgrades' | 'contracts';
+
 interface StepCopy {
+  /** What this part of the game is, for the eyebrow ("Unloading", "Stock"…). */
+  topic: string;
   title: string;
   body: string;
+  /** A tab to open: until it is open the card asks for it (`body`), then explains what is on it (`points`). */
+  tab?: CoachTab;
+  /** How it works, a line each (shown with the body, or once the step's tab is open). */
+  points?: string[];
 }
 
-const STEPS: StepCopy[] = [
-  { title: 'Welcome to WareFlow', body: 'Keep goods moving and shipments on time. You run Southfield Distribution Center: trucks, docks, forklifts and stock are all live.' },
-  { title: 'Click the arriving truck', body: `${TUTORIAL_TRUCK} is pulling up to the gate with 8 pallets of supplies. Click it in the yard (blue marker) or in the Trucks table.` },
-  { title: 'Assign it to a dock', body: 'Press the highlighted “Assign Dock” button in the truck panel (that dock is free), or right-click a free dock in the yard.' },
-  { title: 'Watch your forklifts unload', body: 'FL-01 lifts each pallet off the truck and carries it to the racks. Stock on hand only rises when a pallet lands in storage.' },
-  { title: 'Complete your first outbound delivery', body: `${TUTORIAL_OUTBOUND_TRUCK} is waiting in staging. Its express order is already staged at Dock 3: assign it there and watch it load and leave.` },
-];
+const TAB_NAME: Record<CoachTab, string> = { stock: 'Stock', staff: 'Staff', upgrades: 'Upgrades', contracts: 'Contracts' };
+
+/** The mission's steps, in TUTORIAL_STEP order. */
+function stepCopy(step: number, v: { outDock: string; outTo: string; vans: boolean }): StepCopy {
+  switch (step) {
+    case TUTORIAL_STEP.welcome:
+      return {
+        topic: 'Mission: your first shift',
+        title: 'Welcome to WareFlow',
+        body: `You run ${v.vans ? 'a small van unit' : 'a distribution centre'} at Southfield. Trucks bring goods in, forklifts put them away, and orders go back out before their deadline.`,
+        points: [
+          'This mission walks you through one shift: unloading, stock, loading, staff, upgrades and contracts.',
+          `Finish it for $${TUTORIAL_REWARD.cash.toLocaleString('en-US')} and ${TUTORIAL_REWARD.xp} XP.`,
+        ],
+      };
+    case TUTORIAL_STEP.arrival:
+      return {
+        topic: 'Deliveries',
+        title: 'A delivery is arriving',
+        body: `${TUTORIAL_TRUCK} is pulling up to the gate with pallets for your racks. Click it in the yard (blue marker) or in the Trucks table to see what it carries.`,
+      };
+    case TUTORIAL_STEP.dock:
+      return {
+        topic: 'Unloading',
+        title: 'Give it a dock',
+        body: 'A truck can only unload at a dock door. Press the highlighted Assign Dock button in the truck panel, or right-click a free dock in the yard.',
+        points: ['Once the tutorial is over, the yard autopilot gives trucks a dock for you. Your own orders always win.'],
+      };
+    case TUTORIAL_STEP.unload:
+      return {
+        topic: 'Unloading',
+        title: 'Watch the forklifts unload',
+        body: 'A forklift lifts each pallet off the truck, a dock checker signs for it at the door, and it is carried to a free rack slot.',
+        points: ['Stock only counts once a pallet lands in the racks.', 'More forklifts, and a checker at every door, make this faster.'],
+      };
+    case TUTORIAL_STEP.stock:
+      return {
+        topic: 'Stock management',
+        title: 'Check your stock',
+        tab: 'stock',
+        body: 'Open the Stock tab at the top of the screen to see what is in your racks.',
+        points: [
+          'Each product shows units on hand and what is on its way.',
+          'Red means below its reorder point: orders for it may leave short. Book a reorder, or wait for the client’s next delivery.',
+          'Storage strategy decides which rack each pallet goes to.',
+        ],
+      };
+    case TUTORIAL_STEP.load:
+      return {
+        topic: 'Loading',
+        title: 'Send an order out',
+        body: `${TUTORIAL_OUTBOUND_TRUCK}’s express order is picked and waiting at Dock ${v.outDock}. Assign the truck to Dock ${v.outDock}: a forklift loads each pallet and it leaves for ${v.outTo}.`,
+        points: ['An order must be out of the gate by its leave-by time. Late ones pay less and cost reputation.'],
+      };
+    case TUTORIAL_STEP.staff:
+      return {
+        topic: 'Staff',
+        title: 'Meet your crew',
+        tab: 'staff',
+        body: 'Open the Staff tab to see who works each shift.',
+        points: [
+          'Operators drive the forklifts, one each. A forklift without one stays parked.',
+          'Dock checkers sign pallets in and out at the doors; a gate clerk checks trucks in.',
+          'Three shifts cover the day and wages are your biggest cost. Staff get faster with experience, and training speeds that up.',
+        ],
+      };
+    case TUTORIAL_STEP.upgrades:
+      return {
+        topic: 'Upgrades',
+        title: 'Buy your first upgrade',
+        tab: 'upgrades',
+        body: 'Open the Upgrades tab to spend some of your cash on the site.',
+        points: [
+          'Upgrades work straight away: forklifts, faster chargers, more racks, better software.',
+          'Buy one now. A forklift speed kit is a cheap start; Warehouse size at the top is how the site grows.',
+        ],
+      };
+    case TUTORIAL_STEP.contracts:
+      return {
+        topic: 'Contracts',
+        title: 'Where the work comes from',
+        tab: 'contracts',
+        body: 'Open the Contracts tab to see your clients.',
+        points: [
+          'Each client books deliveries and orders every day. New offers arrive every few hours.',
+          'Check the workload bar before signing: clients expect most shipments on time and leave if service stays poor.',
+          'On-time work earns XP and reputation, and both open the way to bigger things.',
+        ],
+      };
+    default:
+      return {
+        topic: 'Growing',
+        title: 'Grow your business',
+        body: v.vans
+          ? 'Your unit only takes vans. Grow it, and bigger trucks bring bigger contracts.'
+          : 'More work needs more room: grow your sites and open new ones.',
+        points: [
+          'Level 2 and 65 reputation: grow into a warehouse for lorries and medium contracts.',
+          'Level 3 and 75 reputation: a distribution centre for artics and large contracts.',
+          'New sites open as you level up and build reputation. The Goals tab shows what to aim for next, with a reward for each.',
+        ],
+      };
+  }
+}
 
 /** Step 3 while TRK-2206 is still loading at Dock 1 (it leaves a few seconds into the shift, so most players see the line above). */
-const dock1BusyBody = (truckId: string) => `Dock 1 is busy loading ${truckId}, so press “Assign Dock 2” in the truck panel, or right-click Dock 2 in the yard.`;
+const dock1BusyBody = (truckId: string) => `Dock 1 is busy loading ${truckId}, so press Assign Dock 2 in the truck panel, or right-click Dock 2 in the yard.`;
 
-/** Step 5 once the truck leaves (loaded, or sent off early by the player): the shift ends as it checks out. */
-const leavingBody = (to: string, loaded: boolean) => `${TUTORIAL_OUTBOUND_TRUCK} is ${loaded ? 'loaded and ' : ''}leaving for ${to}. The tutorial is complete once it is through the gate.`;
+/** The loading step once the truck leaves (loaded, or sent off early by the player). */
+const leavingBody = (to: string, loaded: boolean) => `${TUTORIAL_OUTBOUND_TRUCK} is ${loaded ? 'loaded and ' : ''}leaving for ${to}. The step is done once it is through the gate.`;
 
 function TutorialCard() {
   const profile = useProfileStore((p) => p.profile);
@@ -61,25 +166,36 @@ function TutorialCard() {
     const out = st.trucks[TUTORIAL_OUTBOUND_TRUCK];
     const osh = out ? st.shipments[out.shipmentId] : undefined;
     return {
-      step: Math.min(tut.step, 4),
+      step: Math.min(tut.step, TUTORIAL_STEP.grow),
       unloaded: sh ? sh.picked : 0,
       stored: sh ? sh.loaded : 0,
-      total: sh ? sh.totalPallets : 8,
+      total: sh ? sh.totalPallets : 0,
       outLoaded: osh ? osh.loaded : 0,
-      outTotal: osh ? osh.totalPallets : 5,
-      outDock: out?.assignedDock ?? null,
+      outTotal: osh ? osh.totalPallets : 0,
+      outDockNow: out?.assignedDock ?? null,
+      outDock: (osh?.plannedDock ?? 'D1').slice(1),
       // a turned-away order is not going to its customer
       outLeaving: out?.status === 'leaving' && osh?.status !== 'cancelled',
-      outTo: out?.destination ?? '',
+      outTo: out?.destination ?? osh?.destination ?? '',
       dock1Truck: st.docks.D1?.truckId ?? null,
       dock: truck?.assignedDock ?? null,
+      vans: !!st.building && st.building.size === 1,
     };
-  });
-  if (!t) return null;
-  const copy = STEPS[t.step]!;
+  }, deepEqual);
+  const copy = t ? stepCopy(t.step, { outDock: t.outDock, outTo: t.outTo, vans: t.vans }) : null;
+  // a tab step explains the tab once it is the open view
+  const tabOpen = useUiStore((u) => !!copy?.tab && u.rightTab === copy.tab && u.selection === null && !u.rightCollapsed && u.hudMode === 'full');
+  if (!t || !copy) return null;
   // once the truck has a dock the step moves on within a second: Dock 1 may be its own by then
-  const body = t.step === 2 && t.dock1Truck && !t.dock ? dock1BusyBody(t.dock1Truck) : t.step === 4 && t.outLeaving ? leavingBody(t.outTo, t.outLoaded >= t.outTotal) : copy.body;
+  const body =
+    t.step === TUTORIAL_STEP.dock && t.dock1Truck && !t.dock
+      ? dock1BusyBody(t.dock1Truck)
+      : t.step === TUTORIAL_STEP.load && t.outLeaving
+        ? leavingBody(t.outTo, t.outLoaded >= t.outTotal)
+        : copy.body;
+  const showPoints = !!copy.points && (!copy.tab || tabOpen);
   const ui = useUiStore.getState;
+  const advance = (to: number) => runCommand('tutorialAdvance', to);
   // the card is gone once the tutorial ends, so the command's answer is shown as a toast
   const skip = () => {
     const r = runCommand('skipTutorial');
@@ -87,11 +203,12 @@ function TutorialCard() {
   };
   const focus = (e: MouseEvent) => {
     e.preventDefault();
-    if (t.step === 1) ui().requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_TRUCK } });
-    else if (t.step === 2) selectAndFocus({ kind: 'truck', id: TUTORIAL_TRUCK });
-    else if (t.step === 3) ui().requestCamera({ kind: 'focus', entity: { kind: 'dock', id: t.dock ?? 'D2' } });
-    else if (t.step === 4) selectAndFocus({ kind: 'truck', id: TUTORIAL_OUTBOUND_TRUCK });
+    if (t.step === TUTORIAL_STEP.arrival) ui().requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_TRUCK } });
+    else if (t.step === TUTORIAL_STEP.dock) selectAndFocus({ kind: 'truck', id: TUTORIAL_TRUCK });
+    else if (t.step === TUTORIAL_STEP.unload) ui().requestCamera({ kind: 'focus', entity: { kind: 'dock', id: t.dock ?? 'D2' } });
+    else if (t.step === TUTORIAL_STEP.load) selectAndFocus({ kind: 'truck', id: TUTORIAL_OUTBOUND_TRUCK });
   };
+  const yard = t.step >= TUTORIAL_STEP.arrival && t.step <= TUTORIAL_STEP.load && t.step !== TUTORIAL_STEP.stock;
   return (
     <section className={cx(s.card, s.tutorial)} aria-label="Tutorial" aria-live="polite">
       <header className={s.cardHead}>
@@ -99,15 +216,22 @@ function TutorialCard() {
           <IconGraduationCap size={15} />
         </span>
         <span className={s.eyebrow}>
-          Tutorial · step {t.step + 1} of {STEPS.length}
+          {copy.topic} · step {t.step + 1} of {TUTORIAL_STEPS}
         </span>
         <button type="button" className={s.close} aria-label="Skip tutorial" title="Skip tutorial" onClick={skip}>
           <IconX size={14} />
         </button>
       </header>
-      <h3 className={s.title}>{t.step === 0 && profile ? `${copy.title}, ${firstName(profile)}` : copy.title}</h3>
-      <p className={s.body}>{body}</p>
-      {t.step === 3 ? (
+      <h3 className={s.title}>{t.step === TUTORIAL_STEP.welcome && profile ? `${copy.title}, ${firstName(profile)}` : copy.title}</h3>
+      <p className={s.body}>{copy.tab && tabOpen ? `This is the ${TAB_NAME[copy.tab]} tab.` : body}</p>
+      {showPoints ? (
+        <ul className={s.points}>
+          {copy.points!.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      ) : null}
+      {t.step === TUTORIAL_STEP.unload ? (
         <div className={s.meter}>
           <span>
             Unloaded {t.unloaded}/{t.total} · stored {t.stored}/{t.total}
@@ -115,30 +239,55 @@ function TutorialCard() {
           <Progress value={t.stored / Math.max(1, t.total)} tone="info" size="sm" label="Unload progress" />
         </div>
       ) : null}
-      {t.step === 4 && (t.outDock || t.outLeaving) ? (
+      {t.step === TUTORIAL_STEP.load && (t.outDockNow || t.outLeaving) ? (
         <div className={s.meter}>
           <span>
-            Loaded {t.outLoaded}/{t.outTotal} {t.outDock ? `at Dock ${t.outDock.slice(1)}` : `· leaving for ${t.outTo}`}
+            Loaded {t.outLoaded}/{t.outTotal} {t.outDockNow ? `at Dock ${t.outDockNow.slice(1)}` : `· leaving for ${t.outTo}`}
           </span>
           <Progress value={t.outLoaded / Math.max(1, t.outTotal)} tone="info" size="sm" label="Loading progress" />
         </div>
       ) : null}
       <div className={s.dots} aria-hidden>
-        {STEPS.map((_, i) => (
+        {Array.from({ length: TUTORIAL_STEPS }, (_, i) => (
           <span key={i} className={cx(s.dot, i < t.step && s.dotDone, i === t.step && s.dotOn)} />
         ))}
       </div>
       <footer className={s.actions}>
-        {t.step === 0 ? (
+        {t.step === TUTORIAL_STEP.welcome ? (
           <>
-            <Button size="sm" variant="primary" onClick={() => runCommand('tutorialAdvance', 1)}>
-              Start
+            <Button size="sm" variant="primary" onClick={() => advance(TUTORIAL_STEP.arrival)}>
+              Start the mission
             </Button>
             <Button size="sm" variant="ghost" onClick={skip}>
               Skip tutorial
             </Button>
           </>
-        ) : (
+        ) : copy.tab && !tabOpen ? (
+          <>
+            <Button size="sm" variant="primary" onClick={() => ui().openTab(copy.tab!)}>
+              Open {TAB_NAME[copy.tab]}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={skip}>
+              Skip
+            </Button>
+          </>
+        ) : copy.tab ? (
+          <>
+            {t.step === TUTORIAL_STEP.upgrades ? (
+              <Button size="sm" variant="ghost" onClick={() => advance(TUTORIAL_STEP.contracts)}>
+                Not now
+              </Button>
+            ) : (
+              <Button size="sm" variant="primary" onClick={() => advance(t.step + 1)}>
+                Next
+              </Button>
+            )}
+          </>
+        ) : t.step === TUTORIAL_STEP.grow ? (
+          <Button size="sm" variant="primary" onClick={() => advance(TUTORIAL_STEP.done)}>
+            Finish the mission
+          </Button>
+        ) : yard ? (
           <>
             <Button size="sm" variant="secondary" icon={IconCrosshair} onClick={focus}>
               Show me
@@ -147,7 +296,7 @@ function TutorialCard() {
               Skip
             </Button>
           </>
-        )}
+        ) : null}
       </footer>
     </section>
   );

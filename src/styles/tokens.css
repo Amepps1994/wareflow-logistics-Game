@@ -78,7 +78,10 @@
   --ring: 0 0 0 3px rgba(37, 84, 232, 0.32);
   --hairline: 1px solid rgba(20, 32, 59, 0.08);
 
-  --topbar-h: calc(58px * var(--ui-scale));
+  /* the top chrome: the bar (brand, search, site, clock, cash) and the tab strip under it; --topbar-h is both */
+  --topbar-row-h: calc(58px * var(--ui-scale));
+  --tabbar-h: calc(42px * var(--ui-scale));
+  --topbar-h: calc(var(--topbar-row-h) + var(--tabbar-h));
   --gutter: 16px;
   --right-w: calc(352px * var(--ui-scale));
   --fleet-h: calc(214px * var(--ui-scale));

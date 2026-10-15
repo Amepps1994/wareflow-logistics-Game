@@ -142,6 +142,21 @@
   color: var(--ink-600);
 }
 
+/* how a part of the game works, a line each */
+.points {
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 0;
+  padding: 0 0 0 16px;
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+  color: var(--ink-700);
+}
+
+.points li::marker {
+  color: var(--blue-500);
+}
+
 .meter {
   display: grid;
   gap: 5px;

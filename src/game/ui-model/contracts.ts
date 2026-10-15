@@ -5,6 +5,7 @@
 import type { Contract, ContractOffer, ContractTerms, GameState, TruckKind } from '../../types/game';
 import { product } from '../../data/products';
 import { OFFERS, SLA, STANDARD, payForReputation, tierDef } from '../config/contracts';
+import { siteSize, siteTier, sizeDef } from '../config/warehouse';
 import { cancelFee, dailyValue, inStarterGrace, inStarterTerm, judgedFrom, meanPallets, missingFor, onTimeShare, perDay, workload, type Workload } from '../systems/contractSystem';
 import { clockString, fmtDuration, fmtMoney, gameMinutes, plural } from '../../utils/format';
 import { EXIT_ALLOWANCE, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
@@ -40,7 +41,7 @@ export function loadView(w: Workload): LoadView {
   };
 }
 
-const KIND_NAME: Record<TruckKind, string> = { van: 'vans', box: 'box trucks', semi: 'tractor-trailers' };
+const KIND_NAME: Record<TruckKind, string> = { van: 'vans', box: 'lorries', semi: 'artics' };
 
 function trucksText(kinds: TruckKind[]): string {
   const uniq = [...new Set(kinds)];
@@ -255,7 +256,8 @@ export function contractsView(s: GameState): ContractsView {
       return { id: c.id, client: c.client, outcome: o.text, tone: o.tone };
     }),
     dailyTotal: fmtMoney(daily),
-    reach: `Level ${level} · offers up to ${tierDef(level).label}`,
+    // a building smaller than a distribution centre caps the offers below what the level would bring
+    reach: `Level ${level} · offers up to ${tierDef(siteTier(s, level)).label}${siteTier(s, level) < Math.min(level, 4) ? ` (grow the ${sizeDef(siteSize(s)).name.toLowerCase()} for bigger)` : ''}`,
     payNote: `New clients pay ${Math.abs(Math.round(pay * 100))}% ${pay >= 0 ? 'more' : 'less'} (reputation ${Math.round(s.reputation)})`,
     nextOffer: open < OFFERS.maxOpen && !s.tutorial.active ? `about ${remaining(Math.max(s.contracts.nextOfferAt - s.time, minutesToSim(15)))}` : '',
   };

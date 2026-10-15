@@ -56,6 +56,7 @@ import {
   type IconComponent,
 } from './icons';
 import { SettingsMenu } from './SettingsMenu';
+import { NavTabs } from './NavTabs';
 import { Avatar, ProfileEditor } from './Profile';
 import { useProfileStore } from '../../stores/profileStore';
 import s from './TopBar.module.css';
@@ -75,24 +76,27 @@ export function TopBar() {
   // a practice run says so in the bar (PracticeChip), in the room of the brand name and the profile's name
   const practice = useGameStore((g) => g.practice);
   return (
-    <header className={cx(s.bar, practice && s.practising)} data-hud="top">
-      <div className={s.brand}>
-        <Logo />
-        <span className={s.wordmark}>
-          WareFlow<span className={s.wordSub}>Logistics Command</span>
-        </span>
-      </div>
-      <SearchBox />
-      <div className={s.right}>
-        {practice ? <PracticeChip /> : null}
-        <SiteSelector />
-        <ClockAndSpeed />
-        <CashChip />
-        <Notifications />
-        <Profile />
-        <SettingsButton />
-      </div>
-    </header>
+    <div className={s.chrome} data-hud="top">
+      <header className={cx(s.bar, practice && s.practising)}>
+        <div className={s.brand}>
+          <Logo />
+          <span className={s.wordmark}>
+            WareFlow<span className={s.wordSub}>Logistics Command</span>
+          </span>
+        </div>
+        <SearchBox />
+        <div className={s.right}>
+          {practice ? <PracticeChip /> : null}
+          <SiteSelector />
+          <ClockAndSpeed />
+          <CashChip />
+          <Notifications />
+          <Profile />
+          <SettingsButton />
+        </div>
+      </header>
+      <NavTabs />
+    </div>
   );
 }
 

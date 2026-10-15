@@ -57,7 +57,7 @@ function loadWith(terms: ContractTerms, replaces: string | null): number {
 function loadIfBought(terms: ContractTerms, forklifts: number, docks: number): { fl: number; dk: number } {
   const w = workload(s(), terms);
   const n = Object.keys(s().forklifts).length;
-  const d = effectiveFixtures(s().siteId, s().upgrades).docks;
+  const d = effectiveFixtures(s()).docks;
   return { fl: (w.peakForklifts * Math.pow(n, WORKLOAD.fleetExponent)) / Math.pow(n + forklifts, WORKLOAD.fleetExponent), dk: (w.peakDocks * d) / (d + docks) };
 }
 

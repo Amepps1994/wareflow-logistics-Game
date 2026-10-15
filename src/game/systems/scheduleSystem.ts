@@ -12,6 +12,7 @@ import { ECONOMY } from '../config/balance';
 import { COVER_HOURS, COVER_SKIP, RATE_MEAN, STANDARD, inboundPallets, outboundPallets, payForReputation, rateAt, tierDef } from '../config/contracts';
 import { demandWeight, effectiveFixtures, siteDef } from '../config/sites';
 import { TRUCK_SPECS } from '../config/vehicles';
+import { fitToSite, siteTier, siteTrucks } from '../config/warehouse';
 import { createPallet, createShipment, createTruck, randomPlate } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
 import { computeInventory } from '../simulation/helpers';
@@ -72,15 +73,16 @@ export function repMult(s: GameState): number {
   return payForReputation(s.reputation);
 }
 
-/** Terms for one-off loads: the network level's tier, today's reputation, any of the site's products. */
+/** Terms for one-off loads: the network level's tier (as big as the building takes), today's reputation, any of the site's products. */
 export function spotBooking(s: GameState): Booking {
-  const tier = tierDef(s.progress.level);
+  const tier = tierDef(siteTier(s, s.progress.level));
+  const fit = fitToSite(tier.truckKinds, tier.pallets, siteTrucks(s));
   return {
     contractId: null,
     client: null,
     skus: s.activeSkus,
-    pallets: tier.pallets,
-    truckKinds: tier.truckKinds,
+    pallets: fit.pallets,
+    truckKinds: fit.truckKinds,
     unloadWindow: STANDARD.unloadWindow * tier.slack,
     loadWindow: STANDARD.loadWindow * tier.slack,
     rateIn: STANDARD.rateIn * tier.value * repMult(s),
@@ -102,9 +104,8 @@ export function scheduleSystem(ctx: SimContext): void {
   // the guided shift is about its own trucks: with the autopilot off, client trucks would only queue and run late,
   // so the clients' flows start when it ends (restartStarterFlows)
   if (s.tutorial.active) return;
-  const site = siteDef(s.siteId);
   // safety valve: a yard this full defers new bookings a little (they are not lost)
-  const cap = 9 + (site.fixtures.docks + (s.upgrades.extraDock ?? 0)) * 3;
+  const cap = 9 + effectiveFixtures(s).docks * 3;
   let busy = trafficLoad(s);
   for (const c of Object.values(s.contracts.active)) {
     if (c.status !== 'active') continue;
@@ -138,13 +139,20 @@ export function bookingInterval(s: GameState, perDay: number): number {
 
 function storable(s: GameState, sku: string): boolean {
   const st = product(sku).storage;
-  if (st === 'cold') return effectiveFixtures(s.siteId, s.upgrades).coldRoom;
+  if (st === 'cold') return effectiveFixtures(s).coldRoom;
   return true;
 }
 
+/**
+ * The truck for a load: one of the booking's kinds that the site takes and that carries it, else the biggest the
+ * site takes (the load is cut to fit). A small unit only ever sees vans, whatever a client or a spot load asked for.
+ */
 function pickKind(s: GameState, kinds: TruckKind[], pallets: number): TruckKind {
-  const fitting = kinds.filter((k) => TRUCK_SPECS[k].capacity[1] >= pallets);
-  return fitting.length ? pick(s, fitting) : 'semi';
+  const allowed = siteTrucks(s);
+  const usable = kinds.filter((k) => allowed.includes(k));
+  const fitting = usable.filter((k) => TRUCK_SPECS[k].capacity[1] >= pallets);
+  if (fitting.length) return pick(s, fitting);
+  return [...allowed].sort((a, b) => TRUCK_SPECS[b].capacity[1] - TRUCK_SPECS[a].capacity[1])[0] ?? 'van';
 }
 
 function splitLines(s: GameState, skus: string[], total: number): ShipmentLine[] {

@@ -1,11 +1,15 @@
 /**
  * The WareFlow network: four sites on the same site plan, each with its own
- * starting fixtures, fleet, stock, customer mix, traffic and scenery.
- * Upgrades add to a site's fixtures up to what the building can hold
- * (5 docks, 8 rack lines, 3 chargers, one cold room).
+ * starting fixtures, fleet, stock, customer mix, traffic and scenery. Each
+ * opens bigger than the last (a small unit, a warehouse, then two
+ * distribution centres) and needs a higher level and reputation to open.
+ * Upgrades add to a site's fixtures up to what the building can hold at its
+ * size (config/warehouse.ts), and at most 5 docks, 8 rack lines, 3 chargers
+ * and one cold room.
  */
 import type { UpgradeId } from '../../types/game';
 import { UPGRADE_BY_ID, type UpgradeDef } from './upgrades';
+import { MAX_SIZE, SIZES, sizeDef, type SizedSite, type WarehouseSize } from './warehouse';
 
 export type SiteId = 'southfield' | 'riverside' | 'eastport' | 'regional';
 export type Scenery = 'city' | 'river' | 'harbour' | 'interstate';
@@ -25,8 +29,17 @@ export interface SiteDef {
   address: string;
   /** Network level needed to open the site. */
   unlockLevel: number;
+  /** Company reputation needed to open it (Southfield's is the career's start). */
+  minReputation: number;
   /** One-off cost of opening it (lease, fit-out, hiring). */
   openCost: number;
+  /** Its size and fixtures when it opens (a new career starts Southfield as a small unit). */
+  size: WarehouseSize;
+  start: SiteFixtures;
+  /**
+   * The fixtures it had before warehouse sizes: a site saved then (no `building` record) keeps them, takes every
+   * truck and grows only with upgrades.
+   */
   fixtures: SiteFixtures;
   forklifts: number;
   /** Units per SKU in the racks on opening day. */
@@ -53,14 +66,17 @@ export const SITES: SiteDef[] = [
     short: 'Southfield DC',
     address: '2200 Southfield Ave',
     unlockLevel: 1,
+    minReputation: 0,
     openCost: 0,
+    size: 1,
+    start: { docks: 2, rackFaces: 3, chargers: 2, coldRoom: false },
     fixtures: { docks: 3, rackFaces: 5, chargers: 2, coldRoom: false },
     forklifts: 2,
-    stock: { 'BX-M': 334, 'WTR-24': 364, 'GLV-N': 405, 'PLC-40': 208 },
+    stock: { 'BX-M': 240, 'WTR-24': 260, 'GLV-N': 320, 'PLC-40': 120, 'TPE-48': 288, 'HLM-Y': 48 },
     demand: {},
     volume: 1,
     scenery: 'city',
-    pitch: 'The original depot: packaging, drinks and safety gear for the city.',
+    pitch: 'Where the company started: a small van unit for packaging, drinks and safety gear.',
     counters: { truck: 2490, shipment: 78466, pallet: 1000, lot: 870 },
   },
   {
@@ -70,14 +86,17 @@ export const SITES: SiteDef[] = [
     short: 'Riverside Hub',
     address: '12 Riverside Dr',
     unlockLevel: 2,
+    minReputation: 65,
     openCost: 30000,
+    size: 2,
+    start: { docks: 4, rackFaces: 6, chargers: 2, coldRoom: false },
     fixtures: { docks: 4, rackFaces: 6, chargers: 2, coldRoom: false },
     forklifts: 3,
     stock: { 'ELC-T': 192, 'MCH-P': 96, 'BX-M': 300, 'TPE-48': 576, 'GLV-N': 240, 'WTR-24': 208 },
     demand: { 'ELC-T': 2.6, 'MCH-P': 2.6, 'TPE-48': 1.2, 'BX-M': 0.8, 'WTR-24': 0.6, 'GLV-N': 0.6, 'PLC-40': 0.6, 'HLM-Y': 0.6 },
     volume: 0.9,
     scenery: 'river',
-    pitch: 'A quayside hub for electronics and machine parts. Four docks, six rack lines, three forklifts.',
+    pitch: 'A quayside warehouse for electronics and machine parts: vans and lorries, four docks, six rack lines, three forklifts.',
     counters: { truck: 5100, shipment: 81200, pallet: 20000, lot: 3100 },
   },
   {
@@ -87,14 +106,17 @@ export const SITES: SiteDef[] = [
     short: 'Eastport',
     address: '7 Harbor Way',
     unlockLevel: 3,
+    minReputation: 75,
     openCost: 45000,
+    size: 3,
+    start: { docks: 4, rackFaces: 6, chargers: 3, coldRoom: true },
     fixtures: { docks: 3, rackFaces: 5, chargers: 3, coldRoom: true },
     forklifts: 3,
     stock: { 'PEA-F': 600, 'WTR-24': 364, 'BX-M': 240, 'PLC-40': 160 },
     demand: { 'PEA-F': 3, 'WTR-24': 1.6, 'BX-M': 0.6, 'PLC-40': 0.6, 'GLV-N': 0.5, 'TPE-48': 0.5, 'HLM-Y': 0.4, 'ELC-T': 0.4, 'MCH-P': 0.3 },
     volume: 0.95,
     scenery: 'harbour',
-    pitch: 'A harbour cold store: frozen food through a 16-position cold room, three chargers.',
+    pitch: 'A harbour distribution centre with a 16-position cold room for frozen food: artics welcome, four docks, three chargers.',
     counters: { truck: 7300, shipment: 84500, pallet: 40000, lot: 5200 },
   },
   {
@@ -104,7 +126,10 @@ export const SITES: SiteDef[] = [
     short: 'Regional DC',
     address: '480 Interstate Blvd',
     unlockLevel: 4,
+    minReputation: 82,
     openCost: 70000,
+    size: 3,
+    start: { docks: 5, rackFaces: 8, chargers: 3, coldRoom: true },
     fixtures: { docks: 5, rackFaces: 8, chargers: 3, coldRoom: true },
     forklifts: 4,
     stock: {
@@ -122,7 +147,7 @@ export const SITES: SiteDef[] = [
     demand: { 'SLV-H': 2 },
     volume: 0.72,
     scenery: 'interstate',
-    pitch: 'The biggest building on the network: five docks, eight rack lines and hazardous goods.',
+    pitch: 'The biggest distribution centre on the network: five docks, eight rack lines, a cold room and hazardous goods.',
     counters: { truck: 9400, shipment: 88800, pallet: 60000, lot: 7400 },
   },
 ];
@@ -137,25 +162,56 @@ export function isSiteId(id: unknown): id is SiteId {
   return typeof id === 'string' && id in SITE_BY_ID;
 }
 
-/** Fixtures in place at a site once its upgrades are counted. */
-export function effectiveFixtures(siteId: string, upgrades: Partial<Record<UpgradeId, number>>): SiteFixtures {
-  const base = siteDef(siteId).fixtures;
+/** The docks and rack lines a site's building has at a size before upgrades: what it opened with, plus what each growth built. */
+export function sizedBase(siteId: string, size: WarehouseSize): { docks: number; rackFaces: number } {
+  const def = siteDef(siteId);
+  let docks = def.start.docks;
+  let rackFaces = def.start.rackFaces;
+  for (const k of SIZES) {
+    if (k.size <= def.size || k.size > size) continue;
+    docks += k.adds.docks;
+    rackFaces += k.adds.rackFaces;
+  }
+  const cap = sizeDef(size);
+  return { docks: Math.min(cap.maxDocks, docks), rackFaces: Math.min(cap.maxRackFaces, rackFaces) };
+}
+
+/** The most docks and rack lines a site can have now, upgrades included. */
+function caps(s: SizedSite): { docks: number; rackFaces: number } {
+  if (!s.building) return { docks: FIXTURE_LIMITS.docks, rackFaces: FIXTURE_LIMITS.rackFaces };
+  const def = sizeDef(s.building.size);
+  return { docks: Math.min(FIXTURE_LIMITS.docks, def.maxDocks), rackFaces: Math.min(FIXTURE_LIMITS.rackFaces, def.maxRackFaces) };
+}
+
+/** Docks, rack lines, chargers and cold room before upgrades: the building's size, or (from before sizes) what the site opened with. */
+export function baseFixtures(s: SizedSite): SiteFixtures {
+  const def = siteDef(s.siteId);
+  if (!s.building) return def.fixtures;
+  return { ...sizedBase(s.siteId, s.building.size), chargers: def.start.chargers, coldRoom: def.start.coldRoom };
+}
+
+/** Fixtures in place at a site once its size and upgrades are counted. */
+export function effectiveFixtures(s: SizedSite): SiteFixtures {
+  const base = baseFixtures(s);
+  const cap = caps(s);
+  const { upgrades } = s;
   return {
-    docks: Math.min(FIXTURE_LIMITS.docks, base.docks + (upgrades.extraDock ?? 0)),
-    rackFaces: Math.min(FIXTURE_LIMITS.rackFaces, base.rackFaces + (upgrades.expandedStorage ?? 0)),
+    docks: Math.min(cap.docks, base.docks + (upgrades.extraDock ?? 0)),
+    rackFaces: Math.min(cap.rackFaces, base.rackFaces + (upgrades.expandedStorage ?? 0)),
     chargers: Math.min(FIXTURE_LIMITS.chargers, Math.max(base.chargers, (upgrades.fastCharger ?? 0) > 0 ? 3 : 2)),
     coldRoom: base.coldRoom || (upgrades.coldRoom ?? 0) > 0,
   };
 }
 
-/** How many levels of an upgrade a site can take (fixtures it already has use up the room). */
-export function upgradeLimit(def: UpgradeDef, siteId: string): number {
-  const base = siteDef(siteId).fixtures;
+/** How many levels of an upgrade a site can take at its size (fixtures it already has use up the room). */
+export function upgradeLimit(def: UpgradeDef, s: SizedSite): number {
+  const base = baseFixtures(s);
+  const cap = caps(s);
   switch (def.id) {
     case 'extraDock':
-      return Math.max(0, Math.min(def.maxLevel, FIXTURE_LIMITS.docks - base.docks));
+      return Math.max(0, Math.min(def.maxLevel, cap.docks - base.docks));
     case 'expandedStorage':
-      return Math.max(0, Math.min(def.maxLevel, FIXTURE_LIMITS.rackFaces - base.rackFaces));
+      return Math.max(0, Math.min(def.maxLevel, cap.rackFaces - base.rackFaces));
     case 'coldRoom':
       return base.coldRoom ? 0 : def.maxLevel;
     default:
@@ -163,9 +219,21 @@ export function upgradeLimit(def: UpgradeDef, siteId: string): number {
   }
 }
 
+/**
+ * The building has no room for (more of) this dock or rack upgrade at its size, but growing would bring more of
+ * them: room to buy, or the dock or rack lines the growth itself builds.
+ */
+export function needsBiggerSize(def: UpgradeDef, s: SizedSite): boolean {
+  if (!s.building || s.building.size >= MAX_SIZE || (def.id !== 'extraDock' && def.id !== 'expandedStorage')) return false;
+  if ((s.upgrades[def.id] ?? 0) < upgradeLimit(def, s)) return false;
+  const now = effectiveFixtures(s);
+  const grown = effectiveFixtures({ ...s, building: { ...s.building, size: MAX_SIZE } });
+  return def.id === 'extraDock' ? grown.docks > now.docks : grown.rackFaces > now.rackFaces;
+}
+
 /** Whether a site can still buy another level of an upgrade. */
-export function canBuyUpgrade(siteId: string, upgrades: Partial<Record<UpgradeId, number>>, id: UpgradeId): boolean {
-  return (upgrades[id] ?? 0) < upgradeLimit(UPGRADE_BY_ID[id], siteId);
+export function canBuyUpgrade(s: SizedSite, id: UpgradeId): boolean {
+  return (s.upgrades[id] ?? 0) < upgradeLimit(UPGRADE_BY_ID[id], s);
 }
 
 /**
@@ -173,8 +241,8 @@ export function canBuyUpgrade(siteId: string, upgrades: Partial<Record<UpgradeId
  * chargers are named from what the building already has: Riverside's first
  * extra dock is Dock 5, and a site with three chargers gets no "third charger".
  */
-export function upgradeEffectText(def: UpgradeDef, nextLevel: number, siteId: string): string {
-  const base = siteDef(siteId).fixtures;
+export function upgradeEffectText(def: UpgradeDef, nextLevel: number, s: SizedSite): string {
+  const base = baseFixtures(s);
   switch (def.id) {
     case 'extraDock':
       return `Builds Dock ${base.docks + nextLevel}`;

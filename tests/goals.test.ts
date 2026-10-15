@@ -10,7 +10,8 @@ import { DAY_SIM_SECONDS, SHIFT_START_HOUR, SIM_SECONDS_PER_GAME_MINUTE, TICK } 
 import type { Contract, DayRecord, GameState } from '../src/types/game';
 import { createCommands } from '../src/game/simulation/commands';
 
-const fresh = () => new Network([createInitialState({ tutorial: false, seed: 20481 })]);
+/** A new career: the small unit. */
+const fresh = () => new Network([createInitialState({ tutorial: false, seed: 20481, start: 'unit' })]);
 const byId = (rows: GoalRow[]) => Object.fromEntries(rows.map((r) => [r.id, r]));
 const rec = (day: number, over: Partial<DayRecord> = {}): DayRecord => ({ day, revenue: 10000, costs: 6000, penalties: 0, shipments: 30, late: 0, delays: {}, ...over });
 const SIGN_FIRST = 'Counts once you sign a client (Contracts tab).';
@@ -95,7 +96,7 @@ test('the network checks goals as it runs', () => {
 });
 
 test('goals wait for the guided first shift to end', () => {
-  const n = new Network([createInitialState({ tutorial: true, seed: 5 })]);
+  const n = new Network([createInitialState({ tutorial: true, seed: 5, start: 'unit' })]);
   const s = n.active.state;
   const cash = s.economy.cash;
   s.slotting.strategy = 'demand';

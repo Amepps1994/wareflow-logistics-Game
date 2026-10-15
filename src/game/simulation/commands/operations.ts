@@ -10,12 +10,13 @@ import { createForklift } from '../../entities/factories';
 import { product } from '../../../data/products';
 import { creditLeft, dockRepairing, inboundFor, isDockedStatus, notify, spend } from '../helpers';
 import { creditBlocker } from '../../ui-model/blockers';
+import { growBlocker, nextSize, sizeNames, siteTrucks } from '../../config/warehouse';
 import { gameMinutes } from '../../../utils/format';
 import { syncLayoutState } from '../createInitialState';
 import { openPalletEvent, recountPallet as recountPalletImpl, repackPallet as repackPalletImpl, resolveEvent as resolveEventImpl } from '../../systems/eventSystem';
 import { restartStarterFlows } from '../../systems/contractSystem';
 import { bookingForSku, scheduleInbound } from '../../systems/scheduleSystem';
-import { refreshActiveSkus } from '../../systems/progressionSystem';
+import { refreshActiveSkus, TUTORIAL_STEP, tutorialSystem } from '../../systems/progressionSystem';
 import { ensureTractor, returnTractor, sendTractorTo } from '../../systems/yardSystem';
 import { levelledUp, members, syncRoster, trainUp, trainingCost } from '../../systems/staffSystem';
 import { ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF, skillLabel } from '../../config/staff';
@@ -202,7 +203,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const s = S();
     const c = ctx();
     const pr = product(sku);
-    if (pr.storage === 'cold' && !effectiveFixtures(s.siteId, s.upgrades).coldRoom) return fail('Build a cold room first.');
+    if (pr.storage === 'cold' && !effectiveFixtures(s).coldRoom) return fail('Build a cold room first.');
     if (!s.activeSkus.includes(sku)) return fail(`No active client takes ${pr.name}: it is not under contract right now.`);
     // a delivery already booked brings the stock; a second truck is a fee for nothing
     const pending = inboundFor(s, sku);
@@ -276,7 +277,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const def = UPGRADE_BY_ID[id];
     if (!def) return fail('Unknown upgrade.');
     const level = s.upgrades[id] ?? 0;
-    const limit = upgradeLimit(def, s.siteId);
+    const limit = upgradeLimit(def, s);
     if (limit === 0) return fail('This site already has it.');
     if (level >= limit) return fail('Already at maximum.');
     if (s.progress.level < def.requiresLevel) return fail(`Unlocks at network level ${def.requiresLevel} (${LEVELS[def.requiresLevel - 1]?.name}).`);
@@ -285,7 +286,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     spend(c, cost, def.name, 'purchase');
     s.upgrades[id] = level + 1;
     // the toast says what the card said: the dock, rack face or charger this site actually gets
-    let detail = upgradeEffectText(def, level + 1, s.siteId);
+    let detail = upgradeEffectText(def, level + 1, s);
     switch (id) {
       case 'expandedStorage':
       case 'coldRoom':
@@ -306,7 +307,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
       }
       case 'extraDock': {
         syncLayoutState(s);
-        detail = `${upgradeEffectText(def, level + 1, s.siteId)}. Add a dock checker for the new door in the Staff tab.`;
+        detail = `${upgradeEffectText(def, level + 1, s)}. Add a dock checker for the new door in the Staff tab.`;
         break;
       }
       case 'yardTractor':
@@ -320,7 +321,32 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     c.fx.push({ type: 'sound', id: 'success' });
     // shown as well as logged: it says what this site got, and what is left to do (an operator, a dock checker)
     notify(c, 'success', `Upgrade: ${def.name}`, detail, null, true, /Staff tab/.test(detail) ? 'staff' : undefined);
+    // the guided shift's upgrade step is done once something is bought
+    if (s.tutorial.active && s.tutorial.step === TUTORIAL_STEP.upgrades) s.tutorial.step = TUTORIAL_STEP.contracts;
     return ok(`${def.name} purchased. ${detail}`);
+  }
+
+  /**
+   * Grow the building to its next size: another dock and more rack lines are built, and bigger trucks can come in
+   * (lorries at Warehouse size, artics at Distribution centre size). Bigger contract offers follow.
+   */
+  function expandWarehouse(): CommandResult {
+    const s = S();
+    const c = ctx();
+    const why = growBlocker(s, s.progress.level, s.reputation);
+    if (why) return fail(why);
+    const next = nextSize(s)!;
+    if (s.economy.cash < next.cost) return fail(`Not enough cash: $${next.cost.toLocaleString('en-US')} needed.`);
+    const docksBefore = Object.keys(s.docks).length;
+    spend(c, next.cost, `Grew into a ${next.name.toLowerCase()}`, 'purchase');
+    s.building = { size: next.size, expansions: (s.building?.expansions ?? 0) + 1 };
+    const L = syncLayoutState(s);
+    const newDocks = L.docks.length - docksBefore;
+    const built = [newDocks > 0 ? (newDocks === 1 ? `Dock ${L.docks.length}` : `${newDocks} docks`) : '', `${next.adds.rackFaces} more rack line${next.adds.rackFaces === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
+    const detail = `${built} built, and ${sizeNames(siteTrucks(s))} can come in now. Bigger contract offers will follow.${newDocks > 0 ? ' Add a dock checker for the new door in the Staff tab.' : ''}`;
+    c.fx.push({ type: 'sound', id: 'success' });
+    notify(c, 'success', `${s.siteName} is now a ${next.name.toLowerCase()}`, detail, null, true, newDocks > 0 ? 'staff' : 'contracts');
+    return ok(`Grew into a ${next.name.toLowerCase()}. ${detail}`);
   }
 
   // -------------------------------------------------------------------------
@@ -339,7 +365,9 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
   function tutorialAdvance(toStep: number): CommandResult {
     const s = S();
     if (!s.tutorial.active) return fail('Tutorial is not running.');
-    if (toStep > s.tutorial.step) s.tutorial.step = toStep;
+    if (toStep > s.tutorial.step) s.tutorial.step = Math.min(TUTORIAL_STEP.done, toStep);
+    // the last step ends the shift now, not at the next progression check
+    if (s.tutorial.step >= TUTORIAL_STEP.done) tutorialSystem(ctx());
     return ok('');
   }
 
@@ -359,5 +387,26 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     return ok('Tutorial skipped. Yard autopilot is on.');
   }
 
-  return { setDockMode, sendTractor, returnTractorToBay, setAutoCrew, setStaffCount, trainStaff, trainShift, setSlotting, repairDock, setAutopilot, setTaskPolicy, setChargeThreshold, reorderSku, repackPallet, recountPallet, purchaseUpgrade, resolveEvent, tutorialAdvance, skipTutorial };
+  return {
+    setDockMode,
+    sendTractor,
+    returnTractorToBay,
+    setAutoCrew,
+    setStaffCount,
+    trainStaff,
+    trainShift,
+    setSlotting,
+    repairDock,
+    setAutopilot,
+    setTaskPolicy,
+    setChargeThreshold,
+    reorderSku,
+    repackPallet,
+    recountPallet,
+    purchaseUpgrade,
+    expandWarehouse,
+    resolveEvent,
+    tutorialAdvance,
+    skipTutorial,
+  };
 }

@@ -20,12 +20,12 @@
  */
 import type { GameState, Progress, SimEffect } from '../../types/game';
 import { CREDIT_LIMIT, DAY_SIM_SECONDS, MAX_FRAME_DT, MAX_TICKS_PER_FRAME, TICK } from '../config/balance';
-import { GOALS, goalFacts, goalStatus, goalsMet } from '../config/goals';
+import { GOALS, GROWTH_GOALS, goalFacts, goalStatus, goalsMet } from '../config/goals';
 import { LEVELS } from '../config/levels';
 import { addLedger, creditLeft, notify } from './helpers';
 import { makeContext } from './context';
 import { fmtMoney } from '../../utils/format';
-import { cashBlocker, levelBlocker } from '../ui-model/blockers';
+import { cashBlocker, levelBlocker, reputationBlocker } from '../ui-model/blockers';
 import { SITES, isSiteId, siteDef, type SiteId } from '../config/sites';
 import { Simulation, type GameSpeed } from './Simulation';
 import { createSiteState } from './createInitialState';
@@ -94,6 +94,16 @@ export class Network {
       this.progress.goals = goalsMet(states, this.progress);
       // a copy: checkGoals adds to goals
       this.progress.goalsCarried = [...this.progress.goals];
+    }
+    // a career from before warehouse sizes: its buildings are already as big as growing makes them, so the growth
+    // goals count as met (unpaid), like goals met before goals existed
+    if (states.some((st) => !st.building)) {
+      const goals = (this.progress.goals ??= []);
+      for (const id of GROWTH_GOALS) {
+        if (goals.includes(id)) continue;
+        goals.push(id);
+        (this.progress.goalsCarried ??= []).push(id);
+      }
     }
     this.spread(this.active.state);
   }
@@ -357,7 +367,8 @@ export class Network {
   openBlocker(id: SiteId): string | null {
     const def = siteDef(id);
     if (this.sites.has(id)) return `${def.name} is already open.`;
-    return levelBlocker(this.progress.level, def.unlockLevel) ?? cashBlocker(this.active.state.economy.cash, def.openCost, def.name);
+    const lead = this.active.state;
+    return levelBlocker(this.progress.level, def.unlockLevel) ?? reputationBlocker(lead.reputation, def.minReputation) ?? cashBlocker(lead.economy.cash, def.openCost, def.name);
   }
 
   /** Lease, fit out and staff a new site; it starts running straight away. */

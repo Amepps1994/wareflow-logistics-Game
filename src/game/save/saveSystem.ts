@@ -26,6 +26,7 @@ import { crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem
 import { adoptShipments, emptyContracts, judgedFrom, signStarters } from '../systems/contractSystem';
 import { SLA } from '../config/contracts';
 import { IN_DESKTOP_APP, flushSaves } from '../desktop';
+import { isWarehouseSize } from '../config/warehouse';
 
 export interface UiSettings {
   labels: 'smart' | 'all' | 'off';
@@ -526,6 +527,11 @@ function normalise(state: GameState): GameState {
   out.counters = over(fresh.counters, state.counters);
   out.settings = over(fresh.settings, state.settings);
   out.tutorial = over(fresh.tutorial, state.tutorial);
+  // the building's size: kept when it reads right; without one the site is from before sizes and keeps its fixtures
+  const b: unknown = state.building;
+  if (isRecord(b) && isWarehouseSize(b.size)) {
+    out.building = { size: b.size, expansions: typeof b.expansions === 'number' && Number.isFinite(b.expansions) ? Math.max(0, Math.round(b.expansions)) : 0 };
+  } else delete out.building;
   out.gate = over(fresh.gate, state.gate);
   out.slotting = over(fresh.slotting, state.slotting);
   out.yard = over(fresh.yard, state.yard);

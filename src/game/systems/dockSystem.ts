@@ -14,6 +14,7 @@ import { clamp } from '../../utils/math';
 import { product } from '../../data/products';
 import { NOT_SET, isSet, plural } from '../../utils/format';
 import { TRUCK } from '../config/balance';
+import { TUTORIAL_STEP } from '../config/tutorial';
 
 /** One pass over the task list per tick, instead of one per docked truck. */
 interface TaskScan {
@@ -336,7 +337,7 @@ function freeDoorForOutbound(ctx: SimContext, doors: Dock[]): boolean {
  */
 export function yardAutopilot(ctx: SimContext): void {
   const { s, mods } = ctx;
-  if (!s.settings.autopilot || (s.tutorial.active && s.tutorial.step < 4)) {
+  if (!s.settings.autopilot || (s.tutorial.active && s.tutorial.step < TUTORIAL_STEP.load)) {
     s.yardJamSince = NOT_SET;
     return;
   }

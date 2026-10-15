@@ -16,7 +16,7 @@ import type { GameState } from '../types/game';
 import type { GameSpeed, Simulation } from '../game/simulation/Simulation';
 import { Network, type NetworkResult } from '../game/simulation/Network';
 import { createCommands, type Commands, type CommandResult } from '../game/simulation/commands';
-import { createInitialState, syncLayoutState } from '../game/simulation/createInitialState';
+import { createInitialState, syncLayoutState, type NewGameOptions } from '../game/simulation/createInitialState';
 import type { SiteId } from '../game/config/sites';
 import type { SlotClaim } from '../game/save/saveSystem';
 
@@ -49,8 +49,8 @@ export interface GameStore {
   bump: () => void;
   setSpeed: (speed: GameSpeed) => void;
   togglePause: () => void;
-  /** A new career (or a practice run); without `seed` it gets a random one. */
-  newGame: (opts: { tutorial: boolean; seed?: number; practice?: boolean }) => void;
+  /** A new career (or a practice run) in the small van unit; without `seed` it gets a random one. */
+  newGame: (opts: { tutorial: boolean; seed?: number; practice?: boolean; start?: NewGameOptions['start'] }) => void;
   /** Load a single-site game (older saves) or the site on screen of a network. */
   loadState: (state: GameState) => void;
   loadNetwork: (states: GameState[], activeId: string) => void;
@@ -80,7 +80,7 @@ function randomSeed(): number {
   return ((a[0] || Math.floor(Math.random() * 2 ** 31)) % 2147483646) + 1;
 }
 
-const initial = attach(new Network([createInitialState({ tutorial: true })]));
+const initial = attach(new Network([createInitialState({ tutorial: true, start: 'unit' })]));
 
 export const useGameStore = create<GameStore>((set, get) => ({
   ...initial,
@@ -101,7 +101,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     setSpeed(speed === 0 ? resumeSpeed : 0);
   },
   newGame: (opts) => {
-    const next = attach(new Network([createInitialState({ ...opts, seed: opts.seed ?? randomSeed() })]));
+    const next = attach(new Network([createInitialState({ ...opts, start: opts.start ?? 'unit', seed: opts.seed ?? randomSeed() })]));
     // a guided first shift starts at 1x, whatever speed the last game ran at
     const last = get().speed;
     const speed = opts.tutorial || last === 0 ? 1 : last;

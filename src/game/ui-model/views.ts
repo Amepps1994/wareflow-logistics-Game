@@ -10,7 +10,7 @@ import { computeInventory, dockRepairing, inboundFor, inventoryAccuracy, isOnSit
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
 import { checkerAt, clerksAtGate, dockNeedsChecker, uncrewedForklifts } from '../systems/staffSystem';
 import { truckProgress } from '../systems/truckSystem';
-import { TUTORIAL_OUTBOUND_TRUCK } from '../systems/progressionSystem';
+import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_STEP } from '../config/tutorial';
 import { clockString, gameMinutes, fmtDuration, fmtMoney, isSet } from '../../utils/format';
 import { canBuyUpgrade, siteDef } from '../config/sites';
 import { DOCK_REPAIR } from '../config/balance';
@@ -631,7 +631,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   const out: Bottleneck[] = [];
   const L = getLayout(s);
   // an upgrade is only worth pointing at where the site can still buy it
-  const buyable = (id: UpgradeId): UpgradeId | undefined => (canBuyUpgrade(s.siteId, s.upgrades, id) ? id : undefined);
+  const buyable = (id: UpgradeId): UpgradeId | undefined => (canBuyUpgrade(s, id) ? id : undefined);
   // docks offline
   for (const d of Object.values(s.docks)) {
     if (d.status !== 'offline') continue;
@@ -658,7 +658,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
     });
   }
   // trucks waiting for a dock; the guided shift's trucks wait their turn until the tutorial reaches the outbound step
-  const holdTutorialTrucks = s.tutorial.active && s.tutorial.step < 4;
+  const holdTutorialTrucks = s.tutorial.active && s.tutorial.step < TUTORIAL_STEP.load;
   const waiting = Object.values(s.trucks).filter(
     (t) =>
       isOnSite(t) &&

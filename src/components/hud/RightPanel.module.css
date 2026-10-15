@@ -43,103 +43,21 @@
   border-bottom: 1px solid var(--ink-100);
 }
 
-/* the bar can shrink: the open tab's name takes an ellipsis before the collapse button is pushed out */
-.tabs {
+/* the open view's name, as on its tab along the top */
+.heading {
   display: flex;
   flex: 1;
-  min-width: 0;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--ink-100);
-}
-
-.tab {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-width: 36px;
-  height: 28px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  font: 600 var(--fs-meta)/var(--lh-tight) var(--font);
-  color: var(--ink-600);
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.tab:hover {
-  color: var(--ink-900);
-}
-
-.tab svg {
-  flex: none;
-}
-
-/* five tabs share 352 px: icons, with the open tab's name beside its icon */
-.tabLabel {
-  display: none;
-}
-
-:global(:root[data-density='narrow']) .tab {
-  min-width: 32px;
-  padding: 0 6px;
-}
-
-.tabOn {
-  flex: 1 1 auto;
-  background: var(--paper);
-  color: var(--ink-900);
-  box-shadow: 0 1px 3px rgba(20, 32, 59, 0.14);
-}
-
-.tabOn svg {
-  color: var(--blue-600);
-}
-
-.tabOn .tabLabel {
-  display: block;
+  gap: 8px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  margin: 0;
+  font: 700 var(--fs-h2)/var(--lh-tight) var(--font);
+  color: var(--ink-900);
 }
 
-/* the pill is sized in em so it fits its count at every UI size (18 px at Standard) */
-.tabBadge {
+.heading svg {
   flex: none;
-  min-width: 1.5em;
-  height: 1.5em;
-  padding: 0 4px;
-  border-radius: 999px;
-  /* white numerals need the darker green: 5.8:1 (on --green-500, 3.5:1) */
-  background: var(--green-700);
-  color: #fff;
-  font: 700 var(--fs-caption)/1.5 var(--font);
-  text-align: center;
-}
-
-/* on an icon-only tab the badge hangs off the icon's top-right corner, small enough to leave the icon readable */
-.tab:not(.tabOn) .tabBadge {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  z-index: 1;
-  padding: 0 3px;
-  transform: scale(0.85);
-  transform-origin: top right;
-}
-
-.tabBadgeAlarm {
-  background: var(--red-700);
+  color: var(--blue-600);
 }
 
 .back {

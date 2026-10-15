@@ -21,25 +21,25 @@ export const LEVELS: LevelDef[] = [
     level: 1,
     name: 'Southfield Depot',
     xp: 0,
-    unlockText: 'One warehouse, three docks and two forklifts, with two clients already signed.',
+    unlockText: 'A small van unit with two docks and two forklifts, and two clients already signed.',
   },
   {
     level: 2,
     name: 'Riverside Hub',
     xp: 1200,
-    unlockText: 'Medium contract offers: electronics, machine parts and the first tractor-trailers. Riverside Hub can open.',
+    unlockText: 'Electronics and machine parts. Grow your unit into a warehouse (65 reputation) for lorries and medium contracts, or open Riverside Hub.',
   },
   {
     level: 3,
     name: 'Eastport Cold Chain',
     xp: 3500,
-    unlockText: 'Large contract offers and frozen food (build a cold room to take it on). Eastport Cold Chain can open.',
+    unlockText: 'Frozen food (build a cold room to take it on). Grow a warehouse into a distribution centre (75 reputation) for artics and large contracts, or open Eastport Cold Chain.',
   },
   {
     level: 4,
     name: 'Regional Distribution Center',
     xp: 8500,
-    unlockText: 'Major contract offers and hazardous goods. The Regional Distribution Center can open.',
+    unlockText: 'Major contract offers at distribution centres and hazardous goods. The Regional Distribution Center can open (82 reputation).',
   },
 ];
 

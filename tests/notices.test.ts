@@ -11,7 +11,7 @@ import { fillRacks, harness, quiet } from './harness';
 import { deliverInbound, deliverOutbound, lateLink } from '../src/game/systems/shipmentSystem';
 import { nextShiftWages } from '../src/game/systems/economySystem';
 import { bottlenecks } from '../src/game/ui-model/views';
-import { TUTORIAL_OUTBOUND_TRUCK } from '../src/game/systems/progressionSystem';
+import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_STEP } from '../src/game/systems/progressionSystem';
 import { CREDIT_LIMIT, DAY_SIM_SECONDS, SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
 import { Network } from '../src/game/simulation/Network';
 import { DELAY_NOTICE_MIN } from '../src/game/config/delays';
@@ -319,13 +319,13 @@ test('the yard item leaves the guided shift’s outbound truck alone until the t
   assert.equal(out.assignedDock, null);
   const yard = () => bottlenecks(h.s).find((b) => b.id === 'yard');
   assert.equal(h.s.tutorial.active, true);
-  assert.equal(yard(), undefined, 'before step 4 the tutorial has other instructions');
+  assert.equal(yard(), undefined, 'before the loading step the tutorial has other instructions');
   out.tutorial = true;
-  h.s.tutorial.step = 3;
+  h.s.tutorial.step = TUTORIAL_STEP.stock;
   assert.equal(yard(), undefined, 'the flag holds it back too');
-  h.s.tutorial.step = 4;
+  h.s.tutorial.step = TUTORIAL_STEP.load;
   const y = yard();
-  assert.ok(y, 'at step 4 the yard item points at it');
+  assert.ok(y, 'at the loading step the yard item points at it');
   assert.equal(y.title, `${TUTORIAL_OUTBOUND_TRUCK} is waiting for a dock`);
   assert.deepEqual(y.entity, { kind: 'truck', id: TUTORIAL_OUTBOUND_TRUCK });
 

@@ -186,6 +186,19 @@ export interface StarterDef {
 }
 
 /**
+ * A new career's small unit at Southfield: two van clients, sized so the two doors and two forklifts run at about
+ * half their rush-hour capacity, with room to sign a client or two of the player's own before it needs upgrades.
+ */
+export const UNIT_STARTERS: { tier: number; termDays: number; clients: StarterDef[] } = {
+  tier: 1,
+  termDays: 3,
+  clients: [
+    { client: 'Northgate Retail', skus: ['WTR-24', 'BX-M', 'PLC-40'], inPerDay: 10, outPerDay: 11 },
+    { client: 'Metro Builders', skus: ['GLV-N', 'HLM-Y', 'TPE-48'], inPerDay: 9, outPerDay: 10 },
+  ],
+};
+
+/**
  * Each site's opening clients (tier-1 terms at Southfield, the site's own tier
  * elsewhere), sized so a newly opened site runs at about three quarters of
  * its rush-hour capacity: room for one more client before it needs upgrades.

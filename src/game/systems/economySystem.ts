@@ -13,6 +13,7 @@ import { addLedger, adjustReputation, isOnSite, notify, penalize, stockOnHand } 
 import { dayOf, gameMinutes, isSet, plural } from '../../utils/format';
 import { LANES } from '../layout/siteLayout';
 import { shiftWagePerHour } from './staffSystem';
+import { facilityPerHour } from '../config/warehouse';
 
 const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
 
@@ -21,7 +22,7 @@ const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
  * hourly rate), or eight hours of running costs in a state from before staffing.
  */
 export function nextShiftWages(s: GameState): number {
-  if (!s.staff || !s.staffing) return (Object.keys(s.forklifts).length * ECONOMY.forkliftPerHour + ECONOMY.facilityPerHour) * 8;
+  if (!s.staff || !s.staffing) return (Object.keys(s.forklifts).length * ECONOMY.forkliftPerHour + facilityPerHour(s, ECONOMY.facilityPerHour)) * 8;
   const { shift } = nextShiftChange(s.time);
   const def = SHIFT_BY_ID[shift];
   const hours = (def.end - def.start + 24) % 24;
@@ -32,7 +33,8 @@ export function economySystem(ctx: SimContext): void {
   const { s, dt } = ctx;
   const e = s.economy;
   const forklifts = Object.keys(s.forklifts).length;
-  const perSecond = (forklifts * ECONOMY.forkliftPerHour + ECONOMY.facilityPerHour) / GAME_HOUR;
+  // a bigger building costs more to run (config/warehouse.ts)
+  const perSecond = (forklifts * ECONOMY.forkliftPerHour + facilityPerHour(s, ECONOMY.facilityPerHour)) / GAME_HOUR;
   e.costAccumulator += perSecond * dt;
   // book running costs in chunks so the ledger stays readable
   if (e.costAccumulator >= 25) {

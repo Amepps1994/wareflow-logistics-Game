@@ -165,15 +165,17 @@ export function HelpOverlay() {
             </dl>
             <p className={s.tip}>
               {tutorialActive
-                ? 'The guided shift is running: its card sits under the KPI cards; Skip ends it.'
+                ? 'The guided shift is running: its card sits under the KPI cards and walks you through each part of the game; Skip ends it.'
                 : 'Replay the guided shift from the account menu (top right) or with New game on the main menu.'}
             </p>
           </section>
         </div>
         <p className={s.tip}>
-          Goal: keep shipments on time and the cash flowing. The work comes from the clients you sign in the Contracts tab: check the rush-hour workload
-          before you accept, and keep each client’s on-time share above what they agreed or they walk away. Late orders cost penalties and reputation,
-          and a full warehouse stops inbound unloading. Spend profits on docks, storage and forklifts to take on bigger clients.
+          Goal: keep shipments on time and the cash flowing. The tabs along the top open each part of the business: Contracts, Stock, Staff, Upgrades and
+          Performance. The work comes from the clients you sign in the Contracts tab: check the rush-hour workload before you accept, and keep each
+          client’s on-time share above what they agreed or they walk away. Late orders cost penalties and reputation, and a full warehouse stops inbound
+          unloading. You start in a small unit that only takes vans: with the level and reputation for it, grow it (Upgrades → Warehouse size) into a
+          warehouse for lorries, then a distribution centre for artics, and the bigger contracts follow.
         </p>
       </div>
     </div>

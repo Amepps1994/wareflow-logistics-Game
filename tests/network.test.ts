@@ -10,7 +10,7 @@ import { earn, notify } from '../src/game/simulation/helpers';
 import { getLayout } from '../src/game/layout/siteLayout';
 import { siteLive } from '../src/game/ui-model/network';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
-import { SITE_BY_ID, canBuyUpgrade, upgradeEffectText, upgradeLimit } from '../src/game/config/sites';
+import { SITE_BY_ID, canBuyUpgrade, needsBiggerSize, upgradeEffectText, upgradeLimit } from '../src/game/config/sites';
 import { UPGRADE_BY_ID } from '../src/game/config/upgrades';
 import { LEVELS } from '../src/game/config/levels';
 import { CREDIT_LIMIT, EVENTS, TICK } from '../src/game/config/balance';
@@ -19,11 +19,12 @@ import type { GameState, SimEffect, UpgradeId } from '../src/types/game';
 type ToastFx = Extract<SimEffect, { type: 'toast' }>;
 const toasts = (fx: SimEffect[]) => fx.filter((e): e is ToastFx => e.type === 'toast');
 
-function network(level = 4, cash = 400000): Network {
+function network(level = 4, cash = 400000, reputation = 90): Network {
   const n = new Network([createInitialState({ tutorial: false, seed: 20481 })]);
   n.progress.level = level;
   n.progress.xp = LEVELS[level - 1]!.xp;
   n.active.state.economy.cash = cash;
+  n.active.state.reputation = reputation;
   n.spread(n.active.state);
   return n;
 }
@@ -36,10 +37,13 @@ const runFor = (n: Network, seconds: number) => {
   }
 };
 
-test('a site opens only at its network level and with the cash for it', () => {
-  const n = network(1, 25000);
+test('a site opens only at its network level, with the reputation and the cash for it', () => {
+  const n = network(1, 25000, 60);
   assert.match(n.openBlocker('riverside')!, /level 2/);
   n.progress.level = 2;
+  assert.equal(n.openBlocker('riverside'), 'Needs 65 reputation (you have 60).');
+  n.active.state.reputation = 80;
+  n.spread(n.active.state);
   assert.match(n.openBlocker('riverside')!, /\$30,000/);
   n.active.state.economy.cash = 40000;
   const r = n.openSite('riverside');
@@ -49,16 +53,17 @@ test('a site opens only at its network level and with the cash for it', () => {
   assert.match(n.openBlocker('riverside')!, /already open/);
 });
 
-test('each site opens with its own fixtures, fleet and stock', () => {
+test('each site opens with its own fixtures, fleet and stock, each bigger than the last', () => {
   const n = network();
   for (const id of ['riverside', 'eastport', 'regional'] as const) assert.ok(n.openSite(id).ok);
   for (const id of ['riverside', 'eastport', 'regional'] as const) {
     const def = SITE_BY_ID[id];
     const s = n.sites.get(id)!.state;
     const L = getLayout(s);
-    assert.equal(L.docks.length, def.fixtures.docks, `${id} docks`);
-    assert.equal(L.rackFaces, def.fixtures.rackFaces, `${id} rack lines`);
-    assert.equal(L.coldRoom, def.fixtures.coldRoom, `${id} cold room`);
+    assert.deepEqual(s.building, { size: def.size, expansions: 0 }, `${id} opens at its size`);
+    assert.equal(L.docks.length, def.start.docks, `${id} docks`);
+    assert.equal(L.rackFaces, def.start.rackFaces, `${id} rack lines`);
+    assert.equal(L.coldRoom, def.start.coldRoom, `${id} cold room`);
     assert.equal(Object.keys(s.forklifts).length, def.forklifts, `${id} forklifts`);
     const stored = Object.values(s.pallets).filter((p) => p.loc.kind === 'slot');
     for (const p of stored) {
@@ -76,6 +81,12 @@ test('each site opens with its own fixtures, fleet and stock', () => {
   }
   const eastport = n.sites.get('eastport')!.state;
   assert.ok(eastport.activeSkus.includes('PEA-F'), 'Eastport takes frozen contracts from day one');
+  // Riverside is a warehouse (vans and lorries), Eastport and Regional distribution centres (artics too)
+  const kinds = (id: 'riverside' | 'eastport' | 'regional') => new Set(Object.values(n.sites.get(id)!.state.contracts.active).flatMap((c) => c.terms.truckKinds));
+  assert.ok(!kinds('riverside').has('semi'), 'no artics at Riverside');
+  assert.ok(kinds('regional').has('semi'), 'artics at Regional');
+  const size = (id: 'riverside' | 'eastport' | 'regional') => SITE_BY_ID[id].start.docks * 10 + SITE_BY_ID[id].start.rackFaces;
+  assert.ok(size('riverside') <= size('eastport') && size('eastport') <= size('regional'), 'each site at least as big as the one before');
 });
 
 test('open sites run in step and share one company account', () => {
@@ -246,25 +257,36 @@ test('a new network level is announced at the site on screen, whichever site rai
 });
 
 test('the building limits what each site can still add', () => {
-  assert.equal(upgradeLimit(UPGRADE_BY_ID.extraDock, 'southfield'), 2);
-  assert.equal(upgradeLimit(UPGRADE_BY_ID.extraDock, 'riverside'), 1);
-  assert.equal(upgradeLimit(UPGRADE_BY_ID.extraDock, 'regional'), 0);
-  assert.equal(upgradeLimit(UPGRADE_BY_ID.coldRoom, 'eastport'), 0);
-  assert.equal(upgradeLimit(UPGRADE_BY_ID.expandedStorage, 'regional'), 0);
+  const site = (siteId: string, size?: 1 | 2 | 3, upgrades = {}) => ({ siteId, upgrades, building: size ? { size, expansions: 0 } : null });
+  // a site from before warehouse sizes keeps the room its building had
+  assert.equal(upgradeLimit(UPGRADE_BY_ID.extraDock, site('southfield')), 2);
+  assert.equal(upgradeLimit(UPGRADE_BY_ID.extraDock, site('riverside')), 1);
+  // a small unit has no room for another dock until it grows; a warehouse has room for a fourth
+  assert.equal(upgradeLimit(UPGRADE_BY_ID.extraDock, site('southfield', 1)), 0);
+  assert.equal(needsBiggerSize(UPGRADE_BY_ID.extraDock, site('southfield', 1)), true);
+  assert.equal(upgradeLimit(UPGRADE_BY_ID.extraDock, site('southfield', 2)), 1);
+  assert.equal(upgradeLimit(UPGRADE_BY_ID.expandedStorage, site('southfield', 1)), 1);
+  assert.equal(upgradeLimit(UPGRADE_BY_ID.extraDock, site('riverside', 2)), 0);
+  assert.equal(needsBiggerSize(UPGRADE_BY_ID.extraDock, site('riverside', 2)), true);
+  assert.equal(upgradeLimit(UPGRADE_BY_ID.extraDock, site('regional', 3)), 0);
+  assert.equal(needsBiggerSize(UPGRADE_BY_ID.extraDock, site('regional', 3)), false, 'nothing bigger to grow into');
+  assert.equal(upgradeLimit(UPGRADE_BY_ID.coldRoom, site('eastport', 3)), 0);
+  assert.equal(upgradeLimit(UPGRADE_BY_ID.expandedStorage, site('regional', 3)), 0);
   const n = network();
   n.openSite('regional');
   const r = createCommands(n.sites.get('regional')!).purchaseUpgrade('extraDock');
   assert.equal(r.ok, false);
-  assert.equal(canBuyUpgrade('regional', {}, 'extraDock'), false);
-  assert.equal(canBuyUpgrade('riverside', {}, 'extraDock'), true);
-  assert.equal(canBuyUpgrade('riverside', { extraDock: 1 }, 'extraDock'), false);
+  assert.equal(canBuyUpgrade(site('regional', 3), 'extraDock'), false);
+  assert.equal(canBuyUpgrade(site('riverside'), 'extraDock'), true);
+  assert.equal(canBuyUpgrade(site('riverside', undefined, { extraDock: 1 }), 'extraDock'), false);
   // the card names the dock a site would actually build, and a third charger only where there are two
-  assert.equal(upgradeEffectText(UPGRADE_BY_ID.extraDock, 1, 'southfield'), 'Builds Dock 4');
-  assert.equal(upgradeEffectText(UPGRADE_BY_ID.extraDock, 1, 'riverside'), 'Builds Dock 5');
-  assert.equal(upgradeEffectText(UPGRADE_BY_ID.fastCharger, 1, 'southfield'), 'Charging +60% and a third charger');
-  assert.equal(upgradeEffectText(UPGRADE_BY_ID.fastCharger, 1, 'eastport'), 'Charging +60%');
-  assert.equal(upgradeEffectText(UPGRADE_BY_ID.expandedStorage, 1, 'southfield'), '+20% warehouse capacity');
-  assert.equal(upgradeEffectText(UPGRADE_BY_ID.expandedStorage, 1, 'riverside'), '+17% warehouse capacity');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.extraDock, 1, site('southfield')), 'Builds Dock 4');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.extraDock, 1, site('riverside')), 'Builds Dock 5');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.fastCharger, 1, site('southfield')), 'Charging +60% and a third charger');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.fastCharger, 1, site('eastport', 3)), 'Charging +60%');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.expandedStorage, 1, site('southfield')), '+20% warehouse capacity');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.expandedStorage, 1, site('southfield', 1)), '+33% warehouse capacity');
+  assert.equal(upgradeEffectText(UPGRADE_BY_ID.expandedStorage, 1, site('riverside')), '+17% warehouse capacity');
   // the purchase toast repeats the card's line, not the generic effect text
   n.active.state.economy.cash = 1e6;
   n.spread(n.active.state);

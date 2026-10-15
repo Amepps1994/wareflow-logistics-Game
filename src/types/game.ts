@@ -708,6 +708,16 @@ export interface Progress {
   devToolsUsed: boolean;
 }
 
+/**
+ * A site's building under the warehouse sizes (config/warehouse.ts): 1 small unit (vans), 2 warehouse (lorries),
+ * 3 distribution centre (artics). Missing on a site saved before sizes, which keeps the fixtures it had.
+ */
+export interface BuildingState {
+  size: 1 | 2 | 3;
+  /** Times the player has grown this building. */
+  expansions: number;
+}
+
 export interface TutorialState {
   active: boolean;
   step: number;
@@ -789,6 +799,8 @@ export interface GameState {
   progress: Progress;
   reputation: number;
   upgrades: Partial<Record<UpgradeId, number>>;
+  /** The building's size (vans, lorries, artics); missing on a site from before sizes. */
+  building?: BuildingState | null;
   events: GameEvent[];
   notifications: GameNotification[];
   scheduler: Scheduler;

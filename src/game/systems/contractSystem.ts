@@ -11,7 +11,8 @@ import type { Contract, ContractBook, ContractOffer, ContractTerms, GameState, S
 import { CLIENTS, clientDef, type ClientDef } from '../../data/clients';
 import { SUPPLIERS } from '../../data/carriers';
 import { product } from '../../data/products';
-import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, WORKLOAD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
+import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, UNIT_STARTERS, WORKLOAD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
+import { fitToSite, siteTier, siteTrucks } from '../config/warehouse';
 import { COLLECTION, DAY_SIM_SECONDS } from '../config/balance';
 import { effectiveFixtures, siteDef, type SiteId } from '../config/sites';
 import type { SimContext } from '../simulation/context';
@@ -56,7 +57,7 @@ export function dailyValue(t: ContractTerms): number {
 
 /** Can this site store every product of the contract? */
 export function canStore(s: GameState, skus: string[]): boolean {
-  const cold = effectiveFixtures(s.siteId, s.upgrades).coldRoom;
+  const cold = effectiveFixtures(s).coldRoom;
   return skus.every((k) => product(k).storage !== 'cold' || cold);
 }
 
@@ -69,8 +70,14 @@ function buildTerms(s: GameState, tier: number, client: ClientDef | undefined, v
   const def = tierDef(tier);
   const style = client?.style ?? 'steady';
   const perDay = rand(s, def.perDay[0], def.perDay[1]) * volume * (style === 'bulk' ? 0.8 : 1);
-  const pallets: [number, number] = style === 'bulk' ? [def.pallets[0] + 1, def.pallets[1] + 2] : [...def.pallets];
-  const kinds = style === 'bulk' ? def.truckKinds.filter((k) => k !== 'van').concat(['semi']) : def.truckKinds;
+  // bulk clients send the biggest trucks the building takes, with fuller loads
+  const fit = fitToSite(
+    style === 'bulk' ? def.truckKinds.filter((k) => k !== 'van').concat(['semi']) : def.truckKinds,
+    style === 'bulk' ? [def.pallets[0] + 1, def.pallets[1] + 2] : [...def.pallets],
+    siteTrucks(s),
+  );
+  const pallets = fit.pallets;
+  const kinds = fit.truckKinds;
   const pay = def.value * payForReputation(s.reputation) * rand(s, 0.95, 1.08);
   const express = style === 'express' ? Math.min(0.5, def.expressShare * 1.8) : style === 'bulk' ? def.expressShare * 0.5 : def.expressShare;
   return {
@@ -125,18 +132,22 @@ function newContract(s: GameState, src: { client: string; category: string; skus
   return c;
 }
 
-/** The site's opening clients, already running: their first trucks are due within the hour. */
+/**
+ * The site's opening clients, already running: their first trucks are due within the hour. A new career's small
+ * unit at Southfield opens with its own smaller clients, who send vans.
+ */
 export function signStarters(s: GameState, siteId: SiteId): Contract[] {
-  const def = STARTERS[siteId];
+  const def = s.building && siteId === 'southfield' && s.building.size === 1 ? UNIT_STARTERS : STARTERS[siteId];
   const tier = tierDef(def.tier);
+  const fit = fitToSite(tier.truckKinds, tier.pallets, siteTrucks(s));
   const out: Contract[] = [];
   def.clients.forEach((st, i) => {
     const client = clientDef(st.client);
     const terms: ContractTerms = {
       inPerDay: st.inPerDay,
       outPerDay: st.outPerDay,
-      pallets: [...tier.pallets],
-      truckKinds: tier.truckKinds,
+      pallets: fit.pallets,
+      truckKinds: fit.truckKinds,
       expressShare: tier.expressShare,
       unloadWindow: Math.round(STANDARD.unloadWindow * tier.slack),
       loadWindow: Math.round(STANDARD.loadWindow * tier.slack),
@@ -226,8 +237,9 @@ export function makeOffer(s: GameState): ContractOffer | null {
   // the site's specialities come up more often
   const weight = (c: ClientDef) => c.skus.reduce((a, k) => a + (site.demand[k] ?? 1), 0) / c.skus.length + (c.minLevel === level ? 0.6 : 0);
   const client = weightedPick(s, pool, weight);
-  // mostly the top tier on offer, sometimes a smaller one
-  const tier = Math.max(1, level - (chance(s, 0.35) ? 1 : 0) - (chance(s, 0.12) ? 1 : 0));
+  // mostly the top tier on offer (as big as the building takes), sometimes a smaller one
+  const top = siteTier(s, level);
+  const tier = Math.max(1, top - (chance(s, 0.35) ? 1 : 0) - (chance(s, 0.12) ? 1 : 0));
   const skus = client.skus.filter((k) => product(k).unlockLevel <= level);
   const book = s.contracts;
   return {
@@ -620,7 +632,7 @@ export function workload(s: GameState, extra?: ContractTerms | null): Workload {
   const n = workingFleet(s);
   const speed = (1 + 0.04 * (s.upgrades.forkliftSpeed ?? 0)) * ((s.upgrades.automatedSorting ?? 0) > 0 ? 1.05 : 1);
   const capacity = WORKLOAD.movesPerHour * Math.pow(n, WORKLOAD.fleetExponent) * speed;
-  const docks = effectiveFixtures(s.siteId, s.upgrades).docks;
+  const docks = effectiveFixtures(s).docks;
   const forklifts = capacity > 0 ? moves / capacity : 1;
   const dockShare = dockMinutes / (docks * 24 * 60 * WORKLOAD.dockUsable);
   return {
