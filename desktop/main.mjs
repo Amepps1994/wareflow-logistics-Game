@@ -405,6 +405,16 @@ const PROBE = `(async () => {
 
 function smokeTest(win) {
   const errors = [];
+  // anything asked of the network (its own files come over wareflow:// and file://), in the page's session and any
+  // other (electron-updater makes its own): none, so it starts and plays offline
+  const network = [];
+  const watch = (s) =>
+    s.webRequest.onBeforeRequest((details, callback) => {
+      if (/^(https?|wss?|ftp):/i.test(details.url)) network.push(details.url);
+      callback({});
+    });
+  watch(win.webContents.session);
+  app.on('session-created', watch);
   let done = false;
   const finish = (result) => {
     if (done) return;
@@ -412,7 +422,7 @@ function smokeTest(win) {
     clearTimeout(timeout);
     // the packaged app carries electron-updater's settings (where to look for releases)
     const updateConfig = app.isPackaged ? existsSync(path.join(process.resourcesPath, 'app-update.yml')) : null;
-    writeFileSync(path.join(app.getPath('userData'), 'result.json'), JSON.stringify({ ...result, updateConfig, channel: CHANNEL, errors }, null, 2));
+    writeFileSync(path.join(app.getPath('userData'), 'result.json'), JSON.stringify({ ...result, updateConfig, channel: CHANNEL, updates: UPDATES, network, errors }, null, 2));
     app.quit();
   };
   const timeout = setTimeout(() => finish({ error: 'timed out waiting for the game' }), UPDATE_FEED ? 900_000 : 60_000);
