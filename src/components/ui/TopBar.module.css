@@ -475,7 +475,8 @@
   height: 1.5em;
   padding: 0 4px;
   border-radius: 999px;
-  background: var(--red-500);
+  /* white numerals: 7:1 on --red-700 (4.1:1 on --red-500) */
+  background: var(--red-700);
   color: #fff;
   font: 700 var(--fs-caption)/1.5 var(--font);
   text-align: center;
@@ -830,7 +831,7 @@
   margin-left: auto;
   font-style: normal;
   font-size: var(--fs-caption);
-  color: var(--green-600);
+  color: var(--green-700);
 }
 
 /* "leave without saving?" under the menu items */

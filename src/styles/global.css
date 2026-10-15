@@ -29,7 +29,7 @@ button {
 }
 
 :focus-visible {
-  outline: 3px solid rgba(37, 84, 232, 0.45);
+  outline: 3px solid rgba(37, 84, 232, 0.7); /* about 3.3:1 against white (0.45 was 2:1), so the focused control is plain to see */
   outline-offset: 2px;
 }
 

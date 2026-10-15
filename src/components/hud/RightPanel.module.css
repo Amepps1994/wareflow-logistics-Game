@@ -120,7 +120,8 @@
   height: 1.5em;
   padding: 0 4px;
   border-radius: 999px;
-  background: var(--green-500);
+  /* white numerals need the darker green: 5.8:1 (on --green-500, 3.5:1) */
+  background: var(--green-700);
   color: #fff;
   font: 700 var(--fs-caption)/1.5 var(--font);
   text-align: center;
@@ -138,7 +139,7 @@
 }
 
 .tabBadgeAlarm {
-  background: var(--red-500);
+  background: var(--red-700);
 }
 
 .back {

@@ -96,7 +96,7 @@
   flex: none;
   font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   font-variant-numeric: tabular-nums;
-  color: var(--green-600);
+  color: var(--green-700);
 }
 
 .detail {

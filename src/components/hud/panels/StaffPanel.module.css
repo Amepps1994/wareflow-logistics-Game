@@ -158,14 +158,18 @@
 }
 
 /* ---------- skills: level pips and trait tags ---------- */
+/* where the column is narrow the level pips and trait move under the name rather than cut it to a few letters */
 .nameLine {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   min-width: 0;
 }
 
 .name {
+  flex: none;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -202,7 +206,7 @@
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--violet-100);
-  color: var(--violet-500);
+  color: var(--violet-700);
   font: 700 var(--fs-xs)/1.45 var(--font);
   white-space: nowrap;
 }

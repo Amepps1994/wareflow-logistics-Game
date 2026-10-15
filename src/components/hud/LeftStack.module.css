@@ -90,12 +90,12 @@
 
 .ev-warning .badge {
   background: var(--amber-100);
-  color: var(--amber-600);
+  color: var(--amber-700);
 }
 
 .ev-critical .badge {
   background: var(--red-100);
-  color: var(--red-500);
+  color: var(--red-700);
 }
 
 .eyebrow {
@@ -275,25 +275,25 @@
 
 .report .badge {
   background: var(--green-100);
-  color: var(--green-600);
+  color: var(--green-700);
 }
 
 .report-warn .badge {
   background: var(--amber-100);
-  color: var(--amber-600);
+  color: var(--amber-700);
 }
 
 .report-bad .badge {
   background: var(--red-100);
-  color: var(--red-500);
+  color: var(--red-700);
 }
 
 .pos {
-  color: var(--green-600);
+  color: var(--green-700);
 }
 
 .neg {
-  color: var(--red-500);
+  color: var(--red-700);
 }
 
 .reportNet {
