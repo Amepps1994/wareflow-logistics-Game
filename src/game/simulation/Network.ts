@@ -21,10 +21,11 @@
 import type { GameState, Progress, SimEffect } from '../../types/game';
 import { CREDIT_LIMIT, DAY_SIM_SECONDS, MAX_FRAME_DT, MAX_TICKS_PER_FRAME, TICK } from '../config/balance';
 import { GOALS, GROWTH_GOALS, goalFacts, goalStatus, goalsMet } from '../config/goals';
+import { DAILY, dailyMet, dailyProgress, makeDailyTarget, readDaily } from '../config/daily';
 import { LEVELS } from '../config/levels';
 import { addLedger, creditLeft, notify } from './helpers';
 import { makeContext } from './context';
-import { fmtMoney } from '../../utils/format';
+import { fmtMoney, hourOf } from '../../utils/format';
 import { cashBlocker, levelBlocker, reputationBlocker } from '../ui-model/blockers';
 import { SITES, isSiteId, siteDef, type SiteId } from '../config/sites';
 import { Simulation, type GameSpeed } from './Simulation';
@@ -95,6 +96,10 @@ export class Network {
       // a copy: checkGoals adds to goals
       this.progress.goalsCarried = [...this.progress.goals];
     }
+    // a daily target that does not read right is set afresh
+    const daily = readDaily(this.progress.daily);
+    if (daily) this.progress.daily = daily;
+    else delete this.progress.daily;
     // a career from before warehouse sizes: its buildings are already as big as growing makes them, so the growth
     // goals count as met (unpaid), like goals met before goals existed
     if (states.some((st) => !st.building)) {
@@ -231,6 +236,51 @@ export class Network {
     if (lead.tick % 30 === 3) this.checkCash();
     if (lead.tick % 30 === 5) this.checkCredit();
     if (lead.tick % 30 === 17) this.checkGoals();
+    if (lead.tick % 30 === 23) this.checkDaily();
+  }
+
+  /**
+   * The daily target: set once the guided shift is over (for the hours left of that day), judged when the day has
+   * closed at every site, and set again for the new day. A target met pays its reward and XP and adds to the streak;
+   * a missed one starts the streak again. Told through the site on screen.
+   */
+  checkDaily(): void {
+    const lead = this.active.state;
+    if (lead.gameOver || lead.tutorial.active) return;
+    const d = this.progress.daily;
+    const hoursLeft = 24 - hourOf(lead.time);
+    if (!d) {
+      this.progress.daily = makeDailyTarget(this.states, lead.day, hoursLeft, 0, 0);
+      return;
+    }
+    if (lead.day <= d.day) return;
+    const p = dailyProgress(this.states, d.day);
+    const met = dailyMet(d, p);
+    const ctx = makeContext(lead, this.active.effects, TICK);
+    const onTime = p.shipments ? Math.round(((p.shipments - p.late) / p.shipments) * 100) : 0;
+    let streak = 0;
+    if (met) {
+      streak = d.streak + 1;
+      lead.economy.cash += d.reward;
+      addLedger(ctx, 'revenue', d.reward, `Day ${d.day} target`);
+      this.progress.xp += DAILY.xp;
+      notify(
+        ctx,
+        'success',
+        `Day ${d.day} target met`,
+        `${p.shipments} of ${d.shipments} shipments, ${onTime}% on time: ${fmtMoney(d.reward, { sign: true })} and +${DAILY.xp} XP.${streak > 1 ? ` ${streak} days in a row.` : ''}`,
+        null,
+        true,
+      );
+      ctx.fx.push({ type: 'sound', id: 'cash' });
+    } else {
+      const why = p.shipments < d.shipments ? `${p.shipments} of ${d.shipments} shipments` : `${onTime}% on time, ${Math.round(d.onTime * 100)}% needed`;
+      notify(ctx, 'info', `Day ${d.day} target missed`, `${why}.${d.streak > 0 ? ` The ${d.streak}-day streak starts again.` : ''} A new target is set for today.`, null, false);
+    }
+    // whole days are left of a day that has just begun (a target from a game left for days is not caught up)
+    this.progress.daily = makeDailyTarget(this.states, lead.day, hoursLeft, streak, Math.max(d.best, streak));
+    // into the company total now, so switching site before the next tick cannot drop the reward
+    this.settle();
   }
 
   /** A new network level (raised by whichever site's progression ran first) is told at the site on screen. */

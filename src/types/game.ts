@@ -696,10 +696,25 @@ export type UpgradeId =
   | 'yardTractor'
   | 'trainingCentre';
 
+/** The day's target (config/daily.ts): shipments to complete by midnight, enough of them on time, for a reward. */
+export interface DailyTarget {
+  /** The day it is for. */
+  day: number;
+  shipments: number;
+  /** On-time share needed (0..1). */
+  onTime: number;
+  reward: number;
+  /** Days met in a row before this one, and the best run so far. */
+  streak: number;
+  best: number;
+}
+
 export interface Progress {
   level: number;
   xp: number;
   shipmentsCompleted: number;
+  /** Today's target; missing until the first is set (after the guided shift, in a save from before targets). */
+  daily?: DailyTarget;
   /** Career goals already met (ids from config/goals); missing in a save from before goals. */
   goals?: string[];
   /** Goals a career from before goals had already met when it was first loaded: counted as done, never paid. */

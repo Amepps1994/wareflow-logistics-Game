@@ -1,8 +1,9 @@
 # WareFlow: Logistics Command
 
 An isometric warehouse logistics management game for the browser and for
-Windows (see Windows desktop app). You start at
-**Southfield Distribution Center**, seen from above: trucks arrive at the gate,
+Windows (see Windows desktop app). You start in a small van unit at
+**Southfield**, seen from above, and grow it into a warehouse for lorries and a
+distribution centre for artics: trucks arrive at the gate,
 reverse onto loading docks and leave; forklifts carry every pallet between the
 trucks, the racks and the dock staging lanes; staff walk the floor and work in
 shifts; stock, shipments, money and performance all follow from what physically
@@ -225,8 +226,14 @@ one and is remembered, so the form does not come back at the next launch; the
 badge in the title screen's corner, or **Edit profile** in the account menu,
 makes or changes it later.
 
-Start a **New game** for a five-step guided first shift, or **Quick start** to
-skip it (the yard autopilot is then on). Progress autosaves every 30 seconds.
+Start a **New game** for the guided first-shift mission, or **Quick start** to
+skip it (the yard autopilot is then on). The mission walks through the whole
+game in ten steps, each on a card in the left column with a **Show me** or a
+button to the tab it is about (the tab pulses along the top until it is open):
+a delivery arrives and is given a dock, unloaded and put away; the **Stock**
+tab; an order loaded and sent out; the **Staff** tab; a first upgrade; the
+**Contracts** tab; and how the business grows. Finishing it pays $2,000 and
+150 XP; skipping it pays nothing. Progress autosaves every 30 seconds.
 There are three save slots, so you can keep three careers side by side: a new
 game goes into the first empty slot and never replaces a career without asking
 which one (**Start over** after a bankruptcy takes a free slot too, and otherwise
@@ -249,6 +256,14 @@ does not pause the game; turn it off under Settings → View. The Performance ta
 keeps a chart of each day's net result for the last two weeks (profit above the
 line, a loss below it; point at a bar for that day's figures), with the last
 seven days in a table under it.
+
+The tabs along the top of the screen, under the bar, open each part of the
+business in the panel on the right: **Overview**, **Contracts**, **Stock**
+(stock levels against their reorder points, expedited reorders and the
+storage strategy), **Staff**, **Upgrades**, **Performance** and **Goals**, with
+a count where something waits for you. On the right of the strip are the
+network level and the XP to the next one, the company's reputation and the
+building's size.
 
 The job: keep goods moving and shipments on time, for clients who pay for it.
 
@@ -299,18 +314,36 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   (unpausing by hand while it waits is respected).
 - **Progression**: shipments earn XP, 12 per pallet on time and only 3 when
   late. Each network level brings bigger contract offers (more trucks, bigger
-  loads, tighter windows, better pay), new kinds of goods and the next site.
-  A level never adds traffic by itself: the work comes from the contracts you
-  sign.
+  loads, tighter windows, better pay), new kinds of goods and the next site,
+  and a card in the left column lists what it unlocked. A level never adds
+  traffic by itself: the work comes from the contracts you sign.
+- **Warehouse size**: a new career starts in a **small unit** with two van
+  doors, three rack lines and two forklifts, and only vans come in; the rest
+  of the building stands grey, with a To let board. **Upgrades → Warehouse
+  size** grows it into a **warehouse** (network level 2, 65 reputation,
+  $24,000: a third dock, two more rack lines and lorries) and then a
+  **distribution centre** (level 3, 75 reputation, $48,000: a fourth dock,
+  another rack line and artics). The bigger contracts need the bigger
+  building (small at a unit, up to medium at a warehouse, all sizes at a
+  distribution centre), a bigger building costs more to run, and docks or
+  racks bought before growing carry over. A career saved before warehouse
+  sizes keeps its building as it was and takes every truck.
+- **Daily target**: each day asks for a number of shipments across the
+  company by midnight, 90% of them on time, set from the clients you have
+  (the first day's from the hours left). The card in the left column shows
+  how far you are; a target met pays a reward and 50 XP at midnight, and days
+  met in a row build a streak that raises the reward by a quarter a day, up to
+  double. A missed day starts the streak again.
 
 ### Goals
 
 The **Goals** card in the left column shows the next three career goals, how
-close each one is and what it pays. There are 16 in three chapters: **Find
+close each one is and what it pays. There are 18 in three chapters: **Find
 your feet** (a new client, ten shipments for new clients, a first upgrade, a
-day in profit, storing by demand, level 2), **Grow the business** (five
-clients, 90 reputation, an Expert on the team, a second site, a day 95% on
-time at one site) and **Run the network** (level 4, all four sites, a $30,000
+day in profit, storing by demand, level 2), **Grow the business** (growing
+into a warehouse, five clients, 90 reputation, an Expert on the team, a
+second site, growing into a distribution centre, a day 95% on time at one
+site) and **Run the network** (level 4, all four sites, a $30,000
 day, ten Experts, 2,000 shipments). The goals your opening clients would reach
 on their own (ten shipments, a day in profit, level 2, 90 reputation, the
 on-time day) count once you have signed a client of your own, and the two day
@@ -319,7 +352,8 @@ pays $500 to $12,000 into the company's cash the moment it is met, at any
 site, with a toast saying what to aim for next. Press `G` (or **All goals** on
 the card, or **Goals** in the account menu) for the full list; the arrow on
 the card folds it down to one line. A career started before goals existed
-keeps the ones it has already met, without paying for them.
+keeps the ones it has already met, without paying for them, and one started
+before warehouse sizes counts the two growth goals as met the same way.
 
 ### Clients and contracts
 
@@ -381,12 +415,15 @@ lists the time it lost, and a late notice says what held it up.
 
 Open the site menu (the site name in the top bar, left of the clock) to see the
 network:
-**Southfield DC** (WH-01), **Riverside Hub** (WH-02, level 2, $30,000),
-**Eastport Cold Chain** (WH-03, level 3, $45,000) and **Regional DC** (WH-04,
-level 4, $70,000). Each site opens with its own facilities, fleet, crew,
-starting stock and customer mix: Riverside handles electronics and machine
-parts with four docks, Eastport runs a cold room for frozen goods around the
-clock, Regional is the largest building and takes hazardous goods. Every open
+**Southfield DC** (WH-01), **Riverside Hub** (WH-02, level 2, 65 reputation,
+$30,000), **Eastport Cold Chain** (WH-03, level 3, 75 reputation, $45,000) and
+**Regional DC** (WH-04, level 4, 82 reputation, $70,000). Each opens bigger
+than the last, with its own facilities, fleet, crew, starting stock and
+customer mix: Riverside is a warehouse (vans and lorries) for electronics and
+machine parts with four docks, Eastport a distribution centre with four docks
+and a cold room for frozen goods, and Regional the largest distribution
+centre, which takes hazardous goods. Riverside can grow into a distribution
+centre like Southfield. Every open
 site keeps running while you look at another one; they share the company's
 cash, reputation and network level, so a busy site pays for a quiet one. A
 serious problem, a new decision or contract news (an offer, a renewal, an

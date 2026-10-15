@@ -439,3 +439,66 @@
     margin-top: 8px;
   }
 }
+
+/* ---------- today's target ---------- */
+.daily {
+  border-left: 4px solid var(--amber-500);
+}
+
+.dailyMet {
+  border-left-color: var(--green-500);
+}
+
+.dailyBadge {
+  background: var(--amber-100);
+  color: var(--amber-700);
+}
+
+.dailyMet .dailyBadge {
+  background: var(--green-100);
+  color: var(--green-700);
+}
+
+.streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--amber-100);
+  font: 700 var(--fs-caption)/1.4 var(--font);
+  color: var(--amber-700);
+}
+
+.dailyRow {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: var(--fs-meta);
+  color: var(--ink-600);
+}
+
+.dailyRow b {
+  color: var(--ink-900);
+  font-variant-numeric: tabular-nums;
+}
+
+.dailyFoot {
+  display: flex;
+  margin-top: 7px;
+  justify-content: space-between;
+  gap: 8px;
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
+}
+
+.dailyNeed {
+  font-weight: 500;
+  color: var(--ink-400);
+}
+
+.dailyReward {
+  font-weight: 800;
+  color: var(--ink-900);
+  font-variant-numeric: tabular-nums;
+}
