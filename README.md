@@ -38,7 +38,12 @@ Other scripts:
 | `npm run desktop` | Build the game and open it in the desktop app from source (any OS) |
 | `npm run desktop:win` | Type-check, build and package the Windows installer and portable .exe into `release/` (run it on Windows) |
 | `npm run desktop:steam` | The same game packaged as a plain folder for a Steam depot, `release-steam/win-unpacked/`, which leaves updates to Steam (run it on Windows) |
-| `npm run desktop:smoke` | Launch the desktop app on the current `dist/` build twice in self-check mode (see Windows desktop app); pass a packaged `.exe` to check that instead |
+| `npm run desktop:smoke` | Launch the desktop app on the current `dist/` build in self-check mode (see Windows desktop app); pass a packaged `.exe` to check that instead |
+| `npm run steam:validate` | Check `release-steam/win-unpacked/` file by file before it becomes a Steam depot, and write its manifest (see Steam build) |
+| `npm run steam:scripts -- --app <id> --depot <id>` | Write the SteamPipe build scripts for that App ID and depot (a preview build unless `--upload`); prints the steamcmd command, uploads nothing itself |
+| `npm run desktop:bench -- high,low 15` | Play a busy saved game in the desktop app on the current `dist/` build at each Graphics setting and report frames per second and frame times (vsync off; `--vsync`, `--shots=<folder>` and Chromium switches after `--`, see the script) |
+| `node scripts/desktop-session.mjs 10 high 4` | Play the busy save for 10 minutes at 8× and report the frame rate and memory every 30 s (`--size=1920x1080`, Chromium switches after `--`) |
+| `node scripts/ui-qa.mjs` | Screenshots and a readability audit (contrast, clipping, small text and controls) at five resolutions, three UI sizes and 125/150 % scaling, into `.cache/ui-qa` |
 
 ### Windows desktop app
 
@@ -148,7 +153,14 @@ installer and no `app-update.yml`, its packaged `package.json` names the
 otherwise install a second, non-Steam copy whenever GitHub is ahead):
 Settings shows no update switches. A copy the Steam client starts
 (`SteamAppId` set to a Steam game's id) leaves updates to Steam as well.
-`npm run desktop:smoke -- release-steam/win-unpacked/WareFlow.exe` checks it.
+`npm run steam:validate` checks the folder file by file (WareFlow.exe at the
+root, Electron's files, the game inside `app.asar` at this version and channel,
+no updater settings, nothing that must never ship such as keys, Steam login
+files, saves or screenshots) and writes `release-steam/steam-manifest.json`
+with every file's size and SHA-256; `npm run desktop:smoke -- --channel steam
+release-steam/win-unpacked/WareFlow.exe` launches it. Getting it onto Steam
+(SteamPipe scripts, Steamworks settings, the checks to make in the Steam client,
+store page drafts and the release gates) is in [docs/steam/](docs/steam/release-readiness.md).
 
 **How it works.** `desktop/main.mjs` is a small [Electron](https://www.electronjs.org/)
 shell around the same `dist/` build the browser gets, and `electron-builder.yml`
@@ -166,12 +178,16 @@ bundles everything the page uses. Run from source, `WAREFLOW_UPDATE_FEED=<folder
 stands in for GitHub: a folder with a `latest.yml` (`latest-linux.yml` on
 Linux) and the installer it names, to try the notice and the download. The
 window's place and size live in `window-state.json` next to the
-save. `npm run desktop:smoke` launches the app twice with `WAREFLOW_SMOKE_TEST` set:
+save. Each save, import and delete asks the desktop app to write it to disk at
+once, so a game ended the hard way (Task Manager, a forced shutdown) keeps it.
+`npm run desktop:smoke` launches the app four times with `WAREFLOW_SMOKE_TEST` set:
 each launch waits for the title screen and checks WebGL, the bundled fonts, a
 sound sample, the bridge (including the update check, which a self-check never
 sends, and which the Steam build leaves out), the Quit button and, packaged,
-`app-update.yml` (which the Steam build must not have), and that the second
-launch sees what the first one saved. The workflow runs it against the
+`app-update.yml` (which the Steam build must not have), that nothing was asked
+of the network, and that each launch sees what the ones before it saved; the
+third is killed the moment it has saved. `--channel steam|github` checks the
+channel, and `--steam-env` starts the game as the Steam client would. The workflow runs it against the
 packaged `WareFlow.exe` and the Steam build's (which it packages but never
 uploads), then runs `scripts/desktop-update-test.mjs`, which
 installs the setup `.exe`, packages the same game as the next patch version,
