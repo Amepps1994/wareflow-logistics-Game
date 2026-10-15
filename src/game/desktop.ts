@@ -72,11 +72,27 @@ export interface DesktopBridge {
   onUpdate?(cb: (info: UpdateInfo | null) => void): () => void;
   /** Called when an export's Save dialog has closed (the desktop app has no download bar to say so); returns an unsubscribe. */
   onExportDone?(cb: (result: ExportResult) => void): () => void;
+  /** Write what localStorage holds to disk now (flushSaves). */
+  flushStorage?(): void;
 }
 
 export const IN_DESKTOP_APP = typeof location !== 'undefined' && location.protocol === 'wareflow:';
 
 export const desktop: DesktopBridge | null = (typeof window !== 'undefined' && (window as { wareflowDesktop?: DesktopBridge }).wareflowDesktop) || null;
+
+/**
+ * After a save: in the desktop app, have Chromium write localStorage to disk now. It otherwise
+ * commits a few seconds later, and a game ended in that time (Task Manager, a forced shutdown, a
+ * crash) comes back without that save: measured, a write is lost to a kill up to 4 s after it, and
+ * kept with this. A browser keeps its own timing. Looked up when called, so tests can stand in.
+ */
+export function flushSaves(): void {
+  try {
+    (globalThis as { wareflowDesktop?: DesktopBridge }).wareflowDesktop?.flushStorage?.();
+  } catch {
+    /* the save itself is made: this only hurries it to disk */
+  }
+}
 
 /** Interface sizes on offer (Ctrl+= and Ctrl+- step through the same list in desktop/main.mjs). */
 export const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25] as const;

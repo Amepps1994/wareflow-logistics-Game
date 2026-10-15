@@ -1,7 +1,10 @@
-// Launches the desktop app twice in self-check mode (WAREFLOW_SMOKE_TEST, see
-// desktop/main.mjs) and fails unless the game came up both times with WebGL,
+// Launches the desktop app in self-check mode (WAREFLOW_SMOKE_TEST, see
+// desktop/main.mjs) and fails unless the game came up each time with WebGL,
 // its bundled fonts and sound files and the desktop bridge (preload.cjs), and
-// kept what the first launch saved, without asking the network for anything.
+// kept what each earlier launch saved, without asking the network for anything.
+// Launches 1, 2 and 4 quit by themselves; launch 3 is killed the moment it has
+// saved, as Task Manager or a forced shutdown would end it, and launch 4 must
+// still find that save.
 // A packaged app must also carry app-update.yml, which tells it where to look
 // for updates; the Steam build (electron-builder.steam.yml), which Steam
 // updates, must carry none and offer the page no update calls. The game keeps
@@ -18,8 +21,8 @@
 // (SteamAppId and SteamGameId 480, Valve's public test app, and SteamClientLaunch),
 // so any copy must then leave updates to Steam; it talks to no Steam client.
 // Arguments after the executable are passed on to it (e.g. --no-sandbox when running as root on Linux).
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,9 +66,37 @@ function launch(run) {
   return { ...result, exitCode: res.status };
 }
 
+/**
+ * A launch held open once it has written its result (WAREFLOW_SMOKE_HOLD), then ended the hard way, as Task
+ * Manager, a forced shutdown or a crash would end it: no chance to save on the way out.
+ */
+async function killedLaunch(run) {
+  const started = Date.now();
+  const child = spawn(command, args, { env: { ...process.env, ...(steamEnv ? STEAM_ENV : {}), WAREFLOW_SMOKE_TEST: dir, WAREFLOW_SMOKE_HOLD: '1' }, stdio: 'inherit' });
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  const file = path.join(dir, 'result.json');
+  for (const end = Date.now() + 120_000; !existsSync(file) && child.exitCode === null && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+  if (process.platform === 'win32') spawnSync('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore' });
+  else child.kill('SIGKILL');
+  await exited;
+  if (!existsSync(file)) throw new Error(`launch ${run}: the app exited without a result`);
+  const result = JSON.parse(readFileSync(file, 'utf8'));
+  rmSync(file);
+  console.log(`launch ${run} (${((Date.now() - started) / 1000).toFixed(1)} s, killed once it had saved): previousRuns ${result.previousRuns}, flushed ${result.flushed}`);
+  return result;
+}
+
 const failures = [];
 try {
-  for (const run of [1, 2]) {
+  for (const run of [1, 2, 3, 4]) {
+    if (run === 3) {
+      // what a hard stop keeps: the count this launch saved must be there on the next
+      const r = await killedLaunch(run);
+      if (r.error) failures.push(`launch ${run}: ${r.error}`);
+      if (r.previousRuns !== run - 1) failures.push(`launch ${run}: localStorage remembered ${r.previousRuns} earlier launches, expected ${run - 1}`);
+      if (r.flushed !== true) failures.push(`launch ${run}: the desktop bridge has no flushStorage, so a save can be lost to a hard stop`);
+      continue;
+    }
     const r = launch(run);
     const check = (ok, what) => ok || failures.push(`launch ${run}: ${what}`);
     check(!r.error, r.error);

@@ -1,0 +1,39 @@
+// SteamPipe app build script for WareFlow: a TEMPLATE, with placeholders only.
+//
+// Don't fill it in by hand. Once Steamworks has given the game its App ID and
+// Windows depot ID, run (PowerShell, in the repository):
+//
+//   npm.cmd run desktop:steam
+//   node scripts/steampipe-scripts.mjs --app <App ID> --depot <depot ID>
+//
+// That checks the Steam folder first (scripts/steam-validate.mjs), then writes
+// this script and the depot script with the IDs and absolute paths filled in to
+// release-steam\steampipe\scripts\ (not tracked by Git), as a preview build that
+// uploads nothing. See docs/steam/steamworks-setup.md.
+//
+// Placeholders:
+//   <STEAM_APP_ID>        the App ID Steamworks gave the game
+//   <WINDOWS_DEPOT_ID>    its Windows depot (usually the App ID + 1)
+//   <BUILD_DESCRIPTION>   shown only to you, under Your Builds: version and commit
+//   <PREVIEW>             "1": SteamPipe only writes logs and a manifest to BuildOutput; "0": uploads
+//   <SET_LIVE_BRANCH>     a beta branch to set this build live on after upload, or empty for none.
+//                         The default branch can't be set live from a script: that is done by hand
+//                         in Steamworks (App Admin → SteamPipe → Builds).
+//   <CONTENT_ROOT>        the folder the game's files come from: release-steam\win-unpacked\
+//   <BUILD_OUTPUT>        where SteamPipe writes logs, manifests and its chunk cache
+//
+// VDF strings use doubled backslashes in paths ("C:\\path\\to\\folder\\").
+"AppBuild"
+{
+	"AppID" "<STEAM_APP_ID>"
+	"Desc" "<BUILD_DESCRIPTION>"
+	"Preview" "<PREVIEW>"
+	"SetLive" "<SET_LIVE_BRANCH>"
+	"ContentRoot" "<CONTENT_ROOT>"
+	"BuildOutput" "<BUILD_OUTPUT>"
+	"Depots"
+	{
+		// a depot script file, next to this one
+		"<WINDOWS_DEPOT_ID>" "depot_build_<WINDOWS_DEPOT_ID>.vdf"
+	}
+}

@@ -27,7 +27,8 @@
     "desktop:win": "npm run build && electron-builder --win --publish never",
     "desktop:steam": "npm run build && electron-builder --win --config electron-builder.steam.yml --publish never",
     "desktop:smoke": "node scripts/desktop-smoke.mjs",
-    "steam:validate": "node scripts/steam-validate.mjs"
+    "steam:validate": "node scripts/steam-validate.mjs",
+    "steam:scripts": "node scripts/steampipe-scripts.mjs"
   },
   "dependencies": {
     "electron-updater": "^6.8.9"

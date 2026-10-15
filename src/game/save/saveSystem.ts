@@ -25,7 +25,7 @@ import { cancelTask } from '../systems/taskSystem';
 import { crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
 import { adoptShipments, emptyContracts, judgedFrom, signStarters } from '../systems/contractSystem';
 import { SLA } from '../config/contracts';
-import { IN_DESKTOP_APP } from '../desktop';
+import { IN_DESKTOP_APP, flushSaves } from '../desktop';
 
 export interface UiSettings {
   labels: 'smart' | 'all' | 'off';
@@ -318,10 +318,11 @@ export function saveGame(state: GameState, settings: UiSettings, others: GameSta
   if (slotTakenElsewhere(slot)) return false;
   try {
     ls.setItem(slotKey(slot), JSON.stringify(makeSaveFile(state, settings, others)));
-    return true;
   } catch {
     return false;
   }
+  flushSaves();
+  return true;
 }
 
 /** Save every open site of a network. */
@@ -730,6 +731,7 @@ export function deleteSave(slot = activeSlot): void {
   }
   // a tab still playing this career must not write it back
   claimSlot(slot, 'deleted');
+  flushSaves();
 }
 
 /** The save in a slot exactly as stored, to write to a file; null when the slot is empty. */
@@ -780,6 +782,7 @@ export function importSave(text: string, slot: number): SaveCheck {
   }
   // a tab still playing the career it replaced must not write it back over the import
   claimSlot(slot, 'replaced');
+  flushSaves();
   return check;
 }
 

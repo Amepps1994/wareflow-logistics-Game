@@ -25,7 +25,8 @@
  * is up, and quits (see scripts/desktop-smoke.mjs). With WAREFLOW_UPDATE_FEED
  * as well it then minimizes and waits for the update from that feed to
  * download, so it installs as the self-check quits
- * (scripts/desktop-update-test.mjs).
+ * (scripts/desktop-update-test.mjs). With WAREFLOW_SMOKE_HOLD it stays open
+ * instead of quitting, for the smoke test to end it the hard way.
  */
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, screen, shell } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -39,6 +40,8 @@ const SCHEME = 'wareflow';
 const ORIGIN = `${SCHEME}://game`;
 const APP_ID = 'io.github.amepps1994.wareflow';
 const SMOKE_DIR = process.env.WAREFLOW_SMOKE_TEST;
+// with WAREFLOW_SMOKE_HOLD as well, the self-check stays open once it has written its result, to be killed
+const SMOKE_HOLD = !!SMOKE_DIR && !!process.env.WAREFLOW_SMOKE_HOLD;
 /** Interface sizes (page zoom), the same list as ZOOM_STEPS in src/game/desktop.ts. */
 const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25];
 // run from source or in a self-check, WAREFLOW_UPDATE_FEED=<folder URL with latest.yml> stands in for GitHub
@@ -393,14 +396,17 @@ const PROBE = `(async () => {
     && (await document.fonts.load('600 16px "Barlow Semi Condensed"')).length > 0;
   const sample = await fetch('./audio/click.mp3');
   const audio = sample.ok && (await sample.arrayBuffer()).byteLength > 0;
+  const desktop = window.wareflowDesktop;
   const previousRuns = Number(localStorage.getItem('wareflow.smoke') ?? 0);
   localStorage.setItem('wareflow.smoke', String(previousRuns + 1));
-  const desktop = window.wareflowDesktop;
+  // as after every save, so a self-check killed straight after this (WAREFLOW_SMOKE_HOLD) keeps the count
+  const flushed = typeof desktop?.flushStorage === 'function';
+  if (flushed) desktop.flushStorage();
   const bridge = typeof desktop?.getState === 'function' ? await desktop.getState() : null;
   const quit = !!document.querySelector('[data-desktop-quit]');
   // without a stand-in feed a self-check never asks GitHub, so the answer is null when the handler is there
   const update = typeof desktop?.checkForUpdate === 'function' ? await desktop.checkForUpdate(true) : 'missing';
-  return { url: location.href, title: document.title, version: desktop?.version, canInstallUpdates: desktop?.canInstallUpdates, rendered, webgl, fonts, audio, previousRuns, bridge, quit, update };
+  return { url: location.href, title: document.title, version: desktop?.version, canInstallUpdates: desktop?.canInstallUpdates, rendered, webgl, fonts, audio, previousRuns, flushed, bridge, quit, update };
 })()`;
 
 function smokeTest(win) {
@@ -423,7 +429,8 @@ function smokeTest(win) {
     // the packaged app carries electron-updater's settings (where to look for releases)
     const updateConfig = app.isPackaged ? existsSync(path.join(process.resourcesPath, 'app-update.yml')) : null;
     writeFileSync(path.join(app.getPath('userData'), 'result.json'), JSON.stringify({ ...result, updateConfig, channel: CHANNEL, updates: UPDATES, network, errors }, null, 2));
-    app.quit();
+    // held open, the test ends the game as Task Manager would, to see what a hard stop keeps
+    if (!SMOKE_HOLD) app.quit();
   };
   const timeout = setTimeout(() => finish({ error: 'timed out waiting for the game' }), UPDATE_FEED ? 900_000 : 60_000);
   win.webContents.on('console-message', (event) => {
@@ -488,6 +495,11 @@ if (!app.requestSingleInstanceLock()) {
   });
   ipcMain.on('wareflow:quit', (event) => {
     if (fromGame(event)) app.quit();
+  });
+  // a save just made goes to disk now: Chromium otherwise commits localStorage a few seconds later, and a game
+  // ended in between (Task Manager, a forced shutdown) would come back without it
+  ipcMain.on('wareflow:flush-storage', (event) => {
+    if (fromGame(event)) event.sender.session.flushStorageData();
   });
   ipcMain.handle('wareflow:update-check', (event, auto) => (fromGame(event) ? checkForUpdate(auto === true) : null));
   ipcMain.on('wareflow:update-install', (event) => {
