@@ -19,7 +19,7 @@ import { useEffect } from 'react';
 import type { EntityRef } from '../types/game';
 import type { GameSpeed } from '../game/simulation/Simulation';
 import { useGameStore } from '../stores/gameStore';
-import { useUiStore } from '../stores/uiStore';
+import { TAB_LABEL, useUiStore } from '../stores/uiStore';
 import { getRenderer } from '../game/render/WorldRenderer';
 import { goToSite, jumpToIssue, pingTop } from '../components/hud/actions';
 import { siteDef } from '../game/config/sites';
@@ -155,7 +155,7 @@ export function installKeyboardShortcuts(): () => void {
         else if (ui.overlay !== 'none') ui.setOverlay('none');
         else if (ui.following) ui.setFollowing(false);
         else if (ui.selection) ui.select(null);
-        else if (ui.hudMode === 'clean') ui.setHudMode('full');
+        else if (ui.pageOpen) ui.closePage();
         return;
       case 'Tab': {
         // Tab cycles units only while the world (not a UI control) has focus.
@@ -179,10 +179,11 @@ export function installKeyboardShortcuts(): () => void {
         ui.setOverlay(ui.overlay === 'goals' ? 'none' : 'goals');
         return;
       case 'v': {
-        ui.toggleHudMode();
-        const next = useUiStore.getState().hudMode;
+        // close the open page, or bring back the last one
+        const closing = ui.pageOpen;
+        ui.togglePage();
         // a frame later, once useHudLayout has re-measured the uncovered area the ping is centred in
-        requestAnimationFrame(() => pingTop(next === 'clean' ? 'Warehouse view · V or Esc brings the panels back' : 'Panels shown'));
+        if (closing) requestAnimationFrame(() => pingTop(`${TAB_LABEL[ui.rightTab]} closed · V opens it again`));
         return;
       }
       case '[':

@@ -43,7 +43,7 @@ against white). Icons, bars and dots keep their colours.
   the 3D canvas, menu and dialog containers opt out (their buttons keep it).
 - **Keyboard**: Tab cycles trucks and forklifts while the world has focus and moves through the HUD once a
   control has focus (`src/hooks/useKeyboardShortcuts.ts`); `/` focuses search; Esc closes menus and dialogs,
-  stops following, deselects and leaves the clean view in that order; G, H, V, N, F and the camera keys as
+  stops following, deselects and closes the open page in that order; G, H, V, N, F and the camera keys as
   in the README. Dialogs trap focus (`useFocusTrap.ts`).
 - **Reduced motion**: Settings → Reduced motion, and the system's `prefers-reduced-motion`, stop camera
   easing and UI animation (`WorldRenderer.ts`, `useDocumentSettings.ts`, `global.css`).

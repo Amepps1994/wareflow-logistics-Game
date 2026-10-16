@@ -3,8 +3,8 @@
  * start, Continue, Load), the bankruptcy dialog (Start over) and the account
  * menu (Back to my career): a new game takes the first empty save slot and
  * never replaces a career without asking, the slot played is claimed for this
- * tab, and the HUD is reset so nothing from the last game (tab, tracked
- * shipment, camera) carries over.
+ * tab, and the HUD is reset so nothing from the last game (open page, tracked
+ * shipment, camera) carries over: the game starts on a clean screen.
  */
 import { useGameStore, type GameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
@@ -29,7 +29,7 @@ function begin(tutorial: boolean, practice: boolean): void {
   audio.unlock();
   const ui = useUiStore.getState();
   ui.setTitleHint(null);
-  ui.openTab('overview');
+  ui.resetPages();
   ui.trackShipment(tutorial ? TUTORIAL_SHIPMENT : null, false);
   useGameStore.getState().newGame({ tutorial, practice });
   ui.requestCamera({ kind: 'reset' });
@@ -87,7 +87,7 @@ export function resumeCareer(slot: number): boolean {
   const ui = useUiStore.getState();
   ui.setTitleHint(null);
   ui.updateSettings(withDeviceSettings(res.settings, ui.settings));
-  ui.openTab('overview');
+  ui.resetPages();
   ui.trackShipment(null);
   useGameStore.getState().loadNetwork([res.state, ...res.others], res.selectedSite);
   ui.requestCamera({ kind: 'reset' });

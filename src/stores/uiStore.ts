@@ -50,11 +50,17 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 export type CameraRequestInput = DistributiveOmit<CameraRequest, 'seq'>;
 
 export type RightTab = 'overview' | 'contracts' | 'stock' | 'staff' | 'upgrades' | 'performance';
+/** Each page's name, as on its tab along the top of the screen. */
+export const TAB_LABEL: Record<RightTab, string> = {
+  overview: 'Overview',
+  contracts: 'Contracts',
+  stock: 'Stock',
+  staff: 'Staff',
+  upgrades: 'Upgrades',
+  performance: 'Performance',
+};
 export type FleetTab = 'docks' | 'forklifts' | 'trucks';
 export type Overlay = 'none' | 'search' | 'notifications' | 'settings' | 'help' | 'site' | 'profile' | 'goals';
-
-/** Full HUD, or the clean Warehouse View with the panels hidden. */
-export type HudMode = 'full' | 'clean';
 
 /** Why the player came back to the main menu, when it should say so: 'replay' after "Replay the guided shift". Session only. */
 export type TitleHint = 'replay';
@@ -82,8 +88,13 @@ export interface UiStore {
   camera: CameraRequest | null;
   overlay: Overlay;
   debugOpen: boolean;
-  /** 'clean' hides the panels (KPIs, goals, operations, fleet, tracking) and keeps the warehouse, speed, alerts and decisions. */
-  hudMode: HudMode;
+  /**
+   * Whether the page of a tab along the top is open (`rightTab` names it). Closed, the screen keeps only the warehouse,
+   * the top bar and tabs, the camera bar, alerts and the cards that need the player now (decisions, the guided shift, a
+   * new level, the day's report); a selection still opens its details. The Overview page also brings the dashboard:
+   * the KPI cards, today's target and goals, the docks, forklifts and trucks table and shipment tracking.
+   */
+  pageOpen: boolean;
   rightCollapsed: boolean;
   /** Fleet table collapsed to its header. */
   bottomCollapsed: boolean;
@@ -99,8 +110,16 @@ export interface UiStore {
   /** Show a shipment in the tracking panel; `picked` is false when the game chose it rather than the player, or it only follows a selection. */
   trackShipment: (id: string | null, picked?: boolean) => void;
   setRightTab: (t: RightTab) => void;
-  /** Show a tab of the operations panel: clears the selection, expands the panel and leaves the clean view. */
+  /** Open a tab's page: clears the selection and expands the panel. */
   openTab: (t: RightTab) => void;
+  /** Close the open page (a selection keeps its details). */
+  closePage: () => void;
+  /** Close the open page, or open the last one again (V). */
+  togglePage: () => void;
+  /** Nothing open and nothing selected, with Overview the tab V opens: a game starting or loading. */
+  resetPages: () => void;
+  /** Show a shipment in the tracking panel, opening the Overview page it is on; a selection keeps its details. */
+  showTracking: (id: string) => void;
   setFleetTab: (t: FleetTab) => void;
   openContextMenu: (m: ContextMenuState | null) => void;
   pushToast: (t: Omit<Toast, 'id' | 'createdAt'>) => void;
@@ -110,8 +129,6 @@ export interface UiStore {
   requestCamera: (req: CameraRequestInput) => void;
   setOverlay: (o: Overlay) => void;
   toggleDebug: () => void;
-  setHudMode: (m: HudMode) => void;
-  toggleHudMode: () => void;
   setRightCollapsed: (v: boolean) => void;
   setBottomCollapsed: (v: boolean) => void;
   setTrackCollapsed: (v: boolean) => void;
@@ -138,7 +155,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   camera: null,
   overlay: 'none',
   debugOpen: false,
-  hudMode: 'full',
+  pageOpen: false,
   rightCollapsed: false,
   bottomCollapsed: false,
   trackCollapsed: false,
@@ -157,7 +174,11 @@ export const useUiStore = create<UiStore>((set, get) => ({
   },
   trackShipment: (id, picked = true) => set({ trackedShipment: id, trackPicked: id !== null && picked }),
   setRightTab: (rightTab) => set({ rightTab }),
-  openTab: (rightTab) => set({ rightTab, selection: null, following: false, rightCollapsed: false, hudMode: 'full' }),
+  openTab: (rightTab) => set({ rightTab, pageOpen: true, selection: null, following: false, rightCollapsed: false }),
+  closePage: () => set({ pageOpen: false }),
+  togglePage: () => (get().pageOpen ? get().closePage() : get().openTab(get().rightTab)),
+  resetPages: () => set({ rightTab: 'overview', pageOpen: false, selection: null, following: false, rightCollapsed: false }),
+  showTracking: (id) => set({ trackedShipment: id, trackPicked: true, trackCollapsed: false, rightTab: 'overview', pageOpen: true }),
   setFleetTab: (fleetTab) => set({ fleetTab }),
   openContextMenu: (contextMenu) => set({ contextMenu }),
   pushToast: (t) => {
@@ -174,8 +195,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
   requestCamera: (req) => set({ camera: { ...req, seq: camSeq++ } }),
   setOverlay: (overlay) => set({ overlay }),
   toggleDebug: () => set((s) => ({ debugOpen: !s.debugOpen })),
-  setHudMode: (hudMode) => set({ hudMode }),
-  toggleHudMode: () => set((s) => ({ hudMode: s.hudMode === 'clean' ? 'full' : 'clean' })),
   setRightCollapsed: (rightCollapsed) => set({ rightCollapsed }),
   setBottomCollapsed: (bottomCollapsed) => set({ bottomCollapsed }),
   setTrackCollapsed: (trackCollapsed) => set({ trackCollapsed }),
@@ -187,3 +206,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
   showPing: (x, y, text, ok) => set({ ping: { x, y, text, ok, seq: pingSeq++ } }),
   setTitleHint: (titleHint) => set({ titleHint }),
 }));
+
+/** The tab whose page is on screen: open, expanded and not covered by a selection's details. */
+export function shownPage(u: UiStore): RightTab | null {
+  return u.pageOpen && u.selection === null && !u.rightCollapsed ? u.rightTab : null;
+}

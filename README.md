@@ -258,13 +258,19 @@ keeps a chart of each day's net result for the last two weeks (profit above the
 line, a loss below it; point at a bar for that day's figures), with the last
 seven days in a table under it.
 
-The tabs along the top of the screen, under the bar, open each part of the
-business in the panel on the right: **Overview**, **Contracts**, **Stock**
-(stock levels against their reorder points, expedited reorders and the
-storage strategy), **Staff**, **Upgrades**, **Performance** and **Goals**, with
-a count where something waits for you. On the right of the strip are the
-network level and the XP to the next one, the company's reputation and the
-building's size.
+The screen stays clear for the warehouse: under the top bar there are only
+the tabs, the camera controls and the cards that need you now (a decision,
+the guided shift, a new level, the day report). The tabs open each part of the
+business in the panel on the right, one at a time: **Overview**, **Contracts**,
+**Stock** (stock levels against their reorder points, expedited reorders and
+the storage strategy), **Staff**, **Upgrades**, **Performance** and **Goals**,
+with a count where something waits for you. Click the tab again, use the panel's
+close button or press `Esc` to close it. **Overview** also brings the
+dashboard around the warehouse: the four headline numbers, today's target and
+your next goals, the docks, forklifts and trucks table and shipment tracking.
+Clicking something in the yard opens its details in the same panel. On the
+right of the strip are the network level and the XP to the next one, the
+company's reputation and the building's size.
 
 The **bell** in the top bar counts only what needs you: late, short or
 damaged deliveries, low stock, trucks on the road, client news, decisions and
@@ -685,7 +691,8 @@ tractor **YT-1** selected, right-click a dock to send it there.
 | `Space` | Pause / resume |
 | `1` `2` `3` `4` | Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× run at 2× while a decision waits, so there is time to read it) |
 | `F` | Focus selected (press twice to follow) |
-| `Esc` | Close menu, stop following, deselect |
+| `Esc` | Close menu, stop following, deselect, close the open page |
+| `V` | Close the open page, or open the last one again |
 | `Tab` / `Shift+Tab` | Cycle through trucks and forklifts |
 | `N` / `Shift+N` | Go to the next (or previous) thing that needs attention |
 | `[` / `]` | Previous / next open site |

@@ -1,6 +1,6 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { useSim, useNetwork, deepEqual } from '../../hooks/useSim';
-import { useUiStore } from '../../stores/uiStore';
+import { shownPage, useUiStore } from '../../stores/uiStore';
 import { useProfileStore } from '../../stores/profileStore';
 import { firstName } from '../../game/save/profile';
 import { runCommand, useGameStore } from '../../stores/gameStore';
@@ -18,7 +18,11 @@ import { GoalsCard } from './Goals';
 import { MilestoneCard } from './Milestones';
 import s from './LeftStack.module.css';
 
-/** Left column under the KPI cards: open decision events first (never pushed below the fold by the rest), then a new level or a grown warehouse, the tutorial coach, the end-of-day report, today's target and career goals. */
+/**
+ * Left column, under the top bar (under the KPI cards with the Overview page open): open decision events first (never
+ * pushed below the fold by the rest), then a new level or a grown warehouse, the tutorial coach, the end-of-day report,
+ * and with the Overview page today's target and career goals.
+ */
 export function LeftStack() {
   return (
     <div className={s.stack} data-hud="left">
@@ -68,7 +72,7 @@ function stepCopy(step: number, v: { outDock: string; outTo: string; vans: boole
       return {
         topic: 'Deliveries',
         title: 'A delivery is arriving',
-        body: `${TUTORIAL_TRUCK} is pulling up to the gate with pallets for your racks. Click it in the yard (blue marker) or in the Trucks table to see what it carries.`,
+        body: `${TUTORIAL_TRUCK} is pulling up to the gate with pallets for your racks. Click it in the yard (blue marker) to see what it carries, or find it in the Trucks table on the Overview tab.`,
       };
     case TUTORIAL_STEP.dock:
       return {
@@ -188,7 +192,7 @@ function TutorialCard() {
   }, deepEqual);
   const copy = t ? stepCopy(t.step, { outDock: t.outDock, outTo: t.outTo, vans: t.vans }) : null;
   // a tab step explains the tab once it is the open view
-  const tabOpen = useUiStore((u) => !!copy?.tab && u.rightTab === copy.tab && u.selection === null && !u.rightCollapsed && u.hudMode === 'full');
+  const tabOpen = useUiStore((u) => !!copy?.tab && shownPage(u) === copy.tab);
   if (!t || !copy) return null;
   // once the truck has a dock the step moves on within a second: Dock 1 may be its own by then
   const body =

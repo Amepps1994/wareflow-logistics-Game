@@ -1,5 +1,5 @@
 import { useSim, useNetwork, deepEqual } from '../../hooks/useSim';
-import { useUiStore, type RightTab } from '../../stores/uiStore';
+import { shownPage, useUiStore, type RightTab } from '../../stores/uiStore';
 import { UPGRADES, upgradeCost } from '../../game/config/upgrades';
 import { upgradeLimit } from '../../game/config/sites';
 import { levelDef, LEVELS } from '../../game/config/levels';
@@ -22,7 +22,7 @@ interface TabDef {
 }
 
 const TABS: TabDef[] = [
-  { id: 'overview', label: 'Overview', icon: IconLayoutDashboard, hint: 'The site at a glance: docks, forklifts and what needs attention' },
+  { id: 'overview', label: 'Overview', icon: IconLayoutDashboard, hint: 'The site at a glance: key numbers, what needs attention, today’s target, docks, forklifts, trucks and shipment tracking' },
   { id: 'contracts', label: 'Contracts', icon: IconHandshake, hint: 'Your clients and new contract offers' },
   { id: 'stock', label: 'Stock', icon: IconBoxes, hint: 'What is in the racks, what is low, and where pallets are stored' },
   { id: 'staff', label: 'Staff', icon: IconUsers, hint: 'Operators, dock checkers, gate clerks and sorters on each shift, and the site office' },
@@ -41,14 +41,14 @@ const COACH: Partial<Record<number, RightTab>> = {
 
 /**
  * The tabs along the top of the screen, under the top bar: each opens its
- * view in the operations panel on the right (Goals opens the goals list), with
- * a count where something waits for the player. On the right, the company's
- * level, reputation and building size, and how far it is to the next level.
+ * page in the operations panel on the right (Goals opens the goals list), and
+ * a second click closes it again, with a count where something waits for the
+ * player. On the right, the company's level, reputation and building size,
+ * and how far it is to the next level.
  */
 export function NavTabs() {
-  const tab = useUiStore((u) => u.rightTab);
-  // a tab reads as open while its view is what the operations panel shows
-  const panelOpen = useUiStore((u) => u.selection === null && !u.rightCollapsed && u.hudMode === 'full');
+  // a tab reads as open while its page is what the operations panel shows
+  const shown = useUiStore(shownPage);
   const goalsOpen = useUiStore((u) => u.overlay === 'goals');
   const badges = useSim(
     (st) => ({
@@ -85,6 +85,7 @@ export function NavTabs() {
   const open = (id: TabDef['id']) => {
     const ui = useUiStore.getState();
     if (id === 'goals') ui.setOverlay(goalsOpen ? 'none' : 'goals');
+    else if (shown === id && !goalsOpen) ui.closePage();
     else ui.openTab(id);
   };
 
@@ -92,7 +93,7 @@ export function NavTabs() {
     <nav className={s.nav} aria-label="Game sections">
       <div className={s.tabs} role="tablist" aria-label="Operations views">
         {TABS.map((t) => {
-          const on = t.id === 'goals' ? goalsOpen : panelOpen && tab === t.id && !goalsOpen;
+          const on = t.id === 'goals' ? goalsOpen : shown === t.id && !goalsOpen;
           const b = badge(t.id);
           const coach = badges.coach === t.id && !on;
           return (

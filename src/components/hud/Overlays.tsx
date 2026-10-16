@@ -42,12 +42,12 @@ const keyList = (k: KeyLabels, byPosition: boolean): [string[], string][] => [
   [['Space'], 'Pause / resume'],
   [['1', '2', '3', '4'], 'Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× slow to 2× for decisions)'],
   [['F'], 'Focus selected (press twice to follow)'],
-  [['Esc'], 'Close menu / deselect'],
+  [['Esc'], 'Close a menu, deselect, then close the open page'],
   [['Tab'], 'Cycle trucks and forklifts (Shift+Tab back)'],
   [['N'], 'Next thing that needs attention (Shift+N back)'],
   [['[', ']'], 'Previous / next site'],
   [['G'], 'Goals'],
-  [['V'], 'Warehouse view: hide the panels (Esc brings them back)'],
+  [['V'], 'Close the open page, or open the last one again'],
   [[k.KeyW, k.KeyA, k.KeyS, k.KeyD], byPosition ? 'Pan, by key position: Z Q S D on a French keyboard (arrow keys too)' : 'Pan (arrow keys too)'],
   [[k.KeyQ, k.KeyE], byPosition ? 'Rotate 90°, by key position: A and E on a French keyboard' : 'Rotate 90°'],
   [['+', '−'], 'Zoom'],
@@ -165,16 +165,16 @@ export function HelpOverlay() {
             </dl>
             <p className={s.tip}>
               {tutorialActive
-                ? 'The guided shift is running: its card sits under the KPI cards and walks you through each part of the game; Skip ends it.'
+                ? 'The guided shift is running: its card sits on the left and walks you through each part of the game; Skip ends it.'
                 : 'Replay the guided shift from the account menu (top right) or with New game on the main menu.'}
             </p>
           </section>
         </div>
         <p className={s.tip}>
-          Goal: keep shipments on time and the cash flowing. The tabs along the top open each part of the business: Contracts, Stock, Staff, Upgrades and
-          Performance. The work comes from the clients you sign in the Contracts tab: check the rush-hour workload before you accept, and keep each
-          client’s on-time share above what they agreed or they walk away. Late orders cost penalties and reputation, and a full warehouse stops inbound
-          unloading. You start in a small unit that only takes vans: with the level and reputation for it, grow it (Upgrades → Warehouse size) into a
+          Goal: keep shipments on time and the cash flowing. The tabs along the top open each part of the business: Overview, Contracts, Stock, Staff,
+          Upgrades and Performance; click the tab again, or press Esc, to close it. The work comes from the clients you sign in the Contracts tab:
+          check the rush-hour workload before you accept, and keep each client’s on-time share above what they agreed or they walk away. Late
+          orders cost penalties and reputation, and a full warehouse stops inbound unloading. You start in a small unit that only takes vans: with the level and reputation for it, grow it (Upgrades → Warehouse size) into a
           warehouse for lorries, then a distribution centre for artics, and the bigger contracts follow.
         </p>
       </div>

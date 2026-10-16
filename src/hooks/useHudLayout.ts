@@ -4,7 +4,7 @@
  * the UI store), so "focus" centres objects in the visible part of the screen.
  *
  * It also mirrors the layout onto the HUD root as custom properties:
- * --right-space is the width the right column takes (0 in the clean view with
+ * --right-space is the width the right column takes (0 with no page open and
  * nothing selected, 50px collapsed, else --right-w), which the camera toolbar
  * and the tracking panel keep clear of; --track-h is the tracking panel's
  * measured height plus a gap (0 while it is hidden), which bounds the left
@@ -32,7 +32,9 @@ export function useHudLayout(root: RefObject<HTMLElement | null>): void {
   const collapsed = useUiStore((u) => u.rightCollapsed);
   const bottomCollapsed = useUiStore((u) => u.bottomCollapsed);
   const trackCollapsed = useUiStore((u) => u.trackCollapsed);
-  const hudMode = useUiStore((u) => u.hudMode);
+  const pageOpen = useUiStore((u) => u.pageOpen);
+  // the Overview page brings the tracking panel and the KPI strip with it
+  const rightTab = useUiStore((u) => u.rightTab);
   const selected = useUiStore((u) => u.selection !== null);
 
   useEffect(() => {
@@ -47,8 +49,8 @@ export function useHudLayout(root: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    // the clean view hides the operations panel until something is selected
-    const rightHidden = hudMode === 'clean' && !selected;
+    // the operations panel is hidden until a tab opens its page or something is selected
+    const rightHidden = !pageOpen && !selected;
     el.style.setProperty('--right-space', rightHidden ? '0px' : collapsed ? '50px' : 'var(--right-w)');
     const measure = () => {
       const W = window.innerWidth;
@@ -88,5 +90,5 @@ export function useHudLayout(root: RefObject<HTMLElement | null>): void {
       window.removeEventListener('resize', measure);
       window.clearTimeout(t);
     };
-  }, [root, collapsed, bottomCollapsed, trackCollapsed, hudMode, selected, started]);
+  }, [root, collapsed, bottomCollapsed, trackCollapsed, pageOpen, rightTab, selected, started]);
 }

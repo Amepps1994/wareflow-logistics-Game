@@ -22,10 +22,10 @@
   z-index: 30;
 }
 
-/* clean view: the KPI strip is gone, so the stack moves up under the top bar. The second selector
-   outranks the short-window rule, so the taller budget wins when both apply. */
-:global(:root [data-hud-mode='clean']) .stack,
-:global(:root[data-short] [data-hud-mode='clean']) .stack {
+/* without the Overview page the KPI strip is gone, so the stack moves up under the top bar. The
+   second selector outranks the short-window rule, so the taller budget wins when both apply. */
+:global(:root [data-hud-root]:not([data-page='overview'])) .stack,
+:global(:root[data-short] [data-hud-root]:not([data-page='overview'])) .stack {
   top: calc(var(--topbar-h) + 14px);
   max-height: calc(100vh - var(--topbar-h) - 14px - var(--gutter));
 }

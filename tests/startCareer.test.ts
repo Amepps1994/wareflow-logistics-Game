@@ -50,7 +50,7 @@ test('Start over after bankruptcy takes a free slot and leaves the bankrupt care
     setActiveSaveSlot(1); // the career that just went bankrupt
     const ui = useUiStore.getState();
     ui.trackShipment('SHP-1');
-    ui.setRightTab('staff');
+    ui.openTab('staff');
 
     assert.equal(slotForNewCareer(), 3, 'the first empty slot, like New game on the title screen');
     startCareer(false, 3);
@@ -62,6 +62,7 @@ test('Start over after bankruptcy takes a free slot and leaves the bankrupt care
     // nothing from the last game carries over
     assert.equal(useUiStore.getState().trackedShipment, null);
     assert.equal(useUiStore.getState().rightTab, 'overview');
+    assert.equal(useUiStore.getState().pageOpen, false, 'the new game starts on a clean screen');
     assert.equal(useUiStore.getState().camera?.kind, 'reset');
     // what the autosave does next goes to the new slot
     assert.ok(saveNetwork(g.network, useUiStore.getState().settings));

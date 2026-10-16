@@ -761,7 +761,7 @@ function SettingsButton() {
         ? createPortal(
             <div className={s.dialogBackdrop} onPointerDown={(e) => e.target === e.currentTarget && close()}>
               <div ref={ref} className={s.settingsDialog} role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} onKeyDown={(e) => {
-                  // handled here: the global Escape chain must not go on to deselect or leave the clean view
+                  // handled here: the global Escape chain must not go on to deselect or close the open page
                   if (e.key === 'Escape') {
                     e.preventDefault();
                     close();

@@ -1,7 +1,7 @@
 import type { EntityRef } from '../../types/game';
-import { useUiStore, type RightTab } from '../../stores/uiStore';
-import { IconButton } from '../ui/primitives';
-import { IconChevronLeft, IconPanelRightClose, IconPanelRightOpen, IconLayoutDashboard, IconChartColumn, IconSparkles, IconUsers, IconHandshake, IconBoxes, type IconComponent } from '../ui/icons';
+import { TAB_LABEL, useUiStore, type RightTab } from '../../stores/uiStore';
+import { IconButton, cx } from '../ui/primitives';
+import { IconChevronLeft, IconPanelRightClose, IconPanelRightOpen, IconLayoutDashboard, IconChartColumn, IconSparkles, IconUsers, IconHandshake, IconBoxes, IconX, type IconComponent } from '../ui/icons';
 import { OverviewPanel } from './panels/OverviewPanel';
 import { PerformancePanel } from './panels/PerformancePanel';
 import { UpgradesPanel } from './panels/UpgradesPanel';
@@ -16,14 +16,14 @@ import { PersonPanel } from './panels/PersonPanel';
 import { ContractsPanel } from './panels/ContractsPanel';
 import s from './RightPanel.module.css';
 
-/** Each view's name and icon, as on its tab along the top of the screen (ui/NavTabs). */
-const TAB: Record<RightTab, { label: string; icon: IconComponent }> = {
-  overview: { label: 'Overview', icon: IconLayoutDashboard },
-  contracts: { label: 'Contracts', icon: IconHandshake },
-  stock: { label: 'Stock', icon: IconBoxes },
-  staff: { label: 'Staff', icon: IconUsers },
-  upgrades: { label: 'Upgrades', icon: IconSparkles },
-  performance: { label: 'Performance', icon: IconChartColumn },
+/** Each page's icon, as on its tab along the top of the screen (ui/NavTabs). */
+const TAB_ICON: Record<RightTab, IconComponent> = {
+  overview: IconLayoutDashboard,
+  contracts: IconHandshake,
+  stock: IconBoxes,
+  staff: IconUsers,
+  upgrades: IconSparkles,
+  performance: IconChartColumn,
 };
 
 function TabBody({ tab }: { tab: RightTab }) {
@@ -89,20 +89,24 @@ function Detail({ sel }: { sel: EntityRef }) {
 }
 
 /**
- * Contextual operations panel: the view of the tab open along the top of the
+ * Contextual operations panel: the page of the tab open along the top of the
  * screen (overview, contracts, stock, staff, upgrades, performance), or the
- * selected object's details with a way back to that view.
+ * selected object's details, with a way back to that page when one is open.
+ * App hides the panel while neither is there.
  */
 export function RightPanel() {
   const sel = useUiStore((u) => u.selection);
   const tab = useUiStore((u) => u.rightTab);
+  const pageOpen = useUiStore((u) => u.pageOpen);
   const collapsed = useUiStore((u) => u.rightCollapsed);
-  const head = TAB[tab];
+  const label = TAB_LABEL[tab];
+  const Icon = TAB_ICON[tab];
+  const ui = useUiStore.getState;
 
   if (collapsed) {
     return (
       <aside className={`${s.panel} ${s.collapsed}`} aria-label="Operations panel (collapsed)" data-hud="right">
-        <IconButton icon={IconPanelRightOpen} label={sel ? 'Show details' : `Show ${head.label}`} active={!!sel} onClick={() => useUiStore.getState().setRightCollapsed(false)} />
+        <IconButton icon={IconPanelRightOpen} label={sel ? 'Show details' : `Show ${label}`} active={!!sel} onClick={() => ui().setRightCollapsed(false)} />
       </aside>
     );
   }
@@ -111,19 +115,22 @@ export function RightPanel() {
     <aside className={s.panel} aria-label="Operations panel" data-hud="right">
       {sel ? (
         <div className={s.bar}>
-          <button type="button" className={s.back} onClick={() => useUiStore.getState().select(null)}>
-            <IconChevronLeft size={15} /> {head.label}
-          </button>
-          <span className={s.kind}>{KIND_LABEL[sel.kind]}</span>
-          <IconButton icon={IconPanelRightClose} label="Collapse panel" size="sm" onClick={() => useUiStore.getState().setRightCollapsed(true)} />
+          {pageOpen ? (
+            <button type="button" className={s.back} title={`Back to ${label} (Esc)`} onClick={() => ui().select(null)}>
+              <IconChevronLeft size={15} /> {label}
+            </button>
+          ) : null}
+          <span className={cx(s.kind, !pageOpen && s.kindAlone)}>{KIND_LABEL[sel.kind]}</span>
+          <IconButton icon={IconPanelRightClose} label="Collapse panel" size="sm" onClick={() => ui().setRightCollapsed(true)} />
+          {pageOpen ? null : <IconButton icon={IconX} label="Close (Esc)" size="sm" onClick={() => ui().select(null)} />}
         </div>
       ) : (
         <div className={s.bar}>
           <h2 className={s.heading}>
-            <head.icon size={17} />
-            {head.label}
+            <Icon size={17} />
+            {label}
           </h2>
-          <IconButton icon={IconPanelRightClose} label="Collapse panel" size="sm" onClick={() => useUiStore.getState().setRightCollapsed(true)} />
+          <IconButton icon={IconX} label={`Close ${label} (Esc)`} size="sm" onClick={() => ui().closePage()} />
         </div>
       )}
       <div className={s.body} key={sel ? `${sel.kind}:${sel.id}` : tab}>

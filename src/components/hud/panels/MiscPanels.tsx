@@ -375,7 +375,7 @@ export function ShipmentPanel({ id }: { id: string }) {
         subtitle={v.customer}
         chip={v.status}
         chipTone={v.tone}
-        actions={<IconButton icon={IconRoute} label="Show in tracking panel" size="sm" onClick={() => useUiStore.getState().trackShipment(v.id)} />}
+        actions={<IconButton icon={IconRoute} label="Show in tracking panel (Overview)" size="sm" onClick={() => useUiStore.getState().showTracking(v.id)} />}
       />
       {v.short > 0 && !v.done ? (
         <Note tone="warn">

@@ -6,7 +6,7 @@ import { TRACK_LINGER_MINUTES, bottlenecks, inventoryRows, kpis, nextTracked, sh
 import { shipmentClock } from '../src/game/ui-model/describe';
 import { buildContextMenu, dockActions, forkliftActions, forkliftsForPallet, palletFixActions, palletPickActions, palletPickBlocked, selectAndFocus, truckActions } from '../src/components/hud/actions';
 import { useGameStore } from '../src/stores/gameStore';
-import { useUiStore } from '../src/stores/uiStore';
+import { shownPage, useUiStore } from '../src/stores/uiStore';
 import { crewed } from '../src/game/systems/staffSystem';
 import { isDockedStatus, leaveBy } from '../src/game/simulation/helpers';
 import { scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
@@ -429,6 +429,43 @@ test('picking a truck from a list or a link opens a collapsed operations panel a
   assert.equal(useUiStore.getState().rightCollapsed, false);
   assert.deepEqual(useUiStore.getState().selection, { kind: 'truck', id: 'TRK-2481' });
   useUiStore.getState().select(null);
+});
+
+test('the screen starts clean and each tab opens its own page, one at a time, until it is closed', () => {
+  const u = () => useUiStore.getState();
+  u().resetPages();
+  assert.equal(u().pageOpen, false, 'nothing open when a game starts or loads');
+  assert.equal(shownPage(u()), null);
+  u().openTab('stock');
+  assert.equal(shownPage(u()), 'stock');
+  u().openTab('staff');
+  assert.equal(shownPage(u()), 'staff', 'another tab replaces the page');
+  // a selection's details cover the page, which comes back once it is cleared
+  u().select({ kind: 'truck', id: 'TRK-2481' });
+  assert.equal(shownPage(u()), null);
+  u().select(null);
+  assert.equal(shownPage(u()), 'staff');
+  // closing keeps a selection's details, and V brings the last page back
+  u().select({ kind: 'truck', id: 'TRK-2481' });
+  u().closePage();
+  assert.equal(u().pageOpen, false);
+  assert.deepEqual(u().selection, { kind: 'truck', id: 'TRK-2481' });
+  u().togglePage();
+  assert.equal(shownPage(u()), 'staff', 'opening a page clears the selection');
+  u().togglePage();
+  assert.equal(u().pageOpen, false);
+  // the tracking panel lives on the Overview page: asking for it there keeps the shipment's details open
+  u().select({ kind: 'shipment', id: 'SHP-1' });
+  u().showTracking('SHP-1');
+  assert.equal(u().pageOpen, true);
+  assert.equal(u().rightTab, 'overview');
+  assert.equal(u().trackedShipment, 'SHP-1');
+  assert.deepEqual(u().selection, { kind: 'shipment', id: 'SHP-1' });
+  u().resetPages();
+  assert.equal(u().selection, null);
+  assert.equal(u().pageOpen, false);
+  assert.equal(u().rightTab, 'overview');
+  u().trackShipment(null);
 });
 
 test("an outbound order counts down to when its truck must leave, and shows Delayed once that has passed, a road trip before the customer's deadline", () => {

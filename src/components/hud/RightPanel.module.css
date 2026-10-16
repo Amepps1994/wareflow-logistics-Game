@@ -85,6 +85,14 @@
   text-align: right;
 }
 
+/* details with no page open under them: the kind is the panel's heading */
+.kindAlone {
+  padding-left: 2px;
+  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
+  color: var(--ink-700);
+  text-align: left;
+}
+
 .body {
   flex: 1;
   min-height: 0;
