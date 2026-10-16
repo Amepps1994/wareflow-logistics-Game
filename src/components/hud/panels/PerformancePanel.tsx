@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useSim, rowsEqual, deepEqual } from '../../../hooks/useSim';
 import { perfView, ledgerRows, reputationToday } from '../../../game/ui-model/views';
 import { officeView } from '../../../game/ui-model/office';
+import { roleWords } from '../../../game/config/office';
 import { fmtMoney, fmtInt } from '../../../utils/format';
 import type { Tone } from '../../../game/ui-model/describe';
 import { AnimatedNumber, Progress, Section, Sparkline, cx } from '../../ui/primitives';
@@ -113,7 +114,7 @@ export function PerformancePanel() {
               .filter((r) => r.count > 0)
               .map((r) => (
                 <span key={r.role} className={s.tileSub} style={{ whiteSpace: 'normal' }}>
-                  <b>{r.count === 1 ? r.label : `${r.count} ${r.plural.toLowerCase()}`}:</b> {r.text}
+                  <b>{r.count === 1 ? r.label : `${r.count} ${roleWords(r.plural)}`}:</b> {r.text}
                 </span>
               ))}
           </div>

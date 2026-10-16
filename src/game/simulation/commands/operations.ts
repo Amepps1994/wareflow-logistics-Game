@@ -20,7 +20,7 @@ import { refreshActiveSkus, TUTORIAL_STEP, tutorialSystem } from '../../systems/
 import { ensureTractor, returnTractor, sendTractorTo } from '../../systems/yardSystem';
 import { levelledUp, members, syncRoster, trainUp, trainingCost } from '../../systems/staffSystem';
 import { FLOOR_ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF, skillLabel } from '../../config/staff';
-import { OFFICE_LEVELS, OFFICE_ROLE_DEFS, isOfficeRole, officeDesks } from '../../config/office';
+import { OFFICE_LEVELS, OFFICE_ROLE_DEFS, isOfficeRole, officeDesks, roleWords } from '../../config/office';
 import { CAR_PARK_LEVELS, carParkCapacity } from '../../layout/carPark';
 import { BREAKROOM_LEVELS } from '../../config/welfare';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
@@ -140,13 +140,14 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const office = (s.staffing.office ??= { manager: 0, accountant: 0, it: 0, sales: 0 });
     const others = Object.entries(office).reduce((a, [r, n]) => a + (r === role ? 0 : n), 0);
     const n = Math.max(0, Math.min(def.max, desks - others, Math.round(count)));
+    const words = (k: number) => roleWords(k === 1 ? def.label : def.plural);
     if (n === office[role]) {
-      if (Math.round(count) > n) return fail(n >= def.max ? `The office takes at most ${def.max} ${def.max === 1 ? def.label.toLowerCase() : def.plural.toLowerCase()}.` : `Every desk is taken (${desks}). Rent more of the office block in Upgrades.`);
-      return ok(`${n} ${n === 1 ? def.label.toLowerCase() : def.plural.toLowerCase()} in the office`);
+      if (Math.round(count) > n) return fail(n >= def.max ? `The office takes at most ${def.max} ${words(def.max)}.` : `Every desk is taken (${desks}). Rent more of the office block in Upgrades.`);
+      return ok(`${n} ${words(n)} in the office`);
     }
     office[role] = n;
     syncRoster(s);
-    return ok(`${n} ${n === 1 ? def.label.toLowerCase() : def.plural.toLowerCase()} in the office`);
+    return ok(`${n} ${words(n)} in the office`);
   }
 
   /** Pay for someone to be trained up one level (rookie to skilled, skilled to expert). */

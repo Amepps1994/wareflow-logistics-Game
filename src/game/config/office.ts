@@ -84,6 +84,11 @@ export const OFFICE_LEVELS: OfficeLevelDef[] = [
   { level: 3, name: 'Both floors', desks: 7, cost: 22000, requiresSize: 3, blurb: 'the first floor too, with room for every office role' },
 ];
 
+/** A role's label in running text ("an accountant", "IT technicians"): lower case, but an acronym stays as it is. */
+export function roleWords(label: string): string {
+  return label.toLowerCase().replace(/\bit technician/, 'IT technician');
+}
+
 /** Desks at an office level (0 before the office is rented). */
 export function officeDesks(level: number): number {
   return OFFICE_LEVELS[Math.min(OFFICE_LEVELS.length, Math.max(0, Math.round(level))) - 1]?.desks ?? 0;
