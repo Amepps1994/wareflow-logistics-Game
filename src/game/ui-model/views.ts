@@ -556,6 +556,59 @@ export function perfView(s: GameState): PerfView {
   };
 }
 
+export interface TripSummary {
+  shipmentId: string;
+  inbound: boolean;
+  /** Where the load came from and went to. */
+  from: string;
+  to: string;
+  /** Pallets that came off (inbound) or went on (outbound), of the load. */
+  moved: number;
+  total: number;
+  /** How it ended, in a few words, and its tone. */
+  outcome: string;
+  tone: Tone;
+  /** Paid and charged for it (0 until an order is delivered). */
+  earned: number;
+  charged: number;
+  /** Time it lost and why ('' when none). */
+  lost: string;
+}
+
+/**
+ * What became of a truck that has left the site, from its shipment (the yard keeps the last ones done for a while):
+ * where the load came from and went, what it carried, whether it made its deadline and what it earned. Null once the
+ * shipment has gone too.
+ */
+export function tripSummary(s: GameState, truckId: string): TripSummary | null {
+  const sh = Object.values(s.shipments).find((x) => x.truckId === truckId);
+  if (!sh) return null;
+  const inbound = sh.type === 'inbound';
+  const moved = inbound ? sh.picked : sh.loaded;
+  const part = moved < sh.totalPallets;
+  let outcome: string;
+  let tone: Tone;
+  if (sh.status === 'cancelled') [outcome, tone] = [inbound ? 'Turned away at the gate' : 'Order called off', 'bad'];
+  else if (sh.status !== 'delivered') [outcome, tone] = [`On its way · due at ${sh.destination} ${clockString(sh.deadline)}`, 'info'];
+  else if (sh.collection) [outcome, tone] = ['Collected by the client', 'neutral'];
+  else if (sh.late) [outcome, tone] = [`Delivered ${Math.round(gameMinutes((sh.steps.delivered ?? sh.deadline) - sh.deadline))} min late`, 'bad'];
+  else if (part) [outcome, tone] = [inbound ? 'Part unloaded, the rest sent back' : 'Delivered on time, short of the order', 'warn'];
+  else [outcome, tone] = ['Delivered on time', 'good'];
+  return {
+    shipmentId: sh.id,
+    inbound,
+    from: inbound ? sh.origin : s.siteName,
+    to: inbound ? s.siteName : sh.destination,
+    moved,
+    total: sh.totalPallets,
+    outcome,
+    tone,
+    earned: sh.revenueEarned,
+    charged: sh.penaltyCharged,
+    lost: shipmentDelayText(sh),
+  };
+}
+
 /** What each cause of a reputation change is called on the Performance tab. */
 export const REPUTATION_CAUSE_LABEL: Record<ReputationCause, string> = {
   onTime: 'Shipments on time',

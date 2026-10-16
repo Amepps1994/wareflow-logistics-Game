@@ -1,17 +1,18 @@
 import type { MouseEvent } from 'react';
-import { useSim, rowsEqual } from '../../../hooks/useSim';
+import { useSim, rowsEqual, deepEqual } from '../../../hooks/useSim';
 import { getState } from '../../../stores/gameStore';
 import { carrier } from '../../../data/carriers';
 import { TRUCK_STATUS_LABEL, TRUCK_STATUS_TONE, shipmentClock, truckActivity } from '../../../game/ui-model/describe';
 import { truckProgress } from '../../../game/systems/truckSystem';
 import { isDockedStatus, isOnSite } from '../../../game/simulation/helpers';
 import { TUTORIAL_STEP, TUTORIAL_TRUCK } from '../../../game/systems/progressionSystem';
-import { NOT_SET, clockString, fmtDuration, fmtSpeedKmh, gameMinutes, isSet } from '../../../utils/format';
+import { NOT_SET, clockString, fmtDuration, fmtMoney, fmtSpeedKmh, gameMinutes, isSet } from '../../../utils/format';
 import { KV, Progress, Section, cx } from '../../ui/primitives';
 import { IconTruck, IconFocus, IconLocateFixed, IconStar } from '../../ui/icons';
 import { IconButton } from '../../ui/primitives';
 import { dockOptionsForTruck, focusAction, followAction, perform, pointOf, truckActions, canTakeDock } from '../actions';
 import { shipmentDelayText } from '../../../game/ui-model/delays';
+import { tripSummary } from '../../../game/ui-model/views';
 import { ActionButtons, EntityLink, Note, PanelHead, panelStyles as s } from './common';
 
 const KIND_LABEL = { van: 'Van', box: 'Lorry', semi: 'Artic (articulated lorry)' } as const;
@@ -77,7 +78,7 @@ export function TruckPanel({ id }: { id: string }) {
     },
     rowsEqual,
   );
-  if (!v) return <Gone what="This truck has left the site." />;
+  if (!v) return <TripDone id={id} />;
   const ref = { kind: 'truck' as const, id };
   const assign = (dockId: string, e: MouseEvent<HTMLButtonElement>) => {
     const st = getState();
@@ -202,6 +203,44 @@ export function TruckPanel({ id }: { id: string }) {
 
       <Section title="Actions">
         <ActionButtons build={(st) => (st.trucks[id] ? truckActions(st, st.trucks[id]) : [])} />
+      </Section>
+    </div>
+  );
+}
+
+/** A truck selected as it left: how its trip ended, from its shipment, with the way to follow that shipment on. */
+function TripDone({ id }: { id: string }) {
+  const v = useSim((st) => tripSummary(st, id), deepEqual);
+  if (!v) return <Gone what="This truck has left the site." />;
+  return (
+    <div className={s.view}>
+      <PanelHead icon={IconTruck} tone={v.tone} eyebrow={v.inbound ? 'Inbound · left the site' : 'Outbound · left the site'} title={id} chip={v.outcome} chipTone={v.tone} />
+      <Section title="Trip">
+        <div className={s.kvs}>
+          <KV label="Shipment">
+            <EntityLink entity={{ kind: 'shipment', id: v.shipmentId }}>#{v.shipmentId}</EntityLink>
+          </KV>
+          <KV label="From">{v.from}</KV>
+          <KV label="To">{v.to}</KV>
+          <KV label={v.inbound ? 'Unloaded' : 'Loaded'} tone={v.moved < v.total ? 'warn' : undefined}>
+            {v.moved} / {v.total} pallets
+          </KV>
+          {v.earned ? (
+            <KV label="Earned" tone="good">
+              {fmtMoney(v.earned, { sign: true })}
+            </KV>
+          ) : null}
+          {v.charged ? (
+            <KV label="Penalties and claims" tone="bad">
+              {fmtMoney(-v.charged)}
+            </KV>
+          ) : null}
+          {v.lost ? (
+            <KV label="Time lost" wrap>
+              {v.lost}
+            </KV>
+          ) : null}
+        </div>
       </Section>
     </div>
   );

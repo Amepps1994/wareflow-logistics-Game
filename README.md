@@ -233,7 +233,8 @@ button to the tab it is about (the tab pulses along the top until it is open):
 a delivery arrives and is given a dock, unloaded and put away; the **Stock**
 tab; an order loaded and sent out; the **Staff** tab; a first upgrade; the
 **Contracts** tab; and how the business grows. Finishing it pays $2,000 and
-150 XP; skipping it pays nothing. Progress autosaves every 30 seconds.
+150 XP and pulls the camera back to show the whole site; skipping it pays
+nothing. Progress autosaves every 30 seconds.
 There are three save slots, so you can keep three careers side by side: a new
 game goes into the first empty slot and never replaces a career without asking
 which one (**Start over** after a bankruptcy takes a free slot too, and otherwise
@@ -430,7 +431,9 @@ picks, for stock, racks full, the gate queue, yard traffic, dock faults or
 traffic on the public road. **Where time went**
 (Performance tab) shows today's split, how many late shipments each cause
 made, and the upgrade or staff change that would help most; a truck's panel
-lists the time it lost, and a late notice says what held it up.
+lists the time it lost (and, once the truck has left, how its trip ended:
+where the load went, what it carried, whether it made its deadline and what
+it earned), and a late notice says what held it up.
 
 ### Sites
 

@@ -200,6 +200,12 @@ function TutorialCard() {
   const showPoints = !!copy.points && (!copy.tab || tabOpen);
   const ui = useUiStore.getState;
   const advance = (to: number) => runCommand('tutorialAdvance', to);
+  // the mission ends where it last pointed (often an empty staging bay): show the whole site, where the work now comes in
+  const finish = () => {
+    if (!advance(TUTORIAL_STEP.done).ok) return;
+    ui().setFollowing(false);
+    ui().requestCamera({ kind: 'overview' });
+  };
   // the card is gone once the tutorial ends, so the command's answer is shown as a toast
   const skip = () => {
     const r = runCommand('skipTutorial');
@@ -288,7 +294,7 @@ function TutorialCard() {
             )}
           </>
         ) : t.step === TUTORIAL_STEP.grow ? (
-          <Button size="sm" variant="primary" onClick={() => advance(TUTORIAL_STEP.done)}>
+          <Button size="sm" variant="primary" onClick={finish}>
             Finish the mission
           </Button>
         ) : yard ? (

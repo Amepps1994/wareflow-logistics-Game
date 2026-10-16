@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { createPallet, createTask } from '../src/game/entities/factories';
-import { TRACK_LINGER_MINUTES, bottlenecks, inventoryRows, kpis, nextTracked, shipmentList, trackingView, warehouseSummary } from '../src/game/ui-model/views';
+import { TRACK_LINGER_MINUTES, bottlenecks, inventoryRows, kpis, nextTracked, shipmentList, trackingView, tripSummary, warehouseSummary } from '../src/game/ui-model/views';
 import { shipmentClock } from '../src/game/ui-model/describe';
 import { buildContextMenu, dockActions, forkliftActions, forkliftsForPallet, palletFixActions, palletPickActions, palletPickBlocked, selectAndFocus, truckActions } from '../src/components/hud/actions';
 import { useGameStore } from '../src/stores/gameStore';
@@ -501,4 +501,38 @@ test('a collection has no deadline: its clock row is never amber or red, open or
   assert.deepEqual(shipmentClock(h.s, sh), none);
   sh.status = 'delivered';
   assert.deepEqual(shipmentClock(h.s, sh), none, 'a delivered collection shows no time it was due');
+});
+
+test('a truck that has left the site still says how its trip ended, from its shipment', () => {
+  const h = harness();
+  quiet(h.s);
+  // an order on the road to its customer, its truck gone from the yard
+  const order = h.s.shipments['SHP-78431']!;
+  order.truckId = 'TRK-9001';
+  assert.equal(order.status, 'inTransit');
+  const road = tripSummary(h.s, order.truckId)!;
+  assert.equal(road.inbound, false);
+  assert.equal(road.to, order.destination);
+  assert.match(road.outcome, /^On its way · due at /);
+  order.status = 'delivered';
+  order.late = false;
+  order.revenueEarned = 323;
+  const done = tripSummary(h.s, order.truckId)!;
+  assert.equal(done.outcome, 'Delivered on time');
+  assert.equal(done.tone, 'good');
+  assert.equal(done.earned, 323);
+  order.late = true;
+  order.steps.delivered = order.deadline + 12 * SIM_SECONDS_PER_GAME_MINUTE;
+  assert.equal(tripSummary(h.s, order.truckId)!.outcome, 'Delivered 12 min late');
+  // a delivery refused at the gate, and a truck nothing is known about any more
+  const t = h.s.trucks['TRK-2481']!;
+  const sh = h.s.shipments[t.shipmentId]!;
+  sh.status = 'cancelled';
+  delete h.s.trucks[t.id];
+  const refused = tripSummary(h.s, t.id)!;
+  assert.equal(refused.inbound, true);
+  assert.equal(refused.from, sh.origin);
+  assert.equal(refused.outcome, 'Turned away at the gate');
+  assert.equal(refused.tone, 'bad');
+  assert.equal(tripSummary(h.s, 'TRK-0000'), null);
 });
