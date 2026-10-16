@@ -22,6 +22,7 @@ import { levelledUp, members, syncRoster, trainUp, trainingCost } from '../../sy
 import { FLOOR_ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF, skillLabel } from '../../config/staff';
 import { OFFICE_LEVELS, OFFICE_ROLE_DEFS, isOfficeRole, officeDesks } from '../../config/office';
 import { CAR_PARK_LEVELS, carParkCapacity } from '../../layout/carPark';
+import { BREAKROOM_LEVELS } from '../../config/welfare';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
 
 /**
@@ -347,6 +348,11 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
       case 'carPark': {
         const lvl = CAR_PARK_LEVELS[level]!;
         detail = `${lvl.name}: ${carParkCapacity(level + 1)} bays now, ${lvl.blurb}. Nobody has to park on the road while they last.`;
+        break;
+      }
+      case 'breakroom': {
+        const lvl = BREAKROOM_LEVELS[level]!;
+        detail = `${lvl.name}: ${lvl.seats} seats, ${lvl.blurb}. Staff welfare is up (Staff tab), and with it the pace of everyone's work.`;
         break;
       }
       case 'sortingArea': {

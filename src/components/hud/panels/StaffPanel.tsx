@@ -37,6 +37,13 @@ export function StaffPanel() {
             Car park {v.carPark.used}/{v.carPark.bays} bays
             {v.carPark.onRoad ? ` · ${v.carPark.onRoad} on the road` : v.carPark.overflowToday ? ` · ${v.carPark.overflowToday} parked on the road today` : ''}
           </span>
+          <span
+            className={ps.subtitle}
+            title={`Staff welfare sets the pace of everyone's own work: ${v.welfare.reasons.map((r) => `${r.label} ${r.delta > 0 ? '+' : ''}${r.delta}`).join(', ')}. Neutral at 60; the breakroom (Upgrades → Site) and the car park move it.`}
+          >
+            Welfare {v.welfare.score}/100 · pace {v.welfare.pacePct > 0 ? '+' : ''}
+            {v.welfare.pacePct}% · {v.welfare.seats} seats on break
+          </span>
         </div>
       </header>
 

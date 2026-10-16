@@ -48,6 +48,7 @@ import {
   type TraitDef,
 } from '../config/staff';
 import { isOfficeRole } from '../config/office';
+import { WELFARE, breakSeats, welfarePaceOf } from '../config/welfare';
 import { officeChanged, officeEffects } from './officeEffects';
 import { staffName } from '../../data/people';
 import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, nearestWalkNode, parkSide, sortStand, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
@@ -261,9 +262,9 @@ export function sortersOnDuty(s: GameState): number {
   return n;
 }
 
-/** How fast a sorter scans and labels pallets: skill and trait, and twice as fast with the automated sorter. */
+/** How fast a sorter scans and labels pallets: skill, trait and welfare, and twice as fast with the automated sorter. */
 export function sortPace(s: GameState, m: StaffMember): number {
-  return paceOf(m) * (traitOf(m).sort ?? 1) * ((s.upgrades.automatedSorting ?? 0) > 0 ? 2 : 1);
+  return paceOf(m) * (traitOf(m).sort ?? 1) * welfarePace(s) * ((s.upgrades.automatedSorting ?? 0) > 0 ? 2 : 1);
 }
 
 /** Gate check-in/out time multiplier from the clerks on duty (how many, and how quick they are). */
@@ -274,10 +275,55 @@ export function gateFactor(s: GameState): number {
   for (const m of members(s)) {
     if (m.role !== 'clerk' || m.status !== 'working' || m.post?.kind !== 'gate') continue;
     n++;
-    speed += paceOf(m) * (traitOf(m).gate ?? 1);
+    speed += paceOf(m) * (traitOf(m).gate ?? 1) * welfarePace(s);
   }
   if (n === 0) return STAFF.gateNoClerk;
   return (n === 1 ? STAFF.gateOneClerk : STAFF.gateTwoClerks) / (speed / n);
+}
+
+// ---------------------------------------------------------------------------
+// Welfare: how the crews are looked after, and the pace it sets
+// ---------------------------------------------------------------------------
+
+export interface Welfare {
+  /** 0..100. */
+  score: number;
+  /** The pace multiplier for everyone's own work (1 at the neutral score). */
+  pace: number;
+  /** What made the score, in order: the break area, the breakroom, the office, the car park, crowding. */
+  reasons: { label: string; delta: number }[];
+}
+
+const welfareCache = new WeakMap<GameState, { tick: number; w: Welfare }>();
+
+/** The site's staff welfare right now (config/welfare.ts), cached for the tick. */
+export function siteWelfare(s: GameState): Welfare {
+  const hit = welfareCache.get(s);
+  if (hit && hit.tick === s.tick) return hit.w;
+  const reasons: Welfare['reasons'] = [{ label: 'Break area', delta: WELFARE.base }];
+  const level = s.upgrades.breakroom ?? 0;
+  if (level > 0) reasons.push({ label: level >= 2 ? 'Welfare suite' : 'Staff breakroom', delta: WELFARE.breakroom[Math.min(2, level)]! });
+  if (officeEffects(s).staffed.manager > 0) reasons.push({ label: 'Operations manager', delta: WELFARE.manager });
+  const road = s.carPark?.overflowToday ?? 0;
+  if (road > 0) reasons.push({ label: `${road} parked on the road today`, delta: -Math.min(WELFARE.roadCap, road * WELFARE.roadEach) });
+  let onBreak = 0;
+  for (const m of members(s)) if (m.status !== 'offsite' && m.post?.kind === 'break') onBreak++;
+  const seats = breakSeats(level);
+  if (onBreak > seats) reasons.push({ label: `${onBreak} on break, ${seats} seats`, delta: -WELFARE.crowded });
+  const score = Math.max(0, Math.min(100, reasons.reduce((a, r) => a + r.delta, 0)));
+  const w = { score, pace: welfarePaceOf(score), reasons };
+  welfareCache.set(s, { tick: s.tick, w });
+  return w;
+}
+
+/** The pace multiplier staff welfare gives everyone's own work right now. */
+export function welfarePace(s: GameState): number {
+  return s.staff ? siteWelfare(s).pace : 1;
+}
+
+/** Something welfare reads was changed by hand (tests, the debug tools): the next read computes afresh. */
+export function welfareChanged(s: GameState): void {
+  welfareCache.delete(s);
 }
 
 // ---------------------------------------------------------------------------
@@ -305,19 +351,19 @@ export interface OperatorPace {
 
 const ROOKIE_PACE: OperatorPace = { drive: 1, handling: 1, drain: 1 };
 
-/** How the operator aboard a forklift drives it (a rookie with no driving trait: the forklift as specified). */
+/** How the operator aboard a forklift drives it (a rookie with no driving trait at neutral welfare: the forklift as specified). */
 export function operatorPace(s: GameState, f: Forklift): OperatorPace {
   const d = driverOf(s, f);
   if (!d) return ROOKIE_PACE;
   const t = traitOf(d);
-  const p = paceOf(d);
+  const p = paceOf(d) * welfarePace(s);
   return { drive: p * (t.drive ?? 1), handling: p * (t.handling ?? 1), drain: t.drain ?? 1 };
 }
 
 /** How much faster pallets change hands at a truck door thanks to the dock checker there (1 without one). */
 export function doorPace(s: GameState, dockId: string): number {
   const c = checkerAt(s, dockId);
-  return c ? paceOf(c) * (traitOf(c).door ?? 1) : 1;
+  return c ? paceOf(c) * (traitOf(c).door ?? 1) * welfarePace(s) : 1;
 }
 
 /** Experience gained per hour at the post (trait and training centre; the floor learns faster under an operations manager). */
@@ -415,17 +461,18 @@ function meetingSpot(L: SiteLayout, f: Forklift): Vec2 | null {
   return null;
 }
 
-/** A free seat in the break area (the one nearest to `near`). */
+/** A free seat in the break area (the seats the breakroom level gives; everyone shares when it is full). */
 function breakSlot(s: GameState, m: StaffMember): number {
+  const seats = Math.min(BREAK_SLOTS.length, breakSeats(s.upgrades.breakroom ?? 0));
   const used = new Set<number>();
   for (const o of members(s)) if (o !== m && o.post?.kind === 'break' && onSite(o)) used.add(o.post.slot);
   let best = 0;
-  for (let i = 0; i < BREAK_SLOTS.length; i++) {
+  for (let i = 0; i < seats; i++) {
     if (!used.has(i)) {
       best = i;
       break;
     }
-    best = (m.id.charCodeAt(m.id.length - 1) + i) % BREAK_SLOTS.length;
+    best = (m.id.charCodeAt(m.id.length - 1) + i) % seats;
   }
   return best;
 }

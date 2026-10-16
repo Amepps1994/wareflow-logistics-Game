@@ -318,8 +318,9 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   operations software makes the autopilot smarter, the cold room stores frozen
   goods, the yard tractor helps trucks onto the docks, the training centre
   makes your staff learn faster (see Skills and traits), and the **Site**
-  section rents the office block for the office roles (see The site office)
-  and adds bays to the staff car park (see The staff car park).
+  section rents the office block for the office roles (see The site office),
+  builds the breakroom (see The breakroom and staff welfare) and adds bays to
+  the staff car park (see The staff car park).
 - **Events** (rush orders, breakdowns, dock faults, traffic, stock mismatches,
   early arrivals, surges, damaged pallets) ask for a decision; if you ignore
   one, its default happens when the timer runs out (a decision at a site you
@@ -551,6 +552,23 @@ lanes are cleared unscanned, the Staff tab and Needs attention say so, and
 with every lane full a delivery goes into the racks as it did before, so the
 area never stops a truck. The Stock tab counts pallets in the lanes as
 incoming; stock on hand still only rises when a pallet lands in a rack.
+
+#### The breakroom and staff welfare
+
+The crews wait and take their breaks in a corner by the staff door: a table
+with benches, lockers and a coffee machine, eight seats. **Upgrades → Site →
+Staff breakroom** builds a proper **Staff breakroom** once the site is a
+warehouse ($5,000: a glazed room with a kitchen counter, a fridge and a vending
+machine, twelve seats) and a **Welfare suite** at a distribution centre
+($9,000: a sofa, a television, a water cooler and lockers for every crew,
+sixteen seats). What that does is **staff welfare**, a score out of 100 at the
+top of the Staff tab: the break area as built is neutral (60), the breakroom
+adds 14 and the welfare suite 24, an operations manager in the office 6; a
+day the car park ran out takes 3 off for each person who parked on the road
+(up to 12), and more people on break than seats takes 10 off. Welfare sets the
+pace of everyone's own work, drivers, dock checkers, gate clerks and sorters
+alike: neutral at 60, up to 8% faster at 100 and 12% slower at the bottom.
+The Staff tab's welfare line says what made the score.
 
 #### The staff car park
 

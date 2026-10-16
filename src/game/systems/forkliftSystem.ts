@@ -389,11 +389,9 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
   const ahead = trafficAhead(f, lookAhead(s, f, path, i, LOOK_AHEAD), all);
   let o = ahead?.o ?? null;
   const last = path[path.length - 1]!;
-  // (breaking a jam it drives through the traffic in front of it, but never onto a forklift stopped on the very
-  // spot this drive ends at, queueing there or held up itself: that one is a blocker still, and it waits or
-  // queues somewhere else instead of coming to rest inside it)
-  const stoppedOnEnd = (g: Forklift) => g.speed < 0.05 && (standsStill(s, g) || g.blockedFor > 0.5) && Math.hypot(g.x - last.x, g.z - last.z) < FORKLIFT.bodyFront + FORKLIFT.bodyRear;
-  if (o && ghosting && !stoppedOnEnd(o)) o = null;
+  if (o && ghosting) o = null;
+  /** Held up on the very spot this drive ends at, mid-move (turning round there, say): it moves off within its own patience. */
+  const heldOnEnd = (g: Forklift) => g.speed < 0.05 && g.blockedFor > 0.5 && !standsStill(s, g) && Math.hypot(g.x - last.x, g.z - last.z) < FORKLIFT.bodyFront + FORKLIFT.bodyRear;
   // still inside the forklift it drove through when the time was up: it carries on until it is clear
   if (o && !ghosting && s.time < f.ghostUntil + 2 && bodiesOverlap(f, o)) o = null;
   let blocker: Forklift | null = null;
@@ -402,10 +400,9 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
     const driving = o.steps[o.stepIndex]?.op === 'drive' && o.speed > 0.05;
     const away = driving ? o.speed * (Math.cos(o.heading) * ahead.ux + Math.sin(o.heading) * ahead.uz) : 0;
     if (away > 0.3) {
-      // closer than a body length behind it (it cut in right behind, or the leader turned round in front): run slower
-      // than the leader until the gap is back, so they never come to rest inside one another
-      const want = FORKLIFT.bodyFront + FORKLIFT.bodyRear;
-      vmax = Math.min(vmax, ahead.along < want ? away * Math.max(0.2, ahead.along / want) : away);
+      // closer than the follow gap behind it (it cut in right behind, or the leader turned round in front of it): run
+      // slower than the leader until the gap is back, so the two never come to rest inside one another
+      vmax = Math.min(vmax, ahead.along < FORKLIFT.followGap ? away * Math.max(0.5, ahead.along / FORKLIFT.followGap) : away);
     } else {
       blocker = o;
       // held up short of the box by traffic: it is not waiting at the box, so it keeps no place in line for it
@@ -466,8 +463,9 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
     // stuck behind one standing still in its lane (not queueing for the same lane): pull out and pass when the way is clear
     if (why !== 'queue' && f.blockedFor > FORKLIFT.passAfter && f.stepProgress !== 0.5 && tryOvertake(ctx, f, path, i, blocker, all)) return 'wait';
     // one held up on the very spot this drive ends at (turning round there, say) moves off within its own patience:
-    // driving through it would only mean coming to rest inside it, so this one waits (the watchdog still applies)
-    if (stoppedOnEnd(blocker) && (f.stalledFor ?? 0) <= FORKLIFT.watchdog) return 'wait';
+    // breaking the jam now would only mean driving through it and coming to rest inside it, so this one gives it
+    // that long first (then the rules below apply as ever)
+    if (heldOnEnd(blocker) && f.blockedFor < PIVOT_PATIENCE + 2) return 'wait';
     // Deadlock breaker of last resort: drive through only when the way will not clear by itself
     // (a ring of forklifts each waiting for the next), or after a long wait behind one that will
     // not move off (broken down, nobody aboard) and cannot be passed. A queue for the same lane,

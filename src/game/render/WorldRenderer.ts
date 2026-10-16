@@ -451,7 +451,7 @@ export class WorldRenderer {
     }
     const wantInterior = isInterior(s, L, ui.selection) || (s.tutorial.active && s.tutorial.step === TUTORIAL_STEP.unload);
     const cut = mode === 'on' ? 1 : mode === 'off' ? 0 : this.cutAuto || wantInterior ? 1 : 0;
-    this.warehouse.setSorter((s.upgrades.automatedSorting ?? 0) > 0, L, s.siteId);
+    this.warehouse.setDecor({ sorter: (s.upgrades.automatedSorting ?? 0) > 0, breakroom: s.upgrades.breakroom ?? 0 }, L, s.siteId);
     this.warehouse.sync(L, s.siteId, ownedEdge(s));
     this.site.sync(s.siteId, s.upgrades.siteOffice ?? 0, s.upgrades.carPark ?? 0);
     this.site.updateCars(s);

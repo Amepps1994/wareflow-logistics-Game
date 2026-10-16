@@ -1,6 +1,7 @@
 import type { UpgradeId } from '../../types/game';
 import { OFFICE_LEVELS } from './office';
 import { CAR_PARK_LEVELS, carParkCapacity } from '../layout/carPark';
+import { BREAKROOM_LEVELS, BREAK_SEATS } from './welfare';
 import type { WarehouseSize } from './warehouse';
 
 export interface UpgradeDef {
@@ -201,6 +202,20 @@ export const UPGRADES: UpgradeDef[] = [
     requiresSize: CAR_PARK_LEVELS.map((l) => l.requiresSize),
     levelCosts: CAR_PARK_LEVELS.map((l) => l.cost),
     levelNames: CAR_PARK_LEVELS.map((l) => l.name),
+  },
+  {
+    id: 'breakroom',
+    name: 'Staff breakroom',
+    category: 'site',
+    description: `The crews wait and take their breaks in a corner by the staff door, ${BREAK_SEATS[0]} seats round one table. A proper breakroom, then a welfare suite, gives them somewhere to sit and eat: staff welfare goes up, and with it the pace of everyone's work.`,
+    effect: (n) => `${BREAKROOM_LEVELS[n - 1]!.name}: ${BREAKROOM_LEVELS[n - 1]!.seats} seats, ${BREAKROOM_LEVELS[n - 1]!.blurb}`,
+    maxLevel: BREAKROOM_LEVELS.length,
+    baseCost: BREAKROOM_LEVELS[0]!.cost,
+    costStep: 0,
+    requiresLevel: 1,
+    requiresSize: BREAKROOM_LEVELS.map((l) => l.requiresSize),
+    levelCosts: BREAKROOM_LEVELS.map((l) => l.cost),
+    levelNames: BREAKROOM_LEVELS.map((l) => l.name),
   },
 ];
 

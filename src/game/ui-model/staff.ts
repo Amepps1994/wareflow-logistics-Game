@@ -32,6 +32,7 @@ import {
   paceOf,
   parkedOnRoad,
   shiftWagePerHour,
+  siteWelfare,
   sortersOnDuty,
   staffActivity,
   trainingCost,
@@ -41,6 +42,7 @@ import {
 } from '../systems/staffSystem';
 import { getLayout } from '../layout/siteLayout';
 import { carParkCapacity } from '../layout/carPark';
+import { breakSeats } from '../config/welfare';
 import { sortLaneCounts } from '../simulation/helpers';
 import type { Tone } from './describe';
 import { fmtDuration, gameMinutes } from '../../utils/format';
@@ -156,6 +158,8 @@ export interface StaffView {
   office: OfficeView;
   /** The staff car park: bays and how many are taken, and the people parked on the road because it was full. */
   carPark: { level: number; bays: number; used: number; onRoad: number; overflowToday: number };
+  /** Staff welfare: the score, the pace it sets (as a percentage either way) and what made it. */
+  welfare: { score: number; pacePct: number; reasons: { label: string; delta: number }[]; seats: number; breakroom: number };
 }
 
 export function staffRow(s: GameState, m: StaffMember): StaffRow {
@@ -264,6 +268,8 @@ export function staffView(s: GameState): StaffView {
   }
   const onRoad = parkedOnRoad(s);
   if (onRoad > 0) issues.push({ key: 'carpark', text: `Car park full: ${onRoad} ${onRoad === 1 ? 'person is' : 'people are'} parked on the road and walk in through the gate.`, tone: 'warn' });
+  const welfare = siteWelfare(s);
+  if (welfare.reasons.some((r) => r.label.includes('on break'))) issues.push({ key: 'seats', text: `More people on break than seats: welfare suffers. A bigger breakroom (Upgrades → Site) has more.`, tone: 'warn' });
   const minutes = gameMinutes(next.at - s.time);
   return {
     shift: cur,
@@ -299,6 +305,13 @@ export function staffView(s: GameState): StaffView {
       used: baysInUse(s),
       onRoad: parkedOnRoad(s),
       overflowToday: s.carPark?.overflowToday ?? 0,
+    },
+    welfare: {
+      score: Math.round(welfare.score),
+      pacePct: Math.round((welfare.pace - 1) * 100),
+      reasons: welfare.reasons,
+      seats: breakSeats(s.upgrades.breakroom ?? 0),
+      breakroom: s.upgrades.breakroom ?? 0,
     },
   };
 }

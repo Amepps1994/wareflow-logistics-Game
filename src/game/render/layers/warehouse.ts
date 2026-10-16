@@ -374,9 +374,11 @@ export class WarehouseLayer {
       // empty pallet stack beside the office
       for (let k = 0; k < 7; k++) eq.block(1.2, 0.13, 1.0, -2.3, FLOOR_Y + k * 0.15, hallZ0 + 0.2, k % 2 ? P.palletWoodDark : P.palletWood);
     }
-    // break area: a long table with benches, lockers, a coffee machine
+    // break area: a long table with benches, lockers, a coffee machine; the breakroom levels build on it
     {
       const t = BREAK_TABLE;
+      const ba = WALK.breakArea;
+      const room = this.breakroom;
       eq.block(t.w, 0.05, t.d, t.x, FLOOR_Y + 0.72, t.z, '#f4f6fa');
       for (const sx of [-1, 1]) eq.block(0.08, 0.72, t.d - 0.12, t.x + sx * (t.w / 2 - 0.15), FLOOR_Y, t.z, '#7d879a');
       for (const sz of [-1, 1]) eq.block(t.w, 0.06, 0.3, t.x, FLOOR_Y + 0.42, t.z + sz * (t.d / 2 + 0.38), '#3864f0');
@@ -385,8 +387,8 @@ export class WarehouseLayer {
       eq.cyl(0.05, 0.05, 0.1, 8, t.x - 0.5, FLOOR_Y + 0.8, t.z + 0.1, '#e14b3f');
       eq.cyl(0.05, 0.05, 0.1, 8, t.x + 0.6, FLOOR_Y + 0.8, t.z - 0.12, '#f4f6fa');
       eq.block(0.3, 0.12, 0.2, t.x + 0.1, FLOOR_Y + 0.75, t.z + 0.05, '#11a58c');
-      // lockers along the back of the break area
-      for (let k = 0; k < 4; k++) {
+      // lockers along the back of the break area (a second bank with the welfare suite)
+      for (let k = 0; k < (room >= 2 ? 8 : 4); k++) {
         const lx = -2.15 + k * 0.42;
         eq.block(0.4, 1.9, 0.42, lx, FLOOR_Y, -22.0, k % 2 ? '#5d84f6' : '#3864f0', { ao: 0.9 });
         eq.box(0.04, 0.16, 0.02, lx + 0.12, FLOOR_Y + 1.1, -21.78, '#e9edf5');
@@ -394,6 +396,46 @@ export class WarehouseLayer {
       // coffee machine by the door
       eq.block(0.55, 1.65, 0.5, 1.25, FLOOR_Y, -18.0, '#2b2f3a', { ao: 0.9 });
       eq.box(0.04, 0.4, 0.34, 0.97, FLOOR_Y + 1.1, -18.0, '#c8473d');
+      if (room >= 1) {
+        // the staff breakroom: a glazed partition round the corner (a doorway to the walkway at the north-east, the
+        // staff door at the south-east), a kitchen counter with a microwave and a kettle, a fridge and a vending machine
+        const h = 2.4;
+        const glass = (ax: number, az: number, bx: number, bz: number) => {
+          const horiz = Math.abs(az - bz) < 1e-3;
+          const len = horiz ? Math.abs(bx - ax) : Math.abs(bz - az);
+          eq.block(horiz ? len : 0.08, 0.9, horiz ? 0.08 : len, (ax + bx) / 2, FLOOR_Y, (az + bz) / 2, '#d9e0ee', { ao: 0.9 });
+          eq.box(horiz ? len : 0.05, h - 0.95, horiz ? 0.05 : len, (ax + bx) / 2, FLOOR_Y + 0.9 + (h - 0.95) / 2, (az + bz) / 2, '#b9d2fb');
+          eq.box(horiz ? len + 0.1 : 0.1, 0.08, horiz ? 0.1 : len + 0.1, (ax + bx) / 2, FLOOR_Y + h, (az + bz) / 2, '#f4f7fd');
+        };
+        glass(ba.x0, ba.z0, ba.x0, ba.z1); // west
+        glass(ba.x0, ba.z0, 0.2, ba.z0); // north, up to the doorway
+        glass(ba.x0, ba.z1, 0.3, ba.z1); // south, up to the staff door
+        for (const [px, pz] of [
+          [ba.x0, ba.z0],
+          [ba.x0, ba.z1],
+          [0.2, ba.z0],
+          [0.3, ba.z1],
+        ] as const) eq.block(0.12, h, 0.12, px, FLOOR_Y, pz, '#7d879a');
+        // kitchen counter along the west wall, with a microwave and a kettle, and a sink
+        eq.block(0.6, 0.9, 2.4, ba.x0 + 0.4, FLOOR_Y, -19.7, '#e8d3b0', { ao: 0.9 });
+        eq.box(0.62, 0.05, 2.42, ba.x0 + 0.4, FLOOR_Y + 0.92, -19.7, '#f4f6fa');
+        eq.block(0.5, 0.3, 0.4, ba.x0 + 0.4, FLOOR_Y + 0.95, -20.5, '#2b2f3a');
+        eq.cyl(0.09, 0.08, 0.22, 10, ba.x0 + 0.4, FLOOR_Y + 1.06, -19.6, '#e9edf5');
+        eq.box(0.4, 0.04, 0.4, ba.x0 + 0.4, FLOOR_Y + 0.93, -18.9, '#9aa5b7');
+        // a fridge and a vending machine by the south wall
+        eq.block(0.6, 1.8, 0.65, ba.x0 + 0.4, FLOOR_Y, -18.0, '#f4f6fa', { ao: 0.9 });
+        eq.block(0.7, 1.85, 0.75, ba.x0 + 1.2, FLOOR_Y, -17.85, '#c8473d', { ao: 0.9 });
+        eq.box(0.5, 1.1, 0.04, ba.x0 + 1.2, FLOOR_Y + 1.1, -17.46, '#9ec1ff');
+      }
+      if (room >= 2) {
+        // the welfare suite: a sofa along the south side, a television on the west partition, a water cooler
+        eq.rbox(1.9, 0.42, 0.6, 0.12, -0.45, FLOOR_Y + 0.21, -17.78, '#2d3a5c', { ao: 0.85 });
+        eq.rbox(1.9, 0.35, 0.18, 0.08, -0.45, FLOOR_Y + 0.6, -17.5, '#2d3a5c');
+        eq.box(0.05, 0.7, 1.2, ba.x0 + 0.08, FLOOR_Y + 1.6, -21.1, '#1d222c');
+        eq.box(0.02, 0.6, 1.1, ba.x0 + 0.11, FLOOR_Y + 1.6, -21.1, '#5a7ff0');
+        eq.cyl(0.18, 0.2, 1.0, 10, 1.3, FLOOR_Y + 0.5, -21.6, '#e9edf5');
+        eq.cyl(0.14, 0.14, 0.5, 10, 1.3, FLOOR_Y + 1.25, -21.6, '#b9d2fb');
+      }
     }
     this.interior.add(mesh(eq.build()));
     this.group.add(this.interior);
@@ -606,11 +648,13 @@ export class WarehouseLayer {
   }
 
   private sorter = false;
+  private breakroom = 0;
 
-  /** Upgrades that only change decoration. */
-  setSorter(on: boolean, L: SiteLayout, siteId: string): void {
-    if (on === this.sorter) return;
-    this.sorter = on;
+  /** Upgrades that only change decoration: the automated sorter, and the breakroom's level. */
+  setDecor(decor: { sorter: boolean; breakroom: number }, L: SiteLayout, siteId: string): void {
+    if (decor.sorter === this.sorter && decor.breakroom === this.breakroom) return;
+    this.sorter = decor.sorter;
+    this.breakroom = decor.breakroom;
     this.signature = '';
     this.sync(L, siteId, this.edge);
   }

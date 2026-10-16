@@ -48,7 +48,11 @@ export function sortStand(b: number): Vec2 {
   return { x: xs[((b % xs.length) + xs.length) % xs.length]!, z: WALK.sortStandZ };
 }
 
-/** Seats and standing spots in the break area (people idling there use them in turn). */
+/**
+ * Seats and standing spots in the break area (people idling there use them in turn): the first eight as built,
+ * four more with the breakroom (at the counter and by the window), four more again with the welfare suite (the
+ * sofa along the south side). Only the first BREAK_SEATS[level] are in use (config/welfare.ts).
+ */
 export const BREAK_SLOTS: Vec2[] = [
   { x: -1.75, z: -18.5 },
   { x: -0.25, z: -18.5 },
@@ -58,6 +62,14 @@ export const BREAK_SLOTS: Vec2[] = [
   { x: -0.9, z: -21.7 },
   { x: -2.0, z: -17.8 },
   { x: -0.6, z: -17.8 },
+  { x: 0.75, z: -20.7 },
+  { x: 0.75, z: -18.9 },
+  { x: 0.3, z: -21.7 },
+  { x: -1.3, z: -21.0 },
+  { x: 0.25, z: -17.75 },
+  { x: -1.3, z: -17.75 },
+  { x: 1.1, z: -19.8 },
+  { x: -0.95, z: -19.0 },
 ];
 
 /** The table in the middle of the break area (render and footprint). */

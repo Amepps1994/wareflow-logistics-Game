@@ -714,7 +714,9 @@ export type UpgradeId =
   /** Sort lanes and scan benches in the east hall: deliveries are scanned before they are put away. */
   | 'sortingArea'
   /** More bays in the staff car park (layout/carPark.ts). */
-  | 'carPark';
+  | 'carPark'
+  /** A proper staff breakroom, then a welfare suite (config/welfare.ts). */
+  | 'breakroom';
 
 /**
  * What a day's target asks for (config/daily.ts): enough shipments with most on time, a punctual day (nearly all on
