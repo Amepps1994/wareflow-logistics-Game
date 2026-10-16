@@ -247,7 +247,7 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
     case 'scan': {
       f.speed = 0;
       f.stepProgress += dt;
-      if (f.stepProgress < step.seconds * handlingFor(ctx, f)) return 'wait';
+      if (f.stepProgress < step.seconds * handlingFor(ctx, f) * mods.scanPace) return 'wait';
       doScan(ctx, f);
       return 'doneYield';
     }
@@ -308,11 +308,11 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
       return 'wait';
     }
     case 'paperwork': {
-      // a dock checker at the door signs for the pallet; otherwise the operator does it
+      // a dock checker at the door signs for the pallet; otherwise the operator does it (quicker with IT's scanners)
       f.speed = 0;
       if (checkerAt(s, step.dockId)) return 'done';
       f.stepProgress += dt;
-      return f.stepProgress >= STAFF.paperworkSeconds ? 'doneYield' : 'wait';
+      return f.stepProgress >= STAFF.paperworkSeconds * mods.scanPace ? 'doneYield' : 'wait';
     }
     default:
       return 'done';

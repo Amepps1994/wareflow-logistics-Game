@@ -14,6 +14,7 @@ import { dayOf, gameMinutes, isSet, plural } from '../../utils/format';
 import { LANES } from '../layout/siteLayout';
 import { shiftWagePerHour } from './staffSystem';
 import { facilityPerHour } from '../config/warehouse';
+import { officeEffects } from './officeEffects';
 
 const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
 
@@ -33,9 +34,11 @@ export function economySystem(ctx: SimContext): void {
   const { s, dt } = ctx;
   const e = s.economy;
   const forklifts = Object.keys(s.forklifts).length;
-  // a bigger building costs more to run (config/warehouse.ts)
+  // a bigger building costs more to run (config/warehouse.ts); accountants in the office negotiate some of it away
   const perSecond = (forklifts * ECONOMY.forkliftPerHour + facilityPerHour(s, ECONOMY.facilityPerHour)) / GAME_HOUR;
-  e.costAccumulator += perSecond * dt;
+  const cut = officeEffects(s).costCut;
+  if (cut > 0 && s.office) s.office.costSavedToday += perSecond * cut * dt;
+  e.costAccumulator += perSecond * (1 - cut) * dt;
   // book running costs in chunks so the ledger stays readable
   if (e.costAccumulator >= 25) {
     const amount = Math.floor(e.costAccumulator);
@@ -117,6 +120,11 @@ export function economySystem(ctx: SimContext): void {
       s.yard.tractor.helpedToday = 0;
       s.yard.tractor.savedToday = 0;
       s.yard.tractor.helped = [];
+    }
+    if (s.office) {
+      s.office.disputedToday = 0;
+      s.office.costSavedToday = 0;
+      s.office.recordsFixedToday = 0;
     }
     m.dockBusy = 0;
     m.dockTotal = 0;

@@ -209,27 +209,10 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   b.block(0.2, 2.4, 0.2, GATE_OPENING.x0 - 0.6, 0, SITE.z1 + 1.2, P.fencePost);
   b.box(3.6, 1.2, 0.18, GATE_OPENING.x0 - 2.1, 2.3, SITE.z1 + 1.2, P.wallBlue);
 
-  // office building
-  const ox0 = 33;
-  const ox1 = 45;
-  const oz0 = 4;
-  const oz1 = 22;
-  b.block(ox1 - ox0 + 1, 0.2, oz1 - oz0 + 1, (ox0 + ox1) / 2, 0, (oz0 + oz1) / 2, P.curb);
-  b.block(ox1 - ox0, 7.2, oz1 - oz0, (ox0 + ox1) / 2, 0.2, (oz0 + oz1) / 2, P.office, { ao: 0.84 });
-  b.block(ox1 - ox0 + 0.3, 0.4, oz1 - oz0 + 0.3, (ox0 + ox1) / 2, 7.4, (oz0 + oz1) / 2, P.officeTrim);
-  contact.around(ox0 - 0.5, oz0 - 0.5, ox1 + 0.5, oz1 + 0.5, 2.0, 0.28, CY);
-  // about two in three office windows are lit after dark
-  const rw = rng(5);
-  for (const y of [1.3, 4.6]) {
-    for (let z = oz0 + 1.5; z < oz1 - 0.5; z += 2.4) (rw() < 0.68 ? lit : b).box(0.08, 1.7, 1.8, ox0 - 0.02, y + 0.85, z + 0.6, P.window);
-    for (let x = ox0 + 1.4; x < ox1 - 0.6; x += 2.4) (rw() < 0.68 ? lit : b).box(1.8, 1.7, 0.08, x + 0.5, y + 0.85, oz1 + 0.02, P.window);
-  }
-  b.box(0.6, 0.12, 4, ox0 - 0.3, 3.2, (oz0 + oz1) / 2, P.wallBlue);
-  b.block(1.6, 1.1, 1.2, ox0 + 3, 7.8, oz0 + 4, P.hvac);
-  b.block(1.6, 1.1, 1.2, ox0 + 6, 7.8, oz0 + 4, P.hvac);
+  // (the office block is drawn by the site layer, since what the company rents of it changes: render/layers/site.ts)
   // car park
   for (let i = 0; i < 6; i++) {
-    const x = ox0 + 1.4 + i * 2.1;
+    const x = 34.4 + i * 2.1;
     if (i % 2 === 0 || i === 5) {
       const col = ['#e14b3f', '#f4f6fb', '#2554e8', '#3a414f', '#11a58c', '#f4f6fb'][i]!;
       b.rbox(1.8, 0.75, 4.1, 0.28, x, 0.6, 31, col, { ao: 0.8 });

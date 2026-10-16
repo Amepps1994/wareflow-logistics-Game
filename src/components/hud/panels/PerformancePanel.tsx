@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { useSim, rowsEqual } from '../../../hooks/useSim';
+import { useSim, rowsEqual, deepEqual } from '../../../hooks/useSim';
 import { perfView, ledgerRows, reputationToday } from '../../../game/ui-model/views';
+import { officeView } from '../../../game/ui-model/office';
 import { fmtMoney, fmtInt } from '../../../utils/format';
 import type { Tone } from '../../../game/ui-model/describe';
 import { AnimatedNumber, Progress, Section, Sparkline, cx } from '../../ui/primitives';
@@ -36,6 +37,7 @@ export function PerformancePanel() {
   const ledger = useSim((st) => ledgerRows(st, 7), rowsEqual);
   const days = useSim((st) => st.economy.days.slice(-7).reverse(), rowsEqual);
   const rep = useSim(reputationToday, rowsEqual);
+  const office = useSim(officeView, deepEqual);
   const net = p.revenueToday - p.costsToday - p.penaltiesToday;
   return (
     <div className={s.view}>
@@ -98,6 +100,25 @@ export function PerformancePanel() {
           ) : null}
         </div>
       </Section>
+
+      {office.staffed ? (
+        <Section title="Site office" aside="today" className={s.block}>
+          <div className={s.kvs}>
+            <Row label="Penalties, claims & detention disputed" value={<span className={office.disputedToday ? s.pos : undefined}>{fmtMoney(office.disputedToday, { sign: true })}</span>} />
+            <Row label="Running costs negotiated down" value={<span className={office.costSavedToday ? s.pos : undefined}>{fmtMoney(office.costSavedToday, { sign: true })}</span>} />
+            <Row label="Stock records fixed from the system" value={<b>{office.recordsFixedToday}</b>} />
+          </div>
+          <div className={s.kvs} style={{ marginTop: 8 }} aria-label="What the office does">
+            {office.rows
+              .filter((r) => r.count > 0)
+              .map((r) => (
+                <span key={r.role} className={s.tileSub} style={{ whiteSpace: 'normal' }}>
+                  <b>{r.count === 1 ? r.label : `${r.count} ${r.plural.toLowerCase()}`}:</b> {r.text}
+                </span>
+              ))}
+          </div>
+        </Section>
+      ) : null}
 
       <Section title="Recent transactions" className={s.block}>
         <div className={s.ledger}>

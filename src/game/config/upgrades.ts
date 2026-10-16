@@ -1,9 +1,11 @@
 import type { UpgradeId } from '../../types/game';
+import { OFFICE_LEVELS } from './office';
+import type { WarehouseSize } from './warehouse';
 
 export interface UpgradeDef {
   id: UpgradeId;
   name: string;
-  category: 'warehouse' | 'fleet' | 'staff';
+  category: 'warehouse' | 'fleet' | 'staff' | 'site';
   /** What it does, in plain words. */
   description: string;
   /** Short effect summary, the same at every site; `upgradeEffectText` (config/sites) names the dock, rack face or charger a site actually gets. */
@@ -12,6 +14,15 @@ export interface UpgradeDef {
   baseCost: number;
   costStep: number;
   requiresLevel: number;
+  /**
+   * The building size each level needs (the first entry is level 1's): a site smaller than that has no room for
+   * it yet, and grows into it (config/sites upgradeLimit). A site from before warehouse sizes has every level.
+   */
+  requiresSize?: WarehouseSize[];
+  /** What each level costs, when it is not baseCost + costStep × level. */
+  levelCosts?: number[];
+  /** What each level is called on the card, when the levels are stages rather than repeats. */
+  levelNames?: string[];
 }
 
 export const UPGRADES: UpgradeDef[] = [
@@ -147,10 +158,25 @@ export const UPGRADES: UpgradeDef[] = [
     costStep: 4000,
     requiresLevel: 2,
   },
+  {
+    id: 'siteOffice',
+    name: 'Site office',
+    category: 'site',
+    description:
+      'Rent and fit out the office block by the car park, a floor at a time, with desks for an operations manager, accountants, IT technicians and account managers. Each does something for the whole business (Staff tab → Office).',
+    effect: (n) => `${OFFICE_LEVELS[n - 1]!.name}: ${OFFICE_LEVELS[n - 1]!.desks} desks, ${OFFICE_LEVELS[n - 1]!.blurb}`,
+    maxLevel: OFFICE_LEVELS.length,
+    baseCost: OFFICE_LEVELS[0]!.cost,
+    costStep: 0,
+    requiresLevel: 1,
+    requiresSize: OFFICE_LEVELS.map((l) => l.requiresSize),
+    levelCosts: OFFICE_LEVELS.map((l) => l.cost),
+    levelNames: OFFICE_LEVELS.map((l) => l.name),
+  },
 ];
 
 export const UPGRADE_BY_ID: Record<UpgradeId, UpgradeDef> = Object.fromEntries(UPGRADES.map((u) => [u.id, u])) as Record<UpgradeId, UpgradeDef>;
 
 export function upgradeCost(def: UpgradeDef, currentLevel: number): number {
-  return def.baseCost + def.costStep * currentLevel;
+  return def.levelCosts?.[currentLevel] ?? def.baseCost + def.costStep * currentLevel;
 }

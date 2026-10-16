@@ -1,5 +1,5 @@
 /** Site operations: docks, the yard tractor, staff, storage strategy, settings, reorders, damaged and miscounted pallets, upgrades, events, tutorial. */
-import type { DockMode, Forklift, GameState, ShiftId, SlottingStrategy, StaffRole, TaskPolicy, UpgradeId } from '../../../types/game';
+import type { DockMode, FloorRole, Forklift, GameState, OfficeRole, ShiftId, SlottingStrategy, TaskPolicy, UpgradeId } from '../../../types/game';
 import { DOCK_REPAIR, ECONOMY, EVENTS, FORKLIFT } from '../../config/balance';
 import { UPGRADE_BY_ID, upgradeCost } from '../../config/upgrades';
 import { LEVELS } from '../../config/levels';
@@ -19,7 +19,8 @@ import { bookingForSku, scheduleInbound } from '../../systems/scheduleSystem';
 import { refreshActiveSkus, TUTORIAL_STEP, tutorialSystem } from '../../systems/progressionSystem';
 import { ensureTractor, returnTractor, sendTractorTo } from '../../systems/yardSystem';
 import { levelledUp, members, syncRoster, trainUp, trainingCost } from '../../systems/staffSystem';
-import { ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF, skillLabel } from '../../config/staff';
+import { FLOOR_ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF, skillLabel } from '../../config/staff';
+import { OFFICE_LEVELS, OFFICE_ROLE_DEFS, isOfficeRole, officeDesks } from '../../config/office';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
 
 /**
@@ -110,10 +111,10 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     return ok(on ? 'Every forklift crewed on every shift' : 'Set the operators per shift by hand');
   }
 
-  function setStaffCount(shift: ShiftId, role: StaffRole, count: number): CommandResult {
+  function setStaffCount(shift: ShiftId, role: FloorRole, count: number): CommandResult {
     const s = S();
     const r = s.staffing.roster;
-    if (!SHIFT_IDS.includes(shift) || !ROLES.includes(role)) return fail('Unknown shift or role.');
+    if (!SHIFT_IDS.includes(shift) || !FLOOR_ROLES.includes(role)) return fail('Unknown shift or role.');
     if (role === 'operator' && r.autoCrew) return fail('Turn off "Crew every forklift" to set operators by hand.');
     const max = role === 'operator' ? Object.keys(s.forklifts).length : role === 'checker' ? STAFF.maxCheckers : STAFF.maxClerks;
     const n = Math.max(0, Math.min(max, Math.round(count)));
@@ -121,6 +122,28 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     r.counts[shift][role] = n;
     syncRoster(s);
     return ok(`${SHIFT_BY_ID[shift].label} shift: ${n} ${n === 1 ? ROLE_LABEL[role].toLowerCase() : ROLE_PLURAL[role].toLowerCase()}`);
+  }
+
+  /**
+   * Fill (or empty) desks in the site office: so many people in an office role, within what the role takes and the
+   * desks the office has. They work the day shift; someone let go stays on the books for a day like anyone else.
+   */
+  function setOfficeCount(role: OfficeRole, count: number): CommandResult {
+    const s = S();
+    if (!isOfficeRole(role)) return fail('Unknown office role.');
+    const desks = officeDesks(s.upgrades.siteOffice ?? 0);
+    if (!desks) return fail('Rent the site office first (Upgrades → Site).');
+    const def = OFFICE_ROLE_DEFS[role];
+    const office = (s.staffing.office ??= { manager: 0, accountant: 0, it: 0, sales: 0 });
+    const others = Object.entries(office).reduce((a, [r, n]) => a + (r === role ? 0 : n), 0);
+    const n = Math.max(0, Math.min(def.max, desks - others, Math.round(count)));
+    if (n === office[role]) {
+      if (Math.round(count) > n) return fail(n >= def.max ? `The office takes at most ${def.max} ${def.max === 1 ? def.label.toLowerCase() : def.plural.toLowerCase()}.` : `Every desk is taken (${desks}). Rent more of the office block in Upgrades.`);
+      return ok(`${n} ${n === 1 ? def.label.toLowerCase() : def.plural.toLowerCase()} in the office`);
+    }
+    office[role] = n;
+    syncRoster(s);
+    return ok(`${n} ${n === 1 ? def.label.toLowerCase() : def.plural.toLowerCase()} in the office`);
   }
 
   /** Pay for someone to be trained up one level (rookie to skilled, skilled to expert). */
@@ -314,6 +337,11 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
         ensureTractor(s);
         detail = 'YT-1 is in its bay east of the docks. It drives to the door a truck is heading for and guides it in.';
         break;
+      case 'siteOffice': {
+        const lvl = OFFICE_LEVELS[level]!;
+        detail = `${lvl.name}: ${lvl.desks} desks. Fill them in the Staff tab: an operations manager, accountants, IT technicians and account managers each do something for the business.`;
+        break;
+      }
       default:
         break;
     }
@@ -393,6 +421,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     returnTractorToBay,
     setAutoCrew,
     setStaffCount,
+    setOfficeCount,
     trainStaff,
     trainShift,
     setSlotting,

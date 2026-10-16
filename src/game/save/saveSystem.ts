@@ -402,6 +402,9 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
   // v6 → v7: staff traits and experience (`trait`, `xp` on each member of staff). Nothing to
   // convert: normalise() gives everyone the trait their staff number brings and no experience yet.
   6: (raw) => ({ ...raw, version: 7 }),
+  // v7 → v8: the site office (`staffing.office`, `office`). Nothing to convert: normalise() fills
+  // them in from a fresh state, with nobody in the office until it is rented.
+  7: (raw) => ({ ...raw, version: 8 }),
 };
 
 function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
@@ -538,6 +541,13 @@ function normalise(state: GameState): GameState {
   out.staffing = over(fresh.staffing, state.staffing);
   out.staffing.roster = over(fresh.staffing.roster, out.staffing.roster);
   out.staffing.roster.counts = over(fresh.staffing.roster.counts, out.staffing.roster.counts);
+  // a role added since the save (a shift's record lacks it): nobody in it, not NaN
+  for (const shift of Object.keys(fresh.staffing.roster.counts) as (keyof typeof fresh.staffing.roster.counts)[]) {
+    out.staffing.roster.counts[shift] = over(fresh.staffing.roster.counts[shift], out.staffing.roster.counts[shift]);
+  }
+  out.staffing.office = over(fresh.staffing.office, out.staffing.office);
+  // the site office's figures for the day (a save from before the office has none)
+  out.office = over(fresh.office, state.office);
   // from before booked wages were kept apart: today's wages less those not booked yet, within the day's other costs
   if (!isRecord(state.economy) || typeof state.economy.wagesPaidToday !== 'number') {
     const e = out.economy;

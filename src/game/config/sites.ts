@@ -9,7 +9,7 @@
  */
 import type { UpgradeId } from '../../types/game';
 import { UPGRADE_BY_ID, type UpgradeDef } from './upgrades';
-import { MAX_SIZE, SIZES, sizeDef, type SizedSite, type WarehouseSize } from './warehouse';
+import { MAX_SIZE, SIZES, siteSize, sizeDef, type SizeDef, type SizedSite, type WarehouseSize } from './warehouse';
 
 export type SiteId = 'southfield' | 'riverside' | 'eastport' | 'regional';
 export type Scenery = 'city' | 'river' | 'harbour' | 'interstate';
@@ -203,7 +203,10 @@ export function effectiveFixtures(s: SizedSite): SiteFixtures {
   };
 }
 
-/** How many levels of an upgrade a site can take at its size (fixtures it already has use up the room). */
+/**
+ * How many levels of an upgrade a site can take at its size: fixtures it already has use up the room for docks and
+ * racks, and a staged upgrade (the site office, say) only reaches the levels its building size allows.
+ */
 export function upgradeLimit(def: UpgradeDef, s: SizedSite): number {
   const base = baseFixtures(s);
   const cap = caps(s);
@@ -214,21 +217,33 @@ export function upgradeLimit(def: UpgradeDef, s: SizedSite): number {
       return Math.max(0, Math.min(def.maxLevel, cap.rackFaces - base.rackFaces));
     case 'coldRoom':
       return base.coldRoom ? 0 : def.maxLevel;
-    default:
-      return def.maxLevel;
+    default: {
+      if (!def.requiresSize) return def.maxLevel;
+      const size = siteSize(s);
+      return Math.min(def.maxLevel, def.requiresSize.filter((k) => k <= size).length);
+    }
   }
 }
 
 /**
- * The building has no room for (more of) this dock or rack upgrade at its size, but growing would bring more of
- * them: room to buy, or the dock or rack lines the growth itself builds.
+ * The building has no room for (more of) this upgrade at its size, but growing would: room to buy more docks or
+ * rack lines (or the ones the growth itself builds), or the next stage of a staged upgrade.
  */
 export function needsBiggerSize(def: UpgradeDef, s: SizedSite): boolean {
-  if (!s.building || s.building.size >= MAX_SIZE || (def.id !== 'extraDock' && def.id !== 'expandedStorage')) return false;
+  if (!s.building || s.building.size >= MAX_SIZE) return false;
   if ((s.upgrades[def.id] ?? 0) < upgradeLimit(def, s)) return false;
+  const bigger: SizedSite = { ...s, building: { ...s.building, size: MAX_SIZE } };
+  if (def.requiresSize) return upgradeLimit(def, bigger) > upgradeLimit(def, s);
+  if (def.id !== 'extraDock' && def.id !== 'expandedStorage') return false;
   const now = effectiveFixtures(s);
-  const grown = effectiveFixtures({ ...s, building: { ...s.building, size: MAX_SIZE } });
+  const grown = effectiveFixtures(bigger);
   return def.id === 'extraDock' ? grown.docks > now.docks : grown.rackFaces > now.rackFaces;
+}
+
+/** The size a staged upgrade's next level needs, when the site is smaller than that; null otherwise. */
+export function sizeForNextLevel(def: UpgradeDef, s: SizedSite): SizeDef | null {
+  const need = def.requiresSize?.[s.upgrades[def.id] ?? 0];
+  return need !== undefined && need > siteSize(s) ? sizeDef(need) : null;
 }
 
 /** Whether a site can still buy another level of an upgrade. */

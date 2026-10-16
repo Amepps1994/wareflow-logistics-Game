@@ -32,6 +32,7 @@ import { computeInventory, slotAccepts, spend } from './helpers';
 import { siteDef, type SiteId } from '../config/sites';
 import { contractBooking, scheduleInbound, scheduleOutbound } from '../systems/scheduleSystem';
 import { adoptShipments, emptyContracts, signStarters } from '../systems/contractSystem';
+import { emptyOfficeLedger } from '../systems/officeEffects';
 import { NOT_SET } from '../../utils/format';
 import { newBuilding } from '../config/warehouse';
 
@@ -130,6 +131,7 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
     staff: {},
     staffing: emptyStaffing(),
     contracts: emptyContracts(),
+    office: emptyOfficeLedger(),
   };
 }
 

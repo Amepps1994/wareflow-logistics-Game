@@ -18,6 +18,8 @@ import { BUILDING, DOCK_XS, INTERIOR, LANES, type SiteLayout } from './siteLayou
 export const WALK = {
   /** Where staff park and walk from (in front of the cars by the office). */
   car: { x: 36.5, z: 27.4 },
+  /** The office block's door, on its south face by the car park: office staff go in here and work at their desks. */
+  officeDoor: { x: 36.5, z: 22.7 },
   /** Personnel door in the east wall: outside and inside. */
   doorOut: { x: BUILDING.x1 + 0.9, z: -16.6 },
   doorIn: { x: BUILDING.x1 - 1.0, z: -16.6 },
@@ -101,6 +103,8 @@ export function walkGraph(L: SiteLayout): WalkGraph {
   link('car', 'o1');
   link('o1', 'o2');
   link('o2', 'doorOut');
+  add('officeDoor', WALK.officeDoor, false);
+  link('car', 'officeDoor');
   const gy = LANES.gateZ - 4.4;
   add('g1', { x: WALK.car.x, z: gy }, false);
   add('g2', { x: WALK.gateSlots[0]!.x, z: gy }, false);

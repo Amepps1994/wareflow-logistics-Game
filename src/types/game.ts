@@ -703,7 +703,9 @@ export type UpgradeId =
   | 'forkliftSpeed'
   | 'forkliftBattery'
   | 'yardTractor'
-  | 'trainingCentre';
+  | 'trainingCentre'
+  /** The site office: desks for the office roles (config/office.ts). */
+  | 'siteOffice';
 
 /**
  * What a day's target asks for (config/daily.ts): enough shipments with most on time, a punctual day (nearly all on
@@ -868,6 +870,24 @@ export interface GameState {
   staffing: Staffing;
   /** Client contracts (where the work comes from) and open offers. */
   contracts: ContractBook;
+  /** What the site office did for the business today (config/office.ts); missing in a save from before the office. */
+  office: OfficeLedger;
+}
+
+// ---------------------------------------------------------------------------
+// The site office
+// ---------------------------------------------------------------------------
+
+/**
+ * What the office staff did today, for the Performance tab: penalties, claims and detention the accountant
+ * disputed, running costs they cut, and stock records the IT technician put right from the system.
+ */
+export interface OfficeLedger {
+  disputedToday: number;
+  costSavedToday: number;
+  recordsFixedToday: number;
+  /** Sim time of the next records check by IT. */
+  nextReconcileAt: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1009,8 +1029,16 @@ export type SoundId =
 // Staff & shifts
 // ---------------------------------------------------------------------------
 
-/** Forklift operator (orange vest), dock checker (lime) or gate clerk (blue). */
-export type StaffRole = 'operator' | 'checker' | 'clerk';
+/** The floor: forklift operator (orange vest), dock checker (lime) or gate clerk (blue). They work the three shifts. */
+export type FloorRole = 'operator' | 'checker' | 'clerk';
+
+/**
+ * The site office (config/office.ts): the operations manager, accountants, IT technicians and account managers.
+ * They work the day shift at a desk in the office building and each does something for the whole business.
+ */
+export type OfficeRole = 'manager' | 'accountant' | 'it' | 'sales';
+
+export type StaffRole = FloorRole | OfficeRole;
 
 /** Day 06–14, evening 14–22, night 22–06. */
 export type ShiftId = 'day' | 'evening' | 'night';
@@ -1025,7 +1053,9 @@ export type StaffTraitId =
   | 'nightOwl'
   | 'quickLearner'
   | 'briskWalker'
-  | 'veteran';
+  | 'veteran'
+  /** Office staff: their work goes further. */
+  | 'organiser';
 
 export type StaffStatus =
   | 'offsite' // at home, off the clock
@@ -1044,7 +1074,9 @@ export type StaffPost =
   | { kind: 'forklift'; id: string }
   | { kind: 'dock'; id: string }
   | { kind: 'gate'; slot: number }
-  | { kind: 'break'; slot: number };
+  | { kind: 'break'; slot: number }
+  /** A desk in the site office (office roles). */
+  | { kind: 'office'; slot: number };
 
 export interface StaffMember {
   id: string;
@@ -1092,12 +1124,14 @@ export interface StaffMember {
 export interface StaffRoster {
   /** Crew every forklift on every shift (operator counts follow the fleet). */
   autoCrew: boolean;
-  /** People per shift and role (operator counts apply while autoCrew is off). */
-  counts: Record<ShiftId, Record<StaffRole, number>>;
+  /** People per shift and floor role (operator counts apply while autoCrew is off). */
+  counts: Record<ShiftId, Record<FloorRole, number>>;
 }
 
 export interface Staffing {
   roster: StaffRoster;
+  /** Desks filled in the site office, per office role (they work the day shift); missing in a save from before the office. */
+  office: Record<OfficeRole, number>;
   /** Last staff number handed out (ST-001…). */
   seq: number;
   wagesToday: number;

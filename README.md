@@ -314,8 +314,10 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   are built into the warehouse, more forklifts join the fleet, sorting speeds
   every pallet move, the yard upgrade speeds trucks, chargers charge faster, the
   operations software makes the autopilot smarter, the cold room stores frozen
-  goods, the yard tractor helps trucks onto the docks, and the training centre
-  makes your staff learn faster (see Skills and traits).
+  goods, the yard tractor helps trucks onto the docks, the training centre
+  makes your staff learn faster (see Skills and traits), and the **Site**
+  section rents the office block by the car park for the office roles (see
+  The site office).
 - **Events** (rush orders, breakdowns, dock faults, traffic, stock mismatches,
   early arrivals, surges, damaged pallets) ask for a decision; if you ignore
   one, its default happens when the timer runs out (a decision at a site you
@@ -523,6 +525,35 @@ so your experts stay. Traits are picked like names, from the site and the staff
 number, so a site always has the same people and hiring never changes how the
 rest of the game plays out.
 
+#### The site office
+
+Real parcel and warehouse operators (a Royal Mail mail centre, a DHL hub, an
+Amazon fulfilment centre) run the floor from a site office: shift and
+operations managers, finance, IT for the warehouse system and scanners, and
+the people who look after the clients. In WareFlow the office block beside
+the staff car park stands empty, with a To let board, until you rent it from
+**Upgrades → Site → Site office**, a floor at a time: a corner of the ground
+floor with 2 desks at any size ($8,000), the whole ground floor with 4 desks
+once the site is a warehouse ($14,000), and both floors with 7 desks at a
+distribution centre ($22,000). **Staff → Site office** then fills the desks,
+within what each role takes:
+
+| Role | Most | What they do for the business |
+| --- | --- | --- |
+| Operations manager | 1 | The yard autopilot sends trucks to a free dock in 40% of the time, and the floor staff learn 25% faster under supervision |
+| Accountant | 2 | Disputes 22% of every late penalty, damage claim and detention invoice (up to 45% with two experts) and negotiates the facility, equipment and energy costs down 8% (up to 18%) |
+| IT technician | 2 | Inventory mismatches 45% rarer, the forklifts' scan and paperwork steps 25% quicker, and one stock record put right from the system every 10 minutes, with no recount |
+| Account manager | 2 | Contract offers come 25% sooner, and an unhappy client allows 2 more shipments after its warning before it leaves |
+
+Office staff work the day shift from the office block (they walk from the car
+park to its door and are paid $30–$34 an hour while on site, rookie rates),
+and their effect holds all day while they are on the roster. It grows with
+their skill level and their trait: an expert counts for 14% more than a
+rookie, and an **Organiser** (an office trait) a fifth more again. The
+Performance tab's **Site office** section shows what they did today: the
+penalties disputed, the running costs saved and the records fixed. Someone
+let go from the office stays on the books for a day like anyone else.
+
 ### Yard tractor
 
 The **Yard tractor** upgrade (level 2) adds YT-1, a terminal tractor parked in
@@ -690,13 +721,13 @@ src/
   types/game.ts            Strongly typed, JSON-serialisable GameState and entities
   data/                    Products, carriers, people, destinations
   game/
-    config/                Balance, vehicle specs, levels, upgrades, sites, staff, career goals
+    config/                Balance, vehicle specs, levels, upgrades, sites, staff, the site office, career goals
     layout/                Site plan, dock/rack/slot geometry (with handling cost), truck routes
     pathfinding/           Forklift lane graph + A*
     entities/              Factories and id helpers
     simulation/            Simulation loop, site Network, commands (all player actions), helpers
     systems/               Contract, Schedule, Event, Truck, Yard, Dock, Delay, Slotting, Task,
-                           Forklift, Staff, Inventory, Shipment, Economy, Metrics, Progression
+                           Forklift, Staff, Office, Inventory, Shipment, Economy, Metrics, Progression
     save/                  Versioned localStorage saves in three slots, with migrations, export and import
     desktop.ts             Bridge to the Windows app (fullscreen, interface size, quit, updates)
     version.ts             The build's version (from package.json, via Vite)
@@ -823,8 +854,9 @@ out. In dev builds the console also exposes
 Saves are `{ version, savedAt, state, others, settings, selectedSite }` under
 `wareflow.save` (slot 1, where a save from before slots stays) and
 `wareflow.save.2` / `.3`: `state` is the site on screen and `others` every other open
-site (version 7: each member of staff's trait and experience; version 6 added
-client contracts and offers, and the time each shipment lost to each cause).
+site (version 8: the site office, its desks and the day's office figures;
+version 7 added each member of staff's trait and experience; version 6 client
+contracts and offers, and the time each shipment lost to each cause).
 Older versions are migrated step by step and missing fields are filled from a
 fresh state (a save from before contracts gets its site's opening clients, one
 from before staffing gets the current shift's crew put on duty, and one from

@@ -3,18 +3,18 @@ import { useSim, deepEqual } from '../../../hooks/useSim';
 import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { staffView, type StaffRow, type TrainRow, type TrainingCrew } from '../../../game/ui-model/staff';
-import { ROLE_LABEL, ROLE_SHORT, SKILL, STAFF, VEST_COLOR } from '../../../game/config/staff';
-import type { ShiftId, StaffRole } from '../../../types/game';
+import type { OfficeView } from '../../../game/ui-model/office';
+import { FLOOR_ROLES, ROLE_LABEL, ROLE_SHORT, SKILL, STAFF, VEST_COLOR } from '../../../game/config/staff';
+import type { ShiftId } from '../../../types/game';
 import { fmtMoney } from '../../../utils/format';
 import { Button, Chip, IconTile, Progress, Section, Segmented, Toggle, cx } from '../../ui/primitives';
-import { IconGraduationCap, IconMinus, IconMoon, IconPlus, IconSun, IconSunset } from '../../ui/icons';
+import { IconBuilding2, IconGraduationCap, IconMinus, IconMoon, IconPlus, IconSun, IconSunset } from '../../ui/icons';
 import { audio } from '../../../game/audio/audioService';
 import { selectAndFocus } from '../actions';
 import { Note, panelStyles as ps } from './common';
 import st from './StaffPanel.module.css';
 
 const SHIFT_ICON = { day: IconSun, evening: IconSunset, night: IconMoon } as const;
-const ROLES: StaffRole[] = ['operator', 'checker', 'clerk'];
 
 /** Staff tab: who is on duty and what they are doing, the shift roster and wages. */
 export function StaffPanel() {
@@ -72,7 +72,7 @@ export function StaffPanel() {
         <div className={st.grid} role="table" aria-label="People per shift and role">
           <div className={cx(st.gridRow, st.gridHead)} role="row">
             <span role="columnheader">Shift</span>
-            {ROLES.map((r) => (
+            {FLOOR_ROLES.map((r) => (
               <span key={r} role="columnheader" className={st.roleHead} style={{ boxShadow: `inset 0 -3px 0 ${VEST_COLOR[r]}` }}>
                 {ROLE_SHORT[r]}
               </span>
@@ -90,14 +90,14 @@ export function StaffPanel() {
                   {row.premium > 1 ? ` · +${Math.round((row.premium - 1) * 100)}%` : ''}
                 </small>
               </span>
-              {ROLES.map((role) => (
+              {FLOOR_ROLES.map((role) => (
                 <Stepper
                   key={role}
-                  shift={row.shift}
-                  role={role}
+                  label={`${ROLE_SHORT[role]} on the ${row.shift} shift`}
                   value={row.counts[role]}
                   max={v.max[role]}
-                  locked={role === 'operator' && v.autoCrew}
+                  locked={role === 'operator' && v.autoCrew ? 'One per forklift (Crew every forklift is on)' : null}
+                  onSet={(n) => runCommand('setStaffCount', row.shift, role, n)}
                 />
               ))}
               <span role="cell" className={st.num}>
@@ -112,8 +112,53 @@ export function StaffPanel() {
         </p>
       </Section>
 
+      <OfficeSection v={v.office} />
+
       <TrainingSection key={v.shift} crews={v.training} current={v.shift} cash={v.cash} centre={v.trainingCentre} />
     </div>
+  );
+}
+
+/**
+ * The site office: who fills its desks and what each role does for the business right now. Nobody until the
+ * office is rented (Upgrades → Site); the desks cap the roles together, each role has its own ceiling.
+ */
+function OfficeSection({ v }: { v: OfficeView }) {
+  const openUpgrades = () => useUiStore.getState().openTab('upgrades');
+  return (
+    <Section title="Site office" aside={v.level ? `${v.used} of ${v.desks} desks` : 'not rented'}>
+      {v.level === 0 ? (
+        <div className={st.officeEmpty}>
+          <IconBuilding2 size={18} />
+          <p className={ps.hint}>
+            The office block by the car park stands empty. Rent it from{' '}
+            <button type="button" className={ps.link} onClick={openUpgrades}>
+              Upgrades → Site
+            </button>
+            : its desks take an operations manager, accountants, IT technicians and account managers, each with an effect on the whole business.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className={st.officeList}>
+            {v.rows.map((r) => (
+              <div key={r.role} className={st.officeRow}>
+                <div className={st.officeHead}>
+                  <b>{r.count === 1 ? r.label : r.plural}</b>
+                  <Stepper label={`${r.plural} in the office`} value={r.count} max={r.max} locked={null} onSet={(n) => runCommand('setOfficeCount', r.role, n)} />
+                </div>
+                <span className={st.officeText}>{r.text}</span>
+              </div>
+            ))}
+          </div>
+          <p className={ps.hint}>
+            Office staff work the day shift from the office block by the car park and are paid by the hour on site ($
+            {STAFF.wagePerHour.manager} to ${STAFF.wagePerHour.accountant} for a rookie); their effect holds all day while they are on the roster, and grows with
+            their skill level.{v.used >= v.desks && v.next ? ` Every desk is taken: ${v.next.name} (${fmtMoney(v.next.cost)}, Upgrades) adds more.` : ''}
+          </p>
+        </>
+      )}
+    </Section>
   );
 }
 
@@ -232,23 +277,22 @@ function TrainRowView({ r, cash }: { r: TrainRow; cash: number }) {
   );
 }
 
-function Stepper({ shift, role, value, max, locked }: { shift: ShiftId; role: StaffRole; value: number; max: number; locked: boolean }) {
-  const set = (n: number) => runCommand('setStaffCount', shift, role, n);
-  const label = `${ROLE_SHORT[role]} on the ${shift} shift`;
+/** A count with − and + buttons; `locked` (a reason) shows the count alone. */
+function Stepper({ label, value, max, locked, onSet }: { label: string; value: number; max: number; locked: string | null; onSet: (n: number) => void }) {
   if (locked) {
     return (
-      <span role="cell" className={cx(st.stepper, st.locked)} title="One per forklift (Crew every forklift is on)">
+      <span role="cell" className={cx(st.stepper, st.locked)} title={locked}>
         <b>{value}</b>
       </span>
     );
   }
   return (
     <span role="cell" className={st.stepper}>
-      <button type="button" aria-label={`Fewer ${label}`} disabled={value <= 0} onClick={() => set(value - 1)}>
+      <button type="button" aria-label={`Fewer ${label}`} disabled={value <= 0} onClick={() => onSet(value - 1)}>
         <IconMinus size={12} />
       </button>
       <b aria-label={label}>{value}</b>
-      <button type="button" aria-label={`More ${label}`} disabled={value >= max} onClick={() => set(value + 1)}>
+      <button type="button" aria-label={`More ${label}`} disabled={value >= max} onClick={() => onSet(value + 1)}>
         <IconPlus size={12} />
       </button>
     </span>

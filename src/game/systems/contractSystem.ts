@@ -12,6 +12,7 @@ import { CLIENTS, clientDef, type ClientDef } from '../../data/clients';
 import { SUPPLIERS } from '../../data/carriers';
 import { product } from '../../data/products';
 import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, UNIT_STARTERS, WORKLOAD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
+import { officeEffects } from './officeEffects';
 import { fitToSite, siteTier, siteTrucks } from '../config/warehouse';
 import { COLLECTION, DAY_SIM_SECONDS } from '../config/balance';
 import { effectiveFixtures, siteDef, type SiteId } from '../config/sites';
@@ -222,9 +223,14 @@ export function contractSkus(s: GameState): string[] {
 // Offers
 // ---------------------------------------------------------------------------
 
-/** Reputation shortens the wait between offers (0.7× at 100, 1.6× near 0). */
-function offerPace(s: GameState): number {
-  return clamp(1.45 - s.reputation / 125, 0.7, 1.6);
+/** Reputation shortens the wait between offers (0.7× at 100, 1.6× near 0), and so do account managers in the office. */
+export function offerPace(s: GameState): number {
+  return clamp(1.45 - s.reputation / 125, 0.7, 1.6) * officeEffects(s).offerPace;
+}
+
+/** Shipments an unhappy client allows after its warning before it walks away: the agreed grace, and more with account managers. */
+export function graceFor(s: GameState): number {
+  return SLA.grace + officeEffects(s).grace;
 }
 
 /** A new offer for this site at the network level, or null when no client fits. */
@@ -404,7 +410,7 @@ export function recordContractOutcome(ctx: SimContext, sh: Shipment, onTime: boo
     if (c.warnedAt < 0) {
       c.warnedAt = s.time;
       c.sinceWarning = 0;
-      const then = inStarterTerm(s, c) ? 'They stay to the end of this term, but will not renew unless service improves.' : `Improve within ${SLA.grace} shipments or they walk away.`;
+      const then = inStarterTerm(s, c) ? 'They stay to the end of this term, but will not renew unless service improves.' : `Improve within ${graceFor(s)} shipments or they walk away.`;
       notify(
         ctx,
         'warning',
@@ -418,7 +424,7 @@ export function recordContractOutcome(ctx: SimContext, sh: Shipment, onTime: boo
     }
     // an opening client sees its first term out: the shipments it allows to put things right count from then
     if (inStarterTerm(s, c)) return;
-    if (++c.sinceWarning >= SLA.grace) {
+    if (++c.sinceWarning >= graceFor(s)) {
       adjustReputation(s, SLA.terminatedRep, 'clients');
       notify(ctx, 'critical', `${c.client} ended the contract`, `Service stayed below ${Math.round(c.terms.sla * 100)}% on time. Reputation ${SLA.terminatedRep}.`, null, true, 'contracts');
       endContract(ctx, c, 'terminated');

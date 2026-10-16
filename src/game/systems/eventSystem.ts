@@ -14,6 +14,7 @@ import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
 import { fmtDuration, gameMinutes, simSecondsFromGameMinutes, clockString } from '../../utils/format';
 import { bookingForSku, scheduleOutbound } from './scheduleSystem';
 import { dropLocks, holdingPosition, leaveCharger } from './taskSystem';
+import { officeEffects } from './officeEffects';
 
 const opt = (id: string, label: string, tone: EventOption['tone'], hint: string, cost?: number): EventOption => ({ id, label, tone, hint, ...(cost ? { cost } : {}) });
 
@@ -84,9 +85,11 @@ const WEIGHTS: Record<EventKind, number> = {
 function createRandomEvent(ctx: SimContext): GameEvent | null {
   const { s } = ctx;
   const kinds = (Object.keys(WEIGHTS) as EventKind[]).filter((k) => !s.scheduler.lastEventKinds.slice(-2).includes(k));
+  // IT keeps the warehouse system honest, so stock goes missing (or uncounted) less often
+  const mismatch = officeEffects(s).mismatch;
   for (let attempt = 0; attempt < 4; attempt++) {
     // grouped storage keeps each product together, so stock goes missing (or uncounted) less often
-    const kind = weightedPick(s, kinds, (k) => WEIGHTS[k] * (k === 'inventoryMismatch' && s.slotting?.strategy === 'grouped' ? 0.4 : 1));
+    const kind = weightedPick(s, kinds, (k) => WEIGHTS[k] * (k === 'inventoryMismatch' ? mismatch * (s.slotting?.strategy === 'grouped' ? 0.4 : 1) : 1));
     const ev = buildEvent(ctx, kind);
     if (ev) {
       s.events.push(ev);

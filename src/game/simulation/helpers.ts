@@ -19,6 +19,7 @@ import { FLOOR_Y, type SiteLayout, type SlotDef, truckPalletPos, dockX } from '.
 import { nextNotificationId } from '../entities/factories';
 import type { SimContext } from './context';
 import { CREDIT_LIMIT, DOCK_REPAIR, EXIT_ALLOWANCE, FORKLIFT } from '../config/balance';
+import { officeEffects } from '../systems/officeEffects';
 
 export const specOf = (t: Truck): TruckSpec => TRUCK_SPECS[t.kind];
 
@@ -275,9 +276,21 @@ export function earn(ctx: SimContext, amount: number, label: string, at?: { x: n
   ctx.fx.push({ type: 'sound', id: 'cash' });
 }
 
+/**
+ * Charge a penalty, claim or detention invoice. With accountants in the office a share of it is disputed and never
+ * paid (officeEffects.dispute); the Performance tab's Office section shows what they saved today.
+ */
 export function penalize(ctx: SimContext, amount: number, label: string, at?: { x: number; z: number }): void {
   if (amount <= 0) return;
-  const e = ctx.s.economy;
+  const s = ctx.s;
+  const share = officeEffects(s).dispute;
+  if (share > 0 && s.office) {
+    const disputed = Math.round(amount * share);
+    s.office.disputedToday += disputed;
+    amount -= disputed;
+    if (amount <= 0) return;
+  }
+  const e = s.economy;
   e.cash -= amount;
   e.penaltiesToday += amount;
   e.penaltiesTotal += amount;

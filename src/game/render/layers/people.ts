@@ -132,7 +132,8 @@ export class PeopleLayer {
     const people = Object.values(s.staff ?? {});
     const shown: { m: StaffMember; x: number; y: number; z: number; h: number; seated: boolean }[] = [];
     for (const m of people) {
-      if (m.status === 'offsite') continue;
+      // at home, or at a desk inside the office block
+      if (m.status === 'offsite' || (m.post?.kind === 'office' && m.status === 'working')) continue;
       const aboard = m.post?.kind === 'forklift' && (m.status === 'working' || m.status === 'handover') && s.forklifts[m.post.id]?.driverId === m.id;
       if (aboard) {
         const f = s.forklifts[(m.post as { id: string }).id]!;

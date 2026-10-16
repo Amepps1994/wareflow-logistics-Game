@@ -4,7 +4,7 @@ import { useSim, deepEqual } from '../../../hooks/useSim';
 import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { UPGRADES, upgradeCost, type UpgradeDef } from '../../../game/config/upgrades';
-import { effectiveFixtures, needsBiggerSize, upgradeEffectText, upgradeLimit } from '../../../game/config/sites';
+import { effectiveFixtures, needsBiggerSize, sizeForNextLevel, upgradeEffectText, upgradeLimit } from '../../../game/config/sites';
 import { SIZES, growBlocker, nextSize, sizeNames, siteSize, type SizedSite } from '../../../game/config/warehouse';
 import { cashBlocker, levelBlocker } from '../../../game/ui-model/blockers';
 import { fmtMoney } from '../../../utils/format';
@@ -27,6 +27,7 @@ import {
   IconGraduationCap,
   IconCircleCheck,
   IconArrowUp,
+  IconBuilding2,
   type IconComponent,
 } from '../../ui/icons';
 import { audio } from '../../../game/audio/audioService';
@@ -45,6 +46,7 @@ const ICONS: Record<UpgradeId, IconComponent> = {
   forkliftBattery: IconBatteryFull,
   yardTractor: IconTruck,
   trainingCentre: IconGraduationCap,
+  siteOffice: IconBuilding2,
 };
 
 /** Upgrade shop: the warehouse's size first, then the upgrades. Every purchase changes simulation variables or the site layout. */
@@ -55,6 +57,7 @@ export function UpgradesPanel() {
   const site: SizedSite = { siteId: st.siteId, upgrades: owned, building: st.building ? { size: size as 1 | 2 | 3, expansions: expansions ?? 0 } : null };
   const groups: { title: string; items: UpgradeDef[] }[] = [
     { title: 'Warehouse', items: UPGRADES.filter((u) => u.category === 'warehouse') },
+    { title: 'Site', items: UPGRADES.filter((u) => u.category === 'site') },
     { title: 'Fleet', items: UPGRADES.filter((u) => u.category === 'fleet') },
     { title: 'Staff', items: UPGRADES.filter((u) => u.category === 'staff') },
   ];
@@ -80,8 +83,9 @@ export function UpgradesPanel() {
 function UpgradeCard({ def, level, cash, netLevel, site }: { def: UpgradeDef; level: number; cash: number; netLevel: number; site: SizedSite }) {
   // the building caps what it can take: a small unit has room for no more docks, Eastport's cold room is already there
   const limit = upgradeLimit(def, site);
-  // full at this size, but a bigger building would have room
+  // full at this size, but a bigger building would have room (a staged upgrade names the size its next stage needs)
   const needsSize = needsBiggerSize(def, site);
+  const sizeNeeded = needsSize ? sizeForNextLevel(def, site) : null;
   const builtIn = limit === 0 && !needsSize;
   const maxed = level >= limit;
   const locked = netLevel < def.requiresLevel;
@@ -115,7 +119,12 @@ function UpgradeCard({ def, level, cash, netLevel, site }: { def: UpgradeDef; le
       <div className={s.upgradeBottom}>
         {needsSize ? (
           <span className={s.lockNote}>
-            <IconLock size={13} /> {level > 0 ? 'Full for now: grow the warehouse for more room' : 'No room yet: grow the warehouse first'}
+            <IconLock size={13} />{' '}
+            {sizeNeeded
+              ? `${def.levelNames?.[level] ?? 'The next stage'} needs a ${sizeNeeded.name.toLowerCase()}: grow the building first`
+              : level > 0
+                ? 'Full for now: grow the warehouse for more room'
+                : 'No room yet: grow the warehouse first'}
           </span>
         ) : builtIn ? (
           <span className={s.upgradeEffect}>
