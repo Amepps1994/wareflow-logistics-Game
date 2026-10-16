@@ -21,7 +21,7 @@
 import type { GameState, Progress, SimEffect } from '../../types/game';
 import { CREDIT_LIMIT, DAY_SIM_SECONDS, MAX_FRAME_DT, MAX_TICKS_PER_FRAME, TICK } from '../config/balance';
 import { GOALS, GROWTH_GOALS, goalFacts, goalStatus, goalsMet } from '../config/goals';
-import { DAILY, dailyMet, dailyProgress, makeDailyTarget, readDaily } from '../config/daily';
+import { DAILY, DAILY_KIND_NAME, dailyMet, dailyProgress, kindOf, makeDailyTarget, readDaily } from '../config/daily';
 import { LEVELS } from '../config/levels';
 import { addLedger, creditLeft, notify } from './helpers';
 import { makeContext } from './context';
@@ -258,27 +258,34 @@ export class Network {
     const met = dailyMet(d, p);
     const ctx = makeContext(lead, this.active.effects, TICK);
     const onTime = p.shipments ? Math.round(((p.shipments - p.late) / p.shipments) * 100) : 0;
+    const profit = kindOf(d) === 'profit';
     let streak = 0;
+    // whole days are left of a day that has just begun (a target from a game left for days is not caught up)
+    const next = (s: number) => makeDailyTarget(this.states, lead.day, hoursLeft, s, Math.max(d.best, s));
     if (met) {
       streak = d.streak + 1;
       lead.economy.cash += d.reward;
       addLedger(ctx, 'revenue', d.reward, `Day ${d.day} target`);
       this.progress.xp += DAILY.xp;
+      const how = profit ? `${fmtMoney(p.net, { sign: true })} net against ${fmtMoney(d.net ?? 0)}` : `${p.shipments} of ${d.shipments} shipments, ${onTime}% on time`;
       notify(
         ctx,
         'success',
         `Day ${d.day} target met`,
-        `${p.shipments} of ${d.shipments} shipments, ${onTime}% on time: ${fmtMoney(d.reward, { sign: true })} and +${DAILY.xp} XP.${streak > 1 ? ` ${streak} days in a row.` : ''}`,
+        `${how}: ${fmtMoney(d.reward, { sign: true })} and +${DAILY.xp} XP.${streak > 1 ? ` ${streak} days in a row.` : ''} Today: ${DAILY_KIND_NAME[kindOf(next(streak))].toLowerCase()}.`,
         null,
         true,
       );
       ctx.fx.push({ type: 'sound', id: 'cash' });
     } else {
-      const why = p.shipments < d.shipments ? `${p.shipments} of ${d.shipments} shipments` : `${onTime}% on time, ${Math.round(d.onTime * 100)}% needed`;
-      notify(ctx, 'info', `Day ${d.day} target missed`, `${why}.${d.streak > 0 ? ` The ${d.streak}-day streak starts again.` : ''} A new target is set for today.`, null, false);
+      const why = profit
+        ? `${fmtMoney(p.net, { sign: true })} net of the ${fmtMoney(d.net ?? 0)} needed`
+        : p.shipments < d.shipments
+          ? `${p.shipments} of ${d.shipments} shipments`
+          : `${onTime}% on time, ${Math.round(d.onTime * 100)}% needed`;
+      notify(ctx, 'info', `Day ${d.day} target missed`, `${why}.${d.streak > 0 ? ` The ${d.streak}-day streak starts again.` : ''} Today: ${DAILY_KIND_NAME[kindOf(next(0))].toLowerCase()}.`, null, false);
     }
-    // whole days are left of a day that has just begun (a target from a game left for days is not caught up)
-    this.progress.daily = makeDailyTarget(this.states, lead.day, hoursLeft, streak, Math.max(d.best, streak));
+    this.progress.daily = next(streak);
     // into the company total now, so switching site before the next tick cannot drop the reward
     this.settle();
   }

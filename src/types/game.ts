@@ -705,13 +705,24 @@ export type UpgradeId =
   | 'yardTractor'
   | 'trainingCentre';
 
-/** The day's target (config/daily.ts): shipments to complete by midnight, enough of them on time, for a reward. */
+/**
+ * What a day's target asks for (config/daily.ts): enough shipments with most on time, a punctual day (nearly all on
+ * time over fewer shipments), or a net result for the day.
+ */
+export type DailyKind = 'shipments' | 'punctual' | 'profit';
+
+/** The day's target (config/daily.ts): shipments to complete by midnight, enough of them on time, or a net result, for a reward. */
 export interface DailyTarget {
   /** The day it is for. */
   day: number;
+  /** What it asks for; missing on a target from before kinds, which asks for shipments. */
+  kind?: DailyKind;
+  /** Shipments to complete (none for a profit target). */
   shipments: number;
-  /** On-time share needed (0..1). */
+  /** On-time share needed (0..1; none for a profit target). */
   onTime: number;
+  /** A profit target's net result for the day (revenue less costs and penalties), in dollars. */
+  net?: number;
   reward: number;
   /** Days met in a row before this one, and the best run so far. */
   streak: number;

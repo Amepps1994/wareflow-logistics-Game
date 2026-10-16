@@ -343,12 +343,18 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   distribution centre), a bigger building costs more to run, and docks or
   racks bought before growing carry over. A career saved before warehouse
   sizes keeps its building as it was and takes every truck.
-- **Daily target**: each day asks for a number of shipments across the
-  company by midnight, 90% of them on time, set from the clients you have
-  (the first day's from the hours left). The card in the left column shows
-  how far you are; a target met pays a reward and 50 XP at midnight, and days
-  met in a row build a streak that raises the reward by a quarter a day, up to
-  double. A missed day starts the streak again.
+- **Daily target**: each day sets a different challenge across the company,
+  in turn: a **shipments day** (nine in ten of the shipments your clients book
+  in a day, 90% of them on time), a **punctual day** (fewer shipments, but 97%
+  on time) and a **profit day** (a net result for the day, revenue less wages,
+  costs and penalties, of 45% of what your clients pay in a day, so repairs,
+  penalties and idle crews can sink it). Each is set from the clients you have
+  (the first day's from the hours left) and the midnight notice says what the
+  new day asks for. The card in the left column shows how far you are; a
+  target met pays a reward and 50 XP at midnight (a punctual or profit day a
+  quarter more), and days met in a row build a streak that raises the reward
+  by a quarter a day, up to double. A missed day starts the streak again. A
+  target saved before the kinds stays a shipments day.
 
 ### Goals
 

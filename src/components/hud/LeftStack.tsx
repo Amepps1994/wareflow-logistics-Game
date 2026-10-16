@@ -12,7 +12,7 @@ import { dayReport, lastRecordedDay } from '../../game/ui-model/dayReport';
 import { fmtMoney } from '../../utils/format';
 import { Button, Progress, cx } from '../ui/primitives';
 import { IconGraduationCap, IconCircleAlert, IconTriangleAlert, IconInfo, IconX, IconCrosshair, IconCalendarClock, IconChartColumn, IconFlame } from '../ui/icons';
-import { dailyMet, dailyProgress, streakMultiplier } from '../../game/config/daily';
+import { DAILY_KIND_NAME, dailyMet, dailyProgress, kindOf, streakMultiplier } from '../../game/config/daily';
 import { pointOf, selectAndFocus } from './actions';
 import { GoalsCard } from './Goals';
 import { MilestoneCard } from './Milestones';
@@ -310,7 +310,10 @@ function TutorialCard() {
 // Today's target
 // ---------------------------------------------------------------------------
 
-/** The day's target: shipments so far against it, the on-time share, the reward at midnight and the streak. */
+/**
+ * The day's target, a different challenge each day: shipments so far against it and the on-time share (a shipments or
+ * punctual day), or the net result so far (a profit day); the reward at midnight and the streak.
+ */
 function DailyTargetCard() {
   const tutorial = useSim((st) => st.tutorial.active);
   const v = useNetwork((n) => {
@@ -319,10 +322,13 @@ function DailyTargetCard() {
     const p = dailyProgress(n.states, d.day);
     return {
       day: d.day,
+      kind: kindOf(d),
       target: d.shipments,
       done: p.shipments,
       onTime: p.shipments ? (p.shipments - p.late) / p.shipments : 1,
       need: d.onTime,
+      net: p.net,
+      netTarget: d.net ?? 0,
       reward: d.reward,
       streak: d.streak,
       met: dailyMet(d, p),
@@ -331,31 +337,51 @@ function DailyTargetCard() {
   }, deepEqual);
   if (tutorial || !v) return null;
   const onTimeOk = v.onTime >= v.need - 1e-9;
+  const reward = <span className={s.dailyReward}>{v.met ? `${fmtMoney(v.reward)} at midnight` : fmtMoney(v.reward)}</span>;
   return (
-    <section className={cx(s.card, s.daily, v.met && s.dailyMet)} data-hud="goals" aria-label={`Day ${v.day} target`}>
+    <section className={cx(s.card, s.daily, v.met && s.dailyMet)} data-hud="goals" aria-label={`Day ${v.day} target: ${DAILY_KIND_NAME[v.kind]}`}>
       <header className={s.cardHead}>
         <span className={cx(s.badge, s.dailyBadge)}>
           <IconCalendarClock size={15} />
         </span>
-        <span className={s.eyebrow}>Day {v.day} target</span>
+        <span className={s.eyebrow}>
+          Day {v.day} target · {DAILY_KIND_NAME[v.kind]}
+        </span>
         {v.streak > 0 ? (
           <span className={s.streak} title={`${v.streak} days in a row: the reward is ${v.bonus}% higher`}>
             <IconFlame size={13} /> {v.streak}
           </span>
         ) : null}
       </header>
-      <div className={s.dailyRow}>
-        <span>
-          Shipments <b>{v.done}</b> / {v.target}
-        </span>
-        <Progress value={Math.min(1, v.done / Math.max(1, v.target))} tone={v.done >= v.target ? 'good' : 'info'} size="sm" label="Shipments towards the day's target" />
-      </div>
-      <div className={s.dailyFoot}>
-        <span className={cx(onTimeOk ? s.pos : s.neg)}>
-          {Math.round(v.onTime * 100)}% on time <span className={s.dailyNeed}>(need {Math.round(v.need * 100)}%)</span>
-        </span>
-        <span className={s.dailyReward}>{v.met ? `${fmtMoney(v.reward)} at midnight` : fmtMoney(v.reward)}</span>
-      </div>
+      {v.kind === 'profit' ? (
+        <>
+          <div className={s.dailyRow}>
+            <span>
+              Net today <b>{fmtMoney(v.net)}</b> / {fmtMoney(v.netTarget)}
+            </span>
+            <Progress value={Math.max(0, Math.min(1, v.net / Math.max(1, v.netTarget)))} tone={v.net >= v.netTarget ? 'good' : 'info'} size="sm" label="Net result towards the day's target" />
+          </div>
+          <div className={s.dailyFoot}>
+            <span className={s.dailyNeed}>Revenue less wages, costs and penalties</span>
+            {reward}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className={s.dailyRow}>
+            <span>
+              Shipments <b>{v.done}</b> / {v.target}
+            </span>
+            <Progress value={Math.min(1, v.done / Math.max(1, v.target))} tone={v.done >= v.target ? 'good' : 'info'} size="sm" label="Shipments towards the day's target" />
+          </div>
+          <div className={s.dailyFoot}>
+            <span className={cx(onTimeOk ? s.pos : s.neg)}>
+              {Math.round(v.onTime * 100)}% on time <span className={s.dailyNeed}>(need {Math.round(v.need * 100)}%)</span>
+            </span>
+            {reward}
+          </div>
+        </>
+      )}
     </section>
   );
 }
