@@ -1,33 +1,17 @@
 .stack {
   position: absolute;
-  top: calc(var(--topbar-h) + var(--kpi-space));
+  top: calc(var(--topbar-h) + 14px);
   left: var(--gutter);
   z-index: 30;
   display: flex;
   flex-direction: column;
   gap: 10px;
   width: calc(330px * var(--ui-scale));
-  max-height: calc(100vh - var(--topbar-h) - var(--kpi-space) - var(--track-h) - var(--gutter) - 24px);
+  max-height: calc(100vh - var(--topbar-h) - 14px - var(--gutter));
   overflow-y: auto;
   pointer-events: none;
   scrollbar-width: thin;
   scrollbar-color: var(--ink-200) transparent;
-}
-
-/* short windows (under 640 CSS px at Standard; data-short is set by useDocumentSettings): the
-   stack may run down to the bottom gutter, over the tracking panel (z 20), rather than hide a
-   decision's buttons behind it */
-:global(:root[data-short]) .stack {
-  max-height: calc(100vh - var(--topbar-h) - var(--kpi-space) - var(--gutter));
-  z-index: 30;
-}
-
-/* without the Overview page the KPI strip is gone, so the stack moves up under the top bar. The
-   second selector outranks the short-window rule, so the taller budget wins when both apply. */
-:global(:root [data-hud-root]:not([data-page='overview'])) .stack,
-:global(:root[data-short] [data-hud-root]:not([data-page='overview'])) .stack {
-  top: calc(var(--topbar-h) + 14px);
-  max-height: calc(100vh - var(--topbar-h) - 14px - var(--gutter));
 }
 
 .card {
@@ -260,19 +244,12 @@
   width: calc(300px * var(--ui-scale));
 }
 
-@media (max-width: 1023px) {
-  .stack {
-    top: calc(var(--topbar-h) + 176px * var(--ui-scale));
-    max-height: calc(100vh - var(--topbar-h) - 176px * var(--ui-scale) - var(--track-h) - var(--gutter) - 24px);
-  }
-}
-
+/* phones: full width, short of the collapsed operations panel's icon column on the right, and above the camera strip */
 @media (max-width: 760px) {
   .stack {
-    top: calc(var(--topbar-h) + 162px * var(--ui-scale));
     right: calc(var(--gutter) + 58px);
     width: auto;
-    max-height: calc(100% - var(--topbar-h) - 162px * var(--ui-scale) - 200px);
+    max-height: calc(100% - var(--topbar-h) - 14px - 200px);
   }
 }
 
@@ -440,65 +417,3 @@
   }
 }
 
-/* ---------- today's target ---------- */
-.daily {
-  border-left: 4px solid var(--amber-500);
-}
-
-.dailyMet {
-  border-left-color: var(--green-500);
-}
-
-.dailyBadge {
-  background: var(--amber-100);
-  color: var(--amber-700);
-}
-
-.dailyMet .dailyBadge {
-  background: var(--green-100);
-  color: var(--green-700);
-}
-
-.streak {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin-left: auto;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--amber-100);
-  font: 700 var(--fs-caption)/1.4 var(--font);
-  color: var(--amber-700);
-}
-
-.dailyRow {
-  display: grid;
-  gap: 4px;
-  margin-top: 8px;
-  font-size: var(--fs-meta);
-  color: var(--ink-600);
-}
-
-.dailyRow b {
-  color: var(--ink-900);
-  font-variant-numeric: tabular-nums;
-}
-
-.dailyFoot {
-  display: flex;
-  margin-top: 7px;
-  justify-content: space-between;
-  gap: 8px;
-  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
-}
-
-.dailyNeed {
-  font-weight: 500;
-  color: var(--ink-400);
-}
-
-.dailyReward {
-  font-weight: 800;
-  color: var(--ink-900);
-  font-variant-numeric: tabular-nums;
-}

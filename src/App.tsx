@@ -1,9 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { GameViewport } from './components/game/GameViewport';
 import { TopBar, useCloseOverlaysOnOutsideClick } from './components/ui/TopBar';
-import { KpiStrip } from './components/hud/KpiStrip';
 import { CameraToolbar } from './components/hud/CameraToolbar';
-import { ShipmentTracking } from './components/hud/ShipmentTracking';
 import { RightColumn } from './components/hud/RightColumn';
 import { LeftStack } from './components/hud/LeftStack';
 import { Toasts } from './components/hud/Toasts';
@@ -35,8 +33,8 @@ import s from './App.module.css';
  * Nothing but the warehouse, the top bar and tabs and the camera bar is on
  * screen until the player opens a tab's page or selects something. The HUD
  * root carries data-page (the open tab) and data-selected while something is
- * selected; App.module.css hides the panels from those attributes and the
- * layout hooks measure what is left.
+ * selected; App.module.css hides the operations panel from those attributes
+ * and the layout hooks measure what is left.
  */
 export function App() {
   const started = useGameStore((g) => g.started);
@@ -68,11 +66,9 @@ export function App() {
       {started ? (
         <div className={s.hud} data-hud-root="" data-page={page ?? undefined} data-selected={selected ? '' : undefined}>
           <TopBar />
-          <KpiStrip />
           <CameraToolbar />
           <LeftStack />
           <RightColumn />
-          <ShipmentTracking />
           <Toasts />
           <FpsMeter />
           {DEV_TOOLS && (import.meta.env.DEV || devTools) ? <DebugPanel /> : null}

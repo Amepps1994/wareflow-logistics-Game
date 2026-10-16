@@ -91,15 +91,11 @@ export interface UiStore {
   /**
    * Whether the page of a tab along the top is open (`rightTab` names it). Closed, the screen keeps only the warehouse,
    * the top bar and tabs, the camera bar, alerts and the cards that need the player now (decisions, the guided shift, a
-   * new level, the day's report); a selection still opens its details. The Overview page also brings the dashboard:
-   * the KPI cards, today's target and goals, the docks, forklifts and trucks table and shipment tracking.
+   * new level, the day's report); a selection still opens its details. The Overview page is the dashboard: the headline
+   * numbers, what needs attention, today's target, the docks, forklifts and trucks, shipment tracking and the next goals.
    */
   pageOpen: boolean;
   rightCollapsed: boolean;
-  /** Fleet table collapsed to its header. */
-  bottomCollapsed: boolean;
-  /** Shipment tracking collapsed to its header. */
-  trackCollapsed: boolean;
   insets: HudInsets;
   /** Last command feedback shown near the cursor. */
   ping: { x: number; y: number; text: string; ok: boolean; seq: number } | null;
@@ -118,7 +114,7 @@ export interface UiStore {
   togglePage: () => void;
   /** Nothing open and nothing selected, with Overview the tab V opens: a game starting or loading. */
   resetPages: () => void;
-  /** Show a shipment in the tracking panel, opening the Overview page it is on; a selection keeps its details. */
+  /** Show a shipment in shipment tracking: opens the Overview page it is on in place of any details. */
   showTracking: (id: string) => void;
   setFleetTab: (t: FleetTab) => void;
   openContextMenu: (m: ContextMenuState | null) => void;
@@ -130,8 +126,6 @@ export interface UiStore {
   setOverlay: (o: Overlay) => void;
   toggleDebug: () => void;
   setRightCollapsed: (v: boolean) => void;
-  setBottomCollapsed: (v: boolean) => void;
-  setTrackCollapsed: (v: boolean) => void;
   setInsets: (i: HudInsets) => void;
   showPing: (x: number, y: number, text: string, ok: boolean) => void;
   setTitleHint: (hint: TitleHint | null) => void;
@@ -157,9 +151,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   debugOpen: false,
   pageOpen: false,
   rightCollapsed: false,
-  bottomCollapsed: false,
-  trackCollapsed: false,
-  insets: { left: 16, right: 380, top: 72, bottom: 190 },
+  insets: { left: 16, right: 380, top: 72, bottom: 0 },
   ping: null,
   titleHint: null,
   select: (ref) => {
@@ -178,7 +170,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   closePage: () => set({ pageOpen: false }),
   togglePage: () => (get().pageOpen ? get().closePage() : get().openTab(get().rightTab)),
   resetPages: () => set({ rightTab: 'overview', pageOpen: false, selection: null, following: false, rightCollapsed: false }),
-  showTracking: (id) => set({ trackedShipment: id, trackPicked: true, trackCollapsed: false, rightTab: 'overview', pageOpen: true }),
+  showTracking: (id) => set({ trackedShipment: id, trackPicked: true, rightTab: 'overview', pageOpen: true, selection: null, following: false, rightCollapsed: false }),
   setFleetTab: (fleetTab) => set({ fleetTab }),
   openContextMenu: (contextMenu) => set({ contextMenu }),
   pushToast: (t) => {
@@ -196,8 +188,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
   setOverlay: (overlay) => set({ overlay }),
   toggleDebug: () => set((s) => ({ debugOpen: !s.debugOpen })),
   setRightCollapsed: (rightCollapsed) => set({ rightCollapsed }),
-  setBottomCollapsed: (bottomCollapsed) => set({ bottomCollapsed }),
-  setTrackCollapsed: (trackCollapsed) => set({ trackCollapsed }),
   setInsets: (insets) => {
     const cur = get().insets;
     if (cur.left === insets.left && cur.right === insets.right && cur.top === insets.top && cur.bottom === insets.bottom) return;

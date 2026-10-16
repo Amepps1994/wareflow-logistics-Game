@@ -159,6 +159,44 @@ button.tile:hover {
   margin-top: 3px;
 }
 
+/* a headline number that needs a look (the on-time share slipping, a late shipment) */
+.tileWarn {
+  border-color: var(--amber-100);
+  background: var(--amber-50, #fff9ec);
+}
+
+.tileBad {
+  border-color: var(--red-100);
+  background: var(--red-50, #fff3f1);
+}
+
+/* the change since the day started, beside a headline number */
+.deltaUp,
+.deltaDown {
+  padding: 0 5px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.deltaUp {
+  background: var(--green-100);
+  color: var(--green-700) !important;
+}
+
+.deltaDown {
+  background: var(--red-100);
+  color: var(--red-700) !important;
+}
+
+.warnText {
+  color: var(--amber-700) !important;
+}
+
+.badText {
+  color: var(--red-700);
+  font-weight: 700;
+}
+
 /* ---------- lists ---------- */
 .list {
   display: grid;

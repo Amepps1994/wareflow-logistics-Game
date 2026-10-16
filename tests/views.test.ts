@@ -454,13 +454,13 @@ test('the screen starts clean and each tab opens its own page, one at a time, un
   assert.equal(shownPage(u()), 'staff', 'opening a page clears the selection');
   u().togglePage();
   assert.equal(u().pageOpen, false);
-  // the tracking panel lives on the Overview page: asking for it there keeps the shipment's details open
+  // shipment tracking lives on the Overview page: asking for it from a shipment's details shows that page
   u().select({ kind: 'shipment', id: 'SHP-1' });
   u().showTracking('SHP-1');
-  assert.equal(u().pageOpen, true);
-  assert.equal(u().rightTab, 'overview');
+  assert.equal(shownPage(u()), 'overview');
   assert.equal(u().trackedShipment, 'SHP-1');
-  assert.deepEqual(u().selection, { kind: 'shipment', id: 'SHP-1' });
+  assert.equal(u().trackPicked, true);
+  assert.equal(u().selection, null);
   u().resetPages();
   assert.equal(u().selection, null);
   assert.equal(u().pageOpen, false);

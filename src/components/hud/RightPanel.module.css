@@ -122,7 +122,7 @@
     max-height: calc(100% - var(--topbar-h) - 26px);
   }
   .collapsed {
-    top: calc(var(--topbar-h) + 162px * var(--ui-scale));
+    top: calc(var(--topbar-h) + 10px);
     left: auto;
     z-index: 25;
   }

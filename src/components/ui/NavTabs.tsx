@@ -22,7 +22,7 @@ interface TabDef {
 }
 
 const TABS: TabDef[] = [
-  { id: 'overview', label: 'Overview', icon: IconLayoutDashboard, hint: 'The site at a glance: key numbers, what needs attention, today’s target, docks, forklifts, trucks and shipment tracking' },
+  { id: 'overview', label: 'Overview', icon: IconLayoutDashboard, hint: 'The dashboard: the site’s key numbers, what needs attention, today’s target, docks, forklifts and trucks, shipment tracking and your next goals' },
   { id: 'contracts', label: 'Contracts', icon: IconHandshake, hint: 'Your clients and new contract offers' },
   { id: 'stock', label: 'Stock', icon: IconBoxes, hint: 'What is in the racks, what is low, and where pallets are stored' },
   { id: 'staff', label: 'Staff', icon: IconUsers, hint: 'Operators, dock checkers, gate clerks and sorters on each shift, and the site office' },

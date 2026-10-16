@@ -22,15 +22,9 @@
    cards that need the player now (decisions, the guided shift, a new level,
    the day's report), toasts, the FPS meter, the context menu and the overlays.
    A tab opens its page in the operations panel (data-page on the HUD root
-   names it), and a selection opens its details there (data-selected). The
-   Overview page also brings the dashboard around the world: the KPI cards,
-   today's target and the goals card, the docks, forklifts and trucks table and
-   shipment tracking. display: none, not visibility, so useHudLayout measures
-   zero rects and the camera framing widens accordingly. */
-.hud:not([data-page='overview']) [data-hud='kpi'],
-.hud:not([data-page='overview']) [data-hud='goals'],
-.hud:not([data-page='overview']) [data-hud='fleet'],
-.hud:not([data-page='overview']) [data-hud='track'],
+   names it), and a selection opens its details there (data-selected).
+   display: none, not visibility, so useHudLayout measures a zero rect and the
+   camera framing widens accordingly. */
 .hud:not([data-page]):not([data-selected]) [data-hud='right'] {
   display: none;
 }

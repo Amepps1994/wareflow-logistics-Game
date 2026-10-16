@@ -265,10 +265,10 @@ business in the panel on the right, one at a time: **Overview**, **Contracts**,
 **Stock** (stock levels against their reorder points, expedited reorders and
 the storage strategy), **Staff**, **Upgrades**, **Performance** and **Goals**,
 with a count where something waits for you. Click the tab again, use the panel's
-close button or press `Esc` to close it. **Overview** also brings the
-dashboard around the warehouse: the four headline numbers, today's target and
-your next goals, the docks, forklifts and trucks table and shipment tracking.
-Clicking something in the yard opens its details in the same panel. On the
+close button or press `Esc` to close it. **Overview** is the dashboard: the
+site's headline numbers, what needs attention, today's target, the docks,
+forklifts and trucks (one list at a time), shipment tracking and your next
+goals. Clicking something in the yard opens its details in the same panel. On the
 right of the strip are the network level and the XP to the next one, the
 company's reputation and the building's size.
 
@@ -804,8 +804,9 @@ src/
   components/
     game/                  Mounts the world renderer
     ui/                    Top bar (site menu), settings, primitives, generated icon set
-    hud/                   KPI cards, right panel + detail panels (incl. Staff), tracking,
-                           fleet table, context menu, toasts, tutorial, events, title, debug panel
+    hud/                   Right panel + its pages and detail panels (Overview with the fleet lists,
+                           tracking, target and goals; Staff...), context menu, toasts, tutorial,
+                           events, title, debug panel
 public/audio/              Sound samples and their CREDITS.md (built from recordings, see Sound)
 desktop/                   Electron shell for the Windows app (main process, updates, preload bridge, icons)
 scripts/                   Headless acceptance, soak and career runs, test runner, audio build,

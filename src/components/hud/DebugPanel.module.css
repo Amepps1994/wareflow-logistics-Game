@@ -1,7 +1,7 @@
 .panel {
   position: absolute;
   left: calc(var(--gutter) + 346px);
-  top: calc(var(--topbar-h) + var(--kpi-space));
+  top: calc(var(--topbar-h) + 14px);
   z-index: 50;
   width: 290px;
   padding: 10px 12px 12px;

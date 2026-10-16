@@ -13,7 +13,8 @@ the desktop app does, in a fresh profile each time, in offscreen windows (nothin
 - a 1920×1080 screen at Windows scaling 125 % (the game sees 1536×864) and 150 % (1280×720);
 - Compact, Standard and Large UI size at 1280×720 and 1920×1080;
 - views: profile prompt, title screen, play after Quick start, Contracts, Performance (daily chart),
-  Upgrades, Staff, the Goals window (G), the clean warehouse view (V), Controls help (H), the tutorial coach.
+  Upgrades, Staff, Overview, the Goals window (G), the clean screen with every page closed (V), Controls help (H),
+  the tutorial coach.
 
 That is 59 screenshots. On each, a DOM audit listed text under 11.5 px, clipped text, controls under
 24×24 px or off screen, HUD panels running past the window, and every text's contrast against its

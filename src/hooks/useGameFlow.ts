@@ -61,7 +61,7 @@ export function useGameFlow(): void {
       }
       const truck = st.trucks[TUTORIAL_TRUCK];
       if (st.tutorial.step === TUTORIAL_STEP.arrival && truck) {
-        // the truck itself, its shipment (the tracking panel's card, the Trucks table's link) or one of its pallets all count as finding it
+        // the truck itself, its shipment (the Overview page's tracking card or Trucks list) or one of its pallets all count as finding it
         const sel = ui.selection;
         const found =
           !!sel &&
@@ -75,9 +75,8 @@ export function useGameFlow(): void {
       lastStep = step;
       if (step === TUTORIAL_STEP.arrival) {
         ui.requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_TRUCK } });
-        // the step names the Trucks table, so that is the table on screen
+        // the step names the Trucks list, so that is the list the Overview page shows
         ui.setFleetTab('trucks');
-        ui.setBottomCollapsed(false);
       }
       // the dock the truck was given (usually Dock 1, once TRK-2206 has left it), like the card's Show me
       else if (step === TUTORIAL_STEP.unload) ui.requestCamera({ kind: 'focus', entity: { kind: 'dock', id: truck?.assignedDock ?? 'D2' } });

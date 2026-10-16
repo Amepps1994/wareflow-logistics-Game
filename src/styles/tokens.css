@@ -84,9 +84,6 @@
   --topbar-h: calc(var(--topbar-row-h) + var(--tabbar-h));
   --gutter: 16px;
   --right-w: calc(352px * var(--ui-scale));
-  --fleet-h: calc(214px * var(--ui-scale));
-  --track-h: calc(162px * var(--ui-scale)); /* the Shipment Tracking panel's rendered height */
-  --kpi-space: calc(104px * var(--ui-scale)); /* room under the top bar for the KPI strip */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
 }

@@ -1,77 +1,9 @@
-.panel {
-  position: absolute;
-  left: var(--gutter);
-  bottom: var(--gutter);
-  z-index: 20;
-  width: min(780px, calc(100vw - var(--right-w) - var(--gutter) * 2 - 76px));
-  padding: 12px 14px 13px 16px;
-  border: var(--hairline);
-  border-radius: var(--radius-xl);
-  background: var(--paper-glass);
-  box-shadow: var(--shadow-panel);
-  backdrop-filter: blur(12px);
-  animation: up 0.45s var(--ease-out) 0.1s both;
-}
-
-@keyframes up {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-/* collapsed to its header (uiStore.trackCollapsed) */
-.collapsed .head {
-  margin-bottom: 0;
-}
-
-.title {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  font: 700 var(--fs-body)/var(--lh-tight) var(--font);
-  color: var(--ink-900);
-}
-
-.titleIcon {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: var(--blue-100);
-  color: var(--blue-600);
-}
-
-.headEnd {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  margin-left: auto;
-}
-
+/* Shipment tracking on the Overview page: a five-step timeline across the panel's width, then the
+   shipment's card with the arrows to the previous and next shipment. */
 .meta {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: var(--fs-meta);
-  line-height: 24px; /* the truck link inside is a 24 px target */
-  padding: 2px 0; /* at Large the link's box is 26 px; keep it inside the clipped box */
-  margin: -2px 0;
-  color: var(--ink-500);
   white-space: nowrap;
 }
 
@@ -81,7 +13,7 @@
   min-height: 24px;
   border: none;
   background: none;
-  font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
+  font: 700 var(--fs-caption)/var(--lh-tight) var(--font);
   color: var(--ink-800);
   cursor: pointer;
 }
@@ -91,32 +23,11 @@
   text-decoration: underline;
 }
 
-/* the one chevron icon serves both states: down to collapse, turned over to expand */
-.collapseBtn {
-  flex: none;
-  margin: -1px 0;
-}
-
-.collapseBtn svg {
-  transition: transform 0.2s var(--ease-out);
-}
-
-.collapsed .collapseBtn svg {
-  transform: rotate(180deg);
-}
-
-.content {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 16px;
-  align-items: center;
-}
-
 /* ---------- timeline ---------- */
 .timeline {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  margin: 0;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
   min-width: 0;
@@ -125,7 +36,7 @@
 .step {
   display: grid;
   justify-items: center;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
   text-align: center;
 }
@@ -135,7 +46,7 @@
   display: grid;
   place-items: center;
   width: 100%;
-  height: 30px;
+  height: 28px;
 }
 
 .circle {
@@ -143,8 +54,8 @@
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: var(--ink-100);
   color: var(--ink-400);
@@ -186,8 +97,8 @@
 .line {
   position: absolute;
   top: 50%;
-  left: calc(50% + 17px);
-  right: calc(-50% + 17px);
+  left: calc(50% + 16px);
+  right: calc(-50% + 16px);
   height: 3px;
   margin-top: -1.5px;
   border-radius: 2px;
@@ -215,8 +126,8 @@
 
 .label {
   max-width: 100%;
-  padding: 0 2px;
-  font: 600 var(--fs-meta)/1.15 var(--font);
+  padding: 0 1px;
+  font: 600 var(--fs-caption)/1.15 var(--font);
   color: var(--ink-500);
   text-wrap: balance;
 }
@@ -231,7 +142,7 @@
 }
 
 .time {
-  font-size: var(--fs-meta);
+  font-size: var(--fs-caption);
   line-height: 1.2;
   color: var(--ink-400);
   font-variant-numeric: tabular-nums;
@@ -243,6 +154,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  margin-top: 8px;
   padding: 6px 4px 6px 6px;
   border-radius: var(--radius-lg);
   background: var(--ink-50);
@@ -251,8 +163,9 @@
 
 .cardMain {
   display: flex;
+  flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
   padding: 4px 6px 4px 4px;
   border: none;
@@ -270,9 +183,9 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 48px;
-  height: 48px;
-  border-radius: 11px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
 }
 
 .thumbIn {
@@ -288,16 +201,16 @@
 .cardText {
   display: grid;
   justify-items: start;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
-  width: 210px;
 }
 
 .cardId {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font: 800 var(--fs-body)/var(--lh-tight) var(--font);
+  font: 800 var(--fs-meta)/var(--lh-tight) var(--font);
   color: var(--ink-900);
 }
 
@@ -306,7 +219,7 @@
   border-radius: 4px;
   background: var(--amber-100);
   color: var(--amber-700);
-  font: 700 var(--fs-caption)/1.4 var(--font);
+  font: 700 var(--fs-xs)/1.4 var(--font);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -341,6 +254,7 @@
 
 .nav {
   display: grid;
+  flex: none;
   justify-items: center;
   gap: 0;
 }
@@ -352,72 +266,7 @@
 }
 
 .empty {
-  padding: 18px 4px;
+  padding: 8px 0 2px;
   font-size: var(--fs-meta);
   color: var(--ink-500);
-}
-
-@media (max-width: 1360px) {
-  .cardText {
-    width: 170px;
-  }
-  .truckThumb {
-    width: 40px;
-    height: 40px;
-  }
-}
-
-@media (max-width: 1180px) {
-  .panel {
-    padding: 10px 10px 11px 12px;
-  }
-  .content {
-    gap: 10px;
-  }
-  .truckThumb {
-    display: none;
-  }
-  .cardText {
-    width: 150px;
-  }
-  .label {
-    font-size: var(--fs-caption);
-  }
-}
-
-@media (max-width: 760px) {
-  .panel {
-    right: var(--gutter);
-    width: auto;
-    padding: 10px 10px 10px 12px;
-  }
-  .head {
-    margin-bottom: 6px;
-  }
-  .meta {
-    display: none;
-  }
-  .content {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-  .cardRoute,
-  .cardDetail {
-    display: none;
-  }
-  .cardText {
-    grid-auto-flow: column;
-    align-items: center;
-    width: auto;
-  }
-  .nav {
-    grid-auto-flow: column;
-    align-items: center;
-  }
-  .label {
-    font-size: var(--fs-xs);
-  }
-  .time {
-    display: none;
-  }
 }

@@ -1,6 +1,6 @@
-/* The column only places its two panels: it takes no input itself, so the world
-   stays clickable through the gap between them (the HUD root gives its direct
-   children pointer events; this one hands them on to the panels). */
+/* The column only places the panel: it takes no input itself, so the world
+   stays clickable under it (the HUD root gives its direct children pointer
+   events; this one hands them on to the panel). */
 .column {
   position: absolute;
   top: calc(var(--topbar-h) + 14px);
