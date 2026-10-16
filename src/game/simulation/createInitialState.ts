@@ -133,6 +133,7 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
     staffing: emptyStaffing(),
     contracts: emptyContracts(),
     office: emptyOfficeLedger(),
+    carPark: { overflowToday: 0 },
   };
 }
 

@@ -50,8 +50,9 @@ import {
 import { isOfficeRole } from '../config/office';
 import { officeChanged, officeEffects } from './officeEffects';
 import { staffName } from '../../data/people';
-import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, parkSide, sortStand, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
+import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, nearestWalkNode, parkSide, sortStand, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
 import { BUILDING, INTERIOR, type SiteLayout } from '../layout/siteLayout';
+import { carParkBays, roadSpot } from '../layout/carPark';
 import type { SimContext } from '../simulation/context';
 import { addLedger, notify } from '../simulation/helpers';
 import type { Pallet } from '../../types/game';
@@ -498,16 +499,73 @@ function goTo(s: GameState, L: SiteLayout, m: StaffMember, post: StaffPost, stat
   m.path = walkRoute(g, { x: m.x, z: m.z }, m.indoor, node, exact ? undefined : spot);
 }
 
-function sendHome(_s: GameState, L: SiteLayout, m: StaffMember): void {
+// ---------------------------------------------------------------------------
+// The car park: everyone drives in
+// ---------------------------------------------------------------------------
+
+/** Bays taken by the people on site (bay numbers), and how many of them are parked on the road instead. */
+function carsParked(s: GameState, except?: StaffMember): { taken: Set<number>; onRoad: number } {
+  const taken = new Set<number>();
+  let onRoad = 0;
+  for (const o of members(s)) {
+    if (o === except || o.status === 'offsite' || o.bay === undefined) continue;
+    if (o.bay >= 0) taken.add(o.bay);
+    else onRoad++;
+  }
+  return { taken, onRoad };
+}
+
+/**
+ * Park a car on arrival: the first free bay, or, with every bay taken, the public road outside the gate (bay -1-k
+ * for the k-th car there), which the day's welfare remembers. Returns where the driver stands by the car.
+ */
+function parkCar(s: GameState, m: StaffMember, count = true): Vec2 {
+  const bays = carParkBays(s.upgrades.carPark ?? 0);
+  const { taken, onRoad } = carsParked(s, m);
+  const free = bays.find((b) => !taken.has(b.id));
+  if (free) {
+    m.bay = free.id;
+    return free.front;
+  }
+  m.bay = -1 - onRoad;
+  if (count && s.carPark) s.carPark.overflowToday++;
+  return roadSpot(onRoad).front;
+}
+
+/** Where someone's car stands (the spot beside it they walk to and from); the footpath junction for anyone without one. */
+export function carSpot(s: GameState, m: StaffMember): Vec2 {
+  if (m.bay === undefined) return WALK.car;
+  if (m.bay < 0) return roadSpot(-1 - m.bay).front;
+  return carParkBays(s.upgrades.carPark ?? 0)[m.bay]?.front ?? WALK.car;
+}
+
+/** Everyone on site without a car yet (a new game, a save from before the car park) gets a bay, or the road. */
+export function assignBays(s: GameState): void {
+  for (const m of members(s)) if (m.status !== 'offsite' && m.bay === undefined) parkCar(s, m, false);
+}
+
+/** People on site whose car is on the public road because the car park was full. */
+export function parkedOnRoad(s: GameState): number {
+  return carsParked(s).onRoad;
+}
+
+/** Bays in use right now. */
+export function baysInUse(s: GameState): number {
+  return carsParked(s).taken.size;
+}
+
+function sendHome(s: GameState, L: SiteLayout, m: StaffMember): void {
   m.post = null;
   m.sorting = null;
   m.status = 'leaving';
   const g = walkGraph(L);
-  m.path = walkRoute(g, { x: m.x, z: m.z }, m.indoor, 'car');
+  // back to the car, wherever it was left
+  const car = carSpot(s, m);
+  m.path = walkRoute(g, { x: m.x, z: m.z }, m.indoor, nearestWalkNode(g, car, false), car);
 }
 
 function arrive(s: GameState, L: SiteLayout, m: StaffMember): void {
-  place(m, WALK.car, -Math.PI / 2);
+  place(m, parkCar(s, m), -Math.PI / 2);
   m.onSiteSince = s.time;
   m.blockedFor = 0;
   m.yieldTo = null;
@@ -515,7 +573,7 @@ function arrive(s: GameState, L: SiteLayout, m: StaffMember): void {
     // wait by the booth until a window is free
     m.post = null;
     m.status = 'arriving';
-    m.path = walkRoute(walkGraph(L), WALK.car, false, 'g2');
+    m.path = walkRoute(walkGraph(L), { x: m.x, z: m.z }, false, 'g2');
   } else if (isOfficeRole(m.role)) goTo(s, L, m, { kind: 'office', slot: 0 }, 'arriving');
   else goTo(s, L, m, { kind: 'break', slot: breakSlot(s, m) }, 'arriving');
 }
@@ -586,6 +644,8 @@ export function crewAtPosts(s: GameState, L: SiteLayout, keepNames = false): voi
       place(m, { x: WALK.gateSlots[0]!.x + 2, z: LANES_GATE_WAIT_Z }, Math.PI);
     }
   }
+  // their cars are in the car park already
+  assignBays(s);
 }
 
 const LANES_GATE_WAIT_Z = WALK.gateSlots[0]!.z - 3.4;
@@ -891,10 +951,11 @@ function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
       return;
     case 'leaving':
       if (walk(ctx, m)) {
-        // someone let go stays on the books at home for a day (see syncRoster)
+        // someone let go stays on the books at home for a day (see syncRoster); the car goes with them
         m.status = 'offsite';
         m.onSiteSince = NOT_ON_SITE;
         m.post = null;
+        delete m.bay;
       }
       return;
     case 'alighting':
@@ -1102,8 +1163,10 @@ export function staffActivity(s: GameState, m: StaffMember): string {
   switch (m.status) {
     case 'offsite':
       return m.dismissed ? 'At home, off the roster' : `Off duty until the ${SHIFT_BY_ID[m.shift].label.toLowerCase()} shift`;
-    case 'arriving':
-      return m.role === 'clerk' ? 'Walking in from the car park to the gate' : isOfficeRole(m.role) ? 'Walking from the car park to the office' : 'Walking in from the car park';
+    case 'arriving': {
+      const from = (m.bay ?? 0) < 0 ? 'the road (the car park was full)' : 'the car park';
+      return m.role === 'clerk' ? `Walking in from ${from} to the gate` : isOfficeRole(m.role) ? `Walking from ${from} to the office` : `Walking in from ${from}`;
+    }
     case 'walking':
       if (m.post?.kind === 'forklift') return `Walking to ${m.post.id} to take it over`;
       if (m.post?.kind === 'break') return 'Walking to the break area';
@@ -1141,7 +1204,7 @@ export function staffActivity(s: GameState, m: StaffMember): string {
     case 'idle':
       return m.role === 'clerk' ? 'Waiting by the gate booth' : 'In the break area';
     case 'leaving':
-      return 'Going home';
+      return (m.bay ?? 0) < 0 ? 'Going home: walking out to the car on the road' : 'Going home';
   }
 }
 

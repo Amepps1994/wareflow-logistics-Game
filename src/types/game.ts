@@ -712,7 +712,9 @@ export type UpgradeId =
   /** The site office: desks for the office roles (config/office.ts). */
   | 'siteOffice'
   /** Sort lanes and scan benches in the east hall: deliveries are scanned before they are put away. */
-  | 'sortingArea';
+  | 'sortingArea'
+  /** More bays in the staff car park (layout/carPark.ts). */
+  | 'carPark';
 
 /**
  * What a day's target asks for (config/daily.ts): enough shipments with most on time, a punctual day (nearly all on
@@ -879,6 +881,13 @@ export interface GameState {
   contracts: ContractBook;
   /** What the site office did for the business today (config/office.ts); missing in a save from before the office. */
   office: OfficeLedger;
+  /** The staff car park (layout/carPark.ts); missing in a save from before it. */
+  carPark: CarParkState;
+}
+
+export interface CarParkState {
+  /** People who found the car park full today and parked on the public road. */
+  overflowToday: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1132,6 +1141,8 @@ export interface StaffMember {
   xp: number;
   /** A sorter: the pallet they are scanning in the sorting area, if any. */
   sorting?: string | null;
+  /** Where their car is this visit: a bay of the car park (layout/carPark.ts), -1 on the public road; absent at home. */
+  bay?: number;
 }
 
 export interface StaffRoster {

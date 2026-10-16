@@ -22,7 +22,7 @@ import { NOT_SET } from '../../utils/format';
 import type { Network } from '../simulation/Network';
 import { ensureTractor } from '../systems/yardSystem';
 import { cancelTask } from '../systems/taskSystem';
-import { crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
+import { assignBays, crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
 import { adoptShipments, emptyContracts, judgedFrom, signStarters } from '../systems/contractSystem';
 import { SLA } from '../config/contracts';
 import { IN_DESKTOP_APP, flushSaves } from '../desktop';
@@ -546,8 +546,9 @@ function normalise(state: GameState): GameState {
     out.staffing.roster.counts[shift] = over(fresh.staffing.roster.counts[shift], out.staffing.roster.counts[shift]);
   }
   out.staffing.office = over(fresh.staffing.office, out.staffing.office);
-  // the site office's figures for the day (a save from before the office has none)
+  // the site office's figures for the day and the car park's (a save from before them has none)
   out.office = over(fresh.office, state.office);
+  out.carPark = over(fresh.carPark, state.carPark);
   // from before booked wages were kept apart: today's wages less those not booked yet, within the day's other costs
   if (!isRecord(state.economy) || typeof state.economy.wagesPaidToday !== 'number') {
     const e = out.economy;
@@ -600,6 +601,7 @@ function normalise(state: GameState): GameState {
     crewAtPosts(out, L);
   }
   ensureSkills(out); // a save from before traits and experience
+  assignBays(out); // a save from before the car park: the people on site have their cars in it
   return out;
 }
 

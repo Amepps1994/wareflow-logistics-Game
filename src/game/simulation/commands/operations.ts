@@ -21,6 +21,7 @@ import { ensureTractor, returnTractor, sendTractorTo } from '../../systems/yardS
 import { levelledUp, members, syncRoster, trainUp, trainingCost } from '../../systems/staffSystem';
 import { FLOOR_ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF, skillLabel } from '../../config/staff';
 import { OFFICE_LEVELS, OFFICE_ROLE_DEFS, isOfficeRole, officeDesks } from '../../config/office';
+import { CAR_PARK_LEVELS, carParkCapacity } from '../../layout/carPark';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
 
 /**
@@ -341,6 +342,11 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
       case 'siteOffice': {
         const lvl = OFFICE_LEVELS[level]!;
         detail = `${lvl.name}: ${lvl.desks} desks. Fill them in the Staff tab: an operations manager, accountants, IT technicians and account managers each do something for the business.`;
+        break;
+      }
+      case 'carPark': {
+        const lvl = CAR_PARK_LEVELS[level]!;
+        detail = `${lvl.name}: ${carParkCapacity(level + 1)} bays now, ${lvl.blurb}. Nobody has to park on the road while they last.`;
         break;
       }
       case 'sortingArea': {

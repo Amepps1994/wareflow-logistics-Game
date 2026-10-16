@@ -33,6 +33,10 @@ export function StaffPanel() {
           <span className={ps.subtitle}>
             {v.onSite} on site · {fmtMoney(v.rateNow)}/h · {v.nextLabel} crew takes over in {v.nextIn}
           </span>
+          <span className={ps.subtitle} title="Everyone drives in: a bay each while they are on site, and two crews' cars at a shift change. More bays in Upgrades → Site.">
+            Car park {v.carPark.used}/{v.carPark.bays} bays
+            {v.carPark.onRoad ? ` · ${v.carPark.onRoad} on the road` : v.carPark.overflowToday ? ` · ${v.carPark.overflowToday} parked on the road today` : ''}
+          </span>
         </div>
       </header>
 

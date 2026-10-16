@@ -2,9 +2,11 @@
  * Walkways for staff on foot: a small pedestrian graph, separate from the
  * forklift lanes.
  *
- * Outside, a footpath runs from the staff car park (in front of the office)
- * north beside the truck road to the personnel door in the warehouse's east
- * wall, and a branch leads south to the gate booth. Inside, people come in by
+ * Outside, a footpath runs from the staff car park (in front of the office,
+ * layout/carPark.ts) north beside the truck road to the personnel door in the
+ * warehouse's east wall, and a branch leads south past the car park's rows to
+ * the gate booth and on to the pavement outside the gate, where people who
+ * found the car park full leave their cars. Inside, people come in by
  * the break area (tables and lockers by the door) and use a walkway along the
  * back of the dock staging area. Spurs lead between the staging lanes to a
  * spot beside each dock door (where a dock checker stands), across the main
@@ -13,11 +15,12 @@
  */
 import type { Vec2 } from '../../types/game';
 import { BUILDING, DOCK_XS, INTERIOR, LANES, type SiteLayout } from './siteLayout';
+import { AISLES, ROAD } from './carPark';
 
 /** Fixed points on the walkways. */
 export const WALK = {
-  /** Where staff park and walk from (in front of the cars by the office). */
-  car: { x: 36.5, z: 27.4 },
+  /** The footpath's junction by the car park's first row, where a walk in from a bay joins the path. */
+  car: AISLES.car,
   /** The office block's door, on its south face by the car park: office staff go in here and work at their desks. */
   officeDoor: { x: 36.5, z: 22.7 },
   /** Personnel door in the east wall: outside and inside. */
@@ -106,26 +109,42 @@ export function walkGraph(L: SiteLayout): WalkGraph {
   const pathX = 31.6;
   add('car', WALK.car, false);
   add('o1', { x: pathX, z: WALK.car.z }, false);
+  // the north car park's aisle joins the footpath part way up
+  add('o3', { x: pathX, z: AISLES.N.z }, false);
   add('o2', { x: pathX, z: WALK.doorOut.z }, false);
   add('doorOut', WALK.doorOut, false);
   link('car', 'o1');
-  link('o1', 'o2');
+  link('o1', 'o3');
+  link('o3', 'o2');
   link('o2', 'doorOut');
+  add('aisleN', AISLES.N, false);
+  link('o3', 'aisleN');
   add('officeDoor', WALK.officeDoor, false);
   link('car', 'officeDoor');
+  // south past the car park's second row to the gate, and on through the gate to the pavement outside
   const gy = LANES.gateZ - 4.4;
+  add('aisleB', AISLES.B, false);
   add('g1', { x: WALK.car.x, z: gy }, false);
   add('g2', { x: WALK.gateSlots[0]!.x, z: gy }, false);
   add('g3', { x: WALK.gateSlots[1]!.x, z: gy }, false);
   add('gateDoor', { x: WALK.gateSlots[0]!.x, z: LANES.gateZ - 2.8 }, false);
   add('gate0', WALK.gateSlots[0]!, false);
   add('gate1', WALK.gateSlots[1]!, false);
-  link('car', 'g1');
+  add('aisleC', AISLES.C, false);
+  add('gateSide', { x: 31.0, z: LANES.gateZ - 3.0 }, false);
+  add('gateIn', { x: 31.0, z: LANES.gateZ + 2.6 }, false);
+  add('roadPark', ROAD.stand, false);
+  link('car', 'aisleB');
+  link('aisleB', 'g1');
   link('g1', 'g2');
+  link('g1', 'g3');
   link('g2', 'gateDoor');
   link('gateDoor', 'gate0');
-  link('g2', 'g3');
   link('g3', 'gate1');
+  link('g2', 'aisleC');
+  link('g2', 'gateSide');
+  link('gateSide', 'gateIn');
+  link('gateIn', 'roadPark');
 
   // --- inside ------------------------------------------------------------------
   add('doorIn', WALK.doorIn, true);

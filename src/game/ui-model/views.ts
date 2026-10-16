@@ -8,7 +8,7 @@ import { carrier } from '../../data/carriers';
 import { getLayout } from '../layout/siteLayout';
 import { computeInventory, dockRepairing, inboundFor, inventoryAccuracy, isOnSite, leaveBy, sortLaneCounts, stockOnHand, storageCounts } from '../simulation/helpers';
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
-import { checkerAt, clerksAtGate, dockNeedsChecker, sortersOnDuty, uncrewedForklifts } from '../systems/staffSystem';
+import { checkerAt, clerksAtGate, dockNeedsChecker, parkedOnRoad, sortersOnDuty, uncrewedForklifts } from '../systems/staffSystem';
 import { truckProgress } from '../systems/truckSystem';
 import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_STEP } from '../config/tutorial';
 import { clockString, gameMinutes, fmtDuration, fmtMoney, isSet } from '../../utils/format';
@@ -814,6 +814,19 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   }
   if (s.staff && clerksAtGate(s) === 0 && !coming((m) => m.role === 'clerk')) {
     out.push({ id: 'kiosk', tone: 'info', title: 'Gate on self-service', detail: 'With no gate clerk, check-in takes 2.5 times as long.', entity: { kind: 'gate', id: 'gate' }, staff: true });
+  }
+  if (s.staff) {
+    const onRoad = parkedOnRoad(s);
+    if (onRoad > 0) {
+      out.push({
+        id: 'carpark',
+        tone: 'warn',
+        title: `Car park full: ${onRoad} parked on the road`,
+        detail: 'They walk in through the gate and reach their posts later. More bays: Upgrades → Site → Staff car park.',
+        entity: null,
+        upgrade: buyable('carPark'),
+      });
+    }
   }
   if (s.staff && L.sortingArea && sortersOnDuty(s) === 0 && !coming((m) => m.role === 'sorter')) {
     const lanes = sortLaneCounts(s, L);

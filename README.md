@@ -318,8 +318,8 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   operations software makes the autopilot smarter, the cold room stores frozen
   goods, the yard tractor helps trucks onto the docks, the training centre
   makes your staff learn faster (see Skills and traits), and the **Site**
-  section rents the office block by the car park for the office roles (see
-  The site office).
+  section rents the office block for the office roles (see The site office)
+  and adds bays to the staff car park (see The staff car park).
 - **Events** (rush orders, breakdowns, dock faults, traffic, stock mismatches,
   early arrivals, surges, damaged pallets) ask for a decision; if you ignore
   one, its default happens when the timer runs out (a decision at a site you
@@ -551,6 +551,19 @@ lanes are cleared unscanned, the Staff tab and Needs attention say so, and
 with every lane full a delivery goes into the racks as it did before, so the
 area never stops a truck. The Stock tab counts pallets in the lanes as
 incoming; stock on hand still only rises when a pallet lands in a rack.
+
+#### The staff car park
+
+Everyone drives to work. A car stands in a bay of the staff car park while its
+driver is on site (one each, and they go home together), so at a shift change
+two crews' cars are there at once. The site starts with ten bays: a row in
+front of the office block and a short one beside the gatehouse. Whoever finds
+them all taken parks on the public road outside the gate and walks in through
+it, a few minutes later to their post, and the Staff tab, the Needs attention
+list and the day's welfare note it. **Upgrades → Site → Staff car park** adds
+a second row facing the first (16 bays, $6,000) and, once the site is a
+warehouse, the north car park between the office block and the dock lane (26
+bays, $9,000).
 
 #### The site office
 
@@ -881,8 +894,9 @@ out. In dev builds the console also exposes
 Saves are `{ version, savedAt, state, others, settings, selectedSite }` under
 `wareflow.save` (slot 1, where a save from before slots stays) and
 `wareflow.save.2` / `.3`: `state` is the site on screen and `others` every other open
-site (version 8: the site office, its desks and the day's office figures, and
-the sorting area's sorters and sorted pallets; version 7 added each member of
+site (version 8: the site office, its desks and the day's office figures, the
+sorting area's sorters and sorted pallets, and each person's car park bay;
+version 7 added each member of
 staff's trait and experience; version 6 client contracts and offers, and the
 time each shipment lost to each cause).
 Older versions are migrated step by step and missing fields are filled from a

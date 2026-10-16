@@ -1,5 +1,6 @@
 import type { UpgradeId } from '../../types/game';
 import { OFFICE_LEVELS } from './office';
+import { CAR_PARK_LEVELS, carParkCapacity } from '../layout/carPark';
 import type { WarehouseSize } from './warehouse';
 
 export interface UpgradeDef {
@@ -185,6 +186,21 @@ export const UPGRADES: UpgradeDef[] = [
     requiresSize: OFFICE_LEVELS.map((l) => l.requiresSize),
     levelCosts: OFFICE_LEVELS.map((l) => l.cost),
     levelNames: OFFICE_LEVELS.map((l) => l.name),
+  },
+  {
+    id: 'carPark',
+    name: 'Staff car park',
+    category: 'site',
+    description:
+      `Everyone drives in, and at a shift change two crews' cars are here at once. The ${carParkCapacity(0)} bays by the office and the gatehouse fill up; whoever finds them full parks on the public road and walks in through the gate, later to their post and in nobody's good books.`,
+    effect: (n) => `${CAR_PARK_LEVELS[n - 1]!.name}: ${carParkCapacity(n)} bays, ${CAR_PARK_LEVELS[n - 1]!.blurb}`,
+    maxLevel: CAR_PARK_LEVELS.length,
+    baseCost: CAR_PARK_LEVELS[0]!.cost,
+    costStep: 0,
+    requiresLevel: 1,
+    requiresSize: CAR_PARK_LEVELS.map((l) => l.requiresSize),
+    levelCosts: CAR_PARK_LEVELS.map((l) => l.cost),
+    levelNames: CAR_PARK_LEVELS.map((l) => l.name),
   },
 ];
 

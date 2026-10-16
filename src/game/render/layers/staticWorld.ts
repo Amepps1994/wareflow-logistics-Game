@@ -88,11 +88,14 @@ export function buildStaticWorld(siteId: string): THREE.Group {
       else for (const o of [-0.7, 0.7]) g.line(ax + o, az, bx + o, bz, 0.08, 0.03, '#a3d4b4');
     };
     const px = 31.6;
-    path(36.5, 27.4, px, 27.4);
+    path(33.0, 27.4, px, 27.4);
     path(px, 27.4, px, -16.6);
     path(px, -16.6, BUILDING.x1 + 0.6, -16.6);
-    path(36.5, 27.4, 36.5, LANES.gateZ - 4.4);
-    path(36.5, LANES.gateZ - 4.4, px, LANES.gateZ - 4.4);
+    path(33.0, 27.4, 33.0, LANES.gateZ - 4.4);
+    path(34.0, LANES.gateZ - 4.4, px, LANES.gateZ - 4.4);
+    // the north car park's aisle, and the pavement route in through the gate
+    path(px, -3.75, 33.6, -3.75);
+    path(31.0, LANES.gateZ - 3.0, 31.0, LANES.gateZ + 2.6);
   }
   // dock guide lines on the apron
   for (let i = 0; i <= DOCK_XS.length; i++) {
@@ -209,19 +212,8 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   b.block(0.2, 2.4, 0.2, GATE_OPENING.x0 - 0.6, 0, SITE.z1 + 1.2, P.fencePost);
   b.box(3.6, 1.2, 0.18, GATE_OPENING.x0 - 2.1, 2.3, SITE.z1 + 1.2, P.wallBlue);
 
-  // (the office block is drawn by the site layer, since what the company rents of it changes: render/layers/site.ts)
-  // car park
-  for (let i = 0; i < 6; i++) {
-    const x = 34.4 + i * 2.1;
-    if (i % 2 === 0 || i === 5) {
-      const col = ['#e14b3f', '#f4f6fb', '#2554e8', '#3a414f', '#11a58c', '#f4f6fb'][i]!;
-      b.rbox(1.8, 0.75, 4.1, 0.28, x, 0.6, 31, col, { ao: 0.8 });
-      b.rbox(1.5, 0.55, 2.2, 0.22, x, 1.2, 31.3, P.glass);
-      b.cyl(0.32, 0.32, 1.85, 10, x, 0.32, 29.8, P.tyre, { rz: Math.PI / 2 });
-      b.cyl(0.32, 0.32, 1.85, 10, x, 0.32, 32.3, P.tyre, { rz: Math.PI / 2 });
-      contact.aroundBox(x, 31, 1.8, 4.1, 0.7, 0.24, CY);
-    }
-  }
+  // (the office block and the staff car park are drawn by the site layer, since what the company rents and how
+  // many bays it has change, and the cars come and go with the shifts: render/layers/site.ts)
 
   // containers yard (north-east)
   const container = (x: number, z: number, y: number, color: string, rotY = 0) => {

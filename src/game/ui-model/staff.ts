@@ -23,12 +23,14 @@ import {
 } from '../config/staff';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import {
+  baysInUse,
   checkerAt,
   clerksAtGate,
   dockNeedsChecker,
   learnRate,
   members,
   paceOf,
+  parkedOnRoad,
   shiftWagePerHour,
   sortersOnDuty,
   staffActivity,
@@ -38,6 +40,7 @@ import {
   wanted,
 } from '../systems/staffSystem';
 import { getLayout } from '../layout/siteLayout';
+import { carParkCapacity } from '../layout/carPark';
 import { sortLaneCounts } from '../simulation/helpers';
 import type { Tone } from './describe';
 import { fmtDuration, gameMinutes } from '../../utils/format';
@@ -151,6 +154,8 @@ export interface StaffView {
   cash: number;
   /** The site office: desks, who fills them and what they do. */
   office: OfficeView;
+  /** The staff car park: bays and how many are taken, and the people parked on the road because it was full. */
+  carPark: { level: number; bays: number; used: number; onRoad: number; overflowToday: number };
 }
 
 export function staffRow(s: GameState, m: StaffMember): StaffRow {
@@ -257,6 +262,8 @@ export function staffView(s: GameState): StaffView {
     const lanes = sortLaneCounts(s, L);
     if (lanes.unsorted > 0 && sortersOnDuty(s) === 0) issues.push({ key: 'sort', text: `Nobody at the sort benches: ${lanes.unsorted} pallet${lanes.unsorted === 1 ? '' : 's'} in the sort lanes go into the racks unscanned.`, tone: 'warn' });
   }
+  const onRoad = parkedOnRoad(s);
+  if (onRoad > 0) issues.push({ key: 'carpark', text: `Car park full: ${onRoad} ${onRoad === 1 ? 'person is' : 'people are'} parked on the road and walk in through the gate.`, tone: 'warn' });
   const minutes = gameMinutes(next.at - s.time);
   return {
     shift: cur,
@@ -286,6 +293,13 @@ export function staffView(s: GameState): StaffView {
     trainingCentre: s.upgrades.trainingCentre ?? 0,
     cash: Math.round(s.economy.cash),
     office: officeView(s),
+    carPark: {
+      level: s.upgrades.carPark ?? 0,
+      bays: carParkCapacity(s.upgrades.carPark ?? 0),
+      used: baysInUse(s),
+      onRoad: parkedOnRoad(s),
+      overflowToday: s.carPark?.overflowToday ?? 0,
+    },
   };
 }
 

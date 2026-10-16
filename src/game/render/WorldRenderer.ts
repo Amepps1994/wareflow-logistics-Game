@@ -453,7 +453,8 @@ export class WorldRenderer {
     const cut = mode === 'on' ? 1 : mode === 'off' ? 0 : this.cutAuto || wantInterior ? 1 : 0;
     this.warehouse.setSorter((s.upgrades.automatedSorting ?? 0) > 0, L, s.siteId);
     this.warehouse.sync(L, s.siteId, ownedEdge(s));
-    this.site.sync(s.siteId, s.upgrades.siteOffice ?? 0);
+    this.site.sync(s.siteId, s.upgrades.siteOffice ?? 0, s.upgrades.carPark ?? 0);
+    this.site.updateCars(s);
     this.picks.sync(L);
     this.warehouse.update(dt, s, this.rig.camDir, cut);
 
