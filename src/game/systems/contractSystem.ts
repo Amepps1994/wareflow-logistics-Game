@@ -16,7 +16,7 @@ import { fitToSite, siteTier, siteTrucks } from '../config/warehouse';
 import { COLLECTION, DAY_SIM_SECONDS } from '../config/balance';
 import { effectiveFixtures, siteDef, type SiteId } from '../config/sites';
 import type { SimContext } from '../simulation/context';
-import { adjustReputation, computeInventory, notify, slotAccepts, slotFree, spend } from '../simulation/helpers';
+import { adjustReputation, computeInventory, notify, record, slotAccepts, slotFree, spend } from '../simulation/helpers';
 import { chance, rand, randInt, weightedPick } from '../simulation/rng';
 import { clamp } from '../../utils/math';
 import { clockString, gameMinutes, plural, simSecondsFromGameMinutes } from '../../utils/format';
@@ -292,13 +292,13 @@ export function acceptOffer(ctx: SimContext, offerId: string): { ok: boolean; me
     c.terms = offer.terms;
     c.endsAt += offer.terms.termDays * DAY_SIM_SECONDS;
     c.renewalOffered = false;
-    notify(ctx, 'success', `${c.client} renewed`, `${offer.terms.termDays} more days at the new terms.`, null, false);
+    record(ctx, 'success', `${c.client} renewed`, `${offer.terms.termDays} more days at the new terms.`);
     ctx.fx.push({ type: 'sound', id: 'cash' });
     return { ok: true, message: `Renewed ${c.client} for ${offer.terms.termDays} days.`, contract: c };
   }
   const c = newContract(s, offer, false);
   refreshSkus(s);
-  notify(ctx, 'success', `Contract signed: ${c.client}`, `First delivery in about ${Math.round(gameMinutes(c.nextInAt - s.time))} min; orders start once their stock is in.`, null, false);
+  record(ctx, 'success', `Contract signed: ${c.client}`, `First delivery in about ${Math.round(gameMinutes(c.nextInAt - s.time))} min; orders start once their stock is in.`);
   ctx.fx.push({ type: 'sound', id: 'cash' });
   return { ok: true, message: `Signed ${c.client}: ${perDay(c.terms.inPerDay)} deliveries and ${perDay(c.terms.outPerDay)} orders a day.`, contract: c };
 }
@@ -577,7 +577,7 @@ function callOffCollection(ctx: SimContext, sh: Shipment): boolean {
   for (const k of Object.values(s.tasks)) if (k.shipmentId === sh.id && k.status === 'pending') cancelTask(s, k);
   if (t?.spawned) sendOffEmpty(ctx, t);
   const names = sh.lines.map((l) => product(l.sku).name).join(' and ');
-  notify(ctx, 'info', `Collection ${sh.id} called off`, `A client here orders ${names} again, so the stock stays.`, { kind: 'shipment', id: sh.id }, false);
+  record(ctx, 'info', `Collection ${sh.id} called off`, `A client here orders ${names} again, so the stock stays.`, { kind: 'shipment', id: sh.id });
   return true;
 }
 

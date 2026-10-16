@@ -9,7 +9,7 @@ import type { GameState } from '../../types/game';
 import { CREDIT_LIMIT, ECONOMY, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import { SHIFT_BY_ID, nextShiftChange } from '../config/staff';
 import type { SimContext } from '../simulation/context';
-import { addLedger, adjustReputation, isOnSite, notify, penalize, stockOnHand } from '../simulation/helpers';
+import { addLedger, adjustReputation, isOnSite, notify, penalize, record, stockOnHand } from '../simulation/helpers';
 import { dayOf, gameMinutes, isSet, plural } from '../../utils/format';
 import { LANES } from '../layout/siteLayout';
 import { shiftWagePerHour } from './staffSystem';
@@ -133,7 +133,7 @@ export function economySystem(ctx: SimContext): void {
       c.energyToday = 0;
     }
     s.day = day;
-    notify(ctx, 'info', `Day ${day} begins`, 'Daily counters have been reset.');
+    record(ctx, 'info', `Day ${day} begins`, 'Daily counters have been reset.');
   }
 
   if (!s.gameOver && e.cash < CREDIT_LIMIT) {

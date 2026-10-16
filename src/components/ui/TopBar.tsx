@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { EntityRef, GameState } from '../../types/game';
 import { useGameStore } from '../../stores/gameStore';
@@ -461,10 +461,12 @@ function Notifications() {
   const setOverlay = useUiStore((u) => u.setOverlay);
   const open = overlay === 'notifications';
   const unread = useSim((st) => st.notifications.filter((n) => !n.read).length);
-  const items = useSim(
-    (st) => st.notifications.slice(0, 30).map((n) => ({ id: n.id, sev: n.severity, title: n.title, body: n.body, t: n.t, read: n.read, entity: n.entity, link: n.link })),
-    rowsEqual,
-  );
+  // what is new first, then the rest (routine records come in already read), 30 in all
+  const items = useSim((st) => {
+    const fresh = st.notifications.filter((n) => !n.read);
+    const seen = st.notifications.filter((n) => n.read);
+    return [...fresh, ...seen].slice(0, 30).map((n) => ({ id: n.id, sev: n.severity, title: n.title, body: n.body, t: n.t, read: n.read, entity: n.entity, link: n.link }));
+  }, rowsEqual);
   const now = useSim((st) => Math.floor(st.time / 6));
   const markAll = () => {
     for (const n of useGameStore.getState().sim.state.notifications) n.read = true;
@@ -494,38 +496,42 @@ function Notifications() {
           </div>
           <div className={s.notifList}>
             {items.length === 0 ? <div className={s.noResults}>All quiet.</div> : null}
-            {items.map((n) => {
+            {items.map((n, i) => {
               const Icon = SEV_ICON[n.sev];
+              // a line between what is new and what has been seen (or was routine)
+              const earlier = n.read && i > 0 && !items[i - 1]!.read;
               return (
-                <button
-                  key={n.id}
-                  type="button"
-                  className={cx(s.notif, !n.read && s.notifUnread, s[`sev-${n.sev}`])}
-                  onClick={() => {
-                    const st = useGameStore.getState().sim.state;
-                    const item = st.notifications.find((x) => x.id === n.id);
-                    if (item) item.read = true;
-                    if (n.link) {
-                      setOverlay('none');
-                      openLink(n.link);
-                    } else if (n.entity) {
-                      // out of the way of the panel it opens (a pallet's Recount or Repack sits where the list hangs)
-                      setOverlay('none');
-                      const ui = useUiStore.getState();
-                      if (n.entity.kind === 'shipment') ui.trackShipment(n.entity.id);
-                      ui.select(n.entity);
-                      ui.requestCamera({ kind: 'focus', entity: n.entity });
-                    }
-                    useGameStore.getState().bump();
-                  }}
-                >
-                  <Icon size={16} />
-                  <span className={s.notifText}>
-                    <strong>{n.title}</strong>
-                    {n.body ? <span>{n.body}</span> : null}
-                  </span>
-                  <span className={s.notifTime}>{fmtRelative(n.t - now * 6)}</span>
-                </button>
+                <Fragment key={n.id}>
+                  {earlier ? <div className={s.notifDivider}>Earlier</div> : null}
+                  <button
+                    type="button"
+                    className={cx(s.notif, !n.read && s.notifUnread, s[`sev-${n.sev}`])}
+                    onClick={() => {
+                      const st = useGameStore.getState().sim.state;
+                      const item = st.notifications.find((x) => x.id === n.id);
+                      if (item) item.read = true;
+                      if (n.link) {
+                        setOverlay('none');
+                        openLink(n.link);
+                      } else if (n.entity) {
+                        // out of the way of the panel it opens (a pallet's Recount or Repack sits where the list hangs)
+                        setOverlay('none');
+                        const ui = useUiStore.getState();
+                        if (n.entity.kind === 'shipment') ui.trackShipment(n.entity.id);
+                        ui.select(n.entity);
+                        ui.requestCamera({ kind: 'focus', entity: n.entity });
+                      }
+                      useGameStore.getState().bump();
+                    }}
+                  >
+                    <Icon size={16} />
+                    <span className={s.notifText}>
+                      <strong>{n.title}</strong>
+                      {n.body ? <span>{n.body}</span> : null}
+                    </span>
+                    <span className={s.notifTime}>{fmtRelative(n.t - now * 6)}</span>
+                  </button>
+                </Fragment>
               );
             })}
           </div>

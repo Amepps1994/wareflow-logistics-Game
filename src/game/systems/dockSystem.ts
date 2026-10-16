@@ -6,7 +6,7 @@
 import type { DelayCause, Dock, Task, Truck } from '../../types/game';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
-import { adjustReputation, isDockedStatus, leaveBy, notify, slotAccepts, slotFree, truckCenter } from '../simulation/helpers';
+import { adjustReputation, isDockedStatus, leaveBy, notify, record, slotAccepts, slotFree, truckCenter } from '../simulation/helpers';
 import { deliverInbound } from './shipmentSystem';
 import { sendToExit, sendToStall, setTruckStatus, truckAtRest } from './truckSystem';
 import { cancelTask, taskPriority } from './taskSystem';
@@ -54,7 +54,7 @@ export function dockSystem(ctx: SimContext): void {
       d.faultEventId = null;
       const t = d.truckId ? s.trucks[d.truckId] : undefined;
       d.status = t ? (isDockedStatus(t) ? 'occupied' : 'reserved') : 'available';
-      notify(ctx, 'success', `Dock ${d.number} back online`, 'The door fault has been repaired.', { kind: 'dock', id: d.id });
+      record(ctx, 'success', `Dock ${d.number} back online`, 'The door fault has been repaired.', { kind: 'dock', id: d.id });
     }
     const t = d.truckId ? s.trucks[d.truckId] : undefined;
     if (d.truckId && !t) {

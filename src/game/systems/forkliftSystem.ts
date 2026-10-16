@@ -8,7 +8,7 @@ import { product } from '../../data/products';
 import { INTERIOR } from '../layout/siteLayout';
 import type { SimContext } from '../simulation/context';
 import { forkliftBaseSpeed } from '../simulation/context';
-import { findStageSlot, isDockedStatus, notify, palletWorldPos } from '../simulation/helpers';
+import { findStageSlot, isDockedStatus, notify, palletWorldPos, record } from '../simulation/helpers';
 import { chooseStorageSlot, recordDemand } from './slottingSystem';
 import { angleDiff, approachAngle, clamp } from '../../utils/math';
 import { fmtDuration, gameMinutes } from '../../utils/format';
@@ -38,7 +38,7 @@ export function forkliftSystem(ctx: SimContext): void {
     }
     if (f.status === 'broken') {
       f.status = 'idle';
-      notify(ctx, 'success', `${f.id} repaired`, 'Back in service.', { kind: 'forklift', id: f.id }, false);
+      record(ctx, 'success', `${f.id} repaired`, 'Back in service.', { kind: 'forklift', id: f.id });
     }
     const wasAt = { x: f.x, z: f.z, h: f.heading, op: f.steps[f.stepIndex]?.op };
     execute(ctx, f, all);

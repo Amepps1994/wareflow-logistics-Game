@@ -304,6 +304,22 @@ export function spend(ctx: SimContext, amount: number, label: string, kind: Ledg
   addLedger(ctx, kind, -amount, label);
 }
 
+/** Notices the bell keeps per site. */
+export const NOTIFICATION_CAP = 60;
+
+/**
+ * File a notice in the bell, newest first. Past the cap the oldest read notice goes first, so routine records never
+ * push out something the player has not seen yet.
+ */
+function fileNotice(s: GameState, n: GameState['notifications'][number]): void {
+  const list = s.notifications;
+  list.unshift(n);
+  if (list.length <= NOTIFICATION_CAP) return;
+  let i = list.length - 1;
+  while (i >= 0 && !list[i]!.read) i--;
+  list.splice(i >= 0 ? i : list.length - 1, 1);
+}
+
 export function notify(
   ctx: SimContext,
   severity: NotificationSeverity,
@@ -314,11 +330,20 @@ export function notify(
   link?: NotificationLink,
 ): void {
   const s = ctx.s;
-  s.notifications.unshift({ id: nextNotificationId(s), t: s.time, severity, title, body, entity, ...(link ? { link } : {}), read: false });
-  if (s.notifications.length > 60) s.notifications.length = 60;
+  fileNotice(s, { id: nextNotificationId(s), t: s.time, severity, title, body, entity, ...(link ? { link } : {}), read: false });
   if (toast) ctx.fx.push({ type: 'toast', severity, title, body, entity, ...(link ? { link } : {}) });
   if (severity === 'warning' || severity === 'critical') ctx.fx.push({ type: 'sound', id: 'warning' });
   else if (severity === 'success') ctx.fx.push({ type: 'sound', id: 'chime' });
+}
+
+/**
+ * A routine record: in the bell for the history (with its link to what it is about), but filed as read, with no toast
+ * and no chime, so the bell's count only shows what needs the player. For news that is no news: an order delivered on
+ * time and in full (its +$ already floats up in the world), or the confirmation of something the player just did.
+ */
+export function record(ctx: SimContext, severity: NotificationSeverity, title: string, body = '', entity: EntityRef | null = null, link?: NotificationLink): void {
+  const s = ctx.s;
+  fileNotice(s, { id: nextNotificationId(s), t: s.time, severity, title, body, entity, ...(link ? { link } : {}), read: true });
 }
 
 export function adjustReputation(s: GameState, delta: number): void {

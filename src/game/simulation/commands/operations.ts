@@ -8,7 +8,7 @@ import { HEADINGS, INTERIOR, type SiteLayout } from '../../layout/siteLayout';
 import { clearSpot } from '../../systems/taskSystem';
 import { createForklift } from '../../entities/factories';
 import { product } from '../../../data/products';
-import { creditLeft, dockRepairing, inboundFor, isDockedStatus, notify, spend } from '../helpers';
+import { creditLeft, dockRepairing, inboundFor, isDockedStatus, notify, record, spend } from '../helpers';
 import { creditBlocker } from '../../ui-model/blockers';
 import { growBlocker, nextSize, sizeNames, siteTrucks } from '../../config/warehouse';
 import { gameMinutes } from '../../../utils/format';
@@ -152,7 +152,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     spend(c, total, `Training: ${SHIFT_BY_ID[shift].label.toLowerCase()} shift`, 'fee');
     for (const m of crew) trainUp(m);
     c.fx.push({ type: 'sound', id: 'success' });
-    notify(c, 'success', `${SHIFT_BY_ID[shift].label} shift trained`, `${crew.length} ${crew.length === 1 ? 'person' : 'people'} up a level.`, null, false);
+    record(c, 'success', `${SHIFT_BY_ID[shift].label} shift trained`, `${crew.length} ${crew.length === 1 ? 'person' : 'people'} up a level.`);
     return ok(`${SHIFT_BY_ID[shift].label} shift trained: ${crew.length} ${crew.length === 1 ? 'person' : 'people'} up a level for $${total.toLocaleString('en-US')}.`);
   }
 
@@ -216,7 +216,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     spend(c, ECONOMY.reorderFee, `Expedited reorder ${sku}`, 'fee');
     const booking = bookingForSku(s, sku);
     const id = scheduleInbound(c, { booking, sku, pallets: Math.min(booking.pallets[1], 6), etaMinutes: 12, expedite: true });
-    notify(c, 'info', `Reorder placed: ${pr.name}`, id ? `${id} arrives in about 12 min.` : '', id ? { kind: 'shipment', id } : null, false);
+    record(c, 'info', `Reorder placed: ${pr.name}`, id ? `${id} arrives in about 12 min.` : '', id ? { kind: 'shipment', id } : null);
     return ok(`Expedited delivery of ${pr.name} booked ($${ECONOMY.reorderFee}).`);
   }
 

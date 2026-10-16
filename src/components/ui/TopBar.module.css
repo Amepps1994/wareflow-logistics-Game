@@ -728,6 +728,16 @@
   background: var(--blue-100);
 }
 
+/* between what is new and what was seen before (routine records arrive already read) */
+.notifDivider {
+  padding: 10px 8px 4px;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
 .sev-info {
   color: var(--blue-600);
 }

@@ -265,6 +265,13 @@ a count where something waits for you. On the right of the strip are the
 network level and the XP to the next one, the company's reputation and the
 building's size.
 
+The **bell** in the top bar counts only what needs you: late, short or
+damaged deliveries, low stock, trucks on the road, client news, decisions and
+goals, which also pop up as toasts. Routine news (a delivery on time and in
+full, a repair finished, the confirmation of something you just did) goes into
+it already read, under **Earlier**, while a delivery's +$ floats up over the
+truck.
+
 The job: keep goods moving and shipments on time, for clients who pay for it.
 
 - **Clients** send the trucks. Each site opens with a few clients under
