@@ -135,7 +135,7 @@ export function truckCommands({ S, ctx }: CommandEnv) {
     if (sh.picked > 0) deliverInbound(c, sh, t);
     else if (sh.status !== 'delivered') {
       sh.status = 'cancelled';
-      adjustReputation(c.s, -3);
+      adjustReputation(c.s, -3, 'refused');
     }
   }
 
@@ -171,7 +171,7 @@ export function truckCommands({ S, ctx }: CommandEnv) {
         if (p && p.shipmentId === sh.id && p.loc.kind !== 'truck') p.shipmentId = null;
       }
       for (const k of Object.values(s.tasks)) if (k.shipmentId === sh.id && k.status === 'pending') cancelTask(s, k);
-      adjustReputation(s, -4);
+      adjustReputation(s, -4, 'refused');
     } else if (t.direction === 'inbound' && sh && sh.status !== 'delivered') {
       if (sh.picked > 0) {
         // part-unloaded in staging (moved off a door): sent away like from the dock, so what came off is received and paid
@@ -182,7 +182,7 @@ export function truckCommands({ S, ctx }: CommandEnv) {
       }
       // nothing came off: the delivery is refused
       sh.status = 'cancelled';
-      adjustReputation(s, -3);
+      adjustReputation(s, -3, 'refused');
     }
     sendToExit(c, t);
     t.manual = true;

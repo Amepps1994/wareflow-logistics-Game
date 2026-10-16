@@ -4,7 +4,7 @@
  * revenue, penalties and the on-time record.
  */
 import type { DelayCause, NotificationLink, Shipment, Truck } from '../../types/game';
-import { ECONOMY, ON_TIME_WINDOW, REPUTATION } from '../config/balance';
+import { ECONOMY, ON_TIME_WINDOW, REPUTATION, onTimeReputation } from '../config/balance';
 import { XP_PER_PALLET } from '../config/levels';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
@@ -169,8 +169,9 @@ function recordOutcome(ctx: SimContext, sh: Shipment, onTime: boolean, fraction:
       by[cause] = (by[cause] ?? 0) + 1;
     }
   }
-  adjustReputation(s, onTime ? REPUTATION.onTime : REPUTATION.late);
-  if (!inFull) adjustReputation(s, REPUTATION.partial * (1 - fraction));
+  // gains shrink towards the top, so reputation tracks the service instead of filling up
+  adjustReputation(s, onTime ? onTimeReputation(s.reputation) : REPUTATION.late, onTime ? 'onTime' : 'late');
+  if (!inFull) adjustReputation(s, REPUTATION.partial * (1 - fraction), 'short');
   s.progress.xp += Math.round(sh.totalPallets * fraction * (onTime ? XP_PER_PALLET.onTime : XP_PER_PALLET.late) * (sh.priority === 'rush' ? XP_PER_PALLET.rushMult : 1));
   s.progress.shipmentsCompleted++;
   recordContractOutcome(ctx, sh, onTime && inFull);
@@ -310,7 +311,7 @@ function claimsNote(sh: Shipment): string {
 
 /** Damaged pallets shipped "as is" come back as claims, and cost reputation: what the claims come to. */
 function damageClaims(ctx: SimContext, sh: Shipment): number {
-  if (sh.damagedShipped > 0) adjustReputation(ctx.s, -2 * sh.damagedShipped);
+  if (sh.damagedShipped > 0) adjustReputation(ctx.s, -2 * sh.damagedShipped, 'damaged');
   return sh.damagedShipped * 220;
 }
 

@@ -324,7 +324,7 @@ function freeDoorForOutbound(ctx: SimContext, doors: Dock[]): boolean {
   if (sh.picked > 0) deliverInbound(ctx, sh, last);
   else if (sh.status !== 'delivered') {
     sh.status = 'cancelled';
-    adjustReputation(s, -3);
+    adjustReputation(s, -3, 'refused');
   }
   finishAtDock(ctx, last);
   return true;

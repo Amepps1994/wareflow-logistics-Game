@@ -5,14 +5,17 @@
  * renewal that does), and buys a forklift, a dock or rack space when the
  * load calls for it and the cash allows, and grows the warehouse as soon as
  * it may and can afford it with some cash to spare. Events take their
- * defaults. It starts as a new career does, in the small van unit, unless
- * the fifth argument is `classic` (the three-dock building from before
- * warehouse sizes).
+ * defaults, unless the sixth argument is `decide`: then it answers each with
+ * its first option when the cash allows, as an attentive player would. It
+ * starts as a new career does, in the small van unit, unless the fifth
+ * argument is `classic` (the three-dock building from before warehouse
+ * sizes).
  *
  * Reports every few game hours (level, XP, cash, profit, on-time share,
- * workload, clients) and, at the end, when each level was reached.
+ * workload, clients, and what moved reputation that day) and, at the end,
+ * when each level was reached.
  *
- * Usage: npm run sim:career -- [gameHours=48] [seed=20481] [maxLoad=0.85] [reportEvery=4] [unit|classic]
+ * Usage: npm run sim:career -- [gameHours=48] [seed=20481] [maxLoad=0.85] [reportEvery=4] [unit|classic] [decide]
  * (maxLoad is the rush-hour workload, as the Contracts tab shows it.)
  */
 import { createInitialState } from '../src/game/simulation/createInitialState';
@@ -36,6 +39,8 @@ const seed = Number(argv[1] || 20481);
 const maxLoad = Number(argv[2] || 0.85);
 const reportEvery = Number(argv[3] || 4);
 const start = argv[4] === 'classic' ? 'classic' : 'unit';
+/** `decide`: answer each event with its first (primary) option when the cash allows; otherwise every event takes its default. */
+const decide = argv[5] === 'decide';
 
 const sim = new Simulation(createInitialState({ tutorial: false, seed, start }));
 const cmd = createCommands(sim);
@@ -157,7 +162,12 @@ const totalTicks = Math.round(hours * HOUR * 30);
 for (let i = 0; i < totalTicks; i++) {
   sim.tick();
   if (i % 60 === 0) sim.drainEffects();
-  for (const ev of s().events) if (!ev.resolved) ev.expiresAt = s().time;
+  for (const ev of s().events) {
+    if (ev.resolved) continue;
+    const primary = ev.options.find((o) => o.tone === 'primary');
+    if (decide && primary && s().economy.cash - (primary.cost ?? 0) > 4000 && cmd.resolveEvent(ev.id, primary.id).ok) continue;
+    ev.expiresAt = s().time;
+  }
   if (s().progress.level > Object.keys(levelAt).length) levelAt[s().progress.level] = s().time;
   // a yard where nothing has finished for two game hours while trucks wait is stuck
   if (i % 300 === 0) {
@@ -211,7 +221,13 @@ for (let i = 0; i < totalTicks; i++) {
       .sort((a, b) => b[1] - a[1])
       .map(([k, n]) => `${k} ${n}`)
       .join(', ');
-    console.log(`${row.join(' ')}  ${late ? `late today: ${late}` : ''}  util fl ${Math.round(forkliftUtilization(s()) * 100)}% dk ${Math.round(dockUtilization(s()) * 100)}%`);
+    // what moved reputation today, biggest first
+    const rep = Object.entries(s().metrics.repToday ?? {})
+      .filter(([, n]) => Math.abs(n) >= 0.05)
+      .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+      .map(([k, n]) => `${k} ${n > 0 ? '+' : ''}${n.toFixed(1)}`)
+      .join(', ');
+    console.log(`${row.join(' ')}  ${late ? `late today: ${late}` : ''}  util fl ${Math.round(forkliftUtilization(s()) * 100)}% dk ${Math.round(dockUtilization(s()) * 100)}%${rep ? `  rep today: ${rep}` : ''}`);
     for (const l of log.splice(0)) console.log(l);
     lastCash = e.cash;
     lastRev = e.revenueTotal;

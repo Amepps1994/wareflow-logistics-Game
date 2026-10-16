@@ -340,7 +340,7 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
       if (optionId === 'accept' && d.sku) {
         const id = scheduleOutbound(ctx, { priority: 'rush', sku: d.sku, pallets: d.units ?? 2, etaMinutes: 8, allowanceMinutes: d.minutes ?? RUSH_MINUTES });
         notify(ctx, 'info', 'Rush order accepted', id ? `${id} released for picking. Prioritise its truck when it arrives.` : '', id ? { kind: 'shipment', id } : null);
-      } else adjustReputation(s, REPUTATION.declinedRush);
+      } else adjustReputation(s, REPUTATION.declinedRush, 'declined');
       break;
     case 'forkliftBreakdown': {
       const f = d.forkliftId ? s.forklifts[d.forkliftId] : undefined;

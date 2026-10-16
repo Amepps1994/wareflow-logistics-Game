@@ -70,7 +70,7 @@ export function economySystem(ctx: SimContext): void {
       (t) => t.status === 'approaching' && t.speed < 0.4 && t.pts[0]!.z > LANES.gateZ + 2 && t.motion && t.motion.cum[t.motion.cum.length - 1]! - t.motion.s > 1,
     ).length;
     if (roadQueue > 0) {
-      adjustReputation(s, -ECONOMY.roadQueueRepPerMinute * roadQueue * (30 / SIM_SECONDS_PER_GAME_MINUTE));
+      adjustReputation(s, -ECONOMY.roadQueueRepPerMinute * roadQueue * (30 / SIM_SECONDS_PER_GAME_MINUTE), 'road');
       if (s.time - s.lastQueueAlert > 200) {
         s.lastQueueAlert = s.time;
         notify(ctx, 'warning', 'Trucks queuing on the public road', `${plural(roadQueue, 'truck')} ${roadQueue === 1 ? 'is' : 'are'} waiting outside the gate. Free up docks or staging bays.`, { kind: 'gate', id: 'gate' });
@@ -101,6 +101,7 @@ export function economySystem(ctx: SimContext): void {
     m.lateToday = 0;
     m.delayToday = {};
     m.lateByCause = {};
+    m.repToday = {};
     m.putawayToday = 0;
     m.outboundTrucksToday = 0;
     m.inboundTrucksToday = 0;

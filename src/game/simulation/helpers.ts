@@ -8,6 +8,7 @@ import type {
   NotificationLink,
   NotificationSeverity,
   Pallet,
+  ReputationCause,
   Shipment,
   SlotZone,
   Truck,
@@ -346,8 +347,13 @@ export function record(ctx: SimContext, severity: NotificationSeverity, title: s
   fileNotice(s, { id: nextNotificationId(s), t: s.time, severity, title, body, entity, ...(link ? { link } : {}), read: true });
 }
 
-export function adjustReputation(s: GameState, delta: number): void {
+/** Change reputation (kept within 0–100), booking what it really moved to today's split by cause when one is given. */
+export function adjustReputation(s: GameState, delta: number, cause?: ReputationCause): void {
+  const before = s.reputation;
   s.reputation = Math.max(0, Math.min(100, s.reputation + delta));
+  if (!cause || s.reputation === before) return;
+  const by = (s.metrics.repToday ??= {});
+  by[cause] = (by[cause] ?? 0) + (s.reputation - before);
 }
 
 /** Trucks physically inside the site (between the gate and the exit). */

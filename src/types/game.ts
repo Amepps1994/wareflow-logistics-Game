@@ -465,6 +465,13 @@ export type Priority = 'standard' | 'express' | 'rush';
  */
 export type DelayCause = 'road' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault';
 
+/**
+ * What moved reputation: shipments on time and late, loads short of the order, trucks queued on the public road,
+ * damaged goods shipped, rush orders declined, clients lost (walked away or cancelled) and trucks turned away (a delivery
+ * refused, an order sent off empty).
+ */
+export type ReputationCause = 'onTime' | 'late' | 'short' | 'road' | 'damaged' | 'declined' | 'clients' | 'refused';
+
 export interface ShipmentLine {
   sku: string;
   pallets: number;
@@ -614,6 +621,8 @@ export interface Metrics {
   /** Time lost today by cause (sim seconds, over every truck) and today's late shipments by main cause. */
   delayToday: Partial<Record<DelayCause, number>>;
   lateByCause: Partial<Record<DelayCause, number>>;
+  /** Reputation gained (+) and lost (−) today by cause; missing in a save from before it was kept. */
+  repToday?: Partial<Record<ReputationCause, number>>;
 }
 
 export type EventKind =

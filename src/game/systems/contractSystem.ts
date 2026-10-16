@@ -324,7 +324,7 @@ export function cancelContract(ctx: SimContext, id: string): { ok: boolean; mess
   if (!c || c.status !== 'active') return { ok: false, message: 'That contract is not running.' };
   const fee = cancelFee(c);
   spend(ctx, fee, `Cancelled ${c.client}`, 'fee');
-  adjustReputation(s, SLA.cancelledRep);
+  adjustReputation(s, SLA.cancelledRep, 'clients');
   endContract(ctx, c, 'cancelled');
   return { ok: true, message: `Cancelled ${c.client}: $${fee.toLocaleString('en-US')} fee. Booked trucks still come.` };
 }
@@ -419,7 +419,7 @@ export function recordContractOutcome(ctx: SimContext, sh: Shipment, onTime: boo
     // an opening client sees its first term out: the shipments it allows to put things right count from then
     if (inStarterTerm(s, c)) return;
     if (++c.sinceWarning >= SLA.grace) {
-      adjustReputation(s, SLA.terminatedRep);
+      adjustReputation(s, SLA.terminatedRep, 'clients');
       notify(ctx, 'critical', `${c.client} ended the contract`, `Service stayed below ${Math.round(c.terms.sla * 100)}% on time. Reputation ${SLA.terminatedRep}.`, null, true, 'contracts');
       endContract(ctx, c, 'terminated');
     }

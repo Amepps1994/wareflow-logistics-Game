@@ -157,7 +157,7 @@ function CareerTracker() {
         </span>
         <span className={s.xpText}>{v.next ? `${fmtInt(v.xp)} / ${fmtInt(v.next)} XP` : 'Top level'}</span>
       </span>
-      <span className={s.rep} title="Reputation: on-time work raises it; late orders and queues cost it. Growing the warehouse and opening sites need it.">
+      <span className={s.rep} title="Reputation settles a little above your on-time share: late or short loads, trucks queued on the road and damaged goods cost it (the Performance tab shows what moved it today). Growing the warehouse and opening sites need it.">
         <IconStar size={14} /> {v.rep}
       </span>
       {v.legacy ? null : (

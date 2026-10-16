@@ -34,7 +34,7 @@ Other scripts:
 | `npm run sim:test` | Headless run of the acceptance scenario (A–O checks, see below) |
 | `npm run check` | Type-check, lint, unit tests and the acceptance scenario together |
 | `npm run sim:soak -- 120 buyForklift,extraDock` | Long headless run (sim minutes, then optional upgrades, seed, storage strategy and network level) that reports throughput, money and anything stuck |
-| `npm run sim:career -- 72 20481 0.85` | A headless career (game hours, seed, rush-hour workload limit): a simple player accepts the offers that fit, buys a forklift or a dock to make room, and the run reports levels, profit, on-time share, workload and why shipments ran late — for balancing |
+| `npm run sim:career -- 72 20481 0.85` | A headless career (game hours, seed, rush-hour workload limit, then optionally the report interval, `unit` or `classic`, and `decide`): a simple player accepts the offers that fit, buys a forklift or a dock to make room, takes every decision's default (with `decide`, its first option when the cash allows), and the run reports levels, profit, on-time share, workload, why shipments ran late and what moved reputation — for balancing |
 | `npm run audio` | Rebuild the sound samples in `public/audio` from the original recordings (git, Python 3 with NumPy and SciPy, ffmpeg; see Sound) |
 | `npm run desktop` | Build the game and open it in the desktop app from source (any OS) |
 | `npm run desktop:win` | Type-check, build and package the Windows installer and portable .exe into `release/` (run it on Windows) |
@@ -294,6 +294,14 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   and the run ends. The cash chip shows the credit left once you are overdrawn,
   and anything that would cross the line (a paid decision, a dock repair, an
   expedited reorder, a contract's cancellation fee) is refused instead.
+- **Reputation** (the star on the right of the tabs) follows your service. A
+  shipment on time adds to it, but less the higher it already is, while a late
+  one costs 3, so it settles a little above your on-time share (about 92 at
+  90% on time, 96 at 95%) instead of filling up. Short loads, trucks queued on
+  the public road, damaged goods shipped, declined rush orders, clients lost
+  and trucks turned away cost it too; the Performance tab shows what moved it
+  today. Better reputation brings bigger, better-paid offers sooner, and
+  growing a building and opening a site each need some.
 - **Bottlenecks** are real: when every dock is busy trucks queue in staging and
   then on the public road; when forklifts are busy jobs wait; when the racks are
   full unloading stops; when stock runs out orders ship short; batteries run

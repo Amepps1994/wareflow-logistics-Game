@@ -2,7 +2,7 @@
  * View models for HUD panels: plain data derived from GameState. Components
  * call these through `useSim(...)` so they only re-render when a value changes.
  */
-import type { EntityRef, GameState, Shipment, Truck, UpgradeId, StaffMember } from '../../types/game';
+import type { EntityRef, GameState, ReputationCause, Shipment, Truck, UpgradeId, StaffMember } from '../../types/game';
 import { PRODUCTS, product } from '../../data/products';
 import { carrier } from '../../data/carriers';
 import { getLayout } from '../layout/siteLayout';
@@ -554,6 +554,26 @@ export function perfView(s: GameState): PerfView {
     throughput: throughputPerHour(s),
     reputation: Math.round(s.reputation),
   };
+}
+
+/** What each cause of a reputation change is called on the Performance tab. */
+export const REPUTATION_CAUSE_LABEL: Record<ReputationCause, string> = {
+  onTime: 'Shipments on time',
+  late: 'Late shipments',
+  short: 'Loads short of the order',
+  road: 'Trucks queued on the road',
+  damaged: 'Damaged goods shipped',
+  declined: 'Rush orders declined',
+  clients: 'Clients lost',
+  refused: 'Trucks turned away',
+};
+
+/** What moved reputation today at this site, biggest first (changes under 0.1 left out), rounded to tenths. */
+export function reputationToday(s: GameState): { cause: ReputationCause; label: string; change: number }[] {
+  return (Object.entries(s.metrics.repToday ?? {}) as [ReputationCause, number][])
+    .map(([cause, n]) => ({ cause, label: REPUTATION_CAUSE_LABEL[cause], change: Math.round(n * 10) / 10 }))
+    .filter((r) => Math.abs(r.change) >= 0.1)
+    .sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
 }
 
 /**

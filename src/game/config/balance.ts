@@ -108,12 +108,25 @@ export const ECONOMY = {
 
 export const REPUTATION = {
   onTime: 1.1,
+  /**
+   * An on-time shipment adds the full `onTime` while reputation has this much room below the top, and less in
+   * proportion above that, so reputation settles a little above the on-time share instead of filling up: with
+   * every late one costing 3, about 83 at 80% on time, 92 at 90%, 96 at 95% and 99 at 98%. Trucks queued on the
+   * road, short loads, damaged goods and declined rush orders take it lower.
+   */
+  onTimeHeadroom: 25,
   late: -3,
   partial: -4,
   declinedRush: -1.5,
   min: 0,
   max: 100,
 };
+
+/** What an on-time shipment adds to reputation at this reputation (see REPUTATION.onTimeHeadroom). */
+export function onTimeReputation(reputation: number): number {
+  const room = Math.max(0, REPUTATION.max - reputation);
+  return REPUTATION.onTime * Math.min(1, room / REPUTATION.onTimeHeadroom);
+}
 
 export const STORAGE = {
   /** Warehouse utilisation above which handling slows and alerts fire. */
