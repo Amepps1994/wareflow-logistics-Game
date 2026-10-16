@@ -4,7 +4,7 @@ import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { staffView, type StaffRow, type TrainRow, type TrainingCrew } from '../../../game/ui-model/staff';
 import type { OfficeView } from '../../../game/ui-model/office';
-import { FLOOR_ROLES, ROLE_LABEL, ROLE_SHORT, SKILL, STAFF, VEST_COLOR } from '../../../game/config/staff';
+import { ROLE_LABEL, ROLE_SHORT, SKILL, STAFF, VEST_COLOR } from '../../../game/config/staff';
 import type { ShiftId } from '../../../types/game';
 import { fmtMoney } from '../../../utils/format';
 import { Button, Chip, IconTile, Progress, Section, Segmented, Toggle, cx } from '../../ui/primitives';
@@ -15,6 +15,9 @@ import { Note, panelStyles as ps } from './common';
 import st from './StaffPanel.module.css';
 
 const SHIFT_ICON = { day: IconSun, evening: IconSunset, night: IconMoon } as const;
+
+/** The roster grid's columns: the shift, one per floor role shown, the pay. */
+const gridColumns = (roles: number) => ({ gridTemplateColumns: `minmax(0, 1.25fr) repeat(${roles}, minmax(0, 1fr)) minmax(0, 0.8fr)` });
 
 /** Staff tab: who is on duty and what they are doing, the shift roster and wages. */
 export function StaffPanel() {
@@ -70,9 +73,9 @@ export function StaffPanel() {
           <Toggle checked={v.autoCrew} label="Crew every forklift on every shift" onChange={(on) => runCommand('setAutoCrew', on)} />
         </div>
         <div className={st.grid} role="table" aria-label="People per shift and role">
-          <div className={cx(st.gridRow, st.gridHead)} role="row">
+          <div className={cx(st.gridRow, st.gridHead)} role="row" style={gridColumns(v.floorRoles.length)}>
             <span role="columnheader">Shift</span>
-            {FLOOR_ROLES.map((r) => (
+            {v.floorRoles.map((r) => (
               <span key={r} role="columnheader" className={st.roleHead} style={{ boxShadow: `inset 0 -3px 0 ${VEST_COLOR[r]}` }}>
                 {ROLE_SHORT[r]}
               </span>
@@ -82,7 +85,7 @@ export function StaffPanel() {
             </span>
           </div>
           {v.roster.map((row) => (
-            <div key={row.shift} className={cx(st.gridRow, row.current && st.current)} role="row">
+            <div key={row.shift} className={cx(st.gridRow, row.current && st.current)} role="row" style={gridColumns(v.floorRoles.length)}>
               <span role="cell" className={st.shiftCell}>
                 <b>{row.label}</b>
                 <small>
@@ -90,7 +93,7 @@ export function StaffPanel() {
                   {row.premium > 1 ? ` · +${Math.round((row.premium - 1) * 100)}%` : ''}
                 </small>
               </span>
-              {FLOOR_ROLES.map((role) => (
+              {v.floorRoles.map((role) => (
                 <Stepper
                   key={role}
                   label={`${ROLE_SHORT[role]} on the ${row.shift} shift`}
@@ -107,8 +110,9 @@ export function StaffPanel() {
           ))}
         </div>
         <p className={ps.hint}>
-          Hourly pay for a rookie: operator ${STAFF.wagePerHour.operator}, dock checker ${STAFF.wagePerHour.checker}, gate clerk ${STAFF.wagePerHour.clerk}{' '}
-          (skilled staff ${SKILL.payRise[1]} more, experts ${SKILL.payRise[2]}). No clerk: a slow self-service kiosk; two: a fast lane.
+          Hourly pay for a rookie: operator ${STAFF.wagePerHour.operator}, dock checker ${STAFF.wagePerHour.checker}, gate clerk ${STAFF.wagePerHour.clerk}
+          {v.floorRoles.includes('sorter') ? `, sorter $${STAFF.wagePerHour.sorter}` : ''} (skilled staff ${SKILL.payRise[1]} more, experts ${SKILL.payRise[2]}). No clerk: a slow
+          self-service kiosk; two: a fast lane.{v.floorRoles.includes('sorter') ? ' Sorters scan and label deliveries in the sort lanes; with none on a shift, pallets go into the racks unscanned.' : ''}
         </p>
       </Section>
 

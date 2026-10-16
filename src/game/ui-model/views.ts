@@ -6,9 +6,9 @@ import type { EntityRef, GameState, ReputationCause, Shipment, Truck, UpgradeId,
 import { PRODUCTS, product } from '../../data/products';
 import { carrier } from '../../data/carriers';
 import { getLayout } from '../layout/siteLayout';
-import { computeInventory, dockRepairing, inboundFor, inventoryAccuracy, isOnSite, leaveBy, stockOnHand, storageCounts } from '../simulation/helpers';
+import { computeInventory, dockRepairing, inboundFor, inventoryAccuracy, isOnSite, leaveBy, sortLaneCounts, stockOnHand, storageCounts } from '../simulation/helpers';
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
-import { checkerAt, clerksAtGate, dockNeedsChecker, uncrewedForklifts } from '../systems/staffSystem';
+import { checkerAt, clerksAtGate, dockNeedsChecker, sortersOnDuty, uncrewedForklifts } from '../systems/staffSystem';
 import { truckProgress } from '../systems/truckSystem';
 import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_STEP } from '../config/tutorial';
 import { clockString, gameMinutes, fmtDuration, fmtMoney, isSet } from '../../utils/format';
@@ -814,6 +814,19 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   }
   if (s.staff && clerksAtGate(s) === 0 && !coming((m) => m.role === 'clerk')) {
     out.push({ id: 'kiosk', tone: 'info', title: 'Gate on self-service', detail: 'With no gate clerk, check-in takes 2.5 times as long.', entity: { kind: 'gate', id: 'gate' }, staff: true });
+  }
+  if (s.staff && L.sortingArea && sortersOnDuty(s) === 0 && !coming((m) => m.role === 'sorter')) {
+    const lanes = sortLaneCounts(s, L);
+    if (lanes.unsorted > 0) {
+      out.push({
+        id: 'sorters',
+        tone: 'warn',
+        title: 'Nobody at the sort benches',
+        detail: `${lanes.unsorted} pallet${lanes.unsorted === 1 ? '' : 's'} in the sort lanes go into the racks unscanned. Add a sorter for this shift.`,
+        entity: { kind: 'slot', id: L.sortSlotIds[0]! },
+        staff: true,
+      });
+    }
   }
   const fu = forkliftUtilization(s);
   const pendingTasks = Object.values(s.tasks).filter((k) => k.status === 'pending').length;

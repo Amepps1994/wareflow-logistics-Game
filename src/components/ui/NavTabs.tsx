@@ -25,8 +25,8 @@ const TABS: TabDef[] = [
   { id: 'overview', label: 'Overview', icon: IconLayoutDashboard, hint: 'The site at a glance: docks, forklifts and what needs attention' },
   { id: 'contracts', label: 'Contracts', icon: IconHandshake, hint: 'Your clients and new contract offers' },
   { id: 'stock', label: 'Stock', icon: IconBoxes, hint: 'What is in the racks, what is low, and where pallets are stored' },
-  { id: 'staff', label: 'Staff', icon: IconUsers, hint: 'Operators, dock checkers and gate clerks on each shift, and the site office' },
-  { id: 'upgrades', label: 'Upgrades', icon: IconSparkles, hint: 'Grow the warehouse, rent the site office, buy forklifts, docks and racks' },
+  { id: 'staff', label: 'Staff', icon: IconUsers, hint: 'Operators, dock checkers, gate clerks and sorters on each shift, and the site office' },
+  { id: 'upgrades', label: 'Upgrades', icon: IconSparkles, hint: 'Grow the warehouse, build the sorting area, rent the site office, buy forklifts, docks and racks' },
   { id: 'performance', label: 'Performance', icon: IconChartColumn, hint: 'Money, on-time record and where time went' },
   { id: 'goals', label: 'Goals', icon: IconTarget, hint: 'Career goals and their rewards (G)' },
 ];

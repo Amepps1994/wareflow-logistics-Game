@@ -116,7 +116,8 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const r = s.staffing.roster;
     if (!SHIFT_IDS.includes(shift) || !FLOOR_ROLES.includes(role)) return fail('Unknown shift or role.');
     if (role === 'operator' && r.autoCrew) return fail('Turn off "Crew every forklift" to set operators by hand.');
-    const max = role === 'operator' ? Object.keys(s.forklifts).length : role === 'checker' ? STAFF.maxCheckers : STAFF.maxClerks;
+    if (role === 'sorter' && count > 0 && !effectiveFixtures(s).sortingArea) return fail('Build the sorting area first (Upgrades → Warehouse).');
+    const max = role === 'operator' ? Object.keys(s.forklifts).length : role === 'checker' ? STAFF.maxCheckers : role === 'sorter' ? STAFF.maxSorters : STAFF.maxClerks;
     const n = Math.max(0, Math.min(max, Math.round(count)));
     if (n === r.counts[shift][role]) return ok(`${SHIFT_BY_ID[shift].label} shift: ${n} ${n === 1 ? ROLE_LABEL[role].toLowerCase() : ROLE_PLURAL[role].toLowerCase()}`);
     r.counts[shift][role] = n;
@@ -340,6 +341,14 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
       case 'siteOffice': {
         const lvl = OFFICE_LEVELS[level]!;
         detail = `${lvl.name}: ${lvl.desks} desks. Fill them in the Staff tab: an operations manager, accountants, IT technicians and account managers each do something for the business.`;
+        break;
+      }
+      case 'sortingArea': {
+        syncLayoutState(s);
+        // a sorter joins every shift, so the lanes are cleared from the start
+        for (const sh of SHIFT_IDS) if (s.staffing.roster.counts[sh].sorter === 0) s.staffing.roster.counts[sh].sorter = 1;
+        syncRoster(s);
+        detail = 'Eight sort lanes in the east hall, and a sorter on every shift. Deliveries are unloaded into the lanes and scanned, checked and labelled before a forklift puts them away by demand. More sorters in the Staff tab.';
         break;
       }
       default:

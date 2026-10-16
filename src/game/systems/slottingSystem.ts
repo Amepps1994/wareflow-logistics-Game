@@ -180,12 +180,14 @@ function freeEligible(ctx: SimContext, sku: string): string[] {
 
 /**
  * Storage slot for a pallet of `sku` under the site's strategy. `near` is
- * where the forklift will pick the pallet up.
+ * where the forklift will pick the pallet up. A pallet the sorting area has
+ * scanned and labelled (`sorted`) carries its class on the label, so it goes
+ * by demand even where the strategy is the plain nearest slot.
  */
-export function chooseStorageSlot(ctx: SimContext, sku: string, nearX: number, nearZ: number): string | null {
+export function chooseStorageSlot(ctx: SimContext, sku: string, nearX: number, nearZ: number, sorted = false): string | null {
   const { s, L } = ctx;
   const strategy = s.slotting?.strategy ?? 'nearest';
-  if (strategy === 'nearest') return findStorageSlot(ctx, sku, nearX, nearZ);
+  if (strategy === 'nearest' && !sorted) return findStorageSlot(ctx, sku, nearX, nearZ);
   if (strategy === 'grouped') {
     const g = groupedSlot(ctx, sku, freeEligible(ctx, sku), nearX, nearZ);
     return g ?? findStorageSlot(ctx, sku, nearX, nearZ);

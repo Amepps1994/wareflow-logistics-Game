@@ -50,10 +50,11 @@ import {
 import { isOfficeRole } from '../config/office';
 import { officeChanged, officeEffects } from './officeEffects';
 import { staffName } from '../../data/people';
-import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, parkSide, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
-import { BUILDING, type SiteLayout } from '../layout/siteLayout';
+import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, parkSide, sortStand, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
+import { BUILDING, INTERIOR, type SiteLayout } from '../layout/siteLayout';
 import type { SimContext } from '../simulation/context';
 import { addLedger, notify } from '../simulation/helpers';
+import type { Pallet } from '../../types/game';
 import { approachAngle, dist } from '../../utils/math';
 import { dayOf } from '../../utils/format';
 
@@ -67,9 +68,9 @@ const PRESENT = new Set<StaffMember['status']>(['arriving', 'walking', 'waiting'
 // Roster
 // ---------------------------------------------------------------------------
 
-/** Every forklift crewed, a dock checker for every door and one gate clerk, on every shift. */
+/** Every forklift crewed, a dock checker for every door and one gate clerk, on every shift; sorters come with the sorting area. */
 export function defaultRoster(docks = 3): StaffRoster {
-  const c = () => ({ operator: 2, checker: docks, clerk: 1 });
+  const c = () => ({ operator: 2, checker: docks, clerk: 1, sorter: 0 });
   return { autoCrew: true, counts: { day: c(), evening: c(), night: c() } };
 }
 
@@ -252,6 +253,18 @@ export function clerksAtGate(s: GameState): number {
   return n;
 }
 
+/** Sorters on site this shift (at the benches, on their way to them, or walking in): the sort lanes will be cleared. */
+export function sortersOnDuty(s: GameState): number {
+  let n = 0;
+  for (const m of members(s)) if (m.role === 'sorter' && PRESENT.has(m.status) && shiftActive(s, m)) n++;
+  return n;
+}
+
+/** How fast a sorter scans and labels pallets: skill and trait, and twice as fast with the automated sorter. */
+export function sortPace(s: GameState, m: StaffMember): number {
+  return paceOf(m) * (traitOf(m).sort ?? 1) * ((s.upgrades.automatedSorting ?? 0) > 0 ? 2 : 1);
+}
+
 /** Gate check-in/out time multiplier from the clerks on duty (how many, and how quick they are). */
 export function gateFactor(s: GameState): number {
   if (!s.staff) return 1;
@@ -422,6 +435,8 @@ function postSpot(s: GameState, L: SiteLayout, post: StaffPost): Vec2 | null {
       return BREAK_SLOTS[post.slot % BREAK_SLOTS.length]!;
     case 'office':
       return WALK.officeDoor;
+    case 'sort':
+      return sortStand(post.slot);
     case 'gate':
       return WALK.gateSlots[post.slot] ?? WALK.gateSlots[0]!;
     case 'dock': {
@@ -441,6 +456,8 @@ function postNode(L: SiteLayout, g: WalkGraph, post: StaffPost, spot: Vec2): str
       return `seat${post.slot % BREAK_SLOTS.length}`;
     case 'office':
       return 'officeDoor';
+    case 'sort':
+      return `srt${((post.slot % INTERIOR.sortBayXs.length) + INTERIOR.sortBayXs.length) % INTERIOR.sortBayXs.length}`;
     case 'gate':
       return `gate${post.slot}`;
     case 'dock':
@@ -483,6 +500,7 @@ function goTo(s: GameState, L: SiteLayout, m: StaffMember, post: StaffPost, stat
 
 function sendHome(_s: GameState, L: SiteLayout, m: StaffMember): void {
   m.post = null;
+  m.sorting = null;
   m.status = 'leaving';
   const g = walkGraph(L);
   m.path = walkRoute(g, { x: m.x, z: m.z }, m.indoor, 'car');
@@ -557,6 +575,11 @@ export function crewAtPosts(s: GameState, L: SiteLayout, keepNames = false): voi
       m.post = { kind: 'office', slot: 0 };
       m.status = 'working';
       place(m, WALK.officeDoor, -Math.PI / 2);
+    } else if (m.role === 'sorter') {
+      // in the break area until the next pass sends them to the sort benches
+      m.post = { kind: 'break', slot: breakSlot(s, m) };
+      m.status = 'idle';
+      place(m, BREAK_SLOTS[m.post.slot]!, 0);
     } else {
       m.post = null;
       m.status = 'idle';
@@ -655,6 +678,77 @@ function assignPosts(ctx: SimContext, cur: ShiftId): void {
     if (!m) break;
     goTo(s, L, m, { kind: 'gate', slot });
   }
+
+  // sorters: a stand each at the sort benches (without a sorting area they wait in the break area)
+  if (L.sortingArea) {
+    const stands = INTERIOR.sortBayXs.length;
+    const taken = new Set(crew.filter((m) => m.role === 'sorter' && m.post?.kind === 'sort').map((m) => (m.post as { slot: number }).slot % stands));
+    for (const m of free('sorter')) {
+      let slot = 0;
+      while (slot < stands && taken.has(slot)) slot++;
+      slot %= stands;
+      taken.add(slot);
+      goTo(s, L, m, { kind: 'sort', slot });
+    }
+  }
+}
+
+/**
+ * A sorter at the benches: scans, checks and labels the pallet in hand, or picks the next unsorted pallet in the
+ * sort lanes (nearest first, not one another sorter is on) and walks to the stand by its lane. A scanned pallet's
+ * records match its contents and it goes into the racks by demand (inventorySystem creates the put-away).
+ */
+function sortBeat(ctx: SimContext, m: StaffMember): void {
+  const { s, L, dt } = ctx;
+  if (m.path.length) {
+    walk(ctx, m);
+    return;
+  }
+  m.speed = 0;
+  face(m, Math.PI / 2, dt);
+  const inLane = (p: Pallet) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'sort';
+  const cur = m.sorting ? s.pallets[m.sorting] : undefined;
+  if (cur && inLane(cur) && !cur.sorted && !cur.taskId) {
+    if (s.time - m.timer >= STAFF.sortSeconds / sortPace(s, m)) finishSort(ctx, m, cur);
+    return;
+  }
+  m.sorting = null;
+  const claimed = new Set<string>();
+  for (const o of members(s)) if (o !== m && o.sorting) claimed.add(o.sorting);
+  let best: { p: Pallet; bay: number } | null = null;
+  let bd = Infinity;
+  for (const sid of L.sortSlotIds) {
+    const pid = s.slots[sid]?.palletId;
+    const p = pid ? s.pallets[pid] : undefined;
+    if (!p || p.sorted || p.taskId || claimed.has(p.id)) continue;
+    const def = L.slots[sid]!;
+    const d = Math.abs(def.x - m.x);
+    if (d < bd) {
+      bd = d;
+      best = { p, bay: def.bay };
+    }
+  }
+  if (!best) return;
+  m.sorting = best.p.id;
+  m.timer = s.time;
+  // to the stand by that lane, if not there already (arriving sets the timer again)
+  if (m.post?.kind !== 'sort' || m.post.slot !== best.bay || dist(m, sortStand(best.bay)) > 0.3) goTo(s, L, m, { kind: 'sort', slot: best.bay }, 'walking');
+}
+
+function finishSort(ctx: SimContext, m: StaffMember, p: Pallet): void {
+  const { s, L } = ctx;
+  p.sorted = true;
+  const diff = p.recordedUnits - p.units;
+  if (diff !== 0) {
+    // scanned and counted: the records are right from here on
+    p.recordedUnits = p.units;
+    s.metrics.shrinkToday += diff;
+  }
+  s.metrics.sortedToday = (s.metrics.sortedToday ?? 0) + 1;
+  m.sorting = null;
+  m.timer = s.time;
+  const def = p.loc.kind === 'slot' ? L.slots[p.loc.slotId] : undefined;
+  if (def) ctx.fx.push({ type: 'float', x: def.x, y: def.y + 1.5, z: def.z, text: 'Sorted', tone: 'info' });
 }
 
 /** People whose shift is over (or who were let go) hand over and go home. */
@@ -675,7 +769,8 @@ function releaseOutgoing(ctx: SimContext, cur: ShiftId): void {
           o.role === m.role &&
           PRESENT.has(o.status) &&
           o.post?.kind === p.kind &&
-          (p.kind === 'gate' ? (o.post as { slot: number }).slot === p.slot : (o.post as { id: string }).id === (p as { id: string }).id),
+          // the same window at the gate or the same vehicle or door; any stand at the sort benches
+          (p.kind === 'gate' ? (o.post as { slot: number }).slot === p.slot : p.kind === 'sort' ? true : (o.post as { id: string }).id === (p as { id: string }).id),
       );
     if (post?.kind === 'forklift') {
       const f = s.forklifts[post.id];
@@ -701,7 +796,7 @@ function releaseOutgoing(ctx: SimContext, cur: ShiftId): void {
       alight(s, m, f);
       continue;
     }
-    if (post?.kind === 'dock' || post?.kind === 'gate') {
+    if (post?.kind === 'dock' || post?.kind === 'gate' || post?.kind === 'sort') {
       const relief = reliefFor(post);
       if (relief && relief.status === 'working') sendHome(s, L, m);
       else if (!relief && late > 2 * SIM_SECONDS_PER_GAME_MINUTE) sendHome(s, L, m);
@@ -853,6 +948,10 @@ function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
         m.speed = f.speed;
         return;
       }
+      if (m.post?.kind === 'sort') {
+        sortBeat(ctx, m);
+        return;
+      }
       if (m.path.length) {
         walk(ctx, m);
         return;
@@ -888,7 +987,7 @@ function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
         face(m, Math.atan2(BREAK_TABLE.z - m.z, (m.x < BREAK_TABLE.x - 1 ? BREAK_TABLE.x - 0.6 : m.x > BREAK_TABLE.x + 1 ? BREAK_TABLE.x + 0.6 : m.x) - m.x + 1e-3), dt);
         return;
       }
-      if (post.kind === 'dock' || post.kind === 'gate' || post.kind === 'office') {
+      if (post.kind === 'dock' || post.kind === 'gate' || post.kind === 'office' || post.kind === 'sort') {
         m.status = 'working';
         m.timer = s.time;
         return;
@@ -997,6 +1096,7 @@ export function staffActivity(s: GameState, m: StaffMember): string {
     if (p.kind === 'dock') return `Dock ${p.id.slice(1)}`;
     if (p.kind === 'gate') return p.slot === 0 ? 'the gate booth' : 'the entry barrier';
     if (p.kind === 'office') return 'the office';
+    if (p.kind === 'sort') return 'the sorting area';
     return 'the break area';
   };
   switch (m.status) {
@@ -1035,6 +1135,7 @@ export function staffActivity(s: GameState, m: StaffMember): string {
       }
       if (m.post?.kind === 'gate') return m.post.slot === 0 ? 'Checking trucks in and out at the gate booth' : 'Running the fast lane at the barrier';
       if (m.post?.kind === 'office') return `At their desk in the site office: ${OFFICE_DOING[m.role as OfficeRole] ?? 'working'}`;
+      if (m.post?.kind === 'sort') return m.sorting ? `Scanning and labelling ${m.sorting} in the sorting area` : 'At the sort benches, waiting for a delivery';
       return 'Working';
     }
     case 'idle':

@@ -46,7 +46,8 @@ export function computeInventory(s: GameState, L: SiteLayout): Record<string, In
         e.physical += p.units;
         e.pallets += 1;
         if (p.shipmentId && s.shipments[p.shipmentId]?.type === 'outbound') e.reserved += 1;
-      } else if (def?.kind === 'stage') {
+      } else if (def?.kind === 'stage' || def?.kind === 'sort') {
+        // by a dock door or in a sort lane: on its way out, or still to be put away
         const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
         if (sh?.type === 'outbound') e.staged += p.recordedUnits;
         else e.incoming += p.recordedUnits;
@@ -192,6 +193,36 @@ export function findStageSlot(ctx: SimContext, dockId: string): string | null {
 export function freeStageSlots(s: GameState, L: SiteLayout, dockId: string): number {
   const d = L.docks.find((x) => x.id === dockId);
   return d ? d.stageSlots.filter((id) => slotFree(s, id)).length : 0;
+}
+
+/** The free sort lane nearest a dock door's x (the sorting area; null without one or with every lane taken). */
+export function findSortSlot(ctx: SimContext, nearX: number): string | null {
+  const { s, L } = ctx;
+  let best: string | null = null;
+  let bd = Infinity;
+  for (const id of L.sortSlotIds) {
+    if (!slotFree(s, id)) continue;
+    const d = Math.abs(L.slots[id]!.x - nearX);
+    if (d < bd) {
+      bd = d;
+      best = id;
+    }
+  }
+  return best;
+}
+
+/** Pallets waiting in the sort lanes, and how many of them are still to be scanned. */
+export function sortLaneCounts(s: GameState, L: SiteLayout): { waiting: number; unsorted: number } {
+  let waiting = 0;
+  let unsorted = 0;
+  for (const id of L.sortSlotIds) {
+    const pid = s.slots[id]?.palletId;
+    const p = pid ? s.pallets[pid] : undefined;
+    if (!p) continue;
+    waiting++;
+    if (!p.sorted) unsorted++;
+  }
+  return { waiting, unsorted };
 }
 
 // ---------------------------------------------------------------------------

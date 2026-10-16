@@ -147,8 +147,21 @@ export class WarehouseLayer {
     const hzx0 = BUILDING.x0 + 0.4;
     const hzx1 = INTERIOR.chargerLaneX - 0.9;
     paint.flat(hzx1 - hzx0, 7.4, (hzx0 + hzx1) / 2, y - 0.004, -41.8, '#fff4cf');
-    // east hall work zones (packing / sorting, dispatch office)
-    paint.outline(-14.9, -34.3, -6.9, -29.6, 0.08, y, P.floorLine);
+    // east hall work zones: the sorting area once built (its lanes, spur and sort positions), else the packing zone; the dispatch office
+    if (L.sortingArea) {
+      const sx0 = INTERIOR.sortSpurX - 0.9;
+      const sx1 = INTERIOR.sortBayXs[INTERIOR.sortBayXs.length - 1]! + 0.9;
+      paint.flat(sx1 - sx0, INTERIOR.sortSlotZ.north - INTERIOR.sortSlotZ.south + 1.4, (sx0 + sx1) / 2, y - 0.003, INTERIOR.sortLaneZ, '#e9f1ff');
+      paint.outline(sx0, INTERIOR.sortSlotZ.south - 0.7, sx1, INTERIOR.sortSlotZ.north + 0.7, 0.08, y, '#3864f0');
+      paint.dashed(INTERIOR.sortSpurX, cz + 2.4, INTERIOR.sortSpurX, INTERIOR.sortLaneZ, 0.07, y, '#ffffff', 0.9, 0.9);
+      paint.dashed(INTERIOR.sortSpurX, INTERIOR.sortLaneZ, sx1 - 0.6, INTERIOR.sortLaneZ, 0.07, y, '#ffffff', 0.9, 0.9);
+      for (const id of L.sortSlotIds) {
+        const sl = L.slots[id]!;
+        paint.outline(sl.x - 0.75, sl.z - 0.65, sl.x + 0.75, sl.z + 0.65, 0.07, y, P.floorLine);
+      }
+      // where the sorters stand, along the north edge
+      for (const bx of INTERIOR.sortBayXs) paint.flat(0.9, 0.7, bx, y - 0.002, WALK.sortStandZ, '#cfeedd');
+    } else paint.outline(-14.9, -34.3, -6.9, -29.6, 0.08, y, P.floorLine);
     paint.outline(-3.4, -34.3, 1.6, -29.6, 0.08, y, P.floorLine);
     paint.dashed(INTERIOR.coldDoor.x, cz - 2.4, INTERIOR.coldDoor.x, -34.6, 0.07, y, '#ffffff', 0.9, 0.9);
     for (let k = 0; k < 7; k++) paint.line(hzx0 + 0.2, -45.3 + k * 1.1, hzx1 - 0.2, -44.5 + k * 1.1, 0.12, y, '#f2c230');
@@ -292,8 +305,27 @@ export class WarehouseLayer {
     // corridor at x = coldDoor.x stays clear for forklifts heading to the cold room.
     const hallZ0 = -30.4;
     const hallZ1 = -33.6;
-    // automated sorter (upgrade): conveyor loop and scan tunnel, west of the corridor
-    if (this.sorter) {
+    if (L.sortingArea) {
+      // the sort benches: a scanner post with a screen and a label printer at each stand, and a hand scanner on a hook
+      for (const bx of INTERIOR.sortBayXs) {
+        const px = bx + 0.55;
+        eq.block(0.12, 1.35, 0.12, px, FLOOR_Y, WALK.sortStandZ, '#7d879a');
+        eq.box(0.42, 0.3, 0.05, px, FLOOR_Y + 1.3, WALK.sortStandZ + 0.1, '#2b2f3a');
+        eq.box(0.3, 0.2, 0.02, px, FLOOR_Y + 1.3, WALK.sortStandZ + 0.13, '#5fd38d');
+        eq.block(0.3, 0.22, 0.26, px, FLOOR_Y + 0.9, WALK.sortStandZ - 0.05, '#e4e9f2');
+        eq.block(0.08, 0.16, 0.05, px - 0.1, FLOOR_Y + 0.55, WALK.sortStandZ + 0.08, '#f2c230');
+      }
+      if (this.sorter) {
+        // the automated sorter: a conveyor with a scan tunnel at the east end of the lanes, feeding the label printers
+        const cx = INTERIOR.sortBayXs[INTERIOR.sortBayXs.length - 1]! + 1.5;
+        eq.block(0.9, 0.75, INTERIOR.sortSlotZ.north - INTERIOR.sortSlotZ.south + 0.6, cx, FLOOR_Y, INTERIOR.sortLaneZ, P.conveyor, { top: 1.08 });
+        for (const sgn of [-1, 1]) eq.box(0.06, 0.05, INTERIOR.sortSlotZ.north - INTERIOR.sortSlotZ.south + 0.6, cx + sgn * 0.42, FLOOR_Y + 0.8, INTERIOR.sortLaneZ, '#6f7a8f');
+        eq.block(1.6, 2.2, 1.4, cx, FLOOR_Y, INTERIOR.sortLaneZ, P.wallBlue, { ao: 0.9 });
+        eq.box(0.04, 0.25, 1.0, cx + 0.81, FLOOR_Y + 1.7, INTERIOR.sortLaneZ, '#1f9d62');
+        for (let k = 0; k < 3; k++) eq.block(0.5, 0.4, 0.5, cx, FLOOR_Y + 0.75, INTERIOR.sortSlotZ.south + 0.2 + k * 1.1, P.carton);
+      }
+    } else if (this.sorter) {
+      // automated sorter (upgrade) without a sorting area: conveyor loop and scan tunnel, west of the corridor
       const sx0 = -14.2;
       const sx1 = -7.6;
       for (const z of [hallZ1, hallZ0]) eq.block(sx1 - sx0, 0.75, 0.9, (sx0 + sx1) / 2, FLOOR_Y, z, P.conveyor, { top: 1.08 });

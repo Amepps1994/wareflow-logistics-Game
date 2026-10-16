@@ -35,7 +35,15 @@ export const WALK = {
     { x: LANES.spine.x + 8, z: LANES.gateZ - 0.6 },
     { x: LANES.spine.x + 5.6, z: LANES.gateZ - 1.6 },
   ] as Vec2[],
+  /** The sort benches: where a sorter stands, along the north edge of the sorting area, one stand per sort bay. */
+  sortStandZ: -29.3,
 };
+
+/** Where a sorter stands to work lane bay `b` of the sorting area (the north edge, facing the lanes). */
+export function sortStand(b: number): Vec2 {
+  const xs = INTERIOR.sortBayXs;
+  return { x: xs[((b % xs.length) + xs.length) % xs.length]!, z: WALK.sortStandZ };
+}
 
 /** Seats and standing spots in the break area (people idling there use them in turn). */
 export const BREAK_SLOTS: Vec2[] = [
@@ -159,6 +167,31 @@ export function walkGraph(L: SiteLayout): WalkGraph {
     const id = add(`pk:${px.toFixed(2)}`, side, true);
     const from = side.x < spineX - 0.3 ? cid(side.x) : cid(spineX);
     link(from, id);
+  }
+  // the sort benches, south of the parking row: a chain of stands reached from the nearest parking spur at each end
+  if (L.sortingArea) {
+    const stands = INTERIOR.sortBayXs.map((_, b) => sortStand(b));
+    const nearestPk = (p: Vec2) => {
+      let best = '';
+      let bd = Infinity;
+      for (const [id, n] of Object.entries(nodes)) {
+        if (!id.startsWith('pk:')) continue;
+        const d = Math.hypot(n.x - p.x, n.z - p.z);
+        if (d < bd) {
+          bd = d;
+          best = id;
+        }
+      }
+      return best;
+    };
+    stands.forEach((p, b) => {
+      add(`srt${b}`, p, true);
+      if (b > 0) link(`srt${b - 1}`, `srt${b}`);
+    });
+    const west = nearestPk(stands[0]!);
+    const east = nearestPk(stands[stands.length - 1]!);
+    if (west) link(west, 'srt0');
+    if (east) link(east, `srt${stands.length - 1}`);
   }
   // chargers along the west wall
   if (L.chargers.length) {

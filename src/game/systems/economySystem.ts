@@ -109,6 +109,7 @@ export function economySystem(ctx: SimContext): void {
     m.outboundTrucksToday = 0;
     m.inboundTrucksToday = 0;
     m.shrinkToday = 0;
+    m.sortedToday = 0;
     m.travelYesterday = m.travelToday;
     m.travelMovesYesterday = m.travelMovesToday;
     m.travelToday = 0;

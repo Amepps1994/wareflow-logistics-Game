@@ -19,6 +19,8 @@ export interface SiteFixtures {
   rackFaces: number;
   chargers: number;
   coldRoom: boolean;
+  /** Sort lanes in the east hall (the sorting area upgrade; no site opens with one). */
+  sortingArea?: boolean;
 }
 
 export interface SiteDef {
@@ -200,6 +202,7 @@ export function effectiveFixtures(s: SizedSite): SiteFixtures {
     rackFaces: Math.min(cap.rackFaces, base.rackFaces + (upgrades.expandedStorage ?? 0)),
     chargers: Math.min(FIXTURE_LIMITS.chargers, Math.max(base.chargers, (upgrades.fastCharger ?? 0) > 0 ? 3 : 2)),
     coldRoom: base.coldRoom || (upgrades.coldRoom ?? 0) > 0,
+    sortingArea: (upgrades.sortingArea ?? 0) > 0,
   };
 }
 

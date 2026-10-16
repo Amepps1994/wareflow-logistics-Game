@@ -30,12 +30,15 @@ import {
   members,
   paceOf,
   shiftWagePerHour,
+  sortersOnDuty,
   staffActivity,
   trainingCost,
   traitOf,
   uncrewedForklifts,
   wanted,
 } from '../systems/staffSystem';
+import { getLayout } from '../layout/siteLayout';
+import { sortLaneCounts } from '../simulation/helpers';
 import type { Tone } from './describe';
 import { fmtDuration, gameMinutes } from '../../utils/format';
 import { OFFICE_ROLE_DEFS, isOfficeRole } from '../config/office';
@@ -135,6 +138,8 @@ export interface StaffView {
   autoCrew: boolean;
   forklifts: number;
   roster: RosterRow[];
+  /** The floor roles the roster shows: sorters only once the site has a sorting area. */
+  floorRoles: FloorRole[];
   max: Record<FloorRole, number>;
   wagesToday: number;
   issues: { key: string; text: string; tone: 'warn' | 'bad' }[];
@@ -195,7 +200,7 @@ function trainRow(s: GameState, m: StaffMember): TrainRow {
   };
 }
 
-const ROLE_ORDER: Record<StaffRole, number> = { operator: 0, checker: 1, clerk: 2, manager: 3, accountant: 4, it: 5, sales: 6 };
+const ROLE_ORDER: Record<StaffRole, number> = { operator: 0, checker: 1, clerk: 2, sorter: 3, manager: 4, accountant: 5, it: 6, sales: 7 };
 
 /** Each shift's crew (everyone still on the roster) with their skills. */
 export function trainingCrews(s: GameState): TrainingCrew[] {
@@ -231,6 +236,12 @@ export function staffView(s: GameState): StaffView {
   }));
   const officeHere = here.filter((m) => isOfficeRole(m.role));
   if (officeHere.length) groups.push({ role: 'office', label: 'Office staff', rows: sorted(officeHere) });
+  const L = getLayout(s);
+  const sortingArea = L.sortingArea;
+  if (!sortingArea) {
+    const i = groups.findIndex((g) => g.role === 'sorter');
+    if (i >= 0 && !groups[i]!.rows.length) groups.splice(i, 1);
+  }
   const issues: StaffView['issues'] = [];
   for (const f of uncrewedForklifts(s).sort((a, b) => a.id.localeCompare(b.id))) {
     issues.push({ key: `fl:${f.id}`, text: `${f.id} has no operator: it stays parked.`, tone: 'bad' });
@@ -242,6 +253,10 @@ export function staffView(s: GameState): StaffView {
   }
   const clerks = clerksAtGate(s);
   if (clerks === 0 && !here.some((m) => m.role === 'clerk' && m.status !== 'leaving')) issues.push({ key: 'gate', text: 'Gate on self-service: check-in takes 2.5 times as long.', tone: 'warn' });
+  if (sortingArea) {
+    const lanes = sortLaneCounts(s, L);
+    if (lanes.unsorted > 0 && sortersOnDuty(s) === 0) issues.push({ key: 'sort', text: `Nobody at the sort benches: ${lanes.unsorted} pallet${lanes.unsorted === 1 ? '' : 's'} in the sort lanes go into the racks unscanned.`, tone: 'warn' });
+  }
   const minutes = gameMinutes(next.at - s.time);
   return {
     shift: cur,
@@ -260,10 +275,11 @@ export function staffView(s: GameState): StaffView {
       hours: shiftHours(d.id),
       premium: d.premium,
       current: d.id === cur,
-      counts: { operator: wanted(s, d.id, 'operator'), checker: wanted(s, d.id, 'checker'), clerk: wanted(s, d.id, 'clerk') },
+      counts: { operator: wanted(s, d.id, 'operator'), checker: wanted(s, d.id, 'checker'), clerk: wanted(s, d.id, 'clerk'), sorter: wanted(s, d.id, 'sorter') },
       wagePerHour: Math.round(shiftWagePerHour(s, d.id)),
     })),
-    max: { operator: Object.keys(s.forklifts).length, checker: STAFF.maxCheckers, clerk: STAFF.maxClerks },
+    floorRoles: FLOOR_ROLES.filter((r) => r !== 'sorter' || sortingArea),
+    max: { operator: Object.keys(s.forklifts).length, checker: STAFF.maxCheckers, clerk: STAFF.maxClerks, sorter: STAFF.maxSorters },
     wagesToday: Math.round(s.staffing.wagesToday),
     issues,
     training: trainingCrews(s),
@@ -311,6 +327,8 @@ function paceText(m: StaffMember): string {
       return `Pallets change hands ${pct}% faster than the standard pace at the door they check.`;
     case 'clerk':
       return `Checks trucks in and out ${pct}% faster than the standard pace.`;
+    case 'sorter':
+      return `Scans and labels pallets ${pct}% faster than the standard pace.`;
     default:
       return `Works ${pct}% faster than the standard pace.`;
   }

@@ -82,9 +82,12 @@ export interface Pallet {
   damaged: boolean;
   /** Visual variation seed (0..1). */
   variant: number;
+  /** Scanned, checked and labelled in the sorting area: its records are right and it is put away by demand (staffSystem). */
+  sorted?: boolean;
 }
 
-export type SlotKind = 'rack' | 'stage';
+/** A rack position, a staging position by a dock door, or a lane in the sorting area (deliveries wait there to be scanned). */
+export type SlotKind = 'rack' | 'stage' | 'sort';
 export type SlotZone = 'general' | 'cold' | 'hazard';
 
 /** Dynamic occupancy for a storage location; geometry lives in the layout. */
@@ -623,6 +626,8 @@ export interface Metrics {
   lateByCause: Partial<Record<DelayCause, number>>;
   /** Reputation gained (+) and lost (−) today by cause; missing in a save from before it was kept. */
   repToday?: Partial<Record<ReputationCause, number>>;
+  /** Pallets scanned in the sorting area today; missing in a save from before it. */
+  sortedToday?: number;
 }
 
 export type EventKind =
@@ -705,7 +710,9 @@ export type UpgradeId =
   | 'yardTractor'
   | 'trainingCentre'
   /** The site office: desks for the office roles (config/office.ts). */
-  | 'siteOffice';
+  | 'siteOffice'
+  /** Sort lanes and scan benches in the east hall: deliveries are scanned before they are put away. */
+  | 'sortingArea';
 
 /**
  * What a day's target asks for (config/daily.ts): enough shipments with most on time, a punctual day (nearly all on
@@ -1029,8 +1036,8 @@ export type SoundId =
 // Staff & shifts
 // ---------------------------------------------------------------------------
 
-/** The floor: forklift operator (orange vest), dock checker (lime) or gate clerk (blue). They work the three shifts. */
-export type FloorRole = 'operator' | 'checker' | 'clerk';
+/** The floor: forklift operator (orange vest), dock checker (lime), gate clerk (blue) or sorter (yellow). They work the three shifts. */
+export type FloorRole = 'operator' | 'checker' | 'clerk' | 'sorter';
 
 /**
  * The site office (config/office.ts): the operations manager, accountants, IT technicians and account managers.
@@ -1055,7 +1062,9 @@ export type StaffTraitId =
   | 'briskWalker'
   | 'veteran'
   /** Office staff: their work goes further. */
-  | 'organiser';
+  | 'organiser'
+  /** Sorters: scan and label pallets faster. */
+  | 'sharpEye';
 
 export type StaffStatus =
   | 'offsite' // at home, off the clock
@@ -1076,7 +1085,9 @@ export type StaffPost =
   | { kind: 'gate'; slot: number }
   | { kind: 'break'; slot: number }
   /** A desk in the site office (office roles). */
-  | { kind: 'office'; slot: number };
+  | { kind: 'office'; slot: number }
+  /** A stand at the sort benches, by lane `slot` of the sorting area (sorters). */
+  | { kind: 'sort'; slot: number };
 
 export interface StaffMember {
   id: string;
@@ -1119,6 +1130,8 @@ export interface StaffMember {
   trait: StaffTraitId;
   /** Game hours worked at their post: sets their skill level (rookie, skilled, expert), training adds to it. */
   xp: number;
+  /** A sorter: the pallet they are scanning in the sorting area, if any. */
+  sorting?: string | null;
 }
 
 export interface StaffRoster {

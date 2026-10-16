@@ -28,6 +28,7 @@ import {
   IconCircleCheck,
   IconArrowUp,
   IconBuilding2,
+  IconArrowDownUp,
   type IconComponent,
 } from '../../ui/icons';
 import { audio } from '../../../game/audio/audioService';
@@ -47,6 +48,7 @@ const ICONS: Record<UpgradeId, IconComponent> = {
   yardTractor: IconTruck,
   trainingCentre: IconGraduationCap,
   siteOffice: IconBuilding2,
+  sortingArea: IconArrowDownUp,
 };
 
 /** Upgrade shop: the warehouse's size first, then the upgrades. Every purchase changes simulation variables or the site layout. */

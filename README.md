@@ -311,8 +311,10 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   fix (press `N` to jump from one item to the next), and **Where time went** (Performance tab) shows which waits cost the
   most and what made shipments late.
 - **Upgrades** (right panel) change the simulation: extra docks and rack faces
-  are built into the warehouse, more forklifts join the fleet, sorting speeds
-  every pallet move, the yard upgrade speeds trucks, chargers charge faster, the
+  are built into the warehouse, more forklifts join the fleet, the sorting
+  area puts deliveries through sort lanes and sorters before the racks (see
+  The sorting area), automated sorting speeds every pallet move, the yard
+  upgrade speeds trucks, chargers charge faster, the
   operations software makes the autopilot smarter, the cold room stores frozen
   goods, the yard tractor helps trucks onto the docks, the training centre
   makes your staff learn faster (see Skills and traits), and the **Site**
@@ -473,6 +475,8 @@ night 22–06 at +30%) and three roles, each with a coloured vest in the world:
   which costs about 50 seconds per pallet.
 - **Gate clerks** (blue) check trucks in and out. With none on duty the gate is
   a slow self-service kiosk; two run a fast lane.
+- **Sorters** (yellow), once the site has a sorting area, stand at the sort
+  benches and scan, check and label every delivery (see The sorting area).
 
 At each shift change the next crew walks in and takes over: drivers finish the
 job in hand, park, and hand the forklift over before walking home. A forklift
@@ -501,10 +505,12 @@ purple tag beside their name, and a **skill level** shown as three pips:
 | Eco driver | Operators | The battery lasts a third longer |
 | Quick counter | Dock checkers | Pallets change hands 20% faster at the door they check |
 | Fast typist | Gate clerks | Checks trucks in and out 25% faster |
+| Sharp eye | Sorters | Scans, checks and labels pallets 25% faster |
 | Night owl | Night shift, any role | Works 8% faster |
 | Quick learner | Anyone | Gains experience twice as fast |
 | Brisk walker | Anyone | Walks 30% faster, so reaches their post and takes over sooner |
 | Veteran | Anyone | Joins already Skilled |
+| Organiser | Office staff | Their office work goes 20% further |
 
 Staff start as **Rookies** and learn on the job: every hour at their post
 (aboard a forklift, at a dock door, at the gate) counts, and they become
@@ -524,6 +530,27 @@ arrive already Skilled. When you cut a shift's crew the least skilled go first,
 so your experts stay. Traits are picked like names, from the site and the staff
 number, so a site always has the same people and hiring never changes how the
 rest of the game plays out.
+
+#### The sorting area
+
+A parcel hub or a fulfilment centre never puts a delivery straight on a shelf:
+goods come off the truck at the inbound doors, are scanned, checked and
+labelled in a sortation area, and only then are stowed. The **Sorting area**
+upgrade (Warehouse, level 2, $12,000, needs a warehouse-size building) builds
+that in the east hall: a spur off the cross aisle with eight sort lanes either
+side of it and the sort benches along its north edge, and a **sorter** joins
+every shift (Staff tab, up to three a shift, $20 an hour). From then on a
+delivery is unloaded into the nearest free sort lane (a short hop from the
+door, so the truck is emptied sooner), the sorter walks to its lane and scans
+it (about 40 game seconds a pallet for a rookie; skill, a Sharp eye and the
+automated sorter, which doubles their pace, make it quicker), its records are
+corrected on the spot, and a forklift puts it away between jobs, by demand
+class whatever the storage strategy. A sorted pallet is far less likely to be
+the one a stock check finds short. With nobody at the benches on a shift the
+lanes are cleared unscanned, the Staff tab and Needs attention say so, and
+with every lane full a delivery goes into the racks as it did before, so the
+area never stops a truck. The Stock tab counts pallets in the lanes as
+incoming; stock on hand still only rises when a pallet lands in a rack.
 
 #### The site office
 
@@ -854,9 +881,10 @@ out. In dev builds the console also exposes
 Saves are `{ version, savedAt, state, others, settings, selectedSite }` under
 `wareflow.save` (slot 1, where a save from before slots stays) and
 `wareflow.save.2` / `.3`: `state` is the site on screen and `others` every other open
-site (version 8: the site office, its desks and the day's office figures;
-version 7 added each member of staff's trait and experience; version 6 client
-contracts and offers, and the time each shipment lost to each cause).
+site (version 8: the site office, its desks and the day's office figures, and
+the sorting area's sorters and sorted pallets; version 7 added each member of
+staff's trait and experience; version 6 client contracts and offers, and the
+time each shipment lost to each cause).
 Older versions are migrated step by step and missing fields are filled from a
 fresh state (a save from before contracts gets its site's opening clients, one
 from before staffing gets the current shift's crew put on duty, and one from

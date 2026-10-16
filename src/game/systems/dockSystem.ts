@@ -258,6 +258,8 @@ export function storageRoom(ctx: SimContext, t: Truck): number {
     if ([...mine].some((sku) => slotAccepts(def, sku))) room++;
   }
   for (const d of L.docks) for (const sid of d.stageSlots) if (slotFree(s, sid)) room++;
+  // a free sort lane takes a pallet off the truck too
+  for (const sid of L.sortSlotIds) if (slotFree(s, sid)) room++;
   const ahead: Record<string, number> = {};
   for (const o of Object.values(s.trucks)) {
     if (o === t || o.direction !== 'inbound' || !o.assignedDock) continue;

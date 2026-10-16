@@ -253,7 +253,8 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
     case 'inventoryMismatch': {
       const stored = Object.values(s.pallets).filter((p) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack' && !p.taskId && p.units > 10);
       if (!stored.length) return null;
-      const p = pick(s, stored);
+      // a pallet the sorting area scanned and labelled is less likely to be the one that goes astray
+      const p = weightedPick(s, stored, (x) => (x.sorted ? 0.35 : 1));
       const units = Math.min(p.units - 1, randInt(s, 5, 12));
       p.units -= units; // physical shrinkage; system records still show them
       const pr = product(p.sku);
