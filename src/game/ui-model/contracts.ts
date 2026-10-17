@@ -6,8 +6,8 @@ import type { Contract, ContractOffer, ContractTerms, GameState, TruckKind } fro
 import { product } from '../../data/products';
 import { OFFERS, SLA, STANDARD, payForReputation, tierDef } from '../config/contracts';
 import { siteSize, siteTier, sizeDef } from '../config/warehouse';
-import { cancelFee, dailyValue, inStarterGrace, inStarterTerm, judgedFrom, meanPallets, missingFor, onTimeShare, perDay, workload, type Workload } from '../systems/contractSystem';
-import { clockString, fmtDuration, fmtMoney, gameMinutes, plural } from '../../utils/format';
+import { cancelFee, dailyValue, dailyXp, inStarterGrace, inStarterTerm, judgedFrom, meanPallets, missingFor, onTimeShare, perDay, workload, type Workload } from '../systems/contractSystem';
+import { clockString, fmtDuration, fmtInt, fmtMoney, gameMinutes, plural } from '../../utils/format';
 import { EXIT_ALLOWANCE, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { Tone } from './describe';
 
@@ -80,6 +80,8 @@ export interface OfferCard {
   windows: string;
   pay: string;
   daily: string;
+  /** "≈1,100 XP a day on time". */
+  xp: string;
   sla: string;
   term: string;
   expiresIn: string;
@@ -174,6 +176,8 @@ export function offerCard(s: GameState, o: ContractOffer, before: Workload): Off
     products: productNames(o.skus),
     flows: flowsText(o.terms),
     ...lines,
+    // what the client is worth towards the next network level, the way the money is shown: every shipment on time
+    xp: `≈${fmtInt(Math.round(dailyXp(o.terms) / 10) * 10)} XP a day on time`,
     term: `term ${plural(o.terms.termDays, 'day')}`,
     expiresIn: remaining(o.expiresAt - s.time),
     expiring: gameMinutes(o.expiresAt - s.time) < 60,
