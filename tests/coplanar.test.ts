@@ -18,9 +18,13 @@ import { harness, type Harness } from './harness';
 import { WarehouseLayer } from '../src/game/render/layers/warehouse';
 import { SiteLayer } from '../src/game/render/layers/site';
 import { buildStaticWorld } from '../src/game/render/layers/staticWorld';
+import { forkliftGeometries, tractorGeometry, truckGeometries } from '../src/game/render/models/vehicles';
+import { vehicleMaterial } from '../src/game/render/geo';
+import { litMaterial } from '../src/game/render/nightLights';
 import { ownedEdge } from '../src/game/layout/siteLayout';
 import { SITES } from '../src/game/config/sites';
-import type { UpgradeId } from '../src/types/game';
+import { TRUCK_SPECS } from '../src/game/config/vehicles';
+import type { TruckKind, UpgradeId } from '../src/types/game';
 import type { WarehouseSize } from '../src/game/config/warehouse';
 
 type V3 = [number, number, number];
@@ -325,4 +329,31 @@ test('nothing in any site’s scenery is drawn twice in one plane', () => {
     const found = overlaps(facesOf(buildStaticWorld(site.id)));
     assert.equal(found.length, 0, `${site.id}: coplanar overlaps:\n${describe(found)}`);
   }
+});
+
+test('no vehicle is drawn twice in one plane', () => {
+  const root = new THREE.Group();
+  let x = 0;
+  const add = (geo: THREE.BufferGeometry | null, name: string, material: THREE.Material = vehicleMaterial()) => {
+    if (!geo) return;
+    const m = new THREE.Mesh(geo, material);
+    m.name = name;
+    m.position.x = x;
+    root.add(m);
+  };
+  const forklift = forkliftGeometries();
+  add(forklift.body, 'forklift');
+  add(forklift.carriage, 'forklift carriage');
+  add(forklift.lamps, 'forklift lamps', litMaterial({ vertexColors: true }));
+  x += 30;
+  add(tractorGeometry(), 'tractor');
+  for (const kind of Object.keys(TRUCK_SPECS) as TruckKind[]) {
+    x += 30;
+    const t = truckGeometries(kind, '#e14b3f', kind === 'box');
+    add(t.body, `${kind} body`);
+    x += 15; // the trailer is drawn behind the cab, on its own pivot
+    add(t.trailer, `${kind} trailer`);
+  }
+  const found = overlaps(facesOf(root));
+  assert.equal(found.length, 0, `coplanar overlaps:\n${describe(found)}`);
 });
