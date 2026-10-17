@@ -10,8 +10,7 @@
  * window), data-bar-narrow when it is 1100 CSS px or less at Standard (a
  * practice run's bar drops the site's name there to fit its chip, at 1265 px
  * at Large), and data-short when it is under 640 CSS px tall at Standard
- * (the left stack then takes the room down to the bottom gutter, over the
- * tracking panel, so a decision's buttons stay reachable). Called once from
+ * (the camera bar then folds into two columns). Called once from
  * App, before the title/game branch, so the title screen follows the settings
  * too.
  */

@@ -11,11 +11,13 @@ import type { Contract, ContractBook, ContractOffer, ContractTerms, GameState, S
 import { CLIENTS, clientDef, type ClientDef } from '../../data/clients';
 import { SUPPLIERS } from '../../data/carriers';
 import { product } from '../../data/products';
-import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, WORKLOAD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
+import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, UNIT_STARTERS, WORKLOAD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
+import { officeEffects } from './officeEffects';
+import { fitToSite, siteTier, siteTrucks } from '../config/warehouse';
 import { COLLECTION, DAY_SIM_SECONDS } from '../config/balance';
 import { effectiveFixtures, siteDef, type SiteId } from '../config/sites';
 import type { SimContext } from '../simulation/context';
-import { adjustReputation, computeInventory, notify, slotAccepts, slotFree, spend } from '../simulation/helpers';
+import { adjustReputation, computeInventory, notify, record, slotAccepts, slotFree, spend } from '../simulation/helpers';
 import { chance, rand, randInt, weightedPick } from '../simulation/rng';
 import { clamp } from '../../utils/math';
 import { clockString, gameMinutes, plural, simSecondsFromGameMinutes } from '../../utils/format';
@@ -56,7 +58,7 @@ export function dailyValue(t: ContractTerms): number {
 
 /** Can this site store every product of the contract? */
 export function canStore(s: GameState, skus: string[]): boolean {
-  const cold = effectiveFixtures(s.siteId, s.upgrades).coldRoom;
+  const cold = effectiveFixtures(s).coldRoom;
   return skus.every((k) => product(k).storage !== 'cold' || cold);
 }
 
@@ -69,8 +71,14 @@ function buildTerms(s: GameState, tier: number, client: ClientDef | undefined, v
   const def = tierDef(tier);
   const style = client?.style ?? 'steady';
   const perDay = rand(s, def.perDay[0], def.perDay[1]) * volume * (style === 'bulk' ? 0.8 : 1);
-  const pallets: [number, number] = style === 'bulk' ? [def.pallets[0] + 1, def.pallets[1] + 2] : [...def.pallets];
-  const kinds = style === 'bulk' ? def.truckKinds.filter((k) => k !== 'van').concat(['semi']) : def.truckKinds;
+  // bulk clients send the biggest trucks the building takes, with fuller loads
+  const fit = fitToSite(
+    style === 'bulk' ? def.truckKinds.filter((k) => k !== 'van').concat(['semi']) : def.truckKinds,
+    style === 'bulk' ? [def.pallets[0] + 1, def.pallets[1] + 2] : [...def.pallets],
+    siteTrucks(s),
+  );
+  const pallets = fit.pallets;
+  const kinds = fit.truckKinds;
   const pay = def.value * payForReputation(s.reputation) * rand(s, 0.95, 1.08);
   const express = style === 'express' ? Math.min(0.5, def.expressShare * 1.8) : style === 'bulk' ? def.expressShare * 0.5 : def.expressShare;
   return {
@@ -125,18 +133,22 @@ function newContract(s: GameState, src: { client: string; category: string; skus
   return c;
 }
 
-/** The site's opening clients, already running: their first trucks are due within the hour. */
+/**
+ * The site's opening clients, already running: their first trucks are due within the hour. A new career's small
+ * unit at Southfield opens with its own smaller clients, who send vans.
+ */
 export function signStarters(s: GameState, siteId: SiteId): Contract[] {
-  const def = STARTERS[siteId];
+  const def = s.building && siteId === 'southfield' && s.building.size === 1 ? UNIT_STARTERS : STARTERS[siteId];
   const tier = tierDef(def.tier);
+  const fit = fitToSite(tier.truckKinds, tier.pallets, siteTrucks(s));
   const out: Contract[] = [];
   def.clients.forEach((st, i) => {
     const client = clientDef(st.client);
     const terms: ContractTerms = {
       inPerDay: st.inPerDay,
       outPerDay: st.outPerDay,
-      pallets: [...tier.pallets],
-      truckKinds: tier.truckKinds,
+      pallets: fit.pallets,
+      truckKinds: fit.truckKinds,
       expressShare: tier.expressShare,
       unloadWindow: Math.round(STANDARD.unloadWindow * tier.slack),
       loadWindow: Math.round(STANDARD.loadWindow * tier.slack),
@@ -211,9 +223,14 @@ export function contractSkus(s: GameState): string[] {
 // Offers
 // ---------------------------------------------------------------------------
 
-/** Reputation shortens the wait between offers (0.7× at 100, 1.6× near 0). */
-function offerPace(s: GameState): number {
-  return clamp(1.45 - s.reputation / 125, 0.7, 1.6);
+/** Reputation shortens the wait between offers (0.7× at 100, 1.6× near 0), and so do account managers in the office. */
+export function offerPace(s: GameState): number {
+  return clamp(1.45 - s.reputation / 125, 0.7, 1.6) * officeEffects(s).offerPace;
+}
+
+/** Shipments an unhappy client allows after its warning before it walks away: the agreed grace, and more with account managers. */
+export function graceFor(s: GameState): number {
+  return SLA.grace + officeEffects(s).grace;
 }
 
 /** A new offer for this site at the network level, or null when no client fits. */
@@ -226,8 +243,9 @@ export function makeOffer(s: GameState): ContractOffer | null {
   // the site's specialities come up more often
   const weight = (c: ClientDef) => c.skus.reduce((a, k) => a + (site.demand[k] ?? 1), 0) / c.skus.length + (c.minLevel === level ? 0.6 : 0);
   const client = weightedPick(s, pool, weight);
-  // mostly the top tier on offer, sometimes a smaller one
-  const tier = Math.max(1, level - (chance(s, 0.35) ? 1 : 0) - (chance(s, 0.12) ? 1 : 0));
+  // mostly the top tier on offer (as big as the building takes), sometimes a smaller one
+  const top = siteTier(s, level);
+  const tier = Math.max(1, top - (chance(s, 0.35) ? 1 : 0) - (chance(s, 0.12) ? 1 : 0));
   const skus = client.skus.filter((k) => product(k).unlockLevel <= level);
   const book = s.contracts;
   return {
@@ -280,13 +298,13 @@ export function acceptOffer(ctx: SimContext, offerId: string): { ok: boolean; me
     c.terms = offer.terms;
     c.endsAt += offer.terms.termDays * DAY_SIM_SECONDS;
     c.renewalOffered = false;
-    notify(ctx, 'success', `${c.client} renewed`, `${offer.terms.termDays} more days at the new terms.`, null, false);
+    record(ctx, 'success', `${c.client} renewed`, `${offer.terms.termDays} more days at the new terms.`);
     ctx.fx.push({ type: 'sound', id: 'cash' });
     return { ok: true, message: `Renewed ${c.client} for ${offer.terms.termDays} days.`, contract: c };
   }
   const c = newContract(s, offer, false);
   refreshSkus(s);
-  notify(ctx, 'success', `Contract signed: ${c.client}`, `First delivery in about ${Math.round(gameMinutes(c.nextInAt - s.time))} min; orders start once their stock is in.`, null, false);
+  record(ctx, 'success', `Contract signed: ${c.client}`, `First delivery in about ${Math.round(gameMinutes(c.nextInAt - s.time))} min; orders start once their stock is in.`);
   ctx.fx.push({ type: 'sound', id: 'cash' });
   return { ok: true, message: `Signed ${c.client}: ${perDay(c.terms.inPerDay)} deliveries and ${perDay(c.terms.outPerDay)} orders a day.`, contract: c };
 }
@@ -312,7 +330,7 @@ export function cancelContract(ctx: SimContext, id: string): { ok: boolean; mess
   if (!c || c.status !== 'active') return { ok: false, message: 'That contract is not running.' };
   const fee = cancelFee(c);
   spend(ctx, fee, `Cancelled ${c.client}`, 'fee');
-  adjustReputation(s, SLA.cancelledRep);
+  adjustReputation(s, SLA.cancelledRep, 'clients');
   endContract(ctx, c, 'cancelled');
   return { ok: true, message: `Cancelled ${c.client}: $${fee.toLocaleString('en-US')} fee. Booked trucks still come.` };
 }
@@ -392,7 +410,7 @@ export function recordContractOutcome(ctx: SimContext, sh: Shipment, onTime: boo
     if (c.warnedAt < 0) {
       c.warnedAt = s.time;
       c.sinceWarning = 0;
-      const then = inStarterTerm(s, c) ? 'They stay to the end of this term, but will not renew unless service improves.' : `Improve within ${SLA.grace} shipments or they walk away.`;
+      const then = inStarterTerm(s, c) ? 'They stay to the end of this term, but will not renew unless service improves.' : `Improve within ${graceFor(s)} shipments or they walk away.`;
       notify(
         ctx,
         'warning',
@@ -406,8 +424,8 @@ export function recordContractOutcome(ctx: SimContext, sh: Shipment, onTime: boo
     }
     // an opening client sees its first term out: the shipments it allows to put things right count from then
     if (inStarterTerm(s, c)) return;
-    if (++c.sinceWarning >= SLA.grace) {
-      adjustReputation(s, SLA.terminatedRep);
+    if (++c.sinceWarning >= graceFor(s)) {
+      adjustReputation(s, SLA.terminatedRep, 'clients');
       notify(ctx, 'critical', `${c.client} ended the contract`, `Service stayed below ${Math.round(c.terms.sla * 100)}% on time. Reputation ${SLA.terminatedRep}.`, null, true, 'contracts');
       endContract(ctx, c, 'terminated');
     }
@@ -565,7 +583,7 @@ function callOffCollection(ctx: SimContext, sh: Shipment): boolean {
   for (const k of Object.values(s.tasks)) if (k.shipmentId === sh.id && k.status === 'pending') cancelTask(s, k);
   if (t?.spawned) sendOffEmpty(ctx, t);
   const names = sh.lines.map((l) => product(l.sku).name).join(' and ');
-  notify(ctx, 'info', `Collection ${sh.id} called off`, `A client here orders ${names} again, so the stock stays.`, { kind: 'shipment', id: sh.id }, false);
+  record(ctx, 'info', `Collection ${sh.id} called off`, `A client here orders ${names} again, so the stock stays.`, { kind: 'shipment', id: sh.id });
   return true;
 }
 
@@ -620,7 +638,7 @@ export function workload(s: GameState, extra?: ContractTerms | null): Workload {
   const n = workingFleet(s);
   const speed = (1 + 0.04 * (s.upgrades.forkliftSpeed ?? 0)) * ((s.upgrades.automatedSorting ?? 0) > 0 ? 1.05 : 1);
   const capacity = WORKLOAD.movesPerHour * Math.pow(n, WORKLOAD.fleetExponent) * speed;
-  const docks = effectiveFixtures(s.siteId, s.upgrades).docks;
+  const docks = effectiveFixtures(s).docks;
   const forklifts = capacity > 0 ? moves / capacity : 1;
   const dockShare = dockMinutes / (docks * 24 * 60 * WORKLOAD.dockUsable);
   return {

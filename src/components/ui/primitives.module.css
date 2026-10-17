@@ -86,12 +86,12 @@
 }
 
 .btn-success {
-  background: var(--green-500);
+  background: var(--green-700);
   color: #fff;
 }
 
 .btn-success:hover:not(:disabled) {
-  background: var(--green-600);
+  background: var(--green-800);
 }
 
 .iconBtn {
@@ -142,7 +142,8 @@
   height: 16px;
   padding: 0 4px;
   border-radius: 999px;
-  background: var(--red-500);
+  /* white numerals: 7:1 on --red-700 (4.1:1 on --red-500) */
+  background: var(--red-700);
   color: #fff;
   font: 700 var(--fs-xs)/16px var(--font);
   text-align: center;
@@ -499,7 +500,7 @@
 }
 
 .numUp {
-  color: var(--green-600);
+  color: var(--green-700);
 }
 
 .numDown {

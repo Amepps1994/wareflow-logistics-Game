@@ -9,8 +9,9 @@
  * cold room: what the site opened with plus its upgrades) is produced by
  * `getLayout(state)`, cached per fixture signature.
  */
-import type { SlotZone, UpgradeId, Vec2 } from '../../types/game';
+import type { SlotKind, SlotZone, Vec2 } from '../../types/game';
 import { effectiveFixtures, type SiteFixtures } from '../config/sites';
+import { sizeDef, type SizedSite } from '../config/warehouse';
 
 export const FLOOR_Y = 1.2;
 
@@ -68,6 +69,15 @@ export const INTERIOR = {
     { x: -43.9, z: -42.0 },
     { x: -43.9, z: -43.6 },
   ],
+  /**
+   * The sorting area (upgrade), in the east hall between the forklift parking row and the cold-room wall: a spur
+   * off the cross aisle, a lane running east with four sort lanes either side of it (eight pallet positions), and
+   * the sort benches along its north edge where the sorters stand (layout/walkways).
+   */
+  sortSpurX: -14.4,
+  sortLaneZ: -32.0,
+  sortBayXs: [-13.2, -11.6, -10.0, -8.4],
+  sortSlotZ: { north: -30.3, south: -33.7 },
 };
 
 /**
@@ -91,7 +101,7 @@ export const BASE_RACK_FACES = 5;
 
 export interface SlotDef {
   id: string;
-  kind: 'rack' | 'stage';
+  kind: SlotKind;
   zone: SlotZone;
   x: number;
   y: number;
@@ -143,33 +153,33 @@ export interface SiteLayout {
   docks: DockDef[];
   slots: Record<string, SlotDef>;
   rackSlotIds: string[];
+  /** The sort lanes of the sorting area (empty without one), west to east, the north row then the south. */
+  sortSlotIds: string[];
   nodes: Record<string, NavNode>;
   adj: Record<string, { to: string; cost: number }[]>;
   chargers: ChargerDef[];
   parkSpots: { x: number; z: number; node: string }[];
   rackFaces: number;
   coldRoom: boolean;
+  sortingArea: boolean;
   capacity: number;
 }
 
 const HEADING = { east: 0, south: Math.PI / 2, west: Math.PI, north: -Math.PI / 2 };
 export const HEADINGS = HEADING;
 
-/** What a layout is built from: the site (its opening fixtures) and its upgrades. */
-export interface LayoutKey {
-  siteId: string;
-  upgrades: Partial<Record<UpgradeId, number>>;
-}
+/** What a layout is built from: the site (its opening fixtures), its building's size and its upgrades. */
+export type LayoutKey = SizedSite;
 
 function fixtureSignature(f: SiteFixtures): string {
-  return [f.docks, f.rackFaces, f.chargers, f.coldRoom ? 1 : 0].join('.');
+  return [f.docks, f.rackFaces, f.chargers, f.coldRoom ? 1 : 0, f.sortingArea ? 1 : 0].join('.');
 }
 
 const cache = new Map<string, SiteLayout>();
 
 /** Layout for a site in its current state (several sites may share one). */
 export function getLayout(key: LayoutKey): SiteLayout {
-  const fixtures = effectiveFixtures(key.siteId, key.upgrades);
+  const fixtures = effectiveFixtures(key);
   const sig = fixtureSignature(fixtures);
   let L = cache.get(sig);
   if (!L) {
@@ -184,12 +194,14 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
   const dockCount = Math.min(DOCK_XS.length, fixtures.docks);
   const faceCount = Math.min(RACK_FACES.length, fixtures.rackFaces);
   const coldRoom = fixtures.coldRoom;
+  const sortingArea = !!fixtures.sortingArea;
   const chargerCount = Math.min(INTERIOR.chargerZs.length, fixtures.chargers);
 
   const nodes: Record<string, NavNode> = {};
   const adj: Record<string, { to: string; cost: number }[]> = {};
   const slots: Record<string, SlotDef> = {};
   const rackSlotIds: string[] = [];
+  const sortSlotIds: string[] = [];
 
   const addNode = (id: string, x: number, z: number, zone = 'main', entry: string | null = null) => {
     nodes[id] = { id, x, z, zone, entry };
@@ -216,6 +228,7 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
   for (const px of INTERIOR.parkXs) crossXs.add(px);
   crossXs.add(INTERIOR.chargerLaneX);
   if (coldRoom) crossXs.add(INTERIOR.coldDoor.x);
+  if (sortingArea) crossXs.add(INTERIOR.sortSpurX);
   const sortedX = [...crossXs].sort((a, b) => a - b);
   // Merge x positions closer than 0.6 m to avoid degenerate edges.
   const mergedX: number[] = [];
@@ -360,6 +373,46 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
     });
   }
 
+  // --- sorting area (upgrade) ----------------------------------------------------------
+  // A spur south from the cross aisle, then a lane east with a sort lane either side at each bay: one forklift at
+  // a time, like the cold room. Deliveries are dropped here, scanned by the sorters, and put away from here.
+  if (sortingArea) {
+    const entry = nearestCross(INTERIOR.sortSpurX);
+    const zone = 'sort';
+    const lz = INTERIOR.sortLaneZ;
+    let prev = addNode('sort:spur', INTERIOR.sortSpurX, lz, zone, entry);
+    link(entry, prev);
+    INTERIOR.sortBayXs.forEach((bx, b) => {
+      const n = addNode(`sort:b${b}`, bx, lz, zone, entry);
+      link(prev, n);
+      prev = n;
+    });
+    (['north', 'south'] as const).forEach((side, r) => {
+      const sz = INTERIOR.sortSlotZ[side];
+      INTERIOR.sortBayXs.forEach((bx, b) => {
+        const n = b + 1 + r * INTERIOR.sortBayXs.length;
+        const sid = `SRT-${n}`;
+        slots[sid] = {
+          id: sid,
+          kind: 'sort',
+          zone: 'general',
+          x: bx,
+          y: FLOOR_Y,
+          z: sz,
+          level: 0,
+          node: `sort:b${b}`,
+          heading: side === 'north' ? HEADING.north : HEADING.south,
+          advance: Math.abs(sz - lz) - 1.45,
+          dockId: null,
+          label: `Sorting area · lane ${n}`,
+          group: 300,
+          bay: b,
+        };
+        sortSlotIds.push(sid);
+      });
+    });
+  }
+
   // --- chargers ------------------------------------------------------------------------
   const chargers: ChargerDef[] = [];
   let chargeLaneEnd: string;
@@ -429,14 +482,29 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
     docks,
     slots,
     rackSlotIds,
+    sortSlotIds,
     nodes,
     adj,
     chargers,
     parkSpots,
     rackFaces: faceCount,
     coldRoom,
+    sortingArea,
     capacity,
   };
+}
+
+/**
+ * Where the company's part of the building ends (x). A distribution centre (and a site from before warehouse
+ * sizes) has the whole building; a smaller size has the west end, room for the docks and rack lines that size can
+ * hold, and the rest of the building stands empty, to let, until the site grows into it.
+ */
+export function ownedEdge(s: SizedSite): number {
+  if (!s.building || s.building.size >= 3) return BUILDING.x1;
+  const def = sizeDef(s.building.size);
+  const dockEdge = DOCK_XS[Math.min(DOCK_XS.length, def.maxDocks) - 1]! + DOOR_WIDTH / 2 + 2.4;
+  const faceEdge = RACK_FACES[Math.min(RACK_FACES.length, def.maxRackFaces) - 1]!.x + 1.6;
+  return Math.min(BUILDING.x1, Math.max(dockEdge, faceEdge));
 }
 
 /** Pallet position when it sits at the back of a docked trailer. */

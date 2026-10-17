@@ -9,10 +9,12 @@ import type { GameState } from '../../types/game';
 import { CREDIT_LIMIT, ECONOMY, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import { SHIFT_BY_ID, nextShiftChange } from '../config/staff';
 import type { SimContext } from '../simulation/context';
-import { addLedger, adjustReputation, isOnSite, notify, penalize, stockOnHand } from '../simulation/helpers';
+import { addLedger, adjustReputation, isOnSite, notify, penalize, record, stockOnHand } from '../simulation/helpers';
 import { dayOf, gameMinutes, isSet, plural } from '../../utils/format';
 import { LANES } from '../layout/siteLayout';
 import { shiftWagePerHour } from './staffSystem';
+import { facilityPerHour } from '../config/warehouse';
+import { officeEffects } from './officeEffects';
 
 const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
 
@@ -21,7 +23,7 @@ const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
  * hourly rate), or eight hours of running costs in a state from before staffing.
  */
 export function nextShiftWages(s: GameState): number {
-  if (!s.staff || !s.staffing) return (Object.keys(s.forklifts).length * ECONOMY.forkliftPerHour + ECONOMY.facilityPerHour) * 8;
+  if (!s.staff || !s.staffing) return (Object.keys(s.forklifts).length * ECONOMY.forkliftPerHour + facilityPerHour(s, ECONOMY.facilityPerHour)) * 8;
   const { shift } = nextShiftChange(s.time);
   const def = SHIFT_BY_ID[shift];
   const hours = (def.end - def.start + 24) % 24;
@@ -32,8 +34,11 @@ export function economySystem(ctx: SimContext): void {
   const { s, dt } = ctx;
   const e = s.economy;
   const forklifts = Object.keys(s.forklifts).length;
-  const perSecond = (forklifts * ECONOMY.forkliftPerHour + ECONOMY.facilityPerHour) / GAME_HOUR;
-  e.costAccumulator += perSecond * dt;
+  // a bigger building costs more to run (config/warehouse.ts); accountants in the office negotiate some of it away
+  const perSecond = (forklifts * ECONOMY.forkliftPerHour + facilityPerHour(s, ECONOMY.facilityPerHour)) / GAME_HOUR;
+  const cut = officeEffects(s).costCut;
+  if (cut > 0 && s.office) s.office.costSavedToday += perSecond * cut * dt;
+  e.costAccumulator += perSecond * (1 - cut) * dt;
   // book running costs in chunks so the ledger stays readable
   if (e.costAccumulator >= 25) {
     const amount = Math.floor(e.costAccumulator);
@@ -68,7 +73,7 @@ export function economySystem(ctx: SimContext): void {
       (t) => t.status === 'approaching' && t.speed < 0.4 && t.pts[0]!.z > LANES.gateZ + 2 && t.motion && t.motion.cum[t.motion.cum.length - 1]! - t.motion.s > 1,
     ).length;
     if (roadQueue > 0) {
-      adjustReputation(s, -ECONOMY.roadQueueRepPerMinute * roadQueue * (30 / SIM_SECONDS_PER_GAME_MINUTE));
+      adjustReputation(s, -ECONOMY.roadQueueRepPerMinute * roadQueue * (30 / SIM_SECONDS_PER_GAME_MINUTE), 'road');
       if (s.time - s.lastQueueAlert > 200) {
         s.lastQueueAlert = s.time;
         notify(ctx, 'warning', 'Trucks queuing on the public road', `${plural(roadQueue, 'truck')} ${roadQueue === 1 ? 'is' : 'are'} waiting outside the gate. Free up docks or staging bays.`, { kind: 'gate', id: 'gate' });
@@ -99,10 +104,12 @@ export function economySystem(ctx: SimContext): void {
     m.lateToday = 0;
     m.delayToday = {};
     m.lateByCause = {};
+    m.repToday = {};
     m.putawayToday = 0;
     m.outboundTrucksToday = 0;
     m.inboundTrucksToday = 0;
     m.shrinkToday = 0;
+    m.sortedToday = 0;
     m.travelYesterday = m.travelToday;
     m.travelMovesYesterday = m.travelMovesToday;
     m.travelToday = 0;
@@ -115,6 +122,12 @@ export function economySystem(ctx: SimContext): void {
       s.yard.tractor.savedToday = 0;
       s.yard.tractor.helped = [];
     }
+    if (s.office) {
+      s.office.disputedToday = 0;
+      s.office.costSavedToday = 0;
+      s.office.recordsFixedToday = 0;
+    }
+    if (s.carPark) s.carPark.overflowToday = 0;
     m.dockBusy = 0;
     m.dockTotal = 0;
     m.forkliftBusy = 0;
@@ -131,7 +144,7 @@ export function economySystem(ctx: SimContext): void {
       c.energyToday = 0;
     }
     s.day = day;
-    notify(ctx, 'info', `Day ${day} begins`, 'Daily counters have been reset.');
+    record(ctx, 'info', `Day ${day} begins`, 'Daily counters have been reset.');
   }
 
   if (!s.gameOver && e.cash < CREDIT_LIMIT) {

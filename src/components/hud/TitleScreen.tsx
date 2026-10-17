@@ -214,8 +214,8 @@ export function TitleScreen() {
           )}
         </div>
         <p className={s.pitch}>
-          Run Southfield Distribution Center from above. Dock the trucks, dispatch the forklifts, keep the racks stocked and every shipment on time, then grow a
-          logistics network.
+          Start with a small van unit at Southfield. Dock the trucks, dispatch the forklifts, keep the racks stocked and every shipment on time, then grow
+          into a warehouse for lorries, a distribution centre for artics, and a logistics network.
         </p>
 
         {profileForm ? (
@@ -296,7 +296,7 @@ export function TitleScreen() {
               <button type="button" className={s.option} onClick={() => start(true)} autoFocus={!latest || replay}>
                 <IconGraduationCap size={20} />
                 <strong>New game</strong>
-                <span>With a short guided first shift</span>
+                <span>With a guided first-shift mission</span>
               </button>
               <button type="button" className={s.option} onClick={() => start(false)}>
                 <IconFastForward size={20} />

@@ -1,8 +1,9 @@
 # WareFlow: Logistics Command
 
 An isometric warehouse logistics management game for the browser and for
-Windows (see Windows desktop app). You start at
-**Southfield Distribution Center**, seen from above: trucks arrive at the gate,
+Windows (see Windows desktop app). You start in a small van unit at
+**Southfield**, seen from above, and grow it into a warehouse for lorries and a
+distribution centre for artics: trucks arrive at the gate,
 reverse onto loading docks and leave; forklifts carry every pallet between the
 trucks, the racks and the dock staging lanes; staff walk the floor and work in
 shifts; stock, shipments, money and performance all follow from what physically
@@ -33,12 +34,17 @@ Other scripts:
 | `npm run sim:test` | Headless run of the acceptance scenario (A–O checks, see below) |
 | `npm run check` | Type-check, lint, unit tests and the acceptance scenario together |
 | `npm run sim:soak -- 120 buyForklift,extraDock` | Long headless run (sim minutes, then optional upgrades, seed, storage strategy and network level) that reports throughput, money and anything stuck |
-| `npm run sim:career -- 72 20481 0.85` | A headless career (game hours, seed, rush-hour workload limit): a simple player accepts the offers that fit, buys a forklift or a dock to make room, and the run reports levels, profit, on-time share, workload and why shipments ran late — for balancing |
+| `npm run sim:career -- 72 20481 0.85` | A headless career (game hours, seed, rush-hour workload limit, then optionally the report interval, `unit` or `classic`, and `decide`): a simple player accepts the offers that fit, buys a forklift or a dock to make room, takes every decision's default (with `decide`, its first option when the cash allows), and the run reports levels, profit, on-time share, workload, why shipments ran late and what moved reputation — for balancing |
 | `npm run audio` | Rebuild the sound samples in `public/audio` from the original recordings (git, Python 3 with NumPy and SciPy, ffmpeg; see Sound) |
 | `npm run desktop` | Build the game and open it in the desktop app from source (any OS) |
 | `npm run desktop:win` | Type-check, build and package the Windows installer and portable .exe into `release/` (run it on Windows) |
 | `npm run desktop:steam` | The same game packaged as a plain folder for a Steam depot, `release-steam/win-unpacked/`, which leaves updates to Steam (run it on Windows) |
-| `npm run desktop:smoke` | Launch the desktop app on the current `dist/` build twice in self-check mode (see Windows desktop app); pass a packaged `.exe` to check that instead |
+| `npm run desktop:smoke` | Launch the desktop app on the current `dist/` build in self-check mode (see Windows desktop app); pass a packaged `.exe` to check that instead |
+| `npm run steam:validate` | Check `release-steam/win-unpacked/` file by file before it becomes a Steam depot, and write its manifest (see Steam build) |
+| `npm run steam:scripts -- --app <id> --depot <id>` | Write the SteamPipe build scripts for that App ID and depot (a preview build unless `--upload`); prints the steamcmd command, uploads nothing itself |
+| `npm run desktop:bench -- high,low 15` | Play a busy saved game in the desktop app on the current `dist/` build at each Graphics setting and report frames per second and frame times (vsync off; `--vsync`, `--shots=<folder>` and Chromium switches after `--`, see the script) |
+| `node scripts/desktop-session.mjs 10 high 4` | Play the busy save for 10 minutes at 8× and report the frame rate and memory every 30 s (`--size=1920x1080`, Chromium switches after `--`) |
+| `node scripts/ui-qa.mjs` | Screenshots and a readability audit (contrast, clipping, small text and controls) at five resolutions, three UI sizes and 125/150 % scaling, into `.cache/ui-qa` |
 
 ### Windows desktop app
 
@@ -148,7 +154,14 @@ installer and no `app-update.yml`, its packaged `package.json` names the
 otherwise install a second, non-Steam copy whenever GitHub is ahead):
 Settings shows no update switches. A copy the Steam client starts
 (`SteamAppId` set to a Steam game's id) leaves updates to Steam as well.
-`npm run desktop:smoke -- release-steam/win-unpacked/WareFlow.exe` checks it.
+`npm run steam:validate` checks the folder file by file (WareFlow.exe at the
+root, Electron's files, the game inside `app.asar` at this version and channel,
+no updater settings, nothing that must never ship such as keys, Steam login
+files, saves or screenshots) and writes `release-steam/steam-manifest.json`
+with every file's size and SHA-256; `npm run desktop:smoke -- --channel steam
+release-steam/win-unpacked/WareFlow.exe` launches it. Getting it onto Steam
+(SteamPipe scripts, Steamworks settings, the checks to make in the Steam client,
+store page drafts and the release gates) is in [docs/steam/](docs/steam/release-readiness.md).
 
 **How it works.** `desktop/main.mjs` is a small [Electron](https://www.electronjs.org/)
 shell around the same `dist/` build the browser gets, and `electron-builder.yml`
@@ -166,12 +179,16 @@ bundles everything the page uses. Run from source, `WAREFLOW_UPDATE_FEED=<folder
 stands in for GitHub: a folder with a `latest.yml` (`latest-linux.yml` on
 Linux) and the installer it names, to try the notice and the download. The
 window's place and size live in `window-state.json` next to the
-save. `npm run desktop:smoke` launches the app twice with `WAREFLOW_SMOKE_TEST` set:
+save. Each save, import and delete asks the desktop app to write it to disk at
+once, so a game ended the hard way (Task Manager, a forced shutdown) keeps it.
+`npm run desktop:smoke` launches the app four times with `WAREFLOW_SMOKE_TEST` set:
 each launch waits for the title screen and checks WebGL, the bundled fonts, a
 sound sample, the bridge (including the update check, which a self-check never
 sends, and which the Steam build leaves out), the Quit button and, packaged,
-`app-update.yml` (which the Steam build must not have), and that the second
-launch sees what the first one saved. The workflow runs it against the
+`app-update.yml` (which the Steam build must not have), that nothing was asked
+of the network, and that each launch sees what the ones before it saved; the
+third is killed the moment it has saved. `--channel steam|github` checks the
+channel, and `--steam-env` starts the game as the Steam client would. The workflow runs it against the
 packaged `WareFlow.exe` and the Steam build's (which it packages but never
 uploads), then runs `scripts/desktop-update-test.mjs`, which
 installs the setup `.exe`, packages the same game as the next patch version,
@@ -209,8 +226,15 @@ one and is remembered, so the form does not come back at the next launch; the
 badge in the title screen's corner, or **Edit profile** in the account menu,
 makes or changes it later.
 
-Start a **New game** for a five-step guided first shift, or **Quick start** to
-skip it (the yard autopilot is then on). Progress autosaves every 30 seconds.
+Start a **New game** for the guided first-shift mission, or **Quick start** to
+skip it (the yard autopilot is then on). The mission walks through the whole
+game in ten steps, each on a card in the left column with a **Show me** or a
+button to the tab it is about (the tab pulses along the top until it is open):
+a delivery arrives and is given a dock, unloaded and put away; the **Stock**
+tab; an order loaded and sent out; the **Staff** tab; a first upgrade; the
+**Contracts** tab; and how the business grows. Finishing it pays $2,000 and
+150 XP and pulls the camera back to show the whole site; skipping it pays
+nothing. Progress autosaves every 30 seconds.
 There are three save slots, so you can keep three careers side by side: a new
 game goes into the first empty slot and never replaces a career without asking
 which one (**Start over** after a bankruptcy takes a free slot too, and otherwise
@@ -234,6 +258,27 @@ keeps a chart of each day's net result for the last two weeks (profit above the
 line, a loss below it; point at a bar for that day's figures), with the last
 seven days in a table under it.
 
+The screen stays clear for the warehouse: under the top bar there are only
+the tabs, the camera controls and the cards that need you now (a decision,
+the guided shift, a new level, the day report). The tabs open each part of the
+business in the panel on the right, one at a time: **Overview**, **Contracts**,
+**Stock** (stock levels against their reorder points, expedited reorders and
+the storage strategy), **Staff**, **Upgrades**, **Performance** and **Goals**,
+with a count where something waits for you. Click the tab again, use the panel's
+close button or press `Esc` to close it. **Overview** is the dashboard: the
+site's headline numbers, what needs attention, today's target, the docks,
+forklifts and trucks (one list at a time), shipment tracking and your next
+goals. Clicking something in the yard opens its details in the same panel. On the
+right of the strip are the network level and the XP to the next one, the
+company's reputation and the building's size.
+
+The **bell** in the top bar counts only what needs you: late, short or
+damaged deliveries, low stock, trucks on the road, client news, decisions and
+goals, which also pop up as toasts. Routine news (a delivery on time and in
+full, a repair finished, the confirmation of something you just did) goes into
+it already read, under **Earlier**, while a delivery's +$ floats up over the
+truck.
+
 The job: keep goods moving and shipments on time, for clients who pay for it.
 
 - **Clients** send the trucks. Each site opens with a few clients under
@@ -256,6 +301,14 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   and the run ends. The cash chip shows the credit left once you are overdrawn,
   and anything that would cross the line (a paid decision, a dock repair, an
   expedited reorder, a contract's cancellation fee) is refused instead.
+- **Reputation** (the star on the right of the tabs) follows your service. A
+  shipment on time adds to it, but less the higher it already is, while a late
+  one costs 3, so it settles a little above your on-time share (about 92 at
+  90% on time, 96 at 95%) instead of filling up. Short loads, trucks queued on
+  the public road, damaged goods shipped, declined rush orders, clients lost
+  and trucks turned away cost it too; the Performance tab shows what moved it
+  today. Better reputation brings bigger, better-paid offers sooner, and
+  growing a building and opening a site each need some.
 - **Bottlenecks** are real: when every dock is busy trucks queue in staging and
   then on the public road; when forklifts are busy jobs wait; when the racks are
   full unloading stops; when stock runs out orders ship short; batteries run
@@ -264,11 +317,16 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   fix (press `N` to jump from one item to the next), and **Where time went** (Performance tab) shows which waits cost the
   most and what made shipments late.
 - **Upgrades** (right panel) change the simulation: extra docks and rack faces
-  are built into the warehouse, more forklifts join the fleet, sorting speeds
-  every pallet move, the yard upgrade speeds trucks, chargers charge faster, the
+  are built into the warehouse, more forklifts join the fleet, the sorting
+  area puts deliveries through sort lanes and sorters before the racks (see
+  The sorting area), automated sorting speeds every pallet move, the yard
+  upgrade speeds trucks, chargers charge faster, the
   operations software makes the autopilot smarter, the cold room stores frozen
-  goods, the yard tractor helps trucks onto the docks, and the training centre
-  makes your staff learn faster (see Skills and traits).
+  goods, the yard tractor helps trucks onto the docks, the training centre
+  makes your staff learn faster (see Skills and traits), and the **Site**
+  section rents the office block for the office roles (see The site office),
+  builds the breakroom (see The breakroom and staff welfare) and adds bays to
+  the staff car park (see The staff car park).
 - **Events** (rush orders, breakdowns, dock faults, traffic, stock mismatches,
   early arrivals, surges, damaged pallets) ask for a decision; if you ignore
   one, its default happens when the timer runs out (a decision at a site you
@@ -283,18 +341,42 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   (unpausing by hand while it waits is respected).
 - **Progression**: shipments earn XP, 12 per pallet on time and only 3 when
   late. Each network level brings bigger contract offers (more trucks, bigger
-  loads, tighter windows, better pay), new kinds of goods and the next site.
-  A level never adds traffic by itself: the work comes from the contracts you
-  sign.
+  loads, tighter windows, better pay), new kinds of goods and the next site,
+  and a card in the left column lists what it unlocked. A level never adds
+  traffic by itself: the work comes from the contracts you sign.
+- **Warehouse size**: a new career starts in a **small unit** with two van
+  doors, three rack lines and two forklifts, and only vans come in; the rest
+  of the building stands grey, with a To let board. **Upgrades → Warehouse
+  size** grows it into a **warehouse** (network level 2, 65 reputation,
+  $24,000: a third dock, two more rack lines and lorries) and then a
+  **distribution centre** (level 3, 75 reputation, $48,000: a fourth dock,
+  another rack line and artics). The bigger contracts need the bigger
+  building (small at a unit, up to medium at a warehouse, all sizes at a
+  distribution centre), a bigger building costs more to run, and docks or
+  racks bought before growing carry over. A career saved before warehouse
+  sizes keeps its building as it was and takes every truck.
+- **Daily target**: each day sets a different challenge across the company,
+  in turn: a **shipments day** (nine in ten of the shipments your clients book
+  in a day, 90% of them on time), a **punctual day** (fewer shipments, but 97%
+  on time) and a **profit day** (a net result for the day, revenue less wages,
+  costs and penalties, of 45% of what your clients pay in a day, so repairs,
+  penalties and idle crews can sink it). Each is set from the clients you have
+  (the first day's from the hours left) and the midnight notice says what the
+  new day asks for. The card in the left column shows how far you are; a
+  target met pays a reward and 50 XP at midnight (a punctual or profit day a
+  quarter more), and days met in a row build a streak that raises the reward
+  by a quarter a day, up to double. A missed day starts the streak again. A
+  target saved before the kinds stays a shipments day.
 
 ### Goals
 
 The **Goals** card in the left column shows the next three career goals, how
-close each one is and what it pays. There are 16 in three chapters: **Find
+close each one is and what it pays. There are 18 in three chapters: **Find
 your feet** (a new client, ten shipments for new clients, a first upgrade, a
-day in profit, storing by demand, level 2), **Grow the business** (five
-clients, 90 reputation, an Expert on the team, a second site, a day 95% on
-time at one site) and **Run the network** (level 4, all four sites, a $30,000
+day in profit, storing by demand, level 2), **Grow the business** (growing
+into a warehouse, five clients, 90 reputation, an Expert on the team, a
+second site, growing into a distribution centre, a day 95% on time at one
+site) and **Run the network** (level 4, all four sites, a $30,000
 day, ten Experts, 2,000 shipments). The goals your opening clients would reach
 on their own (ten shipments, a day in profit, level 2, 90 reputation, the
 on-time day) count once you have signed a client of your own, and the two day
@@ -303,7 +385,8 @@ pays $500 to $12,000 into the company's cash the moment it is met, at any
 site, with a toast saying what to aim for next. Press `G` (or **All goals** on
 the card, or **Goals** in the account menu) for the full list; the arrow on
 the card folds it down to one line. A career started before goals existed
-keeps the ones it has already met, without paying for them.
+keeps the ones it has already met, without paying for them, and one started
+before warehouse sizes counts the two growth goals as met the same way.
 
 ### Clients and contracts
 
@@ -359,18 +442,23 @@ picks, for stock, racks full, the gate queue, yard traffic, dock faults or
 traffic on the public road. **Where time went**
 (Performance tab) shows today's split, how many late shipments each cause
 made, and the upgrade or staff change that would help most; a truck's panel
-lists the time it lost, and a late notice says what held it up.
+lists the time it lost (and, once the truck has left, how its trip ended:
+where the load went, what it carried, whether it made its deadline and what
+it earned), and a late notice says what held it up.
 
 ### Sites
 
 Open the site menu (the site name in the top bar, left of the clock) to see the
 network:
-**Southfield DC** (WH-01), **Riverside Hub** (WH-02, level 2, $30,000),
-**Eastport Cold Chain** (WH-03, level 3, $45,000) and **Regional DC** (WH-04,
-level 4, $70,000). Each site opens with its own facilities, fleet, crew,
-starting stock and customer mix: Riverside handles electronics and machine
-parts with four docks, Eastport runs a cold room for frozen goods around the
-clock, Regional is the largest building and takes hazardous goods. Every open
+**Southfield DC** (WH-01), **Riverside Hub** (WH-02, level 2, 65 reputation,
+$30,000), **Eastport Cold Chain** (WH-03, level 3, 75 reputation, $45,000) and
+**Regional DC** (WH-04, level 4, 82 reputation, $70,000). Each opens bigger
+than the last, with its own facilities, fleet, crew, starting stock and
+customer mix: Riverside is a warehouse (vans and lorries) for electronics and
+machine parts with four docks, Eastport a distribution centre with four docks
+and a cold room for frozen goods, and Regional the largest distribution
+centre, which takes hazardous goods. Riverside can grow into a distribution
+centre like Southfield. Every open
 site keeps running while you look at another one; they share the company's
 cash, reputation and network level, so a busy site pays for a quiet one. A
 serious problem, a new decision or contract news (an offer, a renewal, an
@@ -394,6 +482,8 @@ night 22–06 at +30%) and three roles, each with a coloured vest in the world:
   which costs about 50 seconds per pallet.
 - **Gate clerks** (blue) check trucks in and out. With none on duty the gate is
   a slow self-service kiosk; two run a fast lane.
+- **Sorters** (yellow), once the site has a sorting area, stand at the sort
+  benches and scan, check and label every delivery (see The sorting area).
 
 At each shift change the next crew walks in and takes over: drivers finish the
 job in hand, park, and hand the forklift over before walking home. A forklift
@@ -422,10 +512,12 @@ purple tag beside their name, and a **skill level** shown as three pips:
 | Eco driver | Operators | The battery lasts a third longer |
 | Quick counter | Dock checkers | Pallets change hands 20% faster at the door they check |
 | Fast typist | Gate clerks | Checks trucks in and out 25% faster |
+| Sharp eye | Sorters | Scans, checks and labels pallets 25% faster |
 | Night owl | Night shift, any role | Works 8% faster |
 | Quick learner | Anyone | Gains experience twice as fast |
 | Brisk walker | Anyone | Walks 30% faster, so reaches their post and takes over sooner |
 | Veteran | Anyone | Joins already Skilled |
+| Organiser | Office staff | Their office work goes 20% further |
 
 Staff start as **Rookies** and learn on the job: every hour at their post
 (aboard a forklift, at a dock door, at the gate) counts, and they become
@@ -445,6 +537,86 @@ arrive already Skilled. When you cut a shift's crew the least skilled go first,
 so your experts stay. Traits are picked like names, from the site and the staff
 number, so a site always has the same people and hiring never changes how the
 rest of the game plays out.
+
+#### The sorting area
+
+A parcel hub or a fulfilment centre never puts a delivery straight on a shelf:
+goods come off the truck at the inbound doors, are scanned, checked and
+labelled in a sortation area, and only then are stowed. The **Sorting area**
+upgrade (Warehouse, level 2, $12,000, needs a warehouse-size building) builds
+that in the east hall: a spur off the cross aisle with eight sort lanes either
+side of it and the sort benches along its north edge, and a **sorter** joins
+every shift (Staff tab, up to three a shift, $20 an hour). From then on a
+delivery is unloaded into the nearest free sort lane (a short hop from the
+door, so the truck is emptied sooner), the sorter walks to its lane and scans
+it (about 40 game seconds a pallet for a rookie; skill, a Sharp eye and the
+automated sorter, which doubles their pace, make it quicker), its records are
+corrected on the spot, and a forklift puts it away between jobs, by demand
+class whatever the storage strategy. A sorted pallet is far less likely to be
+the one a stock check finds short. With nobody at the benches on a shift the
+lanes are cleared unscanned, the Staff tab and Needs attention say so, and
+with every lane full a delivery goes into the racks as it did before, so the
+area never stops a truck. The Stock tab counts pallets in the lanes as
+incoming; stock on hand still only rises when a pallet lands in a rack.
+
+#### The breakroom and staff welfare
+
+The crews wait and take their breaks in a corner by the staff door: a table
+with benches, lockers and a coffee machine, eight seats. **Upgrades → Site →
+Staff breakroom** builds a proper **Staff breakroom** once the site is a
+warehouse ($5,000: a glazed room with a kitchen counter, a fridge and a vending
+machine, twelve seats) and a **Welfare suite** at a distribution centre
+($9,000: a sofa, a television, a water cooler and lockers for every crew,
+sixteen seats). What that does is **staff welfare**, a score out of 100 at the
+top of the Staff tab: the break area as built is neutral (60), the breakroom
+adds 14 and the welfare suite 24, an operations manager in the office 6; a
+day the car park ran out takes 3 off for each person who parked on the road
+(up to 12), and more people on break than seats takes 10 off. Welfare sets the
+pace of everyone's own work, drivers, dock checkers, gate clerks and sorters
+alike: neutral at 60, up to 8% faster at 100 and 12% slower at the bottom.
+The Staff tab's welfare line says what made the score.
+
+#### The staff car park
+
+Everyone drives to work. A car stands in a bay of the staff car park while its
+driver is on site (one each, and they go home together), so at a shift change
+two crews' cars are there at once. The site starts with ten bays: a row in
+front of the office block and a short one beside the gatehouse. Whoever finds
+them all taken parks on the public road outside the gate and walks in through
+it, a few minutes later to their post, and the Staff tab, the Needs attention
+list and the day's welfare note it. **Upgrades → Site → Staff car park** adds
+a second row facing the first (16 bays, $6,000) and, once the site is a
+warehouse, the north car park between the office block and the dock lane (26
+bays, $9,000).
+
+#### The site office
+
+Real parcel and warehouse operators (a Royal Mail mail centre, a DHL hub, an
+Amazon fulfilment centre) run the floor from a site office: shift and
+operations managers, finance, IT for the warehouse system and scanners, and
+the people who look after the clients. In WareFlow the office block beside
+the staff car park stands empty, with a To let board, until you rent it from
+**Upgrades → Site → Site office**, a floor at a time: a corner of the ground
+floor with 2 desks at any size ($8,000), the whole ground floor with 4 desks
+once the site is a warehouse ($14,000), and both floors with 7 desks at a
+distribution centre ($22,000). **Staff → Site office** then fills the desks,
+within what each role takes:
+
+| Role | Most | What they do for the business |
+| --- | --- | --- |
+| Operations manager | 1 | The yard autopilot sends trucks to a free dock in 40% of the time, and the floor staff learn 25% faster under supervision |
+| Accountant | 2 | Disputes 22% of every late penalty, damage claim and detention invoice (up to 45% with two experts) and negotiates the facility, equipment and energy costs down 8% (up to 18%) |
+| IT technician | 2 | Inventory mismatches 45% rarer, the forklifts' scan and paperwork steps 25% quicker, and one stock record put right from the system every 10 minutes, with no recount |
+| Account manager | 2 | Contract offers come 25% sooner, and an unhappy client allows 2 more shipments after its warning before it leaves |
+
+Office staff work the day shift from the office block (they walk from the car
+park to its door and are paid $30–$34 an hour while on site, rookie rates),
+and their effect holds all day while they are on the roster. It grows with
+their skill level and their trait: an expert counts for 14% more than a
+rookie, and an **Organiser** (an office trait) a fifth more again. The
+Performance tab's **Site office** section shows what they did today: the
+penalties disputed, the running costs saved and the records fixed. Someone
+let go from the office stays on the books for a day like anyone else.
 
 ### Yard tractor
 
@@ -519,7 +691,8 @@ tractor **YT-1** selected, right-click a dock to send it there.
 | `Space` | Pause / resume |
 | `1` `2` `3` `4` | Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× run at 2× while a decision waits, so there is time to read it) |
 | `F` | Focus selected (press twice to follow) |
-| `Esc` | Close menu, stop following, deselect |
+| `Esc` | Close menu, stop following, deselect, close the open page |
+| `V` | Close the open page, or open the last one again |
 | `Tab` / `Shift+Tab` | Cycle through trucks and forklifts |
 | `N` / `Shift+N` | Go to the next (or previous) thing that needs attention |
 | `[` / `]` | Previous / next open site |
@@ -613,13 +786,13 @@ src/
   types/game.ts            Strongly typed, JSON-serialisable GameState and entities
   data/                    Products, carriers, people, destinations
   game/
-    config/                Balance, vehicle specs, levels, upgrades, sites, staff, career goals
+    config/                Balance, vehicle specs, levels, upgrades, sites, staff, the site office, career goals
     layout/                Site plan, dock/rack/slot geometry (with handling cost), truck routes
     pathfinding/           Forklift lane graph + A*
     entities/              Factories and id helpers
     simulation/            Simulation loop, site Network, commands (all player actions), helpers
     systems/               Contract, Schedule, Event, Truck, Yard, Dock, Delay, Slotting, Task,
-                           Forklift, Staff, Inventory, Shipment, Economy, Metrics, Progression
+                           Forklift, Staff, Office, Inventory, Shipment, Economy, Metrics, Progression
     save/                  Versioned localStorage saves in three slots, with migrations, export and import
     desktop.ts             Bridge to the Windows app (fullscreen, interface size, quit, updates)
     version.ts             The build's version (from package.json, via Vite)
@@ -631,8 +804,9 @@ src/
   components/
     game/                  Mounts the world renderer
     ui/                    Top bar (site menu), settings, primitives, generated icon set
-    hud/                   KPI cards, right panel + detail panels (incl. Staff), tracking,
-                           fleet table, context menu, toasts, tutorial, events, title, debug panel
+    hud/                   Right panel + its pages and detail panels (Overview with the fleet lists,
+                           tracking, target and goals; Staff...), context menu, toasts, tutorial,
+                           events, title, debug panel
 public/audio/              Sound samples and their CREDITS.md (built from recordings, see Sound)
 desktop/                   Electron shell for the Windows app (main process, updates, preload bridge, icons)
 scripts/                   Headless acceptance, soak and career runs, test runner, audio build,
@@ -746,8 +920,11 @@ out. In dev builds the console also exposes
 Saves are `{ version, savedAt, state, others, settings, selectedSite }` under
 `wareflow.save` (slot 1, where a save from before slots stays) and
 `wareflow.save.2` / `.3`: `state` is the site on screen and `others` every other open
-site (version 7: each member of staff's trait and experience; version 6 added
-client contracts and offers, and the time each shipment lost to each cause).
+site (version 8: the site office, its desks and the day's office figures, the
+sorting area's sorters and sorted pallets, and each person's car park bay;
+version 7 added each member of
+staff's trait and experience; version 6 client contracts and offers, and the
+time each shipment lost to each cause).
 Older versions are migrated step by step and missing fields are filled from a
 fresh state (a save from before contracts gets its site's opening clients, one
 from before staffing gets the current shift's crew put on duty, and one from

@@ -11,6 +11,11 @@ export function levelBlocker(level: number, required: number): string | null {
   return level < required ? `Opens at network level ${required}.` : null;
 }
 
+/** "Needs 65 reputation (you have 61)." while the company's reputation is below what is required. */
+export function reputationBlocker(reputation: number, required: number): string | null {
+  return reputation < required ? `Needs ${required} reputation (you have ${Math.floor(reputation)}).` : null;
+}
+
 /** "Riverside Hub costs $30,000; $12,400 more needed." while the company cash is short of the cost. */
 export function cashBlocker(cash: number, cost: number, what: string): string | null {
   return cash >= cost ? null : `${what} costs ${fmtMoney(cost)}; ${fmtMoney(cost - cash)} more needed.`;

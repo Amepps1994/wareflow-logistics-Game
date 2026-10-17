@@ -82,9 +82,12 @@ export interface Pallet {
   damaged: boolean;
   /** Visual variation seed (0..1). */
   variant: number;
+  /** Scanned, checked and labelled in the sorting area: its records are right and it is put away by demand (staffSystem). */
+  sorted?: boolean;
 }
 
-export type SlotKind = 'rack' | 'stage';
+/** A rack position, a staging position by a dock door, or a lane in the sorting area (deliveries wait there to be scanned). */
+export type SlotKind = 'rack' | 'stage' | 'sort';
 export type SlotZone = 'general' | 'cold' | 'hazard';
 
 /** Dynamic occupancy for a storage location; geometry lives in the layout. */
@@ -465,6 +468,13 @@ export type Priority = 'standard' | 'express' | 'rush';
  */
 export type DelayCause = 'road' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault';
 
+/**
+ * What moved reputation: shipments on time and late, loads short of the order, trucks queued on the public road,
+ * damaged goods shipped, rush orders declined, clients lost (walked away or cancelled) and trucks turned away (a delivery
+ * refused, an order sent off empty).
+ */
+export type ReputationCause = 'onTime' | 'late' | 'short' | 'road' | 'damaged' | 'declined' | 'clients' | 'refused';
+
 export interface ShipmentLine {
   sku: string;
   pallets: number;
@@ -614,6 +624,10 @@ export interface Metrics {
   /** Time lost today by cause (sim seconds, over every truck) and today's late shipments by main cause. */
   delayToday: Partial<Record<DelayCause, number>>;
   lateByCause: Partial<Record<DelayCause, number>>;
+  /** Reputation gained (+) and lost (−) today by cause; missing in a save from before it was kept. */
+  repToday?: Partial<Record<ReputationCause, number>>;
+  /** Pallets scanned in the sorting area today; missing in a save from before it. */
+  sortedToday?: number;
 }
 
 export type EventKind =
@@ -694,18 +708,62 @@ export type UpgradeId =
   | 'forkliftSpeed'
   | 'forkliftBattery'
   | 'yardTractor'
-  | 'trainingCentre';
+  | 'trainingCentre'
+  /** The site office: desks for the office roles (config/office.ts). */
+  | 'siteOffice'
+  /** Sort lanes and scan benches in the east hall: deliveries are scanned before they are put away. */
+  | 'sortingArea'
+  /** More bays in the staff car park (layout/carPark.ts). */
+  | 'carPark'
+  /** A proper staff breakroom, then a welfare suite (config/welfare.ts). */
+  | 'breakroom';
+
+/**
+ * What a day's target asks for (config/daily.ts): enough shipments with most on time, a punctual day (nearly all on
+ * time over fewer shipments), or a net result for the day.
+ */
+export type DailyKind = 'shipments' | 'punctual' | 'profit';
+
+/** The day's target (config/daily.ts): shipments to complete by midnight, enough of them on time, or a net result, for a reward. */
+export interface DailyTarget {
+  /** The day it is for. */
+  day: number;
+  /** What it asks for; missing on a target from before kinds, which asks for shipments. */
+  kind?: DailyKind;
+  /** Shipments to complete (none for a profit target). */
+  shipments: number;
+  /** On-time share needed (0..1; none for a profit target). */
+  onTime: number;
+  /** A profit target's net result for the day (revenue less costs and penalties), in dollars. */
+  net?: number;
+  reward: number;
+  /** Days met in a row before this one, and the best run so far. */
+  streak: number;
+  best: number;
+}
 
 export interface Progress {
   level: number;
   xp: number;
   shipmentsCompleted: number;
+  /** Today's target; missing until the first is set (after the guided shift, in a save from before targets). */
+  daily?: DailyTarget;
   /** Career goals already met (ids from config/goals); missing in a save from before goals. */
   goals?: string[];
   /** Goals a career from before goals had already met when it was first loaded: counted as done, never paid. */
   goalsCarried?: string[];
   /** A debug command (the developer tools) has changed this career: for good, so achievements and leaderboards can leave it out. */
   devToolsUsed: boolean;
+}
+
+/**
+ * A site's building under the warehouse sizes (config/warehouse.ts): 1 small unit (vans), 2 warehouse (lorries),
+ * 3 distribution centre (artics). Missing on a site saved before sizes, which keeps the fixtures it had.
+ */
+export interface BuildingState {
+  size: 1 | 2 | 3;
+  /** Times the player has grown this building. */
+  expansions: number;
 }
 
 export interface TutorialState {
@@ -789,6 +847,8 @@ export interface GameState {
   progress: Progress;
   reputation: number;
   upgrades: Partial<Record<UpgradeId, number>>;
+  /** The building's size (vans, lorries, artics); missing on a site from before sizes. */
+  building?: BuildingState | null;
   events: GameEvent[];
   notifications: GameNotification[];
   scheduler: Scheduler;
@@ -821,6 +881,31 @@ export interface GameState {
   staffing: Staffing;
   /** Client contracts (where the work comes from) and open offers. */
   contracts: ContractBook;
+  /** What the site office did for the business today (config/office.ts); missing in a save from before the office. */
+  office: OfficeLedger;
+  /** The staff car park (layout/carPark.ts); missing in a save from before it. */
+  carPark: CarParkState;
+}
+
+export interface CarParkState {
+  /** People who found the car park full today and parked on the public road. */
+  overflowToday: number;
+}
+
+// ---------------------------------------------------------------------------
+// The site office
+// ---------------------------------------------------------------------------
+
+/**
+ * What the office staff did today, for the Performance tab: penalties, claims and detention the accountant
+ * disputed, running costs they cut, and stock records the IT technician put right from the system.
+ */
+export interface OfficeLedger {
+  disputedToday: number;
+  costSavedToday: number;
+  recordsFixedToday: number;
+  /** Sim time of the next records check by IT. */
+  nextReconcileAt: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -962,8 +1047,16 @@ export type SoundId =
 // Staff & shifts
 // ---------------------------------------------------------------------------
 
-/** Forklift operator (orange vest), dock checker (lime) or gate clerk (blue). */
-export type StaffRole = 'operator' | 'checker' | 'clerk';
+/** The floor: forklift operator (orange vest), dock checker (lime), gate clerk (blue) or sorter (yellow). They work the three shifts. */
+export type FloorRole = 'operator' | 'checker' | 'clerk' | 'sorter';
+
+/**
+ * The site office (config/office.ts): the operations manager, accountants, IT technicians and account managers.
+ * They work the day shift at a desk in the office building and each does something for the whole business.
+ */
+export type OfficeRole = 'manager' | 'accountant' | 'it' | 'sales';
+
+export type StaffRole = FloorRole | OfficeRole;
 
 /** Day 06–14, evening 14–22, night 22–06. */
 export type ShiftId = 'day' | 'evening' | 'night';
@@ -978,7 +1071,11 @@ export type StaffTraitId =
   | 'nightOwl'
   | 'quickLearner'
   | 'briskWalker'
-  | 'veteran';
+  | 'veteran'
+  /** Office staff: their work goes further. */
+  | 'organiser'
+  /** Sorters: scan and label pallets faster. */
+  | 'sharpEye';
 
 export type StaffStatus =
   | 'offsite' // at home, off the clock
@@ -997,7 +1094,11 @@ export type StaffPost =
   | { kind: 'forklift'; id: string }
   | { kind: 'dock'; id: string }
   | { kind: 'gate'; slot: number }
-  | { kind: 'break'; slot: number };
+  | { kind: 'break'; slot: number }
+  /** A desk in the site office (office roles). */
+  | { kind: 'office'; slot: number }
+  /** A stand at the sort benches, by lane `slot` of the sorting area (sorters). */
+  | { kind: 'sort'; slot: number };
 
 export interface StaffMember {
   id: string;
@@ -1040,17 +1141,23 @@ export interface StaffMember {
   trait: StaffTraitId;
   /** Game hours worked at their post: sets their skill level (rookie, skilled, expert), training adds to it. */
   xp: number;
+  /** A sorter: the pallet they are scanning in the sorting area, if any. */
+  sorting?: string | null;
+  /** Where their car is this visit: a bay of the car park (layout/carPark.ts), -1 on the public road; absent at home. */
+  bay?: number;
 }
 
 export interface StaffRoster {
   /** Crew every forklift on every shift (operator counts follow the fleet). */
   autoCrew: boolean;
-  /** People per shift and role (operator counts apply while autoCrew is off). */
-  counts: Record<ShiftId, Record<StaffRole, number>>;
+  /** People per shift and floor role (operator counts apply while autoCrew is off). */
+  counts: Record<ShiftId, Record<FloorRole, number>>;
 }
 
 export interface Staffing {
   roster: StaffRoster;
+  /** Desks filled in the site office, per office role (they work the day shift); missing in a save from before the office. */
+  office: Record<OfficeRole, number>;
   /** Last staff number handed out (ST-001…). */
   seq: number;
   wagesToday: number;

@@ -1,10 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { GameViewport } from './components/game/GameViewport';
 import { TopBar, useCloseOverlaysOnOutsideClick } from './components/ui/TopBar';
-import { KpiStrip } from './components/hud/KpiStrip';
 import { CameraToolbar } from './components/hud/CameraToolbar';
-import { CleanViewChip } from './components/hud/CleanViewChip';
-import { ShipmentTracking } from './components/hud/ShipmentTracking';
 import { RightColumn } from './components/hud/RightColumn';
 import { LeftStack } from './components/hud/LeftStack';
 import { Toasts } from './components/hud/Toasts';
@@ -33,14 +30,16 @@ import s from './App.module.css';
  * float around its edges. The simulation and renderer live outside React; the
  * HUD reads them through small selectors (see hooks/useSim).
  *
- * The HUD root carries data-hud-mode ("full" or the clean Warehouse View) and
- * data-selected while something is selected; App.module.css hides the panels
- * from those attributes and the layout hooks measure what is left.
+ * Nothing but the warehouse, the top bar and tabs and the camera bar is on
+ * screen until the player opens a tab's page or selects something. The HUD
+ * root carries data-page (the open tab) and data-selected while something is
+ * selected; App.module.css hides the operations panel from those attributes
+ * and the layout hooks measure what is left.
  */
 export function App() {
   const started = useGameStore((g) => g.started);
   const devTools = useUiStore((u) => u.settings.devTools);
-  const hudMode = useUiStore((u) => u.hudMode);
+  const page = useUiStore((u) => (u.pageOpen ? u.rightTab : null));
   const selected = useUiStore((u) => u.selection !== null);
   const root = useRef<HTMLElement>(null);
 
@@ -65,14 +64,11 @@ export function App() {
     <main ref={root} className={s.app}>
       <GameViewport onReady={onReady} />
       {started ? (
-        <div className={s.hud} data-hud-mode={hudMode} data-selected={selected ? '' : undefined}>
+        <div className={s.hud} data-hud-root="" data-page={page ?? undefined} data-selected={selected ? '' : undefined}>
           <TopBar />
-          <KpiStrip />
           <CameraToolbar />
-          <CleanViewChip />
           <LeftStack />
           <RightColumn />
-          <ShipmentTracking />
           <Toasts />
           <FpsMeter />
           {DEV_TOOLS && (import.meta.env.DEV || devTools) ? <DebugPanel /> : null}

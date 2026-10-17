@@ -8,6 +8,7 @@ import type {
   NotificationLink,
   NotificationSeverity,
   Pallet,
+  ReputationCause,
   Shipment,
   SlotZone,
   Truck,
@@ -18,6 +19,7 @@ import { FLOOR_Y, type SiteLayout, type SlotDef, truckPalletPos, dockX } from '.
 import { nextNotificationId } from '../entities/factories';
 import type { SimContext } from './context';
 import { CREDIT_LIMIT, DOCK_REPAIR, EXIT_ALLOWANCE, FORKLIFT } from '../config/balance';
+import { officeEffects } from '../systems/officeEffects';
 
 export const specOf = (t: Truck): TruckSpec => TRUCK_SPECS[t.kind];
 
@@ -44,7 +46,8 @@ export function computeInventory(s: GameState, L: SiteLayout): Record<string, In
         e.physical += p.units;
         e.pallets += 1;
         if (p.shipmentId && s.shipments[p.shipmentId]?.type === 'outbound') e.reserved += 1;
-      } else if (def?.kind === 'stage') {
+      } else if (def?.kind === 'stage' || def?.kind === 'sort') {
+        // by a dock door or in a sort lane: on its way out, or still to be put away
         const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
         if (sh?.type === 'outbound') e.staged += p.recordedUnits;
         else e.incoming += p.recordedUnits;
@@ -192,6 +195,36 @@ export function freeStageSlots(s: GameState, L: SiteLayout, dockId: string): num
   return d ? d.stageSlots.filter((id) => slotFree(s, id)).length : 0;
 }
 
+/** The free sort lane nearest a dock door's x (the sorting area; null without one or with every lane taken). */
+export function findSortSlot(ctx: SimContext, nearX: number): string | null {
+  const { s, L } = ctx;
+  let best: string | null = null;
+  let bd = Infinity;
+  for (const id of L.sortSlotIds) {
+    if (!slotFree(s, id)) continue;
+    const d = Math.abs(L.slots[id]!.x - nearX);
+    if (d < bd) {
+      bd = d;
+      best = id;
+    }
+  }
+  return best;
+}
+
+/** Pallets waiting in the sort lanes, and how many of them are still to be scanned. */
+export function sortLaneCounts(s: GameState, L: SiteLayout): { waiting: number; unsorted: number } {
+  let waiting = 0;
+  let unsorted = 0;
+  for (const id of L.sortSlotIds) {
+    const pid = s.slots[id]?.palletId;
+    const p = pid ? s.pallets[pid] : undefined;
+    if (!p) continue;
+    waiting++;
+    if (!p.sorted) unsorted++;
+  }
+  return { waiting, unsorted };
+}
+
 // ---------------------------------------------------------------------------
 // Positions
 // ---------------------------------------------------------------------------
@@ -274,9 +307,21 @@ export function earn(ctx: SimContext, amount: number, label: string, at?: { x: n
   ctx.fx.push({ type: 'sound', id: 'cash' });
 }
 
+/**
+ * Charge a penalty, claim or detention invoice. With accountants in the office a share of it is disputed and never
+ * paid (officeEffects.dispute); the Performance tab's Office section shows what they saved today.
+ */
 export function penalize(ctx: SimContext, amount: number, label: string, at?: { x: number; z: number }): void {
   if (amount <= 0) return;
-  const e = ctx.s.economy;
+  const s = ctx.s;
+  const share = officeEffects(s).dispute;
+  if (share > 0 && s.office) {
+    const disputed = Math.round(amount * share);
+    s.office.disputedToday += disputed;
+    amount -= disputed;
+    if (amount <= 0) return;
+  }
+  const e = s.economy;
   e.cash -= amount;
   e.penaltiesToday += amount;
   e.penaltiesTotal += amount;
@@ -304,6 +349,22 @@ export function spend(ctx: SimContext, amount: number, label: string, kind: Ledg
   addLedger(ctx, kind, -amount, label);
 }
 
+/** Notices the bell keeps per site. */
+export const NOTIFICATION_CAP = 60;
+
+/**
+ * File a notice in the bell, newest first. Past the cap the oldest read notice goes first, so routine records never
+ * push out something the player has not seen yet.
+ */
+function fileNotice(s: GameState, n: GameState['notifications'][number]): void {
+  const list = s.notifications;
+  list.unshift(n);
+  if (list.length <= NOTIFICATION_CAP) return;
+  let i = list.length - 1;
+  while (i >= 0 && !list[i]!.read) i--;
+  list.splice(i >= 0 ? i : list.length - 1, 1);
+}
+
 export function notify(
   ctx: SimContext,
   severity: NotificationSeverity,
@@ -314,15 +375,29 @@ export function notify(
   link?: NotificationLink,
 ): void {
   const s = ctx.s;
-  s.notifications.unshift({ id: nextNotificationId(s), t: s.time, severity, title, body, entity, ...(link ? { link } : {}), read: false });
-  if (s.notifications.length > 60) s.notifications.length = 60;
+  fileNotice(s, { id: nextNotificationId(s), t: s.time, severity, title, body, entity, ...(link ? { link } : {}), read: false });
   if (toast) ctx.fx.push({ type: 'toast', severity, title, body, entity, ...(link ? { link } : {}) });
   if (severity === 'warning' || severity === 'critical') ctx.fx.push({ type: 'sound', id: 'warning' });
   else if (severity === 'success') ctx.fx.push({ type: 'sound', id: 'chime' });
 }
 
-export function adjustReputation(s: GameState, delta: number): void {
+/**
+ * A routine record: in the bell for the history (with its link to what it is about), but filed as read, with no toast
+ * and no chime, so the bell's count only shows what needs the player. For news that is no news: an order delivered on
+ * time and in full (its +$ already floats up in the world), or the confirmation of something the player just did.
+ */
+export function record(ctx: SimContext, severity: NotificationSeverity, title: string, body = '', entity: EntityRef | null = null, link?: NotificationLink): void {
+  const s = ctx.s;
+  fileNotice(s, { id: nextNotificationId(s), t: s.time, severity, title, body, entity, ...(link ? { link } : {}), read: true });
+}
+
+/** Change reputation (kept within 0–100), booking what it really moved to today's split by cause when one is given. */
+export function adjustReputation(s: GameState, delta: number, cause?: ReputationCause): void {
+  const before = s.reputation;
   s.reputation = Math.max(0, Math.min(100, s.reputation + delta));
+  if (!cause || s.reputation === before) return;
+  const by = (s.metrics.repToday ??= {});
+  by[cause] = (by[cause] ?? 0) + (s.reputation - before);
 }
 
 /** Trucks physically inside the site (between the gate and the exit). */

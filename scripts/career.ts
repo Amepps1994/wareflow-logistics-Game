@@ -3,12 +3,19 @@
  * progression and the economy. Every ten game minutes it accepts the most
  * valuable offer that keeps the estimated workload under a limit (and every
  * renewal that does), and buys a forklift, a dock or rack space when the
- * load calls for it and the cash allows. Events take their defaults.
+ * load calls for it and the cash allows, and grows the warehouse as soon as
+ * it may and can afford it with some cash to spare. Events take their
+ * defaults, unless the sixth argument is `decide`: then it answers each with
+ * its first option when the cash allows, as an attentive player would. It
+ * starts as a new career does, in the small van unit, unless the fifth
+ * argument is `classic` (the three-dock building from before warehouse
+ * sizes).
  *
  * Reports every few game hours (level, XP, cash, profit, on-time share,
- * workload, clients) and, at the end, when each level was reached.
+ * workload, clients, and what moved reputation that day) and, at the end,
+ * when each level was reached.
  *
- * Usage: npm run sim:career -- [gameHours=48] [seed=20481] [maxLoad=0.85] [reportEvery=4]
+ * Usage: npm run sim:career -- [gameHours=48] [seed=20481] [maxLoad=0.85] [reportEvery=4] [unit|classic] [decide]
  * (maxLoad is the rush-hour workload, as the Contracts tab shows it.)
  */
 import { createInitialState } from '../src/game/simulation/createInitialState';
@@ -21,7 +28,8 @@ import { dailyValue, missingFor, workload } from '../src/game/systems/contractSy
 import { UPGRADES, upgradeCost } from '../src/game/config/upgrades';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { WORKLOAD } from '../src/game/config/contracts';
-import { effectiveFixtures } from '../src/game/config/sites';
+import { canBuyUpgrade, effectiveFixtures } from '../src/game/config/sites';
+import { growBlocker, nextSize } from '../src/game/config/warehouse';
 import { clockString } from '../src/utils/format';
 import type { ContractTerms, GameState, UpgradeId } from '../src/types/game';
 
@@ -30,8 +38,11 @@ const hours = Number(argv[0] ?? 48);
 const seed = Number(argv[1] || 20481);
 const maxLoad = Number(argv[2] || 0.85);
 const reportEvery = Number(argv[3] || 4);
+const start = argv[4] === 'classic' ? 'classic' : 'unit';
+/** `decide`: answer each event with its first (primary) option when the cash allows; otherwise every event takes its default. */
+const decide = argv[5] === 'decide';
 
-const sim = new Simulation(createInitialState({ tutorial: false, seed }));
+const sim = new Simulation(createInitialState({ tutorial: false, seed, start }));
 const cmd = createCommands(sim);
 const s = (): GameState => sim.state;
 const HOUR = 60 * SIM_SECONDS_PER_GAME_MINUTE;
@@ -57,7 +68,7 @@ function loadWith(terms: ContractTerms, replaces: string | null): number {
 function loadIfBought(terms: ContractTerms, forklifts: number, docks: number): { fl: number; dk: number } {
   const w = workload(s(), terms);
   const n = Object.keys(s().forklifts).length;
-  const d = effectiveFixtures(s().siteId, s().upgrades).docks;
+  const d = effectiveFixtures(s()).docks;
   return { fl: (w.peakForklifts * Math.pow(n, WORKLOAD.fleetExponent)) / Math.pow(n + forklifts, WORKLOAD.fleetExponent), dk: (w.peakDocks * d) / (d + docks) };
 }
 
@@ -67,6 +78,8 @@ function roomFor(terms: ContractTerms): UpgradeId[] | null {
     const l = loadIfBought(terms, f, d);
     if (Math.max(l.fl, l.dk) > maxLoad) continue;
     const ids: UpgradeId[] = [...(f ? (['buyForklift'] as const) : []), ...(d ? (['extraDock'] as const) : [])];
+    // a small unit has no room for another dock: that offer waits until the building grows
+    if (ids.some((id) => !canBuyUpgrade(s(), id))) continue;
     const cost = ids.reduce((a, id) => {
       const def = UPGRADES.find((u) => u.id === id)!;
       const lvl = s().upgrades[id] ?? 0;
@@ -112,6 +125,16 @@ function buy(id: UpgradeId, reserve: number): boolean {
 }
 
 function decideUpgrades(): void {
+  // grow the building as soon as it may, with a cushion left for wages
+  const next = nextSize(s());
+  if (next && !growBlocker(s(), s().progress.level, s().reputation) && s().economy.cash >= next.cost + 8000) {
+    const r = cmd.expandWarehouse();
+    if (r.ok) {
+      tally.bought.push(`grow to ${next.name}@d${s().day} ${clockString(s().time)}`);
+      log.push(`  ${clockString(s().time)} d${s().day} grew into a ${next.name.toLowerCase()} ($${next.cost})`);
+      return;
+    }
+  }
   const w = workload(s());
   const L = getLayout(s());
   const c = storageCounts(s(), L);
@@ -133,13 +156,18 @@ let stuckWarned = false;
 let lastCash = s().economy.cash;
 let lastRev = s().economy.revenueTotal;
 let lastCost = s().economy.costsTotal + s().economy.penaltiesTotal;
-console.log(`career: ${hours} game hours, seed ${seed}, accept offers up to ${Math.round(maxLoad * 100)}% rush-hour workload`);
+console.log(`career: ${hours} game hours, seed ${seed}, accept offers up to ${Math.round(maxLoad * 100)}% rush-hour workload, ${start === 'unit' ? 'from the small van unit' : 'from the classic three-dock building'}`);
 console.log('time     lvl    xp     cash   rev/h  cost/h profit/h onTime  rep  fl%  dk%  clients offers');
 const totalTicks = Math.round(hours * HOUR * 30);
 for (let i = 0; i < totalTicks; i++) {
   sim.tick();
   if (i % 60 === 0) sim.drainEffects();
-  for (const ev of s().events) if (!ev.resolved) ev.expiresAt = s().time;
+  for (const ev of s().events) {
+    if (ev.resolved) continue;
+    const primary = ev.options.find((o) => o.tone === 'primary');
+    if (decide && primary && s().economy.cash - (primary.cost ?? 0) > 4000 && cmd.resolveEvent(ev.id, primary.id).ok) continue;
+    ev.expiresAt = s().time;
+  }
   if (s().progress.level > Object.keys(levelAt).length) levelAt[s().progress.level] = s().time;
   // a yard where nothing has finished for two game hours while trucks wait is stuck
   if (i % 300 === 0) {
@@ -193,7 +221,13 @@ for (let i = 0; i < totalTicks; i++) {
       .sort((a, b) => b[1] - a[1])
       .map(([k, n]) => `${k} ${n}`)
       .join(', ');
-    console.log(`${row.join(' ')}  ${late ? `late today: ${late}` : ''}  util fl ${Math.round(forkliftUtilization(s()) * 100)}% dk ${Math.round(dockUtilization(s()) * 100)}%`);
+    // what moved reputation today, biggest first
+    const rep = Object.entries(s().metrics.repToday ?? {})
+      .filter(([, n]) => Math.abs(n) >= 0.05)
+      .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+      .map(([k, n]) => `${k} ${n > 0 ? '+' : ''}${n.toFixed(1)}`)
+      .join(', ');
+    console.log(`${row.join(' ')}  ${late ? `late today: ${late}` : ''}  util fl ${Math.round(forkliftUtilization(s()) * 100)}% dk ${Math.round(dockUtilization(s()) * 100)}%${rep ? `  rep today: ${rep}` : ''}`);
     for (const l of log.splice(0)) console.log(l);
     lastCash = e.cash;
     lastRev = e.revenueTotal;

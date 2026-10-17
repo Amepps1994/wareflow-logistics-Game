@@ -27,7 +27,7 @@
   --ink-700: #2d3a5c;
   --ink-600: #45527a;
   --ink-500: #5b6785;
-  --ink-400: #6b7694; /* secondary text: 4.5:1 on white (was #7d88a5, 3.5:1) */
+  --ink-400: #606b89; /* secondary text: 4.5:1 or more on white and on every panel tint down to --ink-100 (was #6b7694, 3.9:1 on --ink-100) */
   --ink-300: #a7b0c6;
   --ink-200: #d4dae8;
   --ink-150: #e1e6f0;
@@ -47,6 +47,7 @@
   --blue-100: #e7edff;
   --blue-50: #f3f6ff;
 
+  --green-800: #0d5c3a;
   --green-700: #11744a;
   --green-600: #178a57;
   --green-500: #1f9d62;
@@ -61,6 +62,7 @@
   --red-500: #e0483e;
   --red-100: #fde5e2;
 
+  --violet-700: #5f4fd1; /* text on --violet-100: 5:1 */
   --violet-500: #6d5ce0;
   --violet-100: #ece9ff;
 
@@ -76,12 +78,12 @@
   --ring: 0 0 0 3px rgba(37, 84, 232, 0.32);
   --hairline: 1px solid rgba(20, 32, 59, 0.08);
 
-  --topbar-h: calc(58px * var(--ui-scale));
+  /* the top chrome: the bar (brand, search, site, clock, cash) and the tab strip under it; --topbar-h is both */
+  --topbar-row-h: calc(58px * var(--ui-scale));
+  --tabbar-h: calc(42px * var(--ui-scale));
+  --topbar-h: calc(var(--topbar-row-h) + var(--tabbar-h));
   --gutter: 16px;
   --right-w: calc(352px * var(--ui-scale));
-  --fleet-h: calc(214px * var(--ui-scale));
-  --track-h: calc(162px * var(--ui-scale)); /* the Shipment Tracking panel's rendered height */
-  --kpi-space: calc(104px * var(--ui-scale)); /* room under the top bar for the KPI strip */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
 }

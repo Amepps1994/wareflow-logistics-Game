@@ -1,7 +1,10 @@
 /**
  * The warehouse: raised floor slab, blue clad walls with dock doors, white
  * roof with HVAC units and skylights, and the interior (racks, staging lanes,
- * chargers, cold room, hazard cage, sorter).
+ * chargers, cold room, hazard cage, sorter). A site smaller than a
+ * distribution centre has only the west end of the building: the rest is clad
+ * and roofed in grey with a To let board, until the site grows into it
+ * (layout/siteLayout ownedEdge).
  *
  * Cutaway: walls facing the camera drop to a low sill and the roof lifts away
  * so forklift work inside stays readable. `update()` animates it per frame.
@@ -22,7 +25,7 @@ import {
   RACK_FACES,
   type SiteLayout,
 } from '../../layout/siteLayout';
-import { concreteTexture, dockPlate, doorSlats, floorNumber, wallSign } from '../textures';
+import { concreteTexture, dockPlate, doorSlats, floorNumber, toLetSign, wallSign } from '../textures';
 import { BREAK_TABLE, WALK, walkGraph } from '../../layout/walkways';
 import { siteDef, type SiteDef } from '../../config/sites';
 
@@ -51,6 +54,8 @@ export class WarehouseLayer {
   readonly group = new THREE.Group();
   private signature = '';
   private site: SiteDef = siteDef('southfield');
+  /** Where the company's part of the building ends (x); the building's east end when it has all of it. */
+  private edge: number = BUILDING.x1;
   private walls: WallSide[] = [];
   private roof = new THREE.Group();
   private roofMat = litMaterial({ vertexColors: true, transparent: false });
@@ -65,13 +70,13 @@ export class WarehouseLayer {
     this.doorMat = litMaterial({ map: slats, color: '#ffffff' }, { roughness: 0.55, metalness: 0.1 });
   }
 
-  /** Rebuild if the layout (docks, racks, rooms) changed. */
-  /** Rebuild when the layout or the site (its signs) changes. */
-  sync(L: SiteLayout, siteId: string): void {
-    const key = `${siteId}:${L.signature}`;
+  /** Rebuild when the layout, the site (its signs) or how much of the building it has changes. */
+  sync(L: SiteLayout, siteId: string, edge: number = BUILDING.x1): void {
+    const key = `${siteId}:${L.signature}:${edge.toFixed(1)}`;
     if (key === this.signature) return;
     this.signature = key;
     this.site = siteDef(siteId);
+    this.edge = edge;
     this.dispose();
     this.build(L);
   }
@@ -142,8 +147,21 @@ export class WarehouseLayer {
     const hzx0 = BUILDING.x0 + 0.4;
     const hzx1 = INTERIOR.chargerLaneX - 0.9;
     paint.flat(hzx1 - hzx0, 7.4, (hzx0 + hzx1) / 2, y - 0.004, -41.8, '#fff4cf');
-    // east hall work zones (packing / sorting, dispatch office)
-    paint.outline(-14.9, -34.3, -6.9, -29.6, 0.08, y, P.floorLine);
+    // east hall work zones: the sorting area once built (its lanes, spur and sort positions), else the packing zone; the dispatch office
+    if (L.sortingArea) {
+      const sx0 = INTERIOR.sortSpurX - 0.9;
+      const sx1 = INTERIOR.sortBayXs[INTERIOR.sortBayXs.length - 1]! + 0.9;
+      paint.flat(sx1 - sx0, INTERIOR.sortSlotZ.north - INTERIOR.sortSlotZ.south + 1.4, (sx0 + sx1) / 2, y - 0.003, INTERIOR.sortLaneZ, '#e9f1ff');
+      paint.outline(sx0, INTERIOR.sortSlotZ.south - 0.7, sx1, INTERIOR.sortSlotZ.north + 0.7, 0.08, y, '#3864f0');
+      paint.dashed(INTERIOR.sortSpurX, cz + 2.4, INTERIOR.sortSpurX, INTERIOR.sortLaneZ, 0.07, y, '#ffffff', 0.9, 0.9);
+      paint.dashed(INTERIOR.sortSpurX, INTERIOR.sortLaneZ, sx1 - 0.6, INTERIOR.sortLaneZ, 0.07, y, '#ffffff', 0.9, 0.9);
+      for (const id of L.sortSlotIds) {
+        const sl = L.slots[id]!;
+        paint.outline(sl.x - 0.75, sl.z - 0.65, sl.x + 0.75, sl.z + 0.65, 0.07, y, P.floorLine);
+      }
+      // where the sorters stand, along the north edge
+      for (const bx of INTERIOR.sortBayXs) paint.flat(0.9, 0.7, bx, y - 0.002, WALK.sortStandZ, '#cfeedd');
+    } else paint.outline(-14.9, -34.3, -6.9, -29.6, 0.08, y, P.floorLine);
     paint.outline(-3.4, -34.3, 1.6, -29.6, 0.08, y, P.floorLine);
     paint.dashed(INTERIOR.coldDoor.x, cz - 2.4, INTERIOR.coldDoor.x, -34.6, 0.07, y, '#ffffff', 0.9, 0.9);
     for (let k = 0; k < 7; k++) paint.line(hzx0 + 0.2, -45.3 + k * 1.1, hzx1 - 0.2, -44.5 + k * 1.1, 0.12, y, '#f2c230');
@@ -287,8 +305,27 @@ export class WarehouseLayer {
     // corridor at x = coldDoor.x stays clear for forklifts heading to the cold room.
     const hallZ0 = -30.4;
     const hallZ1 = -33.6;
-    // automated sorter (upgrade): conveyor loop and scan tunnel, west of the corridor
-    if (this.sorter) {
+    if (L.sortingArea) {
+      // the sort benches: a scanner post with a screen and a label printer at each stand, and a hand scanner on a hook
+      for (const bx of INTERIOR.sortBayXs) {
+        const px = bx + 0.55;
+        eq.block(0.12, 1.35, 0.12, px, FLOOR_Y, WALK.sortStandZ, '#7d879a');
+        eq.box(0.42, 0.3, 0.05, px, FLOOR_Y + 1.3, WALK.sortStandZ + 0.1, '#2b2f3a');
+        eq.box(0.3, 0.2, 0.02, px, FLOOR_Y + 1.3, WALK.sortStandZ + 0.13, '#5fd38d');
+        eq.block(0.3, 0.22, 0.26, px, FLOOR_Y + 0.9, WALK.sortStandZ - 0.05, '#e4e9f2');
+        eq.block(0.08, 0.16, 0.05, px - 0.1, FLOOR_Y + 0.55, WALK.sortStandZ + 0.08, '#f2c230');
+      }
+      if (this.sorter) {
+        // the automated sorter: a conveyor with a scan tunnel at the east end of the lanes, feeding the label printers
+        const cx = INTERIOR.sortBayXs[INTERIOR.sortBayXs.length - 1]! + 1.5;
+        eq.block(0.9, 0.75, INTERIOR.sortSlotZ.north - INTERIOR.sortSlotZ.south + 0.6, cx, FLOOR_Y, INTERIOR.sortLaneZ, P.conveyor, { top: 1.08 });
+        for (const sgn of [-1, 1]) eq.box(0.06, 0.05, INTERIOR.sortSlotZ.north - INTERIOR.sortSlotZ.south + 0.6, cx + sgn * 0.42, FLOOR_Y + 0.8, INTERIOR.sortLaneZ, '#6f7a8f');
+        eq.block(1.6, 2.2, 1.4, cx, FLOOR_Y, INTERIOR.sortLaneZ, P.wallBlue, { ao: 0.9 });
+        eq.box(0.04, 0.25, 1.0, cx + 0.81, FLOOR_Y + 1.7, INTERIOR.sortLaneZ, '#1f9d62');
+        for (let k = 0; k < 3; k++) eq.block(0.5, 0.4, 0.5, cx, FLOOR_Y + 0.75, INTERIOR.sortSlotZ.south + 0.2 + k * 1.1, P.carton);
+      }
+    } else if (this.sorter) {
+      // automated sorter (upgrade) without a sorting area: conveyor loop and scan tunnel, west of the corridor
       const sx0 = -14.2;
       const sx1 = -7.6;
       for (const z of [hallZ1, hallZ0]) eq.block(sx1 - sx0, 0.75, 0.9, (sx0 + sx1) / 2, FLOOR_Y, z, P.conveyor, { top: 1.08 });
@@ -337,9 +374,11 @@ export class WarehouseLayer {
       // empty pallet stack beside the office
       for (let k = 0; k < 7; k++) eq.block(1.2, 0.13, 1.0, -2.3, FLOOR_Y + k * 0.15, hallZ0 + 0.2, k % 2 ? P.palletWoodDark : P.palletWood);
     }
-    // break area: a long table with benches, lockers, a coffee machine
+    // break area: a long table with benches, lockers, a coffee machine; the breakroom levels build on it
     {
       const t = BREAK_TABLE;
+      const ba = WALK.breakArea;
+      const room = this.breakroom;
       eq.block(t.w, 0.05, t.d, t.x, FLOOR_Y + 0.72, t.z, '#f4f6fa');
       for (const sx of [-1, 1]) eq.block(0.08, 0.72, t.d - 0.12, t.x + sx * (t.w / 2 - 0.15), FLOOR_Y, t.z, '#7d879a');
       for (const sz of [-1, 1]) eq.block(t.w, 0.06, 0.3, t.x, FLOOR_Y + 0.42, t.z + sz * (t.d / 2 + 0.38), '#3864f0');
@@ -348,8 +387,8 @@ export class WarehouseLayer {
       eq.cyl(0.05, 0.05, 0.1, 8, t.x - 0.5, FLOOR_Y + 0.8, t.z + 0.1, '#e14b3f');
       eq.cyl(0.05, 0.05, 0.1, 8, t.x + 0.6, FLOOR_Y + 0.8, t.z - 0.12, '#f4f6fa');
       eq.block(0.3, 0.12, 0.2, t.x + 0.1, FLOOR_Y + 0.75, t.z + 0.05, '#11a58c');
-      // lockers along the back of the break area
-      for (let k = 0; k < 4; k++) {
+      // lockers along the back of the break area (a second bank with the welfare suite)
+      for (let k = 0; k < (room >= 2 ? 8 : 4); k++) {
         const lx = -2.15 + k * 0.42;
         eq.block(0.4, 1.9, 0.42, lx, FLOOR_Y, -22.0, k % 2 ? '#5d84f6' : '#3864f0', { ao: 0.9 });
         eq.box(0.04, 0.16, 0.02, lx + 0.12, FLOOR_Y + 1.1, -21.78, '#e9edf5');
@@ -357,6 +396,46 @@ export class WarehouseLayer {
       // coffee machine by the door
       eq.block(0.55, 1.65, 0.5, 1.25, FLOOR_Y, -18.0, '#2b2f3a', { ao: 0.9 });
       eq.box(0.04, 0.4, 0.34, 0.97, FLOOR_Y + 1.1, -18.0, '#c8473d');
+      if (room >= 1) {
+        // the staff breakroom: a glazed partition round the corner (a doorway to the walkway at the north-east, the
+        // staff door at the south-east), a kitchen counter with a microwave and a kettle, a fridge and a vending machine
+        const h = 2.4;
+        const glass = (ax: number, az: number, bx: number, bz: number) => {
+          const horiz = Math.abs(az - bz) < 1e-3;
+          const len = horiz ? Math.abs(bx - ax) : Math.abs(bz - az);
+          eq.block(horiz ? len : 0.08, 0.9, horiz ? 0.08 : len, (ax + bx) / 2, FLOOR_Y, (az + bz) / 2, '#d9e0ee', { ao: 0.9 });
+          eq.box(horiz ? len : 0.05, h - 0.95, horiz ? 0.05 : len, (ax + bx) / 2, FLOOR_Y + 0.9 + (h - 0.95) / 2, (az + bz) / 2, '#b9d2fb');
+          eq.box(horiz ? len + 0.1 : 0.1, 0.08, horiz ? 0.1 : len + 0.1, (ax + bx) / 2, FLOOR_Y + h, (az + bz) / 2, '#f4f7fd');
+        };
+        glass(ba.x0, ba.z0, ba.x0, ba.z1); // west
+        glass(ba.x0, ba.z0, 0.2, ba.z0); // north, up to the doorway
+        glass(ba.x0, ba.z1, 0.3, ba.z1); // south, up to the staff door
+        for (const [px, pz] of [
+          [ba.x0, ba.z0],
+          [ba.x0, ba.z1],
+          [0.2, ba.z0],
+          [0.3, ba.z1],
+        ] as const) eq.block(0.12, h, 0.12, px, FLOOR_Y, pz, '#7d879a');
+        // kitchen counter along the west wall, with a microwave and a kettle, and a sink
+        eq.block(0.6, 0.9, 2.4, ba.x0 + 0.4, FLOOR_Y, -19.7, '#e8d3b0', { ao: 0.9 });
+        eq.box(0.62, 0.05, 2.42, ba.x0 + 0.4, FLOOR_Y + 0.92, -19.7, '#f4f6fa');
+        eq.block(0.5, 0.3, 0.4, ba.x0 + 0.4, FLOOR_Y + 0.95, -20.5, '#2b2f3a');
+        eq.cyl(0.09, 0.08, 0.22, 10, ba.x0 + 0.4, FLOOR_Y + 1.06, -19.6, '#e9edf5');
+        eq.box(0.4, 0.04, 0.4, ba.x0 + 0.4, FLOOR_Y + 0.93, -18.9, '#9aa5b7');
+        // a fridge and a vending machine by the south wall
+        eq.block(0.6, 1.8, 0.65, ba.x0 + 0.4, FLOOR_Y, -18.0, '#f4f6fa', { ao: 0.9 });
+        eq.block(0.7, 1.85, 0.75, ba.x0 + 1.2, FLOOR_Y, -17.85, '#c8473d', { ao: 0.9 });
+        eq.box(0.5, 1.1, 0.04, ba.x0 + 1.2, FLOOR_Y + 1.1, -17.46, '#9ec1ff');
+      }
+      if (room >= 2) {
+        // the welfare suite: a sofa along the south side, a television on the west partition, a water cooler
+        eq.rbox(1.9, 0.42, 0.6, 0.12, -0.45, FLOOR_Y + 0.21, -17.78, '#2d3a5c', { ao: 0.85 });
+        eq.rbox(1.9, 0.35, 0.18, 0.08, -0.45, FLOOR_Y + 0.6, -17.5, '#2d3a5c');
+        eq.box(0.05, 0.7, 1.2, ba.x0 + 0.08, FLOOR_Y + 1.6, -21.1, '#1d222c');
+        eq.box(0.02, 0.6, 1.1, ba.x0 + 0.11, FLOOR_Y + 1.6, -21.1, '#5a7ff0');
+        eq.cyl(0.18, 0.2, 1.0, 10, 1.3, FLOOR_Y + 0.5, -21.6, '#e9edf5');
+        eq.cyl(0.14, 0.14, 0.5, 10, 1.3, FLOOR_Y + 1.25, -21.6, '#b9d2fb');
+      }
     }
     this.interior.add(mesh(eq.build()));
     this.group.add(this.interior);
@@ -368,6 +447,10 @@ export class WarehouseLayer {
       this.group.add(ws.solid, ws.details);
       return ws;
     };
+    // the company's end of the building is clad in blue, the end it has not grown into in grey
+    const edge = this.edge;
+    const partial = edge < x1 - 0.01;
+    const clad = (x: number) => (x > edge + 0.01 ? { wall: P.wallGrey, dark: P.wallGreyDark, light: P.wallGreyLight } : { wall: P.wallBlue, dark: P.wallBlueDark, light: P.wallBlueLight });
     const ribs = (g: GeoBuilder, ax: number, az: number, bx: number, bz: number, nx: number, nz: number, h0: number, h1: number) => {
       const len = Math.hypot(bx - ax, bz - az);
       const n = Math.floor(len / 1.1);
@@ -375,21 +458,38 @@ export class WarehouseLayer {
         const t = k / n;
         const x = ax + (bx - ax) * t + nx * (T / 2 + 0.03);
         const z = az + (bz - az) * t + nz * (T / 2 + 0.03);
-        g.block(Math.abs(nx) > 0 ? 0.06 : 0.16, h1 - h0, Math.abs(nz) > 0 ? 0.06 : 0.16, x, h0, z, P.wallBlueLight);
+        g.block(Math.abs(nx) > 0 ? 0.06 : 0.16, h1 - h0, Math.abs(nz) > 0 ? 0.06 : 0.16, x, h0, z, clad(x).light);
       }
     };
+    /** A plain wall run, split at the edge when it crosses it (the north wall of a part-let building). */
     const plainWall = (side: Side, ax: number, az: number, bx: number, bz: number) => {
       const ws = mkSide(side);
       const g = new GeoBuilder();
       const [nx, nz] = NORMALS[side];
-      const len = Math.hypot(bx - ax, bz - az) + (side === 'E' || side === 'W' ? 0 : T);
       const horiz = Math.abs(bz - az) < 1e-3;
-      const cx = (ax + bx) / 2;
       const czz = (az + bz) / 2;
-      g.block(horiz ? len : T, H, horiz ? T : len, cx, 0, czz, P.wallBlue, { ao: 0.72 });
-      g.block(horiz ? len + 0.02 : T + 0.06, 0.32, horiz ? T + 0.06 : len + 0.02, cx, H - 0.32, czz, '#f4f7fd');
-      g.block(horiz ? len + 0.02 : T + 0.04, FLOOR_Y, horiz ? T + 0.04 : len + 0.02, cx, 0, czz, P.wallBlueDark);
-      ribs(g, ax, az, bx, bz, nx, nz, FLOOR_Y, H - 0.35);
+      if (horiz) {
+        // the wall runs a half thickness past each end, over the corners
+        const lo = Math.min(ax, bx) - T / 2;
+        const hi = Math.max(ax, bx) + T / 2;
+        const runs: [number, number][] = partial && lo < edge && hi > edge ? [[lo, edge], [edge, hi]] : [[lo, hi]];
+        for (const [ra, rb] of runs) {
+          const len = rb - ra;
+          const cx = (ra + rb) / 2;
+          const c = clad(cx);
+          g.block(len, H, T, cx, 0, czz, c.wall, { ao: 0.72 });
+          g.block(len + 0.02, 0.32, T + 0.06, cx, H - 0.32, czz, '#f4f7fd');
+          g.block(len + 0.02, FLOOR_Y, T + 0.04, cx, 0, czz, c.dark);
+          ribs(g, Math.max(ra, ax < bx ? ax : bx), az, Math.min(rb, ax < bx ? bx : ax), bz, nx, nz, FLOOR_Y, H - 0.35);
+        }
+      } else {
+        const len = Math.abs(bz - az);
+        const c = clad(ax);
+        g.block(T, H, len, ax, 0, czz, c.wall, { ao: 0.72 });
+        g.block(T + 0.06, 0.32, len + 0.02, ax, H - 0.32, czz, '#f4f7fd');
+        g.block(T + 0.04, FLOOR_Y, len + 0.02, ax, 0, czz, c.dark);
+        ribs(g, ax, az, bx, bz, nx, nz, FLOOR_Y, H - 0.35);
+      }
       ws.solid.add(mesh(g.build()));
       return ws;
     };
@@ -408,10 +508,15 @@ export class WarehouseLayer {
       const openings = DOCK_XS.map((x, i) => ({ x, open: built.has(i) }));
       let cursor = x0 - T / 2;
       const top = FLOOR_Y + DOOR_HEIGHT;
+      /** A solid stretch of the dock wall, split where the company's part ends. */
+      const solid = (a: number, b: number) => {
+        const cuts = partial && a < edge && b > edge ? [a, edge, b] : [a, b];
+        for (let k = 1; k < cuts.length; k++) g.block(cuts[k]! - cuts[k - 1]!, H, T, (cuts[k - 1]! + cuts[k]!) / 2, 0, zW, clad((cuts[k - 1]! + cuts[k]!) / 2).wall, { ao: 0.72 });
+      };
       for (const o of openings) {
         const left = o.x - DOOR_WIDTH / 2;
         const right = o.x + DOOR_WIDTH / 2;
-        if (left > cursor) g.block(left - cursor, H, T, (cursor + left) / 2, 0, zW, P.wallBlue, { ao: 0.72 });
+        if (left > cursor) solid(cursor, left);
         if (o.open) {
           d.block(DOOR_WIDTH, H - top, T, o.x, top, zW, P.wallBlue, { ao: 0.95 });
           g.block(DOOR_WIDTH, FLOOR_Y, T, o.x, 0, zW, P.wallBlueDark);
@@ -424,11 +529,11 @@ export class WarehouseLayer {
           lamps.box(0.35, 0.22, 0.35, o.x + DOOR_WIDTH / 2 + 0.9, top - 0.3, zW + 0.4, '#e9edf5');
           pools.push({ x: o.x, z: zW + 3.6, r: 5 });
         } else {
-          g.block(DOOR_WIDTH, H, T, o.x, 0, zW, P.wallBlue, { ao: 0.72 });
+          solid(left, right);
         }
         cursor = right;
       }
-      if (x1 + T / 2 > cursor) g.block(x1 + T / 2 - cursor, H, T, (cursor + x1 + T / 2) / 2, 0, zW, P.wallBlue, { ao: 0.72 });
+      if (x1 + T / 2 > cursor) solid(cursor, x1 + T / 2);
       g.block(x1 - x0 + T + 0.02, 0.32, T + 0.06, (x0 + x1) / 2, H - 0.32, zW, '#f4f7fd');
       // ribs only on solid stretches
       let c2 = x0;
@@ -460,14 +565,26 @@ export class WarehouseLayer {
         south.details.add(light);
         this.doors.push({ dockId: dk.id, door, light, lightMat, open: 0 });
       }
-      // wall signs
+      // wall signs: on the company's end of the dock wall (west of Dock 1 when it has only part of the building)
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', `${this.site.code} · ${this.site.short}`), transparent: true }));
-      sign.position.set(-0.75, FLOOR_Y + DOOR_HEIGHT - 0.4, zW + T / 2 + 0.02);
+      sign.position.set(partial ? x0 + 3.0 : -0.75, FLOOR_Y + DOOR_HEIGHT - 0.4, zW + T / 2 + 0.02);
       south.details.add(sign);
-      const sign2 = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', this.site.name), transparent: true }));
-      sign2.position.set(x1 + T / 2 + 0.02, H - 2.2, -27);
-      sign2.rotation.y = Math.PI / 2;
-      east.details.add(sign2);
+      if (partial) {
+        // the end it has not grown into yet: a To let board on the dock wall and the east wall
+        const board = (w: number, h: number) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: toLetSign('Grow into it from Upgrades'), transparent: true }));
+        const front = board(6, 1.5);
+        front.position.set((edge + x1) / 2, H - 2.0, zW + T / 2 + 0.02);
+        south.details.add(front);
+        const side = board(9, 2.25);
+        side.position.set(x1 + T / 2 + 0.02, H - 2.2, -27);
+        side.rotation.y = Math.PI / 2;
+        east.details.add(side);
+      } else {
+        const sign2 = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', this.site.name), transparent: true }));
+        sign2.position.set(x1 + T / 2 + 0.02, H - 2.2, -27);
+        sign2.rotation.y = Math.PI / 2;
+        east.details.add(sign2);
+      }
       // personnel door in the east wall, with a canopy and a step
       const pd = new GeoBuilder();
       const dz = WALK.doorIn.z;
@@ -490,15 +607,24 @@ export class WarehouseLayer {
 
     // --- roof --------------------------------------------------------------------------------
     const r = new GeoBuilder();
-    r.block(x1 - x0 + T, 0.3, z1 - z0 + T, (x0 + x1) / 2, H - 0.05, (z0 + z1) / 2, P.roof, { top: 1.03 });
-    // parapet trim
-    r.block(x1 - x0 + T + 0.2, 0.55, 0.3, (x0 + x1) / 2, H, z1 + T / 2, P.roofTrim);
-    r.block(x1 - x0 + T + 0.2, 0.55, 0.3, (x0 + x1) / 2, H, z0 - T / 2, P.roofTrim);
-    r.block(0.3, 0.55, z1 - z0 + T, x0 - T / 2, H, (z0 + z1) / 2, P.roofTrim);
-    r.block(0.3, 0.55, z1 - z0 + T, x1 + T / 2, H, (z0 + z1) / 2, P.roofTrim);
-    // skylights
-    for (let x = x0 + 5; x < x1 - 4; x += 7.5) r.block(2.2, 0.18, 22, x, H + 0.25, (z0 + z1) / 2 - 1, P.skylight, { top: 1.05 });
-    // HVAC units
+    // the company's roof, white with blue trim; the end it has not grown into is grey, with grey trim
+    const roofPart = (a: number, b: number, mine: boolean) => {
+      const w = b - a;
+      const mid = (a + b) / 2;
+      const trim = mine ? P.roofTrim : P.roofTrimGrey;
+      r.block(w, 0.3, z1 - z0 + T, mid, H - 0.05, (z0 + z1) / 2, mine ? P.roof : P.roofGrey, { top: 1.03 });
+      r.block(w + 0.2, 0.55, 0.3, mid, H, z1 + T / 2, trim);
+      r.block(w + 0.2, 0.55, 0.3, mid, H, z0 - T / 2, trim);
+      r.block(0.3, 0.55, z1 - z0 + T, a, H, (z0 + z1) / 2, trim);
+      r.block(0.3, 0.55, z1 - z0 + T, b, H, (z0 + z1) / 2, trim);
+      // skylights
+      for (let x = x0 + 5; x < x1 - 4; x += 7.5) if (x - 1.1 > a + 0.4 && x + 1.1 < b - 0.4) r.block(2.2, 0.18, 22, x, H + 0.25, (z0 + z1) / 2 - 1, mine ? P.skylight : P.hvac, { top: 1.05 });
+    };
+    if (partial) {
+      roofPart(x0 - T / 2, edge, true);
+      roofPart(edge, x1 + T / 2, false);
+    } else roofPart(x0 - T / 2, x1 + T / 2, true);
+    // HVAC units, on the company's roof
     for (const [hx, hz] of [
       [-38, -40],
       [-26, -40],
@@ -507,12 +633,13 @@ export class WarehouseLayer {
       [-32, -19],
       [-8, -19],
     ] as const) {
+      if (hx + 1.3 > edge) continue;
       r.block(2.6, 1.2, 1.8, hx, H + 0.25, hz, P.hvac, { ao: 0.85 });
       r.cyl(0.55, 0.55, 0.06, 14, hx - 0.6, H + 1.48, hz, P.hvacDark);
       r.cyl(0.55, 0.55, 0.06, 14, hx + 0.6, H + 1.48, hz, P.hvacDark);
     }
-    // big roof logo disc
-    r.cyl(3.2, 3.2, 0.06, 32, -20, H + 0.27, -30, P.wallBlue);
+    // big roof logo disc, in the middle of the company's roof
+    r.cyl(3.2, 3.2, 0.06, 32, partial ? (x0 + edge) / 2 : -20, H + 0.27, -30, P.wallBlue);
     const roofMesh = new THREE.Mesh(r.build(), this.roofMat);
     roofMesh.castShadow = true;
     roofMesh.receiveShadow = true;
@@ -521,13 +648,15 @@ export class WarehouseLayer {
   }
 
   private sorter = false;
+  private breakroom = 0;
 
-  /** Upgrades that only change decoration. */
-  setSorter(on: boolean, L: SiteLayout, siteId: string): void {
-    if (on === this.sorter) return;
-    this.sorter = on;
+  /** Upgrades that only change decoration: the automated sorter, and the breakroom's level. */
+  setDecor(decor: { sorter: boolean; breakroom: number }, L: SiteLayout, siteId: string): void {
+    if (decor.sorter === this.sorter && decor.breakroom === this.breakroom) return;
+    this.sorter = decor.sorter;
+    this.breakroom = decor.breakroom;
     this.signature = '';
-    this.sync(L, siteId);
+    this.sync(L, siteId, this.edge);
   }
 
   /**

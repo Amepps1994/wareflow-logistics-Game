@@ -33,6 +33,9 @@ export function PalletPanel({ id }: { id: string }) {
       if (def?.kind === 'rack') {
         where = def.label;
         whereTone = 'good';
+      } else if (def?.kind === 'sort') {
+        where = def.label;
+        whereTone = p.sorted ? 'info' : 'warn';
       } else {
         where = def ? `Staging lane · Dock ${def.dockId?.slice(1) ?? '?'}` : p.loc.slotId;
         whereTone = 'warn';
@@ -51,6 +54,7 @@ export function PalletPanel({ id }: { id: string }) {
     if (sh?.type === 'outbound') destination = `Order #${sh.id} → ${sh.destination}`;
     else if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack') destination = 'Stored (available for orders)';
     else if (task?.destSlot) destination = `Put away → ${L.slots[task.destSlot]?.label ?? 'rack'}`;
+    else if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'sort') destination = p.sorted ? 'Sorted and labelled: put-away next' : 'Waiting for a sorter to scan it';
     return {
       id: p.id,
       sku: p.sku,
@@ -173,9 +177,9 @@ export function SlotPanel({ id }: { id: string }) {
       <PanelHead
         icon={IconGrid2X2}
         tone="neutral"
-        eyebrow={v.kind === 'rack' ? `Rack position · ${zone}` : `Staging lane · Dock ${v.dock?.slice(1)}`}
+        eyebrow={v.kind === 'rack' ? `Rack position · ${zone}` : v.kind === 'sort' ? 'Sorting area' : `Staging lane · Dock ${v.dock?.slice(1)}`}
         title={v.label}
-        subtitle={v.kind === 'rack' ? `Level ${v.level + 1}` : 'Floor position by the dock door'}
+        subtitle={v.kind === 'rack' ? `Level ${v.level + 1}` : v.kind === 'sort' ? 'Deliveries wait here to be scanned and labelled by a sorter' : 'Floor position by the dock door'}
         chip={v.palletId ? 'Occupied' : v.reservedBy ? 'Reserved' : 'Empty'}
         chipTone={v.palletId ? 'info' : v.reservedBy ? 'warn' : 'good'}
       />
@@ -371,7 +375,7 @@ export function ShipmentPanel({ id }: { id: string }) {
         subtitle={v.customer}
         chip={v.status}
         chipTone={v.tone}
-        actions={<IconButton icon={IconRoute} label="Show in tracking panel" size="sm" onClick={() => useUiStore.getState().trackShipment(v.id)} />}
+        actions={<IconButton icon={IconRoute} label="Show in shipment tracking (Overview)" size="sm" onClick={() => useUiStore.getState().showTracking(v.id)} />}
       />
       {v.short > 0 && !v.done ? (
         <Note tone="warn">

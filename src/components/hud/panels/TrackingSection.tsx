@@ -1,23 +1,11 @@
 import { useEffect } from 'react';
-import { useSim, rowsEqual, deepEqual } from '../../hooks/useSim';
-import { useUiStore } from '../../stores/uiStore';
-import { nextTracked, trackingView, shipmentList, type TimelineStep } from '../../game/ui-model/views';
-import { Chip, IconButton, cx } from '../ui/primitives';
-import {
-  IconRoute,
-  IconClipboardCheck,
-  IconPackageCheck,
-  IconPackage,
-  IconTruck,
-  IconCircleCheck,
-  IconChevronDown,
-  IconChevronLeft,
-  IconChevronRight,
-  IconArrowDownToLine,
-  type IconComponent,
-} from '../ui/icons';
-import { selectAndFocus } from './actions';
-import s from './ShipmentTracking.module.css';
+import { useSim, rowsEqual, deepEqual } from '../../../hooks/useSim';
+import { useUiStore } from '../../../stores/uiStore';
+import { nextTracked, trackingView, shipmentList, type TimelineStep } from '../../../game/ui-model/views';
+import { Chip, IconButton, Section, cx } from '../../ui/primitives';
+import { IconClipboardCheck, IconPackageCheck, IconPackage, IconTruck, IconCircleCheck, IconChevronLeft, IconChevronRight, IconArrowDownToLine, type IconComponent } from '../../ui/icons';
+import { selectAndFocus } from '../actions';
+import s from './TrackingSection.module.css';
 
 const STEP_ICON: Record<string, IconComponent> = {
   confirmed: IconClipboardCheck,
@@ -27,11 +15,10 @@ const STEP_ICON: Record<string, IconComponent> = {
   delivered: IconCircleCheck,
 };
 
-/** Bottom-left shipment timeline: Order confirmed → Picked → Loaded → In transit → Delivered. */
-export function ShipmentTracking() {
+/** The Overview page's shipment timeline: Order confirmed → Picked → Loaded → In transit → Delivered, with the arrows to step through the shipments. */
+export function TrackingSection() {
   const tracked = useUiStore((u) => u.trackedShipment);
   const picked = useUiStore((u) => u.trackPicked);
-  const collapsed = useUiStore((u) => u.trackCollapsed);
   // the tracked shipment stays in the list after it finishes, so the counter and arrows always have it to work from
   const list = useSim((st) => shipmentList(st, tracked), rowsEqual);
   const view = useSim((st) => {
@@ -56,39 +43,22 @@ export function ShipmentTracking() {
     useUiStore.getState().trackShipment(next.id);
   };
 
+  const aside = view ? (
+    <span className={s.meta}>
+      {view.truckId ? (
+        <button type="button" className={s.metaLink} onClick={() => selectAndFocus({ kind: 'truck', id: view.truckId! })}>
+          {view.truckId}
+        </button>
+      ) : null}
+      {view.truckId ? ' · ' : ''}
+      {view.carrier}
+    </span>
+  ) : null;
+
   return (
-    <section className={cx(s.panel, collapsed && s.collapsed)} aria-label="Shipment tracking" data-hud="track">
-      <header className={s.head}>
-        <span className={s.title}>
-          <span className={s.titleIcon}>
-            <IconRoute size={15} />
-          </span>
-          Shipment Tracking
-        </span>
-        <span className={s.headEnd}>
-          {view ? (
-            <span className={s.meta}>
-              {view.truckId ? (
-                <button type="button" className={s.metaLink} onClick={() => selectAndFocus({ kind: 'truck', id: view.truckId! })}>
-                  {view.truckId}
-                </button>
-              ) : null}
-              {view.truckId ? ' · ' : ''}
-              {view.carrier}
-            </span>
-          ) : null}
-          <IconButton
-            icon={IconChevronDown}
-            label={collapsed ? 'Expand shipment tracking' : 'Collapse shipment tracking'}
-            size="sm"
-            aria-expanded={!collapsed}
-            className={s.collapseBtn}
-            onClick={() => useUiStore.getState().setTrackCollapsed(!collapsed)}
-          />
-        </span>
-      </header>
-      {collapsed ? null : view ? (
-        <div className={s.content}>
+    <Section title="Shipment tracking" aside={aside}>
+      {view ? (
+        <>
           <ol className={s.timeline}>
             {view.steps.map((st, i) => (
               <Step key={st.key} step={st} icon={view.type === 'inbound' && st.key === 'delivered' && st.state !== 'done' ? IconArrowDownToLine : STEP_ICON[st.key]!} last={i === view.steps.length - 1} next={view.steps[i + 1]} />
@@ -97,17 +67,17 @@ export function ShipmentTracking() {
           <div className={s.card}>
             <button type="button" className={s.cardMain} onClick={() => selectAndFocus({ kind: 'shipment', id: view.id })} title="Show shipment details">
               <span className={cx(s.truckThumb, view.type === 'inbound' ? s.thumbIn : s.thumbOut)} aria-hidden>
-                <IconTruck size={22} />
+                <IconTruck size={20} />
               </span>
               <span className={s.cardText}>
                 <span className={s.cardId}>
                   #{view.id}
                   {view.priority !== 'standard' ? <span className={s.prio}>{view.priority}</span> : null}
+                  <Chip tone={view.tone}>{view.status}</Chip>
                 </span>
                 <span className={s.cardRoute} title={view.route}>
                   {view.route}
                 </span>
-                <Chip tone={view.tone}>{view.status}</Chip>
                 <span className={cx(s.cardDetail, view.late && s.late)} title={view.lost ? `Time lost: ${view.lost}` : undefined}>
                   {view.siteCode} · {view.detail} · {view.pallets}
                   {view.lostTotal ? ` · lost ${view.lostTotal}` : ''}
@@ -122,11 +92,11 @@ export function ShipmentTracking() {
               <IconButton icon={IconChevronRight} label="Next shipment" size="sm" onClick={() => step(1)} />
             </div>
           </div>
-        </div>
+        </>
       ) : (
         <div className={s.empty}>No shipments yet.</div>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -137,7 +107,7 @@ function Step({ step, icon: Icon, last, next }: { step: TimelineStep; icon: Icon
     <li className={cx(s.step, s[step.state])} aria-current={step.state === 'current' ? 'step' : undefined}>
       <span className={s.node}>
         <span className={s.circle}>
-          <Icon size={14} strokeWidth={2.3} />
+          <Icon size={13} strokeWidth={2.3} />
         </span>
         {!last ? <span className={cx(s.line, reached && nextReached && s.lineDone, reached && !nextReached && s.lineHalf)} /> : null}
       </span>

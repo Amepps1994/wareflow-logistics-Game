@@ -12,6 +12,12 @@
 //      have what the first launch saved.
 //
 //   node scripts/desktop-update-test.mjs [arguments for the game]    on Windows, after npm run desktop:win
+//
+// It really installs the game for this Windows user, where a player's copy lives
+// (%LOCALAPPDATA%\Programs\WareFlow, or wherever an earlier install was put), and
+// updates it to a test build, so it runs only on a CI runner (CI set, as GitHub
+// Actions sets it) or with --allow-install on a PC kept for testing. Its saves go
+// to a temporary folder either way, never %APPDATA%\WareFlow.
 import { spawn, spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -20,7 +26,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const gameArgs = process.argv.slice(2);
+const allowInstall = process.argv.includes('--allow-install');
+const gameArgs = process.argv.slice(2).filter((a) => a !== '--allow-install');
+if (!process.env.CI && !allowInstall) {
+  console.error(
+    'This test installs WareFlow over the copy installed for this Windows user and updates it to a test build.\n' +
+      'It runs on CI (the Windows app workflow). To run it on a PC kept for testing: node scripts/desktop-update-test.mjs --allow-install',
+  );
+  process.exit(2);
+}
 const current = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const [major, minor, patch] = current.split('.').map(Number);
 const next = `${major}.${minor}.${patch + 1}`;

@@ -1,0 +1,116 @@
+/* A milestone card at the top of the left column (on LeftStack's .card): the left column is where the game coaches. */
+.card {
+  border-color: var(--blue-200);
+  background: linear-gradient(165deg, #ffffff 45%, #eef3ff);
+}
+
+/* a slow sweep of light across the card */
+.glow {
+  position: absolute;
+  inset: -40% -60%;
+  background: linear-gradient(100deg, transparent 40%, rgba(143, 177, 255, 0.28) 50%, transparent 60%);
+  animation: sweep 2.6s ease-in-out 0.3s 2 both;
+  pointer-events: none;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-40%);
+  }
+  to {
+    transform: translateX(40%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glow {
+    animation: none;
+  }
+}
+
+.head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.badge {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--blue-600);
+  color: #fff;
+  box-shadow: 0 4px 12px -4px rgba(37, 84, 232, 0.6);
+}
+
+.eyebrow {
+  flex: 1;
+  font: 700 var(--fs-caption)/var(--lh-tight) var(--font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--blue-700);
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-400);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--ink-100);
+  color: var(--ink-800);
+}
+
+.title {
+  position: relative;
+  margin: 8px 0 0;
+  font: 800 var(--fs-h2)/1.25 var(--font);
+  color: var(--ink-900);
+}
+
+.lines {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font: 500 var(--fs-meta)/var(--lh-body) var(--font);
+  color: var(--ink-700);
+}
+
+.lines li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.lines svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--green-600);
+}
+
+.actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 13px;
+}
+
+.more {
+  margin-left: auto;
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
+  color: var(--ink-400);
+}

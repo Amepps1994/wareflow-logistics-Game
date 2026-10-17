@@ -25,7 +25,7 @@
  *
  * Runs after the forklift system; walkers give way to moving forklifts.
  */
-import type { Forklift, GameState, ShiftId, StaffMember, StaffPost, StaffRole, StaffRoster, Staffing, Vec2 } from '../../types/game';
+import type { Forklift, GameState, OfficeRole, ShiftId, StaffMember, StaffPost, StaffRole, StaffRoster, Staffing, Vec2 } from '../../types/game';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import {
   ROLES,
@@ -47,11 +47,16 @@ import {
   type SkillLevel,
   type TraitDef,
 } from '../config/staff';
+import { isOfficeRole } from '../config/office';
+import { WELFARE, breakSeats, welfarePaceOf } from '../config/welfare';
+import { officeChanged, officeEffects } from './officeEffects';
 import { staffName } from '../../data/people';
-import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, parkSide, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
-import { BUILDING, type SiteLayout } from '../layout/siteLayout';
+import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, nearestWalkNode, parkSide, sortStand, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
+import { BUILDING, INTERIOR, type SiteLayout } from '../layout/siteLayout';
+import { carParkBays, roadSpot } from '../layout/carPark';
 import type { SimContext } from '../simulation/context';
 import { addLedger, notify } from '../simulation/helpers';
+import type { Pallet } from '../../types/game';
 import { approachAngle, dist } from '../../utils/math';
 import { dayOf } from '../../utils/format';
 
@@ -65,18 +70,27 @@ const PRESENT = new Set<StaffMember['status']>(['arriving', 'walking', 'waiting'
 // Roster
 // ---------------------------------------------------------------------------
 
-/** Every forklift crewed, a dock checker for every door and one gate clerk, on every shift. */
+/** Every forklift crewed, a dock checker for every door and one gate clerk, on every shift; sorters come with the sorting area. */
 export function defaultRoster(docks = 3): StaffRoster {
-  const c = () => ({ operator: 2, checker: docks, clerk: 1 });
+  const c = () => ({ operator: 2, checker: docks, clerk: 1, sorter: 0 });
   return { autoCrew: true, counts: { day: c(), evening: c(), night: c() } };
 }
 
-export function emptyStaffing(docks = 3): Staffing {
-  return { roster: defaultRoster(docks), seq: 0, wagesToday: 0, wagesTotal: 0, wageAccumulator: 0, wageDay: 1 };
+/** Nobody in the office until it is rented and the desks filled (Staff tab → Office). */
+export function emptyOffice(): Record<OfficeRole, number> {
+  return { manager: 0, accountant: 0, it: 0, sales: 0 };
 }
 
-/** People wanted on a shift in a role (with "crew every forklift", one operator per forklift). */
+export function emptyStaffing(docks = 3): Staffing {
+  return { roster: defaultRoster(docks), office: emptyOffice(), seq: 0, wagesToday: 0, wagesTotal: 0, wageAccumulator: 0, wageDay: 1 };
+}
+
+/**
+ * People wanted on a shift in a role (with "crew every forklift", one operator per forklift). Office roles work
+ * the day shift only: the desks filled in the office count there and nowhere else.
+ */
 export function wanted(s: GameState, shift: ShiftId, role: StaffRole): number {
+  if (isOfficeRole(role)) return shift === 'day' ? (s.staffing.office?.[role] ?? 0) : 0;
   if (role === 'operator' && s.staffing.roster.autoCrew) return Object.keys(s.forklifts).length;
   return s.staffing.roster.counts[shift][role];
 }
@@ -188,6 +202,8 @@ export function syncRoster(s: GameState): void {
       }
     }
   }
+  // the office's effect follows its roster at once
+  officeChanged(s);
 }
 
 // ---------------------------------------------------------------------------
@@ -239,6 +255,18 @@ export function clerksAtGate(s: GameState): number {
   return n;
 }
 
+/** Sorters on site this shift (at the benches, on their way to them, or walking in): the sort lanes will be cleared. */
+export function sortersOnDuty(s: GameState): number {
+  let n = 0;
+  for (const m of members(s)) if (m.role === 'sorter' && PRESENT.has(m.status) && shiftActive(s, m)) n++;
+  return n;
+}
+
+/** How fast a sorter scans and labels pallets: skill, trait and welfare, and twice as fast with the automated sorter. */
+export function sortPace(s: GameState, m: StaffMember): number {
+  return paceOf(m) * (traitOf(m).sort ?? 1) * welfarePace(s) * ((s.upgrades.automatedSorting ?? 0) > 0 ? 2 : 1);
+}
+
 /** Gate check-in/out time multiplier from the clerks on duty (how many, and how quick they are). */
 export function gateFactor(s: GameState): number {
   if (!s.staff) return 1;
@@ -247,10 +275,55 @@ export function gateFactor(s: GameState): number {
   for (const m of members(s)) {
     if (m.role !== 'clerk' || m.status !== 'working' || m.post?.kind !== 'gate') continue;
     n++;
-    speed += paceOf(m) * (traitOf(m).gate ?? 1);
+    speed += paceOf(m) * (traitOf(m).gate ?? 1) * welfarePace(s);
   }
   if (n === 0) return STAFF.gateNoClerk;
   return (n === 1 ? STAFF.gateOneClerk : STAFF.gateTwoClerks) / (speed / n);
+}
+
+// ---------------------------------------------------------------------------
+// Welfare: how the crews are looked after, and the pace it sets
+// ---------------------------------------------------------------------------
+
+export interface Welfare {
+  /** 0..100. */
+  score: number;
+  /** The pace multiplier for everyone's own work (1 at the neutral score). */
+  pace: number;
+  /** What made the score, in order: the break area, the breakroom, the office, the car park, crowding. */
+  reasons: { label: string; delta: number }[];
+}
+
+const welfareCache = new WeakMap<GameState, { tick: number; w: Welfare }>();
+
+/** The site's staff welfare right now (config/welfare.ts), cached for the tick. */
+export function siteWelfare(s: GameState): Welfare {
+  const hit = welfareCache.get(s);
+  if (hit && hit.tick === s.tick) return hit.w;
+  const reasons: Welfare['reasons'] = [{ label: 'Break area', delta: WELFARE.base }];
+  const level = s.upgrades.breakroom ?? 0;
+  if (level > 0) reasons.push({ label: level >= 2 ? 'Welfare suite' : 'Staff breakroom', delta: WELFARE.breakroom[Math.min(2, level)]! });
+  if (officeEffects(s).staffed.manager > 0) reasons.push({ label: 'Operations manager', delta: WELFARE.manager });
+  const road = s.carPark?.overflowToday ?? 0;
+  if (road > 0) reasons.push({ label: `${road} parked on the road today`, delta: -Math.min(WELFARE.roadCap, road * WELFARE.roadEach) });
+  let onBreak = 0;
+  for (const m of members(s)) if (m.status !== 'offsite' && m.post?.kind === 'break') onBreak++;
+  const seats = breakSeats(level);
+  if (onBreak > seats) reasons.push({ label: `${onBreak} on break, ${seats} seats`, delta: -WELFARE.crowded });
+  const score = Math.max(0, Math.min(100, reasons.reduce((a, r) => a + r.delta, 0)));
+  const w = { score, pace: welfarePaceOf(score), reasons };
+  welfareCache.set(s, { tick: s.tick, w });
+  return w;
+}
+
+/** The pace multiplier staff welfare gives everyone's own work right now. */
+export function welfarePace(s: GameState): number {
+  return s.staff ? siteWelfare(s).pace : 1;
+}
+
+/** Something welfare reads was changed by hand (tests, the debug tools): the next read computes afresh. */
+export function welfareChanged(s: GameState): void {
+  welfareCache.delete(s);
 }
 
 // ---------------------------------------------------------------------------
@@ -278,24 +351,25 @@ export interface OperatorPace {
 
 const ROOKIE_PACE: OperatorPace = { drive: 1, handling: 1, drain: 1 };
 
-/** How the operator aboard a forklift drives it (a rookie with no driving trait: the forklift as specified). */
+/** How the operator aboard a forklift drives it (a rookie with no driving trait at neutral welfare: the forklift as specified). */
 export function operatorPace(s: GameState, f: Forklift): OperatorPace {
   const d = driverOf(s, f);
   if (!d) return ROOKIE_PACE;
   const t = traitOf(d);
-  const p = paceOf(d);
+  const p = paceOf(d) * welfarePace(s);
   return { drive: p * (t.drive ?? 1), handling: p * (t.handling ?? 1), drain: t.drain ?? 1 };
 }
 
 /** How much faster pallets change hands at a truck door thanks to the dock checker there (1 without one). */
 export function doorPace(s: GameState, dockId: string): number {
   const c = checkerAt(s, dockId);
-  return c ? paceOf(c) * (traitOf(c).door ?? 1) : 1;
+  return c ? paceOf(c) * (traitOf(c).door ?? 1) * welfarePace(s) : 1;
 }
 
-/** Experience gained per hour at the post (trait and training centre). */
+/** Experience gained per hour at the post (trait and training centre; the floor learns faster under an operations manager). */
 export function learnRate(s: GameState, m: StaffMember): number {
-  return (traitOf(m).learn ?? 1) * ((s.upgrades.trainingCentre ?? 0) >= 1 ? TRAINING_CENTRE.learnRate : 1);
+  const coaching = isOfficeRole(m.role) ? 1 : officeEffects(s).learn;
+  return (traitOf(m).learn ?? 1) * ((s.upgrades.trainingCentre ?? 0) >= 1 ? TRAINING_CENTRE.learnRate : 1) * coaching;
 }
 
 /** What training this person up one level costs, or null when they are an expert already. */
@@ -312,6 +386,9 @@ export function trainUp(m: StaffMember): SkillLevel {
   m.xp = Math.max(m.xp, SKILL.xpFor[next - 1]!);
   return next;
 }
+
+/** Someone's level or trait was set by hand (training, the debug tools, tests): the office's effect follows at once. */
+export { officeChanged };
 
 /** Fill in traits and experience for staff from a save made before they existed. */
 export function ensureSkills(s: GameState): void {
@@ -384,17 +461,18 @@ function meetingSpot(L: SiteLayout, f: Forklift): Vec2 | null {
   return null;
 }
 
-/** A free seat in the break area (the one nearest to `near`). */
+/** A free seat in the break area (the seats the breakroom level gives; everyone shares when it is full). */
 function breakSlot(s: GameState, m: StaffMember): number {
+  const seats = Math.min(BREAK_SLOTS.length, breakSeats(s.upgrades.breakroom ?? 0));
   const used = new Set<number>();
   for (const o of members(s)) if (o !== m && o.post?.kind === 'break' && onSite(o)) used.add(o.post.slot);
   let best = 0;
-  for (let i = 0; i < BREAK_SLOTS.length; i++) {
+  for (let i = 0; i < seats; i++) {
     if (!used.has(i)) {
       best = i;
       break;
     }
-    best = (m.id.charCodeAt(m.id.length - 1) + i) % BREAK_SLOTS.length;
+    best = (m.id.charCodeAt(m.id.length - 1) + i) % seats;
   }
   return best;
 }
@@ -403,6 +481,10 @@ function postSpot(s: GameState, L: SiteLayout, post: StaffPost): Vec2 | null {
   switch (post.kind) {
     case 'break':
       return BREAK_SLOTS[post.slot % BREAK_SLOTS.length]!;
+    case 'office':
+      return WALK.officeDoor;
+    case 'sort':
+      return sortStand(post.slot);
     case 'gate':
       return WALK.gateSlots[post.slot] ?? WALK.gateSlots[0]!;
     case 'dock': {
@@ -420,6 +502,10 @@ function postNode(L: SiteLayout, g: WalkGraph, post: StaffPost, spot: Vec2): str
   switch (post.kind) {
     case 'break':
       return `seat${post.slot % BREAK_SLOTS.length}`;
+    case 'office':
+      return 'officeDoor';
+    case 'sort':
+      return `srt${((post.slot % INTERIOR.sortBayXs.length) + INTERIOR.sortBayXs.length) % INTERIOR.sortBayXs.length}`;
     case 'gate':
       return `gate${post.slot}`;
     case 'dock':
@@ -460,15 +546,73 @@ function goTo(s: GameState, L: SiteLayout, m: StaffMember, post: StaffPost, stat
   m.path = walkRoute(g, { x: m.x, z: m.z }, m.indoor, node, exact ? undefined : spot);
 }
 
-function sendHome(_s: GameState, L: SiteLayout, m: StaffMember): void {
+// ---------------------------------------------------------------------------
+// The car park: everyone drives in
+// ---------------------------------------------------------------------------
+
+/** Bays taken by the people on site (bay numbers), and how many of them are parked on the road instead. */
+function carsParked(s: GameState, except?: StaffMember): { taken: Set<number>; onRoad: number } {
+  const taken = new Set<number>();
+  let onRoad = 0;
+  for (const o of members(s)) {
+    if (o === except || o.status === 'offsite' || o.bay === undefined) continue;
+    if (o.bay >= 0) taken.add(o.bay);
+    else onRoad++;
+  }
+  return { taken, onRoad };
+}
+
+/**
+ * Park a car on arrival: the first free bay, or, with every bay taken, the public road outside the gate (bay -1-k
+ * for the k-th car there), which the day's welfare remembers. Returns where the driver stands by the car.
+ */
+function parkCar(s: GameState, m: StaffMember, count = true): Vec2 {
+  const bays = carParkBays(s.upgrades.carPark ?? 0);
+  const { taken, onRoad } = carsParked(s, m);
+  const free = bays.find((b) => !taken.has(b.id));
+  if (free) {
+    m.bay = free.id;
+    return free.front;
+  }
+  m.bay = -1 - onRoad;
+  if (count && s.carPark) s.carPark.overflowToday++;
+  return roadSpot(onRoad).front;
+}
+
+/** Where someone's car stands (the spot beside it they walk to and from); the footpath junction for anyone without one. */
+export function carSpot(s: GameState, m: StaffMember): Vec2 {
+  if (m.bay === undefined) return WALK.car;
+  if (m.bay < 0) return roadSpot(-1 - m.bay).front;
+  return carParkBays(s.upgrades.carPark ?? 0)[m.bay]?.front ?? WALK.car;
+}
+
+/** Everyone on site without a car yet (a new game, a save from before the car park) gets a bay, or the road. */
+export function assignBays(s: GameState): void {
+  for (const m of members(s)) if (m.status !== 'offsite' && m.bay === undefined) parkCar(s, m, false);
+}
+
+/** People on site whose car is on the public road because the car park was full. */
+export function parkedOnRoad(s: GameState): number {
+  return carsParked(s).onRoad;
+}
+
+/** Bays in use right now. */
+export function baysInUse(s: GameState): number {
+  return carsParked(s).taken.size;
+}
+
+function sendHome(s: GameState, L: SiteLayout, m: StaffMember): void {
   m.post = null;
+  m.sorting = null;
   m.status = 'leaving';
   const g = walkGraph(L);
-  m.path = walkRoute(g, { x: m.x, z: m.z }, m.indoor, 'car');
+  // back to the car, wherever it was left
+  const car = carSpot(s, m);
+  m.path = walkRoute(g, { x: m.x, z: m.z }, m.indoor, nearestWalkNode(g, car, false), car);
 }
 
 function arrive(s: GameState, L: SiteLayout, m: StaffMember): void {
-  place(m, WALK.car, -Math.PI / 2);
+  place(m, parkCar(s, m), -Math.PI / 2);
   m.onSiteSince = s.time;
   m.blockedFor = 0;
   m.yieldTo = null;
@@ -476,8 +620,9 @@ function arrive(s: GameState, L: SiteLayout, m: StaffMember): void {
     // wait by the booth until a window is free
     m.post = null;
     m.status = 'arriving';
-    m.path = walkRoute(walkGraph(L), WALK.car, false, 'g2');
-  } else goTo(s, L, m, { kind: 'break', slot: breakSlot(s, m) }, 'arriving');
+    m.path = walkRoute(walkGraph(L), { x: m.x, z: m.z }, false, 'g2');
+  } else if (isOfficeRole(m.role)) goTo(s, L, m, { kind: 'office', slot: 0 }, 'arriving');
+  else goTo(s, L, m, { kind: 'break', slot: breakSlot(s, m) }, 'arriving');
 }
 
 /**
@@ -530,12 +675,24 @@ export function crewAtPosts(s: GameState, L: SiteLayout, keepNames = false): voi
         m.status = 'idle';
         place(m, BREAK_SLOTS[m.post.slot]!, 0);
       }
+    } else if (isOfficeRole(m.role)) {
+      // at their desk in the office block
+      m.post = { kind: 'office', slot: 0 };
+      m.status = 'working';
+      place(m, WALK.officeDoor, -Math.PI / 2);
+    } else if (m.role === 'sorter') {
+      // in the break area until the next pass sends them to the sort benches
+      m.post = { kind: 'break', slot: breakSlot(s, m) };
+      m.status = 'idle';
+      place(m, BREAK_SLOTS[m.post.slot]!, 0);
     } else {
       m.post = null;
       m.status = 'idle';
       place(m, { x: WALK.gateSlots[0]!.x + 2, z: LANES_GATE_WAIT_Z }, Math.PI);
     }
   }
+  // their cars are in the car park already
+  assignBays(s);
 }
 
 const LANES_GATE_WAIT_Z = WALK.gateSlots[0]!.z - 3.4;
@@ -628,6 +785,77 @@ function assignPosts(ctx: SimContext, cur: ShiftId): void {
     if (!m) break;
     goTo(s, L, m, { kind: 'gate', slot });
   }
+
+  // sorters: a stand each at the sort benches (without a sorting area they wait in the break area)
+  if (L.sortingArea) {
+    const stands = INTERIOR.sortBayXs.length;
+    const taken = new Set(crew.filter((m) => m.role === 'sorter' && m.post?.kind === 'sort').map((m) => (m.post as { slot: number }).slot % stands));
+    for (const m of free('sorter')) {
+      let slot = 0;
+      while (slot < stands && taken.has(slot)) slot++;
+      slot %= stands;
+      taken.add(slot);
+      goTo(s, L, m, { kind: 'sort', slot });
+    }
+  }
+}
+
+/**
+ * A sorter at the benches: scans, checks and labels the pallet in hand, or picks the next unsorted pallet in the
+ * sort lanes (nearest first, not one another sorter is on) and walks to the stand by its lane. A scanned pallet's
+ * records match its contents and it goes into the racks by demand (inventorySystem creates the put-away).
+ */
+function sortBeat(ctx: SimContext, m: StaffMember): void {
+  const { s, L, dt } = ctx;
+  if (m.path.length) {
+    walk(ctx, m);
+    return;
+  }
+  m.speed = 0;
+  face(m, Math.PI / 2, dt);
+  const inLane = (p: Pallet) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'sort';
+  const cur = m.sorting ? s.pallets[m.sorting] : undefined;
+  if (cur && inLane(cur) && !cur.sorted && !cur.taskId) {
+    if (s.time - m.timer >= STAFF.sortSeconds / sortPace(s, m)) finishSort(ctx, m, cur);
+    return;
+  }
+  m.sorting = null;
+  const claimed = new Set<string>();
+  for (const o of members(s)) if (o !== m && o.sorting) claimed.add(o.sorting);
+  let best: { p: Pallet; bay: number } | null = null;
+  let bd = Infinity;
+  for (const sid of L.sortSlotIds) {
+    const pid = s.slots[sid]?.palletId;
+    const p = pid ? s.pallets[pid] : undefined;
+    if (!p || p.sorted || p.taskId || claimed.has(p.id)) continue;
+    const def = L.slots[sid]!;
+    const d = Math.abs(def.x - m.x);
+    if (d < bd) {
+      bd = d;
+      best = { p, bay: def.bay };
+    }
+  }
+  if (!best) return;
+  m.sorting = best.p.id;
+  m.timer = s.time;
+  // to the stand by that lane, if not there already (arriving sets the timer again)
+  if (m.post?.kind !== 'sort' || m.post.slot !== best.bay || dist(m, sortStand(best.bay)) > 0.3) goTo(s, L, m, { kind: 'sort', slot: best.bay }, 'walking');
+}
+
+function finishSort(ctx: SimContext, m: StaffMember, p: Pallet): void {
+  const { s, L } = ctx;
+  p.sorted = true;
+  const diff = p.recordedUnits - p.units;
+  if (diff !== 0) {
+    // scanned and counted: the records are right from here on
+    p.recordedUnits = p.units;
+    s.metrics.shrinkToday += diff;
+  }
+  s.metrics.sortedToday = (s.metrics.sortedToday ?? 0) + 1;
+  m.sorting = null;
+  m.timer = s.time;
+  const def = p.loc.kind === 'slot' ? L.slots[p.loc.slotId] : undefined;
+  if (def) ctx.fx.push({ type: 'float', x: def.x, y: def.y + 1.5, z: def.z, text: 'Sorted', tone: 'info' });
 }
 
 /** People whose shift is over (or who were let go) hand over and go home. */
@@ -648,7 +876,8 @@ function releaseOutgoing(ctx: SimContext, cur: ShiftId): void {
           o.role === m.role &&
           PRESENT.has(o.status) &&
           o.post?.kind === p.kind &&
-          (p.kind === 'gate' ? (o.post as { slot: number }).slot === p.slot : (o.post as { id: string }).id === (p as { id: string }).id),
+          // the same window at the gate or the same vehicle or door; any stand at the sort benches
+          (p.kind === 'gate' ? (o.post as { slot: number }).slot === p.slot : p.kind === 'sort' ? true : (o.post as { id: string }).id === (p as { id: string }).id),
       );
     if (post?.kind === 'forklift') {
       const f = s.forklifts[post.id];
@@ -674,7 +903,7 @@ function releaseOutgoing(ctx: SimContext, cur: ShiftId): void {
       alight(s, m, f);
       continue;
     }
-    if (post?.kind === 'dock' || post?.kind === 'gate') {
+    if (post?.kind === 'dock' || post?.kind === 'gate' || post?.kind === 'sort') {
       const relief = reliefFor(post);
       if (relief && relief.status === 'working') sendHome(s, L, m);
       else if (!relief && late > 2 * SIM_SECONDS_PER_GAME_MINUTE) sendHome(s, L, m);
@@ -769,10 +998,11 @@ function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
       return;
     case 'leaving':
       if (walk(ctx, m)) {
-        // someone let go stays on the books at home for a day (see syncRoster)
+        // someone let go stays on the books at home for a day (see syncRoster); the car goes with them
         m.status = 'offsite';
         m.onSiteSince = NOT_ON_SITE;
         m.post = null;
+        delete m.bay;
       }
       return;
     case 'alighting':
@@ -826,6 +1056,10 @@ function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
         m.speed = f.speed;
         return;
       }
+      if (m.post?.kind === 'sort') {
+        sortBeat(ctx, m);
+        return;
+      }
       if (m.path.length) {
         walk(ctx, m);
         return;
@@ -861,7 +1095,7 @@ function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
         face(m, Math.atan2(BREAK_TABLE.z - m.z, (m.x < BREAK_TABLE.x - 1 ? BREAK_TABLE.x - 0.6 : m.x > BREAK_TABLE.x + 1 ? BREAK_TABLE.x + 0.6 : m.x) - m.x + 1e-3), dt);
         return;
       }
-      if (post.kind === 'dock' || post.kind === 'gate') {
+      if (post.kind === 'dock' || post.kind === 'gate' || post.kind === 'office' || post.kind === 'sort') {
         m.status = 'working';
         m.timer = s.time;
         return;
@@ -954,6 +1188,14 @@ export function staffSystem(ctx: SimContext): void {
   }
 }
 
+/** What each office role is up to at its desk, for the activity line. */
+const OFFICE_DOING: Record<OfficeRole, string> = {
+  manager: 'running the shifts',
+  accountant: 'chasing invoices and disputing penalties',
+  it: 'reconciling stock records',
+  sales: 'talking to clients',
+};
+
 /** One line on what someone is doing right now. */
 export function staffActivity(s: GameState, m: StaffMember): string {
   const where = (p: StaffPost | null): string => {
@@ -961,13 +1203,17 @@ export function staffActivity(s: GameState, m: StaffMember): string {
     if (p.kind === 'forklift') return p.id;
     if (p.kind === 'dock') return `Dock ${p.id.slice(1)}`;
     if (p.kind === 'gate') return p.slot === 0 ? 'the gate booth' : 'the entry barrier';
+    if (p.kind === 'office') return 'the office';
+    if (p.kind === 'sort') return 'the sorting area';
     return 'the break area';
   };
   switch (m.status) {
     case 'offsite':
       return m.dismissed ? 'At home, off the roster' : `Off duty until the ${SHIFT_BY_ID[m.shift].label.toLowerCase()} shift`;
-    case 'arriving':
-      return m.role === 'clerk' ? 'Walking in from the car park to the gate' : 'Walking in from the car park';
+    case 'arriving': {
+      const from = (m.bay ?? 0) < 0 ? 'the road (the car park was full)' : 'the car park';
+      return m.role === 'clerk' ? `Walking in from ${from} to the gate` : isOfficeRole(m.role) ? `Walking from ${from} to the office` : `Walking in from ${from}`;
+    }
     case 'walking':
       if (m.post?.kind === 'forklift') return `Walking to ${m.post.id} to take it over`;
       if (m.post?.kind === 'break') return 'Walking to the break area';
@@ -998,12 +1244,14 @@ export function staffActivity(s: GameState, m: StaffMember): string {
         return t ? `Checking pallets for ${t.id} at Dock ${m.post.id.slice(1)}` : `By the door at Dock ${m.post.id.slice(1)}`;
       }
       if (m.post?.kind === 'gate') return m.post.slot === 0 ? 'Checking trucks in and out at the gate booth' : 'Running the fast lane at the barrier';
+      if (m.post?.kind === 'office') return `At their desk in the site office: ${OFFICE_DOING[m.role as OfficeRole] ?? 'working'}`;
+      if (m.post?.kind === 'sort') return m.sorting ? `Scanning and labelling ${m.sorting} in the sorting area` : 'At the sort benches, waiting for a delivery';
       return 'Working';
     }
     case 'idle':
       return m.role === 'clerk' ? 'Waiting by the gate booth' : 'In the break area';
     case 'leaving':
-      return 'Going home';
+      return (m.bay ?? 0) < 0 ? 'Going home: walking out to the car on the road' : 'Going home';
   }
 }
 

@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
-import { useSim, rowsEqual } from '../../../hooks/useSim';
-import { perfView, ledgerRows } from '../../../game/ui-model/views';
+import { useSim, rowsEqual, deepEqual } from '../../../hooks/useSim';
+import { perfView, ledgerRows, reputationToday } from '../../../game/ui-model/views';
+import { officeView } from '../../../game/ui-model/office';
+import { roleWords } from '../../../game/config/office';
 import { fmtMoney, fmtInt } from '../../../utils/format';
 import type { Tone } from '../../../game/ui-model/describe';
 import { AnimatedNumber, Progress, Section, Sparkline, cx } from '../../ui/primitives';
@@ -35,6 +37,8 @@ export function PerformancePanel() {
   const cash = useSim((st) => Math.round(st.economy.cash));
   const ledger = useSim((st) => ledgerRows(st, 7), rowsEqual);
   const days = useSim((st) => st.economy.days.slice(-7).reverse(), rowsEqual);
+  const rep = useSim(reputationToday, rowsEqual);
+  const office = useSim(officeView, deepEqual);
   const net = p.revenueToday - p.costsToday - p.penaltiesToday;
   return (
     <div className={s.view}>
@@ -83,9 +87,39 @@ export function PerformancePanel() {
             </b>
           </div>
           <Progress value={p.reputation / 100} tone={p.reputation >= 60 ? 'good' : p.reputation >= 40 ? 'warn' : 'bad'} label="Reputation" />
-          <span className={s.tileSub}>Better reputation brings bigger, better-paid contracts.</span>
+          <span className={s.tileSub}>
+            It settles a little above your on-time share: each shipment on time adds less the higher it is, while late or short loads, trucks
+            queued on the road and damaged goods cost it. Better reputation brings bigger, better-paid contracts and opens new sites.
+          </span>
+          {rep.length ? (
+            <div className={s.kvs} aria-label="What moved reputation today">
+              <span className={s.tileLabel}>What moved it today</span>
+              {rep.slice(0, 4).map((r) => (
+                <Row key={r.cause} label={r.label} value={<span className={r.change > 0 ? s.pos : s.neg}>{`${r.change > 0 ? '+' : '−'}${Math.abs(r.change).toFixed(1)}`}</span>} />
+              ))}
+            </div>
+          ) : null}
         </div>
       </Section>
+
+      {office.staffed ? (
+        <Section title="Site office" aside="today" className={s.block}>
+          <div className={s.kvs}>
+            <Row label="Penalties, claims & detention disputed" value={<span className={office.disputedToday ? s.pos : undefined}>{fmtMoney(office.disputedToday, { sign: true })}</span>} />
+            <Row label="Running costs negotiated down" value={<span className={office.costSavedToday ? s.pos : undefined}>{fmtMoney(office.costSavedToday, { sign: true })}</span>} />
+            <Row label="Stock records fixed from the system" value={<b>{office.recordsFixedToday}</b>} />
+          </div>
+          <div className={s.kvs} style={{ marginTop: 8 }} aria-label="What the office does">
+            {office.rows
+              .filter((r) => r.count > 0)
+              .map((r) => (
+                <span key={r.role} className={s.tileSub} style={{ whiteSpace: 'normal' }}>
+                  <b>{r.count === 1 ? r.label : `${r.count} ${roleWords(r.plural)}`}:</b> {r.text}
+                </span>
+              ))}
+          </div>
+        </Section>
+      ) : null}
 
       <Section title="Recent transactions" className={s.block}>
         <div className={s.ledger}>

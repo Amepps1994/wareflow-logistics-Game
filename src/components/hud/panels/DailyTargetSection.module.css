@@ -1,0 +1,99 @@
+/* Today's target on the Overview page: a tinted block with the day's challenge, progress and reward. */
+.daily {
+  padding: 9px 11px 10px;
+  border: 1px solid var(--amber-100);
+  border-left: 4px solid var(--amber-500);
+  border-radius: var(--radius-md);
+  background: var(--ink-50);
+}
+
+.met {
+  border-color: var(--green-100);
+  border-left-color: var(--green-500);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.head h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: 700 var(--fs-meta)/1.2 var(--font);
+  color: var(--ink-900);
+}
+
+.kind {
+  font-weight: 600;
+  color: var(--ink-500);
+}
+
+.badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--amber-100);
+  color: var(--amber-700);
+}
+
+.met .badge {
+  background: var(--green-100);
+  color: var(--green-700);
+}
+
+.streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--amber-100);
+  font: 700 var(--fs-caption)/1.4 var(--font);
+  color: var(--amber-700);
+}
+
+.row {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: var(--fs-meta);
+  color: var(--ink-600);
+}
+
+.row b {
+  color: var(--ink-900);
+  font-variant-numeric: tabular-nums;
+}
+
+.foot {
+  display: flex;
+  margin-top: 7px;
+  justify-content: space-between;
+  gap: 8px;
+  font: 600 var(--fs-caption)/var(--lh-tight) var(--font);
+}
+
+.need {
+  font-weight: 500;
+  color: var(--ink-400);
+}
+
+.reward {
+  font-weight: 800;
+  color: var(--ink-900);
+  font-variant-numeric: tabular-nums;
+}
+
+.pos {
+  color: var(--green-700);
+}
+
+.neg {
+  color: var(--red-700);
+}

@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet, type Harness } from './harness';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
-import { SHIFT_IDS, SKILL, STAFF, TRAITS, TRAIT_BY_ID, memberWage, skillLevel, traitFor, wageRate } from '../src/game/config/staff';
+import { ROLES, SHIFT_IDS, SKILL, STAFF, TRAITS, TRAIT_BY_ID, memberWage, skillLevel, traitFor, wageRate } from '../src/game/config/staff';
+import { isOfficeRole } from '../src/game/config/office';
 import { checkerAt, doorPace, driverOf, gateFactor, members, operatorPace, trainingCost } from '../src/game/systems/staffSystem';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
 import { Simulation } from '../src/game/simulation/Simulation';
@@ -52,11 +53,12 @@ test('everyone has a trait for their role and shift, the same one every time', (
   const seen = new Set<StaffTraitId>();
   for (let n = 1; n <= 600; n++) {
     for (const shift of SHIFT_IDS) {
-      for (const role of ['operator', 'checker', 'clerk'] as const) {
+      for (const role of ROLES) {
         const id = traitFor(7, n, role, shift);
         seen.add(id);
         assert.ok(TRAIT_BY_ID[id].roles.includes(role));
         if (id === 'nightOwl') assert.equal(shift, 'night');
+        if (id === 'organiser') assert.ok(isOfficeRole(role), 'organisers work in the office');
       }
     }
   }

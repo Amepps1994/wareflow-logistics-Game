@@ -6,7 +6,7 @@
 import type { DelayCause, Dock, Task, Truck } from '../../types/game';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
-import { adjustReputation, isDockedStatus, leaveBy, notify, slotAccepts, slotFree, truckCenter } from '../simulation/helpers';
+import { adjustReputation, isDockedStatus, leaveBy, notify, record, slotAccepts, slotFree, truckCenter } from '../simulation/helpers';
 import { deliverInbound } from './shipmentSystem';
 import { sendToExit, sendToStall, setTruckStatus, truckAtRest } from './truckSystem';
 import { cancelTask, taskPriority } from './taskSystem';
@@ -14,6 +14,7 @@ import { clamp } from '../../utils/math';
 import { product } from '../../data/products';
 import { NOT_SET, isSet, plural } from '../../utils/format';
 import { TRUCK } from '../config/balance';
+import { TUTORIAL_STEP } from '../config/tutorial';
 
 /** One pass over the task list per tick, instead of one per docked truck. */
 interface TaskScan {
@@ -53,7 +54,7 @@ export function dockSystem(ctx: SimContext): void {
       d.faultEventId = null;
       const t = d.truckId ? s.trucks[d.truckId] : undefined;
       d.status = t ? (isDockedStatus(t) ? 'occupied' : 'reserved') : 'available';
-      notify(ctx, 'success', `Dock ${d.number} back online`, 'The door fault has been repaired.', { kind: 'dock', id: d.id });
+      record(ctx, 'success', `Dock ${d.number} back online`, 'The door fault has been repaired.', { kind: 'dock', id: d.id });
     }
     const t = d.truckId ? s.trucks[d.truckId] : undefined;
     if (d.truckId && !t) {
@@ -257,6 +258,8 @@ export function storageRoom(ctx: SimContext, t: Truck): number {
     if ([...mine].some((sku) => slotAccepts(def, sku))) room++;
   }
   for (const d of L.docks) for (const sid of d.stageSlots) if (slotFree(s, sid)) room++;
+  // a free sort lane takes a pallet off the truck too
+  for (const sid of L.sortSlotIds) if (slotFree(s, sid)) room++;
   const ahead: Record<string, number> = {};
   for (const o of Object.values(s.trucks)) {
     if (o === t || o.direction !== 'inbound' || !o.assignedDock) continue;
@@ -323,7 +326,7 @@ function freeDoorForOutbound(ctx: SimContext, doors: Dock[]): boolean {
   if (sh.picked > 0) deliverInbound(ctx, sh, last);
   else if (sh.status !== 'delivered') {
     sh.status = 'cancelled';
-    adjustReputation(s, -3);
+    adjustReputation(s, -3, 'refused');
   }
   finishAtDock(ctx, last);
   return true;
@@ -336,7 +339,7 @@ function freeDoorForOutbound(ctx: SimContext, doors: Dock[]): boolean {
  */
 export function yardAutopilot(ctx: SimContext): void {
   const { s, mods } = ctx;
-  if (!s.settings.autopilot || (s.tutorial.active && s.tutorial.step < 4)) {
+  if (!s.settings.autopilot || (s.tutorial.active && s.tutorial.step < TUTORIAL_STEP.load)) {
     s.yardJamSince = NOT_SET;
     return;
   }

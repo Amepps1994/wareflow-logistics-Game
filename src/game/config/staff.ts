@@ -5,10 +5,11 @@
  * as in balance.ts: metres, sim seconds (one sim second is ten game seconds),
  * dollars per game hour.
  */
-import type { ShiftId, StaffMember, StaffRole, StaffTraitId } from '../../types/game';
+import type { FloorRole, OfficeRole, ShiftId, StaffMember, StaffRole, StaffTraitId } from '../../types/game';
 import { hourOf } from '../../utils/format';
 import { personHash } from '../../data/people';
 import { GAME_SECONDS_PER_SIM_SECOND, SIM_SECONDS_PER_GAME_MINUTE } from './balance';
+import { OFFICE_ROLES, OFFICE_ROLE_DEFS, type OfficeRoleDef } from './office';
 
 export interface ShiftDef {
   id: ShiftId;
@@ -28,11 +29,14 @@ export const SHIFTS: ShiftDef[] = [
 
 export const SHIFT_BY_ID: Record<ShiftId, ShiftDef> = { day: SHIFTS[0]!, evening: SHIFTS[1]!, night: SHIFTS[2]! };
 export const SHIFT_IDS: ShiftId[] = ['day', 'evening', 'night'];
-export const ROLES: StaffRole[] = ['operator', 'checker', 'clerk'];
+/** The roles rostered per shift on the floor (sorters only once the site has a sorting area). */
+export const FLOOR_ROLES: FloorRole[] = ['operator', 'checker', 'clerk', 'sorter'];
+/** Every role on the payroll: the floor, then the office (day shift only, see config/office.ts). */
+export const ROLES: StaffRole[] = [...FLOOR_ROLES, ...OFFICE_ROLES];
 
 export const STAFF = {
   /** Wages per game hour on site, before the shift premium. */
-  wagePerHour: { operator: 26, checker: 18, clerk: 18 } as Record<StaffRole, number>,
+  wagePerHour: { operator: 26, checker: 18, clerk: 18, sorter: 20, manager: 34, accountant: 30, it: 32, sales: 31 } as Record<StaffRole, number>,
   /** Walking speed (m per sim second); forklifts drive at about three times this. */
   walkSpeed: 1.5,
   /** Turning speed on foot (rad per sim second). */
@@ -51,9 +55,12 @@ export const STAFF = {
   yieldDistance: 2.5,
   /** After waiting this long for traffic a walker steps round it (sim seconds). */
   giveWayAfter: 8,
-  /** Most dock checkers and gate clerks per shift. */
+  /** Most dock checkers, gate clerks and sorters per shift. */
   maxCheckers: 5,
   maxClerks: 2,
+  maxSorters: 3,
+  /** Sim seconds a sorter takes to scan, check and label one pallet in the sorting area (40 game seconds, at a rookie's pace). */
+  sortSeconds: 4,
   /** An idle dock checker waits by the door this long before heading to the break area (sim seconds). */
   idleReturnSeconds: 60,
   /** Someone whose shift is over waits at most this long for relief (sim seconds, 20 game minutes). */
@@ -68,11 +75,15 @@ export const STAFF = {
   rehireHours: 24,
 };
 
-export const ROLE_LABEL: Record<StaffRole, string> = { operator: 'Forklift operator', checker: 'Dock checker', clerk: 'Gate clerk' };
-export const ROLE_PLURAL: Record<StaffRole, string> = { operator: 'Forklift operators', checker: 'Dock checkers', clerk: 'Gate clerks' };
-export const ROLE_SHORT: Record<StaffRole, string> = { operator: 'Operators', checker: 'Checkers', clerk: 'Clerks' };
-/** Hi-vis vest colours: orange operators, lime checkers, blue clerks. */
-export const VEST_COLOR: Record<StaffRole, string> = { operator: '#ff7a1a', checker: '#a3e635', clerk: '#2f7bff' };
+function officeLabels<T>(pick: (d: OfficeRoleDef) => T): Record<OfficeRole, T> {
+  return Object.fromEntries(OFFICE_ROLES.map((r) => [r, pick(OFFICE_ROLE_DEFS[r])])) as Record<OfficeRole, T>;
+}
+
+export const ROLE_LABEL: Record<StaffRole, string> = { operator: 'Forklift operator', checker: 'Dock checker', clerk: 'Gate clerk', sorter: 'Sorter', ...officeLabels((d) => d.label) };
+export const ROLE_PLURAL: Record<StaffRole, string> = { operator: 'Forklift operators', checker: 'Dock checkers', clerk: 'Gate clerks', sorter: 'Sorters', ...officeLabels((d) => d.plural) };
+export const ROLE_SHORT: Record<StaffRole, string> = { operator: 'Operators', checker: 'Checkers', clerk: 'Clerks', sorter: 'Sorters', manager: 'Manager', accountant: 'Accounts', it: 'IT', sales: 'Accounts mgr' };
+/** Hi-vis vest colours: orange operators, lime checkers, blue clerks, yellow sorters; office staff cross the yard in a white visitor's vest. */
+export const VEST_COLOR: Record<StaffRole, string> = { operator: '#ff7a1a', checker: '#a3e635', clerk: '#2f7bff', sorter: '#ffd33d', manager: '#eef1f7', accountant: '#eef1f7', it: '#eef1f7', sales: '#eef1f7' };
 
 /** Hourly wage for a role on a shift (premium included), for a rookie or at a skill level. */
 export function wageRate(role: StaffRole, shift: ShiftId, level: SkillLevel = 1): number {
@@ -141,6 +152,8 @@ export interface TraitDef {
   door?: number;
   /** Check-in and check-out at the gate. */
   gate?: number;
+  /** Scanning and labelling pallets in the sorting area. */
+  sort?: number;
   walk?: number;
   /** Everything they do on the job. */
   pace?: number;
@@ -148,9 +161,12 @@ export interface TraitDef {
   learn?: number;
   /** Hours of experience they join with. */
   startXp?: number;
+  /** Office staff: how much further their work goes (officeSystem.officeStrength). */
+  office?: number;
 }
 
-const ANY: StaffRole[] = ['operator', 'checker', 'clerk'];
+const FLOOR: StaffRole[] = ['operator', 'checker', 'clerk', 'sorter'];
+const ANY: StaffRole[] = [...FLOOR, ...OFFICE_ROLES];
 
 export const TRAITS: TraitDef[] = [
   { id: 'leadFoot', label: 'Lead foot', text: 'Drives 10% faster, but the battery runs down 10% sooner.', roles: ['operator'], weight: 2, drive: 1.1, drain: 1.1 },
@@ -158,10 +174,12 @@ export const TRAITS: TraitDef[] = [
   { id: 'ecoDriver', label: 'Eco driver', text: 'Drives gently: the battery lasts a third longer.', roles: ['operator'], weight: 2, drain: 0.75 },
   { id: 'quickCounter', label: 'Quick counter', text: 'Pallets change hands 20% faster at the door they check.', roles: ['checker'], weight: 2, door: 1.2 },
   { id: 'fastTypist', label: 'Fast typist', text: 'Checks trucks in and out 25% faster.', roles: ['clerk'], weight: 2, gate: 1.25 },
-  { id: 'nightOwl', label: 'Night owl', text: 'At their best after dark: works 8% faster on the night shift.', roles: ANY, weight: 2, shift: 'night', pace: 1.08 },
+  { id: 'sharpEye', label: 'Sharp eye', text: 'Scans, checks and labels pallets 25% faster in the sorting area.', roles: ['sorter'], weight: 2, sort: 1.25 },
+  { id: 'nightOwl', label: 'Night owl', text: 'At their best after dark: works 8% faster on the night shift.', roles: FLOOR, weight: 2, shift: 'night', pace: 1.08 },
   { id: 'quickLearner', label: 'Quick learner', text: 'Gains experience twice as fast.', roles: ANY, weight: 1, learn: 2 },
   { id: 'briskWalker', label: 'Brisk walker', text: 'Walks 30% faster, so they reach their post and take over sooner.', roles: ANY, weight: 1, walk: 1.3 },
   { id: 'veteran', label: 'Veteran', text: 'Years on the job elsewhere: joined already Skilled.', roles: ANY, weight: 1, startXp: SKILL.xpFor[1]! },
+  { id: 'organiser', label: 'Organiser', text: 'Gets through the work: their office work goes 20% further.', roles: OFFICE_ROLES, weight: 2, office: 1.2 },
 ];
 
 export const TRAIT_BY_ID: Record<StaffTraitId, TraitDef> = Object.fromEntries(TRAITS.map((t) => [t.id, t])) as Record<StaffTraitId, TraitDef>;

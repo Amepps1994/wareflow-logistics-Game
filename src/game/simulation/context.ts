@@ -3,8 +3,9 @@ import type { SiteLayout } from '../layout/siteLayout';
 import { getLayout } from '../layout/siteLayout';
 import { FORKLIFT, STORAGE, TRUCK } from '../config/balance';
 import { clamp } from '../../utils/math';
+import { officeEffects } from '../systems/officeEffects';
 
-/** Simulation variables derived from upgrades and live conditions. */
+/** Simulation variables derived from upgrades, the office and live conditions. */
 export interface Modifiers {
   /** Duration multiplier for picks, drops and fork moves (< 1 is faster). */
   handling: number;
@@ -21,6 +22,8 @@ export interface Modifiers {
   utilization: number;
   congestion: number;
   autopilotDelay: number;
+  /** Duration multiplier for the scan and paperwork steps (IT keeps the scanners quick). */
+  scanPace: number;
 }
 
 export interface SimContext {
@@ -46,6 +49,7 @@ export function computeModifiers(s: GameState, L: SiteLayout): Modifiers {
   // Above ~90% full every put-away takes longer: forklifts hunt for space and shuffle.
   const congestion = utilization > STORAGE.nearFull ? ((utilization - STORAGE.nearFull) / (1 - STORAGE.nearFull)) * STORAGE.slowdownAtFull : 0;
   const sorting = (u.automatedSorting ?? 0) > 0 ? 1 / 1.15 : 1;
+  const office = officeEffects(s);
   return {
     handling: sorting * (1 + congestion),
     yardSpeed: (u.improvedYard ?? 0) > 0 ? 1.2 : 1,
@@ -60,7 +64,9 @@ export function computeModifiers(s: GameState, L: SiteLayout): Modifiers {
     congestion,
     // The basic autopilot must act before a checked-in truck gives up on the gate and drives to staging
     // (TRUCK.gateDecisionWindow), or every truck detours; its passes run every half second, hence the margin.
-    autopilotDelay: (u.opsSoftware ?? 0) > 0 ? 3.5 : TRUCK.gateDecisionWindow - 2,
+    // An operations manager on the roster has it react sooner still.
+    autopilotDelay: ((u.opsSoftware ?? 0) > 0 ? 3.5 : TRUCK.gateDecisionWindow - 2) * office.autopilot,
+    scanPace: office.scanPace,
   };
 }
 

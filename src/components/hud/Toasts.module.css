@@ -1,6 +1,6 @@
 .stack {
   position: absolute;
-  top: calc(var(--topbar-h) + var(--kpi-space));
+  top: calc(var(--topbar-h) + 14px);
   right: calc(var(--right-space, var(--right-w)) + var(--gutter) + 70px);
   z-index: 45;
   display: flex;
@@ -164,15 +164,8 @@
   right: calc(var(--right-space, var(--right-w)) + var(--gutter) + 60px);
 }
 
-@media (max-width: 1023px) {
-  .stack {
-    top: calc(var(--topbar-h) + 176px * var(--ui-scale));
-  }
-}
-
 @media (max-width: 760px) {
   .stack {
-    top: calc(var(--topbar-h) + 162px * var(--ui-scale));
     left: var(--gutter);
     right: var(--gutter);
     width: auto;

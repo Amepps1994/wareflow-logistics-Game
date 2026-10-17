@@ -1,20 +1,17 @@
-import { useSim, rowsEqual } from '../../hooks/useSim';
-import { useUiStore, type FleetTab } from '../../stores/uiStore';
-import { dockRows, forkliftRows, truckRows } from '../../game/ui-model/views';
-import { Chip, IconButton, Progress, cx } from '../ui/primitives';
-import { IconChevronDown, IconChevronRight, IconLayoutList, IconArrowDownToLine, IconArrowUpFromLine, IconTractor } from '../ui/icons';
-import { TRACTOR_STATUS_SHORT, TRACTOR_STATUS_TONE, tractorSpotShort } from '../../game/ui-model/describe';
-import { selectAndFocus } from './actions';
-import { siteDef } from '../../game/config/sites';
-import s from './FleetTable.module.css';
+import { useSim, rowsEqual } from '../../../hooks/useSim';
+import { useUiStore } from '../../../stores/uiStore';
+import { dockRows, forkliftRows, truckRows } from '../../../game/ui-model/views';
+import { Chip, Progress, Segmented, cx } from '../../ui/primitives';
+import { IconArrowDownToLine, IconArrowUpFromLine, IconTractor } from '../../ui/icons';
+import { TRACTOR_STATUS_SHORT, TRACTOR_STATUS_TONE, tractorSpotShort } from '../../../game/ui-model/describe';
+import { selectAndFocus } from '../actions';
+import { panelStyles as p } from './common';
+import s from './FleetSection.module.css';
 
-/** Bottom-right operations table: docks, forklifts and trucks. Rows select and focus the object. */
-export function FleetTable() {
+/** The Overview page's docks, forklifts and trucks, one list at a time. Rows select and focus the object. */
+export function FleetSection() {
   const tab = useUiStore((u) => u.fleetTab);
-  const site = siteDef(useSim((st) => st.siteId));
   const setTab = useUiStore((u) => u.setFleetTab);
-  const collapsed = useUiStore((u) => u.bottomCollapsed);
-  const setCollapsed = useUiStore((u) => u.setBottomCollapsed);
   const counts = useSim((st) => {
     const docks = Object.values(st.docks);
     const fl = Object.values(st.forklifts);
@@ -26,51 +23,23 @@ export function FleetTable() {
       trucks: Object.values(st.trucks).filter((t) => !(t.status === 'inTransit' && !t.spawned)).length,
     };
   });
-  const tabs: { id: FleetTab; label: string; count: string }[] = [
-    { id: 'docks', label: 'Docks', count: `${counts.docksBusy}/${counts.docks}` },
-    { id: 'forklifts', label: 'Forklifts', count: `${counts.flWorking}/${counts.fl}` },
-    { id: 'trucks', label: 'Trucks', count: String(counts.trucks) },
-  ];
+  const count = (n: string) => <span className={s.count}>{n}</span>;
   return (
-    <section className={cx(s.panel, collapsed && s.collapsed)} aria-label="Docks, forklifts and trucks" data-hud="fleet">
-      <header className={s.head}>
-        <span className={s.headIcon} aria-hidden>
-          <IconLayoutList size={15} />
-        </span>
-        <div className={s.tabs} role="tablist" aria-label="Fleet table">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              className={cx(s.tab, tab === t.id && s.tabOn)}
-              onClick={() => {
-                setTab(t.id);
-                if (collapsed) setCollapsed(false);
-              }}
-            >
-              {t.label} <span className={s.count}>{t.count}</span>
-            </button>
-          ))}
-        </div>
-        <span className={s.headEnd}>
-          <span className={s.site}>{site.short}</span>
-          <IconButton
-            icon={IconChevronDown}
-            label={collapsed ? 'Expand fleet table' : 'Collapse fleet table'}
-            size="sm"
-            aria-expanded={!collapsed}
-            className={s.collapseBtn}
-            onClick={() => setCollapsed(!collapsed)}
-          />
-        </span>
-      </header>
-      {collapsed ? null : (
-        <div className={s.rows} role="tabpanel">
-          {tab === 'docks' ? <DockRows /> : tab === 'forklifts' ? <ForkliftRows /> : <TruckRows />}
-        </div>
-      )}
+    <section className={cx(p.section, s.section)} aria-label="Docks, forklifts and trucks">
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        label="Fleet list"
+        size="sm"
+        options={[
+          { value: 'docks', label: <>Docks {count(`${counts.docksBusy}/${counts.docks}`)}</>, title: 'Each dock door and the truck at it' },
+          { value: 'forklifts', label: <>Forklifts {count(`${counts.flWorking}/${counts.fl}`)}</>, title: 'Each forklift, its operator, work and battery' },
+          { value: 'trucks', label: <>Trucks {count(String(counts.trucks))}</>, title: 'Every truck on site or on its way' },
+        ]}
+      />
+      <div className={s.rows} role="list">
+        {tab === 'docks' ? <DockRows /> : tab === 'forklifts' ? <ForkliftRows /> : <TruckRows />}
+      </div>
     </section>
   );
 }
@@ -81,7 +50,6 @@ function useSelected() {
 
 function DockRows() {
   const rows = useSim(dockRows, rowsEqual);
-  const code = siteDef(useSim((st) => st.siteId)).code;
   const sel = useSelected();
   return (
     <>
@@ -89,16 +57,14 @@ function DockRows() {
         <button
           key={r.id}
           type="button"
+          role="listitem"
           className={cx(s.row, sel?.kind === 'dock' && sel.id === r.id && s.rowOn)}
           onClick={() => selectAndFocus({ kind: 'dock', id: r.id })}
           aria-label={`Dock ${r.number}: ${r.label}`}
         >
           <span className={s.cellId}>
             <b>Dock {r.number}</b>
-            <small>
-              {code}
-              {r.mode !== 'any' ? ` · ${r.mode}` : ''}
-            </small>
+            {r.mode !== 'any' ? <small>{r.mode}</small> : null}
           </span>
           <span className={s.cellMain}>
             {r.truckId ? (
@@ -123,7 +89,6 @@ function DockRows() {
               <small className={s.dim}>—</small>
             )}
           </span>
-          <IconChevronRight size={15} className={s.chev} />
         </button>
       ))}
     </>
@@ -139,6 +104,7 @@ function ForkliftRows() {
         <button
           key={r.id}
           type="button"
+          role="listitem"
           className={cx(s.row, sel?.kind === 'forklift' && sel.id === r.id && s.rowOn)}
           onClick={() => selectAndFocus({ kind: 'forklift', id: r.id })}
           aria-label={`${r.id}: ${r.status}, battery ${r.battery}%`}
@@ -160,14 +126,13 @@ function ForkliftRows() {
               {r.battery}%
             </small>
           </span>
-          <IconChevronRight size={15} className={s.chev} />
         </button>
       ))}
     </>
   );
 }
 
-/** YT-1 heads the trucks tab when the site has a yard tractor. */
+/** YT-1 heads the trucks list when the site has a yard tractor. */
 function TractorRow() {
   const r = useSim(
     (st) => {
@@ -183,6 +148,7 @@ function TractorRow() {
   return (
     <button
       type="button"
+      role="listitem"
       className={cx(s.row, sel?.kind === 'tractor' && s.rowOn)}
       onClick={() => selectAndFocus({ kind: 'tractor', id: r.id })}
       aria-label={`Yard tractor ${r.id}: ${r.status}, ${r.where}`}
@@ -201,7 +167,6 @@ function TractorRow() {
       <span className={s.cellEnd}>
         <small className={s.dim}>{r.helped} guided</small>
       </span>
-      <IconChevronRight size={15} className={s.chev} />
     </button>
   );
 }
@@ -218,13 +183,14 @@ function TruckRows() {
         <button
           key={r.id}
           type="button"
+          role="listitem"
           className={cx(s.row, sel?.kind === 'truck' && sel.id === r.id && s.rowOn)}
           onClick={() => selectAndFocus({ kind: 'truck', id: r.id })}
           aria-label={`${r.id}: ${r.status}, ${r.where}`}
         >
           <span className={s.cellId}>
             <b>{r.id}</b>
-            <small>{r.carrier}</small>
+            <small title={r.carrier}>{r.carrier}</small>
           </span>
           <span className={s.cellMain}>
             {r.direction === 'inbound' ? <IconArrowDownToLine size={13} className={s.dirIn} aria-label="Inbound" /> : <IconArrowUpFromLine size={13} className={s.dirOut} aria-label="Outbound" />}
@@ -236,7 +202,6 @@ function TruckRows() {
           <span className={s.cellEnd}>
             {r.progress !== null ? <Progress value={r.progress} tone="good" size="sm" label={`${r.id} progress`} /> : <small className={s.dim}>{r.eta || '—'}</small>}
           </span>
-          <IconChevronRight size={15} className={s.chev} />
         </button>
       ))}
     </>

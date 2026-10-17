@@ -4,11 +4,11 @@
  * revenue, penalties and the on-time record.
  */
 import type { DelayCause, NotificationLink, Shipment, Truck } from '../../types/game';
-import { ECONOMY, ON_TIME_WINDOW, REPUTATION } from '../config/balance';
+import { ECONOMY, ON_TIME_WINDOW, REPUTATION, onTimeReputation } from '../config/balance';
 import { XP_PER_PALLET } from '../config/levels';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
-import { adjustReputation, earn, notify, penalize, truckCenter } from '../simulation/helpers';
+import { adjustReputation, earn, notify, penalize, record, truckCenter } from '../simulation/helpers';
 import { dockX, LANES } from '../layout/siteLayout';
 import { taskPriority } from './taskSystem';
 import { cancelTask } from './taskSystem';
@@ -122,7 +122,7 @@ export function allocate(ctx: SimContext, sh: Shipment): void {
       .join(', ');
     notify(ctx, 'warning', `${sh.id} is short of stock`, `Missing ${missing}. Reorder or wait for inbound deliveries.`, { kind: 'shipment', id: sh.id });
   } else if (short === 0 && wasShort > 0) {
-    notify(ctx, 'success', `${sh.id} fully allocated`, 'Stock arrived; picking can finish.', { kind: 'shipment', id: sh.id }, false);
+    record(ctx, 'success', `${sh.id} fully allocated`, 'Stock arrived; picking can finish.', { kind: 'shipment', id: sh.id });
   }
 }
 
@@ -169,8 +169,9 @@ function recordOutcome(ctx: SimContext, sh: Shipment, onTime: boolean, fraction:
       by[cause] = (by[cause] ?? 0) + 1;
     }
   }
-  adjustReputation(s, onTime ? REPUTATION.onTime : REPUTATION.late);
-  if (!inFull) adjustReputation(s, REPUTATION.partial * (1 - fraction));
+  // gains shrink towards the top, so reputation tracks the service instead of filling up
+  adjustReputation(s, onTime ? onTimeReputation(s.reputation) : REPUTATION.late, onTime ? 'onTime' : 'late');
+  if (!inFull) adjustReputation(s, REPUTATION.partial * (1 - fraction), 'short');
   s.progress.xp += Math.round(sh.totalPallets * fraction * (onTime ? XP_PER_PALLET.onTime : XP_PER_PALLET.late) * (sh.priority === 'rush' ? XP_PER_PALLET.rushMult : 1));
   s.progress.shipmentsCompleted++;
   recordContractOutcome(ctx, sh, onTime && inFull);
@@ -218,14 +219,21 @@ export function deliverInbound(ctx: SimContext, sh: Shipment, t: Truck): void {
   }
   recordOutcome(ctx, sh, onTime, fraction);
   const lateBy = Math.round(gameMinutes(s.time - sh.deadline));
+  const title = `${sh.id} delivered`;
+  const ref = { kind: 'shipment' as const, id: sh.id };
+  // on time and in full is routine: in the bell, already read, while the +$ floats up over the truck
+  if (onTime && fraction >= 0.999) {
+    record(ctx, 'success', title, `${t.id} unloaded ${sh.picked} pallets from ${sh.origin}. +$${sh.revenueEarned.toLocaleString('en-US')}`, ref);
+    return;
+  }
   notify(
     ctx,
     onTime ? 'success' : 'warning',
-    `${sh.id} delivered`,
+    title,
     onTime
       ? `${t.id} unloaded ${sh.picked} pallets from ${sh.origin}. +$${sh.revenueEarned.toLocaleString('en-US')}`
       : `Unloaded ${lateBy} min late${lateReason(sh)}. Penalty $${sh.penaltyCharged.toLocaleString('en-US')}.`,
-    { kind: 'shipment', id: sh.id },
+    ref,
     true,
     onTime ? undefined : lateLink(sh),
   );
@@ -258,14 +266,21 @@ export function deliverOutbound(ctx: SimContext, sh: Shipment): void {
   recordOutcome(ctx, sh, onTime, fraction);
   const lateBy = Math.round(gameMinutes(s.time - sh.deadline));
   const short = fraction < 0.999;
+  const title = `${sh.id} delivered to ${sh.destination}`;
+  const ref = { kind: 'shipment' as const, id: sh.id };
+  // on time, in full and with no claims is routine (see deliverInbound)
+  if (onTime && !short && sh.penaltyCharged === 0) {
+    record(ctx, 'success', title, `${sh.loaded}/${sh.totalPallets} pallets on time. +$${sh.revenueEarned.toLocaleString('en-US')}`, ref);
+    return;
+  }
   notify(
     ctx,
     onTime && !short ? 'success' : 'warning',
-    `${sh.id} delivered to ${sh.destination}`,
+    title,
     onTime
       ? `${sh.loaded}/${sh.totalPallets} pallets on time${short ? ', short of the order' : ''}. +$${sh.revenueEarned.toLocaleString('en-US')}${claimsNote(sh)}`
       : `${lateBy} min late${lateReason(sh)}. Penalty $${sh.penaltyCharged.toLocaleString('en-US')}.`,
-    { kind: 'shipment', id: sh.id },
+    ref,
     true,
     onTime ? undefined : lateLink(sh),
   );
@@ -283,7 +298,10 @@ function deliverCollection(ctx: SimContext, sh: Shipment): void {
   sh.penaltyCharged = damageClaims(ctx, sh);
   penalize(ctx, sh.penaltyCharged, `Damage claim ${sh.id}`);
   const names = sh.lines.map((l) => product(l.sku).name).join(' and ');
-  notify(ctx, 'info', `${sh.id} collected`, `${sh.customer} took ${plural(sh.loaded, 'pallet')} of ${names}. Handling fee +$${sh.revenueEarned.toLocaleString('en-US')}${claimsNote(sh)}`, { kind: 'shipment', id: sh.id }, false);
+  const body = `${sh.customer} took ${plural(sh.loaded, 'pallet')} of ${names}. Handling fee +$${sh.revenueEarned.toLocaleString('en-US')}${claimsNote(sh)}`;
+  // routine unless damaged pallets brought claims
+  if (sh.penaltyCharged > 0) notify(ctx, 'info', `${sh.id} collected`, body, { kind: 'shipment', id: sh.id }, false);
+  else record(ctx, 'info', `${sh.id} collected`, body, { kind: 'shipment', id: sh.id });
 }
 
 /** What a delivery's notice adds for the damaged pallets it took: the claims they brought. */
@@ -293,7 +311,7 @@ function claimsNote(sh: Shipment): string {
 
 /** Damaged pallets shipped "as is" come back as claims, and cost reputation: what the claims come to. */
 function damageClaims(ctx: SimContext, sh: Shipment): number {
-  if (sh.damagedShipped > 0) adjustReputation(ctx.s, -2 * sh.damagedShipped);
+  if (sh.damagedShipped > 0) adjustReputation(ctx.s, -2 * sh.damagedShipped, 'damaged');
   return sh.damagedShipped * 220;
 }
 

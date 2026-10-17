@@ -22,10 +22,11 @@ import { NOT_SET } from '../../utils/format';
 import type { Network } from '../simulation/Network';
 import { ensureTractor } from '../systems/yardSystem';
 import { cancelTask } from '../systems/taskSystem';
-import { crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
+import { assignBays, crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
 import { adoptShipments, emptyContracts, judgedFrom, signStarters } from '../systems/contractSystem';
 import { SLA } from '../config/contracts';
-import { IN_DESKTOP_APP } from '../desktop';
+import { IN_DESKTOP_APP, flushSaves } from '../desktop';
+import { isWarehouseSize } from '../config/warehouse';
 
 export interface UiSettings {
   labels: 'smart' | 'all' | 'off';
@@ -318,10 +319,11 @@ export function saveGame(state: GameState, settings: UiSettings, others: GameSta
   if (slotTakenElsewhere(slot)) return false;
   try {
     ls.setItem(slotKey(slot), JSON.stringify(makeSaveFile(state, settings, others)));
-    return true;
   } catch {
     return false;
   }
+  flushSaves();
+  return true;
 }
 
 /** Save every open site of a network. */
@@ -400,6 +402,9 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
   // v6 → v7: staff traits and experience (`trait`, `xp` on each member of staff). Nothing to
   // convert: normalise() gives everyone the trait their staff number brings and no experience yet.
   6: (raw) => ({ ...raw, version: 7 }),
+  // v7 → v8: the site office (`staffing.office`, `office`). Nothing to convert: normalise() fills
+  // them in from a fresh state, with nobody in the office until it is rented.
+  7: (raw) => ({ ...raw, version: 8 }),
 };
 
 function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
@@ -525,12 +530,25 @@ function normalise(state: GameState): GameState {
   out.counters = over(fresh.counters, state.counters);
   out.settings = over(fresh.settings, state.settings);
   out.tutorial = over(fresh.tutorial, state.tutorial);
+  // the building's size: kept when it reads right; without one the site is from before sizes and keeps its fixtures
+  const b: unknown = state.building;
+  if (isRecord(b) && isWarehouseSize(b.size)) {
+    out.building = { size: b.size, expansions: typeof b.expansions === 'number' && Number.isFinite(b.expansions) ? Math.max(0, Math.round(b.expansions)) : 0 };
+  } else delete out.building;
   out.gate = over(fresh.gate, state.gate);
   out.slotting = over(fresh.slotting, state.slotting);
   out.yard = over(fresh.yard, state.yard);
   out.staffing = over(fresh.staffing, state.staffing);
   out.staffing.roster = over(fresh.staffing.roster, out.staffing.roster);
   out.staffing.roster.counts = over(fresh.staffing.roster.counts, out.staffing.roster.counts);
+  // a role added since the save (a shift's record lacks it): nobody in it, not NaN
+  for (const shift of Object.keys(fresh.staffing.roster.counts) as (keyof typeof fresh.staffing.roster.counts)[]) {
+    out.staffing.roster.counts[shift] = over(fresh.staffing.roster.counts[shift], out.staffing.roster.counts[shift]);
+  }
+  out.staffing.office = over(fresh.staffing.office, out.staffing.office);
+  // the site office's figures for the day and the car park's (a save from before them has none)
+  out.office = over(fresh.office, state.office);
+  out.carPark = over(fresh.carPark, state.carPark);
   // from before booked wages were kept apart: today's wages less those not booked yet, within the day's other costs
   if (!isRecord(state.economy) || typeof state.economy.wagesPaidToday !== 'number') {
     const e = out.economy;
@@ -583,6 +601,7 @@ function normalise(state: GameState): GameState {
     crewAtPosts(out, L);
   }
   ensureSkills(out); // a save from before traits and experience
+  assignBays(out); // a save from before the car park: the people on site have their cars in it
   return out;
 }
 
@@ -730,6 +749,7 @@ export function deleteSave(slot = activeSlot): void {
   }
   // a tab still playing this career must not write it back
   claimSlot(slot, 'deleted');
+  flushSaves();
 }
 
 /** The save in a slot exactly as stored, to write to a file; null when the slot is empty. */
@@ -780,6 +800,7 @@ export function importSave(text: string, slot: number): SaveCheck {
   }
   // a tab still playing the career it replaced must not write it back over the import
   claimSlot(slot, 'replaced');
+  flushSaves();
   return check;
 }
 

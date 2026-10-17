@@ -2,15 +2,15 @@
  * View models for HUD panels: plain data derived from GameState. Components
  * call these through `useSim(...)` so they only re-render when a value changes.
  */
-import type { EntityRef, GameState, Shipment, Truck, UpgradeId, StaffMember } from '../../types/game';
+import type { EntityRef, GameState, ReputationCause, Shipment, Truck, UpgradeId, StaffMember } from '../../types/game';
 import { PRODUCTS, product } from '../../data/products';
 import { carrier } from '../../data/carriers';
 import { getLayout } from '../layout/siteLayout';
-import { computeInventory, dockRepairing, inboundFor, inventoryAccuracy, isOnSite, leaveBy, stockOnHand, storageCounts } from '../simulation/helpers';
+import { computeInventory, dockRepairing, inboundFor, inventoryAccuracy, isOnSite, leaveBy, sortLaneCounts, stockOnHand, storageCounts } from '../simulation/helpers';
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
-import { checkerAt, clerksAtGate, dockNeedsChecker, uncrewedForklifts } from '../systems/staffSystem';
+import { checkerAt, clerksAtGate, dockNeedsChecker, parkedOnRoad, sortersOnDuty, uncrewedForklifts } from '../systems/staffSystem';
 import { truckProgress } from '../systems/truckSystem';
-import { TUTORIAL_OUTBOUND_TRUCK } from '../systems/progressionSystem';
+import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_STEP } from '../config/tutorial';
 import { clockString, gameMinutes, fmtDuration, fmtMoney, isSet } from '../../utils/format';
 import { canBuyUpgrade, siteDef } from '../config/sites';
 import { DOCK_REPAIR } from '../config/balance';
@@ -556,6 +556,79 @@ export function perfView(s: GameState): PerfView {
   };
 }
 
+export interface TripSummary {
+  shipmentId: string;
+  inbound: boolean;
+  /** Where the load came from and went to. */
+  from: string;
+  to: string;
+  /** Pallets that came off (inbound) or went on (outbound), of the load. */
+  moved: number;
+  total: number;
+  /** How it ended, in a few words, and its tone. */
+  outcome: string;
+  tone: Tone;
+  /** Paid and charged for it (0 until an order is delivered). */
+  earned: number;
+  charged: number;
+  /** Time it lost and why ('' when none). */
+  lost: string;
+}
+
+/**
+ * What became of a truck that has left the site, from its shipment (the yard keeps the last ones done for a while):
+ * where the load came from and went, what it carried, whether it made its deadline and what it earned. Null once the
+ * shipment has gone too.
+ */
+export function tripSummary(s: GameState, truckId: string): TripSummary | null {
+  const sh = Object.values(s.shipments).find((x) => x.truckId === truckId);
+  if (!sh) return null;
+  const inbound = sh.type === 'inbound';
+  const moved = inbound ? sh.picked : sh.loaded;
+  const part = moved < sh.totalPallets;
+  let outcome: string;
+  let tone: Tone;
+  if (sh.status === 'cancelled') [outcome, tone] = [inbound ? 'Turned away at the gate' : 'Order called off', 'bad'];
+  else if (sh.status !== 'delivered') [outcome, tone] = [`On its way · due at ${sh.destination} ${clockString(sh.deadline)}`, 'info'];
+  else if (sh.collection) [outcome, tone] = ['Collected by the client', 'neutral'];
+  else if (sh.late) [outcome, tone] = [`Delivered ${Math.round(gameMinutes((sh.steps.delivered ?? sh.deadline) - sh.deadline))} min late`, 'bad'];
+  else if (part) [outcome, tone] = [inbound ? 'Part unloaded, the rest sent back' : 'Delivered on time, short of the order', 'warn'];
+  else [outcome, tone] = ['Delivered on time', 'good'];
+  return {
+    shipmentId: sh.id,
+    inbound,
+    from: inbound ? sh.origin : s.siteName,
+    to: inbound ? s.siteName : sh.destination,
+    moved,
+    total: sh.totalPallets,
+    outcome,
+    tone,
+    earned: sh.revenueEarned,
+    charged: sh.penaltyCharged,
+    lost: shipmentDelayText(sh),
+  };
+}
+
+/** What each cause of a reputation change is called on the Performance tab. */
+export const REPUTATION_CAUSE_LABEL: Record<ReputationCause, string> = {
+  onTime: 'Shipments on time',
+  late: 'Late shipments',
+  short: 'Loads short of the order',
+  road: 'Trucks queued on the road',
+  damaged: 'Damaged goods shipped',
+  declined: 'Rush orders declined',
+  clients: 'Clients lost',
+  refused: 'Trucks turned away',
+};
+
+/** What moved reputation today at this site, biggest first (changes under 0.1 left out), rounded to tenths. */
+export function reputationToday(s: GameState): { cause: ReputationCause; label: string; change: number }[] {
+  return (Object.entries(s.metrics.repToday ?? {}) as [ReputationCause, number][])
+    .map(([cause, n]) => ({ cause, label: REPUTATION_CAUSE_LABEL[cause], change: Math.round(n * 10) / 10 }))
+    .filter((r) => Math.abs(r.change) >= 0.1)
+    .sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+}
+
 /**
  * Shipments worth showing in pickers: active first, then the six most recently
  * finished. `keep` (the tracked shipment) stays listed once it is older than
@@ -631,7 +704,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   const out: Bottleneck[] = [];
   const L = getLayout(s);
   // an upgrade is only worth pointing at where the site can still buy it
-  const buyable = (id: UpgradeId): UpgradeId | undefined => (canBuyUpgrade(s.siteId, s.upgrades, id) ? id : undefined);
+  const buyable = (id: UpgradeId): UpgradeId | undefined => (canBuyUpgrade(s, id) ? id : undefined);
   // docks offline
   for (const d of Object.values(s.docks)) {
     if (d.status !== 'offline') continue;
@@ -658,7 +731,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
     });
   }
   // trucks waiting for a dock; the guided shift's trucks wait their turn until the tutorial reaches the outbound step
-  const holdTutorialTrucks = s.tutorial.active && s.tutorial.step < 4;
+  const holdTutorialTrucks = s.tutorial.active && s.tutorial.step < TUTORIAL_STEP.load;
   const waiting = Object.values(s.trucks).filter(
     (t) =>
       isOnSite(t) &&
@@ -741,6 +814,32 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   }
   if (s.staff && clerksAtGate(s) === 0 && !coming((m) => m.role === 'clerk')) {
     out.push({ id: 'kiosk', tone: 'info', title: 'Gate on self-service', detail: 'With no gate clerk, check-in takes 2.5 times as long.', entity: { kind: 'gate', id: 'gate' }, staff: true });
+  }
+  if (s.staff) {
+    const onRoad = parkedOnRoad(s);
+    if (onRoad > 0) {
+      out.push({
+        id: 'carpark',
+        tone: 'warn',
+        title: `Car park full: ${onRoad} parked on the road`,
+        detail: 'They walk in through the gate and reach their posts later. More bays: Upgrades → Site → Staff car park.',
+        entity: null,
+        upgrade: buyable('carPark'),
+      });
+    }
+  }
+  if (s.staff && L.sortingArea && sortersOnDuty(s) === 0 && !coming((m) => m.role === 'sorter')) {
+    const lanes = sortLaneCounts(s, L);
+    if (lanes.unsorted > 0) {
+      out.push({
+        id: 'sorters',
+        tone: 'warn',
+        title: 'Nobody at the sort benches',
+        detail: `${lanes.unsorted} pallet${lanes.unsorted === 1 ? '' : 's'} in the sort lanes go into the racks unscanned. Add a sorter for this shift.`,
+        entity: { kind: 'slot', id: L.sortSlotIds[0]! },
+        staff: true,
+      });
+    }
   }
   const fu = forkliftUtilization(s);
   const pendingTasks = Object.values(s.tasks).filter((k) => k.status === 'pending').length;

@@ -63,7 +63,7 @@ export function delayView(s: GameState): DelayView {
         cause: top.cause,
         title: `${DELAY[top.cause].label}: ${lostText(top.minutes)} lost today`,
         detail: DELAY[top.cause].advice,
-        upgrade: upgrade && canBuyUpgrade(s.siteId, s.upgrades, upgrade) ? upgrade : undefined,
+        upgrade: upgrade && canBuyUpgrade(s, upgrade) ? upgrade : undefined,
         staff: DELAY[top.cause].staff,
       }
     : null;

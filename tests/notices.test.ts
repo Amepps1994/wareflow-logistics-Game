@@ -11,10 +11,11 @@ import { fillRacks, harness, quiet } from './harness';
 import { deliverInbound, deliverOutbound, lateLink } from '../src/game/systems/shipmentSystem';
 import { nextShiftWages } from '../src/game/systems/economySystem';
 import { bottlenecks } from '../src/game/ui-model/views';
-import { TUTORIAL_OUTBOUND_TRUCK } from '../src/game/systems/progressionSystem';
+import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_STEP } from '../src/game/systems/progressionSystem';
 import { CREDIT_LIMIT, DAY_SIM_SECONDS, SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
 import { Network } from '../src/game/simulation/Network';
 import { DELAY_NOTICE_MIN } from '../src/game/config/delays';
+import { NOTIFICATION_CAP, notify, record } from '../src/game/simulation/helpers';
 import type { SimEffect } from '../src/types/game';
 
 const CASH_TITLE = 'Cash is running low';
@@ -110,6 +111,78 @@ test('a delivery on time, or a collection, names the claims for damaged pallets 
   deliverOutbound(h.ctx(), collection);
   const n = h.s.notifications.find((x) => x.title === `${collection.id} collected`)!;
   assert.match(n.body, /\. Handling fee \+\$[\d,]+, damage claims −\$220 \(1 damaged pallet\)$/);
+});
+
+test('a delivery on time and in full is routine: in the bell already read, with no toast or chime, while its +$ still floats up', () => {
+  const h = harness();
+  quiet(h.s);
+  const t = h.s.trucks['TRK-2481']!;
+  const inbound = h.s.shipments[t.shipmentId]!;
+  inbound.picked = inbound.totalPallets;
+  inbound.deadline = h.s.time + 1000;
+  const fx = h.sim.effects.length;
+  deliverInbound(h.ctx(), inbound, t);
+  const order = h.s.shipments['SHP-78431']!;
+  order.deadline = h.s.time + 1000;
+  order.loaded = order.totalPallets;
+  deliverOutbound(h.ctx(), order);
+  for (const id of [inbound.id, order.id]) {
+    const n = h.s.notifications.find((x) => x.title.startsWith(`${id} delivered`));
+    assert.ok(n, `${id} is in the bell`);
+    assert.equal(n.read, true, 'filed as read, so the bell does not count it');
+    assert.equal(n.severity, 'success');
+    assert.deepEqual(n.entity, { kind: 'shipment', id }, 'it still leads to the shipment');
+  }
+  const after = h.sim.effects.slice(fx);
+  assert.ok(!after.some((e) => e.type === 'toast'), 'no toast');
+  assert.ok(!after.some((e) => e.type === 'sound' && e.id === 'chime'), 'no chime');
+  assert.ok(after.some((e) => e.type === 'float' && e.tone === 'good'), 'the +$ floats up in the world');
+  assert.ok(after.some((e) => e.type === 'sound' && e.id === 'cash'), 'and the till rings');
+});
+
+test('a short, late or damaged delivery is still news: unread, with a toast', () => {
+  const h = harness();
+  quiet(h.s);
+  const short = h.s.shipments['SHP-78431']!;
+  short.deadline = h.s.time + 1000;
+  short.loaded = short.totalPallets - 1;
+  deliverOutbound(h.ctx(), short);
+  const claims = h.s.shipments['SHP-78437']!;
+  claims.deadline = h.s.time + 1000;
+  claims.loaded = claims.totalPallets;
+  claims.damagedShipped = 1;
+  deliverOutbound(h.ctx(), claims);
+  for (const id of [short.id, claims.id]) {
+    const n = h.s.notifications.find((x) => x.title.startsWith(`${id} delivered`))!;
+    assert.equal(n.read, false, `${id} counts in the bell`);
+    assert.ok(h.sim.effects.some((e) => e.type === 'toast' && e.title.startsWith(`${id} delivered`)), `${id} toasts`);
+  }
+});
+
+test('a full bell lets the oldest read notices go first, so routine records never push out unread news', () => {
+  const h = harness();
+  quiet(h.s);
+  h.s.notifications = [];
+  const ctx = h.ctx();
+  notify(ctx, 'warning', 'Low stock: Packing Tape');
+  for (let i = 0; i < NOTIFICATION_CAP + 20; i++) record(ctx, 'success', `Routine ${i}`);
+  notify(ctx, 'critical', 'Storage full');
+  assert.equal(h.s.notifications.length, NOTIFICATION_CAP);
+  assert.deepEqual(
+    h.s.notifications.filter((n) => !n.read).map((n) => n.title),
+    ['Storage full', 'Low stock: Packing Tape'],
+    'both unread notices are kept, newest first',
+  );
+  assert.equal(h.s.notifications.at(-2)!.title, 'Routine 22', 'the oldest routine records went');
+  // a bell full of unread news drops the oldest of those only when nothing read is left to drop
+  h.s.notifications = [];
+  for (let i = 0; i < NOTIFICATION_CAP; i++) notify(ctx, 'warning', `News ${i}`);
+  record(ctx, 'success', 'Routine');
+  assert.equal(h.s.notifications.length, NOTIFICATION_CAP);
+  assert.ok(!h.s.notifications.some((n) => n.title === 'Routine'), 'the routine record gives way');
+  notify(ctx, 'warning', 'News later');
+  assert.equal(h.s.notifications[0]!.title, 'News later');
+  assert.ok(!h.s.notifications.some((n) => n.title === 'News 0'), 'the oldest news goes once the bell holds nothing else');
 });
 
 test('the storage alert links to Upgrades', () => {
@@ -319,13 +392,13 @@ test('the yard item leaves the guided shift’s outbound truck alone until the t
   assert.equal(out.assignedDock, null);
   const yard = () => bottlenecks(h.s).find((b) => b.id === 'yard');
   assert.equal(h.s.tutorial.active, true);
-  assert.equal(yard(), undefined, 'before step 4 the tutorial has other instructions');
+  assert.equal(yard(), undefined, 'before the loading step the tutorial has other instructions');
   out.tutorial = true;
-  h.s.tutorial.step = 3;
+  h.s.tutorial.step = TUTORIAL_STEP.stock;
   assert.equal(yard(), undefined, 'the flag holds it back too');
-  h.s.tutorial.step = 4;
+  h.s.tutorial.step = TUTORIAL_STEP.load;
   const y = yard();
-  assert.ok(y, 'at step 4 the yard item points at it');
+  assert.ok(y, 'at the loading step the yard item points at it');
   assert.equal(y.title, `${TUTORIAL_OUTBOUND_TRUCK} is waiting for a dock`);
   assert.deepEqual(y.entity, { kind: 'truck', id: TUTORIAL_OUTBOUND_TRUCK });
 

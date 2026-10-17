@@ -5,6 +5,7 @@
 import type { GameState } from '../../types/game';
 import type { Network } from '../simulation/Network';
 import { SITES, type SiteId } from '../config/sites';
+import { siteSize, type WarehouseSize } from '../config/warehouse';
 import { getLayout } from '../layout/siteLayout';
 import { isOnSite, storageCounts } from '../simulation/helpers';
 
@@ -27,6 +28,10 @@ export interface SiteRow {
   revenueToday: number;
   openCost: number;
   unlockLevel: number;
+  /** Company reputation it needs to open. */
+  minReputation: number;
+  /** Its building's size: open sites as they stand, the others as they would open. */
+  size: WarehouseSize;
   /** Why it cannot be opened right now (null when it can, or is open). */
   blocker: string | null;
   pitch: string;
@@ -66,7 +71,8 @@ export function siteRows(n: Network): SiteRow[] {
   return SITES.map((def) => {
     const sim = n.sites.get(def.id);
     const live = sim ? siteLive(sim.state) : null;
-    const status: SiteRowStatus = sim ? (def.id === n.activeId ? 'active' : 'open') : n.progress.level >= def.unlockLevel ? 'available' : 'locked';
+    const reputation = n.active.state.reputation;
+    const status: SiteRowStatus = sim ? (def.id === n.activeId ? 'active' : 'open') : n.progress.level >= def.unlockLevel && reputation >= def.minReputation ? 'available' : 'locked';
     return {
       id: def.id,
       code: def.code,
@@ -75,13 +81,15 @@ export function siteRows(n: Network): SiteRow[] {
       status,
       full: live?.full ?? 0,
       docked: live?.docked ?? 0,
-      docks: live?.docks ?? def.fixtures.docks,
+      docks: live?.docks ?? def.start.docks,
       forklifts: live?.forklifts ?? def.forklifts,
       waiting: live?.waiting ?? 0,
       alerts: live?.alerts ?? 0,
       revenueToday: live?.revenueToday ?? 0,
       openCost: def.openCost,
       unlockLevel: def.unlockLevel,
+      minReputation: def.minReputation,
+      size: sim ? siteSize(sim.state) : def.size,
       blocker: sim ? null : n.openBlocker(def.id),
       pitch: def.pitch,
     };

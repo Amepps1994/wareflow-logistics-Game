@@ -16,7 +16,7 @@ import { FLOOR_Y, HEADINGS, INTERIOR, dockX, getLayout, type NavNode, type SiteL
 import { bodiesOverlap, inAnyBox } from './junctions';
 import { findPath, isLockedZone, lanePoints, mainEntry, mouths, nearestNode, pathLength } from '../pathfinding/navGraph';
 import type { SimContext } from '../simulation/context';
-import { findStageSlot, isDockedStatus, leaveBy, slotFree } from '../simulation/helpers';
+import { findSortSlot, findStageSlot, isDockedStatus, leaveBy, slotFree } from '../simulation/helpers';
 import { chooseStorageSlot, noteTripStart } from './slottingSystem';
 import { canWork } from './staffSystem';
 import { gameMinutes, isSet } from '../../utils/format';
@@ -156,7 +156,15 @@ function resolveDestination(ctx: SimContext, task: Task): boolean {
   switch (task.type) {
     case 'unload': {
       const dx = task.dockId ? dockX(task.dockId) : 0;
-      const slot = chooseStorageSlot(ctx, pallet.sku, dx, INTERIOR.crossZ);
+      // with a sorting area a delivery goes into a sort lane first, to be scanned (a full area falls back to the racks)
+      if (L.sortingArea && !pallet.sorted) {
+        const lane = findSortSlot(ctx, dx);
+        if (lane) {
+          reserve(lane);
+          return true;
+        }
+      }
+      const slot = chooseStorageSlot(ctx, pallet.sku, dx, INTERIOR.crossZ, pallet.sorted);
       if (slot) {
         reserve(slot);
         return true;
@@ -171,7 +179,7 @@ function resolveDestination(ctx: SimContext, task: Task): boolean {
     }
     case 'putaway': {
       const def = pallet.loc.kind === 'slot' ? L.slots[pallet.loc.slotId] : undefined;
-      const slot = chooseStorageSlot(ctx, pallet.sku, def?.x ?? 0, INTERIOR.crossZ);
+      const slot = chooseStorageSlot(ctx, pallet.sku, def?.x ?? 0, INTERIOR.crossZ, pallet.sorted);
       if (!slot) {
         task.blockedReason = 'Storage full';
         return false;

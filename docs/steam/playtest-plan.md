@@ -1,0 +1,85 @@
+# Playtest plan
+
+A plan for 10–20 independent players. None has taken place yet; nothing below is a result. Pacing figures
+come from the headless simulations, which play far more consistently than people, so they bound the
+experience rather than measure it.
+
+## What the simulations say about the first hours (PASSED AUTOMATED TEST, not player data)
+
+The site clock runs 10 game minutes per real minute at 1× (`src/game/config/balance.ts`), so one game hour
+is 6 real minutes at 1×, 45 s at 8×.
+
+| Check | Command | Result (2026-10-15) |
+| --- | --- | --- |
+| Guided first shift, start to step 4 | `npm.cmd run sim:test` | 19/19 checks: truck arrives, docks, unloads pallet by pallet, stock rises per pallet, revenue lands, dock frees |
+| Career, simple player accepting offers up to 85 % rush-hour load | `npm.cmd run sim:career -- 72 20481 0.85 8` | level 2 at 7.9 game h (≈ 47 min at 1×), level 3 at 21.4 h (≈ 2 h 8 min), level 4 at 51.2 h (≈ 5 h 7 min); 6 clients, on-time 94.6 %, reputation 98.5; cash $8,294 at the end because it kept buying forklifts and docks |
+| Long autopilot run with two upgrades | `npm.cmd run sim:soak -- 240 buyForklift,extraDock` | 40 game hours, nothing stuck, on-time 98.2 %, cash $136,310 |
+| Forklift traffic, 7 scenarios (4 sites, fleets of 2 to 10) × 6 seeds × 10 game h | `npm.cmd run sim:traffic -- all 6 60` | invariants 0 everywhere; worst stall 68–104 s; "ghosting" (a forklift passing through another to break a jam) 4 to 3,486 times depending on fleet size (southfield 4; regional with 10 forklifts 3,486) |
+
+Readings for the playtest (to confirm or refute with people, not conclusions):
+
+- The first new client is offered within the first in-game hours and the first goal asks for it, with the
+  workload bar explained in context (Contracts tab). Level 2 (which unlocks Riverside) arrives in under an
+  hour at 1×.
+- A second site costs $30,000 at level 2. The simple career player never saved that much in 72 game hours
+  because it spent on forklifts; real players may save first. Whether players find the route to a second
+  site is a key question.
+- Large fleets jam and resolve by ghosting: visible but not progression-blocking (no stalls over two
+  minutes, no broken invariants). Players with 8+ forklifts on one site are the ones to watch.
+- After level 4 and all sites, the open-ended loop is optimising throughput, on-time share and profit; the
+  owner's "2–5 hours before repetition" estimate is untested.
+
+## Who and how
+
+- 10–20 people who haven't seen WareFlow, a mix of management/tycoon players and people who rarely play
+  them; Windows 10 and 11, at least two on integrated graphics and two on 1366×768 or 1280×720 screens.
+- Through a Steam Playtest (below) once the app exists, or Steam keys to the private `internal` branch.
+- Remote, unmoderated, with an optional 30-minute moderated session (screen share, think aloud) for 3–5 of
+  them. The moderator watches and doesn't help unless someone is stuck for 3 minutes.
+- No telemetry: the game has none and this plan adds none. Feedback is the survey, an optional exported
+  save, and what testers choose to tell. Anything else needs the owner's approval and players' consent first.
+
+## Tasks to observe (don't hint)
+
+1. Install from Steam, start the game, make or skip a profile, start a new game.
+2. Finish the guided first shift without help.
+3. Sign a contract and explain, in their own words, what the workload bar means.
+4. Buy an upgrade and say what changed.
+5. Find out why a shipment is late and do something about it.
+6. Save, quit, start again, continue.
+7. Say how they'd get to a second site (or do it).
+8. Leave impressions at about 30, 90 and 180 minutes (survey checkpoints).
+
+For each task note: done / done with help / gave up, time taken, where they hesitated, what they said.
+
+## Steam Playtest setup
+
+From Valve's Playtest documentation (read 2026-10-15):
+
+- A Playtest is a free, separate app attached to the main game, created from the game's **Associated
+  Packages & DLC** page. It has no store page of its own: signups appear on the main game's page, so
+  wishlists and follows go to the main game. It needs its own depot and a live build, plus library capsules
+  and community icons, and goes through a simplified store and build review. Its customer-facing name can't
+  be changed after release.
+- Signups: **Limited** (default; players request access and you grant batches, optionally by country) or
+  **Open** (everyone who asks gets in). Turn the signup section on or off under the main game's store page
+  settings (Special Settings); grant access under the Playtest's settings. Players who only had the
+  Playtest can't review the main game, and Playtest activity stays out of its reviews and refunds.
+- Ending: hide signups first, then set the Playtest to not playable. It can be brought back later.
+- Charging for a Playtest isn't allowed; paid access while still in development is **Early Access**, a
+  different product decision (not assumed here).
+
+Steps once the main app exists (HUMAN ACTION REQUIRED): create the Playtest app → add its depot (the same
+Steam folder; upload with `npm.cmd run steam:scripts -- --app <Playtest App ID> --depot <its depot> --upload`)
+→ library capsule and icons → submit its review → set Limited signups → show the signup section → grant 10–20
+players → collect feedback ([playtest-survey.md](playtest-survey.md)) → triage
+([feedback-triage.md](feedback-triage.md)).
+
+## Release gates to review after the playtest
+
+- No unresolved save-loss or progression-blocking bug.
+- Launch and quit succeed on every PC in the supported list.
+- Most testers finish or knowingly skip the tutorial without help and can describe the core loop.
+- No confusion about objectives or the UI that most testers share.
+- Performance stable at the stated minimum specification.
+- Content additions justified by what testers did and said.

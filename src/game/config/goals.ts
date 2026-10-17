@@ -10,10 +10,11 @@
  */
 import type { GameState, Progress } from '../../types/game';
 import { LEVELS } from './levels';
-import { SITES, upgradeLimit } from './sites';
+import { SITES, siteDef, upgradeLimit } from './sites';
+import { growBlocker, nextSize, sizeDef } from './warehouse';
 import { UPGRADES, upgradeCost } from './upgrades';
 import { skillLevel } from './staff';
-import { cashBlocker, levelBlocker } from '../ui-model/blockers';
+import { cashBlocker, levelBlocker, reputationBlocker } from '../ui-model/blockers';
 import { dayOf, simSecondsFromGameMinutes } from '../../utils/format';
 
 /** What the goals are measured against: the whole company, every open site. */
@@ -53,7 +54,13 @@ export interface GoalFacts {
   /** Price of the cheapest upgrade any site can still buy at this network level (null when there is none). */
   cheapestUpgrade: number | null;
   /** The first site not yet open and what it takes to open it (null once all four are). */
-  nextSite: { name: string; unlockLevel: number; openCost: number } | null;
+  nextSite: { name: string; unlockLevel: number; minReputation: number; openCost: number } | null;
+  /** Times the player has grown a building, all sites together. */
+  expansions: number;
+  /** Some site was grown into a distribution centre. */
+  grownToDc: boolean;
+  /** Why the first site that can still grow cannot now (level, reputation or cash), or null. */
+  growthBlocker: string | null;
 }
 
 export type GoalFormat = 'count' | 'money' | 'percent' | 'flag';
@@ -109,9 +116,14 @@ const levelGoal = (level: number) => (f: GoalFacts): GoalMeasure => {
   const target = LEVELS[level - 1]!.xp;
   return { value: Math.min(f.xp, target), target, done: f.level >= level };
 };
-/** Opening the next site needs its network level first, then its opening cost. */
+/** Opening the next site needs its network level and reputation first, then its opening cost. */
 const nextSiteBlocker = (f: GoalFacts): string | null =>
-  f.nextSite ? (levelBlocker(f.level, f.nextSite.unlockLevel) ?? cashBlocker(f.cash, f.nextSite.openCost, f.nextSite.name)) : null;
+  f.nextSite
+    ? (levelBlocker(f.level, f.nextSite.unlockLevel) ?? reputationBlocker(f.reputation, f.nextSite.minReputation) ?? cashBlocker(f.cash, f.nextSite.openCost, f.nextSite.name))
+    : null;
+
+/** Goals about growing a building: a career from before warehouse sizes counts them as met (its buildings are already full size). */
+export const GROWTH_GOALS = ['grow-warehouse', 'grow-dc'];
 /** Goals the opening clients would meet on their own count once the player has signed a client. */
 const signedBlocker = (f: GoalFacts): string | null => (f.signed > 0 ? null : 'Counts once you sign a client (Contracts tab).');
 /** The same for a goal whose progress counts from the start (XP, reputation): only its reward waits. */
@@ -177,6 +189,16 @@ export const GOALS: GoalDef[] = [
     waitsFor: signedPayout,
   },
   {
+    id: 'grow-warehouse',
+    chapter: 1,
+    title: 'Grow into a warehouse',
+    detail: 'Upgrades tab → Warehouse size: at level 2 with 65 reputation, the unit gets a third dock, more racks and lorry-height doors.',
+    reward: 2500,
+    format: 'flag',
+    measure: (f) => flag(f.expansions > 0),
+    blocker: (f) => (f.expansions > 0 ? null : f.growthBlocker),
+  },
+  {
     id: 'clients-5',
     chapter: 1,
     title: 'Have 5 clients at once',
@@ -213,6 +235,16 @@ export const GOALS: GoalDef[] = [
     format: 'count',
     measure: (f) => ({ value: Math.min(f.sites, 2), target: 2 }),
     blocker: nextSiteBlocker,
+  },
+  {
+    id: 'grow-dc',
+    chapter: 1,
+    title: 'Grow into a distribution centre',
+    detail: 'At level 3 with 75 reputation, a warehouse grows into a distribution centre: artics, another dock and bigger contracts.',
+    reward: 5000,
+    format: 'flag',
+    measure: (f) => flag(f.grownToDc),
+    blocker: (f) => (f.grownToDc ? null : f.growthBlocker),
   },
   {
     id: 'on-time-day',
@@ -284,6 +316,10 @@ export function goalFacts(states: GameState[], progress: Progress): GoalFacts {
   let experts = 0;
   let byDemand = false;
   let cheapestUpgrade: number | null = null;
+  let expansions = 0;
+  let grownToDc = false;
+  let growthBlocker: string | null = null;
+  let growable = false;
   // the company's days: each site's net result for the same day added together
   const days = new Map<number, number>();
   for (const s of states) {
@@ -297,12 +333,21 @@ export function goalFacts(states: GameState[], progress: Progress): GoalFacts {
     for (const n of Object.values(s.upgrades)) upgrades += n ?? 0;
     for (const u of UPGRADES) {
       const level = s.upgrades[u.id] ?? 0;
-      if (u.requiresLevel > progress.level || level >= upgradeLimit(u, s.siteId)) continue;
+      if (u.requiresLevel > progress.level || level >= upgradeLimit(u, s)) continue;
       const cost = upgradeCost(u, level);
       if (cheapestUpgrade === null || cost < cheapestUpgrade) cheapestUpgrade = cost;
     }
     for (const p of Object.values(s.staff)) if (!p.dismissed && skillLevel(p.xp) === 3) experts++;
     if (s.slotting.strategy === 'demand') byDemand = true;
+    if (s.building) {
+      expansions += s.building.expansions;
+      if (s.building.size === 3 && s.building.expansions > 0) grownToDc = true;
+      const next = nextSize(s);
+      if (next && !growable) {
+        growable = true;
+        growthBlocker = growBlocker(s, progress.level, s.reputation) ?? cashBlocker(s.economy.cash, next.cost, `Growing ${siteDef(s.siteId).short} into a ${sizeDef(next.size).name.toLowerCase()}`);
+      }
+    }
     for (const d of s.economy.days) days.set(d.day, (days.get(d.day) ?? 0) + d.revenue - d.costs - d.penalties);
   }
   const best = (a: number | null, b: number) => (a === null ? b : Math.max(a, b));
@@ -340,7 +385,10 @@ export function goalFacts(states: GameState[], progress: Progress): GoalFacts {
     bestOnTimeDay,
     cash: states[0]?.economy.cash ?? 0,
     cheapestUpgrade,
-    nextSite: next ? { name: next.name, unlockLevel: next.unlockLevel, openCost: next.openCost } : null,
+    nextSite: next ? { name: next.name, unlockLevel: next.unlockLevel, minReputation: next.minReputation, openCost: next.openCost } : null,
+    expansions,
+    grownToDc,
+    growthBlocker,
   };
 }
 

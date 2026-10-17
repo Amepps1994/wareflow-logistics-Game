@@ -32,9 +32,9 @@ function spec(kind: TruckKind, label: string, links: number[], front: number, re
 }
 
 export const TRUCK_SPECS: Record<TruckKind, TruckSpec> = {
-  van: spec('van', 'Delivery truck', [3.1], 1.0, 1.5, 2.25, [3, 5]),
-  box: spec('box', 'Box truck', [4.7], 1.3, 2.2, 2.5, [6, 10]),
-  semi: spec('semi', 'Tractor-trailer', [3.4, 8.6], 1.25, 1.45, 2.55, [12, 18]),
+  van: spec('van', 'Van', [3.1], 1.0, 1.5, 2.25, [3, 5]),
+  box: spec('box', 'Lorry', [4.7], 1.3, 2.2, 2.5, [6, 10]),
+  semi: spec('semi', 'Artic', [3.4, 8.6], 1.25, 1.45, 2.55, [12, 18]),
 };
 
 export function chainLength(kind: TruckKind): number {

@@ -14,6 +14,7 @@ import { sampleAt } from '../../utils/math';
 import { forkliftHeldUp } from '../ui-model/describe';
 import { footprintOf } from './footprints';
 import type { Footprint, MarkerLayer, PinSpec } from './layers/markers';
+import { TUTORIAL_STEP } from '../config/tutorial';
 
 export interface MarkerView {
   selection: EntityRef | null;
@@ -105,7 +106,7 @@ export function alertPins(s: GameState, L: SiteLayout, interior: boolean, alpha:
       (t.status === 'waiting' && s.time - t.statusSince > 8) ||
       (t.status === 'waitingAtGate' && t.checkedIn && s.time - t.statusSince > 20) ||
       (t.status === 'queued' && isSet(t.waitStartAt) && s.time - t.waitStartAt > 90 && !t.motion);
-    const tutorialPin = s.tutorial.active && s.tutorial.step === 1 && t.tutorial;
+    const tutorialPin = s.tutorial.active && s.tutorial.step === TUTORIAL_STEP.arrival && t.tutorial;
     if (waitLong || tutorialPin) {
       const fp = footprintOf(s, L, { kind: 'truck', id: t.id }, alpha);
       if (fp) pins.push({ x: fp.x, y: 4.6, z: fp.z, color: tutorialPin ? 'blue' : 'amber' });
@@ -114,7 +115,7 @@ export function alertPins(s: GameState, L: SiteLayout, interior: boolean, alpha:
   for (const d of Object.values(s.docks)) {
     if (d.status === 'offline') pins.push({ x: dockX(d.id), y: 7.2, z: BUILDING.z1 + 1, color: 'red' });
   }
-  if (s.tutorial.active && s.tutorial.step === 2) {
+  if (s.tutorial.active && s.tutorial.step === TUTORIAL_STEP.dock) {
     const d2 = s.docks.D2;
     if (d2 && !d2.truckId) pins.push({ x: dockX('D2'), y: 0.4, z: BUILDING.z1 + 6, color: 'blue' });
   }

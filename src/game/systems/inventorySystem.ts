@@ -10,10 +10,29 @@ import type { SimContext } from '../simulation/context';
 import { computeInventory, notify, storageCounts } from '../simulation/helpers';
 import { STORAGE } from '../config/balance';
 import { taskPriority } from './taskSystem';
+import { sortersOnDuty } from './staffSystem';
 
 export function inventorySystem(ctx: SimContext): void {
   const { s, L } = ctx;
   if (s.tick % 30 !== 7) return;
+
+  // Pallets in the sort lanes go into the racks once a sorter has scanned them (or straight away, unsorted,
+  // when nobody is at the sort benches this shift: the lanes must not fill up with nobody to clear them).
+  if (L.sortSlotIds.length) {
+    const nobody = sortersOnDuty(s) === 0;
+    for (const sid of L.sortSlotIds) {
+      const pid = s.slots[sid]?.palletId;
+      if (!pid) continue;
+      const p = s.pallets[pid];
+      if (!p || p.taskId || (!p.sorted && !nobody)) continue;
+      const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
+      createTask(s, 'putaway', { kind: 'slot', slotId: sid }, { kind: 'storage' }, {
+        palletId: pid,
+        shipmentId: sh?.type === 'inbound' ? sh.id : null,
+        priority: taskPriority(s, 'putaway', null, null),
+      });
+    }
+  }
 
   // Pallets parked in a staging lane with no outbound order go (back) into the racks.
   for (const d of L.docks) {

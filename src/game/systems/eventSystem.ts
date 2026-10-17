@@ -14,6 +14,7 @@ import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
 import { fmtDuration, gameMinutes, simSecondsFromGameMinutes, clockString } from '../../utils/format';
 import { bookingForSku, scheduleOutbound } from './scheduleSystem';
 import { dropLocks, holdingPosition, leaveCharger } from './taskSystem';
+import { officeEffects } from './officeEffects';
 
 const opt = (id: string, label: string, tone: EventOption['tone'], hint: string, cost?: number): EventOption => ({ id, label, tone, hint, ...(cost ? { cost } : {}) });
 
@@ -84,9 +85,11 @@ const WEIGHTS: Record<EventKind, number> = {
 function createRandomEvent(ctx: SimContext): GameEvent | null {
   const { s } = ctx;
   const kinds = (Object.keys(WEIGHTS) as EventKind[]).filter((k) => !s.scheduler.lastEventKinds.slice(-2).includes(k));
+  // IT keeps the warehouse system honest, so stock goes missing (or uncounted) less often
+  const mismatch = officeEffects(s).mismatch;
   for (let attempt = 0; attempt < 4; attempt++) {
     // grouped storage keeps each product together, so stock goes missing (or uncounted) less often
-    const kind = weightedPick(s, kinds, (k) => WEIGHTS[k] * (k === 'inventoryMismatch' && s.slotting?.strategy === 'grouped' ? 0.4 : 1));
+    const kind = weightedPick(s, kinds, (k) => WEIGHTS[k] * (k === 'inventoryMismatch' ? mismatch * (s.slotting?.strategy === 'grouped' ? 0.4 : 1) : 1));
     const ev = buildEvent(ctx, kind);
     if (ev) {
       s.events.push(ev);
@@ -250,7 +253,8 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
     case 'inventoryMismatch': {
       const stored = Object.values(s.pallets).filter((p) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack' && !p.taskId && p.units > 10);
       if (!stored.length) return null;
-      const p = pick(s, stored);
+      // a pallet the sorting area scanned and labelled is less likely to be the one that goes astray
+      const p = weightedPick(s, stored, (x) => (x.sorted ? 0.35 : 1));
       const units = Math.min(p.units - 1, randInt(s, 5, 12));
       p.units -= units; // physical shrinkage; system records still show them
       const pr = product(p.sku);
@@ -340,7 +344,7 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
       if (optionId === 'accept' && d.sku) {
         const id = scheduleOutbound(ctx, { priority: 'rush', sku: d.sku, pallets: d.units ?? 2, etaMinutes: 8, allowanceMinutes: d.minutes ?? RUSH_MINUTES });
         notify(ctx, 'info', 'Rush order accepted', id ? `${id} released for picking. Prioritise its truck when it arrives.` : '', id ? { kind: 'shipment', id } : null);
-      } else adjustReputation(s, REPUTATION.declinedRush);
+      } else adjustReputation(s, REPUTATION.declinedRush, 'declined');
       break;
     case 'forkliftBreakdown': {
       const f = d.forkliftId ? s.forklifts[d.forkliftId] : undefined;

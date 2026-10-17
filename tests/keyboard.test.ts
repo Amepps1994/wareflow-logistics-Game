@@ -419,3 +419,28 @@ test('the key labels come from the browser when it can tell the layout, and stay
     delete nav.keyboard;
   }
 });
+
+test('Esc closes the open page once nothing else is left to close, and V closes it or brings it back', () => {
+  const stop = start();
+  const u = () => useUiStore.getState();
+  try {
+    u().resetPages();
+    u().openTab('contracts');
+    u().select({ kind: 'forklift', id: 'FL-01' });
+    tap('Escape', 'Escape');
+    assert.equal(u().selection, null, 'Esc deselects first');
+    assert.equal(u().pageOpen, true);
+    tap('Escape', 'Escape');
+    assert.equal(u().pageOpen, false, 'then closes the page');
+    tap('Escape', 'Escape');
+    assert.equal(u().pageOpen, false, 'and opens nothing on a clean screen');
+    tap('v', 'KeyV');
+    assert.equal(u().pageOpen, true);
+    assert.equal(u().rightTab, 'contracts', 'V opens the last page again');
+    tap('v', 'KeyV');
+    assert.equal(u().pageOpen, false);
+  } finally {
+    stop();
+    u().resetPages();
+  }
+});

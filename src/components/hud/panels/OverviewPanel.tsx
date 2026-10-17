@@ -1,43 +1,64 @@
-import { useSim, rowsEqual } from '../../../hooks/useSim';
+import { useSim, rowsEqual, deepEqual } from '../../../hooks/useSim';
 import { useUiStore } from '../../../stores/uiStore';
-import { runCommand } from '../../../stores/gameStore';
-import { warehouseSummary, inventoryRows, forkliftRows, bottlenecks, bottleneckTab } from '../../../game/ui-model/views';
+import { warehouseSummary, kpis, bottlenecks, bottleneckTab } from '../../../game/ui-model/views';
 import { levelDef } from '../../../game/config/levels';
 import { siteDef } from '../../../game/config/sites';
-import { ECONOMY } from '../../../game/config/balance';
-import { fmtInt } from '../../../utils/format';
+import { sizeDef, sizeNames, siteSize, siteTrucks } from '../../../game/config/warehouse';
+import { fmtInt, fmtSigned } from '../../../utils/format';
 import { AnimatedNumber, Chip, IconTile, Progress, Section, cx } from '../../ui/primitives';
-import { IconWarehouse, IconCircleAlert, IconTriangleAlert, IconInfo, IconForklift } from '../../ui/icons';
-import { BatteryMeter, ProductSwatch, panelStyles as s } from './common';
+import { IconWarehouse, IconCircleAlert, IconTriangleAlert, IconInfo } from '../../ui/icons';
+import { panelStyles as s } from './common';
 import { selectAndFocus } from '../actions';
-import { StorageSection } from './StorageSection';
+import { DailyTargetSection } from './DailyTargetSection';
+import { FleetSection } from './FleetSection';
+import { TrackingSection } from './TrackingSection';
+import { GoalsSection } from '../Goals';
 
-/** Warehouse summary shown when nothing is selected (and for the warehouse itself). */
+/**
+ * The Overview page, the dashboard (and the warehouse's own details): the site and its headline numbers, what
+ * needs attention, today's target, the docks, forklifts and trucks, shipment tracking and the next goals.
+ */
 export function OverviewPanel() {
   const w = useSim(warehouseSummary);
+  const k = useSim(kpis);
   const level = useSim((st) => st.progress.level);
   const site = siteDef(useSim((st) => st.siteId));
   const lvl = levelDef(level);
+  const building = useSim((st) => ({ size: sizeDef(siteSize(st)).name, trucks: sizeNames(siteTrucks(st)), legacy: !st.building }), deepEqual);
+  const ui = useUiStore.getState;
+  const onTimeDelta = Math.abs(k.onTimeDelta) >= 0.05 ? k.onTimeDelta : 0;
   return (
     <div className={s.view}>
       <header className={s.head} style={{ gridTemplateColumns: 'auto 1fr' }}>
         <IconTile icon={IconWarehouse} tone="info" size="lg" />
         <div className={s.headText}>
-          <span className={s.eyebrow}>Distribution center · {site.code}</span>
+          <span className={s.eyebrow}>
+            {building.legacy ? 'Distribution center' : building.size} · {site.code}
+          </span>
           <h2 className={s.title}>{site.name}</h2>
           <span className={s.subtitle}>
             {site.address} · Network level {level} {lvl.name}
           </span>
+          {building.legacy ? null : <span className={s.subtitle}>Takes {building.trucks}</span>}
         </div>
       </header>
       <div className={s.statusRow}>
         <Chip tone={w.statusTone}>{w.status}</Chip>
         <span>
           <b>{w.docked}</b> docked <span className={s.dotSep}>·</span> <b>{w.arriving}</b> arriving <span className={s.dotSep}>·</span> <b>{w.staged}</b> staged
+          {k.trucksWaiting ? (
+            <>
+              {' '}
+              <span className={s.dotSep}>·</span>{' '}
+              <b className={k.trucksWaiting >= 3 ? s.warnText : undefined} title="Trucks at the gate or in staging without a dock">
+                {k.trucksWaiting} waiting
+              </b>
+            </>
+          ) : null}
         </span>
       </div>
       <div className={s.tiles}>
-        <div className={s.tile} title="Units in rack storage, and how full the racks are.">
+        <button type="button" className={s.tile} title="Units in rack storage, and how full the racks are. Opens the Stock tab." onClick={() => useUiStore.getState().openTab('stock')}>
           <span className={s.tileLabel}>Stock on hand</span>
           <span className={s.tileValue}>
             <AnimatedNumber value={w.stockUnits} format={fmtInt} />
@@ -50,7 +71,7 @@ export function OverviewPanel() {
             {w.coldCapacity ? ` · cold ${w.coldUsed}/${w.coldCapacity}` : ''}
             {w.hazardUsed ? ` · hazard ${w.hazardUsed}/${w.hazardCapacity}` : ''}
           </span>
-        </div>
+        </button>
         <div className={s.tile} title="Docks with a truck docked or on its way.">
           <span className={s.tileLabel}>Truck bays</span>
           <span className={s.tileValue}>
@@ -60,6 +81,29 @@ export function OverviewPanel() {
           <Progress value={w.docksTotal ? w.docksBusy / w.docksTotal : 0} tone="good" size="sm" label="Dock occupancy" />
           <span className={s.tileSub}>{w.docksOffline ? `${w.docksOffline} offline` : `${w.stallsUsed}/${w.stallsTotal} staging bays used`}</span>
         </div>
+        <button
+          type="button"
+          className={cx(s.tile, k.onTime < 85 ? s.tileBad : k.onTime < 92 ? s.tileWarn : undefined)}
+          title="Share of recent shipments completed before their deadline. Opens the Performance tab."
+          onClick={() => ui().openTab('performance')}
+        >
+          <span className={s.tileLabel}>On-time delivery</span>
+          <span className={s.tileValue}>
+            <AnimatedNumber value={k.onTime} format={(n) => `${n.toFixed(1)}%`} />
+            {onTimeDelta ? <small className={onTimeDelta > 0 ? s.deltaUp : s.deltaDown}>{fmtSigned(onTimeDelta, 1)}%</small> : null}
+          </span>
+          <span className={s.tileSub}>last 56 shipments</span>
+        </button>
+        <button type="button" className={cx(s.tile, k.late ? s.tileBad : undefined)} title="Orders and deliveries not yet completed. Shows the trucks below." onClick={() => ui().setFleetTab('trucks')}>
+          <span className={s.tileLabel}>Active shipments</span>
+          <span className={s.tileValue}>
+            <AnimatedNumber value={k.activeShipments} format={fmtInt} flash={false} />
+            <small>{k.late ? <span className={s.badText}>{k.late} late</span> : null}</small>
+          </span>
+          <span className={s.tileSub}>
+            {k.inboundShipments} in · {k.outboundShipments} out
+          </span>
+        </button>
         <div className={s.tile}>
           <span className={s.tileLabel}>Outbound today</span>
           <span className={s.tileValue}>
@@ -78,9 +122,10 @@ export function OverviewPanel() {
         </div>
       </div>
       <Attention />
-      <Inventory />
-      <StorageSection />
-      <Fleet />
+      <DailyTargetSection />
+      <FleetSection />
+      <TrackingSection />
+      <GoalsSection />
     </div>
   );
 }
@@ -121,73 +166,6 @@ function Attention() {
           </div>
         );
       })}
-    </Section>
-  );
-}
-
-function Inventory() {
-  const rows = useSim(inventoryRows, rowsEqual);
-  return (
-    <Section title="Inventory" aside="units">
-      <div className={s.list}>
-        {rows.map((r) => (
-          <div
-            key={r.sku}
-            className={s.row}
-            title={`${r.sku} · ${r.pallets} pallets in racks${r.incoming ? ` · ${r.incoming} incoming` : ''}${r.reserved ? ` · ${r.reserved} pallets reserved for orders` : ''}${
-              r.note ? ' · no client here orders it any more, so the client who left it takes it away' : ''
-            }`}
-          >
-            <ProductSwatch sku={r.sku} />
-            <span className={s.rowName}>
-              {r.name}
-              {r.incoming ? <span className={s.rowSub}>+{fmtInt(r.incoming)} arriving</span> : null}
-              {r.note ? <span className={s.rowSub}>{r.note}</span> : null}
-            </span>
-            <span className={s.rowQty}>
-              <AnimatedNumber value={r.qty} format={fmtInt} />
-            </span>
-            {!r.active || (r.tone !== 'bad' && r.tone !== 'warn') ? (
-              // in stock, already on its way, or nobody's product any more: nothing to book
-              <Chip tone={r.tone}>{r.status}</Chip>
-            ) : (
-              <button
-                type="button"
-                className={s.link}
-                title={`Book an expedited delivery ($${ECONOMY.reorderFee} fee)`}
-                onClick={() => {
-                  const res = runCommand('reorderSku', r.sku);
-                  useUiStore.getState().pushToast({ severity: res.ok ? 'info' : 'warning', title: res.message });
-                }}
-              >
-                <Chip tone={r.tone}>{r.status} · reorder</Chip>
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
-    </Section>
-  );
-}
-
-function Fleet() {
-  const rows = useSim(forkliftRows, rowsEqual);
-  const working = rows.filter((r) => r.status !== 'Idle' && r.status !== 'Charging' && r.status !== 'Broken down').length;
-  return (
-    <Section title="Forklift fleet" aside={`${working}/${rows.length} working`}>
-      <div className={s.list}>
-        {rows.map((f) => (
-          <button key={f.id} type="button" className={s.row} style={{ gridTemplateColumns: 'auto 1fr auto' }} onClick={() => selectAndFocus({ kind: 'forklift', id: f.id })}>
-            <span className={s.mono} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <IconForklift size={14} /> {f.id}
-            </span>
-            <span className={s.rowName} style={{ fontWeight: 500 }}>
-              {f.activity}
-            </span>
-            <BatteryMeter value={f.battery} charging={f.status === 'Charging'} />
-          </button>
-        ))}
-      </div>
     </Section>
   );
 }

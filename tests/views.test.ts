@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { createPallet, createTask } from '../src/game/entities/factories';
-import { TRACK_LINGER_MINUTES, bottlenecks, inventoryRows, kpis, nextTracked, shipmentList, trackingView, warehouseSummary } from '../src/game/ui-model/views';
+import { TRACK_LINGER_MINUTES, bottlenecks, inventoryRows, kpis, nextTracked, shipmentList, trackingView, tripSummary, warehouseSummary } from '../src/game/ui-model/views';
 import { shipmentClock } from '../src/game/ui-model/describe';
 import { buildContextMenu, dockActions, forkliftActions, forkliftsForPallet, palletFixActions, palletPickActions, palletPickBlocked, selectAndFocus, truckActions } from '../src/components/hud/actions';
 import { useGameStore } from '../src/stores/gameStore';
-import { useUiStore } from '../src/stores/uiStore';
+import { shownPage, useUiStore } from '../src/stores/uiStore';
 import { crewed } from '../src/game/systems/staffSystem';
 import { isDockedStatus, leaveBy } from '../src/game/simulation/helpers';
 import { scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
@@ -431,6 +431,43 @@ test('picking a truck from a list or a link opens a collapsed operations panel a
   useUiStore.getState().select(null);
 });
 
+test('the screen starts clean and each tab opens its own page, one at a time, until it is closed', () => {
+  const u = () => useUiStore.getState();
+  u().resetPages();
+  assert.equal(u().pageOpen, false, 'nothing open when a game starts or loads');
+  assert.equal(shownPage(u()), null);
+  u().openTab('stock');
+  assert.equal(shownPage(u()), 'stock');
+  u().openTab('staff');
+  assert.equal(shownPage(u()), 'staff', 'another tab replaces the page');
+  // a selection's details cover the page, which comes back once it is cleared
+  u().select({ kind: 'truck', id: 'TRK-2481' });
+  assert.equal(shownPage(u()), null);
+  u().select(null);
+  assert.equal(shownPage(u()), 'staff');
+  // closing keeps a selection's details, and V brings the last page back
+  u().select({ kind: 'truck', id: 'TRK-2481' });
+  u().closePage();
+  assert.equal(u().pageOpen, false);
+  assert.deepEqual(u().selection, { kind: 'truck', id: 'TRK-2481' });
+  u().togglePage();
+  assert.equal(shownPage(u()), 'staff', 'opening a page clears the selection');
+  u().togglePage();
+  assert.equal(u().pageOpen, false);
+  // shipment tracking lives on the Overview page: asking for it from a shipment's details shows that page
+  u().select({ kind: 'shipment', id: 'SHP-1' });
+  u().showTracking('SHP-1');
+  assert.equal(shownPage(u()), 'overview');
+  assert.equal(u().trackedShipment, 'SHP-1');
+  assert.equal(u().trackPicked, true);
+  assert.equal(u().selection, null);
+  u().resetPages();
+  assert.equal(u().selection, null);
+  assert.equal(u().pageOpen, false);
+  assert.equal(u().rightTab, 'overview');
+  u().trackShipment(null);
+});
+
 test("an outbound order counts down to when its truck must leave, and shows Delayed once that has passed, a road trip before the customer's deadline", () => {
   const h = harness();
   quiet(h.s);
@@ -501,4 +538,38 @@ test('a collection has no deadline: its clock row is never amber or red, open or
   assert.deepEqual(shipmentClock(h.s, sh), none);
   sh.status = 'delivered';
   assert.deepEqual(shipmentClock(h.s, sh), none, 'a delivered collection shows no time it was due');
+});
+
+test('a truck that has left the site still says how its trip ended, from its shipment', () => {
+  const h = harness();
+  quiet(h.s);
+  // an order on the road to its customer, its truck gone from the yard
+  const order = h.s.shipments['SHP-78431']!;
+  order.truckId = 'TRK-9001';
+  assert.equal(order.status, 'inTransit');
+  const road = tripSummary(h.s, order.truckId)!;
+  assert.equal(road.inbound, false);
+  assert.equal(road.to, order.destination);
+  assert.match(road.outcome, /^On its way · due at /);
+  order.status = 'delivered';
+  order.late = false;
+  order.revenueEarned = 323;
+  const done = tripSummary(h.s, order.truckId)!;
+  assert.equal(done.outcome, 'Delivered on time');
+  assert.equal(done.tone, 'good');
+  assert.equal(done.earned, 323);
+  order.late = true;
+  order.steps.delivered = order.deadline + 12 * SIM_SECONDS_PER_GAME_MINUTE;
+  assert.equal(tripSummary(h.s, order.truckId)!.outcome, 'Delivered 12 min late');
+  // a delivery refused at the gate, and a truck nothing is known about any more
+  const t = h.s.trucks['TRK-2481']!;
+  const sh = h.s.shipments[t.shipmentId]!;
+  sh.status = 'cancelled';
+  delete h.s.trucks[t.id];
+  const refused = tripSummary(h.s, t.id)!;
+  assert.equal(refused.inbound, true);
+  assert.equal(refused.from, sh.origin);
+  assert.equal(refused.outcome, 'Turned away at the gate');
+  assert.equal(refused.tone, 'bad');
+  assert.equal(tripSummary(h.s, 'TRK-0000'), null);
 });

@@ -27,6 +27,7 @@ test('Eastport and Regional, opened mid-career, keep their opening clients throu
   n.progress.level = 4;
   n.progress.xp = LEVELS[3]!.xp;
   n.active.state.economy.cash = 400000;
+  n.active.state.reputation = 90;
   n.spread(n.active.state);
   // they open two hours in, into the morning rush
   for (let i = 0; i < Math.round((120 * SIM_SECONDS_PER_GAME_MINUTE) / TICK); i++) n.tick();

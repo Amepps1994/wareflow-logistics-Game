@@ -1,14 +1,20 @@
 /**
- * New game: Southfield Distribution Center at 08:00 on day 1.
+ * New game: Southfield at 08:00 on day 1.
  *
- * This is also the acceptance-test scenario:
+ * A new career (`start: 'unit'`) opens in the small unit: two van doors, three
+ * rack lines and two forklifts, with vans in the yard (config/warehouse.ts).
+ * The classic opening (the default) is the acceptance-test scenario, the
+ * building as it was before warehouse sizes:
  *  - Cash $25,000, three docks: Dock 1 occupied, Docks 2 and 3 available
  *  - FL-01 idle, FL-02 loading Dock 1
  *  - TRK-2481 (Atlas Freight, inbound, 8 pallets) arriving at the gate
  *  - TRK-2206 loading at Dock 1, TRK-2489 waiting in staging
  *  - one inbound and one outbound shipment live immediately
+ * Both play the same scene with the same trucks, scaled to the building: in
+ * the unit the trucks are vans, TRK-2481 brings 5 pallets and TRK-2489's order
+ * is staged at Dock 1.
  */
-import type { GameState } from '../../types/game';
+import type { GameState, TruckKind } from '../../types/game';
 import { SAVE, START_CASH, START_REPUTATION, EVENTS, TICK, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import { TRUCK_SPECS } from '../config/vehicles';
 import { getLayout, INTERIOR, STALL_XS, DOCK_XS, HEADINGS, type SiteLayout } from '../layout/siteLayout';
@@ -26,11 +32,15 @@ import { computeInventory, slotAccepts, spend } from './helpers';
 import { siteDef, type SiteId } from '../config/sites';
 import { contractBooking, scheduleInbound, scheduleOutbound } from '../systems/scheduleSystem';
 import { adoptShipments, emptyContracts, signStarters } from '../systems/contractSystem';
+import { emptyOfficeLedger } from '../systems/officeEffects';
 import { NOT_SET } from '../../utils/format';
+import { newBuilding } from '../config/warehouse';
 
 export interface NewGameOptions {
   tutorial: boolean;
   seed?: number;
+  /** 'unit': a new career's small van unit; 'classic' (the default): the three-dock building from before warehouse sizes. */
+  start?: 'unit' | 'classic';
 }
 
 const min = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
@@ -98,6 +108,8 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
       travelMovesYesterday: 0,
       delayToday: {},
       lateByCause: {},
+      repToday: {},
+      sortedToday: 0,
     },
     progress: { level: 1, xp: 0, shipmentsCompleted: 0, goals: [], devToolsUsed: false },
     reputation: START_REPUTATION,
@@ -120,6 +132,8 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
     staff: {},
     staffing: emptyStaffing(),
     contracts: emptyContracts(),
+    office: emptyOfficeLedger(),
+    carPark: { overflowToday: 0 },
   };
 }
 
@@ -176,7 +190,10 @@ function seedStock(s: GameState, L: SiteLayout, stock: Record<string, number>): 
 
 export function createInitialState(opts: NewGameOptions): GameState {
   const seed = opts.seed ?? 20481;
+  const unit = opts.start === 'unit';
   const s = emptyState(seed);
+  // the small unit plays under the warehouse sizes; the classic building keeps its old fixtures
+  if (unit) s.building = newBuilding(1);
   s.tutorial = { active: opts.tutorial, step: 0, done: false, offered: true };
   s.settings.autopilot = !opts.tutorial;
   // Southfield's two opening clients; their own trucks start about 16 min in
@@ -184,13 +201,18 @@ export function createInitialState(opts: NewGameOptions): GameState {
   const L = syncLayoutState(s);
   s.lowStockAlerted = []; // decided below, once the starting stock is in place
   const ctx = makeContext(s, [], TICK);
+  // the opening scene's trucks: vans at the small unit
+  const kind: TruckKind = unit ? 'van' : 'box';
+  const spec = TRUCK_SPECS[kind];
+  const docksText = unit ? 'Docks 1–2' : 'Docks 1–3';
 
-  // Demo inventory from the brief.
-  seedStock(s, L, { 'BX-M': 334, 'WTR-24': 364, 'GLV-N': 405, 'PLC-40': 208 });
+  // Demo inventory from the brief (the unit's is smaller, to fit its racks).
+  seedStock(s, L, unit ? siteDef('southfield').stock : { 'BX-M': 334, 'WTR-24': 364, 'GLV-N': 405, 'PLC-40': 208 });
 
-  // Rolling on-time record: 54 of the last 56 shipments on time (96.4%).
-  s.metrics.onTimeWindow = Array.from({ length: 56 }, (_, k) => k !== 17 && k !== 41);
-  s.metrics.onTimeAtDayStart = 54 / 56;
+  // Rolling on-time record: 54 of the last 56 shipments on time (96.4%); the unit's is younger, 22 of 23.
+  const record = unit ? { n: 23, late: [9] } : { n: 56, late: [17, 41] };
+  s.metrics.onTimeWindow = Array.from({ length: record.n }, (_, k) => !record.late.includes(k));
+  s.metrics.onTimeAtDayStart = (record.n - record.late.length) / record.n;
   s.metrics.turnaroundSamples = [34, 41, 29, 38, 45, 36];
   s.metrics.waitSamples = [6, 12, 4, 9, 15, 7];
 
@@ -201,15 +223,25 @@ export function createInitialState(opts: NewGameOptions): GameState {
   fl1.parkedAt = `P:${park0.x}`;
   fl1.battery = 82;
   fl1.efficiency = 0.68;
-  fl1.homeZone = 'Docks 1–3';
+  fl1.homeZone = docksText;
   const fl2 = createForklift(s, 2, DOCK_XS[0]!, -20.2, HEADINGS.south);
   fl2.battery = 61;
   fl2.efficiency = 0.72;
-  fl2.homeZone = 'Docks 1–3';
+  fl2.homeZone = docksText;
   fl2.movesToday = 14;
   fl1.movesToday = 9;
 
-  // --- TRK-2206: outbound, loading at Dock 1 (5 of 6 pallets on board) -----------
+  // --- TRK-2206: outbound, loading at Dock 1 (5 of 6 pallets on board; the unit's van 3 of 4) -----------
+  const lines2206 = unit
+    ? [
+        { sku: 'WTR-24', pallets: 3 },
+        { sku: 'PLC-40', pallets: 1 },
+      ]
+    : [
+        { sku: 'WTR-24', pallets: 4 },
+        { sku: 'PLC-40', pallets: 2 },
+      ];
+  const n2206 = lines2206.reduce((a, l) => a + l.pallets, 0);
   const sh2206 = createShipment(s, {
     id: 'SHP-78442',
     type: 'outbound',
@@ -217,15 +249,12 @@ export function createInitialState(opts: NewGameOptions): GameState {
     customer: 'Riverside Hub',
     origin: s.siteName,
     destination: 'Riverside Hub',
-    lines: [
-      { sku: 'WTR-24', pallets: 4 },
-      { sku: 'PLC-40', pallets: 2 },
-    ],
+    lines: lines2206,
     eta: -min(14),
     deadline: min(55) + min(40),
     priority: 'standard',
-    revenue: 6 * 72,
-    penalty: Math.round(6 * 72 * 0.45),
+    revenue: n2206 * 72,
+    penalty: Math.round(n2206 * 72 * 0.45),
     transitTime: min(40),
   });
   sh2206.steps.confirmed = -min(62);
@@ -234,13 +263,13 @@ export function createInitialState(opts: NewGameOptions): GameState {
   sh2206.released = true;
   sh2206.plannedDock = 'D1';
   sh2206.dockId = 'D1';
-  sh2206.picked = 6;
+  sh2206.picked = n2206;
   const t2206 = createTruck(s, {
     id: 'TRK-2206',
     carrierId: 'northline',
     driver: 'Luis Ortega',
     plate: 'NLH-4471',
-    kind: 'box',
+    kind,
     direction: 'outbound',
     shipmentId: sh2206.id,
     origin: s.siteName,
@@ -250,7 +279,7 @@ export function createInitialState(opts: NewGameOptions): GameState {
     deadline: sh2206.deadline,
     fromSide: -1,
     exitSide: 1,
-    pts: dockedChain(TRUCK_SPECS.box, DOCK_XS[0]!),
+    pts: dockedChain(spec, DOCK_XS[0]!),
   });
   sh2206.truckId = t2206.id;
   t2206.spawned = true;
@@ -262,14 +291,15 @@ export function createInitialState(opts: NewGameOptions): GameState {
   t2206.goal = { kind: 'dock', dockId: 'D1' };
   setTruckStatus(t2206, 'loading', 0);
   t2206.note = 'Loading';
-  const loadSkus = ['WTR-24', 'WTR-24', 'WTR-24', 'WTR-24', 'PLC-40'];
+  // everything aboard but the last PLC-40, which FL-02 is bringing from the staging lane
+  const loadSkus = lines2206.flatMap((l) => Array.from({ length: l.pallets }, () => l.sku)).slice(0, -1);
   for (const sku of loadSkus) {
     const p = createPallet(s, sku, { kind: 'truck', truckId: t2206.id });
     p.shipmentId = sh2206.id;
     t2206.cargo.push(p.id);
     sh2206.palletIds.push(p.id);
   }
-  sh2206.loaded = 5;
+  sh2206.loaded = loadSkus.length;
   const staged = createPallet(s, 'PLC-40', { kind: 'slot', slotId: 'S-D1-3' });
   staged.shipmentId = sh2206.id;
   s.slots['S-D1-3']!.palletId = staged.id;
@@ -291,7 +321,17 @@ export function createInitialState(opts: NewGameOptions): GameState {
   fl2.locks = ['dock:D1'];
   startTask(ctx, fl2, loadTask);
 
-  // --- TRK-2481: inbound, 8 pallets, arriving at the gate ----------------------------
+  // --- TRK-2481: inbound, 8 pallets (the unit's van 5), arriving at the gate ----------------------------
+  const lines2481 = unit
+    ? [
+        { sku: 'BX-M', pallets: 3 },
+        { sku: 'HLM-Y', pallets: 2 },
+      ]
+    : [
+        { sku: 'BX-M', pallets: 5 },
+        { sku: 'HLM-Y', pallets: 3 },
+      ];
+  const n2481 = lines2481.reduce((a, l) => a + l.pallets, 0);
   const sh2481 = createShipment(s, {
     id: 'SHP-78466',
     type: 'inbound',
@@ -299,15 +339,12 @@ export function createInitialState(opts: NewGameOptions): GameState {
     customer: 'Kingsport Packaging',
     origin: 'Kingsport Packaging',
     destination: s.siteName,
-    lines: [
-      { sku: 'BX-M', pallets: 5 },
-      { sku: 'HLM-Y', pallets: 3 },
-    ],
+    lines: lines2481,
     eta: 9,
     deadline: 9 + min(80),
     priority: 'standard',
-    revenue: 8 * 48,
-    penalty: Math.round(8 * 48 * 0.35),
+    revenue: n2481 * 48,
+    penalty: Math.round(n2481 * 48 * 0.35),
     transitTime: 0,
   });
   sh2481.steps.confirmed = -min(95);
@@ -315,7 +352,6 @@ export function createInitialState(opts: NewGameOptions): GameState {
   sh2481.steps.loaded = -min(52);
   sh2481.steps.transit = -min(48);
   sh2481.status = 'arriving';
-  const spec = TRUCK_SPECS.box;
   const startX = -58;
   const roadZ = 60.75;
   const chain = [{ x: startX, z: roadZ }];
@@ -329,7 +365,7 @@ export function createInitialState(opts: NewGameOptions): GameState {
     carrierId: 'atlas',
     driver: 'Maya Okafor',
     plate: 'ATF-2481',
-    kind: 'box',
+    kind,
     direction: 'inbound',
     shipmentId: sh2481.id,
     origin: 'Kingsport Packaging',
@@ -341,7 +377,7 @@ export function createInitialState(opts: NewGameOptions): GameState {
     exitSide: -1,
     pts: chain,
   });
-  t2481.capacity = 10;
+  t2481.capacity = spec.capacity[1];
   t2481.spawned = true;
   t2481.speed = 9;
   t2481.tutorial = opts.tutorial;
@@ -358,7 +394,18 @@ export function createInitialState(opts: NewGameOptions): GameState {
     }
   }
 
-  // --- TRK-2489: outbound, waiting in staging; its order is staged at Dock 3 -----------
+  // --- TRK-2489: outbound, waiting in staging; its order is staged at Dock 3 (the unit's at Dock 1) -----------
+  const stageDock = unit ? 'D1' : 'D3';
+  const lines2489 = unit
+    ? [
+        { sku: 'GLV-N', pallets: 2 },
+        { sku: 'BX-M', pallets: 2 },
+      ]
+    : [
+        { sku: 'GLV-N', pallets: 3 },
+        { sku: 'BX-M', pallets: 2 },
+      ];
+  const n2489 = lines2489.reduce((a, l) => a + l.pallets, 0);
   const sh2489 = createShipment(s, {
     id: 'SHP-78450',
     type: 'outbound',
@@ -366,30 +413,27 @@ export function createInitialState(opts: NewGameOptions): GameState {
     customer: 'Oakridge Market',
     origin: s.siteName,
     destination: 'Oakridge',
-    lines: [
-      { sku: 'GLV-N', pallets: 3 },
-      { sku: 'BX-M', pallets: 2 },
-    ],
+    lines: lines2489,
     eta: -min(6),
     deadline: min(48) + min(55),
     priority: 'express',
-    revenue: Math.round(5 * 72 * 1.35),
-    penalty: Math.round(5 * 72 * 1.35 * 0.45),
+    revenue: Math.round(n2489 * 72 * 1.35),
+    penalty: Math.round(n2489 * 72 * 1.35 * 0.45),
     transitTime: min(55),
   });
   sh2489.steps.confirmed = -min(44);
   sh2489.steps.picked = -min(9);
   sh2489.status = 'picked';
   sh2489.released = true;
-  sh2489.plannedDock = 'D3';
-  sh2489.picked = 5;
+  sh2489.plannedDock = stageDock;
+  sh2489.picked = n2489;
   const stall = 1;
   const t2489 = createTruck(s, {
     id: 'TRK-2489',
     carrierId: 'wareflow',
     driver: 'Kenji Mori',
     plate: 'WFL-2489',
-    kind: 'box',
+    kind,
     direction: 'outbound',
     shipmentId: sh2489.id,
     origin: s.siteName,
@@ -399,7 +443,7 @@ export function createInitialState(opts: NewGameOptions): GameState {
     deadline: sh2489.deadline,
     fromSide: 1,
     exitSide: 1,
-    pts: stallChain(TRUCK_SPECS.box, stall),
+    pts: stallChain(spec, stall),
   });
   sh2489.truckId = t2489.id;
   t2489.spawned = true;
@@ -411,8 +455,9 @@ export function createInitialState(opts: NewGameOptions): GameState {
   t2489.goal = { kind: 'stall', stall };
   setTruckStatus(t2489, 'queued', -min(6));
   t2489.note = waitingForDockNote(s);
-  const stageIds = ['S-D3-0', 'S-D3-1', 'S-D3-2', 'S-D3-3', 'S-D3-4'];
-  const stageSkus = ['GLV-N', 'GLV-N', 'GLV-N', 'BX-M', 'BX-M'];
+  // at Dock 1 the order keeps clear of TRK-2206's last pallet (S-D1-3)
+  const stageIds = unit ? ['S-D1-0', 'S-D1-1', 'S-D1-2', 'S-D1-4'] : ['S-D3-0', 'S-D3-1', 'S-D3-2', 'S-D3-3', 'S-D3-4'];
+  const stageSkus = lines2489.flatMap((l) => Array.from({ length: l.pallets }, () => l.sku));
   stageIds.forEach((sid, k) => {
     const p = createPallet(s, stageSkus[k]!, { kind: 'slot', slotId: sid });
     p.shipmentId = sh2489.id;
@@ -422,8 +467,8 @@ export function createInitialState(opts: NewGameOptions): GameState {
 
   // --- Two earlier outbound loads still on the road (revenue lands soon) ----------------
   const inTransit = [
-    { id: 'SHP-78431', customer: 'Sunvale Grocers', place: 'Sunvale', pallets: 6, sku: 'WTR-24', deliverIn: 9, carrier: 'wareflow' },
-    { id: 'SHP-78437', customer: 'Clearwater Clinic', place: 'Clearwater', pallets: 4, sku: 'GLV-N', deliverIn: 26, carrier: 'meridian' },
+    { id: 'SHP-78431', customer: 'Sunvale Grocers', place: 'Sunvale', pallets: unit ? 4 : 6, sku: 'WTR-24', deliverIn: 9, carrier: 'wareflow' },
+    { id: 'SHP-78437', customer: 'Clearwater Clinic', place: 'Clearwater', pallets: unit ? 3 : 4, sku: 'GLV-N', deliverIn: 26, carrier: 'meridian' },
   ];
   for (const o of inTransit) {
     const sh = createShipment(s, {
@@ -476,12 +521,16 @@ export function createInitialState(opts: NewGameOptions): GameState {
     t: 0,
     severity: 'info',
     title: 'Shift started',
-    body: `${s.siteName}: 3 docks, 2 forklifts, ${s.metrics.stockAtDayStart.toLocaleString('en-US')} units in stock.`,
+    body: unit
+      ? `${s.siteName}: a small unit with 2 van doors, 2 forklifts and ${s.metrics.stockAtDayStart.toLocaleString('en-US')} units in stock. Grow it to take lorries, then artics.`
+      : `${s.siteName}: 3 docks, 2 forklifts, ${s.metrics.stockAtDayStart.toLocaleString('en-US')} units in stock.`,
     entity: null,
     read: false,
   });
   // the opening shipments belong to the two starter clients
   adoptShipments(s);
+  // a dock checker for every door
+  if (unit) s.staffing = emptyStaffing(L.docks.length);
   // the day shift's crew at their posts: FL-01 and FL-02 keep their operators
   crewAtPosts(s, L, true);
   return s;
@@ -508,6 +557,8 @@ export interface SiteOpening {
 export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
   const site = siteDef(siteId);
   const s = emptyState(o.seed, siteId);
+  // a site opened now opens at its size, with the fixtures that size gives it
+  s.building = newBuilding(site.size);
   s.time = o.time;
   s.tick = o.tick;
   s.day = o.day;

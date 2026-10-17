@@ -1,5 +1,5 @@
 /** Site operations: docks, the yard tractor, staff, storage strategy, settings, reorders, damaged and miscounted pallets, upgrades, events, tutorial. */
-import type { DockMode, Forklift, GameState, ShiftId, SlottingStrategy, StaffRole, TaskPolicy, UpgradeId } from '../../../types/game';
+import type { DockMode, FloorRole, Forklift, GameState, OfficeRole, ShiftId, SlottingStrategy, TaskPolicy, UpgradeId } from '../../../types/game';
 import { DOCK_REPAIR, ECONOMY, EVENTS, FORKLIFT } from '../../config/balance';
 import { UPGRADE_BY_ID, upgradeCost } from '../../config/upgrades';
 import { LEVELS } from '../../config/levels';
@@ -8,17 +8,21 @@ import { HEADINGS, INTERIOR, type SiteLayout } from '../../layout/siteLayout';
 import { clearSpot } from '../../systems/taskSystem';
 import { createForklift } from '../../entities/factories';
 import { product } from '../../../data/products';
-import { creditLeft, dockRepairing, inboundFor, isDockedStatus, notify, spend } from '../helpers';
+import { creditLeft, dockRepairing, inboundFor, isDockedStatus, notify, record, spend } from '../helpers';
 import { creditBlocker } from '../../ui-model/blockers';
+import { growBlocker, nextSize, sizeNames, siteTrucks } from '../../config/warehouse';
 import { gameMinutes } from '../../../utils/format';
 import { syncLayoutState } from '../createInitialState';
 import { openPalletEvent, recountPallet as recountPalletImpl, repackPallet as repackPalletImpl, resolveEvent as resolveEventImpl } from '../../systems/eventSystem';
 import { restartStarterFlows } from '../../systems/contractSystem';
 import { bookingForSku, scheduleInbound } from '../../systems/scheduleSystem';
-import { refreshActiveSkus } from '../../systems/progressionSystem';
+import { refreshActiveSkus, TUTORIAL_STEP, tutorialSystem } from '../../systems/progressionSystem';
 import { ensureTractor, returnTractor, sendTractorTo } from '../../systems/yardSystem';
 import { levelledUp, members, syncRoster, trainUp, trainingCost } from '../../systems/staffSystem';
-import { ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF, skillLabel } from '../../config/staff';
+import { FLOOR_ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF, skillLabel } from '../../config/staff';
+import { OFFICE_LEVELS, OFFICE_ROLE_DEFS, isOfficeRole, officeDesks, roleWords } from '../../config/office';
+import { CAR_PARK_LEVELS, carParkCapacity } from '../../layout/carPark';
+import { BREAKROOM_LEVELS } from '../../config/welfare';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
 
 /**
@@ -109,17 +113,41 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     return ok(on ? 'Every forklift crewed on every shift' : 'Set the operators per shift by hand');
   }
 
-  function setStaffCount(shift: ShiftId, role: StaffRole, count: number): CommandResult {
+  function setStaffCount(shift: ShiftId, role: FloorRole, count: number): CommandResult {
     const s = S();
     const r = s.staffing.roster;
-    if (!SHIFT_IDS.includes(shift) || !ROLES.includes(role)) return fail('Unknown shift or role.');
+    if (!SHIFT_IDS.includes(shift) || !FLOOR_ROLES.includes(role)) return fail('Unknown shift or role.');
     if (role === 'operator' && r.autoCrew) return fail('Turn off "Crew every forklift" to set operators by hand.');
-    const max = role === 'operator' ? Object.keys(s.forklifts).length : role === 'checker' ? STAFF.maxCheckers : STAFF.maxClerks;
+    if (role === 'sorter' && count > 0 && !effectiveFixtures(s).sortingArea) return fail('Build the sorting area first (Upgrades → Warehouse).');
+    const max = role === 'operator' ? Object.keys(s.forklifts).length : role === 'checker' ? STAFF.maxCheckers : role === 'sorter' ? STAFF.maxSorters : STAFF.maxClerks;
     const n = Math.max(0, Math.min(max, Math.round(count)));
     if (n === r.counts[shift][role]) return ok(`${SHIFT_BY_ID[shift].label} shift: ${n} ${n === 1 ? ROLE_LABEL[role].toLowerCase() : ROLE_PLURAL[role].toLowerCase()}`);
     r.counts[shift][role] = n;
     syncRoster(s);
     return ok(`${SHIFT_BY_ID[shift].label} shift: ${n} ${n === 1 ? ROLE_LABEL[role].toLowerCase() : ROLE_PLURAL[role].toLowerCase()}`);
+  }
+
+  /**
+   * Fill (or empty) desks in the site office: so many people in an office role, within what the role takes and the
+   * desks the office has. They work the day shift; someone let go stays on the books for a day like anyone else.
+   */
+  function setOfficeCount(role: OfficeRole, count: number): CommandResult {
+    const s = S();
+    if (!isOfficeRole(role)) return fail('Unknown office role.');
+    const desks = officeDesks(s.upgrades.siteOffice ?? 0);
+    if (!desks) return fail('Rent the site office first (Upgrades → Site).');
+    const def = OFFICE_ROLE_DEFS[role];
+    const office = (s.staffing.office ??= { manager: 0, accountant: 0, it: 0, sales: 0 });
+    const others = Object.entries(office).reduce((a, [r, n]) => a + (r === role ? 0 : n), 0);
+    const n = Math.max(0, Math.min(def.max, desks - others, Math.round(count)));
+    const words = (k: number) => roleWords(k === 1 ? def.label : def.plural);
+    if (n === office[role]) {
+      if (Math.round(count) > n) return fail(n >= def.max ? `The office takes at most ${def.max} ${words(def.max)}.` : `Every desk is taken (${desks}). Rent more of the office block in Upgrades.`);
+      return ok(`${n} ${words(n)} in the office`);
+    }
+    office[role] = n;
+    syncRoster(s);
+    return ok(`${n} ${words(n)} in the office`);
   }
 
   /** Pay for someone to be trained up one level (rookie to skilled, skilled to expert). */
@@ -151,7 +179,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     spend(c, total, `Training: ${SHIFT_BY_ID[shift].label.toLowerCase()} shift`, 'fee');
     for (const m of crew) trainUp(m);
     c.fx.push({ type: 'sound', id: 'success' });
-    notify(c, 'success', `${SHIFT_BY_ID[shift].label} shift trained`, `${crew.length} ${crew.length === 1 ? 'person' : 'people'} up a level.`, null, false);
+    record(c, 'success', `${SHIFT_BY_ID[shift].label} shift trained`, `${crew.length} ${crew.length === 1 ? 'person' : 'people'} up a level.`);
     return ok(`${SHIFT_BY_ID[shift].label} shift trained: ${crew.length} ${crew.length === 1 ? 'person' : 'people'} up a level for $${total.toLocaleString('en-US')}.`);
   }
 
@@ -202,7 +230,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const s = S();
     const c = ctx();
     const pr = product(sku);
-    if (pr.storage === 'cold' && !effectiveFixtures(s.siteId, s.upgrades).coldRoom) return fail('Build a cold room first.');
+    if (pr.storage === 'cold' && !effectiveFixtures(s).coldRoom) return fail('Build a cold room first.');
     if (!s.activeSkus.includes(sku)) return fail(`No active client takes ${pr.name}: it is not under contract right now.`);
     // a delivery already booked brings the stock; a second truck is a fee for nothing
     const pending = inboundFor(s, sku);
@@ -215,7 +243,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     spend(c, ECONOMY.reorderFee, `Expedited reorder ${sku}`, 'fee');
     const booking = bookingForSku(s, sku);
     const id = scheduleInbound(c, { booking, sku, pallets: Math.min(booking.pallets[1], 6), etaMinutes: 12, expedite: true });
-    notify(c, 'info', `Reorder placed: ${pr.name}`, id ? `${id} arrives in about 12 min.` : '', id ? { kind: 'shipment', id } : null, false);
+    record(c, 'info', `Reorder placed: ${pr.name}`, id ? `${id} arrives in about 12 min.` : '', id ? { kind: 'shipment', id } : null);
     return ok(`Expedited delivery of ${pr.name} booked ($${ECONOMY.reorderFee}).`);
   }
 
@@ -276,7 +304,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const def = UPGRADE_BY_ID[id];
     if (!def) return fail('Unknown upgrade.');
     const level = s.upgrades[id] ?? 0;
-    const limit = upgradeLimit(def, s.siteId);
+    const limit = upgradeLimit(def, s);
     if (limit === 0) return fail('This site already has it.');
     if (level >= limit) return fail('Already at maximum.');
     if (s.progress.level < def.requiresLevel) return fail(`Unlocks at network level ${def.requiresLevel} (${LEVELS[def.requiresLevel - 1]?.name}).`);
@@ -285,7 +313,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     spend(c, cost, def.name, 'purchase');
     s.upgrades[id] = level + 1;
     // the toast says what the card said: the dock, rack face or charger this site actually gets
-    let detail = upgradeEffectText(def, level + 1, s.siteId);
+    let detail = upgradeEffectText(def, level + 1, s);
     switch (id) {
       case 'expandedStorage':
       case 'coldRoom':
@@ -306,13 +334,36 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
       }
       case 'extraDock': {
         syncLayoutState(s);
-        detail = `${upgradeEffectText(def, level + 1, s.siteId)}. Add a dock checker for the new door in the Staff tab.`;
+        detail = `${upgradeEffectText(def, level + 1, s)}. Add a dock checker for the new door in the Staff tab.`;
         break;
       }
       case 'yardTractor':
         ensureTractor(s);
         detail = 'YT-1 is in its bay east of the docks. It drives to the door a truck is heading for and guides it in.';
         break;
+      case 'siteOffice': {
+        const lvl = OFFICE_LEVELS[level]!;
+        detail = `${lvl.name}: ${lvl.desks} desks. Fill them in the Staff tab: an operations manager, accountants, IT technicians and account managers each do something for the business.`;
+        break;
+      }
+      case 'carPark': {
+        const lvl = CAR_PARK_LEVELS[level]!;
+        detail = `${lvl.name}: ${carParkCapacity(level + 1)} bays now, ${lvl.blurb}. Nobody has to park on the road while they last.`;
+        break;
+      }
+      case 'breakroom': {
+        const lvl = BREAKROOM_LEVELS[level]!;
+        detail = `${lvl.name}: ${lvl.seats} seats, ${lvl.blurb}. Staff welfare is up (Staff tab), and with it the pace of everyone's work.`;
+        break;
+      }
+      case 'sortingArea': {
+        syncLayoutState(s);
+        // a sorter joins every shift, so the lanes are cleared from the start
+        for (const sh of SHIFT_IDS) if (s.staffing.roster.counts[sh].sorter === 0) s.staffing.roster.counts[sh].sorter = 1;
+        syncRoster(s);
+        detail = 'Eight sort lanes in the east hall, and a sorter on every shift. Deliveries are unloaded into the lanes and scanned, checked and labelled before a forklift puts them away by demand. More sorters in the Staff tab.';
+        break;
+      }
       default:
         break;
     }
@@ -320,7 +371,32 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     c.fx.push({ type: 'sound', id: 'success' });
     // shown as well as logged: it says what this site got, and what is left to do (an operator, a dock checker)
     notify(c, 'success', `Upgrade: ${def.name}`, detail, null, true, /Staff tab/.test(detail) ? 'staff' : undefined);
+    // the guided shift's upgrade step is done once something is bought
+    if (s.tutorial.active && s.tutorial.step === TUTORIAL_STEP.upgrades) s.tutorial.step = TUTORIAL_STEP.contracts;
     return ok(`${def.name} purchased. ${detail}`);
+  }
+
+  /**
+   * Grow the building to its next size: another dock and more rack lines are built, and bigger trucks can come in
+   * (lorries at Warehouse size, artics at Distribution centre size). Bigger contract offers follow.
+   */
+  function expandWarehouse(): CommandResult {
+    const s = S();
+    const c = ctx();
+    const why = growBlocker(s, s.progress.level, s.reputation);
+    if (why) return fail(why);
+    const next = nextSize(s)!;
+    if (s.economy.cash < next.cost) return fail(`Not enough cash: $${next.cost.toLocaleString('en-US')} needed.`);
+    const docksBefore = Object.keys(s.docks).length;
+    spend(c, next.cost, `Grew into a ${next.name.toLowerCase()}`, 'purchase');
+    s.building = { size: next.size, expansions: (s.building?.expansions ?? 0) + 1 };
+    const L = syncLayoutState(s);
+    const newDocks = L.docks.length - docksBefore;
+    const built = [newDocks > 0 ? (newDocks === 1 ? `Dock ${L.docks.length}` : `${newDocks} docks`) : '', `${next.adds.rackFaces} more rack line${next.adds.rackFaces === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
+    const detail = `${built} built, and ${sizeNames(siteTrucks(s))} can come in now. Bigger contract offers will follow.${newDocks > 0 ? ' Add a dock checker for the new door in the Staff tab.' : ''}`;
+    c.fx.push({ type: 'sound', id: 'success' });
+    notify(c, 'success', `${s.siteName} is now a ${next.name.toLowerCase()}`, detail, null, true, newDocks > 0 ? 'staff' : 'contracts');
+    return ok(`Grew into a ${next.name.toLowerCase()}. ${detail}`);
   }
 
   // -------------------------------------------------------------------------
@@ -339,7 +415,9 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
   function tutorialAdvance(toStep: number): CommandResult {
     const s = S();
     if (!s.tutorial.active) return fail('Tutorial is not running.');
-    if (toStep > s.tutorial.step) s.tutorial.step = toStep;
+    if (toStep > s.tutorial.step) s.tutorial.step = Math.min(TUTORIAL_STEP.done, toStep);
+    // the last step ends the shift now, not at the next progression check
+    if (s.tutorial.step >= TUTORIAL_STEP.done) tutorialSystem(ctx());
     return ok('');
   }
 
@@ -359,5 +437,27 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     return ok('Tutorial skipped. Yard autopilot is on.');
   }
 
-  return { setDockMode, sendTractor, returnTractorToBay, setAutoCrew, setStaffCount, trainStaff, trainShift, setSlotting, repairDock, setAutopilot, setTaskPolicy, setChargeThreshold, reorderSku, repackPallet, recountPallet, purchaseUpgrade, resolveEvent, tutorialAdvance, skipTutorial };
+  return {
+    setDockMode,
+    sendTractor,
+    returnTractorToBay,
+    setAutoCrew,
+    setStaffCount,
+    setOfficeCount,
+    trainStaff,
+    trainShift,
+    setSlotting,
+    repairDock,
+    setAutopilot,
+    setTaskPolicy,
+    setChargeThreshold,
+    reorderSku,
+    repackPallet,
+    recountPallet,
+    purchaseUpgrade,
+    expandWarehouse,
+    resolveEvent,
+    tutorialAdvance,
+    skipTutorial,
+  };
 }

@@ -1,9 +1,13 @@
 import type { UpgradeId } from '../../types/game';
+import { OFFICE_LEVELS } from './office';
+import { CAR_PARK_LEVELS, carParkCapacity } from '../layout/carPark';
+import { BREAKROOM_LEVELS, BREAK_SEATS } from './welfare';
+import type { WarehouseSize } from './warehouse';
 
 export interface UpgradeDef {
   id: UpgradeId;
   name: string;
-  category: 'warehouse' | 'fleet' | 'staff';
+  category: 'warehouse' | 'fleet' | 'staff' | 'site';
   /** What it does, in plain words. */
   description: string;
   /** Short effect summary, the same at every site; `upgradeEffectText` (config/sites) names the dock, rack face or charger a site actually gets. */
@@ -12,6 +16,15 @@ export interface UpgradeDef {
   baseCost: number;
   costStep: number;
   requiresLevel: number;
+  /**
+   * The building size each level needs (the first entry is level 1's): a site smaller than that has no room for
+   * it yet, and grows into it (config/sites upgradeLimit). A site from before warehouse sizes has every level.
+   */
+  requiresSize?: WarehouseSize[];
+  /** What each level costs, when it is not baseCost + costStep × level. */
+  levelCosts?: number[];
+  /** What each level is called on the card, when the levels are stages rather than repeats. */
+  levelNames?: string[];
 }
 
 export const UPGRADES: UpgradeDef[] = [
@@ -38,10 +51,23 @@ export const UPGRADES: UpgradeDef[] = [
     requiresLevel: 1,
   },
   {
+    id: 'sortingArea',
+    name: 'Sorting area',
+    category: 'warehouse',
+    description:
+      'Sort lanes and scan benches in the east hall, as a parcel hub has: deliveries are unloaded into the lanes, sorters scan, check and label every pallet, and forklifts put the sorted pallets away by demand between jobs. Trucks turn round sooner and the records are right from the door.',
+    effect: () => '8 sort lanes; add sorters in the Staff tab',
+    maxLevel: 1,
+    baseCost: 12000,
+    costStep: 0,
+    requiresLevel: 2,
+    requiresSize: [2],
+  },
+  {
     id: 'automatedSorting',
     name: 'Automated sorting',
     category: 'warehouse',
-    description: 'Conveyor sortation and scan tunnels speed up every pick, drop and load.',
+    description: 'Conveyor sortation and scan tunnels speed up every pick, drop and load; in a sorting area the sorters work twice as fast.',
     effect: () => '+15% pallet processing speed',
     maxLevel: 1,
     baseCost: 15000,
@@ -147,10 +173,54 @@ export const UPGRADES: UpgradeDef[] = [
     costStep: 4000,
     requiresLevel: 2,
   },
+  {
+    id: 'siteOffice',
+    name: 'Site office',
+    category: 'site',
+    description:
+      'Rent and fit out the office block by the car park, a floor at a time, with desks for an operations manager, accountants, IT technicians and account managers. Each does something for the whole business (Staff tab → Office).',
+    effect: (n) => `${OFFICE_LEVELS[n - 1]!.name}: ${OFFICE_LEVELS[n - 1]!.desks} desks, ${OFFICE_LEVELS[n - 1]!.blurb}`,
+    maxLevel: OFFICE_LEVELS.length,
+    baseCost: OFFICE_LEVELS[0]!.cost,
+    costStep: 0,
+    requiresLevel: 1,
+    requiresSize: OFFICE_LEVELS.map((l) => l.requiresSize),
+    levelCosts: OFFICE_LEVELS.map((l) => l.cost),
+    levelNames: OFFICE_LEVELS.map((l) => l.name),
+  },
+  {
+    id: 'carPark',
+    name: 'Staff car park',
+    category: 'site',
+    description:
+      `Everyone drives in, and at a shift change two crews' cars are here at once. The ${carParkCapacity(0)} bays by the office and the gatehouse fill up; whoever finds them full parks on the public road and walks in through the gate, later to their post and in nobody's good books.`,
+    effect: (n) => `${CAR_PARK_LEVELS[n - 1]!.name}: ${carParkCapacity(n)} bays, ${CAR_PARK_LEVELS[n - 1]!.blurb}`,
+    maxLevel: CAR_PARK_LEVELS.length,
+    baseCost: CAR_PARK_LEVELS[0]!.cost,
+    costStep: 0,
+    requiresLevel: 1,
+    requiresSize: CAR_PARK_LEVELS.map((l) => l.requiresSize),
+    levelCosts: CAR_PARK_LEVELS.map((l) => l.cost),
+    levelNames: CAR_PARK_LEVELS.map((l) => l.name),
+  },
+  {
+    id: 'breakroom',
+    name: 'Staff breakroom',
+    category: 'site',
+    description: `The crews wait and take their breaks in a corner by the staff door, ${BREAK_SEATS[0]} seats round one table. A proper breakroom, then a welfare suite, gives them somewhere to sit and eat: staff welfare goes up, and with it the pace of everyone's work.`,
+    effect: (n) => `${BREAKROOM_LEVELS[n - 1]!.name}: ${BREAKROOM_LEVELS[n - 1]!.seats} seats, ${BREAKROOM_LEVELS[n - 1]!.blurb}`,
+    maxLevel: BREAKROOM_LEVELS.length,
+    baseCost: BREAKROOM_LEVELS[0]!.cost,
+    costStep: 0,
+    requiresLevel: 1,
+    requiresSize: BREAKROOM_LEVELS.map((l) => l.requiresSize),
+    levelCosts: BREAKROOM_LEVELS.map((l) => l.cost),
+    levelNames: BREAKROOM_LEVELS.map((l) => l.name),
+  },
 ];
 
 export const UPGRADE_BY_ID: Record<UpgradeId, UpgradeDef> = Object.fromEntries(UPGRADES.map((u) => [u.id, u])) as Record<UpgradeId, UpgradeDef>;
 
 export function upgradeCost(def: UpgradeDef, currentLevel: number): number {
-  return def.baseCost + def.costStep * currentLevel;
+  return def.levelCosts?.[currentLevel] ?? def.baseCost + def.costStep * currentLevel;
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet, type Harness } from './harness';
-import { ECONOMY, EXIT_ALLOWANCE, REPUTATION, TICK, TRUCK } from '../src/game/config/balance';
+import { ECONOMY, EXIT_ALLOWANCE, REPUTATION, TICK, TRUCK, onTimeReputation } from '../src/game/config/balance';
 import { scheduleOutbound } from '../src/game/systems/scheduleSystem';
 import { truckAtRest } from '../src/game/systems/truckSystem';
 import { leaveBy } from '../src/game/simulation/helpers';
@@ -185,7 +185,7 @@ test('an inbound truck part-unloaded and moved to staging is sent away like from
   assert.equal(sh.revenueEarned, Math.round(sh.revenue * (picked / total) * (1 + ECONOMY.onTimeBonusShare)), 'paid pro rata');
   assert.ok(h.s.economy.cash > cash, 'the money is in');
   assert.equal(h.s.metrics.completedToday, completed + 1);
-  const record = rep + REPUTATION.onTime + REPUTATION.partial * (1 - picked / total);
+  const record = rep + onTimeReputation(rep) + REPUTATION.partial * (1 - picked / total);
   assert.ok(Math.abs(h.s.reputation - record) < 1e-9, `the delivery’s own record (${record}), not a refusal (${h.s.reputation})`);
   assert.ok(h.s.notifications.some((n) => n.title === `${t.id} sent away with ${aboard} pallets`), 'told what went back');
   assert.ok(h.run(240, () => !h.s.trucks[t.id]), 'it left');

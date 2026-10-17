@@ -17,18 +17,14 @@
   pointer-events: auto;
 }
 
-/* Clean Warehouse View (V, the toolbar button or Esc): the HUD root carries
-   data-hud-mode="clean" and the panels that frame the world go away, so the
-   warehouse fills the window. Only the top bar, the camera toolbar, the left
-   stack (decisions, tutorial, day report), toasts, the FPS meter, the debug
-   panel, the context menu and the overlays stay. The operations panel comes
-   back for as long as something is selected (data-selected on the root).
-   display: none, not visibility, so useHudLayout measures zero rects and the
+/* A clean screen until the player asks for a page: the warehouse fills the
+   window under the top bar and tabs, with the camera toolbar, the left stack's
+   cards that need the player now (decisions, the guided shift, a new level,
+   the day's report), toasts, the FPS meter, the context menu and the overlays.
+   A tab opens its page in the operations panel (data-page on the HUD root
+   names it), and a selection opens its details there (data-selected).
+   display: none, not visibility, so useHudLayout measures a zero rect and the
    camera framing widens accordingly. */
-.hud[data-hud-mode='clean'] [data-hud='kpi'],
-.hud[data-hud-mode='clean'] [data-hud='goals'],
-.hud[data-hud-mode='clean'] [data-hud='fleet'],
-.hud[data-hud-mode='clean'] [data-hud='track'],
-.hud[data-hud-mode='clean']:not([data-selected]) [data-hud='right'] {
+.hud:not([data-page]):not([data-selected]) [data-hud='right'] {
   display: none;
 }

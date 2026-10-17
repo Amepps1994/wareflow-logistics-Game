@@ -8,7 +8,7 @@ import { product } from '../../data/products';
 import { INTERIOR } from '../layout/siteLayout';
 import type { SimContext } from '../simulation/context';
 import { forkliftBaseSpeed } from '../simulation/context';
-import { findStageSlot, isDockedStatus, notify, palletWorldPos } from '../simulation/helpers';
+import { findStageSlot, isDockedStatus, notify, palletWorldPos, record } from '../simulation/helpers';
 import { chooseStorageSlot, recordDemand } from './slottingSystem';
 import { angleDiff, approachAngle, clamp } from '../../utils/math';
 import { fmtDuration, gameMinutes } from '../../utils/format';
@@ -38,7 +38,7 @@ export function forkliftSystem(ctx: SimContext): void {
     }
     if (f.status === 'broken') {
       f.status = 'idle';
-      notify(ctx, 'success', `${f.id} repaired`, 'Back in service.', { kind: 'forklift', id: f.id }, false);
+      record(ctx, 'success', `${f.id} repaired`, 'Back in service.', { kind: 'forklift', id: f.id });
     }
     const wasAt = { x: f.x, z: f.z, h: f.heading, op: f.steps[f.stepIndex]?.op };
     execute(ctx, f, all);
@@ -247,7 +247,7 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
     case 'scan': {
       f.speed = 0;
       f.stepProgress += dt;
-      if (f.stepProgress < step.seconds * handlingFor(ctx, f)) return 'wait';
+      if (f.stepProgress < step.seconds * handlingFor(ctx, f) * mods.scanPace) return 'wait';
       doScan(ctx, f);
       return 'doneYield';
     }
@@ -308,11 +308,11 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
       return 'wait';
     }
     case 'paperwork': {
-      // a dock checker at the door signs for the pallet; otherwise the operator does it
+      // a dock checker at the door signs for the pallet; otherwise the operator does it (quicker with IT's scanners)
       f.speed = 0;
       if (checkerAt(s, step.dockId)) return 'done';
       f.stepProgress += dt;
-      return f.stepProgress >= STAFF.paperworkSeconds ? 'doneYield' : 'wait';
+      return f.stepProgress >= STAFF.paperworkSeconds * mods.scanPace ? 'doneYield' : 'wait';
     }
     default:
       return 'done';
@@ -390,6 +390,8 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
   let o = ahead?.o ?? null;
   const last = path[path.length - 1]!;
   if (o && ghosting) o = null;
+  /** Held up on the very spot this drive ends at, mid-move (turning round there, say): it moves off within its own patience. */
+  const heldOnEnd = (g: Forklift) => g.speed < 0.05 && g.blockedFor > 0.5 && !standsStill(s, g) && Math.hypot(g.x - last.x, g.z - last.z) < FORKLIFT.bodyFront + FORKLIFT.bodyRear;
   // still inside the forklift it drove through when the time was up: it carries on until it is clear
   if (o && !ghosting && s.time < f.ghostUntil + 2 && bodiesOverlap(f, o)) o = null;
   let blocker: Forklift | null = null;
@@ -397,8 +399,11 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
     // following a forklift that is driving on along the route: keep its pace instead of stopping
     const driving = o.steps[o.stepIndex]?.op === 'drive' && o.speed > 0.05;
     const away = driving ? o.speed * (Math.cos(o.heading) * ahead.ux + Math.sin(o.heading) * ahead.uz) : 0;
-    if (away > 0.3) vmax = Math.min(vmax, away);
-    else {
+    if (away > 0.3) {
+      // closer than the follow gap behind it (it cut in right behind, or the leader turned round in front of it): run
+      // slower than the leader until the gap is back, so the two never come to rest inside one another
+      vmax = Math.min(vmax, ahead.along < FORKLIFT.followGap ? away * Math.max(0.5, ahead.along / FORKLIFT.followGap) : away);
+    } else {
       blocker = o;
       // held up short of the box by traffic: it is not waiting at the box, so it keeps no place in line for it
       f.junctionWait = null;
@@ -457,6 +462,10 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
     const why = holdUp(s, f, blocker);
     // stuck behind one standing still in its lane (not queueing for the same lane): pull out and pass when the way is clear
     if (why !== 'queue' && f.blockedFor > FORKLIFT.passAfter && f.stepProgress !== 0.5 && tryOvertake(ctx, f, path, i, blocker, all)) return 'wait';
+    // one held up on the very spot this drive ends at (turning round there, say) moves off within its own patience:
+    // breaking the jam now would only mean driving through it and coming to rest inside it, so this one gives it
+    // that long first (then the rules below apply as ever)
+    if (heldOnEnd(blocker) && f.blockedFor < PIVOT_PATIENCE + 2) return 'wait';
     // Deadlock breaker of last resort: drive through only when the way will not clear by itself
     // (a ring of forklifts each waiting for the next), or after a long wait behind one that will
     // not move off (broken down, nobody aboard) and cannot be passed. A queue for the same lane,
@@ -518,9 +527,9 @@ function lookAhead(s: GameState, f: Forklift, path: Vec2[], i: number, reach: nu
   return out;
 }
 
-/** The nearest forklift standing on (or driving along) the route ahead, if any, and the route's direction where it is. */
-function trafficAhead(f: Forklift, ahead: Vec2[], all: Forklift[]): { o: Forklift; ux: number; uz: number } | null {
-  let best: { o: Forklift; ux: number; uz: number } | null = null;
+/** The nearest forklift standing on (or driving along) the route ahead, if any, the route's direction where it is, and how far along it is. */
+function trafficAhead(f: Forklift, ahead: Vec2[], all: Forklift[]): { o: Forklift; ux: number; uz: number; along: number } | null {
+  let best: { o: Forklift; ux: number; uz: number; along: number } | null = null;
   let bestAlong = Infinity;
   for (const o of all) {
     if (o === f) continue;
@@ -537,7 +546,7 @@ function trafficAhead(f: Forklift, ahead: Vec2[], all: Forklift[]): { o: Forklif
       const along = s0 + t;
       if (along > 0.3 && along <= LOOK_AHEAD && along < bestAlong && Math.hypot(o.x - a.x - ux * t, o.z - a.z - uz * t) < 1.2) {
         bestAlong = along;
-        best = { o, ux, uz };
+        best = { o, ux, uz, along };
       }
       s0 += len;
     }

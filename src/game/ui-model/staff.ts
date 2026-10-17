@@ -1,10 +1,11 @@
 /**
  * View models for the Staff tab and the person panel. Pure: state in, data out.
  */
-import type { GameState, ShiftId, StaffMember, StaffRole, StaffStatus } from '../../types/game';
+import type { FloorRole, GameState, ShiftId, StaffMember, StaffRole, StaffStatus } from '../../types/game';
 import {
-  ROLES,
+  FLOOR_ROLES,
   ROLE_LABEL,
+  ROLE_PLURAL,
   ROLE_SHORT,
   SHIFTS,
   SHIFT_BY_ID,
@@ -22,21 +23,32 @@ import {
 } from '../config/staff';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import {
+  baysInUse,
   checkerAt,
   clerksAtGate,
   dockNeedsChecker,
   learnRate,
   members,
   paceOf,
+  parkedOnRoad,
   shiftWagePerHour,
+  siteWelfare,
+  sortersOnDuty,
   staffActivity,
   trainingCost,
   traitOf,
   uncrewedForklifts,
   wanted,
 } from '../systems/staffSystem';
+import { getLayout } from '../layout/siteLayout';
+import { carParkCapacity } from '../layout/carPark';
+import { breakSeats } from '../config/welfare';
+import { sortLaneCounts } from '../simulation/helpers';
 import type { Tone } from './describe';
 import { fmtDuration, gameMinutes } from '../../utils/format';
+import { OFFICE_ROLE_DEFS, isOfficeRole } from '../config/office';
+import { officeWeight } from '../systems/officeEffects';
+import { officeView, type OfficeView } from './office';
 
 export const STAFF_STATUS_LABEL: Record<StaffStatus, string> = {
   offsite: 'Off duty',
@@ -114,7 +126,7 @@ export interface RosterRow {
   hours: string;
   premium: number;
   current: boolean;
-  counts: Record<StaffRole, number>;
+  counts: Record<FloorRole, number>;
   wagePerHour: number;
 }
 
@@ -126,11 +138,14 @@ export interface StaffView {
   nextIn: string;
   onSite: number;
   rateNow: number;
-  groups: { role: StaffRole; label: string; rows: StaffRow[] }[];
+  /** People on site by role: the floor roles, then everyone from the office under one heading. */
+  groups: { role: StaffRole | 'office'; label: string; rows: StaffRow[] }[];
   autoCrew: boolean;
   forklifts: number;
   roster: RosterRow[];
-  max: Record<StaffRole, number>;
+  /** The floor roles the roster shows: sorters only once the site has a sorting area. */
+  floorRoles: FloorRole[];
+  max: Record<FloorRole, number>;
   wagesToday: number;
   issues: { key: string; text: string; tone: 'warn' | 'bad' }[];
   /** Each shift's crew with their skills, for the training list. */
@@ -139,6 +154,12 @@ export interface StaffView {
   trainingCentre: number;
   /** Cash on hand (whole dollars), for what training is affordable. */
   cash: number;
+  /** The site office: desks, who fills them and what they do. */
+  office: OfficeView;
+  /** The staff car park: bays and how many are taken, and the people parked on the road because it was full. */
+  carPark: { level: number; bays: number; used: number; onRoad: number; overflowToday: number };
+  /** Staff welfare: the score, the pace it sets (as a percentage either way) and what made it. */
+  welfare: { score: number; pacePct: number; reasons: { label: string; delta: number }[]; seats: number; breakroom: number };
 }
 
 export function staffRow(s: GameState, m: StaffMember): StaffRow {
@@ -188,7 +209,7 @@ function trainRow(s: GameState, m: StaffMember): TrainRow {
   };
 }
 
-const ROLE_ORDER: Record<StaffRole, number> = { operator: 0, checker: 1, clerk: 2 };
+const ROLE_ORDER: Record<StaffRole, number> = { operator: 0, checker: 1, clerk: 2, sorter: 3, manager: 4, accountant: 5, it: 6, sales: 7 };
 
 /** Each shift's crew (everyone still on the roster) with their skills. */
 export function trainingCrews(s: GameState): TrainingCrew[] {
@@ -216,14 +237,20 @@ export function staffView(s: GameState): StaffView {
   const cur = shiftAt(s.time);
   const next = nextShiftChange(s.time);
   const here = members(s).filter((m) => m.status !== 'offsite');
-  const groups = ROLES.map((role) => ({
+  const sorted = (list: StaffMember[]) => list.sort((a, b) => ORDER[a.status] - ORDER[b.status] || ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.name.localeCompare(b.name)).map((m) => staffRow(s, m));
+  const groups: StaffView['groups'] = FLOOR_ROLES.map((role) => ({
     role,
-    label: role === 'operator' ? 'Forklift operators' : role === 'checker' ? 'Dock checkers' : 'Gate clerks',
-    rows: here
-      .filter((m) => m.role === role)
-      .sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name))
-      .map((m) => staffRow(s, m)),
+    label: ROLE_PLURAL[role],
+    rows: sorted(here.filter((m) => m.role === role)),
   }));
+  const officeHere = here.filter((m) => isOfficeRole(m.role));
+  if (officeHere.length) groups.push({ role: 'office', label: 'Office staff', rows: sorted(officeHere) });
+  const L = getLayout(s);
+  const sortingArea = L.sortingArea;
+  if (!sortingArea) {
+    const i = groups.findIndex((g) => g.role === 'sorter');
+    if (i >= 0 && !groups[i]!.rows.length) groups.splice(i, 1);
+  }
   const issues: StaffView['issues'] = [];
   for (const f of uncrewedForklifts(s).sort((a, b) => a.id.localeCompare(b.id))) {
     issues.push({ key: `fl:${f.id}`, text: `${f.id} has no operator: it stays parked.`, tone: 'bad' });
@@ -235,6 +262,14 @@ export function staffView(s: GameState): StaffView {
   }
   const clerks = clerksAtGate(s);
   if (clerks === 0 && !here.some((m) => m.role === 'clerk' && m.status !== 'leaving')) issues.push({ key: 'gate', text: 'Gate on self-service: check-in takes 2.5 times as long.', tone: 'warn' });
+  if (sortingArea) {
+    const lanes = sortLaneCounts(s, L);
+    if (lanes.unsorted > 0 && sortersOnDuty(s) === 0) issues.push({ key: 'sort', text: `Nobody at the sort benches: ${lanes.unsorted} pallet${lanes.unsorted === 1 ? '' : 's'} in the sort lanes go into the racks unscanned.`, tone: 'warn' });
+  }
+  const onRoad = parkedOnRoad(s);
+  if (onRoad > 0) issues.push({ key: 'carpark', text: `Car park full: ${onRoad} ${onRoad === 1 ? 'person is' : 'people are'} parked on the road and walk in through the gate.`, tone: 'warn' });
+  const welfare = siteWelfare(s);
+  if (welfare.reasons.some((r) => r.label.includes('on break'))) issues.push({ key: 'seats', text: `More people on break than seats: welfare suffers. A bigger breakroom (Upgrades → Site) has more.`, tone: 'warn' });
   const minutes = gameMinutes(next.at - s.time);
   return {
     shift: cur,
@@ -253,15 +288,31 @@ export function staffView(s: GameState): StaffView {
       hours: shiftHours(d.id),
       premium: d.premium,
       current: d.id === cur,
-      counts: { operator: wanted(s, d.id, 'operator'), checker: wanted(s, d.id, 'checker'), clerk: wanted(s, d.id, 'clerk') },
+      counts: { operator: wanted(s, d.id, 'operator'), checker: wanted(s, d.id, 'checker'), clerk: wanted(s, d.id, 'clerk'), sorter: wanted(s, d.id, 'sorter') },
       wagePerHour: Math.round(shiftWagePerHour(s, d.id)),
     })),
-    max: { operator: Object.keys(s.forklifts).length, checker: STAFF.maxCheckers, clerk: STAFF.maxClerks },
+    floorRoles: FLOOR_ROLES.filter((r) => r !== 'sorter' || sortingArea),
+    max: { operator: Object.keys(s.forklifts).length, checker: STAFF.maxCheckers, clerk: STAFF.maxClerks, sorter: STAFF.maxSorters },
     wagesToday: Math.round(s.staffing.wagesToday),
     issues,
     training: trainingCrews(s),
     trainingCentre: s.upgrades.trainingCentre ?? 0,
     cash: Math.round(s.economy.cash),
+    office: officeView(s),
+    carPark: {
+      level: s.upgrades.carPark ?? 0,
+      bays: carParkCapacity(s.upgrades.carPark ?? 0),
+      used: baysInUse(s),
+      onRoad: parkedOnRoad(s),
+      overflowToday: s.carPark?.overflowToday ?? 0,
+    },
+    welfare: {
+      score: Math.round(welfare.score),
+      pacePct: Math.round((welfare.pace - 1) * 100),
+      reasons: welfare.reasons,
+      seats: breakSeats(s.upgrades.breakroom ?? 0),
+      breakroom: s.upgrades.breakroom ?? 0,
+    },
   };
 }
 
@@ -272,6 +323,8 @@ export interface PersonView extends StaffRow {
   wage: number;
   onSiteFor: string;
   post: { kind: 'forklift' | 'dock' | 'truck'; id: string; label: string }[];
+  /** An office role: what their role does for the business. */
+  officeText: string | null;
   /** A note when they have been taken off the roster (null while on it). */
   dismissed: string | null;
   /** Skill: progress to the next level, what their level does, what training costs. */
@@ -289,6 +342,10 @@ export interface PersonView extends StaffRow {
 /** What someone's pace (level and trait) means for their role, e.g. "Drives and handles pallets 7% faster than the standard pace." */
 function paceText(m: StaffMember): string {
   const pct = Math.round((paceOf(m) - 1) * 100);
+  if (isOfficeRole(m.role)) {
+    const more = Math.round((officeWeight(m) - 1) * 100);
+    return more > 0 ? `Their office work goes ${more}% further than a rookie's (skill and trait together).` : 'Their office work counts as one person; skilled and expert staff count for more.';
+  }
   if (pct <= 0) return `Works at the standard pace; skilled staff work ${Math.round((SKILL.pace[1]! - 1) * 100)}% faster.`;
   switch (m.role) {
     case 'operator':
@@ -297,6 +354,10 @@ function paceText(m: StaffMember): string {
       return `Pallets change hands ${pct}% faster than the standard pace at the door they check.`;
     case 'clerk':
       return `Checks trucks in and out ${pct}% faster than the standard pace.`;
+    case 'sorter':
+      return `Scans and labels pallets ${pct}% faster than the standard pace.`;
+    default:
+      return `Works ${pct}% faster than the standard pace.`;
   }
 }
 
@@ -326,6 +387,7 @@ export function personView(s: GameState, id: string): PersonView | null {
     dismissed: m.dismissed
       ? `Taken off the roster: ${mins < 0 ? 'at home' : 'goes home at the end of this visit'}. Enlarging the shift again within a day brings them back before anyone new is hired.`
       : null,
+    officeText: isOfficeRole(m.role) ? OFFICE_ROLE_DEFS[m.role].does : null,
     progressText: p.text,
     progress: p.progress,
     skillText: paceText(m),

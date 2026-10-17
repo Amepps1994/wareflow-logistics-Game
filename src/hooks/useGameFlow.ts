@@ -1,14 +1,14 @@
 /**
  * Glue between player selection, the shipment tracker, the tutorial and audio:
  * - selecting a truck/pallet/shipment shows its shipment in the tracking panel
- * - tutorial step 1 completes when the arriving truck is selected (or its shipment, or one of its pallets)
+ * - the tutorial's arrival step completes when the arriving truck is selected (or its shipment, or one of its pallets)
  * - the camera is guided at the start of each tutorial step
  * - audio is unlocked on the first user gesture (browser autoplay rules)
  */
 import { useEffect } from 'react';
 import { useGameStore, runCommand } from '../stores/gameStore';
 import { useUiStore } from '../stores/uiStore';
-import { TUTORIAL_TRUCK, TUTORIAL_OUTBOUND_TRUCK } from '../game/systems/progressionSystem';
+import { TUTORIAL_STEP, TUTORIAL_TRUCK, TUTORIAL_OUTBOUND_TRUCK } from '../game/systems/progressionSystem';
 import { audio } from '../game/audio/audioService';
 
 export function useGameFlow(): void {
@@ -43,7 +43,7 @@ export function useGameFlow(): void {
     [],
   );
 
-  // tutorial: advance step 1 on selection, guide the camera at each step
+  // tutorial: advance the arrival step on selection, guide the camera at each step
   useEffect(() => {
     let lastStep = -1;
     let lastSession = -1;
@@ -60,28 +60,27 @@ export function useGameFlow(): void {
         lastStep = -1;
       }
       const truck = st.trucks[TUTORIAL_TRUCK];
-      if (st.tutorial.step === 1 && truck) {
-        // the truck itself, its shipment (the tracking panel's card, the Trucks table's link) or one of its pallets all count as finding it
+      if (st.tutorial.step === TUTORIAL_STEP.arrival && truck) {
+        // the truck itself, its shipment (the Overview page's tracking card or Trucks list) or one of its pallets all count as finding it
         const sel = ui.selection;
         const found =
           !!sel &&
           (sel.id === TUTORIAL_TRUCK ||
             (sel.kind === 'shipment' && sel.id === truck.shipmentId) ||
             (sel.kind === 'pallet' && st.pallets[sel.id]?.shipmentId === truck.shipmentId));
-        if (found || truck.assignedDock) runCommand('tutorialAdvance', 2);
+        if (found || truck.assignedDock) runCommand('tutorialAdvance', TUTORIAL_STEP.dock);
       }
       const step = st.tutorial.step;
       if (step === lastStep) return;
       lastStep = step;
-      if (step === 1) {
+      if (step === TUTORIAL_STEP.arrival) {
         ui.requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_TRUCK } });
-        // the step names the Trucks table, so that is the table on screen
+        // the step names the Trucks list, so that is the list the Overview page shows
         ui.setFleetTab('trucks');
-        ui.setBottomCollapsed(false);
       }
       // the dock the truck was given (usually Dock 1, once TRK-2206 has left it), like the card's Show me
-      else if (step === 3) ui.requestCamera({ kind: 'focus', entity: { kind: 'dock', id: truck?.assignedDock ?? 'D2' } });
-      else if (step === 4 && st.trucks[TUTORIAL_OUTBOUND_TRUCK]) ui.requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_OUTBOUND_TRUCK } });
+      else if (step === TUTORIAL_STEP.unload) ui.requestCamera({ kind: 'focus', entity: { kind: 'dock', id: truck?.assignedDock ?? 'D2' } });
+      else if (step === TUTORIAL_STEP.load && st.trucks[TUTORIAL_OUTBOUND_TRUCK]) ui.requestCamera({ kind: 'focus', entity: { kind: 'truck', id: TUTORIAL_OUTBOUND_TRUCK } });
     };
     const unsubGame = useGameStore.subscribe(check);
     const unsubUi = useUiStore.subscribe((u, prev) => {

@@ -134,11 +134,11 @@
   }
 }
 
-/* "opened in another tab": centred over the world just above the tracking panel (--track-h from useHudLayout;
-   OpenElsewhereBanner keeps it between the side panels when they leave room), over the panels, below dialogs */
+/* "opened in another tab": centred over the world at the bottom (OpenElsewhereBanner keeps it between the
+   side panels when they leave room), over the panels, below dialogs */
 .banner {
   position: absolute;
-  bottom: calc(var(--track-h) + var(--gutter));
+  bottom: var(--gutter);
   left: var(--gutter);
   right: var(--gutter);
   z-index: 55;

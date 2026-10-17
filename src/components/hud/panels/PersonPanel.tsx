@@ -5,7 +5,7 @@ import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { fmtMoney } from '../../../utils/format';
 import { Button, KV, Progress, Section, IconButton } from '../../ui/primitives';
-import { IconFocus, IconGraduationCap, IconHardHat, IconLocateFixed, IconUsers } from '../../ui/icons';
+import { IconBuilding2, IconFocus, IconGraduationCap, IconHardHat, IconLocateFixed, IconUsers } from '../../ui/icons';
 import { audio } from '../../../game/audio/audioService';
 import { focusAction, followAction, perform, pointOf } from '../actions';
 import { EntityLink, Note, PanelHead, panelStyles as s } from './common';
@@ -32,8 +32,8 @@ export function PersonPanel({ id }: { id: string }) {
   return (
     <div className={s.view}>
       <PanelHead
-        icon={IconHardHat}
-        tone={v.role === 'operator' ? 'warn' : v.role === 'checker' ? 'good' : 'info'}
+        icon={v.officeText ? IconBuilding2 : IconHardHat}
+        tone={v.role === 'operator' ? 'warn' : v.role === 'checker' ? 'good' : v.role === 'clerk' ? 'info' : 'accent'}
         eyebrow={`${v.roleLabel} · ${v.id}`}
         title={v.name}
         subtitle={`${v.shiftLabel} · ${v.hours}`}
@@ -49,6 +49,7 @@ export function PersonPanel({ id }: { id: string }) {
       <p className={s.hint} style={{ marginTop: 6 }}>
         {v.activity}
       </p>
+      {v.officeText ? <Note>{v.officeText}</Note> : null}
       {v.dismissed ? <Note tone="warn">{v.dismissed}</Note> : null}
       <Section title="Skills" aside={v.learnText || undefined}>
         <div className={s.progressBlock}>

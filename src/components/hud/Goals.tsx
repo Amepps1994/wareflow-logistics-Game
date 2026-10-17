@@ -5,9 +5,9 @@ import { useUiStore } from '../../stores/uiStore';
 import { goalsView, type GoalRow, type GoalState } from '../../game/ui-model/goals';
 import { GOAL_CHAPTERS } from '../../game/config/goals';
 import { fmtMoney } from '../../utils/format';
-import { Progress, cx } from '../ui/primitives';
-import { IconChevronDown, IconCircleCheck, IconLock, IconTarget, IconX } from '../ui/icons';
-import l from './LeftStack.module.css';
+import { Progress, Section, cx } from '../ui/primitives';
+import { IconCircleCheck, IconLock, IconTarget, IconX } from '../ui/icons';
+import { panelStyles as p } from './panels/common';
 import o from './Overlays.module.css';
 import s from './Goals.module.css';
 
@@ -17,42 +17,33 @@ const openGoals = () => useUiStore.getState().setOverlay('goals');
 const STATE_WORD: Record<GoalState, string> = { done: 'Done', active: 'Active', available: '', locked: 'Locked' };
 const STATE_NAME: Record<GoalState, string> = { done: 'Done', active: 'Active', available: 'Available', locked: 'Locked' };
 
-/** Left column: the next few career goals and how close each is. Hidden during the tutorial and once every goal is done. */
-export function GoalsCard() {
+/** The Overview page's last section: the next few career goals and how close each is. Hidden during the tutorial and once every goal is done. */
+export function GoalsSection() {
   const tutorial = useSim((st) => st.tutorial.active);
-  const collapsed = useUiStore((u) => u.settings.goalsCollapsed);
   const v = useNetwork((n) => goalsView(n.states, n.progress), deepEqual);
   if (tutorial || !v.next.length) return null;
-  const toggle = () => useUiStore.getState().updateSettings({ goalsCollapsed: !collapsed });
   return (
-    <section className={cx(l.card, s.card)} data-hud="goals" aria-label="Goals">
-      <header className={l.cardHead}>
-        <span className={cx(l.badge, s.badge)}>
-          <IconTarget size={15} />
+    <Section
+      title={
+        <span className={s.sectionTitle}>
+          <IconTarget size={14} /> Goals
         </span>
-        <button type="button" className={s.headText} onClick={openGoals} title="See every goal (G)">
-          Goals · {v.done} of {v.total}
-          <span>{v.chapter}</span>
+      }
+      aside={
+        <button type="button" className={s.sectionAside} onClick={openGoals} title="See every goal (G)">
+          {v.done} of {v.total} · {v.chapter}
         </button>
-        <button type="button" className={cx(l.close, s.chevron, collapsed && s.chevronUp)} aria-expanded={!collapsed} aria-label={collapsed ? 'Show goals' : 'Hide goals'} title={collapsed ? 'Show goals' : 'Hide goals'} onClick={toggle}>
-          <IconChevronDown size={14} />
-        </button>
-      </header>
-      {collapsed ? (
-        <p className={s.nextLine}>Next: {v.next[0]!.title}</p>
-      ) : (
-        <>
-          <ul className={s.list}>
-            {v.next.map((g, i) => (
-              <GoalItem key={g.id} g={g} detail={i === 0} />
-            ))}
-          </ul>
-          <button type="button" className={l.link} onClick={openGoals}>
-            All goals
-          </button>
-        </>
-      )}
-    </section>
+      }
+    >
+      <ul className={s.list}>
+        {v.next.map((g, i) => (
+          <GoalItem key={g.id} g={g} detail={i === 0} />
+        ))}
+      </ul>
+      <button type="button" className={cx(p.link, s.allGoals)} onClick={openGoals}>
+        All goals
+      </button>
+    </Section>
   );
 }
 
@@ -85,7 +76,7 @@ function GoalItem({ g, detail }: { g: GoalRow; detail: boolean }) {
   );
 }
 
-/** Every goal by chapter, done or not (the G key, the Goals card, the account menu). */
+/** Every goal by chapter, done or not (the G key, the Goals tab, the Overview page's goals, the account menu). */
 export function GoalsOverlay() {
   const open = useUiStore((u) => u.overlay === 'goals');
   const ref = useRef<HTMLDivElement>(null);
