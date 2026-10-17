@@ -488,6 +488,14 @@ night 22–06 at +30%) and three roles, each with a coloured vest in the world:
   default every forklift is crewed on every shift; switch that off to set the
   operator count per shift by hand (fewer people at night saves wages but
   leaves forklifts idle).
+Everyone has a face and hair of their own (picked like their name), a white
+hard hat and the vest of their role on the floor, or shirt sleeves and a
+lanyard at a desk in the office; dock checkers and sorters carry a hand
+scanner at their post. The floor is signed as a hub's is: INBOUND painted at
+a conveyor door and OUTBOUND at a door that loads orders only, GOODS IN and
+GOODS OUT plates beside the dock numbers outside, SORTATION across the
+sorting area, and yellow rack-end protectors at every aisle mouth.
+
 - **Dock checkers** (lime) stand at the doors where trucks are docked. Without
   one, the forklift operator checks and signs for every pallet at the door,
   which costs about 50 seconds per pallet; at a conveyor door the checker
@@ -602,6 +610,21 @@ outbound doors on their own. The Stock tab counts pallets on the conveyor and
 in the lanes as incoming; stock on hand still only rises when a pallet lands
 in a rack.
 
+#### Cross-docking and the hub's KPIs
+
+A parcel hub does not stow what is leaving again the same day. When a sorter
+has scanned a cage or pallet in the sort lanes and an open order is short of
+that product, it is **cross-docked**: allocated to the order that must leave
+soonest and picked straight from the sort lane to that order's staging lane,
+one forklift trip instead of a put-away and a pick later. The Performance tab
+counts the cross-docked loads and shows the KPIs a distribution centre is
+run by: **dock-to-stock time** (from a delivery's arrival at the gate until
+its last pallet is in the racks or on its way to an order, recent average),
+**perfect orders** (today's shipments on time, in full and undamaged, as a
+share of those finished) and **pallet moves per labour hour** (forklift
+moves, cages conveyed and pallets sorted today, divided by the hours
+everyone has worked on site).
+
 #### The logistics steps
 
 Shipment tracking on the Overview page follows each shipment through the steps
@@ -672,9 +695,17 @@ within what each role takes:
 Office staff work the day shift at their own desks in the office block (they
 walk from the car park to its door and are paid $30–$34 an hour while on site,
 rookie rates), and their effect holds all day while they are on the roster.
+The block's ground floor is laid out like a distribution centre's site
+office: a reception by the door with a counter, visitor chairs and a live
+dashboard on the wall, a corridor up the middle with open-plan desk pods
+either side, the operations manager's glass office in the corner with its
+window on the yard, the IT room with its server racks, a meeting room with a
+whiteboard and a kitchenette. Each role has its room: the manager takes the
+corner office and IT technicians the IT room once the office has grown to
+them (both floors), everyone else a pod desk, and people walk in through the
+door and along the corridor to their desk and leave the same way at 14:00.
 Zoom in, or click someone at a desk, and the block opens up like the
-warehouse: the desks, screens, reception and meeting room, and the office
-staff at work in shirt sleeves. Their effect grows with their skill level and
+warehouse. Their effect grows with their skill level and
 their trait: a skilled office worker's work goes 30% further than a rookie's,
 an expert's 60%, and an **Organiser** (an office trait) a fifth more again.
 The Staff tab lists each role's people under it with their training. The
