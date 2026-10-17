@@ -34,6 +34,14 @@ const NORMALS: Record<Side, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 
 const H = BUILDING.height;
 const CUT_H = FLOOR_Y + 0.9;
 const T = BUILDING.wall;
+/**
+ * The white coping along the top of the walls. The cladding stops halfway up inside it, and the dark plinth
+ * just under the floor slab's top: two faces in one plane fight over every pixel, and the winner changes as
+ * the view moves, which flickers (the wall tops show once the roof lifts away).
+ */
+const COPING = 0.32;
+const WALL_TOP = H - COPING / 2;
+const PLINTH = FLOOR_Y - 0.01;
 
 interface WallSide {
   side: Side;
@@ -477,17 +485,21 @@ export class WarehouseLayer {
           const len = rb - ra;
           const cx = (ra + rb) / 2;
           const c = clad(cx);
-          g.block(len, H, T, cx, 0, czz, c.wall, { ao: 0.72 });
-          g.block(len + 0.02, 0.32, T + 0.06, cx, H - 0.32, czz, '#f4f7fd');
-          g.block(len + 0.02, FLOOR_Y, T + 0.04, cx, 0, czz, c.dark);
+          g.block(len, WALL_TOP, T, cx, 0, czz, c.wall, { ao: 0.72 });
+          // the coping and plinth reach a little past the building's corners, but stop at the join, where the
+          // blue plinth and the grey one would otherwise overlap
+          const pa = ra === lo ? ra - 0.01 : ra;
+          const pb = rb === hi ? rb + 0.01 : rb;
+          g.block(pb - pa, COPING, T + 0.06, (pa + pb) / 2, H - COPING, czz, '#f4f7fd');
+          g.block(pb - pa, PLINTH, T + 0.04, (pa + pb) / 2, 0, czz, c.dark);
           ribs(g, Math.max(ra, ax < bx ? ax : bx), az, Math.min(rb, ax < bx ? bx : ax), bz, nx, nz, FLOOR_Y, H - 0.35);
         }
       } else {
         const len = Math.abs(bz - az);
         const c = clad(ax);
-        g.block(T, H, len, ax, 0, czz, c.wall, { ao: 0.72 });
-        g.block(T + 0.06, 0.32, len + 0.02, ax, H - 0.32, czz, '#f4f7fd');
-        g.block(T + 0.04, FLOOR_Y, len + 0.02, ax, 0, czz, c.dark);
+        g.block(T, WALL_TOP, len, ax, 0, czz, c.wall, { ao: 0.72 });
+        g.block(T + 0.06, COPING, len + 0.02, ax, H - COPING, czz, '#f4f7fd');
+        g.block(T + 0.04, PLINTH, len + 0.02, ax, 0, czz, c.dark);
         ribs(g, ax, az, bx, bz, nx, nz, FLOOR_Y, H - 0.35);
       }
       ws.solid.add(mesh(g.build()));
@@ -511,15 +523,15 @@ export class WarehouseLayer {
       /** A solid stretch of the dock wall, split where the company's part ends. */
       const solid = (a: number, b: number) => {
         const cuts = partial && a < edge && b > edge ? [a, edge, b] : [a, b];
-        for (let k = 1; k < cuts.length; k++) g.block(cuts[k]! - cuts[k - 1]!, H, T, (cuts[k - 1]! + cuts[k]!) / 2, 0, zW, clad((cuts[k - 1]! + cuts[k]!) / 2).wall, { ao: 0.72 });
+        for (let k = 1; k < cuts.length; k++) g.block(cuts[k]! - cuts[k - 1]!, WALL_TOP, T, (cuts[k - 1]! + cuts[k]!) / 2, 0, zW, clad((cuts[k - 1]! + cuts[k]!) / 2).wall, { ao: 0.72 });
       };
       for (const o of openings) {
         const left = o.x - DOOR_WIDTH / 2;
         const right = o.x + DOOR_WIDTH / 2;
         if (left > cursor) solid(cursor, left);
         if (o.open) {
-          d.block(DOOR_WIDTH, H - top, T, o.x, top, zW, P.wallBlue, { ao: 0.95 });
-          g.block(DOOR_WIDTH, FLOOR_Y, T, o.x, 0, zW, P.wallBlueDark);
+          d.block(DOOR_WIDTH, WALL_TOP - top, T, o.x, top, zW, P.wallBlue, { ao: 0.95 });
+          g.block(DOOR_WIDTH, PLINTH, T, o.x, 0, zW, P.wallBlueDark);
           // frame & shelter
           d.block(DOOR_WIDTH + 0.5, 0.25, 0.3, o.x, top, zW + 0.2, P.trimNavy);
           for (const s of [-1, 1]) d.block(0.25, DOOR_HEIGHT, 0.3, o.x + s * (DOOR_WIDTH / 2 + 0.12), FLOOR_Y, zW + 0.2, P.trimNavy);
@@ -534,7 +546,7 @@ export class WarehouseLayer {
         cursor = right;
       }
       if (x1 + T / 2 > cursor) solid(cursor, x1 + T / 2);
-      g.block(x1 - x0 + T + 0.02, 0.32, T + 0.06, (x0 + x1) / 2, H - 0.32, zW, '#f4f7fd');
+      g.block(x1 - x0 + T + 0.02, COPING, T + 0.06, (x0 + x1) / 2, H - COPING, zW, '#f4f7fd');
       // ribs only on solid stretches
       let c2 = x0;
       for (const o of openings) {
@@ -599,21 +611,23 @@ export class WarehouseLayer {
     // --- roof --------------------------------------------------------------------------------
     const r = new GeoBuilder();
     // the company's roof, white with blue trim; the end it has not grown into is grey, with grey trim
-    const roofPart = (a: number, b: number, mine: boolean) => {
+    // `trimA` false: the west end meets the company's roof, whose blue trim already runs along the join (two
+    // trims in one place, blue and grey, would flicker between the two)
+    const roofPart = (a: number, b: number, mine: boolean, trimA = true) => {
       const w = b - a;
       const mid = (a + b) / 2;
       const trim = mine ? P.roofTrim : P.roofTrimGrey;
       r.block(w, 0.3, z1 - z0 + T, mid, H - 0.05, (z0 + z1) / 2, mine ? P.roof : P.roofGrey, { top: 1.03 });
-      r.block(w + 0.2, 0.55, 0.3, mid, H, z1 + T / 2, trim);
-      r.block(w + 0.2, 0.55, 0.3, mid, H, z0 - T / 2, trim);
-      r.block(0.3, 0.55, z1 - z0 + T, a, H, (z0 + z1) / 2, trim);
+      const ta = trimA ? a - 0.1 : a + 0.15;
+      for (const z of [z1 + T / 2, z0 - T / 2]) r.block(b + 0.1 - ta, 0.55, 0.3, (ta + b + 0.1) / 2, H, z, trim);
+      if (trimA) r.block(0.3, 0.55, z1 - z0 + T, a, H, (z0 + z1) / 2, trim);
       r.block(0.3, 0.55, z1 - z0 + T, b, H, (z0 + z1) / 2, trim);
       // skylights
       for (let x = x0 + 5; x < x1 - 4; x += 7.5) if (x - 1.1 > a + 0.4 && x + 1.1 < b - 0.4) r.block(2.2, 0.18, 22, x, H + 0.25, (z0 + z1) / 2 - 1, mine ? P.skylight : P.hvac, { top: 1.05 });
     };
     if (partial) {
       roofPart(x0 - T / 2, edge, true);
-      roofPart(edge, x1 + T / 2, false);
+      roofPart(edge, x1 + T / 2, false, false);
     } else roofPart(x0 - T / 2, x1 + T / 2, true);
     // HVAC units, on the company's roof
     for (const [hx, hz] of [
