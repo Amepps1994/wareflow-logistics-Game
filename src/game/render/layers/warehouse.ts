@@ -459,18 +459,21 @@ export class WarehouseLayer {
     const edge = this.edge;
     const partial = edge < x1 - 0.01;
     const clad = (x: number) => (x > edge + 0.01 ? { wall: P.wallGrey, dark: P.wallGreyDark, light: P.wallGreyLight } : { wall: P.wallBlue, dark: P.wallBlueDark, light: P.wallBlueLight });
-    const ribs = (g: GeoBuilder, ax: number, az: number, bx: number, bz: number, nx: number, nz: number, h0: number, h1: number) => {
+    /** Profile ribs along a wall run, none where something is fixed to the wall (`gaps`: stretches along the run, in x or z). */
+    const ribs = (g: GeoBuilder, ax: number, az: number, bx: number, bz: number, nx: number, nz: number, h0: number, h1: number, gaps: [number, number][] = []) => {
       const len = Math.hypot(bx - ax, bz - az);
       const n = Math.floor(len / 1.1);
       for (let k = 1; k < n; k++) {
         const t = k / n;
+        const along = Math.abs(nz) > 0 ? ax + (bx - ax) * t : az + (bz - az) * t;
+        if (gaps.some(([a, b]) => along > a && along < b)) continue;
         const x = ax + (bx - ax) * t + nx * (T / 2 + 0.03);
         const z = az + (bz - az) * t + nz * (T / 2 + 0.03);
         g.block(Math.abs(nx) > 0 ? 0.06 : 0.16, h1 - h0, Math.abs(nz) > 0 ? 0.06 : 0.16, x, h0, z, clad(x).light);
       }
     };
     /** A plain wall run, split at the edge when it crosses it (the north wall of a part-let building). */
-    const plainWall = (side: Side, ax: number, az: number, bx: number, bz: number) => {
+    const plainWall = (side: Side, ax: number, az: number, bx: number, bz: number, gaps: [number, number][] = []) => {
       const ws = mkSide(side);
       const g = new GeoBuilder();
       const [nx, nz] = NORMALS[side];
@@ -500,14 +503,15 @@ export class WarehouseLayer {
         g.block(T, WALL_TOP, len, ax, 0, czz, c.wall, { ao: 0.72 });
         g.block(T + 0.06, COPING, len + 0.02, ax, H - COPING, czz, '#f4f7fd');
         g.block(T + 0.04, PLINTH, len + 0.02, ax, 0, czz, c.dark);
-        ribs(g, ax, az, bx, bz, nx, nz, FLOOR_Y, H - 0.35);
+        ribs(g, ax, az, bx, bz, nx, nz, FLOOR_Y, H - 0.35, gaps);
       }
       ws.solid.add(mesh(g.build()));
       return ws;
     };
     plainWall('N', x0, z0, x1, z0);
     plainWall('W', x0, z0, x0, z1);
-    const east = plainWall('E', x1, z0, x1, z1);
+    // the staff door, its canopy and the sign over it (a rib through them would also flicker against the door's face)
+    const east = plainWall('E', x1, z0, x1, z1, [[WALK.doorIn.z - 1.2, WALK.doorIn.z + 1.2]]);
 
     // dock wall with openings
     const south = mkSide('S');
