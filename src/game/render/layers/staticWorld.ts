@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, groundMaterial, mesh, planarUV } from '../geo';
 import { P } from '../palette';
-import { APRON, BUILDING, DOCK_XS, GATE_OPENING, LANES, SITE, STALL_XS, STALL_Z } from '../../layout/siteLayout';
+import { APRON, BUILDING, GATE_OPENING, LANES, SITE, STALL_XS, STALL_Z } from '../../layout/siteLayout';
 import { arrowTexture, concreteTexture, floorNumber, grainTexture, wallSign } from '../textures';
 import { siteDef, type Scenery } from '../../config/sites';
 import { ContactShadows } from '../contactShadows';
@@ -97,13 +97,7 @@ export function buildStaticWorld(siteId: string): THREE.Group {
     path(px, -3.75, 33.6, -3.75);
     path(31.0, LANES.gateZ - 3.0, 31.0, LANES.gateZ + 2.6);
   }
-  // dock guide lines on the apron
-  for (let i = 0; i <= DOCK_XS.length; i++) {
-    const x = i < DOCK_XS.length ? DOCK_XS[i]! - 4 : DOCK_XS[DOCK_XS.length - 1]! + 4;
-    g.line(x, APRON.z0 + 0.3, x, APRON.z1 - 0.6, 0.16, 0.035, P.laneYellow);
-  }
-  for (const x of DOCK_XS) g.line(x - 1.6, APRON.z0 + 0.3, x - 1.6, APRON.z0 + 6, 0.1, 0.036, '#ffffff');
-  for (const x of DOCK_XS) g.line(x + 1.6, APRON.z0 + 0.3, x + 1.6, APRON.z0 + 6, 0.1, 0.036, '#ffffff');
+  // (the dock bays on the apron are painted by the apron layer, for the doors the building has: layers/apron.ts)
   // staging stalls
   for (const x of STALL_XS) {
     g.outline(x - 1.85, STALL_Z.north, x + 1.85, STALL_Z.south, 0.14, 0.035, P.stallLine);
@@ -129,7 +123,6 @@ export function buildStaticWorld(siteId: string): THREE.Group {
     m.renderOrder = 1;
     decals.add(m);
   };
-  DOCK_XS.forEach((x, i) => decal(floorNumber(String(i + 1)), 2.6, 2.6, x, APRON.z1 - 2.2));
   STALL_XS.forEach((x, i) => decal(floorNumber(`S${i + 1}`, '#e7b73a'), 2.4, 2.4, x, STALL_Z.north + 2.2, 0, 0.85));
   const arrow = arrowTexture();
   // lane direction arrows (right-hand traffic)
