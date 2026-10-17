@@ -53,7 +53,7 @@ import { officeChanged, officeEffects } from './officeEffects';
 import { staffName } from '../../data/people';
 import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, nearestWalkNode, parkSide, sortStand, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
 import { BUILDING, INTERIOR, type SiteLayout } from '../layout/siteLayout';
-import { carParkBays, roadSpot } from '../layout/carPark';
+import { bayAt, carParkBays, roadSpot } from '../layout/carPark';
 import type { SimContext } from '../simulation/context';
 import { addLedger, notify } from '../simulation/helpers';
 import type { Pallet } from '../../types/game';
@@ -583,7 +583,7 @@ function parkCar(s: GameState, m: StaffMember, count = true): Vec2 {
 export function carSpot(s: GameState, m: StaffMember): Vec2 {
   if (m.bay === undefined) return WALK.car;
   if (m.bay < 0) return roadSpot(-1 - m.bay).front;
-  return carParkBays(s.upgrades.carPark ?? 0)[m.bay]?.front ?? WALK.car;
+  return bayAt(s.upgrades.carPark ?? 0, m.bay)?.front ?? WALK.car;
 }
 
 /** Everyone on site without a car yet (a new game, a save from before the car park) gets a bay, or the road. */

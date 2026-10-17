@@ -27,6 +27,7 @@ import { adoptShipments, emptyContracts, judgedFrom, signStarters } from '../sys
 import { SLA } from '../config/contracts';
 import { IN_DESKTOP_APP, flushSaves } from '../desktop';
 import { isWarehouseSize } from '../config/warehouse';
+import { bayFromBefore } from '../layout/carPark';
 
 export interface UiSettings {
   labels: 'smart' | 'all' | 'off';
@@ -601,6 +602,8 @@ function normalise(state: GameState): GameState {
     crewAtPosts(out, L);
   }
   ensureSkills(out); // a save from before traits and experience
+  // from before a bay kept its number as the car park grew (1.5.0): a car in row C stays where it was
+  for (const m of Object.values(out.staff)) if (typeof m.bay === 'number' && m.bay >= 0) m.bay = bayFromBefore(out.upgrades.carPark ?? 0, m.bay);
   assignBays(out); // a save from before the car park: the people on site have their cars in it
   return out;
 }
