@@ -2,13 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fillRacks, harness, quiet } from './harness';
 import { triggerEvent } from '../src/game/systems/eventSystem';
-import { CREDIT_LIMIT, TRUCK } from '../src/game/config/balance';
+import { CREDIT_LIMIT, SIM_SECONDS_PER_GAME_MINUTE, TRUCK } from '../src/game/config/balance';
 import { createPallet } from '../src/game/entities/factories';
 import { isDockedStatus, slotFree } from '../src/game/simulation/helpers';
 import { truckAtRest } from '../src/game/systems/truckSystem';
 import { storageRoom } from '../src/game/systems/dockSystem';
 import { delayCause } from '../src/game/systems/delaySystem';
 import { scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
+import { PRODUCTS } from '../src/data/products';
+import { checkInvariants } from './invariants';
 
 test('docking an inbound truck creates one unload job per pallet', () => {
   const h = harness({ tutorial: true });
@@ -439,4 +441,31 @@ test('an inbound truck whose cargo goes to the cold room is not held back from a
   h.cmd.setAutopilot(true);
   assert.ok(h.run(10, () => !!inb().assignedDock), `the cold room has room for it, so the door is its (${inb().status})`);
   assert.equal(out.assignedDock, null, 'the outbound truck waits its turn');
+});
+
+test('an outbound truck waiting at the only loading door for stock it cannot have yet gives the door up to a truck that is ready to load', () => {
+  const h = harness({ start: 'unit' });
+  const s = h.s;
+  quiet(s);
+  // the unit's doors: Dock 1 loads orders, the other (the conveyor door) takes deliveries only
+  for (const d of Object.values(s.docks)) d.mode = d.id === 'D1' ? 'outbound' : 'inbound';
+  const inRacks = (sku: string) => Object.values(s.pallets).filter((p) => p.sku === sku && p.loc.kind === 'slot' && h.L().slots[p.loc.slotId]?.kind === 'rack').length;
+  // an order for a product the racks hold none of: its truck docks and waits for stock, with a long leave-by
+  const none = PRODUCTS.find((p) => p.storage !== 'cold' && inRacks(p.sku) === 0)!;
+  const shortId = scheduleOutbound(h.ctx(), { sku: none.sku, pallets: 3, etaMinutes: 2, allowanceMinutes: 240 })!;
+  const short = s.trucks[s.shipments[shortId]!.truckId!]!;
+  assert.ok(h.run(30 * SIM_SECONDS_PER_GAME_MINUTE, () => short.assignedDock === 'D1' && short.status === 'waiting' && short.waitCause === 'stock'), `at the door waiting for stock (${short.status}: ${short.note})`);
+  // an order for a product in stock: picked ahead of its truck, which then finds the door taken
+  const stocked = PRODUCTS.find((p) => inRacks(p.sku) >= 2)!;
+  const readyId = scheduleOutbound(h.ctx(), { sku: stocked.sku, pallets: 2, etaMinutes: 25 })!;
+  const ready = s.trucks[s.shipments[readyId]!.truckId!]!;
+  assert.ok(h.run(45 * SIM_SECONDS_PER_GAME_MINUTE, () => ready.checkedIn && s.shipments[readyId]!.picked === 2), `picked and checked in (${ready.status}: ${ready.note}, picked ${s.shipments[readyId]!.picked})`);
+  // the stock-out truck makes way: a staging bay for it, Dock 1 for the ready one
+  assert.ok(h.run(10 * SIM_SECONDS_PER_GAME_MINUTE, () => ready.assignedDock === 'D1'), `the ready truck gets the door (${ready.status}: ${ready.note}; ${short.id} ${short.status}: ${short.note})`);
+  assert.ok(short.goal?.kind === 'stall' || truckAtRest(short) === 'stall', `${short.id} in a staging bay (${short.status}: ${short.note})`);
+  assert.ok(s.notifications.some((n) => n.title === `${short.id} moved to staging bay ${(short.stall ?? 0) + 1}`), 'the player is told');
+  assert.ok(h.run(30 * SIM_SECONDS_PER_GAME_MINUTE, () => s.shipments[readyId]!.loaded === 2 && ready.assignedDock === null), `the ready truck loads and leaves (${ready.status}: ${ready.note})`);
+  // with the door free again and nobody ready waiting, the stock-out truck gets it back to wait for its stock
+  assert.ok(h.run(15 * SIM_SECONDS_PER_GAME_MINUTE, () => short.assignedDock === 'D1'), `the door back (${short.status}: ${short.note})`);
+  assert.deepEqual(checkInvariants(s), []);
 });

@@ -17,8 +17,8 @@ import st from './StaffPanel.module.css';
 
 const SHIFT_ICON = { day: IconSun, evening: IconSunset, night: IconMoon } as const;
 
-/** The roster grid's columns: the shift, one per floor role shown, the pay. */
-const gridColumns = (roles: number) => ({ gridTemplateColumns: `minmax(0, 1.25fr) repeat(${roles}, minmax(0, 1fr)) minmax(0, 0.8fr)` });
+/** The roster grid's columns: the role, then one per shift (the shift headers and the steppers under them). */
+const gridColumns = (shifts: number) => ({ gridTemplateColumns: `minmax(0, 1.15fr) repeat(${shifts}, minmax(0, 1fr))` });
 
 /** Staff tab: who is on duty and what they are doing, the shift roster and wages. */
 export function StaffPanel() {
@@ -84,42 +84,46 @@ export function StaffPanel() {
           </div>
           <Toggle checked={v.autoCrew} label="Crew every forklift on every shift" onChange={(on) => runCommand('setAutoCrew', on)} />
         </div>
-        <div className={st.grid} role="table" aria-label="People per shift and role">
-          <div className={cx(st.gridRow, st.gridHead)} role="row" style={gridColumns(v.floorRoles.length)}>
-            <span role="columnheader">Shift</span>
-            {v.floorRoles.map((r) => (
-              <span key={r} role="columnheader" className={st.roleHead} style={{ boxShadow: `inset 0 -3px 0 ${VEST_COLOR[r]}` }}>
-                {ROLE_SHORT[r]}
+        <div className={st.grid} role="table" aria-label="People per role and shift">
+          <div className={cx(st.gridRow, st.gridHead)} role="row" style={gridColumns(v.roster.length)}>
+            <span role="columnheader">Role</span>
+            {v.roster.map((row) => (
+              <span key={row.shift} role="columnheader" className={cx(st.shiftHead, row.current && st.current)} title={row.current ? 'On duty now' : undefined}>
+                <b>{row.label}</b>
+                <small>{row.hours.replace(/:00/g, '')}</small>
+                {row.premium > 1 ? <small className={st.premium}>+{Math.round((row.premium - 1) * 100)}% pay</small> : null}
               </span>
             ))}
-            <span role="columnheader" className={st.num}>
-              Pay/h
-            </span>
           </div>
-          {v.roster.map((row) => (
-            <div key={row.shift} className={cx(st.gridRow, row.current && st.current)} role="row" style={gridColumns(v.floorRoles.length)}>
-              <span role="cell" className={st.shiftCell}>
-                <b>{row.label}</b>
-                <small>
-                  {row.hours.replace(/:00/g, '')}
-                  {row.premium > 1 ? ` · +${Math.round((row.premium - 1) * 100)}%` : ''}
-                </small>
+          {v.floorRoles.map((role) => (
+            <div key={role} className={st.gridRow} role="row" style={gridColumns(v.roster.length)}>
+              <span role="rowheader" className={st.roleCell}>
+                <i style={{ background: VEST_COLOR[role] }} aria-hidden />
+                {ROLE_SHORT[role]}
               </span>
-              {v.floorRoles.map((role) => (
+              {v.roster.map((row) => (
                 <Stepper
-                  key={role}
+                  key={row.shift}
                   label={`${ROLE_SHORT[role]} on the ${row.shift} shift`}
                   value={row.counts[role]}
                   max={v.max[role]}
                   locked={role === 'operator' && v.autoCrew ? 'One per forklift (Crew every forklift is on)' : null}
+                  current={row.current}
                   onSet={(n) => runCommand('setStaffCount', row.shift, role, n)}
                 />
               ))}
-              <span role="cell" className={st.num}>
-                {fmtMoney(row.wagePerHour)}
-              </span>
             </div>
           ))}
+          <div className={cx(st.gridRow, st.payRow)} role="row" style={gridColumns(v.roster.length)}>
+            <span role="rowheader" className={st.roleCell}>
+              Pay/h
+            </span>
+            {v.roster.map((row) => (
+              <span key={row.shift} role="cell" className={cx(st.payCell, row.current && st.current)}>
+                {fmtMoney(row.wagePerHour)}
+              </span>
+            ))}
+          </div>
         </div>
         <p className={ps.hint}>
           Hourly pay for a rookie: operator ${STAFF.wagePerHour.operator}, dock checker ${STAFF.wagePerHour.checker}, gate clerk ${STAFF.wagePerHour.clerk}
@@ -303,17 +307,31 @@ function TrainRowView({ r, cash }: { r: TrainRow; cash: number }) {
   );
 }
 
-/** A count with − and + buttons; `locked` (a reason) shows the count alone. */
-function Stepper({ label, value, max, locked, onSet }: { label: string; value: number; max: number; locked: string | null; onSet: (n: number) => void }) {
+/** A count with − and + buttons; `locked` (a reason) shows the count alone. `current`: the shift on duty now. */
+function Stepper({
+  label,
+  value,
+  max,
+  locked,
+  current,
+  onSet,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  locked: string | null;
+  current?: boolean;
+  onSet: (n: number) => void;
+}) {
   if (locked) {
     return (
-      <span role="cell" className={cx(st.stepper, st.locked)} title={locked}>
+      <span role="cell" className={cx(st.stepper, st.locked, current && st.current)} title={locked}>
         <b>{value}</b>
       </span>
     );
   }
   return (
-    <span role="cell" className={st.stepper}>
+    <span role="cell" className={cx(st.stepper, current && st.current)}>
       <button type="button" aria-label={`Fewer ${label}`} disabled={value <= 0} onClick={() => onSet(value - 1)}>
         <IconMinus size={12} />
       </button>

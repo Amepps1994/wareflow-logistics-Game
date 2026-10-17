@@ -171,13 +171,14 @@ for (let i = 0; i < totalTicks; i++) {
   if (s().progress.level > Object.keys(levelAt).length) levelAt[s().progress.level] = s().time;
   // a yard where nothing has finished for two game hours while trucks wait is stuck
   if (i % 300 === 0) {
-    const done = s().progress.shipmentsCompleted;
+    // a truck finishing at a door counts as much as an order delivered: a quiet spell between deliveries is not a jam
+    const done = s().progress.shipmentsCompleted + s().metrics.outboundTrucksToday + s().metrics.inboundTrucksToday;
     if (done !== lastDone) {
       lastDone = done;
       lastDoneAt = s().time;
     } else if (s().time - lastDoneAt > 2 * HOUR && Object.values(s().trucks).filter((t) => t.spawned).length >= 3 && !stuckWarned) {
       stuckWarned = true;
-      log.push(`  ${clockString(s().time)} d${s().day} STUCK: nothing finished for 2 h; trucks: ${Object.values(s().trucks).filter((t) => t.spawned).map((t) => `${t.id} ${t.status}`).join(', ')}`);
+      log.push(`  ${clockString(s().time)} d${s().day} STUCK: no truck finished and no order was delivered for 2 h; trucks: ${Object.values(s().trucks).filter((t) => t.spawned).map((t) => `${t.id} ${t.status}`).join(', ')}`);
       for (const f of Object.values(s().forklifts)) {
         const st = f.steps[f.stepIndex];
         const bits = [`${f.id} ${f.status} at (${f.x.toFixed(1)}, ${f.z.toFixed(1)}) heading ${f.heading.toFixed(2)} op=${st?.op ?? 'none'}`];
