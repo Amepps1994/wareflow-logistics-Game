@@ -69,6 +69,35 @@ export function floorNumber(text: string, color = '#ffffff'): THREE.Texture {
   });
 }
 
+/** A word painted on the floor ("INBOUND", "SORTATION"), four times as wide as it is tall. */
+export function floorText(text: string, color = '#ffffff'): THREE.Texture {
+  return cached(`floortext:${text}:${color}`, () => {
+    const [c, ctx] = canvas(1024, 256);
+    ctx.fillStyle = color;
+    ctx.font = `800 150px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 512, 138);
+    return toTexture(c);
+  });
+}
+
+/** A plate beside a dock's number saying what the door is for: "GOODS IN" (green) or "GOODS OUT" (blue). */
+export function dockModePlate(text: string, color: string): THREE.Texture {
+  return cached(`modeplate:${text}:${color}`, () => {
+    const [c, ctx] = canvas(512, 128);
+    ctx.fillStyle = color;
+    roundRect(ctx, 4, 4, 504, 120, 18);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 62px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 256, 70);
+    return toTexture(c);
+  });
+}
+
 /** Dark navy dock number plate "01". */
 export function dockPlate(n: number): THREE.Texture {
   return cached(`plate:${n}`, () => {

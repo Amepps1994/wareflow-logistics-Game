@@ -578,9 +578,20 @@ export interface PerfView {
   penaltiesToday: number;
   throughput: number;
   reputation: number;
+  /** Dock-to-stock: game minutes from a delivery's arrival at the gate to its last pallet stocked (recent average; null before one). */
+  dockToStock: number | null;
+  /** Perfect orders today (on time, in full, undamaged) as a share of those finished, or null with none finished yet. */
+  perfectRate: number | null;
+  /** Pallet moves today (forklift moves, conveyed and sorted) per hour of labour on site (null before anyone has worked). */
+  movesPerLabourHour: number | null;
+  /** Sorted cages and pallets sent straight to an order from the sort lanes today. */
+  crossDocked: number;
 }
 
 export function perfView(s: GameState): PerfView {
+  const m = s.metrics;
+  const moves = Object.values(s.forklifts).reduce((a, f) => a + f.movesToday, 0) + (m.conveyedToday ?? 0) + (m.sortedToday ?? 0);
+  const hours = s.staffing.hoursToday ?? 0;
   const L = getLayout(s);
   const c = storageCounts(s, L);
   return {
@@ -601,6 +612,10 @@ export function perfView(s: GameState): PerfView {
     penaltiesToday: Math.round(s.economy.penaltiesToday),
     throughput: throughputPerHour(s),
     reputation: Math.round(s.reputation),
+    dockToStock: m.dockToStockSamples?.length ? Math.round(average(m.dockToStockSamples)) : null,
+    perfectRate: m.completedToday ? Math.round(((m.perfectToday ?? 0) / m.completedToday) * 100) : null,
+    movesPerLabourHour: hours >= 0.25 ? Math.round((moves / hours) * 10) / 10 : null,
+    crossDocked: m.crossDockedToday ?? 0,
   };
 }
 

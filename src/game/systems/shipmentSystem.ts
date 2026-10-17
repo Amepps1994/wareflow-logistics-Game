@@ -176,6 +176,8 @@ function recordOutcome(ctx: SimContext, sh: Shipment, onTime: boolean, fraction:
   m.onTimeWindow.push(onTime && inFull);
   if (m.onTimeWindow.length > ON_TIME_WINDOW) m.onTimeWindow.shift();
   m.completedToday++;
+  // a perfect order: on time, in full and undamaged
+  if (onTime && inFull && sh.damagedShipped === 0) m.perfectToday = (m.perfectToday ?? 0) + 1;
   if (!onTime) {
     m.lateToday++;
     const cause = mainDelay(sh);

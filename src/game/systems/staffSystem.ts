@@ -54,7 +54,8 @@ import { staffName } from '../../data/people';
 import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, nearestWalkNode, parkSide, sortStand, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
 import { BUILDING, INTERIOR, type SiteLayout } from '../layout/siteLayout';
 import { bayAt, carParkBays, roadSpot } from '../layout/carPark';
-import { OFFICE_DESKS, officeDesk } from '../layout/officeDesks';
+import { OFFICE_DOOR_IN, deskRoute, inOfficeBlock, officeDesk, pickDesk } from '../layout/officeDesks';
+import { officeDesks } from '../config/office';
 import type { SimContext } from '../simulation/context';
 import { addLedger, notify } from '../simulation/helpers';
 import type { Pallet } from '../../types/game';
@@ -606,14 +607,22 @@ export function baysInUse(s: GameState): number {
 }
 
 function sendHome(s: GameState, L: SiteLayout, m: StaffMember): void {
-  // from a desk in the office block: out through its door first
-  if (m.post?.kind === 'office' && m.status === 'working') place(m, WALK.officeDoor, Math.PI / 2);
+  const g = walkGraph(L);
+  const car = carSpot(s, m);
+  // from inside the office block: back along the corridor and out through its door, then on to the car
+  const inside = m.post?.kind === 'office' && inOfficeBlock(m);
+  const desk = m.post?.kind === 'office' ? officeDesk(m.post.slot) : null;
   m.post = null;
   m.sorting = null;
   m.status = 'leaving';
-  const g = walkGraph(L);
+  if (inside && desk) {
+    const out = [...deskRoute(desk)].reverse();
+    // from wherever they are on the way in or at the desk: the rest of the way out
+    const at = out.findIndex((p) => dist(p, m) < 0.3);
+    m.path = [...out.slice(at >= 0 ? at + 1 : 0), OFFICE_DOOR_IN, WALK.officeDoor, ...walkRoute(g, WALK.officeDoor, false, nearestWalkNode(g, car, false), car)];
+    return;
+  }
   // back to the car, wherever it was left
-  const car = carSpot(s, m);
   m.path = walkRoute(g, { x: m.x, z: m.z }, m.indoor, nearestWalkNode(g, car, false), car);
 }
 
@@ -703,13 +712,12 @@ export function crewAtPosts(s: GameState, L: SiteLayout, keepNames = false): voi
 
 const LANES_GATE_WAIT_Z = WALK.gateSlots[0]!.z - 3.4;
 
-/** The first desk in the office block nobody else is at or heading for (layout/officeDesks.ts). */
+/** The desk in the office block for someone of this role: their room's when the office has it, else a free pod desk (layout/officeDesks.ts). */
 function freeDesk(s: GameState, m: StaffMember): number {
   const taken = new Set<number>();
   for (const o of members(s)) if (o !== m && o.post?.kind === 'office' && o.status !== 'offsite' && o.status !== 'leaving') taken.add(o.post.slot);
-  let slot = 0;
-  while (taken.has(slot) && slot < OFFICE_DESKS.length) slot++;
-  return slot;
+  const slot = pickDesk(m.role as OfficeRole, Math.max(1, officeDesks(s.upgrades.siteOffice ?? 0)), taken);
+  return slot >= 0 ? slot : 0;
 }
 
 /** At their desk (the office block is not the warehouse: `indoor` stays false). */
@@ -1117,11 +1125,22 @@ function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
         face(m, Math.atan2(BREAK_TABLE.z - m.z, (m.x < BREAK_TABLE.x - 1 ? BREAK_TABLE.x - 0.6 : m.x > BREAK_TABLE.x + 1 ? BREAK_TABLE.x + 0.6 : m.x) - m.x + 1e-3), dt);
         return;
       }
-      if (post.kind === 'dock' || post.kind === 'gate' || post.kind === 'office' || post.kind === 'sort') {
+      if (post.kind === 'office') {
+        // at the door of the office block: in and along the corridor to their desk; at the desk: sit down and work
+        const desk = officeDesk(post.slot);
+        if (dist(m, desk) < 0.3) {
+          m.status = 'working';
+          m.timer = s.time;
+          sitAtDesk(m);
+        } else {
+          m.status = 'walking';
+          m.path = [OFFICE_DOOR_IN, ...deskRoute(desk)];
+        }
+        return;
+      }
+      if (post.kind === 'dock' || post.kind === 'gate' || post.kind === 'sort') {
         m.status = 'working';
         m.timer = s.time;
-        // in through the office door to their desk
-        if (post.kind === 'office') sitAtDesk(m);
         return;
       }
       // beside the forklift
@@ -1161,9 +1180,16 @@ function payWages(ctx: SimContext): void {
   if (day !== st.wageDay) {
     st.wageDay = day;
     st.wagesToday = 0;
+    st.hoursToday = 0;
   }
   let rate = 0;
-  for (const m of members(s)) if (m.status !== 'offsite') rate += memberWage(m);
+  let here = 0;
+  for (const m of members(s)) {
+    if (m.status === 'offsite') continue;
+    rate += memberWage(m);
+    here++;
+  }
+  st.hoursToday = (st.hoursToday ?? 0) + (here * dt) / GAME_HOUR;
   const amount = (rate / GAME_HOUR) * dt;
   st.wageAccumulator += amount;
   st.wagesToday += amount;

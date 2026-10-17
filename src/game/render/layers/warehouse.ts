@@ -25,7 +25,7 @@ import {
   RACK_FACES,
   type SiteLayout,
 } from '../../layout/siteLayout';
-import { concreteTexture, dockPlate, doorSlats, floorNumber, wallSign } from '../textures';
+import { concreteTexture, dockModePlate, dockPlate, doorSlats, floorNumber, floorText, wallSign } from '../textures';
 import { BREAK_TABLE, WALK, walkGraph } from '../../layout/walkways';
 import { siteDef, type SiteDef } from '../../config/sites';
 
@@ -224,13 +224,23 @@ export class WarehouseLayer {
     const paintMesh = mesh(paint.build(), undefined, 'receive');
     this.interior.add(paintMesh);
 
-    // painted dock numbers inside
+    // painted dock numbers inside, and what each door is for (as a hub paints its floor): INBOUND at a conveyor door,
+    // OUTBOUND at a door that loads orders only; SORTATION across the sorting area
+    const floorWord = (text: string, color: string, x: number, z: number, w = 4.0) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), litMaterial({ map: floorText(text, color), transparent: true, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, FLOOR_Y + 0.03, z);
+      this.interior.add(m);
+    };
     for (const d of L.docks) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), litMaterial({ map: floorNumber(String(d.number), '#7fa0ff'), transparent: true, depthWrite: false }));
       m.rotation.x = -Math.PI / 2;
       m.position.set(d.x, FLOOR_Y + 0.03, -22.2);
       this.interior.add(m);
+      if (this.conveyors.includes(d.id)) floorWord('INBOUND', '#1f9d62', d.x, -20.5, 2.8);
+      else if (this.outbound.includes(d.id)) floorWord('OUTBOUND', '#3864f0', d.x, -20.5, 2.8);
     }
+    if (L.sortingArea) floorWord('SORTATION', '#3864f0', (INTERIOR.sortSpurX + INTERIOR.sortBayXs[INTERIOR.sortBayXs.length - 1]!) / 2 + 0.6, INTERIOR.sortLaneZ + 0.02, 3.6);
 
     // --- contact shadows on the floor -------------------------------------------------------
     const contact = new ContactShadows();
@@ -266,6 +276,9 @@ export class WarehouseLayer {
         rack.box(depth - 0.12, 0.03, zFront - zBack - 0.04, face.x, FLOOR_Y + ly - 0.02, (zFront + zBack) / 2, P.rackDeck); // ends inside the beams' ends
       }
       for (const x of xs) rack.box(0.07, 0.12, zFront - zBack, x, topY - 0.06, (zFront + zBack) / 2, P.rackBeam);
+      // yellow rack-end protectors where the aisle meets the cross aisle, as every warehouse has
+      for (const x of xs) rack.cyl(0.07, 0.07, 0.7, 8, x, FLOOR_Y + 0.35, zFront + 0.5, '#f2c230');
+      rack.box(depth - 0.1, 0.06, 0.06, face.x, FLOOR_Y + 0.62, zFront + 0.5, '#f2c230');
       contact.around(face.x - depth / 2, zBack, face.x + depth / 2, zFront, 0.9, 0.2, cy, 0.14);
     }
     // cold room racks
@@ -591,6 +604,13 @@ export class WarehouseLayer {
         const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), new THREE.MeshBasicMaterial({ map: dockPlate(dk.number) }));
         plate.position.set(dk.x, FLOOR_Y + DOOR_HEIGHT + 1.15, zW + 0.9);
         south.details.add(plate);
+        // GOODS IN / GOODS OUT beside the number, for a door kept to one kind of truck
+        const mode = this.conveyors.includes(dk.id) ? ['GOODS IN', '#1f9d62'] : this.outbound.includes(dk.id) ? ['GOODS OUT', '#2554e8'] : null;
+        if (mode) {
+          const mp = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: dockModePlate(mode[0]!, mode[1]!) }));
+          mp.position.set(dk.x + 1.7, FLOOR_Y + DOOR_HEIGHT + 1.15, zW + 0.9);
+          south.details.add(mp);
+        }
         const lightMat = new THREE.MeshBasicMaterial({ color: '#1f9d62' });
         const light = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), lightMat);
         light.position.set(dk.x - DOOR_WIDTH / 2 - 0.9, FLOOR_Y + DOOR_HEIGHT - 0.3, zW + 0.45);
@@ -677,13 +697,16 @@ export class WarehouseLayer {
   private breakroom = 0;
   /** Docks with a conveyor up their lane (layout/conveyors.ts), whose floor is painted for it instead of staging lanes. */
   private conveyors: string[] = [];
+  /** Docks kept to outbound trucks, signed GOODS OUT. */
+  private outbound: string[] = [];
 
-  /** What only changes the decoration: the automated sorter, the breakroom's level and the docks with a conveyor. */
-  setDecor(decor: { sorter: boolean; breakroom: number; conveyors: string[] }, L: SiteLayout, siteId: string): void {
-    if (decor.sorter === this.sorter && decor.breakroom === this.breakroom && decor.conveyors.join() === this.conveyors.join()) return;
+  /** What only changes the decoration: the automated sorter, the breakroom's level, the docks with a conveyor and those kept to outbound. */
+  setDecor(decor: { sorter: boolean; breakroom: number; conveyors: string[]; outbound: string[] }, L: SiteLayout, siteId: string): void {
+    if (decor.sorter === this.sorter && decor.breakroom === this.breakroom && decor.conveyors.join() === this.conveyors.join() && decor.outbound.join() === this.outbound.join()) return;
     this.sorter = decor.sorter;
     this.breakroom = decor.breakroom;
     this.conveyors = [...decor.conveyors];
+    this.outbound = [...decor.outbound];
     this.signature = '';
     this.sync(L, siteId, this.edge);
   }

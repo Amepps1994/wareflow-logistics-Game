@@ -54,6 +54,16 @@ export function PerformancePanel() {
           <Metric label="Inventory accuracy" value={`${p.accuracy.toFixed(1)}%`} sub="records vs. physical count" />
           <Metric label="Orders completed" value={fmtInt(p.completed)} sub="today" />
           <Metric label="Late shipments" value={fmtInt(p.late)} sub="today" tone={p.late ? 'bad' : 'neutral'} />
+          <Metric
+            label="Perfect orders"
+            value={p.perfectRate === null ? '—' : `${p.perfectRate}%`}
+            sub="on time, in full, undamaged today"
+            tone={p.perfectRate !== null && p.perfectRate < 90 ? 'warn' : 'good'}
+            title="The share of today's finished shipments that were on time, in full and undamaged: what a client judges a hub by"
+          />
+          <Metric label="Dock to stock" value={p.dockToStock === null ? '—' : fmtInt(p.dockToStock)} unit={p.dockToStock === null ? undefined : 'min'} sub="gate to the last pallet stocked" title="How long a delivery takes from the gate until its last pallet is in the racks or on its way to an order (recent average)" />
+          <Metric label="Moves per labour hour" value={p.movesPerLabourHour === null ? '—' : p.movesPerLabourHour.toFixed(1)} sub="pallet moves per staff hour today" title="Forklift moves, cages conveyed and pallets sorted today, divided by the hours everyone has worked on site" />
+          <Metric label="Cross-docked" value={fmtInt(p.crossDocked)} sub="sort lane straight to an order" title="Sorted cages and pallets an open order was short of, picked straight from the sort lanes to its door instead of being stowed first" />
         </div>
       </Section>
 

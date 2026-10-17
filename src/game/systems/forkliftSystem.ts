@@ -2,7 +2,7 @@
  * ForkliftSystem — executes compiled steps, moves forklifts, handles zone
  * locks, battery drain/charging, pallet transfers and idle behaviour.
  */
-import type { Forklift, ForkliftStatus, ForkliftStep, GameState, Task, Vec2 } from '../../types/game';
+import type { Forklift, ForkliftStatus, ForkliftStep, GameState, Task, Vec2, Shipment } from '../../types/game';
 import { ECONOMY, FORKLIFT, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import { product } from '../../data/products';
 import { INTERIOR } from '../layout/siteLayout';
@@ -779,7 +779,8 @@ function doPick(ctx: SimContext, f: Forklift): void {
     f.carried = pid;
     const def = L.slots[task.from.slotId];
     const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
-    if (def?.kind === 'rack' && sh?.type === 'outbound' && task.type === 'pick') {
+    // picked for an order, from the racks or cross-docked from a sort lane
+    if ((def?.kind === 'rack' || def?.kind === 'sort') && sh?.type === 'outbound' && task.type === 'pick') {
       sh.picked++;
       recordDemand(s, p.sku); // slotting: every outbound pick counts towards the product's demand
     }
@@ -808,7 +809,10 @@ export function doDrop(ctx: SimContext, f: Forklift): void {
       const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
       // an inbound tag, or one whose record is already gone, comes off: the pallet is plain stock now
       if (!sh || sh.type === 'inbound') {
-        if (sh) sh.loaded++;
+        if (sh) {
+          sh.loaded++;
+          stockedInbound(s, sh);
+        }
         p.shipmentId = null;
       }
       if (task.type === 'unload' || task.type === 'putaway') {
@@ -853,6 +857,20 @@ function doScan(ctx: SimContext, f: Forklift): void {
     notify(ctx, 'info', `Recount done: ${p.id}`, `${product(p.sku).name}: records corrected by ${diff > 0 ? '−' : '+'}${Math.abs(diff)} units.`, { kind: 'pallet', id: p.id });
   }
   p.taskId = null;
+}
+
+/**
+ * A delivery's dock-to-stock time, as a distribution centre measures it: from its arrival at the gate until the last
+ * pallet off it is in the racks (or cross-docked to an order). Booked once, when the last one lands.
+ */
+export function stockedInbound(s: GameState, sh: Shipment): void {
+  if (sh.stocked || (sh.status !== 'delivered' && sh.status !== 'cancelled')) return;
+  if (sh.loaded + (sh.crossDocked ?? 0) < sh.picked) return;
+  sh.stocked = true;
+  const from = sh.steps.arrived ?? sh.steps.delivered ?? s.time;
+  const list = (s.metrics.dockToStockSamples ??= []);
+  list.push(gameMinutes(s.time - from));
+  if (list.length > 24) list.shift();
 }
 
 export function finishTask(ctx: SimContext, f: Forklift): void {

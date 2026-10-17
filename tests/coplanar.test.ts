@@ -289,7 +289,10 @@ function scene(h: Harness, decor: { sorter: boolean; breakroom: number }, office
   root.add(buildStaticWorld(s.siteId));
   const warehouse = new WarehouseLayer();
   const belts = conveyorDocks(s.docks);
-  warehouse.setDecor({ ...decor, conveyors: belts }, L, s.siteId);
+  const outbound = Object.values(s.docks)
+    .filter((d) => !d.conveyor && d.mode === 'outbound')
+    .map((d) => d.id);
+  warehouse.setDecor({ ...decor, conveyors: belts, outbound }, L, s.siteId);
   warehouse.sync(L, s.siteId, ownedEdge(s));
   root.add(warehouse.group);
   const conveyors = new ConveyorLayer();

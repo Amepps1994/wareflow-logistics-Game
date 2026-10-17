@@ -1,0 +1,143 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { harness, quiet } from './harness';
+import { checkInvariants } from './invariants';
+import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { OFFICE_CORRIDOR, OFFICE_DESKS, OFFICE_DOOR_IN, deskRoute, pickDesk } from '../src/game/layout/officeDesks';
+import { members } from '../src/game/systems/staffSystem';
+import { contractBooking, scheduleOutbound } from '../src/game/systems/scheduleSystem';
+import { perfView } from '../src/game/ui-model/views';
+import { TUTORIAL_TRUCK } from '../src/game/systems/progressionSystem';
+import type { GameState } from '../src/types/game';
+
+const MIN = SIM_SECONDS_PER_GAME_MINUTE;
+const HOUR = 60 * MIN;
+
+test('a sorted cage an open order is short of is cross-docked: picked straight from the sort lane to the order, never stowed', () => {
+  const h = harness({ start: 'unit' });
+  const s = h.s;
+  quiet(s);
+  // an order for more parcels than the racks hold: it is short until the post van's cages come in
+  const post = Object.values(s.contracts.active).find((c) => c.client === 'Larkspur Post')!;
+  const id = scheduleOutbound(h.ctx(), { booking: contractBooking(post), sku: 'PCL-M', pallets: 5, etaMinutes: 60 })!;
+  const order = s.shipments[id]!;
+  assert.ok(order.short > 0, `short of parcels (${order.short})`);
+  const all = [...s.trucks[TUTORIAL_TRUCK]!.cargo].filter((pid) => s.pallets[pid]!.sku === 'PCL-M');
+  assert.equal(all.length, 3);
+  // as many of the cages as the order is short of ride the conveyor, are sorted, and go to the order rather than the racks
+  const want = Math.min(order.short, all.length);
+  const taken = () => all.filter((pid) => s.pallets[pid]?.shipmentId === order.id);
+  assert.ok(
+    h.run(60 * MIN, () => taken().length >= want),
+    `${want} cages of parcels allocated to the order (${taken().length})`,
+  );
+  const cages = taken();
+  for (const pid of cages) {
+    const p = s.pallets[pid]!;
+    assert.equal(p.sorted, true, 'scanned by the sorter first');
+    const task = p.taskId ? s.tasks[p.taskId] : undefined;
+    const fromSort = task?.type === 'pick' && task.from.kind === 'slot' && h.L().slots[task.from.slotId]?.kind === 'sort';
+    const stagedOrLoaded = p.loc.kind === 'truck' || (p.loc.kind === 'slot' && h.L().slots[p.loc.slotId]?.kind === 'stage');
+    assert.ok(fromSort || stagedOrLoaded, `${pid}: a pick from the sort lane, or already at the door`);
+  }
+  assert.ok((s.metrics.crossDockedToday ?? 0) >= want, `${s.metrics.crossDockedToday} cross-docked`);
+  assert.equal(perfView(s).crossDocked, s.metrics.crossDockedToday);
+  // it reaches the order's door without ever being in the racks
+  assert.ok(h.run(60 * MIN, () => cages.every((pid) => s.pallets[pid]?.loc.kind !== 'slot' || h.L().slots[(s.pallets[pid].loc as { slotId: string }).slotId]?.kind === 'stage')), 'at the door');
+  assert.ok(order.short < 5, 'the order is less short for it');
+  assert.deepEqual(checkInvariants(s), []);
+});
+
+test('a delivery books its dock-to-stock time once its last pallet is stocked, and the day counts perfect orders and labour hours', () => {
+  const h = harness({ start: 'unit' });
+  const s = h.s;
+  quiet(s);
+  assert.equal(perfView(s).dockToStock, null, 'nothing stocked yet');
+  const sh = s.shipments['SHP-78466']!;
+  assert.ok(h.run(90 * MIN, () => sh.stocked === true), "the post van's delivery is stocked");
+  const d2s = perfView(s).dockToStock!;
+  assert.ok(d2s > 0 && d2s < 120, `dock to stock ${d2s} min`);
+  assert.ok(s.metrics.dockToStockSamples!.length >= 1);
+  // the opening order left on time, in full and undamaged: a perfect order
+  assert.ok((s.metrics.completedToday ?? 0) >= 1);
+  assert.ok((s.metrics.perfectToday ?? 0) >= 1, 'a perfect order');
+  const rate = perfView(s).perfectRate!;
+  assert.ok(rate > 0 && rate <= 100);
+  // labour hours: everyone on site, by the hour
+  const hours = s.staffing.hoursToday ?? 0;
+  const here = members(s).filter((m) => m.status !== 'offsite').length;
+  assert.ok(hours > 0, 'hours worked today');
+  assert.ok(Math.abs(hours - (here * s.time) / HOUR) < here * 0.5, `${hours.toFixed(2)} h for ${here} people over ${(s.time / HOUR).toFixed(2)} h`);
+  assert.ok(perfView(s).movesPerLabourHour! > 0);
+});
+
+test('office staff take the desk of their role, walk in through the reception and along the corridor to it, and leave the same way', () => {
+  // the rooms by level: a pod by the reception, then the manager's office and the IT room
+  const none = new Set<number>();
+  assert.equal(pickDesk('manager', 2, none), 0, 'at the first level the manager sits in the pod');
+  assert.equal(pickDesk('manager', 7, none), 4, 'with both floors rented, in their own office');
+  assert.equal(pickDesk('it', 7, none), 5, 'IT in the IT room');
+  assert.equal(pickDesk('accountant', 7, none), 0);
+  assert.equal(pickDesk('accountant', 7, new Set([0, 1, 2, 3, 6])), 4, 'with the pods full, any free desk');
+  assert.equal(pickDesk('accountant', 2, new Set([0, 1])), -1, 'none left');
+  // the way in: along the corridor, never through a wall
+  const toManager = deskRoute(OFFICE_DESKS[4]!);
+  assert.deepEqual(toManager[0], { x: OFFICE_CORRIDOR.x, z: OFFICE_CORRIDOR.z1 });
+  assert.ok(toManager.some((p) => Math.abs(p.x - OFFICE_CORRIDOR.x) < 1e-9 && Math.abs(p.z - OFFICE_CORRIDOR.z0) < 1e-9), "to the corridor's north end");
+  // in the game: an accountant and a manager walk in and sit at their desks
+  const h = harness({ start: 'unit' });
+  const s = h.s;
+  quiet(s);
+  s.upgrades.siteOffice = 3;
+  assert.ok(h.cmd.setOfficeCount('manager', 1).ok);
+  assert.ok(h.cmd.setOfficeCount('accountant', 1).ok);
+  const office = () => members(s).filter((m) => m.post?.kind === 'office');
+  let walkedCorridor = false;
+  let throughDoor = false;
+  assert.ok(
+    h.run(25 * MIN, () => {
+      for (const m of office()) {
+        if (m.status === 'walking' && Math.abs(m.x - OFFICE_CORRIDOR.x) < 0.2 && m.z < OFFICE_CORRIDOR.z1 - 0.5) walkedCorridor = true;
+        if (m.status === 'walking' && Math.hypot(m.x - OFFICE_DOOR_IN.x, m.z - OFFICE_DOOR_IN.z) < 0.4) throughDoor = true;
+      }
+      return office().length === 2 && office().every((m) => m.status === 'working');
+    }),
+    'both at work',
+  );
+  assert.ok(throughDoor, 'in through the door');
+  assert.ok(walkedCorridor, 'along the corridor');
+  const manager = office().find((m) => m.role === 'manager')!;
+  assert.equal((manager.post as { slot: number }).slot, 4, "the manager in the manager's office");
+  const desk = OFFICE_DESKS[4]!;
+  assert.ok(Math.hypot(manager.x - desk.x, manager.z - desk.z) < 0.05);
+  // home time (the day shift ends at 14:00): back along the corridor and out of the door
+  h.run(6 * HOUR - s.time - 5 * MIN);
+  let outOfDoor = false;
+  assert.ok(
+    h.run(40 * MIN, () => {
+      if (manager.status === 'leaving' && Math.hypot(manager.x - OFFICE_DOOR_IN.x, manager.z - OFFICE_DOOR_IN.z) < 0.4) outOfDoor = true;
+      return manager.status === 'offsite';
+    }) || manager.status === 'leaving',
+    'home',
+  );
+  assert.ok(outOfDoor, 'out through the door');
+  assert.deepEqual(checkInvariants(s), []);
+});
+
+/** The number of the staff member at a desk slot, or null. */
+function atDesk(s: GameState, slot: number): string | null {
+  return members(s).find((m) => m.post?.kind === 'office' && m.post.slot === slot)?.id ?? null;
+}
+
+test('two people never share a desk', () => {
+  const h = harness({ start: 'unit' });
+  const s = h.s;
+  quiet(s);
+  s.upgrades.siteOffice = 3;
+  for (const [r, n] of [['manager', 1], ['logistics', 2], ['accountant', 2], ['it', 1], ['sales', 1]] as const) assert.ok(h.cmd.setOfficeCount(r, n).ok);
+  assert.ok(h.run(25 * MIN, () => members(s).filter((m) => m.post?.kind === 'office' && m.status === 'working').length === 7), 'all seven at work');
+  const slots = members(s).filter((m) => m.post?.kind === 'office').map((m) => (m.post as { slot: number }).slot);
+  assert.equal(new Set(slots).size, 7);
+  assert.ok(atDesk(s, 4) && s.staff[atDesk(s, 4)!]!.role === 'manager');
+  assert.ok(atDesk(s, 5) && s.staff[atDesk(s, 5)!]!.role === 'it');
+});

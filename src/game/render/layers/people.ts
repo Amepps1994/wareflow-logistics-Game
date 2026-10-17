@@ -1,16 +1,20 @@
 /**
- * Staff on foot and forklift drivers: low-poly people in hi-vis vests
- * (orange operators, lime dock checkers, blue gate clerks) with white hard
- * hats, drawn with instancing. Walkers swing their legs as they go; a driver
- * sits on every crewed forklift (an uncrewed forklift has an empty seat), and
- * the office staff sit at their desks in the office block in shirt sleeves,
- * no hard hat (layout/officeDesks.ts).
+ * Staff on foot and forklift drivers: low-poly people drawn with instancing,
+ * each with a face and hair of their own (picked from their staff number, like
+ * their name). On the floor they wear a hi-vis vest (orange operators, lime
+ * dock checkers, blue clerks, yellow sorters) and a white hard hat, and the
+ * dock checkers and sorters carry a hand scanner while they work. Walkers
+ * swing their legs as they go; a driver sits on every crewed forklift (an
+ * uncrewed forklift has an empty seat); the office staff sit at their desks
+ * in the office block in shirt sleeves and a lanyard, no hard hat
+ * (layout/officeDesks.ts).
  */
 import * as THREE from 'three';
 import type { GameState, StaffMember } from '../../../types/game';
 import { FLOOR_Y } from '../../layout/siteLayout';
 import { OFFICE_SHIRT, VEST_COLOR } from '../../config/staff';
-import { OFFICE_BLOCK } from '../../layout/officeDesks';
+import { OFFICE_BLOCK, inOfficeBlock } from '../../layout/officeDesks';
+import { personHash } from '../../../data/people';
 import { GeoBuilder } from '../geo';
 import { litMaterial } from '../nightLights';
 import { lerpAngle } from '../../../utils/math';
@@ -18,9 +22,14 @@ import { PICK_LAYER } from './vehicles';
 import { FORKLIFT_SEAT_Y } from '../models/vehicles';
 
 const HIP = 0.86;
-const SKIN = '#c99a73';
 const SHIRT = '#2b3550';
 const TROUSERS = '#30384a';
+/** Geometry drawn white takes its colour per instance. */
+const TINT = '#ffffff';
+
+/** Skin tones and hair colours, picked per person. */
+const SKIN_TONES = ['#f3d2b3', '#e6b98f', '#c99a73', '#b07d55', '#8a5a3a', '#5e3b26'];
+const HAIR_COLORS = ['#1d1b1a', '#3a2a20', '#5a3d27', '#8a5a2b', '#b98a4a', '#d8c39a', '#7e7e7e', '#2a2f3d'];
 
 function legGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
@@ -31,43 +40,77 @@ function legGeometry(): THREE.BufferGeometry {
 
 function vestGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.rbox(0.3, 0.6, 0.47, 0.07, 0, HIP + 0.31, 0, '#ffffff');
+  b.rbox(0.3, 0.6, 0.47, 0.07, 0, HIP + 0.31, 0, TINT);
   return b.build();
 }
 
 function bandGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.box(0.315, 0.06, 0.485, 0, HIP + 0.17, 0, '#ffffff');
-  b.box(0.315, 0.05, 0.485, 0, HIP + 0.4, 0, '#ffffff');
+  b.box(0.315, 0.06, 0.485, 0, HIP + 0.17, 0, TINT);
+  b.box(0.315, 0.05, 0.485, 0, HIP + 0.4, 0, TINT);
   return b.build();
 }
 
+/** Arms down at the sides, and the hard hat: someone on the floor. */
 function bodyGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  for (const z of [-0.29, 0.29]) {
-    b.box(0.13, 0.52, 0.12, 0, HIP + 0.3, z, SHIRT);
-    b.box(0.11, 0.09, 0.1, 0.01, HIP + 0.02, z, SKIN);
-  }
-  b.box(0.1, 0.08, 0.1, 0, HIP + 0.64, 0, SKIN); // neck
-  b.sphere(0.125, 0, HIP + 0.78, 0, SKIN, 10, 8);
+  for (const z of [-0.29, 0.29]) b.box(0.13, 0.52, 0.12, 0, HIP + 0.3, z, SHIRT);
   // hard hat: dome and brim
   b.sphere(0.145, 0, HIP + 0.84, 0, '#f6f8fc', 12, 6, { top: 1 });
   b.cyl(0.19, 0.19, 0.025, 14, 0.03, HIP + 0.83, 0, '#e9edf5');
   return b.build();
 }
 
-/** Arms, head and hair, without the hard hat: someone at a desk in the office. */
+/** The skin of someone on the floor: hands at the sides, the neck and the face under the hat. */
+function skinGeometry(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  for (const z of [-0.29, 0.29]) b.box(0.11, 0.09, 0.1, 0.01, HIP + 0.02, z, TINT);
+  b.box(0.1, 0.08, 0.1, 0, HIP + 0.64, 0, TINT); // neck
+  b.sphere(0.125, 0, HIP + 0.78, 0, TINT, 10, 8);
+  return b.build();
+}
+
+/** Hair showing under the hard hat's brim, at the back and sides. */
+function hairBandGeometry(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  b.cyl(0.132, 0.128, 0.07, 12, -0.015, HIP + 0.775, 0, TINT);
+  return b.build();
+}
+
+/** Shirt sleeves, forearms forward onto the desk, and a lanyard: someone at a desk in the office. */
 function officeBodyGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
   for (const z of [-0.29, 0.29]) {
-    // forearms forward onto the desk
     b.box(0.13, 0.3, 0.12, 0, HIP + 0.42, z, '#e9edf5');
     b.box(0.32, 0.1, 0.1, -0.16, HIP + 0.24, z * 0.85, '#e9edf5');
-    b.box(0.09, 0.08, 0.09, -0.33, HIP + 0.24, z * 0.8, SKIN);
   }
-  b.box(0.1, 0.08, 0.1, 0, HIP + 0.64, 0, SKIN); // neck
-  b.sphere(0.125, 0, HIP + 0.78, 0, SKIN, 10, 8);
-  b.sphere(0.132, 0.025, HIP + 0.82, 0, '#3a2a20', 10, 6, { top: 1 }); // hair
+  // the lanyard and badge down the front of the shirt (the model faces +x)
+  b.box(0.02, 0.3, 0.02, 0.16, HIP + 0.4, 0.04, '#2554e8');
+  b.box(0.02, 0.1, 0.07, 0.165, HIP + 0.22, 0.04, '#f4f6fa');
+  return b.build();
+}
+
+/** The skin of someone at a desk: hands forward on the keyboard, the neck and the face. */
+function officeSkinGeometry(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  for (const z of [-0.29, 0.29]) b.box(0.09, 0.08, 0.09, -0.33, HIP + 0.24, z * 0.8, TINT);
+  b.box(0.1, 0.08, 0.1, 0, HIP + 0.64, 0, TINT);
+  b.sphere(0.125, 0, HIP + 0.78, 0, TINT, 10, 8);
+  return b.build();
+}
+
+/** A full head of hair for the office, no hat. */
+function hairCapGeometry(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  b.sphere(0.134, -0.02, HIP + 0.815, 0, TINT, 10, 6, { top: 1 });
+  return b.build();
+}
+
+/** A hand scanner in the right hand, as dock checkers and sorters carry. */
+function scannerGeometry(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  b.box(0.08, 0.16, 0.06, 0.08, HIP + 0.04, 0.33, '#1d222c');
+  b.box(0.05, 0.05, 0.02, 0.08, HIP + 0.1, 0.365, '#5fd38d');
   return b.build();
 }
 
@@ -77,6 +120,9 @@ const CHAIR_SEAT = 0.5;
 const MAX_START = 48;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
+/** The staff number in an id (ST-012 → 12). */
+const numberOf = (id: string) => Number(id.slice(3)) || 0;
+
 export class PeopleLayer {
   readonly group = new THREE.Group();
   /** Invisible pick boxes (layer 1); instance i belongs to ids[i]. */
@@ -85,7 +131,12 @@ export class PeopleLayer {
   /** Indoor flag per pick instance (picking inside needs the cutaway). */
   indoor: boolean[] = [];
   private body: THREE.InstancedMesh;
+  private skin: THREE.InstancedMesh;
+  private hairBand: THREE.InstancedMesh;
   private officeBody: THREE.InstancedMesh;
+  private officeSkin: THREE.InstancedMesh;
+  private hairCap: THREE.InstancedMesh;
+  private scanner: THREE.InstancedMesh;
   private vest: THREE.InstancedMesh;
   private band: THREE.InstancedMesh;
   private legL: THREE.InstancedMesh;
@@ -104,13 +155,18 @@ export class PeopleLayer {
 
   constructor() {
     this.group.name = 'people';
-    this.body = this.make(bodyGeometry(), litMaterial({ vertexColors: true }));
-    // white shirt sleeves; the role's colour is on the body (the vest mesh)
-    this.officeBody = this.make(officeBodyGeometry(), litMaterial({ vertexColors: true }));
-    this.vest = this.make(vestGeometry(), litMaterial({ vertexColors: true }));
+    const lit = () => litMaterial({ vertexColors: true });
+    this.body = this.make(bodyGeometry(), lit());
+    this.skin = this.make(skinGeometry(), lit());
+    this.hairBand = this.make(hairBandGeometry(), lit());
+    this.officeBody = this.make(officeBodyGeometry(), lit());
+    this.officeSkin = this.make(officeSkinGeometry(), lit());
+    this.hairCap = this.make(hairCapGeometry(), lit());
+    this.scanner = this.make(scannerGeometry(), lit());
+    this.vest = this.make(vestGeometry(), lit());
     this.band = this.make(bandGeometry(), new THREE.MeshBasicMaterial({ color: '#e6edf7' }));
-    this.legL = this.make(legGeometry(), litMaterial({ vertexColors: true }));
-    this.legR = this.make(legGeometry(), litMaterial({ vertexColors: true }));
+    this.legL = this.make(legGeometry(), lit());
+    this.legR = this.make(legGeometry(), lit());
     this.pick = this.makePick();
     this.grow(MAX_START);
   }
@@ -130,6 +186,15 @@ export class PeopleLayer {
     return im;
   }
 
+  /** The instanced meshes with a colour per person. */
+  private get colored(): THREE.InstancedMesh[] {
+    return [this.vest, this.skin, this.officeSkin, this.hairBand, this.hairCap];
+  }
+
+  private get plain(): THREE.InstancedMesh[] {
+    return [this.body, this.officeBody, this.scanner, this.band, this.legL, this.legR, this.pick];
+  }
+
   /** Re-create the instanced meshes with room for `n` people. */
   private grow(n: number): void {
     const swap = (old: THREE.InstancedMesh, colored = false) => {
@@ -144,7 +209,12 @@ export class PeopleLayer {
       return im;
     };
     this.body = swap(this.body);
+    this.skin = swap(this.skin, true);
+    this.hairBand = swap(this.hairBand, true);
     this.officeBody = swap(this.officeBody);
+    this.officeSkin = swap(this.officeSkin, true);
+    this.hairCap = swap(this.hairCap, true);
+    this.scanner = swap(this.scanner);
     this.vest = swap(this.vest, true);
     this.band = swap(this.band);
     this.legL = swap(this.legL);
@@ -178,21 +248,38 @@ export class PeopleLayer {
       const x = m.prevX + (m.x - m.prevX) * alpha;
       const z = m.prevZ + (m.z - m.prevZ) * alpha;
       const h = lerpAngle(m.prevHeading, m.heading, alpha);
-      shown.push({ m, x, y: m.indoor ? FLOOR_Y : 0.02, z, h, seated: false });
+      // on the warehouse floor, the office block's floor, or the ground
+      shown.push({ m, x, y: m.indoor ? FLOOR_Y : inOfficeBlock(m) ? OFFICE_BLOCK.floorY : 0.02, z, h, seated: false });
     }
     if (shown.length > this.capacity) this.grow(Math.max(shown.length, this.capacity * 2));
     this.ids.length = 0;
     this.indoor.length = 0;
     shown.forEach((p, i) => {
+      const n = numberOf(p.m.id);
       this.q.setFromEuler(this.e.set(0, -p.h, 0));
       this.v.set(p.x, p.y, p.z);
       this.m.compose(this.v, this.q, this.one);
-      // at a desk: shirt sleeves and no hard hat or hi-vis bands; elsewhere the hi-vis kit
+      const desk = !!p.desk;
+      // the floor kit (hard hat, hi-vis bands, hands at the sides) or the office one (shirt sleeves, lanyard, no hat)
       this.vest.setMatrixAt(i, this.m);
-      this.vest.setColorAt(i, this.color.set(p.desk ? OFFICE_SHIRT[p.m.role] : VEST_COLOR[p.m.role]));
-      this.officeBody.setMatrixAt(i, p.desk ? this.m : this.zero);
-      this.body.setMatrixAt(i, p.desk ? this.zero : this.m);
-      this.band.setMatrixAt(i, p.desk ? this.zero : this.m);
+      this.vest.setColorAt(i, this.color.set(desk ? OFFICE_SHIRT[p.m.role] : VEST_COLOR[p.m.role]));
+      this.body.setMatrixAt(i, desk ? this.zero : this.m);
+      this.skin.setMatrixAt(i, desk ? this.zero : this.m);
+      this.hairBand.setMatrixAt(i, desk ? this.zero : this.m);
+      this.band.setMatrixAt(i, desk ? this.zero : this.m);
+      this.officeBody.setMatrixAt(i, desk ? this.m : this.zero);
+      this.officeSkin.setMatrixAt(i, desk ? this.m : this.zero);
+      this.hairCap.setMatrixAt(i, desk ? this.m : this.zero);
+      // their own face and hair
+      this.color.set(SKIN_TONES[personHash(s.seed ^ 0x51ed27, n) % SKIN_TONES.length]!);
+      this.skin.setColorAt(i, this.color);
+      this.officeSkin.setColorAt(i, this.color);
+      this.color.set(HAIR_COLORS[personHash(s.seed ^ 0x2c6b1f, n) % HAIR_COLORS.length]!);
+      this.hairBand.setColorAt(i, this.color);
+      this.hairCap.setColorAt(i, this.color);
+      // a hand scanner while a checker or a sorter is at their post
+      const scanning = !p.seated && (p.m.role === 'checker' || p.m.role === 'sorter') && p.m.status === 'working';
+      this.scanner.setMatrixAt(i, scanning ? this.m : this.zero);
       // legs swing from the hips while walking; tucked away when seated
       const swing = p.seated ? 0 : p.m.speed > 0.05 ? Math.sin(p.m.stride * 4.2) * 0.55 : 0;
       for (const [leg, side, sign] of [
@@ -215,11 +302,11 @@ export class PeopleLayer {
       this.ids.push(p.m.id);
       this.indoor.push(p.m.indoor);
     });
-    for (const im of [this.body, this.officeBody, this.vest, this.band, this.legL, this.legR, this.pick]) {
+    for (const im of [...this.colored, ...this.plain]) {
       im.count = shown.length;
       im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
     }
-    if (this.vest.instanceColor) this.vest.instanceColor.needsUpdate = true;
   }
 
   /** Where a label above someone's head goes. */
@@ -234,7 +321,7 @@ export class PeopleLayer {
   }
 
   clear(): void {
-    for (const im of [this.body, this.officeBody, this.vest, this.band, this.legL, this.legR, this.pick]) im.count = 0;
+    for (const im of [...this.colored, ...this.plain]) im.count = 0;
     this.ids.length = 0;
   }
 }

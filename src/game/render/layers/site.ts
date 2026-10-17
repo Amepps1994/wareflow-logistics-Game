@@ -17,7 +17,7 @@ import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, litMaterial } from '../nightLights';
 import { wallSign } from '../textures';
 import { WALK } from '../../layout/walkways';
-import { OFFICE_BLOCK, OFFICE_DESKS } from '../../layout/officeDesks';
+import { OFFICE_BLOCK, OFFICE_CORRIDOR, OFFICE_DESKS, OFFICE_ROOMS, type OfficeDesk } from '../../layout/officeDesks';
 import { OFFICE_LEVELS, officeDesks } from '../../config/office';
 import { CAR, bayAt, carParkBays, roadSpot } from '../../layout/carPark';
 import { personHash } from '../../../data/people';
@@ -250,62 +250,161 @@ export class SiteLayer {
   }
 
   /**
-   * The ground floor the company rents, fitted out: a desk with a screen and a chair for each desk the office level
-   * has (layout/officeDesks.ts; the office staff sit at them), a reception counter by the door, a meeting table, a
-   * printer, plants and a whiteboard. Screens and the ceiling lights glow after dark like lit windows.
+   * The ground floor the company rents, fitted out room by room (layout/officeDesks.ts OFFICE_ROOMS): the reception
+   * by the door with its counter, visitor chairs and a live dashboard on the wall; the open-plan desk pods, each desk
+   * with a screen, a keyboard and a chair the person sits on; the operations manager's glass office with the yard
+   * window and a screen of the yard; the IT room with its server racks; the meeting room with its table and
+   * whiteboard; and the kitchenette. The partitions are always there; the rooms are furnished as the office levels
+   * rent them. Screens and the ceiling lights glow after dark like lit windows.
    */
   private furnish(level: number): void {
-    const { x0, x1, z0, z1, floorY, upperY } = OFFICE_BLOCK;
+    const { x0, x1, floorY, upperY } = OFFICE_BLOCK;
+    const R = OFFICE_ROOMS;
     const g = new GeoBuilder();
     const glow = new GeoBuilder();
     const y = floorY;
-    OFFICE_DESKS.slice(0, officeDesks(level)).forEach((desk, i) => {
-      // the desk in front of the chair (people face west), a screen on it facing them, a keyboard, papers
-      const dx = desk.x - 0.62;
-      g.block(0.8, 0.04, 1.5, dx, y + 0.72, desk.z, '#e8d3b0');
-      for (const sz of [-0.68, 0.68]) g.block(0.7, 0.72, 0.04, dx, y, desk.z + sz, '#9aa5b7');
-      g.block(0.06, 0.3, 0.06, dx - 0.22, y + 0.76, desk.z, '#2b2f3a');
-      g.box(0.04, 0.42, 0.66, dx - 0.22, y + 1.24, desk.z, '#1d222c');
-      glow.box(0.02, 0.36, 0.6, dx - 0.19, y + 1.24, desk.z, i % 2 ? '#9ec1ff' : '#b9d2fb');
-      g.box(0.18, 0.02, 0.46, dx + 0.12, y + 0.77, desk.z, '#3a414f');
-      g.box(0.22, 0.01, 0.3, dx + 0.1, y + 0.765, desk.z + 0.5, '#f4f6fa');
+    const H = 2.4;
+    // a partition from (ax, az) to (bx, bz): glass over a low panel, or solid, with a door gap `gap` wide at `at` along it
+    const partition = (ax: number, az: number, bx: number, bz: number, glass: boolean, at?: number, gap = 1.1) => {
+      const horiz = Math.abs(az - bz) < 1e-3;
+      const runs: [number, number][] = [];
+      const lo = horiz ? Math.min(ax, bx) : Math.min(az, bz);
+      const hi = horiz ? Math.max(ax, bx) : Math.max(az, bz);
+      if (at === undefined) runs.push([lo, hi]);
+      else runs.push([lo, at - gap / 2], [at + gap / 2, hi]);
+      for (const [a, b] of runs) {
+        const len = b - a;
+        if (len <= 0.05) continue;
+        const mid = (a + b) / 2;
+        const px = horiz ? mid : ax;
+        const pz = horiz ? az : mid;
+        if (glass) {
+          g.block(horiz ? len : 0.06, 0.9, horiz ? 0.06 : len, px, y, pz, '#d9e0ee', { ao: 0.9 });
+          g.box(horiz ? len : 0.04, H - 0.95, horiz ? 0.04 : len, px, y + 0.9 + (H - 0.95) / 2, pz, '#b9d2fb');
+        } else g.block(horiz ? len : 0.06, H - 0.05, horiz ? 0.06 : len, px, y, pz, '#e4e8f0', { ao: 0.88 });
+        g.box(horiz ? len + 0.1 : 0.1, 0.08, horiz ? 0.1 : len + 0.1, px, y + H, pz, '#f4f7fd');
+        for (const e of [a, b]) g.block(0.12, H, 0.12, horiz ? e : ax, y, horiz ? az : e, '#7d879a');
+      }
+    };
+    // the manager's office and the meeting room are glazed; the IT room and the kitchen have solid walls
+    partition(R.manager.x1, R.manager.z0, R.manager.x1, R.manager.z1, true, OFFICE_DESKS[4]!.z);
+    partition(R.manager.x0, R.manager.z1, R.manager.x1, R.manager.z1, true);
+    partition(R.it.x0, R.it.z0, R.it.x0, R.it.z1, false, OFFICE_DESKS[5]!.z);
+    partition(R.it.x0, R.it.z1, R.it.x1, R.it.z1, false);
+    partition(R.meeting.x0, R.meeting.z0, R.meeting.x0, R.meeting.z1, true, (R.meeting.z0 + R.meeting.z1) / 2);
+    partition(R.meeting.x0, R.meeting.z0, R.meeting.x1, R.meeting.z0, true);
+    partition(R.meeting.x0, R.meeting.z1, R.meeting.x1, R.meeting.z1, true);
+    partition(R.kitchen.x0, R.kitchen.z0, R.kitchen.x0, R.kitchen.z1, false, (R.kitchen.z0 + R.kitchen.z1) / 2);
+    partition(R.kitchen.x0, R.kitchen.z0, R.kitchen.x1, R.kitchen.z0, false);
+    // a low glass screen with planters between the reception and the desks
+    g.block(R.reception.x1 - R.reception.x0 - 1.2, 0.5, 0.3, (R.reception.x0 + R.reception.x1) / 2 - 0.6, y, R.reception.z0, '#7d879a', { ao: 0.88 });
+    g.box(R.reception.x1 - R.reception.x0 - 1.3, 0.7, 0.04, (R.reception.x0 + R.reception.x1) / 2 - 0.6, y + 0.85, R.reception.z0, '#b9d2fb');
+    for (let k = 0; k < 4; k++) g.sphere(0.2, R.reception.x0 + 0.5 + k * 1.0, y + 0.66, R.reception.z0, '#37a24b', 8, 6);
+
+    // a desk with its chair: the person sits at (desk.x, desk.z) facing `heading`; the desk, screen and divider in front
+    const deskAt = (desk: OfficeDesk, divider: boolean, i: number) => {
+      const h = desk.heading;
+      const f = { x: Math.cos(h), z: Math.sin(h) };
+      const r = { x: -Math.sin(h), z: Math.cos(h) };
+      const at = (a: number, b: number) => ({ x: desk.x + f.x * a + r.x * b, z: desk.z + f.z * a + r.z * b });
+      const piece = (into: GeoBuilder, wF: number, hgt: number, dR: number, a: number, b: number, yy: number, color: string, top = false) => {
+        const p = at(a, b);
+        into.box(wF, hgt, dR, p.x, yy, p.z, color, top ? { ry: -h, top: 1 } : { ry: -h });
+      };
+      piece(g, 0.72, 0.04, 1.5, 0.62, 0, y + 0.72, '#e8d3b0', true);
+      for (const b of [-0.7, 0.7]) piece(g, 0.66, 0.7, 0.04, 0.62, b, y + 0.35, '#9aa5b7');
+      piece(g, 0.06, 0.3, 0.06, 0.84, 0, y + 0.91, '#2b2f3a');
+      piece(g, 0.04, 0.42, 0.66, 0.86, 0, y + 1.24, '#1d222c');
+      piece(glow, 0.02, 0.36, 0.6, 0.83, 0, y + 1.24, i % 2 ? '#9ec1ff' : '#b9d2fb');
+      piece(g, 0.18, 0.02, 0.46, 0.5, 0, y + 0.77, '#3a414f');
+      piece(g, 0.22, 0.01, 0.3, 0.48, 0.5, y + 0.765, '#f4f6fa');
+      piece(g, 0.1, 0.08, 0.1, 0.52, -0.5, y + 0.78, '#e14b3f'); // a mug
       // the chair: seat, back and a five-star base
-      g.block(0.48, 0.08, 0.48, desk.x, y + 0.42, desk.z, '#2d3a5c');
-      g.box(0.08, 0.5, 0.46, desk.x + 0.26, y + 0.75, desk.z, '#2d3a5c');
-      g.cyl(0.03, 0.03, 0.4, 6, desk.x, y + 0.22, desk.z, '#7d879a');
-      g.cyl(0.26, 0.26, 0.04, 10, desk.x, y + 0.04, desk.z, '#3a414f');
-      // a low screen between facing desks
-      g.block(0.04, 1.2, 1.6, dx - 0.42, y, desk.z, '#b9c6dd');
-    });
-    // reception counter by the door
-    const door = WALK.officeDoor;
-    g.block(2.2, 1.05, 0.6, door.x + 1.8, y, z1 - 2.6, '#2d3a5c', { ao: 0.9 });
-    g.box(2.26, 0.05, 0.66, door.x + 1.8, y + 1.075, z1 - 2.6, '#f4f6fa');
-    // a meeting table with chairs, and a whiteboard on the north wall, once the whole floor is rented
+      piece(g, 0.48, 0.08, 0.48, 0, 0, y + 0.46, '#2d3a5c');
+      piece(g, 0.08, 0.5, 0.46, -0.26, 0, y + 0.75, '#2d3a5c');
+      const c = at(0, 0);
+      g.cyl(0.03, 0.03, 0.4, 6, c.x, y + 0.22, c.z, '#7d879a');
+      g.cyl(0.26, 0.26, 0.04, 10, c.x, y + 0.04, c.z, '#3a414f');
+      if (divider) piece(g, 0.04, 1.2, 1.6, 1.2, 0, y + 0.6, '#b9c6dd');
+    };
+    const desks = officeDesks(level);
+    OFFICE_DESKS.slice(0, desks).forEach((d, i) => deskAt(d, d.room === 'pod' && d.heading === 0, i));
+    // a drawer pedestal beside each pod and a printer with a paper tray by the corridor
+    g.block(0.42, 0.62, 0.5, 35.65, y, 13.9, '#c7ced9', { ao: 0.9 });
+    g.block(0.6, 0.9, 0.5, OFFICE_CORRIDOR.x + 0.9, y, 11.0, '#e9edf5', { ao: 0.9 });
+    g.box(0.5, 0.06, 0.42, OFFICE_CORRIDOR.x + 0.9, y + 0.93, 11.0, '#3a414f');
+
+    // the reception: a counter facing the door with a screen and a sign-in book, visitor chairs and a low table by the
+    // west wall, a plant, and the live dashboard on the wall (what the Overview tab shows, for whoever walks in)
+    {
+      const cx = 36.0;
+      const cz = 19.6;
+      g.block(2.4, 1.05, 0.6, cx, y, cz, '#2d3a5c', { ao: 0.9 });
+      g.box(2.46, 0.05, 0.66, cx, y + 1.075, cz, '#f4f6fa');
+      g.box(0.6, 0.04, 0.9, cx, y + 0.76, cz + 0.05, '#e8d3b0'); // the receptionist's desk behind it
+      g.box(0.04, 0.3, 0.44, cx - 0.5, y + 1.3, cz - 0.1, '#1d222c');
+      glow.box(0.02, 0.26, 0.4, cx - 0.47, y + 1.3, cz - 0.1, '#b9d2fb');
+      g.box(0.3, 0.02, 0.22, cx + 0.7, y + 1.11, cz - 0.12, '#f4f6fa');
+      for (const vz of [20.1, 21.0]) {
+        g.block(0.46, 0.44, 0.46, x0 + 0.7, y, vz, '#3864f0');
+        g.box(0.06, 0.4, 0.46, x0 + 0.5, y + 0.66, vz, '#3864f0');
+      }
+      g.block(0.6, 0.4, 0.5, x0 + 1.5, y, 20.55, '#e8d3b0');
+      g.cyl(0.22, 0.17, 0.42, 10, x0 + 0.6, y + 0.21, 18.9, '#c8473d');
+      g.sphere(0.36, x0 + 0.6, y + 0.72, 18.9, '#37a24b', 8, 6);
+      g.box(0.05, 0.8, 1.4, x0 + 0.32, y + 1.9, 19.6, '#1d222c');
+      glow.box(0.02, 0.72, 1.3, x0 + 0.355, y + 1.9, 19.6, '#5a7ff0');
+      // the company's sign behind the counter
+      g.box(1.6, 0.4, 0.04, cx, y + 2.0, R.reception.z0 + 0.1, '#2554e8');
+    }
     if (level >= 2) {
-      const mx = 41.6;
-      const mz = 7.4;
-      g.block(1.2, 0.05, 2.4, mx, y + 0.72, mz, '#f4f6fa');
-      g.block(0.12, 0.72, 0.12, mx, y, mz, '#7d879a');
-      for (const sx of [-1, 1]) for (const sz of [-0.8, 0.0, 0.8]) g.block(0.42, 0.45, 0.42, mx + sx * 0.95, y, mz + sz, '#3864f0');
-      g.box(2.4, 1.2, 0.04, mx, y + 1.6, z0 + 0.3, '#f4f6fa');
-      g.box(2.5, 0.06, 0.06, mx, y + 0.98, z0 + 0.34, '#9aa5b7');
+      // the meeting room: a table, six chairs, a whiteboard and a wall screen
+      const m = R.meeting;
+      const mx = (m.x0 + m.x1) / 2 + 0.2;
+      const mz = (m.z0 + m.z1) / 2;
+      g.box(1.3, 0.05, 2.6, mx, y + 0.74, mz, '#f4f6fa');
+      g.block(0.14, 0.72, 0.14, mx, y, mz - 0.9, '#7d879a');
+      g.block(0.14, 0.72, 0.14, mx, y, mz + 0.9, '#7d879a');
+      for (const sx of [-1, 1]) for (const sz of [-0.85, 0, 0.85]) g.block(0.42, 0.45, 0.42, mx + sx * 1.0, y, mz + sz, '#3864f0');
+      g.box(0.04, 1.1, 2.2, m.x1 - 0.06, y + 1.6, mz, '#f4f6fa');
+      g.box(0.06, 0.06, 2.3, m.x1 - 0.07, y + 1.02, mz, '#9aa5b7');
+      g.box(1.2, 0.7, 0.04, mx, y + 1.9, m.z0 + 0.07, '#1d222c');
+      glow.box(1.1, 0.62, 0.02, mx, y + 1.9, m.z0 + 0.1, '#5a7ff0');
+      // the kitchenette: a counter along the east wall with a microwave and a kettle, a fridge, a water cooler, a table
+      const k = R.kitchen;
+      const kx = k.x1 - 0.35;
+      g.block(0.6, 0.9, 2.4, kx, y, (k.z0 + k.z1) / 2, '#e8d3b0', { ao: 0.9 });
+      g.box(0.64, 0.05, 2.44, kx, y + 0.92, (k.z0 + k.z1) / 2, '#f4f6fa');
+      g.block(0.5, 0.3, 0.4, kx, y + 0.95, k.z1 - 0.6, '#2b2f3a');
+      g.cyl(0.09, 0.08, 0.22, 10, kx, y + 1.06, k.z0 + 0.7, '#e9edf5');
+      g.block(0.6, 1.8, 0.65, k.x0 + 0.5, y, k.z1 - 0.5, '#f4f6fa', { ao: 0.9 });
+      g.cyl(0.18, 0.2, 1.0, 10, k.x0 + 0.5, y + 0.5, k.z0 + 0.55, '#e9edf5');
+      g.cyl(0.14, 0.14, 0.4, 10, k.x0 + 0.5, y + 1.2, k.z0 + 0.55, '#b9d2fb');
+      g.cyl(0.4, 0.4, 0.04, 12, 42.2, y + 0.74, 20.2, '#f4f6fa');
+      g.block(0.1, 0.72, 0.1, 42.2, y, 20.2, '#7d879a');
+      for (const sx of [-0.6, 0.6]) g.block(0.4, 0.45, 0.4, 42.2 + sx, y, 20.2, '#c8473d');
     }
-    // a printer, a water cooler and plants
-    g.block(0.6, 0.9, 0.5, x1 - 0.7, y, z1 - 4.4, '#e9edf5', { ao: 0.9 });
-    g.box(0.5, 0.06, 0.42, x1 - 0.7, y + 0.93, z1 - 4.4, '#3a414f');
-    g.cyl(0.18, 0.2, 1.0, 10, x1 - 0.6, y + 0.5, z0 + 1.6, '#e9edf5');
-    g.cyl(0.14, 0.14, 0.4, 10, x1 - 0.6, y + 1.2, z0 + 1.6, '#b9d2fb');
-    for (const [px, pz] of [
-      [x0 + 0.7, z1 - 0.8],
-      [x1 - 0.7, z1 - 0.8],
-      [x0 + 0.7, z0 + 0.8],
-    ] as const) {
-      g.cyl(0.22, 0.17, 0.42, 10, px, y + 0.21, pz, '#c8473d');
-      g.sphere(0.36, px, y + 0.72, pz, '#37a24b', 8, 6);
+    if (level >= 3) {
+      // the manager's office: a cabinet, a visitor's chair, and a screen of the yard on the wall
+      const o = R.manager;
+      g.block(1.2, 0.8, 0.45, o.x0 + 0.9, y, o.z0 + 0.5, '#c7ced9', { ao: 0.9 });
+      g.block(0.42, 0.45, 0.42, OFFICE_DESKS[4]!.x, y, OFFICE_DESKS[4]!.z + 1.5, '#3864f0');
+      g.box(1.4, 0.8, 0.04, o.x0 + 2.5, y + 1.9, o.z0 + 0.07, '#1d222c');
+      glow.box(1.3, 0.72, 0.02, o.x0 + 2.5, y + 1.9, o.z0 + 0.1, '#9ec1ff');
+      g.cyl(0.22, 0.17, 0.42, 10, o.x1 - 0.5, y + 0.21, o.z1 - 0.5, '#c8473d');
+      g.sphere(0.36, o.x1 - 0.5, y + 0.72, o.z1 - 0.5, '#37a24b', 8, 6);
+      // the IT room: three server racks against the north wall, their lights on, a cable tray, and a spares shelf
+      const t = R.it;
+      for (let k = 0; k < 3; k++) {
+        const rx = t.x0 + 0.9 + k * 0.9;
+        g.block(0.7, 2.0, 0.8, rx, y, t.z0 + 0.6, '#1d222c', { ao: 0.9 });
+        for (let u = 0; u < 6; u++) glow.box(0.5, 0.04, 0.02, rx, y + 0.4 + u * 0.26, t.z0 + 1.01, u % 2 ? '#5fd38d' : '#9ec1ff');
+      }
+      g.box(0.1, 0.06, t.x1 - t.x0 - 1.0, t.x0 + 0.5, y + 2.25, (t.z0 + t.z1) / 2, '#9aa5b7', { ry: Math.PI / 2 });
+      g.block(0.8, 1.6, 0.4, t.x1 - 0.6, y, t.z1 - 0.4, '#9aa5b7', { ao: 0.9 });
     }
-    // ceiling lights: strips under the first floor
-    for (const lz of [9, 13.5, 18]) glow.box(6, 0.04, 0.3, (x0 + x1) / 2, upperY - 0.13, lz, '#f4f6fa');
+    // ceiling lights: strips under the first floor, over the corridor and the rooms
+    for (const lz of [6.4, 11.3, 16.2, 20.2]) glow.box(x1 - x0 - 3, 0.04, 0.3, (x0 + x1) / 2, upperY - 0.13, lz, '#f4f6fa');
     this.buildings.add(mesh(g.build()));
     this.buildings.add(mesh(glow.build(), glowingMaterial(), 'none'));
   }

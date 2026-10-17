@@ -467,7 +467,11 @@ export class WorldRenderer {
     const wantInterior = isInterior(s, L, ui.selection) || (s.tutorial.active && s.tutorial.step === TUTORIAL_STEP.unload);
     const cut = mode === 'on' ? 1 : mode === 'off' ? 0 : this.cutAuto || wantInterior ? 1 : 0;
     const belts = conveyorDocks(s.docks);
-    this.warehouse.setDecor({ sorter: (s.upgrades.automatedSorting ?? 0) > 0, breakroom: s.upgrades.breakroom ?? 0, conveyors: belts }, L, s.siteId);
+    const outbound = Object.values(s.docks)
+      .filter((d) => !d.conveyor && d.mode === 'outbound')
+      .map((d) => d.id)
+      .sort();
+    this.warehouse.setDecor({ sorter: (s.upgrades.automatedSorting ?? 0) > 0, breakroom: s.upgrades.breakroom ?? 0, conveyors: belts, outbound }, L, s.siteId);
     this.conveyors.sync(conveyorNet(L, belts), L);
     this.warehouse.sync(L, s.siteId, ownedEdge(s));
     this.apron.sync(L);

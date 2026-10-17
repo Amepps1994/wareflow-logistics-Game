@@ -579,6 +579,10 @@ export interface Shipment {
    * yard autopilot sends it to a door the moment it is in.
    */
   advised?: boolean;
+  /** Inbound: pallets of it cross-docked straight to an order from the sort lanes (never in the racks). */
+  crossDocked?: number;
+  /** Inbound: every pallet off it has reached the racks or gone to an order (its dock-to-stock time is booked). */
+  stocked?: boolean;
   /**
    * Outbound: a client who has gone collecting its leftover stock. It pays a handling fee, has no deadline to
    * miss, and stays out of the on-time record, the client's service level, XP and the shipment counts.
@@ -680,6 +684,12 @@ export interface Metrics {
   sortedToday?: number;
   /** Cages and pallets the conveyors carried from the docks to the sorting area today; missing in a save from before them. */
   conveyedToday?: number;
+  /** Sorted cages and pallets sent straight from the sort lanes to an order today (cross-docked); missing in a save from before it. */
+  crossDockedToday?: number;
+  /** Shipments finished today on time, in full and undamaged (perfect orders); missing in a save from before it was kept. */
+  perfectToday?: number;
+  /** Recent deliveries' dock-to-stock times (game minutes from the gate to the last pallet stocked), newest last. */
+  dockToStockSamples?: number[];
   /** XP this site's shipments earned today; missing in a save from before it was kept. */
   xpToday?: number;
 }
@@ -1238,6 +1248,8 @@ export interface Staffing {
   wageAccumulator: number;
   /** Day number `wagesToday` belongs to. */
   wageDay: number;
+  /** Hours worked on site today, everyone together (labour hours, for the moves per labour hour); missing in a save from before it. */
+  hoursToday?: number;
 }
 
 // ---------------------------------------------------------------------------
