@@ -296,14 +296,15 @@ export function addLedger(ctx: SimContext, kind: LedgerKind, amount: number, lab
   if (e.ledger.length > 80) e.ledger.splice(0, e.ledger.length - 80);
 }
 
-export function earn(ctx: SimContext, amount: number, label: string, at?: { x: number; z: number }): void {
+/** Book revenue; with `at`, a +$ floats up there (followed by `note`, such as the XP the shipment earned). */
+export function earn(ctx: SimContext, amount: number, label: string, at?: { x: number; z: number }, note = ''): void {
   if (amount <= 0) return;
   const e = ctx.s.economy;
   e.cash += amount;
   e.revenueToday += amount;
   e.revenueTotal += amount;
   addLedger(ctx, 'revenue', amount, label);
-  if (at) ctx.fx.push({ type: 'float', x: at.x, y: 5, z: at.z, text: `+$${Math.round(amount).toLocaleString('en-US')}`, tone: 'good' });
+  if (at) ctx.fx.push({ type: 'float', x: at.x, y: 5, z: at.z, text: `+$${Math.round(amount).toLocaleString('en-US')}${note}`, tone: 'good' });
   ctx.fx.push({ type: 'sound', id: 'cash' });
 }
 

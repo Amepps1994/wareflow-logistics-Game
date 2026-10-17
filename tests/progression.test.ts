@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { Network } from '../src/game/simulation/Network';
-import { LEVELS, XP_PER_PALLET } from '../src/game/config/levels';
+import { LEVELS, PAST_LEVEL_XP, XP_CURVE, XP_PER_PALLET, carryXp, levelXp } from '../src/game/config/levels';
+import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
 import { deliverOutbound } from '../src/game/systems/shipmentSystem';
 import { PRODUCTS } from '../src/data/products';
 
@@ -60,4 +61,74 @@ test('on-time shipments earn the XP: a late one earns a quarter as much', () => 
   assert.equal(onTime, Math.round(a.totalPallets * XP_PER_PALLET.onTime * rush(a)));
   assert.equal(late, Math.round(b.totalPallets * XP_PER_PALLET.late * rush(b)));
   assert.ok(XP_PER_PALLET.late * 4 <= XP_PER_PALLET.onTime);
+});
+
+test('the level curve: each step to a level is `growth` times the last, so later levels take clearly longer than in 1.5.2', () => {
+  const old = PAST_LEVEL_XP[1]!;
+  assert.equal(LEVELS[0]!.xp, 0);
+  assert.equal(LEVELS[1]!.xp, XP_CURVE.first);
+  for (const l of LEVELS) assert.equal(l.xp, levelXp(l.level), `level ${l.level} reads the curve`);
+  for (let i = 2; i < LEVELS.length; i++) {
+    const step = LEVELS[i]!.xp - LEVELS[i - 1]!.xp;
+    const before = LEVELS[i - 1]!.xp - LEVELS[i - 2]!.xp;
+    assert.ok(Math.abs(step / before - XP_CURVE.growth) < 0.05, `the step to level ${i + 1} is ${XP_CURVE.growth} times the one before`);
+    assert.ok(step / (old[i]! - old[i - 1]!) > 2.5, `and much longer than the old step to level ${i + 1}`);
+  }
+  assert.deepEqual(
+    LEVELS.map((l) => l.xp),
+    [0, 3000, 10800, 31100],
+  );
+});
+
+test('a career saved under the old curve keeps its level and its place on the bar', () => {
+  const old = PAST_LEVEL_XP[1]!;
+  // halfway from level 2 (1,200) to level 3 (3,500) stays halfway: 3,000 + half of 7,800
+  assert.equal(carryXp(2, 2350, old), 6900);
+  assert.equal(carryXp(1, 600, old), 1500);
+  assert.equal(carryXp(3, 3500, old), LEVELS[2]!.xp, 'just levelled up: at the start of the level');
+  // XP saved past the next total before the level was raised (progression checks every 30 ticks) still levels up
+  assert.equal(carryXp(2, 3600, old), LEVELS[2]!.xp);
+  // at the top level the XP past the top total carries over as it is
+  assert.equal(carryXp(4, 24500, old), LEVELS[3]!.xp + 16000);
+
+  const h = harness();
+  quiet(h.s);
+  const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS)));
+  file.state.progress = { level: 2, xp: 2350, shipmentsCompleted: 120, goals: ['sign', 'level-2'], devToolsUsed: false };
+  const res = restoreSave(file)!;
+  assert.equal(res.state.progress.level, 2);
+  assert.equal(res.state.progress.xp, 6900);
+  assert.equal(res.state.progress.xpCurve, XP_CURVE.version);
+  assert.deepEqual(res.state.progress.goals, ['sign', 'level-2'], 'the rest of the record is kept');
+  // saved again under the new curve, it loads as it is: carried over once
+  const again = restoreSave(JSON.parse(JSON.stringify(makeSaveFile(res.state, DEFAULT_SETTINGS))))!;
+  assert.equal(again.state.progress.xp, 6900);
+  // and it plays on from there: no level change until the new total
+  const n = new Network([res.state]);
+  for (let i = 0; i < 60; i++) n.tick();
+  assert.equal(res.state.progress.level, 2);
+});
+
+test('a new career starts on the current curve', () => {
+  const h = harness();
+  assert.equal(h.s.progress.xpCurve, XP_CURVE.version);
+  const res = restoreSave(JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))))!;
+  assert.equal(res.state.progress.xp, h.s.progress.xp);
+});
+
+test('a finished shipment floats its XP up with its money, and the day keeps a tally of it', () => {
+  const h = harness();
+  quiet(h.s);
+  const sh = Object.values(h.s.shipments).find((x) => x.type === 'outbound' && x.status !== 'delivered')!;
+  sh.loaded = sh.totalPallets;
+  sh.deadline = h.s.time + 100;
+  const ctx = h.ctx();
+  const before = h.s.metrics.xpToday ?? 0;
+  const xp0 = h.s.progress.xp;
+  deliverOutbound(ctx, sh);
+  const gained = h.s.progress.xp - xp0;
+  assert.ok(gained > 0);
+  assert.equal(h.s.metrics.xpToday, before + gained, 'today’s XP at this site');
+  const float = ctx.fx.find((e) => e.type === 'float' && e.text.startsWith('+$'));
+  assert.ok(float && float.type === 'float' && float.text.endsWith(`+${gained} XP`), `the +$ float names the XP (${float && float.type === 'float' ? float.text : 'none'})`);
 });

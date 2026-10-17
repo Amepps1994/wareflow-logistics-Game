@@ -28,6 +28,7 @@ import { emptySlotting } from '../systems/slottingSystem';
 import { crewAtPosts, emptyStaffing } from '../systems/staffSystem';
 import { nextRandom } from './rng';
 import { product } from '../../data/products';
+import { XP_CURVE } from '../config/levels';
 import { computeInventory, slotAccepts, spend } from './helpers';
 import { siteDef, type SiteId } from '../config/sites';
 import { contractBooking, scheduleInbound, scheduleOutbound } from '../systems/scheduleSystem';
@@ -110,8 +111,9 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
       lateByCause: {},
       repToday: {},
       sortedToday: 0,
+      xpToday: 0,
     },
-    progress: { level: 1, xp: 0, shipmentsCompleted: 0, goals: [], devToolsUsed: false },
+    progress: { level: 1, xp: 0, xpCurve: XP_CURVE.version, shipmentsCompleted: 0, goals: [], devToolsUsed: false },
     reputation: START_REPUTATION,
     upgrades: {},
     events: [],

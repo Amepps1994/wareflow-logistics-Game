@@ -73,3 +73,18 @@ test('midnight in the simulation produces the report for the day that closed', (
   assert.ok(r.revenue >= 4200, 'the day’s revenue is in the report');
   assert.ok(r.costs >= 1800, 'the day’s running costs are in the report');
 });
+
+test('the report adds up the XP each site’s shipments earned that day; a day saved before it was kept has none', () => {
+  const r = dayReport([site('southfield', [rec(3, { xp: 2400 })]), site('riverside', [rec(3, { xp: 600 })])])!;
+  assert.equal(r.xp, 3000);
+  assert.equal(dayReport([site('southfield', [rec(3)])])!.xp, null);
+  // the day closes with the XP its shipments earned, and the next starts from none
+  const h = harness();
+  quiet(h.s);
+  h.s.metrics.xpToday = 1234;
+  h.s.time = DAY_SIM_SECONDS - (8 * 3600) / 10 - 0.05; // a tick before midnight
+  h.run(0.2);
+  // (the jump to midnight lands the order already on the road, which adds its own)
+  assert.ok(h.s.economy.days.at(-1)!.xp! >= 1234);
+  assert.equal(h.s.metrics.xpToday, 0);
+});
