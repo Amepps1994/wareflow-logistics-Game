@@ -375,8 +375,10 @@ function containerStack(b: GeoBuilder, x: number, z: number, rows: number, cols:
 }
 
 function ship(b: GeoBuilder, x: number, z: number, len: number): void {
-  b.block(len, 4.2, 13, x, -1.8, z, P.hull, { ao: 0.8 });
-  b.block(len, 0.6, 13.2, x, 1.8, z, P.hullRed);
+  // the hull ends inside the red band round the gunwale, which runs a little past it (the band's and the hull's
+  // tops and ends in one plane would flicker)
+  b.block(len, 4.0, 13, x, -1.8, z, P.hull, { ao: 0.8 });
+  b.block(len + 0.04, 0.6, 13.2, x, 1.8, z, P.hullRed);
   b.block(len * 0.92, 0.2, 12, x, 2.4, z, '#9aa5b7');
   // bridge at the stern
   b.block(7, 9, 11, x + len / 2 - 6, 2.4, z, P.craneWhite, { ao: 0.84 });
