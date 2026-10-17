@@ -49,6 +49,12 @@ export interface UiSettings {
   pauseForDecisions: boolean;
   /** Render resolution and shadows (see render/graphics.ts). */
   graphics: GraphicsQuality;
+  /** How the world reaches the display: AMD FSR 1 or NVIDIA Image Scaling, Auto for the graphics card's own, or neither (see render/upscale). */
+  upscaler: UpscalerChoice;
+  /** The world's resolution as a percentage of the display's when an upscaler is on; 100 sharpens without scaling. */
+  renderScale: RenderScale;
+  /** The upscaler's sharpening, 0 to 1. */
+  sharpness: number;
   /** Light follows the site clock: sunrise, golden evenings, lamps and lit windows at night (see render/daylight.ts). */
   dayNight: boolean;
   /** Frames per second at most; 0 follows the display. */
@@ -65,6 +71,13 @@ export interface UiSettings {
 }
 
 export type GraphicsQuality = 'ultra' | 'high' | 'balanced' | 'low';
+
+export type UpscalerChoice = 'auto' | 'fsr' | 'nis' | 'off';
+
+/** AMD's FSR 1 presets: Ultra Quality (1.3×), Quality (1.5×), Balanced (1.7×) and Performance (2×), plus no scaling. */
+export type RenderScale = 100 | 77 | 67 | 59 | 50;
+
+export const RENDER_SCALES: readonly RenderScale[] = [100, 77, 67, 59, 50];
 
 export type UiScale = 'compact' | 'standard' | 'large';
 
@@ -84,6 +97,9 @@ export const DEFAULT_SETTINGS: UiSettings = {
   goalsCollapsed: false,
   pauseForDecisions: false,
   graphics: 'high',
+  upscaler: 'auto',
+  renderScale: 100,
+  sharpness: 0.5,
   dayNight: true,
   frameCap: 0,
   showFps: false,
@@ -101,6 +117,9 @@ export const DEFAULT_SETTINGS: UiSettings = {
  */
 const DEVICE_SETTINGS = [
   'graphics',
+  'upscaler',
+  'renderScale',
+  'sharpness',
   'dayNight',
   'frameCap',
   'showFps',
@@ -121,14 +140,19 @@ const SETTING_VALUES = {
   labels: ['smart', 'all', 'off'],
   cutaway: ['auto', 'on', 'off'],
   graphics: ['ultra', 'high', 'balanced', 'low'],
+  upscaler: ['auto', 'fsr', 'nis', 'off'],
+  renderScale: RENDER_SCALES,
   frameCap: [0, 30, 60],
   uiScale: ['compact', 'standard', 'large'],
 } as const satisfies { [K in keyof UiSettings]?: readonly UiSettings[K][] };
 
+/** Settings that are a number between 0 and 1. */
+const UNIT_SETTINGS = ['volume', 'sharpness'] as const satisfies readonly (keyof UiSettings)[];
+
 /**
  * Settings read from storage or a save, made safe to use: every known key with a valid
- * value is kept (a choice must be one on offer, a boolean a boolean, the volume a finite
- * number, clamped to 0..1), anything else takes its default and unknown keys are dropped.
+ * value is kept (a choice must be one on offer, a boolean a boolean, the volume and the
+ * sharpness a finite number, clamped to 0..1), anything else takes its default and unknown keys are dropped.
  * So a stale or edited value can no longer stop the game from starting.
  */
 export function sanitizeSettings(raw: unknown): UiSettings {
@@ -143,8 +167,8 @@ export function sanitizeSettings(raw: unknown): UiSettings {
     const allowed = choices[key];
     if (allowed) {
       if (allowed.includes(v)) dst[key] = v;
-    } else if (key === 'volume') {
-      if (typeof v === 'number' && Number.isFinite(v)) out.volume = Math.min(1, Math.max(0, v));
+    } else if ((UNIT_SETTINGS as readonly string[]).includes(key)) {
+      if (typeof v === 'number' && Number.isFinite(v)) dst[key] = Math.min(1, Math.max(0, v));
     } else if (typeof v === typeof DEFAULT_SETTINGS[key]) {
       dst[key] = v;
     }

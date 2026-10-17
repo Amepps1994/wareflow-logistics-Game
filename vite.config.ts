@@ -9,17 +9,27 @@ const { version } = JSON.parse(readFileSync(new URL('./package.json', import.met
 const NOTICES = 'THIRD-PARTY-NOTICES.md';
 
 /**
- * The icons are a generated subset of Lucide (src/components/ui/icons.tsx), not a
- * package, so Vite's licence file does not list them: their notice is appended
- * once the file is written (Vite emits it after every other plugin has run).
+ * Third-party code that is not a package, so Vite's licence file does not list
+ * it: the icons are a generated subset of Lucide (src/components/ui/icons.tsx),
+ * and the upscalers are ports of AMD's and NVIDIA's shaders
+ * (src/game/render/upscale). Their notices are appended once the file is
+ * written (Vite emits it after every other plugin has run).
  */
-function lucideNotice(): Plugin {
+const EXTRA_NOTICES = [
+  { title: 'lucide (ISC)', file: './src/components/ui/LICENSE-lucide.txt' },
+  { title: 'AMD FidelityFX Super Resolution 1.0 (MIT)', file: './src/game/render/upscale/LICENSE-fsr.txt' },
+  { title: 'NVIDIA Image Scaling SDK (MIT)', file: './src/game/render/upscale/LICENSE-nis.txt' },
+];
+
+function extraNotices(): Plugin {
   return {
-    name: 'wareflow:lucide-notice',
+    name: 'wareflow:extra-notices',
     apply: 'build',
     writeBundle(options) {
-      const text = readFileSync(new URL('./src/components/ui/LICENSE-lucide.txt', import.meta.url), 'utf8').trim();
-      appendFileSync(join(options.dir ?? 'dist', NOTICES), `\n## lucide (ISC)\n\n${text}\n`);
+      for (const { title, file } of EXTRA_NOTICES) {
+        const text = readFileSync(new URL(file, import.meta.url), 'utf8').trim();
+        appendFileSync(join(options.dir ?? 'dist', NOTICES), `\n## ${title}\n\n${text}\n`);
+      }
     },
   };
 }
@@ -28,7 +38,7 @@ function lucideNotice(): Plugin {
 export default defineConfig({
   // relative asset URLs, so the build works from any folder or host path
   base: './',
-  plugins: [react(), lucideNotice()],
+  plugins: [react(), extraNotices()],
   // the version shown on the title screen (src/game/version.ts)
   define: { __APP_VERSION__: JSON.stringify(version) },
   server: {

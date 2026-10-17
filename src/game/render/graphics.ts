@@ -4,8 +4,11 @@
  * HUD and the world labels are HTML, so they stay crisp at every setting; only
  * the 3D view gets softer. Low suits integrated graphics, older laptops and PCs
  * that draw in software; a laptop on battery lasts longer with a frame cap.
+ * Also what is known about the graphics card, and how the upscaling settings
+ * (AMD FSR 1, NVIDIA Image Scaling; render/upscale) apply to it.
  */
-import type { GraphicsQuality } from '../save/saveSystem';
+import type { GraphicsQuality, UiSettings } from '../save/saveSystem';
+import type { UpscaleMethod, UpscaleSetup } from './upscale/pipeline';
 
 export interface GraphicsPreset {
   /** Render resolution as device pixels per CSS pixel, at most (the display's own ratio caps it too). */
@@ -39,6 +42,71 @@ export function pixelRatioFor(quality: GraphicsQuality, devicePixelRatio: number
  */
 export function drawsInSoftware(renderer: string): boolean {
   return /swiftshader|llvmpipe|softpipe|basic render|software/i.test(renderer);
+}
+
+export type GpuVendor = 'nvidia' | 'amd' | 'intel' | 'apple' | 'other' | 'software';
+
+export interface GpuInfo {
+  /** The graphics card as its driver names it, without ANGLE's wrapping, device codes and shader models. */
+  name: string;
+  vendor: GpuVendor;
+  /** WebGL drawn by the CPU (drawsInSoftware). */
+  software: boolean;
+}
+
+/**
+ * The graphics card behind a WebGL renderer string, such as
+ * "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)".
+ */
+export function describeGpu(renderer: string): GpuInfo {
+  const raw = String(renderer ?? '').trim();
+  if (!raw) return { name: 'Unknown', vendor: 'other', software: false };
+  if (drawsInSoftware(raw)) return { name: 'Software rendering', vendor: 'software', software: true };
+  let name = raw;
+  const angle = /^ANGLE \((.*)\)$/.exec(raw);
+  if (angle) {
+    // "vendor, device and backend, API"
+    const parts = angle[1]!.split(', ');
+    name = parts.length >= 2 ? parts[1]! : parts[0]!;
+  }
+  name = name
+    .replace(/^.*?:\s+/, '') // "ANGLE Metal Renderer: Apple M1"
+    .replace(/\s*\(0x[0-9a-f]+\)/gi, '')
+    .replace(/\s+(Direct3D|OpenGL|Vulkan|Metal).*$/i, '')
+    .replace(/\((R|TM|C)\)/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  const l = raw.toLowerCase();
+  const vendor: GpuVendor = /nvidia|geforce|quadro/.test(l) ? 'nvidia' : /\bamd\b|radeon|\bati\b/.test(l) ? 'amd' : /intel|\biris\b|\buhd\b/.test(l) ? 'intel' : /apple/.test(l) ? 'apple' : 'other';
+  return { name: name || raw, vendor, software: false };
+}
+
+/** The upscaler Auto picks: the card's own on NVIDIA, and AMD's FSR everywhere else, since it runs on any card. */
+export function upscalerFor(vendor: GpuVendor): UpscaleMethod {
+  return vendor === 'nvidia' ? 'nis' : 'fsr';
+}
+
+/**
+ * What the renderer does with the upscaling settings on this graphics card, or
+ * null for plain drawing. A PC drawing in software gets none: the full-resolution
+ * passes would cost it more than the smaller world saves.
+ */
+export function upscaleSetup(settings: Pick<UiSettings, 'upscaler' | 'renderScale' | 'sharpness'>, gpu: GpuInfo): UpscaleSetup | null {
+  if (settings.upscaler === 'off' || gpu.software) return null;
+  const method = settings.upscaler === 'auto' ? upscalerFor(gpu.vendor) : settings.upscaler;
+  return { method, scale: settings.renderScale / 100, sharpness: settings.sharpness };
+}
+
+/** The canvas's pixel ratio with an upscaler on: the display's own, so the upscaled picture is as sharp as the screen (Low stops at 1). */
+export function outputPixelRatio(quality: GraphicsQuality, devicePixelRatio: number): number {
+  return Math.min(devicePixelRatio || 1, Math.max(1, GRAPHICS[quality].maxPixelRatio));
+}
+
+/** A short tag for the FPS counter: the upscaler in use and the render scale. */
+export function upscaleLabel(setup: UpscaleSetup | null): string {
+  if (!setup) return '';
+  const name = setup.method === 'nis' ? 'NIS' : 'FSR';
+  return setup.scale < 1 ? `${name} ${Math.round(setup.scale * 100)}%` : `${name} sharpen`;
 }
 
 /** Below this many frames per second, sustained, the game suggests a lower setting. */

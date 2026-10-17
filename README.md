@@ -42,7 +42,7 @@ Other scripts:
 | `npm run desktop:smoke` | Launch the desktop app on the current `dist/` build in self-check mode (see Windows desktop app); pass a packaged `.exe` to check that instead |
 | `npm run steam:validate` | Check `release-steam/win-unpacked/` file by file before it becomes a Steam depot, and write its manifest (see Steam build) |
 | `npm run steam:scripts -- --app <id> --depot <id>` | Write the SteamPipe build scripts for that App ID and depot (a preview build unless `--upload`); prints the steamcmd command, uploads nothing itself |
-| `npm run desktop:bench -- high,low 15` | Play a busy saved game in the desktop app on the current `dist/` build at each Graphics setting and report frames per second and frame times (vsync off; `--vsync`, `--shots=<folder>` and Chromium switches after `--`, see the script) |
+| `npm run desktop:bench -- high,low 15` | Play a busy saved game in the desktop app on the current `dist/` build at each Graphics setting and report frames per second and frame times (vsync off; `--vsync`, `--shots=<folder>`, `--settings={"upscaler":"fsr","renderScale":67}` for an upscaler, and Chromium switches after `--`, see the script) |
 | `node scripts/desktop-session.mjs 10 high 4` | Play the busy save for 10 minutes at 8× and report the frame rate and memory every 30 s (`--size=1920x1080`, Chromium switches after `--`) |
 | `node scripts/ui-qa.mjs` | Screenshots and a readability audit (contrast, clipping, small text and controls) at five resolutions, three UI sizes and 125/150 % scaling, into `.cache/ui-qa` |
 
@@ -837,6 +837,21 @@ enough to play; turn the switch off for constant daylight. **Frame rate limit** 
 frames a second to save power, and **Show FPS** puts a frame counter at the
 bottom of the screen. If the game runs below 24 frames a second for a while,
 it suggests a lower setting once. A frame cap does not slow the game clock.
+
+**Upscaling** brings in the two graphics-card makers' own spatial upscalers,
+AMD FidelityFX Super Resolution 1 and NVIDIA Image Scaling, written as WebGL
+shaders (`src/game/render/upscale`, see [docs/gpu-upscaling.md](docs/gpu-upscaling.md)).
+With a **Render scale** under 100% the world is drawn at that share of the
+display's resolution and scaled up sharply to the display's full size, so an
+integrated GPU or an older card gets many more frames a second without the
+soft look of a plain lower resolution; at 100% the chosen upscaler only
+sharpens. Both work on any graphics card: **Auto** picks NVIDIA's on an NVIDIA
+card and AMD's on everything else, and Settings → Display names the card it
+found. **Sharpness** sets how hard either one sharpens (50% is where the
+vendors tune). The FPS counter names what is in use, such as "NIS 67%". A PC
+drawing in software keeps plain drawing. DLSS, Reflex, ray tracing and the
+frame-generating FSR 2 and 3 need a native DirectX or Vulkan game and are out
+of reach from Electron's WebGL and WebGPU.
 
 ## Sound
 

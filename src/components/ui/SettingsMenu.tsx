@@ -3,7 +3,8 @@ import { useUiStore } from '../../stores/uiStore';
 import { useGameStore, runCommand } from '../../stores/gameStore';
 import { useSim } from '../../hooks/useSim';
 import { useDesktopState } from '../../hooks/useDesktopState';
-import { activeSaveSlot, deleteSave, storageAvailable, type GraphicsQuality, type UiScale, type UiSettings } from '../../game/save/saveSystem';
+import { RENDER_SCALES, activeSaveSlot, deleteSave, storageAvailable, type GraphicsQuality, type RenderScale, type UiScale, type UiSettings, type UpscalerChoice } from '../../game/save/saveSystem';
+import { getRenderer } from '../../game/render/WorldRenderer';
 import { desktop } from '../../game/desktop';
 import { DEV_TOOLS } from '../../game/devTools';
 import { describeUpdate } from '../../game/ui-model/update';
@@ -39,6 +40,8 @@ export function SettingsMenu() {
   const win = useDesktopState();
   const newer = useUpdate();
   const newerView = newer ? describeUpdate(newer, APP_VERSION) : null;
+  // the graphics card drawing the world, once the view is up
+  const gpu = getRenderer()?.gpu ?? null;
 
   return (
     <div className={s.menu}>
@@ -128,6 +131,57 @@ export function SettingsMenu() {
               { value: 'low', label: 'Low' },
             ]}
           />
+        </Field>
+        <Field
+          label="Graphics card"
+          hint={
+            gpu?.software
+              ? 'No usable graphics driver: the processor draws the world, so upscaling stays off.'
+              : gpu
+                ? `Auto upscaling uses ${gpu.vendor === 'nvidia' ? "NVIDIA's Image Scaling" : "AMD's FSR"} on it.`
+                : undefined
+          }
+        >
+          <span className={s.readout}>{gpu?.name ?? 'Not known yet'}</span>
+        </Field>
+        <Field label="Upscaling" hint="AMD FSR 1 and NVIDIA Image Scaling draw the world at a lower resolution and scale it up sharply, for more frames a second. Both work on any graphics card; Auto picks the card's own.">
+          <Segmented<UpscalerChoice>
+            label="Upscaling"
+            size="sm"
+            value={settings.upscaler}
+            onChange={(upscaler) => update({ upscaler })}
+            options={[
+              { value: 'auto', label: 'Auto' },
+              { value: 'fsr', label: 'AMD FSR' },
+              { value: 'nis', label: 'NVIDIA NIS' },
+              { value: 'off', label: 'Off' },
+            ]}
+          />
+        </Field>
+        <Field label="Render scale" hint="The world's resolution as a share of the display's: lower is faster. 100% keeps full resolution and only sharpens.">
+          <Segmented
+            label="Render scale"
+            size="sm"
+            value={String(settings.renderScale) as `${RenderScale}`}
+            onChange={(v) => update({ renderScale: Number(v) as RenderScale })}
+            options={RENDER_SCALES.map((v) => ({ value: String(v) as `${RenderScale}`, label: `${v}%` }))}
+          />
+        </Field>
+        <Field label="Sharpness" hint="How much the upscaler sharpens; 50% is the strength AMD and NVIDIA tune around.">
+          <span className={s.rangeWrap}>
+            <input
+              className={s.range}
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={settings.sharpness}
+              disabled={settings.upscaler === 'off'}
+              aria-label="Sharpness"
+              onChange={(e) => update({ sharpness: Number(e.target.value) })}
+            />
+            <span className={s.rangeValue}>{Math.round(settings.sharpness * 100)}%</span>
+          </span>
         </Field>
         <Field label="Day and night" hint="Light follows the site clock: sunrise, golden evenings, and lamps and lit windows after dark. Off keeps it daytime.">
           <Toggle label="Day and night" checked={settings.dayNight} onChange={(dayNight) => update({ dayNight })} />
