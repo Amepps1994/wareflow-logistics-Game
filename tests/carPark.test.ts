@@ -6,7 +6,7 @@ import { CAR_PARK_LEVELS, bayAt, carParkBays, carParkCapacity, roadSpot } from '
 import { UPGRADE_BY_ID } from '../src/game/config/upgrades';
 import { upgradeLimit } from '../src/game/config/sites';
 import { walkGraph } from '../src/game/layout/walkways';
-import { baysInUse, carSpot, members, parkedOnRoad } from '../src/game/systems/staffSystem';
+import { assignBays, baysInUse, carSpot, members, parkedOnRoad } from '../src/game/systems/staffSystem';
 import { bottlenecks } from '../src/game/ui-model/views';
 import { staffView } from '../src/game/ui-model/staff';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
@@ -65,6 +65,27 @@ test('everyone on site has a car in a bay, cars go home with their drivers, and 
   for (const m of members(s)) if (m.status === 'offsite') assert.equal(m.bay, undefined, `${m.id} took the car home`);
   assert.equal(baysInUse(s) + parkedOnRoad(s), onSite(s).length);
   assert.ok(baysInUse(s) <= 10);
+});
+
+test('a car parked on the road takes a free spot along the kerb, not one a car still stands in', () => {
+  const h = harness();
+  const s = h.s;
+  quiet(s);
+  // 13:52: every bay is taken and two of the evening crew have parked on the road
+  h.run(at(13, 52) - s.time);
+  const road = onSite(s).filter((m) => (m.bay ?? 0) < 0);
+  assert.deepEqual(road.map((m) => m.bay).sort(), [-1, -2]);
+  // the first car on the road leaves, then someone else arrives: they park in the spot it left
+  const first = road.find((m) => m.bay === -1)!;
+  first.status = 'offsite';
+  delete first.bay;
+  const late = members(s).find((m) => m.status === 'offsite' && m !== first)!;
+  late.status = 'idle';
+  assignBays(s);
+  assert.equal(late.bay, -1, 'the spot the first car left');
+  const spots = onSite(s).filter((m) => (m.bay ?? 0) < 0).map((m) => m.bay);
+  assert.equal(new Set(spots).size, spots.length, `one car to a spot (${spots.join(', ')})`);
+  assert.equal(parkedOnRoad(s), 2);
 });
 
 test('more bays mean nobody on the road at the shift change', () => {

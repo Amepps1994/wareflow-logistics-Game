@@ -550,33 +550,36 @@ function goTo(s: GameState, L: SiteLayout, m: StaffMember, post: StaffPost, stat
 // The car park: everyone drives in
 // ---------------------------------------------------------------------------
 
-/** Bays taken by the people on site (bay numbers), and how many of them are parked on the road instead. */
-function carsParked(s: GameState, except?: StaffMember): { taken: Set<number>; onRoad: number } {
+/** Bays taken by the people on site (bay numbers), and the spots along the kerb (k) taken by those parked on the road instead. */
+function carsParked(s: GameState, except?: StaffMember): { taken: Set<number>; road: Set<number> } {
   const taken = new Set<number>();
-  let onRoad = 0;
+  const road = new Set<number>();
   for (const o of members(s)) {
     if (o === except || o.status === 'offsite' || o.bay === undefined) continue;
     if (o.bay >= 0) taken.add(o.bay);
-    else onRoad++;
+    else road.add(-1 - o.bay);
   }
-  return { taken, onRoad };
+  return { taken, road };
 }
 
 /**
- * Park a car on arrival: the first free bay, or, with every bay taken, the public road outside the gate (bay -1-k
- * for the k-th car there), which the day's welfare remembers. Returns where the driver stands by the car.
+ * Park a car on arrival: the first free bay, or, with every bay taken, the first free spot on the public road outside
+ * the gate (bay -1-k for spot k; a car that has left frees its spot), which the day's welfare remembers. Returns where
+ * the driver stands by the car.
  */
 function parkCar(s: GameState, m: StaffMember, count = true): Vec2 {
   const bays = carParkBays(s.upgrades.carPark ?? 0);
-  const { taken, onRoad } = carsParked(s, m);
+  const { taken, road } = carsParked(s, m);
   const free = bays.find((b) => !taken.has(b.id));
   if (free) {
     m.bay = free.id;
     return free.front;
   }
-  m.bay = -1 - onRoad;
+  let k = 0;
+  while (road.has(k)) k++;
+  m.bay = -1 - k;
   if (count && s.carPark) s.carPark.overflowToday++;
-  return roadSpot(onRoad).front;
+  return roadSpot(k).front;
 }
 
 /** Where someone's car stands (the spot beside it they walk to and from); the footpath junction for anyone without one. */
@@ -593,7 +596,7 @@ export function assignBays(s: GameState): void {
 
 /** People on site whose car is on the public road because the car park was full. */
 export function parkedOnRoad(s: GameState): number {
-  return carsParked(s).onRoad;
+  return carsParked(s).road.size;
 }
 
 /** Bays in use right now. */
