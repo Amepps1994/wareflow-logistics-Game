@@ -2,7 +2,7 @@
   "name": "wareflow-logistics-command",
   "productName": "WareFlow",
   "private": true,
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "WareFlow: Logistics Command — an isometric warehouse logistics management game (React + TypeScript + Three.js).",
   "author": "WareFlow",
   "type": "module",
