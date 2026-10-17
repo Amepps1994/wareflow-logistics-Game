@@ -975,6 +975,28 @@ tests/                     Unit tests per system (contracts, docks, dispatch, de
   Ground textures are generated at start-up and mapped by world position;
   contact shadows (`render/contactShadows.ts`) are baked into one transparent
   mesh per layer.
+- **Models** are built from primitives at start-up (`render/geo.ts`
+  `GeoBuilder`), nothing is loaded from disk. Trucks (`render/models/vehicles.ts`)
+  are cab-overs with a raked windscreen, marker lights, doors with their
+  windows, outlines, handles and steps, mirrors, a grille with slats and the
+  carrier's badge, number plates, head, fog and indicator lights, wheels with
+  rims and hub caps, mudguards and flaps; the box or trailer has a rub rail
+  with amber markers, roof rails, rear doors with hinges and locking bars, and
+  underrun bars between the axles; artics add a roof fairing, sun visor and
+  side deflectors. The forklift has a mast with its lift cylinder, chains and
+  inner rails, a load backrest on the carriage, a dash, side steps, fenders,
+  hub caps, a tow pin and a fire extinguisher. People (`render/layers/people.ts`)
+  are instanced: legs and arms swing from the hips and shoulders as they walk
+  and the body bobs a step at a time, a checker or sorter at work holds the hand
+  scanner up, a forklift driver sits with thighs forward and both hands on the
+  wheel, and everyone has eyes and a hard hat with a peak. Staff cars are
+  hatchbacks with a cabin, raked glass, pillars, door seams, mirrors, bumpers,
+  plates and hub caps. The office block's windows have frames, mullions and
+  sills, a band runs round it between the floors and the entrance has a canopy
+  on posts, a lamp and the company's flag; the warehouse has downpipes, roof
+  vents, a roof hatch and a ladder; trees are lobed broadleaves and conifers.
+  Every detail stands off the surface it sits on, because two faces in one
+  plane flicker (`tests/coplanar.test.ts` fails on any new overlap).
 
 ### Stack notes
 

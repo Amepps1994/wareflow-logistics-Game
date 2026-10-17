@@ -35,20 +35,42 @@ function rng(seed: number) {
   };
 }
 
-/** A hatchback, nose along +x: the body (white, tinted per car) and the parts that are not (glass, tyres, lights). */
+/**
+ * A hatchback, nose along +x: the body (white, tinted per car: the lower body with the bonnet and boot, and the
+ * cabin set back on it) and the parts that are not (the raked windscreen and rear window, the side windows either
+ * side of a pillar, door seams, mirrors, bumpers with number plates, lights, and the wheels with their hub caps).
+ */
 function carBodyGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.rbox(CAR.length, 0.75, CAR.width, 0.28, 0, 0.6, 0, '#ffffff', { ao: 0.8 });
+  b.rbox(CAR.length, 0.62, CAR.width, 0.16, 0, 0.61, 0, '#ffffff', { ao: 0.8 });
+  b.rbox(2.2, 0.6, CAR.width - 0.22, 0.22, -0.38, 1.2, 0, '#ffffff', { ao: 0.9 });
   return b.build();
 }
 
 function carTrimGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.rbox(2.2, 0.55, 1.5, 0.22, -0.3, 1.2, 0, P.glass);
-  for (const x of [-1.25, 1.25]) b.cyl(0.32, 0.32, CAR.width + 0.05, 10, x, 0.32, 0, P.tyre, { rx: Math.PI / 2 });
-  for (const z of [-0.6, 0.6]) {
-    b.box(0.05, 0.14, 0.3, CAR.length / 2 - 0.02, 0.72, z, P.headlight);
-    b.box(0.05, 0.14, 0.3, -CAR.length / 2 + 0.02, 0.72, z, P.taillight);
+  const L = CAR.length;
+  const W = CAR.width;
+  const hw = W / 2;
+  const seam = '#9aa3b5';
+  b.box(0.05, 0.56, W - 0.4, 0.68, 1.22, 0, P.glass, { rz: 0.3 });
+  b.box(0.05, 0.5, W - 0.44, -1.45, 1.22, 0, P.glass, { rz: -0.35 });
+  for (const s of [-1, 1]) {
+    const z = s * (hw - 0.11 + 0.012);
+    b.box(0.85, 0.4, 0.05, 0.1, 1.24, z, P.glass);
+    b.box(0.75, 0.4, 0.05, -0.85, 1.24, z, P.glass);
+    b.box(0.1, 0.08, 0.16, 0.62, 1.1, s * (hw - 0.01), P.truckDark);
+    for (const x of [0.35, -0.65]) b.box(0.015, 0.5, 0.02, x, 0.62, s * (hw + 0.012), seam);
+    for (const x of [-1.3, 1.3]) {
+      b.cyl(0.32, 0.32, 0.24, 12, x, 0.32, s * 0.75, P.tyre, { rx: Math.PI / 2 });
+      b.cyl(0.17, 0.17, 0.26, 10, x, 0.32, s * 0.75, P.hub, { rx: Math.PI / 2 });
+    }
+    b.box(0.04, 0.16, 0.4, L / 2 - 0.01, 0.74, s * 0.55, P.headlight);
+    b.box(0.04, 0.14, 0.36, -L / 2 + 0.01, 0.74, s * 0.57, P.taillight);
+  }
+  for (const s of [-1, 1]) {
+    b.box(0.12, 0.16, W - 0.1, s * (L / 2 - 0.02), 0.42, 0, P.truckDark);
+    b.box(0.02, 0.11, 0.5, s * (L / 2 + 0.045), 0.42, 0, P.plate);
   }
   return b.build();
 }
@@ -172,6 +194,7 @@ export class SiteLayer {
     // an empty block is clad in grey with grey trim, like the end of a warehouse the company has not grown into
     const wall = rented ? P.office : P.wallGreyLight;
     const trim = rented ? P.officeTrim : P.roofTrimGrey;
+    const frame = rented ? P.officeTrim : P.roofGrey;
     const d = WALK.officeDoor;
     const base = new GeoBuilder();
     base.block(x1 - x0 + 1, floorY, z1 - z0 + 1, cx, 0, cz, P.curb);
@@ -203,24 +226,50 @@ export class SiteLayer {
     walls.N.g.block(x1 - x0, H, T, cx, floorY, z0 + T / 2, wall, { ao: 0.84 });
     walls.W.g.block(T, H, z1 - z0 - 2 * T, x0 + T / 2, floorY, cz, wall, { ao: 0.84 });
     walls.E.g.block(T, H, z1 - z0 - 2 * T, x1 - T / 2, floorY, cz, wall, { ao: 0.84 });
+    /**
+     * A window: the glass (darker towards the sill, as glass reflecting the ground reads), its frame with a mullion
+     * down the middle, and a sill. `nx, nz` is the wall's outward normal; `along` is the window's centre along the wall.
+     */
+    const glazing = (side: Side, nx: number, nz: number, wx: number, wz: number, y: number, lit: boolean) => {
+      const w = walls[side];
+      const horiz = nz !== 0;
+      const place = (into: GeoBuilder, out: number, h: number, wide: number, yy: number, off: number, color: string, opts?: { ao?: number }) =>
+        into.box(horiz ? wide : 0.05, h, horiz ? 0.05 : wide, wx + nx * out + (horiz ? off : 0), yy, wz + nz * out + (horiz ? 0 : off), color, opts);
+      place(lit ? w.lit : w.d, 0.03, 1.7, 1.8, y + 0.85, 0, P.window, { ao: 0.72 });
+      for (const off of [-0.9, 0, 0.9]) place(w.d, 0.075, 1.76, off === 0 ? 0.05 : 0.06, y + 0.85, off, frame);
+      for (const yy of [y + 0.0, y + 1.7]) place(w.d, 0.075, 0.06, 1.92, yy, 0, frame);
+      place(w.d, 0.09, 0.05, 1.96, y - 0.04, 0, frame);
+    };
     [1.3, 4.6].forEach((y, floor) => {
-      for (let z = z0 + 1.5; z < z1 - 0.5; z += 2.4) (rw() < litShare(floor, x0, z + 0.6) ? walls.W.lit : walls.W.d).box(0.08, 1.7, 1.8, x0 - 0.02, y + 0.85, z + 0.6, P.window);
+      for (let z = z0 + 1.5; z < z1 - 0.5; z += 2.4) glazing('W', -1, 0, x0, z + 0.6, y, rw() < litShare(floor, x0, z + 0.6));
       for (let x = x0 + 1.4; x < x1 - 0.6; x += 2.4) {
         // no window where the door is
         if (floor === 0 && Math.abs(x + 0.5 - d.x) < 1.6) continue;
-        (rw() < litShare(floor, x + 0.5, z1) ? walls.S.lit : walls.S.d).box(1.8, 1.7, 0.08, x + 0.5, y + 0.85, z1 + 0.02, P.window);
+        glazing('S', 0, 1, x + 0.5, z1, y, rw() < litShare(floor, x + 0.5, z1));
       }
       // the east side has windows too
-      for (let z = z0 + 1.5; z < z1 - 0.5; z += 2.4) (rw() < litShare(floor, x1, z + 0.6) ? walls.E.lit : walls.E.d).box(0.08, 1.7, 1.8, x1 + 0.02, y + 0.85, z + 0.6, P.window);
+      for (let z = z0 + 1.5; z < z1 - 0.5; z += 2.4) glazing('E', 1, 0, x1, z + 0.6, y, rw() < litShare(floor, x1, z + 0.6));
     });
-    // a band between the floors, in the company's blue once rented
-    walls.W.d.box(0.6, 0.12, 4, x0 - 0.3, 3.2, cz, rented ? P.wallBlue : P.wallGrey);
-    // the door on the south face, by the car park: frame, glazing and a canopy
+    // a band round the block between the floors, in the company's blue once rented
+    const band = rented ? P.wallBlue : P.wallGrey;
+    walls.S.d.box(x1 - x0 + 0.32, 0.12, 0.16, cx, 3.2, z1 + 0.08, band);
+    walls.N.d.box(x1 - x0 + 0.32, 0.12, 0.16, cx, 3.2, z0 - 0.08, band);
+    walls.W.d.box(0.16, 0.12, z1 - z0, x0 - 0.08, 3.2, cz, band);
+    walls.E.d.box(0.16, 0.12, z1 - z0, x1 + 0.08, 3.2, cz, band);
+    // the door on the south face, by the car park: frame, glazing, a lamp over it and a canopy on two posts
     const dz = z1 + 0.02;
     walls.S.d.block(1.3, 2.3, 0.08, d.x, 0.2, dz, '#2d3a5c');
     walls.S.d.box(0.5, 1.6, 0.05, d.x - 0.3, 1.4, dz + 0.04, '#9ec1ff');
     walls.S.d.box(0.5, 1.6, 0.05, d.x + 0.3, 1.4, dz + 0.04, '#9ec1ff');
+    walls.S.lit.box(0.3, 0.08, 0.12, d.x, 2.44, z1 + 0.14, '#eef2f8');
     walls.S.d.block(1.9, 0.1, 1.2, d.x, 2.55, z1 + 0.6, rented ? P.wallBlueDark : P.wallGreyDark);
+    for (const s of [-1, 1]) walls.S.d.block(0.08, 2.35, 0.08, d.x + s * 0.85, 0.2, z1 + 1.1, '#9aa5b7');
+    if (rented) {
+      // the company's flag beside the entrance
+      walls.S.d.cyl(0.15, 0.18, 0.1, 10, x0 + 1.2, 0.05, z1 + 1.6, '#9aa5b7');
+      walls.S.d.cyl(0.035, 0.045, 5.6, 8, x0 + 1.2, 2.9, z1 + 1.6, '#c7ced9');
+      walls.S.d.box(0.9, 0.55, 0.02, x0 + 1.68, 5.35, z1 + 1.6, P.wallBlue);
+    }
     for (const s of ['N', 'S', 'E', 'W'] as Side[]) {
       const part: OfficeSide = { side: s, solid: new THREE.Group(), details: new THREE.Group(), cut: 0 };
       this.officeSides.push(part);
@@ -233,8 +282,10 @@ export class SiteLayer {
     const up = new GeoBuilder();
     up.box(x1 - x0 - 2 * T, 0.2, z1 - z0 - 2 * T, cx, upperY, cz, '#e4e8f0');
     up.block(x1 - x0 + 0.3, 0.4, z1 - z0 + 0.3, cx, H + floorY - 0.2, cz, trim);
-    up.block(1.6, 1.1, 1.2, x0 + 3, H + floorY + 0.2, z0 + 4, P.hvac);
-    up.block(1.6, 1.1, 1.2, x0 + 6, H + floorY + 0.2, z0 + 4, P.hvac);
+    for (const hx of [x0 + 3, x0 + 6]) {
+      up.block(1.6, 1.1, 1.2, hx, H + floorY + 0.2, z0 + 4, P.hvac);
+      up.cyl(0.42, 0.42, 0.05, 12, hx, H + floorY + 1.325, z0 + 4, P.hvacDark);
+    }
     const upper = new THREE.Mesh(up.build(), this.upperMat);
     upper.castShadow = true;
     upper.receiveShadow = true;
@@ -244,7 +295,7 @@ export class SiteLayer {
       this.furnish(level);
       // the company's sign over the door
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', 'Site office'), transparent: true }));
-      sign.position.set(d.x, 3.35, z1 + 0.08); // clear of the windows beside the door, which stand out from the wall
+      sign.position.set(d.x, 3.5, z1 + 0.2); // on the band between the floors, clear of the window frames beside the door
       this.officeSides.find((o) => o.side === 'S')!.details.add(sign);
     }
   }

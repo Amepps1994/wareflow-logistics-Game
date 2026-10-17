@@ -538,9 +538,29 @@ export class WarehouseLayer {
       return ws;
     };
     plainWall('N', x0, z0, x1, z0);
-    plainWall('W', x0, z0, x0, z1);
+    const west = plainWall('W', x0, z0, x0, z1);
     // the staff door, its canopy and the sign over it (a rib through them would also flicker against the door's face)
     const east = plainWall('E', x1, z0, x1, z1, [[WALK.doorIn.z - 1.2, WALK.doorIn.z + 1.2]]);
+    // rainwater downpipes near the corners of the end walls, with a hopper under the coping, and the roof ladder on
+    // the east end, which the view faces (details: they go with the wall when it is cut away)
+    for (const [ws, wx, nx] of [
+      [west, x0, -1],
+      [east, x1, 1],
+    ] as const) {
+      const g = new GeoBuilder();
+      const px = wx + nx * (T / 2 + 0.14);
+      for (const pz of [z0 + 0.6, z1 - 0.6]) {
+        g.cyl(0.07, 0.07, H - 0.5, 8, px, (H - 0.5) / 2, pz, '#f4f7fd');
+        g.box(0.2, 0.22, 0.2, px, H - 0.39, pz, '#f4f7fd');
+      }
+      if (nx > 0) {
+        const lx = wx + nx * (T / 2 + 0.2);
+        const lz = z0 + 3;
+        for (const s of [-1, 1]) g.box(0.05, H + 0.2, 0.05, lx, (H + 0.2) / 2 + 0.5, lz + s * 0.22, '#aeb8ca');
+        for (let y = 0.9; y < H + 0.5; y += 0.32) g.box(0.04, 0.03, 0.4, lx, y, lz, '#aeb8ca');
+      }
+      ws.details.add(mesh(g.build()));
+    }
 
     // dock wall with openings
     const south = mkSide('S');
@@ -684,6 +704,15 @@ export class WarehouseLayer {
       r.cyl(0.55, 0.55, 0.06, 14, hx - 0.6, H + 1.48, hz, P.hvacDark);
       r.cyl(0.55, 0.55, 0.06, 14, hx + 0.6, H + 1.48, hz, P.hvacDark);
     }
+    // turbine vents along the dock side of the roof, and a roof access hatch at the west end
+    for (const vx of [-44, -36, -22, -12, 0]) {
+      if (vx + 0.4 > edge) continue;
+      r.cyl(0.28, 0.28, 0.6, 10, vx, H + 0.35, -16.5, P.hvac);
+      r.cone(0.36, 0.2, 10, vx, H + 0.75, -16.5, P.hvacDark);
+    }
+    const hatchX = Math.min(x1, edge) - 2.2;
+    r.block(1.2, 0.5, 1.2, hatchX, H + 0.1, z0 + 3, P.hvac, { ao: 0.9 });
+    r.box(1.3, 0.06, 1.3, hatchX, H + 0.63, z0 + 3, P.hvacDark);
     // big roof logo disc, in the middle of the company's roof
     r.cyl(3.2, 3.2, 0.06, 32, partial ? (x0 + edge) / 2 : -20, H + 0.27, -30, P.wallBlue);
     const roofMesh = new THREE.Mesh(r.build(), this.roofMat);

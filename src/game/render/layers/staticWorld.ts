@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { GeoBuilder, groundMaterial, mesh, planarUV } from '../geo';
-import { P } from '../palette';
+import { P, shade } from '../palette';
 import { APRON, BUILDING, GATE_OPENING, LANES, SITE, STALL_XS, STALL_Z } from '../../layout/siteLayout';
 import { arrowTexture, concreteTexture, floorNumber, grainTexture, wallSign } from '../textures';
 import { siteDef, type Scenery } from '../../config/sites';
@@ -17,12 +17,6 @@ import { glowingMaterial, lightPools, litMaterial, type PoolSpot } from '../nigh
 /** Metres of ground per repeat of the concrete (two slabs) and the open-ground grain. */
 const CONCRETE_TILE = 10;
 const GRAIN_TILE = 16;
-
-function shade(hex: string, f: number): string {
-  const c = new THREE.Color(hex);
-  c.multiplyScalar(f);
-  return `#${c.getHexString()}`;
-}
 
 function rng(seed: number) {
   let s = seed;
@@ -198,6 +192,11 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   b.box(3.5, 0.25, 4.4, gx, 3.05, gz, P.wallBlue);
   lit.box(0.06, 1.0, 2.6, gx - 1.62, 2.0, gz, P.window);
   lit.box(2.2, 1.0, 0.06, gx, 2.0, gz + 2.02, P.window);
+  // its sign facing the road, over the window drivers pull up to, and the counter's sill under the lane-side window
+  const gateSign = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.44), new THREE.MeshBasicMaterial({ map: wallSign('Gatehouse', 'All drivers report here'), transparent: true }));
+  gateSign.position.set(gx, 2.69, gz + 2.07);
+  root.add(gateSign);
+  b.box(0.06, 0.08, 1.2, gx - 1.63, 1.42, gz, '#9aa5b7');
   contact.aroundBox(gx, gz, 4, 5, 1.3, 0.24, CY);
   pools.push({ x: gx - 2.5, z: gz + 1.5, r: 5.5 });
   // traffic island & bollards between the gate lanes
@@ -269,8 +268,9 @@ export function buildStaticWorld(siteId: string): THREE.Group {
     b.block(1.1, 0.9, 0.9, x, 0.14, z, P.carton, { ao: 0.85 });
     contact.aroundBox(x, z, 1.2, 1.0, 0.6, 0.26, CY);
   }
-  // light poles
+  // light poles, each on a plinth
   const pole = (x: number, z: number, dir: number) => {
+    b.cyl(0.2, 0.24, 0.3, 8, x, 0.15, z, '#9aa5b7');
     b.cyl(0.09, 0.12, 7.5, 8, x, 3.75, z, '#aeb8ca');
     b.box(1.6, 0.1, 0.12, x + dir * 0.7, 7.45, z, '#aeb8ca');
     lit.box(0.7, 0.16, 0.36, x + dir * 1.4, 7.38, z, '#eef2f8');
@@ -280,18 +280,27 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   for (const x of [-48, -24, 0]) pole(x, LANES.aisle.z + LANES.aisle.half + 0.8, -1);
   pole(LANES.spine.x + 5.2, 28, 1);
 
-  // trees
+  // trees: broadleaves with a crown of several lobes (a lighter one on the sunny side), and the odd conifer
   const rand = rng(7);
   const tree = (x: number, z: number, scale = 1) => {
     const kind = rand();
     const s = scale * (0.85 + rand() * 0.35);
-    b.cyl(0.12 * s, 0.16 * s, 1.7 * s, 6, x, 0.85 * s, z, P.trunk);
     const col = rand() < 0.33 ? P.treeLight : rand() < 0.5 ? P.treeDark : P.tree;
-    if (kind < 0.7) b.sphere(1.25 * s, x, 2.6 * s, z, col, 12, 9);
-    else {
-      b.sphere(1.0 * s, x, 2.3 * s, z, col, 10, 8);
-      b.sphere(0.75 * s, x + 0.2 * s, 3.25 * s, z - 0.1 * s, col, 10, 8);
+    if (kind < 0.2) {
+      b.cyl(0.1 * s, 0.14 * s, 1.0 * s, 6, x, 0.5 * s, z, P.trunk);
+      for (const [y, r] of [
+        [1.4, 1.1],
+        [2.4, 0.85],
+        [3.3, 0.55],
+      ] as const)
+        b.cone(r * s, 1.3 * s, 8, x, y * s, z, P.treeDark);
+      return;
     }
+    b.cyl(0.12 * s, 0.16 * s, 1.7 * s, 6, x, 0.85 * s, z, P.trunk);
+    b.sphere(1.15 * s, x, 2.55 * s, z, col, 10, 8);
+    b.sphere(0.8 * s, x + 0.55 * s, 2.95 * s, z - 0.35 * s, shade(col, 1.08), 9, 7);
+    b.sphere(0.75 * s, x - 0.5 * s, 2.75 * s, z + 0.45 * s, shade(col, 0.94), 9, 7);
+    if (kind > 0.7) b.sphere(0.6 * s, x + 0.1 * s, 3.55 * s, z + 0.1 * s, col, 8, 6);
   };
   for (let x = LANES.road.x0; x <= LANES.road.x1; x += 9) {
     if (Math.abs(x - LANES.spine.x) < 9) continue;

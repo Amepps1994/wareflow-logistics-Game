@@ -1,3 +1,10 @@
+/** A colour scaled by `f` (below 1 darker, above 1 lighter): panel seams, the shaded side of a tree's crown. */
+export function shade(hex: string, f: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
+  return `#${((c(n >> 16) << 16) | (c((n >> 8) & 255) << 8) | c(n & 255)).toString(16).padStart(6, '0')}`;
+}
+
 /** World colours (sRGB hex). Kept separate from UI tokens but tuned to match them. */
 export const P = {
   background: '#e9eef8',
@@ -83,9 +90,14 @@ export const P = {
   truckDark: '#2b313d',
   glass: '#1d2533',
   tyre: '#262b35',
+  /** The steel wheel rim, between the tyre and the hub cap. */
+  rim: '#8f98a8',
   hub: '#b9c0cc',
   headlight: '#fff6d6',
   taillight: '#e2483e',
+  /** Indicators and side marker lights. */
+  amber: '#ffb020',
+  plate: '#fbfcfe',
 
   tractorOrange: '#f07f1d',
   tractorOrangeDark: '#c75f14',
