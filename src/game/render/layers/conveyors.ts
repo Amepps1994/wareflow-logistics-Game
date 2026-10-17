@@ -1,6 +1,7 @@
 /**
  * The inbound conveyors (layout/conveyors.ts): roller lines from the dock doors up over the aisles to the sorting
- * area, with the boom that reaches into a docked trailer, a scan arch inside each door, hangers to the roof for the
+ * area, after the parcel hub in the brief's photo (silver rollers between blue side frames, a scanning station with
+ * its screen beside the line), with the boom that reaches into a docked trailer, a scan arch inside each door, hangers to the roof for the
  * overhead runs, legs for the low ones, and a chute down to each sort lane. The cages and pallets on the line are
  * drawn as what they are made of, moving along it: grey post sacks, brown parcels, or cartons in the product's
  * colour. The line is rebuilt when a conveyor is fitted or taken out; the loads are instanced and placed every frame.
@@ -14,7 +15,7 @@ import { GeoBuilder, materialsOf, mesh, meshesIn, vertexColorMaterial } from '..
 import { glowingMaterial } from '../nightLights';
 
 const FRAME = '#5b6577';
-const RAIL = '#e3a21a';
+const RAIL = '#2f5fe4';
 const ROLLER = '#c7ced9';
 const BED = '#3b4252';
 const HANGER = '#8a94a6';
@@ -137,7 +138,8 @@ export class ConveyorLayer {
       const end = seg.pts[seg.pts.length - 1]!;
       if (seg.next) g.box(w + 0.12, BED_H * 1.6, w + 0.12, end.x, end.y - BED_H, end.z, FRAME);
     }
-    // at each door: the boom's fixed end, a scan arch over the flat run with a green light, and the dock crew's mat
+    // at each door: the boom's fixed end, a scan arch over the flat run with a green light, the scanning station beside
+    // the line where the dock checker works (its screen towards them), and the crew's mat
     for (const dockId of net.docks) {
       const seg = net.segments[net.feeder[dockId]!]!;
       const a = seg.pts[0]!;
@@ -149,7 +151,17 @@ export class ConveyorLayer {
       g.box(w + 0.42, 0.16, 0.2, x, FLOOR_Y + 1.95, archZ, '#2d3a5c');
       lamps.box(w + 0.1, 0.05, 0.06, x, FLOOR_Y + 1.85, archZ - 0.08, '#5fd38d');
       g.box(0.36, 0.26, 0.04, x + w / 2 + 0.22, FLOOR_Y + 1.5, archZ - 0.08, '#1d222c');
-      g.flat(1.0, 1.4, x + w / 2 + 1.0, FLOOR_Y + 0.025, a.z - 0.6, '#f2c230');
+      // the scanning station: a grey cabinet with a label printer, a hand scanner and a screen on a post
+      const kx = x + 1.6;
+      const kz = a.z - 0.55;
+      g.block(0.55, 1.0, 0.62, kx, FLOOR_Y, kz, '#c7ced9', { ao: 0.88 });
+      g.box(0.6, 0.04, 0.68, kx, FLOOR_Y + 1.02, kz, '#e9edf5');
+      g.block(0.26, 0.2, 0.3, kx - 0.08, FLOOR_Y + 1.04, kz + 0.14, '#3a414f');
+      g.block(0.08, 0.14, 0.05, kx + 0.12, FLOOR_Y + 1.04, kz - 0.2, '#f2c230');
+      g.block(0.05, 0.42, 0.05, kx + 0.2, FLOOR_Y + 1.04, kz - 0.04, '#7d879a');
+      g.box(0.05, 0.4, 0.62, kx + 0.24, FLOOR_Y + 1.6, kz - 0.04, '#1d222c');
+      lamps.box(0.02, 0.34, 0.56, kx + 0.27, FLOOR_Y + 1.6, kz - 0.04, '#9ec1ff');
+      g.flat(1.0, 1.4, x + 2.6, FLOOR_Y + 0.025, a.z - 0.5, '#f2c230');
       // the telescopic boom that reaches into the trailer (moved in and out every frame)
       // built one metre long reaching south (into the trailer) and stretched to its reach
       const boom = new GeoBuilder();
@@ -201,7 +213,8 @@ export class ConveyorLayer {
       g.box(len, BED_H, w, mid.x, mid.y - BED_H, mid.z, BED, rot);
       const nx = -Math.sin(yaw);
       const nz = Math.cos(yaw);
-      for (const s of [-1, 1]) g.box(len, 0.1, 0.05, mid.x + nx * s * (w / 2), mid.y + 0.01, mid.z + nz * s * (w / 2), RAIL, rot);
+      // (a touch shorter than the bed: their ends in the bed's end faces would flicker)
+      for (const s of [-1, 1]) g.box(len - 0.03, 0.18, 0.05, mid.x + nx * s * (w / 2), mid.y - 0.05, mid.z + nz * s * (w / 2), RAIL, rot);
       // rollers across the bed
       const n = Math.max(1, Math.floor(len / 0.32));
       for (let k = 0; k < n; k++) {
