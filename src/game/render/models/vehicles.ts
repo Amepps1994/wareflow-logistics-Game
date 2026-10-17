@@ -223,9 +223,16 @@ export const FORKLIFT_SEAT_Y = 1.16;
 /** The underside of the overhead guard's roof: the driver's hard hat must end below it. */
 export const FORKLIFT_GUARD_Y = 2.27;
 
-let forkliftCache: { body: THREE.BufferGeometry; carriage: THREE.BufferGeometry } | null = null;
+interface ForkliftGeometries {
+  body: THREE.BufferGeometry;
+  carriage: THREE.BufferGeometry;
+  /** The work lamps' lenses, on the guard's front corners, drawn with the glowing material so they light up at night while the forklift works. */
+  lamps: THREE.BufferGeometry;
+}
 
-export function forkliftGeometries(): { body: THREE.BufferGeometry; carriage: THREE.BufferGeometry } {
+let forkliftCache: ForkliftGeometries | null = null;
+
+export function forkliftGeometries(): ForkliftGeometries {
   if (forkliftCache) return forkliftCache;
   const b = new GeoBuilder();
   // chassis and body
@@ -249,6 +256,11 @@ export function forkliftGeometries(): { body: THREE.BufferGeometry; carriage: TH
   }
   b.box(1.32, 0.06, 1.08, -0.18, FORKLIFT_GUARD_Y + 0.03, 0, P.forkliftDark);
   for (let k = -2; k <= 2; k++) b.box(1.2, 0.07, 0.04, -0.18, FORKLIFT_GUARD_Y + 0.08, k * 0.2, P.forkliftDark);
+  // work lamps on the guard's front corners (their lenses are the separate `lamps` geometry) and tail lights on the counterweight
+  for (const s of [-1, 1]) {
+    b.box(0.1, 0.1, 0.16, 0.35, FORKLIFT_GUARD_Y + 0.11, s * 0.44, P.forkliftDark);
+    b.box(0.02, 0.08, 0.14, -1.235, 0.95, s * 0.36, P.taillight);
+  }
   // mast
   for (const z of [-0.36, 0.36]) b.box(0.1, 2.3, 0.1, 0.7, 1.28, z, P.forkliftDark);
   b.box(0.1, 0.1, 0.82, 0.7, 2.4, 0, P.forkliftDark);
@@ -266,7 +278,9 @@ export function forkliftGeometries(): { body: THREE.BufferGeometry; carriage: TH
     c.box(1.12, 0.05, 0.12, 1.38, 0.03, z, P.fork);
     c.box(0.06, 0.55, 0.12, 0.84, 0.3, z, P.fork);
   }
-  forkliftCache = { body: b.build(), carriage: c.build() };
+  const l = new GeoBuilder();
+  for (const s of [-1, 1]) l.box(0.06, 0.09, 0.14, 0.43, FORKLIFT_GUARD_Y + 0.105, s * 0.44, P.headlight);
+  forkliftCache = { body: b.build(), carriage: c.build(), lamps: l.build() };
   return forkliftCache;
 }
 

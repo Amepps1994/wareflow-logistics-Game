@@ -12,7 +12,7 @@ import { FORKLIFT_GUARD_Y, decalGeometry, forkliftGeometries, tractorGeometry, t
 import { carrierDecal, rectShadow, tractorBayTexture } from '../textures';
 import { TRACTOR, spotX } from '../../systems/yardSystem';
 import { lerpAngle } from '../../../utils/math';
-import { headlightBeam, litMaterial, type LitMaterial } from '../nightLights';
+import { glowingMaterial, headlightBeam, litMaterial, type LitMaterial } from '../nightLights';
 
 export const PICK_LAYER = 1;
 
@@ -22,6 +22,16 @@ const reverseLightMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
 const beaconOn = new THREE.MeshBasicMaterial({ color: '#ffb020' });
 const beaconOff = new THREE.MeshLambertMaterial({ color: '#c2731a' });
 const decalMats = new Map<string, LitMaterial>();
+let lampsOffMat: LitMaterial | null = null;
+
+/** A forklift's lamp lenses while it is parked: their own pale colour, no glow after dark (made once the material tier is known). */
+function lampsOff(): LitMaterial {
+  if (!lampsOffMat) {
+    lampsOffMat = litMaterial({ vertexColors: true }, { roughness: 0.3 });
+    lampsOffMat.userData.shared = true;
+  }
+  return lampsOffMat;
+}
 
 function decalMat(name: string, accent: string): LitMaterial {
   let m = decalMats.get(name);
@@ -68,6 +78,8 @@ interface ForkliftView {
   pick: THREE.Mesh;
   carriage: THREE.Mesh;
   beacon: THREE.Mesh;
+  /** The work lamps' lenses: glowing while the forklift works, plain while it is parked. */
+  lamps: THREE.Mesh;
   shadow: THREE.Mesh;
   beam: THREE.Mesh;
   seen: number;
@@ -159,14 +171,16 @@ export class VehicleLayer {
     carriage.castShadow = true;
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), beaconOff);
     beacon.position.set(-0.7, FORKLIFT_GUARD_Y + 0.27, 0);
+    const lamps = new THREE.Mesh(g.lamps, lampsOff());
     const shadow = shadowPlane(2.6, 1.2);
-    const beam = headlightBeam(1.4, 3.6, 2.0, 0.04);
-    root.add(body, carriage, beacon, beam);
+    // the lamps on the guard light the floor from the mast forwards
+    const beam = headlightBeam(0.75, 4.0, 2.2, 0.04);
+    root.add(body, carriage, beacon, lamps, beam);
     const pick = pickBox(3.2, 2.6, 1.6, 0.3, 1.3, 0, { kind: 'forklift', id: f.id });
     root.add(pick);
     this.pickables.push(pick);
     this.group.add(root, shadow);
-    return { id: f.id, root, pick, carriage, beacon, shadow, beam, seen: 0 };
+    return { id: f.id, root, pick, carriage, beacon, lamps, shadow, beam, seen: 0 };
   }
 
   private createTractor(y: YardTractor): TractorView {
@@ -272,6 +286,7 @@ export class VehicleLayer {
       const blinking = f.status !== 'idle' && f.status !== 'charging' && f.status !== 'broken';
       const on = f.status === 'broken' ? Math.floor(time * 3) % 2 === 0 : blinking && Math.floor(time * 2.5) % 2 === 0;
       v.beacon.material = on ? beaconOn : beaconOff;
+      v.lamps.material = blinking ? glowingMaterial() : lampsOff();
       v.beam.visible = blinking;
       // a little vibration when moving
       v.root.position.y = FLOOR_Y + (f.speed > 0.2 ? Math.sin(time * 40 + x) * 0.006 : 0);
