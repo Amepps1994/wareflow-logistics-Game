@@ -122,35 +122,38 @@ export class WarehouseLayer {
       const dx = DOCK_XS[i]!;
       for (const s of [-1, 1]) slab.block(0.35, 0.5, 0.3, dx + s * 1.35, 0.55, z1 + 0.15, P.bumper);
       slab.flat(2.6, 1.6, dx, FLOOR_Y + 0.012, z1 - 0.8, P.leveler);
-      slab.box(2.6, 0.08, 0.3, dx, FLOOR_Y - 0.04, z1 + 0.1, P.leveler);
+      slab.box(2.6, 0.08, 0.3, dx, FLOOR_Y - 0.028, z1 + 0.15, P.leveler); // its lip over the edge, level with the plate
     }
     this.group.add(mesh(slab.build(), undefined, 'receive'));
 
     // --- interior floor paint -----------------------------------------------------------
     const paint = new GeoBuilder();
     const y = FLOOR_Y + 0.02;
+    // where lines of different colours cross, one lies over the other rather than in the same plane (which
+    // flickers as the view moves): the yellow lines lowest, coloured ones over them, white on top
+    const yOf = (color: string) => y + (color === P.floorLine ? 0 : color === '#ffffff' ? 0.003 : 0.0015);
     const cz = INTERIOR.crossZ;
-    paint.line(x0 + 0.6, cz + 2.1, x1 - 0.6, cz + 2.1, 0.12, y, P.floorLine);
-    paint.line(x0 + 0.6, cz - 2.1, x1 - 0.6, cz - 2.1, 0.12, y, P.floorLine);
-    paint.dashed(x0 + 1, cz, x1 - 1, cz, 0.08, y, '#ffffff', 1.2, 1.2);
+    paint.line(x0 + 0.6, cz + 2.1, x1 - 0.6, cz + 2.1, 0.12, yOf(P.floorLine), P.floorLine);
+    paint.line(x0 + 0.6, cz - 2.1, x1 - 0.6, cz - 2.1, 0.12, yOf(P.floorLine), P.floorLine);
+    paint.dashed(x0 + 1, cz, x1 - 1, cz, 0.08, yOf('#ffffff'), '#ffffff', 1.2, 1.2);
     for (const d of L.docks) {
       // staging lanes either side of the dock path
       for (const s of [-1, 1]) {
         const sx = d.x + s * INTERIOR.stageDx;
-        paint.outline(sx - 0.75, INTERIOR.stageRows[3]! - 0.75, sx + 0.75, INTERIOR.stageRows[0]! + 0.75, 0.07, y, '#7fa0ff');
+        paint.outline(sx - 0.75, INTERIOR.stageRows[3]! - 0.75, sx + 0.75, INTERIOR.stageRows[0]! + 0.75, 0.07, yOf('#7fa0ff'), '#7fa0ff');
       }
-      paint.line(d.x, z1 - 0.4, d.x, cz + 2.1, 0.06, y, '#c4ccda');
+      paint.line(d.x, z1 - 0.4, d.x, cz + 2.1, 0.06, yOf('#c4ccda'), '#c4ccda');
     }
     // charging bay
     const cbx0 = BUILDING.x0 + 0.4;
     const cbx1 = INTERIOR.chargerLaneX - 0.7;
     paint.flat(cbx1 - cbx0, 8.4, (cbx0 + cbx1) / 2, y - 0.004, -30.2, '#d4efdf');
-    for (const zc of INTERIOR.chargerZs) paint.outline(cbx0 + 0.3, zc - 1.0, cbx1, zc + 1.0, 0.07, y, '#1f9d62');
+    for (const zc of INTERIOR.chargerZs) paint.outline(cbx0 + 0.3, zc - 1.0, cbx1, zc + 1.0, 0.07, yOf('#1f9d62'), '#1f9d62');
     // idle parking
-    for (const p of L.parkSpots) paint.outline(p.x - 0.75, p.z - 1.4, p.x + 0.75, p.z + 1.4, 0.06, y, '#ffffff');
+    for (const p of L.parkSpots) paint.outline(p.x - 0.75, p.z - 1.4, p.x + 0.75, p.z + 1.4, 0.06, yOf('#ffffff'), '#ffffff');
     // rack zone outline
     const rackEndX = RACK_FACES[L.rackFaces - 1]!.x + 0.8;
-    paint.outline(x0 + 0.5, INTERIOR.rackBays[INTERIOR.rackBays.length - 1]! - 1.2, rackEndX, INTERIOR.rackBays[0]! + 1.1, 0.1, y, P.floorLine);
+    paint.outline(x0 + 0.5, INTERIOR.rackBays[INTERIOR.rackBays.length - 1]! - 1.2, rackEndX, INTERIOR.rackBays[0]! + 1.1, 0.1, yOf(P.floorLine), P.floorLine);
     // hazard hatch
     const hzx0 = BUILDING.x0 + 0.4;
     const hzx1 = INTERIOR.chargerLaneX - 0.9;
@@ -160,19 +163,19 @@ export class WarehouseLayer {
       const sx0 = INTERIOR.sortSpurX - 0.9;
       const sx1 = INTERIOR.sortBayXs[INTERIOR.sortBayXs.length - 1]! + 0.9;
       paint.flat(sx1 - sx0, INTERIOR.sortSlotZ.north - INTERIOR.sortSlotZ.south + 1.4, (sx0 + sx1) / 2, y - 0.003, INTERIOR.sortLaneZ, '#e9f1ff');
-      paint.outline(sx0, INTERIOR.sortSlotZ.south - 0.7, sx1, INTERIOR.sortSlotZ.north + 0.7, 0.08, y, '#3864f0');
-      paint.dashed(INTERIOR.sortSpurX, cz + 2.4, INTERIOR.sortSpurX, INTERIOR.sortLaneZ, 0.07, y, '#ffffff', 0.9, 0.9);
-      paint.dashed(INTERIOR.sortSpurX, INTERIOR.sortLaneZ, sx1 - 0.6, INTERIOR.sortLaneZ, 0.07, y, '#ffffff', 0.9, 0.9);
+      paint.outline(sx0, INTERIOR.sortSlotZ.south - 0.7, sx1, INTERIOR.sortSlotZ.north + 0.7, 0.08, yOf('#3864f0'), '#3864f0');
+      paint.dashed(INTERIOR.sortSpurX, cz + 2.4, INTERIOR.sortSpurX, INTERIOR.sortLaneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+      paint.dashed(INTERIOR.sortSpurX, INTERIOR.sortLaneZ, sx1 - 0.6, INTERIOR.sortLaneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
       for (const id of L.sortSlotIds) {
         const sl = L.slots[id]!;
-        paint.outline(sl.x - 0.75, sl.z - 0.65, sl.x + 0.75, sl.z + 0.65, 0.07, y, P.floorLine);
+        paint.outline(sl.x - 0.75, sl.z - 0.65, sl.x + 0.75, sl.z + 0.65, 0.07, yOf(P.floorLine), P.floorLine);
       }
       // where the sorters stand, along the north edge
       for (const bx of INTERIOR.sortBayXs) paint.flat(0.9, 0.7, bx, y - 0.002, WALK.sortStandZ, '#cfeedd');
-    } else paint.outline(-14.9, -34.3, -6.9, -29.6, 0.08, y, P.floorLine);
-    paint.outline(-3.4, -34.3, 1.6, -29.6, 0.08, y, P.floorLine);
-    paint.dashed(INTERIOR.coldDoor.x, cz - 2.4, INTERIOR.coldDoor.x, -34.6, 0.07, y, '#ffffff', 0.9, 0.9);
-    for (let k = 0; k < 7; k++) paint.line(hzx0 + 0.2, -45.3 + k * 1.1, hzx1 - 0.2, -44.5 + k * 1.1, 0.12, y, '#f2c230');
+    } else paint.outline(-14.9, -34.3, -6.9, -29.6, 0.08, yOf(P.floorLine), P.floorLine);
+    paint.outline(-3.4, -34.3, 1.6, -29.6, 0.08, yOf(P.floorLine), P.floorLine);
+    paint.dashed(INTERIOR.coldDoor.x, cz - 2.4, INTERIOR.coldDoor.x, -34.6, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+    for (let k = 0; k < 7; k++) paint.line(hzx0 + 0.2, -45.3 + k * 1.1, hzx1 - 0.2, -44.5 + k * 1.1, 0.12, yOf('#f2c230'), '#f2c230');
     // pedestrian walkways (green, white edges) and the break area by the staff door
     {
       const wz = WALK.corridorZ;
@@ -188,11 +191,11 @@ export class WarehouseLayer {
         paint.flat(horiz ? len : w, horiz ? w : len, (ax + bx) / 2, y - 0.002, (az + bz) / 2, '#cfeedd');
         const o = w / 2;
         if (horiz) {
-          paint.line(ax, az - o, bx, bz - o, 0.06, y, '#ffffff');
-          paint.line(ax, az + o, bx, bz + o, 0.06, y, '#ffffff');
+          paint.line(ax, az - o, bx, bz - o, 0.06, yOf('#ffffff'), '#ffffff');
+          paint.line(ax, az + o, bx, bz + o, 0.06, yOf('#ffffff'), '#ffffff');
         } else {
-          paint.line(ax - o, az, bx - o, bz, 0.06, y, '#ffffff');
-          paint.line(ax + o, az, bx + o, bz, 0.06, y, '#ffffff');
+          paint.line(ax - o, az, bx - o, bz, 0.06, yOf('#ffffff'), '#ffffff');
+          paint.line(ax + o, az, bx + o, bz, 0.06, yOf('#ffffff'), '#ffffff');
         }
       };
       walkway(wx0, wz, wx1, wz);
@@ -206,7 +209,7 @@ export class WarehouseLayer {
       // break area floor
       const ba = WALK.breakArea;
       paint.flat(ba.x1 - ba.x0, ba.z1 - ba.z0, (ba.x0 + ba.x1) / 2, y - 0.003, (ba.z0 + ba.z1) / 2, '#dbeaf9');
-      paint.outline(ba.x0, ba.z0, ba.x1, ba.z1, 0.07, y, '#3864f0');
+      paint.outline(ba.x0, ba.z0, ba.x1, ba.z1, 0.07, yOf('#3864f0'), '#3864f0');
     }
     const paintMesh = mesh(paint.build(), undefined, 'receive');
     this.interior.add(paintMesh);
@@ -244,12 +247,13 @@ export class WarehouseLayer {
       const xs = [face.x - depth / 2 + 0.05, face.x + depth / 2 - 0.05];
       for (let k = 0; k <= bays.length; k++) {
         const z = zFront - k * INTERIOR.bayLength;
-        for (const x of xs) rack.block(0.08, topY - FLOOR_Y, 0.08, x, FLOOR_Y, z, P.rackUpright);
+        // the uprights stand a little proud of the top beams (level with them, their tops would flicker)
+        for (const x of xs) rack.block(0.08, topY - FLOOR_Y + 0.04, 0.08, x, FLOOR_Y, z, P.rackUpright);
         rack.box(0.05, 0.05, depth - 0.1, face.x, FLOOR_Y + 0.6, z, P.rackUpright, { ry: Math.PI / 2 });
       }
       for (const ly of INTERIOR.rackLevels.slice(1)) {
         for (const x of xs) rack.box(0.07, 0.14, zFront - zBack, x, FLOOR_Y + ly - 0.08, (zFront + zBack) / 2, P.rackBeam);
-        rack.box(depth - 0.12, 0.03, zFront - zBack, face.x, FLOOR_Y + ly - 0.02, (zFront + zBack) / 2, P.rackDeck);
+        rack.box(depth - 0.12, 0.03, zFront - zBack - 0.04, face.x, FLOOR_Y + ly - 0.02, (zFront + zBack) / 2, P.rackDeck); // ends inside the beams' ends
       }
       for (const x of xs) rack.box(0.07, 0.12, zFront - zBack, x, topY - 0.06, (zFront + zBack) / 2, P.rackBeam);
       contact.around(face.x - depth / 2, zBack, face.x + depth / 2, zFront, 0.9, 0.2, cy, 0.14);
@@ -305,7 +309,7 @@ export class WarehouseLayer {
       const dx = INTERIOR.coldDoor.x;
       eq.block(dx - dw / 2 - cx0, h, 0.25, (cx0 + dx - dw / 2) / 2, FLOOR_Y, cz1, P.coldWall, { ao: 0.9 });
       eq.block(cx1 - (dx + dw / 2), h, 0.25, (cx1 + dx + dw / 2) / 2, FLOOR_Y, cz1, P.coldWall, { ao: 0.9 });
-      eq.box(dw + 0.3, 0.4, 0.3, dx, FLOOR_Y + h - 0.2, cz1, P.coldDoor);
+      eq.box(dw + 0.3, 0.4, 0.3, dx, FLOOR_Y + h - 0.18, cz1, P.coldDoor); // its top a touch above the walls', not level with it
       eq.flat(cx1 - cx0 - 0.3, cz1 - cz0 - 0.3, (cx0 + cx1) / 2, FLOOR_Y + 0.015, (cz0 + cz1) / 2, '#dce8ff');
       eq.block(1.6, 0.7, 1.0, cx0 + 2, FLOOR_Y + h, cz0 + 1.2, P.hvac);
     }
@@ -348,7 +352,7 @@ export class WarehouseLayer {
       for (const bx of [-12.4, -9.0]) {
         eq.block(2.6, 0.06, 1.0, bx, FLOOR_Y + 0.86, hallZ0, '#e8d3b0');
         for (const sx of [-1.2, 1.2]) for (const sz of [-0.42, 0.42]) eq.block(0.06, 0.86, 0.06, bx + sx, FLOOR_Y, hallZ0 + sz, '#7d879a');
-        eq.block(2.4, 0.04, 0.9, bx, FLOOR_Y + 0.3, hallZ0, '#c7ced9');
+        eq.block(2.4, 0.04, 0.84, bx, FLOOR_Y + 0.3, hallZ0, '#c7ced9'); // the shelf ends inside the legs
         eq.block(0.6, 0.42, 0.5, bx - 0.7, FLOOR_Y + 0.92, hallZ0 + 0.1, P.carton);
         eq.block(0.42, 0.3, 0.4, bx + 0.25, FLOOR_Y + 0.92, hallZ0 - 0.1, P.cartonTape);
         eq.box(0.5, 0.32, 0.04, bx + 0.95, FLOOR_Y + 1.2, hallZ0 - 0.3, '#2b2f3a');
@@ -376,7 +380,7 @@ export class WarehouseLayer {
       eq.block(ow, 1.0, od, ox, FLOOR_Y, oz, P.office, { ao: 0.86 });
       eq.block(ow - 0.04, 1.05, od - 0.04, ox, FLOOR_Y + 1.0, oz, '#cfe0fb');
       eq.block(ow + 0.2, 0.16, od + 0.2, ox, FLOOR_Y + 2.05, oz, P.officeTrim);
-      for (const dx of [-ow / 2, -ow / 6, ow / 6, ow / 2]) eq.block(0.06, 1.05, od + 0.02, ox + dx, FLOOR_Y + 1.0, oz, '#9aa5b7');
+      for (const dx of [-ow / 2, -ow / 6, ow / 6, ow / 2]) eq.block(0.06, 1.06, od + 0.02, ox + dx, FLOOR_Y + 1.0, oz, '#9aa5b7');
       eq.box(0.05, 1.9, 0.85, ox - ow / 2 - 0.02, FLOOR_Y + 0.95, oz + 0.75, '#2d3a5c');
       eq.block(1.2, 0.5, 0.5, ox + 0.5, FLOOR_Y + 2.21, oz - 0.6, P.hvac);
       // empty pallet stack beside the office
