@@ -20,7 +20,8 @@ import { SiteLayer } from '../src/game/render/layers/site';
 import { buildStaticWorld } from '../src/game/render/layers/staticWorld';
 import { ownedEdge } from '../src/game/layout/siteLayout';
 import { SITES } from '../src/game/config/sites';
-import type { UpgradeId, WarehouseSize } from '../src/types/game';
+import type { UpgradeId } from '../src/types/game';
+import type { WarehouseSize } from '../src/game/config/warehouse';
 
 type V3 = [number, number, number];
 type V2 = [number, number];
