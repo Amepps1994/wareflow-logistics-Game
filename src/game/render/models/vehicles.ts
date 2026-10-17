@@ -218,6 +218,11 @@ export function decalGeometry(len: number, h: number, cx: number, y: number, wid
 // Forklift
 // ---------------------------------------------------------------------------
 
+/** Where the driver sits: the seat cushion's top (layers/people.ts puts the driver's hips here). */
+export const FORKLIFT_SEAT_Y = 1.16;
+/** The underside of the overhead guard's roof: the driver's hard hat must end below it. */
+export const FORKLIFT_GUARD_Y = 2.27;
+
 let forkliftCache: { body: THREE.BufferGeometry; carriage: THREE.BufferGeometry } | null = null;
 
 export function forkliftGeometries(): { body: THREE.BufferGeometry; carriage: THREE.BufferGeometry } {
@@ -227,22 +232,23 @@ export function forkliftGeometries(): { body: THREE.BufferGeometry; carriage: TH
   b.rbox(1.55, 0.72, 1.12, 0.16, -0.18, 0.64, 0, P.forkliftYellow, { ao: 0.78 });
   b.rbox(0.62, 0.86, 1.16, 0.14, -0.92, 0.72, 0, P.forkliftDark, { ao: 0.85 });
   b.box(0.5, 0.1, 1.0, -0.15, 1.04, 0, P.forkliftOrange);
-  // seat and steering
-  b.rbox(0.42, 0.38, 0.5, 0.08, -0.38, 1.24, 0, P.forkliftSeat);
-  b.rbox(0.12, 0.5, 0.42, 0.04, -0.6, 1.42, 0, P.forkliftSeat);
+  // seat and steering: a low cushion, so a seated driver's hard hat stays under the guard
+  b.rbox(0.42, 0.2, 0.5, 0.06, -0.38, FORKLIFT_SEAT_Y - 0.1, 0, P.forkliftSeat);
+  b.rbox(0.12, 0.5, 0.42, 0.04, -0.6, FORKLIFT_SEAT_Y + 0.22, 0, P.forkliftSeat);
   b.cyl(0.03, 0.03, 0.45, 6, 0.2, 1.26, 0, P.forkliftDark, { rz: -0.5 });
   b.cyl(0.16, 0.16, 0.04, 12, 0.08, 1.48, 0, P.forkliftDark, { rz: -0.5 });
   // overhead guard
+  const postTop = FORKLIFT_GUARD_Y + 0.025;
   for (const [x, z] of [
     [0.42, 0.5],
     [0.42, -0.5],
     [-0.78, 0.5],
     [-0.78, -0.5],
   ] as const) {
-    b.box(0.07, 1.15, 0.07, x, 1.62, z, P.forkliftDark);
+    b.box(0.07, postTop - 1.045, 0.07, x, (postTop + 1.045) / 2, z, P.forkliftDark);
   }
-  b.box(1.32, 0.06, 1.08, -0.18, 2.22, 0, P.forkliftDark);
-  for (let k = -2; k <= 2; k++) b.box(1.2, 0.07, 0.04, -0.18, 2.27, k * 0.2, P.forkliftDark);
+  b.box(1.32, 0.06, 1.08, -0.18, FORKLIFT_GUARD_Y + 0.03, 0, P.forkliftDark);
+  for (let k = -2; k <= 2; k++) b.box(1.2, 0.07, 0.04, -0.18, FORKLIFT_GUARD_Y + 0.08, k * 0.2, P.forkliftDark);
   // mast
   for (const z of [-0.36, 0.36]) b.box(0.1, 2.3, 0.1, 0.7, 1.28, z, P.forkliftDark);
   b.box(0.1, 0.1, 0.82, 0.7, 2.4, 0, P.forkliftDark);
@@ -252,8 +258,8 @@ export function forkliftGeometries(): { body: THREE.BufferGeometry; carriage: TH
     b.cyl(0.3, 0.3, 0.26, 12, 0.38, 0.3, s * 0.5, P.tyre, { rx: Math.PI / 2 });
     b.cyl(0.25, 0.25, 0.24, 12, -0.82, 0.25, s * 0.48, P.tyre, { rx: Math.PI / 2 });
   }
-  // hazard light mount
-  b.box(0.12, 0.08, 0.12, -0.7, 2.3, 0, P.forkliftDark);
+  // hazard light mount (the beacon sits on it: layers/vehicles.ts)
+  b.box(0.12, 0.08, 0.12, -0.7, FORKLIFT_GUARD_Y + 0.15, 0, P.forkliftDark);
   const c = new GeoBuilder();
   c.box(0.08, 0.62, 0.84, 0.8, 0.33, 0, '#3a4150');
   for (const z of [-0.3, 0.3]) {

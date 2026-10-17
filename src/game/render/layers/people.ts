@@ -12,6 +12,7 @@ import { GeoBuilder } from '../geo';
 import { litMaterial } from '../nightLights';
 import { lerpAngle } from '../../../utils/math';
 import { PICK_LAYER } from './vehicles';
+import { FORKLIFT_SEAT_Y } from '../models/vehicles';
 
 const HIP = 0.86;
 const SKIN = '#c99a73';
@@ -140,8 +141,8 @@ export class PeopleLayer {
         const x = f.prevX + (f.x - f.prevX) * alpha;
         const z = f.prevZ + (f.z - f.prevZ) * alpha;
         const h = lerpAngle(f.prevHeading, f.heading, alpha);
-        // the seat is 0.38 m behind the forklift's centre
-        shown.push({ m, x: x - Math.cos(h) * 0.38, y: FLOOR_Y + 1.43 - HIP, z: z - Math.sin(h) * 0.38, h, seated: true });
+        // the seat is 0.38 m behind the forklift's centre; the hips go on its cushion
+        shown.push({ m, x: x - Math.cos(h) * 0.38, y: FLOOR_Y + FORKLIFT_SEAT_Y - HIP, z: z - Math.sin(h) * 0.38, h, seated: true });
         continue;
       }
       const x = m.prevX + (m.x - m.prevX) * alpha;
