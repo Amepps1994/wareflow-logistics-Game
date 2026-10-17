@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { fillRacks, harness, quiet, type Harness } from './harness';
 import type { Contract, ContractOffer, GameState, Shipment } from '../src/types/game';
 import { COVER_HOURS, COVER_SKIP, RENEWAL, SLA, STANDARD, TIERS, tierDef } from '../src/game/config/contracts';
-import { contractBooking, loadAllowance, scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
+import { contractBooking, loadAllowance, scheduleInbound, scheduleOutbound, spotBooking } from '../src/game/systems/scheduleSystem';
 import { COLLECTION, CREDIT_LIMIT, DAY_SIM_SECONDS, ECONOMY, SAVE, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { gameMinutes } from '../src/utils/format';
 import { cancelFee, makeOffer, onTimeShare, recordContractOutcome, signStarters, workload } from '../src/game/systems/contractSystem';
@@ -352,6 +352,25 @@ test('the workload estimate counts the second trip every delivery takes once the
   assert.ok(after.forklifts > before.forklifts * 1.2, `forklift load ${before.forklifts.toFixed(2)} → ${after.forklifts.toFixed(2)}`);
   assert.equal(after.docks, before.docks, 'the docks see the same trucks');
   assert.ok(after.movesPerHour > before.movesPerHour);
+});
+
+test('a supplier sends no more hazardous or frozen pallets than the cage or cold room has room for', () => {
+  const h = harness({ seed: 3 });
+  quiet(h.s);
+  const s = h.s;
+  const L = h.L();
+  const cage = L.rackSlotIds.filter((id) => L.slots[id]!.zone === 'hazard');
+  assert.equal(cage.length, 4, 'the set-up: a four-position hazard cage');
+  const booking = { ...spotBooking(s), skus: ['SLV-H'], pallets: [6, 8] as [number, number] };
+  const first = s.shipments[scheduleInbound(h.ctx(), { booking })!]!;
+  assert.equal(first.totalPallets, 4, 'a load the cage can take (it used to send 6–8, and the rest stood in the lanes)');
+  // the pallets on the way count: nothing more until they are in and some are ordered out
+  assert.equal(scheduleInbound(h.ctx(), { booking }), null);
+  // a load of two products still brings the other one
+  const mixed = s.shipments[scheduleInbound(h.ctx(), { booking: { ...booking, skus: ['SLV-H', 'BX-M'] }, pallets: undefined })!];
+  if (mixed) assert.ok(mixed.lines.every((l) => l.sku === 'BX-M'), 'only the boxes come');
+  // a load asked for outright (a reorder, a rush order) is sent as asked
+  assert.ok(scheduleInbound(h.ctx(), { booking, pallets: 2 }));
 });
 
 test('with crews set by hand, the rush-hour workload follows the day and evening rosters, not who is aboard now', () => {

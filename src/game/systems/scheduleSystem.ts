@@ -5,9 +5,10 @@
  * One-off loads (rush orders, surges, reorders, debug spawns) go through the
  * same booking code with spot terms from the network level.
  */
-import type { Contract, GameState, Priority, ShipmentLine, TruckKind } from '../../types/game';
+import type { Contract, GameState, InventoryEntry, Priority, ShipmentLine, TruckKind } from '../../types/game';
 import { CARRIERS, DESTINATIONS, DRIVERS, SUPPLIERS } from '../../data/carriers';
-import { product } from '../../data/products';
+import { PRODUCTS, product } from '../../data/products';
+import type { SiteLayout } from '../layout/siteLayout';
 import { ECONOMY } from '../config/balance';
 import { COVER_HOURS, COVER_SKIP, RATE_MEAN, STANDARD, inboundPallets, outboundPallets, payForReputation, rateAt, tierDef } from '../config/contracts';
 import { demandWeight, effectiveFixtures, siteDef } from '../config/sites';
@@ -15,7 +16,7 @@ import { TRUCK_SPECS } from '../config/vehicles';
 import { fitToSite, siteTier, siteTrucks } from '../config/warehouse';
 import { createPallet, createShipment, createTruck, randomPlate } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
-import { computeInventory } from '../simulation/helpers';
+import { computeInventory, storageCounts } from '../simulation/helpers';
 import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
 import { clamp } from '../../utils/math';
 import { hourOf, simSecondsFromGameMinutes } from '../../utils/format';
@@ -155,6 +156,31 @@ function pickKind(s: GameState, kinds: TruckKind[], pallets: number): TruckKind 
   return [...allowed].sort((a, b) => TRUCK_SPECS[b].capacity[1] - TRUCK_SPECS[a].capacity[1])[0] ?? 'van';
 }
 
+/**
+ * Pallet positions free for a product in the cold room or the hazard cage: the zone's capacity less what is in it and
+ * what is on its way there (aboard a truck, in a staging or sort lane, on a forklift). Unbounded for the general racks.
+ */
+function zoneRoom(s: GameState, L: SiteLayout, inv: Record<string, InventoryEntry>, sku: string): number {
+  const zone = product(sku).storage;
+  if (zone !== 'cold' && zone !== 'hazard') return Infinity;
+  const c = storageCounts(s, L, zone);
+  let incoming = 0;
+  for (const p of PRODUCTS) if (p.storage === zone) incoming += (inv[p.sku]?.incoming ?? 0) / p.unitsPerPallet;
+  return c.capacity - c.used - Math.ceil(incoming - 1e-9);
+}
+
+/** The lines cut down to a truck's capacity, from the last line back. */
+function trimLines(lines: ShipmentLine[], capacity: number): ShipmentLine[] {
+  let over = lines.reduce((a, l) => a + l.pallets, 0) - capacity;
+  const out = lines.map((l) => ({ ...l }));
+  for (let k = out.length - 1; k >= 0 && over > 0; k--) {
+    const cut = Math.min(over, out[k]!.pallets - (k === 0 ? 1 : 0));
+    out[k]!.pallets -= cut;
+    over -= cut;
+  }
+  return out.filter((l) => l.pallets > 0);
+}
+
 function splitLines(s: GameState, skus: string[], total: number): ShipmentLine[] {
   if (skus.length === 1 || total < 2) return [{ sku: skus[0]!, pallets: total }];
   const first = Math.max(1, Math.round(total * rand(s, 0.4, 0.7)));
@@ -203,9 +229,17 @@ export function scheduleInbound(ctx: SimContext, opts: InboundOpts = {}): string
     const factor = clamp(b.cover.balance * (2 - have / b.cover.target), 0.25, 1.5);
     total = Math.max(1, Math.round(total * factor));
   }
+  let lines = splitLines(s, chosen, total);
+  if (opts.pallets === undefined) {
+    // a product kept in the cold room or the hazard cage: no more of it than the room there, or the pallets would
+    // stand in the lanes until an order took some out (nothing of it until then; a load of something else still comes)
+    lines = lines.map((l) => ({ ...l, pallets: Math.min(l.pallets, zoneRoom(s, L, inv, l.sku)) })).filter((l) => l.pallets > 0);
+    if (!lines.length) return null;
+    total = lines.reduce((a, l) => a + l.pallets, 0);
+  }
   const kind = pickKind(s, b.truckKinds, total);
-  total = Math.min(total, TRUCK_SPECS[kind].capacity[1]);
-  const lines = splitLines(s, chosen, total);
+  lines = trimLines(lines, TRUCK_SPECS[kind].capacity[1]);
+  total = lines.reduce((a, l) => a + l.pallets, 0);
   const side: -1 | 1 = chance(s, 0.55) ? -1 : 1;
   const carrierPool = CARRIERS.filter((c) => c.id !== 'wareflow');
   const carrier = pick(s, carrierPool);
