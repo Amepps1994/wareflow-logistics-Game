@@ -18,7 +18,7 @@ export const P = {
   wallBlue: '#3864f0',
   wallBlueDark: '#2449c4',
   wallBlueLight: '#5d84f6',
-  /** The empty end of a building the company has not grown into yet (to let). */
+  /** The empty end of a building the company has not grown into yet. */
   wallGrey: '#a3abba',
   wallGreyDark: '#858fa1',
   wallGreyLight: '#bcc3cf',

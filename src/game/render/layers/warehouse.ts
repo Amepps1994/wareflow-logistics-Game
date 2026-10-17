@@ -3,7 +3,7 @@
  * roof with HVAC units and skylights, and the interior (racks, staging lanes,
  * chargers, cold room, hazard cage, sorter). A site smaller than a
  * distribution centre has only the west end of the building: the rest is clad
- * and roofed in grey with a To let board, until the site grows into it
+ * and roofed in grey, until the site grows into it
  * (layout/siteLayout ownedEdge).
  *
  * Cutaway: walls facing the camera drop to a low sill and the roof lifts away
@@ -25,7 +25,7 @@ import {
   RACK_FACES,
   type SiteLayout,
 } from '../../layout/siteLayout';
-import { concreteTexture, dockPlate, doorSlats, floorNumber, toLetSign, wallSign } from '../textures';
+import { concreteTexture, dockPlate, doorSlats, floorNumber, wallSign } from '../textures';
 import { BREAK_TABLE, WALK, walkGraph } from '../../layout/walkways';
 import { siteDef, type SiteDef } from '../../config/sites';
 
@@ -569,17 +569,8 @@ export class WarehouseLayer {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', `${this.site.code} · ${this.site.short}`), transparent: true }));
       sign.position.set(partial ? x0 + 3.0 : -0.75, FLOOR_Y + DOOR_HEIGHT - 0.4, zW + T / 2 + 0.02);
       south.details.add(sign);
-      if (partial) {
-        // the end it has not grown into yet: a To let board on the dock wall and the east wall
-        const board = (w: number, h: number) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: toLetSign('Grow into it from Upgrades'), transparent: true }));
-        const front = board(6, 1.5);
-        front.position.set((edge + x1) / 2, H - 2.0, zW + T / 2 + 0.02);
-        south.details.add(front);
-        const side = board(9, 2.25);
-        side.position.set(x1 + T / 2 + 0.02, H - 2.2, -27);
-        side.rotation.y = Math.PI / 2;
-        east.details.add(side);
-      } else {
+      // the big sign on the east wall only once the whole building is the company's (the end it has not grown into stays plain)
+      if (!partial) {
         const sign2 = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', this.site.name), transparent: true }));
         sign2.position.set(x1 + T / 2 + 0.02, H - 2.2, -27);
         sign2.rotation.y = Math.PI / 2;
