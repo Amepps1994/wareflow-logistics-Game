@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet, type Harness } from './harness';
-import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { FORKLIFT, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { BREAK_SLOTS } from '../src/game/layout/walkways';
 import { SKILL, STAFF, memberWage, nextShiftChange, shiftAt, wageRate } from '../src/game/config/staff';
 import { canWork, checkerAt, clerksAtGate, crewed, driverOf, gateFactor, members, shiftWagePerHour } from '../src/game/systems/staffSystem';
 import { makeSaveFile, restoreSave, DEFAULT_SETTINGS } from '../src/game/save/saveSystem';
@@ -79,6 +80,26 @@ test('a forklift with nobody aboard takes no work and stays parked', () => {
   assert.equal(h.cmd.forkliftCharge('FL-02').ok, false, 'orders need an operator');
   // FL-01 carries on
   assert.ok(crewed(s, s.forklifts['FL-01']!));
+});
+
+test('a forklift that finishes its charge with nobody aboard is free for the next operator', () => {
+  const h = harness();
+  const s = h.s;
+  quiet(s);
+  const f = s.forklifts['FL-01']!;
+  f.battery = s.settings.chargeThreshold - 5;
+  assert.ok(h.run(120, () => f.status === 'charging'), `plugged in (${f.status})`);
+  // its operator climbs off mid-charge (a shift change, say) and waits in the break area; the charge ends before they are back
+  const m = driverOf(s, f)!;
+  f.driverId = null;
+  f.operator = 'No operator';
+  const seat = BREAK_SLOTS[0]!;
+  Object.assign(m, { post: { kind: 'break', slot: 0 }, status: 'idle', path: [], speed: 0, indoor: true, x: seat.x, z: seat.z, prevX: seat.x, prevZ: seat.z });
+  f.battery = FORKLIFT.chargeTarget - 0.1;
+  // it used to keep its finished charge steps with nobody to clear them, so the operator beside it waited for good
+  assert.ok(h.run(240, () => crewed(s, f)), `back aboard (${m.status}, steps ${f.stepIndex}/${f.steps.length})`);
+  assert.equal(driverOf(s, f), m);
+  assert.ok(h.run(10, () => !f.steps.length), 'its finished steps cleared');
 });
 
 /** Seconds from the first truck reversing onto a dock until it is unloaded. */

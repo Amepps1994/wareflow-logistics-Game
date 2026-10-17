@@ -65,6 +65,8 @@ test('each site opens with its own fixtures, fleet and stock, each bigger than t
     assert.equal(L.rackFaces, def.start.rackFaces, `${id} rack lines`);
     assert.equal(L.coldRoom, def.start.coldRoom, `${id} cold room`);
     assert.equal(Object.keys(s.forklifts).length, def.forklifts, `${id} forklifts`);
+    // each forklift's panel names docks the site has (four-dock Riverside's used to say "Docks 3–5")
+    for (const f of Object.values(s.forklifts)) for (const k of f.homeZone.match(/\d+/g)!.map(Number)) assert.ok(k <= L.docks.length, `${id} ${f.id}: ${f.homeZone}`);
     const stored = Object.values(s.pallets).filter((p) => p.loc.kind === 'slot');
     for (const p of stored) {
       const slot = L.slots[(p.loc as { slotId: string }).slotId]!;

@@ -63,6 +63,10 @@ test('older saves are migrated forward and missing fields filled in', () => {
   assert.ok(Object.keys(res.state.shipments).length > 0);
   for (const sh of Object.values(res.state.shipments)) assert.equal(sh.collection, false, `${sh.id} is an order of the site's`);
   assert.equal(res.state.schema, SAVE.version);
+  // from before the forklifts-per-door setting: two, as it always was
+  const old = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))) as Record<string, any>;
+  delete old.state.settings.forkliftsPerDoor;
+  assert.equal(restoreSave(old)!.state.settings.forkliftsPerDoor, 2);
 });
 
 test('a save from before fees were kept apart loads with none, and books the next one', () => {
@@ -201,6 +205,30 @@ test('a save with a racked pallet and a docked truck nulled loads with nothing s
   const after = net.active.state;
   nothingPointsAtThem(after);
   assert.ok(Number.isFinite(after.economy.cash));
+});
+
+test('a pallet lifted off a truck that has since left is still carried to its rack slot after a load', () => {
+  const h = harness();
+  // the last pallet comes off TRK-2481, which drives off while the forklift is still on its way to the racks
+  const carrying = () =>
+    Object.values(h.s.tasks).find((k) => k.type === 'unload' && k.status === 'active' && k.truckId === 'TRK-2481' && h.s.pallets[k.palletId ?? '']?.loc.kind === 'forklift');
+  assert.ok(h.run(600, () => h.s.trucks['TRK-2481']?.cargo.length === 0 && !!carrying()), 'the set-up: the last pallet on the forks');
+  const task = carrying()!;
+  const slot = task.destSlot!;
+  const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))) as Record<string, any>;
+  // saved once the truck has left the map
+  delete file.state.trucks['TRK-2481'];
+  for (const d of Object.values<any>(file.state.docks)) if (d.truckId === 'TRK-2481') d.truckId = null;
+  const s = restoreSave(file)!.state;
+  // it used to drop the job, so the pallet was set down in a staging lane and its rack slot let go
+  const kept = s.tasks[task.id];
+  assert.ok(kept, 'the job is kept');
+  assert.equal(kept.truckId, null, 'and no longer points at the truck');
+  assert.equal(s.forklifts[task.forkliftId!]!.taskId, task.id);
+  assert.equal(s.slots[slot]!.reservedBy, task.id);
+  const net = new Network([s]);
+  for (let i = 0; i < Math.round(120 / TICK) && s.slots[slot]!.palletId !== task.palletId; i++) net.active.tick();
+  assert.equal(s.slots[slot]!.palletId, task.palletId, 'the pallet lands in its rack slot');
 });
 
 test('a version 4 save (before staff, the yard tractor and storage strategies) loads with a crew on duty', () => {

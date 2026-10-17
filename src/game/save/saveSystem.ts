@@ -27,6 +27,7 @@ import { adoptShipments, emptyContracts, judgedFrom, signStarters } from '../sys
 import { SLA } from '../config/contracts';
 import { IN_DESKTOP_APP, flushSaves } from '../desktop';
 import { isWarehouseSize } from '../config/warehouse';
+import { bayFromBefore } from '../layout/carPark';
 
 export interface UiSettings {
   labels: 'smart' | 'all' | 'off';
@@ -481,6 +482,10 @@ function dropStaleReferences(s: GameState): void {
     for (const k of Object.values(tasks)) if (k.shipmentId === sh.id && k.status === 'pending') cancelTask(s, k);
   }
   for (const k of Object.values(tasks)) {
+    // a pallet already lifted off its truck is carried on to its slot after the truck has gone, as in play
+    const p = k.palletId ? pallets[k.palletId] : undefined;
+    const liftedOff = k.type === 'unload' && k.status === 'active' && p?.loc.kind === 'forklift' && forklifts[p.loc.forkliftId]?.carried === p.id;
+    if (liftedOff && k.truckId && !trucks[k.truckId]) k.truckId = null;
     if ((k.palletId && !pallets[k.palletId]) || (k.forkliftId && !forklifts[k.forkliftId]) || (k.truckId && !trucks[k.truckId])) cancelTask(s, k);
   }
   for (const p of Object.values(pallets)) if (p.taskId && !tasks[p.taskId]) p.taskId = null;
@@ -601,6 +606,8 @@ function normalise(state: GameState): GameState {
     crewAtPosts(out, L);
   }
   ensureSkills(out); // a save from before traits and experience
+  // from before a bay kept its number as the car park grew (1.5.0): a car in row C stays where it was
+  for (const m of Object.values(out.staff)) if (typeof m.bay === 'number' && m.bay >= 0) m.bay = bayFromBefore(out.upgrades.carPark ?? 0, m.bay);
   assignBays(out); // a save from before the car park: the people on site have their cars in it
   return out;
 }

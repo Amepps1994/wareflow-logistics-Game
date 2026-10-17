@@ -42,7 +42,7 @@ export function StaffPanel() {
             title={`Staff welfare sets the pace of everyone's own work: ${v.welfare.reasons.map((r) => `${r.label} ${r.delta > 0 ? '+' : ''}${r.delta}`).join(', ')}. Neutral at 60; the breakroom (Upgrades → Site) and the car park move it.`}
           >
             Welfare {v.welfare.score}/100 · pace {v.welfare.pacePct > 0 ? '+' : ''}
-            {v.welfare.pacePct}% · {v.welfare.seats} seats on break
+            {v.welfare.pacePct}% · {v.welfare.seats} seats in the break area
           </span>
         </div>
       </header>

@@ -442,7 +442,7 @@ export class Network {
       cash: lead.economy.cash,
       reputation: lead.reputation,
       progress: this.progress,
-      settings: { taskPolicy: lead.settings.taskPolicy, chargeThreshold: lead.settings.chargeThreshold },
+      settings: { taskPolicy: lead.settings.taskPolicy, chargeThreshold: lead.settings.chargeThreshold, forkliftsPerDoor: lead.settings.forkliftsPerDoor },
     });
     this.sites.set(id, new Simulation(state));
     this.spread(state);

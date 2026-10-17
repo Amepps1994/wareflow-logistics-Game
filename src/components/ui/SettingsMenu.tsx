@@ -21,7 +21,14 @@ export function SettingsMenu() {
   const settings = useUiStore((u) => u.settings);
   const update = useUiStore((u) => u.updateSettings);
   // the operations settings belong to the site on screen: each site keeps its own
-  const sim = useSim((st) => ({ site: siteDef(st.siteId).short, autopilot: st.settings.autopilot, policy: st.settings.taskPolicy, charge: st.settings.chargeThreshold, tutorial: st.tutorial.active }));
+  const sim = useSim((st) => ({
+    site: siteDef(st.siteId).short,
+    autopilot: st.settings.autopilot,
+    policy: st.settings.taskPolicy,
+    charge: st.settings.chargeThreshold,
+    perDoor: st.settings.forkliftsPerDoor === 1 ? '1' : '2',
+    tutorial: st.tutorial.active,
+  }));
   const [confirmReset, setConfirmReset] = useState(false);
   // a practice run saves nothing, and a career opened in another tab is saved there: Reset would delete a career this game is not
   const practice = useGameStore((g) => g.practice);
@@ -172,7 +179,7 @@ export function SettingsMenu() {
 
       <section className={s.group} aria-label={`Operations at ${sim.site}`}>
         <h3>Operations at {sim.site}</h3>
-        <p className={s.groupNote}>Each site keeps its own autopilot, job priority and charge level. These apply to the site on screen.</p>
+        <p className={s.groupNote}>Each site keeps its own autopilot, job priority, forklifts per door and charge level. These apply to the site on screen.</p>
         <Field label="Yard autopilot" hint={sim.tutorial ? 'Turns on when the tutorial ends.' : 'Assigns free docks to waiting trucks. When storage is full it moves a stuck delivery to staging to let an outbound truck in, or sends it away if staging is full too. Your own orders always win.'}>
           <Toggle label="Yard autopilot" checked={sim.autopilot} onChange={(v) => runCommand('setAutopilot', v)} />
         </Field>
@@ -186,6 +193,18 @@ export function SettingsMenu() {
               { value: 'balanced', label: 'Balanced' },
               { value: 'inbound', label: 'Inbound' },
               { value: 'outbound', label: 'Outbound' },
+            ]}
+          />
+        </Field>
+        <Field label="Forklifts per door" hint="Two is a relay: one at the door while the other puts the pallet away and comes back, so trucks turn round sooner. One leaves the door idle between trips but keeps the cross aisle calmer with a big fleet.">
+          <Segmented
+            label="Forklifts per door"
+            size="sm"
+            value={sim.perDoor}
+            onChange={(v) => runCommand('setForkliftsPerDoor', Number(v))}
+            options={[
+              { value: '2', label: 'Two' },
+              { value: '1', label: 'One' },
             ]}
           />
         </Field>

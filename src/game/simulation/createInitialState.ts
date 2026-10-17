@@ -17,12 +17,12 @@
 import type { GameState, TruckKind } from '../../types/game';
 import { SAVE, START_CASH, START_REPUTATION, EVENTS, TICK, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import { TRUCK_SPECS } from '../config/vehicles';
-import { getLayout, INTERIOR, STALL_XS, DOCK_XS, HEADINGS, type SiteLayout } from '../layout/siteLayout';
+import { getLayout, INTERIOR, STALL_XS, DOCK_XS, HEADINGS, forkliftHomeZone, type SiteLayout } from '../layout/siteLayout';
 import { dockedChain, roadToGate, stallChain } from '../layout/truckRoutes';
 import { createForklift, createPallet, createShipment, createTask, createTruck } from '../entities/factories';
 import { makeContext } from './context';
 import { makeMotion, setTruckStatus, waitingForDockNote } from '../systems/truckSystem';
-import { startTask } from '../systems/taskSystem';
+import { DOCK_LANE, startTask } from '../systems/taskSystem';
 import { refreshActiveSkus, TUTORIAL_TRUCK } from '../systems/progressionSystem';
 import { emptySlotting } from '../systems/slottingSystem';
 import { crewAtPosts, emptyStaffing } from '../systems/staffSystem';
@@ -119,7 +119,7 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
     scheduler: { nextEventAt: EVENTS.firstAfter, lastEventKinds: [], surge: 0 },
     counters: { ...site.counters, task: 0, event: 0, notification: 0 },
     tutorial: { active: false, step: 0, done: false, offered: false },
-    settings: { autopilot: true, taskPolicy: 'balanced', chargeThreshold: 20 },
+    settings: { autopilot: true, taskPolicy: 'balanced', chargeThreshold: 20, forkliftsPerDoor: DOCK_LANE.comfortable },
     activeSkus: [],
     gameOver: false,
     lastCapacityAlert: -1000,
@@ -204,7 +204,6 @@ export function createInitialState(opts: NewGameOptions): GameState {
   // the opening scene's trucks: vans at the small unit
   const kind: TruckKind = unit ? 'van' : 'box';
   const spec = TRUCK_SPECS[kind];
-  const docksText = unit ? 'Docks 1–2' : 'Docks 1–3';
 
   // Demo inventory from the brief (the unit's is smaller, to fit its racks).
   seedStock(s, L, unit ? siteDef('southfield').stock : { 'BX-M': 334, 'WTR-24': 364, 'GLV-N': 405, 'PLC-40': 208 });
@@ -223,11 +222,11 @@ export function createInitialState(opts: NewGameOptions): GameState {
   fl1.parkedAt = `P:${park0.x}`;
   fl1.battery = 82;
   fl1.efficiency = 0.68;
-  fl1.homeZone = docksText;
+  fl1.homeZone = forkliftHomeZone(L.docks.length, 1);
   const fl2 = createForklift(s, 2, DOCK_XS[0]!, -20.2, HEADINGS.south);
   fl2.battery = 61;
   fl2.efficiency = 0.72;
-  fl2.homeZone = docksText;
+  fl2.homeZone = forkliftHomeZone(L.docks.length, 2);
   fl2.movesToday = 14;
   fl1.movesToday = 9;
 
@@ -585,7 +584,7 @@ export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
     f.parked = Math.abs(INTERIOR.crossZ - spot.z);
     f.parkedAt = `P:${spot.x}`;
     f.battery = 78 + Math.round(nextRandom(s) * 20);
-    f.homeZone = i % 2 === 0 ? 'Docks 1–3' : 'Docks 3–5';
+    f.homeZone = forkliftHomeZone(L.docks.length, i + 1);
     f.idleSince = o.time;
   }
 

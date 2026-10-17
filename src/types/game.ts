@@ -781,6 +781,12 @@ export interface SimSettings {
   taskPolicy: TaskPolicy;
   /** Forklifts head to a charger automatically below this battery level. */
   chargeThreshold: number;
+  /**
+   * Forklifts on one dock door's work at once (taskSystem DOCK_LANE): 2, a relay with one at the door while the other
+   * carries the pallet to the racks and back, or 1, which leaves the door idle between trips but keeps the cross aisle
+   * calmer. Missing in a save from before the setting: 2.
+   */
+  forkliftsPerDoor: number;
 }
 
 export interface Counters {

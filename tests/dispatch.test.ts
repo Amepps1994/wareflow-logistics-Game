@@ -71,6 +71,33 @@ test('with two trucks unloading, no door gets a third forklift while the other h
   assert.ok(both > 0, 'both doors were worked at the same time');
 });
 
+for (const per of [2, 1]) {
+  test(`a door with ${per === 1 ? 'one forklift' : 'two forklifts'} on its work takes no more (the forklifts-per-door setting), however much is waiting there`, () => {
+    const h = harness({ tutorial: true, seed: 11 });
+    quiet(h.s);
+    h.cmd.skipTutorial();
+    h.s.economy.cash += 60000;
+    h.cmd.purchaseUpgrade('buyForklift');
+    h.cmd.purchaseUpgrade('buyForklift');
+    assert.ok(h.cmd.setForkliftsPerDoor(per).ok);
+    assert.ok(h.run(400, () => Object.values(h.s.forklifts).every((f) => f.driverId && h.s.staff[f.driverId]?.status === 'working')), 'all four forklifts crewed');
+    const a = h.s.trucks['TRK-2481']!;
+    assert.ok(h.run(400, () => a.status === 'unloading'), 'the delivery is at a door');
+    // its eight pallets are the only work: four forklifts used to be sent for them and three stood on the cross aisle
+    // by the door, where there is no room to wait, until they drove through each other
+    let most = 0;
+    h.run(400, () => {
+      autoResolve(h);
+      let n = 0;
+      for (const k of Object.values(h.s.tasks)) if (k.status === 'active' && laneOf(h.s, k) === a.assignedDock) n++;
+      most = Math.max(most, n);
+      return a.cargo.length === 0;
+    });
+    assert.equal(most, per, `at most ${per} on the door's work at once (saw ${most})`);
+    assert.equal(a.cargo.length, 0, 'the truck was still unloaded');
+  });
+}
+
 test('a docked truck’s jobs gain priority the longer it waits at the door', () => {
   const h = harness({ tutorial: true });
   quiet(h.s);

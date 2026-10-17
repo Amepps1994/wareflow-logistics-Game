@@ -20,7 +20,10 @@ import type { WarehouseSize } from '../config/warehouse';
 export type BayRow = 'A' | 'B' | 'C' | 'N1' | 'N2';
 
 export interface Bay {
-  /** Index in the list for the level, stored on the member of staff while they are on site. */
+  /**
+   * The bay's number, stored on the member of staff while they are on site. Every bay the car park can have is
+   * numbered once (row by row, see BAY_ROWS), so a car stays in its bay when the car park grows.
+   */
   id: number;
   row: BayRow;
   /** The car's centre and the way it faces (world yaw, 0 along +x). */
@@ -62,6 +65,20 @@ const ROWS: Record<BayRow, { z: number; xs: number[]; heading: number; frontZ: n
 /** The rows open at each car park level, in the order bays are taken. */
 const ROWS_AT: BayRow[][] = [['A', 'C'], ['A', 'B', 'C'], ['A', 'B', 'C', 'N1', 'N2']];
 
+/** Every row the car park can have, in the order its bays are numbered. */
+const BAY_ROWS: BayRow[] = ['A', 'B', 'C', 'N1', 'N2'];
+
+/** The number of each row's first bay. */
+const FIRST_BAY = (() => {
+  const out = {} as Record<BayRow, number>;
+  let n = 0;
+  for (const row of BAY_ROWS) {
+    out[row] = n;
+    n += ROWS[row].xs.length;
+  }
+  return out;
+})();
+
 /** Where a car stands in a bay (an aisle runs along the fronts). */
 export const CAR = { length: 4.1, width: 1.8 };
 
@@ -75,11 +92,25 @@ export function carParkBays(level: number): Bay[] {
     bays = [];
     for (const row of ROWS_AT[lvl]!) {
       const r = ROWS[row];
-      for (const x of r.xs) bays.push({ id: bays.length, row, x, z: r.z, heading: r.heading, front: { x, z: r.frontZ } });
+      r.xs.forEach((x, k) => bays!.push({ id: FIRST_BAY[row] + k, row, x, z: r.z, heading: r.heading, front: { x, z: r.frontZ } }));
     }
     cache.set(lvl, bays);
   }
   return bays;
+}
+
+/** A bay by its number at a car park level; undefined when the car park has no such bay. */
+export function bayAt(level: number, id: number): Bay | undefined {
+  return carParkBays(level).find((b) => b.id === id);
+}
+
+/**
+ * The bay a car stood in under the numbering from before the car park kept its bay numbers (1.5.0): without the
+ * second row, row C's bays were numbered straight after row A's.
+ */
+export function bayFromBefore(level: number, id: number): number {
+  const c = ROWS.A.xs.length;
+  return Math.round(level) <= 0 && id >= c && id < c + ROWS.C.xs.length ? FIRST_BAY.C + id - c : id;
 }
 
 /** How many bays the car park has at a level. */

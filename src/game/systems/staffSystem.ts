@@ -53,7 +53,7 @@ import { officeChanged, officeEffects } from './officeEffects';
 import { staffName } from '../../data/people';
 import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, nearestWalkNode, parkSide, sortStand, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
 import { BUILDING, INTERIOR, type SiteLayout } from '../layout/siteLayout';
-import { carParkBays, roadSpot } from '../layout/carPark';
+import { bayAt, carParkBays, roadSpot } from '../layout/carPark';
 import type { SimContext } from '../simulation/context';
 import { addLedger, notify } from '../simulation/helpers';
 import type { Pallet } from '../../types/game';
@@ -550,40 +550,43 @@ function goTo(s: GameState, L: SiteLayout, m: StaffMember, post: StaffPost, stat
 // The car park: everyone drives in
 // ---------------------------------------------------------------------------
 
-/** Bays taken by the people on site (bay numbers), and how many of them are parked on the road instead. */
-function carsParked(s: GameState, except?: StaffMember): { taken: Set<number>; onRoad: number } {
+/** Bays taken by the people on site (bay numbers), and the spots along the kerb (k) taken by those parked on the road instead. */
+function carsParked(s: GameState, except?: StaffMember): { taken: Set<number>; road: Set<number> } {
   const taken = new Set<number>();
-  let onRoad = 0;
+  const road = new Set<number>();
   for (const o of members(s)) {
     if (o === except || o.status === 'offsite' || o.bay === undefined) continue;
     if (o.bay >= 0) taken.add(o.bay);
-    else onRoad++;
+    else road.add(-1 - o.bay);
   }
-  return { taken, onRoad };
+  return { taken, road };
 }
 
 /**
- * Park a car on arrival: the first free bay, or, with every bay taken, the public road outside the gate (bay -1-k
- * for the k-th car there), which the day's welfare remembers. Returns where the driver stands by the car.
+ * Park a car on arrival: the first free bay, or, with every bay taken, the first free spot on the public road outside
+ * the gate (bay -1-k for spot k; a car that has left frees its spot), which the day's welfare remembers. Returns where
+ * the driver stands by the car.
  */
 function parkCar(s: GameState, m: StaffMember, count = true): Vec2 {
   const bays = carParkBays(s.upgrades.carPark ?? 0);
-  const { taken, onRoad } = carsParked(s, m);
+  const { taken, road } = carsParked(s, m);
   const free = bays.find((b) => !taken.has(b.id));
   if (free) {
     m.bay = free.id;
     return free.front;
   }
-  m.bay = -1 - onRoad;
+  let k = 0;
+  while (road.has(k)) k++;
+  m.bay = -1 - k;
   if (count && s.carPark) s.carPark.overflowToday++;
-  return roadSpot(onRoad).front;
+  return roadSpot(k).front;
 }
 
 /** Where someone's car stands (the spot beside it they walk to and from); the footpath junction for anyone without one. */
 export function carSpot(s: GameState, m: StaffMember): Vec2 {
   if (m.bay === undefined) return WALK.car;
   if (m.bay < 0) return roadSpot(-1 - m.bay).front;
-  return carParkBays(s.upgrades.carPark ?? 0)[m.bay]?.front ?? WALK.car;
+  return bayAt(s.upgrades.carPark ?? 0, m.bay)?.front ?? WALK.car;
 }
 
 /** Everyone on site without a car yet (a new game, a save from before the car park) gets a bay, or the road. */
@@ -593,7 +596,7 @@ export function assignBays(s: GameState): void {
 
 /** People on site whose car is on the public road because the car park was full. */
 export function parkedOnRoad(s: GameState): number {
-  return carsParked(s).onRoad;
+  return carsParked(s).road.size;
 }
 
 /** Bays in use right now. */

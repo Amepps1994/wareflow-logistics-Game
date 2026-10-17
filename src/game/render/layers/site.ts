@@ -18,7 +18,7 @@ import { glowingMaterial, litMaterial } from '../nightLights';
 import { toLetSign, wallSign } from '../textures';
 import { WALK } from '../../layout/walkways';
 import { OFFICE_LEVELS } from '../../config/office';
-import { CAR, carParkBays, roadSpot } from '../../layout/carPark';
+import { CAR, bayAt, carParkBays, roadSpot } from '../../layout/carPark';
 import { personHash } from '../../../data/people';
 
 /** The office block's footprint (x east, z south). */
@@ -95,10 +95,10 @@ export class SiteLayer {
   /** One car per person on site, in their bay (or on the kerb outside the gate). */
   updateCars(s: GameState): void {
     let n = 0;
-    const bays = carParkBays(s.upgrades.carPark ?? 0);
+    const level = s.upgrades.carPark ?? 0;
     for (const m of Object.values(s.staff ?? {})) {
       if (m.status === 'offsite' || m.bay === undefined || n >= MAX_CARS) continue;
-      const spot = m.bay >= 0 ? bays[m.bay] : roadSpot(-1 - m.bay);
+      const spot = m.bay >= 0 ? bayAt(level, m.bay) : roadSpot(-1 - m.bay);
       if (!spot) continue;
       this.q.setFromEuler(this.e.set(0, -spot.heading, 0));
       this.v.set(spot.x, 0.02, spot.z);

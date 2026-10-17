@@ -69,9 +69,11 @@ function execute(ctx: SimContext, f: Forklift, all: Forklift[]): void {
   const now = f.steps[f.stepIndex];
   if (f.waitingFor && !(now?.op === 'acquire' && now.zone === f.waitingFor)) leaveQueue(ctx.s, f);
   if (now?.op !== 'drive' && now?.op !== 'advance') f.blockedBy = null;
-  // nobody aboard: it only finishes charging
+  // nobody aboard: it only finishes charging, and a charge that ends with nobody aboard still clears its finished
+  // steps (left listed, the next operator would wait beside it for good, and it would keep the charger)
   if (!crewed(ctx.s, f) && f.steps[f.stepIndex]?.op !== 'charge') {
     f.speed = 0;
+    if (f.steps.length && f.stepIndex >= f.steps.length) clearSteps(ctx, f);
     return;
   }
   let guard = 0;
@@ -83,13 +85,16 @@ function execute(ctx: SimContext, f: Forklift, all: Forklift[]): void {
     f.stepProgress = 0;
     if (r === 'doneYield') return;
   }
-  if (f.steps.length && f.stepIndex >= f.steps.length) {
-    f.steps = [];
-    f.stepIndex = 0;
-    f.stepProgress = 0;
-    f.speed = 0;
-    if (!f.taskId && !f.chargerId) f.idleSince = ctx.s.time;
-  }
+  if (f.steps.length && f.stepIndex >= f.steps.length) clearSteps(ctx, f);
+}
+
+/** Every step done: the forklift stands where it ended up. */
+function clearSteps(ctx: SimContext, f: Forklift): void {
+  f.steps = [];
+  f.stepIndex = 0;
+  f.stepProgress = 0;
+  f.speed = 0;
+  if (!f.taskId && !f.chargerId) f.idleSince = ctx.s.time;
 }
 
 type StepResult = 'wait' | 'done' | 'doneYield';
@@ -583,10 +588,19 @@ function moveOnSteps(ctx: SimContext, f: Forklift): ForkliftStep[] | null {
   const c = Math.cos(f.heading);
   if (Math.abs(c) < 0.7 || Math.abs(f.z - INTERIOR.crossZ) > 1.3) return null;
   const dir = Math.sign(c);
-  const spot = moveOnSpot(ctx.L, f.x, dir);
-  if (!spot || (spot.x - f.x) * dir < 1.5) return null;
   const z = INTERIOR.crossZ + dir * FORKLIFT.laneOffset;
+  // the next clear spot that nobody stands on: it used to head for the spot a forklift queueing for a lane already
+  // stood on, and, once it had driven through the one in its way, came to rest inside it
+  let spot = moveOnSpot(ctx.L, f.x, dir);
+  for (let k = 0; spot && k < 4 && spotTaken(ctx.s, f, spot.x, z); k++) spot = moveOnSpot(ctx.L, spot.x, dir);
+  if (!spot || (spot.x - f.x) * dir < 1.5) return null;
   return [{ op: 'drive', path: [{ x: f.x, z: f.z }, { x: spot.x, z }] }, { op: 'replan' }];
+}
+
+/** Is another forklift standing on this spot of the cross aisle? */
+function spotTaken(s: GameState, f: Forklift, x: number, z: number): boolean {
+  const reach = FORKLIFT.bodyFront + FORKLIFT.bodyRear + 0.3;
+  return Object.values(s.forklifts).some((o) => o !== f && o.speed < 0.05 && Math.abs(o.z - z) < 1.0 && Math.abs(o.x - x) < reach);
 }
 
 /** Seconds a forklift holds off turning round beside a stopped forklift before it turns anyway. */

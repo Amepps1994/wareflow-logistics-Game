@@ -4,8 +4,8 @@ import { DOCK_REPAIR, ECONOMY, EVENTS, FORKLIFT } from '../../config/balance';
 import { UPGRADE_BY_ID, upgradeCost } from '../../config/upgrades';
 import { LEVELS } from '../../config/levels';
 import { effectiveFixtures, upgradeEffectText, upgradeLimit } from '../../config/sites';
-import { HEADINGS, INTERIOR, type SiteLayout } from '../../layout/siteLayout';
-import { clearSpot } from '../../systems/taskSystem';
+import { HEADINGS, INTERIOR, forkliftHomeZone, type SiteLayout } from '../../layout/siteLayout';
+import { DOCK_LANE, clearSpot } from '../../systems/taskSystem';
 import { createForklift } from '../../entities/factories';
 import { product } from '../../../data/products';
 import { creditLeft, dockRepairing, inboundFor, isDockedStatus, notify, record, spend } from '../helpers';
@@ -226,6 +226,13 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     return ok(`Forklifts charge below ${S().settings.chargeThreshold}%.`);
   }
 
+  /** How many forklifts a dock door takes on its work at once: 2 (a relay) or 1 (a calmer aisle). */
+  function setForkliftsPerDoor(n: number): CommandResult {
+    const per = Math.round(n) === 1 ? 1 : DOCK_LANE.comfortable;
+    S().settings.forkliftsPerDoor = per;
+    return ok(per === 1 ? 'One forklift per door: each unloads and puts away alone, so the aisle stays calmer.' : 'Two forklifts per door: one at the door while the other puts away and comes back.');
+  }
+
   function reorderSku(sku: string): CommandResult {
     const s = S();
     const c = ctx();
@@ -324,7 +331,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
         const n = Object.keys(s.forklifts).length + 1;
         const L = syncLayoutState(s);
         const f = placeNewForklift(s, L, n);
-        f.homeZone = n % 2 ? 'Docks 1–3' : 'Docks 4–6';
+        f.homeZone = forkliftHomeZone(L.docks.length, n);
         f.operator = 'No operator';
         syncRoster(s);
         detail = s.staffing.roster.autoCrew
@@ -451,6 +458,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     setAutopilot,
     setTaskPolicy,
     setChargeThreshold,
+    setForkliftsPerDoor,
     reorderSku,
     repackPallet,
     recountPallet,
