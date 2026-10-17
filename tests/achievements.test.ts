@@ -56,7 +56,8 @@ test('a career from before achievements gets the ones it has earned quietly, and
   const net = new Network([state]);
   const s = net.active.state;
   net.progress.level = 3;
-  delete net.progress.achievements;
+  // a career from before achievements has no list (deleted through a cast, so the type is not narrowed to never below)
+  delete (net.progress as { achievements?: unknown }).achievements;
   net.active.drainEffects();
   net.checkAchievements();
   const ids = (net.progress.achievements ?? []).map((a) => a.id);
