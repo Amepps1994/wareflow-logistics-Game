@@ -281,7 +281,7 @@ function idleLogic(ctx: SimContext, t: Truck): void {
           const ship = s.shipments[t.shipmentId];
           if (ship?.type === 'inbound') {
             ship.steps.arrived ??= s.time;
-            ship.steps.recorded ??= s.time;
+            ship.steps.recorded ??= ship.steps.confirmed ?? s.time;
           }
           if (!isSet(t.waitStartAt)) t.waitStartAt = s.time;
           // time it lost on the public road (traffic events)

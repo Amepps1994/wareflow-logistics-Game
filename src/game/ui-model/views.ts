@@ -407,7 +407,25 @@ export interface TimelineStep {
   label: string;
   time: string;
   state: 'done' | 'current' | 'pending';
+  /** What the step is, in the logistics flow's words (the timeline's tooltip). */
+  hint: string;
 }
+
+/** What each step of the inbound and outbound flows is (the steps of image 2 of the brief). */
+const STEP_HINT: Record<string, string> = {
+  'in:order': 'Purchasing and sourcing: the client ordered the goods from its supplier',
+  'in:recorded': 'Recording and receipts: the purchase order, invoice and receipt are on record',
+  'in:notice': 'Real-time information: the supplier sent word that the goods have shipped',
+  'in:arrived': 'Load arrival: the truck reached the gate',
+  'in:received': 'Receiving: unloaded, checked and sent to storage',
+  'out:order': 'Customer order: the customer placed the order',
+  'out:processed': 'Order processing: the order was checked and its stock allocated',
+  'out:replenished': 'Replenishment: every pallet of it is in stock and on hand to pick',
+  'out:picked': 'Picking: forklifts picked it to the staging lane at its door',
+  'out:loaded': 'Packing, staging and loading: packed, staged and loaded onto the truck',
+  'out:shipped': 'Shipping and documenting: the truck left and the customer has the paperwork',
+  'out:delivered': 'Delivered at the customer',
+};
 
 export interface TrackingView {
   id: string;
@@ -445,7 +463,13 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
   const truck = sh.truckId ? s.trucks[sh.truckId] : undefined;
   const clock = shipmentClock(s, sh);
   const at = (prefix: string, x: number) => `${prefix} ${clockString(x)}`;
-  const step = (key: string, label: string, time: string, done: boolean): TimelineStep => ({ key, label, time, state: done ? 'done' : 'pending' });
+  const step = (key: string, label: string, time: string, done: boolean): TimelineStep => ({
+    key,
+    label,
+    time,
+    state: done ? 'done' : 'pending',
+    hint: STEP_HINT[`${sh.type === 'inbound' ? 'in' : 'out'}:${key}`] ?? '',
+  });
   let steps: TimelineStep[];
   if (sh.type === 'inbound') {
     // where it is once it has arrived: at the gate, in the yard, at its door
@@ -461,20 +485,20 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
     const arrivedTime = arrivedAt !== null ? t(arrivedAt) : cur === 'cancelled' ? '' : at('ETA', Math.max(s.time, truck?.eta ?? sh.eta));
     const conveyor = !!truck?.assignedDock && s.docks[truck.assignedDock]?.conveyor === 'fitted';
     const receivedLabel =
-      cur === 'unloading' ? `${conveyor ? 'Onto the conveyor' : 'Unloading'} ${sh.picked}/${sh.totalPallets}` : cur === 'delivered' ? 'Received' : cur === 'cancelled' ? 'Turned away' : 'Receiving';
+      cur === 'unloading' ? `${conveyor ? 'On the belt' : 'Unloading'} ${sh.picked}/${sh.totalPallets}` : cur === 'delivered' ? 'Received' : cur === 'cancelled' ? 'Turned away' : 'Receiving';
     const receivedTime =
       st.delivered !== null ? t(st.delivered) : cur === 'cancelled' ? '' : cur === 'unloading' && truck && isSet(truck.dockedAt) ? at('since', truck.dockedAt) : at('by', sh.deadline);
     steps = [
-      step('order', 'Purchase order', t(st.confirmed), true),
+      step('order', 'Ordered', t(st.confirmed), true),
       step('recorded', 'Recorded', t(st.recorded), (st.recorded ?? null) !== null),
-      step('notice', sh.advised ? 'Notice booked in' : 'Shipped', t(st.transit), st.transit !== null),
+      step('notice', sh.advised ? 'Booked in' : 'Shipped', t(st.transit), st.transit !== null),
       step('arrived', arrivedLabel, arrivedTime, arrivedAt !== null),
       step('received', receivedLabel, receivedTime, st.delivered !== null),
     ];
   } else {
-    const loadedLabel = cur === 'loading' || (cur === 'picked' && sh.loaded > 0) ? `Loading ${sh.loaded}/${sh.totalPallets}` : 'Packed and loaded';
+    const loadedLabel = cur === 'loading' || (cur === 'picked' && sh.loaded > 0) ? `Loading ${sh.loaded}/${sh.totalPallets}` : 'Loaded';
     const pickedLabel = st.picked === null && sh.released ? `Picking ${Math.min(sh.picked, sh.totalPallets)}/${sh.totalPallets}` : 'Picked';
-    const replenishedLabel = (st.replenished ?? null) === null && sh.released && sh.short > 0 ? `${sh.short} short` : 'Replenished';
+    const replenishedLabel = (st.replenished ?? null) === null && sh.released && sh.short > 0 ? `${sh.short} short` : 'In stock';
     // an outbound load still at the site has its leave-by and due times to go by: an ETA from the time now would leave
     // out the loading and the drive out of the yard still to come. Once on its way, its ETA is the one it is judged by.
     // One turned away has no times to come (its ETA would be the time now).
@@ -483,12 +507,12 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
     else deliverTime = clock.eta !== null ? at('ETA', clock.eta) : sh.collection ? '' : at('due', sh.deadline);
     const loadedTime = !sh.collection && cur !== 'cancelled' ? at('by', leaveBy(sh)) : '';
     steps = [
-      step('order', 'Customer order', t(st.confirmed), true),
+      step('order', 'Ordered', t(st.confirmed), true),
       step('processed', 'Processed', t(st.processed), (st.processed ?? null) !== null || sh.released),
       step('replenished', replenishedLabel, t(st.replenished), (st.replenished ?? null) !== null),
       step('picked', pickedLabel, t(st.picked), st.picked !== null),
       step('loaded', loadedLabel, st.loaded !== null ? t(st.loaded) : loadedTime, st.loaded !== null),
-      step('shipped', sh.tracking ? 'Shipped, tracked' : 'Shipped', t(st.transit), st.transit !== null),
+      step('shipped', sh.tracking ? 'Tracked' : 'Shipped', t(st.transit), st.transit !== null),
       step('delivered', cur === 'cancelled' ? 'Cancelled' : 'Delivered', st.delivered !== null ? t(st.delivered) : deliverTime, st.delivered !== null),
     ];
   }

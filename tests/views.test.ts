@@ -136,8 +136,8 @@ test('the tracking card’s times hold still and agree with the truck panel', ()
   assert.ok(t.checkedIn);
   const atGate = stepOf(trackingView(g.s, g.s.shipments['SHP-78466']!), 'arrived');
   assert.deepEqual([atGate.label, atGate.time, atGate.state], ['At the gate', clockString(t.gateInAt), 'done'], 'the time its panel says it arrived');
-  // its paperwork was recorded at the gate (nobody in the office booked it in ahead)
-  assert.equal(stepOf(trackingView(g.s, g.s.shipments['SHP-78466']!), 'recorded').time, clockString(t.gateInAt));
+  // its order, invoice and receipt were on record before it set off
+  assert.equal(stepOf(trackingView(g.s, g.s.shipments['SHP-78466']!), 'recorded').state, 'done');
   // an outbound load at the site: loaded by its leave-by time and due at the customer, as its truck panel says
   const express = g.s.shipments['SHP-78450']!;
   const clock = shipmentClock(g.s, express);

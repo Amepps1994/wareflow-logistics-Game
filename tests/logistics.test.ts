@@ -46,7 +46,7 @@ test('logistics coordinators book deliveries in from the suppliers’ shipping n
   assert.equal(sh.advised, true, 'booked in from its shipping notice');
   assert.equal(sh.steps.transit, s.time);
   assert.equal(s.office.advisedToday, 1);
-  assert.equal(trackingView(s, sh).steps.find((x) => x.key === 'notice')!.label, 'Notice booked in');
+  assert.equal(trackingView(s, sh).steps.find((x) => x.key === 'notice')!.label, 'Booked in');
   const t = s.trucks[sh.truckId!]!;
   const spawned = t.spawnAt;
   assert.ok(h.run(10 * MIN, () => t.checkedIn));
@@ -105,7 +105,8 @@ test('an order is processed and replenished as it is booked, and with a coordina
     v.steps.map((x) => x.key),
     ['order', 'processed', 'replenished', 'picked', 'loaded', 'shipped', 'delivered'],
   );
-  assert.equal(v.steps.find((x) => x.key === 'shipped')!.label, 'Shipped, tracked');
+  assert.equal(v.steps.find((x) => x.key === 'shipped')!.label, 'Tracked');
+  assert.match(v.steps.find((x) => x.key === 'shipped')!.hint, /Shipping and documenting/);
   // the tracking premium on delivery
   sh.deadline = s.time + 1000;
   const loaded = sh.loaded / sh.totalPallets;

@@ -36,10 +36,53 @@
 
 .step {
   display: grid;
+  grid-template-rows: auto auto auto;
   justify-items: center;
   gap: 3px;
   min-width: 0;
   text-align: center;
+}
+
+/* a step's label and time, under its circle (or over it, every other step of a dense timeline) */
+.text {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.text:empty {
+  display: none;
+}
+
+/* seven steps: every other label goes above the line and may use the width of the steps either side, whose labels are
+   on the other side; the circles are a little smaller */
+.dense .text:empty {
+  display: block;
+}
+
+.dense .text {
+  max-width: none;
+  width: 200%;
+  margin: 0 -50%;
+  /* the same height above and below every circle, so the circles line up */
+  min-height: 30px;
+  align-content: start;
+}
+
+.dense .text:first-child {
+  align-content: end;
+}
+
+.dense .circle {
+  width: 22px;
+  height: 22px;
+}
+
+.dense .line {
+  left: calc(50% + 13px);
+  right: calc(-50% + 13px);
 }
 
 .node {

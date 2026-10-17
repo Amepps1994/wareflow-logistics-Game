@@ -354,6 +354,7 @@ export function createInitialState(opts: NewGameOptions): GameState {
     transitTime: 0,
   });
   sh2481.steps.confirmed = -min(95);
+  sh2481.steps.recorded = -min(95);
   sh2481.steps.picked = -min(70);
   sh2481.steps.loaded = -min(52);
   sh2481.steps.transit = -min(48);
