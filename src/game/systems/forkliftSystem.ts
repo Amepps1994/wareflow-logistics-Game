@@ -69,9 +69,11 @@ function execute(ctx: SimContext, f: Forklift, all: Forklift[]): void {
   const now = f.steps[f.stepIndex];
   if (f.waitingFor && !(now?.op === 'acquire' && now.zone === f.waitingFor)) leaveQueue(ctx.s, f);
   if (now?.op !== 'drive' && now?.op !== 'advance') f.blockedBy = null;
-  // nobody aboard: it only finishes charging
+  // nobody aboard: it only finishes charging, and a charge that ends with nobody aboard still clears its finished
+  // steps (left listed, the next operator would wait beside it for good, and it would keep the charger)
   if (!crewed(ctx.s, f) && f.steps[f.stepIndex]?.op !== 'charge') {
     f.speed = 0;
+    if (f.steps.length && f.stepIndex >= f.steps.length) clearSteps(ctx, f);
     return;
   }
   let guard = 0;
@@ -83,13 +85,16 @@ function execute(ctx: SimContext, f: Forklift, all: Forklift[]): void {
     f.stepProgress = 0;
     if (r === 'doneYield') return;
   }
-  if (f.steps.length && f.stepIndex >= f.steps.length) {
-    f.steps = [];
-    f.stepIndex = 0;
-    f.stepProgress = 0;
-    f.speed = 0;
-    if (!f.taskId && !f.chargerId) f.idleSince = ctx.s.time;
-  }
+  if (f.steps.length && f.stepIndex >= f.steps.length) clearSteps(ctx, f);
+}
+
+/** Every step done: the forklift stands where it ended up. */
+function clearSteps(ctx: SimContext, f: Forklift): void {
+  f.steps = [];
+  f.stepIndex = 0;
+  f.stepProgress = 0;
+  f.speed = 0;
+  if (!f.taskId && !f.chargerId) f.idleSince = ctx.s.time;
 }
 
 type StepResult = 'wait' | 'done' | 'doneYield';
