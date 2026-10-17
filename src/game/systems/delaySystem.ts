@@ -47,7 +47,7 @@ export function delayCause(ctx: SimContext, t: Truck): DelayCause | null {
       return fittingDockFree(s, head) ? 'assign' : 'dock';
     }
     case 'waitingAtGate':
-      if (!t.checkedIn) return s.time - t.statusSince > TRUCK.checkInTime * mods.checkIn ? 'gate' : null;
+      if (!t.checkedIn) return s.time - t.statusSince > TRUCK.checkInTime * mods.checkIn * (s.shipments[t.shipmentId]?.advised ? mods.advisedCheckIn : 1) ? 'gate' : null;
       return dockWait(s, t);
     case 'queued':
       // booked on a busy door: a dock shortage

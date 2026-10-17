@@ -18,6 +18,15 @@ export interface Modifiers {
   detention: number;
   /** Operations software: smarter yard autopilot and dispatch. */
   smart: boolean;
+  /**
+   * Orders are planned before picking: stock allocated nearest the order's door and picks dispatched by deadline (the
+   * operations software, or logistics coordinators in the office).
+   */
+  planned: boolean;
+  /** Logistics coordinators are in the office: they book deliveries in from their shipping notices (Shipment.advised). */
+  advised: boolean;
+  /** Check-in time multiplier for a delivery booked in from its notice (logistics coordinators). */
+  advisedCheckIn: number;
   /** Storage utilisation 0..1 and the slowdown it causes. */
   utilization: number;
   congestion: number;
@@ -60,6 +69,9 @@ export function computeModifiers(s: GameState, L: SiteLayout): Modifiers {
     batteryDrain: (u.forkliftBattery ?? 0) > 0 ? 0.65 : 1,
     detention: 1,
     smart: (u.opsSoftware ?? 0) > 0,
+    planned: (u.opsSoftware ?? 0) > 0 || office.advised,
+    advised: office.advised,
+    advisedCheckIn: office.checkIn,
     utilization: clamp(utilization, 0, 1),
     congestion,
     // The basic autopilot must act before a checked-in truck gives up on the gate and drives to staging

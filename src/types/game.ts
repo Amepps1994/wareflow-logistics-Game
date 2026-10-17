@@ -504,12 +504,29 @@ export interface ShipmentLine {
   pallets: number;
 }
 
+/**
+ * When a shipment passed each step of the inbound or outbound flow (ui-model/logisticsSteps.ts lays them out):
+ *
+ * - inbound: the purchase order (`confirmed`), its order, invoice and receipt recorded (`recorded`), the supplier's
+ *   notice that it has shipped (`transit`; `picked` and `loaded` are the supplier's own; logistics coordinators book
+ *   it in from that notice, Shipment.advised), its arrival at the gate (`arrived`) and receiving: off the truck,
+ *   checked and on its way to storage (`delivered`);
+ * - outbound: the customer's order (`confirmed`), order processing: checked and its stock allocated (`processed`),
+ *   replenishment: every pallet of it found in stock (`replenished`), picking (`picked`), packing, staging and loading
+ *   (`loaded`), and shipping with its documents (`transit`), then delivery at the customer (`delivered`).
+ *
+ * The four newer steps are missing on shipments from before them.
+ */
 export interface ShipmentSteps {
   confirmed: number | null;
   picked: number | null;
   loaded: number | null;
   transit: number | null;
   delivered: number | null;
+  recorded?: number | null;
+  arrived?: number | null;
+  processed?: number | null;
+  replenished?: number | null;
 }
 
 export interface Shipment {
@@ -555,6 +572,13 @@ export interface Shipment {
   delays: Partial<Record<DelayCause, number>>;
   /** Client contract this shipment belongs to (null for one-off loads). */
   contractId: string | null;
+  /** Outbound: it left with its shipping documents and tracking for the customer (logistics coordinators), who pays more for it. */
+  tracking?: boolean;
+  /**
+   * Inbound: logistics coordinators booked it in from the supplier's shipping notice, so it checks in quicker and the
+   * yard autopilot sends it to a door the moment it is in.
+   */
+  advised?: boolean;
   /**
    * Outbound: a client who has gone collecting its leftover stock. It pays a handling fee, has no deadline to
    * miss, and stays out of the on-time record, the client's service level, XP and the shipment counts.
@@ -947,6 +971,10 @@ export interface OfficeLedger {
   disputedToday: number;
   costSavedToday: number;
   recordsFixedToday: number;
+  /** What customers paid today for the tracking the logistics coordinators sent with their orders (dollars); missing in a save from before them. */
+  trackingToday?: number;
+  /** Deliveries booked in today from their suppliers' shipping notices (logistics coordinators); missing in a save from before them. */
+  advisedToday?: number;
   /** Sim time of the next records check by IT. */
   nextReconcileAt: number;
 }
@@ -1094,10 +1122,11 @@ export type SoundId =
 export type FloorRole = 'operator' | 'checker' | 'clerk' | 'sorter';
 
 /**
- * The site office (config/office.ts): the operations manager, accountants, IT technicians and account managers.
- * They work the day shift at a desk in the office building and each does something for the whole business.
+ * The site office (config/office.ts): the operations manager, logistics coordinators, accountants, IT technicians and
+ * account managers. They work the day shift at a desk in the office building and each does something for the whole
+ * business.
  */
-export type OfficeRole = 'manager' | 'accountant' | 'it' | 'sales';
+export type OfficeRole = 'manager' | 'logistics' | 'accountant' | 'it' | 'sales';
 
 export type StaffRole = FloorRole | OfficeRole;
 
@@ -1138,7 +1167,7 @@ export type StaffPost =
   | { kind: 'dock'; id: string }
   | { kind: 'gate'; slot: number }
   | { kind: 'break'; slot: number }
-  /** A desk in the site office (office roles). */
+  /** A desk in the site office (office roles): its number in the office block (layout/officeDesks.ts). */
   | { kind: 'office'; slot: number }
   /** A stand at the sort benches, by lane `slot` of the sorting area (sorters). */
   | { kind: 'sort'; slot: number };

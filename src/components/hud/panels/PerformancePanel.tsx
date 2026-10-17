@@ -108,6 +108,12 @@ export function PerformancePanel() {
             <Row label="Penalties, claims & detention disputed" value={<span className={office.disputedToday ? s.pos : undefined}>{fmtMoney(office.disputedToday, { sign: true })}</span>} />
             <Row label="Running costs negotiated down" value={<span className={office.costSavedToday ? s.pos : undefined}>{fmtMoney(office.costSavedToday, { sign: true })}</span>} />
             <Row label="Stock records fixed from the system" value={<b>{office.recordsFixedToday}</b>} />
+            {office.rows.some((r) => r.role === 'logistics' && r.count > 0) ? (
+              <>
+                <Row label="Deliveries booked in from shipping notices" value={<b>{office.advisedToday}</b>} />
+                <Row label="Paid for tracking on orders" value={<span className={office.trackingToday ? s.pos : undefined}>{fmtMoney(office.trackingToday, { sign: true })}</span>} />
+              </>
+            ) : null}
           </div>
           <div className={s.kvs} style={{ marginTop: 8 }} aria-label="What the office does">
             {office.rows

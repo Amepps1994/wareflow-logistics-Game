@@ -9,7 +9,7 @@
  */
 import type { GameState, OfficeLedger, OfficeRole, StaffMember } from '../../types/game';
 import { OFFICE, OFFICE_ROLES, isOfficeRole } from '../config/office';
-import { SKILL, TRAIT_BY_ID, skillLevel } from '../config/staff';
+import { TRAIT_BY_ID, skillLevel } from '../config/staff';
 
 export interface OfficeEffects {
   /** Share of each penalty, claim and detention invoice the accountants dispute (0..disputeCap). */
@@ -28,6 +28,18 @@ export interface OfficeEffects {
   autopilot: number;
   /** Multiplier on how fast the floor staff gain experience. */
   learn: number;
+  /**
+   * Logistics coordinators: deliveries come with a shipping notice booked in ahead (they go from the gate straight to
+   * a free door), and orders are planned before picking (stock allocated nearest their door, picks dispatched by
+   * deadline), as the operations software does it.
+   */
+  advised: boolean;
+  /** Multiplier on a pre-advised delivery's check-in time at the gate (1 without logistics coordinators). */
+  checkIn: number;
+  /** Multiplier on the wait between re-slot moves that replenish the pick face (1 without logistics coordinators). */
+  replenish: number;
+  /** Share more each order earns for the tracking sent with it (0 without logistics coordinators). */
+  tracking: number;
   /** People in each office role on the roster. */
   staffed: Record<OfficeRole, number>;
   /** Strength per role (people, weighted by skill and trait). */
@@ -35,7 +47,7 @@ export interface OfficeEffects {
 }
 
 export function emptyOfficeLedger(): OfficeLedger {
-  return { disputedToday: 0, costSavedToday: 0, recordsFixedToday: 0, nextReconcileAt: 0 };
+  return { disputedToday: 0, costSavedToday: 0, recordsFixedToday: 0, nextReconcileAt: 0, trackingToday: 0, advisedToday: 0 };
 }
 
 /** Office staff on the roster (not let go), in one role or any. */
@@ -48,9 +60,9 @@ export function officeStaff(s: GameState, role?: OfficeRole): StaffMember[] {
   return out;
 }
 
-/** How far one person's office work goes: a rookie 1, a skilled person 1.07, an expert 1.14, an organiser a fifth more. */
+/** How far one person's office work goes: a rookie 1, a skilled person 1.3, an expert 1.6 (OFFICE.skill), an organiser a fifth more. */
 export function officeWeight(m: StaffMember): number {
-  return SKILL.pace[skillLevel(m.xp) - 1]! * (TRAIT_BY_ID[m.trait]?.office ?? 1);
+  return OFFICE.skill[skillLevel(m.xp) - 1]! * (TRAIT_BY_ID[m.trait]?.office ?? 1);
 }
 
 /** The strength of one office role on the roster: its people, weighted. */
@@ -69,8 +81,12 @@ const NONE: OfficeEffects = {
   grace: 0,
   autopilot: 1,
   learn: 1,
-  staffed: { manager: 0, accountant: 0, it: 0, sales: 0 },
-  strength: { manager: 0, accountant: 0, it: 0, sales: 0 },
+  advised: false,
+  checkIn: 1,
+  replenish: 1,
+  tracking: 0,
+  staffed: { manager: 0, logistics: 0, accountant: 0, it: 0, sales: 0 },
+  strength: { manager: 0, logistics: 0, accountant: 0, it: 0, sales: 0 },
 };
 
 const cache = new WeakMap<GameState, { tick: number; fx: OfficeEffects }>();
@@ -103,6 +119,7 @@ function compute(s: GameState): OfficeEffects {
   const it = strength.it;
   const sales = strength.sales;
   const manager = strength.manager;
+  const logistics = strength.logistics;
   return {
     dispute: Math.min(OFFICE.disputeCap, OFFICE.disputeShare * a),
     costCut: Math.min(OFFICE.costCap, OFFICE.costShare * a),
@@ -112,6 +129,10 @@ function compute(s: GameState): OfficeEffects {
     grace: Math.round(OFFICE.gracePer * sales),
     autopilot: manager > 0 ? OFFICE.autopilotFactor : 1,
     learn: 1 + OFFICE.learnBonus * manager,
+    advised: logistics > 0,
+    checkIn: Math.max(OFFICE.checkInFloor, 1 - OFFICE.checkInCut * logistics),
+    replenish: 1 / (1 + logistics),
+    tracking: Math.min(OFFICE.trackingCap, OFFICE.trackingShare * logistics),
     staffed,
     strength,
   };

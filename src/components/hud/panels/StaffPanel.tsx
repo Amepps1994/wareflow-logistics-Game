@@ -4,6 +4,7 @@ import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { staffView, type StaffRow, type TrainRow, type TrainingCrew } from '../../../game/ui-model/staff';
 import type { OfficeView } from '../../../game/ui-model/office';
+import { OFFICE } from '../../../game/config/office';
 import { ROLE_LABEL, ROLE_SHORT, SKILL, STAFF, VEST_COLOR } from '../../../game/config/staff';
 import type { ShiftId } from '../../../types/game';
 import { fmtMoney } from '../../../utils/format';
@@ -127,7 +128,7 @@ export function StaffPanel() {
         </p>
       </Section>
 
-      <OfficeSection v={v.office} />
+      <OfficeSection v={v.office} team={v.officeTeam} cash={v.cash} />
 
       <TrainingSection key={v.shift} crews={v.training} current={v.shift} cash={v.cash} centre={v.trainingCentre} />
     </div>
@@ -138,7 +139,7 @@ export function StaffPanel() {
  * The site office: who fills its desks and what each role does for the business right now. Nobody until the
  * office is rented (Upgrades → Site); the desks cap the roles together, each role has its own ceiling.
  */
-function OfficeSection({ v }: { v: OfficeView }) {
+function OfficeSection({ v, team, cash }: { v: OfficeView; team: TrainRow[]; cash: number }) {
   const openUpgrades = () => useUiStore.getState().openTab('upgrades');
   return (
     <Section title="Site office" aside={v.level ? `${v.used} of ${v.desks} desks` : 'not rented'}>
@@ -150,7 +151,7 @@ function OfficeSection({ v }: { v: OfficeView }) {
             <button type="button" className={ps.link} onClick={openUpgrades}>
               Upgrades → Site
             </button>
-            : its desks take an operations manager, accountants, IT technicians and account managers, each with an effect on the whole business.
+            : its desks take an operations manager, logistics coordinators, accountants, IT technicians and account managers, each with an effect on the whole business.
           </p>
         </div>
       ) : (
@@ -163,13 +164,23 @@ function OfficeSection({ v }: { v: OfficeView }) {
                   <Stepper label={`${r.plural} in the office`} value={r.count} max={r.max} locked={null} onSet={(n) => runCommand('setOfficeCount', r.role, n)} />
                 </div>
                 <span className={st.officeText}>{r.text}</span>
+                {team.some((m) => m.role === r.role) ? (
+                  <div className={cx(ps.list, st.trainList)}>
+                    {team
+                      .filter((m) => m.role === r.role)
+                      .map((m) => (
+                        <TrainRowView key={m.id} r={m} cash={cash} />
+                      ))}
+                  </div>
+                ) : null}
               </div>
             ))}
           </div>
           <p className={ps.hint}>
-            Office staff work the day shift from the office block by the car park and are paid by the hour on site ($
-            {STAFF.wagePerHour.manager} to ${STAFF.wagePerHour.accountant} for a rookie); their effect holds all day while they are on the roster, and grows with
-            their skill level.{v.used >= v.desks && v.next ? ` Every desk is taken: ${v.next.name} (${fmtMoney(v.next.cost)}, Upgrades) adds more.` : ''}
+            Office staff work the day shift at their desks in the office block by the car park and are paid by the hour on site ($
+            {STAFF.wagePerHour.accountant} to ${STAFF.wagePerHour.manager} for a rookie); their effect holds all day while they are on the roster. Training one up a
+            level makes their work go further: a skilled office worker counts for {OFFICE.skill[1]}, an expert for {OFFICE.skill[2]}.
+            {v.used >= v.desks && v.next ? ` Every desk is taken: ${v.next.name} (${fmtMoney(v.next.cost)}, Upgrades) adds more.` : ''}
           </p>
         </>
       )}

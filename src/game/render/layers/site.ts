@@ -17,12 +17,12 @@ import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, litMaterial } from '../nightLights';
 import { wallSign } from '../textures';
 import { WALK } from '../../layout/walkways';
-import { OFFICE_LEVELS } from '../../config/office';
+import { OFFICE_BLOCK, OFFICE_DESKS } from '../../layout/officeDesks';
+import { OFFICE_LEVELS, officeDesks } from '../../config/office';
 import { CAR, bayAt, carParkBays, roadSpot } from '../../layout/carPark';
 import { personHash } from '../../../data/people';
 
-/** The office block's footprint (x east, z south). */
-export const OFFICE_BLOCK = { x0: 33, x1: 45, z0: 4, z1: 22, height: 7.2 };
+export { OFFICE_BLOCK };
 
 /** Car colours, picked per person like their name. */
 const CAR_COLORS = ['#e14b3f', '#f4f6fb', '#2554e8', '#3a414f', '#11a58c', '#f4f6fb', '#c9d2e8', '#f0a020', '#6b7a99', '#9fb6ee'];
@@ -55,10 +55,25 @@ function carTrimGeometry(): THREE.BufferGeometry {
 
 const MAX_CARS = 48;
 
+type Side = 'N' | 'S' | 'E' | 'W';
+const OFFICE_NORMALS: Record<Side, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+
+interface OfficeSide {
+  side: Side;
+  solid: THREE.Group;
+  details: THREE.Group;
+  cut: number;
+}
+
 export class SiteLayer {
   readonly group = new THREE.Group();
   private buildings = new THREE.Group();
   private key = '';
+  private officeSides: OfficeSide[] = [];
+  /** The office block's first floor and roof, which lift away with the cutaway. */
+  private officeUpper = new THREE.Group();
+  private upperMat = litMaterial({ vertexColors: true, transparent: false });
+  private upperCut = 0;
   private bodies: THREE.InstancedMesh;
   private trims: THREE.InstancedMesh;
   private m = new THREE.Matrix4();
@@ -119,12 +134,14 @@ export class SiteLayer {
     for (const o of meshesIn(this.buildings)) {
       o.geometry.dispose();
       for (const m of materialsOf(o)) {
-        if (m.userData.shared) continue;
+        if (m.userData.shared || m === this.upperMat) continue;
         (m as THREE.MeshBasicMaterial).map?.dispose();
         m.dispose();
       }
     }
     this.buildings.clear();
+    this.officeSides = [];
+    this.officeUpper = new THREE.Group();
   }
 
   private build(level: number, carParkLevel: number): void {
@@ -146,20 +163,25 @@ export class SiteLayer {
   }
 
   private buildOffice(level: number): void {
-    const { x0, x1, z0, z1, height: H } = OFFICE_BLOCK;
+    const { x0, x1, z0, z1, height: H, floorY, upperY } = OFFICE_BLOCK;
     const rented = level > 0;
-    const b = new GeoBuilder();
-    const lit = new GeoBuilder();
     const contact = new ContactShadows();
     const cx = (x0 + x1) / 2;
     const cz = (z0 + z1) / 2;
+    const T = 0.25;
     // an empty block is clad in grey with grey trim, like the end of a warehouse the company has not grown into
     const wall = rented ? P.office : P.wallGreyLight;
     const trim = rented ? P.officeTrim : P.roofTrimGrey;
-    b.block(x1 - x0 + 1, 0.2, z1 - z0 + 1, cx, 0, cz, P.curb);
-    b.block(x1 - x0, H, z1 - z0, cx, 0.2, cz, wall, { ao: 0.84 });
-    b.block(x1 - x0 + 0.3, 0.4, z1 - z0 + 0.3, cx, H + 0.2, cz, trim);
+    const d = WALK.officeDoor;
+    const base = new GeoBuilder();
+    base.block(x1 - x0 + 1, floorY, z1 - z0 + 1, cx, 0, cz, P.curb);
+    // the ground floor inside: carpet once rented, bare concrete before
+    base.flat(x1 - x0 - 2 * T, z1 - z0 - 2 * T, cx, floorY + 0.012, cz, rented ? '#c9d2e3' : '#dfe3ea');
+    // the step outside the door
+    base.block(1.8, 0.2, 1.4, d.x, 0, z1 + 0.7, '#d9e0ee');
     contact.around(x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5, 2.0, 0.28, 0.045);
+    this.buildings.add(mesh(base.build(), undefined, 'receive'));
+    this.buildings.add(contact.build());
     // windows: the floors the company rents are lit after dark (a corner of the ground floor, the whole floor, both floors)
     const rw = rng(5);
     const litShare = (floor: number, x: number, z: number) => {
@@ -169,34 +191,153 @@ export class SiteLayer {
       // the first level is a corner by the door: the windows nearest it
       return Math.hypot(x - WALK.officeDoor.x, z - WALK.officeDoor.z) < 6 ? 0.8 : 0;
     };
+    // the four walls, each its own part so the ones facing the camera can drop to a sill for the cutaway (like the warehouse)
+    const walls: Record<Side, { g: GeoBuilder; d: GeoBuilder; lit: GeoBuilder }> = {
+      N: { g: new GeoBuilder(), d: new GeoBuilder(), lit: new GeoBuilder() },
+      S: { g: new GeoBuilder(), d: new GeoBuilder(), lit: new GeoBuilder() },
+      E: { g: new GeoBuilder(), d: new GeoBuilder(), lit: new GeoBuilder() },
+      W: { g: new GeoBuilder(), d: new GeoBuilder(), lit: new GeoBuilder() },
+    };
+    // the long walls run over the corners; the short ones fit between them
+    walls.S.g.block(x1 - x0, H, T, cx, floorY, z1 - T / 2, wall, { ao: 0.84 });
+    walls.N.g.block(x1 - x0, H, T, cx, floorY, z0 + T / 2, wall, { ao: 0.84 });
+    walls.W.g.block(T, H, z1 - z0 - 2 * T, x0 + T / 2, floorY, cz, wall, { ao: 0.84 });
+    walls.E.g.block(T, H, z1 - z0 - 2 * T, x1 - T / 2, floorY, cz, wall, { ao: 0.84 });
     [1.3, 4.6].forEach((y, floor) => {
-      for (let z = z0 + 1.5; z < z1 - 0.5; z += 2.4) (rw() < litShare(floor, x0, z + 0.6) ? lit : b).box(0.08, 1.7, 1.8, x0 - 0.02, y + 0.85, z + 0.6, P.window);
+      for (let z = z0 + 1.5; z < z1 - 0.5; z += 2.4) (rw() < litShare(floor, x0, z + 0.6) ? walls.W.lit : walls.W.d).box(0.08, 1.7, 1.8, x0 - 0.02, y + 0.85, z + 0.6, P.window);
       for (let x = x0 + 1.4; x < x1 - 0.6; x += 2.4) {
         // no window where the door is
-        if (floor === 0 && Math.abs(x + 0.5 - WALK.officeDoor.x) < 1.6) continue;
-        (rw() < litShare(floor, x + 0.5, z1) ? lit : b).box(1.8, 1.7, 0.08, x + 0.5, y + 0.85, z1 + 0.02, P.window);
+        if (floor === 0 && Math.abs(x + 0.5 - d.x) < 1.6) continue;
+        (rw() < litShare(floor, x + 0.5, z1) ? walls.S.lit : walls.S.d).box(1.8, 1.7, 0.08, x + 0.5, y + 0.85, z1 + 0.02, P.window);
       }
+      // the east side has windows too
+      for (let z = z0 + 1.5; z < z1 - 0.5; z += 2.4) (rw() < litShare(floor, x1, z + 0.6) ? walls.E.lit : walls.E.d).box(0.08, 1.7, 1.8, x1 + 0.02, y + 0.85, z + 0.6, P.window);
     });
     // a band between the floors, in the company's blue once rented
-    b.box(0.6, 0.12, 4, x0 - 0.3, 3.2, cz, rented ? P.wallBlue : P.wallGrey);
-    b.block(1.6, 1.1, 1.2, x0 + 3, H + 0.6, z0 + 4, P.hvac);
-    b.block(1.6, 1.1, 1.2, x0 + 6, H + 0.6, z0 + 4, P.hvac);
-    // the door on the south face, by the car park: frame, glazing, canopy and a step
-    const d = WALK.officeDoor;
+    walls.W.d.box(0.6, 0.12, 4, x0 - 0.3, 3.2, cz, rented ? P.wallBlue : P.wallGrey);
+    // the door on the south face, by the car park: frame, glazing and a canopy
     const dz = z1 + 0.02;
-    b.block(1.3, 2.3, 0.08, d.x, 0.2, dz, '#2d3a5c');
-    b.box(0.5, 1.6, 0.05, d.x - 0.3, 1.4, dz + 0.04, '#9ec1ff');
-    b.box(0.5, 1.6, 0.05, d.x + 0.3, 1.4, dz + 0.04, '#9ec1ff');
-    b.block(1.9, 0.1, 1.2, d.x, 2.55, z1 + 0.6, rented ? P.wallBlueDark : P.wallGreyDark);
-    b.block(1.8, 0.2, 1.4, d.x, 0, z1 + 0.7, '#d9e0ee');
-    this.buildings.add(mesh(b.build()));
-    if (!lit.empty) this.buildings.add(mesh(lit.build(), glowingMaterial()));
-    this.buildings.add(contact.build());
-    // the company's sign over the door once it rents the block
+    walls.S.d.block(1.3, 2.3, 0.08, d.x, 0.2, dz, '#2d3a5c');
+    walls.S.d.box(0.5, 1.6, 0.05, d.x - 0.3, 1.4, dz + 0.04, '#9ec1ff');
+    walls.S.d.box(0.5, 1.6, 0.05, d.x + 0.3, 1.4, dz + 0.04, '#9ec1ff');
+    walls.S.d.block(1.9, 0.1, 1.2, d.x, 2.55, z1 + 0.6, rented ? P.wallBlueDark : P.wallGreyDark);
+    for (const s of ['N', 'S', 'E', 'W'] as Side[]) {
+      const part: OfficeSide = { side: s, solid: new THREE.Group(), details: new THREE.Group(), cut: 0 };
+      this.officeSides.push(part);
+      this.buildings.add(part.solid, part.details);
+      part.solid.add(mesh(walls[s].g.build()));
+      if (!walls[s].d.empty) part.details.add(mesh(walls[s].d.build()));
+      if (!walls[s].lit.empty) part.details.add(mesh(walls[s].lit.build(), glowingMaterial()));
+    }
+    // the first floor and the roof: they lift away with the cutaway
+    const up = new GeoBuilder();
+    up.box(x1 - x0 - 2 * T, 0.2, z1 - z0 - 2 * T, cx, upperY, cz, '#e4e8f0');
+    up.block(x1 - x0 + 0.3, 0.4, z1 - z0 + 0.3, cx, H + floorY - 0.2, cz, trim);
+    up.block(1.6, 1.1, 1.2, x0 + 3, H + floorY + 0.2, z0 + 4, P.hvac);
+    up.block(1.6, 1.1, 1.2, x0 + 6, H + floorY + 0.2, z0 + 4, P.hvac);
+    const upper = new THREE.Mesh(up.build(), this.upperMat);
+    upper.castShadow = true;
+    upper.receiveShadow = true;
+    this.officeUpper.add(upper);
+    this.buildings.add(this.officeUpper);
     if (rented) {
+      this.furnish(level);
+      // the company's sign over the door
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', 'Site office'), transparent: true }));
       sign.position.set(d.x, 3.35, z1 + 0.08); // clear of the windows beside the door, which stand out from the wall
-      this.buildings.add(sign);
+      this.officeSides.find((o) => o.side === 'S')!.details.add(sign);
     }
+  }
+
+  /**
+   * The ground floor the company rents, fitted out: a desk with a screen and a chair for each desk the office level
+   * has (layout/officeDesks.ts; the office staff sit at them), a reception counter by the door, a meeting table, a
+   * printer, plants and a whiteboard. Screens and the ceiling lights glow after dark like lit windows.
+   */
+  private furnish(level: number): void {
+    const { x0, x1, z0, z1, floorY, upperY } = OFFICE_BLOCK;
+    const g = new GeoBuilder();
+    const glow = new GeoBuilder();
+    const y = floorY;
+    OFFICE_DESKS.slice(0, officeDesks(level)).forEach((desk, i) => {
+      // the desk in front of the chair (people face west), a screen on it facing them, a keyboard, papers
+      const dx = desk.x - 0.62;
+      g.block(0.8, 0.04, 1.5, dx, y + 0.72, desk.z, '#e8d3b0');
+      for (const sz of [-0.68, 0.68]) g.block(0.7, 0.72, 0.04, dx, y, desk.z + sz, '#9aa5b7');
+      g.block(0.06, 0.3, 0.06, dx - 0.22, y + 0.76, desk.z, '#2b2f3a');
+      g.box(0.04, 0.42, 0.66, dx - 0.22, y + 1.24, desk.z, '#1d222c');
+      glow.box(0.02, 0.36, 0.6, dx - 0.19, y + 1.24, desk.z, i % 2 ? '#9ec1ff' : '#b9d2fb');
+      g.box(0.18, 0.02, 0.46, dx + 0.12, y + 0.77, desk.z, '#3a414f');
+      g.box(0.22, 0.01, 0.3, dx + 0.1, y + 0.765, desk.z + 0.5, '#f4f6fa');
+      // the chair: seat, back and a five-star base
+      g.block(0.48, 0.08, 0.48, desk.x, y + 0.42, desk.z, '#2d3a5c');
+      g.box(0.08, 0.5, 0.46, desk.x + 0.26, y + 0.75, desk.z, '#2d3a5c');
+      g.cyl(0.03, 0.03, 0.4, 6, desk.x, y + 0.22, desk.z, '#7d879a');
+      g.cyl(0.26, 0.26, 0.04, 10, desk.x, y + 0.04, desk.z, '#3a414f');
+      // a low screen between facing desks
+      g.block(0.04, 1.2, 1.6, dx - 0.42, y, desk.z, '#b9c6dd');
+    });
+    // reception counter by the door
+    const door = WALK.officeDoor;
+    g.block(2.2, 1.05, 0.6, door.x + 1.8, y, z1 - 2.6, '#2d3a5c', { ao: 0.9 });
+    g.box(2.26, 0.05, 0.66, door.x + 1.8, y + 1.075, z1 - 2.6, '#f4f6fa');
+    // a meeting table with chairs, and a whiteboard on the north wall, once the whole floor is rented
+    if (level >= 2) {
+      const mx = 41.6;
+      const mz = 7.4;
+      g.block(1.2, 0.05, 2.4, mx, y + 0.72, mz, '#f4f6fa');
+      g.block(0.12, 0.72, 0.12, mx, y, mz, '#7d879a');
+      for (const sx of [-1, 1]) for (const sz of [-0.8, 0.0, 0.8]) g.block(0.42, 0.45, 0.42, mx + sx * 0.95, y, mz + sz, '#3864f0');
+      g.box(2.4, 1.2, 0.04, mx, y + 1.6, z0 + 0.3, '#f4f6fa');
+      g.box(2.5, 0.06, 0.06, mx, y + 0.98, z0 + 0.34, '#9aa5b7');
+    }
+    // a printer, a water cooler and plants
+    g.block(0.6, 0.9, 0.5, x1 - 0.7, y, z1 - 4.4, '#e9edf5', { ao: 0.9 });
+    g.box(0.5, 0.06, 0.42, x1 - 0.7, y + 0.93, z1 - 4.4, '#3a414f');
+    g.cyl(0.18, 0.2, 1.0, 10, x1 - 0.6, y + 0.5, z0 + 1.6, '#e9edf5');
+    g.cyl(0.14, 0.14, 0.4, 10, x1 - 0.6, y + 1.2, z0 + 1.6, '#b9d2fb');
+    for (const [px, pz] of [
+      [x0 + 0.7, z1 - 0.8],
+      [x1 - 0.7, z1 - 0.8],
+      [x0 + 0.7, z0 + 0.8],
+    ] as const) {
+      g.cyl(0.22, 0.17, 0.42, 10, px, y + 0.21, pz, '#c8473d');
+      g.sphere(0.36, px, y + 0.72, pz, '#37a24b', 8, 6);
+    }
+    // ceiling lights: strips under the first floor
+    for (const lz of [9, 13.5, 18]) glow.box(6, 0.04, 0.3, (x0 + x1) / 2, upperY - 0.13, lz, '#f4f6fa');
+    this.buildings.add(mesh(g.build()));
+    this.buildings.add(mesh(glow.build(), glowingMaterial(), 'none'));
+  }
+
+  /**
+   * Per frame: the office block's walls facing the camera drop to a sill and its first floor and roof lift away, as
+   * the warehouse's do, so the desks and the people at them show. `cut` 0..1 is how far.
+   */
+  update(dt: number, camDir: { x: number; z: number }, cut: number): void {
+    const k = 1 - Math.exp(-dt * 7);
+    const { height: H, floorY } = OFFICE_BLOCK;
+    for (const w of this.officeSides) {
+      const [nx, nz] = OFFICE_NORMALS[w.side];
+      const facing = nx * camDir.x + nz * camDir.z > 0.18;
+      const target = facing ? cut : 0;
+      w.cut += (target - w.cut) * k;
+      if (Math.abs(target - w.cut) < 0.002) w.cut = target;
+      // scaled about the ground: the sill is a metre above the floor
+      w.solid.scale.y = 1 - (1 - (floorY + 1.0) / (H + floorY)) * w.cut;
+      w.details.visible = w.cut < 0.35;
+    }
+    this.upperCut += (cut - this.upperCut) * k;
+    if (Math.abs(cut - this.upperCut) < 0.002) this.upperCut = cut;
+    const rc = this.upperCut;
+    this.officeUpper.visible = rc < 0.985;
+    this.officeUpper.position.y = rc * 6;
+    const transparent = rc > 0.01;
+    if (this.upperMat.transparent !== transparent) {
+      this.upperMat.transparent = transparent;
+      this.upperMat.needsUpdate = true;
+    }
+    this.upperMat.opacity = 1 - rc;
+    this.upperMat.depthWrite = rc < 0.5;
   }
 }

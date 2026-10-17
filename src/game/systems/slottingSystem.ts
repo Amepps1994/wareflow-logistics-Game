@@ -31,6 +31,7 @@ import type { SimContext } from '../simulation/context';
 import { findStorageSlot, slotAccepts, slotFree } from '../simulation/helpers';
 import { createTask } from '../entities/factories';
 import { cancelTask, forkliftAvailable } from './taskSystem';
+import { officeEffects } from './officeEffects';
 
 /** Forklift jobs counted in the travel-per-move metric. */
 const MEASURED: ReadonlySet<TaskType> = new Set<TaskType>(['unload', 'putaway', 'pick', 'move']);
@@ -327,7 +328,8 @@ function reslot(ctx: SimContext): void {
     return;
   }
   if (sl.strategy !== 'demand') return;
-  if (s.time - sl.lastMoveAt < SLOTTING.reslotCooldown) return;
+  // logistics coordinators keep the pick face replenished: fast movers brought forward sooner
+  if (s.time - sl.lastMoveAt < SLOTTING.reslotCooldown * officeEffects(s).replenish) return;
   if (!floorQuiet(s)) return;
   const c = findReslot(ctx);
   if (!c) return;

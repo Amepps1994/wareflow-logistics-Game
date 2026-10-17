@@ -117,7 +117,7 @@ test('accountants dispute a share of every penalty and cut the running costs, mo
   acc.xp = SKILL.xpFor[2]!;
   acc.trait = 'organiser';
   h.run(1);
-  assert.ok(Math.abs(officeStrength(s, 'accountant') - 1.14 * 1.2) < 1e-9);
+  assert.ok(Math.abs(officeStrength(s, 'accountant') - OFFICE.skill[2]! * 1.2) < 1e-9, 'an expert organiser counts for 1.6 × 1.2');
   assert.ok(officeEffects(s).dispute > OFFICE.disputeShare);
   assert.ok(h.cmd.setOfficeCount('accountant', 2).ok);
   for (const m of inRole(s, 'accountant')) {
@@ -210,8 +210,8 @@ test('a 1.4.0 save (version 7) loads with an empty office and plays on', () => {
   assert.ok(res, 'a version 7 save is accepted');
   const s = res.state;
   assert.equal(s.schema, SAVE.version);
-  assert.deepEqual(s.staffing.office, { manager: 0, accountant: 0, it: 0, sales: 0 });
-  assert.deepEqual(s.office, { disputedToday: 0, costSavedToday: 0, recordsFixedToday: 0, nextReconcileAt: 0 });
+  assert.deepEqual(s.staffing.office, { manager: 0, logistics: 0, accountant: 0, it: 0, sales: 0 });
+  assert.deepEqual(s.office, { disputedToday: 0, costSavedToday: 0, recordsFixedToday: 0, nextReconcileAt: 0, trackingToday: 0, advisedToday: 0 });
   assert.equal(officeEffects(s).dispute, 0);
   assert.equal(s.staffing.roster.counts.night.checker, 3, 'the floor roster is as it was');
   const sim = new Simulation(s);

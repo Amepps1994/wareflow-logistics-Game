@@ -123,6 +123,9 @@ test('the tracker moves on from a finished shipment a few minutes after it is do
   u.select(null);
 });
 
+/** A step of a shipment's timeline by its key. */
+const stepOf = (v: { steps: { key: string; label: string; time: string; state: string }[] }, key: string) => v.steps.find((x) => x.key === key)!;
+
 test('the tracking card’s times hold still and agree with the truck panel', () => {
   const min = SIM_SECONDS_PER_GAME_MINUTE;
   const g = harness({ tutorial: true });
@@ -131,24 +134,29 @@ test('the tracking card’s times hold still and agree with the truck panel', ()
   const t = g.s.trucks['TRK-2481']!;
   assert.equal(t.status, 'waitingAtGate');
   assert.ok(t.checkedIn);
-  const atGate = trackingView(g.s, g.s.shipments['SHP-78466']!).steps[4]!;
-  assert.deepEqual([atGate.label, atGate.time], ['At the gate', `since ${clockString(t.gateInAt)}`], 'the time its panel says it arrived');
+  const atGate = stepOf(trackingView(g.s, g.s.shipments['SHP-78466']!), 'arrived');
+  assert.deepEqual([atGate.label, atGate.time, atGate.state], ['At the gate', clockString(t.gateInAt), 'done'], 'the time its panel says it arrived');
+  // its paperwork was recorded at the gate (nobody in the office booked it in ahead)
+  assert.equal(stepOf(trackingView(g.s, g.s.shipments['SHP-78466']!), 'recorded').time, clockString(t.gateInAt));
   // an outbound load at the site: loaded by its leave-by time and due at the customer, as its truck panel says
   const express = g.s.shipments['SHP-78450']!;
   const clock = shipmentClock(g.s, express);
-  let steps = trackingView(g.s, express).steps;
-  assert.equal(steps[2]!.time, `by ${clockString(leaveBy(express))}`);
+  let v0 = trackingView(g.s, express);
+  assert.equal(stepOf(v0, 'loaded').time, `by ${clockString(leaveBy(express))}`);
   assert.ok(clock.text.startsWith(clockString(leaveBy(express))));
-  assert.equal(steps[4]!.time, `due ${clockString(express.deadline)}`);
+  assert.equal(stepOf(v0, 'delivered').time, `due ${clockString(express.deadline)}`);
   assert.ok(clock.due.startsWith(clockString(express.deadline)));
+  // picked already: processing and replenishment are behind it, done
+  assert.deepEqual(['processed', 'replenished', 'picked'].map((k) => stepOf(v0, k).state), ['done', 'done', 'done']);
   g.run(5 * min);
-  assert.equal(trackingView(g.s, g.s.shipments['SHP-78466']!).steps[4]!.time, atGate.time, 'five minutes on, the same');
+  assert.equal(stepOf(trackingView(g.s, g.s.shipments['SHP-78466']!), 'arrived').time, atGate.time, 'five minutes on, the same');
   // turned away: no time to come, where the ETA was the time now
   assert.ok(g.cmd.departTruck('TRK-2481').ok);
   assert.equal(g.s.shipments['SHP-78466']!.status, 'cancelled');
-  assert.equal(trackingView(g.s, g.s.shipments['SHP-78466']!).steps[4]!.time, '');
+  assert.equal(stepOf(trackingView(g.s, g.s.shipments['SHP-78466']!), 'received').time, '');
   express.status = 'cancelled';
-  assert.deepEqual([2, 4].map((i) => trackingView(g.s, express).steps[i]!.time), ['', '']);
+  v0 = trackingView(g.s, express);
+  assert.deepEqual(['loaded', 'delivered'].map((k) => stepOf(v0, k).time), ['', '']);
   // on its way, late: the ETA less the due time is the lateness the card gives, in clock minutes
   const h = harness();
   quiet(h.s);
@@ -162,15 +170,14 @@ test('the tracking card’s times hold still and agree with the truck panel', ()
   sh.deadline = base + sh.transitTime + 2 * min + 1;
   let v = trackingView(h.s, sh);
   assert.equal(v.status, 'Delayed');
-  assert.equal(minuteOf(v.steps[4]!.time) - minuteOf(clockString(sh.deadline)), lateBy(v.detail), `${v.steps[4]!.time}, ${v.detail}`);
+  assert.equal(minuteOf(stepOf(v, 'delivered').time) - minuteOf(clockString(sh.deadline)), lateBy(v.detail), `${stepOf(v, 'delivered').time}, ${v.detail}`);
   sh.status = 'inTransit';
   sh.steps.transit = h.s.time;
   // due at hh:mm:10, there at hh:mm:50 eight clock minutes on (8 min 40 s): eight minutes late, not nine
   sh.deadline = base + 70 * min + 1;
   sh.deliverAt = base + 78 * min + 5;
   v = trackingView(h.s, sh);
-  steps = v.steps;
-  assert.equal(steps[4]!.time, `ETA ${clockString(sh.deliverAt)}`);
+  assert.equal(stepOf(v, 'delivered').time, `ETA ${clockString(sh.deliverAt)}`);
   assert.equal(lateBy(v.detail), 8, v.detail);
 });
 

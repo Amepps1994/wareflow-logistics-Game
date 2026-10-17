@@ -177,7 +177,7 @@ export const UPGRADES: UpgradeDef[] = [
     name: 'Site office',
     category: 'site',
     description:
-      'Rent and fit out the office block by the car park, a floor at a time, with desks for an operations manager, accountants, IT technicians and account managers. Each does something for the whole business (Staff tab → Office).',
+      'Rent and fit out the office block by the car park, a floor at a time, with desks for an operations manager, logistics coordinators, accountants, IT technicians and account managers, who work there in view. Each does something for the whole business, and more once trained (Staff tab → Office).',
     effect: (n) => `${OFFICE_LEVELS[n - 1]!.name}: ${OFFICE_LEVELS[n - 1]!.desks} desks, ${OFFICE_LEVELS[n - 1]!.blurb}`,
     maxLevel: OFFICE_LEVELS.length,
     baseCost: OFFICE_LEVELS[0]!.cost,

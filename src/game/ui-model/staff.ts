@@ -156,6 +156,8 @@ export interface StaffView {
   cash: number;
   /** The site office: desks, who fills them and what they do. */
   office: OfficeView;
+  /** The people at the office's desks with their skills, for training them where their work is described. */
+  officeTeam: TrainRow[];
   /** The staff car park: bays and how many are taken, and the people parked on the road because it was full. */
   carPark: { level: number; bays: number; used: number; onRoad: number; overflowToday: number };
   /** Staff welfare: the score, the pace it sets (as a percentage either way) and what made it. */
@@ -209,7 +211,7 @@ function trainRow(s: GameState, m: StaffMember): TrainRow {
   };
 }
 
-const ROLE_ORDER: Record<StaffRole, number> = { operator: 0, checker: 1, clerk: 2, sorter: 3, manager: 4, accountant: 5, it: 6, sales: 7 };
+const ROLE_ORDER: Record<StaffRole, number> = { operator: 0, checker: 1, clerk: 2, sorter: 3, manager: 4, logistics: 5, accountant: 6, it: 7, sales: 8 };
 
 /** Each shift's crew (everyone still on the roster) with their skills. */
 export function trainingCrews(s: GameState): TrainingCrew[] {
@@ -299,6 +301,10 @@ export function staffView(s: GameState): StaffView {
     trainingCentre: s.upgrades.trainingCentre ?? 0,
     cash: Math.round(s.economy.cash),
     office: officeView(s),
+    officeTeam: members(s)
+      .filter((m) => isOfficeRole(m.role) && !m.dismissed)
+      .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.name.localeCompare(b.name))
+      .map((m) => trainRow(s, m)),
     carPark: {
       level: s.upgrades.carPark ?? 0,
       bays: carParkCapacity(s.upgrades.carPark ?? 0),

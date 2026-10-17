@@ -3,19 +3,44 @@ import { useSim, rowsEqual, deepEqual } from '../../../hooks/useSim';
 import { useUiStore } from '../../../stores/uiStore';
 import { nextTracked, trackingView, shipmentList, type TimelineStep } from '../../../game/ui-model/views';
 import { Chip, IconButton, Section, cx } from '../../ui/primitives';
-import { IconClipboardCheck, IconPackageCheck, IconPackage, IconTruck, IconCircleCheck, IconChevronLeft, IconChevronRight, IconArrowDownToLine, type IconComponent } from '../../ui/icons';
+import {
+  IconArrowDownToLine,
+  IconBoxes,
+  IconChevronLeft,
+  IconChevronRight,
+  IconCircleCheck,
+  IconClipboardCheck,
+  IconClipboardList,
+  IconForklift,
+  IconMapPin,
+  IconNavigation,
+  IconPackage,
+  IconPackageCheck,
+  IconTruck,
+  type IconComponent,
+} from '../../ui/icons';
 import { selectAndFocus } from '../actions';
 import s from './TrackingSection.module.css';
 
+/** An icon for each step of the inbound and outbound flows (views.trackingView). */
 const STEP_ICON: Record<string, IconComponent> = {
-  confirmed: IconClipboardCheck,
-  picked: IconPackageCheck,
+  order: IconClipboardList,
+  recorded: IconClipboardCheck,
+  notice: IconNavigation,
+  arrived: IconMapPin,
+  received: IconPackageCheck,
+  processed: IconClipboardCheck,
+  replenished: IconBoxes,
+  picked: IconForklift,
   loaded: IconPackage,
-  transit: IconTruck,
+  shipped: IconTruck,
   delivered: IconCircleCheck,
 };
 
-/** The Overview page's shipment timeline: Order confirmed → Picked → Loaded → In transit → Delivered, with the arrows to step through the shipments. */
+/**
+ * The Overview page's shipment timeline, step by step as the logistics flow runs it (inbound: purchase order to
+ * receiving; outbound: customer order to delivery), with the arrows to step through the shipments.
+ */
 export function TrackingSection() {
   const tracked = useUiStore((u) => u.trackedShipment);
   const picked = useUiStore((u) => u.trackPicked);
@@ -61,7 +86,7 @@ export function TrackingSection() {
         <>
           <ol className={s.timeline}>
             {view.steps.map((st, i) => (
-              <Step key={st.key} step={st} icon={view.type === 'inbound' && st.key === 'delivered' && st.state !== 'done' ? IconArrowDownToLine : STEP_ICON[st.key]!} last={i === view.steps.length - 1} next={view.steps[i + 1]} />
+              <Step key={st.key} step={st} icon={st.key === 'received' && st.state !== 'done' ? IconArrowDownToLine : (STEP_ICON[st.key] ?? IconCircleCheck)} last={i === view.steps.length - 1} next={view.steps[i + 1]} />
             ))}
           </ol>
           <div className={s.card}>

@@ -36,7 +36,7 @@ export const ROLES: StaffRole[] = [...FLOOR_ROLES, ...OFFICE_ROLES];
 
 export const STAFF = {
   /** Wages per game hour on site, before the shift premium. */
-  wagePerHour: { operator: 26, checker: 18, clerk: 18, sorter: 20, manager: 34, accountant: 30, it: 32, sales: 31 } as Record<StaffRole, number>,
+  wagePerHour: { operator: 26, checker: 18, clerk: 18, sorter: 20, manager: 34, logistics: 32, accountant: 30, it: 32, sales: 31 } as Record<StaffRole, number>,
   /** Walking speed (m per sim second); forklifts drive at about three times this. */
   walkSpeed: 1.5,
   /** Turning speed on foot (rad per sim second). */
@@ -81,9 +81,41 @@ function officeLabels<T>(pick: (d: OfficeRoleDef) => T): Record<OfficeRole, T> {
 
 export const ROLE_LABEL: Record<StaffRole, string> = { operator: 'Forklift operator', checker: 'Dock checker', clerk: 'Gate clerk', sorter: 'Sorter', ...officeLabels((d) => d.label) };
 export const ROLE_PLURAL: Record<StaffRole, string> = { operator: 'Forklift operators', checker: 'Dock checkers', clerk: 'Gate clerks', sorter: 'Sorters', ...officeLabels((d) => d.plural) };
-export const ROLE_SHORT: Record<StaffRole, string> = { operator: 'Operators', checker: 'Checkers', clerk: 'Clerks', sorter: 'Sorters', manager: 'Manager', accountant: 'Accounts', it: 'IT', sales: 'Accounts mgr' };
+export const ROLE_SHORT: Record<StaffRole, string> = {
+  operator: 'Operators',
+  checker: 'Checkers',
+  clerk: 'Clerks',
+  sorter: 'Sorters',
+  manager: 'Manager',
+  logistics: 'Logistics',
+  accountant: 'Accounts',
+  it: 'IT',
+  sales: 'Accounts mgr',
+};
 /** Hi-vis vest colours: orange operators, lime checkers, blue clerks, yellow sorters; office staff cross the yard in a white visitor's vest. */
-export const VEST_COLOR: Record<StaffRole, string> = { operator: '#ff7a1a', checker: '#a3e635', clerk: '#2f7bff', sorter: '#ffd33d', manager: '#eef1f7', accountant: '#eef1f7', it: '#eef1f7', sales: '#eef1f7' };
+export const VEST_COLOR: Record<StaffRole, string> = {
+  operator: '#ff7a1a',
+  checker: '#a3e635',
+  clerk: '#2f7bff',
+  sorter: '#ffd33d',
+  manager: '#eef1f7',
+  logistics: '#eef1f7',
+  accountant: '#eef1f7',
+  it: '#eef1f7',
+  sales: '#eef1f7',
+};
+/** What office staff wear at their desks (no hi-vis or hard hat in the office): a shirt colour each, by role. */
+export const OFFICE_SHIRT: Record<StaffRole, string> = {
+  operator: '#2b3550',
+  checker: '#2b3550',
+  clerk: '#2b3550',
+  sorter: '#2b3550',
+  manager: '#2d3a5c',
+  logistics: '#3864f0',
+  accountant: '#e9edf5',
+  it: '#11a58c',
+  sales: '#c8473d',
+};
 
 /** Hourly wage for a role on a shift (premium included), for a rookie or at a skill level. */
 export function wageRate(role: StaffRole, shift: ShiftId, level: SkillLevel = 1): number {

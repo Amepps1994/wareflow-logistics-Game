@@ -54,6 +54,7 @@ import { staffName } from '../../data/people';
 import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, nearestWalkNode, parkSide, sortStand, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
 import { BUILDING, INTERIOR, type SiteLayout } from '../layout/siteLayout';
 import { bayAt, carParkBays, roadSpot } from '../layout/carPark';
+import { OFFICE_DESKS, officeDesk } from '../layout/officeDesks';
 import type { SimContext } from '../simulation/context';
 import { addLedger, notify } from '../simulation/helpers';
 import type { Pallet } from '../../types/game';
@@ -78,7 +79,7 @@ export function defaultRoster(docks = 3): StaffRoster {
 
 /** Nobody in the office until it is rented and the desks filled (Staff tab → Office). */
 export function emptyOffice(): Record<OfficeRole, number> {
-  return { manager: 0, accountant: 0, it: 0, sales: 0 };
+  return { manager: 0, logistics: 0, accountant: 0, it: 0, sales: 0 };
 }
 
 export function emptyStaffing(docks = 3): Staffing {
@@ -605,6 +606,8 @@ export function baysInUse(s: GameState): number {
 }
 
 function sendHome(s: GameState, L: SiteLayout, m: StaffMember): void {
+  // from a desk in the office block: out through its door first
+  if (m.post?.kind === 'office' && m.status === 'working') place(m, WALK.officeDoor, Math.PI / 2);
   m.post = null;
   m.sorting = null;
   m.status = 'leaving';
@@ -624,7 +627,7 @@ function arrive(s: GameState, L: SiteLayout, m: StaffMember): void {
     m.post = null;
     m.status = 'arriving';
     m.path = walkRoute(walkGraph(L), { x: m.x, z: m.z }, false, 'g2');
-  } else if (isOfficeRole(m.role)) goTo(s, L, m, { kind: 'office', slot: 0 }, 'arriving');
+  } else if (isOfficeRole(m.role)) goTo(s, L, m, { kind: 'office', slot: freeDesk(s, m) }, 'arriving');
   else goTo(s, L, m, { kind: 'break', slot: breakSlot(s, m) }, 'arriving');
 }
 
@@ -680,9 +683,9 @@ export function crewAtPosts(s: GameState, L: SiteLayout, keepNames = false): voi
       }
     } else if (isOfficeRole(m.role)) {
       // at their desk in the office block
-      m.post = { kind: 'office', slot: 0 };
+      m.post = { kind: 'office', slot: freeDesk(s, m) };
       m.status = 'working';
-      place(m, WALK.officeDoor, -Math.PI / 2);
+      sitAtDesk(m);
     } else if (m.role === 'sorter') {
       // in the break area until the next pass sends them to the sort benches
       m.post = { kind: 'break', slot: breakSlot(s, m) };
@@ -699,6 +702,22 @@ export function crewAtPosts(s: GameState, L: SiteLayout, keepNames = false): voi
 }
 
 const LANES_GATE_WAIT_Z = WALK.gateSlots[0]!.z - 3.4;
+
+/** The first desk in the office block nobody else is at or heading for (layout/officeDesks.ts). */
+function freeDesk(s: GameState, m: StaffMember): number {
+  const taken = new Set<number>();
+  for (const o of members(s)) if (o !== m && o.post?.kind === 'office' && o.status !== 'offsite' && o.status !== 'leaving') taken.add(o.post.slot);
+  let slot = 0;
+  while (taken.has(slot) && slot < OFFICE_DESKS.length) slot++;
+  return slot;
+}
+
+/** At their desk (the office block is not the warehouse: `indoor` stays false). */
+function sitAtDesk(m: StaffMember): void {
+  const desk = officeDesk(m.post?.kind === 'office' ? m.post.slot : 0);
+  place(m, desk, desk.heading);
+  m.indoor = false;
+}
 
 function seat(s: GameState, m: StaffMember, f: Forklift): void {
   m.post = { kind: 'forklift', id: f.id };
@@ -1101,6 +1120,8 @@ function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
       if (post.kind === 'dock' || post.kind === 'gate' || post.kind === 'office' || post.kind === 'sort') {
         m.status = 'working';
         m.timer = s.time;
+        // in through the office door to their desk
+        if (post.kind === 'office') sitAtDesk(m);
         return;
       }
       // beside the forklift
@@ -1194,6 +1215,7 @@ export function staffSystem(ctx: SimContext): void {
 /** What each office role is up to at its desk, for the activity line. */
 const OFFICE_DOING: Record<OfficeRole, string> = {
   manager: 'running the shifts',
+  logistics: 'booking in deliveries, processing orders and sending tracking',
   accountant: 'chasing invoices and disputing penalties',
   it: 'reconciling stock records',
   sales: 'talking to clients',

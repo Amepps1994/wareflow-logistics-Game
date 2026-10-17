@@ -21,6 +21,7 @@ import { NOT_SET, isSet } from '../../utils/format';
 import { TRACTOR, tractorAssisting, tractorBody, tractorBox } from './yardSystem';
 import { gateFactor } from './staffSystem';
 import { addDelay } from './delaySystem';
+import { officeEffects } from './officeEffects';
 
 export function setTruckStatus(t: Truck, status: TruckStatus, now: number): void {
   if (t.status !== status) {
@@ -270,10 +271,18 @@ function idleLogic(ctx: SimContext, t: Truck): void {
     case 'waitingAtGate': {
       if (!t.checkedIn) {
         t.note = 'Checking in at the gate';
-        if (s.time - t.statusSince >= TRUCK.checkInTime * mods.checkIn * gateFactor(s)) {
+        // a delivery whose shipping notice the office booked in ahead checks in quicker
+        const advised = t.direction === 'inbound' && s.shipments[t.shipmentId]?.advised ? mods.advisedCheckIn : 1;
+        if (s.time - t.statusSince >= TRUCK.checkInTime * mods.checkIn * advised * gateFactor(s)) {
           t.checkedIn = true;
           t.gateInAt = s.time;
           t.timer = s.time;
+          // a delivery's arrival (and its paperwork, for one booked before it was kept)
+          const ship = s.shipments[t.shipmentId];
+          if (ship?.type === 'inbound') {
+            ship.steps.arrived ??= s.time;
+            ship.steps.recorded ??= s.time;
+          }
           if (!isSet(t.waitStartAt)) t.waitStartAt = s.time;
           // time it lost on the public road (traffic events)
           if (t.delayMinutes > 0) addDelay(s, t, 'road', t.delayMinutes * SIM_SECONDS_PER_GAME_MINUTE);
@@ -343,6 +352,8 @@ function leaveSite(ctx: SimContext, t: Truck): void {
     sh.status = 'inTransit';
     sh.steps.transit = s.time;
     if (sh.steps.loaded === null) sh.steps.loaded = s.time;
+    // shipping and documenting: logistics coordinators send its documents and tracking to the customer
+    if (officeEffects(s).advised && !sh.collection) sh.tracking = true;
     sh.deliverAt = s.time + sh.transitTime;
   }
   t.motion = makeMotion(routes.exitToRoad(t.pts[0]!, t.exitSide), false, 'despawn');

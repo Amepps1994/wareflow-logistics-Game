@@ -383,7 +383,8 @@ export function yardAutopilot(ctx: SimContext): void {
     if (t.assignedDock || t.hold || t.tutorial) return false;
     const rest = truckAtRest(t);
     if (rest !== 'gate' && rest !== 'stall') return false;
-    return s.time - waitStart(t) >= mods.autopilotDelay;
+    // a delivery booked in from its shipping notice (logistics coordinators) was expected: it is sent to a door as soon as it is in
+    return s.time - waitStart(t) >= (s.shipments[t.shipmentId]?.advised ? 0 : mods.autopilotDelay);
   });
   if (!candidates.length) return;
   const urgency = (t: Truck) => {
@@ -413,7 +414,7 @@ export function yardAutopilot(ctx: SimContext): void {
     // a delivery goes to a conveyor door before one the forklifts would have to unload (the fewest moves, the quickest turnaround)
     if (t.direction === 'inbound') fits = [...fits].sort((a, b) => Number(b.conveyor === 'fitted') - Number(a.conveyor === 'fitted'));
     let dock = fits[0]!;
-    if (mods.smart && sh) {
+    if (mods.planned && sh) {
       const planned = sh.plannedDock ? fits.find((d) => d.id === sh.plannedDock) : undefined;
       if (planned) dock = planned;
     }

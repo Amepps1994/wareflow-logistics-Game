@@ -17,6 +17,7 @@ import { gameMinutes, plural } from '../../utils/format';
 import { DELAY, DELAY_NOTICE_MIN } from '../config/delays';
 import { mainDelay } from './delaySystem';
 import { recordContractOutcome } from './contractSystem';
+import { officeEffects } from './officeEffects';
 
 export function shipmentSystem(ctx: SimContext): void {
   const { s } = ctx;
@@ -67,8 +68,10 @@ export function choosePlannedDock(ctx: SimContext, sh: Shipment): string {
   return best.id;
 }
 
+/** Order processing: the order is checked, given its door and its stock allocated (the picks follow). */
 export function releaseOutbound(ctx: SimContext, sh: Shipment): void {
   sh.released = true;
+  sh.steps.processed ??= ctx.s.time;
   if (!sh.plannedDock) sh.plannedDock = choosePlannedDock(ctx, sh);
   allocate(ctx, sh);
 }
@@ -91,7 +94,8 @@ export function allocate(ctx: SimContext, sh: Shipment): void {
         p.loc.kind === 'slot' &&
         L.slots[p.loc.slotId]?.kind === 'rack',
     );
-    if (ctx.mods.smart) {
+    // planned (operations software, or logistics coordinators): the stock nearest the order's door, low levels first
+    if (ctx.mods.planned) {
       candidates.sort((a, b) => {
         const da = a.loc.kind === 'slot' ? Math.abs(L.slots[a.loc.slotId]!.x - planned) + L.slots[a.loc.slotId]!.level * 4 : 0;
         const db = b.loc.kind === 'slot' ? Math.abs(L.slots[b.loc.slotId]!.x - planned) + L.slots[b.loc.slotId]!.level * 4 : 0;
@@ -115,6 +119,8 @@ export function allocate(ctx: SimContext, sh: Shipment): void {
   }
   const wasShort = sh.short;
   sh.short = short;
+  // replenishment: every pallet of the order found in stock (at once, or once deliveries have brought it in)
+  if (short === 0) sh.steps.replenished ??= s.time;
   if (short > 0 && wasShort === 0) {
     const missing = sh.lines
       .map((l) => ({ l, have: sh.palletIds.filter((id) => s.pallets[id]?.sku === l.sku).length }))
@@ -266,6 +272,10 @@ export function deliverOutbound(ctx: SimContext, sh: Shipment): void {
   sh.late = !onTime;
   let revenue = sh.revenue * fraction;
   if (onTime) revenue *= 1 + ECONOMY.onTimeBonusShare;
+  // the shipping documents and tracking the logistics coordinators sent with it: the customer pays a little more
+  const tracking = sh.tracking ? officeEffects(s).tracking : 0;
+  if (tracking > 0 && s.office) s.office.trackingToday = (s.office.trackingToday ?? 0) + revenue * tracking;
+  revenue *= 1 + tracking;
   sh.revenueEarned = Math.round(revenue);
   const at = { x: LANES.spine.south, z: LANES.road.z };
   earn(ctx, sh.revenueEarned, `Delivered ${sh.id}`, at, xpNote(shipmentXp(sh, onTime, fraction)));

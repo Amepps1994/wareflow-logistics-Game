@@ -475,6 +475,9 @@ export class WorldRenderer {
     this.site.updateCars(s);
     this.picks.sync(L);
     this.warehouse.update(dt, s, this.rig.camDir, cut);
+    // the office block opens up with the warehouse, and when someone at a desk there is selected
+    const atDesk = ui.selection?.kind === 'staff' && s.staff?.[ui.selection.id]?.post?.kind === 'office';
+    this.site.update(dt, this.rig.camDir, mode === 'off' ? 0 : atDesk ? 1 : cut);
 
     // dynamic layers
     this.vehicles.update(s, sim.alpha, this.time);

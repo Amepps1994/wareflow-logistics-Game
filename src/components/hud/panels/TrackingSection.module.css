@@ -1,5 +1,5 @@
-/* Shipment tracking on the Overview page: a five-step timeline across the panel's width, then the
-   shipment's card with the arrows to the previous and next shipment. */
+/* Shipment tracking on the Overview page: the shipment's steps (five inbound, seven outbound) across the panel's
+   width, then the shipment's card with the arrows to the previous and next shipment. */
 .meta {
   min-width: 0;
   overflow: hidden;
@@ -26,7 +26,8 @@
 /* ---------- timeline ---------- */
 .timeline {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   margin: 4px 0 0;
   padding: 0;
   list-style: none;

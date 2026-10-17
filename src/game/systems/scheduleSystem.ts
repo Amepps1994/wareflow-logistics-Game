@@ -21,6 +21,7 @@ import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
 import { clamp } from '../../utils/math';
 import { hourOf, simSecondsFromGameMinutes } from '../../utils/format';
 import { releaseOutbound } from './shipmentSystem';
+import { officeEffects } from './officeEffects';
 
 /** Sim seconds from spawning on the road to stopping at the barrier. */
 export const ROAD_TRAVEL = { west: 22, east: 16 };
@@ -268,7 +269,14 @@ export function scheduleInbound(ctx: SimContext, opts: InboundOpts = {}): string
   sh.steps.confirmed = s.time - simSecondsFromGameMinutes(randInt(s, 50, 90));
   sh.steps.picked = s.time - simSecondsFromGameMinutes(randInt(s, 25, 45));
   sh.steps.loaded = s.time - simSecondsFromGameMinutes(randInt(s, 8, 20));
+  // its order, invoice and receipt are on record, and the supplier's shipping notice is in: logistics coordinators
+  // book the delivery in from it, so it is expected at the gate
+  sh.steps.recorded = sh.steps.confirmed;
   sh.steps.transit = s.time;
+  if (officeEffects(s).advised) {
+    sh.advised = true;
+    if (s.office) s.office.advisedToday = (s.office.advisedToday ?? 0) + 1;
+  }
   const spawnAt = Math.max(s.time, eta - (side < 0 ? ROAD_TRAVEL.west : ROAD_TRAVEL.east));
   const t = createTruck(s, {
     carrierId: carrier.id,

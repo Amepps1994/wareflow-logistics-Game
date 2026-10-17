@@ -18,7 +18,7 @@ import { restartStarterFlows } from '../../systems/contractSystem';
 import { bookingForSku, scheduleInbound } from '../../systems/scheduleSystem';
 import { refreshActiveSkus, TUTORIAL_STEP, tutorialSystem } from '../../systems/progressionSystem';
 import { ensureTractor, returnTractor, sendTractorTo } from '../../systems/yardSystem';
-import { levelledUp, members, syncRoster, trainUp, trainingCost } from '../../systems/staffSystem';
+import { emptyOffice, levelledUp, members, syncRoster, trainUp, trainingCost } from '../../systems/staffSystem';
 import { FLOOR_ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF, skillLabel } from '../../config/staff';
 import { OFFICE_LEVELS, OFFICE_ROLE_DEFS, isOfficeRole, officeDesks, roleWords } from '../../config/office';
 import { CAR_PARK_LEVELS, carParkCapacity } from '../../layout/carPark';
@@ -187,7 +187,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const desks = officeDesks(s.upgrades.siteOffice ?? 0);
     if (!desks) return fail('Rent the site office first (Upgrades → Site).');
     const def = OFFICE_ROLE_DEFS[role];
-    const office = (s.staffing.office ??= { manager: 0, accountant: 0, it: 0, sales: 0 });
+    const office = (s.staffing.office ??= emptyOffice());
     const others = Object.entries(office).reduce((a, [r, n]) => a + (r === role ? 0 : n), 0);
     const n = Math.max(0, Math.min(def.max, desks - others, Math.round(count)));
     const words = (k: number) => roleWords(k === 1 ? def.label : def.plural);
@@ -400,7 +400,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
         break;
       case 'siteOffice': {
         const lvl = OFFICE_LEVELS[level]!;
-        detail = `${lvl.name}: ${lvl.desks} desks. Fill them in the Staff tab: an operations manager, accountants, IT technicians and account managers each do something for the business.`;
+        detail = `${lvl.name}: ${lvl.desks} desks. Fill them in the Staff tab: an operations manager, logistics coordinators, accountants, IT technicians and account managers each do something for the business.`;
         break;
       }
       case 'carPark': {
