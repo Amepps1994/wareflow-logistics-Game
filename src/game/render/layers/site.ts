@@ -194,7 +194,7 @@ export class SiteLayer {
     // the company's sign over the door once it rents the block
     if (rented) {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', 'Site office'), transparent: true }));
-      sign.position.set(d.x, 3.3, z1 + 0.06);
+      sign.position.set(d.x, 3.35, z1 + 0.08); // clear of the windows beside the door, which stand out from the wall
       this.buildings.add(sign);
     }
   }

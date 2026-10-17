@@ -589,12 +589,13 @@ export class WarehouseLayer {
       }
       // wall signs: on the company's end of the dock wall (west of Dock 1 when it has only part of the building)
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', `${this.site.code} · ${this.site.short}`), transparent: true }));
-      sign.position.set(partial ? x0 + 3.0 : -0.75, FLOOR_Y + DOOR_HEIGHT - 0.4, zW + T / 2 + 0.02);
+      // the signs stand off the wall in front of the cladding ribs, which would otherwise poke through them
+      sign.position.set(partial ? x0 + 3.0 : -0.75, FLOOR_Y + DOOR_HEIGHT - 0.4, zW + T / 2 + 0.08);
       south.details.add(sign);
       // the big sign on the east wall only once the whole building is the company's (the end it has not grown into stays plain)
       if (!partial) {
         const sign2 = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', this.site.name), transparent: true }));
-        sign2.position.set(x1 + T / 2 + 0.02, H - 2.2, -27);
+        sign2.position.set(x1 + T / 2 + 0.08, H - 2.2, -27);
         sign2.rotation.y = Math.PI / 2;
         east.details.add(sign2);
       }
