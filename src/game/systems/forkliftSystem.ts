@@ -588,10 +588,19 @@ function moveOnSteps(ctx: SimContext, f: Forklift): ForkliftStep[] | null {
   const c = Math.cos(f.heading);
   if (Math.abs(c) < 0.7 || Math.abs(f.z - INTERIOR.crossZ) > 1.3) return null;
   const dir = Math.sign(c);
-  const spot = moveOnSpot(ctx.L, f.x, dir);
-  if (!spot || (spot.x - f.x) * dir < 1.5) return null;
   const z = INTERIOR.crossZ + dir * FORKLIFT.laneOffset;
+  // the next clear spot that nobody stands on: it used to head for the spot a forklift queueing for a lane already
+  // stood on, and, once it had driven through the one in its way, came to rest inside it
+  let spot = moveOnSpot(ctx.L, f.x, dir);
+  for (let k = 0; spot && k < 4 && spotTaken(ctx.s, f, spot.x, z); k++) spot = moveOnSpot(ctx.L, spot.x, dir);
+  if (!spot || (spot.x - f.x) * dir < 1.5) return null;
   return [{ op: 'drive', path: [{ x: f.x, z: f.z }, { x: spot.x, z }] }, { op: 'replan' }];
+}
+
+/** Is another forklift standing on this spot of the cross aisle? */
+function spotTaken(s: GameState, f: Forklift, x: number, z: number): boolean {
+  const reach = FORKLIFT.bodyFront + FORKLIFT.bodyRear + 0.3;
+  return Object.values(s.forklifts).some((o) => o !== f && o.speed < 0.05 && Math.abs(o.z - z) < 1.0 && Math.abs(o.x - x) < reach);
 }
 
 /** Seconds a forklift holds off turning round beside a stopped forklift before it turns anyway. */
