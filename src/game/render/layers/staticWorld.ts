@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { GeoBuilder, groundMaterial, mesh, planarUV } from '../geo';
 import { P } from '../palette';
 import { APRON, BUILDING, DOCK_XS, GATE_OPENING, LANES, SITE, STALL_XS, STALL_Z } from '../../layout/siteLayout';
-import { arrowTexture, concreteTexture, floorNumber, grainTexture } from '../textures';
+import { arrowTexture, concreteTexture, floorNumber, grainTexture, wallSign } from '../textures';
 import { siteDef, type Scenery } from '../../config/sites';
 import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, lightPools, litMaterial, type PoolSpot } from '../nightLights';
@@ -207,10 +207,18 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   // barrier posts (arms are animated elsewhere)
   b.block(0.5, 1.1, 0.5, LANES.spine.x + 5.0, 0, gz + 0.3, '#e9edf5');
   b.block(0.5, 1.1, 0.5, LANES.spine.x - 5.0, 0, gz - 0.3, '#e9edf5');
-  // site sign by the entrance
+  // site sign by the entrance: the company's name and the site's, on the road side and the yard side
   b.block(0.2, 2.4, 0.2, GATE_OPENING.x0 - 3.6, 0, SITE.z1 + 1.2, P.fencePost);
   b.block(0.2, 2.4, 0.2, GATE_OPENING.x0 - 0.6, 0, SITE.z1 + 1.2, P.fencePost);
   b.box(3.6, 1.2, 0.18, GATE_OPENING.x0 - 2.1, 2.3, SITE.z1 + 1.2, P.wallBlue);
+  const signFace = new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', siteDef(siteId).name), transparent: true });
+  for (const side of [1, -1]) {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(3.36, 0.84), signFace);
+    face.position.set(GATE_OPENING.x0 - 2.1, 2.3, SITE.z1 + 1.2 + side * 0.12);
+    if (side < 0) face.rotation.y = Math.PI;
+    face.name = 'site-sign';
+    root.add(face);
+  }
 
   // (the office block and the staff car park are drawn by the site layer, since what the company rents and how
   // many bays it has change, and the cars come and go with the shifts: render/layers/site.ts)
