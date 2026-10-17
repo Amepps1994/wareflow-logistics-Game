@@ -139,7 +139,8 @@ export class SiteLayer {
       const along = Math.abs(Math.cos(bay.heading)) > 0.5;
       const w = along ? CAR.length + 0.5 : CAR.width + 0.4;
       const d = along ? CAR.width + 0.4 : CAR.length + 0.5;
-      g.outline(bay.x - w / 2, bay.z - d / 2, bay.x + w / 2, bay.z + d / 2, 0.1, 0.03, P.laneWhite);
+      // a touch above the footpath's edge lines, which some bays' lines cross
+      g.outline(bay.x - w / 2, bay.z - d / 2, bay.x + w / 2, bay.z + d / 2, 0.1, 0.034, P.laneWhite);
     }
     this.buildings.add(mesh(g.build(), undefined, 'receive'));
   }
@@ -194,7 +195,7 @@ export class SiteLayer {
     // the company's sign over the door once it rents the block
     if (rented) {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', 'Site office'), transparent: true }));
-      sign.position.set(d.x, 3.3, z1 + 0.06);
+      sign.position.set(d.x, 3.35, z1 + 0.08); // clear of the windows beside the door, which stand out from the wall
       this.buildings.add(sign);
     }
   }
