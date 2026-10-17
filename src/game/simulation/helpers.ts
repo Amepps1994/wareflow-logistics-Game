@@ -16,6 +16,7 @@ import type {
 import { PRODUCTS, product } from '../../data/products';
 import { TRUCK_SPECS, type TruckSpec } from '../config/vehicles';
 import { FLOOR_Y, type SiteLayout, type SlotDef, truckPalletPos, dockX } from '../layout/siteLayout';
+import { conveyorDocks, conveyorNet, pointAt } from '../layout/conveyors';
 import { nextNotificationId } from '../entities/factories';
 import type { SimContext } from './context';
 import { CREDIT_LIMIT, DOCK_REPAIR, EXIT_ALLOWANCE, FORKLIFT } from '../config/balance';
@@ -55,6 +56,9 @@ export function computeInventory(s: GameState, L: SiteLayout): Record<string, In
     } else if (p.loc.kind === 'truck') {
       const t = s.trucks[p.loc.truckId];
       if (t?.direction === 'inbound') e.incoming += p.recordedUnits;
+    } else if (p.loc.kind === 'conveyor') {
+      // off its truck, on its way to the sorting area
+      e.incoming += p.recordedUnits;
     } else if (p.loc.kind === 'forklift' && inRackMove(s, L, p)) {
       e.quantity += p.recordedUnits;
       e.physical += p.units;
@@ -180,11 +184,12 @@ export function findStorageSlot(ctx: SimContext, sku: string, nearX: number, nea
   return best;
 }
 
-/** Free staging slot at a dock (or the neighbouring docks when it is full). */
+/** Free staging slot at a dock (or the neighbouring docks when it is full); never at a conveyor dock, whose lane the conveyor fills. */
 export function findStageSlot(ctx: SimContext, dockId: string): string | null {
   const { s, L } = ctx;
   const order = [...L.docks].sort((a, b) => Math.abs(a.x - dockX(dockId)) - Math.abs(b.x - dockX(dockId)));
   for (const d of order) {
+    if (s.docks[d.id]?.conveyor) continue;
     for (const sid of d.stageSlots) if (slotFree(s, sid)) return sid;
   }
   return null;
@@ -253,6 +258,14 @@ export function palletWorldPos(s: GameState, L: SiteLayout, p: Pallet, alpha = 1
       const h = f.prevHeading + angleShort(f.prevHeading, f.heading) * alpha;
       const fork = f.prevFork + (f.fork - f.prevFork) * alpha;
       return { x: x + Math.cos(h) * FORKLIFT.reach, y: FLOOR_Y + fork, z: z + Math.sin(h) * FORKLIFT.reach, heading: h, visible: true };
+    }
+  } else if (p.loc.kind === 'conveyor') {
+    // drawn by the conveyor layer as the sacks, parcels or cartons it is made of; here, where it is for the camera
+    const net = conveyorNet(L, conveyorDocks(s.docks));
+    const seg = net?.segments[p.loc.seg];
+    if (seg) {
+      const at = pointAt(seg, p.loc.ps + (p.loc.s - p.loc.ps) * alpha);
+      return { x: at.x, y: at.y, z: at.z, heading: at.yaw, visible: false };
     }
   } else if (p.loc.kind === 'truck') {
     const t = s.trucks[p.loc.truckId];

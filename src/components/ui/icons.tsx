@@ -474,3 +474,8 @@ export function IconWrench(props: IconProps) {
 export function IconX(props: IconProps) {
   return <svg {...base(props)}><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>;
 }
+
+/** WareFlow's own, in Lucide's style (not a Lucide icon): a parcel on a conveyor belt with its rollers. */
+export function IconConveyor(props: IconProps) {
+  return <svg {...base(props)}><rect x="2" y="14" width="20" height="6" rx="3" /><circle cx="6" cy="17" r="0.5" /><circle cx="12" cy="17" r="0.5" /><circle cx="18" cy="17" r="0.5" /><rect x="8" y="5" width="8" height="6" rx="1" /><path d="M12 5v3" /></svg>;
+}

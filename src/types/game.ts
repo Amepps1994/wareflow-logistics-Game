@@ -70,7 +70,13 @@ export interface InventoryEntry {
 export type PalletLocation =
   | { kind: 'truck'; truckId: string }
   | { kind: 'slot'; slotId: string }
-  | { kind: 'forklift'; forkliftId: string };
+  | { kind: 'forklift'; forkliftId: string }
+  /**
+   * On an inbound conveyor (layout/conveyors.ts): on segment `seg`, `s` metres along it (`ps` where it was last tick,
+   * for drawing), unloaded at dock `dockId`. `lane` is the sort lane it has been given once it reaches the sorting
+   * area (reserved for it), and `held` how long it has stood at the end of its segment waiting to join the next.
+   */
+  | { kind: 'conveyor'; dockId: string; seg: string; s: number; ps: number; lane: string | null; held: number };
 
 export interface Pallet {
   id: string;
@@ -386,10 +392,21 @@ export interface Forklift {
 export type DockStatus = 'available' | 'reserved' | 'occupied' | 'offline';
 export type DockMode = 'any' | 'inbound' | 'outbound';
 
+/**
+ * A dock's inbound conveyor (layout/conveyors.ts): 'fitting' while the fitters wait for the door to clear (no new
+ * trucks are sent there meanwhile), 'fitted' once it carries deliveries to the sorting area. A conveyor dock takes
+ * deliveries only: its lane is the conveyor's, so no forklift works it.
+ */
+export type DockConveyor = 'fitting' | 'fitted';
+
 export interface Dock {
   id: string;
   number: number;
   status: DockStatus;
+  /** Its inbound conveyor, if one is fitted (or being fitted); missing on a dock without one. */
+  conveyor?: DockConveyor;
+  /** Sim time the dock crew can lift the next cage or pallet off the truck onto the conveyor. */
+  beltAt?: number;
   /** Truck docked at or heading to this dock. */
   truckId: string | null;
   /** Trucks waiting for this specific dock. */
@@ -473,7 +490,7 @@ export type Priority = 'standard' | 'express' | 'rush';
  * free), held up in yard traffic, or at the door waiting for a forklift, for
  * its picks, for stock, for rack space or for a dock repair.
  */
-export type DelayCause = 'road' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault';
+export type DelayCause = 'road' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault' | 'sorting';
 
 /**
  * What moved reputation: shipments on time and late, loads short of the order, trucks queued on the public road,
@@ -637,6 +654,8 @@ export interface Metrics {
   repToday?: Partial<Record<ReputationCause, number>>;
   /** Pallets scanned in the sorting area today; missing in a save from before it. */
   sortedToday?: number;
+  /** Cages and pallets the conveyors carried from the docks to the sorting area today; missing in a save from before them. */
+  conveyedToday?: number;
   /** XP this site's shipments earned today; missing in a save from before it was kept. */
   xpToday?: number;
 }
@@ -777,6 +796,11 @@ export interface BuildingState {
   size: 1 | 2 | 3;
   /** Times the player has grown this building. */
   expansions: number;
+  /**
+   * It came with a sorting area and its conveyors (a career or site started since they were built in); missing on
+   * one from before, which buys the sorting area as an upgrade.
+   */
+  sorting?: boolean;
 }
 
 export interface TutorialState {

@@ -66,7 +66,7 @@ for (const start of ['classic', 'unit'] as const) {
 
 test('the small unit plays the guided shift with vans: the delivery at Dock 2, the order staged at Dock 1', () => {
   const h = harness({ tutorial: true, start: 'unit' });
-  assert.deepEqual(h.s.building, { size: 1, expansions: 0 });
+  assert.deepEqual(h.s.building, { size: 1, expansions: 0, sorting: true });
   assert.equal(Object.keys(h.s.docks).length, 2);
   for (const t of Object.values(h.s.trucks)) assert.equal(t.kind, 'van', t.id);
   assert.equal(outDock(h), 'D1');

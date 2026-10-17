@@ -19,7 +19,7 @@ export interface SiteFixtures {
   rackFaces: number;
   chargers: number;
   coldRoom: boolean;
-  /** Sort lanes in the east hall (the sorting area upgrade; no site opens with one). */
+  /** Sort lanes in the east hall (the sorting area: bought as an upgrade, or built in with a building put up since it came). */
   sortingArea?: boolean;
 }
 
@@ -185,11 +185,14 @@ function caps(s: SizedSite): { docks: number; rackFaces: number } {
   return { docks: Math.min(FIXTURE_LIMITS.docks, def.maxDocks), rackFaces: Math.min(FIXTURE_LIMITS.rackFaces, def.maxRackFaces) };
 }
 
-/** Docks, rack lines, chargers and cold room before upgrades: the building's size, or (from before sizes) what the site opened with. */
+/**
+ * Docks, rack lines, chargers, cold room and sorting area before upgrades: the building's size, or (from before sizes)
+ * what the site opened with. A building put up since the sorting area was built in has one from the start.
+ */
 export function baseFixtures(s: SizedSite): SiteFixtures {
   const def = siteDef(s.siteId);
   if (!s.building) return def.fixtures;
-  return { ...sizedBase(s.siteId, s.building.size), chargers: def.start.chargers, coldRoom: def.start.coldRoom };
+  return { ...sizedBase(s.siteId, s.building.size), chargers: def.start.chargers, coldRoom: def.start.coldRoom, sortingArea: !!s.building.sorting };
 }
 
 /** Fixtures in place at a site once its size and upgrades are counted. */
@@ -202,7 +205,7 @@ export function effectiveFixtures(s: SizedSite): SiteFixtures {
     rackFaces: Math.min(cap.rackFaces, base.rackFaces + (upgrades.expandedStorage ?? 0)),
     chargers: Math.min(FIXTURE_LIMITS.chargers, Math.max(base.chargers, (upgrades.fastCharger ?? 0) > 0 ? 3 : 2)),
     coldRoom: base.coldRoom || (upgrades.coldRoom ?? 0) > 0,
-    sortingArea: (upgrades.sortingArea ?? 0) > 0,
+    sortingArea: !!base.sortingArea || (upgrades.sortingArea ?? 0) > 0,
   };
 }
 
@@ -220,6 +223,8 @@ export function upgradeLimit(def: UpgradeDef, s: SizedSite): number {
       return Math.max(0, Math.min(def.maxLevel, cap.rackFaces - base.rackFaces));
     case 'coldRoom':
       return base.coldRoom ? 0 : def.maxLevel;
+    case 'sortingArea':
+      return base.sortingArea ? 0 : def.maxLevel;
     default: {
       if (!def.requiresSize) return def.maxLevel;
       const size = siteSize(s);

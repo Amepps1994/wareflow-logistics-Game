@@ -33,19 +33,28 @@ function sorting(sorters = 1): Harness {
 
 const inSortLane = (s: GameState, L: ReturnType<Harness['L']>) => Object.values(s.pallets).filter((p) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'sort');
 
-test('the sorting area needs a warehouse; built, it adds eight sort lanes off the cross aisle and a sorter on every shift', () => {
+test('a site without the sorting area can buy it at any size; built, it adds eight sort lanes off the cross aisle, a sorter on every shift and a conveyor', () => {
+  // a small unit from a career started before the sorting area came built in
   const small = harness({ start: 'unit' });
+  delete small.s.building!.sorting;
+  for (const d of Object.values(small.s.docks)) {
+    delete d.conveyor;
+    d.mode = 'any';
+  }
+  for (const shift of ['day', 'evening', 'night'] as const) small.s.staffing.roster.counts[shift].sorter = 0;
   const def = UPGRADE_BY_ID.sortingArea;
-  assert.equal(upgradeLimit(def, small.s), 0, 'no room in a small unit');
-  assert.ok(needsBiggerSize(def, small.s));
-  assert.equal(sizeForNextLevel(def, small.s)?.name, 'Warehouse');
-  small.s.economy.cash = 100000;
-  small.s.progress.level = 2;
-  assert.equal(small.cmd.purchaseUpgrade('sortingArea').ok, false);
+  assert.equal(upgradeLimit(def, small.s), 1, 'room for it in a small unit');
+  assert.ok(!needsBiggerSize(def, small.s));
+  assert.equal(sizeForNextLevel(def, small.s), null);
   assert.equal(small.cmd.setStaffCount('day', 'sorter', 1).ok, false, 'no sorters without a sorting area');
-  small.s.building = { size: 2, expansions: 1 };
-  assert.equal(upgradeLimit(def, small.s), 1);
+  small.s.economy.cash = 100000;
   assert.ok(small.cmd.purchaseUpgrade('sortingArea').ok);
+  // its conveyor goes in at the dock nearest it (Dock 2 is free), and Dock 1, loading an order, goes over to outbound
+  assert.equal(small.s.docks.D2!.conveyor, 'fitted');
+  assert.equal(small.s.docks.D2!.mode, 'inbound');
+  assert.equal(small.s.docks.D1!.mode, 'outbound');
+  assert.equal(upgradeLimit(def, small.s), 1, 'bought once');
+  assert.equal(small.cmd.purchaseUpgrade('sortingArea').ok, false);
   const L = small.L();
   assert.ok(L.sortingArea);
   assert.equal(L.sortSlotIds.length, 8);

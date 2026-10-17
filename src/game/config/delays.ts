@@ -1,7 +1,7 @@
 import type { DelayCause, UpgradeId } from '../../types/game';
 
 /** Every cause, in the order the breakdown lists them when equal. */
-export const DELAY_CAUSES: DelayCause[] = ['dock', 'assign', 'forklift', 'picking', 'stock', 'storage', 'gate', 'traffic', 'fault', 'road'];
+export const DELAY_CAUSES: DelayCause[] = ['dock', 'assign', 'forklift', 'picking', 'stock', 'storage', 'sorting', 'gate', 'traffic', 'fault', 'road'];
 
 export interface DelayCauseDef {
   /** Short label for charts and lists. */
@@ -53,6 +53,12 @@ export const DELAY: Record<DelayCause, DelayCauseDef> = {
     doing: 'waiting for rack space',
     advice: 'Expand storage, or ship stock out faster than it arrives.',
     upgrade: 'expandedStorage',
+  },
+  sorting: {
+    label: 'Sorting area full',
+    doing: 'waiting for room on the conveyor',
+    advice: 'Every sort lane was full, so the conveyor backed up to the door: more sorters on each shift scan the lanes clear sooner, and free forklifts put the sorted pallets away.',
+    staff: true,
   },
   gate: {
     label: 'Gate queue',

@@ -22,6 +22,7 @@ import { NOT_SET } from '../../utils/format';
 import type { Network } from '../simulation/Network';
 import { ensureTractor } from '../systems/yardSystem';
 import { cancelTask } from '../systems/taskSystem';
+import { isBeltClaim } from '../systems/conveyorSystem';
 import { assignBays, crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
 import { adoptShipments, emptyContracts, judgedFrom, signStarters } from '../systems/contractSystem';
 import { SLA } from '../config/contracts';
@@ -407,6 +408,10 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
   // v7 → v8: the site office (`staffing.office`, `office`). Nothing to convert: normalise() fills
   // them in from a fresh state, with nobody in the office until it is rented.
   7: (raw) => ({ ...raw, version: 8 }),
+  // v8 → v9: inbound conveyors (`conveyor` on docks, pallets on a conveyor), the office's logistics coordinators and
+  // the shipments' logistics steps. Nothing to convert: a save from before has no conveyor, and normalise() fills in
+  // the rest from a fresh state.
+  8: (raw) => ({ ...raw, version: 9 }),
 };
 
 function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
@@ -490,10 +495,16 @@ function dropStaleReferences(s: GameState): void {
     if ((k.palletId && !pallets[k.palletId]) || (k.forkliftId && !forklifts[k.forkliftId]) || (k.truckId && !trucks[k.truckId])) cancelTask(s, k);
   }
   for (const p of Object.values(pallets)) if (p.taskId && !tasks[p.taskId]) p.taskId = null;
-  for (const st of Object.values(s.slots)) {
+  for (const [id, st] of Object.entries(s.slots)) {
     if (st.palletId && !pallets[st.palletId]) st.palletId = null;
-    if (st.reservedBy && !tasks[st.reservedBy]) st.reservedBy = null;
+    // a sort lane held for a cage on the conveyor keeps its claim while the cage is still on its way to it
+    const belt = isBeltClaim(st.reservedBy) ? pallets[st.reservedBy!.slice(5)] : undefined;
+    if (belt) {
+      if (belt.loc.kind !== 'conveyor' || belt.loc.lane !== id) st.reservedBy = null;
+    } else if (st.reservedBy && !tasks[st.reservedBy]) st.reservedBy = null;
   }
+  // and a cage whose lane claim was lost looks for a lane again as it reaches the sorting area
+  for (const p of Object.values(pallets)) if (p.loc.kind === 'conveyor' && p.loc.lane && s.slots[p.loc.lane]?.reservedBy !== `belt:${p.id}`) p.loc.lane = null;
   for (const f of Object.values(forklifts)) {
     if (f.carried && !pallets[f.carried]) f.carried = null;
     if (f.taskId && !tasks[f.taskId]) f.taskId = null;
@@ -542,6 +553,7 @@ function normalise(state: GameState): GameState {
   const b: unknown = state.building;
   if (isRecord(b) && isWarehouseSize(b.size)) {
     out.building = { size: b.size, expansions: typeof b.expansions === 'number' && Number.isFinite(b.expansions) ? Math.max(0, Math.round(b.expansions)) : 0 };
+    if (b.sorting === true) out.building.sorting = true;
   } else delete out.building;
   out.gate = over(fresh.gate, state.gate);
   out.slotting = over(fresh.slotting, state.slotting);

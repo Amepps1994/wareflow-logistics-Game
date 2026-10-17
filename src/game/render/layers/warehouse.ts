@@ -137,6 +137,16 @@ export class WarehouseLayer {
     paint.line(x0 + 0.6, cz - 2.1, x1 - 0.6, cz - 2.1, 0.12, yOf(P.floorLine), P.floorLine);
     paint.dashed(x0 + 1, cz, x1 - 1, cz, 0.08, yOf('#ffffff'), '#ffffff', 1.2, 1.2);
     for (const d of L.docks) {
+      if (this.conveyors.includes(d.id)) {
+        // a conveyor dock: the line runs up the lane, fenced off in yellow (no forklift goes in), the crew's walkway beside it
+        paint.outline(d.x - 0.75, cz + 2.4, d.x + 0.75, z1 - 0.3, 0.1, yOf(P.floorLine), P.floorLine);
+        for (let k = 0; k < 9; k++) {
+          const zz = z1 - 1.4 - k * 0.8;
+          if (zz < cz + 2.6) break;
+          paint.line(d.x - 0.65, zz, d.x + 0.65, zz - 0.5, 0.1, yOf(P.floorLine), P.floorLine);
+        }
+        continue;
+      }
       // staging lanes either side of the dock path
       for (const s of [-1, 1]) {
         const sx = d.x + s * INTERIOR.stageDx;
@@ -665,12 +675,15 @@ export class WarehouseLayer {
 
   private sorter = false;
   private breakroom = 0;
+  /** Docks with a conveyor up their lane (layout/conveyors.ts), whose floor is painted for it instead of staging lanes. */
+  private conveyors: string[] = [];
 
-  /** Upgrades that only change decoration: the automated sorter, and the breakroom's level. */
-  setDecor(decor: { sorter: boolean; breakroom: number }, L: SiteLayout, siteId: string): void {
-    if (decor.sorter === this.sorter && decor.breakroom === this.breakroom) return;
+  /** What only changes the decoration: the automated sorter, the breakroom's level and the docks with a conveyor. */
+  setDecor(decor: { sorter: boolean; breakroom: number; conveyors: string[] }, L: SiteLayout, siteId: string): void {
+    if (decor.sorter === this.sorter && decor.breakroom === this.breakroom && decor.conveyors.join() === this.conveyors.join()) return;
     this.sorter = decor.sorter;
     this.breakroom = decor.breakroom;
+    this.conveyors = [...decor.conveyors];
     this.signature = '';
     this.sync(L, siteId, this.edge);
   }

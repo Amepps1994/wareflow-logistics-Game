@@ -635,22 +635,42 @@ export function workload(s: GameState, extra?: ContractTerms | null): Workload {
     .map((c) => c.terms);
   if (extra) terms.push(extra);
   let moves = 0;
-  let dockMinutes = 0;
-  // with a sorting area a delivery is unloaded into a sort lane and put away from there: two trips a pallet
-  const inboundMoves = effectiveFixtures(s).sortingArea ? WORKLOAD.sortedInboundMoves : 1;
+  // With a sorting area a delivery a forklift unloads goes into a sort lane and is put away from there: two trips a
+  // pallet. One that rides a conveyor takes only the put-away, and its truck turns round in a fraction of the time.
+  // Deliveries go to the conveyor docks and to docks open to both, in proportion.
+  const docksNow = Object.values(s.docks);
+  const belts = docksNow.filter((d) => d.conveyor === 'fitted').length;
+  const both = docksNow.filter((d) => !d.conveyor && d.mode === 'any').length;
+  const conveyed = belts ? belts / (belts + both) : 0;
+  const forkliftIn = effectiveFixtures(s).sortingArea ? WORKLOAD.sortedInboundMoves : 1;
+  const inboundMoves = conveyed + (1 - conveyed) * forkliftIn;
+  const inPerPallet = conveyed * WORKLOAD.conveyorPerPallet + (1 - conveyed) * WORKLOAD.dockPerPallet;
+  let inMinutes = 0;
+  let outMinutes = 0;
   for (const t of terms) {
     const pOut = outboundPallets(t);
     // in steady state deliveries carry what the orders take (smaller loads, same number of trucks)
     const pIn = Math.min(inboundPallets(t), (t.outPerDay * pOut) / Math.max(0.1, t.inPerDay));
     moves += (t.inPerDay * pIn * inboundMoves + t.outPerDay * pOut * WORKLOAD.outboundMoves) / 24;
-    dockMinutes += t.inPerDay * (WORKLOAD.dockBase + pIn * WORKLOAD.dockPerPallet) + t.outPerDay * (WORKLOAD.dockBase + pOut * WORKLOAD.dockPerPallet);
+    inMinutes += t.inPerDay * (WORKLOAD.dockBase + pIn * inPerPallet);
+    outMinutes += t.outPerDay * (WORKLOAD.dockBase + pOut * WORKLOAD.dockPerPallet);
   }
+  const dockMinutes = inMinutes + outMinutes;
   const n = workingFleet(s);
   const speed = (1 + 0.04 * (s.upgrades.forkliftSpeed ?? 0)) * ((s.upgrades.automatedSorting ?? 0) > 0 ? 1.05 : 1);
   const capacity = WORKLOAD.movesPerHour * Math.pow(n, WORKLOAD.fleetExponent) * speed;
   const docks = effectiveFixtures(s).docks;
   const forklifts = capacity > 0 ? moves / capacity : 1;
-  const dockShare = dockMinutes / (docks * 24 * 60 * WORKLOAD.dockUsable);
+  // the doors as a whole, and each kind of truck at the doors it may use (separate inbound and outbound docks: the
+  // fewer outbound doors there are, the sooner the orders queue for them)
+  const day = 24 * 60 * WORKLOAD.dockUsable;
+  const takesIn = docksNow.filter((d) => d.conveyor === 'fitted' || (!d.conveyor && d.mode !== 'outbound')).length;
+  const takesOut = docksNow.filter((d) => !d.conveyor && d.mode !== 'inbound').length;
+  const dockShare = Math.max(
+    dockMinutes / (docks * day),
+    inMinutes ? inMinutes / (Math.max(1, takesIn) * day) : 0,
+    outMinutes ? outMinutes / (Math.max(1, takesOut) * day) : 0,
+  );
   return {
     forklifts,
     docks: dockShare,

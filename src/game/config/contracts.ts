@@ -173,9 +173,10 @@ export const WORKLOAD = {
   outboundMoves: 1.6,
   /** Pallet moves per inbound pallet at a site with a sorting area (unload into a sort lane, then put away from it). */
   sortedInboundMoves: 2,
-  /** Dock minutes per truck: manoeuvres plus time per pallet at the door. */
+  /** Dock minutes per truck: manoeuvres plus time per pallet at the door (a conveyor door unloads far quicker: no forklift trips). */
   dockBase: 6,
   dockPerPallet: 3.5,
+  conveyorPerPallet: 0.8,
   /** Share of the day a dock can realistically be in use. */
   dockUsable: 0.8,
 };

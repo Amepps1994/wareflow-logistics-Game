@@ -14,6 +14,10 @@ import { Gone } from './TruckPanel';
 import { siteDef } from '../../../game/config/sites';
 import { DOCK_REPAIR } from '../../../game/config/balance';
 import { dockRepairing } from '../../../game/simulation/helpers';
+import { checkerAt } from '../../../game/systems/staffSystem';
+import { crewPace, onConveyors } from '../../../game/systems/conveyorSystem';
+import { effectiveFixtures } from '../../../game/config/sites';
+import { CONVEYOR } from '../../../game/layout/conveyors';
 
 /** Loading dock panel: occupancy, queue, staging lane and dock mode. */
 export function DockPanel({ id }: { id: string }) {
@@ -41,6 +45,13 @@ export function DockPanel({ id }: { id: string }) {
       repairing: dockRepairing(st, d),
       queueLen: d.queue.length,
       siteCode: siteDef(st.siteId).code,
+      conveyor: d.conveyor ?? null,
+      sortingArea: !!effectiveFixtures(st).sortingArea,
+      /** Cages and pallets from this door on the line now. */
+      onBelt: d.conveyor ? onConveyors(st).filter((p) => p.loc.kind === 'conveyor' && p.loc.dockId === d.id).length : 0,
+      /** Seconds the crew takes per cage or pallet: a dock checker there, or the driver alone. */
+      crew: d.conveyor ? (checkerAt(st, d.id) ? 'checker' : 'driver') : null,
+      perItem: d.conveyor ? Math.round((CONVEYOR.unloadSeconds / crewPace(st, d.id)) * 10) : 0,
     };
   });
   const queue = useSim(
@@ -100,20 +111,38 @@ export function DockPanel({ id }: { id: string }) {
         </div>
       ) : null}
 
-      <Section title="Use this dock for">
-        <Segmented<DockMode>
-          label="Dock mode"
-          size="sm"
-          value={v.mode}
-          onChange={(m) => runCommand('setDockMode', id, m)}
-          options={[
-            { value: 'any', label: 'Both', title: 'Inbound and outbound trucks' },
-            { value: 'inbound', label: 'Inbound', title: 'Only receiving' },
-            { value: 'outbound', label: 'Outbound', title: 'Only shipping' },
-          ]}
-        />
-        <p className={s.hint}>The yard autopilot respects this. Your own assignments can still use any dock.</p>
-      </Section>
+      {v.conveyor ? (
+        <Section title="Inbound conveyor" aside={v.conveyor === 'fitting' ? 'being fitted' : `${v.onBelt} on the line`}>
+          {v.conveyor === 'fitting' ? (
+            <p className={s.hint}>
+              The fitters start once the door is clear: the truck at it gone, nothing left in its staging lane. No new trucks or orders are sent here meanwhile.
+            </p>
+          ) : (
+            <p className={s.hint}>
+              Deliveries only. The dock crew lifts each cage or pallet off the truck onto the conveyor, which carries it up over the aisle to the sorting area: no
+              forklift works this door. {v.crew === 'checker' ? `The dock checker here unloads one every ${v.perItem} game seconds.` : `With no dock checker here the driver unloads alone, one every ${v.perItem} game seconds: a checker on the shift is about twice as quick.`}
+            </p>
+          )}
+        </Section>
+      ) : (
+        <Section title="Use this dock for">
+          <Segmented<DockMode>
+            label="Dock mode"
+            size="sm"
+            value={v.mode}
+            onChange={(m) => runCommand('setDockMode', id, m)}
+            options={[
+              { value: 'any', label: 'Both', title: 'Inbound and outbound trucks' },
+              { value: 'inbound', label: 'Inbound', title: 'Only receiving' },
+              { value: 'outbound', label: 'Outbound', title: 'Only shipping' },
+            ]}
+          />
+          <p className={s.hint}>
+            The yard autopilot respects this. Your own assignments can still use any dock.
+            {v.sortingArea ? ' A conveyor (Actions below) carries this door’s deliveries straight to the sorting area.' : ''}
+          </p>
+        </Section>
+      )}
 
       <Section title="Queue" aside={queue.length ? `${queue.length} waiting` : 'empty'}>
         {queue.length === 0 ? (
@@ -131,47 +160,49 @@ export function DockPanel({ id }: { id: string }) {
         )}
       </Section>
 
-      <Section title="Staging lane" aside={`${used}/${lane.length} pallets`}>
-        <div className={s.laneGrid}>
-          {lane.map((x, i) =>
-            x.pid && x.sku ? (
-              <button
-                key={x.sid}
-                type="button"
-                className={cx(s.laneCell, s.laneFull)}
-                title={`${product(x.sku).name}${x.ship ? ` · ${x.ship}` : ''}`}
-                onClick={() => selectAndFocus({ kind: 'pallet', id: x.pid! })}
-              >
-                <ProductSwatch sku={x.sku} size={20} />
-              </button>
-            ) : (
-              <span key={x.sid} className={cx(s.laneCell, x.reserved && s.laneReserved)} title={x.reserved ? 'Reserved for an incoming pallet' : `Position ${i + 1}: empty`}>
-                {i + 1}
-              </span>
-            ),
-          )}
-        </div>
-        {used ? (
-          <div className={s.lines}>
-            {Object.entries(
-              lane.reduce<Record<string, number>>((acc, x) => {
-                if (x.sku) acc[x.sku] = (acc[x.sku] ?? 0) + 1;
-                return acc;
-              }, {}),
-            ).map(([sku, n]) => (
-              <div key={sku} className={s.lineRow}>
-                <ProductSwatch sku={sku} size={16} />
-                <span>{product(sku).name}</span>
-                <span className={s.rowQty}>
-                  {n} pallet{n === 1 ? '' : 's'}
+      {v.conveyor ? null : (
+        <Section title="Staging lane" aside={`${used}/${lane.length} pallets`}>
+          <div className={s.laneGrid}>
+            {lane.map((x, i) =>
+              x.pid && x.sku ? (
+                <button
+                  key={x.sid}
+                  type="button"
+                  className={cx(s.laneCell, s.laneFull)}
+                  title={`${product(x.sku).name}${x.ship ? ` · ${x.ship}` : ''}`}
+                  onClick={() => selectAndFocus({ kind: 'pallet', id: x.pid! })}
+                >
+                  <ProductSwatch sku={x.sku} size={20} />
+                </button>
+              ) : (
+                <span key={x.sid} className={cx(s.laneCell, x.reserved && s.laneReserved)} title={x.reserved ? 'Reserved for an incoming pallet' : `Position ${i + 1}: empty`}>
+                  {i + 1}
                 </span>
-              </div>
-            ))}
+              ),
+            )}
           </div>
-        ) : (
-          <span className={s.tileSub}>Nothing staged. Outbound orders are picked to this lane before their truck docks.</span>
-        )}
-      </Section>
+          {used ? (
+            <div className={s.lines}>
+              {Object.entries(
+                lane.reduce<Record<string, number>>((acc, x) => {
+                  if (x.sku) acc[x.sku] = (acc[x.sku] ?? 0) + 1;
+                  return acc;
+                }, {}),
+              ).map(([sku, n]) => (
+                <div key={sku} className={s.lineRow}>
+                  <ProductSwatch sku={sku} size={16} />
+                  <span>{product(sku).name}</span>
+                  <span className={s.rowQty}>
+                    {n} pallet{n === 1 ? '' : 's'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <span className={s.tileSub}>Nothing staged. Outbound orders are picked to this lane before their truck docks.</span>
+          )}
+        </Section>
+      )}
 
       <Section title="Actions">
         <ActionButtons build={(st) => (st.docks[id] ? dockActions(st, st.docks[id]) : [])} columns={1} />
@@ -180,7 +211,7 @@ export function DockPanel({ id }: { id: string }) {
       <Section title="Stats">
         <div className={s.kvs}>
           <KV label="Trucks today">{v.trucksToday}</KV>
-          <KV label="Mode">{v.mode === 'any' ? 'Inbound & outbound' : `${v.mode} only`}</KV>
+          <KV label="Mode">{v.conveyor === 'fitted' ? 'Inbound · conveyor' : v.mode === 'any' ? 'Inbound & outbound' : `${v.mode} only`}</KV>
         </div>
       </Section>
     </div>

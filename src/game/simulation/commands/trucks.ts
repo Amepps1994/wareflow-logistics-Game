@@ -21,6 +21,10 @@ export function truckCommands({ S, ctx }: CommandEnv) {
     if (t.status === 'movingToDock' || t.status === 'docking' || isDockedStatus(t)) return fail(`${t.id} is already committed to Dock ${t.assignedDock?.slice(1)}.`);
     if (t.status === 'leaving' || t.status === 'inTransit' || t.status === 'completed') return fail(`${t.id} is leaving the site.`);
     if (d.status === 'offline') return fail(`Dock ${d.number} is offline.`);
+    // a conveyor dock unloads onto its conveyor: no forklift can load an order there
+    if (d.conveyor === 'fitted' && t.direction === 'outbound') return fail(`Dock ${d.number} has a conveyor: it takes deliveries only.`);
+    // being fitted with one: only the order already staged there may still load at it
+    if (d.conveyor === 'fitting' && s.shipments[t.shipmentId]?.plannedDock !== dockId) return fail(`Dock ${d.number} is being fitted with a conveyor.`);
     // give up any previous reservation or queue place (a dock that went offline meanwhile stays offline)
     if (t.assignedDock) {
       const prev = s.docks[t.assignedDock];

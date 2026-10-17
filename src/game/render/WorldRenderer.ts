@@ -26,6 +26,8 @@ import { StaticPicks } from './layers/picks';
 import { MarkerLayer } from './layers/markers';
 import { LabelLayer } from './labels';
 import { PeopleLayer } from './layers/people';
+import { ConveyorLayer } from './layers/conveyors';
+import { conveyorDocks, conveyorNet } from '../layout/conveyors';
 import { P } from './palette';
 import { GeoBuilder, materialsOf, mesh, meshesIn, setGroundDetail } from './geo';
 import { waitForFonts } from './textures';
@@ -101,6 +103,7 @@ export class WorldRenderer {
   private apron = new ApronLayer();
   private vehicles = new VehicleLayer();
   private people = new PeopleLayer();
+  private conveyors = new ConveyorLayer();
   private pallets = new PalletLayer();
   private picks = new StaticPicks();
   private markers = new MarkerLayer();
@@ -204,7 +207,17 @@ export class WorldRenderer {
     this.scene.add(this.sun, this.sun.target);
     if (this.pbr) this.envMap = this.makeEnvironment();
 
-    this.scene.add(this.warehouse.group, this.site.group, this.apron.group, this.vehicles.group, this.people.group, this.pallets.group, this.picks.group, this.markers.group);
+    this.scene.add(
+      this.warehouse.group,
+      this.site.group,
+      this.apron.group,
+      this.vehicles.group,
+      this.people.group,
+      this.pallets.group,
+      this.conveyors.group,
+      this.picks.group,
+      this.markers.group,
+    );
     this.buildGateArms();
 
     this.applyGraphics(useUiStore.getState().settings.graphics);
@@ -453,7 +466,9 @@ export class WorldRenderer {
     }
     const wantInterior = isInterior(s, L, ui.selection) || (s.tutorial.active && s.tutorial.step === TUTORIAL_STEP.unload);
     const cut = mode === 'on' ? 1 : mode === 'off' ? 0 : this.cutAuto || wantInterior ? 1 : 0;
-    this.warehouse.setDecor({ sorter: (s.upgrades.automatedSorting ?? 0) > 0, breakroom: s.upgrades.breakroom ?? 0 }, L, s.siteId);
+    const belts = conveyorDocks(s.docks);
+    this.warehouse.setDecor({ sorter: (s.upgrades.automatedSorting ?? 0) > 0, breakroom: s.upgrades.breakroom ?? 0, conveyors: belts }, L, s.siteId);
+    this.conveyors.sync(conveyorNet(L, belts), L);
     this.warehouse.sync(L, s.siteId, ownedEdge(s));
     this.apron.sync(L);
     this.site.sync(s.siteId, s.upgrades.siteOffice ?? 0, s.upgrades.carPark ?? 0);
@@ -464,6 +479,7 @@ export class WorldRenderer {
     // dynamic layers
     this.vehicles.update(s, sim.alpha, this.time);
     this.people.update(s, sim.alpha);
+    this.conveyors.update(s, sim.alpha, dt);
     this.pallets.update(s, L, sim.alpha, this.interiorVisible());
     this.entryArm.rotation.z = -s.gate.entryOpen * Math.PI * 0.46;
     this.exitArm.rotation.z = s.gate.exitOpen * Math.PI * 0.46;

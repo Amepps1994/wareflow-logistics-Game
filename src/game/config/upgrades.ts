@@ -55,13 +55,12 @@ export const UPGRADES: UpgradeDef[] = [
     name: 'Sorting area',
     category: 'warehouse',
     description:
-      'Sort lanes and scan benches in the east hall, as a parcel hub has: deliveries are unloaded into the lanes, sorters scan, check and label every pallet, and forklifts put the sorted pallets away by demand between jobs. Trucks turn round sooner and the records are right from the door, but every delivery takes a second forklift trip, which the workload on the Contracts tab counts.',
-    effect: () => '8 sort lanes; add sorters in the Staff tab',
+      'Sort lanes and scan benches in the east hall, as a parcel hub has, and a conveyor from the dock nearest them: deliveries ride the conveyor from the door to the sort lanes (no forklift at that door), sorters scan, check and label every cage and pallet, and forklifts put them away by demand between jobs. The other docks go over to outbound. More conveyors can be fitted from a dock’s panel.',
+    effect: () => '8 sort lanes and a conveyor; add sorters in the Staff tab',
     maxLevel: 1,
-    baseCost: 12000,
+    baseCost: 14000,
     costStep: 0,
-    requiresLevel: 2,
-    requiresSize: [2],
+    requiresLevel: 1,
   },
   {
     id: 'automatedSorting',

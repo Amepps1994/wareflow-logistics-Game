@@ -20,7 +20,7 @@ const unit = (seed = 20481) => harness({ tutorial: false, seed, start: 'unit' })
 
 test('a new career starts in a small unit that only takes vans', () => {
   const h = unit();
-  assert.deepEqual(h.s.building, { size: 1, expansions: 0 });
+  assert.deepEqual(h.s.building, { size: 1, expansions: 0, sorting: true });
   const L = h.L();
   assert.equal(L.docks.length, 2);
   assert.equal(L.rackFaces, 3);
@@ -67,7 +67,7 @@ test('growing the unit needs the level, the reputation and the cash, then builds
   const r = h.cmd.expandWarehouse();
   assert.equal(r.ok, true, r.message);
   assert.equal(h.s.economy.cash, 100000 - SIZES[1]!.cost);
-  assert.deepEqual(h.s.building, { size: 2, expansions: 1 });
+  assert.deepEqual(h.s.building, { size: 2, expansions: 1, sorting: true }, 'growing keeps the sorting area it was built with');
   assert.equal(docks(), 3, 'Dock 3 is built');
   assert.equal(h.L().rackFaces, 5, 'two more rack lines');
   assert.deepEqual(siteTrucks(h.s), ['van', 'box']);
@@ -86,8 +86,11 @@ test('growing the unit needs the level, the reputation and the cash, then builds
   h.s.progress.level = 3;
   h.s.reputation = 80;
   assert.equal(h.cmd.expandWarehouse().ok, true);
-  assert.deepEqual(h.s.building, { size: 3, expansions: 2 });
+  assert.deepEqual(h.s.building, { size: 3, expansions: 2, sorting: true });
   assert.equal(docks(), 4);
+  // the new doors load orders, like the rest of a site whose deliveries ride the conveyor
+  assert.equal(h.s.docks.D3!.mode, 'outbound');
+  assert.equal(h.s.docks.D4!.mode, 'outbound');
   assert.equal(h.L().rackFaces, 6);
   assert.deepEqual(siteTrucks(h.s), ['van', 'box', 'semi']);
   assert.equal(ownedEdge(h.s), BUILDING.x1, 'the whole building is the company’s');
@@ -166,7 +169,7 @@ test('a grown building survives a save, and a broken size reads as a site from b
   h.s.economy.cash = 100000;
   h.cmd.expandWarehouse();
   const back = restoreSave(JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))))!.state;
-  assert.deepEqual(back.building, { size: 2, expansions: 1 });
+  assert.deepEqual(back.building, { size: 2, expansions: 1, sorting: true });
   assert.equal(getLayout(back).docks.length, 3);
   const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS)));
   file.state.building = { size: 7, expansions: 'lots' };

@@ -24,6 +24,9 @@ import { OFFICE_LEVELS, OFFICE_ROLE_DEFS, isOfficeRole, officeDesks, roleWords }
 import { CAR_PARK_LEVELS, carParkCapacity } from '../../layout/carPark';
 import { BREAKROOM_LEVELS } from '../../config/welfare';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
+import { CONVEYOR } from '../../layout/conveyors';
+import { conveyorDockFor, conveyorIn, dockClear, onConveyors, startFitting } from '../../systems/conveyorSystem';
+import { choosePlannedDock } from '../../systems/shipmentSystem';
 
 /**
  * Where a newly bought forklift starts: a free parking bay, else plugged in at a free charger, else
@@ -68,8 +71,55 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
   function setDockMode(dockId: string, mode: DockMode): CommandResult {
     const d = S().docks[dockId];
     if (!d) return fail('Unknown dock.');
+    if (d.conveyor && mode !== 'inbound') return fail(`Dock ${d.number} has a conveyor: it takes deliveries only. Take the conveyor out first.`);
     d.mode = mode;
     return ok(`Dock ${d.number}: ${mode === 'any' ? 'inbound & outbound' : `${mode} only`}`);
+  }
+
+  /**
+   * Fit an inbound conveyor to a dock (layout/conveyors.ts): its deliveries ride to the sorting area and no forklift
+   * works the door. The fitters start once the door is clear (conveyorSystem); meanwhile no new truck or order goes there.
+   */
+  function fitConveyor(dockId: string, free = false): CommandResult {
+    const s = S();
+    const c = ctx();
+    const d = s.docks[dockId];
+    if (!d) return fail('Unknown dock.');
+    if (!effectiveFixtures(s).sortingArea) return fail('Build the sorting area first (Upgrades → Warehouse): the conveyors run to it.');
+    if (d.conveyor) return fail(d.conveyor === 'fitting' ? `Dock ${d.number}'s conveyor is being fitted.` : `Dock ${d.number} already has a conveyor.`);
+    const docks = Object.values(s.docks);
+    if (!docks.some((o) => o !== d && !o.conveyor)) return fail('Keep at least one dock for the forklifts to load orders at.');
+    if (!free) {
+      if (s.economy.cash < CONVEYOR.fitCost) return fail(`Not enough cash: $${CONVEYOR.fitCost.toLocaleString('en-US')} needed.`);
+      spend(c, CONVEYOR.fitCost, `Conveyor at Dock ${d.number}`, 'purchase');
+    }
+    startFitting(c, d, (id) => choosePlannedDock(c, s.shipments[id]!));
+    c.fx.push({ type: 'sound', id: 'success' });
+    // a clear door is fitted at once; a busy one as soon as it is clear (conveyorSystem)
+    if (dockClear(c, d)) {
+      conveyorIn(c, d);
+      return ok(`Conveyor working at Dock ${d.number}.`);
+    }
+    return ok(`Dock ${d.number} gets a conveyor as soon as its door is clear: no new trucks or orders go there meanwhile.`);
+  }
+
+  /** Take a dock's conveyor out (nothing on its part of the line, no truck at the door): forklifts can work it again. */
+  function removeConveyor(dockId: string): CommandResult {
+    const s = S();
+    const d = s.docks[dockId];
+    if (!d) return fail('Unknown dock.');
+    if (!d.conveyor) return fail(`Dock ${d.number} has no conveyor.`);
+    if (d.conveyor === 'fitted') {
+      if (d.truckId) return fail(`A truck is at Dock ${d.number}: take the conveyor out once it has gone.`);
+      const own = [`F:${d.id}`, `T:${d.id}`];
+      if (onConveyors(s).some((p) => p.loc.kind === 'conveyor' && (p.loc.dockId === d.id || own.includes(p.loc.seg)))) {
+        return fail(`Wait for Dock ${d.number}'s conveyor to run empty.`);
+      }
+    }
+    delete d.conveyor;
+    delete d.beltAt;
+    d.mode = 'any';
+    return ok(`Dock ${d.number}: conveyor out. Forklifts load and unload there again.`);
   }
 
   const STRATEGY_TEXT: Record<SlottingStrategy, string> = {
@@ -368,7 +418,10 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
         // a sorter joins every shift, so the lanes are cleared from the start
         for (const sh of SHIFT_IDS) if (s.staffing.roster.counts[sh].sorter === 0) s.staffing.roster.counts[sh].sorter = 1;
         syncRoster(s);
-        detail = 'Eight sort lanes in the east hall, and a sorter on every shift. Deliveries are unloaded into the lanes and scanned, checked and labelled before a forklift puts them away by demand. More sorters in the Staff tab.';
+        // its first conveyor comes with it, at the dock nearest the sorting area that is not the site's only one
+        const dock = conveyorDockFor(s);
+        if (dock) fitConveyor(dock.id, true);
+        detail = `Eight sort lanes in the east hall, a sorter on every shift${dock ? ` and a conveyor from Dock ${dock.number}` : ''}. Deliveries ride the conveyor to the lanes and are scanned, checked and labelled before a forklift puts them away by demand. More sorters in the Staff tab.`;
         break;
       }
       default:
@@ -396,7 +449,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     if (s.economy.cash < next.cost) return fail(`Not enough cash: $${next.cost.toLocaleString('en-US')} needed.`);
     const docksBefore = Object.keys(s.docks).length;
     spend(c, next.cost, `Grew into a ${next.name.toLowerCase()}`, 'purchase');
-    s.building = { size: next.size, expansions: (s.building?.expansions ?? 0) + 1 };
+    s.building = { ...s.building, size: next.size, expansions: (s.building?.expansions ?? 0) + 1 };
     const L = syncLayoutState(s);
     const newDocks = L.docks.length - docksBefore;
     const built = [newDocks > 0 ? (newDocks === 1 ? `Dock ${L.docks.length}` : `${newDocks} docks`) : '', `${next.adds.rackFaces} more rack line${next.adds.rackFaces === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
@@ -446,6 +499,8 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
 
   return {
     setDockMode,
+    fitConveyor: (dockId: string) => fitConveyor(dockId),
+    removeConveyor,
     sendTractor,
     returnTractorToBay,
     setAutoCrew,

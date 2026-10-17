@@ -21,7 +21,8 @@ import { TRUCK_STATUS_LABEL, entityLabel } from '../../game/ui-model/describe';
 import { bottleneckTab, bottlenecks } from '../../game/ui-model/views';
 import { creditBlocker } from '../../game/ui-model/blockers';
 import { audio } from '../../game/audio/audioService';
-import type { SiteId } from '../../game/config/sites';
+import { effectiveFixtures, type SiteId } from '../../game/config/sites';
+import { CONVEYOR } from '../../game/layout/conveyors';
 
 export type ActionIcon =
   | 'tractor'
@@ -45,7 +46,8 @@ export type ActionIcon =
   | 'recount'
   | 'mode'
   | 'details'
-  | 'truck';
+  | 'truck'
+  | 'conveyor';
 
 export interface Action {
   id: string;
@@ -347,7 +349,7 @@ export function forkliftsForPallet(s: GameState, L: SiteLayout, p: Pallet): { f:
 
 export function palletPickActions(s: GameState, p: Pallet): Action[] {
   const L = getLayout(s);
-  if (p.loc.kind === 'forklift') return [];
+  if (p.loc.kind === 'forklift' || p.loc.kind === 'conveyor') return [];
   // a recount already paid for is not lost: the pick-up puts the records right (once a forklift is counting it, it is left to finish)
   const task = p.taskId ? s.tasks[p.taskId] : undefined;
   const recount = task?.type === 'recount' && task.status !== 'active';
@@ -380,6 +382,7 @@ const andList = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).jo
 /** Why the pallet panel has no pick-up button for a pallet (palletPickActions is empty), or '' when it has one. */
 export function palletPickBlocked(s: GameState, p: Pallet): string {
   if (p.loc.kind === 'forklift') return `${p.loc.forkliftId} is carrying it.`;
+  if (p.loc.kind === 'conveyor') return 'It is on the conveyor: it drops into a sort lane in the sorting area.';
   if (palletPickActions(s, p).length) return '';
   const by = new Map<string, string[]>();
   for (const f of Object.values(s.forklifts)) {
@@ -455,8 +458,11 @@ export function dockActions(s: GameState, d: Dock): Action[] {
       run: () => runCommand('repairDock', d.id),
     });
   }
-  if (!d.truckId && d.status !== 'offline') {
-    for (const t of waitingTrucksFor(s).slice(0, 4)) {
+  if (!d.truckId && d.status !== 'offline' && d.conveyor !== 'fitting') {
+    // a conveyor door takes deliveries only
+    for (const t of waitingTrucksFor(s)
+      .filter((k) => d.conveyor !== 'fitted' || k.direction === 'inbound')
+      .slice(0, 4)) {
       out.push({
         id: `assign:${t.id}`,
         label: `Assign ${t.id}`,
@@ -466,7 +472,36 @@ export function dockActions(s: GameState, d: Dock): Action[] {
       });
     }
   }
+  out.push(...conveyorActions(s, d));
   return out;
+}
+
+/** Fit a conveyor to the dock (or take it out): the sorting area's conveyors carry its deliveries to the sort lanes. */
+export function conveyorActions(s: GameState, d: Dock): Action[] {
+  if (!effectiveFixtures(s).sortingArea) return [];
+  if (d.conveyor) {
+    return [
+      {
+        id: 'conveyor:out',
+        label: d.conveyor === 'fitting' ? 'Stop fitting the conveyor' : 'Take the conveyor out',
+        hint: 'Forklifts load and unload at this door again',
+        icon: 'conveyor',
+        run: () => runCommand('removeConveyor', d.id),
+      },
+    ];
+  }
+  const others = Object.values(s.docks).filter((o) => o !== d && !o.conveyor).length;
+  const broke = creditBlocker(creditLeft(s), CONVEYOR.fitCost);
+  return [
+    {
+      id: 'conveyor:fit',
+      label: `Fit a conveyor · ${fmtMoney(CONVEYOR.fitCost)}`,
+      hint: others ? (broke ?? 'Deliveries here ride a conveyor to the sorting area; no forklift works the door') : 'Keep one dock for the forklifts to load orders at',
+      icon: 'conveyor',
+      disabled: !others || !!broke,
+      run: () => runCommand('fitConveyor', d.id),
+    },
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -544,7 +579,7 @@ function forkliftOrders(s: GameState, L: SiteLayout, f: Forklift, target: PickTa
   const hasJobPallet = !!carrying || (!!task?.palletId && task.manual);
   if (ref?.kind === 'pallet') {
     const p = s.pallets[ref.id];
-    if (p && p.loc.kind !== 'forklift') {
+    if (p && p.loc.kind !== 'forklift' && p.loc.kind !== 'conveyor') {
       out.push({
         id: 'pickup',
         label: `Pick up ${p.id}`,

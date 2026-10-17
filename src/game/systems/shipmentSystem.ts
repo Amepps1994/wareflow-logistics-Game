@@ -46,8 +46,9 @@ export function shipmentSystem(ctx: SimContext): void {
 
 export function choosePlannedDock(ctx: SimContext, sh: Shipment): string {
   const { s } = ctx;
-  const docks = Object.values(s.docks).filter((d) => d.mode !== 'inbound');
-  const pool = docks.length ? docks : Object.values(s.docks);
+  // never a conveyor dock (its lane is the conveyor's) or one being fitted with one
+  const docks = Object.values(s.docks).filter((d) => d.mode !== 'inbound' && !d.conveyor);
+  const pool = docks.length ? docks : Object.values(s.docks).filter((d) => !d.conveyor);
   let best = pool[0]!;
   let bestScore = Infinity;
   for (const d of pool) {

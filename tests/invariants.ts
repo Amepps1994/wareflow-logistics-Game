@@ -36,6 +36,10 @@ export function palletViolations(s: GameState): string[] {
       else if (t.cargo.filter((x) => x === p.id).length !== 1) out.push(`${p.id} is on ${loc.truckId} ${t.cargo.filter((x) => x === p.id).length} times`);
     } else if (loc.kind === 'forklift') {
       if (s.forklifts[loc.forkliftId]?.carried !== p.id) out.push(`${p.id} is on ${loc.forkliftId}, which carries ${s.forklifts[loc.forkliftId]?.carried ?? 'nothing'}`);
+    } else if (loc.kind === 'conveyor') {
+      if (!s.docks[loc.dockId]?.conveyor) out.push(`${p.id} is on the conveyor from ${loc.dockId}, which has none`);
+      if (loc.lane && s.slots[loc.lane]?.reservedBy !== `belt:${p.id}`) out.push(`${p.id} is heading for ${loc.lane}, which is held for ${s.slots[loc.lane]?.reservedBy ?? 'nobody'}`);
+      if (!Number.isFinite(loc.s) || loc.s < 0) out.push(`${p.id} is ${loc.s} m along ${loc.seg}`);
     }
     if (p.taskId && !s.tasks[p.taskId]) out.push(`${p.id} is reserved by ${p.taskId}, which no longer exists`);
   }
@@ -71,6 +75,12 @@ export function taskViolations(s: GameState): string[] {
     if (!t || t.forkliftId !== f.id || t.status !== 'active') out.push(`${f.id} works on ${f.taskId}, which is ${t ? `${t.status} for ${t.forkliftId}` : 'gone'}`);
   }
   for (const [id, st] of Object.entries(s.slots)) {
+    // a sort lane held for a cage on the conveyor, by that cage
+    if (st.reservedBy?.startsWith('belt:')) {
+      const p = s.pallets[st.reservedBy.slice(5)];
+      if (p?.loc.kind !== 'conveyor' || p.loc.lane !== id) out.push(`${id} is held for ${st.reservedBy}, which is not heading for it`);
+      continue;
+    }
     if (st.reservedBy && !s.tasks[st.reservedBy]) out.push(`${id} is reserved by ${st.reservedBy}, which no longer exists`);
   }
   for (const c of Object.values(s.chargers)) {

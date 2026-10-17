@@ -90,8 +90,10 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
   const sh = s.shipments[t.shipmentId];
   if (!sh) return;
   const offline = d.status === 'offline';
+  // at a conveyor dock the dock crew unloads onto the conveyor (conveyorSystem): no forklift work at its door
+  const belt = d.conveyor === 'fitted';
   if (t.direction === 'inbound') {
-    if (!offline) {
+    if (!offline && !belt) {
       for (const pid of t.cargo) {
         const p = s.pallets[pid];
         if (p && !p.taskId) {
@@ -159,6 +161,7 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
     }
   }
   // Waiting vs working status and the reason shown to the player.
+  // (at a conveyor door each cage or pallet lifted onto the boom is progress: conveyorSystem)
   const working = scan.activeTrucks.has(t.id);
   if (working) t.lastProgressAt = Math.max(t.lastProgressAt, s.time - 1);
   const stalled = s.time - t.lastProgressAt > 18 && !working;
@@ -190,6 +193,10 @@ function causeOfBlock(reason: string): DelayCause {
 function waitReason(ctx: SimContext, t: Truck, scan: TaskScan): { note: string; cause: DelayCause } {
   const { s } = ctx;
   const sh = s.shipments[t.shipmentId];
+  // a conveyor door stops unloading only when the line has backed up to it: every sort lane is full
+  if (t.direction === 'inbound' && t.assignedDock && s.docks[t.assignedDock]?.conveyor === 'fitted') {
+    return { note: 'The conveyor has backed up to the door: every sort lane is full', cause: 'sorting' };
+  }
   const tasks = scan.pendingByTruck.get(t.id) ?? [];
   const blocked = tasks.find((k) => k.blockedReason);
   if (blocked) return { note: blocked.blockedReason, cause: causeOfBlock(blocked.blockedReason) };
@@ -367,8 +374,9 @@ export function yardAutopilot(ctx: SimContext): void {
     if (t.direction !== 'inbound' || t.waitCause !== 'storage' || t.assignedDock) continue;
     if (!outboundWaiting || storageRoom(ctx, t) >= t.cargo.length) t.waitCause = null;
   }
+  // a door being fitted with a conveyor takes nobody new (layout/conveyors.ts)
   const free = Object.values(s.docks)
-    .filter((d) => !d.truckId && d.status === 'available' && d.queue.length === 0)
+    .filter((d) => !d.truckId && d.status === 'available' && d.queue.length === 0 && d.conveyor !== 'fitting')
     .sort((a, b) => a.number - b.number);
   if (!free.length) return;
   const candidates = Object.values(s.trucks).filter((t) => {
@@ -402,6 +410,8 @@ export function yardAutopilot(ctx: SimContext): void {
       t.waitCause = short && !fits.length ? 'storage' : null;
     }
     if (!fits.length) continue;
+    // a delivery goes to a conveyor door before one the forklifts would have to unload (the fewest moves, the quickest turnaround)
+    if (t.direction === 'inbound') fits = [...fits].sort((a, b) => Number(b.conveyor === 'fitted') - Number(a.conveyor === 'fitted'));
     let dock = fits[0]!;
     if (mods.smart && sh) {
       const planned = sh.plannedDock ? fits.find((d) => d.id === sh.plannedDock) : undefined;

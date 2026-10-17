@@ -36,6 +36,7 @@ import { adoptShipments, emptyContracts, signStarters } from '../systems/contrac
 import { emptyOfficeLedger } from '../systems/officeEffects';
 import { NOT_SET } from '../../utils/format';
 import { newBuilding } from '../config/warehouse';
+import { openWithConveyors } from '../systems/conveyorSystem';
 
 export interface NewGameOptions {
   tutorial: boolean;
@@ -143,6 +144,8 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
 export function syncLayoutState(s: GameState): SiteLayout {
   const L = getLayout(s);
   for (const id of Object.keys(L.slots)) s.slots[id] ??= { palletId: null, reservedBy: null };
+  // a new door at a site whose deliveries ride conveyors loads orders, like the site's other forklift doors
+  const split = Object.values(s.docks).some((d) => d.conveyor);
   for (const d of L.docks) {
     s.docks[d.id] ??= {
       id: d.id,
@@ -150,7 +153,7 @@ export function syncLayoutState(s: GameState): SiteLayout {
       status: 'available',
       truckId: null,
       queue: [],
-      mode: 'any',
+      mode: split ? 'outbound' : 'any',
       offlineUntil: 0,
       faultEventId: null,
       trucksToday: 0,
@@ -194,8 +197,9 @@ export function createInitialState(opts: NewGameOptions): GameState {
   const seed = opts.seed ?? 20481;
   const unit = opts.start === 'unit';
   const s = emptyState(seed);
-  // the small unit plays under the warehouse sizes; the classic building keeps its old fixtures
-  if (unit) s.building = newBuilding(1);
+  // the small unit plays under the warehouse sizes, and opens with its sorting area and a conveyor from Dock 2
+  // (the classic building keeps its old fixtures)
+  if (unit) s.building = { ...newBuilding(1), sorting: true };
   s.tutorial = { active: opts.tutorial, step: 0, done: false, offered: true };
   s.settings.autopilot = !opts.tutorial;
   // Southfield's two opening clients; their own trucks start about 16 min in
@@ -529,10 +533,14 @@ export function createInitialState(opts: NewGameOptions): GameState {
     entity: null,
     read: false,
   });
-  // the opening shipments belong to the two starter clients
+  // the opening shipments belong to the starter clients
   adoptShipments(s);
-  // a dock checker for every door
-  if (unit) s.staffing = emptyStaffing(L.docks.length);
+  // a dock checker for every door, and a sorter on every shift; deliveries ride the conveyor from Dock 2, Dock 1 loads orders
+  if (unit) {
+    s.staffing = emptyStaffing(L.docks.length);
+    withSorters(s);
+    openWithConveyors(s, 1);
+  }
   // the day shift's crew at their posts: FL-01 and FL-02 keep their operators
   crewAtPosts(s, L, true);
   return s;
@@ -559,8 +567,8 @@ export interface SiteOpening {
 export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
   const site = siteDef(siteId);
   const s = emptyState(o.seed, siteId);
-  // a site opened now opens at its size, with the fixtures that size gives it
-  s.building = newBuilding(site.size);
+  // a site opened now opens at its size, with the fixtures that size gives it, and its sorting area and conveyors
+  s.building = { ...newBuilding(site.size), sorting: true };
   s.time = o.time;
   s.tick = o.tick;
   s.day = o.day;
@@ -575,6 +583,9 @@ export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
   s.lastQueueAlert = o.time - 1000;
   s.metrics.lastSampleAt = o.time;
   const L = syncLayoutState(s);
+  // deliveries ride the conveyors from the docks nearest the sorting area (two at a site with four doors or more);
+  // in before the first order is booked, so it is planned at a door the forklifts load at
+  openWithConveyors(s, L.docks.length >= 4 ? 2 : 1);
   s.lowStockAlerted = [];
   const ctx = makeContext(s, [], TICK);
 
@@ -613,8 +624,14 @@ export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
     entity: null,
     read: false,
   });
-  // a dock checker for every door; the crew of the shift on the clock is already at work
+  // a dock checker for every door and a sorter on every shift; the crew of the shift on the clock is already at work
   s.staffing = emptyStaffing(L.docks.length);
+  withSorters(s);
   crewAtPosts(s, L);
   return s;
+}
+
+/** A sorter on every shift, for a site that opens with its sorting area. */
+function withSorters(s: GameState): void {
+  for (const shift of Object.values(s.staffing.roster.counts)) shift.sorter = Math.max(1, shift.sorter);
 }

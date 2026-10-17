@@ -18,7 +18,9 @@ const STEP = 15;
 
 /** A door this truck could be sent to right now: free, nobody booked or queued for it, the right mode. */
 function fittingDockFree(s: GameState, t: Truck): boolean {
-  return Object.values(s.docks).some((d) => d.status === 'available' && !d.truckId && d.queue.length === 0 && (d.mode === 'any' || d.mode === t.direction));
+  return Object.values(s.docks).some(
+    (d) => d.status === 'available' && !d.truckId && d.queue.length === 0 && d.conveyor !== 'fitting' && (d.mode === 'any' || d.mode === t.direction),
+  );
 }
 
 /**
