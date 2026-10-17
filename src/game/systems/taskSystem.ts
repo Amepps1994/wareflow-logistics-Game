@@ -262,6 +262,9 @@ export function taskSystem(ctx: SimContext): void {
       if (diff > 0 || (diff === 0 && a.t.createdAt < b.t.createdAt)) bi = i;
     }
     const { t: task, d: lane } = queue.splice(bi, 1)[0]!;
+    // a door with its comfortable number of forklifts on its work already (one inside, one on the way) takes no more
+    // for now: a third would only stand on the cross aisle, where there is seldom room to wait near the door
+    if (lane && (atDock[lane] ?? 0) >= DOCK_LANE.comfortable) continue;
     if (!assignable(ctx, task)) continue;
     const pick = pickupPoint(s, ctx.L, task);
     if (!pick) continue;
