@@ -74,11 +74,11 @@ export const SITES: SiteDef[] = [
     start: { docks: 2, rackFaces: 3, chargers: 2, coldRoom: false },
     fixtures: { docks: 3, rackFaces: 5, chargers: 2, coldRoom: false },
     forklifts: 2,
-    stock: { 'BX-M': 240, 'WTR-24': 260, 'GLV-N': 320, 'PLC-40': 120, 'TPE-48': 288, 'HLM-Y': 48 },
+    stock: { 'BX-M': 240, 'WTR-24': 260, 'GLV-N': 320, 'PLC-40': 120, 'TPE-48': 288, 'HLM-Y': 48, 'MAIL-B': 72, 'PCL-M': 120 },
     demand: {},
     volume: 1,
     scenery: 'city',
-    pitch: 'Where the company started: a small van unit for packaging, drinks and safety gear.',
+    pitch: 'Where the company started: a small van unit for packaging, drinks, safety gear and the post.',
     counters: { truck: 2490, shipment: 78466, pallet: 1000, lot: 870 },
   },
   {

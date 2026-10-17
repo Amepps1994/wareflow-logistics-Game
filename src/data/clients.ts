@@ -32,6 +32,9 @@ export const CLIENTS: ClientDef[] = [
   { name: 'Harbor & Co.', category: 'Food service', skus: ['PEA-F', 'BX-M', 'PLC-40'], destinations: ['Eastport', 'Clearwater'], minLevel: 3, style: 'steady' },
   { name: 'Chemco Solutions', category: 'Chemicals', skus: ['SLV-H', 'PLC-40'], destinations: ['Metro City', 'Northgate'], minLevel: 4, style: 'bulk' },
   { name: 'Riverside Pharma', category: 'Healthcare', skus: ['GLV-N', 'SLV-H', 'BX-M'], destinations: ['Riverside Hub', 'Clearwater'], minLevel: 4, style: 'express' },
+  // the post and the parcel carriers: their deliveries are sacks of mail and parcels in roll cages, not pallets of goods
+  { name: 'Larkspur Post', category: 'Mail & parcels', skus: ['MAIL-B', 'PCL-M'], destinations: ['Northgate', 'Sunvale', 'Metro City', 'Clearwater'], minLevel: 1, style: 'express' },
+  { name: 'Parcelway Couriers', category: 'Parcels', skus: ['PCL-M', 'BX-M', 'TPE-48'], destinations: ['Oakridge', 'Lakeview', 'Metro City'], minLevel: 1, style: 'steady' },
 ];
 
 export function clientDef(name: string): ClientDef | undefined {

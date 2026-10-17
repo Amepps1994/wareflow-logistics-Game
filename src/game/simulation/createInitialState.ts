@@ -322,23 +322,24 @@ export function createInitialState(opts: NewGameOptions): GameState {
   fl2.locks = ['dock:D1'];
   startTask(ctx, fl2, loadTask);
 
-  // --- TRK-2481: inbound, 8 pallets (the unit's van 5), arriving at the gate ----------------------------
+  // --- TRK-2481: inbound, 8 pallets (the unit's van: the post, 3 cages of parcels and 2 of mail), arriving at the gate ---
   const lines2481 = unit
     ? [
-        { sku: 'BX-M', pallets: 3 },
-        { sku: 'HLM-Y', pallets: 2 },
+        { sku: 'PCL-M', pallets: 3 },
+        { sku: 'MAIL-B', pallets: 2 },
       ]
     : [
         { sku: 'BX-M', pallets: 5 },
         { sku: 'HLM-Y', pallets: 3 },
       ];
   const n2481 = lines2481.reduce((a, l) => a + l.pallets, 0);
+  const from2481 = unit ? 'Larkspur Post' : 'Kingsport Packaging';
   const sh2481 = createShipment(s, {
     id: 'SHP-78466',
     type: 'inbound',
     carrierId: 'atlas',
-    customer: 'Kingsport Packaging',
-    origin: 'Kingsport Packaging',
+    customer: from2481,
+    origin: from2481,
     destination: s.siteName,
     lines: lines2481,
     eta: 9,
@@ -369,7 +370,7 @@ export function createInitialState(opts: NewGameOptions): GameState {
     kind,
     direction: 'inbound',
     shipmentId: sh2481.id,
-    origin: 'Kingsport Packaging',
+    origin: from2481,
     destination: s.siteName,
     eta: 9,
     spawnAt: 0,

@@ -12,7 +12,7 @@ import { adjustReputation, earn, notify, penalize, record, truckCenter } from '.
 import { dockX, LANES } from '../layout/siteLayout';
 import { taskPriority } from './taskSystem';
 import { cancelTask } from './taskSystem';
-import { product } from '../../data/products';
+import { freightWords, product } from '../../data/products';
 import { gameMinutes, plural } from '../../utils/format';
 import { DELAY, DELAY_NOTICE_MIN } from '../config/delays';
 import { mainDelay } from './delaySystem';
@@ -231,9 +231,11 @@ export function deliverInbound(ctx: SimContext, sh: Shipment, t: Truck): void {
   const lateBy = Math.round(gameMinutes(s.time - sh.deadline));
   const title = `${sh.id} delivered`;
   const ref = { kind: 'shipment' as const, id: sh.id };
+  // what came off: the whole order in its own words (cages of parcels, pallets of goods), or the pallets of a part load
+  const what = fraction >= 0.999 ? freightWords(sh.lines) : `${sh.picked} pallets`;
   // on time and in full is routine: in the bell, already read, while the +$ floats up over the truck
   if (onTime && fraction >= 0.999) {
-    record(ctx, 'success', title, `${t.id} unloaded ${sh.picked} pallets from ${sh.origin}. +$${sh.revenueEarned.toLocaleString('en-US')}`, ref);
+    record(ctx, 'success', title, `${t.id} unloaded ${what} from ${sh.origin}. +$${sh.revenueEarned.toLocaleString('en-US')}`, ref);
     return;
   }
   notify(
@@ -241,7 +243,7 @@ export function deliverInbound(ctx: SimContext, sh: Shipment, t: Truck): void {
     onTime ? 'success' : 'warning',
     title,
     onTime
-      ? `${t.id} unloaded ${sh.picked} pallets from ${sh.origin}. +$${sh.revenueEarned.toLocaleString('en-US')}`
+      ? `${t.id} unloaded ${what} from ${sh.origin}. +$${sh.revenueEarned.toLocaleString('en-US')}`
       : `Unloaded ${lateBy} min late${lateReason(sh)}. Penalty $${sh.penaltyCharged.toLocaleString('en-US')}.`,
     ref,
     true,

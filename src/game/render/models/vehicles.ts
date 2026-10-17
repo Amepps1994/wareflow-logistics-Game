@@ -303,7 +303,36 @@ export function palletBaseGeometry(): THREE.BufferGeometry {
 
 const loadCache = new Map<string, THREE.BufferGeometry>();
 
-/** Load sitting on a pallet (base top at y = 0.14). */
+/** Load styles that travel in a roll cage with its own wheeled base (no wooden pallet), drawn in their own colours. */
+export const CAGE_STYLES: ReadonlySet<string> = new Set(['mailbags', 'parcels']);
+
+const CAGE = { w: 1.1, d: 0.86, h: 1.42, base: 0.15, frame: '#b9c1d0' };
+
+/** A roll cage: castors, a deck and mesh sides on three sides (the front stays open), its deck at y = CAGE.base. */
+function rollCage(b: GeoBuilder): void {
+  const { w, d, h, base, frame } = CAGE;
+  for (const x of [-0.46, 0.46])
+    for (const z of [-0.34, 0.34]) {
+      b.cyl(0.055, 0.055, 0.045, 8, x, 0.055, z, '#2b2f3a', { rx: Math.PI / 2 });
+      b.box(0.05, 0.05, 0.05, x, 0.12, z, frame);
+    }
+  b.box(w, 0.04, d, 0, base - 0.02, 0, '#9aa3b5');
+  const x0 = -w / 2 + 0.02;
+  const x1 = w / 2 - 0.02;
+  const z0 = -d / 2 + 0.02;
+  const z1 = d / 2 - 0.02;
+  for (const x of [x0, x1]) for (const z of [z0, z1]) b.box(0.035, h, 0.035, x, base + h / 2, z, frame);
+  // the mesh: rails along the back and both ends, and uprights between them
+  for (let k = 1; k <= 6; k++) {
+    const y = base + (k * h) / 6.1;
+    for (const x of [x0, x1]) b.box(0.018, 0.018, d - 0.04, x, y, 0, frame);
+    b.box(w - 0.04, 0.018, 0.018, 0, y, z0, frame);
+  }
+  for (let k = 1; k < 5; k++) b.box(0.014, h, 0.014, x0 + (k * (x1 - x0)) / 5, base + h / 2, z0, frame);
+  for (let k = 1; k < 4; k++) for (const x of [x0, x1]) b.box(0.014, h, 0.014, x, base + h / 2, z0 + (k * (z1 - z0)) / 4, frame);
+}
+
+/** Load sitting on a pallet (base top at y = 0.14); mail and parcels in a roll cage of their own instead. */
 export function palletLoadGeometry(style: string): THREE.BufferGeometry {
   const hit = loadCache.get(style);
   if (hit) return hit;
@@ -312,6 +341,50 @@ export function palletLoadGeometry(style: string): THREE.BufferGeometry {
   const white = '#ffffff';
   const tape = '#d9d0c4';
   switch (style) {
+    case 'mailbags': {
+      // grey post sacks tied at the neck, two layers of four, a little out of line like real sacks
+      rollCage(b);
+      const sack = ['#e7eaf1', '#d5dae4', '#eef0f5', '#cfd5e1'];
+      let k = 0;
+      for (let l = 0; l < 2; l++)
+        for (const x of [-0.25, 0.25])
+          for (const z of [-0.19, 0.19]) {
+            const y = CAGE.base + 0.22 + l * 0.44;
+            const j = (k % 3) * 0.02 - 0.02;
+            b.rbox(0.46, 0.42, 0.34, 0.15, x + j, y, z - j, sack[k % sack.length]!);
+            b.cyl(0.045, 0.06, 0.08, 8, x + j, y + 0.24, z - j, '#8d96a8');
+            k++;
+          }
+      b.box(0.3, 0.02, 0.2, 0.25, CAGE.base + 0.89, 0.19, '#e14b3f'); // a priority label on one sack
+      break;
+    }
+    case 'parcels': {
+      // a cage of parcels of every size, brown boxes and white mailers, address labels facing out
+      rollCage(b);
+      const brown = ['#d9b07c', '#c99c66', '#e3c093', '#f2f2ee', '#cfa572'];
+      const boxes: [number, number, number, number, number, number][] = [
+        // w, h, d, x, y (bottom above the deck), z
+        [0.5, 0.36, 0.4, -0.26, 0, -0.18],
+        [0.46, 0.3, 0.38, 0.27, 0, -0.18],
+        [0.48, 0.4, 0.36, -0.25, 0, 0.2],
+        [0.42, 0.26, 0.34, 0.25, 0, 0.2],
+        [0.36, 0.3, 0.32, -0.3, 0.36, -0.16],
+        [0.58, 0.24, 0.36, 0.18, 0.3, -0.2],
+        [0.4, 0.34, 0.3, -0.22, 0.4, 0.18],
+        [0.44, 0.22, 0.4, 0.26, 0.26, 0.18],
+        [0.32, 0.26, 0.28, -0.3, 0.66, -0.12],
+        [0.5, 0.3, 0.34, 0.15, 0.54, -0.14],
+        [0.38, 0.2, 0.3, 0.24, 0.48, 0.2],
+        [0.3, 0.22, 0.26, -0.2, 0.74, 0.2],
+      ];
+      boxes.forEach(([bw, bh, bd, x, y, z], i) => {
+        const yc = CAGE.base + y + bh / 2;
+        b.box(bw, bh, bd, x, yc, z, brown[i % brown.length]!, { top: 1 });
+        if (i % 2 === 0) b.box(0.14, 0.1, 0.012, x, yc, z + bd / 2 + 0.006, '#ffffff'); // address label
+        else b.box(bw + 0.005, 0.04, 0.06, x, yc + bh / 2 - 0.01, z, tape); // tape over the top
+      });
+      break;
+    }
     case 'crates':
       for (let l = 0; l < 3; l++)
         for (const x of [-0.29, 0.29])

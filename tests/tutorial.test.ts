@@ -74,10 +74,14 @@ test('the small unit plays the guided shift with vans: the delivery at Dock 2, t
   playTheYard(h);
   // and every truck the clients send afterwards is a van too
   clickThroughTheRest(h);
-  h.run(simSecondsFromGameMinutes(120));
-  const trucks = Object.values(h.s.trucks);
-  assert.ok(trucks.length > 0);
-  for (const t of trucks) assert.equal(t.kind, 'van', `${t.id} is a ${t.kind}`);
+  // every truck seen in the yard over the next two hours (the yard can stand empty for a moment between them)
+  const seen = new Map<string, string>();
+  h.run(simSecondsFromGameMinutes(120), () => {
+    for (const t of Object.values(h.s.trucks)) seen.set(t.id, t.kind);
+    return false;
+  });
+  assert.ok(seen.size > 0);
+  for (const [id, kind] of seen) assert.equal(kind, 'van', `${id} is a ${kind}`);
 });
 
 test('buying an upgrade during the upgrade step moves the shift on', () => {
