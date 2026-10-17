@@ -497,7 +497,7 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
 /**
  * Where the company's part of the building ends (x). A distribution centre (and a site from before warehouse
  * sizes) has the whole building; a smaller size has the west end, room for the docks and rack lines that size can
- * hold, and the rest of the building stands empty, to let, until the site grows into it.
+ * hold, and the rest of the building stands empty until the site grows into it.
  */
 export function ownedEdge(s: SizedSite): number {
   if (!s.building || s.building.size >= 3) return BUILDING.x1;

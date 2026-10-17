@@ -1,7 +1,7 @@
 /**
  * The site's own buildings beside the yard that change as the company grows:
  * the office block and the staff car park. Before the company rents it the
- * block stands grey with a To let board; rented a floor at a time (Upgrades →
+ * block stands empty and grey; rented a floor at a time (Upgrades →
  * Site office), its cladding and trim take the company's colours, its door
  * gets a sign and more of its windows are lit after dark. The car park's
  * bays follow its upgrade level, and the cars in them come and go with the
@@ -15,7 +15,7 @@ import { GeoBuilder, materialsOf, mesh, meshesIn } from '../geo';
 import { P } from '../palette';
 import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, litMaterial } from '../nightLights';
-import { toLetSign, wallSign } from '../textures';
+import { wallSign } from '../textures';
 import { WALK } from '../../layout/walkways';
 import { OFFICE_LEVELS } from '../../config/office';
 import { CAR, bayAt, carParkBays, roadSpot } from '../../layout/carPark';
@@ -191,19 +191,11 @@ export class SiteLayer {
     this.buildings.add(mesh(b.build()));
     if (!lit.empty) this.buildings.add(mesh(lit.build(), glowingMaterial()));
     this.buildings.add(contact.build());
-    // the sign over the door, or the To let boards on the faces that look at the yard
+    // the company's sign over the door once it rents the block
     if (rented) {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', 'Site office'), transparent: true }));
       sign.position.set(d.x, 3.3, z1 + 0.06);
       this.buildings.add(sign);
-    } else {
-      const board = (w: number, h: number) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: toLetSign('Offices: rent them from Upgrades'), transparent: true }));
-      const west = board(7, 1.75);
-      west.position.set(x0 - 0.06, H - 1.6, cz);
-      west.rotation.y = -Math.PI / 2;
-      const south = board(5.6, 1.4);
-      south.position.set(x0 + 4.2, H - 1.5, z1 + 0.06);
-      this.buildings.add(west, south);
     }
   }
 }

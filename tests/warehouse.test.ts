@@ -32,7 +32,7 @@ test('a new career starts in a small unit that only takes vans', () => {
     assert.ok(c.terms.pallets[1] <= 5, `${c.client}: van loads`);
   }
   for (const t of Object.values(h.s.trucks)) assert.equal(t.kind, 'van', t.id);
-  assert.ok(ownedEdge(h.s) < BUILDING.x1, 'the rest of the building is to let');
+  assert.ok(ownedEdge(h.s) < BUILDING.x1, 'the rest of the building stands empty');
   // a couple of hours of the clients' own traffic: vans only
   h.run(simSecondsFromGameMinutes(150));
   for (const t of Object.values(h.s.trucks)) assert.equal(t.kind, 'van', t.id);

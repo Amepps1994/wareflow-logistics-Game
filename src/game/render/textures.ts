@@ -130,32 +130,6 @@ export function wallSign(title: string, subtitle: string): THREE.Texture {
   });
 }
 
-/** The board on the empty end of a building the company has not grown into yet. */
-export function toLetSign(subtitle: string): THREE.Texture {
-  return cached(`tolet:${subtitle}`, () => {
-    const [c, ctx] = canvas(1024, 256);
-    ctx.fillStyle = '#ffffff';
-    roundRect(ctx, 8, 8, 1008, 240, 28);
-    ctx.fill();
-    ctx.fillStyle = '#d63a2f';
-    roundRect(ctx, 32, 36, 300, 184, 20);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `800 88px ${FONT}`;
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'center';
-    ctx.fillText('TO LET', 182, 160);
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#16244f';
-    ctx.font = `800 72px ${FONT}`;
-    ctx.fillText('Unit available', 372, 122);
-    ctx.fillStyle = '#5b6785';
-    ctx.font = `600 46px ${FONT}`;
-    ctx.fillText(subtitle, 374, 194);
-    return toTexture(c, { aniso: 8 });
-  });
-}
-
 /** Roll-up door slats (tileable vertically). */
 export function doorSlats(): THREE.Texture {
   return cached('door', () => {

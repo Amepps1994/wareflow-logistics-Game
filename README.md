@@ -346,7 +346,7 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   traffic by itself: the work comes from the contracts you sign.
 - **Warehouse size**: a new career starts in a **small unit** with two van
   doors, three rack lines and two forklifts, and only vans come in; the rest
-  of the building stands grey, with a To let board. **Upgrades → Warehouse
+  of the building stands empty and grey. **Upgrades → Warehouse
   size** grows it into a **warehouse** (network level 2, 65 reputation,
   $24,000: a third dock, two more rack lines and lorries) and then a
   **distribution centre** (level 3, 75 reputation, $48,000: a fourth dock,
@@ -595,7 +595,7 @@ Real parcel and warehouse operators (a Royal Mail mail centre, a DHL hub, an
 Amazon fulfilment centre) run the floor from a site office: shift and
 operations managers, finance, IT for the warehouse system and scanners, and
 the people who look after the clients. In WareFlow the office block beside
-the staff car park stands empty, with a To let board, until you rent it from
+the staff car park stands empty and grey until you rent it from
 **Upgrades → Site → Site office**, a floor at a time: a corner of the ground
 floor with 2 desks at any size ($8,000), the whole ground floor with 4 desks
 once the site is a warehouse ($14,000), and both floors with 7 desks at a
