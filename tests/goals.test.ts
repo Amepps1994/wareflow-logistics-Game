@@ -297,8 +297,10 @@ test('a locked goal carries its reason, in the words the site menu and the Upgra
   s.economy.cash = 1000;
   rows = view();
   assert.equal(rows['upgrade']!.state, 'locked');
-  assert.equal(rows['upgrade']!.reason, 'The cheapest upgrade costs $4,000; $3,000 more needed.');
-  assert.equal(goalFacts(n.states, n.progress).cheapestUpgrade, 4000);
+  // safety training (config/upgrades.ts) is the cheapest upgrade a site can buy
+  const cheapest = goalFacts(n.states, n.progress).cheapestUpgrade!;
+  assert.equal(cheapest, 3000);
+  assert.equal(rows['upgrade']!.reason, `The cheapest upgrade costs $${cheapest.toLocaleString('en-US')}; $${(cheapest - 1000).toLocaleString('en-US')} more needed.`);
   // affordable: nothing stands in the way, and one site of two counts as progress
   s.economy.cash = 40000;
   rows = view();

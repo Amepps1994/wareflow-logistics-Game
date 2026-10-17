@@ -43,9 +43,11 @@ import {
 import { getLayout } from '../layout/siteLayout';
 import { carParkCapacity } from '../layout/carPark';
 import { breakSeats } from '../config/welfare';
+import { SAFETY } from '../config/safety';
+import { hasBarriers, hasSafetyTraining, siteSafety } from '../systems/safetySystem';
 import { sortLaneCounts } from '../simulation/helpers';
 import type { Tone } from './describe';
-import { fmtDuration, gameMinutes } from '../../utils/format';
+import { clockString, fmtDuration, gameMinutes } from '../../utils/format';
 import { OFFICE_ROLE_DEFS, isOfficeRole } from '../config/office';
 import { officeWeight } from '../systems/officeEffects';
 import { officeView, type OfficeView } from './office';
@@ -165,6 +167,8 @@ export interface StaffView {
   carPark: { level: number; bays: number; used: number; onRoad: number; overflowToday: number };
   /** Staff welfare: the score, the pace it sets (as a percentage either way) and what made it. */
   welfare: { score: number; pacePct: number; reasons: { label: string; delta: number }[]; seats: number; breakroom: number };
+  /** Site safety (config/safety.ts): the score and what made it, today's near misses, recent accidents, and whether the two upgrades are in. */
+  safety: { score: number; reasons: { label: string; delta: number }[]; nearMissesToday: number; accidentsRecent: number; accidents: number; barriers: boolean; training: boolean };
 }
 
 export function staffRow(s: GameState, m: StaffMember): StaffRow {
@@ -281,6 +285,16 @@ export function staffView(s: GameState): StaffView {
   if (onRoad > 0) issues.push({ key: 'carpark', text: `Car park full: ${onRoad} ${onRoad === 1 ? 'person is' : 'people are'} parked on the road and walk in through the gate.`, tone: 'warn' });
   const welfare = siteWelfare(s);
   if (welfare.reasons.some((r) => r.label.includes('on break'))) issues.push({ key: 'seats', text: `More people on break than seats: welfare suffers. A bigger breakroom (Upgrades → Site) has more.`, tone: 'warn' });
+  const safety = siteSafety(s);
+  const hurt = members(s).filter((m) => (m.injuredUntil ?? -1) > s.time);
+  for (const m of hurt) issues.push({ key: `hurt:${m.id}`, text: `${m.name} is off work after an accident, back ${clockString(m.injuredUntil!)} tomorrow; the ${SHIFT_BY_ID[m.shift].label.toLowerCase()} shift runs one short.`, tone: 'bad' });
+  if (safety.nearMissesToday >= SAFETY.warnMisses || safety.score < SAFETY.warnBelow) {
+    issues.push({
+      key: 'safety',
+      text: `${safety.nearMissesToday} near miss${safety.nearMissesToday === 1 ? '' : 'es'} between people and forklifts today (safety ${safety.score}/100). ${hasBarriers(s) ? '' : 'Pedestrian barriers (Upgrades → Site) keep them apart. '}${hasSafetyTraining(s) ? '' : 'Safety training makes an accident less likely.'}`.trim(),
+      tone: safety.accidentsRecent > 0 ? 'bad' : 'warn',
+    });
+  }
   const minutes = gameMinutes(next.at - s.time);
   return {
     shift: cur,
@@ -320,6 +334,15 @@ export function staffView(s: GameState): StaffView {
       used: baysInUse(s),
       onRoad: parkedOnRoad(s),
       overflowToday: s.carPark?.overflowToday ?? 0,
+    },
+    safety: {
+      score: Math.round(safety.score),
+      reasons: safety.reasons,
+      nearMissesToday: safety.nearMissesToday,
+      accidentsRecent: safety.accidentsRecent,
+      accidents: s.safety?.accidents ?? 0,
+      barriers: hasBarriers(s),
+      training: hasSafetyTraining(s),
     },
     welfare: {
       score: Math.round(welfare.score),

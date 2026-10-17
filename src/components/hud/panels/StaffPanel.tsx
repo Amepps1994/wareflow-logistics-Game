@@ -45,6 +45,15 @@ export function StaffPanel() {
             Welfare {v.welfare.score}/100 · pace {v.welfare.pacePct > 0 ? '+' : ''}
             {v.welfare.pacePct}% · {v.welfare.seats} seats in the break area
           </span>
+          <span
+            className={cx(ps.subtitle, v.safety.score < 60 && st.safetyLow)}
+            title={`Site safety: ${v.safety.reasons.map((r) => `${r.label} ${r.delta > 0 ? '+' : ''}${r.delta}`).join(', ')}. A near miss is a forklift passing fast and close by someone on foot; a few end in an accident, with a claim, lost reputation and someone off work for a day. Pedestrian barriers and safety training (Upgrades → Site) make the site safer.`}
+          >
+            Safety {v.safety.score}/100 · {v.safety.nearMissesToday} near miss{v.safety.nearMissesToday === 1 ? '' : 'es'} today
+            {v.safety.accidents ? ` · ${v.safety.accidents} accident${v.safety.accidents === 1 ? '' : 's'} so far` : ''}
+            {v.safety.barriers ? ' · barriers' : ''}
+            {v.safety.training ? ' · trained' : ''}
+          </span>
         </div>
       </header>
 

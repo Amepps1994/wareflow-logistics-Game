@@ -61,7 +61,7 @@ import type { SimContext } from '../simulation/context';
 import { addLedger, notify } from '../simulation/helpers';
 import type { Pallet } from '../../types/game';
 import { approachAngle, dist } from '../../utils/math';
-import { dayOf } from '../../utils/format';
+import { clockString, dayOf } from '../../utils/format';
 
 const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
 const NOT_ON_SITE = -1;
@@ -773,7 +773,8 @@ function seat(s: GameState, m: StaffMember, f: Forklift): void {
 
 /** Is this member's crew due on site now (their shift, or the next one about to start)? */
 function due(s: GameState, m: StaffMember): boolean {
-  if (m.dismissed) return false;
+  // off the roster, or off work after an accident (systems/safetySystem.ts)
+  if (m.dismissed || (m.injuredUntil ?? -1) > s.time) return false;
   if (m.shift === shiftAt(s.time)) return true;
   const next = nextShiftChange(s.time);
   return m.shift === next.shift && next.at - s.time <= STAFF.callLeadMinutes * SIM_SECONDS_PER_GAME_MINUTE;
@@ -1291,6 +1292,7 @@ export function staffActivity(s: GameState, m: StaffMember): string {
   };
   switch (m.status) {
     case 'offsite':
+      if ((m.injuredUntil ?? -1) > s.time) return `Off work after an accident, back ${clockString(m.injuredUntil!)} tomorrow`;
       return m.dismissed ? 'At home, off the roster' : `Off duty until the ${SHIFT_BY_ID[m.shift].label.toLowerCase()} shift`;
     case 'arriving': {
       const from = (m.bay ?? 0) < 0 ? 'the road (the car park was full)' : 'the car park';

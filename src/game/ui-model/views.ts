@@ -14,6 +14,8 @@ import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_STEP } from '../config/tutorial';
 import { clockString, gameMinutes, fmtDuration, fmtMoney, isSet } from '../../utils/format';
 import { canBuyUpgrade, siteDef } from '../config/sites';
 import { DOCK_REPAIR } from '../config/balance';
+import { SAFETY } from '../config/safety';
+import { siteSafety } from '../systems/safetySystem';
 import { SLA } from '../config/contracts';
 import { collecting, inStarterTerm, onTimeShare } from '../systems/contractSystem';
 import { shipmentDelayText, shipmentLostText } from './delays';
@@ -674,6 +676,7 @@ export function tripSummary(s: GameState, truckId: string): TripSummary | null {
 
 /** What each cause of a reputation change is called on the Performance tab. */
 export const REPUTATION_CAUSE_LABEL: Record<ReputationCause, string> = {
+  safety: 'Accidents on the floor',
   onTime: 'Shipments on time',
   late: 'Late shipments',
   short: 'Loads short of the order',
@@ -820,6 +823,19 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   for (const t of Object.values(s.trucks)) {
     if (t.status !== 'waiting' || !t.assignedDock) continue;
     out.push({ id: `stuck:${t.id}`, tone: 'warn', title: `${t.id} stuck at Dock ${t.assignedDock.slice(1)}`, detail: t.note || 'Waiting', entity: { kind: 'truck', id: t.id } });
+  }
+  // people and forklifts crossing paths
+  const safety = siteSafety(s);
+  if (safety.nearMissesToday >= SAFETY.warnMisses || safety.accidentsRecent > 0) {
+    const n = safety.nearMissesToday;
+    out.push({
+      id: 'safety',
+      tone: safety.accidentsRecent > 0 ? 'bad' : 'warn',
+      title: safety.accidentsRecent > 0 ? `Accident on the floor: safety ${safety.score}/100` : `${n} near miss${n === 1 ? '' : 'es'} on the floor today`,
+      detail: 'People on foot and forklifts are crossing paths. Pedestrian barriers keep them apart; safety training makes an accident less likely.',
+      entity: { kind: 'warehouse', id: 'site' },
+      upgrade: buyable('pedestrianBarriers') ?? buyable('safetyTraining'),
+    });
   }
   // storage
   const c = storageCounts(s, L);

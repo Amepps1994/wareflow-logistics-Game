@@ -603,8 +603,10 @@ function normalise(state: GameState): GameState {
   // the site office's figures for the day and the car park's (a save from before them has none)
   out.office = over(fresh.office, state.office);
   out.carPark = over(fresh.carPark, state.carPark);
-  // the weather plan (a save from before weather has none: the system plans from the day it is loaded)
+  // the weather plan (a save from before weather has none: the system plans from the day it is loaded), and the safety record
   out.weather = over(fresh.weather, state.weather);
+  out.safety = over(fresh.safety, state.safety);
+  out.safety.accidentDays = out.safety.accidentDays.filter((d) => typeof d === 'number' && Number.isFinite(d));
   if (!isWeatherKind(out.weather.current)) out.weather.current = 'clear';
   out.weather.spells = out.weather.spells.filter((sp) => isRecord(sp) && isWeatherKind(sp.kind) && typeof sp.from === 'number' && typeof sp.to === 'number' && typeof sp.intensity === 'number');
   // from before booked wages were kept apart: today's wages less those not booked yet, within the day's other costs

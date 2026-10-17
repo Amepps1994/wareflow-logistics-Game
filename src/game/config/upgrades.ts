@@ -2,6 +2,7 @@ import type { UpgradeId } from '../../types/game';
 import { OFFICE_LEVELS } from './office';
 import { CAR_PARK_LEVELS, carParkCapacity } from '../layout/carPark';
 import { BREAKROOM_LEVELS, BREAK_SEATS } from './welfare';
+import { SAFETY } from './safety';
 import type { WarehouseSize } from './warehouse';
 
 export interface UpgradeDef {
@@ -215,6 +216,30 @@ export const UPGRADES: UpgradeDef[] = [
     requiresSize: BREAKROOM_LEVELS.map((l) => l.requiresSize),
     levelCosts: BREAKROOM_LEVELS.map((l) => l.cost),
     levelNames: BREAKROOM_LEVELS.map((l) => l.name),
+  },
+  {
+    id: 'pedestrianBarriers',
+    name: 'Pedestrian barriers',
+    category: 'site',
+    description:
+      'Guard rails and marked walkways keep people on foot apart from the forklifts, in the warehouse and across the yard. Most of the close passes that count as near misses today happen behind a rail instead, so the site is safer and fewer of them can end in someone being hurt.',
+    effect: () => `Near misses ${Math.round((1 - SAFETY.barriersNearMiss) * 100)}% rarer; safety score +${SAFETY.barriers}`,
+    maxLevel: 1,
+    baseCost: 4500,
+    costStep: 0,
+    requiresLevel: 1,
+  },
+  {
+    id: 'safetyTraining',
+    name: 'Safety training',
+    category: 'site',
+    description:
+      'Forklift and pedestrian safety training for every crew, with every new hire briefed: drivers slow and look at the crossings, walkers wait for them. A near miss is less than half as likely to end in an accident, with its claim, its lost reputation and someone off work for a day.',
+    effect: () => `Accidents ${Math.round((1 - SAFETY.trainingAccident) * 100)}% rarer after a near miss; safety score +${SAFETY.training}`,
+    maxLevel: 1,
+    baseCost: 3000,
+    costStep: 0,
+    requiresLevel: 1,
   },
 ];
 

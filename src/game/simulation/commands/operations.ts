@@ -443,6 +443,12 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
         detail = `Eight sort lanes in the east hall, a sorter on every shift${dock ? ` and a conveyor from Dock ${dock.number}` : ''}. Deliveries ride the conveyor to the lanes and are scanned, checked and labelled before a forklift puts them away by demand. More sorters in the Staff tab.`;
         break;
       }
+      case 'pedestrianBarriers':
+        detail = 'Guard rails and marked walkways keep people on foot apart from the forklifts: most close passes are behind a rail now. The safety score is in the Staff tab.';
+        break;
+      case 'safetyTraining':
+        detail = 'Every crew is trained and every new hire briefed: a near miss is less than half as likely to end in an accident. The safety score is in the Staff tab.';
+        break;
       default:
         break;
     }

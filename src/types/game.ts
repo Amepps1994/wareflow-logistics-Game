@@ -499,7 +499,7 @@ export type DelayCause = 'road' | 'weather' | 'gate' | 'dock' | 'assign' | 'traf
  * damaged goods shipped, rush orders declined, clients lost (walked away or cancelled) and trucks turned away (a delivery
  * refused, an order sent off empty).
  */
-export type ReputationCause = 'onTime' | 'late' | 'short' | 'road' | 'damaged' | 'declined' | 'clients' | 'refused';
+export type ReputationCause = 'onTime' | 'late' | 'short' | 'road' | 'damaged' | 'declined' | 'clients' | 'refused' | 'safety';
 
 export interface ShipmentLine {
   sku: string;
@@ -782,7 +782,11 @@ export type UpgradeId =
   /** More bays in the staff car park (layout/carPark.ts). */
   | 'carPark'
   /** A proper staff breakroom, then a welfare suite (config/welfare.ts). */
-  | 'breakroom';
+  | 'breakroom'
+  /** Guard rails and marked walkways between people and forklifts (config/safety.ts). */
+  | 'pedestrianBarriers'
+  /** Forklift and pedestrian safety training for every crew (config/safety.ts). */
+  | 'safetyTraining';
 
 /**
  * What a day's target asks for (config/daily.ts): enough shipments with most on time, a punctual day (nearly all on
@@ -968,6 +972,19 @@ export interface GameState {
   carPark: CarParkState;
   /** The site's weather, planned a day ahead (systems/weatherSystem.ts); missing in a save from before weather. */
   weather: WeatherState;
+  /** Near misses and accidents between people on foot and forklifts (systems/safetySystem.ts); missing in a save from before. */
+  safety: SafetyState;
+}
+
+export interface SafetyState {
+  nearMissesToday: number;
+  /** Near misses and accidents since the site opened. */
+  nearMisses: number;
+  accidents: number;
+  /** Game days with an accident, newest last (the last few). */
+  accidentDays: number[];
+  /** Sim time of the last accident, or -1. */
+  lastAccidentAt: number;
 }
 
 export interface CarParkState {
@@ -1260,6 +1277,10 @@ export interface StaffMember {
   bay?: number;
   /** Taken on from an agency for the peak season (config/peak.ts): paid a premium, let go when it is over. */
   agency?: boolean;
+  /** Sim time of their last near miss with a forklift (systems/safetySystem.ts). */
+  nearMissAt?: number;
+  /** Off work after an accident until this sim time. */
+  injuredUntil?: number;
 }
 
 export interface StaffRoster {

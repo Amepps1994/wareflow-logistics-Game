@@ -257,6 +257,11 @@
   white-space: nowrap;
 }
 
+/* a low safety score reads as a warning */
+.safetyLow {
+  color: var(--amber-700);
+}
+
 /* an agency temp for the peak season */
 .agency {
   flex: none;

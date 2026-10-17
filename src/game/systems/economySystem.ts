@@ -135,6 +135,7 @@ export function economySystem(ctx: SimContext): void {
       s.office.advisedToday = 0;
     }
     if (s.carPark) s.carPark.overflowToday = 0;
+    if (s.safety) s.safety.nearMissesToday = 0;
     m.dockBusy = 0;
     m.dockTotal = 0;
     m.forkliftBusy = 0;
