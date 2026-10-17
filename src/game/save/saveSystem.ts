@@ -482,6 +482,10 @@ function dropStaleReferences(s: GameState): void {
     for (const k of Object.values(tasks)) if (k.shipmentId === sh.id && k.status === 'pending') cancelTask(s, k);
   }
   for (const k of Object.values(tasks)) {
+    // a pallet already lifted off its truck is carried on to its slot after the truck has gone, as in play
+    const p = k.palletId ? pallets[k.palletId] : undefined;
+    const liftedOff = k.type === 'unload' && k.status === 'active' && p?.loc.kind === 'forklift' && forklifts[p.loc.forkliftId]?.carried === p.id;
+    if (liftedOff && k.truckId && !trucks[k.truckId]) k.truckId = null;
     if ((k.palletId && !pallets[k.palletId]) || (k.forkliftId && !forklifts[k.forkliftId]) || (k.truckId && !trucks[k.truckId])) cancelTask(s, k);
   }
   for (const p of Object.values(pallets)) if (p.taskId && !tasks[p.taskId]) p.taskId = null;
