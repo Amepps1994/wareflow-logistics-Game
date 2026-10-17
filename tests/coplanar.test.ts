@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { harness, type Harness } from './harness';
 import { WarehouseLayer } from '../src/game/render/layers/warehouse';
 import { SiteLayer } from '../src/game/render/layers/site';
+import { ApronLayer } from '../src/game/render/layers/apron';
 import { buildStaticWorld } from '../src/game/render/layers/staticWorld';
 import { forkliftGeometries, tractorGeometry, truckGeometries } from '../src/game/render/models/vehicles';
 import { vehicleMaterial } from '../src/game/render/geo';
@@ -291,6 +292,9 @@ function scene(h: Harness, decor: { sorter: boolean; breakroom: number }, office
   const site = new SiteLayer();
   site.sync(s.siteId, office, carPark);
   root.add(site.group);
+  const apron = new ApronLayer();
+  apron.sync(L);
+  root.add(apron.group);
   return root;
 }
 
