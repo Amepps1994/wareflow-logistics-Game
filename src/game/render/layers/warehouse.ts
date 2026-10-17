@@ -502,11 +502,13 @@ export class WarehouseLayer {
           ribs(g, Math.max(ra, ax < bx ? ax : bx), az, Math.min(rb, ax < bx ? bx : ax), bz, nx, nz, FLOOR_Y, H - 0.35);
         }
       } else {
-        const len = Math.abs(bz - az);
+        // between the north and south walls, which run over the corners (a second wall in the corner, shaded a
+        // little differently, would flicker against them); the coping and plinth butt against theirs
+        const len = Math.abs(bz - az) - T;
         const c = clad(ax);
         g.block(T, WALL_TOP, len, ax, 0, czz, c.wall, { ao: 0.72 });
-        g.block(T + 0.06, COPING, len + 0.02, ax, H - COPING, czz, '#f4f7fd');
-        g.block(T + 0.04, PLINTH, len + 0.02, ax, 0, czz, c.dark);
+        g.block(T + 0.06, COPING, len - 0.06, ax, H - COPING, czz, '#f4f7fd');
+        g.block(T + 0.04, PLINTH, len - 0.04, ax, 0, czz, c.dark);
         ribs(g, ax, az, bx, bz, nx, nz, FLOOR_Y, H - 0.35, gaps);
       }
       ws.solid.add(mesh(g.build()));
@@ -628,8 +630,8 @@ export class WarehouseLayer {
       r.block(w, 0.3, z1 - z0 + T, mid, H - 0.05, (z0 + z1) / 2, mine ? P.roof : P.roofGrey, { top: 1.03 });
       const ta = trimA ? a - 0.1 : a + 0.15;
       for (const z of [z1 + T / 2, z0 - T / 2]) r.block(b + 0.1 - ta, 0.55, 0.3, (ta + b + 0.1) / 2, H, z, trim);
-      if (trimA) r.block(0.3, 0.55, z1 - z0 + T, a, H, (z0 + z1) / 2, trim);
-      r.block(0.3, 0.55, z1 - z0 + T, b, H, (z0 + z1) / 2, trim);
+      if (trimA) r.block(0.3, 0.55, z1 - z0 + T - 0.3, a, H, (z0 + z1) / 2, trim);
+      r.block(0.3, 0.55, z1 - z0 + T - 0.3, b, H, (z0 + z1) / 2, trim);
       // skylights
       for (let x = x0 + 5; x < x1 - 4; x += 7.5) if (x - 1.1 > a + 0.4 && x + 1.1 < b - 0.4) r.block(2.2, 0.18, 22, x, H + 0.25, (z0 + z1) / 2 - 1, mine ? P.skylight : P.hvac, { top: 1.05 });
     };
