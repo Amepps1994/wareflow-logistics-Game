@@ -10,6 +10,7 @@ import { scheduleInbound, contractBooking } from '../src/game/systems/scheduleSy
 import { computeInventory, findStageSlot } from '../src/game/simulation/helpers';
 import { goalFacts } from '../src/game/config/goals';
 import { workload } from '../src/game/systems/contractSystem';
+import { bottlenecks } from '../src/game/ui-model/views';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
 import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_TRUCK } from '../src/game/systems/progressionSystem';
 import { Simulation } from '../src/game/simulation/Simulation';
@@ -269,4 +270,18 @@ test('the workload counts one forklift move for a conveyed pallet, and judges th
   const shared = workload(s);
   assert.ok(split.movesPerHour < shared.movesPerHour, `fewer forklift moves with the conveyor (${split.movesPerHour.toFixed(1)} < ${shared.movesPerHour.toFixed(1)})`);
   assert.ok(split.docks > shared.docks, 'the one outbound door is busier than two shared ones');
+});
+
+test('a site whose sorting area has no conveyor (bought before they came with it) is told where to fit one', () => {
+  const h = harness({ start: 'unit' });
+  const s = h.s;
+  assert.ok(!bottlenecks(s).some((b) => b.id === 'conveyor'), 'nothing to say with the conveyor in');
+  for (const d of Object.values(s.docks)) {
+    delete d.conveyor;
+    d.mode = 'any';
+  }
+  const hint = bottlenecks(s).find((b) => b.id === 'conveyor');
+  assert.ok(hint, 'Needs attention suggests it');
+  assert.equal(hint.title, 'Fit a conveyor at Dock 2');
+  assert.deepEqual(hint.entity, { kind: 'dock', id: 'D2' });
 });

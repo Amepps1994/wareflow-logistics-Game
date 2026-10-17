@@ -285,11 +285,15 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
 - **Clients** send the trucks. Each site opens with a few clients under
   contract; new ones offer contracts every few hours (see Clients and
   contracts). Sign them to grow, but only as far as the site can cope.
-- **Inbound trucks** bring pallets. Give them a dock; forklifts unload each
-  pallet and carry it into the racks. Stock on hand only rises when a pallet
-  lands in storage.
-- **Outbound orders** are picked from the racks to a dock's staging lane. Dock
-  the truck there and forklifts load it. When it leaves, the order is in
+- **Inbound trucks** bring what the clients ordered: sacks of mail and parcels
+  in roll cages, or pallets of goods. Give them a dock. At a **conveyor dock**
+  (inbound only) the dock crew lifts each cage or pallet onto a conveyor that
+  carries it up over the aisle to the sorting area, where a sorter scans it
+  before a forklift puts it away; at any other door forklifts unload each
+  pallet and carry it in. Stock on hand only rises when a pallet lands in
+  storage.
+- **Outbound orders** are picked from the racks to an outbound dock's staging
+  lane by forklift. Dock the truck there and forklifts load it. When it leaves, the order is in
   transit and pays on delivery. Its deadline is at the customer, so the truck
   and shipment panels count down to when it must **leave by**: the drive there
   and six minutes to get out of the yard come off the deadline. Past that
@@ -319,8 +323,9 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   most and what made shipments late.
 - **Upgrades** (right panel) change the simulation: extra docks and rack faces
   are built into the warehouse, more forklifts join the fleet, the sorting
-  area puts deliveries through sort lanes and sorters before the racks (see
-  The sorting area), automated sorting speeds every pallet move, the yard
+  area puts deliveries through sort lanes and sorters before the racks, with a
+  conveyor from the inbound dock (see The sorting area and the conveyors),
+  automated sorting speeds every pallet move, the yard
   upgrade speeds trucks, chargers charge faster, the
   operations software makes the autopilot smarter, the cold room stores frozen
   goods, the yard tractor helps trucks onto the docks, the training centre
@@ -485,11 +490,13 @@ night 22–06 at +30%) and three roles, each with a coloured vest in the world:
   leaves forklifts idle).
 - **Dock checkers** (lime) stand at the doors where trucks are docked. Without
   one, the forklift operator checks and signs for every pallet at the door,
-  which costs about 50 seconds per pallet.
+  which costs about 50 seconds per pallet; at a conveyor door the checker
+  unloads onto the conveyor, about twice as fast as the driver alone.
 - **Gate clerks** (blue) check trucks in and out. With none on duty the gate is
   a slow self-service kiosk; two run a fast lane.
 - **Sorters** (yellow), once the site has a sorting area, stand at the sort
-  benches and scan, check and label every delivery (see The sorting area).
+  benches and scan, check and label every delivery (see The sorting area and
+  the conveyors).
 
 At each shift change the next crew walks in and takes over: drivers finish the
 job in hand, park, and hand the forklift over before walking home. A forklift
@@ -544,26 +551,72 @@ so your experts stay. Traits are picked like names, from the site and the staff
 number, so a site always has the same people and hiring never changes how the
 rest of the game plays out.
 
-#### The sorting area
+#### Mail, parcels and goods
 
-A parcel hub or a fulfilment centre never puts a delivery straight on a shelf:
-goods come off the truck at the inbound doors, are scanned, checked and
-labelled in a sortation area, and only then are stowed. The **Sorting area**
-upgrade (Warehouse, level 2, $12,000, needs a warehouse-size building) builds
-that in the east hall: a spur off the cross aisle with eight sort lanes either
-side of it and the sort benches along its north edge, and a **sorter** joins
-every shift (Staff tab, up to three a shift, $20 an hour). From then on a
-delivery is unloaded into the nearest free sort lane (a short hop from the
-door, so the truck is emptied sooner), the sorter walks to its lane and scans
-it (about 40 game seconds a pallet for a rookie; skill, a Sharp eye and the
-automated sorter, which doubles their pace, make it quicker), its records are
-corrected on the spot, and a forklift puts it away between jobs, by demand
-class whatever the storage strategy. A sorted pallet is far less likely to be
-the one a stock check finds short. With nobody at the benches on a shift the
-lanes are cleared unscanned, the Staff tab and Needs attention say so, and
-with every lane full a delivery goes into the racks as it did before, so the
-area never stops a truck. The Stock tab counts pallets in the lanes as
-incoming; stock on hand still only rises when a pallet lands in a rack.
+Every delivery and every order is made of what the client ordered: **sacks of
+mail** and **parcels**, which travel in roll cages (a cage to a pallet
+position), or **pallets of goods** (water, boxes, gloves, electronics and the
+rest). The post (Larkspur Post) and a parcel carrier (Parcelway Couriers) offer
+contracts from level 1, and a new career's small unit opens with Larkspur Post
+as one of its three clients, its first delivery three cages of parcels and two
+of mail. A truck's panel and the delivery notices say what a load is made of;
+on the conveyor the cages show as the sacks and parcels in them.
+
+#### The sorting area and the conveyors
+
+A parcel hub never puts a delivery straight on a shelf: it comes off the truck
+at the inbound doors onto conveyors, is scanned, checked and labelled in a
+sortation area, and only then is stowed. A new career's small unit and every
+newly opened site come with a **sorting area** in the east hall (a career
+started before 1.7 buys it as an upgrade, Warehouse, level 1, $14,000, at any
+size): eight sort lanes either side of a spur off the cross aisle, the sort
+benches along its north edge, and a **sorter** on every shift (Staff tab, up to
+three a shift, $20 an hour).
+
+It comes with an **inbound conveyor** at the dock nearest it (Dock 2 at the
+small unit; two docks at a site with four doors or more), and the other docks
+go over to **outbound** (a dock's panel can open one to both again). At a
+conveyor door no forklift works: a boom reaches into the trailer, the dock
+crew lifts each cage or pallet onto it (about 30 game seconds each with a dock
+checker at the door, twice as long for the driver alone), and the roller line
+carries it past a scan arch, up the dock lane to an overhead run above the
+walkway, high over the cross aisle and down over the sort lane, where a chute
+drops it into the free sort lane it was given. The truck is empty in minutes.
+The line keeps a gap between loads, lines from two doors take turns where they
+join, and with every sort lane full it backs up to the door and the truck
+waits (booked to the **Sorting area full** delay). More conveyors can be fitted
+from a dock's panel ($6,000 each, once its door is clear: no new trucks or
+orders are sent there meanwhile) and taken out once their part of the line has
+run empty; one door always stays for the forklifts.
+
+In the sort lanes the sorter walks to each cage or pallet and scans it (about
+40 game seconds for a rookie; skill, a Sharp eye and the automated sorter,
+which doubles their pace, make it quicker), its records are corrected on the
+spot, and a forklift puts it away between jobs, by demand class whatever the
+storage strategy. With nobody at the benches on a shift the lanes are cleared
+unscanned, and the Staff tab and Needs attention say so. A delivery a forklift
+unloads at a door open to both goes into a sort lane too, or into the racks
+when every lane is full. The workload estimate counts one forklift move for a
+conveyed pallet (two for one a forklift unloads into a lane), and judges the
+outbound doors on their own. The Stock tab counts pallets on the conveyor and
+in the lanes as incoming; stock on hand still only rises when a pallet lands
+in a rack.
+
+#### The logistics steps
+
+Shipment tracking on the Overview page follows each shipment through the steps
+of the logistics flow, with the time it passed each one (point at a step for
+what it means):
+
+- **Inbound**: ordered (purchasing and sourcing), recorded (the purchase order,
+  invoice and receipt), shipped (the supplier's notice; *booked in* when a
+  logistics coordinator booked the delivery in from it), arrived at the gate,
+  and received (unloaded, checked and on to storage).
+- **Outbound**: ordered (the customer's order), processed (checked, given its
+  door and its stock allocated), in stock (replenishment: every pallet of it
+  on hand, or how many are short), picked, loaded (packed, staged and loaded),
+  shipped (*tracked* when a logistics coordinator sent its documents and
+  tracking to the customer) and delivered.
 
 #### The breakroom and staff welfare
 
@@ -611,18 +664,24 @@ within what each role takes:
 | Role | Most | What they do for the business |
 | --- | --- | --- |
 | Operations manager | 1 | The yard autopilot sends trucks to a free dock in 40% of the time, and the floor staff learn 25% faster under supervision |
+| Logistics coordinator | 2 | Books deliveries in from their suppliers' shipping notices (they check in 30% quicker and go to a free door the moment they are in), plans orders before picking (stock nearest their door, picks by deadline, as the operations software does; the pick face replenished twice as often), and sends every order off with tracking the customer pays 3% more for (up to 8%) |
 | Accountant | 2 | Disputes 22% of every late penalty, damage claim and detention invoice (up to 45% with two experts) and negotiates the facility, equipment and energy costs down 8% (up to 18%) |
 | IT technician | 2 | Inventory mismatches 45% rarer, the forklifts' scan and paperwork steps 25% quicker, and one stock record put right from the system every 10 minutes, with no recount |
 | Account manager | 2 | Contract offers come 25% sooner, and an unhappy client allows 2 more shipments after its warning before it leaves |
 
-Office staff work the day shift from the office block (they walk from the car
-park to its door and are paid $30–$34 an hour while on site, rookie rates),
-and their effect holds all day while they are on the roster. It grows with
-their skill level and their trait: an expert counts for 14% more than a
-rookie, and an **Organiser** (an office trait) a fifth more again. The
+Office staff work the day shift at their own desks in the office block (they
+walk from the car park to its door and are paid $30–$34 an hour while on site,
+rookie rates), and their effect holds all day while they are on the roster.
+Zoom in, or click someone at a desk, and the block opens up like the
+warehouse: the desks, screens, reception and meeting room, and the office
+staff at work in shirt sleeves. Their effect grows with their skill level and
+their trait: a skilled office worker's work goes 30% further than a rookie's,
+an expert's 60%, and an **Organiser** (an office trait) a fifth more again.
+The Staff tab lists each role's people under it with their training. The
 Performance tab's **Site office** section shows what they did today: the
-penalties disputed, the running costs saved and the records fixed. Someone
-let go from the office stays on the books for a day like anyone else.
+penalties disputed, the running costs saved, the records fixed, the deliveries
+booked in and what customers paid for tracking. Someone let go from the office
+stays on the books for a day like anyone else.
 
 ### Yard tractor
 

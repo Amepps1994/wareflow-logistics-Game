@@ -1266,6 +1266,7 @@ export function staffActivity(s: GameState, m: StaffMember): string {
       if (m.post?.kind === 'dock') {
         const d = s.docks[m.post.id];
         const t = d?.truckId ? s.trucks[d.truckId] : undefined;
+        if (t && d?.conveyor === 'fitted' && t.direction === 'inbound') return `Unloading ${t.id} onto the conveyor at Dock ${m.post.id.slice(1)}`;
         return t ? `Checking pallets for ${t.id} at Dock ${m.post.id.slice(1)}` : `By the door at Dock ${m.post.id.slice(1)}`;
       }
       if (m.post?.kind === 'gate') return m.post.slot === 0 ? 'Checking trucks in and out at the gate booth' : 'Running the fast lane at the barrier';

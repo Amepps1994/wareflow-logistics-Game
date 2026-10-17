@@ -31,6 +31,8 @@ import {
   shipmentTone,
   type Tone,
 } from './describe';
+import { conveyorDockFor } from '../systems/conveyorSystem';
+import { CONVEYOR } from '../layout/conveyors';
 
 export interface Kpis {
   stock: number;
@@ -856,7 +858,8 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   }
   for (const d of Object.values(s.docks)) {
     if (!dockNeedsChecker(s, d.id) || checkerAt(s, d.id) || coming((m) => m.post?.kind === 'dock' && m.post.id === d.id)) continue;
-    out.push({ id: `chk:${d.id}`, tone: 'info', title: `No dock checker at Dock ${d.number}`, detail: 'Unloading and loading are slower: the operator signs for every pallet.', entity: { kind: 'dock', id: d.id }, staff: true });
+    const detail = d.conveyor ? 'The driver lifts the load onto the conveyor alone, at about half the pace.' : 'Unloading and loading are slower: the operator signs for every pallet.';
+    out.push({ id: `chk:${d.id}`, tone: 'info', title: `No dock checker at Dock ${d.number}`, detail, entity: { kind: 'dock', id: d.id }, staff: true });
   }
   if (s.staff && clerksAtGate(s) === 0 && !coming((m) => m.role === 'clerk')) {
     out.push({ id: 'kiosk', tone: 'info', title: 'Gate on self-service', detail: 'With no gate clerk, check-in takes 2.5 times as long.', entity: { kind: 'gate', id: 'gate' }, staff: true });
@@ -891,6 +894,19 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   const pendingTasks = Object.values(s.tasks).filter((k) => k.status === 'pending').length;
   if (fu >= 0.85 && pendingTasks >= 4) {
     out.push({ id: 'fleet', tone: 'warn', title: `Forklifts ${Math.round(fu * 100)}% busy`, detail: `${pendingTasks} jobs waiting for a free forklift.`, entity: null, upgrade: buyable('buyForklift') });
+  }
+  // a sorting area with no conveyor yet (bought before conveyors came with it): every delivery takes two forklift trips
+  if (L.sortingArea && !Object.values(s.docks).some((d) => d.conveyor)) {
+    const dock = conveyorDockFor(s);
+    if (dock) {
+      out.push({
+        id: 'conveyor',
+        tone: 'info',
+        title: `Fit a conveyor at Dock ${dock.number}`,
+        detail: `Deliveries there would ride a conveyor straight to the sorting area, one forklift trip instead of two. ${fmtMoney(CONVEYOR.fitCost)}, from the dock's panel.`,
+        entity: { kind: 'dock', id: dock.id },
+      });
+    }
   }
   out.push(...clientIssues(s));
   const order: Record<Tone, number> = { bad: 0, warn: 1, info: 2, accent: 3, neutral: 4, good: 5 };

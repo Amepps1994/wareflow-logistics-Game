@@ -259,7 +259,11 @@ export function staffView(s: GameState): StaffView {
   }
   for (const d of Object.values(s.docks).sort((a, b) => a.number - b.number)) {
     if (dockNeedsChecker(s, d.id) && !checkerAt(s, d.id) && !here.some((m) => m.post?.kind === 'dock' && m.post.id === d.id)) {
-      issues.push({ key: `dk:${d.id}`, text: `No dock checker at Dock ${d.number}: each pallet takes about 50 s longer.`, tone: 'warn' });
+      issues.push({
+        key: `dk:${d.id}`,
+        text: d.conveyor ? `No dock checker at Dock ${d.number}: the driver unloads onto the conveyor alone, at about half the pace.` : `No dock checker at Dock ${d.number}: each pallet takes about 50 s longer.`,
+        tone: 'warn',
+      });
     }
   }
   const clerks = clerksAtGate(s);
