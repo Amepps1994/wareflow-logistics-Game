@@ -48,6 +48,7 @@ import {
   type TraitDef,
 } from '../config/staff';
 import { isOfficeRole } from '../config/office';
+import { effectiveFixtures } from '../config/sites';
 import { WELFARE, breakSeats, welfarePaceOf } from '../config/welfare';
 import { officeChanged, officeEffects } from './officeEffects';
 import { staffName } from '../../data/people';
@@ -84,17 +85,40 @@ export function emptyOffice(): Record<OfficeRole, number> {
 }
 
 export function emptyStaffing(docks = 3): Staffing {
-  return { roster: defaultRoster(docks), office: emptyOffice(), seq: 0, wagesToday: 0, wagesTotal: 0, wageAccumulator: 0, wageDay: 1 };
+  return { roster: defaultRoster(docks), office: emptyOffice(), agency: 0, seq: 0, wagesToday: 0, wagesTotal: 0, wageAccumulator: 0, wageDay: 1 };
 }
 
 /**
  * People wanted on a shift in a role (with "crew every forklift", one operator per forklift). Office roles work
- * the day shift only: the desks filled in the office count there and nowhere else.
+ * the day shift only: the desks filled in the office count there and nowhere else. The peak season's agency crews
+ * come on top of the roster (agencyExtra).
  */
 export function wanted(s: GameState, shift: ShiftId, role: StaffRole): number {
   if (isOfficeRole(role)) return shift === 'day' ? (s.staffing.office?.[role] ?? 0) : 0;
   if (role === 'operator' && s.staffing.roster.autoCrew) return Object.keys(s.forklifts).length;
-  return s.staffing.roster.counts[shift][role];
+  const base = s.staffing.roster.counts[shift][role];
+  return base + agencyExtra(s, role, base);
+}
+
+/**
+ * What the peak season's agency crews (config/peak.ts) add to a shift's roster in a role, over its `base` count: a
+ * sorter per crew where the site has a sorting area (up to the benches' most), and a second gate clerk with the
+ * first crew (the fast lane). Nothing in the other roles.
+ */
+export function agencyExtra(s: GameState, role: StaffRole, base: number): number {
+  const crews = s.staffing.agency ?? 0;
+  if (crews <= 0) return 0;
+  if (role === 'sorter' && effectiveFixtures(s).sortingArea) return Math.max(0, Math.min(STAFF.maxSorters, base + crews) - base);
+  if (role === 'clerk') return Math.max(0, Math.min(STAFF.maxClerks, Math.max(base, 2)) - base);
+  return 0;
+}
+
+/** What one agency crew adds at this site, in words: "a sorter on every shift and a second gate clerk". */
+export function agencyCrewAdds(s: GameState): string {
+  const sorts = effectiveFixtures(s).sortingArea;
+  const clerks = Math.max(...SHIFT_IDS.map((sh) => s.staffing.roster.counts[sh].clerk));
+  const parts = [sorts ? 'a sorter on every shift' : '', clerks < 2 ? 'a second gate clerk' : ''].filter(Boolean);
+  return parts.length ? parts.join(' and ') : 'nothing more here: the sort benches and the gate are already fully crewed';
 }
 
 /** Wages per game hour for a full shift crew as rostered (premium and skill included; anyone still to be hired as a rookie). */
@@ -182,6 +206,8 @@ export function syncRoster(s: GameState): void {
   for (const shift of SHIFT_IDS) {
     for (const role of ROLES) {
       const want = wanted(s, shift, role);
+      // the roster's own people; anyone hired beyond them is an agency temp for the peak season
+      const own = isOfficeRole(role) ? want : want - agencyExtra(s, role, s.staffing.roster.counts[shift][role]);
       const list = members(s).filter((m) => m.shift === shift && m.role === role && !m.dismissed);
       if (list.length < want) {
         // bring back the people who were let go (on site or at home), the most experienced first, then hire
@@ -193,10 +219,14 @@ export function syncRoster(s: GameState): void {
           m.dismissedAt = NOT_DISMISSED;
           list.push(m);
         }
-        for (let k = list.length; k < want; k++) hire(s, role, shift);
+        for (let k = list.length; k < want; k++) {
+          const m = hire(s, role, shift);
+          if (k >= own) m.agency = true;
+        }
       } else if (list.length > want) {
-        // keep the most skilled: let go of the least skilled, those at home before those on site, the newest first
-        const order = [...list].sort((a, b) => skillLevel(a.xp) - skillLevel(b.xp) || Number(onSite(a)) - Number(onSite(b)) || b.id.localeCompare(a.id));
+        // agency temps go first; then keep the most skilled: let go of the least skilled, those at home before those on
+        // site, the newest first
+        const order = [...list].sort((a, b) => Number(!!b.agency) - Number(!!a.agency) || skillLevel(a.xp) - skillLevel(b.xp) || Number(onSite(a)) - Number(onSite(b)) || b.id.localeCompare(a.id));
         for (const m of order.slice(0, list.length - want)) {
           m.dismissed = true;
           m.dismissedAt = s.time;

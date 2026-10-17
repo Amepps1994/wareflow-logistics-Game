@@ -218,6 +218,11 @@ function PersonRow({ r }: { r: StaffRow }) {
           <span className={st.name}>{r.name}</span>
           <SkillPips level={r.level} label={r.levelLabel} />
           <span className={st.trait}>{r.trait}</span>
+          {r.agency ? (
+            <span className={st.agency} title="Taken on from an agency for the peak season, at a premium; released when it is over">
+              Agency
+            </span>
+          ) : null}
         </span>
         <span className={ps.rowSub}>{r.activity}</span>
       </span>
@@ -283,6 +288,7 @@ function TrainRowView({ r, cash }: { r: TrainRow; cash: number }) {
             <span className={st.name}>{r.name}</span>
             <SkillPips level={r.level} label={r.levelLabel} />
             <span className={st.trait}>{r.trait}</span>
+            {r.agency ? <span className={st.agency}>Agency</span> : null}
           </span>
         </button>
         <span className={st.xpLine}>

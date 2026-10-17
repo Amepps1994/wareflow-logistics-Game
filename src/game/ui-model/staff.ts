@@ -90,6 +90,8 @@ export interface StaffRow {
   levelLabel: string;
   trait: string;
   traitText: string;
+  /** An agency temp for the peak season. */
+  agency: boolean;
 }
 
 /** Someone in the training list: how far they are towards the next level and what training them costs. */
@@ -102,6 +104,7 @@ export interface TrainRow {
   levelLabel: string;
   trait: string;
   traitText: string;
+  agency: boolean;
   /** "9 of 16 h to Skilled", or "Expert" at the top. */
   progressText: string;
   progress: number;
@@ -180,6 +183,7 @@ export function staffRow(s: GameState, m: StaffMember): StaffRow {
     levelLabel: skillLabel(level),
     trait: trait.label,
     traitText: trait.text,
+    agency: !!m.agency,
   };
 }
 
@@ -205,6 +209,7 @@ function trainRow(s: GameState, m: StaffMember): TrainRow {
     levelLabel: skillLabel(level),
     trait: trait.label,
     traitText: trait.text,
+    agency: !!m.agency,
     progressText: p.text,
     progress: p.progress,
     cost: trainingCost(s, m),

@@ -404,6 +404,21 @@ world, the yard shines wet after a shower and whitens under snow, and rain is
 heard on the roof; Settings → View → **Weather** turns the picture off and
 keeps the forecast and its effects.
 
+### Peak season
+
+On the same calendar, the last days of November bring the parcel hub's
+busiest weeks: nine days of **peak season**, from Black Friday to the week
+before Christmas, every year of the career. The post and parcel carriers book
+60% more trucks and every other client 20% more, and every pallet pays 15%
+more. The company is told three days ahead, and from then the Overview page
+shows a **Peak season** block: what is coming, then the day it is on and the
+company's shipments, on-time share and revenue so far. There you can take on
+**agency crews** for the site, up to two: each adds a sorter to every shift
+where the site has a sorting area, and the first puts a second clerk on the
+gate (the fast lane); they are rookies at a 25% premium on the wage, marked
+**Agency** in the Staff tab, and they are released when the peak is over, with
+a report of what the company moved. Let them go sooner from the same block.
+
 ### Goals
 
 The **Goals** card in the left column shows the next three career goals, how

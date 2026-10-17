@@ -10,6 +10,7 @@ import { hourOf } from '../../utils/format';
 import { personHash } from '../../data/people';
 import { GAME_SECONDS_PER_SIM_SECOND, SIM_SECONDS_PER_GAME_MINUTE } from './balance';
 import { OFFICE_ROLES, OFFICE_ROLE_DEFS, type OfficeRoleDef } from './office';
+import { PEAK } from './peak';
 
 export interface ShiftDef {
   id: ShiftId;
@@ -122,9 +123,9 @@ export function wageRate(role: StaffRole, shift: ShiftId, level: SkillLevel = 1)
   return (STAFF.wagePerHour[role] + SKILL.payRise[level - 1]!) * SHIFT_BY_ID[shift].premium;
 }
 
-/** What this person is paid per game hour on site. */
+/** What this person is paid per game hour on site (an agency temp for the peak season costs a premium: config/peak.ts). */
 export function memberWage(m: StaffMember): number {
-  return wageRate(m.role, m.shift, skillLevel(m.xp));
+  return wageRate(m.role, m.shift, skillLevel(m.xp)) * (m.agency ? PEAK.crewPremium : 1);
 }
 
 // ---------------------------------------------------------------------------

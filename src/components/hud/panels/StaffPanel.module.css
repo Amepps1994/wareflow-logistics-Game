@@ -257,6 +257,17 @@
   white-space: nowrap;
 }
 
+/* an agency temp for the peak season */
+.agency {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--blue-100);
+  color: var(--blue-700);
+  font: 700 var(--fs-xs)/1.45 var(--font);
+  white-space: nowrap;
+}
+
 /* ---------- the site office ---------- */
 .officeEmpty {
   display: grid;

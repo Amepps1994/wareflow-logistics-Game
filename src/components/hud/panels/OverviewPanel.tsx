@@ -10,6 +10,7 @@ import { IconWarehouse, IconCircleAlert, IconTriangleAlert, IconInfo } from '../
 import { panelStyles as s } from './common';
 import { selectAndFocus } from '../actions';
 import { DailyTargetSection } from './DailyTargetSection';
+import { PeakSection } from './PeakSection';
 import { FleetSection } from './FleetSection';
 import { TrackingSection } from './TrackingSection';
 import { GoalsSection } from '../Goals';
@@ -122,6 +123,7 @@ export function OverviewPanel() {
         </div>
       </div>
       <Attention />
+      <PeakSection />
       <DailyTargetSection />
       <FleetSection />
       <TrackingSection />

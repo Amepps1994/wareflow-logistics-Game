@@ -18,8 +18,9 @@ import { restartStarterFlows } from '../../systems/contractSystem';
 import { bookingForSku, scheduleInbound } from '../../systems/scheduleSystem';
 import { refreshActiveSkus, TUTORIAL_STEP, tutorialSystem } from '../../systems/progressionSystem';
 import { ensureTractor, returnTractor, sendTractorTo } from '../../systems/yardSystem';
-import { emptyOffice, levelledUp, members, syncRoster, trainUp, trainingCost } from '../../systems/staffSystem';
+import { agencyCrewAdds, emptyOffice, levelledUp, members, syncRoster, trainUp, trainingCost } from '../../systems/staffSystem';
 import { FLOOR_ROLES, ROLE_LABEL, ROLE_PLURAL, SHIFT_BY_ID, SHIFT_IDS, STAFF, skillLabel } from '../../config/staff';
+import { PEAK, peakInfo, peakSpan } from '../../config/peak';
 import { OFFICE_LEVELS, OFFICE_ROLE_DEFS, isOfficeRole, officeDesks, roleWords } from '../../config/office';
 import { CAR_PARK_LEVELS, carParkCapacity } from '../../layout/carPark';
 import { BREAKROOM_LEVELS } from '../../config/welfare';
@@ -198,6 +199,24 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     office[role] = n;
     syncRoster(s);
     return ok(`${n} ${words(n)} in the office`);
+  }
+
+  /**
+   * Agency crews for the peak season (config/peak.ts): each adds a sorter to every shift where the site sorts, and
+   * the first a second gate clerk, rookies at a premium. Taken on only in the run-up to the peak and during it; let
+   * go at any time, and released when it is over (Network.checkPeak).
+   */
+  function setAgencyCrews(count: number): CommandResult {
+    const s = S();
+    const have = s.staffing.agency ?? 0;
+    const n = Math.max(0, Math.min(PEAK.maxCrews, Math.round(count)));
+    if (n > have && peakInfo(s.day).phase === 'none') return fail(`Agency crews are taken on for the peak season only (${peakSpan()}).`);
+    const crews = (k: number) => `${k} agency crew${k === 1 ? '' : 's'}`;
+    if (n === have) return ok(n ? crews(n) : 'No agency crews');
+    s.staffing.agency = n;
+    syncRoster(s);
+    if (n < have) return ok(n ? `${crews(n)}: the rest go home at the end of their shift` : 'Agency crews released: they go home at the end of their shift');
+    return ok(`${crews(n)}: ${agencyCrewAdds(s)}`);
   }
 
   /** Pay for someone to be trained up one level (rookie to skilled, skilled to expert). */
@@ -506,6 +525,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     setAutoCrew,
     setStaffCount,
     setOfficeCount,
+    setAgencyCrews,
     trainStaff,
     trainShift,
     setSlotting,

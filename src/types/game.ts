@@ -820,6 +820,8 @@ export interface Progress {
   goals?: string[];
   /** Goals a career from before goals had already met when it was first loaded: counted as done, never paid. */
   goalsCarried?: string[];
+  /** The peak season's notices (config/peak.ts): the calendar years it was announced for, began in and was reported on; missing before the first. */
+  peak?: { announcedYear?: number; startedYear?: number; reportedYear?: number };
   /** A debug command (the developer tools) has changed this career: for good, so achievements and leaderboards can leave it out. */
   devToolsUsed: boolean;
 }
@@ -1256,6 +1258,8 @@ export interface StaffMember {
   sorting?: string | null;
   /** Where their car is this visit: a bay of the car park (layout/carPark.ts), -1 on the public road; absent at home. */
   bay?: number;
+  /** Taken on from an agency for the peak season (config/peak.ts): paid a premium, let go when it is over. */
+  agency?: boolean;
 }
 
 export interface StaffRoster {
@@ -1269,6 +1273,8 @@ export interface Staffing {
   roster: StaffRoster;
   /** Desks filled in the site office, per office role (they work the day shift); missing in a save from before the office. */
   office: Record<OfficeRole, number>;
+  /** Agency crews taken on for the peak season (config/peak.ts): each adds a sorter to every shift, the first a second gate clerk; missing in a save from before the peak. */
+  agency?: number;
   /** Last staff number handed out (ST-001…). */
   seq: number;
   wagesToday: number;
