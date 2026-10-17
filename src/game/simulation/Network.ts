@@ -29,6 +29,8 @@ import { fmtMoney, hourOf } from '../../utils/format';
 import { cashBlocker, levelBlocker, reputationBlocker } from '../ui-model/blockers';
 import { SITES, isSiteId, siteDef, type SiteId } from '../config/sites';
 import { PEAK, YEAR_DAYS, pctMore, peakInfo, peakSpan } from '../config/peak';
+import { ACHIEVEMENTS, achievementFacts } from '../config/achievements';
+import { desktop } from '../desktop';
 import { Simulation, type GameSpeed } from './Simulation';
 import { createSiteState } from './createInitialState';
 import { nextShiftWages } from '../systems/economySystem';
@@ -240,6 +242,33 @@ export class Network {
     if (lead.tick % 30 === 11) this.checkPeak();
     if (lead.tick % 30 === 17) this.checkGoals();
     if (lead.tick % 30 === 23) this.checkDaily();
+    if (lead.tick % 30 === 29) this.checkAchievements();
+  }
+
+  /**
+   * Achievements (config/achievements.ts), told through the site on screen and handed to the desktop app for Steam.
+   * A career that has used the developer tools earns none; a career from before achievements gets the ones it has
+   * already earned quietly the first time it is checked.
+   */
+  checkAchievements(): void {
+    const lead = this.active.state;
+    if (lead.gameOver || lead.tutorial.active || this.progress.devToolsUsed) return;
+    const first = !this.progress.achievements;
+    const earned = (this.progress.achievements ??= []);
+    const have = new Set(earned.map((a) => a.id));
+    if (have.size >= ACHIEVEMENTS.length) return;
+    const facts = achievementFacts(this.states, this.progress);
+    const fresh = ACHIEVEMENTS.filter((a) => !have.has(a.id) && a.done(facts));
+    if (!fresh.length) return;
+    const ctx = makeContext(lead, this.active.effects, TICK);
+    for (const a of fresh) {
+      earned.push({ id: a.id, at: lead.time, day: lead.day });
+      if (!first) {
+        notify(ctx, 'success', `Achievement: ${a.title}`, `${a.detail} ${earned.length} of ${ACHIEVEMENTS.length} earned.`, null, true, 'goals');
+        desktop?.achievement?.(a.id);
+      }
+    }
+    if (!first) ctx.fx.push({ type: 'sound', id: 'success' });
   }
 
   /**

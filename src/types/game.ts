@@ -826,6 +826,10 @@ export interface Progress {
   goalsCarried?: string[];
   /** The peak season's notices (config/peak.ts): the calendar years it was announced for, began in and was reported on; missing before the first. */
   peak?: { announcedYear?: number; startedYear?: number; reportedYear?: number };
+  /** Achievements earned (config/achievements.ts ids), with when; missing until the first check. */
+  achievements?: { id: string; at: number; day: number }[];
+  /** What the shipment system counts for the achievements: on-time shipments by night and in each kind of weather. */
+  tally?: { night: number; rain: number; fog: number; snow: number; heat: number };
   /** A debug command (the developer tools) has changed this career: for good, so achievements and leaderboards can leave it out. */
   devToolsUsed: boolean;
 }

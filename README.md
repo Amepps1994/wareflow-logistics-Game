@@ -439,6 +439,19 @@ the card folds it down to one line. A career started before goals existed
 keeps the ones it has already met, without paying for them, and one started
 before warehouse sizes counts the two growth goals as met the same way.
 
+### Achievements
+
+Under the goals (press `G`) are 30 **achievements** in three groups: the
+career (a first client, the levels, the sites, a hundred and a thousand
+shipments), mastery (a perfect day, a golden week of nine in ten on time, a
+$30,000 day, a peak season seen through, a safe site) and oddities (the night
+shift, shipments on time in rain, fog, snow and a heatwave, a hundred-shipment
+day, every dock and forklift busy at once, two of them hidden until earned). Each is earned once,
+for the company, with a notice; a career that has used the developer tools
+earns none, and a career from before achievements gets the ones it has already
+earned quietly when it first loads. The desktop app is handed each one as it is
+earned, so a Steam copy can unlock the same list there.
+
 ### Clients and contracts
 
 The **Contracts** tab (handshake icon) is where the work comes from:

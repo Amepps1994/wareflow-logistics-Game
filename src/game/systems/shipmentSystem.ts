@@ -13,8 +13,10 @@ import { dockX, LANES } from '../layout/siteLayout';
 import { taskPriority } from './taskSystem';
 import { cancelTask } from './taskSystem';
 import { freightWords, product } from '../../data/products';
-import { gameMinutes, plural } from '../../utils/format';
+import { gameMinutes, hourOf, plural } from '../../utils/format';
 import { DELAY, DELAY_NOTICE_MIN } from '../config/delays';
+import { TALLY_WEATHER, emptyTally } from '../config/achievements';
+import { currentWeather } from './weatherSystem';
 import { mainDelay } from './delaySystem';
 import { recordContractOutcome } from './contractSystem';
 import { officeEffects } from './officeEffects';
@@ -185,6 +187,14 @@ function recordOutcome(ctx: SimContext, sh: Shipment, onTime: boolean, fraction:
       const by = (m.lateByCause ??= {});
       by[cause] = (by[cause] ?? 0) + 1;
     }
+  }
+  // the achievements' tally: shipments on time by night and in the weather (config/achievements.ts)
+  if (onTime) {
+    const tally = (s.progress.tally ??= emptyTally());
+    const h = hourOf(s.time);
+    if (h >= 22 || h < 6) tally.night++;
+    const kind = TALLY_WEATHER[currentWeather(s).kind];
+    if (kind) tally[kind]++;
   }
   // gains shrink towards the top, so reputation tracks the service instead of filling up
   adjustReputation(s, onTime ? onTimeReputation(s.reputation) : REPUTATION.late, onTime ? 'onTime' : 'late');

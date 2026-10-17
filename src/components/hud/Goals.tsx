@@ -3,10 +3,11 @@ import { deepEqual, useNetwork, useSim } from '../../hooks/useSim';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useUiStore } from '../../stores/uiStore';
 import { goalsView, type GoalRow, type GoalState } from '../../game/ui-model/goals';
+import { achievementsView } from '../../game/ui-model/achievements';
 import { GOAL_CHAPTERS } from '../../game/config/goals';
 import { fmtMoney } from '../../utils/format';
 import { Progress, Section, cx } from '../ui/primitives';
-import { IconCircleCheck, IconLock, IconTarget, IconX } from '../ui/icons';
+import { IconAward, IconCircleCheck, IconLock, IconTarget, IconX } from '../ui/icons';
 import { panelStyles as p } from './panels/common';
 import o from './Overlays.module.css';
 import s from './Goals.module.css';
@@ -139,8 +140,48 @@ function GoalsDialog({ dialogRef }: { dialogRef: RefObject<HTMLDivElement | null
             </ul>
           </section>
         ))}
+        <AchievementsList />
       </div>
     </div>
+  );
+}
+
+/** The achievements under the goals: three groups, each earned one with its day, a hidden one unnamed until it is. */
+function AchievementsList() {
+  const v = useNetwork((n) => achievementsView(n.states, n.progress), deepEqual);
+  return (
+    <>
+      <header className={cx(o.head, s.achHead)}>
+        <h2 id="wf-achievements-title">
+          <IconAward size={18} /> Achievements
+        </h2>
+      </header>
+      <p className={s.summary}>
+        {v.done} of {v.total} earned.{' '}
+        {v.barred ? 'This career has used the developer tools, so it earns no more.' : 'Each is earned once, for the company, and a Steam copy will unlock the same ones there.'}
+      </p>
+      {v.groups.map((g) => (
+        <section key={g.group} className={s.chapter} aria-labelledby={`wf-ach-${g.group}`}>
+          <h3 id={`wf-ach-${g.group}`}>{g.label}</h3>
+          <ul>
+            {g.rows.map((a) => (
+              <li key={a.id} className={cx(s.row, a.done && s.rowDone, a.hidden && s.rowLocked)}>
+                <span className={s.mark} role="img" aria-label={a.done ? 'Earned' : 'Not yet'}>
+                  {a.done ? <IconCircleCheck size={17} /> : <span className={s.ring} />}
+                </span>
+                <span className={s.rowText}>
+                  <span className={s.rowTitle}>
+                    <strong>{a.title}</strong>
+                  </span>
+                  <span>{a.detail}</span>
+                </span>
+                <span className={s.reward}>{a.day !== null ? `Day ${a.day}` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
   );
 }
 

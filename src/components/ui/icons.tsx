@@ -279,6 +279,10 @@ export function IconMonitor(props: IconProps) {
   return <svg {...base(props)}><rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" /></svg>;
 }
 
+export function IconAward(props: IconProps) {
+  return <svg {...base(props)}><path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526" /><circle cx="12" cy="8" r="6" /></svg>;
+}
+
 export function IconCloud(props: IconProps) {
   return <svg {...base(props)}><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" /></svg>;
 }

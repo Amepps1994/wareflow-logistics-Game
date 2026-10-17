@@ -74,6 +74,8 @@ export interface DesktopBridge {
   onExportDone?(cb: (result: ExportResult) => void): () => void;
   /** Write what localStorage holds to disk now (flushSaves). */
   flushStorage?(): void;
+  /** An achievement was earned (config/achievements.ts id): a Steam build unlocks it there; other copies need do nothing. */
+  achievement?(id: string): void;
 }
 
 export const IN_DESKTOP_APP = typeof location !== 'undefined' && location.protocol === 'wareflow:';
