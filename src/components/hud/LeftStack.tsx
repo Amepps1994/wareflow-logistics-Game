@@ -9,7 +9,8 @@ import { realSecondsLeft } from '../../game/simulation/Network';
 import { creditLeft } from '../../game/simulation/helpers';
 import { creditBlocker } from '../../game/ui-model/blockers';
 import { dayReport, lastRecordedDay } from '../../game/ui-model/dayReport';
-import { fmtMoney } from '../../utils/format';
+import { fmtInt, fmtMoney } from '../../utils/format';
+import { LEVELS, levelDef } from '../../game/config/levels';
 import { Button, Progress, cx } from '../ui/primitives';
 import { IconGraduationCap, IconCircleAlert, IconTriangleAlert, IconInfo, IconX, IconCrosshair, IconCalendarClock, IconChartColumn } from '../ui/icons';
 import { pointOf, selectAndFocus } from './actions';
@@ -409,6 +410,21 @@ function EventCards() {
 // ---------------------------------------------------------------------------
 
 /** Shown when a day closes at midnight while playing (not for days already on record when the career was opened). */
+/** The day's XP in the report, and how far the company now is from the next network level. */
+function ReportXp({ xp }: { xp: number }) {
+  const lvl = useNetwork((n) => ({ level: n.progress.level, xp: Math.floor(n.progress.xp) }), deepEqual);
+  const next = LEVELS.find((l) => l.level === lvl.level + 1);
+  const from = levelDef(lvl.level).xp;
+  return (
+    <div className={s.reportXp}>
+      <span>
+        <b>+{fmtInt(xp)} XP</b> {next ? `· level ${next.level} in ${fmtInt(Math.max(0, next.xp - lvl.xp))} XP` : '· top level'}
+      </span>
+      {next ? <Progress value={(lvl.xp - from) / (next.xp - from)} tone="info" size="sm" label={`Progress to network level ${next.level}`} /> : null}
+    </div>
+  );
+}
+
 function DayReportCard() {
   const [day, setDay] = useState<number | null>(null);
   useEffect(() => {
@@ -486,6 +502,7 @@ function DayReportCard() {
           <dd>{r.onTime === null ? '–' : `${Math.round(r.onTime * 100)}%`}</dd>
         </div>
       </dl>
+      {r.xp !== null ? <ReportXp xp={r.xp} /> : null}
       {r.sites.length ? (
         <ul className={s.reportSites} aria-label="By site">
           {r.sites.map((x) => (

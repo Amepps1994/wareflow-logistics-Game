@@ -149,6 +149,14 @@ function releaseLeftovers(ctx: SimContext, sh: Shipment): void {
 // Completion
 // ---------------------------------------------------------------------------
 
+/** The XP a finished shipment earns: per pallet delivered, a quarter as much when late, half again for a rush order. */
+export function shipmentXp(sh: Shipment, onTime: boolean, fraction: number): number {
+  return Math.round(sh.totalPallets * fraction * (onTime ? XP_PER_PALLET.onTime : XP_PER_PALLET.late) * (sh.priority === 'rush' ? XP_PER_PALLET.rushMult : 1));
+}
+
+/** What follows the +$ that floats up from a finished shipment: the XP it earned. */
+const xpNote = (xp: number): string => (xp > 0 ? ` · +${xp.toLocaleString('en-US')} XP` : '');
+
 /**
  * Book a finished shipment. The on-time record and the client's service level count it
  * only when it was on time AND in full; reputation and XP follow the time, with the
@@ -172,7 +180,9 @@ function recordOutcome(ctx: SimContext, sh: Shipment, onTime: boolean, fraction:
   // gains shrink towards the top, so reputation tracks the service instead of filling up
   adjustReputation(s, onTime ? onTimeReputation(s.reputation) : REPUTATION.late, onTime ? 'onTime' : 'late');
   if (!inFull) adjustReputation(s, REPUTATION.partial * (1 - fraction), 'short');
-  s.progress.xp += Math.round(sh.totalPallets * fraction * (onTime ? XP_PER_PALLET.onTime : XP_PER_PALLET.late) * (sh.priority === 'rush' ? XP_PER_PALLET.rushMult : 1));
+  const xp = shipmentXp(sh, onTime, fraction);
+  s.progress.xp += xp;
+  m.xpToday = (m.xpToday ?? 0) + xp;
   s.progress.shipmentsCompleted++;
   recordContractOutcome(ctx, sh, onTime && inFull);
 }
@@ -212,7 +222,7 @@ export function deliverInbound(ctx: SimContext, sh: Shipment, t: Truck): void {
   let revenue = sh.revenue * fraction;
   if (onTime) revenue *= 1 + ECONOMY.onTimeBonusShare;
   sh.revenueEarned = Math.round(revenue);
-  earn(ctx, sh.revenueEarned, `Received ${sh.id}`, c);
+  earn(ctx, sh.revenueEarned, `Received ${sh.id}`, c, xpNote(shipmentXp(sh, onTime, fraction)));
   if (!onTime) {
     sh.penaltyCharged = Math.round(sh.penalty * fraction);
     penalize(ctx, sh.penaltyCharged, `Late unloading ${sh.id}`);
@@ -255,7 +265,7 @@ export function deliverOutbound(ctx: SimContext, sh: Shipment): void {
   if (onTime) revenue *= 1 + ECONOMY.onTimeBonusShare;
   sh.revenueEarned = Math.round(revenue);
   const at = { x: LANES.spine.south, z: LANES.road.z };
-  earn(ctx, sh.revenueEarned, `Delivered ${sh.id}`, at);
+  earn(ctx, sh.revenueEarned, `Delivered ${sh.id}`, at, xpNote(shipmentXp(sh, onTime, fraction)));
   let penalty = 0;
   if (!onTime) penalty += sh.penalty * fraction;
   penalty += damageClaims(ctx, sh);

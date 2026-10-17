@@ -8,8 +8,8 @@
 import * as THREE from 'three';
 import { GeoBuilder, groundMaterial, mesh, planarUV } from '../geo';
 import { P } from '../palette';
-import { APRON, BUILDING, DOCK_XS, GATE_OPENING, LANES, SITE, STALL_XS, STALL_Z } from '../../layout/siteLayout';
-import { arrowTexture, concreteTexture, floorNumber, grainTexture } from '../textures';
+import { APRON, BUILDING, GATE_OPENING, LANES, SITE, STALL_XS, STALL_Z } from '../../layout/siteLayout';
+import { arrowTexture, concreteTexture, floorNumber, grainTexture, wallSign } from '../textures';
 import { siteDef, type Scenery } from '../../config/sites';
 import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, lightPools, litMaterial, type PoolSpot } from '../nightLights';
@@ -103,13 +103,7 @@ export function buildStaticWorld(siteId: string): THREE.Group {
     path(px, -3.75, 33.6, -3.75);
     path(31.0, LANES.gateZ - 3.0, 31.0, LANES.gateZ + 2.6);
   }
-  // dock guide lines on the apron
-  for (let i = 0; i <= DOCK_XS.length; i++) {
-    const x = i < DOCK_XS.length ? DOCK_XS[i]! - 4 : DOCK_XS[DOCK_XS.length - 1]! + 4;
-    g.line(x, APRON.z0 + 0.3, x, APRON.z1 - 0.6, 0.16, 0.035, P.laneYellow);
-  }
-  for (const x of DOCK_XS) g.line(x - 1.6, APRON.z0 + 0.3, x - 1.6, APRON.z0 + 6, 0.1, 0.036, '#ffffff');
-  for (const x of DOCK_XS) g.line(x + 1.6, APRON.z0 + 0.3, x + 1.6, APRON.z0 + 6, 0.1, 0.036, '#ffffff');
+  // (the dock bays on the apron are painted by the apron layer, for the doors the building has: layers/apron.ts)
   // staging stalls
   for (const x of STALL_XS) {
     g.outline(x - 1.85, STALL_Z.north, x + 1.85, STALL_Z.south, 0.14, 0.035, P.stallLine);
@@ -135,7 +129,6 @@ export function buildStaticWorld(siteId: string): THREE.Group {
     m.renderOrder = 1;
     decals.add(m);
   };
-  DOCK_XS.forEach((x, i) => decal(floorNumber(String(i + 1)), 2.6, 2.6, x, APRON.z1 - 2.2));
   STALL_XS.forEach((x, i) => decal(floorNumber(`S${i + 1}`, '#e7b73a'), 2.4, 2.4, x, STALL_Z.north + 2.2, 0, 0.85));
   const arrow = arrowTexture();
   // lane direction arrows (right-hand traffic)
@@ -213,10 +206,18 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   // barrier posts (arms are animated elsewhere)
   b.block(0.5, 1.1, 0.5, LANES.spine.x + 5.0, 0, gz + 0.3, '#e9edf5');
   b.block(0.5, 1.1, 0.5, LANES.spine.x - 5.0, 0, gz - 0.3, '#e9edf5');
-  // site sign by the entrance
+  // site sign by the entrance: the company's name and the site's, on the road side and the yard side
   b.block(0.2, 2.4, 0.2, GATE_OPENING.x0 - 3.6, 0, SITE.z1 + 1.2, P.fencePost);
   b.block(0.2, 2.4, 0.2, GATE_OPENING.x0 - 0.6, 0, SITE.z1 + 1.2, P.fencePost);
   b.box(3.6, 1.2, 0.18, GATE_OPENING.x0 - 2.1, 2.3, SITE.z1 + 1.2, P.wallBlue);
+  const signFace = new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', siteDef(siteId).name), transparent: true });
+  for (const side of [1, -1]) {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(3.36, 0.84), signFace);
+    face.position.set(GATE_OPENING.x0 - 2.1, 2.3, SITE.z1 + 1.2 + side * 0.12);
+    if (side < 0) face.rotation.y = Math.PI;
+    face.name = 'site-sign';
+    root.add(face);
+  }
 
   // (the office block and the staff car park are drawn by the site layer, since what the company rents and how
   // many bays it has change, and the cars come and go with the shifts: render/layers/site.ts)

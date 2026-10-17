@@ -57,7 +57,7 @@ export const STAFF_STATUS_LABEL: Record<StaffStatus, string> = {
   waiting: 'Waiting',
   boarding: 'Boarding',
   working: 'On duty',
-  idle: 'On break',
+  idle: 'Standing by',
   handover: 'Handing over',
   alighting: 'Handing over',
   leaving: 'Going home',

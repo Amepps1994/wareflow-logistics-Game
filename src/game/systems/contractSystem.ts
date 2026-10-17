@@ -15,6 +15,7 @@ import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD,
 import { officeEffects } from './officeEffects';
 import { fitToSite, siteTier, siteTrucks } from '../config/warehouse';
 import { COLLECTION, DAY_SIM_SECONDS } from '../config/balance';
+import { XP_PER_PALLET } from '../config/levels';
 import { effectiveFixtures, siteDef, type SiteId } from '../config/sites';
 import type { SimContext } from '../simulation/context';
 import { adjustReputation, computeInventory, notify, record, slotAccepts, slotFree, spend } from '../simulation/helpers';
@@ -54,6 +55,13 @@ export function dailyValue(t: ContractTerms): number {
   const outPallets = t.outPerDay * outboundPallets(t);
   const inPallets = Math.min(t.inPerDay * inboundPallets(t), outPallets);
   return Math.round(inPallets * t.rateIn + outPallets * t.rateOut * express);
+}
+
+/** XP a day at these terms when every delivery and order is on time (the same pallets as dailyValue). */
+export function dailyXp(t: ContractTerms): number {
+  const outPallets = t.outPerDay * outboundPallets(t);
+  const inPallets = Math.min(t.inPerDay * inboundPallets(t), outPallets);
+  return Math.round((inPallets + outPallets) * XP_PER_PALLET.onTime);
 }
 
 /** Can this site store every product of the contract? */

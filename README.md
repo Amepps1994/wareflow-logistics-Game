@@ -251,7 +251,8 @@ you left it.
 
 At midnight a **day report** sums up the day that just closed: revenue, costs,
 penalties and the net result against the day before, shipments and how many
-were late, a line per site once you run several, and the delay most worth
+were late, the XP earned and how far that leaves the next level, a line per
+site once you run several, and the delay most worth
 fixing tomorrow with a button to the upgrade or staff change that helps. It
 does not pause the game; turn it off under Settings → View. The Performance tab
 keeps a chart of each day's net result for the last two weeks (profit above the
@@ -340,10 +341,15 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   the site on screen, then carries on at the same speed once you decide
   (unpausing by hand while it waits is respected).
 - **Progression**: shipments earn XP, 12 per pallet on time and only 3 when
-  late. Each network level brings bigger contract offers (more trucks, bigger
-  loads, tighter windows, better pay), new kinds of goods and the next site,
-  and a card in the left column lists what it unlocked. A level never adds
-  traffic by itself: the work comes from the contracts you sign.
+  late (the +$ that floats up from a finished shipment says how much). The
+  network levels take 3,000, 10,800 and 31,100 XP in all, each step 2.6 times
+  the one before, so the later ones take longest (`XP_CURVE` in
+  `config/levels.ts`; a career saved under the shorter levels of 1.5.2 keeps
+  its level and its place on the bar). Each network level brings bigger
+  contract offers (more trucks, bigger loads, tighter windows, better pay), new
+  kinds of goods and the next site, and a card in the left column lists what
+  it unlocked. A level never adds traffic by itself: the work comes from the
+  contracts you sign.
 - **Warehouse size**: a new career starts in a **small unit** with two van
   doors, three rack lines and two forklifts, and only vans come in; the rest
   of the building stands empty and grey. **Upgrades → Warehouse
@@ -403,9 +409,9 @@ The **Contracts** tab (handshake icon) is where the work comes from:
   products, deliveries and orders a day, pallets per truck and truck types,
   how long you have to unload a delivery or get an order out (four minutes
   more for each pallet over four, so big loads get the door time they need),
-  the pay per pallet, the service level it expects (80% on time: 8 of its last
-  10 shipments), the term (2–4 days) and what accepting it would do to your
-  workload. Offers are sized to the network level and pay more the better
+  the pay per pallet and the XP a day it brings if every shipment is on time,
+  the service level it expects (80% on time: 8 of its last 10 shipments), the
+  term (2–4 days) and what accepting it would do to your workload. Offers are sized to the network level and pay more the better
   your reputation. Frozen food needs a cold room first.
 - **Clients** each show their recent on-time share against what they agreed.
   Fall below it and the client warns you; if it does not recover within eight

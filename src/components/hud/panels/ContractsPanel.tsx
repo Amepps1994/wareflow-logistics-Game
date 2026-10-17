@@ -164,7 +164,9 @@ function Offer({ o }: { o: OfferCard }) {
         <dt>Windows</dt>
         <dd>{o.windows}</dd>
         <dt>Pay</dt>
-        <dd>{o.pay}</dd>
+        <dd>
+          {o.pay} · {o.xp}
+        </dd>
         <dt>Service</dt>
         <dd>
           {o.sla} · {o.term}
