@@ -36,7 +36,7 @@ function cab(b: GeoBuilder, x0: number, x1: number, width: number, h0: number, h
   // grille, bumper, lights
   b.box(0.08, (h1 - h0) * 0.32, width * 0.62, x0 + 0.01, h0 + (h1 - h0) * 0.28, 0, P.truckDark);
   b.box(0.22, 0.32, width * 0.98, x0 - 0.05, h0 - 0.02, 0, P.truckGrey);
-  for (const s of [-1, 1]) b.box(0.06, 0.18, 0.34, x0 + 0.02, h0 + (h1 - h0) * 0.24, s * width * 0.37, P.headlight);
+  for (const s of [-1, 1]) b.box(0.06, 0.18, 0.34, x0 + 0.03, h0 + (h1 - h0) * 0.24, s * width * 0.37, P.headlight); // proud of the grille
   if (tall) {
     // aerodynamic roof fairing
     b.rbox(len * 0.62, 0.55, width * 0.94, 0.2, x1 + len * 0.31, h1 + 0.24, 0, color, { ao: 0.95 });
