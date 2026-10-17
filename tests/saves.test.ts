@@ -24,6 +24,7 @@ import {
   withDeviceSettings,
 } from '../src/game/save/saveSystem';
 import { SAVE, TICK } from '../src/game/config/balance';
+import { XP_CURVE } from '../src/game/config/levels';
 import { Network } from '../src/game/simulation/Network';
 import { createCommands } from '../src/game/simulation/commands';
 import type { GameState } from '../src/types/game';
@@ -140,7 +141,7 @@ test('a hand-edited save with the wrong kinds of values loads with those parts m
   assert.ok(typeof s.economy.cash === 'number' && Number.isFinite(s.economy.cash), 'cash is a number again, not "40000" (which would grow into $NaN)');
   assert.equal(s.economy.revenueTotal, 0);
   assert.equal(s.day, 1);
-  assert.deepEqual(s.progress, { level: 1, xp: 0, shipmentsCompleted: 0, devToolsUsed: false });
+  assert.deepEqual(s.progress, { level: 1, xp: 0, xpCurve: XP_CURVE.version, shipmentsCompleted: 0, devToolsUsed: false });
   assert.deepEqual(s.events, []);
   assert.deepEqual(s.notifications, []);
   assert.ok(Array.isArray(s.stalls));

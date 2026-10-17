@@ -12,7 +12,10 @@ import { COVER_HOURS, COVER_SKIP, RENEWAL, SLA, STANDARD, TIERS, tierDef } from 
 import { contractBooking, loadAllowance, scheduleInbound, scheduleOutbound, spotBooking } from '../src/game/systems/scheduleSystem';
 import { COLLECTION, CREDIT_LIMIT, DAY_SIM_SECONDS, ECONOMY, SAVE, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { gameMinutes } from '../src/utils/format';
-import { cancelFee, makeOffer, onTimeShare, recordContractOutcome, signStarters, workload } from '../src/game/systems/contractSystem';
+import { cancelFee, dailyXp, makeOffer, onTimeShare, recordContractOutcome, signStarters, workload } from '../src/game/systems/contractSystem';
+import { inboundPallets, outboundPallets } from '../src/game/config/contracts';
+import { XP_PER_PALLET } from '../src/game/config/levels';
+import { fmtInt } from '../src/utils/format';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
 import { contractsView, remaining } from '../src/game/ui-model/contracts';
 import { bottlenecks, inventoryRows } from '../src/game/ui-model/views';
@@ -81,6 +84,11 @@ test('an offer arrives after a while; accepting it signs the client, declining d
   assert.ok(!Number.isInteger(offer.terms.inPerDay) || !Number.isInteger(offer.terms.outPerDay), 'the terms have fractions to round');
   assert.ok(notice.body.startsWith(`${flows}, about `), `${notice.body} / ${card.flows}`);
   assert.equal(card.term, `term ${offer.terms.termDays} days`);
+  // and what it is worth towards the next level: every pallet in and out on time (deliveries follow the orders)
+  const t = offer.terms;
+  const out = t.outPerDay * outboundPallets(t);
+  assert.equal(dailyXp(t), Math.round((Math.min(t.inPerDay * inboundPallets(t), out) + out) * XP_PER_PALLET.onTime));
+  assert.equal(card.xp, `≈${fmtInt(Math.round(dailyXp(t) / 10) * 10)} XP a day on time`);
   const w0 = workload(h.s);
   const r = h.cmd.acceptOffer(offer.id);
   assert.ok(r.ok, r.message);

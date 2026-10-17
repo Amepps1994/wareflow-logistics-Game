@@ -561,6 +561,8 @@ export interface DayRecord {
   late: number;
   /** Time lost that day by cause (sim seconds). */
   delays?: Partial<Record<DelayCause, number>>;
+  /** XP the site's shipments earned that day; missing on days saved before it was kept. */
+  xp?: number;
 }
 
 export interface Economy {
@@ -628,6 +630,8 @@ export interface Metrics {
   repToday?: Partial<Record<ReputationCause, number>>;
   /** Pallets scanned in the sorting area today; missing in a save from before it. */
   sortedToday?: number;
+  /** XP this site's shipments earned today; missing in a save from before it was kept. */
+  xpToday?: number;
 }
 
 export type EventKind =
@@ -745,6 +749,8 @@ export interface DailyTarget {
 export interface Progress {
   level: number;
   xp: number;
+  /** The level curve the XP was earned under (config/levels XP_CURVE.version); missing in a save from 1.5.2 or before, which is version 1. */
+  xpCurve?: number;
   shipmentsCompleted: number;
   /** Today's target; missing until the first is set (after the guided shift, in a save from before targets). */
   daily?: DailyTarget;

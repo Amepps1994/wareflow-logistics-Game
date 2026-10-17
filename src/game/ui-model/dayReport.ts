@@ -31,6 +31,8 @@ export interface DayReport {
   late: number;
   /** Share of the day's shipments finished on time (0..1); null when nothing shipped. */
   onTime: number | null;
+  /** XP the company's shipments earned that day; null for a day saved before it was kept. */
+  xp: number | null;
   /** Net result compared with the day before; null when there is no day before on record. */
   vsPrevious: number | null;
   /** One row per site, only when the company runs more than one. */
@@ -58,12 +60,14 @@ export function dayReport(states: GameState[], day = lastRecordedDay(states)): D
   let penalties = 0;
   let shipments = 0;
   let late = 0;
+  let xp: number | null = null;
   for (const { d } of rows) {
     revenue += d.revenue;
     costs += d.costs;
     penalties += d.penalties;
     shipments += d.shipments;
     late += d.late;
+    if (typeof d.xp === 'number') xp = (xp ?? 0) + d.xp;
   }
   const net = revenue - costs - penalties;
 
@@ -121,6 +125,7 @@ export function dayReport(states: GameState[], day = lastRecordedDay(states)): D
     shipments,
     late,
     onTime,
+    xp,
     vsPrevious,
     sites:
       rows.length > 1

@@ -364,6 +364,19 @@
   text-align: right;
 }
 
+.reportXp {
+  display: grid;
+  gap: 5px;
+  margin-top: 9px;
+  font-size: var(--fs-meta);
+  color: var(--ink-500);
+}
+
+.reportXp b {
+  color: var(--ink-800);
+  font-variant-numeric: tabular-nums;
+}
+
 .reportAdvice {
   display: grid;
   gap: 2px;
@@ -401,6 +414,11 @@
   .reportSites {
     margin-top: 7px;
     padding-top: 6px;
+  }
+
+  .reportXp {
+    margin-top: 6px;
+    gap: 3px;
   }
 
   .reportAdvice {

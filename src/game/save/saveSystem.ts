@@ -27,6 +27,7 @@ import { adoptShipments, emptyContracts, judgedFrom, signStarters } from '../sys
 import { SLA } from '../config/contracts';
 import { IN_DESKTOP_APP, flushSaves } from '../desktop';
 import { isWarehouseSize } from '../config/warehouse';
+import { upgradeXpCurve } from '../config/levels';
 import { bayFromBefore } from '../layout/carPark';
 
 export interface UiSettings {
@@ -531,6 +532,8 @@ function normalise(state: GameState): GameState {
     { level: fresh.progress.level, xp: fresh.progress.xp, shipmentsCompleted: fresh.progress.shipmentsCompleted, devToolsUsed: fresh.progress.devToolsUsed },
     state.progress,
   );
+  // XP earned under an earlier level curve: same level, same place on the bar (config/levels)
+  upgradeXpCurve(out.progress);
   out.scheduler = over(fresh.scheduler, state.scheduler);
   out.counters = over(fresh.counters, state.counters);
   out.settings = over(fresh.settings, state.settings);
