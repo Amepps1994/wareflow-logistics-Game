@@ -1,7 +1,7 @@
 import type { DelayCause, UpgradeId } from '../../types/game';
 
 /** Every cause, in the order the breakdown lists them when equal. */
-export const DELAY_CAUSES: DelayCause[] = ['dock', 'assign', 'forklift', 'picking', 'stock', 'storage', 'sorting', 'gate', 'traffic', 'fault', 'road'];
+export const DELAY_CAUSES: DelayCause[] = ['dock', 'assign', 'forklift', 'picking', 'stock', 'storage', 'sorting', 'gate', 'traffic', 'fault', 'road', 'weather'];
 
 export interface DelayCauseDef {
   /** Short label for charts and lists. */
@@ -81,6 +81,12 @@ export const DELAY: Record<DelayCause, DelayCauseDef> = {
     label: 'Late on the road',
     doing: 'stuck in traffic on the road',
     advice: 'Traffic on the public road made trucks late; nothing at the site can fix that.',
+    external: true,
+  },
+  weather: {
+    label: 'Weather on the road',
+    doing: 'held up by the weather on the road',
+    advice: 'Rain, fog or snow slowed trucks on their way here; the forecast in the top bar says when it passes, so loads due then can be given a little more time.',
     external: true,
   },
 };

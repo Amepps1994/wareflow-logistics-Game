@@ -14,8 +14,9 @@
  * storage call is guarded because storage can be unavailable (private
  * windows, sandboxed previews); the game simply runs without persistence then.
  */
-import type { GameState } from '../../types/game';
+import type { GameState, WeatherKind } from '../../types/game';
 import { SAVE } from '../config/balance';
+import { WEATHER_KINDS } from '../config/weather';
 import { emptyState, syncLayoutState } from '../simulation/createInitialState';
 import { isSiteId } from '../config/sites';
 import { NOT_SET } from '../../utils/format';
@@ -57,6 +58,8 @@ export interface UiSettings {
   sharpness: number;
   /** Light follows the site clock: sunrise, golden evenings, lamps and lit windows at night (see render/daylight.ts). */
   dayNight: boolean;
+  /** Draw the weather: rain, snow, fog and grey skies, a wet yard (render/layers/weather.ts). Off keeps the picture fine; the simulation's weather carries on. */
+  weather: boolean;
   /** Frames per second at most; 0 follows the display. */
   frameCap: 0 | 30 | 60;
   showFps: boolean;
@@ -101,6 +104,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   renderScale: 100,
   sharpness: 0.5,
   dayNight: true,
+  weather: true,
   frameCap: 0,
   showFps: false,
   // a desktop game stops when you switch away; a browser tab already stops when hidden
@@ -121,6 +125,7 @@ const DEVICE_SETTINGS = [
   'renderScale',
   'sharpness',
   'dayNight',
+  'weather',
   'frameCap',
   'showFps',
   'pauseInBackground',
@@ -436,6 +441,9 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
   // the shipments' logistics steps. Nothing to convert: a save from before has no conveyor, and normalise() fills in
   // the rest from a fresh state.
   8: (raw) => ({ ...raw, version: 9 }),
+  // v9 → v10: the weather (`weather` on the state, `weatherMinutes` on trucks). Nothing to convert: normalise() gives a
+  // save from before an empty plan, and the weather system plans from the day it is loaded.
+  9: (raw) => ({ ...raw, version: 10 }),
 };
 
 function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
@@ -452,6 +460,8 @@ function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+const isWeatherKind = (v: unknown): v is WeatherKind => typeof v === 'string' && v in WEATHER_KINDS;
 
 /**
  * A saved object over a fresh one: every field the fresh one has keeps its kind
@@ -593,6 +603,10 @@ function normalise(state: GameState): GameState {
   // the site office's figures for the day and the car park's (a save from before them has none)
   out.office = over(fresh.office, state.office);
   out.carPark = over(fresh.carPark, state.carPark);
+  // the weather plan (a save from before weather has none: the system plans from the day it is loaded)
+  out.weather = over(fresh.weather, state.weather);
+  if (!isWeatherKind(out.weather.current)) out.weather.current = 'clear';
+  out.weather.spells = out.weather.spells.filter((sp) => isRecord(sp) && isWeatherKind(sp.kind) && typeof sp.from === 'number' && typeof sp.to === 'number' && typeof sp.intensity === 'number');
   // from before booked wages were kept apart: today's wages less those not booked yet, within the day's other costs
   if (!isRecord(state.economy) || typeof state.economy.wagesPaidToday !== 'number') {
     const e = out.economy;

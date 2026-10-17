@@ -81,6 +81,9 @@ export function SettingsMenu() {
         <Field label="Reduced motion" hint="The camera jumps instead of gliding, and fewer UI animations. Also follows the system setting.">
           <Toggle label="Reduced motion" checked={settings.reducedMotion} onChange={(reducedMotion) => update({ reducedMotion })} />
         </Field>
+        <Field label="Weather" hint="Rain, snow, fog and grey skies in the world, and a wet yard after a shower. Off keeps the picture fine; the forecast and its effect on the trucks stay.">
+          <Toggle label="Weather" checked={settings.weather} onChange={(weather) => update({ weather })} />
+        </Field>
         <Field label="Day report" hint="A summary of each day when it closes at midnight.">
           <Toggle label="Day report" checked={settings.dayReport} onChange={(dayReport) => update({ dayReport })} />
         </Field>

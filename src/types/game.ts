@@ -187,6 +187,8 @@ export interface Truck {
   statusSince: number;
   /** Arrival delay in game minutes (traffic etc.). */
   delayMinutes: number;
+  /** Game minutes lost on the road to rain, fog or snow (systems/weatherSystem.ts); missing on a truck from before weather. */
+  weatherMinutes?: number;
   /** 0..100 vehicle condition (cosmetic + damage risk). */
   condition: number;
   priority: boolean;
@@ -490,7 +492,7 @@ export type Priority = 'standard' | 'express' | 'rush';
  * free), held up in yard traffic, or at the door waiting for a forklift, for
  * its picks, for stock, for rack space or for a dock repair.
  */
-export type DelayCause = 'road' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault' | 'sorting';
+export type DelayCause = 'road' | 'weather' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault' | 'sorting';
 
 /**
  * What moved reputation: shipments on time and late, loads short of the order, trucks queued on the public road,
@@ -962,11 +964,38 @@ export interface GameState {
   office: OfficeLedger;
   /** The staff car park (layout/carPark.ts); missing in a save from before it. */
   carPark: CarParkState;
+  /** The site's weather, planned a day ahead (systems/weatherSystem.ts); missing in a save from before weather. */
+  weather: WeatherState;
 }
 
 export interface CarParkState {
   /** People who found the car park full today and parked on the public road. */
   overflowToday: number;
+}
+
+// ---------------------------------------------------------------------------
+// Weather
+// ---------------------------------------------------------------------------
+
+export type WeatherKind = 'clear' | 'overcast' | 'rain' | 'fog' | 'snow' | 'heat';
+
+/** One spell of weather: sim times, and how hard it comes (0..1; its effects scale with it). */
+export interface WeatherSpell {
+  kind: WeatherKind;
+  from: number;
+  to: number;
+  intensity: number;
+}
+
+export interface WeatherState {
+  /** Yesterday's, today's and tomorrow's spells in time order, with no gaps between midnight and midnight. */
+  spells: WeatherSpell[];
+  /** The last game day the spells cover. */
+  plannedToDay: number;
+  /** Today's midday temperature, °C. */
+  tempC: number;
+  /** The kind under way, as last announced. */
+  current: WeatherKind;
 }
 
 // ---------------------------------------------------------------------------

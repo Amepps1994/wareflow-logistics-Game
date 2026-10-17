@@ -29,9 +29,11 @@ import { MarkerLayer } from './layers/markers';
 import { LabelLayer } from './labels';
 import { PeopleLayer } from './layers/people';
 import { ConveyorLayer } from './layers/conveyors';
+import { WeatherLayer } from './layers/weather';
+import { currentWeather } from '../systems/weatherSystem';
 import { conveyorDocks, conveyorNet } from '../layout/conveyors';
 import { P } from './palette';
-import { GeoBuilder, materialsOf, mesh, meshesIn, setGroundDetail } from './geo';
+import { GeoBuilder, materialsOf, mesh, meshesIn, setGroundDetail, setGroundWeather } from './geo';
 import { waitForFonts } from './textures';
 import { isInterior, entityWorldPos } from '../ui-model/describe';
 import { WorldPicker, type ContextHandler, type PickResult } from './picking';
@@ -41,7 +43,8 @@ import { worldLabelSpecs, type LabelAnchors } from './worldLabels';
 import { FrameLimiter, FrameMeter, GRAPHICS, describeGpu, outputPixelRatio, pixelRatioFor, upscaleLabel, upscaleSetup, type GpuInfo } from './graphics';
 import { Upscaler, type UpscaleSetup } from './upscale/pipeline';
 import type { UiSettings } from '../save/saveSystem';
-import { daylightAt, FIXED_HOUR, type Daylight } from './daylight';
+import { CLEAR_FOG, daylightAt, FIXED_HOUR, weatherLight, type Daylight, type WeatherLight, type WeatherLook } from './daylight';
+import type { WeatherKind } from '../../types/game';
 import { setMaterialTier, setNight } from './nightLights';
 import { hourOf } from '../../utils/format';
 import { TUTORIAL_STEP } from '../config/tutorial';
@@ -114,6 +117,15 @@ export class WorldRenderer {
   private light: Daylight = daylightAt(FIXED_HOUR);
   /** Hour of the day to light the world for instead of the site clock (screenshots and checks in dev builds). */
   debugHour: number | null = null;
+  /** Weather to draw instead of the site's (screenshots and checks in dev builds). */
+  debugWeather: WeatherKind | null = null;
+  /** How much of each kind of weather shows, eased towards what the site has (or nothing, with Settings → Weather off). */
+  private look: WeatherLook = { overcast: 0, rain: 0, fog: 0, snow: 0, heat: 0 };
+  /** Standing water on the yard after rain, and snow lying on it (0..1), which linger after the sky clears. */
+  private wet = 0;
+  private lying = 0;
+  private weatherFog: WeatherLight = { fogNear: CLEAR_FOG.near, fogFar: CLEAR_FOG.far };
+  private weatherFx = new WeatherLayer();
   private warehouse = new WarehouseLayer();
   private site = new SiteLayer();
   private apron = new ApronLayer();
@@ -226,6 +238,7 @@ export class WorldRenderer {
       this.conveyors.group,
       this.picks.group,
       this.markers.group,
+      this.weatherFx.group,
     );
     this.buildGateArms();
 
@@ -402,6 +415,7 @@ export class WorldRenderer {
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.input.dispose();
     this.labels.dispose();
+    this.weatherFx.dispose();
     this.envMap?.dispose();
     this.upscaler?.dispose();
     this.renderer.dispose();
@@ -572,7 +586,7 @@ export class WorldRenderer {
       audio.setEnabled(ui.settings.sound);
       audio.setVolume(ui.settings.volume);
       audio.setAmbience(ui.settings.ambience);
-      audio.setLoopLevels(loopLevels(s, audio.listener, paused));
+      audio.setLoopLevels(loopLevels(s, audio.listener, paused, this.look.rain));
     }
 
     // cutaway
@@ -624,6 +638,7 @@ export class WorldRenderer {
     this.labels.update(worldLabelSpecs(s, L, { mode: ui.settings.labels, selection: ui.selection, hover: ui.hover, interior, anchors: this.anchors }), this.rig);
     this.labels.updateFloats(dt, this.rig, calm);
 
+    this.updateWeather(dt, ui.settings.weather, paused);
     this.applyDaylight(this.debugHour ?? (ui.settings.dayNight ? hourOf(s.time) : FIXED_HOUR));
 
     // shadow camera follows the view
@@ -659,9 +674,31 @@ export class WorldRenderer {
     }
   };
 
-  /** Sun or moon, sky, fog and the lights that come on after dark, for an hour of the day. */
+  /**
+   * The weather as drawn eases towards the site's (a spell never pops in), with standing water that dries after the
+   * rain and snow that lies a while after it stops; the drops and flakes fall around the look-at point.
+   */
+  private updateWeather(dt: number, on: boolean, paused: boolean): void {
+    const sim = useGameStore.getState().sim;
+    const kind = this.debugWeather ?? (on ? currentWeather(sim.state).kind : 'clear');
+    const strength = this.debugWeather ? 1 : on ? currentWeather(sim.state).intensity : 0;
+    const ease = Math.min(1, dt * 0.6);
+    const look = this.look;
+    for (const k of Object.keys(look) as (keyof WeatherLook)[]) look[k] += ((kind === k ? strength : 0) - look[k]) * ease;
+    // real seconds, not game time: a shower's puddles dry in about a minute of watching, snow melts in a few
+    this.wet += ((look.rain > 0.05 ? 1 : 0) - this.wet) * Math.min(1, dt * (look.rain > 0.05 ? 0.12 : 0.025));
+    this.lying += ((look.snow > 0.05 ? 1 : 0) - this.lying) * Math.min(1, dt * (look.snow > 0.05 ? 0.05 : 0.008));
+    setGroundWeather(this.wet * (1 - this.lying), this.lying);
+    // the sky does not stop for a pause, but nothing falls while the picture is still
+    this.weatherFx.update(paused ? 0 : dt, this.rig.target.x, this.rig.target.z, look.rain, look.snow, this.light.night, this.rig.zoom);
+  }
+
+  /** Sun or moon, sky, fog and the lights that come on after dark, for an hour of the day, under the weather. */
   private applyDaylight(hour: number): void {
     const d = daylightAt(hour, this.light);
+    const wf = weatherLight(d, this.look, this.weatherFog);
+    this.fog.near = wf.fogNear;
+    this.fog.far = wf.fogFar;
     this.sun.color.copy(d.sun);
     this.sun.intensity = d.sunIntensity;
     this.hemi.color.copy(d.sky);

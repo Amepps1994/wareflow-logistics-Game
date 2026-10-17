@@ -4,6 +4,7 @@ import { getLayout } from '../layout/siteLayout';
 import { FORKLIFT, STORAGE, TRUCK } from '../config/balance';
 import { clamp } from '../../utils/math';
 import { officeEffects } from '../systems/officeEffects';
+import { weatherEffects } from '../systems/weatherSystem';
 
 /** Simulation variables derived from upgrades, the office and live conditions. */
 export interface Modifiers {
@@ -33,6 +34,10 @@ export interface Modifiers {
   autopilotDelay: number;
   /** Duration multiplier for the scan and paperwork steps (IT keeps the scanners quick). */
   scanPace: number;
+  /** Speed multiplier for trucks on the public road (the weather). */
+  roadSpeed: number;
+  /** Speed multiplier for people walking outdoors (the weather). */
+  walk: number;
 }
 
 export interface SimContext {
@@ -59,14 +64,16 @@ export function computeModifiers(s: GameState, L: SiteLayout): Modifiers {
   const congestion = utilization > STORAGE.nearFull ? ((utilization - STORAGE.nearFull) / (1 - STORAGE.nearFull)) * STORAGE.slowdownAtFull : 0;
   const sorting = (u.automatedSorting ?? 0) > 0 ? 1 / 1.15 : 1;
   const office = officeEffects(s);
+  // rain, fog and snow slow the yard and the docking; a heatwave drains batteries (systems/weatherSystem.ts)
+  const wx = weatherEffects(s);
   return {
     handling: sorting * (1 + congestion),
-    yardSpeed: (u.improvedYard ?? 0) > 0 ? 1.2 : 1,
+    yardSpeed: ((u.improvedYard ?? 0) > 0 ? 1.2 : 1) * wx.yard,
     checkIn: (u.improvedYard ?? 0) > 0 ? 0.55 : 1,
-    docking: 1, // the yard tractor speeds docking only while it stands beside the door (yardSystem)
+    docking: wx.docking, // the yard tractor speeds docking only while it stands beside the door (yardSystem)
     chargeRate: 1 + 0.6 * (u.fastCharger ?? 0),
     forkliftSpeed: 1 + 0.12 * (u.forkliftSpeed ?? 0),
-    batteryDrain: (u.forkliftBattery ?? 0) > 0 ? 0.65 : 1,
+    batteryDrain: ((u.forkliftBattery ?? 0) > 0 ? 0.65 : 1) * wx.battery,
     detention: 1,
     smart: (u.opsSoftware ?? 0) > 0,
     planned: (u.opsSoftware ?? 0) > 0 || office.advised,
@@ -79,6 +86,8 @@ export function computeModifiers(s: GameState, L: SiteLayout): Modifiers {
     // An operations manager on the roster has it react sooner still.
     autopilotDelay: ((u.opsSoftware ?? 0) > 0 ? 3.5 : TRUCK.gateDecisionWindow - 2) * office.autopilot,
     scanPace: office.scanPace,
+    roadSpeed: wx.road,
+    walk: wx.walk,
   };
 }
 

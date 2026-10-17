@@ -284,8 +284,9 @@ function idleLogic(ctx: SimContext, t: Truck): void {
             ship.steps.recorded ??= ship.steps.confirmed ?? s.time;
           }
           if (!isSet(t.waitStartAt)) t.waitStartAt = s.time;
-          // time it lost on the public road (traffic events)
+          // time it lost on the public road (traffic events), and to the weather
           if (t.delayMinutes > 0) addDelay(s, t, 'road', t.delayMinutes * SIM_SECONDS_PER_GAME_MINUTE);
+          if (t.weatherMinutes) addDelay(s, t, 'weather', t.weatherMinutes * SIM_SECONDS_PER_GAME_MINUTE);
           ctx.fx.push({ type: 'sound', id: 'click' });
         }
         return;
@@ -453,7 +454,7 @@ function drive(ctx: SimContext, t: Truck, all: Truck[]): void {
 
   // YT-1 standing beside the door guides a reversing truck in faster (and it gets going sooner)
   const assist = m.reverse && t.status === 'docking' && tractorAssisting(s, t.assignedDock) ? TRACTOR.assist : 1;
-  let vmax = m.reverse ? TRUCK.reverseSpeed * mods.docking * assist : onRoad ? TRUCK.roadSpeed : TRUCK.yardSpeed * mods.yardSpeed;
+  let vmax = m.reverse ? TRUCK.reverseSpeed * mods.docking * assist : onRoad ? TRUCK.roadSpeed * mods.roadSpeed : TRUCK.yardSpeed * mods.yardSpeed;
   if (!m.reverse) {
     const turn = turnAhead(m.path, m.cum, m.s, 10);
     vmax = Math.min(vmax, lerp(vmax, 2.6, clamp(turn / (Math.PI / 2), 0, 1)));

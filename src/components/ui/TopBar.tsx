@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { EntityRef, GameState } from '../../types/game';
+import type { EntityRef, GameState, WeatherKind } from '../../types/game';
+import { weatherView } from '../../game/ui-model/weather';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useSim, useNetwork, rowsEqual } from '../../hooks/useSim';
@@ -53,6 +54,12 @@ import {
   IconInfo,
   IconTriangleAlert,
   IconX,
+  IconSun,
+  IconCloud,
+  IconCloudRain,
+  IconCloudFog,
+  IconCloudSnow,
+  IconThermometerSun,
   type IconComponent,
 } from './icons';
 import { SettingsMenu } from './SettingsMenu';
@@ -89,6 +96,7 @@ export function TopBar() {
           {practice ? <PracticeChip /> : null}
           <SiteSelector />
           <ClockAndSpeed />
+          <WeatherChip />
           <CashChip />
           <Notifications />
           <Profile />
@@ -429,6 +437,35 @@ function ClockAndSpeed() {
           { value: '8', label: '8×', title: `Fast-forward, 8× · key 4: slows to ${FAST_FORWARD_DECISION_SPEED}× while a decision is open` },
         ]}
       />
+    </div>
+  );
+}
+
+const WEATHER_ICON: Record<WeatherKind, IconComponent> = {
+  clear: IconSun,
+  overcast: IconCloud,
+  rain: IconCloudRain,
+  fog: IconCloudFog,
+  snow: IconCloudSnow,
+  heat: IconThermometerSun,
+};
+
+/** The weather now and the forecast for the day ahead (ui-model/weather.ts), beside the clock. */
+function WeatherChip() {
+  const v = useSim((st) => weatherView(st), (a, b) => a.kind === b.kind && a.until === b.until && a.tempC === b.tempC && a.next?.at === b.next?.at && a.next?.kind === b.next?.kind && a.lines.length === b.lines.length);
+  const Icon = WEATHER_ICON[v.kind];
+  const now = `${v.label}${v.until ? ` until ${v.until}` : ''} · ${v.tempC}°C · ${v.month}`;
+  const forecast = v.lines.map((l) => `${l.tomorrow ? 'tomorrow ' : ''}${l.when} ${l.label}`).join('\n');
+  const title = `${now}${v.effect ? `\n${v.effect}` : ''}\n\nForecast\n${forecast}`;
+  const active = !!v.effect;
+  return (
+    <div className={cx(s.weather, active && s.weatherActive)} title={title} aria-label={`Weather: ${now}`}>
+      <Icon size={15} />
+      <span className={s.weatherText}>
+        <span className={s.weatherLabel}>{v.label}</span>
+        {v.until ? <span className={s.weatherUntil}>until {v.until}</span> : v.next ? <span className={s.weatherUntil}>{v.next.label} {v.next.tomorrow ? 'tomorrow' : 'at'} {v.next.at}</span> : null}
+      </span>
+      <span className={s.weatherTemp}>{v.tempC}°</span>
     </div>
   );
 }

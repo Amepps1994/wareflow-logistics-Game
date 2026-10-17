@@ -379,6 +379,31 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   by a quarter a day, up to double. A missed day starts the streak again. A
   target saved before the kinds stays a shipments day.
 
+### Weather and the calendar
+
+The site has weather, planned a day ahead so you can work around it. The chip
+beside the clock shows what the sky is doing, the temperature and the month,
+and when the current spell passes or the next one is due; point at it for the
+forecast of the day ahead. The career opens in October and every game week is
+a month, so the seasons turn: autumn fog and rain, snow on a cold winter day,
+heatwaves in summer. Weather only ever slows things, and never indoors:
+
+| Weather | What it does |
+| --- | --- |
+| Rain | Trucks run about 12% slower on the public road and reverse onto the docks more carefully; deliveries due during it arrive about 5 minutes late; people walk a little slower across the yard |
+| Fog | Trucks crawl on the road (28% slower) and take their time onto the docks; deliveries arrive about 11 minutes late |
+| Snow | Trucks are slow on the road (38%) and the icy apron; deliveries arrive about a quarter of an hour late; everyone walks with care; forklift batteries drain a little faster |
+| Heatwave | Forklift batteries run down 15% faster with the fans on and the crews walk slower in the heat |
+
+A lighter spell does less (every effect scales with its intensity). A delivery
+held up on the road books the time to **Weather on the road** in Where time
+went, so a late shipment names it. The weather is drawn from the career's
+seed, so the same career always has the same weather, and it never changes
+the game's other random events. Rain, snow, fog and grey skies show in the
+world, the yard shines wet after a shower and whitens under snow, and rain is
+heard on the roof; Settings → View → **Weather** turns the picture off and
+keeps the forecast and its effects.
+
 ### Goals
 
 The **Goals** card in the left column shows the next three career goals, how
@@ -902,7 +927,7 @@ src/
     pathfinding/           Forklift lane graph + A*
     entities/              Factories and id helpers
     simulation/            Simulation loop, site Network, commands (all player actions), helpers
-    systems/               Contract, Schedule, Event, Truck, Yard, Dock, Delay, Slotting, Task,
+    systems/               Contract, Schedule, Weather, Event, Truck, Yard, Dock, Delay, Slotting, Task,
                            Forklift, Staff, Office, Inventory, Shipment, Economy, Metrics, Progression
     save/                  Versioned localStorage saves in three slots, with migrations, export and import
     desktop.ts             Bridge to the Windows app (fullscreen, interface size, quit, updates)
@@ -931,9 +956,15 @@ tests/                     Unit tests per system (contracts, docks, dispatch, de
 - **Simulation** (`game/simulation/Simulation.ts`) runs fixed 1/30 s ticks,
   scaled by the game speed and clamped per frame, so 1× to 8× give the same
   results and pause truly freezes everything. Systems run in a fixed order:
-  contracts → schedule + events → trucks + yard tractor → docks → delays →
+  contracts → schedule + weather + events → trucks + yard tractor → docks → delays →
   slotting, forklift tasks + forklifts → staff → inventory → shipments →
   economy → metrics + progression.
+- **Weather** (`systems/weatherSystem.ts`, `config/weather.ts`) plans each
+  site's day of spells from the career's seed, the site and the day with a
+  generator of its own, so it leaves the main random stream alone. Its
+  multipliers reach the systems through the simulation context (`mods`), and
+  the renderer eases the sky, fog, rain, snow and the wet ground towards it
+  (`render/daylight.ts weatherLight`, `render/layers/weather.ts`).
 - **Contracts** (`systems/contractSystem.ts`, `config/contracts.ts`) hold each
   client's terms; the schedule books every client's deliveries and orders at
   its daily rates, busier in the rush hours. The workload estimate behind the

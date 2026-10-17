@@ -1003,7 +1003,8 @@ function walk(ctx: SimContext, m: StaffMember): boolean {
   else m.blockedFor = 0;
   m.yieldTo = null;
   m.heading = approachAngle(m.heading, Math.atan2(dz, dx), STAFF.turnRate * dt);
-  m.speed = Math.min(STAFF.walkSpeed * (traitOf(m).walk ?? 1), m.speed + 3 * dt);
+  // rain, snow and heat slow a walk across the yard; indoors the pace is the same in any weather
+  m.speed = Math.min(STAFF.walkSpeed * (traitOf(m).walk ?? 1) * (m.indoor ? 1 : ctx.mods.walk), m.speed + 3 * dt);
   const step = Math.min(m.speed * dt, d);
   m.x += (dx / d) * step;
   m.z += (dz / d) * step;

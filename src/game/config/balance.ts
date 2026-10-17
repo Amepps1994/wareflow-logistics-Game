@@ -195,11 +195,11 @@ export const SAVE = {
   profileKey: 'wareflow.profile',
   autosaveSeconds: 30,
   /**
-   * 9: inbound conveyors, the office's logistics coordinators and the shipments' logistics steps (8: the site office and its
-   * roles; 7: staff traits and experience; 6: client contracts and the delay breakdown; 5: staff and shifts, the yard
-   * tractor, storage strategies).
+   * 10: the weather and its forecast (9: inbound conveyors, the office's logistics coordinators and the shipments' logistics
+   * steps; 8: the site office and its roles; 7: staff traits and experience; 6: client contracts and the delay breakdown;
+   * 5: staff and shifts, the yard tractor, storage strategies).
    */
-  version: 9,
+  version: 10,
 };
 
 export const ON_TIME_WINDOW = 56;
