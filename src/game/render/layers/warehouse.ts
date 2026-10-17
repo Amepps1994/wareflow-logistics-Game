@@ -28,6 +28,7 @@ import {
 import { concreteTexture, dockModePlate, dockPlate, doorSlats, floorNumber, floorText, wallSign } from '../textures';
 import { BREAK_TABLE, WALK, walkGraph } from '../../layout/walkways';
 import { siteDef, type SiteDef } from '../../config/sites';
+import { PALLET_TOP, carton, loadInto, pallet } from '../models/cargo';
 
 type Side = 'N' | 'S' | 'E' | 'W';
 const NORMALS: Record<Side, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
@@ -357,7 +358,7 @@ export class WarehouseLayer {
         for (const sgn of [-1, 1]) eq.box(0.06, 0.05, INTERIOR.sortSlotZ.north - INTERIOR.sortSlotZ.south + 0.6, cx + sgn * 0.42, FLOOR_Y + 0.8, INTERIOR.sortLaneZ, '#6f7a8f');
         eq.block(1.6, 2.2, 1.4, cx, FLOOR_Y, INTERIOR.sortLaneZ, P.wallBlue, { ao: 0.9 });
         eq.box(0.04, 0.25, 1.0, cx + 0.81, FLOOR_Y + 1.7, INTERIOR.sortLaneZ, '#1f9d62');
-        for (let k = 0; k < 3; k++) eq.block(0.5, 0.4, 0.5, cx, FLOOR_Y + 0.75, INTERIOR.sortSlotZ.south + 0.2 + k * 1.1, P.carton);
+        for (let k = 0; k < 3; k++) carton(eq, 0.5, 0.4, 0.5, cx, FLOOR_Y + 0.75, INTERIOR.sortSlotZ.south + 0.2 + k * 1.1, P.carton, k === 1);
       }
     } else if (this.sorter) {
       // automated sorter (upgrade) without a sorting area: conveyor loop and scan tunnel, west of the corridor
@@ -368,31 +369,31 @@ export class WarehouseLayer {
       for (const z of [hallZ1, hallZ0]) for (const sgn of [-1, 1]) eq.box(sx1 - sx0, 0.05, 0.06, (sx0 + sx1) / 2, FLOOR_Y + 0.8, z + sgn * 0.42, '#6f7a8f');
       eq.block(1.4, 2.2, 1.6, (sx0 + sx1) / 2, FLOOR_Y, hallZ0, P.wallBlue, { ao: 0.9 });
       eq.box(1.0, 0.25, 0.04, (sx0 + sx1) / 2, FLOOR_Y + 1.7, hallZ0 + 0.81, '#1f9d62');
-      for (let k = 0; k < 3; k++) eq.block(0.5, 0.4, 0.5, sx0 + 1.4 + k * 2.2, FLOOR_Y + 0.75, hallZ1, P.carton);
-      eq.block(0.45, 0.35, 0.45, sx1, FLOOR_Y + 0.75, (hallZ0 + hallZ1) / 2, P.carton);
+      for (let k = 0; k < 3; k++) carton(eq, 0.5, 0.4, 0.5, sx0 + 1.4 + k * 2.2, FLOOR_Y + 0.75, hallZ1, P.carton, k === 1);
+      carton(eq, 0.45, 0.35, 0.45, sx1, FLOOR_Y + 0.75, (hallZ0 + hallZ1) / 2, P.carton);
     } else {
       // manual packing benches with cartons, a monitor and a tape dispenser
       for (const bx of [-12.4, -9.0]) {
         eq.block(2.6, 0.06, 1.0, bx, FLOOR_Y + 0.86, hallZ0, '#e8d3b0');
         for (const sx of [-1.2, 1.2]) for (const sz of [-0.42, 0.42]) eq.block(0.06, 0.86, 0.06, bx + sx, FLOOR_Y, hallZ0 + sz, '#7d879a');
         eq.block(2.4, 0.04, 0.84, bx, FLOOR_Y + 0.3, hallZ0, '#c7ced9'); // the shelf ends inside the legs
-        eq.block(0.6, 0.42, 0.5, bx - 0.7, FLOOR_Y + 0.92, hallZ0 + 0.1, P.carton);
-        eq.block(0.42, 0.3, 0.4, bx + 0.25, FLOOR_Y + 0.92, hallZ0 - 0.1, P.cartonTape);
+        carton(eq, 0.6, 0.42, 0.5, bx - 0.7, FLOOR_Y + 0.92, hallZ0 + 0.1, P.carton, true);
+        carton(eq, 0.42, 0.3, 0.4, bx + 0.25, FLOOR_Y + 0.92, hallZ0 - 0.1, P.cartonTape);
         eq.box(0.5, 0.32, 0.04, bx + 0.95, FLOOR_Y + 1.2, hallZ0 - 0.3, '#2b2f3a');
         eq.box(0.06, 0.2, 0.06, bx + 0.95, FLOOR_Y + 0.98, hallZ0 - 0.3, '#2b2f3a');
-        eq.block(0.5, 0.42, 0.5, bx - 0.2, FLOOR_Y, hallZ0 + 0.9, P.carton);
+        carton(eq, 0.5, 0.42, 0.5, bx - 0.2, FLOOR_Y, hallZ0 + 0.9, P.carton, true);
       }
-      // stretch wrapper with a finished pallet on its turntable
+      // stretch wrapper with a finished pallet of water on its turntable
       eq.cyl(0.95, 0.95, 0.14, 24, -12.6, FLOOR_Y + 0.07, hallZ1, '#8a94a6');
       eq.block(0.3, 2.3, 0.3, -11.35, FLOOR_Y, hallZ1, '#2a3550');
       eq.block(0.5, 0.5, 0.3, -11.35, FLOOR_Y + 1.1, hallZ1 + 0.3, '#3864f0');
-      eq.block(1.2, 0.14, 1.0, -12.6, FLOOR_Y + 0.14, hallZ1, P.palletWood);
-      eq.block(1.15, 1.1, 0.95, -12.6, FLOOR_Y + 0.28, hallZ1, P.wrap, { ao: 0.92 });
-      // finished, wrapped pallets waiting for collection
-      for (const wx of [-9.9, -8.5]) {
-        eq.block(1.2, 0.14, 1.0, wx, FLOOR_Y, hallZ1, P.palletWood);
-        eq.block(1.15, 1.0, 0.95, wx, FLOOR_Y + 0.14, hallZ1, P.wrap, { ao: 0.9 });
-      }
+      pallet(eq, -12.6, FLOOR_Y + 0.14, hallZ1);
+      loadInto(eq, 'wrapped', -12.6, FLOOR_Y + 0.14, hallZ1, P.wrap);
+      // finished pallets waiting for collection: one of water, one of cartons
+      pallet(eq, -9.9, FLOOR_Y, hallZ1);
+      loadInto(eq, 'wrapped', -9.9, FLOOR_Y, hallZ1, P.wrap);
+      pallet(eq, -8.5, FLOOR_Y, hallZ1);
+      loadInto(eq, 'cartons', -8.5, FLOOR_Y, hallZ1, P.carton);
     }
     // dispatch office east of the corridor
     {
@@ -407,7 +408,7 @@ export class WarehouseLayer {
       eq.box(0.05, 1.9, 0.85, ox - ow / 2 - 0.02, FLOOR_Y + 0.95, oz + 0.75, '#2d3a5c');
       eq.block(1.2, 0.5, 0.5, ox + 0.5, FLOOR_Y + 2.21, oz - 0.6, P.hvac);
       // empty pallet stack beside the office
-      for (let k = 0; k < 7; k++) eq.block(1.2, 0.13, 1.0, -2.3, FLOOR_Y + k * 0.15, hallZ0 + 0.2, k % 2 ? P.palletWoodDark : P.palletWood);
+      for (let k = 0; k < 7; k++) pallet(eq, -2.3, FLOOR_Y + k * PALLET_TOP, hallZ0 + 0.2);
     }
     // break area: a long table with benches, lockers, a coffee machine; the breakroom levels build on it
     {
@@ -538,9 +539,29 @@ export class WarehouseLayer {
       return ws;
     };
     plainWall('N', x0, z0, x1, z0);
-    plainWall('W', x0, z0, x0, z1);
+    const west = plainWall('W', x0, z0, x0, z1);
     // the staff door, its canopy and the sign over it (a rib through them would also flicker against the door's face)
     const east = plainWall('E', x1, z0, x1, z1, [[WALK.doorIn.z - 1.2, WALK.doorIn.z + 1.2]]);
+    // rainwater downpipes near the corners of the end walls, with a hopper under the coping, and the roof ladder on
+    // the east end, which the view faces (details: they go with the wall when it is cut away)
+    for (const [ws, wx, nx] of [
+      [west, x0, -1],
+      [east, x1, 1],
+    ] as const) {
+      const g = new GeoBuilder();
+      const px = wx + nx * (T / 2 + 0.14);
+      for (const pz of [z0 + 0.6, z1 - 0.6]) {
+        g.cyl(0.07, 0.07, H - 0.5, 8, px, (H - 0.5) / 2, pz, '#f4f7fd');
+        g.box(0.2, 0.22, 0.2, px, H - 0.39, pz, '#f4f7fd');
+      }
+      if (nx > 0) {
+        const lx = wx + nx * (T / 2 + 0.2);
+        const lz = z0 + 3;
+        for (const s of [-1, 1]) g.box(0.05, H + 0.2, 0.05, lx, (H + 0.2) / 2 + 0.5, lz + s * 0.22, '#aeb8ca');
+        for (let y = 0.9; y < H + 0.5; y += 0.32) g.box(0.04, 0.03, 0.4, lx, y, lz, '#aeb8ca');
+      }
+      ws.details.add(mesh(g.build()));
+    }
 
     // dock wall with openings
     const south = mkSide('S');
@@ -684,6 +705,15 @@ export class WarehouseLayer {
       r.cyl(0.55, 0.55, 0.06, 14, hx - 0.6, H + 1.48, hz, P.hvacDark);
       r.cyl(0.55, 0.55, 0.06, 14, hx + 0.6, H + 1.48, hz, P.hvacDark);
     }
+    // turbine vents along the dock side of the roof, and a roof access hatch at the west end
+    for (const vx of [-44, -36, -22, -12, 0]) {
+      if (vx + 0.4 > edge) continue;
+      r.cyl(0.28, 0.28, 0.6, 10, vx, H + 0.35, -16.5, P.hvac);
+      r.cone(0.36, 0.2, 10, vx, H + 0.75, -16.5, P.hvacDark);
+    }
+    const hatchX = Math.min(x1, edge) - 2.2;
+    r.block(1.2, 0.5, 1.2, hatchX, H + 0.1, z0 + 3, P.hvac, { ao: 0.9 });
+    r.box(1.3, 0.06, 1.3, hatchX, H + 0.63, z0 + 3, P.hvacDark);
     // big roof logo disc, in the middle of the company's roof
     r.cyl(3.2, 3.2, 0.06, 32, partial ? (x0 + edge) / 2 : -20, H + 0.27, -30, P.wallBlue);
     const roofMesh = new THREE.Mesh(r.build(), this.roofMat);

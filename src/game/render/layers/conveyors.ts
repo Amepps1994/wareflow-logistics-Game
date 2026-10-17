@@ -13,6 +13,7 @@ import { CONVEYOR, ROOF_Y, chuteFoot, pointAt, type ConveyorNet, type ConveyorSe
 import { DOCK_WALL_Z, FLOOR_Y, type SiteLayout } from '../../layout/siteLayout';
 import { GeoBuilder, materialsOf, mesh, meshesIn, vertexColorMaterial } from '../geo';
 import { glowingMaterial } from '../nightLights';
+import { conveyorPieceGeometry } from '../models/cargo';
 
 const FRAME = '#5b6577';
 const RAIL = '#2f5fe4';
@@ -88,15 +89,7 @@ export class ConveyorLayer {
     this.group.name = 'conveyors';
     this.group.add(this.line);
     const unit = (kind: Piece['kind']) => {
-      const b = new GeoBuilder();
-      if (kind === 'sack') {
-        b.rbox(1, 1, 1, 0.38, 0, 0.5, 0, '#ffffff');
-      } else {
-        b.box(1, 1, 1, 0, 0.5, 0, '#ffffff', { top: 1.06 });
-        // a strip of tape or an address label on the top
-        b.box(1.002, 0.06, 0.22, 0, 0.98, 0, kind === 'parcel' ? '#d9d0c4' : '#e8e2d6');
-      }
-      const im = new THREE.InstancedMesh(b.build(), vertexColorMaterial(), MAX_ITEMS);
+      const im = new THREE.InstancedMesh(conveyorPieceGeometry(kind), vertexColorMaterial(), MAX_ITEMS);
       im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_ITEMS * 3).fill(1), 3);
       im.castShadow = true;
       im.receiveShadow = true;
