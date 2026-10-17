@@ -55,7 +55,7 @@ export const UPGRADES: UpgradeDef[] = [
     name: 'Sorting area',
     category: 'warehouse',
     description:
-      'Sort lanes and scan benches in the east hall, as a parcel hub has: deliveries are unloaded into the lanes, sorters scan, check and label every pallet, and forklifts put the sorted pallets away by demand between jobs. Trucks turn round sooner and the records are right from the door.',
+      'Sort lanes and scan benches in the east hall, as a parcel hub has: deliveries are unloaded into the lanes, sorters scan, check and label every pallet, and forklifts put the sorted pallets away by demand between jobs. Trucks turn round sooner and the records are right from the door, but every delivery takes a second forklift trip, which the workload on the Contracts tab counts.',
     effect: () => '8 sort lanes; add sorters in the Staff tab',
     maxLevel: 1,
     baseCost: 12000,

@@ -628,11 +628,13 @@ export function workload(s: GameState, extra?: ContractTerms | null): Workload {
   if (extra) terms.push(extra);
   let moves = 0;
   let dockMinutes = 0;
+  // with a sorting area a delivery is unloaded into a sort lane and put away from there: two trips a pallet
+  const inboundMoves = effectiveFixtures(s).sortingArea ? WORKLOAD.sortedInboundMoves : 1;
   for (const t of terms) {
     const pOut = outboundPallets(t);
     // in steady state deliveries carry what the orders take (smaller loads, same number of trucks)
     const pIn = Math.min(inboundPallets(t), (t.outPerDay * pOut) / Math.max(0.1, t.inPerDay));
-    moves += (t.inPerDay * pIn + t.outPerDay * pOut * WORKLOAD.outboundMoves) / 24;
+    moves += (t.inPerDay * pIn * inboundMoves + t.outPerDay * pOut * WORKLOAD.outboundMoves) / 24;
     dockMinutes += t.inPerDay * (WORKLOAD.dockBase + pIn * WORKLOAD.dockPerPallet) + t.outPerDay * (WORKLOAD.dockBase + pOut * WORKLOAD.dockPerPallet);
   }
   const n = workingFleet(s);

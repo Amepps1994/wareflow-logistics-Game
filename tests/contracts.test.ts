@@ -340,6 +340,20 @@ test('the workload estimate grows with the contracts and eases with another fork
   assert.ok(workload(h.s).forklifts < base.forklifts);
 });
 
+test('the workload estimate counts the second trip every delivery takes once the site has a sorting area', () => {
+  const h = harness();
+  quiet(h.s);
+  const before = workload(h.s);
+  h.s.economy.cash += 100000;
+  h.s.progress.level = 2;
+  assert.ok(h.cmd.purchaseUpgrade('sortingArea').ok);
+  const after = workload(h.s);
+  // it used to read the same, so a site near its limit signed clients it could not clear the sort lanes for
+  assert.ok(after.forklifts > before.forklifts * 1.2, `forklift load ${before.forklifts.toFixed(2)} → ${after.forklifts.toFixed(2)}`);
+  assert.equal(after.docks, before.docks, 'the docks see the same trucks');
+  assert.ok(after.movesPerHour > before.movesPerHour);
+});
+
 test('with crews set by hand, the rush-hour workload follows the day and evening rosters, not who is aboard now', () => {
   const h = harness();
   quiet(h.s);

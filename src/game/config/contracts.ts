@@ -171,6 +171,8 @@ export const WORKLOAD = {
   fleetExponent: 0.62,
   /** Pallet moves per outbound pallet (pick to the staging lane, then load). */
   outboundMoves: 1.6,
+  /** Pallet moves per inbound pallet at a site with a sorting area (unload into a sort lane, then put away from it). */
+  sortedInboundMoves: 2,
   /** Dock minutes per truck: manoeuvres plus time per pallet at the door. */
   dockBase: 6,
   dockPerPallet: 3.5,
