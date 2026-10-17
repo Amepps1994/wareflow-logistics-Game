@@ -98,4 +98,9 @@ test('task policy changes which work comes first', () => {
   assert.equal(h.s.settings.taskPolicy, 'inbound');
   assert.ok(h.cmd.setChargeThreshold(35).ok);
   assert.equal(h.s.settings.chargeThreshold, 35);
+  assert.equal(h.s.settings.forkliftsPerDoor, 2, 'two per door to start with');
+  assert.ok(h.cmd.setForkliftsPerDoor(1).ok);
+  assert.equal(h.s.settings.forkliftsPerDoor, 1);
+  assert.ok(h.cmd.setForkliftsPerDoor(3).ok, 'anything but one means two');
+  assert.equal(h.s.settings.forkliftsPerDoor, 2);
 });

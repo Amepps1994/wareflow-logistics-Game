@@ -22,7 +22,7 @@ import { dockedChain, roadToGate, stallChain } from '../layout/truckRoutes';
 import { createForklift, createPallet, createShipment, createTask, createTruck } from '../entities/factories';
 import { makeContext } from './context';
 import { makeMotion, setTruckStatus, waitingForDockNote } from '../systems/truckSystem';
-import { startTask } from '../systems/taskSystem';
+import { DOCK_LANE, startTask } from '../systems/taskSystem';
 import { refreshActiveSkus, TUTORIAL_TRUCK } from '../systems/progressionSystem';
 import { emptySlotting } from '../systems/slottingSystem';
 import { crewAtPosts, emptyStaffing } from '../systems/staffSystem';
@@ -119,7 +119,7 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
     scheduler: { nextEventAt: EVENTS.firstAfter, lastEventKinds: [], surge: 0 },
     counters: { ...site.counters, task: 0, event: 0, notification: 0 },
     tutorial: { active: false, step: 0, done: false, offered: false },
-    settings: { autopilot: true, taskPolicy: 'balanced', chargeThreshold: 20 },
+    settings: { autopilot: true, taskPolicy: 'balanced', chargeThreshold: 20, forkliftsPerDoor: DOCK_LANE.comfortable },
     activeSkus: [],
     gameOver: false,
     lastCapacityAlert: -1000,

@@ -262,9 +262,9 @@ export function taskSystem(ctx: SimContext): void {
       if (diff > 0 || (diff === 0 && a.t.createdAt < b.t.createdAt)) bi = i;
     }
     const { t: task, d: lane } = queue.splice(bi, 1)[0]!;
-    // a door with its comfortable number of forklifts on its work already (one inside, one on the way) takes no more
-    // for now: a third would only stand on the cross aisle, where there is seldom room to wait near the door
-    if (lane && (atDock[lane] ?? 0) >= DOCK_LANE.comfortable) continue;
+    // a door with its forklifts on its work already (one inside, one on the way, or one alone by the setting) takes no
+    // more for now: a third would only stand on the cross aisle, where there is seldom room to wait near the door
+    if (lane && (atDock[lane] ?? 0) >= forkliftsPerDoor(s)) continue;
     if (!assignable(ctx, task)) continue;
     const pick = pickupPoint(s, ctx.L, task);
     if (!pick) continue;
@@ -309,6 +309,12 @@ function laneBusy(ctx: SimContext, pick: Vec2): boolean {
  * spare forklifts serve another truck instead.
  */
 export const DOCK_LANE = { comfortable: 2, penalty: 14 };
+
+/** Forklifts a door takes on its work at once: the site's setting (1 or 2), two for a save from before it. */
+export function forkliftsPerDoor(s: GameState): number {
+  const n = s.settings.forkliftsPerDoor;
+  return n === 1 ? 1 : DOCK_LANE.comfortable;
+}
 
 /** Priority lost by a job at a door that `working` forklifts are already serving. */
 export function lanePenalty(working: number): number {

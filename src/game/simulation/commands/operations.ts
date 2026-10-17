@@ -5,7 +5,7 @@ import { UPGRADE_BY_ID, upgradeCost } from '../../config/upgrades';
 import { LEVELS } from '../../config/levels';
 import { effectiveFixtures, upgradeEffectText, upgradeLimit } from '../../config/sites';
 import { HEADINGS, INTERIOR, forkliftHomeZone, type SiteLayout } from '../../layout/siteLayout';
-import { clearSpot } from '../../systems/taskSystem';
+import { DOCK_LANE, clearSpot } from '../../systems/taskSystem';
 import { createForklift } from '../../entities/factories';
 import { product } from '../../../data/products';
 import { creditLeft, dockRepairing, inboundFor, isDockedStatus, notify, record, spend } from '../helpers';
@@ -224,6 +224,13 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
   function setChargeThreshold(pct: number): CommandResult {
     S().settings.chargeThreshold = Math.max(10, Math.min(60, Math.round(pct)));
     return ok(`Forklifts charge below ${S().settings.chargeThreshold}%.`);
+  }
+
+  /** How many forklifts a dock door takes on its work at once: 2 (a relay) or 1 (a calmer aisle). */
+  function setForkliftsPerDoor(n: number): CommandResult {
+    const per = Math.round(n) === 1 ? 1 : DOCK_LANE.comfortable;
+    S().settings.forkliftsPerDoor = per;
+    return ok(per === 1 ? 'One forklift per door: each unloads and puts away alone, so the aisle stays calmer.' : 'Two forklifts per door: one at the door while the other puts away and comes back.');
   }
 
   function reorderSku(sku: string): CommandResult {
@@ -451,6 +458,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     setAutopilot,
     setTaskPolicy,
     setChargeThreshold,
+    setForkliftsPerDoor,
     reorderSku,
     repackPallet,
     recountPallet,

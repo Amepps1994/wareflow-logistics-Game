@@ -63,6 +63,10 @@ test('older saves are migrated forward and missing fields filled in', () => {
   assert.ok(Object.keys(res.state.shipments).length > 0);
   for (const sh of Object.values(res.state.shipments)) assert.equal(sh.collection, false, `${sh.id} is an order of the site's`);
   assert.equal(res.state.schema, SAVE.version);
+  // from before the forklifts-per-door setting: two, as it always was
+  const old = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))) as Record<string, any>;
+  delete old.state.settings.forkliftsPerDoor;
+  assert.equal(restoreSave(old)!.state.settings.forkliftsPerDoor, 2);
 });
 
 test('a save from before fees were kept apart loads with none, and books the next one', () => {
