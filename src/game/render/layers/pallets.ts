@@ -9,7 +9,7 @@ import { PRODUCT_BY_SKU, SKU_COLORS } from '../../../data/products';
 import type { SiteLayout } from '../../layout/siteLayout';
 import { palletWorldPos } from '../../simulation/helpers';
 import { vertexColorMaterial } from '../geo';
-import { CAGE_STYLES, palletBaseGeometry, palletLoadGeometry } from '../models/vehicles';
+import { CAGE_STYLES, palletBaseGeometry, palletLoadGeometry } from '../models/cargo';
 import { PICK_LAYER } from './vehicles';
 
 const MAX = 700;

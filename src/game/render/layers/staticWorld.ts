@@ -13,6 +13,7 @@ import { arrowTexture, concreteTexture, floorNumber, grainTexture, wallSign } fr
 import { siteDef, type Scenery } from '../../config/sites';
 import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, lightPools, litMaterial, type PoolSpot } from '../nightLights';
+import { PALLET_TOP, loadInto, pallet } from '../models/cargo';
 
 /** Metres of ground per repeat of the concrete (two slabs) and the open-ground grain. */
 const CONCRETE_TILE = 10;
@@ -257,17 +258,18 @@ export function buildStaticWorld(siteId: string): THREE.Group {
     container(30, -43.3, 0, P.container1);
     container(38, -38, 0, P.container3, Math.PI / 2);
   }
-  // outdoor pallet stacks near the building
+  // pallets of cartons waiting outside near the building, and a stack of empty pallets
   for (const [x, z] of [
     [18.5, -18],
     [20, -18],
     [18.5, -20],
-    [24, -28],
   ] as const) {
-    b.block(1.2, 0.14, 1.0, x, 0, z, P.palletWood);
-    b.block(1.1, 0.9, 0.9, x, 0.14, z, P.carton, { ao: 0.85 });
+    pallet(b, x, 0, z);
+    loadInto(b, 'cartons', x, 0, z, P.carton);
     contact.aroundBox(x, z, 1.2, 1.0, 0.6, 0.26, CY);
   }
+  for (let k = 0; k < 5; k++) pallet(b, 24, k * PALLET_TOP, -28);
+  contact.aroundBox(24, -28, 1.2, 1.0, 0.6, 0.26, CY);
   // light poles, each on a plinth
   const pole = (x: number, z: number, dir: number) => {
     b.cyl(0.2, 0.24, 0.3, 8, x, 0.15, z, '#9aa5b7');

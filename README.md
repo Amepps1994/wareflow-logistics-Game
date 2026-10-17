@@ -995,6 +995,17 @@ tests/                     Unit tests per system (contracts, docks, dispatch, de
   sills, a band runs round it between the floors and the entrance has a canopy
   on posts, a lamp and the company's flag; the warehouse has downpipes, roof
   vents, a roof hatch and a ladder; trees are lobed broadleaves and conifers.
+  Cargo (`render/models/cargo.ts`) is a Euro-style pallet (bottom boards,
+  blocks, stringers and five deck boards) carrying a load per product style,
+  drawn near-white so the instanced pallet layer tints it with the product's
+  colour: cartons with tape and barcode labels, ribbed plastic crates with
+  handle slots and rims, stretch-wrapped water with bottle caps, corner
+  boards and straps, drums with chimes, hoops, bungs and a hazard label,
+  insulated frozen-food boxes with lids and snowflakes, cartons of helmets
+  with two hard hats on top; mail sacks and parcels in roll cages with tags,
+  address labels and fragile tape. The pieces on the conveyors are tied sacks
+  and taped, labelled parcels and cartons, and the empty pallet stacks and
+  bench cartons around the site come from the same builders.
   Every detail stands off the surface it sits on, because two faces in one
   plane flicker (`tests/coplanar.test.ts` fails on any new overlap).
 
