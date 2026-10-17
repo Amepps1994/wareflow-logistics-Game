@@ -5,7 +5,9 @@
  * drives the simulation from requestAnimationFrame (the sim itself runs on its
  * own fixed tick). Pointer input (worldInput), picking (picking), markers
  * (worldMarkers) and labels (worldLabels) live in their own modules; this
- * class wires them together once per frame.
+ * class wires them together once per frame. With an upscaler chosen in
+ * Settings (AMD FSR 1 or NVIDIA Image Scaling, render/upscale) the scene is
+ * drawn at a lower resolution and brought up to the display by it.
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -36,8 +38,9 @@ import { WorldPicker, type ContextHandler, type PickResult } from './picking';
 import { WorldInput } from './worldInput';
 import { updateWorldMarkers } from './worldMarkers';
 import { worldLabelSpecs, type LabelAnchors } from './worldLabels';
-import { FrameLimiter, FrameMeter, GRAPHICS, drawsInSoftware, pixelRatioFor } from './graphics';
-import type { GraphicsQuality } from '../save/saveSystem';
+import { FrameLimiter, FrameMeter, GRAPHICS, describeGpu, outputPixelRatio, pixelRatioFor, upscaleLabel, upscaleSetup, type GpuInfo } from './graphics';
+import { Upscaler, type UpscaleSetup } from './upscale/pipeline';
+import type { UiSettings } from '../save/saveSystem';
 import { daylightAt, FIXED_HOUR, type Daylight } from './daylight';
 import { setMaterialTier, setNight } from './nightLights';
 import { hourOf } from '../../utils/format';
@@ -48,8 +51,14 @@ export type { ContextHandler, PickResult } from './picking';
 /** The renderer on screen (keyboard panning reaches the camera through it). */
 export const getRenderer = (): WorldRenderer | null => WorldRenderer.current;
 
-function makeRenderer(): THREE.WebGLRenderer {
-  const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+/**
+ * The canvas's multisampling is the world's anti-aliasing when it is drawn plainly, and
+ * dead weight under an upscaler, whose scene target multisamples instead (it cost an
+ * integrated GPU a sixth of the frame at 4K). Only a new context can change it, so the
+ * choice is made from the settings up front and the renderer rebuilt when it changes.
+ */
+function makeRenderer(antialias: boolean): THREE.WebGLRenderer {
+  const r = new THREE.WebGLRenderer({ antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false });
   r.outputColorSpace = THREE.SRGBColorSpace;
   r.toneMapping = THREE.NeutralToneMapping;
   r.toneMappingExposure = 1.0;
@@ -57,6 +66,11 @@ function makeRenderer(): THREE.WebGLRenderer {
   r.shadowMap.type = THREE.PCFShadowMap;
   return r;
 }
+
+/** Whether the canvas multisamples: only with no upscaler chosen (a software renderer, found later, gets it back; see applyGraphics). */
+const wantsCanvasAntialias = (settings: UiSettings): boolean => settings.upscaler === 'off';
+
+const isAntialiased = (r: THREE.WebGLRenderer): boolean => r.getContext().getContextAttributes()?.antialias === true;
 
 /** What draws the WebGL: a GPU's name, or a software rasteriser's. */
 function rendererName(r: THREE.WebGLRenderer): string {
@@ -82,9 +96,11 @@ const HOVER_REPICK_MS = 150;
 export class WorldRenderer {
   /** The live renderer, if one is mounted. */
   static current: WorldRenderer | null = null;
-  private renderer = makeRenderer();
+  private renderer = makeRenderer(wantsCanvasAntialias(useUiStore.getState().settings));
+  /** The graphics card drawing the WebGL (Settings → Display shows it; Auto upscaling follows its vendor). */
+  readonly gpu: GpuInfo = describeGpu(rendererName(this.renderer));
   /** No usable GPU: WebGL is drawn by the CPU, so the ground stays plain and surfaces keep the flat shading (see applyGraphics). */
-  private readonly software = drawsInSoftware(rendererName(this.renderer));
+  private readonly software = this.gpu.software;
   /** Physically based materials with the sky reflected in them (set before the layers below make their materials). */
   private readonly pbr = chooseMaterialTier(this.software);
   private scene = new THREE.Scene();
@@ -126,8 +142,11 @@ export class WorldRenderer {
   private scenery: THREE.Group | null = null;
   private sceneryFor = '';
   private lastSoundscape = 0;
-  private quality: GraphicsQuality | null = null;
-  private dpr = 0;
+  /** The graphics settings and display ratio last applied (applyGraphics). */
+  private gfxKey = '';
+  /** Draws the world at a lower resolution and upscales it, while an upscaler is chosen (render/upscale). */
+  private upscaler: Upscaler | null = null;
+  private upscale: UpscaleSetup | null = null;
   private limiter = new FrameLimiter();
   private meter = new FrameMeter();
   /** The HUD insets have reached the rig once (the first framing centres in the free area rather than holding the world still). */
@@ -159,7 +178,7 @@ export class WorldRenderer {
       this.envMap.dispose();
       this.envMap = this.makeEnvironment();
     }
-    this.quality = null; // applyGraphics attaches the new map and the shadow settings again
+    this.gfxKey = ''; // applyGraphics attaches the new map and the shadow settings again
     this.meter.reset();
     const store = useGameStore.getState();
     if (this.resumeAfterContextLoss && store.speed === 0) store.setSpeed(store.resumeSpeed);
@@ -172,21 +191,11 @@ export class WorldRenderer {
     WorldRenderer.current = this;
     document.addEventListener('visibilitychange', this.onVisibility);
     const canvas = this.renderer.domElement;
-    canvas.className = 'wf-canvas';
-    canvas.setAttribute('aria-label', 'Warehouse world view. Click vehicles, docks and pallets to inspect them; right-click to give orders.');
-    canvas.tabIndex = 0;
-    // after three's own listeners, so its GL state is back before the environment is rebuilt
-    canvas.addEventListener('webglcontextlost', this.onContextLost);
-    canvas.addEventListener('webglcontextrestored', this.onContextRestored);
+    this.mountCanvas(canvas);
     container.appendChild(canvas);
     this.labels = new LabelLayer(container);
     this.picker = new WorldPicker({ vehicles: this.vehicles, pallets: this.pallets, people: this.people, picks: this.picks });
-    this.input = new WorldInput(canvas, container, {
-      rig: this.rig,
-      pickAt: (x, y) => this.pickAt(x, y),
-      focusEntity: (ref, follow, zoom) => this.focusEntity(ref, follow, zoom),
-      context: (pick, screen) => this.onContext?.(pick, screen),
-    });
+    this.input = this.makeInput(canvas);
     this.anchors = {
       vehicle: (kind, id) => this.vehicles.anchorOf(kind, id),
       person: (s, id) => this.people.anchorOf(s, id),
@@ -220,10 +229,66 @@ export class WorldRenderer {
     );
     this.buildGateArms();
 
-    this.applyGraphics(useUiStore.getState().settings.graphics);
+    this.applyGraphics(useUiStore.getState().settings);
     this.resizeObs = new ResizeObserver(() => this.resize());
     this.resizeObs.observe(container);
     this.resize();
+  }
+
+  /** The canvas as the world view: labelled, focusable, and watched for a lost context. */
+  private mountCanvas(canvas: HTMLCanvasElement): void {
+    canvas.className = 'wf-canvas';
+    canvas.setAttribute('aria-label', 'Warehouse world view. Click vehicles, docks and pallets to inspect them; right-click to give orders.');
+    canvas.tabIndex = 0;
+    // after three's own listeners, so its GL state is back before the environment is rebuilt
+    canvas.addEventListener('webglcontextlost', this.onContextLost);
+    canvas.addEventListener('webglcontextrestored', this.onContextRestored);
+  }
+
+  private unmountCanvas(canvas: HTMLCanvasElement): void {
+    canvas.removeEventListener('webglcontextlost', this.onContextLost);
+    canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
+  }
+
+  private makeInput(canvas: HTMLCanvasElement): WorldInput {
+    return new WorldInput(canvas, this.container, {
+      rig: this.rig,
+      pickAt: (x, y) => this.pickAt(x, y),
+      focusEntity: (ref, follow, zoom) => this.focusEntity(ref, follow, zoom),
+      context: (pick, screen) => this.onContext?.(pick, screen),
+    });
+  }
+
+  /**
+   * A new WebGL context with or without multisampling (makeRenderer). Everything the old
+   * context held is made again: the environment map and the shadow map (render targets
+   * with no copy on the CPU), the upscaler's targets, and the canvas with its listeners
+   * and pointer input; materials and textures upload themselves to the new context. The
+   * old context is released at once rather than left to the garbage collector, since a
+   * page may hold only so many.
+   */
+  private rebuildRenderer(antialias: boolean): void {
+    const old = this.renderer;
+    const oldCanvas = old.domElement;
+    const focused = document.activeElement === oldCanvas;
+    this.unmountCanvas(oldCanvas);
+    this.input.dispose();
+    this.upscaler?.dispose();
+    this.upscaler = null;
+    this.envMap?.dispose();
+    this.envMap = null;
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    old.dispose();
+    old.forceContextLoss();
+    this.renderer = makeRenderer(antialias);
+    const canvas = this.renderer.domElement;
+    this.mountCanvas(canvas);
+    oldCanvas.replaceWith(canvas);
+    if (focused) canvas.focus();
+    this.input = this.makeInput(canvas);
+    if (this.pbr) this.envMap = this.makeEnvironment();
+    this.meter.reset();
   }
 
   /** Frames per second drawn recently (Settings → Show FPS). */
@@ -234,6 +299,11 @@ export class WorldRenderer {
   /** Drawing is held to IDLE_FPS because nothing moves (paused, or the title screen). */
   get idling(): boolean {
     return this.idle;
+  }
+
+  /** The upscaler in use and its render scale, for the FPS counter ('' while drawing plainly). */
+  get upscaleLabel(): string {
+    return upscaleLabel(this.upscale);
   }
 
   /**
@@ -247,14 +317,27 @@ export class WorldRenderer {
     return env;
   }
 
-  /** Render resolution, shadows and ground texture for a quality setting; also follows the display's pixel ratio (another monitor, the interface size). */
-  private applyGraphics(quality: GraphicsQuality): void {
+  /**
+   * Render resolution, upscaling, shadows and ground texture for the settings; also
+   * follows the display's pixel ratio (another monitor, the interface size).
+   */
+  private applyGraphics(settings: UiSettings): void {
+    const quality = settings.graphics;
     const dpr = window.devicePixelRatio || 1;
-    if (quality === this.quality && dpr === this.dpr) return;
-    this.quality = quality;
-    this.dpr = dpr;
+    const up = this.software ? null : upscaleSetup(settings, this.gpu);
+    const key = `${quality}|${dpr}|${up ? `${up.method}|${up.scale}|${up.sharpness}` : 'plain'}`;
+    if (key === this.gfxKey) return;
+    this.gfxKey = key;
     const preset = GRAPHICS[quality];
-    this.renderer.setPixelRatio(pixelRatioFor(quality, dpr));
+    // the canvas multisamples only when the world is drawn plainly; changing that takes a new context
+    const antialias = !up;
+    if (isAntialiased(this.renderer) !== antialias) {
+      this.rebuildRenderer(antialias);
+      this.resize();
+    }
+    // with an upscaler the canvas stays at the display's resolution and the world is drawn smaller
+    this.renderer.setPixelRatio(up ? outputPixelRatio(quality, dpr) : pixelRatioFor(quality, dpr));
+    this.setUpscaler(up);
     this.sun.castShadow = preset.shadows;
     setGroundDetail(preset.groundTexture && !this.software, preset.anisotropy);
     if (this.sun.shadow.mapSize.x !== preset.shadowMapSize) {
@@ -268,12 +351,44 @@ export class WorldRenderer {
     this.scene.environmentIntensity = this.envStrength * (ENVIRONMENT.day - (ENVIRONMENT.day - ENVIRONMENT.night) * this.light.night);
   }
 
+  /** An upscaler for the setting, sized to the canvas; none for plain drawing. */
+  private setUpscaler(up: UpscaleSetup | null): void {
+    this.upscale = up;
+    if (!up) {
+      this.upscaler?.dispose();
+      this.upscaler = null;
+      return;
+    }
+    this.upscaler ??= new Upscaler();
+    this.upscaler.configure(up);
+    this.fitUpscaler();
+  }
+
+  /** The upscaler's targets follow the canvas (device pixels). */
+  private fitUpscaler(): void {
+    const c = this.renderer.domElement;
+    this.upscaler?.setSize(c.width, c.height);
+  }
+
+  /** The scene onto the canvas, through the upscaler when one is on. */
+  private draw(): void {
+    if (this.upscaler) this.upscaler.render(this.renderer, this.scene, this.rig.camera);
+    else this.renderer.render(this.scene, this.rig.camera);
+  }
+
   async init(): Promise<void> {
     await waitForFonts(1400);
     if (this.disposed) return;
     this.setScenery(useGameStore.getState().sim.state.siteId);
     this.ready = true;
     if (import.meta.env.DEV) this.exposeDebug();
+    // a read-only report for scripts/desktop-bench.mjs: what draws, and at what size
+    (window as unknown as { __wfBench?: unknown }).__wfBench = () => ({
+      gpu: this.gpu,
+      upscale: this.upscaler?.info ?? null,
+      canvas: [this.renderer.domElement.width, this.renderer.domElement.height],
+      pixelRatio: this.renderer.getPixelRatio(),
+    });
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.frame);
   }
@@ -288,6 +403,7 @@ export class WorldRenderer {
     this.input.dispose();
     this.labels.dispose();
     this.envMap?.dispose();
+    this.upscaler?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     if (WorldRenderer.current === this) WorldRenderer.current = null;
@@ -319,8 +435,9 @@ export class WorldRenderer {
     this.renderer.domElement.style.width = `${w}px`;
     this.renderer.domElement.style.height = `${h}px`;
     this.rig.resize(w, h);
+    this.fitUpscaler();
     // setSize clears the drawing buffer and the browser paints before the next frame: draw now so no resize shows an empty canvas
-    if (this.ready && !this.disposed) this.renderer.render(this.scene, this.rig.camera);
+    if (this.ready && !this.disposed) this.draw();
   }
 
   private buildGateArms(): void {
@@ -394,7 +511,7 @@ export class WorldRenderer {
     this.time += dt;
     const store = useGameStore.getState();
     const sim = store.sim;
-    this.applyGraphics(ui.settings.graphics);
+    this.applyGraphics(ui.settings);
     if (store.session !== this.session) {
       this.session = store.session;
       this.vehicles.clear();
@@ -526,14 +643,14 @@ export class WorldRenderer {
     const sd = this.light.sunDir;
     this.sun.position.set(tx + sd.x * 150, sd.y * 150, tz + sd.z * 150);
 
-    if (this.ready) this.renderer.render(this.scene, this.rig.camera);
+    if (this.ready) this.draw();
     // the next frame can wait while nothing moves (the title screen's slow turn included)
     this.idle = !store.started || (paused && !viewMoved && !this.input.dragging);
     if (this.meter.frame(now, !paused) && ui.settings.graphics !== 'low') {
       ui.pushToast({
         severity: 'info',
         title: 'The game is running slowly',
-        body: `About ${Math.round(this.meter.fps)} frames a second. A lower Graphics setting (Settings, top right) should make it smoother.`,
+        body: `About ${Math.round(this.meter.fps)} frames a second. A lower Graphics setting${this.software ? '' : ' or Render scale'} (Settings, top right) should make it smoother.`,
       });
     }
     if (ticks > 0 && now - this.lastBump > 120) {

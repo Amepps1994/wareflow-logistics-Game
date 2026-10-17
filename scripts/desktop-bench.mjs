@@ -2,12 +2,14 @@
 // build at each Graphics setting and reports frames per second and frame
 // times. Run `vite build` first. Development only.
 //
-//   node scripts/desktop-bench.mjs [qualities=ultra,high,balanced,low] [seconds=15] [--vsync] [--json=<file>] [--shots=<folder>] [-- extra Chromium switches]
+//   node scripts/desktop-bench.mjs [qualities=ultra,high,balanced,low] [seconds=15] [--vsync] [--json=<file>] [--shots=<folder>] [--settings=<json>] [-- extra Chromium switches]
 //
 // The frame rate is uncapped (no vsync) so a fast GPU shows its headroom; pass
 // --vsync to measure what a 60 Hz display shows instead. Chromium switches
 // after `--` pick the GPU, e.g. --use-adapter-luid=0,<low part> for a second
-// graphics chip (chrome://gpu lists each GPU's LUID).
+// graphics chip (chrome://gpu lists each GPU's LUID). --settings adds to the
+// game settings of every run, e.g. --settings={"upscaler":"fsr","renderScale":67};
+// --local=<json> seeds other localStorage keys (development switches).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,6 +22,8 @@ const split = all.indexOf('--');
 const own = split < 0 ? all : all.slice(0, split);
 const switches = split < 0 ? [] : all.slice(split + 1);
 const vsync = own.includes('--vsync');
+const settings = own.find((a) => a.startsWith('--settings='))?.slice(11) ?? '{}';
+const local = own.find((a) => a.startsWith('--local='))?.slice(8) ?? '{}';
 const [qualityArg, secondsArg] = own.filter((a) => !a.startsWith('--'));
 const qualities = (qualityArg ?? 'ultra,high,balanced,low').split(',');
 const seconds = Number(secondsArg ?? 15);
@@ -34,7 +38,7 @@ try {
     const runDir = mkdtempSync(path.join(dir, `${quality}-`));
     const args = [path.join(root, 'scripts', 'bench', 'main.mjs'), ...(vsync ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit']), ...switches];
     spawnSync(electron, args, {
-      env: { ...process.env, WAREFLOW_BENCH_DIR: runDir, WAREFLOW_BENCH_SAVE: save, WAREFLOW_BENCH_QUALITY: quality, WAREFLOW_BENCH_SECONDS: String(seconds) },
+      env: { ...process.env, WAREFLOW_BENCH_DIR: runDir, WAREFLOW_BENCH_SAVE: save, WAREFLOW_BENCH_QUALITY: quality, WAREFLOW_BENCH_SECONDS: String(seconds), WAREFLOW_BENCH_SETTINGS: settings, WAREFLOW_BENCH_LOCAL: local },
       stdio: 'inherit',
       timeout: (seconds + 120) * 1000,
     });
