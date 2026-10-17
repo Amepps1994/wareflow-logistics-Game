@@ -55,7 +55,12 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   pave.flat(road.x1 - road.x0 + 200, 2.4, 0, 0.03, road.z - road.half - 1.2, P.sidewalk);
   pave.flat(road.x1 - road.x0 + 200, 2.4, 0, 0.03, road.z + road.half + 1.2, P.sidewalk);
   land.flat(road.x1 - road.x0 + 200, 2.6, 0, 0.02, road.z + road.half + 3.7, P.grass);
-  land.flat(road.x1 - road.x0 + 200, 1.0, 0, 0.02, SITE.z1 + 0.7, P.grass);
+  // the verge along the fence stops either side of the yard's entrance lane, which crosses it at the same height
+  const reach = road.x1 + 100; // as far as the road runs either way
+  const lane0 = LANES.spine.x - 4.5;
+  const lane1 = LANES.spine.x + 4.5;
+  land.flat(lane0 + reach, 1.0, (lane0 - reach) / 2, 0.02, SITE.z1 + 0.7, P.grass);
+  land.flat(reach - lane1, 1.0, (lane1 + reach) / 2, 0.02, SITE.z1 + 0.7, P.grass);
   // road paint
   g.dashed(road.x0 - 100, road.z, road.x1 + 100, road.z, 0.22, 0.035, P.laneWhite, 4, 4);
   g.line(road.x0 - 100, road.z - road.half + 0.35, road.x1 + 100, road.z - road.half + 0.35, 0.16, 0.035, P.laneWhite);
@@ -73,7 +78,8 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   g.dashed(LANES.dock.x0, LANES.dock.z, LANES.dock.x1 - 5, LANES.dock.z, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
   g.dashed(LANES.aisle.x0, LANES.aisle.z, LANES.aisle.x1 - 5, LANES.aisle.z, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
   g.dashed(LANES.spine.x, LANES.dock.z + 5, LANES.spine.x, LANES.aisle.z - 5, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
-  g.dashed(LANES.spine.x, LANES.aisle.z + 5, LANES.spine.x, SITE.z1 + 3, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
+  // up to the pavement, not onto it (it lies at the same height as the paint)
+  g.dashed(LANES.spine.x, LANES.aisle.z + 5, LANES.spine.x, SITE.z1 + 1, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
   g.dashed(LANES.connector.x, LANES.dock.z + 5, LANES.connector.x, LANES.aisle.z - 5, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
   // stop lines at the gate
   g.line(LANES.spine.x + 0.3, LANES.gateZ + 0.5, LANES.spine.x + 4.3, LANES.gateZ + 0.5, 0.4, 0.035, P.laneWhite);

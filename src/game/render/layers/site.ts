@@ -139,7 +139,8 @@ export class SiteLayer {
       const along = Math.abs(Math.cos(bay.heading)) > 0.5;
       const w = along ? CAR.length + 0.5 : CAR.width + 0.4;
       const d = along ? CAR.width + 0.4 : CAR.length + 0.5;
-      g.outline(bay.x - w / 2, bay.z - d / 2, bay.x + w / 2, bay.z + d / 2, 0.1, 0.03, P.laneWhite);
+      // a touch above the footpath's edge lines, which some bays' lines cross
+      g.outline(bay.x - w / 2, bay.z - d / 2, bay.x + w / 2, bay.z + d / 2, 0.1, 0.034, P.laneWhite);
     }
     this.buildings.add(mesh(g.build(), undefined, 'receive'));
   }
