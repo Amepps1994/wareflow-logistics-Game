@@ -96,6 +96,15 @@ test('growing the unit needs the level, the reputation and the cash, then builds
   h.run(60);
 });
 
+test('a forklift bought for the small unit is based at its two doors', () => {
+  const h = unit();
+  h.s.economy.cash = 100000;
+  assert.ok(h.cmd.purchaseUpgrade('buyForklift').ok);
+  assert.ok(h.cmd.purchaseUpgrade('buyForklift').ok);
+  // they used to be based at "Docks 1–3" and "Docks 4–6"
+  for (const f of Object.values(h.s.forklifts)) assert.equal(f.homeZone, 'Docks 1–2', f.id);
+});
+
 test('docks and racks bought before growing carry over', () => {
   const h = unit();
   quiet(h.s);

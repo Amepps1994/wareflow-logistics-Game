@@ -516,3 +516,14 @@ export function dockX(dockId: string): number {
   const n = Number(dockId.slice(1));
   return DOCK_XS[n - 1] ?? 0;
 }
+
+/**
+ * The docks a forklift is based at, for its panel: all of them at a site with three or fewer, else the west or the
+ * east half in turn (forklift `n`, from 1), sharing the middle dock.
+ */
+export function forkliftHomeZone(docks: number, n: number): string {
+  if (docks <= 1) return 'Dock 1';
+  if (docks <= 3) return `Docks 1–${docks}`;
+  const half = Math.ceil(docks / 2);
+  return n % 2 ? `Docks 1–${half}` : `Docks ${half}–${docks}`;
+}

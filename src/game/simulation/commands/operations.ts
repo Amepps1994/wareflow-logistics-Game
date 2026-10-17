@@ -4,7 +4,7 @@ import { DOCK_REPAIR, ECONOMY, EVENTS, FORKLIFT } from '../../config/balance';
 import { UPGRADE_BY_ID, upgradeCost } from '../../config/upgrades';
 import { LEVELS } from '../../config/levels';
 import { effectiveFixtures, upgradeEffectText, upgradeLimit } from '../../config/sites';
-import { HEADINGS, INTERIOR, type SiteLayout } from '../../layout/siteLayout';
+import { HEADINGS, INTERIOR, forkliftHomeZone, type SiteLayout } from '../../layout/siteLayout';
 import { clearSpot } from '../../systems/taskSystem';
 import { createForklift } from '../../entities/factories';
 import { product } from '../../../data/products';
@@ -324,7 +324,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
         const n = Object.keys(s.forklifts).length + 1;
         const L = syncLayoutState(s);
         const f = placeNewForklift(s, L, n);
-        f.homeZone = n % 2 ? 'Docks 1–3' : 'Docks 4–6';
+        f.homeZone = forkliftHomeZone(L.docks.length, n);
         f.operator = 'No operator';
         syncRoster(s);
         detail = s.staffing.roster.autoCrew
