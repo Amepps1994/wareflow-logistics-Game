@@ -4,7 +4,7 @@
  * applied if the player lets the timer run out.
  */
 import type { EventKind, EventOption, Forklift, GameEvent, GameState, Pallet, Truck } from '../../types/game';
-import { DOCK_REPAIR, EVENTS, ECONOMY, EXIT_ALLOWANCE, FORKLIFT_REPAIR, REPUTATION } from '../config/balance';
+import { DOCK_REPAIR, EVENTS, ECONOMY, EXIT_ALLOWANCE, FORKLIFT, FORKLIFT_REPAIR, REPUTATION } from '../config/balance';
 import { STANDARD } from '../config/contracts';
 import { createTask, nextEventId } from '../entities/factories';
 import { product } from '../../data/products';
@@ -13,7 +13,9 @@ import { adjustReputation, computeInventory, dockRepairing, notify, spend } from
 import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
 import { fmtDuration, gameMinutes, simSecondsFromGameMinutes, clockString } from '../../utils/format';
 import { bookingForSku, scheduleOutbound } from './scheduleSystem';
-import { dropLocks, holdingPosition, leaveCharger } from './taskSystem';
+import { clearSpot, dropLocks, holdingPosition, leaveCharger } from './taskSystem';
+import { INTERIOR, type SiteLayout } from '../layout/siteLayout';
+import { mouths } from '../pathfinding/navGraph';
 import { officeEffects } from './officeEffects';
 
 const opt = (id: string, label: string, tone: EventOption['tone'], hint: string, cost?: number): EventOption => ({ id, label, tone, hint, ...(cost ? { cost } : {}) });
@@ -458,5 +460,37 @@ export function breakDown(ctx: SimContext, f: Forklift, seconds: number): { orde
   f.stepIndex = 0;
   f.stepProgress = 0;
   f.speed = 0;
+  // A fault in a lane mouth on the cross aisle: the operator limps it forward to the next spot clear of the mouths
+  // and stops there, out of the way of the lane (one stopped in the mouth used to shut it, and those coming out of
+  // the lane drove through it after a while). Elsewhere it stops where it is, and so does one holding position for
+  // the player (it holds on near where it was sent once repaired; limping on could take it further off).
+  const spot = holdingPosition(f) ? null : pullOverSpot(ctx.L, f);
+  if (spot) {
+    f.steps = [{ op: 'drive', path: [{ x: f.x, z: f.z }, spot] }];
+    f.pullOver = true;
+  }
   return { orderOver };
+}
+
+/** Furthest a broken-down forklift limps to get out of a lane mouth (m). */
+const PULL_OVER_REACH = 7;
+
+/**
+ * Where a forklift that breaks down on the cross aisle with its body in a lane mouth pulls over to: the next spot
+ * clear of every mouth ahead of it, in its own lane, within reach. Null when it is not in a mouth, not lined up
+ * with the aisle (turning in or out of a lane), or there is no such spot near enough.
+ */
+export function pullOverSpot(L: SiteLayout, f: { x: number; z: number; heading: number }): { x: number; z: number } | null {
+  const dz = f.z - INTERIOR.crossZ;
+  if (Math.abs(Math.abs(dz) - FORKLIFT.laneOffset) > 0.35) return null;
+  const c = Math.cos(f.heading);
+  if (Math.abs(c) < 0.9) return null;
+  const dir = Math.sign(c);
+  const lo = Math.min(f.x - dir * FORKLIFT.bodyRear, f.x + dir * FORKLIFT.bodyFront);
+  const hi = Math.max(f.x - dir * FORKLIFT.bodyRear, f.x + dir * FORKLIFT.bodyFront);
+  if (mouths(L).every((m) => hi <= m.x - FORKLIFT.mouthHalf || lo >= m.x + FORKLIFT.mouthHalf)) return null;
+  // (a margin, since a drive ends within a few centimetres of its last point)
+  const spot = clearSpot(L, f.x - dir * (FORKLIFT.releaseClear - 0.3), dir, 0.1);
+  if (!spot || (spot.x - f.x) * dir < 0.3 || (spot.x - f.x) * dir > PULL_OVER_REACH) return null;
+  return { x: spot.x, z: INTERIOR.crossZ + Math.sign(dz) * FORKLIFT.laneOffset };
 }
