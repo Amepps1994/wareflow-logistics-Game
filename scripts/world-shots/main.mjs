@@ -8,7 +8,8 @@
  *   SHOTS_URL      the development server
  *   SHOTS_SAVE     the saved game to load
  *   SHOTS_OUT      folder for <name>.png
- *   SHOTS_LIST     a JSON file: [{ name, x, z, zoom, yaw, hour, weather, cutaway }]
+ *   SHOTS_LIST     a JSON file: [{ name, x, z, zoom, yaw, hour, weather, cutaway, run?, prep? }]
+ *                  (run: seconds played before the shot; prep: JavaScript run in the page first, `wf` in scope)
  *   SHOTS_QUALITY  ultra | high | balanced | low
  *   SHOTS_HUD      non-empty keeps the HUD
  *   SHOTS_PROFILE  the profile folder
@@ -70,6 +71,7 @@ const POSE = (s) => `(() => {
   rig.zoom = rig.desiredZoom = ${s.zoom};
   rig.yaw = rig.desiredYaw = ${s.yaw};
   rig.apply();
+  ${s.prep ?? ''}
   return true;
 })()`;
 
@@ -92,6 +94,13 @@ app.whenReady().then(async () => {
       await win.webContents.executeJavaScript(POSE(s), true);
       // the roof, the doors and the weather ease in over a second or two
       await sleep(s.weather === 'clear' ? 2600 : 4000);
+      if (s.run) {
+        // let the game play a few seconds so vehicles are caught mid-move, then hold it for the shot
+        await win.webContents.executeJavaScript(`window.__wf.game.getState().setSpeed(2)`, true);
+        await sleep(s.run * 1000);
+        await win.webContents.executeJavaScript(`window.__wf.game.getState().setSpeed(0)`, true);
+        await sleep(300);
+      }
       const img = await win.webContents.capturePage();
       writeFileSync(path.join(OUT, `${s.name}.png`), img.toPNG());
       console.log(`${s.name}.png`);

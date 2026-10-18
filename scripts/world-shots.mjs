@@ -37,6 +37,22 @@ const SHOTS = [
   { name: 'h-racks-close', x: -27, z: -32, zoom: 2.4, yaw: Q, hour: 11, weather: 'clear', cutaway: 'on' },
   { name: 'i-office-carpark', x: 34, z: 16, zoom: 1.5, yaw: Q, hour: 10, weather: 'clear', cutaway: 'off' },
   { name: 'j-dusk-west', x: -21, z: -8, zoom: 1.12, yaw: Q + Math.PI / 2, hour: 18.6, weather: 'clear', cutaway: 'on' },
+  // `prep`: run in the page before the shot (with the game held), to stage a state the save may not have
+  {
+    name: 'k-break-area',
+    x: -1,
+    z: -19.5,
+    zoom: 3.2,
+    yaw: Q,
+    hour: 11,
+    weather: 'clear',
+    cutaway: 'on',
+    prep: `const s = wf.game.getState().sim.state; const on = Object.values(s.staff).filter((m) => m.status !== 'offsite' && m.post?.kind !== 'office');
+      [[0, -1.75, -18.5], [2, -1.75, -20.4], [1, -0.25, -18.5]].forEach(([slot, x, z], i) => { const m = on[i]; if (!m) return;
+        m.post = { kind: 'break', slot }; m.status = 'idle'; m.speed = 0; m.path = []; m.x = m.prevX = x; m.z = m.prevZ = z; m.indoor = true; });`,
+  },
+  // `run`: seconds the game plays (at 2x) before the shot, so moving vehicles are caught mid-move
+  { name: 'l-forklifts-live', x: -26, z: -25, zoom: 2.6, yaw: Q, hour: 11, weather: 'clear', cutaway: 'on', run: 6 },
 ].filter((s) => !only || only.includes(s.name));
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-shots-'));
