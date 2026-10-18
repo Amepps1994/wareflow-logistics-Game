@@ -498,9 +498,9 @@ export type Priority = 'standard' | 'express' | 'rush';
  * Why a shipment's truck lost time (see delaySystem): late on the road, at the
  * gate, waiting for a dock (none free) or for a dock assignment (one stands
  * free), held up in yard traffic, or at the door waiting for a forklift, for
- * its picks, for stock, for rack space or for a dock repair.
+ * its picks, for stock, for rack space or for a dock repair, or with its jobs held back for a full lane.
  */
-export type DelayCause = 'road' | 'weather' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault' | 'sorting';
+export type DelayCause = 'road' | 'weather' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'lanes' | 'picking' | 'stock' | 'storage' | 'fault' | 'sorting';
 
 /**
  * What moved reputation: shipments on time and late, loads short of the order, trucks queued on the public road,

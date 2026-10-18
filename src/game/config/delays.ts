@@ -1,7 +1,7 @@
 import type { DelayCause, UpgradeId } from '../../types/game';
 
 /** Every cause, in the order the breakdown lists them when equal. */
-export const DELAY_CAUSES: DelayCause[] = ['dock', 'assign', 'forklift', 'picking', 'stock', 'storage', 'sorting', 'gate', 'traffic', 'fault', 'road', 'weather'];
+export const DELAY_CAUSES: DelayCause[] = ['dock', 'assign', 'forklift', 'lanes', 'picking', 'stock', 'storage', 'sorting', 'gate', 'traffic', 'fault', 'road', 'weather'];
 
 export interface DelayCauseDef {
   /** Short label for charts and lists. */
@@ -36,6 +36,12 @@ export const DELAY: Record<DelayCause, DelayCauseDef> = {
     doing: 'waiting at the door for a forklift',
     advice: 'Buy another forklift and keep every forklift crewed; automated sorting and the speed kit make each one faster.',
     upgrade: 'buyForklift',
+  },
+  lanes: {
+    label: 'Waiting for a lane',
+    doing: 'waiting while the lanes its pallets go through were full',
+    advice:
+      'Only one forklift fits in a dock lane, a rack aisle or the sorting area at a time, so jobs waited their turn in the list instead of queueing on the cross aisle, and more forklifts would only wait too. More docks and rack aisles spread the work over more lanes, a conveyor from a dock (its panel) takes deliveries to the sorting area without a forklift, and a breakdown in a lane shuts it until it is repaired.',
   },
   picking: {
     label: 'Waiting for picks',

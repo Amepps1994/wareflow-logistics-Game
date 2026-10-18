@@ -206,7 +206,7 @@ function waitReason(ctx: SimContext, t: Truck, scan: TaskScan): { note: string; 
   }
   const tasks = scan.pendingByTruck.get(t.id) ?? [];
   const blocked = tasks.find((k) => k.blockedReason);
-  if (blocked) return { note: blocked.blockedReason, cause: causeOfBlock(blocked.blockedReason) };
+  if (blocked) return { note: blocked.blockedReason, cause: blocked.heldBy ? 'lanes' : causeOfBlock(blocked.blockedReason) };
   if (t.direction === 'outbound' && sh) {
     if (sh.short > 0) return { note: `Waiting for stock: ${sh.short} pallet(s) short`, cause: 'stock' };
     if (scan.pickingShipments.has(sh.id)) return { note: 'Waiting for picks', cause: 'picking' };
