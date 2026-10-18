@@ -107,6 +107,36 @@
   color: var(--ink-800);
 }
 
+.folded {
+  padding-bottom: 10px;
+}
+
+/* a folded decision: its title (opens it again) and what happens if the time runs out */
+.foldedTitle {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  margin: 6px 0 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  font: 800 var(--fs-meta)/1.3 var(--font);
+  color: var(--ink-900);
+  cursor: pointer;
+}
+
+.foldedTitle span {
+  font: 500 var(--fs-caption)/1.3 var(--font);
+  color: var(--ink-500);
+}
+
+.foldedTitle:focus-visible {
+  outline: 2px solid var(--blue-600);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .timerText {
   font: 700 var(--fs-meta)/var(--lh-tight) var(--font);
   font-variant-numeric: tabular-nums;

@@ -25,6 +25,8 @@ export interface DelayAdvice {
   detail: string;
   upgrade?: UpgradeId;
   staff?: boolean;
+  /** The fleet is congested: more forklifts would mostly add to the queues (the advice says what helps instead). */
+  congested?: boolean;
 }
 
 export interface DelayView {
@@ -43,6 +45,37 @@ export function lostText(minutes: number): string {
 /** Below this many game minutes lost in a day, nothing needs fixing. */
 export const ADVICE_MIN = 20;
 
+/** A fleet waiting this share of its working time (or more) for lanes and each other is congested. */
+export const CONGESTED_SHARE = 0.25;
+/** Forklift game minutes of work today before congestion is judged (a quiet morning says nothing). */
+const CONGESTION_MIN_WORK = 60;
+
+/**
+ * How congested the site's forklifts are today: the share of their working time spent waiting for a lane or held
+ * up in traffic, and the fleet size. `congested` when that share is high enough, with three forklifts or more, that
+ * another forklift would mostly join the queues.
+ */
+export function fleetCongestion(s: GameState): { share: number; forklifts: number; congested: boolean } {
+  const work = s.metrics.forkliftWorkToday ?? 0;
+  const wait = s.metrics.forkliftWaitToday ?? 0;
+  const forklifts = Object.keys(s.forklifts).length;
+  const share = work > 0 ? wait / work : 0;
+  return { share, forklifts, congested: forklifts >= 3 && gameMinutes(work) >= CONGESTION_MIN_WORK && share >= CONGESTED_SHARE };
+}
+
+/** The advice for trucks waiting on forklifts when the forklifts are already waiting on each other. */
+function congestionAdvice(s: GameState, share: number, forklifts: number): { detail: string; upgrade?: UpgradeId } {
+  const pct = Math.round(share * 100);
+  const oneDoor = s.settings.forkliftsPerDoor !== 1;
+  const parts = [
+    `Your ${forklifts} forklifts spent ${pct}% of their working time today waiting for lanes and each other, so another forklift would mostly join the queue.`,
+    oneDoor ? 'Set Forklifts per door to One (Settings, Operations) so spare forklifts take other work instead of queueing at a door;' : '',
+    canBuyUpgrade(s, 'extraDock') ? 'another dock spreads the trucks over more lanes;' : '',
+    canBuyUpgrade(s, 'forkliftSpeed') ? 'the speed kit gets each forklift through the junctions sooner.' : 'faster turnarounds come from dock checkers at the doors.',
+  ].filter(Boolean);
+  return { detail: parts.join(' '), upgrade: canBuyUpgrade(s, 'extraDock') ? 'extraDock' : canBuyUpgrade(s, 'forkliftSpeed') ? 'forkliftSpeed' : undefined };
+}
+
 export function delayView(s: GameState): DelayView {
   const today = s.metrics.delayToday ?? {};
   const late = s.metrics.lateByCause ?? {};
@@ -58,13 +91,17 @@ export function delayView(s: GameState): DelayView {
   const top = rows.find((r) => !r.external && r.minutes >= ADVICE_MIN);
   // only point at an upgrade the site can still buy
   const upgrade = top ? DELAY[top.cause].upgrade : undefined;
+  // trucks waiting on forklifts that are themselves waiting on each other: more forklifts is not the answer
+  const jam = top?.cause === 'forklift' ? fleetCongestion(s) : null;
+  const instead = jam?.congested ? congestionAdvice(s, jam.share, jam.forklifts) : null;
   const advice: DelayAdvice | null = top
     ? {
         cause: top.cause,
         title: `${DELAY[top.cause].label}: ${lostText(top.minutes)} lost today`,
-        detail: DELAY[top.cause].advice,
-        upgrade: upgrade && canBuyUpgrade(s, upgrade) ? upgrade : undefined,
+        detail: instead?.detail ?? DELAY[top.cause].advice,
+        upgrade: instead ? instead.upgrade : upgrade && canBuyUpgrade(s, upgrade) ? upgrade : undefined,
         staff: DELAY[top.cause].staff,
+        congested: !!instead,
       }
     : null;
   return { rows, totalMinutes: total, lateToday: s.metrics.lateToday, advice };

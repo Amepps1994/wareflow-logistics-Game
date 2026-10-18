@@ -12,7 +12,7 @@ import { dayReport, lastRecordedDay } from '../../game/ui-model/dayReport';
 import { fmtInt, fmtMoney } from '../../utils/format';
 import { LEVELS, levelDef } from '../../game/config/levels';
 import { Button, Progress, cx } from '../ui/primitives';
-import { IconGraduationCap, IconCircleAlert, IconTriangleAlert, IconInfo, IconX, IconCrosshair, IconCalendarClock, IconChartColumn } from '../ui/icons';
+import { IconGraduationCap, IconCircleAlert, IconTriangleAlert, IconInfo, IconX, IconCrosshair, IconCalendarClock, IconChartColumn, IconMinus, IconChevronDown } from '../ui/icons';
 import { pointOf, selectAndFocus } from './actions';
 import { MilestoneCard } from './Milestones';
 import s from './LeftStack.module.css';
@@ -366,14 +366,18 @@ function EventCards() {
   );
   // the timer counts sim seconds; the label shows the real ones at the speed the clock runs while it waits
   const speed = useGameStore((g) => g.speed);
+  // folded to its title and timer by the player: still counting down, and its default still applies when time is up
+  const folded = useUiStore((u) => u.foldedEvents);
   return (
     <>
       {events.map((e) => {
         const Icon = SEV_ICON[e.severity];
         const options = e.options;
         const defLabel = options.find((o) => o.id === e.def)?.label ?? '';
+        const fold = folded.includes(e.id);
+        const toggle = () => useUiStore.getState().setEventFolded(e.id, !fold);
         return (
-          <section key={e.id} ref={revealDecision} className={cx(s.card, s.event, s[`ev-${e.severity}`])} aria-label={`Decision: ${e.title}`} role="region">
+          <section key={e.id} ref={fold ? undefined : revealDecision} className={cx(s.card, s.event, s[`ev-${e.severity}`], fold && s.folded)} aria-label={`Decision: ${e.title}`} role="region">
             <header className={s.cardHead}>
               <span className={s.badge}>
                 <Icon size={15} />
@@ -382,42 +386,59 @@ function EventCards() {
               <span className={s.timerText} title="Real seconds left to decide">
                 {realSecondsLeft(e.leftSec, speed)}s
               </span>
-            </header>
-            <h3 className={s.title}>{e.title}</h3>
-            <p className={s.body}>{e.message}</p>
-            {e.entityKind ? (
-              <button type="button" className={s.link} onClick={() => selectAndFocus({ kind: e.entityKind as 'truck', id: e.entityId })}>
-                Show {e.entityId}
+              <button type="button" className={s.close} aria-expanded={!fold} aria-label={fold ? `Show the decision: ${e.title}` : 'Fold this decision to its title (it keeps counting down)'} title={fold ? 'Show the decision' : 'Fold to its title'} onClick={toggle}>
+                {fold ? <IconChevronDown size={15} /> : <IconMinus size={15} />}
               </button>
-            ) : null}
-            <div className={s.options}>
-              {options.map((o) => (
-                <Button
-                  key={o.id}
-                  size="sm"
-                  variant={o.tone === 'primary' ? 'primary' : o.tone === 'danger' ? 'danger' : 'secondary'}
-                  title={o.why ?? o.hint}
-                  disabled={!!o.why}
-                  onClick={(ev: MouseEvent) => {
-                    const at = pointOf(ev); // a keyboard "click" has no pointer position: ping over the button, before the card goes
-                    const r = runCommand('resolveEvent', e.id, o.id);
-                    useUiStore.getState().showPing(at.x, at.y, r.ok ? o.label : r.message, r.ok);
-                  }}
-                >
-                  {o.label}
-                </Button>
-              ))}
-            </div>
-            <div className={s.optionHints}>
-              {options.map((o) => (
-                <span key={o.id}>
-                  <b>{o.label}:</b> {o.why ?? o.hint}
-                </span>
-              ))}
-            </div>
-            <div className={s.countdown} title={`If you don't decide: ${defLabel}`}>
-              <span style={{ transform: `scaleX(${e.left})` }} />
-            </div>
+            </header>
+            {fold ? (
+              <>
+                <button type="button" className={s.foldedTitle} onClick={toggle} title={`If you don't decide: ${defLabel}`}>
+                  {e.title}
+                  <span>If you don't decide: {defLabel}</span>
+                </button>
+                <div className={s.countdown} title={`If you don't decide: ${defLabel}`}>
+                  <span style={{ transform: `scaleX(${e.left})` }} />
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className={s.title}>{e.title}</h3>
+                <p className={s.body}>{e.message}</p>
+                {e.entityKind ? (
+                  <button type="button" className={s.link} onClick={() => selectAndFocus({ kind: e.entityKind as 'truck', id: e.entityId })}>
+                    Show {e.entityId}
+                  </button>
+                ) : null}
+                <div className={s.options}>
+                  {options.map((o) => (
+                    <Button
+                      key={o.id}
+                      size="sm"
+                      variant={o.tone === 'primary' ? 'primary' : o.tone === 'danger' ? 'danger' : 'secondary'}
+                      title={o.why ?? o.hint}
+                      disabled={!!o.why}
+                      onClick={(ev: MouseEvent) => {
+                        const at = pointOf(ev); // a keyboard "click" has no pointer position: ping over the button, before the card goes
+                        const r = runCommand('resolveEvent', e.id, o.id);
+                        useUiStore.getState().showPing(at.x, at.y, r.ok ? o.label : r.message, r.ok);
+                      }}
+                    >
+                      {o.label}
+                    </Button>
+                  ))}
+                </div>
+                <div className={s.optionHints}>
+                  {options.map((o) => (
+                    <span key={o.id}>
+                      <b>{o.label}:</b> {o.why ?? o.hint}
+                    </span>
+                  ))}
+                </div>
+                <div className={s.countdown} title={`If you don't decide: ${defLabel}`}>
+                  <span style={{ transform: `scaleX(${e.left})` }} />
+                </div>
+              </>
+            )}
           </section>
         );
       })}
