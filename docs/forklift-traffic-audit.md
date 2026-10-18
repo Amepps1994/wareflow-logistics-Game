@@ -104,3 +104,35 @@ Determinism: unchanged (seeded RNG in state; the save/restore test ticks a copy 
 6. If a forklift ever stands still for more than 30 s with work to do and nobody broken down near it, note the time,
    site, upgrades and which forklifts are near it, and save the game: `npm run sim:traffic -- <scenario> 1 60 verbose`
    reproduces most jams from a seed, and a save file pins down the rest.
+
+## 7. Follow-up after 1.8.0 (2026-10-18)
+
+The recorder now also measures how deep forklift bodies go into one another (`footprintDepth` in
+tests/invariants.ts), the seconds spent driving through another (and coming apart after), the 99th-percentile
+wait, shipments an hour, how long jobs wait for a forklift and how many are left waiting, seconds in which one
+stopped forklift holds up two or more, where long stalls happen, and the docked-truck waiting share; three
+staged scenarios (`npm.cmd run sim:traffic -- staged`: breakdowns by a lane mouth, a forklift held by the player
+beside one, a save and reload halfway); `--json=<file>` for side-by-side tables.
+
+What the deep overlaps (bodies more than 0.3 m inside one another, no drive-through involved) were, from the
+traces: a follower running inside a leader that slowed or turned in front of it (the follow gap was 2.1 m and the
+look-ahead 3.3 m, centre to centre, shorter than two bodies: 2.8 m empty, 3.3 m loaded), a forklift turning out
+of a lane whose counterweight swung past the junction box into one waiting at its edge, and one coming out of an
+aisle whose forks met one queueing at the end of the opposite dock lane.
+
+Kept (each measured alone, then together, against 1.8.0 on the same seeds):
+
+- **Following by the room between bodies** (forkliftSystem.ts `followSpeed`, `FOLLOW_SIGHT` 6.5 m, `STOP_GAP` 0.3 m).
+- **A breakdown in a lane mouth limps out of it** (eventSystem.ts `pullOverSpot`), at limp speed, to the next spot
+  clear of every mouth within 7 m; not a forklift holding position for the player, nor one turning across the aisle.
+
+Tried and dropped: pivoting judged by the body's real sweep; stopping further back from a box another turns
+through; refusing any move into another body (it turned overlaps into rings of waiting forklifts, broken by
+driving through: six times as many). Results, the dropped variants' reasons and the tables are in
+docs/next-phase-2026-10.md, section 4 and section 7. With 4 forklifts over 18 seeds: drive-throughs 205 → 167,
+deep overlap 584 → 383 s, pallet moves an hour 21.3 → 21.0, invariants 0.
+
+The forklift panel now says why a forklift waits (ui-model/waiting.ts), which answers section 5's "worth a hint"
+for breakdowns in a lane: the forklifts behind it say who has broken down, when it is back and that the repair is
+on its card.
+
