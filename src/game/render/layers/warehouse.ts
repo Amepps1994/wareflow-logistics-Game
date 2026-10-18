@@ -11,12 +11,14 @@
  */
 import * as THREE from 'three';
 import type { GameState } from '../../../types/game';
-import { GeoBuilder, claddingMaterial, groundMaterial, mesh, meshesIn, planarUV, steelMaterial, vertexColorMaterial } from '../geo';
+import { GeoBuilder, claddingMaterial, decalQuads, floorDecalMaterial, groundMaterial, mesh, meshesIn, planarUV, steelMaterial, vertexColorMaterial } from '../geo';
+import { mouths } from '../../pathfinding/navGraph';
 import { P, shade } from '../palette';
 import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, lightPools, litMaterial, type LitMaterial } from '../nightLights';
 import {
   BUILDING,
+  DOCK_WALL_Z,
   DOCK_XS,
   DOOR_HEIGHT,
   DOOR_WIDTH,
@@ -25,7 +27,7 @@ import {
   RACK_FACES,
   type SiteLayout,
 } from '../../layout/siteLayout';
-import { concreteTexture, dockModePlate, dockPlate, doorSlats, floorNumber, floorText, wallSign } from '../textures';
+import { concreteTexture, dockModePlate, dockPlate, doorSlats, doorTracksTexture, floorNumber, floorText, floorToneTexture, floorWearTexture, wallSign } from '../textures';
 import { BREAK_TABLE, WALK, walkGraph } from '../../layout/walkways';
 import { siteDef, type SiteDef } from '../../config/sites';
 import { PALLET_TOP, carton, loadInto, pallet } from '../models/cargo';
@@ -127,6 +129,7 @@ export class WarehouseLayer {
     const floor = new GeoBuilder();
     floor.flat(x1 - x0 - 0.8, z1 - z0 - 0.8, (x0 + x1) / 2, FLOOR_Y + 0.005, (z0 + z1) / 2, P.floor);
     this.group.add(mesh(planarUV(floor.build(), 14), groundMaterial(concreteTexture()), 'receive'));
+    this.floorDetail(L, x0, x1, z0, z1);
     // dock face: bumpers and levelers
     for (const i of built) {
       const dx = DOCK_XS[i]!;
@@ -137,6 +140,7 @@ export class WarehouseLayer {
     this.group.add(mesh(slab.build(), undefined, 'receive'));
 
     // --- interior floor paint -----------------------------------------------------------
+    // (the wear and tone decals lie between the floor and the paint: the lines stay clean over them)
     const paint = new GeoBuilder();
     const y = FLOOR_Y + 0.02;
     // where lines of different colours cross, one lies over the other rather than in the same plane (which
@@ -788,6 +792,50 @@ export class WarehouseLayer {
 
   private sorter = false;
   private breakroom = 0;
+  /**
+   * The floor's wear and tone, from the layout alone (seeded by place, so it is the same every time): faint slow
+   * changes of tone over the whole slab, and grime with tyre scrub where forklifts turn and pull up (each lane mouth
+   * on the cross aisle, inside each dock door, at each charger). Two decal meshes, under the floor paint; drawn only
+   * with the ground texture (not on Low or the software renderer).
+   */
+  private floorDetail(L: SiteLayout, x0: number, x1: number, z0: number, z1: number): void {
+    const cz = INTERIOR.crossZ;
+    const tone = decalQuads([{ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0 - 0.8, d: z1 - z0 - 0.8, rot: 0 }], FLOOR_Y + 0.009);
+    const toneMesh = mesh(tone, floorDecalMaterial(floorToneTexture()), 'none');
+    toneMesh.name = 'floor-tone';
+    toneMesh.renderOrder = 1;
+    this.group.add(toneMesh);
+    // a turn of the decal and a touch of size from where it lies, so neighbouring spots do not match
+    const jitter = (x: number, z: number) => {
+      const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
+      return { rot: h * Math.PI * 2, k: 0.85 + h * 0.3 };
+    };
+    const spots: { x: number; z: number; w: number; d: number; rot: number }[] = [];
+    const add = (x: number, z: number, size: number) => {
+      const j = jitter(x, z);
+      spots.push({ x, z, w: size * j.k, d: size * j.k, rot: j.rot });
+    };
+    for (const m of mouths(L)) add(m.x, cz, 3.4);
+    for (const c of L.chargers) add(c.x, c.z, 1.8);
+    if (spots.length) {
+      const wear = mesh(decalQuads(spots, FLOOR_Y + 0.012), floorDecalMaterial(floorWearTexture()), 'none');
+      wear.name = 'floor-wear';
+      wear.renderOrder = 1;
+      this.interior.add(wear);
+    }
+    // inside each door, where forklifts drive straight into the trailers and back: the tracks of the bay outside,
+    // smaller and fainter (the door at the top of the texture, so it faces the dock wall)
+    if (!L.docks.length) return;
+    const tracks = mesh(
+      decalQuads(L.docks.map((d) => ({ x: d.x, z: DOCK_WALL_Z - 1.7, w: 1.9, d: 3.2, rot: 0 })), FLOOR_Y + 0.012),
+      floorDecalMaterial(doorTracksTexture()),
+      'none',
+    );
+    tracks.name = 'floor-door-tracks';
+    tracks.renderOrder = 1;
+    this.interior.add(tracks);
+  }
+
   /** Docks with a conveyor up their lane (layout/conveyors.ts), whose floor is painted for it instead of staging lanes. */
   private conveyors: string[] = [];
   /** Docks kept to outbound trucks, signed GOODS OUT. */

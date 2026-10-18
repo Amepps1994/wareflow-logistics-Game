@@ -489,6 +489,108 @@ export function tyreMarksTexture(): THREE.Texture {
   });
 }
 
+/**
+ * Wear on a warehouse floor where forklifts turn and pull up: soft grime in the middle and the faint arcs of tyres
+ * scrubbing round as they turn on the spot. Transparent (dark on nothing), laid as a decal at lane mouths, inside the
+ * dock doors and at the chargers; neutral grey, so it reads by day and under the night lights alike.
+ */
+export function floorWearTexture(): THREE.Texture {
+  return cached('floorwear', () => {
+    const N = 256;
+    const [c, ctx] = canvas(N, N);
+    const r = seeded(71);
+    ctx.clearRect(0, 0, N, N);
+    ctx.filter = 'blur(6px)';
+    for (let k = 0; k < 4; k++) {
+      const x = 80 + r() * 96;
+      const y = 80 + r() * 96;
+      const rad = 34 + r() * 40;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, `rgba(34,34,32,${0.07 + r() * 0.06})`);
+      g.addColorStop(1, 'rgba(34,34,32,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    // tyre scrub: a few broad, faint arcs off the middle where a forklift pivots (soft, and not round one centre,
+    // or they read as a target painted on the floor)
+    ctx.filter = 'blur(5px)';
+    ctx.lineCap = 'round';
+    for (let k = 0; k < 4; k++) {
+      const rad = 46 + r() * 50;
+      const a0 = r() * Math.PI * 2;
+      ctx.strokeStyle = `rgba(26,26,24,${0.03 + r() * 0.03})`;
+      ctx.lineWidth = 9 + r() * 8;
+      ctx.beginPath();
+      ctx.arc(N / 2 + (r() - 0.5) * 90, N / 2 + (r() - 0.5) * 90, rad, a0, a0 + 0.5 + r() * 0.8);
+      ctx.stroke();
+    }
+    // fade to nothing at the edges, so no square shows
+    ctx.filter = 'none';
+    ctx.globalCompositeOperation = 'destination-in';
+    const edge = ctx.createRadialGradient(N / 2, N / 2, N * 0.3, N / 2, N / 2, N * 0.5);
+    edge.addColorStop(0, 'rgba(0,0,0,1)');
+    edge.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = edge;
+    ctx.fillRect(0, 0, N, N);
+    ctx.globalCompositeOperation = 'source-over';
+    return toTexture(c, { aniso: 4 });
+  });
+}
+
+/**
+ * The worn lane inside a dock door, where forklifts drive straight in and out of the trailer: two faint tracks, a
+ * touch darker by the door (the top of the texture), with the scuff of the leveller's edge. Transparent.
+ */
+export function doorTracksTexture(): THREE.Texture {
+  return cached('doortracks', () => {
+    const W = 64;
+    const H = 128;
+    const [c, ctx] = canvas(W, H);
+    ctx.clearRect(0, 0, W, H);
+    ctx.filter = 'blur(3px)';
+    for (const x of [18, 46]) {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, 'rgba(28,28,26,0.16)');
+      g.addColorStop(0.6, 'rgba(28,28,26,0.07)');
+      g.addColorStop(1, 'rgba(28,28,26,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - 6, 4, 12, H - 8);
+    }
+    const lip = ctx.createLinearGradient(0, 0, 0, 18);
+    lip.addColorStop(0, 'rgba(28,28,26,0.14)');
+    lip.addColorStop(1, 'rgba(28,28,26,0)');
+    ctx.fillStyle = lip;
+    ctx.fillRect(6, 0, W - 12, 18);
+    return toTexture(c, { aniso: 4 });
+  });
+}
+
+/**
+ * Slow changes of tone across a whole warehouse floor, so the sealed concrete does not read as one even sheet: very
+ * faint darker and lighter patches. Transparent; stretched once over the floor (no repeat to give it away).
+ */
+export function floorToneTexture(): THREE.Texture {
+  return cached('floortone', () => {
+    const N = 256;
+    const [c, ctx] = canvas(N, N);
+    const r = seeded(83);
+    ctx.clearRect(0, 0, N, N);
+    ctx.filter = 'blur(10px)';
+    for (let k = 0; k < 26; k++) {
+      const x = r() * N;
+      const y = r() * N;
+      const rad = 18 + r() * 46;
+      const light = r() < 0.35;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, light ? `rgba(255,255,252,${0.05 + r() * 0.05})` : `rgba(40,40,38,${0.035 + r() * 0.04})`);
+      g.addColorStop(1, light ? 'rgba(255,255,252,0)' : 'rgba(40,40,38,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    return toTexture(c, { aniso: 2 });
+  });
+}
+
 /** Round pool of light, bright in the middle and fading to nothing (used with additive blending). */
 export function glowTexture(): THREE.Texture {
   return cached('glow', () => {

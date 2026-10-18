@@ -5,6 +5,13 @@
  * overhead runs, legs for the low ones, and a chute down to each sort lane. The cages and pallets on the line are
  * drawn as what they are made of, moving along it: grey post sacks, brown parcels, or cartons in the product's
  * colour. The line is rebuilt when a conveyor is fitted or taken out; the loads are instanced and placed every frame.
+ *
+ * The rollers are one instanced mesh of their own (a steel tube with a dark mark on it, so the turn shows), not part
+ * of the merged line: those on a stretch that is carrying a load turn, by the distance the loads on it moved this
+ * frame (the belt's own motion: still when the game is paused or the stretch is waiting), the way the load moves.
+ * A real roller at belt speed turns faster than a frame can show, so the turn is held below a step a frame that
+ * still reads as forwards (ROLLER_STEP) rather than strobing backwards. With reduced motion they stand still.
+ * The boom's rollers sit along its reach as it slides into the trailer, spaced as on the line, never stretched.
  */
 import * as THREE from 'three';
 import type { GameState, Pallet } from '../../../types/game';
@@ -25,6 +32,41 @@ const HANGER = '#8e959c';
 const BED_H = 0.12;
 
 const MAX_ITEMS = 360;
+
+/** Roller radius and spacing along the line (m). */
+const ROLLER_R = 0.026;
+const ROLLER_PITCH = 0.32;
+/** Most a roller turns in one frame (radians): forwards-looking at any game speed or frame rate. */
+export const ROLLER_STEP = 0.55;
+/** Rollers along a fully reached boom. */
+const BOOM_ROLLERS = Math.floor(CONVEYOR.boom / ROLLER_PITCH);
+
+/** One roller of the line: where it sits, the way its stretch runs, and which segment it belongs to. */
+interface RollerSpec {
+  seg: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+}
+
+/** A roller's geometry at the origin, its axle along z: a steel tube, its end caps, and a dark mark so it shows turning. */
+function rollerGeometry(len: number): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  b.cyl(ROLLER_R, ROLLER_R, len, 8, 0, 0, 0, ROLLER, { rx: Math.PI / 2 });
+  b.box(ROLLER_R * 0.9, ROLLER_R * 0.5, len * 0.94, 0, ROLLER_R * 0.82, 0, '#5d636b');
+  return b.build();
+}
+
+/**
+ * How far a roller turns this frame for loads that moved `moved` metres along its stretch: the belt's distance over
+ * the roller's radius, held to ROLLER_STEP (and none for a stretch that did not move, or backwards).
+ */
+export function rollerTurn(moved: number): number {
+  if (!(moved > 0)) return 0;
+  return Math.min(ROLLER_STEP, moved / ROLLER_R);
+}
 
 /** The sub-items a consignment is drawn as, along the belt: offsets (m), sizes and which mesh. */
 interface Piece {
@@ -76,7 +118,14 @@ export class ConveyorLayer {
   private line = new THREE.Group();
   private key = '';
   private net: ConveyorNet | null = null;
-  private booms = new Map<string, { mesh: THREE.Mesh; out: number }>();
+  private booms = new Map<string, { mesh: THREE.Mesh; out: number; slot: number; x: number; shown: number }>();
+  private rollers: THREE.InstancedMesh | null = null;
+  private rollerSpecs: RollerSpec[] = [];
+  /** How far each segment's rollers have turned (radians), and where each load on the line was last frame. */
+  private phase = new Map<string, number>();
+  private lastAt = new Map<string, { seg: string; at: number }>();
+  private seenAt = new Map<string, { seg: string; at: number }>();
+  private moved = new Map<string, number>();
   private items: Record<Piece['kind'], THREE.InstancedMesh>;
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
@@ -115,9 +164,26 @@ export class ConveyorLayer {
     for (const o of meshesIn(this.line)) {
       o.geometry.dispose();
       for (const m of materialsOf(o)) if (!m.userData.shared) m.dispose();
+      if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
     }
     this.line.clear();
     this.booms.clear();
+    this.rollers = null;
+    this.rollerSpecs = [];
+    this.phase.clear();
+    this.lastAt.clear();
+  }
+
+  /** The rollers turned through `angle` on segment `seg`'s stretch, or a boom's at its reach. */
+  private placeRoller(i: number, x: number, y: number, z: number, yaw: number, pitch: number, angle: number, scale = 1): void {
+    // laid like the stretch (x along the travel, tipped up by its pitch), then turned about its axle (z): a load on top
+    // moves the way the top of the roller does, forwards, so the turn is negative about +z
+    this.e.set(0, -yaw, pitch - angle, 'XYZ');
+    this.q.setFromEuler(this.e);
+    this.v.set(x, y, z);
+    this.sc.set(scale, scale, scale);
+    this.m.compose(this.v, this.q, this.sc);
+    this.rollers!.setMatrixAt(i, this.m);
   }
 
   private build(net: ConveyorNet, L: SiteLayout): void {
@@ -125,6 +191,18 @@ export class ConveyorLayer {
     const lamps = new GeoBuilder();
     const w = CONVEYOR.width;
     for (const seg of Object.values(net.segments)) this.segment(g, seg);
+    // the rollers of the line, then a boom's worth for each door (placed along its reach every frame)
+    const specs = this.rollerSpecs;
+    const rollers = new THREE.InstancedMesh(rollerGeometry(w - 0.1), steelMaterial(), specs.length + net.docks.length * BOOM_ROLLERS);
+    rollers.castShadow = false;
+    rollers.receiveShadow = true;
+    rollers.name = 'conveyor-rollers';
+    this.rollers = rollers;
+    specs.forEach((r, i) => this.placeRoller(i, r.x, r.y, r.z, r.yaw, r.pitch, 0));
+    for (let i = specs.length; i < rollers.count; i++) this.placeRoller(i, 0, -50, 0, 0, 0, 0, 0);
+    rollers.instanceMatrix.needsUpdate = true;
+    rollers.computeBoundingSphere();
+    this.line.add(rollers);
     // the corners where a line turns or two lines meet: a plate under the join
     for (const seg of Object.values(net.segments)) {
       for (const p of seg.pts.slice(1, -1)) g.box(w + 0.12, BED_H * 1.6, w + 0.12, p.x, p.y - BED_H, p.z, FRAME);
@@ -157,15 +235,15 @@ export class ConveyorLayer {
       g.flat(1.0, 1.4, x + 2.6, FLOOR_Y + 0.025, a.z - 0.5, '#f2c230');
       // the telescopic boom that reaches into the trailer (moved in and out every frame)
       // built one metre long reaching south (into the trailer) and stretched to its reach
+      // (its rollers are instanced along its reach: stretched with the boom they would turn into planks)
       const boom = new GeoBuilder();
       boom.box(w - 0.04, 0.16, 1, 0, -0.08, 0.5, FRAME);
-      for (let k = 0; k < 6; k++) boom.box(w - 0.12, 0.04, 0.05, 0, 0.02, 0.08 + k * 0.16, ROLLER);
       for (const s of [-1, 1]) boom.box(0.05, 0.08, 1, s * (w / 2 - 0.02), 0.02, 0.5, RAIL);
       const bm = mesh(boom.build());
       bm.position.set(x, CONVEYOR.doorY, DOCK_WALL_Z + 0.05);
       bm.scale.z = 0.001;
       this.line.add(bm);
-      this.booms.set(dockId, { mesh: bm, out: 0 });
+      this.booms.set(dockId, { mesh: bm, out: 0, slot: this.rollerSpecs.length + this.booms.size * BOOM_ROLLERS, x, shown: 0 });
     }
     // a chute from the line over the sort lane down into each sort lane
     const root = net.segments.R!;
@@ -208,11 +286,11 @@ export class ConveyorLayer {
       const nz = Math.cos(yaw);
       // (a touch shorter than the bed: their ends in the bed's end faces would flicker)
       for (const s of [-1, 1]) g.box(len - 0.03, 0.18, 0.05, mid.x + nx * s * (w / 2), mid.y - 0.05, mid.z + nz * s * (w / 2), RAIL, rot);
-      // rollers across the bed
-      const n = Math.max(1, Math.floor(len / 0.32));
+      // rollers across the bed (instanced, so they can turn: see update)
+      const n = Math.max(1, Math.floor(len / ROLLER_PITCH));
       for (let k = 0; k < n; k++) {
         const t = (k + 0.5) / n;
-        g.box(0.06, 0.05, w - 0.1, a.x + dx * t, a.y + dy * t - 0.03, a.z + dz * t, ROLLER, rot);
+        this.rollerSpecs.push({ seg: seg.id, x: a.x + dx * t, y: a.y + dy * t - ROLLER_R - 0.004, z: a.z + dz * t, yaw, pitch });
       }
       // supports: legs where the line is low, hangers to the roof where it runs overhead
       const step = 2.6;
@@ -236,23 +314,24 @@ export class ConveyorLayer {
     }
   }
 
-  /** Per frame: the booms reach into docked trailers, and the loads on the line move along it. */
-  update(s: GameState, alpha: number, dt: number): void {
+  /** Per frame: the booms reach into docked trailers, the loads on the line move along it, and its rollers turn under them. */
+  update(s: GameState, alpha: number, dt: number, calm = false): void {
     const net = this.net;
-    for (const [dockId, b] of this.booms) {
-      const d = s.docks[dockId];
-      const t = d?.truckId ? s.trucks[d.truckId] : undefined;
-      const want = t && t.assignedDock === dockId && (t.status === 'unloading' || t.status === 'waiting') && t.direction === 'inbound' ? 1 : 0;
-      b.out += (want - b.out) * (1 - Math.exp(-dt * 2.5));
-      b.mesh.scale.z = Math.max(0.001, b.out * CONVEYOR.boom);
-    }
     const counts = { sack: 0, parcel: 0, carton: 0 };
+    // how far the loads on each segment moved since the last frame (a load that moved on to the next segment counts there next frame)
+    const moved = this.moved;
+    moved.clear();
+    const seen = this.seenAt;
+    seen.clear();
     if (net) {
       for (const p of Object.values(s.pallets)) {
         if (p.loc.kind !== 'conveyor') continue;
         const seg = net.segments[p.loc.seg];
         if (!seg) continue;
         const at = p.loc.ps + (p.loc.s - p.loc.ps) * alpha;
+        const was = this.lastAt.get(p.id);
+        if (was && was.seg === p.loc.seg && at > was.at) moved.set(p.loc.seg, Math.max(moved.get(p.loc.seg) ?? 0, at - was.at));
+        seen.set(p.id, { seg: p.loc.seg, at });
         for (const piece of piecesOf(p)) {
           const im = this.items[piece.kind];
           const n = counts[piece.kind];
@@ -278,5 +357,54 @@ export class ConveyorLayer {
       im.instanceMatrix.needsUpdate = true;
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
     }
+    // keep this frame's positions for the next (the two maps swap, so nothing is allocated per frame)
+    this.seenAt = this.lastAt;
+    this.lastAt = seen;
+    this.turnRollers(s, dt, calm);
+  }
+
+  /** The rollers of each stretch that carried a load this frame turn by its motion; the booms slide and set out theirs. */
+  private turnRollers(s: GameState, dt: number, calm: boolean): void {
+    const rollers = this.rollers;
+    if (!rollers || !this.net) return;
+    let dirty = false;
+    const turned = new Set<string>();
+    if (!calm) {
+      for (const [seg, d] of this.moved) {
+        const step = rollerTurn(d);
+        if (step <= 0) continue;
+        this.phase.set(seg, ((this.phase.get(seg) ?? 0) + step) % (Math.PI * 2));
+        turned.add(seg);
+      }
+    }
+    if (turned.size) {
+      this.rollerSpecs.forEach((r, i) => {
+        if (turned.has(r.seg)) this.placeRoller(i, r.x, r.y, r.z, r.yaw, r.pitch, this.phase.get(r.seg)!);
+      });
+      dirty = true;
+    }
+    for (const [dockId, b] of this.booms) {
+      const d = s.docks[dockId];
+      const t = d?.truckId ? s.trucks[d.truckId] : undefined;
+      const want = t && t.assignedDock === dockId && (t.status === 'unloading' || t.status === 'waiting') && t.direction === 'inbound' ? 1 : 0;
+      b.out += (want - b.out) * (1 - Math.exp(-dt * 2.5));
+      const reach = b.out * CONVEYOR.boom;
+      b.mesh.scale.z = Math.max(0.001, reach);
+      // its rollers along the reach, turning with the feeder (loads come off the boom onto it)
+      const seg = this.net.feeder[dockId];
+      const spin = seg && turned.has(seg);
+      const shown = Math.min(BOOM_ROLLERS, Math.floor(reach / ROLLER_PITCH));
+      if (shown === b.shown && !spin) continue;
+      const angle = seg ? (this.phase.get(seg) ?? 0) : 0;
+      for (let k = 0; k < BOOM_ROLLERS; k++) {
+        const z = DOCK_WALL_Z + 0.05 + (k + 0.5) * ROLLER_PITCH;
+        // loads travel off the boom northwards (towards the door): the stretch runs to -z
+        if (k < shown) this.placeRoller(b.slot + k, b.x, CONVEYOR.doorY + 0.02 - ROLLER_R + 0.006, z, -Math.PI / 2, 0, angle);
+        else this.placeRoller(b.slot + k, 0, -50, 0, 0, 0, 0, 0);
+      }
+      b.shown = shown;
+      dirty = true;
+    }
+    if (dirty) rollers.instanceMatrix.needsUpdate = true;
   }
 }

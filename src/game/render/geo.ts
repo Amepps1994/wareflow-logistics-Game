@@ -203,6 +203,54 @@ export function planarUV(geo: THREE.BufferGeometry, tile: number): THREE.BufferG
 
 const groundMats = new Map<THREE.Texture, LitMaterial>();
 const groundDetail = { texture: true, anisotropy: 8 };
+/** Floor wear and tone decals: drawn with the ground texture only (off on the Low tier and the software renderer). */
+const detailDecals = new Set<THREE.Material>();
+
+/** A transparent floor decal that shows only while the ground texture does (see setGroundDetail). Shared per texture. */
+const decalMats = new Map<THREE.Texture, LitMaterial>();
+export function floorDecalMaterial(map: THREE.Texture): LitMaterial {
+  let m = decalMats.get(map);
+  if (!m) {
+    m = litMaterial({ map, transparent: true, depthWrite: false }, { roughness: 0.8 });
+    m.userData.shared = true;
+    m.visible = groundDetail.texture;
+    decalMats.set(map, m);
+    detailDecals.add(m);
+  }
+  return m;
+}
+
+/**
+ * Quads lying flat at height `y` (each `w` across x and `d` along z, turned by `rot` about y), with uvs over each
+ * whole quad, for the floor decals: one geometry, so all of a kind draw at once.
+ */
+export function decalQuads(spots: { x: number; z: number; w: number; d: number; rot: number }[], y: number): THREE.BufferGeometry {
+  const pos = new Float32Array(spots.length * 18);
+  const uv = new Float32Array(spots.length * 12);
+  const corner = [
+    [-0.5, -0.5, 0, 1],
+    [0.5, -0.5, 1, 1],
+    [0.5, 0.5, 1, 0],
+    [-0.5, -0.5, 0, 1],
+    [0.5, 0.5, 1, 0],
+    [-0.5, 0.5, 0, 0],
+  ] as const;
+  spots.forEach((q, i) => {
+    const c = Math.cos(q.rot);
+    const s = Math.sin(q.rot);
+    corner.forEach(([a, b, u, v], k) => {
+      const lx = a * q.w;
+      const lz = -b * q.d;
+      pos.set([q.x + c * lx + s * lz, y, q.z - s * lx + c * lz], i * 18 + k * 3);
+      uv.set([u, v], i * 12 + k * 2);
+    });
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
 
 function applyGroundDetail(map: THREE.Texture, m: LitMaterial): void {
   const want = groundDetail.texture ? map : null;
@@ -255,6 +303,7 @@ export function setGroundDetail(texture: boolean, anisotropy: number): void {
   groundDetail.texture = texture;
   groundDetail.anisotropy = anisotropy;
   for (const [map, m] of groundMats) applyGroundDetail(map, m);
+  for (const m of detailDecals) m.visible = texture;
 }
 
 export function mesh(geo: THREE.BufferGeometry, material: THREE.Material = vertexColorMaterial(), shadows: 'both' | 'cast' | 'receive' | 'none' = 'both'): THREE.Mesh {
