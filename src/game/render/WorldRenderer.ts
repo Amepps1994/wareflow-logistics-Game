@@ -16,7 +16,7 @@ import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
 import { getLayout, LANES, ownedEdge } from '../layout/siteLayout';
 import { audio } from '../audio/audioService';
-import { loopLevels } from '../audio/soundscape';
+import { soundscape } from '../audio/soundscape';
 import { CameraRig } from './CameraRig';
 import { buildStaticWorld } from './layers/staticWorld';
 import { WarehouseLayer } from './layers/warehouse';
@@ -579,14 +579,16 @@ export class WorldRenderer {
       this.lastProj.copy(cam.projectionMatrix);
     }
     const paused = !store.started || store.speed === 0 || s.gameOver;
-    audio.listener = { x: this.rig.target.x, z: this.rig.target.z, zoom: this.rig.zoom };
+    audio.listener = { x: this.rig.target.x, z: this.rig.target.z, zoom: this.rig.zoom, yaw: this.rig.yaw };
     if (now - this.lastSoundscape > 200) {
-      // loops follow the view a few times a second; only the site on screen is heard
+      // the bed and the voices follow the view a few times a second; only the site on screen is heard
       this.lastSoundscape = now;
       audio.setEnabled(ui.settings.sound);
       audio.setVolume(ui.settings.volume);
       audio.setAmbience(ui.settings.ambience);
-      audio.setLoopLevels(loopLevels(s, audio.listener, paused, this.look.rain));
+      const sc = soundscape(s, audio.listener, paused, this.look.rain);
+      audio.setLoopLevels(sc.levels);
+      audio.setVoices(sc.voices);
     }
 
     // cutaway
