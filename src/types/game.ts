@@ -472,6 +472,12 @@ export interface Task {
   destSlot: string | null;
   manual: boolean;
   blockedReason: string;
+  /**
+   * The lane holding this job back in the list while it cannot take another forklift: full (one inside and one on
+   * its way), or shut by a forklift broken down in it (taskSystem's LANE_ADMIT). Absent when nothing holds it back,
+   * and in saves from before it (judged afresh within a fifth of a second of loading).
+   */
+  heldBy?: string;
 }
 
 export type ShipmentType = 'inbound' | 'outbound';

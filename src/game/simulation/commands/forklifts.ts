@@ -7,7 +7,7 @@ import { product } from '../../../data/products';
 import type { SimContext } from '../context';
 import { isDockedStatus, slotAccepts } from '../helpers';
 import { HOLD_NEAR, cancelTask, compileDropSteps, compileHoldSteps, dropLocks, heldSpots, holdSpot, leaveCharger, moveSteps } from '../../systems/taskSystem';
-import { cancelTaskBack, freeCharger, refreshStatus, sendToCharger } from '../../systems/forkliftSystem';
+import { cancelTaskBack, chargerOpen, freeCharger, refreshStatus, sendToCharger } from '../../systems/forkliftSystem';
 import { BOX_DEPTH } from '../../systems/junctions';
 import { canWork, crewed } from '../../systems/staffSystem';
 import { INTERIOR } from '../../layout/siteLayout';
@@ -174,7 +174,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     if (f.carried) return fail(`${f.id} is carrying a pallet: right-click a rack slot or dock to set it down.`);
     // low on battery with a charger to go to: it would leave to charge as soon as it got there (see idleBehaviour)
     const low = f.battery < s.settings.chargeThreshold;
-    if (low && canWork(s, f) && (f.chargerId || freeCharger(c))) {
+    if (low && canWork(s, f) && (f.chargerId || freeCharger(c, f))) {
       return fail(`${f.id}'s battery is low (${Math.round(f.battery)}%), so it would go straight back to charge. Let it charge first, or lower the Auto-charge below setting (Settings, top right).`);
     }
     // not where another forklift holds position, or is on its way to
@@ -215,6 +215,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
       const st = s.chargers[chargerId];
       if (!st) return fail('Unknown charger.');
       if (st.forkliftId && st.forkliftId !== f.id) return fail(`${chargerId} is in use by ${st.forkliftId}.`);
+      if (!chargerOpen(c, f, chargerId)) return fail(`Another forklift is standing in ${chargerId}'s bay.`);
     }
     if (f.carried) {
       // it goes once the pallet is down (idleBehaviour), to the charger chosen here or any free one, and dispatch gives it nothing else first
@@ -222,7 +223,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
       return ok(`${f.id} will charge${chargerId ? ` at ${chargerId}` : ''} after it sets down ${f.carried}.`);
     }
     // its own reserved charger counts as free (a forklift plugged in after a charge can be topped up)
-    const cid = chargerId ?? f.chargerId ?? freeCharger(c);
+    const cid = chargerId ?? f.chargerId ?? freeCharger(c, f);
     if (!cid) return fail('All chargers are busy.');
     if (!interrupt(c, f)) return fail(`${f.id} is busy.`);
     if (!sendToCharger(c, f, cid, 100)) return fail('That charger is busy.');
