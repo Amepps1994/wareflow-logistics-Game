@@ -1,6 +1,6 @@
 /**
  * The inbound conveyors (layout/conveyors.ts): roller lines from the dock doors up over the aisles to the sorting
- * area, after the parcel hub in the brief's photo (silver rollers between blue side frames, a scanning station with
+ * area, after the parcel hub in the brief's photo (silver rollers between navy side frames, a scanning station with
  * its screen beside the line), with the boom that reaches into a docked trailer, a scan arch inside each door, hangers to the roof for the
  * overhead runs, legs for the low ones, and a chute down to each sort lane. The cages and pallets on the line are
  * drawn as what they are made of, moving along it: grey post sacks, brown parcels, or cartons in the product's
@@ -15,11 +15,11 @@ import { GeoBuilder, materialsOf, mesh, meshesIn, vertexColorMaterial } from '..
 import { glowingMaterial } from '../nightLights';
 import { conveyorPieceGeometry } from '../models/cargo';
 
-const FRAME = '#5b6577';
-const RAIL = '#2f5fe4';
-const ROLLER = '#c7ced9';
-const BED = '#3b4252';
-const HANGER = '#8a94a6';
+const FRAME = '#2c4482';
+const RAIL = '#3a5aa6';
+const ROLLER = '#c9ced4';
+const BED = '#2a2f37';
+const HANGER = '#8e959c';
 
 /** Half the height of the roller bed; the loads sit on its top. */
 const BED_H = 0.12;

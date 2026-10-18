@@ -26,7 +26,7 @@ import { personHash } from '../../../data/people';
 export { OFFICE_BLOCK };
 
 /** Car colours, picked per person like their name. */
-const CAR_COLORS = ['#e14b3f', '#f4f6fb', '#2554e8', '#3a414f', '#11a58c', '#f4f6fb', '#c9d2e8', '#f0a020', '#6b7a99', '#9fb6ee'];
+const CAR_COLORS = ['#2d3138', '#eef0f2', '#5b6470', '#1f2a44', '#9aa0a8', '#f4f6fb', '#3a414f', '#8a2a2a', '#c9ced6', '#2a4a72'];
 
 function rng(seed: number) {
   let s = seed;
@@ -238,13 +238,15 @@ export class SiteLayer {
     const wall = rented ? P.office : P.wallGreyLight;
     const trim = rented ? P.officeTrim : P.roofTrimGrey;
     const frame = rented ? P.officeTrim : P.roofGrey;
+    // the glazing's mullions: dark anodised once rented, grey before
+    const mullion = rented ? P.trimNavy : P.roofTrimGrey;
     const d = WALK.officeDoor;
     const base = new GeoBuilder();
     base.block(x1 - x0 + 1, floorY, z1 - z0 + 1, cx, 0, cz, P.curb);
     // the ground floor inside: carpet once rented, bare concrete before
     base.flat(x1 - x0 - 2 * T, z1 - z0 - 2 * T, cx, floorY + 0.012, cz, rented ? '#c9d2e3' : '#dfe3ea');
     // the step outside the door
-    base.block(1.8, 0.2, 1.4, d.x, 0, z1 + 0.7, '#d9e0ee');
+    base.block(1.8, 0.2, 1.4, d.x, 0, z1 + 0.7, P.curb);
     contact.around(x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5, 2.0, 0.28, 0.045);
     this.buildings.add(mesh(base.build(), undefined, 'receive'));
     this.buildings.add(contact.build());
@@ -270,20 +272,23 @@ export class SiteLayer {
     walls.W.g.block(T, H, z1 - z0 - 2 * T, x0 + T / 2, floorY, cz, wall, { ao: 0.84 });
     walls.E.g.block(T, H, z1 - z0 - 2 * T, x1 - T / 2, floorY, cz, wall, { ao: 0.84 });
     /**
-     * A window: the glass (darker towards the sill, as glass reflecting the ground reads), its frame with a mullion
-     * down the middle, and a sill. `nx, nz` is the wall's outward normal; `along` is the window's centre along the wall.
+     * A bay of the curtain glazing: a tall pane (darker towards the sill, as glass reflecting the ground reads),
+     * dark mullions every 0.58 m, the transoms top and bottom, and a sill. Bays sit side by side at a 2.4 m pitch,
+     * so each floor reads as one ribbon of glass. `nx, nz` is the wall's outward normal; `along` is the bay's
+     * centre along the wall.
      */
+    const GLASS_H = 2.1;
     const glazing = (side: Side, nx: number, nz: number, wx: number, wz: number, y: number, lit: boolean) => {
       const w = walls[side];
       const horiz = nz !== 0;
       const place = (into: GeoBuilder, out: number, h: number, wide: number, yy: number, off: number, color: string, opts?: { ao?: number }) =>
         into.box(horiz ? wide : 0.05, h, horiz ? 0.05 : wide, wx + nx * out + (horiz ? off : 0), yy, wz + nz * out + (horiz ? 0 : off), color, opts);
-      place(lit ? w.lit : w.d, 0.03, 1.7, 1.8, y + 0.85, 0, P.window, { ao: 0.72 });
-      for (const off of [-0.9, 0, 0.9]) place(w.d, 0.075, 1.76, off === 0 ? 0.05 : 0.06, y + 0.85, off, frame);
-      for (const yy of [y + 0.0, y + 1.7]) place(w.d, 0.075, 0.06, 1.92, yy, 0, frame);
-      place(w.d, 0.09, 0.05, 1.96, y - 0.04, 0, frame);
+      place(lit ? w.lit : w.d, 0.03, GLASS_H, 2.32, y + GLASS_H / 2, 0, P.window, { ao: 0.72 });
+      for (const off of [-1.16, -0.58, 0, 0.58, 1.16]) place(w.d, 0.075, GLASS_H + 0.06, 0.06, y + GLASS_H / 2, off, mullion);
+      for (const yy of [y + 0.0, y + GLASS_H]) place(w.d, 0.075, 0.06, 2.4, yy, 0, mullion);
+      place(w.d, 0.09, 0.05, 2.4, y - 0.04, 0, frame);
     };
-    [1.3, 4.6].forEach((y, floor) => {
+    [1.0, 4.3].forEach((y, floor) => {
       for (let z = z0 + 1.5; z < z1 - 0.5; z += 2.4) glazing('W', -1, 0, x0, z + 0.6, y, rw() < litShare(floor, x0, z + 0.6));
       for (let x = x0 + 1.4; x < x1 - 0.6; x += 2.4) {
         // no window where the door is
@@ -301,9 +306,9 @@ export class SiteLayer {
     walls.E.d.box(0.16, 0.12, z1 - z0, x1 + 0.08, 3.2, cz, band);
     // the door on the south face, by the car park: frame, glazing, a lamp over it and a canopy on two posts
     const dz = z1 + 0.02;
-    walls.S.d.block(1.3, 2.3, 0.08, d.x, 0.2, dz, '#2d3a5c');
-    walls.S.d.box(0.5, 1.6, 0.05, d.x - 0.3, 1.4, dz + 0.04, '#9ec1ff');
-    walls.S.d.box(0.5, 1.6, 0.05, d.x + 0.3, 1.4, dz + 0.04, '#9ec1ff');
+    walls.S.d.block(1.3, 2.3, 0.08, d.x, 0.2, dz, P.trimNavy);
+    walls.S.d.box(0.5, 1.6, 0.05, d.x - 0.3, 1.4, dz + 0.04, P.window);
+    walls.S.d.box(0.5, 1.6, 0.05, d.x + 0.3, 1.4, dz + 0.04, P.window);
     walls.S.lit.box(0.3, 0.08, 0.12, d.x, 2.44, z1 + 0.14, '#eef2f8');
     walls.S.d.block(1.9, 0.1, 1.2, d.x, 2.55, z1 + 0.6, rented ? P.wallBlueDark : P.wallGreyDark);
     for (const s of [-1, 1]) walls.S.d.block(0.08, 2.35, 0.08, d.x + s * 0.85, 0.2, z1 + 1.1, '#9aa5b7');
