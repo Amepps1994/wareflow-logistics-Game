@@ -107,6 +107,31 @@ export function checkInvariants(s: GameState): string[] {
   return [...lockViolations(s), ...palletViolations(s), ...taskViolations(s), ...numberViolations(s)];
 }
 
+/**
+ * How far two forklifts' bodies are inside one another (m): the least overlap along the separating axes of
+ * their footprints, 0 when they do not touch. A few centimetres is a corner grazing a corner; half a metre
+ * is one visibly inside the other.
+ */
+export function footprintDepth(a: Forklift, b: Forklift): number {
+  if (Math.abs(a.x - b.x) > 5 || Math.abs(a.z - b.z) > 5) return 0;
+  const pa = corners(a);
+  const pb = corners(b);
+  let depth = Infinity;
+  for (const f of [a, b]) {
+    for (const [ux, uz] of [
+      [Math.cos(f.heading), Math.sin(f.heading)],
+      [-Math.sin(f.heading), Math.cos(f.heading)],
+    ] as const) {
+      const ia = pa.map((p) => p.x * ux + p.z * uz);
+      const ib = pb.map((p) => p.x * ux + p.z * uz);
+      const d = Math.min(Math.max(...ia) - Math.min(...ib), Math.max(...ib) - Math.min(...ia));
+      if (d <= 0) return 0;
+      depth = Math.min(depth, d);
+    }
+  }
+  return depth;
+}
+
 /** Corners of a forklift's body (forks and any load in front, counterweight behind), slightly inset. */
 function corners(f: Forklift): { x: number; z: number }[] {
   const front = (f.carried ? FORKLIFT.bodyFront : FORKLIFT.bodyFront - 0.5) - 0.15;

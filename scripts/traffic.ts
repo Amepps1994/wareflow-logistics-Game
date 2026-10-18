@@ -8,7 +8,14 @@
  *  - overlaps: forklift bodies drawn inside one another
  *  - invariants: lane locks, pallet locations and task ownership
  *
- * Usage: npm run sim:traffic -- [scenario|all] [seeds=6] [simMinutes=60] [verbose]
+ * and, on a second line per scenario: how deep the overlaps go and the seconds forklifts spent driving
+ * through one another, the 99th percentile wait, shipments completed per game hour, how long jobs waited
+ * for a forklift and how many were still waiting at the end, seconds in which one stopped forklift held up
+ * two or more others, where the long stalls happened, and the share of docked-truck time spent waiting.
+ * Three staged scenarios (`staged`, not in `all`): breakdowns on the cross aisle by a lane mouth, a
+ * forklift held by the player beside a mouth, and a save and reload in the middle of the run.
+ *
+ * Usage: npm run sim:traffic -- [scenario|all|staged|everything] [seeds=6] [simMinutes=60] [verbose] [--json=<file>]
  */
 import { createInitialState, createSiteState } from '../src/game/simulation/createInitialState';
 import { Simulation } from '../src/game/simulation/Simulation';
@@ -19,7 +26,14 @@ import { trafficTrace } from '../src/game/systems/forkliftSystem';
 import { gateNotes } from '../src/game/systems/junctions';
 import { crewed } from '../src/game/systems/staffSystem';
 import { missingFor } from '../src/game/systems/contractSystem';
-import { checkInvariants, footprintsOverlap } from '../tests/invariants';
+import { checkInvariants, footprintDepth, footprintsOverlap } from '../tests/invariants';
+import { breakDown } from '../src/game/systems/eventSystem';
+import { mouths } from '../src/game/pathfinding/navGraph';
+import { makeSaveFile, restoreSave, DEFAULT_SETTINGS } from '../src/game/save/saveSystem';
+import { makeContext } from '../src/game/simulation/context';
+import { FORKLIFT, TICK } from '../src/game/config/balance';
+import { INTERIOR } from '../src/game/layout/siteLayout';
+import { writeFileSync } from 'node:fs';
 import { clockString } from '../src/utils/format';
 import type { Forklift, GameState, UpgradeId } from '../src/types/game';
 import type { SiteId } from '../src/game/config/sites';
@@ -29,6 +43,7 @@ const which = argv[0] ?? 'all';
 const seeds = Number(argv[1] || 6);
 const minutes = Number(argv[2] || 60);
 const verbose = argv.includes('verbose');
+const jsonOut = argv.find((a) => a.startsWith('--json='))?.slice(7);
 
 interface Scenario {
   name: string;
@@ -37,6 +52,12 @@ interface Scenario {
   upgrades?: UpgradeId[];
   /** Sign every contract offer that arrives (busier yard). */
   busy?: boolean;
+  /** Every ten sim minutes, the forklift driving nearest a lane mouth on the cross aisle breaks down there. */
+  breakdowns?: boolean;
+  /** One forklift is sent by the player to hold position on the cross aisle right beside a lane mouth. */
+  hold?: boolean;
+  /** Halfway through, the game is saved and loaded again, and runs on from the loaded copy. */
+  reload?: boolean;
 }
 
 const SCENARIOS: Scenario[] = [
@@ -52,7 +73,11 @@ const SCENARIOS: Scenario[] = [
   { name: 'eastport', site: 'eastport', busy: true, level: 3 },
   { name: 'regional', site: 'regional', busy: true, level: 4 },
   { name: 'regional-10fl', site: 'regional', busy: true, level: 4, upgrades: Array<UpgradeId>(6).fill('buyForklift') },
+  { name: 'staged-breakdowns', busy: true, upgrades: ['buyForklift', 'buyForklift'], breakdowns: true },
+  { name: 'staged-held-by-mouth', busy: true, upgrades: ['buyForklift', 'buyForklift'], hold: true },
+  { name: 'staged-reload', busy: true, upgrades: ['buyForklift', 'buyForklift'], reload: true },
 ];
+const STAGED = (sc: Scenario) => !!(sc.breakdowns || sc.hold || sc.reload);
 
 function build(sc: Scenario, seed: number): Simulation {
   let state: GameState;
@@ -158,13 +183,61 @@ interface Result {
   overlapKinds: Record<string, number>;
   violations: string[];
   tickMs: number;
+  /** Overlap samples with the bodies more than 0.3 m inside one another, and the deepest seen (m). */
+  overlapDeep: number;
+  overlapMax: number;
+  deepKinds: Record<string, number>;
+  /** Overlap samples in the seconds after a drive-through while the two come apart (counted with the drive-throughs). */
+  ghostTail: number;
+  deepNotes: string[];
+  /** Seconds spent driving through another forklift to break a jam (summed over forklifts). */
+  ghostSecs: number;
+  shipments: number;
+  /** Seconds each job waited for a forklift (created to started), and jobs still waiting 10+ game minutes at the end. */
+  jobWaits: number[];
+  unserved: number;
+  /** Seconds in which one stopped forklift (broken down, without a driver, idle, holding) held up two or more others. */
+  multiBlock: number;
+  /** Seconds of stalls of 10 s or more, by where the stalled forklift stood. */
+  stallPlaces: Record<string, number>;
+  /** Docked-truck seconds, and those the truck spent waiting (for stock or a forklift). */
+  dockedSecs: number;
+  dockWaitSecs: number;
 }
 
 function runOne(sc: Scenario, seed: number): Result {
-  const sim = build(sc, seed);
-  const cmd = createCommands(sim);
+  let sim = build(sc, seed);
+  let cmd = createCommands(sim);
   const s = () => sim.state;
-  const res: Result = { ghosts: [], moves: 0, hours: 0, stalls: [], waits: [], overlaps: 0, overlapNotes: [], overlapKinds: {}, violations: [], tickMs: 0 };
+  const res: Result = {
+    ghosts: [],
+    moves: 0,
+    hours: 0,
+    stalls: [],
+    waits: [],
+    overlaps: 0,
+    overlapNotes: [],
+    overlapKinds: {},
+    violations: [],
+    tickMs: 0,
+    overlapDeep: 0,
+    overlapMax: 0,
+    deepKinds: {},
+    ghostTail: 0,
+    deepNotes: [],
+    ghostSecs: 0,
+    shipments: 0,
+    jobWaits: [],
+    unserved: 0,
+    multiBlock: 0,
+    stallPlaces: {},
+    dockedSecs: 0,
+    dockWaitSecs: 0,
+  };
+  const shipped0 = s().progress.shipmentsCompleted;
+  let held = '';
+  const started = new Set<string>();
+  const mouthXs = mouths(getLayout(s())).map((m) => m.x);
   trafficTrace.ghost = (f, o, label) => {
     const [why, chain = ''] = label.split(' [');
     const ids = chain.replace(']', '').split('→').filter(Boolean);
@@ -180,8 +253,62 @@ function runOne(sc: Scenario, seed: number): Result {
   const t0 = performance.now();
   const ticks = minutes * 60 * 30;
   for (let i = 0; i < ticks; i++) {
+    if (sc.reload && i === Math.floor(ticks / 2)) {
+      // save and load mid-run, and carry on from the loaded copy
+      const loaded = restoreSave(JSON.parse(JSON.stringify(makeSaveFile(sim.state, DEFAULT_SETTINGS))));
+      if (!loaded) throw new Error('the save did not load');
+      sim = new Simulation(loaded.state);
+      cmd = createCommands(sim);
+    }
+    if (sc.hold && !held && i >= 30 * 60 && i % 300 === 0) {
+      // a forklift free of a pallet is sent to wait on the aisle right by the second lane mouth, in the westbound lane
+      // (the game picks the nearest spot it may wait at, clear of the mouth)
+      const mx = mouthXs[Math.min(1, mouthXs.length - 1)]!;
+      for (const f of Object.values(s().forklifts)) {
+        if (f.carried) continue;
+        const r = cmd.forkliftMoveTo(f.id, mx + FORKLIFT.mouthHalf + 0.4, INTERIOR.crossZ - FORKLIFT.laneOffset);
+        if (r.ok) {
+          held = f.id;
+          if (seed === 1000) console.log(`  ${sc.name}: ${r.message}`);
+          break;
+        }
+      }
+    }
+    if (sc.breakdowns && i > 0 && i % (30 * 600) === 0) {
+      // the forklift driving on the cross aisle nearest a lane mouth breaks down where it is
+      const near = (f: Forklift) => Math.min(...mouthXs.map((x) => Math.abs(x - f.x)));
+      const cand = Object.values(s().forklifts)
+        .filter((f) => f.brokenUntil <= s().time && !f.carried && f.speed > 0.3 && Math.abs(f.z - INTERIOR.crossZ) < 1.3)
+        .sort((a, b) => near(a) - near(b) || (a.id < b.id ? -1 : 1));
+      if (cand[0]) breakDown(makeContext(s(), sim.effects, TICK), cand[0], 90);
+    }
     sim.tick();
     if (i % 60 === 0) sim.drainEffects();
+    for (const f of Object.values(s().forklifts)) if (s().time < f.ghostUntil) res.ghostSecs += 1 / 30;
+    if (i % 30 === 0) {
+      for (const t of Object.values(s().tasks)) {
+        if (t.status === 'active' && !started.has(t.id)) {
+          started.add(t.id);
+          res.jobWaits.push(t.startedAt - t.createdAt);
+        }
+      }
+      // one stopped forklift that will not move off by itself, holding up two or more
+      const roots: Record<string, number> = {};
+      for (const f of Object.values(s().forklifts)) {
+        if (f.status !== 'blocked' || !f.blockedBy || !s().forklifts[f.blockedBy]) continue;
+        const { r, cycle } = rootOf(s(), f, s().forklifts[f.blockedBy]!);
+        if (cycle) continue;
+        const still = r.brokenUntil > s().time || !crewed(s(), r) || !r.steps.length || r.steps[r.stepIndex]?.op === 'hold';
+        if (still) roots[r.id] = (roots[r.id] ?? 0) + 1;
+      }
+      for (const n of Object.values(roots)) if (n >= 2) res.multiBlock += 1;
+      for (const d of Object.values(s().docks)) {
+        const t = d.truckId ? s().trucks[d.truckId] : undefined;
+        if (!t || t.assignedDock !== d.id || !['loading', 'unloading', 'waiting'].includes(t.status)) continue;
+        res.dockedSecs += 1;
+        if (t.status === 'waiting') res.dockWaitSecs += 1;
+      }
+    }
     for (const ev of s().events) if (!ev.resolved && s().time - ev.createdAt > 4) cmd.resolveEvent(ev.id, ev.defaultOption);
     if (sc.busy && i % 900 === 0) {
       for (const o of [...s().contracts.offers]) if (!o.renewalOf && !missingFor(s(), o.skus)) cmd.acceptOffer(o.id);
@@ -203,7 +330,11 @@ function runOne(sc: Scenario, seed: number): Result {
       const excused = !f.steps.length || op === 'charge' || op === 'hold' || !crewed(s(), f) || f.brokenUntil > s().time;
       const key = excused ? 'excused' : `${f.x.toFixed(1)},${f.z.toFixed(1)}|${f.stepIndex}|${f.steps.length}|${f.fork.toFixed(2)}|${f.heading.toFixed(2)}|${op === 'pick' || op === 'drop' || op === 'scan' || op === 'paperwork' ? f.stepProgress.toFixed(1) : ''}`;
       const p = progress.get(f.id);
-      if (!p || p.key !== key) progress.set(f.id, { key, since: s().time, what: '' });
+      if (p && p.key !== key && p.key !== 'excused' && s().time - p.since >= 10) {
+        const where = p.what || place(s(), f);
+        res.stallPlaces[where] = (res.stallPlaces[where] ?? 0) + (s().time - p.since);
+      }
+      if (!p || p.key !== key) progress.set(f.id, { key, since: s().time, what: excused ? '' : place(s(), f) });
       else if (!excused) {
         const secs = s().time - p.since;
         const best = longest.get(f.id);
@@ -227,8 +358,20 @@ function runOne(sc: Scenario, seed: number): Result {
           if (!footprintsOverlap(fa, fb)) continue;
           const ghosting = s().time < fa.ghostUntil || s().time < fb.ghostUntil;
           if (ghosting) continue;
+          // still coming out of the one it drove through (it carries on until clear): part of that drive-through
+          if (s().time < fa.ghostUntil + 3 || s().time < fb.ghostUntil + 3) {
+            res.ghostTail++;
+            continue;
+          }
           res.overlaps++;
           const kind = [fa, fb].map((x) => `${x.steps[x.stepIndex]?.op ?? (x.parkedAt ? 'parked' : x.chargerId ? 'charger' : 'idle')}@${place(s(), x)}`).sort().join(' × ');
+          const depth = footprintDepth(fa, fb);
+          if (depth > 0.3) {
+            res.overlapDeep++;
+            res.deepKinds[kind] = (res.deepKinds[kind] ?? 0) + 1;
+            if (res.deepNotes.length < 6 && !res.deepNotes.some((n) => n.startsWith(clockString(s().time).slice(0, 4)))) res.deepNotes.push(`${clockString(s().time)} depth ${depth.toFixed(2)} ${describe(s(), fa)}  ×  ${describe(s(), fb)}`);
+          }
+          res.overlapMax = Math.max(res.overlapMax, depth);
           res.overlapKinds[kind] = (res.overlapKinds[kind] ?? 0) + 1;
           if (res.overlapNotes.length < 4) res.overlapNotes.push(`${clockString(s().time)} ${describe(s(), fa)}  ×  ${describe(s(), fb)}`);
         }
@@ -239,6 +382,8 @@ function runOne(sc: Scenario, seed: number): Result {
     }
   }
   res.tickMs = (performance.now() - t0) / ticks;
+  res.shipments = s().progress.shipmentsCompleted - shipped0;
+  res.unserved = Object.values(s().tasks).filter((t) => t.status === 'pending' && s().time - t.createdAt > 60).length;
   res.hours = (minutes * 60) / 360;
   res.stalls = [...longest.values()].sort((a, b) => b.secs - a.secs);
   trafficTrace.ghost = null;
@@ -251,7 +396,14 @@ function pct(xs: number[], q: number): number {
   return a[Math.min(a.length - 1, Math.floor(q * a.length))]!;
 }
 
-const list = which === 'all' ? SCENARIOS : SCENARIOS.filter((x) => x.name === which || x.name.startsWith(which));
+const list =
+  which === 'all'
+    ? SCENARIOS.filter((x) => !STAGED(x))
+    : which === 'staged'
+      ? SCENARIOS.filter(STAGED)
+      : which === 'everything'
+        ? SCENARIOS
+        : SCENARIOS.filter((x) => x.name === which || x.name.startsWith(which));
 if (!list.length) {
   console.error(`No scenario ${which}. Scenarios: ${SCENARIOS.map((x) => x.name).join(', ')}`);
   (globalThis as { process?: { exit(n: number): void } }).process?.exit(1);
@@ -259,6 +411,7 @@ if (!list.length) {
 console.log(`forklift traffic: ${seeds} seeds × ${minutes} sim minutes (${((minutes * 60) / 360).toFixed(1)} game hours) per scenario`);
 console.log('scenario          moves/h  ghosts  why                                   stall max   wait p50/p95   overlaps  invariants  ms/tick');
 let bad = 0;
+const summary: Record<string, Record<string, unknown>> = {};
 for (const sc of list) {
   const all: Result[] = [];
   for (let k = 0; k < seeds; k++) all.push(runOne(sc, 1000 + k * 7919));
@@ -288,6 +441,42 @@ for (const sc of list) {
       ms.toFixed(3).padStart(8),
     ].join(' '),
   );
+  const shipments = all.reduce((a, r) => a + r.shipments, 0);
+  const jobWaits = all.flatMap((r) => r.jobWaits);
+  const places: Record<string, number> = {};
+  for (const r of all) for (const [k, n] of Object.entries(r.stallPlaces)) places[k] = (places[k] ?? 0) + n;
+  const ext = {
+    ghostSecs: all.reduce((a, r) => a + r.ghostSecs + r.ghostTail / 10, 0),
+    overlapSecs: overlaps / 10,
+    overlapDeepSecs: all.reduce((a, r) => a + r.overlapDeep, 0) / 10,
+    overlapMax: Math.max(0, ...all.map((r) => r.overlapMax)),
+    waitP99: pct(waits, 0.99),
+    shipmentsPerHour: shipments / hours,
+    jobWaitP95: pct(jobWaits, 0.95),
+    jobWaitMax: Math.max(0, ...jobWaits),
+    unserved: all.reduce((a, r) => a + r.unserved, 0),
+    multiBlockSecs: all.reduce((a, r) => a + r.multiBlock, 0),
+    dockWaitShare: all.reduce((a, r) => a + r.dockWaitSecs, 0) / Math.max(1, all.reduce((a, r) => a + r.dockedSecs, 0)),
+    stallPlaces: Object.fromEntries(Object.entries(places).sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, Math.round(n)])),
+  };
+  const top = Object.entries(ext.stallPlaces).slice(0, 4).map(([k, n]) => `${k} ${n}s`).join(', ');
+  console.log(
+    `${' '.repeat(18)}through others ${ext.ghostSecs.toFixed(0)}s, overlapping ${ext.overlapSecs.toFixed(0)}s (${ext.overlapDeepSecs.toFixed(0)}s deeper than 0.3 m, deepest ${ext.overlapMax.toFixed(2)} m), wait p99 ${ext.waitP99.toFixed(1)}s, ` +
+      `${ext.shipmentsPerHour.toFixed(2)} shipments/h, job wait p95/max ${ext.jobWaitP95.toFixed(0)}/${ext.jobWaitMax.toFixed(0)}s, unserved ${ext.unserved}, ` +
+      `one-blocks-many ${ext.multiBlockSecs}s, docked trucks waiting ${(ext.dockWaitShare * 100).toFixed(0)}%, stalls by place: ${top || 'none'}`,
+  );
+  summary[sc.name] = {
+    movesPerHour: moves / hours,
+    ghosts: ghosts.length,
+    whys,
+    stallMax: stall?.secs ?? 0,
+    waitP50: pct(waits, 0.5),
+    waitP95: pct(waits, 0.95),
+    overlaps,
+    violations: violations.length,
+    msPerTick: ms,
+    ...ext,
+  };
   if (verbose) {
     console.log(`    ghost places: ${Object.entries(wheres).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}`);
     for (const g of ghosts.slice(0, 8)) console.log(`    ghost ${clockString(g.t)} [${g.why}] ${g.note}`);
@@ -296,7 +485,12 @@ for (const sc of list) {
     for (const r of all) for (const [k, n] of Object.entries(r.overlapKinds)) kinds[k] = (kinds[k] ?? 0) + n;
     console.log(`    overlap kinds (0.1 s samples): ${Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, n]) => `${k} ${n}`).join(', ')}`);
     for (const r of all) for (const n of r.overlapNotes.slice(0, 2)) console.log(`    overlap ${n}`);
+    const deep: Record<string, number> = {};
+    for (const r of all) for (const [k, n] of Object.entries(r.deepKinds)) deep[k] = (deep[k] ?? 0) + n;
+    console.log(`    deep overlap kinds (0.1 s samples): ${Object.entries(deep).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+    for (const r of all) for (const n of r.deepNotes.slice(0, 3)) console.log(`    deep ${n}`);
     for (const v of violations.slice(0, 8)) console.log(`    INVARIANT ${v}`);
   }
 }
 if (bad) console.log(`${bad} invariant violations`);
+if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ seeds, minutes, scenarios: summary }, null, 2));
