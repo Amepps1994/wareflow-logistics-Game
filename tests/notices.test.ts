@@ -373,9 +373,17 @@ test('a forklift blocked for more than 20 s is a bottleneck; a brief hold-up, a 
   const b = item();
   assert.ok(b, 'listed');
   assert.equal(b.tone, 'warn');
-  assert.equal(b.title, 'FL-01 is blocked');
-  assert.equal(b.detail, 'Stuck behind traffic for 25 s. Move the vehicle in its way or let it reroute.');
+  // in the words of its panel (ui-model/waiting.ts): what it waits for, and what to do when there is something
+  assert.equal(b.title, 'FL-01: held up for 25 s');
+  assert.equal(b.detail, 'It drives on once the way ahead clears.');
   assert.deepEqual(b.entity, { kind: 'forklift', id: 'FL-01' });
+  // held up behind a forklift that has broken down: it says so, and when it is back
+  const o = h.s.forklifts['FL-02']!;
+  f.blockedBy = o.id;
+  o.brokenUntil = h.s.time + 90;
+  assert.match(item()!.detail, /^FL-02 has broken down in its way and is back in service at \d\d:\d\d/);
+  o.brokenUntil = 0;
+  f.blockedBy = null;
   f.status = 'charging';
   assert.equal(item(), undefined, 'a forklift on a charger is not stuck in traffic');
   f.status = 'blocked';

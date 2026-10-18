@@ -7,6 +7,7 @@ import { UPGRADES, upgradeCost, type UpgradeDef } from '../../../game/config/upg
 import { effectiveFixtures, needsBiggerSize, sizeForNextLevel, upgradeEffectText, upgradeLimit } from '../../../game/config/sites';
 import { SIZES, growBlocker, nextSize, sizeNames, siteSize, type SizedSite } from '../../../game/config/warehouse';
 import { cashBlocker, levelBlocker } from '../../../game/ui-model/blockers';
+import { upgradeImpact } from '../../../game/ui-model/upgradeImpact';
 import { fmtMoney } from '../../../utils/format';
 import { Button, IconTile, Section, cx } from '../../ui/primitives';
 import {
@@ -102,12 +103,17 @@ function UpgradeCard({ def, level, cash, netLevel, site }: { def: UpgradeDef; le
   const cost = upgradeCost(def, level);
   const affordable = cash >= cost;
   const Icon = ICONS[def.id];
+  // what it would change (the Contracts tab's workload estimate) and whether it goes at today's hold-ups
+  const impact = useSim((g) => (maxed || locked || needsSize || builtIn ? null : upgradeImpact(g, def.id)));
   const buy = (e: MouseEvent) => {
     // the second click of a double-click would buy the next level too
     if (e.detail > 1) return;
+    const before = impact?.load ?? '';
     const r = runCommand('purchaseUpgrade', def.id);
     const ui = useUiStore.getState();
-    ui.showPing(e.clientX, e.clientY, r.ok ? `${def.name} purchased` : r.message, r.ok);
+    // the confirmation says what changed, where the workload estimate covers it
+    const change = r.ok && before.includes('→') ? `: ${before.replace(/ at the busiest hour/, '').replace(' (estimate).', '')}` : '';
+    ui.showPing(e.clientX, e.clientY, r.ok ? `${def.name} purchased${change}` : r.message, r.ok);
     if (!r.ok) audio.play('warning');
   };
   return (
@@ -126,6 +132,12 @@ function UpgradeCard({ def, level, cash, netLevel, site }: { def: UpgradeDef; le
           </span>
         ) : null}
       </div>
+      {impact && (impact.load || impact.fit) ? (
+        <p className={s.upgradeImpact}>
+          {impact.load ? <span className={impact.loadTone === 'bad' ? s.badText : impact.loadTone === 'warn' ? s.warnText : undefined}>{impact.load}</span> : null}
+          {impact.fit ? <span className={impact.fitTone === 'warn' ? s.warnText : impact.fitTone === 'good' ? s.goodText : undefined}>{impact.fit}</span> : null}
+        </p>
+      ) : null}
       <div className={s.upgradeBottom}>
         {needsSize ? (
           <span className={s.lockNote}>

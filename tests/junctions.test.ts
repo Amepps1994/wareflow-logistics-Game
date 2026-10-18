@@ -5,7 +5,7 @@ import { footprintsOverlap } from './invariants';
 import { getLayout, INTERIOR } from '../src/game/layout/siteLayout';
 import { mouths } from '../src/game/pathfinding/navGraph';
 import { FORKLIFT } from '../src/game/config/balance';
-import { CELL_BOTH, CELL_NORTH, CELL_SOUTH, bodyInBox, boxBlocker, junctionBoxes, passages } from '../src/game/systems/junctions';
+import { CELL_BOTH, CELL_NORTH, CELL_SOUTH, bodyInBox, bodyReach, boxBlocker, junctionBoxes, passages } from '../src/game/systems/junctions';
 import type { Forklift } from '../src/types/game';
 
 const EAST_LANE = INTERIOR.crossZ + FORKLIFT.laneOffset;
@@ -99,7 +99,8 @@ test('a forklift stops short of a junction another holds, and goes once it is ha
   ]);
   h.run(6);
   assert.ok(f.speed < 0.05, 'it has stopped');
-  assert.ok(f.x + FORKLIFT.bodyFront < box.x0 + 0.05, `its forks stay out of the junction (x=${f.x.toFixed(2)})`);
+  // (by the reach of its body as the junctions model it: empty forks are shorter than a loaded pair)
+  assert.ok(f.x + bodyReach(f).front < box.x0 + 0.05, `its forks stay out of the junction (x=${f.x.toFixed(2)})`);
   assert.equal(f.blockedBy, holder.id);
   assert.ok(!bodyInBox(f, box));
   // the breakdown is repaired and the forklift drives off into the aisle: the junction is handed on

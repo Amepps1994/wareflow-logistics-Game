@@ -26,8 +26,9 @@ import { SOUNDSCAPE, panOf, type Voice, type VoiceKind } from './soundscape';
 
 type Synth = (ctx: AudioContext, out: AudioNode, t: number) => void;
 
-/** The made-here rain loop's key in the buffer map (no file of that name exists). */
+/** The made-here loops' keys in the buffer map (no files of those names exist). */
 const RAIN_SYNTH = 'rain (generated)';
+const MADE_HERE: Partial<Record<LoopChannel, string>> = { rain: RAIN_SYNTH, roof: 'roof rain (generated)', conveyor: 'conveyor rollers (generated)' };
 
 interface SoundDef {
   /** Fallback while the sample is missing. */
@@ -136,7 +137,92 @@ export const SOUND_REGISTRY: Record<SoundId, SoundDef> = {
 };
 
 /** Mix level of each loop at full strength (the samples are pre-levelled; loops sit under the one-shots). */
-const LOOP_MIX: Record<LoopChannel, number> = { engine: 0.85, forklift: 0.8, ambience: 0.55, rain: 0.5 };
+const LOOP_MIX: Record<LoopChannel, number> = { engine: 0.85, forklift: 0.8, ambience: 0.55, rain: 0.5, roof: 0.42, conveyor: 0.3 };
+
+/** A seeded random source, so the made-here loops sound the same every time the game starts. */
+function seeded(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/** Level a buffer to `peak` and cross-fade its last `fade` seconds into its first, so it loops without a click. */
+function levelAndJoin(buf: AudioBuffer, peak: number, fade: number): void {
+  const data = buf.getChannelData(0);
+  const len = data.length;
+  let top = 0;
+  for (let i = 0; i < len; i++) top = Math.max(top, Math.abs(data[i]!));
+  const gain = top > 0 ? peak / top : 1;
+  for (let i = 0; i < len; i++) data[i] = data[i]! * gain;
+  const n = Math.floor(buf.sampleRate * fade);
+  for (let i = 0; i < n; i++) {
+    const t = i / n;
+    data[i] = data[i]! * t + data[len - n + i]! * (1 - t);
+  }
+}
+
+/**
+ * Rain on the warehouse's steel roof, heard from inside: a deeper, denser wash than the rain on the yard, with the
+ * soft ring of drops on sheet metal (short sine bursts high in the sheet's range) and a low drum of the panels.
+ */
+function roofRainBuffer(ctx: AudioContext, seconds: number): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const len = Math.floor(rate * seconds);
+  const buf = ctx.createBuffer(1, len, rate);
+  const data = buf.getChannelData(0);
+  const r = seeded(4242);
+  let lp = 0;
+  let lp2 = 0;
+  for (let i = 0; i < len; i++) {
+    const w = r() * 2 - 1;
+    lp += (w - lp) * 0.09;
+    lp2 += (lp - lp2) * 0.02;
+    data[i] = lp * 0.5 + lp2 * 1.4;
+  }
+  // drops ringing on the sheet: a few hundred short, decaying sine bursts
+  const drops = Math.floor(seconds * 70);
+  for (let d = 0; d < drops; d++) {
+    const at = Math.floor(r() * (len - rate * 0.05));
+    const f = 900 + r() * 1700;
+    const amp = 0.05 + r() * 0.12;
+    const dur = Math.floor(rate * (0.012 + r() * 0.03));
+    for (let j = 0; j < dur; j++) data[at + j] = data[at + j]! + Math.sin((2 * Math.PI * f * j) / rate) * amp * Math.exp((-6 * j) / dur);
+  }
+  levelAndJoin(buf, 0.55, 0.06);
+  return buf;
+}
+
+/**
+ * Conveyor rollers running under loads: the drive's low hum (whole cycles in the loop), the steady clack of rollers
+ * passing under a load (16 to the loop), and a soft wash of belt noise. Made here, levelled to sit under the yard.
+ */
+function conveyorBuffer(ctx: AudioContext, seconds: number): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const len = Math.floor(rate * seconds);
+  const buf = ctx.createBuffer(1, len, rate);
+  const data = buf.getChannelData(0);
+  const r = seeded(777);
+  let lp = 0;
+  // whole cycles of the hum and its harmonics over the loop, so it joins without a step
+  const hum = Math.round(100 * seconds) / seconds;
+  for (let i = 0; i < len; i++) {
+    const t = i / rate;
+    lp += (r() * 2 - 1 - lp) * 0.06;
+    const wobble = 1 + 0.15 * Math.sin((2 * Math.PI * t) / seconds);
+    data[i] = (Math.sin(2 * Math.PI * hum * t) * 0.35 + Math.sin(2 * Math.PI * 2 * hum * t) * 0.12 + Math.sin(2 * Math.PI * 3 * hum * t) * 0.05) * wobble + lp * 0.5;
+  }
+  const clacks = 16;
+  for (let k = 0; k < clacks; k++) {
+    const at = Math.floor(((k + 0.15 * (r() - 0.5)) / clacks) * len);
+    const amp = 0.18 + r() * 0.08;
+    const dur = Math.floor(rate * 0.008);
+    for (let j = 0; j < dur && at + j < len; j++) data[at + j] = data[at + j]! + (r() * 2 - 1) * amp * (1 - j / dur);
+  }
+  levelAndJoin(buf, 0.5, 0.03);
+  return buf;
+}
 
 /**
  * Rain, made rather than recorded (so the game keeps its promise that every sound is free): a few seconds of noise
@@ -209,13 +295,13 @@ class AudioService {
   private failed = new Set<string>();
   private loops = new Map<LoopChannel, LoopVoice>();
   private slots: VoiceSlot[] = [];
-  private levels: LoopLevels = { engine: 0, forklift: 0, ambience: 0, rain: 0 };
+  private levels: LoopLevels = { engine: 0, forklift: 0, ambience: 0, rain: 0, roof: 0, conveyor: 0 };
   private last = new Map<SoundId, number>();
   enabled = true;
   volume = 0.5;
   ambience = true;
   /** Listener position (camera target) for distance attenuation, with the camera's yaw for panning. */
-  listener: { x: number; z: number; zoom: number; yaw?: number } = { x: 0, z: 0, zoom: 1 };
+  listener: { x: number; z: number; zoom: number; yaw?: number; indoor?: number } = { x: 0, z: 0, zoom: 1 };
 
   unlock(): void {
     if (this.ctx) {
@@ -258,9 +344,11 @@ class AudioService {
           else void this.ctx.resume();
         });
       }
-      // the rain needs no file: it is made here and starts at once (silent until it rains)
+      // the rain, the roof and the conveyor need no file: they are made here and start at once (silent until needed)
       this.buffers.set(RAIN_SYNTH, rainBuffer(ctx, LOOP_SECONDS.rain));
-      this.startLoop('rain');
+      this.buffers.set(MADE_HERE.roof!, roofRainBuffer(ctx, LOOP_SECONDS.roof));
+      this.buffers.set(MADE_HERE.conveyor!, conveyorBuffer(ctx, LOOP_SECONDS.conveyor));
+      for (const ch of ['rain', 'roof', 'conveyor'] as const) this.startLoop(ch);
       void this.loadAll();
     } catch {
       this.ctx = null;
@@ -299,7 +387,7 @@ class AudioService {
   private startLoop(ch: LoopChannel): void {
     const ctx = this.ctx;
     const voice = this.loops.get(ch);
-    const buf = this.buffers.get(LOOP_FILES[ch] ?? RAIN_SYNTH);
+    const buf = this.buffers.get(LOOP_FILES[ch] ?? MADE_HERE[ch] ?? '');
     if (!ctx || !voice || !buf || voice.source) return;
     const src = ctx.createBufferSource();
     src.buffer = buf;

@@ -110,6 +110,8 @@ export interface UiStore {
    */
   pageOpen: boolean;
   rightCollapsed: boolean;
+  /** Decision cards the player folded to their title and timer (still counting down; not saved). */
+  foldedEvents: string[];
   insets: HudInsets;
   /** Last command feedback shown near the cursor. */
   ping: { x: number; y: number; text: string; ok: boolean; seq: number } | null;
@@ -140,6 +142,8 @@ export interface UiStore {
   setOverlay: (o: Overlay) => void;
   toggleDebug: () => void;
   setRightCollapsed: (v: boolean) => void;
+  /** Fold a decision card to its title and timer, or open it again. */
+  setEventFolded: (id: string, folded: boolean) => void;
   setInsets: (i: HudInsets) => void;
   showPing: (x: number, y: number, text: string, ok: boolean) => void;
   setTitleHint: (hint: TitleHint | null) => void;
@@ -165,6 +169,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   debugOpen: false,
   pageOpen: false,
   rightCollapsed: false,
+  foldedEvents: [],
   insets: { left: 16, right: 380, top: 72, bottom: 0 },
   ping: null,
   titleHint: null,
@@ -203,6 +208,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   setOverlay: (overlay) => set({ overlay }),
   toggleDebug: () => set((s) => ({ debugOpen: !s.debugOpen })),
   setRightCollapsed: (rightCollapsed) => set({ rightCollapsed }),
+  setEventFolded: (id, folded) => set((u) => ({ foldedEvents: folded ? [...u.foldedEvents.filter((x) => x !== id), id].slice(-20) : u.foldedEvents.filter((x) => x !== id) })),
   setInsets: (insets) => {
     const cur = get().insets;
     if (cur.left === insets.left && cur.right === insets.right && cur.top === insets.top && cur.bottom === insets.bottom) return;

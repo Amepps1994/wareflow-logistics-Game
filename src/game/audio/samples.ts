@@ -8,10 +8,13 @@
  */
 import type { SoundId } from '../../types/game';
 
-/** The continuous sounds whose levels follow the view (and the weather: rain on the roof and the yard). */
-export type LoopChannel = 'engine' | 'forklift' | 'ambience' | 'rain';
+/**
+ * The continuous sounds whose levels follow the view (and the weather): engines, forklift motors, the yard, the rain
+ * on the yard, the rain drumming on the warehouse roof (heard from inside), and the conveyors' rollers running.
+ */
+export type LoopChannel = 'engine' | 'forklift' | 'ambience' | 'rain' | 'roof' | 'conveyor';
 
-export const LOOP_CHANNELS: readonly LoopChannel[] = ['engine', 'forklift', 'ambience', 'rain'];
+export const LOOP_CHANNELS: readonly LoopChannel[] = ['engine', 'forklift', 'ambience', 'rain', 'roof', 'conveyor'];
 
 /** Loop levels, 0 (silent) to 1 (full). */
 export type LoopLevels = Record<LoopChannel, number>;
@@ -35,12 +38,14 @@ export const SOUND_FILES: Record<SoundId, string> = {
   forklift: 'forklift-motor',
 };
 
-/** Sample file for each loop channel; the rain is made by the game itself (audioService.ts rainBuffer), so it has none. */
+/** Sample file for each loop channel; the rain, the roof and the conveyor are made by the game itself (audioService.ts), so they have none. */
 export const LOOP_FILES: Record<LoopChannel, string | null> = {
   engine: 'engine-idle',
   forklift: 'forklift-motor',
   ambience: 'yard-ambience',
   rain: null,
+  roof: null,
+  conveyor: null,
 };
 
 /** Length of each loop in seconds (LOOP in scripts/build-audio.py cuts them to exactly this; the rain's is its generated buffer). */
@@ -49,6 +54,9 @@ export const LOOP_SECONDS: Record<LoopChannel, number> = {
   forklift: 1.6,
   ambience: 12,
   rain: 4,
+  // (not a multiple of the rain's, so the two never line up)
+  roof: 3.7,
+  conveyor: 2.4,
 };
 
 /** Every distinct file the game loads. */

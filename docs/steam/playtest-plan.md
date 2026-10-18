@@ -15,15 +15,19 @@ is 6 real minutes at 1×, 45 s at 8×.
 | Career, simple player accepting offers up to 85 % rush-hour load | `npm.cmd run sim:career -- 72 20481 0.85 8` | level 2 at 7.9 game h (≈ 47 min at 1×), level 3 at 21.4 h (≈ 2 h 8 min), level 4 at 51.2 h (≈ 5 h 7 min); 6 clients, on-time 94.6 %, reputation 98.5; cash $8,294 at the end because it kept buying forklifts and docks |
 | Long autopilot run with two upgrades | `npm.cmd run sim:soak -- 240 buyForklift,extraDock` | 40 game hours, nothing stuck, on-time 98.2 %, cash $136,310 |
 | Forklift traffic, 7 scenarios (4 sites, fleets of 2 to 10) × 6 seeds × 10 game h | `npm.cmd run sim:traffic -- all 6 60` | invariants 0 everywhere; worst stall 68–104 s; "ghosting" (a forklift passing through another to break a jam) 4 to 3,486 times depending on fleet size (southfield 4; regional with 10 forklifts 3,486) |
+| Career pacing on the next-phase branch, 3 seeds × 120 game h, small van unit (2026-10-18) | `npm.cmd run sim:career -- 120 <seed> 0.85 24 unit defaults` | level 2 at 30.0–31.1 game h (≈ 3 h at 1×), level 3 at 85.8–94.4 h; the first profitable day is day 1 in all three; the $30,000 for Riverside is in hand at 31, 35 and 53 game hours (on 1.8.0: the same), and the simple player then spends it on growing the warehouse and forklifts; one that pays for every decision's first option (`decide`) has it in 1 of 3 runs |
+| Forklift traffic after the 2026-10-18 fixes, 18 seeds × 10 game h, 4 forklifts | `npm.cmd run sim:traffic -- southfield-4fl 18 60` | drive-throughs 205 → 167, seconds with one forklift inside another 1,271 → 1,002 (deeper than 0.3 m: 584 → 383), pallet moves an hour 21.3 → 21.0; see docs/next-phase-2026-10.md |
 
 Readings for the playtest (to confirm or refute with people, not conclusions):
 
 - The first new client is offered within the first in-game hours and the first goal asks for it, with the
   workload bar explained in context (Contracts tab). Level 2 (which unlocks Riverside) arrives in under an
   hour at 1×.
-- A second site costs $30,000 at level 2. The simple career player never saved that much in 72 game hours
-  because it spent on forklifts; real players may save first. Whether players find the route to a second
-  site is a key question.
+- A second site costs $30,000 at level 2. The simple career player reaches level 2 at about 30 game hours
+  (three hours at 1×) and has the $30,000 within a day of that (31–53 game hours), then spends it on growing
+  the warehouse ($24,000) and forklifts; so the choice between growing and a second site is real then. Whether players see
+  the choice, and find the route to a second site (the Goals card names its cost and what is missing), is a
+  key question.
 - Large fleets jam and resolve by ghosting: visible but not progression-blocking (no stalls over two
   minutes, no broken invariants). Players with 8+ forklifts on one site are the ones to watch.
 - After level 4 and all sites, the open-ended loop is optimising throughput, on-time share and profit; the
@@ -41,16 +45,27 @@ Readings for the playtest (to confirm or refute with people, not conclusions):
 
 ## Tasks to observe (don't hint)
 
-1. Install from Steam, start the game, make or skip a profile, start a new game.
-2. Finish the guided first shift without help.
-3. Sign a contract and explain, in their own words, what the workload bar means.
-4. Buy an upgrade and say what changed.
-5. Find out why a shipment is late and do something about it.
-6. Save, quit, start again, continue.
-7. Say how they'd get to a second site (or do it).
-8. Leave impressions at about 30, 90 and 180 minutes (survey checkpoints).
+1. Install from Steam, start the game, make or skip a profile, start a new game; finish the guided first
+   shift or knowingly skip it.
+2. Dock, unload and store one delivery (say which forklift did what).
+3. Before signing a new contract, explain in their own words what the workload bar means.
+4. Buy an upgrade and point at its effect in the world or the UI (the card's workload line, the ping).
+5. Resolve or explain a late shipment, and a forklift held up in traffic (its panel now says why).
+6. Switch between day and night, turn and zoom the camera, fold a decision card, hide the HUD (V).
+7. Save, quit, continue, and say what the next business goal is.
+8. Explain how to unlock and afford a second site (or do it).
+9. At about 30, 90 and 180 minutes, say whether it felt active, repetitive, confusing or rewarding.
 
-For each task note: done / done with help / gave up, time taken, where they hesitated, what they said.
+For each task note: done / done with help / gave up, time taken, where they hesitated, what they said (a
+short quotation where they allow it), and any save they choose to share. No satisfaction score is invented,
+nothing is recorded without consent, and the game adds no telemetry for the test.
+
+Testers to include: management-game newcomers, experienced tycoon players, and two or more on older
+integrated-GPU laptops (8 GB shared memory if possible: run the memory check in performance-matrix.md
+alongside).
+
+After the test, the top three fixes are chosen from what testers actually did and said (most shared
+confusion first), not from this plan's readings.
 
 ## Steam Playtest setup
 

@@ -14,7 +14,7 @@
  *   SHOTS_HUD      non-empty keeps the HUD
  *   SHOTS_PROFILE  the profile folder
  */
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, nativeImage } from 'electron';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -104,6 +104,30 @@ app.whenReady().then(async () => {
       const img = await win.webContents.capturePage();
       writeFileSync(path.join(OUT, `${s.name}.png`), img.toPNG());
       console.log(`${s.name}.png`);
+      if (s.motion) {
+        // what moves: two frames a moment apart with the game running at 1x, and the pixels that changed between them
+        // in white (the moving loads, and the rollers turning under them where they turn)
+        await win.webContents.executeJavaScript(`window.__wf.game.getState().setSpeed(1)`, true);
+        await sleep(400);
+        const a = await win.webContents.capturePage();
+        await sleep(s.motion * 1000);
+        const b = await win.webContents.capturePage();
+        await win.webContents.executeJavaScript(`window.__wf.game.getState().setSpeed(0)`, true);
+        const pa = a.toBitmap();
+        const pb = b.toBitmap();
+        const { width, height } = a.getSize();
+        const diff = Buffer.alloc(pa.length);
+        let changed = 0;
+        for (let i = 0; i < pa.length; i += 4) {
+          const d = Math.abs(pa[i] - pb[i]) + Math.abs(pa[i + 1] - pb[i + 1]) + Math.abs(pa[i + 2] - pb[i + 2]);
+          const on = d > 24 ? 255 : 0;
+          if (on) changed++;
+          diff[i] = diff[i + 1] = diff[i + 2] = on;
+          diff[i + 3] = 255;
+        }
+        writeFileSync(path.join(OUT, `${s.name}-motion.png`), nativeImage.createFromBitmap(diff, { width, height }).toPNG());
+        console.log(`${s.name}-motion.png: ${changed} pixels changed in ${s.motion}s`);
+      }
     }
   } catch (err) {
     console.log(`failed: ${err}`);

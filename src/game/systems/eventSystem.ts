@@ -3,8 +3,8 @@
  * decision. Only one decision is open at a time; each has a default that is
  * applied if the player lets the timer run out.
  */
-import type { EventKind, EventOption, GameEvent, GameState, Pallet, Truck } from '../../types/game';
-import { DOCK_REPAIR, EVENTS, ECONOMY, EXIT_ALLOWANCE, FORKLIFT_REPAIR, REPUTATION } from '../config/balance';
+import type { EventKind, EventOption, Forklift, GameEvent, GameState, Pallet, Truck } from '../../types/game';
+import { DOCK_REPAIR, EVENTS, ECONOMY, EXIT_ALLOWANCE, FORKLIFT, FORKLIFT_REPAIR, REPUTATION } from '../config/balance';
 import { STANDARD } from '../config/contracts';
 import { createTask, nextEventId } from '../entities/factories';
 import { product } from '../../data/products';
@@ -13,7 +13,9 @@ import { adjustReputation, computeInventory, dockRepairing, notify, spend } from
 import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
 import { fmtDuration, gameMinutes, simSecondsFromGameMinutes, clockString } from '../../utils/format';
 import { bookingForSku, scheduleOutbound } from './scheduleSystem';
-import { dropLocks, holdingPosition, leaveCharger } from './taskSystem';
+import { clearSpot, dropLocks, holdingPosition, leaveCharger } from './taskSystem';
+import { INTERIOR, type SiteLayout } from '../layout/siteLayout';
+import { mouths } from '../pathfinding/navGraph';
 import { officeEffects } from './officeEffects';
 
 const opt = (id: string, label: string, tone: EventOption['tone'], hint: string, cost?: number): EventOption => ({ id, label, tone, hint, ...(cost ? { cost } : {}) });
@@ -159,40 +161,7 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
       if (fl.length < 2) return null;
       const f = pick(s, fl);
       const seconds = 90;
-      f.brokenUntil = s.time + seconds;
-      // its motor is heard failing where it stands
-      ctx.fx.push({ type: 'sound', id: 'breakdown', x: f.x, z: f.z });
-      // a charger it was heading for is free again (it is sent back once repaired)
-      if (f.chargerId) leaveCharger(s, f);
-      f.chargeAfterJob = false;
-      // a parking trip cut short: it parks again once repaired (one already standing in its bay keeps it)
-      if (f.steps.length) f.parkedAt = null;
-      // a "drive here" order cut short on the way: it is back on automatic work once repaired, and the card says so
-      // (one already holding position for the player holds on there, pulling forward out of someone's way included)
-      const step = f.steps[f.stepIndex];
-      const orderOver = holdingPosition(f) && f.steps.length > 0 && !(step?.op === 'drive' && step.makeWay);
-      if (orderOver) {
-        f.manual = false;
-        f.holdX = null;
-      }
-      // put its current job back in the queue
-      if (f.taskId) {
-        const task = s.tasks[f.taskId];
-        if (task) {
-          task.status = 'pending';
-          task.forkliftId = null;
-          if (task.destSlot && s.slots[task.destSlot]?.reservedBy === task.id) s.slots[task.destSlot]!.reservedBy = null;
-          task.destSlot = null;
-          if (task.type === 'pick' && task.shipmentId) task.to = { kind: 'outbound', shipmentId: task.shipmentId };
-        }
-        f.taskId = null;
-      }
-      // a breakdown inside a lane keeps that lane shut until it is repaired and drives out
-      dropLocks(ctx, f);
-      f.steps = [];
-      f.stepIndex = 0;
-      f.stepProgress = 0;
-      f.speed = 0;
+      const { orderOver } = breakDown(ctx, f, seconds);
       const ev = base(
         s,
         kind,
@@ -448,4 +417,80 @@ export function recountPallet(ctx: SimContext, p: Pallet): void {
   if (p.loc.kind === 'slot' && ctx.L.slots[p.loc.slotId]?.kind === 'rack' && !p.taskId) {
     createTask(s, 'recount', { kind: 'slot', slotId: p.loc.slotId }, { kind: 'slot', slotId: p.loc.slotId }, { palletId: p.id, priority: 66 });
   } else p.recordedUnits = p.units;
+}
+
+/**
+ * A forklift's motor fails where it stands (the breakdown event, and the traffic check's staged breakdowns):
+ * out of service for `seconds`, its job back in the queue, its lane and any charger let go. Says whether a
+ * drive order of the player's was cut short by it.
+ */
+export function breakDown(ctx: SimContext, f: Forklift, seconds: number): { orderOver: boolean } {
+  const { s } = ctx;
+  f.brokenUntil = s.time + seconds;
+  // its motor is heard failing where it stands
+  ctx.fx.push({ type: 'sound', id: 'breakdown', x: f.x, z: f.z });
+  // a charger it was heading for is free again (it is sent back once repaired)
+  if (f.chargerId) leaveCharger(s, f);
+  f.chargeAfterJob = false;
+  // a parking trip cut short: it parks again once repaired (one already standing in its bay keeps it)
+  if (f.steps.length) f.parkedAt = null;
+  // a "drive here" order cut short on the way: it is back on automatic work once repaired, and the card says so
+  // (one already holding position for the player holds on there, pulling forward out of someone's way included)
+  const step = f.steps[f.stepIndex];
+  const orderOver = holdingPosition(f) && f.steps.length > 0 && !(step?.op === 'drive' && step.makeWay);
+  if (orderOver) {
+    f.manual = false;
+    f.holdX = null;
+  }
+  // put its current job back in the queue
+  if (f.taskId) {
+    const task = s.tasks[f.taskId];
+    if (task) {
+      task.status = 'pending';
+      task.forkliftId = null;
+      if (task.destSlot && s.slots[task.destSlot]?.reservedBy === task.id) s.slots[task.destSlot]!.reservedBy = null;
+      task.destSlot = null;
+      if (task.type === 'pick' && task.shipmentId) task.to = { kind: 'outbound', shipmentId: task.shipmentId };
+    }
+    f.taskId = null;
+  }
+  // a breakdown inside a lane keeps that lane shut until it is repaired and drives out
+  dropLocks(ctx, f);
+  f.steps = [];
+  f.stepIndex = 0;
+  f.stepProgress = 0;
+  f.speed = 0;
+  // A fault in a lane mouth on the cross aisle: the operator limps it forward to the next spot clear of the mouths
+  // and stops there, out of the way of the lane (one stopped in the mouth used to shut it, and those coming out of
+  // the lane drove through it after a while). Elsewhere it stops where it is, and so does one holding position for
+  // the player (it holds on near where it was sent once repaired; limping on could take it further off).
+  const spot = holdingPosition(f) ? null : pullOverSpot(ctx.L, f);
+  if (spot) {
+    f.steps = [{ op: 'drive', path: [{ x: f.x, z: f.z }, spot] }];
+    f.pullOver = true;
+  }
+  return { orderOver };
+}
+
+/** Furthest a broken-down forklift limps to get out of a lane mouth (m). */
+const PULL_OVER_REACH = 7;
+
+/**
+ * Where a forklift that breaks down on the cross aisle with its body in a lane mouth pulls over to: the next spot
+ * clear of every mouth ahead of it, in its own lane, within reach. Null when it is not in a mouth, not lined up
+ * with the aisle (turning in or out of a lane), or there is no such spot near enough.
+ */
+export function pullOverSpot(L: SiteLayout, f: { x: number; z: number; heading: number }): { x: number; z: number } | null {
+  const dz = f.z - INTERIOR.crossZ;
+  if (Math.abs(Math.abs(dz) - FORKLIFT.laneOffset) > 0.35) return null;
+  const c = Math.cos(f.heading);
+  if (Math.abs(c) < 0.9) return null;
+  const dir = Math.sign(c);
+  const lo = Math.min(f.x - dir * FORKLIFT.bodyRear, f.x + dir * FORKLIFT.bodyFront);
+  const hi = Math.max(f.x - dir * FORKLIFT.bodyRear, f.x + dir * FORKLIFT.bodyFront);
+  if (mouths(L).every((m) => hi <= m.x - FORKLIFT.mouthHalf || lo >= m.x + FORKLIFT.mouthHalf)) return null;
+  // (a margin, since a drive ends within a few centimetres of its last point)
+  const spot = clearSpot(L, f.x - dir * (FORKLIFT.releaseClear - 0.3), dir, 0.1);
+  if (!spot || (spot.x - f.x) * dir < 0.3 || (spot.x - f.x) * dir > PULL_OVER_REACH) return null;
+  return { x: spot.x, z: INTERIOR.crossZ + Math.sign(dz) * FORKLIFT.laneOffset };
 }

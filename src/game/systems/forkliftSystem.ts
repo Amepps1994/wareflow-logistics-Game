@@ -12,10 +12,10 @@ import { findStageSlot, isDockedStatus, notify, palletWorldPos, record } from '.
 import { chooseStorageSlot, recordDemand } from './slottingSystem';
 import { angleDiff, approachAngle, clamp } from '../../utils/math';
 import { fmtDuration, gameMinutes } from '../../utils/format';
-import { HOLD_NEAR, LOOK_AHEAD, canHoldHere, canWaitHere, cancelTask, chargeSteps, clearSpot, compileDropSteps, compileHoldSteps, compileTaskSteps, dropLocks, forkliftAvailable, giveWaySteps, heldSpots, holdSpot, holdingPosition, leaveCharger, leaveQueue, moveOnSpot, moveSteps, parkSteps, queueSpotSteps } from './taskSystem';
+import { HOLD_NEAR, canHoldHere, canWaitHere, cancelTask, chargeSteps, clearSpot, compileDropSteps, compileHoldSteps, compileTaskSteps, dropLocks, forkliftAvailable, giveWaySteps, heldSpots, holdSpot, holdingPosition, leaveCharger, leaveQueue, moveOnSpot, moveSteps, parkSteps, queueSpotSteps } from './taskSystem';
 import { canWork, checkerAt, crewed, doorPace, operatorPace } from './staffSystem';
 import { STAFF } from '../config/staff';
-import { GATE_SIGHT, bayExitBlocked, bodiesOverlap, junctionGate, manoeuvreBlocker, pivotBlocker, settleJunctions, stretchAround } from './junctions';
+import { GATE_SIGHT, bayExitBlocked, bodiesOverlap, bodyBack, bodyReach, junctionGate, manoeuvreBlocker, pivotBlocker, settleJunctions, stretchAround } from './junctions';
 import { tryOvertake } from './overtaking';
 
 /**
@@ -32,10 +32,15 @@ export function forkliftSystem(ctx: SimContext): void {
     f.totalTime += dt;
     if (f.brokenUntil > s.time) {
       f.status = 'broken';
-      f.speed = 0;
+      // limping out of a lane mouth to stop clear of it (breakDown); held up on the way, it stops where it is
+      if (f.pullOver && f.steps.length) {
+        execute(ctx, f, all);
+        if (!f.steps.length || f.blockedFor > 4) endPullOver(f);
+      } else f.speed = 0;
       settleJunctions(s, ctx.L, f);
       continue;
     }
+    if (f.pullOver) endPullOver(f);
     if (f.status === 'broken') {
       f.status = 'idle';
       record(ctx, 'success', `${f.id} repaired`, 'Back in service.', { kind: 'forklift', id: f.id });
@@ -57,11 +62,27 @@ export function forkliftSystem(ctx: SimContext): void {
     f.status = deriveStatus(ctx, f);
     const busy = f.status !== 'idle' && f.status !== 'charging' && f.status !== 'broken';
     if (busy) f.busyTime += dt;
+    // congestion: of the time with work in hand, how much went on waiting for lanes and each other
+    if (busy) {
+      s.metrics.forkliftWorkToday = (s.metrics.forkliftWorkToday ?? 0) + dt;
+      if (f.status === 'queued' || f.status === 'blocked') s.metrics.forkliftWaitToday = (s.metrics.forkliftWaitToday ?? 0) + dt;
+    }
     // efficiency: busy share with a ~5 game-minute memory, scaled by battery health
     const k = 1 - Math.exp(-dt / (SIM_SECONDS_PER_GAME_MINUTE * 5));
     f.efficiency += ((busy ? 1 : 0) * (0.75 + 0.25 * (f.battery / 100)) - f.efficiency) * k;
   }
   if (s.tick % 10 === 0) idleBehaviour(ctx, all);
+}
+
+/** A broken-down forklift's limp out of a lane mouth is over: it stands still where it got to. */
+function endPullOver(f: Forklift): void {
+  f.pullOver = false;
+  f.steps = [];
+  f.stepIndex = 0;
+  f.stepProgress = 0;
+  f.speed = 0;
+  f.blockedFor = 0;
+  f.blockedBy = null;
 }
 
 function execute(ctx: SimContext, f: Forklift, all: Forklift[]): void {
@@ -379,7 +400,7 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
     return 'wait';
   }
   f.heading = approachAngle(f.heading, desired, turnStep);
-  let vmax = forkliftBaseSpeed(!!f.carried) * mods.forkliftSpeed * pace * (f.battery < FORKLIFT.criticalBattery ? FORKLIFT.limpFactor : 1);
+  let vmax = forkliftBaseSpeed(!!f.carried) * mods.forkliftSpeed * pace * (f.battery < FORKLIFT.criticalBattery || f.pullOver ? FORKLIFT.limpFactor : 1);
   vmax *= 1 - Math.min(0.6, Math.abs(diff) * 0.7);
   // slow before a sharp corner at the next waypoint, and at the end of the path
   // (unless the route carries straight on: past a lane it hands on, or into one that is free)
@@ -393,7 +414,7 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
   const gate = junctionGate(s, ctx.L, f, lookAhead(s, f, path, i, GATE_SIGHT), ghosting);
   if (gate) vmax = Math.min(vmax, Math.sqrt(2 * 2.4 * gate.stop));
   // (breaking a jam, it drives through the traffic in front of it)
-  const ahead = trafficAhead(f, lookAhead(s, f, path, i, LOOK_AHEAD), all);
+  const ahead = trafficAhead(f, lookAhead(s, f, path, i, FOLLOW_SIGHT), all);
   let o = ahead?.o ?? null;
   const last = path[path.length - 1]!;
   if (o && ghosting) o = null;
@@ -403,13 +424,19 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
   if (o && !ghosting && s.time < f.ghostUntil + 2 && bodiesOverlap(f, o)) o = null;
   let blocker: Forklift | null = null;
   if (o && ahead) {
+    // the room between its forks (or load) and the other's body: centre to centre less both bodies' reach (the
+    // follow gap used to be measured centre to centre, shorter than two bodies, so followers ran inside leaders)
+    const gap = ahead.along - bodyReach(f).front - bodyBack(o, ahead.ux, ahead.uz);
     // following a forklift that is driving on along the route: keep its pace instead of stopping
     const driving = o.steps[o.stepIndex]?.op === 'drive' && o.speed > 0.05;
     const away = driving ? o.speed * (Math.cos(o.heading) * ahead.ux + Math.sin(o.heading) * ahead.uz) : 0;
     if (away > 0.3) {
-      // closer than the follow gap behind it (it cut in right behind, or the leader turned round in front of it): run
-      // slower than the leader until the gap is back, so the two never come to rest inside one another
-      vmax = Math.min(vmax, ahead.along < FORKLIFT.followGap ? away * Math.max(0.5, ahead.along / FORKLIFT.followGap) : away);
+      // closer than it should be (it cut in right behind, or the leader turned in front of it): slower than the
+      // leader until the room is back; further back, it may close up, braking in time to match its pace
+      vmax = Math.min(vmax, followSpeed(gap, away));
+    } else if (gap > STOP_GAP + 0.05) {
+      // one standing ahead, not yet close: it brakes to stop with room to spare
+      vmax = Math.min(vmax, Math.sqrt(2 * 2.4 * (gap - STOP_GAP)));
     } else {
       blocker = o;
       // held up short of the box by traffic: it is not waiting at the box, so it keeps no place in line for it
@@ -479,18 +506,7 @@ function runDrive(ctx: SimContext, f: Forklift, path: { x: number; z: number }[]
     // or a line behind someone still at work, clears by itself; a very long one is timed out.
     // The watchdog: however the rules above come out, a forklift that has not moved for a long while
     // drives on, so that no knot of forklifts can hold the warehouse up for good.
-    const limit = why === 'deadlock' ? FORKLIFT.ghostAfter : why === 'stuck' ? FORKLIFT.ghostAfter * 4 : FORKLIFT.ghostAfter * 25;
-    if (f.blockedFor > limit || (f.stalledFor ?? 0) > FORKLIFT.watchdog) {
-      if (trafficTrace.ghost) {
-        const chain: string[] = [];
-        holdUp(s, f, blocker, chain);
-        const label = (f.stalledFor ?? 0) > FORKLIFT.watchdog && f.blockedFor <= limit ? 'watchdog' : why === 'deadlock' || why === 'stuck' ? why : `${why} (timed out)`;
-        trafficTrace.ghost(f, blocker, `${label} [${f.id}→${chain.join('→')}]`);
-      }
-      f.stalledFor = 0;
-      f.ghostUntil = s.time + 2.2;
-      f.blockedFor = 0;
-    }
+    if (f.blockedFor > jamLimit(s, f, blocker) || (f.stalledFor ?? 0) > FORKLIFT.watchdog) breakJam(s, f, blocker);
     return 'wait';
   }
   f.blockedFor = 0;
@@ -540,9 +556,9 @@ function trafficAhead(f: Forklift, ahead: Vec2[], all: Forklift[]): { o: Forklif
   let bestAlong = Infinity;
   for (const o of all) {
     if (o === f) continue;
-    if (Math.abs(o.x - f.x) > LOOK_AHEAD + 2 || Math.abs(o.z - f.z) > LOOK_AHEAD + 2) continue;
+    if (Math.abs(o.x - f.x) > FOLLOW_SIGHT + 2 || Math.abs(o.z - f.z) > FOLLOW_SIGHT + 2) continue;
     let s0 = 0;
-    for (let k = 1; k < ahead.length && s0 < LOOK_AHEAD; k++) {
+    for (let k = 1; k < ahead.length && s0 < FOLLOW_SIGHT; k++) {
       const a = ahead[k - 1]!;
       const b = ahead[k]!;
       const len = Math.hypot(b.x - a.x, b.z - a.z);
@@ -551,7 +567,7 @@ function trafficAhead(f: Forklift, ahead: Vec2[], all: Forklift[]): { o: Forklif
       const uz = (b.z - a.z) / len;
       const t = clamp((o.x - a.x) * ux + (o.z - a.z) * uz, 0, len);
       const along = s0 + t;
-      if (along > 0.3 && along <= LOOK_AHEAD && along < bestAlong && Math.hypot(o.x - a.x - ux * t, o.z - a.z - uz * t) < 1.2) {
+      if (along > 0.3 && along <= FOLLOW_SIGHT && along < bestAlong && Math.hypot(o.x - a.x - ux * t, o.z - a.z - uz * t) < 1.2) {
         bestAlong = along;
         best = { o, ux, uz, along };
       }
@@ -603,6 +619,48 @@ function moveOnSteps(ctx: SimContext, f: Forklift): ForkliftStep[] | null {
 function spotTaken(s: GameState, f: Forklift, x: number, z: number): boolean {
   const reach = FORKLIFT.bodyFront + FORKLIFT.bodyRear + 0.3;
   return Object.values(s.forklifts).some((o) => o !== f && o.speed < 0.05 && Math.abs(o.z - z) < 1.0 && Math.abs(o.x - x) < reach);
+}
+
+/**
+ * How far ahead a driving forklift looks for traffic on its route: room for both bodies (2.0 m of forks and load,
+ * 1.3 m of counterweight), braking from full speed and a margin. It used to look 3.3 m ahead, centre to centre, so a
+ * loaded follower came up inside the one in front before it saw it.
+ */
+const FOLLOW_SIGHT = 6.5;
+/** Room a forklift leaves between its front and the body of one standing ahead when it stops behind it (m). */
+const STOP_GAP = 0.3;
+
+/** The pace to follow a leader moving away at `away` with `gap` metres between the bodies. */
+function followSpeed(gap: number, away: number): number {
+  if (gap <= 0.15) return 0;
+  if (gap < 0.8) return (away * (gap - 0.15)) / 0.65;
+  return away + Math.sqrt(2 * 2.4 * (gap - 0.8));
+}
+
+/** Seconds held up by `o` before the jam is broken: soon in a ring of forklifts, later behind one that will not move off. */
+function jamLimit(s: GameState, f: Forklift, o: Forklift): number {
+  const why = holdUp(s, f, o);
+  return why === 'deadlock' ? FORKLIFT.ghostAfter : why === 'stuck' ? FORKLIFT.ghostAfter * 4 : FORKLIFT.ghostAfter * 25;
+}
+
+/**
+ * Deadlock breaker of last resort: drive through `o` when the way will not clear by itself (a ring of forklifts
+ * each waiting for the next), or after a long wait behind one that will not move off (broken down, nobody aboard)
+ * and cannot be passed. The watchdog: however the rules come out, one that has not moved for a long while drives
+ * on, so that no knot of forklifts can hold the warehouse up for good.
+ */
+function breakJam(s: GameState, f: Forklift, o: Forklift): void {
+  if (trafficTrace.ghost) {
+    const why = holdUp(s, f, o);
+    const limit = jamLimit(s, f, o);
+    const chain: string[] = [];
+    holdUp(s, f, o, chain);
+    const label = (f.stalledFor ?? 0) > FORKLIFT.watchdog && f.blockedFor <= limit ? 'watchdog' : why === 'deadlock' || why === 'stuck' ? why : `${why} (timed out)`;
+    trafficTrace.ghost(f, o, `${label} [${f.id}→${chain.join('→')}]`);
+  }
+  f.stalledFor = 0;
+  f.ghostUntil = s.time + 2.2;
+  f.blockedFor = 0;
 }
 
 /** Seconds a forklift holds off turning round beside a stopped forklift before it turns anyway. */

@@ -4,6 +4,9 @@
 //
 //   node scripts/world-shots.mjs <out folder> [--save=<file>] [--quality=high] [--only=<name,...>] [--hud]
 //
+// The conveyor views need a save with conveyors (scripts/bench-save.ts <file> 150 20481 conveyor); a view with
+// `motion` also writes <name>-motion.png, the pixels that changed between two frames a moment apart.
+//
 // --save reuses a saved game (scripts/bench-save.ts writes one there first if the file does not exist yet),
 // so a later run photographs the very same moment. --hud keeps the HUD on. Each shot is <out>/<name>.png.
 import { execFileSync, spawn } from 'node:child_process';
@@ -53,6 +56,13 @@ const SHOTS = [
   },
   // `run`: seconds the game plays (at 2x) before the shot, so moving vehicles are caught mid-move
   { name: 'l-forklifts-live', x: -26, z: -25, zoom: 2.6, yaw: Q, hour: 11, weather: 'clear', cutaway: 'on', run: 6 },
+  // the conveyors (a save with them: scripts/bench-save.ts <file> 150 20481 conveyor): the climb from the doors and the
+  // run over the cross aisle; `motion` also records what changes between two frames that far apart at 1x
+  { name: 'm-conveyor-doors', x: -10, z: -18, zoom: 3.0, yaw: Q, hour: 11, weather: 'clear', cutaway: 'on', run: 2, motion: 0.2 },
+  { name: 'n-conveyor-run', x: -12, z: -25, zoom: 2.2, yaw: Q, hour: 11, weather: 'clear', cutaway: 'on' },
+  // the warehouse floor up close at a lane mouth and the doors, by day and at night
+  { name: 'o-floor-mouths', x: -30, z: -22, zoom: 3.4, yaw: Q, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'p-floor-night', x: -30, z: -22, zoom: 3.4, yaw: Q, hour: 22.5, weather: 'clear', cutaway: 'on' },
 ].filter((s) => !only || only.includes(s.name));
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-shots-'));

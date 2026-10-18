@@ -5,6 +5,7 @@
 import type { EntityRef, GameState, ReputationCause, Shipment, Truck, UpgradeId, StaffMember } from '../../types/game';
 import { PRODUCTS, product } from '../../data/products';
 import { carrier } from '../../data/carriers';
+import { forkliftWait } from './waiting';
 import { getLayout } from '../layout/siteLayout';
 import { computeInventory, dockRepairing, inboundFor, inventoryAccuracy, isOnSite, leaveBy, sortLaneCounts, stockOnHand, storageCounts } from '../simulation/helpers';
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
@@ -18,7 +19,7 @@ import { SAFETY } from '../config/safety';
 import { siteSafety } from '../systems/safetySystem';
 import { SLA } from '../config/contracts';
 import { collecting, inStarterTerm, onTimeShare } from '../systems/contractSystem';
-import { shipmentDelayText, shipmentLostText } from './delays';
+import { fleetCongestion, shipmentDelayText, shipmentLostText } from './delays';
 import {
   FORKLIFT_STATUS_LABEL,
   FORKLIFT_STATUS_TONE,
@@ -873,14 +874,31 @@ export function bottlenecks(s: GameState): Bottleneck[] {
     if (broken) out.push({ id: `broken:${f.id}`, tone: 'bad', title: `${f.id} broken down`, detail: `Back in service ${clockString(f.brokenUntil)}.`, entity: { kind: 'forklift', id: f.id } });
     else if (f.battery < 20 && !f.chargerId) out.push({ id: `bat:${f.id}`, tone: 'warn', title: `${f.id} battery ${Math.round(f.battery)}%`, detail: 'Send it to a charger before it runs flat.', entity: { kind: 'forklift', id: f.id }, upgrade: buyable('fastCharger') });
     if (!broken && f.status !== 'charging' && f.blockedFor > 20) {
+      // why, in the same words as its panel: the lane it queues for, the junction, a breakdown or a held forklift ahead
+      const w = forkliftWait(s, f);
       out.push({
         id: `blocked:${f.id}`,
         tone: 'warn',
-        title: `${f.id} is blocked`,
-        detail: `Stuck behind traffic for ${Math.round(f.blockedFor)} s. Move the vehicle in its way or let it reroute.`,
+        title: w ? `${f.id}: ${w.title.charAt(0).toLowerCase()}${w.title.slice(1)}` : `${f.id} is blocked`,
+        detail: w ? [w.detail, w.action].filter(Boolean).join(' ') : `Held up for ${Math.round(f.blockedFor)} s; it drives on once the way ahead clears.`,
         entity: { kind: 'forklift', id: f.id },
       });
     }
+  }
+  // the fleet waiting on itself: lanes and junctions are the limit, not the number of forklifts
+  const jam = fleetCongestion(s);
+  if (jam.congested) {
+    out.push({
+      id: 'traffic',
+      tone: jam.share >= 0.4 ? 'warn' : 'info',
+      title: `Forklift traffic: ${Math.round(jam.share * 100)}% of working time spent waiting`,
+      detail:
+        s.settings.forkliftsPerDoor !== 1
+          ? 'Forklifts are queueing for lanes and each other. Another forklift would add to it; One forklift per door (Settings, Operations) or another dock spreads them out.'
+          : 'Forklifts are queueing for lanes and each other. Another forklift would add to it; another dock gives them more lanes.',
+      entity: null,
+      upgrade: buyable('extraDock'),
+    });
   }
   // crew: forklifts nobody drives, docks without a checker, the gate on self-service
   const coming = (p: (m: StaffMember) => boolean) => Object.values(s.staff ?? {}).some((m) => m.status !== 'offsite' && m.status !== 'leaving' && p(m));

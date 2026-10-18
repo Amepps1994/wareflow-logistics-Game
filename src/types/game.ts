@@ -358,6 +358,8 @@ export interface Forklift {
   junctionWait?: JunctionWait | null;
   /** Seconds it has stood still mid-drive (whatever it was waiting for); only moving resets it. */
   stalledFor?: number;
+  /** Broken down in a lane mouth on the cross aisle: it limps forward to the next clear spot before it stops (see breakDown). */
+  pullOver?: boolean;
   speed: number;
   brokenUntil: number;
   chargerId: string | null;
@@ -684,6 +686,12 @@ export interface Metrics {
   repToday?: Partial<Record<ReputationCause, number>>;
   /** Pallets scanned in the sorting area today; missing in a save from before it. */
   sortedToday?: number;
+  /**
+   * Forklift seconds today with work in hand (crewed, not broken down, with a job or a trip to make), and those spent
+   * waiting for a lane or held up in traffic: how congested the fleet is. Missing in a save from before them.
+   */
+  forkliftWorkToday?: number;
+  forkliftWaitToday?: number;
   /** Cages and pallets the conveyors carried from the docks to the sorting area today; missing in a save from before them. */
   conveyedToday?: number;
   /** Sorted cages and pallets sent straight from the sort lanes to an order today (cross-docked); missing in a save from before it. */

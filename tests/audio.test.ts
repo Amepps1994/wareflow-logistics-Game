@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createInitialState } from '../src/game/simulation/createInitialState';
-import { SOUNDSCAPE, enginePitch, falloff, forkliftPitch, loopLevels, panOf, soundscape, zoomGain } from '../src/game/audio/soundscape';
+import { SOUNDSCAPE, conveyorLevel, enginePitch, falloff, forkliftPitch, loopLevels, panOf, soundscape, zoomGain } from '../src/game/audio/soundscape';
+import { conveyorDocks, conveyorNet, pointAt } from '../src/game/layout/conveyors';
+import { getLayout } from '../src/game/layout/siteLayout';
+import { createPallet } from '../src/game/entities/factories';
 import { LOOP_FILES, LOOP_SECONDS, MP3_PRIMING, SOUND_FILES, loopWindow, sampleFiles, sampleUrl } from '../src/game/audio/samples';
 import { SOUND_CREDITS } from '../src/game/audio/credits';
 import type { GameState, SoundId, Truck, TruckStatus } from '../src/types/game';
@@ -239,4 +242,49 @@ test('loop windows skip MP3 priming and padding only when they are there', () =>
   const w = loopWindow(3.055, 3, true)!; // priming at the start too
   assert.ok(Math.abs(w.start - MP3_PRIMING) < 1e-9 && Math.abs(w.end - (MP3_PRIMING + 3)) < 1e-9);
   assert.equal(loopWindow(7.5, 3, true), null); // a replaced recording of another length loops whole
+});
+
+test('rain on the yard gives way to the drumming on the roof as the view goes inside; a pause does not stop the sky', () => {
+  const s = createInitialState({ tutorial: false, seed: 20481 });
+  const out = loopLevels(s, { x: 0, z: 0, zoom: 1, indoor: 0 }, false, 1);
+  const inside = loopLevels(s, { x: 0, z: 0, zoom: 1, indoor: 1 }, false, 1);
+  assert.ok(out.rain > inside.rain, 'less of the yard rain inside');
+  assert.ok(inside.roof > out.roof, 'more of the roof inside');
+  assert.ok(Math.abs(out.roof - SOUNDSCAPE.roofOutdoor) < 1e-9, 'a little of the roof from outside');
+  assert.ok(Math.abs(inside.rain - 0.9 * SOUNDSCAPE.rainIndoor) < 1e-9, 'and a little of the yard from inside');
+  // halfway in, halfway between
+  const half = loopLevels(s, { x: 0, z: 0, zoom: 1, indoor: 0.5 }, false, 1);
+  assert.ok(half.roof > out.roof && half.roof < inside.roof && half.rain < out.rain && half.rain > inside.rain);
+  // no rain, no roof; paused, the rain carries on
+  const dry = loopLevels(s, { x: 0, z: 0, zoom: 1, indoor: 1 }, false, 0);
+  assert.equal(dry.rain, 0);
+  assert.equal(dry.roof, 0);
+  const paused = loopLevels(s, { x: 0, z: 0, zoom: 1, indoor: 1 }, true, 1);
+  assert.equal(paused.roof, inside.roof);
+  assert.equal(paused.conveyor, 0, 'nothing on the lines moves in a pause');
+});
+
+test('the conveyor loop follows loads moving on the lines near the view, never louder than its cap, silent when they stand', () => {
+  const s = createInitialState({ tutorial: false, seed: 20481, start: 'unit' });
+  const docks = conveyorDocks(s.docks);
+  assert.ok(docks.length, 'the van unit opens with a conveyor');
+  const net = conveyorNet(getLayout(s), docks)!;
+  const seg = net.segments[net.feeder[docks[0]!]!]!;
+  const sku = Object.values(s.pallets)[0]!.sku;
+  const where = pointAt(seg, 2);
+  const view = { x: where.x, z: where.z, zoom: 1.4 };
+  assert.equal(conveyorLevel(s, view), 0, 'an empty line is quiet');
+  const p = createPallet(s, sku, { kind: 'conveyor', dockId: docks[0]!, seg: seg.id, s: 2.05, ps: 2, lane: null, held: 0 });
+  const one = conveyorLevel(s, view);
+  assert.ok(one > 0, 'a moving load is heard');
+  p.loc = { ...p.loc, ps: 2.05 } as typeof p.loc;
+  assert.equal(conveyorLevel(s, view), 0, 'a load waiting on the line makes no sound');
+  // a hub's worth of moving loads: louder, but held to the cap
+  for (let k = 0; k < 60; k++) createPallet(s, sku, { kind: 'conveyor', dockId: docks[0]!, seg: seg.id, s: 1 + k * 0.01 + 0.05, ps: 1 + k * 0.01, lane: null, held: 0 });
+  const many = conveyorLevel(s, view);
+  assert.ok(many > one && many <= SOUNDSCAPE.conveyorMax + 1e-9, `capped (${many.toFixed(2)})`);
+  assert.equal(conveyorLevel(s, { x: where.x + 200, z: where.z, zoom: 1 }), 0, 'gone far from the view');
+  assert.equal(LOOP_FILES.roof, null);
+  assert.equal(LOOP_FILES.conveyor, null);
+  assert.ok(!sampleFiles().some((f) => /roof|conveyor/.test(f)), 'both are made in the game: no file to fetch or license');
 });

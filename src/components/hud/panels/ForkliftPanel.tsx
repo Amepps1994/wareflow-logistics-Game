@@ -2,7 +2,7 @@ import { useSim } from '../../../hooks/useSim';
 import { getLayout } from '../../../game/layout/siteLayout';
 import { product } from '../../../data/products';
 import { FORKLIFT_STATUS_LABEL, FORKLIFT_STATUS_TONE, forkliftActivity } from '../../../game/ui-model/describe';
-import { clockString, fmtSpeedKmh } from '../../../utils/format';
+import { fmtSpeedKmh } from '../../../utils/format';
 import { KV, Progress, Section, IconButton } from '../../ui/primitives';
 import { IconForklift, IconFocus, IconLocateFixed } from '../../ui/icons';
 import { focusAction, followAction, forkliftActions, perform, pointOf } from '../actions';
@@ -10,6 +10,7 @@ import { ActionButtons, EntityLink, Note, PanelHead, ProductSwatch, panelStyles 
 import { Gone } from './TruckPanel';
 import { crewed, driverOf, traitOf } from '../../../game/systems/staffSystem';
 import { skillLabel, skillLevel } from '../../../game/config/staff';
+import { forkliftWait } from '../../../game/ui-model/waiting';
 
 const TASK_LABEL = { unload: 'Unload truck', putaway: 'Put away', pick: 'Pick order', load: 'Load truck', move: 'Move pallet', recount: 'Cycle count' } as const;
 
@@ -31,6 +32,7 @@ export function ForkliftPanel({ id }: { id: string }) {
     };
     const charging = !!f.chargerId && f.steps.some((x) => x.op === 'charge');
     const driver = crewed(st, f) ? driverOf(st, f) : null;
+    const wait = forkliftWait(st, f);
     return {
       id: f.id,
       operator: f.operator,
@@ -46,7 +48,6 @@ export function ForkliftPanel({ id }: { id: string }) {
       homeZone: f.homeZone,
       speed: Math.round(Math.abs(f.speed) * 10) / 10,
       manual: f.manual,
-      broken: f.brokenUntil > st.time ? clockString(f.brokenUntil) : '',
       taskType: task ? TASK_LABEL[task.type] : '',
       taskFrom: where(task?.from),
       taskTo: task?.destSlot ? L.slots[task.destSlot]?.label ?? '' : where(task?.to),
@@ -58,7 +59,11 @@ export function ForkliftPanel({ id }: { id: string }) {
       palletId: carried?.id ?? taskPallet?.id ?? null,
       holding: f.steps[f.stepIndex]?.op === 'hold',
       waitingFor: f.waitingFor,
-      blocked: f.status === 'blocked' ? Math.round(f.blockedFor) : 0,
+      waitTitle: wait?.title ?? '',
+      waitDetail: wait?.detail ?? '',
+      waitAction: wait?.action ?? '',
+      waitTone: wait?.tone ?? 'info',
+      waitCause: wait?.cause?.kind === 'forklift' ? wait.cause.id : null,
       driverId: driver ? f.driverId : null,
       driverShift: driver?.shift ?? null,
       driverSkill: driver ? `${skillLabel(skillLevel(driver.xp))} · ${traitOf(driver).label}` : '',
@@ -95,9 +100,23 @@ export function ForkliftPanel({ id }: { id: string }) {
         <Progress value={v.battery / 100} tone={v.battery < 20 ? 'bad' : v.battery < 40 ? 'warn' : 'good'} label="Battery" />
       </div>
 
-      {v.broken ? <Note tone="bad">Broken down. A technician is on the way; back in service at {v.broken}.</Note> : null}
-      {!v.driverId ? <Note tone="warn">Nobody is aboard, so it stays parked. Add an operator for this shift in the Staff tab.</Note> : null}
-      {v.blocked > 4 ? <Note tone="warn">Held up by traffic for {v.blocked}s. It drives on once the way ahead clears.</Note> : null}
+      {v.waitTitle ? (
+        <Note tone={v.waitTone === 'bad' ? 'bad' : v.waitTone === 'warn' ? 'warn' : undefined}>
+          <b>{v.waitTitle}.</b> {v.waitDetail}
+          {v.waitCause ? (
+            <>
+              {' '}
+              <EntityLink entity={{ kind: 'forklift', id: v.waitCause }}>{`Show ${v.waitCause}`}</EntityLink>
+            </>
+          ) : null}
+          {v.waitAction ? (
+            <>
+              <br />
+              <span>What you can do: {v.waitAction}</span>
+            </>
+          ) : null}
+        </Note>
+      ) : null}
       {v.holding ? <Note>Holding a pallet for your orders: right-click an empty rack slot to store it, or a dock to deliver it.</Note> : null}
 
       {v.taskType ? (

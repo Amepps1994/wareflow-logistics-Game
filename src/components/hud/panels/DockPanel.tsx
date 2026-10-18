@@ -18,6 +18,12 @@ import { checkerAt } from '../../../game/systems/staffSystem';
 import { crewPace, onConveyors } from '../../../game/systems/conveyorSystem';
 import { effectiveFixtures } from '../../../game/config/sites';
 import { CONVEYOR } from '../../../game/layout/conveyors';
+import { dockWait } from '../../../game/ui-model/waiting';
+
+/** A waiting reason flattened for the panel's selector (compared field by field). */
+function waitFields(w: ReturnType<typeof dockWait>) {
+  return { waitTitle: w?.title ?? '', waitDetail: w?.detail ?? '', waitAction: w?.action ?? '', waitTone: w?.tone ?? 'info', waitCause: w?.cause?.kind === 'forklift' ? w.cause.id : null };
+}
 
 /** Loading dock panel: occupancy, queue, staging lane and dock mode. */
 export function DockPanel({ id }: { id: string }) {
@@ -52,6 +58,7 @@ export function DockPanel({ id }: { id: string }) {
       /** Seconds the crew takes per cage or pallet: a dock checker there, or the driver alone. */
       crew: d.conveyor ? (checkerAt(st, d.id) ? 'checker' : 'driver') : null,
       perItem: d.conveyor ? Math.round((CONVEYOR.unloadSeconds / crewPace(st, d.id)) * 10) : 0,
+      ...waitFields(dockWait(st, d.id)),
     };
   });
   const queue = useSim(
@@ -96,6 +103,24 @@ export function DockPanel({ id }: { id: string }) {
           {v.repairing
             ? `Door fault: the dock is back at ${v.offlineUntil}. Trucks can’t use it until then.`
             : `Door fault: the dock is offline until ${v.offlineUntil}, or about ${fmtDuration(gameMinutes(DOCK_REPAIR.seconds))} after you pay ${fmtMoney(DOCK_REPAIR.cost)} for a repair crew. Trucks can’t use it until then.`}
+        </Note>
+      ) : null}
+
+      {v.waitTitle ? (
+        <Note tone={v.waitTone === 'bad' ? 'bad' : v.waitTone === 'warn' ? 'warn' : undefined}>
+          <b>{v.waitTitle}.</b> {v.waitDetail}
+          {v.waitCause ? (
+            <>
+              {' '}
+              <EntityLink entity={{ kind: 'forklift', id: v.waitCause }}>{`Show ${v.waitCause}`}</EntityLink>
+            </>
+          ) : null}
+          {v.waitAction ? (
+            <>
+              <br />
+              <span>What you can do: {v.waitAction}</span>
+            </>
+          ) : null}
         </Note>
       ) : null}
 

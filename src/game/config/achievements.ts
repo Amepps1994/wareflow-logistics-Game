@@ -10,7 +10,9 @@
  * announces each once (Network.checkAchievements); a career that has used the
  * developer tools earns none, and a career from before achievements gets the
  * ones it has already earned quietly when it first loads. Steam's own list
- * takes the same ids once the game is there.
+ * takes the same ids once the game is there. One earned is never taken back:
+ * Head office once counted the office, the tractor and the sorting area across
+ * different sites, and a career that earned it that way keeps it.
  */
 import type { GameState, Progress, WeatherKind } from '../../types/game';
 import { goalFacts, type GoalFacts } from './goals';
@@ -45,9 +47,8 @@ export interface AchievementFacts extends GoalFacts {
   bestSiteDay: number;
   bestPerfectSiteDay: number;
   peaksReported: number;
-  sortingAreas: number;
-  offices: number;
-  tractors: number;
+  /** Some one site has the site office and the yard tractor rented and a sorting area (three sites with one each do not count). */
+  headOffice: boolean;
   /** Most conveyor docks at one site. */
   conveyors: number;
   /** Some site has both safety upgrades and no accident in the last SAFETY.accidentDays days, a few days in. */
@@ -104,9 +105,7 @@ export function achievementFacts(states: GameState[], progress: Progress): Achie
     bestSiteDay,
     bestPerfectSiteDay,
     peaksReported: progress.peak?.reportedYear === undefined ? 0 : progress.peak.reportedYear + 1,
-    sortingAreas: states.filter((s) => !!s.building?.sorting || (s.upgrades.sortingArea ?? 0) > 0).length,
-    offices: states.filter((s) => (s.upgrades.siteOffice ?? 0) > 0).length,
-    tractors: states.filter((s) => (s.upgrades.yardTractor ?? 0) > 0).length,
+    headOffice: states.some((s) => (s.upgrades.siteOffice ?? 0) > 0 && (s.upgrades.yardTractor ?? 0) > 0 && (!!s.building?.sorting || (s.upgrades.sortingArea ?? 0) > 0)),
     conveyors: Math.max(0, ...states.map((s) => Object.values(s.docks).filter((d) => d.conveyor === 'fitted').length)),
     safeSite,
     fullHouse,
@@ -161,7 +160,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'heat', group: 'oddities', title: 'Heat of the moment', detail: '10 shipments on time in a heatwave.', done: (f) => f.tally.heat >= 10 },
   { id: 'full-house', group: 'oddities', title: 'Full house', detail: 'Every dock busy and every forklift on the move at once (three or more of each).', hidden: true, done: (f) => f.fullHouse },
   { id: 'hundred-day', group: 'oddities', title: 'The hundred club', detail: '100 shipments across the company in one day.', done: (f) => someDay(f, (r) => r.shipments >= 100) },
-  { id: 'the-office', group: 'oddities', title: 'Head office', detail: 'Rent the site office and the yard tractor at the same site, with a sorting area.', hidden: true, done: (f) => f.offices > 0 && f.tractors > 0 && f.sortingAreas > 0 },
+  { id: 'the-office', group: 'oddities', title: 'Head office', detail: 'Rent the site office and the yard tractor at the same site, with a sorting area.', hidden: true, done: (f) => f.headOffice },
 ];
 
 export const ACHIEVEMENT_BY_ID: Record<string, AchievementDef> = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));

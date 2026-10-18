@@ -477,6 +477,21 @@ export function pivotBlocker(s: GameState, L: SiteLayout, f: Forklift): string |
   return null;
 }
 
+/** How far a forklift's body reaches back from its centre against the direction (ux, uz): its rear, or its side when it stands across. */
+export function bodyBack(o: Forklift, ux: number, uz: number): number {
+  const { front, rear } = bodyReach(o);
+  const c = Math.cos(o.heading);
+  const sn = Math.sin(o.heading);
+  let back = 0;
+  for (const [a, w] of [
+    [front, HALF_WIDTH],
+    [front, -HALF_WIDTH],
+    [-rear, HALF_WIDTH],
+    [-rear, -HALF_WIDTH],
+  ] as const) back = Math.max(back, -((c * a - sn * w) * ux + (sn * a + c * w) * uz));
+  return back;
+}
+
 /** Do two forklifts' bodies overlap where they stand? */
 export function bodiesOverlap(a: Forklift, b: Forklift): boolean {
   if (Math.abs(a.x - b.x) > 5 || Math.abs(a.z - b.z) > 5) return false;

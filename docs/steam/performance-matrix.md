@@ -33,6 +33,32 @@ maximized on the 4K display (canvas 3819×1993 on Ultra/High, the device pixel r
 The same benchmark on 13 October (before the review fixes, on the `desktop-dx12` branch's notes) gave
 990–1146 fps on the RTX, 64–239 on Intel and 6.2/15.8 in software: no regression.
 
+## 2026-10-18: 1.8.0 against the next-phase branch (same saves, same PC)
+
+`node scripts/desktop-bench.mjs <qualities> 12 --save=<file>` on each build's `vite build`, vsync off, the window
+maximized on the 4K display (canvas as below). Both builds played the very same saved games: the busy bench
+save (no conveyors) and a conveyor save (`scripts/bench-save.ts <file> 150 20481 conveyor`: the sorting area
+and two conveyor docks with loads on the lines, so the new rollers and the conveyor sound have work). Game
+version 1.8.0 in both; the branch is `claude/project-thread-101b5i` (docs/next-phase-2026-10.md).
+
+| GPU | Scene | Graphics | Canvas | 1.8.0 fps (p99) | branch fps (p99) |
+| --- | --- | --- | --- | ---: | ---: |
+| RTX 5070 Ti | bench save | Ultra | 3819×1993 | 855 (3.1 ms) | 859 (3.0 ms) |
+| | | High | 3819×1993 | 921 (2.9 ms) | 923 (2.8 ms) |
+| | | Balanced | 3182×1661 | 1,101 (1.7 ms) | 1,078 (1.6 ms) |
+| | | Low | 2546×1329 | 1,472 (1.4 ms) | 1,488 (1.2 ms) |
+| | conveyors | High | 3819×1993 | 889 (2.6 ms) | 875 (2.4 ms) |
+| | | Low | 2546×1329 | 1,244 (1.5 ms) | 1,179 (1.6 ms) |
+| Intel Graphics (iGPU, `--use-adapter-luid=0,84087`) | bench save | High | 3819×1993 | 60.9 (34.2 ms) | 61.0 (34.4 ms) |
+| | | Balanced | 3182×1661 | 81.2 (17.1 ms) | 80.9 (27.0 ms) |
+| | | Low | 2546×1329 | 170.9 (10.3 ms) | 171.8 (10.3 ms) |
+| | conveyors | High | 3819×1993 | 59.3 (34.9 ms) | 59.3 (35.0 ms) |
+| | | Low | 2546×1329 | 166.1 (10.6 ms) | 163.8 (11.2 ms) |
+
+Within 2% everywhere but the RTX on Low with the conveyors running (5% fewer frames at about 1,200 fps: 0.04 ms
+a frame, the rollers being placed where loads move). The Intel Balanced p99 of 27 ms is one run's spike: p95
+moved 15.1 → 15.4 ms. The Intel LUID changes between boots: chrome://gpu lists the current one.
+
 ## What a player sees (vsync on, the busy save)
 
 `node scripts/desktop-session.mjs <minutes> <quality> <speed key> [--size=WxH]`, sampling every 15–30 s.
@@ -73,6 +99,11 @@ What was ruled out, each by a measured run on this PC:
 | HUD hidden (V) and labels off | halved: 2.5 MB/s |
 | Uploading only the pallets in use (tried, reverted) | no change |
 | A bare WebGL page uploading 0.7 MB a frame on the same GPU | 0.07 MB/s |
+
+Re-checked on 2026-10-18 (Balanced, 1920×1080, 1×, 20 min, each build's fresh bench save): 1.8.0 820 → 2,878 MB
+(1.7 MB/s), the next-phase branch 887 → 3,053 MB (1.8 MB/s); no trim within 20 minutes in either, JS heap flat
+(35–64 MB), no lost context, no console errors, 56.3–56.9 fps. Half the earlier rate, the same on both builds:
+still open (docs/next-phase-2026-10.md, section 4).
 
 So it follows the simulation running and the page changing (HUD text, moving objects), not how fast the 3D
 view draws, and it is memory the Intel driver path (Chromium's GPU process on ANGLE/Direct3D 11) gives back.
