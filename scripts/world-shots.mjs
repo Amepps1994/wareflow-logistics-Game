@@ -1,0 +1,65 @@
+// World screenshots for before-and-after comparisons of the art: loads one saved game in the development
+// build, pauses it, and photographs the world from fixed cameras at fixed hours and weather, with the HUD
+// hidden, so two runs on different code differ only in how the world is drawn. Development only.
+//
+//   node scripts/world-shots.mjs <out folder> [--save=<file>] [--quality=high] [--only=<name,...>] [--hud]
+//
+// --save reuses a saved game (scripts/bench-save.ts writes one there first if the file does not exist yet),
+// so a later run photographs the very same moment. --hud keeps the HUD on. Each shot is <out>/<name>.png.
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const opt = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const out = path.resolve(args.find((a) => !a.startsWith('--')) ?? path.join(root, '.cache', 'world-shots'));
+mkdirSync(out, { recursive: true });
+const quality = opt('quality') ?? 'high';
+const only = opt('only')?.split(',');
+const hud = args.includes('--hud');
+
+/**
+ * The cameras: look-at point (x, z), zoom and yaw (CameraRig: the default view is x -21, z -8, zoom 1.12,
+ * yaw π/4), the hour, the weather and the roof (cutaway 'off' keeps it on, 'on' lifts it).
+ */
+const Q = Math.PI / 4;
+const SHOTS = [
+  { name: 'a-day-default', x: -21, z: -8, zoom: 1.12, yaw: Q, hour: 11, weather: 'clear', cutaway: 'off' },
+  { name: 'b-day-roof-off', x: -21, z: -8, zoom: 1.12, yaw: Q, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'c-dock-close', x: -24, z: -13, zoom: 2.6, yaw: Q, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'd-yard', x: -6, z: 16, zoom: 0.95, yaw: Q, hour: 15, weather: 'clear', cutaway: 'off' },
+  { name: 'e-night', x: -21, z: -8, zoom: 1.12, yaw: Q, hour: 22.5, weather: 'clear', cutaway: 'on' },
+  { name: 'f-overview', x: -8, z: -2, zoom: 0.62, yaw: Q, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'g-rain', x: -21, z: -8, zoom: 1.12, yaw: Q, hour: 14, weather: 'rain', cutaway: 'on' },
+  { name: 'h-racks-close', x: -27, z: -32, zoom: 2.4, yaw: Q, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'i-office-carpark', x: 34, z: 16, zoom: 1.5, yaw: Q, hour: 10, weather: 'clear', cutaway: 'off' },
+  { name: 'j-dusk-west', x: -21, z: -8, zoom: 1.12, yaw: Q + Math.PI / 2, hour: 18.6, weather: 'clear', cutaway: 'on' },
+].filter((s) => !only || only.includes(s.name));
+
+const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-shots-'));
+const save = path.resolve(opt('save') ?? path.join(dir, 'save.json'));
+if (!existsSync(save)) execFileSync(process.execPath, [path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(root, 'scripts', 'bench-save.ts'), save], { stdio: 'inherit' });
+
+const { createServer } = await import('vite');
+const server = await createServer({ root, configFile: path.join(root, 'vite.config.ts'), server: { port: 5199, strictPort: true, open: false }, logLevel: 'warn' });
+await server.listen();
+try {
+  const shots = path.join(dir, 'shots.json');
+  writeFileSync(shots, JSON.stringify(SHOTS));
+  const electron = (await import('electron')).default;
+  // not spawnSync: the development server answers the game's requests from this process meanwhile
+  const child = spawn(electron, [path.join(root, 'scripts', 'world-shots', 'main.mjs'), '--force-device-scale-factor=1'], {
+    env: { ...process.env, SHOTS_URL: 'http://localhost:5199/', SHOTS_SAVE: save, SHOTS_OUT: out, SHOTS_LIST: shots, SHOTS_QUALITY: quality, SHOTS_HUD: hud ? '1' : '', SHOTS_PROFILE: path.join(dir, 'profile') },
+    stdio: 'inherit',
+  });
+  const timer = setTimeout(() => child.kill(), 300_000);
+  const code = await new Promise((done) => child.on('exit', (c, sig) => done(c ?? sig)));
+  clearTimeout(timer);
+  if (code !== 0) console.log(`electron exited with ${code}`);
+} finally {
+  await server.close();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 });
+}

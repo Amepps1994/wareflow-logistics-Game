@@ -1,0 +1,105 @@
+/**
+ * Electron entry for the world screenshots (scripts/world-shots.mjs): opens the development build in a
+ * 1920×1080 window on the fast GPU with a fresh profile, loads the saved game, pauses it, and for each shot
+ * sets the camera, the hour, the weather and the roof through the development handle (window.__wf), waits for
+ * the world to settle and saves a screenshot. Without the HUD the panels are display: none, so the camera
+ * frames the whole window (useHudLayout measures no insets). Development only; never touches %APPDATA%\WareFlow.
+ *
+ *   SHOTS_URL      the development server
+ *   SHOTS_SAVE     the saved game to load
+ *   SHOTS_OUT      folder for <name>.png
+ *   SHOTS_LIST     a JSON file: [{ name, x, z, zoom, yaw, hour, weather, cutaway }]
+ *   SHOTS_QUALITY  ultra | high | balanced | low
+ *   SHOTS_HUD      non-empty keeps the HUD
+ *   SHOTS_PROFILE  the profile folder
+ */
+import { app, BrowserWindow } from 'electron';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+const URL_ = process.env.SHOTS_URL ?? 'http://localhost:5199/';
+const SAVE = readFileSync(process.env.SHOTS_SAVE ?? '', 'utf8');
+const OUT = path.resolve(process.env.SHOTS_OUT ?? '.');
+const LIST = JSON.parse(readFileSync(process.env.SHOTS_LIST ?? '', 'utf8'));
+const QUALITY = process.env.SHOTS_QUALITY ?? 'high';
+const HUD = !!process.env.SHOTS_HUD;
+const SETTINGS = { graphics: QUALITY, labels: HUD ? 'smart' : 'off', frameCap: 0, showFps: false, dayNight: true, weather: true, pauseInBackground: false, pauseForDecisions: false, sound: false, dayReport: false, reducedMotion: false };
+
+app.setPath('userData', process.env.SHOTS_PROFILE ?? path.join(OUT, '.profile'));
+if (process.platform === 'win32') app.commandLine.appendSwitch('force_high_performance_gpu');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const SEED = `(() => {
+  localStorage.clear();
+  localStorage.setItem('wareflow.save', ${JSON.stringify(SAVE)});
+  localStorage.setItem('wareflow.settings', ${JSON.stringify(JSON.stringify(SETTINGS))});
+  localStorage.setItem('wareflow.profile', JSON.stringify({ name: 'Shots', title: 'Manager', badge: 'blue', createdAt: new Date(0).toISOString() }));
+  return true;
+})()`;
+
+const START = `(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (ok, ms) => { for (const end = Date.now() + ms; !ok(); ) { if (Date.now() > end) return false; await sleep(100); } return true; };
+  const button = (text) => [...document.querySelectorAll('button')].find((b) => b.textContent.includes(text));
+  if (!(await until(() => button('Continue'), 30000))) return 'no Continue button';
+  button('Continue').click();
+  if (!(await until(() => window.__wf && window.__wf.game.getState().started, 20000))) return 'the game did not start';
+  window.__wf.game.getState().setSpeed(0);
+  ${HUD ? '' : `const st = document.createElement('style'); st.textContent = '[data-hud] { display: none !important; } body * { visibility: hidden !important; } canvas.wf-canvas { visibility: visible !important; }'; document.head.appendChild(st);`}
+  await sleep(1500);
+  return 'ok';
+})()`;
+
+const POSE = (s) => `(() => {
+  const wf = window.__wf;
+  const r = wf.renderer;
+  wf.ui.getState().select(null);
+  wf.ui.getState().updateSettings({ cutaway: ${JSON.stringify(s.cutaway)} });
+  r.debugHour = ${s.hour};
+  r.debugWeather = ${JSON.stringify(s.weather)};
+  const rain = ${s.weather === 'rain' ? 1 : 0};
+  r.look = { overcast: 0, rain, fog: 0, snow: 0, heat: 0 };
+  r.wet = rain;
+  r.lying = 0;
+  const rig = r.rig;
+  rig.follow = null;
+  rig.target.set(${s.x}, 0, ${s.z});
+  rig.desired.set(${s.x}, 0, ${s.z});
+  rig.zoom = rig.desiredZoom = ${s.zoom};
+  rig.yaw = rig.desiredYaw = ${s.yaw};
+  rig.apply();
+  return true;
+})()`;
+
+app.whenReady().then(async () => {
+  const win = new BrowserWindow({ width: 1920, height: 1080, useContentSize: true, show: false, focusable: false, skipTaskbar: true, backgroundColor: '#ffffff', webPreferences: { contextIsolation: true, backgroundThrottling: false } });
+  const errors = [];
+  win.webContents.on('console-message', (e) => {
+    if (e.level === 'error') errors.push(String(e.message).slice(0, 300));
+  });
+  win.once('ready-to-show', () => win.showInactive());
+  try {
+    await win.loadURL(URL_);
+    await win.webContents.executeJavaScript(SEED, true);
+    await win.loadURL(URL_);
+    const started = await win.webContents.executeJavaScript(START, true);
+    if (started !== 'ok') throw new Error(started);
+    const gl = await win.webContents.executeJavaScript(`(() => { const c = document.querySelector('canvas'); const g = c.getContext('webgl2'); const d = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER) + ' · ' + c.width + 'x' + c.height; })()`, true);
+    console.log(`drawing with ${gl}, ${QUALITY}`);
+    for (const s of LIST) {
+      await win.webContents.executeJavaScript(POSE(s), true);
+      // the roof, the doors and the weather ease in over a second or two
+      await sleep(s.weather === 'clear' ? 2600 : 4000);
+      const img = await win.webContents.capturePage();
+      writeFileSync(path.join(OUT, `${s.name}.png`), img.toPNG());
+      console.log(`${s.name}.png`);
+    }
+  } catch (err) {
+    console.log(`failed: ${err}`);
+    process.exitCode = 1;
+  }
+  if (errors.length) console.log(`console errors:\n  ${[...new Set(errors)].slice(0, 10).join('\n  ')}`);
+  app.quit();
+});
