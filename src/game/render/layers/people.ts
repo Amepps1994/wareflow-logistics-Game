@@ -21,6 +21,21 @@ import { litMaterial } from '../nightLights';
 import { lerpAngle } from '../../../utils/math';
 import { PICK_LAYER } from './vehicles';
 import { FORKLIFT_SEAT_Y } from '../models/vehicles';
+import { BREAK_SEATS, BREAK_SLOTS } from '../../layout/walkways';
+
+/**
+ * Someone resting on a seat in the break area: a bench by the table, or the welfare suite's sofa, sat facing the
+ * way the seat faces with their hips at its height (layout/walkways.ts BREAK_SEATS). Null while they stand at a
+ * standing spot, are still walking to the seat, or are not on a break at all.
+ */
+export function restSeat(m: Pick<StaffMember, 'post' | 'status' | 'speed' | 'x' | 'z'>): { heading: number; y: number } | null {
+  if (m.post?.kind !== 'break' || m.status !== 'idle' || m.speed > 0.05) return null;
+  const slot = m.post.slot % BREAK_SLOTS.length;
+  const seat = BREAK_SEATS[slot];
+  if (!seat) return null;
+  const spot = BREAK_SLOTS[slot]!;
+  return Math.hypot(m.x - spot.x, m.z - spot.z) > 0.35 ? null : seat;
+}
 
 const HIP = 0.86;
 /** The shoulder joint, where the arms hang from and swing. */
@@ -153,9 +168,10 @@ function scannerGeometry(): THREE.BufferGeometry {
 /** Seat height of an office chair (the cushion's top above the office floor). */
 const CHAIR_SEAT = 0.5;
 
-/** How far the arms swing against the legs while walking, and where they go on a forklift's wheel or holding a scanner up. */
+/** How far the arms swing against the legs while walking, and where they go on a forklift's wheel, resting on a table or holding a scanner up. */
 const ARM_SWING = 0.6;
 const ARMS_ON_WHEEL = 1.05;
+const ARMS_RESTING = 0.8;
 const ARM_SCANNING = 0.95;
 
 const MAX_START = 48;
@@ -291,12 +307,18 @@ export class PeopleLayer {
 
   update(s: GameState, alpha: number): void {
     const people = Object.values(s.staff ?? {});
-    const shown: { m: StaffMember; x: number; y: number; z: number; h: number; seated: boolean; desk?: boolean }[] = [];
+    const shown: { m: StaffMember; x: number; y: number; z: number; h: number; seated: boolean; desk?: boolean; bench?: boolean }[] = [];
     for (const m of people) {
       if (m.status === 'offsite') continue;
       // at their desk in the office block: seated on the chair, facing the screen
       if (m.post?.kind === 'office' && m.status === 'working') {
         shown.push({ m, x: m.x, y: OFFICE_BLOCK.floorY + CHAIR_SEAT - HIP, z: m.z, h: m.heading, seated: true, desk: true });
+        continue;
+      }
+      // on a break, sat on a bench by the table or on the sofa
+      const seat = restSeat(m);
+      if (seat) {
+        shown.push({ m, x: m.x, y: FLOOR_Y + seat.y - HIP, z: m.z, h: seat.heading, seated: true, bench: true });
         continue;
       }
       const aboard = m.post?.kind === 'forklift' && (m.status === 'working' || m.status === 'handover') && s.forklifts[m.post.id]?.driverId === m.id;
@@ -369,12 +391,12 @@ export class PeopleLayer {
           hand.setMatrixAt(i, this.zero);
           continue;
         }
-        const angle = p.seated ? ARMS_ON_WHEEL : scanning && sign < 0 ? ARM_SCANNING : -sign * swing * ARM_SWING;
+        const angle = p.seated ? (p.bench ? ARMS_RESTING : ARMS_ON_WHEEL) : scanning && sign < 0 ? ARM_SCANNING : -sign * swing * ARM_SWING;
         this.limb(i, angle, 0, SHOULDER, side, arm, hand);
         if (sign < 0) this.scanner.setMatrixAt(i, scanning ? this.m : this.zero);
       }
-      // pick box (walkers and people at desks: drivers are picked with their forklift)
-      if (p.seated && !p.desk) this.m.makeScale(0, 0, 0);
+      // pick box (walkers, people at desks and on the benches: drivers are picked with their forklift)
+      if (p.seated && !p.desk && !p.bench) this.m.makeScale(0, 0, 0);
       else this.m.compose(this.v, this.q, this.one);
       this.pick.setMatrixAt(i, this.m);
       this.ids.push(p.m.id);
