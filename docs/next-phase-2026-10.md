@@ -5,8 +5,8 @@ decision, conveyor rollers that turn, restrained floor detail, two new sound lay
 behind each. The reference image (an isometric logistics yard: pale cladding, a mint roof, teal racks and
 conveyors, orange forklifts, white trucks at dark dock portals, dense mixed pallets, busy staff) was used as a
 guide to density, motion and finish, not as a blueprint: the site's layout, lanes and collisions are unchanged,
-and WareFlow keeps its own blue (the racks and conveyor frames stay navy; teal was offered as a choice and not
-taken without an answer).
+and WareFlow keeps its own blue for signs, the fascia, the office and the sorter. The racks and conveyor frames
+turned teal like the image on Andrew's answer ("Teal", 2026-10-18).
 
 Everything here is on the local branch `claude/project-thread-101b5i` in `.worktrees\next-phase`, off main at
 2dbc81c (1.8.0). Nothing has been pushed, merged, tagged or released. The game version is still 1.8.0.
@@ -49,7 +49,10 @@ $30,000 in hand 31–53 game hours in (level 2 arrives at about 30), when growin
 choice the brief asks about exists, and the simple bot always grows. No balance was changed, no agency mechanic
 was added: the measurements did not call for one before a human playtest.
 
-**Not done.** The racks and conveyors stay navy (the colour is your call). No human playtest, listening test or
+**Palette.** The racks, the conveyor frames and rails, the scan arches and the sorter loop are teal now (Andrew's
+choice); signs, the fascia, the office band, the sorter machine and the trucks keep WareFlow's blue.
+
+**Not done.** No human playtest, listening test or
 8 GB laptop run happened: the plan and the commands are ready. GTAO/SMAA, an Overview KPI compact mode and
 dispatch back-pressure were not built; the reasons are in sections 7 and 9.
 
@@ -217,7 +220,7 @@ Rubric against the reference image (my reading of real captures, not a measureme
 | Equipment movement | wheels, forks, doors | + rollers turning | rollers read close up; small at the default zoom |
 | Docks, safety equipment, zones | yes | yes | — |
 | Active logistics, not decoration | fewer people than the image | same | the image's hand-carrying and pallet-jack staff have no task in the simulation; adding them is gameplay work (no fake people) |
-| Palette | navy racks and conveyors, slate roof | same | teal and mint are the image's; left to your choice |
+| Palette | navy racks and conveyors, slate roof | teal racks, conveyors and sorter loop; slate roof | the mint roof stays slate (not asked) |
 | Crisp miniature scale | yes | yes | — |
 | Brand, route markings, labels | yes | yes, paint stays over the wear | — |
 | Nothing fake | yes | yes | — |
@@ -317,7 +320,7 @@ items that explain it, before more cosmetic work.
 2. **Human playtest** (high impact, medium effort): the plan in docs/steam/playtest-plan.md; nothing here
    replaces watching people find the second site and read the new explanations.
 3. **8 GB laptop memory run** (high urgency before a release, low effort): section 8, step 8.
-4. **The racks and conveyor colour** (low effort, your call): teal like the image, or navy as now.
+4. **The roof colour** (low effort, your call): the image's roof is mint; WareFlow's stays slate.
 5. **A second agency mechanic** (medium impact, medium effort) only if the playtest shows passive stretches:
    the career numbers show the growth-or-second-site choice already exists at level 2.
 6. **GTAO / SMAA** (low impact, high effort): still deferred; no measured need, and it would sit between the
@@ -337,6 +340,7 @@ items that explain it, before more cosmetic work.
   - `4276ab7` Sound: rain on the roof heard from inside, and the conveyors' rollers running
   - `8d0cf67` Dock panel says why its truck is not getting on; the benchmark can play a given save
   - `272dc74` UI check: a decision over a management page, then folded, at 1280x720, 1366x768 and 1920x1080 Large
+  - the teal commit (racks, conveyor frames and rails, scan arches, sorter loop)
   - and the docs commit that adds this report
 - **Nothing pushed**, no pull request, tag or release. The version is still 1.8.0.
 - Each commit is themed and can be reviewed or reverted on its own. The art and sound commits do not depend on

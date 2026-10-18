@@ -1,6 +1,6 @@
 /**
  * The inbound conveyors (layout/conveyors.ts): roller lines from the dock doors up over the aisles to the sorting
- * area, after the parcel hub in the brief's photo (silver rollers between navy side frames, a scanning station with
+ * area, after the parcel hub in the brief's photo (silver rollers between teal side frames, a scanning station with
  * its screen beside the line), with the boom that reaches into a docked trailer, a scan arch inside each door, hangers to the roof for the
  * overhead runs, legs for the low ones, and a chute down to each sort lane. The cages and pallets on the line are
  * drawn as what they are made of, moving along it: grey post sacks, brown parcels, or cartons in the product's
@@ -22,8 +22,11 @@ import { GeoBuilder, materialsOf, mesh, meshesIn, steelMaterial, vertexColorMate
 import { glowingMaterial } from '../nightLights';
 import { conveyorPieceGeometry } from '../models/cargo';
 
-const FRAME = '#2c4482';
-const RAIL = '#3a5aa6';
+/** Teal frames and rails, like the racking (palette.ts). */
+const FRAME = '#1f6e64';
+const RAIL = '#2f9483';
+/** The scan arch over the line inside each door: a darker teal-slate. */
+const ARCH = '#244a46';
 const ROLLER = '#c9ced4';
 const BED = '#2a2f37';
 const HANGER = '#8e959c';
@@ -218,8 +221,8 @@ export class ConveyorLayer {
       const x = a.x;
       g.box(w + 0.16, 0.22, DOCK_WALL_Z - a.z + 0.05, x, CONVEYOR.doorY - 0.14, (a.z + DOCK_WALL_Z) / 2, FRAME);
       const archZ = (a.z + b.z) / 2;
-      for (const s of [-1, 1]) g.block(0.09, 1.9, 0.12, x + s * (w / 2 + 0.16), FLOOR_Y, archZ, '#2d3a5c');
-      g.box(w + 0.42, 0.16, 0.2, x, FLOOR_Y + 1.95, archZ, '#2d3a5c');
+      for (const s of [-1, 1]) g.block(0.09, 1.9, 0.12, x + s * (w / 2 + 0.16), FLOOR_Y, archZ, ARCH);
+      g.box(w + 0.42, 0.16, 0.2, x, FLOOR_Y + 1.95, archZ, ARCH);
       lamps.box(w + 0.1, 0.05, 0.06, x, FLOOR_Y + 1.85, archZ - 0.08, '#5fd38d');
       g.box(0.36, 0.26, 0.04, x + w / 2 + 0.22, FLOOR_Y + 1.5, archZ - 0.08, '#1d222c');
       // the scanning station: a grey cabinet with a label printer, a hand scanner and a screen on a post

@@ -8,8 +8,8 @@ export function shade(hex: string, f: number): string {
 /**
  * World colours (sRGB hex), after a bright industrial park in clean daylight: pale clad sheds with a charcoal
  * base and slate roofs, grey asphalt yards with crisp paint, concrete aprons and floors, lawns and hedges round the
- * edges, navy-blue racking and conveyors, orange forklifts. WareFlow's own blue stays for the brand (signs, the
- * fascia stripe, the office band). Kept separate from the UI tokens.
+ * edges, teal racking and conveyors (after the reference image Andrew chose them from), orange forklifts. WareFlow's
+ * own blue stays for the brand (signs, the fascia stripe, the office band). Kept separate from the UI tokens.
  */
 export const P = {
   background: '#eef0ee',
@@ -68,8 +68,9 @@ export const P = {
   bumper: '#1d2025',
   leveler: '#8e959d',
 
-  rackUpright: '#2a4790',
-  rackBeam: '#3a5fae',
+  /** Teal racking: deep uprights and bracing, slightly lighter beams (they stand apart from blue and brown cartons). */
+  rackUpright: '#1d6b62',
+  rackBeam: '#2a8f80',
   rackDeck: '#b8bdc3',
   charger: '#f4f6fa',
   chargerScreen: '#1f9d62',
@@ -77,7 +78,8 @@ export const P = {
   coldDoor: '#7aa2ff',
   hazard: '#f2c230',
   hazardDark: '#2b2f3a',
-  conveyor: '#33498a',
+  /** The sorting area's sorter loop, the same teal as the conveyor lines. */
+  conveyor: '#24786d',
   /** Floor paint: walkways, the charging bay, the break area. */
   walkway: '#a8d4b3',
   floorWhite: '#f4f4ef',
