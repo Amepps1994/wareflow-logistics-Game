@@ -15,6 +15,13 @@
  *   WAREFLOW_SESSION_EVERY   seconds between samples
  *   WAREFLOW_SESSION_SIZE    WxH: the window's content size (default: a maximized window's); with
  *                            --force-device-scale-factor=1 that is a screen of that resolution
+ *   WAREFLOW_SESSION_SETTINGS JSON merged over the run's game settings (e.g. {"labels":"off"})
+ *   WAREFLOW_SESSION_KEYS    keys pressed once the game runs, comma-separated (`space` pauses, `v` opens a page)
+ *   WAREFLOW_SESSION_ORBIT   1: the camera turns all the while (Q held a moment every few seconds)
+ *
+ * Each sample also has the 95th and 99th percentile frame times since the last, and the WebGL work since the last
+ * (bytes uploaded to textures and buffers; textures, buffers, programs and framebuffers made and deleted), counted by
+ * wrapping the WebGL2 calls once the game runs (the game itself is unchanged).
  */
 import { app, BrowserWindow, net, protocol, screen } from 'electron';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -28,6 +35,9 @@ const QUALITY = process.env.WAREFLOW_BENCH_QUALITY ?? 'high';
 const MINUTES = Number(process.env.WAREFLOW_SESSION_MINUTES ?? 10);
 const SPEED = process.env.WAREFLOW_SESSION_SPEED ?? '4';
 const EVERY = Number(process.env.WAREFLOW_SESSION_EVERY ?? 30);
+const OVERRIDES = process.env.WAREFLOW_SESSION_SETTINGS ? JSON.parse(process.env.WAREFLOW_SESSION_SETTINGS) : {};
+const KEYS = (process.env.WAREFLOW_SESSION_KEYS ?? '').split(',').filter(Boolean).map((k) => (k === 'space' ? ' ' : k));
+const ORBIT = process.env.WAREFLOW_SESSION_ORBIT === '1';
 
 // as desktop/main.mjs
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'";
@@ -52,7 +62,7 @@ async function serve(request) {
 const SEED = `(() => {
   localStorage.clear();
   localStorage.setItem('wareflow.save', ${JSON.stringify(SAVE)});
-  localStorage.setItem('wareflow.settings', JSON.stringify({ graphics: ${JSON.stringify(QUALITY)}, frameCap: 0, showFps: false, dayNight: true, pauseInBackground: false, pauseForDecisions: false, sound: false, dayReport: false }));
+  localStorage.setItem('wareflow.settings', JSON.stringify({ graphics: ${JSON.stringify(QUALITY)}, frameCap: 0, showFps: false, dayNight: true, pauseInBackground: false, pauseForDecisions: false, sound: false, dayReport: false, ...${JSON.stringify(OVERRIDES)} }));
   localStorage.setItem('wareflow.profile', JSON.stringify({ name: 'Bench', title: 'Manager', badge: 'blue', createdAt: new Date(0).toISOString() }));
   return true;
 })()`;
@@ -68,11 +78,38 @@ const START = `(async () => {
   await sleep(2000);
   window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(SPEED)}, code: 'Digit' + ${JSON.stringify(SPEED)}, bubbles: true }));
   const canvas = document.querySelector('canvas');
-  const s = (window.__session = { frames: 0, lost: 0, restored: 0, worst: 0, last: performance.now() });
+  const s = (window.__session = { frames: 0, lost: 0, restored: 0, worst: 0, last: performance.now(), deltas: [] });
   canvas.addEventListener('webglcontextlost', () => s.lost++);
   canvas.addEventListener('webglcontextrestored', () => s.restored++);
-  const tick = (now) => { s.frames++; s.worst = Math.max(s.worst, now - s.last); s.last = now; requestAnimationFrame(tick); };
+  const tick = (now) => { s.frames++; s.worst = Math.max(s.worst, now - s.last); s.deltas.push(now - s.last); s.last = now; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
+  // WebGL work from here on: bytes uploaded, and objects made and deleted (the prototype is looked up at every call)
+  const work = (window.__gl = { texBytes: 0, bufBytes: 0, tex: [0, 0], buf: [0, 0], prog: [0, 0], fb: [0, 0], sizes: {} });
+  const P = WebGL2RenderingContext.prototype;
+  const wrap = (name, f) => { const o = P[name]; P[name] = function (...a) { f(a); return o.apply(this, a); }; };
+  const srcBytes = (src) => (src && typeof src === 'object' ? (src.byteLength ?? ((src.width ?? 0) * (src.height ?? 0) * 4)) : 0);
+  wrap('texImage2D', (a) => { work.texBytes += a.length >= 9 ? (a[8] ? srcBytes(a[8]) : a[3] * a[4] * 4) : srcBytes(a[5]); });
+  wrap('texSubImage2D', (a) => { work.texBytes += a.length >= 9 ? srcBytes(a[8]) : srcBytes(a[6]); });
+  wrap('texImage3D', (a) => { work.texBytes += a[9] ? srcBytes(a[9]) : a[3] * a[4] * a[5] * 4; });
+  wrap('texStorage2D', (a) => { work.texBytes += a[3] * a[4] * 4; });
+  wrap('bufferData', (a) => { work.bufBytes += typeof a[1] === 'number' ? a[1] : srcBytes(a[1]); });
+  wrap('bufferSubData', (a) => { const n = srcBytes(a[2]); work.bufBytes += n; work.sizes[n] = (work.sizes[n] ?? 0) + 1; });
+  for (const [made, gone, key] of [['createTexture', 'deleteTexture', 'tex'], ['createBuffer', 'deleteBuffer', 'buf'], ['createProgram', 'deleteProgram', 'prog'], ['createFramebuffer', 'deleteFramebuffer', 'fb']]) {
+    wrap(made, () => work[key][0]++);
+    wrap(gone, () => work[key][1]++);
+  }
+  // keys for the run's conditions (pause, a page open), then the camera turning if asked
+  for (const k of ${JSON.stringify(KEYS)}) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true }));
+    await sleep(500);
+  }
+  if (${ORBIT}) {
+    setInterval(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', code: 'KeyQ', bubbles: true }));
+      setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'q', code: 'KeyQ', bubbles: true })), 1500);
+    }, 4000);
+  }
   let gl = null;
   try { const c = canvas.getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); gl = c ? c.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : c.RENDERER) : null; } catch {}
   return { gl, canvas: [canvas.width, canvas.height], dpr: devicePixelRatio };
@@ -81,9 +118,14 @@ const START = `(async () => {
 /** Frames and the worst frame since the last sample, the heap, and the site clock shown in the top bar. */
 const SAMPLE = `(() => {
   const s = window.__session;
-  const out = { frames: s.frames, worst: s.worst, lost: s.lost, restored: s.restored, heap: performance.memory?.usedJSHeapSize ?? null, heapTotal: performance.memory?.totalJSHeapSize ?? null, clock: document.querySelector('[data-hud="top"]')?.textContent.match(/\\d{2}:\\d{2}/)?.[0] ?? null, nodes: document.getElementsByTagName('*').length };
+  const d = s.deltas.sort((a, b) => a - b);
+  const q = (p) => (d.length ? d[Math.min(d.length - 1, Math.floor(p * d.length))] : null);
+  const g = window.__gl;
+  const out = { frames: s.frames, worst: s.worst, p95: q(0.95), p99: q(0.99), lost: s.lost, restored: s.restored, heap: performance.memory?.usedJSHeapSize ?? null, heapTotal: performance.memory?.totalJSHeapSize ?? null, clock: document.querySelector('[data-hud="top"]')?.textContent.match(/\\d{2}:\\d{2}/)?.[0] ?? null, nodes: document.getElementsByTagName('*').length, gl: g ? JSON.parse(JSON.stringify(g)) : null };
   s.frames = 0;
   s.worst = 0;
+  s.deltas = [];
+  if (g) Object.assign(g, { texBytes: 0, bufBytes: 0, tex: [0, 0], buf: [0, 0], prog: [0, 0], fb: [0, 0], sizes: {} });
   return out;
 })()`;
 

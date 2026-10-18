@@ -5,12 +5,20 @@
 // slowdown over a long session shows as a trend. Run `vite build` first.
 // Development only.
 //
-//   node scripts/desktop-session.mjs [minutes=10] [quality=high] [speed key 1-4 = 4 (8×)] [--size=1920x1080] [--json=<file>] [-- Chromium switches]
+//   node scripts/desktop-session.mjs [minutes=10] [quality=high] [speed key 1-4 = 4 (8×)] [--size=1920x1080] [--json=<file>]
+//        [--save=<file>] [--settings=<json>] [--keys=<k1,k2>] [--orbit] [-- Chromium switches]
 //
 // It runs with vsync, as a player's game does, so the frame rate tops out at
 // the display's refresh rate. The window opens without taking focus. --size
 // sets the window's content size and the device scale factor to 1, as on a
-// screen of that resolution at 100 % scaling.
+// screen of that resolution at 100 % scaling. For the memory check's
+// one-thing-at-a-time runs: --save plays a given save instead of a fresh busy
+// one, --settings merges game settings over the run's (e.g.
+// {"labels":"off"}), --keys presses keys once the game runs (`space` pauses,
+// `v` opens a management page), and --orbit turns the camera all the while.
+// Every sample also counts the WebGL work since the last: bytes uploaded to
+// textures and buffers, and textures, buffers, programs and framebuffers made
+// and deleted.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,14 +35,30 @@ const minutes = Number(minutesArg ?? 10);
 const every = minutes >= 10 ? 30 : 15;
 const size = own.find((a) => a.startsWith('--size='))?.slice(7);
 if (size) switches.push('--force-device-scale-factor=1');
+const given = own.find((a) => a.startsWith('--save='))?.slice(7);
+const settings = own.find((a) => a.startsWith('--settings='))?.slice(11) ?? '';
+const keys = own.find((a) => a.startsWith('--keys='))?.slice(7) ?? '';
+const orbit = own.includes('--orbit');
 const electron = (await import('electron')).default;
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-session-'));
 try {
-  const save = path.join(dir, 'save.json');
-  execFileSync(process.execPath, [path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(root, 'scripts', 'bench-save.ts'), save], { stdio: 'inherit' });
+  const save = given ? path.resolve(given) : path.join(dir, 'save.json');
+  if (!given) execFileSync(process.execPath, [path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(root, 'scripts', 'bench-save.ts'), save], { stdio: 'inherit' });
   spawnSync(electron, [path.join(root, 'scripts', 'bench', 'session.mjs'), ...switches], {
-    env: { ...process.env, WAREFLOW_BENCH_DIR: dir, WAREFLOW_BENCH_SAVE: save, WAREFLOW_BENCH_QUALITY: quality, WAREFLOW_SESSION_MINUTES: String(minutes), WAREFLOW_SESSION_SPEED: speed, WAREFLOW_SESSION_EVERY: String(every), WAREFLOW_SESSION_SIZE: size ?? '' },
+    env: {
+      ...process.env,
+      WAREFLOW_BENCH_DIR: dir,
+      WAREFLOW_BENCH_SAVE: save,
+      WAREFLOW_BENCH_QUALITY: quality,
+      WAREFLOW_SESSION_MINUTES: String(minutes),
+      WAREFLOW_SESSION_SPEED: speed,
+      WAREFLOW_SESSION_EVERY: String(every),
+      WAREFLOW_SESSION_SIZE: size ?? '',
+      WAREFLOW_SESSION_SETTINGS: settings,
+      WAREFLOW_SESSION_KEYS: keys,
+      WAREFLOW_SESSION_ORBIT: orbit ? '1' : '',
+    },
     stdio: 'inherit',
     timeout: (minutes * 60 + 180) * 1000,
   });
@@ -43,10 +67,18 @@ try {
   if (r.error) console.log(`ERROR ${r.error}`);
   const mb = (b) => (b === null ? '-' : (b / 1e6).toFixed(0));
   const gpuPrivate = (s) => s.processes.filter((p) => p.type === 'GPU').reduce((n, p) => n + (p.privateMb ?? 0), 0);
-  for (const s of r.samples) console.log(`${String(s.t).padStart(5)} s  ${s.fps.toFixed(1).padStart(6)} fps  worst ${s.worst.toFixed(0).padStart(4)} ms  heap ${mb(s.heap).padStart(4)} MB  all processes ${String(s.totalMb).padStart(5)} MB  GPU process private ${String(gpuPrivate(s)).padStart(5)} MB  clock ${s.clock}  DOM ${s.nodes}${s.lost ? `  CONTEXT LOST ${s.lost}` : ''}`);
+  for (const s of r.samples) {
+    const gl = s.gl ? `  uploads ${(s.gl.texBytes / 1e6).toFixed(1)}+${(s.gl.bufBytes / 1e6).toFixed(1)} MB tex+buf, made/deleted tex ${s.gl.tex[0]}/${s.gl.tex[1]} buf ${s.gl.buf[0]}/${s.gl.buf[1]}` : '';
+    console.log(`${String(s.t).padStart(5)} s  ${s.fps.toFixed(1).padStart(6)} fps  p95/p99 ${s.p95?.toFixed(1) ?? '-'}/${s.p99?.toFixed(1) ?? '-'} ms  worst ${s.worst.toFixed(0).padStart(4)} ms  heap ${mb(s.heap).padStart(4)} MB  all processes ${String(s.totalMb).padStart(5)} MB  GPU process private ${String(gpuPrivate(s)).padStart(5)} MB  clock ${s.clock}  DOM ${s.nodes}${s.lost ? `  CONTEXT LOST ${s.lost}` : ''}${gl}`);
+  }
   const first = r.samples[0];
   const last = r.samples.at(-1);
-  if (first && last) console.log(`heap ${mb(first.heap)} → ${mb(last.heap)} MB, all processes ${first.totalMb} → ${last.totalMb} MB, context lost ${r.samples.reduce((n, s) => n + s.lost, 0)} times, console errors ${r.errors.length}`);
+  if (first && last) {
+    console.log(`heap ${mb(first.heap)} → ${mb(last.heap)} MB, all processes ${first.totalMb} → ${last.totalMb} MB, context lost ${r.samples.reduce((n, s) => n + s.lost, 0)} times, console errors ${r.errors.length}`);
+    const g0 = gpuPrivate(first);
+    const g1 = gpuPrivate(last);
+    console.log(`GPU process private ${g0} → ${g1} MB, ${((g1 - g0) / Math.max(1, last.t - first.t)).toFixed(2)} MB/s`);
+  }
   const json = own.find((a) => a.startsWith('--json='));
   if (json) writeFileSync(json.slice(7), JSON.stringify(r, null, 2));
 } finally {
