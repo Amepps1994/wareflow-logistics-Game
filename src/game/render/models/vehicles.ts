@@ -333,9 +333,9 @@ export function forkliftGeometries(): ForkliftGeometries {
   const b = new GeoBuilder();
   const steel = '#3a4150';
   // chassis and body, the counterweight behind, the battery cover between
-  b.rbox(1.55, 0.72, 1.12, 0.16, -0.18, 0.64, 0, P.forkliftYellow, { ao: 0.78 });
+  b.rbox(1.55, 0.72, 1.12, 0.16, -0.18, 0.64, 0, P.forkliftBody, { ao: 0.78 });
   b.rbox(0.62, 0.86, 1.16, 0.14, -0.92, 0.72, 0, P.forkliftDark, { ao: 0.85 });
-  b.box(0.5, 0.1, 1.0, -0.15, 1.04, 0, P.forkliftOrange);
+  b.box(0.5, 0.1, 1.0, -0.15, 1.04, 0, P.forkliftTrim);
   // the operator's floor plate, the dash with its battery gauge, and a step either side
   b.box(0.45, 0.03, 0.9, 0.33, 1.015, 0, '#1d222c');
   b.box(0.12, 0.3, 0.56, 0.52, 1.17, 0, P.forkliftDark);
@@ -381,7 +381,7 @@ export function forkliftGeometries(): ForkliftGeometries {
     b.cyl(0.14, 0.14, 0.26 + OFF, 10, 0.38, 0.3, s * 0.5, P.hub, { rx: Math.PI / 2 });
     b.cyl(0.25, 0.25, 0.24, 12, -0.82, 0.25, s * 0.48, P.tyre, { rx: Math.PI / 2 });
     b.cyl(0.12, 0.12, 0.24 + OFF, 10, -0.82, 0.25, s * 0.48, P.hub, { rx: Math.PI / 2 });
-    b.box(0.72, 0.05, 0.3, 0.38, 0.655, s * 0.62, P.forkliftYellow);
+    b.box(0.72, 0.05, 0.3, 0.38, 0.655, s * 0.62, P.forkliftBody);
   }
   // hazard light mount (the beacon sits on it: layers/vehicles.ts)
   b.box(0.12, 0.08, 0.12, -0.7, FORKLIFT_GUARD_Y + 0.15, 0, P.forkliftDark);
