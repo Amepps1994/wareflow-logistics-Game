@@ -19,14 +19,41 @@ const WHEEL_R = 0.5;
  */
 const OFF = 0.012;
 
-/** A wheel: the tyre, a steel rim a touch proud of its sidewall and a hub cap proud of that. */
-function wheels(b: GeoBuilder, x: number, track: number, r = WHEEL_R, dual = false) {
+/**
+ * A wheel of a vehicle: where its hub sits in the vehicle's frame (x along the vehicle, z across it, the axle
+ * along z), its radius and width, and whether it turns with the steering. The wheels are not part of the body
+ * geometry: the vehicle layer draws them from one instanced mesh per size, rolled by the distance travelled and
+ * steered by the way the vehicle is turning (render/layers/vehicles.ts, render/wheelMotion.ts).
+ */
+export interface WheelSpec {
+  x: number;
+  z: number;
+  r: number;
+  w: number;
+  steer: boolean;
+}
+
+/** A wheel's geometry at the origin, its axle along z: the tyre, a steel rim a touch proud of its sidewall and a hub cap proud of that. */
+const wheelCache = new Map<string, THREE.BufferGeometry>();
+export function wheelGeometry(r: number, w: number): THREE.BufferGeometry {
+  const key = `${r}:${w}`;
+  const hit = wheelCache.get(key);
+  if (hit) return hit;
+  const b = new GeoBuilder();
+  b.cyl(r, r, w, 16, 0, 0, 0, P.tyre, { rx: Math.PI / 2 });
+  b.cyl(r * 0.62, r * 0.62, w + OFF, 12, 0, 0, 0, P.rim, { rx: Math.PI / 2 });
+  b.cyl(r * 0.3, r * 0.3, w + OFF * 2, 10, 0, 0, 0, P.hub, { rx: Math.PI / 2 });
+  // a tread block on the tyre, so the roll shows
+  b.box(r * 0.5, 0.03, w * 0.6, 0, r - 0.008, 0, shade(P.tyre, 1.35));
+  const g = b.build();
+  wheelCache.set(key, g);
+  return g;
+}
+
+/** The pair of wheels on an axle at x: single or dual tyres, `steer` for a steered axle. */
+function axle(into: WheelSpec[], x: number, track: number, r = WHEEL_R, dual = false, steer = false): void {
   const w = dual ? 0.5 : 0.36;
-  for (const side of [-1, 1]) {
-    b.cyl(r, r, w, 16, x, r, side * track, P.tyre, { rx: Math.PI / 2 });
-    b.cyl(r * 0.62, r * 0.62, w + OFF, 12, x, r, side * track, P.rim, { rx: Math.PI / 2 });
-    b.cyl(r * 0.3, r * 0.3, w + OFF * 2, 10, x, r, side * track, P.hub, { rx: Math.PI / 2 });
-  }
+  for (const side of [-1, 1]) into.push({ x, z: side * track, r, w, steer });
 }
 
 /** A mudflap hanging behind a wheel (the wheel's centre is at x). */
@@ -145,6 +172,10 @@ export interface TruckGeometries {
   trailer: THREE.BufferGeometry | null;
   /** Length of the decal panel and its centre x (in the frame of the part carrying it). */
   decal: { len: number; cx: number; y: number; h: number; onTrailer: boolean };
+  /** The wheels under the cab and the rigid body, in the body's frame. */
+  wheels: WheelSpec[];
+  /** The trailer's wheels, in its frame (empty for a rigid truck). */
+  trailerWheels: WheelSpec[];
 }
 
 const cache = new Map<string, TruckGeometries>();
@@ -159,6 +190,8 @@ export function truckGeometries(kind: TruckKind, accent: string, cabAccent: bool
   const track = width / 2 - 0.22;
   let result: TruckGeometries;
   const hw = width / 2;
+  const wheels: WheelSpec[] = [];
+  const trailerWheels: WheelSpec[] = [];
   if (kind === 'semi') {
     const t = new GeoBuilder();
     const fo = spec.frontOverhang;
@@ -169,9 +202,9 @@ export function truckGeometries(kind: TruckKind, accent: string, cabAccent: bool
     t.cyl(0.62, 0.62, 0.12, 16, -wb, 1.02, 0, '#3a4150');
     // fuel tanks
     for (const s of [-1, 1]) t.cyl(0.32, 0.32, 1.1, 12, -1.9, 0.72, s * 0.95, P.truckGrey, { rz: Math.PI / 2 });
-    wheels(t, 0, track);
-    wheels(t, -wb + 0.55, track, WHEEL_R, true);
-    wheels(t, -wb - 0.55, track, WHEEL_R, true);
+    axle(wheels, 0, track, WHEEL_R, false, true);
+    axle(wheels, -wb + 0.55, track, WHEEL_R, true);
+    axle(wheels, -wb - 0.55, track, WHEEL_R, true);
     // mudguards over the drive axles and flaps behind them
     for (const s of [-1, 1]) t.box(2.3, 0.06, 0.64, -wb, 1.03, s * track, P.truckDark);
     mudflap(t, -wb - 0.55, track, WHEEL_R, 0.5);
@@ -186,14 +219,16 @@ export function truckGeometries(kind: TruckKind, accent: string, cabAccent: bool
     tr.box(0.5, 0.08, 0.3, -1.6, 0.12, 0.85, P.truckDark);
     tr.box(0.5, 0.08, 0.3, -1.6, 0.12, -0.85, P.truckDark);
     underrunBars(tr, -2.1, -tl + 1.3, hw, 0.6);
-    wheels(tr, -tl + 0.55, track, WHEEL_R, true);
-    wheels(tr, -tl - 0.55, track, WHEEL_R, true);
+    axle(trailerWheels, -tl + 0.55, track, WHEEL_R, true);
+    axle(trailerWheels, -tl - 0.55, track, WHEEL_R, true);
     for (const s of [-1, 1]) tr.box(2.3, 0.06, 0.64, -tl, 1.03, s * track, P.truckDark);
     mudflap(tr, -tl - 0.55, track, WHEEL_R, 0.5);
     result = {
       body: t.build(),
       trailer: tr.build(),
       decal: { len: (front - rear) * 0.82, cx: (front + rear) / 2, y: 2.55, h: 2.0, onTrailer: true },
+      wheels,
+      trailerWheels,
     };
   } else {
     const b = new GeoBuilder();
@@ -206,8 +241,8 @@ export function truckGeometries(kind: TruckKind, accent: string, cabAccent: bool
     cab(b, fo, cabBack, width, van ? 0.7 : 0.82, van ? 2.55 : 2.95, cabColor, false, accent);
     b.box(wb + spec.rearOverhang + 0.4, 0.3, 1.05, (rear + fo) / 2 - 0.2, 0.62, 0, P.truckDark);
     cargoBox(b, cabBack - 0.08, rear, width, van ? 0.85 : 1.0, van ? 3.0 : 3.55, accent);
-    wheels(b, 0, track, r);
-    wheels(b, -wb, track, r, !van);
+    axle(wheels, 0, track, r, false, true);
+    axle(wheels, -wb, track, r, !van);
     mudflap(b, -wb, track, r, van ? 0.4 : 0.5);
     if (!van) {
       // a lorry's rear duals get mudguards under the box; underrun bars fill the gap between the axles
@@ -219,20 +254,27 @@ export function truckGeometries(kind: TruckKind, accent: string, cabAccent: bool
       body: b.build(),
       trailer: null,
       decal: { len: (front - rear) * 0.84, cx: (front + rear) / 2, y: van ? 2.05 : 2.35, h: van ? 1.55 : 1.85, onTrailer: false },
+      wheels,
+      trailerWheels,
     };
   }
   cache.set(key, result);
   return result;
 }
 
-let tractorCache: THREE.BufferGeometry | null = null;
+export interface TractorGeometries {
+  body: THREE.BufferGeometry;
+  wheels: WheelSpec[];
+}
+
+let tractorCache: TractorGeometries | null = null;
 
 /**
  * YT-1, a terminal tractor: one-seat cab offset to the left, low engine hood
  * beside it, a sloped rear deck with a fifth wheel and chunky wheels. Built
  * facing +x with the origin on the front axle; wheelbase 2.9 m.
  */
-export function tractorGeometry(): THREE.BufferGeometry {
+export function tractorGeometry(): TractorGeometries {
   if (tractorCache) return tractorCache;
   const b = new GeoBuilder();
   const wb = 2.9;
@@ -280,10 +322,11 @@ export function tractorGeometry(): THREE.BufferGeometry {
   // mudguards and rear light bar
   for (const s of [-1, 1]) b.box(1.1, 0.08, 0.6, -wb, 1.22, s * (W / 2 - 0.3), OD);
   b.box(0.08, 0.14, W * 0.8, -(wb + ro) + 0.02, 0.98, 0, P.taillight);
-  // chunky wheels: singles at the front, duals at the back
-  wheels(b, 0, W / 2 - 0.28, 0.56);
-  wheels(b, -wb, W / 2 - 0.3, 0.56, true);
-  tractorCache = b.build();
+  // chunky wheels: singles at the front, which steer, duals at the back
+  const wheels: WheelSpec[] = [];
+  axle(wheels, 0, W / 2 - 0.28, 0.56, false, true);
+  axle(wheels, -wb, W / 2 - 0.3, 0.56, true);
+  tractorCache = { body: b.build(), wheels };
   return tractorCache;
 }
 
@@ -324,6 +367,8 @@ interface ForkliftGeometries {
   carriage: THREE.BufferGeometry;
   /** The work lamps' lenses, on the guard's front corners, drawn with the glowing material so they light up at night while the forklift works. */
   lamps: THREE.BufferGeometry;
+  /** The load wheels at the front and the steered pair at the back (a counterbalance truck steers with its rear axle). */
+  wheels: WheelSpec[];
 }
 
 let forkliftCache: ForkliftGeometries | null = null;
@@ -375,13 +420,12 @@ export function forkliftGeometries(): ForkliftGeometries {
   for (const z of [-0.26, 0.26]) b.box(0.06, 2.0, 0.06, 0.71, 1.3, z, '#8a94a6');
   b.cyl(0.045, 0.045, 1.78, 8, 0.66, 1.21, 0, '#9aa5b7');
   for (const z of [-0.14, 0.14]) b.box(0.02, 1.7, 0.03, 0.66, 1.25, z, '#1d222c');
-  // wheels with their hubs; fenders over the front pair
+  // fenders over the front wheels (the wheels themselves are instanced: `wheels` below)
+  for (const s of [-1, 1]) b.box(0.72, 0.05, 0.3, 0.38, 0.655, s * 0.62, P.forkliftBody);
+  const wheels: WheelSpec[] = [];
   for (const s of [-1, 1]) {
-    b.cyl(0.3, 0.3, 0.26, 12, 0.38, 0.3, s * 0.5, P.tyre, { rx: Math.PI / 2 });
-    b.cyl(0.14, 0.14, 0.26 + OFF, 10, 0.38, 0.3, s * 0.5, P.hub, { rx: Math.PI / 2 });
-    b.cyl(0.25, 0.25, 0.24, 12, -0.82, 0.25, s * 0.48, P.tyre, { rx: Math.PI / 2 });
-    b.cyl(0.12, 0.12, 0.24 + OFF, 10, -0.82, 0.25, s * 0.48, P.hub, { rx: Math.PI / 2 });
-    b.box(0.72, 0.05, 0.3, 0.38, 0.655, s * 0.62, P.forkliftBody);
+    wheels.push({ x: 0.38, z: s * 0.5, r: 0.3, w: 0.26, steer: false });
+    wheels.push({ x: -0.82, z: s * 0.48, r: 0.25, w: 0.24, steer: true });
   }
   // hazard light mount (the beacon sits on it: layers/vehicles.ts)
   b.box(0.12, 0.08, 0.12, -0.7, FORKLIFT_GUARD_Y + 0.15, 0, P.forkliftDark);
@@ -396,6 +440,6 @@ export function forkliftGeometries(): ForkliftGeometries {
   for (const y of [0.95, 1.25, 1.52]) c.box(0.04, 0.04, 0.8, 0.8, y, 0, steel);
   const l = new GeoBuilder();
   for (const s of [-1, 1]) l.box(0.06, 0.09, 0.14, 0.43, FORKLIFT_GUARD_Y + 0.105, s * 0.44, P.headlight);
-  forkliftCache = { body: b.build(), carriage: c.build(), lamps: l.build() };
+  forkliftCache = { body: b.build(), carriage: c.build(), lamps: l.build(), wheels };
   return forkliftCache;
 }

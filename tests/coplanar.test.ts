@@ -21,7 +21,7 @@ import { conveyorDocks, conveyorNet } from '../src/game/layout/conveyors';
 import { SiteLayer } from '../src/game/render/layers/site';
 import { ApronLayer } from '../src/game/render/layers/apron';
 import { buildStaticWorld } from '../src/game/render/layers/staticWorld';
-import { forkliftGeometries, tractorGeometry, truckGeometries } from '../src/game/render/models/vehicles';
+import { forkliftGeometries, tractorGeometry, truckGeometries, wheelGeometry, type WheelSpec } from '../src/game/render/models/vehicles';
 import { vehicleMaterial } from '../src/game/render/geo';
 import { litMaterial } from '../src/game/render/nightLights';
 import { ownedEdge } from '../src/game/layout/siteLayout';
@@ -355,18 +355,32 @@ test('no vehicle is drawn twice in one plane', () => {
     m.position.x = x;
     root.add(m);
   };
+  // the wheels are instanced by the vehicle layer; here each sits on its axle as a mesh of its own, against the body
+  const addWheels = (wheels: readonly WheelSpec[], name: string) => {
+    for (const w of wheels) {
+      const m = new THREE.Mesh(wheelGeometry(w.r, w.w), vehicleMaterial());
+      m.name = `${name} wheel`;
+      m.position.set(x + w.x, w.r, w.z);
+      root.add(m);
+    }
+  };
   const forklift = forkliftGeometries();
   add(forklift.body, 'forklift');
   add(forklift.carriage, 'forklift carriage');
   add(forklift.lamps, 'forklift lamps', litMaterial({ vertexColors: true }));
+  addWheels(forklift.wheels, 'forklift');
   x += 30;
-  add(tractorGeometry(), 'tractor');
+  const tractor = tractorGeometry();
+  add(tractor.body, 'tractor');
+  addWheels(tractor.wheels, 'tractor');
   for (const kind of Object.keys(TRUCK_SPECS) as TruckKind[]) {
     x += 30;
     const t = truckGeometries(kind, '#e14b3f', kind === 'box');
     add(t.body, `${kind} body`);
+    addWheels(t.wheels, `${kind} body`);
     x += 15; // the trailer is drawn behind the cab, on its own pivot
     add(t.trailer, `${kind} trailer`);
+    addWheels(t.trailerWheels, `${kind} trailer`);
   }
   const found = overlaps(facesOf(root));
   assert.equal(found.length, 0, `coplanar overlaps:\n${describe(found)}`);
