@@ -952,7 +952,12 @@ conditioner's rumble by LudwigMueller). Those loops are the bed; the nearest
 few trucks and forklifts are heard on their own as well, each panned to where
 it is across the screen and pitched by its speed (a low idle at a door, a
 rising note as a truck pulls away), and a placed sound such as the reversing
-beeper comes from where it happens. Settings → Sound lists who recorded
+beeper comes from where it happens. Five more recordings play on live events
+alone: a dock's roll-up door starting to move, a forklift's hydraulics as its
+mast rises, a sorter's scanner and label printer, a pallet landing on a rack's
+wire deck, and a forklift's motor failing (Adafruit's warehouse and shipping
+recordings, a Kenney blip, and m1a2t3z4's "Car breaks down" via AltSFX, all
+CC0). Settings → Sound lists who recorded
 what, and `public/audio/CREDITS.md` gives each file's sources, edits and
 licence: all are CC0 except the reversing beeper and the yard ambience, which
 are CC BY-SA 4.0 because their source files come from the CC-Sounds pack.
