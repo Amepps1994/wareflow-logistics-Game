@@ -105,6 +105,35 @@ export const VEST_COLOR: Record<StaffRole, string> = {
   it: '#eef1f7',
   sales: '#eef1f7',
 };
+
+/**
+ * The same roles told apart without colour vision (Settings → Display → Vest colours): orange, blue, white and a dark
+ * grey, which differ in brightness as well as hue, so the lime and yellow pair that reads alike to most colour-blind
+ * players is gone; office staff keep white, as the clerks then wear it with a blue band in the Staff tab's dots.
+ */
+export const VEST_COLOR_DISTINCT: Record<StaffRole, string> = {
+  operator: '#ff7a1a',
+  checker: '#f4f6fb',
+  clerk: '#2f7bff',
+  sorter: '#2b3550',
+  manager: '#f4f6fb',
+  logistics: '#f4f6fb',
+  accountant: '#f4f6fb',
+  it: '#f4f6fb',
+  sales: '#f4f6fb',
+};
+
+let vestPalette: Record<StaffRole, string> = VEST_COLOR;
+
+/** Choose the vest colours in use (the UI store sets it from the settings). */
+export function setVestPalette(distinct: boolean): void {
+  vestPalette = distinct ? VEST_COLOR_DISTINCT : VEST_COLOR;
+}
+
+/** The vest colour of a role under the palette in use. */
+export function vestColor(role: StaffRole): string {
+  return vestPalette[role];
+}
 /** What office staff wear at their desks (no hi-vis or hard hat in the office): a shirt colour each, by role. */
 export const OFFICE_SHIRT: Record<StaffRole, string> = {
   operator: '#2b3550',

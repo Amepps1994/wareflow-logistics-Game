@@ -891,6 +891,15 @@ you type.
 In the Windows app, `F11` (or `Alt+Enter`) toggles fullscreen and `Ctrl +` /
 `Ctrl −` / `Ctrl 0` set the interface size.
 
+The lettered shortcuts (`F`, `N`, `G`, `V`, `R`, `O`, `C`, `L`, `/`, `H`) can
+be moved to other keys under **Settings → Controls**: click a key and press
+the one you want (Space, the speed keys, pan and rotate, zoom and the site
+keys stay where they are). The Controls help shows the keys as you have them.
+**Settings → Display → Vest colours** swaps the hi-vis vests for a set told
+apart by brightness as well as hue (orange, white, blue and dark grey) for
+colour-blind players, and the Staff tab shows a role icon beside every name
+either way.
+
 ### Display and performance
 
 Settings → Display sets **Graphics**: High draws the world at the display's

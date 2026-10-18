@@ -17,6 +17,7 @@
 import type { GameState, WeatherKind } from '../../types/game';
 import { SAVE } from '../config/balance';
 import { WEATHER_KINDS } from '../config/weather';
+import { sanitizeKeybinds, type Keybinds } from '../config/keys';
 import { emptyState, syncLayoutState } from '../simulation/createInitialState';
 import { isSiteId } from '../config/sites';
 import { NOT_SET } from '../../utils/format';
@@ -71,7 +72,13 @@ export interface UiSettings {
   autoUpdate: boolean;
   /** UI size: text, panels and controls, not the world. */
   uiScale: UiScale;
+  /** Hi-vis vest colours in the world and the Staff tab: the standard set, or one told apart without colour vision (config/staff.ts). */
+  vestPalette: VestPalette;
+  /** Lettered shortcuts moved to other keys (config/keys.ts); empty for the defaults. */
+  keybinds: Keybinds;
 }
+
+export type VestPalette = 'standard' | 'distinct';
 
 export type GraphicsQuality = 'ultra' | 'high' | 'balanced' | 'low';
 
@@ -112,6 +119,8 @@ export const DEFAULT_SETTINGS: UiSettings = {
   updateCheck: true,
   autoUpdate: true,
   uiScale: 'standard',
+  vestPalette: 'standard',
+  keybinds: {},
 };
 
 /**
@@ -133,6 +142,8 @@ const DEVICE_SETTINGS = [
   'updateCheck',
   'autoUpdate',
   'uiScale',
+  'vestPalette',
+  'keybinds',
   'sound',
   'volume',
   'ambience',
@@ -149,6 +160,7 @@ const SETTING_VALUES = {
   renderScale: RENDER_SCALES,
   frameCap: [0, 30, 60],
   uiScale: ['compact', 'standard', 'large'],
+  vestPalette: ['standard', 'distinct'],
 } as const satisfies { [K in keyof UiSettings]?: readonly UiSettings[K][] };
 
 /** Settings that are a number between 0 and 1. */
@@ -170,7 +182,9 @@ export function sanitizeSettings(raw: unknown): UiSettings {
     const v = src[key];
     if (v === undefined) continue;
     const allowed = choices[key];
-    if (allowed) {
+    if (key === 'keybinds') {
+      dst[key] = sanitizeKeybinds(v);
+    } else if (allowed) {
       if (allowed.includes(v)) dst[key] = v;
     } else if ((UNIT_SETTINGS as readonly string[]).includes(key)) {
       if (typeof v === 'number' && Number.isFinite(v)) dst[key] = Math.min(1, Math.max(0, v));

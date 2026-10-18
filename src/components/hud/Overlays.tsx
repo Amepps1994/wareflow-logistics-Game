@@ -4,6 +4,7 @@ import { useGameStore } from '../../stores/gameStore';
 import { useNetwork, useSim } from '../../hooks/useSim';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { labelsByPosition, refreshKeyLabels, useKeyLabels, type KeyLabels } from '../../hooks/useKeyLabels';
+import { boundKey, keyCap, type Keybinds, type ShortcutAction } from '../../game/config/keys';
 import { fmtMoney } from '../../utils/format';
 import { desktop } from '../../game/desktop';
 import { activeSaveSlot, type SlotClaim } from '../../game/save/saveSystem';
@@ -38,26 +39,30 @@ const hasTouch = () => typeof window !== 'undefined' && ('ontouchstart' in windo
  * The keyboard list; pan and rotate show their keys as the player's layout prints them (see useKeyLabels),
  * and say they go by position where the browser cannot tell the layout and the letters are US ones (byPosition).
  */
-const keyList = (k: KeyLabels, byPosition: boolean): [string[], string][] => [
-  [['Space'], 'Pause / resume'],
-  [['1', '2', '3', '4'], 'Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× slow to 2× for decisions)'],
-  [['F'], 'Focus selected (press twice to follow)'],
-  [['Esc'], 'Close a menu, deselect, then close the open page'],
-  [['Tab'], 'Cycle trucks and forklifts (Shift+Tab back)'],
-  [['N'], 'Next thing that needs attention (Shift+N back)'],
-  [['[', ']'], 'Previous / next site'],
-  [['G'], 'Goals'],
-  [['V'], 'Close the open page, or open the last one again'],
-  [[k.KeyW, k.KeyA, k.KeyS, k.KeyD], byPosition ? 'Pan, by key position: Z Q S D on a French keyboard (arrow keys too)' : 'Pan (arrow keys too)'],
-  [[k.KeyQ, k.KeyE], byPosition ? 'Rotate 90°, by key position: A and E on a French keyboard' : 'Rotate 90°'],
-  [['+', '−'], 'Zoom'],
-  [['R'], 'Reset camera'],
-  [['O'], 'Whole-site view'],
-  [['C'], 'Roof: auto / open / closed'],
-  [['L'], 'Labels: smart / all / off'],
-  [['/'], 'Search'],
-  [['H'], 'This help'],
-];
+const keyList = (k: KeyLabels, byPosition: boolean, kb: Keybinds): [string[], string][] => {
+  // the lettered shortcuts as the player has bound them (Settings → Controls)
+  const key = (id: ShortcutAction) => keyCap(boundKey(id, kb));
+  return [
+    [['Space'], 'Pause / resume'],
+    [['1', '2', '3', '4'], 'Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× slow to 2× for decisions)'],
+    [[key('focus')], 'Focus selected (press twice to follow)'],
+    [['Esc'], 'Close a menu, deselect, then close the open page'],
+    [['Tab'], 'Cycle trucks and forklifts (Shift+Tab back)'],
+    [[key('nextIssue')], `Next thing that needs attention (Shift+${key('nextIssue')} back)`],
+    [['[', ']'], 'Previous / next site'],
+    [[key('goals')], 'Goals and achievements'],
+    [[key('page')], 'Close the open page, or open the last one again'],
+    [[k.KeyW, k.KeyA, k.KeyS, k.KeyD], byPosition ? 'Pan, by key position: Z Q S D on a French keyboard (arrow keys too)' : 'Pan (arrow keys too)'],
+    [[k.KeyQ, k.KeyE], byPosition ? 'Rotate 90°, by key position: A and E on a French keyboard' : 'Rotate 90°'],
+    [['+', '−'], 'Zoom'],
+    [[key('reset')], 'Reset camera'],
+    [[key('overview')], 'Whole-site view'],
+    [[key('roof')], 'Roof: auto / open / closed'],
+    [[key('labels')], 'Labels: smart / all / off'],
+    [[key('search')], 'Search'],
+    [[key('help')], 'This help (the keys can be changed in Settings → Controls)'],
+  ];
+};
 
 /** Window keys of the desktop app (desktop/main.mjs). */
 const DESKTOP_KEYS: [string[], string][] = [
@@ -95,6 +100,7 @@ export function HelpOverlay() {
   // the guided shift on the site on screen: running, or over (done, skipped, or never taken on a quick start)
   const tutorialActive = useSim((st) => st.tutorial.active);
   const keys = useKeyLabels();
+  const binds = useUiStore((u) => u.settings.keybinds);
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(ref, open);
   // the layout may have been switched since the game started
@@ -152,7 +158,7 @@ export function HelpOverlay() {
               <IconKeyboard size={15} /> Keyboard
             </h3>
             <dl className={s.list}>
-              {[...keyList(keys, labelsByPosition()), ...(desktop ? DESKTOP_KEYS : [])].map(([k, v]) => (
+              {[...keyList(keys, labelsByPosition(), binds), ...(desktop ? DESKTOP_KEYS : [])].map(([k, v]) => (
                 <div key={v}>
                   <dt>
                     {k.map((x) => (

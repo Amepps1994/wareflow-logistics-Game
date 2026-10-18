@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import type { GameState, StaffMember } from '../../../types/game';
 import { FLOOR_Y } from '../../layout/siteLayout';
-import { OFFICE_SHIRT, VEST_COLOR } from '../../config/staff';
+import { OFFICE_SHIRT, vestColor } from '../../config/staff';
 import { OFFICE_BLOCK, inOfficeBlock } from '../../layout/officeDesks';
 import { personHash } from '../../../data/people';
 import { GeoBuilder } from '../geo';
@@ -330,7 +330,7 @@ export class PeopleLayer {
       this.m.compose(this.v, this.q, this.one);
       // the floor kit (hard hat, hi-vis bands) or the office one (shirt sleeves, lanyard, no hat)
       this.vest.setMatrixAt(i, this.m);
-      this.vest.setColorAt(i, this.color.set(desk ? OFFICE_SHIRT[p.m.role] : VEST_COLOR[p.m.role]));
+      this.vest.setColorAt(i, this.color.set(desk ? OFFICE_SHIRT[p.m.role] : vestColor(p.m.role)));
       this.body.setMatrixAt(i, desk ? this.zero : this.m);
       this.skin.setMatrixAt(i, desk ? this.zero : this.m);
       this.hairBand.setMatrixAt(i, desk ? this.zero : this.m);

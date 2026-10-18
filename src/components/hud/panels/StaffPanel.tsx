@@ -5,17 +5,35 @@ import { useUiStore } from '../../../stores/uiStore';
 import { staffView, type StaffRow, type TrainRow, type TrainingCrew } from '../../../game/ui-model/staff';
 import type { OfficeView } from '../../../game/ui-model/office';
 import { OFFICE } from '../../../game/config/office';
-import { ROLE_LABEL, ROLE_SHORT, SKILL, STAFF, VEST_COLOR } from '../../../game/config/staff';
-import type { ShiftId } from '../../../types/game';
+import { ROLE_LABEL, ROLE_SHORT, SKILL, STAFF, vestColor } from '../../../game/config/staff';
+import type { ShiftId, StaffRole } from '../../../types/game';
 import { fmtMoney } from '../../../utils/format';
 import { Button, Chip, IconTile, Progress, Section, Segmented, Toggle, cx } from '../../ui/primitives';
-import { IconBuilding2, IconGraduationCap, IconMinus, IconMoon, IconPlus, IconSun, IconSunset } from '../../ui/icons';
+import { IconBuilding2, IconClipboardCheck, IconForklift, IconGraduationCap, IconIdCard, IconMinus, IconMoon, IconPlus, IconScanLine, IconSun, IconSunset, type IconComponent } from '../../ui/icons';
 import { audio } from '../../../game/audio/audioService';
 import { selectAndFocus } from '../actions';
 import { Note, panelStyles as ps } from './common';
 import st from './StaffPanel.module.css';
 
 const SHIFT_ICON = { day: IconSun, evening: IconSunset, night: IconMoon } as const;
+
+/** A role's icon beside the name, so the roles are told apart without the vest colour. */
+const ROLE_ICON: Record<StaffRole, IconComponent> = {
+  operator: IconForklift,
+  checker: IconClipboardCheck,
+  clerk: IconIdCard,
+  sorter: IconScanLine,
+  manager: IconBuilding2,
+  logistics: IconBuilding2,
+  accountant: IconBuilding2,
+  it: IconBuilding2,
+  sales: IconBuilding2,
+};
+
+function RoleIcon({ role }: { role: StaffRole }) {
+  const Icon = ROLE_ICON[role];
+  return <Icon size={13} className={st.roleIcon} aria-label={ROLE_LABEL[role]} />;
+}
 
 /** The roster grid's columns: the role, then one per shift (the shift headers and the steppers under them). */
 const gridColumns = (shifts: number) => ({ gridTemplateColumns: `minmax(0, 1.15fr) repeat(${shifts}, minmax(0, 1fr))` });
@@ -107,7 +125,7 @@ export function StaffPanel() {
           {v.floorRoles.map((role) => (
             <div key={role} className={st.gridRow} role="row" style={gridColumns(v.roster.length)}>
               <span role="rowheader" className={st.roleCell}>
-                <i style={{ background: VEST_COLOR[role] }} aria-hidden />
+                <i style={{ background: vestColor(role) }} aria-hidden />
                 {ROLE_SHORT[role]}
               </span>
               {v.roster.map((row) => (
@@ -224,6 +242,7 @@ function PersonRow({ r }: { r: StaffRow }) {
       <i className={st.vestDot} style={{ background: r.vest }} aria-hidden />
       <span className={ps.rowName}>
         <span className={st.nameLine}>
+          <RoleIcon role={r.role} />
           <span className={st.name}>{r.name}</span>
           <SkillPips level={r.level} label={r.levelLabel} />
           <span className={st.trait}>{r.trait}</span>

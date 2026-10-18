@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useUiStore } from '../../stores/uiStore';
+import { SHORTCUTS, boundKey, keyAllowed, keyCap, usedBy, type Keybinds, type ShortcutAction } from '../../game/config/keys';
 import { useGameStore, runCommand } from '../../stores/gameStore';
 import { useSim } from '../../hooks/useSim';
 import { useDesktopState } from '../../hooks/useDesktopState';
@@ -16,6 +17,78 @@ import type { TaskPolicy } from '../../types/game';
 import { Field, Segmented, Toggle, Button, Kbd } from './primitives';
 import { IconRotateCcw } from './icons';
 import s from './SettingsMenu.module.css';
+
+/**
+ * The lettered shortcuts and the key each is on (config/keys.ts): click a key, press the new one. Space, the speed
+ * digits, pan and rotate (which go by where the keys sit), zoom and the site keys stay as they are.
+ */
+function KeyBinder({ keybinds, onChange }: { keybinds: Keybinds; onChange: (kb: Keybinds) => void }) {
+  const [listening, setListening] = useState<ShortcutAction | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!listening) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        setListening(null);
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (!keyAllowed(key)) {
+        setNote(key === ' ' ? 'Space pauses; it cannot be moved.' : `${keyCap(e.key)} is spoken for (pause, speed, pan, rotate, zoom, the sites). Try a letter such as J, K or X.`);
+        return;
+      }
+      const other = usedBy(key, keybinds);
+      if (other && other !== listening) {
+        setNote(`${keyCap(key)} already ${other === 'help' ? 'opens the' : 'does'} ${SHORTCUTS.find((x) => x.id === other)!.label.toLowerCase()}.`);
+        return;
+      }
+      const def = SHORTCUTS.find((x) => x.id === listening)!;
+      const next = { ...keybinds };
+      if (key === def.key) delete next[listening];
+      else next[listening] = key;
+      onChange(next);
+      setNote(null);
+      setListening(null);
+    };
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
+  }, [listening, keybinds, onChange]);
+  const changed = Object.keys(keybinds).length > 0;
+  return (
+    <>
+      <p className={s.hint}>Click a key and press the one you want. Space, the speed keys 1 to 4, pan and rotate, zoom and the site keys stay where they are.</p>
+      {SHORTCUTS.map((def) => (
+        <Field key={def.id} label={def.label}>
+          <Button
+            size="sm"
+            variant={listening === def.id ? 'primary' : 'secondary'}
+            aria-label={`${def.label}: key ${keyCap(boundKey(def.id, keybinds))}${listening === def.id ? ', press a key' : ''}`}
+            onClick={() => {
+              setNote(null);
+              setListening(listening === def.id ? null : def.id);
+            }}
+          >
+            {listening === def.id ? 'Press a key…' : <Kbd>{keyCap(boundKey(def.id, keybinds))}</Kbd>}
+          </Button>
+        </Field>
+      ))}
+      {note ? (
+        <p className={s.hint} role="status">
+          {note}
+        </p>
+      ) : null}
+      {changed ? (
+        <Field label="Default keys">
+          <Button size="sm" variant="ghost" icon={IconRotateCcw} onClick={() => onChange({})}>
+            Reset
+          </Button>
+        </Field>
+      ) : null}
+    </>
+  );
+}
 
 /** Settings popover: view, display, sound, operations policy and developer options. */
 export function SettingsMenu() {
@@ -189,6 +262,18 @@ export function SettingsMenu() {
         <Field label="Day and night" hint="Light follows the site clock: sunrise, golden evenings, and lamps and lit windows after dark. Off keeps it daytime.">
           <Toggle label="Day and night" checked={settings.dayNight} onChange={(dayNight) => update({ dayNight })} />
         </Field>
+        <Field label="Vest colours" hint="Standard: orange operators, lime checkers, blue clerks, yellow sorters. Distinct: orange, white, blue and dark grey, told apart by brightness as well as hue, for colour-blind players. The Staff tab shows a role icon beside everyone either way.">
+          <Segmented
+            label="Vest colours"
+            size="sm"
+            value={settings.vestPalette}
+            onChange={(v) => update({ vestPalette: v })}
+            options={[
+              { value: 'standard', label: 'Standard' },
+              { value: 'distinct', label: 'Distinct' },
+            ]}
+          />
+        </Field>
         <Field label="Frame rate limit" hint="A cap saves power and keeps a laptop cooler.">
           <Segmented
             label="Frame rate limit"
@@ -208,6 +293,11 @@ export function SettingsMenu() {
         <Field label="Pause in background" hint="On: pauses when you switch to another window and carries on when you come back. Off: keeps running while the window can be seen (on a second monitor, say); a minimized window always stops.">
           <Toggle label="Pause in background" checked={settings.pauseInBackground} onChange={(pauseInBackground) => update({ pauseInBackground })} />
         </Field>
+      </section>
+
+      <section className={s.group} aria-label="Controls">
+        <h3>Controls</h3>
+        <KeyBinder keybinds={settings.keybinds} onChange={(keybinds) => update({ keybinds })} />
       </section>
 
       <section className={s.group} aria-label="Sound">

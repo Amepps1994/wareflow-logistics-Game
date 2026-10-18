@@ -257,6 +257,12 @@
   white-space: nowrap;
 }
 
+/* the role's icon beside a name, for players who cannot tell the vests apart */
+.roleIcon {
+  flex: none;
+  color: var(--ink-400);
+}
+
 /* a low safety score reads as a warning */
 .safetyLow {
   color: var(--amber-700);

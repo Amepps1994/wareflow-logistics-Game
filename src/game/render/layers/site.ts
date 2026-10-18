@@ -17,6 +17,7 @@ import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, litMaterial } from '../nightLights';
 import { wallSign } from '../textures';
 import { WALK } from '../../layout/walkways';
+import { BUILDING, LANES } from '../../layout/siteLayout';
 import { OFFICE_BLOCK, OFFICE_CORRIDOR, OFFICE_DESKS, OFFICE_ROOMS, type OfficeDesk } from '../../layout/officeDesks';
 import { OFFICE_LEVELS, officeDesks } from '../../config/office';
 import { CAR, bayAt, carParkBays, roadSpot } from '../../layout/carPark';
@@ -120,13 +121,55 @@ export class SiteLayer {
     }
   }
 
-  /** Rebuild the buildings when the site, how much of the office block the company rents, or the car park's size changes. */
-  sync(siteId: string, officeLevel: number, carParkLevel: number): void {
-    const key = `${siteId}:${officeLevel}:${carParkLevel}`;
+  /** Rebuild the buildings when the site, how much of the office block the company rents, the car park's size or the pedestrian barriers change. */
+  sync(siteId: string, officeLevel: number, carParkLevel: number, barriers = false): void {
+    const key = `${siteId}:${officeLevel}:${carParkLevel}:${barriers ? 1 : 0}`;
     if (key === this.key) return;
     this.key = key;
     this.dispose();
     this.build(Math.max(0, Math.min(OFFICE_LEVELS.length, Math.round(officeLevel))), carParkLevel);
+    if (barriers) this.buildBarriers();
+  }
+
+  /**
+   * Pedestrian barriers (config/safety.ts): yellow guard rails along the yard's footpaths on the side the traffic
+   * passes, posts every two metres with a top rail and a knee rail, and a black-and-yellow chevron plate at each end.
+   */
+  private buildBarriers(): void {
+    const g = new GeoBuilder();
+    const yellow = '#f2b63a';
+    const black = '#2b2f36';
+    const rail = (ax: number, az: number, bx: number, bz: number) => {
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 1) return;
+      const ux = (bx - ax) / len;
+      const uz = (bz - az) / len;
+      const ry = -Math.atan2(uz, ux);
+      const mx = (ax + bx) / 2;
+      const mz = (az + bz) / 2;
+      // the rails run the whole length; posts every two metres with one at each end
+      g.box(len, 0.07, 0.07, mx, 1.05, mz, yellow, { ry });
+      g.box(len, 0.06, 0.06, mx, 0.6, mz, yellow, { ry });
+      const n = Math.max(1, Math.round(len / 2));
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        g.box(0.09, 1.1, 0.09, ax + ux * len * t, 0.55, az + uz * len * t, yellow, { ry });
+      }
+      for (const [px, pz] of [[ax, az], [bx, bz]] as const) {
+        g.box(0.12, 0.34, 0.5, px + ux * 0.1, 0.84, pz + uz * 0.1, black, { ry });
+        g.box(0.13, 0.12, 0.5, px + ux * 0.1, 0.84, pz + uz * 0.1, yellow, { ry });
+      }
+    };
+    // the footpath down the east of the yard, on the side of the entrance lane; the path along the building's east wall
+    // on its south side, towards the apron and the tractor's bay; and the gate's pavement beside the barrier lane
+    const px = 31.6;
+    const off = 0.85;
+    rail(px - off, 26.2, px - off, -15.4);
+    rail(px - 1.2, -16.6 + off, BUILDING.x1 + 1.6, -16.6 + off);
+    rail(31.0 - off, LANES.gateZ - 2.4, 31.0 - off, LANES.gateZ + 2.6);
+    const m = mesh(g.build(), undefined, 'cast');
+    m.name = 'pedestrian-barriers';
+    this.buildings.add(m);
   }
 
   /** One car per person on site, in their bay (or on the kerb outside the gate). */

@@ -606,7 +606,7 @@ export class WorldRenderer {
     this.conveyors.sync(conveyorNet(L, belts), L);
     this.warehouse.sync(L, s.siteId, ownedEdge(s));
     this.apron.sync(L);
-    this.site.sync(s.siteId, s.upgrades.siteOffice ?? 0, s.upgrades.carPark ?? 0);
+    this.site.sync(s.siteId, s.upgrades.siteOffice ?? 0, s.upgrades.carPark ?? 0, (s.upgrades.pedestrianBarriers ?? 0) > 0);
     this.site.updateCars(s);
     this.picks.sync(L);
     this.warehouse.update(dt, s, this.rig.camDir, cut);

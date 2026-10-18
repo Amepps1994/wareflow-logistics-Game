@@ -24,6 +24,7 @@ import { getRenderer } from '../game/render/WorldRenderer';
 import { goToSite, jumpToIssue, pingTop } from '../components/hud/actions';
 import { siteDef } from '../game/config/sites';
 import { DEV_TOOLS } from '../game/devTools';
+import { resolveShortcut } from '../game/config/keys';
 import { noteKey, panByLetter } from './useKeyLabels';
 
 const PAN_SPEED = 46; // world units per second at zoom 1
@@ -98,7 +99,9 @@ export function installKeyboardShortcuts(): () => void {
     const ui = useUiStore.getState();
     if (!game.started) return;
     const key = e.key;
-    const lower = key.length === 1 ? key.toLowerCase() : key;
+    // the character typed, as the switch below knows it: a shortcut moved to another key (Settings → Controls) arrives
+    // as its default character, and its default key is then inert (config/keys.ts)
+    const lower = key.length === 1 ? resolveShortcut(key.toLowerCase(), ui.settings.keybinds) : key;
     const code = codeOf(e);
 
     // a modal dialog keeps the keys to itself (it handles Escape); only its own toggle key reaches through
