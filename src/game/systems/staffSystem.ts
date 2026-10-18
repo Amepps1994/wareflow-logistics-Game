@@ -916,7 +916,11 @@ function finishSort(ctx: SimContext, m: StaffMember, p: Pallet): void {
   m.sorting = null;
   m.timer = s.time;
   const def = p.loc.kind === 'slot' ? L.slots[p.loc.slotId] : undefined;
-  if (def) ctx.fx.push({ type: 'float', x: def.x, y: def.y + 1.5, z: def.z, text: 'Sorted', tone: 'info' });
+  if (def) {
+    ctx.fx.push({ type: 'float', x: def.x, y: def.y + 1.5, z: def.z, text: 'Sorted', tone: 'info' });
+    // the scanner reads the label and the printer runs off the new one
+    ctx.fx.push({ type: 'sound', id: 'scan', x: def.x, z: def.z });
+  }
 }
 
 /** People whose shift is over (or who were let go) hand over and go home. */

@@ -1,7 +1,7 @@
 /**
  * The paint on the apron in front of the dock doors: a yellow guide line each
  * side of a door's bay, white marks to line a trailer up with the door, and
- * the bay's number. Only the doors the building has get a bay, so a small
+ * the bay's number, over the tyre tracks of the trailers backed up to it. Only the doors the building has get a bay, so a small
  * unit's two doors are not painted up to the grey end of the building it does
  * not have; the paint is redrawn when a dock is added.
  */
@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { GeoBuilder, materialsOf, mesh, meshesIn } from '../geo';
 import { P } from '../palette';
 import { litMaterial } from '../nightLights';
-import { floorNumber } from '../textures';
+import { floorNumber, tyreMarksTexture } from '../textures';
 import { APRON, DOCK_XS, type SiteLayout } from '../../layout/siteLayout';
 
 export class ApronLayer {
@@ -54,6 +54,16 @@ export class ApronLayer {
     const paint = mesh(g.build(), undefined, 'receive');
     paint.name = 'apron-lines';
     this.group.add(paint);
+    // the wear in each bay: tyre tracks and grime on the concrete, under the paint
+    const wear = litMaterial({ map: tyreMarksTexture(), transparent: true, depthWrite: false });
+    for (const { x } of bays) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 11), wear);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, 0.03, APRON.z0 + 0.3 + 5.5);
+      m.renderOrder = 1;
+      m.name = 'bay-wear';
+      this.group.add(m);
+    }
     for (const { n, x } of bays) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), litMaterial({ map: floorNumber(String(n)), transparent: true, opacity: 0.9, depthWrite: false }));
       m.rotation.x = -Math.PI / 2;

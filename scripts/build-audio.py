@@ -109,6 +109,30 @@ SOURCES: dict[str, Source] = {
     'error': Source(
         'kenney-ui', 'addons/kenney_interface_sounds/error_006.wav', 'Interface Sounds: error_006', 'Kenney',
         'https://kenney.nl/assets/interface-sounds', 'CC0 1.0'),
+    # foley (October 2026): a roll-up door, a mast lifting, a scanner and its printer, a pallet on a rack, a motor failing
+    'drawerRoll': Source(
+        'adafruit', 'sounds of adafruit/drawer_roll.wav', 'A drawer rolling (sounds of adafruit: drawer_roll)', 'Adafruit Industries',
+        'https://github.com/adafruit/Adafruit-Sound-Samples', 'CC0 1.0',
+        'Recorded at Adafruit ("sounds of adafruit").'),
+    'elevator': Source(
+        'adafruit', 'sounds of adafruit/elevator.wav', 'A lift motor (sounds of adafruit: elevator)', 'Adafruit Industries',
+        'https://github.com/adafruit/Adafruit-Sound-Samples', 'CC0 1.0',
+        'Recorded at Adafruit ("sounds of adafruit").'),
+    'wireDeck': Source(
+        'adafruit', 'sounds of adafruit/Warehouse/wire_deck_1.wav', 'Warehouse: wire deck', 'Adafruit Industries',
+        'https://github.com/adafruit/Adafruit-Sound-Samples', 'CC0 1.0',
+        'Recorded in the Adafruit warehouse ("sounds of adafruit").'),
+    'labelPrint': Source(
+        'adafruit', 'sounds of adafruit/Shipping/label_print.wav', 'Shipping: label print', 'Adafruit Industries',
+        'https://github.com/adafruit/Adafruit-Sound-Samples', 'CC0 1.0',
+        'Recorded in the Adafruit shipping department ("sounds of adafruit").'),
+    'blip': Source(
+        'kenney-ui', 'addons/kenney_interface_sounds/confirmation_001.wav', 'Interface Sounds: confirmation_001', 'Kenney',
+        'https://kenney.nl/assets/interface-sounds', 'CC0 1.0'),
+    'stall': Source(
+        'altsfx', 'src/wav/15.wav', 'Car breaks down', 'm1a2t3z4',
+        'https://freesound.org/people/m1a2t3z4/sounds/112212/', 'CC0 1.0',
+        'Edited by ALEXbr for AltSFX; that file is listed as CC0 too.'),
 }
 
 # Loop lengths in seconds; must match LOOP_SECONDS in src/game/audio/samples.ts.
@@ -433,6 +457,51 @@ def warning() -> np.ndarray:
     return fade(filt(load('error'), 'highpass', 60), 0.001, 0.03)
 
 
+def dock_door() -> np.ndarray:
+    """A roll-up dock door starting to move: a drawer's rollers slowed to the size of a door, with a thump as it starts."""
+    x = load('drawerRoll')
+    x = cut(x, max(0.0, onset(x) - 0.01), 1.3)
+    x = pitch(x, 0.58)  # slower and deeper: a big steel curtain, not a drawer
+    x = shelf(filt(x, 'highpass', 50), 180, 5)
+    return fade(x[:n_of(1.9)], 0.004, 0.5)
+
+
+def fork_lift() -> np.ndarray:
+    """A forklift's hydraulics as the mast rises: the lift motor's run-up, band-limited to a whine."""
+    x = load('elevator')
+    x = cut(x, 0.55, 1.0)
+    x = filt(pitch(x, 1.25), 'bandpass', [160, 5000])
+    return fade(steady(x, 0.3), 0.03, 0.3)
+
+
+def scan() -> np.ndarray:
+    """A sorter's scanner reading a label (a quick blip, twice) and the label printer running off the new one."""
+    blip = fade(filt(load('blip'), 'highpass', 400), 0.001, 0.06)[:n_of(0.14)]
+    printer = load('labelPrint')
+    printer = fade(cut(printer, max(0.0, onset(printer) - 0.01), 0.9), 0.005, 0.25)
+    out = np.zeros(n_of(1.25))
+    place(out, blip, 0.0, 0.9)
+    place(out, blip, 0.1, 0.75)
+    place(out, filt(printer, 'highpass', 150), 0.28, 0.8)
+    return out
+
+
+def rack_clunk() -> np.ndarray:
+    """A pallet landing on a rack's wire deck: the strike and the deck's ring."""
+    x = load('wireDeck')
+    x = cut(x, max(0.0, onset(x) - 0.004), 0.6)
+    x = filt(x, 'highpass', 60)
+    return fade(x, 0.002, 0.3)
+
+
+def breakdown() -> np.ndarray:
+    """A forklift's motor failing: an engine sputtering and dying, slowed a little so it reads as a bigger machine."""
+    x = load('stall')
+    x = cut(x, max(0.0, onset(x) - 0.01), 1.15)
+    x = filt(pitch(x, 0.85), 'lowpass', 5000)
+    return fade(x, 0.004, 0.35)
+
+
 # name: what it is made from, its loudness target (LUFS) and how that is measured
 SOUNDS: dict[str, Sound] = {
     'click': Sound(click, -24, short_term_max, ['click'], 'Selecting something in the world.', 'High-passed at 150 Hz.'),
@@ -444,6 +513,11 @@ SOUNDS: dict[str, Sound] = {
     'reverse-beep': Sound(
         reverse_beep, -18, short_term_max, ['beeper'], 'A truck starting to reverse onto a dock.',
         'One recorded beep repeated three times, 0.9 s apart.', 'CC BY-SA 4.0'),
+    'dock-door': Sound(dock_door, -17, short_term_max, ['drawerRoll'], 'A dock door starting to open or close.', 'Slowed to 0.58 times its speed, a little more low end, trimmed to 1.9 s.'),
+    'fork-lift': Sound(fork_lift, -21, short_term_max, ['elevator'], 'A forklift lifting its mast.', 'One second of the motor run-up, raised 1.25 times in pitch, band-limited to 160 Hz to 5 kHz.'),
+    'scan': Sound(scan, -18, short_term_max, ['blip', 'labelPrint'], 'A sorter scanning a pallet and printing its label.', 'Two blips 0.1 s apart, then 0.9 s of the printer.'),
+    'rack-clunk': Sound(rack_clunk, -15, short_term_max, ['wireDeck'], 'A pallet landing on a rack.', 'Trimmed to 0.6 s with a fade.'),
+    'breakdown': Sound(breakdown, -15, short_term_max, ['stall'], 'A forklift breaking down.', 'Slowed to 0.85 times its speed, low-passed at 5 kHz, trimmed to 1.15 s.'),
     'engine-idle': Sound(
         engine_idle, -22, loop_loudness, ['truck'], 'Loop: trucks idling or manoeuvring near the view.',
         f'The idle after the engine starts, levelled and cut into a seamless {LOOP["engine"]} s loop.'),

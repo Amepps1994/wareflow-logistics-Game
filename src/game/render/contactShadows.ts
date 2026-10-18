@@ -18,7 +18,7 @@ const RINGS: readonly [number, number][] = [
 let material: THREE.MeshBasicMaterial | null = null;
 function contactMaterial(): THREE.MeshBasicMaterial {
   material ??= new THREE.MeshBasicMaterial({
-    color: '#1a2442',
+    color: '#1c1f24',
     vertexColors: true,
     transparent: true,
     depthWrite: false,

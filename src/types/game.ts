@@ -1174,7 +1174,17 @@ export type SoundId =
   | 'click'
   | 'success'
   | 'warning'
-  | 'cash';
+  | 'cash'
+  /** A dock's roll-up door starting to open or close. */
+  | 'dockDoor'
+  /** A forklift's mast lifting. */
+  | 'forkLift'
+  /** A sorter's scanner reading a pallet's label, and the label printer. */
+  | 'scan'
+  /** A pallet landing on a rack's wire deck. */
+  | 'rackClunk'
+  /** A forklift's motor failing. */
+  | 'breakdown';
 
 // ---------------------------------------------------------------------------
 // Staff & shifts

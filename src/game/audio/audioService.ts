@@ -11,13 +11,18 @@
  * - One-shots (`play`) are attenuated by distance from the camera's look-at
  *   point when they have a position, and rate-limited per sound.
  * - Three loops (truck engines, forklift motors, yard ambience) run
- *   continuously; `setLoopLevels` sets how loud each is (from
+ *   continuously as the bed; `setLoopLevels` sets how loud each is (from
  *   ./soundscape.ts), ramping smoothly. Without their samples they stay silent.
+ * - A small pool of voices (`setVoices`): the nearest few trucks and forklifts
+ *   each get a loop source of their own, panned to where they are on screen
+ *   (a StereoPannerNode) and pitched by their speed, so they are heard moving.
+ *   One-shots with a position are panned the same way.
  * - Sound off or volume 0 silences everything; the Ambience setting silences
- *   only the loops; audio suspends while the tab is hidden.
+ *   only the loops and the voices; audio suspends while the tab is hidden.
  */
 import type { SoundId } from '../../types/game';
 import { LOOP_CHANNELS, LOOP_FILES, LOOP_SECONDS, SOUND_FILES, loopWindow, sampleFiles, sampleUrl, type LoopChannel, type LoopLevels } from './samples';
+import { SOUNDSCAPE, panOf, type Voice, type VoiceKind } from './soundscape';
 
 type Synth = (ctx: AudioContext, out: AudioNode, t: number) => void;
 
@@ -105,6 +110,26 @@ export const SOUND_REGISTRY: Record<SoundId, SoundDef> = {
     cooldown: 1.4,
     gain: 0.9,
   },
+  // foley on live events: a roll-up door, a mast lifting, a scanner and its printer, a pallet on a rack, a motor failing
+  dockDoor: { synth: (c, o, t) => noise(c, o, t, 1.2, 900, 0.18), cooldown: 0.8, gain: 0.7 },
+  forkLift: { synth: (c, o, t) => tone(c, o, t, 240, 0.7, 'sawtooth', 0.025, 90), cooldown: 0.9, gain: 0.55 },
+  scan: {
+    synth: (c, o, t) => {
+      tone(c, o, t, 2200, 0.06, 'square', 0.05);
+      tone(c, o, t + 0.09, 2200, 0.06, 'square', 0.05);
+    },
+    cooldown: 0.5,
+    gain: 0.7,
+  },
+  rackClunk: { synth: (c, o, t) => noise(c, o, t, 0.2, 1400, 0.4), cooldown: 0.12, gain: 0.8 },
+  breakdown: {
+    synth: (c, o, t) => {
+      noise(c, o, t, 0.9, 260, 0.3);
+      tone(c, o, t, 160, 1.1, 'sawtooth', 0.04, -110);
+    },
+    cooldown: 2,
+    gain: 0.8,
+  },
   // Engines and forklift motors are continuous loops now; these one-shots remain for scripted use.
   forklift: { synth: (c, o, t) => tone(c, o, t, 180, 0.5, 'sawtooth', 0.03, 120), cooldown: 0.6, gain: 0.6 },
   engineIdle: { synth: (c, o, t) => noise(c, o, t, 0.8, 140, 0.25), cooldown: 2, gain: 0.5 },
@@ -153,10 +178,26 @@ function rainBuffer(ctx: AudioContext, seconds: number): AudioBuffer {
 }
 /** Seconds for loop levels to settle after a change. */
 const LOOP_RAMP = 0.25;
+/** Mix level of a voice at full gain, by kind (a little under the bed's loop, since several can play at once). */
+const VOICE_MIX: Record<VoiceKind, number> = { engine: 0.7, forklift: 0.7 };
+/** Which loop sample a voice of each kind plays. */
+const VOICE_LOOP: Record<VoiceKind, LoopChannel> = { engine: 'engine', forklift: 'forklift' };
+/** Seconds for a voice's pan and pitch to follow the vehicle (the soundscape is sampled a few times a second). */
+const VOICE_FOLLOW = 0.12;
 
 interface LoopVoice {
   gain: GainNode;
   source: AudioBufferSourceNode | null;
+}
+
+/** One slot of the voice pool: a loop source with its own gain, pan and pitch, lent to one vehicle at a time. */
+interface VoiceSlot {
+  kind: VoiceKind;
+  gain: GainNode;
+  pan: StereoPannerNode | null;
+  source: AudioBufferSourceNode | null;
+  /** The vehicle it is lent to, or null while it fades out. */
+  id: string | null;
 }
 
 class AudioService {
@@ -167,13 +208,14 @@ class AudioService {
   private buffers = new Map<string, AudioBuffer>();
   private failed = new Set<string>();
   private loops = new Map<LoopChannel, LoopVoice>();
+  private slots: VoiceSlot[] = [];
   private levels: LoopLevels = { engine: 0, forklift: 0, ambience: 0, rain: 0 };
   private last = new Map<SoundId, number>();
   enabled = true;
   volume = 0.5;
   ambience = true;
-  /** Listener position (camera target) for distance attenuation. */
-  listener = { x: 0, z: 0, zoom: 1 };
+  /** Listener position (camera target) for distance attenuation, with the camera's yaw for panning. */
+  listener: { x: number; z: number; zoom: number; yaw?: number } = { x: 0, z: 0, zoom: 1 };
 
   unlock(): void {
     if (this.ctx) {
@@ -197,6 +239,17 @@ class AudioService {
         gain.gain.value = 0;
         gain.connect(this.loopBus);
         this.loops.set(ch, { gain, source: null });
+      }
+      // the voice pool, silent until a vehicle is lent a slot; panned where the browser can (every current one)
+      for (const kind of ['engine', 'forklift'] as const) {
+        for (let i = 0; i < SOUNDSCAPE.voices; i++) {
+          const gain = ctx.createGain();
+          gain.gain.value = 0;
+          const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+          if (pan) gain.connect(pan).connect(this.loopBus);
+          else gain.connect(this.loopBus);
+          this.slots.push({ kind, gain, pan, source: null, id: null });
+        }
       }
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', () => {
@@ -234,6 +287,7 @@ class AudioService {
           const buf = await ctx.decodeAudioData(await res.arrayBuffer());
           this.buffers.set(file, buf);
           for (const ch of LOOP_CHANNELS) if (LOOP_FILES[ch] === file) this.startLoop(ch);
+          for (const slot of this.slots) if (LOOP_FILES[VOICE_LOOP[slot.kind]] === file) this.startVoice(slot);
         } catch {
           this.failed.add(file); // one-shots fall back to the synth; a loop stays silent
         }
@@ -269,6 +323,58 @@ class AudioService {
     if (!ctx || !voice) return;
     const target = Math.max(0, Math.min(1, this.levels[ch])) * LOOP_MIX[ch];
     voice.gain.gain.setTargetAtTime(target, ctx.currentTime, LOOP_RAMP / 3);
+  }
+
+  /** A voice slot's own copy of its loop, running for good once the sample is in (silent at gain 0). */
+  private startVoice(slot: VoiceSlot): void {
+    const ctx = this.ctx;
+    const ch = VOICE_LOOP[slot.kind];
+    const buf = this.buffers.get(LOOP_FILES[ch] ?? '');
+    if (!ctx || !buf || slot.source) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const win = loopWindow(buf.duration, LOOP_SECONDS[ch], quietHead(buf));
+    if (win) {
+      src.loopStart = win.start;
+      src.loopEnd = win.end;
+    }
+    src.connect(slot.gain);
+    // each slot starts at its own point in the loop, so two voices never beat in step
+    src.start(0, (win?.start ?? 0) + ((this.slots.indexOf(slot) * 0.53) % LOOP_SECONDS[ch]));
+    slot.source = src;
+  }
+
+  /**
+   * The vehicles heard on their own right now (soundscape.ts): each keeps the slot it had, a newcomer takes a free
+   * one, and a slot whose vehicle has gone fades out. Gain, pan and pitch follow smoothly.
+   */
+  setVoices(voices: readonly Voice[]): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.slots.length) return;
+    const now = ctx.currentTime;
+    const wanted = new Map(voices.map((v) => [v.id, v]));
+    // free the slots of vehicles no longer heard
+    for (const slot of this.slots) {
+      if (slot.id && !wanted.has(slot.id)) {
+        slot.id = null;
+        slot.gain.gain.setTargetAtTime(0, now, LOOP_RAMP / 3);
+      }
+    }
+    for (const v of voices) {
+      let slot = this.slots.find((s) => s.id === v.id);
+      if (!slot) {
+        slot = this.slots.find((s) => s.kind === v.kind && s.id === null);
+        if (!slot) continue; // every slot of this kind is taken: it stays in the bed
+        slot.id = v.id;
+        // a newcomer joins at its own place in the field, not sweeping across from wherever the slot last was
+        if (slot.pan) slot.pan.pan.setValueAtTime(v.pan, now);
+        slot.source?.playbackRate.setValueAtTime(v.pitch, now);
+      }
+      slot.gain.gain.setTargetAtTime(Math.max(0, Math.min(1, v.gain)) * VOICE_MIX[v.kind], now, LOOP_RAMP / 3);
+      if (slot.pan) slot.pan.pan.setTargetAtTime(v.pan, now, VOICE_FOLLOW);
+      slot.source?.playbackRate.setTargetAtTime(v.pitch, now, VOICE_FOLLOW);
+    }
   }
 
   /** How loud each loop should be (0..1); changes ramp in over about a quarter of a second. */
@@ -309,16 +415,23 @@ class AudioService {
     const now = this.ctx.currentTime;
     if (now - (this.last.get(id) ?? -10) < def.cooldown) return;
     let gain = def.gain;
+    let pan = 0;
     if (pos && pos.x !== undefined && pos.z !== undefined) {
       const d = Math.hypot(pos.x - this.listener.x, pos.z - this.listener.z);
       const reach = 45 / Math.max(0.5, this.listener.zoom);
       gain *= Math.max(0, 1 - d / reach);
       if (gain < 0.05) return;
+      pan = panOf(pos.x, pos.z, this.listener);
     }
     this.last.set(id, now);
     const out = this.ctx.createGain();
     out.gain.value = gain;
-    out.connect(this.master);
+    // a placed sound comes from where it happened on screen (a reversing truck's beeper from its door)
+    if (pan !== 0 && typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = pan;
+      out.connect(panner).connect(this.master);
+    } else out.connect(this.master);
     const buf = this.buffers.get(SOUND_FILES[id]);
     if (buf) {
       const src = this.ctx.createBufferSource();
@@ -328,8 +441,15 @@ class AudioService {
     } else def.synth(this.ctx, out, now);
   }
 
-  /** What is loaded and how loud the loops are (for tests and the debug tools). */
-  debugState(): { context: string; loaded: string[]; failed: string[]; loops: Record<LoopChannel, { playing: boolean; gain: number }>; levels: LoopLevels } {
+  /** What is loaded, how loud the loops are and which vehicles have a voice (for tests and the debug tools). */
+  debugState(): {
+    context: string;
+    loaded: string[];
+    failed: string[];
+    loops: Record<LoopChannel, { playing: boolean; gain: number }>;
+    levels: LoopLevels;
+    voices: { kind: VoiceKind; id: string | null; playing: boolean; gain: number; pan: number }[];
+  } {
     const loops = {} as Record<LoopChannel, { playing: boolean; gain: number }>;
     for (const ch of LOOP_CHANNELS) {
       const v = this.loops.get(ch);
@@ -341,6 +461,7 @@ class AudioService {
       failed: [...this.failed].sort(),
       loops,
       levels: { ...this.levels },
+      voices: this.slots.map((s) => ({ kind: s.kind, id: s.id, playing: !!s.source, gain: Math.round(s.gain.gain.value * 1000) / 1000, pan: s.pan ? Math.round(s.pan.pan.value * 100) / 100 : 0 })),
     };
   }
 }

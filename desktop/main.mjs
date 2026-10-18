@@ -209,7 +209,7 @@ function createWindow() {
     minHeight: 600,
     show: false,
     title: 'WareFlow: Logistics Command',
-    backgroundColor: '#e9eef8', // --world-bg, so the window never flashes white
+    backgroundColor: '#eef0ee', // --world-bg, so the window never flashes white
     icon: path.join(HERE, 'icon.png'),
     webPreferences: {
       preload: path.join(HERE, 'preload.cjs'),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createInitialState } from '../src/game/simulation/createInitialState';
-import { falloff, loopLevels, zoomGain } from '../src/game/audio/soundscape';
+import { SOUNDSCAPE, enginePitch, falloff, forkliftPitch, loopLevels, panOf, soundscape, zoomGain } from '../src/game/audio/soundscape';
 import { LOOP_FILES, LOOP_SECONDS, MP3_PRIMING, SOUND_FILES, loopWindow, sampleFiles, sampleUrl } from '../src/game/audio/samples';
 import { SOUND_CREDITS } from '../src/game/audio/credits';
 import type { GameState, SoundId, Truck, TruckStatus } from '../src/types/game';
@@ -107,6 +107,85 @@ test('levels never leave 0..1, however busy the yard', () => {
   for (const v of Object.values(lv)) assert.ok(v >= 0 && v <= 1);
 });
 
+/** A scene with several trucks at given places and statuses. */
+function fleet(trucks: { status: TruckStatus; x: number; z: number; speed?: number }[]): GameState {
+  const s = scene();
+  const template = structuredClone(Object.values(createInitialState({ tutorial: false, seed: 7 }).trucks)[0]!);
+  trucks.forEach((t, i) => {
+    const truck: Truck = structuredClone(template);
+    truck.id = `TRK-${i}`;
+    truck.spawned = true;
+    truck.status = t.status;
+    truck.speed = t.speed ?? 0;
+    truck.pts = [
+      { x: t.x + 2, z: t.z },
+      { x: t.x - 2, z: t.z },
+    ];
+    s.trucks[truck.id] = truck;
+  });
+  return s;
+}
+
+test('a sound is panned to where it is across the screen, for the camera’s yaw, and never past the edges', () => {
+  const v = { x: 0, z: 0, zoom: 1, yaw: Math.PI / 4 };
+  // screen-right on the ground is (sin yaw, -cos yaw): east of the look-at point is right, south of it is left
+  assert.ok(panOf(10, 0, v) > 0.1, 'east: right');
+  assert.ok(panOf(0, 10, v) < -0.1, 'south: left');
+  assert.equal(panOf(0, 0, v), 0, 'under the look-at point: centre');
+  assert.ok(Math.abs(panOf(10, 10, v)) < 1e-9, 'straight ahead: centre');
+  assert.equal(panOf(500, 0, v), 1, 'clamped at the right edge');
+  assert.equal(panOf(0, 500, v), -1, 'clamped at the left edge');
+  // turned a quarter, the same point lands the other way across the screen
+  assert.ok(panOf(10, 0, { ...v, yaw: Math.PI / 4 + Math.PI }) < 0);
+  // zoomed in, the stereo field is narrower, so the same offset sits further out
+  assert.ok(Math.abs(panOf(8, 0, { ...v, zoom: 3 })) > Math.abs(panOf(8, 0, v)));
+});
+
+test('the nearest few vehicles get voices of their own, panned and pitched, and count for less in the bed', () => {
+  const s = fleet([
+    { status: 'movingToDock', x: 4, z: 0, speed: 6 },
+    { status: 'queued', x: -8, z: 2 },
+    { status: 'approaching', x: 30, z: 0, speed: 9 },
+    { status: 'leaving', x: 50, z: 10, speed: 8 },
+    { status: 'movingToDock', x: 55, z: 0, speed: 4 },
+  ]);
+  const sc = soundscape(s, view(0, 0, 1.12), false);
+  const engines = sc.voices.filter((v) => v.kind === 'engine');
+  assert.equal(engines.length, SOUNDSCAPE.voices, 'only the loudest few');
+  assert.equal(engines[0]!.id, 'TRK-0', 'the nearest moving truck first');
+  assert.ok(engines.every((v, i) => i === 0 || v.gain <= engines[i - 1]!.gain), 'in falling order of gain');
+  assert.ok(engines.every((v) => v.gain > 0 && v.gain <= 1 && v.pan >= -1 && v.pan <= 1));
+  const moving = engines.find((v) => v.id === 'TRK-0')!;
+  const idling = engines.find((v) => v.id === 'TRK-1')!;
+  assert.ok(moving.pitch > idling.pitch, 'a moving engine runs higher than an idling one');
+  assert.ok(enginePitch('approaching', 9) > enginePitch('approaching', 2), 'faster is higher');
+  assert.ok(forkliftPitch(3, false) > forkliftPitch(0, true) && forkliftPitch(0, false) === 1);
+  // the bed keeps the distant mass but turns down what has a voice
+  const bed = loopLevels(s, view(0, 0, 1.12), false);
+  assert.ok(sc.levels.engine > 0 && sc.levels.engine < bed.engine, `bed ${sc.levels.engine} under ${bed.engine}`);
+  assert.equal(sc.levels.ambience, bed.ambience);
+  // far trucks and paused games have no voices
+  assert.equal(soundscape(fleet([{ status: 'approaching', x: 120, z: 0, speed: 9 }]), view(), false).voices.length, 0);
+  assert.equal(soundscape(s, view(), true).voices.length, 0);
+  assert.equal(soundscape(s, view(), true).levels.engine, 0);
+});
+
+test('a forklift at work gets a voice at its own place, and a parked one none', () => {
+  const s = createInitialState({ tutorial: false, seed: 7 });
+  s.trucks = {};
+  const fl = Object.values(s.forklifts);
+  for (const f of fl) {
+    f.speed = 0;
+    f.prevFork = f.fork;
+  }
+  const at = view(fl[0]!.x, fl[0]!.z, 1.8);
+  assert.equal(soundscape(s, at, false).voices.length, 0);
+  fl[0]!.speed = 2.5;
+  const [v] = soundscape(s, at, false).voices;
+  assert.ok(v && v.kind === 'forklift' && v.id === fl[0]!.id && v.gain > 0.4 && v.pitch > 1, `voice ${JSON.stringify(v)}`);
+  assert.equal(v.pan, 0, 'under the look-at point');
+});
+
 test('sample URLs follow the app base path', () => {
   assert.equal(sampleUrl('click', './'), './audio/click.mp3');
   assert.equal(sampleUrl('click', '/'), '/audio/click.mp3');
@@ -116,7 +195,7 @@ test('sample URLs follow the app base path', () => {
 });
 
 test('every sound and loop has a sample file in public/audio', () => {
-  const ids: SoundId[] = ['engineIdle', 'reverseBeep', 'forklift', 'loadClunk', 'chime', 'click', 'success', 'warning', 'cash'];
+  const ids: SoundId[] = ['engineIdle', 'reverseBeep', 'forklift', 'loadClunk', 'chime', 'click', 'success', 'warning', 'cash', 'dockDoor', 'forkLift', 'scan', 'rackClunk', 'breakdown'];
   for (const id of ids) assert.ok(SOUND_FILES[id], `no file for ${id}`);
   for (const ch of Object.keys(LOOP_FILES) as (keyof typeof LOOP_FILES)[]) assert.ok(LOOP_SECONDS[ch] > 0);
   const dir = path.join(import.meta.dirname, '..', 'public', 'audio');

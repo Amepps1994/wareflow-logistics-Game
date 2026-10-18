@@ -167,6 +167,8 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
       const v = FORKLIFT.forkSpeed / handlingFor(ctx, f);
       const diff = step.height - f.fork;
       const d = Math.sign(diff) * Math.min(Math.abs(diff), v * dt);
+      // the hydraulics whine while the mast rises (twice a second at most; the sound's own cooldown spaces it further)
+      if (diff > 0.05 && s.tick % 15 === 0) ctx.fx.push({ type: 'sound', id: 'forkLift', x: f.x, z: f.z });
       f.fork += d;
       f.speed = 0;
       return Math.abs(step.height - f.fork) < 0.004 ? 'doneYield' : 'wait';
@@ -841,7 +843,9 @@ export function doDrop(ctx: SimContext, f: Forklift): void {
   f.movesToday++;
   s.metrics.moveStamps.push(s.time);
   const wp = palletWorldPos(s, L, p);
-  ctx.fx.push({ type: 'sound', id: 'loadClunk', x: wp.x, z: wp.z });
+  // a pallet landing on a rack's wire deck rings differently from one set down on the floor or in a trailer
+  const onRack = !!task.destSlot && L.slots[task.destSlot]?.kind === 'rack';
+  ctx.fx.push({ type: 'sound', id: onRack ? 'rackClunk' : 'loadClunk', x: wp.x, z: wp.z });
 }
 
 function doScan(ctx: SimContext, f: Forklift): void {

@@ -52,7 +52,7 @@ const AUDIT = `(() => {
       if (c && c.a > 0) { layers.push(c); if (c.a >= 0.99) break; }
     }
     if (!layers.length) return null;
-    let base = { r: 233, g: 238, b: 248 };
+    let base = { r: 238, g: 240, b: 238 };
     for (const c of layers.reverse()) base = { r: c.r * c.a + base.r * (1 - c.a), g: c.g * c.a + base.g * (1 - c.a), b: c.b * c.a + base.b * (1 - c.a) };
     return base;
   };
@@ -96,7 +96,7 @@ function serve(request) {
 }
 
 async function run(sc) {
-  const win = new BrowserWindow({ width: sc.w, height: sc.h, useContentSize: true, show: false, frame: false, backgroundColor: '#e9eef8', webPreferences: { contextIsolation: true, sandbox: true, offscreen: true, backgroundThrottling: false } });
+  const win = new BrowserWindow({ width: sc.w, height: sc.h, useContentSize: true, show: false, frame: false, backgroundColor: '#eef0ee', webPreferences: { contextIsolation: true, sandbox: true, offscreen: true, backgroundThrottling: false } });
   const log = { name: sc.name, size: [sc.w, sc.h], uiScale: sc.uiScale, steps: [] };
   const js = (code) => win.webContents.executeJavaScript(code, true);
   await win.loadURL('wareflow://game/index.html');

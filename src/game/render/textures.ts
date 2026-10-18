@@ -198,9 +198,9 @@ export function blobShadow(): THREE.Texture {
   return cached('blob', () => {
     const [c, ctx] = canvas(128, 128);
     const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
-    g.addColorStop(0, 'rgba(20,30,60,0.55)');
-    g.addColorStop(0.55, 'rgba(20,30,60,0.22)');
-    g.addColorStop(1, 'rgba(20,30,60,0)');
+    g.addColorStop(0, 'rgba(22,24,28,0.55)');
+    g.addColorStop(0.55, 'rgba(22,24,28,0.22)');
+    g.addColorStop(1, 'rgba(22,24,28,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 128, 128);
     const t = toTexture(c);
@@ -214,7 +214,7 @@ export function rectShadow(): THREE.Texture {
   return cached('rectblob', () => {
     const [c, ctx] = canvas(128, 64);
     ctx.filter = 'blur(7px)';
-    ctx.fillStyle = 'rgba(20,30,60,0.42)';
+    ctx.fillStyle = 'rgba(22,24,28,0.42)';
     roundRect(ctx, 14, 12, 100, 40, 14);
     ctx.fill();
     const t = toTexture(c);
@@ -419,14 +419,14 @@ export function concreteTexture(): THREE.Texture {
     ctx.fillRect(0, 0, N, N);
     for (let i = 0; i < 2; i++)
       for (let j = 0; j < 2; j++) {
-        ctx.fillStyle = `rgba(52,62,92,${0.01 + r() * 0.03})`;
+        ctx.fillStyle = `rgba(58,58,54,${0.01 + r() * 0.03})`;
         ctx.fillRect(i * 256, j * 256, 256, 256);
       }
-    blots(ctx, 14, N, r, '52,62,92', [0.012, 0.03], [50, 120]);
+    blots(ctx, 14, N, r, '58,58,54', [0.012, 0.03], [50, 120]);
     grain(ctx, N, r, 5);
     // joints: a dark cut with a light edge
     for (const p of [0, 256]) {
-      ctx.fillStyle = 'rgba(40,50,80,0.2)';
+      ctx.fillStyle = 'rgba(44,44,40,0.22)';
       ctx.fillRect(p, 0, 2, N);
       ctx.fillRect(0, p, N, 2);
       ctx.fillStyle = 'rgba(255,255,255,0.45)';
@@ -445,9 +445,47 @@ export function grainTexture(): THREE.Texture {
     const r = seeded(29);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, N, N);
-    blots(ctx, 6, N, r, '48,58,88', [0.01, 0.025], [50, 110]);
+    blots(ctx, 6, N, r, '52,52,50', [0.01, 0.03], [50, 110]);
     grain(ctx, N, r, 6);
     return toTexture(c, { repeat: true, aniso: 8 });
+  });
+}
+
+/**
+ * The wear in a dock bay, laid over the concrete in front of a door: the twin tyre tracks of trailers backed up to
+ * it, darkest where they stop by the bumpers, with an oil stain or two. Transparent (dark on nothing); the door is
+ * at the top of the texture.
+ */
+export function tyreMarksTexture(): THREE.Texture {
+  return cached('tyremarks', () => {
+    const W = 128;
+    const H = 512;
+    const [c, ctx] = canvas(W, H);
+    const r = seeded(53);
+    ctx.clearRect(0, 0, W, H);
+    // the dual wheels' tracks, either side of the middle, fading away from the door
+    ctx.filter = 'blur(5px)';
+    for (const x of [30, 98]) {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, 'rgba(24,24,24,0.30)');
+      g.addColorStop(0.35, 'rgba(24,24,24,0.16)');
+      g.addColorStop(1, 'rgba(24,24,24,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - 11, 8, 22, H - 16);
+    }
+    // oil and grime where the tractors stand, near the door
+    for (let k = 0; k < 4; k++) {
+      const x = 40 + r() * 48;
+      const y = 40 + r() * 140;
+      const rad = 10 + r() * 16;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, `rgba(20,20,18,${0.16 + r() * 0.12})`);
+      g.addColorStop(1, 'rgba(20,20,18,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    const t = toTexture(c, { aniso: 8 });
+    return t;
   });
 }
 

@@ -25,6 +25,11 @@ export const SOUND_FILES: Record<SoundId, string> = {
   cash: 'cash',
   loadClunk: 'load-clunk',
   reverseBeep: 'reverse-beep',
+  dockDoor: 'dock-door',
+  forkLift: 'fork-lift',
+  scan: 'scan',
+  rackClunk: 'rack-clunk',
+  breakdown: 'breakdown',
   // continuous sounds, normally carried by the loop channels below
   engineIdle: 'engine-idle',
   forklift: 'forklift-motor',

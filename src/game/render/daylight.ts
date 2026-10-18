@@ -63,10 +63,10 @@ const KEYS: Key[] = [
   { h: 4.8, ...NIGHT, az: 0.55, el: 30 },
   // dawn: a low pink sun in the east
   { h: 5.9, sun: '#ffb59a', sunI: 1.15, az: 0.2, el: 9, sky: '#c9c4e6', ground: '#77789c', hemiI: 1.32, horizon: '#cbc6e2', night: 0.45 },
-  { h: 7.2, sun: '#ffe6c8', sunI: 2.05, az: 0.55, el: 26, sky: '#ecf1fd', ground: '#b9c2db', hemiI: 1.55, horizon: '#e4e9f6', night: 0 },
-  // midday: the familiar bright, cool look, with a little less fill than before so shapes read
-  { h: 12.5, sun: '#fffaf3', sunI: 2.25, az: 2.0, el: 56, sky: '#f4f8ff', ground: '#bec9e2', hemiI: 1.5, horizon: '#e9eef8', night: 0 },
-  { h: 16.5, sun: '#fff2df', sunI: 2.25, az: 2.5, el: 40, sky: '#f2f6ff', ground: '#bcc6de', hemiI: 1.5, horizon: '#e8ecf6', night: 0 },
+  { h: 7.2, sun: '#ffe6c8', sunI: 2.05, az: 0.55, el: 26, sky: '#edf0f5', ground: '#b3b1aa', hemiI: 1.55, horizon: '#e6e8ea', night: 0 },
+  // midday: clean, neutral daylight, with the warm grey of the concrete bounced back up under things so shapes read
+  { h: 12.5, sun: '#fffaf3', sunI: 2.25, az: 2.0, el: 56, sky: '#f2f5f8', ground: '#b6b3aa', hemiI: 1.5, horizon: '#eef0ee', night: 0 },
+  { h: 16.5, sun: '#fff2df', sunI: 2.25, az: 2.5, el: 40, sky: '#f1f3f6', ground: '#b8b3a8', hemiI: 1.5, horizon: '#ecece8', night: 0 },
   // golden hour: a low orange sun and long shadows under a still-blue sky
   { h: 18.8, sun: '#ffb45a', sunI: 2.9, az: 2.95, el: 15, sky: '#dcdfec', ground: '#a9a197', hemiI: 1.15, horizon: '#f0e0cc', night: 0.15 },
   // dusk: the lamps come on

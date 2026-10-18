@@ -19,6 +19,16 @@ import { PALLET_TOP, loadInto, pallet } from '../models/cargo';
 const CONCRETE_TILE = 10;
 const GRAIN_TILE = 16;
 
+/**
+ * The lawns along the office block's south face (x ranges), from its wall (z) out 1.2 m: either side of the door,
+ * clear of the walk in from the car park (layout/walkways.ts, car → officeDoor) and of the canopy's posts.
+ */
+const OFFICE_LAWN_Z = 22.5;
+const OFFICE_LAWNS: readonly (readonly [number, number])[] = [
+  [33.1, 35.3],
+  [38.0, 45.0],
+];
+
 function rng(seed: number) {
   let s = seed;
   return () => {
@@ -33,17 +43,19 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   root.name = `static-world:${siteId}`;
 
   // --- ground & paving (receive shadows only) ------------------------------------
-  // open ground, verges and the road carry a fine grain; the yard is concrete
-  // slabs; paint goes on top untextured
+  // open ground, lawns, the road and the asphalt of the yard carry a fine grain; the dock apron and the pavements
+  // are concrete slabs; paint goes on top untextured
   const land = new GeoBuilder();
   const pave = new GeoBuilder();
   const g = new GeoBuilder();
   land.flat(900, 900, 0, 0, 0, P.ground);
-  pave.flat(SITE.x1 - SITE.x0, SITE.z1 - SITE.z0, (SITE.x0 + SITE.x1) / 2, 0.01, (SITE.z0 + SITE.z1) / 2, P.sitePaving);
+  land.flat(SITE.x1 - SITE.x0, SITE.z1 - SITE.z0, (SITE.x0 + SITE.x1) / 2, 0.01, (SITE.z0 + SITE.z1) / 2, P.sitePaving);
   // grass verges inside the fence
   land.flat(SITE.x1 - SITE.x0, 3, (SITE.x0 + SITE.x1) / 2, 0.015, SITE.z0 + 1.5, P.grass);
   land.flat(3, SITE.z1 - SITE.z0, SITE.x0 + 1.5, 0.015, (SITE.z0 + SITE.z1) / 2, P.grass);
   land.flat(GATE_OPENING.x0 - SITE.x0, 3.2, (SITE.x0 + GATE_OPENING.x0) / 2, 0.015, SITE.z1 - 1.6, P.grass);
+  // lawns along the office block's south face, either side of its door
+  for (const [x0, x1] of OFFICE_LAWNS) land.flat(x1 - x0, 1.2, (x0 + x1) / 2, 0.018, OFFICE_LAWN_Z + 0.6, P.grass);
   // public road with sidewalks and verges
   const road = LANES.road;
   land.flat(road.x1 - road.x0 + 200, road.half * 2, 0, 0.02, road.z, P.road);
@@ -61,15 +73,15 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   g.line(road.x0 - 100, road.z - road.half + 0.35, road.x1 + 100, road.z - road.half + 0.35, 0.16, 0.035, P.laneWhite);
   g.line(road.x0 - 100, road.z + road.half - 0.35, road.x1 + 100, road.z + road.half - 0.35, 0.16, 0.035, P.laneWhite);
   // crosswalk stripes across the site entrance
-  for (let i = 0; i < 8; i++) g.flat(0.7, 2.2, LANES.spine.x - 4.2 + i * 1.2, 0.04, road.z - road.half - 1.2, '#dfe5f2');
+  for (let i = 0; i < 8; i++) g.flat(0.7, 2.2, LANES.spine.x - 4.2 + i * 1.2, 0.04, road.z - road.half - 1.2, P.laneWhite);
 
-  // yard lanes (slightly darker paving) and markings
-  const lane = (x0: number, z0: number, x1: number, z1: number) => pave.flat(x1 - x0, z1 - z0, (x0 + x1) / 2, 0.02, (z0 + z1) / 2, P.apron);
+  // yard lanes (a darker asphalt) and markings; the apron in front of the doors is concrete
+  const lane = (x0: number, z0: number, x1: number, z1: number) => land.flat(x1 - x0, z1 - z0, (x0 + x1) / 2, 0.02, (z0 + z1) / 2, P.apron);
   lane(LANES.dock.x0 - 4.5, LANES.dock.z - LANES.dock.half, LANES.dock.x1 + 4.5, LANES.dock.z + LANES.dock.half);
   lane(LANES.aisle.x0 - 4.5, LANES.aisle.z - LANES.aisle.half, LANES.aisle.x1 + 4.5, LANES.aisle.z + LANES.aisle.half);
   lane(LANES.spine.x - 4.5, LANES.dock.z - LANES.dock.half, LANES.spine.x + 4.5, SITE.z1 + 3.5);
   lane(LANES.connector.x - 4.5, LANES.dock.z - LANES.dock.half, LANES.connector.x + 4.5, LANES.aisle.z + LANES.aisle.half);
-  lane(BUILDING.x0, APRON.z0, BUILDING.x1, APRON.z1 + 0.3);
+  pave.flat(BUILDING.x1 - BUILDING.x0, APRON.z1 + 0.3 - APRON.z0, (BUILDING.x0 + BUILDING.x1) / 2, 0.02, (APRON.z0 + APRON.z1 + 0.3) / 2, P.dockApron);
   g.dashed(LANES.dock.x0, LANES.dock.z, LANES.dock.x1 - 5, LANES.dock.z, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
   g.dashed(LANES.aisle.x0, LANES.aisle.z, LANES.aisle.x1 - 5, LANES.aisle.z, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
   g.dashed(LANES.spine.x, LANES.dock.z + 5, LANES.spine.x, LANES.aisle.z - 5, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
@@ -84,9 +96,9 @@ export function buildStaticWorld(siteId: string): THREE.Group {
     const path = (ax: number, az: number, bx: number, bz: number) => {
       const horiz = Math.abs(az - bz) < 1e-3;
       const len = (horiz ? Math.abs(bx - ax) : Math.abs(bz - az)) + 1.4;
-      pave.flat(horiz ? len : 1.4, horiz ? 1.4 : len, (ax + bx) / 2, 0.025, (az + bz) / 2, '#d3ecdb');
-      if (horiz) for (const o of [-0.7, 0.7]) g.line(ax, az + o, bx, bz + o, 0.08, 0.03, '#a3d4b4');
-      else for (const o of [-0.7, 0.7]) g.line(ax + o, az, bx + o, bz, 0.08, 0.03, '#a3d4b4');
+      pave.flat(horiz ? len : 1.4, horiz ? 1.4 : len, (ax + bx) / 2, 0.025, (az + bz) / 2, P.footpath);
+      if (horiz) for (const o of [-0.7, 0.7]) g.line(ax, az + o, bx, bz + o, 0.08, 0.03, P.laneWhite);
+      else for (const o of [-0.7, 0.7]) g.line(ax + o, az, bx + o, bz, 0.08, 0.03, P.laneWhite);
     };
     const px = 31.6;
     path(33.0, 27.4, px, 27.4);
@@ -270,11 +282,46 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   }
   for (let k = 0; k < 5; k++) pallet(b, 24, k * PALLET_TOP, -28);
   contact.aroundBox(24, -28, 1.2, 1.0, 0.6, 0.26, CY);
+  // landscaping round the edges of the site, clear of every lane, path and bay: a kerb along the inside edge of
+  // each verge, a clipped hedge along it, and a lawn with a hedge either side of the office block's door
+  {
+    const kerb = (ax: number, az: number, bx: number, bz: number) => {
+      const horiz = Math.abs(az - bz) < 1e-3;
+      const len = horiz ? Math.abs(bx - ax) : Math.abs(bz - az);
+      b.block(horiz ? len : 0.2, 0.13, horiz ? 0.2 : len, (ax + bx) / 2, 0, (az + bz) / 2, P.curb, { top: 1.04 });
+    };
+    const rh = rng(13);
+    const hedge = (ax: number, az: number, bx: number, bz: number) => {
+      const len = Math.hypot(bx - ax, bz - az);
+      const n = Math.max(1, Math.round(len / 1.05));
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        const k = rh();
+        const r = 0.5 + k * 0.14;
+        b.add(new THREE.IcosahedronGeometry(r, 1), k < 0.4 ? P.hedge : k < 0.75 ? shade(P.hedge, 1.08) : P.hedgeLight, ax + (bx - ax) * t, r * 0.82, az + (bz - az) * t, { ao: 0.62 });
+      }
+    };
+    const vx = SITE.x0 + 3;
+    const vzN = SITE.z0 + 3;
+    const vzS = SITE.z1 - 3.2;
+    const laneEdge = LANES.dock.z - LANES.dock.half;
+    const laneEnd = LANES.aisle.z + LANES.aisle.half;
+    kerb(vx, vzN, SITE.x1, vzN);
+    kerb(vx, vzN, vx, laneEdge - 0.2);
+    kerb(vx, laneEnd + 0.2, vx, vzS);
+    kerb(SITE.x0, vzS, GATE_OPENING.x0, vzS);
+    hedge(SITE.x0 + 2.2, SITE.z0 + 1.5, SITE.x1 - 2.2, SITE.z0 + 1.5);
+    hedge(SITE.x0 + 1.5, SITE.z0 + 3.4, SITE.x0 + 1.5, laneEdge - 1.6);
+    hedge(SITE.x0 + 1.5, laneEnd + 1.2, SITE.x0 + 1.5, SITE.z1 - 2.4);
+    hedge(SITE.x0 + 3.0, SITE.z1 - 1.5, GATE_OPENING.x0 - 6.5, SITE.z1 - 1.5);
+    // the office's south face: hedges on the lawn either side of the door (OFFICE_LAWNS)
+    for (const [x0, x1] of OFFICE_LAWNS) hedge(x0 + 0.5, OFFICE_LAWN_Z + 0.55, x1 - 0.5, OFFICE_LAWN_Z + 0.55);
+  }
   // light poles, each on a plinth
   const pole = (x: number, z: number, dir: number) => {
-    b.cyl(0.2, 0.24, 0.3, 8, x, 0.15, z, '#9aa5b7');
-    b.cyl(0.09, 0.12, 7.5, 8, x, 3.75, z, '#aeb8ca');
-    b.box(1.6, 0.1, 0.12, x + dir * 0.7, 7.45, z, '#aeb8ca');
+    b.cyl(0.2, 0.24, 0.3, 8, x, 0.15, z, '#9ba1a7');
+    b.cyl(0.09, 0.12, 7.5, 8, x, 3.75, z, '#a9afb5');
+    b.box(1.6, 0.1, 0.12, x + dir * 0.7, 7.45, z, '#a9afb5');
     lit.box(0.7, 0.16, 0.36, x + dir * 1.4, 7.38, z, '#eef2f8');
     pools.push({ x: x + dir * 1.4, z, r: 7.5 });
   };
@@ -335,7 +382,7 @@ export function buildStaticWorld(siteId: string): THREE.Group {
       floor.box(w + 0.05, 1.1, d * 0.86, x, y, z, P.cityWindow);
       floor.box(w * 0.86, 1.1, d + 0.05, x, y, z, P.cityWindow);
     }
-    b.block(w + 0.2, 0.4, d + 0.2, x, h, z, '#e1e6f0');
+    b.block(w + 0.2, 0.4, d + 0.2, x, h, z, '#dcdedd');
   };
   const r2 = rng(42);
   for (let x = -150; x <= 150; x += 26) {

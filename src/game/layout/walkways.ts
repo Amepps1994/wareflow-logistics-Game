@@ -75,6 +75,20 @@ export const BREAK_SLOTS: Vec2[] = [
 /** The table in the middle of the break area (render and footprint). */
 export const BREAK_TABLE = { x: -1.0, z: -19.45, w: 2.2, d: 0.62 };
 
+/**
+ * The break slots that are seats, by their index in BREAK_SLOTS, with the way someone sits on them (heading) and
+ * the seat's height above the warehouse floor: the benches either side of the table face it, the welfare
+ * suite's sofa (slots 12 and 13, in use only with that level) faces the room. The other slots are standing spots.
+ */
+export const BREAK_SEATS: Readonly<Record<number, { heading: number; y: number }>> = {
+  0: { heading: -Math.PI / 2, y: 0.46 },
+  1: { heading: -Math.PI / 2, y: 0.46 },
+  2: { heading: Math.PI / 2, y: 0.46 },
+  3: { heading: Math.PI / 2, y: 0.46 },
+  12: { heading: -Math.PI / 2, y: 0.42 },
+  13: { heading: -Math.PI / 2, y: 0.42 },
+};
+
 export interface WalkGraph {
   nodes: Record<string, Vec2>;
   adj: Record<string, string[]>;

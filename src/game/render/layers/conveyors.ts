@@ -1,6 +1,6 @@
 /**
  * The inbound conveyors (layout/conveyors.ts): roller lines from the dock doors up over the aisles to the sorting
- * area, after the parcel hub in the brief's photo (silver rollers between blue side frames, a scanning station with
+ * area, after the parcel hub in the brief's photo (silver rollers between navy side frames, a scanning station with
  * its screen beside the line), with the boom that reaches into a docked trailer, a scan arch inside each door, hangers to the roof for the
  * overhead runs, legs for the low ones, and a chute down to each sort lane. The cages and pallets on the line are
  * drawn as what they are made of, moving along it: grey post sacks, brown parcels, or cartons in the product's
@@ -11,15 +11,15 @@ import type { GameState, Pallet } from '../../../types/game';
 import { PRODUCT_BY_SKU, SKU_COLORS, freightOf } from '../../../data/products';
 import { CONVEYOR, ROOF_Y, chuteFoot, pointAt, type ConveyorNet, type ConveyorSegment, type Vec3 } from '../../layout/conveyors';
 import { DOCK_WALL_Z, FLOOR_Y, type SiteLayout } from '../../layout/siteLayout';
-import { GeoBuilder, materialsOf, mesh, meshesIn, vertexColorMaterial } from '../geo';
+import { GeoBuilder, materialsOf, mesh, meshesIn, steelMaterial, vertexColorMaterial } from '../geo';
 import { glowingMaterial } from '../nightLights';
 import { conveyorPieceGeometry } from '../models/cargo';
 
-const FRAME = '#5b6577';
-const RAIL = '#2f5fe4';
-const ROLLER = '#c7ced9';
-const BED = '#3b4252';
-const HANGER = '#8a94a6';
+const FRAME = '#2c4482';
+const RAIL = '#3a5aa6';
+const ROLLER = '#c9ced4';
+const BED = '#2a2f37';
+const HANGER = '#8e959c';
 
 /** Half the height of the roller bed; the loads sit on its top. */
 const BED_H = 0.12;
@@ -182,7 +182,7 @@ export class ConveyorLayer {
       g.box(0.62, 0.05, len, mid.x, mid.y, mid.z, '#aeb6c4', { rx: tilt });
       for (const s of [-1, 1]) g.box(0.04, 0.2, len, mid.x + s * 0.31, mid.y + 0.08, mid.z, '#7d879a', { rx: tilt });
     }
-    this.line.add(mesh(g.build()));
+    this.line.add(mesh(g.build(), steelMaterial()));
     if (!lamps.empty) this.line.add(mesh(lamps.build(), glowingMaterial(), 'none'));
   }
 

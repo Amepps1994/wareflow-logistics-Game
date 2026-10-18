@@ -92,7 +92,7 @@ app.whenReady().then(() => {
   const { workArea } = screen.getPrimaryDisplay();
   const size = /^(\d+)x(\d+)$/.exec(process.env.WAREFLOW_SESSION_SIZE ?? '');
   const bounds = size ? { x: workArea.x, y: workArea.y, width: Number(size[1]), height: Number(size[2]), useContentSize: true } : workArea;
-  const win = new BrowserWindow({ ...bounds, show: false, focusable: false, skipTaskbar: true, backgroundColor: '#e9eef8', webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+  const win = new BrowserWindow({ ...bounds, show: false, focusable: false, skipTaskbar: true, backgroundColor: '#eef0ee', webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
   const errors = [];
   win.webContents.on('console-message', (e) => {
     if (e.level === 'error') errors.push(e.message.slice(0, 300));

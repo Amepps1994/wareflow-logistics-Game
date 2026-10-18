@@ -11,8 +11,8 @@
  */
 import * as THREE from 'three';
 import type { GameState } from '../../../types/game';
-import { GeoBuilder, groundMaterial, mesh, meshesIn, planarUV, vertexColorMaterial } from '../geo';
-import { P } from '../palette';
+import { GeoBuilder, claddingMaterial, groundMaterial, mesh, meshesIn, planarUV, steelMaterial, vertexColorMaterial } from '../geo';
+import { P, shade } from '../palette';
 import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, lightPools, litMaterial, type LitMaterial } from '../nightLights';
 import {
@@ -43,6 +43,15 @@ const T = BUILDING.wall;
 const COPING = 0.32;
 const WALL_TOP = H - COPING / 2;
 const PLINTH = FLOOR_Y - 0.01;
+/**
+ * The charcoal base band round the cladding, a little proud of it and up past the floor (in a dock door's
+ * opening the plinth stays under the floor's top instead), and WareFlow's blue fascia stripe just under the
+ * coping. The profile ribs run between the two.
+ */
+const BAND = FLOOR_Y + 0.5;
+const STRIPE = 0.3;
+const STRIPE_Y = H - COPING - STRIPE;
+const RIB_TOP = STRIPE_Y - 0.06;
 
 interface WallSide {
   side: Side;
@@ -67,7 +76,7 @@ export class WarehouseLayer {
   private edge: number = BUILDING.x1;
   private walls: WallSide[] = [];
   private roof = new THREE.Group();
-  private roofMat = litMaterial({ vertexColors: true, transparent: false });
+  private roofMat = litMaterial({ vertexColors: true, transparent: false }, { roughness: 0.62, metalness: 0.18 });
   private doors: DoorParts[] = [];
   private roofCut = 0;
   private interior = new THREE.Group();
@@ -76,7 +85,7 @@ export class WarehouseLayer {
   constructor() {
     this.group.name = 'warehouse';
     const slats = doorSlats();
-    this.doorMat = litMaterial({ map: slats, color: '#ffffff' }, { roughness: 0.55, metalness: 0.1 });
+    this.doorMat = litMaterial({ map: slats, color: P.doorSlat }, { roughness: 0.5, metalness: 0.25 });
   }
 
   /** Rebuild when the layout, the site (its signs) or how much of the building it has changes. */
@@ -151,14 +160,14 @@ export class WarehouseLayer {
       // staging lanes either side of the dock path
       for (const s of [-1, 1]) {
         const sx = d.x + s * INTERIOR.stageDx;
-        paint.outline(sx - 0.75, INTERIOR.stageRows[3]! - 0.75, sx + 0.75, INTERIOR.stageRows[0]! + 0.75, 0.07, yOf('#7fa0ff'), '#7fa0ff');
+        paint.outline(sx - 0.75, INTERIOR.stageRows[3]! - 0.75, sx + 0.75, INTERIOR.stageRows[0]! + 0.75, 0.07, yOf(P.floorWhite), P.floorWhite);
       }
-      paint.line(d.x, z1 - 0.4, d.x, cz + 2.1, 0.06, yOf('#c4ccda'), '#c4ccda');
+      paint.line(d.x, z1 - 0.4, d.x, cz + 2.1, 0.06, yOf('#aeb3b8'), '#aeb3b8');
     }
     // charging bay
     const cbx0 = BUILDING.x0 + 0.4;
     const cbx1 = INTERIOR.chargerLaneX - 0.7;
-    paint.flat(cbx1 - cbx0, 8.4, (cbx0 + cbx1) / 2, y - 0.004, -30.2, '#d4efdf');
+    paint.flat(cbx1 - cbx0, 8.4, (cbx0 + cbx1) / 2, y - 0.004, -30.2, P.walkway);
     for (const zc of INTERIOR.chargerZs) paint.outline(cbx0 + 0.3, zc - 1.0, cbx1, zc + 1.0, 0.07, yOf('#1f9d62'), '#1f9d62');
     // idle parking
     for (const p of L.parkSpots) paint.outline(p.x - 0.75, p.z - 1.4, p.x + 0.75, p.z + 1.4, 0.06, yOf('#ffffff'), '#ffffff');
@@ -168,13 +177,13 @@ export class WarehouseLayer {
     // hazard hatch
     const hzx0 = BUILDING.x0 + 0.4;
     const hzx1 = INTERIOR.chargerLaneX - 0.9;
-    paint.flat(hzx1 - hzx0, 7.4, (hzx0 + hzx1) / 2, y - 0.004, -41.8, '#fff4cf');
+    paint.flat(hzx1 - hzx0, 7.4, (hzx0 + hzx1) / 2, y - 0.004, -41.8, '#efe2b0');
     // east hall work zones: the sorting area once built (its lanes, spur and sort positions), else the packing zone; the dispatch office
     if (L.sortingArea) {
       const sx0 = INTERIOR.sortSpurX - 0.9;
       const sx1 = INTERIOR.sortBayXs[INTERIOR.sortBayXs.length - 1]! + 0.9;
-      paint.flat(sx1 - sx0, INTERIOR.sortSlotZ.north - INTERIOR.sortSlotZ.south + 1.4, (sx0 + sx1) / 2, y - 0.003, INTERIOR.sortLaneZ, '#e9f1ff');
-      paint.outline(sx0, INTERIOR.sortSlotZ.south - 0.7, sx1, INTERIOR.sortSlotZ.north + 0.7, 0.08, yOf('#3864f0'), '#3864f0');
+      paint.flat(sx1 - sx0, INTERIOR.sortSlotZ.north - INTERIOR.sortSlotZ.south + 1.4, (sx0 + sx1) / 2, y - 0.003, INTERIOR.sortLaneZ, '#d3d9df');
+      paint.outline(sx0, INTERIOR.sortSlotZ.south - 0.7, sx1, INTERIOR.sortSlotZ.north + 0.7, 0.08, yOf(P.wallBlue), P.wallBlue);
       paint.dashed(INTERIOR.sortSpurX, cz + 2.4, INTERIOR.sortSpurX, INTERIOR.sortLaneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
       paint.dashed(INTERIOR.sortSpurX, INTERIOR.sortLaneZ, sx1 - 0.6, INTERIOR.sortLaneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
       for (const id of L.sortSlotIds) {
@@ -182,7 +191,7 @@ export class WarehouseLayer {
         paint.outline(sl.x - 0.75, sl.z - 0.65, sl.x + 0.75, sl.z + 0.65, 0.07, yOf(P.floorLine), P.floorLine);
       }
       // where the sorters stand, along the north edge
-      for (const bx of INTERIOR.sortBayXs) paint.flat(0.9, 0.7, bx, y - 0.002, WALK.sortStandZ, '#cfeedd');
+      for (const bx of INTERIOR.sortBayXs) paint.flat(0.9, 0.7, bx, y - 0.002, WALK.sortStandZ, P.walkway);
     } else paint.outline(-14.9, -34.3, -6.9, -29.6, 0.08, yOf(P.floorLine), P.floorLine);
     paint.outline(-3.4, -34.3, 1.6, -29.6, 0.08, yOf(P.floorLine), P.floorLine);
     paint.dashed(INTERIOR.coldDoor.x, cz - 2.4, INTERIOR.coldDoor.x, -34.6, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
@@ -199,7 +208,7 @@ export class WarehouseLayer {
       const walkway = (ax: number, az: number, bx: number, bz: number, w = 0.8) => {
         const horiz = Math.abs(az - bz) < 1e-3;
         const len = horiz ? Math.abs(bx - ax) : Math.abs(bz - az);
-        paint.flat(horiz ? len : w, horiz ? w : len, (ax + bx) / 2, y - 0.002, (az + bz) / 2, '#cfeedd');
+        paint.flat(horiz ? len : w, horiz ? w : len, (ax + bx) / 2, y - 0.002, (az + bz) / 2, P.walkway);
         const o = w / 2;
         if (horiz) {
           paint.line(ax, az - o, bx, bz - o, 0.06, yOf('#ffffff'), '#ffffff');
@@ -219,8 +228,8 @@ export class WarehouseLayer {
       }
       // break area floor
       const ba = WALK.breakArea;
-      paint.flat(ba.x1 - ba.x0, ba.z1 - ba.z0, (ba.x0 + ba.x1) / 2, y - 0.003, (ba.z0 + ba.z1) / 2, '#dbeaf9');
-      paint.outline(ba.x0, ba.z0, ba.x1, ba.z1, 0.07, yOf('#3864f0'), '#3864f0');
+      paint.flat(ba.x1 - ba.x0, ba.z1 - ba.z0, (ba.x0 + ba.x1) / 2, y - 0.003, (ba.z0 + ba.z1) / 2, '#d4d9de');
+      paint.outline(ba.x0, ba.z0, ba.x1, ba.z1, 0.07, yOf(P.wallBlue), P.wallBlue);
     }
     const paintMesh = mesh(paint.build(), undefined, 'receive');
     this.interior.add(paintMesh);
@@ -234,7 +243,7 @@ export class WarehouseLayer {
       this.interior.add(m);
     };
     for (const d of L.docks) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), litMaterial({ map: floorNumber(String(d.number), '#7fa0ff'), transparent: true, depthWrite: false }));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), litMaterial({ map: floorNumber(String(d.number), P.floorWhite), transparent: true, depthWrite: false }));
       m.rotation.x = -Math.PI / 2;
       m.position.set(d.x, FLOOR_Y + 0.03, -22.2);
       this.interior.add(m);
@@ -268,9 +277,22 @@ export class WarehouseLayer {
       const xs = [face.x - depth / 2 + 0.05, face.x + depth / 2 - 0.05];
       for (let k = 0; k <= bays.length; k++) {
         const z = zFront - k * INTERIOR.bayLength;
-        // the uprights stand a little proud of the top beams (level with them, their tops would flicker)
-        for (const x of xs) rack.block(0.08, topY - FLOOR_Y + 0.04, 0.08, x, FLOOR_Y, z, P.rackUpright);
+        // the uprights stand a little proud of the top beams (level with them, their tops would flicker), each on a
+        // footplate, braced to each other across the rack's depth by a zig-zag of struts (the frame's lacing)
+        for (const x of xs) {
+          rack.block(0.08, topY - FLOOR_Y + 0.04, 0.08, x, FLOOR_Y, z, P.rackUpright);
+          rack.block(0.16, 0.027, 0.14, x, FLOOR_Y, z, P.rackUpright); // over the floor paint, not in its plane
+        }
         rack.box(0.05, 0.05, depth - 0.1, face.x, FLOOR_Y + 0.6, z, P.rackUpright, { ry: Math.PI / 2 });
+        const span = xs[1]! - xs[0]!;
+        const y0 = FLOOR_Y + 0.25;
+        const rise = (topY - 0.25 - y0) / 3;
+        for (let s = 0; s < 3; s++) {
+          const ya = y0 + s * rise;
+          const left = s % 2 === 0;
+          const len = Math.hypot(span, rise);
+          rack.box(len - 0.02, 0.03, 0.03, face.x, ya + rise / 2, z, P.rackUpright, { rz: (left ? 1 : -1) * Math.atan2(rise, span) });
+        }
       }
       for (const ly of INTERIOR.rackLevels.slice(1)) {
         for (const x of xs) rack.box(0.07, 0.14, zFront - zBack, x, FLOOR_Y + ly - 0.08, (zFront + zBack) / 2, P.rackBeam);
@@ -297,7 +319,7 @@ export class WarehouseLayer {
         rack.box(xb - xa, 0.12, 0.07, (xa + xb) / 2, FLOOR_Y + 2.96, z, P.rackBeam);
       }
     }
-    this.interior.add(mesh(rack.build()));
+    this.interior.add(mesh(rack.build(), steelMaterial()));
     this.interior.add(contact.build());
 
     // --- interior equipment ---------------------------------------------------------------
@@ -402,7 +424,7 @@ export class WarehouseLayer {
       const ow = 2.8;
       const od = 3.0;
       eq.block(ow, 1.0, od, ox, FLOOR_Y, oz, P.office, { ao: 0.86 });
-      eq.block(ow - 0.04, 1.05, od - 0.04, ox, FLOOR_Y + 1.0, oz, '#cfe0fb');
+      eq.block(ow - 0.04, 1.05, od - 0.04, ox, FLOOR_Y + 1.0, oz, '#c3d5da');
       eq.block(ow + 0.2, 0.16, od + 0.2, ox, FLOOR_Y + 2.05, oz, P.officeTrim);
       for (const dx of [-ow / 2, -ow / 6, ow / 6, ow / 2]) eq.block(0.06, 1.06, od + 0.02, ox + dx, FLOOR_Y + 1.0, oz, '#9aa5b7');
       eq.box(0.05, 1.9, 0.85, ox - ow / 2 - 0.02, FLOOR_Y + 0.95, oz + 0.75, '#2d3a5c');
@@ -483,10 +505,12 @@ export class WarehouseLayer {
       this.group.add(ws.solid, ws.details);
       return ws;
     };
-    // the company's end of the building is clad in blue, the end it has not grown into in grey
+    // the company's end of the building is clad in pale profiled sheet over a charcoal base, with the blue stripe;
+    // the end it has not grown into is a duller grey all over
     const edge = this.edge;
     const partial = edge < x1 - 0.01;
-    const clad = (x: number) => (x > edge + 0.01 ? { wall: P.wallGrey, dark: P.wallGreyDark, light: P.wallGreyLight } : { wall: P.wallBlue, dark: P.wallBlueDark, light: P.wallBlueLight });
+    const clad = (x: number) =>
+      x > edge + 0.01 ? { wall: P.wallGrey, dark: P.wallGreyDark, light: P.wallGreyLight, stripe: P.wallGreyDark } : { wall: P.clad, dark: P.cladBase, light: P.cladRib, stripe: P.wallBlue };
     /** Profile ribs along a wall run, none where something is fixed to the wall (`gaps`: stretches along the run, in x or z). */
     const ribs = (g: GeoBuilder, ax: number, az: number, bx: number, bz: number, nx: number, nz: number, h0: number, h1: number, gaps: [number, number][] = []) => {
       const len = Math.hypot(bx - ax, bz - az);
@@ -517,25 +541,27 @@ export class WarehouseLayer {
           const cx = (ra + rb) / 2;
           const c = clad(cx);
           g.block(len, WALL_TOP, T, cx, 0, czz, c.wall, { ao: 0.72 });
-          // the coping and plinth reach a little past the building's corners, but stop at the join, where the
-          // blue plinth and the grey one would otherwise overlap
+          // the coping, the stripe and the base band reach a little past the building's corners, but stop at the
+          // join, where the company's and the grey ones would otherwise overlap
           const pa = ra === lo ? ra - 0.01 : ra;
           const pb = rb === hi ? rb + 0.01 : rb;
-          g.block(pb - pa, COPING, T + 0.06, (pa + pb) / 2, H - COPING, czz, '#f4f7fd');
-          g.block(pb - pa, PLINTH, T + 0.04, (pa + pb) / 2, 0, czz, c.dark);
-          ribs(g, Math.max(ra, ax < bx ? ax : bx), az, Math.min(rb, ax < bx ? bx : ax), bz, nx, nz, FLOOR_Y, H - 0.35);
+          g.block(pb - pa, COPING, T + 0.06, (pa + pb) / 2, H - COPING, czz, P.coping);
+          g.block(pb - pa, STRIPE, T + 0.03, (pa + pb) / 2, STRIPE_Y, czz, c.stripe);
+          g.block(pb - pa, BAND, T + 0.04, (pa + pb) / 2, 0, czz, c.dark);
+          ribs(g, Math.max(ra, ax < bx ? ax : bx), az, Math.min(rb, ax < bx ? bx : ax), bz, nx, nz, BAND, RIB_TOP);
         }
       } else {
         // between the north and south walls, which run over the corners (a second wall in the corner, shaded a
-        // little differently, would flicker against them); the coping and plinth butt against theirs
+        // little differently, would flicker against them); the coping, stripe and band butt against theirs
         const len = Math.abs(bz - az) - T;
         const c = clad(ax);
         g.block(T, WALL_TOP, len, ax, 0, czz, c.wall, { ao: 0.72 });
-        g.block(T + 0.06, COPING, len - 0.06, ax, H - COPING, czz, '#f4f7fd');
-        g.block(T + 0.04, PLINTH, len - 0.04, ax, 0, czz, c.dark);
-        ribs(g, ax, az, bx, bz, nx, nz, FLOOR_Y, H - 0.35, gaps);
+        g.block(T + 0.06, COPING, len - 0.06, ax, H - COPING, czz, P.coping);
+        g.block(T + 0.03, STRIPE, len - 0.03, ax, STRIPE_Y, czz, c.stripe);
+        g.block(T + 0.04, BAND, len - 0.04, ax, 0, czz, c.dark);
+        ribs(g, ax, az, bx, bz, nx, nz, BAND, RIB_TOP, gaps);
       }
-      ws.solid.add(mesh(g.build()));
+      ws.solid.add(mesh(g.build(), claddingMaterial()));
       return ws;
     };
     plainWall('N', x0, z0, x1, z0);
@@ -551,14 +577,14 @@ export class WarehouseLayer {
       const g = new GeoBuilder();
       const px = wx + nx * (T / 2 + 0.14);
       for (const pz of [z0 + 0.6, z1 - 0.6]) {
-        g.cyl(0.07, 0.07, H - 0.5, 8, px, (H - 0.5) / 2, pz, '#f4f7fd');
-        g.box(0.2, 0.22, 0.2, px, H - 0.39, pz, '#f4f7fd');
+        g.cyl(0.07, 0.07, H - 0.5, 8, px, (H - 0.5) / 2, pz, P.coping);
+        g.box(0.2, 0.22, 0.2, px, H - 0.39, pz, P.coping);
       }
       if (nx > 0) {
         const lx = wx + nx * (T / 2 + 0.2);
         const lz = z0 + 3;
-        for (const s of [-1, 1]) g.box(0.05, H + 0.2, 0.05, lx, (H + 0.2) / 2 + 0.5, lz + s * 0.22, '#aeb8ca');
-        for (let y = 0.9; y < H + 0.5; y += 0.32) g.box(0.04, 0.03, 0.4, lx, y, lz, '#aeb8ca');
+        for (const s of [-1, 1]) g.box(0.05, H + 0.2, 0.05, lx, (H + 0.2) / 2 + 0.5, lz + s * 0.22, '#a9afb5');
+        for (let y = 0.9; y < H + 0.5; y += 0.32) g.box(0.04, 0.03, 0.4, lx, y, lz, '#a9afb5');
       }
       ws.details.add(mesh(g.build()));
     }
@@ -574,23 +600,42 @@ export class WarehouseLayer {
       const openings = DOCK_XS.map((x, i) => ({ x, open: built.has(i) }));
       let cursor = x0 - T / 2;
       const top = FLOOR_Y + DOOR_HEIGHT;
-      /** A solid stretch of the dock wall, split where the company's part ends. */
+      /** The stretch from a to b split where the company's part ends. */
+      const split = (a: number, b: number): [number, number][] => (partial && a < edge && b > edge ? [[a, edge], [edge, b]] : [[a, b]]);
+      /**
+       * A solid stretch of the dock wall with its base band, which reaches a little past the building's corners like
+       * the side walls' do, and stops a little short of a door (its end in the wall's end would flicker).
+       */
       const solid = (a: number, b: number) => {
-        const cuts = partial && a < edge && b > edge ? [a, edge, b] : [a, b];
-        for (let k = 1; k < cuts.length; k++) g.block(cuts[k]! - cuts[k - 1]!, WALL_TOP, T, (cuts[k - 1]! + cuts[k]!) / 2, 0, zW, clad((cuts[k - 1]! + cuts[k]!) / 2).wall, { ao: 0.72 });
+        for (const [p, q] of split(a, b)) {
+          const c = clad((p + q) / 2);
+          g.block(q - p, WALL_TOP, T, (p + q) / 2, 0, zW, c.wall, { ao: 0.72 });
+          const door = (x: number) => openings.some((o) => o.open && Math.abs(Math.abs(x - o.x) - DOOR_WIDTH / 2) < 1e-6);
+          const bp = p <= x0 - T / 2 + 1e-6 ? p - 0.01 : door(p) ? p + 0.01 : p;
+          const bq = q >= x1 + T / 2 - 1e-6 ? q + 0.01 : door(q) ? q - 0.01 : q;
+          g.block(bq - bp, BAND, T + 0.04, (bp + bq) / 2, 0, zW, c.dark);
+        }
       };
+      // the safety bollards either side of each door, on the apron (they stay when the wall is cut away)
+      const posts = new GeoBuilder();
       for (const o of openings) {
         const left = o.x - DOOR_WIDTH / 2;
         const right = o.x + DOOR_WIDTH / 2;
         if (left > cursor) solid(cursor, left);
         if (o.open) {
-          d.block(DOOR_WIDTH, WALL_TOP - top, T, o.x, top, zW, P.wallBlue, { ao: 0.95 });
-          g.block(DOOR_WIDTH, PLINTH, T, o.x, 0, zW, P.wallBlueDark);
-          // frame & shelter
+          // a dark portal: the wall over the door, its frame and the shelter round it in charcoal
+          d.block(DOOR_WIDTH, WALL_TOP - top, T, o.x, top, zW, clad(o.x).wall, { ao: 0.95 });
+          g.block(DOOR_WIDTH, PLINTH, T, o.x, 0, zW, clad(o.x).dark);
           d.block(DOOR_WIDTH + 0.5, 0.25, 0.3, o.x, top, zW + 0.2, P.trimNavy);
           for (const s of [-1, 1]) d.block(0.25, DOOR_HEIGHT, 0.3, o.x + s * (DOOR_WIDTH / 2 + 0.12), FLOOR_Y, zW + 0.2, P.trimNavy);
           d.block(DOOR_WIDTH + 1.1, 0.5, 0.7, o.x, top + 0.25, zW + 0.5, P.shelter);
           for (const s of [-1, 1]) d.block(0.45, DOOR_HEIGHT - 0.4, 0.7, o.x + s * (DOOR_WIDTH / 2 + 0.32), FLOOR_Y + 0.2, zW + 0.5, P.shelter);
+          // yellow bollards with black bands, clear of a trailer backing up to the door
+          for (const s of [-1, 1]) {
+            const bx = o.x + s * (DOOR_WIDTH / 2 + 0.95);
+            posts.cyl(0.12, 0.13, 1.15, 10, bx, 0.575, zW + 0.75, P.hazard, { ao: 0.8 });
+            for (const by of [0.62, 0.92]) posts.cyl(0.125, 0.125, 0.1, 10, bx, by, zW + 0.75, P.hazardDark);
+          }
           // dock floodlight (lights up after dark)
           lamps.box(0.35, 0.22, 0.35, o.x + DOOR_WIDTH / 2 + 0.9, top - 0.3, zW + 0.4, '#e9edf5');
           pools.push({ x: o.x, z: zW + 3.6, r: 5 });
@@ -600,20 +645,22 @@ export class WarehouseLayer {
         cursor = right;
       }
       if (x1 + T / 2 > cursor) solid(cursor, x1 + T / 2);
-      g.block(x1 - x0 + T + 0.02, COPING, T + 0.06, (x0 + x1) / 2, H - COPING, zW, '#f4f7fd');
+      g.block(x1 - x0 + T + 0.02, COPING, T + 0.06, (x0 + x1) / 2, H - COPING, zW, P.coping);
+      for (const [p, q] of split(x0 - T / 2 - 0.01, x1 + T / 2 + 0.01)) g.block(q - p, STRIPE, T + 0.03, (p + q) / 2, STRIPE_Y, zW, clad((p + q) / 2).stripe);
       // ribs only on solid stretches
       let c2 = x0;
       for (const o of openings) {
         const l = o.x - DOOR_WIDTH / 2 - (o.open ? 0.7 : 0);
-        if (l > c2 + 1.2) ribs(g, c2, zW, l, zW, 0, 1, FLOOR_Y, H - 0.35);
+        if (l > c2 + 1.2) ribs(g, c2, zW, l, zW, 0, 1, BAND, RIB_TOP);
         c2 = o.x + DOOR_WIDTH / 2 + (o.open ? 0.7 : 0);
       }
-      ribs(g, c2, zW, x1, zW, 0, 1, FLOOR_Y, H - 0.35);
-      south.solid.add(mesh(g.build()));
+      ribs(g, c2, zW, x1, zW, 0, 1, BAND, RIB_TOP);
+      south.solid.add(mesh(g.build(), claddingMaterial()));
       south.details.add(mesh(d.build()));
       if (!lamps.empty) south.details.add(mesh(lamps.build(), glowingMaterial()));
       // on the apron, so they stay when the wall is cut away
       this.group.add(lightPools(pools));
+      if (!posts.empty) this.group.add(mesh(posts.build()));
       // roll-up doors, plates and status lights per dock
       for (const dk of L.docks) {
         const door = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_WIDTH - 0.06, DOOR_HEIGHT - 0.05), this.doorMat);
@@ -655,14 +702,14 @@ export class WarehouseLayer {
       const dz = WALK.doorIn.z;
       for (const sx of [1, -1]) {
         const fx = x1 + sx * (T / 2 + 0.03);
-        pd.block(0.06, 2.25, 1.15, fx, FLOOR_Y, dz, '#2d3a5c');
-        pd.block(0.07, 0.1, 1.35, fx, FLOOR_Y + 2.25, dz, '#f4f7fd');
-        for (const s of [-1, 1]) pd.block(0.07, 2.25, 0.1, fx, FLOOR_Y, dz + s * 0.62, '#f4f7fd');
-        pd.box(0.03, 0.5, 0.36, fx + sx * 0.02, FLOOR_Y + 1.55, dz, '#9ec1ff'); // window
+        pd.block(0.06, 2.25, 1.15, fx, FLOOR_Y, dz, P.trimNavy);
+        pd.block(0.07, 0.1, 1.35, fx, FLOOR_Y + 2.25, dz, P.coping);
+        for (const s of [-1, 1]) pd.block(0.07, 2.25, 0.1, fx, FLOOR_Y, dz + s * 0.62, P.coping);
+        pd.box(0.03, 0.5, 0.36, fx + sx * 0.02, FLOOR_Y + 1.55, dz, P.window); // window
         pd.box(0.05, 0.05, 0.16, fx + sx * 0.04, FLOOR_Y + 1.05, dz - 0.38, '#e9edf5'); // handle
       }
       pd.block(1.1, 0.08, 1.7, x1 + T / 2 + 0.55, FLOOR_Y + 2.55, dz, P.wallBlueDark);
-      pd.block(1.0, FLOOR_Y, 1.5, x1 + T / 2 + 0.5, 0, dz, '#d9e0ee');
+      pd.block(1.0, FLOOR_Y, 1.5, x1 + T / 2 + 0.5, 0, dz, P.curb);
       east.details.add(mesh(pd.build()));
       const staffSign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.55), new THREE.MeshBasicMaterial({ map: wallSign('Staff', 'Hi-vis past this door'), transparent: true }));
       staffSign.position.set(x1 + T / 2 + 0.03, FLOOR_Y + 3.1, dz);
@@ -672,35 +719,50 @@ export class WarehouseLayer {
 
     // --- roof --------------------------------------------------------------------------------
     const r = new GeoBuilder();
-    // the company's roof, white with blue trim; the end it has not grown into is grey, with grey trim
-    // `trimA` false: the west end meets the company's roof, whose blue trim already runs along the join (two
-    // trims in one place, blue and grey, would flicker between the two)
+    // HVAC units on the company's roof and the access hatch at its west end (drawn below)
+    const hvacs = (
+      [
+        [-38, -40],
+        [-26, -40],
+        [-14, -40],
+        [-4, -40],
+        [-32, -19],
+        [-8, -19],
+      ] as const
+    ).filter(([hx]) => hx + 1.3 <= edge);
+    const hatchX = Math.min(x1, edge) - 2.2;
+    /** The x of every flat end standing on the roof: a rib's side in one of their planes would flicker. */
+    const ends = [...hvacs.flatMap(([hx]) => [hx - 1.3, hx + 1.3]), hatchX - 0.65, hatchX - 0.6, hatchX + 0.6, hatchX + 0.65];
+    // the company's roof: slate profiled sheet, its ribs running down to the long sides, with a white edge and a row of
+    // skylights; the end it has not grown into is a paler grey with grey trim and no skylights lit through.
+    // `trimA` false: the west end meets the company's roof, whose trim already runs along the join (two trims in
+    // one place, white and grey, would flicker between the two)
     const roofPart = (a: number, b: number, mine: boolean, trimA = true) => {
       const w = b - a;
       const mid = (a + b) / 2;
       const trim = mine ? P.roofTrim : P.roofTrimGrey;
-      r.block(w, 0.3, z1 - z0 + T, mid, H - 0.05, (z0 + z1) / 2, mine ? P.roof : P.roofGrey, { top: 1.03 });
+      const sheet = mine ? P.roof : P.roofGrey;
+      r.block(w, 0.3, z1 - z0 + T, mid, H - 0.05, (z0 + z1) / 2, sheet, { top: 1.03 });
       const ta = trimA ? a - 0.1 : a + 0.15;
       for (const z of [z1 + T / 2, z0 - T / 2]) r.block(b + 0.1 - ta, 0.55, 0.3, (ta + b + 0.1) / 2, H, z, trim);
       if (trimA) r.block(0.3, 0.55, z1 - z0 + T - 0.3, a, H, (z0 + z1) / 2, trim);
       r.block(0.3, 0.55, z1 - z0 + T - 0.3, b, H, (z0 + z1) / 2, trim);
       // skylights
-      for (let x = x0 + 5; x < x1 - 4; x += 7.5) if (x - 1.1 > a + 0.4 && x + 1.1 < b - 0.4) r.block(2.2, 0.18, 22, x, H + 0.25, (z0 + z1) / 2 - 1, mine ? P.skylight : P.hvac, { top: 1.05 });
+      const lights: number[] = [];
+      for (let x = x0 + 5; x < x1 - 4; x += 7.5) if (x - 1.1 > a + 0.4 && x + 1.1 < b - 0.4) lights.push(x);
+      for (const x of lights) r.block(2.2, 0.18, 22, x, H + 0.25, (z0 + z1) / 2 - 1, mine ? P.skylight : P.hvac, { top: 1.05 });
+      // the sheet's ribs, a metre apart, none through a skylight (the trim's inner faces are clear of their ends)
+      const rib = mine ? P.roofRib : shade(P.roofGrey, 1.06);
+      for (let x = a + 0.75; x < b - 0.6; x += 0.9) {
+        if (lights.some((s) => Math.abs(x - s) < 1.3) || ends.some((e) => Math.abs(x - e) < 0.12)) continue;
+        r.block(0.1, 0.04, z1 - z0 + T - 0.8, x, H + 0.25, (z0 + z1) / 2, rib);
+      }
     };
     if (partial) {
       roofPart(x0 - T / 2, edge, true);
       roofPart(edge, x1 + T / 2, false, false);
     } else roofPart(x0 - T / 2, x1 + T / 2, true);
-    // HVAC units, on the company's roof
-    for (const [hx, hz] of [
-      [-38, -40],
-      [-26, -40],
-      [-14, -40],
-      [-4, -40],
-      [-32, -19],
-      [-8, -19],
-    ] as const) {
-      if (hx + 1.3 > edge) continue;
+    for (const [hx, hz] of hvacs) {
       r.block(2.6, 1.2, 1.8, hx, H + 0.25, hz, P.hvac, { ao: 0.85 });
       r.cyl(0.55, 0.55, 0.06, 14, hx - 0.6, H + 1.48, hz, P.hvacDark);
       r.cyl(0.55, 0.55, 0.06, 14, hx + 0.6, H + 1.48, hz, P.hvacDark);
@@ -711,11 +773,12 @@ export class WarehouseLayer {
       r.cyl(0.28, 0.28, 0.6, 10, vx, H + 0.35, -16.5, P.hvac);
       r.cone(0.36, 0.2, 10, vx, H + 0.75, -16.5, P.hvacDark);
     }
-    const hatchX = Math.min(x1, edge) - 2.2;
     r.block(1.2, 0.5, 1.2, hatchX, H + 0.1, z0 + 3, P.hvac, { ao: 0.9 });
     r.box(1.3, 0.06, 1.3, hatchX, H + 0.63, z0 + 3, P.hvacDark);
-    // big roof logo disc, in the middle of the company's roof
-    r.cyl(3.2, 3.2, 0.06, 32, partial ? (x0 + edge) / 2 : -20, H + 0.27, -30, P.wallBlue);
+    // the company's roundel painted in the middle of its roof: a white ring with the blue disc inside it
+    const logoX = partial ? (x0 + edge) / 2 : -20;
+    r.cyl(3.2, 3.2, 0.06, 32, logoX, H + 0.27, -30, P.roofTrim);
+    r.cyl(2.5, 2.5, 0.06, 32, logoX, H + 0.3, -30, P.wallBlue);
     const roofMesh = new THREE.Mesh(r.build(), this.roofMat);
     roofMesh.castShadow = true;
     roofMesh.receiveShadow = true;

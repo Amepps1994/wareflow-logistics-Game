@@ -88,7 +88,7 @@ const MEASURE = `(async () => {
 app.whenReady().then(() => {
   protocol.handle('wareflow', serve);
   const { workArea } = screen.getPrimaryDisplay();
-  const win = new BrowserWindow({ ...workArea, show: false, focusable: false, skipTaskbar: true, backgroundColor: '#e9eef8', webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+  const win = new BrowserWindow({ ...workArea, show: false, focusable: false, skipTaskbar: true, backgroundColor: '#eef0ee', webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
   const errors = [];
   win.webContents.on('console-message', (e) => {
     if (e.level === 'error' || e.level === 'warning') errors.push(`${e.level}: ${e.message}`.slice(0, 400));

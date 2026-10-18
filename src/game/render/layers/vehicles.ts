@@ -1,6 +1,10 @@
 /**
  * Trucks and forklifts. Views are pooled by entity id and updated every frame
- * from the simulation, interpolating between the last two ticks.
+ * from the simulation, interpolating between the last two ticks. The wheels
+ * are not part of the bodies: one instanced mesh per wheel size carries every
+ * wheel on the site, rolled by the ground its vehicle has covered and steered
+ * by where it is going (wheelMotion.ts), so a reversing truck's wheels turn
+ * back and a forklift's rear pair swings as it turns.
  */
 import * as THREE from 'three';
 import type { Forklift, GameState, Truck, YardTractor } from '../../../types/game';
@@ -8,11 +12,12 @@ import { carrier } from '../../../data/carriers';
 import { TRUCK_SPECS } from '../../config/vehicles';
 import { FLOOR_Y } from '../../layout/siteLayout';
 import { vehicleMaterial } from '../geo';
-import { FORKLIFT_GUARD_Y, decalGeometry, forkliftGeometries, tractorGeometry, truckGeometries } from '../models/vehicles';
+import { FORKLIFT_GUARD_Y, decalGeometry, forkliftGeometries, tractorGeometry, truckGeometries, wheelGeometry, type WheelSpec } from '../models/vehicles';
 import { carrierDecal, rectShadow, tractorBayTexture } from '../textures';
 import { TRACTOR, spotX } from '../../systems/yardSystem';
 import { lerpAngle } from '../../../utils/math';
 import { glowingMaterial, headlightBeam, litMaterial, type LitMaterial } from '../nightLights';
+import { advanceWheels, newWheelState, wheelSpin, type WheelState } from '../wheelMotion';
 
 export const PICK_LAYER = 1;
 
@@ -57,6 +62,80 @@ function pickBox(w: number, h: number, d: number, x: number, y: number, z: numbe
   return m;
 }
 
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
+
+/**
+ * Every wheel on the site, one instanced mesh per size (wheelGeometry). The vehicle views place their wheels
+ * each frame from the body's position and heading, the axle's steer and the travel: a few draw calls for the
+ * whole fleet rather than a mesh per wheel.
+ */
+class WheelSet {
+  private sets = new Map<string, { im: THREE.InstancedMesh; n: number }>();
+  private m = new THREE.Matrix4();
+  private q = new THREE.Quaternion();
+  private q2 = new THREE.Quaternion();
+  private v = new THREE.Vector3();
+  private one = new THREE.Vector3(1, 1, 1);
+
+  constructor(private group: THREE.Group) {}
+
+  private set(spec: WheelSpec): { im: THREE.InstancedMesh; n: number } {
+    const key = `${spec.r}:${spec.w}`;
+    let s = this.sets.get(key);
+    if (!s) {
+      s = { im: this.makeMesh(wheelGeometry(spec.r, spec.w), 32), n: 0 };
+      this.sets.set(key, s);
+    }
+    if (s.n >= s.im.count && s.n >= (s.im.instanceMatrix.count ?? 0)) {
+      // out of room: a bigger mesh (rare: the fleet grows a vehicle at a time)
+      const bigger = this.makeMesh(s.im.geometry, s.im.instanceMatrix.count * 2);
+      this.group.remove(s.im);
+      s.im.dispose();
+      s.im = bigger;
+    }
+    return s;
+  }
+
+  private makeMesh(geo: THREE.BufferGeometry, capacity: number): THREE.InstancedMesh {
+    const im = new THREE.InstancedMesh(geo, vehicleMaterial(), capacity);
+    im.castShadow = true;
+    im.receiveShadow = true;
+    im.frustumCulled = false;
+    im.count = 0;
+    this.group.add(im);
+    return im;
+  }
+
+  begin(): void {
+    for (const s of this.sets.values()) s.n = 0;
+  }
+
+  /** A vehicle's wheels at its position (x, y, z) on `heading`, its steered axle at `steer`, rolled by `travel`. */
+  place(wheels: readonly WheelSpec[], x: number, y: number, z: number, heading: number, steer: number, travel: number): void {
+    for (const w of wheels) {
+      const s = this.set(w);
+      if (s.n >= s.im.instanceMatrix.count) continue;
+      this.q.setFromAxisAngle(Y_AXIS, -heading);
+      this.v.set(w.x, w.r, w.z).applyQuaternion(this.q);
+      this.v.x += x;
+      this.v.y += y;
+      this.v.z += z;
+      if (w.steer) this.q.multiply(this.q2.setFromAxisAngle(Y_AXIS, -steer));
+      this.q.multiply(this.q2.setFromAxisAngle(Z_AXIS, wheelSpin(travel, w.r)));
+      this.m.compose(this.v, this.q, this.one);
+      s.im.setMatrixAt(s.n++, this.m);
+    }
+  }
+
+  end(): void {
+    for (const s of this.sets.values()) {
+      s.im.count = s.n;
+      s.im.instanceMatrix.needsUpdate = true;
+    }
+  }
+}
+
 interface TruckView {
   id: string;
   root: THREE.Group;
@@ -69,6 +148,11 @@ interface TruckView {
   reverse: THREE.Mesh;
   /** Headlights on the road ahead (after dark, while driving forwards). */
   beam: THREE.Mesh;
+  wheels: readonly WheelSpec[];
+  trailerWheels: readonly WheelSpec[];
+  /** The front axle's wheels (steered) and the trailer's. */
+  roll: WheelState;
+  trailerRoll: WheelState;
   seen: number;
 }
 
@@ -82,6 +166,7 @@ interface ForkliftView {
   lamps: THREE.Mesh;
   shadow: THREE.Mesh;
   beam: THREE.Mesh;
+  roll: WheelState;
   seen: number;
 }
 
@@ -92,18 +177,27 @@ interface TractorView {
   beam: THREE.Mesh;
   shadow: THREE.Mesh;
   bay: THREE.Mesh;
+  roll: WheelState;
 }
 
 /** Tractor body length (bumper to bumper) and where its middle sits behind the front axle. */
 const TRACTOR_LEN = TRACTOR.frontOverhang + TRACTOR.wheelbase + TRACTOR.rearOverhang;
 const TRACTOR_MID = TRACTOR.frontOverhang - TRACTOR_LEN / 2;
+/** A forklift's wheelbase (models/vehicles.ts: load wheels at x 0.38, the steered pair at -0.82). */
+const FORKLIFT_WHEELBASE = 1.2;
+
+/** How a moving vehicle rides: a few millimetres of bounce on its suspension, nothing like a hop. */
+const TRUCK_BOB = 0.006;
+const FORKLIFT_BOB = 0.006;
 
 export class VehicleLayer {
   readonly group = new THREE.Group();
   private trucks = new Map<string, TruckView>();
   private forklifts = new Map<string, ForkliftView>();
   private tractor: TractorView | null = null;
+  private wheels = new WheelSet(this.group);
   private frame = 0;
+  private lastTime = -1;
   /** Pick proxies live in the scene too (invisible, layer 1). */
   readonly pickables: THREE.Object3D[] = [];
 
@@ -158,7 +252,7 @@ export class VehicleLayer {
     root.traverse((o) => {
       if (o.layers.isEnabled(PICK_LAYER) && !o.layers.isEnabled(0)) this.pickables.push(o);
     });
-    return { id: t.id, root, body, trailer, shadows, shadowRoot, decal, reverse, beam, seen: 0 };
+    return { id: t.id, root, body, trailer, shadows, shadowRoot, decal, reverse, beam, wheels: geos.wheels, trailerWheels: geos.trailerWheels, roll: newWheelState(), trailerRoll: newWheelState(), seen: 0 };
   }
 
   private createForklift(f: Forklift): ForkliftView {
@@ -180,12 +274,12 @@ export class VehicleLayer {
     root.add(pick);
     this.pickables.push(pick);
     this.group.add(root, shadow);
-    return { id: f.id, root, pick, carriage, beacon, lamps, shadow, beam, seen: 0 };
+    return { id: f.id, root, pick, carriage, beacon, lamps, shadow, beam, roll: newWheelState(), seen: 0 };
   }
 
   private createTractor(y: YardTractor): TractorView {
     const root = new THREE.Group();
-    const body = new THREE.Mesh(tractorGeometry(), vehicleMaterial());
+    const body = new THREE.Mesh(tractorGeometry().body, vehicleMaterial());
     body.castShadow = true;
     body.receiveShadow = true;
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), beaconOff);
@@ -205,10 +299,10 @@ export class VehicleLayer {
     bay.position.set(bx, 0.035, -6 + TRACTOR.wheelbase / 2 + 0.05);
     bay.renderOrder = 1;
     this.group.add(root, shadow, bay);
-    return { root, pick, beacon, beam, shadow, bay };
+    return { root, pick, beacon, beam, shadow, bay, roll: newWheelState() };
   }
 
-  private updateTractor(y: YardTractor | null, alpha: number, time: number): void {
+  private updateTractor(y: YardTractor | null, alpha: number, time: number, dt: number): void {
     if (!y) {
       if (this.tractor) this.removeTractor();
       return;
@@ -222,15 +316,17 @@ export class VehicleLayer {
     const f = ip(0);
     const r = ip(1);
     const h = Math.atan2(f.z - r.z, f.x - r.x);
-    v.root.position.set(f.x, 0, f.z);
+    const moving = !!y.leg && y.speed > 0.05;
+    const bob = moving ? Math.sin(time * 30 + f.x) * 0.008 : 0;
+    v.root.position.set(f.x, bob, f.z);
     v.root.rotation.y = -h;
     v.shadow.position.set(f.x + Math.cos(h) * TRACTOR_MID, 0.045, f.z + Math.sin(h) * TRACTOR_MID);
     v.shadow.rotation.z = -h;
-    const moving = !!y.leg && y.speed > 0.05;
     const on = (moving || y.status === 'assisting') && Math.floor(time * 2.5) % 2 === 0;
     v.beacon.material = on ? beaconOn : beaconOff;
     v.beam.visible = moving;
-    v.root.position.y = moving ? Math.sin(time * 30 + f.x) * 0.008 : 0;
+    advanceWheels(v.roll, f.x, f.z, h, dt, 'lead');
+    this.wheels.place(tractorGeometry().wheels, f.x, bob, f.z, h, v.roll.steer, v.roll.travel);
   }
 
   private removeTractor(): void {
@@ -250,7 +346,11 @@ export class VehicleLayer {
 
   update(s: GameState, alpha: number, time: number): void {
     this.frame++;
-    this.updateTractor(s.yard?.tractor ?? null, alpha, time);
+    // real seconds since the last frame, for easing the steering (the first frame, and a long gap, count as none)
+    const dt = this.lastTime < 0 ? 0 : Math.min(0.1, Math.max(0, time - this.lastTime));
+    this.lastTime = time;
+    this.wheels.begin();
+    this.updateTractor(s.yard?.tractor ?? null, alpha, time, dt);
     for (const t of Object.values(s.trucks)) {
       if (!t.spawned || t.pts.length < 2) continue;
       let v = this.trucks.get(t.id);
@@ -259,7 +359,7 @@ export class VehicleLayer {
         this.trucks.set(t.id, v);
       }
       v.seen = this.frame;
-      this.placeTruck(v, t, alpha);
+      this.placeTruck(v, t, alpha, time, dt);
     }
     for (const [id, v] of this.trucks) {
       if (v.seen !== this.frame) {
@@ -267,6 +367,7 @@ export class VehicleLayer {
         this.trucks.delete(id);
       }
     }
+    const fg = forkliftGeometries();
     for (const f of Object.values(s.forklifts)) {
       let v = this.forklifts.get(f.id);
       if (!v) {
@@ -278,7 +379,9 @@ export class VehicleLayer {
       const z = f.prevZ + (f.z - f.prevZ) * alpha;
       const h = lerpAngle(f.prevHeading, f.heading, alpha);
       const fork = f.prevFork + (f.fork - f.prevFork) * alpha;
-      v.root.position.set(x, FLOOR_Y, z);
+      // a little vibration when moving
+      const y = FLOOR_Y + (f.speed > 0.2 ? Math.sin(time * 40 + x) * FORKLIFT_BOB : 0);
+      v.root.position.set(x, y, z);
       v.root.rotation.y = -h;
       v.carriage.position.y = fork;
       v.shadow.position.set(x - Math.cos(h) * 0.05, FLOOR_Y + 0.03, z - Math.sin(h) * 0.05);
@@ -288,8 +391,8 @@ export class VehicleLayer {
       v.beacon.material = on ? beaconOn : beaconOff;
       v.lamps.material = blinking ? glowingMaterial() : lampsOff();
       v.beam.visible = blinking;
-      // a little vibration when moving
-      v.root.position.y = FLOOR_Y + (f.speed > 0.2 ? Math.sin(time * 40 + x) * 0.006 : 0);
+      advanceWheels(v.roll, x, z, h, dt, 'rear', FORKLIFT_WHEELBASE);
+      this.wheels.place(fg.wheels, x, y, z, h, v.roll.steer, v.roll.travel);
     }
     for (const [id, v] of this.forklifts) {
       if (v.seen !== this.frame) {
@@ -297,6 +400,7 @@ export class VehicleLayer {
         this.forklifts.delete(id);
       }
     }
+    this.wheels.end();
   }
 
   private removeForklift(v: ForkliftView): void {
@@ -308,7 +412,7 @@ export class VehicleLayer {
     if (i >= 0) this.pickables.splice(i, 1);
   }
 
-  private placeTruck(v: TruckView, t: Truck, alpha: number): void {
+  private placeTruck(v: TruckView, t: Truck, alpha: number, time: number, dt: number): void {
     const n = t.pts.length;
     const p = (i: number) => {
       const a = t.prevPts[i] ?? t.pts[i]!;
@@ -318,23 +422,31 @@ export class VehicleLayer {
     const p0 = p(0);
     const p1 = p(1);
     const h0 = Math.atan2(p0.z - p1.z, p0.x - p1.x);
-    v.body.position.set(p0.x, 0, p0.z);
+    const moving = !!t.motion && t.speed > 0.1;
+    const bob = moving ? Math.sin(time * 18 + p0.x) * TRUCK_BOB : 0;
+    v.body.position.set(p0.x, bob, p0.z);
     v.body.rotation.y = -h0;
     const spec = TRUCK_SPECS[t.kind];
     const placeShadow = (m: THREE.Mesh, cx: number, cz: number, h: number) => {
       m.position.set(cx, 0.045, cz);
       m.rotation.z = -h;
     };
+    advanceWheels(v.roll, p0.x, p0.z, h0, dt, 'lead');
+    this.wheels.place(v.wheels, p0.x, bob, p0.z, h0, v.roll.steer, v.roll.travel);
     if (v.trailer && n >= 3) {
       const p2 = p(2);
       const h1 = Math.atan2(p1.z - p2.z, p1.x - p2.x);
-      v.trailer.position.set(p1.x, 0, p1.z);
+      const tbob = moving ? Math.sin(time * 18 + p1.x + 1.7) * TRUCK_BOB : 0;
+      v.trailer.position.set(p1.x, tbob, p1.z);
       v.trailer.rotation.y = -h1;
       const tractorMid = (spec.frontOverhang - spec.links[0]!) / 2;
       placeShadow(v.shadows[0]!, p0.x + Math.cos(h0) * tractorMid, p0.z + Math.sin(h0) * tractorMid, h0);
       const tl = spec.links[1]! + spec.rearOverhang + 1.25;
       const trailerMid = 1.25 - tl / 2;
       placeShadow(v.shadows[1]!, p1.x + Math.cos(h1) * trailerMid, p1.z + Math.sin(h1) * trailerMid, h1);
+      // the trailer's axles roll with the kingpin's travel along the trailer; nothing on them steers
+      advanceWheels(v.trailerRoll, p1.x, p1.z, h1, dt, 'lead');
+      this.wheels.place(v.trailerWheels, p1.x, tbob, p1.z, h1, 0, v.trailerRoll.travel);
     } else {
       const mid = spec.frontOverhang - spec.length / 2;
       placeShadow(v.shadows[0]!, p0.x + Math.cos(h0) * mid, p0.z + Math.sin(h0) * mid, h0);
@@ -384,5 +496,7 @@ export class VehicleLayer {
     this.forklifts.clear();
     this.removeTractor();
     this.pickables.length = 0;
+    this.wheels.begin();
+    this.wheels.end();
   }
 }
