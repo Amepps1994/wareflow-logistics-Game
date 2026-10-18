@@ -9,12 +9,14 @@ import { bottlenecks } from '../src/game/ui-model/views';
 import { makeSaveFile, restoreSave, DEFAULT_SETTINGS } from '../src/game/save/saveSystem';
 import type { Forklift, StaffMember } from '../src/types/game';
 
-/** Someone on foot right beside a forklift that is driving. */
+/** Someone on the move right beside a forklift that is driving. */
 function closePass(h: ReturnType<typeof harness>): { m: StaffMember; f: Forklift } {
   const f = Object.values(h.s.forklifts)[0]!;
   f.speed = 3;
   const m = members(h.s).find((x) => x.status !== 'offsite' && x.post?.kind !== 'forklift')!;
   m.status = 'walking';
+  m.speed = 1.2;
+  m.yieldTo = null;
   m.x = f.x + 0.6;
   m.z = f.z + 0.4;
   m.nearMissAt = -1e9;
@@ -46,6 +48,35 @@ test('a forklift driving fast past someone on foot is a near miss, counted once 
   assert.ok(score.reasons.some((r) => r.label.startsWith('2 near misses')));
 });
 
+test('someone who stops in good time for a forklift is safe; one who has to pull up short with it already close is a near miss', () => {
+  const h = harness();
+  quiet(h.s);
+  const { m, f } = closePass(h);
+  // stopped to give way, well before the forklift reached them: the close pass is nothing
+  m.speed = 0;
+  m.yieldTo = f.id;
+  m.yieldSince = h.s.time - 2;
+  f.speed = 4;
+  safetySystem(h.ctx());
+  assert.equal(h.s.safety.nearMissesToday, 0, 'waiting at the crossing');
+  // pulled up short this tick with the forklift flat out two metres away
+  m.yieldSince = h.s.time;
+  m.x = f.x + 2;
+  m.z = f.z;
+  safetySystem(h.ctx());
+  assert.equal(h.s.safety.nearMissesToday, 1, 'stopped short');
+  // a slow forklift that close is not one
+  m.nearMissAt = -1e9;
+  f.speed = SAFETY.nearSpeed - 0.1;
+  safetySystem(h.ctx());
+  assert.equal(h.s.safety.nearMissesToday, 1, 'easing up to the dock');
+  // nor one further off than the stop distance
+  f.speed = 4;
+  m.x = f.x + SAFETY.stopDistance + 0.3;
+  safetySystem(h.ctx());
+  assert.equal(h.s.safety.nearMissesToday, 1, 'seen in time');
+});
+
 test('pedestrian barriers make most close passes nothing, and the rolls are fixed by the seed and the tick', () => {
   assert.equal(safetyRoll(1, 2, 'ST-001', 1), safetyRoll(1, 2, 'ST-001', 1));
   assert.notEqual(safetyRoll(1, 2, 'ST-001', 1), safetyRoll(1, 3, 'ST-001', 1));
@@ -59,6 +90,7 @@ test('pedestrian barriers make most close passes nothing, and the rolls are fixe
       h.s.tick = i;
       m.nearMissAt = -1e9;
       m.status = 'walking';
+      m.speed = 1.2;
       m.injuredUntil = -1;
       safetySystem(h.ctx());
     }
@@ -85,6 +117,7 @@ test('an accident takes the person off work for a day, costs the claim and reput
     h.s.tick = i;
     m.nearMissAt = -1e9;
     m.status = 'walking';
+    m.speed = 1.2;
     safetySystem(h.ctx());
   }
   assert.equal(h.s.safety.accidents, 1, `an accident within ${i} near misses`);

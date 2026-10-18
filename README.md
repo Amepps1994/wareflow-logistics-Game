@@ -713,22 +713,25 @@ The Staff tab's welfare line says what made the score.
 
 #### Site safety
 
-People on foot and forklifts share the floor and the yard. A forklift driving
-fast within arm's reach of someone walking (in from the car park, between
-posts, out to the car) is a **near miss**, counted in the Staff tab's safety
-line, and a few in a hundred end in an **accident**: the person is struck,
-goes home and is off work until the same time tomorrow (their shift runs one
-short), the company pays a $1,500 injury claim and loses 2 reputation, and the
-notice names the forklift and the upgrade that would have helped. The site's
-**safety score** starts at 80 and loses 4 for each near miss today and 20 for
-each accident in the last three days; it is shown in the Staff tab with what
-made it, and the Needs attention list raises it from three near misses in a
-day or after an accident. Two upgrades under **Upgrades → Site** move it:
-**Pedestrian barriers** ($4,500) keep people and forklifts apart, so two in
-three close passes are nothing, and **Safety training** ($3,000) makes a near
-miss less than half as likely to end in an accident. Walkers already stop for
-forklifts crossing their path; the danger is in the crossings they step
-through after a long wait and the lane mouths both use.
+People on foot and forklifts share the floor and the yard. Walkers stop for a
+forklift crossing their path, and one who stops in good time is safe; a
+**near miss** is a close call: someone who has to pull up short with a
+forklift at speed already upon them, or who is passed within arm's reach
+while on the move (in from the car park, between posts, out to the car). A
+busy site without barriers sees a few a day, mostly dock checkers crossing
+the staging lanes, and more as the forklifts and the crews grow. Each is
+counted in the Staff tab's safety line, and about one in twenty ends in an
+**accident**: the person is struck, goes home and is off work until the same
+time tomorrow (their shift runs one short), the company pays a $1,500 injury
+claim and loses 2 reputation, and the notice names the forklift and the
+upgrade that would have helped. The site's **safety score** starts at 80 and
+loses 3 for each near miss today and 20 for each accident in the last three
+days; it is shown in the Staff tab with what made it, and the Needs attention
+list raises it from four near misses in a day or after an accident. Two
+upgrades under **Upgrades → Site** move it: **Pedestrian barriers** ($4,500)
+keep people and forklifts apart, so two in three close calls are nothing, and
+**Safety training** ($3,000) makes a near miss less than half as likely to
+end in an accident.
 
 #### The staff car park
 

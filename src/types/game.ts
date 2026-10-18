@@ -1259,6 +1259,8 @@ export interface StaffMember {
   timer: number;
   /** Vehicle they stopped for, while it passes. */
   yieldTo: string | null;
+  /** When they last stopped to give way (sim time). A stop with the forklift already close is a near miss (safetySystem). */
+  yieldSince?: number;
   /** Sim seconds stopped for traffic (they step through after a while). */
   blockedFor: number;
   /** Sim time they arrived on site for this visit, or -1 when at home. */

@@ -112,11 +112,16 @@ export function safetySystem(ctx: SimContext): void {
   const trained = hasSafetyTraining(s);
   for (const m of members(s)) {
     if (!AFOOT.has(m.status) || s.time - (m.nearMissAt ?? -1e9) < SAFETY.cooldown) continue;
+    // someone who saw the forklift coming and stopped in good time is doing the right thing: the close call is a
+    // forklift already within arm's reach as they pull up short, or one passing them close while they are on the move
+    const stoppedShort = !!m.yieldTo && (m.yieldSince ?? -1) >= s.time - ctx.dt;
+    if (!stoppedShort && (m.yieldTo || m.speed < SAFETY.walkerSpeed)) continue;
     for (const f of forklifts) {
       if (Math.abs(f.speed) < SAFETY.nearSpeed) continue;
       const dx = f.x - m.x;
       const dz = f.z - m.z;
-      if (dx * dx + dz * dz > SAFETY.nearDistance * SAFETY.nearDistance) continue;
+      const reach = stoppedShort ? SAFETY.stopDistance : SAFETY.nearDistance;
+      if (dx * dx + dz * dz > reach * reach) continue;
       m.nearMissAt = s.time;
       // behind a rail, most close passes are nothing
       if (barriers && safetyRoll(s.seed, s.tick, m.id, 1) >= SAFETY.barriersNearMiss) break;

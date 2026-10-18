@@ -1025,6 +1025,7 @@ function walk(ctx: SimContext, m: StaffMember): boolean {
   }
   const yieldTo = m.blockedFor < STAFF.giveWayAfter ? trafficAhead(s, m, dx, dz) : null;
   if (yieldTo) {
+    if (!m.yieldTo) m.yieldSince = s.time;
     m.yieldTo = yieldTo;
     m.speed = 0;
     m.blockedFor += dt;
