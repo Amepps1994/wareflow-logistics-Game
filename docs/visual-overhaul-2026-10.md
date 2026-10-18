@@ -99,7 +99,7 @@ come from the `recheck` worktree's build of the 1.7.0 code. Not measured: an int
 renderer (the Low tier draws the same geometry without shadows, ground texture or environment lookup, as
 before); the draw-call count (the wheels add at most seven instanced draws for the whole fleet).
 
-Checks: 580 unit tests (five new files or cases: wheels, people, materials, audio voices and pan, the
+Checks: 584 unit tests (new: wheels, people, materials, audio voices and pan, the
 coplanar check with wheels), 19/19 acceptance checks, lint, typecheck, `vite build` and the desktop smoke
 test pass.
 
