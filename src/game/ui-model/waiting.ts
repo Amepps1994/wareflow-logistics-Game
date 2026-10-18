@@ -187,3 +187,36 @@ export function forkliftWait(s: GameState, f: Forklift, patience = 4): WaitReaso
     cause: by ? { kind: 'forklift', id: (depth > 1 ? head : by).id } : null,
   };
 }
+
+/**
+ * Why the truck at a dock is not getting on: a forklift working its load that is itself held up (in its words), its
+ * jobs held back by where they would go, or waiting for a free forklift. Null when the door is working, empty or
+ * served by a conveyor crew.
+ */
+export function dockWait(s: GameState, dockId: string): Pick<WaitReason, 'title' | 'detail' | 'action' | 'tone' | 'cause'> | null {
+  const d = s.docks[dockId];
+  const t = d?.truckId ? s.trucks[d.truckId] : undefined;
+  if (!d || !t || t.assignedDock !== dockId || d.conveyor === 'fitted') return null;
+  if (t.status !== 'loading' && t.status !== 'unloading' && t.status !== 'waiting') return null;
+  const tasks = Object.values(s.tasks).filter((k) => k.truckId === t.id);
+  for (const k of tasks) {
+    const f = k.status === 'active' && k.forkliftId ? s.forklifts[k.forkliftId] : undefined;
+    const w = f ? forkliftWait(s, f) : null;
+    if (f && w) return { title: `${f.id}, on this truck's load: ${w.title.charAt(0).toLowerCase()}${w.title.slice(1)}`, detail: w.detail, action: w.action, tone: w.tone, cause: { kind: 'forklift', id: f.id } };
+  }
+  const pending = tasks.filter((k) => k.status === 'pending');
+  const held = pending.find((k) => k.blockedReason);
+  if (held) return { title: "This truck's load is held up", detail: `${held.blockedReason}.`, action: '', tone: 'warn', cause: null };
+  if (pending.length && !tasks.some((k) => k.status === 'active')) {
+    const fleet = Object.values(s.forklifts);
+    const free = fleet.filter((f) => !f.taskId && f.brokenUntil <= s.time && crewed(s, f)).length;
+    return {
+      title: 'Waiting for a forklift',
+      detail: free ? `${free} forklift${free === 1 ? ' is' : 's are'} free and on the way to this work.` : `All ${fleet.length} forklift${fleet.length === 1 ? ' is' : 's are'} busy with other work; this truck's pallets are next in line by priority.`,
+      action: free || t.priority ? '' : 'Prioritize the truck (its panel) to have its pallets taken first.',
+      tone: free ? 'info' : 'warn',
+      cause: null,
+    };
+  }
+  return null;
+}

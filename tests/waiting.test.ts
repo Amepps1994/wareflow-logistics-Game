@@ -7,7 +7,7 @@ import './fakeCanvas';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
-import { forkliftWait, headOfLine, junctionTitle, laneTitle } from '../src/game/ui-model/waiting';
+import { dockWait, forkliftWait, headOfLine, junctionTitle, laneTitle } from '../src/game/ui-model/waiting';
 import { CONGESTED_SHARE, delayView, fleetCongestion } from '../src/game/ui-model/delays';
 import { bottlenecks } from '../src/game/ui-model/views';
 import { upgradeImpact } from '../src/game/ui-model/upgradeImpact';
@@ -190,4 +190,48 @@ test('a decision card folds to its title and timer and opens again; folding chan
   assert.equal(JSON.stringify(h.s.events), before, 'the event and its timer are untouched');
   useUiStore.getState().setEventFolded(ev.id, false);
   assert.deepEqual(useUiStore.getState().foldedEvents, []);
+});
+
+test('a dock says why its truck is not getting on: the forklift on its load held up, or no forklift free', () => {
+  const h = harness();
+  quiet(h.s);
+  // a fresh game opens with TRK-2206 loading at Dock 1
+  const t = h.s.trucks['TRK-2206']!;
+  assert.equal(t.assignedDock, 'D1');
+  const mine = () => Object.values(h.s.tasks).filter((k) => k.truckId === t.id);
+  assert.ok(mine().length, 'its load is in jobs');
+  // the forklift on one of its jobs queues for Dock 1's lane, held by the other forklift
+  const job = mine()[0]!;
+  const f = h.s.forklifts['FL-01']!;
+  const o = h.s.forklifts['FL-02']!;
+  job.status = 'active';
+  job.forkliftId = f.id;
+  f.taskId = job.id;
+  h.s.locks['dock:D1'] = o.id;
+  h.s.lockQueue['dock:D1'] = [f.id];
+  Object.assign(f, { status: 'queued', waitingFor: 'dock:D1', blockedFor: 20 });
+  const w = dockWait(h.s, 'D1')!;
+  assert.match(w.title, /^FL-01, on this truck's load: waiting for Dock 1's lane$/);
+  assert.deepEqual(w.cause, { kind: 'forklift', id: 'FL-01' });
+  // nothing active, every forklift on other work
+  for (const k of mine()) {
+    k.status = 'pending';
+    k.forkliftId = null;
+    k.blockedReason = '';
+  }
+  for (const x of [f, o]) {
+    x.taskId = 'T-other';
+    x.status = 'moving';
+    x.waitingFor = null;
+  }
+  const busy = dockWait(h.s, 'D1')!;
+  assert.equal(busy.title, 'Waiting for a forklift');
+  assert.match(busy.detail, /^All 2 forklifts are busy with other work/);
+  assert.match(busy.action, /^Prioritize the truck/);
+  t.priority = true;
+  assert.equal(dockWait(h.s, 'D1')!.action, '', 'already prioritized');
+  // a job held back by where it would go
+  mine()[0]!.blockedReason = 'Staging lanes are full';
+  assert.equal(dockWait(h.s, 'D1')!.detail, 'Staging lanes are full.');
+  assert.equal(dockWait(h.s, 'D2'), null, 'an empty dock has nothing to say');
 });

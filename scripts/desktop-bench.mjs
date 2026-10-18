@@ -2,7 +2,10 @@
 // build at each Graphics setting and reports frames per second and frame
 // times. Run `vite build` first. Development only.
 //
-//   node scripts/desktop-bench.mjs [qualities=ultra,high,balanced,low] [seconds=15] [--vsync] [--json=<file>] [--shots=<folder>] [--settings=<json>] [-- extra Chromium switches]
+//   node scripts/desktop-bench.mjs [qualities=ultra,high,balanced,low] [seconds=15] [--vsync] [--json=<file>] [--shots=<folder>] [--settings=<json>] [--save=<file>] [-- extra Chromium switches]
+//
+// --save plays that saved game instead of making a fresh bench save, so two builds can be timed on the very same
+// scene (scripts/bench-save.ts writes one; its `conveyor` variant has loads on the conveyors).
 //
 // The frame rate is uncapped (no vsync) so a fast GPU shows its headroom; pass
 // --vsync to measure what a 60 Hz display shows instead. Chromium switches
@@ -30,9 +33,10 @@ const seconds = Number(secondsArg ?? 15);
 const electron = (await import('electron')).default;
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-bench-'));
-const save = path.join(dir, 'save.json');
+const given = own.find((a) => a.startsWith('--save='))?.slice(7);
+const save = given ? path.resolve(given) : path.join(dir, 'save.json');
 try {
-  execFileSync(process.execPath, [path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(root, 'scripts', 'bench-save.ts'), save], { stdio: 'inherit' });
+  if (!given) execFileSync(process.execPath, [path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(root, 'scripts', 'bench-save.ts'), save], { stdio: 'inherit' });
   const rows = [];
   for (const quality of qualities) {
     const runDir = mkdtempSync(path.join(dir, `${quality}-`));
