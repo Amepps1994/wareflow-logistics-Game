@@ -50,6 +50,8 @@ const full = [
 ];
 const reduced = [...start, ['shot', 'play'], ['click', 'Contracts', 900], ['shot', 'contracts'], ['key', 'g', 900], ['shot', 'goals'], ['key', 'Escape', 500], ['key', 'v', 900], ['shot', 'clean-view']];
 const tutorial = [['click', 'Skip for now', 800], ['click', 'New game', 6000], ['shot', 'tutorial']];
+// a decision over the world with a management page open (Pause for decisions holds the card), then folded
+const decision = [...start, ['key', '4', 26000], ['click', 'Contracts', 900], ['shot', 'decision-with-page'], ['click', 'Fold this decision to its title (it keeps counting down)', 700], ['shot', 'decision-folded']];
 
 /** By device scale factor: 1.25 and 1.5 are a 1920×1080 screen with Windows scaling at 125 % and 150 %. */
 const RUNS = {
@@ -65,6 +67,9 @@ const RUNS = {
     { name: '1920x1080-large', w: 1920, h: 1080, uiScale: 'large', steps: reduced },
     { name: '1280x720-tutorial', w: 1280, h: 720, uiScale: 'standard', steps: tutorial },
     { name: '1920x1080-large-tutorial', w: 1920, h: 1080, uiScale: 'large', steps: tutorial },
+    { name: '1280x720-decision', w: 1280, h: 720, uiScale: 'standard', settings: { pauseForDecisions: true }, steps: decision },
+    { name: '1366x768-decision', w: 1366, h: 768, uiScale: 'standard', settings: { pauseForDecisions: true }, steps: decision },
+    { name: '1920x1080-large-decision', w: 1920, h: 1080, uiScale: 'large', settings: { pauseForDecisions: true }, steps: decision },
   ],
   1.25: [{ name: '1920x1080@125-standard', w: 1536, h: 864, uiScale: 'standard', steps: reduced }],
   1.5: [{ name: '1920x1080@150-standard', w: 1280, h: 720, uiScale: 'standard', steps: reduced }],

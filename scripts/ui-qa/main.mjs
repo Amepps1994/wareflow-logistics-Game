@@ -100,7 +100,7 @@ async function run(sc) {
   const log = { name: sc.name, size: [sc.w, sc.h], uiScale: sc.uiScale, steps: [] };
   const js = (code) => win.webContents.executeJavaScript(code, true);
   await win.loadURL('wareflow://game/index.html');
-  await js(`localStorage.setItem('wareflow.settings', JSON.stringify({ uiScale: ${JSON.stringify(sc.uiScale)} }))`);
+  await js(`localStorage.setItem('wareflow.settings', JSON.stringify(${JSON.stringify({ uiScale: sc.uiScale, ...(sc.settings ?? {}) })}))`);
   await win.loadURL('wareflow://game/index.html');
   // an offscreen window can come out a few pixels off the size asked for
   const [iw, ih] = await js('[innerWidth, innerHeight]');
