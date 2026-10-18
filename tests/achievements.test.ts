@@ -4,7 +4,7 @@ import { harness, quiet } from './harness';
 import { ACHIEVEMENTS, ACHIEVEMENT_BY_ID, achievementFacts } from '../src/game/config/achievements';
 import { achievementsView } from '../src/game/ui-model/achievements';
 import { Network } from '../src/game/simulation/Network';
-import { createInitialState } from '../src/game/simulation/createInitialState';
+import { createInitialState, createSiteState } from '../src/game/simulation/createInitialState';
 import { scheduleOutbound } from '../src/game/systems/scheduleSystem';
 import { deliverOutbound } from '../src/game/systems/shipmentSystem';
 import { makeSaveFile, restoreSave, DEFAULT_SETTINGS } from '../src/game/save/saveSystem';
@@ -113,4 +113,70 @@ test('mastery reads the day records: a perfect site day, a golden week, a hundre
   assert.equal(ACHIEVEMENT_BY_ID['golden-week']!.done(facts()), true);
   h.s.economy.days.push({ day: 9, revenue: 1000, costs: 500, penalties: 0, shipments: 100, late: 20 });
   assert.equal(ACHIEVEMENT_BY_ID['hundred-day']!.done(facts()), true);
+});
+
+/** A site of the career with the given upgrades rented (createSiteState opens a site with its sorting area built in). */
+function siteWith(id: 'southfield' | 'riverside' | 'eastport', upgrades: Partial<Record<'siteOffice' | 'yardTractor' | 'sortingArea', number>>) {
+  const base = createInitialState({ tutorial: false, seed: 20481, start: 'unit' });
+  const s =
+    id === 'southfield' ? base : createSiteState(id, { seed: 20481, time: 0, tick: 0, day: 1, cash: 50000, reputation: 80, progress: base.progress });
+  if (id === 'southfield') s.building = { ...s.building!, sorting: false };
+  quiet(s);
+  for (const [k, n] of Object.entries(upgrades)) s.upgrades[k as keyof typeof upgrades] = n;
+  return s;
+}
+
+const headOffice = ACHIEVEMENT_BY_ID['the-office']!;
+
+test('Head office: the site office, the yard tractor and a sorting area at one site earn it', () => {
+  const one = siteWith('southfield', { siteOffice: 1, yardTractor: 1, sortingArea: 1 });
+  assert.equal(headOffice.done(achievementFacts([one], one.progress)), true);
+  // a site opened with its sorting area built in needs only the office and the tractor
+  const opened = siteWith('riverside', { siteOffice: 1, yardTractor: 1 });
+  assert.equal(headOffice.done(achievementFacts([opened], opened.progress)), true);
+  // two of the three are not enough
+  const two = siteWith('southfield', { siteOffice: 1, yardTractor: 1 });
+  assert.equal(headOffice.done(achievementFacts([two], two.progress)), false);
+});
+
+test('Head office: the three spread over separate sites do not earn it, nor on loading such a career', () => {
+  const a = siteWith('southfield', { siteOffice: 1 });
+  const b = siteWith('riverside', {});
+  const c = siteWith('eastport', { yardTractor: 1 });
+  // the office at Southfield, the sorting area at Riverside, the tractor at Eastport (with its own sorting area, but no office)
+  assert.equal(headOffice.done(achievementFacts([a, b, c], a.progress)), false);
+  // a career from before achievements is given what it has earned quietly when it first loads: not this one
+  const net = new Network([a, b, c]);
+  delete (net.progress as { achievements?: unknown }).achievements;
+  net.checkAchievements();
+  assert.ok(!(net.progress.achievements ?? []).some((x) => x.id === 'the-office'), 'no cross-site award on load');
+  // and once the three are at one site, it is earned
+  c.upgrades.siteOffice = 1;
+  net.checkAchievements();
+  assert.ok(net.progress.achievements!.some((x) => x.id === 'the-office'));
+});
+
+test('Head office: one awarded by the old cross-site rule stays awarded (records and Steam unlocks are never taken back)', () => {
+  const a = siteWith('southfield', { siteOffice: 1 });
+  const b = siteWith('riverside', { yardTractor: 1 });
+  a.progress.achievements = [{ id: 'the-office', at: 5, day: 1 }];
+  const res = restoreSave(JSON.parse(JSON.stringify(makeSaveFile(a, DEFAULT_SETTINGS))));
+  assert.ok(res);
+  const net = new Network([res.state, b]);
+  net.checkAchievements();
+  assert.deepEqual(
+    net.progress.achievements!.filter((x) => x.id === 'the-office'),
+    [{ id: 'the-office', at: 5, day: 1 }],
+  );
+});
+
+test('the achievement ids Steam uses are unchanged', () => {
+  assert.deepEqual(
+    ACHIEVEMENTS.map((a) => a.id),
+    [
+      'first-client', 'first-upgrade', 'level-2', 'level-3', 'level-4', 'warehouse', 'dc', 'second-site', 'all-sites', 'ship-100',
+      'ship-1000', 'ship-5000', 'reputation-90', 'perfect-day', 'big-day', 'golden-week', 'thirty-k', 'xp-day', 'peak', 'ten-experts',
+      'safe-site', 'two-belts', 'night-shift', 'rain', 'fog', 'snow', 'heat', 'full-house', 'hundred-day', 'the-office',
+    ],
+  );
 });
