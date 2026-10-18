@@ -6,7 +6,10 @@
  * load calls for it and the cash allows, and grows the warehouse as soon as
  * it may and can afford it with some cash to spare. Events take their
  * defaults, unless the sixth argument is `decide`: then it answers each with
- * its first option when the cash allows, as an attentive player would. It
+ * its first option when the cash allows, as an attentive player would. With
+ * `save` as the seventh, once it reaches the level that opens the second site
+ * it buys nothing more (bar rack space when the racks are nearly full) until
+ * it has the cash to open it, and says when that was. It
  * starts as a new career does, in the small van unit, unless the fifth
  * argument is `classic` (the three-dock building from before warehouse
  * sizes).
@@ -15,7 +18,7 @@
  * workload, clients, and what moved reputation that day) and, at the end,
  * when each level was reached.
  *
- * Usage: npm run sim:career -- [gameHours=48] [seed=20481] [maxLoad=0.85] [reportEvery=4] [unit|classic] [decide]
+ * Usage: npm run sim:career -- [gameHours=48] [seed=20481] [maxLoad=0.85] [reportEvery=4] [unit|classic] [decide|defaults] [save]
  * (maxLoad is the rush-hour workload, as the Contracts tab shows it.)
  */
 import { createInitialState } from '../src/game/simulation/createInitialState';
@@ -28,7 +31,7 @@ import { dailyValue, missingFor, workload } from '../src/game/systems/contractSy
 import { UPGRADES, upgradeCost } from '../src/game/config/upgrades';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { WORKLOAD } from '../src/game/config/contracts';
-import { canBuyUpgrade, effectiveFixtures } from '../src/game/config/sites';
+import { SITES, canBuyUpgrade, effectiveFixtures } from '../src/game/config/sites';
 import { growBlocker, nextSize } from '../src/game/config/warehouse';
 import { clockString } from '../src/utils/format';
 import type { ContractTerms, GameState, UpgradeId } from '../src/types/game';
@@ -41,6 +44,10 @@ const reportEvery = Number(argv[3] || 4);
 const start = argv[4] === 'classic' ? 'classic' : 'unit';
 /** `decide`: answer each event with its first (primary) option when the cash allows; otherwise every event takes its default. */
 const decide = argv[5] === 'decide';
+/** `save`: from the level that opens the second site, save up for it instead of buying more. */
+const saveForSite = argv[6] === 'save';
+const second = SITES.find((x) => x.openCost > 0)!;
+let affordAt: number | null = null;
 
 const sim = new Simulation(createInitialState({ tutorial: false, seed, start }));
 const cmd = createCommands(sim);
@@ -97,7 +104,7 @@ function decideOffers(): void {
     const load = loadWith(o.terms, o.renewalOf);
     if (load > maxLoad + (o.renewalOf ? 0.05 : 0)) {
       // a player makes room for a good client: another forklift or dock
-      const ids = o.renewalOf ? null : roomFor(o.terms);
+      const ids = o.renewalOf || saving() ? null : roomFor(o.terms);
       if (!ids) continue;
       for (const id of ids) buy(id, 0);
     }
@@ -124,7 +131,18 @@ function buy(id: UpgradeId, reserve: number): boolean {
   return r.ok;
 }
 
+/** Saving for the second site: it may open, and the cash is not there yet. */
+function saving(): boolean {
+  return saveForSite && affordAt === null && s().progress.level >= second.unlockLevel;
+}
+
 function decideUpgrades(): void {
+  if (saving()) {
+    const L = getLayout(s());
+    const c = storageCounts(s(), L);
+    if (c.capacity && c.used / c.capacity > 0.95) buy('expandedStorage', 3000);
+    return;
+  }
   // grow the building as soon as it may, with a cushion left for wages
   const next = nextSize(s());
   if (next && !growBlocker(s(), s().progress.level, s().reputation) && s().economy.cash >= next.cost + 8000) {
@@ -169,6 +187,10 @@ for (let i = 0; i < totalTicks; i++) {
     ev.expiresAt = s().time;
   }
   if (s().progress.level > Object.keys(levelAt).length) levelAt[s().progress.level] = s().time;
+  if (affordAt === null && s().progress.level >= second.unlockLevel && s().economy.cash >= second.openCost && s().reputation >= second.minReputation) {
+    affordAt = s().time;
+    log.push(`  ${clockString(s().time)} d${s().day} could open ${second.name} ($${second.openCost}) from here`);
+  }
   // a yard where nothing has finished for two game hours while trucks wait is stuck
   if (i % 300 === 0) {
     // a truck finishing at a door counts as much as an order delivered: a quiet spell between deliveries is not a jam
@@ -247,6 +269,13 @@ const levels = Object.entries(levelAt)
 const past = s().contracts.past;
 const outcome = (k: string) => past.filter((c) => c.status === k).length;
 console.log(`levels: ${levels}`);
+const days = s().economy.days;
+const firstProfit = days.find((d) => d.revenue - d.costs - d.penalties > 0);
+console.log(
+  `first profitable day: ${firstProfit ? `day ${firstProfit.day} (net $${Math.round(firstProfit.revenue - firstProfit.costs - firstProfit.penalties)})` : 'none yet'}; ` +
+    `days net: ${days.map((d) => `d${d.day} ${Math.round((d.revenue - d.costs - d.penalties) / 100) / 10}k`).join(', ') || 'none closed'}; ` +
+    `${second.name} ($${second.openCost}, level ${second.unlockLevel}, rep ${second.minReputation}) affordable: ${affordAt === null ? 'not within the run' : `at ${(affordAt / HOUR).toFixed(1)} h`}`,
+);
 console.log(
   `clients: ${Object.keys(s().contracts.active).length} active, signed ${tally.accepted}, renewed ${tally.renewed}; ended ${outcome('ended')}, walked away ${outcome('terminated')}, cancelled ${outcome('cancelled')} (last ${past.length} past)`,
 );
