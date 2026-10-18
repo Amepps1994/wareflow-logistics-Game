@@ -11,6 +11,11 @@
  *   when zoomed in, since they are small and inside the building.
  *   ambience: the yard's background, always there, a little louder when
  *   zoomed out over the whole site.
+ *   rain and roof: the rain on the yard, and the rain drumming on the
+ *   warehouse's metal roof, which takes over as the view goes inside (the
+ *   roof lifted away over the building): the same weather, heard from under it.
+ *   conveyor: the rollers running under loads on the conveyors near the view,
+ *   held low so a large hub's lines never drown the rest.
  * - The voices: the few loudest vehicles of each kind near the look-at point
  *   get a loop of their own, panned to where they are on screen and pitched
  *   by their speed, so a forklift crossing the view is heard crossing it and
@@ -25,6 +30,8 @@
  */
 import type { GameState, TruckStatus } from '../../types/game';
 import type { LoopLevels } from './samples';
+import { getLayout } from '../layout/siteLayout';
+import { conveyorDocks, conveyorNet, pointAt } from '../layout/conveyors';
 
 export interface ListenerView {
   /** Camera look-at point on the ground. */
@@ -34,6 +41,8 @@ export interface ListenerView {
   zoom: number;
   /** The camera's yaw (CameraRig.yaw): which way is screen-right on the ground, for panning. Front-on when missing. */
   yaw?: number;
+  /** How far the view is inside the warehouse (0 outside, 1 looking into it with the roof lifted away). */
+  indoor?: number;
 }
 
 export const SOUNDSCAPE = {
@@ -52,6 +61,12 @@ export const SOUNDSCAPE = {
   voiced: 0.3,
   /** Metres from the look-at point to the edge of the stereo field at zoom 1 (the field shrinks as the view zooms in). */
   panReach: 46,
+  /** How much of the rain on the yard is still heard fully inside, and how much of the roof's drumming outside. */
+  rainIndoor: 0.45,
+  roofOutdoor: 0.25,
+  /** Each moving load's share of the conveyor loop, and the most the loop reaches however many there are. */
+  conveyorPerLoad: 0.22,
+  conveyorMax: 0.6,
 };
 
 /** Engine weight per truck status (0 = engine off or truck not on the map). */
@@ -169,10 +184,39 @@ function contributions(s: GameState, view: ListenerView): Contribution[] {
   return out;
 }
 
-/** The bed's ambience and rain for the view (`rainfall` 0..1 is the rain on screen, which carries on through a pause: the sky does not stop). */
-function background(view: ListenerView, rainfall: number): Pick<LoopLevels, 'ambience' | 'rain'> {
+/**
+ * The bed's ambience and rain for the view (`rainfall` 0..1 is the rain on screen, which carries on through a pause:
+ * the sky does not stop): the rain on the yard gives way to the drumming on the roof as the view goes inside.
+ */
+function background(view: ListenerView, rainfall: number): Pick<LoopLevels, 'ambience' | 'rain' | 'roof'> {
   const wide = clamp01((1.1 - view.zoom) / (1.1 - 0.42));
-  return { ambience: clamp01(SOUNDSCAPE.ambienceBase + SOUNDSCAPE.ambienceWide * wide), rain: clamp01(rainfall) * 0.9 };
+  const rain = clamp01(rainfall);
+  const inside = clamp01(view.indoor ?? 0);
+  return {
+    ambience: clamp01(SOUNDSCAPE.ambienceBase + SOUNDSCAPE.ambienceWide * wide),
+    rain: rain * 0.9 * (1 - (1 - SOUNDSCAPE.rainIndoor) * inside),
+    roof: rain * (SOUNDSCAPE.roofOutdoor + (1 - SOUNDSCAPE.roofOutdoor) * inside),
+  };
+}
+
+/**
+ * The conveyors' rollers for the view: each load moving on a line near the look-at point adds its share, soft-
+ * saturated and held to SOUNDSCAPE.conveyorMax, louder zoomed in. Silent when nothing on the lines moves.
+ */
+export function conveyorLevel(s: GameState, view: ListenerView): number {
+  const docks = conveyorDocks(s.docks);
+  if (!docks.length) return 0;
+  const net = conveyorNet(getLayout(s), docks);
+  if (!net) return 0;
+  let sum = 0;
+  for (const p of Object.values(s.pallets)) {
+    if (p.loc.kind !== 'conveyor' || p.loc.s === p.loc.ps) continue;
+    const seg = net.segments[p.loc.seg];
+    if (!seg) continue;
+    const at = pointAt(seg, p.loc.s);
+    sum += SOUNDSCAPE.conveyorPerLoad * falloff(Math.hypot(at.x - view.x, at.z - view.z));
+  }
+  return Math.min(SOUNDSCAPE.conveyorMax, saturate(sum * zoomGain(view.zoom)));
 }
 
 /** The bed's engine and forklift levels from contributions, each weighted by `share` (1 for all of it). */
@@ -192,8 +236,8 @@ function bedLevels(list: Contribution[], zg: number, share: (c: Contribution) =>
  */
 export function loopLevels(s: GameState, view: ListenerView, paused: boolean, rainfall = 0): LoopLevels {
   const bg = background(view, rainfall);
-  if (paused) return { engine: 0, forklift: 0, ...bg };
-  return { ...bedLevels(contributions(s, view), zoomGain(view.zoom), () => 1), ...bg };
+  if (paused) return { engine: 0, forklift: 0, conveyor: 0, ...bg };
+  return { ...bedLevels(contributions(s, view), zoomGain(view.zoom), () => 1), conveyor: conveyorLevel(s, view), ...bg };
 }
 
 /**
@@ -202,7 +246,7 @@ export function loopLevels(s: GameState, view: ListenerView, paused: boolean, ra
  */
 export function soundscape(s: GameState, view: ListenerView, paused: boolean, rainfall = 0): Soundscape {
   const bg = background(view, rainfall);
-  if (paused) return { levels: { engine: 0, forklift: 0, ...bg }, voices: [] };
+  if (paused) return { levels: { engine: 0, forklift: 0, conveyor: 0, ...bg }, voices: [] };
   const zg = zoomGain(view.zoom);
   const all = contributions(s, view);
   const voiced = new Set<string>();
@@ -218,6 +262,6 @@ export function soundscape(s: GameState, view: ListenerView, paused: boolean, ra
       voices.push({ kind, id: c.id, x: c.x, z: c.z, gain, pitch: c.pitch, pan: panOf(c.x, c.z, view) });
     }
   }
-  const levels = { ...bedLevels(all, zg, (c) => (voiced.has(c.id) ? SOUNDSCAPE.voiced : 1)), ...bg };
+  const levels = { ...bedLevels(all, zg, (c) => (voiced.has(c.id) ? SOUNDSCAPE.voiced : 1)), conveyor: conveyorLevel(s, view), ...bg };
   return { levels, voices };
 }

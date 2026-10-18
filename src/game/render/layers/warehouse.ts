@@ -81,6 +81,11 @@ export class WarehouseLayer {
   private roofMat = litMaterial({ vertexColors: true, transparent: false }, { roughness: 0.62, metalness: 0.18 });
   private doors: DoorParts[] = [];
   private roofCut = 0;
+
+  /** How far the roof is lifted away right now (0 on, 1 off), easing as the cutaway does: the sound goes inside with it. */
+  get roofLifted(): number {
+    return this.roofCut;
+  }
   private interior = new THREE.Group();
   private doorMat: LitMaterial;
 

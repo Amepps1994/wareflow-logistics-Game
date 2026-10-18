@@ -14,7 +14,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { EntityRef, SimEffect } from '../../types/game';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
-import { getLayout, LANES, ownedEdge } from '../layout/siteLayout';
+import { BUILDING, getLayout, LANES, ownedEdge } from '../layout/siteLayout';
 import { audio } from '../audio/audioService';
 import { soundscape } from '../audio/soundscape';
 import { CameraRig } from './CameraRig';
@@ -579,7 +579,10 @@ export class WorldRenderer {
       this.lastProj.copy(cam.projectionMatrix);
     }
     const paused = !store.started || store.speed === 0 || s.gameOver;
-    audio.listener = { x: this.rig.target.x, z: this.rig.target.z, zoom: this.rig.zoom, yaw: this.rig.yaw };
+    // inside the warehouse: the roof lifted away and the view over the building (fading out a few metres past its walls)
+    const out = Math.max(BUILDING.x0 - this.rig.target.x, this.rig.target.x - BUILDING.x1, BUILDING.z0 - this.rig.target.z, this.rig.target.z - BUILDING.z1, 0);
+    const indoor = this.warehouse.roofLifted * Math.max(0, 1 - out / 8);
+    audio.listener = { x: this.rig.target.x, z: this.rig.target.z, zoom: this.rig.zoom, yaw: this.rig.yaw, indoor };
     if (now - this.lastSoundscape > 200) {
       // the bed and the voices follow the view a few times a second; only the site on screen is heard
       this.lastSoundscape = now;
