@@ -55,6 +55,43 @@ A truck starting to reverse onto a dock. One recorded beep repeated three times,
 - "Reversing beeper (Freesound #459993)" by florianreichelt, CC0 1.0: https://freesound.org/people/florianreichelt/sounds/459993/. Cut for CC-Sounds, whose collection is licensed CC BY-SA 4.0.
   Taken from CC-Sounds, a sound pack for Cataclysm: DDA: https://github.com/Fris0uman/CDDA-Soundpacks/blob/02b65460a808624b500013d4b9aa71dccd968817/sound/CC-Sounds/vehicle/rear_beeper/rear_beeper.ogg
 
+## dock-door.mp3 (CC0 1.0)
+
+A dock door starting to open or close. Slowed to 0.58 times its speed, a little more low end, trimmed to 1.9 s.
+
+- "A drawer rolling (sounds of adafruit: drawer_roll)" by Adafruit Industries, CC0 1.0: https://github.com/adafruit/Adafruit-Sound-Samples. Recorded at Adafruit ("sounds of adafruit").
+  Taken from Adafruit's sound samples: https://github.com/adafruit/Adafruit-Sound-Samples/blob/7675c60a47c025ab62f77b699d6460d22bb963b1/sounds%20of%20adafruit/drawer_roll.wav
+
+## fork-lift.mp3 (CC0 1.0)
+
+A forklift lifting its mast. One second of the motor run-up, raised 1.25 times in pitch, band-limited to 160 Hz to 5 kHz.
+
+- "A lift motor (sounds of adafruit: elevator)" by Adafruit Industries, CC0 1.0: https://github.com/adafruit/Adafruit-Sound-Samples. Recorded at Adafruit ("sounds of adafruit").
+  Taken from Adafruit's sound samples: https://github.com/adafruit/Adafruit-Sound-Samples/blob/7675c60a47c025ab62f77b699d6460d22bb963b1/sounds%20of%20adafruit/elevator.wav
+
+## scan.mp3 (CC0 1.0)
+
+A sorter scanning a pallet and printing its label. Two blips 0.1 s apart, then 0.9 s of the printer.
+
+- "Interface Sounds: confirmation_001" by Kenney, CC0 1.0: https://kenney.nl/assets/interface-sounds.
+  Taken from Kenney's Interface Sounds, packaged by Calinou: https://github.com/Calinou/kenney-interface-sounds/blob/4596a49eaf5a533948d49a47467f606bcdea70ff/addons/kenney_interface_sounds/confirmation_001.wav
+- "Shipping: label print" by Adafruit Industries, CC0 1.0: https://github.com/adafruit/Adafruit-Sound-Samples. Recorded in the Adafruit shipping department ("sounds of adafruit").
+  Taken from Adafruit's sound samples: https://github.com/adafruit/Adafruit-Sound-Samples/blob/7675c60a47c025ab62f77b699d6460d22bb963b1/sounds%20of%20adafruit/Shipping/label_print.wav
+
+## rack-clunk.mp3 (CC0 1.0)
+
+A pallet landing on a rack. Trimmed to 0.6 s with a fade.
+
+- "Warehouse: wire deck" by Adafruit Industries, CC0 1.0: https://github.com/adafruit/Adafruit-Sound-Samples. Recorded in the Adafruit warehouse ("sounds of adafruit").
+  Taken from Adafruit's sound samples: https://github.com/adafruit/Adafruit-Sound-Samples/blob/7675c60a47c025ab62f77b699d6460d22bb963b1/sounds%20of%20adafruit/Warehouse/wire_deck_1.wav
+
+## breakdown.mp3 (CC0 1.0)
+
+A forklift breaking down. Slowed to 0.85 times its speed, low-passed at 5 kHz, trimmed to 1.15 s.
+
+- "Car breaks down" by m1a2t3z4, CC0 1.0: https://freesound.org/people/m1a2t3z4/sounds/112212/. Edited by ALEXbr for AltSFX; that file is listed as CC0 too.
+  Taken from AltSFX, a sound set for OpenTTD by ALEXbr: https://github.com/ALEX11BR/AltSFX/blob/415c375e46ec17682d12b0a61f618769d9ae66ea/src/wav/15.wav
+
 ## engine-idle.mp3 (CC0 1.0)
 
 Loop: trucks idling or manoeuvring near the view. The idle after the engine starts, levelled and cut into a seamless 1.375 s loop.

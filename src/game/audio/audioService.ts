@@ -110,6 +110,26 @@ export const SOUND_REGISTRY: Record<SoundId, SoundDef> = {
     cooldown: 1.4,
     gain: 0.9,
   },
+  // foley on live events: a roll-up door, a mast lifting, a scanner and its printer, a pallet on a rack, a motor failing
+  dockDoor: { synth: (c, o, t) => noise(c, o, t, 1.2, 900, 0.18), cooldown: 0.8, gain: 0.7 },
+  forkLift: { synth: (c, o, t) => tone(c, o, t, 240, 0.7, 'sawtooth', 0.025, 90), cooldown: 0.9, gain: 0.55 },
+  scan: {
+    synth: (c, o, t) => {
+      tone(c, o, t, 2200, 0.06, 'square', 0.05);
+      tone(c, o, t + 0.09, 2200, 0.06, 'square', 0.05);
+    },
+    cooldown: 0.5,
+    gain: 0.7,
+  },
+  rackClunk: { synth: (c, o, t) => noise(c, o, t, 0.2, 1400, 0.4), cooldown: 0.12, gain: 0.8 },
+  breakdown: {
+    synth: (c, o, t) => {
+      noise(c, o, t, 0.9, 260, 0.3);
+      tone(c, o, t, 160, 1.1, 'sawtooth', 0.04, -110);
+    },
+    cooldown: 2,
+    gain: 0.8,
+  },
   // Engines and forklift motors are continuous loops now; these one-shots remain for scripted use.
   forklift: { synth: (c, o, t) => tone(c, o, t, 180, 0.5, 'sawtooth', 0.03, 120), cooldown: 0.6, gain: 0.6 },
   engineIdle: { synth: (c, o, t) => noise(c, o, t, 0.8, 140, 0.25), cooldown: 2, gain: 0.5 },

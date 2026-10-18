@@ -160,6 +160,8 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
       const f = pick(s, fl);
       const seconds = 90;
       f.brokenUntil = s.time + seconds;
+      // its motor is heard failing where it stands
+      ctx.fx.push({ type: 'sound', id: 'breakdown', x: f.x, z: f.z });
       // a charger it was heading for is free again (it is sent back once repaired)
       if (f.chargerId) leaveCharger(s, f);
       f.chargeAfterJob = false;

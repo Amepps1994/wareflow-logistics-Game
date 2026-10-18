@@ -15,6 +15,7 @@ import { product } from '../../data/products';
 import { NOT_SET, isSet, plural } from '../../utils/format';
 import { TRUCK } from '../config/balance';
 import { TUTORIAL_STEP } from '../config/tutorial';
+import { DOCK_WALL_Z } from '../layout/siteLayout';
 
 /** One pass over the task list per tick, instead of one per docked truck. */
 interface TaskScan {
@@ -63,7 +64,13 @@ export function dockSystem(ctx: SimContext): void {
     }
     const docked = !!t && isDockedStatus(t) && t.assignedDock === d.id;
     const target = docked ? 1 : 0;
+    const was = d.door;
     d.door = clamp(d.door + (target > d.door ? dt * 0.9 : -dt * 0.9), 0, 1);
+    // the roll-up door is heard as it starts to open for a docked truck and as it starts to close after one
+    if ((was <= 0 && d.door > 0) || (was >= 1 && d.door < 1)) {
+      const at = ctx.L.docks.find((k) => k.id === d.id);
+      if (at) ctx.fx.push({ type: 'sound', id: 'dockDoor', x: at.x, z: DOCK_WALL_Z });
+    }
     if (t) t.doors = clamp(t.doors + (docked ? dt * 1.2 : -dt * 1.2), 0, 1);
     if (docked && t) {
       d.busyTime += dt;

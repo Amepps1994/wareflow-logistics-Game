@@ -195,7 +195,7 @@ test('sample URLs follow the app base path', () => {
 });
 
 test('every sound and loop has a sample file in public/audio', () => {
-  const ids: SoundId[] = ['engineIdle', 'reverseBeep', 'forklift', 'loadClunk', 'chime', 'click', 'success', 'warning', 'cash'];
+  const ids: SoundId[] = ['engineIdle', 'reverseBeep', 'forklift', 'loadClunk', 'chime', 'click', 'success', 'warning', 'cash', 'dockDoor', 'forkLift', 'scan', 'rackClunk', 'breakdown'];
   for (const id of ids) assert.ok(SOUND_FILES[id], `no file for ${id}`);
   for (const ch of Object.keys(LOOP_FILES) as (keyof typeof LOOP_FILES)[]) assert.ok(LOOP_SECONDS[ch] > 0);
   const dir = path.join(import.meta.dirname, '..', 'public', 'audio');
