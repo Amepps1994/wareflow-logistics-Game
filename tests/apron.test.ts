@@ -2,6 +2,8 @@
  * The paint on the apron: a bay for each dock door the building has, and
  * none in front of the part of the building the company does not have yet.
  */
+// the bay numbers and the tyre tracks are drawn on a canvas, which Node has none of
+import './fakeCanvas';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Network } from '../src/game/simulation/Network';
@@ -10,10 +12,6 @@ import { createCommands } from '../src/game/simulation/commands';
 import { LEVELS } from '../src/game/config/levels';
 import { DOCK_XS, getLayout } from '../src/game/layout/siteLayout';
 import { ApronLayer } from '../src/game/render/layers/apron';
-
-// the bay numbers are drawn on a canvas, which Node has none of: one that takes every call and draws nothing
-const ctx = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 10 }) : () => undefined), set: () => true });
-(globalThis as { document?: unknown }).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) };
 
 test('the apron paints a bay for each dock door the building has, and the new one when the building grows', () => {
   const n = new Network([createInitialState({ tutorial: false, seed: 4, start: 'unit' })]);
