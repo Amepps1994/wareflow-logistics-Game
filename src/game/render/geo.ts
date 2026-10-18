@@ -165,6 +165,26 @@ export function vehicleMaterial(): LitMaterial {
   return sharedVehicle;
 }
 
+/** Painted structural steel: racking, conveyor frames, the mast and guard of a forklift. A satin finish that picks up a little of the sky. */
+let sharedSteel: LitMaterial | null = null;
+export function steelMaterial(): LitMaterial {
+  if (!sharedSteel) {
+    sharedSteel = litMaterial({ vertexColors: true }, { roughness: 0.55, metalness: 0.35 });
+    sharedSteel.userData.shared = true;
+  }
+  return sharedSteel;
+}
+
+/** Coated profiled sheet: the warehouse walls and roof, the office block's cladding. Semi-gloss, faintly metallic, so the ribs catch the light. */
+let sharedCladding: LitMaterial | null = null;
+export function claddingMaterial(): LitMaterial {
+  if (!sharedCladding) {
+    sharedCladding = litMaterial({ vertexColors: true }, { roughness: 0.62, metalness: 0.18 });
+    sharedCladding.userData.shared = true;
+  }
+  return sharedCladding;
+}
+
 /**
  * Texture coordinates from world position seen from above, `tile` metres to
  * one repeat of the texture: ground textures then line up across separate

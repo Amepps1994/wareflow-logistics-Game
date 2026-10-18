@@ -11,7 +11,7 @@ import type { GameState, Pallet } from '../../../types/game';
 import { PRODUCT_BY_SKU, SKU_COLORS, freightOf } from '../../../data/products';
 import { CONVEYOR, ROOF_Y, chuteFoot, pointAt, type ConveyorNet, type ConveyorSegment, type Vec3 } from '../../layout/conveyors';
 import { DOCK_WALL_Z, FLOOR_Y, type SiteLayout } from '../../layout/siteLayout';
-import { GeoBuilder, materialsOf, mesh, meshesIn, vertexColorMaterial } from '../geo';
+import { GeoBuilder, materialsOf, mesh, meshesIn, steelMaterial, vertexColorMaterial } from '../geo';
 import { glowingMaterial } from '../nightLights';
 import { conveyorPieceGeometry } from '../models/cargo';
 
@@ -182,7 +182,7 @@ export class ConveyorLayer {
       g.box(0.62, 0.05, len, mid.x, mid.y, mid.z, '#aeb6c4', { rx: tilt });
       for (const s of [-1, 1]) g.box(0.04, 0.2, len, mid.x + s * 0.31, mid.y + 0.08, mid.z, '#7d879a', { rx: tilt });
     }
-    this.line.add(mesh(g.build()));
+    this.line.add(mesh(g.build(), steelMaterial()));
     if (!lamps.empty) this.line.add(mesh(lamps.build(), glowingMaterial(), 'none'));
   }
 

@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { SURFACE_DEFAULT, indoorPatch, litMaterial, materialTier, setMaterialTier } from '../src/game/render/nightLights';
+import { claddingMaterial, steelMaterial, vehicleMaterial, vertexColorMaterial } from '../src/game/render/geo';
 
 /** The shader patch a material compiles with (read as data, not called). */
 const hook = (m: THREE.Material): unknown => (m as unknown as { onBeforeCompile: unknown }).onBeforeCompile;
@@ -31,6 +32,24 @@ test('on a GPU, lit materials are physically based with a surface of their own; 
     assert.ok(flat instanceof THREE.MeshLambertMaterial);
     assert.ok(flat.vertexColors);
     assert.equal(hook(flat), indoorPatch);
+  } finally {
+    setMaterialTier(was);
+  }
+});
+
+test('the shared surfaces are made once each, and rank cartons duller than cladding, cladding duller than steel, steel duller than bodywork', () => {
+  const was = materialTier();
+  try {
+    setMaterialTier('pbr');
+    const paint = vertexColorMaterial() as THREE.MeshStandardMaterial;
+    const clad = claddingMaterial() as THREE.MeshStandardMaterial;
+    const steel = steelMaterial() as THREE.MeshStandardMaterial;
+    const body = vehicleMaterial() as THREE.MeshStandardMaterial;
+    for (const m of [paint, clad, steel, body]) assert.ok(m.userData.shared && m.vertexColors, 'shared and vertex coloured');
+    assert.equal(claddingMaterial(), clad);
+    assert.equal(steelMaterial(), steel);
+    assert.ok(paint.roughness > clad.roughness && clad.roughness > steel.roughness && steel.roughness > body.roughness, 'rougher to shinier');
+    assert.ok(steel.metalness > clad.metalness && clad.metalness > paint.metalness, 'steel reads most as metal');
   } finally {
     setMaterialTier(was);
   }

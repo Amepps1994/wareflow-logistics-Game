@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import type { GameState } from '../../../types/game';
-import { GeoBuilder, materialsOf, mesh, meshesIn } from '../geo';
+import { GeoBuilder, claddingMaterial, materialsOf, mesh, meshesIn } from '../geo';
 import { P } from '../palette';
 import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, litMaterial } from '../nightLights';
@@ -95,7 +95,7 @@ export class SiteLayer {
   private officeSides: OfficeSide[] = [];
   /** The office block's first floor and roof, which lift away with the cutaway. */
   private officeUpper = new THREE.Group();
-  private upperMat = litMaterial({ vertexColors: true, transparent: false });
+  private upperMat = litMaterial({ vertexColors: true, transparent: false }, { roughness: 0.62, metalness: 0.18 });
   private upperCut = 0;
   private bodies: THREE.InstancedMesh;
   private trims: THREE.InstancedMesh;
@@ -322,7 +322,7 @@ export class SiteLayer {
       const part: OfficeSide = { side: s, solid: new THREE.Group(), details: new THREE.Group(), cut: 0 };
       this.officeSides.push(part);
       this.buildings.add(part.solid, part.details);
-      part.solid.add(mesh(walls[s].g.build()));
+      part.solid.add(mesh(walls[s].g.build(), claddingMaterial()));
       if (!walls[s].d.empty) part.details.add(mesh(walls[s].d.build()));
       if (!walls[s].lit.empty) part.details.add(mesh(walls[s].lit.build(), glowingMaterial()));
     }

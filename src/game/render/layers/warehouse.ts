@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import type { GameState } from '../../../types/game';
-import { GeoBuilder, groundMaterial, mesh, meshesIn, planarUV, vertexColorMaterial } from '../geo';
+import { GeoBuilder, claddingMaterial, groundMaterial, mesh, meshesIn, planarUV, steelMaterial, vertexColorMaterial } from '../geo';
 import { P, shade } from '../palette';
 import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, lightPools, litMaterial, type LitMaterial } from '../nightLights';
@@ -76,7 +76,7 @@ export class WarehouseLayer {
   private edge: number = BUILDING.x1;
   private walls: WallSide[] = [];
   private roof = new THREE.Group();
-  private roofMat = litMaterial({ vertexColors: true, transparent: false });
+  private roofMat = litMaterial({ vertexColors: true, transparent: false }, { roughness: 0.62, metalness: 0.18 });
   private doors: DoorParts[] = [];
   private roofCut = 0;
   private interior = new THREE.Group();
@@ -319,7 +319,7 @@ export class WarehouseLayer {
         rack.box(xb - xa, 0.12, 0.07, (xa + xb) / 2, FLOOR_Y + 2.96, z, P.rackBeam);
       }
     }
-    this.interior.add(mesh(rack.build()));
+    this.interior.add(mesh(rack.build(), steelMaterial()));
     this.interior.add(contact.build());
 
     // --- interior equipment ---------------------------------------------------------------
@@ -561,7 +561,7 @@ export class WarehouseLayer {
         g.block(T + 0.04, BAND, len - 0.04, ax, 0, czz, c.dark);
         ribs(g, ax, az, bx, bz, nx, nz, BAND, RIB_TOP, gaps);
       }
-      ws.solid.add(mesh(g.build()));
+      ws.solid.add(mesh(g.build(), claddingMaterial()));
       return ws;
     };
     plainWall('N', x0, z0, x1, z0);
@@ -655,7 +655,7 @@ export class WarehouseLayer {
         c2 = o.x + DOOR_WIDTH / 2 + (o.open ? 0.7 : 0);
       }
       ribs(g, c2, zW, x1, zW, 0, 1, BAND, RIB_TOP);
-      south.solid.add(mesh(g.build()));
+      south.solid.add(mesh(g.build(), claddingMaterial()));
       south.details.add(mesh(d.build()));
       if (!lamps.empty) south.details.add(mesh(lamps.build(), glowingMaterial()));
       // on the apron, so they stay when the wall is cut away
