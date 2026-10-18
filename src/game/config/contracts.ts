@@ -173,9 +173,10 @@ export const WORKLOAD = {
   outboundMoves: 1.6,
   /** Pallet moves per inbound pallet at a site with a sorting area (unload into a sort lane, then put away from it). */
   sortedInboundMoves: 2,
-  /** Dock minutes per truck: manoeuvres plus time per pallet at the door. */
+  /** Dock minutes per truck: manoeuvres plus time per pallet at the door (a conveyor door unloads far quicker: no forklift trips). */
   dockBase: 6,
   dockPerPallet: 3.5,
+  conveyorPerPallet: 0.8,
   /** Share of the day a dock can realistically be in use. */
   dockUsable: 0.8,
 };
@@ -188,15 +189,17 @@ export interface StarterDef {
 }
 
 /**
- * A new career's small unit at Southfield: two van clients, sized so the two doors and two forklifts run at about
- * half their rush-hour capacity, with room to sign a client or two of the player's own before it needs upgrades.
+ * A new career's small unit at Southfield: two van clients for goods and the post (sacks of mail and parcels), sized
+ * so the two doors and two forklifts run at about half their rush-hour capacity, with room to sign a client or two of
+ * the player's own before it needs upgrades.
  */
 export const UNIT_STARTERS: { tier: number; termDays: number; clients: StarterDef[] } = {
   tier: 1,
   termDays: 3,
   clients: [
-    { client: 'Northgate Retail', skus: ['WTR-24', 'BX-M', 'PLC-40'], inPerDay: 10, outPerDay: 11 },
-    { client: 'Metro Builders', skus: ['GLV-N', 'HLM-Y', 'TPE-48'], inPerDay: 9, outPerDay: 10 },
+    { client: 'Northgate Retail', skus: ['WTR-24', 'BX-M', 'PLC-40'], inPerDay: 8, outPerDay: 9 },
+    { client: 'Metro Builders', skus: ['GLV-N', 'HLM-Y', 'TPE-48'], inPerDay: 7, outPerDay: 8 },
+    { client: 'Larkspur Post', skus: ['MAIL-B', 'PCL-M'], inPerDay: 5, outPerDay: 5 },
   ],
 };
 

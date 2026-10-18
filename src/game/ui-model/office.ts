@@ -6,6 +6,7 @@ import type { GameState, OfficeRole } from '../../types/game';
 import { OFFICE, OFFICE_LEVELS, OFFICE_ROLES, OFFICE_ROLE_DEFS, officeDesks } from '../config/office';
 import { officeEffects, officeStaffed, type OfficeEffects } from '../systems/officeEffects';
 import { fmtMoney } from '../../utils/format';
+import { emptyOffice } from '../systems/staffSystem';
 
 export interface OfficeRoleRow {
   role: OfficeRole;
@@ -33,6 +34,9 @@ export interface OfficeView {
   disputedToday: number;
   costSavedToday: number;
   recordsFixedToday: number;
+  /** Paid for tracking today, and deliveries booked in ahead from shipping notices (logistics coordinators). */
+  trackingToday: number;
+  advisedToday: number;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -42,6 +46,8 @@ export function officeEffectText(role: OfficeRole, fx: OfficeEffects): string {
   switch (role) {
     case 'manager':
       return `The yard autopilot reacts ${pct(1 - fx.autopilot)} sooner, and the floor learns ${pct(fx.learn - 1)} faster.`;
+    case 'logistics':
+      return `Deliveries are booked in ahead: they check in ${pct(1 - fx.checkIn)} quicker and go straight to a free door. Orders are planned before picking, the pick face is replenished ${pct(1 - fx.replenish)} sooner, and tracking earns ${pct(fx.tracking)} more on every order.`;
     case 'accountant':
       return `Disputes ${pct(fx.dispute)} of every penalty, claim and detention invoice, and cuts the running costs by ${pct(fx.costCut)}.`;
     case 'it':
@@ -54,7 +60,7 @@ export function officeEffectText(role: OfficeRole, fx: OfficeEffects): string {
 export function officeView(s: GameState): OfficeView {
   const level = s.upgrades.siteOffice ?? 0;
   const desks = officeDesks(level);
-  const office = s.staffing.office ?? { manager: 0, accountant: 0, it: 0, sales: 0 };
+  const office = s.staffing.office ?? emptyOffice();
   const used = OFFICE_ROLES.reduce((a, r) => a + (office[r] ?? 0), 0);
   const fx = officeEffects(s);
   const nextDef = OFFICE_LEVELS[level];
@@ -80,6 +86,8 @@ export function officeView(s: GameState): OfficeView {
     disputedToday: Math.round(s.office?.disputedToday ?? 0),
     costSavedToday: Math.round(s.office?.costSavedToday ?? 0),
     recordsFixedToday: s.office?.recordsFixedToday ?? 0,
+    trackingToday: Math.round(s.office?.trackingToday ?? 0),
+    advisedToday: s.office?.advisedToday ?? 0,
   };
 }
 
@@ -89,5 +97,7 @@ export function officeSummary(v: OfficeView): string {
   if (v.disputedToday) parts.push(`${fmtMoney(v.disputedToday)} of penalties disputed`);
   if (v.costSavedToday) parts.push(`${fmtMoney(v.costSavedToday)} of running costs saved`);
   if (v.recordsFixedToday) parts.push(`${v.recordsFixedToday} stock record${v.recordsFixedToday === 1 ? '' : 's'} fixed`);
+  if (v.trackingToday) parts.push(`${fmtMoney(v.trackingToday)} paid for tracking`);
+  if (v.advisedToday) parts.push(`${v.advisedToday} deliver${v.advisedToday === 1 ? 'y' : 'ies'} booked in ahead`);
   return parts.join(', ');
 }

@@ -279,6 +279,34 @@ export function IconMonitor(props: IconProps) {
   return <svg {...base(props)}><rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" /></svg>;
 }
 
+export function IconAward(props: IconProps) {
+  return <svg {...base(props)}><path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526" /><circle cx="12" cy="8" r="6" /></svg>;
+}
+
+export function IconCloud(props: IconProps) {
+  return <svg {...base(props)}><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" /></svg>;
+}
+
+export function IconCloudFog(props: IconProps) {
+  return <svg {...base(props)}><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" /><path d="M16 17H7" /><path d="M17 21H9" /></svg>;
+}
+
+export function IconCloudRain(props: IconProps) {
+  return <svg {...base(props)}><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" /><path d="M16 14v6" /><path d="M8 14v6" /><path d="M12 16v6" /></svg>;
+}
+
+export function IconCloudSnow(props: IconProps) {
+  return <svg {...base(props)}><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" /><path d="M8 15h.01" /><path d="M8 19h.01" /><path d="M12 17h.01" /><path d="M12 21h.01" /><path d="M16 15h.01" /><path d="M16 19h.01" /></svg>;
+}
+
+export function IconThermometerSun(props: IconProps) {
+  return <svg {...base(props)}><path d="M12 9a4 4 0 0 0-2 7.5" /><path d="M12 3v2" /><path d="m6.6 18.4-1.4 1.4" /><path d="M20 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z" /><path d="M4 13H2" /><path d="M6.34 7.34 4.93 5.93" /></svg>;
+}
+
+export function IconGift(props: IconProps) {
+  return <svg {...base(props)}><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13" /><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" /><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" /></svg>;
+}
+
 export function IconMoon(props: IconProps) {
   return <svg {...base(props)}><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg>;
 }
@@ -383,6 +411,10 @@ export function IconSmartphone(props: IconProps) {
   return <svg {...base(props)}><rect width="14" height="20" x="5" y="2" rx="2" ry="2" /><path d="M12 18h.01" /></svg>;
 }
 
+export function IconShieldCheck(props: IconProps) {
+  return <svg {...base(props)}><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></svg>;
+}
+
 export function IconSnowflake(props: IconProps) {
   return <svg {...base(props)}><line x1="2" x2="22" y1="12" y2="12" /><line x1="12" x2="12" y1="2" y2="22" /><path d="m20 16-4-4 4-4" /><path d="m4 8 4 4-4 4" /><path d="m16 4-4 4-4-4" /><path d="m8 20 4-4 4 4" /></svg>;
 }
@@ -473,4 +505,9 @@ export function IconWrench(props: IconProps) {
 
 export function IconX(props: IconProps) {
   return <svg {...base(props)}><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>;
+}
+
+/** WareFlow's own, in Lucide's style (not a Lucide icon): a parcel on a conveyor belt with its rollers. */
+export function IconConveyor(props: IconProps) {
+  return <svg {...base(props)}><rect x="2" y="14" width="20" height="6" rx="3" /><circle cx="6" cy="17" r="0.5" /><circle cx="12" cy="17" r="0.5" /><circle cx="18" cy="17" r="0.5" /><rect x="8" y="5" width="8" height="6" rx="1" /><path d="M12 5v3" /></svg>;
 }

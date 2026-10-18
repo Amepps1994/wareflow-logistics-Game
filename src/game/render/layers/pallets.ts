@@ -9,11 +9,11 @@ import { PRODUCT_BY_SKU, SKU_COLORS } from '../../../data/products';
 import type { SiteLayout } from '../../layout/siteLayout';
 import { palletWorldPos } from '../../simulation/helpers';
 import { vertexColorMaterial } from '../geo';
-import { palletBaseGeometry, palletLoadGeometry } from '../models/vehicles';
+import { CAGE_STYLES, palletBaseGeometry, palletLoadGeometry } from '../models/cargo';
 import { PICK_LAYER } from './vehicles';
 
 const MAX = 700;
-const STYLES: LoadStyle[] = ['cartons', 'crates', 'wrapped', 'drums', 'frozen', 'helmets'];
+const STYLES: LoadStyle[] = ['cartons', 'crates', 'wrapped', 'drums', 'frozen', 'helmets', 'mailbags', 'parcels'];
 
 export class PalletLayer {
   readonly group = new THREE.Group();
@@ -58,6 +58,8 @@ export class PalletLayer {
   update(s: GameState, L: SiteLayout, alpha: number, interiorVisible: boolean): void {
     const counts = new Map<LoadStyle, number>();
     let n = 0;
+    /** Wooden pallets drawn (mail and parcels stand in roll cages, which have wheels of their own). */
+    let bases = 0;
     this.ids.length = 0;
     for (const p of Object.values(s.pallets)) {
       if (n >= MAX) break;
@@ -72,16 +74,21 @@ export class PalletLayer {
       this.pos.set(wp.x, wp.y, wp.z);
       this.scl.set(1, 1, 1);
       this.m.compose(this.pos, this.q, this.scl);
-      this.base.setMatrixAt(n, this.m);
-      this.base.setColorAt(n, this.white);
-      // load (shorter when the pallet is partly used)
-      const frac = Math.max(0.38, Math.min(1, p.units / pr.unitsPerPallet));
+      const cage = CAGE_STYLES.has(pr.style);
+      if (!cage) {
+        this.base.setMatrixAt(bases, this.m);
+        this.base.setColorAt(bases, this.white);
+        bases++;
+      }
+      // load (shorter when the pallet is partly used; a cage keeps its height, it is the sacks or parcels in it that go)
+      const frac = cage ? 1 : Math.max(0.38, Math.min(1, p.units / pr.unitsPerPallet));
       this.scl.set(1, frac, 1);
       this.m.compose(this.pos, this.q, this.scl);
       const im = this.loads.get(pr.style)!;
       const k = counts.get(pr.style) ?? 0;
       im.setMatrixAt(k, this.m);
-      this.col.set(SKU_COLORS[p.sku] ?? '#d6a96d');
+      // a cage is drawn in its own colours (grey sacks, brown parcels); goods take their product's colour
+      this.col.set(cage ? '#ffffff' : (SKU_COLORS[p.sku] ?? '#d6a96d'));
       if (p.damaged) this.col.lerp(this.damaged, 0.55);
       im.setColorAt(k, this.col);
       counts.set(pr.style, k + 1);
@@ -96,7 +103,7 @@ export class PalletLayer {
       }
       n++;
     }
-    this.base.count = n;
+    this.base.count = bases;
     this.base.instanceMatrix.needsUpdate = true;
     if (this.base.instanceColor) this.base.instanceColor.needsUpdate = true;
     for (const [st, im] of this.loads) {

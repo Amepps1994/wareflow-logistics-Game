@@ -60,7 +60,8 @@ test('each site opens with its own fixtures, fleet and stock, each bigger than t
     const def = SITE_BY_ID[id];
     const s = n.sites.get(id)!.state;
     const L = getLayout(s);
-    assert.deepEqual(s.building, { size: def.size, expansions: 0 }, `${id} opens at its size`);
+    assert.deepEqual(s.building, { size: def.size, expansions: 0, sorting: true }, `${id} opens at its size, with its sorting area built in`);
+    assert.ok(L.sortingArea && Object.values(s.docks).some((d) => d.conveyor === 'fitted'), `${id} opens with a conveyor`);
     assert.equal(L.docks.length, def.start.docks, `${id} docks`);
     assert.equal(L.rackFaces, def.start.rackFaces, `${id} rack lines`);
     assert.equal(L.coldRoom, def.start.coldRoom, `${id} cold room`);

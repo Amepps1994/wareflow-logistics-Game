@@ -28,6 +28,7 @@ import {
   IconSlidersHorizontal,
   IconInfo,
   IconTruck,
+  IconConveyor,
   IconX,
   IconSnowflake,
   IconFlame,
@@ -64,6 +65,7 @@ export const ACTION_ICONS: Record<ActionIcon, IconComponent> = {
   mode: IconSlidersHorizontal,
   details: IconInfo,
   truck: IconTruck,
+  conveyor: IconConveyor,
 };
 
 export function PanelHead({

@@ -12,6 +12,7 @@ import type { SiteLayout } from '../layout/siteLayout';
 import { ECONOMY } from '../config/balance';
 import { COVER_HOURS, COVER_SKIP, RATE_MEAN, STANDARD, inboundPallets, outboundPallets, payForReputation, rateAt, tierDef } from '../config/contracts';
 import { demandWeight, effectiveFixtures, siteDef } from '../config/sites';
+import { peakPay, peakVolume } from '../config/peak';
 import { TRUCK_SPECS } from '../config/vehicles';
 import { fitToSite, siteTier, siteTrucks } from '../config/warehouse';
 import { createPallet, createShipment, createTruck, randomPlate } from '../entities/factories';
@@ -21,6 +22,7 @@ import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
 import { clamp } from '../../utils/math';
 import { hourOf, simSecondsFromGameMinutes } from '../../utils/format';
 import { releaseOutbound } from './shipmentSystem';
+import { officeEffects } from './officeEffects';
 
 /** Sim seconds from spawning on the road to stopping at the barrier. */
 export const ROAD_TRAVEL = { west: 22, east: 16 };
@@ -110,13 +112,15 @@ export function scheduleSystem(ctx: SimContext): void {
   let busy = trafficLoad(s);
   for (const c of Object.values(s.contracts.active)) {
     if (c.status !== 'active') continue;
+    // the peak season brings more trucks: far more for the post and the parcel carriers (config/peak.ts)
+    const volume = peakVolume(s.day, c.skus);
     if (s.time >= c.nextInAt) {
       if (busy < cap && scheduleInbound(ctx, { booking: contractBooking(c), routine: true })) busy++;
-      c.nextInAt = s.time + (busy < cap ? bookingInterval(s, c.terms.inPerDay) : simSecondsFromGameMinutes(10));
+      c.nextInAt = s.time + (busy < cap ? bookingInterval(s, c.terms.inPerDay * volume) : simSecondsFromGameMinutes(10));
     }
     if (s.time >= c.nextOutAt) {
       if (busy < cap && scheduleOutbound(ctx, { booking: contractBooking(c) })) busy++;
-      c.nextOutAt = s.time + (busy < cap ? bookingInterval(s, c.terms.outPerDay) : simSecondsFromGameMinutes(10));
+      c.nextOutAt = s.time + (busy < cap ? bookingInterval(s, c.terms.outPerDay * volume) : simSecondsFromGameMinutes(10));
     }
   }
   const sch = s.scheduler;
@@ -247,7 +251,7 @@ export function scheduleInbound(ctx: SimContext, opts: InboundOpts = {}): string
   const supplier = pick(s, supplierList);
   const eta = s.time + simSecondsFromGameMinutes(opts.etaMinutes ?? randInt(s, 20, 34));
   const deadline = eta + simSecondsFromGameMinutes(b.unloadWindow + loadAllowance(total));
-  let revenue = total * b.rateIn;
+  let revenue = total * b.rateIn * peakPay(s.day);
   if (opts.surge) revenue *= 1.2;
   const sh = createShipment(s, {
     type: 'inbound',
@@ -268,7 +272,14 @@ export function scheduleInbound(ctx: SimContext, opts: InboundOpts = {}): string
   sh.steps.confirmed = s.time - simSecondsFromGameMinutes(randInt(s, 50, 90));
   sh.steps.picked = s.time - simSecondsFromGameMinutes(randInt(s, 25, 45));
   sh.steps.loaded = s.time - simSecondsFromGameMinutes(randInt(s, 8, 20));
+  // its order, invoice and receipt are on record, and the supplier's shipping notice is in: logistics coordinators
+  // book the delivery in from it, so it is expected at the gate
+  sh.steps.recorded = sh.steps.confirmed;
   sh.steps.transit = s.time;
+  if (officeEffects(s).advised) {
+    sh.advised = true;
+    if (s.office) s.office.advisedToday = (s.office.advisedToday ?? 0) + 1;
+  }
   const spawnAt = Math.max(s.time, eta - (side < 0 ? ROAD_TRAVEL.west : ROAD_TRAVEL.east));
   const t = createTruck(s, {
     carrierId: carrier.id,
@@ -348,7 +359,7 @@ export function scheduleOutbound(ctx: SimContext, opts: OutboundOpts = {}): stri
   const eta = s.time + simSecondsFromGameMinutes(opts.etaMinutes ?? randInt(s, 24, 38));
   const transit = simSecondsFromGameMinutes(dest.transit);
   const deadline = eta + simSecondsFromGameMinutes(allowance) + transit;
-  const revenue = Math.round(total * b.rateOut * prioMult);
+  const revenue = Math.round(total * b.rateOut * prioMult * peakPay(s.day));
   const carrier = chance(s, 0.45) ? CARRIERS.find((c) => c.id === 'wareflow')! : pick(s, CARRIERS.filter((c) => c.id !== 'wareflow'));
   const sh = createShipment(s, {
     type: 'outbound',

@@ -17,7 +17,9 @@ export interface Insets {
 export const CAMERA_DEFAULT = { x: -21, z: -8, zoom: 1.12, yaw: Math.PI / 4 };
 const PITCH = (37 * Math.PI) / 180;
 const VIEW_HEIGHT = 66;
-const DIST = 260;
+/** How far the camera sits from its look-at point (fog distances are measured from the camera: daylight.ts). */
+export const CAMERA_DISTANCE = 260;
+const DIST = CAMERA_DISTANCE;
 export const ZOOM_MIN = 0.42;
 export const ZOOM_MAX = 3.4;
 const BOUNDS = { x0: -110, x1: 90, z0: -90, z1: 100 };

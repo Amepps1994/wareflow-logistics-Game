@@ -69,11 +69,16 @@ export function zoomGain(zoom: number): number {
 
 const saturate = (x: number) => 1 - Math.exp(-x);
 
-export function loopLevels(s: GameState, view: ListenerView, paused: boolean): LoopLevels {
+/**
+ * Loop levels for the view; `rain` is how hard it is raining (0..1, from the weather on screen: WorldRenderer passes
+ * what it draws, so Settings → Weather off is silent too). Rain carries on through a pause: the sky does not stop.
+ */
+export function loopLevels(s: GameState, view: ListenerView, paused: boolean, rainfall = 0): LoopLevels {
   const zg = zoomGain(view.zoom);
   const wide = clamp01((1.1 - view.zoom) / (1.1 - 0.42));
   const ambience = clamp01(SOUNDSCAPE.ambienceBase + SOUNDSCAPE.ambienceWide * wide);
-  if (paused) return { engine: 0, forklift: 0, ambience };
+  const rain = clamp01(rainfall) * 0.9;
+  if (paused) return { engine: 0, forklift: 0, ambience, rain };
 
   let engine = 0;
   for (const t of Object.values(s.trucks)) {
@@ -103,5 +108,6 @@ export function loopLevels(s: GameState, view: ListenerView, paused: boolean): L
     engine: clamp01(saturate(engine * 1.5 * zg)),
     forklift: clamp01(saturate(forklift * 1.4 * zg * zg)),
     ambience,
+    rain,
   };
 }

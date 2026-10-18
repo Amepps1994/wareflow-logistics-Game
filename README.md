@@ -42,7 +42,7 @@ Other scripts:
 | `npm run desktop:smoke` | Launch the desktop app on the current `dist/` build in self-check mode (see Windows desktop app); pass a packaged `.exe` to check that instead |
 | `npm run steam:validate` | Check `release-steam/win-unpacked/` file by file before it becomes a Steam depot, and write its manifest (see Steam build) |
 | `npm run steam:scripts -- --app <id> --depot <id>` | Write the SteamPipe build scripts for that App ID and depot (a preview build unless `--upload`); prints the steamcmd command, uploads nothing itself |
-| `npm run desktop:bench -- high,low 15` | Play a busy saved game in the desktop app on the current `dist/` build at each Graphics setting and report frames per second and frame times (vsync off; `--vsync`, `--shots=<folder>` and Chromium switches after `--`, see the script) |
+| `npm run desktop:bench -- high,low 15` | Play a busy saved game in the desktop app on the current `dist/` build at each Graphics setting and report frames per second and frame times (vsync off; `--vsync`, `--shots=<folder>`, `--settings={"upscaler":"fsr","renderScale":67}` for an upscaler, and Chromium switches after `--`, see the script) |
 | `node scripts/desktop-session.mjs 10 high 4` | Play the busy save for 10 minutes at 8× and report the frame rate and memory every 30 s (`--size=1920x1080`, Chromium switches after `--`) |
 | `node scripts/ui-qa.mjs` | Screenshots and a readability audit (contrast, clipping, small text and controls) at five resolutions, three UI sizes and 125/150 % scaling, into `.cache/ui-qa` |
 
@@ -285,11 +285,15 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
 - **Clients** send the trucks. Each site opens with a few clients under
   contract; new ones offer contracts every few hours (see Clients and
   contracts). Sign them to grow, but only as far as the site can cope.
-- **Inbound trucks** bring pallets. Give them a dock; forklifts unload each
-  pallet and carry it into the racks. Stock on hand only rises when a pallet
-  lands in storage.
-- **Outbound orders** are picked from the racks to a dock's staging lane. Dock
-  the truck there and forklifts load it. When it leaves, the order is in
+- **Inbound trucks** bring what the clients ordered: sacks of mail and parcels
+  in roll cages, or pallets of goods. Give them a dock. At a **conveyor dock**
+  (inbound only) the dock crew lifts each cage or pallet onto a conveyor that
+  carries it up over the aisle to the sorting area, where a sorter scans it
+  before a forklift puts it away; at any other door forklifts unload each
+  pallet and carry it in. Stock on hand only rises when a pallet lands in
+  storage.
+- **Outbound orders** are picked from the racks to an outbound dock's staging
+  lane by forklift. Dock the truck there and forklifts load it. When it leaves, the order is in
   transit and pays on delivery. Its deadline is at the customer, so the truck
   and shipment panels count down to when it must **leave by**: the drive there
   and six minutes to get out of the yard come off the deadline. Past that
@@ -319,8 +323,9 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   most and what made shipments late.
 - **Upgrades** (right panel) change the simulation: extra docks and rack faces
   are built into the warehouse, more forklifts join the fleet, the sorting
-  area puts deliveries through sort lanes and sorters before the racks (see
-  The sorting area), automated sorting speeds every pallet move, the yard
+  area puts deliveries through sort lanes and sorters before the racks, with a
+  conveyor from the inbound dock (see The sorting area and the conveyors),
+  automated sorting speeds every pallet move, the yard
   upgrade speeds trucks, chargers charge faster, the
   operations software makes the autopilot smarter, the cold room stores frozen
   goods, the yard tractor helps trucks onto the docks, the training centre
@@ -374,6 +379,46 @@ The job: keep goods moving and shipments on time, for clients who pay for it.
   by a quarter a day, up to double. A missed day starts the streak again. A
   target saved before the kinds stays a shipments day.
 
+### Weather and the calendar
+
+The site has weather, planned a day ahead so you can work around it. The chip
+beside the clock shows what the sky is doing, the temperature and the month,
+and when the current spell passes or the next one is due; point at it for the
+forecast of the day ahead. The career opens in October and every game week is
+a month, so the seasons turn: autumn fog and rain, snow on a cold winter day,
+heatwaves in summer. Weather only ever slows things, and never indoors:
+
+| Weather | What it does |
+| --- | --- |
+| Rain | Trucks run about 12% slower on the public road and reverse onto the docks more carefully; deliveries due during it arrive about 5 minutes late; people walk a little slower across the yard |
+| Fog | Trucks crawl on the road (28% slower) and take their time onto the docks; deliveries arrive about 11 minutes late |
+| Snow | Trucks are slow on the road (38%) and the icy apron; deliveries arrive about a quarter of an hour late; everyone walks with care; forklift batteries drain a little faster |
+| Heatwave | Forklift batteries run down 15% faster with the fans on and the crews walk slower in the heat |
+
+A lighter spell does less (every effect scales with its intensity). A delivery
+held up on the road books the time to **Weather on the road** in Where time
+went, so a late shipment names it. The weather is drawn from the career's
+seed, so the same career always has the same weather, and it never changes
+the game's other random events. Rain, snow, fog and grey skies show in the
+world, the yard shines wet after a shower and whitens under snow, and rain is
+heard on the roof; Settings → View → **Weather** turns the picture off and
+keeps the forecast and its effects.
+
+### Peak season
+
+On the same calendar, the last days of November bring the parcel hub's
+busiest weeks: nine days of **peak season**, from Black Friday to the week
+before Christmas, every year of the career. The post and parcel carriers book
+60% more trucks and every other client 20% more, and every pallet pays 15%
+more. The company is told three days ahead, and from then the Overview page
+shows a **Peak season** block: what is coming, then the day it is on and the
+company's shipments, on-time share and revenue so far. There you can take on
+**agency crews** for the site, up to two: each adds a sorter to every shift
+where the site has a sorting area, and the first puts a second clerk on the
+gate (the fast lane); they are rookies at a 25% premium on the wage, marked
+**Agency** in the Staff tab, and they are released when the peak is over, with
+a report of what the company moved. Let them go sooner from the same block.
+
 ### Goals
 
 The **Goals** card in the left column shows the next three career goals, how
@@ -393,6 +438,19 @@ the card, or **Goals** in the account menu) for the full list; the arrow on
 the card folds it down to one line. A career started before goals existed
 keeps the ones it has already met, without paying for them, and one started
 before warehouse sizes counts the two growth goals as met the same way.
+
+### Achievements
+
+Under the goals (press `G`) are 30 **achievements** in three groups: the
+career (a first client, the levels, the sites, a hundred and a thousand
+shipments), mastery (a perfect day, a golden week of nine in ten on time, a
+$30,000 day, a peak season seen through, a safe site) and oddities (the night
+shift, shipments on time in rain, fog, snow and a heatwave, a hundred-shipment
+day, every dock and forklift busy at once, two of them hidden until earned). Each is earned once,
+for the company, with a notice; a career that has used the developer tools
+earns none, and a career from before achievements gets the ones it has already
+earned quietly when it first loads. The desktop app is handed each one as it is
+earned, so a Steam copy can unlock the same list there.
 
 ### Clients and contracts
 
@@ -483,13 +541,23 @@ night 22–06 at +30%) and three roles, each with a coloured vest in the world:
   default every forklift is crewed on every shift; switch that off to set the
   operator count per shift by hand (fewer people at night saves wages but
   leaves forklifts idle).
+Everyone has a face and hair of their own (picked like their name), a white
+hard hat and the vest of their role on the floor, or shirt sleeves and a
+lanyard at a desk in the office; dock checkers and sorters carry a hand
+scanner at their post. The floor is signed as a hub's is: INBOUND painted at
+a conveyor door and OUTBOUND at a door that loads orders only, GOODS IN and
+GOODS OUT plates beside the dock numbers outside, SORTATION across the
+sorting area, and yellow rack-end protectors at every aisle mouth.
+
 - **Dock checkers** (lime) stand at the doors where trucks are docked. Without
   one, the forklift operator checks and signs for every pallet at the door,
-  which costs about 50 seconds per pallet.
+  which costs about 50 seconds per pallet; at a conveyor door the checker
+  unloads onto the conveyor, about twice as fast as the driver alone.
 - **Gate clerks** (blue) check trucks in and out. With none on duty the gate is
   a slow self-service kiosk; two run a fast lane.
 - **Sorters** (yellow), once the site has a sorting area, stand at the sort
-  benches and scan, check and label every delivery (see The sorting area).
+  benches and scan, check and label every delivery (see The sorting area and
+  the conveyors).
 
 At each shift change the next crew walks in and takes over: drivers finish the
 job in hand, park, and hand the forklift over before walking home. A forklift
@@ -544,26 +612,87 @@ so your experts stay. Traits are picked like names, from the site and the staff
 number, so a site always has the same people and hiring never changes how the
 rest of the game plays out.
 
-#### The sorting area
+#### Mail, parcels and goods
 
-A parcel hub or a fulfilment centre never puts a delivery straight on a shelf:
-goods come off the truck at the inbound doors, are scanned, checked and
-labelled in a sortation area, and only then are stowed. The **Sorting area**
-upgrade (Warehouse, level 2, $12,000, needs a warehouse-size building) builds
-that in the east hall: a spur off the cross aisle with eight sort lanes either
-side of it and the sort benches along its north edge, and a **sorter** joins
-every shift (Staff tab, up to three a shift, $20 an hour). From then on a
-delivery is unloaded into the nearest free sort lane (a short hop from the
-door, so the truck is emptied sooner), the sorter walks to its lane and scans
-it (about 40 game seconds a pallet for a rookie; skill, a Sharp eye and the
-automated sorter, which doubles their pace, make it quicker), its records are
-corrected on the spot, and a forklift puts it away between jobs, by demand
-class whatever the storage strategy. A sorted pallet is far less likely to be
-the one a stock check finds short. With nobody at the benches on a shift the
-lanes are cleared unscanned, the Staff tab and Needs attention say so, and
-with every lane full a delivery goes into the racks as it did before, so the
-area never stops a truck. The Stock tab counts pallets in the lanes as
-incoming; stock on hand still only rises when a pallet lands in a rack.
+Every delivery and every order is made of what the client ordered: **sacks of
+mail** and **parcels**, which travel in roll cages (a cage to a pallet
+position), or **pallets of goods** (water, boxes, gloves, electronics and the
+rest). The post (Larkspur Post) and a parcel carrier (Parcelway Couriers) offer
+contracts from level 1, and a new career's small unit opens with Larkspur Post
+as one of its three clients, its first delivery three cages of parcels and two
+of mail. A truck's panel and the delivery notices say what a load is made of;
+on the conveyor the cages show as the sacks and parcels in them.
+
+#### The sorting area and the conveyors
+
+A parcel hub never puts a delivery straight on a shelf: it comes off the truck
+at the inbound doors onto conveyors, is scanned, checked and labelled in a
+sortation area, and only then is stowed. A new career's small unit and every
+newly opened site come with a **sorting area** in the east hall (a career
+started before 1.7 buys it as an upgrade, Warehouse, level 1, $14,000, at any
+size): eight sort lanes either side of a spur off the cross aisle, the sort
+benches along its north edge, and a **sorter** on every shift (Staff tab, up to
+three a shift, $20 an hour).
+
+It comes with an **inbound conveyor** at the dock nearest it (Dock 2 at the
+small unit; two docks at a site with four doors or more), and the other docks
+go over to **outbound** (a dock's panel can open one to both again). At a
+conveyor door no forklift works: a boom reaches into the trailer, the dock
+crew lifts each cage or pallet onto it (about 30 game seconds each with a dock
+checker at the door, twice as long for the driver alone), and the roller line
+carries it past a scan arch, up the dock lane to an overhead run above the
+walkway, high over the cross aisle and down over the sort lane, where a chute
+drops it into the free sort lane it was given. The truck is empty in minutes.
+The line keeps a gap between loads, lines from two doors take turns where they
+join, and with every sort lane full it backs up to the door and the truck
+waits (booked to the **Sorting area full** delay). More conveyors can be fitted
+from a dock's panel ($6,000 each, once its door is clear: no new trucks or
+orders are sent there meanwhile) and taken out once their part of the line has
+run empty; one door always stays for the forklifts.
+
+In the sort lanes the sorter walks to each cage or pallet and scans it (about
+40 game seconds for a rookie; skill, a Sharp eye and the automated sorter,
+which doubles their pace, make it quicker), its records are corrected on the
+spot, and a forklift puts it away between jobs, by demand class whatever the
+storage strategy. With nobody at the benches on a shift the lanes are cleared
+unscanned, and the Staff tab and Needs attention say so. A delivery a forklift
+unloads at a door open to both goes into a sort lane too, or into the racks
+when every lane is full. The workload estimate counts one forklift move for a
+conveyed pallet (two for one a forklift unloads into a lane), and judges the
+outbound doors on their own. The Stock tab counts pallets on the conveyor and
+in the lanes as incoming; stock on hand still only rises when a pallet lands
+in a rack.
+
+#### Cross-docking and the hub's KPIs
+
+A parcel hub does not stow what is leaving again the same day. When a sorter
+has scanned a cage or pallet in the sort lanes and an open order is short of
+that product, it is **cross-docked**: allocated to the order that must leave
+soonest and picked straight from the sort lane to that order's staging lane,
+one forklift trip instead of a put-away and a pick later. The Performance tab
+counts the cross-docked loads and shows the KPIs a distribution centre is
+run by: **dock-to-stock time** (from a delivery's arrival at the gate until
+its last pallet is in the racks or on its way to an order, recent average),
+**perfect orders** (today's shipments on time, in full and undamaged, as a
+share of those finished) and **pallet moves per labour hour** (forklift
+moves, cages conveyed and pallets sorted today, divided by the hours
+everyone has worked on site).
+
+#### The logistics steps
+
+Shipment tracking on the Overview page follows each shipment through the steps
+of the logistics flow, with the time it passed each one (point at a step for
+what it means):
+
+- **Inbound**: ordered (purchasing and sourcing), recorded (the purchase order,
+  invoice and receipt), shipped (the supplier's notice; *booked in* when a
+  logistics coordinator booked the delivery in from it), arrived at the gate,
+  and received (unloaded, checked and on to storage).
+- **Outbound**: ordered (the customer's order), processed (checked, given its
+  door and its stock allocated), in stock (replenishment: every pallet of it
+  on hand, or how many are short), picked, loaded (packed, staged and loaded),
+  shipped (*tracked* when a logistics coordinator sent its documents and
+  tracking to the customer) and delivered.
 
 #### The breakroom and staff welfare
 
@@ -581,6 +710,28 @@ day the car park ran out takes 3 off for each person who parked on the road
 pace of everyone's own work, drivers, dock checkers, gate clerks and sorters
 alike: neutral at 60, up to 8% faster at 100 and 12% slower at the bottom.
 The Staff tab's welfare line says what made the score.
+
+#### Site safety
+
+People on foot and forklifts share the floor and the yard. Walkers stop for a
+forklift crossing their path, and one who stops in good time is safe; a
+**near miss** is a close call: someone who has to pull up short with a
+forklift at speed already upon them, or who is passed within arm's reach
+while on the move (in from the car park, between posts, out to the car). A
+busy site without barriers sees a few a day, mostly dock checkers crossing
+the staging lanes, and more as the forklifts and the crews grow. Each is
+counted in the Staff tab's safety line, and about one in twenty ends in an
+**accident**: the person is struck, goes home and is off work until the same
+time tomorrow (their shift runs one short), the company pays a $1,500 injury
+claim and loses 2 reputation, and the notice names the forklift and the
+upgrade that would have helped. The site's **safety score** starts at 80 and
+loses 3 for each near miss today and 20 for each accident in the last three
+days; it is shown in the Staff tab with what made it, and the Needs attention
+list raises it from four near misses in a day or after an accident. Two
+upgrades under **Upgrades → Site** move it: **Pedestrian barriers** ($4,500)
+keep people and forklifts apart, so two in three close calls are nothing, and
+**Safety training** ($3,000) makes a near miss less than half as likely to
+end in an accident.
 
 #### The staff car park
 
@@ -611,18 +762,32 @@ within what each role takes:
 | Role | Most | What they do for the business |
 | --- | --- | --- |
 | Operations manager | 1 | The yard autopilot sends trucks to a free dock in 40% of the time, and the floor staff learn 25% faster under supervision |
+| Logistics coordinator | 2 | Books deliveries in from their suppliers' shipping notices (they check in 30% quicker and go to a free door the moment they are in), plans orders before picking (stock nearest their door, picks by deadline, as the operations software does; the pick face replenished twice as often), and sends every order off with tracking the customer pays 3% more for (up to 8%) |
 | Accountant | 2 | Disputes 22% of every late penalty, damage claim and detention invoice (up to 45% with two experts) and negotiates the facility, equipment and energy costs down 8% (up to 18%) |
 | IT technician | 2 | Inventory mismatches 45% rarer, the forklifts' scan and paperwork steps 25% quicker, and one stock record put right from the system every 10 minutes, with no recount |
 | Account manager | 2 | Contract offers come 25% sooner, and an unhappy client allows 2 more shipments after its warning before it leaves |
 
-Office staff work the day shift from the office block (they walk from the car
-park to its door and are paid $30–$34 an hour while on site, rookie rates),
-and their effect holds all day while they are on the roster. It grows with
-their skill level and their trait: an expert counts for 14% more than a
-rookie, and an **Organiser** (an office trait) a fifth more again. The
+Office staff work the day shift at their own desks in the office block (they
+walk from the car park to its door and are paid $30–$34 an hour while on site,
+rookie rates), and their effect holds all day while they are on the roster.
+The block's ground floor is laid out like a distribution centre's site
+office: a reception by the door with a counter, visitor chairs and a live
+dashboard on the wall, a corridor up the middle with open-plan desk pods
+either side, the operations manager's glass office in the corner with its
+window on the yard, the IT room with its server racks, a meeting room with a
+whiteboard and a kitchenette. Each role has its room: the manager takes the
+corner office and IT technicians the IT room once the office has grown to
+them (both floors), everyone else a pod desk, and people walk in through the
+door and along the corridor to their desk and leave the same way at 14:00.
+Zoom in, or click someone at a desk, and the block opens up like the
+warehouse. Their effect grows with their skill level and
+their trait: a skilled office worker's work goes 30% further than a rookie's,
+an expert's 60%, and an **Organiser** (an office trait) a fifth more again.
+The Staff tab lists each role's people under it with their training. The
 Performance tab's **Site office** section shows what they did today: the
-penalties disputed, the running costs saved and the records fixed. Someone
-let go from the office stays on the books for a day like anyone else.
+penalties disputed, the running costs saved, the records fixed, the deliveries
+booked in and what customers paid for tracking. Someone let go from the office
+stays on the books for a day like anyone else.
 
 ### Yard tractor
 
@@ -729,6 +894,15 @@ you type.
 In the Windows app, `F11` (or `Alt+Enter`) toggles fullscreen and `Ctrl +` /
 `Ctrl −` / `Ctrl 0` set the interface size.
 
+The lettered shortcuts (`F`, `N`, `G`, `V`, `R`, `O`, `C`, `L`, `/`, `H`) can
+be moved to other keys under **Settings → Controls**: click a key and press
+the one you want (Space, the speed keys, pan and rotate, zoom and the site
+keys stay where they are). The Controls help shows the keys as you have them.
+**Settings → Display → Vest colours** swaps the hi-vis vests for a set told
+apart by brightness as well as hue (orange, white, blue and dark grey) for
+colour-blind players, and the Staff tab shows a role icon beside every name
+either way.
+
 ### Display and performance
 
 Settings → Display sets **Graphics**: High draws the world at the display's
@@ -747,6 +921,21 @@ enough to play; turn the switch off for constant daylight. **Frame rate limit** 
 frames a second to save power, and **Show FPS** puts a frame counter at the
 bottom of the screen. If the game runs below 24 frames a second for a while,
 it suggests a lower setting once. A frame cap does not slow the game clock.
+
+**Upscaling** brings in the two graphics-card makers' own spatial upscalers,
+AMD FidelityFX Super Resolution 1 and NVIDIA Image Scaling, written as WebGL
+shaders (`src/game/render/upscale`, see [docs/gpu-upscaling.md](docs/gpu-upscaling.md)).
+With a **Render scale** under 100% the world is drawn at that share of the
+display's resolution and scaled up sharply to the display's full size, so an
+integrated GPU or an older card gets many more frames a second without the
+soft look of a plain lower resolution; at 100% the chosen upscaler only
+sharpens. Both work on any graphics card: **Auto** picks NVIDIA's on an NVIDIA
+card and AMD's on everything else, and Settings → Display names the card it
+found. **Sharpness** sets how hard either one sharpens (50% is where the
+vendors tune). The FPS counter names what is in use, such as "NIS 67%". A PC
+drawing in software keeps plain drawing. DLSS, Reflex, ray tracing and the
+frame-generating FSR 2 and 3 need a native DirectX or Vulkan game and are out
+of reach from Electron's WebGL and WebGPU.
 
 ## Sound
 
@@ -797,7 +986,7 @@ src/
     pathfinding/           Forklift lane graph + A*
     entities/              Factories and id helpers
     simulation/            Simulation loop, site Network, commands (all player actions), helpers
-    systems/               Contract, Schedule, Event, Truck, Yard, Dock, Delay, Slotting, Task,
+    systems/               Contract, Schedule, Weather, Event, Truck, Yard, Dock, Delay, Slotting, Task,
                            Forklift, Staff, Office, Inventory, Shipment, Economy, Metrics, Progression
     save/                  Versioned localStorage saves in three slots, with migrations, export and import
     desktop.ts             Bridge to the Windows app (fullscreen, interface size, quit, updates)
@@ -826,9 +1015,15 @@ tests/                     Unit tests per system (contracts, docks, dispatch, de
 - **Simulation** (`game/simulation/Simulation.ts`) runs fixed 1/30 s ticks,
   scaled by the game speed and clamped per frame, so 1× to 8× give the same
   results and pause truly freezes everything. Systems run in a fixed order:
-  contracts → schedule + events → trucks + yard tractor → docks → delays →
+  contracts → schedule + weather + events → trucks + yard tractor → docks → delays →
   slotting, forklift tasks + forklifts → staff → inventory → shipments →
   economy → metrics + progression.
+- **Weather** (`systems/weatherSystem.ts`, `config/weather.ts`) plans each
+  site's day of spells from the career's seed, the site and the day with a
+  generator of its own, so it leaves the main random stream alone. Its
+  multipliers reach the systems through the simulation context (`mods`), and
+  the renderer eases the sky, fog, rain, snow and the wet ground towards it
+  (`render/daylight.ts weatherLight`, `render/layers/weather.ts`).
 - **Contracts** (`systems/contractSystem.ts`, `config/contracts.ts`) hold each
   client's terms; the schedule books every client's deliveries and orders at
   its daily rates, busier in the rush hours. The workload estimate behind the
@@ -885,6 +1080,39 @@ tests/                     Unit tests per system (contracts, docks, dispatch, de
   Ground textures are generated at start-up and mapped by world position;
   contact shadows (`render/contactShadows.ts`) are baked into one transparent
   mesh per layer.
+- **Models** are built from primitives at start-up (`render/geo.ts`
+  `GeoBuilder`), nothing is loaded from disk. Trucks (`render/models/vehicles.ts`)
+  are cab-overs with a raked windscreen, marker lights, doors with their
+  windows, outlines, handles and steps, mirrors, a grille with slats and the
+  carrier's badge, number plates, head, fog and indicator lights, wheels with
+  rims and hub caps, mudguards and flaps; the box or trailer has a rub rail
+  with amber markers, roof rails, rear doors with hinges and locking bars, and
+  underrun bars between the axles; artics add a roof fairing, sun visor and
+  side deflectors. The forklift has a mast with its lift cylinder, chains and
+  inner rails, a load backrest on the carriage, a dash, side steps, fenders,
+  hub caps, a tow pin and a fire extinguisher. People (`render/layers/people.ts`)
+  are instanced: legs and arms swing from the hips and shoulders as they walk
+  and the body bobs a step at a time, a checker or sorter at work holds the hand
+  scanner up, a forklift driver sits with thighs forward and both hands on the
+  wheel, and everyone has eyes and a hard hat with a peak. Staff cars are
+  hatchbacks with a cabin, raked glass, pillars, door seams, mirrors, bumpers,
+  plates and hub caps. The office block's windows have frames, mullions and
+  sills, a band runs round it between the floors and the entrance has a canopy
+  on posts, a lamp and the company's flag; the warehouse has downpipes, roof
+  vents, a roof hatch and a ladder; trees are lobed broadleaves and conifers.
+  Cargo (`render/models/cargo.ts`) is a Euro-style pallet (bottom boards,
+  blocks, stringers and five deck boards) carrying a load per product style,
+  drawn near-white so the instanced pallet layer tints it with the product's
+  colour: cartons with tape and barcode labels, ribbed plastic crates with
+  handle slots and rims, stretch-wrapped water with bottle caps, corner
+  boards and straps, drums with chimes, hoops, bungs and a hazard label,
+  insulated frozen-food boxes with lids and snowflakes, cartons of helmets
+  with two hard hats on top; mail sacks and parcels in roll cages with tags,
+  address labels and fragile tape. The pieces on the conveyors are tied sacks
+  and taped, labelled parcels and cartons, and the empty pallet stacks and
+  bench cartons around the site come from the same builders.
+  Every detail stands off the surface it sits on, because two faces in one
+  plane flicker (`tests/coplanar.test.ts` fails on any new overlap).
 
 ### Stack notes
 

@@ -3,7 +3,7 @@
  * decides when it is finished, releases the dock to the next queued truck and
  * runs the yard autopilot that assigns waiting trucks to free docks.
  */
-import type { DelayCause, Dock, Task, Truck } from '../../types/game';
+import type { DelayCause, Dock, GameState, Task, Truck } from '../../types/game';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
 import { adjustReputation, isDockedStatus, leaveBy, notify, record, slotAccepts, slotFree, truckCenter } from '../simulation/helpers';
@@ -90,8 +90,10 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
   const sh = s.shipments[t.shipmentId];
   if (!sh) return;
   const offline = d.status === 'offline';
+  // at a conveyor dock the dock crew unloads onto the conveyor (conveyorSystem): no forklift work at its door
+  const belt = d.conveyor === 'fitted';
   if (t.direction === 'inbound') {
-    if (!offline) {
+    if (!offline && !belt) {
       for (const pid of t.cargo) {
         const p = s.pallets[pid];
         if (p && !p.taskId) {
@@ -159,6 +161,7 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
     }
   }
   // Waiting vs working status and the reason shown to the player.
+  // (at a conveyor door each cage or pallet lifted onto the boom is progress: conveyorSystem)
   const working = scan.activeTrucks.has(t.id);
   if (working) t.lastProgressAt = Math.max(t.lastProgressAt, s.time - 1);
   const stalled = s.time - t.lastProgressAt > 18 && !working;
@@ -190,6 +193,10 @@ function causeOfBlock(reason: string): DelayCause {
 function waitReason(ctx: SimContext, t: Truck, scan: TaskScan): { note: string; cause: DelayCause } {
   const { s } = ctx;
   const sh = s.shipments[t.shipmentId];
+  // a conveyor door stops unloading only when the line has backed up to it: every sort lane is full
+  if (t.direction === 'inbound' && t.assignedDock && s.docks[t.assignedDock]?.conveyor === 'fitted') {
+    return { note: 'The conveyor has backed up to the door: every sort lane is full', cause: 'sorting' };
+  }
   const tasks = scan.pendingByTruck.get(t.id) ?? [];
   const blocked = tasks.find((k) => k.blockedReason);
   if (blocked) return { note: blocked.blockedReason, cause: causeOfBlock(blocked.blockedReason) };
@@ -332,6 +339,51 @@ function freeDoorForOutbound(ctx: SimContext, doors: Dock[]): boolean {
   return true;
 }
 
+/** An outbound truck whose whole order is picked and waiting for it: it can load the moment it has a door. */
+function readyToLoad(s: GameState, t: Truck): boolean {
+  const sh = s.shipments[t.shipmentId];
+  return t.direction === 'outbound' && !!sh && sh.short === 0 && sh.picked >= sh.totalPallets;
+}
+
+/**
+ * A yard manager's rule for the outbound doors: a truck standing at a door waiting for stock it cannot have yet (its
+ * order short, nothing to load, its leave-by time still to come) gives the door up to a truck that is ready to load
+ * when one waits in the yard with no other door it could use. It goes to a staging bay and comes back for a door
+ * once its stock is in (or once its leave-by time has passed, when the autopilot sends it off with what it has).
+ * Without this, one stock-out truck held the only outbound door for hours while picked orders queued behind it.
+ */
+function freeDoorForReady(ctx: SimContext): void {
+  const { s } = ctx;
+  const ready = Object.values(s.trucks).filter((t) => {
+    if (t.assignedDock || t.hold || t.tutorial || !readyToLoad(s, t)) return false;
+    const rest = truckAtRest(t);
+    return rest === 'gate' || rest === 'stall';
+  });
+  if (!ready.length) return;
+  const fits = (d: Dock, t: Truck) => d.status !== 'offline' && d.conveyor !== 'fitting' && !d.conveyor && (d.mode === 'any' || d.mode === t.direction);
+  // a door one of them could have anyway: no need to clear one
+  if (Object.values(s.docks).some((d) => !d.truckId && d.queue.length === 0 && ready.some((t) => fits(d, t)))) return;
+  for (const d of Object.values(s.docks)) {
+    const t = d.truckId ? s.trucks[d.truckId] : undefined;
+    if (!t || t.direction !== 'outbound' || t.assignedDock !== d.id || t.status !== 'waiting' || t.waitCause !== 'stock') continue;
+    if (t.manual || t.hold || t.tutorial || d.queue.length) continue;
+    const sh = s.shipments[t.shipmentId];
+    if (!sh || sh.short === 0 || s.time >= leaveBy(sh)) continue;
+    if (Object.values(s.tasks).some((k) => k.truckId === t.id && k.status === 'active')) continue;
+    if (!ready.some((o) => fits(d, o))) continue;
+    if (!sendToStall(ctx, t)) continue;
+    for (const k of Object.values(s.tasks)) if (k.truckId === t.id && k.status === 'pending') cancelTask(s, k);
+    notify(
+      ctx,
+      'info',
+      `${t.id} moved to staging bay ${(t.stall ?? 0) + 1}`,
+      `Its order is ${sh.short} pallet(s) short of stock, so it gives Dock ${d.number} up to a truck that is ready to load. It gets a door back once its stock is in.`,
+      { kind: 'truck', id: t.id },
+    );
+    return;
+  }
+}
+
 /**
  * Basic autopilot: first come, first served, lowest numbered free dock.
  * With Operations Software it serves priority/rush loads first, uses the dock
@@ -362,20 +414,23 @@ export function yardAutopilot(ctx: SimContext): void {
     });
   if (!allInbound) s.yardJamSince = NOT_SET;
   else if (freeDoorForOutbound(ctx, doors)) return;
+  freeDoorForReady(ctx);
   // a delivery held back for storage is no longer held once no outbound truck waits or its load fits
   for (const t of Object.values(s.trucks)) {
     if (t.direction !== 'inbound' || t.waitCause !== 'storage' || t.assignedDock) continue;
     if (!outboundWaiting || storageRoom(ctx, t) >= t.cargo.length) t.waitCause = null;
   }
+  // a door being fitted with a conveyor takes nobody new (layout/conveyors.ts)
   const free = Object.values(s.docks)
-    .filter((d) => !d.truckId && d.status === 'available' && d.queue.length === 0)
+    .filter((d) => !d.truckId && d.status === 'available' && d.queue.length === 0 && d.conveyor !== 'fitting')
     .sort((a, b) => a.number - b.number);
   if (!free.length) return;
   const candidates = Object.values(s.trucks).filter((t) => {
     if (t.assignedDock || t.hold || t.tutorial) return false;
     const rest = truckAtRest(t);
     if (rest !== 'gate' && rest !== 'stall') return false;
-    return s.time - waitStart(t) >= mods.autopilotDelay;
+    // a delivery booked in from its shipping notice (logistics coordinators) was expected: it is sent to a door as soon as it is in
+    return s.time - waitStart(t) >= (s.shipments[t.shipmentId]?.advised ? 0 : mods.autopilotDelay);
   });
   if (!candidates.length) return;
   const urgency = (t: Truck) => {
@@ -389,12 +444,15 @@ export function yardAutopilot(ctx: SimContext): void {
     return u;
   };
   candidates.sort((a, b) => (mods.smart ? urgency(b) - urgency(a) : 0) || waitStart(a) - waitStart(b));
+  // an outbound truck short of stock (and not yet late) lets a truck that is ready to load have a door first
+  const readyWaiting = candidates.some((t) => readyToLoad(s, t));
   // Only an outbound truck frees rack space. While one waits, an inbound truck whose whole load would not fit is
   // kept to inbound-only doors, so the doors the outbound truck can use are not taken by trucks that cannot unload;
   // it is told why, and its wait is booked to storage.
   for (const t of candidates) {
     if (!free.length) break;
     const sh = s.shipments[t.shipmentId];
+    if (t.direction === 'outbound' && sh && sh.short > 0 && readyWaiting && !readyToLoad(s, t) && s.time < leaveBy(sh)) continue;
     let fits = free.filter((d) => d.mode === 'any' || d.mode === t.direction);
     if (t.direction === 'inbound') {
       const short = outboundWaiting && t.cargo.length > 0 && storageRoom(ctx, t) < t.cargo.length;
@@ -402,8 +460,10 @@ export function yardAutopilot(ctx: SimContext): void {
       t.waitCause = short && !fits.length ? 'storage' : null;
     }
     if (!fits.length) continue;
+    // a delivery goes to a conveyor door before one the forklifts would have to unload (the fewest moves, the quickest turnaround)
+    if (t.direction === 'inbound') fits = [...fits].sort((a, b) => Number(b.conveyor === 'fitted') - Number(a.conveyor === 'fitted'));
     let dock = fits[0]!;
-    if (mods.smart && sh) {
+    if (mods.planned && sh) {
       const planned = sh.plannedDock ? fits.find((d) => d.id === sh.plannedDock) : undefined;
       if (planned) dock = planned;
     }

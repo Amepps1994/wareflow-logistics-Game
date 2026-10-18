@@ -10,6 +10,7 @@
  */
 import * as THREE from 'three';
 import { clamp } from '../../utils/math';
+import { CAMERA_DISTANCE } from './CameraRig';
 
 export interface Daylight {
   /** Direct light (sun by day, moon by night). */
@@ -76,6 +77,73 @@ const KEYS: Key[] = [
 
 /** With day and night off the world keeps this hour's light. */
 export const FIXED_HOUR = 13.5;
+
+/** How much of each kind of weather shows right now (0..1 each; the renderer eases them in and out). */
+export interface WeatherLook {
+  overcast: number;
+  rain: number;
+  fog: number;
+  snow: number;
+  heat: number;
+}
+
+/** The sky and the fog for the weather: how far one sees, and the colours and strengths over the hour's light. */
+export interface WeatherLight {
+  /** Linear fog near and far (metres); fine weather keeps the renderer's own, far away. */
+  fogNear: number;
+  fogFar: number;
+}
+
+const GREY_SKY = '#b7bdc9';
+const GREY_HORIZON = '#c6cad3';
+const FOG_HORIZON = '#d9dce2';
+const SNOW_HORIZON = '#e6e8ee';
+const HEAT_SUN = '#ffd39a';
+const HEAT_HORIZON = '#ece1cd';
+const NIGHT_CLOUD = '#2b3042';
+
+/** Fine weather's fog: the far horizon only. */
+export const CLEAR_FOG = { near: 300, far: 560 };
+
+/**
+ * Weather over the hour's light, in place: cloud takes the sun down and greys the sky, fog closes the distance in a
+ * pale haze, snow whitens the horizon, a heatwave warms the sun and hazes the distance. Night keeps its blue hour under
+ * cloud, only darker.
+ */
+export function weatherLight(d: Daylight, w: WeatherLook, out?: WeatherLight): WeatherLight {
+  const cloud = clamp(Math.max(w.overcast * 0.7, w.rain, w.snow, w.fog * 0.5), 0, 1);
+  const day = 1 - d.night;
+  if (cloud > 0) {
+    d.sunIntensity *= 1 - 0.6 * cloud;
+    d.hemiIntensity *= 1 + 0.1 * cloud * day;
+    ca.set(GREY_SKY).lerp(cb.set(NIGHT_CLOUD), d.night);
+    d.sky.lerp(ca, cloud * 0.85);
+    ca.set(GREY_HORIZON).lerp(cb.set(NIGHT_CLOUD), d.night);
+    d.horizon.lerp(ca, cloud * 0.8);
+    d.ground.lerp(ca, cloud * 0.3);
+  }
+  if (w.fog > 0) {
+    ca.set(FOG_HORIZON).lerp(cb.set(NIGHT_CLOUD), d.night * 0.8);
+    d.horizon.lerp(ca, w.fog * 0.9);
+    d.sunIntensity *= 1 - 0.25 * w.fog;
+  }
+  if (w.snow > 0) {
+    ca.set(SNOW_HORIZON).lerp(cb.set(NIGHT_CLOUD), d.night * 0.7);
+    d.horizon.lerp(ca, w.snow * 0.6);
+    d.hemiIntensity *= 1 + 0.12 * w.snow * day;
+  }
+  if (w.heat > 0) {
+    d.sun.lerp(ca.set(HEAT_SUN), w.heat * 0.5 * day);
+    d.horizon.lerp(ca.set(HEAT_HORIZON), w.heat * 0.45 * day);
+  }
+  const o = out ?? { fogNear: CLEAR_FOG.near, fogFar: CLEAR_FOG.far };
+  // fog closes in around the look-at point (the camera sits CAMERA_DISTANCE from it, so the far side of the screen
+  // fades first); heavy rain and snow take the distance too, a little
+  const close = clamp(Math.max(w.fog, w.rain * 0.25, w.snow * 0.4, w.heat * 0.15), 0, 1);
+  o.fogNear = CLEAR_FOG.near + (CAMERA_DISTANCE - 52 - CLEAR_FOG.near) * close;
+  o.fogFar = CLEAR_FOG.far + (CAMERA_DISTANCE + 66 - CLEAR_FOG.far) * close;
+  return o;
+}
 
 const ca = new THREE.Color();
 const cb = new THREE.Color();

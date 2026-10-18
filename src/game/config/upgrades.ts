@@ -2,6 +2,7 @@ import type { UpgradeId } from '../../types/game';
 import { OFFICE_LEVELS } from './office';
 import { CAR_PARK_LEVELS, carParkCapacity } from '../layout/carPark';
 import { BREAKROOM_LEVELS, BREAK_SEATS } from './welfare';
+import { SAFETY } from './safety';
 import type { WarehouseSize } from './warehouse';
 
 export interface UpgradeDef {
@@ -55,13 +56,12 @@ export const UPGRADES: UpgradeDef[] = [
     name: 'Sorting area',
     category: 'warehouse',
     description:
-      'Sort lanes and scan benches in the east hall, as a parcel hub has: deliveries are unloaded into the lanes, sorters scan, check and label every pallet, and forklifts put the sorted pallets away by demand between jobs. Trucks turn round sooner and the records are right from the door, but every delivery takes a second forklift trip, which the workload on the Contracts tab counts.',
-    effect: () => '8 sort lanes; add sorters in the Staff tab',
+      'Sort lanes and scan benches in the east hall, as a parcel hub has, and a conveyor from the dock nearest them: deliveries ride the conveyor from the door to the sort lanes (no forklift at that door), sorters scan, check and label every cage and pallet, and forklifts put them away by demand between jobs. The other docks go over to outbound. More conveyors can be fitted from a dock’s panel.',
+    effect: () => '8 sort lanes and a conveyor; add sorters in the Staff tab',
     maxLevel: 1,
-    baseCost: 12000,
+    baseCost: 14000,
     costStep: 0,
-    requiresLevel: 2,
-    requiresSize: [2],
+    requiresLevel: 1,
   },
   {
     id: 'automatedSorting',
@@ -178,7 +178,7 @@ export const UPGRADES: UpgradeDef[] = [
     name: 'Site office',
     category: 'site',
     description:
-      'Rent and fit out the office block by the car park, a floor at a time, with desks for an operations manager, accountants, IT technicians and account managers. Each does something for the whole business (Staff tab → Office).',
+      'Rent and fit out the office block by the car park, a floor at a time, with desks for an operations manager, logistics coordinators, accountants, IT technicians and account managers, who work there in view. Each does something for the whole business, and more once trained (Staff tab → Office).',
     effect: (n) => `${OFFICE_LEVELS[n - 1]!.name}: ${OFFICE_LEVELS[n - 1]!.desks} desks, ${OFFICE_LEVELS[n - 1]!.blurb}`,
     maxLevel: OFFICE_LEVELS.length,
     baseCost: OFFICE_LEVELS[0]!.cost,
@@ -216,6 +216,30 @@ export const UPGRADES: UpgradeDef[] = [
     requiresSize: BREAKROOM_LEVELS.map((l) => l.requiresSize),
     levelCosts: BREAKROOM_LEVELS.map((l) => l.cost),
     levelNames: BREAKROOM_LEVELS.map((l) => l.name),
+  },
+  {
+    id: 'pedestrianBarriers',
+    name: 'Pedestrian barriers',
+    category: 'site',
+    description:
+      'Guard rails and marked walkways keep people on foot apart from the forklifts, in the warehouse and across the yard. Most of the close passes that count as near misses today happen behind a rail instead, so the site is safer and fewer of them can end in someone being hurt.',
+    effect: () => `Near misses ${Math.round((1 - SAFETY.barriersNearMiss) * 100)}% rarer; safety score +${SAFETY.barriers}`,
+    maxLevel: 1,
+    baseCost: 4500,
+    costStep: 0,
+    requiresLevel: 1,
+  },
+  {
+    id: 'safetyTraining',
+    name: 'Safety training',
+    category: 'site',
+    description:
+      'Forklift and pedestrian safety training for every crew, with every new hire briefed: drivers slow and look at the crossings, walkers wait for them. A near miss is less than half as likely to end in an accident, with its claim, its lost reputation and someone off work for a day.',
+    effect: () => `Accidents ${Math.round((1 - SAFETY.trainingAccident) * 100)}% rarer after a near miss; safety score +${SAFETY.training}`,
+    maxLevel: 1,
+    baseCost: 3000,
+    costStep: 0,
+    requiresLevel: 1,
   },
 ];
 

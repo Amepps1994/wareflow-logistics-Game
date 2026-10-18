@@ -117,7 +117,17 @@ export function tutorialSystem(ctx: SimContext): void {
     const sh = Object.values(s.shipments).find((x) => x.truckId === TUTORIAL_TRUCK || x.id === truck?.shipmentId);
     if (!truck || sh?.status === 'delivered') {
       tut.step = TUTORIAL_STEP.stock;
-      notify(ctx, 'success', 'Shipment received', 'Every pallet was put away, and the stock count went up as each one landed in the racks.', null, false);
+      const belt = !!truck?.assignedDock && s.docks[truck.assignedDock]?.conveyor === 'fitted';
+      notify(
+        ctx,
+        'success',
+        'Shipment received',
+        belt
+          ? 'Every cage came off on the conveyor and dropped into the sorting area, where the sorter scans each one before it is put away.'
+          : 'Every pallet was put away, and the stock count went up as each one landed in the racks.',
+        null,
+        false,
+      );
     }
   }
   if (tut.step === TUTORIAL_STEP.load) {

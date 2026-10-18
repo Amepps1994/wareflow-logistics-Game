@@ -111,6 +111,9 @@ export function economySystem(ctx: SimContext): void {
     m.inboundTrucksToday = 0;
     m.shrinkToday = 0;
     m.sortedToday = 0;
+    m.conveyedToday = 0;
+    m.crossDockedToday = 0;
+    m.perfectToday = 0;
     m.xpToday = 0;
     m.travelYesterday = m.travelToday;
     m.travelMovesYesterday = m.travelMovesToday;
@@ -128,8 +131,11 @@ export function economySystem(ctx: SimContext): void {
       s.office.disputedToday = 0;
       s.office.costSavedToday = 0;
       s.office.recordsFixedToday = 0;
+      s.office.trackingToday = 0;
+      s.office.advisedToday = 0;
     }
     if (s.carPark) s.carPark.overflowToday = 0;
+    if (s.safety) s.safety.nearMissesToday = 0;
     m.dockBusy = 0;
     m.dockTotal = 0;
     m.forkliftBusy = 0;

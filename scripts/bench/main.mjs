@@ -9,6 +9,8 @@
  *   WAREFLOW_BENCH_SAVE     the save to load (scripts/bench-save.ts writes one)
  *   WAREFLOW_BENCH_QUALITY  ultra | high | balanced | low
  *   WAREFLOW_BENCH_SECONDS  measured seconds (after WAREFLOW_BENCH_WARMUP)
+ *   WAREFLOW_BENCH_SETTINGS more settings as JSON, e.g. {"upscaler":"fsr","renderScale":67}
+ *   WAREFLOW_BENCH_LOCAL    other localStorage keys to seed, as JSON (development switches)
  */
 import { app, BrowserWindow, net, protocol, screen } from 'electron';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -21,6 +23,7 @@ const SAVE = readFileSync(process.env.WAREFLOW_BENCH_SAVE ?? '', 'utf8');
 const QUALITY = process.env.WAREFLOW_BENCH_QUALITY ?? 'high';
 const SECONDS = Number(process.env.WAREFLOW_BENCH_SECONDS ?? 15);
 const WARMUP = Number(process.env.WAREFLOW_BENCH_WARMUP ?? 8);
+const SETTINGS = { graphics: QUALITY, frameCap: 0, showFps: false, dayNight: true, pauseInBackground: false, pauseForDecisions: false, sound: false, dayReport: false, ...JSON.parse(process.env.WAREFLOW_BENCH_SETTINGS || '{}') };
 
 // as desktop/main.mjs
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'";
@@ -47,8 +50,9 @@ async function serve(request) {
 const SEED = `(() => {
   localStorage.clear();
   localStorage.setItem('wareflow.save', ${JSON.stringify(SAVE)});
-  localStorage.setItem('wareflow.settings', JSON.stringify({ graphics: ${JSON.stringify(QUALITY)}, frameCap: 0, showFps: false, dayNight: true, pauseInBackground: false, pauseForDecisions: false, sound: false, dayReport: false }));
+  localStorage.setItem('wareflow.settings', ${JSON.stringify(JSON.stringify(SETTINGS))});
   localStorage.setItem('wareflow.profile', JSON.stringify({ name: 'Bench', title: 'Manager', badge: 'blue', createdAt: new Date(0).toISOString() }));
+  for (const [k, v] of Object.entries(${process.env.WAREFLOW_BENCH_LOCAL || '{}'})) localStorage.setItem(k, v);
   return true;
 })()`;
 

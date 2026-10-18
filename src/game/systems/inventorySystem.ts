@@ -4,10 +4,12 @@
  * locations (see computeInventory), so they only move when a pallet
  * physically lands somewhere.
  */
+import type { Pallet, Shipment } from '../../types/game';
 import { product } from '../../data/products';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
-import { computeInventory, notify, storageCounts } from '../simulation/helpers';
+import { computeInventory, leaveBy, notify, storageCounts } from '../simulation/helpers';
+import { stockedInbound } from './forkliftSystem';
 import { STORAGE } from '../config/balance';
 import { taskPriority } from './taskSystem';
 import { sortersOnDuty } from './staffSystem';
@@ -25,6 +27,8 @@ export function inventorySystem(ctx: SimContext): void {
       if (!pid) continue;
       const p = s.pallets[pid];
       if (!p || p.taskId || (!p.sorted && !nobody)) continue;
+      // a parcel hub cross-docks: what an open order is short of goes straight from the sort lane to that order
+      if (p.sorted && crossDock(ctx, p, sid)) continue;
       const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
       createTask(s, 'putaway', { kind: 'slot', slotId: sid }, { kind: 'storage' }, {
         palletId: pid,
@@ -104,6 +108,46 @@ export function inventorySystem(ctx: SimContext): void {
       'upgrades',
     );
   }
+}
+
+/**
+ * Cross-docking, as a parcel hub does it: a sorted cage or pallet that an open outbound order is short of is allocated
+ * to that order (the one that must leave soonest) and picked straight from the sort lane to its staging lane, never
+ * into the racks: one forklift trip instead of a put-away and a pick. False when no order wants it.
+ */
+function crossDock(ctx: SimContext, p: Pallet, slotId: string): boolean {
+  const { s } = ctx;
+  const from = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
+  if (from?.type === 'outbound') return false;
+  let best: Shipment | null = null;
+  for (const sh of Object.values(s.shipments)) {
+    if (sh.type !== 'outbound' || !sh.released || sh.short <= 0 || sh.collection) continue;
+    if (sh.status !== 'orderConfirmed' && sh.status !== 'picked' && sh.status !== 'loading') continue;
+    const line = sh.lines.find((l) => l.sku === p.sku);
+    if (!line) continue;
+    const have = sh.palletIds.filter((id) => s.pallets[id]?.sku === p.sku).length;
+    if (have >= line.pallets) continue;
+    if (!best || leaveBy(sh) < leaveBy(best)) best = sh;
+  }
+  if (!best) return false;
+  // off the delivery's books (it counts as stocked), onto the order's
+  if (from?.type === 'inbound') {
+    from.crossDocked = (from.crossDocked ?? 0) + 1;
+    stockedInbound(s, from);
+  }
+  p.shipmentId = best.id;
+  best.palletIds.push(p.id);
+  best.short = Math.max(0, best.short - 1);
+  if (best.short === 0) best.steps.replenished ??= s.time;
+  const truck = best.truckId ? (s.trucks[best.truckId] ?? null) : null;
+  createTask(s, 'pick', { kind: 'slot', slotId }, { kind: 'outbound', shipmentId: best.id }, {
+    palletId: p.id,
+    shipmentId: best.id,
+    truckId: best.truckId,
+    priority: taskPriority(s, 'pick', truck, best),
+  });
+  s.metrics.crossDockedToday = (s.metrics.crossDockedToday ?? 0) + 1;
+  return true;
 }
 
 /** Pallets in the general racks that no client orders any more (its client has gone: see contractSystem). */

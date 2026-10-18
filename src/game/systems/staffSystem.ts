@@ -48,17 +48,20 @@ import {
   type TraitDef,
 } from '../config/staff';
 import { isOfficeRole } from '../config/office';
+import { effectiveFixtures } from '../config/sites';
 import { WELFARE, breakSeats, welfarePaceOf } from '../config/welfare';
 import { officeChanged, officeEffects } from './officeEffects';
 import { staffName } from '../../data/people';
 import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, nearestWalkNode, parkSide, sortStand, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
 import { BUILDING, INTERIOR, type SiteLayout } from '../layout/siteLayout';
 import { bayAt, carParkBays, roadSpot } from '../layout/carPark';
+import { OFFICE_DOOR_IN, deskRoute, inOfficeBlock, officeDesk, pickDesk } from '../layout/officeDesks';
+import { officeDesks } from '../config/office';
 import type { SimContext } from '../simulation/context';
 import { addLedger, notify } from '../simulation/helpers';
 import type { Pallet } from '../../types/game';
 import { approachAngle, dist } from '../../utils/math';
-import { dayOf } from '../../utils/format';
+import { clockString, dayOf } from '../../utils/format';
 
 const GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
 const NOT_ON_SITE = -1;
@@ -78,21 +81,44 @@ export function defaultRoster(docks = 3): StaffRoster {
 
 /** Nobody in the office until it is rented and the desks filled (Staff tab → Office). */
 export function emptyOffice(): Record<OfficeRole, number> {
-  return { manager: 0, accountant: 0, it: 0, sales: 0 };
+  return { manager: 0, logistics: 0, accountant: 0, it: 0, sales: 0 };
 }
 
 export function emptyStaffing(docks = 3): Staffing {
-  return { roster: defaultRoster(docks), office: emptyOffice(), seq: 0, wagesToday: 0, wagesTotal: 0, wageAccumulator: 0, wageDay: 1 };
+  return { roster: defaultRoster(docks), office: emptyOffice(), agency: 0, seq: 0, wagesToday: 0, wagesTotal: 0, wageAccumulator: 0, wageDay: 1 };
 }
 
 /**
  * People wanted on a shift in a role (with "crew every forklift", one operator per forklift). Office roles work
- * the day shift only: the desks filled in the office count there and nowhere else.
+ * the day shift only: the desks filled in the office count there and nowhere else. The peak season's agency crews
+ * come on top of the roster (agencyExtra).
  */
 export function wanted(s: GameState, shift: ShiftId, role: StaffRole): number {
   if (isOfficeRole(role)) return shift === 'day' ? (s.staffing.office?.[role] ?? 0) : 0;
   if (role === 'operator' && s.staffing.roster.autoCrew) return Object.keys(s.forklifts).length;
-  return s.staffing.roster.counts[shift][role];
+  const base = s.staffing.roster.counts[shift][role];
+  return base + agencyExtra(s, role, base);
+}
+
+/**
+ * What the peak season's agency crews (config/peak.ts) add to a shift's roster in a role, over its `base` count: a
+ * sorter per crew where the site has a sorting area (up to the benches' most), and a second gate clerk with the
+ * first crew (the fast lane). Nothing in the other roles.
+ */
+export function agencyExtra(s: GameState, role: StaffRole, base: number): number {
+  const crews = s.staffing.agency ?? 0;
+  if (crews <= 0) return 0;
+  if (role === 'sorter' && effectiveFixtures(s).sortingArea) return Math.max(0, Math.min(STAFF.maxSorters, base + crews) - base);
+  if (role === 'clerk') return Math.max(0, Math.min(STAFF.maxClerks, Math.max(base, 2)) - base);
+  return 0;
+}
+
+/** What one agency crew adds at this site, in words: "a sorter on every shift and a second gate clerk". */
+export function agencyCrewAdds(s: GameState): string {
+  const sorts = effectiveFixtures(s).sortingArea;
+  const clerks = Math.max(...SHIFT_IDS.map((sh) => s.staffing.roster.counts[sh].clerk));
+  const parts = [sorts ? 'a sorter on every shift' : '', clerks < 2 ? 'a second gate clerk' : ''].filter(Boolean);
+  return parts.length ? parts.join(' and ') : 'nothing more here: the sort benches and the gate are already fully crewed';
 }
 
 /** Wages per game hour for a full shift crew as rostered (premium and skill included; anyone still to be hired as a rookie). */
@@ -180,6 +206,8 @@ export function syncRoster(s: GameState): void {
   for (const shift of SHIFT_IDS) {
     for (const role of ROLES) {
       const want = wanted(s, shift, role);
+      // the roster's own people; anyone hired beyond them is an agency temp for the peak season
+      const own = isOfficeRole(role) ? want : want - agencyExtra(s, role, s.staffing.roster.counts[shift][role]);
       const list = members(s).filter((m) => m.shift === shift && m.role === role && !m.dismissed);
       if (list.length < want) {
         // bring back the people who were let go (on site or at home), the most experienced first, then hire
@@ -191,10 +219,14 @@ export function syncRoster(s: GameState): void {
           m.dismissedAt = NOT_DISMISSED;
           list.push(m);
         }
-        for (let k = list.length; k < want; k++) hire(s, role, shift);
+        for (let k = list.length; k < want; k++) {
+          const m = hire(s, role, shift);
+          if (k >= own) m.agency = true;
+        }
       } else if (list.length > want) {
-        // keep the most skilled: let go of the least skilled, those at home before those on site, the newest first
-        const order = [...list].sort((a, b) => skillLevel(a.xp) - skillLevel(b.xp) || Number(onSite(a)) - Number(onSite(b)) || b.id.localeCompare(a.id));
+        // agency temps go first; then keep the most skilled: let go of the least skilled, those at home before those on
+        // site, the newest first
+        const order = [...list].sort((a, b) => Number(!!b.agency) - Number(!!a.agency) || skillLevel(a.xp) - skillLevel(b.xp) || Number(onSite(a)) - Number(onSite(b)) || b.id.localeCompare(a.id));
         for (const m of order.slice(0, list.length - want)) {
           m.dismissed = true;
           m.dismissedAt = s.time;
@@ -605,12 +637,22 @@ export function baysInUse(s: GameState): number {
 }
 
 function sendHome(s: GameState, L: SiteLayout, m: StaffMember): void {
+  const g = walkGraph(L);
+  const car = carSpot(s, m);
+  // from inside the office block: back along the corridor and out through its door, then on to the car
+  const inside = m.post?.kind === 'office' && inOfficeBlock(m);
+  const desk = m.post?.kind === 'office' ? officeDesk(m.post.slot) : null;
   m.post = null;
   m.sorting = null;
   m.status = 'leaving';
-  const g = walkGraph(L);
+  if (inside && desk) {
+    const out = [...deskRoute(desk)].reverse();
+    // from wherever they are on the way in or at the desk: the rest of the way out
+    const at = out.findIndex((p) => dist(p, m) < 0.3);
+    m.path = [...out.slice(at >= 0 ? at + 1 : 0), OFFICE_DOOR_IN, WALK.officeDoor, ...walkRoute(g, WALK.officeDoor, false, nearestWalkNode(g, car, false), car)];
+    return;
+  }
   // back to the car, wherever it was left
-  const car = carSpot(s, m);
   m.path = walkRoute(g, { x: m.x, z: m.z }, m.indoor, nearestWalkNode(g, car, false), car);
 }
 
@@ -624,7 +666,7 @@ function arrive(s: GameState, L: SiteLayout, m: StaffMember): void {
     m.post = null;
     m.status = 'arriving';
     m.path = walkRoute(walkGraph(L), { x: m.x, z: m.z }, false, 'g2');
-  } else if (isOfficeRole(m.role)) goTo(s, L, m, { kind: 'office', slot: 0 }, 'arriving');
+  } else if (isOfficeRole(m.role)) goTo(s, L, m, { kind: 'office', slot: freeDesk(s, m) }, 'arriving');
   else goTo(s, L, m, { kind: 'break', slot: breakSlot(s, m) }, 'arriving');
 }
 
@@ -680,9 +722,9 @@ export function crewAtPosts(s: GameState, L: SiteLayout, keepNames = false): voi
       }
     } else if (isOfficeRole(m.role)) {
       // at their desk in the office block
-      m.post = { kind: 'office', slot: 0 };
+      m.post = { kind: 'office', slot: freeDesk(s, m) };
       m.status = 'working';
-      place(m, WALK.officeDoor, -Math.PI / 2);
+      sitAtDesk(m);
     } else if (m.role === 'sorter') {
       // in the break area until the next pass sends them to the sort benches
       m.post = { kind: 'break', slot: breakSlot(s, m) };
@@ -700,6 +742,21 @@ export function crewAtPosts(s: GameState, L: SiteLayout, keepNames = false): voi
 
 const LANES_GATE_WAIT_Z = WALK.gateSlots[0]!.z - 3.4;
 
+/** The desk in the office block for someone of this role: their room's when the office has it, else a free pod desk (layout/officeDesks.ts). */
+function freeDesk(s: GameState, m: StaffMember): number {
+  const taken = new Set<number>();
+  for (const o of members(s)) if (o !== m && o.post?.kind === 'office' && o.status !== 'offsite' && o.status !== 'leaving') taken.add(o.post.slot);
+  const slot = pickDesk(m.role as OfficeRole, Math.max(1, officeDesks(s.upgrades.siteOffice ?? 0)), taken);
+  return slot >= 0 ? slot : 0;
+}
+
+/** At their desk (the office block is not the warehouse: `indoor` stays false). */
+function sitAtDesk(m: StaffMember): void {
+  const desk = officeDesk(m.post?.kind === 'office' ? m.post.slot : 0);
+  place(m, desk, desk.heading);
+  m.indoor = false;
+}
+
 function seat(s: GameState, m: StaffMember, f: Forklift): void {
   m.post = { kind: 'forklift', id: f.id };
   m.status = 'working';
@@ -716,7 +773,8 @@ function seat(s: GameState, m: StaffMember, f: Forklift): void {
 
 /** Is this member's crew due on site now (their shift, or the next one about to start)? */
 function due(s: GameState, m: StaffMember): boolean {
-  if (m.dismissed) return false;
+  // off the roster, or off work after an accident (systems/safetySystem.ts)
+  if (m.dismissed || (m.injuredUntil ?? -1) > s.time) return false;
   if (m.shift === shiftAt(s.time)) return true;
   const next = nextShiftChange(s.time);
   return m.shift === next.shift && next.at - s.time <= STAFF.callLeadMinutes * SIM_SECONDS_PER_GAME_MINUTE;
@@ -967,6 +1025,7 @@ function walk(ctx: SimContext, m: StaffMember): boolean {
   }
   const yieldTo = m.blockedFor < STAFF.giveWayAfter ? trafficAhead(s, m, dx, dz) : null;
   if (yieldTo) {
+    if (!m.yieldTo) m.yieldSince = s.time;
     m.yieldTo = yieldTo;
     m.speed = 0;
     m.blockedFor += dt;
@@ -976,7 +1035,8 @@ function walk(ctx: SimContext, m: StaffMember): boolean {
   else m.blockedFor = 0;
   m.yieldTo = null;
   m.heading = approachAngle(m.heading, Math.atan2(dz, dx), STAFF.turnRate * dt);
-  m.speed = Math.min(STAFF.walkSpeed * (traitOf(m).walk ?? 1), m.speed + 3 * dt);
+  // rain, snow and heat slow a walk across the yard; indoors the pace is the same in any weather
+  m.speed = Math.min(STAFF.walkSpeed * (traitOf(m).walk ?? 1) * (m.indoor ? 1 : ctx.mods.walk), m.speed + 3 * dt);
   const step = Math.min(m.speed * dt, d);
   m.x += (dx / d) * step;
   m.z += (dz / d) * step;
@@ -1098,7 +1158,20 @@ function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
         face(m, Math.atan2(BREAK_TABLE.z - m.z, (m.x < BREAK_TABLE.x - 1 ? BREAK_TABLE.x - 0.6 : m.x > BREAK_TABLE.x + 1 ? BREAK_TABLE.x + 0.6 : m.x) - m.x + 1e-3), dt);
         return;
       }
-      if (post.kind === 'dock' || post.kind === 'gate' || post.kind === 'office' || post.kind === 'sort') {
+      if (post.kind === 'office') {
+        // at the door of the office block: in and along the corridor to their desk; at the desk: sit down and work
+        const desk = officeDesk(post.slot);
+        if (dist(m, desk) < 0.3) {
+          m.status = 'working';
+          m.timer = s.time;
+          sitAtDesk(m);
+        } else {
+          m.status = 'walking';
+          m.path = [OFFICE_DOOR_IN, ...deskRoute(desk)];
+        }
+        return;
+      }
+      if (post.kind === 'dock' || post.kind === 'gate' || post.kind === 'sort') {
         m.status = 'working';
         m.timer = s.time;
         return;
@@ -1140,9 +1213,16 @@ function payWages(ctx: SimContext): void {
   if (day !== st.wageDay) {
     st.wageDay = day;
     st.wagesToday = 0;
+    st.hoursToday = 0;
   }
   let rate = 0;
-  for (const m of members(s)) if (m.status !== 'offsite') rate += memberWage(m);
+  let here = 0;
+  for (const m of members(s)) {
+    if (m.status === 'offsite') continue;
+    rate += memberWage(m);
+    here++;
+  }
+  st.hoursToday = (st.hoursToday ?? 0) + (here * dt) / GAME_HOUR;
   const amount = (rate / GAME_HOUR) * dt;
   st.wageAccumulator += amount;
   st.wagesToday += amount;
@@ -1194,6 +1274,7 @@ export function staffSystem(ctx: SimContext): void {
 /** What each office role is up to at its desk, for the activity line. */
 const OFFICE_DOING: Record<OfficeRole, string> = {
   manager: 'running the shifts',
+  logistics: 'booking in deliveries, processing orders and sending tracking',
   accountant: 'chasing invoices and disputing penalties',
   it: 'reconciling stock records',
   sales: 'talking to clients',
@@ -1212,6 +1293,7 @@ export function staffActivity(s: GameState, m: StaffMember): string {
   };
   switch (m.status) {
     case 'offsite':
+      if ((m.injuredUntil ?? -1) > s.time) return `Off work after an accident, back ${clockString(m.injuredUntil!)} tomorrow`;
       return m.dismissed ? 'At home, off the roster' : `Off duty until the ${SHIFT_BY_ID[m.shift].label.toLowerCase()} shift`;
     case 'arriving': {
       const from = (m.bay ?? 0) < 0 ? 'the road (the car park was full)' : 'the car park';
@@ -1244,6 +1326,7 @@ export function staffActivity(s: GameState, m: StaffMember): string {
       if (m.post?.kind === 'dock') {
         const d = s.docks[m.post.id];
         const t = d?.truckId ? s.trucks[d.truckId] : undefined;
+        if (t && d?.conveyor === 'fitted' && t.direction === 'inbound') return `Unloading ${t.id} onto the conveyor at Dock ${m.post.id.slice(1)}`;
         return t ? `Checking pallets for ${t.id} at Dock ${m.post.id.slice(1)}` : `By the door at Dock ${m.post.id.slice(1)}`;
       }
       if (m.post?.kind === 'gate') return m.post.slot === 0 ? 'Checking trucks in and out at the gate booth' : 'Running the fast lane at the barrier';

@@ -8,6 +8,7 @@
  * (Dvorak, Colemak) keeps pan and rotate on the letters W A S D and Q E.
  */
 import { useSyncExternalStore } from 'react';
+import { shortcutLetters, type Keybinds } from '../game/config/keys';
 
 /** The keys bound by position, by their names on a US keyboard. */
 export type PositionalKey = 'KeyW' | 'KeyA' | 'KeyS' | 'KeyD' | 'KeyQ' | 'KeyE';
@@ -30,10 +31,15 @@ export function layoutLabels(map: LayoutMap): KeyLabels {
   return out;
 }
 
-/** The letters useKeyboardShortcuts binds by the character typed (keep in step with its switch). */
-const SHORTCUT_LETTERS = new Set(['f', 'g', 'h', 'n', 'v', 'c', 'l', 'r', 'o']);
+/** The letters useKeyboardShortcuts binds by the character typed, under the player's bindings (set by the UI store from Settings → Controls). */
+let shortcutLetterSet = shortcutLetters(undefined);
+
+export function setShortcutLetters(kb: Keybinds | undefined): void {
+  shortcutLetterSet = shortcutLetters(kb);
+}
+
 /** Whether a layout that types `ch` on a pan or rotate key puts a lettered shortcut there. */
-const takesShortcut = (ch: string | undefined): boolean => SHORTCUT_LETTERS.has((ch ?? '').toLowerCase());
+const takesShortcut = (ch: string | undefined): boolean => shortcutLetterSet.has((ch ?? '').toLowerCase());
 
 let state = { labels: US_KEY_LABELS, byLetter: false };
 const listeners = new Set<() => void>();

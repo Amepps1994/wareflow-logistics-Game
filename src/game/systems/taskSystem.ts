@@ -56,8 +56,9 @@ export function taskPriority(s: GameState, type: TaskType, truck: Truck | null, 
 /**
  * Priority used for dispatch: the stored priority plus live urgency. Picks for
  * a truck that is already on a dock jump ahead (it is burning dock time);
- * operations software also weighs how close its deadline is (for an
- * outbound load, its leave-by time).
+ * a planned order (operations software, or logistics coordinators in the
+ * office) also weighs how close its deadline is (for an outbound load, its
+ * leave-by time).
  */
 export function effectivePriority(ctx: SimContext, task: Task): number {
   const { s } = ctx;
@@ -70,7 +71,7 @@ export function effectivePriority(ctx: SimContext, task: Task): number {
   // the longer a truck has stood at its door, the more its work counts (no truck is starved)
   const truck = task.truckId ? s.trucks[task.truckId] : undefined;
   if (truck && isDockedStatus(truck) && isSet(truck.dockedAt)) p += Math.min(DOCKED_AGING.max, gameMinutes(s.time - truck.dockedAt) * DOCKED_AGING.perMinute);
-  if (ctx.mods.smart && sh) {
+  if (ctx.mods.planned && sh) {
     // an outbound load must be done by its leave-by time, a road trip before the customer's deadline
     const left = leaveBy(sh) - s.time;
     p += Math.max(0, Math.min(25, (600 - left) / 24));

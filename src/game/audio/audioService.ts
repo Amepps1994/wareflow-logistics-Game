@@ -21,6 +21,9 @@ import { LOOP_CHANNELS, LOOP_FILES, LOOP_SECONDS, SOUND_FILES, loopWindow, sampl
 
 type Synth = (ctx: AudioContext, out: AudioNode, t: number) => void;
 
+/** The made-here rain loop's key in the buffer map (no file of that name exists). */
+const RAIN_SYNTH = 'rain (generated)';
+
 interface SoundDef {
   /** Fallback while the sample is missing. */
   synth: Synth;
@@ -108,7 +111,46 @@ export const SOUND_REGISTRY: Record<SoundId, SoundDef> = {
 };
 
 /** Mix level of each loop at full strength (the samples are pre-levelled; loops sit under the one-shots). */
-const LOOP_MIX: Record<LoopChannel, number> = { engine: 0.85, forklift: 0.8, ambience: 0.55 };
+const LOOP_MIX: Record<LoopChannel, number> = { engine: 0.85, forklift: 0.8, ambience: 0.55, rain: 0.5 };
+
+/**
+ * Rain, made rather than recorded (so the game keeps its promise that every sound is free): a few seconds of noise
+ * shaped like rain on a yard and a roof, with a soft patter of heavier drops, levelled to sit under the ambience.
+ */
+function rainBuffer(ctx: AudioContext, seconds: number): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const len = Math.floor(rate * seconds);
+  const buf = ctx.createBuffer(1, len, rate);
+  const data = buf.getChannelData(0);
+  // pink-ish noise (a one-pole low-pass over white) for the wash, and a second, deeper band for the roof
+  let lp = 0;
+  let lp2 = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    lp += (w - lp) * 0.18;
+    lp2 += (lp - lp2) * 0.035;
+    data[i] = lp * 0.55 + lp2 * 0.9;
+  }
+  // heavier drops: short decaying ticks scattered through the loop
+  const drops = Math.floor(seconds * 28);
+  for (let d = 0; d < drops; d++) {
+    const at = Math.floor(Math.random() * (len - rate * 0.03));
+    const amp = 0.25 + Math.random() * 0.45;
+    const dur = Math.floor(rate * (0.004 + Math.random() * 0.012));
+    for (let j = 0; j < dur; j++) data[at + j] = data[at + j]! + (Math.random() * 2 - 1) * amp * (1 - j / dur);
+  }
+  // level, and a seamless join: the first and last few hundred samples cross-fade into each other
+  let peak = 0;
+  for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(data[i]!));
+  const gain = peak > 0 ? 0.6 / peak : 1;
+  for (let i = 0; i < len; i++) data[i] = data[i]! * gain;
+  const fade = Math.floor(rate * 0.05);
+  for (let i = 0; i < fade; i++) {
+    const t = i / fade;
+    data[i] = data[i]! * t + data[len - fade + i]! * (1 - t);
+  }
+  return buf;
+}
 /** Seconds for loop levels to settle after a change. */
 const LOOP_RAMP = 0.25;
 
@@ -125,7 +167,7 @@ class AudioService {
   private buffers = new Map<string, AudioBuffer>();
   private failed = new Set<string>();
   private loops = new Map<LoopChannel, LoopVoice>();
-  private levels: LoopLevels = { engine: 0, forklift: 0, ambience: 0 };
+  private levels: LoopLevels = { engine: 0, forklift: 0, ambience: 0, rain: 0 };
   private last = new Map<SoundId, number>();
   enabled = true;
   volume = 0.5;
@@ -163,6 +205,9 @@ class AudioService {
           else void this.ctx.resume();
         });
       }
+      // the rain needs no file: it is made here and starts at once (silent until it rains)
+      this.buffers.set(RAIN_SYNTH, rainBuffer(ctx, LOOP_SECONDS.rain));
+      this.startLoop('rain');
       void this.loadAll();
     } catch {
       this.ctx = null;
@@ -200,12 +245,12 @@ class AudioService {
   private startLoop(ch: LoopChannel): void {
     const ctx = this.ctx;
     const voice = this.loops.get(ch);
-    const buf = this.buffers.get(LOOP_FILES[ch]);
+    const buf = this.buffers.get(LOOP_FILES[ch] ?? RAIN_SYNTH);
     if (!ctx || !voice || !buf || voice.source) return;
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
-    const win = loopWindow(buf.duration, LOOP_SECONDS[ch], quietHead(buf));
+    const win = LOOP_FILES[ch] ? loopWindow(buf.duration, LOOP_SECONDS[ch], quietHead(buf)) : null;
     if (win) {
       src.loopStart = win.start;
       src.loopEnd = win.end;

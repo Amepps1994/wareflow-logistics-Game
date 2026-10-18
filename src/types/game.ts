@@ -18,13 +18,20 @@ export interface Vec2 {
 
 export type StorageType = 'general' | 'fragile' | 'cold' | 'hazard' | 'oversize';
 
-/** Visual style of a pallet load; picks the instanced mesh it is drawn with. */
-export type LoadStyle = 'cartons' | 'crates' | 'wrapped' | 'drums' | 'frozen' | 'helmets';
+/** Visual style of a pallet load; picks the instanced mesh it is drawn with (mail and parcels come in roll cages). */
+export type LoadStyle = 'cartons' | 'crates' | 'wrapped' | 'drums' | 'frozen' | 'helmets' | 'mailbags' | 'parcels';
+
+/**
+ * What a delivery or an order is made of, as the client sees it: sacks of mail, parcels, or goods (pallets of a
+ * product). Each product is one of them; mail and parcels travel in roll cages, a cage to a pallet position.
+ */
+export type Freight = 'mail' | 'parcels' | 'goods';
 
 export interface Product {
   sku: string;
   name: string;
   category: string;
+  freight: Freight;
   /** Units on a full pallet. */
   unitsPerPallet: number;
   /** Kilograms per unit. */
@@ -63,7 +70,13 @@ export interface InventoryEntry {
 export type PalletLocation =
   | { kind: 'truck'; truckId: string }
   | { kind: 'slot'; slotId: string }
-  | { kind: 'forklift'; forkliftId: string };
+  | { kind: 'forklift'; forkliftId: string }
+  /**
+   * On an inbound conveyor (layout/conveyors.ts): on segment `seg`, `s` metres along it (`ps` where it was last tick,
+   * for drawing), unloaded at dock `dockId`. `lane` is the sort lane it has been given once it reaches the sorting
+   * area (reserved for it), and `held` how long it has stood at the end of its segment waiting to join the next.
+   */
+  | { kind: 'conveyor'; dockId: string; seg: string; s: number; ps: number; lane: string | null; held: number };
 
 export interface Pallet {
   id: string;
@@ -174,6 +187,8 @@ export interface Truck {
   statusSince: number;
   /** Arrival delay in game minutes (traffic etc.). */
   delayMinutes: number;
+  /** Game minutes lost on the road to rain, fog or snow (systems/weatherSystem.ts); missing on a truck from before weather. */
+  weatherMinutes?: number;
   /** 0..100 vehicle condition (cosmetic + damage risk). */
   condition: number;
   priority: boolean;
@@ -379,10 +394,21 @@ export interface Forklift {
 export type DockStatus = 'available' | 'reserved' | 'occupied' | 'offline';
 export type DockMode = 'any' | 'inbound' | 'outbound';
 
+/**
+ * A dock's inbound conveyor (layout/conveyors.ts): 'fitting' while the fitters wait for the door to clear (no new
+ * trucks are sent there meanwhile), 'fitted' once it carries deliveries to the sorting area. A conveyor dock takes
+ * deliveries only: its lane is the conveyor's, so no forklift works it.
+ */
+export type DockConveyor = 'fitting' | 'fitted';
+
 export interface Dock {
   id: string;
   number: number;
   status: DockStatus;
+  /** Its inbound conveyor, if one is fitted (or being fitted); missing on a dock without one. */
+  conveyor?: DockConveyor;
+  /** Sim time the dock crew can lift the next cage or pallet off the truck onto the conveyor. */
+  beltAt?: number;
   /** Truck docked at or heading to this dock. */
   truckId: string | null;
   /** Trucks waiting for this specific dock. */
@@ -466,26 +492,43 @@ export type Priority = 'standard' | 'express' | 'rush';
  * free), held up in yard traffic, or at the door waiting for a forklift, for
  * its picks, for stock, for rack space or for a dock repair.
  */
-export type DelayCause = 'road' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault';
+export type DelayCause = 'road' | 'weather' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault' | 'sorting';
 
 /**
  * What moved reputation: shipments on time and late, loads short of the order, trucks queued on the public road,
  * damaged goods shipped, rush orders declined, clients lost (walked away or cancelled) and trucks turned away (a delivery
  * refused, an order sent off empty).
  */
-export type ReputationCause = 'onTime' | 'late' | 'short' | 'road' | 'damaged' | 'declined' | 'clients' | 'refused';
+export type ReputationCause = 'onTime' | 'late' | 'short' | 'road' | 'damaged' | 'declined' | 'clients' | 'refused' | 'safety';
 
 export interface ShipmentLine {
   sku: string;
   pallets: number;
 }
 
+/**
+ * When a shipment passed each step of the inbound or outbound flow (ui-model/logisticsSteps.ts lays them out):
+ *
+ * - inbound: the purchase order (`confirmed`), its order, invoice and receipt recorded (`recorded`), the supplier's
+ *   notice that it has shipped (`transit`; `picked` and `loaded` are the supplier's own; logistics coordinators book
+ *   it in from that notice, Shipment.advised), its arrival at the gate (`arrived`) and receiving: off the truck,
+ *   checked and on its way to storage (`delivered`);
+ * - outbound: the customer's order (`confirmed`), order processing: checked and its stock allocated (`processed`),
+ *   replenishment: every pallet of it found in stock (`replenished`), picking (`picked`), packing, staging and loading
+ *   (`loaded`), and shipping with its documents (`transit`), then delivery at the customer (`delivered`).
+ *
+ * The four newer steps are missing on shipments from before them.
+ */
 export interface ShipmentSteps {
   confirmed: number | null;
   picked: number | null;
   loaded: number | null;
   transit: number | null;
   delivered: number | null;
+  recorded?: number | null;
+  arrived?: number | null;
+  processed?: number | null;
+  replenished?: number | null;
 }
 
 export interface Shipment {
@@ -531,6 +574,17 @@ export interface Shipment {
   delays: Partial<Record<DelayCause, number>>;
   /** Client contract this shipment belongs to (null for one-off loads). */
   contractId: string | null;
+  /** Outbound: it left with its shipping documents and tracking for the customer (logistics coordinators), who pays more for it. */
+  tracking?: boolean;
+  /**
+   * Inbound: logistics coordinators booked it in from the supplier's shipping notice, so it checks in quicker and the
+   * yard autopilot sends it to a door the moment it is in.
+   */
+  advised?: boolean;
+  /** Inbound: pallets of it cross-docked straight to an order from the sort lanes (never in the racks). */
+  crossDocked?: number;
+  /** Inbound: every pallet off it has reached the racks or gone to an order (its dock-to-stock time is booked). */
+  stocked?: boolean;
   /**
    * Outbound: a client who has gone collecting its leftover stock. It pays a handling fee, has no deadline to
    * miss, and stays out of the on-time record, the client's service level, XP and the shipment counts.
@@ -630,6 +684,14 @@ export interface Metrics {
   repToday?: Partial<Record<ReputationCause, number>>;
   /** Pallets scanned in the sorting area today; missing in a save from before it. */
   sortedToday?: number;
+  /** Cages and pallets the conveyors carried from the docks to the sorting area today; missing in a save from before them. */
+  conveyedToday?: number;
+  /** Sorted cages and pallets sent straight from the sort lanes to an order today (cross-docked); missing in a save from before it. */
+  crossDockedToday?: number;
+  /** Shipments finished today on time, in full and undamaged (perfect orders); missing in a save from before it was kept. */
+  perfectToday?: number;
+  /** Recent deliveries' dock-to-stock times (game minutes from the gate to the last pallet stocked), newest last. */
+  dockToStockSamples?: number[];
   /** XP this site's shipments earned today; missing in a save from before it was kept. */
   xpToday?: number;
 }
@@ -720,7 +782,11 @@ export type UpgradeId =
   /** More bays in the staff car park (layout/carPark.ts). */
   | 'carPark'
   /** A proper staff breakroom, then a welfare suite (config/welfare.ts). */
-  | 'breakroom';
+  | 'breakroom'
+  /** Guard rails and marked walkways between people and forklifts (config/safety.ts). */
+  | 'pedestrianBarriers'
+  /** Forklift and pedestrian safety training for every crew (config/safety.ts). */
+  | 'safetyTraining';
 
 /**
  * What a day's target asks for (config/daily.ts): enough shipments with most on time, a punctual day (nearly all on
@@ -758,6 +824,12 @@ export interface Progress {
   goals?: string[];
   /** Goals a career from before goals had already met when it was first loaded: counted as done, never paid. */
   goalsCarried?: string[];
+  /** The peak season's notices (config/peak.ts): the calendar years it was announced for, began in and was reported on; missing before the first. */
+  peak?: { announcedYear?: number; startedYear?: number; reportedYear?: number };
+  /** Achievements earned (config/achievements.ts ids), with when; missing until the first check. */
+  achievements?: { id: string; at: number; day: number }[];
+  /** What the shipment system counts for the achievements: on-time shipments by night and in each kind of weather. */
+  tally?: { night: number; rain: number; fog: number; snow: number; heat: number };
   /** A debug command (the developer tools) has changed this career: for good, so achievements and leaderboards can leave it out. */
   devToolsUsed: boolean;
 }
@@ -770,6 +842,11 @@ export interface BuildingState {
   size: 1 | 2 | 3;
   /** Times the player has grown this building. */
   expansions: number;
+  /**
+   * It came with a sorting area and its conveyors (a career or site started since they were built in); missing on
+   * one from before, which buys the sorting area as an upgrade.
+   */
+  sorting?: boolean;
 }
 
 export interface TutorialState {
@@ -897,11 +974,51 @@ export interface GameState {
   office: OfficeLedger;
   /** The staff car park (layout/carPark.ts); missing in a save from before it. */
   carPark: CarParkState;
+  /** The site's weather, planned a day ahead (systems/weatherSystem.ts); missing in a save from before weather. */
+  weather: WeatherState;
+  /** Near misses and accidents between people on foot and forklifts (systems/safetySystem.ts); missing in a save from before. */
+  safety: SafetyState;
+}
+
+export interface SafetyState {
+  nearMissesToday: number;
+  /** Near misses and accidents since the site opened. */
+  nearMisses: number;
+  accidents: number;
+  /** Game days with an accident, newest last (the last few). */
+  accidentDays: number[];
+  /** Sim time of the last accident, or -1. */
+  lastAccidentAt: number;
 }
 
 export interface CarParkState {
   /** People who found the car park full today and parked on the public road. */
   overflowToday: number;
+}
+
+// ---------------------------------------------------------------------------
+// Weather
+// ---------------------------------------------------------------------------
+
+export type WeatherKind = 'clear' | 'overcast' | 'rain' | 'fog' | 'snow' | 'heat';
+
+/** One spell of weather: sim times, and how hard it comes (0..1; its effects scale with it). */
+export interface WeatherSpell {
+  kind: WeatherKind;
+  from: number;
+  to: number;
+  intensity: number;
+}
+
+export interface WeatherState {
+  /** Yesterday's, today's and tomorrow's spells in time order, with no gaps between midnight and midnight. */
+  spells: WeatherSpell[];
+  /** The last game day the spells cover. */
+  plannedToDay: number;
+  /** Today's midday temperature, °C. */
+  tempC: number;
+  /** The kind under way, as last announced. */
+  current: WeatherKind;
 }
 
 // ---------------------------------------------------------------------------
@@ -916,6 +1033,10 @@ export interface OfficeLedger {
   disputedToday: number;
   costSavedToday: number;
   recordsFixedToday: number;
+  /** What customers paid today for the tracking the logistics coordinators sent with their orders (dollars); missing in a save from before them. */
+  trackingToday?: number;
+  /** Deliveries booked in today from their suppliers' shipping notices (logistics coordinators); missing in a save from before them. */
+  advisedToday?: number;
   /** Sim time of the next records check by IT. */
   nextReconcileAt: number;
 }
@@ -1063,10 +1184,11 @@ export type SoundId =
 export type FloorRole = 'operator' | 'checker' | 'clerk' | 'sorter';
 
 /**
- * The site office (config/office.ts): the operations manager, accountants, IT technicians and account managers.
- * They work the day shift at a desk in the office building and each does something for the whole business.
+ * The site office (config/office.ts): the operations manager, logistics coordinators, accountants, IT technicians and
+ * account managers. They work the day shift at a desk in the office building and each does something for the whole
+ * business.
  */
-export type OfficeRole = 'manager' | 'accountant' | 'it' | 'sales';
+export type OfficeRole = 'manager' | 'logistics' | 'accountant' | 'it' | 'sales';
 
 export type StaffRole = FloorRole | OfficeRole;
 
@@ -1107,7 +1229,7 @@ export type StaffPost =
   | { kind: 'dock'; id: string }
   | { kind: 'gate'; slot: number }
   | { kind: 'break'; slot: number }
-  /** A desk in the site office (office roles). */
+  /** A desk in the site office (office roles): its number in the office block (layout/officeDesks.ts). */
   | { kind: 'office'; slot: number }
   /** A stand at the sort benches, by lane `slot` of the sorting area (sorters). */
   | { kind: 'sort'; slot: number };
@@ -1137,6 +1259,8 @@ export interface StaffMember {
   timer: number;
   /** Vehicle they stopped for, while it passes. */
   yieldTo: string | null;
+  /** When they last stopped to give way (sim time). A stop with the forklift already close is a near miss (safetySystem). */
+  yieldSince?: number;
   /** Sim seconds stopped for traffic (they step through after a while). */
   blockedFor: number;
   /** Sim time they arrived on site for this visit, or -1 when at home. */
@@ -1157,6 +1281,12 @@ export interface StaffMember {
   sorting?: string | null;
   /** Where their car is this visit: a bay of the car park (layout/carPark.ts), -1 on the public road; absent at home. */
   bay?: number;
+  /** Taken on from an agency for the peak season (config/peak.ts): paid a premium, let go when it is over. */
+  agency?: boolean;
+  /** Sim time of their last near miss with a forklift (systems/safetySystem.ts). */
+  nearMissAt?: number;
+  /** Off work after an accident until this sim time. */
+  injuredUntil?: number;
 }
 
 export interface StaffRoster {
@@ -1170,6 +1300,8 @@ export interface Staffing {
   roster: StaffRoster;
   /** Desks filled in the site office, per office role (they work the day shift); missing in a save from before the office. */
   office: Record<OfficeRole, number>;
+  /** Agency crews taken on for the peak season (config/peak.ts): each adds a sorter to every shift, the first a second gate clerk; missing in a save from before the peak. */
+  agency?: number;
   /** Last staff number handed out (ST-001…). */
   seq: number;
   wagesToday: number;
@@ -1178,6 +1310,8 @@ export interface Staffing {
   wageAccumulator: number;
   /** Day number `wagesToday` belongs to. */
   wageDay: number;
+  /** Hours worked on site today, everyone together (labour hours, for the moves per labour hour); missing in a save from before it. */
+  hoursToday?: number;
 }
 
 // ---------------------------------------------------------------------------

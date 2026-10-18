@@ -16,6 +16,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { harness, type Harness } from './harness';
 import { WarehouseLayer } from '../src/game/render/layers/warehouse';
+import { ConveyorLayer } from '../src/game/render/layers/conveyors';
+import { conveyorDocks, conveyorNet } from '../src/game/layout/conveyors';
 import { SiteLayer } from '../src/game/render/layers/site';
 import { ApronLayer } from '../src/game/render/layers/apron';
 import { buildStaticWorld } from '../src/game/render/layers/staticWorld';
@@ -279,16 +281,23 @@ function describe(found: Overlap[]): string {
   return found.map((o) => `  ${o.area.toFixed(3)} m² facing ${JSON.stringify(o.n)} at ${JSON.stringify(o.at)}: ${o.a} × ${o.b}`).join('\n');
 }
 
-/** The whole site as drawn: scenery, the warehouse with its decor, and the office block and car park. */
+/** The whole site as drawn: scenery, the warehouse with its decor and conveyors, and the office block and car park. */
 function scene(h: Harness, decor: { sorter: boolean; breakroom: number }, office: number, carPark: number): THREE.Group {
   const s = h.s;
   const L = h.L();
   const root = new THREE.Group();
   root.add(buildStaticWorld(s.siteId));
   const warehouse = new WarehouseLayer();
-  warehouse.setDecor(decor, L, s.siteId);
+  const belts = conveyorDocks(s.docks);
+  const outbound = Object.values(s.docks)
+    .filter((d) => !d.conveyor && d.mode === 'outbound')
+    .map((d) => d.id);
+  warehouse.setDecor({ ...decor, conveyors: belts, outbound }, L, s.siteId);
   warehouse.sync(L, s.siteId, ownedEdge(s));
   root.add(warehouse.group);
+  const conveyors = new ConveyorLayer();
+  conveyors.sync(conveyorNet(L, belts), L);
+  root.add(conveyors.group);
   const site = new SiteLayer();
   site.sync(s.siteId, office, carPark);
   root.add(site.group);
@@ -312,6 +321,7 @@ test('nothing on a fully grown site is drawn twice in one plane', () => {
   const h = grown(['extraDock', 'extraDock', 'expandedStorage', 'expandedStorage', 'sortingArea', 'automatedSorting', 'coldRoom']);
   assert.equal(h.L().docks.length, 5);
   assert.ok(h.L().sortingArea && h.L().coldRoom, 'the sorting area and cold room are built');
+  assert.ok(conveyorDocks(h.s.docks).length > 0, 'with a conveyor');
   const faces = facesOf(scene(h, { sorter: true, breakroom: 2 }, 3, 2));
   assert.ok(faces.length > 20000, `${faces.length} faces`);
   const found = overlaps(faces);

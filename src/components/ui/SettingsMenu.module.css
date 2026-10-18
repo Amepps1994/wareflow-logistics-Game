@@ -56,6 +56,12 @@
   gap: 8px;
 }
 
+/* a value the game reports rather than a control, such as the graphics card's name */
+.readout {
+  font: 600 var(--fs-meta)/var(--lh-tight) var(--font);
+  color: var(--ink-800);
+}
+
 .rangeWrap .range {
   width: 96px;
 }

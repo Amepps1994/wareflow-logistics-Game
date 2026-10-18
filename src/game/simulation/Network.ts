@@ -28,9 +28,13 @@ import { makeContext } from './context';
 import { fmtMoney, hourOf } from '../../utils/format';
 import { cashBlocker, levelBlocker, reputationBlocker } from '../ui-model/blockers';
 import { SITES, isSiteId, siteDef, type SiteId } from '../config/sites';
+import { PEAK, YEAR_DAYS, pctMore, peakInfo, peakSpan } from '../config/peak';
+import { ACHIEVEMENTS, achievementFacts } from '../config/achievements';
+import { desktop } from '../desktop';
 import { Simulation, type GameSpeed } from './Simulation';
 import { createSiteState } from './createInitialState';
 import { nextShiftWages } from '../systems/economySystem';
+import { syncRoster } from '../systems/staffSystem';
 
 export interface NetworkResult {
   ok: boolean;
@@ -235,8 +239,99 @@ export class Network {
     if (this.progress.level > level) this.announceLevel();
     if (lead.tick % 30 === 3) this.checkCash();
     if (lead.tick % 30 === 5) this.checkCredit();
+    if (lead.tick % 30 === 11) this.checkPeak();
     if (lead.tick % 30 === 17) this.checkGoals();
     if (lead.tick % 30 === 23) this.checkDaily();
+    if (lead.tick % 30 === 29) this.checkAchievements();
+  }
+
+  /**
+   * Achievements (config/achievements.ts), told through the site on screen and handed to the desktop app for Steam.
+   * A career that has used the developer tools earns none; a career from before achievements gets the ones it has
+   * already earned quietly the first time it is checked.
+   */
+  checkAchievements(): void {
+    const lead = this.active.state;
+    if (lead.gameOver || lead.tutorial.active || this.progress.devToolsUsed) return;
+    const first = !this.progress.achievements;
+    const earned = (this.progress.achievements ??= []);
+    const have = new Set(earned.map((a) => a.id));
+    if (have.size >= ACHIEVEMENTS.length) return;
+    const facts = achievementFacts(this.states, this.progress);
+    const fresh = ACHIEVEMENTS.filter((a) => !have.has(a.id) && a.done(facts));
+    if (!fresh.length) return;
+    const ctx = makeContext(lead, this.active.effects, TICK);
+    for (const a of fresh) {
+      earned.push({ id: a.id, at: lead.time, day: lead.day });
+      if (!first) {
+        notify(ctx, 'success', `Achievement: ${a.title}`, `${a.detail} ${earned.length} of ${ACHIEVEMENTS.length} earned.`, null, true, 'goals');
+        desktop?.achievement?.(a.id);
+      }
+    }
+    if (!first) ctx.fx.push({ type: 'sound', id: 'success' });
+  }
+
+  /**
+   * The peak season (config/peak.ts), told through the site on screen: a notice a few days ahead, one when it
+   * begins, and when it is over a report of what the company moved in it, with every site's agency crews released.
+   */
+  checkPeak(): void {
+    const lead = this.active.state;
+    if (lead.gameOver || lead.tutorial.active) return;
+    const info = peakInfo(lead.day);
+    const p = (this.progress.peak ??= {});
+    const ctx = makeContext(lead, this.active.effects, TICK);
+    if (info.phase === 'coming' && p.announcedYear !== info.year) {
+      p.announcedYear = info.year;
+      notify(
+        ctx,
+        'info',
+        `Peak season in ${info.daysToStart} day${info.daysToStart === 1 ? '' : 's'}`,
+        `For ${PEAK.days} days from day ${info.firstDay} (${peakSpan()}) the post and parcel carriers book ${pctMore(PEAK.volumeParcels)} more trucks and the other clients ${pctMore(PEAK.volumeGoods)} more, and every pallet pays ${pctMore(PEAK.pay)} more. Agency crews can be taken on from the Overview page from now.`,
+        null,
+        true,
+      );
+    } else if (info.phase === 'peak' && p.startedYear !== info.year) {
+      p.startedYear = info.year;
+      p.announcedYear = info.year;
+      notify(ctx, 'info', 'Peak season has begun', `${PEAK.days} days of extra trucks at ${pctMore(PEAK.pay)} more a pallet. Keep the doors turning and the sort lanes clear; the Overview page keeps the score.`, null, true);
+      ctx.fx.push({ type: 'sound', id: 'chime' });
+    } else if (info.phase === 'none' && p.startedYear !== undefined && p.reportedYear !== p.startedYear) {
+      const year = p.startedYear;
+      p.reportedYear = year;
+      // the days it ran that year (the records of the last fortnight cover them)
+      const first = year * YEAR_DAYS + PEAK.startDoy;
+      const last = first + PEAK.days - 1;
+      let shipments = 0;
+      let late = 0;
+      let revenue = 0;
+      for (const st of this.states) {
+        for (const d of st.economy.days) {
+          if (d.day < first || d.day > last) continue;
+          shipments += d.shipments;
+          late += d.late;
+          revenue += d.revenue;
+        }
+      }
+      let released = 0;
+      for (const st of this.states) {
+        if (!st.staffing.agency) continue;
+        released += st.staffing.agency;
+        st.staffing.agency = 0;
+        syncRoster(st);
+      }
+      const onTime = shipments ? Math.round(((shipments - late) / shipments) * 100) : 100;
+      notify(
+        ctx,
+        'success',
+        'Peak season is over',
+        `${shipments} shipments in ${PEAK.days} days, ${onTime}% on time, ${fmtMoney(revenue)} of revenue.${released ? ` The agency crews have been released: they go home at the end of their shift.` : ''}`,
+        null,
+        true,
+        'performance',
+      );
+      ctx.fx.push({ type: 'sound', id: 'success' });
+    }
   }
 
   /**

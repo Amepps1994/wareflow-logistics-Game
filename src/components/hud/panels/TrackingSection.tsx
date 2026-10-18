@@ -3,19 +3,44 @@ import { useSim, rowsEqual, deepEqual } from '../../../hooks/useSim';
 import { useUiStore } from '../../../stores/uiStore';
 import { nextTracked, trackingView, shipmentList, type TimelineStep } from '../../../game/ui-model/views';
 import { Chip, IconButton, Section, cx } from '../../ui/primitives';
-import { IconClipboardCheck, IconPackageCheck, IconPackage, IconTruck, IconCircleCheck, IconChevronLeft, IconChevronRight, IconArrowDownToLine, type IconComponent } from '../../ui/icons';
+import {
+  IconArrowDownToLine,
+  IconBoxes,
+  IconChevronLeft,
+  IconChevronRight,
+  IconCircleCheck,
+  IconClipboardCheck,
+  IconClipboardList,
+  IconForklift,
+  IconMapPin,
+  IconNavigation,
+  IconPackage,
+  IconPackageCheck,
+  IconTruck,
+  type IconComponent,
+} from '../../ui/icons';
 import { selectAndFocus } from '../actions';
 import s from './TrackingSection.module.css';
 
+/** An icon for each step of the inbound and outbound flows (views.trackingView). */
 const STEP_ICON: Record<string, IconComponent> = {
-  confirmed: IconClipboardCheck,
-  picked: IconPackageCheck,
+  order: IconClipboardList,
+  recorded: IconClipboardCheck,
+  notice: IconNavigation,
+  arrived: IconMapPin,
+  received: IconPackageCheck,
+  processed: IconClipboardCheck,
+  replenished: IconBoxes,
+  picked: IconForklift,
   loaded: IconPackage,
-  transit: IconTruck,
+  shipped: IconTruck,
   delivered: IconCircleCheck,
 };
 
-/** The Overview page's shipment timeline: Order confirmed → Picked → Loaded → In transit → Delivered, with the arrows to step through the shipments. */
+/**
+ * The Overview page's shipment timeline, step by step as the logistics flow runs it (inbound: purchase order to
+ * receiving; outbound: customer order to delivery), with the arrows to step through the shipments.
+ */
 export function TrackingSection() {
   const tracked = useUiStore((u) => u.trackedShipment);
   const picked = useUiStore((u) => u.trackPicked);
@@ -36,6 +61,8 @@ export function TrackingSection() {
   }, [view, list, next]);
 
   const idx = view ? list.findIndex((x) => x.id === view.id) : -1;
+  // an order's seven steps: every other label goes above the line, so each has two steps' width to itself
+  const dense = !!view && view.steps.length > 5;
   const step = (d: 1 | -1) => {
     if (!list.length) return;
     // from nothing tracked, Next starts at the first entry and Previous at the last
@@ -59,9 +86,16 @@ export function TrackingSection() {
     <Section title="Shipment tracking" aside={aside}>
       {view ? (
         <>
-          <ol className={s.timeline}>
+          <ol className={cx(s.timeline, dense && s.dense)}>
             {view.steps.map((st, i) => (
-              <Step key={st.key} step={st} icon={view.type === 'inbound' && st.key === 'delivered' && st.state !== 'done' ? IconArrowDownToLine : STEP_ICON[st.key]!} last={i === view.steps.length - 1} next={view.steps[i + 1]} />
+              <Step
+                key={st.key}
+                step={st}
+                icon={st.key === 'received' && st.state !== 'done' ? IconArrowDownToLine : (STEP_ICON[st.key] ?? IconCircleCheck)}
+                last={i === view.steps.length - 1}
+                next={view.steps[i + 1]}
+                above={dense && i % 2 === 1}
+              />
             ))}
           </ol>
           <div className={s.card}>
@@ -100,19 +134,25 @@ export function TrackingSection() {
   );
 }
 
-function Step({ step, icon: Icon, last, next }: { step: TimelineStep; icon: IconComponent; last: boolean; next?: TimelineStep }) {
+function Step({ step, icon: Icon, last, next, above }: { step: TimelineStep; icon: IconComponent; last: boolean; next?: TimelineStep; above: boolean }) {
   const reached = step.state === 'done';
   const nextReached = next ? next.state !== 'pending' : false;
+  const text = (
+    <span className={s.text}>
+      <span className={s.label}>{step.label}</span>
+      <span className={s.time}>{step.time || (step.state === 'pending' ? '—' : '')}</span>
+    </span>
+  );
   return (
-    <li className={cx(s.step, s[step.state])} aria-current={step.state === 'current' ? 'step' : undefined}>
+    <li className={cx(s.step, s[step.state])} aria-current={step.state === 'current' ? 'step' : undefined} title={step.hint || undefined}>
+      {above ? text : <span className={s.text} aria-hidden />}
       <span className={s.node}>
         <span className={s.circle}>
           <Icon size={13} strokeWidth={2.3} />
         </span>
         {!last ? <span className={cx(s.line, reached && nextReached && s.lineDone, reached && !nextReached && s.lineHalf)} /> : null}
       </span>
-      <span className={s.label}>{step.label}</span>
-      <span className={s.time}>{step.time || (step.state === 'pending' ? '—' : '')}</span>
+      {above ? <span className={s.text} aria-hidden /> : text}
     </li>
   );
 }

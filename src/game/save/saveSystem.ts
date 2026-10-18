@@ -14,14 +14,17 @@
  * storage call is guarded because storage can be unavailable (private
  * windows, sandboxed previews); the game simply runs without persistence then.
  */
-import type { GameState } from '../../types/game';
+import type { GameState, WeatherKind } from '../../types/game';
 import { SAVE } from '../config/balance';
+import { WEATHER_KINDS } from '../config/weather';
+import { sanitizeKeybinds, type Keybinds } from '../config/keys';
 import { emptyState, syncLayoutState } from '../simulation/createInitialState';
 import { isSiteId } from '../config/sites';
 import { NOT_SET } from '../../utils/format';
 import type { Network } from '../simulation/Network';
 import { ensureTractor } from '../systems/yardSystem';
 import { cancelTask } from '../systems/taskSystem';
+import { isBeltClaim } from '../systems/conveyorSystem';
 import { assignBays, crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
 import { adoptShipments, emptyContracts, judgedFrom, signStarters } from '../systems/contractSystem';
 import { SLA } from '../config/contracts';
@@ -48,8 +51,16 @@ export interface UiSettings {
   pauseForDecisions: boolean;
   /** Render resolution and shadows (see render/graphics.ts). */
   graphics: GraphicsQuality;
+  /** How the world reaches the display: AMD FSR 1 or NVIDIA Image Scaling, Auto for the graphics card's own, or neither (see render/upscale). */
+  upscaler: UpscalerChoice;
+  /** The world's resolution as a percentage of the display's when an upscaler is on; 100 sharpens without scaling. */
+  renderScale: RenderScale;
+  /** The upscaler's sharpening, 0 to 1. */
+  sharpness: number;
   /** Light follows the site clock: sunrise, golden evenings, lamps and lit windows at night (see render/daylight.ts). */
   dayNight: boolean;
+  /** Draw the weather: rain, snow, fog and grey skies, a wet yard (render/layers/weather.ts). Off keeps the picture fine; the simulation's weather carries on. */
+  weather: boolean;
   /** Frames per second at most; 0 follows the display. */
   frameCap: 0 | 30 | 60;
   showFps: boolean;
@@ -61,9 +72,22 @@ export interface UiSettings {
   autoUpdate: boolean;
   /** UI size: text, panels and controls, not the world. */
   uiScale: UiScale;
+  /** Hi-vis vest colours in the world and the Staff tab: the standard set, or one told apart without colour vision (config/staff.ts). */
+  vestPalette: VestPalette;
+  /** Lettered shortcuts moved to other keys (config/keys.ts); empty for the defaults. */
+  keybinds: Keybinds;
 }
 
+export type VestPalette = 'standard' | 'distinct';
+
 export type GraphicsQuality = 'ultra' | 'high' | 'balanced' | 'low';
+
+export type UpscalerChoice = 'auto' | 'fsr' | 'nis' | 'off';
+
+/** AMD's FSR 1 presets: Ultra Quality (1.3×), Quality (1.5×), Balanced (1.7×) and Performance (2×), plus no scaling. */
+export type RenderScale = 100 | 77 | 67 | 59 | 50;
+
+export const RENDER_SCALES: readonly RenderScale[] = [100, 77, 67, 59, 50];
 
 export type UiScale = 'compact' | 'standard' | 'large';
 
@@ -83,7 +107,11 @@ export const DEFAULT_SETTINGS: UiSettings = {
   goalsCollapsed: false,
   pauseForDecisions: false,
   graphics: 'high',
+  upscaler: 'auto',
+  renderScale: 100,
+  sharpness: 0.5,
   dayNight: true,
+  weather: true,
   frameCap: 0,
   showFps: false,
   // a desktop game stops when you switch away; a browser tab already stops when hidden
@@ -91,6 +119,8 @@ export const DEFAULT_SETTINGS: UiSettings = {
   updateCheck: true,
   autoUpdate: true,
   uiScale: 'standard',
+  vestPalette: 'standard',
+  keybinds: {},
 };
 
 /**
@@ -100,7 +130,11 @@ export const DEFAULT_SETTINGS: UiSettings = {
  */
 const DEVICE_SETTINGS = [
   'graphics',
+  'upscaler',
+  'renderScale',
+  'sharpness',
   'dayNight',
+  'weather',
   'frameCap',
   'showFps',
   'pauseInBackground',
@@ -108,6 +142,8 @@ const DEVICE_SETTINGS = [
   'updateCheck',
   'autoUpdate',
   'uiScale',
+  'vestPalette',
+  'keybinds',
   'sound',
   'volume',
   'ambience',
@@ -120,14 +156,20 @@ const SETTING_VALUES = {
   labels: ['smart', 'all', 'off'],
   cutaway: ['auto', 'on', 'off'],
   graphics: ['ultra', 'high', 'balanced', 'low'],
+  upscaler: ['auto', 'fsr', 'nis', 'off'],
+  renderScale: RENDER_SCALES,
   frameCap: [0, 30, 60],
   uiScale: ['compact', 'standard', 'large'],
+  vestPalette: ['standard', 'distinct'],
 } as const satisfies { [K in keyof UiSettings]?: readonly UiSettings[K][] };
+
+/** Settings that are a number between 0 and 1. */
+const UNIT_SETTINGS = ['volume', 'sharpness'] as const satisfies readonly (keyof UiSettings)[];
 
 /**
  * Settings read from storage or a save, made safe to use: every known key with a valid
- * value is kept (a choice must be one on offer, a boolean a boolean, the volume a finite
- * number, clamped to 0..1), anything else takes its default and unknown keys are dropped.
+ * value is kept (a choice must be one on offer, a boolean a boolean, the volume and the
+ * sharpness a finite number, clamped to 0..1), anything else takes its default and unknown keys are dropped.
  * So a stale or edited value can no longer stop the game from starting.
  */
 export function sanitizeSettings(raw: unknown): UiSettings {
@@ -140,10 +182,12 @@ export function sanitizeSettings(raw: unknown): UiSettings {
     const v = src[key];
     if (v === undefined) continue;
     const allowed = choices[key];
-    if (allowed) {
+    if (key === 'keybinds') {
+      dst[key] = sanitizeKeybinds(v);
+    } else if (allowed) {
       if (allowed.includes(v)) dst[key] = v;
-    } else if (key === 'volume') {
-      if (typeof v === 'number' && Number.isFinite(v)) out.volume = Math.min(1, Math.max(0, v));
+    } else if ((UNIT_SETTINGS as readonly string[]).includes(key)) {
+      if (typeof v === 'number' && Number.isFinite(v)) dst[key] = Math.min(1, Math.max(0, v));
     } else if (typeof v === typeof DEFAULT_SETTINGS[key]) {
       dst[key] = v;
     }
@@ -407,6 +451,13 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
   // v7 → v8: the site office (`staffing.office`, `office`). Nothing to convert: normalise() fills
   // them in from a fresh state, with nobody in the office until it is rented.
   7: (raw) => ({ ...raw, version: 8 }),
+  // v8 → v9: inbound conveyors (`conveyor` on docks, pallets on a conveyor), the office's logistics coordinators and
+  // the shipments' logistics steps. Nothing to convert: a save from before has no conveyor, and normalise() fills in
+  // the rest from a fresh state.
+  8: (raw) => ({ ...raw, version: 9 }),
+  // v9 → v10: the weather (`weather` on the state, `weatherMinutes` on trucks). Nothing to convert: normalise() gives a
+  // save from before an empty plan, and the weather system plans from the day it is loaded.
+  9: (raw) => ({ ...raw, version: 10 }),
 };
 
 function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
@@ -423,6 +474,8 @@ function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+const isWeatherKind = (v: unknown): v is WeatherKind => typeof v === 'string' && v in WEATHER_KINDS;
 
 /**
  * A saved object over a fresh one: every field the fresh one has keeps its kind
@@ -490,10 +543,16 @@ function dropStaleReferences(s: GameState): void {
     if ((k.palletId && !pallets[k.palletId]) || (k.forkliftId && !forklifts[k.forkliftId]) || (k.truckId && !trucks[k.truckId])) cancelTask(s, k);
   }
   for (const p of Object.values(pallets)) if (p.taskId && !tasks[p.taskId]) p.taskId = null;
-  for (const st of Object.values(s.slots)) {
+  for (const [id, st] of Object.entries(s.slots)) {
     if (st.palletId && !pallets[st.palletId]) st.palletId = null;
-    if (st.reservedBy && !tasks[st.reservedBy]) st.reservedBy = null;
+    // a sort lane held for a cage on the conveyor keeps its claim while the cage is still on its way to it
+    const belt = isBeltClaim(st.reservedBy) ? pallets[st.reservedBy!.slice(5)] : undefined;
+    if (belt) {
+      if (belt.loc.kind !== 'conveyor' || belt.loc.lane !== id) st.reservedBy = null;
+    } else if (st.reservedBy && !tasks[st.reservedBy]) st.reservedBy = null;
   }
+  // and a cage whose lane claim was lost looks for a lane again as it reaches the sorting area
+  for (const p of Object.values(pallets)) if (p.loc.kind === 'conveyor' && p.loc.lane && s.slots[p.loc.lane]?.reservedBy !== `belt:${p.id}`) p.loc.lane = null;
   for (const f of Object.values(forklifts)) {
     if (f.carried && !pallets[f.carried]) f.carried = null;
     if (f.taskId && !tasks[f.taskId]) f.taskId = null;
@@ -542,6 +601,7 @@ function normalise(state: GameState): GameState {
   const b: unknown = state.building;
   if (isRecord(b) && isWarehouseSize(b.size)) {
     out.building = { size: b.size, expansions: typeof b.expansions === 'number' && Number.isFinite(b.expansions) ? Math.max(0, Math.round(b.expansions)) : 0 };
+    if (b.sorting === true) out.building.sorting = true;
   } else delete out.building;
   out.gate = over(fresh.gate, state.gate);
   out.slotting = over(fresh.slotting, state.slotting);
@@ -557,6 +617,12 @@ function normalise(state: GameState): GameState {
   // the site office's figures for the day and the car park's (a save from before them has none)
   out.office = over(fresh.office, state.office);
   out.carPark = over(fresh.carPark, state.carPark);
+  // the weather plan (a save from before weather has none: the system plans from the day it is loaded), and the safety record
+  out.weather = over(fresh.weather, state.weather);
+  out.safety = over(fresh.safety, state.safety);
+  out.safety.accidentDays = out.safety.accidentDays.filter((d) => typeof d === 'number' && Number.isFinite(d));
+  if (!isWeatherKind(out.weather.current)) out.weather.current = 'clear';
+  out.weather.spells = out.weather.spells.filter((sp) => isRecord(sp) && isWeatherKind(sp.kind) && typeof sp.from === 'number' && typeof sp.to === 'number' && typeof sp.intensity === 'number');
   // from before booked wages were kept apart: today's wages less those not booked yet, within the day's other costs
   if (!isRecord(state.economy) || typeof state.economy.wagesPaidToday !== 'number') {
     const e = out.economy;

@@ -18,7 +18,9 @@ const STEP = 15;
 
 /** A door this truck could be sent to right now: free, nobody booked or queued for it, the right mode. */
 function fittingDockFree(s: GameState, t: Truck): boolean {
-  return Object.values(s.docks).some((d) => d.status === 'available' && !d.truckId && d.queue.length === 0 && (d.mode === 'any' || d.mode === t.direction));
+  return Object.values(s.docks).some(
+    (d) => d.status === 'available' && !d.truckId && d.queue.length === 0 && d.conveyor !== 'fitting' && (d.mode === 'any' || d.mode === t.direction),
+  );
 }
 
 /**
@@ -45,7 +47,7 @@ export function delayCause(ctx: SimContext, t: Truck): DelayCause | null {
       return fittingDockFree(s, head) ? 'assign' : 'dock';
     }
     case 'waitingAtGate':
-      if (!t.checkedIn) return s.time - t.statusSince > TRUCK.checkInTime * mods.checkIn ? 'gate' : null;
+      if (!t.checkedIn) return s.time - t.statusSince > TRUCK.checkInTime * mods.checkIn * (s.shipments[t.shipmentId]?.advised ? mods.advisedCheckIn : 1) ? 'gate' : null;
       return dockWait(s, t);
     case 'queued':
       // booked on a busy door: a dock shortage

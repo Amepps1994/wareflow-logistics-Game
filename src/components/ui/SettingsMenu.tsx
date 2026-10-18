@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useUiStore } from '../../stores/uiStore';
+import { SHORTCUTS, boundKey, keyAllowed, keyCap, usedBy, type Keybinds, type ShortcutAction } from '../../game/config/keys';
 import { useGameStore, runCommand } from '../../stores/gameStore';
 import { useSim } from '../../hooks/useSim';
 import { useDesktopState } from '../../hooks/useDesktopState';
-import { activeSaveSlot, deleteSave, storageAvailable, type GraphicsQuality, type UiScale, type UiSettings } from '../../game/save/saveSystem';
+import { RENDER_SCALES, activeSaveSlot, deleteSave, storageAvailable, type GraphicsQuality, type RenderScale, type UiScale, type UiSettings, type UpscalerChoice } from '../../game/save/saveSystem';
+import { getRenderer } from '../../game/render/WorldRenderer';
 import { desktop } from '../../game/desktop';
 import { DEV_TOOLS } from '../../game/devTools';
 import { describeUpdate } from '../../game/ui-model/update';
@@ -15,6 +17,78 @@ import type { TaskPolicy } from '../../types/game';
 import { Field, Segmented, Toggle, Button, Kbd } from './primitives';
 import { IconRotateCcw } from './icons';
 import s from './SettingsMenu.module.css';
+
+/**
+ * The lettered shortcuts and the key each is on (config/keys.ts): click a key, press the new one. Space, the speed
+ * digits, pan and rotate (which go by where the keys sit), zoom and the site keys stay as they are.
+ */
+function KeyBinder({ keybinds, onChange }: { keybinds: Keybinds; onChange: (kb: Keybinds) => void }) {
+  const [listening, setListening] = useState<ShortcutAction | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!listening) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        setListening(null);
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (!keyAllowed(key)) {
+        setNote(key === ' ' ? 'Space pauses; it cannot be moved.' : `${keyCap(e.key)} is spoken for (pause, speed, pan, rotate, zoom, the sites). Try a letter such as J, K or X.`);
+        return;
+      }
+      const other = usedBy(key, keybinds);
+      if (other && other !== listening) {
+        setNote(`${keyCap(key)} already ${other === 'help' ? 'opens the' : 'does'} ${SHORTCUTS.find((x) => x.id === other)!.label.toLowerCase()}.`);
+        return;
+      }
+      const def = SHORTCUTS.find((x) => x.id === listening)!;
+      const next = { ...keybinds };
+      if (key === def.key) delete next[listening];
+      else next[listening] = key;
+      onChange(next);
+      setNote(null);
+      setListening(null);
+    };
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
+  }, [listening, keybinds, onChange]);
+  const changed = Object.keys(keybinds).length > 0;
+  return (
+    <>
+      <p className={s.hint}>Click a key and press the one you want. Space, the speed keys 1 to 4, pan and rotate, zoom and the site keys stay where they are.</p>
+      {SHORTCUTS.map((def) => (
+        <Field key={def.id} label={def.label}>
+          <Button
+            size="sm"
+            variant={listening === def.id ? 'primary' : 'secondary'}
+            aria-label={`${def.label}: key ${keyCap(boundKey(def.id, keybinds))}${listening === def.id ? ', press a key' : ''}`}
+            onClick={() => {
+              setNote(null);
+              setListening(listening === def.id ? null : def.id);
+            }}
+          >
+            {listening === def.id ? 'Press a key…' : <Kbd>{keyCap(boundKey(def.id, keybinds))}</Kbd>}
+          </Button>
+        </Field>
+      ))}
+      {note ? (
+        <p className={s.hint} role="status">
+          {note}
+        </p>
+      ) : null}
+      {changed ? (
+        <Field label="Default keys">
+          <Button size="sm" variant="ghost" icon={IconRotateCcw} onClick={() => onChange({})}>
+            Reset
+          </Button>
+        </Field>
+      ) : null}
+    </>
+  );
+}
 
 /** Settings popover: view, display, sound, operations policy and developer options. */
 export function SettingsMenu() {
@@ -39,6 +113,8 @@ export function SettingsMenu() {
   const win = useDesktopState();
   const newer = useUpdate();
   const newerView = newer ? describeUpdate(newer, APP_VERSION) : null;
+  // the graphics card drawing the world, once the view is up
+  const gpu = getRenderer()?.gpu ?? null;
 
   return (
     <div className={s.menu}>
@@ -77,6 +153,9 @@ export function SettingsMenu() {
         </Field>
         <Field label="Reduced motion" hint="The camera jumps instead of gliding, and fewer UI animations. Also follows the system setting.">
           <Toggle label="Reduced motion" checked={settings.reducedMotion} onChange={(reducedMotion) => update({ reducedMotion })} />
+        </Field>
+        <Field label="Weather" hint="Rain, snow, fog and grey skies in the world, and a wet yard after a shower. Off keeps the picture fine; the forecast and its effect on the trucks stay.">
+          <Toggle label="Weather" checked={settings.weather} onChange={(weather) => update({ weather })} />
         </Field>
         <Field label="Day report" hint="A summary of each day when it closes at midnight.">
           <Toggle label="Day report" checked={settings.dayReport} onChange={(dayReport) => update({ dayReport })} />
@@ -129,8 +208,71 @@ export function SettingsMenu() {
             ]}
           />
         </Field>
+        <Field
+          label="Graphics card"
+          hint={
+            gpu?.software
+              ? 'No usable graphics driver: the processor draws the world, so upscaling stays off.'
+              : gpu
+                ? `Auto upscaling uses ${gpu.vendor === 'nvidia' ? "NVIDIA's Image Scaling" : "AMD's FSR"} on it.`
+                : undefined
+          }
+        >
+          <span className={s.readout}>{gpu?.name ?? 'Not known yet'}</span>
+        </Field>
+        <Field label="Upscaling" hint="AMD FSR 1 and NVIDIA Image Scaling draw the world at a lower resolution and scale it up sharply, for more frames a second. Both work on any graphics card; Auto picks the card's own.">
+          <Segmented<UpscalerChoice>
+            label="Upscaling"
+            size="sm"
+            value={settings.upscaler}
+            onChange={(upscaler) => update({ upscaler })}
+            options={[
+              { value: 'auto', label: 'Auto' },
+              { value: 'fsr', label: 'AMD FSR' },
+              { value: 'nis', label: 'NVIDIA NIS' },
+              { value: 'off', label: 'Off' },
+            ]}
+          />
+        </Field>
+        <Field label="Render scale" hint="The world's resolution as a share of the display's: lower is faster. 100% keeps full resolution and only sharpens.">
+          <Segmented
+            label="Render scale"
+            size="sm"
+            value={String(settings.renderScale) as `${RenderScale}`}
+            onChange={(v) => update({ renderScale: Number(v) as RenderScale })}
+            options={RENDER_SCALES.map((v) => ({ value: String(v) as `${RenderScale}`, label: `${v}%` }))}
+          />
+        </Field>
+        <Field label="Sharpness" hint="How much the upscaler sharpens; 50% is the strength AMD and NVIDIA tune around.">
+          <span className={s.rangeWrap}>
+            <input
+              className={s.range}
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={settings.sharpness}
+              disabled={settings.upscaler === 'off'}
+              aria-label="Sharpness"
+              onChange={(e) => update({ sharpness: Number(e.target.value) })}
+            />
+            <span className={s.rangeValue}>{Math.round(settings.sharpness * 100)}%</span>
+          </span>
+        </Field>
         <Field label="Day and night" hint="Light follows the site clock: sunrise, golden evenings, and lamps and lit windows after dark. Off keeps it daytime.">
           <Toggle label="Day and night" checked={settings.dayNight} onChange={(dayNight) => update({ dayNight })} />
+        </Field>
+        <Field label="Vest colours" hint="Standard: orange operators, lime checkers, blue clerks, yellow sorters. Distinct: orange, white, blue and dark grey, told apart by brightness as well as hue, for colour-blind players. The Staff tab shows a role icon beside everyone either way.">
+          <Segmented
+            label="Vest colours"
+            size="sm"
+            value={settings.vestPalette}
+            onChange={(v) => update({ vestPalette: v })}
+            options={[
+              { value: 'standard', label: 'Standard' },
+              { value: 'distinct', label: 'Distinct' },
+            ]}
+          />
         </Field>
         <Field label="Frame rate limit" hint="A cap saves power and keeps a laptop cooler.">
           <Segmented
@@ -151,6 +293,11 @@ export function SettingsMenu() {
         <Field label="Pause in background" hint="On: pauses when you switch to another window and carries on when you come back. Off: keeps running while the window can be seen (on a second monitor, say); a minimized window always stops.">
           <Toggle label="Pause in background" checked={settings.pauseInBackground} onChange={(pauseInBackground) => update({ pauseInBackground })} />
         </Field>
+      </section>
+
+      <section className={s.group} aria-label="Controls">
+        <h3>Controls</h3>
+        <KeyBinder keybinds={settings.keybinds} onChange={(keybinds) => update({ keybinds })} />
       </section>
 
       <section className={s.group} aria-label="Sound">

@@ -74,4 +74,7 @@ export const SUPPLIERS: Record<string, string[]> = {
   Industrial: ['Ironworks Supply'],
   'Frozen food': ['Polar Farms'],
   Chemicals: ['Chemco Solutions'],
+  // mail and parcels come in from the post's own sorting offices and the couriers' depots
+  Mail: ['Larkspur Post'],
+  Parcels: ['Parcelway Couriers', 'Larkspur Post'],
 };

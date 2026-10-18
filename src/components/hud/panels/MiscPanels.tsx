@@ -26,7 +26,7 @@ export function PalletPanel({ id }: { id: string }) {
     const pr = product(p.sku);
     let where: string;
     let whereTone: 'good' | 'info' | 'accent' | 'warn' = 'info';
-    let locRef: { kind: 'truck' | 'forklift' | 'slot'; id: string };
+    let locRef: { kind: 'truck' | 'forklift' | 'slot' | 'dock'; id: string };
     if (p.loc.kind === 'slot') {
       const def = L.slots[p.loc.slotId];
       locRef = { kind: 'slot', id: p.loc.slotId };
@@ -43,6 +43,10 @@ export function PalletPanel({ id }: { id: string }) {
     } else if (p.loc.kind === 'truck') {
       where = `On ${p.loc.truckId}`;
       locRef = { kind: 'truck', id: p.loc.truckId };
+    } else if (p.loc.kind === 'conveyor') {
+      where = `On the conveyor from Dock ${p.loc.dockId.slice(1)}`;
+      whereTone = 'accent';
+      locRef = { kind: 'dock', id: p.loc.dockId };
     } else {
       where = `On ${p.loc.forkliftId}`;
       whereTone = 'accent';
@@ -55,6 +59,7 @@ export function PalletPanel({ id }: { id: string }) {
     else if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack') destination = 'Stored (available for orders)';
     else if (task?.destSlot) destination = `Put away → ${L.slots[task.destSlot]?.label ?? 'rack'}`;
     else if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'sort') destination = p.sorted ? 'Sorted and labelled: put-away next' : 'Waiting for a sorter to scan it';
+    else if (p.loc.kind === 'conveyor') destination = p.loc.lane ? `Sorting area → ${L.slots[p.loc.lane]?.label ?? 'a sort lane'}` : 'Sorting area (a sort lane is found as it gets there)';
     return {
       id: p.id,
       sku: p.sku,

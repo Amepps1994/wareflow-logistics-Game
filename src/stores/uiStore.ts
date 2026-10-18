@@ -5,6 +5,20 @@
 import { create } from 'zustand';
 import type { EntityRef, NotificationLink, NotificationSeverity } from '../types/game';
 import { DEFAULT_SETTINGS, loadSettings, storeSettings, type UiSettings } from '../game/save/saveSystem';
+import { setVestPalette } from '../game/config/staff';
+import { setShortcutLetters } from '../hooks/useKeyLabels';
+
+/** Settings that modules outside React read directly: the vest colours (the world and the Staff tab) and the shortcut letters. */
+function applySettings(settings: UiSettings): void {
+  setVestPalette(settings.vestPalette === 'distinct');
+  setShortcutLetters(settings.keybinds);
+}
+
+function initialSettings(): UiSettings {
+  const settings = typeof window === 'undefined' ? DEFAULT_SETTINGS : loadSettings();
+  applySettings(settings);
+  return settings;
+}
 
 export interface MenuItem {
   id: string;
@@ -144,7 +158,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   fleetTab: 'docks',
   contextMenu: null,
   toasts: [],
-  settings: typeof window === 'undefined' ? DEFAULT_SETTINGS : loadSettings(),
+  settings: initialSettings(),
   following: false,
   camera: null,
   overlay: 'none',
@@ -181,6 +195,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   updateSettings: (patch) => {
     const settings = { ...get().settings, ...patch };
     storeSettings(settings);
+    applySettings(settings);
     set({ settings });
   },
   setFollowing: (following) => set({ following }),

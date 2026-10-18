@@ -10,6 +10,7 @@ import { hourOf } from '../../utils/format';
 import { personHash } from '../../data/people';
 import { GAME_SECONDS_PER_SIM_SECOND, SIM_SECONDS_PER_GAME_MINUTE } from './balance';
 import { OFFICE_ROLES, OFFICE_ROLE_DEFS, type OfficeRoleDef } from './office';
+import { PEAK } from './peak';
 
 export interface ShiftDef {
   id: ShiftId;
@@ -36,7 +37,7 @@ export const ROLES: StaffRole[] = [...FLOOR_ROLES, ...OFFICE_ROLES];
 
 export const STAFF = {
   /** Wages per game hour on site, before the shift premium. */
-  wagePerHour: { operator: 26, checker: 18, clerk: 18, sorter: 20, manager: 34, accountant: 30, it: 32, sales: 31 } as Record<StaffRole, number>,
+  wagePerHour: { operator: 26, checker: 18, clerk: 18, sorter: 20, manager: 34, logistics: 32, accountant: 30, it: 32, sales: 31 } as Record<StaffRole, number>,
   /** Walking speed (m per sim second); forklifts drive at about three times this. */
   walkSpeed: 1.5,
   /** Turning speed on foot (rad per sim second). */
@@ -81,18 +82,79 @@ function officeLabels<T>(pick: (d: OfficeRoleDef) => T): Record<OfficeRole, T> {
 
 export const ROLE_LABEL: Record<StaffRole, string> = { operator: 'Forklift operator', checker: 'Dock checker', clerk: 'Gate clerk', sorter: 'Sorter', ...officeLabels((d) => d.label) };
 export const ROLE_PLURAL: Record<StaffRole, string> = { operator: 'Forklift operators', checker: 'Dock checkers', clerk: 'Gate clerks', sorter: 'Sorters', ...officeLabels((d) => d.plural) };
-export const ROLE_SHORT: Record<StaffRole, string> = { operator: 'Operators', checker: 'Checkers', clerk: 'Clerks', sorter: 'Sorters', manager: 'Manager', accountant: 'Accounts', it: 'IT', sales: 'Accounts mgr' };
+export const ROLE_SHORT: Record<StaffRole, string> = {
+  operator: 'Operators',
+  checker: 'Checkers',
+  clerk: 'Clerks',
+  sorter: 'Sorters',
+  manager: 'Manager',
+  logistics: 'Logistics',
+  accountant: 'Accounts',
+  it: 'IT',
+  sales: 'Accounts mgr',
+};
 /** Hi-vis vest colours: orange operators, lime checkers, blue clerks, yellow sorters; office staff cross the yard in a white visitor's vest. */
-export const VEST_COLOR: Record<StaffRole, string> = { operator: '#ff7a1a', checker: '#a3e635', clerk: '#2f7bff', sorter: '#ffd33d', manager: '#eef1f7', accountant: '#eef1f7', it: '#eef1f7', sales: '#eef1f7' };
+export const VEST_COLOR: Record<StaffRole, string> = {
+  operator: '#ff7a1a',
+  checker: '#a3e635',
+  clerk: '#2f7bff',
+  sorter: '#ffd33d',
+  manager: '#eef1f7',
+  logistics: '#eef1f7',
+  accountant: '#eef1f7',
+  it: '#eef1f7',
+  sales: '#eef1f7',
+};
+
+/**
+ * The same roles told apart without colour vision (Settings → Display → Vest colours): orange, blue, white and a dark
+ * grey, which differ in brightness as well as hue, so the lime and yellow pair that reads alike to most colour-blind
+ * players is gone; office staff keep white, as the clerks then wear it with a blue band in the Staff tab's dots.
+ */
+export const VEST_COLOR_DISTINCT: Record<StaffRole, string> = {
+  operator: '#ff7a1a',
+  checker: '#f4f6fb',
+  clerk: '#2f7bff',
+  sorter: '#2b3550',
+  manager: '#f4f6fb',
+  logistics: '#f4f6fb',
+  accountant: '#f4f6fb',
+  it: '#f4f6fb',
+  sales: '#f4f6fb',
+};
+
+let vestPalette: Record<StaffRole, string> = VEST_COLOR;
+
+/** Choose the vest colours in use (the UI store sets it from the settings). */
+export function setVestPalette(distinct: boolean): void {
+  vestPalette = distinct ? VEST_COLOR_DISTINCT : VEST_COLOR;
+}
+
+/** The vest colour of a role under the palette in use. */
+export function vestColor(role: StaffRole): string {
+  return vestPalette[role];
+}
+/** What office staff wear at their desks (no hi-vis or hard hat in the office): a shirt colour each, by role. */
+export const OFFICE_SHIRT: Record<StaffRole, string> = {
+  operator: '#2b3550',
+  checker: '#2b3550',
+  clerk: '#2b3550',
+  sorter: '#2b3550',
+  manager: '#2d3a5c',
+  logistics: '#3864f0',
+  accountant: '#e9edf5',
+  it: '#11a58c',
+  sales: '#c8473d',
+};
 
 /** Hourly wage for a role on a shift (premium included), for a rookie or at a skill level. */
 export function wageRate(role: StaffRole, shift: ShiftId, level: SkillLevel = 1): number {
   return (STAFF.wagePerHour[role] + SKILL.payRise[level - 1]!) * SHIFT_BY_ID[shift].premium;
 }
 
-/** What this person is paid per game hour on site. */
+/** What this person is paid per game hour on site (an agency temp for the peak season costs a premium: config/peak.ts). */
 export function memberWage(m: StaffMember): number {
-  return wageRate(m.role, m.shift, skillLevel(m.xp));
+  return wageRate(m.role, m.shift, skillLevel(m.xp)) * (m.agency ? PEAK.crewPremium : 1);
 }
 
 // ---------------------------------------------------------------------------

@@ -8,10 +8,10 @@
  */
 import type { SoundId } from '../../types/game';
 
-/** The continuous sounds whose levels follow the view. */
-export type LoopChannel = 'engine' | 'forklift' | 'ambience';
+/** The continuous sounds whose levels follow the view (and the weather: rain on the roof and the yard). */
+export type LoopChannel = 'engine' | 'forklift' | 'ambience' | 'rain';
 
-export const LOOP_CHANNELS: readonly LoopChannel[] = ['engine', 'forklift', 'ambience'];
+export const LOOP_CHANNELS: readonly LoopChannel[] = ['engine', 'forklift', 'ambience', 'rain'];
 
 /** Loop levels, 0 (silent) to 1 (full). */
 export type LoopLevels = Record<LoopChannel, number>;
@@ -30,23 +30,25 @@ export const SOUND_FILES: Record<SoundId, string> = {
   forklift: 'forklift-motor',
 };
 
-/** Sample file for each loop channel. */
-export const LOOP_FILES: Record<LoopChannel, string> = {
+/** Sample file for each loop channel; the rain is made by the game itself (audioService.ts rainBuffer), so it has none. */
+export const LOOP_FILES: Record<LoopChannel, string | null> = {
   engine: 'engine-idle',
   forklift: 'forklift-motor',
   ambience: 'yard-ambience',
+  rain: null,
 };
 
-/** Length of each loop in seconds (LOOP in scripts/build-audio.py cuts them to exactly this). */
+/** Length of each loop in seconds (LOOP in scripts/build-audio.py cuts them to exactly this; the rain's is its generated buffer). */
 export const LOOP_SECONDS: Record<LoopChannel, number> = {
   engine: 1.375,
   forklift: 1.6,
   ambience: 12,
+  rain: 4,
 };
 
 /** Every distinct file the game loads. */
 export function sampleFiles(): string[] {
-  return [...new Set([...Object.values(SOUND_FILES), ...Object.values(LOOP_FILES)])];
+  return [...new Set([...Object.values(SOUND_FILES), ...Object.values(LOOP_FILES).filter((f): f is string => !!f)])];
 }
 
 /** URL of a sample under the app's base URL (Vite's BASE_URL: './' for relative builds, '/' or '/sub/' otherwise). */

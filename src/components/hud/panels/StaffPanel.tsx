@@ -4,11 +4,12 @@ import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { staffView, type StaffRow, type TrainRow, type TrainingCrew } from '../../../game/ui-model/staff';
 import type { OfficeView } from '../../../game/ui-model/office';
-import { ROLE_LABEL, ROLE_SHORT, SKILL, STAFF, VEST_COLOR } from '../../../game/config/staff';
-import type { ShiftId } from '../../../types/game';
+import { OFFICE } from '../../../game/config/office';
+import { ROLE_LABEL, ROLE_SHORT, SKILL, STAFF, vestColor } from '../../../game/config/staff';
+import type { ShiftId, StaffRole } from '../../../types/game';
 import { fmtMoney } from '../../../utils/format';
 import { Button, Chip, IconTile, Progress, Section, Segmented, Toggle, cx } from '../../ui/primitives';
-import { IconBuilding2, IconGraduationCap, IconMinus, IconMoon, IconPlus, IconSun, IconSunset } from '../../ui/icons';
+import { IconBuilding2, IconClipboardCheck, IconForklift, IconGraduationCap, IconIdCard, IconMinus, IconMoon, IconPlus, IconScanLine, IconSun, IconSunset, type IconComponent } from '../../ui/icons';
 import { audio } from '../../../game/audio/audioService';
 import { selectAndFocus } from '../actions';
 import { Note, panelStyles as ps } from './common';
@@ -16,8 +17,26 @@ import st from './StaffPanel.module.css';
 
 const SHIFT_ICON = { day: IconSun, evening: IconSunset, night: IconMoon } as const;
 
-/** The roster grid's columns: the shift, one per floor role shown, the pay. */
-const gridColumns = (roles: number) => ({ gridTemplateColumns: `minmax(0, 1.25fr) repeat(${roles}, minmax(0, 1fr)) minmax(0, 0.8fr)` });
+/** A role's icon beside the name, so the roles are told apart without the vest colour. */
+const ROLE_ICON: Record<StaffRole, IconComponent> = {
+  operator: IconForklift,
+  checker: IconClipboardCheck,
+  clerk: IconIdCard,
+  sorter: IconScanLine,
+  manager: IconBuilding2,
+  logistics: IconBuilding2,
+  accountant: IconBuilding2,
+  it: IconBuilding2,
+  sales: IconBuilding2,
+};
+
+function RoleIcon({ role }: { role: StaffRole }) {
+  const Icon = ROLE_ICON[role];
+  return <Icon size={13} className={st.roleIcon} aria-label={ROLE_LABEL[role]} />;
+}
+
+/** The roster grid's columns: the role, then one per shift (the shift headers and the steppers under them). */
+const gridColumns = (shifts: number) => ({ gridTemplateColumns: `minmax(0, 1.15fr) repeat(${shifts}, minmax(0, 1fr))` });
 
 /** Staff tab: who is on duty and what they are doing, the shift roster and wages. */
 export function StaffPanel() {
@@ -43,6 +62,15 @@ export function StaffPanel() {
           >
             Welfare {v.welfare.score}/100 · pace {v.welfare.pacePct > 0 ? '+' : ''}
             {v.welfare.pacePct}% · {v.welfare.seats} seats in the break area
+          </span>
+          <span
+            className={cx(ps.subtitle, v.safety.score < 60 && st.safetyLow)}
+            title={`Site safety: ${v.safety.reasons.map((r) => `${r.label} ${r.delta > 0 ? '+' : ''}${r.delta}`).join(', ')}. A near miss is a forklift passing fast and close by someone on foot; a few end in an accident, with a claim, lost reputation and someone off work for a day. Pedestrian barriers and safety training (Upgrades → Site) make the site safer.`}
+          >
+            Safety {v.safety.score}/100 · {v.safety.nearMissesToday} near miss{v.safety.nearMissesToday === 1 ? '' : 'es'} today
+            {v.safety.accidents ? ` · ${v.safety.accidents} accident${v.safety.accidents === 1 ? '' : 's'} so far` : ''}
+            {v.safety.barriers ? ' · barriers' : ''}
+            {v.safety.training ? ' · trained' : ''}
           </span>
         </div>
       </header>
@@ -83,42 +111,46 @@ export function StaffPanel() {
           </div>
           <Toggle checked={v.autoCrew} label="Crew every forklift on every shift" onChange={(on) => runCommand('setAutoCrew', on)} />
         </div>
-        <div className={st.grid} role="table" aria-label="People per shift and role">
-          <div className={cx(st.gridRow, st.gridHead)} role="row" style={gridColumns(v.floorRoles.length)}>
-            <span role="columnheader">Shift</span>
-            {v.floorRoles.map((r) => (
-              <span key={r} role="columnheader" className={st.roleHead} style={{ boxShadow: `inset 0 -3px 0 ${VEST_COLOR[r]}` }}>
-                {ROLE_SHORT[r]}
+        <div className={st.grid} role="table" aria-label="People per role and shift">
+          <div className={cx(st.gridRow, st.gridHead)} role="row" style={gridColumns(v.roster.length)}>
+            <span role="columnheader">Role</span>
+            {v.roster.map((row) => (
+              <span key={row.shift} role="columnheader" className={cx(st.shiftHead, row.current && st.current)} title={row.current ? 'On duty now' : undefined}>
+                <b>{row.label}</b>
+                <small>{row.hours.replace(/:00/g, '')}</small>
+                {row.premium > 1 ? <small className={st.premium}>+{Math.round((row.premium - 1) * 100)}% pay</small> : null}
               </span>
             ))}
-            <span role="columnheader" className={st.num}>
-              Pay/h
-            </span>
           </div>
-          {v.roster.map((row) => (
-            <div key={row.shift} className={cx(st.gridRow, row.current && st.current)} role="row" style={gridColumns(v.floorRoles.length)}>
-              <span role="cell" className={st.shiftCell}>
-                <b>{row.label}</b>
-                <small>
-                  {row.hours.replace(/:00/g, '')}
-                  {row.premium > 1 ? ` · +${Math.round((row.premium - 1) * 100)}%` : ''}
-                </small>
+          {v.floorRoles.map((role) => (
+            <div key={role} className={st.gridRow} role="row" style={gridColumns(v.roster.length)}>
+              <span role="rowheader" className={st.roleCell}>
+                <i style={{ background: vestColor(role) }} aria-hidden />
+                {ROLE_SHORT[role]}
               </span>
-              {v.floorRoles.map((role) => (
+              {v.roster.map((row) => (
                 <Stepper
-                  key={role}
+                  key={row.shift}
                   label={`${ROLE_SHORT[role]} on the ${row.shift} shift`}
                   value={row.counts[role]}
                   max={v.max[role]}
                   locked={role === 'operator' && v.autoCrew ? 'One per forklift (Crew every forklift is on)' : null}
+                  current={row.current}
                   onSet={(n) => runCommand('setStaffCount', row.shift, role, n)}
                 />
               ))}
-              <span role="cell" className={st.num}>
-                {fmtMoney(row.wagePerHour)}
-              </span>
             </div>
           ))}
+          <div className={cx(st.gridRow, st.payRow)} role="row" style={gridColumns(v.roster.length)}>
+            <span role="rowheader" className={st.roleCell}>
+              Pay/h
+            </span>
+            {v.roster.map((row) => (
+              <span key={row.shift} role="cell" className={cx(st.payCell, row.current && st.current)}>
+                {fmtMoney(row.wagePerHour)}
+              </span>
+            ))}
+          </div>
         </div>
         <p className={ps.hint}>
           Hourly pay for a rookie: operator ${STAFF.wagePerHour.operator}, dock checker ${STAFF.wagePerHour.checker}, gate clerk ${STAFF.wagePerHour.clerk}
@@ -127,7 +159,7 @@ export function StaffPanel() {
         </p>
       </Section>
 
-      <OfficeSection v={v.office} />
+      <OfficeSection v={v.office} team={v.officeTeam} cash={v.cash} />
 
       <TrainingSection key={v.shift} crews={v.training} current={v.shift} cash={v.cash} centre={v.trainingCentre} />
     </div>
@@ -138,7 +170,7 @@ export function StaffPanel() {
  * The site office: who fills its desks and what each role does for the business right now. Nobody until the
  * office is rented (Upgrades → Site); the desks cap the roles together, each role has its own ceiling.
  */
-function OfficeSection({ v }: { v: OfficeView }) {
+function OfficeSection({ v, team, cash }: { v: OfficeView; team: TrainRow[]; cash: number }) {
   const openUpgrades = () => useUiStore.getState().openTab('upgrades');
   return (
     <Section title="Site office" aside={v.level ? `${v.used} of ${v.desks} desks` : 'not rented'}>
@@ -150,7 +182,7 @@ function OfficeSection({ v }: { v: OfficeView }) {
             <button type="button" className={ps.link} onClick={openUpgrades}>
               Upgrades → Site
             </button>
-            : its desks take an operations manager, accountants, IT technicians and account managers, each with an effect on the whole business.
+            : its desks take an operations manager, logistics coordinators, accountants, IT technicians and account managers, each with an effect on the whole business.
           </p>
         </div>
       ) : (
@@ -163,13 +195,23 @@ function OfficeSection({ v }: { v: OfficeView }) {
                   <Stepper label={`${r.plural} in the office`} value={r.count} max={r.max} locked={null} onSet={(n) => runCommand('setOfficeCount', r.role, n)} />
                 </div>
                 <span className={st.officeText}>{r.text}</span>
+                {team.some((m) => m.role === r.role) ? (
+                  <div className={cx(ps.list, st.trainList)}>
+                    {team
+                      .filter((m) => m.role === r.role)
+                      .map((m) => (
+                        <TrainRowView key={m.id} r={m} cash={cash} />
+                      ))}
+                  </div>
+                ) : null}
               </div>
             ))}
           </div>
           <p className={ps.hint}>
-            Office staff work the day shift from the office block by the car park and are paid by the hour on site ($
-            {STAFF.wagePerHour.manager} to ${STAFF.wagePerHour.accountant} for a rookie); their effect holds all day while they are on the roster, and grows with
-            their skill level.{v.used >= v.desks && v.next ? ` Every desk is taken: ${v.next.name} (${fmtMoney(v.next.cost)}, Upgrades) adds more.` : ''}
+            Office staff work the day shift at their desks in the office block by the car park and are paid by the hour on site ($
+            {STAFF.wagePerHour.accountant} to ${STAFF.wagePerHour.manager} for a rookie); their effect holds all day while they are on the roster. Training one up a
+            level makes their work go further: a skilled office worker counts for {OFFICE.skill[1]}, an expert for {OFFICE.skill[2]}.
+            {v.used >= v.desks && v.next ? ` Every desk is taken: ${v.next.name} (${fmtMoney(v.next.cost)}, Upgrades) adds more.` : ''}
           </p>
         </>
       )}
@@ -200,9 +242,15 @@ function PersonRow({ r }: { r: StaffRow }) {
       <i className={st.vestDot} style={{ background: r.vest }} aria-hidden />
       <span className={ps.rowName}>
         <span className={st.nameLine}>
+          <RoleIcon role={r.role} />
           <span className={st.name}>{r.name}</span>
           <SkillPips level={r.level} label={r.levelLabel} />
           <span className={st.trait}>{r.trait}</span>
+          {r.agency ? (
+            <span className={st.agency} title="Taken on from an agency for the peak season, at a premium; released when it is over">
+              Agency
+            </span>
+          ) : null}
         </span>
         <span className={ps.rowSub}>{r.activity}</span>
       </span>
@@ -268,6 +316,7 @@ function TrainRowView({ r, cash }: { r: TrainRow; cash: number }) {
             <span className={st.name}>{r.name}</span>
             <SkillPips level={r.level} label={r.levelLabel} />
             <span className={st.trait}>{r.trait}</span>
+            {r.agency ? <span className={st.agency}>Agency</span> : null}
           </span>
         </button>
         <span className={st.xpLine}>
@@ -292,17 +341,31 @@ function TrainRowView({ r, cash }: { r: TrainRow; cash: number }) {
   );
 }
 
-/** A count with − and + buttons; `locked` (a reason) shows the count alone. */
-function Stepper({ label, value, max, locked, onSet }: { label: string; value: number; max: number; locked: string | null; onSet: (n: number) => void }) {
+/** A count with − and + buttons; `locked` (a reason) shows the count alone. `current`: the shift on duty now. */
+function Stepper({
+  label,
+  value,
+  max,
+  locked,
+  current,
+  onSet,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  locked: string | null;
+  current?: boolean;
+  onSet: (n: number) => void;
+}) {
   if (locked) {
     return (
-      <span role="cell" className={cx(st.stepper, st.locked)} title={locked}>
+      <span role="cell" className={cx(st.stepper, st.locked, current && st.current)} title={locked}>
         <b>{value}</b>
       </span>
     );
   }
   return (
-    <span role="cell" className={st.stepper}>
+    <span role="cell" className={cx(st.stepper, current && st.current)}>
       <button type="button" aria-label={`Fewer ${label}`} disabled={value <= 0} onClick={() => onSet(value - 1)}>
         <IconMinus size={12} />
       </button>

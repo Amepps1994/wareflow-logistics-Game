@@ -208,6 +208,27 @@ export function groundMaterial(map: THREE.Texture): LitMaterial {
   return m;
 }
 
+const groundWeather = { wet: 0, snow: 0 };
+
+/**
+ * The ground in the weather: `wet` (0..1) darkens the concrete and asphalt and gives them the sheen of standing water
+ * (PBR tier: a lower roughness; the flat tier only darkens), `snow` (0..1) whitens them. Both layers of ground share
+ * these materials, so one call does the whole site.
+ */
+export function setGroundWeather(wet: number, snow: number): void {
+  if (Math.abs(wet - groundWeather.wet) < 0.004 && Math.abs(snow - groundWeather.snow) < 0.004) return;
+  groundWeather.wet = wet;
+  groundWeather.snow = snow;
+  const dry = 1 - snow;
+  for (const m of groundMats.values()) {
+    // darker when wet, towards white under snow (the texture's grain shows through either way)
+    const shade = (1 - 0.24 * wet) * dry + 1.0 * snow;
+    m.color.setScalar(shade);
+    m.emissive.setScalar(0.3 * snow);
+    if ('roughness' in m) m.roughness = (0.7 - 0.36 * wet) * dry + 0.85 * snow;
+  }
+}
+
 /** Ground texture on or off and its filtering, from the Graphics setting (render/graphics.ts). */
 export function setGroundDetail(texture: boolean, anisotropy: number): void {
   if (groundDetail.texture === texture && groundDetail.anisotropy === anisotropy) return;

@@ -58,9 +58,12 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     if (why) return fail(why);
     if (f.carried) return fail(`${f.id} is already carrying ${f.carried}.`);
     if (p.loc.kind === 'forklift') return fail(`${p.id} is already on ${p.loc.forkliftId}.`);
+    if (p.loc.kind === 'conveyor') return fail(`${p.id} is on the conveyor to the sorting area.`);
     if (p.loc.kind === 'truck') {
       const t = s.trucks[p.loc.truckId];
       if (!t || !isDockedStatus(t) || t.direction !== 'inbound') return fail('That pallet is inside a truck that is not unloading.');
+      // at a conveyor door the dock crew unloads, onto the conveyor
+      if (t.assignedDock && s.docks[t.assignedDock]?.conveyor) return fail(`${t.id} unloads onto the conveyor at Dock ${t.assignedDock.slice(1)}: no forklift works that door.`);
     }
     if (p.taskId) {
       const existing = s.tasks[p.taskId];

@@ -1,7 +1,7 @@
 import type { DelayCause, UpgradeId } from '../../types/game';
 
 /** Every cause, in the order the breakdown lists them when equal. */
-export const DELAY_CAUSES: DelayCause[] = ['dock', 'assign', 'forklift', 'picking', 'stock', 'storage', 'gate', 'traffic', 'fault', 'road'];
+export const DELAY_CAUSES: DelayCause[] = ['dock', 'assign', 'forklift', 'picking', 'stock', 'storage', 'sorting', 'gate', 'traffic', 'fault', 'road', 'weather'];
 
 export interface DelayCauseDef {
   /** Short label for charts and lists. */
@@ -54,6 +54,12 @@ export const DELAY: Record<DelayCause, DelayCauseDef> = {
     advice: 'Expand storage, or ship stock out faster than it arrives.',
     upgrade: 'expandedStorage',
   },
+  sorting: {
+    label: 'Sorting area full',
+    doing: 'waiting for room on the conveyor',
+    advice: 'Every sort lane was full, so the conveyor backed up to the door: more sorters on each shift scan the lanes clear sooner, and free forklifts put the sorted pallets away.',
+    staff: true,
+  },
   gate: {
     label: 'Gate queue',
     doing: 'queuing at the gate',
@@ -75,6 +81,12 @@ export const DELAY: Record<DelayCause, DelayCauseDef> = {
     label: 'Late on the road',
     doing: 'stuck in traffic on the road',
     advice: 'Traffic on the public road made trucks late; nothing at the site can fix that.',
+    external: true,
+  },
+  weather: {
+    label: 'Weather on the road',
+    doing: 'held up by the weather on the road',
+    advice: 'Rain, fog or snow slowed trucks on their way here; the forecast in the top bar says when it passes, so loads due then can be given a little more time.',
     external: true,
   },
 };

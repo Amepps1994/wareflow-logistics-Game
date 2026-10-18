@@ -147,7 +147,11 @@ test('loop lengths match what the audio build cuts', () => {
   const m = /^LOOP = \{([^}]*)\}/m.exec(py);
   assert.ok(m, 'LOOP not found in scripts/build-audio.py');
   const built = Object.fromEntries([...m[1]!.matchAll(/'(\w+)': ([\d.]+)/g)].map((g) => [g[1], Number(g[2])]));
-  assert.deepEqual(built, LOOP_SECONDS);
+  // the rain is made in the game (audioService rainBuffer), not cut from a recording
+  const recorded = Object.fromEntries(Object.entries(LOOP_SECONDS).filter(([ch]) => LOOP_FILES[ch as keyof typeof LOOP_FILES]));
+  assert.deepEqual(built, recorded);
+  assert.equal(LOOP_FILES.rain, null);
+  assert.ok(!sampleFiles().some((f) => f.includes('rain')), 'no rain file is fetched');
 });
 
 test('loop windows skip MP3 priming and padding only when they are there', () => {

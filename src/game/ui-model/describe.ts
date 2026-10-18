@@ -310,6 +310,8 @@ export function truckActivity(s: GameState, t: Truck): string {
       return `Reversing onto ${dock}`;
     case 'loading':
     case 'unloading':
+      // at a conveyor door the dock crew lifts the load onto the conveyor
+      if (t.status === 'unloading' && t.assignedDock && s.docks[t.assignedDock]?.conveyor === 'fitted') return `Unloading ${truckCargoText(s, t)} onto the conveyor at ${dock}`;
       return `${TRUCK_STATUS_LABEL[t.status]} ${truckCargoText(s, t)} at ${dock}`;
     case 'waiting':
       return `${t.note || 'Waiting'} · ${dock}`;
@@ -463,7 +465,7 @@ export function isInterior(s: GameState, L: SiteLayout, ref: EntityRef | null): 
   if (ref.kind === 'staff') return !!s.staff?.[ref.id]?.indoor;
   if (ref.kind === 'pallet') {
     const p = s.pallets[ref.id];
-    return !!p && (p.loc.kind === 'slot' || p.loc.kind === 'forklift');
+    return !!p && (p.loc.kind === 'slot' || p.loc.kind === 'forklift' || p.loc.kind === 'conveyor');
   }
   void L;
   return false;

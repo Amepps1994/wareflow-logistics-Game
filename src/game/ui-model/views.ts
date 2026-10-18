@@ -14,6 +14,8 @@ import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_STEP } from '../config/tutorial';
 import { clockString, gameMinutes, fmtDuration, fmtMoney, isSet } from '../../utils/format';
 import { canBuyUpgrade, siteDef } from '../config/sites';
 import { DOCK_REPAIR } from '../config/balance';
+import { SAFETY } from '../config/safety';
+import { siteSafety } from '../systems/safetySystem';
 import { SLA } from '../config/contracts';
 import { collecting, inStarterTerm, onTimeShare } from '../systems/contractSystem';
 import { shipmentDelayText, shipmentLostText } from './delays';
@@ -31,6 +33,8 @@ import {
   shipmentTone,
   type Tone,
 } from './describe';
+import { conveyorDockFor } from '../systems/conveyorSystem';
+import { CONVEYOR } from '../layout/conveyors';
 
 export interface Kpis {
   stock: number;
@@ -407,7 +411,25 @@ export interface TimelineStep {
   label: string;
   time: string;
   state: 'done' | 'current' | 'pending';
+  /** What the step is, in the logistics flow's words (the timeline's tooltip). */
+  hint: string;
 }
+
+/** What each step of the inbound and outbound flows is (the steps of image 2 of the brief). */
+const STEP_HINT: Record<string, string> = {
+  'in:order': 'Purchasing and sourcing: the client ordered the goods from its supplier',
+  'in:recorded': 'Recording and receipts: the purchase order, invoice and receipt are on record',
+  'in:notice': 'Real-time information: the supplier sent word that the goods have shipped',
+  'in:arrived': 'Load arrival: the truck reached the gate',
+  'in:received': 'Receiving: unloaded, checked and sent to storage',
+  'out:order': 'Customer order: the customer placed the order',
+  'out:processed': 'Order processing: the order was checked and its stock allocated',
+  'out:replenished': 'Replenishment: every pallet of it is in stock and on hand to pick',
+  'out:picked': 'Picking: forklifts picked it to the staging lane at its door',
+  'out:loaded': 'Packing, staging and loading: packed, staged and loaded onto the truck',
+  'out:shipped': 'Shipping and documenting: the truck left and the customer has the paperwork',
+  'out:delivered': 'Delivered at the customer',
+};
 
 export interface TrackingView {
   id: string;
@@ -430,55 +452,83 @@ export interface TrackingView {
   lostTotal: string;
 }
 
-/** Five-step timeline: Order confirmed → Picked → Loaded → In transit → Delivered. */
+/**
+ * The shipment's steps, as the logistics flow runs them (image 2 of the brief, ShipmentSteps):
+ * - inbound: Purchase order → Recorded (order, invoice and receipt) → Shipped (the supplier's notice) → Arrival →
+ *   Receiving (off the truck, checked, on to storage);
+ * - outbound: Customer order → Processed (checked, stock allocated) → Replenished (all of it in stock) → Picked →
+ *   Packed and loaded → Shipped (with its documents and tracking) → Delivered at the customer.
+ * A step that a later one has passed counts as done even without a time (a shipment from before the step was kept).
+ */
 export function trackingView(s: GameState, sh: Shipment): TrackingView {
-  const t = (x: number | null) => (x === null ? '' : clockString(x));
+  const t = (x: number | null | undefined) => (x === null || x === undefined ? '' : clockString(x));
   const st = sh.steps;
   const cur = sh.status;
-  const loadedLabel =
-    sh.type === 'outbound' && (cur === 'loading' || (cur === 'picked' && sh.loaded > 0)) ? `Loading ${sh.loaded}/${sh.totalPallets}` : 'Loaded';
-  const pickedLabel = sh.type === 'outbound' && st.picked === null && sh.released ? `Picked ${Math.min(sh.picked, sh.totalPallets)}/${sh.totalPallets}` : 'Picked';
   const truck = sh.truckId ? s.trucks[sh.truckId] : undefined;
-  // an inbound truck at the gate or in the yard reads where it is and since when, not an ETA that is always the time now
-  const yard = sh.type === 'inbound' && cur === 'arriving' && truck && (truck.status === 'waitingAtGate' || isSet(truck.gateInAt)) ? truck : undefined;
-  const deliveredLabel =
-    sh.type === 'inbound' && cur === 'unloading'
-      ? `Unloading ${sh.picked}/${sh.totalPallets}`
-      : yard
-        ? yard.status === 'waitingAtGate'
-          ? 'At the gate'
-          : 'In the yard'
-        : sh.type === 'inbound' && cur === 'arriving'
-          ? 'Arriving'
-          : 'Delivered';
   const clock = shipmentClock(s, sh);
   const at = (prefix: string, x: number) => `${prefix} ${clockString(x)}`;
-  // an outbound load still at the site has its leave-by and due times to go by: an ETA from the time now would leave
-  // out the loading and the drive out of the yard still to come. Once on its way, its ETA is the one it is judged by.
-  // One turned away has no times to come (its ETA would be the time now).
-  let deliverTime: string;
-  if (cur === 'cancelled') deliverTime = '';
-  else if (sh.type === 'outbound') deliverTime = clock.eta !== null ? at('ETA', clock.eta) : sh.collection ? '' : at('due', sh.deadline);
-  else if (cur === 'unloading' && truck && isSet(truck.dockedAt)) deliverTime = at('since', truck.dockedAt);
-  else if (yard) deliverTime = at('since', isSet(yard.gateInAt) ? yard.gateInAt : yard.statusSince);
-  else deliverTime = at('ETA', Math.max(s.time, truck?.eta ?? sh.eta));
-  const loadedTime = sh.type === 'outbound' && !sh.collection && cur !== 'cancelled' ? at('by', leaveBy(sh)) : '';
-  const steps: TimelineStep[] = [
-    { key: 'confirmed', label: 'Order confirmed', time: t(st.confirmed), state: 'done' },
-    { key: 'picked', label: pickedLabel, time: st.picked !== null ? t(st.picked) : '', state: st.picked !== null ? 'done' : 'pending' },
-    { key: 'loaded', label: loadedLabel, time: st.loaded !== null ? t(st.loaded) : loadedTime, state: st.loaded !== null ? 'done' : 'pending' },
-    { key: 'transit', label: 'In transit', time: st.transit !== null ? t(st.transit) : '', state: st.transit !== null ? 'done' : 'pending' },
-    { key: 'delivered', label: deliveredLabel, time: st.delivered !== null ? t(st.delivered) : deliverTime, state: st.delivered !== null ? 'done' : 'pending' },
-  ];
-  // mark the first pending step as current (the one in progress)
+  const step = (key: string, label: string, time: string, done: boolean): TimelineStep => ({
+    key,
+    label,
+    time,
+    state: done ? 'done' : 'pending',
+    hint: STEP_HINT[`${sh.type === 'inbound' ? 'in' : 'out'}:${key}`] ?? '',
+  });
+  let steps: TimelineStep[];
+  if (sh.type === 'inbound') {
+    // where it is once it has arrived: at the gate, in the yard, at its door
+    const arrivedAt = st.arrived ?? (truck && isSet(truck.gateInAt) ? truck.gateInAt : null);
+    const arrivedLabel =
+      arrivedAt === null
+        ? 'Arrival'
+        : truck?.status === 'waitingAtGate'
+          ? 'At the gate'
+          : truck && (truck.status === 'queued' || truck.status === 'movingToDock' || truck.status === 'docking')
+            ? 'In the yard'
+            : 'Arrived';
+    const arrivedTime = arrivedAt !== null ? t(arrivedAt) : cur === 'cancelled' ? '' : at('ETA', Math.max(s.time, truck?.eta ?? sh.eta));
+    const conveyor = !!truck?.assignedDock && s.docks[truck.assignedDock]?.conveyor === 'fitted';
+    const receivedLabel =
+      cur === 'unloading' ? `${conveyor ? 'On the belt' : 'Unloading'} ${sh.picked}/${sh.totalPallets}` : cur === 'delivered' ? 'Received' : cur === 'cancelled' ? 'Turned away' : 'Receiving';
+    const receivedTime =
+      st.delivered !== null ? t(st.delivered) : cur === 'cancelled' ? '' : cur === 'unloading' && truck && isSet(truck.dockedAt) ? at('since', truck.dockedAt) : at('by', sh.deadline);
+    steps = [
+      step('order', 'Ordered', t(st.confirmed), true),
+      step('recorded', 'Recorded', t(st.recorded), (st.recorded ?? null) !== null),
+      step('notice', sh.advised ? 'Booked in' : 'Shipped', t(st.transit), st.transit !== null),
+      step('arrived', arrivedLabel, arrivedTime, arrivedAt !== null),
+      step('received', receivedLabel, receivedTime, st.delivered !== null),
+    ];
+  } else {
+    const loadedLabel = cur === 'loading' || (cur === 'picked' && sh.loaded > 0) ? `Loading ${sh.loaded}/${sh.totalPallets}` : 'Loaded';
+    const pickedLabel = st.picked === null && sh.released ? `Picking ${Math.min(sh.picked, sh.totalPallets)}/${sh.totalPallets}` : 'Picked';
+    const replenishedLabel = (st.replenished ?? null) === null && sh.released && sh.short > 0 ? `${sh.short} short` : 'In stock';
+    // an outbound load still at the site has its leave-by and due times to go by: an ETA from the time now would leave
+    // out the loading and the drive out of the yard still to come. Once on its way, its ETA is the one it is judged by.
+    // One turned away has no times to come (its ETA would be the time now).
+    let deliverTime: string;
+    if (cur === 'cancelled') deliverTime = '';
+    else deliverTime = clock.eta !== null ? at('ETA', clock.eta) : sh.collection ? '' : at('due', sh.deadline);
+    const loadedTime = !sh.collection && cur !== 'cancelled' ? at('by', leaveBy(sh)) : '';
+    steps = [
+      step('order', 'Ordered', t(st.confirmed), true),
+      step('processed', 'Processed', t(st.processed), (st.processed ?? null) !== null || sh.released),
+      step('replenished', replenishedLabel, t(st.replenished), (st.replenished ?? null) !== null),
+      step('picked', pickedLabel, t(st.picked), st.picked !== null),
+      step('loaded', loadedLabel, st.loaded !== null ? t(st.loaded) : loadedTime, st.loaded !== null),
+      step('shipped', sh.tracking ? 'Tracked' : 'Shipped', t(st.transit), st.transit !== null),
+      step('delivered', cur === 'cancelled' ? 'Cancelled' : 'Delivered', st.delivered !== null ? t(st.delivered) : deliverTime, st.delivered !== null),
+    ];
+  }
+  // a step a later one has passed is done, with or without its own time
+  for (let i = steps.length - 1, later = false; i >= 0; i--) {
+    if (later && steps[i]!.state !== 'done') steps[i]!.state = 'done';
+    if (steps[i]!.state === 'done') later = true;
+  }
+  // the first step not yet done is the one in progress
   if (sh.status !== 'delivered' && sh.status !== 'cancelled') {
-    const firstPending = steps.findIndex((x) => x.state === 'pending');
-    if (firstPending >= 0) steps[firstPending]!.state = 'current';
-    // inbound: once on site, the truck is past "in transit"
-    if (sh.type === 'inbound' && (cur === 'arriving' || cur === 'unloading')) {
-      steps[3]!.state = 'done';
-      steps[4]!.state = 'current';
-    }
+    const first = steps.findIndex((x) => x.state === 'pending');
+    if (first >= 0) steps[first]!.state = 'current';
   }
   let detail: string;
   if (sh.status === 'delivered') detail = `Delivered ${clockString(st.delivered ?? s.time)}${sh.late ? ' (late)' : ''}`;
@@ -530,9 +580,20 @@ export interface PerfView {
   penaltiesToday: number;
   throughput: number;
   reputation: number;
+  /** Dock-to-stock: game minutes from a delivery's arrival at the gate to its last pallet stocked (recent average; null before one). */
+  dockToStock: number | null;
+  /** Perfect orders today (on time, in full, undamaged) as a share of those finished, or null with none finished yet. */
+  perfectRate: number | null;
+  /** Pallet moves today (forklift moves, conveyed and sorted) per hour of labour on site (null before anyone has worked). */
+  movesPerLabourHour: number | null;
+  /** Sorted cages and pallets sent straight to an order from the sort lanes today. */
+  crossDocked: number;
 }
 
 export function perfView(s: GameState): PerfView {
+  const m = s.metrics;
+  const moves = Object.values(s.forklifts).reduce((a, f) => a + f.movesToday, 0) + (m.conveyedToday ?? 0) + (m.sortedToday ?? 0);
+  const hours = s.staffing.hoursToday ?? 0;
   const L = getLayout(s);
   const c = storageCounts(s, L);
   return {
@@ -553,6 +614,10 @@ export function perfView(s: GameState): PerfView {
     penaltiesToday: Math.round(s.economy.penaltiesToday),
     throughput: throughputPerHour(s),
     reputation: Math.round(s.reputation),
+    dockToStock: m.dockToStockSamples?.length ? Math.round(average(m.dockToStockSamples)) : null,
+    perfectRate: m.completedToday ? Math.round(((m.perfectToday ?? 0) / m.completedToday) * 100) : null,
+    movesPerLabourHour: hours >= 0.25 ? Math.round((moves / hours) * 10) / 10 : null,
+    crossDocked: m.crossDockedToday ?? 0,
   };
 }
 
@@ -611,6 +676,7 @@ export function tripSummary(s: GameState, truckId: string): TripSummary | null {
 
 /** What each cause of a reputation change is called on the Performance tab. */
 export const REPUTATION_CAUSE_LABEL: Record<ReputationCause, string> = {
+  safety: 'Accidents on the floor',
   onTime: 'Shipments on time',
   late: 'Late shipments',
   short: 'Loads short of the order',
@@ -758,6 +824,19 @@ export function bottlenecks(s: GameState): Bottleneck[] {
     if (t.status !== 'waiting' || !t.assignedDock) continue;
     out.push({ id: `stuck:${t.id}`, tone: 'warn', title: `${t.id} stuck at Dock ${t.assignedDock.slice(1)}`, detail: t.note || 'Waiting', entity: { kind: 'truck', id: t.id } });
   }
+  // people and forklifts crossing paths
+  const safety = siteSafety(s);
+  if (safety.nearMissesToday >= SAFETY.warnMisses || safety.accidentsRecent > 0) {
+    const n = safety.nearMissesToday;
+    out.push({
+      id: 'safety',
+      tone: safety.accidentsRecent > 0 ? 'bad' : 'warn',
+      title: safety.accidentsRecent > 0 ? `Accident on the floor: safety ${safety.score}/100` : `${n} near miss${n === 1 ? '' : 'es'} on the floor today`,
+      detail: 'People on foot and forklifts are crossing paths. Pedestrian barriers keep them apart; safety training makes an accident less likely.',
+      entity: { kind: 'warehouse', id: 'site' },
+      upgrade: buyable('pedestrianBarriers') ?? buyable('safetyTraining'),
+    });
+  }
   // storage
   const c = storageCounts(s, L);
   const util = c.capacity ? c.used / c.capacity : 0;
@@ -810,7 +889,8 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   }
   for (const d of Object.values(s.docks)) {
     if (!dockNeedsChecker(s, d.id) || checkerAt(s, d.id) || coming((m) => m.post?.kind === 'dock' && m.post.id === d.id)) continue;
-    out.push({ id: `chk:${d.id}`, tone: 'info', title: `No dock checker at Dock ${d.number}`, detail: 'Unloading and loading are slower: the operator signs for every pallet.', entity: { kind: 'dock', id: d.id }, staff: true });
+    const detail = d.conveyor ? 'The driver lifts the load onto the conveyor alone, at about half the pace.' : 'Unloading and loading are slower: the operator signs for every pallet.';
+    out.push({ id: `chk:${d.id}`, tone: 'info', title: `No dock checker at Dock ${d.number}`, detail, entity: { kind: 'dock', id: d.id }, staff: true });
   }
   if (s.staff && clerksAtGate(s) === 0 && !coming((m) => m.role === 'clerk')) {
     out.push({ id: 'kiosk', tone: 'info', title: 'Gate on self-service', detail: 'With no gate clerk, check-in takes 2.5 times as long.', entity: { kind: 'gate', id: 'gate' }, staff: true });
@@ -845,6 +925,19 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   const pendingTasks = Object.values(s.tasks).filter((k) => k.status === 'pending').length;
   if (fu >= 0.85 && pendingTasks >= 4) {
     out.push({ id: 'fleet', tone: 'warn', title: `Forklifts ${Math.round(fu * 100)}% busy`, detail: `${pendingTasks} jobs waiting for a free forklift.`, entity: null, upgrade: buyable('buyForklift') });
+  }
+  // a sorting area with no conveyor yet (bought before conveyors came with it): every delivery takes two forklift trips
+  if (L.sortingArea && !Object.values(s.docks).some((d) => d.conveyor)) {
+    const dock = conveyorDockFor(s);
+    if (dock) {
+      out.push({
+        id: 'conveyor',
+        tone: 'info',
+        title: `Fit a conveyor at Dock ${dock.number}`,
+        detail: `Deliveries there would ride a conveyor straight to the sorting area, one forklift trip instead of two. ${fmtMoney(CONVEYOR.fitCost)}, from the dock's panel.`,
+        entity: { kind: 'dock', id: dock.id },
+      });
+    }
   }
   out.push(...clientIssues(s));
   const order: Record<Tone, number> = { bad: 0, warn: 1, info: 2, accent: 3, neutral: 4, good: 5 };

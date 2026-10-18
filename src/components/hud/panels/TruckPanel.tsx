@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import { useSim, rowsEqual, deepEqual } from '../../../hooks/useSim';
 import { getState } from '../../../stores/gameStore';
 import { carrier } from '../../../data/carriers';
+import { freightWords } from '../../../data/products';
 import { TRUCK_STATUS_LABEL, TRUCK_STATUS_TONE, shipmentClock, truckActivity } from '../../../game/ui-model/describe';
 import { truckProgress } from '../../../game/systems/truckSystem';
 import { isDockedStatus, isOnSite } from '../../../game/simulation/helpers';
@@ -46,6 +47,8 @@ export function TruckPanel({ id }: { id: string }) {
       onSite: isOnSite(t),
       spawned: t.spawned,
       onBoard: t.cargo.length,
+      /** What the client ordered: cages of mail and parcels, pallets of goods. */
+      carries: sh ? freightWords(sh.lines) : '',
       capacity: t.capacity,
       total: sh?.totalPallets ?? t.cargo.length,
       done: sh ? (t.direction === 'inbound' ? sh.totalPallets - t.cargo.length : t.cargo.length) : 0,
@@ -181,6 +184,11 @@ export function TruckPanel({ id }: { id: string }) {
           </KV>
           {v.due ? <KV label="Due at customer">{v.due}</KV> : null}
           <KV label="Speed">{v.spawned ? `${fmtSpeedKmh(v.speed)}${v.onSite ? ' inside facility' : ''}` : 'Not on site yet'}</KV>
+          {v.carries ? (
+            <KV label={v.direction === 'inbound' ? 'Delivering' : 'Order'} wrap>
+              {v.carries}
+            </KV>
+          ) : null}
           <KV label="Cargo">
             {v.onBoard} / {v.capacity} pallets
           </KV>

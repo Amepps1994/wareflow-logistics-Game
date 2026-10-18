@@ -53,13 +53,15 @@ interface StepCopy {
 const TAB_NAME: Record<CoachTab, string> = { stock: 'Stock', staff: 'Staff', upgrades: 'Upgrades', contracts: 'Contracts' };
 
 /** The mission's steps, in TUTORIAL_STEP order. */
-function stepCopy(step: number, v: { outDock: string; outTo: string; vans: boolean }): StepCopy {
+function stepCopy(step: number, v: { outDock: string; outTo: string; vans: boolean; conveyor: boolean }): StepCopy {
   switch (step) {
     case TUTORIAL_STEP.welcome:
       return {
         topic: 'Mission: your first shift',
         title: 'Welcome to WareFlow',
-        body: `You run ${v.vans ? 'a small van unit' : 'a distribution centre'} at Southfield. Trucks bring goods in, forklifts put them away, and orders go back out before their deadline.`,
+        body: v.conveyor
+          ? `You run ${v.vans ? 'a small van unit' : 'a distribution centre'} at Southfield. Trucks bring mail, parcels and goods in, a conveyor carries them to the sorting area, forklifts put them away, and orders go back out before their deadline.`
+          : `You run ${v.vans ? 'a small van unit' : 'a distribution centre'} at Southfield. Trucks bring goods in, forklifts put them away, and orders go back out before their deadline.`,
         points: [
           'This mission walks you through one shift: unloading, stock, loading, staff, upgrades and contracts.',
           `Finish it for $${TUTORIAL_REWARD.cash.toLocaleString('en-US')} and ${TUTORIAL_REWARD.xp} XP.`,
@@ -69,7 +71,9 @@ function stepCopy(step: number, v: { outDock: string; outTo: string; vans: boole
       return {
         topic: 'Deliveries',
         title: 'A delivery is arriving',
-        body: `${TUTORIAL_TRUCK} is pulling up to the gate with pallets for your racks. Click it in the yard (blue marker) to see what it carries, or find it in the Trucks list on the Overview tab.`,
+        body: v.conveyor
+          ? `${TUTORIAL_TRUCK} is pulling up to the gate with the post: cages of parcels and mail. Click it in the yard (blue marker) to see what it carries, or find it in the Trucks list on the Overview tab.`
+          : `${TUTORIAL_TRUCK} is pulling up to the gate with pallets for your racks. Click it in the yard (blue marker) to see what it carries, or find it in the Trucks list on the Overview tab.`,
       };
     case TUTORIAL_STEP.dock:
       return {
@@ -79,12 +83,23 @@ function stepCopy(step: number, v: { outDock: string; outTo: string; vans: boole
         points: ['Once the tutorial is over, the yard autopilot gives trucks a dock for you. Your own orders always win.'],
       };
     case TUTORIAL_STEP.unload:
-      return {
-        topic: 'Unloading',
-        title: 'Watch the forklifts unload',
-        body: 'A forklift lifts each pallet off the truck, a dock checker signs for it at the door, and it is carried to a free rack slot.',
-        points: ['Stock only counts once a pallet lands in the racks.', 'More forklifts, and a checker at every door, make this faster.'],
-      };
+      return v.conveyor
+        ? {
+            topic: 'Receiving',
+            title: 'Watch it ride the conveyor',
+            body: 'Dock 2 is your inbound door: the dock checker lifts each cage onto the conveyor, it climbs over the aisle to the sorting area and drops down a chute into a sort lane. A sorter scans, checks and labels it, then a forklift puts it away.',
+            points: [
+              'Stock only counts once a cage or pallet lands in the racks.',
+              'Dock 1 is your outbound door: forklifts pick orders to its staging lane and load them there.',
+              'More sorters keep the lanes clear; if they fill up, the conveyor backs up to the door.',
+            ],
+          }
+        : {
+            topic: 'Unloading',
+            title: 'Watch the forklifts unload',
+            body: 'A forklift lifts each pallet off the truck, a dock checker signs for it at the door, and it is carried to a free rack slot.',
+            points: ['Stock only counts once a pallet lands in the racks.', 'More forklifts, and a checker at every door, make this faster.'],
+          };
     case TUTORIAL_STEP.stock:
       return {
         topic: 'Stock management',
@@ -156,7 +171,10 @@ function stepCopy(step: number, v: { outDock: string; outTo: string; vans: boole
 }
 
 /** Step 3 while TRK-2206 is still loading at Dock 1 (it leaves a few seconds into the shift, so most players see the line above). */
-const dock1BusyBody = (truckId: string) => `Dock 1 is busy loading ${truckId}, so press Assign Dock 2 in the truck panel, or right-click Dock 2 in the yard.`;
+const dock1BusyBody = (truckId: string, conveyor: boolean) =>
+  conveyor
+    ? `Dock 2 is your inbound door, with a conveyor to the sorting area (Dock 1 loads orders: ${truckId} is there now). Press Assign Dock 2 in the truck panel, or right-click Dock 2 in the yard.`
+    : `Dock 1 is busy loading ${truckId}, so press Assign Dock 2 in the truck panel, or right-click Dock 2 in the yard.`;
 
 /** The loading step once the truck leaves (loaded, or sent off early by the player). */
 const leavingBody = (to: string, loaded: boolean) => `${TUTORIAL_OUTBOUND_TRUCK} is ${loaded ? 'loaded and ' : ''}leaving for ${to}. The step is done once it is through the gate.`;
@@ -185,16 +203,18 @@ function TutorialCard() {
       dock1Truck: st.docks.D1?.truckId ?? null,
       dock: truck?.assignedDock ?? null,
       vans: !!st.building && st.building.size === 1,
+      // the delivery's door has a conveyor to the sorting area (a new career's Dock 2)
+      conveyor: st.docks.D2?.conveyor === 'fitted',
     };
   }, deepEqual);
-  const copy = t ? stepCopy(t.step, { outDock: t.outDock, outTo: t.outTo, vans: t.vans }) : null;
+  const copy = t ? stepCopy(t.step, { outDock: t.outDock, outTo: t.outTo, vans: t.vans, conveyor: t.conveyor }) : null;
   // a tab step explains the tab once it is the open view
   const tabOpen = useUiStore((u) => !!copy?.tab && shownPage(u) === copy.tab);
   if (!t || !copy) return null;
   // once the truck has a dock the step moves on within a second: Dock 1 may be its own by then
   const body =
     t.step === TUTORIAL_STEP.dock && t.dock1Truck && !t.dock
-      ? dock1BusyBody(t.dock1Truck)
+      ? dock1BusyBody(t.dock1Truck, t.conveyor)
       : t.step === TUTORIAL_STEP.load && t.outLeaving
         ? leavingBody(t.outTo, t.outLoaded >= t.outTotal)
         : copy.body;

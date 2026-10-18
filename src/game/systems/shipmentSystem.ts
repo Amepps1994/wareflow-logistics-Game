@@ -12,11 +12,14 @@ import { adjustReputation, earn, notify, penalize, record, truckCenter } from '.
 import { dockX, LANES } from '../layout/siteLayout';
 import { taskPriority } from './taskSystem';
 import { cancelTask } from './taskSystem';
-import { product } from '../../data/products';
-import { gameMinutes, plural } from '../../utils/format';
+import { freightWords, product } from '../../data/products';
+import { gameMinutes, hourOf, plural } from '../../utils/format';
 import { DELAY, DELAY_NOTICE_MIN } from '../config/delays';
+import { TALLY_WEATHER, emptyTally } from '../config/achievements';
+import { currentWeather } from './weatherSystem';
 import { mainDelay } from './delaySystem';
 import { recordContractOutcome } from './contractSystem';
+import { officeEffects } from './officeEffects';
 
 export function shipmentSystem(ctx: SimContext): void {
   const { s } = ctx;
@@ -46,8 +49,9 @@ export function shipmentSystem(ctx: SimContext): void {
 
 export function choosePlannedDock(ctx: SimContext, sh: Shipment): string {
   const { s } = ctx;
-  const docks = Object.values(s.docks).filter((d) => d.mode !== 'inbound');
-  const pool = docks.length ? docks : Object.values(s.docks);
+  // never a conveyor dock (its lane is the conveyor's) or one being fitted with one
+  const docks = Object.values(s.docks).filter((d) => d.mode !== 'inbound' && !d.conveyor);
+  const pool = docks.length ? docks : Object.values(s.docks).filter((d) => !d.conveyor);
   let best = pool[0]!;
   let bestScore = Infinity;
   for (const d of pool) {
@@ -66,8 +70,10 @@ export function choosePlannedDock(ctx: SimContext, sh: Shipment): string {
   return best.id;
 }
 
+/** Order processing: the order is checked, given its door and its stock allocated (the picks follow). */
 export function releaseOutbound(ctx: SimContext, sh: Shipment): void {
   sh.released = true;
+  sh.steps.processed ??= ctx.s.time;
   if (!sh.plannedDock) sh.plannedDock = choosePlannedDock(ctx, sh);
   allocate(ctx, sh);
 }
@@ -90,7 +96,8 @@ export function allocate(ctx: SimContext, sh: Shipment): void {
         p.loc.kind === 'slot' &&
         L.slots[p.loc.slotId]?.kind === 'rack',
     );
-    if (ctx.mods.smart) {
+    // planned (operations software, or logistics coordinators): the stock nearest the order's door, low levels first
+    if (ctx.mods.planned) {
       candidates.sort((a, b) => {
         const da = a.loc.kind === 'slot' ? Math.abs(L.slots[a.loc.slotId]!.x - planned) + L.slots[a.loc.slotId]!.level * 4 : 0;
         const db = b.loc.kind === 'slot' ? Math.abs(L.slots[b.loc.slotId]!.x - planned) + L.slots[b.loc.slotId]!.level * 4 : 0;
@@ -114,6 +121,8 @@ export function allocate(ctx: SimContext, sh: Shipment): void {
   }
   const wasShort = sh.short;
   sh.short = short;
+  // replenishment: every pallet of the order found in stock (at once, or once deliveries have brought it in)
+  if (short === 0) sh.steps.replenished ??= s.time;
   if (short > 0 && wasShort === 0) {
     const missing = sh.lines
       .map((l) => ({ l, have: sh.palletIds.filter((id) => s.pallets[id]?.sku === l.sku).length }))
@@ -169,6 +178,8 @@ function recordOutcome(ctx: SimContext, sh: Shipment, onTime: boolean, fraction:
   m.onTimeWindow.push(onTime && inFull);
   if (m.onTimeWindow.length > ON_TIME_WINDOW) m.onTimeWindow.shift();
   m.completedToday++;
+  // a perfect order: on time, in full and undamaged
+  if (onTime && inFull && sh.damagedShipped === 0) m.perfectToday = (m.perfectToday ?? 0) + 1;
   if (!onTime) {
     m.lateToday++;
     const cause = mainDelay(sh);
@@ -176,6 +187,14 @@ function recordOutcome(ctx: SimContext, sh: Shipment, onTime: boolean, fraction:
       const by = (m.lateByCause ??= {});
       by[cause] = (by[cause] ?? 0) + 1;
     }
+  }
+  // the achievements' tally: shipments on time by night and in the weather (config/achievements.ts)
+  if (onTime) {
+    const tally = (s.progress.tally ??= emptyTally());
+    const h = hourOf(s.time);
+    if (h >= 22 || h < 6) tally.night++;
+    const kind = TALLY_WEATHER[currentWeather(s).kind];
+    if (kind) tally[kind]++;
   }
   // gains shrink towards the top, so reputation tracks the service instead of filling up
   adjustReputation(s, onTime ? onTimeReputation(s.reputation) : REPUTATION.late, onTime ? 'onTime' : 'late');
@@ -231,9 +250,11 @@ export function deliverInbound(ctx: SimContext, sh: Shipment, t: Truck): void {
   const lateBy = Math.round(gameMinutes(s.time - sh.deadline));
   const title = `${sh.id} delivered`;
   const ref = { kind: 'shipment' as const, id: sh.id };
+  // what came off: the whole order in its own words (cages of parcels, pallets of goods), or the pallets of a part load
+  const what = fraction >= 0.999 ? freightWords(sh.lines) : `${sh.picked} pallets`;
   // on time and in full is routine: in the bell, already read, while the +$ floats up over the truck
   if (onTime && fraction >= 0.999) {
-    record(ctx, 'success', title, `${t.id} unloaded ${sh.picked} pallets from ${sh.origin}. +$${sh.revenueEarned.toLocaleString('en-US')}`, ref);
+    record(ctx, 'success', title, `${t.id} unloaded ${what} from ${sh.origin}. +$${sh.revenueEarned.toLocaleString('en-US')}`, ref);
     return;
   }
   notify(
@@ -241,7 +262,7 @@ export function deliverInbound(ctx: SimContext, sh: Shipment, t: Truck): void {
     onTime ? 'success' : 'warning',
     title,
     onTime
-      ? `${t.id} unloaded ${sh.picked} pallets from ${sh.origin}. +$${sh.revenueEarned.toLocaleString('en-US')}`
+      ? `${t.id} unloaded ${what} from ${sh.origin}. +$${sh.revenueEarned.toLocaleString('en-US')}`
       : `Unloaded ${lateBy} min late${lateReason(sh)}. Penalty $${sh.penaltyCharged.toLocaleString('en-US')}.`,
     ref,
     true,
@@ -263,6 +284,10 @@ export function deliverOutbound(ctx: SimContext, sh: Shipment): void {
   sh.late = !onTime;
   let revenue = sh.revenue * fraction;
   if (onTime) revenue *= 1 + ECONOMY.onTimeBonusShare;
+  // the shipping documents and tracking the logistics coordinators sent with it: the customer pays a little more
+  const tracking = sh.tracking ? officeEffects(s).tracking : 0;
+  if (tracking > 0 && s.office) s.office.trackingToday = (s.office.trackingToday ?? 0) + revenue * tracking;
+  revenue *= 1 + tracking;
   sh.revenueEarned = Math.round(revenue);
   const at = { x: LANES.spine.south, z: LANES.road.z };
   earn(ctx, sh.revenueEarned, `Delivered ${sh.id}`, at, xpNote(shipmentXp(sh, onTime, fraction)));
