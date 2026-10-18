@@ -9,21 +9,26 @@
  * its first option when the cash allows, as an attentive player would. With
  * `save` as the seventh, once it reaches the level that opens the second site
  * it buys nothing more (bar rack space when the racks are nearly full) until
- * it has the cash to open it, and says when that was. It
+ * it has the cash to open it, and says when that was. With `expand` instead it
+ * also opens the second site then (without growing the first warehouse
+ * before it), and runs both sites by the same rules from there. It
  * starts as a new career does, in the small van unit, unless the fifth
  * argument is `classic` (the three-dock building from before warehouse
- * sizes).
+ * sizes). `network` as the eighth runs the career as the game does, through
+ * the site network (goals, the daily target and their rewards included);
+ * `expand` always does, so compare it with `grow network`.
  *
  * Reports every few game hours (level, XP, cash, profit, on-time share,
  * workload, clients, and what moved reputation that day) and, at the end,
  * when each level was reached.
  *
- * Usage: npm run sim:career -- [gameHours=48] [seed=20481] [maxLoad=0.85] [reportEvery=4] [unit|classic] [decide|defaults] [save]
+ * Usage: npm run sim:career -- [gameHours=48] [seed=20481] [maxLoad=0.85] [reportEvery=4] [unit|classic] [decide|defaults] [grow|save|expand] [network]
  * (maxLoad is the rush-hour workload, as the Contracts tab shows it.)
  */
 import { createInitialState } from '../src/game/simulation/createInitialState';
 import { Simulation } from '../src/game/simulation/Simulation';
-import { createCommands } from '../src/game/simulation/commands';
+import { Network } from '../src/game/simulation/Network';
+import { createCommands, type Commands } from '../src/game/simulation/commands';
 import { getLayout } from '../src/game/layout/siteLayout';
 import { storageCounts } from '../src/game/simulation/helpers';
 import { dockUtilization, forkliftUtilization, onTimeRate } from '../src/game/systems/metricsSystem';
@@ -44,19 +49,47 @@ const reportEvery = Number(argv[3] || 4);
 const start = argv[4] === 'classic' ? 'classic' : 'unit';
 /** `decide`: answer each event with its first (primary) option when the cash allows; otherwise every event takes its default. */
 const decide = argv[5] === 'decide';
+/** `expand`: as `save`, and open the second site once the cash is there, then run both. */
+const expand = argv[6] === 'expand';
 /** `save`: from the level that opens the second site, save up for it instead of buying more. */
-const saveForSite = argv[6] === 'save';
+const saveForSite = argv[6] === 'save' || expand;
 const second = SITES.find((x) => x.openCost > 0)!;
 let affordAt: number | null = null;
+let openedAt: number | null = null;
 
-const sim = new Simulation(createInitialState({ tutorial: false, seed, start }));
-const cmd = createCommands(sim);
+const first = createInitialState({ tutorial: false, seed, start });
+/** The site network, as the game runs a career (null: the first site's simulation on its own, as before). */
+const net = expand || argv[7] === 'network' ? new Network([first]) : null;
+const home = net ? net.active : new Simulation(first);
+const commands = new Map<Simulation, Commands>();
+const commandsFor = (x: Simulation): Commands => {
+  let c = commands.get(x);
+  if (!c) commands.set(x, (c = createCommands(x)));
+  return c;
+};
+/** The site the player is deciding for (the first, unless the loop below is going round the sites). */
+let sim = home;
+let cmd = commandsFor(home);
 const s = (): GameState => sim.state;
+const sims = (): Simulation[] => (net ? net.order().map((id) => net.sites.get(id)!) : [home]);
 const HOUR = 60 * SIM_SECONDS_PER_GAME_MINUTE;
 
 const log: string[] = [];
 const levelAt: Record<number, number> = { 1: 0 };
 const tally = { accepted: 0, renewed: 0, declined: 0, bought: [] as string[] };
+/** Pacing marks: the first paid delivery and the first contract signed (game seconds). */
+const firsts: { paid: number | null; contract: number | null } = { paid: null, contract: null };
+/**
+ * When something new to decide came up: a decision card, a contract offer, a level, an upgrade or the warehouse's next
+ * size coming within reach of the cash. The longest stretch without one is the passive play a player would sit
+ * through (at whatever speed they choose).
+ */
+const choiceAt: number[] = [0];
+/** The same without the contract offers: a decision card, a level, an upgrade or a size newly in reach. */
+const majorAt: number[] = [0];
+const seenEvents = new Set<string>();
+const seenOffers = new Set<string>();
+const affordable = new Set<string>();
 
 /** Workload if `terms` replaced the terms of contract `id` (a renewal), or were added. */
 function loadWith(terms: ContractTerms, replaces: string | null): number {
@@ -112,6 +145,7 @@ function decideOffers(): void {
     if (!r.ok) continue;
     if (o.renewalOf) tally.renewed++;
     else tally.accepted++;
+    firsts.contract ??= s().time;
     log.push(`  ${clockString(s().time)} d${s().day} ${o.renewalOf ? 'renewed' : 'signed'} ${o.client} (load ${Math.round(load * 100)}%, $${dailyValue(o.terms)}/day)`);
     return; // one decision at a time: the workload has changed
   }
@@ -131,9 +165,14 @@ function buy(id: UpgradeId, reserve: number): boolean {
   return r.ok;
 }
 
-/** Saving for the second site: it may open, and the cash is not there yet. */
+/** Saving for the second site: it may open, and the cash is not there yet (with `expand`: it is not open yet). */
 function saving(): boolean {
-  return saveForSite && affordAt === null && s().progress.level >= second.unlockLevel;
+  return saveForSite && (expand ? openedAt === null : affordAt === null) && s().progress.level >= second.unlockLevel;
+}
+
+/** Revenue, and costs with penalties, over every open site so far. */
+function totals(): { rev: number; cost: number } {
+  return sims().reduce((a, x) => ({ rev: a.rev + x.state.economy.revenueTotal, cost: a.cost + x.state.economy.costsTotal + x.state.economy.penaltiesTotal }), { rev: 0, cost: 0 });
 }
 
 function decideUpgrades(): void {
@@ -172,24 +211,65 @@ let lastDone = 0;
 let lastDoneAt = 0;
 let stuckWarned = false;
 let lastCash = s().economy.cash;
-let lastRev = s().economy.revenueTotal;
-let lastCost = s().economy.costsTotal + s().economy.penaltiesTotal;
+let lastRev = totals().rev;
+let lastCost = totals().cost;
 console.log(`career: ${hours} game hours, seed ${seed}, accept offers up to ${Math.round(maxLoad * 100)}% rush-hour workload, ${start === 'unit' ? 'from the small van unit' : 'from the classic three-dock building'}`);
 console.log('time     lvl    xp     cash   rev/h  cost/h profit/h onTime  rep  fl%  dk%  clients offers');
 const totalTicks = Math.round(hours * HOUR * 30);
 for (let i = 0; i < totalTicks; i++) {
-  sim.tick();
-  if (i % 60 === 0) sim.drainEffects();
-  for (const ev of s().events) {
-    if (ev.resolved) continue;
-    const primary = ev.options.find((o) => o.tone === 'primary');
-    if (decide && primary && s().economy.cash - (primary.cost ?? 0) > 4000 && cmd.resolveEvent(ev.id, primary.id).ok) continue;
-    ev.expiresAt = s().time;
+  if (net) net.tick();
+  else home.tick();
+  if (i % 60 === 0) (net ?? home).drainEffects();
+  for (const x of sims()) {
+    for (const ev of x.state.events) {
+      if (ev.resolved) continue;
+      const primary = ev.options.find((o) => o.tone === 'primary');
+      if (decide && primary && x.state.economy.cash - (primary.cost ?? 0) > 4000 && commandsFor(x).resolveEvent(ev.id, primary.id).ok) continue;
+      ev.expiresAt = x.state.time;
+    }
   }
-  if (s().progress.level > Object.keys(levelAt).length) levelAt[s().progress.level] = s().time;
+  if (s().progress.level > Object.keys(levelAt).length) {
+    levelAt[s().progress.level] = s().time;
+    choiceAt.push(s().time);
+    majorAt.push(s().time);
+  }
+  if (firsts.paid === null && s().progress.shipmentsCompleted > 0 && s().economy.revenueTotal > 0) firsts.paid = s().time;
+  if (i % 300 === 0) {
+    // new things to decide: a card, an offer, an upgrade or the next size the cash now reaches (an offer alone is the
+    // routine kind: they come every half hour or so)
+    let fresh = false;
+    let offer = false;
+    for (const ev of s().events) if (!seenEvents.has(ev.id) && seenEvents.add(ev.id) && ev.options.length > 1) fresh = true;
+    for (const o of s().contracts.offers) if (!seenOffers.has(o.id) && seenOffers.add(o.id)) offer = true;
+    for (const def of UPGRADES) {
+      const lvl = s().upgrades[def.id] ?? 0;
+      const key = `${def.id}:${lvl}`;
+      if (affordable.has(key) || lvl >= def.maxLevel || !canBuyUpgrade(s(), def.id) || s().progress.level < def.requiresLevel) continue;
+      if (s().economy.cash >= upgradeCost(def, lvl)) {
+        affordable.add(key);
+        fresh = true;
+      }
+    }
+    const grow = nextSize(s());
+    if (grow && !affordable.has(`size:${grow.name}`) && !growBlocker(s(), s().progress.level, s().reputation) && s().economy.cash >= grow.cost) {
+      affordable.add(`size:${grow.name}`);
+      fresh = true;
+    }
+    if (fresh || offer) choiceAt.push(s().time);
+    if (fresh) majorAt.push(s().time);
+  }
   if (affordAt === null && s().progress.level >= second.unlockLevel && s().economy.cash >= second.openCost && s().reputation >= second.minReputation) {
     affordAt = s().time;
     log.push(`  ${clockString(s().time)} d${s().day} could open ${second.name} ($${second.openCost}) from here`);
+  }
+  // expanding: open it as soon as the cash is there with a cushion for wages
+  if (expand && net && openedAt === null && affordAt !== null && s().economy.cash >= second.openCost + 4000 && i % 300 === 0) {
+    const r = net.openSite(second.id);
+    if (r.ok) {
+      openedAt = s().time;
+      tally.bought.push(`open ${second.name}@d${s().day} ${clockString(s().time)}`);
+      log.push(`  ${clockString(s().time)} d${s().day} opened ${second.name} ($${second.openCost})`);
+    } else if (i % (300 * 60) === 0) log.push(`  ${clockString(s().time)} d${s().day} cannot open ${second.name} yet: ${r.message}`);
   }
   // a yard where nothing has finished for two game hours while trucks wait is stuck
   if (i % 300 === 0) {
@@ -217,13 +297,21 @@ for (let i = 0; i < totalTicks; i++) {
     }
   }
   if (i % (10 * 6 * 30) === 0) {
-    decideOffers();
-    decideUpgrades();
+    // the same player's rules at every open site
+    for (const x of sims()) {
+      sim = x;
+      cmd = commandsFor(x);
+      decideOffers();
+      decideUpgrades();
+    }
+    sim = home;
+    cmd = commandsFor(home);
   }
   if (i > 0 && i % Math.round(reportEvery * HOUR * 30) === 0) {
     const e = s().economy;
-    const rev = (e.revenueTotal - lastRev) / reportEvery;
-    const cost = (e.costsTotal + e.penaltiesTotal - lastCost) / reportEvery;
+    const now = totals();
+    const rev = (now.rev - lastRev) / reportEvery;
+    const cost = (now.cost - lastCost) / reportEvery;
     const w = workload(s());
     const row = [
       `${clockString(s().time)} d${s().day}`.padEnd(8),
@@ -253,8 +341,8 @@ for (let i = 0; i < totalTicks; i++) {
     console.log(`${row.join(' ')}  ${late ? `late today: ${late}` : ''}  util fl ${Math.round(forkliftUtilization(s()) * 100)}% dk ${Math.round(dockUtilization(s()) * 100)}%${rep ? `  rep today: ${rep}` : ''}`);
     for (const l of log.splice(0)) console.log(l);
     lastCash = e.cash;
-    lastRev = e.revenueTotal;
-    lastCost = e.costsTotal + e.penaltiesTotal;
+    lastRev = now.rev;
+    lastCost = now.cost;
   }
   if (s().gameOver) {
     console.log('GAME OVER');
@@ -280,5 +368,30 @@ console.log(
   `clients: ${Object.keys(s().contracts.active).length} active, signed ${tally.accepted}, renewed ${tally.renewed}; ended ${outcome('ended')}, walked away ${outcome('terminated')}, cancelled ${outcome('cancelled')} (last ${past.length} past)`,
 );
 console.log(`bought: ${tally.bought.join(', ') || 'nothing'}`);
+{
+  const e = s().economy;
+  const at = (t: number | null) => (t === null ? 'not within the run' : `${(t / HOUR).toFixed(1)} h`);
+  // stretches without anything new to decide, longest first, and the share of the run spent 2+ game hours from the last
+  const end = s().time;
+  const stretches = (at: number[], label: string) => {
+    const marks = [...at, end].sort((a, b) => a - b);
+    const gaps = marks.slice(1).map((t, k) => ({ from: marks[k]!, len: t - marks[k]! })).sort((a, b) => b.len - a.len);
+    const quiet = gaps.reduce((n, g) => n + Math.max(0, g.len - 2 * HOUR), 0);
+    return `${label}: ${at.length} in ${(end / HOUR).toFixed(0)} h, longest stretches without one ${gaps
+      .slice(0, 3)
+      .map((g) => `${(g.len / HOUR).toFixed(1)} h from ${(g.from / HOUR).toFixed(1)} h`)
+      .join(', ')}, time 2+ h after the last ${((quiet / end) * 100).toFixed(0)}%`;
+  };
+  console.log(
+    `first paid delivery: ${at(firsts.paid)}; first contract signed: ${at(firsts.contract)}; revenue $${Math.round(e.revenueTotal)}, costs $${Math.round(e.costsTotal)} (wages included), penalties $${Math.round(e.penaltiesTotal)}`,
+  );
+  if (net) {
+    const t = totals();
+    const each = sims().map((x) => `${x.state.siteId} $${Math.round(x.state.economy.revenueTotal)} revenue, on-time ${(onTimeRate(x.state) * 100).toFixed(0)}%`);
+    console.log(`network: ${second.name} opened ${at(openedAt)}; all sites: revenue $${Math.round(t.rev)}, costs and penalties $${Math.round(t.cost)}; ${each.join('; ')}`);
+  }
+  console.log(stretches(choiceAt, 'new choices (offers included)'));
+  console.log(stretches(majorAt, 'new choices besides offers (cards, levels, upgrades or a size in reach)'));
+}
 console.log(`final: cash $${Math.round(s().economy.cash)}, reputation ${s().reputation.toFixed(1)}, on-time ${(onTimeRate(s()) * 100).toFixed(1)}%`);
 console.log(`done in ${((Date.now() - t0) / 1000).toFixed(0)}s real`);
