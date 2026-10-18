@@ -45,6 +45,7 @@ Other scripts:
 | `npm run desktop:bench -- high,low 15` | Play a busy saved game in the desktop app on the current `dist/` build at each Graphics setting and report frames per second and frame times (vsync off; `--vsync`, `--shots=<folder>`, `--settings={"upscaler":"fsr","renderScale":67}` for an upscaler, and Chromium switches after `--`, see the script) |
 | `node scripts/desktop-session.mjs 10 high 4` | Play the busy save for 10 minutes at 8× and report the frame rate and memory every 30 s (`--size=1920x1080`, Chromium switches after `--`) |
 | `node scripts/ui-qa.mjs` | Screenshots and a readability audit (contrast, clipping, small text and controls) at five resolutions, three UI sizes and 125/150 % scaling, into `.cache/ui-qa` |
+| `node scripts/world-shots.mjs <folder> --save=<save.json>` | Photograph one saved game from fixed cameras at fixed hours and weather with the HUD hidden (the busy bench save unless `--save` names one that exists), so two runs on different code compare the art alone; `--only=<names>` picks shots, `--quality=`, `--hud` |
 
 ### Windows desktop app
 
@@ -947,7 +948,11 @@ Adafruit's warehouse and a truck's reversing alarm. Three loops follow the view:
 (BigSoundBank's "Truck engine" by Joseph Sardin), an electric whirr for the
 forklifts (factory fans recorded by IanStarGem, raised in pitch), and the yard
 in the background (an outdoor recording by Apostolinkyyti over an air
-conditioner's rumble by LudwigMueller). Settings → Sound lists who recorded
+conditioner's rumble by LudwigMueller). Those loops are the bed; the nearest
+few trucks and forklifts are heard on their own as well, each panned to where
+it is across the screen and pitched by its speed (a low idle at a door, a
+rising note as a truck pulls away), and a placed sound such as the reversing
+beeper comes from where it happens. Settings → Sound lists who recorded
 what, and `public/audio/CREDITS.md` gives each file's sources, edits and
 licence: all are CC0 except the reversing beeper and the yard ambience, which
 are CC BY-SA 4.0 because their source files come from the CC-Sounds pack.
