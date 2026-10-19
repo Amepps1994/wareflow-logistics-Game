@@ -333,6 +333,14 @@ function laneBusy(ctx: SimContext, pick: Vec2): boolean {
  */
 export const LANE_ADMIT = 2;
 
+/**
+ * A test switch, never changed by the game: `ownDoorRule: false` brings back 1.10.0's admission, which counted a
+ * docked truck's own work at its door against LANE_ADMIT with every other errand to that lane (the cause of 1.10's
+ * evening reputation collapse at a grown site). The multi-day regression suite (scripts/peaks.ts
+ * `--reintroduce=v1.10-admission`) and tests/peaks.test.ts turn it off to prove they still catch that collapse.
+ */
+export const ADMISSION = { ownDoorRule: true };
+
 /** Lanes a forklift's plan still has to queue for (not those it holds), once each. */
 export function plannedLanes(f: Forklift): string[] {
   const out: string[] = [];
@@ -389,7 +397,7 @@ function crowdedLane(ctx: SimContext, claims: Record<string, number>, task: Task
     // forklift is inside and another queueing. Counted against LANE_ADMIT with every errand to that lane, it stood
     // behind picks for later orders and put-aways out of the staging lane; at a grown site's evening peak the trucks
     // stood at their doors, the next found none free, and reputation fell from about 80 to under 40 in an evening.
-    if (zone === ownDoorLane(s, task)) {
+    if (ADMISSION.ownDoorRule && zone === ownDoorLane(s, task)) {
       const queued = !!s.locks[zone] && (s.lockQueue[zone] ?? []).some((id) => s.forklifts[id]?.waitingFor === zone);
       return queued ? { zone, why: `${laneLabel(zone)} has a forklift in it and another queueing: the job starts when one is through` } : null;
     }
