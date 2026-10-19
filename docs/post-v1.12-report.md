@@ -21,6 +21,9 @@ IMPLEMENTED, MEASURED, TESTED, EXPERIMENT, NOT RUN, REQUIRES HUMAN, REQUIRES HAR
 - **Charger screens** light while a forklift charges there, with a bar at its battery.
 - **The day after an upgrade**, the day report says what it was expected to ease and what the matching delays did,
   as an observation, not a controlled test.
+- **With crews set by hand below the fleet, a forklift nobody will drive this shift no longer keeps a charger all
+  shift** (Andrew: "Fix it"): its driver finishes the charge, parks it in a free bay and goes home. At a site with 4 of
+  8 forklifts crewed in the evening, late shipments fell from 9.4 to 6.6 a day.
 
 **Largest gameplay benefit:** the forecast now separates trouble. In 60 simulated runs (161 site-days), days the
 forecast read "Room to grow" averaged 5.0 late shipments, "Stretched" 7.8 and "Overloaded" 13.6–14.9; the 1.12
@@ -29,8 +32,10 @@ their 24 days (the forecast: none). **Largest visible graphics benefit:** the Op
 working floor into a close isometric frame, from the van unit to Regional (E.1).
 
 **Status: done for everything that can be automated. The human, hardware and owner gates are still open (G).**
-Nothing is pushed. No game rule, balance figure, save field or layout changed: the multi-day suite on this branch is
-byte-for-byte the 1.12 baseline (36 of 36 runs).
+Nothing is pushed. One game rule changed, on Andrew's word: the shift handover above, which only acts where a shift
+is rostered with fewer operators than forklifts. No balance figure, save field or layout changed. The multi-day suite
+passes every gate against the 1.12 baseline; 30 of its 36 runs are byte-for-byte 1.12's, and the 6 that changed are the
+Regional 10 stress runs (7 night operators for 10 forklifts).
 
 ## B. Environment and provenance
 
@@ -40,7 +45,7 @@ byte-for-byte the 1.12 baseline (36 of 36 runs).
 - Work branch `claude/project-thread-eizxpb` in a new worktree, `.worktrees\master-1.12`. Commits: `87f980c`
   forecast and audit, `10edb0b` Operations view, `bd718fa` the panels read the forecast, `80081fb` charger screens,
   `24be78a` test kit and forecast-guided player, `2f7af06` view leak check, `cb64bcb` guided-shift hint, `0b6485e`
-  hazard cage and reload-twin fixes, `860419d` the crew risk note, and this report. **Nothing pushed, no pull request,
+  hazard cage and reload-twin fixes, `860419d` the crew risk note, `d892831` this report, `4822596` the charger fix (and this update). **Nothing pushed, no pull request,
   tag, release or upload.**
 - PC: Core Ultra 7 270K Plus, 63.4 GB RAM, Windows 11 Pro 10.0.26300, NVIDIA RTX 5070 Ti (driver 32.0.16.1742) and
   Intel Graphics (driver 32.0.101.5869, LUID 0,84087, booted 14 October); Node 26.11.1, npm 11.20.0, Electron 44.7.0,
@@ -63,10 +68,12 @@ byte-for-byte the 1.12 baseline (36 of 36 runs).
 | Workload audit | `npm run sim:workload` | `scripts/workload-audit.ts`, `scripts/lib/workloadProbe.ts`; suite scenarios in `scripts/lib/peakScenarios.ts` (suite output unchanged) | — | IMPLEMENTED |
 | Forecast-guided career player | `--player=forecast` in `sim:career`, `sim:peaks`, `sim:workload`: signs by the forecast and buys the named limit's remedy | `scripts/lib/careerPlayer.ts` | — | EXPERIMENT (D.4, D.5) |
 | Test kit | Operations shots, view leak check (`--toggles`), UI-audit steps; five new playtest tasks | `scripts/world-shots*`, `scripts/ui-qa.mjs`, `docs/steam/playtest-*.md` | — | IMPLEMENTED |
+| Shift handover with a short roster (Andrew: "Fix it") | on a shift rostered with fewer operators than forklifts, once every operator has a forklift and none has this one, the outgoing driver finishes a charge under way, waits up to 20 game minutes for a free bay, unplugs and parks; nothing changes with every forklift crewed | `src/game/systems/staffSystem.ts` (`releaseOutgoing`) | `tests/staff.test.ts` (2: parked off the charger, failing on 1.12.0; handed over at the charger when relief comes) | IMPLEMENTED, TESTED, MEASURED |
 
 Not changed: the default camera, art, palette, materials, lighting, post-processing, worker population, cargo, any
-simulation rule, balance, reputation (road penalty stays 0.3 a truck a game minute), XP, prices, saves or layout.
-Rejected or deferred: a queueing-aware door model (D.3), moving uncrewed forklifts off chargers (G, an owner decision),
+other simulation rule, balance, reputation (road penalty stays 0.3 a truck a game minute), XP, prices, saves or layout.
+Rejected or deferred: a queueing-aware door model (D.3); a first version of the handover fix that unplugged whenever the
+relief had not yet arrived, which also moved fully crewed sites (classic Southfield on time 89 → 79 % in the suite);
 a sorter "scan only while scanning" pose (the scanner already shows while a sorter works; no evidence it misleads).
 
 ## D. Gameplay capacity evidence
@@ -98,8 +105,10 @@ The full calibration is in `docs/workload-forecast-calibration.md`. In short:
   figure is the 1.12 model's, unchanged; a risk note names one-door sites. A queueing-aware model is the top next step.
 - The named limit matches the game's booked delay cause in 17 % of held-up rush hours (1.12: 14 %): the game books time
   where trucks wait (mostly for a door), not at the limit that kept the door busy. Not a useful test either way.
-- A short crew (4 of 8) read 78 % "Room to grow" while the site ran 9.7 late a day: forklifts left without an operator
-  stood on two of three chargers all shift and the crewed ones queued to charge. Now a risk note; the behaviour is G.
+- A short crew (4 of 8) read 78 % "Room to grow" while the site ran 9.4 late a day: forklifts left without an operator
+  stood on two of three chargers all shift and the crewed ones queued to charge. Fixed in the simulation on Andrew's
+  word (C): 6 seeds, 72 h, late 9.4 → 6.6 a site-day, truck time lost 29.0 → 4.7 h a day, jobs waiting for a forklift
+  6.1 → 1.7, forklift-seconds waiting for a charger 127 → 90 an hour.
 - Chargers and door lanes are rough estimates (over-read at small sites, under-read with a 60 % charge threshold).
 - Found and fixed in the audit: a full four-position hazard cage read Regional as "Overloaded" (36 % of rush hours)
   with no storage delay at all; specialty zones are now risk notes unless an offer's goods need them.
@@ -206,11 +215,11 @@ All on this PC, 19 October 2026.
 | Command | 1.12.0 | Branch (final) |
 | --- | --- | --- |
 | `npm.cmd ci` (Electron's 44.7.0 binary copied from the 1.11 worktree) | — | PASS |
-| `npm.cmd run check` (typecheck, lint, unit tests, acceptance) | PASS: 640 tests, 19/19 | PASS: 665 tests (25 new: capacity 13, capacity view 7, camera 3, keyboard 1, status cues 1; the tutorial, contracts and waiting tests extended), 19/19 |
+| `npm.cmd run check` (typecheck, lint, unit tests, acceptance) | PASS: 640 tests, 19/19 | PASS: 667 tests (27 new: capacity 13, capacity view 7, camera 3, staff 2, keyboard 1, status cues 1; the tutorial, contracts and waiting tests extended), 19/19 |
 | `npm.cmd run build` | PASS | PASS (Vite's usual chunk-size notice) |
 | `npm.cmd run desktop:smoke` | PASS | PASS: four launches, WebGL, fonts, sounds, a killed launch's save kept, no network requests |
 | Steam folder: `electron-builder --config electron-builder.steam.yml` to the scratch folder, `steam-validate.mjs`, `desktop-smoke.mjs --channel steam` | 19 checks, 1 warning | PASS: 19 checks, 1 warning (exe not code-signed); Steam-channel smoke passed. Nothing uploaded |
-| `npm run sim:peaks -- all --baseline=tests/fixtures/peaks/baseline-post-1.11.json` (36 runs, 3–5 game days) | the baseline | PASS: all gates; **every run identical** to the baseline (reputation, on time, net, shipments, worst fall, collapse) |
+| `npm run sim:peaks -- all --baseline=tests/fixtures/peaks/baseline-post-1.11.json` (36 runs, 3–5 game days) | the baseline | Before the charger fix: PASS, **every run identical** to the baseline. With it: PASS, all gates; 30 runs identical; Regional 10 stress: on time 65.2 → 67.9 %, own-door wait p95 66 → 59 game min, revenue −2.3 %, shipments −3.7 %, still 6 of 6 collapsed. Kept as `tests/fixtures/peaks/baseline-post-1.12.json` |
 | `sim:peaks` with `--player=forecast` | — | EXPERIMENT (D.4): safety nets all zero, reloads identical; revenue and shipment gates fail by design (a different player) |
 | `npm run sim:workload -- all` (60 runs) | — | D, calibration notes; with `--player=forecast` as well |
 | `sim:career` 12 seeds × 3 policies × 2 players × 120 h | reproduces the 1.12 report | D.5; no game over, nobody below $0; seed 3's pre-existing STUCK warning in every group |
@@ -229,7 +238,8 @@ can be moved in Settings → Controls. Offline and security: no network code, te
 
 | Item | State | Owner / next actor |
 | --- | --- | --- |
-| **Forklifts left without an operator hold the chargers** (crews set by hand below the fleet: the evening and night at Regional with 4 of 8 crewed; also the suite's Regional 10 night) | MEASURED; risk note shipped; simulation unchanged | NEEDS OWNER: fix the behaviour (a driver going off shift parks a charged forklift in a bay), measured with the suite first, or leave it as the player's crew decision |
+| Forklifts left without an operator held the chargers (crews set by hand below the fleet) | FIXED on Andrew's word (C, D.3); suite gates pass | — |
+| Forklifts left without an operator drain while they stand (one went from 41 % to 0 % overnight in the trace) and come back to the next crew low | MEASURED, not changed | Claude, later: the outgoing driver could charge a low one before parking it, measured with the suite |
 | Door queues at one or two doors each way read "Room to grow" | MEASURED; risk note | Claude, next pass: a queueing-aware door figure (changes what players and the career player sign; suite and approval first) |
 | Independent playtest (now 20 tasks, five new) | NOT RUN, REQUIRES HUMAN | owner: `docs/steam/playtest-plan.md`, `playtest-observer-notes.md` |
 | 8 GB integrated-GPU laptop, 30+ min, with the Operations view | NOT RUN, REQUIRES HARDWARE | owner or tester: `docs/steam/human-test-kit.md` §2 |
@@ -246,8 +256,8 @@ Trade-offs to accept or reject:
 
 1. **Queueing-aware door figure** (player benefit high, risk medium, effort medium, confidence medium): the one
    limit the audit shows under-read; it needs the suite and an owner decision because it changes what gets signed.
-2. **Uncrewed forklifts off the chargers** (benefit medium at hand-set crews, risk low-medium, effort small): a sim
-   change, measured with the suite's Regional 10 and the audit's short-crew scenario, on the owner's word.
+2. **The night stall in career seed 3** (benefit unknown, risk low, effort small to look): no truck finished for two
+   game hours on day 2 at night, on 1.12.0 too; find out whether it is a quiet night or a jam.
 3. **Playtest the forecast and the Operations view** (benefit high, effort owner time): tasks 16–20; whether players
    find the view and read the bottleneck correctly decides what to do next.
 
@@ -271,6 +281,6 @@ Trade-offs to accept or reject:
 | M5 no unsupported rebalance | KEPT | no balance, price, XP, reputation change | — | — |
 | Multi-day safety gates | PASS | suite: 0 invariants, orphans, economy faults, reload differences | — | — |
 | Save compatibility | PASS | saveSafety fixtures 1.4–1.11; no schema change | — | — |
-| Uncrewed forklifts on chargers | MEASURED, risk note | calibration notes §5 | fix or leave | owner decision |
+| Uncrewed forklifts on chargers | FIXED (Andrew: "Fix it") | staff tests; audit 9.4 → 6.6 late a day; suite gates pass | — | — |
 | Independent playtest, headphones, Steam client, licence, AI disclosure | NOT RUN / NEEDS OWNER | kit in `docs/steam` | as listed in G | owner |
 | Publish | NOT DONE | — | "Push" / "Push and publish" | owner |

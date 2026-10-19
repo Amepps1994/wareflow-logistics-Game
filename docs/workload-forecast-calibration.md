@@ -122,8 +122,9 @@ What the measured visit times and door bookings were (all hours, from day 2):
 - **Part-crewed shifts.** With 4 of 8 forklifts crewed in the evening and at night (`regional-evening-short`) the
   forecast read 78 % at every rush and the site averaged 9.7 late shipments a day: the forklifts left without an
   operator stood on two of the three chargers all shift, so the crewed ones queued to charge and up to 10 jobs waited
-  for a forklift through the night (traced hour by hour). The forecast now adds a risk note wherever a shift leaves
-  forklifts uncrewed; the simulation behaviour itself is a decision for the owner (report, section G).
+  for a forklift through the night (traced hour by hour). Fixed in the simulation on the owner's word (the outgoing
+  driver parks a forklift nobody will drive off the charger): late shipments 9.4 → 6.6 a site-day, truck time lost
+  29.0 → 4.7 h a day on the same 6 seeds.
 - **Chargers** are an energy balance over the day: they over-read the classic warehouse and Regional 4 (forecast
   33–71 % against chargers busy 13–47 % in the rush) and under-read Regional 10 (59 % against 68–76 % busy, with
   queues from the 60 % charge threshold). Labelled an estimate; the threshold is a risk note.
