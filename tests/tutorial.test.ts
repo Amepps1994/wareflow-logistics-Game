@@ -5,6 +5,7 @@ import { EVENTS } from '../src/game/config/balance';
 import { gameMinutes, simSecondsFromGameMinutes } from '../src/utils/format';
 import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_REWARD, TUTORIAL_STEP, TUTORIAL_TRUCK, tutorialSystem } from '../src/game/systems/progressionSystem';
 import { shipmentStatusText } from '../src/game/ui-model/describe';
+import { stepCopy } from '../src/components/hud/tutorialCopy';
 
 const SKIP_MESSAGE = 'Tutorial skipped. Yard autopilot is on.';
 
@@ -290,4 +291,18 @@ test('skipping the guided shift starts the clients’ flows from that moment ins
   for (let i = 1; i < next.length; i++) assert.ok(next[i]! - next[i - 1]! >= simSecondsFromGameMinutes(3), `staggered, not one burst (${next.map((t) => Math.round((t - at) / 6)).join(', ')} min)`);
   h.run(60);
   assert.equal(Object.keys(h.s.shipments).length, before, 'no burst of bookings at the skip');
+});
+
+test('the unload step says how to open the roof again, on the key the player has it on', () => {
+  // the roof lifts by itself for this step and closes again after it; nothing else in the shift mentions it
+  for (const conveyor of [false, true]) {
+    const v = { outDock: '1', outTo: 'Leeds', vans: false, conveyor, roofKey: 'C' };
+    const unload = stepCopy(TUTORIAL_STEP.unload, v);
+    assert.ok(unload.points?.some((p) => p.includes('Press C, or the roof button')), `the ${conveyor ? 'conveyor' : 'forklift'} unload step names the roof key`);
+    assert.ok(stepCopy(TUTORIAL_STEP.unload, { ...v, roofKey: 'K' }).points?.some((p) => p.includes('Press K,')), 'a moved key is the one named');
+    // the other steps are as they were
+    for (const step of [TUTORIAL_STEP.welcome, TUTORIAL_STEP.dock, TUTORIAL_STEP.stock, TUTORIAL_STEP.load]) {
+      assert.ok(!JSON.stringify(stepCopy(step, v)).includes('roof'), `step ${step} says nothing of the roof`);
+    }
+  }
 });
