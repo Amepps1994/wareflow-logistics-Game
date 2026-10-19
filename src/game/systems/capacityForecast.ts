@@ -80,12 +80,7 @@ export type Risk =
   /** The cold room or the hazard cage is full: its goods' deliveries wait for room (nothing else does). */
   | { kind: 'zoneFull'; zone: 'cold' | 'hazard' }
   /** One door takes every delivery (or every order): trucks queue behind each other in the rush below the mark too. */
-  | { kind: 'oneDoor'; direction: 'inbound' | 'outbound' }
-  /**
-   * Forklifts without an operator on a shift: one left standing on a charger keeps it all shift, and the crewed ones
-   * queue to charge (seen in the workload audit with 4 of 8 crewed in the evening at Regional; not in the figures).
-   */
-  | { kind: 'idleOnChargers'; shift: ShiftId; uncrewed: number };
+  | { kind: 'oneDoor'; direction: 'inbound' | 'outbound' };
 
 /** What the forecast weighs on top of the site as it is. */
 export interface ForecastChange {
@@ -470,9 +465,6 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
   if (!sup.autoCrew) {
     const most = Math.max(...SHIFT_IDS.map((sh) => sup.crew[sh]));
     for (const sh of SHIFT_IDS) if (sup.crew[sh] < Math.min(most, sup.forklifts)) risks.push({ kind: 'shiftShort', shift: sh, operators: sup.crew[sh], forklifts: sup.forklifts });
-    // the shift with the most forklifts left without an operator, where there are chargers for them to stand on
-    const idle = SHIFT_IDS.map((sh) => ({ sh, n: sup.forklifts - sup.crew[sh] })).sort((a, b) => b.n - a.n)[0]!;
-    if (idle.n > 0 && sup.chargers > 0 && d.contracts > 0) risks.push({ kind: 'idleOnChargers', shift: idle.sh, uncrewed: idle.n });
   }
   if (sup.sortingArea) for (const sh of SHIFT_IDS) if (sup.sorters[sh] === 0 && d.inPallets > 0) risks.push({ kind: 'noSorters', shift: sh });
   if ((opts.threshold ?? sup.chargeThreshold) >= CAPACITY.highThreshold) risks.push({ kind: 'chargeThreshold', threshold: opts.threshold ?? sup.chargeThreshold });
