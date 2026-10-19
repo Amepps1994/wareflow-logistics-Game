@@ -674,20 +674,23 @@ function storeElsewhere(ctx: SimContext, f: Forklift, task: Task, shut: string):
 }
 
 /**
- * A forklift with no bay or charger to go to (more forklifts than places off the aisle), standing on the cross aisle
- * on or right against another forklift in its lane: jobs out of the same lanes end at the same spot clear of their
- * mouths, so a second one came to rest inside the first (Regional's east end of the aisle, where the first cannot pull
+ * A forklift with no bay or charger to go to (more forklifts than places off the aisle) that stands where it should not
+ * wait: inside a lane, holding it (its job was handed back there), so nobody else could get in; or on the cross aisle
+ * on or right against another forklift in its lane (jobs out of the same lanes end at the same spot clear of their
+ * mouths, so a second one came to rest inside the first, at Regional's east end of the aisle where the first cannot pull
  * forward). Steps to the nearest place it may stand by instead (as a player's "drive here" order picks one: clear of
  * the lane mouths, with room ahead to pull forward, not where another forklift stands or is heading), or null where it
- * stands is fine or there is nowhere. A lone forklift stays where its job left it (moving those too made forklifts
- * stand in through traffic more: one holding up two or more others a third longer at Regional).
+ * stands is fine or there is nowhere. A lone forklift on the aisle stays where its job left it (moving those too made
+ * forklifts stand in through traffic more: one holding up two or more others a third longer at Regional).
  */
 export function standBySteps(ctx: SimContext, f: Forklift, all: Forklift[]): ForkliftStep[] | null {
   const { L } = ctx;
-  if (f.parked > 0.01 || Math.abs(f.z - INTERIOR.crossZ) > 1.3) return null;
-  const dir = Math.sign(Math.cos(f.heading)) || 1;
-  const z = INTERIOR.crossZ + dir * FORKLIFT.laneOffset;
-  if (!spotTaken(ctx.s, f, f.x, z)) return null;
+  if (f.parked > 0.01) return null;
+  if (!f.locks.length) {
+    if (Math.abs(f.z - INTERIOR.crossZ) > 1.3) return null;
+    const dir = Math.sign(Math.cos(f.heading)) || 1;
+    if (!spotTaken(ctx.s, f, f.x, INTERIOR.crossZ + dir * FORKLIFT.laneOffset)) return null;
+  }
   const taken: { x: number; dir: number }[] = [...heldSpots(ctx.s, f)];
   for (const o of all) {
     if (o === f || o.parked > 0.01 || Math.abs(o.z - INTERIOR.crossZ) > 1.4) continue;
@@ -697,7 +700,7 @@ export function standBySteps(ctx: SimContext, f: Forklift, all: Forklift[]): For
     taken.push({ x: p.x, dir: Math.sign(p.z - INTERIOR.crossZ) || 1 });
   }
   const spot = holdSpot(L, f, f.x, taken);
-  if (!spot || (Math.abs(spot.x - f.x) < 0.3 && spot.dir === dir)) return null;
+  if (!spot || (!f.locks.length && Math.abs(spot.x - f.x) < 0.3 && Math.abs(f.z - (INTERIOR.crossZ + spot.dir * FORKLIFT.laneOffset)) < 0.3)) return null;
   const steps = moveSteps(ctx, f, spot);
   return steps.length ? steps : null;
 }

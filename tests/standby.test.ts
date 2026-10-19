@@ -94,3 +94,20 @@ test('a forklift alone where its job left it stays there; a reload does not move
   assert.equal(again.x, a.x);
   assert.equal(again.z, a.z);
 });
+
+test('a forklift left idle inside a lane, holding it, with no bay or charger free, drives out and lets the lane go', () => {
+  const { sim, s, L, a, b } = crowdedRegional();
+  Object.assign(b, { x: -33.8, prevX: -33.8 });
+  // its job was handed back while it stood in aisle 3 (as a forklift waiting there for a shut lane does)
+  const node = Object.values(L.nodes)
+    .filter((n) => n.zone === 'aisle:A3')
+    .sort((p, q) => p.z - q.z)[0]!;
+  Object.assign(a, { x: node.x, z: node.z, prevX: node.x, prevZ: node.z, heading: -Math.PI / 2, prevHeading: -Math.PI / 2, locks: ['aisle:A3'] });
+  s.locks['aisle:A3'] = a.id;
+  assert.ok(standBySteps(makeContext(s, sim.effects, TICK), a, Object.values(s.forklifts))?.length, 'it has somewhere to go');
+  for (let i = 0; i < Math.round(40 / TICK); i++) sim.tick();
+  assert.equal(s.locks['aisle:A3'], undefined, 'the aisle is free again');
+  assert.deepEqual(a.locks, []);
+  assert.ok(canHoldHere(L, a), 'it stands by on the cross aisle, clear of the lane mouths');
+  assert.deepEqual(checkInvariants(s), []);
+});
