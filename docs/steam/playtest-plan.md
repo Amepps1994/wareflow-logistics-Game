@@ -63,6 +63,33 @@ Readings for the playtest (to confirm or refute with people, not conclusions):
 10. At a busy site (Regional, or 6+ forklifts), find a job waiting for a lane and say what, if anything, would help;
     click a waiting forklift and say what the amber marker shows.
 11. Choose between growing the warehouse and opening a second site, and say why.
+12. After the guided shift, look inside the warehouse again without being told how (the roof button with the camera
+    controls, the roof key, or zooming in); note how long it takes and what they tried first.
+13. At a site with the sorting area, find out why a conveyor door has stopped (every sort lane full) and say whether
+    another forklift would help.
+14. Recover from a breakdown, or from more forklifts than chargers at a low battery, and say what they did.
+15. On a 1366×768 or 1280×720 screen: select a waiting forklift deep in an aisle and say which forklift holds it up,
+    from the world and from the panel.
+
+Questions to ask at the end (their words, noted as said; the observer's own reading goes in a separate column):
+
+- What is your next business goal, and how would you afford or unlock a new site?
+- Why did you upgrade the site you have rather than open a second one (or the other way round)?
+- Did the workload estimate on an upgrade or contract match what you then saw?
+- When a job waited a long time or a truck stood at its door, did it feel like something you could do something about?
+- When did you feel proud of how the warehouse ran?
+- When were you only waiting for time to pass?
+
+### Invitation (template)
+
+> We're testing a warehouse management game, WareFlow, before its release, and would value an hour or two of your
+> time on a Windows 10 or 11 PC. You play it your own way; we'd like to watch (or read your notes) and ask a few
+> questions at the end. Nothing is recorded without your say-so, the game sends nothing anywhere, and you will be
+> known only by a tester code (P01, P02 …), never by name, in anything we write. You can stop at any time.
+
+Give each tester a code (P01, P02 …) and keep the list that links codes to people apart from the notes, with the
+owner only. Before a moderated session, ask (and note) whether they agree to screen sharing and to short quotations
+in the notes; without a yes, take neither.
 
 The moderator's sheet for these tasks, with no personal data, is [playtest-observer-notes.md](playtest-observer-notes.md).
 

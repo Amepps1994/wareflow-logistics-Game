@@ -1,4 +1,5 @@
 import { useUiStore } from '../../stores/uiStore';
+import { boundKey, keyCap, type ShortcutAction } from '../../game/config/keys';
 import { labelsByPosition, useKeyLabels } from '../../hooks/useKeyLabels';
 import { IconButton } from '../ui/primitives';
 import { IconPlus, IconMinus, IconRotateCcw, IconRotateCw, IconHouse, IconScan, IconLayers, IconTag, IconLocateFixed } from '../ui/icons';
@@ -19,6 +20,8 @@ export function CameraToolbar() {
   // the rotate keys as the player's layout prints them (A and E on AZERTY), or US letters naming the position where the browser cannot tell
   const keys = useKeyLabels();
   const pos = labelsByPosition() ? ' key position' : '';
+  // the lettered shortcuts as the player has bound them (Settings → Controls), as the controls help shows them
+  const bound = (id: ShortcutAction) => keyCap(boundKey(id, settings.keybinds));
   const canFollow = selection?.kind === 'truck' || selection?.kind === 'forklift';
   return (
     <nav className={s.bar} aria-label="Camera controls">
@@ -27,19 +30,19 @@ export function CameraToolbar() {
       <span className={s.sep} />
       <IconButton icon={IconRotateCcw} label={`Rotate left (${keys.KeyQ}${pos})`} onClick={() => req({ kind: 'rotate', dir: -1 })} />
       <IconButton icon={IconRotateCw} label={`Rotate right (${keys.KeyE}${pos})`} onClick={() => req({ kind: 'rotate', dir: 1 })} />
-      <IconButton icon={IconHouse} label="Reset view (R)" onClick={() => req({ kind: 'reset' })} />
-      <IconButton icon={IconScan} label="Whole site (O)" onClick={() => req({ kind: 'overview' })} />
+      <IconButton icon={IconHouse} label={`Reset view (${bound('reset')})`} onClick={() => req({ kind: 'reset' })} />
+      <IconButton icon={IconScan} label={`Whole site (${bound('overview')})`} onClick={() => req({ kind: 'overview' })} />
       <span className={s.sep} />
       <IconButton
         icon={IconLayers}
-        label={`${ROOF_LABEL[settings.cutaway]} (C)`}
+        label={`${ROOF_LABEL[settings.cutaway]} (${bound('roof')})`}
         active={settings.cutaway !== 'auto'}
         onClick={() => update({ cutaway: ROOF_NEXT[settings.cutaway] })}
       />
-      <IconButton icon={IconTag} label={`${LABEL_LABEL[settings.labels]} (L)`} active={settings.labels !== 'smart'} onClick={() => update({ labels: LABEL_NEXT[settings.labels] })} />
+      <IconButton icon={IconTag} label={`${LABEL_LABEL[settings.labels]} (${bound('labels')})`} active={settings.labels !== 'smart'} onClick={() => update({ labels: LABEL_NEXT[settings.labels] })} />
       <IconButton
         icon={IconLocateFixed}
-        label={canFollow ? (following ? 'Stop following (F)' : 'Follow selected (F twice)') : 'Select a truck or forklift to follow'}
+        label={canFollow ? (following ? `Stop following (${bound('focus')})` : `Follow selected (${bound('focus')} twice)`) : 'Select a truck or forklift to follow'}
         active={following}
         disabled={!canFollow}
         onClick={() => {

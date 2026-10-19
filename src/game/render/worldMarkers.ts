@@ -177,6 +177,9 @@ export function updateWorldMarkers(markers: MarkerLayer, s: GameState, L: SiteLa
   const cfp = cause ? footprintOf(s, L, cause, alpha) : null;
   const from = cfp && sel ? footprintOf(s, L, sel, alpha) : null;
   markers.cause.set(cfp, 0.35, 0.14);
+  // the forklift at the root of a wait often stands deep in an aisle, behind the racks from the camera: with the roof
+  // lifted its corners show through them (steady, no glow); with the roof on they stay under it like everything inside
+  markers.cause.seeThrough = view.interior;
   markers.causeDots.set(
     cfp && from ? [{ x: from.x, z: from.z }, { x: cfp.x, z: cfp.z }] : null,
     0.75,

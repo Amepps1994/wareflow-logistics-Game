@@ -23,6 +23,7 @@ import { creditBlocker } from '../../game/ui-model/blockers';
 import { audio } from '../../game/audio/audioService';
 import { effectiveFixtures, type SiteId } from '../../game/config/sites';
 import { CONVEYOR } from '../../game/layout/conveyors';
+import { boundKey, keyCap } from '../../game/config/keys';
 
 export type ActionIcon =
   | 'tractor'
@@ -718,7 +719,7 @@ export function buildContextMenu(target: PickTarget, screen: { x: number; y: num
     items.push(toItem(focusAction(ref)));
     // with the roof closed a click inside lands on the building: the floor a forklift is sent to is under it
     const roofOn = ref.kind === 'warehouse' && sel?.kind === 'forklift' && ui().settings.cutaway === 'off';
-    if (!subtitle) subtitle = sel && !selIsTarget ? (roofOn ? `Open the roof (C) to give ${sel.id} orders inside` : `No orders for ${sel.id} here`) : undefined;
+    if (!subtitle) subtitle = sel && !selIsTarget ? (roofOn ? `Open the roof (${keyCap(boundKey('roof', ui().settings.keybinds))}) to give ${sel.id} orders inside` : `No orders for ${sel.id} here`) : undefined;
   } else if (!items.length) {
     if (sel?.kind === 'forklift' && target.surface === 'ground') subtitle = 'Forklifts work inside the warehouse';
     else if (sel) subtitle = `No orders for ${sel.id} here`;

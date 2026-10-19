@@ -323,17 +323,22 @@ test('right-clicking the closed roof with a forklift selected says how to open i
   useGameStore.getState().newGame({ tutorial: false, seed: 5 });
   const ui = useUiStore.getState();
   const was = ui.settings.cutaway;
+  const kb = ui.settings.keybinds;
   const roof = () => buildContextMenu({ entity: { kind: 'warehouse', id: 'site' }, surface: null, point: null }, { x: 0, y: 0 })!;
   try {
     ui.select({ kind: 'forklift', id: 'FL-01' });
     ui.updateSettings({ cutaway: 'off' });
     // it used to say only "No orders for FL-01 here"
     assert.equal(roof().subtitle, 'Open the roof (C) to give FL-01 orders inside');
+    // with the roof moved to another key (Settings → Controls) it names that key, not C
+    ui.updateSettings({ keybinds: { roof: 'k' } });
+    assert.equal(roof().subtitle, 'Open the roof (K) to give FL-01 orders inside');
+    ui.updateSettings({ keybinds: kb });
     // with the roof open a click lands on the building only at its walls
     ui.updateSettings({ cutaway: 'auto' });
     assert.equal(roof().subtitle, 'No orders for FL-01 here');
   } finally {
-    ui.updateSettings({ cutaway: was });
+    ui.updateSettings({ cutaway: was, keybinds: kb });
     ui.select(null);
   }
 });

@@ -18,8 +18,13 @@
  *   WAREFLOW_SESSION_SETTINGS JSON merged over the run's game settings (e.g. {"labels":"off"})
  *   WAREFLOW_SESSION_KEYS    keys pressed once the game runs, comma-separated (`space` pauses, `v` opens a page)
  *   WAREFLOW_SESSION_ORBIT   1: the camera turns all the while (Q held a moment every few seconds)
+ *   WAREFLOW_SESSION_HUD_MS  ms between HUD refreshes while the game runs (window.__wfHudMs; default the game's own)
+ *   WAREFLOW_SESSION_HIDE_HUD 1: nothing of the page is drawn over the 3D view (the HUD still updates, unseen), as
+ *                            the world screenshots hide it: tells the page's own drawing apart from the rest
+ *   WAREFLOW_SESSION_NO_BLUR 1: the HUD is drawn as usual but without its frosted-glass blur (backdrop-filter)
  *
- * Each sample also has the 95th and 99th percentile frame times since the last, and the WebGL work since the last
+ * Each sample also has the 95th and 99th percentile frame times since the last, the DOM mutation records since the last
+ * (how much of the page the HUD changed), and the WebGL work since the last
  * (bytes uploaded to textures and buffers; textures, buffers, programs and framebuffers made and deleted), counted by
  * wrapping the WebGL2 calls once the game runs (the game itself is unchanged).
  */
@@ -38,6 +43,9 @@ const EVERY = Number(process.env.WAREFLOW_SESSION_EVERY ?? 30);
 const OVERRIDES = process.env.WAREFLOW_SESSION_SETTINGS ? JSON.parse(process.env.WAREFLOW_SESSION_SETTINGS) : {};
 const KEYS = (process.env.WAREFLOW_SESSION_KEYS ?? '').split(',').filter(Boolean).map((k) => (k === 'space' ? ' ' : k));
 const ORBIT = process.env.WAREFLOW_SESSION_ORBIT === '1';
+const HUD_MS = Number(process.env.WAREFLOW_SESSION_HUD_MS || 0);
+const HIDE_HUD = process.env.WAREFLOW_SESSION_HIDE_HUD === '1';
+const NO_BLUR = process.env.WAREFLOW_SESSION_NO_BLUR === '1';
 
 // as desktop/main.mjs
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'";
@@ -72,6 +80,7 @@ const START = `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (ok, ms) => { for (const end = Date.now() + ms; !ok(); ) { if (Date.now() > end) return false; await sleep(100); } return true; };
   const button = (text) => [...document.querySelectorAll('button')].find((b) => b.textContent.includes(text));
+  if (${HUD_MS} > 0) window.__wfHudMs = ${HUD_MS};
   if (!(await until(() => button('Continue'), 20000))) return { error: 'no Continue button' };
   button('Continue').click();
   if (!(await until(() => !button('Continue') && document.querySelector('canvas'), 10000))) return { error: 'the game did not start' };
@@ -82,6 +91,9 @@ const START = `(async () => {
   canvas.addEventListener('webglcontextlost', () => s.lost++);
   canvas.addEventListener('webglcontextrestored', () => s.restored++);
   const tick = (now) => { s.frames++; s.worst = Math.max(s.worst, now - s.last); s.deltas.push(now - s.last); s.last = now; requestAnimationFrame(tick); };
+  // how much of the page changes: DOM mutation records (text, nodes, attributes) since the last sample
+  s.mutations = 0;
+  new MutationObserver((list) => { s.mutations += list.length; }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   requestAnimationFrame(tick);
   // WebGL work from here on: bytes uploaded, and objects made and deleted (the prototype is looked up at every call)
   const work = (window.__gl = { texBytes: 0, bufBytes: 0, tex: [0, 0], buf: [0, 0], prog: [0, 0], fb: [0, 0], sizes: {} });
@@ -121,10 +133,11 @@ const SAMPLE = `(() => {
   const d = s.deltas.sort((a, b) => a - b);
   const q = (p) => (d.length ? d[Math.min(d.length - 1, Math.floor(p * d.length))] : null);
   const g = window.__gl;
-  const out = { frames: s.frames, worst: s.worst, p95: q(0.95), p99: q(0.99), lost: s.lost, restored: s.restored, heap: performance.memory?.usedJSHeapSize ?? null, heapTotal: performance.memory?.totalJSHeapSize ?? null, clock: document.querySelector('[data-hud="top"]')?.textContent.match(/\\d{2}:\\d{2}/)?.[0] ?? null, nodes: document.getElementsByTagName('*').length, gl: g ? JSON.parse(JSON.stringify(g)) : null };
+  const out = { frames: s.frames, worst: s.worst, p95: q(0.95), p99: q(0.99), lost: s.lost, restored: s.restored, mutations: s.mutations, hudMs: window.__wfHudMs ?? null, heap: performance.memory?.usedJSHeapSize ?? null, heapTotal: performance.memory?.totalJSHeapSize ?? null, clock: document.querySelector('[data-hud="top"]')?.textContent.match(/\\d{2}:\\d{2}/)?.[0] ?? null, nodes: document.getElementsByTagName('*').length, gl: g ? JSON.parse(JSON.stringify(g)) : null };
   s.frames = 0;
   s.worst = 0;
   s.deltas = [];
+  s.mutations = 0;
   if (g) Object.assign(g, { texBytes: 0, bufBytes: 0, tex: [0, 0], buf: [0, 0], prog: [0, 0], fb: [0, 0], sizes: {} });
   return out;
 })()`;
@@ -160,6 +173,8 @@ app.whenReady().then(() => {
       return;
     }
     info = await win.webContents.executeJavaScript(START);
+    if (HIDE_HUD) await win.webContents.insertCSS('body * { visibility: hidden !important; } canvas { visibility: visible !important; }');
+    if (NO_BLUR) await win.webContents.insertCSS('* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }');
     if (info.error) return finish();
     const started = Date.now();
     for (let t = EVERY; t <= MINUTES * 60; t += EVERY) {

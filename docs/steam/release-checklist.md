@@ -3,6 +3,22 @@
 Fill in as each gate is passed: date, PC, build (the Desc on Steam's Builds page, `WareFlow <version>
 <commit>`), who checked. A row stays NOT TESTED until someone actually did it.
 
+## Release gates after 1.10.0 (2026-10-19)
+
+Rechecked on the post-1.10 branch (docs/post-v1.10-improvement-report.md). A gate is PASS only where something
+was actually run; everything that needs a person, a Steam account or other hardware stays open.
+
+| Gate | State | Evidence |
+| --- | --- | --- |
+| No save-loss bug, saves from 1.4.0 and 1.10.0 load | PASS (automated) | `tests/saveSafety.test.ts` (1.4.0 and 1.10.0 fixtures made with those releases' own code), smoke test hard kill |
+| No progression blocker or game-breaking traffic deadlock | PASS (automated, 12 scenarios × 6 seeds and 5 × 18, 0 invariant violations; 72 career runs of 120 game h, none stuck; 1.10.0's evening reputation collapse at a grown site fixed) | traffic and career tables in the report |
+| Intel integrated GPU memory on the minimum specification | BLOCKED / UNVERIFIED: no 8 GB laptop tested | report section 5; laptop procedure in master-pass-2026-10.md section 9 |
+| Independent players finish the tutorial and understand the core loop | NOT RUN | [playtest-plan.md](playtest-plan.md) |
+| Third-party rights (sound provenance, codecs) and AI disclosure | NEEDS OWNER SIGN-OFF | [licensing-findings.md](licensing-findings.md) |
+| Steam client install, launch, offline, overlay | NOT RUN (no App ID) | [steamworks-setup.md](steamworks-setup.md) |
+| Headphones listening review | NOT RUN | checklist in master-pass-2026-10.md section 6 |
+| Store content, accessibility and privacy checklists | NOT SIGNED OFF | [marketing-assets-checklist.md](marketing-assets-checklist.md), [ui-and-accessibility-qa.md](ui-and-accessibility-qa.md) |
+
 ## Release criteria matrix (as of 2026-10-15)
 
 | Gate | State | Evidence |
@@ -59,6 +75,7 @@ npm.cmd run steam:scripts -- --app <App ID> --depot <depot ID> --upload --branch
 - Large forklift fleets (8+ on one site) sometimes resolve a jam by one forklift passing through another
   (visible, not progression-blocking; `npm.cmd run sim:traffic`).
 - Without a usable GPU the game draws in software: about 23 fps on Low at 1080p, 31 fps at 720p.
-- On Intel integrated graphics the GPU process's memory climbs to about 4.4 GB over ~18 minutes of play
-  before the driver frees it (measured on Xe-LPG; under investigation, see performance-matrix.md).
+- On Intel integrated graphics the GPU process's memory climbs while the game runs (about 2–5 MB a second on
+  this PC's Intel Graphics, faster with a management page open) and is handed back at about 3.5 GB; not yet
+  measured on an 8 GB laptop (see performance-matrix.md and the post-1.10 report).
 - WareFlow.exe is not code-signed (matters only for the GitHub download's SmartScreen prompt).

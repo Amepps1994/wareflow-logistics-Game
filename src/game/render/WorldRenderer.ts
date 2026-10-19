@@ -55,6 +55,13 @@ export type { ContextHandler, PickResult } from './picking';
 export const getRenderer = (): WorldRenderer | null => WorldRenderer.current;
 
 /**
+ * How often (ms) the HUD re-reads the running simulation. The memory check (scripts/desktop-session.mjs --hud-ms)
+ * sets `window.__wfHudMs` to try other intervals; players always get this one.
+ */
+export const HUD_REFRESH_MS = 120;
+const hudRefreshMs = (): number => (globalThis as { __wfHudMs?: number }).__wfHudMs ?? HUD_REFRESH_MS;
+
+/**
  * The canvas's multisampling is the world's anti-aliasing when it is drawn plainly, and
  * dead weight under an upscaler, whose scene target multisamples instead (it cost an
  * integrated GPU a sixth of the frame at 4K). Only a new context can change it, so the
@@ -673,7 +680,7 @@ export class WorldRenderer {
         body: `About ${Math.round(this.meter.fps)} frames a second. A lower Graphics setting${this.software ? '' : ' or Render scale'} (Settings, top right) should make it smoother.`,
       });
     }
-    if (ticks > 0 && now - this.lastBump > 120) {
+    if (ticks > 0 && now - this.lastBump > hudRefreshMs()) {
       this.lastBump = now;
       store.bump();
     }

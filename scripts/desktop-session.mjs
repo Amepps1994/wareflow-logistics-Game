@@ -6,7 +6,7 @@
 // Development only.
 //
 //   node scripts/desktop-session.mjs [minutes=10] [quality=high] [speed key 1-4 = 4 (8×)] [--size=1920x1080] [--json=<file>]
-//        [--save=<file>] [--settings=<json>] [--keys=<k1,k2>] [--orbit] [-- Chromium switches]
+//        [--save=<file>] [--settings=<json>] [--keys=<k1,k2>] [--orbit] [--hud-ms=<n>] [--hide-hud] [--no-blur] [-- Chromium switches]
 //
 // It runs with vsync, as a player's game does, so the frame rate tops out at
 // the display's refresh rate. The window opens without taking focus. --size
@@ -15,7 +15,10 @@
 // one-thing-at-a-time runs: --save plays a given save instead of a fresh busy
 // one, --settings merges game settings over the run's (e.g.
 // {"labels":"off"}), --keys presses keys once the game runs (`space` pauses,
-// `v` opens a management page), and --orbit turns the camera all the while.
+// `v` opens a management page), --orbit turns the camera all the while, and
+// --hud-ms sets how often the HUD re-reads the running game (the game's own
+// HUD_REFRESH_MS otherwise); --hide-hud draws nothing of the page over the 3D view
+// (it keeps updating, unseen); --no-blur draws the HUD without its backdrop-filter blur.
 // Every sample also counts the WebGL work since the last: bytes uploaded to
 // textures and buffers, and textures, buffers, programs and framebuffers made
 // and deleted.
@@ -39,6 +42,9 @@ const given = own.find((a) => a.startsWith('--save='))?.slice(7);
 const settings = own.find((a) => a.startsWith('--settings='))?.slice(11) ?? '';
 const keys = own.find((a) => a.startsWith('--keys='))?.slice(7) ?? '';
 const orbit = own.includes('--orbit');
+const hudMs = own.find((a) => a.startsWith('--hud-ms='))?.slice(9) ?? '';
+const hideHud = own.includes('--hide-hud');
+const noBlur = own.includes('--no-blur');
 const electron = (await import('electron')).default;
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-session-'));
@@ -58,6 +64,9 @@ try {
       WAREFLOW_SESSION_SETTINGS: settings,
       WAREFLOW_SESSION_KEYS: keys,
       WAREFLOW_SESSION_ORBIT: orbit ? '1' : '',
+      WAREFLOW_SESSION_HUD_MS: hudMs,
+      WAREFLOW_SESSION_HIDE_HUD: hideHud ? '1' : '',
+      WAREFLOW_SESSION_NO_BLUR: noBlur ? '1' : '',
     },
     stdio: 'inherit',
     timeout: (minutes * 60 + 180) * 1000,
@@ -69,7 +78,7 @@ try {
   const gpuPrivate = (s) => s.processes.filter((p) => p.type === 'GPU').reduce((n, p) => n + (p.privateMb ?? 0), 0);
   for (const s of r.samples) {
     const gl = s.gl ? `  uploads ${(s.gl.texBytes / 1e6).toFixed(1)}+${(s.gl.bufBytes / 1e6).toFixed(1)} MB tex+buf, made/deleted tex ${s.gl.tex[0]}/${s.gl.tex[1]} buf ${s.gl.buf[0]}/${s.gl.buf[1]}` : '';
-    console.log(`${String(s.t).padStart(5)} s  ${s.fps.toFixed(1).padStart(6)} fps  p95/p99 ${s.p95?.toFixed(1) ?? '-'}/${s.p99?.toFixed(1) ?? '-'} ms  worst ${s.worst.toFixed(0).padStart(4)} ms  heap ${mb(s.heap).padStart(4)} MB  all processes ${String(s.totalMb).padStart(5)} MB  GPU process private ${String(gpuPrivate(s)).padStart(5)} MB  clock ${s.clock}  DOM ${s.nodes}${s.lost ? `  CONTEXT LOST ${s.lost}` : ''}${gl}`);
+    console.log(`${String(s.t).padStart(5)} s  ${s.fps.toFixed(1).padStart(6)} fps  p95/p99 ${s.p95?.toFixed(1) ?? '-'}/${s.p99?.toFixed(1) ?? '-'} ms  worst ${s.worst.toFixed(0).padStart(4)} ms  heap ${mb(s.heap).padStart(4)} MB  all processes ${String(s.totalMb).padStart(5)} MB  GPU process private ${String(gpuPrivate(s)).padStart(5)} MB  clock ${s.clock}  DOM ${s.nodes}  mutations ${s.mutations ?? '-'}${s.lost ? `  CONTEXT LOST ${s.lost}` : ''}${gl}`);
   }
   const first = r.samples[0];
   const last = r.samples.at(-1);

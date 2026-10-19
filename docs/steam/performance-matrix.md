@@ -121,6 +121,15 @@ a management page open makes it about 1.7 times as fast (2.5 → 4.2 MB/s); labe
 difference; the RTX and software rendering are flat; the JS heap stays at 34–74 MB. Uploading 60% less buffer data
 changed nothing. The open question is the 8 GB laptop (does it trim sooner, page or stutter); the cheap next experiment
 is a slower HUD refresh with a page open.
+
+Re-checked on 2026-10-19 on the post-1.10 branch (10-minute runs, the same set-up; full table in
+docs/post-v1.10-improvement-report.md, section D): the slower HUD refresh (250 ms against 120 ms) changes the page 27%
+less but the climb is 9–24% *faster* in four interleaved pairs, so it was not adopted. With the HUD hidden while the
+game runs (the page still updating underneath) the climb stops (−0.05 to −0.02 MB/s), as when paused; without the
+panels' backdrop blur it is unchanged (4.35 MB/s, page open); with Chromium's DirectComposition turned off it stops
+(0.04 MB/s) but the frame rate halves (31 fps). Every test so far points at Chromium compositing the visible page over
+the WebGL canvas through DirectComposition on this Intel driver, growing with how much of the page is on screen rather
+than with the game's objects or how often the HUD changes (a reading, not proven). Still open: the 8 GB laptop.
 ## What it means (provisional)
 
 - A mainstream dedicated GPU has far more headroom than a 60 Hz display needs at every setting, even at 4K.

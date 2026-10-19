@@ -16,7 +16,15 @@
  * argument is `classic` (the three-dock building from before warehouse
  * sizes). `network` as the eighth runs the career as the game does, through
  * the site network (goals, the daily target and their rewards included);
- * `expand` always does, so compare it with `grow network`.
+ * `expand` always does, so compare it with `grow network`. `hybrid` instead of
+ * `expand` grows the first warehouse once (out of the van unit) before it
+ * starts saving for the second site, then opens it as `expand` does.
+ *
+ * The last line, `summary-json: {...}`, has the run's numbers for tables
+ * (revenue, costs, penalties, the lowest cash after the first game hour, the
+ * capital spent on upgrades, sizes and sites, levels, reputation, on time).
+ * `--save=<file>` (anywhere after the arguments) also writes the career as a
+ * saved game at the end: a site earned by playing, for screenshots.
  *
  * Reports every few game hours (level, XP, cash, profit, on-time share,
  * workload, clients, and what moved reputation that day) and, at the end,
@@ -40,8 +48,12 @@ import { SITES, canBuyUpgrade, effectiveFixtures } from '../src/game/config/site
 import { growBlocker, nextSize } from '../src/game/config/warehouse';
 import { clockString } from '../src/utils/format';
 import type { ContractTerms, GameState, UpgradeId } from '../src/types/game';
+import { DEFAULT_SETTINGS, makeSaveFile } from '../src/game/save/saveSystem';
+import { writeFileSync } from 'node:fs';
 
-const argv = ((globalThis as { process?: { argv: string[] } }).process?.argv ?? []).slice(2);
+const rawArgv = ((globalThis as { process?: { argv: string[] } }).process?.argv ?? []).slice(2);
+const saveOut = rawArgv.find((a) => a.startsWith('--save='))?.slice(7);
+const argv = rawArgv.filter((a) => !a.startsWith('--save='));
 const hours = Number(argv[0] ?? 48);
 const seed = Number(argv[1] || 20481);
 const maxLoad = Number(argv[2] || 0.85);
@@ -50,7 +62,8 @@ const start = argv[4] === 'classic' ? 'classic' : 'unit';
 /** `decide`: answer each event with its first (primary) option when the cash allows; otherwise every event takes its default. */
 const decide = argv[5] === 'decide';
 /** `expand`: as `save`, and open the second site once the cash is there, then run both. */
-const expand = argv[6] === 'expand';
+const hybrid = argv[6] === 'hybrid';
+const expand = argv[6] === 'expand' || hybrid;
 /** `save`: from the level that opens the second site, save up for it instead of buying more. */
 const saveForSite = argv[6] === 'save' || expand;
 const second = SITES.find((x) => x.openCost > 0)!;
@@ -159,6 +172,7 @@ function buy(id: UpgradeId, reserve: number): boolean {
   if (s().economy.cash < cost + reserve) return false;
   const r = cmd.purchaseUpgrade(id);
   if (r.ok) {
+    capital.spent += cost;
     tally.bought.push(`${id}@d${s().day} ${clockString(s().time)}`);
     log.push(`  ${clockString(s().time)} d${s().day} bought ${def.name} ($${cost})`);
   }
@@ -167,8 +181,13 @@ function buy(id: UpgradeId, reserve: number): boolean {
 
 /** Saving for the second site: it may open, and the cash is not there yet (with `expand`: it is not open yet). */
 function saving(): boolean {
+  // hybrid: the first site grows out of the van unit first
+  if (hybrid && sim === home && (home.state.building?.size ?? 99) < 2) return false;
   return saveForSite && (expand ? openedAt === null : affordAt === null) && s().progress.level >= second.unlockLevel;
 }
+
+/** Cash spent on upgrades, warehouse sizes and sites (capital), and the lowest cash after the first game hour (runway). */
+const capital = { spent: 0, minCash: Infinity };
 
 /** Revenue, and costs with penalties, over every open site so far. */
 function totals(): { rev: number; cost: number } {
@@ -187,6 +206,7 @@ function decideUpgrades(): void {
   if (next && !growBlocker(s(), s().progress.level, s().reputation) && s().economy.cash >= next.cost + 8000) {
     const r = cmd.expandWarehouse();
     if (r.ok) {
+      capital.spent += next.cost;
       tally.bought.push(`grow to ${next.name}@d${s().day} ${clockString(s().time)}`);
       log.push(`  ${clockString(s().time)} d${s().day} grew into a ${next.name.toLowerCase()} ($${next.cost})`);
       return;
@@ -234,6 +254,7 @@ for (let i = 0; i < totalTicks; i++) {
     majorAt.push(s().time);
   }
   if (firsts.paid === null && s().progress.shipmentsCompleted > 0 && s().economy.revenueTotal > 0) firsts.paid = s().time;
+  if (i % 300 === 0 && s().time > HOUR) capital.minCash = Math.min(capital.minCash, s().economy.cash);
   if (i % 300 === 0) {
     // new things to decide: a card, an offer, an upgrade or the next size the cash now reaches (an offer alone is the
     // routine kind: they come every half hour or so)
@@ -263,9 +284,10 @@ for (let i = 0; i < totalTicks; i++) {
     log.push(`  ${clockString(s().time)} d${s().day} could open ${second.name} ($${second.openCost}) from here`);
   }
   // expanding: open it as soon as the cash is there with a cushion for wages
-  if (expand && net && openedAt === null && affordAt !== null && s().economy.cash >= second.openCost + 4000 && i % 300 === 0) {
+  if (expand && net && openedAt === null && affordAt !== null && s().economy.cash >= second.openCost + 4000 && i % 300 === 0 && !(hybrid && (home.state.building?.size ?? 99) < 2)) {
     const r = net.openSite(second.id);
     if (r.ok) {
+      capital.spent += second.openCost;
       openedAt = s().time;
       tally.bought.push(`open ${second.name}@d${s().day} ${clockString(s().time)}`);
       log.push(`  ${clockString(s().time)} d${s().day} opened ${second.name} ($${second.openCost})`);
@@ -394,4 +416,32 @@ console.log(`bought: ${tally.bought.join(', ') || 'nothing'}`);
   console.log(stretches(majorAt, 'new choices besides offers (cards, levels, upgrades or a size in reach)'));
 }
 console.log(`final: cash $${Math.round(s().economy.cash)}, reputation ${s().reputation.toFixed(1)}, on-time ${(onTimeRate(s()) * 100).toFixed(1)}%`);
+{
+  const t = totals();
+  const e = home.state.economy;
+  console.log(
+    `summary-json: ${JSON.stringify({
+      seed,
+      policy: hybrid ? 'hybrid' : expand ? 'expand' : saveForSite ? 'save' : net ? 'grow network' : 'grow',
+      hours,
+      levels: Object.fromEntries(Object.entries(levelAt).map(([l, x]) => [l, Math.round((x / HOUR) * 10) / 10])),
+      secondSite: { affordableAt: affordAt === null ? null : Math.round((affordAt / HOUR) * 10) / 10, openedAt: openedAt === null ? null : Math.round((openedAt / HOUR) * 10) / 10 },
+      revenue: Math.round(t.rev),
+      costsAndPenalties: Math.round(t.cost),
+      net: Math.round(t.rev - t.cost),
+      firstSite: { revenue: Math.round(e.revenueTotal), costs: Math.round(e.costsTotal), penalties: Math.round(e.penaltiesTotal) },
+      capitalSpent: Math.round(capital.spent),
+      minCash: Number.isFinite(capital.minCash) ? Math.round(capital.minCash) : null,
+      cash: Math.round(s().economy.cash),
+      reputation: Math.round(s().reputation * 10) / 10,
+      onTimePct: Math.round(onTimeRate(s()) * 1000) / 10,
+      stuck: stuckWarned,
+      gameOver: !!s().gameOver,
+    })}`,
+  );
+}
+if (saveOut) {
+  writeFileSync(saveOut, JSON.stringify(makeSaveFile(home.state, DEFAULT_SETTINGS, sims().filter((x) => x !== home).map((x) => x.state))));
+  console.log(`saved the career to ${saveOut}`);
+}
 console.log(`done in ${((Date.now() - t0) / 1000).toFixed(0)}s real`);

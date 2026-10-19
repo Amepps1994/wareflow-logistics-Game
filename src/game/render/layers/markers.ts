@@ -20,9 +20,11 @@ class Brackets {
   readonly group = new THREE.Group();
   private bars: THREE.Mesh[] = [];
   private fill: THREE.Mesh;
+  private barMat: THREE.MeshBasicMaterial;
 
   constructor(color: string, fillOpacity: number, opacity = 1) {
     const mat = new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: false });
+    this.barMat = mat;
     for (let i = 0; i < 8; i++) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.06, 1), mat);
       m.renderOrder = 4;
@@ -37,6 +39,11 @@ class Brackets {
     this.fill.renderOrder = 3;
     this.group.add(this.fill);
     this.group.visible = false;
+  }
+
+  /** Corners drawn over whatever stands in front of them (racks, a forklift's own load), or hidden by it as usual. */
+  set seeThrough(on: boolean) {
+    this.barMat.depthTest = !on;
   }
 
   set(f: Footprint | null, pad: number, thickness: number): void {

@@ -8,10 +8,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet, fillRacks, type Harness } from './harness';
 import { checkInvariants } from './invariants';
-import { LANE_ADMIT, laneClaims, plannedLanes } from '../src/game/systems/taskSystem';
+import { LANE_ADMIT, laneClaims, laneHold, plannedLanes } from '../src/game/systems/taskSystem';
 import { freeCharger, sendToCharger } from '../src/game/systems/forkliftSystem';
 import { breakDown } from '../src/game/systems/eventSystem';
-import { createTask } from '../src/game/entities/factories';
+import { createPallet, createTask } from '../src/game/entities/factories';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
 import { Simulation } from '../src/game/simulation/Simulation';
 import { createInitialState, createSiteState } from '../src/game/simulation/createInitialState';
@@ -216,4 +216,83 @@ test("a charger's bay with a forklift standing in it is not free, booked or not;
   assert.equal(sendToCharger(ctx, f, c.id), false, 'not sent into the occupied bay');
   assert.equal(h.s.chargers[c.id]!.forkliftId, null);
   assert.equal(freeCharger(ctx, o), c.id, 'the one standing in it may charge there');
+});
+
+test("work for a truck at its door goes while its own door's lane has room to queue; other work for that lane waits for the stricter rule", () => {
+  // 1.10 held a docked truck's own loads back once two forklifts were in or heading for its door's lane on any errand
+  // (picks into that door's staging lane for later orders, put-aways out of it): at a grown site's evening peak the
+  // trucks stood at their doors, the next ones found no free door, and reputation fell from about 80 to under 40 in an
+  // evening (sim:career seeds 1, 42, 555, 777; on 1.9.0 and with this rule all ended at 82-92)
+  const h = harness();
+  quiet(h.s);
+  const t = h.s.trucks['TRK-2206']!;
+  assert.equal(t.assignedDock, 'D1', 'the set-up: TRK-2206 loading at Dock 1');
+  const load = Object.values(h.s.tasks).find((k) => k.truckId === t.id && k.type === 'load')!;
+  Object.assign(load, { status: 'pending', forkliftId: null });
+  for (const f of Object.values(h.s.forklifts)) Object.assign(f, { taskId: null, steps: [], locks: [], waitingFor: null });
+  h.s.locks = {};
+  h.s.lockQueue = {};
+  // a pallet in Dock 1's staging lane with no order: its put-away is ordinary work for that lane
+  const stage = h.L().docks[0]!.stageSlots.find((id) => !h.s.slots[id]!.palletId && !h.s.slots[id]!.reservedBy)!;
+  const p = createPallet(h.s, 'BX-M', { kind: 'slot', slotId: stage });
+  h.s.slots[stage]!.palletId = p.id;
+  const away = createTask(h.s, 'putaway', { kind: 'slot', slotId: stage }, { kind: 'storage' }, { palletId: p.id, priority: 42 });
+  const ctx = h.ctx();
+  // two forklifts in or on their way to Dock 1's lane, nobody queueing there yet
+  const claims = { 'dock:D1': LANE_ADMIT };
+  assert.equal(laneHold(ctx, claims, load), null, "the truck's own load goes");
+  assert.equal(laneHold(ctx, claims, away)?.zone, 'dock:D1', 'the put-away waits');
+  // one forklift inside and another queueing at the mouth: the load waits too (as a player's own order would)
+  const [a, b] = Object.values(h.s.forklifts);
+  h.s.locks['dock:D1'] = a!.id;
+  a!.locks = ['dock:D1'];
+  h.s.lockQueue['dock:D1'] = [b!.id];
+  b!.waitingFor = 'dock:D1';
+  assert.match(laneHold(ctx, claims, load)?.why ?? '', /^Dock 1's lane has a forklift in it and another queueing: the job starts when one is through$/);
+  // a pick going straight onto a docked truck from a full aisle still waits: only its own door's lane is eased
+  assert.equal(laneHold(ctx, { 'aisle:A1': LANE_ADMIT }, { ...load, type: 'pick', truckId: t.id, from: { kind: 'slot', slotId: h.L().rackSlotIds.find((id) => h.L().nodes[h.L().slots[id]!.node]!.zone === 'aisle:A1')! } })?.zone, 'aisle:A1');
+});
+
+test('a truck sent away while its jobs wait for a lane takes them with it: no job, slot booking or hold is left behind', () => {
+  const h = harness();
+  quiet(h.s);
+  const t = h.s.trucks['TRK-2206']!;
+  const load = Object.values(h.s.tasks).find((k) => k.truckId === t.id && k.type === 'load')!;
+  Object.assign(load, { status: 'pending', forkliftId: null });
+  for (const f of Object.values(h.s.forklifts)) Object.assign(f, { taskId: null, steps: [], locks: [], waitingFor: null });
+  // Dock 1's lane: one forklift inside, another queueing at its mouth, so the load is held there
+  const [a, b] = Object.values(h.s.forklifts);
+  h.s.locks = { 'dock:D1': a!.id };
+  a!.locks = ['dock:D1'];
+  h.s.lockQueue = { 'dock:D1': [b!.id] };
+  b!.waitingFor = 'dock:D1';
+  b!.steps = [{ op: 'acquire', zone: 'dock:D1', wait: { x: b!.x, z: b!.z } }];
+  h.run(0.25);
+  assert.equal(h.s.tasks[load.id]?.heldBy, 'dock:D1', 'the set-up: the load is held for its lane');
+  assert.ok(h.cmd.departTruck(t.id).ok, 'sent away part-loaded');
+  h.run(0.5);
+  assert.ok(!Object.values(h.s.tasks).some((k) => k.truckId === t.id), 'none of its jobs is left in the list');
+  assert.ok(!Object.values(h.s.slots).some((st) => st.reservedBy && !h.s.tasks[st.reservedBy]), 'no slot booked for a job that is gone');
+  assert.deepEqual(checkInvariants(h.s), []);
+});
+
+test('equal jobs held for one aisle start oldest first and none waits forever', () => {
+  const h = threeIdle();
+  // six recounts for aisle 1, made a few seconds apart, with only two forklifts admitted at a time
+  const jobs: Task[] = [];
+  for (const t of recounts(h, 'aisle:A1', 6)) {
+    jobs.push(t);
+    t.createdAt = h.s.time;
+    h.run(2);
+  }
+  const started: string[] = [];
+  const done = h.run(1800, () => {
+    for (const t of jobs) if (h.s.tasks[t.id]?.status === 'active' && !started.includes(t.id)) started.push(t.id);
+    return jobs.every((t) => !h.s.tasks[t.id]);
+  });
+  assert.ok(done, 'all six done');
+  for (const t of jobs) if (!started.includes(t.id)) started.push(t.id); // one that started and finished between samples
+  const order = [...jobs].sort((a, b) => a.createdAt - b.createdAt).map((t) => t.id);
+  assert.deepEqual(started, order, 'they start in the order they were made');
+  assert.deepEqual(checkInvariants(h.s), []);
 });
