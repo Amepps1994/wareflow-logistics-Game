@@ -63,6 +63,46 @@ const SHOTS = [
   // the warehouse floor up close at a lane mouth and the doors, by day and at night
   { name: 'o-floor-mouths', x: -30, z: -22, zoom: 3.4, yaw: Q, hour: 11, weather: 'clear', cutaway: 'on' },
   { name: 'p-floor-night', x: -30, z: -22, zoom: 3.4, yaw: Q, hour: 22.5, weather: 'clear', cutaway: 'on' },
+  // a forklift queueing for aisle 2 while another works in it, the queueing one selected: what the world shows of
+  // what holds it up (staged on the bench save; the game is held, so the staging stays)
+  {
+    name: 'q-held-selected',
+    x: -28,
+    z: -26.5,
+    zoom: 2.4,
+    yaw: Q,
+    hour: 11,
+    weather: 'clear',
+    cutaway: 'on',
+    prep: `const s = wf.game.getState().sim.state; const a = s.forklifts['FL-01']; const b = s.forklifts['FL-02'];
+      for (const k of Object.values(s.forklifts)) if (k !== a && k !== b && Math.hypot(k.x + 28, k.z + 26.5) < 9) Object.assign(k, { x: -6 - k.id.charCodeAt(4) * 2.6, z: -27.5, prevX: -6 - k.id.charCodeAt(4) * 2.6, prevZ: -27.5, heading: -Math.PI / 2, prevHeading: -Math.PI / 2 });
+      Object.assign(b, { x: -30.4, z: -29.2, prevX: -30.4, prevZ: -29.2, heading: -Math.PI / 2, prevHeading: -Math.PI / 2, speed: 0, locks: ['aisle:A2'], waitingFor: null, status: 'moving', parked: 0, parkedAt: null, chargerId: null });
+      s.locks['aisle:A2'] = b.id;
+      Object.assign(a, { x: -27.0, z: -25.05, prevX: -27.0, prevZ: -25.05, heading: Math.PI, prevHeading: Math.PI, speed: 0, locks: [], waitingFor: 'aisle:A2', status: 'queued', blockedFor: 14, parked: 0, parkedAt: null, chargerId: null, steps: [], stepIndex: 0 });
+      s.lockQueue['aisle:A2'] = [a.id];
+      wf.ui.getState().select({ kind: 'forklift', id: a.id });`,
+  },
+  // a dock whose truck's load waits for that full aisle, the dock selected (with --hud: its panel says why)
+  {
+    name: 'r-dock-waits',
+    x: -28,
+    z: -21,
+    zoom: 1.9,
+    yaw: Q,
+    hour: 11,
+    weather: 'clear',
+    cutaway: 'on',
+    prep: `const s = wf.game.getState().sim.state; const b = s.forklifts['FL-02'];
+      Object.assign(b, { x: -30.4, z: -29.2, prevX: -30.4, prevZ: -29.2, heading: -Math.PI / 2, prevHeading: -Math.PI / 2, speed: 0, locks: ['aisle:A2'], waitingFor: null, status: 'moving', parked: 0, parkedAt: null, chargerId: null });
+      s.locks['aisle:A2'] = b.id;
+      const t = Object.values(s.trucks).find((x) => x.assignedDock && ['loading', 'unloading', 'waiting'].includes(x.status) && Object.values(s.tasks).some((k) => k.truckId === x.id));
+      if (t) {
+        t.status = 'waiting';
+        for (const k of Object.values(s.tasks)) if (k.truckId === t.id) Object.assign(k, { status: 'pending', forkliftId: null, heldBy: 'aisle:A2', blockedReason: 'Aisle 2 has 2 forklifts in it or on their way, all it takes at once: the job starts when one is through' });
+        for (const f of Object.values(s.forklifts)) if (f.taskId && s.tasks[f.taskId]?.truckId === t.id) f.taskId = null;
+        wf.ui.getState().select({ kind: 'dock', id: t.assignedDock });
+      }`,
+  },
 ].filter((s) => !only || only.includes(s.name));
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-shots-'));

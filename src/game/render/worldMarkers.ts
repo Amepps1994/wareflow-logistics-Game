@@ -1,8 +1,9 @@
 /**
  * What the marker layer shows each frame: selection, hover and order-preview
- * rings, the selected vehicle's route and destination, and alert pins over
- * anything stuck, broken or offline. The specs are worked out from the state
- * here; the marker layer only draws them.
+ * rings, the selected vehicle's route and destination, what holds a selected
+ * forklift or dock up, and alert pins over anything stuck, broken or offline.
+ * The specs are worked out from the state here; the marker layer only draws
+ * them.
  */
 import type { EntityRef, GameState, Vec2 } from '../../types/game';
 import { TRUCK_SPECS } from '../config/vehicles';
@@ -12,6 +13,7 @@ import { palletWorldPos, specOf } from '../simulation/helpers';
 import { isSet } from '../../utils/format';
 import { sampleAt } from '../../utils/math';
 import { forkliftHeldUp } from '../ui-model/describe';
+import { dockWait, forkliftWait } from '../ui-model/waiting';
 import { footprintOf } from './footprints';
 import type { Footprint, MarkerLayer, PinSpec } from './layers/markers';
 import { TUTORIAL_STEP } from '../config/tutorial';
@@ -136,6 +138,19 @@ export function alertPins(s: GameState, L: SiteLayout, interior: boolean, alpha:
   return pins;
 }
 
+/**
+ * What holds the selected forklift up (the forklift at the root of its wait, as its panel names it), or, for a selected
+ * dock, the forklift its truck's load waits on or for. Null when nothing does, or it is the selection itself.
+ */
+export function causeOf(s: GameState, sel: EntityRef | null): EntityRef | null {
+  let cause: EntityRef | null = null;
+  if (sel?.kind === 'forklift') {
+    const f = s.forklifts[sel.id];
+    cause = f ? (forkliftWait(s, f)?.cause ?? null) : null;
+  } else if (sel?.kind === 'dock') cause = dockWait(s, sel.id)?.cause ?? null;
+  return cause && !(cause.kind === sel?.kind && cause.id === sel.id) ? cause : null;
+}
+
 /** Order preview: a selected truck over a dock, or a selected forklift over somewhere it can take a pallet. */
 function previewTarget(sel: EntityRef | null, hover: EntityRef | null): EntityRef | null {
   if (!sel || !hover) return null;
@@ -157,6 +172,17 @@ export function updateWorldMarkers(markers: MarkerLayer, s: GameState, L: SiteLa
   const r = routePreview(s, L, sel);
   markers.route.set(r.route, 0.9, 0.07, r.routeKey);
   markers.routeDots.set(r.dots, 0.95, r.dotY, r.dotKey);
+  // what holds it up: steady amber brackets (no pulse) and a dotted line from the selection to it
+  const cause = causeOf(s, sel);
+  const cfp = cause ? footprintOf(s, L, cause, alpha) : null;
+  const from = cfp && sel ? footprintOf(s, L, sel, alpha) : null;
+  markers.cause.set(cfp, 0.35, 0.14);
+  markers.causeDots.set(
+    cfp && from ? [{ x: from.x, z: from.z }, { x: cfp.x, z: cfp.z }] : null,
+    0.75,
+    (cfp?.y ?? 0) + 0.1,
+    cfp && from ? `${Math.round(from.x * 4)}:${Math.round(from.z * 4)}:${Math.round(cfp.x * 4)}:${Math.round(cfp.z * 4)}` : '',
+  );
   markers.setTarget(r.target, time);
   markers.setPins(alertPins(s, L, view.interior, alpha), time);
 }
