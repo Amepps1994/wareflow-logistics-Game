@@ -236,6 +236,18 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
         f.blockedFor = 0;
         return 'wait';
       }
+      // carrying a pallet to be stored in a lane shut by a breakdown: it is stored somewhere else rather than wait for the repair
+      if (holder && holder.brokenUntil > s.time + BROKEN_LANE_WAIT && f.carried && job && !job.manual && !f.manual && f.blockedFor > 1) {
+        const steps = storeElsewhere(ctx, f, job, zone);
+        if (steps) {
+          leaveQueue(s, f);
+          f.steps = steps;
+          f.stepIndex = 0;
+          f.stepProgress = 0;
+          f.blockedFor = 0;
+          return 'wait';
+        }
+      }
       // Waiting on the cross aisle where a forklift with a lane (going into it or coming out) cannot get
       // by: it moves along and waits off this stretch of aisle rather than shut that one in (the lane
       // it waits for may well be waiting on that very forklift).
@@ -625,6 +637,69 @@ function moveOnSteps(ctx: SimContext, f: Forklift): ForkliftStep[] | null {
   for (let k = 0; spot && k < 4 && spotTaken(ctx.s, f, spot.x, z); k++) spot = moveOnSpot(ctx.L, spot.x, dir);
   if (!spot || (spot.x - f.x) * dir < 1.5) return null;
   return [{ op: 'drive', path: [{ x: f.x, z: f.z }, { x: spot.x, z }] }, { op: 'replan' }];
+}
+
+/**
+ * A pallet on its way into the racks (a put-away, or a delivery stored straight from the truck) whose rack slot lies in
+ * `shut`, a lane a breakdown has shut: the slot is handed back and the pallet goes to the best free slot elsewhere, as
+ * if that lane had no room. The new drop steps from where the forklift stands, or null when it must wait after all
+ * (another kind of job, or no room anywhere else).
+ */
+function storeElsewhere(ctx: SimContext, f: Forklift, task: Task, shut: string): ForkliftStep[] | null {
+  const { s, L } = ctx;
+  const p = f.carried ? s.pallets[f.carried] : undefined;
+  const old = task.destSlot;
+  if (!p || !old || (task.type !== 'putaway' && task.type !== 'unload')) return null;
+  const def = L.slots[old];
+  if (!def || def.kind !== 'rack' || L.nodes[def.node]?.zone !== shut) return null;
+  // the shut lane's free slots count as taken while the new slot is chosen
+  const blocked: string[] = [];
+  for (const id of L.rackSlotIds) {
+    const st = s.slots[id];
+    if (!st || st.reservedBy || st.palletId || L.nodes[L.slots[id]!.node]?.zone !== shut) continue;
+    st.reservedBy = '-';
+    blocked.push(id);
+  }
+  let slot: string | null;
+  try {
+    slot = chooseStorageSlot(ctx, p.sku, f.x, f.z, p.sorted);
+  } finally {
+    for (const id of blocked) s.slots[id]!.reservedBy = null;
+  }
+  if (!slot || slot === old) return null;
+  if (s.slots[old]?.reservedBy === task.id) s.slots[old].reservedBy = null;
+  s.slots[slot]!.reservedBy = task.id;
+  task.destSlot = slot;
+  return compileDropSteps(ctx, f, task);
+}
+
+/**
+ * A forklift with no bay or charger to go to (more forklifts than places off the aisle), standing on the cross aisle
+ * on or right against another forklift in its lane: jobs out of the same lanes end at the same spot clear of their
+ * mouths, so a second one came to rest inside the first (Regional's east end of the aisle, where the first cannot pull
+ * forward). Steps to the nearest place it may stand by instead (as a player's "drive here" order picks one: clear of
+ * the lane mouths, with room ahead to pull forward, not where another forklift stands or is heading), or null where it
+ * stands is fine or there is nowhere. A lone forklift stays where its job left it (moving those too made forklifts
+ * stand in through traffic more: one holding up two or more others a third longer at Regional).
+ */
+export function standBySteps(ctx: SimContext, f: Forklift, all: Forklift[]): ForkliftStep[] | null {
+  const { L } = ctx;
+  if (f.parked > 0.01 || Math.abs(f.z - INTERIOR.crossZ) > 1.3) return null;
+  const dir = Math.sign(Math.cos(f.heading)) || 1;
+  const z = INTERIOR.crossZ + dir * FORKLIFT.laneOffset;
+  if (!spotTaken(ctx.s, f, f.x, z)) return null;
+  const taken: { x: number; dir: number }[] = [...heldSpots(ctx.s, f)];
+  for (const o of all) {
+    if (o === f || o.parked > 0.01 || Math.abs(o.z - INTERIOR.crossZ) > 1.4) continue;
+    // where it stands, and where a forklift on its way to stand by is heading
+    const last = [...o.steps].reverse().find((st) => st.op === 'drive');
+    const p = last?.op === 'drive' && !o.taskId ? last.path[last.path.length - 1]! : { x: o.x, z: o.z };
+    taken.push({ x: p.x, dir: Math.sign(p.z - INTERIOR.crossZ) || 1 });
+  }
+  const spot = holdSpot(L, f, f.x, taken);
+  if (!spot || (Math.abs(spot.x - f.x) < 0.3 && spot.dir === dir)) return null;
+  const steps = moveSteps(ctx, f, spot);
+  return steps.length ? steps : null;
 }
 
 /** Is another forklift standing on this spot of the cross aisle? */
@@ -1147,10 +1222,19 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
         f.stepIndex = 0;
         f.stepProgress = 0;
         f.parkedAt = `P:${spot.x}`;
-      } else if (onShift) {
+      } else {
         // every bay taken (a big fleet): it plugs in at a free charger rather than stand on the cross aisle
-        const c = freeCharger(ctx, f);
+        const c = onShift ? freeCharger(ctx, f) : null;
         if (c) sendToCharger(ctx, f, c);
+        else {
+          // no bay and no charger: it stands by on the cross aisle, but never on another forklift
+          const steps = standBySteps(ctx, f, all);
+          if (steps) {
+            f.steps = steps;
+            f.stepIndex = 0;
+            f.stepProgress = 0;
+          }
+        }
       }
     }
   }
