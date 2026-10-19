@@ -75,6 +75,11 @@ other simulation rule, balance, reputation (road penalty stays 0.3 a truck a gam
 Rejected or deferred: a queueing-aware door model (D.3); a first version of the handover fix that unplugged whenever the
 relief had not yet arrived, which also moved fully crewed sites (classic Southfield on time 89 → 79 % in the suite);
 a sorter "scan only while scanning" pose (the scanner already shows while a sorter works; no evidence it misleads).
+Tried and left out on measurement: switching off a forklift nobody is aboard so it keeps its charge (Andrew asked for
+the fix). Applied everywhere it moved fully crewed sites (classic Southfield on time 92 → 86.6 % in the suite, a gate
+failure). Applied only to shifts rostered below the fleet, the short-crew site ran 7.9 late a day instead of 6.6 and
+the suite's Regional 10 on time fell to 60.7 % (gate 65.2 %); adding a top-up by the next crew's operator before the
+rush gave 7.6 late a day and failed the same gate. The drain stays as it was in 1.12.
 
 ## D. Gameplay capacity evidence
 
@@ -239,7 +244,7 @@ can be moved in Settings → Controls. Offline and security: no network code, te
 | Item | State | Owner / next actor |
 | --- | --- | --- |
 | Forklifts left without an operator held the chargers (crews set by hand below the fleet) | FIXED on Andrew's word (C, D.3); suite gates pass | — |
-| Forklifts left without an operator drain while they stand (one went from 41 % to 0 % overnight in the trace) and come back to the next crew low | MEASURED, not changed | Claude, later: the outgoing driver could charge a low one before parking it, measured with the suite |
+| Forklifts left without an operator drain while they stand (one went from 41 % to 0 % overnight in the trace) and come back to the next crew low | TRIED on Andrew's word ("fix"), LEFT OUT: both versions failed a suite gate (below) | Claude, later: find why a flat forklift at the change helps the next crew before trying again |
 | Door queues at one or two doors each way read "Room to grow" | MEASURED; risk note | Claude, next pass: a queueing-aware door figure (changes what players and the career player sign; suite and approval first) |
 | Independent playtest (now 20 tasks, five new) | NOT RUN, REQUIRES HUMAN | owner: `docs/steam/playtest-plan.md`, `playtest-observer-notes.md` |
 | 8 GB integrated-GPU laptop, 30+ min, with the Operations view | NOT RUN, REQUIRES HARDWARE | owner or tester: `docs/steam/human-test-kit.md` §2 |
