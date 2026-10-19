@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { describeGpu, outputPixelRatio, pixelRatioFor, upscaleLabel, upscaleSetup, upscalerFor } from '../src/game/render/graphics';
+import { describeGpu, lowLatencyCanvas, outputPixelRatio, pixelRatioFor, upscaleLabel, upscaleSetup, upscalerFor } from '../src/game/render/graphics';
 import { EASU_FRAGMENT, RCAS_FRAGMENT, rcasSharpness } from '../src/game/render/upscale/fsr';
 import { NIS_COEF_SCALE, NIS_COEF_USM, NIS_PHASES, NIS_SCALER_FRAGMENT, NIS_SHARPEN_FRAGMENT, nisCoefficients, nisConfig } from '../src/game/render/upscale/nis';
 import { MIN_SCALE, Upscaler, makeSceneTarget } from '../src/game/render/upscale/pipeline';
@@ -177,4 +177,20 @@ test('the upscaling settings belong to this computer, and bad values fall back',
   assert.equal(sanitizeSettings({ sharpness: 0.3 }).sharpness, 0.3);
   assert.equal(sanitizeSettings({ sharpness: 'max' }).sharpness, 0.5);
   assert.equal(sanitizeSettings({ sharpness: Number.NaN }).sharpness, 0.5);
+});
+
+test('the low-latency 3D view: Auto turns it on for Intel graphics only, On and Off decide for any card, and older settings get Auto', () => {
+  assert.equal(lowLatencyCanvas('auto', describeGpu(INTEL)), true);
+  for (const r of [RTX, RADEON, SWIFTSHADER, '']) assert.equal(lowLatencyCanvas('auto', describeGpu(r)), false, r || 'unknown card');
+  for (const r of [RTX, INTEL, SWIFTSHADER]) {
+    assert.equal(lowLatencyCanvas('on', describeGpu(r)), true);
+    assert.equal(lowLatencyCanvas('off', describeGpu(r)), false);
+  }
+  const old = { ...DEFAULT_SETTINGS } as Partial<typeof DEFAULT_SETTINGS>;
+  delete old.lowLatency;
+  assert.equal(sanitizeSettings(old).lowLatency, 'auto', 'settings saved before it');
+  assert.equal(sanitizeSettings({ ...DEFAULT_SETTINGS, lowLatency: 'sometimes' }).lowLatency, 'auto');
+  assert.equal(sanitizeSettings({ ...DEFAULT_SETTINGS, lowLatency: 'off' }).lowLatency, 'off');
+  // it belongs to the computer, not the career: loading a save keeps this PC's choice
+  assert.equal(withDeviceSettings({ ...DEFAULT_SETTINGS, lowLatency: 'on' }, { ...DEFAULT_SETTINGS, lowLatency: 'off' }).lowLatency, 'off');
 });

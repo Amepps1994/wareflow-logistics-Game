@@ -57,6 +57,12 @@ export interface UiSettings {
   renderScale: RenderScale;
   /** The upscaler's sharpening, 0 to 1. */
   sharpness: number;
+  /**
+   * Draw the 3D view as a low-latency canvas, which Windows shows straight on the screen instead of through Chromium's
+   * page compositing: Auto turns it on with Intel graphics, where the compositing path let the GPU process's memory
+   * climb while the HUD was drawn over the game (render/graphics.ts lowLatencyCanvas).
+   */
+  lowLatency: LowLatencyChoice;
   /** Light follows the site clock: sunrise, golden evenings, lamps and lit windows at night (see render/daylight.ts). */
   dayNight: boolean;
   /** Draw the weather: rain, snow, fog and grey skies, a wet yard (render/layers/weather.ts). Off keeps the picture fine; the simulation's weather carries on. */
@@ -84,6 +90,8 @@ export type GraphicsQuality = 'ultra' | 'high' | 'balanced' | 'low';
 
 export type UpscalerChoice = 'auto' | 'fsr' | 'nis' | 'off';
 
+export type LowLatencyChoice = 'auto' | 'on' | 'off';
+
 /** AMD's FSR 1 presets: Ultra Quality (1.3×), Quality (1.5×), Balanced (1.7×) and Performance (2×), plus no scaling. */
 export type RenderScale = 100 | 77 | 67 | 59 | 50;
 
@@ -110,6 +118,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   upscaler: 'auto',
   renderScale: 100,
   sharpness: 0.5,
+  lowLatency: 'auto',
   dayNight: true,
   weather: true,
   frameCap: 0,
@@ -133,6 +142,7 @@ const DEVICE_SETTINGS = [
   'upscaler',
   'renderScale',
   'sharpness',
+  'lowLatency',
   'dayNight',
   'weather',
   'frameCap',
@@ -157,6 +167,7 @@ const SETTING_VALUES = {
   cutaway: ['auto', 'on', 'off'],
   graphics: ['ultra', 'high', 'balanced', 'low'],
   upscaler: ['auto', 'fsr', 'nis', 'off'],
+  lowLatency: ['auto', 'on', 'off'],
   renderScale: RENDER_SCALES,
   frameCap: [0, 30, 60],
   uiScale: ['compact', 'standard', 'large'],

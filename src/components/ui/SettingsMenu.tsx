@@ -4,7 +4,7 @@ import { SHORTCUTS, boundKey, keyAllowed, keyCap, usedBy, type Keybinds, type Sh
 import { useGameStore, runCommand } from '../../stores/gameStore';
 import { useSim } from '../../hooks/useSim';
 import { useDesktopState } from '../../hooks/useDesktopState';
-import { RENDER_SCALES, activeSaveSlot, deleteSave, storageAvailable, type GraphicsQuality, type RenderScale, type UiScale, type UiSettings, type UpscalerChoice } from '../../game/save/saveSystem';
+import { RENDER_SCALES, activeSaveSlot, deleteSave, storageAvailable, type GraphicsQuality, type LowLatencyChoice, type RenderScale, type UiScale, type UiSettings, type UpscalerChoice } from '../../game/save/saveSystem';
 import { getRenderer } from '../../game/render/WorldRenderer';
 import { desktop } from '../../game/desktop';
 import { DEV_TOOLS } from '../../game/devTools';
@@ -258,6 +258,22 @@ export function SettingsMenu() {
             />
             <span className={s.rangeValue}>{Math.round(settings.sharpness * 100)}%</span>
           </span>
+        </Field>
+        <Field
+          label="Low-latency 3D view"
+          hint="The 3D view goes straight to the screen instead of being combined with the panels by the browser engine first. On Intel graphics that stops the game's graphics memory from climbing while panels are open, at the same frame rate; Auto turns it on there. Turn it off if the picture tears or flickers."
+        >
+          <Segmented<LowLatencyChoice>
+            label="Low-latency 3D view"
+            size="sm"
+            value={settings.lowLatency}
+            onChange={(lowLatency) => update({ lowLatency })}
+            options={[
+              { value: 'auto', label: 'Auto' },
+              { value: 'on', label: 'On' },
+              { value: 'off', label: 'Off' },
+            ]}
+          />
         </Field>
         <Field label="Day and night" hint="Light follows the site clock: sunrise, golden evenings, and lamps and lit windows after dark. Off keeps it daytime.">
           <Toggle label="Day and night" checked={settings.dayNight} onChange={(dayNight) => update({ dayNight })} />
