@@ -113,6 +113,8 @@ function riskText(r: Risk): string {
       return `Charging from ${Math.round(r.threshold)}% sends forklifts to the chargers often, and they can queue there.`;
     case 'racksNearFull':
       return `The racks are ${Math.round(r.fill * 100)}% full: every put-away takes longer from 90%.`;
+    case 'idleOnChargers':
+      return `On the ${shiftName(r.shift)} shift ${r.uncrewed} forklift${r.uncrewed === 1 ? ' has' : 's have'} no operator: one left on a charger keeps it all shift, and the crewed ones queue to charge.`;
     case 'zoneFull':
       return `The ${r.zone === 'cold' ? 'cold room' : 'hazard cage'} is full: ${r.zone === 'cold' ? 'chilled and frozen' : 'hazardous'} deliveries wait for room.`;
     case 'oneDoor':

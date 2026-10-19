@@ -101,6 +101,7 @@ test('a short evening crew: the tab points at the Staff tab and the shift, not a
   assert.match(v.advice, /2 of 10 have an operator on the evening shift \(Staff tab\)/);
   assert.ok(v.actions.some((a) => a.kind === 'staff'));
   assert.ok(v.risks.some((r) => /evening crew has 2 operators for 10 forklifts/.test(r)));
+  assert.ok(v.risks.some((r) => /On the evening shift 8 forklifts have no operator: one left on a charger keeps it all shift/.test(r)));
   assert.equal(v.rows.find((r) => r.id === 'forklifts')!.note, 'evening crew');
 });
 
