@@ -85,13 +85,25 @@ export class CareerPlayer {
     return this.sim.state;
   }
 
+  /**
+   * After a command, the company's cash (and reputation) is shared with every site, as the game's own command runner
+   * does (stores/gameStore.ts runCommand): otherwise the next site in the same round of decisions would judge against
+   * cash already spent here. (Before 19 October 2026 the player did not, and a two-site career overspent.)
+   */
+  private share(x: Simulation): void {
+    this.net?.spread(x.state);
+  }
+
   /** Answer or let lapse every open event (call each tick). */
   handleEvents(): void {
     for (const x of this.sims()) {
       for (const ev of x.state.events) {
         if (ev.resolved) continue;
         const primary = ev.options.find((o) => o.tone === 'primary');
-        if (this.opts.decide && primary && x.state.economy.cash - (primary.cost ?? 0) > 4000 && this.commandsFor(x).resolveEvent(ev.id, primary.id).ok) continue;
+        if (this.opts.decide && primary && x.state.economy.cash - (primary.cost ?? 0) > 4000 && this.commandsFor(x).resolveEvent(ev.id, primary.id).ok) {
+          this.share(x);
+          continue;
+        }
         ev.expiresAt = x.state.time;
       }
     }
@@ -188,6 +200,7 @@ export class CareerPlayer {
       }
       const r = this.cmd.acceptOffer(o.id);
       if (!r.ok) continue;
+      this.share(this.sim);
       if (o.renewalOf) this.tally.renewed++;
       else this.tally.accepted++;
       this.firstContract ??= this.s().time;
@@ -205,6 +218,7 @@ export class CareerPlayer {
     if (s.economy.cash < cost + reserve) return false;
     const r = this.cmd.purchaseUpgrade(id);
     if (r.ok) {
+      this.share(this.sim);
       this.capitalSpent += cost;
       this.tally.bought.push(`${id}@d${this.s().day} ${clockString(this.s().time)}`);
       this.log.push(`  ${clockString(this.s().time)} d${this.s().day} bought ${def.name} ($${cost})`);
@@ -233,6 +247,7 @@ export class CareerPlayer {
     if (next && !growBlocker(s, s.progress.level, s.reputation) && s.economy.cash >= next.cost + 8000) {
       const r = this.cmd.expandWarehouse();
       if (r.ok) {
+        this.share(this.sim);
         this.capitalSpent += next.cost;
         this.tally.bought.push(`grow to ${next.name}@d${s.day} ${clockString(s.time)}`);
         this.log.push(`  ${clockString(s.time)} d${s.day} grew into a ${next.name.toLowerCase()} ($${next.cost})`);
