@@ -290,8 +290,8 @@ adapter switch). At a player's 60 Hz with vsync (the memory runs above) the Inte
 same busy save (and a conveyor save for the conveyor and floor views) photographed on 1.9.0 and on the branch: the
 sixteen standard views, the conveyor `motion` difference, and two staged views, a forklift queueing for aisle 2 with
 it selected (`q-held-selected`) and a dock whose truck's load waits for that aisle with the dock selected
-(`r-dock-waits`), each also with the HUD on. Side-by-side pairs (1.9.0 left, branch right) are in the project files
-under `master-pass-2026-10/shots/`; the full PNGs are in `.cache\v19-review\shots` of the worktree (not committed).
+(`r-dock-waits`), each also with the HUD on. The dock pair (1.9.0 left, branch right) is in the project files as`r
+`dock-waits-before-after.jpg`; every PNG and pair is in `.cache\v19-review\shots` of the worktree (not committed).
 
 - The sixteen standard views are the same on both builds, as expected: this pass changed no models, materials or
   lighting.
