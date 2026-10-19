@@ -9,12 +9,12 @@ IMPLEMENTED, MEASURED, TESTED, EXPERIMENT REVERTED, NOT VERIFIED, REQUIRES HUMAN
 8 GB laptop run or Steam-client install happened; each is marked below with what it needs.
 
 In short: the career check found a 1.10.0 regression (a grown single site's reputation collapsing at evening peaks,
-caused by 1.10's lane admission) and it is fixed, at some cost to 1.10's traffic gains (REQUIRES APPROVAL, C.2/C.4);
+caused by 1.10's lane admission) and it is fixed, at some cost to 1.10's traffic gains (approved by Andrew, 19 October: "Keep"; C.2/C.4);
 an older bug that left a finished job waiting in the list for ever after a breakdown is fixed; spare forklifts no
 longer stand on one another or sit in a lane they hold; a pallet bound for a lane shut by a breakdown goes elsewhere;
 the amber blocker marker shows through racks; key hints follow rebound keys; the guided shift says how to open the roof.
-None of the backlog policies tried meets the brief's Regional-10 backlog gates without costs elsewhere (C.3; one
-awaits approval). The Intel memory climb is not the HUD refresh rate: it stops when the HUD is not drawn and with
+None of the backlog policies tried meets the brief's Regional-10 backlog gates without costs elsewhere (C.3; the closest,
+the drop-lane hold, stays out by Andrew's choice). The Intel memory climb is not the HUD refresh rate: it stops when the HUD is not drawn and with
 Chromium's DirectComposition off (at half the frame rate), so it lies in how Chromium composites the page (D).
 
 ## A. Provenance
@@ -39,10 +39,10 @@ Chromium's DirectComposition off (at half the frame rate), so it lies in how Chr
 | Baseline tests and benchmarks | yes: 623 tests, 19/19, 18-seed traffic equal to the 1.10 report | — | — | section C | MEASURED |
 | Backlog root cause (M1 4.1–4.2) | yes | measuring only | `scripts/traffic.ts` (`backlog` in the JSON) | C.1 | MEASURED |
 | 1.10 regression: evening reputation collapse at a grown site | found by the career check, confirmed against 1.9.0 and with admission off | own-door rule | `taskSystem.ts` (`crowdedLane`, `ownDoorLane`, `laneHold`), `tests/admission.test.ts` | C.2, E | IMPLEMENTED, TESTED |
-| Fairer admission for the backlog (M1 4.3) | yes | five policies tried; none kept; one awaits approval | `taskSystem.ts` (reverted) | C.3, commits `529d47d`/`6607f64` | EXPERIMENT REVERTED / REQUIRES APPROVAL |
+| Fairer admission for the backlog (M1 4.3) | yes | five policies tried; none kept (the drop-lane hold left out on Andrew's word, 19 October) | `taskSystem.ts` (reverted) | C.3, commits `529d47d`/`6607f64` | EXPERIMENT REVERTED |
 | A finished job put back in the list by a breakdown (older bug) | found by the new longest-job diagnostic | yes | `taskSystem.ts` stale-job check, `tests/reroute.test.ts` | C.4 | IMPLEMENTED, TESTED |
 | Store elsewhere past a breakdown (M1 4.1) | yes (a 394 s stall in an A/B run) | yes | `forkliftSystem.ts` `storeElsewhere`, `tests/reroute.test.ts` | C.4 | IMPLEMENTED, TESTED |
-| Spare-forklift parking (M2) | yes: two idle on one spot, 438 s deep (6 seeds); an idle forklift holding a lane, 146 s stall | option A (no layout change) | `forkliftSystem.ts` `standBySteps`, `tests/standby.test.ts` | C.4, parking-options.md | IMPLEMENTED, TESTED; option B REQUIRES APPROVAL |
+| Spare-forklift parking (M2) | yes: two idle on one spot, 438 s deep (6 seeds); an idle forklift holding a lane, 146 s stall | option A (no layout change) | `forkliftSystem.ts` `standBySteps`, `tests/standby.test.ts` | C.4, parking-options.md | IMPLEMENTED, TESTED; option B deferred by Andrew |
 | Intel GPU memory, HUD refresh A/B (M3) | yes: 2.2–4.7 MB/s on this PC | measuring only (bench hook) | `WorldRenderer.ts` `HUD_REFRESH_MS`, `scripts/desktop-session.mjs` | D | MEASURED; 250 ms EXPERIMENT REVERTED; 8 GB laptop REQUIRES HARDWARE |
 | Career strategies (M4) | yes, 12 seeds × 3 policies, before and after | `hybrid` policy, summary line | `scripts/career.ts` | E | MEASURED; no balance change |
 | Blocker marker occlusion (M5) | yes: hidden in 2 of 4 angles | corners show through racks with the roof lifted | `layers/markers.ts`, `worldMarkers.ts`, `tests/causeMarker.test.ts` | F | IMPLEMENTED, TESTED |
@@ -119,7 +119,7 @@ The eased-everywhere variants also brought Regional 10's docked-truck waiting to
 | --- | --- | --- | --- |
 | A. Every job gains priority with time in the list (0.5 a game minute, up to +20) | unserved 293 → 275, drive-throughs +3%, moves −1.2% | Regional 4: unserved 186 → 233, drive-throughs +32% | EXPERIMENT REVERTED |
 | C. The sorting area admits 3 instead of 2 | drive-throughs 3,618 → 5,777, deep 9,499 → 13,020 s, moves −3% | Regional 4: wait p99 18 → 27.5 s | EXPERIMENT REVERTED |
-| D. Hold a job whose **drop** lane is full or shut (with stand-by and store-elsewhere) | deep 9,499 → 5,992 s (−37%), drive-throughs −19%, unserved 293 → 233, stall 85 → 42 s, moves −0.6%, shipments −1.4%, dock wait 20.6 → 20.2% | Regional 4: drive-throughs 284 → 351, one-blocks-many 209 → 369 s (6 seeds: deep 341 → 474 s); Southfield 10: moves −2.8% (6 seeds −4.9%, shipments −5.1%); Eastport: drive-throughs 63 → 86, stall 33 → 81 s | **REQUIRES APPROVAL** (committed `529d47d`, reverted `6607f64`; measured before the own-door fix, so it would need measuring again with it) |
+| D. Hold a job whose **drop** lane is full or shut (with stand-by and store-elsewhere) | deep 9,499 → 5,992 s (−37%), drive-throughs −19%, unserved 293 → 233, stall 85 → 42 s, moves −0.6%, shipments −1.4%, dock wait 20.6 → 20.2% | Regional 4: drive-throughs 284 → 351, one-blocks-many 209 → 369 s (6 seeds: deep 341 → 474 s); Southfield 10: moves −2.8% (6 seeds −4.9%, shipments −5.1%); Eastport: drive-throughs 63 → 86, stall 33 → 81 s | EXPERIMENT REVERTED, left out on Andrew's word (committed `529d47d`, reverted `6607f64`; measured before the own-door fix, so it would need measuring again with it) |
 | D3. As D, only when a forklift already queues at the drop lane | deep −12%, unserved +5%, one-blocks-many +14% | small gains; Eastport one-blocks-many 40 → 62 s | EXPERIMENT REVERTED |
 | D5. As D, only when two or more forklifts are free | deep −18%, unserved +1% | Regional 4 deep +11%; Southfield 10 moves −2.8% | EXPERIMENT REVERTED |
 
@@ -169,7 +169,7 @@ The same at 6 seeds across all twelve scenarios:
   falls 10% and the longest stall 85 → 55 s; Regional 4 +7% and Southfield 4 +11% drive-throughs; Southfield 10 +4.6%
   with its longest stall 76 → 112 s and pallet moves −0.7%. At 6 seeds Regional 10 drive-throughs +27% and docked-truck
   waiting 19.9 → 22.0%, Southfield 10 shipments −2.4%, the held-by-mouth case deep 117 → 189 s and the cold store on
-  time −2.5 points; staged chargers improve (deep −32%). **REQUIRES APPROVAL** as a trade-off: the gain is a grown
+  time −2.5 points; staged chargers improve (deep −32%). **Approved by Andrew** (19 October, "Keep") as a trade-off: the gain is a grown
   site no longer losing its reputation in an evening (E).
 - **A bug found by the new longest-job diagnostic and fixed (`e46814d`):** a forklift that broke down after setting
   its pallet down, on its way out of the lane, put its finished job back in the list. In the staged-breakdowns
@@ -359,8 +359,8 @@ removing the panels' backdrop blur and turning Chromium's DirectComposition off 
 frame rate) (section D).
 
 **Known limitations:** the backlog targets at Regional 10 are not met (C.3); the own-door rule gives back part of
-1.10's traffic gains at the smaller fleets (C.4); the drop-lane hold is an open choice and would need measuring again
-with the own-door rule; stand-by forklifts still wait on the cross aisle (legally, with room to pull forward) when
+1.10's traffic gains at the smaller fleets (C.4); the drop-lane hold stays out (Andrew's choice) and would need measuring again with the
+own-door rule if it came back; stand-by forklifts still wait on the cross aisle (legally, with room to pull forward) when
 every bay and charger is taken; marshalling bays (option B) not built; the diagnostic categories in `traffic.ts` are
 heuristics; the career bot is one simple player and its 85% workload limit is not a player's judgement.
 
