@@ -275,3 +275,24 @@ test('a truck sent away while its jobs wait for a lane takes them with it: no jo
   assert.ok(!Object.values(h.s.slots).some((st) => st.reservedBy && !h.s.tasks[st.reservedBy]), 'no slot booked for a job that is gone');
   assert.deepEqual(checkInvariants(h.s), []);
 });
+
+test('equal jobs held for one aisle start oldest first and none waits forever', () => {
+  const h = threeIdle();
+  // six recounts for aisle 1, made a few seconds apart, with only two forklifts admitted at a time
+  const jobs: Task[] = [];
+  for (const t of recounts(h, 'aisle:A1', 6)) {
+    jobs.push(t);
+    t.createdAt = h.s.time;
+    h.run(2);
+  }
+  const started: string[] = [];
+  const done = h.run(1800, () => {
+    for (const t of jobs) if (h.s.tasks[t.id]?.status === 'active' && !started.includes(t.id)) started.push(t.id);
+    return jobs.every((t) => !h.s.tasks[t.id]);
+  });
+  assert.ok(done, 'all six done');
+  for (const t of jobs) if (!started.includes(t.id)) started.push(t.id); // one that started and finished between samples
+  const order = [...jobs].sort((a, b) => a.createdAt - b.createdAt).map((t) => t.id);
+  assert.deepEqual(started, order, 'they start in the order they were made');
+  assert.deepEqual(checkInvariants(h.s), []);
+});
