@@ -252,3 +252,26 @@ test("work for a truck at its door goes while its own door's lane has room to qu
   // a pick going straight onto a docked truck from a full aisle still waits: only its own door's lane is eased
   assert.equal(laneHold(ctx, { 'aisle:A1': LANE_ADMIT }, { ...load, type: 'pick', truckId: t.id, from: { kind: 'slot', slotId: h.L().rackSlotIds.find((id) => h.L().nodes[h.L().slots[id]!.node]!.zone === 'aisle:A1')! } })?.zone, 'aisle:A1');
 });
+
+test('a truck sent away while its jobs wait for a lane takes them with it: no job, slot booking or hold is left behind', () => {
+  const h = harness();
+  quiet(h.s);
+  const t = h.s.trucks['TRK-2206']!;
+  const load = Object.values(h.s.tasks).find((k) => k.truckId === t.id && k.type === 'load')!;
+  Object.assign(load, { status: 'pending', forkliftId: null });
+  for (const f of Object.values(h.s.forklifts)) Object.assign(f, { taskId: null, steps: [], locks: [], waitingFor: null });
+  // Dock 1's lane: one forklift inside, another queueing at its mouth, so the load is held there
+  const [a, b] = Object.values(h.s.forklifts);
+  h.s.locks = { 'dock:D1': a!.id };
+  a!.locks = ['dock:D1'];
+  h.s.lockQueue = { 'dock:D1': [b!.id] };
+  b!.waitingFor = 'dock:D1';
+  b!.steps = [{ op: 'acquire', zone: 'dock:D1', wait: { x: b!.x, z: b!.z } }];
+  h.run(0.25);
+  assert.equal(h.s.tasks[load.id]?.heldBy, 'dock:D1', 'the set-up: the load is held for its lane');
+  assert.ok(h.cmd.departTruck(t.id).ok, 'sent away part-loaded');
+  h.run(0.5);
+  assert.ok(!Object.values(h.s.tasks).some((k) => k.truckId === t.id), 'none of its jobs is left in the list');
+  assert.ok(!Object.values(h.s.slots).some((st) => st.reservedBy && !h.s.tasks[st.reservedBy]), 'no slot booked for a job that is gone');
+  assert.deepEqual(checkInvariants(h.s), []);
+});
