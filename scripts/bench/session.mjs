@@ -22,13 +22,20 @@
  *   WAREFLOW_SESSION_HIDE_HUD 1: nothing of the page is drawn over the 3D view (the HUD still updates, unseen), as
  *                            the world screenshots hide it: tells the page's own drawing apart from the rest
  *   WAREFLOW_SESSION_NO_BLUR 1: the HUD is drawn as usual but without its frosted-glass blur (backdrop-filter)
+ *   WAREFLOW_SESSION_GL_ATTRS JSON: extra WebGL context attributes for the game's canvas (window.__wfGlAttrs), e.g.
+ *                            {"desynchronized":true}
+ *   WAREFLOW_SESSION_CSS     a style sheet added to the page before the game starts (one CSS change at a time)
+ *   WAREFLOW_SESSION_SHOTS   a folder: at the first and last sample, the page as Chromium composites it (capturePage)
+ *                            and the window as Windows shows it (desktopCapturer), to check a run's frames by eye
+ *
+ * --disable-features given on the command line is merged with this script's own (CalculateNativeWinOcclusion).
  *
  * Each sample also has the 95th and 99th percentile frame times since the last, the DOM mutation records since the last
  * (how much of the page the HUD changed), and the WebGL work since the last
  * (bytes uploaded to textures and buffers; textures, buffers, programs and framebuffers made and deleted), counted by
  * wrapping the WebGL2 calls once the game runs (the game itself is unchanged).
  */
-import { app, BrowserWindow, net, protocol, screen } from 'electron';
+import { app, BrowserWindow, desktopCapturer, net, protocol, screen } from 'electron';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -46,6 +53,9 @@ const ORBIT = process.env.WAREFLOW_SESSION_ORBIT === '1';
 const HUD_MS = Number(process.env.WAREFLOW_SESSION_HUD_MS || 0);
 const HIDE_HUD = process.env.WAREFLOW_SESSION_HIDE_HUD === '1';
 const NO_BLUR = process.env.WAREFLOW_SESSION_NO_BLUR === '1';
+const GL_ATTRS = process.env.WAREFLOW_SESSION_GL_ATTRS ? JSON.parse(process.env.WAREFLOW_SESSION_GL_ATTRS) : null;
+const CSS = process.env.WAREFLOW_SESSION_CSS ?? '';
+const SHOTS = process.env.WAREFLOW_SESSION_SHOTS ?? '';
 
 // as desktop/main.mjs
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'";
@@ -53,7 +63,9 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'wareflow', privileges: { standa
 app.setPath('userData', DIR);
 if (process.platform === 'win32') app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+// with any features turned off on the command line (a second --disable-features would replace the first)
+const offFeatures = app.commandLine.getSwitchValue('disable-features');
+app.commandLine.appendSwitch('disable-features', ['CalculateNativeWinOcclusion', ...(offFeatures ? offFeatures.split(',') : [])].join(','));
 // performance.memory reports real heap sizes rather than rounded ones
 app.commandLine.appendSwitch('enable-precise-memory-info');
 
@@ -81,6 +93,8 @@ const START = `(async () => {
   const until = async (ok, ms) => { for (const end = Date.now() + ms; !ok(); ) { if (Date.now() > end) return false; await sleep(100); } return true; };
   const button = (text) => [...document.querySelectorAll('button')].find((b) => b.textContent.includes(text));
   if (${HUD_MS} > 0) window.__wfHudMs = ${HUD_MS};
+  if (${JSON.stringify(GL_ATTRS)}) window.__wfGlAttrs = ${JSON.stringify(GL_ATTRS)};
+  if (${JSON.stringify(CSS)}) { const st = document.createElement('style'); st.textContent = ${JSON.stringify(CSS)}; document.head.appendChild(st); }
   if (!(await until(() => button('Continue'), 20000))) return { error: 'no Continue button' };
   button('Continue').click();
   if (!(await until(() => !button('Continue') && document.querySelector('canvas'), 10000))) return { error: 'the game did not start' };
@@ -123,8 +137,9 @@ const START = `(async () => {
     }, 4000);
   }
   let gl = null;
-  try { const c = canvas.getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); gl = c ? c.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : c.RENDERER) : null; } catch {}
-  return { gl, canvas: [canvas.width, canvas.height], dpr: devicePixelRatio };
+  let attrs = null;
+  try { const c = canvas.getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); gl = c ? c.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : c.RENDERER) : null; attrs = c ? c.getContextAttributes() : null; } catch {}
+  return { gl, attrs, canvas: [canvas.width, canvas.height], dpr: devicePixelRatio };
 })()`;
 
 /** Frames and the worst frame since the last sample, the heap, and the site clock shown in the top bar. */
@@ -183,6 +198,12 @@ app.whenReady().then(() => {
       // working set, and on Windows private bytes too (an integrated GPU's allocations show up there)
       const memory = app.getAppMetrics().map((m) => ({ type: m.type, mb: Math.round(m.memory.workingSetSize / 1024), privateMb: m.memory.privateBytes === undefined ? null : Math.round(m.memory.privateBytes / 1024) }));
       samples.push({ t, fps: page.frames / EVERY, ...page, processes: memory, totalMb: memory.reduce((n, m) => n + m.mb, 0) });
+      if (SHOTS && (t === EVERY || t + EVERY > MINUTES * 60)) {
+        writeFileSync(path.join(SHOTS, `page-${t}.png`), (await win.webContents.capturePage()).toPNG());
+        const id = win.getMediaSourceId();
+        const mine = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 1920, height: 1080 } })).find((x) => x.id === id);
+        if (mine) writeFileSync(path.join(SHOTS, `window-${t}.png`), mine.thumbnail.toPNG());
+      }
     }
     finish();
   });

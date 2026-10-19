@@ -36,19 +36,16 @@
 import { createInitialState } from '../src/game/simulation/createInitialState';
 import { Simulation } from '../src/game/simulation/Simulation';
 import { Network } from '../src/game/simulation/Network';
-import { createCommands, type Commands } from '../src/game/simulation/commands';
-import { getLayout } from '../src/game/layout/siteLayout';
-import { storageCounts } from '../src/game/simulation/helpers';
-import { dockUtilization, forkliftUtilization, onTimeRate } from '../src/game/systems/metricsSystem';
-import { dailyValue, missingFor, workload } from '../src/game/systems/contractSystem';
+import { onTimeRate, dockUtilization, forkliftUtilization } from '../src/game/systems/metricsSystem';
+import { workload } from '../src/game/systems/contractSystem';
 import { UPGRADES, upgradeCost } from '../src/game/config/upgrades';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
-import { WORKLOAD } from '../src/game/config/contracts';
-import { SITES, canBuyUpgrade, effectiveFixtures } from '../src/game/config/sites';
+import { canBuyUpgrade } from '../src/game/config/sites';
 import { growBlocker, nextSize } from '../src/game/config/warehouse';
 import { clockString } from '../src/utils/format';
-import type { ContractTerms, GameState, UpgradeId } from '../src/types/game';
+import type { GameState } from '../src/types/game';
 import { DEFAULT_SETTINGS, makeSaveFile } from '../src/game/save/saveSystem';
+import { CareerPlayer } from './lib/careerPlayer';
 import { writeFileSync } from 'node:fs';
 
 const rawArgv = ((globalThis as { process?: { argv: string[] } }).process?.argv ?? []).slice(2);
@@ -66,32 +63,21 @@ const hybrid = argv[6] === 'hybrid';
 const expand = argv[6] === 'expand' || hybrid;
 /** `save`: from the level that opens the second site, save up for it instead of buying more. */
 const saveForSite = argv[6] === 'save' || expand;
-const second = SITES.find((x) => x.openCost > 0)!;
-let affordAt: number | null = null;
-let openedAt: number | null = null;
 
 const first = createInitialState({ tutorial: false, seed, start });
 /** The site network, as the game runs a career (null: the first site's simulation on its own, as before). */
 const net = expand || argv[7] === 'network' ? new Network([first]) : null;
 const home = net ? net.active : new Simulation(first);
-const commands = new Map<Simulation, Commands>();
-const commandsFor = (x: Simulation): Commands => {
-  let c = commands.get(x);
-  if (!c) commands.set(x, (c = createCommands(x)));
-  return c;
-};
-/** The site the player is deciding for (the first, unless the loop below is going round the sites). */
-let sim = home;
-let cmd = commandsFor(home);
-const s = (): GameState => sim.state;
-const sims = (): Simulation[] => (net ? net.order().map((id) => net.sites.get(id)!) : [home]);
+const player = new CareerPlayer({ maxLoad, decide, policy: hybrid ? 'hybrid' : expand ? 'expand' : saveForSite ? 'save' : 'grow' }, home, net);
+const second = player.second;
+const { tally, log } = player;
+const s = (): GameState => home.state;
+const sims = (): Simulation[] => player.sims();
 const HOUR = 60 * SIM_SECONDS_PER_GAME_MINUTE;
 
-const log: string[] = [];
 const levelAt: Record<number, number> = { 1: 0 };
-const tally = { accepted: 0, renewed: 0, declined: 0, bought: [] as string[] };
-/** Pacing marks: the first paid delivery and the first contract signed (game seconds). */
-const firsts: { paid: number | null; contract: number | null } = { paid: null, contract: null };
+/** Pacing marks: the first paid delivery (game seconds). */
+const firsts: { paid: number | null } = { paid: null };
 /**
  * When something new to decide came up: a decision card, a contract offer, a level, an upgrade or the warehouse's next
  * size coming within reach of the cash. The longest stretch without one is the passive play a player would sit
@@ -104,126 +90,12 @@ const seenEvents = new Set<string>();
 const seenOffers = new Set<string>();
 const affordable = new Set<string>();
 
-/** Workload if `terms` replaced the terms of contract `id` (a renewal), or were added. */
-function loadWith(terms: ContractTerms, replaces: string | null): number {
-  const c = replaces ? s().contracts.active[replaces] : undefined;
-  if (!c) return workload(s(), terms).peak;
-  const old = c.terms;
-  c.terms = terms;
-  try {
-    return workload(s()).peak;
-  } finally {
-    c.terms = old;
-  }
-}
-
-/** Forklift and dock load with `terms` added and `forklifts`/`docks` more of each. */
-function loadIfBought(terms: ContractTerms, forklifts: number, docks: number): { fl: number; dk: number } {
-  const w = workload(s(), terms);
-  const n = Object.keys(s().forklifts).length;
-  const d = effectiveFixtures(s()).docks;
-  return { fl: (w.peakForklifts * Math.pow(n, WORKLOAD.fleetExponent)) / Math.pow(n + forklifts, WORKLOAD.fleetExponent), dk: (w.peakDocks * d) / (d + docks) };
-}
-
-/** Upgrades that would make room for an offer (at most one forklift and one dock), if they are affordable. */
-function roomFor(terms: ContractTerms): UpgradeId[] | null {
-  for (const [f, d] of [[1, 0], [0, 1], [1, 1]] as const) {
-    const l = loadIfBought(terms, f, d);
-    if (Math.max(l.fl, l.dk) > maxLoad) continue;
-    const ids: UpgradeId[] = [...(f ? (['buyForklift'] as const) : []), ...(d ? (['extraDock'] as const) : [])];
-    // a small unit has no room for another dock: that offer waits until the building grows
-    if (ids.some((id) => !canBuyUpgrade(s(), id))) continue;
-    const cost = ids.reduce((a, id) => {
-      const def = UPGRADES.find((u) => u.id === id)!;
-      const lvl = s().upgrades[id] ?? 0;
-      return lvl >= def.maxLevel ? Infinity : a + upgradeCost(def, lvl);
-    }, 0);
-    if (s().economy.cash >= cost + 4000) return ids;
-  }
-  return null;
-}
-
-function decideOffers(): void {
-  const offers = [...s().contracts.offers].sort((a, b) => dailyValue(b.terms) - dailyValue(a.terms));
-  for (const o of offers) {
-    if (missingFor(s(), o.skus)) continue;
-    const load = loadWith(o.terms, o.renewalOf);
-    if (load > maxLoad + (o.renewalOf ? 0.05 : 0)) {
-      // a player makes room for a good client: another forklift or dock
-      const ids = o.renewalOf || saving() ? null : roomFor(o.terms);
-      if (!ids) continue;
-      for (const id of ids) buy(id, 0);
-    }
-    const r = cmd.acceptOffer(o.id);
-    if (!r.ok) continue;
-    if (o.renewalOf) tally.renewed++;
-    else tally.accepted++;
-    firsts.contract ??= s().time;
-    log.push(`  ${clockString(s().time)} d${s().day} ${o.renewalOf ? 'renewed' : 'signed'} ${o.client} (load ${Math.round(load * 100)}%, $${dailyValue(o.terms)}/day)`);
-    return; // one decision at a time: the workload has changed
-  }
-}
-
-function buy(id: UpgradeId, reserve: number): boolean {
-  const def = UPGRADES.find((u) => u.id === id)!;
-  const lvl = s().upgrades[id] ?? 0;
-  if (lvl >= def.maxLevel || s().progress.level < def.requiresLevel) return false;
-  const cost = upgradeCost(def, lvl);
-  if (s().economy.cash < cost + reserve) return false;
-  const r = cmd.purchaseUpgrade(id);
-  if (r.ok) {
-    capital.spent += cost;
-    tally.bought.push(`${id}@d${s().day} ${clockString(s().time)}`);
-    log.push(`  ${clockString(s().time)} d${s().day} bought ${def.name} ($${cost})`);
-  }
-  return r.ok;
-}
-
-/** Saving for the second site: it may open, and the cash is not there yet (with `expand`: it is not open yet). */
-function saving(): boolean {
-  // hybrid: the first site grows out of the van unit first
-  if (hybrid && sim === home && (home.state.building?.size ?? 99) < 2) return false;
-  return saveForSite && (expand ? openedAt === null : affordAt === null) && s().progress.level >= second.unlockLevel;
-}
-
-/** Cash spent on upgrades, warehouse sizes and sites (capital), and the lowest cash after the first game hour (runway). */
-const capital = { spent: 0, minCash: Infinity };
+/** The lowest cash after the first game hour (runway). */
+const capital = { minCash: Infinity };
 
 /** Revenue, and costs with penalties, over every open site so far. */
 function totals(): { rev: number; cost: number } {
   return sims().reduce((a, x) => ({ rev: a.rev + x.state.economy.revenueTotal, cost: a.cost + x.state.economy.costsTotal + x.state.economy.penaltiesTotal }), { rev: 0, cost: 0 });
-}
-
-function decideUpgrades(): void {
-  if (saving()) {
-    const L = getLayout(s());
-    const c = storageCounts(s(), L);
-    if (c.capacity && c.used / c.capacity > 0.95) buy('expandedStorage', 3000);
-    return;
-  }
-  // grow the building as soon as it may, with a cushion left for wages
-  const next = nextSize(s());
-  if (next && !growBlocker(s(), s().progress.level, s().reputation) && s().economy.cash >= next.cost + 8000) {
-    const r = cmd.expandWarehouse();
-    if (r.ok) {
-      capital.spent += next.cost;
-      tally.bought.push(`grow to ${next.name}@d${s().day} ${clockString(s().time)}`);
-      log.push(`  ${clockString(s().time)} d${s().day} grew into a ${next.name.toLowerCase()} ($${next.cost})`);
-      return;
-    }
-  }
-  const w = workload(s());
-  const L = getLayout(s());
-  const c = storageCounts(s(), L);
-  if (c.capacity && c.used / c.capacity > 0.85 && buy('expandedStorage', 3000)) return;
-  if (w.peakForklifts > maxLoad - 0.05 && buy('buyForklift', 4000)) return;
-  if (w.peakDocks > maxLoad - 0.05 && buy('extraDock', 4000)) return;
-  // nothing pressing: chargers and speed when the cash is plentiful
-  if (s().economy.cash > 40000) {
-    if (buy('fastCharger', 20000)) return;
-    if (buy('forkliftSpeed', 25000)) return;
-    if (buy('yardTractor', 25000)) return;
-  }
 }
 
 const t0 = Date.now();
@@ -240,14 +112,7 @@ for (let i = 0; i < totalTicks; i++) {
   if (net) net.tick();
   else home.tick();
   if (i % 60 === 0) (net ?? home).drainEffects();
-  for (const x of sims()) {
-    for (const ev of x.state.events) {
-      if (ev.resolved) continue;
-      const primary = ev.options.find((o) => o.tone === 'primary');
-      if (decide && primary && x.state.economy.cash - (primary.cost ?? 0) > 4000 && commandsFor(x).resolveEvent(ev.id, primary.id).ok) continue;
-      ev.expiresAt = x.state.time;
-    }
-  }
+  player.handleEvents();
   if (s().progress.level > Object.keys(levelAt).length) {
     levelAt[s().progress.level] = s().time;
     choiceAt.push(s().time);
@@ -279,20 +144,9 @@ for (let i = 0; i < totalTicks; i++) {
     if (fresh || offer) choiceAt.push(s().time);
     if (fresh) majorAt.push(s().time);
   }
-  if (affordAt === null && s().progress.level >= second.unlockLevel && s().economy.cash >= second.openCost && s().reputation >= second.minReputation) {
-    affordAt = s().time;
-    log.push(`  ${clockString(s().time)} d${s().day} could open ${second.name} ($${second.openCost}) from here`);
-  }
+  player.checkAfford();
   // expanding: open it as soon as the cash is there with a cushion for wages
-  if (expand && net && openedAt === null && affordAt !== null && s().economy.cash >= second.openCost + 4000 && i % 300 === 0 && !(hybrid && (home.state.building?.size ?? 99) < 2)) {
-    const r = net.openSite(second.id);
-    if (r.ok) {
-      capital.spent += second.openCost;
-      openedAt = s().time;
-      tally.bought.push(`open ${second.name}@d${s().day} ${clockString(s().time)}`);
-      log.push(`  ${clockString(s().time)} d${s().day} opened ${second.name} ($${second.openCost})`);
-    } else if (i % (300 * 60) === 0) log.push(`  ${clockString(s().time)} d${s().day} cannot open ${second.name} yet: ${r.message}`);
-  }
+  player.maybeOpen(i);
   // a yard where nothing has finished for two game hours while trucks wait is stuck
   if (i % 300 === 0) {
     // a truck finishing at a door counts as much as an order delivered: a quiet spell between deliveries is not a jam
@@ -318,17 +172,8 @@ for (let i = 0; i < totalTicks; i++) {
       }
     }
   }
-  if (i % (10 * 6 * 30) === 0) {
-    // the same player's rules at every open site
-    for (const x of sims()) {
-      sim = x;
-      cmd = commandsFor(x);
-      decideOffers();
-      decideUpgrades();
-    }
-    sim = home;
-    cmd = commandsFor(home);
-  }
+  // the same player's rules at every open site
+  player.decide(i);
   if (i > 0 && i % Math.round(reportEvery * HOUR * 30) === 0) {
     const e = s().economy;
     const now = totals();
@@ -384,7 +229,7 @@ const firstProfit = days.find((d) => d.revenue - d.costs - d.penalties > 0);
 console.log(
   `first profitable day: ${firstProfit ? `day ${firstProfit.day} (net $${Math.round(firstProfit.revenue - firstProfit.costs - firstProfit.penalties)})` : 'none yet'}; ` +
     `days net: ${days.map((d) => `d${d.day} ${Math.round((d.revenue - d.costs - d.penalties) / 100) / 10}k`).join(', ') || 'none closed'}; ` +
-    `${second.name} ($${second.openCost}, level ${second.unlockLevel}, rep ${second.minReputation}) affordable: ${affordAt === null ? 'not within the run' : `at ${(affordAt / HOUR).toFixed(1)} h`}`,
+    `${second.name} ($${second.openCost}, level ${second.unlockLevel}, rep ${second.minReputation}) affordable: ${player.affordAt === null ? 'not within the run' : `at ${(player.affordAt / HOUR).toFixed(1)} h`}`,
 );
 console.log(
   `clients: ${Object.keys(s().contracts.active).length} active, signed ${tally.accepted}, renewed ${tally.renewed}; ended ${outcome('ended')}, walked away ${outcome('terminated')}, cancelled ${outcome('cancelled')} (last ${past.length} past)`,
@@ -405,12 +250,12 @@ console.log(`bought: ${tally.bought.join(', ') || 'nothing'}`);
       .join(', ')}, time 2+ h after the last ${((quiet / end) * 100).toFixed(0)}%`;
   };
   console.log(
-    `first paid delivery: ${at(firsts.paid)}; first contract signed: ${at(firsts.contract)}; revenue $${Math.round(e.revenueTotal)}, costs $${Math.round(e.costsTotal)} (wages included), penalties $${Math.round(e.penaltiesTotal)}`,
+    `first paid delivery: ${at(firsts.paid)}; first contract signed: ${at(player.firstContract)}; revenue $${Math.round(e.revenueTotal)}, costs $${Math.round(e.costsTotal)} (wages included), penalties $${Math.round(e.penaltiesTotal)}`,
   );
   if (net) {
     const t = totals();
     const each = sims().map((x) => `${x.state.siteId} $${Math.round(x.state.economy.revenueTotal)} revenue, on-time ${(onTimeRate(x.state) * 100).toFixed(0)}%`);
-    console.log(`network: ${second.name} opened ${at(openedAt)}; all sites: revenue $${Math.round(t.rev)}, costs and penalties $${Math.round(t.cost)}; ${each.join('; ')}`);
+    console.log(`network: ${second.name} opened ${at(player.openedAt)}; all sites: revenue $${Math.round(t.rev)}, costs and penalties $${Math.round(t.cost)}; ${each.join('; ')}`);
   }
   console.log(stretches(choiceAt, 'new choices (offers included)'));
   console.log(stretches(majorAt, 'new choices besides offers (cards, levels, upgrades or a size in reach)'));
@@ -425,12 +270,12 @@ console.log(`final: cash $${Math.round(s().economy.cash)}, reputation ${s().repu
       policy: hybrid ? 'hybrid' : expand ? 'expand' : saveForSite ? 'save' : net ? 'grow network' : 'grow',
       hours,
       levels: Object.fromEntries(Object.entries(levelAt).map(([l, x]) => [l, Math.round((x / HOUR) * 10) / 10])),
-      secondSite: { affordableAt: affordAt === null ? null : Math.round((affordAt / HOUR) * 10) / 10, openedAt: openedAt === null ? null : Math.round((openedAt / HOUR) * 10) / 10 },
+      secondSite: { affordableAt: player.affordAt === null ? null : Math.round((player.affordAt / HOUR) * 10) / 10, openedAt: player.openedAt === null ? null : Math.round((player.openedAt / HOUR) * 10) / 10 },
       revenue: Math.round(t.rev),
       costsAndPenalties: Math.round(t.cost),
       net: Math.round(t.rev - t.cost),
       firstSite: { revenue: Math.round(e.revenueTotal), costs: Math.round(e.costsTotal), penalties: Math.round(e.penaltiesTotal) },
-      capitalSpent: Math.round(capital.spent),
+      capitalSpent: Math.round(player.capitalSpent),
       minCash: Number.isFinite(capital.minCash) ? Math.round(capital.minCash) : null,
       cash: Math.round(s().economy.cash),
       reputation: Math.round(s().reputation * 10) / 10,

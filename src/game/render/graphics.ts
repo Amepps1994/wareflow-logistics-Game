@@ -7,7 +7,7 @@
  * Also what is known about the graphics card, and how the upscaling settings
  * (AMD FSR 1, NVIDIA Image Scaling; render/upscale) apply to it.
  */
-import type { GraphicsQuality, UiSettings } from '../save/saveSystem';
+import type { GraphicsQuality, LowLatencyChoice, UiSettings } from '../save/saveSystem';
 import type { UpscaleMethod, UpscaleSetup } from './upscale/pipeline';
 
 export interface GraphicsPreset {
@@ -79,6 +79,18 @@ export function describeGpu(renderer: string): GpuInfo {
   const l = raw.toLowerCase();
   const vendor: GpuVendor = /nvidia|geforce|quadro/.test(l) ? 'nvidia' : /\bamd\b|radeon|\bati\b/.test(l) ? 'amd' : /intel|\biris\b|\buhd\b/.test(l) ? 'intel' : /apple/.test(l) ? 'apple' : 'other';
   return { name: name || raw, vendor, software: false };
+}
+
+/**
+ * Whether the 3D view is a low-latency (`desynchronized`) WebGL canvas, which Windows presents as its own layer instead
+ * of having Chromium composite it with the page's HTML every frame. On this project's Intel test PC that compositing
+ * let the GPU process's private memory climb 2-4 MB a second while the HUD was shown, until about 3.5 GB was handed
+ * back at once; drawn as a low-latency canvas it stayed flat at the same frame rate and frame times (post-v1.11
+ * report, M3). Auto turns it on for Intel graphics only, where that was measured; On and Off decide for any card.
+ */
+export function lowLatencyCanvas(choice: LowLatencyChoice, gpu: GpuInfo): boolean {
+  if (choice !== 'auto') return choice === 'on';
+  return gpu.vendor === 'intel' && !gpu.software;
 }
 
 /** The upscaler Auto picks: the card's own on NVIDIA, and AMD's FSR everywhere else, since it runs on any card. */

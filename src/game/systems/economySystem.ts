@@ -68,12 +68,12 @@ export function economySystem(ctx: SimContext): void {
         penalize(ctx, due, `Detention ${t.id}`);
       }
     }
-    // Queue backing up onto the road hurts reputation.
+    // Queue backing up onto the road hurts reputation (this runs once a sim second: a sixth of a game minute).
     const roadQueue = Object.values(s.trucks).filter(
       (t) => t.status === 'approaching' && t.speed < 0.4 && t.pts[0]!.z > LANES.gateZ + 2 && t.motion && t.motion.cum[t.motion.cum.length - 1]! - t.motion.s > 1,
     ).length;
     if (roadQueue > 0) {
-      adjustReputation(s, -ECONOMY.roadQueueRepPerMinute * roadQueue * (30 / SIM_SECONDS_PER_GAME_MINUTE), 'road');
+      adjustReputation(s, (-ECONOMY.roadQueueRepPerMinute * roadQueue) / SIM_SECONDS_PER_GAME_MINUTE, 'road');
       if (s.time - s.lastQueueAlert > 200) {
         s.lastQueueAlert = s.time;
         notify(ctx, 'warning', 'Trucks queuing on the public road', `${plural(roadQueue, 'truck')} ${roadQueue === 1 ? 'is' : 'are'} waiting outside the gate. Free up docks or staging bays.`, { kind: 'gate', id: 'gate' });

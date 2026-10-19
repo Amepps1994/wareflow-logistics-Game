@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { members, shiftWagePerHour } from '../src/game/systems/staffSystem';
 import { SKILL, skillLevel } from '../src/game/config/staff';
-import { CREDIT_LIMIT, DAY_SIM_SECONDS, ECONOMY, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { CREDIT_LIMIT, DAY_SIM_SECONDS, ECONOMY, SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
+import { economySystem } from '../src/game/systems/economySystem';
+import { makeContext } from '../src/game/simulation/context';
+import { LANES } from '../src/game/layout/siteLayout';
 import { dockUtilization, throughputPerHour, onTimeRate } from '../src/game/systems/metricsSystem';
 import { triggerEvent } from '../src/game/systems/eventSystem';
 import { scheduleInbound } from '../src/game/systems/scheduleSystem';
@@ -29,6 +32,27 @@ test('running costs accrue per game hour for the facility, each forklift and the
   const expected = ECONOMY.facilityPerHour + 2 * ECONOMY.forkliftPerHour + wages;
   assert.ok(Math.abs(spent - expected) < 6, `spent $${spent.toFixed(2)}, expected about $${expected}`);
   assert.equal(expected - skilledPay, 179, 'a new game costs what it did before staff were added, but for skilled pay');
+});
+
+test('trucks queuing on the public road cost reputation at the configured rate, a truck a game minute', () => {
+  const h = harness();
+  quiet(h.s);
+  // two trucks stopped on the approach road, outside the gate, with road still ahead of them
+  const [a, b] = Object.values(h.s.trucks);
+  for (const [k, t] of [a!, b!].entries()) {
+    Object.assign(t, { status: 'approaching', speed: 0, pts: [{ x: 4 * k, z: LANES.gateZ + 10 }] });
+    t.motion = { path: [], cum: [0, 40], s: 0, reverse: false, onArrive: 'gateStop', holdAt: -1, docking: false, dockX: 0 };
+  }
+  h.s.reputation = 80;
+  const ctx = makeContext(h.s, [], TICK);
+  // ten game minutes of the once-a-second check, with nothing else moving
+  for (let i = 0; i < 10 * SIM_SECONDS_PER_GAME_MINUTE * 30; i++) {
+    h.s.tick++;
+    economySystem(ctx);
+  }
+  const lost = 80 - h.s.reputation;
+  assert.ok(Math.abs(lost - 2 * 10 * ECONOMY.roadQueueRepPerMinute) < 0.01, `lost ${lost.toFixed(3)}, expected ${2 * 10 * ECONOMY.roadQueueRepPerMinute}`);
+  assert.ok(Math.abs((h.s.metrics.repToday?.road ?? 0) + lost) < 0.01, 'booked to the road');
 });
 
 test('carriers bill detention when a truck stays beyond the free window', () => {

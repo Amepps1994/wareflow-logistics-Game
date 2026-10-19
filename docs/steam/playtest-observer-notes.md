@@ -24,6 +24,10 @@ consent. Record what the tester did and said; keep your own reading in the last 
 | 9 | Choose between growing the warehouse and opening a second site; say why | | | | | |
 | 10 | Run the Regional depot for 15 minutes at a speed of their choice | | | | | |
 | 11 | Turn and zoom the camera, lift the roof (C), switch day and night, fold a decision card, close the page (V) | | | | | |
+| 12 | After the guided shift has closed the roof, look inside the warehouse again without being told how | | | | | |
+| 13 | A breakdown, or more forklifts than chargers at a low battery: say what happened and do something sensible | | | | | |
+| 14 | Trucks waiting on the public road (the warning): say why and what they would change; is the reputation cost fair? | | | | | |
+| 15 | Say whether the late deliveries so far felt understandable and fair, and why | | | | | |
 
 ## Checkpoints (about 30, 90 and 180 minutes, or at the tester's own pace)
 

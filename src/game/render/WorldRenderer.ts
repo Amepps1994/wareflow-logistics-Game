@@ -40,7 +40,7 @@ import { WorldPicker, type ContextHandler, type PickResult } from './picking';
 import { WorldInput } from './worldInput';
 import { updateWorldMarkers } from './worldMarkers';
 import { worldLabelSpecs, type LabelAnchors } from './worldLabels';
-import { FrameLimiter, FrameMeter, GRAPHICS, describeGpu, outputPixelRatio, pixelRatioFor, upscaleLabel, upscaleSetup, type GpuInfo } from './graphics';
+import { FrameLimiter, FrameMeter, GRAPHICS, describeGpu, lowLatencyCanvas, outputPixelRatio, pixelRatioFor, upscaleLabel, upscaleSetup, type GpuInfo } from './graphics';
 import { Upscaler, type UpscaleSetup } from './upscale/pipeline';
 import type { UiSettings } from '../save/saveSystem';
 import { CLEAR_FOG, daylightAt, FIXED_HOUR, weatherLight, type Daylight, type WeatherLight, type WeatherLook } from './daylight';
@@ -62,13 +62,27 @@ export const HUD_REFRESH_MS = 120;
 const hudRefreshMs = (): number => (globalThis as { __wfHudMs?: number }).__wfHudMs ?? HUD_REFRESH_MS;
 
 /**
+ * Extra WebGL context attributes for the memory check (scripts/desktop-session.mjs --gl-attrs sets
+ * `window.__wfGlAttrs`, e.g. {"desynchronized":true}); players never get any.
+ */
+const benchGlAttributes = (): WebGLContextAttributes | null => (globalThis as { __wfGlAttrs?: WebGLContextAttributes }).__wfGlAttrs ?? null;
+
+/**
  * The canvas's multisampling is the world's anti-aliasing when it is drawn plainly, and
  * dead weight under an upscaler, whose scene target multisamples instead (it cost an
  * integrated GPU a sixth of the frame at 4K). Only a new context can change it, so the
  * choice is made from the settings up front and the renderer rebuilt when it changes.
  */
-function makeRenderer(antialias: boolean): THREE.WebGLRenderer {
-  const r = new THREE.WebGLRenderer({ antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+function makeRenderer(antialias: boolean, lowLatency: boolean): THREE.WebGLRenderer {
+  const params = { antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false } as const;
+  const extra = benchGlAttributes();
+  let r: THREE.WebGLRenderer;
+  if (extra || lowLatency) {
+    // a context made here with three's own attributes, low-latency if asked, and the memory check's extra ones over them
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('webgl2', { alpha: false, depth: true, stencil: false, premultipliedAlpha: true, ...params, desynchronized: lowLatency, ...extra });
+    r = context ? new THREE.WebGLRenderer({ ...params, canvas, context }) : new THREE.WebGLRenderer(params);
+  } else r = new THREE.WebGLRenderer(params);
   r.outputColorSpace = THREE.SRGBColorSpace;
   r.toneMapping = THREE.NeutralToneMapping;
   r.toneMappingExposure = 1.0;
@@ -106,7 +120,9 @@ const HOVER_REPICK_MS = 150;
 export class WorldRenderer {
   /** The live renderer, if one is mounted. */
   static current: WorldRenderer | null = null;
-  private renderer = makeRenderer(wantsCanvasAntialias(useUiStore.getState().settings));
+  private renderer = makeRenderer(wantsCanvasAntialias(useUiStore.getState().settings), useUiStore.getState().settings.lowLatency === 'on');
+  /** Whether the canvas was asked to be low-latency (lowLatencyCanvas): Auto knows the graphics card only once there is a context. */
+  private lowLatency = useUiStore.getState().settings.lowLatency === 'on';
   /** The graphics card drawing the WebGL (Settings → Display shows it; Auto upscaling follows its vendor). */
   readonly gpu: GpuInfo = describeGpu(rendererName(this.renderer));
   /** No usable GPU: WebGL is drawn by the CPU, so the ground stays plain and surfaces keep the flat shading (see applyGraphics). */
@@ -287,7 +303,7 @@ export class WorldRenderer {
    * old context is released at once rather than left to the garbage collector, since a
    * page may hold only so many.
    */
-  private rebuildRenderer(antialias: boolean): void {
+  private rebuildRenderer(antialias: boolean, lowLatency: boolean): void {
     const old = this.renderer;
     const oldCanvas = old.domElement;
     const focused = document.activeElement === oldCanvas;
@@ -301,7 +317,8 @@ export class WorldRenderer {
     this.sun.shadow.map = null;
     old.dispose();
     old.forceContextLoss();
-    this.renderer = makeRenderer(antialias);
+    this.renderer = makeRenderer(antialias, lowLatency);
+    this.lowLatency = lowLatency;
     const canvas = this.renderer.domElement;
     this.mountCanvas(canvas);
     oldCanvas.replaceWith(canvas);
@@ -345,14 +362,16 @@ export class WorldRenderer {
     const quality = settings.graphics;
     const dpr = window.devicePixelRatio || 1;
     const up = this.software ? null : upscaleSetup(settings, this.gpu);
-    const key = `${quality}|${dpr}|${up ? `${up.method}|${up.scale}|${up.sharpness}` : 'plain'}`;
+    const key = `${quality}|${dpr}|${up ? `${up.method}|${up.scale}|${up.sharpness}` : 'plain'}|${settings.lowLatency}`;
     if (key === this.gfxKey) return;
     this.gfxKey = key;
     const preset = GRAPHICS[quality];
-    // the canvas multisamples only when the world is drawn plainly; changing that takes a new context
+    // the canvas multisamples only when the world is drawn plainly, and is low-latency on Intel graphics (or as set);
+    // changing either takes a new context
     const antialias = !up;
-    if (isAntialiased(this.renderer) !== antialias) {
-      this.rebuildRenderer(antialias);
+    const lowLatency = lowLatencyCanvas(settings.lowLatency, this.gpu);
+    if (isAntialiased(this.renderer) !== antialias || this.lowLatency !== lowLatency) {
+      this.rebuildRenderer(antialias, lowLatency);
       this.resize();
     }
     // with an upscaler the canvas stays at the display's resolution and the world is drawn smaller
