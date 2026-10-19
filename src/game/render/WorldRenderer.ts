@@ -62,13 +62,27 @@ export const HUD_REFRESH_MS = 120;
 const hudRefreshMs = (): number => (globalThis as { __wfHudMs?: number }).__wfHudMs ?? HUD_REFRESH_MS;
 
 /**
+ * Extra WebGL context attributes for the memory check (scripts/desktop-session.mjs --gl-attrs sets
+ * `window.__wfGlAttrs`, e.g. {"desynchronized":true}); players never get any.
+ */
+const benchGlAttributes = (): WebGLContextAttributes | null => (globalThis as { __wfGlAttrs?: WebGLContextAttributes }).__wfGlAttrs ?? null;
+
+/**
  * The canvas's multisampling is the world's anti-aliasing when it is drawn plainly, and
  * dead weight under an upscaler, whose scene target multisamples instead (it cost an
  * integrated GPU a sixth of the frame at 4K). Only a new context can change it, so the
  * choice is made from the settings up front and the renderer rebuilt when it changes.
  */
 function makeRenderer(antialias: boolean): THREE.WebGLRenderer {
-  const r = new THREE.WebGLRenderer({ antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+  const params = { antialias, powerPreference: 'high-performance', preserveDrawingBuffer: false } as const;
+  const extra = benchGlAttributes();
+  let r: THREE.WebGLRenderer;
+  if (extra) {
+    // the memory check's context, made here with three's own attributes and the extra ones over them
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('webgl2', { alpha: false, depth: true, stencil: false, premultipliedAlpha: true, ...params, ...extra });
+    r = context ? new THREE.WebGLRenderer({ ...params, canvas, context }) : new THREE.WebGLRenderer(params);
+  } else r = new THREE.WebGLRenderer(params);
   r.outputColorSpace = THREE.SRGBColorSpace;
   r.toneMapping = THREE.NeutralToneMapping;
   r.toneMappingExposure = 1.0;

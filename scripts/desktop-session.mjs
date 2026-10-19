@@ -6,7 +6,8 @@
 // Development only.
 //
 //   node scripts/desktop-session.mjs [minutes=10] [quality=high] [speed key 1-4 = 4 (8×)] [--size=1920x1080] [--json=<file>]
-//        [--save=<file>] [--settings=<json>] [--keys=<k1,k2>] [--orbit] [--hud-ms=<n>] [--hide-hud] [--no-blur] [-- Chromium switches]
+//        [--save=<file>] [--settings=<json>] [--keys=<k1,k2>] [--orbit] [--hud-ms=<n>] [--hide-hud] [--no-blur]
+//        [--gl-attrs=<json>] [--css=<style sheet>] [-- Chromium switches]
 //
 // It runs with vsync, as a player's game does, so the frame rate tops out at
 // the display's refresh rate. The window opens without taking focus. --size
@@ -18,7 +19,8 @@
 // `v` opens a management page), --orbit turns the camera all the while, and
 // --hud-ms sets how often the HUD re-reads the running game (the game's own
 // HUD_REFRESH_MS otherwise); --hide-hud draws nothing of the page over the 3D view
-// (it keeps updating, unseen); --no-blur draws the HUD without its backdrop-filter blur.
+// (it keeps updating, unseen); --no-blur draws the HUD without its backdrop-filter blur; --gl-attrs gives the game's
+// WebGL context extra attributes (e.g. {"desynchronized":true}) and --css adds a style sheet, one change at a time.
 // Every sample also counts the WebGL work since the last: bytes uploaded to
 // textures and buffers, and textures, buffers, programs and framebuffers made
 // and deleted.
@@ -45,6 +47,8 @@ const orbit = own.includes('--orbit');
 const hudMs = own.find((a) => a.startsWith('--hud-ms='))?.slice(9) ?? '';
 const hideHud = own.includes('--hide-hud');
 const noBlur = own.includes('--no-blur');
+const glAttrs = own.find((a) => a.startsWith('--gl-attrs='))?.slice(11) ?? '';
+const css = own.find((a) => a.startsWith('--css='))?.slice(6) ?? '';
 const electron = (await import('electron')).default;
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-session-'));
@@ -67,6 +71,8 @@ try {
       WAREFLOW_SESSION_HUD_MS: hudMs,
       WAREFLOW_SESSION_HIDE_HUD: hideHud ? '1' : '',
       WAREFLOW_SESSION_NO_BLUR: noBlur ? '1' : '',
+      WAREFLOW_SESSION_GL_ATTRS: glAttrs,
+      WAREFLOW_SESSION_CSS: css,
     },
     stdio: 'inherit',
     timeout: (minutes * 60 + 180) * 1000,
