@@ -21,10 +21,11 @@ export const TAB_NAME: Record<CoachTab, string> = { stock: 'Stock', staff: 'Staf
 
 /**
  * The mission's steps, in TUTORIAL_STEP order. `roofKey` is the key the roof is on (C unless the player moved it): the
- * roof lifts by itself for the unload step and closes again after it, so that step says how to look inside again.
+ * roof lifts by itself for the unload step and closes again after it, so that step says how to look inside again (and
+ * with `opsKey`, the Operations view's key, how to see the whole floor at work).
  */
-export function stepCopy(step: number, v: { outDock: string; outTo: string; vans: boolean; conveyor: boolean; roofKey: string }): StepCopy {
-  const roof = `The roof lifts while you watch. Press ${v.roofKey}, or the roof button with the camera controls, to open it again any time.`;
+export function stepCopy(step: number, v: { outDock: string; outTo: string; vans: boolean; conveyor: boolean; roofKey: string; opsKey?: string }): StepCopy {
+  const roof = `The roof lifts while you watch. Press ${v.roofKey}, or the roof button with the camera controls, to open it again any time; ${v.opsKey ?? 'I'} frames the whole warehouse floor (the Operations view).`;
   switch (step) {
     case TUTORIAL_STEP.welcome:
       return {

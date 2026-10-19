@@ -77,7 +77,8 @@ function TutorialCard() {
     };
   }, deepEqual);
   const roofKey = useUiStore((u) => keyCap(boundKey('roof', u.settings.keybinds)));
-  const copy = t ? stepCopy(t.step, { outDock: t.outDock, outTo: t.outTo, vans: t.vans, conveyor: t.conveyor, roofKey }) : null;
+  const opsKey = useUiStore((u) => keyCap(boundKey('operations', u.settings.keybinds)));
+  const copy = t ? stepCopy(t.step, { outDock: t.outDock, outTo: t.outTo, vans: t.vans, conveyor: t.conveyor, roofKey, opsKey }) : null;
   // a tab step explains the tab once it is the open view
   const tabOpen = useUiStore((u) => !!copy?.tab && shownPage(u) === copy.tab);
   if (!t || !copy) return null;

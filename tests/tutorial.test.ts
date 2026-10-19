@@ -300,6 +300,8 @@ test('the unload step says how to open the roof again, on the key the player has
     const unload = stepCopy(TUTORIAL_STEP.unload, v);
     assert.ok(unload.points?.some((p) => p.includes('Press C, or the roof button')), `the ${conveyor ? 'conveyor' : 'forklift'} unload step names the roof key`);
     assert.ok(stepCopy(TUTORIAL_STEP.unload, { ...v, roofKey: 'K' }).points?.some((p) => p.includes('Press K,')), 'a moved key is the one named');
+    assert.ok(unload.points?.some((p) => p.includes('I frames the whole warehouse floor (the Operations view)')), 'and the Operations view');
+    assert.ok(stepCopy(TUTORIAL_STEP.unload, { ...v, opsKey: 'J' }).points?.some((p) => p.includes('J frames the whole warehouse floor')));
     // the other steps are as they were
     for (const step of [TUTORIAL_STEP.welcome, TUTORIAL_STEP.dock, TUTORIAL_STEP.stock, TUTORIAL_STEP.load]) {
       assert.ok(!JSON.stringify(stepCopy(step, v)).includes('roof'), `step ${step} says nothing of the roof`);
