@@ -117,7 +117,7 @@ Re-checked on 2026-10-18/19 on the post-1.9 branch, one condition at a time agai
 1080p, 1×, busy save; `desktop-session.mjs` with `--save`, `--keys`, `--settings`, `--orbit`; details and the full table
 in docs/master-pass-2026-10.md, section 4): the climb (2.3–3.0 MB/s) **tops out at about 3.5 GB and is handed back in
 one step** (3.50 → 0.64 GB at 20.5 minutes; at 8×, 3.46 → 0.94 GB at 10 minutes), then starts again. Paused it is flat;
-a management page open doubles it (4.2 MB/s); labels, camera movement, Low/High, the upscaler and a small site make no
+a management page open makes it about 1.7 times as fast (2.5 → 4.2 MB/s); labels, camera movement, Low/High, the upscaler and a small site make no
 difference; the RTX and software rendering are flat; the JS heap stays at 34–74 MB. Uploading 60% less buffer data
 changed nothing. The open question is the 8 GB laptop (does it trim sooner, page or stutter); the cheap next experiment
 is a slower HUD refresh with a page open.

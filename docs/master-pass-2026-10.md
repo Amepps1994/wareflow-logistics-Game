@@ -227,7 +227,7 @@ What it shows:
   3.46 GB at 10 minutes and fell the same way. The 20-minute runs of 1.8 and 1.9 ended just before this point, which is
   why they saw no trim. So on this PC it is a sawtooth with a 3.5 GB top, not unbounded; on an 8 GB laptop a 3.5 GB
   top would be most of the memory, which is why the laptop run matters.
-- **A management page open doubles it** (2.5 → 4.2 MB/s). With the page closed, the top bar and the notices still
+- **A management page open makes it about 1.7 times as fast** (2.5 → 4.2 MB/s). With the page closed, the top bar and the notices still
   update about eight times a second while the game runs; a page adds many more changing numbers.
 - **The 3D view does not drive it:** labels off, the camera turning, Low or High instead of Balanced, the upscaler
   off, a small new site instead of the busy one: all 2.3–3.0 MB/s, within run-to-run spread. Sending the graphics
