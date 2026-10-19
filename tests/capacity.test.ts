@@ -239,3 +239,20 @@ test('a client’s stock needs rack room in the zone its products need: frozen g
   assert.equal(dim(frozen, 'storage').noSupply, true);
   assert.equal(frozen.status, 'overloaded');
 });
+
+test('a full hazard cage is a risk note, not the site’s status; it counts against an offer whose goods need it', () => {
+  const h = harness();
+  quiet(h.s);
+  const L = h.L();
+  const cage = L.rackSlotIds.filter((id) => L.slots[id]!.zone === 'hazard');
+  assert.ok(cage.length > 0, 'the set-up: a hazard cage');
+  // fill it (slots taken by pallets of a hazardous product)
+  for (const id of cage) h.s.slots[id]!.reservedBy = 'TEST';
+  const f = capacityForecast(h.s);
+  assert.ok(u(f, 'storage')! < 0.85, `the general racks decide the figure (${u(f, 'storage')})`);
+  assert.notEqual(f.bottleneck, 'storage');
+  assert.ok(f.risks.some((r) => r.kind === 'zoneFull' && r.zone === 'hazard'));
+  // an offer bringing hazardous goods has nowhere to put them
+  const g = capacityForecast(h.s, { add: { terms: heavy(0.2), skus: ['SLV-H'] } });
+  assert.ok(u(g, 'storage')! >= 1, `hazardous stock into a full cage: ${u(g, 'storage')}`);
+});

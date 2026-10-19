@@ -77,6 +77,8 @@ export type Risk =
   | { kind: 'chargeThreshold'; threshold: number }
   | { kind: 'breakdowns' }
   | { kind: 'racksNearFull'; fill: number }
+  /** The cold room or the hazard cage is full: its goods' deliveries wait for room (nothing else does). */
+  | { kind: 'zoneFull'; zone: 'cold' | 'hazard' }
   /** One door takes every delivery (or every order): trucks queue behind each other in the rush below the mark too. */
   | { kind: 'oneDoor'; direction: 'inbound' | 'outbound' };
 
@@ -433,21 +435,20 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
     dims.push({ id: 'charging', applicable: sup.forklifts > 0, utilisation: sup.forklifts > 0 ? r.u : null, confidence: 'estimated', demandPerHour: need, capacityPerHour: give, noSupply: r.none });
   }
 
-  // racks: today's fill and the stock an offer's client keeps, zone by zone (the fullest)
+  // racks: the general racks' fill today plus the stock an offer's client keeps; the cold room and the hazard cage
+  // only for an offer whose goods need them (suppliers send no more of those than there is room for, so a full cage
+  // holds up nothing else: a risk note, not the site's status)
   {
-    let worst = 0;
-    let anyRacks = false;
-    for (const z of ['general', 'cold', 'hazard'] as const) {
-      const r = sup.racks[z];
+    const g = sup.racks.general;
+    let worst = g.capacity > 0 ? (g.used + Math.max(0, d.extraStock.general)) / g.capacity : 0;
+    for (const z of ['cold', 'hazard'] as const) {
       const extra = d.extraStock[z];
-      if (r.capacity <= 0) {
-        if (extra > 0.5) worst = Math.max(worst, NO_SUPPLY);
-        continue;
-      }
-      anyRacks = true;
-      worst = Math.max(worst, (r.used + Math.max(0, extra)) / r.capacity);
+      if (extra <= 0.5) continue;
+      const r = sup.racks[z];
+      worst = Math.max(worst, r.capacity > 0 ? (r.used + extra) / r.capacity : NO_SUPPLY);
     }
-    dims.push({ id: 'storage', applicable: anyRacks, utilisation: anyRacks || worst > 0 ? Math.min(NO_SUPPLY, worst) : null, confidence: 'modelled', noSupply: worst >= NO_SUPPLY });
+    const anyRacks = g.capacity > 0 || worst > 0;
+    dims.push({ id: 'storage', applicable: anyRacks, utilisation: anyRacks ? Math.min(NO_SUPPLY, worst) : null, confidence: 'modelled', noSupply: worst >= NO_SUPPLY });
   }
 
   // the overall figure and the bottleneck: the largest of the limits that apply (not the rough ones alone when a
@@ -467,8 +468,10 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
   }
   if (sup.sortingArea) for (const sh of SHIFT_IDS) if (sup.sorters[sh] === 0 && d.inPallets > 0) risks.push({ kind: 'noSorters', shift: sh });
   if ((opts.threshold ?? sup.chargeThreshold) >= CAPACITY.highThreshold) risks.push({ kind: 'chargeThreshold', threshold: opts.threshold ?? sup.chargeThreshold });
-  const fill = Math.max(...(['general', 'cold', 'hazard'] as const).map((z) => (sup.racks[z].capacity > 0 ? sup.racks[z].used / sup.racks[z].capacity : 0)));
+  const g = sup.racks.general;
+  const fill = g.capacity > 0 ? g.used / g.capacity : 0;
   if (fill > STORAGE.nearFull) risks.push({ kind: 'racksNearFull', fill });
+  for (const z of ['cold', 'hazard'] as const) if (sup.racks[z].capacity > 0 && sup.racks[z].used >= sup.racks[z].capacity * 0.95) risks.push({ kind: 'zoneFull', zone: z });
   if (d.inPallets > 0 && sup.inForkliftDoors + sup.conveyorDoors === 1) risks.push({ kind: 'oneDoor', direction: 'inbound' });
   if (d.outPallets > 0 && sup.outDoors === 1) risks.push({ kind: 'oneDoor', direction: 'outbound' });
   risks.push({ kind: 'breakdowns' });

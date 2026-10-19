@@ -121,6 +121,7 @@ function cloneRun(run: Run): Run {
   const player = new CareerPlayer(run.player.opts, home, net);
   player.affordAt = run.player.affordAt;
   player.openedAt = run.player.openedAt;
+  player.useForecast = run.player.useForecast;
   return { net, home, player };
 }
 
