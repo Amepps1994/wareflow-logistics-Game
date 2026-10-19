@@ -297,8 +297,6 @@ export function taskSystem(ctx: SimContext): void {
     }
     if (!best) continue;
     if (!resolveDestination(ctx, task)) continue;
-    // ... and the same at the lane it drops in (the slot just reserved), or it would queue there with the pallet aboard
-    if (heldAtDestination(ctx, claims, task, pick)) continue;
     startTask(ctx, best, task);
     available.splice(available.indexOf(best), 1);
     if (lane) atDock[lane] = (atDock[lane] ?? 0) + 1;
@@ -364,64 +362,28 @@ function holdBack(ctx: SimContext, claims: Record<string, number>, task: Task, p
 
 /**
  * The lane a job would have to queue for that cannot take it yet, and why: shut by a forklift broken down inside it,
- * or already taken by as many forklifts as it admits. Where the job picks up, the lane it was held for at its drop
- * (heldAtDestination) while that stays full, or (an unload into the sorting area) the sorting area it would take the
- * pallet to. Null when it can go.
+ * or already taken by as many forklifts as it admits. Where the job picks up, or (an unload into the sorting area)
+ * the sorting area it would take the pallet to. Null when it can go.
  */
 function crowdedLane(ctx: SimContext, claims: Record<string, number>, task: Task, pick: Vec2): { zone: string; why: string } | null {
   const { s, L } = ctx;
-  const check = (zone: string) => laneFull(ctx, claims, zone);
+  const check = (zone: string) => {
+    const holderId = s.locks[zone];
+    const holder = holderId ? s.forklifts[holderId] : undefined;
+    if (holder && holder.brokenUntil > s.time + BROKEN_LANE_WAIT) {
+      return { zone, why: `${laneLabel(zone)} is shut: ${holder.id} has broken down in it (back in service at ${clockString(holder.brokenUntil)})` };
+    }
+    const n = claims[zone] ?? 0;
+    if (n >= LANE_ADMIT) return { zone, why: `${laneLabel(zone)} has ${n} forklifts in it or on their way, all it takes at once: the job starts when one is through` };
+    return null;
+  };
   const zone = nearestNode(L, pick.x, pick.z).zone;
   const here = isLockedZone(zone) ? check(zone) : null;
   if (here) return here;
-  // held for the lane it would drop in (heldAtDestination): still held while that lane is full
-  if (task.heldBy && task.heldBy !== zone && isLockedZone(task.heldBy)) {
-    const there = check(task.heldBy);
-    if (there) return there;
-  }
   // a delivery goes to a sort lane first (resolveDestination), when there is one free
   const pallet = task.palletId ? s.pallets[task.palletId] : undefined;
   if (task.type === 'unload' && L.sortingArea && pallet && !pallet.sorted) return check('sort');
   return null;
-}
-
-/** A lane that cannot take another forklift's work now, and why: shut by a breakdown inside it, or at LANE_ADMIT. */
-function laneFull(ctx: SimContext, claims: Record<string, number>, zone: string): { zone: string; why: string } | null {
-  const { s } = ctx;
-  const holderId = s.locks[zone];
-  const holder = holderId ? s.forklifts[holderId] : undefined;
-  if (holder && holder.brokenUntil > s.time + BROKEN_LANE_WAIT) {
-    return { zone, why: `${laneLabel(zone)} is shut: ${holder.id} has broken down in it (back in service at ${clockString(holder.brokenUntil)})` };
-  }
-  const n = claims[zone] ?? 0;
-  if (n >= LANE_ADMIT) return { zone, why: `${laneLabel(zone)} has ${n} forklifts in it or on their way, all it takes at once: the job starts when one is through` };
-  return null;
-}
-
-/**
- * A job whose drop slot (just reserved) lies in another lane that cannot take another forklift (LANE_ADMIT, or shut by
- * a breakdown) is held in the list too, saying why: its forklift would only pick up and then queue at that lane's mouth
- * on the cross aisle with the pallet aboard. The slot is handed back so other work can use it, and the job chooses again
- * when it goes; a move keeps the slot it was made for. A player's own order is never held here. Measured at Regional
- * with ten forklifts: about a third fewer seconds of forklifts deep inside one another and a fifth fewer jobs left
- * waiting at the end of a run, for about 1% of pallet moves (docs/post-v1.10-improvement-report.md).
- */
-function heldAtDestination(ctx: SimContext, claims: Record<string, number>, task: Task, pick: Vec2): boolean {
-  const { s, L } = ctx;
-  if (!task.destSlot || task.manual) return false;
-  const def = L.slots[task.destSlot];
-  const zone = def ? L.nodes[def.node]?.zone : undefined;
-  if (!zone || !isLockedZone(zone) || zone === nearestNode(L, pick.x, pick.z).zone) return false;
-  const full = laneFull(ctx, claims, zone);
-  if (!full) return false;
-  // a move keeps the slot it was made for (a re-slot holds its space from the start); anything else chooses again
-  if (task.type !== 'move') {
-    if (s.slots[task.destSlot]?.reservedBy === task.id) s.slots[task.destSlot]!.reservedBy = null;
-    task.destSlot = null;
-  }
-  task.heldBy = zone;
-  task.blockedReason = full.why;
-  return true;
 }
 
 /** Seconds of a repair still to run for which a lane with a broken-down forklift in it counts as shut. */
