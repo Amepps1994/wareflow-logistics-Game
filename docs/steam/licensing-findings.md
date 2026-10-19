@@ -20,6 +20,16 @@ is research to support a decision, **not legal advice or clearance**. The full r
 | 3D models, textures | generated from code at start-up; no third-party art files ship (the validator finds no images in dist/) | VERIFIED IN CODE |
 | Names (clients, carriers, staff, products) | invented, generic | low risk; optional trademark search |
 
+## Recheck after 1.11.0 (2026-10-19)
+
+The five sounds added in 1.8.0 (dock-door, fork-lift, scan, rack-clunk, breakdown) were not in the inventory; they
+are now. Four come from the same Adafruit and Kenney repositories, at the same commits, as rows verified on
+2026-10-15 (CC0; the file-level check was not repeated). **breakdown.mp3 came through AltSFX** (15.wav, original
+Freesound #112212, CC0), so it is a fourth AltSFX-derived file with the same open question as engine-idle and
+forklift-motor (the set "as a whole" under CC BY 3.0; CREDITS.md labels it CC0). Option A below would rebuild it from
+the CC0 original too; option B would relabel it. Nothing was replaced or relabelled. ffmpeg, the AI-content
+disclosure and the sign-off table below are unchanged and still need the owner.
+
 ## The sounds, in detail
 
 The CC BY-SA question is narrower than it first looks. Both CC-Sounds files started as **CC0** recordings
