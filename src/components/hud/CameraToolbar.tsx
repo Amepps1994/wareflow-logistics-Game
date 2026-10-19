@@ -2,7 +2,7 @@ import { useUiStore } from '../../stores/uiStore';
 import { boundKey, keyCap, type ShortcutAction } from '../../game/config/keys';
 import { labelsByPosition, useKeyLabels } from '../../hooks/useKeyLabels';
 import { IconButton } from '../ui/primitives';
-import { IconPlus, IconMinus, IconRotateCcw, IconRotateCw, IconHouse, IconScan, IconLayers, IconTag, IconLocateFixed } from '../ui/icons';
+import { IconPlus, IconMinus, IconRotateCcw, IconRotateCw, IconHouse, IconScan, IconWarehouse, IconLayers, IconTag, IconLocateFixed } from '../ui/icons';
 import s from './CameraToolbar.module.css';
 
 const ROOF_NEXT = { auto: 'on', on: 'off', off: 'auto' } as const;
@@ -17,6 +17,7 @@ export function CameraToolbar() {
   const update = useUiStore((u) => u.updateSettings);
   const selection = useUiStore((u) => u.selection);
   const following = useUiStore((u) => u.following);
+  const operations = useUiStore((u) => u.operations);
   // the rotate keys as the player's layout prints them (A and E on AZERTY), or US letters naming the position where the browser cannot tell
   const keys = useKeyLabels();
   const pos = labelsByPosition() ? ' key position' : '';
@@ -32,6 +33,15 @@ export function CameraToolbar() {
       <IconButton icon={IconRotateCw} label={`Rotate right (${keys.KeyE}${pos})`} onClick={() => req({ kind: 'rotate', dir: 1 })} />
       <IconButton icon={IconHouse} label={`Reset view (${bound('reset')})`} onClick={() => req({ kind: 'reset' })} />
       <IconButton icon={IconScan} label={`Whole site (${bound('overview')})`} onClick={() => req({ kind: 'overview' })} />
+      <IconButton
+        icon={IconWarehouse}
+        label={operations ? `Back to your previous view (${bound('operations')})` : `Operations view: docks, racks and sorting with the roof lifted (${bound('operations')})`}
+        active={operations}
+        onClick={() => {
+          useUiStore.getState().setFollowing(false);
+          req({ kind: 'operations' });
+        }}
+      />
       <span className={s.sep} />
       <IconButton
         icon={IconLayers}

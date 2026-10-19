@@ -444,3 +444,22 @@ test('Esc closes the open page once nothing else is left to close, and V closes 
     u().resetPages();
   }
 });
+
+test('I asks for the Operations view (and again to go back); a rebinding moves it, and the old letter does nothing', () => {
+  const stop = start();
+  try {
+    useUiStore.getState().setFollowing(true);
+    tap('i', 'KeyI');
+    assert.equal(useUiStore.getState().camera?.kind, 'operations');
+    assert.equal(useUiStore.getState().following, false, 'it stops following a vehicle');
+    useUiStore.getState().updateSettings({ keybinds: { operations: 'k' } });
+    const before = camSeq();
+    tap('i', 'KeyI');
+    assert.equal(camSeq(), before, 'I is free once the view is moved to K');
+    tap('k', 'KeyK');
+    assert.equal(useUiStore.getState().camera?.kind, 'operations');
+  } finally {
+    useUiStore.getState().updateSettings({ keybinds: {} });
+    stop();
+  }
+});

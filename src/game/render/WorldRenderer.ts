@@ -18,6 +18,7 @@ import { BUILDING, getLayout, LANES, ownedEdge } from '../layout/siteLayout';
 import { audio } from '../audio/audioService';
 import { soundscape } from '../audio/soundscape';
 import { CameraRig } from './CameraRig';
+import { OperationsMode, operationsFrame } from './operationsView';
 import { buildStaticWorld } from './layers/staticWorld';
 import { WarehouseLayer } from './layers/warehouse';
 import { SiteLayer } from './layers/site';
@@ -169,6 +170,8 @@ export class WorldRenderer {
   private lastBump = 0;
   private session = -1;
   private camSeq = 0;
+  /** The Operations view (render/operationsView): on or off, and the view to go back to. */
+  private ops = new OperationsMode();
   private cutAuto = false;
   private disposed = false;
   private resizeObs: ResizeObserver;
@@ -572,9 +575,22 @@ export class WorldRenderer {
 
     // camera requests & settings
     const req = ui.camera;
+    const opsKey = `${store.session}:${s.siteId}`;
     if (req && req.seq !== this.camSeq) {
       this.camSeq = req.seq;
-      if (req.kind === 'focus') this.focusEntity(req.entity, !!req.follow, 1.7);
+      // the camera sent somewhere else ends the Operations view (zooming and turning inside it do not)
+      if (req.kind !== 'operations' && req.kind !== 'zoom' && req.kind !== 'rotate') this.ops.end();
+      if (req.kind === 'operations') {
+        const rig = this.rig;
+        const go = this.ops.toggle({ x: rig.desired.x, z: rig.desired.z, zoom: rig.desiredZoom, yaw: rig.desiredYaw }, ui.settings.cutaway, opsKey, () =>
+          operationsFrame(L, { width: rig.width, height: rig.height, insets: rig.insets, yaw: rig.desiredYaw }),
+        );
+        if (go) {
+          rig.follow = null;
+          rig.focus(go.x, go.z, go.zoom);
+          rig.desiredYaw = go.yaw;
+        }
+      } else if (req.kind === 'focus') this.focusEntity(req.entity, !!req.follow, 1.7);
       else if (req.kind === 'reset') this.rig.reset();
       else if (req.kind === 'zoom') this.rig.zoomBy(req.factor);
       else if (req.kind === 'rotate') this.rig.rotateStep(req.dir);
@@ -596,6 +612,9 @@ export class WorldRenderer {
       this.insetsSynced = true;
     }
     this.rig.update(dt);
+    // on until the player zooms out of it, takes the roof back or the site changes; the toolbar shows it
+    const opsOn = this.ops.check(this.rig.desiredZoom, ui.settings.cutaway, opsKey);
+    ui.setOperations(opsOn);
     // ... and the UI says "following" only while the rig is: a reset, the whole-site view, a double click or the vehicle leaving end it
     if (ui.following && !this.rig.follow) ui.setFollowing(false);
     const cam = this.rig.camera;
@@ -627,7 +646,8 @@ export class WorldRenderer {
       else if (this.cutAuto && this.rig.zoom < 1.08) this.cutAuto = false;
     }
     const wantInterior = isInterior(s, L, ui.selection) || (s.tutorial.active && s.tutorial.step === TUTORIAL_STEP.unload);
-    const cut = mode === 'on' ? 1 : mode === 'off' ? 0 : this.cutAuto || wantInterior ? 1 : 0;
+    // the Operations view lifts the roof for itself, whatever the setting (which it leaves as it is)
+    const cut = mode === 'on' || opsOn ? 1 : mode === 'off' ? 0 : this.cutAuto || wantInterior ? 1 : 0;
     const belts = conveyorDocks(s.docks);
     const outbound = Object.values(s.docks)
       .filter((d) => !d.conveyor && d.mode === 'outbound')

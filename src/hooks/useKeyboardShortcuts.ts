@@ -211,6 +211,10 @@ export function installKeyboardShortcuts(): () => void {
         ui.setFollowing(false);
         ui.requestCamera({ kind: 'overview' });
         return;
+      case 'i':
+        ui.setFollowing(false);
+        ui.requestCamera({ kind: 'operations' });
+        return;
       case '+':
       case '=':
         ui.requestCamera({ kind: 'zoom', factor: 1.3 });

@@ -57,6 +57,8 @@ export type CameraRequest =
   | { kind: 'zoom'; factor: number; seq: number }
   | { kind: 'rotate'; dir: 1 | -1; seq: number }
   | { kind: 'overview'; seq: number }
+  /** The Operations view, or back from it to the view the player came from (render/operationsView). */
+  | { kind: 'operations'; seq: number }
   | { kind: 'point'; x: number; z: number; zoom?: number; seq: number };
 
 /** Omit that distributes over a union (plain Omit collapses it to the shared keys). */
@@ -99,6 +101,8 @@ export interface UiStore {
   toasts: Toast[];
   settings: UiSettings;
   following: boolean;
+  /** The Operations view is on (the renderer says so; not saved). */
+  operations: boolean;
   camera: CameraRequest | null;
   overlay: Overlay;
   debugOpen: boolean;
@@ -138,6 +142,7 @@ export interface UiStore {
   dismissToast: (id: number) => void;
   updateSettings: (patch: Partial<UiSettings>) => void;
   setFollowing: (on: boolean) => void;
+  setOperations: (on: boolean) => void;
   requestCamera: (req: CameraRequestInput) => void;
   setOverlay: (o: Overlay) => void;
   toggleDebug: () => void;
@@ -164,6 +169,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   toasts: [],
   settings: initialSettings(),
   following: false,
+  operations: false,
   camera: null,
   overlay: 'none',
   debugOpen: false,
@@ -204,6 +210,9 @@ export const useUiStore = create<UiStore>((set, get) => ({
     set({ settings });
   },
   setFollowing: (following) => set({ following }),
+  setOperations: (operations) => {
+    if (get().operations !== operations) set({ operations });
+  },
   requestCamera: (req) => set({ camera: { ...req, seq: camSeq++ } }),
   setOverlay: (overlay) => set({ overlay }),
   toggleDebug: () => set((s) => ({ debugOpen: !s.debugOpen })),
