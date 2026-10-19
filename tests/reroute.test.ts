@@ -74,3 +74,27 @@ test('carrying a pallet to an aisle that a breakdown has just shut, a forklift s
   assert.equal(h.s.slots[first]!.reservedBy, null, 'the first slot was handed back');
   assert.deepEqual(checkInvariants(h.s), []);
 });
+
+test('a forklift that breaks down after setting its pallet down does not put the finished job back in the list', () => {
+  const h = fourIdle();
+  freeSlotIn(h, 'aisle:A2');
+  const { job, pallet } = putaway(h);
+  let f: Forklift | undefined;
+  // the pallet is down in its rack slot and the forklift is backing out of the aisle, the job not yet finished
+  assert.ok(
+    h.run(240, () => {
+      f = Object.values(h.s.forklifts).find((x) => x.taskId === job.id);
+      const from = job.from.kind === 'slot' ? job.from.slotId : '';
+      return !!f && pallet.loc.kind === 'slot' && pallet.loc.slotId !== from && !f.carried;
+    }),
+    'the set-up: set down, still on the job',
+  );
+  const where = pallet.loc.kind === 'slot' ? pallet.loc.slotId : '';
+  breakDown(h.ctx(), f!, 60);
+  h.run(1);
+  assert.equal(h.s.tasks[job.id], undefined, 'the job is not waiting in the list again');
+  assert.ok(pallet.loc.kind === 'slot' && pallet.loc.slotId === where, 'the pallet stays where it was set down');
+  h.run(120);
+  assert.ok(pallet.loc.kind === 'slot' && pallet.loc.slotId === where, 'and nobody comes to move it again');
+  assert.deepEqual(checkInvariants(h.s), []);
+});

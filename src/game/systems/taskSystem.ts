@@ -10,7 +10,7 @@
  * steps (drive / turn / fork / advance / pick / drop / locks) that the
  * ForkliftSystem executes.
  */
-import type { Forklift, ForkliftStep, GameState, Shipment, Task, TaskType, Truck, Vec2 } from '../../types/game';
+import type { Forklift, ForkliftStep, GameState, Pallet, Shipment, Task, TaskType, Truck, Vec2 } from '../../types/game';
 import { FORKLIFT } from '../config/balance';
 import { FLOOR_Y, HEADINGS, INTERIOR, dockX, getLayout, type NavNode, type SiteLayout } from '../layout/siteLayout';
 import { bodiesOverlap, inAnyBox } from './junctions';
@@ -112,6 +112,13 @@ function pickupPoint(s: GameState, L: SiteLayout, task: Task): Vec2 | null {
     return def ? { x: def.x, z: def.z } : null;
   }
   return null;
+}
+
+/** Is the job's pallet still where the job picks it up (on its truck, or in its slot)? */
+function atPickup(task: Task, p: Pallet): boolean {
+  if (task.from.kind === 'truck') return p.loc.kind === 'truck' && p.loc.truckId === task.from.truckId;
+  if (task.from.kind === 'slot') return p.loc.kind === 'slot' && p.loc.slotId === task.from.slotId;
+  return true;
 }
 
 /** Can this task start right now? Sets `blockedReason` when it cannot. */
@@ -233,12 +240,16 @@ function resolveDestination(ctx: SimContext, task: Task): boolean {
 
 export function taskSystem(ctx: SimContext): void {
   const { s } = ctx;
-  // drop stale tasks whose pallet vanished (truck left etc.)
+  // drop stale tasks whose pallet vanished (truck left etc.), or has already gone where the job would take it from
+  // (a forklift that broke down on its way out of a lane after setting the pallet down put its finished job back in
+  // the list, where it waited for ever: an unload for a truck long gone, its pallet in the racks)
   for (const task of Object.values(s.tasks)) {
-    if (task.status === 'pending' && task.palletId && !s.pallets[task.palletId]) {
+    if (task.status !== 'pending' || !task.palletId) continue;
+    const p = s.pallets[task.palletId];
+    if (!p) {
       if (task.destSlot && s.slots[task.destSlot]?.reservedBy === task.id) s.slots[task.destSlot]!.reservedBy = null;
       delete s.tasks[task.id];
-    }
+    } else if (p.loc.kind !== 'forklift' && !atPickup(task, p)) cancelTask(s, task);
   }
   if (s.tick % 6 !== 0) return;
   // Forklifts in each lane or with it still ahead of them, and the jobs a full or shut lane holds back (LANE_ADMIT),
