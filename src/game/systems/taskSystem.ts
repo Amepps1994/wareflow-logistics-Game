@@ -362,8 +362,8 @@ function holdBack(ctx: SimContext, claims: Record<string, number>, task: Task, p
 
 /**
  * The lane a job would have to queue for that cannot take it yet, and why: shut by a forklift broken down inside it,
- * or already taken by as many forklifts as it admits. Where the job picks up, or (an unload into the sorting area)
- * the sorting area it would take the pallet to. Null when it can go.
+ * or already taken by as many forklifts as it admits (its truck's own door: one inside and one queueing). Where the job
+ * picks up, or (an unload into the sorting area) the sorting area it would take the pallet to. Null when it can go.
  */
 function crowdedLane(ctx: SimContext, claims: Record<string, number>, task: Task, pick: Vec2): { zone: string; why: string } | null {
   const { s, L } = ctx;
@@ -374,6 +374,14 @@ function crowdedLane(ctx: SimContext, claims: Record<string, number>, task: Task
       return { zone, why: `${laneLabel(zone)} is shut: ${holder.id} has broken down in it (back in service at ${clockString(holder.brokenUntil)})` };
     }
     const n = claims[zone] ?? 0;
+    // A truck's own work at the door it stands at keeps 1.9's rule there (as a player's order does): held only while one
+    // forklift is inside and another queueing. Counted against LANE_ADMIT with every errand to that lane, it stood
+    // behind picks for later orders and put-aways out of the staging lane; at a grown site's evening peak the trucks
+    // stood at their doors, the next found none free, and reputation fell from about 80 to under 40 in an evening.
+    if (zone === ownDoorLane(s, task)) {
+      const queued = !!s.locks[zone] && (s.lockQueue[zone] ?? []).some((id) => s.forklifts[id]?.waitingFor === zone);
+      return queued ? { zone, why: `${laneLabel(zone)} has a forklift in it and another queueing: the job starts when one is through` } : null;
+    }
     if (n >= LANE_ADMIT) return { zone, why: `${laneLabel(zone)} has ${n} forklifts in it or on their way, all it takes at once: the job starts when one is through` };
     return null;
   };
@@ -384,6 +392,20 @@ function crowdedLane(ctx: SimContext, claims: Record<string, number>, task: Task
   const pallet = task.palletId ? s.pallets[task.palletId] : undefined;
   if (task.type === 'unload' && L.sortingArea && pallet && !pallet.sorted) return check('sort');
   return null;
+}
+
+/** The lane of the door where the truck a job serves stands (its load or unload, or a pick going onto it), if it does. */
+function ownDoorLane(s: GameState, task: Task): string | null {
+  const sh = task.shipmentId ? s.shipments[task.shipmentId] : undefined;
+  const id = task.truckId ?? (task.type === 'pick' ? sh?.truckId : null);
+  const t = id ? s.trucks[id] : undefined;
+  return t && isDockedStatus(t) && t.assignedDock ? `dock:${t.assignedDock}` : null;
+}
+
+/** The lane holding an automatic job back now, and why, as dispatch judges it with these claims (null: it may go). */
+export function laneHold(ctx: SimContext, claims: Record<string, number>, task: Task): { zone: string; why: string } | null {
+  const pick = pickupPoint(ctx.s, ctx.L, task);
+  return pick ? crowdedLane(ctx, claims, task, pick) : null;
 }
 
 /** Seconds of a repair still to run for which a lane with a broken-down forklift in it counts as shut. */
