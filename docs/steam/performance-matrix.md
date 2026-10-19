@@ -130,6 +130,15 @@ panels' backdrop blur it is unchanged (4.35 MB/s, page open); with Chromium's Di
 (0.04 MB/s) but the frame rate halves (31 fps). Every test so far points at Chromium compositing the visible page over
 the WebGL canvas through DirectComposition on this Intel driver, growing with how much of the page is on screen rather
 than with the game's objects or how often the HUD changes (a reading, not proven). Still open: the 8 GB laptop.
+
+Re-checked on 2026-10-19 on the post-1.11 branch (10-minute runs, the same set-up and save, interleaved; full table in
+docs/post-v1.11-report.md, section C.4): drawing the 3D view as a **low-latency (`desynchronized`) WebGL canvas**,
+which Windows presents as its own layer instead of Chromium compositing it with the page, keeps the GPU process flat
+with the HUD shown and with a management page open, at the same frame rate and frame times. Turning off Chromium's
+DelegatedCompositing does not help. The game now does this on Intel graphics by default (Settings → Display →
+Low-latency 3D view: Auto; On and Off for any card). Still open: the 8 GB laptop, now with this on
+([human-test-kit.md](human-test-kit.md), section 2).
+
 ## What it means (provisional)
 
 - A mainstream dedicated GPU has far more headroom than a 60 Hz display needs at every setting, even at 4K.

@@ -39,7 +39,8 @@
  *   npm run sim:peaks -- save <scenario> <seed> <day> <hour> <file>
  *
  * With `--baseline`, the gates (GATES) are judged against that file's medians and counts and the run fails (exit 1)
- * if one is not met; tests/fixtures/peaks/baseline-1.11.0.json is 1.11.0's (`--baseline-out` writes such a file). `--reintroduce=v1.10-admission` puts 1.10.0's admission back (taskSystem's ADMISSION switch), to
+ * if one is not met; tests/fixtures/peaks/baseline-1.11.0.json is 1.11.0's and baseline-post-1.11.json the post-1.11
+ * branch's (the road penalty at 0.3): compare a change with the latest (`--baseline-out` writes such a file). `--reintroduce=v1.10-admission` puts 1.10.0's admission back (taskSystem's ADMISSION switch), to
  * show that the gates still catch it. `replay` plays one run and prints its worst six game hours every ten game
  * minutes (reputation, lates, docks, held jobs, forklifts); `--save` writes a saved game at the start of that window,
  * to load in the game or photograph with scripts/world-shots.mjs. `save` writes a run's state at a given game day and
