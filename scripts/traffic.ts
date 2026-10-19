@@ -330,6 +330,8 @@ interface Result {
   claimFull: number;
   /** Jobs that waited 30+ game minutes (180 s) in the list with nothing in their way: no forklift came. */
   starved: number;
+  /** The job that waited longest in the list: seconds, what it was and why it waited (the causes seen, in seconds). */
+  longestJob: { secs: number; what: string; causes: Record<string, number> } | null;
 }
 
 /** Forklifts working each door's lane (as the dispatcher counts them for forkliftsPerDoor). */
@@ -383,14 +385,22 @@ function sampleBacklog(
   starved: Set<string>,
   seen: Map<string, Task>,
   dockedSince: Map<string, number>,
+  causesOf: Map<string, Record<string, number>>,
 ): void {
   const atDoor = doorLoad(s);
+  const note = (t: Task, secs: number) => {
+    if (res.longestJob && res.longestJob.secs >= secs) return;
+    const sh = t.shipmentId ? s.shipments[t.shipmentId] : undefined;
+    res.longestJob = { secs, what: `${t.id} ${t.type}${t.truckId ? ` for ${t.truckId}` : ''}${sh ? ` (${sh.id}${sh.collection ? ', collection' : ''})` : ''} lane ${laneOf(s, t) ?? '-'} priority ${t.priority}`, causes: { ...(causesOf.get(t.id) ?? {}) } };
+  };
   const live = new Set<string>();
   for (const t of Object.values(s.tasks)) {
     if (t.status === 'active' && seen.has(t.id)) {
       // started since the last sample: its time in the list and held
       seen.delete(t.id);
       res.listDone.push(t.startedAt - t.createdAt);
+      note(t, t.startedAt - t.createdAt);
+      causesOf.delete(t.id);
       if (heldSecs.has(t.id)) res.heldDone.push(heldSecs.get(t.id)!);
       heldSecs.delete(t.id);
       freeSecs.delete(t.id);
@@ -401,6 +411,11 @@ function sampleBacklog(
     seen.set(t.id, t);
     const c = pendingCause(s, t, atDoor);
     res.pendingBy[c] = (res.pendingBy[c] ?? 0) + 1;
+    const cs = causesOf.get(t.id) ?? {};
+    const key = t.heldBy ? `${c} (${t.heldBy})` : c;
+    cs[key] = (cs[key] ?? 0) + 1;
+    causesOf.set(t.id, cs);
+    note(t, s.time - t.createdAt);
     if (t.heldBy) {
       heldSecs.set(t.id, (heldSecs.get(t.id) ?? 0) + 1);
       res.heldByLane[t.heldBy] = (res.heldByLane[t.heldBy] ?? 0) + 1;
@@ -511,7 +526,9 @@ function runOne(sc: Scenario, seed: number): Result {
     claimSamples: 0,
     claimFull: 0,
     starved: 0,
+    longestJob: null,
   };
+  const causesOf = new Map<string, Record<string, number>>();
   /** per job in the list: seconds held back for a lane, and seconds waiting with nothing in its way */
   const heldSecs = new Map<string, number>();
   const freeSecs = new Map<string, number>();
@@ -612,7 +629,7 @@ function runOne(sc: Scenario, seed: number): Result {
         res.dockedSecs += 1;
         if (t.status === 'waiting') res.dockWaitSecs += 1;
       }
-      sampleBacklog(s(), res, heldSecs, freeSecs, starvedIds, seenTasks, dockedSince);
+      sampleBacklog(s(), res, heldSecs, freeSecs, starvedIds, seenTasks, dockedSince, causesOf);
       const m = s().metrics;
       res.done += m.completedToday >= lastDone ? m.completedToday - lastDone : m.completedToday;
       res.late += m.lateToday >= lastLate ? m.lateToday - lastLate : m.lateToday;
@@ -894,6 +911,12 @@ for (const sc of list) {
     console.log(`    ghost places: ${Object.entries(wheres).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}`);
     for (const g of ghosts.slice(0, 8)) console.log(`    ghost ${clockString(g.t)} [${g.why}] ${g.note}`);
     if (stall) console.log(`    longest stall ${stall.secs.toFixed(0)}s: ${stall.what}`);
+    const ljAt = all
+      .map((r, k) => ({ j: r.longestJob, seed: 1000 + k * 7919 }))
+      .filter((x) => !!x.j)
+      .sort((a, b) => b.j!.secs - a.j!.secs)[0];
+    const lj = ljAt?.j;
+    if (lj) console.log(`    longest in the list ${(lj.secs / 6).toFixed(0)} game min (seed ${ljAt.seed}): ${lj.what}; waiting for: ${Object.entries(lj.causes).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}s`).join(', ')}`);
     const kinds: Record<string, number> = {};
     for (const r of all) for (const [k, n] of Object.entries(r.overlapKinds)) kinds[k] = (kinds[k] ?? 0) + n;
     console.log(`    overlap kinds (0.1 s samples): ${Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, n]) => `${k} ${n}`).join(', ')}`);
