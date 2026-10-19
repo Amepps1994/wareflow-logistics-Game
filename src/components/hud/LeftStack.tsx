@@ -8,7 +8,7 @@ import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_STEP, TUTORIAL_STEPS, TUTORIAL_TRUCK 
 import { realSecondsLeft } from '../../game/simulation/Network';
 import { creditLeft } from '../../game/simulation/helpers';
 import { creditBlocker } from '../../game/ui-model/blockers';
-import { dayReport, lastRecordedDay } from '../../game/ui-model/dayReport';
+import { afterAction, dayReport, lastRecordedDay } from '../../game/ui-model/dayReport';
 import { fmtInt, fmtMoney } from '../../utils/format';
 import { LEVELS, levelDef } from '../../game/config/levels';
 import { boundKey, keyCap } from '../../game/config/keys';
@@ -77,7 +77,8 @@ function TutorialCard() {
     };
   }, deepEqual);
   const roofKey = useUiStore((u) => keyCap(boundKey('roof', u.settings.keybinds)));
-  const copy = t ? stepCopy(t.step, { outDock: t.outDock, outTo: t.outTo, vans: t.vans, conveyor: t.conveyor, roofKey }) : null;
+  const opsKey = useUiStore((u) => keyCap(boundKey('operations', u.settings.keybinds)));
+  const copy = t ? stepCopy(t.step, { outDock: t.outDock, outTo: t.outTo, vans: t.vans, conveyor: t.conveyor, roofKey, opsKey }) : null;
   // a tab step explains the tab once it is the open view
   const tabOpen = useUiStore((u) => !!copy?.tab && shownPage(u) === copy.tab);
   if (!t || !copy) return null;
@@ -356,6 +357,10 @@ function DayReportCard() {
     });
   }, []);
   const r = useNetwork((n) => (day === null ? null : dayReport(n.states, day)), deepEqual);
+  // an upgrade bought the day before: what it was expected to ease, and what this day showed
+  const decisions = useUiStore((u) => u.decisions);
+  const session = useGameStore((g) => g.session);
+  const after = useNetwork((n) => (day === null ? [] : afterAction(n.states, decisions, session, day)), deepEqual);
   if (!r) return null;
   const ui = useUiStore.getState;
   const close = () => setDay(null);
@@ -427,6 +432,12 @@ function DayReportCard() {
           ))}
         </ul>
       ) : null}
+      {after.map((line) => (
+        <div key={line} className={s.reportAdvice}>
+          <span className={s.reportAdviceLabel}>Since your upgrade</span>
+          <span>{line}</span>
+        </div>
+      ))}
       {r.advice ? (
         <div className={s.reportAdvice}>
           <span className={s.reportAdviceLabel}>Fix first</span>

@@ -13,6 +13,9 @@
  *   SHOTS_QUALITY  ultra | high | balanced | low
  *   SHOTS_HUD      non-empty keeps the HUD
  *   SHOTS_PROFILE  the profile folder
+ *   SHOTS_TOGGLES  a number: before the shots, press the Operations view that many times (on and off), a few frames
+ *                  apart, and print what the renderer holds before and after (WebGL geometries, textures, programs,
+ *                  draw calls, the JS heap): a leak check for the view
  */
 import { app, BrowserWindow, nativeImage } from 'electron';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -66,6 +69,8 @@ const POSE = (s) => `(() => {
   r.lying = 0;
   const rig = r.rig;
   rig.follow = null;
+  // a shot starts outside the Operations view (a shot's prep may turn it on from this pose)
+  r.ops?.end();
   rig.target.set(${s.x}, 0, ${s.z});
   rig.desired.set(${s.x}, 0, ${s.z});
   rig.zoom = rig.desiredZoom = ${s.zoom};
@@ -90,6 +95,20 @@ app.whenReady().then(async () => {
     if (started !== 'ok') throw new Error(started);
     const gl = await win.webContents.executeJavaScript(`(() => { const c = document.querySelector('canvas'); const g = c.getContext('webgl2'); const d = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER) + ' · ' + c.width + 'x' + c.height; })()`, true);
     console.log(`drawing with ${gl}, ${QUALITY}`);
+    const toggles = Number(process.env.SHOTS_TOGGLES ?? 0);
+    if (toggles > 0) {
+      const info = `(() => { const r = window.__wf.renderer.renderer; const m = r.info.memory; return JSON.stringify({ geometries: m.geometries, textures: m.textures, programs: r.info.programs?.length ?? 0, calls: r.info.render.calls, heapMB: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576) }); })()`;
+      await win.webContents.executeJavaScript(POSE({ x: -21, z: -8, zoom: 1.12, yaw: Math.PI / 4, hour: 11, weather: 'clear', cutaway: 'auto' }), true);
+      await sleep(2500);
+      console.log(`before ${toggles} presses: ${await win.webContents.executeJavaScript(info, true)}`);
+      for (let i = 0; i < toggles; i++) {
+        await win.webContents.executeJavaScript(`window.__wf.ui.getState().requestCamera({ kind: 'operations' })`, true);
+        await sleep(i % 2 ? 250 : 400);
+      }
+      await sleep(2500);
+      const on = await win.webContents.executeJavaScript(`window.__wf.ui.getState().operations`, true);
+      console.log(`after ${toggles} presses (Operations view ${on ? 'on' : 'off'}): ${await win.webContents.executeJavaScript(info, true)}`);
+    }
     for (const s of LIST) {
       await win.webContents.executeJavaScript(POSE(s), true);
       // the roof, the doors and the weather ease in over a second or two

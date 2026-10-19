@@ -30,7 +30,7 @@
  * workload, clients, and what moved reputation that day) and, at the end,
  * when each level was reached.
  *
- * Usage: npm run sim:career -- [gameHours=48] [seed=20481] [maxLoad=0.85] [reportEvery=4] [unit|classic] [decide|defaults] [grow|save|expand] [network]
+ * Usage: npm run sim:career -- [gameHours=48] [seed=20481] [maxLoad=0.85] [reportEvery=4] [unit|classic] [decide|defaults] [grow|save|expand] [network] [--player=forecast]
  * (maxLoad is the rush-hour workload, as the Contracts tab shows it.)
  */
 import { createInitialState } from '../src/game/simulation/createInitialState';
@@ -50,7 +50,9 @@ import { writeFileSync } from 'node:fs';
 
 const rawArgv = ((globalThis as { process?: { argv: string[] } }).process?.argv ?? []).slice(2);
 const saveOut = rawArgv.find((a) => a.startsWith('--save='))?.slice(7);
-const argv = rawArgv.filter((a) => !a.startsWith('--save='));
+/** `--player=forecast`: the player plays by the capacity forecast (lib/careerPlayer's useForecast). */
+const forecastPlayer = rawArgv.includes('--player=forecast');
+const argv = rawArgv.filter((a) => !a.startsWith('--save=') && !a.startsWith('--player='));
 const hours = Number(argv[0] ?? 48);
 const seed = Number(argv[1] || 20481);
 const maxLoad = Number(argv[2] || 0.85);
@@ -69,6 +71,7 @@ const first = createInitialState({ tutorial: false, seed, start });
 const net = expand || argv[7] === 'network' ? new Network([first]) : null;
 const home = net ? net.active : new Simulation(first);
 const player = new CareerPlayer({ maxLoad, decide, policy: hybrid ? 'hybrid' : expand ? 'expand' : saveForSite ? 'save' : 'grow' }, home, net);
+player.useForecast = forecastPlayer;
 const second = player.second;
 const { tally, log } = player;
 const s = (): GameState => home.state;

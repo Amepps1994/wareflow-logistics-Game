@@ -470,7 +470,9 @@ test('the Contracts tab shows what an offer adds to the workload; unhappy client
   assert.equal(v.active.length, 2);
   const card = v.offers[0]!;
   assert.equal(card.id, offer.id);
-  assert.ok(card.after.forklifts > card.before.forklifts, `${card.before.forklifts}% → ${card.after.forklifts}%`);
+  const fl = card.capacity.rows.find((r) => r.id === 'forklifts')!;
+  assert.ok(fl.after! > fl.pct!, `${fl.pct}% → ${fl.after}%`);
+  assert.ok(card.impact.length > 0, 'a line on what it does to the limits');
   assert.match(card.flows, /^\d+ deliveries \+ \d+ orders a day$/);
   let items = bottlenecks(h.s);
   assert.ok(items.some((b) => b.id === 'offers' && b.contracts), 'an offer is waiting');

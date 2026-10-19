@@ -339,3 +339,96 @@ test('a truck’s label is anchored to the truck on the frame its view is made',
   near(anchor.z, at.z, 1e-6);
   assert.ok(anchor.y > 4, 'above the trailer');
 });
+
+// --- the Operations view (render/operationsView) ---------------------------------------------------------------
+
+const { operationsFrame, operationsPoints, OperationsMode, OPS_ZOOM, OPS_LEAVE_ZOOM } = await import('../src/game/render/operationsView');
+const { createInitialState: newGame, createSiteState: newSite } = await import('../src/game/simulation/createInitialState');
+const { getLayout: layoutOf } = await import('../src/game/layout/siteLayout');
+
+/** The van unit, the classic three-dock warehouse (no sorting area) and Regional (five docks, eight rack lines, sorting). */
+function opsSites() {
+  const base = newGame({ tutorial: false, seed: 1 });
+  return [
+    ['the van unit', newGame({ tutorial: false, seed: 1, start: 'unit' })],
+    ['the classic warehouse', newGame({ tutorial: false, seed: 1, start: 'classic' })],
+    ['Regional', newSite('regional', { seed: 1, time: 0, tick: 0, day: 1, cash: 1, reputation: 80, progress: { ...base.progress, level: 4 } })],
+  ] as const;
+}
+
+test('the Operations view frames each site’s docks, rack fronts and sorting area inside the free part of the screen, close enough to lift the roof', () => {
+  const screens = [
+    { w: 1920, h: 1080, ins: { left: 16, right: 380, top: 72, bottom: 0 } },
+    { w: 1280, h: 720, ins: { left: 16, right: 380, top: 72, bottom: 0 } },
+    { w: 1366, h: 768, ins: { left: 0, right: 0, top: 72, bottom: 0 } },
+  ];
+  for (const [name, s] of opsSites()) {
+    const L = layoutOf(s);
+    for (const sc of screens) {
+      for (const yaw of [Math.PI / 4, (3 * Math.PI) / 4, -Math.PI / 4]) {
+        const rig = new CameraRig();
+        rig.resize(sc.w, sc.h);
+        rig.setInsets(sc.ins, false);
+        rig.yaw = rig.desiredYaw = yaw;
+        const f = operationsFrame(L, { width: sc.w, height: sc.h, insets: sc.ins, yaw });
+        assert.ok(f.zoom >= OPS_ZOOM.min && f.zoom <= OPS_ZOOM.max, `${name}: zoom ${f.zoom}`);
+        // the roof's automatic setting lifts it from 1.2 up
+        assert.ok(f.zoom > 1.2, `${name}: zoom ${f.zoom} would leave the roof on`);
+        rig.focus(f.x, f.z, f.zoom);
+        settle(rig, 400);
+        if (!f.fits) continue;
+        for (const p of operationsPoints(L)) {
+          const o = screen(rig, new THREE.Vector3(p.x, p.y, p.z));
+          const where = `${name} ${sc.w}×${sc.h} yaw ${yaw.toFixed(2)}: (${p.x}, ${p.y}, ${p.z}) at ${o.x.toFixed(0)}, ${o.y.toFixed(0)}`;
+          assert.ok(o.x >= sc.ins.left - 1 && o.x <= sc.w - sc.ins.right + 1, where);
+          assert.ok(o.y >= sc.ins.top - 1 && o.y <= sc.h - sc.ins.bottom + 1, where);
+        }
+      }
+    }
+  }
+});
+
+test('the Operations view adapts to the site: Regional’s five docks frame wider than the van unit’s two, and only a site with a sorting area frames one', () => {
+  const view = { width: 1920, height: 1080, insets: { left: 16, right: 380, top: 72, bottom: 0 }, yaw: Math.PI / 4 };
+  const [[, unit], [, classic], [, regional]] = opsSites();
+  const fu = operationsFrame(layoutOf(unit), view);
+  const fr = operationsFrame(layoutOf(regional), view);
+  assert.ok(fr.zoom < fu.zoom, `Regional ${fr.zoom} should frame wider than the unit ${fu.zoom}`);
+  const sortX = (L: ReturnType<typeof layoutOf>) => operationsPoints(L).some((p) => p.x > -16 && p.z < -29 && p.z > -35);
+  assert.equal(layoutOf(classic).sortingArea, false);
+  assert.ok(!sortX(layoutOf(classic)), 'no sorting area, nothing framed there');
+  assert.ok(sortX(layoutOf(regional)), 'Regional’s sorting area is in the frame');
+  // a page open on the right moves the frame's centre, so the work sits in the uncovered part of the screen
+  const open = operationsFrame(layoutOf(regional), view);
+  const closed = operationsFrame(layoutOf(regional), { ...view, insets: { ...view.insets, right: 16 } });
+  assert.ok(Number.isFinite(open.x) && Number.isFinite(open.z) && Number.isFinite(closed.zoom));
+  assert.ok(closed.zoom >= open.zoom, 'more free screen, at least as close');
+});
+
+test('Operations view: a second press goes back to the view the player came from; zooming out, taking the roof back or another site ends it', () => {
+  const m = new OperationsMode();
+  const frame = () => ({ x: -24, z: -24, zoom: 1.9, fits: true });
+  const from = { x: -21, z: -8, zoom: 1.12, yaw: Math.PI / 4 };
+  const go = m.toggle(from, 'auto', 'g1:southfield', frame);
+  assert.deepEqual(go, { x: -24, z: -24, zoom: 1.9, yaw: Math.PI / 4 });
+  assert.ok(m.active && m.check(1.9, 'auto', 'g1:southfield'));
+  // turning and zooming in keep it on
+  assert.ok(m.check(2.4, 'auto', 'g1:southfield'));
+  assert.deepEqual(m.toggle({ x: -30, z: -20, zoom: 2.4, yaw: 0 }, 'auto', 'g1:southfield', frame), from, 'back where the player was');
+  assert.ok(!m.active);
+  // the player zooms out of it
+  m.toggle(from, 'off', 'g1:southfield', frame);
+  assert.ok(!m.check(OPS_LEAVE_ZOOM - 0.01, 'off', 'g1:southfield'));
+  // the player sets the roof themselves: the view stops lifting it and leaves the setting alone
+  m.toggle(from, 'off', 'g1:southfield', frame);
+  assert.ok(!m.check(1.9, 'auto', 'g1:southfield'));
+  // another site or another game: off, and no way back into a view of a different site
+  m.toggle(from, 'auto', 'g1:southfield', frame);
+  assert.ok(!m.check(1.9, 'auto', 'g1:riverside'));
+  m.toggle(from, 'auto', 'g1:southfield', frame);
+  assert.equal(m.toggle(from, 'auto', 'g2:southfield', frame), null, 'a new game: it ends where it is');
+  assert.ok(!m.active);
+  // a hundred presses leave nothing behind
+  for (let i = 0; i < 200; i++) m.toggle(from, 'auto', 'g1:southfield', frame);
+  assert.ok(!m.active);
+});

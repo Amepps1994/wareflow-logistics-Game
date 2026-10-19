@@ -70,12 +70,24 @@ Readings for the playtest (to confirm or refute with people, not conclusions):
 14. Recover from a breakdown, or from more forklifts than chargers at a low battery, and say what they did.
 15. On a 1366×768 or 1280×720 screen: select a waiting forklift deep in an aisle and say which forklift holds it up,
     from the world and from the panel.
+16. Find the Operations view without being told (the warehouse button on the camera bar, or I), say what they see,
+    and get back to the whole site; note whether they found it, how long it took and what they tried first.
+17. At a busy Regional site, read the Contracts tab's rush-hour capacity: name the likely bottleneck and say what
+    would help, and whether another forklift would (the tab says when it would not).
+18. Weigh an offer that the tab reads as stretched (75–100 %), decide, then watch the next busy shift and say whether
+    what happened matched the forecast.
+19. Buy an upgrade the tab points at; the next day, read the day report's "Since your upgrade" line and say whether
+    it helped and how sure they are.
+20. Say whether the moving parts (forklifts lifting, sorters scanning, charger screens, the conveyor) help them
+    follow the work or only decorate it.
 
 Questions to ask at the end (their words, noted as said; the observer's own reading goes in a separate column):
 
 - What is your next business goal, and how would you afford or unlock a new site?
 - Why did you upgrade the site you have rather than open a second one (or the other way round)?
 - Did the workload estimate on an upgrade or contract match what you then saw?
+- Did the Contracts tab's "likely bottleneck" name what you then saw hold the trucks up?
+- Did you use the Operations view, and would you play from it?
 - When a job waited a long time or a truck stood at its door, did it feel like something you could do something about?
 - When did you feel proud of how the warehouse ran?
 - When were you only waiting for time to pass?

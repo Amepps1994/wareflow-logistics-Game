@@ -28,6 +28,11 @@ consent. Record what the tester did and said; keep your own reading in the last 
 | 13 | A breakdown, or more forklifts than chargers at a low battery: say what happened and do something sensible | | | | | |
 | 14 | Trucks waiting on the public road (the warning): say why and what they would change; is the reputation cost fair? | | | | | |
 | 15 | Say whether the late deliveries so far felt understandable and fair, and why | | | | | |
+| 16 | Find the Operations view unprompted (warehouse button or I), and get back to the whole site | | | | | |
+| 17 | At Regional, name the Contracts tab's likely bottleneck and what would help; would another forklift? | | | | | |
+| 18 | Decide on an offer read as stretched; after the next busy shift, did it go as the tab said? | | | | | |
+| 19 | Buy the upgrade the tab points at; next day, read "Since your upgrade" and say whether it helped | | | | | |
+| 20 | Do the moving parts (lifts, scanning, charger screens, conveyor) help follow the work, or only decorate? | | | | | |
 
 ## Checkpoints (about 30, 90 and 180 minutes, or at the tester's own pace)
 

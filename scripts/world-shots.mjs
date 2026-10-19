@@ -2,7 +2,7 @@
 // build, pauses it, and photographs the world from fixed cameras at fixed hours and weather, with the HUD
 // hidden, so two runs on different code differ only in how the world is drawn. Development only.
 //
-//   node scripts/world-shots.mjs <out folder> [--save=<file>] [--quality=high] [--only=<name,...>] [--hud]
+//   node scripts/world-shots.mjs <out folder> [--save=<file>] [--quality=high] [--only=<name,...>] [--hud] [--toggles=N]
 //
 // The conveyor views need a save with conveyors (scripts/bench-save.ts <file> 150 20481 conveyor); a view with
 // `motion` also writes <name>-motion.png, the pixels that changed between two frames a moment apart.
@@ -23,6 +23,8 @@ mkdirSync(out, { recursive: true });
 const quality = opt('quality') ?? 'high';
 const only = opt('only')?.split(',');
 const hud = args.includes('--hud');
+/** --toggles=N: press the Operations view N times first and print what the renderer holds before and after. */
+const toggles = opt('toggles') ?? '';
 
 /**
  * The cameras: look-at point (x, z), zoom and yaw (CameraRig: the default view is x -21, z -8, zoom 1.12,
@@ -103,6 +105,15 @@ const SHOTS = [
         wf.ui.getState().select({ kind: 'dock', id: t.assignedDock });
       }`,
   },
+  // the Operations view (the camera bar's warehouse button, I) from the default view, the roof setting left closed: it
+  // frames the site from its layout and lifts the roof for itself
+  ...[
+    { name: 's-operations', hour: 11, weather: 'clear' },
+    { name: 't-operations-night', hour: 22.5, weather: 'clear' },
+    { name: 'u-operations-rain', hour: 14, weather: 'rain' },
+    { name: 'v-operations-yaw2', hour: 11, weather: 'clear', yaw: Q + Math.PI / 2 },
+    { name: 'w-operations-live', hour: 11, weather: 'clear', run: 6 },
+  ].map((o) => ({ x: -21, z: -8, zoom: 1.12, yaw: Q, cutaway: 'off', prep: "wf.ui.getState().requestCamera({ kind: 'operations' });", ...o })),
 ];
 // The amber "what holds it up" marker from other angles, further out and with the roof kept on (`--only=` picks them):
 // the forklift at the root of the wait stands deep in aisle 2, behind the racks from some angles.
@@ -131,7 +142,7 @@ try {
   const electron = (await import('electron')).default;
   // not spawnSync: the development server answers the game's requests from this process meanwhile
   const child = spawn(electron, [path.join(root, 'scripts', 'world-shots', 'main.mjs'), '--force-device-scale-factor=1'], {
-    env: { ...process.env, SHOTS_URL: 'http://localhost:5199/', SHOTS_SAVE: save, SHOTS_OUT: out, SHOTS_LIST: shots, SHOTS_QUALITY: quality, SHOTS_HUD: hud ? '1' : '', SHOTS_PROFILE: path.join(dir, 'profile') },
+    env: { ...process.env, SHOTS_URL: 'http://localhost:5199/', SHOTS_SAVE: save, SHOTS_OUT: out, SHOTS_LIST: shots, SHOTS_QUALITY: quality, SHOTS_HUD: hud ? '1' : '', SHOTS_TOGGLES: toggles, SHOTS_PROFILE: path.join(dir, 'profile') },
     stdio: 'inherit',
   });
   const timer = setTimeout(() => child.kill(), 300_000);

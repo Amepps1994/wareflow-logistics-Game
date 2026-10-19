@@ -34,35 +34,35 @@
  *
  * Usage:
  *   npm run sim:peaks -- [scenarios=all] [--seeds=N] [--hours=H] [--par=8] [--json=<file>] [--baseline=<file>]
- *                        [--baseline-out=<file> --label=<text>] [--reintroduce=v1.10-admission]
+ *                        [--baseline-out=<file> --label=<text>] [--reintroduce=v1.10-admission] [--player=forecast]
  *   npm run sim:peaks -- replay <scenario> <seed> [--hours=H] [--save=<file>] [--reintroduce=v1.10-admission]
  *   npm run sim:peaks -- save <scenario> <seed> <day> <hour> <file>
  *
  * With `--baseline`, the gates (GATES) are judged against that file's medians and counts and the run fails (exit 1)
  * if one is not met; tests/fixtures/peaks/baseline-1.11.0.json is 1.11.0's and baseline-post-1.11.json the post-1.11
- * branch's (the road penalty at 0.3): compare a change with the latest (`--baseline-out` writes such a file). `--reintroduce=v1.10-admission` puts 1.10.0's admission back (taskSystem's ADMISSION switch), to
+ * branch's (the road penalty at 0.3, = 1.12.0) and baseline-post-1.12.json the post-1.12 branch's (a forklift nobody
+ * drives on a short shift parked off the charger): compare a change with the latest (`--baseline-out` writes such a file). `--reintroduce=v1.10-admission` puts 1.10.0's admission back (taskSystem's ADMISSION switch), to
  * show that the gates still catch it. `replay` plays one run and prints its worst six game hours every ten game
  * minutes (reputation, lates, docks, held jobs, forklifts); `--save` writes a saved game at the start of that window,
  * to load in the game or photograph with scripts/world-shots.mjs. `save` writes a run's state at a given game day and
- * hour (tests/fixtures/saves/v1.11.0-grow-day4.json.gz is `save grow 1 4 14`).
+ * hour (tests/fixtures/saves/v1.11.0-grow-day4.json.gz is `save grow 1 4 14`). `--player=forecast` has the player judge offers by
+ * the capacity forecast (systems/capacityForecast) instead of the 1.12 estimate: an experiment on what heeding the
+ * Contracts tab does, never a baseline (the baselines are made with the 1.12 estimate).
  */
 import { spawn } from 'node:child_process';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createInitialState, createSiteState } from '../src/game/simulation/createInitialState';
-import type { Simulation } from '../src/game/simulation/Simulation';
 import { Network } from '../src/game/simulation/Network';
-import { makeContext } from '../src/game/simulation/context';
 import { isDockedStatus } from '../src/game/simulation/helpers';
 import { ADMISSION } from '../src/game/systems/taskSystem';
-import { breakDown } from '../src/game/systems/eventSystem';
 import { onTimeRate } from '../src/game/systems/metricsSystem';
 import { makeSaveFile, restoreSave, DEFAULT_SETTINGS } from '../src/game/save/saveSystem';
 import { SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
 import { clockString, hourOf } from '../src/utils/format';
-import type { DelayCause, Forklift, GameState, ReputationCause, UpgradeId } from '../src/types/game';
-import { CareerPlayer, type PlayerOptions } from './lib/careerPlayer';
+import type { DelayCause, GameState, ReputationCause } from '../src/types/game';
+import { CareerPlayer } from './lib/careerPlayer';
+import { SCENARIOS, SEEDS12, type Run, type Scenario } from './lib/peakScenarios';
 import { Meter, digest, firstDiff, gm, ownTruck, pct, r1, worstDrop } from './lib/peakMeter';
 
 const argv = process.argv.slice(2);
@@ -90,128 +90,6 @@ export const COLLAPSE = { below: 50, dayBelow: 40 };
  *    dock dwell p95 at most `share` higher.
  */
 export const GATES = { points: 3, share: 0.05 };
-
-const SEEDS12 = [20481, 7, 99, 1, 2, 3, 11, 42, 123, 555, 777, 2026];
-const SEEDS6 = SEEDS12.slice(0, 6);
-
-interface Run {
-  net: Network;
-  home: Simulation;
-  player: CareerPlayer;
-}
-
-interface Scenario {
-  name: string;
-  hours: number;
-  seeds: number[];
-  build(seed: number): Run;
-  /** Staged events for one run, judged once a sim second before the tick (D, F). */
-  stager?(): (run: Run, staged: string[]) => void;
-  /** Save and load at day 3's evening peak and run on beside the unbroken run (E). */
-  reload?: boolean;
-}
-
-function careerRun(seed: number, start: 'unit' | 'classic', opts: PlayerOptions): Run {
-  const first = createInitialState({ tutorial: false, seed, start });
-  const net = new Network([first]);
-  const home = net.active;
-  return { net, home, player: new CareerPlayer(opts, home, net) };
-}
-
-/** Buy upgrades for a staged site with cash that is taken back afterwards (the site starts with what it had). */
-function equip(run: Run, ups: UpgradeId[]): void {
-  const s = run.home.state;
-  const cash = s.economy.cash;
-  const cmd = run.player.commandsFor(run.home);
-  for (const u of ups) {
-    s.economy.cash += 100000;
-    const r = cmd.purchaseUpgrade(u);
-    if (!r.ok) throw new Error(`${u} not bought: ${r.message}`);
-  }
-  s.economy.cash = cash;
-  run.net.spread(s);
-}
-
-function regionalRun(seed: number, opts: PlayerOptions, forklifts: number): Run {
-  const base = createInitialState({ tutorial: false, seed });
-  const st = createSiteState('regional', { seed, time: 0, tick: 0, day: 1, cash: 60000, reputation: 80, progress: { ...base.progress, level: 4 } });
-  const net = new Network([st]);
-  const home = net.active;
-  const run = { net, home, player: new CareerPlayer(opts, home, net) };
-  const have = Object.keys(home.state.forklifts).length;
-  equip(run, Array<UpgradeId>(Math.max(0, forklifts - have)).fill('buyForklift'));
-  return run;
-}
-
-/** Once a sim second: the forklift breaking down at 18:00 (in or by a lane), and at 19:30 one that has just set its pallet down. */
-function regionalStage(): (run: Run, staged: string[]) => void {
-  const carried = new Map<string, string | null>();
-  let doneAt18 = -1;
-  let doneAt1930 = -1;
-  return (run, staged) => {
-    const s = run.home.state;
-    const h = hourOf(s.time);
-    const ctx = () => makeContext(s, run.home.effects, TICK);
-    // as the game's own breakdown event picks: not one carrying a pallet or charging (breakDown is not made for those)
-    const ok = (f: Forklift) => f.brokenUntil <= s.time && !!f.driverId && !f.carried && f.status !== 'charging';
-    if (h >= 18 && h < 18.5 && doneAt18 !== s.day) {
-      const f = Object.values(s.forklifts)
-        .filter((x) => ok(x) && (x.locks.length > 0 || !!x.waitingFor))
-        .sort((a, b) => (a.id < b.id ? -1 : 1))[0];
-      if (f) {
-        doneAt18 = s.day;
-        const where = f.locks[0] ?? f.waitingFor;
-        breakDown(ctx(), f, 90);
-        staged.push(`d${s.day} ${clockString(s.time)} ${f.id} broke down in or by ${where}`);
-      }
-    }
-    if (h >= 19.5 && h < 21 && doneAt1930 !== s.day) {
-      for (const f of Object.values(s.forklifts)) {
-        const was = carried.get(f.id);
-        if (was && ok(f) && f.locks.length > 0) {
-          doneAt1930 = s.day;
-          breakDown(ctx(), f, 90);
-          staged.push(`d${s.day} ${clockString(s.time)} ${f.id} broke down just after setting ${was} down`);
-          break;
-        }
-      }
-    }
-    for (const f of Object.values(s.forklifts)) carried.set(f.id, f.carried);
-  };
-}
-
-const SCENARIOS: Scenario[] = [
-  { name: 'grow', hours: 120, seeds: SEEDS12, build: (seed) => careerRun(seed, 'unit', { maxLoad: 0.85, decide: false, policy: 'grow' }) },
-  { name: 'grow-reload', hours: 120, seeds: SEEDS6, reload: true, build: (seed) => careerRun(seed, 'unit', { maxLoad: 0.85, decide: false, policy: 'grow' }) },
-  {
-    name: 'grown',
-    hours: 96,
-    seeds: SEEDS6,
-    build: (seed) => {
-      const run = careerRun(seed, 'classic', { maxLoad: 0.95, decide: false, policy: 'grow' });
-      run.home.state.progress.level = 3;
-      equip(run, ['buyForklift', 'buyForklift']);
-      return run;
-    },
-  },
-  { name: 'regional4', hours: 72, seeds: SEEDS6, build: (seed) => regionalRun(seed, { maxLoad: 0.85, decide: false, policy: 'grow', fixedFleet: true }, 4) },
-  {
-    name: 'regional10',
-    hours: 72,
-    seeds: SEEDS6,
-    build: (seed) => {
-      const run = regionalRun(seed, { maxLoad: 0.9, decide: false, policy: 'grow', fixedFleet: true }, 10);
-      const cmd = run.player.commandsFor(run.home);
-      cmd.setChargeThreshold(60);
-      cmd.setAutoCrew(false);
-      cmd.setStaffCount('day', 'operator', 10);
-      cmd.setStaffCount('evening', 'operator', 10);
-      cmd.setStaffCount('night', 'operator', 7);
-      return run;
-    },
-    stager: regionalStage,
-  },
-];
 
 // ---------------------------------------------------------------------------------------------------------------
 // Measuring one run
@@ -244,6 +122,7 @@ function cloneRun(run: Run): Run {
   const player = new CareerPlayer(run.player.opts, home, net);
   player.affordAt = run.player.affordAt;
   player.openedAt = run.player.openedAt;
+  player.useForecast = run.player.useForecast;
   return { net, home, player };
 }
 
@@ -261,6 +140,8 @@ type Tracer = (run: Run, m: Meter) => void;
 export function runOne(sc: Scenario, seed: number, hours = sc.hours, trace?: Tracer): RunResult {
   const t0 = Date.now();
   const run = sc.build(seed);
+  // an experiment, not a gate: the player judges offers by the capacity forecast instead of the 1.12 estimate
+  if (flag('player') === 'forecast') run.player.useForecast = true;
   const m = new Meter();
   const staged: string[] = [];
   const stage = sc.stager?.();
@@ -485,7 +366,7 @@ async function suite(): Promise<void> {
     for (const seed of nSeeds ? (nSeeds > sc.seeds.length ? SEEDS12.slice(0, nSeeds) : sc.seeds.slice(0, nSeeds)) : sc.seeds) jobs.push({ sc: name, seed });
   }
   const results: RunResult[] = [];
-  const pass = argv.filter((a) => a.startsWith('--hours=') || a.startsWith('--reintroduce='));
+  const pass = argv.filter((a) => a.startsWith('--hours=') || a.startsWith('--reintroduce=') || a.startsWith('--player='));
   const queue = [...jobs];
   const t0 = Date.now();
   await Promise.all(

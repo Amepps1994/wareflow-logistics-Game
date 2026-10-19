@@ -26,7 +26,7 @@
  * Runs after the forklift system; walkers give way to moving forklifts.
  */
 import type { Forklift, GameState, OfficeRole, ShiftId, StaffMember, StaffPost, StaffRole, StaffRoster, Staffing, Vec2 } from '../../types/game';
-import { SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
+import { FORKLIFT, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import {
   ROLES,
   ROLE_LABEL,
@@ -955,6 +955,29 @@ function releaseOutgoing(ctx: SimContext, cur: ShiftId): void {
       // the handover itself happens when the relief is standing beside the forklift (see step)
       if (relief && late < STAFF.reliefGrace) continue;
       if (!freeForHandover(f)) continue;
+      // Plugged in, on a shift rostered with fewer operators than forklifts: one nobody will drive this shift would
+      // keep the charger all shift, and the crew on shift would queue to charge. Once every operator of the shift has
+      // a forklift (and not this one), the driver lets a charge under way finish and waits for a bay to come free (as
+      // long as they would wait for relief), then unplugs it and parks it there (the forklift system, next tick)
+      // before going home; with no bay free by then it stays plugged in. With every forklift crewed (or rostered)
+      // nothing changes. (taskSystem's leaveCharger, spelled out: see below.)
+      if (!relief && f.chargerId && f.brokenUntil <= s.time && leftUncrewed(s, cur, f) !== false) {
+        const settled = leftUncrewed(s, cur, f) === true;
+        const charging = f.steps[f.stepIndex]?.op === 'charge' && f.battery < (f.chargeTarget || FORKLIFT.chargeTarget);
+        const bay = freeBay(s, L, f);
+        if ((!settled || charging || !bay) && late < STAFF.reliefGrace) continue;
+        if (settled && bay) {
+          const c = s.chargers[f.chargerId];
+          if (c && c.forkliftId === f.id) c.forkliftId = null;
+          f.chargerId = null;
+          f.chargeTarget = 0;
+          f.steps = [];
+          f.stepIndex = 0;
+          f.stepProgress = 0;
+          f.idleSince = Math.min(f.idleSince, s.time - 2);
+          continue;
+        }
+      }
       // Holding position for the player with nobody to take over: left empty there it could not make way for
       // traffic, so the hold ends and the driver parks it (the forklift system, next tick) before going home
       // (taskSystem's holdingPosition, spelled out: that module imports this one).
@@ -977,6 +1000,34 @@ function releaseOutgoing(ctx: SimContext, cur: ShiftId): void {
     }
     sendHome(s, L, m);
   }
+}
+
+/**
+ * Will `f` stand without an operator this shift? False on a shift rostered with as many operators as forklifts (or
+ * with every forklift crewed); true once every operator of the shift on site has a forklift and none has this one;
+ * null while that is not settled yet (operators still arriving).
+ */
+function leftUncrewed(s: GameState, cur: ShiftId, f: Forklift): boolean | null {
+  const want = wanted(s, cur, 'operator');
+  if (want >= Object.keys(s.forklifts).length) return false;
+  let claimed = 0;
+  for (const o of members(s)) {
+    if (o.shift !== cur || o.dismissed || o.role !== 'operator' || !PRESENT.has(o.status) || o.post?.kind !== 'forklift') continue;
+    if (o.post.id === f.id) return false;
+    claimed++;
+  }
+  return claimed >= want ? true : null;
+}
+
+/**
+ * A parking bay `f` could be parked in: nobody booked on it and no forklift standing in it (as the forklift system
+ * judges it when it parks one).
+ */
+function freeBay(s: GameState, L: SiteLayout, f: Forklift): boolean {
+  const all = Object.values(s.forklifts);
+  return L.parkSpots.some(
+    (p) => !all.some((o) => o !== f && (o.parkedAt === `P:${p.x}` || (Math.abs(o.x - p.x) < 1.2 && Math.abs(o.z - p.z) < 2.2))),
+  );
 }
 
 function alight(s: GameState, m: StaffMember, f: Forklift): void {

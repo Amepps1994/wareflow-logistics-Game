@@ -150,14 +150,14 @@ test('trucks held up by forklifts: more forklifts is the advice only while the f
   assert.equal(fleetCongestion(h.s).congested, false);
 });
 
-test('an upgrade card says what the workload estimate does with it, and whether it goes at what held the site up', () => {
+test('an upgrade card says what the capacity forecast does with it, and whether it goes at what held the site up', () => {
   const h = harness();
   quiet(h.s);
   const more = upgradeImpact(h.s, 'buyForklift');
-  assert.match(more.load, /^Forklift workload at the busiest hour \d+% → about \d+% \(estimate\)\.$/);
+  assert.match(more.load, /^At the busiest hour: Forklifts \d+% → about \d+% \(estimate\)\.$/);
   const [a, b] = more.load.match(/\d+/g)!.map(Number);
   assert.ok(b! < a!, 'another forklift lowers it');
-  assert.match(upgradeImpact(h.s, 'extraDock').load, /^Dock workload at the busiest hour/);
+  assert.match(upgradeImpact(h.s, 'extraDock').load, /^At the busiest hour: Doors \d+% → about \d+%/);
   assert.equal(upgradeImpact(h.s, 'carPark').load, '', 'no estimate for what the model does not cover');
   // congested: another forklift is called out
   h.s.economy.cash += 50000;

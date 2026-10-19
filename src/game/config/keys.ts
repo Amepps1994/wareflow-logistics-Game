@@ -8,7 +8,7 @@
  * knows (resolveShortcut), and a default letter whose action has moved is
  * inert, so nothing fires twice.
  */
-export type ShortcutAction = 'focus' | 'nextIssue' | 'goals' | 'page' | 'reset' | 'overview' | 'roof' | 'labels' | 'help' | 'search';
+export type ShortcutAction = 'focus' | 'nextIssue' | 'goals' | 'page' | 'reset' | 'overview' | 'operations' | 'roof' | 'labels' | 'help' | 'search';
 
 export interface ShortcutDef {
   id: ShortcutAction;
@@ -24,6 +24,7 @@ export const SHORTCUTS: ShortcutDef[] = [
   { id: 'page', label: 'Close the open page, or open it again', key: 'v' },
   { id: 'reset', label: 'Reset the camera', key: 'r' },
   { id: 'overview', label: 'Whole-site view', key: 'o' },
+  { id: 'operations', label: 'Operations view: docks, racks and sorting, roof lifted (again to go back)', key: 'i' },
   { id: 'roof', label: 'Roof: auto, open, closed', key: 'c' },
   { id: 'labels', label: 'Labels: smart, all, off', key: 'l' },
   { id: 'search', label: 'Search', key: '/' },

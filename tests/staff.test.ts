@@ -10,6 +10,7 @@ import { Network } from '../src/game/simulation/Network';
 import { Simulation } from '../src/game/simulation/Simulation';
 import { clockString } from '../src/utils/format';
 import type { GameState } from '../src/types/game';
+import { sendToCharger } from '../src/game/systems/forkliftSystem';
 
 const HOUR = 60 * SIM_SECONDS_PER_GAME_MINUTE;
 /** Sim time of a clock time on day 1 (a new game starts at 08:00). */
@@ -314,4 +315,47 @@ test('someone let go is struck off after a day at home', () => {
   const restored = restoreSave(file)!.state;
   for (const v of Object.values(restored.staff)) assert.equal(v.dismissedAt, v.dismissed ? file.state.time : -1, v.name);
   assert.ok(Object.values(restored.staff).some((v) => v.dismissed), 'the one walking out is still on the books');
+});
+
+test('a forklift nobody drives on the next shift is unplugged and parked at the change, so the chargers stay free for the crew', () => {
+  // with crews set by hand, one evening operator for the two forklifts: one forklift stands without an operator all evening
+  const h = harness();
+  const s = h.s;
+  quiet(s);
+  assert.ok(h.cmd.setAutoCrew(false).ok);
+  assert.ok(h.cmd.setStaffCount('evening', 'operator', 1).ok);
+  h.run(at(13, 40));
+  // both day drivers plug in near the end of the shift, one mid-charge at the change
+  const [a, b] = Object.values(s.forklifts);
+  const chargers = Object.keys(s.chargers);
+  assert.ok(a && b && chargers.length >= 2, 'the set-up: two forklifts and two chargers');
+  a.battery = 50;
+  b.battery = 95;
+  assert.ok(sendToCharger(h.ctx(), a, chargers[0]!), 'plugged in');
+  assert.ok(sendToCharger(h.ctx(), b, chargers[1]!), 'plugged in');
+  h.run(at(15) - s.time);
+  const idle = Object.values(s.forklifts).filter((f) => !crewed(s, f));
+  assert.equal(idle.length, 1, 'one forklift without an operator this evening');
+  const f = idle[0]!;
+  // it used to stay plugged in all shift with nobody to drive it off
+  assert.equal(f.chargerId, null, `${f.id} is off the charger`);
+  assert.ok(Object.values(s.chargers).every((c) => c.forkliftId !== f.id), 'no charger booked for it');
+  assert.ok(f.parkedAt, `${f.id} parked in a bay`);
+  // a charge that was under way at the change was finished first
+  assert.ok(f.battery >= 90, `${f.id} at ${Math.round(f.battery)}%`);
+  // the operator on shift has the chargers to themselves
+  for (const c of Object.values(s.chargers)) if (c.forkliftId) assert.ok(crewed(s, s.forklifts[c.forkliftId]!), `${c.id} held by a crewed forklift`);
+});
+
+test('a forklift with relief coming is handed over at the charger, as before', () => {
+  const h = harness();
+  const s = h.s;
+  quiet(s);
+  h.run(at(13, 40));
+  const f = Object.values(s.forklifts)[0]!;
+  const c = Object.keys(s.chargers)[0]!;
+  f.battery = 50;
+  assert.ok(sendToCharger(h.ctx(), f, c));
+  h.run(at(14, 40) - s.time);
+  assert.equal(driverOf(s, f)?.shift, 'evening', 'the evening operator took it over');
 });

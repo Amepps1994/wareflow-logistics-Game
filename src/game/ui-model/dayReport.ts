@@ -4,11 +4,13 @@
  * worth fixing tomorrow. Built from the day records economySystem writes at
  * midnight, so it reads the same at any game speed.
  */
-import type { DayRecord, GameState } from '../../types/game';
+import type { DayRecord, DelayCause, GameState, UpgradeId } from '../../types/game';
+import type { CapacityId } from '../systems/capacityForecast';
+import { LIMIT_LABEL } from './capacity';
 import { DELAY, DELAY_CAUSES } from '../config/delays';
 import { siteDef, type SiteId } from '../config/sites';
 import { gameMinutes } from '../../utils/format';
-import { ADVICE_MIN, lostText, type DelayAdvice } from './delays';
+import { ADVICE_MIN, lostText, sortingAdvice, type DelayAdvice } from './delays';
 
 export interface DayReportSite {
   siteId: SiteId;
@@ -91,13 +93,16 @@ export function dayReport(states: GameState[], day = lastRecordedDay(states)): D
     }
     if (minutes >= ADVICE_MIN && (!top || minutes > top.minutes)) top = { cause, minutes, site };
   }
+  // the conveyor backing up: the forecast says whether the sorters, the sorting area's lane or the forklifts were the limit
+  const site = top ? states.find((x) => x.siteId === top.site) : undefined;
+  const sortWhy = top?.cause === 'sorting' && site ? sortingAdvice(site) : null;
   const advice: DelayAdvice | null = top
     ? {
         cause: top.cause,
         title: `${DELAY[top.cause].label}: ${lostText(top.minutes)} lost${rows.length > 1 ? `, mostly at ${siteDef(top.site).short}` : ''}`,
-        detail: DELAY[top.cause].advice,
-        upgrade: DELAY[top.cause].upgrade,
-        staff: DELAY[top.cause].staff,
+        detail: sortWhy?.detail ?? DELAY[top.cause].advice,
+        upgrade: sortWhy ? sortWhy.upgrade : DELAY[top.cause].upgrade,
+        staff: sortWhy ? sortWhy.staff : DELAY[top.cause].staff,
       }
     : null;
 
@@ -133,4 +138,54 @@ export function dayReport(states: GameState[], day = lastRecordedDay(states)): D
         : [],
     advice,
   };
+}
+
+// ---------------------------------------------------------------------------
+// After you act: what an upgrade was expected to ease, and what the next full day showed
+
+/** An upgrade the player bought, with what the capacity forecast expected it to change (kept for the session, not saved). */
+export interface DecisionNote {
+  /** The game this was in (gameStore's session): a note never carries into another career. */
+  session: number;
+  siteId: SiteId;
+  upgrade: UpgradeId;
+  name: string;
+  day: number;
+  /** The limits the forecast moved, before and after (whole percent; null: the site had no such limit). */
+  expects: { id: CapacityId; a: number | null; b: number | null }[];
+}
+
+/** The truck-delay causes each limit shows up as. */
+const CAUSES: Record<CapacityId, DelayCause[]> = {
+  forklifts: ['forklift'],
+  docks: ['dock'],
+  sorting: ['sorting', 'lanes'],
+  sorters: ['sorting'],
+  doorLanes: ['lanes'],
+  charging: ['forklift'],
+  storage: ['storage'],
+};
+
+/**
+ * For the day report of `day`: each upgrade bought the day before, what it was expected to ease, and that delay on
+ * `day` against the last full day before the purchase, with the day's shipments for context. An observation over
+ * two days with other things changing, and it says so; nothing when either day is missing or nothing was expected.
+ */
+export function afterAction(states: GameState[], notes: DecisionNote[], session: number, day: number): string[] {
+  const out: string[] = [];
+  for (const n of notes) {
+    if (n.session !== session || n.day !== day - 1) continue;
+    const s = states.find((x) => x.siteId === n.siteId);
+    const before = s?.economy.days.find((d) => d.day === n.day - 1);
+    const after = s?.economy.days.find((d) => d.day === day);
+    const main = n.expects.filter((e) => e.b !== null).sort((x, y) => (y.a ?? 0) - (y.b ?? 0) - ((x.a ?? 0) - (x.b ?? 0)))[0];
+    if (!s || !before || !after || !main) continue;
+    const lost = (d: DayRecord) => CAUSES[main.id].reduce((a, c) => a + gameMinutes(d.delays?.[c] ?? 0), 0);
+    const where = states.length > 1 ? ` at ${siteDef(n.siteId).short}` : '';
+    const expected = main.a === null ? `${LIMIT_LABEL[main.id]} (new, about ${main.b}% at the rush)` : `${LIMIT_LABEL[main.id].toLowerCase()} (${main.a}% → about ${main.b}% at the rush)`;
+    out.push(
+      `${n.name} (day ${n.day}${where}) was expected to ease ${expected}. Trucks lost ${lostText(lost(after))} to ${DELAY[CAUSES[main.id][0]!].label.toLowerCase()} on day ${day}, against ${lostText(lost(before))} on day ${n.day - 1}; ${after.shipments} shipped (${after.late} late) against ${before.shipments} (${before.late}). Traffic, crews and clients changed too, so this is what happened, not a controlled test.`,
+    );
+  }
+  return out;
 }

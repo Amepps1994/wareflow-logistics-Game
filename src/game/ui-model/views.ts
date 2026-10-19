@@ -2,7 +2,7 @@
  * View models for HUD panels: plain data derived from GameState. Components
  * call these through `useSim(...)` so they only re-render when a value changes.
  */
-import type { EntityRef, GameState, ReputationCause, Shipment, Truck, UpgradeId, StaffMember } from '../../types/game';
+import type { ContractOffer, EntityRef, GameState, ReputationCause, Shipment, Truck, UpgradeId, StaffMember } from '../../types/game';
 import { PRODUCTS, product } from '../../data/products';
 import { carrier } from '../../data/carriers';
 import { forkliftWait, laneTitle } from './waiting';
@@ -35,6 +35,8 @@ import {
   type Tone,
 } from './describe';
 import { conveyorDockFor } from '../systems/conveyorSystem';
+import { capacityForecast } from '../systems/capacityForecast';
+import { LIMIT_LABEL, capacityView, offerCapacity } from './capacity';
 import { CONVEYOR } from '../layout/conveyors';
 
 export interface Kpis {
@@ -978,6 +980,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
       });
     }
   }
+  out.push(...capacityIssue(s));
   out.push(...clientIssues(s));
   const order: Record<Tone, number> = { bad: 0, warn: 1, info: 2, accent: 3, neutral: 4, good: 5 };
   return out.sort((a, b) => order[a.tone] - order[b.tone]).slice(0, 6);
@@ -985,6 +988,44 @@ export function bottlenecks(s: GameState): Bottleneck[] {
 
 /** Jobs held back by full or shut lanes before Needs attention lists them (fewer come and go in the normal run of work). */
 export const HELD_NOTICE = 3;
+
+/**
+ * The rush-hour forecast over capacity: the limit that gives first, why and what would help (the Contracts tab's words),
+ * pointing at its place in the warehouse.
+ */
+function capacityIssue(s: GameState): Bottleneck[] {
+  const f = capacityForecast(s);
+  if (f.status !== 'overloaded' || !f.bottleneck) return [];
+  const v = capacityView(s, f);
+  const d = f.dimensions.find((x) => x.id === f.bottleneck)!;
+  const L = getLayout(s);
+  const firstDock = Object.values(s.docks)[0];
+  const charger = Object.keys(s.chargers)[0];
+  const entity: EntityRef | null =
+    d.id === 'sorting' || d.id === 'sorters'
+      ? L.sortSlotIds[0]
+        ? { kind: 'slot', id: L.sortSlotIds[0] }
+        : null
+      : (d.id === 'docks' || d.id === 'doorLanes') && firstDock
+        ? { kind: 'dock', id: firstDock.id }
+        : d.id === 'charging' && charger
+          ? { kind: 'charger', id: charger }
+          : d.id === 'storage'
+            ? { kind: 'warehouse', id: 'site' }
+            : null;
+  const upgrade = v.actions.find((a) => a.kind === 'upgrade');
+  return [
+    {
+      id: 'capacity',
+      tone: 'warn',
+      title: `Rush-hour forecast: ${LIMIT_LABEL[d.id]} ${Math.round((d.utilisation ?? 0) * 100)}%`,
+      detail: [v.why, v.advice].filter(Boolean).join(' '),
+      entity,
+      upgrade: upgrade?.kind === 'upgrade' ? upgrade.id : undefined,
+      staff: v.actions.some((a) => a.kind === 'staff') && !upgrade,
+    },
+  ];
+}
 
 /** Clients unhappy with the service, and contract offers waiting for an answer. */
 function clientIssues(s: GameState): Bottleneck[] {
@@ -1011,12 +1052,19 @@ function clientIssues(s: GameState): Bottleneck[] {
       id: 'offers',
       tone: 'info',
       title: offers.length > 1 ? `${offers.length} contract offers waiting` : renewal ? `${first.client} would like to renew` : `Contract offer from ${first.client}`,
-      detail: `${offers.length > 1 ? 'The first expires' : 'Expires'} in ${fmtDuration(Math.max(0, gameMinutes(first.expiresAt - s.time)))}. Weigh the extra work in the Contracts tab.`,
+      detail: `${offers.length > 1 ? 'The first expires' : 'Expires'} in ${fmtDuration(Math.max(0, gameMinutes(first.expiresAt - s.time)))}.${offerLine(s, first)} Weigh the extra work in the Contracts tab.`,
       entity: null,
       contracts: true,
     });
   }
   return out;
+}
+
+/** " If accepted: Sorting area 109%, likely the bottleneck." (the Contracts tab's estimate), or ''. */
+function offerLine(s: GameState, o: ContractOffer): string {
+  const c = o.renewalOf ? s.contracts.active[o.renewalOf] : undefined;
+  const w = offerCapacity(s, c ? { replace: { contractId: c.id, terms: o.terms } } : { add: { terms: o.terms, skus: o.skus } });
+  return w.summary ? ` ${c ? 'Renewed' : 'If accepted'}, rush-hour estimate: ${w.summary}` : '';
 }
 
 /** Recent ledger lines for the economy panel. */

@@ -62,6 +62,19 @@ interface WallSide {
   cut: number;
 }
 
+/** A charger's screen: lit while a forklift charges there, with its battery filling up the bar; dark while it is free. */
+interface ChargerScreen {
+  chargerId: string;
+  screenMat: THREE.MeshBasicMaterial;
+  fill: THREE.Mesh;
+  fillMat: THREE.MeshBasicMaterial;
+}
+
+/** The charger screen's colours: charging, and free. */
+const SCREEN = { charging: '#1fbf72', free: '#2c3a44', fill: '#e9fff3' };
+/** The battery bar on a charger's screen: its height and its foot (above the floor). */
+const FILL = { h: 0.26, foot: 1.02 };
+
 interface DoorParts {
   dockId: string;
   door: THREE.Mesh;
@@ -80,6 +93,7 @@ export class WarehouseLayer {
   private roof = new THREE.Group();
   private roofMat = litMaterial({ vertexColors: true, transparent: false }, { roughness: 0.62, metalness: 0.18 });
   private doors: DoorParts[] = [];
+  private chargerScreens: ChargerScreen[] = [];
   private roofCut = 0;
 
   /** How far the roof is lifted away right now (0 on, 1 off), easing as the cutaway does: the sound goes inside with it. */
@@ -119,6 +133,7 @@ export class WarehouseLayer {
     this.group.clear();
     this.walls = [];
     this.doors = [];
+    this.chargerScreens = [];
     this.roof = new THREE.Group();
     this.interior = new THREE.Group();
   }
@@ -505,6 +520,18 @@ export class WarehouseLayer {
       }
     }
     this.interior.add(mesh(eq.build()));
+    // each charger's screen over the static one: whether a forklift charges there, and how full its battery is
+    for (const c of L.chargers) {
+      const screenMat = new THREE.MeshBasicMaterial({ color: SCREEN.free });
+      const screen = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.3, 0.46), screenMat);
+      screen.position.set(BUILDING.x0 + 0.95, FLOOR_Y + 1.15, c.z);
+      const fillMat = new THREE.MeshBasicMaterial({ color: SCREEN.fill });
+      const fill = new THREE.Mesh(new THREE.BoxGeometry(0.012, FILL.h, 0.1), fillMat);
+      fill.position.set(BUILDING.x0 + 0.966, FLOOR_Y + FILL.foot + FILL.h / 2, c.z + 0.13);
+      fill.visible = false;
+      this.interior.add(screen, fill);
+      this.chargerScreens.push({ chargerId: c.id, screenMat, fill, fillMat });
+    }
     this.group.add(this.interior);
 
     // --- walls ----------------------------------------------------------------------------------
@@ -896,6 +923,19 @@ export class WarehouseLayer {
       const color =
         dock.status === 'offline' ? '#e0483e' : dock.status === 'available' ? '#1f9d62' : dock.status === 'reserved' ? '#f0a020' : '#e0483e';
       d.lightMat.color.set(color);
+    }
+    // charger screens: lit while their forklift charges, the bar at its battery (the simulation's own figures)
+    for (const c of this.chargerScreens) {
+      const id = s.chargers[c.chargerId]?.forkliftId;
+      const f = id ? s.forklifts[id] : undefined;
+      const charging = !!f && f.chargerId === c.chargerId;
+      c.screenMat.color.set(charging ? SCREEN.charging : SCREEN.free);
+      c.fill.visible = charging;
+      if (charging) {
+        const frac = Math.max(0.04, Math.min(1, f.battery / 100));
+        c.fill.scale.y = frac;
+        c.fill.position.y = FLOOR_Y + FILL.foot + (FILL.h * frac) / 2;
+      }
     }
   }
 

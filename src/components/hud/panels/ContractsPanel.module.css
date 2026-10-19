@@ -29,7 +29,7 @@
 
 .bar {
   display: grid;
-  grid-template-columns: 62px minmax(0, 1fr) auto;
+  grid-template-columns: 5.6em minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   font-size: var(--fs-caption);
@@ -38,6 +38,59 @@
 
 .barLabel {
   white-space: nowrap;
+}
+
+/* the bar and, under it, what the figure is ("evening crew", "one forklift at a time") */
+.barMid {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.barNote {
+  font-size: var(--fs-caption);
+  line-height: 1.25;
+  color: var(--ink-500);
+  overflow-wrap: anywhere;
+}
+
+/* the likely bottleneck: its label in bold */
+.barTop .barLabel {
+  font-weight: 700;
+  color: var(--ink-800);
+}
+
+/* a limit the site does not have (no sorting area) */
+.barNone {
+  color: var(--ink-400);
+}
+
+/* why the tightest limit is tight, and what would help */
+.loadWhy {
+  margin: 2px 0 0;
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+  color: var(--ink-700);
+}
+
+.loadActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* what the figures leave out */
+.risks {
+  margin: 0;
+  padding-left: 1.1em;
+  font-size: var(--fs-caption);
+  line-height: 1.35;
+  color: var(--ink-600);
+}
+
+.impactLine {
+  margin: 1px 0 0;
+  font: 700 var(--fs-caption)/1.35 var(--font);
 }
 
 .barValue {
