@@ -25,6 +25,8 @@
  *   WAREFLOW_SESSION_GL_ATTRS JSON: extra WebGL context attributes for the game's canvas (window.__wfGlAttrs), e.g.
  *                            {"desynchronized":true}
  *   WAREFLOW_SESSION_CSS     a style sheet added to the page before the game starts (one CSS change at a time)
+ *   WAREFLOW_SESSION_SHOTS   a folder: at the first and last sample, the page as Chromium composites it (capturePage)
+ *                            and the window as Windows shows it (desktopCapturer), to check a run's frames by eye
  *
  * --disable-features given on the command line is merged with this script's own (CalculateNativeWinOcclusion).
  *
@@ -33,7 +35,7 @@
  * (bytes uploaded to textures and buffers; textures, buffers, programs and framebuffers made and deleted), counted by
  * wrapping the WebGL2 calls once the game runs (the game itself is unchanged).
  */
-import { app, BrowserWindow, net, protocol, screen } from 'electron';
+import { app, BrowserWindow, desktopCapturer, net, protocol, screen } from 'electron';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -53,6 +55,7 @@ const HIDE_HUD = process.env.WAREFLOW_SESSION_HIDE_HUD === '1';
 const NO_BLUR = process.env.WAREFLOW_SESSION_NO_BLUR === '1';
 const GL_ATTRS = process.env.WAREFLOW_SESSION_GL_ATTRS ? JSON.parse(process.env.WAREFLOW_SESSION_GL_ATTRS) : null;
 const CSS = process.env.WAREFLOW_SESSION_CSS ?? '';
+const SHOTS = process.env.WAREFLOW_SESSION_SHOTS ?? '';
 
 // as desktop/main.mjs
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'";
@@ -195,6 +198,12 @@ app.whenReady().then(() => {
       // working set, and on Windows private bytes too (an integrated GPU's allocations show up there)
       const memory = app.getAppMetrics().map((m) => ({ type: m.type, mb: Math.round(m.memory.workingSetSize / 1024), privateMb: m.memory.privateBytes === undefined ? null : Math.round(m.memory.privateBytes / 1024) }));
       samples.push({ t, fps: page.frames / EVERY, ...page, processes: memory, totalMb: memory.reduce((n, m) => n + m.mb, 0) });
+      if (SHOTS && (t === EVERY || t + EVERY > MINUTES * 60)) {
+        writeFileSync(path.join(SHOTS, `page-${t}.png`), (await win.webContents.capturePage()).toPNG());
+        const id = win.getMediaSourceId();
+        const mine = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 1920, height: 1080 } })).find((x) => x.id === id);
+        if (mine) writeFileSync(path.join(SHOTS, `window-${t}.png`), mine.thumbnail.toPNG());
+      }
     }
     finish();
   });
