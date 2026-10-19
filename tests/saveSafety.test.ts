@@ -2,6 +2,7 @@
 // another slot, the settings or the profile: a released version's real save, a full disk, a save
 // from a newer version, and the desktop app writing each save to disk at once.
 import { test } from 'node:test';
+import { checkInvariants } from './invariants';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -99,6 +100,35 @@ test('a two-site career saved by WareFlow 1.4.0 loads with both sites, its money
     assert.equal(loadGame(1)?.others.length, 1);
     assert.equal(latestSave()?.slot, 1);
   });
+});
+
+// made the same way from the v1.9.0 and v1.10.0 releases' own code (main b43eedd and 5aea9f1): Southfield and
+// Riverside, game day 6
+const RECENT = {
+  '1.9.0': gunzipSync(readFileSync(new URL('./fixtures/saves/v1.9.0-two-sites.json.gz', import.meta.url))).toString('utf8'),
+  '1.10.0': gunzipSync(readFileSync(new URL('./fixtures/saves/v1.10.0-two-sites.json.gz', import.meta.url))).toString('utf8'),
+};
+
+for (const [version, text] of Object.entries(RECENT)) test(`a two-site career saved by WareFlow ${version} loads unchanged and plays on without breaking a rule`, () => {
+  const raw = JSON.parse(text);
+  assert.equal(raw.version, 10, `the fixture is the save format ${version} writes`);
+  const res = restoreSave(raw)!;
+  assert.ok(res, `${version} save refused`);
+  assert.deepEqual([res.state.siteId, ...res.others.map((s) => s.siteId)], ['southfield', 'riverside']);
+  assert.equal(res.state.economy.cash, raw.state.economy.cash, 'the cash is as saved');
+  for (const [st, saved] of [[res.state, raw.state], [res.others[0]!, raw.others[0]]] as const) {
+    assert.equal(Object.keys(st.pallets).length, Object.keys(saved.pallets).length, `${st.siteId}: no pallet lost`);
+    for (const f of Object.values(st.forklifts)) {
+      const was = saved.forklifts[f.id];
+      assert.ok(was && was.x === f.x && was.z === f.z, `${st.siteId} ${f.id} stands where it was saved`);
+    }
+  }
+  const net = new Network([res.state, ...res.others], res.selectedSite);
+  for (let i = 0; i < Math.round(900 / TICK); i++) {
+    net.tick();
+    if (i % 300 === 0) for (const s of net.states) assert.deepEqual(checkInvariants(s), [], `${s.siteId} at ${s.time.toFixed(0)} s`);
+  }
+  for (const s of net.states) assert.ok(s.time > raw.state.time && Number.isFinite(s.economy.cash), `${s.siteId} plays on`);
 });
 
 test('in the desktop app each save, import and delete is written to disk at once; a refused write asks nothing', () => {
