@@ -113,6 +113,14 @@ CHECK** on such a laptop: `node scripts/desktop-session.mjs 30 balanced 1 --size
 whether it trims earlier, stutters or runs out. Until then the minimum memory is stated as 8 GB, and the
 next investigation is which HUD updates drive half of it.
 
+Re-checked on 2026-10-18/19 on the post-1.9 branch, one condition at a time against a 30-minute reference (Balanced,
+1080p, 1×, busy save; `desktop-session.mjs` with `--save`, `--keys`, `--settings`, `--orbit`; details and the full table
+in docs/master-pass-2026-10.md, section 4): the climb (2.3–3.0 MB/s) **tops out at about 3.5 GB and is handed back in
+one step** (3.50 → 0.64 GB at 20.5 minutes; at 8×, 3.46 → 0.94 GB at 10 minutes), then starts again. Paused it is flat;
+a management page open doubles it (4.2 MB/s); labels, camera movement, Low/High, the upscaler and a small site make no
+difference; the RTX and software rendering are flat; the JS heap stays at 34–74 MB. Uploading 60% less buffer data
+changed nothing. The open question is the 8 GB laptop (does it trim sooner, page or stutter); the cheap next experiment
+is a slower HUD refresh with a page open.
 ## What it means (provisional)
 
 - A mainstream dedicated GPU has far more headroom than a 60 Hz display needs at every setting, even at 4K.

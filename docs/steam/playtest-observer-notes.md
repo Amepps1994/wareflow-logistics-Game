@@ -1,0 +1,50 @@
+# Playtest observer notes (template)
+
+For the moderator of a playtest session ([playtest-plan.md](playtest-plan.md)). One copy per tester. It holds no
+personal data: the tester is a code you make up (T01, T02 …), and a quotation goes in only with the tester's
+consent. Record what the tester did and said; keep your own reading in the last column, apart.
+
+**Tester code:** ___ **Date:** ___ **Game version** (title screen): ___ **Windows:** 10 / 11
+**Screen:** ___ × ___ at ___ % scaling **Graphics setting:** Low / Balanced / High / Ultra **GPU:** integrated / dedicated
+**Played management or tycoon games before:** often / sometimes / rarely / never
+**Recording or exported save, with consent:** none / save only / screen recording
+
+## Tasks (don't hint; step in only after 3 minutes stuck, and note that you did)
+
+| # | Task | Outcome (done / with help / gave up) | Time | Where they hesitated (what was on screen) | What they said (with consent) | Observer reading (kept apart) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Start a new career; finish or knowingly skip the guided first shift | | | | | |
+| 2 | Dock, unload and store one delivery; say which forklift did what | | | | | |
+| 3 | Before signing a contract, explain the workload bar in their own words | | | | | |
+| 4 | Buy an upgrade and point at its effect (card's estimate line, the ping, the world) | | | | | |
+| 5 | Explain why a stopped forklift waits (its panel), and click through to what holds it up | | | | | |
+| 6 | Explain a late shipment or a truck waiting at a door (the dock panel, the delay breakdown) | | | | | |
+| 7 | At a busy site, find a job "waiting for a lane" and say what (if anything) would help | | | | | |
+| 8 | Save, quit, continue; say what the next business goal is | | | | | |
+| 9 | Choose between growing the warehouse and opening a second site; say why | | | | | |
+| 10 | Run the Regional depot for 15 minutes at a speed of their choice | | | | | |
+| 11 | Turn and zoom the camera, lift the roof (C), switch day and night, fold a decision card, close the page (V) | | | | | |
+
+## Checkpoints (about 30, 90 and 180 minutes, or at the tester's own pace)
+
+| Checkpoint | Active / repetitive / confusing / rewarding (their words) | Speed they were playing at | What they were doing | Anything they asked |
+| --- | --- | --- | --- | --- |
+| ~30 min | | | | |
+| ~90 min | | | | |
+| ~180 min | | | | |
+
+## Problems seen
+
+| When (in-game day and time) | What happened | Repeatable? | Severity (blocks progress / confuses / cosmetic) | Save exported? |
+| --- | --- | --- | --- | --- |
+| | | | | |
+
+## After the session
+
+- Tester's own top annoyance (their words): ___
+- Tester's own favourite moment (their words): ___
+- Observed repeated frustration (what, how many times): ___
+
+Triage the sheets together afterwards ([feedback-triage.md](feedback-triage.md)): count how many testers hit each
+problem before choosing fixes, and keep observed behaviour, testers' opinions and developer hypotheses in separate
+lists.
