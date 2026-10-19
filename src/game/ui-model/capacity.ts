@@ -1,0 +1,260 @@
+/**
+ * The capacity forecast in words, for the Contracts tab, the upgrade cards and Needs attention: each limit's share at
+ * the busiest hour, the one likely to give first and why, what would help (an upgrade the site can buy, a crew
+ * change, a door setting, or nothing short of turning work down), and what the figures leave out. One reading of
+ * systems/capacityForecast for every place that shows it, so they never disagree.
+ */
+import type { EntityRef, GameState, ShiftId, UpgradeId } from '../../types/game';
+import { capacityForecast, type CapacityDimension, type CapacityForecast, type CapacityId, type ForecastChange, type Risk } from '../systems/capacityForecast';
+import { canBuyUpgrade } from '../config/sites';
+import { UPGRADE_BY_ID } from '../config/upgrades';
+import { SHIFT_BY_ID } from '../config/staff';
+import { getLayout } from '../layout/siteLayout';
+import { wanted } from '../systems/staffSystem';
+import type { Tone } from './describe';
+
+/** Rush-hour load: comfortable below the mark, stretched up to full capacity, overloaded beyond (as the Contracts tab always read it). */
+export const LOAD_MARK = 0.85;
+
+export function loadTone(share: number): Tone {
+  return share < LOAD_MARK ? 'good' : share < 1 ? 'warn' : 'bad';
+}
+
+export const LIMIT_LABEL: Record<CapacityId, string> = {
+  forklifts: 'Forklifts',
+  docks: 'Doors',
+  sorting: 'Sorting area',
+  sorters: 'Sorters',
+  doorLanes: 'Door lanes',
+  charging: 'Chargers',
+  storage: 'Racks',
+};
+
+/** The order the rows are listed in. */
+const ORDER: CapacityId[] = ['forklifts', 'docks', 'sorting', 'sorters', 'doorLanes', 'charging', 'storage'];
+
+export interface CapacityRow {
+  id: CapacityId;
+  label: string;
+  /** Whole percent now (null: the site has no such limit). */
+  pct: number | null;
+  /** With the change weighed (an offer, an upgrade), when there is one. */
+  after?: number | null;
+  tone: Tone;
+  /** A few words beside the bar: "evening crew", "one forklift at a time", "not built", "estimate". */
+  note: string;
+  estimate: boolean;
+  bottleneck: boolean;
+}
+
+export type CapacityAction = { kind: 'upgrade'; id: UpgradeId; label: string } | { kind: 'staff'; label: string } | { kind: 'look'; entity: EntityRef; label: string };
+
+export interface CapacityView {
+  /** Whole percent of the tightest limit (null with no clients). */
+  overall: number | null;
+  tone: Tone;
+  /** "Room to grow", "Stretched", "Overloaded", or "No clients yet". */
+  label: string;
+  rows: CapacityRow[];
+  bottleneck: CapacityId | null;
+  /** "Sorting area 109%: the likely bottleneck." ('' with no clients). */
+  headline: string;
+  /** Why that limit, in a sentence or two of numbers from the forecast. */
+  why: string;
+  /** What would help, without promising it fixes everything. */
+  advice: string;
+  actions: CapacityAction[];
+  /** Risks the figures leave out, one sentence each. */
+  risks: string[];
+  /** What the figures are: the same line everywhere. */
+  basis: string;
+}
+
+export const BASIS =
+  'Estimates for normal conditions at the busiest hours (9–11:30, 14–16:30), from your clients’ terms and the crews on the roster. Breakdowns, weather and staff off sick are not predicted.';
+
+const pctOf = (x: number | null | undefined) => (x === null || x === undefined ? null : Math.round(x * 100));
+const num = (x: number) => (x >= 10 ? String(Math.round(x)) : (Math.round(x * 10) / 10).toString());
+const shiftName = (sh: ShiftId | undefined) => (sh ? SHIFT_BY_ID[sh].label.toLowerCase() : 'day');
+
+/** Can the site buy (another level of) this upgrade now, cash aside? */
+export function upgradeOpen(s: GameState, id: UpgradeId): boolean {
+  return canBuyUpgrade(s, id) && s.progress.level >= UPGRADE_BY_ID[id].requiresLevel;
+}
+
+function rowNote(d: CapacityDimension, s: GameState): string {
+  if (!d.applicable) return d.id === 'sorting' || d.id === 'sorters' ? 'no sorting area' : 'not applicable';
+  if (d.noSupply) return d.id === 'storage' ? 'no room for its goods' : d.id === 'forklifts' ? `no operators (${shiftName(d.shift)})` : 'none';
+  switch (d.id) {
+    case 'forklifts':
+      return s.staffing.roster.autoCrew ? 'every forklift crewed' : `${shiftName(d.shift)} crew`;
+    case 'sorting':
+      return 'one forklift at a time';
+    case 'sorters':
+      return `${shiftName(d.shift)} shift`;
+    case 'doorLanes':
+      return 'busiest door · estimate';
+    case 'charging':
+      return 'estimate';
+    case 'storage':
+      return 'fill';
+    default:
+      return '';
+  }
+}
+
+function riskText(r: Risk): string {
+  switch (r.kind) {
+    case 'shiftShort':
+      return `The ${shiftName(r.shift)} crew has ${r.operators} operator${r.operators === 1 ? '' : 's'} for ${r.forklifts} forklifts.`;
+    case 'noSorters':
+      return `Nobody sorts on the ${shiftName(r.shift)} shift: deliveries then go into the racks unscanned.`;
+    case 'chargeThreshold':
+      return `Charging from ${Math.round(r.threshold)}% sends forklifts to the chargers often, and they can queue there.`;
+    case 'racksNearFull':
+      return `The racks are ${Math.round(r.fill * 100)}% full: every put-away takes longer from 90%.`;
+    case 'oneDoor':
+      return `One door takes every ${r.direction === 'inbound' ? 'delivery' : 'order'}: in the rush trucks queue for it even below the mark.`;
+    case 'breakdowns':
+      return 'A breakdown in a lane shuts it until the repair.';
+  }
+}
+
+/** The risk notes as the tab lists them: one door each way says so once, and breakdowns go in the basis line. */
+function riskLines(risks: Risk[]): string[] {
+  const doors = risks.filter((r) => r.kind === 'oneDoor');
+  const out = risks.filter((r) => r.kind !== 'breakdowns' && r.kind !== 'oneDoor').map(riskText);
+  if (doors.length === 2) out.push('One door takes every delivery and one every order: in the rush trucks queue for them even below the mark.');
+  else if (doors.length === 1) out.push(riskText(doors[0]!));
+  return out;
+}
+
+/** Why the bottleneck is the bottleneck, and what would help, from the forecast's own numbers. */
+function explain(s: GameState, f: CapacityForecast, d: CapacityDimension): { why: string; advice: string; actions: CapacityAction[] } {
+  const actions: CapacityAction[] = [];
+  const up = (id: UpgradeId, label: string) => {
+    if (upgradeOpen(s, id)) actions.push({ kind: 'upgrade', id, label });
+    return upgradeOpen(s, id);
+  };
+  const L = getLayout(s);
+  const docks = Object.values(s.docks);
+  switch (d.id) {
+    case 'forklifts': {
+      const n = Object.keys(s.forklifts).length;
+      const crew = s.staffing.roster.autoCrew ? n : Math.min(n, wanted(s, d.shift ?? 'day', 'operator'));
+      if (d.noSupply) {
+        actions.push({ kind: 'staff', label: 'Staff tab' });
+        return { why: `No operator is rostered on the ${shiftName(d.shift)} shift, so no forklift works then.`, advice: `Roster operators for the ${shiftName(d.shift)} shift (Staff tab).`, actions };
+      }
+      const why = `${crew} crewed forklift${crew === 1 ? '' : 's'} for about ${num(d.demandPerHour ?? 0)} pallet moves an hour at the ${shiftName(d.shift)} rush.`;
+      if (crew < n) {
+        actions.push({ kind: 'staff', label: 'Staff tab' });
+        return { why, advice: `Crew the forklifts you have: ${crew} of ${n} have an operator on the ${shiftName(d.shift)} shift (Staff tab). A forklift bought now would need one too.`, actions };
+      }
+      const more = up('buyForklift', 'Buy a forklift');
+      const kit = up('forkliftSpeed', 'Speed kit');
+      return { why, advice: more || kit ? `${more ? 'Another forklift' : 'The speed kit'} adds capacity${more && kit ? ', and so does the speed kit' : ''}.` : 'The fleet is at its largest: the speed kit and fewer moves per pallet (a conveyor) are what is left.', actions };
+    }
+    case 'docks': {
+      const inbound = docks.filter((x) => x.conveyor === 'fitted' || (!x.conveyor && x.mode !== 'outbound')).length;
+      const outbound = docks.filter((x) => !x.conveyor && x.mode !== 'inbound').length;
+      const why = `Trucks need the doors about ${pctOf(d.utilisation)}% of the rush: ${docks.length} door${docks.length === 1 ? '' : 's'}, ${inbound} taking deliveries and ${outbound} taking orders.`;
+      const more = up('extraDock', 'Add a dock');
+      const typed = docks.some((x) => !x.conveyor && x.mode !== 'any');
+      return { why, advice: [more ? 'Another dock adds door time.' : '', typed ? 'A door set to one direction can be opened to both (its panel).' : '', 'Quicker turnarounds come from a dock checker at every door.'].filter(Boolean).join(' '), actions };
+    }
+    case 'sorting': {
+      const conveyed = f.pallets.conveyedShare;
+      const visits = num(d.demandPerHour ?? 0);
+      const why =
+        conveyed >= 0.999
+          ? `The sorting area takes one forklift at a time, and every delivery leaves it by forklift for the racks: about ${visits} visits an hour at the rush. Another forklift would queue for it.`
+          : `The sorting area takes one forklift at a time, and a delivery a forklift unloads goes in twice (dropped, then taken to the racks): about ${visits} visits an hour at the rush. Another forklift would queue for it.`;
+      const belt = docks.find((x) => !x.conveyor && x.mode !== 'outbound');
+      const kit = up('forkliftSpeed', 'Speed kit');
+      actions.push({ kind: 'look', entity: { kind: 'slot', id: L.sortSlotIds[0] ?? 'SRT-1' }, label: 'Show the sorting area' });
+      const parts = [
+        conveyed < 0.999 && belt ? `A conveyor at Dock ${belt.number} (its panel) saves the drop: conveyed deliveries skip one visit.` : '',
+        kit ? 'The speed kit shortens each visit a little.' : '',
+        'Beyond that it is close to what one sorting area can take: weigh offers that add deliveries.',
+      ];
+      return { why, advice: parts.filter(Boolean).join(' '), actions };
+    }
+    case 'sorters': {
+      const why = `The sorters on the ${shiftName(d.shift)} shift scan about ${num(d.capacityPerHour ?? 0)} pallets an hour; its rush brings about ${num(d.demandPerHour ?? 0)}.`;
+      actions.push({ kind: 'staff', label: 'Staff tab' });
+      const auto = up('automatedSorting', 'Automated sorting');
+      return { why, advice: `Put another sorter on the ${shiftName(d.shift)} shift (Staff tab)${auto ? ', or automated sorting doubles their pace' : ''}.`, actions };
+    }
+    case 'doorLanes': {
+      const why = `One forklift at a time works each door’s lane; the busiest door handles about ${num(d.demandPerHour ?? 0)} pallets an hour at the rush.`;
+      const more = up('extraDock', 'Add a dock');
+      return { why, advice: `${more ? 'Another dock spreads the work over more lanes. ' : ''}With Forklifts per door set to One (Settings, Operations), spare forklifts take other work instead of waiting at a busy door.`, actions };
+    }
+    case 'charging': {
+      const why = `The work takes about ${num(d.demandPerHour ?? 0)}% of a battery an hour, against about ${num(d.capacityPerHour ?? 0)}% the ${Object.keys(s.chargers).length} chargers put back.`;
+      const ch = up('fastCharger', 'Forklift charger');
+      const bat = up('forkliftBattery', 'Battery upgrade');
+      return { why, advice: ch || bat ? `${ch ? 'Another, faster charger' : ''}${ch && bat ? ' or ' : ''}${bat ? 'the battery upgrade' : ''} keeps more forklifts working.` : 'The chargers are at their best: a lower charge threshold (Settings) keeps forklifts off them longer.', actions };
+    }
+    case 'storage': {
+      if (d.noSupply) {
+        up('coldRoom', 'Cold room');
+        return { why: 'Its goods need a part of the racks this site does not have.', advice: 'A cold room (Upgrades) takes chilled and frozen goods; otherwise this client cannot be served here.', actions };
+      }
+      const more = up('expandedStorage', 'Expanded storage');
+      return { why: `The racks would be about ${pctOf(d.utilisation)}% full; from 90% every put-away takes longer.`, advice: more ? 'Expanded storage adds rack lines; or let stock run down before signing.' : 'Let stock run down before signing more.', actions };
+    }
+  }
+}
+
+/** The forecast as the Contracts tab shows it. */
+export function capacityView(s: GameState, f: CapacityForecast = capacityForecast(s), after?: CapacityForecast): CapacityView {
+  const shown = after ?? f;
+  const byId = new Map(f.dimensions.map((d) => [d.id, d]));
+  const afterBy = after ? new Map(after.dimensions.map((d) => [d.id, d])) : null;
+  const rows: CapacityRow[] = ORDER.map((id) => {
+    const d = byId.get(id)!;
+    const a = afterBy?.get(id);
+    const pct = d.applicable ? pctOf(d.utilisation) : null;
+    const pa = a ? (a.applicable ? pctOf(a.utilisation) : null) : undefined;
+    const tone = (pa ?? pct) === null ? 'neutral' : loadTone(((pa ?? pct) as number) / 100);
+    const row: CapacityRow = { id, label: LIMIT_LABEL[id], pct, tone, note: rowNote(a ?? d, s), estimate: (a ?? d).confidence === 'estimated', bottleneck: shown.bottleneck === id };
+    if (after) row.after = pa ?? null;
+    return row;
+  });
+  const overall = pctOf(shown.overall);
+  const tone: Tone = overall === null ? 'neutral' : loadTone(overall / 100);
+  const label = overall === null ? 'No clients yet' : tone === 'good' ? 'Room to grow' : tone === 'warn' ? 'Stretched' : 'Overloaded';
+  const top = shown.bottleneck ? shown.dimensions.find((d) => d.id === shown.bottleneck)! : null;
+  const e = top ? explain(s, shown, top) : { why: '', advice: '', actions: [] };
+  const headline = top ? `${LIMIT_LABEL[top.id]} ${pctOf(top.utilisation)}%: ${tone === 'good' ? 'the tightest limit' : 'the likely bottleneck'}.` : '';
+  return {
+    overall,
+    tone,
+    label,
+    rows,
+    bottleneck: shown.bottleneck,
+    headline,
+    why: e.why,
+    advice: tone === 'good' ? '' : e.advice,
+    actions: tone === 'good' ? [] : e.actions,
+    risks: riskLines(shown.risks),
+    basis: BASIS,
+  };
+}
+
+/** An offer or renewal weighed: the view with it, and a line on what it does to the limits. */
+export function offerCapacity(s: GameState, change: ForecastChange, now: CapacityForecast = capacityForecast(s)): { view: CapacityView; summary: string; tone: Tone } {
+  const after = capacityForecast(s, change);
+  const view = capacityView(s, now, after);
+  const b = view.rows.find((r) => r.bottleneck);
+  const moved = view.rows.filter((r) => r.pct !== null && r.after !== null && r.after !== undefined && r.after - r.pct >= 5).sort((x, y) => (y.after ?? 0) - (x.after ?? 0));
+  const others = moved.filter((r) => !r.bottleneck).slice(0, 2);
+  const summary = b
+    ? `${b.label} ${b.after}%${view.tone === 'good' ? ', the tightest' : ', likely the bottleneck'}${others.length ? ` · ${others.map((r) => `${r.label} ${r.after}%`).join(' · ')}` : ''}.`
+    : '';
+  // another forklift does not ease a lane, a door or the sort benches: say so where it matters
+  const notForklifts = view.tone !== 'good' && b && b.id !== 'forklifts' && b.id !== 'charging' && b.id !== 'storage' ? ' Another forklift alone would not ease it.' : '';
+  return { view, summary: summary + notForklifts, tone: view.tone };
+}

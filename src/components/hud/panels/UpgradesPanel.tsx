@@ -1,13 +1,14 @@
 import type { MouseEvent } from 'react';
 import type { UpgradeId } from '../../../types/game';
 import { useSim, deepEqual } from '../../../hooks/useSim';
-import { runCommand } from '../../../stores/gameStore';
+import { runCommand, useGameStore } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { UPGRADES, upgradeCost, type UpgradeDef } from '../../../game/config/upgrades';
-import { effectiveFixtures, needsBiggerSize, sizeForNextLevel, upgradeEffectText, upgradeLimit } from '../../../game/config/sites';
+import { effectiveFixtures, needsBiggerSize, sizeForNextLevel, upgradeEffectText, upgradeLimit, type SiteId } from '../../../game/config/sites';
 import { SIZES, growBlocker, nextSize, sizeNames, siteSize, type SizedSite } from '../../../game/config/warehouse';
 import { cashBlocker, levelBlocker } from '../../../game/ui-model/blockers';
-import { upgradeImpact } from '../../../game/ui-model/upgradeImpact';
+import { upgradeChanges, upgradeImpact } from '../../../game/ui-model/upgradeImpact';
+import { capacityForecast, upgradeModelled } from '../../../game/systems/capacityForecast';
 import { fmtMoney } from '../../../utils/format';
 import { Button, IconTile, Section, cx } from '../../ui/primitives';
 import {
@@ -103,16 +104,22 @@ function UpgradeCard({ def, level, cash, netLevel, site }: { def: UpgradeDef; le
   const cost = upgradeCost(def, level);
   const affordable = cash >= cost;
   const Icon = ICONS[def.id];
-  // what it would change (the Contracts tab's workload estimate) and whether it goes at today's hold-ups
+  // what it would change (the Contracts tab's capacity forecast) and whether it goes at today's hold-ups
   const impact = useSim((g) => (maxed || locked || needsSize || builtIn ? null : upgradeImpact(g, def.id)));
   const buy = (e: MouseEvent) => {
     // the second click of a double-click would buy the next level too
     if (e.detail > 1) return;
     const before = impact?.load ?? '';
+    // what the forecast expects it to ease, for the day report's look at the next full day
+    const game = useGameStore.getState();
+    const st = game.sim.state;
+    const expects = upgradeModelled(def.id) ? upgradeChanges(capacityForecast(st), capacityForecast(st, { upgrade: def.id })) : [];
     const r = runCommand('purchaseUpgrade', def.id);
     const ui = useUiStore.getState();
-    // the confirmation says what changed, where the workload estimate covers it
-    const change = r.ok && before.includes('→') ? `: ${before.replace(/ at the busiest hour/, '').replace(' (estimate).', '')}` : '';
+    if (r.ok && expects.length) ui.noteDecision({ session: game.session, siteId: st.siteId as SiteId, upgrade: def.id, name: def.name, day: st.day, expects });
+    // the confirmation says what changed, where the capacity forecast covers it ("Forklifts 72% → about 63%")
+    const moved = /^At the busiest hour: (.+?) \(estimate\)\./.exec(before)?.[1] ?? '';
+    const change = r.ok && moved.includes('→') ? `: ${moved}` : '';
     ui.showPing(e.clientX, e.clientY, r.ok ? `${def.name} purchased${change}` : r.message, r.ok);
     if (!r.ok) audio.play('warning');
   };

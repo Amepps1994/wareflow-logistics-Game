@@ -1,45 +1,21 @@
 /**
- * View models for the Contracts tab: the site's workload, open offers (with
- * what each would add to it) and running contracts with their service level.
+ * View models for the Contracts tab: the site's capacity forecast (ui-model/capacity), open offers (with what each
+ * would do to it) and running contracts with their service level.
  */
 import type { Contract, ContractOffer, ContractTerms, GameState, TruckKind } from '../../types/game';
+import { capacityForecast, type CapacityForecast } from '../systems/capacityForecast';
+import { capacityView, offerCapacity, type CapacityView } from './capacity';
 import { product } from '../../data/products';
 import { OFFERS, SLA, STANDARD, payForReputation, tierDef } from '../config/contracts';
 import { siteSize, siteTier, sizeDef } from '../config/warehouse';
-import { cancelFee, dailyValue, dailyXp, inStarterGrace, inStarterTerm, judgedFrom, meanPallets, missingFor, onTimeShare, perDay, workload, type Workload } from '../systems/contractSystem';
+import { cancelFee, dailyValue, dailyXp, inStarterGrace, inStarterTerm, judgedFrom, meanPallets, missingFor, onTimeShare, perDay } from '../systems/contractSystem';
 import { clockString, fmtDuration, fmtInt, fmtMoney, gameMinutes, plural } from '../../utils/format';
 import { EXIT_ALLOWANCE, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { Tone } from './describe';
 
 const minutesToSim = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
 
-/** Load in the rush hours (whole percent of capacity), when queues build first. */
-export interface LoadView {
-  forklifts: number;
-  docks: number;
-  overall: number;
-  tone: Tone;
-  /** A few words reading the overall load. */
-  label: string;
-}
-
-/** Rush-hour load: comfortable below the mark, stretched up to full capacity, overloaded beyond. */
-export const LOAD_MARK = 0.85;
-
-export function loadTone(share: number): Tone {
-  return share < LOAD_MARK ? 'good' : share < 1 ? 'warn' : 'bad';
-}
-
-export function loadView(w: Workload): LoadView {
-  const tone = loadTone(w.peak);
-  return {
-    forklifts: Math.round(w.peakForklifts * 100),
-    docks: Math.round(w.peakDocks * 100),
-    overall: Math.round(w.peak * 100),
-    tone,
-    label: tone === 'good' ? 'Room to grow' : tone === 'warn' ? 'Stretched' : 'Overloaded',
-  };
-}
+export { LOAD_MARK, loadTone } from './capacity';
 
 const KIND_NAME: Record<TruckKind, string> = { van: 'vans', box: 'lorries', semi: 'artics' };
 
@@ -89,9 +65,10 @@ export interface OfferCard {
   expiring: boolean;
   /** What the site lacks to take it ('' when nothing). */
   missing: string;
-  /** Workload now and if accepted. */
-  before: LoadView;
-  after: LoadView;
+  /** The capacity forecast now and if accepted (a renewal: on its new terms), and a line on what it does. */
+  capacity: CapacityView;
+  impact: string;
+  impactTone: Tone;
 }
 
 export interface ContractCard {
@@ -138,7 +115,7 @@ export interface PastCard {
 }
 
 export interface ContractsView {
-  load: LoadView;
+  load: CapacityView;
   offers: OfferCard[];
   active: ContractCard[];
   past: PastCard[];
@@ -162,11 +139,11 @@ export function remaining(simDelta: number): string {
   return h % 24 ? `${Math.floor(h / 24)} d ${h % 24} h` : `${h / 24} d`;
 }
 
-export function offerCard(s: GameState, o: ContractOffer, before: Workload): OfferCard {
+export function offerCard(s: GameState, o: ContractOffer, now: CapacityForecast = capacityForecast(s)): OfferCard {
   const lines = termsLines(o.terms);
   const renewalOf = o.renewalOf ? s.contracts.active[o.renewalOf] : undefined;
   // a renewal replaces the running terms rather than adding to them
-  const after = renewalOf ? workloadReplacing(s, renewalOf, o.terms) : workload(s, o.terms);
+  const weighed = offerCapacity(s, renewalOf ? { replace: { contractId: renewalOf.id, terms: o.terms } } : { add: { terms: o.terms, skus: o.skus } }, now);
   return {
     id: o.id,
     client: o.client,
@@ -182,20 +159,10 @@ export function offerCard(s: GameState, o: ContractOffer, before: Workload): Off
     expiresIn: remaining(o.expiresAt - s.time),
     expiring: gameMinutes(o.expiresAt - s.time) < 60,
     missing: missingFor(s, o.skus),
-    before: loadView(before),
-    after: loadView(after),
+    capacity: weighed.view,
+    impact: weighed.summary,
+    impactTone: weighed.tone,
   };
-}
-
-/** Workload with one contract's terms swapped for new ones (a renewal). */
-function workloadReplacing(s: GameState, c: Contract, terms: ContractTerms): Workload {
-  const old = c.terms;
-  c.terms = terms;
-  try {
-    return workload(s);
-  } finally {
-    c.terms = old;
-  }
 }
 
 export function contractCard(s: GameState, c: Contract): ContractCard {
@@ -243,7 +210,7 @@ const OUTCOME: Record<Exclude<Contract['status'], 'active'>, { text: string; ton
 };
 
 export function contractsView(s: GameState): ContractsView {
-  const now = workload(s);
+  const now = capacityForecast(s);
   const active = Object.values(s.contracts.active)
     .filter((c) => c.status === 'active')
     .sort((a, b) => Number(b.warnedAt >= 0) - Number(a.warnedAt >= 0) || a.signedAt - b.signedAt);
@@ -252,7 +219,7 @@ export function contractsView(s: GameState): ContractsView {
   const pay = payForReputation(s.reputation) - 1;
   const open = s.contracts.offers.filter((o) => !o.renewalOf).length;
   return {
-    load: loadView(now),
+    load: capacityView(s, now),
     offers: [...s.contracts.offers].sort((a, b) => Number(!!b.renewalOf) - Number(!!a.renewalOf) || a.expiresAt - b.expiresAt).map((o) => offerCard(s, o, now)),
     active: active.map((c) => contractCard(s, c)),
     past: s.contracts.past.map((c) => {

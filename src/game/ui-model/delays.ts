@@ -6,6 +6,7 @@ import type { DelayCause, GameState, Shipment, UpgradeId } from '../../types/gam
 import { DELAY, DELAY_CAUSES } from '../config/delays';
 import { canBuyUpgrade } from '../config/sites';
 import { gameMinutes } from '../../utils/format';
+import { capacityForecast } from '../systems/capacityForecast';
 
 export interface DelayRow {
   cause: DelayCause;
@@ -76,6 +77,30 @@ function congestionAdvice(s: GameState, share: number, forklifts: number): { det
   return { detail: parts.join(' '), upgrade: canBuyUpgrade(s, 'extraDock') ? 'extraDock' : canBuyUpgrade(s, 'forkliftSpeed') ? 'forkliftSpeed' : undefined };
 }
 
+/**
+ * Why the conveyor backed up to the door (every sort lane full), as the capacity forecast reads the site: the sorters
+ * falling behind (null: the usual advice about sorters stands), the sorting area's one-forklift lane, or the forklifts
+ * busy elsewhere while sorted pallets wait to go to the racks.
+ */
+export function sortingAdvice(s: GameState): { detail: string; upgrade?: UpgradeId; staff: boolean } | null {
+  const f = capacityForecast(s);
+  const u = (id: 'sorting' | 'sorters' | 'forklifts') => f.dimensions.find((d) => d.id === id)?.utilisation ?? 0;
+  if (u('sorters') >= Math.max(u('sorting'), u('forklifts'))) return null;
+  const open = (id: UpgradeId) => canBuyUpgrade(s, id);
+  if (u('sorting') >= u('forklifts')) {
+    return {
+      detail: `Every sort lane was full, so the conveyor backed up to the door. The sorters kept up: the limit is the sorting area's lane, which takes one forklift at a time (about ${Math.round(u('sorting') * 100)}% of what it can take at the rush). ${open('forkliftSpeed') ? 'The speed kit shortens each visit; beyond that, weigh' : 'Weigh'} offers that add deliveries.`,
+      upgrade: open('forkliftSpeed') ? 'forkliftSpeed' : undefined,
+      staff: false,
+    };
+  }
+  return {
+    detail: `Every sort lane was full, so the conveyor backed up to the door. The sorters kept up: the forklifts that take sorted pallets to the racks were busy elsewhere (about ${Math.round(u('forklifts') * 100)}% of the fleet at the rush). ${open('buyForklift') ? 'Another forklift' : 'The speed kit'} clears the lanes sooner.`,
+    upgrade: open('buyForklift') ? 'buyForklift' : open('forkliftSpeed') ? 'forkliftSpeed' : undefined,
+    staff: false,
+  };
+}
+
 export function delayView(s: GameState): DelayView {
   const today = s.metrics.delayToday ?? {};
   const late = s.metrics.lateByCause ?? {};
@@ -93,15 +118,18 @@ export function delayView(s: GameState): DelayView {
   const upgrade = top ? DELAY[top.cause].upgrade : undefined;
   // trucks waiting on forklifts that are themselves waiting on each other: more forklifts is not the answer
   const jam = top?.cause === 'forklift' ? fleetCongestion(s) : null;
-  const instead = jam?.congested ? congestionAdvice(s, jam.share, jam.forklifts) : null;
+  const jamAdvice = jam?.congested ? congestionAdvice(s, jam.share, jam.forklifts) : null;
+  // the conveyor backing up: the sorters, the sorting area's lane or the forklifts clearing it, as the forecast reads it
+  const sortWhy = top?.cause === 'sorting' ? sortingAdvice(s) : null;
+  const instead = jamAdvice ?? sortWhy;
   const advice: DelayAdvice | null = top
     ? {
         cause: top.cause,
         title: `${DELAY[top.cause].label}: ${lostText(top.minutes)} lost today`,
         detail: instead?.detail ?? DELAY[top.cause].advice,
         upgrade: instead ? instead.upgrade : upgrade && canBuyUpgrade(s, upgrade) ? upgrade : undefined,
-        staff: DELAY[top.cause].staff,
-        congested: !!instead,
+        staff: !jamAdvice && sortWhy ? sortWhy.staff : DELAY[top.cause].staff,
+        congested: !!jamAdvice,
       }
     : null;
   return { rows, totalMinutes: total, lateToday: s.metrics.lateToday, advice };

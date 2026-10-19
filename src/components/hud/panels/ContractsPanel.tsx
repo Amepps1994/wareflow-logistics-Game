@@ -2,7 +2,8 @@ import { useState, type MouseEvent } from 'react';
 import { useSim, deepEqual } from '../../../hooks/useSim';
 import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
-import { LOAD_MARK, contractsView, loadTone, type ContractCard, type LoadView, type OfferCard } from '../../../game/ui-model/contracts';
+import { LOAD_MARK, contractsView, type ContractCard, type OfferCard } from '../../../game/ui-model/contracts';
+import type { CapacityAction, CapacityRow, CapacityView } from '../../../game/ui-model/capacity';
 import { siteDef } from '../../../game/config/sites';
 import { SLA } from '../../../game/config/contracts';
 import { audio } from '../../../game/audio/audioService';
@@ -81,49 +82,119 @@ export function ContractsPanel() {
   );
 }
 
-function Workload({ load }: { load: LoadView }) {
+/** The rows the tab lists: every limit the site has, and the sorting area as not built where it is missing. */
+const listed = (r: CapacityRow) => r.pct !== null || r.id === 'sorting';
+
+function Workload({ load }: { load: CapacityView }) {
   return (
     <div className={cs.load}>
       <div className={cs.loadHead}>
-        <span>Rush-hour workload</span>
-        <Chip tone={load.tone}>{load.label}</Chip>
+        <span>Rush-hour capacity</span>
+        <Chip tone={load.tone}>
+          {load.label}
+          {load.overall !== null ? ` · ${load.overall}%` : ''}
+        </Chip>
       </div>
-      <LoadBar label="Forklifts" now={load.forklifts} />
-      <LoadBar label="Docks" now={load.docks} />
+      {load.rows.filter(listed).map((r) => (
+        <LoadBar key={r.id} row={r} />
+      ))}
+      {load.headline ? (
+        <p className={cs.loadWhy}>
+          <b className={cs[`text-${load.tone}`]}>{load.headline}</b> {load.why} {load.advice}
+        </p>
+      ) : null}
+      <CapacityActions actions={load.actions} />
+      {load.risks.length ? (
+        <ul className={cs.risks} aria-label="Not in the figures">
+          {load.risks.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+      ) : null}
       <p className={cs.loadHint}>
-        Share of the site’s capacity your clients need at the busiest hours (9–11:30, 14–16:30). Past the mark ({Math.round(LOAD_MARK * 100)}%) trucks start to queue and
-        shipments run late.
+        {load.basis} Past the mark ({Math.round(LOAD_MARK * 100)}%) trucks start to queue.
       </p>
+    </div>
+  );
+}
+
+/** Buttons for what would help: the upgrade, the Staff tab, or the place in the warehouse. */
+function CapacityActions({ actions }: { actions: CapacityAction[] }) {
+  if (!actions.length) return null;
+  const run = (a: CapacityAction) => {
+    const ui = useUiStore.getState();
+    if (a.kind === 'upgrade') ui.openTab('upgrades');
+    else if (a.kind === 'staff') ui.openTab('staff');
+    else {
+      ui.select(a.entity);
+      ui.requestCamera({ kind: 'focus', entity: a.entity });
+    }
+  };
+  return (
+    <div className={cs.loadActions}>
+      {actions.map((a) => (
+        <Button key={`${a.kind}:${a.label}`} size="sm" variant="ghost" onClick={() => run(a)}>
+          {a.label}
+        </Button>
+      ))}
     </div>
   );
 }
 
 const pct = (n: number) => Math.min(100, Math.max(0, n));
 
-/** A capacity bar: the load now, and (for an offer) what it would become. */
-function LoadBar({ label, now, after }: { label: string; now: number; after?: number }) {
-  const toneNow = loadTone(now / 100);
-  const toneAfter = after === undefined ? toneNow : loadTone(after / 100);
+/** A capacity bar: the load now, and (for an offer) what it would become; a limit the site does not have reads as such. */
+function LoadBar({ row }: { row: CapacityRow }) {
+  const { label, pct: now, after, note } = row;
+  const flag = row.bottleneck && row.tone !== 'good' ? ' · likely bottleneck' : '';
+  if (now === null) {
+    return (
+      <div className={cx(cs.bar, cs.barNone)}>
+        <span className={cs.barLabel}>{label}</span>
+        <span className={cs.barNote}>{note}</span>
+        <span className={cs.barValue} aria-label={`${label}: ${note}`}>
+          —
+        </span>
+      </div>
+    );
+  }
+  const shownAfter = after ?? undefined;
+  const toneNow = row.after === undefined ? row.tone : now >= 100 ? 'bad' : now >= LOAD_MARK * 100 ? 'warn' : 'good';
   return (
-    <div className={cs.bar}>
+    <div className={cx(cs.bar, row.bottleneck && row.tone !== 'good' && cs.barTop)}>
       <span className={cs.barLabel}>{label}</span>
-      <span className={cs.track} role="img" aria-label={after === undefined ? `${label} ${now}%` : `${label} ${now}% now, ${after}% if accepted`}>
-        <span className={cx(cs.fill, cs[toneNow])} style={{ width: `${pct(now)}%` }} />
-        {after !== undefined && after > now ? <span className={cx(cs.extra, cs[toneAfter])} style={{ left: `${pct(now)}%`, width: `${pct(after) - pct(now)}%` }} /> : null}
-        <span className={cs.mark} style={{ left: `${LOAD_MARK * 100}%` }} />
+      <span className={cs.barMid}>
+        <span
+          className={cs.track}
+          role="img"
+          aria-label={`${label} ${now}%${shownAfter === undefined ? '' : ` now, ${shownAfter}% after`}${note ? `, ${note}` : ''}${flag}`}
+        >
+          <span className={cx(cs.fill, cs[toneNow])} style={{ width: `${pct(now)}%` }} />
+          {shownAfter !== undefined && shownAfter > now ? <span className={cx(cs.extra, cs[row.tone])} style={{ left: `${pct(now)}%`, width: `${pct(shownAfter) - pct(now)}%` }} /> : null}
+          <span className={cs.mark} style={{ left: `${LOAD_MARK * 100}%` }} />
+        </span>
+        {note || flag ? (
+          <span className={cs.barNote}>
+            {note}
+            {flag ? <b className={cs[`text-${row.tone}`]}>{flag}</b> : null}
+          </span>
+        ) : null}
       </span>
       <span className={cs.barValue}>
-        {after === undefined ? (
+        {shownAfter === undefined ? (
           `${now}%`
         ) : (
           <>
-            {now}% → <b className={cs[`text-${toneAfter}`]}>{after}%</b>
+            {now}% → <b className={cs[`text-${row.tone}`]}>{shownAfter}%</b>
           </>
         )}
       </span>
     </div>
   );
 }
+
+/** An offer's rows: forklifts and doors, the bottleneck, and any other limit it takes past the mark. */
+const offerRows = (v: CapacityView) => v.rows.filter((r) => r.pct !== null && (r.id === 'forklifts' || r.id === 'docks' || r.bottleneck || (r.after ?? 0) >= LOAD_MARK * 100));
 
 function feedback(e: MouseEvent, r: { ok: boolean; message: string }): void {
   useUiStore.getState().showPing(e.clientX, e.clientY, r.message, r.ok);
@@ -173,9 +244,16 @@ function Offer({ o }: { o: OfferCard }) {
         </dd>
       </dl>
       <div className={cs.impact}>
-        <span className={cs.impactHead}>{o.renewal ? 'Workload on the new terms' : 'Workload if you accept'}</span>
-        <LoadBar label="Forklifts" now={o.before.forklifts} after={o.after.forklifts} />
-        <LoadBar label="Docks" now={o.before.docks} after={o.after.docks} />
+        <span className={cs.impactHead}>{o.renewal ? 'Rush-hour capacity on the new terms' : 'Rush-hour capacity if you accept'}</span>
+        {offerRows(o.capacity).map((r) => (
+          <LoadBar key={r.id} row={r} />
+        ))}
+        {o.impact ? <p className={cx(cs.impactLine, cs[`text-${o.impactTone}`])}>{o.impact}</p> : null}
+        {o.capacity.tone !== 'good' && o.capacity.why ? (
+          <p className={cs.loadWhy}>
+            {o.capacity.why} {o.capacity.advice}
+          </p>
+        ) : null}
       </div>
       {o.missing ? <Note tone="bad">{o.missing} (Upgrades tab).</Note> : null}
       <div className={cs.cardFoot}>

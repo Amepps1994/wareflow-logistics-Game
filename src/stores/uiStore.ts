@@ -7,6 +7,7 @@ import type { EntityRef, NotificationLink, NotificationSeverity } from '../types
 import { DEFAULT_SETTINGS, loadSettings, storeSettings, type UiSettings } from '../game/save/saveSystem';
 import { setVestPalette } from '../game/config/staff';
 import { setShortcutLetters } from '../hooks/useKeyLabels';
+import type { DecisionNote } from '../game/ui-model/dayReport';
 
 /** Settings that modules outside React read directly: the vest colours (the world and the Staff tab) and the shortcut letters. */
 function applySettings(settings: UiSettings): void {
@@ -103,6 +104,8 @@ export interface UiStore {
   following: boolean;
   /** The Operations view is on (the renderer says so; not saved). */
   operations: boolean;
+  /** Upgrades bought this session, for the day report's look at what they were expected to ease (not saved). */
+  decisions: DecisionNote[];
   camera: CameraRequest | null;
   overlay: Overlay;
   debugOpen: boolean;
@@ -143,6 +146,7 @@ export interface UiStore {
   updateSettings: (patch: Partial<UiSettings>) => void;
   setFollowing: (on: boolean) => void;
   setOperations: (on: boolean) => void;
+  noteDecision: (n: DecisionNote) => void;
   requestCamera: (req: CameraRequestInput) => void;
   setOverlay: (o: Overlay) => void;
   toggleDebug: () => void;
@@ -170,6 +174,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   settings: initialSettings(),
   following: false,
   operations: false,
+  decisions: [],
   camera: null,
   overlay: 'none',
   debugOpen: false,
@@ -210,6 +215,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
     set({ settings });
   },
   setFollowing: (following) => set({ following }),
+  noteDecision: (n) => set((u) => ({ decisions: [...u.decisions, n].slice(-12) })),
   setOperations: (operations) => {
     if (get().operations !== operations) set({ operations });
   },
