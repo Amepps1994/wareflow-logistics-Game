@@ -22,6 +22,7 @@
     "sim:career": "tsx scripts/career.ts",
     "sim:traffic": "tsx scripts/traffic.ts",
     "sim:peaks": "tsx scripts/peaks.ts",
+    "sim:workload": "tsx scripts/workload-audit.ts",
     "audio": "python3 scripts/build-audio.py",
     "check": "npm run typecheck && npm run lint && npm test && npm run sim:test",
     "desktop": "vite build && electron .",

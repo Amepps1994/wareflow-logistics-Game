@@ -15,6 +15,7 @@ import { createCommands, type Commands } from '../../src/game/simulation/command
 import { getLayout } from '../../src/game/layout/siteLayout';
 import { storageCounts } from '../../src/game/simulation/helpers';
 import { dailyValue, missingFor, workload } from '../../src/game/systems/contractSystem';
+import { capacityForecast } from '../../src/game/systems/capacityForecast';
 import { UPGRADES, upgradeCost } from '../../src/game/config/upgrades';
 import { WORKLOAD } from '../../src/game/config/contracts';
 import { SITES, canBuyUpgrade, effectiveFixtures } from '../../src/game/config/sites';
@@ -47,6 +48,11 @@ export class CareerPlayer {
   capitalSpent = 0;
   /** When the first contract was signed (sim seconds). */
   firstContract: number | null = null;
+  /**
+   * Judge offers and renewals by the capacity forecast's overall figure instead of the 1.12 estimate (the workload
+   * audit's `--player=forecast`; the regression suite keeps the 1.12 estimate, so its baseline stays comparable).
+   */
+  useForecast = false;
   /** What it did since the caller last emptied this, as report lines. */
   readonly log: string[] = [];
   private readonly commands = new Map<Simulation, Commands>();
@@ -148,7 +154,11 @@ export class CareerPlayer {
   }
 
   /** Workload if `terms` replaced the terms of contract `id` (a renewal), or were added. */
-  private loadWith(terms: ContractTerms, replaces: string | null): number {
+  private loadWith(terms: ContractTerms, replaces: string | null, skus: string[] = []): number {
+    if (this.useForecast) {
+      const f = capacityForecast(this.s(), replaces ? { replace: { contractId: replaces, terms } } : { add: { terms, skus } });
+      return f.overall ?? 0;
+    }
     const c = replaces ? this.s().contracts.active[replaces] : undefined;
     if (!c) return workload(this.s(), terms).peak;
     const old = c.terms;
@@ -191,7 +201,7 @@ export class CareerPlayer {
     const offers = [...s.contracts.offers].sort((a, b) => dailyValue(b.terms) - dailyValue(a.terms));
     for (const o of offers) {
       if (missingFor(s, o.skus)) continue;
-      const load = this.loadWith(o.terms, o.renewalOf);
+      const load = this.loadWith(o.terms, o.renewalOf, o.skus);
       if (load > this.opts.maxLoad + (o.renewalOf ? 0.05 : 0)) {
         // a player makes room for a good client: another forklift or dock
         const ids = o.renewalOf || this.saving() || this.opts.fixedFleet ? null : this.roomFor(o.terms);

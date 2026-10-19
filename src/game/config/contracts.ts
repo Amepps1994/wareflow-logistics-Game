@@ -181,6 +181,40 @@ export const WORKLOAD = {
   dockUsable: 0.8,
 };
 
+/**
+ * The capacity forecast's figures for the limits the 1.12 estimate left out (systems/capacityForecast.ts): how long a
+ * forklift stays in a one-forklift lane per visit (sim seconds, by job), how fast sorters scan, the energy a move
+ * takes. Measured in the simulation with scripts/workload-audit.ts (docs/workload-forecast-calibration.md).
+ */
+export const CAPACITY = {
+  /** Sim seconds in a game hour. */
+  simSecondsPerHour: 360,
+  /**
+   * Share of an hour a one-forklift lane can be in use: the next forklift has to come in from the cross aisle, and
+   * the lane admits no more than LANE_ADMIT at once (the sorting area's lane levels off at 70–78% in the busiest runs).
+   */
+  laneUsable: 0.75,
+  /** In the sorting area: dropping a delivery into a sort lane, and taking a sorted pallet out to the racks (14–21 s measured). */
+  sortDropSeconds: 17,
+  sortTakeSeconds: 17,
+  /** In a door's lane: per pallet unloaded, and per visit for an order, picked into staging and then loaded (12–16 s measured). */
+  doorInSeconds: 14,
+  doorOutSeconds: 13.5,
+  doorOutVisits: 2,
+  /** The busiest door against an even share. */
+  doorSkew: 1.2,
+  /** Pallets a sorter scans, checks and labels in a game hour, walking between the lanes included. */
+  sorterPerHour: 60,
+  /** Battery % a pallet move takes, driving there and back and the queueing on the way included (5–16 measured; 9 typical). */
+  energyPerMove: 9,
+  /** Share of an hour a charger is charging (the next forklift needs a moment to come in). */
+  chargerUsable: 0.85,
+  /** An estimate names the bottleneck over a modelled limit only when it is this much tighter (its figure is weighted by this). */
+  estimateWeight: 0.9,
+  /** Charging from this battery level or higher sends forklifts to the chargers often: a risk note. */
+  highThreshold: 50,
+};
+
 export interface StarterDef {
   client: string;
   skus: string[];
