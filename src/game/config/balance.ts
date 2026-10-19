@@ -99,8 +99,13 @@ export const ECONOMY = {
   /** Free dwell time for a truck on site (game minutes) before detention fees. */
   detentionFreeMinutes: 50,
   detentionPerMinute: 4,
-  /** Reputation lost per game minute for each truck queued back to the road. */
-  roadQueueRepPerMinute: 0.04,
+  /**
+   * Reputation lost per game minute for each truck queued back to the road. From 1.0 to 1.11 the check (once a sim
+   * second) multiplied by 5 game minutes instead of a sixth of one, so 0.04 cost 1.2 a minute; at that rate trucks on
+   * the road took more reputation from a grown site than late deliveries did. 0.3 (a quarter of what it really cost)
+   * is the owner's choice of 19 October 2026 (post-v1.11 report, section C).
+   */
+  roadQueueRepPerMinute: 0.3,
   recountCost: 120,
   repackCost: 350,
   reorderFee: 450,
