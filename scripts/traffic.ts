@@ -22,7 +22,7 @@ import { createInitialState, createSiteState } from '../src/game/simulation/crea
 import { Simulation } from '../src/game/simulation/Simulation';
 import { createCommands } from '../src/game/simulation/commands';
 import { getLayout } from '../src/game/layout/siteLayout';
-import { currentNode } from '../src/game/systems/taskSystem';
+import { currentNode, forkliftsPerDoor, laneOf } from '../src/game/systems/taskSystem';
 import { trafficTrace } from '../src/game/systems/forkliftSystem';
 import { gateNotes } from '../src/game/systems/junctions';
 import { crewed } from '../src/game/systems/staffSystem';
@@ -38,7 +38,8 @@ import { FORKLIFT, TICK } from '../src/game/config/balance';
 import { INTERIOR } from '../src/game/layout/siteLayout';
 import { writeFileSync } from 'node:fs';
 import { clockString } from '../src/utils/format';
-import type { Forklift, GameState, UpgradeId } from '../src/types/game';
+import type { Forklift, GameState, Task, UpgradeId } from '../src/types/game';
+import { isDockedStatus } from '../src/game/simulation/helpers';
 import type { SiteId } from '../src/game/config/sites';
 
 const argv = ((globalThis as { process?: { argv: string[] } }).process?.argv ?? []).slice(2);
@@ -298,6 +299,163 @@ interface Result {
   /** Docked-truck seconds, and those the truck spent waiting (for stock or a forklift). */
   dockedSecs: number;
   dockWaitSecs: number;
+  /** Job-seconds spent in the list, by why each job was not started (see pendingCause), sampled each second. */
+  pendingBy: Record<string, number>;
+  /** Job-seconds held back for a lane (Task.heldBy), by the lane. */
+  heldByLane: Record<string, number>;
+  /** Seconds in the list of every job that started (created to started), and of those still in the list at the end (censored). */
+  listDone: number[];
+  listOpen: number[];
+  /** Seconds each job spent held back for a lane, for jobs that were held at all: started, and still in the list at the end. */
+  heldDone: number[];
+  heldOpen: number[];
+  /** Jobs still in the list 10+ game minutes at the end, by why they wait and by type. */
+  unservedBy: Record<string, number>;
+  unservedType: Record<string, number>;
+  /** The oldest job in the list at each door, inbound (unloads) and outbound (loads, picks for it), the worst seen (s). */
+  oldestIn: Record<string, number>;
+  oldestOut: Record<string, number>;
+  /** Seconds each truck stood docked at a door (to leaving it). */
+  dwell: number[];
+  /** Shipments finished, and those late (or short). */
+  done: number;
+  late: number;
+  /** Forklift-seconds by what the forklift was doing (working, charging, broken down, uncrewed, idle, the player's). */
+  fleet: Record<string, number>;
+  /** Sort-lane pallet-seconds and sort-lane capacity-seconds (occupancy share). */
+  sortUsed: number;
+  sortCap: number;
+  /** Lane-claim samples (lanes with a claim at a time) and how many had LANE_ADMIT (2) or more. */
+  claimSamples: number;
+  claimFull: number;
+  /** Jobs that waited 30+ game minutes (180 s) in the list with nothing in their way: no forklift came. */
+  starved: number;
+}
+
+/** Forklifts working each door's lane (as the dispatcher counts them for forkliftsPerDoor). */
+function doorLoad(s: GameState): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const t of Object.values(s.tasks)) {
+    if (t.status !== 'active') continue;
+    const d = laneOf(s, t);
+    if (d) out[d] = (out[d] ?? 0) + 1;
+  }
+  return out;
+}
+
+/**
+ * Why a job in the list has not started: held back for a full or shut lane, blocked (nowhere to put it, dock offline),
+ * its door already has the forklifts it takes, its truck is not at the door, or it is waiting for a forklift.
+ */
+function pendingCause(s: GameState, t: Task, atDoor: Record<string, number>): string {
+  if (t.heldBy) return /shut/.test(t.blockedReason) ? 'lane shut (breakdown)' : t.heldBy === 'sort' ? 'held: sorting area full' : 'held: lane full';
+  if (t.blockedReason) {
+    if (/offline/i.test(t.blockedReason)) return 'dock offline';
+    if (/staging/i.test(t.blockedReason)) return 'staging lanes full';
+    if (/storage/i.test(t.blockedReason)) return 'storage full';
+    if (/occupied/i.test(t.blockedReason)) return 'destination occupied';
+    return 'blocked: other';
+  }
+  const lane = laneOf(s, t);
+  if (lane && (atDoor[lane] ?? 0) >= forkliftsPerDoor(s)) return 'door has its forklifts';
+  if ((t.type === 'load' || t.type === 'unload') && !(t.truckId && s.trucks[t.truckId] && isDockedStatus(s.trucks[t.truckId]!))) return 'truck not at door';
+  return 'waiting for a forklift';
+}
+
+/** What a forklift is doing, for the fleet breakdown. */
+function fleetState(s: GameState, f: Forklift): string {
+  if (f.brokenUntil > s.time) return 'broken down';
+  if (f.manual) return 'player order';
+  if (!crewed(s, f)) return 'uncrewed';
+  const op = f.steps[f.stepIndex]?.op;
+  if (f.chargerId || op === 'charge') return 'charging';
+  if (f.taskId) return 'working';
+  if (f.steps.length) return 'parking';
+  return f.parked > 0.01 ? 'idle in a bay' : 'idle on the floor';
+}
+
+/** Once a second: the job list by why each job waits, held times, the oldest job at each door, docked trucks, the fleet. */
+function sampleBacklog(
+  s: GameState,
+  res: Result,
+  heldSecs: Map<string, number>,
+  freeSecs: Map<string, number>,
+  starved: Set<string>,
+  seen: Map<string, Task>,
+  dockedSince: Map<string, number>,
+): void {
+  const atDoor = doorLoad(s);
+  const live = new Set<string>();
+  for (const t of Object.values(s.tasks)) {
+    if (t.status === 'active' && seen.has(t.id)) {
+      // started since the last sample: its time in the list and held
+      seen.delete(t.id);
+      res.listDone.push(t.startedAt - t.createdAt);
+      if (heldSecs.has(t.id)) res.heldDone.push(heldSecs.get(t.id)!);
+      heldSecs.delete(t.id);
+      freeSecs.delete(t.id);
+      continue;
+    }
+    if (t.status !== 'pending') continue;
+    live.add(t.id);
+    seen.set(t.id, t);
+    const c = pendingCause(s, t, atDoor);
+    res.pendingBy[c] = (res.pendingBy[c] ?? 0) + 1;
+    if (t.heldBy) {
+      heldSecs.set(t.id, (heldSecs.get(t.id) ?? 0) + 1);
+      res.heldByLane[t.heldBy] = (res.heldByLane[t.heldBy] ?? 0) + 1;
+    }
+    if (c === 'waiting for a forklift') {
+      const n = (freeSecs.get(t.id) ?? 0) + 1;
+      freeSecs.set(t.id, n);
+      if (n >= 180) starved.add(t.id);
+    }
+    const age = s.time - t.createdAt;
+    const dock = t.type === 'unload' ? t.dockId : laneOf(s, t);
+    if (dock) {
+      const book = t.type === 'unload' ? res.oldestIn : res.oldestOut;
+      book[dock] = Math.max(book[dock] ?? 0, age);
+    }
+  }
+  // jobs gone from the list without starting (cancelled: the truck left, the pallet went): forget them
+  for (const id of [...seen.keys()]) {
+    if (live.has(id)) continue;
+    if (!s.tasks[id]) {
+      seen.delete(id);
+      heldSecs.delete(id);
+      freeSecs.delete(id);
+    }
+  }
+  for (const t of Object.values(s.trucks)) {
+    const docked = !!t.assignedDock && ['loading', 'unloading', 'waiting'].includes(t.status);
+    if (docked && !dockedSince.has(t.id)) dockedSince.set(t.id, s.time);
+    if (!docked && dockedSince.has(t.id)) {
+      res.dwell.push(s.time - dockedSince.get(t.id)!);
+      dockedSince.delete(t.id);
+    }
+  }
+  for (const id of [...dockedSince.keys()]) if (!s.trucks[id]) dockedSince.delete(id);
+  for (const f of Object.values(s.forklifts)) {
+    const k = fleetState(s, f);
+    res.fleet[k] = (res.fleet[k] ?? 0) + 1;
+  }
+  const L = getLayout(s);
+  res.sortCap += L.sortSlotIds.length;
+  for (const id of L.sortSlotIds) if (s.slots[id]?.palletId) res.sortUsed += 1;
+  const claims: Record<string, number> = {};
+  for (const [z, id] of Object.entries(s.locks)) if (s.forklifts[id]) claims[z] = 1;
+  for (const f of Object.values(s.forklifts)) {
+    const out: string[] = [];
+    for (let k = f.stepIndex; k < f.steps.length; k++) {
+      const st = f.steps[k]!;
+      if (st.op === 'acquire' && !f.locks.includes(st.zone) && !out.includes(st.zone)) out.push(st.zone);
+    }
+    for (const z of out) claims[z] = (claims[z] ?? 0) + 1;
+  }
+  for (const n of Object.values(claims)) {
+    res.claimSamples++;
+    if (n >= 2) res.claimFull++;
+  }
 }
 
 function runOne(sc: Scenario, seed: number): Result {
@@ -334,7 +492,34 @@ function runOne(sc: Scenario, seed: number): Result {
     stallPlaces: {},
     dockedSecs: 0,
     dockWaitSecs: 0,
+    pendingBy: {},
+    heldByLane: {},
+    listDone: [],
+    listOpen: [],
+    heldDone: [],
+    heldOpen: [],
+    unservedBy: {},
+    unservedType: {},
+    oldestIn: {},
+    oldestOut: {},
+    dwell: [],
+    done: 0,
+    late: 0,
+    fleet: {},
+    sortUsed: 0,
+    sortCap: 0,
+    claimSamples: 0,
+    claimFull: 0,
+    starved: 0,
   };
+  /** per job in the list: seconds held back for a lane, and seconds waiting with nothing in its way */
+  const heldSecs = new Map<string, number>();
+  const freeSecs = new Map<string, number>();
+  const starvedIds = new Set<string>();
+  const seenTasks = new Map<string, Task>();
+  const dockedSince = new Map<string, number>();
+  let lastDone = s().metrics.completedToday;
+  let lastLate = s().metrics.lateToday;
   const shipped0 = s().progress.shipmentsCompleted;
   let held = '';
   const started = new Set<string>();
@@ -427,6 +612,12 @@ function runOne(sc: Scenario, seed: number): Result {
         res.dockedSecs += 1;
         if (t.status === 'waiting') res.dockWaitSecs += 1;
       }
+      sampleBacklog(s(), res, heldSecs, freeSecs, starvedIds, seenTasks, dockedSince);
+      const m = s().metrics;
+      res.done += m.completedToday >= lastDone ? m.completedToday - lastDone : m.completedToday;
+      res.late += m.lateToday >= lastLate ? m.lateToday - lastLate : m.lateToday;
+      lastDone = m.completedToday;
+      lastLate = m.lateToday;
     }
     for (const ev of s().events) if (!ev.resolved && s().time - ev.createdAt > 4) cmd.resolveEvent(ev.id, ev.defaultOption);
     if (sc.busy && i % 900 === 0) {
@@ -518,10 +709,85 @@ function runOne(sc: Scenario, seed: number): Result {
   res.tickMs = (performance.now() - t0) / ticks;
   res.shipments = s().progress.shipmentsCompleted - shipped0;
   res.unserved = Object.values(s().tasks).filter((t) => t.status === 'pending' && s().time - t.createdAt > 60).length;
+  for (const t of Object.values(s().tasks)) {
+    if (t.status !== 'pending') continue;
+    res.listOpen.push(s().time - t.createdAt);
+    if (heldSecs.has(t.id)) res.heldOpen.push(heldSecs.get(t.id)!);
+    if (s().time - t.createdAt > 60) {
+      const c = pendingCause(s(), t, doorLoad(s()));
+      res.unservedBy[c] = (res.unservedBy[c] ?? 0) + 1;
+      res.unservedType[t.type] = (res.unservedType[t.type] ?? 0) + 1;
+    }
+  }
+  res.starved = starvedIds.size;
   res.hours = (minutes * 60) / 360;
   res.stalls = [...longest.values()].sort((a, b) => b.secs - a.secs);
   trafficTrace.ghost = null;
   return res;
+}
+
+/** Sum a record field over the seeds, largest first. */
+function sumBy(all: Result[], k: 'pendingBy' | 'heldByLane' | 'unservedBy' | 'unservedType' | 'fleet'): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of all) for (const [x, n] of Object.entries(r[k])) out[x] = (out[x] ?? 0) + n;
+  return Object.fromEntries(Object.entries(out).sort((a, b) => b[1] - a[1]));
+}
+
+/** The backlog numbers: game minutes (6 s each) for times, shares in %. */
+function backlogSummary(all: Result[]) {
+  const gm = (x: number) => Math.round((x / 6) * 10) / 10;
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  const listAll = all.flatMap((r) => [...r.listDone, ...r.listOpen]);
+  const heldAll = all.flatMap((r) => [...r.heldDone, ...r.heldOpen]);
+  const heldOpen = all.flatMap((r) => r.heldOpen);
+  const dwell = all.flatMap((r) => r.dwell);
+  const pendingBy = sumBy(all, 'pendingBy');
+  const total = Object.values(pendingBy).reduce((a, n) => a + n, 0);
+  const secs = all.length * minutes * 60;
+  const fleet = sumBy(all, 'fleet');
+  const fleetTotal = Object.values(fleet).reduce((a, n) => a + n, 0);
+  const heldLanes = sumBy(all, 'heldByLane');
+  const worst = (k: 'oldestIn' | 'oldestOut') => {
+    const out: Record<string, number> = {};
+    for (const r of all) for (const [d, v] of Object.entries(r[k])) out[d] = Math.max(out[d] ?? 0, v);
+    return Object.fromEntries(Object.entries(out).sort().map(([d, v]) => [d, gm(v)]));
+  };
+  const done = all.reduce((a, r) => a + r.done, 0);
+  return {
+    /** average jobs in the list at a time, and the share of that by why they wait (%) */
+    listAvg: r1(total / secs),
+    listShareBy: Object.fromEntries(Object.entries(pendingBy).map(([k, n]) => [k, r1((n / Math.max(1, total)) * 100)])),
+    /** average jobs held back for a lane at a time, and by lane */
+    heldAvg: r1(Object.values(heldLanes).reduce((a, n) => a + n, 0) / secs),
+    heldByLane: Object.fromEntries(Object.entries(heldLanes).slice(0, 8).map(([k, n]) => [k, Math.round((n / secs) * 100) / 100])),
+    /** game minutes in the list, every job (started, or still waiting at the end: censored, counted at its age then) */
+    listP50: gm(pct(listAll, 0.5)),
+    listP95: gm(pct(listAll, 0.95)),
+    listP99: gm(pct(listAll, 0.99)),
+    listMax: gm(Math.max(0, ...listAll)),
+    /** game minutes held back for a lane, jobs ever held (started or still waiting at the end); and those still held at the end */
+    heldJobs: heldAll.length,
+    heldP50: gm(pct(heldAll, 0.5)),
+    heldP95: gm(pct(heldAll, 0.95)),
+    heldP99: gm(pct(heldAll, 0.99)),
+    heldMax: gm(Math.max(0, ...heldAll)),
+    heldOpenAtEnd: heldOpen.length,
+    heldOpenMax: gm(Math.max(0, ...heldOpen)),
+    unservedBy: sumBy(all, 'unservedBy'),
+    unservedType: sumBy(all, 'unservedType'),
+    starved: all.reduce((a, r) => a + r.starved, 0),
+    /** the oldest job seen in the list at each door (game minutes) */
+    oldestInbound: worst('oldestIn'),
+    oldestOutbound: worst('oldestOut'),
+    /** game minutes a truck stood docked */
+    dwellP50: gm(pct(dwell, 0.5)),
+    dwellP95: gm(pct(dwell, 0.95)),
+    shipmentsDone: done,
+    onTimePct: r1((1 - all.reduce((a, r) => a + r.late, 0) / Math.max(1, done)) * 100),
+    fleetPct: Object.fromEntries(Object.entries(fleet).map(([k, n]) => [k, r1((n / Math.max(1, fleetTotal)) * 100)])),
+    sortOccupancyPct: r1((all.reduce((a, r) => a + r.sortUsed, 0) / Math.max(1, all.reduce((a, r) => a + r.sortCap, 0))) * 100),
+    laneClaimsFullPct: r1((all.reduce((a, r) => a + r.claimFull, 0) / Math.max(1, all.reduce((a, r) => a + r.claimSamples, 0))) * 100),
+  };
 }
 
 function pct(xs: number[], q: number): number {
@@ -594,6 +860,7 @@ for (const sc of list) {
     multiBlockSecs: all.reduce((a, r) => a + r.multiBlock, 0),
     dockWaitShare: all.reduce((a, r) => a + r.dockWaitSecs, 0) / Math.max(1, all.reduce((a, r) => a + r.dockedSecs, 0)),
     stallPlaces: Object.fromEntries(Object.entries(places).sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, Math.round(n)])),
+    backlog: backlogSummary(all),
   };
   const top = Object.entries(ext.stallPlaces).slice(0, 4).map(([k, n]) => `${k} ${n}s`).join(', ');
   console.log(
@@ -601,6 +868,16 @@ for (const sc of list) {
       `${ext.shipmentsPerHour.toFixed(2)} shipments/h, job wait p95/max ${ext.jobWaitP95.toFixed(0)}/${ext.jobWaitMax.toFixed(0)}s, unserved ${ext.unserved}, ` +
       `one-blocks-many ${ext.multiBlockSecs}s, docked trucks waiting ${(ext.dockWaitShare * 100).toFixed(0)}%, stalls by place: ${top || 'none'}`,
   );
+  {
+    const b = ext.backlog;
+    const top = (o: Record<string, number>, n = 5) => Object.entries(o).slice(0, n).map(([k, v]) => `${k} ${v}`).join(', ');
+    console.log(
+      `${' '.repeat(18)}list avg ${b.listAvg} (${top(b.listShareBy)} %), in list p50/p95/p99/max ${b.listP50}/${b.listP95}/${b.listP99}/${b.listMax} game min, ` +
+        `held avg ${b.heldAvg}, ${b.heldJobs} jobs held p50/p95/p99/max ${b.heldP50}/${b.heldP95}/${b.heldP99}/${b.heldMax} (${b.heldOpenAtEnd} still held at the end, longest ${b.heldOpenMax}), ` +
+        `unserved by why: ${top(b.unservedBy)}; by type: ${top(b.unservedType)}; starved ${b.starved}; dwell p50/p95 ${b.dwellP50}/${b.dwellP95} game min; on time ${b.onTimePct}% of ${b.shipmentsDone}; ` +
+        `fleet: ${top(b.fleetPct, 8)} %; sort lanes ${b.sortOccupancyPct}% full; lanes at their limit ${b.laneClaimsFullPct}% of claims`,
+    );
+  }
   summary[sc.name] = {
     movesPerHour: moves / hours,
     ghosts: ghosts.length,

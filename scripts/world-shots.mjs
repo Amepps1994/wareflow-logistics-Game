@@ -103,7 +103,20 @@ const SHOTS = [
         wf.ui.getState().select({ kind: 'dock', id: t.assignedDock });
       }`,
   },
-].filter((s) => !only || only.includes(s.name));
+];
+// The amber "what holds it up" marker from other angles, further out and with the roof kept on (`--only=` picks them):
+// the forklift at the root of the wait stands deep in aisle 2, behind the racks from some angles.
+for (const base of SHOTS.filter((x) => x.name === 'q-held-selected' || x.name === 'r-dock-waits')) {
+  const tag = base.name[0];
+  SHOTS.push(
+    { ...base, name: `${tag}-yaw2`, yaw: Q + Math.PI / 2 },
+    { ...base, name: `${tag}-yaw3`, yaw: Q + Math.PI },
+    { ...base, name: `${tag}-yaw4`, yaw: Q + (3 * Math.PI) / 2 },
+    { ...base, name: `${tag}-far`, zoom: 1.3 },
+    { ...base, name: `${tag}-roof-on`, zoom: 1.3, cutaway: 'off' },
+  );
+}
+const PICKED = SHOTS.filter((s) => !only || only.includes(s.name));
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-shots-'));
 const save = path.resolve(opt('save') ?? path.join(dir, 'save.json'));
@@ -114,7 +127,7 @@ const server = await createServer({ root, configFile: path.join(root, 'vite.conf
 await server.listen();
 try {
   const shots = path.join(dir, 'shots.json');
-  writeFileSync(shots, JSON.stringify(SHOTS));
+  writeFileSync(shots, JSON.stringify(PICKED));
   const electron = (await import('electron')).default;
   // not spawnSync: the development server answers the game's requests from this process meanwhile
   const child = spawn(electron, [path.join(root, 'scripts', 'world-shots', 'main.mjs'), '--force-device-scale-factor=1'], {
