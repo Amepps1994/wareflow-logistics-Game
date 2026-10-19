@@ -21,6 +21,7 @@
  *   WAREFLOW_SESSION_HUD_MS  ms between HUD refreshes while the game runs (window.__wfHudMs; default the game's own)
  *   WAREFLOW_SESSION_HIDE_HUD 1: nothing of the page is drawn over the 3D view (the HUD still updates, unseen), as
  *                            the world screenshots hide it: tells the page's own drawing apart from the rest
+ *   WAREFLOW_SESSION_NO_BLUR 1: the HUD is drawn as usual but without its frosted-glass blur (backdrop-filter)
  *
  * Each sample also has the 95th and 99th percentile frame times since the last, the DOM mutation records since the last
  * (how much of the page the HUD changed), and the WebGL work since the last
@@ -44,6 +45,7 @@ const KEYS = (process.env.WAREFLOW_SESSION_KEYS ?? '').split(',').filter(Boolean
 const ORBIT = process.env.WAREFLOW_SESSION_ORBIT === '1';
 const HUD_MS = Number(process.env.WAREFLOW_SESSION_HUD_MS || 0);
 const HIDE_HUD = process.env.WAREFLOW_SESSION_HIDE_HUD === '1';
+const NO_BLUR = process.env.WAREFLOW_SESSION_NO_BLUR === '1';
 
 // as desktop/main.mjs
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'";
@@ -172,6 +174,7 @@ app.whenReady().then(() => {
     }
     info = await win.webContents.executeJavaScript(START);
     if (HIDE_HUD) await win.webContents.insertCSS('body * { visibility: hidden !important; } canvas { visibility: visible !important; }');
+    if (NO_BLUR) await win.webContents.insertCSS('* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }');
     if (info.error) return finish();
     const started = Date.now();
     for (let t = EVERY; t <= MINUTES * 60; t += EVERY) {
