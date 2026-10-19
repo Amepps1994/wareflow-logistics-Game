@@ -68,6 +68,10 @@ export function upgradeImpact(s: GameState, id: UpgradeId): UpgradeImpact {
   if (id === 'buyForklift' && jam.congested) {
     out.fit = `Your forklifts spent ${pct(jam.share)} of their working time today waiting on each other: another one adds to the queues.`;
     out.fitTone = 'warn';
+  } else if (id === 'buyForklift' && top?.cause === 'lanes' && row) {
+    // jobs held back for full lanes: the lanes are the limit, not the forklifts
+    out.fit = `Trucks lost ${lostText(row.minutes)} today while their jobs waited for lanes that had all the forklifts they take: another one would mostly wait too.`;
+    out.fitTone = 'warn';
   } else if (top && row && !top.congested && top.upgrade === id) {
     out.fit = `Goes at today's biggest hold-up: ${row.label.toLowerCase()}, ${lostText(row.minutes)} lost so far.`;
     out.fitTone = 'good';

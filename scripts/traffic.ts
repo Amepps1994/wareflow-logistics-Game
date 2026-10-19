@@ -16,6 +16,7 @@
  * forklift held by the player beside a mouth, and a save and reload in the middle of the run.
  *
  * Usage: npm run sim:traffic -- [scenario|all|staged|everything] [seeds=6] [simMinutes=60] [verbose] [--json=<file>]
+ * (a scenario name matches every scenario it starts; `=name` or `a,b,c` picks those exactly)
  */
 import { createInitialState, createSiteState } from '../src/game/simulation/createInitialState';
 import { Simulation } from '../src/game/simulation/Simulation';
@@ -27,6 +28,8 @@ import { gateNotes } from '../src/game/systems/junctions';
 import { crewed } from '../src/game/systems/staffSystem';
 import { missingFor } from '../src/game/systems/contractSystem';
 import { checkInvariants, footprintDepth, footprintsOverlap } from '../tests/invariants';
+import { BOX_DEPTH, junctionBoxes, stretchAround } from '../src/game/systems/junctions';
+import { angleDiff } from '../src/utils/math';
 import { breakDown } from '../src/game/systems/eventSystem';
 import { mouths } from '../src/game/pathfinding/navGraph';
 import { makeSaveFile, restoreSave, DEFAULT_SETTINGS } from '../src/game/save/saveSystem';
@@ -43,6 +46,8 @@ const which = argv[0] ?? 'all';
 const seeds = Number(argv[1] || 6);
 const minutes = Number(argv[2] || 60);
 const verbose = argv.includes('verbose');
+/** Break the deep overlaps and the drive-throughs down by how they happen and where (slower). */
+const diag = argv.includes('diag');
 const jsonOut = argv.find((a) => a.startsWith('--json='))?.slice(7);
 
 interface Scenario {
@@ -58,6 +63,10 @@ interface Scenario {
   hold?: boolean;
   /** Halfway through, the game is saved and loaded again, and runs on from the loaded copy. */
   reload?: boolean;
+  /** Auto-charge below this battery level (Settings): set high, the forklifts queue for the chargers. */
+  chargeThreshold?: number;
+  /** Operators a shift, set by hand: fewer than the forklifts, so some stand uncrewed and change hands at shift ends. */
+  operators?: number;
 }
 
 const SCENARIOS: Scenario[] = [
@@ -76,8 +85,10 @@ const SCENARIOS: Scenario[] = [
   { name: 'staged-breakdowns', busy: true, upgrades: ['buyForklift', 'buyForklift'], breakdowns: true },
   { name: 'staged-held-by-mouth', busy: true, upgrades: ['buyForklift', 'buyForklift'], hold: true },
   { name: 'staged-reload', busy: true, upgrades: ['buyForklift', 'buyForklift'], reload: true },
+  { name: 'staged-chargers', busy: true, upgrades: ['buyForklift', 'buyForklift'], chargeThreshold: 60 },
+  { name: 'staged-crew', busy: true, upgrades: ['buyForklift', 'buyForklift'], operators: 2 },
 ];
-const STAGED = (sc: Scenario) => !!(sc.breakdowns || sc.hold || sc.reload);
+const STAGED = (sc: Scenario) => !!(sc.breakdowns || sc.hold || sc.reload || sc.chargeThreshold || sc.operators);
 
 function build(sc: Scenario, seed: number): Simulation {
   let state: GameState;
@@ -92,6 +103,11 @@ function build(sc: Scenario, seed: number): Simulation {
     sim.state.economy.cash += 60000;
     const r = cmd.purchaseUpgrade(u);
     if (!r.ok) console.log(`  ${sc.name}: ${u} not bought: ${r.message}`);
+  }
+  if (sc.chargeThreshold) cmd.setChargeThreshold(sc.chargeThreshold);
+  if (sc.operators !== undefined) {
+    cmd.setAutoCrew(false);
+    for (const sh of ['day', 'evening', 'night'] as const) cmd.setStaffCount(sh, 'operator', sc.operators);
   }
   return sim;
 }
@@ -172,7 +188,86 @@ function rootKind(s: GameState, f: Forklift, o: Forklift): string {
   return `${op} ${place(s, r)}`;
 }
 
+/** Where a forklift is on the plan: a junction box, the stretch of cross aisle between two boxes, a lane, a bay. */
+function spotOf(s: GameState, f: Forklift): string {
+  if (f.parked > 0.01) return f.chargerId ? 'charger bay' : 'parking bay';
+  if (Math.abs(f.z - INTERIOR.crossZ) > BOX_DEPTH) return zoneOf(s, f);
+  const L = getLayout(s);
+  const b = junctionBoxes(L).find((x) => f.x >= x.x0 && f.x <= x.x1);
+  if (b) return b.id;
+  const st = stretchAround(L, f.x);
+  return `${Number.isFinite(st.x0) ? st.x0.toFixed(1) : 'W'}~${Number.isFinite(st.x1) ? st.x1.toFixed(1) : 'E'}`;
+}
+
+/** The kind of place `spotOf` names. */
+function placeKind(spot: string): string {
+  return spot.startsWith('J') ? 'in a junction' : spot.includes('~') ? 'between junctions' : spot.includes('bay') ? `in a ${spot}` : 'in a lane';
+}
+
+interface Pose {
+  x: number;
+  z: number;
+  h: number;
+}
+
+/** Turning (on the spot or round a corner), driving straight, or standing, from its pose a sample ago. */
+function motionOf(f: Forklift, prev: Pose | undefined): 'turning' | 'driving' | 'standing' {
+  if (!prev) return f.speed > 0.05 ? 'driving' : 'standing';
+  if (Math.abs(angleDiff(prev.h, f.heading)) > 0.02) return 'turning';
+  return Math.hypot(f.x - prev.x, f.z - prev.z) > 0.01 ? 'driving' : 'standing';
+}
+
+/** What a standing forklift is doing there. */
+function standingAs(s: GameState, f: Forklift): string {
+  const op = f.steps[f.stepIndex]?.op;
+  if (f.brokenUntil > s.time) return 'broken down';
+  if (!crewed(s, f)) return 'uncrewed';
+  if (!op) return f.chargerId ? 'plugged in' : 'idle';
+  if (op === 'acquire') return 'queueing for a lane';
+  if (op === 'drive') return 'held up';
+  return `at work (${op})`;
+}
+
+/** How two forklifts came to be inside one another: who moves, how, and where. */
+function mechanism(s: GameState, a: Forklift, b: Forklift, pa: Pose | undefined, pb: Pose | undefined): string {
+  const ma = motionOf(a, pa);
+  const mb = motionOf(b, pb);
+  if (ma === 'standing' && mb === 'standing') return `both standing: ${[standingAs(s, a), standingAs(s, b)].sort().join(' / ')}`;
+  if (ma === 'turning' || mb === 'turning') {
+    const t = ma === 'turning' ? a : b;
+    const o = t === a ? b : a;
+    return `turning ${placeKind(spotOf(s, t))}, into one ${motionOf(o, o === a ? pa : pb) === 'standing' ? standingAs(s, o) : 'moving'}`;
+  }
+  if (ma === 'driving' && mb === 'driving') {
+    const c = Math.cos(a.heading - b.heading);
+    return `${c > 0.7 ? 'following' : c < -0.7 ? 'oncoming' : 'crossing'} ${placeKind(spotOf(s, a))}`;
+  }
+  const st = ma === 'standing' ? a : b;
+  return `driving into one ${standingAs(s, st)} ${placeKind(spotOf(s, st))}`;
+}
+
+/** The kind of wait from `a` to `b` in a ring: for the lane `b` holds, at a junction, to turn round, behind it. */
+function edgeKind(s: GameState, a: Forklift, b: Forklift): string {
+  if (a.waitingFor && s.locks[a.waitingFor] === b.id) return 'lane';
+  const st = a.steps[a.stepIndex];
+  if (st?.op === 'advance') return 'bay';
+  if (a.junctionWait) return 'junction';
+  if (st?.op === 'drive') {
+    const i = a.stepProgress === 0.5 ? 0 : Math.floor(a.stepProgress);
+    const p = st.path[Math.min(i, st.path.length - 1)]!;
+    if (Math.hypot(p.x - a.x, p.z - a.z) > 0.04 && Math.abs(angleDiff(a.heading, Math.atan2(p.z - a.z, p.x - a.x))) > 0.85) return 'turn';
+  }
+  return 'behind';
+}
+
 interface Result {
+  /** (diag) Deep-overlap samples by how they happen; deep-overlap episodes by how they began; rings by the waits in them; drive-throughs by where. */
+  mech: Record<string, number>;
+  onsets: Record<string, number>;
+  rings: Record<string, number>;
+  ringNotes: Record<string, string[]>;
+  mechNotes: Record<string, string[]>;
+  ghostSpots: Record<string, number>;
   ghosts: Ghost[];
   moves: number;
   hours: number;
@@ -210,6 +305,12 @@ function runOne(sc: Scenario, seed: number): Result {
   let cmd = createCommands(sim);
   const s = () => sim.state;
   const res: Result = {
+    mech: {},
+    onsets: {},
+    rings: {},
+    ringNotes: {},
+    mechNotes: {},
+    ghostSpots: {},
     ghosts: [],
     moves: 0,
     hours: 0,
@@ -244,12 +345,30 @@ function runOne(sc: Scenario, seed: number): Result {
     const seen = new Set<string>();
     const members = ids.filter((id) => !seen.has(id) && seen.add(id)).map((id) => s().forklifts[id]).filter((x): x is Forklift => !!x);
     const note = `[${chain}\n        ${members.map((m) => describe(s(), m)).join('\n        ')}`;
+    if (diag) {
+      // the waits round the ring (or along the line, when it is not one), and where the one driving through stands
+      const edges: string[] = [];
+      for (let k = 0; k + 1 < ids.length; k++) {
+        const a = s().forklifts[ids[k]!];
+        const b = s().forklifts[ids[k + 1]!];
+        if (a && b) edges.push(edgeKind(s(), a, b));
+      }
+      const shape = `${(why ?? '').split(' ')[0]} ${[...edges].sort().join('+')}`;
+      res.rings[shape] = (res.rings[shape] ?? 0) + 1;
+      const ex = (res.ringNotes[shape] ??= []);
+      if (ex.length < 3) ex.push(`${clockString(s().time)} at ${spotOf(s(), f)} ${note}`);
+      const sp = spotOf(s(), f);
+      res.ghostSpots[sp] = (res.ghostSpots[sp] ?? 0) + 1;
+    }
     res.ghosts.push({ t: s().time, why: `${why}: ${rootKind(s(), f, o)}`, where: `${zoneOf(s(), f)}→${zoneOf(s(), o)}`, f: f.id, o: o.id, note });
   };
   const progress = new Map<string, { key: string; since: number; what: string }>();
   const waitStart = new Map<string, number>();
   const lastMoves = new Map<string, number>();
   const longest = new Map<string, { secs: number; what: string; since: number }>();
+  /** (diag) each forklift's pose at the last overlap sample, and the pairs now deeper than 0.3 m inside one another */
+  const poses = new Map<string, Pose>();
+  const deepPairs = new Set<string>();
   const t0 = performance.now();
   const ticks = minutes * 60 * 30;
   for (let i = 0; i < ticks; i++) {
@@ -355,7 +474,10 @@ function runOne(sc: Scenario, seed: number): Result {
         for (let b = a + 1; b < fl.length; b++) {
           const fa = fl[a]!;
           const fb = fl[b]!;
-          if (!footprintsOverlap(fa, fb)) continue;
+          if (!footprintsOverlap(fa, fb)) {
+            if (diag) deepPairs.delete(`${fa.id}|${fb.id}`);
+            continue;
+          }
           const ghosting = s().time < fa.ghostUntil || s().time < fb.ghostUntil;
           if (ghosting) continue;
           // still coming out of the one it drove through (it carries on until clear): part of that drive-through
@@ -369,6 +491,17 @@ function runOne(sc: Scenario, seed: number): Result {
           if (depth > 0.3) {
             res.overlapDeep++;
             res.deepKinds[kind] = (res.deepKinds[kind] ?? 0) + 1;
+            if (diag) {
+              const m = mechanism(s(), fa, fb, poses.get(fa.id), poses.get(fb.id));
+              res.mech[m] = (res.mech[m] ?? 0) + 1;
+              const mx = (res.mechNotes[m] ??= []);
+              if (mx.length < 2 && !mx.some((n) => n.startsWith(clockString(s().time).slice(0, 3)))) mx.push(`${clockString(s().time)} depth ${depth.toFixed(2)} ${describe(s(), fa)}  ×  ${describe(s(), fb)}`);
+              const key = `${fa.id}|${fb.id}`;
+              if (!deepPairs.has(key)) {
+                deepPairs.add(key);
+                res.onsets[m] = (res.onsets[m] ?? 0) + 1;
+              }
+            }
             if (res.deepNotes.length < 6 && !res.deepNotes.some((n) => n.startsWith(clockString(s().time).slice(0, 4)))) res.deepNotes.push(`${clockString(s().time)} depth ${depth.toFixed(2)} ${describe(s(), fa)}  ×  ${describe(s(), fb)}`);
           }
           res.overlapMax = Math.max(res.overlapMax, depth);
@@ -376,6 +509,7 @@ function runOne(sc: Scenario, seed: number): Result {
           if (res.overlapNotes.length < 4) res.overlapNotes.push(`${clockString(s().time)} ${describe(s(), fa)}  ×  ${describe(s(), fb)}`);
         }
       }
+      if (diag) for (const f of fl) poses.set(f.id, { x: f.x, z: f.z, h: f.heading });
     }
     if (i % 30 === 0) {
       for (const v of checkInvariants(s())) if (res.violations.length < 20) res.violations.push(`${clockString(s().time)} ${v}`);
@@ -403,7 +537,9 @@ const list =
       ? SCENARIOS.filter(STAGED)
       : which === 'everything'
         ? SCENARIOS
-        : SCENARIOS.filter((x) => x.name === which || x.name.startsWith(which));
+        : which.includes(',') || which.startsWith('=')
+          ? SCENARIOS.filter((x) => which.replace(/^=/, '').split(',').includes(x.name))
+          : SCENARIOS.filter((x) => x.name === which || x.name.startsWith(which));
 if (!list.length) {
   console.error(`No scenario ${which}. Scenarios: ${SCENARIOS.map((x) => x.name).join(', ')}`);
   (globalThis as { process?: { exit(n: number): void } }).process?.exit(1);
@@ -490,6 +626,28 @@ for (const sc of list) {
     console.log(`    deep overlap kinds (0.1 s samples): ${Object.entries(deep).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => `${k} ${n}`).join(', ')}`);
     for (const r of all) for (const n of r.deepNotes.slice(0, 3)) console.log(`    deep ${n}`);
     for (const v of violations.slice(0, 8)) console.log(`    INVARIANT ${v}`);
+  }
+  if (diag) {
+    const sum = (k: 'mech' | 'onsets' | 'rings' | 'ghostSpots') => {
+      const out: Record<string, number> = {};
+      for (const r of all) for (const [x, n] of Object.entries(r[k])) out[x] = (out[x] ?? 0) + n;
+      return Object.fromEntries(Object.entries(out).sort((a, b) => b[1] - a[1]));
+    };
+    const d = { deepSecsBy: Object.fromEntries(Object.entries(sum('mech')).map(([k, n]) => [k, n / 10])), deepEpisodesBy: sum('onsets'), ringsBy: sum('rings'), ghostsAt: sum('ghostSpots') };
+    const show = (o: Record<string, number>, n = 12) => Object.entries(o).slice(0, n).map(([k, v]) => `${k} ${Math.round(v)}`).join('; ');
+    console.log(`    deep seconds by how: ${show(d.deepSecsBy)}`);
+    console.log(`    deep episodes by how they began: ${show(d.deepEpisodesBy)}`);
+    console.log(`    drive-throughs by the waits in the ring: ${show(d.ringsBy)}`);
+    console.log(`    drive-throughs by where: ${show(d.ghostsAt, 16)}`);
+    if (verbose) {
+      for (const m of Object.keys(d.deepSecsBy).slice(0, 6)) {
+        for (const n of all.flatMap((r) => r.mechNotes[m] ?? []).slice(0, 3)) console.log(`    deep ${m}: ${n}`);
+      }
+      for (const shape of Object.keys(d.ringsBy).slice(0, 4)) {
+        for (const n of all.flatMap((r) => r.ringNotes[shape] ?? []).slice(0, 4)) console.log(`    ring ${shape}: ${n}`);
+      }
+    }
+    summary[sc.name]!.diag = d;
   }
 }
 if (bad) console.log(`${bad} invariant violations`);

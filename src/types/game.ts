@@ -472,6 +472,12 @@ export interface Task {
   destSlot: string | null;
   manual: boolean;
   blockedReason: string;
+  /**
+   * The lane holding this job back in the list while it cannot take another forklift: full (one inside and one on
+   * its way), or shut by a forklift broken down in it (taskSystem's LANE_ADMIT). Absent when nothing holds it back,
+   * and in saves from before it (judged afresh within a fifth of a second of loading).
+   */
+  heldBy?: string;
 }
 
 export type ShipmentType = 'inbound' | 'outbound';
@@ -492,9 +498,9 @@ export type Priority = 'standard' | 'express' | 'rush';
  * Why a shipment's truck lost time (see delaySystem): late on the road, at the
  * gate, waiting for a dock (none free) or for a dock assignment (one stands
  * free), held up in yard traffic, or at the door waiting for a forklift, for
- * its picks, for stock, for rack space or for a dock repair.
+ * its picks, for stock, for rack space or for a dock repair, or with its jobs held back for a full lane.
  */
-export type DelayCause = 'road' | 'weather' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'picking' | 'stock' | 'storage' | 'fault' | 'sorting';
+export type DelayCause = 'road' | 'weather' | 'gate' | 'dock' | 'assign' | 'traffic' | 'forklift' | 'lanes' | 'picking' | 'stock' | 'storage' | 'fault' | 'sorting';
 
 /**
  * What moved reputation: shipments on time and late, loads short of the order, trucks queued on the public road,

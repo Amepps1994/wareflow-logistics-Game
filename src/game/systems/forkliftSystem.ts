@@ -12,7 +12,7 @@ import { findStageSlot, isDockedStatus, notify, palletWorldPos, record } from '.
 import { chooseStorageSlot, recordDemand } from './slottingSystem';
 import { angleDiff, approachAngle, clamp } from '../../utils/math';
 import { fmtDuration, gameMinutes } from '../../utils/format';
-import { HOLD_NEAR, canHoldHere, canWaitHere, cancelTask, chargeSteps, clearSpot, compileDropSteps, compileHoldSteps, compileTaskSteps, dropLocks, forkliftAvailable, giveWaySteps, heldSpots, holdSpot, holdingPosition, leaveCharger, leaveQueue, moveOnSpot, moveSteps, parkSteps, queueSpotSteps } from './taskSystem';
+import { BROKEN_LANE_WAIT, HOLD_NEAR, canHoldHere, canWaitHere, cancelTask, chargeSteps, clearSpot, compileDropSteps, compileHoldSteps, compileTaskSteps, dropLocks, forkliftAvailable, giveWaySteps, heldSpots, holdSpot, holdingPosition, leaveCharger, leaveQueue, moveOnSpot, moveSteps, parkSteps, queueSpotSteps } from './taskSystem';
 import { canWork, checkerAt, crewed, doorPace, operatorPace } from './staffSystem';
 import { STAFF } from '../config/staff';
 import { GATE_SIGHT, bayExitBlocked, bodiesOverlap, bodyBack, bodyReach, junctionGate, manoeuvreBlocker, pivotBlocker, settleJunctions, stretchAround } from './junctions';
@@ -224,6 +224,18 @@ function runStep(ctx: SimContext, f: Forklift, step: ForkliftStep, all: Forklift
       f.waitingFor = zone;
       f.speed = 0;
       f.blockedFor += dt;
+      // The lane is shut by a forklift broken down inside it: with no pallet aboard it hands the job back (the job
+      // waits in the list, saying why: see taskSystem) and takes other work meanwhile rather than stand in line
+      // until the repair is done. One carrying a pallet into that lane waits for it.
+      const holderId = s.locks[zone];
+      const holder = holderId ? s.forklifts[holderId] : undefined;
+      const job = f.taskId ? s.tasks[f.taskId] : undefined;
+      if (holder && holder.brokenUntil > s.time + BROKEN_LANE_WAIT && !f.carried && job && !job.manual && !f.manual && f.blockedFor > 1) {
+        cancelTaskBack(ctx, f, job);
+        clearSteps(ctx, f);
+        f.blockedFor = 0;
+        return 'wait';
+      }
       // Waiting on the cross aisle where a forklift with a lane (going into it or coming out) cannot get
       // by: it moves along and waits off this stretch of aisle rather than shut that one in (the lane
       // it waits for may well be waiting on that very forklift).
@@ -1059,8 +1071,8 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
     // A charge ordered while it was carrying: go now the pallet is down, to the charger it was given unless that
     // one has been taken meanwhile (it waits, out of dispatch, until a charger is free).
     if (f.chargeAfterJob) {
-      const chosen = typeof f.chargeAfterJob === 'string' && chargerOpen(s, f, f.chargeAfterJob) ? f.chargeAfterJob : null;
-      const c = chosen ?? f.chargerId ?? freeCharger(ctx);
+      const chosen = typeof f.chargeAfterJob === 'string' && chargerOpen(ctx, f, f.chargeAfterJob) ? f.chargeAfterJob : null;
+      const c = chosen ?? f.chargerId ?? freeCharger(ctx, f);
       if (c && sendToCharger(ctx, f, c, 100)) {
         f.chargeAfterJob = false;
         continue;
@@ -1072,7 +1084,7 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
     // goes too, so it never runs flat there; that ends the hold, and once charged it is back on automatic work.
     const threshold = s.settings.chargeThreshold;
     if (onShift && !f.chargerId && f.battery < threshold) {
-      const c = freeCharger(ctx);
+      const c = freeCharger(ctx, f);
       if (c) {
         if (holdingPosition(f)) {
           f.manual = false;
@@ -1106,7 +1118,7 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
       const pending = Object.values(s.tasks).filter((t) => t.status === 'pending').length;
       const idleCount = all.filter((o) => forkliftAvailable(s, o)).length;
       if (pending === 0 && idleCount > 1) {
-        const c = freeCharger(ctx);
+        const c = freeCharger(ctx, f);
         if (c) {
           sendToCharger(ctx, f, c);
           continue;
@@ -1137,7 +1149,7 @@ function idleBehaviour(ctx: SimContext, all: Forklift[]): void {
         f.parkedAt = `P:${spot.x}`;
       } else if (onShift) {
         // every bay taken (a big fleet): it plugs in at a free charger rather than stand on the cross aisle
-        const c = freeCharger(ctx);
+        const c = freeCharger(ctx, f);
         if (c) sendToCharger(ctx, f, c);
       }
     }
@@ -1155,17 +1167,27 @@ function atCharger(ctx: SimContext, f: Forklift): boolean {
   return !!c && Math.hypot(f.x - c.x, f.z - c.z) < 1.8;
 }
 
-/** The charger is open to this forklift: nobody on it, or its own reservation. */
-function chargerOpen(s: GameState, f: Forklift, chargerId: string): boolean {
-  const st = s.chargers[chargerId];
-  return !!st && (!st.forkliftId || st.forkliftId === f.id);
+/** The charger is open to this forklift: nobody booked on it or standing in its bay, or its own reservation. */
+export function chargerOpen(ctx: SimContext, f: Forklift, chargerId: string): boolean {
+  const st = ctx.s.chargers[chargerId];
+  return !!st && (st.forkliftId === f.id || (!st.forkliftId && !bayTaken(ctx, chargerId, f)));
 }
 
-export function freeCharger(ctx: SimContext): string | null {
+/**
+ * Is another forklift standing in this charger's bay, booked or not? One can be left there without a booking (its
+ * job or a breakdown let the charger go before it backed out, and then its driver went home), and the next one
+ * sent to that charger used to drive into the bay on top of it.
+ */
+function bayTaken(ctx: SimContext, chargerId: string, except?: Forklift): boolean {
+  const c = ctx.L.chargers.find((k) => k.id === chargerId);
+  return !!c && Object.values(ctx.s.forklifts).some((o) => o !== except && Math.hypot(o.x - c.x, o.z - c.z) < 1.8);
+}
+
+export function freeCharger(ctx: SimContext, f?: Forklift): string | null {
   const { s, L } = ctx;
   for (const c of L.chargers) {
     const st = s.chargers[c.id];
-    if (st && !st.forkliftId) return c.id;
+    if (st && !st.forkliftId && !bayTaken(ctx, c.id, f)) return c.id;
   }
   return null;
 }
@@ -1173,7 +1195,7 @@ export function freeCharger(ctx: SimContext): string | null {
 export function sendToCharger(ctx: SimContext, f: Forklift, chargerId: string, target = FORKLIFT.chargeTarget): boolean {
   const { s } = ctx;
   const st = s.chargers[chargerId];
-  if (!st || (st.forkliftId && st.forkliftId !== f.id)) return false;
+  if (!st || !chargerOpen(ctx, f, chargerId)) return false;
   if (f.taskId) {
     const task = s.tasks[f.taskId];
     if (task && !f.carried) {

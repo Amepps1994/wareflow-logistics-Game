@@ -166,6 +166,9 @@ export class MarkerLayer {
   readonly preview = new Brackets('#1f9d62', 0.16);
   readonly route = new Ribbon(P.route, 0.8);
   readonly routeDots = new Dots(P.route);
+  /** What holds the selected forklift (or the selected dock's truck) up: amber brackets on it and a dotted line to it. */
+  readonly cause = new Brackets(P.pinAmber, 0.1);
+  readonly causeDots = new Dots(P.pinAmber, 60);
   private target: THREE.Mesh;
   private targetPin: THREE.Sprite;
   private pins: THREE.Sprite[] = [];
@@ -173,7 +176,10 @@ export class MarkerLayer {
 
   constructor() {
     this.group.name = 'markers';
-    this.group.add(this.selection.group, this.hover.group, this.preview.group, this.route.mesh, this.routeDots.mesh);
+    this.group.add(this.selection.group, this.hover.group, this.preview.group, this.route.mesh, this.routeDots.mesh, this.cause.group, this.causeDots.mesh);
+    // what holds the selection up is drawn over its route where the two run together (into the lane it waits for)
+    for (const m of this.cause.group.children) m.renderOrder += 1;
+    this.causeDots.mesh.renderOrder = 5;
     this.target = new THREE.Mesh(
       new THREE.PlaneGeometry(4.4, 4.4),
       new THREE.MeshBasicMaterial({ map: ringTexture(), color: P.select, transparent: true, depthWrite: false }),

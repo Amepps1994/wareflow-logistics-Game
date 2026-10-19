@@ -35,6 +35,7 @@ export function laneTitle(zone: string): string {
   if (zone === 'cold') return 'the cold room';
   if (zone === 'hazard') return 'the hazard cage';
   if (zone === 'chargelane') return 'the charging lane';
+  if (zone === 'sort') return 'the sorting area';
   return zone;
 }
 
@@ -205,6 +206,26 @@ export function dockWait(s: GameState, dockId: string): Pick<WaitReason, 'title'
     if (f && w) return { title: `${f.id}, on this truck's load: ${w.title.charAt(0).toLowerCase()}${w.title.slice(1)}`, detail: w.detail, action: w.action, tone: w.tone, cause: { kind: 'forklift', id: f.id } };
   }
   const pending = tasks.filter((k) => k.status === 'pending');
+  // its jobs wait in the list for a lane that has all the forklifts it takes, or is shut by a breakdown
+  const lane = pending.find((k) => k.heldBy);
+  if (lane?.heldBy) {
+    const holderId = s.locks[lane.heldBy];
+    const holder = holderId ? s.forklifts[holderId] : undefined;
+    const broken = !!holder && holder.brokenUntil > s.time;
+    const card = broken && s.events.some((e) => !e.resolved && e.kind === 'forkliftBreakdown' && e.data.forkliftId === holder.id);
+    const conveyor = lane.heldBy === 'sort' && !d.conveyor && t.direction === 'inbound';
+    return {
+      title: `Waiting for ${laneTitle(lane.heldBy)}`,
+      detail: `${lane.blockedReason}.`,
+      action: card
+        ? `Repair ${holder.id} now from its breakdown card ($${FORKLIFT_REPAIR.cost}) to open it sooner.`
+        : conveyor
+          ? `A conveyor at Dock ${d.number} (its panel) would take this door's deliveries to the sort lanes without a forklift.`
+          : '',
+      tone: broken ? 'warn' : 'info',
+      cause: holder ? { kind: 'forklift', id: holder.id } : null,
+    };
+  }
   const held = pending.find((k) => k.blockedReason);
   if (held) return { title: "This truck's load is held up", detail: `${held.blockedReason}.`, action: '', tone: 'warn', cause: null };
   if (pending.length && !tasks.some((k) => k.status === 'active')) {

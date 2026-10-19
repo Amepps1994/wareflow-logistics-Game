@@ -17,6 +17,8 @@ is 6 real minutes at 1×, 45 s at 8×.
 | Forklift traffic, 7 scenarios (4 sites, fleets of 2 to 10) × 6 seeds × 10 game h | `npm.cmd run sim:traffic -- all 6 60` | invariants 0 everywhere; worst stall 68–104 s; "ghosting" (a forklift passing through another to break a jam) 4 to 3,486 times depending on fleet size (southfield 4; regional with 10 forklifts 3,486) |
 | Career pacing on the next-phase branch, 3 seeds × 120 game h, small van unit (2026-10-18) | `npm.cmd run sim:career -- 120 <seed> 0.85 24 unit defaults` | level 2 at 30.0–31.1 game h (≈ 3 h at 1×), level 3 at 85.8–94.4 h; the first profitable day is day 1 in all three; the $30,000 for Riverside is in hand at 31, 35 and 53 game hours (on 1.8.0: the same), and the simple player then spends it on growing the warehouse and forklifts; one that pays for every decision's first option (`decide`) has it in 1 of 3 runs |
 | Forklift traffic after the 2026-10-18 fixes, 18 seeds × 10 game h, 4 forklifts | `npm.cmd run sim:traffic -- southfield-4fl 18 60` | drive-throughs 205 → 167, seconds with one forklift inside another 1,271 → 1,002 (deeper than 0.3 m: 584 → 383), pallet moves an hour 21.3 → 21.0; see docs/next-phase-2026-10.md |
+| Busy-site traffic after the post-1.9 pass, 18 seeds × 10 game h (2026-10-18) | `npm.cmd run sim:traffic -- =regional-10fl 18 60` | Regional with 10 forklifts: drive-throughs 8,100 → 3,618, deep overlap 17,864 → 9,499 s, pallet moves an hour +7.8%; jobs for a full lane now wait in the list (more left waiting at the end of a run); docs/master-pass-2026-10.md |
+| Second site at level 2, 3 seeds × 120 game h (2026-10-18) | `npm.cmd run sim:career -- 120 <seed> 0.85 24 unit defaults expand` against `... grow network` | opening it at 30 game h (≈ 3 h at 1×) gives level 3 at 56–58 h instead of 76–81 h, level 4 inside the run, and almost twice the net revenue by 120 h; the first site grows two days later and earns a third less |
 
 Readings for the playtest (to confirm or refute with people, not conclusions):
 
@@ -32,6 +34,9 @@ Readings for the playtest (to confirm or refute with people, not conclusions):
   minutes, no broken invariants). Players with 8+ forklifts on one site are the ones to watch.
 - After level 4 and all sites, the open-ended loop is optimising throughput, on-time share and profit; the
   owner's "2–5 hours before repetition" estimate is untested.
+- For the simple career player, opening the second site the moment it can (level 2) beats growing the first warehouse by a wide margin. Whether players see that, take it, and whether it leaves "grow or expand" a real choice is a question for the test, not a reason to rebalance yet.
+- At busy sites a job can now wait in the list for a lane that has all the forklifts it takes ("Waiting for aisle 2" on the dock panel, "N jobs wait for a lane" in Needs attention, an amber marker on the forklift in the way). Watch whether players read it as a cause they can act on or as the game being slow.
+- The bot found something new to decide at least every 0.8 game hours (under 5 minutes at 1×). Whether those choices feel meaningful, and whether 8× play feels passive, only players can say.
 
 ## Who and how
 
@@ -55,6 +60,11 @@ Readings for the playtest (to confirm or refute with people, not conclusions):
 7. Save, quit, continue, and say what the next business goal is.
 8. Explain how to unlock and afford a second site (or do it).
 9. At about 30, 90 and 180 minutes, say whether it felt active, repetitive, confusing or rewarding.
+10. At a busy site (Regional, or 6+ forklifts), find a job waiting for a lane and say what, if anything, would help;
+    click a waiting forklift and say what the amber marker shows.
+11. Choose between growing the warehouse and opening a second site, and say why.
+
+The moderator's sheet for these tasks, with no personal data, is [playtest-observer-notes.md](playtest-observer-notes.md).
 
 For each task note: done / done with help / gave up, time taken, where they hesitated, what they said (a
 short quotation where they allow it), and any save they choose to share. No satisfaction score is invented,

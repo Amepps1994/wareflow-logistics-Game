@@ -5,8 +5,9 @@
  * forklifts and pallets when the benchmark loads it. With `conveyor` as the
  * fourth argument it also builds the sorting area and fits conveyors to two
  * docks, so loads ride the line when the save is opened (the world-shots
- * conveyor views).
- * Usage: tsx scripts/bench-save.ts <out.json> [simMinutes=150] [seed=20481] [conveyor]
+ * conveyor views). With `small` instead it buys nothing: a new career's small
+ * unit at work (the memory check's small-site case).
+ * Usage: tsx scripts/bench-save.ts <out.json> [simMinutes=150] [seed=20481] [conveyor|small]
  */
 import { writeFileSync } from 'node:fs';
 import { createInitialState } from '../src/game/simulation/createInitialState';
@@ -21,12 +22,13 @@ if (!out) throw new Error('usage: tsx scripts/bench-save.ts <out.json> [simMinut
 const minutes = Number(argv[1] ?? 150);
 const seed = Number(argv[2] ?? 20481);
 const conveyor = argv[3] === 'conveyor';
+const small = argv[3] === 'small';
 
 const sim = new Simulation(createInitialState({ tutorial: false, seed }));
 const cmd = createCommands(sim);
 const s = () => sim.state;
-s().progress.level = Math.max(s().progress.level, 4);
-const upgrades: UpgradeId[] = ['extraDock', 'extraDock', 'buyForklift', 'buyForklift', 'expandedStorage', 'automatedSorting', 'yardTractor', 'improvedYard'];
+if (!small) s().progress.level = Math.max(s().progress.level, 4);
+const upgrades: UpgradeId[] = small ? [] : ['extraDock', 'extraDock', 'buyForklift', 'buyForklift', 'expandedStorage', 'automatedSorting', 'yardTractor', 'improvedYard'];
 for (const u of upgrades) {
   s().economy.cash += 80000;
   cmd.purchaseUpgrade(u);

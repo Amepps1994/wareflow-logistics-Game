@@ -136,3 +136,43 @@ The forklift panel now says why a forklift waits (ui-model/waiting.ts), which an
 for breakdowns in a lane: the forklifts behind it say who has broken down, when it is back and that the repair is
 on its card.
 
+
+
+## 8. Follow-up after 1.9.0 (2026-10-18)
+
+The recorder's `diag` option breaks the deep overlaps down by how they happen and where, and the drive-throughs by
+the waits in each ring and where they stood (`npm.cmd run sim:traffic -- =regional-10fl 6 60 diag verbose`); a
+scenario list in `=a,b` form picks scenarios exactly; two more staged scenarios cover charger queues
+(`staged-chargers`) and too few operators across a shift change (`staged-crew`).
+
+What it showed at Regional with 10 forklifts on 1.9.0: dispatch sent up to eight forklifts to one lane at once
+(the sorting area, which every delivery visits twice, had three or more in it or on their way 63% of the time),
+because a lane counted only the forklift inside and those already queueing, not those on their way. They queued on
+a cross aisle with three stretches long enough to stand clear of the mouths, turned round into each other and shut
+in the one they waited for; most drive-throughs were two forklifts each held up behind the other between
+junctions, a quarter of them in the stretch by the parking bays and the sorting area's queue.
+
+Kept (each measured on its own with the others switched off, then together):
+
+- **Dispatch admission** (taskSystem.ts `LANE_ADMIT`, `laneClaims`, `holdBack`): no job starts whose pick-up lane
+  (or, for a delivery bound for the sorting area, the sorting area) already has two forklifts in it or with it
+  ahead in their plans; the job waits in the list with the lane and the reason, and the forklift takes other work.
+  A player's own order keeps the old rule.
+- **A lane shut by a breakdown** takes no work, and a forklift queueing for it with no pallet aboard hands its job
+  back (forkliftSystem.ts, the `acquire` step).
+- **A charger bay with a forklift in it is not free**, booked or not (forkliftSystem.ts `bayTaken`).
+
+Tried and dropped: pulling up short of an idle forklift at the end of the aisle (it never applied: the one behind
+stops inside a junction box), a queueing forklift moving along for one backing out of a parking bay (fewer deep
+overlaps, more drive-throughs and one-blocks-many), and an idle forklift at the end of the aisle turning round to
+make way (fewer deep overlaps at 10 forklifts, more drive-throughs and a slower 8-forklift Southfield).
+
+18 seeds × 10 game hours against 1.9.0: Regional with 10 forklifts 8,100 → 3,618 drive-throughs, 17,864 → 9,499 s
+deeper than 0.3 m, pallet moves an hour +7.8%; with 4, 504 → 284 and 1,514 → 1,045 s, +2.4%; invariants 0 in all
+twelve scenarios. Jobs left waiting at the end of a run rose (they wait in the list rather than on the aisle).
+Full tables: docs/master-pass-2026-10.md, section 4.
+
+Still open: two idle forklifts can end up on one spot at the east end of Regional's aisle when every bay and
+charger is taken (10 forklifts, 8 places), and rings between junctions still end in a drive-through, rarer than
+before. A holding area off the aisle for spare forklifts would answer the first; it needs a layout change and was
+not made.

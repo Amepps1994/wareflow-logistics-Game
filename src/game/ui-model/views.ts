@@ -5,7 +5,7 @@
 import type { EntityRef, GameState, ReputationCause, Shipment, Truck, UpgradeId, StaffMember } from '../../types/game';
 import { PRODUCTS, product } from '../../data/products';
 import { carrier } from '../../data/carriers';
-import { forkliftWait } from './waiting';
+import { forkliftWait, laneTitle } from './waiting';
 import { getLayout } from '../layout/siteLayout';
 import { computeInventory, dockRepairing, inboundFor, inventoryAccuracy, isOnSite, leaveBy, sortLaneCounts, stockOnHand, storageCounts } from '../simulation/helpers';
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
@@ -940,9 +940,30 @@ export function bottlenecks(s: GameState): Bottleneck[] {
     }
   }
   const fu = forkliftUtilization(s);
-  const pendingTasks = Object.values(s.tasks).filter((k) => k.status === 'pending').length;
+  const pending = Object.values(s.tasks).filter((k) => k.status === 'pending');
+  // jobs a full (or shut) lane holds back are not waiting for a forklift: another forklift would only wait too
+  const held = pending.filter((k) => k.heldBy);
+  const pendingTasks = pending.length - held.length;
   if (fu >= 0.85 && pendingTasks >= 4) {
     out.push({ id: 'fleet', tone: 'warn', title: `Forklifts ${Math.round(fu * 100)}% busy`, detail: `${pendingTasks} jobs waiting for a free forklift.`, entity: null, upgrade: buyable('buyForklift') });
+  }
+  if (held.length >= HELD_NOTICE) {
+    const by: Record<string, number> = {};
+    for (const k of held) by[k.heldBy!] = (by[k.heldBy!] ?? 0) + 1;
+    const [lane, n] = Object.entries(by).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]!;
+    const holderId = s.locks[lane];
+    const holder = holderId ? s.forklifts[holderId] : undefined;
+    const broken = !!holder && holder.brokenUntil > s.time;
+    const dock = lane === 'sort' ? conveyorDockFor(s) : null;
+    out.push({
+      id: 'lanes',
+      tone: broken ? 'warn' : 'info',
+      title: `${held.length} jobs wait for a lane`,
+      detail: broken
+        ? `${n} for ${laneTitle(lane)}, shut until ${holder.id} is repaired (its breakdown card). The forklifts take other work meanwhile.`
+        : `${n} for ${laneTitle(lane)}, which has all the forklifts it takes. They wait in the list rather than queue on the cross aisle, and the forklifts take other work: another forklift would only wait too.${dock ? ` A conveyor at Dock ${dock.number} (its panel) takes deliveries to the sort lanes without a forklift.` : ''}`,
+      entity: holder ? { kind: 'forklift', id: holder.id } : null,
+    });
   }
   // a sorting area with no conveyor yet (bought before conveyors came with it): every delivery takes two forklift trips
   if (L.sortingArea && !Object.values(s.docks).some((d) => d.conveyor)) {
@@ -961,6 +982,9 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   const order: Record<Tone, number> = { bad: 0, warn: 1, info: 2, accent: 3, neutral: 4, good: 5 };
   return out.sort((a, b) => order[a.tone] - order[b.tone]).slice(0, 6);
 }
+
+/** Jobs held back by full or shut lanes before Needs attention lists them (fewer come and go in the normal run of work). */
+export const HELD_NOTICE = 3;
 
 /** Clients unhappy with the service, and contract offers waiting for an answer. */
 function clientIssues(s: GameState): Bottleneck[] {

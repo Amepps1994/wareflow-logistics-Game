@@ -19,7 +19,7 @@ import type { SimContext } from '../simulation/context';
 import { findSortSlot, findStageSlot, isDockedStatus, leaveBy, slotFree } from '../simulation/helpers';
 import { chooseStorageSlot, noteTripStart } from './slottingSystem';
 import { canWork } from './staffSystem';
-import { gameMinutes, isSet } from '../../utils/format';
+import { clockString, gameMinutes, isSet } from '../../utils/format';
 
 // ---------------------------------------------------------------------------
 // Priorities
@@ -241,6 +241,14 @@ export function taskSystem(ctx: SimContext): void {
     }
   }
   if (s.tick % 6 !== 0) return;
+  // Forklifts in each lane or with it still ahead of them, and the jobs a full or shut lane holds back (LANE_ADMIT),
+  // judged every round whether or not a forklift is free, so the job list and the dock panels say why a job waits.
+  const claims = laneClaims(s);
+  for (const t of Object.values(s.tasks)) {
+    if (t.status !== 'pending') continue;
+    const pick = pickupPoint(s, ctx.L, t);
+    if (pick) holdBack(ctx, claims, t, pick);
+  }
   const available = Object.values(s.forklifts).filter((f) => forkliftAvailable(s, f));
   if (!available.length) return;
   // forklifts already working each dock lane (see DOCK_LANE)
@@ -269,6 +277,11 @@ export function taskSystem(ctx: SimContext): void {
     if (!assignable(ctx, task)) continue;
     const pick = pickupPoint(s, ctx.L, task);
     if (!pick) continue;
+    // A lane already taken by as many forklifts as it can take (one inside and one on its way or queueing for it), or
+    // shut by a breakdown, admits no more work for now: another forklift would only queue on the cross aisle in
+    // everyone's way, so the job waits here instead and the forklift takes other work. (Judged again here: the jobs
+    // started this round count. A player's own order goes as soon as its lane has room to queue.)
+    if (holdBack(ctx, claims, task, pick)) continue;
     // nearest suitable forklift (smart dispatch also weighs battery)
     let best: Forklift | null = null;
     let bestScore = Infinity;
@@ -283,12 +296,11 @@ export function taskSystem(ctx: SimContext): void {
       }
     }
     if (!best) continue;
-    // a lane with a forklift inside and another already waiting takes no third: the job waits instead
-    if (laneBusy(ctx, pick)) continue;
     if (!resolveDestination(ctx, task)) continue;
     startTask(ctx, best, task);
     available.splice(available.indexOf(best), 1);
     if (lane) atDock[lane] = (atDock[lane] ?? 0) + 1;
+    for (const z of plannedLanes(best)) claims[z] = (claims[z] ?? 0) + 1;
   }
 }
 
@@ -301,6 +313,91 @@ function laneBusy(ctx: SimContext, pick: Vec2): boolean {
   const zone = nearestNode(L, pick.x, pick.z).zone;
   if (!isLockedZone(zone) || !s.locks[zone]) return false;
   return (s.lockQueue[zone] ?? []).some((id) => s.forklifts[id]?.waitingFor === zone);
+}
+
+/**
+ * Forklifts a lane admits work for at once: the one inside it and one on its way or queueing at its mouth.
+ * The cross aisle has room to wait clear of the lane mouths for about one forklift per lane (fewer at the
+ * biggest sites, where the junctions are 1-6 m apart), so a third sent there only stands in the way.
+ */
+export const LANE_ADMIT = 2;
+
+/** Lanes a forklift's plan still has to queue for (not those it holds), once each. */
+export function plannedLanes(f: Forklift): string[] {
+  const out: string[] = [];
+  for (let k = f.stepIndex; k < f.steps.length; k++) {
+    const st = f.steps[k]!;
+    if (st.op === 'acquire' && !f.locks.includes(st.zone) && !out.includes(st.zone)) out.push(st.zone);
+  }
+  return out;
+}
+
+/** For every lane: the forklift inside it (if any) and those with it still ahead in their plans. */
+export function laneClaims(s: GameState): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [z, id] of Object.entries(s.locks)) if (s.forklifts[id]) out[z] = 1;
+  for (const f of Object.values(s.forklifts)) for (const z of plannedLanes(f)) out[z] = (out[z] ?? 0) + 1;
+  return out;
+}
+
+/**
+ * Hold a job back in the list while a lane it needs cannot take another forklift (see LANE_ADMIT), saying why, and
+ * let it go (forgetting the reason) once it can. True while it is held. A player's own order is held only while its
+ * lane has a forklift inside and another queueing, as before.
+ */
+function holdBack(ctx: SimContext, claims: Record<string, number>, task: Task, pick: Vec2): boolean {
+  if (task.manual) return laneBusy(ctx, pick);
+  const full = crowdedLane(ctx, claims, task, pick);
+  if (full) {
+    task.heldBy = full.zone;
+    task.blockedReason = full.why;
+    return true;
+  }
+  if (task.heldBy) {
+    delete task.heldBy;
+    task.blockedReason = '';
+  }
+  return false;
+}
+
+/**
+ * The lane a job would have to queue for that cannot take it yet, and why: shut by a forklift broken down inside it,
+ * or already taken by as many forklifts as it admits. Where the job picks up, or (an unload into the sorting area)
+ * the sorting area it would take the pallet to. Null when it can go.
+ */
+function crowdedLane(ctx: SimContext, claims: Record<string, number>, task: Task, pick: Vec2): { zone: string; why: string } | null {
+  const { s, L } = ctx;
+  const check = (zone: string) => {
+    const holderId = s.locks[zone];
+    const holder = holderId ? s.forklifts[holderId] : undefined;
+    if (holder && holder.brokenUntil > s.time + BROKEN_LANE_WAIT) {
+      return { zone, why: `${laneLabel(zone)} is shut: ${holder.id} has broken down in it (back in service at ${clockString(holder.brokenUntil)})` };
+    }
+    const n = claims[zone] ?? 0;
+    if (n >= LANE_ADMIT) return { zone, why: `${laneLabel(zone)} has ${n} forklifts in it or on their way, all it takes at once: the job starts when one is through` };
+    return null;
+  };
+  const zone = nearestNode(L, pick.x, pick.z).zone;
+  const here = isLockedZone(zone) ? check(zone) : null;
+  if (here) return here;
+  // a delivery goes to a sort lane first (resolveDestination), when there is one free
+  const pallet = task.palletId ? s.pallets[task.palletId] : undefined;
+  if (task.type === 'unload' && L.sortingArea && pallet && !pallet.sorted) return check('sort');
+  return null;
+}
+
+/** Seconds of a repair still to run for which a lane with a broken-down forklift in it counts as shut. */
+export const BROKEN_LANE_WAIT = 6;
+
+/** "Dock 2's lane", "Aisle 3", "The sorting area". */
+function laneLabel(zone: string): string {
+  if (zone === 'sort') return 'The sorting area';
+  // as the forklift panel names them (ui-model/waiting's laneTitle)
+  if (zone.startsWith('dock:')) return `Dock ${zone.slice(6)}'s lane`;
+  if (zone.startsWith('aisle:')) return `Aisle ${zone.slice(7)}`;
+  if (zone === 'cold') return 'The cold room';
+  if (zone === 'hazard') return 'The hazard cage';
+  return 'Its lane';
 }
 
 /**
@@ -335,6 +432,7 @@ export function startTask(ctx: SimContext, f: Forklift, task: Task): void {
   task.forkliftId = f.id;
   task.startedAt = s.time;
   task.blockedReason = '';
+  delete task.heldBy;
   f.taskId = task.id;
   if (f.chargerId) leaveCharger(s, f);
   noteTripStart(s, f, task.id, task.type);
