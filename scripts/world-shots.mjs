@@ -103,6 +103,15 @@ const SHOTS = [
         wf.ui.getState().select({ kind: 'dock', id: t.assignedDock });
       }`,
   },
+  // the Operations view (the camera bar's warehouse button, I) from the default view, the roof setting left closed: it
+  // frames the site from its layout and lifts the roof for itself
+  ...[
+    { name: 's-operations', hour: 11, weather: 'clear' },
+    { name: 't-operations-night', hour: 22.5, weather: 'clear' },
+    { name: 'u-operations-rain', hour: 14, weather: 'rain' },
+    { name: 'v-operations-yaw2', hour: 11, weather: 'clear', yaw: Q + Math.PI / 2 },
+    { name: 'w-operations-live', hour: 11, weather: 'clear', run: 6 },
+  ].map((o) => ({ x: -21, z: -8, zoom: 1.12, yaw: Q, cutaway: 'off', prep: "wf.ui.getState().requestCamera({ kind: 'operations' });", ...o })),
 ];
 // The amber "what holds it up" marker from other angles, further out and with the roof kept on (`--only=` picks them):
 // the forklift at the root of the wait stands deep in aisle 2, behind the racks from some angles.

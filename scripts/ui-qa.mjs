@@ -43,15 +43,19 @@ const full = [
   ['key', 'Escape', 500],
   ['key', 'v', 900],
   ['shot', 'clean-view'],
+  // the Operations view (I) over the clean view, then back where it was
+  ['key', 'i', 1800],
+  ['shot', 'operations'],
+  ['key', 'i', 1200],
   ['key', 'v', 600],
   ['key', 'h', 900],
   ['shot', 'controls-help'],
   ['key', 'Escape', 500],
 ];
-const reduced = [...start, ['shot', 'play'], ['click', 'Contracts', 900], ['shot', 'contracts'], ['key', 'g', 900], ['shot', 'goals'], ['key', 'Escape', 500], ['key', 'v', 900], ['shot', 'clean-view']];
+const reduced = [...start, ['shot', 'play'], ['click', 'Contracts', 900], ['shot', 'contracts'], ['key', 'g', 900], ['shot', 'goals'], ['key', 'Escape', 500], ['key', 'v', 900], ['shot', 'clean-view'], ['key', 'i', 1800], ['shot', 'operations']];
 const tutorial = [['click', 'Skip for now', 800], ['click', 'New game', 6000], ['shot', 'tutorial']];
 // a decision over the world with a management page open (Pause for decisions holds the card), then folded
-const decision = [...start, ['key', '4', 26000], ['click', 'Contracts', 900], ['shot', 'decision-with-page'], ['click', 'Fold this decision to its title (it keeps counting down)', 700], ['shot', 'decision-folded']];
+const decision = [...start, ['key', '4', 26000], ['click', 'Contracts', 900], ['shot', 'decision-with-page'], ['click', 'Fold this decision to its title (it keeps counting down)', 700], ['shot', 'decision-folded'], ['key', 'i', 1800], ['shot', 'decision-operations']];
 
 /** By device scale factor: 1.25 and 1.5 are a 1920×1080 screen with Windows scaling at 125 % and 150 %. */
 const RUNS = {

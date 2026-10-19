@@ -15,13 +15,24 @@ import { createCommands, type Commands } from '../../src/game/simulation/command
 import { getLayout } from '../../src/game/layout/siteLayout';
 import { storageCounts } from '../../src/game/simulation/helpers';
 import { dailyValue, missingFor, workload } from '../../src/game/systems/contractSystem';
-import { capacityForecast } from '../../src/game/systems/capacityForecast';
+import { capacityForecast, type CapacityId } from '../../src/game/systems/capacityForecast';
 import { UPGRADES, upgradeCost } from '../../src/game/config/upgrades';
 import { WORKLOAD } from '../../src/game/config/contracts';
 import { SITES, canBuyUpgrade, effectiveFixtures } from '../../src/game/config/sites';
 import { growBlocker, nextSize } from '../../src/game/config/warehouse';
 import { clockString } from '../../src/utils/format';
 import type { ContractTerms, GameState, UpgradeId } from '../../src/types/game';
+
+/** What the forecast-guided player buys for each limit the Contracts tab names (the remedy the tab itself offers first). */
+const REMEDY: Record<CapacityId, UpgradeId> = {
+  forklifts: 'buyForklift',
+  docks: 'extraDock',
+  doorLanes: 'extraDock',
+  sorting: 'forkliftSpeed',
+  sorters: 'automatedSorting',
+  charging: 'fastCharger',
+  storage: 'expandedStorage',
+};
 
 export type PlayerPolicy = 'grow' | 'save' | 'expand' | 'hybrid';
 
@@ -49,8 +60,10 @@ export class CareerPlayer {
   /** When the first contract was signed (sim seconds). */
   firstContract: number | null = null;
   /**
-   * Judge offers and renewals by the capacity forecast's overall figure instead of the 1.12 estimate (the workload
-   * audit's `--player=forecast`; the regression suite keeps the 1.12 estimate, so its baseline stays comparable).
+   * Play by the capacity forecast instead of the 1.12 estimate (`--player=forecast` in the workload audit, the suite and
+   * the career check): offers and renewals judged by its overall figure, and room made and upgrades bought for the limit
+   * it names, with the remedy the Contracts tab offers for it (REMEDY) rather than a forklift or a dock by default. The
+   * suite's baselines keep the 1.12 estimate, so they stay comparable.
    */
   useForecast = false;
   /** What it did since the caller last emptied this, as report lines. */
@@ -179,7 +192,8 @@ export class CareerPlayer {
   }
 
   /** Upgrades that would make room for an offer (at most one forklift and one dock), if they are affordable. */
-  private roomFor(terms: ContractTerms): UpgradeId[] | null {
+  private roomFor(terms: ContractTerms, skus: string[] = []): UpgradeId[] | null {
+    if (this.useForecast) return this.forecastRoomFor(terms, skus);
     for (const [f, d] of [[1, 0], [0, 1], [1, 1]] as const) {
       const l = this.loadIfBought(terms, f, d);
       if (Math.max(l.fl, l.dk) > this.opts.maxLoad) continue;
@@ -196,6 +210,19 @@ export class CareerPlayer {
     return null;
   }
 
+  /** With the forecast: the named bottleneck's remedy, if the offer then fits under the limit and the cash allows. */
+  private forecastRoomFor(terms: ContractTerms, skus: string[]): UpgradeId[] | null {
+    const s = this.s();
+    const f = capacityForecast(s, { add: { terms, skus } });
+    const id = f.bottleneck ? REMEDY[f.bottleneck] : null;
+    if (!id || !canBuyUpgrade(s, id)) return null;
+    const def = UPGRADES.find((u) => u.id === id)!;
+    const lvl = s.upgrades[id] ?? 0;
+    if (lvl >= def.maxLevel || s.progress.level < def.requiresLevel || s.economy.cash < upgradeCost(def, lvl) + 4000) return null;
+    const g = capacityForecast(s, { add: { terms, skus }, upgrade: id });
+    return (g.overall ?? 0) <= this.opts.maxLoad ? [id] : null;
+  }
+
   private decideOffers(): void {
     const s = this.s();
     const offers = [...s.contracts.offers].sort((a, b) => dailyValue(b.terms) - dailyValue(a.terms));
@@ -204,7 +231,7 @@ export class CareerPlayer {
       const load = this.loadWith(o.terms, o.renewalOf, o.skus);
       if (load > this.opts.maxLoad + (o.renewalOf ? 0.05 : 0)) {
         // a player makes room for a good client: another forklift or dock
-        const ids = o.renewalOf || this.saving() || this.opts.fixedFleet ? null : this.roomFor(o.terms);
+        const ids = o.renewalOf || this.saving() || this.opts.fixedFleet ? null : this.roomFor(o.terms, o.skus);
         if (!ids) continue;
         for (const id of ids) this.buy(id, 0);
       }
@@ -268,8 +295,13 @@ export class CareerPlayer {
     const L = getLayout(s);
     const c = storageCounts(s, L);
     if (c.capacity && c.used / c.capacity > 0.85 && this.buy('expandedStorage', 3000)) return;
-    if (w.peakForklifts > this.opts.maxLoad - 0.05 && this.buy('buyForklift', 4000)) return;
-    if (w.peakDocks > this.opts.maxLoad - 0.05 && this.buy('extraDock', 4000)) return;
+    if (this.useForecast) {
+      // the limit the Contracts tab names, and its own remedy (not a forklift by default)
+      const f = capacityForecast(s);
+      const id = f.bottleneck ? REMEDY[f.bottleneck] : null;
+      if (id && (f.overall ?? 0) > this.opts.maxLoad - 0.05 && this.buy(id, 4000)) return;
+    } else if (w.peakForklifts > this.opts.maxLoad - 0.05 && this.buy('buyForklift', 4000)) return;
+    if (!this.useForecast && w.peakDocks > this.opts.maxLoad - 0.05 && this.buy('extraDock', 4000)) return;
     // nothing pressing: chargers and speed when the cash is plentiful
     if (s.economy.cash > 40000) {
       if (this.buy('fastCharger', 20000)) return;

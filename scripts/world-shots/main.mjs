@@ -66,6 +66,8 @@ const POSE = (s) => `(() => {
   r.lying = 0;
   const rig = r.rig;
   rig.follow = null;
+  // a shot starts outside the Operations view (a shot's prep may turn it on from this pose)
+  r.ops?.end();
   rig.target.set(${s.x}, 0, ${s.z});
   rig.desired.set(${s.x}, 0, ${s.z});
   rig.zoom = rig.desiredZoom = ${s.zoom};
