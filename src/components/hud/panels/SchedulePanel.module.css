@@ -216,7 +216,7 @@
   border-radius: 999px;
   background: var(--amber-100);
   color: var(--amber-700);
-  font-size: 0.85em;
+  font-size: var(--fs-caption);
   font-weight: 700;
 }
 

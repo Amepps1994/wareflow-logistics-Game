@@ -102,7 +102,7 @@ export function SchedulePanel() {
 
 function doorLine(d: { inbound: number; outbound: number; conveyor: number }): string {
   const conv = d.conveyor ? ` (${d.conveyor} with a conveyor)` : '';
-  return `${d.inbound} door${d.inbound === 1 ? '' : 's'} take deliveries${conv}, ${d.outbound} take orders.`;
+  return `${d.inbound} door${d.inbound === 1 ? ' takes' : 's take'} deliveries${conv}, ${d.outbound} ${d.outbound === 1 ? 'takes' : 'take'} orders.`;
 }
 
 function Spread({ spread, paid, freeLeft }: { spread: SpreadView | null; paid: SpreadView | null; freeLeft: number }) {

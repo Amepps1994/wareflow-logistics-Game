@@ -109,5 +109,14 @@ export function trafficView(s: GameState, span = HEAT_SPAN): TrafficView {
   return { zones: out, hottest, minutes };
 }
 
+/** One line for turning the heat map on: the busiest zone, or why the floor shows nothing yet. */
+export function heatSummary(s: GameState): string {
+  const v = trafficView(s);
+  if (v.minutes < 1) return 'Traffic heat map on: the lanes are measured from now, the first figures come in ten game minutes.';
+  const z = v.hottest;
+  if (!z) return 'Traffic heat map on: no lane held a forklift or a job up in the last two hours.';
+  return `Traffic heat map on: busiest is ${z.label} (${HEAT_LABEL[z.band].toLowerCase()}, ${Math.round(z.queuedMin + z.jobsMin)} min held up).`;
+}
+
 /** Buckets the record keeps (the most a window can look back). */
 export const HEAT_KEEP = TRAFFIC.keep;

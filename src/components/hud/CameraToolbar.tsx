@@ -3,6 +3,9 @@ import { boundKey, keyCap, type ShortcutAction } from '../../game/config/keys';
 import { labelsByPosition, useKeyLabels } from '../../hooks/useKeyLabels';
 import { IconButton } from '../ui/primitives';
 import { IconPlus, IconMinus, IconRotateCcw, IconRotateCw, IconHouse, IconScan, IconWarehouse, IconLayers, IconTag, IconLocateFixed, IconFlame } from '../ui/icons';
+import { getState } from '../../stores/gameStore';
+import { heatSummary } from '../../game/ui-model/traffic';
+import { pingTop } from './actions';
 import s from './CameraToolbar.module.css';
 
 const ROOF_NEXT = { auto: 'on', on: 'off', off: 'auto' } as const;
@@ -61,6 +64,8 @@ export function CameraToolbar() {
           ui.setHeatmap(!heatmap);
           // it is drawn on the floor: open the roof with the Operations view unless it is open already
           if (!heatmap && !ui.operations && ui.settings.cutaway !== 'on') req({ kind: 'operations' });
+          // nothing to colour yet: say so, rather than leave an empty floor
+          if (!heatmap) pingTop(heatSummary(getState()));
         }}
       />
       <IconButton
