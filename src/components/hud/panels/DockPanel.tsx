@@ -1,5 +1,6 @@
 import { useSim, rowsEqual } from '../../../hooks/useSim';
 import { runCommand } from '../../../stores/gameStore';
+import { useUiStore } from '../../../stores/uiStore';
 import { getLayout } from '../../../game/layout/siteLayout';
 import { carrier } from '../../../data/carriers';
 import { product } from '../../../data/products';
@@ -183,6 +184,9 @@ export function DockPanel({ id }: { id: string }) {
             ))}
           </div>
         )}
+        <button type="button" className={s.link} title="Booked arrivals you can move to quieter quarter-hours (B)" onClick={() => useUiStore.getState().openTab('schedule')}>
+          Dock schedule: what is coming
+        </button>
       </Section>
 
       {v.conveyor ? null : (

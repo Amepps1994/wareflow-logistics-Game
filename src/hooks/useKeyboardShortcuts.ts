@@ -19,7 +19,7 @@ import { useEffect } from 'react';
 import type { EntityRef } from '../types/game';
 import type { GameSpeed } from '../game/simulation/Simulation';
 import { useGameStore } from '../stores/gameStore';
-import { TAB_LABEL, useUiStore } from '../stores/uiStore';
+import { TAB_LABEL, shownPage, useUiStore } from '../stores/uiStore';
 import { getRenderer } from '../game/render/WorldRenderer';
 import { goToSite, jumpToIssue, pingTop } from '../components/hud/actions';
 import { siteDef } from '../game/config/sites';
@@ -180,6 +180,11 @@ export function installKeyboardShortcuts(): () => void {
         return;
       case 'g':
         ui.setOverlay(ui.overlay === 'goals' ? 'none' : 'goals');
+        return;
+      case 'b':
+        // the Dock schedule, or closed again when it is the page on screen
+        if (shownPage(ui) === 'schedule') ui.closePage();
+        else ui.openTab('schedule');
         return;
       case 'v': {
         // close the open page, or bring back the last one

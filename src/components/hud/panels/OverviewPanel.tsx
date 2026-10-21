@@ -134,7 +134,7 @@ export function OverviewPanel() {
 
 const ALERT_ICON = { bad: IconCircleAlert, warn: IconTriangleAlert } as const;
 
-const FIX_TITLE = { staff: 'Open the Staff tab', contracts: 'Open the Contracts tab', upgrades: 'Open upgrades' } as const;
+const FIX_TITLE = { staff: 'Open the Staff tab', contracts: 'Open the Contracts tab', upgrades: 'Open upgrades', schedule: 'Open the Dock schedule (B)' } as const;
 
 function Attention() {
   const items = useSim(bottlenecks, rowsEqual);

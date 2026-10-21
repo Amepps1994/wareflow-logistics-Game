@@ -139,13 +139,20 @@ function Workload({ load }: { load: CapacityView }) {
 function DoorQueues({ lines }: { lines: DoorQueueLine[] }) {
   if (!lines.length) return null;
   return (
-    <ul className={cs.queues} aria-label="Door waits at the rush">
-      {lines.map((q) => (
-        <li key={q.direction} className={cs[`text-${q.tone}`]}>
-          {q.text}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className={cs.queues} aria-label="Door waits at the rush">
+        {lines.map((q) => (
+          <li key={q.direction} className={cs[`text-${q.tone}`]}>
+            {q.text}
+          </li>
+        ))}
+      </ul>
+      <div className={cs.loadActions}>
+        <Button size="sm" variant="ghost" icon={IconCalendarClock} title="Booked arrivals you can move to quieter quarter-hours (B)" onClick={() => useUiStore.getState().openTab('schedule')}>
+          Dock schedule
+        </Button>
+      </div>
+    </>
   );
 }
 

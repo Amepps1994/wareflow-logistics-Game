@@ -62,6 +62,8 @@ import { SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
 import { clockString, hourOf } from '../src/utils/format';
 import type { DelayCause, GameState, ReputationCause } from '../src/types/game';
 import { CareerPlayer } from './lib/careerPlayer';
+import { planSpread } from '../src/game/systems/doorTimeline';
+import { APPOINTMENTS } from '../src/game/config/appointments';
 import { SCENARIOS, SEEDS12, type Run, type Scenario } from './lib/peakScenarios';
 import { Meter, digest, firstDiff, gm, ownTruck, pct, r1, worstDrop } from './lib/peakMeter';
 
@@ -91,6 +93,9 @@ export const COLLAPSE = { below: 50, dayBelow: 40 };
  */
 export const GATES = { points: 3, share: 0.05 };
 
+/** With --player=appointments: game minutes between the player's looks at the Dock schedule. */
+export const APPOINTMENT_EVERY = 5;
+
 // ---------------------------------------------------------------------------------------------------------------
 // Measuring one run
 
@@ -104,7 +109,9 @@ export interface RunResult {
   rep: { min: number; dayMins: Record<string, number>; worst2h: { drop: number; at: string }; worst6h: { drop: number; at: string; from: number }; collapsed: boolean; lostByCause: Partial<Record<ReputationCause, number>> };
   lateByDay: Record<string, Partial<Record<DelayCause, number>>>;
   lateTotal: Partial<Record<DelayCause, number>>;
-  docks: { occupiedPct: number; dwellP50: number; dwellP95: number; dwellMax: number; over3h: number; gateQueueMax: number };
+  docks: { occupiedPct: number; dwellP50: number; dwellP95: number; dwellMax: number; over3h: number; gateQueueMax: number; yardInP50: number; yardInP95: number; yardOutP50: number; yardOutP95: number; yardMean: number };
+  /** With --player=appointments(-paid): the Dock schedule's spread applied every APPOINTMENT_EVERY game minutes, and what it moved. */
+  appointments: { moves: number; free: number; charged: number; fees: number; skipped: number; plans: number } | null;
   jobs: { waitingP95: number; waitingMax: number; heldToStartP95: number; heldToStartMax: number; ownDoorP95: number; ownDoorMax: number; starved30: number; ownDoorStarved30: number; starvedExamples: string[] };
   invariants: { count: number; examples: string[] };
   orphans: { count: number; examples: string[] };
@@ -149,7 +156,29 @@ export function runOne(sc: Scenario, seed: number, hours = sc.hours, trace?: Tra
   let reloadAt: string | null = null;
   let twinDiff: string | null = null;
   const ticks = Math.round(hours * HOUR * TICKS_PER_SEC);
+  // an experiment, not a gate: the player spreads booked arrivals in the Dock schedule (free changes only, or paid too)
+  const appt = flag('player') === 'appointments' ? 'free' : flag('player') === 'appointments-paid' ? 'paid' : null;
+  const tally = { moves: 0, free: 0, charged: 0, fees: 0, skipped: 0, plans: 0 };
+  const spread = (r: Run, count: boolean) => {
+    for (const sim of r.player.sims()) {
+      const plan = planSpread(sim.state, { paid: appt === 'paid' });
+      if (!plan.moves.length) continue;
+      const before = sim.state.economy.feesTotal;
+      const res = r.player.commandsFor(sim).applyArrivalPlan(plan.moves, appt === 'paid');
+      r.net.spread(sim.state);
+      if (!count) continue;
+      tally.plans++;
+      const moved = res.ok ? Number(/Moved (\d+)/.exec(res.message)?.[1] ?? 0) : 0;
+      tally.moves += moved;
+      tally.skipped += plan.moves.length - moved;
+      const fees = sim.state.economy.feesTotal - before;
+      tally.fees += fees;
+      tally.charged += Math.round(fees / APPOINTMENTS.fee);
+      tally.free += moved - Math.round(fees / APPOINTMENTS.fee);
+    }
+  };
   const step = (r: Run, i: number) => {
+    if (appt && i % (APPOINTMENT_EVERY * MIN * TICKS_PER_SEC) === 0) spread(r, r === run);
     r.net.tick();
     if (i % 60 === 0) r.net.drainEffects();
     r.player.handleEvents();
@@ -231,6 +260,7 @@ export function runOne(sc: Scenario, seed: number, hours = sc.hours, trace?: Tra
     invariants: { count: m.invariantCount, examples: m.invariants },
     orphans: { count: m.orphanCount, examples: m.orphanExamples },
     economy: { count: m.economyCount, examples: m.economyExamples },
+    appointments: appt ? tally : null,
     reload: sc.reload ? { at: reloadAt ?? 'never (no such moment found)', identical: !!reloadAt && !twinDiff, firstDifference: reloadAt ? twinDiff : 'not reloaded' } : null,
     secs: Math.round((Date.now() - t0) / 1000),
   };

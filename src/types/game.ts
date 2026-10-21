@@ -239,6 +239,40 @@ export interface Truck {
   tutorial: boolean;
   /** The player was told that this truck, under their orders and short of stock, has missed its departure. */
   missedDepartureNoticed?: boolean;
+  /** Its booked arrival was moved in the Dock schedule (systems/appointments.ts); missing while it keeps its first booking. */
+  appointment?: TruckAppointment;
+}
+
+/**
+ * A booked arrival the site moved before the truck set off (systems/appointments.ts): the first booking, so the move
+ * can be undone, and what the changes took from the day's allowance or cost. The deadline never moves with it.
+ */
+export interface TruckAppointment {
+  /** Booked arrival at the gate, and the time it was to set off on the public road, before the first change. */
+  bookedEta: number;
+  bookedSpawnAt: number;
+  /** Changes made to this booking, and the sim time of the last. */
+  changes: number;
+  changedAt: number;
+  /** Changes it took from the day's free allowance (given back if it is undone), and carrier fees paid for the rest. */
+  free: number;
+  fees: number;
+  /** Game day of the free changes (an undo on a later day gives back nothing). */
+  day: number;
+}
+
+/** The site's rebookings today (systems/appointments.ts); missing in a save from before the Dock schedule. */
+export interface AppointmentBook {
+  /** Game day the counts are for: a new day starts them again. */
+  day: number;
+  /** Changes made within the day's free allowance, and charged ones. */
+  free: number;
+  charged: number;
+  /** Carrier fees paid today. */
+  fees: number;
+  /** Arrivals moved later and earlier today (undone ones taken off). */
+  later: number;
+  earlier: number;
 }
 
 export type ForkliftStatus =
@@ -992,6 +1026,8 @@ export interface GameState {
   weather: WeatherState;
   /** Near misses and accidents between people on foot and forklifts (systems/safetySystem.ts); missing in a save from before. */
   safety: SafetyState;
+  /** Booked arrivals moved in the Dock schedule today (systems/appointments.ts); missing in a save from before it. */
+  appointments: AppointmentBook;
 }
 
 export interface SafetyState {

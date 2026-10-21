@@ -46,6 +46,10 @@ export class Meter {
   private dockedAt = new Map<string, number>();
   over3h = 0;
   gateQueueMax = 0;
+  /** Game minutes from the gate to a door, per truck, by direction (the yard wait the Dock schedule tries to spread). */
+  readonly yardIn: number[] = [];
+  readonly yardOut: number[] = [];
+  private yardSeen = new Set<string>();
   readonly waiting: number[] = [];
   readonly heldToStart: number[] = [];
   readonly ownDoorWait: number[] = [];
@@ -103,6 +107,10 @@ export class Meter {
       const key = `${s.siteId}:${t.id}`;
       if (isDockedStatus(t)) {
         if (!this.dockedAt.has(key)) this.dockedAt.set(key, t.dockedAt > 0 ? t.dockedAt : now);
+        if (!this.yardSeen.has(key) && t.gateInAt > -1e8) {
+          this.yardSeen.add(key);
+          (t.direction === 'inbound' ? this.yardIn : this.yardOut).push(gm(Math.max(0, (t.dockedAt > 0 ? t.dockedAt : now) - t.gateInAt)));
+        }
       } else if (this.dockedAt.has(key)) {
         const dwell = gm(now - this.dockedAt.get(key)!);
         this.dwell.push(dwell);
@@ -245,6 +253,11 @@ export class Meter {
       dwellMax: r1(Math.max(0, ...this.dwell)),
       over3h: this.over3h,
       gateQueueMax: this.gateQueueMax,
+      yardInP50: r1(pct(this.yardIn, 50)),
+      yardInP95: r1(pct(this.yardIn, 95)),
+      yardOutP50: r1(pct(this.yardOut, 50)),
+      yardOutP95: r1(pct(this.yardOut, 95)),
+      yardMean: r1([...this.yardIn, ...this.yardOut].reduce((a, x) => a + x, 0) / Math.max(1, this.yardIn.length + this.yardOut.length)),
     };
   }
 }

@@ -36,6 +36,7 @@ import { adoptShipments, emptyContracts, signStarters } from '../systems/contrac
 import { emptyOfficeLedger } from '../systems/officeEffects';
 import { emptyWeather } from '../systems/weatherSystem';
 import { emptySafety } from '../systems/safetySystem';
+import { emptyAppointments } from '../systems/appointments';
 import { NOT_SET } from '../../utils/format';
 import { newBuilding } from '../config/warehouse';
 import { openWithConveyors } from '../systems/conveyorSystem';
@@ -141,6 +142,7 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
     carPark: { overflowToday: 0 },
     weather: emptyWeather(),
     safety: emptySafety(),
+    appointments: emptyAppointments(),
   };
 }
 

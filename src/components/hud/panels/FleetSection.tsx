@@ -40,6 +40,11 @@ export function FleetSection() {
       <div className={s.rows} role="list">
         {tab === 'docks' ? <DockRows /> : tab === 'forklifts' ? <ForkliftRows /> : <TruckRows />}
       </div>
+      {tab === 'trucks' ? (
+        <button type="button" className={p.link} title="Booked arrivals you can move to quieter quarter-hours (B)" onClick={() => useUiStore.getState().openTab('schedule')}>
+          Dock schedule: move booked arrivals
+        </button>
+      ) : null}
     </section>
   );
 }

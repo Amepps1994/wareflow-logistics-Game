@@ -66,7 +66,8 @@ export type CameraRequest =
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type CameraRequestInput = DistributiveOmit<CameraRequest, 'seq'>;
 
-export type RightTab = 'overview' | 'contracts' | 'stock' | 'staff' | 'upgrades' | 'performance';
+/** schedule, the Dock schedule, has no tab of its own: the Contracts page, a dock, the trucks list and B open it. */
+export type RightTab = 'overview' | 'contracts' | 'stock' | 'staff' | 'upgrades' | 'performance' | 'schedule';
 /** Each page's name, as on its tab along the top of the screen. */
 export const TAB_LABEL: Record<RightTab, string> = {
   overview: 'Overview',
@@ -75,6 +76,7 @@ export const TAB_LABEL: Record<RightTab, string> = {
   staff: 'Staff',
   upgrades: 'Upgrades',
   performance: 'Performance',
+  schedule: 'Dock schedule',
 };
 export type FleetTab = 'docks' | 'forklifts' | 'trucks';
 export type Overlay = 'none' | 'search' | 'notifications' | 'settings' | 'help' | 'site' | 'profile' | 'goals';

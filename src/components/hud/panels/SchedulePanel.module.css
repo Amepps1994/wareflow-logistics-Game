@@ -1,0 +1,243 @@
+/* The Dock schedule page (SchedulePanel): quarter-hour slots of trucks, the spread proposal, the day's bands. */
+
+.spread {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 11px;
+  border-radius: var(--radius-md);
+  background: var(--blue-50);
+  border: 1px solid var(--blue-100);
+}
+
+.spread > button {
+  justify-self: start;
+}
+
+.spreadText {
+  margin: 0;
+  font: 500 var(--fs-meta)/var(--lh-body) var(--font);
+  color: var(--ink-700);
+  text-wrap: pretty;
+}
+
+.spreadText svg {
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+
+.slots {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.slot {
+  display: grid;
+  gap: 4px;
+  padding: 7px 9px 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--ink-100);
+  background: var(--ink-50);
+}
+
+.nowSlot {
+  border-color: var(--blue-200);
+  background: var(--surface, #fff);
+}
+
+.slotHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.slotTime {
+  font: 800 var(--fs-meta)/1.2 var(--font);
+  color: var(--ink-900);
+  font-variant-numeric: tabular-nums;
+}
+
+.slotCount {
+  display: inline-flex;
+  gap: 10px;
+  font: 600 var(--fs-caption)/1.2 var(--font);
+  color: var(--ink-500);
+  font-variant-numeric: tabular-nums;
+}
+
+.slotCount > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* a quarter-hour with as many bookings as doors: no move goes in (text says so too, not only colour) */
+.full {
+  color: var(--amber-700);
+  font-weight: 800;
+}
+
+.full::after {
+  content: ' full';
+  font-weight: 700;
+}
+
+.emptySlot {
+  margin: 0;
+  font-size: var(--fs-caption);
+  color: var(--ink-400);
+}
+
+.truck {
+  display: grid;
+  gap: 3px;
+  padding-top: 5px;
+  border-top: 1px solid var(--ink-100);
+}
+
+.truckTop {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-meta);
+}
+
+.who {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-600);
+}
+
+.waitChip {
+  max-width: 132px;
+}
+
+.truckMeta {
+  font-size: var(--fs-caption);
+  line-height: 1.35;
+  color: var(--ink-500);
+}
+
+.moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* big enough to hit with a finger: the moves are the page's controls */
+.move {
+  min-width: 44px;
+  min-height: 28px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--blue-200);
+  background: var(--surface, #fff);
+  font: 700 var(--fs-caption)/1 var(--font);
+  color: var(--blue-700);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.move:hover:not(:disabled) {
+  background: var(--blue-50);
+}
+
+.move:focus-visible {
+  outline: 2px solid var(--blue-500);
+  outline-offset: 1px;
+}
+
+/* a move the game would refuse: greyed, dashed and struck through (the tooltip says why), not only paler */
+.move:disabled {
+  border-style: dashed;
+  border-color: var(--ink-200);
+  background: var(--ink-50);
+  color: var(--ink-400);
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: var(--ink-200);
+  color: var(--ink-700);
+}
+
+.fixed {
+  font-size: var(--fs-caption);
+  line-height: 1.35;
+  color: var(--ink-400);
+}
+
+.bands {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.bands th,
+.bands td {
+  padding: 3px 4px;
+  text-align: right;
+  border-bottom: 1px solid var(--ink-100);
+  white-space: nowrap;
+}
+
+.bands th:first-child,
+.bands td:last-child {
+  text-align: left;
+}
+
+.bands thead th {
+  color: var(--ink-500);
+  font-weight: 700;
+}
+
+.bands tbody th {
+  font-weight: 700;
+  color: var(--ink-800);
+}
+
+.rush {
+  background: var(--amber-50, #fff9ec);
+}
+
+.rushTag {
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--amber-100);
+  color: var(--amber-700);
+  font-size: 0.85em;
+  font-weight: 700;
+}
+
+.risk-low {
+  color: var(--ink-600);
+}
+
+.risk-medium {
+  color: var(--amber-700);
+  font-weight: 700;
+}
+
+.risk-high {
+  color: var(--red-700);
+  font-weight: 800;
+}
+
+.risks {
+  margin: 12px 0 0;
+  padding-left: 16px;
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+  color: var(--ink-500);
+}

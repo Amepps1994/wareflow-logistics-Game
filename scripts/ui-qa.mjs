@@ -32,6 +32,10 @@ const full = [
   ['shot', 'contracts'],
   ['click', 'Performance', 900],
   ['shot', 'performance'],
+  // the Dock schedule (B) over the page, closed again
+  ['key', 'b', 900],
+  ['shot', 'dock-schedule'],
+  ['key', 'b', 600],
   ['click', 'Upgrades', 900],
   ['shot', 'upgrades'],
   ['click', 'Staff', 900],
@@ -52,7 +56,7 @@ const full = [
   ['shot', 'controls-help'],
   ['key', 'Escape', 500],
 ];
-const reduced = [...start, ['shot', 'play'], ['click', 'Contracts', 900], ['shot', 'contracts'], ['key', 'g', 900], ['shot', 'goals'], ['key', 'Escape', 500], ['key', 'v', 900], ['shot', 'clean-view'], ['key', 'i', 1800], ['shot', 'operations']];
+const reduced = [...start, ['shot', 'play'], ['click', 'Contracts', 900], ['shot', 'contracts'], ['key', 'b', 900], ['shot', 'dock-schedule'], ['key', 'b', 600], ['key', 'g', 900], ['shot', 'goals'], ['key', 'Escape', 500], ['key', 'v', 900], ['shot', 'clean-view'], ['key', 'i', 1800], ['shot', 'operations']];
 const tutorial = [['click', 'Skip for now', 800], ['click', 'New game', 6000], ['shot', 'tutorial']];
 // a decision over the world with a management page open (Pause for decisions holds the card), then folded
 const decision = [...start, ['key', '4', 26000], ['click', 'Contracts', 900], ['shot', 'decision-with-page'], ['click', 'Fold this decision to its title (it keeps counting down)', 700], ['shot', 'decision-folded'], ['key', 'i', 1800], ['shot', 'decision-operations']];

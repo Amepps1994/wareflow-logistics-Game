@@ -36,6 +36,7 @@ import {
 } from './describe';
 import { conveyorDockFor } from '../systems/conveyorSystem';
 import { capacityForecast } from '../systems/capacityForecast';
+import { bunchedArrivals } from './schedule';
 import { LIMIT_LABEL, capacityView, offerCapacity } from './capacity';
 import { CONVEYOR } from '../layout/conveyors';
 
@@ -758,11 +759,13 @@ export interface Bottleneck {
   staff?: boolean;
   /** Dealt with in the Contracts tab (an unhappy client, offers waiting). */
   contracts?: boolean;
+  /** Dealt with in the Dock schedule (booked arrivals bunched at the doors). */
+  schedule?: boolean;
 }
 
 /** The tab where an issue is dealt with, if any. */
-export function bottleneckTab(b: Bottleneck): 'staff' | 'contracts' | 'upgrades' | null {
-  return b.staff ? 'staff' : b.contracts ? 'contracts' : b.upgrade ? 'upgrades' : null;
+export function bottleneckTab(b: Bottleneck): 'staff' | 'contracts' | 'upgrades' | 'schedule' | null {
+  return b.staff ? 'staff' : b.contracts ? 'contracts' : b.schedule ? 'schedule' : b.upgrade ? 'upgrades' : null;
 }
 
 /**
@@ -822,6 +825,9 @@ export function bottlenecks(s: GameState): Bottleneck[] {
       upgrade: moreDocks,
     });
   }
+  // booked trucks the door timeline expects to queue, when the Dock schedule could spread them with today's free changes
+  const bunched = bunchedArrivals(s);
+  if (bunched) out.push({ id: 'bunched', tone: 'info', title: bunched.title, detail: bunched.detail, entity: null, schedule: true });
   // docked trucks that cannot progress
   for (const t of Object.values(s.trucks)) {
     if (t.status !== 'waiting' || !t.assignedDock) continue;
