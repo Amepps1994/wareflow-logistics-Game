@@ -96,7 +96,7 @@ export const PRODUCTS: Product[] = [
     unitValue: 180,
     storage: 'fragile',
     reorderThreshold: 40,
-    style: 'cartons',
+    style: 'fragile',
     unlockLevel: 2,
   },
   {
@@ -109,7 +109,7 @@ export const PRODUCTS: Product[] = [
     unitValue: 240,
     storage: 'oversize',
     reorderThreshold: 20,
-    style: 'drums',
+    style: 'machinery',
     unlockLevel: 2,
   },
   {

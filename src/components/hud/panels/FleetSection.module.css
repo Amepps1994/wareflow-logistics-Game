@@ -169,3 +169,42 @@
   color: var(--amber-700) !important;
   font-weight: 700;
 }
+
+/* the forklift service advice over the forklift list */
+.advice {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--ink-100);
+  background: var(--ink-50);
+}
+
+.adviceOn {
+  border-color: var(--amber-500);
+  background: var(--amber-100);
+}
+
+.adviceHead {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font: 700 var(--fs-meta)/1.3 var(--font);
+  color: var(--ink-900);
+}
+
+.adviceText {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+  color: var(--ink-700);
+}
+
+.adviceActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

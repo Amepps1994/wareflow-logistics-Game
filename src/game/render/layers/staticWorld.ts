@@ -14,6 +14,7 @@ import { siteDef, type Scenery } from '../../config/sites';
 import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, lightPools, litMaterial, type PoolSpot } from '../nightLights';
 import { PALLET_TOP, loadInto, pallet } from '../models/cargo';
+import { buildYardWear } from '../yardWear';
 
 /** Metres of ground per repeat of the concrete (two slabs) and the open-ground grain. */
 const CONCRETE_TILE = 10;
@@ -122,6 +123,8 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   const paint = mesh(g.build(), undefined, 'receive');
   paint.name = 'paint';
   root.add(ground, paving, paint);
+  // wheel paths, patched asphalt and (after rain) standing water: render/yardWear.ts
+  root.add(buildYardWear(siteId));
 
   // painted numbers & arrows (decals)
   const decals = new THREE.Group();

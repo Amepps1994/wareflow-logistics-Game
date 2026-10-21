@@ -206,6 +206,20 @@ export class MarkerLayer {
     this.group.add(this.target, this.targetPin);
   }
 
+  /**
+   * What WebGL should build ahead (WorldRenderer.warmUp): a pin of each colour, and their textures. The pins over the
+   * interior first show when the roof lifts (the Operations view's first press), or when a forklift first breaks down;
+   * built then, they cost a stalled frame.
+   */
+  warmObjects(): THREE.Object3D[] {
+    return Object.values(this.pinMats).map((m) => new THREE.Sprite(m));
+  }
+
+  /** The pins' textures (uploaded ahead with warmObjects). */
+  warmTextures(): THREE.Texture[] {
+    return Object.values(this.pinMats).flatMap((m) => (m.map ? [m.map] : []));
+  }
+
   setTarget(p: { x: number; y: number; z: number } | null, time: number): void {
     if (!p) {
       this.target.visible = false;

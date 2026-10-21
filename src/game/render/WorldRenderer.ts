@@ -184,6 +184,8 @@ export class WorldRenderer {
   private lastSoundscape = 0;
   /** The graphics settings and display ratio last applied (applyGraphics). */
   private gfxKey = '';
+  /** Build the programs the first roof lift needs once the world is next drawn (warmUp). */
+  private warmPending = false;
   /** Draws the world at a lower resolution and upscales it, while an upscaler is chosen (render/upscale). */
   private upscaler: Upscaler | null = null;
   private upscale: UpscaleSetup | null = null;
@@ -393,6 +395,8 @@ export class WorldRenderer {
     this.sun.shadow.radius = preset.shadowRadius;
     this.envStrength = this.envMap ? preset.environment : 0;
     this.scene.environment = this.envStrength > 0 ? this.envMap : null;
+    // new programs for the new settings (shadows, environment) or the new context: build the roof's and the pins' ahead
+    this.warmPending = true;
     this.scene.environmentIntensity = this.envStrength * (ENVIRONMENT.day - (ENVIRONMENT.day - ENVIRONMENT.night) * this.light.night);
   }
 
@@ -421,10 +425,32 @@ export class WorldRenderer {
     else this.renderer.render(this.scene, this.rig.camera);
   }
 
+  /**
+   * Build ahead what the first press of the Operations view (or the first broken-down forklift) would otherwise make
+   * WebGL build mid-frame: the roof's see-through material as it lifts, the pins over the interior and their textures.
+   * Measured on v1.15.0 at 52.6-53.5 ms for that one frame (median 18): post-v1.15 report, G6. Asynchronous where the
+   * driver can compile in the background (KHR_parallel_shader_compile); again whenever the renderer or the graphics
+   * settings change (a new context, or shadows on or off, need programs of their own).
+   */
+  private warmUp(): void {
+    const warm = new THREE.Group();
+    for (const o of [...this.warehouse.warmObjects(), ...this.markers.warmObjects()]) warm.add(o);
+    const done = () => warm.clear();
+    try {
+      void this.renderer.compileAsync(warm, this.rig.camera, this.scene).then(done, done);
+      for (const t of this.markers.warmTextures()) this.renderer.initTexture(t);
+    } catch {
+      // a context lost mid-way: the next applyGraphics warms the new one
+      done();
+    }
+  }
+
   async init(): Promise<void> {
     await waitForFonts(1400);
     if (this.disposed) return;
     this.setScenery(useGameStore.getState().sim.state.siteId);
+    // the warehouse is built on the first frame's sync; warm what it and the markers will need once it is
+    this.warmPending = true;
     this.ready = true;
     if (import.meta.env.DEV) this.exposeDebug();
     // a read-only report for scripts/desktop-bench.mjs: what draws, and at what size
@@ -663,7 +689,7 @@ export class WorldRenderer {
     this.site.sync(s.siteId, s.upgrades.siteOffice ?? 0, s.upgrades.carPark ?? 0, (s.upgrades.pedestrianBarriers ?? 0) > 0);
     this.site.updateCars(s);
     this.picks.sync(L);
-    this.warehouse.update(dt, s, this.rig.camDir, cut);
+    this.warehouse.update(dt, s, this.rig.camDir, cut, sim.alpha);
     // the office block opens up with the warehouse, and when someone at a desk there is selected
     const atDesk = ui.selection?.kind === 'staff' && s.staff?.[ui.selection.id]?.post?.kind === 'office';
     this.site.update(dt, this.rig.camDir, mode === 'off' ? 0 : atDesk ? 1 : cut);
@@ -716,6 +742,10 @@ export class WorldRenderer {
     this.sun.position.set(tx + sd.x * 150, sd.y * 150, tz + sd.z * 150);
 
     if (this.ready) this.draw();
+    if (this.ready && this.warmPending) {
+      this.warmPending = false;
+      this.warmUp();
+    }
     // the next frame can wait while nothing moves (the title screen's slow turn included)
     this.idle = !store.started || (paused && !viewMoved && !this.input.dragging);
     if (this.meter.frame(now, !paused) && ui.settings.graphics !== 'low') {

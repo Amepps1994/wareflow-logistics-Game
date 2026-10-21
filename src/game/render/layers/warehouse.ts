@@ -10,13 +10,14 @@
  * so forklift work inside stays readable. `update()` animates it per frame.
  */
 import * as THREE from 'three';
-import type { Dock, GameState } from '../../../types/game';
+import type { Dock, GameState, Truck } from '../../../types/game';
 import { GeoBuilder, claddingMaterial, decalQuads, floorDecalMaterial, groundMaterial, mesh, meshesIn, planarUV, steelMaterial, vertexColorMaterial } from '../geo';
 import { mouths } from '../../pathfinding/navGraph';
 import { P, shade } from '../palette';
 import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, lightPools, litMaterial, type LitMaterial } from '../nightLights';
 import {
+  AISLE_XS,
   BUILDING,
   DOCK_WALL_Z,
   DOCK_XS,
@@ -31,6 +32,8 @@ import { concreteTexture, dockModePlate, dockPlate, doorSlats, doorTracksTexture
 import { BREAK_TABLE, WALK, walkGraph } from '../../layout/walkways';
 import { siteDef, type SiteDef } from '../../config/sites';
 import { PALLET_TOP, carton, loadInto, pallet } from '../models/cargo';
+import { DOCK_GEAR, dockPose, rearGapAt } from '../dockPose';
+import { TRUCK_SPECS } from '../../config/vehicles';
 
 type Side = 'N' | 'S' | 'E' | 'W';
 const NORMALS: Record<Side, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
@@ -86,6 +89,47 @@ interface DoorParts {
   open: number;
 }
 
+/**
+ * The pit each dock door's leveller works in: a little wider and longer than the deck (render/dockPose.ts DOCK_GEAR),
+ * as deep as a deck can drop at its front (the slab and the floor are built round it).
+ */
+const PIT = { w: DOCK_GEAR.deck.w + 0.06, l: DOCK_GEAR.deck.d + 0.035, d: 0.45 };
+
+/** The stretches of [a, b] between holes `w` wide centred at `xs` (sorted). */
+function gapsBetween(a: number, b: number, xs: number[], w: number): [number, number][] {
+  const out: [number, number][] = [];
+  let cur = a;
+  for (const x of xs) {
+    if (x - w / 2 > cur) out.push([cur, x - w / 2]);
+    cur = Math.max(cur, x + w / 2);
+  }
+  if (b > cur) out.push([cur, b]);
+  return out;
+}
+
+/** The shelter's curtains round a door's opening: rest positions and sizes (the trailer presses them aside). */
+const CURTAIN = { outer: DOOR_WIDTH / 2 + 0.095, inner: 1.2, foot: FLOOR_Y + 0.2, top: FLOOR_Y + DOOR_HEIGHT - 0.2, head: FLOOR_Y + DOOR_HEIGHT + 0.25, headDrop: 1.35, flap: 0.32 };
+
+/** A dock door's moving machinery (render/dockPose.ts gives its pose from the simulation). */
+interface DockGear {
+  dockId: string;
+  x: number;
+  /** The deck, pivoting at its back edge, and the lip at its front edge (a child of the deck). */
+  deck: THREE.Group;
+  lip: THREE.Group;
+  /** The bay lamp's arm on its post, its lens, and the pool of light it throws (after dark). */
+  arm: THREE.Group;
+  lensMat: THREE.MeshBasicMaterial;
+  pool: THREE.Mesh;
+  /** The shelter's side curtains (anchored at their outer edge), the flaps they fold into along a trailer's sides, and the head curtain (anchored at its top). */
+  sides: THREE.Mesh[];
+  flaps: THREE.Mesh[];
+  head: THREE.Mesh | null;
+}
+
+/** The lamp's lens: lit warm white over the threshold, dark grey glass while folded. */
+const LENS = { lit: '#fff3d1', off: '#59606b' };
+
 /** A dock's status light: green free, amber with a truck on its way to it, red with a truck at it or shut for a fault. */
 export function dockLightColor(d: Pick<Dock, 'status'>): string {
   return d.status === 'available' ? '#1f9d62' : d.status === 'reserved' ? '#f0a020' : '#e0483e';
@@ -103,8 +147,16 @@ export class WarehouseLayer {
   private walls: WallSide[] = [];
   private roof = new THREE.Group();
   private roofMat = litMaterial({ vertexColors: true, transparent: false }, { roughness: 0.62, metalness: 0.18 });
+  /**
+   * The roof while it lifts away and fades: the same surface, see-through. A material of its own rather than the roof's
+   * switched to transparent, so lifting the roof never makes WebGL build a new program mid-frame (it is built ahead:
+   * warmObjects); it was the one-off 50 ms stall on the Operations view's first press.
+   */
+  private roofFadeMat = litMaterial({ vertexColors: true, transparent: true }, { roughness: 0.62, metalness: 0.18 });
+  private roofMesh: THREE.Mesh | null = null;
   private doors: DoorParts[] = [];
   private chargerScreens: ChargerScreen[] = [];
+  private gear: DockGear[] = [];
   private roofCut = 0;
 
   /** How far the roof is lifted away right now (0 on, 1 off), easing as the cutaway does: the sound goes inside with it. */
@@ -136,7 +188,7 @@ export class WarehouseLayer {
       o.geometry.dispose();
       // signs, plates, lights and floor numbers get their own materials per build
       const m = o.material;
-      if ((m instanceof THREE.MeshBasicMaterial || m instanceof THREE.MeshLambertMaterial || m instanceof THREE.MeshStandardMaterial) && !m.userData.shared && m !== this.roofMat && m !== this.doorMat) {
+      if ((m instanceof THREE.MeshBasicMaterial || m instanceof THREE.MeshLambertMaterial || m instanceof THREE.MeshStandardMaterial) && !m.userData.shared && m !== this.roofMat && m !== this.roofFadeMat && m !== this.doorMat) {
         m.map?.dispose();
         m.dispose();
       }
@@ -145,6 +197,7 @@ export class WarehouseLayer {
     this.walls = [];
     this.doors = [];
     this.chargerScreens = [];
+    this.gear = [];
     this.roof = new THREE.Group();
     this.interior = new THREE.Group();
   }
@@ -154,21 +207,35 @@ export class WarehouseLayer {
     const built = new Set(L.docks.map((d) => d.number - 1));
 
     // --- slab & floor ---------------------------------------------------------------
+    // the slab, with a pit inside each dock door for its leveller (the deck moves in it: render/dockPose.ts)
+    const pitXs = [...built].map((i) => DOCK_XS[i]!).sort((a, b) => a - b);
+    const zPit = z1 - PIT.l;
     const slab = new GeoBuilder();
-    slab.block(x1 - x0, FLOOR_Y, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2, P.slab, { ao: 0.8 });
-    // the floor: polished concrete in larger slabs than the yard
+    slab.block(x1 - x0, FLOOR_Y - PIT.d, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2, P.slab, { ao: 0.8 });
+    slab.block(x1 - x0, PIT.d, zPit - z0, (x0 + x1) / 2, FLOOR_Y - PIT.d, (z0 + zPit) / 2, P.slab);
+    for (const [a, b] of gapsBetween(x0, x1, pitXs, PIT.w)) slab.block(b - a, PIT.d, PIT.l, (a + b) / 2, FLOOR_Y - PIT.d, (zPit + z1) / 2, P.slab);
+    // the floor: polished concrete in larger slabs than the yard, round the pits
     const floor = new GeoBuilder();
-    floor.flat(x1 - x0 - 0.8, z1 - z0 - 0.8, (x0 + x1) / 2, FLOOR_Y + 0.005, (z0 + z1) / 2, P.floor);
+    const fx0 = x0 + 0.4;
+    const fx1 = x1 - 0.4;
+    floor.flat(fx1 - fx0, zPit - (z0 + 0.4), (fx0 + fx1) / 2, FLOOR_Y + 0.005, (z0 + 0.4 + zPit) / 2, P.floor);
+    for (const [a, b] of gapsBetween(fx0, fx1, pitXs, PIT.w)) floor.flat(b - a, z1 - 0.4 - zPit, (a + b) / 2, FLOOR_Y + 0.005, (zPit + z1 - 0.4) / 2, P.floor);
     this.group.add(mesh(planarUV(floor.build(), 14), groundMaterial(concreteTexture()), 'receive'));
     this.floorDetail(L, x0, x1, z0, z1);
-    // dock face: bumpers and levelers
-    for (const i of built) {
-      const dx = DOCK_XS[i]!;
-      for (const s of [-1, 1]) slab.block(0.35, 0.5, 0.3, dx + s * 1.35, 0.55, z1 + 0.15, P.bumper);
-      slab.flat(2.6, 1.6, dx, FLOOR_Y + 0.012, z1 - 0.8, P.leveler);
-      slab.box(2.6, 0.08, 0.3, dx, FLOOR_Y - 0.028, z1 + 0.15, P.leveler); // its lip over the edge, level with the plate
+    // dock face: rubber bumpers on steel plates either side of each door; each pit lined dark
+    for (const dx of pitXs) {
+      for (const s of [-1, 1]) {
+        slab.box(0.46, 0.62, 0.02, dx + s * 1.35, 0.8, z1 + 0.01, '#7d858e');
+        slab.block(0.34, 0.5, 0.28, dx + s * 1.35, 0.55, z1 + 0.16, P.bumper);
+        for (const y of [0.68, 0.8, 0.92]) slab.box(0.36, 0.018, 0.29, dx + s * 1.35, y, z1 + 0.16, '#2c3037');
+      }
+      const pw = PIT.w;
+      slab.flat(pw - 0.02, PIT.l - 0.02, dx, FLOOR_Y - PIT.d + 0.004, zPit + PIT.l / 2, '#3b4047');
+      slab.box(pw - 0.02, PIT.d - 0.02, 0.008, dx, FLOOR_Y - PIT.d / 2, zPit + 0.005, '#4a5058');
+      for (const s of [-1, 1]) slab.box(0.008, PIT.d - 0.02, PIT.l - 0.02, dx + s * (pw / 2 - 0.005), FLOOR_Y - PIT.d / 2, zPit + PIT.l / 2, '#4a5058');
     }
     this.group.add(mesh(slab.build(), undefined, 'receive'));
+    this.buildDockGear(L);
 
     // --- interior floor paint -----------------------------------------------------------
     // (the wear and tone decals lie between the floor and the paint: the lines stay clean over them)
@@ -182,12 +249,14 @@ export class WarehouseLayer {
     paint.line(x0 + 0.6, cz - 2.1, x1 - 0.6, cz - 2.1, 0.12, yOf(P.floorLine), P.floorLine);
     paint.dashed(x0 + 1, cz, x1 - 1, cz, 0.08, yOf('#ffffff'), '#ffffff', 1.2, 1.2);
     for (const d of L.docks) {
+      // (the paint stops short of the leveller's pit: the deck moves, the paint does not)
+      const pitEdge = z1 - PIT.l - 0.08;
       if (this.conveyors.includes(d.id)) {
         // a conveyor dock: the line runs up the lane, fenced off in yellow (no forklift goes in), the crew's walkway beside it
-        paint.outline(d.x - 0.75, cz + 2.4, d.x + 0.75, z1 - 0.3, 0.1, yOf(P.floorLine), P.floorLine);
+        paint.outline(d.x - 0.75, cz + 2.4, d.x + 0.75, pitEdge, 0.1, yOf(P.floorLine), P.floorLine);
         for (let k = 0; k < 9; k++) {
-          const zz = z1 - 1.4 - k * 0.8;
-          if (zz < cz + 2.6) break;
+          const zz = pitEdge - 0.25 - k * 0.8;
+          if (zz - 0.5 < cz + 2.6) break;
           paint.line(d.x - 0.65, zz, d.x + 0.65, zz - 0.5, 0.1, yOf(P.floorLine), P.floorLine);
         }
         continue;
@@ -197,7 +266,7 @@ export class WarehouseLayer {
         const sx = d.x + s * INTERIOR.stageDx;
         paint.outline(sx - 0.75, INTERIOR.stageRows[3]! - 0.75, sx + 0.75, INTERIOR.stageRows[0]! + 0.75, 0.07, yOf(P.floorWhite), P.floorWhite);
       }
-      paint.line(d.x, z1 - 0.4, d.x, cz + 2.1, 0.06, yOf('#aeb3b8'), '#aeb3b8');
+      paint.line(d.x, pitEdge, d.x, cz + 2.1, 0.06, yOf('#aeb3b8'), '#aeb3b8');
     }
     // charging bay
     const cbx0 = BUILDING.x0 + 0.4;
@@ -286,6 +355,23 @@ export class WarehouseLayer {
       else if (this.outbound.includes(d.id)) floorWord('OUTBOUND', '#3864f0', d.x, -20.5, 2.8);
     }
     if (L.sortingArea) floorWord('SORTATION', '#3864f0', (INTERIOR.sortSpurX + INTERIOR.sortBayXs[INTERIOR.sortBayXs.length - 1]!) / 2 + 0.6, INTERIOR.sortLaneZ + 0.02, 3.6);
+    // each rack aisle's name painted in its mouth, as the forklifts and the Performance page call it
+    const aisles = [...new Set(RACK_FACES.slice(0, L.rackFaces).map((f) => f.aisle))];
+    const mouthZ = INTERIOR.rackBays[0]! + INTERIOR.bayLength / 2 - 0.55;
+    for (const a of aisles) floorWord(`AISLE ${a + 1}`, '#c9a01c', AISLE_XS[a]!, mouthZ, 2.2);
+    // after dark: pools of light under the high-bay lamps (down the aisles, along the cross aisle, over the staging
+    // lanes, the sort benches, the chargers and the break area), drawn only at night (nightLights.ts)
+    const lamps: { x: number; z: number; r: number; y: number }[] = [];
+    const ly = FLOOR_Y + 0.04;
+    for (const a of aisles) for (const z of [-30.2, -36.6, -42.6]) lamps.push({ x: AISLE_XS[a]!, z, r: 3.4, y: ly });
+    for (let x = BUILDING.x0 + 5; x < Math.min(this.edge, BUILDING.x1) - 3; x += 8) lamps.push({ x, z: INTERIOR.crossZ, r: 3.8, y: ly });
+    for (const d of L.docks) lamps.push({ x: d.x, z: INTERIOR.stageRows[1]! - 0.6, r: 3.6, y: ly });
+    if (L.sortingArea) for (const bx of [INTERIOR.sortBayXs[0]!, INTERIOR.sortBayXs[INTERIOR.sortBayXs.length - 1]!]) lamps.push({ x: bx, z: INTERIOR.sortLaneZ + 0.8, r: 2.8, y: ly });
+    for (const zc of INTERIOR.chargerZs) lamps.push({ x: INTERIOR.chargerX + 0.6, z: zc, r: 2.2, y: ly });
+    lamps.push({ x: BREAK_TABLE.x, z: BREAK_TABLE.z, r: 2.6, y: ly });
+    const highBay = lightPools(lamps);
+    highBay.name = 'high-bay-light';
+    this.interior.add(highBay);
 
     // --- contact shadows on the floor -------------------------------------------------------
     const contact = new ContactShadows();
@@ -337,6 +423,19 @@ export class WarehouseLayer {
       // yellow rack-end protectors where the aisle meets the cross aisle, as every warehouse has
       for (const x of xs) rack.cyl(0.07, 0.07, 0.7, 8, x, FLOOR_Y + 0.35, zFront + 0.5, '#f2c230');
       rack.box(depth - 0.1, 0.06, 0.06, face.x, FLOOR_Y + 0.62, zFront + 0.5, '#f2c230');
+      // a location label on the aisle side of each bay's beams (white with its barcode), and the rack's load notice
+      // on its end frame, facing the cross aisle
+      const ax = face.x - face.side * (depth / 2 - 0.05) - face.side * 0.0375;
+      for (const ly of INTERIOR.rackLevels.slice(1)) {
+        for (let k = 0; k < bays.length; k++) {
+          const z = zFront - (k + 0.5) * INTERIOR.bayLength;
+          rack.box(0.004, 0.075, 0.2, ax - face.side * 0.002, FLOOR_Y + ly - 0.08, z, '#f4f6fa');
+          rack.box(0.004, 0.022, 0.13, ax - face.side * 0.005, FLOOR_Y + ly - 0.085, z, '#2b2f3a');
+        }
+      }
+      rack.box(0.38, 0.3, 0.004, face.x, FLOOR_Y + 1.15, zFront + 0.044, '#f2c230');
+      rack.box(0.3, 0.05, 0.004, face.x, FLOOR_Y + 1.2, zFront + 0.047, '#2b2f3a');
+      rack.box(0.22, 0.03, 0.004, face.x, FLOOR_Y + 1.1, zFront + 0.047, '#2b2f3a');
       contact.around(face.x - depth / 2, zBack, face.x + depth / 2, zFront, 0.9, 0.2, cy, 0.14);
     }
     // cold room racks
@@ -740,6 +839,7 @@ export class WarehouseLayer {
         signal.position.set(dk.x + SIGNAL.dx, SIGNAL.lampY, zW + SIGNAL.dz);
         this.group.add(signal);
         this.doors.push({ dockId: dk.id, door, light, lightMat, signal, signalMat, open: 0 });
+        this.addCurtains(dk.id, dk.x, zW, south.details);
       }
       // wall signs: on the company's end of the dock wall (west of Dock 1 when it has only part of the building)
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', `${this.site.code} · ${this.site.short}`), transparent: true }));
@@ -839,6 +939,7 @@ export class WarehouseLayer {
     roofMesh.castShadow = true;
     roofMesh.receiveShadow = true;
     this.roof.add(roofMesh);
+    this.roofMesh = roofMesh;
     this.group.add(this.roof);
   }
 
@@ -878,14 +979,175 @@ export class WarehouseLayer {
     // inside each door, where forklifts drive straight into the trailers and back: the tracks of the bay outside,
     // smaller and fainter (the door at the top of the texture, so it faces the dock wall)
     if (!L.docks.length) return;
+    // (behind the leveller's pit: the deck moves under them)
     const tracks = mesh(
-      decalQuads(L.docks.map((d) => ({ x: d.x, z: DOCK_WALL_Z - 1.7, w: 1.9, d: 3.2, rot: 0 })), FLOOR_Y + 0.012),
+      decalQuads(L.docks.map((d) => ({ x: d.x, z: DOCK_WALL_Z - PIT.l - 1.65, w: 1.9, d: 3.2, rot: 0 })), FLOOR_Y + 0.012),
       floorDecalMaterial(doorTracksTexture()),
       'none',
     );
     tracks.name = 'floor-door-tracks';
     tracks.renderOrder = 1;
     this.interior.add(tracks);
+  }
+
+  /**
+   * Each dock door's leveller and bay lamp: the deck in its pit (a pivot at its back edge) with its lip (a pivot along
+   * its front edge), the lamp's post with its swing arm and lens, and the pool of light it throws after dark. On the
+   * floor, not on the wall, so they stay drawn when the wall is cut away (the Operations view); posed every frame from
+   * the dock and its truck (update, render/dockPose.ts).
+   */
+  private buildDockGear(L: SiteLayout): void {
+    const { deck: D, lip: LP, lamp: LM } = DOCK_GEAR;
+    const z1 = BUILDING.z1;
+    const steel = '#8b9199';
+    const stripe = (k: number) => (k % 2 ? '#2b2f3a' : '#f2c230');
+    // the deck, from its hinge (z 0) to its front edge (z D.d), its top a few millimetres over the floor's; tread bars
+    // across it, a hazard band along its front edge, and the toe guards under its sides that show while it lifts
+    const dg = new GeoBuilder();
+    dg.box(D.w, D.t, D.d, 0, 0.008 - D.t / 2, D.d / 2, steel, { top: 1.02 });
+    for (let z = 0.2; z < D.d - 0.28; z += 0.25) dg.box(D.w - 0.1, 0.006, 0.04, 0, 0.011, z, '#7b8189');
+    for (let k = 0; k < 8; k++) dg.box(D.w / 8, 0.004, 0.12, -D.w / 2 + (k + 0.5) * (D.w / 8), 0.01, D.d - 0.08, stripe(k));
+    for (const s of [-1, 1]) for (let k = 0; k < 8; k++) dg.box(0.02, 0.36, D.d / 8, s * (D.w / 2 - 0.03), -0.2, (k + 0.5) * (D.d / 8), stripe(k));
+    dg.cyl(0.035, 0.035, D.w - 0.06, 8, 0, -0.035, 0.04, '#3a414c', { rz: Math.PI / 2 });
+    const deckGeo = dg.build();
+    // the lip, from its hinge along the deck's front edge (z 0) to its tip (z LP.l), a yellow band by the hinge
+    const lg = new GeoBuilder();
+    lg.box(LP.w, LP.t, LP.l, 0, LP.t / 2, LP.l / 2, steel, { top: 1.02 });
+    lg.box(LP.w, 0.004, 0.05, 0, LP.t + 0.002, 0.045, '#f2c230');
+    lg.cyl(0.03, 0.03, LP.w - 0.1, 8, 0, 0.012, 0, '#3a414c', { rz: Math.PI / 2 });
+    const lipGeo = lg.build();
+    // the lamp: its post on a base plate, beside the door just inside the wall (the arm swings from its top)
+    const st = new GeoBuilder();
+    // the arm, from the post (x 0) out to the lamp's housing at its end
+    const ag = new GeoBuilder();
+    ag.box(LM.arm, 0.045, 0.045, LM.arm / 2, 0, 0, '#3a414c');
+    ag.box(0.24, 0.16, 0.2, LM.arm + 0.06, -0.07, 0, '#2b2f3a');
+    const armGeo = ag.build();
+    const lensGeo = new THREE.BoxGeometry(0.024, 0.12, 0.16);
+    for (const d of L.docks) {
+      const px = d.x + LM.dx;
+      const pz = z1 + LM.dz;
+      st.block(0.24, 0.02, 0.24, px, FLOOR_Y, pz, '#3a414c');
+      st.block(0.08, LM.postH, 0.08, px, FLOOR_Y + 0.02, pz, '#2f353e');
+      st.box(0.12, 0.08, 0.12, px, FLOOR_Y + 0.02 + LM.postH, pz, '#3a414c');
+      const deck = new THREE.Group();
+      deck.name = `leveller:${d.id}`;
+      deck.position.set(d.x, FLOOR_Y, z1 + 0.005 - D.d);
+      deck.add(mesh(deckGeo));
+      const lip = new THREE.Group();
+      lip.position.set(0, 0.008, D.d);
+      lip.rotation.x = Math.PI / 2;
+      lip.add(mesh(lipGeo));
+      deck.add(lip);
+      const arm = new THREE.Group();
+      arm.position.set(px, FLOOR_Y + 0.02 + LM.postH, pz);
+      arm.rotation.y = LM.parked;
+      arm.add(mesh(armGeo, undefined, 'cast'));
+      const lensMat = new THREE.MeshBasicMaterial({ color: LENS.off });
+      const lens = new THREE.Mesh(lensGeo, lensMat);
+      lens.position.set(LM.arm + 0.192, -0.07, 0);
+      arm.add(lens);
+      // the pool it throws over the threshold, inside the door (after dark only, like every pool: nightLights.ts)
+      const pool = lightPools([{ x: d.x - 0.3, z: z1 - 1.05, r: 1.2, y: FLOOR_Y + 0.035 }]);
+      pool.visible = false;
+      this.interior.add(deck, arm);
+      this.group.add(pool);
+      this.gear.push({ dockId: d.id, x: d.x, deck, lip, arm, lensMat, pool, sides: [], flaps: [], head: null });
+    }
+    if (!st.empty) this.interior.add(mesh(st.build()));
+  }
+
+  /**
+   * The shelter's curtains round dock `dockId`'s opening, on the wall (they go with it when it is cut away): a side
+   * curtain each side, anchored at the shelter's frame and hanging in towards the opening, the flaps they fold into
+   * along a trailer's sides, and the head curtain hanging from the header. A trailer backing in presses them aside
+   * (update).
+   */
+  private addCurtains(dockId: string, x: number, zW: number, into: THREE.Group): void {
+    const g = this.gear.find((k) => k.dockId === dockId);
+    if (!g) return;
+    const front = zW + DOCK_GEAR.shelter.front;
+    const w0 = CURTAIN.outer - CURTAIN.inner;
+    const h = CURTAIN.top - CURTAIN.foot;
+    const pvc = '#30353c';
+    for (const s of [-1, 1]) {
+      // from its outer edge (x 0) in towards the opening (x -s w0), its face in the shelter's front plane
+      const b = new GeoBuilder();
+      b.box(w0, h, 0.02, (-s * w0) / 2, h / 2, -0.01, pvc);
+      for (const f of [0.34, 0.67]) b.box(0.012, h - 0.06, 0.004, -s * w0 * f, h / 2, 0.002, '#202429');
+      const side = mesh(b.build(), undefined, 'cast');
+      side.position.set(x + s * CURTAIN.outer, CURTAIN.foot, front);
+      into.add(side);
+      g.sides.push(side);
+      // the flap folding back along the trailer's side, from the front plane towards the wall
+      const f = new GeoBuilder();
+      f.box(0.02, h - 0.1, CURTAIN.flap, 0, h / 2, -CURTAIN.flap / 2, pvc);
+      const flap = mesh(f.build(), undefined, 'cast');
+      flap.position.set(x + s * CURTAIN.inner, CURTAIN.foot, front - 0.025);
+      flap.visible = false;
+      into.add(flap);
+      g.flaps.push(flap);
+    }
+    const hb = new GeoBuilder();
+    hb.box(DOOR_WIDTH + 0.4, CURTAIN.headDrop, 0.02, 0, -CURTAIN.headDrop / 2, -0.01, pvc);
+    for (const f of [-0.5, -0.17, 0.17, 0.5]) hb.box(0.012, CURTAIN.headDrop - 0.05, 0.004, f * (DOOR_WIDTH + 0.4) * 0.5, -CURTAIN.headDrop / 2, 0.002, '#202429');
+    const head = mesh(hb.build(), undefined, 'cast');
+    head.position.set(x, CURTAIN.head, front - 0.012);
+    into.add(head);
+    g.head = head;
+  }
+
+  /** Pose every dock door's machinery from its dock and the truck at it (render/dockPose.ts). */
+  private poseDockGear(s: GameState, alpha: number): void {
+    if (!this.gear.length) return;
+    const clearing = new Map<string, Truck>();
+    for (const t of Object.values(s.trucks)) if (t.clearingDock && t.spawned) clearing.set(t.clearingDock, t);
+    const { deck: D, lip: LP, lamp: LM } = DOCK_GEAR;
+    for (const g of this.gear) {
+      const dock = s.docks[g.dockId];
+      if (!dock) continue;
+      // the dock's own truck, or the one pulling out of it while that one is still on its way
+      let truck: Truck | undefined;
+      let gap: number | null = null;
+      for (const t of [dock.truckId ? s.trucks[dock.truckId] : undefined, clearing.get(dock.id)]) {
+        if (!t || !t.spawned || t.pts.length < 2) continue;
+        const pts = t.pts.map((b, i) => {
+          const a = t.prevPts[i] ?? b;
+          return { x: a.x + (b.x - a.x) * alpha, z: a.z + (b.z - a.z) * alpha };
+        });
+        const tg = rearGapAt(pts, TRUCK_SPECS[t.kind].rearOverhang, g.x, BUILDING.z1);
+        if (!truck || (tg !== null && (gap === null || tg < gap))) {
+          truck = t;
+          gap = tg;
+        }
+      }
+      const pose = dockPose(dock, truck, gap, truck ? TRUCK_SPECS[truck.kind].width : undefined);
+      // the deck lifts by its front edge (it pivots at its back); the lip swings from hanging down to the trailer's floor
+      const deckAngle = -Math.asin(Math.max(-0.9, Math.min(0.9, pose.deck / D.d)));
+      g.deck.rotation.x = deckAngle;
+      const rest = Math.asin(Math.max(-0.95, Math.min(0.95, -pose.lipDrop / LP.l)));
+      g.lip.rotation.x = Math.PI / 2 + (rest - Math.PI / 2) * pose.lip - deckAngle;
+      g.arm.rotation.y = LM.parked + (LM.out - LM.parked) * pose.lamp;
+      g.lensMat.color.set(pose.lampLit ? LENS.lit : LENS.off);
+      g.pool.visible = pose.lampLit;
+      // the curtains: pressed aside to the trailer's sides and up to its roof, as far as its rear is in the shelter
+      const w0 = CURTAIN.outer - CURTAIN.inner;
+      const press = pose.trailer && pose.trailer.halfWidth + 0.02 > CURTAIN.inner ? pose.seal : 0;
+      const pressed = pose.trailer ? Math.min(w0, CURTAIN.outer - (pose.trailer.halfWidth + 0.02)) / w0 : 1;
+      g.sides.forEach((m, i) => {
+        m.scale.x = 1 + (pressed - 1) * press;
+        const f = g.flaps[i]!;
+        f.visible = press > 0.02;
+        f.scale.z = Math.max(0.001, press);
+        if (pose.trailer) f.position.x = g.x + (i === 0 ? -1 : 1) * (pose.trailer.halfWidth + 0.025);
+      });
+      if (g.head) {
+        const lowest = CURTAIN.head - CURTAIN.headDrop;
+        const roof = pose.trailer ? pose.trailer.roof + 0.02 : 0;
+        const lift = roof > lowest ? (CURTAIN.head - roof) / CURTAIN.headDrop : 1;
+        g.head.scale.y = 1 + (lift - 1) * pose.seal;
+      }
+    }
   }
 
   /** Docks with a conveyor up their lane (layout/conveyors.ts), whose floor is painted for it instead of staging lanes. */
@@ -908,7 +1170,8 @@ export class WarehouseLayer {
    * Per-frame animation. `camDir` is the horizontal direction from the view
    * target towards the camera; `cutTarget` 0..1 is how far to cut away.
    */
-  update(dt: number, s: GameState, camDir: { x: number; z: number }, cutTarget: number): void {
+  update(dt: number, s: GameState, camDir: { x: number; z: number }, cutTarget: number, alpha = 1): void {
+    this.poseDockGear(s, alpha);
     const k = 1 - Math.exp(-dt * 7);
     for (const w of this.walls) {
       const [nx, nz] = NORMALS[w.side];
@@ -925,13 +1188,10 @@ export class WarehouseLayer {
     const rc = this.roofCut;
     this.roof.visible = rc < 0.985;
     this.roof.position.y = rc * 6;
-    const transparent = rc > 0.01;
-    if (this.roofMat.transparent !== transparent) {
-      this.roofMat.transparent = transparent;
-      this.roofMat.needsUpdate = true;
-    }
-    this.roofMat.opacity = 1 - rc;
-    this.roofMat.depthWrite = rc < 0.5;
+    // solid while it is on (drawn early, hiding the interior from the GPU), see-through while it lifts and fades
+    if (this.roofMesh) this.roofMesh.material = rc > 0.01 ? this.roofFadeMat : this.roofMat;
+    this.roofFadeMat.opacity = 1 - rc;
+    this.roofFadeMat.depthWrite = rc < 0.5;
     // doors and status lights
     for (const d of this.doors) {
       const dock = s.docks[d.dockId];
@@ -957,6 +1217,18 @@ export class WarehouseLayer {
         c.fill.position.y = FLOOR_Y + FILL.foot + (FILL.h * frac) / 2;
       }
     }
+  }
+
+  /**
+   * What WebGL should build ahead (WorldRenderer.warmUp): the roof as it fades, which only the first lift would
+   * otherwise ask for. A stand-in sharing the roof's geometry, shaded as the roof is (it receives shadows).
+   */
+  warmObjects(): THREE.Object3D[] {
+    if (!this.roofMesh) return [];
+    const m = new THREE.Mesh(this.roofMesh.geometry, this.roofFadeMat);
+    m.receiveShadow = true;
+    m.castShadow = true;
+    return [m];
   }
 
   /** How cut away the building currently is (0..1) — used to gate interior picking. */

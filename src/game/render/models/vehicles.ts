@@ -135,36 +135,115 @@ function cab(b: GeoBuilder, x0: number, x1: number, width: number, h0: number, h
 }
 
 /**
- * Cargo box with the carrier's accent band; spans x0 (front) .. x1 (rear). A rub rail along the bottom edge
- * with amber marker lights, rails and ribs on the roof; at the back, a pair of doors with their hinges and
- * locking bars, the lights, the number plate and the underride guard.
+ * The load space of each kind of truck, in the frame of the part that carries it (the rigid body's front axle, the
+ * trailer's kingpin): the box from `front` to `rear` (x), its floor (`bed`, the top of the floor above the ground)
+ * and its roof. The dock's leveller reaches the bed (render/dockPose.ts), the cargo stands on it (layers/pallets.ts).
+ */
+export interface LoadSpace {
+  front: number;
+  rear: number;
+  bed: number;
+  roof: number;
+  /** Inside, wall to wall. */
+  inner: number;
+}
+
+const SEMI_TRAILER_REAR = -(TRUCK_SPECS.semi.links[1]! + TRUCK_SPECS.semi.rearOverhang);
+export const LOAD_SPACE: Record<TruckKind, LoadSpace> = {
+  van: { front: -1.03, rear: -(TRUCK_SPECS.van.links[0]! + TRUCK_SPECS.van.rearOverhang), bed: 0.85, roof: 3.0, inner: TRUCK_SPECS.van.width - 0.16 },
+  box: { front: -1.33, rear: -(TRUCK_SPECS.box.links[0]! + TRUCK_SPECS.box.rearOverhang), bed: 1.0, roof: 3.55, inner: TRUCK_SPECS.box.width - 0.16 },
+  semi: { front: 1.25, rear: SEMI_TRAILER_REAR, bed: 1.3, roof: 4.05, inner: TRUCK_SPECS.semi.width - 0.16 },
+};
+
+/** The rear frame round the door opening: its posts, its header, and the roller shutter's housing under the roof. */
+const REAR = { post: 0.1, header: 0.3, depth: 0.12 };
+
+/**
+ * Cargo box with the carrier's accent band; spans x0 (front) .. x1 (rear), its floor's top at y0 (the bed). Built
+ * hollow, walls, floor and roof, lined inside in grey ply, so the load shows through the open rear: a rub rail along
+ * the bottom edge with amber marker lights, rails and ribs on the roof; at the back, a steel frame round the opening
+ * (the roller shutter that closes it is a mesh of its own, rolled up while the truck stands open at a dock:
+ * shutterGeometry), the lights, the number plate and the underride guard.
  */
 function cargoBox(b: GeoBuilder, x0: number, x1: number, width: number, y0: number, y1: number, accent: string) {
   const len = x0 - x1;
   const cx = (x0 + x1) / 2;
   const hw = width / 2;
   const h = y1 - y0;
-  const my = (y0 + y1) / 2;
-  b.rbox(len, h, width, 0.14, cx, my, 0, P.truckWhite, { ao: 0.9, top: 0.97 });
-  // accent band low on both sides, the rub rail under it and the marker lights between
-  b.box(len * 0.995, 0.34, width + 0.02, cx, y0 + 0.42, 0, accent);
-  b.box(len * 0.98, 0.06, width + 0.03, cx, y0 + 0.12, 0, P.truckGrey);
+  const wall = 0.05;
+  const floor = 0.12;
+  // the shell: two side walls, the front wall between them, the floor under and the roof over (rounded at its edges)
+  for (const s of [-1, 1]) b.rbox(len, h - 0.1, wall, 0.02, cx, y0 + (h - 0.1) / 2, s * (hw - wall / 2), P.truckWhite, { ao: 0.9 });
+  b.box(0.06, h - 0.1, width - 2 * wall, x0 - 0.03, y0 + (h - 0.1) / 2, 0, P.truckWhite, { ao: 0.9 });
+  b.box(len, floor, width, cx, y0 - floor / 2, 0, P.truckGrey);
+  b.rbox(len, 0.1, width, 0.04, cx, y1 - 0.05, 0, P.truckWhite, { top: 0.97 });
+  // the lining: ply walls and a darker deck, a little in from the shell (light reaches only so far in)
+  const lining = '#a39a8c';
+  const ix0 = x1 + REAR.depth + 0.01;
+  const ilen = x0 - 0.065 - ix0;
+  for (const s of [-1, 1]) b.box(ilen, h - 0.16, 0.012, ix0 + ilen / 2, y0 + (h - 0.16) / 2 + 0.01, s * (hw - wall - 0.007), lining);
+  b.box(0.012, h - 0.16, width - 2 * wall - 0.03, x0 - 0.067, y0 + (h - 0.16) / 2 + 0.01, 0, shade(lining, 0.86));
+  b.box(ilen, 0.006, width - 2 * wall - 0.03, ix0 + ilen / 2, y0 + 0.003, 0, '#6e655a');
+  b.box(ilen, 0.012, width - 2 * wall - 0.03, ix0 + ilen / 2, y1 - 0.106, 0, shade(lining, 0.75));
+  // accent band low on both sides, the rub rail under it and the marker lights between (one strip a side: across
+  // the box they would cut through the load space)
   for (const s of [-1, 1]) {
-    for (const k of [0.15, 0.5, 0.85]) b.box(0.1, 0.05, 0.02, x1 + len * k, y0 + 0.19, s * (hw + 0.02), P.amber);
-    b.box(len * 0.96, 0.05, 0.06, cx, y1 - 0.01, s * (hw - 0.02), P.truckGrey);
+    b.box(len * 0.995, 0.34, 0.02, cx, y0 + 0.42, s * (hw + 0.01), accent);
+    b.box(len * 0.98, 0.06, 0.03, cx, y0 + 0.12, s * (hw + 0.015), P.truckGrey);
+    for (const k of [0.15, 0.5, 0.85]) b.box(0.1, 0.05, 0.02, x1 + len * k, y0 + 0.19, s * (hw + 0.035), P.amber);
+    b.box(len * 0.96, 0.05, 0.06, cx, y1 + 0.025, s * (hw - 0.04), P.truckGrey);
   }
-  for (let k = 1; k <= 3; k++) b.box(0.05, 0.03, width * 0.9, x1 + (len * k) / 4, y1 + 0.005, 0, P.truckGrey);
-  // rear doors: the panel, the seam between them, hinges, locking bars
-  b.box(0.05, h * 0.92, width * 0.94, x1 - 0.005, my, 0, P.truckGrey);
-  b.box(0.06, h * 0.9, 0.05, x1 - 0.02, my, 0, '#b9c1cf');
+  for (let k = 1; k <= 3; k++) b.box(0.05, 0.03, width * 0.84, x1 + (len * k) / 4, y1 + 0.015, 0, P.truckGrey);
+  // the rear frame: a post each side, the header with the shutter's housing, the sill over the floor's end
+  const fx = x1 + REAR.depth / 2 - 0.012;
+  for (const s of [-1, 1]) b.box(REAR.depth, h - 0.1, REAR.post, fx, y0 + (h - 0.1) / 2, s * (hw - REAR.post / 2 + 0.012), P.truckGrey);
+  b.box(REAR.depth, REAR.header, width - 2 * REAR.post + 0.024, fx, y1 - 0.1 - REAR.header / 2, 0, P.truckGrey);
+  b.box(REAR.depth + 0.02, 0.05, width - 2 * REAR.post + 0.024, fx - 0.005, y0 - 0.019, 0, P.truckDark);
   for (const s of [-1, 1]) {
-    for (const f of [0.2, 0.5, 0.8]) b.box(0.06, 0.12, 0.05, x1 - 0.02, y0 + h * f, s * (hw - 0.03), P.truckDark);
-    for (const f of [0.12, 0.3]) b.box(0.04, h * 0.84, 0.04, x1 - 0.045, my, s * width * f, P.truckDark);
-    b.box(0.05, 0.16, 0.22, x1 - 0.03, y0 + 0.25, s * width * 0.38, P.taillight);
+    b.box(0.05, 0.16, 0.08, x1 - 0.035, y0 + 0.25, s * (hw - 0.05), P.taillight);
+    b.box(0.05, 0.12, 0.06, x1 - 0.035, y1 - 0.25, s * (hw - 0.05), P.amber);
   }
-  b.box(0.02, 0.11, 0.5, x1 - 0.047, y0 + 0.25, 0, P.plate);
+  b.box(0.02, 0.11, 0.5, x1 - 0.022, y0 - 0.17, 0, P.plate);
   // underride guard
   b.box(0.12, 0.12, width * 0.9, x1 + 0.1, y0 - 0.32, 0, P.truckDark);
+}
+
+const shutterCache = new Map<TruckKind, THREE.BufferGeometry>();
+
+/**
+ * A truck's roller shutter, closing the rear frame's opening: slats with their ribs and a bottom rail with its
+ * handle, built with its top edge at y = 0 and hanging down (the vehicle layer places it at the top of the opening
+ * and rolls it up by scaling it there, as the dock doors roll), in the frame of the part carrying the box.
+ */
+export function shutterGeometry(kind: TruckKind): THREE.BufferGeometry {
+  const hit = shutterCache.get(kind);
+  if (hit) return hit;
+  const ls = LOAD_SPACE[kind];
+  const spec = TRUCK_SPECS[kind];
+  const w = spec.width - 2 * REAR.post + 0.02;
+  const h = shutterDrop(kind);
+  const x = ls.rear + 0.02;
+  const b = new GeoBuilder();
+  b.box(0.03, h, w, x, -h / 2, 0, '#d9dee5');
+  const ribs = Math.max(4, Math.round(h / 0.22));
+  for (let k = 1; k < ribs; k++) b.box(0.012, 0.025, w - 0.04, x - 0.02, -(k * h) / ribs, 0, '#b9c1cf');
+  b.box(0.046, 0.08, w - 0.004, x - 0.012, -h + 0.04, 0, '#8f98a8');
+  b.box(0.03, 0.04, 0.3, x - 0.045, -h + 0.12, 0, P.truckDark);
+  const g = b.build();
+  shutterCache.set(kind, g);
+  return g;
+}
+
+/** How far the shutter hangs from the top of the opening to the sill when shut (m). */
+export function shutterDrop(kind: TruckKind): number {
+  const ls = LOAD_SPACE[kind];
+  return ls.roof - 0.1 - REAR.header - ls.bed;
+}
+
+/** The top of the rear opening, where the shutter rolls up to (m above the ground). */
+export function shutterTop(kind: TruckKind): number {
+  const ls = LOAD_SPACE[kind];
+  return ls.roof - 0.1 - REAR.header;
 }
 
 /** Side underrun bars between the wheels, from x0 back to x1. */
@@ -376,6 +455,12 @@ export const FORKLIFT_GUARD_Y = 2.27;
 
 interface ForkliftGeometries {
   body: THREE.BufferGeometry;
+  /**
+   * The mast: its uprights and cross members, the inner rails, the lift cylinder, the chains, the hoses and the sheave,
+   * built about its pivot at the foot of the uprights (render/forkliftPose.ts MAST), so it tilts there; the carriage
+   * rides on it.
+   */
+  mast: THREE.BufferGeometry;
   carriage: THREE.BufferGeometry;
   /** The work lamps' lenses, on the guard's front corners, drawn with the glowing material so they light up at night while the forklift works. */
   lamps: THREE.BufferGeometry;
@@ -425,22 +510,26 @@ export function forkliftGeometries(): ForkliftGeometries {
   }
   // tow pin on the counterweight
   b.cyl(0.035, 0.035, 0.12, 8, -1.27, 0.5, 0, P.forkliftDark, { rz: Math.PI / 2 });
-  // mast: the outer uprights and their cross members, the inner rails, the lift cylinder and the chains
-  for (const z of [-0.36, 0.36]) b.box(0.1, 2.3, 0.1, 0.7, 1.28, z, P.forkliftDark);
-  b.box(0.1, 0.1, 0.82, 0.7, 2.4, 0, P.forkliftDark);
-  b.box(0.1, 0.1, 0.82, 0.7, 0.24, 0, P.forkliftDark);
-  for (const z of [-0.26, 0.26]) b.box(0.06, 2.0, 0.06, 0.71, 1.3, z, '#8a94a6');
-  b.cyl(0.045, 0.045, 1.78, 8, 0.66, 1.21, 0, '#9aa5b7');
-  for (const z of [-0.14, 0.14]) b.box(0.02, 1.7, 0.03, 0.66, 1.25, z, '#1d222c');
+  // mast (about its pivot at the foot of the uprights, x 0.7 and y 0.24 here): the outer uprights and their cross
+  // members, the inner rails, the lift cylinder and the chains
+  const m = new GeoBuilder();
+  const mx = 0.7;
+  const my = 0.24;
+  for (const z of [-0.36, 0.36]) m.box(0.1, 2.3, 0.1, 0.7 - mx, 1.28 - my, z, P.forkliftDark);
+  m.box(0.1, 0.1, 0.82, 0.7 - mx, 2.4 - my, 0, P.forkliftDark);
+  m.box(0.1, 0.1, 0.82, 0.7 - mx, 0.24 - my, 0, P.forkliftDark);
+  for (const z of [-0.26, 0.26]) m.box(0.06, 2.0, 0.06, 0.71 - mx, 1.3 - my, z, '#8a94a6');
+  m.cyl(0.045, 0.045, 1.78, 8, 0.66 - mx, 1.21 - my, 0, '#9aa5b7');
+  for (const z of [-0.14, 0.14]) m.box(0.02, 1.7, 0.03, 0.66 - mx, 1.25 - my, z, '#1d222c');
   // the tilt cylinders from the frame to the mast, the hose sheave on the mast head and the hoses down its inner rails
   // (Graphics 2.0: the 1.14 mast read as two posts), the battery cover's vents and a grab handle on the rear post
   for (const s of [-1, 1]) {
     b.cyl(0.05, 0.05, 0.36, 8, 0.52, 0.98, s * 0.47, '#9aa5b7', { rz: -1.15 });
     b.cyl(0.035, 0.035, 0.2, 8, 0.62, 1.04, s * 0.47, P.forkliftDark, { rz: -1.15 });
-    b.box(0.025, 1.9, 0.025, 0.735, 1.32, s * 0.2, '#1d222c');
+    m.box(0.025, 1.9, 0.025, 0.735 - mx, 1.32 - my, s * 0.2, '#1d222c');
     for (const y of [0.78, 0.88, 0.98]) b.box(0.42, 0.025, 0.02, -0.2, y, s * (0.56 + OFF + 0.01), P.forkliftDark);
   }
-  b.cyl(0.07, 0.07, 0.36, 10, 0.73, 2.47, 0, P.forkliftDark, { rx: Math.PI / 2 });
+  m.cyl(0.07, 0.07, 0.36, 10, 0.73 - mx, 2.47 - my, 0, P.forkliftDark, { rx: Math.PI / 2 });
   b.box(0.04, 0.32, 0.04, -0.84, 1.42, 0.5, '#e8b423');
   // fenders over the front wheels (the wheels themselves are instanced: `wheels` below)
   for (const s of [-1, 1]) b.box(0.72, 0.05, 0.3, 0.38, 0.655, s * 0.62, P.forkliftBody);
@@ -462,6 +551,6 @@ export function forkliftGeometries(): ForkliftGeometries {
   for (const y of [0.95, 1.25, 1.52]) c.box(0.04, 0.04, 0.8, 0.8, y, 0, steel);
   const l = new GeoBuilder();
   for (const s of [-1, 1]) l.box(0.06, 0.09, 0.14, 0.43, FORKLIFT_GUARD_Y + 0.105, s * 0.44, P.headlight);
-  forkliftCache = { body: b.build(), carriage: c.build(), lamps: l.build(), wheels };
+  forkliftCache = { body: b.build(), mast: m.build(), carriage: c.build(), lamps: l.build(), wheels };
   return forkliftCache;
 }

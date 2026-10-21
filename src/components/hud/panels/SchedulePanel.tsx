@@ -126,9 +126,10 @@ function Spread({ spread, paid, freeLeft }: { spread: SpreadView | null; paid: S
       {spread ? (
         <>
           <p className={cs.spreadText}>
-            <b>Spread arrivals:</b> {spread.moves.map((m) => m.label).join(', ')}. Likely saves {spread.saves}; uses {spread.free} of your {freeLeft} free change{freeLeft === 1 ? '' : 's'}. No truck should reach its door later
-            for it.
+            <b>Spread arrivals:</b> could save {spread.saves}; uses {spread.free} of your {freeLeft} free change{freeLeft === 1 ? '' : 's'}. No truck should reach its door later for it. Most waits are short, so a
+            long one the schedule expects comes true only now and then (about one in three in test games): it moves a truck only for a wait well beyond the move.
           </p>
+          <PlanMoves moves={spread.moves} />
           <Button size="sm" variant="primary" icon={IconShuffle} onClick={(e: MouseEvent<HTMLButtonElement>) => apply(e, false)}>
             Spread arrivals
           </Button>
@@ -138,8 +139,9 @@ function Spread({ spread, paid, freeLeft }: { spread: SpreadView | null; paid: S
         <>
           <p className={cs.spreadText}>
             {spread ? 'With carrier fees as well: ' : <b>No free changes left. With carrier fees: </b>}
-            {paid.moves.map((m) => m.label).join(', ')}. Likely saves {paid.saves} for ${paid.fees}.
+            could save {paid.saves}, for ${paid.fees} (not refunded if you undo a move).
           </p>
+          <PlanMoves moves={paid.moves} />
           <Button size="sm" variant="secondary" icon={IconShuffle} onClick={(e: MouseEvent<HTMLButtonElement>) => apply(e, true)}>
             Spread with fees · ${paid.fees}
           </Button>
@@ -212,6 +214,21 @@ function TruckRow({ t }: { t: ScheduleTruck }) {
         </div>
       ) : null}
       {t.fixed ? <div className={cs.fixed}>{t.fixed}</div> : null}
+      {t.note ? <div className={cs.fixed}>{t.note}</div> : null}
     </div>
+  );
+}
+
+/** Each move of a plan: its arrival now and after, the deadline it keeps, and the time it leaves (tight ones flagged). */
+function PlanMoves({ moves }: { moves: SpreadView['moves'] }) {
+  return (
+    <ul className={cs.planMoves} aria-label="The moves">
+      {moves.map((m) => (
+        <li key={m.id} className={m.tight ? cs.tight : undefined}>
+          <b>{m.id}</b> {m.from} → {m.to} · deadline {m.due} (unchanged) · {m.spare} min to spare after its door time
+          {m.tight ? ': tight, a slow door could still make it late' : ''}
+        </li>
+      ))}
+    </ul>
   );
 }

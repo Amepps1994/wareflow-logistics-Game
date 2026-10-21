@@ -19,7 +19,7 @@ export interface Vec2 {
 export type StorageType = 'general' | 'fragile' | 'cold' | 'hazard' | 'oversize';
 
 /** Visual style of a pallet load; picks the instanced mesh it is drawn with (mail and parcels come in roll cages). */
-export type LoadStyle = 'cartons' | 'crates' | 'wrapped' | 'drums' | 'frozen' | 'helmets' | 'mailbags' | 'parcels';
+export type LoadStyle = 'cartons' | 'crates' | 'wrapped' | 'drums' | 'frozen' | 'helmets' | 'machinery' | 'fragile' | 'mailbags' | 'parcels';
 
 /**
  * What a delivery or an order is made of, as the client sees it: sacks of mail, parcels, or goods (pallets of a

@@ -3,6 +3,7 @@ import { getLayout } from '../../../game/layout/siteLayout';
 import { product } from '../../../data/products';
 import { FORKLIFT_STATUS_TONE, forkliftActivity, forkliftStatusLabel } from '../../../game/ui-model/describe';
 import { serviceLine } from '../../../game/systems/maintenance';
+import { servicePriority } from '../../../game/ui-model/serviceAdvice';
 import { SERVICE } from '../../../game/config/maintenance';
 import { fmtSpeedKmh } from '../../../utils/format';
 import { KV, Progress, Section, IconButton } from '../../ui/primitives';
@@ -42,6 +43,7 @@ export function ForkliftPanel({ id }: { id: string }) {
       status: f.status,
       statusLabel: forkliftStatusLabel(st, f),
       service: serviceLine(st, f),
+      priority: servicePriority(st, f),
       activity: forkliftActivity(st, f, L),
       battery: Math.round(f.battery),
       charging,
@@ -174,9 +176,13 @@ export function ForkliftPanel({ id }: { id: string }) {
       </Section>
 
       <Section title="Service">
+        <Note tone={v.priority.tone === 'warn' ? 'warn' : undefined}>
+          <b>Advice:</b> {v.priority.text}
+        </Note>
         <p className={s.hint}>
           {v.service} A service takes it off the floor for {SERVICE.minutes} minutes; for two days after, about half of the faults that would stop it are caught first.
-          Tonight's rate is lower, and it starts once the forklift is free.
+          Tonight's rate is lower, and it starts once the forklift is free. Faults fall on forklifts at random, whoever works hardest, so the advice weighs when a forklift down would hurt rather than which one.
+          The Fleet list (Overview, Forklifts) has the advice for the whole fleet.
         </p>
       </Section>
     </div>

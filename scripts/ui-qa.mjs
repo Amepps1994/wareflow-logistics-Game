@@ -42,6 +42,10 @@ const full = [
   ['shot', 'staff'],
   ['click', 'Overview', 900],
   ['shot', 'overview'],
+  // the forklift list with the service advice over it
+  ['click', 'Forklifts', 700],
+  ['shot', 'overview-forklifts'],
+  ['click', 'Docks', 500],
   ['key', 'g', 900],
   ['shot', 'goals'],
   ['key', 'Escape', 500],
@@ -61,7 +65,7 @@ const full = [
   ['shot', 'controls-help'],
   ['key', 'Escape', 500],
 ];
-const reduced = [...start, ['shot', 'play'], ['click', 'Contracts', 900], ['shot', 'contracts'], ['key', 'b', 900], ['shot', 'dock-schedule'], ['key', 'b', 600], ['key', 'g', 900], ['shot', 'goals'], ['key', 'Escape', 500], ['key', 'v', 900], ['shot', 'clean-view'], ['key', 'i', 1800], ['shot', 'operations']];
+const reduced = [...start, ['shot', 'play'], ['click', 'Overview', 900], ['click', 'Forklifts', 700], ['shot', 'overview-forklifts'], ['click', 'Docks', 500], ['click', 'Contracts', 900], ['shot', 'contracts'], ['key', 'b', 900], ['shot', 'dock-schedule'], ['key', 'b', 600], ['key', 'g', 900], ['shot', 'goals'], ['key', 'Escape', 500], ['key', 'v', 900], ['shot', 'clean-view'], ['key', 'i', 1800], ['shot', 'operations']];
 const tutorial = [['click', 'Skip for now', 800], ['click', 'New game', 6000], ['shot', 'tutorial']];
 // a decision over the world with a management page open (Pause for decisions holds the card), then folded
 const decision = [...start, ['key', '4', 26000], ['click', 'Contracts', 900], ['shot', 'decision-with-page'], ['click', 'Fold this decision to its title (it keeps counting down)', 700], ['shot', 'decision-folded'], ['key', 'i', 1800], ['shot', 'decision-operations']];

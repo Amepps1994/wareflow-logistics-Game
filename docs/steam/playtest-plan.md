@@ -99,6 +99,28 @@ Readings for the playtest (to confirm or refute with people, not conclusions):
 28. Blind comparison: shown two screenshots of the same moment (1.14.0 and this build, order shuffled), score each
     1-5 for readability, industrial realism, appeal and clarity, and say what differs.
 
+Added after 1.15.0 (the loading bay, the service and off-peak advice, the Dock schedule's plan, the heat map's
+causes). No hints at first; note what they did and how long they hesitated:
+
+29. Find the close Operations view without help and say what is happening at a door with a truck at it (the
+    leveller's lip on the trailer floor, the lamp, the shutter up, the checker).
+30. Watch a delivery being unloaded for a minute: do the scanning, the forklift's lifting and the open trailer make
+    unloading, scanning and sorting easier to follow than before?
+31. Say what differs between a dry day, rain and night at the docks, and whether any of it gets in the way of the UI.
+32. From the Fleet list (Overview, Forklifts), say which forklift, if any, is most worth servicing tonight and why;
+    what it costs and how long it is off the floor.
+33. From the Contracts tab, say which client they would ask for off-peak deliveries, what it would cost a day, and
+    what it might do to the hours after the rush.
+34. Press "Spread arrivals" in the Dock schedule: does it say the deadline stays and that the saving is an estimate?
+    Do they trust it, and how far?
+35. On the Performance page, open the busiest lane: say whether it is busy but flowing or jammed, and pick something
+    from what it offers; would another forklift help there?
+36. Blind: shown the 1.15.0 and this build's loading bay at the overview and at the Operations zoom (order
+    shuffled), which do they prefer, and why?
+37. On a 1280×720 screen: do the new buttons (service booking, off-peak ask, the plan's moves) stay visible,
+    labelled and usable from the keyboard?
+38. After 45–60 minutes: describe one decision they made themselves (not one the game made), and what came of it.
+
 Questions to ask at the end (their words, noted as said; the observer's own reading goes in a separate column):
 
 - What is your next business goal, and how would you afford or unlock a new site?
@@ -110,6 +132,8 @@ Questions to ask at the end (their words, noted as said; the observer's own read
 - When a job waited a long time or a truck stood at its door, did it feel like something you could do something about?
 - When did you feel proud of how the warehouse ran?
 - When were you only waiting for time to pass?
+- Did the service, off-peak or Dock schedule advice ever tell you something you then saw happen? Did any of it feel
+  like a promise that was not kept?
 
 ### Invitation (template)
 

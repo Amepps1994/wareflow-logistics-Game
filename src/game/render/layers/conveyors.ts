@@ -103,7 +103,7 @@ function piecesOf(p: Pallet): Piece[] {
     ];
   const pr = PRODUCT_BY_SKU[p.sku];
   const color = SKU_COLORS[p.sku] ?? '#d6a96d';
-  const big = pr?.style === 'drums' || pr?.style === 'wrapped' ? 0.06 : 0;
+  const big = pr?.style === 'drums' || pr?.style === 'wrapped' || pr?.style === 'machinery' ? 0.06 : 0;
   return [
     { kind: 'carton', along: -0.34, across: 0, w: 0.55 + big, h: 0.42 + big, d: 0.5, color },
     { kind: 'carton', along: 0.32, across: 0, w: 0.55 + big, h: 0.42 + big, d: 0.5, color },

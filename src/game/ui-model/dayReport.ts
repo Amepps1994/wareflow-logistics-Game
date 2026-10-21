@@ -9,7 +9,8 @@ import type { CapacityId } from '../systems/capacityForecast';
 import { LIMIT_LABEL } from './capacity';
 import { DELAY, DELAY_CAUSES } from '../config/delays';
 import { siteDef, type SiteId } from '../config/sites';
-import { gameMinutes } from '../../utils/format';
+import { dayOf, gameMinutes } from '../../utils/format';
+import { OFF_PEAK } from '../config/appointments';
 import { ADVICE_MIN, lostText, sortingAdvice, type DelayAdvice } from './delays';
 
 export interface DayReportSite {
@@ -191,6 +192,54 @@ export function afterAction(states: GameState[], notes: DecisionNote[], session:
     out.push(
       `${n.name} (day ${n.day}${where}) was expected to ease ${expected}. Trucks lost ${lostText(lost(after))} to ${DELAY[CAUSES[main.id][0]!].label.toLowerCase()} on day ${day}, against ${lostText(lost(before))} on day ${n.day - 1}; ${after.shipments} shipped (${after.late} late) against ${before.shipments} (${before.late}). Traffic, crews and clients changed too, so this is what happened, not a controlled test.`,
     );
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Your choices that day: services, off-peak deliveries, rebookings, and what the day showed
+
+/**
+ * For the day report of `day`: the forklift services that day and the faults they caught (what a caught fault would
+ * have cost is not known: it never happened), the clients delivering off-peak and what it took off their pay, and the
+ * arrivals moved in the Dock schedule with their fees, each against what the trucks lost waiting for a door that day and
+ * the day before. Observations with other things changing, and they say so; nothing for a choice not made.
+ */
+export function yourChoices(states: GameState[], day: number): string[] {
+  const out: string[] = [];
+  const many = states.length > 1;
+  for (const s of states) {
+    const where = many ? ` at ${siteDef(s.siteId).short}` : '';
+    const today = s.economy.days.find((d) => d.day === day);
+    const before = s.economy.days.find((d) => d.day === day - 1);
+    if (!today) continue;
+    const doorWait = (d: DayRecord | undefined) => (d ? gameMinutes((d.delays?.dock ?? 0) + (d.delays?.assign ?? 0)) : null);
+    const vs = (now: number | null, was: number | null) => (now === null ? '' : `${lostText(now)} lost waiting for a door${was === null ? '' : ` (${lostText(was)} the day before)`}`);
+    // services that day, and faults their cover caught
+    const log = (s.maintenance?.log ?? []).filter((e) => dayOf(e.at) === day);
+    const served = log.filter((e) => e.kind === 'serviced');
+    const caught = log.filter((e) => e.kind === 'caught');
+    if (served.length || caught.length) {
+      const fees = served.reduce((a, e) => a + e.cost, 0);
+      out.push(
+        `${served.length ? `Services${where}: ${served.map((e) => e.forkliftId).join(', ')} ($${fees}).` : `No service${where} that day.`} ${caught.length ? `Faults a service caught: ${caught.length} (${caught.map((e) => e.forkliftId).join(', ')}); what each would have cost, had it stopped the forklift, is not known.` : 'No fault was caught that day.'}`,
+      );
+    }
+    // off-peak deliveries in force that day
+    const off = Object.values(s.contracts.active).filter((c) => c.status === 'active' && c.terms.offPeak && c.terms.inPerDay > 0);
+    if (off.length) {
+      const cost = off.reduce((a, c) => a + c.terms.inPerDay * ((c.terms.pallets[0] + c.terms.pallets[1]) / 2) * c.terms.rateIn * OFF_PEAK.discount, 0);
+      out.push(
+        `Off-peak deliveries${where}: ${off.map((c) => c.client).join(', ')}, about $${Math.round(cost)} a day off their pay. ${vs(doorWait(today), doorWait(before))}. An observation, not a controlled test: the rest of the day changed too.`,
+      );
+    }
+    // the Dock schedule's moves that day (the book holds the latest day it was used)
+    const b = s.appointments;
+    if (b && b.day === day && b.free + b.charged > 0) {
+      out.push(
+        `Arrivals moved${where}: ${b.free + b.charged} (${b.later} later, ${b.earlier} sooner${b.fees ? `, $${b.fees} in carrier fees` : ', all free'}); every deadline stayed. ${vs(doorWait(today), doorWait(before))}. An observation, not a controlled test.`,
+      );
+    }
   }
   return out;
 }

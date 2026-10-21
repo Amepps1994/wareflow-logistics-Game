@@ -36,6 +36,16 @@ consent. Record what the tester did and said; keep your own reading in the last 
 | 21 | Van unit: which of two offers makes trucks queue for a door, from the offer card; after the rush, did it? | | | | | |
 | 22 | Trucks waiting for a door: why (too few doors that way, a door shut, a door held by a waiting truck), and what they changed | | | | | |
 | 23 | Operations view: which doors are free, coming, taken or shut, from the bollard lights alone | | | | | |
+| 29 | Find the close Operations view unprompted; say what happens at a door with a truck at it | | | | | |
+| 30 | After a minute of an unload: do scanning, lifting and the open trailer make the work easier to follow? | | | | | |
+| 31 | Dry, rain, night at the docks: what differs; does any of it hide the UI? | | | | | |
+| 32 | Fleet list: which forklift (if any) to service tonight, why, cost and time off the floor | | | | | |
+| 33 | Contracts: which client to ask for off-peak, the cost a day, the effect after the rush | | | | | |
+| 34 | Dock schedule: does Spread say the deadline stays and the saving is an estimate? How far do they trust it? | | | | | |
+| 35 | Performance: open the busiest lane; flowing or jammed; pick an action; would another forklift help? | | | | | |
+| 36 | Blind: 1.15.0 or this build's loading bay, overview and Operations zoom; which, and why | | | | | |
+| 37 | 1280×720: new buttons visible, labelled, keyboard-usable? | | | | | |
+| 38 | After 45–60 min: one decision of their own and what came of it | | | | | |
 
 ## Checkpoints (about 30, 90 and 180 minutes, or at the tester's own pace)
 

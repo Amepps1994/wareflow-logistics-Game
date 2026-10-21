@@ -241,3 +241,18 @@
   line-height: 1.4;
   color: var(--ink-500);
 }
+
+/* a plan's moves, one a line */
+.planMoves {
+  margin: 4px 0 6px;
+  padding-left: 16px;
+  display: grid;
+  gap: 2px;
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+  color: var(--ink-700);
+}
+
+.tight {
+  color: var(--amber-700);
+}

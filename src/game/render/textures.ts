@@ -223,6 +223,23 @@ export function rectShadow(): THREE.Texture {
   });
 }
 
+/**
+ * The soft shade on the floor or a rack's deck right under a pallet (its footprint, 1.2 by 1.0 m, in the middle of
+ * the texture with a little to spare all round): darkest where the boards stand, fading out just past them.
+ */
+export function palletShadow(): THREE.Texture {
+  return cached('palletshadow', () => {
+    const [c, ctx] = canvas(128, 128);
+    ctx.filter = 'blur(6px)';
+    ctx.fillStyle = 'rgba(20,22,26,0.5)';
+    roundRect(ctx, 20, 24, 88, 80, 8);
+    ctx.fill();
+    const t = toTexture(c);
+    t.colorSpace = THREE.NoColorSpace;
+    return t;
+  });
+}
+
 /** Trailer side decal for a carrier: name and accent swoosh on transparent. */
 export function carrierDecal(name: string, accent: string): THREE.Texture {
   return cached(`decal:${name}`, () => {
@@ -588,6 +605,98 @@ export function floorToneTexture(): THREE.Texture {
       ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
     return toTexture(c, { aniso: 2 });
+  });
+}
+
+/**
+ * Where wheels run on a yard lane, laid along it: a soft dark band with the faint grain of rubber polish, a little
+ * uneven along its length. Transparent (dark on nothing); the length runs along the texture's v.
+ */
+export function wheelPathTexture(): THREE.Texture {
+  return cached('wheelpath', () => {
+    const W = 32;
+    const H = 256;
+    const [c, ctx] = canvas(W, H);
+    const r = seeded(97);
+    ctx.clearRect(0, 0, W, H);
+    ctx.filter = 'blur(3px)';
+    for (let y = 0; y < H; y += 16) {
+      const a = 0.11 + r() * 0.08;
+      const g = ctx.createLinearGradient(0, 0, W, 0);
+      g.addColorStop(0, 'rgba(26,26,24,0)');
+      g.addColorStop(0.5, `rgba(26,26,24,${a})`);
+      g.addColorStop(1, 'rgba(26,26,24,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(2, y, W - 4, 18);
+    }
+    // the ends fade, so a strip has no hard start
+    ctx.filter = 'none';
+    ctx.globalCompositeOperation = 'destination-in';
+    const along = ctx.createLinearGradient(0, 0, 0, H);
+    along.addColorStop(0, 'rgba(0,0,0,0)');
+    along.addColorStop(0.12, 'rgba(0,0,0,1)');
+    along.addColorStop(0.88, 'rgba(0,0,0,1)');
+    along.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = along;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
+    return toTexture(c, { aniso: 4 });
+  });
+}
+
+/**
+ * A patch of newer asphalt let into a lane where it was dug up: a slightly darker, finer surface with the bitumen
+ * seal round its edge. Transparent outside the patch.
+ */
+export function patchTexture(): THREE.Texture {
+  return cached('patch', () => {
+    const N = 128;
+    const [c, ctx] = canvas(N, N);
+    const r = seeded(113);
+    ctx.clearRect(0, 0, N, N);
+    ctx.fillStyle = 'rgba(40,42,44,0.13)';
+    ctx.fillRect(10, 10, N - 20, N - 20);
+    for (let k = 0; k < 160; k++) {
+      ctx.fillStyle = `rgba(30,30,30,${0.04 + r() * 0.06})`;
+      ctx.fillRect(10 + r() * (N - 22), 10 + r() * (N - 22), 2, 2);
+    }
+    ctx.strokeStyle = 'rgba(18,18,18,0.32)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(10, 10, N - 20, N - 20);
+    return toTexture(c, { aniso: 4 });
+  });
+}
+
+/**
+ * Standing water after rain: a few soft-edged puddles of different sizes run together, white on nothing (the
+ * material gives them their colour and their sheen, and their strength with how wet the yard is: geo.ts).
+ */
+export function puddleTexture(): THREE.Texture {
+  return cached('puddle', () => {
+    const N = 256;
+    const [c, ctx] = canvas(N, N);
+    const r = seeded(131);
+    ctx.clearRect(0, 0, N, N);
+    // the damp ground round the water first, darker (the material's colour times this grey), its edge soft
+    ctx.filter = 'blur(12px)';
+    ctx.fillStyle = 'rgba(120,120,120,0.55)';
+    ctx.beginPath();
+    ctx.ellipse(N / 2, N / 2, N * 0.38, N * 0.27, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    // the water: a few shallow pools run together, lighter (they take the sky's sheen), their edges sharper
+    ctx.filter = 'blur(3px)';
+    for (let k = 0; k < 7; k++) {
+      const x = N * (0.32 + r() * 0.36);
+      const y = N * (0.34 + r() * 0.32);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, N * 0.16);
+      g.addColorStop(0, 'rgba(255,255,255,0.95)');
+      g.addColorStop(1, 'rgba(225,230,236,0.85)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(x, y, N * (0.07 + r() * 0.12), N * (0.04 + r() * 0.07), r() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return toTexture(c, { aniso: 4 });
   });
 }
 

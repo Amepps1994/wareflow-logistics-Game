@@ -21,7 +21,7 @@ import { conveyorDocks, conveyorNet } from '../src/game/layout/conveyors';
 import { SiteLayer } from '../src/game/render/layers/site';
 import { ApronLayer } from '../src/game/render/layers/apron';
 import { buildStaticWorld } from '../src/game/render/layers/staticWorld';
-import { forkliftGeometries, tractorGeometry, truckGeometries, wheelGeometry, type WheelSpec } from '../src/game/render/models/vehicles';
+import { forkliftGeometries, shutterGeometry, shutterTop, tractorGeometry, truckGeometries, wheelGeometry, type WheelSpec } from '../src/game/render/models/vehicles';
 import { vehicleMaterial } from '../src/game/render/geo';
 import { litMaterial } from '../src/game/render/nightLights';
 import { ownedEdge } from '../src/game/layout/siteLayout';
@@ -367,6 +367,9 @@ test('no vehicle is drawn twice in one plane', () => {
   const forklift = forkliftGeometries();
   add(forklift.body, 'forklift');
   add(forklift.carriage, 'forklift carriage');
+  // the mast pivots at the foot of its uprights (render/forkliftPose.ts); here it stands upright, as it does empty
+  add(forklift.mast, 'forklift mast');
+  root.children[root.children.length - 1]!.position.set(x + 0.7, 0.24, 0);
   add(forklift.lamps, 'forklift lamps', litMaterial({ vertexColors: true }));
   addWheels(forklift.wheels, 'forklift');
   x += 30;
@@ -378,9 +381,18 @@ test('no vehicle is drawn twice in one plane', () => {
     const t = truckGeometries(kind, '#e14b3f', kind === 'box');
     add(t.body, `${kind} body`);
     addWheels(t.wheels, `${kind} body`);
+    // the roller shutter, shut, hanging from the top of the rear opening of the part that carries the box
+    if (kind !== 'semi') {
+      add(shutterGeometry(kind), `${kind} shutter`);
+      root.children[root.children.length - 1]!.position.y = shutterTop(kind);
+    }
     x += 15; // the trailer is drawn behind the cab, on its own pivot
     add(t.trailer, `${kind} trailer`);
     addWheels(t.trailerWheels, `${kind} trailer`);
+    if (kind === 'semi') {
+      add(shutterGeometry(kind), `${kind} shutter`);
+      root.children[root.children.length - 1]!.position.y = shutterTop(kind);
+    }
   }
   const found = overlaps(facesOf(root));
   assert.equal(found.length, 0, `coplanar overlaps:\n${describe(found)}`);

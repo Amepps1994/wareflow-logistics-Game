@@ -12,12 +12,13 @@ import { carrier } from '../../../data/carriers';
 import { TRUCK_SPECS } from '../../config/vehicles';
 import { FLOOR_Y } from '../../layout/siteLayout';
 import { vehicleMaterial } from '../geo';
-import { FORKLIFT_GUARD_Y, decalGeometry, forkliftGeometries, tractorGeometry, truckGeometries, wheelGeometry, type WheelSpec } from '../models/vehicles';
+import { FORKLIFT_GUARD_Y, decalGeometry, forkliftGeometries, shutterGeometry, shutterTop, tractorGeometry, truckGeometries, wheelGeometry, type WheelSpec } from '../models/vehicles';
 import { carrierDecal, rectShadow, tractorBayTexture } from '../textures';
 import { TRACTOR, spotX } from '../../systems/yardSystem';
 import { lerpAngle } from '../../../utils/math';
 import { glowingMaterial, headlightBeam, litMaterial, type LitMaterial } from '../nightLights';
 import { advanceWheels, newWheelState, wheelSpin, type WheelState } from '../wheelMotion';
+import { MAST, mastTilts } from '../forkliftPose';
 
 export const PICK_LAYER = 1;
 
@@ -145,6 +146,8 @@ interface TruckView {
   shadowRoot: THREE.Group;
   /** Carrier livery panel (its own geometry: sized to the body). */
   decal: THREE.Mesh;
+  /** The roller shutter over the rear opening: rolled up while the truck stands open at a dock (the simulation's `doors`). */
+  shutter: THREE.Mesh;
   reverse: THREE.Mesh;
   /** Headlights on the road ahead (after dark, while driving forwards). */
   beam: THREE.Mesh;
@@ -160,6 +163,8 @@ interface ForkliftView {
   id: string;
   root: THREE.Group;
   pick: THREE.Mesh;
+  /** The mast, pivoting at its foot (forkliftPose.ts): the carriage rides on it. */
+  mast: THREE.Group;
   carriage: THREE.Mesh;
   beacon: THREE.Mesh;
   /** The work lamps' lenses: glowing while the forklift works, plain while it is parked. */
@@ -238,6 +243,12 @@ export class VehicleLayer {
       shadows.push(shadowPlane(len, spec.width));
     }
     for (const sh of shadows) shadowRoot.add(sh);
+    // the roller shutter, hung from the top of the rear opening (it rolls up by scaling towards there)
+    const shutter = new THREE.Mesh(shutterGeometry(t.kind), vehicleMaterial());
+    shutter.position.y = shutterTop(t.kind);
+    shutter.castShadow = true;
+    shutter.receiveShadow = true;
+    (trailer ?? body).add(shutter);
     // reverse lights at the very back
     const reverse = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, spec.width * 0.55), reverseLightMat);
     reverse.visible = false;
@@ -252,7 +263,7 @@ export class VehicleLayer {
     root.traverse((o) => {
       if (o.layers.isEnabled(PICK_LAYER) && !o.layers.isEnabled(0)) this.pickables.push(o);
     });
-    return { id: t.id, root, body, trailer, shadows, shadowRoot, decal, reverse, beam, wheels: geos.wheels, trailerWheels: geos.trailerWheels, roll: newWheelState(), trailerRoll: newWheelState(), seen: 0 };
+    return { id: t.id, root, body, trailer, shadows, shadowRoot, decal, shutter, reverse, beam, wheels: geos.wheels, trailerWheels: geos.trailerWheels, roll: newWheelState(), trailerRoll: newWheelState(), seen: 0 };
   }
 
   private createForklift(f: Forklift): ForkliftView {
@@ -263,18 +274,26 @@ export class VehicleLayer {
     body.receiveShadow = true;
     const carriage = new THREE.Mesh(g.carriage, vehicleMaterial());
     carriage.castShadow = true;
+    // the mast and the carriage on it pivot at the foot of the uprights; the carriage's geometry is in the forklift's frame
+    const mast = new THREE.Group();
+    mast.position.set(MAST.x, MAST.y, 0);
+    const mastMesh = new THREE.Mesh(g.mast, vehicleMaterial());
+    mastMesh.castShadow = true;
+    mastMesh.receiveShadow = true;
+    carriage.position.x = -MAST.x;
+    mast.add(mastMesh, carriage);
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), beaconOff);
     beacon.position.set(-0.7, FORKLIFT_GUARD_Y + 0.27, 0);
     const lamps = new THREE.Mesh(g.lamps, lampsOff());
     const shadow = shadowPlane(2.6, 1.2);
     // the lamps on the guard light the floor from the mast forwards
     const beam = headlightBeam(0.75, 4.0, 2.2, 0.04);
-    root.add(body, carriage, beacon, lamps, beam);
+    root.add(body, mast, beacon, lamps, beam);
     const pick = pickBox(3.2, 2.6, 1.6, 0.3, 1.3, 0, { kind: 'forklift', id: f.id });
     root.add(pick);
     this.pickables.push(pick);
     this.group.add(root, shadow);
-    return { id: f.id, root, pick, carriage, beacon, lamps, shadow, beam, roll: newWheelState(), seen: 0 };
+    return { id: f.id, root, pick, mast, carriage, beacon, lamps, shadow, beam, roll: newWheelState(), seen: 0 };
   }
 
   private createTractor(y: YardTractor): TractorView {
@@ -383,7 +402,9 @@ export class VehicleLayer {
       const y = FLOOR_Y + (f.speed > 0.2 ? Math.sin(time * 40 + x) * FORKLIFT_BOB : 0);
       v.root.position.set(x, y, z);
       v.root.rotation.y = -h;
-      v.carriage.position.y = fork;
+      v.carriage.position.y = fork - MAST.y;
+      // tilted back while it carries a load, level to pick up and set down (in sim time: a pause holds it)
+      v.mast.rotation.z = mastTilts.advance(f, s.time);
       v.shadow.position.set(x - Math.cos(h) * 0.05, FLOOR_Y + 0.03, z - Math.sin(h) * 0.05);
       v.shadow.rotation.z = -h;
       const blinking = f.status !== 'idle' && f.status !== 'charging' && f.status !== 'broken';
@@ -400,6 +421,7 @@ export class VehicleLayer {
         this.forklifts.delete(id);
       }
     }
+    mastTilts.keep(new Set(this.forklifts.keys()));
     this.wheels.end();
   }
 
@@ -451,6 +473,8 @@ export class VehicleLayer {
       const mid = spec.frontOverhang - spec.length / 2;
       placeShadow(v.shadows[0]!, p0.x + Math.cos(h0) * mid, p0.z + Math.sin(h0) * mid, h0);
     }
+    // the shutter rolls up as the truck's doors open at a dock, and down again as they close (a slat's depth stays)
+    v.shutter.scale.y = 1 - 0.93 * Math.min(1, Math.max(0, t.doors));
     v.reverse.visible = !!t.motion?.reverse && Math.floor(performance.now() / 300) % 2 === 0;
     v.beam.visible = !!t.motion && !t.motion.reverse;
   }
@@ -494,6 +518,7 @@ export class VehicleLayer {
     this.trucks.clear();
     for (const v of this.forklifts.values()) this.removeForklift(v);
     this.forklifts.clear();
+    mastTilts.clear();
     this.removeTractor();
     this.pickables.length = 0;
     this.wheels.begin();
