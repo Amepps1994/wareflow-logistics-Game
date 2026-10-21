@@ -225,8 +225,9 @@ code, telemetry, dependency or remote asset was added; nothing was installed.
 ## J. Files, commits, artefacts
 
 Commits on `claude/project-thread-0z6j5n` (local only): `835003e` career check: a quiet night is not a stuck yard;
-`e547041` forecast: door waits and the tabs; `d9b0cec` dock signals on the bollards; and this report with the
-calibration notes, playtest tasks 21–23, the 8 GB kit's Operations run, the larger lamps and the top-bar fix.
+`e547041` forecast: door waits and the tabs; `d9b0cec` dock signals on the bollards; `462b863` the top bar at 125 %
+and larger lamps; `c5c550e` and the next commit: this report, the calibration notes (§7), playtest tasks 21–23 and
+the 8 GB kit's Operations run.
 
 New: `src/game/systems/dockQueue.ts`, `scripts/door-queue.ts`, `scripts/lib/nightTrace.ts`,
 `scripts/lib/progressWatch.ts`, `tests/doorQueue.test.ts`, `tests/progressWatch.test.ts`, this report. Changed:
