@@ -289,10 +289,28 @@ export class PeopleLayer {
   private handL: THREE.InstancedMesh;
   private handR: THREE.InstancedMesh;
   private capacity = 0;
-  /** Whether the matrices are drawn from two copies in turn (GraphicsPreset.doubleBuffer; set by the renderer). */
-  doubleBuffer = false;
-  /** Each instanced mesh's other copy of its matrices (update: drawn from in turn). */
-  private backs = new WeakMap<THREE.InstancedMesh, THREE.InstancedBufferAttribute>();
+  /**
+   * At High and Ultra (GraphicsPreset.packPeople), every part's matrices in one buffer, a part's block after another
+   * (instance i of part k at (k * capacity + i) * 16): each part's mesh reads its own block of it. One buffer goes to
+   * the GPU a frame, and only when someone moved, where eighteen did before: on the Intel at High, re-sending eighteen
+   * buffers a frame made frames uneven, the p95 frame time about a sixth longer than 1.15.0's. At Balanced and Low the
+   * one bigger upload made more frames late instead, so there each part keeps its own buffer, sent when it changed
+   * (post-v1.16 K3). Blocks, not interleaved: WebGL allows a stride of at most 255 bytes, three matrices.
+   */
+  private packed: THREE.InstancedInterleavedBuffer | null = null;
+  /** What the packed buffer held when it was last sent (to send it again only when it changed). */
+  private sent: Float32Array | null = null;
+  /** Each part's block in the packed buffer. */
+  private slots = new Map<THREE.InstancedMesh, number>();
+  /** Whether the parts' matrices are packed (see `packed`). */
+  private packing = false;
+
+  /** Pack the parts' matrices into one buffer or not (the graphics setting's packPeople); rebuilds the meshes on a change. */
+  setPacking(on: boolean): void {
+    if (on === this.packing) return;
+    this.packing = on;
+    this.grow(this.capacity);
+  }
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
@@ -344,6 +362,17 @@ export class PeopleLayer {
     return im;
   }
 
+  /** Every drawn part (not the pick boxes), in their blocks' order in the packed buffer. */
+  private get parts(): THREE.InstancedMesh[] {
+    return [this.body, this.skin, this.hairBand, this.officeBody, this.officeSkin, this.hairCap, this.scanner, this.tablet, this.label, this.vest, this.band, this.legL, this.legR, this.seated, this.armL, this.armR, this.handL, this.handR];
+  }
+
+  /** Part `im`'s matrix for person `i`, into the packed buffer. */
+  private put(im: THREE.InstancedMesh, i: number, m: THREE.Matrix4): void {
+    if (this.packed) m.toArray(this.packed.array as Float32Array, (this.slots.get(im)! * this.capacity + i) * 16);
+    else im.setMatrixAt(i, m);
+  }
+
   /** The instanced meshes with a colour per person. */
   private get colored(): THREE.InstancedMesh[] {
     return [this.vest, this.skin, this.officeSkin, this.hairBand, this.hairCap, this.handL, this.handR];
@@ -385,6 +414,16 @@ export class PeopleLayer {
     this.handL = swap(this.handL, true);
     this.handR = swap(this.handR, true);
     this.pick = swap(this.pick);
+    const parts = this.parts;
+    this.sent = null;
+    this.slots.clear();
+    this.packed = this.packing ? new THREE.InstancedInterleavedBuffer(new Float32Array(n * parts.length * 16), 16, 1) : null;
+    if (this.packed) {
+      parts.forEach((im, k) => {
+        this.slots.set(im, k);
+        im.instanceMatrix = new THREE.InterleavedBufferAttribute(this.packed!, 16, k * n * 16) as unknown as THREE.InstancedBufferAttribute;
+      });
+    }
     // instances move every frame: keep the raycast bounds wide open
     this.pick.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
     this.capacity = n;
@@ -395,7 +434,7 @@ export class PeopleLayer {
     this.q2.copy(this.q).multiply(this.swingQ.setFromAxisAngle(Z_AXIS, angle));
     this.joint.set(jx, jy, jz).applyQuaternion(this.q).add(this.v);
     this.m.compose(this.joint, this.q2, this.one);
-    for (const im of meshes) im.setMatrixAt(i, this.m);
+    for (const im of meshes) this.put(im, i, this.m);
   }
 
   update(s: GameState, alpha: number, calm = false): void {
@@ -431,16 +470,6 @@ export class PeopleLayer {
       shown.push({ m, x, y: m.indoor ? FLOOR_Y : inOfficeBlock(m) ? OFFICE_BLOCK.floorY : 0.02, z, h, seated: false });
     }
     if (shown.length > this.capacity) this.grow(Math.max(shown.length, this.capacity * 2));
-    // at High and Ultra, each frame's poses go into the copy of the matrices the GPU did not draw from last frame (two
-    // per mesh, used in turn): on the Intel, re-sending the very buffer still being drawn made those settings late by
-    // a frame now and then, where at Balanced the swap's own cost showed instead (post-v1.16 K3). Every shown
-    // person's matrices are written below, so the copy in hand is complete.
-    if (this.doubleBuffer) for (const im of [...this.colored, ...this.plain]) {
-      if (im === this.pick) continue;
-      const back = this.backs.get(im) ?? new THREE.InstancedBufferAttribute(new Float32Array(im.instanceMatrix.array.length), 16);
-      this.backs.set(im, im.instanceMatrix);
-      im.instanceMatrix = back;
-    }
     this.ids.length = 0;
     this.indoor.length = 0;
     shown.forEach((p, i) => {
@@ -457,17 +486,17 @@ export class PeopleLayer {
       this.v.set(p.x, p.y + (walking ? Math.abs(phase) * 0.02 : 0), p.z);
       this.m.compose(this.v, this.q, this.one);
       // the floor kit (hard hat, hi-vis bands) or the office one (shirt sleeves, lanyard, no hat)
-      this.vest.setMatrixAt(i, this.m);
+      this.put(this.vest, i, this.m);
       this.vest.setColorAt(i, this.color.set(desk ? OFFICE_SHIRT[p.m.role] : vestColor(p.m.role)));
-      this.body.setMatrixAt(i, desk ? this.zero : this.m);
-      this.skin.setMatrixAt(i, desk ? this.zero : this.m);
-      this.hairBand.setMatrixAt(i, desk ? this.zero : this.m);
-      this.band.setMatrixAt(i, desk ? this.zero : this.m);
-      this.officeBody.setMatrixAt(i, desk ? this.m : this.zero);
-      this.officeSkin.setMatrixAt(i, desk ? this.m : this.zero);
-      this.hairCap.setMatrixAt(i, desk ? this.m : this.zero);
+      this.put(this.body, i, desk ? this.zero : this.m);
+      this.put(this.skin, i, desk ? this.zero : this.m);
+      this.put(this.hairBand, i, desk ? this.zero : this.m);
+      this.put(this.band, i, desk ? this.zero : this.m);
+      this.put(this.officeBody, i, desk ? this.m : this.zero);
+      this.put(this.officeSkin, i, desk ? this.m : this.zero);
+      this.put(this.hairCap, i, desk ? this.m : this.zero);
       // sitting: thighs forward on the seat; walking or standing: a leg each side
-      this.seated.setMatrixAt(i, p.seated ? this.m : this.zero);
+      this.put(this.seated, i, p.seated ? this.m : this.zero);
       // their own face and hair
       this.color.set(SKIN_TONES[personHash(s.seed ^ 0x51ed27, n) % SKIN_TONES.length]!);
       this.skin.setColorAt(i, this.color);
@@ -486,7 +515,7 @@ export class PeopleLayer {
         [this.legL, -0.11, 1],
         [this.legR, 0.11, -1],
       ] as const) {
-        if (p.seated) leg.setMatrixAt(i, this.zero);
+        if (p.seated) this.put(leg, i, this.zero);
         else this.limb(i, swing * sign, 0, HIP, side, leg);
       }
       // the arms: hidden at a desk (the office kit has them on the desk), on the wheel of a forklift, swinging against
@@ -496,17 +525,17 @@ export class PeopleLayer {
         [this.armR, this.handR, 0.29, -1],
       ] as const) {
         if (desk) {
-          arm.setMatrixAt(i, this.zero);
-          hand.setMatrixAt(i, this.zero);
-          (sign < 0 ? [this.scanner] : [this.tablet, this.label]).forEach((k) => k.setMatrixAt(i, this.zero));
+          this.put(arm, i, this.zero);
+          this.put(hand, i, this.zero);
+          (sign < 0 ? [this.scanner] : [this.tablet, this.label]).forEach((k) => this.put(k, i, this.zero));
           continue;
         }
         const angle = p.seated ? (p.bench ? ARMS_RESTING : ARMS_ON_WHEEL) : pose ? (sign < 0 ? ARMS[pose].right + nod : ARMS[pose].left) : -sign * swing * ARM_SWING;
         this.limb(i, angle, 0, SHOULDER, side, arm, hand);
-        if (sign < 0) this.scanner.setMatrixAt(i, pose ? this.m : this.zero);
+        if (sign < 0) this.put(this.scanner, i, pose ? this.m : this.zero);
         else {
-          this.tablet.setMatrixAt(i, pose === 'check' ? this.m : this.zero);
-          this.label.setMatrixAt(i, pose === 'label' ? this.m : this.zero);
+          this.put(this.tablet, i, pose === 'check' ? this.m : this.zero);
+          this.put(this.label, i, pose === 'label' ? this.m : this.zero);
         }
       }
       // pick box (walkers, people at desks and on the benches: drivers are picked with their forklift)
@@ -519,8 +548,25 @@ export class PeopleLayer {
     // to the GPU only when it changed (geo.uploadIfChanged): people at their posts hold still
     for (const im of [...this.colored, ...this.plain]) {
       im.count = shown.length;
-      uploadIfChanged(im.instanceMatrix, im.count);
       if (im.instanceColor) uploadIfChanged(im.instanceColor, im.count);
+    }
+    this.pick.instanceMatrix.needsUpdate = true;
+    // the matrices: to the GPU only when someone moved (people at their posts and on the benches hold still)
+    if (!this.packed) {
+      for (const im of this.parts) uploadIfChanged(im.instanceMatrix, im.count);
+      return;
+    }
+    const a = this.packed.array as Float32Array;
+    const used = a.length;
+    let changed = !this.sent || this.sent.length !== a.length;
+    if (!changed) for (let k = 0; k < used; k++) if (a[k] !== this.sent![k]) {
+      changed = true;
+      break;
+    }
+    if (changed) {
+      if (!this.sent || this.sent.length !== a.length) this.sent = new Float32Array(a.length);
+      this.sent.set(a.subarray(0, used));
+      this.packed.needsUpdate = true;
     }
   }
 

@@ -387,7 +387,7 @@ export class WorldRenderer {
     this.setUpscaler(up);
     this.sun.castShadow = preset.shadows;
     setDetailShadows(preset.detailShadows, this.scene);
-    this.people.doubleBuffer = preset.doubleBuffer;
+    this.people.setPacking(preset.packPeople);
     setGroundDetail(preset.groundTexture && !this.software, preset.anisotropy);
     if (this.sun.shadow.mapSize.x !== preset.shadowMapSize) {
       this.sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
