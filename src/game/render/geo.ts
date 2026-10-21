@@ -281,7 +281,7 @@ const groundWeather = { wet: 0, snow: 0 };
 /** Standing water's materials (wetDecalMaterial): shown as strongly as the yard is wet, and not at all when it is dry. */
 const wetDecals = new Set<LitMaterial>();
 /** How strongly standing water shows at its wettest. */
-const PUDDLE_OPACITY = 0.62;
+const PUDDLE_OPACITY = 0.72;
 
 /**
  * Standing water on the yard after rain (render/yardWear.ts): dark, smooth and glossy on the PBR tier (it shows the
@@ -292,7 +292,7 @@ const wetMats = new Map<THREE.Texture, LitMaterial>();
 export function wetDecalMaterial(map: THREE.Texture): LitMaterial {
   let m = wetMats.get(map);
   if (!m) {
-    m = litMaterial({ map, color: '#8e9aa6', transparent: true, depthWrite: false, opacity: 0 }, { roughness: 0.04, metalness: 0 });
+    m = litMaterial({ map, color: '#9eaab6', transparent: true, depthWrite: false, opacity: 0 }, { roughness: 0.04, metalness: 0 });
     m.userData.shared = true;
     wetMats.set(map, m);
     wetDecals.add(m);

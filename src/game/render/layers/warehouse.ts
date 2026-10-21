@@ -423,6 +423,19 @@ export class WarehouseLayer {
       // yellow rack-end protectors where the aisle meets the cross aisle, as every warehouse has
       for (const x of xs) rack.cyl(0.07, 0.07, 0.7, 8, x, FLOOR_Y + 0.35, zFront + 0.5, '#f2c230');
       rack.box(depth - 0.1, 0.06, 0.06, face.x, FLOOR_Y + 0.62, zFront + 0.5, '#f2c230');
+      // a location label on the aisle side of each bay's beams (white with its barcode), and the rack's load notice
+      // on its end frame, facing the cross aisle
+      const ax = face.x - face.side * (depth / 2 - 0.05) - face.side * 0.0375;
+      for (const ly of INTERIOR.rackLevels.slice(1)) {
+        for (let k = 0; k < bays.length; k++) {
+          const z = zFront - (k + 0.5) * INTERIOR.bayLength;
+          rack.box(0.004, 0.075, 0.2, ax - face.side * 0.002, FLOOR_Y + ly - 0.08, z, '#f4f6fa');
+          rack.box(0.004, 0.022, 0.13, ax - face.side * 0.005, FLOOR_Y + ly - 0.085, z, '#2b2f3a');
+        }
+      }
+      rack.box(0.38, 0.3, 0.004, face.x, FLOOR_Y + 1.15, zFront + 0.044, '#f2c230');
+      rack.box(0.3, 0.05, 0.004, face.x, FLOOR_Y + 1.2, zFront + 0.047, '#2b2f3a');
+      rack.box(0.22, 0.03, 0.004, face.x, FLOOR_Y + 1.1, zFront + 0.047, '#2b2f3a');
       contact.around(face.x - depth / 2, zBack, face.x + depth / 2, zFront, 0.9, 0.2, cy, 0.14);
     }
     // cold room racks

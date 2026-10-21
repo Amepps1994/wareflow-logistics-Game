@@ -96,14 +96,14 @@ export function buildYardWear(siteId: string): THREE.Group {
   const water: Quad[] = [];
   const pool = (x: number, z: number, size: number) => water.push({ x, z, w: size * (0.8 + r() * 0.5), d: size * (0.8 + r() * 0.5), rot: r() * Math.PI * 2 });
   for (const dx of DOCK_XS) {
-    pool(dx + (r() < 0.5 ? -1 : 1) * (2.4 + r() * 0.8), APRON.z0 + 2.5 + r() * 3, 1.6 + r() * 1.4);
-    if (r() < 0.6) pool(dx + (r() - 0.5) * 2, APRON.z1 - 3 - r() * 4, 1.4 + r() * 1.2);
+    pool(dx + (r() < 0.5 ? -1 : 1) * (2.6 + r() * 0.6), APRON.z0 + 2.5 + r() * 3, 2.6 + r() * 1.8);
+    if (r() < 0.7) pool(dx + (r() - 0.5) * 2, APRON.z1 - 3 - r() * 4, 2.2 + r() * 1.6);
   }
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < 8; k++) {
     const lane = k % 2 ? LANES.aisle : LANES.dock;
-    pool(lane.x0 + 4 + r() * (lane.x1 - lane.x0 - 8), lane.z + (r() < 0.5 ? -1 : 1) * (lane.half - 0.8), 1.8 + r() * 1.6);
+    pool(lane.x0 + 4 + r() * (lane.x1 - lane.x0 - 8), lane.z + (r() < 0.5 ? -1 : 1) * (lane.half - 1.1), 3 + r() * 2.5);
   }
-  for (const x of STALL_XS) if (r() < 0.5) pool(x + (r() - 0.5) * 2.5, STALL_Z.north - 1.4, 1.5 + r() * 1.2);
+  for (const x of STALL_XS) if (r() < 0.6) pool(x + (r() - 0.5) * 2.5, STALL_Z.north - 1.6, 2.4 + r() * 1.6);
   const waterMesh = mesh(decalQuads(water, WEAR_Y.water), wetDecalMaterial(puddleTexture()), 'none');
   waterMesh.name = 'standing-water';
   waterMesh.renderOrder = 1;
