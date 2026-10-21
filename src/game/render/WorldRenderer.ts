@@ -35,7 +35,7 @@ import { WeatherLayer } from './layers/weather';
 import { currentWeather } from '../systems/weatherSystem';
 import { conveyorDocks, conveyorNet } from '../layout/conveyors';
 import { P } from './palette';
-import { GeoBuilder, materialsOf, mesh, meshesIn, setGroundDetail, setGroundWeather } from './geo';
+import { GeoBuilder, materialsOf, mesh, meshesIn, setDetailShadows, setGroundDetail, setGroundWeather } from './geo';
 import { waitForFonts } from './textures';
 import { isInterior, entityWorldPos } from '../ui-model/describe';
 import { WorldPicker, type ContextHandler, type PickResult } from './picking';
@@ -386,6 +386,8 @@ export class WorldRenderer {
     this.renderer.setPixelRatio(up ? outputPixelRatio(quality, dpr) : pixelRatioFor(quality, dpr));
     this.setUpscaler(up);
     this.sun.castShadow = preset.shadows;
+    setDetailShadows(preset.detailShadows, this.scene);
+    this.people.setPacking(preset.packPeople);
     setGroundDetail(preset.groundTexture && !this.software, preset.anisotropy);
     if (this.sun.shadow.mapSize.x !== preset.shadowMapSize) {
       this.sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
@@ -421,9 +423,17 @@ export class WorldRenderer {
 
   /** The scene onto the canvas, through the upscaler when one is on. */
   private draw(): void {
+    // what one frame draws, every pass (the shadow map's, the scene's, the upscaler's), for scripts/desktop-bench.mjs
+    const info = this.renderer.info;
+    info.autoReset = false;
+    info.reset();
     if (this.upscaler) this.upscaler.render(this.renderer, this.scene, this.rig.camera);
     else this.renderer.render(this.scene, this.rig.camera);
+    this.drawn = { calls: info.render.calls, triangles: info.render.triangles };
   }
+
+  /** The last frame's draw calls and triangles (draw()). */
+  private drawn = { calls: 0, triangles: 0 };
 
   /**
    * Build ahead what the first press of the Operations view (or the first broken-down forklift) would otherwise make
@@ -459,6 +469,11 @@ export class WorldRenderer {
       upscale: this.upscaler?.info ?? null,
       canvas: [this.renderer.domElement.width, this.renderer.domElement.height],
       pixelRatio: this.renderer.getPixelRatio(),
+      drawCalls: this.drawn.calls,
+      triangles: this.drawn.triangles,
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
+      programs: this.renderer.info.programs?.length ?? 0,
     });
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.frame);

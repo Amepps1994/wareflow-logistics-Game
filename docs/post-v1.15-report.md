@@ -607,3 +607,51 @@ the Dock schedule and Spread arrivals; Performance → Forklift traffic → clic
 - [x] Human, licensing, Steam and 8 GB laptop checks left open (J).
 - [x] Local commits, provenance and all kept, reverted and unfinished changes reported (B, C, I, L).
 - [x] No push, merge, release or store upload (B).
+
+## Addendum: Intel frame pacing after 1.16.0 (K3)
+
+1.16.0 shipped with the Intel costs in G over the brief's limits (section 09): its share of late frames rose at
+Balanced and Low, and its p95 frame time rose 13–20 % at High and Ultra and with the heat map on. Andrew asked for the
+fix ("Fix", then "Keep digging", then "Rework the people"). Found, by timing both builds with one part of the scene
+hidden at a time (`tools/layer-bisect.mjs`, `child-bisect.mjs`), recording frame and heap series (not garbage
+collection), and blocking uploads one buffer at a time:
+
+- **Partial instance updates every frame.** The pallet layer sent part of its instance buffers each frame while the
+  GPU was still drawing from them, and the Intel driver waited. Now an instance buffer goes only when what it draws
+  changed, and whole (`geo.uploadIfChanged`).
+- **The dock gear** drew a mesh per door per part; it is now one instanced mesh per part (315 → 265 draw calls).
+- **The slab** round the dock pits was two stacked blocks, so a buried layer was drawn under the whole floor before
+  the top covered it; with the roof lifted (the heat map, the Operations view) that cost about 6 % of the frame rate.
+  It is now blocks side by side.
+- **The people's eighteen part buffers**, re-sent every frame, made frames uneven at High and Ultra. There
+  (`GraphicsPreset.packPeople`) the parts' matrices are one buffer, a part's block after another, sent once a frame
+  when someone moved. Not at Balanced and Low, where the one bigger upload did worse.
+- **The cost:** the loads on pallets and the dock gear cast no sun shadow at any setting (`detailShadows`); their
+  contact shades ground them.
+
+Intel against 1.15.0 after the fix (same bench save, medians of three runs; RTX one run, CPU-bound at several hundred
+frames a second):
+
+| GPU | heat map | tier | runs | 1.15.0 fps / p95 / p99 ms / slow | fix fps / p95 / p99 ms / slow | Δ fps | Δ p95 | Δ p99 | brief limit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Intel Graphics | off | ultra | 3+3 | 48.2 / 22.3 / 27.5 / 0.4 % | 47.9 / 22.6 / 28.0 / 0.4 % | −0.7 % | +1.3 % | +1.8 % | within |
+| Intel Graphics | off | high | 3+3 | 50.1 / 21.6 / 26.5 / 0.4 % | 49.7 / 21.5 / 27.2 / 0.4 % | −0.8 % | −0.5 % | +2.6 % | within |
+| Intel Graphics | off | balanced | 3+3 | 70.1 / 15.4 / 32.1 / 4.0 % | 69.4 / 15.6 / 32.7 / 4.6 % | −0.9 % | +1.3 % | +1.9 % | within |
+| Intel Graphics | off | low | 3+3 | 145.7 / 7.9 / 12.5 / 3.8 % | 148.5 / 7.6 / 12.7 / 3.0 % | +1.9 % | −3.8 % | +1.6 % | within |
+| Intel Graphics | on | ultra | 3+3 | 40.5 / 26.3 / 31.1 / 0.0 % | 40.4 / 26.9 / 35.7 / 0.7 % | −0.4 % | +2.3 % | +14.8 % | within |
+| Intel Graphics | on | high | 3+3 | 41.4 / 25.8 / 30.6 / 0.0 % | 41.2 / 28.3 / 41.0 / 1.5 % | −0.5 % | +9.7 % | +34.0 % | within |
+| Intel Graphics | on | balanced | 3+3 | 57.4 / 34.6 / 35.4 / 17.2 % | 57.0 / 34.8 / 35.4 / 19.6 % | −0.6 % | +0.6 % | +0.0 % | within |
+| Intel Graphics | on | low | 3+3 | 132.9 / 8.3 / 13.1 / 3.8 % | 134.0 / 8.6 / 14.3 / 3.9 % | +0.8 % | +3.6 % | +9.2 % | OVER |
+| RTX 5070 Ti | off | ultra | 1+1 | 930.6 / 1.7 / 2.2 / 8.2 % | 998.5 / 1.2 / 1.7 / 1.2 % | +7.3 % | −29.4 % | −22.7 % | n/a |
+| RTX 5070 Ti | off | high | 1+1 | 1000.8 / 1.6 / 2.0 / 9.5 % | 893.8 / 1.5 / 1.8 / 1.7 % | −10.7 % | −6.2 % | −10.0 % | n/a |
+| RTX 5070 Ti | off | balanced | 1+1 | 1093.6 / 1.1 / 1.5 / 1.3 % | 1047.7 / 1.2 / 1.4 / 1.3 % | −4.2 % | +9.1 % | −6.7 % | n/a |
+| RTX 5070 Ti | off | low | 1+1 | 1505.8 / 0.9 / 1.1 / 2.4 % | 1417.8 / 0.9 / 1.1 / 1.6 % | −5.8 % | +0.0 % | +0.0 % | n/a |
+| RTX 5070 Ti | on | ultra | 1+1 | 811.3 / 1.8 / 10.6 / 9.9 % | 912.6 / 1.8 / 2.5 / 10.5 % | +12.5 % | +0.0 % | −76.4 % | n/a |
+| RTX 5070 Ti | on | high | 1+1 | 843.0 / 1.7 / 9.6 / 8.2 % | 740.7 / 1.8 / 2.5 / 8.3 % | −12.1 % | +5.9 % | −74.0 % | n/a |
+| RTX 5070 Ti | on | balanced | 1+1 | 1088.5 / 1.3 / 4.6 / 5.9 % | 975.6 / 1.5 / 2.1 / 3.8 % | −10.4 % | +15.4 % | −54.3 % | n/a |
+| RTX 5070 Ti | on | low | 1+1 | 1665.6 / 0.8 / 1.0 / 1.7 % | 1305.9 / 1.1 / 1.5 / 6.5 % | −21.6 % | +37.5 % | +50.0 % | n/a |
+
+Every setting is now within the limits with the heat map off, and within on frame rate and p95 with it on; with the
+heat map on, High's p99 is still 34 % over (High's limit is on p95) and Low's p99 9 % over (14.3 against 13.1 ms).
+738 tests and 19/19 pass, and the 36-run suite is identical to 1.15.0. Commits `d0f442b`, `d5f92d1`, `f00b7cd`
+(local until Andrew's word); evidence in `.cache/review-v115/k3/`.

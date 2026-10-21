@@ -345,6 +345,53 @@ export function mesh(geo: THREE.BufferGeometry, material: THREE.Material = verte
   return m;
 }
 
+/** Whether the small parts cast shadows (GraphicsPreset.detailShadows; set by the renderer for the graphics setting). */
+let detailShadows = true;
+
+/** A mesh that casts its shadow only at the settings with detail shadows (High, Ultra): marked, and set for the current one. */
+export function detailCaster<T extends THREE.Mesh>(m: T): T {
+  m.userData.detailShadow = true;
+  m.castShadow = detailShadows;
+  return m;
+}
+
+/** The graphics setting's detail shadows, for the meshes made from now on and every marked one under `root`. */
+export function setDetailShadows(on: boolean, root: THREE.Object3D): void {
+  detailShadows = on;
+  root.traverse((o) => {
+    if (o.userData.detailShadow) (o as THREE.Mesh).castShadow = on;
+  });
+}
+
+/** What each instanced attribute last sent to the GPU (uploadIfChanged). */
+const lastUploads = new WeakMap<THREE.BufferAttribute, Float32Array>();
+
+/**
+ * Sends an instanced attribute to the GPU only when its first `count` items differ from what it last sent, and then
+ * whole. Most of what is posed each frame (a door's gear, pallets in the racks, people at their posts) does not move.
+ * Whole, not just the part that changed: on the Intel (ANGLE over Direct3D 11) a partial update of a buffer the GPU is
+ * still drawing from made the driver wait for it, a frame late now and then, where a whole one is simply replaced
+ * (measured: post-v1.16 K3; 1.16.0's pallet layer sent partial updates every frame).
+ */
+export function uploadIfChanged(attr: THREE.BufferAttribute, count: number): void {
+  const a = attr.array as Float32Array;
+  const n = Math.min(a.length, count * attr.itemSize);
+  let last = lastUploads.get(attr);
+  let changed = !last || last.length !== a.length;
+  if (!changed) for (let i = 0; i < n; i++) if (a[i] !== last![i]) {
+    changed = true;
+    break;
+  }
+  if (!changed) return;
+  if (!last || last.length !== a.length) {
+    last = new Float32Array(a.length);
+    lastUploads.set(attr, last);
+  }
+  for (let i = 0; i < n; i++) last[i] = a[i]!;
+  attr.clearUpdateRanges();
+  attr.needsUpdate = true;
+}
+
 /** Every mesh under `root`, typed (an `instanceof THREE.Mesh` check yields `any` type arguments). */
 export function meshesIn(root: THREE.Object3D): THREE.Mesh[] {
   const out: THREE.Mesh[] = [];

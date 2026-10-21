@@ -72,18 +72,34 @@ function facesOf(root: THREE.Object3D): Face[] {
   root.updateMatrixWorld(true);
   const out: Face[] = [];
   let index = 0;
+  const inst = new THREE.Matrix4();
   root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return;
+    if (!m.isMesh) return;
+    const im = m as THREE.InstancedMesh;
+    // instanced meshes are left out, except those marked to be checked (the dock gear: an instance a door), whose
+    // every instance counts as a mesh of its own (one folded away at no size is skipped)
+    if (im.isInstancedMesh && !im.userData.coplanarCheck) return;
     for (let e: THREE.Object3D | null = o; e; e = e.parent) if (!e.visible) return;
     const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshBasicMaterial | undefined;
     if (!mat || mat.transparent || !mat.depthWrite || !mat.visible || !(o.layers.mask & 1)) return;
+    if (!im.isInstancedMesh) {
+      faces(o, m, mat, o.matrixWorld.elements, `${path(o)}#${index++}`);
+      return;
+    }
+    for (let i = 0; i < im.count; i++) {
+      im.getMatrixAt(i, inst);
+      if (Math.abs(inst.determinant()) < 1e-12) continue;
+      faces(o, m, mat, inst.premultiply(o.matrixWorld).elements, `${path(o)}[${i}]#${index++}`);
+    }
+  });
+  return out;
+
+  function faces(o: THREE.Object3D, m: THREE.Mesh, mat: THREE.MeshBasicMaterial, e: THREE.Matrix4['elements'], mesh: string): void {
     const pos = m.geometry.attributes.position;
     if (!pos) return;
     const col = m.geometry.attributes.color;
     const idx = m.geometry.index;
-    const mesh = `${path(o)}#${index++}`;
-    const e = o.matrixWorld.elements;
     const world = (i: number): V3 => {
       const x = pos.getX(i);
       const y = pos.getY(i);
@@ -120,8 +136,8 @@ function facesOf(root: THREE.Object3D): Face[] {
       out.push({ p: [a, b, c], n, d: n[0] * a[0] + n[1] * a[1] + n[2] * a[2], mesh, colour, rgb });
     }
     joinQuads(out, first);
-  });
-  return out;
+    void o;
+  }
 }
 
 const samePoint = (a: V3, b: V3) => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(a[2] - b[2]) < 1e-6;
