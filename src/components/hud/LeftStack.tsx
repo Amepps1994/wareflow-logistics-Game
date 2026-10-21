@@ -8,7 +8,7 @@ import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_STEP, TUTORIAL_STEPS, TUTORIAL_TRUCK 
 import { realSecondsLeft } from '../../game/simulation/Network';
 import { creditLeft } from '../../game/simulation/helpers';
 import { creditBlocker } from '../../game/ui-model/blockers';
-import { afterAction, dayReport, lastRecordedDay } from '../../game/ui-model/dayReport';
+import { afterAction, dayReport, lastRecordedDay, yourChoices } from '../../game/ui-model/dayReport';
 import { fmtInt, fmtMoney } from '../../utils/format';
 import { LEVELS, levelDef } from '../../game/config/levels';
 import { boundKey, keyCap } from '../../game/config/keys';
@@ -361,6 +361,8 @@ function DayReportCard() {
   const decisions = useUiStore((u) => u.decisions);
   const session = useGameStore((g) => g.session);
   const after = useNetwork((n) => (day === null ? [] : afterAction(n.states, decisions, session, day)), deepEqual);
+  // services, off-peak deliveries and rebookings that day, with what the day showed
+  const choices = useNetwork((n) => (day === null ? [] : yourChoices(n.states, day)), deepEqual);
   if (!r) return null;
   const ui = useUiStore.getState;
   const close = () => setDay(null);
@@ -435,6 +437,12 @@ function DayReportCard() {
       {after.map((line) => (
         <div key={line} className={s.reportAdvice}>
           <span className={s.reportAdviceLabel}>Since your upgrade</span>
+          <span>{line}</span>
+        </div>
+      ))}
+      {choices.map((line) => (
+        <div key={line} className={s.reportAdvice}>
+          <span className={s.reportAdviceLabel}>Your choices</span>
           <span>{line}</span>
         </div>
       ))}

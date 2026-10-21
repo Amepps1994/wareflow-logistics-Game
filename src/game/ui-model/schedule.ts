@@ -40,6 +40,11 @@ export interface ScheduleMove {
 
 export interface ScheduleTruck {
   id: string;
+  /**
+   * Why rebooking would not help this truck even where a move is allowed: an order short of stock or waiting for its
+   * picks (a later slot does not bring the stock sooner), a door shut for a fault, a sorting area that cannot take more.
+   */
+  note: string;
   direction: TruckDirection;
   stage: ScheduleStage;
   /** Who it carries for, and its load. */
@@ -88,8 +93,21 @@ export interface ScheduleBand {
   rush: boolean;
 }
 
+/** One move of a plan, in full: its arrival now and after, its deadline (unchanged), and the time it leaves after its door time. */
+export interface SpreadMove {
+  id: string;
+  label: string;
+  from: string;
+  to: string;
+  due: string;
+  /** Game minutes to spare after its door time at the new arrival (rounded down to five). */
+  spare: number;
+  /** Little to spare: legal, but a slow door or a late forklift could make it late. */
+  tight: boolean;
+}
+
 export interface SpreadView {
-  moves: { id: string; label: string }[];
+  moves: SpreadMove[];
   /** The waiting the plan is likely to save, in words. */
   saves: string;
   before: string;
@@ -175,6 +193,7 @@ function truckRow(s: GameState, t: Truck, stage: ScheduleStage, tl: Timeline): S
   const movedBy = a ? Math.round(gameMinutes(t.eta - a.bookedEta)) : 0;
   return {
     id: t.id,
+    note: noHelp(s, t),
     direction: t.direction,
     stage,
     who: whoOf(s, t),
@@ -193,13 +212,40 @@ function truckRow(s: GameState, t: Truck, stage: ScheduleStage, tl: Timeline): S
   };
 }
 
+/** A move's spare time below which it is shown as tight (game minutes after its door time). */
+const TIGHT = 15;
+
+/**
+ * Why moving a truck would not help, whatever the timeline says: the rebooking moves when it arrives, not what holds
+ * a door once it is there.
+ */
+function noHelp(s: GameState, t: Truck): string {
+  const sh = s.shipments[t.shipmentId];
+  if (t.direction === 'outbound' && sh && sh.short > 0) return `Short of stock (${sh.short} pallet${sh.short === 1 ? '' : 's'}): a later slot does not bring the stock sooner.`;
+  const shut = Object.values(s.docks).filter((d) => d.status === 'offline');
+  if (shut.length && shut.length >= doorsFor(s, t.direction)) return 'Every door it may use is shut for a fault: it waits for the repair, whenever it comes.';
+  if (t.direction === 'inbound') {
+    // a delivery held at its conveyor door because every sort lane is full (dockSystem's own reason)
+    const backedUp = Object.values(s.trucks).some((x) => x.status === 'waiting' && x.waitCause === 'sorting');
+    if (backedUp) return 'The conveyors are backed up to the sorting area: deliveries wait for it at the door, which a new slot does not change.';
+  }
+  return '';
+}
+
 function spreadView(s: GameState, paid: boolean): SpreadView | null {
   const p = planSpread(s, { paid });
   if (!p.moves.length) return null;
   const saved = p.before.waitTotal - p.after.waitTotal;
+  const planned: Record<string, number> = {};
   return {
-    moves: p.moves.map((m) => ({ id: m.truckId, label: `${m.truckId} ${signed(m.minutes)} min` })),
-    saves: `about ${Math.max(5, Math.round(saved / 5) * 5)} truck-minutes of yard waiting`,
+    moves: p.moves.map((m) => {
+      const t = s.trucks[m.truckId]!;
+      const c = checkMove(s, t, m.minutes, planned);
+      planned[m.truckId] = m.minutes * MIN;
+      const spare = Math.max(0, Math.floor(c.spare / 5) * 5);
+      return { id: m.truckId, label: `${m.truckId} ${signed(m.minutes)} min`, from: clockString(t.eta), to: clockString(c.eta), due: clockString(doneBy(s, t)), spare, tight: m.minutes > 0 && c.spare < TIGHT };
+    }),
+    saves: `about ${Math.max(5, Math.round(saved / 5) * 5)} truck-minutes of yard waiting, if the estimate is right`,
     before: yardWords(p.before),
     after: yardWords(p.after),
     free: p.free,

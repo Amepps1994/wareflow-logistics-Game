@@ -11,13 +11,17 @@
  *   WAREFLOW_BENCH_SECONDS  measured seconds (after WAREFLOW_BENCH_WARMUP)
  *   WAREFLOW_BENCH_SETTINGS more settings as JSON, e.g. {"upscaler":"fsr","renderScale":67}
  *   WAREFLOW_BENCH_LOCAL    other localStorage keys to seed, as JSON (development switches)
+ *   WAREFLOW_BENCH_DIST     another build's dist/ folder to time (default: this checkout's)
+ *   WAREFLOW_BENCH_CLICK    a CSS selector clicked once the game is on screen, before the warm-up (e.g. the heat
+ *                           map's button), so a view or overlay can be timed; bench.json says whether it was found
  */
 import { app, BrowserWindow, net, protocol, screen } from 'electron';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist');
+const DIST = process.env.WAREFLOW_BENCH_DIST ? path.resolve(process.env.WAREFLOW_BENCH_DIST) : path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist');
+const CLICK = process.env.WAREFLOW_BENCH_CLICK ?? '';
 const DIR = path.resolve(process.env.WAREFLOW_BENCH_DIR ?? '.');
 const SAVE = readFileSync(process.env.WAREFLOW_BENCH_SAVE ?? '', 'utf8');
 const QUALITY = process.env.WAREFLOW_BENCH_QUALITY ?? 'high';
@@ -64,6 +68,13 @@ const MEASURE = `(async () => {
   button('Continue').click();
   if (!(await until(() => !button('Continue') && document.querySelector('canvas'), 10000))) return { error: 'the game did not start' };
   const canvas = document.querySelector('canvas');
+  let clicked = null;
+  if (${JSON.stringify(CLICK)}) {
+    await sleep(1000);
+    const el = document.querySelector(${JSON.stringify(CLICK)});
+    clicked = !!el;
+    el?.click();
+  }
   await sleep(${WARMUP * 1000});
   const times = [];
   let last = performance.now();
@@ -82,7 +93,7 @@ const MEASURE = `(async () => {
   let gl = null;
   try { const c = canvas.getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); gl = c ? c.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : c.RENDERER) : null; } catch {}
   const wf = window.__wfBench ? window.__wfBench() : null;
-  return { frames: times.length, fps: (times.length * 1000) / total, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), worst: sorted.at(-1), canvas: [canvas.width, canvas.height], dpr: devicePixelRatio, gl, renderer: wf };
+  return { frames: times.length, fps: (times.length * 1000) / total, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), worst: sorted.at(-1), canvas: [canvas.width, canvas.height], dpr: devicePixelRatio, gl, renderer: wf, clicked };
 })()`;
 
 app.whenReady().then(() => {

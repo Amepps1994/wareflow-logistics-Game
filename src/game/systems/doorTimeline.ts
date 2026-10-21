@@ -258,7 +258,9 @@ const EARLIER_WAIT = 2.5;
  * needs a long expected wait (LATER_MARGIN) and time to spare (LATER_SPARE); a move earlier a door expected free
  * (EARLIER_WAIT). Within the free changes left today, or with `paid`, carrier-charged ones too.
  */
-export function planSpread(s: GameState, opts: { paid?: boolean } = {}): SpreadPlan {
+export function planSpread(s: GameState, opts: { paid?: boolean; minGain?: number; laterMargin?: number } = {}): SpreadPlan {
+  const minGain = opts.minGain ?? MIN_GAIN;
+  const laterMargin = opts.laterMargin ?? LATER_MARGIN;
   const before = doorTimeline(s);
   const shifts: Record<string, number> = {};
   const moves: PlannedMove[] = [];
@@ -274,12 +276,12 @@ export function planSpread(s: GameState, opts: { paid?: boolean } = {}): SpreadP
         const check = checkMove(s, t, minutes, shifts);
         if (!check.ok) continue;
         const was = cur.byId[t.id]?.wait ?? 0;
-        if (minutes > 0 && (was < minutes + LATER_MARGIN || check.spare < LATER_SPARE)) continue;
+        if (minutes > 0 && (was < minutes + laterMargin || check.spare < LATER_SPARE)) continue;
         const trial = { ...shifts, [t.id]: minutes * MIN };
         const tl = doorTimeline(s, trial);
         if (minutes < 0 && (tl.byId[t.id]?.wait ?? Infinity) > EARLIER_WAIT) continue;
         const gain = cur.waitTotal - tl.waitTotal;
-        if (gain < MIN_GAIN || (best && gain <= best.gain)) continue;
+        if (gain < minGain || (best && gain <= best.gain)) continue;
         // nobody reaches a door later than they would have
         let worse = false;
         for (const e of tl.entries) {

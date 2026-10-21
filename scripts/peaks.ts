@@ -48,7 +48,12 @@
  * hour (tests/fixtures/saves/v1.11.0-grow-day4.json.gz is `save grow 1 4 14`); with `--busy=N` it plays on from that hour (three game hours at most) to the
  * first moment with N trucks being loaded or unloaded at a door and a forklift carrying a pallet, for screenshots of the docks at work. `--player=forecast` has the player judge offers by
  * the capacity forecast (systems/capacityForecast) instead of the 1.12 estimate: an experiment on what heeding the
- * Contracts tab does, never a baseline (the baselines are made with the 1.12 estimate).
+ * Contracts tab does, never a baseline (the baselines are made with the 1.12 estimate). `--player=service-advice`
+ * (or `service-weigh`, `service-poor`) has the player follow the forklift service advice (or the advice and what it
+ * calls worth weighing; or service the busiest free forklift at 10:00 every day; `--callouts=pay` has the player pay the
+ * call-out for every breakdown instead of waiting it out), and `--player=offpeak-advice` (or
+ * `offpeak-poor`) asks a client for off-peak deliveries as the off-peak advice says, one a day (or the one costing the
+ * most): experiments on the advice, never baselines.
  */
 import { spawn } from 'node:child_process';
 import { writeFileSync, readFileSync } from 'node:fs';
@@ -66,6 +71,9 @@ import { CareerPlayer } from './lib/careerPlayer';
 import { planSpread } from '../src/game/systems/doorTimeline';
 import { APPOINTMENTS } from '../src/game/config/appointments';
 import { SERVICE } from '../src/game/config/maintenance';
+import { serviceBlock } from '../src/game/systems/maintenance';
+import { serviceAdvice } from '../src/game/ui-model/serviceAdvice';
+import { offPeakAdvice } from '../src/game/ui-model/offPeakAdvice';
 import { SCENARIOS, SEEDS12, type Run, type Scenario } from './lib/peakScenarios';
 import { Meter, digest, firstDiff, gm, ownTruck, pct, r1, worstDrop } from './lib/peakMeter';
 
@@ -115,7 +123,8 @@ export interface RunResult {
   /** With --player=appointments(-paid): the Dock schedule's spread applied every APPOINTMENT_EVERY game minutes, and what it moved. */
   appointments: { moves: number; free: number; charged: number; fees: number; skipped: number; plans: number } | null;
   /** Breakdowns raised and (with --player=maintenance) services booked, their fees and the faults they caught. */
-  maintenance: { breakdowns: number; services: number; fees: number; caught: number };
+  /** With a service player, `predicted`: the faults the advice expected its bookings to catch (to set against `caught`). */
+  maintenance: { breakdowns: number; services: number; fees: number; caught: number; predicted: number; callOuts: number };
   jobs: { waitingP95: number; waitingMax: number; heldToStartP95: number; heldToStartMax: number; ownDoorP95: number; ownDoorMax: number; starved30: number; ownDoorStarved30: number; starvedExamples: string[] };
   invariants: { count: number; examples: string[] };
   orphans: { count: number; examples: string[] };
@@ -167,6 +176,56 @@ export function runOne(sc: Scenario, seed: number, hours = sc.hours, trace?: Tra
   const maint = flag('player') === 'maintenance';
   // an experiment, not a gate: the player agrees off-peak deliveries with every client (from the next midnight)
   const offPeak = flag('player') === 'offpeak';
+  // experiments, not gates: the player follows the service advice (ui-model/serviceAdvice: what it advises, or what it
+  // advises and what it says is worth weighing too), or does the opposite of it (the busiest free forklift serviced
+  // now, at 10:00 every day, whatever the advice: a deliberately poor choice, to show the advice can tell them apart)
+  const advised = flag('player') === 'service-advice' ? 'advise' : flag('player') === 'service-weigh' ? 'weigh' : null;
+  const poorService = flag('player') === 'service-poor';
+  // an experiment, not a gate: with --callouts=pay the player pays the $600 call-out for every forklift breakdown (the
+  // decision's primary option) instead of waiting it out, so the service advice is judged for a player whose faults
+  // cost money as well as one whose faults cost time
+  const payCallOuts = flag('callouts') === 'pay';
+  const callOut = (r: Run) => {
+    for (const sim of r.player.sims()) for (const ev of sim.state.events) if (!ev.resolved && ev.kind === 'forkliftBreakdown' && r.player.commandsFor(sim).resolveEvent(ev.id, 'repair').ok && r === run) mt.callOuts++;
+  };
+  // experiments, not gates: the player asks for off-peak deliveries as the off-peak advice says (ui-model/offPeakAdvice:
+  // the best client worth asking, one a day, late in the evening), or asks the client costing the most a day
+  // whatever the advice (a deliberately poor choice)
+  const offAdvice = flag('player') === 'offpeak-advice' ? 'advice' : flag('player') === 'offpeak-poor' ? 'poor' : null;
+  const followOffPeak = (r: Run) => {
+    for (const sim of r.player.sims()) {
+      const s = sim.state;
+      const h = hourOf(s.time);
+      if (h < 23 || h >= 23.2) continue;
+      if (Object.values(s.contracts.active).some((c) => c.offPeakChange)) continue;
+      const a = offPeakAdvice(s);
+      const pick = offAdvice === 'advice' ? a.best[0] : a.cards.filter((k) => k.status === 'any').sort((x, y) => y.costPerDay - x.costPerDay)[0]?.contractId;
+      if (pick) r.player.commandsFor(sim).setContractOffPeak(pick, true);
+    }
+  };
+  // the hour the player looks at the advice from (21: before the night rate starts at 22:00; 0: after midnight, when a
+  // night booking starts at once)
+  const lookFrom = Number(flag('service-hour') ?? 21);
+  const followAdvice = (r: Run) => {
+    for (const sim of r.player.sims()) {
+      const s = sim.state;
+      const h = hourOf(s.time);
+      if (lookFrom >= 12 ? h < lookFrom : h < lookFrom || h >= lookFrom + 2) continue;
+      const a = serviceAdvice(s);
+      if (a.verdict === 'none' || (a.verdict === 'weigh' && advised !== 'weigh')) continue;
+      for (const p of a.picks) if (p.night <= s.time + 4 * HOUR && r.player.commandsFor(sim).forkliftService(p.id, 'tonight').ok && r === run) mt.predicted += p.caught;
+    }
+  };
+  const serviceBusiest = (r: Run) => {
+    for (const sim of r.player.sims()) {
+      const s = sim.state;
+      const h = hourOf(s.time);
+      if (h < 10 || h >= 10.05) continue;
+      const free = Object.values(s.forklifts).filter((f) => !serviceBlock(s, f));
+      const busiest = free.sort((a, b) => b.busyTime - a.busyTime)[0];
+      if (busiest) r.player.commandsFor(sim).forkliftService(busiest.id, 'now');
+    }
+  };
   const serviceFleet = (r: Run) => {
     for (const sim of r.player.sims()) {
       const s = sim.state;
@@ -177,7 +236,7 @@ export function runOne(sc: Scenario, seed: number, hours = sc.hours, trace?: Tra
       }
     }
   };
-  const mt = { breakdowns: 0, services: 0, fees: 0, caught: 0 };
+  const mt = { breakdowns: 0, services: 0, fees: 0, caught: 0, predicted: 0, callOuts: 0 };
   const seenEvents = new Set<string>();
   const seenLog = new Set<string>();
   const countMaintenance = () => {
@@ -201,7 +260,9 @@ export function runOne(sc: Scenario, seed: number, hours = sc.hours, trace?: Tra
   };
   const spread = (r: Run, count: boolean) => {
     for (const sim of r.player.sims()) {
-      const plan = planSpread(sim.state, { paid: appt === 'paid' });
+      // --planner=strict: an experiment on a more careful planner (a move must save twice as much, a later one wait longer)
+      const strict = flag('planner') === 'strict';
+      const plan = planSpread(sim.state, { paid: appt === 'paid', ...(strict ? { minGain: 10, laterMargin: 15 } : {}) });
       if (!plan.moves.length) continue;
       const before = sim.state.economy.feesTotal;
       const res = r.player.commandsFor(sim).applyArrivalPlan(plan.moves, appt === 'paid');
@@ -220,9 +281,14 @@ export function runOne(sc: Scenario, seed: number, hours = sc.hours, trace?: Tra
   const step = (r: Run, i: number) => {
     if (appt && i % (APPOINTMENT_EVERY * MIN * TICKS_PER_SEC) === 0) spread(r, r === run);
     if (maint && i % TICKS_PER_SEC === 0) serviceFleet(r);
+    if (advised && i % (10 * MIN * TICKS_PER_SEC) === 0) followAdvice(r);
+    if (poorService && i % TICKS_PER_SEC === 0) serviceBusiest(r);
+    if (offAdvice && i % (5 * MIN * TICKS_PER_SEC) === 0) followOffPeak(r);
     if (offPeak && i % (60 * TICKS_PER_SEC) === 0) for (const sim of r.player.sims()) for (const c of Object.values(sim.state.contracts.active)) if (c.status === 'active' && c.terms.inPerDay > 0 && !c.terms.offPeak && !c.offPeakChange) r.player.commandsFor(sim).setContractOffPeak(c.id, true);
     r.net.tick();
     if (i % 60 === 0) r.net.drainEffects();
+    // before the player's own handling lets the decision lapse to its default (waiting it out)
+    if (payCallOuts) callOut(r);
     r.player.handleEvents();
     r.player.checkAfford();
     r.player.maybeOpen(i);
@@ -440,7 +506,7 @@ async function suite(): Promise<void> {
     for (const seed of nSeeds ? (nSeeds > sc.seeds.length ? SEEDS12.slice(0, nSeeds) : sc.seeds.slice(0, nSeeds)) : sc.seeds) jobs.push({ sc: name, seed });
   }
   const results: RunResult[] = [];
-  const pass = argv.filter((a) => a.startsWith('--hours=') || a.startsWith('--reintroduce=') || a.startsWith('--player='));
+  const pass = argv.filter((a) => a.startsWith('--hours=') || a.startsWith('--reintroduce=') || a.startsWith('--player=') || a.startsWith('--service-hour=') || a.startsWith('--planner=') || a.startsWith('--callouts='));
   const queue = [...jobs];
   const t0 = Date.now();
   await Promise.all(

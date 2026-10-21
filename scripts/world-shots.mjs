@@ -5,6 +5,8 @@
 //   node scripts/world-shots.mjs <out folder> [--save=<file>] [--quality=high] [--only=<name,...>] [--set=bay] [--hud] [--toggles=N]
 //                                [--size=1920x1080] [--scale=1] [--root=<worktree>] [--clip=<seconds>] [--every=<ms>]
 //                                [--hitch=N]
+// --set=ui (with --hud) takes the decision panels instead: the service advice, a client's off-peak line, a hot lane's
+// cause and the Dock schedule, each scrolled into view.
 //
 // The conveyor views need a save with conveyors (scripts/bench-save.ts <file> 150 20481 conveyor); a view with
 // `motion` also writes <name>-motion.png, the pixels that changed between two frames a moment apart.
@@ -199,7 +201,21 @@ const BAY = [
   { name: 'bay-default', hour: 11, weather: 'clear', cutaway: 'off', zoom: 1.12 },
   { name: 'bay-overview', hour: 11, weather: 'clear', cutaway: 'on', zoom: 0.62, x: -8, z: -2 },
 ].map((o) => ({ x: -21, z: -8, yaw: Q, ...o }));
-const LIST = opt('set') === 'bay' ? BAY : SHOTS;
+/**
+ * The decision panels (--set=ui, with --hud): the forklift service advice over the fleet list, a client's off-peak
+ * line, a hot lane's cause on the Performance page and the Dock schedule, each scrolled into view.
+ */
+const into = (sel, then = '') => `setTimeout(() => { ${then} const el = document.querySelector(${JSON.stringify(sel)}); el?.scrollIntoView({ block: 'center' }); }, 700);`;
+const UI = [
+  { name: 'ui-fleet', prep: `wf.ui.getState().openTab('overview'); wf.ui.getState().setFleetTab('forklifts'); ${into('[aria-label="Forklift service advice"]')}` },
+  { name: 'ui-contracts', prep: `wf.ui.getState().openTab('contracts'); ${into('article[aria-label^="Contract with"]')}` },
+  {
+    name: 'ui-traffic',
+    prep: `wf.ui.getState().openTab('performance'); setTimeout(() => { const b = document.querySelector('button[title*="on the floor and why"]'); b?.click(); }, 500); ${into('[role="region"][aria-label$=": why"]').replace('700', '1300')}`,
+  },
+  { name: 'ui-schedule', prep: `wf.ui.getState().openTab('schedule');` },
+].map((o) => ({ x: -21, z: -8, zoom: 1.12, yaw: Q, hour: 11, weather: 'clear', cutaway: 'off', ...o }));
+const LIST = opt('set') === 'bay' ? BAY : opt('set') === 'ui' ? UI : SHOTS;
 const PICKED = LIST.filter((s) => !only || only.includes(s.name));
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-shots-'));

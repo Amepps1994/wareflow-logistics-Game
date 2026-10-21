@@ -12,7 +12,9 @@
 // after `--` pick the GPU, e.g. --use-adapter-luid=0,<low part> for a second
 // graphics chip (chrome://gpu lists each GPU's LUID). --settings adds to the
 // game settings of every run, e.g. --settings={"upscaler":"fsr","renderScale":67};
-// --local=<json> seeds other localStorage keys (development switches).
+// --local=<json> seeds other localStorage keys (development switches). --dist=<folder> times another build's dist/
+// (a second checkout's, built there) with this checkout's harness; --click=<css selector> clicks that element once the
+// game is on screen, before the warm-up, e.g. --click=button[aria-label^="Traffic heat map"] for the heat map on.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,6 +29,8 @@ const switches = split < 0 ? [] : all.slice(split + 1);
 const vsync = own.includes('--vsync');
 const settings = own.find((a) => a.startsWith('--settings='))?.slice(11) ?? '{}';
 const local = own.find((a) => a.startsWith('--local='))?.slice(8) ?? '{}';
+const distDir = own.find((a) => a.startsWith('--dist='))?.slice(7);
+const click = own.find((a) => a.startsWith('--click='))?.slice(8) ?? '';
 const [qualityArg, secondsArg] = own.filter((a) => !a.startsWith('--'));
 const qualities = (qualityArg ?? 'ultra,high,balanced,low').split(',');
 const seconds = Number(secondsArg ?? 15);
@@ -42,7 +46,7 @@ try {
     const runDir = mkdtempSync(path.join(dir, `${quality}-`));
     const args = [path.join(root, 'scripts', 'bench', 'main.mjs'), ...(vsync ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit']), ...switches];
     spawnSync(electron, args, {
-      env: { ...process.env, WAREFLOW_BENCH_DIR: runDir, WAREFLOW_BENCH_SAVE: save, WAREFLOW_BENCH_QUALITY: quality, WAREFLOW_BENCH_SECONDS: String(seconds), WAREFLOW_BENCH_SETTINGS: settings, WAREFLOW_BENCH_LOCAL: local },
+      env: { ...process.env, WAREFLOW_BENCH_DIR: runDir, WAREFLOW_BENCH_SAVE: save, WAREFLOW_BENCH_QUALITY: quality, WAREFLOW_BENCH_SECONDS: String(seconds), WAREFLOW_BENCH_SETTINGS: settings, WAREFLOW_BENCH_LOCAL: local, WAREFLOW_BENCH_DIST: distDir ? path.resolve(distDir) : '', WAREFLOW_BENCH_CLICK: click },
       stdio: 'inherit',
       timeout: (seconds + 120) * 1000,
     });
@@ -60,7 +64,7 @@ try {
     }
     const f = (n) => (typeof n === 'number' ? n.toFixed(1) : '-');
     console.log(
-      `${quality.padEnd(9)} ${r.error ? `ERROR ${r.error}` : `${f(r.fps)} fps  p50 ${f(r.p50)} ms  p95 ${f(r.p95)} ms  p99 ${f(r.p99)} ms  worst ${f(r.worst)} ms  canvas ${r.canvas?.join('x')} @${r.dpr}`}`,
+      `${quality.padEnd(9)} ${r.error ? `ERROR ${r.error}` : `${f(r.fps)} fps  p50 ${f(r.p50)} ms  p95 ${f(r.p95)} ms  p99 ${f(r.p99)} ms  worst ${f(r.worst)} ms  canvas ${r.canvas?.join('x')} @${r.dpr}${r.clicked === false ? '  (click target not found)' : ''}`}`,
     );
     if (r.renderer) console.log(`          ${JSON.stringify(r.renderer)}`);
     else if (r.gl) console.log(`          ${r.gl}`);

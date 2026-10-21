@@ -4,6 +4,7 @@ import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { LOAD_MARK, contractsView, type ContractCard, type OfferCard } from '../../../game/ui-model/contracts';
 import { shortRows } from '../../../game/ui-model/capacity';
+import { offPeakAdvice, type OffPeakCard } from '../../../game/ui-model/offPeakAdvice';
 import type { CapacityAction, CapacityRow, CapacityView, DoorQueueLine } from '../../../game/ui-model/capacity';
 import { siteDef } from '../../../game/config/sites';
 import { SLA } from '../../../game/config/contracts';
@@ -16,6 +17,7 @@ import cs from './ContractsPanel.module.css';
 /** Contracts tab: the site's workload, offers to accept or decline, running clients and their service level. */
 export function ContractsPanel() {
   const v = useSim(contractsView, deepEqual);
+  const offPeak = useSim((st) => offPeakAdvice(st).summary, deepEqual);
   const site = siteDef(useSim((st) => st.siteId));
   const renewals = v.offers.filter((o) => o.renewal).length;
   return (
@@ -56,6 +58,9 @@ export function ContractsPanel() {
       <Section title="Clients" aside={v.active.length ? `${v.dailyTotal} a day` : undefined}>
         {v.active.length ? (
           <div className={cs.cards}>
+            <p className={ps.hint} title="Off-peak deliveries: a client delivers outside the rush for 5% less a pallet, from the next midnight">
+              <b>Off-peak deliveries:</b> {offPeak}
+            </p>
             {v.active.map((c) => (
               <Client key={c.id} c={c} />
             ))}
@@ -313,6 +318,8 @@ function Offer({ o }: { o: OfferCard }) {
 
 function Client({ c }: { c: ContractCard }) {
   const [confirming, setConfirming] = useState(false);
+  const [askOff, setAskOff] = useState(false);
+  const advice = useSim((st) => offPeakAdvice(st).cards.find((k) => k.contractId === c.id) ?? null, deepEqual);
   const cancel = (e: MouseEvent) => {
     const r = runCommand('cancelContract', c.id);
     feedback(e, r);
@@ -342,11 +349,38 @@ function Client({ c }: { c: ContractCard }) {
             {c.offPeak.text}
             {c.offPeak.change ? <em> · {c.offPeak.change}</em> : null}
           </span>
-          <Button size="sm" variant="ghost" onClick={(e: MouseEvent<HTMLButtonElement>) => feedback(e, runCommand('setContractOffPeak', c.id, !c.offPeak!.wants))}>
-            {c.offPeak.wants ? 'Back to any time' : 'Ask for off-peak'}
-          </Button>
+          {askOff ? (
+            <span className={cs.buttons}>
+              <Button size="sm" variant="ghost" onClick={() => setAskOff(false)}>
+                Not now
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                  feedback(e, runCommand('setContractOffPeak', c.id, true));
+                  setAskOff(false);
+                }}
+              >
+                {`Ask · −$${Math.round(advice?.costPerDay ?? 0)} a day`}
+              </Button>
+            </span>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                // asking costs money every day from midnight: say what first; going back costs nothing
+                if (!c.offPeak!.wants && advice && advice.costPerDay >= 1) setAskOff(true);
+                else feedback(e, runCommand('setContractOffPeak', c.id, !c.offPeak!.wants));
+              }}
+            >
+              {c.offPeak.wants ? 'Back to any time' : 'Ask for off-peak'}
+            </Button>
+          )}
         </div>
       ) : null}
+      {c.offPeak && advice ? <OffPeakLine a={advice} asking={askOff} /> : null}
       {c.warned ? (
         <Note tone="bad">
           {c.staysTerm
@@ -414,6 +448,26 @@ function Service({ c }: { c: ContractCard }) {
         <span className={cx(cs.fill, cs[c.tone])} style={{ width: `${pct(c.recentShare)}%` }} />
         <span className={cs.target} style={{ left: `${c.slaTarget}%` }} />
       </span>
+    </div>
+  );
+}
+
+/** What off-peak deliveries would do for this client (ui-model/offPeakAdvice): the cost a day, exact; the waits, estimated. */
+function OffPeakLine({ a, asking }: { a: OffPeakCard; asking: boolean }) {
+  const tone = a.verdict === 'helps' ? cs['text-good'] : a.verdict === 'moves' ? cs['text-warn'] : undefined;
+  const rows =
+    a.verdict === 'already'
+      ? null
+      : `Estimate if asked: deliveries at the rush ${a.rushTrucks[0].toFixed(1)} → ${a.rushTrucks[1].toFixed(1)} an hour · door wait at the rush ${Math.round(a.rushWait[0])} → ${Math.round(a.rushWait[1])} min, after it ${Math.round(a.afterWait[0])} → ${Math.round(a.afterWait[1])} min${a.forklifts ? ` · forklifts at the rush ${Math.round(a.forklifts[0] * 100)}% → ${Math.round(a.forklifts[1] * 100)}% busy` : ''}${a.forkliftsAfter ? `, after it ${Math.round(a.forkliftsAfter[0] * 100)}% → ${Math.round(a.forkliftsAfter[1] * 100)}%` : ''}.`;
+  return (
+    <div className={cs.offPeakAdvice} aria-live={asking ? 'polite' : undefined}>
+      <p className={cx(cs.offPeakWhy, tone)}>{a.why}</p>
+      {rows ? <p className={cs.offPeakFig}>{rows}</p> : null}
+      {asking ? (
+        <p className={cs.offPeakFig}>
+          From midnight its deliveries avoid the rush for the day, and every pallet it delivers pays 5% less (about ${Math.round(a.costPerDay)} a day); the waits are estimates, the cost is not.
+        </p>
+      ) : null}
     </div>
   );
 }
