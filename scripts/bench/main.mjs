@@ -77,11 +77,13 @@ const MEASURE = `(async () => {
   }
   await sleep(${WARMUP * 1000});
   const times = [];
+  const heap = [];
   let last = performance.now();
   const end = last + ${SECONDS * 1000};
   await new Promise((done) => {
     const tick = (now) => {
       times.push(now - last);
+      if (${process.env.WAREFLOW_BENCH_TIMES ? 'true' : 'false'}) heap.push(performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1024) : 0);
       last = now;
       if (now < end) requestAnimationFrame(tick); else done();
     };
@@ -95,7 +97,7 @@ const MEASURE = `(async () => {
   const wf = window.__wfBench ? window.__wfBench() : null;
   // the share of frames that took more than one and a half times the median (a missed frame shows as about twice)
   const slow = times.filter((t) => t > pct(0.5) * 1.5).length / times.length;
-  return { frames: times.length, fps: (times.length * 1000) / total, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), worst: sorted.at(-1), slow, canvas: [canvas.width, canvas.height], dpr: devicePixelRatio, gl, renderer: wf, clicked };
+  return { frames: times.length, fps: (times.length * 1000) / total, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), worst: sorted.at(-1), slow, times: ${process.env.WAREFLOW_BENCH_TIMES ? 'times.map((t) => Math.round(t * 100) / 100)' : 'undefined'}, heap: ${process.env.WAREFLOW_BENCH_TIMES ? 'heap' : 'undefined'}, canvas: [canvas.width, canvas.height], dpr: devicePixelRatio, gl, renderer: wf, clicked };
 })()`;
 
 app.whenReady().then(() => {

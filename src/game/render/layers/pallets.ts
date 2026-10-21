@@ -10,7 +10,7 @@ import type { GameState, Truck } from '../../../types/game';
 import { PRODUCT_BY_SKU, SKU_COLORS } from '../../../data/products';
 import type { SiteLayout } from '../../layout/siteLayout';
 import { palletWorldPos } from '../../simulation/helpers';
-import { vertexColorMaterial } from '../geo';
+import { detailCaster, uploadIfChanged, vertexColorMaterial } from '../geo';
 import { CAGE_STYLES, OWN_COLOUR_STYLES, loadLook, loadPieces, palletBaseGeometry, palletLoadGeometry } from '../models/cargo';
 import { LOAD_SPACE } from '../models/vehicles';
 import { palletShadow } from '../textures';
@@ -139,8 +139,8 @@ export class PalletLayer {
   }
 
   private makeLoad(geo: THREE.BufferGeometry, capacity: number): THREE.InstancedMesh {
-    const im = new THREE.InstancedMesh(geo, vertexColorMaterial(), capacity);
-    im.castShadow = true;
+    // the loads' shadows at High and Ultra (geo.detailCaster); below, the pallet's contact shade grounds them
+    const im = detailCaster(new THREE.InstancedMesh(geo, vertexColorMaterial(), capacity));
     im.receiveShadow = true;
     im.frustumCulled = false;
     im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
@@ -223,27 +223,19 @@ export class PalletLayer {
       }
       n++;
     }
+    // only what is drawn, and only when it moved or changed, goes to the GPU (geo.uploadIfChanged: a stored pallet does
+    // not move, and re-sending every buffer every frame made the Intel late by a frame now and then)
     this.shade.count = shades;
-    this.shade.instanceMatrix.clearUpdateRanges();
-    this.shade.instanceMatrix.addUpdateRange(0, Math.max(1, shades) * 16);
-    this.shade.instanceMatrix.needsUpdate = true;
+    uploadIfChanged(this.shade.instanceMatrix, shades);
     this.base.count = bases;
-    this.base.instanceMatrix.needsUpdate = true;
-    if (this.base.instanceColor) this.base.instanceColor.needsUpdate = true;
+    uploadIfChanged(this.base.instanceMatrix, bases);
+    if (this.base.instanceColor) uploadIfChanged(this.base.instanceColor, bases);
     for (const { im, n: count } of this.loads.values()) {
-      // only what is drawn goes to the GPU; a look with nothing to draw this frame is skipped
-      const was = im.count;
       im.count = count;
       im.visible = count > 0;
-      if (count === 0 && was === 0) continue;
-      im.instanceMatrix.clearUpdateRanges();
-      im.instanceMatrix.addUpdateRange(0, Math.max(1, count) * 16);
-      im.instanceMatrix.needsUpdate = true;
-      if (im.instanceColor) {
-        im.instanceColor.clearUpdateRanges();
-        im.instanceColor.addUpdateRange(0, Math.max(1, count) * 3);
-        im.instanceColor.needsUpdate = true;
-      }
+      if (count === 0) continue;
+      uploadIfChanged(im.instanceMatrix, count);
+      if (im.instanceColor) uploadIfChanged(im.instanceColor, count);
     }
     this.pick.count = this.ids.length;
     this.pick.instanceMatrix.needsUpdate = true;

@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import type { Dock, GameState, Truck } from '../../../types/game';
-import { GeoBuilder, claddingMaterial, decalQuads, floorDecalMaterial, groundMaterial, mesh, meshesIn, planarUV, steelMaterial, vertexColorMaterial } from '../geo';
+import { GeoBuilder, claddingMaterial, decalQuads, detailCaster, floorDecalMaterial, groundMaterial, mesh, meshesIn, planarUV, steelMaterial, uploadIfChanged, vertexColorMaterial } from '../geo';
 import { mouths } from '../../pathfinding/navGraph';
 import { P, shade } from '../palette';
 import { ContactShadows } from '../contactShadows';
@@ -110,22 +110,53 @@ function gapsBetween(a: number, b: number, xs: number[], w: number): [number, nu
 /** The shelter's curtains round a door's opening: rest positions and sizes (the trailer presses them aside). */
 const CURTAIN = { outer: DOOR_WIDTH / 2 + 0.095, inner: 1.2, foot: FLOOR_Y + 0.2, top: FLOOR_Y + DOOR_HEIGHT - 0.2, head: FLOOR_Y + DOOR_HEIGHT + 0.25, headDrop: 1.35, flap: 0.32 };
 
-/** A dock door's moving machinery (render/dockPose.ts gives its pose from the simulation). */
+/**
+ * A dock door's moving machinery (render/dockPose.ts gives its pose from the simulation). Each part is a pivot posed
+ * every frame; what is drawn is one instanced mesh per part for every door at once (DockGearDraw), so five doors cost
+ * the draw calls of one (measured on the Intel: post-v1.16 K3).
+ */
 interface DockGear {
   dockId: string;
   x: number;
   /** The deck, pivoting at its back edge, and the lip at its front edge (a child of the deck). */
   deck: THREE.Group;
   lip: THREE.Group;
-  /** The bay lamp's arm on its post, its lens, and the pool of light it throws (after dark). */
+  /** The bay lamp's arm on its post, and its lens (a child of the arm); the pool of light it throws (after dark). */
   arm: THREE.Group;
-  lensMat: THREE.MeshBasicMaterial;
+  lens: THREE.Object3D;
+  lit: boolean;
   pool: THREE.Mesh;
-  /** The shelter's side curtains (anchored at their outer edge), the flaps they fold into along a trailer's sides, and the head curtain (anchored at its top). */
-  sides: THREE.Mesh[];
-  flaps: THREE.Mesh[];
-  head: THREE.Mesh | null;
+  /** The shelter's side curtains west and east (anchored at their outer edge), the flaps they fold into along a trailer's sides, and the head curtain (anchored at its top). */
+  sides: THREE.Object3D[];
+  flaps: THREE.Object3D[];
+  head: THREE.Object3D | null;
 }
+
+/** The dock gear as drawn: an instanced mesh per part, an instance per door in the gear's order (two flaps a door). */
+interface DockGearDraw {
+  deck: THREE.InstancedMesh;
+  lip: THREE.InstancedMesh;
+  arm: THREE.InstancedMesh;
+  lens: THREE.InstancedMesh;
+  /** The curtains, on the dock wall's details (null until the wall is built). */
+  sides: [THREE.InstancedMesh, THREE.InstancedMesh] | null;
+  flap: THREE.InstancedMesh | null;
+  head: THREE.InstancedMesh | null;
+}
+
+/** An instanced mesh of `n` dock-gear parts, posed every frame (never culled: the instances move). */
+function gearInstances(geo: THREE.BufferGeometry, material: THREE.Material, n: number, shadows: 'both' | 'cast' | 'none'): THREE.InstancedMesh {
+  const im = new THREE.InstancedMesh(geo, material, n);
+  if (shadows !== 'none') detailCaster(im);
+  im.receiveShadow = shadows === 'both';
+  im.frustumCulled = false;
+  // tests/coplanar.test.ts checks these instances against the floor and the wall as it does a plain mesh's faces
+  im.userData.coplanarCheck = true;
+  return im;
+}
+
+/** An instance drawn at no size (a flap folded away). */
+const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** The lamp's lens: lit warm white over the threshold, dark grey glass while folded. */
 const LENS = { lit: '#fff3d1', off: '#59606b' };
@@ -198,6 +229,8 @@ export class WarehouseLayer {
     this.doors = [];
     this.chargerScreens = [];
     this.gear = [];
+    this.gearDraw = null;
+    this.curtainGeo = null;
     this.roof = new THREE.Group();
     this.interior = new THREE.Group();
   }
@@ -841,6 +874,7 @@ export class WarehouseLayer {
         this.doors.push({ dockId: dk.id, door, light, lightMat, signal, signalMat, open: 0 });
         this.addCurtains(dk.id, dk.x, zW, south.details);
       }
+      this.drawCurtains(south.details);
       // wall signs: on the company's end of the dock wall (west of Dock 1 when it has only part of the building)
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', `${this.site.code} · ${this.site.short}`), transparent: true }));
       // the signs stand off the wall in front of the cladding ribs, which would otherwise poke through them
@@ -1030,21 +1064,18 @@ export class WarehouseLayer {
       st.block(0.24, 0.02, 0.24, px, FLOOR_Y, pz, '#3a414c');
       st.block(0.08, LM.postH, 0.08, px, FLOOR_Y + 0.02, pz, '#2f353e');
       st.box(0.12, 0.08, 0.12, px, FLOOR_Y + 0.02 + LM.postH, pz, '#3a414c');
+      // pivots only (nothing is drawn from them): the instanced meshes below take their poses
       const deck = new THREE.Group();
       deck.name = `leveller:${d.id}`;
       deck.position.set(d.x, FLOOR_Y, z1 + 0.005 - D.d);
-      deck.add(mesh(deckGeo));
       const lip = new THREE.Group();
       lip.position.set(0, 0.008, D.d);
       lip.rotation.x = Math.PI / 2;
-      lip.add(mesh(lipGeo));
       deck.add(lip);
       const arm = new THREE.Group();
       arm.position.set(px, FLOOR_Y + 0.02 + LM.postH, pz);
       arm.rotation.y = LM.parked;
-      arm.add(mesh(armGeo, undefined, 'cast'));
-      const lensMat = new THREE.MeshBasicMaterial({ color: LENS.off });
-      const lens = new THREE.Mesh(lensGeo, lensMat);
+      const lens = new THREE.Object3D();
       lens.position.set(LM.arm + 0.192, -0.07, 0);
       arm.add(lens);
       // the pool it throws over the threshold, inside the door (after dark only, like every pool: nightLights.ts)
@@ -1052,10 +1083,42 @@ export class WarehouseLayer {
       pool.visible = false;
       this.interior.add(deck, arm);
       this.group.add(pool);
-      this.gear.push({ dockId: d.id, x: d.x, deck, lip, arm, lensMat, pool, sides: [], flaps: [], head: null });
+      this.gear.push({ dockId: d.id, x: d.x, deck, lip, arm, lens, lit: false, pool, sides: [], flaps: [], head: null });
     }
     if (!st.empty) this.interior.add(mesh(st.build()));
+    const n = this.gear.length;
+    if (!n) return;
+    const lensMesh = gearInstances(lensGeo, new THREE.MeshBasicMaterial({ color: '#ffffff' }), n, 'none');
+    for (let i = 0; i < n; i++) lensMesh.setColorAt(i, this.lensCol.off);
+    this.gearDraw = {
+      deck: gearInstances(deckGeo, vertexColorMaterial(), n, 'both'),
+      lip: gearInstances(lipGeo, vertexColorMaterial(), n, 'both'),
+      arm: gearInstances(armGeo, vertexColorMaterial(), n, 'cast'),
+      lens: lensMesh,
+      sides: null,
+      flap: null,
+      head: null,
+    };
+    const { deck, lip, arm, lens } = this.gearDraw;
+    this.interior.add(deck, lip, arm, lens);
+    this.drawGear();
   }
+
+  /** The curtains' instanced meshes, on the dock wall's details, once every door's pivots are made (addCurtains). */
+  private drawCurtains(into: THREE.Group): void {
+    const geo = this.curtainGeo;
+    if (!this.gearDraw || !geo) return;
+    const n = this.gear.length;
+    this.gearDraw.sides = [gearInstances(geo.side[0], vertexColorMaterial(), n, 'cast'), gearInstances(geo.side[1], vertexColorMaterial(), n, 'cast')];
+    this.gearDraw.flap = gearInstances(geo.flap, vertexColorMaterial(), n * 2, 'cast');
+    this.gearDraw.head = gearInstances(geo.head, vertexColorMaterial(), n, 'cast');
+    into.add(...this.gearDraw.sides, this.gearDraw.flap, this.gearDraw.head);
+    this.curtainGeo = null;
+    this.drawGear();
+  }
+
+  /** The curtains' geometry, made once a build (addCurtains) and handed to their instanced meshes (drawCurtains). */
+  private curtainGeo: { side: [THREE.BufferGeometry, THREE.BufferGeometry]; flap: THREE.BufferGeometry; head: THREE.BufferGeometry } | null = null;
 
   /**
    * The shelter's curtains round dock `dockId`'s opening, on the wall (they go with it when it is cut away): a side
@@ -1070,28 +1133,34 @@ export class WarehouseLayer {
     const w0 = CURTAIN.outer - CURTAIN.inner;
     const h = CURTAIN.top - CURTAIN.foot;
     const pvc = '#30353c';
+    if (!this.curtainGeo) {
+      // a side curtain from its outer edge (x 0) in towards the opening (x -s w0), its face in the shelter's front plane
+      const side = (s: number) => {
+        const b = new GeoBuilder();
+        b.box(w0, h, 0.02, (-s * w0) / 2, h / 2, -0.01, pvc);
+        for (const f of [0.34, 0.67]) b.box(0.012, h - 0.06, 0.004, -s * w0 * f, h / 2, 0.002, '#202429');
+        return b.build();
+      };
+      // the flap folding back along the trailer's side, from the front plane towards the wall
+      const fb = new GeoBuilder();
+      fb.box(0.02, h - 0.1, CURTAIN.flap, 0, h / 2, -CURTAIN.flap / 2, pvc);
+      const hb = new GeoBuilder();
+      hb.box(DOOR_WIDTH + 0.4, CURTAIN.headDrop, 0.02, 0, -CURTAIN.headDrop / 2, -0.01, pvc);
+      for (const f of [-0.5, -0.17, 0.17, 0.5]) hb.box(0.012, CURTAIN.headDrop - 0.05, 0.004, f * (DOOR_WIDTH + 0.4) * 0.5, -CURTAIN.headDrop / 2, 0.002, '#202429');
+      this.curtainGeo = { side: [side(-1), side(1)], flap: fb.build(), head: hb.build() };
+    }
     for (const s of [-1, 1]) {
-      // from its outer edge (x 0) in towards the opening (x -s w0), its face in the shelter's front plane
-      const b = new GeoBuilder();
-      b.box(w0, h, 0.02, (-s * w0) / 2, h / 2, -0.01, pvc);
-      for (const f of [0.34, 0.67]) b.box(0.012, h - 0.06, 0.004, -s * w0 * f, h / 2, 0.002, '#202429');
-      const side = mesh(b.build(), undefined, 'cast');
+      const side = new THREE.Object3D();
       side.position.set(x + s * CURTAIN.outer, CURTAIN.foot, front);
       into.add(side);
       g.sides.push(side);
-      // the flap folding back along the trailer's side, from the front plane towards the wall
-      const f = new GeoBuilder();
-      f.box(0.02, h - 0.1, CURTAIN.flap, 0, h / 2, -CURTAIN.flap / 2, pvc);
-      const flap = mesh(f.build(), undefined, 'cast');
+      const flap = new THREE.Object3D();
       flap.position.set(x + s * CURTAIN.inner, CURTAIN.foot, front - 0.025);
       flap.visible = false;
       into.add(flap);
       g.flaps.push(flap);
     }
-    const hb = new GeoBuilder();
-    hb.box(DOOR_WIDTH + 0.4, CURTAIN.headDrop, 0.02, 0, -CURTAIN.headDrop / 2, -0.01, pvc);
-    for (const f of [-0.5, -0.17, 0.17, 0.5]) hb.box(0.012, CURTAIN.headDrop - 0.05, 0.004, f * (DOOR_WIDTH + 0.4) * 0.5, -CURTAIN.headDrop / 2, 0.002, '#202429');
-    const head = mesh(hb.build(), undefined, 'cast');
+    const head = new THREE.Object3D();
     head.position.set(x, CURTAIN.head, front - 0.012);
     into.add(head);
     g.head = head;
@@ -1128,7 +1197,7 @@ export class WarehouseLayer {
       const rest = Math.asin(Math.max(-0.95, Math.min(0.95, -pose.lipDrop / LP.l)));
       g.lip.rotation.x = Math.PI / 2 + (rest - Math.PI / 2) * pose.lip - deckAngle;
       g.arm.rotation.y = LM.parked + (LM.out - LM.parked) * pose.lamp;
-      g.lensMat.color.set(pose.lampLit ? LENS.lit : LENS.off);
+      g.lit = pose.lampLit;
       g.pool.visible = pose.lampLit;
       // the curtains: pressed aside to the trailer's sides and up to its roof, as far as its rear is in the shelter
       const w0 = CURTAIN.outer - CURTAIN.inner;
@@ -1148,6 +1217,48 @@ export class WarehouseLayer {
         g.head.scale.y = 1 + (lift - 1) * pose.seal;
       }
     }
+    this.drawGear();
+  }
+
+  private gearDraw: DockGearDraw | null = null;
+  private gm = new THREE.Matrix4();
+  private lensCol = { lit: new THREE.Color(LENS.lit), off: new THREE.Color(LENS.off) };
+
+  /** Each door's posed pivots into its instances (matrices relative to the group each instanced mesh is in). */
+  private drawGear(): void {
+    const D = this.gearDraw;
+    if (!D) return;
+    const m = this.gm;
+    this.gear.forEach((g, i) => {
+      g.deck.updateMatrix();
+      g.lip.updateMatrix();
+      D.deck.setMatrixAt(i, g.deck.matrix);
+      D.lip.setMatrixAt(i, m.multiplyMatrices(g.deck.matrix, g.lip.matrix));
+      g.arm.updateMatrix();
+      g.lens.updateMatrix();
+      D.arm.setMatrixAt(i, g.arm.matrix);
+      D.lens.setMatrixAt(i, m.multiplyMatrices(g.arm.matrix, g.lens.matrix));
+      D.lens.setColorAt(i, g.lit ? this.lensCol.lit : this.lensCol.off);
+      if (D.sides) {
+        g.sides.forEach((o, k) => {
+          o.updateMatrix();
+          D.sides![k]!.setMatrixAt(i, o.matrix);
+        });
+      }
+      if (D.flap) {
+        // instance 2i the west flap, 2i + 1 the east
+        g.flaps.forEach((o, k) => {
+          o.updateMatrix();
+          D.flap!.setMatrixAt(i * 2 + k, o.visible ? o.matrix : HIDDEN);
+        });
+      }
+      if (D.head && g.head) {
+        g.head.updateMatrix();
+        D.head.setMatrixAt(i, g.head.matrix);
+      }
+    });
+    for (const im of [D.deck, D.lip, D.arm, D.lens, ...(D.sides ?? []), D.flap, D.head]) if (im) uploadIfChanged(im.instanceMatrix, im.count);
+    if (D.lens.instanceColor) uploadIfChanged(D.lens.instanceColor, D.lens.count);
   }
 
   /** Docks with a conveyor up their lane (layout/conveyors.ts), whose floor is painted for it instead of staging lanes. */

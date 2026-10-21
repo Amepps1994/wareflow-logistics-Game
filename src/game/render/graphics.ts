@@ -23,13 +23,19 @@ export interface GraphicsPreset {
   anisotropy: number;
   /** Strength of the sky's reflections on paint, metal and sealed floors (0: none, and no environment lookup per pixel). */
   environment: number;
+  /**
+   * Shadows from the small parts too (geo.detailCaster): the dock gear and the loads on pallets, which their contact
+   * shades ground without one. Off at every setting for now: on the Intel they made frames late at High and Balanced
+   * and raised Ultra's p95 frame time about a fifth (post-v1.16 K3); a setting that wants them turns them on here.
+   */
+  detailShadows: boolean;
 }
 
 export const GRAPHICS: Record<GraphicsQuality, GraphicsPreset> = {
-  ultra: { maxPixelRatio: 3, shadows: true, shadowMapSize: 4096, shadowRadius: 5, groundTexture: true, anisotropy: 16, environment: 1 },
-  high: { maxPixelRatio: 2, shadows: true, shadowMapSize: 2048, shadowRadius: 3.5, groundTexture: true, anisotropy: 8, environment: 1 },
-  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, shadowRadius: 2, groundTexture: true, anisotropy: 2, environment: 1 },
-  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024, shadowRadius: 1, groundTexture: false, anisotropy: 1, environment: 0 },
+  ultra: { maxPixelRatio: 3, shadows: true, shadowMapSize: 4096, shadowRadius: 5, groundTexture: true, anisotropy: 16, environment: 1, detailShadows: false },
+  high: { maxPixelRatio: 2, shadows: true, shadowMapSize: 2048, shadowRadius: 3.5, groundTexture: true, anisotropy: 8, environment: 1, detailShadows: false },
+  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, shadowRadius: 2, groundTexture: true, anisotropy: 2, environment: 1, detailShadows: false },
+  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024, shadowRadius: 1, groundTexture: false, anisotropy: 1, environment: 0, detailShadows: false },
 };
 
 export function pixelRatioFor(quality: GraphicsQuality, devicePixelRatio: number): number {

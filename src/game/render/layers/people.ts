@@ -18,7 +18,7 @@ import { FLOOR_Y } from '../../layout/siteLayout';
 import { OFFICE_SHIRT, vestColor } from '../../config/staff';
 import { OFFICE_BLOCK, inOfficeBlock } from '../../layout/officeDesks';
 import { personHash } from '../../../data/people';
-import { GeoBuilder } from '../geo';
+import { GeoBuilder, uploadIfChanged } from '../geo';
 import { litMaterial } from '../nightLights';
 import { lerpAngle } from '../../../utils/math';
 import { PICK_LAYER } from './vehicles';
@@ -501,10 +501,11 @@ export class PeopleLayer {
       this.ids.push(p.m.id);
       this.indoor.push(p.m.indoor);
     });
+    // to the GPU only when it changed (geo.uploadIfChanged): people at their posts hold still
     for (const im of [...this.colored, ...this.plain]) {
       im.count = shown.length;
-      im.instanceMatrix.needsUpdate = true;
-      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      uploadIfChanged(im.instanceMatrix, im.count);
+      if (im.instanceColor) uploadIfChanged(im.instanceColor, im.count);
     }
   }
 
