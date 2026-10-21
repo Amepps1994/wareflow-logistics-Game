@@ -27,6 +27,7 @@ import {
 } from '../ui-model/describe';
 import type { UiSettings } from '../save/saveSystem';
 import type { LabelSpec, LabelTone } from './labels';
+import { HEAT_LABEL, type ZoneHeat } from '../ui-model/traffic';
 
 /** Where a moving thing's label sits (the vehicle and people layers know their meshes). */
 export interface LabelAnchors {
@@ -40,9 +41,14 @@ export interface LabelView {
   hover: EntityRef | null;
   interior: boolean;
   anchors: LabelAnchors;
+  /** The heat map's zones while it is on (their band named on the floor of the busy ones), or null. */
+  heat?: ZoneHeat[] | null;
 }
 
 const toneOf = (t: Tone): LabelTone => (t === 'accent' ? 'info' : t);
+
+/** Heat map zones named on the floor at most (the busiest). */
+const HEAT_LABELS = 4;
 
 const isDocked = (t: Truck) => t.status === 'loading' || t.status === 'unloading' || t.status === 'waiting';
 
@@ -160,6 +166,15 @@ export function worldLabelSpecs(s: GameState, L: SiteLayout, view: LabelView): L
   }
   const yt = s.yard.tractor;
   if (yt && (mode === 'all' || yt.status === 'assisting')) push(labelFor(s, L, { kind: 'tractor', id: yt.id }, toneOf(TRACTOR_STATUS_TONE[yt.status]), view, true));
+  // the heat map's busy zones, by name and band (so the band never rests on colour alone)
+  if (view.heat) {
+    // the busiest few only (the zones come busiest first): more would bury the trucks and forklifts under labels
+    for (const z of view.heat.slice(0, HEAT_LABELS)) {
+      if (z.band < 2) continue;
+      const waited = Math.round(z.queuedMin + z.jobsMin);
+      push({ key: `heat:${z.id}`, title: z.label, sub: `${HEAT_LABEL[z.band]} · ${waited} min held up`, tone: z.band >= 3 ? 'bad' : 'warn', pos: new THREE.Vector3((z.x0 + z.x1) / 2, FLOOR_Y + 0.6, (z.z0 + z.z1) / 2), compact: true });
+    }
+  }
   if (view.interior) {
     for (const f of Object.values(s.forklifts)) {
       const show = mode === 'all' || f.status === 'broken' || forkliftHeldUp(f);

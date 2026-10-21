@@ -47,6 +47,11 @@ const full = [
   ['key', 'Escape', 500],
   ['key', 'v', 900],
   ['shot', 'clean-view'],
+  // the traffic heat map from the camera bar (it opens the Operations view for itself), then off and back
+  ['click', 'Traffic heat map: where forklifts and jobs wait (on the warehouse floor)', 1800],
+  ['shot', 'heatmap'],
+  ['click', 'Hide the traffic heat map', 600],
+  ['key', 'i', 1200],
   // the Operations view (I) over the clean view, then back where it was
   ['key', 'i', 1800],
   ['shot', 'operations'],

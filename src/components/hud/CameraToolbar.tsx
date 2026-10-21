@@ -2,7 +2,7 @@ import { useUiStore } from '../../stores/uiStore';
 import { boundKey, keyCap, type ShortcutAction } from '../../game/config/keys';
 import { labelsByPosition, useKeyLabels } from '../../hooks/useKeyLabels';
 import { IconButton } from '../ui/primitives';
-import { IconPlus, IconMinus, IconRotateCcw, IconRotateCw, IconHouse, IconScan, IconWarehouse, IconLayers, IconTag, IconLocateFixed } from '../ui/icons';
+import { IconPlus, IconMinus, IconRotateCcw, IconRotateCw, IconHouse, IconScan, IconWarehouse, IconLayers, IconTag, IconLocateFixed, IconFlame } from '../ui/icons';
 import s from './CameraToolbar.module.css';
 
 const ROOF_NEXT = { auto: 'on', on: 'off', off: 'auto' } as const;
@@ -18,6 +18,7 @@ export function CameraToolbar() {
   const selection = useUiStore((u) => u.selection);
   const following = useUiStore((u) => u.following);
   const operations = useUiStore((u) => u.operations);
+  const heatmap = useUiStore((u) => u.heatmap);
   // the rotate keys as the player's layout prints them (A and E on AZERTY), or US letters naming the position where the browser cannot tell
   const keys = useKeyLabels();
   const pos = labelsByPosition() ? ' key position' : '';
@@ -50,6 +51,18 @@ export function CameraToolbar() {
         onClick={() => update({ cutaway: ROOF_NEXT[settings.cutaway] })}
       />
       <IconButton icon={IconTag} label={`${LABEL_LABEL[settings.labels]} (${bound('labels')})`} active={settings.labels !== 'smart'} onClick={() => update({ labels: LABEL_NEXT[settings.labels] })} />
+      <IconButton
+        icon={IconFlame}
+        label={heatmap ? 'Hide the traffic heat map' : 'Traffic heat map: where forklifts and jobs wait (on the warehouse floor)'}
+        active={heatmap}
+        aria-pressed={heatmap}
+        onClick={() => {
+          const ui = useUiStore.getState();
+          ui.setHeatmap(!heatmap);
+          // it is drawn on the floor: open the roof with the Operations view unless it is open already
+          if (!heatmap && !ui.operations && ui.settings.cutaway !== 'on') req({ kind: 'operations' });
+        }}
+      />
       <IconButton
         icon={IconLocateFixed}
         label={canFollow ? (following ? `Stop following (${bound('focus')})` : `Follow selected (${bound('focus')} twice)`) : 'Select a truck or forklift to follow'}

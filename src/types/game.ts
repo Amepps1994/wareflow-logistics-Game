@@ -1028,6 +1028,29 @@ export interface GameState {
   safety: SafetyState;
   /** Booked arrivals moved in the Dock schedule today (systems/appointments.ts); missing in a save from before it. */
   appointments: AppointmentBook;
+  /** Forklift traffic by zone over the last hours, for the heat map (systems/trafficMeter.ts); missing in a save from before it. */
+  traffic: TrafficRecord;
+}
+
+/**
+ * What the forklift lanes went through, in ten-game-minute buckets (systems/trafficMeter.ts): per zone, the sim seconds
+ * it was held by a forklift, forklift-seconds spent queueing for it, job-seconds held back by it, and the forklifts that
+ * went in. Passive: read once a sim second, never read by the simulation.
+ */
+export interface TrafficRecord {
+  /** Oldest first; the last is the bucket filling now. */
+  buckets: TrafficBucket[];
+  /** The forklift holding each locked zone at the last reading (to count the ones that went in). */
+  holders: Record<string, string>;
+}
+
+export interface TrafficBucket {
+  /** Bucket number: sim time / TRAFFIC.bucketSeconds, floored. */
+  at: number;
+  /** Sim seconds read into it. */
+  secs: number;
+  /** Per zone id: [held, queued, jobs held back, went in]. */
+  zones: Record<string, [number, number, number, number]>;
 }
 
 export interface SafetyState {

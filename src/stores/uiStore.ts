@@ -106,6 +106,8 @@ export interface UiStore {
   following: boolean;
   /** The Operations view is on (the renderer says so; not saved). */
   operations: boolean;
+  /** The traffic heat map on the warehouse floor (ui-model/traffic; off at the start of every session). */
+  heatmap: boolean;
   /** Upgrades bought this session, for the day report's look at what they were expected to ease (not saved). */
   decisions: DecisionNote[];
   camera: CameraRequest | null;
@@ -148,6 +150,7 @@ export interface UiStore {
   updateSettings: (patch: Partial<UiSettings>) => void;
   setFollowing: (on: boolean) => void;
   setOperations: (on: boolean) => void;
+  setHeatmap: (on: boolean) => void;
   noteDecision: (n: DecisionNote) => void;
   requestCamera: (req: CameraRequestInput) => void;
   setOverlay: (o: Overlay) => void;
@@ -176,6 +179,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   settings: initialSettings(),
   following: false,
   operations: false,
+  heatmap: false,
   decisions: [],
   camera: null,
   overlay: 'none',
@@ -218,6 +222,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   },
   setFollowing: (following) => set({ following }),
   noteDecision: (n) => set((u) => ({ decisions: [...u.decisions, n].slice(-12) })),
+  setHeatmap: (heatmap) => set({ heatmap }),
   setOperations: (operations) => {
     if (get().operations !== operations) set({ operations });
   },

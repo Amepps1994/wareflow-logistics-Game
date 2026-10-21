@@ -32,6 +32,7 @@ import { IN_DESKTOP_APP, flushSaves } from '../desktop';
 import { isWarehouseSize } from '../config/warehouse';
 import { upgradeXpCurve } from '../config/levels';
 import { bayFromBefore } from '../layout/carPark';
+import { readTraffic } from '../systems/trafficMeter';
 
 export interface UiSettings {
   labels: 'smart' | 'all' | 'off';
@@ -634,6 +635,8 @@ function normalise(state: GameState): GameState {
   // the Dock schedule's rebookings today (a save from before it has none), and each moved booking's first slot: one
   // that does not read right is dropped (the truck keeps the arrival it has, and nothing can be undone)
   out.appointments = over(fresh.appointments, state.appointments);
+  // the heat map's traffic record: well-formed buckets only (a save from before it starts an empty one)
+  out.traffic = readTraffic(state.traffic);
   for (const t of Object.values(out.trucks)) {
     const a: unknown = t.appointment;
     if (a === undefined) continue;
