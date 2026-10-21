@@ -10,7 +10,7 @@
  * so forklift work inside stays readable. `update()` animates it per frame.
  */
 import * as THREE from 'three';
-import type { GameState } from '../../../types/game';
+import type { Dock, GameState } from '../../../types/game';
 import { GeoBuilder, claddingMaterial, decalQuads, floorDecalMaterial, groundMaterial, mesh, meshesIn, planarUV, steelMaterial, vertexColorMaterial } from '../geo';
 import { mouths } from '../../pathfinding/navGraph';
 import { P, shade } from '../palette';
@@ -80,8 +80,19 @@ interface DoorParts {
   door: THREE.Mesh;
   light: THREE.Mesh;
   lightMat: THREE.MeshBasicMaterial;
+  /** The driver's signal on the bollard by the door: the same colour, on the apron, so it stays when the wall is cut away. */
+  signal: THREE.Mesh;
+  signalMat: THREE.MeshBasicMaterial;
   open: number;
 }
+
+/** A dock's status light: green free, amber with a truck on its way to it, red with a truck at it or shut for a fault. */
+export function dockLightColor(d: Pick<Dock, 'status'>): string {
+  return d.status === 'available' ? '#1f9d62' : d.status === 'reserved' ? '#f0a020' : '#e0483e';
+}
+
+/** Where a door's bollard signal stands: on the bollard east of the door, which the default view sees past a truck at it. */
+export const SIGNAL = { dx: DOOR_WIDTH / 2 + 0.95, dz: 0.75, housingY: 1.2, lampY: 1.38, lampR: 0.17 };
 
 export class WarehouseLayer {
   readonly group = new THREE.Group();
@@ -672,6 +683,8 @@ export class WarehouseLayer {
             posts.cyl(0.12, 0.13, 1.15, 10, bx, 0.575, zW + 0.75, P.hazard, { ao: 0.8 });
             for (const by of [0.62, 0.92]) posts.cyl(0.125, 0.125, 0.1, 10, bx, by, zW + 0.75, P.hazardDark);
           }
+          // the driver's signal housing on the east bollard (its lamp is per dock, below): over the bollard's cap
+          posts.box(0.32, 0.12, 0.32, o.x + SIGNAL.dx, SIGNAL.housingY, zW + SIGNAL.dz, P.trimNavy);
           // dock floodlight (lights up after dark)
           lamps.box(0.35, 0.22, 0.35, o.x + DOOR_WIDTH / 2 + 0.9, top - 0.3, zW + 0.4, '#e9edf5');
           pools.push({ x: o.x, z: zW + 3.6, r: 5 });
@@ -719,7 +732,14 @@ export class WarehouseLayer {
         const light = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), lightMat);
         light.position.set(dk.x - DOOR_WIDTH / 2 - 0.9, FLOOR_Y + DOOR_HEIGHT - 0.3, zW + 0.45);
         south.details.add(light);
-        this.doors.push({ dockId: dk.id, door, light, lightMat, open: 0 });
+        // the same light on the bollard, on the apron: the wall's goes with it when the wall is cut away (the
+        // Operations view, the roof lifted), and this one is what a driver backing up looks at anyway
+        const signalMat = new THREE.MeshBasicMaterial({ color: '#1f9d62' });
+        const signal = new THREE.Mesh(new THREE.SphereGeometry(SIGNAL.lampR, 12, 8), signalMat);
+        signal.name = `dock-signal:${dk.id}`;
+        signal.position.set(dk.x + SIGNAL.dx, SIGNAL.lampY, zW + SIGNAL.dz);
+        this.group.add(signal);
+        this.doors.push({ dockId: dk.id, door, light, lightMat, signal, signalMat, open: 0 });
       }
       // wall signs: on the company's end of the dock wall (west of Dock 1 when it has only part of the building)
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', `${this.site.code} · ${this.site.short}`), transparent: true }));
@@ -920,9 +940,9 @@ export class WarehouseLayer {
       const h = 1 - 0.86 * d.open;
       d.door.scale.y = h;
       d.door.position.y = FLOOR_Y + DOOR_HEIGHT - (DOOR_HEIGHT * h) / 2;
-      const color =
-        dock.status === 'offline' ? '#e0483e' : dock.status === 'available' ? '#1f9d62' : dock.status === 'reserved' ? '#f0a020' : '#e0483e';
+      const color = dockLightColor(dock);
       d.lightMat.color.set(color);
+      d.signalMat.color.set(color);
     }
     // charger screens: lit while their forklift charges, the bar at its battery (the simulation's own figures)
     for (const c of this.chargerScreens) {
