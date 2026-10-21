@@ -338,7 +338,9 @@
   opacity: 0.75;
 }
 
-@media (max-width: 1500px) {
+/* the weather's second line goes below 1680 px wide: at 1536 px (1920×1080 at 125 %) a long one ("Rain
+   tomorrow 01:00") pushed the settings button off the window (UI audit, 21 October 2026) */
+@media (max-width: 1680px) {
   .weatherUntil {
     display: none;
   }

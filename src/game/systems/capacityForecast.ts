@@ -10,8 +10,7 @@
  *  - each door's lane: one forklift at a time, for every pallet unloaded, staged and loaded there;
  *  - the crews: the forklifts crewed on each shift, so a short evening or night crew shows at its own rush;
  *  - the chargers: the energy the work takes against what the chargers put back;
- *  - the racks: today's fill plus the stock a new client keeps on site (COVER_HOURS of its orders).
- *
+ *  - the racks: today's fill plus the stock a new client keeps on site (COVER_HOURS of its orders);
  *  - the door queues: how long a truck is likely to wait for a door at the rush, each direction at the doors it may
  *    use (systems/dockQueue.ts): one or two doors a direction queue well below full use, as trucks arrive in bunches.
  *

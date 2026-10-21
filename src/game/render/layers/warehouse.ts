@@ -92,7 +92,7 @@ export function dockLightColor(d: Pick<Dock, 'status'>): string {
 }
 
 /** Where a door's bollard signal stands: on the bollard east of the door, which the default view sees past a truck at it. */
-export const SIGNAL = { dx: DOOR_WIDTH / 2 + 0.95, dz: 0.75, housingY: 1.2, lampY: 1.38, lampR: 0.17 };
+export const SIGNAL = { dx: DOOR_WIDTH / 2 + 0.95, dz: 0.75, housingY: 1.2, lampY: 1.42, lampR: 0.21 };
 
 export class WarehouseLayer {
   readonly group = new THREE.Group();
@@ -684,7 +684,7 @@ export class WarehouseLayer {
             for (const by of [0.62, 0.92]) posts.cyl(0.125, 0.125, 0.1, 10, bx, by, zW + 0.75, P.hazardDark);
           }
           // the driver's signal housing on the east bollard (its lamp is per dock, below): over the bollard's cap
-          posts.box(0.32, 0.12, 0.32, o.x + SIGNAL.dx, SIGNAL.housingY, zW + SIGNAL.dz, P.trimNavy);
+          posts.box(0.36, 0.12, 0.36, o.x + SIGNAL.dx, SIGNAL.housingY, zW + SIGNAL.dz, P.trimNavy);
           // dock floodlight (lights up after dark)
           lamps.box(0.35, 0.22, 0.35, o.x + DOOR_WIDTH / 2 + 0.9, top - 0.3, zW + 0.4, '#e9edf5');
           pools.push({ x: o.x, z: zW + 3.6, r: 5 });

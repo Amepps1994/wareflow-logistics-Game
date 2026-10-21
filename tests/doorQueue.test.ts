@@ -12,12 +12,12 @@ import { capacityForecast, type CapacityForecast } from '../src/game/systems/cap
 import { DOOR_QUEUE, doorQueues, doorStreams, erlangC, queueWait, type DirectionQueue } from '../src/game/systems/dockQueue';
 import { capacityView, offerCapacity, shortRows } from '../src/game/ui-model/capacity';
 import { upgradeImpact } from '../src/game/ui-model/upgradeImpact';
-import { bottlenecks } from '../src/game/ui-model/views';
+import { bottlenecks, yardWhy } from '../src/game/ui-model/views';
 import { afterAction, type DecisionNote } from '../src/game/ui-model/dayReport';
 import { createInitialState } from '../src/game/simulation/createInitialState';
 import { createCommands } from '../src/game/simulation/commands';
 import { Simulation } from '../src/game/simulation/Simulation';
-import type { ContractTerms, GameState } from '../src/types/game';
+import type { ContractTerms, GameState, Truck } from '../src/types/game';
 
 const queueOf = (f: CapacityForecast, dir: 'inbound' | 'outbound'): DirectionQueue | undefined => f.dimensions.find((d) => d.id === 'docks')?.queue?.find((q) => q.direction === dir);
 
@@ -271,4 +271,23 @@ test('the Contracts tab folds its limits to the tightest: the bottleneck, any at
   // an offer's figure counts: a limit an offer takes past the mark is not folded away
   const offer = rows.map((r) => (r.id === 'charging' ? { ...r, pct: 20, after: 95 } : r));
   assert.ok(shortRows(offer).some((r) => r.id === 'charging'));
+});
+
+test('Needs attention says why trucks wait for a door: how many for how many doors of their kind, shut ones, and doors held by a truck that waits itself', () => {
+  const s = unit();
+  const docks = Object.values(s.docks);
+  const out = docks.find((d) => !d.conveyor && d.mode !== 'inbound')!;
+  const belt = docks.find((d) => d.conveyor === 'fitted')!;
+  const t = (id: string, direction: 'inbound' | 'outbound', status: Truck['status'], extra: Partial<Truck> = {}) => ({ id, direction, status, assignedDock: null, waitCause: null, ...extra }) as Truck;
+  s.trucks = {
+    held: t('held', 'outbound', 'waiting', { assignedDock: out.id, waitCause: 'stock' }),
+    a: t('a', 'outbound', 'waitingAtGate'),
+    b: t('b', 'outbound', 'queued'),
+  };
+  out.truckId = 'held';
+  assert.equal(yardWhy(s, [s.trucks.a!, s.trucks.b!]), `2 orders for 1 order door (Dock ${out.number}'s truck waits for stock). `);
+  // a delivery too, with its conveyor door shut for a fault
+  belt.status = 'offline';
+  s.trucks.c = t('c', 'inbound', 'waitingAtGate');
+  assert.equal(yardWhy(s, [s.trucks.a!, s.trucks.c]), `1 order for 1 order door (Dock ${out.number}'s truck waits for stock); 1 delivery for 1 delivery door (1 shut for a fault). `);
 });
