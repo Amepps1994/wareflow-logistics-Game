@@ -98,6 +98,8 @@ export function litMaterial(params: LitParams = {}, surface: Surface = {}): LitM
 }
 
 let night = 0;
+/** How wet the ground is (0..1): lamplight spreads a little brighter on wet asphalt and concrete (setWetness). */
+let wetness = 0;
 let glowing: LitMaterial | null = null;
 let pool: THREE.MeshBasicMaterial | null = null;
 let beam: THREE.MeshBasicMaterial | null = null;
@@ -170,13 +172,21 @@ export function headlightBeam(x0: number, len: number, width: number, y: number)
   return m;
 }
 
+/** How wet the ground is (geo.ts setGroundWeather): after dark the pools of lamplight show a little brighter on it. */
+export function setWetness(value: number): void {
+  const w = Math.max(0, Math.min(1, value));
+  if (w === wetness) return;
+  wetness = w;
+  setNight(night);
+}
+
 /** Turn the night lighting up or down; called once a frame. */
 export function setNight(value: number): void {
   const n = Math.max(0, Math.min(1, value));
   night = n;
   if (glowing) glowing.emissiveIntensity = n * 1.1;
   if (pool) {
-    pool.opacity = n * 0.6;
+    pool.opacity = n * (0.6 + 0.28 * wetness);
     pool.visible = n > 0.01;
   }
   if (beam) {

@@ -4,9 +4,10 @@
  * their name). On the floor they wear a hi-vis vest (orange operators, lime
  * dock checkers, blue clerks, yellow sorters) and a white hard hat, and the
  * dock checkers and sorters carry a hand scanner at their posts. Walkers
- * swing their legs and arms as they go, and bob a little with each step; a
- * checker holds the scanner up while a truck is loaded or unloaded at the door, a sorter while a pallet is on the
- * bench, and low at their side while there is nothing to check (workPose); a driver sits on every crewed
+ * swing their legs and arms as they go, and bob a little with each step. At their posts they are posed from their
+ * work (workPose): a checker with a docked truck at the door holds a tablet, and turns to scan each pallet a forklift
+ * brings out of or into the trailer; a sorter scans, labels and confirms the pallet on the bench, in step with the
+ * sort itself; with nothing to check they hold the scanner low at their side. A driver sits on every crewed
  * forklift with both hands on the wheel (an uncrewed forklift has an empty
  * seat); the office staff sit at their desks in the office block in shirt
  * sleeves and a lanyard, no hard hat (layout/officeDesks.ts).
@@ -23,6 +24,10 @@ import { lerpAngle } from '../../../utils/math';
 import { PICK_LAYER } from './vehicles';
 import { FORKLIFT_SEAT_Y } from '../models/vehicles';
 import { BREAK_SEATS, BREAK_SLOTS } from '../../layout/walkways';
+import { DOCK_WALL_Z } from '../../layout/siteLayout';
+import { FORKLIFT } from '../../config/balance';
+import { STAFF } from '../../config/staff';
+import { sortPace } from '../../systems/staffSystem';
 
 /**
  * Someone resting on a seat in the break area: a bench by the table, or the welfare suite's sofa, sat facing the
@@ -158,6 +163,21 @@ function hairCapGeometry(): THREE.BufferGeometry {
   return b.build();
 }
 
+/** A tablet held flat in the left hand, its screen lit, for checking a truck's load off its list. */
+function tabletGeometry(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  b.box(0.2, 0.02, 0.27, 0.12, -0.56, 0.06, '#1d222c');
+  b.box(0.17, 0.004, 0.23, 0.12, -0.548, 0.06, '#8fc3e8');
+  return b.build();
+}
+
+/** A shipping label held in the left hand, about to go on the pallet. */
+function labelGeometry(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  b.box(0.1, 0.004, 0.14, 0.08, -0.6, 0.02, '#f4f6fa');
+  return b.build();
+}
+
 /** A hand scanner, held in the right hand: placed with the right arm, so it swings and lifts with it. */
 function scannerGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
@@ -176,6 +196,19 @@ const ARMS_RESTING = 0.8;
 const ARM_SCANNING = 0.95;
 /** A checker or sorter at their post with nothing to check: the scanner held low at their side. */
 const ARM_READY = 0.18;
+/**
+ * The arms (right, left; radians forward from hanging) for each kind of work: ready (scanner low), checking a docked
+ * truck's load on the tablet, scanning a pallet, putting a label on one, confirming it at the bench's screen.
+ */
+const ARMS: Record<WorkPose, { right: number; left: number }> = {
+  ready: { right: ARM_READY, left: 0 },
+  check: { right: 0.32, left: 1.0 },
+  scan: { right: ARM_SCANNING, left: 0.25 },
+  label: { right: 0.62, left: 0.82 },
+  confirm: { right: 1.18, left: 0.1 },
+};
+/** How far someone at their post turns to face the pallet they scan (radians each way, at most). */
+const TURN_MAX = 1.2;
 /** The scanning arm's small rise and fall while scanning (radians), and how fast it goes (a cycle a sim second, frozen when paused). */
 const SCAN_NOD = 0.12;
 const SCAN_RATE = Math.PI * 2;
@@ -183,19 +216,48 @@ const SCAN_RATE = Math.PI * 2;
 const MAX_START = 48;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
+export type WorkPose = 'ready' | 'check' | 'scan' | 'label' | 'confirm';
+
 /**
- * What a checker or sorter at their post is doing, from the game's own state: 'scan' while there is real work (a truck
- * being loaded or unloaded at the checker's door, a pallet on the sorter's bench), 'ready' at the post with nothing to
- * check, null for anyone else. The scanner goes up only for 'scan'.
+ * What a checker or sorter at their post is doing, from the game's own state alone, and where they look while they
+ * scan (`face`, a point on the floor, or null to keep facing as they stand); null for anyone else.
+ *
+ *  - A dock checker with no truck docked at their door: 'ready' (the scanner held low). With one docked: 'check' (the
+ *    load on the tablet), and 'scan' while a forklift on that truck's work is at the door with a pallet on its forks or
+ *    taking one (turned to it); at a conveyor door, 'scan' while the crew lift the load onto the conveyor.
+ *  - A sorter with a pallet on the bench: 'scan', then 'label', then 'confirm', in step with the sort's own timer
+ *    (STAFF.sortSeconds at their pace); 'ready' with none, or while walking to the stand.
  */
-export function workPose(s: GameState, m: StaffMember): 'scan' | 'ready' | null {
+export function workPose(s: GameState, m: StaffMember): { pose: WorkPose; face: { x: number; z: number } | null } | null {
   if (m.status !== 'working') return null;
   if (m.role === 'checker' && m.post?.kind === 'dock') {
-    const t = s.docks[m.post.id]?.truckId ? s.trucks[s.docks[m.post.id]!.truckId!] : undefined;
-    return t && (t.status === 'loading' || t.status === 'unloading') ? 'scan' : 'ready';
+    const d = s.docks[m.post.id];
+    const t = d?.truckId ? s.trucks[d.truckId] : undefined;
+    if (!d || !t || !(t.status === 'loading' || t.status === 'unloading' || t.status === 'waiting')) return { pose: 'ready', face: null };
+    if (d.conveyor === 'fitted') return { pose: t.status === 'unloading' ? 'scan' : 'check', face: null };
+    for (const f of Object.values(s.forklifts)) {
+      const k = f.taskId ? s.tasks[f.taskId] : undefined;
+      if (!k || k.truckId !== t.id || f.z < DOCK_WALL_Z - 3.6 || Math.hypot(f.x - m.x, f.z - m.z) > 4.6) continue;
+      const handling = f.status === 'pickingUp' || f.status === 'droppingOff' || !!f.carried;
+      if (handling) return { pose: 'scan', face: { x: f.x + Math.cos(f.heading) * FORKLIFT.reach, z: f.z + Math.sin(f.heading) * FORKLIFT.reach } };
+    }
+    return { pose: 'check', face: null };
   }
-  if (m.role === 'sorter' && m.post?.kind === 'sort') return m.sorting ? 'scan' : 'ready';
+  if (m.role === 'sorter' && m.post?.kind === 'sort') {
+    if (!m.sorting || m.speed > 0.05 || !s.pallets[m.sorting]) return { pose: 'ready', face: null };
+    const k = (s.time - m.timer) / (STAFF.sortSeconds / sortPace(s, m));
+    return { pose: k < 0.35 ? 'scan' : k < 0.8 ? 'label' : 'confirm', face: null };
+  }
   return null;
+}
+
+/** The turn (radians, at most TURN_MAX either way) from heading `h` at (x, z) towards a point, for someone at their post. */
+export function turnTowards(h: number, x: number, z: number, face: { x: number; z: number } | null): number {
+  if (!face) return 0;
+  let d = Math.atan2(face.z - z, face.x - x) - h;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return Math.max(-TURN_MAX, Math.min(TURN_MAX, d));
 }
 
 /** The staff number in an id (ST-012 → 12). */
@@ -215,6 +277,8 @@ export class PeopleLayer {
   private officeSkin: THREE.InstancedMesh;
   private hairCap: THREE.InstancedMesh;
   private scanner: THREE.InstancedMesh;
+  private tablet: THREE.InstancedMesh;
+  private label: THREE.InstancedMesh;
   private vest: THREE.InstancedMesh;
   private band: THREE.InstancedMesh;
   private legL: THREE.InstancedMesh;
@@ -246,6 +310,8 @@ export class PeopleLayer {
     this.officeSkin = this.make(officeSkinGeometry(), lit());
     this.hairCap = this.make(hairCapGeometry(), lit());
     this.scanner = this.make(scannerGeometry(), lit());
+    this.tablet = this.make(tabletGeometry(), lit());
+    this.label = this.make(labelGeometry(), lit());
     this.vest = this.make(vestGeometry(), lit());
     this.band = this.make(bandGeometry(), new THREE.MeshBasicMaterial({ color: '#e6edf7' }));
     this.legL = this.make(legGeometry(), lit());
@@ -280,7 +346,7 @@ export class PeopleLayer {
   }
 
   private get plain(): THREE.InstancedMesh[] {
-    return [this.body, this.officeBody, this.scanner, this.band, this.legL, this.legR, this.seated, this.armL, this.armR, this.pick];
+    return [this.body, this.officeBody, this.scanner, this.tablet, this.label, this.band, this.legL, this.legR, this.seated, this.armL, this.armR, this.pick];
   }
 
   /** Re-create the instanced meshes with room for `n` people. */
@@ -303,6 +369,8 @@ export class PeopleLayer {
     this.officeSkin = swap(this.officeSkin, true);
     this.hairCap = swap(this.hairCap, true);
     this.scanner = swap(this.scanner);
+    this.tablet = swap(this.tablet);
+    this.label = swap(this.label);
     this.vest = swap(this.vest, true);
     this.band = swap(this.band);
     this.legL = swap(this.legL);
@@ -368,7 +436,10 @@ export class PeopleLayer {
       const walking = !p.seated && p.m.speed > 0.05;
       const phase = Math.sin(p.m.stride * 4.2);
       const swing = walking ? phase * 0.55 : 0;
-      this.q.setFromEuler(this.e.set(0, -p.h, 0));
+      // at their post: posed from their work, turned to face the pallet they scan (never while walking or sitting)
+      const work = p.seated || walking ? null : workPose(s, p.m);
+      const turn = work ? turnTowards(p.h, p.x, p.z, work.face) : 0;
+      this.q.setFromEuler(this.e.set(0, -(p.h + turn), 0));
       this.v.set(p.x, p.y + (walking ? Math.abs(phase) * 0.02 : 0), p.z);
       this.m.compose(this.v, this.q, this.one);
       // the floor kit (hard hat, hi-vis bands) or the office one (shirt sleeves, lanyard, no hat)
@@ -392,11 +463,11 @@ export class PeopleLayer {
       this.color.set(HAIR_COLORS[personHash(s.seed ^ 0x2c6b1f, n) % HAIR_COLORS.length]!);
       this.hairBand.setColorAt(i, this.color);
       this.hairCap.setColorAt(i, this.color);
-      // a hand scanner while a checker or a sorter is at their post: held up while there is something to check (with a
-      // small nod, frozen when the game is paused or motion is reduced), held low at their side while there is not
-      const pose = p.seated ? null : workPose(s, p.m);
-      const scanning = pose === 'scan';
-      const nod = scanning && !calm ? Math.sin(s.time * SCAN_RATE + n) * SCAN_NOD : 0;
+      // a hand scanner while a checker or a sorter is at their post: up to scan (with a small nod, from the sim clock, so
+      // it holds when the game is paused, and none with reduced motion), low at their side with nothing to check; a
+      // tablet in the other hand while checking a load, a label while labelling
+      const pose = work?.pose ?? null;
+      const nod = pose === 'scan' && !calm ? Math.sin(s.time * SCAN_RATE + n) * SCAN_NOD : 0;
       for (const [leg, side, sign] of [
         [this.legL, -0.11, 1],
         [this.legR, 0.11, -1],
@@ -415,9 +486,13 @@ export class PeopleLayer {
           hand.setMatrixAt(i, this.zero);
           continue;
         }
-        const angle = p.seated ? (p.bench ? ARMS_RESTING : ARMS_ON_WHEEL) : pose && sign < 0 && !walking ? (scanning ? ARM_SCANNING + nod : ARM_READY) : -sign * swing * ARM_SWING;
+        const angle = p.seated ? (p.bench ? ARMS_RESTING : ARMS_ON_WHEEL) : pose ? (sign < 0 ? ARMS[pose].right + nod : ARMS[pose].left) : -sign * swing * ARM_SWING;
         this.limb(i, angle, 0, SHOULDER, side, arm, hand);
         if (sign < 0) this.scanner.setMatrixAt(i, pose ? this.m : this.zero);
+        else {
+          this.tablet.setMatrixAt(i, pose === 'check' ? this.m : this.zero);
+          this.label.setMatrixAt(i, pose === 'label' ? this.m : this.zero);
+        }
       }
       // pick box (walkers, people at desks and on the benches: drivers are picked with their forklift)
       if (p.seated && !p.desk && !p.bench) this.m.makeScale(0, 0, 0);

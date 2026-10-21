@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { litMaterial, type LitMaterial } from './nightLights';
+import { litMaterial, setWetness, type LitMaterial } from './nightLights';
 
 export interface PartOpts {
   rx?: number;
@@ -278,6 +278,35 @@ export function groundMaterial(map: THREE.Texture): LitMaterial {
 
 const groundWeather = { wet: 0, snow: 0 };
 
+/** Standing water's materials (wetDecalMaterial): shown as strongly as the yard is wet, and not at all when it is dry. */
+const wetDecals = new Set<LitMaterial>();
+/** How strongly standing water shows at its wettest. */
+const PUDDLE_OPACITY = 0.62;
+
+/**
+ * Standing water on the yard after rain (render/yardWear.ts): dark, smooth and glossy on the PBR tier (it shows the
+ * sky's reflection), only darker on the flat one; its strength follows the yard's wetness (setGroundWeather), so a
+ * puddle is never drawn while the yard is dry, and none lies under snow.
+ */
+const wetMats = new Map<THREE.Texture, LitMaterial>();
+export function wetDecalMaterial(map: THREE.Texture): LitMaterial {
+  let m = wetMats.get(map);
+  if (!m) {
+    m = litMaterial({ map, color: '#8e9aa6', transparent: true, depthWrite: false, opacity: 0 }, { roughness: 0.04, metalness: 0 });
+    m.userData.shared = true;
+    wetMats.set(map, m);
+    wetDecals.add(m);
+  }
+  applyWetDecal(m);
+  return m;
+}
+
+function applyWetDecal(m: LitMaterial): void {
+  const show = groundWeather.wet * (1 - groundWeather.snow);
+  m.opacity = PUDDLE_OPACITY * show;
+  m.visible = show > 0.02;
+}
+
 /**
  * The ground in the weather: `wet` (0..1) darkens the concrete and asphalt and gives them the sheen of standing water
  * (PBR tier: a lower roughness; the flat tier only darkens), `snow` (0..1) whitens them. Both layers of ground share
@@ -295,6 +324,9 @@ export function setGroundWeather(wet: number, snow: number): void {
     m.emissive.setScalar(0.3 * snow);
     if ('roughness' in m) m.roughness = (0.7 - 0.36 * wet) * dry + 0.85 * snow;
   }
+  for (const m of wetDecals) applyWetDecal(m);
+  // the lamps' pools spread on wet ground (nightLights.ts)
+  setWetness(wet * dry);
 }
 
 /** Ground texture on or off and its filtering, from the Graphics setting (render/graphics.ts). */

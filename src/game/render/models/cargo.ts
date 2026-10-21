@@ -138,14 +138,111 @@ function rollCage(b: GeoBuilder): void {
 }
 
 /**
- * The load of one pallet standing on a pallet at (x, y, z), by style: cartons, plastic crates, a stretch-wrapped
- * stack of water with its corner boards and straps, drums, insulated frozen-food boxes, cartons of helmets with a
- * couple on top; mail and parcels come in a roll cage of their own instead. Without a `tint` the goods are drawn
- * near-white for the pallet layer to colour; the cages are always in their own colours.
+ * How many looks a load style has. A pallet's look comes from its own variation seed (Pallet.variant, fixed when the
+ * pallet is made), so it keeps it wherever it goes, across saves and sites: cartons stacked two ways, or strapped and
+ * capped for the road; crates, drums and frozen boxes loose or strapped; water in one wrapped block or two tiers;
+ * machine parts in a timber case or bolted to a skid; electronics in fragile-taped cartons, two ways.
  */
-export function loadInto(b: GeoBuilder, style: string, x: number, y: number, z: number, tint?: string): void {
+export const LOAD_LOOKS: Readonly<Record<string, number>> = { cartons: 3, crates: 2, wrapped: 2, drums: 2, frozen: 2, helmets: 1, machinery: 2, fragile: 2, mailbags: 1, parcels: 1 };
+
+/** Which look of its style a pallet takes, from its variation seed (0..1). */
+export function loadLook(style: string, variant: number): number {
+  const n = LOAD_LOOKS[style] ?? 1;
+  return Math.min(n - 1, Math.floor(Math.max(0, Math.min(0.9999, variant)) * n));
+}
+
+/**
+ * The pieces a full load of a style shows in a look (cartons, crates, drums, boxes); a part-used pallet shows fewer
+ * (layers/pallets.ts), layer by layer from the bottom. Null where the load is one piece that is drawn shorter instead
+ * (wrapped water) or always whole (a cage, a machine).
+ */
+export function loadPieces(style: string, look: number): number | null {
+  switch (style) {
+    case 'cartons':
+      return look === 1 ? 18 : 8;
+    case 'crates':
+      return 12;
+    case 'drums':
+      return 4;
+    case 'frozen':
+    case 'helmets':
+      return 8;
+    case 'fragile':
+      return look === 1 ? 8 : 12;
+    default:
+      return null;
+  }
+}
+
+/**
+ * A load made safe for the road: corner boards up the four corners, a board sheet over the top and two straps over
+ * it and down the sides. `w` and `d` are the load's outer size, `h` its height above `y0`.
+ */
+function secured(b: GeoBuilder, x: number, y0: number, z: number, w: number, d: number, h: number, c: (hex: string) => string): void {
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.05, h - 0.02, 0.05, x + sx * (w / 2 + 0.01), y0 + (h - 0.02) / 2, z + sz * (d / 2 + 0.01), c('#d9cbb0'));
+  b.box(w + 0.04, 0.01, d + 0.04, x, y0 + h + 0.011, z, c('#efe6d6'));
+  for (const sz of [-0.22, 0.22]) {
+    b.box(w + 0.07, 0.008, 0.045, x, y0 + h + 0.02, z + sz, c('#5f6a80'));
+    for (const sx of [-1, 1]) b.box(0.008, h, 0.045, x + sx * (w / 2 + 0.035), y0 + h / 2 + 0.01, z + sz, c('#5f6a80'));
+  }
+}
+
+/** A timber case for machine parts: boards, battens and a brace on each side, two steel bands, the stencils and a label. */
+function timberCase(b: GeoBuilder, x: number, y0: number, z: number): void {
+  const w = 1.12;
+  const d = 0.94;
+  const h = 0.86;
+  const wood = '#c99f66';
+  const batten = '#a77d4c';
+  b.box(w, h, d, x, y0 + h / 2, z, wood, { top: 1.03 });
+  for (const yy of [0.1, h / 2, h - 0.1]) {
+    for (const s of [-1, 1]) b.box(w + 0.024, 0.09, 0.012, x, y0 + yy, z + s * (d / 2 + 0.006), batten);
+    for (const s of [-1, 1]) b.box(0.012, 0.09, d, x + s * (w / 2 + 0.006), y0 + yy, z, batten);
+  }
+  for (const s of [-1, 1]) b.box(Math.hypot(w - 0.22, h - 0.3), 0.08, 0.012, x, y0 + h / 2, z + s * (d / 2 + 0.006), batten, { rz: s * Math.atan2(h - 0.3, w - 0.22) });
+  for (const sx of [-0.33, 0.33]) b.box(0.04, h + 0.02, d + 0.034, x + sx, y0 + h / 2 + 0.006, z, '#5d6470');
+  // this way up: two arrows stencilled on the end, and the shipping label on the side
+  for (const sz of [-0.18, 0.18]) {
+    b.box(0.006, 0.16, 0.045, x + w / 2 + 0.016, y0 + h * 0.6, z + sz, '#2b2f3a');
+    b.box(0.006, 0.075, 0.075, x + w / 2 + 0.016, y0 + h * 0.6 + 0.1, z + sz, '#2b2f3a', { rx: Math.PI / 4 });
+  }
+  b.box(0.2, 0.14, 0.006, x + 0.1, y0 + h * 0.6, z + d / 2 + 0.017, '#f4f6fa');
+  b.box(0.16, 0.025, 0.004, x + 0.1, y0 + h * 0.6 + 0.03, z + d / 2 + 0.021, '#c8473d');
+}
+
+/** Machine parts bolted to a timber skid: a gearbox casing with its motor, flange and lifting eye, under two ratchet straps. */
+function skidMachine(b: GeoBuilder, x: number, y0: number, z: number): void {
+  const metal = '#8e98ab';
+  b.box(1.1, 0.06, 0.92, x, y0 + 0.03, z, '#c99f66');
+  for (const sz of [-0.36, 0.36]) b.box(1.12, 0.07, 0.12, x, y0 + 0.095, z + sz, '#a77d4c');
+  b.rbox(0.74, 0.5, 0.6, 0.06, x - 0.1, y0 + 0.13 + 0.25, z, metal, { ao: 0.85 });
+  b.cyl(0.17, 0.17, 0.4, 14, x + 0.42, y0 + 0.13 + 0.2, z, '#6f7a8f', { rz: Math.PI / 2 });
+  b.cyl(0.2, 0.2, 0.04, 14, x + 0.25, y0 + 0.13 + 0.2, z, '#5b6577', { rz: Math.PI / 2 });
+  b.cyl(0.1, 0.1, 0.08, 10, x - 0.1, y0 + 0.13 + 0.54, z, '#5b6577');
+  b.box(0.05, 0.1, 0.03, x - 0.1, y0 + 0.13 + 0.63, z, '#3a414c');
+  for (const sx of [-0.45, 0.25]) for (const sz of [-1, 1]) b.box(0.12, 0.04, 0.1, x + sx, y0 + 0.15, z + sz * 0.27, '#3a414c');
+  for (const sx of [-0.3, 0.1]) {
+    b.box(0.045, 0.008, 0.66, x + sx, y0 + 0.13 + 0.505, z, '#e8782d');
+    for (const s of [-1, 1]) b.box(0.045, 0.52, 0.008, x + sx, y0 + 0.13 + 0.25, z + s * 0.305, '#e8782d');
+  }
+}
+
+/**
+ * The load of one pallet standing on a pallet at (x, y, z), by style and look (loadLook): cartons, plastic crates, a
+ * stretch-wrapped stack of water with its corner boards and straps, drums, insulated frozen-food boxes, cartons of
+ * helmets with a couple on top, machine parts (cased or on a skid), fragile electronics; mail and parcels come in a
+ * roll cage of their own instead. `pieces` draws only that many of the load's pieces, layer by layer from the bottom
+ * (a part-used pallet; the straps and the top sheet only on a whole one). Without a `tint` the goods are drawn
+ * near-white for the pallet layer to colour; the cages and the machine parts are always in their own colours.
+ */
+export function loadInto(b: GeoBuilder, style: string, x: number, y: number, z: number, tint?: string, look = 0, pieces = Infinity): void {
   const c = (hex: string) => (tint ? mul(hex, tint) : hex);
   const y0 = y + PALLET_TOP;
+  /** Draws the first `pieces` of a load's pieces; true when the load is whole. */
+  const draw = (all: (() => void)[]): boolean => {
+    all.slice(0, Math.max(1, Math.min(all.length, pieces))).forEach((f) => f());
+    return pieces >= all.length;
+  };
   switch (style) {
     case 'mailbags': {
       // grey post sacks tied at the neck, two layers of four, a little out of line like real sacks, a tag on some
@@ -193,61 +290,127 @@ export function loadInto(b: GeoBuilder, style: string, x: number, y: number, z: 
       });
       break;
     }
-    case 'crates':
-      for (let l = 0; l < 3; l++) for (const sx of [-0.29, 0.29]) for (const sz of [-0.24, 0.24]) crate(b, x + sx, y0 + 0.02 + l * 0.33, z + sz, c);
+    case 'crates': {
+      const all: (() => void)[] = [];
+      for (let l = 0; l < 3; l++) for (const sx of [-0.29, 0.29]) for (const sz of [-0.24, 0.24]) all.push(() => crate(b, x + sx, y0 + 0.02 + l * 0.33, z + sz, c));
+      if (draw(all) && look === 1) secured(b, x, y0, z, 1.15, 0.94, 1.01, c);
       break;
+    }
     case 'wrapped':
+      if (look === 1) {
+        // two tiers of trays under stretch wrap with a slip sheet between them, a cap board on top, corner boards and two straps
+        for (const ty of [0, 0.47]) b.rbox(1.16, 0.45, 0.96, 0.07, x, y0 + ty + 0.225, z, c('#f2f8ff'), { top: 0.98 });
+        b.box(1.18, 0.012, 0.98, x, y0 + 0.459, z, c('#d9cbb0'));
+        for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) b.cyl(0.07, 0.07, 0.04, 6, x - 0.42 + i * 0.28, y0 + 0.94, z - 0.3 + j * 0.3, c('#3a6ce8'));
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.06, 0.91, 0.06, x + sx * 0.555, y0 + 0.465, z + sz * 0.455, c('#d9cbb0'));
+        for (const sy of [0.2, 0.7]) b.box(1.18, 0.03, 0.98, x, y0 + sy, z, c('#5f6a80'));
+        break;
+      }
       // trays of bottles under stretch wrap: the caps show through the top, corner boards and two straps hold it
       b.rbox(1.16, 0.95, 0.96, 0.08, x, y0 + 0.48, z, c('#f2f8ff'), { top: 0.98 });
       for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) b.cyl(0.07, 0.07, 0.06, 6, x - 0.42 + i * 0.28, y0 + 0.98, z - 0.3 + j * 0.3, c('#3a6ce8'));
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.06, 0.93, 0.06, x + sx * 0.555, y0 + 0.475, z + sz * 0.455, c('#d9cbb0'));
       for (const sy of [0.3, 0.66]) b.box(1.18, 0.03, 0.98, x, y0 + sy, z, c('#5f6a80'));
       break;
-    case 'drums':
-      for (const sx of [-0.29, 0.29]) for (const sz of [-0.24, 0.24]) drum(b, x + sx, y0, z + sz, c);
+    case 'drums': {
+      const all = [-0.29, 0.29].flatMap((sx) => [-0.24, 0.24].map((sz) => () => drum(b, x + sx, y0, z + sz, c)));
+      if (draw(all) && look === 1) {
+        // two banding straps round the four, at the drums' rolling hoops
+        for (const hy of [0.3, 0.6]) {
+          for (const s of [-1, 1]) b.box(1.15, 0.045, 0.012, x, y0 + hy, z + s * 0.512, c('#5f6a80'));
+          for (const s of [-1, 1]) b.box(0.012, 0.045, 1.0, x + s * 0.562, y0 + hy, z, c('#5f6a80'));
+        }
+      }
       break;
-    case 'frozen':
+    }
+    case 'frozen': {
       // insulated boxes with a lid, a blue band and a snowflake on it
+      const all: (() => void)[] = [];
       for (let l = 0; l < 2; l++)
         for (const sx of [-0.29, 0.29])
-          for (const sz of [-0.24, 0.24]) {
-            const by = y0 + l * 0.48;
-            b.box(0.56, 0.46, 0.46, x + sx, by + 0.23, z + sz, c('#f7faff'));
-            b.box(0.58, 0.06, 0.48, x + sx, by + 0.435, z + sz, c('#e6edf9'));
-            b.box(0.572, 0.08, 0.472, x + sx, by + 0.14, z + sz, c(P.frozenBand));
-            for (const a of [-1, 1]) b.box(0.006, 0.1, 0.016, x + sx + 0.291, by + 0.14, z + sz, c(WHITE), { rx: (a * Math.PI) / 4 });
-          }
+          for (const sz of [-0.24, 0.24])
+            all.push(() => {
+              const by = y0 + l * 0.48;
+              b.box(0.56, 0.46, 0.46, x + sx, by + 0.23, z + sz, c('#f7faff'));
+              b.box(0.58, 0.06, 0.48, x + sx, by + 0.435, z + sz, c('#e6edf9'));
+              b.box(0.572, 0.08, 0.472, x + sx, by + 0.14, z + sz, c(P.frozenBand));
+              for (const a of [-1, 1]) b.box(0.006, 0.1, 0.016, x + sx + 0.291, by + 0.14, z + sz, c(WHITE), { rx: (a * Math.PI) / 4 });
+            });
+      if (draw(all) && look === 1) secured(b, x, y0, z, 1.18, 0.98, 0.96, c);
       break;
-    case 'helmets':
+    }
+    case 'helmets': {
+      const all: (() => void)[] = [];
       for (let l = 0; l < 2; l++)
         for (const sx of [-0.29, 0.29])
-          for (const sz of [-0.24, 0.24]) carton(b, 0.55, 0.42, 0.45, x + sx + (l ? 0.01 : -0.01), y0 + l * 0.44, z + sz, tint ?? undefined, l === 1 && sz > 0);
-      helmet(b, x + 0.2, y0 + 0.88, z + 0.05, 0.4, c);
-      helmet(b, x - 0.25, y0 + 0.88, z - 0.12, -2.2, c);
+          for (const sz of [-0.24, 0.24]) all.push(() => carton(b, 0.55, 0.42, 0.45, x + sx + (l ? 0.01 : -0.01), y0 + l * 0.44, z + sz, tint ?? undefined, l === 1 && sz > 0));
+      if (draw(all)) {
+        helmet(b, x + 0.2, y0 + 0.88, z + 0.05, 0.4, c);
+        helmet(b, x - 0.25, y0 + 0.88, z - 0.12, -2.2, c);
+      }
       break;
-    default: // cartons
+    }
+    case 'machinery':
+      if (look === 1) skidMachine(b, x, y0, z);
+      else timberCase(b, x, y0, z);
+      break;
+    case 'fragile': {
+      // electronics: pale cartons with red FRAGILE tape round them, glass labels facing out, under corner boards and a top sheet
+      const all: (() => void)[] = [];
+      const box = (w: number, h: number, d: number, bx: number, by: number, bz: number, label: boolean) => {
+        carton(b, w, h, d, bx, by, bz, tint ? mul('#f4f1ea', tint) : '#f4f1ea', label);
+        b.box(w + 0.006, 0.04, d + 0.006, bx, by + h * 0.5, bz, c('#d04a3c'));
+      };
+      if (look === 1)
+        for (let l = 0; l < 2; l++) for (const sx of [-0.29, 0.29]) for (const sz of [-0.24, 0.24]) all.push(() => box(0.55, 0.44, 0.45, x + sx, y0 + l * 0.46, z + sz, sx > 0));
+      else for (let l = 0; l < 3; l++) for (const sx of [-0.29, 0.29]) for (const sz of [-0.24, 0.24]) all.push(() => box(0.55, 0.29, 0.45, x + sx, y0 + l * 0.31, z + sz, sx > 0 && l !== 1));
+      if (draw(all)) secured(b, x, y0, z, 1.13, 0.93, look === 1 ? 0.9 : 0.92, c);
+      break;
+    }
+    default: {
+      // cartons: two layers of four, or three of six smaller ones with the joints staggered; the third look strapped and capped
+      const all: (() => void)[] = [];
+      if (look === 1) {
+        for (let l = 0; l < 3; l++)
+          for (const sx of [-0.39, 0, 0.39])
+            for (const sz of [-0.24, 0.24]) {
+              const off = l % 2 ? 0.012 : -0.012;
+              all.push(() => carton(b, 0.37, 0.29, 0.45, x + sx + off, y0 + l * 0.3, z + sz, tint ?? undefined, sx !== 0 && (l + (sz > 0 ? 1 : 0)) % 2 === 0));
+            }
+        draw(all);
+        break;
+      }
       for (let l = 0; l < 2; l++)
         for (const sx of [-0.29, 0.29])
           for (const sz of [-0.24, 0.24]) {
             const jitter = ((sx * 7 + sz * 13 + l * 5) % 1) * 0.03;
-            carton(b, 0.55, 0.44, 0.45, x + sx + jitter, y0 + l * 0.46, z + sz - jitter, tint ?? undefined, (l + (sx > 0 ? 1 : 0) + (sz > 0 ? 1 : 0)) % 2 === 0);
+            all.push(() => carton(b, 0.55, 0.44, 0.45, x + sx + jitter, y0 + l * 0.46, z + sz - jitter, tint ?? undefined, (l + (sx > 0 ? 1 : 0) + (sz > 0 ? 1 : 0)) % 2 === 0));
           }
+      if (draw(all) && look === 2) secured(b, x, y0, z, 1.16, 0.96, 0.906, c);
       break;
+    }
   }
 }
 
 const loadCache = new Map<string, THREE.BufferGeometry>();
 
-/** The instanced load of a style, standing on a pallet at the origin (near-white: the pallet layer tints it). */
-export function palletLoadGeometry(style: string): THREE.BufferGeometry {
-  const hit = loadCache.get(style);
+/**
+ * The instanced load of a style in a look, standing on a pallet at the origin (near-white: the pallet layer tints it),
+ * whole or with only `pieces` of its pieces (a part-used pallet: loadPieces).
+ */
+export function palletLoadGeometry(style: string, look = 0, pieces = Infinity): THREE.BufferGeometry {
+  const key = `${style}:${look}:${pieces}`;
+  const hit = loadCache.get(key);
   if (hit) return hit;
   const b = new GeoBuilder();
-  loadInto(b, style, 0, 0, 0);
+  loadInto(b, style, 0, 0, 0, undefined, look, pieces);
   const g = b.build();
-  loadCache.set(style, g);
+  loadCache.set(key, g);
   return g;
 }
+
+/** Load styles drawn in their own colours, not their product's: the roll cages and the machine parts. */
+export const OWN_COLOUR_STYLES: ReadonlySet<string> = new Set(['mailbags', 'parcels', 'machinery']);
 
 /**
  * A unit piece that rides the conveyors, a metre each way, scaled to size and tinted by the conveyor layer: a post
