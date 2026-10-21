@@ -119,6 +119,10 @@ export const P = {
   truckGrey: '#cfd3d8',
   truckDark: '#2b313d',
   glass: '#1d2533',
+  /** A cab's tinted glass: green-grey like the office glazing, dark enough to read as glass in daylight. */
+  cabGlass: '#2e4a52',
+  /** A mirror's face. */
+  mirror: '#9fb3bf',
   tyre: '#262b35',
   /** The steel wheel rim, between the tyre and the hub cap. */
   rim: '#8f98a8',

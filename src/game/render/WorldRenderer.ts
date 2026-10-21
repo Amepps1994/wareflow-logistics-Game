@@ -667,7 +667,7 @@ export class WorldRenderer {
 
     // dynamic layers
     this.vehicles.update(s, sim.alpha, this.time);
-    this.people.update(s, sim.alpha);
+    this.people.update(s, sim.alpha, calm);
     this.conveyors.update(s, sim.alpha, dt, calm);
     this.pallets.update(s, L, sim.alpha, this.interiorVisible());
     this.entryArm.rotation.z = -s.gate.entryOpen * Math.PI * 0.46;
