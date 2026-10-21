@@ -113,8 +113,8 @@ What the measured visit times and door bookings were (all hours, from day 2):
 - **Door queues at sites with one or two doors each way.** Trucks lost 13–24 truck-minutes a rush hour waiting for a
   door at a forecast door figure of 50–100 % (Southfield grown from the unit, the classic warehouse), because trucks
   arrive in bunches and one door per direction (the unit) or a few doors queue well below full use. The door figure is
-  the 1.12 model's, unchanged (changing it would change what players and the career player sign); the forecast adds a
-  risk note where one door takes every delivery or order. A queueing-aware door model is the next step.
+  the 1.12 model's, unchanged (changing it would change what players and the career player sign). Since 21 October
+  2026 the forecast also models each direction's door queue (section 7); the one-door risk note gave way to it.
 - **Matching the named limit to the game's delay record is weak evidence either way.** In the 278 rush hours with 15+
   game minutes of truck time lost, the named limit matched the cause the game booked in 17 % (the 1.12 estimate 14 %):
   the record books time where the truck waits (mostly for a door, 212 of the misses) rather than at the limit that kept
@@ -146,3 +146,79 @@ npm run sim:workload -- all --player=forecast           # the career player sign
 The summary prints, per scenario, the observed rush-hour figures, the forecasts' figures, the agreement counts and the
 calibration measures (visit times by job, visits per pallet, door holds per truck, sorter pace, energy per move).
 
+
+## 7. Door queues (21 October 2026)
+
+`systems/dockQueue.ts`, in the forecast's doors dimension (`queue`): how long a truck is likely to wait for a door at
+the rush, each direction at the doors it may use. The doors figure above stays as it was; the wait is a separate
+estimate, shown as its own line.
+
+**Model (option B, kept).** A queue with a few servers (the doors), M/G/c by the Allen–Cunneen approximation: the
+Erlang C chance that a truck finds every door it may use taken, times the mean wait of those that do, times a
+variability factor ((arrival irregularity² + door-time irregularity²) / 2), plus the yard's own wait to send a truck
+to a free door. From 90 % of the doors' time the steady-state wait gives way to the pile-up the rush can build in its
+150 minutes, so more load never waits less and nothing is infinite. Doors open to both directions are one pool where
+no door is kept to one direction; otherwise each direction gets its own doors and the shared ones, less the other
+direction's overflow. A conveyor door takes deliveries only. Inputs: the contracts' trucks a day at the rush rate
+(PEAK_LOAD) and the workload estimate's door minutes a truck (`Demand.inDockMinutes / inTrucks`), scaled.
+
+**Option A (rejected): a burst-aware fluid queue.** The rush in quarter hours, mean arrivals served by the doors and
+the rest carried over, plus each quarter's bunch (its Poisson 90th-percentile count) past what the doors clear. It
+catches more of the long waits but ranks rushes worse and raises more false alarms (below). A plain fluid queue at the
+mean rate cannot queue below 100 %, which is the case to catch, so it was not tried on its own.
+
+**Data.** `npm run sim:workload -- all --seeds=12 --json=<file>`: the ten scenarios above plus `unit` (the van unit
+kept as it is, the player at 85 %) and `unit-over` (105 %), 12 seeds each, 144 runs. The probe records, per hour and
+direction, trucks reaching the gate in each quarter hour, truck-seconds waiting for a door (checked in, or in a
+staging bay, without a door to drive to), the longest queue, road time, and each truck's wait. A rush window is a
+site's 9–11:30 or 14–16:30 from day 2 on; its prediction is the one made at its start. **Training: the suite's first
+six seeds (371 rush windows, 725 directions with 2+ trucks); held out: the other six (372, 719).** Fitted on the
+training seeds by least squares over a grid (`npx tsx scripts/door-queue.ts <file> --fit`): variability 0.3 (arrivals
+more regular than random: each client books at its own steady interval, give or take a quarter), door times ×0.8
+for deliveries and ×0.9 for orders, 1.75 game minutes for the yard to send a truck on.
+
+**Results (held out; training in brackets).**
+
+| Model | Rank correlation with the measured wait | Mean error, game min a truck | Bias |
+| --- | ---: | ---: | ---: |
+| 1.13 doors figure (a share, not minutes) | 0.66 (0.58) | – | – |
+| A: fluid queue with quarter-hour bunches | 0.62 (0.57) | 2.4 (2.1) | −0.1 (+0.2) |
+| B: M/G/c door queue (kept) | **0.72** (0.66) | **1.9** (1.6) | −0.2 (0.0) |
+
+Bands of the kept model (marks: 3 minutes a truck for a line, 10 for a high risk), held out: low 514 directions,
+measured 2.3 min a truck (90th percentile 4.0); medium 183, 5.5 min (11.7); high 22, 9.1 min (15.0).
+
+A warning where trucks waited, direction by direction and rush by rush (5+ minutes a truck "material", under 2
+"quiet"). 1.13 warned of door queues with its one-door note (one door takes every delivery or order) or a doors
+figure at the mark:
+
+| | Material rushes warned of | Quiet rushes warned of (false alarm) | Mean wait where it warned |
+| --- | ---: | ---: | ---: |
+| 1.13 one-door note or doors at the mark | 64 % (58 %) | 14.0 % (14.2 %) | 4.5 min |
+| Door queue, medium or high | **69 %** (62 %) | **5.1 %** (7.8 %) | 5.8 min |
+
+The medium mark was chosen on the training seeds (most material rushes caught less false alarms: 3 minutes, against
+3.5, 4, 4.5, 5 and 6 tried). At 4 minutes it caught 54 % with 0.8 % false alarms.
+
+**Room to grow.** Of the held-out site-days the forecast read "Room to grow" at the first rush (92), 15 had door
+waits of 5+ minutes a truck: their trucks queued on the public road twice as long (6.0 against 3.0 truck-minutes a
+day) but were late no more often (4.5 against 4.4 shipments a day; training: 5.7 against 4.2). The door line comes on
+34 of the 92 (measured wait 5.0 min a truck, against 1.8 on the other 58). No room day reached the high mark, so the
+status ("Room to grow", "Stretched") did not change on any measured day: a door queue alone makes a site stretched
+only from 10 minutes a truck (a quarter of a tight order window), which these sites did not reach.
+
+**By site (held out, measured / predicted, game minutes a truck).** Van unit orders 6.6 / 7.0 (one door; deliveries
+1.9 / 2.4 on the conveyor door); unit over-signed orders 9.4 / 12.0; Southfield grown from the unit orders 5.3 / 4.2;
+classic Southfield (three doors open to both) 3.1 / 2.5, over-signed 6.3 / 4.0; Regional 4 1.2 / 1.9; Eastport 1.2 /
+2.4; **Regional 10 orders 9.4 / 2.5**: there orders hold their doors for 13–16 minutes and more while their picks
+wait for the sorting area and the aisles (the forecast names the sorting area, 113 %); a door model that knows only
+the door work cannot see that, and the line says slow loading or a full sorting area keeps doors busy longer.
+
+**Not modelled.** Truck classes a door cannot take (the simulation has none: every door takes every truck the site
+allows), weather and breakdowns (risk notes), how the yard's assignment order and the "ready to load" rule
+(dockSystem `freeDoorForReady`) reorder the queue, and a client's windows (a Major client's express order has about 27 minutes to load, a Small client's standard order
+about 48: the same wait matters more to the first; the offer card shows both). Correlations are for the career check's
+player; people sign differently.
+
+Rerun: `npm run sim:workload -- all --seeds=12 --par=10 --json=<file>` (about 10 minutes on 10 cores), then
+`npx tsx scripts/door-queue.ts <file> --fit [--sweep] [--marks=3,10] [--csv=<file>]`.
