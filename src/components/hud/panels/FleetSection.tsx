@@ -230,7 +230,8 @@ function ServiceAdviceBox() {
     const firstNight = v.picks[0]?.night;
     return {
       verdict: v.verdict,
-      headline: v.headline,
+      // the chip already says "No service needed": the line goes on from there
+      headline: v.verdict === 'none' ? v.headline.replace(/^No service needed: (.)/, (_, c: string) => c.toUpperCase()) : v.headline,
       reason: v.reason,
       caveats: v.caveats,
       picks: v.picks.filter((p) => p.night === firstNight).map((p) => ({ id: p.id, at: clockString(p.night) })),
