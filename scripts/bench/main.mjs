@@ -93,7 +93,9 @@ const MEASURE = `(async () => {
   let gl = null;
   try { const c = canvas.getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); gl = c ? c.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : c.RENDERER) : null; } catch {}
   const wf = window.__wfBench ? window.__wfBench() : null;
-  return { frames: times.length, fps: (times.length * 1000) / total, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), worst: sorted.at(-1), canvas: [canvas.width, canvas.height], dpr: devicePixelRatio, gl, renderer: wf, clicked };
+  // the share of frames that took more than one and a half times the median (a missed frame shows as about twice)
+  const slow = times.filter((t) => t > pct(0.5) * 1.5).length / times.length;
+  return { frames: times.length, fps: (times.length * 1000) / total, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), worst: sorted.at(-1), slow, canvas: [canvas.width, canvas.height], dpr: devicePixelRatio, gl, renderer: wf, clicked };
 })()`;
 
 app.whenReady().then(() => {

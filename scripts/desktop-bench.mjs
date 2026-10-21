@@ -64,7 +64,7 @@ try {
     }
     const f = (n) => (typeof n === 'number' ? n.toFixed(1) : '-');
     console.log(
-      `${quality.padEnd(9)} ${r.error ? `ERROR ${r.error}` : `${f(r.fps)} fps  p50 ${f(r.p50)} ms  p95 ${f(r.p95)} ms  p99 ${f(r.p99)} ms  worst ${f(r.worst)} ms  canvas ${r.canvas?.join('x')} @${r.dpr}${r.clicked === false ? '  (click target not found)' : ''}`}`,
+      `${quality.padEnd(9)} ${r.error ? `ERROR ${r.error}` : `${f(r.fps)} fps  p50 ${f(r.p50)} ms  p95 ${f(r.p95)} ms  p99 ${f(r.p99)} ms  worst ${f(r.worst)} ms${typeof r.slow === 'number' ? `  slow ${(r.slow * 100).toFixed(1)} %` : ''}  canvas ${r.canvas?.join('x')} @${r.dpr}${r.clicked === false ? '  (click target not found)' : ''}`}`,
     );
     if (r.renderer) console.log(`          ${JSON.stringify(r.renderer)}`);
     else if (r.gl) console.log(`          ${r.gl}`);
