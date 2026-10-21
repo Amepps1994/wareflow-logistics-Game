@@ -22,6 +22,14 @@ DOCUMENTED, EXPERIMENT REVERTED, NOT RUN, REQUIRES OWNER APPROVAL.
   forklifts queued for it and jobs waited for room in it. Congested and jammed are striped and named on the floor, so
   colour alone carries nothing. The list gives the real figures (minutes held up, share of the time in use, forklifts
   in) against the two hours before. It is off by default. IMPLEMENTED, TESTED.
+- **Agree off-peak deliveries with a client** (Contracts → a client's card → "Ask for off-peak"). From the next
+  midnight, its deliveries avoid 09:00–11:30 and 14:00–16:30 and come at the other hours instead, for 5 % less a
+  pallet delivered. A change starts at midnight and holds for the day, so it cannot be switched on only for the rush.
+  IMPLEMENTED, TESTED (added on Andrew's "do what is recommended", section K).
+- **Service a forklift** (its panel: "Service now · $400" if it is free, or "Service tonight · $250" from 22:00 once
+  it is free). It is off the floor for 40 minutes. For two game days after, a breakdown that falls on it is caught
+  half the time. Whether a fault is caught comes from a random stream of its own, so a game without services is
+  unchanged. IMPLEMENTED, TESTED (section K).
 
 **What looks or moves more credibly**
 
@@ -41,8 +49,11 @@ DOCUMENTED, EXPERIMENT REVERTED, NOT RUN, REQUIRES OWNER APPROVAL.
   it is EXPERIMENT REVERTED (D).
 - **Proof that spreading arrivals helps.** In the model careers, trucks rarely wait long in the yard: 1.7 % wait
   15+ minutes. The spread mostly keeps trucks off the public road; it does not raise throughput (D).
-- **Build pads, preventive maintenance and inter-site transfers.** These are designs with exact owner questions (K).
-  None is built, as the brief says for deep changes.
+- **The second sorting lane (the first build pad).** I built it: a lane of its own where the dispatch office stands,
+  with a spur from the cross aisle's east end and the conveyor running on over it. It relieved the sorting lane, but
+  the jam moved to the cross aisle, and the 36-run suite failed at Regional, so it is EXPERIMENT REVERTED (D). The work
+  is kept as a patch.
+- **Inter-site transfers.** These wait, as section K recommended.
 - **Post-processing (GTAO, SMAA), wet-yard shading, new night lighting and the Operations first-press hitch.** These
   are deferred (I). I made no claim of a gain on them.
 
@@ -63,14 +74,15 @@ DOCUMENTED, EXPERIMENT REVERTED, NOT RUN, REQUIRES OWNER APPROVAL.
 | --- | --- | --- |
 | M0 baseline | TESTED, MEASURED: 686 tests, 19/19, typecheck, lint; 36-run suite gates pass; 14 views × 2 saves photographed | `.cache/review-v114/baseline-*`, `shots-before/` |
 | M1 Dock appointments | IMPLEMENTED, TESTED (14 tests), MEASURED (suite with and without the spread player; timeline audit) | `config/appointments.ts`, `systems/appointments.ts`, `systems/doorTimeline.ts`, `commands/appointments.ts`, `ui-model/schedule.ts`, `SchedulePanel`, links in Contracts / DockPanel / FleetSection / Needs attention, B key |
-| M1 contract delivery windows (book a client outside the rush) | REQUIRES OWNER APPROVAL | design in K |
+| K1 off-peak deliveries per client (Andrew: do what is recommended) | IMPLEMENTED, TESTED (5 tests), MEASURED (suite with every client off-peak) | `systems/offPeak.ts`, `scheduleSystem` (booking deferral, open-hours rate, discount), `contractSystem.dailyValue`, `capacityForecast` (Demand.inRushShare), the Dock schedule's bands, the client card |
 | M2 hero pass | IMPLEMENTED, MEASURED (shots, frame times, renderer resources) | `models/vehicles.ts`, `palette.ts`, `data/carriers.ts`, `layers/people.ts` |
 | M3 heat map | IMPLEMENTED, TESTED (6 tests), MEASURED (suite identical, UI QA) | `systems/trafficMeter.ts`, `ui-model/traffic.ts`, `layers/heatmap.ts`, `TrafficSection`, camera bar |
 | M3 traffic rule | EXPERIMENT REVERTED (Andrew: heat map only; failed gates anyway) | patch kept: `.cache/review-v114/experiment-hot-aisle.patch` |
 | M4 rollout | IMPLEMENTED by construction: every site and save uses the shared cab, forklift and people models | — |
 | M4 materials, weather, night, AO, hitch | DEFERRED | I |
-| M5 build pads | REQUIRES OWNER APPROVAL | K |
-| M6 maintenance, transfers | REQUIRES OWNER APPROVAL | K |
+| K2 / M5 second sorting lane (first build pad) | EXPERIMENT REVERTED: built and measured, failed the gates at Regional | patch: `.cache/review-v114/experiment-second-sort-lane.patch` |
+| K3 / M6 preventive forklift service | IMPLEMENTED, TESTED (6 tests), MEASURED (suite with every forklift serviced nightly) | `systems/maintenance.ts`, `config/maintenance.ts`, `eventSystem` (a caught fault), the forklift panel |
+| M6 inter-site transfers | DEFERRED (as K recommended) | K |
 | M7 human, 8 GB laptop, Steam | NOT RUN; playtest tasks 24–28 added to `docs/steam/playtest-plan.md` | J |
 
 ## D. Gameplay analysis
@@ -143,6 +155,29 @@ failed differently: dock dwell p95 rose at grow (25.9 → 27.2), grow-reload (24
 Regional 10's on time fell 67.9 → 63.4 %, though collapses dropped (grow 1 → 0, grown 2 → 1, Regional 4 2 → 0). Neither
 strength passes the gates, so the rule stays out, as Andrew chose.
 
+**Section K, built on Andrew's "do what is recommended" (21 Oct).** Each figure is MEASURED: the plain suite against the
+same suite with a player who uses the option everywhere, as paired medians of runs. A plain run, with nobody using
+the options, is still 1.14.0's line for line.
+
+- **Forklift service** (`--player=maintenance`: every forklift booked for the night before its cover runs out).
+  Breakdowns per run fell 30 → 17.5 at grow, with fewer on every one of the 12 seeds, and the service caught 14.5
+  faults a run. Elsewhere: grown 23.5 → 17, Regional 10 20.5 → 14, Regional 4 19 → 11. Fees were about ,250 a run at
+  grow. Reputation was level (+0.8) and on time a little lower (−0.9 points). Net fell ,452 at grow (2 of 12 seeds
+  better), so servicing every forklift every two days costs more than the breakdowns it saves. A player who services
+  the busiest forklifts before a rush should do better; that is not measured.
+- **Off-peak deliveries** (`--player=offpeak`: every client off-peak from the first midnight). On time rose +2.6
+  points at grow (8 seeds better, 3 worse) and +0.9 at grown and Regional 4. Reputation rose +5.4 at grown (5 of 6)
+  and +2.4 at Regional 4. Net fell about ,500 a run at grow and ,800 at grown, the 5 % discount included.
+  Deliveries bunch just after the rush: the 95th-percentile gate-to-door wait for deliveries rose 14.3 → 17.0 min at
+  grow. Regional 10's on time fell 3.6 points. It is a trade of money for a calmer rush, not a free win.
+- **Second sorting lane** (`--experiment=lane2`: bought for real wherever a site has a sorting area and ,000 to
+  spare). Grow improved: collapses 1 → 0, reputation 88.4 → 89.5, grow-reload on time 90.2 → 94.6 %. Regional failed
+  the gates: Regional 10 on time 67.9 → 62.5 % and dock dwell p95 88.6 → 97.9; Regional 4 reputation 71.7 → 63.9.
+  A 40-hour Regional 10 trace (seed 20481) shows why. Job-minutes held back by the sorting lane fell 1,712 → 713 and
+  its occupancy 87 → 62 %. But forklift queueing in the middle of the cross aisle rose 153 → 252 minutes: the far-east
+  lane sends every sorting trip along the whole aisle. EXPERIMENT REVERTED. A second lane would need a site where it
+  sits near the docks it serves, or a second cross aisle.
+
 ## E. Economy and strategy
 
 No rule, rate or price changed outside the new optional actions: the suite's BASE runs are 1.14.0's. The only new
@@ -197,7 +232,7 @@ tier, 2546–3819 px canvases at device scale 1.5. The heat map is off.
 
 | Command | Result |
 | --- | --- |
-| `npm.cmd run check` (typecheck, lint, tests, acceptance) | PASS: 706 tests (686 + 14 appointments + 6 heat map), 19/19 |
+| `npm.cmd run check` (typecheck, lint, tests, acceptance) | PASS: 717 tests (686 + 14 appointments + 6 heat map + 6 service + 5 off-peak), 19/19 |
 | `npm.cmd run sim:peaks -- all --baseline=tests/fixtures/peaks/baseline-post-1.12.json` | PASS: gates passed; all 36 run lines identical to 1.14.0's; grow-reload 6/6 identical after reload |
 | `sim:peaks -- all --player=appointments` (×2 planners) | EXPERIMENT: results in D; 0 invariants, orphans or economy faults |
 | `sim:peaks -- all --experiment=hot-aisle=20` and `=60` | GATES FAILED at both (as an experiment; the switch is reverted, the patch kept): D |
@@ -212,6 +247,10 @@ tier, 2546–3819 px canvases at device scale 1.5. The heat map is off.
 ## I. Reverted experiments, open issues
 
 - **Traffic rule (hot aisle).** EXPERIMENT REVERTED (D). Patch: `.cache/review-v114/experiment-hot-aisle.patch`.
+- **Second sorting lane.** EXPERIMENT REVERTED (D, section K results). Patch: `.cache/review-v114/experiment-second-sort-lane.patch`.
+  It covered the layout (zone `sort2`, SRT-9 to SRT-12, the last parking spot dropped), the stands and walk graph,
+  the conveyor root run on over it with balanced chutes, the renderer (in place of the dispatch office), the forecast
+  (two lanes' capacity), the upgrade and the purchase's parking fix-up.
 - **The first spread planner** (a move whenever the estimate saved 5+ minutes). It was replaced by the careful one.
   "Late at the dock" rose 200 → 237 at grow and 69 → 93 at grown.
 - **Open: the timeline's precision.** Only 10 of 54 predicted long waits were real. It cannot see an order holding
@@ -231,57 +270,50 @@ tier, 2546–3819 px canvases at device scale 1.5. The heat map is off.
 | Headphones, Steam client, store assets, AI-content disclosure, code signing | NOT RUN / NEEDS OWNER, as after 1.13 |
 | Audio licences | unchanged (no new audio) |
 
-## K. Owner approvals and release options
+## K. Owner decisions taken
 
-1. **Contract delivery windows (the next step for appointments).** Let the player agree a window with a client ("book
-   my deliveries outside 09:00–11:30"). New bookings would then fall in the shoulders. The deadline would count from
-   the agreed slot, because the client books into it. That is a change to bookings and their deadlines, so it needs
-   your rule: a fee per contract, a pay cut, or a share of the client's patience. Without it the tool stays a
-   short-notice one: bookings come 20–38 minutes ahead and the deadline is fixed.
-2. **Build pads (M5): proposed first slice, a second sorting lane.** The heat map and the 1.13 audit agree that the
-   one-forklift sorting lane is Regional's limit. A pad in the east hall would add a second locked lane with its own
-   spur and sort positions: a real service resource that two forklifts can work at once. This needs a layout change
-   (new nodes and slots), slot-id migration for old saves, routing in `findSortSlot`, the renderer and a full suite
-   run. The alternative is to convert a parking spot into a charger, which is smaller but helps less. Your call: build
-   the second sort lane next, or not.
-3. **Preventive maintenance (M6).** Breakdowns come from the event stream (`eventSystem`, `pick` among eligible
-   forklifts). There are two ways in, with different risk:
-   - *Which forklift breaks.* Serviced forklifts get a lower weight in the same single draw, so no extra random number
-     and no change unless a service is bought. It changes only which forklift breaks, not how often.
-   - *How often.* A separate random stream for the risk. That is real fewer breakdowns, and the suite needs a new
-     baseline only for runs that use it.
+On 21 October Andrew asked for the options this section recommended, then push and publish. Each was built only on
+the condition that it pass the 36-run suite:
 
-   Either would cost a forklift off shift for the service plus a fee. Your pick, if any.
-4. **Inter-site transfers (M6).** Stock is per site; a transfer needs a shared network shipment with a real truck
-   leaving one site and arriving at the other, at a cost and lead time, and no client billing. This is a larger design
-   that should wait for 1–3.
-5. **The white WareFlow Fleet cab.** This is an art call I made from the brief's brand list ("white truck cabs") and
-   the reference. Say if you want the blue cab back; it is one line in `data/carriers.ts`.
-6. **Publishing.** Nothing is pushed. When you want it: "Push" (a PR with these commits), then the usual release.
+1. **Contract delivery windows → off-peak deliveries.** A client agrees, from the next midnight, to deliver outside the
+   rush for 5 % less a pallet delivered; its deliveries' deadlines come from their (agreed) arrivals. IMPLEMENTED (D).
+2. **A second sorting lane, the first build pad.** Built and measured, then EXPERIMENT REVERTED: it helped the van-unit
+   careers but failed the gates at Regional, where the cross aisle became the jam (D). The patch is kept; a better site
+   for it needs a layout choice of yours.
+3. **Preventive maintenance → "how often", on a separate random stream.** A service ($400 now, or $250 tonight) makes
+   that forklift's breakdowns about half as likely for two days. IMPLEMENTED (D).
+4. **Inter-site transfers** wait.
+5. **The white WareFlow Fleet cab** stays.
+6. **Publishing:** pushed as one work PR, then the version bump to 1.15.0 and the release, as for 1.5.0 to 1.14.0.
 
 ## L. Files, commits, how to try
 
-Commits on `claude/project-thread-6vi8t7`: `6744e3f` M1, `9355cb2` M2, `098c689` M3, `c290bc3` UI polish, and a last
-commit with this report, the playtest tasks and the design record's update. Each milestone reverts on its own (M1 and
-M3 touch the state type, the initial state and the save, in separate hunks).
+Commits on `claude/project-thread-6vi8t7`: `6744e3f` M1, `9355cb2` M2, `098c689` M3, `c290bc3` UI polish, `5dedb0c`
+report, `6dc1f0f` forklift service, `c27b072` off-peak deliveries, and a last commit with this report's update. Each
+reverts on its own (the state type, the initial state and the save take each in separate hunks).
 
 How to try it in the game:
 
 - **B**, or Contracts → door waits → Dock schedule. Move a booked truck with ±15; undo it; press "Spread arrivals"
   when trucks bunch.
 - The **flame on the camera bar**, or Performance → Forklift traffic → Show heat map. Click a zone's row to frame it.
+- **Contracts → a client's card → "Ask for off-peak"**: from midnight, the Dock schedule's hourly bands show its
+  deliveries out of the rush.
+- **A forklift's panel → "Service tonight"**: it goes in from 22:00 once free; the next day a caught fault shows as a
+  notice.
 - Watch a dock checker while a truck unloads and when it leaves.
 
 Evidence is in `.cache/review-v114/` in the worktree (not committed): `baseline-*.log`, `m1-*.json`, `m1-audit.json`,
-`m3-*.json/log`, `bench-*.json`, `shots-before/`, `shots-after/`, `contact-sheet-m2.jpg`, `uiqa*/`. Reproduce with
-the commands in H.
-
+`m3-*.json/log`, `k-*.json/log` (section K), `bench-*.json`, `shots-before/`, `shots-after/`, `contact-sheet-m2.jpg`,
+`uiqa*/`, and the two reverted experiments' patches. Reproduce with the commands in H and
+`npm.cmd run sim:peaks -- all --player=maintenance|offpeak` or `--experiment=lane2` (the last needs the patch).
 ## M. Next three iterations
 
-1. **Contract delivery windows (K1)**, if you set the deadline rule. It is the only form of appointments that can move
-   the rush itself rather than a few trucks by a quarter-hour. Measure with the spread player's harness on grow and
-   grown.
-2. **Second sorting lane pad (K2).** It attacks the measured Regional bottleneck with a real resource, and the heat map
-   shows its effect directly.
+1. **Smarter service and off-peak advice.** Point the player at the forklift whose breakdown would hurt most before a
+   rush, and at the client whose deliveries crowd the rush. The options are built; the gain is in using them
+   selectively, which the always-on test players did not.
+2. **A second cross aisle or a sorting lane nearer the docks.** The second sorting lane relieved the sort lock but
+   jammed the cross aisle. The Regional limit is the one cross aisle, and a pad that splits it is the next layout
+   question for Andrew.
 3. **Graphics 2.0, part two.** Dock levelers and seals that move with the docked truck, wet asphalt after rain and
    interior light pools, measured on the Intel low-latency path before any composer.

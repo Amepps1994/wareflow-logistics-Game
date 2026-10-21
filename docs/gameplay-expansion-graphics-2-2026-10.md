@@ -76,4 +76,7 @@ world-shots before and after.
 | Heat map (read only) | Built |
 | Opt-in put-away rule away from the busiest aisle | Andrew: "Heat map only" (21 Oct); tried as an experiment at 20 m and 60 m, failed the gates, reverted |
 | Graphics 2.0: cabs, forklift, task poses | Built; site-wide (the models are shared) |
-| Build pads, preventive maintenance, inter-site transfers | Designs in the report; need owner decisions before code |
+| Off-peak deliveries per client (Andrew: "do what is recommended") | Built: `systems/offPeak.ts` |
+| Preventive forklift service | Built: `systems/maintenance.ts`, its own random stream |
+| Second sorting lane (first build pad) | Built, failed the gates at Regional, reverted (patch kept) |
+| Inter-site transfers | Wait |
