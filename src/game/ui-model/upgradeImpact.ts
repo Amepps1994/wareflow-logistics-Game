@@ -8,7 +8,7 @@
 import type { GameState, UpgradeId } from '../../types/game';
 import { capacityForecast, upgradeModelled, type CapacityForecast, type CapacityId } from '../systems/capacityForecast';
 import { delayView, fleetCongestion, lostText } from './delays';
-import { LIMIT_LABEL, loadTone } from './capacity';
+import { LIMIT_LABEL, loadTone, waitText } from './capacity';
 import type { Tone } from './describe';
 
 export interface UpgradeImpact {
@@ -33,6 +33,22 @@ export function upgradeChanges(now: CapacityForecast, then: CapacityForecast): {
     .filter((c) => c.a !== c.b);
 }
 
+/** "Wait for the order door at the rush: about 9 min → a few minutes (estimate)." for each door queue a change shortens by 2+ minutes from a medium or high risk. */
+export function queueEase(now: CapacityForecast, then: CapacityForecast): string {
+  const qs = (f: CapacityForecast) => f.dimensions.find((d) => d.id === 'docks')?.queue ?? [];
+  const after = qs(then);
+  const parts: string[] = [];
+  for (const q of qs(now)) {
+    if (q.risk === 'low') continue;
+    const b = after.find((x) => x.direction === q.direction)?.waitMinutes ?? 0;
+    if (q.waitMinutes - b < 2) continue;
+    const where = q.shared ? 'a door' : `${q.doors === 1 ? 'the' : 'an'} ${q.direction === 'inbound' ? 'delivery' : 'order'} door`;
+    const line = `Wait for ${where} at the rush: ${waitText(q.waitMinutes)} → ${waitText(b)}`;
+    if (!parts.includes(line)) parts.push(line);
+  }
+  return parts.length ? `${parts.join('; ')} (estimate).` : '';
+}
+
 export function upgradeImpact(s: GameState, id: UpgradeId): UpgradeImpact {
   const out: UpgradeImpact = { load: '', loadTone: 'neutral', fit: '', fitTone: 'neutral' };
   const signed = Object.values(s.contracts.active).some((c) => c.status === 'active');
@@ -46,9 +62,13 @@ export function upgradeImpact(s: GameState, id: UpgradeId): UpgradeImpact {
       const parts = changes.map((c) => (c.a === null ? `${LIMIT_LABEL[c.id]} about ${c.b}% (new)` : `${LIMIT_LABEL[c.id]} ${c.a}% → about ${c.b}%`));
       out.load = `At the busiest hour: ${parts.join(', ')} (estimate).`;
     }
+    // a door queue the upgrade shortens (another dock): the wait, apart from the share of door time
+    const waits = queueEase(now, then);
+    if (waits) out.load += ` ${waits}`;
     // say so when the limit that gives first stays where it is
     const top = now.bottleneck ? now.dimensions.find((d) => d.id === now.bottleneck) : undefined;
-    if (top && now.status !== 'room' && !changes.some((c) => c.id === top.id)) out.load += ` It leaves the likely bottleneck as it is: ${LIMIT_LABEL[top.id]} about ${whole(top.utilisation)}%.`;
+    const queueEased = top?.id === 'docks' && !!waits;
+    if (top && now.status !== 'room' && !queueEased && !changes.some((c) => c.id === top.id)) out.load += ` It leaves the likely bottleneck as it is: ${LIMIT_LABEL[top.id]} about ${whole(top.utilisation)}%.`;
     out.loadTone = then.overall === null ? 'neutral' : loadTone(then.overall);
   }
   // does it go at what held the site up today?
@@ -58,7 +78,10 @@ export function upgradeImpact(s: GameState, id: UpgradeId): UpgradeImpact {
   const row = top ? delays.rows.find((r) => r.cause === top.cause) : undefined;
   // the forecast's likely bottleneck takes one forklift at a time (or is the sorters): another forklift does not ease it
   const laneLimit = !!now && now.status !== 'room' && (now.bottleneck === 'sorting' || now.bottleneck === 'doorLanes' || now.bottleneck === 'sorters');
-  if (id === 'buyForklift' && laneLimit) {
+  if (id === 'buyForklift' && !!now && now.status !== 'room' && now.bottleneck === 'docks') {
+    out.fit = 'The doors are the likely bottleneck: trucks wait for a free door, and another forklift does not add one.';
+    out.fitTone = 'warn';
+  } else if (id === 'buyForklift' && laneLimit) {
     out.fit =
       now.bottleneck === 'sorters'
         ? 'The sorters are the likely bottleneck: another forklift would not scan pallets any faster.'

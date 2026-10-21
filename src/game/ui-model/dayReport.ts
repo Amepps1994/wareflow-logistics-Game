@@ -153,6 +153,8 @@ export interface DecisionNote {
   day: number;
   /** The limits the forecast moved, before and after (whole percent; null: the site had no such limit). */
   expects: { id: CapacityId; a: number | null; b: number | null }[];
+  /** The door waits it was to shorten, in the upgrade card's words ("Wait for the order door at the rush: about 9 min → a few minutes (estimate)."). */
+  waits?: string;
 }
 
 /** The truck-delay causes each limit shows up as. */
@@ -182,7 +184,10 @@ export function afterAction(states: GameState[], notes: DecisionNote[], session:
     if (!s || !before || !after || !main) continue;
     const lost = (d: DayRecord) => CAUSES[main.id].reduce((a, c) => a + gameMinutes(d.delays?.[c] ?? 0), 0);
     const where = states.length > 1 ? ` at ${siteDef(n.siteId).short}` : '';
-    const expected = main.a === null ? `${LIMIT_LABEL[main.id]} (new, about ${main.b}% at the rush)` : `${LIMIT_LABEL[main.id].toLowerCase()} (${main.a}% → about ${main.b}% at the rush)`;
+    const share = main.a === null ? `${LIMIT_LABEL[main.id]} (new, about ${main.b}% at the rush)` : `${LIMIT_LABEL[main.id].toLowerCase()} (${main.a}% → about ${main.b}% at the rush)`;
+    // the door wait as the card put it: "the wait for the order door at the rush (about 9 min → a few minutes)"
+    const wait = n.waits ? /^Wait for (.+?) at the rush: (.+)$/.exec(n.waits.replace(/ \(estimate\)\.$/, '').split('; ')[0]!) : null;
+    const expected = wait ? `${share} and the wait for ${wait[1]} (${wait[2]} at the rush)` : share;
     out.push(
       `${n.name} (day ${n.day}${where}) was expected to ease ${expected}. Trucks lost ${lostText(lost(after))} to ${DELAY[CAUSES[main.id][0]!].label.toLowerCase()} on day ${day}, against ${lostText(lost(before))} on day ${n.day - 1}; ${after.shipments} shipped (${after.late} late) against ${before.shipments} (${before.late}). Traffic, crews and clients changed too, so this is what happened, not a controlled test.`,
     );

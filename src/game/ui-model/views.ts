@@ -2,7 +2,7 @@
  * View models for HUD panels: plain data derived from GameState. Components
  * call these through `useSim(...)` so they only re-render when a value changes.
  */
-import type { ContractOffer, EntityRef, GameState, ReputationCause, Shipment, Truck, UpgradeId, StaffMember } from '../../types/game';
+import type { ContractOffer, DelayCause, EntityRef, GameState, ReputationCause, Shipment, Truck, UpgradeId, StaffMember } from '../../types/game';
 import { PRODUCTS, product } from '../../data/products';
 import { carrier } from '../../data/carriers';
 import { forkliftWait, laneTitle } from './waiting';
@@ -12,7 +12,7 @@ import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPe
 import { checkerAt, clerksAtGate, dockNeedsChecker, parkedOnRoad, sortersOnDuty, uncrewedForklifts } from '../systems/staffSystem';
 import { truckProgress } from '../systems/truckSystem';
 import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_STEP } from '../config/tutorial';
-import { clockString, gameMinutes, fmtDuration, fmtMoney, isSet } from '../../utils/format';
+import { clockString, gameMinutes, fmtDuration, fmtMoney, isSet, plural } from '../../utils/format';
 import { canBuyUpgrade, siteDef } from '../config/sites';
 import { DOCK_REPAIR } from '../config/balance';
 import { SAFETY } from '../config/safety';
@@ -817,7 +817,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
       id: 'yard',
       tone: waiting.length >= 3 || min >= 25 ? 'warn' : 'info',
       title: waiting.length === 1 ? `${longest.id} is waiting for a dock` : `${waiting.length} trucks waiting for a dock`,
-      detail: `Longest wait ${fmtDuration(min)}. Assign a dock${moreDocks ? ' or add another one' : ''}.`,
+      detail: `Longest wait ${fmtDuration(min)}. ${yardWhy(s, waiting)}Assign a dock${moreDocks ? ' or add another one' : ''}.`,
       entity: { kind: 'truck', id: longest.id },
       upgrade: moreDocks,
     });
@@ -986,6 +986,42 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   return out.sort((a, b) => order[a.tone] - order[b.tone]).slice(0, 6);
 }
 
+/** What a truck held at a door is waiting for, as Needs attention puts it. */
+const HELD_FOR: Partial<Record<DelayCause, string>> = {
+  stock: 'stock',
+  forklift: 'a forklift',
+  storage: 'rack space',
+  picking: 'its picks',
+  lanes: 'a lane',
+  sorting: 'the conveyor to clear',
+  fault: 'a repair',
+};
+
+/**
+ * Why trucks wait for a door, from the doors themselves: each direction's waiting trucks against the doors it may use,
+ * the doors shut for a fault, and the doors held by a truck that is itself waiting (for stock, a forklift…), which
+ * no extra door would fix. "2 orders for 1 order door (Dock 1's truck waits for stock). " or ''.
+ */
+export function yardWhy(s: GameState, waiting: Truck[]): string {
+  const parts: string[] = [];
+  for (const dir of ['outbound', 'inbound'] as const) {
+    const n = waiting.filter((t) => t.direction === dir).length;
+    if (!n) continue;
+    const may = Object.values(s.docks).filter((d) => d.conveyor !== 'fitting' && (d.mode === 'any' || d.mode === dir));
+    const open = may.filter((d) => d.status !== 'offline');
+    const notes: string[] = [];
+    const shut = may.length - open.length;
+    if (shut) notes.push(`${shut} shut for a fault`);
+    for (const d of open) {
+      const t = d.truckId ? s.trucks[d.truckId] : undefined;
+      if (t?.status === 'waiting' && t.assignedDock === d.id && t.waitCause) notes.push(`Dock ${d.number}'s truck waits for ${HELD_FOR[t.waitCause] ?? 'its work'}`);
+    }
+    const what = dir === 'inbound' ? plural(n, 'delivery', 'deliveries') : plural(n, 'order');
+    parts.push(`${what} for ${may.length} ${dir === 'inbound' ? 'delivery' : 'order'} door${may.length === 1 ? '' : 's'}${notes.length ? ` (${notes.join(', ')})` : ''}`);
+  }
+  return parts.length ? `${parts.join('; ')}. ` : '';
+}
+
 /** Jobs held back by full or shut lanes before Needs attention lists them (fewer come and go in the normal run of work). */
 export const HELD_NOTICE = 3;
 
@@ -995,11 +1031,30 @@ export const HELD_NOTICE = 3;
  */
 function capacityIssue(s: GameState): Bottleneck[] {
   const f = capacityForecast(s);
-  if (f.status !== 'overloaded' || !f.bottleneck) return [];
-  const v = capacityView(s, f);
+  if (!f.bottleneck) return [];
   const d = f.dimensions.find((x) => x.id === f.bottleneck)!;
+  // a door queue with a high risk names the doors below the mark too: trucks are likely to wait at the rush
+  const q = d.id === 'docks' ? (d.queue ?? []).filter((x) => x.risk === 'high').sort((a, b) => b.waitMinutes - a.waitMinutes)[0] : undefined;
+  if (f.status !== 'overloaded' && !(q && f.status === 'stretched')) return [];
+  const v = capacityView(s, f);
   const L = getLayout(s);
-  const firstDock = Object.values(s.docks)[0];
+  // the doors the queue is for (a conveyor door only takes deliveries)
+  const firstDock = q
+    ? (Object.values(s.docks).find((x) => (q.direction === 'inbound' ? x.conveyor === 'fitted' || (!x.conveyor && x.mode !== 'outbound') : !x.conveyor && x.mode !== 'inbound')) ?? Object.values(s.docks)[0])
+    : Object.values(s.docks)[0];
+  if (q && f.status !== 'overloaded') {
+    const upgrade = v.actions.find((a) => a.kind === 'upgrade');
+    return [
+      {
+        id: 'capacity',
+        tone: 'info',
+        title: `Rush-hour forecast: trucks likely to queue for the ${q.shared ? 'doors' : q.direction === 'inbound' ? 'delivery door' : 'order door'}${!q.shared && q.doors > 1 ? 's' : ''}`,
+        detail: [v.why, v.advice].filter(Boolean).join(' '),
+        entity: firstDock ? { kind: 'dock', id: firstDock.id } : null,
+        upgrade: upgrade?.kind === 'upgrade' ? upgrade.id : undefined,
+      },
+    ];
+  }
   const charger = Object.keys(s.chargers)[0];
   const entity: EntityRef | null =
     d.id === 'sorting' || d.id === 'sorters'

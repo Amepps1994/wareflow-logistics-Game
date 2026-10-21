@@ -12,6 +12,9 @@
  *  - the chargers: the energy the work takes against what the chargers put back;
  *  - the racks: today's fill plus the stock a new client keeps on site (COVER_HOURS of its orders).
  *
+ *  - the door queues: how long a truck is likely to wait for a door at the rush, each direction at the doors it may
+ *    use (systems/dockQueue.ts): one or two doors a direction queue well below full use, as trucks arrive in bunches.
+ *
  * Demand comes from the contracts' terms alone (no random draw), so the same site always gets the same forecast.
  * The lane and sorter figures use times measured in the simulation (CAPACITY, from scripts/workload-audit.ts); every
  * figure is an estimate of normal conditions and says which. Breakdowns, weather and staff off sick are not
@@ -26,6 +29,7 @@ import { product } from '../../data/products';
 import { getLayout } from '../layout/siteLayout';
 import { storageCounts } from '../simulation/helpers';
 import { wanted } from './staffSystem';
+import { DOOR_QUEUE, doorQueues, type DirectionQueue } from './dockQueue';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Types
@@ -53,6 +57,11 @@ export interface CapacityDimension {
   zone?: string;
   /** Nobody or nothing to do the work (no operators on a shift, no sorters): utilisation is shown as overloaded. */
   noSupply?: boolean;
+  /**
+   * The doors only: each direction's likely wait for a door at the rush (an estimate, apart from the utilisation:
+   * a door in use half the rush can still keep trucks waiting when they come in bunches).
+   */
+  queue?: DirectionQueue[];
 }
 
 export interface CapacityForecast {
@@ -69,7 +78,7 @@ export interface CapacityForecast {
   risks: Risk[];
 }
 
-export type Assumption = 'rushHours' | 'steadyStock' | 'evenDoors' | 'crewRoster' | 'autoCrew' | 'measuredLanes';
+export type Assumption = 'rushHours' | 'steadyStock' | 'evenDoors' | 'crewRoster' | 'autoCrew' | 'measuredLanes' | 'doorQueues';
 
 export type Risk =
   | { kind: 'shiftShort'; shift: ShiftId; operators: number; forklifts: number }
@@ -80,7 +89,9 @@ export type Risk =
   /** The cold room or the hazard cage is full: its goods' deliveries wait for room (nothing else does). */
   | { kind: 'zoneFull'; zone: 'cold' | 'hazard' }
   /** One door takes every delivery (or every order): trucks queue behind each other in the rush below the mark too. */
-  | { kind: 'oneDoor'; direction: 'inbound' | 'outbound' };
+  | { kind: 'oneDoor'; direction: 'inbound' | 'outbound' }
+  /** Trucks of one direction are likely to wait for a door at the rush (the door queue's medium or high risk). */
+  | { kind: 'doorQueue'; direction: 'inbound' | 'outbound'; minutes: number; doors: number; risk: 'medium' | 'high'; cause: 'doors' | 'bunching'; shared: boolean };
 
 /** What the forecast weighs on top of the site as it is. */
 export interface ForecastChange {
@@ -104,6 +115,9 @@ export interface Demand {
   /** Truck minutes at the doors a day, inbound and outbound (the 1.12 estimate's figures). */
   inDockMinutes: number;
   outDockMinutes: number;
+  /** Deliveries and orders a day (trucks). */
+  inTrucks: number;
+  outTrucks: number;
   /** Stock the clients keep on site, by rack zone (pallets), for the contracts in `extraStock` only (see below). */
   extraStock: Record<'general' | 'cold' | 'hazard', number>;
   contracts: number;
@@ -141,6 +155,8 @@ export function demandOf(s: GameState, sup: Supply, change?: ForecastChange): De
   let outPallets = 0;
   let inDockMinutes = 0;
   let outDockMinutes = 0;
+  let inTrucks = 0;
+  let outTrucks = 0;
   const inPerPallet = sup.conveyedShare * WORKLOAD.conveyorPerPallet + (1 - sup.conveyedShare) * WORKLOAD.dockPerPallet;
   for (const t of terms) {
     const pOut = outboundPallets(t);
@@ -149,6 +165,8 @@ export function demandOf(s: GameState, sup: Supply, change?: ForecastChange): De
     outPallets += (t.outPerDay * pOut) / 24;
     inDockMinutes += t.inPerDay * (WORKLOAD.dockBase + pIn * inPerPallet);
     outDockMinutes += t.outPerDay * (WORKLOAD.dockBase + pOut * WORKLOAD.dockPerPallet);
+    inTrucks += t.inPerDay;
+    outTrucks += t.outPerDay;
   }
   // the stock an offer's client will keep (and, for a renewal, the change in it), by the zone its products need
   const extraStock = { general: 0, cold: 0, hazard: 0 };
@@ -164,7 +182,7 @@ export function demandOf(s: GameState, sup: Supply, change?: ForecastChange): De
       for (const sku of c.skus.length ? c.skus : ['?']) extraStock[sku === '?' ? 'general' : rackZoneOf(sku)] += each;
     }
   }
-  return { inPallets, outPallets, inDockMinutes, outDockMinutes, extraStock, contracts: terms.length };
+  return { inPallets, outPallets, inDockMinutes, outDockMinutes, inTrucks, outTrucks, extraStock, contracts: terms.length };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -385,7 +403,15 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
     ];
     const u = Math.max(...shares) * PEAK_LOAD;
     const noDoor = (d.inDockMinutes > 0 && takesIn === 0) || (d.outDockMinutes > 0 && sup.outDoors === 0);
-    dims.push({ id: 'docks', applicable: true, utilisation: noDoor ? NO_SUPPLY : Math.min(NO_SUPPLY, u), confidence: 'modelled', noSupply: noDoor });
+    // the door queues at the rush: each direction at the doors it may use (a conveyor door takes deliveries only)
+    const perHour = (perDay: number) => (perDay * PEAK_LOAD) / 24;
+    const queue = doorQueues(
+      { inOnly: sup.conveyorDoors + sup.inForkliftDoors - sup.bothDoors, outOnly: sup.outDoors - sup.bothDoors, both: sup.bothDoors },
+      { trucksPerHour: perHour(d.inTrucks), minutesPerTruck: d.inTrucks > 0 ? (d.inDockMinutes / d.inTrucks) * DOOR_QUEUE.inScale : 0 },
+      { trucksPerHour: perHour(d.outTrucks), minutesPerTruck: d.outTrucks > 0 ? (d.outDockMinutes / d.outTrucks) * DOOR_QUEUE.outScale : 0 },
+      DOOR_QUEUE,
+    );
+    dims.push({ id: 'docks', applicable: true, utilisation: noDoor ? NO_SUPPLY : Math.min(NO_SUPPLY, u), confidence: 'modelled', noSupply: noDoor, queue });
   }
 
   // the sorting area's lane: one forklift at a time
@@ -459,8 +485,17 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
   let top: CapacityDimension | null = null;
   for (const x of live) if (!top || rank(x) > rank(top)) top = x;
   const overall = any && top ? Math.max(...live.map((x) => x.utilisation!)) : null;
-  const status: CapacityStatus = overall === null ? 'unknown' : overall >= 1 ? 'overloaded' : overall >= 0.85 ? 'stretched' : 'room';
-  const assumptions: Assumption[] = ['rushHours', 'steadyStock', 'evenDoors', sup.autoCrew ? 'autoCrew' : 'crewRoster', 'measuredLanes'];
+  let status: CapacityStatus = overall === null ? 'unknown' : overall >= 1 ? 'overloaded' : overall >= 0.85 ? 'stretched' : 'room';
+  // a door queue with a high risk: trucks are likely to wait for a door at the rush although every limit is under the
+  // mark (one or two doors a direction, trucks in bunches). The site is stretched, and the doors are what gives first
+  // unless another limit is already at the mark (then that one is, and the queue is a risk note)
+  const docks = dims.find((x) => x.id === 'docks')!;
+  const queued = (docks.queue ?? []).filter((q) => q.risk === 'high');
+  if (any && queued.length && status === 'room') {
+    status = 'stretched';
+    top = docks;
+  }
+  const assumptions: Assumption[] = ['rushHours', 'steadyStock', 'evenDoors', sup.autoCrew ? 'autoCrew' : 'crewRoster', 'measuredLanes', 'doorQueues'];
   const risks: Risk[] = [];
   if (!sup.autoCrew) {
     const most = Math.max(...SHIFT_IDS.map((sh) => sup.crew[sh]));
@@ -472,8 +507,11 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
   const fill = g.capacity > 0 ? g.used / g.capacity : 0;
   if (fill > STORAGE.nearFull) risks.push({ kind: 'racksNearFull', fill });
   for (const z of ['cold', 'hazard'] as const) if (sup.racks[z].capacity > 0 && sup.racks[z].used >= sup.racks[z].capacity * 0.95) risks.push({ kind: 'zoneFull', zone: z });
-  if (d.inPallets > 0 && sup.inForkliftDoors + sup.conveyorDoors === 1) risks.push({ kind: 'oneDoor', direction: 'inbound' });
-  if (d.outPallets > 0 && sup.outDoors === 1) risks.push({ kind: 'oneDoor', direction: 'outbound' });
+  // the door queues worth a note (medium or high). They replace 1.13's one-door note, which came wherever one door
+  // took every delivery or order however few trucks came (a false alarm in 14% of the audit's quiet rushes)
+  for (const q of docks.queue ?? []) {
+    if (q.risk !== 'low') risks.push({ kind: 'doorQueue', direction: q.direction, minutes: q.waitMinutes, doors: q.doors, risk: q.risk, cause: q.cause === 'none' ? 'bunching' : q.cause, shared: q.shared });
+  }
   risks.push({ kind: 'breakdowns' });
   return {
     overall,

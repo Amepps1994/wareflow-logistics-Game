@@ -3,7 +3,8 @@ import { useSim, deepEqual } from '../../../hooks/useSim';
 import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { LOAD_MARK, contractsView, type ContractCard, type OfferCard } from '../../../game/ui-model/contracts';
-import type { CapacityAction, CapacityRow, CapacityView } from '../../../game/ui-model/capacity';
+import { shortRows } from '../../../game/ui-model/capacity';
+import type { CapacityAction, CapacityRow, CapacityView, DoorQueueLine } from '../../../game/ui-model/capacity';
 import { siteDef } from '../../../game/config/sites';
 import { SLA } from '../../../game/config/contracts';
 import { audio } from '../../../game/audio/audioService';
@@ -85,7 +86,15 @@ export function ContractsPanel() {
 /** The rows the tab lists: every limit the site has, and the sorting area as not built where it is missing. */
 const listed = (r: CapacityRow) => r.pct !== null || r.id === 'sorting';
 
+/**
+ * The site's rush-hour capacity: what gives first and why at the top, the door waits, the tightest limits, and every
+ * limit a press away (folded by default: at 1280×720 seven bars pushed the bottleneck's line and the offers off screen).
+ */
 function Workload({ load }: { load: CapacityView }) {
+  const [all, setAll] = useState(false);
+  const rows = load.rows.filter(listed);
+  const short = shortRows(rows);
+  const shown = all ? rows : short;
   return (
     <div className={cs.load}>
       <div className={cs.loadHead}>
@@ -95,15 +104,23 @@ function Workload({ load }: { load: CapacityView }) {
           {load.overall !== null ? ` · ${load.overall}%` : ''}
         </Chip>
       </div>
-      {load.rows.filter(listed).map((r) => (
-        <LoadBar key={r.id} row={r} />
-      ))}
       {load.headline ? (
         <p className={cs.loadWhy}>
           <b className={cs[`text-${load.tone}`]}>{load.headline}</b> {load.why} {load.advice}
         </p>
       ) : null}
       <CapacityActions actions={load.actions} />
+      <DoorQueues lines={load.doorQueues} />
+      <div id="capacity-limits" className={cs.limits}>
+        {shown.map((r) => (
+          <LoadBar key={r.id} row={r} />
+        ))}
+      </div>
+      {rows.length > short.length ? (
+        <button type="button" className={cs.moreLimits} aria-expanded={all} aria-controls="capacity-limits" onClick={() => setAll((x) => !x)}>
+          {all ? 'Show the tightest limits only' : `All ${rows.length} limits`}
+        </button>
+      ) : null}
       {load.risks.length ? (
         <ul className={cs.risks} aria-label="Not in the figures">
           {load.risks.map((r) => (
@@ -115,6 +132,20 @@ function Workload({ load }: { load: CapacityView }) {
         {load.basis} Past the mark ({Math.round(LOAD_MARK * 100)}%) trucks start to queue.
       </p>
     </div>
+  );
+}
+
+/** The door waits worth a line: a wait at the rush, not a share of capacity, so not a bar. */
+function DoorQueues({ lines }: { lines: DoorQueueLine[] }) {
+  if (!lines.length) return null;
+  return (
+    <ul className={cs.queues} aria-label="Door waits at the rush">
+      {lines.map((q) => (
+        <li key={q.direction} className={cs[`text-${q.tone}`]}>
+          {q.text}
+        </li>
+      ))}
+    </ul>
   );
 }
 

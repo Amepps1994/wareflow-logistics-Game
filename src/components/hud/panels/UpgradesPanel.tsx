@@ -7,7 +7,7 @@ import { UPGRADES, upgradeCost, type UpgradeDef } from '../../../game/config/upg
 import { effectiveFixtures, needsBiggerSize, sizeForNextLevel, upgradeEffectText, upgradeLimit, type SiteId } from '../../../game/config/sites';
 import { SIZES, growBlocker, nextSize, sizeNames, siteSize, type SizedSite } from '../../../game/config/warehouse';
 import { cashBlocker, levelBlocker } from '../../../game/ui-model/blockers';
-import { upgradeChanges, upgradeImpact } from '../../../game/ui-model/upgradeImpact';
+import { queueEase, upgradeChanges, upgradeImpact } from '../../../game/ui-model/upgradeImpact';
 import { capacityForecast, upgradeModelled } from '../../../game/systems/capacityForecast';
 import { fmtMoney } from '../../../utils/format';
 import { Button, IconTile, Section, cx } from '../../ui/primitives';
@@ -113,10 +113,14 @@ function UpgradeCard({ def, level, cash, netLevel, site }: { def: UpgradeDef; le
     // what the forecast expects it to ease, for the day report's look at the next full day
     const game = useGameStore.getState();
     const st = game.sim.state;
-    const expects = upgradeModelled(def.id) ? upgradeChanges(capacityForecast(st), capacityForecast(st, { upgrade: def.id })) : [];
+    const now = upgradeModelled(def.id) ? capacityForecast(st) : null;
+    const then = now ? capacityForecast(st, { upgrade: def.id }) : null;
+    const expects = now && then ? upgradeChanges(now, then) : [];
+    // and the door wait it should shorten (another dock), which is not a share of capacity
+    const waits = now && then ? queueEase(now, then) : '';
     const r = runCommand('purchaseUpgrade', def.id);
     const ui = useUiStore.getState();
-    if (r.ok && expects.length) ui.noteDecision({ session: game.session, siteId: st.siteId as SiteId, upgrade: def.id, name: def.name, day: st.day, expects });
+    if (r.ok && expects.length) ui.noteDecision({ session: game.session, siteId: st.siteId as SiteId, upgrade: def.id, name: def.name, day: st.day, expects, ...(waits ? { waits } : {}) });
     // the confirmation says what changed, where the capacity forecast covers it ("Forklifts 72% → about 63%")
     const moved = /^At the busiest hour: (.+?) \(estimate\)\./.exec(before)?.[1] ?? '';
     const change = r.ok && moved.includes('→') ? `: ${moved}` : '';

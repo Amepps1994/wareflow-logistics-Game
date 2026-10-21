@@ -11,6 +11,7 @@ import { UPGRADE_BY_ID } from '../config/upgrades';
 import { SHIFT_BY_ID } from '../config/staff';
 import { getLayout } from '../layout/siteLayout';
 import { wanted } from '../systems/staffSystem';
+import { nextSize } from '../config/warehouse';
 import type { Tone } from './describe';
 
 /** Rush-hour load: comfortable below the mark, stretched up to full capacity, overloaded beyond (as the Contracts tab always read it). */
@@ -49,6 +50,17 @@ export interface CapacityRow {
 
 export type CapacityAction = { kind: 'upgrade'; id: UpgradeId; label: string } | { kind: 'staff'; label: string } | { kind: 'look'; entity: EntityRef; label: string };
 
+/** A door queue worth a line: which doors, about how long a truck waits for one at the rush, and why. */
+export interface DoorQueueLine {
+  direction: 'inbound' | 'outbound';
+  risk: 'medium' | 'high';
+  /** Whole game minutes (an estimate). */
+  minutes: number;
+  /** "Order door: trucks likely to wait about 9 min at the rush (1 door; they come in bunches)". */
+  text: string;
+  tone: Tone;
+}
+
 export interface CapacityView {
   /** Whole percent of the tightest limit (null with no clients). */
   overall: number | null;
@@ -64,14 +76,45 @@ export interface CapacityView {
   /** What would help, without promising it fixes everything. */
   advice: string;
   actions: CapacityAction[];
+  /** The door queues with a medium or high risk (apart from the bars: a wait, not a share of capacity). */
+  doorQueues: DoorQueueLine[];
   /** Risks the figures leave out, one sentence each. */
   risks: string[];
   /** What the figures are: the same line everywhere. */
   basis: string;
 }
 
+/** "order door", "delivery doors", "doors" (a pool open to both). */
+function doorWord(q: { direction: 'inbound' | 'outbound'; doors: number; shared: boolean }): string {
+  const what = q.shared ? '' : q.direction === 'inbound' ? 'delivery ' : 'order ';
+  return `${what}door${q.doors === 1 ? '' : 's'}`;
+}
+
+/** "about 9 min", "a few minutes" under 3 (the figure is an estimate: no decimals). */
+export function waitText(minutes: number): string {
+  return minutes < 3 ? 'a few minutes' : `about ${Math.round(minutes)} min`;
+}
+
+/** Each direction's door queue with a medium or high risk, in words (none with every queue low). */
+export function doorQueueLines(f: CapacityForecast): DoorQueueLine[] {
+  const docks = f.dimensions.find((d) => d.id === 'docks');
+  const out: DoorQueueLine[] = [];
+  const seen = new Set<string>();
+  for (const q of docks?.queue ?? []) {
+    if (q.risk === 'low') continue;
+    // a pool of doors open to both: one line for the pool
+    if (q.shared && seen.has('pool')) continue;
+    if (q.shared) seen.add('pool');
+    const word = doorWord(q);
+    const why = q.cause === 'doors' ? `${q.doors} ${word} in use about ${Math.round(q.utilisation * 100)}% of the rush` : `${q.doors} ${word}; trucks come in bunches`;
+    const head = `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+    out.push({ direction: q.direction, risk: q.risk, minutes: Math.round(q.waitMinutes), text: `${head}: trucks likely to wait ${waitText(q.waitMinutes)} at the rush (${why}) · estimate`, tone: q.risk === 'high' ? 'warn' : 'info' });
+  }
+  return out;
+}
+
 export const BASIS =
-  'Estimates for normal conditions at the busiest hours (9–11:30, 14–16:30), from your clients’ terms and the crews on the roster. Breakdowns, weather and staff off sick are not predicted.';
+  'Estimates for normal conditions at the busiest hours (9–11:30, 14–16:30), from your clients’ terms and the crews on the roster; door waits allow for trucks arriving in bunches. Breakdowns, weather and staff off sick are not predicted.';
 
 const pctOf = (x: number | null | undefined) => (x === null || x === undefined ? null : Math.round(x * 100));
 const num = (x: number) => (x >= 10 ? String(Math.round(x)) : (Math.round(x * 10) / 10).toString());
@@ -88,6 +131,11 @@ function rowNote(d: CapacityDimension, s: GameState): string {
   switch (d.id) {
     case 'forklifts':
       return s.staffing.roster.autoCrew ? 'every forklift crewed' : `${shiftName(d.shift)} crew`;
+    case 'docks': {
+      // the share is truck time at the doors; a queue risk is a different thing and says so
+      const q = (d.queue ?? []).filter((x) => x.risk !== 'low').sort((a, b) => b.waitMinutes - a.waitMinutes)[0];
+      return q ? `${doorWord(q)} queue ${waitText(q.waitMinutes)}` : 'share of door time';
+    }
     case 'sorting':
       return 'one forklift at a time';
     case 'sorters':
@@ -117,15 +165,20 @@ function riskText(r: Risk): string {
       return `The ${r.zone === 'cold' ? 'cold room' : 'hazard cage'} is full: ${r.zone === 'cold' ? 'chilled and frozen' : 'hazardous'} deliveries wait for room.`;
     case 'oneDoor':
       return `One door takes every ${r.direction === 'inbound' ? 'delivery' : 'order'}: in the rush trucks queue for it even below the mark.`;
+    case 'doorQueue':
+      return `Trucks are likely to wait ${waitText(r.minutes)} for ${r.doors === 1 ? 'the' : 'an'} ${doorWord(r)} at the rush${r.cause === 'bunching' ? ': they come in bunches, so a door or two queues below the mark' : ''} (an estimate; slow loading or a full sorting area keeps doors busy longer).`;
     case 'breakdowns':
       return 'A breakdown in a lane shuts it until the repair.';
   }
 }
 
-/** The risk notes as the tab lists them: one door each way says so once, and breakdowns go in the basis line. */
+/**
+ * The risk notes as the tab lists them: one door each way says so once, breakdowns go in the basis line, and the door
+ * queues have lines of their own (CapacityView.doorQueues).
+ */
 function riskLines(risks: Risk[]): string[] {
   const doors = risks.filter((r) => r.kind === 'oneDoor');
-  const out = risks.filter((r) => r.kind !== 'breakdowns' && r.kind !== 'oneDoor').map(riskText);
+  const out = risks.filter((r) => r.kind !== 'breakdowns' && r.kind !== 'oneDoor' && r.kind !== 'doorQueue').map(riskText);
   if (doors.length === 2) out.push('One door takes every delivery and one every order: in the rush trucks queue for them even below the mark.');
   else if (doors.length === 1) out.push(riskText(doors[0]!));
   return out;
@@ -160,8 +213,30 @@ function explain(s: GameState, f: CapacityForecast, d: CapacityDimension): { why
     case 'docks': {
       const inbound = docks.filter((x) => x.conveyor === 'fitted' || (!x.conveyor && x.mode !== 'outbound')).length;
       const outbound = docks.filter((x) => !x.conveyor && x.mode !== 'inbound').length;
-      const why = `Trucks need the doors about ${pctOf(d.utilisation)}% of the rush: ${docks.length} door${docks.length === 1 ? '' : 's'}, ${inbound} taking deliveries and ${outbound} taking orders.`;
       const more = up('extraDock', 'Add a dock');
+      // the queue that gives first, when the doors are named for it rather than for their share of the rush
+      const q = (d.queue ?? []).filter((x) => x.risk === 'high').sort((a, b) => b.waitMinutes - a.waitMinutes)[0];
+      if (q) {
+        const word = doorWord(q);
+        const why =
+          q.cause === 'bunching'
+            ? `Trucks for the ${q.doors === 1 ? '' : `${q.doors} `}${word} are likely to wait ${waitText(q.waitMinutes)} each at the rush, though the doors are in use only about ${pctOf(d.utilisation)}% of it: clients' trucks come in bunches, and with ${q.doors === 1 ? 'one door' : 'few doors'} a bunch queues.`
+            : `The ${word} ${q.doors === 1 ? 'is' : 'are'} in use about ${pctOf(q.utilisation)}% of the rush, so trucks queue: ${waitText(q.waitMinutes)} each.`;
+        // a door kept to the other direction (not a conveyor door: that takes deliveries only) can be opened to both
+        const other = q.direction === 'inbound' ? 'outbound' : 'inbound';
+        const swap = !q.shared && docks.find((x) => !x.conveyor && x.mode === other);
+        const grow = !more && nextSize(s);
+        const parts = [
+          more ? 'Another dock adds a door open to both directions.' : grow ? `This building has no room for another dock: the next size (${grow.name}) has more doors.` : '',
+          swap ? `Dock ${swap.number} is kept to ${other === 'inbound' ? 'deliveries' : 'orders'}: opened to both (its panel), it takes ${q.direction === 'inbound' ? 'deliveries' : 'orders'} too.` : '',
+          'A dock checker at every door turns trucks round quicker.',
+          more || swap ? '' : `Otherwise weigh offers that add ${q.direction === 'inbound' ? 'deliveries' : 'orders'} at the rush.`,
+        ];
+        const at = docks.find((x) => (q.direction === 'inbound' ? x.conveyor === 'fitted' || (!x.conveyor && x.mode !== 'outbound') : !x.conveyor && x.mode !== 'inbound'));
+        if (at) actions.push({ kind: 'look', entity: { kind: 'dock', id: at.id }, label: `Show Dock ${at.number}` });
+        return { why, advice: parts.filter(Boolean).join(' '), actions };
+      }
+      const why = `Trucks need the doors about ${pctOf(d.utilisation)}% of the rush: ${docks.length} door${docks.length === 1 ? '' : 's'}, ${inbound} taking deliveries and ${outbound} taking orders.`;
       const typed = docks.some((x) => !x.conveyor && x.mode !== 'any');
       return { why, advice: [more ? 'Another dock adds door time.' : '', typed ? 'A door set to one direction can be opened to both (its panel).' : '', 'Quicker turnarounds come from a dock checker at every door.'].filter(Boolean).join(' '), actions };
     }
@@ -210,6 +285,24 @@ function explain(s: GameState, f: CapacityForecast, d: CapacityDimension): { why
   }
 }
 
+/** Limits the Contracts tab shows before "All limits" is opened. */
+export const SHORT_ROWS = 3;
+
+/**
+ * The rows to show with the list folded: the likely bottleneck, every limit at or past the mark (now or with the offer),
+ * and the tightest others up to SHORT_ROWS, in the tab's usual order. Folded, a small screen keeps the bottleneck's
+ * line and the offers in sight; the rest is one press away.
+ */
+export function shortRows(rows: CapacityRow[]): CapacityRow[] {
+  const at = (r: CapacityRow) => Math.max(r.pct ?? -1, r.after ?? -1);
+  const keep = new Set(rows.filter((r) => r.bottleneck || at(r) >= LOAD_MARK * 100).map((r) => r.id));
+  for (const r of [...rows].filter((x) => x.pct !== null).sort((a, b) => at(b) - at(a))) {
+    if (keep.size >= SHORT_ROWS) break;
+    keep.add(r.id);
+  }
+  return rows.filter((r) => keep.has(r.id));
+}
+
 /** The forecast as the Contracts tab shows it. */
 export function capacityView(s: GameState, f: CapacityForecast = capacityForecast(s), after?: CapacityForecast): CapacityView {
   const shown = after ?? f;
@@ -230,17 +323,26 @@ export function capacityView(s: GameState, f: CapacityForecast = capacityForecas
   const label = overall === null ? 'No clients yet' : tone === 'good' ? 'Room to grow' : tone === 'warn' ? 'Stretched' : 'Overloaded';
   const top = shown.bottleneck ? shown.dimensions.find((d) => d.id === shown.bottleneck)! : null;
   const e = top ? explain(s, shown, top) : { why: '', advice: '', actions: [] };
-  const headline = top ? `${LIMIT_LABEL[top.id]} ${pctOf(top.utilisation)}%: ${tone === 'good' ? 'the tightest limit' : 'the likely bottleneck'}.` : '';
+  // the status can be stretched by a door queue alone, every limit under the mark: the tone and the label follow it
+  const queued = shown.status === 'stretched' && tone === 'good';
+  const qTop = top?.id === 'docks' ? (top.queue ?? []).filter((q) => q.risk === 'high').sort((a, b) => b.waitMinutes - a.waitMinutes)[0] : undefined;
+  const headline = top
+    ? qTop && (queued || tone !== 'good')
+      ? `Doors: trucks likely to queue for the ${doorWord(qTop)} at the rush (${waitText(qTop.waitMinutes)} each).`
+      : `${LIMIT_LABEL[top.id]} ${pctOf(top.utilisation)}%: ${tone === 'good' ? 'the tightest limit' : 'the likely bottleneck'}.`
+    : '';
+  const shownTone: Tone = queued ? 'warn' : tone;
   return {
     overall,
-    tone,
-    label,
+    tone: shownTone,
+    label: queued ? 'Stretched' : label,
     rows,
     bottleneck: shown.bottleneck,
     headline,
     why: e.why,
-    advice: tone === 'good' ? '' : e.advice,
-    actions: tone === 'good' ? [] : e.actions,
+    advice: shownTone === 'good' ? '' : e.advice,
+    actions: shownTone === 'good' ? [] : e.actions,
+    doorQueues: doorQueueLines(shown),
     risks: riskLines(shown.risks),
     basis: BASIS,
   };
@@ -258,5 +360,22 @@ export function offerCapacity(s: GameState, change: ForecastChange, now: Capacit
     : '';
   // another forklift does not ease a lane, a door or the sort benches: say so where it matters
   const notForklifts = view.tone !== 'good' && b && b.id !== 'forklifts' && b.id !== 'charging' && b.id !== 'storage' ? ' Another forklift alone would not ease it.' : '';
-  return { view, summary: summary + notForklifts, tone: view.tone };
+  return { view, summary: summary + notForklifts + queueChange(now, after), tone: view.tone };
+}
+
+/** " Order door: wait a few minutes → about 9 min at the rush." where an offer takes a door queue to a medium or high risk, or adds 3+ minutes to one. */
+export function queueChange(now: CapacityForecast, after: CapacityForecast): string {
+  const qs = (f: CapacityForecast) => f.dimensions.find((d) => d.id === 'docks')?.queue ?? [];
+  const before = qs(now);
+  const parts: string[] = [];
+  for (const q of qs(after)) {
+    if (q.risk === 'low') continue;
+    const was = before.find((x) => x.direction === q.direction);
+    const a = was?.waitMinutes ?? 0;
+    if (was && was.risk === q.risk && q.waitMinutes - a < 3) continue;
+    const word = doorWord(q);
+    const line = `${word.charAt(0).toUpperCase()}${word.slice(1)}: wait ${waitText(a)} → ${waitText(q.waitMinutes)} at the rush`;
+    if (!parts.includes(line)) parts.push(line);
+  }
+  return parts.length ? ` ${parts.join('; ')} (estimate).` : '';
 }

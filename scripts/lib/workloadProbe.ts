@@ -13,7 +13,7 @@ import { crewed, sortersOnDuty } from '../../src/game/systems/staffSystem';
 import { forkliftsPerDoor, laneOf } from '../../src/game/systems/taskSystem';
 import { rateAt } from '../../src/game/config/contracts';
 import { hourOf } from '../../src/utils/format';
-import type { DelayCause, Forklift, GameState, Task, TaskType } from '../../src/types/game';
+import type { DelayCause, Forklift, GameState, Task, TaskType, Truck } from '../../src/types/game';
 
 /** A lane's kind: 'sort', 'door', 'aisle', 'cold', 'hazard'. */
 export type LaneKind = 'sort' | 'door' | 'aisle' | 'cold' | 'hazard';
@@ -69,7 +69,7 @@ export interface HourRow {
   inDoorsFull: number;
   outDoorsFull: number;
   /** Door bookings that ended this hour: sim seconds a truck held its door, by direction, with its pallets and whether a conveyor unloaded it. */
-  doorHolds: { dir: string; pallets: number; conveyor: boolean; secs: number }[];
+  doorHolds: { dir: string; pallets: number; conveyor: boolean; secs: number; waiting?: number }[];
   /** Seconds with every sort lane taken (a pallet in it or one on its way), sorters on duty and unsorted pallets (summed per second). */
   sortFull: number;
   sortSlots: number;
@@ -80,8 +80,37 @@ export interface HourRow {
   /** Truck sim-seconds the game put down to each delay cause this hour, and shipments that went late. */
   delays: Partial<Record<DelayCause, number>>;
   late: number;
+  /** Trucks waiting for a door, by direction (the door forecast's calibration: scripts/door-queue.mjs). */
+  doorQueue?: Record<'inbound' | 'outbound', DoorQueueHour>;
   /** Anything the caller wants beside it (the forecasts at the start of the hour). */
   extra?: Record<string, unknown>;
+}
+
+/**
+ * One direction's door queue in a game hour. A truck waits for a door from checking in at the gate (or from a staging
+ * bay it was sent to) until it is sent to one that is free: the time the game books as 'dock' or 'assign'.
+ */
+export interface DoorQueueHour {
+  /** Trucks that reached the gate, in each quarter of the hour. */
+  arrivals: number[];
+  /** Truck-seconds waiting for a door, and the longest queue. */
+  waitSecs: number;
+  maxQueue: number;
+  /** Truck-seconds stopped on the public road on the way to the gate. */
+  roadSecs: number;
+  /** Doors this direction may use and that are not shut (summed per second: divide by secs). */
+  doorSecs: number;
+  /** Each truck that got a door this hour: its wait from the gate (sim seconds, 0 for one that drove straight in). */
+  waits: number[];
+}
+
+const blankQueue = (): DoorQueueHour => ({ arrivals: [0, 0, 0, 0], waitSecs: 0, maxQueue: 0, roadSecs: 0, doorSecs: 0, waits: [] });
+
+/** Waiting for a door: checked in at the gate, or parked in a staging bay, without a free door to drive to. */
+function waitsForDoor(t: Truck): boolean {
+  if (!t.spawned) return false;
+  if (t.status === 'queued') return true;
+  return t.status === 'waitingAtGate' && t.checkedIn && !t.assignedDock;
 }
 
 function blankRow(s: GameState, rateHour: number): HourRow {
@@ -119,6 +148,7 @@ function blankRow(s: GameState, rateHour: number): HourRow {
     pending: {},
     delays: {},
     late: 0,
+    doorQueue: { inbound: blankQueue(), outbound: blankQueue() },
   };
 }
 
@@ -164,7 +194,10 @@ export class WorkloadProbe {
   private lastDelays: Partial<Record<DelayCause, number>> = {};
   private lastLate = 0;
   private lastDay = -1;
-  private doorTruck = new Map<string, { truck: string; since: number; dir: string; pallets: number; conveyor: boolean }>();
+  private doorTruck = new Map<string, { truck: string; since: number; dir: string; pallets: number; conveyor: boolean; waiting: number }>();
+  /** Trucks seen at the gate, and each one's wait for a door so far (until it is sent to one). */
+  private arrived = new Set<string>();
+  private truckWait = new Map<string, number>();
 
   constructor(
     readonly sim: Simulation,
@@ -256,17 +289,54 @@ export class WorkloadProbe {
       if (d.truckId) r.doorHeld++;
       const was = this.doorTruck.get(d.id);
       if (was && was.truck !== d.truckId) {
-        r.doorHolds.push({ dir: was.dir, pallets: was.pallets, conveyor: was.conveyor, secs: s.time - was.since });
+        r.doorHolds.push({ dir: was.dir, pallets: was.pallets, conveyor: was.conveyor, secs: s.time - was.since, waiting: was.waiting });
         this.doorTruck.delete(d.id);
       }
       if (d.truckId && !this.doorTruck.has(d.id)) {
         const tr = s.trucks[d.truckId];
         const sh = tr ? s.shipments[tr.shipmentId] : undefined;
-        if (tr) this.doorTruck.set(d.id, { truck: tr.id, since: s.time, dir: tr.direction, pallets: sh?.totalPallets ?? tr.cargo.length, conveyor: d.conveyor === 'fitted' });
+        if (tr) this.doorTruck.set(d.id, { truck: tr.id, since: s.time, dir: tr.direction, pallets: sh?.totalPallets ?? tr.cargo.length, conveyor: d.conveyor === 'fitted', waiting: 0 });
+      }
+      // seconds the truck stood at the door with its work held up (stock, a forklift, rack space, a full lane)
+      const held = d.truckId ? this.doorTruck.get(d.id) : undefined;
+      if (held && s.trucks[held.truck]?.status === 'waiting') {
+        held.waiting++;
       }
     }
     if (!inFree) r.inDoorsFull++;
     if (!outFree) r.outDoorsFull++;
+    // the door queues: arrivals at the gate by quarter hour, trucks waiting for a door and how long each waited
+    const q = r.doorQueue!;
+    const bin = Math.min(3, Math.floor((h - Math.floor(h)) * 4));
+    const queued = { inbound: 0, outbound: 0 };
+    for (const t of Object.values(s.trucks)) {
+      if (!t.spawned) continue;
+      const dq = q[t.direction];
+      if (!this.arrived.has(t.id) && t.status !== 'approaching' && t.status !== 'scheduled' && t.status !== 'delayed') {
+        this.arrived.add(t.id);
+        dq.arrivals[bin]!++;
+        this.truckWait.set(t.id, 0);
+      }
+      if (waitsForDoor(t)) {
+        dq.waitSecs++;
+        queued[t.direction]++;
+        if (this.truckWait.has(t.id)) this.truckWait.set(t.id, this.truckWait.get(t.id)! + 1);
+      } else if (this.truckWait.has(t.id) && (t.status === 'movingToDock' || t.status === 'docking' || isDockedStatus(t))) {
+        dq.waits.push(this.truckWait.get(t.id)!);
+        this.truckWait.delete(t.id);
+      }
+      if (t.status === 'approaching' && t.speed <= 0.3 && t.blockedFor >= 0.5) dq.roadSecs++;
+    }
+    for (const dir of ['inbound', 'outbound'] as const) q[dir].maxQueue = Math.max(q[dir].maxQueue, queued[dir]);
+    for (const d of Object.values(s.docks)) {
+      if (d.status === 'offline' || d.conveyor === 'fitting') continue;
+      if (d.mode === 'any' || d.mode === 'inbound') q.inbound.doorSecs++;
+      if (d.mode === 'any' || d.mode === 'outbound') q.outbound.doorSecs++;
+    }
+    if (s.tick % 3000 === 0) for (const id of [...this.arrived]) if (!s.trucks[id]) {
+        this.arrived.delete(id);
+        this.truckWait.delete(id);
+      }
     // the sorting area
     if (L.sortSlotIds.length) {
       r.sortSlots = L.sortSlotIds.length;
