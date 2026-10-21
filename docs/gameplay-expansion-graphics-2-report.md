@@ -61,8 +61,8 @@ DOCUMENTED, EXPERIMENT REVERTED, NOT RUN, REQUIRES OWNER APPROVAL.
 
 | | |
 | --- | --- |
-| Start | main `f13e7d1` (1.14.0), clean; this branch `claude/project-thread-6vi8t7` in `.worktrees\master-1.14` (upstream unset) |
-| End | `c290bc3` plus this report's commit (L); nothing pushed |
+| Start | main `f13e7d1` (1.14.0), clean; this branch `claude/project-thread-6vi8t7` in `.worktrees\master-1.14` |
+| End | the commits in L; pushed on Andrew's "push and publish" (21 Oct) for the 1.15.0 release |
 | Other worktrees | untouched; a temporary detached `.worktrees\master-1.14-base` (1.14.0) was used for baseline builds, shots and benchmarks |
 | Machine | Windows 11 Pro 26300, Intel Core Ultra 7 270K Plus, 63 GB, NVIDIA RTX 5070 Ti (32.0.16.1742) and Intel Graphics (32.0.101.5869) |
 | Tools | Node 26.11.1, Electron 44.7.0, three 0.186.1, PowerShell 7.6.7; npm.cmd/npx.cmd; no install |
