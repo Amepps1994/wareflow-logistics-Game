@@ -74,6 +74,6 @@ world-shots before and after.
 | Dock appointments (manual, undo, spread) | Built |
 | Contract-level delivery windows (book a client outside the rush) | Proposed: it changes bookings and their deadlines, an owner call |
 | Heat map (read only) | Built |
-| Opt-in put-away rule away from the busiest aisle | Asked of Andrew (21 Oct) |
+| Opt-in put-away rule away from the busiest aisle | Andrew: "Heat map only" (21 Oct); tried as an experiment at 20 m and 60 m, failed the gates, reverted |
 | Graphics 2.0: cabs, forklift, task poses | Built; site-wide (the models are shared) |
 | Build pads, preventive maintenance, inter-site transfers | Designs in the report; need owner decisions before code |

@@ -114,6 +114,20 @@ const SHOTS = [
     { name: 'v-operations-yaw2', hour: 11, weather: 'clear', yaw: Q + Math.PI / 2 },
     { name: 'w-operations-live', hour: 11, weather: 'clear', run: 6 },
   ].map((o) => ({ x: -21, z: -8, zoom: 1.12, yaw: Q, cutaway: 'off', prep: "wf.ui.getState().requestCamera({ kind: 'operations' });", ...o })),
+  // the traffic heat map over the Operations view after two game hours of the save's own play (the game is held, so
+  // the record is the save's plus those two hours; with --hud the busiest zones are named on the floor)
+  {
+    name: 'x-heatmap',
+    x: -21,
+    z: -8,
+    zoom: 1.12,
+    yaw: Q,
+    hour: 11,
+    weather: 'clear',
+    cutaway: 'off',
+    prep: `const g = wf.game.getState(); for (let i = 0; i < 21600; i++) { g.network.tick(); if (i % 60 === 0) g.network.drainEffects(); } g.bump();
+      wf.ui.getState().setHeatmap(true); wf.ui.getState().requestCamera({ kind: 'operations' });`,
+  },
 ];
 // The amber "what holds it up" marker from other angles, further out and with the roof kept on (`--only=` picks them):
 // the forklift at the root of the wait stands deep in aisle 2, behind the racks from some angles.
