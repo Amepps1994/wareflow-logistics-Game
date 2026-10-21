@@ -80,6 +80,14 @@ Readings for the playtest (to confirm or refute with people, not conclusions):
     it helped and how sure they are.
 20. Say whether the moving parts (forklifts lifting, sorters scanning, charger screens, the conveyor) help them
     follow the work or only decorate it.
+21. At the van unit (one order door), compare two offers: one that adds a few deliveries, one that adds many orders.
+    Before accepting, say which one would make trucks queue for a door and how they know (the offer card's door line,
+    "Order door: wait … → … at the rush"); after the next rush, say whether the wait they saw matched.
+22. At a site where trucks wait for a door, open Needs attention and say why they wait: too few doors for that
+    direction, a door shut, or a door held by a truck that is itself waiting for stock or a forklift. Then say what
+    they would change (a door opened to both, a dock, stock, nothing) and whether the game let them.
+23. In the Operations view, without selecting anything, say which doors are free, which have a truck on its way and
+    which are taken or shut (the lights on the bollards); then check one in its panel.
 
 Questions to ask at the end (their words, noted as said; the observer's own reading goes in a separate column):
 
@@ -87,6 +95,7 @@ Questions to ask at the end (their words, noted as said; the observer's own read
 - Why did you upgrade the site you have rather than open a second one (or the other way round)?
 - Did the workload estimate on an upgrade or contract match what you then saw?
 - Did the Contracts tab's "likely bottleneck" name what you then saw hold the trucks up?
+- Did a door wait line make you change a contract decision? Was the wait it named about what you saw?
 - Did you use the Operations view, and would you play from it?
 - When a job waited a long time or a truck stood at its door, did it feel like something you could do something about?
 - When did you feel proud of how the warehouse ran?

@@ -33,6 +33,9 @@ consent. Record what the tester did and said; keep your own reading in the last 
 | 18 | Decide on an offer read as stretched; after the next busy shift, did it go as the tab said? | | | | | |
 | 19 | Buy the upgrade the tab points at; next day, read "Since your upgrade" and say whether it helped | | | | | |
 | 20 | Do the moving parts (lifts, scanning, charger screens, conveyor) help follow the work, or only decorate? | | | | | |
+| 21 | Van unit: which of two offers makes trucks queue for a door, from the offer card; after the rush, did it? | | | | | |
+| 22 | Trucks waiting for a door: why (too few doors that way, a door shut, a door held by a waiting truck), and what they changed | | | | | |
+| 23 | Operations view: which doors are free, coming, taken or shut, from the bollard lights alone | | | | | |
 
 ## Checkpoints (about 30, 90 and 180 minutes, or at the tester's own pace)
 

@@ -25,6 +25,9 @@
  * capital spent on upgrades, sizes and sites, levels, reputation, on time).
  * `--save=<file>` (anywhere after the arguments) also writes the career as a
  * saved game at the end: a site earned by playing, for screenshots.
+ * `--trace=<day>:<hour>-<day>:<hour>` (say `1:23.5-2:3`) prints a read-only snapshot of the first site every ten
+ * game minutes in that window (scripts/lib/nightTrace.ts: bookings, trucks, doors, orders, jobs, forklifts, staff and
+ * completions) with how long it has been since the last completion; the run plays exactly as without it.
  *
  * Reports every few game hours (level, XP, cash, profit, on-time share,
  * workload, clients, and what moved reputation that day) and, at the end,
@@ -42,17 +45,28 @@ import { UPGRADES, upgradeCost } from '../src/game/config/upgrades';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { canBuyUpgrade } from '../src/game/config/sites';
 import { growBlocker, nextSize } from '../src/game/config/warehouse';
-import { clockString } from '../src/utils/format';
+import { clockString, hourOf } from '../src/utils/format';
 import type { GameState } from '../src/types/game';
 import { DEFAULT_SETTINGS, makeSaveFile } from '../src/game/save/saveSystem';
 import { CareerPlayer } from './lib/careerPlayer';
+import { completions, snapshot } from './lib/nightTrace';
+import { ProgressWatch } from './lib/progressWatch';
 import { writeFileSync } from 'node:fs';
 
 const rawArgv = ((globalThis as { process?: { argv: string[] } }).process?.argv ?? []).slice(2);
 const saveOut = rawArgv.find((a) => a.startsWith('--save='))?.slice(7);
 /** `--player=forecast`: the player plays by the capacity forecast (lib/careerPlayer's useForecast). */
 const forecastPlayer = rawArgv.includes('--player=forecast');
-const argv = rawArgv.filter((a) => !a.startsWith('--save=') && !a.startsWith('--player='));
+/** `--trace=1:23.5-2:3`: snapshots every ten game minutes from day 1 23:30 to day 2 03:00 (as day × 24 + hour). */
+const traceWin = rawArgv
+  .find((a) => a.startsWith('--trace='))
+  ?.slice(8)
+  .split('-')
+  .map((x) => {
+    const [d, h] = x.split(':').map(Number);
+    return d! * 24 + (h ?? 0);
+  });
+const argv = rawArgv.filter((a) => !a.startsWith('--save=') && !a.startsWith('--player=') && !a.startsWith('--trace='));
 const hours = Number(argv[0] ?? 48);
 const seed = Number(argv[1] || 20481);
 const maxLoad = Number(argv[2] || 0.85);
@@ -102,9 +116,11 @@ function totals(): { rev: number; cost: number } {
 }
 
 const t0 = Date.now();
-let lastDone = 0;
-let lastDoneAt = 0;
+const watch = new ProgressWatch(s(), 2 * HOUR);
 let stuckWarned = false;
+let quietSpells = 0;
+/** The trace's last completion count, and when it last changed. */
+let traced = { n: -1, at: 0 };
 let lastCash = s().economy.cash;
 let lastRev = totals().rev;
 let lastCost = totals().cost;
@@ -150,16 +166,16 @@ for (let i = 0; i < totalTicks; i++) {
   player.checkAfford();
   // expanding: open it as soon as the cash is there with a cushion for wages
   player.maybeOpen(i);
-  // a yard where nothing has finished for two game hours while trucks wait is stuck
+  // a yard where nothing has finished for two game hours while a truck waited through them is stuck; two hours with
+  // nothing to finish (a quiet night) are a quiet spell (lib/progressWatch)
   if (i % 300 === 0) {
-    // a truck finishing at a door counts as much as an order delivered: a quiet spell between deliveries is not a jam
-    const done = s().progress.shipmentsCompleted + s().metrics.outboundTrucksToday + s().metrics.inboundTrucksToday;
-    if (done !== lastDone) {
-      lastDone = done;
-      lastDoneAt = s().time;
-    } else if (s().time - lastDoneAt > 2 * HOUR && Object.values(s().trucks).filter((t) => t.spawned).length >= 3 && !stuckWarned) {
+    const seen = watch.observe(s());
+    if (seen?.kind === 'quiet') {
+      quietSpells++;
+      log.push(`  ${clockString(s().time)} d${s().day} quiet: nothing finished since ${clockString(seen.since)} and no truck waited through it${seen.arrived.length ? `; arrived since: ${seen.arrived.map((t) => `${t.id} ${t.status}`).join(', ')}` : ''}`);
+    } else if (seen?.kind === 'stuck' && !stuckWarned) {
       stuckWarned = true;
-      log.push(`  ${clockString(s().time)} d${s().day} STUCK: no truck finished and no order was delivered for 2 h; trucks: ${Object.values(s().trucks).filter((t) => t.spawned).map((t) => `${t.id} ${t.status}`).join(', ')}`);
+      log.push(`  ${clockString(s().time)} d${s().day} STUCK: nothing finished since ${clockString(seen.since)} while trucks waited on site; waiting: ${seen.waiting.map((t) => `${t.id} ${t.status}`).join(', ')}`);
       for (const f of Object.values(s().forklifts)) {
         const st = f.steps[f.stepIndex];
         const bits = [`${f.id} ${f.status} at (${f.x.toFixed(1)}, ${f.z.toFixed(1)}) heading ${f.heading.toFixed(2)} op=${st?.op ?? 'none'}`];
@@ -173,6 +189,15 @@ for (let i = 0; i < totalTicks; i++) {
         if (f.brokenUntil > s().time) bits.push('broken');
         log.push(`      ${bits.join(' ')}`);
       }
+    }
+  }
+  if (traceWin && i % Math.round(HOUR * 5) === 0) {
+    const at = s().day * 24 + hourOf(s().time);
+    if (at >= traceWin[0]! && at <= traceWin[1]!) {
+      const n = completions(s());
+      for (const l of snapshot(s())) console.log(`trace ${l}`);
+      console.log(`trace   completions ${n}${n === traced.n ? ` (none since ${clockString(traced.at)})` : ''}`);
+      if (n !== traced.n) traced = { n, at: s().time };
     }
   }
   // the same player's rules at every open site
@@ -221,6 +246,7 @@ for (let i = 0; i < totalTicks; i++) {
 }
 for (const l of log.splice(0)) console.log(l);
 if (stuckWarned) console.log('WARNING: the yard got stuck at least once (see STUCK above)');
+if (quietSpells) console.log(`quiet spells (two hours or more with nothing to finish and no truck waiting): ${quietSpells}`);
 const levels = Object.entries(levelAt)
   .map(([lvl, t]) => `L${lvl} at ${(t / HOUR).toFixed(1)} h`)
   .join(', ');
@@ -284,6 +310,7 @@ console.log(`final: cash $${Math.round(s().economy.cash)}, reputation ${s().repu
       reputation: Math.round(s().reputation * 10) / 10,
       onTimePct: Math.round(onTimeRate(s()) * 1000) / 10,
       stuck: stuckWarned,
+      quietSpells,
       gameOver: !!s().gameOver,
     })}`,
   );

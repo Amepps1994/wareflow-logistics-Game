@@ -77,6 +77,8 @@ node scripts/desktop-session.mjs 30 balanced 1 --size=1920x1080 --json=.cache\la
 node scripts/desktop-session.mjs 30 balanced 1 --size=1920x1080 --keys=v --json=.cache\laptop-balanced-page.json
 # Low, 30 minutes
 node scripts/desktop-session.mjs 30 low 1 --size=1920x1080 --json=.cache\laptop-low.json
+# the Operations view (I) all the while: the roof lifted, the dock wall cut away, the bollard signals in view
+node scripts/desktop-session.mjs 30 balanced 1 --size=1920x1080 --keys=i --json=.cache\laptop-operations.json
 ```
 
 Every 5 minutes, Task Manager → Performance → Memory: note "In use" and "Committed". Details tab: add the "Commit

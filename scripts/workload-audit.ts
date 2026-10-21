@@ -99,6 +99,9 @@ const SCENARIOS: AuditScenario[] = [
     },
   },
   { name: 'hybrid', hours: 120, seeds: SEEDS6, what: 'two-site career (hybrid: grow the unit, then open Riverside), player at 85%', build: (seed) => careerRun(seed, 'unit', { maxLoad: 0.85, decide: false, policy: 'hybrid' }) },
+  // the van unit kept as it is (one conveyor door for deliveries, one door for orders): the door queues at their simplest
+  { name: 'unit', hours: 72, seeds: SEEDS6, what: 'the van unit kept as it is (one delivery door with its conveyor, one order door), player at 85%, buying nothing', build: (seed) => careerRun(seed, 'unit', { maxLoad: 0.85, decide: false, policy: 'grow', fixedFleet: true }) },
+  { name: 'unit-over', hours: 72, seeds: SEEDS6, what: 'the van unit kept as it is, player signing up to 105% (over-signed on purpose)', build: (seed) => careerRun(seed, 'unit', { maxLoad: 1.05, decide: false, policy: 'grow', fixedFleet: true }) },
 ];
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -113,10 +116,21 @@ interface SiteRows {
 function forecasts(s: GameState): Record<string, unknown> {
   const w = workload(s);
   const f = capacityForecast(s);
+  const docks = Object.values(s.docks);
+  const active = Object.values(s.contracts.active).filter((c) => c.status === 'active');
   return {
-    contracts: Object.values(s.contracts.active).filter((c) => c.status === 'active').length,
+    contracts: active.length,
     legacy: { forklifts: w.peakForklifts, docks: w.peakDocks, peak: w.peak, moves: w.movesPerHour },
     forecast: { status: f.status, overall: f.overall, bottleneck: f.bottleneck, dims: Object.fromEntries(f.dimensions.map((d) => [d.id, d.utilisation ?? null])) },
+    // what a door model needs (scripts/door-queue.ts): the doors by what they take, and the contracts' terms
+    doors: {
+      conveyor: docks.filter((d) => d.conveyor === 'fitted').length,
+      inOnly: docks.filter((d) => !d.conveyor && d.mode === 'inbound').length,
+      outOnly: docks.filter((d) => !d.conveyor && d.mode === 'outbound').length,
+      both: docks.filter((d) => !d.conveyor && d.mode === 'any').length,
+      offline: docks.filter((d) => d.status === 'offline').length,
+    },
+    terms: active.map((c) => [c.terms.inPerDay, c.terms.outPerDay, c.terms.pallets[0], c.terms.pallets[1], c.terms.expressShare]),
   };
 }
 
