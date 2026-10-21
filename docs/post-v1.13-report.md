@@ -243,8 +243,8 @@ suite and matrix JSON, shots before and after, UI audit, desktop sessions). **No
 1. **Push.** Say "Push" (or "Push and publish") in the thread when you want this on GitHub.
 2. **The door line's mark: 3 minutes (as built) or 4.** At 3 the line comes on 69 % of held-out rushes where trucks
    waited 5+ minutes, with 5 % false alarms, and shows at about a third of small "Room to grow" sites; at 4 it catches
-   54 % with 0.8 % false alarms and shows less often. Suggested: keep 3 until the playtest (tasks 21–22) says it reads
-   as noise.
+   54 % with 0.8 % false alarms and shows less often. **Decided: Andrew, "Keep as 3" (21 October 2026, 07:32Z)**;
+   to revisit only if the playtest (tasks 21–22) says it reads as noise.
 3. **Rack-aisle hot spots at Regional** (F): a forecast line for the busiest aisle (no rule change), or a slotting
    change that spreads fast movers (a rule change: suite and your approval first). Suggested: the forecast line next.
 
