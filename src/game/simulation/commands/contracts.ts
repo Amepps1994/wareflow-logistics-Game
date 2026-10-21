@@ -2,6 +2,7 @@
 import { acceptOffer as accept, cancelContract as cancel, cancelFee, declineOffer as decline } from '../../systems/contractSystem';
 import { creditLeft } from '../helpers';
 import { creditBlocker } from '../../ui-model/blockers';
+import { setOffPeak } from '../../systems/offPeak';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
 
 export function contractCommands({ S, ctx }: CommandEnv) {
@@ -25,5 +26,11 @@ export function contractCommands({ S, ctx }: CommandEnv) {
     return r.ok ? ok(r.message) : fail(r.message);
   }
 
-  return { acceptOffer, declineOffer, cancelContract };
+  /** Agree off-peak deliveries with a client, or go back to any time (from the next midnight: systems/offPeak). */
+  function setContractOffPeak(contractId: string, on: boolean): CommandResult {
+    const r = setOffPeak(S(), contractId, on === true);
+    return r.ok ? ok(r.message) : fail(r.message);
+  }
+
+  return { acceptOffer, declineOffer, cancelContract, setContractOffPeak };
 }

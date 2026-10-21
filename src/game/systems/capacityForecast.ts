@@ -117,6 +117,8 @@ export interface Demand {
   /** Deliveries and orders a day (trucks). */
   inTrucks: number;
   outTrucks: number;
+  /** Share of the deliveries that can come at the rush: clients on off-peak deliveries send none then (systems/offPeak). */
+  inRushShare: number;
   /** Stock the clients keep on site, by rack zone (pallets), for the contracts in `extraStock` only (see below). */
   extraStock: Record<'general' | 'cold' | 'hazard', number>;
   contracts: number;
@@ -156,6 +158,7 @@ export function demandOf(s: GameState, sup: Supply, change?: ForecastChange): De
   let outDockMinutes = 0;
   let inTrucks = 0;
   let outTrucks = 0;
+  let inRush = 0;
   const inPerPallet = sup.conveyedShare * WORKLOAD.conveyorPerPallet + (1 - sup.conveyedShare) * WORKLOAD.dockPerPallet;
   for (const t of terms) {
     const pOut = outboundPallets(t);
@@ -166,6 +169,7 @@ export function demandOf(s: GameState, sup: Supply, change?: ForecastChange): De
     outDockMinutes += t.outPerDay * (WORKLOAD.dockBase + pOut * WORKLOAD.dockPerPallet);
     inTrucks += t.inPerDay;
     outTrucks += t.outPerDay;
+    if (!t.offPeak) inRush += t.inPerDay;
   }
   // the stock an offer's client will keep (and, for a renewal, the change in it), by the zone its products need
   const extraStock = { general: 0, cold: 0, hazard: 0 };
@@ -181,7 +185,7 @@ export function demandOf(s: GameState, sup: Supply, change?: ForecastChange): De
       for (const sku of c.skus.length ? c.skus : ['?']) extraStock[sku === '?' ? 'general' : rackZoneOf(sku)] += each;
     }
   }
-  return { inPallets, outPallets, inDockMinutes, outDockMinutes, inTrucks, outTrucks, extraStock, contracts: terms.length };
+  return { inPallets, outPallets, inDockMinutes, outDockMinutes, inTrucks, outTrucks, inRushShare: inTrucks > 0 ? inRush / inTrucks : 1, extraStock, contracts: terms.length };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -395,9 +399,11 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
   {
     const day = 24 * 60 * WORKLOAD.dockUsable;
     const takesIn = sup.inForkliftDoors + sup.conveyorDoors;
+    // deliveries at the rush: none from clients on off-peak deliveries
+    const inRushMinutes = d.inDockMinutes * d.inRushShare;
     const shares = [
-      (d.inDockMinutes + d.outDockMinutes) / (Math.max(1, sup.docks) * day),
-      d.inDockMinutes ? d.inDockMinutes / (Math.max(1, takesIn) * day) : 0,
+      (inRushMinutes + d.outDockMinutes) / (Math.max(1, sup.docks) * day),
+      inRushMinutes ? inRushMinutes / (Math.max(1, takesIn) * day) : 0,
       d.outDockMinutes ? d.outDockMinutes / (Math.max(1, sup.outDoors) * day) : 0,
     ];
     const u = Math.max(...shares) * PEAK_LOAD;
@@ -406,7 +412,7 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
     const perHour = (perDay: number) => (perDay * PEAK_LOAD) / 24;
     const queue = doorQueues(
       { inOnly: sup.conveyorDoors + sup.inForkliftDoors - sup.bothDoors, outOnly: sup.outDoors - sup.bothDoors, both: sup.bothDoors },
-      { trucksPerHour: perHour(d.inTrucks), minutesPerTruck: d.inTrucks > 0 ? (d.inDockMinutes / d.inTrucks) * DOOR_QUEUE.inScale : 0 },
+      { trucksPerHour: perHour(d.inTrucks * d.inRushShare), minutesPerTruck: d.inTrucks > 0 ? (d.inDockMinutes / d.inTrucks) * DOOR_QUEUE.inScale : 0 },
       { trucksPerHour: perHour(d.outTrucks), minutesPerTruck: d.outTrucks > 0 ? (d.outDockMinutes / d.outTrucks) * DOOR_QUEUE.outScale : 0 },
       DOOR_QUEUE,
     );

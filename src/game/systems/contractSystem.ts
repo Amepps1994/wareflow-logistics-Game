@@ -12,6 +12,7 @@ import { CLIENTS, clientDef, type ClientDef } from '../../data/clients';
 import { SUPPLIERS } from '../../data/carriers';
 import { product } from '../../data/products';
 import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, UNIT_STARTERS, WORKLOAD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
+import { OFF_PEAK } from '../config/appointments';
 import { officeEffects } from './officeEffects';
 import { fitToSite, siteTier, siteTrucks } from '../config/warehouse';
 import { COLLECTION, DAY_SIM_SECONDS } from '../config/balance';
@@ -54,7 +55,9 @@ export function dailyValue(t: ContractTerms): number {
   // deliveries follow the orders once the client's stock is in (see COVER_HOURS)
   const outPallets = t.outPerDay * outboundPallets(t);
   const inPallets = Math.min(t.inPerDay * inboundPallets(t), outPallets);
-  return Math.round(inPallets * t.rateIn + outPallets * t.rateOut * express);
+  // off-peak deliveries agreed: a little less a pallet in (systems/offPeak)
+  const rateIn = t.offPeak ? t.rateIn * (1 - OFF_PEAK.discount) : t.rateIn;
+  return Math.round(inPallets * rateIn + outPallets * t.rateOut * express);
 }
 
 /** XP a day at these terms when every delivery and order is on time (the same pallets as dailyValue). */

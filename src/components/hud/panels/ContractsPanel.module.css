@@ -393,3 +393,24 @@
     min-height: 36px;
   }
 }
+
+/* the client's delivery agreement: any time, or off-peak for a little less (systems/offPeak) */
+.offPeak {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-caption);
+  line-height: 1.35;
+  color: var(--ink-600);
+}
+
+.offPeak em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--blue-700);
+}
+
+.offPeak > button {
+  flex: none;
+}

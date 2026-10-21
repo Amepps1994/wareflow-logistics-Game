@@ -22,6 +22,7 @@ import { MOVE_STEPS, bookToday, checkMove, doneBy, doorsFor, freeAllowance, free
 import { doorTimeline, planSpread, type Timeline } from '../systems/doorTimeline';
 import { DOOR_QUEUE, doorQueues, type QueueRisk } from '../systems/dockQueue';
 import { demandOf, supplyOf } from '../systems/capacityForecast';
+import { deliveryRateFactor } from '../systems/offPeak';
 import type { Tone } from './describe';
 
 const MIN = SIM_SECONDS_PER_GAME_MINUTE;
@@ -219,12 +220,15 @@ function bands(s: GameState): ScheduleBand[] {
   const d = demandOf(s, sup);
   const out: ScheduleBand[] = [];
   const start = Math.floor(hourOf(s.time)) + 1;
+  const clients = Object.values(s.contracts.active).filter((c) => c.status === 'active');
   for (let k = 0; k < APPOINTMENTS.bandHours; k++) {
     const h = (start + k) % 24;
     const f = rateAt(h + 0.5) / RATE_MEAN;
+    // deliveries an hour: a client on off-peak deliveries sends none in the rush and a little more at other hours
+    const inPerHour = clients.reduce((a, c) => a + (c.terms.inPerDay * deliveryRateFactor(!!c.terms.offPeak, h + 0.5, RATE_MEAN)) / 24, 0);
     const q = doorQueues(
       { inOnly: sup.conveyorDoors + sup.inForkliftDoors - sup.bothDoors, outOnly: sup.outDoors - sup.bothDoors, both: sup.bothDoors },
-      { trucksPerHour: (d.inTrucks * f) / 24, minutesPerTruck: d.inTrucks > 0 ? (d.inDockMinutes / d.inTrucks) * DOOR_QUEUE.inScale : 0 },
+      { trucksPerHour: inPerHour, minutesPerTruck: d.inTrucks > 0 ? (d.inDockMinutes / d.inTrucks) * DOOR_QUEUE.inScale : 0 },
       { trucksPerHour: (d.outTrucks * f) / 24, minutesPerTruck: d.outTrucks > 0 ? (d.outDockMinutes / d.outTrucks) * DOOR_QUEUE.outScale : 0 },
       DOOR_QUEUE,
     );
@@ -232,7 +236,7 @@ function bands(s: GameState): ScheduleBand[] {
     for (const x of q) if (!worst || x.waitMinutes > worst.waitMinutes) worst = x;
     out.push({
       hour: `${String(h).padStart(2, '0')}:00`,
-      inbound: Math.round(((d.inTrucks * f) / 24) * 10) / 10,
+      inbound: Math.round(inPerHour * 10) / 10,
       outbound: Math.round(((d.outTrucks * f) / 24) * 10) / 10,
       wait: worst ? waitWords(worst.waitMinutes) : 'no trucks expected',
       risk: worst?.risk ?? 'low',

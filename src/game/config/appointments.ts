@@ -31,3 +31,13 @@ export const APPOINTMENTS = {
   /** The Dock schedule's view ahead (booked trucks come at most 38 game minutes ahead; the bands run on from there). */
   bandHours: 12,
 };
+
+/**
+ * Off-peak deliveries (systems/offPeak.ts): what a client takes off its pay a pallet for keeping its deliveries out of the
+ * rush hours, and when a delivery arrives after its booking (scheduleSystem: 20–34 game minutes).
+ */
+export const OFF_PEAK = {
+  discount: 0.05,
+  arriveAfter: 20,
+  arriveWithin: 34,
+};

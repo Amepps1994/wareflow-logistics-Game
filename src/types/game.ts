@@ -1449,6 +1449,11 @@ export interface ContractTerms {
   /** On-time share the client expects over its recent shipments (0..1). */
   sla: number;
   termDays: number;
+  /**
+   * Off-peak deliveries agreed (systems/offPeak.ts): the client's deliveries avoid the rush hours, booked at the other
+   * hours instead, for OFF_PEAK.discount less a pallet. Missing: any time, as offered.
+   */
+  offPeak?: boolean;
 }
 
 export type ContractStatus = 'active' | 'ended' | 'terminated' | 'cancelled';
@@ -1485,6 +1490,8 @@ export interface Contract {
   renewalOffered: boolean;
   /** Signed before the player took over (the site's opening clients). */
   starter: boolean;
+  /** An off-peak change agreed and waiting for the next midnight, when it takes effect (systems/offPeak.ts). */
+  offPeakChange?: { on: boolean; at: number };
 }
 
 export interface ContractOffer {

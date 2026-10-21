@@ -164,6 +164,8 @@ export function runOne(sc: Scenario, seed: number, hours = sc.hours, trace?: Tra
   const tally = { moves: 0, free: 0, charged: 0, fees: 0, skipped: 0, plans: 0 };
   // an experiment, not a gate: the player books every forklift's service for the night before its cover runs out
   const maint = flag('player') === 'maintenance';
+  // an experiment, not a gate: the player agrees off-peak deliveries with every client (from the next midnight)
+  const offPeak = flag('player') === 'offpeak';
   const serviceFleet = (r: Run) => {
     for (const sim of r.player.sims()) {
       const s = sim.state;
@@ -217,6 +219,7 @@ export function runOne(sc: Scenario, seed: number, hours = sc.hours, trace?: Tra
   const step = (r: Run, i: number) => {
     if (appt && i % (APPOINTMENT_EVERY * MIN * TICKS_PER_SEC) === 0) spread(r, r === run);
     if (maint && i % TICKS_PER_SEC === 0) serviceFleet(r);
+    if (offPeak && i % (60 * TICKS_PER_SEC) === 0) for (const sim of r.player.sims()) for (const c of Object.values(sim.state.contracts.active)) if (c.status === 'active' && c.terms.inPerDay > 0 && !c.terms.offPeak && !c.offPeakChange) r.player.commandsFor(sim).setContractOffPeak(c.id, true);
     r.net.tick();
     if (i % 60 === 0) r.net.drainEffects();
     r.player.handleEvents();

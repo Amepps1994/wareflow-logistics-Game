@@ -336,6 +336,17 @@ function Client({ c }: { c: ContractCard }) {
         </span>
       </div>
       <Service c={c} />
+      {c.offPeak ? (
+        <div className={cs.offPeak} title={c.offPeak.hint}>
+          <span>
+            {c.offPeak.text}
+            {c.offPeak.change ? <em> · {c.offPeak.change}</em> : null}
+          </span>
+          <Button size="sm" variant="ghost" onClick={(e: MouseEvent<HTMLButtonElement>) => feedback(e, runCommand('setContractOffPeak', c.id, !c.offPeak!.wants))}>
+            {c.offPeak.wants ? 'Back to any time' : 'Ask for off-peak'}
+          </Button>
+        </div>
+      ) : null}
       {c.warned ? (
         <Note tone="bad">
           {c.staysTerm
