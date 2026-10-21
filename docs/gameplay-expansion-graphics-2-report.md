@@ -161,17 +161,17 @@ the options, is still 1.14.0's line for line.
 
 - **Forklift service** (`--player=maintenance`: every forklift booked for the night before its cover runs out).
   Breakdowns per run fell 30 → 17.5 at grow, with fewer on every one of the 12 seeds, and the service caught 14.5
-  faults a run. Elsewhere: grown 23.5 → 17, Regional 10 20.5 → 14, Regional 4 19 → 11. Fees were about ,250 a run at
-  grow. Reputation was level (+0.8) and on time a little lower (−0.9 points). Net fell ,452 at grow (2 of 12 seeds
-  better), so servicing every forklift every two days costs more than the breakdowns it saves. A player who services
-  the busiest forklifts before a rush should do better; that is not measured.
+  faults a run. Elsewhere: grown 23.5 → 17, Regional 10 20.5 → 14, Regional 4 19 → 11. Fees were about $4,250 a run
+  at grow. Reputation was level (+0.8) and on time a little lower (−0.9 points). Net fell $3,452 at grow (2 of 12
+  seeds better), so servicing every forklift every two days costs more than the breakdowns it saves. A player who
+  services the busiest forklifts before a rush should do better; that is not measured.
 - **Off-peak deliveries** (`--player=offpeak`: every client off-peak from the first midnight). On time rose +2.6
   points at grow (8 seeds better, 3 worse) and +0.9 at grown and Regional 4. Reputation rose +5.4 at grown (5 of 6)
-  and +2.4 at Regional 4. Net fell about ,500 a run at grow and ,800 at grown, the 5 % discount included.
+  and +2.4 at Regional 4. Net fell about $6,500 a run at grow and $11,800 at grown, the 5 % discount included.
   Deliveries bunch just after the rush: the 95th-percentile gate-to-door wait for deliveries rose 14.3 → 17.0 min at
   grow. Regional 10's on time fell 3.6 points. It is a trade of money for a calmer rush, not a free win.
-- **Second sorting lane** (`--experiment=lane2`: bought for real wherever a site has a sorting area and ,000 to
-  spare). Grow improved: collapses 1 → 0, reputation 88.4 → 89.5, grow-reload on time 90.2 → 94.6 %. Regional failed
+- **Second sorting lane** (`--experiment=lane2`: bought for real wherever a site has a sorting area and $25,000
+  to spare). Grow improved: collapses 1 → 0, reputation 88.4 → 89.5, grow-reload on time 90.2 → 94.6 %. Regional failed
   the gates: Regional 10 on time 67.9 → 62.5 % and dock dwell p95 88.6 → 97.9; Regional 4 reputation 71.7 → 63.9.
   A 40-hour Regional 10 trace (seed 20481) shows why. Job-minutes held back by the sorting lane fell 1,712 → 713 and
   its occupancy 87 → 62 %. But forklift queueing in the middle of the cross aisle rose 153 → 252 minutes: the far-east
