@@ -62,57 +62,69 @@ function mudflap(b: GeoBuilder, x: number, track: number, r: number, wide: numbe
 }
 
 /**
- * Cab shared by all kinds; `x0` is the front bumper, the cab spans back to x1. A cab-over: the windscreen,
- * raked back a little, with its marker lights along the roof edge; the door with its window, outline, handle,
- * step and mirror on each side; the grille with its slats and badge over a bumper with the number plate, fog
- * lights, headlights and indicators. `tall` cabs (artics) get the roof fairing, a sun visor and side deflectors.
+ * Cab shared by all kinds; `x0` is the front bumper, the cab spans back to x1. A cab-over: the big windscreen,
+ * raked back a little in a black surround with its wipers, the marker lights along the roof edge and a sun visor; the
+ * door with its window, outline, handle and steps on each side, a charcoal skirt along the foot and a dark well over the
+ * front wheel, the main and kerb mirrors out on their arms; the charcoal grille with its slats and badge over a black
+ * bumper with the number plate, the headlamp clusters in its corners, indicators and fog lights. `tall` cabs (artics)
+ * get the roof fairing, a sun visor and side deflectors. (Graphics 2.0: the 1.14 cab read as a toy at the dock.)
  */
-function cab(b: GeoBuilder, x0: number, x1: number, width: number, h0: number, h1: number, color: string, tall: boolean, badge: string) {
+function cab(b: GeoBuilder, x0: number, x1: number, width: number, h0: number, h1: number, color: string, tall: boolean, badge: string, wheelR: number) {
   const len = x0 - x1;
   const cx = (x0 + x1) / 2;
   const hw = width / 2;
   const ch = h1 - h0;
   const seam = shade(color, 0.72);
   b.rbox(len, ch, width, 0.28, cx, (h0 + h1) / 2, 0, color, { ao: 0.86 });
-  // windscreen (its top leans back) and the marker lights along the roof edge
-  const wsY = h1 - ch * 0.27;
-  b.box(0.06, ch * 0.4, width * 0.86, x0 + 0.01, wsY, 0, P.glass, { rz: 0.1 });
+  // the big windscreen of a cab-over (its top leans back) in a black surround, with its wipers parked along the
+  // bottom; the marker lights along the roof edge; a sun visor over it
+  const wsY = h1 - ch * 0.3;
+  const wsH = ch * 0.46;
+  b.box(0.05, wsH + 0.08, width * 0.93, x0 + 0.006, wsY, 0, P.truckDark, { rz: 0.08 });
+  b.box(0.05, wsH, width * 0.88, x0 + 0.022, wsY, 0, P.cabGlass, { rz: 0.08 });
+  for (const s of [-1, 1]) b.box(0.03, 0.03, width * 0.34, x0 + 0.06, wsY - wsH / 2 + 0.06, s * width * 0.2, P.truckDark, { rz: 0.08 });
   if (!tall && ch < 2) {
     /* a van's roof is plain */
   } else for (let k = -2; k <= 2; k++) b.box(0.04, 0.05, 0.1, x0 - 0.1, h1 - 0.03, k * 0.38, P.amber);
-  // the doors: window, outline, handle, two steps and the mirror on its arm
+  if (!tall) b.box(0.26, 0.05, width * 0.9, x0 + 0.07, h1 - 0.07, 0, P.truckDark, { rz: -0.22 });
+  // the doors: window, outline, handle, two steps; the main and kerb mirrors out on their arms
   const dx0 = x0 - len * 0.1;
   const dx1 = x1 + len * 0.1;
   const wx0 = x0 - len * 0.14;
   const wx1 = x1 + len * 0.45;
   const stepX = x1 + (tall ? 0.6 : 0.4);
   for (const s of [-1, 1]) {
-    b.box(wx0 - wx1, ch * 0.28, 0.05, (wx0 + wx1) / 2, wsY, s * (hw + 0.005), P.glass);
+    b.box(wx0 - wx1, ch * 0.3, 0.05, (wx0 + wx1) / 2, wsY + ch * 0.01, s * (hw + 0.005), P.cabGlass);
     const lz = s * (hw + OFF);
-    const dy0 = h0 + 0.08;
+    const dy0 = h0 + 0.24;
     const dy1 = h1 - 0.3;
     b.box(0.02, dy1 - dy0, 0.02, dx0, (dy0 + dy1) / 2, lz, seam);
     b.box(0.02, dy1 - dy0, 0.02, dx1, (dy0 + dy1) / 2, lz, seam);
-    b.box(dx0 - dx1 + 0.02, 0.02, 0.02, (dx0 + dx1) / 2, dy0, lz, seam);
     b.box(0.16, 0.035, 0.03, dx1 + len * 0.22, wsY - ch * 0.19, s * (hw + 0.03), P.truckGrey);
     for (const y of [h0 - 0.26, h0 - 0.5]) b.box(0.4, 0.05, 0.3, stepX, y, s * (hw - 0.12), P.truckDark);
-    b.box(0.05, 0.05, 0.14, x0 - 0.18, h1 - 0.62, s * (hw + 0.11), P.truckDark);
-    b.box(0.12, 0.42, 0.1, x0 - 0.18, h1 - 0.75, s * (hw + 0.22), P.truckDark);
+    // the charcoal skirt along the cab's foot and the dark well over the front wheel
+    b.box(len - 0.3, 0.2, 0.02, cx - 0.05, h0 + 0.1, s * (hw + OFF), P.truckDark);
+    const archTop = Math.max(h0 + 0.3, 2 * wheelR + 0.12);
+    b.box(2 * wheelR + 0.24, archTop - h0, 0.02, 0, (archTop + h0) / 2, s * (hw + 2 * OFF), '#1d222c');
+    // mirror arm from the windscreen pillar, the main mirror and the kerb mirror under it
+    b.box(0.34, 0.04, 0.04, x0 - 0.02, h1 - 0.5, s * (hw + 0.14), P.truckDark, { ry: -s * 0.55 });
+    b.box(0.1, 0.56, 0.17, x0 + 0.1, h1 - 0.74, s * (hw + 0.3), P.truckDark);
+    b.box(0.02, 0.48, 0.13, x0 + 0.155, h1 - 0.74, s * (hw + 0.3), P.mirror);
+    b.box(0.08, 0.18, 0.13, x0 + 0.1, h1 - 1.16, s * (hw + 0.29), P.truckDark);
   }
-  // grille with its slats and the maker's badge
-  const gy = h0 + ch * 0.28;
-  const gh = ch * 0.32;
-  b.box(0.08, gh, width * 0.62, x0 + 0.01, gy, 0, P.truckDark);
-  for (let k = -1; k <= 1; k++) b.box(0.02, 0.03, width * 0.58, x0 + 0.06, gy + k * gh * 0.28, 0, P.truckGrey);
-  b.box(0.03, 0.14, 0.14, x0 + 0.065, gy, 0, badge);
-  // bumper with the number plate and fog lights; headlights proud of the grille, indicators above them
-  b.box(0.22, 0.32, width * 0.98, x0 - 0.05, h0 - 0.02, 0, P.truckGrey);
-  b.box(0.015, 0.11, 0.52, x0 + 0.0675, h0 - 0.02, 0, P.plate);
-  const ly = h0 + ch * 0.24;
+  // the charcoal face under the windscreen: grille with its slats and the maker's badge
+  const gy = h0 + ch * 0.24;
+  const gh = ch * 0.3;
+  b.box(0.08, gh, width * 0.7, x0 + 0.01, gy, 0, P.truckDark);
+  for (let k = -1; k <= 1; k++) b.box(0.02, 0.03, width * 0.64, x0 + 0.06, gy + k * gh * 0.28, 0, shade(P.truckDark, 1.6));
+  b.box(0.03, 0.14, 0.14, x0 + 0.065, gy + gh * 0.5 + 0.1, 0, badge);
+  // a black bumper with the number plate, the headlamp clusters in its corners and the indicators outboard of them
+  b.box(0.26, 0.4, width * 1.0, x0 - 0.04, h0 - 0.01, 0, P.truckDark);
+  b.box(0.015, 0.11, 0.52, x0 + 0.0975, h0 - 0.06, 0, P.plate);
   for (const s of [-1, 1]) {
-    b.box(0.015, 0.08, 0.14, x0 + 0.0675, h0 - 0.02, s * width * 0.36, P.headlight);
-    b.box(0.06, 0.18, 0.34, x0 + 0.03, ly, s * width * 0.37, P.headlight);
-    b.box(0.06, 0.07, 0.3, x0 + 0.03, ly + 0.15, s * width * 0.37, P.amber);
+    b.box(0.03, 0.16, 0.42, x0 + 0.105, h0 + 0.07, s * width * 0.32, P.headlight);
+    b.box(0.03, 0.16, 0.12, x0 + 0.105, h0 + 0.07, s * width * 0.45, P.amber);
+    b.box(0.02, 0.07, 0.14, x0 + 0.1, h0 - 0.12, s * width * 0.3, P.headlight);
   }
   if (tall) {
     // aerodynamic roof fairing, a sun visor over the windscreen, side deflectors behind the doors
@@ -196,7 +208,7 @@ export function truckGeometries(kind: TruckKind, accent: string, cabAccent: bool
     const t = new GeoBuilder();
     const fo = spec.frontOverhang;
     const wb = spec.links[0]!;
-    cab(t, fo, -1.75, width, 0.95, 3.15, cabColor, true, accent);
+    cab(t, fo, -1.75, width, 0.95, 3.15, cabColor, true, accent, WHEEL_R);
     // chassis rails & fifth wheel
     t.box(wb + 1.6, 0.32, 1.1, -(wb + 1.6) / 2 + 0.2, 0.78, 0, P.truckDark);
     t.cyl(0.62, 0.62, 0.12, 16, -wb, 1.02, 0, '#3a4150');
@@ -238,7 +250,7 @@ export function truckGeometries(kind: TruckKind, accent: string, cabAccent: bool
     const van = kind === 'van';
     const cabBack = van ? -0.95 : -1.25;
     const r = van ? 0.42 : WHEEL_R;
-    cab(b, fo, cabBack, width, van ? 0.7 : 0.82, van ? 2.55 : 2.95, cabColor, false, accent);
+    cab(b, fo, cabBack, width, van ? 0.7 : 0.82, van ? 2.55 : 2.95, cabColor, false, accent, r);
     b.box(wb + spec.rearOverhang + 0.4, 0.3, 1.05, (rear + fo) / 2 - 0.2, 0.62, 0, P.truckDark);
     cargoBox(b, cabBack - 0.08, rear, width, van ? 0.85 : 1.0, van ? 3.0 : 3.55, accent);
     axle(wheels, 0, track, r, false, true);
@@ -420,6 +432,16 @@ export function forkliftGeometries(): ForkliftGeometries {
   for (const z of [-0.26, 0.26]) b.box(0.06, 2.0, 0.06, 0.71, 1.3, z, '#8a94a6');
   b.cyl(0.045, 0.045, 1.78, 8, 0.66, 1.21, 0, '#9aa5b7');
   for (const z of [-0.14, 0.14]) b.box(0.02, 1.7, 0.03, 0.66, 1.25, z, '#1d222c');
+  // the tilt cylinders from the frame to the mast, the hose sheave on the mast head and the hoses down its inner rails
+  // (Graphics 2.0: the 1.14 mast read as two posts), the battery cover's vents and a grab handle on the rear post
+  for (const s of [-1, 1]) {
+    b.cyl(0.05, 0.05, 0.36, 8, 0.52, 0.98, s * 0.47, '#9aa5b7', { rz: -1.15 });
+    b.cyl(0.035, 0.035, 0.2, 8, 0.62, 1.04, s * 0.47, P.forkliftDark, { rz: -1.15 });
+    b.box(0.025, 1.9, 0.025, 0.735, 1.32, s * 0.2, '#1d222c');
+    for (const y of [0.78, 0.88, 0.98]) b.box(0.42, 0.025, 0.02, -0.2, y, s * (0.56 + OFF + 0.01), P.forkliftDark);
+  }
+  b.cyl(0.07, 0.07, 0.36, 10, 0.73, 2.47, 0, P.forkliftDark, { rx: Math.PI / 2 });
+  b.box(0.04, 0.32, 0.04, -0.84, 1.42, 0.5, '#e8b423');
   // fenders over the front wheels (the wheels themselves are instanced: `wheels` below)
   for (const s of [-1, 1]) b.box(0.72, 0.05, 0.3, 0.38, 0.655, s * 0.62, P.forkliftBody);
   const wheels: WheelSpec[] = [];

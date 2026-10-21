@@ -43,7 +43,9 @@ export function forkliftSystem(ctx: SimContext): void {
     if (f.pullOver) endPullOver(f);
     if (f.status === 'broken') {
       f.status = 'idle';
-      record(ctx, 'success', `${f.id} repaired`, 'Back in service.', { kind: 'forklift', id: f.id });
+      // back from a service (systems/maintenance) or a repair
+      if (f.serviceUntil !== undefined && f.serviceUntil === f.brokenUntil) record(ctx, 'success', `${f.id} serviced`, 'Back on the floor: for two days about half of its faults are caught before they stop it.', { kind: 'forklift', id: f.id });
+      else record(ctx, 'success', `${f.id} repaired`, 'Back in service.', { kind: 'forklift', id: f.id });
     }
     const wasAt = { x: f.x, z: f.z, h: f.heading, op: f.steps[f.stepIndex]?.op };
     execute(ctx, f, all);

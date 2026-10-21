@@ -1,0 +1,95 @@
+/* Forklift traffic on the Performance page (TrafficSection): the heat map button, its legend, the busiest zones. */
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: var(--fs-caption);
+  color: var(--ink-500);
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.key i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid var(--ink-200);
+}
+
+/* congested and jammed carry stripes on the floor too: the band never rests on colour alone */
+.striped {
+  background-image: repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.28) 0 3px, transparent 3px 7px) !important;
+}
+
+.zones {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.zone {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'sw name chip'
+    'sw fig fig';
+  align-items: center;
+  gap: 2px 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--ink-100);
+  background: var(--ink-50);
+  text-align: left;
+  cursor: pointer;
+}
+
+.zone:hover {
+  border-color: var(--blue-200);
+  background: var(--blue-50);
+}
+
+.zone:focus-visible {
+  outline: 2px solid var(--blue-500);
+  outline-offset: 1px;
+}
+
+.swatch {
+  grid-area: sw;
+  width: 12px;
+  height: 30px;
+  border-radius: 3px;
+  border: 1px solid var(--ink-200);
+}
+
+.name {
+  grid-area: name;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 700 var(--fs-meta)/1.2 var(--font);
+  color: var(--ink-900);
+}
+
+.zone > :nth-child(3) {
+  grid-area: chip;
+}
+
+.figures {
+  grid-area: fig;
+  font-size: var(--fs-caption);
+  line-height: 1.35;
+  color: var(--ink-500);
+}

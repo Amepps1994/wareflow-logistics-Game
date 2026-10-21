@@ -27,6 +27,7 @@ import { VehicleLayer } from './layers/vehicles';
 import { PalletLayer } from './layers/pallets';
 import { StaticPicks } from './layers/picks';
 import { MarkerLayer } from './layers/markers';
+import { HeatmapLayer } from './layers/heatmap';
 import { LabelLayer } from './labels';
 import { PeopleLayer } from './layers/people';
 import { ConveyorLayer } from './layers/conveyors';
@@ -159,6 +160,7 @@ export class WorldRenderer {
   private pallets = new PalletLayer();
   private picks = new StaticPicks();
   private markers = new MarkerLayer();
+  private heatmap = new HeatmapLayer();
   private labels: LabelLayer;
   private input: WorldInput;
   private picker: WorldPicker;
@@ -264,6 +266,7 @@ export class WorldRenderer {
       this.conveyors.group,
       this.picks.group,
       this.markers.group,
+      this.heatmap.group,
       this.weatherFx.group,
     );
     this.buildGateArms();
@@ -667,7 +670,7 @@ export class WorldRenderer {
 
     // dynamic layers
     this.vehicles.update(s, sim.alpha, this.time);
-    this.people.update(s, sim.alpha);
+    this.people.update(s, sim.alpha, calm);
     this.conveyors.update(s, sim.alpha, dt, calm);
     this.pallets.update(s, L, sim.alpha, this.interiorVisible());
     this.entryArm.rotation.z = -s.gate.entryOpen * Math.PI * 0.46;
@@ -686,7 +689,10 @@ export class WorldRenderer {
 
     const interior = this.interiorVisible();
     updateWorldMarkers(this.markers, s, L, { selection: ui.selection, hover: ui.hover, interior, alpha: sim.alpha, time: this.time });
-    this.labels.update(worldLabelSpecs(s, L, { mode: ui.settings.labels, selection: ui.selection, hover: ui.hover, interior, anchors: this.anchors }), this.rig);
+    // the traffic heat map: on the floor with the roof lifted, its hot zones named on the floor (not only coloured)
+    this.heatmap.update(s, ui.heatmap, interior);
+    const heat = ui.heatmap && interior ? this.heatmap.zones : null;
+    this.labels.update(worldLabelSpecs(s, L, { mode: ui.settings.labels, selection: ui.selection, hover: ui.hover, interior, anchors: this.anchors, heat }), this.rig);
     this.labels.updateFloats(dt, this.rig, calm);
 
     this.updateWeather(dt, ui.settings.weather, paused);

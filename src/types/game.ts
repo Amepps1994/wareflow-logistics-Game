@@ -239,6 +239,40 @@ export interface Truck {
   tutorial: boolean;
   /** The player was told that this truck, under their orders and short of stock, has missed its departure. */
   missedDepartureNoticed?: boolean;
+  /** Its booked arrival was moved in the Dock schedule (systems/appointments.ts); missing while it keeps its first booking. */
+  appointment?: TruckAppointment;
+}
+
+/**
+ * A booked arrival the site moved before the truck set off (systems/appointments.ts): the first booking, so the move
+ * can be undone, and what the changes took from the day's allowance or cost. The deadline never moves with it.
+ */
+export interface TruckAppointment {
+  /** Booked arrival at the gate, and the time it was to set off on the public road, before the first change. */
+  bookedEta: number;
+  bookedSpawnAt: number;
+  /** Changes made to this booking, and the sim time of the last. */
+  changes: number;
+  changedAt: number;
+  /** Changes it took from the day's free allowance (given back if it is undone), and carrier fees paid for the rest. */
+  free: number;
+  fees: number;
+  /** Game day of the free changes (an undo on a later day gives back nothing). */
+  day: number;
+}
+
+/** The site's rebookings today (systems/appointments.ts); missing in a save from before the Dock schedule. */
+export interface AppointmentBook {
+  /** Game day the counts are for: a new day starts them again. */
+  day: number;
+  /** Changes made within the day's free allowance, and charged ones. */
+  free: number;
+  charged: number;
+  /** Carrier fees paid today. */
+  fees: number;
+  /** Arrivals moved later and earlier today (undone ones taken off). */
+  later: number;
+  earlier: number;
 }
 
 export type ForkliftStatus =
@@ -387,6 +421,12 @@ export interface Forklift {
   idleSince: number;
   /** Staff member aboard and driving it; a forklift without one stays parked. */
   driverId: string | null;
+  /** In service until this sim time (it is off the floor as a broken one is; systems/maintenance.ts). */
+  serviceUntil?: number;
+  /** Sim time its last service ended: faults are caught for SERVICE.coverHours after it. */
+  servicedAt?: number;
+  /** A service booked for tonight: it starts from this sim time, once the forklift is free. */
+  serviceAt?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -992,6 +1032,50 @@ export interface GameState {
   weather: WeatherState;
   /** Near misses and accidents between people on foot and forklifts (systems/safetySystem.ts); missing in a save from before. */
   safety: SafetyState;
+  /** Booked arrivals moved in the Dock schedule today (systems/appointments.ts); missing in a save from before it. */
+  appointments: AppointmentBook;
+  /** Forklift traffic by zone over the last hours, for the heat map (systems/trafficMeter.ts); missing in a save from before it. */
+  traffic: TrafficRecord;
+  /** Forklift services and the faults they caught (systems/maintenance.ts); missing in a save from before them. */
+  maintenance: MaintenanceRecord;
+}
+
+/** The forklift service record: its own random stream (the faults it catches) and a short log. */
+export interface MaintenanceRecord {
+  /** State of the service's own random stream (seeded from the game's seed on first use). */
+  rng: number;
+  /** Newest last. */
+  log: MaintenanceEntry[];
+}
+
+export interface MaintenanceEntry {
+  at: number;
+  forkliftId: string;
+  /** A service booked, done, called off, or a fault caught by one. */
+  kind: 'booked' | 'serviced' | 'cancelled' | 'caught';
+  /** Dollars paid (a service). */
+  cost: number;
+}
+
+/**
+ * What the forklift lanes went through, in ten-game-minute buckets (systems/trafficMeter.ts): per zone, the sim seconds
+ * it was held by a forklift, forklift-seconds spent queueing for it, job-seconds held back by it, and the forklifts that
+ * went in. Passive: read once a sim second, never read by the simulation.
+ */
+export interface TrafficRecord {
+  /** Oldest first; the last is the bucket filling now. */
+  buckets: TrafficBucket[];
+  /** The forklift holding each locked zone at the last reading (to count the ones that went in). */
+  holders: Record<string, string>;
+}
+
+export interface TrafficBucket {
+  /** Bucket number: sim time / TRAFFIC.bucketSeconds, floored. */
+  at: number;
+  /** Sim seconds read into it. */
+  secs: number;
+  /** Per zone id: [held, queued, jobs held back, went in]. */
+  zones: Record<string, [number, number, number, number]>;
 }
 
 export interface SafetyState {
@@ -1365,6 +1449,11 @@ export interface ContractTerms {
   /** On-time share the client expects over its recent shipments (0..1). */
   sla: number;
   termDays: number;
+  /**
+   * Off-peak deliveries agreed (systems/offPeak.ts): the client's deliveries avoid the rush hours, booked at the other
+   * hours instead, for OFF_PEAK.discount less a pallet. Missing: any time, as offered.
+   */
+  offPeak?: boolean;
 }
 
 export type ContractStatus = 'active' | 'ended' | 'terminated' | 'cancelled';
@@ -1401,6 +1490,8 @@ export interface Contract {
   renewalOffered: boolean;
   /** Signed before the player took over (the site's opening clients). */
   starter: boolean;
+  /** An off-peak change agreed and waiting for the next midnight, when it takes effect (systems/offPeak.ts). */
+  offPeakChange?: { on: boolean; at: number };
 }
 
 export interface ContractOffer {

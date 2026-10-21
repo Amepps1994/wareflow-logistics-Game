@@ -8,6 +8,7 @@ import type { Tone } from '../../../game/ui-model/describe';
 import { AnimatedNumber, Progress, Section, Sparkline, cx } from '../../ui/primitives';
 import { panelStyles as s } from './common';
 import { DelaySection } from './DelaySection';
+import { TrafficSection } from './TrafficSection';
 import { DaysChart } from './DaysChart';
 
 function Metric({ label, value, unit, sub, series, tone = 'info', title }: { label: string; value: ReactNode; unit?: string; sub?: ReactNode; series?: number[]; tone?: Tone; title?: string }) {
@@ -68,6 +69,8 @@ export function PerformancePanel() {
       </Section>
 
       <DelaySection />
+
+      <TrafficSection />
 
       <Section title="Finances" aside="today" className={s.block}>
         <div className={s.money}>

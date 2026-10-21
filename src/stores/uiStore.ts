@@ -66,7 +66,8 @@ export type CameraRequest =
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type CameraRequestInput = DistributiveOmit<CameraRequest, 'seq'>;
 
-export type RightTab = 'overview' | 'contracts' | 'stock' | 'staff' | 'upgrades' | 'performance';
+/** schedule, the Dock schedule, has no tab of its own: the Contracts page, a dock, the trucks list and B open it. */
+export type RightTab = 'overview' | 'contracts' | 'stock' | 'staff' | 'upgrades' | 'performance' | 'schedule';
 /** Each page's name, as on its tab along the top of the screen. */
 export const TAB_LABEL: Record<RightTab, string> = {
   overview: 'Overview',
@@ -75,6 +76,7 @@ export const TAB_LABEL: Record<RightTab, string> = {
   staff: 'Staff',
   upgrades: 'Upgrades',
   performance: 'Performance',
+  schedule: 'Dock schedule',
 };
 export type FleetTab = 'docks' | 'forklifts' | 'trucks';
 export type Overlay = 'none' | 'search' | 'notifications' | 'settings' | 'help' | 'site' | 'profile' | 'goals';
@@ -104,6 +106,8 @@ export interface UiStore {
   following: boolean;
   /** The Operations view is on (the renderer says so; not saved). */
   operations: boolean;
+  /** The traffic heat map on the warehouse floor (ui-model/traffic; off at the start of every session). */
+  heatmap: boolean;
   /** Upgrades bought this session, for the day report's look at what they were expected to ease (not saved). */
   decisions: DecisionNote[];
   camera: CameraRequest | null;
@@ -146,6 +150,7 @@ export interface UiStore {
   updateSettings: (patch: Partial<UiSettings>) => void;
   setFollowing: (on: boolean) => void;
   setOperations: (on: boolean) => void;
+  setHeatmap: (on: boolean) => void;
   noteDecision: (n: DecisionNote) => void;
   requestCamera: (req: CameraRequestInput) => void;
   setOverlay: (o: Overlay) => void;
@@ -174,6 +179,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   settings: initialSettings(),
   following: false,
   operations: false,
+  heatmap: false,
   decisions: [],
   camera: null,
   overlay: 'none',
@@ -216,6 +222,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   },
   setFollowing: (following) => set({ following }),
   noteDecision: (n) => set((u) => ({ decisions: [...u.decisions, n].slice(-12) })),
+  setHeatmap: (heatmap) => set({ heatmap }),
   setOperations: (operations) => {
     if (get().operations !== operations) set({ operations });
   },

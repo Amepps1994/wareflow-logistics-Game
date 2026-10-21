@@ -3,9 +3,10 @@
  * each with a face and hair of their own (picked from their staff number, like
  * their name). On the floor they wear a hi-vis vest (orange operators, lime
  * dock checkers, blue clerks, yellow sorters) and a white hard hat, and the
- * dock checkers and sorters carry a hand scanner while they work. Walkers
+ * dock checkers and sorters carry a hand scanner at their posts. Walkers
  * swing their legs and arms as they go, and bob a little with each step; a
- * checker at work holds the scanner up in front; a driver sits on every crewed
+ * checker holds the scanner up while a truck is loaded or unloaded at the door, a sorter while a pallet is on the
+ * bench, and low at their side while there is nothing to check (workPose); a driver sits on every crewed
  * forklift with both hands on the wheel (an uncrewed forklift has an empty
  * seat); the office staff sit at their desks in the office block in shirt
  * sleeves and a lanyard, no hard hat (layout/officeDesks.ts).
@@ -173,9 +174,29 @@ const ARM_SWING = 0.6;
 const ARMS_ON_WHEEL = 1.05;
 const ARMS_RESTING = 0.8;
 const ARM_SCANNING = 0.95;
+/** A checker or sorter at their post with nothing to check: the scanner held low at their side. */
+const ARM_READY = 0.18;
+/** The scanning arm's small rise and fall while scanning (radians), and how fast it goes (a cycle a sim second, frozen when paused). */
+const SCAN_NOD = 0.12;
+const SCAN_RATE = Math.PI * 2;
 
 const MAX_START = 48;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
+
+/**
+ * What a checker or sorter at their post is doing, from the game's own state: 'scan' while there is real work (a truck
+ * being loaded or unloaded at the checker's door, a pallet on the sorter's bench), 'ready' at the post with nothing to
+ * check, null for anyone else. The scanner goes up only for 'scan'.
+ */
+export function workPose(s: GameState, m: StaffMember): 'scan' | 'ready' | null {
+  if (m.status !== 'working') return null;
+  if (m.role === 'checker' && m.post?.kind === 'dock') {
+    const t = s.docks[m.post.id]?.truckId ? s.trucks[s.docks[m.post.id]!.truckId!] : undefined;
+    return t && (t.status === 'loading' || t.status === 'unloading') ? 'scan' : 'ready';
+  }
+  if (m.role === 'sorter' && m.post?.kind === 'sort') return m.sorting ? 'scan' : 'ready';
+  return null;
+}
 
 /** The staff number in an id (ST-012 → 12). */
 const numberOf = (id: string) => Number(id.slice(3)) || 0;
@@ -305,7 +326,7 @@ export class PeopleLayer {
     for (const im of meshes) im.setMatrixAt(i, this.m);
   }
 
-  update(s: GameState, alpha: number): void {
+  update(s: GameState, alpha: number, calm = false): void {
     const people = Object.values(s.staff ?? {});
     const shown: { m: StaffMember; x: number; y: number; z: number; h: number; seated: boolean; desk?: boolean; bench?: boolean }[] = [];
     for (const m of people) {
@@ -371,8 +392,11 @@ export class PeopleLayer {
       this.color.set(HAIR_COLORS[personHash(s.seed ^ 0x2c6b1f, n) % HAIR_COLORS.length]!);
       this.hairBand.setColorAt(i, this.color);
       this.hairCap.setColorAt(i, this.color);
-      // a hand scanner while a checker or a sorter is at their post, held up in the right hand
-      const scanning = !p.seated && (p.m.role === 'checker' || p.m.role === 'sorter') && p.m.status === 'working';
+      // a hand scanner while a checker or a sorter is at their post: held up while there is something to check (with a
+      // small nod, frozen when the game is paused or motion is reduced), held low at their side while there is not
+      const pose = p.seated ? null : workPose(s, p.m);
+      const scanning = pose === 'scan';
+      const nod = scanning && !calm ? Math.sin(s.time * SCAN_RATE + n) * SCAN_NOD : 0;
       for (const [leg, side, sign] of [
         [this.legL, -0.11, 1],
         [this.legR, 0.11, -1],
@@ -391,9 +415,9 @@ export class PeopleLayer {
           hand.setMatrixAt(i, this.zero);
           continue;
         }
-        const angle = p.seated ? (p.bench ? ARMS_RESTING : ARMS_ON_WHEEL) : scanning && sign < 0 ? ARM_SCANNING : -sign * swing * ARM_SWING;
+        const angle = p.seated ? (p.bench ? ARMS_RESTING : ARMS_ON_WHEEL) : pose && sign < 0 && !walking ? (scanning ? ARM_SCANNING + nod : ARM_READY) : -sign * swing * ARM_SWING;
         this.limb(i, angle, 0, SHOULDER, side, arm, hand);
-        if (sign < 0) this.scanner.setMatrixAt(i, scanning ? this.m : this.zero);
+        if (sign < 0) this.scanner.setMatrixAt(i, pose ? this.m : this.zero);
       }
       // pick box (walkers, people at desks and on the benches: drivers are picked with their forklift)
       if (p.seated && !p.desk && !p.bench) this.m.makeScale(0, 0, 0);

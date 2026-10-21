@@ -19,6 +19,8 @@ import { DOCK_REPAIR, ECONOMY, FORKLIFT } from '../../game/config/balance';
 import { product } from '../../data/products';
 import { TRUCK_STATUS_LABEL, entityLabel } from '../../game/ui-model/describe';
 import { bottleneckTab, bottlenecks } from '../../game/ui-model/views';
+import { inService, nextNight, serviceBlock } from '../../game/systems/maintenance';
+import { SERVICE } from '../../game/config/maintenance';
 import { creditBlocker } from '../../game/ui-model/blockers';
 import { audio } from '../../game/audio/audioService';
 import { effectiveFixtures, type SiteId } from '../../game/config/sites';
@@ -329,6 +331,16 @@ export function forkliftActions(s: GameState, f: Forklift): Action[] {
       disabled: !!f.carried,
       run: () => runCommand('forkliftResume', f.id),
     });
+  }
+  // preventive service (systems/maintenance): now if it is free, or booked for tonight at the lower rate
+  if (!inService(s, f)) {
+    if (f.serviceAt !== undefined) {
+      out.push({ id: 'service-cancel', label: 'Call off its service', hint: `Booked from ${clockString(f.serviceAt)}`, icon: 'repair', run: () => runCommand('forkliftCancelService', f.id) });
+    } else {
+      const block = serviceBlock(s, f);
+      out.push({ id: 'service-now', label: `Service now · $${SERVICE.feeNow}`, hint: block ?? `Off the floor for ${SERVICE.minutes} min`, icon: 'repair', disabled: !!block, run: () => runCommand('forkliftService', f.id, 'now') });
+      out.push({ id: 'service-night', label: `Service tonight · $${SERVICE.feeNight}`, hint: `From ${clockString(nextNight(s))}, once it is free`, icon: 'repair', run: () => runCommand('forkliftService', f.id, 'tonight') });
+    }
   }
   return out;
 }

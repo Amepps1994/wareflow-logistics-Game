@@ -32,6 +32,8 @@ import { IN_DESKTOP_APP, flushSaves } from '../desktop';
 import { isWarehouseSize } from '../config/warehouse';
 import { upgradeXpCurve } from '../config/levels';
 import { bayFromBefore } from '../layout/carPark';
+import { readTraffic } from '../systems/trafficMeter';
+import { readMaintenance } from '../systems/maintenance';
 
 export interface UiSettings {
   labels: 'smart' | 'all' | 'off';
@@ -631,6 +633,19 @@ function normalise(state: GameState): GameState {
   // the weather plan (a save from before weather has none: the system plans from the day it is loaded), and the safety record
   out.weather = over(fresh.weather, state.weather);
   out.safety = over(fresh.safety, state.safety);
+  // the Dock schedule's rebookings today (a save from before it has none), and each moved booking's first slot: one
+  // that does not read right is dropped (the truck keeps the arrival it has, and nothing can be undone)
+  out.appointments = over(fresh.appointments, state.appointments);
+  // the heat map's traffic record: well-formed buckets only (a save from before it starts an empty one)
+  out.traffic = readTraffic(state.traffic);
+  // forklift services: the record (a save from before them gets a fresh stream), and each forklift's service times
+  out.maintenance = readMaintenance(state.maintenance, out.seed);
+  for (const t of Object.values(out.trucks)) {
+    const a: unknown = t.appointment;
+    if (a === undefined) continue;
+    const okNum = (k: string) => isRecord(a) && typeof a[k] === 'number' && Number.isFinite(a[k]);
+    if (!['bookedEta', 'bookedSpawnAt', 'changes', 'changedAt', 'free', 'fees', 'day'].every(okNum)) delete t.appointment;
+  }
   out.safety.accidentDays = out.safety.accidentDays.filter((d) => typeof d === 'number' && Number.isFinite(d));
   if (!isWeatherKind(out.weather.current)) out.weather.current = 'clear';
   out.weather.spells = out.weather.spells.filter((sp) => isRecord(sp) && isWeatherKind(sp.kind) && typeof sp.from === 'number' && typeof sp.to === 'number' && typeof sp.intensity === 'number');
@@ -646,6 +661,7 @@ function normalise(state: GameState): GameState {
     f.driverId ??= null;
     f.chargeAfterJob ??= false;
     f.holdX ??= null;
+    for (const k of ['serviceUntil', 'servicedAt', 'serviceAt'] as const) if (f[k] !== undefined && !(typeof f[k] === 'number' && Number.isFinite(f[k]))) delete f[k];
   }
   // from before clients collected the stock they left
   for (const sh of Object.values(out.shipments)) sh.collection ??= false;

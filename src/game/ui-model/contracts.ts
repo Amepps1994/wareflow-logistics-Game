@@ -12,6 +12,8 @@ import { cancelFee, dailyValue, dailyXp, inStarterGrace, inStarterTerm, judgedFr
 import { clockString, fmtDuration, fmtInt, fmtMoney, gameMinutes, plural } from '../../utils/format';
 import { EXIT_ALLOWANCE, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { Tone } from './describe';
+import { OFF_PEAK } from '../config/appointments';
+import { rushWords } from '../systems/offPeak';
 
 const minutesToSim = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
 
@@ -73,6 +75,8 @@ export interface OfferCard {
 
 export interface ContractCard {
   id: string;
+  /** Off-peak deliveries (systems/offPeak): where they stand, what is asked for, the change waiting for midnight; null for a client with no deliveries. */
+  offPeak: { on: boolean; wants: boolean; text: string; change: string; hint: string } | null;
   client: string;
   category: string;
   starter: boolean;
@@ -200,6 +204,22 @@ export function contractCard(s: GameState, c: Contract): ContractCard {
     endsIn: remaining(c.endsAt - s.time),
     renewalOffered: s.contracts.offers.some((o) => o.renewalOf === c.id),
     cancelFee: fmtMoney(cancelFee(c)),
+    offPeak: offPeakLine(c),
+  };
+}
+
+/** The client's delivery agreement in words, what the player can ask for, and when a change takes effect. */
+function offPeakLine(c: Contract): ContractCard['offPeak'] {
+  if (c.terms.inPerDay <= 0) return null;
+  const pct = Math.round(OFF_PEAK.discount * 100);
+  const on = !!c.terms.offPeak;
+  const change = c.offPeakChange ? `from midnight: ${c.offPeakChange.on ? `off-peak (−${pct}%)` : 'any time'}` : '';
+  return {
+    on,
+    wants: c.offPeakChange ? c.offPeakChange.on : on,
+    text: on ? `Deliveries off-peak, outside ${rushWords()} (−${pct}% a pallet in)` : 'Deliveries at any time',
+    change,
+    hint: `Off-peak: the client books no delivery that would arrive ${rushWords()}, and sends them at the other hours instead, for ${pct}% less a pallet delivered. A change starts at midnight and holds for the day.`,
   };
 }
 

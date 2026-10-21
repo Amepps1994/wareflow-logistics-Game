@@ -21,12 +21,12 @@ import { SLA } from '../config/contracts';
 import { collecting, inStarterTerm, onTimeShare } from '../systems/contractSystem';
 import { fleetCongestion, shipmentDelayText, shipmentLostText } from './delays';
 import {
-  FORKLIFT_STATUS_LABEL,
   FORKLIFT_STATUS_TONE,
   TRUCK_STATUS_LABEL,
   TRUCK_STATUS_TONE,
   dockActivity,
   forkliftActivity,
+  forkliftStatusLabel,
   onItsWay,
   runningLate,
   shipmentClock,
@@ -36,6 +36,8 @@ import {
 } from './describe';
 import { conveyorDockFor } from '../systems/conveyorSystem';
 import { capacityForecast } from '../systems/capacityForecast';
+import { bunchedArrivals } from './schedule';
+import { inService } from '../systems/maintenance';
 import { LIMIT_LABEL, capacityView, offerCapacity } from './capacity';
 import { CONVEYOR } from '../layout/conveyors';
 
@@ -282,7 +284,7 @@ export function forkliftRows(s: GameState): ForkliftRow[] {
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((f) => ({
       id: f.id,
-      status: FORKLIFT_STATUS_LABEL[f.status],
+      status: forkliftStatusLabel(s, f),
       tone: FORKLIFT_STATUS_TONE[f.status],
       activity: forkliftActivity(s, f, L),
       battery: Math.round(f.battery),
@@ -758,11 +760,13 @@ export interface Bottleneck {
   staff?: boolean;
   /** Dealt with in the Contracts tab (an unhappy client, offers waiting). */
   contracts?: boolean;
+  /** Dealt with in the Dock schedule (booked arrivals bunched at the doors). */
+  schedule?: boolean;
 }
 
 /** The tab where an issue is dealt with, if any. */
-export function bottleneckTab(b: Bottleneck): 'staff' | 'contracts' | 'upgrades' | null {
-  return b.staff ? 'staff' : b.contracts ? 'contracts' : b.upgrade ? 'upgrades' : null;
+export function bottleneckTab(b: Bottleneck): 'staff' | 'contracts' | 'upgrades' | 'schedule' | null {
+  return b.staff ? 'staff' : b.contracts ? 'contracts' : b.schedule ? 'schedule' : b.upgrade ? 'upgrades' : null;
 }
 
 /**
@@ -822,6 +826,9 @@ export function bottlenecks(s: GameState): Bottleneck[] {
       upgrade: moreDocks,
     });
   }
+  // booked trucks the door timeline expects to queue, when the Dock schedule could spread them with today's free changes
+  const bunched = bunchedArrivals(s);
+  if (bunched) out.push({ id: 'bunched', tone: 'info', title: bunched.title, detail: bunched.detail, entity: null, schedule: true });
   // docked trucks that cannot progress
   for (const t of Object.values(s.trucks)) {
     if (t.status !== 'waiting' || !t.assignedDock) continue;
@@ -873,7 +880,8 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   // forklifts
   for (const f of Object.values(s.forklifts)) {
     const broken = f.brokenUntil > s.time;
-    if (broken) out.push({ id: `broken:${f.id}`, tone: 'bad', title: `${f.id} broken down`, detail: `Back in service ${clockString(f.brokenUntil)}.`, entity: { kind: 'forklift', id: f.id } });
+    // a forklift off the floor for a service it was sent to is no problem to flag (systems/maintenance)
+    if (broken && !inService(s, f)) out.push({ id: `broken:${f.id}`, tone: 'bad', title: `${f.id} broken down`, detail: `Back in service ${clockString(f.brokenUntil)}.`, entity: { kind: 'forklift', id: f.id } });
     else if (f.battery < 20 && !f.chargerId) out.push({ id: `bat:${f.id}`, tone: 'warn', title: `${f.id} battery ${Math.round(f.battery)}%`, detail: 'Send it to a charger before it runs flat.', entity: { kind: 'forklift', id: f.id }, upgrade: buyable('fastCharger') });
     if (!broken && f.status !== 'charging' && f.blockedFor > 20) {
       // why, in the same words as its panel: the lane it queues for, the junction, a breakdown or a held forklift ahead

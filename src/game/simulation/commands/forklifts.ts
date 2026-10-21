@@ -11,6 +11,7 @@ import { cancelTaskBack, chargerOpen, freeCharger, refreshStatus, sendToCharger 
 import { BOX_DEPTH } from '../../systems/junctions';
 import { canWork, crewed } from '../../systems/staffSystem';
 import { INTERIOR } from '../../layout/siteLayout';
+import { cancelService, serviceForklift } from '../../systems/maintenance';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
 
 /** A side lane's name for the player (null for the cross aisle and the parking bays beside it). */
@@ -248,5 +249,18 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     return ok(`${f.id} is available for work.`);
   }
 
-  return { forkliftPickUp, forkliftStoreAt, forkliftDeliverToDock, forkliftMoveTo, forkliftCharge, forkliftResume };
+  /** A preventive service now (the forklift must be free) or booked for tonight (systems/maintenance). */
+  function forkliftService(id: string, when: 'now' | 'tonight'): CommandResult {
+    const c = ctx();
+    const r = serviceForklift(c, id, when === 'tonight' ? 'tonight' : 'now');
+    if (r.ok) c.fx.push({ type: 'sound', id: 'click' });
+    return r.ok ? ok(r.message) : fail(r.message);
+  }
+
+  function forkliftCancelService(id: string): CommandResult {
+    const r = cancelService(ctx(), id);
+    return r.ok ? ok(r.message) : fail(r.message);
+  }
+
+  return { forkliftPickUp, forkliftStoreAt, forkliftDeliverToDock, forkliftMoveTo, forkliftCharge, forkliftResume, forkliftService, forkliftCancelService };
 }

@@ -1,7 +1,7 @@
 import type { EntityRef } from '../../types/game';
 import { TAB_LABEL, useUiStore, type RightTab } from '../../stores/uiStore';
 import { IconButton, cx } from '../ui/primitives';
-import { IconChevronLeft, IconPanelRightClose, IconPanelRightOpen, IconLayoutDashboard, IconChartColumn, IconSparkles, IconUsers, IconHandshake, IconBoxes, IconX, type IconComponent } from '../ui/icons';
+import { IconChevronLeft, IconPanelRightClose, IconPanelRightOpen, IconLayoutDashboard, IconChartColumn, IconSparkles, IconUsers, IconHandshake, IconBoxes, IconX, IconCalendarClock, type IconComponent } from '../ui/icons';
 import { OverviewPanel } from './panels/OverviewPanel';
 import { PerformancePanel } from './panels/PerformancePanel';
 import { UpgradesPanel } from './panels/UpgradesPanel';
@@ -14,6 +14,7 @@ import { TractorPanel } from './panels/TractorPanel';
 import { StaffPanel } from './panels/StaffPanel';
 import { PersonPanel } from './panels/PersonPanel';
 import { ContractsPanel } from './panels/ContractsPanel';
+import { SchedulePanel } from './panels/SchedulePanel';
 import s from './RightPanel.module.css';
 
 /** Each page's icon, as on its tab along the top of the screen (ui/NavTabs). */
@@ -24,6 +25,7 @@ const TAB_ICON: Record<RightTab, IconComponent> = {
   staff: IconUsers,
   upgrades: IconSparkles,
   performance: IconChartColumn,
+  schedule: IconCalendarClock,
 };
 
 function TabBody({ tab }: { tab: RightTab }) {
@@ -38,6 +40,8 @@ function TabBody({ tab }: { tab: RightTab }) {
       return <UpgradesPanel />;
     case 'staff':
       return <StaffPanel />;
+    case 'schedule':
+      return <SchedulePanel />;
     default:
       return <OverviewPanel />;
   }

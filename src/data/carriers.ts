@@ -16,7 +16,8 @@ export const CARRIERS: Carrier[] = [
   { id: 'kestrel', name: 'Kestrel Express', accent: '#6d5ce0', cab: 'white' },
   { id: 'pinecrest', name: 'Pinecrest Carriers', accent: '#37a24b', cab: 'accent' },
   { id: 'redwing', name: 'Redwing Logistics', accent: '#e14b3f', cab: 'white' },
-  { id: 'wareflow', name: 'WareFlow Fleet', accent: '#2554e8', cab: 'accent' },
+  // the company's own trucks: white cabs, its blue on the box (Graphics 2.0, after the reference: blue cabs read as toys)
+  { id: 'wareflow', name: 'WareFlow Fleet', accent: '#2554e8', cab: 'white' },
 ];
 
 export const CARRIER_BY_ID: Record<string, Carrier> = Object.fromEntries(CARRIERS.map((c) => [c.id, c]));

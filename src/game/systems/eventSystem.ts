@@ -17,6 +17,7 @@ import { clearSpot, dropLocks, holdingPosition, leaveCharger } from './taskSyste
 import { INTERIOR, type SiteLayout } from '../layout/siteLayout';
 import { mouths } from '../pathfinding/navGraph';
 import { officeEffects } from './officeEffects';
+import { faultCaught } from './maintenance';
 
 const opt = (id: string, label: string, tone: EventOption['tone'], hint: string, cost?: number): EventOption => ({ id, label, tone, hint, ...(cost ? { cost } : {}) });
 
@@ -43,7 +44,8 @@ export function eventSystem(ctx: SimContext): void {
   const open = s.events.some((e) => !e.resolved);
   if (open || s.time < s.scheduler.nextEventAt) return;
   const ev = createRandomEvent(ctx);
-  s.scheduler.nextEventAt = s.time + (ev ? rand(s, EVENTS.minGap, EVENTS.maxGap) : 20);
+  // a breakdown a service caught takes its turn like a decision (the next comes no sooner than after one)
+  s.scheduler.nextEventAt = s.time + (ev || caught ? rand(s, EVENTS.minGap, EVENTS.maxGap) : 20);
 }
 
 /**
@@ -84,8 +86,12 @@ const WEIGHTS: Record<EventKind, number> = {
   damagedPallet: 0.8,
 };
 
+/** A breakdown caught by a forklift's service this time round: no decision is raised in its place. */
+let caught = false;
+
 function createRandomEvent(ctx: SimContext): GameEvent | null {
   const { s } = ctx;
+  caught = false;
   const kinds = (Object.keys(WEIGHTS) as EventKind[]).filter((k) => !s.scheduler.lastEventKinds.slice(-2).includes(k));
   // IT keeps the warehouse system honest, so stock goes missing (or uncounted) less often
   const mismatch = officeEffects(s).mismatch;
@@ -93,6 +99,7 @@ function createRandomEvent(ctx: SimContext): GameEvent | null {
     // grouped storage keeps each product together, so stock goes missing (or uncounted) less often
     const kind = weightedPick(s, kinds, (k) => WEIGHTS[k] * (k === 'inventoryMismatch' ? mismatch * (s.slotting?.strategy === 'grouped' ? 0.4 : 1) : 1));
     const ev = buildEvent(ctx, kind);
+    if (caught) return null;
     if (ev) {
       s.events.push(ev);
       s.scheduler.lastEventKinds.push(kind);
@@ -160,6 +167,11 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
       const fl = Object.values(s.forklifts).filter((f) => f.brokenUntil <= s.time && !f.carried && f.status !== 'charging');
       if (fl.length < 2) return null;
       const f = pick(s, fl);
+      // a fault on a forklift serviced lately may be caught before it fails (systems/maintenance: its own random stream)
+      if (faultCaught(ctx, f)) {
+        caught = true;
+        return null;
+      }
       const seconds = 90;
       const { orderOver } = breakDown(ctx, f, seconds);
       const ev = base(

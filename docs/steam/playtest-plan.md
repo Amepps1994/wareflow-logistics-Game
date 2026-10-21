@@ -88,6 +88,16 @@ Readings for the playtest (to confirm or refute with people, not conclusions):
     they would change (a door opened to both, a dock, stock, nothing) and whether the game let them.
 23. In the Operations view, without selecting anything, say which doors are free, which have a truck on its way and
     which are taken or shut (the lights on the bollards); then check one in its panel.
+24. At a small site with trucks stacking up at the gate, open the Dock schedule without being told how (B, the
+    Contracts tab's door waits, a dock, the trucks list or Needs attention), move one booked arrival, and say what it
+    cost, what it may now be late for and why some trucks could not be moved; note time to the first move and errors.
+25. Press "Spread arrivals" once, then watch the next half hour and say whether fewer trucks waited, and whether they
+    would trust it again (it is an estimate; the page says what it leaves out).
+26. Turn on the traffic heat map, name the busiest lane and say why it is busy from the Forklift traffic list; say
+    whether buying another forklift would help there, and what else might.
+27. Look at a checker and a sorter for a minute each and say whether they look busy only when there is work.
+28. Blind comparison: shown two screenshots of the same moment (1.14.0 and this build, order shuffled), score each
+    1-5 for readability, industrial realism, appeal and clarity, and say what differs.
 
 Questions to ask at the end (their words, noted as said; the observer's own reading goes in a separate column):
 

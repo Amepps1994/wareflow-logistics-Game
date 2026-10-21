@@ -139,13 +139,20 @@ function Workload({ load }: { load: CapacityView }) {
 function DoorQueues({ lines }: { lines: DoorQueueLine[] }) {
   if (!lines.length) return null;
   return (
-    <ul className={cs.queues} aria-label="Door waits at the rush">
-      {lines.map((q) => (
-        <li key={q.direction} className={cs[`text-${q.tone}`]}>
-          {q.text}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className={cs.queues} aria-label="Door waits at the rush">
+        {lines.map((q) => (
+          <li key={q.direction} className={cs[`text-${q.tone}`]}>
+            {q.text}
+          </li>
+        ))}
+      </ul>
+      <div className={cs.loadActions}>
+        <Button size="sm" variant="ghost" icon={IconCalendarClock} title="Booked arrivals you can move to quieter quarter-hours (B)" onClick={() => useUiStore.getState().openTab('schedule')}>
+          Dock schedule
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -329,6 +336,17 @@ function Client({ c }: { c: ContractCard }) {
         </span>
       </div>
       <Service c={c} />
+      {c.offPeak ? (
+        <div className={cs.offPeak} title={c.offPeak.hint}>
+          <span>
+            {c.offPeak.text}
+            {c.offPeak.change ? <em> · {c.offPeak.change}</em> : null}
+          </span>
+          <Button size="sm" variant="ghost" onClick={(e: MouseEvent<HTMLButtonElement>) => feedback(e, runCommand('setContractOffPeak', c.id, !c.offPeak!.wants))}>
+            {c.offPeak.wants ? 'Back to any time' : 'Ask for off-peak'}
+          </Button>
+        </div>
+      ) : null}
       {c.warned ? (
         <Note tone="bad">
           {c.staysTerm

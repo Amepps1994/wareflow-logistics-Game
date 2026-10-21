@@ -62,6 +62,9 @@ import { SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
 import { clockString, hourOf } from '../src/utils/format';
 import type { DelayCause, GameState, ReputationCause } from '../src/types/game';
 import { CareerPlayer } from './lib/careerPlayer';
+import { planSpread } from '../src/game/systems/doorTimeline';
+import { APPOINTMENTS } from '../src/game/config/appointments';
+import { SERVICE } from '../src/game/config/maintenance';
 import { SCENARIOS, SEEDS12, type Run, type Scenario } from './lib/peakScenarios';
 import { Meter, digest, firstDiff, gm, ownTruck, pct, r1, worstDrop } from './lib/peakMeter';
 
@@ -91,6 +94,9 @@ export const COLLAPSE = { below: 50, dayBelow: 40 };
  */
 export const GATES = { points: 3, share: 0.05 };
 
+/** With --player=appointments: game minutes between the player's looks at the Dock schedule. */
+export const APPOINTMENT_EVERY = 5;
+
 // ---------------------------------------------------------------------------------------------------------------
 // Measuring one run
 
@@ -104,7 +110,11 @@ export interface RunResult {
   rep: { min: number; dayMins: Record<string, number>; worst2h: { drop: number; at: string }; worst6h: { drop: number; at: string; from: number }; collapsed: boolean; lostByCause: Partial<Record<ReputationCause, number>> };
   lateByDay: Record<string, Partial<Record<DelayCause, number>>>;
   lateTotal: Partial<Record<DelayCause, number>>;
-  docks: { occupiedPct: number; dwellP50: number; dwellP95: number; dwellMax: number; over3h: number; gateQueueMax: number };
+  docks: { occupiedPct: number; dwellP50: number; dwellP95: number; dwellMax: number; over3h: number; gateQueueMax: number; yardInP50: number; yardInP95: number; yardOutP50: number; yardOutP95: number; yardMean: number };
+  /** With --player=appointments(-paid): the Dock schedule's spread applied every APPOINTMENT_EVERY game minutes, and what it moved. */
+  appointments: { moves: number; free: number; charged: number; fees: number; skipped: number; plans: number } | null;
+  /** Breakdowns raised and (with --player=maintenance) services booked, their fees and the faults they caught. */
+  maintenance: { breakdowns: number; services: number; fees: number; caught: number };
   jobs: { waitingP95: number; waitingMax: number; heldToStartP95: number; heldToStartMax: number; ownDoorP95: number; ownDoorMax: number; starved30: number; ownDoorStarved30: number; starvedExamples: string[] };
   invariants: { count: number; examples: string[] };
   orphans: { count: number; examples: string[] };
@@ -149,7 +159,67 @@ export function runOne(sc: Scenario, seed: number, hours = sc.hours, trace?: Tra
   let reloadAt: string | null = null;
   let twinDiff: string | null = null;
   const ticks = Math.round(hours * HOUR * TICKS_PER_SEC);
+  // an experiment, not a gate: the player spreads booked arrivals in the Dock schedule (free changes only, or paid too)
+  const appt = flag('player') === 'appointments' ? 'free' : flag('player') === 'appointments-paid' ? 'paid' : null;
+  const tally = { moves: 0, free: 0, charged: 0, fees: 0, skipped: 0, plans: 0 };
+  // an experiment, not a gate: the player books every forklift's service for the night before its cover runs out
+  const maint = flag('player') === 'maintenance';
+  // an experiment, not a gate: the player agrees off-peak deliveries with every client (from the next midnight)
+  const offPeak = flag('player') === 'offpeak';
+  const serviceFleet = (r: Run) => {
+    for (const sim of r.player.sims()) {
+      const s = sim.state;
+      if (hourOf(s.time) < 21) continue;
+      for (const f of Object.values(s.forklifts)) {
+        const left = f.servicedAt === undefined ? -1 : f.servicedAt + SERVICE.coverHours * HOUR - s.time;
+        if (f.serviceAt === undefined && left < 12 * HOUR) r.player.commandsFor(sim).forkliftService(f.id, 'tonight');
+      }
+    }
+  };
+  const mt = { breakdowns: 0, services: 0, fees: 0, caught: 0 };
+  const seenEvents = new Set<string>();
+  const seenLog = new Set<string>();
+  const countMaintenance = () => {
+    for (const sim of run.player.sims()) {
+      const s = sim.state;
+      for (const ev of s.events) if (ev.kind === 'forkliftBreakdown' && !seenEvents.has(`${s.siteId}:${ev.id}`)) {
+        seenEvents.add(`${s.siteId}:${ev.id}`);
+        mt.breakdowns++;
+      }
+      for (const e of s.maintenance?.log ?? []) {
+        const key = `${s.siteId}:${e.at}:${e.forkliftId}:${e.kind}`;
+        if (seenLog.has(key)) continue;
+        seenLog.add(key);
+        if (e.kind === 'caught') mt.caught++;
+        if (e.kind === 'serviced') {
+          mt.services++;
+          mt.fees += e.cost;
+        }
+      }
+    }
+  };
+  const spread = (r: Run, count: boolean) => {
+    for (const sim of r.player.sims()) {
+      const plan = planSpread(sim.state, { paid: appt === 'paid' });
+      if (!plan.moves.length) continue;
+      const before = sim.state.economy.feesTotal;
+      const res = r.player.commandsFor(sim).applyArrivalPlan(plan.moves, appt === 'paid');
+      r.net.spread(sim.state);
+      if (!count) continue;
+      tally.plans++;
+      const moved = res.ok ? Number(/Moved (\d+)/.exec(res.message)?.[1] ?? 0) : 0;
+      tally.moves += moved;
+      tally.skipped += plan.moves.length - moved;
+      const fees = sim.state.economy.feesTotal - before;
+      tally.fees += fees;
+      tally.charged += Math.round(fees / APPOINTMENTS.fee);
+      tally.free += moved - Math.round(fees / APPOINTMENTS.fee);
+    }
+  };
   const step = (r: Run, i: number) => {
+    if (appt && i % (APPOINTMENT_EVERY * MIN * TICKS_PER_SEC) === 0) spread(r, r === run);
+    if (maint && i % TICKS_PER_SEC === 0) serviceFleet(r);
+    if (offPeak && i % (60 * TICKS_PER_SEC) === 0) for (const sim of r.player.sims()) for (const c of Object.values(sim.state.contracts.active)) if (c.status === 'active' && c.terms.inPerDay > 0 && !c.terms.offPeak && !c.offPeakChange) r.player.commandsFor(sim).setContractOffPeak(c.id, true);
     r.net.tick();
     if (i % 60 === 0) r.net.drainEffects();
     r.player.handleEvents();
@@ -166,6 +236,7 @@ export function runOne(sc: Scenario, seed: number, hours = sc.hours, trace?: Tra
       if (!twinDiff && i % (HOUR * TICKS_PER_SEC) === 0 && digest(twin.net) !== digest(run.net)) twinDiff = `d${run.home.state.day} ${clockString(run.home.state.time)} ${firstDiff(JSON.parse(digest(run.net)), JSON.parse(digest(twin.net)))}`;
     }
     if (i % TICKS_PER_SEC === 0) {
+      countMaintenance();
       m.second(run.home, run.player.sims());
       trace?.(run, m);
       // the first evening from day 3 with a job held by a lane as well; from day 5, any evening moment with a pallet
@@ -231,6 +302,8 @@ export function runOne(sc: Scenario, seed: number, hours = sc.hours, trace?: Tra
     invariants: { count: m.invariantCount, examples: m.invariants },
     orphans: { count: m.orphanCount, examples: m.orphanExamples },
     economy: { count: m.economyCount, examples: m.economyExamples },
+    appointments: appt ? tally : null,
+    maintenance: mt,
     reload: sc.reload ? { at: reloadAt ?? 'never (no such moment found)', identical: !!reloadAt && !twinDiff, firstDifference: reloadAt ? twinDiff : 'not reloaded' } : null,
     secs: Math.round((Date.now() - t0) / 1000),
   };

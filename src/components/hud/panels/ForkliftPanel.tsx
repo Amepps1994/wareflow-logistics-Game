@@ -1,7 +1,9 @@
 import { useSim } from '../../../hooks/useSim';
 import { getLayout } from '../../../game/layout/siteLayout';
 import { product } from '../../../data/products';
-import { FORKLIFT_STATUS_LABEL, FORKLIFT_STATUS_TONE, forkliftActivity } from '../../../game/ui-model/describe';
+import { FORKLIFT_STATUS_TONE, forkliftActivity, forkliftStatusLabel } from '../../../game/ui-model/describe';
+import { serviceLine } from '../../../game/systems/maintenance';
+import { SERVICE } from '../../../game/config/maintenance';
 import { fmtSpeedKmh } from '../../../utils/format';
 import { KV, Progress, Section, IconButton } from '../../ui/primitives';
 import { IconForklift, IconFocus, IconLocateFixed } from '../../ui/icons';
@@ -38,6 +40,8 @@ export function ForkliftPanel({ id }: { id: string }) {
       operator: f.operator,
       model: f.model,
       status: f.status,
+      statusLabel: forkliftStatusLabel(st, f),
+      service: serviceLine(st, f),
       activity: forkliftActivity(st, f, L),
       battery: Math.round(f.battery),
       charging,
@@ -79,7 +83,7 @@ export function ForkliftPanel({ id }: { id: string }) {
         eyebrow={`Forklift · ${v.homeZone}`}
         title={v.id}
         subtitle={`${v.operator} · ${v.model}`}
-        chip={FORKLIFT_STATUS_LABEL[v.status]}
+        chip={v.statusLabel}
         chipTone={FORKLIFT_STATUS_TONE[v.status]}
         actions={
           <>
@@ -166,6 +170,13 @@ export function ForkliftPanel({ id }: { id: string }) {
         <ActionButtons build={(st) => (st.forklifts[id] ? forkliftActions(st, st.forklifts[id]) : [])} />
         <p className={s.hint}>
           Right-click a pallet to pick it up, a rack slot to store it, a dock to deliver it, or the floor to drive there.
+        </p>
+      </Section>
+
+      <Section title="Service">
+        <p className={s.hint}>
+          {v.service} A service takes it off the floor for {SERVICE.minutes} minutes; for two days after, about half of the faults that would stop it are caught first.
+          Tonight's rate is lower, and it starts once the forklift is free.
         </p>
       </Section>
     </div>

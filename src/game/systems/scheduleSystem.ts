@@ -23,6 +23,8 @@ import { clamp } from '../../utils/math';
 import { hourOf, simSecondsFromGameMinutes } from '../../utils/format';
 import { releaseOutbound } from './shipmentSystem';
 import { officeEffects } from './officeEffects';
+import { OFF_PEAK_RATE_MEAN, applyOffPeakChange, deferDelivery } from './offPeak';
+import { OFF_PEAK } from '../config/appointments';
 
 /** Sim seconds from spawning on the road to stopping at the barrier. */
 export const ROAD_TRAVEL = { west: 22, east: 16 };
@@ -58,7 +60,8 @@ export function contractBooking(c: Contract): Booking {
     truckKinds: t.truckKinds,
     unloadWindow: t.unloadWindow,
     loadWindow: t.loadWindow,
-    rateIn: t.rateIn,
+    // off-peak deliveries agreed: the client pays that much less a pallet (systems/offPeak)
+    rateIn: t.offPeak ? t.rateIn * (1 - OFF_PEAK.discount) : t.rateIn,
     rateOut: t.rateOut,
     expressShare: t.expressShare,
     destinations: c.destinations,
@@ -112,11 +115,19 @@ export function scheduleSystem(ctx: SimContext): void {
   let busy = trafficLoad(s);
   for (const c of Object.values(s.contracts.active)) {
     if (c.status !== 'active') continue;
+    // an off-peak agreement asked for takes effect at its midnight (systems/offPeak)
+    if (c.offPeakChange) applyOffPeakChange(c, s.time);
     // the peak season brings more trucks: far more for the post and the parcel carriers (config/peak.ts)
     const volume = peakVolume(s.day, c.skus);
     if (s.time >= c.nextInAt) {
-      if (busy < cap && scheduleInbound(ctx, { booking: contractBooking(c), routine: true })) busy++;
-      c.nextInAt = s.time + (busy < cap ? bookingInterval(s, c.terms.inPerDay * volume) : simSecondsFromGameMinutes(10));
+      // an off-peak client books no delivery that would come in the rush: it waits until after (no random draw)
+      const wait = deferDelivery(c, s.time);
+      if (wait !== null) c.nextInAt = wait;
+      else {
+        if (busy < cap && scheduleInbound(ctx, { booking: contractBooking(c), routine: true })) busy++;
+        const mean = c.terms.offPeak ? OFF_PEAK_RATE_MEAN : RATE_MEAN;
+        c.nextInAt = s.time + (busy < cap ? bookingInterval(s, c.terms.inPerDay * volume, mean) : simSecondsFromGameMinutes(10));
+      }
     }
     if (s.time >= c.nextOutAt) {
       if (busy < cap && scheduleOutbound(ctx, { booking: contractBooking(c) })) busy++;
@@ -137,8 +148,8 @@ function trafficLoad(s: GameState): number {
 }
 
 /** Sim seconds until the next booking for a flow of `perDay` trucks a day (rush hours busier, nights quieter: TRAFFIC). */
-export function bookingInterval(s: GameState, perDay: number): number {
-  const minutes = ((24 * 60) / Math.max(0.1, perDay)) * (RATE_MEAN / rateAt(hourOf(s.time)));
+export function bookingInterval(s: GameState, perDay: number, mean = RATE_MEAN): number {
+  const minutes = ((24 * 60) / Math.max(0.1, perDay)) * (mean / rateAt(hourOf(s.time)));
   return simSecondsFromGameMinutes(minutes * rand(s, 0.75, 1.25));
 }
 
