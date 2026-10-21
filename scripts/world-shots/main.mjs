@@ -13,12 +13,17 @@
  *   SHOTS_QUALITY  ultra | high | balanced | low
  *   SHOTS_HUD      non-empty keeps the HUD
  *   SHOTS_PROFILE  the profile folder
+ *   SHOTS_SIZE     the window's size in CSS pixels (1920x1080)
+ *   SHOTS_CLIP     seconds: record each shot as frames of the game running at 1x instead of one picture
+ *   SHOTS_EVERY    ms between those frames (500)
+ *   SHOTS_HITCH    a number: time that many Operations presses (the frames after each, the WebGL programs) instead
+ *                  of taking the shots, and write hitch.json
  *   SHOTS_TOGGLES  a number: before the shots, press the Operations view that many times (on and off), a few frames
  *                  apart, and print what the renderer holds before and after (WebGL geometries, textures, programs,
  *                  draw calls, the JS heap): a leak check for the view
  */
 import { app, BrowserWindow, nativeImage } from 'electron';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const URL_ = process.env.SHOTS_URL ?? 'http://localhost:5199/';
@@ -27,6 +32,51 @@ const OUT = path.resolve(process.env.SHOTS_OUT ?? '.');
 const LIST = JSON.parse(readFileSync(process.env.SHOTS_LIST ?? '', 'utf8'));
 const QUALITY = process.env.SHOTS_QUALITY ?? 'high';
 const HUD = !!process.env.SHOTS_HUD;
+const [WIN_W, WIN_H] = (process.env.SHOTS_SIZE ?? '1920x1080').split('x').map(Number);
+const CLIP = Number(process.env.SHOTS_CLIP ?? 0);
+const EVERY = Number(process.env.SHOTS_EVERY ?? 500);
+const HITCH = Number(process.env.SHOTS_HITCH ?? 0);
+
+/**
+ * In the page: from the default view, the game running at 1x, press the Operations view `n` times, 1.6 s apart, and
+ * for each press the frames drawn in the 1.2 s after it and what WebGL holds before and after.
+ */
+const HITCH_PROBE = (n) => `(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const wf = window.__wf;
+  const gl = wf.renderer.renderer;
+  const held = () => ({ programs: gl.info.programs?.length ?? 0, textures: gl.info.memory.textures, geometries: gl.info.memory.geometries });
+  // which programs and textures a press brings in for the first time (what the first press waits for)
+  const programKeys = () => new Set((gl.info.programs ?? []).map((p) => String(p.cacheKey)));
+  const sceneOf = () => { let o = wf.renderer.warehouse?.group; while (o?.parent) o = o.parent; return o; };
+  const pending = () => { const out = new Map(); sceneOf()?.traverse((o) => { for (const m of [].concat(o.material ?? [])) for (const k of ['map', 'alphaMap', 'emissiveMap']) { const t = m[k]; if (t && !gl.properties.get(t).__webglTexture) out.set(t.uuid, (t.name || t.source?.data?.width + 'x' + t.source?.data?.height) + ' on ' + (o.name || o.parent?.name || o.type)); } }); return out; };
+  wf.game.getState().setSpeed(1);
+  const frames = [];
+  let last = performance.now();
+  let run = true;
+  const tick = (t) => { frames.push(t - last); last = t; if (run) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  await sleep(2500);
+  const out = [];
+  for (let i = 0; i < ${n}; i++) {
+    const before = held();
+    const keys0 = programKeys();
+    const tex0 = pending();
+    frames.length = 0;
+    const t0 = performance.now();
+    wf.ui.getState().requestCamera({ kind: 'operations' });
+    await sleep(1200);
+    const f = frames.slice().sort((a, b) => a - b);
+    const tex1 = pending();
+    const newPrograms = [...programKeys()].filter((k) => !keys0.has(k));
+    const uploaded = [...tex0].filter(([id]) => !tex1.has(id)).map(([, what]) => what);
+    out.push({ press: i + 1, on: wf.ui.getState().operations, newPrograms, uploaded, frames: f.length, maxMs: Math.round(f[f.length - 1] * 10) / 10, p95Ms: Math.round(f[Math.floor(f.length * 0.95)] * 10) / 10, medianMs: Math.round(f[Math.floor(f.length / 2)] * 10) / 10, before, after: held(), at: Math.round(t0) });
+    await sleep(400);
+  }
+  run = false;
+  wf.game.getState().setSpeed(0);
+  return JSON.stringify(out);
+})()`;
 const SETTINGS = { graphics: QUALITY, labels: HUD ? 'smart' : 'off', frameCap: 0, showFps: false, dayNight: true, weather: true, pauseInBackground: false, pauseForDecisions: false, sound: false, dayReport: false, reducedMotion: false };
 
 app.setPath('userData', process.env.SHOTS_PROFILE ?? path.join(OUT, '.profile'));
@@ -81,7 +131,7 @@ const POSE = (s) => `(() => {
 })()`;
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ width: 1920, height: 1080, useContentSize: true, show: false, focusable: false, skipTaskbar: true, backgroundColor: '#ffffff', webPreferences: { contextIsolation: true, backgroundThrottling: false } });
+  const win = new BrowserWindow({ width: WIN_W, height: WIN_H, useContentSize: true, show: false, focusable: false, skipTaskbar: true, backgroundColor: '#ffffff', webPreferences: { contextIsolation: true, backgroundThrottling: false } });
   const errors = [];
   win.webContents.on('console-message', (e) => {
     if (e.level === 'error') errors.push(String(e.message).slice(0, 300));
@@ -109,7 +159,13 @@ app.whenReady().then(async () => {
       const on = await win.webContents.executeJavaScript(`window.__wf.ui.getState().operations`, true);
       console.log(`after ${toggles} presses (Operations view ${on ? 'on' : 'off'}): ${await win.webContents.executeJavaScript(info, true)}`);
     }
-    for (const s of LIST) {
+    if (HITCH > 0) {
+      await win.webContents.executeJavaScript(POSE({ x: -21, z: -8, zoom: 1.12, yaw: Math.PI / 4, hour: 11, weather: 'clear', cutaway: 'auto' }), true);
+      const res = await win.webContents.executeJavaScript(HITCH_PROBE(HITCH), true);
+      writeFileSync(path.join(OUT, 'hitch.json'), res);
+      console.log(`hitch: ${res}`);
+    }
+    for (const s of HITCH > 0 ? [] : LIST) {
       await win.webContents.executeJavaScript(POSE(s), true);
       // the roof, the doors and the weather ease in over a second or two
       await sleep(s.weather === 'clear' ? 2600 : 4000);
@@ -119,6 +175,22 @@ app.whenReady().then(async () => {
         await sleep(s.run * 1000);
         await win.webContents.executeJavaScript(`window.__wf.game.getState().setSpeed(0)`, true);
         await sleep(300);
+      }
+      if (CLIP > 0) {
+        // the game running at 1x, a frame every EVERY ms: what moves, and in what order
+        const dir = path.join(OUT, `${s.name}-frames`);
+        mkdirSync(dir, { recursive: true });
+        await win.webContents.executeJavaScript(`window.__wf.game.getState().setSpeed(1)`, true);
+        const t0 = Date.now();
+        for (let k = 0; Date.now() - t0 < CLIP * 1000; k++) {
+          const next = t0 + k * EVERY;
+          if (next > Date.now()) await sleep(next - Date.now());
+          const img = await win.webContents.capturePage();
+          writeFileSync(path.join(dir, `${String(k).padStart(4, '0')}.png`), img.toPNG());
+        }
+        await win.webContents.executeJavaScript(`window.__wf.game.getState().setSpeed(0)`, true);
+        console.log(`${s.name}-frames/ (${CLIP}s every ${EVERY}ms)`);
+        continue;
       }
       const img = await win.webContents.capturePage();
       writeFileSync(path.join(OUT, `${s.name}.png`), img.toPNG());

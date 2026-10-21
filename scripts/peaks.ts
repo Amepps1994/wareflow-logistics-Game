@@ -36,7 +36,7 @@
  *   npm run sim:peaks -- [scenarios=all] [--seeds=N] [--hours=H] [--par=8] [--json=<file>] [--baseline=<file>]
  *                        [--baseline-out=<file> --label=<text>] [--reintroduce=v1.10-admission] [--player=forecast]
  *   npm run sim:peaks -- replay <scenario> <seed> [--hours=H] [--save=<file>] [--reintroduce=v1.10-admission]
- *   npm run sim:peaks -- save <scenario> <seed> <day> <hour> <file>
+ *   npm run sim:peaks -- save <scenario> <seed> <day> <hour> <file> [--busy=N]
  *
  * With `--baseline`, the gates (GATES) are judged against that file's medians and counts and the run fails (exit 1)
  * if one is not met; tests/fixtures/peaks/baseline-1.11.0.json is 1.11.0's and baseline-post-1.11.json the post-1.11
@@ -45,7 +45,8 @@
  * show that the gates still catch it. `replay` plays one run and prints its worst six game hours every ten game
  * minutes (reputation, lates, docks, held jobs, forklifts); `--save` writes a saved game at the start of that window,
  * to load in the game or photograph with scripts/world-shots.mjs. `save` writes a run's state at a given game day and
- * hour (tests/fixtures/saves/v1.11.0-grow-day4.json.gz is `save grow 1 4 14`). `--player=forecast` has the player judge offers by
+ * hour (tests/fixtures/saves/v1.11.0-grow-day4.json.gz is `save grow 1 4 14`); with `--busy=N` it plays on from that hour (three game hours at most) to the
+ * first moment with N trucks being loaded or unloaded at a door and a forklift carrying a pallet, for screenshots of the docks at work. `--player=forecast` has the player judge offers by
  * the capacity forecast (systems/capacityForecast) instead of the 1.12 estimate: an experiment on what heeding the
  * Contracts tab does, never a baseline (the baselines are made with the 1.12 estimate).
  */
@@ -561,6 +562,19 @@ else if (positional[0] === 'save') {
   const [seed, day, hour] = positional.slice(2, 5).map(Number);
   const file = positional[5];
   if (!sc || !file || [seed, day, hour].some((x) => !Number.isFinite(x))) throw new Error('usage: save <scenario> <seed> <day> <hour> <file>');
-  saveAt(sc, seed!, (s) => s.day > day! || (s.day === day && hourOf(s.time) >= hour!), file);
+  const busy = Number(flag('busy') ?? 0);
+  let from = -1;
+  saveAt(
+    sc,
+    seed!,
+    (s) => {
+      if (!(s.day > day! || (s.day === day && hourOf(s.time) >= hour!))) return false;
+      if (from < 0) from = s.time;
+      if (busy <= 0 || s.time - from > 3 * HOUR) return true;
+      const working = Object.values(s.trucks).filter((t) => t.status === 'loading' || t.status === 'unloading').length;
+      return working >= busy && Object.values(s.forklifts).some((f) => f.carried);
+    },
+    file,
+  );
 }
 else await suite();

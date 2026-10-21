@@ -2,22 +2,42 @@
 // build, pauses it, and photographs the world from fixed cameras at fixed hours and weather, with the HUD
 // hidden, so two runs on different code differ only in how the world is drawn. Development only.
 //
-//   node scripts/world-shots.mjs <out folder> [--save=<file>] [--quality=high] [--only=<name,...>] [--hud] [--toggles=N]
+//   node scripts/world-shots.mjs <out folder> [--save=<file>] [--quality=high] [--only=<name,...>] [--set=bay] [--hud] [--toggles=N]
+//                                [--size=1920x1080] [--scale=1] [--root=<worktree>] [--clip=<seconds>] [--every=<ms>]
+//                                [--hitch=N]
 //
 // The conveyor views need a save with conveyors (scripts/bench-save.ts <file> 150 20481 conveyor); a view with
 // `motion` also writes <name>-motion.png, the pixels that changed between two frames a moment apart.
 //
 // --save reuses a saved game (scripts/bench-save.ts writes one there first if the file does not exist yet),
 // so a later run photographs the very same moment. --hud keeps the HUD on. Each shot is <out>/<name>.png.
+//
+// --set=bay takes the loading-bay views (`bay-*`: the busiest door of the save up close by day, in rain, at dusk after
+// rain and at night, an empty door, the Operations view, a carrying forklift selected, the doors seen from inside)
+// instead of the default list. --size and --scale set the window (CSS pixels) and the display's scale factor (1.25 is
+// Windows at 125 %). --root serves another checkout's game (a base worktree for before shots) with these cameras.
+// --clip=N records each shot as frames instead: N seconds of the game running at 1x, a frame every --every ms (500),
+// as <out>/<name>-frames/0000.png and on, for a motion check (ffmpeg can join them into a clip).
+// --hitch=N times the Operations view's first presses instead of photographing: from the default view with the game
+// running at 1x, N presses (on, off, on...) 1.6 s apart, each with the frames drawn in the 1.2 s after it (the longest,
+// the 95th percentile) and the WebGL programs, textures and geometries before and after; printed as JSON and written
+// to <out>/hitch.json.
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+/** The checkout whose game is photographed (this one, or a base worktree for before shots). */
+const root = path.resolve(opt('root') ?? here);
+const [winW, winH] = (opt('size') ?? '1920x1080').split('x').map(Number);
+const scale = Number(opt('scale') ?? 1);
+const clip = Number(opt('clip') ?? 0);
+const every = Number(opt('every') ?? 500);
+const hitch = Number(opt('hitch') ?? 0);
 const out = path.resolve(args.find((a) => !a.startsWith('--')) ?? path.join(root, '.cache', 'world-shots'));
 mkdirSync(out, { recursive: true });
 const quality = opt('quality') ?? 'high';
@@ -141,11 +161,50 @@ for (const base of SHOTS.filter((x) => x.name === 'q-held-selected' || x.name ==
     { ...base, name: `${tag}-roof-on`, zoom: 1.3, cutaway: 'off' },
   );
 }
-const PICKED = SHOTS.filter((s) => !only || only.includes(s.name));
+/**
+ * The loading-bay views (--set=bay). `prep` frames a door of the save: the lowest-numbered door with a truck being
+ * loaded or unloaded ('busy'), else one with a truck at it, or the lowest-numbered free door ('empty'); a yaw of
+ * Q + pi looks at the doors from inside the building. The same cameras on two builds of the same save.
+ */
+const frameDock = (want, { dx = 1.2, dz = -1.5, select = '' } = {}) => `const s = wf.game.getState().sim.state; const L = wf.layout();
+  const docked = (d) => d.truckId && ['loading', 'unloading', 'waiting'].includes(s.trucks[d.truckId]?.status);
+  const byNo = Object.values(s.docks).sort((a, b) => a.number - b.number);
+  const busy = byNo.find((d) => docked(d) && ['loading', 'unloading'].includes(s.trucks[d.truckId].status)) ?? byNo.find(docked);
+  const d = ${JSON.stringify(want)} === 'empty' ? (byNo.find((k) => !k.truckId && k.status === 'available') ?? byNo[byNo.length - 1]) : (busy ?? byNo[0]);
+  const at = L.docks.find((k) => k.id === d.id);
+  rig.target.set(at.x + ${dx}, 0, -14 + ${dz}); rig.desired.copy(rig.target); rig.apply();
+  ${select === 'dock' ? "wf.ui.getState().select({ kind: 'dock', id: d.id });" : ''}
+  ${
+    select === 'forklift'
+      ? `const f = Object.values(s.forklifts).find((k) => k.carried) ?? Object.values(s.forklifts)[0];
+  if (f) { rig.target.set(f.x, 0, f.z); rig.desired.copy(rig.target); rig.apply(); wf.ui.getState().select({ kind: 'forklift', id: f.id }); }`
+      : ''
+  }`;
+const OPS = "wf.ui.getState().requestCamera({ kind: 'operations' });";
+const BAY = [
+  { name: 'bay-day', hour: 11, weather: 'clear', cutaway: 'on', zoom: 2.4, prep: frameDock('busy') },
+  { name: 'bay-day-roof', hour: 11, weather: 'clear', cutaway: 'off', zoom: 2.4, prep: frameDock('busy') },
+  { name: 'bay-rain', hour: 14, weather: 'rain', cutaway: 'on', zoom: 2.4, prep: frameDock('busy') },
+  { name: 'bay-dusk-wet', hour: 19.2, weather: 'rain', cutaway: 'on', zoom: 2.4, prep: frameDock('busy') },
+  { name: 'bay-night', hour: 22.5, weather: 'clear', cutaway: 'on', zoom: 2.4, prep: frameDock('busy') },
+  { name: 'bay-night-rain', hour: 22.5, weather: 'rain', cutaway: 'on', zoom: 2.4, prep: frameDock('busy') },
+  { name: 'bay-close', hour: 11, weather: 'clear', cutaway: 'on', zoom: 4.2, prep: frameDock('busy', { dx: 0.4, dz: -0.6 }) },
+  { name: 'bay-empty', hour: 11, weather: 'clear', cutaway: 'on', zoom: 2.4, prep: frameDock('empty') },
+  { name: 'bay-inside', hour: 11, weather: 'clear', cutaway: 'on', zoom: 2.4, yaw: Q + Math.PI, prep: frameDock('busy', { dx: -0.8, dz: -2.5 }) },
+  { name: 'bay-selected', hour: 11, weather: 'clear', cutaway: 'on', zoom: 2.4, prep: frameDock('busy', { select: 'dock' }) },
+  { name: 'bay-forklift', hour: 11, weather: 'clear', cutaway: 'on', zoom: 2.8, prep: frameDock('busy', { select: 'forklift' }) },
+  { name: 'bay-ops', hour: 11, weather: 'clear', cutaway: 'off', zoom: 1.12, prep: OPS },
+  { name: 'bay-ops-rain', hour: 14, weather: 'rain', cutaway: 'off', zoom: 1.12, prep: OPS },
+  { name: 'bay-ops-night', hour: 22.5, weather: 'clear', cutaway: 'off', zoom: 1.12, prep: OPS },
+  { name: 'bay-default', hour: 11, weather: 'clear', cutaway: 'off', zoom: 1.12 },
+  { name: 'bay-overview', hour: 11, weather: 'clear', cutaway: 'on', zoom: 0.62, x: -8, z: -2 },
+].map((o) => ({ x: -21, z: -8, yaw: Q, ...o }));
+const LIST = opt('set') === 'bay' ? BAY : SHOTS;
+const PICKED = LIST.filter((s) => !only || only.includes(s.name));
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-shots-'));
 const save = path.resolve(opt('save') ?? path.join(dir, 'save.json'));
-if (!existsSync(save)) execFileSync(process.execPath, [path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(root, 'scripts', 'bench-save.ts'), save], { stdio: 'inherit' });
+if (!existsSync(save)) execFileSync(process.execPath, [path.join(here, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(here, 'scripts', 'bench-save.ts'), save], { stdio: 'inherit' });
 
 const { createServer } = await import('vite');
 const server = await createServer({ root, configFile: path.join(root, 'vite.config.ts'), server: { port: 5199, strictPort: true, open: false }, logLevel: 'warn' });
@@ -155,11 +214,25 @@ try {
   writeFileSync(shots, JSON.stringify(PICKED));
   const electron = (await import('electron')).default;
   // not spawnSync: the development server answers the game's requests from this process meanwhile
-  const child = spawn(electron, [path.join(root, 'scripts', 'world-shots', 'main.mjs'), '--force-device-scale-factor=1'], {
-    env: { ...process.env, SHOTS_URL: 'http://localhost:5199/', SHOTS_SAVE: save, SHOTS_OUT: out, SHOTS_LIST: shots, SHOTS_QUALITY: quality, SHOTS_HUD: hud ? '1' : '', SHOTS_TOGGLES: toggles, SHOTS_PROFILE: path.join(dir, 'profile') },
+  const child = spawn(electron, [path.join(here, 'scripts', 'world-shots', 'main.mjs'), `--force-device-scale-factor=${scale}`], {
+    env: {
+      ...process.env,
+      SHOTS_URL: 'http://localhost:5199/',
+      SHOTS_SAVE: save,
+      SHOTS_OUT: out,
+      SHOTS_LIST: shots,
+      SHOTS_QUALITY: quality,
+      SHOTS_HUD: hud ? '1' : '',
+      SHOTS_TOGGLES: toggles,
+      SHOTS_PROFILE: path.join(dir, 'profile'),
+      SHOTS_SIZE: `${winW}x${winH}`,
+      SHOTS_CLIP: String(clip),
+      SHOTS_EVERY: String(every),
+      SHOTS_HITCH: String(hitch),
+    },
     stdio: 'inherit',
   });
-  const timer = setTimeout(() => child.kill(), 300_000);
+  const timer = setTimeout(() => child.kill(), 300_000 + PICKED.length * clip * 2000);
   const code = await new Promise((done) => child.on('exit', (c, sig) => done(c ?? sig)));
   clearTimeout(timer);
   if (code !== 0) console.log(`electron exited with ${code}`);
