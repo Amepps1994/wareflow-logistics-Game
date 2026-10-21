@@ -289,6 +289,10 @@ export class PeopleLayer {
   private handL: THREE.InstancedMesh;
   private handR: THREE.InstancedMesh;
   private capacity = 0;
+  /** Whether the matrices are drawn from two copies in turn (GraphicsPreset.doubleBuffer; set by the renderer). */
+  doubleBuffer = false;
+  /** Each instanced mesh's other copy of its matrices (update: drawn from in turn). */
+  private backs = new WeakMap<THREE.InstancedMesh, THREE.InstancedBufferAttribute>();
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
@@ -427,6 +431,16 @@ export class PeopleLayer {
       shown.push({ m, x, y: m.indoor ? FLOOR_Y : inOfficeBlock(m) ? OFFICE_BLOCK.floorY : 0.02, z, h, seated: false });
     }
     if (shown.length > this.capacity) this.grow(Math.max(shown.length, this.capacity * 2));
+    // at High and Ultra, each frame's poses go into the copy of the matrices the GPU did not draw from last frame (two
+    // per mesh, used in turn): on the Intel, re-sending the very buffer still being drawn made those settings late by
+    // a frame now and then, where at Balanced the swap's own cost showed instead (post-v1.16 K3). Every shown
+    // person's matrices are written below, so the copy in hand is complete.
+    if (this.doubleBuffer) for (const im of [...this.colored, ...this.plain]) {
+      if (im === this.pick) continue;
+      const back = this.backs.get(im) ?? new THREE.InstancedBufferAttribute(new Float32Array(im.instanceMatrix.array.length), 16);
+      this.backs.set(im, im.instanceMatrix);
+      im.instanceMatrix = back;
+    }
     this.ids.length = 0;
     this.indoor.length = 0;
     shown.forEach((p, i) => {
@@ -484,6 +498,7 @@ export class PeopleLayer {
         if (desk) {
           arm.setMatrixAt(i, this.zero);
           hand.setMatrixAt(i, this.zero);
+          (sign < 0 ? [this.scanner] : [this.tablet, this.label]).forEach((k) => k.setMatrixAt(i, this.zero));
           continue;
         }
         const angle = p.seated ? (p.bench ? ARMS_RESTING : ARMS_ON_WHEEL) : pose ? (sign < 0 ? ARMS[pose].right + nod : ARMS[pose].left) : -sign * swing * ARM_SWING;

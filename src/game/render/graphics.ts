@@ -29,13 +29,19 @@ export interface GraphicsPreset {
    * and raised Ultra's p95 frame time about a fifth (post-v1.16 K3); a setting that wants them turns them on here.
    */
   detailShadows: boolean;
+  /**
+   * Draw the people's matrices from two copies in turn (layers/people.ts), so a frame never re-sends the buffer the
+   * last one is still drawing: on the Intel it took the late frames out of High and Ultra but added some of its own
+   * at Balanced, so High and Ultra only (post-v1.16 K3).
+   */
+  doubleBuffer: boolean;
 }
 
 export const GRAPHICS: Record<GraphicsQuality, GraphicsPreset> = {
-  ultra: { maxPixelRatio: 3, shadows: true, shadowMapSize: 4096, shadowRadius: 5, groundTexture: true, anisotropy: 16, environment: 1, detailShadows: false },
-  high: { maxPixelRatio: 2, shadows: true, shadowMapSize: 2048, shadowRadius: 3.5, groundTexture: true, anisotropy: 8, environment: 1, detailShadows: false },
-  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, shadowRadius: 2, groundTexture: true, anisotropy: 2, environment: 1, detailShadows: false },
-  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024, shadowRadius: 1, groundTexture: false, anisotropy: 1, environment: 0, detailShadows: false },
+  ultra: { maxPixelRatio: 3, shadows: true, shadowMapSize: 4096, shadowRadius: 5, groundTexture: true, anisotropy: 16, environment: 1, detailShadows: false, doubleBuffer: true },
+  high: { maxPixelRatio: 2, shadows: true, shadowMapSize: 2048, shadowRadius: 3.5, groundTexture: true, anisotropy: 8, environment: 1, detailShadows: false, doubleBuffer: true },
+  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, shadowRadius: 2, groundTexture: true, anisotropy: 2, environment: 1, detailShadows: false, doubleBuffer: false },
+  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024, shadowRadius: 1, groundTexture: false, anisotropy: 1, environment: 0, detailShadows: false, doubleBuffer: false },
 };
 
 export function pixelRatioFor(quality: GraphicsQuality, devicePixelRatio: number): number {

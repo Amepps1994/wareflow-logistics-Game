@@ -75,6 +75,8 @@ const MEASURE = `(async () => {
     clicked = !!el;
     el?.click();
   }
+  // a development probe run in the page before the warm-up (WAREFLOW_BENCH_EVAL), e.g. to hide a part of the scene
+  ${process.env.WAREFLOW_BENCH_EVAL ? process.env.WAREFLOW_BENCH_EVAL : ''}
   await sleep(${WARMUP * 1000});
   const times = [];
   const heap = [];

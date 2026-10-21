@@ -243,10 +243,12 @@ export class WarehouseLayer {
     // the slab, with a pit inside each dock door for its leveller (the deck moves in it: render/dockPose.ts)
     const pitXs = [...built].map((i) => DOCK_XS[i]!).sort((a, b) => a - b);
     const zPit = z1 - PIT.l;
+    // Side by side, never one on another: a block's top hidden under another's is still drawn first (one mesh draws in
+    // order), and over the whole building that buried layer cost the Intel about 6 % with the roof lifted (post-v1.16 K3)
     const slab = new GeoBuilder();
-    slab.block(x1 - x0, FLOOR_Y - PIT.d, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2, P.slab, { ao: 0.8 });
-    slab.block(x1 - x0, PIT.d, zPit - z0, (x0 + x1) / 2, FLOOR_Y - PIT.d, (z0 + zPit) / 2, P.slab);
-    for (const [a, b] of gapsBetween(x0, x1, pitXs, PIT.w)) slab.block(b - a, PIT.d, PIT.l, (a + b) / 2, FLOOR_Y - PIT.d, (zPit + z1) / 2, P.slab);
+    slab.block(x1 - x0, FLOOR_Y, zPit - z0, (x0 + x1) / 2, 0, (z0 + zPit) / 2, P.slab, { ao: 0.8 });
+    for (const [a, b] of gapsBetween(x0, x1, pitXs, PIT.w)) slab.block(b - a, FLOOR_Y, PIT.l, (a + b) / 2, 0, (zPit + z1) / 2, P.slab, { ao: 0.8 });
+    for (const dx of pitXs) slab.block(PIT.w, FLOOR_Y - PIT.d, PIT.l, dx, 0, (zPit + z1) / 2, P.slab, { ao: 0.8 });
     // the floor: polished concrete in larger slabs than the yard, round the pits
     const floor = new GeoBuilder();
     const fx0 = x0 + 0.4;
