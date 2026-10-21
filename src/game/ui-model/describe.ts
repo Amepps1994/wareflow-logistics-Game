@@ -69,6 +69,11 @@ export const FORKLIFT_STATUS_LABEL: Record<ForkliftStatus, string> = {
   broken: 'Broken down',
 };
 
+/** A forklift's status in words: one off the floor for a service reads so, not broken down (systems/maintenance). */
+export function forkliftStatusLabel(s: GameState, f: Forklift): string {
+  return f.status === 'broken' && (f.serviceUntil ?? -Infinity) > s.time ? 'In service' : FORKLIFT_STATUS_LABEL[f.status];
+}
+
 export const FORKLIFT_STATUS_TONE: Record<ForkliftStatus, Tone> = {
   idle: 'neutral',
   moving: 'info',

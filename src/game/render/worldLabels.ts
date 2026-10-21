@@ -14,8 +14,8 @@ import { truckProgress } from '../systems/truckSystem';
 import { staffActivity } from '../systems/staffSystem';
 import {
   DOCK_STATUS_LABEL,
-  FORKLIFT_STATUS_LABEL,
   FORKLIFT_STATUS_TONE,
+  forkliftStatusLabel,
   TRACTOR_STATUS_LABEL,
   TRACTOR_STATUS_TONE,
   TRUCK_STATUS_LABEL,
@@ -97,7 +97,7 @@ export function labelFor(s: GameState, L: SiteLayout, ref: EntityRef, tone: Labe
       const f = s.forklifts[ref.id];
       const pos = anchors.vehicle('forklift', ref.id);
       if (!f || !pos) return null;
-      return { key: `fl:${f.id}`, title: f.id, sub: `${FORKLIFT_STATUS_LABEL[f.status]} · ${Math.round(f.battery)}%`, tone, pos, compact };
+      return { key: `fl:${f.id}`, title: f.id, sub: `${forkliftStatusLabel(s, f)} · ${Math.round(f.battery)}%`, tone, pos, compact };
     }
     case 'pallet': {
       const p = s.pallets[ref.id];

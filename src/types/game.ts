@@ -421,6 +421,12 @@ export interface Forklift {
   idleSince: number;
   /** Staff member aboard and driving it; a forklift without one stays parked. */
   driverId: string | null;
+  /** In service until this sim time (it is off the floor as a broken one is; systems/maintenance.ts). */
+  serviceUntil?: number;
+  /** Sim time its last service ended: faults are caught for SERVICE.coverHours after it. */
+  servicedAt?: number;
+  /** A service booked for tonight: it starts from this sim time, once the forklift is free. */
+  serviceAt?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1030,6 +1036,25 @@ export interface GameState {
   appointments: AppointmentBook;
   /** Forklift traffic by zone over the last hours, for the heat map (systems/trafficMeter.ts); missing in a save from before it. */
   traffic: TrafficRecord;
+  /** Forklift services and the faults they caught (systems/maintenance.ts); missing in a save from before them. */
+  maintenance: MaintenanceRecord;
+}
+
+/** The forklift service record: its own random stream (the faults it catches) and a short log. */
+export interface MaintenanceRecord {
+  /** State of the service's own random stream (seeded from the game's seed on first use). */
+  rng: number;
+  /** Newest last. */
+  log: MaintenanceEntry[];
+}
+
+export interface MaintenanceEntry {
+  at: number;
+  forkliftId: string;
+  /** A service booked, done, called off, or a fault caught by one. */
+  kind: 'booked' | 'serviced' | 'cancelled' | 'caught';
+  /** Dollars paid (a service). */
+  cost: number;
 }
 
 /**

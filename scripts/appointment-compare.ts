@@ -1,6 +1,6 @@
 /**
- * Compare two runs of the multi-day suite (scripts/peaks.ts --json=…) seed by seed: a run without the Dock schedule
- * (BASE) and one whose player spreads booked arrivals (FEATURE, `--player=appointments`), same scenarios and seeds.
+ * Compare two runs of the multi-day suite (scripts/peaks.ts --json=…) seed by seed: a plain run (BASE) and one whose
+ * player uses a new option (FEATURE: `--player=appointments`, `--player=maintenance`, `--player=offpeak`), same scenarios and seeds.
  * Prints, per scenario, the medians of each side and the median of the paired differences: yard waits (gate to door) by
  * direction, dwell, on time, reputation, reputation lost to trucks on the public road, net (fees are in the costs),
  * shipments, and the moves the player made and what they cost.
@@ -44,6 +44,9 @@ const METRICS: Metric[] = [
   { name: 'net $', get: (r) => r.final.net },
   { name: 'shipments', get: (r) => r.final.shipments },
   { name: 'collapsed', get: (r) => (r.rep.collapsed ? 1 : 0) },
+  { name: 'breakdowns', get: (r) => r.maintenance?.breakdowns ?? NaN },
+  { name: 'services', get: (r) => r.maintenance?.services ?? NaN },
+  { name: 'faults caught', get: (r) => r.maintenance?.caught ?? NaN },
 ];
 
 const md = process.argv.includes('--md');
@@ -63,7 +66,7 @@ for (const sc of scenarios) {
     const b = pairs.map((p) => m.get(p.b));
     const f = pairs.map((p) => m.get(p.f));
     const d = pairs.map((p) => m.get(p.f) - m.get(p.b));
-    const lowerBetter = !/on time|reputation$|net|shipments/.test(m.name);
+    const lowerBetter = !/on time|reputation$|net|shipments|rep lost|caught/.test(m.name);
     const better = d.filter((x) => (lowerBetter ? x < -1e-9 : x > 1e-9)).length;
     const worse = d.filter((x) => (lowerBetter ? x > 1e-9 : x < -1e-9)).length;
     if (md) console.log(`| ${m.name} | ${f1(median(b))} | ${f1(median(f))} | ${sgn(median(d))} | ${better} / ${worse} |`);

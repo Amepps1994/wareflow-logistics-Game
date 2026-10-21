@@ -38,6 +38,7 @@ import { emptyWeather } from '../systems/weatherSystem';
 import { emptySafety } from '../systems/safetySystem';
 import { emptyAppointments } from '../systems/appointments';
 import { emptyTraffic } from '../systems/trafficMeter';
+import { emptyMaintenance } from '../systems/maintenance';
 import { NOT_SET } from '../../utils/format';
 import { newBuilding } from '../config/warehouse';
 import { openWithConveyors } from '../systems/conveyorSystem';
@@ -145,6 +146,7 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
     safety: emptySafety(),
     appointments: emptyAppointments(),
     traffic: emptyTraffic(),
+    maintenance: emptyMaintenance(seed),
   };
 }
 
