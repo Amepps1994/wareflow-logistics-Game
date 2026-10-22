@@ -107,7 +107,50 @@ Also watch B's window while it runs, and turn the camera in a normal game with t
 flicker, the HUD drawn behind the 3D view, or the 3D view lagging behind the HUD. The `--shots` folders hold the
 frames as Windows showed them at the first and last sample. On an AMD laptop Auto leaves it off: run the same pair.
 
-### 2.5 Send back
+### 2.5 Since 1.16.1: loading bays, the heat map, weather and the frame tail (after 2.3, about 1.5 hours)
+
+1.16 added the loading-bay gear, loads inside trailers and the wet yard, and the heat map; on the desktop's Intel GPU
+the heat map's view had rare slow frames (post-v1.16 report, M1). Make the two saves on the laptop itself (they are
+the same on every PC: the career check's own player plays them, not a person), then run each case once (the session harness takes `--click` from the release after 1.16.1):
+
+```powershell
+# a busy Southfield day (the van unit grown, conveyors running, trucks at the doors), and a Regional stress case
+npx.cmd tsx scripts/peaks.ts save grow 1 4 10 .cache\laptop-southfield.json --busy=2
+npx.cmd tsx scripts/peaks.ts save regional10 20481 2 17 .cache\laptop-regional.json --busy=2
+$heat = '--click=button[aria-label^="Traffic heat map"]'
+# A. Southfield, Balanced, 10 minutes at 1x, the HUD as players see it
+node scripts/desktop-session.mjs 10 balanced 1 --size=1920x1080 --save=.cache\laptop-southfield.json --json=.cache\laptop-A-southfield.json
+# B. the same with the heat map on (it opens the Operations view)
+node scripts/desktop-session.mjs 10 balanced 1 --size=1920x1080 --save=.cache\laptop-southfield.json $heat --json=.cache\laptop-B-heat.json
+# C. Regional with the heat map, Low, 8x
+node scripts/desktop-session.mjs 10 low 4 --size=1920x1080 --save=.cache\laptop-regional.json $heat --json=.cache\laptop-C-regional.json
+# D. 60-second frame-time aggregates per Graphics setting (no vsync), heat map off then on
+node scripts/desktop-bench.mjs balanced,low 60 --save=.cache\laptop-southfield.json --json=.cache\laptop-D-off.json
+node scripts/desktop-bench.mjs balanced,low 60 --save=.cache\laptop-southfield.json $heat --json=.cache\laptop-D-on.json
+```
+
+Then by hand, on a scratch career (Settings → Graphics Balanced, then Low), each for a few minutes, with a phone
+recording 15–30 seconds of the screen while the camera moves and a truck is unloaded:
+
+| # | Case | What to watch | Pass / fail, notes |
+| --- | --- | --- | --- |
+| 1 | Start the game, continue a save | time to the first frame, any black screen | |
+| 2 | Operations view (I) once, then ten times quickly | a stall on the first press; the roof coming back each time | |
+| 3 | Roof on automatic, zoom in and out over the docks | the roof lifting smoothly, no flicker | |
+| 4 | Day → night → rain → after rain (Settings → Weather on; play at 8×) | wet yard and lamp pools readable, no glare over the dock signals | |
+| 5 | Heat map on and off | the striped patches, the floor labels, any stutter when it opens | |
+| 6 | 1× and 8× with trucks at the doors | levellers, shutters and loads moving with the work, not ahead of it | |
+| 7 | 1280×720 window, Compact UI | the camera bar and the site menu not covering the loading bay | |
+| 8 | Switch sites quickly (if a second site is open) | no growing stall, no lost frames after several switches | |
+| 9 | Save while a truck is half unloaded; quit; reopen; continue | the same pallets on the truck and on the floor | |
+| 10 | Sleep the laptop and wake it (if practical) | the 3D view back, the game paused or running as it was | |
+| 11 | Low-latency 3D view Auto / On / Off (Settings → Display), one at a time, a minute each | tearing, the HUD behind the 3D view, lag | |
+
+Record for each automated run the JSON file; for the session runs, Task Manager's "In use" and "Committed" every 5
+minutes and the `--type=gpu-process` electron's commit size. The game's minimum specification stays provisional
+until a laptop like this has run it: **state NOT RUN — REQUIRES HARDWARE** until these rows are filled.
+
+### 2.6 Send back
 
 The JSON files, the 5-minute notes and the hand-played notes, with the record from 2.1. The minimum specification
 stays provisional until this is done. **State: NOT RUN — REQUIRES HARDWARE.**

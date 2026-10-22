@@ -91,10 +91,12 @@ test('a departing trailer leaves no bridge behind it: the lip drops as its rear 
   assert.equal(gone.lamp, 0, 'folded back with the door');
 });
 
-test('a truck held at a faulty door keeps the lip on its floor; the phase says fault (the bollard says red)', () => {
+test('a truck held at a faulty door keeps the lip on its floor; the phase says fault (the bollard says red), the lamp stays dark', () => {
   const p = dockPose(dock({ status: 'offline', door: 1 }), truck('waiting'), 0);
   assert.equal(p.phase, 'fault');
   assert.equal(p.lip, 1);
+  assert.equal(p.lampLit, false, 'no work lamp at a door out of order');
+  assert.equal(dockPose(dock({ door: 1 }), truck('waiting'), 0).lampLit, true, 'the same door working is lit');
 });
 
 test('a docked trailer’s rear is lined up with its door and stands at the bumpers; one off the door is not in line', () => {

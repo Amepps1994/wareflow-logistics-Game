@@ -4,7 +4,7 @@
 //
 //   node scripts/world-shots.mjs <out folder> [--save=<file>] [--quality=high] [--only=<name,...>] [--set=bay] [--hud] [--toggles=N]
 //                                [--size=1920x1080] [--scale=1] [--root=<worktree>] [--clip=<seconds>] [--every=<ms>]
-//                                [--hitch=N]
+//                                [--hitch=N] [--local=<json>] [--ab=<json {a, b}>]
 // --set=ui (with --hud) takes the decision panels instead: the service advice, a client's off-peak line, a hot lane's
 // cause and the Dock schedule, each scrolled into view.
 //
@@ -23,7 +23,10 @@
 // --hitch=N times the Operations view's first presses instead of photographing: from the default view with the game
 // running at 1x, N presses (on, off, on...) 1.6 s apart, each with the frames drawn in the 1.2 s after it (the longest,
 // the 95th percentile) and the WebGL programs, textures and geometries before and after; printed as JSON and written
-// to <out>/hitch.json.
+// to <out>/hitch.json. --local seeds other localStorage keys (development switches), e.g.
+// --local={"wareflow.dev.bayLights":"1"} for the bay-light pilot at High and Ultra. --ab={"a":"<js>","b":"<js>"} takes
+// each shot twice at the same paused moment: <name>.png after page code a, <name>-b.png after page code b (a switch
+// off, then on), so a before/after differs only in that switch.
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -245,6 +248,8 @@ try {
       SHOTS_CLIP: String(clip),
       SHOTS_EVERY: String(every),
       SHOTS_HITCH: String(hitch),
+      SHOTS_LOCAL: opt('local') ?? '',
+      SHOTS_AB: opt('ab') ?? '',
     },
     stdio: 'inherit',
   });

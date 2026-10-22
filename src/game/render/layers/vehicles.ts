@@ -91,6 +91,8 @@ class WheelSet {
     if (s.n >= s.im.count && s.n >= (s.im.instanceMatrix.count ?? 0)) {
       // out of room: a bigger mesh (rare: the fleet grows a vehicle at a time)
       const bigger = this.makeMesh(s.im.geometry, s.im.instanceMatrix.count * 2);
+      // with the wheels placed so far this frame (left behind, they drew at no size for a frame)
+      (bigger.instanceMatrix.array as Float32Array).set(s.im.instanceMatrix.array);
       this.group.remove(s.im);
       s.im.dispose();
       s.im = bigger;

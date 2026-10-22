@@ -16,7 +16,8 @@
  *  - Pulling away: the lip drops back into its keepers as soon as the trailer's rear leaves the bumpers (no bridge
  *    left over the gap), and the lamp folds back with the closing door.
  *  - Shut for a fault: with no truck, everything stowed and dark, as for a free door; the bollard's red signal says
- *    why (no colour of its own here). A truck held at a faulty door keeps the lip on its floor: it is still there.
+ *    why (no colour of its own here). A truck held at a faulty door keeps the lip on its floor (it is still there),
+ *    but the lamp stays dark: a door out of order shows no work under way.
  *
  * The simulation has no separate phase for the lip or the lamp: both follow the door, which opens only for a docked
  * truck and closes once it has gone, so nothing here can show a door at work that is not.
@@ -94,7 +95,7 @@ export function dockPose(dock: Pick<Dock, 'id' | 'status' | 'door' | 'conveyor' 
     // the deck lifts while the lip swings out and settles back level once it rests on the trailer's floor
     const deck = DOCK_GEAR.lift * Math.sin(Math.PI * smooth(0.35, 0.95, open));
     const lamp = smooth(0.6, 1, open);
-    return { phase: fault ? 'fault' : 'docked', lip, lipDrop, deck, seal, trailer, lamp, lampLit: lamp > 0.98 };
+    return { phase: fault ? 'fault' : 'docked', lip, lipDrop, deck, seal, trailer, lamp, lampLit: !fault && lamp > 0.98 };
   }
   if (truck.status === 'leaving' || truck.status === 'inTransit' || truck.status === 'completed') {
     // pulling out: the lip drops the moment the trailer's rear leaves the bumpers; the deck lifts to let it fold

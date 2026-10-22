@@ -98,6 +98,7 @@ export class PalletLayer {
     this.group.name = 'pallets';
     const mat = vertexColorMaterial();
     this.base = new THREE.InstancedMesh(palletBaseGeometry(), mat, MAX);
+    this.base.name = 'pallet-bases';
     this.base.castShadow = true;
     this.base.receiveShadow = true;
     this.base.frustumCulled = false;
@@ -110,6 +111,7 @@ export class PalletLayer {
     this.shade = new THREE.InstancedMesh(shadeGeo, new THREE.MeshBasicMaterial({ map: palletShadow(), transparent: true, depthWrite: false, color: '#ffffff' }), MAX);
     this.shade.frustumCulled = false;
     this.shade.renderOrder = 2;
+    this.shade.name = 'pallet-shades';
     this.shade.count = 0;
     this.group.add(this.shade);
     this.pick = new THREE.InstancedMesh(new THREE.BoxGeometry(1.25, 1.2, 1.1), new THREE.MeshBasicMaterial({ visible: false }), MAX);
@@ -141,6 +143,7 @@ export class PalletLayer {
   private makeLoad(geo: THREE.BufferGeometry, capacity: number): THREE.InstancedMesh {
     // the loads' shadows at High and Ultra (geo.detailCaster); below, the pallet's contact shade grounds them
     const im = detailCaster(new THREE.InstancedMesh(geo, vertexColorMaterial(), capacity));
+    im.name = 'pallet-loads';
     im.receiveShadow = true;
     im.frustumCulled = false;
     im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);

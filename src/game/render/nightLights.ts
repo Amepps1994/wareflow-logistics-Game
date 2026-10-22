@@ -26,6 +26,13 @@ const INDOOR_LIGHT = new THREE.Color('#fff4e2');
  * fragment shader, a few instructions, no extra pass. Every patched material
  * shares one compiled program per variant (the cache key is this function).
  * The hooks are lines both the Lambert and the Standard shaders have.
+ *
+ * Known (post-v1.16 report, M3): the Standard shader (the GPU tier) sums its
+ * diffuse light into `totalDiffuse` before its `outgoingLight` line, so there
+ * the added light shows nothing; only the flat tier is lit from within. Moved
+ * in front of `totalDiffuse` it lights the interior at night, but cost the
+ * Intel 2-4.5 % of its frame rate and made 3-5 % of frames late by day; kept
+ * on the local branch m3-night-light-experiment for Andrew to decide.
  */
 export function indoorPatch(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }): void {
   Object.assign(shader.uniforms, INDOOR);

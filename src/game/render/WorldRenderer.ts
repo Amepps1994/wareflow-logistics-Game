@@ -48,6 +48,7 @@ import type { UiSettings } from '../save/saveSystem';
 import { CLEAR_FOG, daylightAt, FIXED_HOUR, weatherLight, type Daylight, type WeatherLight, type WeatherLook } from './daylight';
 import type { WeatherKind } from '../../types/game';
 import { setMaterialTier, setNight } from './nightLights';
+import { frameProbe } from './frameProbe';
 import { hourOf } from '../../utils/format';
 import { TUTORIAL_STEP } from '../config/tutorial';
 
@@ -434,6 +435,8 @@ export class WorldRenderer {
 
   /** The last frame's draw calls and triangles (draw()). */
   private drawn = { calls: 0, triangles: 0 };
+  /** Frames drawn with the probe on (frameProbe.ts). */
+  private probeFrames = 0;
 
   /**
    * Build ahead what the first press of the Operations view (or the first broken-down forklift) would otherwise make
@@ -475,6 +478,11 @@ export class WorldRenderer {
       textures: this.renderer.info.memory.textures,
       programs: this.renderer.info.programs?.length ?? 0,
     });
+    // the frame-time probe, only when asked for (frameProbe.ts): the bench reads its phases and can hide a part of the scene
+    if (frameProbe) {
+      const probe = frameProbe;
+      (window as unknown as { __wfProbe?: unknown }).__wfProbe = { take: () => probe.take(), hide: (...names: string[]) => probe.hide(this.scene, names) };
+    }
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.frame);
   }
@@ -592,6 +600,7 @@ export class WorldRenderer {
     const ui = useUiStore.getState();
     const cap = ui.settings.frameCap;
     if (!this.limiter.allow(now, this.idle ? Math.min(cap || IDLE_FPS, IDLE_FPS) : cap)) return;
+    frameProbe?.begin(now);
     const rawDt = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
     const dt = Math.min(0.1, rawDt);
     this.last = now;
@@ -616,6 +625,7 @@ export class WorldRenderer {
     const s = sim.state;
     const L = getLayout(s);
     this.processEffects(store.network.drainEffects());
+    frameProbe?.mark('sim');
 
     // camera requests & settings
     const req = ui.camera;
@@ -716,6 +726,7 @@ export class WorldRenderer {
     this.pallets.update(s, L, sim.alpha, this.interiorVisible());
     this.entryArm.rotation.z = -s.gate.entryOpen * Math.PI * 0.46;
     this.exitArm.rotation.z = s.gate.exitOpen * Math.PI * 0.46;
+    frameProbe?.mark('layers');
 
     // hover picking (once per frame at most); the view or a vehicle moving under a resting pointer needs a fresh pick too
     const pointer = this.input.pointer;
@@ -733,8 +744,11 @@ export class WorldRenderer {
     // the traffic heat map: on the floor with the roof lifted, its hot zones named on the floor (not only coloured)
     this.heatmap.update(s, ui.heatmap, interior);
     const heat = ui.heatmap && interior ? this.heatmap.zones : null;
-    this.labels.update(worldLabelSpecs(s, L, { mode: ui.settings.labels, selection: ui.selection, hover: ui.hover, interior, anchors: this.anchors, heat }), this.rig);
-    this.labels.updateFloats(dt, this.rig, calm);
+    if (!frameProbe?.skipLabels) {
+      this.labels.update(worldLabelSpecs(s, L, { mode: ui.settings.labels, selection: ui.selection, hover: ui.hover, interior, anchors: this.anchors, heat }), this.rig);
+      this.labels.updateFloats(dt, this.rig, calm);
+    } else this.labels.clear();
+    frameProbe?.mark('overlay');
 
     this.updateWeather(dt, ui.settings.weather, paused);
     this.applyDaylight(this.debugHour ?? (ui.settings.dayNight ? hourOf(s.time) : FIXED_HOUR));
@@ -755,8 +769,15 @@ export class WorldRenderer {
     this.sun.target.position.set(tx, 0, tz);
     const sd = this.light.sunDir;
     this.sun.position.set(tx + sd.x * 150, sd.y * 150, tz + sd.z * 150);
+    frameProbe?.mark('light');
 
     if (this.ready) this.draw();
+    if (frameProbe) {
+      frameProbe.mark('draw');
+      frameProbe.end();
+      // what hide() named, held hidden on objects a layer made since (a new load look, a truck); not in the phases
+      if (frameProbe.hidden.size && ++this.probeFrames % 30 === 0) frameProbe.apply(this.scene);
+    }
     if (this.ready && this.warmPending) {
       this.warmPending = false;
       this.warmUp();
