@@ -121,18 +121,19 @@ causes). No hints at first; note what they did and how long they hesitated:
     labelled and usable from the keyboard?
 38. After 45–60 minutes: describe one decision they made themselves (not one the game made), and what came of it.
 
-Added after 1.16.1 (the interior's own light at night on graphics cards, the dark lamp at a door out of order, a
-service refused at the credit line, the bay-lamp light if it is on in the build under test). No hints at first:
+Added after 1.16.1 (the dark lamp at a door out of order, a service refused at the credit line; and, only for a
+build that carries them, the interior's own night light on graphics cards and the bay-lamp light, both on the
+`m3-night-light-experiment` branch). No hints at first:
 
 39. At night, with the roof lifted, say what is happening in the racks and at the doors without zooming in. Blind:
-    shown the same night moment from 1.16.1 and this build (order shuffled), which reads better, and is either too
-    dark or too washed out?
+    shown the same night moment with and without the interior's night light (order shuffled), which reads better, and
+    is either too dark or too washed out?
 40. At a door shut for a fault (red bollard signal), say whether anyone is working there and how they can tell (the
     lamp stays dark, the signal is red); then find how to get it repaired.
 41. With the company close to its credit line, try to send a forklift for a service now: is the refusal clear, does
     it say why, and does anything get charged?
-42. Only if the build has the bay-lamp light on (a development switch in this pass): at night, watch an unload at a
-    door for a minute; does the light at the door help them follow the forklift and its load, or get in the way?
+42. Only with a build that has the bay-lamp light: at night, watch an unload at a door for a minute; does the light
+    at the door help them follow the forklift and its load, or get in the way?
 
 Questions to ask at the end (their words, noted as said; the observer's own reading goes in a separate column):
 

@@ -46,10 +46,10 @@ consent. Record what the tester did and said; keep your own reading in the last 
 | 36 | Blind: 1.15.0 or this build's loading bay, overview and Operations zoom; which, and why | | | | | |
 | 37 | 1280×720: new buttons visible, labelled, keyboard-usable? | | | | | |
 | 38 | After 45–60 min: one decision of their own and what came of it | | | | | |
-| 39 | Night, roof lifted: what happens in the racks and at the doors, unzoomed; blind 1.16.1 vs this build, too dark or washed out? | | | | | |
+| 39 | Night, roof lifted: what happens in the racks and at the doors, unzoomed; blind with/without the interior night light, too dark or washed out? | | | | | |
 | 40 | A door shut for a fault: is anyone working there, how can they tell; find the repair | | | | | |
 | 41 | Near the credit line, send a forklift for a service now: refusal clear, reason given, nothing charged? | | | | | |
-| 42 | (bay-lamp light on only) Night unload at a door: does the light help follow the forklift and load? | | | | | |
+| 42 | (builds with the bay-lamp light only) Night unload at a door: does the light help follow the forklift and load? | | | | | |
 
 ## Checkpoints (about 30, 90 and 180 minutes, or at the tester's own pace)
 
