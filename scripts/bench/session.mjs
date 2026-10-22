@@ -17,6 +17,8 @@
  *                            --force-device-scale-factor=1 that is a screen of that resolution
  *   WAREFLOW_SESSION_SETTINGS JSON merged over the run's game settings (e.g. {"labels":"off"})
  *   WAREFLOW_SESSION_KEYS    keys pressed once the game runs, comma-separated (`space` pauses, `v` opens a page)
+ *   WAREFLOW_SESSION_CLICK   a CSS selector clicked once after the keys (e.g. the heat map's button)
+ *   WAREFLOW_BENCH_DIST      another build's dist/ folder to play (default: this checkout's)
  *   WAREFLOW_SESSION_ORBIT   1: the camera turns all the while (Q held a moment every few seconds)
  *   WAREFLOW_SESSION_HUD_MS  ms between HUD refreshes while the game runs (window.__wfHudMs; default the game's own)
  *   WAREFLOW_SESSION_HIDE_HUD 1: nothing of the page is drawn over the 3D view (the HUD still updates, unseen), as
@@ -40,7 +42,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist');
+const DIST = process.env.WAREFLOW_BENCH_DIST ? path.resolve(process.env.WAREFLOW_BENCH_DIST) : path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist');
+const CLICK = process.env.WAREFLOW_SESSION_CLICK ?? '';
 const DIR = path.resolve(process.env.WAREFLOW_BENCH_DIR ?? '.');
 const SAVE = readFileSync(process.env.WAREFLOW_BENCH_SAVE ?? '', 'utf8');
 const QUALITY = process.env.WAREFLOW_BENCH_QUALITY ?? 'high';
@@ -130,6 +133,13 @@ const START = `(async () => {
     window.dispatchEvent(new KeyboardEvent('keyup', { key: k, bubbles: true }));
     await sleep(500);
   }
+  let clicked = null;
+  if (${JSON.stringify(CLICK)}) {
+    const el = document.querySelector(${JSON.stringify(CLICK)});
+    clicked = !!el;
+    el?.click();
+    await sleep(500);
+  }
   if (${ORBIT}) {
     setInterval(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', code: 'KeyQ', bubbles: true }));
@@ -139,7 +149,7 @@ const START = `(async () => {
   let gl = null;
   let attrs = null;
   try { const c = canvas.getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); gl = c ? c.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : c.RENDERER) : null; attrs = c ? c.getContextAttributes() : null; } catch {}
-  return { gl, attrs, canvas: [canvas.width, canvas.height], dpr: devicePixelRatio };
+  return { gl, attrs, canvas: [canvas.width, canvas.height], dpr: devicePixelRatio, clicked };
 })()`;
 
 /** Frames and the worst frame since the last sample, the heap, and the site clock shown in the top bar. */

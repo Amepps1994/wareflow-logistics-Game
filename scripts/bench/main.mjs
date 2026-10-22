@@ -13,7 +13,10 @@
  *   WAREFLOW_BENCH_LOCAL    other localStorage keys to seed, as JSON (development switches)
  *   WAREFLOW_BENCH_DIST     another build's dist/ folder to time (default: this checkout's)
  *   WAREFLOW_BENCH_CLICK    a CSS selector clicked once the game is on screen, before the warm-up (e.g. the heat
- *                           map's button), so a view or overlay can be timed; bench.json says whether it was found
+ *                           map's button), so a view or overlay can be timed; several, separated by ||, are clicked in
+ *                           turn; bench.json says whether they were all found. A continued game brings its own saved
+ *                           settings (the roof's among them) over WAREFLOW_BENCH_SETTINGS, so the roof is opened with
+ *                           its button: button[aria-label^="Roof: automatic"]
  */
 import { app, BrowserWindow, net, protocol, screen } from 'electron';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -60,6 +63,50 @@ const SEED = `(() => {
   return true;
 })()`;
 
+/**
+ * WAREFLOW_BENCH_PROBE=1: what each frame did, for a frame-time investigation (post-v1.16 M1), in its own runs (the
+ * wrappers cost a little): the time the page's animation-frame callbacks took (the game's frame: simulation, layers,
+ * the draw's WebGL calls), WebGL calls by kind with the bytes sent to buffers and textures, shaders compiled and
+ * programs linked, and DOM mutations. Kept per frame, by the frame's timestamp, so a late frame can be lined up with
+ * what it (or the frame before it) sent. The game's own phase marks are added when it keeps them (window.__wfProbe,
+ * seeded with --local={"wareflow.dev.probe":"1"}).
+ */
+const PROBE = process.env.WAREFLOW_BENCH_PROBE === '1';
+const PROBE_SETUP = `{
+  const probe = (window.__benchProbe = { frames: [], cur: null, sizes: {} });
+  const blank = (t) => ({ t, js: 0, cb: 0, sub: 0, subBytes: 0, data: 0, dataBytes: 0, tex: 0, texBytes: 0, compile: 0, link: 0, draws: 0, mut: 0, sync: 0 });
+  const at = (t) => {
+    if (!probe.cur || probe.cur.t !== t) {
+      probe.cur = blank(t);
+      probe.frames.push(probe.cur);
+    }
+    return probe.cur;
+  };
+  const raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (cb) => raf((t) => {
+    if (cb.__bench) return cb(t);
+    const f = at(t);
+    const s = performance.now();
+    try { return cb(t); } finally { f.js += performance.now() - s; f.cb++; }
+  });
+  const bytes = (src) => (src && typeof src === 'object' ? (src.byteLength ?? ((src.width ?? 0) * (src.height ?? 0) * 4)) : 0);
+  const P = WebGL2RenderingContext.prototype;
+  const wrap = (name, f) => { const o = P[name]; if (!o) return; P[name] = function (...a) { if (probe.cur) f(probe.cur, a); return o.apply(this, a); }; };
+  wrap('bufferSubData', (f, a) => {
+    const n = a.length >= 5 && a[4] ? a[4] * (a[2].BYTES_PER_ELEMENT ?? 1) : bytes(a[2]);
+    f.sub++;
+    f.subBytes += n;
+    probe.sizes[n] = (probe.sizes[n] ?? 0) + 1;
+  });
+  wrap('bufferData', (f, a) => { f.data++; f.dataBytes += typeof a[1] === 'number' ? a[1] : bytes(a[1]); });
+  for (const n of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'texStorage2D', 'compressedTexImage2D']) wrap(n, (f, a) => { f.tex++; f.texBytes += bytes(a.find((x) => x && typeof x === 'object')); });
+  wrap('compileShader', (f) => { f.compile++; });
+  wrap('linkProgram', (f) => { f.link++; });
+  for (const n of ['drawElements', 'drawElementsInstanced', 'drawArrays', 'drawArraysInstanced', 'drawRangeElements']) wrap(n, (f) => { f.draws++; });
+  for (const n of ['readPixels', 'finish', 'clientWaitSync', 'getBufferSubData']) wrap(n, (f) => { f.sync++; });
+  new MutationObserver((list) => { if (probe.cur) probe.cur.mut += list.length; }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+}`;
+
 const MEASURE = `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (ok, ms) => { for (const end = Date.now() + ms; !ok(); ) { if (Date.now() > end) return false; await sleep(100); } return true; };
@@ -69,15 +116,21 @@ const MEASURE = `(async () => {
   if (!(await until(() => !button('Continue') && document.querySelector('canvas'), 10000))) return { error: 'the game did not start' };
   const canvas = document.querySelector('canvas');
   let clicked = null;
-  if (${JSON.stringify(CLICK)}) {
+  // several selectors separated by || are clicked in turn (e.g. the roof button, then the heat map's)
+  for (const sel of ${JSON.stringify(CLICK)}.split('||').filter(Boolean)) {
     await sleep(1000);
-    const el = document.querySelector(${JSON.stringify(CLICK)});
-    clicked = !!el;
+    const el = document.querySelector(sel);
+    clicked = (clicked ?? true) && !!el;
     el?.click();
   }
   // a development probe run in the page before the warm-up (WAREFLOW_BENCH_EVAL), e.g. to hide a part of the scene
   ${process.env.WAREFLOW_BENCH_EVAL ? process.env.WAREFLOW_BENCH_EVAL : ''}
+  ${PROBE ? PROBE_SETUP : ''}
   await sleep(${WARMUP * 1000});
+  if (window.__benchProbe) {
+    window.__benchProbe.frames.length = 0;
+    window.__benchProbe.sizes = {};
+  }
   const times = [];
   const heap = [];
   let last = performance.now();
@@ -89,6 +142,7 @@ const MEASURE = `(async () => {
       last = now;
       if (now < end) requestAnimationFrame(tick); else done();
     };
+    tick.__bench = true;
     requestAnimationFrame(tick);
   });
   const sorted = [...times].sort((a, b) => a - b);
@@ -99,7 +153,7 @@ const MEASURE = `(async () => {
   const wf = window.__wfBench ? window.__wfBench() : null;
   // the share of frames that took more than one and a half times the median (a missed frame shows as about twice)
   const slow = times.filter((t) => t > pct(0.5) * 1.5).length / times.length;
-  return { frames: times.length, fps: (times.length * 1000) / total, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), worst: sorted.at(-1), slow, times: ${process.env.WAREFLOW_BENCH_TIMES ? 'times.map((t) => Math.round(t * 100) / 100)' : 'undefined'}, heap: ${process.env.WAREFLOW_BENCH_TIMES ? 'heap' : 'undefined'}, canvas: [canvas.width, canvas.height], dpr: devicePixelRatio, gl, renderer: wf, clicked };
+  return { frames: times.length, fps: (times.length * 1000) / total, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), worst: sorted.at(-1), slow, times: ${process.env.WAREFLOW_BENCH_TIMES ? 'times.map((t) => Math.round(t * 100) / 100)' : 'undefined'}, heap: ${process.env.WAREFLOW_BENCH_TIMES ? 'heap' : 'undefined'}, canvas: [canvas.width, canvas.height], dpr: devicePixelRatio, gl, renderer: wf, clicked, probe: window.__benchProbe ? window.__benchProbe.frames.map(({ t, ...f }) => ({ t: Math.round(t * 100) / 100, ...f, js: Math.round(f.js * 100) / 100 })) : undefined, phases: window.__wfProbe ? window.__wfProbe.take() : undefined, uploadSizes: window.__benchProbe ? window.__benchProbe.sizes : undefined };
 })()`;
 
 app.whenReady().then(() => {

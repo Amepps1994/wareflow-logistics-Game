@@ -36,6 +36,10 @@ const [WIN_W, WIN_H] = (process.env.SHOTS_SIZE ?? '1920x1080').split('x').map(Nu
 const CLIP = Number(process.env.SHOTS_CLIP ?? 0);
 const EVERY = Number(process.env.SHOTS_EVERY ?? 500);
 const HITCH = Number(process.env.SHOTS_HITCH ?? 0);
+/** Other localStorage keys to seed (development switches), as JSON. */
+const LOCAL = process.env.SHOTS_LOCAL || '{}';
+/** A matched A/B: page code run before each shot (A) and before its second picture (B), the same paused moment. */
+const AB = process.env.SHOTS_AB ? JSON.parse(process.env.SHOTS_AB) : null;
 
 /**
  * In the page: from the default view, the game running at 1x, press the Operations view `n` times, 1.6 s apart, and
@@ -90,6 +94,7 @@ const SEED = `(() => {
   localStorage.setItem('wareflow.save', ${JSON.stringify(SAVE)});
   localStorage.setItem('wareflow.settings', ${JSON.stringify(JSON.stringify(SETTINGS))});
   localStorage.setItem('wareflow.profile', JSON.stringify({ name: 'Shots', title: 'Manager', badge: 'blue', createdAt: new Date(0).toISOString() }));
+  for (const [k, v] of Object.entries(${LOCAL})) localStorage.setItem(k, v);
   return true;
 })()`;
 
@@ -192,9 +197,19 @@ app.whenReady().then(async () => {
         console.log(`${s.name}-frames/ (${CLIP}s every ${EVERY}ms)`);
         continue;
       }
+      if (AB) {
+        await win.webContents.executeJavaScript(AB.a, true);
+        await sleep(400);
+      }
       const img = await win.webContents.capturePage();
       writeFileSync(path.join(OUT, `${s.name}.png`), img.toPNG());
       console.log(`${s.name}.png`);
+      if (AB) {
+        await win.webContents.executeJavaScript(AB.b, true);
+        await sleep(400);
+        writeFileSync(path.join(OUT, `${s.name}-b.png`), (await win.webContents.capturePage()).toPNG());
+        console.log(`${s.name}-b.png`);
+      }
       if (s.motion) {
         // what moves: two frames a moment apart with the game running at 1x, and the pixels that changed between them
         // in white (the moving loads, and the rollers turning under them where they turn)
