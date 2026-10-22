@@ -11,7 +11,6 @@
  */
 import * as THREE from 'three';
 import type { Dock, GameState, Truck } from '../../../types/game';
-import type { LitLamp } from '../bayLights';
 import { GeoBuilder, claddingMaterial, decalQuads, detailCaster, floorDecalMaterial, groundMaterial, mesh, meshesIn, planarUV, steelMaterial, uploadIfChanged, vertexColorMaterial } from '../geo';
 import { mouths } from '../../pathfinding/navGraph';
 import { P, shade } from '../palette';
@@ -1347,20 +1346,6 @@ export class WarehouseLayer {
     m.castShadow = true;
     return [m];
   }
-
-  /** The lit bay lamps as posed this frame (their lenses, in world space), for the bay lights (render/bayLights.ts). */
-  litLamps(): LitLamp[] {
-    const out: LitLamp[] = [];
-    for (const g of this.gear) {
-      if (!g.lit) continue;
-      // the lens on the arm as drawGear posed it (the interior group stands at the origin)
-      this.lampAt.copy(g.lens.position).applyMatrix4(g.arm.matrix);
-      out.push({ x: this.lampAt.x, y: this.lampAt.y, z: this.lampAt.z, doorX: g.x });
-    }
-    return out;
-  }
-
-  private lampAt = new THREE.Vector3();
 
   /** How cut away the building currently is (0..1) — used to gate interior picking. */
   get cutAmount(): number {

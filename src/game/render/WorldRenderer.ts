@@ -42,14 +42,13 @@ import { WorldPicker, type ContextHandler, type PickResult } from './picking';
 import { WorldInput } from './worldInput';
 import { updateWorldMarkers } from './worldMarkers';
 import { worldLabelSpecs, type LabelAnchors } from './worldLabels';
-import { FrameLimiter, FrameMeter, GRAPHICS, devBayLights, describeGpu, lowLatencyCanvas, outputPixelRatio, pixelRatioFor, upscaleLabel, upscaleSetup, type GpuInfo } from './graphics';
+import { FrameLimiter, FrameMeter, GRAPHICS, describeGpu, lowLatencyCanvas, outputPixelRatio, pixelRatioFor, upscaleLabel, upscaleSetup, type GpuInfo } from './graphics';
 import { Upscaler, type UpscaleSetup } from './upscale/pipeline';
 import type { UiSettings } from '../save/saveSystem';
 import { CLEAR_FOG, daylightAt, FIXED_HOUR, weatherLight, type Daylight, type WeatherLight, type WeatherLook } from './daylight';
 import type { WeatherKind } from '../../types/game';
-import { setIndoorLight, setMaterialTier, setNight } from './nightLights';
+import { setMaterialTier, setNight } from './nightLights';
 import { frameProbe } from './frameProbe';
-import { BayLights } from './bayLights';
 import { hourOf } from '../../utils/format';
 import { TUTORIAL_STEP } from '../config/tutorial';
 
@@ -146,8 +145,6 @@ export class WorldRenderer {
   debugHour: number | null = null;
   /** Weather to draw instead of the site's (screenshots and checks in dev builds). */
   debugWeather: WeatherKind | null = null;
-  /** The interior's own light at night (off only to compare screenshots in dev builds). */
-  debugIndoor = true;
   /** How much of each kind of weather shows, eased towards what the site has (or nothing, with Settings → Weather off). */
   private look: WeatherLook = { overcast: 0, rain: 0, fog: 0, snow: 0, heat: 0 };
   /** Standing water on the yard after rain, and snow lying on it (0..1), which linger after the sky clears. */
@@ -165,7 +162,6 @@ export class WorldRenderer {
   private picks = new StaticPicks();
   private markers = new MarkerLayer();
   private heatmap = new HeatmapLayer();
-  private bayLights = new BayLights();
   private labels: LabelLayer;
   private input: WorldInput;
   private picker: WorldPicker;
@@ -393,7 +389,6 @@ export class WorldRenderer {
     this.sun.castShadow = preset.shadows;
     setDetailShadows(preset.detailShadows, this.scene);
     this.people.setPacking(preset.packPeople);
-    this.bayLights.setEnabled(!this.software && (preset.bayLights || devBayLights(quality)));
     setGroundDetail(preset.groundTexture && !this.software, preset.anisotropy);
     if (this.sun.shadow.mapSize.x !== preset.shadowMapSize) {
       this.sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
@@ -757,7 +752,6 @@ export class WorldRenderer {
 
     this.updateWeather(dt, ui.settings.weather, paused);
     this.applyDaylight(this.debugHour ?? (ui.settings.dayNight ? hourOf(s.time) : FIXED_HOUR));
-    if (this.bayLights.enabled) this.bayLights.update(this.warehouse.litLamps(), this.light.night, this.rig.target.x, this.rig.target.z);
 
     // shadow camera follows the view
     const half = Math.min(110, 62 / this.rig.zoom + 18);
@@ -837,7 +831,6 @@ export class WorldRenderer {
     this.fog.color.copy(d.horizon);
     // reflections dim with the sky after dark
     this.scene.environmentIntensity = this.envStrength * (ENVIRONMENT.day - (ENVIRONMENT.day - ENVIRONMENT.night) * d.night);
-    setIndoorLight(this.debugIndoor);
     setNight(d.night);
   }
 
