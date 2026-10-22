@@ -31,14 +31,30 @@ export interface GraphicsPreset {
   detailShadows: boolean;
   /** The people's part matrices in one buffer (layers/people.ts): fewer uploads at High and Ultra (post-v1.16 K3). */
   packPeople: boolean;
+  /**
+   * Light from the lit loading-bay lamps at night on what works under them (render/bayLights.ts: a diffuse term in the
+   * shared interior patch, no shadow). Off at a setting unless measured within its budget (post-v1.16 M3);
+   * `wareflow.dev.bayLights` = "1" in localStorage turns it on at High and Ultra to measure it.
+   */
+  bayLights: boolean;
 }
 
 export const GRAPHICS: Record<GraphicsQuality, GraphicsPreset> = {
-  ultra: { maxPixelRatio: 3, shadows: true, shadowMapSize: 4096, shadowRadius: 5, groundTexture: true, anisotropy: 16, environment: 1, detailShadows: false, packPeople: true },
-  high: { maxPixelRatio: 2, shadows: true, shadowMapSize: 2048, shadowRadius: 3.5, groundTexture: true, anisotropy: 8, environment: 1, detailShadows: false, packPeople: true },
-  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, shadowRadius: 2, groundTexture: true, anisotropy: 2, environment: 1, detailShadows: false, packPeople: false },
-  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024, shadowRadius: 1, groundTexture: false, anisotropy: 1, environment: 0, detailShadows: false, packPeople: false },
+  ultra: { maxPixelRatio: 3, shadows: true, shadowMapSize: 4096, shadowRadius: 5, groundTexture: true, anisotropy: 16, environment: 1, detailShadows: false, packPeople: true, bayLights: false },
+  high: { maxPixelRatio: 2, shadows: true, shadowMapSize: 2048, shadowRadius: 3.5, groundTexture: true, anisotropy: 8, environment: 1, detailShadows: false, packPeople: true, bayLights: false },
+  balanced: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, shadowRadius: 2, groundTexture: true, anisotropy: 2, environment: 1, detailShadows: false, packPeople: false, bayLights: false },
+  low: { maxPixelRatio: 0.85, shadows: false, shadowMapSize: 1024, shadowRadius: 1, groundTexture: false, anisotropy: 1, environment: 0, detailShadows: false, packPeople: false, bayLights: false },
 };
+
+/** The bay-light pilot asked for in a development run (`wareflow.dev.bayLights` = "1"): at High and Ultra only. */
+export function devBayLights(quality: GraphicsQuality): boolean {
+  if (quality !== 'high' && quality !== 'ultra') return false;
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem('wareflow.dev.bayLights') === '1';
+  } catch {
+    return false;
+  }
+}
 
 export function pixelRatioFor(quality: GraphicsQuality, devicePixelRatio: number): number {
   return Math.min(devicePixelRatio || 1, GRAPHICS[quality].maxPixelRatio);

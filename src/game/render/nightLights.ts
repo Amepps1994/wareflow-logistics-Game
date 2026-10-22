@@ -13,19 +13,37 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BUILDING } from '../layout/siteLayout';
 import { beamTexture, glowTexture } from './textures';
 
+/** Lit bay lamps whose light reaches what stands near them, at most (render/bayLights.ts sets them). */
+export const BAY_LAMPS = 4;
+
 /** Shared by every patched material: how much light the warehouse interior adds, and where the interior is. */
 const INDOOR = {
   wfIndoor: { value: new THREE.Color(0, 0, 0) },
   wfIndoorBox: { value: new THREE.Vector4(BUILDING.x0 + 0.05, BUILDING.z0 + 0.05, BUILDING.x1 - 0.05, BUILDING.z1 - 0.05) },
   wfIndoorTop: { value: BUILDING.height - 0.45 },
+  // the bay lamps' light (setBayLamps): each lamp's point (xyz) and strength (w), how many are lit, colour and reach
+  wfLamps: { value: Array.from({ length: BAY_LAMPS }, () => new THREE.Vector4()) },
+  wfLampCount: { value: 0 },
+  wfLampColor: { value: new THREE.Color('#ffd7a0') },
+  wfLampReach: { value: 6 },
 };
 const INDOOR_LIGHT = new THREE.Color('#fff4e2');
+/**
+ * How strong the interior's own light is at full night, by material tier. The flat tier's was tuned when it was the
+ * only one it reached; the physically based tier's (first lit post-v1.16, M3) is lower, set from matched night shots
+ * so the high-bay pools and the dock lamps still read on the floor and the racks keep their contrast.
+ */
+const INDOOR_STRENGTH = { pbr: 0.32, flat: 0.62 };
 
 /**
  * Adds the interior light to a lit material: a world-position test in the
  * fragment shader, a few instructions, no extra pass. Every patched material
  * shares one compiled program per variant (the cache key is this function).
- * The hooks are lines both the Lambert and the Standard shaders have.
+ * The light goes into the diffuse light where each shader sums it: the Standard
+ * shader (the GPU tier) adds it up into `totalDiffuse` before its `outgoingLight`
+ * line, the Lambert one in that line. Added at `outgoingLight` in a Standard
+ * shader it came too late and lit nothing (found post-v1.16, M3: on every GPU
+ * the interior had no light of its own at night).
  */
 export function indoorPatch(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }): void {
   Object.assign(shader.uniforms, INDOOR);
@@ -38,14 +56,25 @@ export function indoorPatch(shader: { uniforms: Record<string, THREE.IUniform>; 
 	#endif
 	vWfWorld = ( modelMatrix * wfWorld ).xyz;`,
   );
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vWfWorld;\nuniform vec3 wfIndoor;\nuniform vec4 wfIndoorBox;\nuniform float wfIndoorTop;')
-    .replace(
-      'vec3 outgoingLight = ',
-      `float wfIn = step( wfIndoorBox.x, vWfWorld.x ) * step( vWfWorld.x, wfIndoorBox.z ) * step( wfIndoorBox.y, vWfWorld.z ) * step( vWfWorld.z, wfIndoorBox.w ) * step( vWfWorld.y, wfIndoorTop );
-	reflectedLight.indirectDiffuse += diffuseColor.rgb * wfIndoor * wfIn;
-	vec3 outgoingLight = `,
-    );
+  const light = `float wfIn = step( wfIndoorBox.x, vWfWorld.x ) * step( vWfWorld.x, wfIndoorBox.z ) * step( wfIndoorBox.y, vWfWorld.z ) * step( vWfWorld.z, wfIndoorBox.w ) * step( vWfWorld.y, wfIndoorTop );
+	reflectedLight.indirectDiffuse += material.diffuseColor * wfIndoor * wfIn;
+	if ( wfLampCount > 0 ) {
+		vec3 wfN = inverseTransformDirection( normal, viewMatrix );
+		for ( int wfI = 0; wfI < ${BAY_LAMPS}; wfI ++ ) {
+			if ( wfI >= wfLampCount ) break;
+			vec3 wfL = wfLamps[ wfI ].xyz - vWfWorld;
+			float wfD = length( wfL );
+			float wfF = max( 0.0, 1.0 - wfD / wfLampReach );
+			reflectedLight.indirectDiffuse += material.diffuseColor * wfLampColor * ( wfLamps[ wfI ].w * wfF * wfF * max( dot( wfN, wfL / max( wfD, 1e-3 ) ), 0.0 ) );
+		}
+	}
+	`;
+  const fs = shader.fragmentShader.replace(
+    '#include <common>',
+    `#include <common>\nvarying vec3 vWfWorld;\nuniform vec3 wfIndoor;\nuniform vec4 wfIndoorBox;\nuniform float wfIndoorTop;\nuniform vec4 wfLamps[ ${BAY_LAMPS} ];\nuniform int wfLampCount;\nuniform vec3 wfLampColor;\nuniform float wfLampReach;`,
+  );
+  const hook = fs.includes('vec3 totalDiffuse = ') ? 'vec3 totalDiffuse = ' : 'vec3 outgoingLight = ';
+  shader.fragmentShader = fs.replace(hook, light + hook);
 }
 
 /**
@@ -98,6 +127,8 @@ export function litMaterial(params: LitParams = {}, surface: Surface = {}): LitM
 }
 
 let night = 0;
+/** The interior's own light at night: on for players; screenshots turn it off to compare (WorldRenderer.debugIndoor). */
+let indoorOn = true;
 /** How wet the ground is (0..1): lamplight spreads a little brighter on wet asphalt and concrete (setWetness). */
 let wetness = 0;
 let glowing: LitMaterial | null = null;
@@ -180,6 +211,25 @@ export function setWetness(value: number): void {
   setNight(night);
 }
 
+/**
+ * The lit bay lamps' light for every patched material (render/bayLights.ts): up to BAY_LAMPS points, each with its
+ * strength (0 dark); none switches it off. Diffuse light that falls off with distance onto the surfaces turned towards
+ * it: no shadow, no highlight, no extra pass, nothing per fragment while none is lit.
+ */
+export function setBayLamps(lamps: readonly { x: number; y: number; z: number; strength: number }[]): void {
+  const n = Math.min(BAY_LAMPS, lamps.length);
+  for (let i = 0; i < n; i++) {
+    const l = lamps[i]!;
+    INDOOR.wfLamps.value[i]!.set(l.x, l.y, l.z, l.strength);
+  }
+  INDOOR.wfLampCount.value = n;
+}
+
+/** The bay lamps' light as set (tests). */
+export function bayLampState(): { count: number; lamps: [number, number, number, number][] } {
+  return { count: INDOOR.wfLampCount.value, lamps: INDOOR.wfLamps.value.slice(0, INDOOR.wfLampCount.value).map((v) => [v.x, v.y, v.z, v.w]) };
+}
+
 /** Turn the night lighting up or down; called once a frame. */
 export function setNight(value: number): void {
   const n = Math.max(0, Math.min(1, value));
@@ -193,5 +243,12 @@ export function setNight(value: number): void {
     beam.opacity = n * 0.5;
     beam.visible = n > 0.01;
   }
-  INDOOR.wfIndoor.value.copy(INDOOR_LIGHT).multiplyScalar(n * 0.62);
+  INDOOR.wfIndoor.value.copy(INDOOR_LIGHT).multiplyScalar(indoorOn ? n * INDOOR_STRENGTH[tier] : 0);
+}
+
+/** Turn the interior's own light off or back on (screenshots compare without it). */
+export function setIndoorLight(on: boolean): void {
+  if (on === indoorOn) return;
+  indoorOn = on;
+  setNight(night);
 }

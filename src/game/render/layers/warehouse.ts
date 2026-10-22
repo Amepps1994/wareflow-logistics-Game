@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import type { Dock, GameState, Truck } from '../../../types/game';
+import type { LitLamp } from '../bayLights';
 import { GeoBuilder, claddingMaterial, decalQuads, detailCaster, floorDecalMaterial, groundMaterial, mesh, meshesIn, planarUV, steelMaterial, uploadIfChanged, vertexColorMaterial } from '../geo';
 import { mouths } from '../../pathfinding/navGraph';
 import { P, shade } from '../palette';
@@ -145,8 +146,9 @@ interface DockGearDraw {
 }
 
 /** An instanced mesh of `n` dock-gear parts, posed every frame (never culled: the instances move). */
-function gearInstances(geo: THREE.BufferGeometry, material: THREE.Material, n: number, shadows: 'both' | 'cast' | 'none'): THREE.InstancedMesh {
+function gearInstances(geo: THREE.BufferGeometry, material: THREE.Material, n: number, shadows: 'both' | 'cast' | 'none', name: string): THREE.InstancedMesh {
   const im = new THREE.InstancedMesh(geo, material, n);
+  im.name = name;
   if (shadows !== 'none') detailCaster(im);
   im.receiveShadow = shadows === 'both';
   im.frustumCulled = false;
@@ -232,7 +234,9 @@ export class WarehouseLayer {
     this.gearDraw = null;
     this.curtainGeo = null;
     this.roof = new THREE.Group();
+    this.roof.name = 'roof';
     this.interior = new THREE.Group();
+    this.interior.name = 'interior';
   }
 
   private build(L: SiteLayout): void {
@@ -1090,12 +1094,12 @@ export class WarehouseLayer {
     if (!st.empty) this.interior.add(mesh(st.build()));
     const n = this.gear.length;
     if (!n) return;
-    const lensMesh = gearInstances(lensGeo, new THREE.MeshBasicMaterial({ color: '#ffffff' }), n, 'none');
+    const lensMesh = gearInstances(lensGeo, new THREE.MeshBasicMaterial({ color: '#ffffff' }), n, 'none', 'dock-gear:lens');
     for (let i = 0; i < n; i++) lensMesh.setColorAt(i, this.lensCol.off);
     this.gearDraw = {
-      deck: gearInstances(deckGeo, vertexColorMaterial(), n, 'both'),
-      lip: gearInstances(lipGeo, vertexColorMaterial(), n, 'both'),
-      arm: gearInstances(armGeo, vertexColorMaterial(), n, 'cast'),
+      deck: gearInstances(deckGeo, vertexColorMaterial(), n, 'both', 'dock-gear:deck'),
+      lip: gearInstances(lipGeo, vertexColorMaterial(), n, 'both', 'dock-gear:lip'),
+      arm: gearInstances(armGeo, vertexColorMaterial(), n, 'cast', 'dock-gear:arm'),
       lens: lensMesh,
       sides: null,
       flap: null,
@@ -1111,9 +1115,9 @@ export class WarehouseLayer {
     const geo = this.curtainGeo;
     if (!this.gearDraw || !geo) return;
     const n = this.gear.length;
-    this.gearDraw.sides = [gearInstances(geo.side[0], vertexColorMaterial(), n, 'cast'), gearInstances(geo.side[1], vertexColorMaterial(), n, 'cast')];
-    this.gearDraw.flap = gearInstances(geo.flap, vertexColorMaterial(), n * 2, 'cast');
-    this.gearDraw.head = gearInstances(geo.head, vertexColorMaterial(), n, 'cast');
+    this.gearDraw.sides = [gearInstances(geo.side[0], vertexColorMaterial(), n, 'cast', 'dock-curtains:side'), gearInstances(geo.side[1], vertexColorMaterial(), n, 'cast', 'dock-curtains:side')];
+    this.gearDraw.flap = gearInstances(geo.flap, vertexColorMaterial(), n * 2, 'cast', 'dock-curtains:flap');
+    this.gearDraw.head = gearInstances(geo.head, vertexColorMaterial(), n, 'cast', 'dock-curtains:head');
     into.add(...this.gearDraw.sides, this.gearDraw.flap, this.gearDraw.head);
     this.curtainGeo = null;
     this.drawGear();
@@ -1343,6 +1347,20 @@ export class WarehouseLayer {
     m.castShadow = true;
     return [m];
   }
+
+  /** The lit bay lamps as posed this frame (their lenses, in world space), for the bay lights (render/bayLights.ts). */
+  litLamps(): LitLamp[] {
+    const out: LitLamp[] = [];
+    for (const g of this.gear) {
+      if (!g.lit) continue;
+      // the lens on the arm as drawGear posed it (the interior group stands at the origin)
+      this.lampAt.copy(g.lens.position).applyMatrix4(g.arm.matrix);
+      out.push({ x: this.lampAt.x, y: this.lampAt.y, z: this.lampAt.z, doorX: g.x });
+    }
+    return out;
+  }
+
+  private lampAt = new THREE.Vector3();
 
   /** How cut away the building currently is (0..1) — used to gate interior picking. */
   get cutAmount(): number {
