@@ -276,6 +276,6 @@ test('the day report names the services, the faults caught and the moves of the 
   assert.equal(dayOf(s.time), day);
   const lines = yourChoices([s], day);
   assert.equal(lines.length, 1);
-  assert.match(lines[0]!, /FL-01 \(\$250\)/);
+  assert.match(lines[0]!, /FL-01 at \d\d:\d\d \(\$250\)/, 'when it began, and its fee');
   assert.match(lines[0]!, /not known/, 'a caught fault’s cost is not claimed');
 });

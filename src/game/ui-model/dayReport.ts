@@ -9,7 +9,7 @@ import type { CapacityId } from '../systems/capacityForecast';
 import { LIMIT_LABEL } from './capacity';
 import { DELAY, DELAY_CAUSES } from '../config/delays';
 import { siteDef, type SiteId } from '../config/sites';
-import { dayOf, gameMinutes } from '../../utils/format';
+import { clockString, dayOf, gameMinutes } from '../../utils/format';
 import { OFF_PEAK } from '../config/appointments';
 import { ADVICE_MIN, lostText, sortingAdvice, type DelayAdvice } from './delays';
 
@@ -219,10 +219,13 @@ export function yourChoices(states: GameState[], day: number): string[] {
     const log = (s.maintenance?.log ?? []).filter((e) => dayOf(e.at) === day);
     const served = log.filter((e) => e.kind === 'serviced');
     const caught = log.filter((e) => e.kind === 'caught');
+    const calledOff = log.filter((e) => e.kind === 'cancelled');
     if (served.length || caught.length) {
       const fees = served.reduce((a, e) => a + e.cost, 0);
+      // when each began and what the day's services cost, as the ledger has them
+      const when = served.map((e) => `${e.forkliftId} at ${clockString(e.at)}`).join(', ');
       out.push(
-        `${served.length ? `Services${where}: ${served.map((e) => e.forkliftId).join(', ')} ($${fees}).` : `No service${where} that day.`} ${caught.length ? `Faults a service caught: ${caught.length} (${caught.map((e) => e.forkliftId).join(', ')}); what each would have cost, had it stopped the forklift, is not known.` : 'No fault was caught that day.'}`,
+        `${served.length ? `Services${where}: ${when} ($${fees}).` : `No service${where} that day.`} ${caught.length ? `Faults a service caught: ${caught.length} (${caught.map((e) => `${e.forkliftId} at ${clockString(e.at)}`).join(', ')}); what each would have cost, had it stopped the forklift, is not known.` : 'No fault was caught that day.'}${calledOff.length ? ` Called off: ${calledOff.map((e) => e.forkliftId).join(', ')}.` : ''}`,
       );
     }
     // off-peak deliveries in force that day

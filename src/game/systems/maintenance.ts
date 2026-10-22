@@ -14,7 +14,8 @@ import type { Forklift, GameState, MaintenanceEntry, MaintenanceRecord } from '.
 import { SERVICE } from '../config/maintenance';
 import { SHIFT_START_HOUR, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { SimContext } from '../simulation/context';
-import { record, spend } from '../simulation/helpers';
+import { creditLeft, notify, record, spend } from '../simulation/helpers';
+import { creditBlocker } from '../ui-model/blockers';
 import { clockString, gameMinutes, hourOf } from '../../utils/format';
 import { dropLocks, leaveCharger } from './taskSystem';
 
@@ -110,7 +111,7 @@ export function serviceForklift(ctx: SimContext, id: string, when: 'now' | 'toni
     log(s, { at: s.time, forkliftId: f.id, kind: 'booked', cost: 0 });
     return { ok: true, message: `${f.id}'s service is booked from ${clockString(f.serviceAt)}, when it is free ($${SERVICE.feeNight}, paid when it starts).` };
   }
-  const block = serviceBlock(s, f);
+  const block = serviceBlock(s, f) ?? creditBlocker(creditLeft(s), SERVICE.feeNow);
   if (block) return { ok: false, message: block };
   spend(ctx, SERVICE.feeNow, `Service ${f.id}`, 'fee');
   startService(ctx, f);
@@ -128,12 +129,22 @@ export function cancelService(ctx: SimContext, id: string): ServiceResult {
   return { ok: true, message: `${f.id}'s service is called off.` };
 }
 
-/** Once a sim second: start the night services that are due on forklifts that are free. Nothing when none is booked. */
+/**
+ * Once a sim second: start the night services that are due on forklifts that are free. Nothing when none is booked.
+ * A booked service whose fee would pass the credit line (which ends the run) is called off instead, and the player told.
+ */
 export function maintenanceSystem(ctx: SimContext): void {
   const { s } = ctx;
   if (s.tick % 30 !== 0) return;
   for (const f of Object.values(s.forklifts)) {
     if (f.serviceAt === undefined || f.serviceAt > s.time || serviceBlock(s, f)) continue;
+    const credit = creditBlocker(creditLeft(s), SERVICE.feeNight);
+    if (credit) {
+      delete f.serviceAt;
+      log(s, { at: s.time, forkliftId: f.id, kind: 'cancelled', cost: 0 });
+      notify(ctx, 'warning', `${f.id}'s service called off`, credit, { kind: 'forklift', id: f.id });
+      continue;
+    }
     spend(ctx, SERVICE.feeNight, `Service ${f.id} (night)`, 'fee');
     startService(ctx, f);
     log(s, { at: s.time, forkliftId: f.id, kind: 'serviced', cost: SERVICE.feeNight });

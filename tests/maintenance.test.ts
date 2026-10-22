@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fingerprint, harness, quiet, type Harness } from './harness';
 import { SERVICE } from '../src/game/config/maintenance';
-import { DAY_SIM_SECONDS, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
+import { CREDIT_LIMIT, DAY_SIM_SECONDS, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { emptyMaintenance, faultCaught, inService, nextNight, serviceCovers } from '../src/game/systems/maintenance';
 import { triggerEvent } from '../src/game/systems/eventSystem';
 import { forkliftStatusLabel } from '../src/game/ui-model/describe';
@@ -100,6 +100,37 @@ test('a forklift on a job, with a pallet, in a lane or broken down is not taken 
   assert.equal(g.serviceAt, undefined);
   assert.equal(h.cmd.forkliftCancelService(g.id).ok, false);
   assert.equal(h.cmd.forkliftService('FL-99', 'now').ok, false, 'unknown forklift');
+  assert.deepEqual(checkInvariants(h.s), []);
+});
+
+test('a service never passes the credit line (which ends the run): refused now, and a night booking is called off, charging nothing', () => {
+  const h = harness({ start: 'classic', seed: 3 });
+  quiet(h.s);
+  h.run(30);
+  const f = freeForklift(h);
+  // a few dollars short of the fee in credit
+  h.s.economy.cash = CREDIT_LIMIT + SERVICE.feeNow - 5;
+  const cash = h.s.economy.cash;
+  const lines = h.s.economy.ledger.length;
+  const r = h.cmd.forkliftService(f.id, 'now');
+  assert.equal(r.ok, false);
+  assert.match(r.message, /credit line/);
+  assert.equal(h.s.economy.cash, cash, 'nothing charged');
+  assert.equal(h.s.economy.ledger.length, lines);
+  assert.equal(inService(h.s, f), false);
+  // booked for tonight with too little credit for the night rate: called off when due, with a notice, nothing charged
+  h.s.economy.cash = CREDIT_LIMIT + SERVICE.feeNight - 5;
+  assert.ok(h.cmd.forkliftService(f.id, 'tonight').ok, 'a booking costs nothing yet');
+  const at = f.serviceAt!;
+  h.run(Math.max(0, at - h.s.time) + 4 * 60 * MIN, () => f.serviceAt === undefined || inService(h.s, f));
+  assert.equal(inService(h.s, f), false, 'not started');
+  assert.equal(f.serviceAt, undefined, 'called off');
+  assert.ok(h.s.notifications.some((n) => n.title === `${f.id}'s service called off` && /credit line/.test(n.body)));
+  assert.ok(!h.s.economy.ledger.slice(lines).some((l) => l.label.startsWith(`Service ${f.id}`)), 'no fee in the ledger');
+  assert.equal(h.s.maintenance.log.at(-1)?.kind, 'cancelled');
+  // with the credit for it, the same command goes through
+  h.s.economy.cash = 20000;
+  assert.ok(h.cmd.forkliftService(f.id, 'now').ok);
   assert.deepEqual(checkInvariants(h.s), []);
 });
 
