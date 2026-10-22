@@ -18,7 +18,7 @@ import type { GameState, Pallet } from '../../../types/game';
 import { PRODUCT_BY_SKU, SKU_COLORS, freightOf } from '../../../data/products';
 import { CONVEYOR, ROOF_Y, chuteFoot, pointAt, type ConveyorNet, type ConveyorSegment, type Vec3 } from '../../layout/conveyors';
 import { DOCK_WALL_Z, FLOOR_Y, type SiteLayout } from '../../layout/siteLayout';
-import { GeoBuilder, materialsOf, mesh, meshesIn, steelMaterial, uploadIfChanged, vertexColorMaterial } from '../geo';
+import { GeoBuilder, materialsOf, mesh, meshesIn, steelMaterial, vertexColorMaterial } from '../geo';
 import { glowingMaterial } from '../nightLights';
 import { conveyorPieceGeometry } from '../models/cargo';
 
@@ -354,13 +354,11 @@ export class ConveyorLayer {
         }
       }
     }
-    // to the GPU only when the loads moved or changed (geo.uploadIfChanged): sent every frame, the three item buffers
-    // were half the bytes a frame uploaded, with no conveyor at the site as well (post-v1.16 M1)
     for (const kind of ['sack', 'parcel', 'carton'] as const) {
       const im = this.items[kind];
       im.count = counts[kind];
-      uploadIfChanged(im.instanceMatrix, im.count);
-      if (im.instanceColor) uploadIfChanged(im.instanceColor, im.count);
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
     }
     // keep this frame's positions for the next (the two maps swap, so nothing is allocated per frame)
     this.seenAt = this.lastAt;

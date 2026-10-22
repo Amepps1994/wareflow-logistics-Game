@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import type { GameState } from '../../../types/game';
-import { GeoBuilder, claddingMaterial, materialsOf, mesh, meshesIn, uploadIfChanged } from '../geo';
+import { GeoBuilder, claddingMaterial, materialsOf, mesh, meshesIn } from '../geo';
 import { P } from '../palette';
 import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, litMaterial } from '../nightLights';
@@ -188,12 +188,11 @@ export class SiteLayer {
       this.bodies.setColorAt(n, this.color.set(CAR_COLORS[personHash(s.seed, Number(m.id.slice(3)) || 0) % CAR_COLORS.length]!));
       n++;
     }
-    // parked cars stand still: to the GPU only when one came or went (geo.uploadIfChanged)
     for (const im of [this.bodies, this.trims]) {
       im.count = n;
-      uploadIfChanged(im.instanceMatrix, n);
+      im.instanceMatrix.needsUpdate = true;
     }
-    if (this.bodies.instanceColor) uploadIfChanged(this.bodies.instanceColor, n);
+    if (this.bodies.instanceColor) this.bodies.instanceColor.needsUpdate = true;
   }
 
   private dispose(): void {

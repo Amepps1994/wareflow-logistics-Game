@@ -5,7 +5,6 @@ import * as THREE from 'three';
 import type { Vec2 } from '../../../types/game';
 import { P } from '../palette';
 import { pinTexture, ringTexture } from '../textures';
-import { uploadIfChanged } from '../geo';
 
 export interface Footprint {
   x: number;
@@ -156,7 +155,7 @@ class Dots {
       carry = s - l;
     }
     this.mesh.count = n;
-    uploadIfChanged(this.mesh.instanceMatrix, n);
+    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 

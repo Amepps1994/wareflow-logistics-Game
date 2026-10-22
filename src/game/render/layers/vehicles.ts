@@ -11,7 +11,7 @@ import type { Forklift, GameState, Truck, YardTractor } from '../../../types/gam
 import { carrier } from '../../../data/carriers';
 import { TRUCK_SPECS } from '../../config/vehicles';
 import { FLOOR_Y } from '../../layout/siteLayout';
-import { uploadIfChanged, vehicleMaterial } from '../geo';
+import { vehicleMaterial } from '../geo';
 import { FORKLIFT_GUARD_Y, decalGeometry, forkliftGeometries, shutterGeometry, shutterTop, tractorGeometry, truckGeometries, wheelGeometry, type WheelSpec } from '../models/vehicles';
 import { carrierDecal, rectShadow, tractorBayTexture } from '../textures';
 import { TRACTOR, spotX } from '../../systems/yardSystem';
@@ -132,10 +132,9 @@ class WheelSet {
   }
 
   end(): void {
-    // the wheels of parked and docked vehicles hold still: to the GPU only when one turned (geo.uploadIfChanged)
     for (const s of this.sets.values()) {
       s.im.count = s.n;
-      uploadIfChanged(s.im.instanceMatrix, s.n);
+      s.im.instanceMatrix.needsUpdate = true;
     }
   }
 }
