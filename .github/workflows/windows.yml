@@ -2,11 +2,12 @@
 # Windows runner, launches the packaged game twice to prove it starts, renders
 # and keeps its saves, installs it and has it update itself to a newer build,
 # and uploads both .exe files with the installer's update files (latest.yml and
-# the .blockmap) as the `wareflow-windows` artifact. Run workflow on main with
-# Publish ticked (or a pushed version tag such as v1.2.0, which must match
-# package.json) also publishes them as a release of the version in package.json
-# on the public repo Amepps1994/wareflow-releases, where players download the
-# game and installed copies find their updates; this repo's code stays private.
+# the .blockmap) as the `wareflow-windows` artifact, kept for a day. Run workflow
+# on main with Publish ticked (or a pushed version tag such as v1.2.0, which must
+# match package.json) also publishes them, straight from the build, as a release
+# of the version in package.json on the public repo Amepps1994/wareflow-releases,
+# where players download the game and installed copies find their updates; this
+# repo's code stays private.
 # The Steam build's folder is packaged, checked file by file
 # (scripts/steam-validate.mjs) and launched twice too, but never uploaded or
 # published.
@@ -117,7 +118,27 @@ jobs:
       - name: Install the game and have it update itself to a newer build
         run: node scripts/desktop-update-test.mjs
 
+      # On the public download repo (the publish section of electron-builder.yml), which holds nothing but releases,
+      # from release/ of this job: an artifact handed to a second job stopped every release once the account's Actions
+      # storage was full (23 Oct 2026). This job's own token only reaches this repo, so RELEASES_TOKEN is a
+      # fine-grained token with Contents: read and write on that one. latest.yml and the .blockmap are what installed
+      # copies read to find, download and check the new installer.
+      - name: Publish both .exe files and the update files on the download repo
+        if: startsWith(github.ref, 'refs/tags/v') || (inputs.publish && github.ref == 'refs/heads/main')
+        shell: bash
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASES_REPO: Amepps1994/wareflow-releases
+        run: |
+          version=$(sed -n 's/^version: //p' latest.yml | tr -d '\r')
+          notes="Install with WareFlow-Setup-$version.exe, or run WareFlow-$version-portable.exe without installing. An installed copy downloads and installs new versions by itself, and your saves carry over. The game isn't code-signed, so Windows may say \"Windows protected your PC\": choose More info, then Run anyway."
+          gh release create "v$version" "WareFlow-Setup-$version.exe" "WareFlow-$version-portable.exe" "WareFlow-Setup-$version.exe.blockmap" latest.yml --repo "$RELEASES_REPO" --title "WareFlow $version" --notes "$notes"
+
+      # a download of the build for testing; each run's is over 200 MB, so it is kept a day, and a full Actions storage
+      # quota leaves the run without it rather than failing a build that passed every check
       - uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: wareflow-windows
           path: |
@@ -126,29 +147,4 @@ jobs:
             release/WareFlow-*-portable.exe
             release/latest.yml
           if-no-files-found: error
-          # each run's download is over 200 MB, and the repository's Actions storage fills up if they are kept a month;
-          # the release job takes its files from this same run, so a week only limits how long a build can be downloaded
-          retention-days: 7
-
-  release:
-    name: Publish the release
-    if: startsWith(github.ref, 'refs/tags/v') || (inputs.publish && github.ref == 'refs/heads/main')
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: wareflow-windows
-
-      # On the public download repo (the publish section of electron-builder.yml), which holds nothing but releases.
-      # This job's own token only reaches this repo, so RELEASES_TOKEN is a fine-grained token with Contents: read and
-      # write on that one. latest.yml and the .blockmap are what installed copies read to find, download and check the
-      # new installer.
-      - name: Publish both .exe files and the update files on the download repo
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-          RELEASES_REPO: Amepps1994/wareflow-releases
-        run: |
-          version=$(sed -n 's/^version: //p' latest.yml)
-          notes="Install with WareFlow-Setup-$version.exe, or run WareFlow-$version-portable.exe without installing. An installed copy downloads and installs new versions by itself, and your saves carry over. The game isn't code-signed, so Windows may say \"Windows protected your PC\": choose More info, then Run anyway."
-          gh release create "v$version" WareFlow-*.exe WareFlow-Setup-*.exe.blockmap latest.yml --repo "$RELEASES_REPO" --title "WareFlow $version" --notes "$notes"
+          retention-days: 1

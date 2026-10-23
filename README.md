@@ -65,7 +65,7 @@ downloads, so this repository's code stays private. A release goes there for
 each version you publish (see Updates below), and installed copies update from
 it. The **Windows app** workflow also builds both on every push to `main`: open
 the run in the Actions tab and download the `wareflow-windows` artifact (a zip
-with both files). To build them
+with both files, kept for a day). To build them
 yourself, run `npm ci` and `npm run desktop:win` on a Windows PC; they land in
 `release/`. The builds are not code-signed, so the first launch shows
 "Windows protected your PC": choose **More info → Run anyway**.
@@ -202,7 +202,7 @@ save intact.
 `.github/workflows/ci.yml` runs on every push and pull request: it installs
 the locked dependencies with `npm ci` (cached between runs), then runs the
 type-check, the linter, the unit tests, the acceptance scenario and a production build, and
-uploads `dist/` as a build artifact. `.github/workflows/windows.yml` builds
+uploads `dist/` as a build artifact for a day. `.github/workflows/windows.yml` builds
 and checks the Windows app (see above). `package-lock.json` pins every package,
 including the platform builds of esbuild and Rollup for Linux, macOS and
 Windows, so a fresh clone installs the same versions everywhere.

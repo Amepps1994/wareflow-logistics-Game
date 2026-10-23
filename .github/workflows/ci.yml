@@ -1,5 +1,6 @@
 # Type-check, unit tests, the acceptance scenario and a production build on
-# every push and pull request. The built game is uploaded as an artifact.
+# every push and pull request. The built game is uploaded as an artifact, kept
+# for a day.
 name: CI
 
 on:
@@ -46,8 +47,10 @@ jobs:
       - name: Production build
         run: npx vite build
 
+      # a full Actions storage quota leaves the run without the download rather than failing checks that passed
       - uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: wareflow-dist
           path: dist
-          retention-days: 14
+          retention-days: 1
