@@ -28,11 +28,11 @@ jobs:
       changed: ${{ steps.diff.outputs.changed }}
       node: ${{ steps.diff.outputs.node }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
@@ -58,7 +58,7 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.diff.outputs.changed == 'true'
         with:
           name: refreshed-lockfile
@@ -80,9 +80,9 @@ jobs:
       # to start CI and the Windows app workflow on the new branch
       actions: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: refreshed-lockfile
 
