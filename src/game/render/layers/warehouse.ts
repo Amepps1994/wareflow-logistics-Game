@@ -32,6 +32,7 @@ import {
 } from '../../layout/siteLayout';
 import { concreteTexture, dockModePlate, dockPlate, doorSlats, doorTracksTexture, floorNumber, floorText, floorToneTexture, floorWearTexture, wallSign } from '../textures';
 import { BREAK_TABLE, WALK, breakAreaOf, breakDx, staffDoor, walkGraph } from '../../layout/walkways';
+import { floorClear } from '../floorClear';
 import { siteDef, type SiteDef } from '../../config/sites';
 import { PALLET_TOP, carton, loadInto, pallet } from '../models/cargo';
 import { DOCK_GEAR, dockPose, rearGapAt } from '../dockPose';
@@ -166,6 +167,14 @@ const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** The lamp's lens: lit warm white over the threshold, dark grey glass while folded. */
 const LENS = { lit: '#fff3d1', off: '#59606b' };
+
+/**
+ * Where the dispatch office stands: by the sort lanes in the classic east hall; at the hub in the free floor east of
+ * the loading doors (by the bank it stood under the last chutes), overlooking the doors as a transport office does.
+ */
+function dispatchOffice(L: SiteLayout): { x: number; z: number } {
+  return L.hub ? { x: 6.5, z: -18.4 } : { x: 0.1, z: -32.2 };
+}
 
 /** A dock's status light: green free, amber with a truck on its way to it, red with a truck at it or shut for a fault. */
 export function dockLightColor(d: Pick<Dock, 'status'>): string {
@@ -365,7 +374,8 @@ export class WarehouseLayer {
         const sx0 = lane.spurX - 0.9;
         const last = lane.bayXs[lane.bayXs.length - 1]!;
         const sx1 = last + 0.9;
-        paint.flat(sx1 - sx0, sort.slotZ.north - sort.slotZ.south + 1.4, (sx0 + sx1) / 2, y - 0.003, sort.laneZ, '#d3d9df');
+        // (at the hub a little lower than the repack bench's floor, which it meets: in one plane the two would flicker)
+        paint.flat(sx1 - sx0, sort.slotZ.north - sort.slotZ.south + 1.4, (sx0 + sx1) / 2, y - (L.hub ? 0.0038 : 0.003), sort.laneZ, '#d3d9df');
         paint.outline(sx0, sort.slotZ.south - 0.7, sx1, sort.slotZ.north + 0.7, 0.08, yOf(P.wallBlue), P.wallBlue);
         // (the hub's chute bank is the sorters' ground: no forklift lane into it)
         if (!L.hub) {
@@ -385,7 +395,8 @@ export class WarehouseLayer {
         const rx0 = Math.min(...rs.map((r) => r.x)) - 0.95;
         const rx1 = Math.max(...rs.map((r) => r.x)) + 0.95;
         paint.flat(rx1 - rx0, 2.9, (rx0 + rx1) / 2, y - 0.003, rs[0]!.z - 0.1, '#e8dcc0');
-        paint.outline(rx0, rs[0]!.z - 1.5, rx1, rs[0]!.z + 1.3, 0.08, yOf('#c9a01c'), '#c9a01c');
+        // (between the coloured lines and the white ones: it crosses the sort lane's blue outline)
+        paint.outline(rx0, rs[0]!.z - 1.5, rx1, rs[0]!.z + 1.3, 0.08, y + 0.0022, '#c9a01c');
         for (const r of rs) paint.outline(r.x - 0.75, r.z - 0.65, r.x + 0.75, r.z + 0.65, 0.07, yOf(P.floorLine), P.floorLine);
         if (!L.hub) paint.dashed(rs[0]!.x - 1.6, sort.laneZ, rs[rs.length - 1]!.x + 0.3, sort.laneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
         paint.flat(0.9, 0.7, L.repack.stand.x, y - 0.002, L.repack.stand.z, P.walkway);
@@ -406,7 +417,10 @@ export class WarehouseLayer {
       }
     }
     // the dispatch office's outline (by the sort lanes in the classic east hall; east of the repack bench at the hub)
-    paint.outline(-3.4 + this.officeDx(L), -34.3, 1.6 + this.officeDx(L), -29.6, 0.08, yOf(P.floorLine), P.floorLine);
+    {
+      const o = dispatchOffice(L);
+      paint.outline(o.x - 3.5, o.z - 2.1, o.x + 1.5, o.z + 2.6, 0.08, yOf(P.floorLine), P.floorLine);
+    }
     if (L.cold) paint.dashed(L.cold.door.x, cz - 2.4, L.cold.door.x, L.cold.door.z + 0.6, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
     for (let k = 0; k < 7; k++) paint.line(hzx0 + 0.2, -45.3 + k * 1.1, hzx1 - 0.2, -44.5 + k * 1.1, 0.12, yOf('#f2c230'), '#f2c230');
     for (let k = 0; k < 7; k++) paint.line(hzx0 + 0.2, -45.3 + k * 1.1, hzx1 - 0.2, -44.5 + k * 1.1, 0.12, yOf('#f2c230'), '#f2c230');
@@ -699,10 +713,10 @@ export class WarehouseLayer {
       pallet(eq, -8.5, FLOOR_Y, hallZ1);
       loadInto(eq, 'cartons', -8.5, FLOOR_Y, hallZ1, P.carton);
     }
-    // dispatch office east of the corridor (east of the repack bench at the hub)
+    // dispatch office east of the corridor (at the hub, in the free floor east of the loading doors, overlooking them)
     {
-      const ox = 0.1 + this.officeDx(L);
-      const oz = (hallZ0 + hallZ1) / 2 - 0.2;
+      const ox = dispatchOffice(L).x;
+      const oz = dispatchOffice(L).z;
       const ow = 2.8;
       const od = 3.0;
       eq.block(ow, 1.0, od, ox, FLOOR_Y, oz, P.office, { ao: 0.86 });
@@ -712,7 +726,7 @@ export class WarehouseLayer {
       eq.box(0.05, 1.9, 0.85, ox - ow / 2 - 0.02, FLOOR_Y + 0.95, oz + 0.75, '#2d3a5c');
       eq.block(1.2, 0.5, 0.5, ox + 0.5, FLOOR_Y + 2.21, oz - 0.6, P.hvac);
       // empty pallet stack beside the office
-      for (let k = 0; k < 7; k++) pallet(eq, -2.3 + this.officeDx(L), FLOOR_Y + k * PALLET_TOP, hallZ0 + 0.2);
+      for (let k = 0; k < 7; k++) pallet(eq, ox - 2.4, FLOOR_Y + k * PALLET_TOP, oz + 2.0);
     }
     // break area: a long table with benches, lockers, a coffee machine; the breakroom levels build on it
     // (by the east wall: `bdx` east of the classic building's at the hub)
@@ -994,9 +1008,67 @@ export class WarehouseLayer {
       return ws;
     };
     const south = dockWall('S', z1, 1, DOCK_XS.map((x, i) => ({ x, open: built.has(i) })), southDocks);
-    if (northDocks.length) dockWall('N', z0, -1, NORTH_DOCK_XS.map((x, i) => ({ x, open: builtNorth.has(i) })), northDocks);
-    else plainWall('N', x0, z0, x1, z0);
+    const north = northDocks.length ? dockWall('N', z0, -1, NORTH_DOCK_XS.map((x, i) => ({ x, open: builtNorth.has(i) })), northDocks) : plainWall('N', x0, z0, x1, z0);
     this.drawCurtains(south.details);
+    // the parcel hub's steel frame inside: the portal frames' columns on the inside face of every wall, each with a
+    // yellow guard at its foot and a fire extinguisher on every other one, and the green fire exit sign over the staff
+    // door (details: they go with the wall when it is cut away). The classic building's walls have its east hall, cold
+    // room and office against them, and keep their plain inside.
+    if (L.hub) {
+      const chargerZs = L.chargers.map((c) => c.z);
+      const runs: { ws: WallSide; along: 'x' | 'z'; at: number; inward: 1 | -1; from: number; to: number; skip: (v: number) => boolean }[] = [
+        { ws: south, along: 'x', at: z1, inward: -1, from: x0, to: x1, skip: (v) => pitXs.some((d) => Math.abs(v - d) < 2.6) },
+        { ws: north, along: 'x', at: z0, inward: 1, from: x0, to: x1, skip: (v) => pitXsN.some((d) => Math.abs(v - d) < 2.6) },
+        { ws: west, along: 'z', at: x0, inward: 1, from: z0, to: z1, skip: (v) => chargerZs.some((c) => Math.abs(v - c) < 1.0) },
+        { ws: east, along: 'z', at: x1, inward: -1, from: z0, to: z1, skip: (v) => Math.abs(v - door.z) < 1.6 },
+      ];
+      let count = 0;
+      for (const run of runs) {
+        const g = new GeoBuilder();
+        for (let v = run.from + 5; v < run.to - 2.5; v += 7.5) {
+          // a frame that would stand in a walkway's or a forklift's way moves a metre along, or is left out
+          const at = [v, v + 1, v - 1].find((c) => {
+            if (run.skip(c)) return false;
+            const fx = run.along === 'x' ? c : run.at + run.inward * (T / 2 + 0.5);
+            const fz = run.along === 'x' ? run.at + run.inward * (T / 2 + 0.5) : c;
+            return floorClear(L, fx, fz, 0.1);
+          });
+          if (at === undefined) continue;
+          const face = run.at + run.inward * (T / 2);
+          const c = face + run.inward * 0.15;
+          // in the wall's own frame: `u` along it, `n` into the hall
+          const ax = run.along === 'x';
+          const put = (u: number, n: number) => (ax ? { x: at + u, z: c + run.inward * n } : { x: c + run.inward * n, z: at + u });
+          const size = (lu: number, ln: number): [number, number] => (ax ? [lu, ln] : [ln, lu]);
+          const top = H - COPING - 0.05;
+          const blockAt = (lu: number, h: number, ln: number, u: number, n: number, y: number, color: string, opts?: { ao?: number }) => {
+            const p = put(u, n);
+            const [w, d] = size(lu, ln);
+            g.block(w, h, d, p.x, y, p.z, color, opts);
+          };
+          // an I-section: the flanges along the wall's face and the web between them, the haunch under the eaves
+          for (const fn of [-0.13, 0.13]) blockAt(0.3, top - FLOOR_Y, 0.035, 0, fn, FLOOR_Y, '#7f8b9c', { ao: 0.85 });
+          blockAt(0.03, top - FLOOR_Y, 0.22, 0, 0, FLOOR_Y, '#6f7a8b');
+          blockAt(0.3, 0.35, 0.6, 0, 0.15, top - 0.45, '#7f8b9c');
+          // the guard at its foot, yellow with two black bands
+          blockAt(0.46, 0.9, 0.42, 0, 0, FLOOR_Y, P.hazard, { ao: 0.85 });
+          for (const by of [0.28, 0.62]) blockAt(0.47, 0.1, 0.43, 0, 0, FLOOR_Y + by, P.hazardDark);
+          if (count++ % 2 === 0) {
+            // a fire extinguisher on its bracket on the column's face into the hall, its sign above it
+            const e = put(0, 0.36);
+            g.cyl(0.085, 0.085, 0.46, 10, e.x, FLOOR_Y + 1.25, e.z, '#d0342c');
+            g.cyl(0.03, 0.03, 0.08, 6, e.x, FLOOR_Y + 1.52, e.z, '#2b2f3a');
+            blockAt(0.26, 0.26, 0.02, 0, 0.17, FLOOR_Y + 1.97, '#d0342c');
+          }
+        }
+        if (run.ws === east) {
+          // the fire exit sign over the staff door, inside
+          g.box(0.04, 0.22, 0.6, x1 - T / 2 - 0.03, FLOOR_Y + 2.55, door.z, '#1f9d62');
+          g.box(0.02, 0.12, 0.42, x1 - T / 2 - 0.055, FLOOR_Y + 2.55, door.z, '#e9fff3');
+        }
+        if (!g.empty) run.ws.details.add(mesh(g.build()));
+      }
+    }
     {
       const zW = z1;
       // wall signs: on the company's end of the dock wall (west of Dock 1 when it has only part of the building)
@@ -1034,6 +1106,7 @@ export class WarehouseLayer {
     // --- roof --------------------------------------------------------------------------------
     const r = new GeoBuilder();
     // HVAC units on the company's roof and the access hatch at its west end (drawn below)
+    // (the hub's longer roof has more of them over its east half, between the skylights)
     const hvacs = (
       [
         [-38, -40],
@@ -1042,6 +1115,13 @@ export class WarehouseLayer {
         [-4, -40],
         [-32, -19],
         [-8, -19],
+        ...(L.hub
+          ? ([
+              [7.75, -40],
+              [22.75, -40],
+              [15.25, -19],
+            ] as const)
+          : []),
       ] as const
     ).filter(([hx]) => hx + 1.3 <= edge);
     const hatchX = Math.min(x1, edge) - 2.2;
@@ -1082,10 +1162,28 @@ export class WarehouseLayer {
       r.cyl(0.55, 0.55, 0.06, 14, hx + 0.6, H + 1.48, hz, P.hvacDark);
     }
     // turbine vents along the dock side of the roof, and a roof access hatch at the west end
-    for (const vx of [-44, -36, -22, -12, 0]) {
+    for (const vx of [-44, -36, -22, -12, 0, ...(L.hub ? [12, 26] : [])]) {
       if (vx + 0.4 > edge) continue;
       r.cyl(0.28, 0.28, 0.6, 10, vx, H + 0.35, -16.5, P.hvac);
       r.cone(0.36, 0.2, 10, vx, H + 0.75, -16.5, P.hvacDark);
+    }
+    // the hub's solar array: rows of panels on low frames over the east half of the roof, tilted to the south, in the
+    // bands either side of the skylights (clear of the HVAC units, the vents and the roof hatch)
+    if (L.hub) {
+      const panel = '#1f2d4d';
+      const frame = '#a9b4c6';
+      const rows: { z: number; xa: number; xb: number }[] = [];
+      for (let z = z0 + 1.6; z < -46.6; z += 1.75) rows.push({ z, xa: 1.5, xb: hatchX - 1.4 });
+      for (let z = -23.2; z < z1 - 3.4; z += 1.75) rows.push({ z, xa: 17.5, xb: x1 - 1.0 });
+      for (const row of rows) {
+        const len = row.xb - row.xa;
+        const mx = (row.xa + row.xb) / 2;
+        const tilt = 0.2;
+        r.box(len, 0.05, 1.15, mx, H + 0.62, row.z, panel, { rx: tilt, top: 1.1 });
+        for (let x = row.xa + 1.0; x < row.xb - 0.2; x += 1.0) r.box(0.03, 0.06, 1.16, x, H + 0.625, row.z, frame, { rx: tilt });
+        r.box(len + 0.03, 0.06, 0.04, mx, H + 0.62 + 0.11, row.z - 0.56, frame, { rx: tilt });
+        for (const fx of [row.xa + 0.3, mx, row.xb - 0.3]) for (const dz of [-0.4, 0.4]) r.block(0.06, 0.38 - dz * 0.25, 0.06, fx, H + 0.25, row.z + dz, frame);
+      }
     }
     r.block(1.2, 0.5, 1.2, hatchX, H + 0.1, z0 + 3, P.hvac, { ao: 0.9 });
     r.box(1.3, 0.06, 1.3, hatchX, H + 0.63, z0 + 3, P.hvacDark);
@@ -1391,11 +1489,6 @@ export class WarehouseLayer {
     });
     for (const im of [D.deck, D.lip, D.arm, D.lens, ...(D.sides ?? []), D.flap, D.head]) if (im) uploadIfChanged(im.instanceMatrix, im.count);
     if (D.lens.instanceColor) uploadIfChanged(D.lens.instanceColor, D.lens.count);
-  }
-
-  /** How far east of its classic place the dispatch office stands: past the repack bench at the hub. */
-  private officeDx(L: SiteLayout): number {
-    return L.hub ? 10.4 : 0;
   }
 
   /** Docks with a conveyor up their lane (layout/conveyors.ts), whose floor is painted for it instead of staging lanes. */

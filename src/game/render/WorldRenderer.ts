@@ -34,6 +34,7 @@ import { HeatmapLayer } from './layers/heatmap';
 import { LabelLayer } from './labels';
 import { PeopleLayer } from './layers/people';
 import { ConveyorLayer } from './layers/conveyors';
+import { HubLayer } from './layers/hub';
 import { WeatherLayer } from './layers/weather';
 import { currentWeather } from '../systems/weatherSystem';
 import { conveyorDocks, conveyorNet } from '../layout/conveyors';
@@ -161,6 +162,7 @@ export class WorldRenderer {
   private vehicles = new VehicleLayer();
   private people = new PeopleLayer();
   private conveyors = new ConveyorLayer();
+  private hub = new HubLayer();
   private pallets = new PalletLayer();
   private picks = new StaticPicks();
   private markers = new MarkerLayer();
@@ -270,6 +272,7 @@ export class WorldRenderer {
       this.people.group,
       this.pallets.group,
       this.conveyors.group,
+      this.hub.group,
       this.picks.group,
       this.markers.group,
       this.heatmap.group,
@@ -716,7 +719,9 @@ export class WorldRenderer {
       .map((d) => d.id)
       .sort();
     this.warehouse.setDecor({ sorter: (s.upgrades.automatedSorting ?? 0) > 0, breakroom: s.upgrades.breakroom ?? 0, conveyors: belts, outbound }, L, s.siteId);
-    this.conveyors.sync(conveyorNet(L, belts), L);
+    const net = conveyorNet(L, belts);
+    this.conveyors.sync(net, L);
+    this.hub.sync(L, net);
     this.warehouse.sync(L, s.siteId, ownedEdge(s));
     this.apron.sync(L);
     this.site.sync(s.siteId, s.upgrades.siteOffice ?? 0, s.upgrades.carPark ?? 0, (s.upgrades.pedestrianBarriers ?? 0) > 0, L.building);
@@ -731,7 +736,8 @@ export class WorldRenderer {
     this.vehicles.update(s, sim.alpha, this.time);
     this.people.update(s, sim.alpha, calm);
     this.conveyors.update(s, sim.alpha, dt, calm);
-    this.pallets.update(s, L, sim.alpha, this.interiorVisible());
+    this.hub.update(s, sim.alpha, calm);
+    this.pallets.update(s, L, sim.alpha, this.interiorVisible(), this.hub.hidden);
     this.entryArm.rotation.z = -s.gate.entryOpen * Math.PI * 0.46;
     this.exitArm.rotation.z = s.gate.exitOpen * Math.PI * 0.46;
     frameProbe?.mark('layers');

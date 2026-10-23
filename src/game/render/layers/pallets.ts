@@ -152,7 +152,8 @@ export class PalletLayer {
     return im;
   }
 
-  update(s: GameState, L: SiteLayout, alpha: number, interiorVisible: boolean): void {
+  /** `hidden`: consignments drawn elsewhere for now (sliding down a chute into their cage: layers/hub.ts). */
+  update(s: GameState, L: SiteLayout, alpha: number, interiorVisible: boolean, hidden?: ReadonlySet<string>): void {
     for (const set of this.loads.values()) set.n = 0;
     let n = 0;
     let shades = 0;
@@ -162,7 +163,7 @@ export class PalletLayer {
     for (const p of Object.values(s.pallets)) {
       if (n >= MAX) break;
       const pr = PRODUCT_BY_SKU[p.sku];
-      if (!pr) continue;
+      if (!pr || hidden?.has(p.id)) continue;
       // aboard a truck: drawn in its load space while it stands open at a dock (the rest of the time the box is shut);
       // not pickable there (the truck is)
       const truck = p.loc.kind === 'truck' ? s.trucks[p.loc.truckId] : undefined;

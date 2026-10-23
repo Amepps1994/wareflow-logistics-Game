@@ -13,7 +13,7 @@ import { TRUCK_SPECS } from '../../config/vehicles';
 import { FLOOR_Y } from '../../layout/siteLayout';
 import { vehicleMaterial } from '../geo';
 import { FORKLIFT_GUARD_Y, decalGeometry, forkliftGeometries, shutterGeometry, shutterTop, tractorGeometry, truckGeometries, wheelGeometry, type WheelSpec } from '../models/vehicles';
-import { carrierDecal, rectShadow, tractorBayTexture } from '../textures';
+import { carrierDecal, glowTexture, rectShadow, tractorBayTexture } from '../textures';
 import { TRACTOR, spotX } from '../../systems/yardSystem';
 import { lerpAngle } from '../../../utils/math';
 import { glowingMaterial, headlightBeam, litMaterial, type LitMaterial } from '../nightLights';
@@ -26,6 +26,19 @@ const shadowMat = new THREE.MeshBasicMaterial({ map: rectShadow(), transparent: 
 const pickMat = new THREE.MeshBasicMaterial({ visible: false });
 const reverseLightMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
 const beaconOn = new THREE.MeshBasicMaterial({ color: '#ffb020' });
+/**
+ * The blue warning spot a forklift's lamp throws on the floor a few metres ahead of it (behind it when it reverses), as
+ * forklifts in British warehouses carry, so people on foot see one coming round a corner. Shown while it drives.
+ */
+const BLUE_SPOT = { ahead: 3.3, behind: -2.7, size: 1.0, minSpeed: 0.25 };
+let blueSpotMat: THREE.MeshBasicMaterial | null = null;
+function blueSpotMaterial(): THREE.MeshBasicMaterial {
+  if (!blueSpotMat) {
+    blueSpotMat = new THREE.MeshBasicMaterial({ map: glowTexture(), color: '#1f5cff', transparent: true, opacity: 0.7, depthWrite: false });
+    blueSpotMat.userData.shared = true;
+  }
+  return blueSpotMat;
+}
 const beaconOff = new THREE.MeshLambertMaterial({ color: '#c2731a' });
 const decalMats = new Map<string, LitMaterial>();
 let lampsOffMat: LitMaterial | null = null;
@@ -173,6 +186,8 @@ interface ForkliftView {
   lamps: THREE.Mesh;
   shadow: THREE.Mesh;
   beam: THREE.Mesh;
+  /** The blue warning spot on the floor ahead of it (behind while reversing). */
+  spot: THREE.Mesh;
   roll: WheelState;
   seen: number;
 }
@@ -290,12 +305,18 @@ export class VehicleLayer {
     const shadow = shadowPlane(2.6, 1.2);
     // the lamps on the guard light the floor from the mast forwards
     const beam = headlightBeam(0.75, 4.0, 2.2, 0.04);
-    root.add(body, mast, beacon, lamps, beam);
+    const spotGeo = new THREE.PlaneGeometry(BLUE_SPOT.size, BLUE_SPOT.size * 0.8);
+    spotGeo.rotateX(-Math.PI / 2);
+    const spot = new THREE.Mesh(spotGeo, blueSpotMaterial());
+    spot.position.set(BLUE_SPOT.ahead, 0.045, 0);
+    spot.renderOrder = 3;
+    spot.visible = false;
+    root.add(body, mast, beacon, lamps, beam, spot);
     const pick = pickBox(3.2, 2.6, 1.6, 0.3, 1.3, 0, { kind: 'forklift', id: f.id });
     root.add(pick);
     this.pickables.push(pick);
     this.group.add(root, shadow);
-    return { id: f.id, root, pick, mast, carriage, beacon, lamps, shadow, beam, roll: newWheelState(), seen: 0 };
+    return { id: f.id, root, pick, mast, carriage, beacon, lamps, shadow, beam, spot, roll: newWheelState(), seen: 0 };
   }
 
   private createTractor(y: YardTractor): TractorView {
@@ -414,6 +435,12 @@ export class VehicleLayer {
       v.beacon.material = on ? beaconOn : beaconOff;
       v.lamps.material = blinking ? glowingMaterial() : lampsOff();
       v.beam.visible = blinking;
+      // the blue spot ahead while it drives forwards, behind while it reverses (from the way it moved this tick)
+      const mx = f.x - f.prevX;
+      const mz = f.z - f.prevZ;
+      const driving = f.speed > BLUE_SPOT.minSpeed && mx * mx + mz * mz > 1e-8 && f.status !== 'broken';
+      v.spot.visible = driving;
+      if (driving) v.spot.position.x = mx * Math.cos(h) + mz * Math.sin(h) >= 0 ? BLUE_SPOT.ahead : BLUE_SPOT.behind;
       advanceWheels(v.roll, x, z, h, dt, 'rear', FORKLIFT_WHEELBASE);
       this.wheels.place(fg.wheels, x, y, z, h, v.roll.steer, v.roll.travel);
     }
@@ -430,6 +457,7 @@ export class VehicleLayer {
   private removeForklift(v: ForkliftView): void {
     this.group.remove(v.root, v.shadow);
     v.beam.geometry.dispose();
+    v.spot.geometry.dispose();
     v.beacon.geometry.dispose();
     v.shadow.geometry.dispose();
     const i = this.pickables.indexOf(v.pick);

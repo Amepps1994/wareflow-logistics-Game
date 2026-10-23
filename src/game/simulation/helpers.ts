@@ -12,6 +12,7 @@ import type {
   Shipment,
   SlotZone,
   Truck,
+  Vec2,
 } from '../../types/game';
 import { PRODUCTS, product } from '../../data/products';
 import { TRUCK_SPECS, type TruckSpec } from '../config/vehicles';
@@ -287,8 +288,8 @@ export function palletWorldPos(s: GameState, L: SiteLayout, p: Pallet, alpha = 1
       const z = m.prevZ + (m.z - m.prevZ) * alpha;
       const h = m.prevHeading + angleShort(m.prevHeading, m.heading) * alpha;
       const k = m.pushing === p.id ? 0 : 1 + (m.train?.findIndex((t) => t.id === p.id) ?? 0);
-      const reach = PUSH_REACH + k * PUSH_PITCH;
-      return { x: x + Math.cos(h) * reach, y: FLOOR_Y, z: z + Math.sin(h) * reach, heading: h, visible: true };
+      const at = aheadOnPath(x, z, h, m.path, PUSH_REACH + k * PUSH_PITCH);
+      return { x: at.x, y: FLOOR_Y, z: at.z, heading: at.heading, visible: true };
     }
   } else if (p.loc.kind === 'conveyor') {
     // drawn by the conveyor layer as the sacks, parcels or cartons it is made of; here, where it is for the camera
@@ -307,6 +308,30 @@ export function palletWorldPos(s: GameState, L: SiteLayout, p: Pallet, alpha = 1
     if (t) return { x: t.pts[0]!.x, y: 1.2, z: t.pts[0]!.z, heading: 0, visible: false };
   }
   return { x: 0, y: 0, z: 0, heading: 0, visible: false };
+}
+
+/**
+ * The point `reach` metres ahead of someone at (x, z) facing `h`, along the way they are walking (`path`, the points
+ * still ahead), so a train of cages pushed in front follows the walkway round a corner instead of sticking out
+ * straight; past the end of the way (or standing), straight on along the last leg. With the way's heading there.
+ */
+function aheadOnPath(x: number, z: number, h: number, path: readonly Vec2[], reach: number): { x: number; z: number; heading: number } {
+  let px = x;
+  let pz = z;
+  let left = reach;
+  let heading = h;
+  for (const q of path) {
+    const dx = q.x - px;
+    const dz = q.z - pz;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-6) continue;
+    heading = Math.atan2(dz, dx);
+    if (len >= left) return { x: px + (dx / len) * left, z: pz + (dz / len) * left, heading };
+    left -= len;
+    px = q.x;
+    pz = q.z;
+  }
+  return { x: px + Math.cos(heading) * left, z: pz + Math.sin(heading) * left, heading };
 }
 
 function angleShort(a: number, b: number): number {

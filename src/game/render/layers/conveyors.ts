@@ -12,15 +12,23 @@
  * A real roller at belt speed turns faster than a frame can show, so the turn is held below a step a frame that
  * still reads as forwards (ROLLER_STEP) rather than strobing backwards. With reduced motion they stand still.
  * The boom's rollers sit along its reach as it slides into the trailer, spaced as on the line, never stretched.
+ *
+ * At the parcel hub the line stands on legs, as the overhead runs in a real hub do (goalpost frames with knee braces on
+ * foot plates, never where a forklift drives or someone walks: floorClear.ts), and the chute bank is a loop sorter: the
+ * run over the chutes and its return leg round the bank's north side carry a chain of tilt trays on a centre track,
+ * which goes round at the line's speed while the game runs (and stands still when it is paused), the way a real loop
+ * sorter's trays never stop; the line's consignments ride on them over the chutes.
  */
 import * as THREE from 'three';
 import type { GameState, Pallet } from '../../../types/game';
 import { PRODUCT_BY_SKU, SKU_COLORS, freightOf } from '../../../data/products';
-import { CONVEYOR, ROOF_Y, chuteFoot, pointAt, type ConveyorNet, type ConveyorSegment, type Vec3 } from '../../layout/conveyors';
+import { CONVEYOR, ROOF_Y, ROOT, chuteFoot, pointAt, type ConveyorNet, type ConveyorSegment, type Vec3 } from '../../layout/conveyors';
 import { FLOOR_Y, dockDir, dockWallZ, type SiteLayout } from '../../layout/siteLayout';
+import { TICK } from '../../config/balance';
 import { GeoBuilder, materialsOf, mesh, meshesIn, steelMaterial, vertexColorMaterial } from '../geo';
 import { glowingMaterial } from '../nightLights';
 import { conveyorPieceGeometry } from '../models/cargo';
+import { floorClear } from '../floorClear';
 
 /** Teal frames and rails, like the racking (palette.ts). */
 const FRAME = '#1f6e64';
@@ -44,6 +52,60 @@ export const ROLLER_STEP = 0.55;
 /** Rollers along a fully reached boom. */
 const BOOM_ROLLERS = Math.floor(CONVEYOR.boom / ROLLER_PITCH);
 
+/**
+ * The hub sorter's tilt trays: their pitch round the loop, size, colour, and the most one moves in a frame (m: at a
+ * fast game speed the chain is held below half a pitch a frame, so it still reads as going forwards).
+ */
+const TRAY = { pitch: 0.62, len: 0.52, w: 0.72, color: '#56657a', lip: '#3d4757', maxStep: 0.27 };
+/** The sorter's centre track under the trays. */
+const TRACK = '#2d343e';
+/** The legs under the overhead runs: their spacing, and how far out from the line's edge they stand. */
+const LEG = { step: 3.2, out: 0.14 };
+
+/** A closed polyline as a segment (its first point repeated last), for placing the trays round it. */
+function loopSegment(pts: Vec3[]): ConveyorSegment {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    cum.push(cum[i - 1]! + Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z));
+  }
+  return { id: 'LOOP', pts, cum, length: cum[cum.length - 1]!, next: null, dock: null };
+}
+
+/**
+ * The hub's loop sorter as drawn: an oval with the run over the chutes as its south side (from `xw`, just west of
+ * where the line comes down onto it, past the last chute), a half circle at each end and the return leg along the
+ * bank's north side a little higher; the line from the inbound doors comes down over its west end onto the run.
+ * Closed (the first point repeated last); null at the classic building, whose sorting area is a plain roller line.
+ */
+export function sorterLoop(L: SiteLayout, net: ConveyorNet): { pts: Vec3[]; xw: number } | null {
+  if (!L.hub || !L.sort) return null;
+  const root = net.segments[ROOT];
+  if (!root || root.pts.length < 4) return null;
+  const end = root.pts[root.pts.length - 1]!;
+  const z0 = L.sort.laneZ;
+  const r = 1.3;
+  const zc = z0 - r;
+  const y0 = end.y;
+  const ry = y0 + 0.2;
+  const xw = root.pts[root.pts.length - 2]!.x - 0.25;
+  const xe = end.x;
+  const pts: Vec3[] = [{ x: xw, y: y0, z: z0 }, { x: xe, y: y0, z: z0 }];
+  const n = 12;
+  // the east end, climbing to the return leg's height; the return leg; the west end, down to the run again
+  for (let k = 1; k <= n; k++) {
+    const f = (k / n) * Math.PI;
+    pts.push({ x: xe + r * Math.sin(f), y: y0 + (ry - y0) * (k / n), z: zc + r * Math.cos(f) });
+  }
+  for (let k = 0; k <= n; k++) {
+    const f = (k / n) * Math.PI;
+    pts.push({ x: xw - r * Math.sin(f), y: ry + (y0 - ry) * (k / n), z: zc - r * Math.cos(f) });
+  }
+  pts[pts.length - 1] = { ...pts[0]! };
+  return { pts, xw };
+}
+
 /** One roller of the line: where it sits, the way its stretch runs, and which segment it belongs to. */
 interface RollerSpec {
   seg: string;
@@ -63,6 +125,18 @@ function rollerGeometry(len: number): THREE.BufferGeometry {
 }
 
 /**
+ * One tilt tray at the origin, running along x with its top at y 0: the tray, raised lips front and back (a parcel
+ * slides off its open sides into a chute), and the carriage under it that runs on the track.
+ */
+function trayGeometry(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  b.box(TRAY.len, 0.03, TRAY.w, 0, -0.015, 0, TRAY.color, { top: 1.08 });
+  for (const s of [-1, 1]) b.box(0.03, 0.05, TRAY.w - 0.04, (s * TRAY.len) / 2, 0.01, 0, TRAY.lip);
+  b.box(0.26, 0.07, 0.24, 0, -0.065, 0, TRACK);
+  return b.build();
+}
+
+/**
  * How far a roller turns this frame for loads that moved `moved` metres along its stretch: the belt's distance over
  * the roller's radius, held to ROLLER_STEP (and none for a stretch that did not move, or backwards).
  */
@@ -72,7 +146,7 @@ export function rollerTurn(moved: number): number {
 }
 
 /** The sub-items a consignment is drawn as, along the belt: offsets (m), sizes and which mesh. */
-interface Piece {
+export interface Piece {
   kind: 'sack' | 'parcel' | 'carton';
   along: number;
   across: number;
@@ -85,7 +159,7 @@ interface Piece {
 const PARCEL_COLORS = ['#c99c66', '#e3c093', '#f2f2ee', '#d9b07c'];
 
 /** What one cage or pallet looks like on the belt. */
-function piecesOf(p: Pallet): Piece[] {
+export function piecesOf(p: Pallet): Piece[] {
   const f = freightOf(p.sku);
   const v = Math.floor(p.variant * 97);
   if (f === 'mail')
@@ -130,6 +204,13 @@ export class ConveyorLayer {
   private seenAt = new Map<string, { seg: string; at: number }>();
   private moved = new Map<string, number>();
   private items: Record<Piece['kind'], THREE.InstancedMesh>;
+  /** The hub sorter's trays (null elsewhere): the loop they go round, how far round they have gone, and the sim time they were placed at. */
+  private trays: THREE.InstancedMesh | null = null;
+  private loop: ConveyorSegment | null = null;
+  private trayAt = 0;
+  private trayTime = -1;
+  /** The layout the line was built for (the legs keep off its forklift routes and walkways). */
+  private L: SiteLayout | null = null;
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private e = new THREE.Euler(0, 0, 0, 'XYZ');
@@ -175,6 +256,9 @@ export class ConveyorLayer {
     this.rollerSpecs = [];
     this.phase.clear();
     this.lastAt.clear();
+    this.trays = null;
+    this.loop = null;
+    this.trayTime = -1;
   }
 
   /** The rollers turned through `angle` on segment `seg`'s stretch, or a boom's at its reach. */
@@ -193,25 +277,29 @@ export class ConveyorLayer {
     const g = new GeoBuilder();
     const lamps = new GeoBuilder();
     const w = CONVEYOR.width;
-    for (const seg of Object.values(net.segments)) this.segment(g, seg);
-    // the hub's loop sorter: the return leg from the bank's east end back round its north side to the root's start,
-    // a little above the run over the chutes (what is not sorted goes round again)
-    if (L.hub && L.sort) {
-      const root = net.segments.R!;
-      const a = root.pts[root.pts.length - 1]!;
-      const z0 = L.sort.laneZ;
-      const rz = z0 - 2.6;
-      const ry = CONVEYOR.sortY + 0.5;
-      const x1 = root.pts[root.pts.length - 2]!.x + 1.2;
-      const pts: Vec3[] = [
-        { x: a.x, y: a.y, z: z0 },
-        { x: a.x + 1.4, y: a.y + 0.25, z: z0 - 0.9 },
-        { x: a.x + 1.4, y: ry, z: rz },
-        { x: x1, y: ry, z: rz },
-        { x: x1, y: ry, z: z0 - 0.9 },
-        { x: x1, y: a.y, z: z0 },
-      ];
-      this.segment(g, { id: 'LOOP', pts, cum: [], length: 0, next: null, dock: null });
+    this.L = L;
+    const loop = sorterLoop(L, net);
+    for (const seg of Object.values(net.segments)) {
+      if (loop && seg.id === ROOT) {
+        // at the hub the run over the chutes is the loop sorter's: the line's rollers come down onto its trays
+        const k = seg.pts.length - 2;
+        const land = seg.pts[k]!;
+        this.segment(g, { ...seg, pts: [...seg.pts.slice(0, k), { x: land.x - 0.05, y: land.y + 0.04, z: land.z }] });
+      } else this.segment(g, seg);
+    }
+    // the hub's loop sorter: its centre track on legs, and the tilt trays that go round it (placed every frame)
+    if (loop) {
+      this.loop = loopSegment(loop.pts);
+      this.sorterTrack(g, this.loop, L);
+      const n = Math.floor(this.loop.length / TRAY.pitch);
+      const trays = new THREE.InstancedMesh(trayGeometry(), vertexColorMaterial(), n);
+      trays.castShadow = false;
+      trays.receiveShadow = true;
+      trays.frustumCulled = false;
+      trays.name = 'sorter-trays';
+      this.trays = trays;
+      this.placeTrays(0);
+      this.line.add(trays);
     }
     // the rollers of the line, then a boom's worth for each door (placed along its reach every frame)
     const specs = this.rollerSpecs;
@@ -318,8 +406,11 @@ export class ConveyorLayer {
         const t = (k + 0.5) / n;
         this.rollerSpecs.push({ seg: seg.id, x: a.x + dx * t, y: a.y + dy * t - ROLLER_R - 0.004, z: a.z + dz * t, yaw, pitch });
       }
-      // supports: legs where the line is low, hangers to the roof where it runs overhead
-      const step = 2.6;
+      // supports: legs where the line is low, hangers to the roof where it runs overhead (at the hub, legs to the
+      // floor wherever the floor below is clear: a frame that would stand in a forklift's or a walker's way is left out)
+      const hub = !!this.L?.hub;
+      const high = Math.min(a.y, b.y) - FLOOR_Y > 2.4;
+      const step = hub && high ? LEG.step : 2.6;
       const m = Math.max(1, Math.round(len / step));
       for (let k = 0; k <= m; k++) {
         if ((k === 0 && i > 1) || (k === m && i < seg.pts.length - 1)) continue; // one support per corner
@@ -332,12 +423,117 @@ export class ConveyorLayer {
         if (py - FLOOR_Y < 2.2) {
           for (const s of [-1, 1]) g.block(0.06, py - FLOOR_Y, 0.06, px + nx * s * (w / 2 - 0.04), FLOOR_Y, pz + nz * s * (w / 2 - 0.04), FRAME);
           g.box(w, 0.05, 0.06, px, FLOOR_Y + 0.3, pz, FRAME, { ry: -yaw + Math.PI / 2 });
+        } else if (hub) {
+          this.legs(g, px, py, pz, yaw, w);
         } else {
           for (const s of [-1, 1]) g.block(0.035, ROOF_Y - py, 0.035, px + nx * s * (w / 2 + 0.05), py, pz + nz * s * (w / 2 + 0.05), HANGER);
           g.box(w + 0.18, 0.06, 0.08, px, py, pz, HANGER, { ry: -yaw + Math.PI / 2 });
         }
       }
     }
+  }
+
+  /**
+   * A goalpost frame under an overhead run at the hub, `width` across: two square legs on foot plates either side,
+   * a beam across under the bed and a knee brace from each leg up to it. Nothing is drawn (false) when either foot
+   * would stand where a forklift drives or someone walks.
+   */
+  private legs(g: GeoBuilder, px: number, py: number, pz: number, yaw: number, width: number): boolean {
+    const L = this.L;
+    if (!L) return false;
+    const nx = -Math.sin(yaw);
+    const nz = Math.cos(yaw);
+    const out = width / 2 + LEG.out;
+    for (const s of [-1, 1]) if (!floorClear(L, px + nx * s * out, pz + nz * s * out, 0.12)) return false;
+    // (the box's length turned across the line: three's Euler XYZ turns it by ry after tipping it by rz)
+    const ry = -yaw + Math.PI / 2;
+    const inner = width / 2 - 0.12;
+    const rise = 0.45;
+    const brace = Math.hypot(out - inner, rise);
+    const tip = Math.atan2(rise, out - inner);
+    for (const s of [-1, 1]) {
+      const lx = px + nx * s * out;
+      const lz = pz + nz * s * out;
+      g.block(0.09, py - FLOOR_Y - 0.08, 0.09, lx, FLOOR_Y, lz, FRAME);
+      // the foot plate a touch over the floor paint (in its plane it would flicker)
+      g.block(0.24, 0.032, 0.24, lx, FLOOR_Y, lz, HANGER);
+      const mid = (out + inner) / 2;
+      g.box(brace, 0.045, 0.045, px + nx * s * mid, py - 0.1 - rise / 2, pz + nz * s * mid, FRAME, { ry, rz: s * tip });
+    }
+    g.box(width + 2 * LEG.out + 0.12, 0.1, 0.09, px, py - 0.05, pz, FRAME, { ry });
+    return true;
+  }
+
+  /**
+   * The loop sorter's centre track round its oval: a dark box section under the trays with a steel cap either side,
+   * on goalpost legs. Along the run over the chutes the legs stand between the chutes, every second gap.
+   */
+  private sorterTrack(g: GeoBuilder, loop: ConveyorSegment, L: SiteLayout): void {
+    const pts = loop.pts;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1]!;
+      const b = pts[i]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dz = b.z - a.z;
+      const flat = Math.hypot(dx, dz);
+      const len = Math.hypot(flat, dy);
+      if (len < 0.02) continue;
+      const yaw = Math.atan2(dz, dx);
+      const rot = along(yaw, Math.atan2(dy, flat));
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
+      // (a few centimetres longer than the stretch, so the round ends close up without gaps)
+      g.box(len + 0.04, 0.22, 0.46, mid.x, mid.y - 0.2, mid.z, TRACK, rot);
+      const nx = -Math.sin(yaw);
+      const nz = Math.cos(yaw);
+      for (const s of [-1, 1]) g.box(len + 0.04, 0.05, 0.05, mid.x + nx * s * 0.25, mid.y - 0.1, mid.z + nz * s * 0.25, RAIL, rot);
+    }
+    // legs: between the chutes along the run, and every few metres round the ends and along the return leg
+    const run = pts[1]!;
+    const lane = L.sort!.lanes[0]!;
+    const bays = lane.bayXs;
+    for (let k = 0; k + 1 < bays.length; k += 2) {
+      const x = (bays[k]! + bays[k + 1]!) / 2;
+      if (x < pts[0]!.x || x > run.x) continue;
+      this.legs(g, x, run.y - 0.3, run.z, 0, 0.46);
+    }
+    let next = loop.cum[1]! + 1.6;
+    while (next < loop.length - 0.8) {
+      const p = pointAt(loop, next);
+      this.legs(g, p.x, p.y - 0.3, p.z, p.yaw, 0.46);
+      next += LEG.step;
+    }
+  }
+
+  /** The trays round the loop, the first `at` metres from its start, the rest a pitch apart behind it. */
+  private placeTrays(at: number): void {
+    const trays = this.trays;
+    const loop = this.loop;
+    if (!trays || !loop) return;
+    for (let i = 0; i < trays.count; i++) {
+      const d = (((at + i * TRAY.pitch) % loop.length) + loop.length) % loop.length;
+      const p = pointAt(loop, d);
+      this.e.set(0, -p.yaw, p.pitch, 'XYZ');
+      this.q.setFromEuler(this.e);
+      this.v.set(p.x, p.y - 0.012, p.z);
+      this.sc.set(1, 1, 1);
+      this.m.compose(this.v, this.q, this.sc);
+      trays.setMatrixAt(i, this.m);
+    }
+    trays.instanceMatrix.needsUpdate = true;
+  }
+
+  /** The sorter's trays move on with the sim's clock (the line's speed, held below half a pitch a frame), not when paused. */
+  private moveTrays(s: GameState, alpha: number, calm: boolean): void {
+    if (!this.trays) return;
+    const now = s.time - TICK * (1 - alpha);
+    const was = this.trayTime;
+    this.trayTime = now;
+    if (calm || was < 0) return;
+    const step = Math.min(TRAY.maxStep, Math.max(0, now - was) * CONVEYOR.speed);
+    if (step <= 0) return;
+    this.trayAt = (this.trayAt + step) % (this.loop?.length ?? 1);
+    this.placeTrays(this.trayAt);
   }
 
   /** Per frame: the booms reach into docked trailers, the loads on the line move along it, and its rollers turn under them. */
@@ -387,6 +583,7 @@ export class ConveyorLayer {
     this.seenAt = this.lastAt;
     this.lastAt = seen;
     this.turnRollers(s, dt, calm);
+    this.moveTrays(s, alpha, calm);
   }
 
   /** The rollers of each stretch that carried a load this frame turn by its motion; the booms slide and set out theirs. */

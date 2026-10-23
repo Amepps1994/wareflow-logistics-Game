@@ -8,6 +8,7 @@
  * cartons on the benches around the site, given a `tint` of their own.
  */
 import type * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeoBuilder } from '../geo';
 import { P, shade } from '../palette';
 
@@ -135,6 +136,38 @@ function rollCage(b: GeoBuilder): void {
   }
   for (let k = 1; k < 5; k++) b.box(0.014, h, 0.014, x0 + (k * (x1 - x0)) / 5, base + h / 2, z0, frame);
   for (let k = 1; k < 4; k++) for (const x of [x0, x1]) b.box(0.014, h, 0.014, x, base + h / 2, z0 + (k * (z1 - z0)) / 4, frame);
+}
+
+let emptyCage: THREE.BufferGeometry | null = null;
+
+/** An empty roll cage (origin on the floor under its middle), as one stands under a sorter's chute to be filled. */
+export function emptyCageGeometry(): THREE.BufferGeometry {
+  if (!emptyCage) {
+    const b = new GeoBuilder();
+    rollCage(b);
+    emptyCage = b.build();
+  }
+  return emptyCage;
+}
+
+/**
+ * A line of `n` empty roll cages nested into one another the way they are stored (each slid `pitch` into the one
+ * behind it, open fronts towards +z), and a hazard-yellow handle bar on the last; origin under the first.
+ */
+export function nestedCagesGeometry(n: number, pitch = 0.24): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < n; k++) {
+    const g = emptyCageGeometry().clone();
+    g.translate(0, 0, k * pitch);
+    parts.push(g);
+  }
+  const bar = new GeoBuilder();
+  bar.box(CAGE.w - 0.1, 0.04, 0.04, 0, CAGE.base + CAGE.h * 0.7, (n - 1) * pitch + CAGE.d / 2 - 0.02, '#f2c230');
+  parts.push(bar.build());
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  merged.computeBoundingSphere();
+  return merged;
 }
 
 /**
