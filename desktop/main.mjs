@@ -390,6 +390,9 @@ const PROBE = `(async () => {
     return true;
   };
   const rendered = await until(() => (document.getElementById('root')?.childElementCount ?? 0) > 0, 20000);
+  // the renderer adds the world view's canvas once the first screen is up; from Electron 45 that screen shows a few
+  // hundred milliseconds before the canvas, so wait for it rather than look once
+  await until(() => !!document.querySelector('canvas'), 20000);
   const canvas = document.querySelector('canvas');
   const webgl = !!canvas && !!canvas.getContext('webgl2');
   const fonts = (await document.fonts.load('800 16px Barlow')).length > 0
