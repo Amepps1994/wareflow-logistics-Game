@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
-import { capacityForecast, coverStock, type CapacityForecast, type CapacityId } from '../src/game/systems/capacityForecast';
+import { capacityForecast, coverStock, doorRemedy, type CapacityForecast, type CapacityId } from '../src/game/systems/capacityForecast';
 import { makeOffer, workload } from '../src/game/systems/contractSystem';
 import { createInitialState, createSiteState } from '../src/game/simulation/createInitialState';
 import { Simulation } from '../src/game/simulation/Simulation';
@@ -255,4 +255,37 @@ test('a full hazard cage is a risk note, not the site’s status; it counts agai
   // an offer bringing hazardous goods has nowhere to put them
   const g = capacityForecast(h.s, { add: { terms: heavy(0.2), skus: ['SLV-H'] } });
   assert.ok(u(g, 'storage')! >= 1, `hazardous stock into a full cage: ${u(g, 'storage')}`);
+});
+
+test('at a hub the door that gives is named by its side: an inbound door for the deliveries’ doors, a loading dock for the orders’', () => {
+  // Southfield grown to a distribution centre: four loading docks of five, three inbound doors of four
+  const h = harness({ start: 'unit' });
+  const s = h.s;
+  quiet(s);
+  s.economy.cash = 500000;
+  s.progress.level = 4;
+  s.reputation = 90;
+  for (const want of ['Dock 3, Inbound door 2 and 2 more rack lines built', 'Dock 4, Inbound door 3 and 1 more rack line built']) {
+    const r = h.cmd.expandWarehouse();
+    assert.ok(r.ok, r.message);
+    assert.match(r.message, new RegExp(want), r.message);
+  }
+  assert.equal(Object.values(s.docks).filter((d) => d.side === 'north').length, 3);
+  const skus = ['PCL-M'];
+  const deliveries = { ...heavy(0.6), inPerDay: 40, outPerDay: 3 };
+  const orders = { ...heavy(0.6), inPerDay: 3, outPerDay: 40 };
+  const fIn = capacityForecast(s, { add: { terms: deliveries, skus } });
+  assert.equal(dim(fIn, 'docks').side, 'inbound');
+  assert.equal(doorRemedy(s, dim(fIn, 'docks')), 'inboundDock');
+  const fOut = capacityForecast(s, { add: { terms: orders, skus } });
+  assert.equal(dim(fOut, 'docks').side, 'outbound');
+  assert.equal(doorRemedy(s, dim(fOut, 'docks')), 'extraDock');
+  // each remedy eases the doors it is for, and only an inbound door eases the deliveries' doors
+  assert.ok(u(capacityForecast(s, { add: { terms: deliveries, skus }, upgrade: 'inboundDock' }), 'docks')! < u(fIn, 'docks')!, 'an inbound door eases the deliveries’ doors');
+  assert.equal(u(capacityForecast(s, { add: { terms: deliveries, skus }, upgrade: 'extraDock' }), 'docks'), u(fIn, 'docks'), 'a loading dock does not');
+  assert.ok(u(capacityForecast(s, { add: { terms: orders, skus }, upgrade: 'extraDock' }), 'docks')! < u(fOut, 'docks')!, 'a loading dock eases the orders’ doors');
+  // the classic building's dock is open to both: always that
+  const classic = regional();
+  classic.s.building = { size: classic.s.building!.size, expansions: 0, sorting: true };
+  assert.equal(doorRemedy(classic.s, dim(capacityForecast(classic.s, { add: { terms: deliveries, skus } }), 'docks')), 'extraDock');
 });

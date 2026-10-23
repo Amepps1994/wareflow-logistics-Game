@@ -624,6 +624,39 @@ as one of its three clients, its first delivery three cages of parcels and two
 of mail. A truck's panel and the delivery notices say what a load is made of;
 on the conveyor the cages show as the sacks and parcels in them.
 
+#### The parcel hub
+
+Every career started since the hub came, and every site opened since, runs in a **parcel hub**, laid out the way a
+parcel carrier's hub is: the deliveries come in at one side, the vans and lorries load at the opposite side, and the
+sorting happens between them. The hub is a longer, deeper shed than the classic building:
+
+- **Inbound doors** in the north wall (Inbound door 1, 2…), every one a conveyor door with its boom and a feeder that
+  climbs to an overhead line behind the wall and runs to the sort hall. No forklift works them: the dock crew lifts
+  the cages onto the boom. Trucks reach them by a ring road round the west end of the building to a north yard, so
+  a delivery's trip from the gate to its door is a few game minutes longer than to a door on the yard. The door never
+  stands idle for that trip: the delivery next for a door a truck is unloading at sets off while it unloads, drives
+  round and waits on the north dock lane at its reverse start, and backs in the moment the door is handed on, as
+  trucks queue at a real hub. (A truck waiting there can be sent away, not held or re-assigned.)
+- **Outbound doors** on the yard (Dock 1, 2…), where the forklifts stage orders and load the vans and lorries, with
+  the truck park, the gate, the yard tractor and the office where they always were. A hub's doors keep to their wall:
+  no door is opened to both directions, no conveyor is fitted to a loading door or taken out of an inbound one.
+- **The sort hall** in the middle: two sort lanes side by side (sixteen lanes, each lane with its own entry from the
+  cross aisle), the sort benches along their north edge, and the **repack bench** at the east end of the second
+  lane, where a sorter repacks a cage that arrived damaged (about 70 game seconds at a rookie's pace) before it goes
+  on, so no damage claim follows it to the customer.
+- **The holding strip** south of the cross aisle at its east end: sixteen positions where sorted cages for an order
+  wait when the order's door lane is full and its truck is not on site yet; they are loaded straight from there once
+  it docks.
+- The west end keeps the chargers, the hazard cage and the rack aisles; the cold room, the forklift parking row, the
+  break area and the staff door stand at the east end.
+
+The sizes keep their meaning: the small unit opens with two loading doors and one inbound door, a warehouse with three
+and two, a distribution centre with four and three; **Additional loading dock** builds another door on the yard,
+**Additional inbound door** another conveyor door in the north wall, each up to what the size holds. Because the two
+kinds of door are separate, the Contracts tab names the kind that gives when the doors are the limit: an inbound door
+when the deliveries' doors are the tighter, a loading dock when the orders' are. Sites saved before the hub keep their
+classic building exactly as it was.
+
 #### The sorting area and the conveyors
 
 A parcel hub never puts a delivery straight on a shelf: it comes off the truck

@@ -207,10 +207,10 @@ function resolveDestination(ctx: SimContext, task: Task): boolean {
         return true;
       }
       const dock = sh.plannedDock ?? L.docks[0]!.id;
-      // at the hub an order whose truck is not on site yet is marshalled in the holding strip, clear of the door's
-      // lane (its loads go straight from there onto the truck once it docks); one whose truck is in is staged at its door
-      const hold = L.holdSlotIds.length && (!t || !isOnSite(t)) ? findHoldSlot(ctx, dockX(dock)) : null;
-      const stage = hold ?? findStageSlot(ctx, dock) ?? (L.holdSlotIds.length ? findHoldSlot(ctx, dockX(dock)) : null);
+      // staged in its door's lane, where the loads are short hops once the truck docks; at the hub an order whose
+      // truck is not on site yet overflows into the holding strip when its door's lane is full (its loads go straight
+      // from there onto the truck once it docks), so a full lane never stops the picking
+      const stage = findStageSlot(ctx, dock) ?? (L.holdSlotIds.length && (!t || !isOnSite(t)) ? findHoldSlot(ctx, dockX(dock)) : null);
       if (!stage) {
         task.blockedReason = L.holdSlotIds.length ? 'Staging lanes and the holding strip are full' : 'Staging lanes are full';
         return false;

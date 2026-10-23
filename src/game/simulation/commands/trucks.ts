@@ -3,7 +3,7 @@ import type { Shipment, Truck } from '../../../types/game';
 import type { SimContext } from '../context';
 import { dockName } from '../../layout/siteLayout';
 import { adjustReputation, isDockedStatus, notify } from '../helpers';
-import { dispatchToDock, sendToExit, sendToStall, truckAtRest } from '../../systems/truckSystem';
+import { dispatchToDock, followerMayGo, sendToExit, sendToStall, truckAtRest } from '../../systems/truckSystem';
 import { finishAtDock } from '../../systems/dockSystem';
 import { cancelTask } from '../../systems/taskSystem';
 import { cancelTaskBack } from '../../systems/forkliftSystem';
@@ -19,7 +19,7 @@ export function truckCommands({ S, ctx }: CommandEnv) {
     if (!t) return fail('That truck has left the site.');
     if (!d) return fail('Unknown dock.');
     if (t.assignedDock === dockId) return ok(`${t.id} is already assigned to ${dockName(d)}.`);
-    if (t.status === 'movingToDock' || t.status === 'docking' || isDockedStatus(t)) return fail(`${t.id} is already committed to ${t.assignedDock && s.docks[t.assignedDock] ? dockName(s.docks[t.assignedDock]!) : 'its dock'}.`);
+    if (t.status === 'movingToDock' || t.status === 'docking' || isDockedStatus(t) || truckAtRest(t) === 'approach') return fail(`${t.id} is already committed to ${t.assignedDock && s.docks[t.assignedDock] ? dockName(s.docks[t.assignedDock]!) : 'its dock'}.`);
     if (t.status === 'leaving' || t.status === 'inTransit' || t.status === 'completed') return fail(`${t.id} is leaving the site.`);
     if (d.status === 'offline') return fail(`${dockName(d)} is offline.`);
     // a conveyor dock unloads onto its conveyor: no forklift can load an order there
@@ -54,6 +54,8 @@ export function truckCommands({ S, ctx }: CommandEnv) {
       if (t.priority) d.queue.unshift(t.id);
       else d.queue.push(t.id);
     }
+    // first for a hub's inbound door a truck is unloading at: it drives round and waits on the north lane
+    if (followerMayGo(d, t) && dispatchToDock(c, t)) return ok(`${dockName(d)} is busy: ${t.id} drives round to queue for it on the north lane.`);
     if (truckAtRest(t) === 'gate') sendToStall(c, t);
     return ok(`${dockName(d)} is busy: ${t.id} queued (position ${d.queue.indexOf(t.id) + 1}).`);
   }
@@ -62,6 +64,7 @@ export function truckCommands({ S, ctx }: CommandEnv) {
     const s = S();
     const t = s.trucks[truckId];
     if (!t) return fail('That truck has left the site.');
+    if (hold && truckAtRest(t) === 'approach') return fail(`${t.id} is waiting on the north lane for its door: it can be sent away, not held.`);
     t.hold = hold;
     // a release hands the truck back to the autopilot, as its hint promises
     t.manual = hold;

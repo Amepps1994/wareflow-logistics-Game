@@ -23,7 +23,7 @@ import type { ContractTerms, GameState, ShiftId, UpgradeId } from '../../types/g
 import { CAPACITY, COVER_HOURS, PEAK_LOAD, RATE_MEAN, WORKLOAD, inboundPallets, outboundPallets, rateAt } from '../config/contracts';
 import { STAFF, SHIFTS } from '../config/staff';
 import { FORKLIFT, STORAGE } from '../config/balance';
-import { effectiveFixtures, FIXTURE_LIMITS } from '../config/sites';
+import { canBuyUpgrade, effectiveFixtures, FIXTURE_LIMITS } from '../config/sites';
 import { product } from '../../data/products';
 import { getLayout } from '../layout/siteLayout';
 import { storageCounts } from '../simulation/helpers';
@@ -54,6 +54,8 @@ export interface CapacityDimension {
   capacityPerHour?: number;
   /** The lane it is tightest in ('sort', 'dock:D2'). */
   zone?: string;
+  /** The doors only: the direction whose doors give first, where one does before the doors as a whole (a hub's separate inbound and loading doors). */
+  side?: 'inbound' | 'outbound';
   /** Nobody or nothing to do the work (no operators on a shift, no sorters): utilisation is shown as overloaded. */
   noSupply?: boolean;
   /**
@@ -344,7 +346,19 @@ export function applyChange(s: GameState, sup: Supply, change?: ForecastChange):
 }
 
 /** Upgrades whose effect the forecast models (the others change nothing it measures, and the view says so). */
-export const FORECAST_UPGRADES: UpgradeId[] = ['buyForklift', 'extraDock', 'forkliftSpeed', 'automatedSorting', 'fastCharger', 'forkliftBattery', 'sortingArea', 'expandedStorage'];
+export const FORECAST_UPGRADES: UpgradeId[] = ['buyForklift', 'extraDock', 'inboundDock', 'forkliftSpeed', 'automatedSorting', 'fastCharger', 'forkliftBattery', 'sortingArea', 'expandedStorage'];
+
+/**
+ * The door the Contracts tab offers for a door shortage: at a hub, an inbound door when the deliveries' doors give
+ * first (the queue's direction, or the share), otherwise another loading dock; the classic building's dock is open to
+ * both directions, so it is always that.
+ */
+export function doorRemedy(s: GameState, docks: CapacityDimension | undefined): UpgradeId {
+  if (!s.building?.hub || !docks) return 'extraDock';
+  const q = (docks.queue ?? []).filter((x) => x.risk === 'high').sort((a, b) => b.waitMinutes - a.waitMinutes)[0];
+  const inbound = q ? q.direction === 'inbound' : docks.side === 'inbound';
+  return inbound && canBuyUpgrade(s, 'inboundDock') ? 'inboundDock' : 'extraDock';
+}
 
 export function upgradeModelled(id: UpgradeId): boolean {
   return FORECAST_UPGRADES.includes(id);
@@ -416,6 +430,7 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
       d.outDockMinutes ? d.outDockMinutes / (Math.max(1, sup.outDoors) * day) : 0,
     ];
     const u = Math.max(...shares) * PEAK_LOAD;
+    const side = shares[1]! > shares[0]! && shares[1]! >= shares[2]! ? 'inbound' : shares[2]! > shares[0]! ? 'outbound' : undefined;
     const noDoor = (d.inDockMinutes > 0 && takesIn === 0) || (d.outDockMinutes > 0 && sup.outDoors === 0);
     // the door queues at the rush: each direction at the doors it may use (a conveyor door takes deliveries only)
     const perHour = (perDay: number) => (perDay * PEAK_LOAD) / 24;
@@ -425,7 +440,7 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
       { trucksPerHour: perHour(d.outTrucks), minutesPerTruck: d.outTrucks > 0 ? (d.outDockMinutes / d.outTrucks) * DOOR_QUEUE.outScale : 0 },
       DOOR_QUEUE,
     );
-    dims.push({ id: 'docks', applicable: true, utilisation: noDoor ? NO_SUPPLY : Math.min(NO_SUPPLY, u), confidence: 'modelled', noSupply: noDoor, queue });
+    dims.push({ id: 'docks', applicable: true, utilisation: noDoor ? NO_SUPPLY : Math.min(NO_SUPPLY, u), confidence: 'modelled', noSupply: noDoor, queue, side });
   }
 
   // the sorting area's lane: one forklift at a time

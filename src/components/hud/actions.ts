@@ -237,7 +237,7 @@ export function truckActions(s: GameState, t: Truck): Action[] {
   const out: Action[] = [];
   const rest = truckAtRest(t);
   const docked = isDockedStatus(t);
-  const committed = t.status === 'movingToDock' || t.status === 'docking' || docked;
+  const committed = t.status === 'movingToDock' || t.status === 'docking' || docked || rest === 'approach';
   const leaving = t.status === 'leaving' || t.status === 'inTransit' || t.status === 'completed';
   const sh = s.shipments[t.shipmentId];
   if (!committed && !leaving && t.spawned) {
@@ -492,6 +492,8 @@ export function dockActions(s: GameState, d: Dock): Action[] {
 /** Fit a conveyor to the dock (or take it out): the sorting area's conveyors carry its deliveries to the sort lanes. */
 export function conveyorActions(s: GameState, d: Dock): Action[] {
   if (!effectiveFixtures(s).sortingArea) return [];
+  // a parcel hub's doors keep to their wall: the inbound doors have their conveyors, the loading doors never get one
+  if (d.side) return [];
   if (d.conveyor) {
     return [
       {

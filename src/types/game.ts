@@ -127,7 +127,7 @@ export type TruckStatus =
   | 'delayed' // booked and running late, off the map
   | 'approaching' // on the public road heading for the gate
   | 'waitingAtGate'
-  | 'queued' // parked in staging waiting for a dock
+  | 'queued' // parked in staging waiting for a dock (or, at a hub, on the north dock lane for the inbound door it is queued for)
   | 'movingToDock'
   | 'docking' // reversing onto the dock
   | 'loading'

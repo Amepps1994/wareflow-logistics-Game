@@ -480,13 +480,23 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     if (why) return fail(why);
     const next = nextSize(s)!;
     if (s.economy.cash < next.cost) return fail(`Not enough cash: $${next.cost.toLocaleString('en-US')} needed.`);
-    const docksBefore = Object.keys(s.docks).length;
+    const before = Object.values(s.docks);
     spend(c, next.cost, `Grew into a ${next.name.toLowerCase()}`, 'purchase');
     s.building = { ...s.building, size: next.size, expansions: (s.building?.expansions ?? 0) + 1 };
     const L = syncLayoutState(s);
-    const newDocks = L.docks.length - docksBefore;
-    const built = [newDocks > 0 ? (newDocks === 1 ? `Dock ${L.docks.length}` : `${newDocks} docks`) : '', `${next.adds.rackFaces} more rack line${next.adds.rackFaces === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
-    const detail = `${built} built, and ${sizeNames(siteTrucks(s))} can come in now. Bigger contract offers will follow.${newDocks > 0 ? ' Add a dock checker for the new door in the Staff tab.' : ''}`;
+    // at a hub the new doors are loading docks in the south wall and inbound doors in the north wall, named apart
+    const added = L.docks.filter((d) => !before.some((b) => b.id === d.id));
+    const newDocks = added.length;
+    const words = (ds: typeof added, one: string, many: string) => (ds.length === 1 ? `${one} ${ds[0]!.number}` : ds.length > 1 ? `${ds.length} ${many}` : '');
+    const built = [
+      words(added.filter((d) => d.side !== 'north'), 'Dock', 'docks'),
+      words(added.filter((d) => d.side === 'north'), 'Inbound door', 'inbound doors'),
+      `${next.adds.rackFaces} more rack line${next.adds.rackFaces === 1 ? '' : 's'}`,
+    ]
+      .filter(Boolean)
+      .join(', ')
+      .replace(/, ([^,]*)$/, ' and $1');
+    const detail = `${built} built, and ${sizeNames(siteTrucks(s))} can come in now. Bigger contract offers will follow.${newDocks > 0 ? ` Add a dock checker for the new door${newDocks === 1 ? '' : 's'} in the Staff tab.` : ''}`;
     c.fx.push({ type: 'sound', id: 'success' });
     notify(c, 'success', `${s.siteName} is now a ${next.name.toLowerCase()}`, detail, null, true, newDocks > 0 ? 'staff' : 'contracts');
     return ok(`Grew into a ${next.name.toLowerCase()}. ${detail}`);

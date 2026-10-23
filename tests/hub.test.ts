@@ -5,7 +5,10 @@ import { checkInvariants } from './invariants';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { OFFICE_CORRIDOR, OFFICE_DESKS, OFFICE_DOOR_IN, deskRoute, pickDesk } from '../src/game/layout/officeDesks';
 import { members } from '../src/game/systems/staffSystem';
-import { contractBooking, scheduleOutbound } from '../src/game/systems/scheduleSystem';
+import { contractBooking, scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
+import { truckAtRest } from '../src/game/systems/truckSystem';
+import { isDockedStatus } from '../src/game/simulation/helpers';
+import { HUB, dockX } from '../src/game/layout/siteLayout';
 import { perfView } from '../src/game/ui-model/views';
 import { TUTORIAL_TRUCK } from '../src/game/systems/progressionSystem';
 import type { GameState } from '../src/types/game';
@@ -144,4 +147,45 @@ test('two people never share a desk', () => {
   assert.equal(new Set(slots).size, 7);
   assert.ok(atDesk(s, 4) && s.staff[atDesk(s, 4)!]!.role === 'manager');
   assert.ok(atDesk(s, 5) && s.staff[atDesk(s, 5)!]!.role === 'it');
+});
+
+test('at a hub, the delivery next for a busy inbound door drives round once the first is docked, waits on the north lane, and backs in when the door is handed on', () => {
+  const h = harness({ start: 'unit' });
+  const s = h.s;
+  quiet(s);
+  const post = Object.values(s.contracts.active).find((c) => c.client === 'Larkspur Post')!;
+  const id = scheduleInbound(h.ctx(), { booking: contractBooking(post), etaMinutes: 1, pallets: 4 })!;
+  const t2 = s.shipments[id]!.truckId!;
+  const first = s.trucks[TUTORIAL_TRUCK]!;
+  const n1 = s.docks.N1!;
+  assert.ok(h.run(30 * MIN, () => first.status === 'unloading' && first.assignedDock === 'N1'), 'the post van is unloading at the inbound door');
+  // the crew is held up: the first delivery stays on the door a good while
+  n1.beltAt = s.time + 30 * MIN;
+  // the next delivery is queued for the door and sets off while the first is still on it, rather than waiting at the gate
+  assert.ok(h.run(10 * MIN, () => s.trucks[t2]!.status === 'movingToDock' && s.trucks[t2]!.assignedDock === 'N1'), 'the next delivery heads round while the door is busy');
+  assert.deepEqual(n1.queue, [t2], 'queued for the door');
+  assert.equal(n1.truckId, TUTORIAL_TRUCK, 'which the first still holds');
+  assert.match(s.trucks[t2]!.note, /round to queue/);
+  // it reaches the north dock lane and waits there, at its reverse start east of the door, with the first still on it
+  assert.ok(h.run(20 * MIN, () => truckAtRest(s.trucks[t2]!) === 'approach'), 'waiting on the north lane');
+  const t = s.trucks[t2]!;
+  assert.ok(isDockedStatus(first), 'the first is still at the door');
+  assert.ok(t.pts[0]!.z < HUB.building.z0 - 10 && t.pts[0]!.x > dockX('N1'), `on the north dock lane east of the door (${t.pts[0]!.x.toFixed(1)}, ${t.pts[0]!.z.toFixed(1)})`);
+  assert.match(t.note, /north lane/);
+  assert.equal(t.status, 'queued');
+  assert.equal(t.stall, null);
+  // the crew gets going again: the first finishes and leaves, the door is handed on to the one waiting, and it backs in
+  n1.beltAt = s.time;
+  let overlap = false;
+  assert.ok(
+    h.run(40 * MIN, () => {
+      if (t.status === 'docking' && first.assignedDock === 'N1' && isDockedStatus(first)) overlap = true;
+      return t.status === 'unloading';
+    }),
+    'the follower unloads at the inbound door in its turn',
+  );
+  assert.ok(!overlap, 'it never backs onto the door while the first is still at it');
+  assert.equal(t.assignedDock, 'N1');
+  assert.deepEqual(n1.queue, []);
+  assert.deepEqual(checkInvariants(s), []);
 });

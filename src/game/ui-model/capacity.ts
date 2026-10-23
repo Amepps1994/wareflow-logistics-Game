@@ -5,7 +5,7 @@
  * systems/capacityForecast for every place that shows it, so they never disagree.
  */
 import type { EntityRef, GameState, ShiftId, UpgradeId } from '../../types/game';
-import { capacityForecast, type CapacityDimension, type CapacityForecast, type CapacityId, type ForecastChange, type Risk } from '../systems/capacityForecast';
+import { capacityForecast, doorRemedy, type CapacityDimension, type CapacityForecast, type CapacityId, type ForecastChange, type Risk } from '../systems/capacityForecast';
 import { canBuyUpgrade } from '../config/sites';
 import { UPGRADE_BY_ID } from '../config/upgrades';
 import { SHIFT_BY_ID } from '../config/staff';
@@ -213,7 +213,11 @@ function explain(s: GameState, f: CapacityForecast, d: CapacityDimension): { why
     case 'docks': {
       const inbound = docks.filter((x) => x.conveyor === 'fitted' || (!x.conveyor && x.mode !== 'outbound')).length;
       const outbound = docks.filter((x) => !x.conveyor && x.mode !== 'inbound').length;
-      const more = up('extraDock', 'Add a dock');
+      // at a hub the two kinds of door are separate: the remedy is the kind that gives
+      const hub = !!s.building?.hub;
+      const remedy = doorRemedy(s, d);
+      const more = up(remedy, remedy === 'inboundDock' ? 'Add an inbound door' : hub ? 'Add a loading dock' : 'Add a dock');
+      const doorWords = remedy === 'inboundDock' ? 'Another inbound door takes another delivery at a time.' : hub ? 'Another loading dock takes another order at a time.' : 'Another dock adds a door open to both directions.';
       // the queue that gives first, when the doors are named for it rather than for their share of the rush
       const q = (d.queue ?? []).filter((x) => x.risk === 'high').sort((a, b) => b.waitMinutes - a.waitMinutes)[0];
       if (q) {
@@ -224,10 +228,11 @@ function explain(s: GameState, f: CapacityForecast, d: CapacityDimension): { why
             : `The ${word} ${q.doors === 1 ? 'is' : 'are'} in use about ${pctOf(q.utilisation)}% of the rush, so trucks queue: ${waitText(q.waitMinutes)} each.`;
         // a door kept to the other direction (not a conveyor door: that takes deliveries only) can be opened to both
         const other = q.direction === 'inbound' ? 'outbound' : 'inbound';
-        const swap = !q.shared && docks.find((x) => !x.conveyor && x.mode === other);
+        // (a hub's doors are each kind for good: no door there is opened to both)
+        const swap = !hub && !q.shared && docks.find((x) => !x.conveyor && x.mode === other);
         const grow = !more && nextSize(s);
         const parts = [
-          more ? 'Another dock adds a door open to both directions.' : grow ? `This building has no room for another dock: the next size (${grow.name}) has more doors.` : '',
+          more ? doorWords : grow ? `This building has no room for another ${remedy === 'inboundDock' ? 'inbound door' : 'dock'}: the next size (${grow.name}) has more doors.` : '',
           swap ? `${dockName(swap)} is kept to ${other === 'inbound' ? 'deliveries' : 'orders'}: opened to both (its panel), it takes ${q.direction === 'inbound' ? 'deliveries' : 'orders'} too.` : '',
           'A dock checker at every door turns trucks round quicker.',
           more || swap ? '' : `Otherwise weigh offers that add ${q.direction === 'inbound' ? 'deliveries' : 'orders'} at the rush.`,
@@ -237,8 +242,8 @@ function explain(s: GameState, f: CapacityForecast, d: CapacityDimension): { why
         return { why, advice: parts.filter(Boolean).join(' '), actions };
       }
       const why = `Trucks need the doors about ${pctOf(d.utilisation)}% of the rush: ${docks.length} door${docks.length === 1 ? '' : 's'}, ${inbound} taking deliveries and ${outbound} taking orders.`;
-      const typed = docks.some((x) => !x.conveyor && x.mode !== 'any');
-      return { why, advice: [more ? 'Another dock adds door time.' : '', typed ? 'A door set to one direction can be opened to both (its panel).' : '', 'Quicker turnarounds come from a dock checker at every door.'].filter(Boolean).join(' '), actions };
+      const typed = !hub && docks.some((x) => !x.conveyor && x.mode !== 'any');
+      return { why, advice: [more ? doorWords : '', typed ? 'A door set to one direction can be opened to both (its panel).' : '', 'Quicker turnarounds come from a dock checker at every door.'].filter(Boolean).join(' '), actions };
     }
     case 'sorting': {
       const conveyed = f.pallets.conveyedShare;

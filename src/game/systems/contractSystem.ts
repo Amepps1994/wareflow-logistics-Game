@@ -614,6 +614,9 @@ export interface Workload {
   forklifts: number;
   /** Share of dock time they need. */
   docks: number;
+  /** The doors each kind of truck may use: the deliveries' share of theirs, and the orders' of theirs (0 with none of that traffic). */
+  docksIn: number;
+  docksOut: number;
   /** The tighter of the two. */
   overall: number;
   /** The same in the rush hours, which bring about 40% more trucks than the day's average. */
@@ -670,14 +673,14 @@ export function workload(s: GameState, extra?: ContractTerms | null): Workload {
   const day = 24 * 60 * WORKLOAD.dockUsable;
   const takesIn = docksNow.filter((d) => d.conveyor === 'fitted' || (!d.conveyor && d.mode !== 'outbound')).length;
   const takesOut = docksNow.filter((d) => !d.conveyor && d.mode !== 'inbound').length;
-  const dockShare = Math.max(
-    dockMinutes / (docks * day),
-    inMinutes ? inMinutes / (Math.max(1, takesIn) * day) : 0,
-    outMinutes ? outMinutes / (Math.max(1, takesOut) * day) : 0,
-  );
+  const docksIn = inMinutes ? inMinutes / (Math.max(1, takesIn) * day) : 0;
+  const docksOut = outMinutes ? outMinutes / (Math.max(1, takesOut) * day) : 0;
+  const dockShare = Math.max(dockMinutes / (docks * day), docksIn, docksOut);
   return {
     forklifts,
     docks: dockShare,
+    docksIn,
+    docksOut,
     overall: Math.max(forklifts, dockShare),
     peakForklifts: forklifts * PEAK_LOAD,
     peakDocks: dockShare * PEAK_LOAD,

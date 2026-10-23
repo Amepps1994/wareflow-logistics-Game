@@ -182,15 +182,30 @@ function move(ctx: SimContext, net: ConveyorNet, items: (Pallet & { loc: BeltLoc
   void s;
 }
 
-/** The free sort lane whose chute comes first along the line, reserved for this consignment; null with every lane taken. */
+/**
+ * The free sort lane for this consignment, reserved for it; null with every lane taken. Where the sorting area has
+ * more than one lane off the cross aisle (the hub's two), the one with the fewest cages waiting or on their way is
+ * chosen, so the forklifts' work is spread over both entries instead of queueing for the first; within a lane, the
+ * chute that comes first along the line.
+ */
 function claimLane(ctx: SimContext, net: ConveyorNet, palletId: string): string | null {
   const { s, L } = ctx;
+  const load = new Map<string, number>();
+  for (const id of L.sortSlotIds) {
+    const zone = L.nodes[L.slots[id]!.node]?.zone ?? 'sort';
+    const st = s.slots[id];
+    load.set(zone, (load.get(zone) ?? 0) + (st?.palletId || st?.reservedBy ? 1 : 0));
+  }
   let best: string | null = null;
+  let bestLoad = Infinity;
   let bs = Infinity;
   for (const id of L.sortSlotIds) {
     if (!slotFree(s, id)) continue;
+    const zone = L.nodes[L.slots[id]!.node]?.zone ?? 'sort';
+    const n = load.get(zone) ?? 0;
     const at = net.chutes[id] ?? Infinity;
-    if (at < bs) {
+    if (n < bestLoad || (n === bestLoad && at < bs)) {
+      bestLoad = n;
       bs = at;
       best = id;
     }

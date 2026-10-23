@@ -388,7 +388,7 @@ export function truckRows(s: GameState): TruckRow[] {
         eta = waitText(s, t);
         break;
       case 'queued':
-        where = t.stall !== null ? `Staging bay ${t.stall + 1}` : 'To staging';
+        where = t.stall !== null ? `Staging bay ${t.stall + 1}` : t.goal.kind === 'dock' ? 'North dock lane' : 'To staging';
         eta = waitText(s, t);
         break;
       case 'leaving':
@@ -826,7 +826,8 @@ export function bottlenecks(s: GameState): Bottleneck[] {
     const longest = waiting.reduce((a, b) => ((isSet(a.waitStartAt) ? a.waitStartAt : a.statusSince) <= (isSet(b.waitStartAt) ? b.waitStartAt : b.statusSince) ? a : b));
     const since = isSet(longest.waitStartAt) ? longest.waitStartAt : longest.statusSince;
     const min = Math.round(gameMinutes(s.time - since));
-    const moreDocks = waiting.length >= 3 ? buyable('extraDock') : undefined;
+    const inboundMost = waiting.filter((t) => t.direction === 'inbound').length * 2 > waiting.length;
+    const moreDocks = waiting.length >= 3 ? buyable(s.building?.hub && inboundMost ? 'inboundDock' : 'extraDock') : undefined;
     out.push({
       id: 'yard',
       tone: waiting.length >= 3 || min >= 25 ? 'warn' : 'info',
