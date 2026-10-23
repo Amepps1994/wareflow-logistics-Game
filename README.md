@@ -15,7 +15,7 @@ and open more sites as the network grows.
 
 ## Run it
 
-Requirements: Node.js 22.12 or newer (see `.nvmrc`; Vite 8 needs at least 20.19 or 22.12).
+Requirements: Node.js 24.11 or newer, the Node 24 LTS line (see `.nvmrc`; Electron 45 runs Node 24 too).
 
 ```bash
 npm ci             # installs the exact versions pinned in package-lock.json
