@@ -415,4 +415,13 @@ test('the yard item leaves the guided shift’s outbound truck alone until the t
   const q = bottlenecks(quick.s).find((b) => b.id === 'yard');
   assert.ok(q, 'with no tutorial the item shows from the start');
   assert.deepEqual(q.entity, { kind: 'truck', id: TUTORIAL_OUTBOUND_TRUCK });
+  // a door it may use is free: assign it; every one taken: it goes to the next free, nothing to assign
+  assert.match(q.detail, /Assign a dock/);
+  for (const d of Object.values(quick.s.docks)) {
+    d.truckId ??= 'TRK-TAKEN';
+    d.status = 'occupied';
+  }
+  const busy = bottlenecks(quick.s).find((b) => b.id === 'yard')!;
+  assert.doesNotMatch(busy.detail, /Assign a dock/);
+  assert.match(busy.detail, /Every door they may use is taken: they go to the next one free/);
 });

@@ -829,11 +829,14 @@ export function bottlenecks(s: GameState): Bottleneck[] {
     const min = Math.round(gameMinutes(s.time - since));
     const inboundMost = waiting.filter((t) => t.direction === 'inbound').length * 2 > waiting.length;
     const moreDocks = waiting.length >= 3 ? buyable(s.building?.hub && inboundMost ? 'inboundDock' : 'extraDock') : undefined;
+    // a door one of them may use stands free: assign it; otherwise every such door is taken and they go to the next free
+    const free = waiting.some((t) => Object.values(s.docks).some((d) => !d.truckId && d.status === 'available' && d.conveyor !== 'fitting' && (d.mode === 'any' || d.mode === t.direction)));
+    const what = free ? `Assign a dock${moreDocks ? ' or add another one' : ''}.` : `Every door they may use is taken: they go to the next one free${moreDocks ? ', and another door adds one' : ''}.`;
     out.push({
       id: 'yard',
       tone: waiting.length >= 3 || min >= 25 ? 'warn' : 'info',
       title: waiting.length === 1 ? `${longest.id} is waiting for a dock` : `${waiting.length} trucks waiting for a dock`,
-      detail: `Longest wait ${fmtDuration(min)}. ${yardWhy(s, waiting)}Assign a dock${moreDocks ? ' or add another one' : ''}.`,
+      detail: `Longest wait ${fmtDuration(min)}. ${yardWhy(s, waiting)}${what}`,
       entity: { kind: 'truck', id: longest.id },
       upgrade: moreDocks,
     });
