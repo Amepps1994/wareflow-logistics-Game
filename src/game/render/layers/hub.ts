@@ -159,7 +159,6 @@ export class HubLayer {
       idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
       lampAt.push({ x: bx, y: by + 0.185, z: bz - 0.04 });
     });
-    this.dressing.add(mesh(g.build()));
     boards.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     boards.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     boards.setIndex(idx);
@@ -178,20 +177,23 @@ export class HubLayer {
     lamps.name = 'chute-lamps';
     this.lamps = lamps;
     this.dressing.add(lamps);
-    this.buildPark(L);
-    this.buildWaste(L);
+    // the cage park and the waste corner, their steel and paint merged with the bank's (one draw each)
+    const paint = new GeoBuilder();
+    this.buildPark(L, paint);
+    this.buildWaste(L, g, paint);
+    this.dressing.add(mesh(g.build()));
+    if (!paint.empty) this.dressing.add(mesh(paint.build(), undefined, 'receive'));
   }
 
   /**
    * The waste corner every warehouse has, by the east wall north of the break area: a cardboard baler with its bales
    * stacked beside it, a recycling cage of shrink wrap and two wheelie bins, in a painted bay, where the floor is clear.
    */
-  private buildWaste(L: SiteLayout): void {
+  private buildWaste(L: SiteLayout, g: GeoBuilder, paint: GeoBuilder): void {
     const x = L.building.x1 - 4.2;
     const z = -38.5;
     const ok = [-1.9, 1.9].every((dx) => [-1.6, 1.6].every((dz) => floorClear(L, x + dx, z + dz, 0.2)));
     if (!ok) return;
-    const g = new GeoBuilder();
     // the baler: a tall steel body with its loading door, the control box and the hydraulic tank on top
     g.block(1.5, 2.5, 1.2, x - 0.9, FLOOR_Y, z - 0.6, '#3a6fd8', { ao: 0.85 });
     g.box(1.2, 0.9, 0.04, x - 0.9, FLOOR_Y + 1.05, z - 0.6 + 0.62, '#2b2f3a');
@@ -217,17 +219,14 @@ export class HubLayer {
       g.box(0.64, 0.05, 0.74, bx, FLOOR_Y + 1.12, z + 0.95, c);
       for (const sx of [-0.22, 0.22]) g.cyl(0.05, 0.05, 0.04, 8, bx + sx, FLOOR_Y + 0.05, z + 1.2, '#1d222c', { rz: Math.PI / 2 });
     }
-    this.dressing.add(mesh(g.build()));
-    const paint = new GeoBuilder();
     paint.outline(x - 1.8, z - 1.45, x + 1.8, z + 1.55, 0.08, FLOOR_Y + 0.021, '#f2c230');
-    this.dressing.add(mesh(paint.build(), undefined, 'receive'));
   }
 
   /**
    * The empty cage park: lines of nested cages east of the bank (past the repack bench), each line where the floor
    * under it is clear of every forklift route and walkway, with a painted bay round them and its name on the floor.
    */
-  private buildPark(L: SiteLayout): void {
+  private buildPark(L: SiteLayout, paint: GeoBuilder): void {
     const sort = L.sort!;
     const lane = sort.lanes[0]!;
     const repackX = L.repackSlotIds.length ? Math.max(...L.repackSlotIds.map((id) => L.slots[id]!.x)) : lane.bayXs[lane.bayXs.length - 1]!;
@@ -253,11 +252,9 @@ export class HubLayer {
     lines.name = 'cage-park';
     this.dressing.add(lines);
     // the bay painted round them in yellow, and its name in front
-    const paint = new GeoBuilder();
     const px0 = spots[0]! - 0.85;
     const px1 = spots[spots.length - 1]! + 0.85;
     paint.outline(px0, zBack - 0.25, px1, zFront + 0.25, 0.08, FLOOR_Y + 0.021, '#f2c230');
-    this.dressing.add(mesh(paint.build(), undefined, 'receive'));
     const word = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), litMaterial({ map: floorText('EMPTY CAGES', '#c9a01c'), transparent: true, depthWrite: false }));
     word.rotation.x = -Math.PI / 2;
     word.position.set((px0 + px1) / 2, FLOOR_Y + 0.03, zFront + 0.75);
