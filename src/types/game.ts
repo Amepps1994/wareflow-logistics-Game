@@ -427,6 +427,8 @@ export interface Forklift {
   idleSince: number;
   /** Staff member aboard and driving it; a forklift without one stays parked. */
   driverId: string | null;
+  /** The truck it has just loaded a pallet onto: it keeps loading that truck while it has cages ready (taskSystem). */
+  loadingTruck?: string | null;
   /** In service until this sim time (it is off the floor as a broken one is; systems/maintenance.ts). */
   serviceUntil?: number;
   /** Sim time its last service ended: faults are caught for SERVICE.coverHours after it. */

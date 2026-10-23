@@ -1034,6 +1034,8 @@ export function finishTask(ctx: SimContext, f: Forklift): void {
     if (task.destSlot && s.slots[task.destSlot]?.reservedBy === task.id) s.slots[task.destSlot]!.reservedBy = null;
     task.status = 'done';
     delete s.tasks[task.id];
+    // a forklift that has loaded a cage onto a truck stays with that truck while it has more ready (taskSystem)
+    f.loadingTruck = task.type === 'load' && task.to.kind === 'truck' && !f.carried ? task.to.truckId : null;
   }
   if (f.carried) {
     // Destination vanished mid-task (truck left early): set the pallet down in the nearest free staging slot.

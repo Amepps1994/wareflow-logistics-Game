@@ -275,6 +275,34 @@ export function taskSystem(ctx: SimContext): void {
   const queue = Object.values(s.tasks)
     .filter((t) => t.status === 'pending')
     .map((t) => ({ t, p: effectivePriority(ctx, t), d: laneOf(s, t) }));
+  // A forklift that has started loading a truck keeps loading it: its next job is that truck's next cage that is
+  // ready at the door, ahead of everything else, until the truck is loaded or nothing more is ready for it. (It
+  // is at the door already, so it takes no more of the lane than it has; a lane shut by a breakdown still holds it.)
+  for (const f of [...available]) {
+    if (!f.loadingTruck) continue;
+    const t = s.trucks[f.loadingTruck];
+    if (!t || !isDockedStatus(t) || !t.assignedDock) {
+      f.loadingTruck = null;
+      continue;
+    }
+    let best: (typeof queue)[number] | null = null;
+    for (const q of queue) {
+      if (q.t.type !== 'load' || q.t.to.kind !== 'truck' || q.t.to.truckId !== t.id) continue;
+      if (q.t.manual && q.t.forkliftId && q.t.forkliftId !== f.id) continue;
+      if (!assignable(ctx, q.t) || !pickupPoint(s, ctx.L, q.t)) continue;
+      if (!best || q.p > best.p || (q.p === best.p && q.t.createdAt < best.t.createdAt)) best = q;
+    }
+    if (!best || !resolveDestination(ctx, best.t)) {
+      f.loadingTruck = null;
+      continue;
+    }
+    startTask(ctx, f, best.t);
+    available.splice(available.indexOf(f), 1);
+    queue.splice(queue.indexOf(best), 1);
+    const lane = laneOf(s, best.t);
+    if (lane) atDock[lane] = (atDock[lane] ?? 0) + 1;
+    for (const z of plannedLanes(f)) claims[z] = (claims[z] ?? 0) + 1;
+  }
   const rank = (x: (typeof queue)[number]) => x.p - (x.d ? lanePenalty(atDock[x.d] ?? 0) : 0);
   while (available.length && queue.length) {
     let bi = 0;
