@@ -63,7 +63,7 @@ All of this is drawing only: the simulation, its saves and the peaks numbers are
   which is the one gate it misses. Run over twelve seeds instead of six, the Regional pair moves by about as much as
   the baseline's own spread between seed sets (regional10 on time 66.1 % with the loop, 68.8 % without; regional4
   median 77.4 and 78.8): a small cost at Regional with its four or ten forklifts, a small gain in the careers. A
-  smaller loop (40 % of its room) did no better at Regional (on time 64.3 %). Kept, for Andrew to confirm.
+  smaller loop (40 % of its room) did no better at Regional (on time 64.3 %). Kept (Andrew, 23 October: "keep").
 - **The chute bank as it works** (drawing, from the simulation's own state): the cage swap, the parcels sliding into
   the cages, the put-to-light lamps and the trays going round, above.
 - **Tried and left out: cages marshalled by their van's door.** A sorter pushed a train with a cage already on an
@@ -81,8 +81,9 @@ All of this is drawing only: the simulation, its saves and the peaks numbers are
   shows, the lamps by state (`tests/hubDressing.test.ts`); what finds no chute goes round and takes the chute that
   frees (`tests/conveyor.test.ts`); the coplanar test now builds the hub too (its first run found the repack bench's
   floor and outline in one plane with the sort lane's, fixed).
-- Peaks: above. The hub's baseline (`tests/fixtures/peaks/baseline-hub.json`) is not rewritten: it waits on Andrew's
-  word on the loop sorter.
+- Peaks: above. `tests/fixtures/peaks/baseline-hub.json` is rewritten from the loop sorter's run
+  (`.cache/hub/peaks-loop-1.json`) on Andrew's "keep": the hub's baseline from here; the classic `grown` scenario in
+  it is still identical to `baseline-post-1.12.json`.
 - Draw calls at the default view: 283 on the parcel hub, about 300 here, with the same 30 shader programs. The frame
   time bench on the Intel and the RTX is not run (it needs Andrew at the PC).
 
@@ -111,5 +112,6 @@ twice the game's speed: `hub-chute-bank-2x.mp4` and `.gif`. Taken with
 
 a4fb70d (legs, loop sorter look, chute bank dressing, office, columns, solar, blue spots, cage trains on the
 walkway), 352f07d (blue spots in one draw, waste corner, night lighting), 9bbc804 (the loop sorter simulated),
-249e916 (the dressing in fewer meshes), 3690945 (the screenshot harness waits for frames). Branch
-`claude/project-thread-qdplfs`, local only.
+249e916 (the dressing in fewer meshes), 3690945 (the screenshot harness waits for frames), 0d4fe4b (this report),
+then the baseline. Branch `claude/project-thread-qdplfs`, local only: pushing, the pull request and the Intel/RTX
+bench wait on Andrew.
