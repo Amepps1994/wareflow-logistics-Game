@@ -20,7 +20,8 @@
  */
 import type { Dock, GameState, Pallet, PalletLocation } from '../../types/game';
 import { CONVEYOR, ROOT, conveyorDocks, conveyorNet, pointAt, type ConveyorNet } from '../layout/conveyors';
-import { DOCK_XS, type SiteLayout } from '../layout/siteLayout';
+import { DOCK_XS, dockName, type SiteLayout } from '../layout/siteLayout';
+import { isHub } from '../config/warehouse';
 import type { SimContext } from '../simulation/context';
 import { isDockedStatus, notify, slotFree } from '../simulation/helpers';
 import { doorPace, checkerAt } from './staffSystem';
@@ -236,6 +237,8 @@ function strand(ctx: SimContext, items: Pallet[]): void {
  * another dock is left for the forklifts to load orders at. Null when none is.
  */
 export function conveyorDockFor(s: GameState): Dock | null {
+  // a hub's conveyors are its inbound doors in the north wall: none is fitted to a loading door
+  if (isHub(s)) return null;
   const free = Object.values(s.docks).filter((d) => !d.conveyor);
   if (free.length < 2) return null;
   const x = (d: Dock) => DOCK_XS[d.number - 1] ?? 0;
@@ -247,6 +250,7 @@ export function conveyorDockFor(s: GameState): Dock | null {
  * sorting area get one, working at once, and the others load orders.
  */
 export function openWithConveyors(s: GameState, count: number): void {
+  if (isHub(s)) return;
   for (let i = 0; i < count; i++) {
     const d = conveyorDockFor(s);
     if (!d) break;
@@ -317,8 +321,8 @@ export function conveyorIn(ctx: SimContext, d: Dock): void {
   notify(
     ctx,
     'success',
-    `Conveyor working at Dock ${d.number}`,
-    `Deliveries at Dock ${d.number} ride the conveyor to the sorting area: the dock crew lifts each cage or pallet onto it, and no forklift is needed at the door.${others}`,
+    `Conveyor working at ${dockName(d)}`,
+    `Deliveries at ${dockName(d)} ride the conveyor to the sorting area: the dock crew lifts each cage or pallet onto it, and no forklift is needed at the door.${others}`,
     { kind: 'dock', id: d.id },
   );
 }

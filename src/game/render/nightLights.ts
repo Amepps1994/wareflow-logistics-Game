@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BUILDING } from '../layout/siteLayout';
+import { BUILDING, type BuildingBox } from '../layout/siteLayout';
 import { beamTexture, glowTexture } from './textures';
 
 /** Shared by every patched material: how much light the warehouse interior adds, and where the interior is. */
@@ -20,6 +20,12 @@ const INDOOR = {
   wfIndoorTop: { value: BUILDING.height - 0.45 },
 };
 const INDOOR_LIGHT = new THREE.Color('#fff4e2');
+
+/** The building the interior light fills: the classic one, or the hub's longer one (WorldRenderer sets it with the site). */
+export function setIndoorBuilding(b: BuildingBox): void {
+  INDOOR.wfIndoorBox.value.set(b.x0 + 0.05, b.z0 + 0.05, b.x1 - 0.05, b.z1 - 0.05);
+  INDOOR.wfIndoorTop.value = b.height - 0.45;
+}
 
 /**
  * Adds the interior light to a lit material: a world-position test in the

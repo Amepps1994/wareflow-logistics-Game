@@ -17,7 +17,8 @@ import { ContactShadows } from '../contactShadows';
 import { glowingMaterial, litMaterial } from '../nightLights';
 import { wallSign } from '../textures';
 import { WALK } from '../../layout/walkways';
-import { BUILDING, LANES } from '../../layout/siteLayout';
+import { BUILDING, LANES, type BuildingBox } from '../../layout/siteLayout';
+import { footpathX } from '../../layout/walkways';
 import { OFFICE_BLOCK, OFFICE_CORRIDOR, OFFICE_DESKS, OFFICE_ROOMS, type OfficeDesk } from '../../layout/officeDesks';
 import { OFFICE_LEVELS, officeDesks } from '../../config/office';
 import { CAR, bayAt, carParkBays, roadSpot } from '../../layout/carPark';
@@ -122,14 +123,18 @@ export class SiteLayer {
   }
 
   /** Rebuild the buildings when the site, how much of the office block the company rents, the car park's size or the pedestrian barriers change. */
-  sync(siteId: string, officeLevel: number, carParkLevel: number, barriers = false): void {
-    const key = `${siteId}:${officeLevel}:${carParkLevel}:${barriers ? 1 : 0}`;
+  sync(siteId: string, officeLevel: number, carParkLevel: number, barriers = false, building: BuildingBox = BUILDING): void {
+    const key = `${siteId}:${officeLevel}:${carParkLevel}:${barriers ? 1 : 0}:${building.x1}`;
     if (key === this.key) return;
     this.key = key;
+    this.building = building;
     this.dispose();
     this.build(Math.max(0, Math.min(OFFICE_LEVELS.length, Math.round(officeLevel))), carParkLevel);
     if (barriers) this.buildBarriers();
   }
+
+  /** The warehouse the footpath leads to (the hub's longer building puts its staff door further east). */
+  private building: BuildingBox = BUILDING;
 
   /**
    * Pedestrian barriers (config/safety.ts): yellow guard rails along the yard's footpaths on the side the traffic
@@ -162,10 +167,10 @@ export class SiteLayer {
     };
     // the footpath down the east of the yard, on the side of the entrance lane; the path along the building's east wall
     // on its south side, towards the apron and the tractor's bay; and the gate's pavement beside the barrier lane
-    const px = 31.6;
+    const px = footpathX({ building: this.building });
     const off = 0.85;
     rail(px - off, 26.2, px - off, -15.4);
-    rail(px - 1.2, -16.6 + off, BUILDING.x1 + 1.6, -16.6 + off);
+    rail(px - 1.2, -16.6 + off, this.building.x1 + 1.6, -16.6 + off);
     rail(31.0 - off, LANES.gateZ - 2.4, 31.0 - off, LANES.gateZ + 2.6);
     const m = mesh(g.build(), undefined, 'cast');
     m.name = 'pedestrian-barriers';

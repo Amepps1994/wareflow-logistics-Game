@@ -34,12 +34,13 @@ test('logistics coordinators book deliveries in from the suppliers’ shipping n
   const s = h.s;
   const fx = officeEffects(s);
   assert.equal(fx.advised, true);
-  assert.equal(fx.checkIn, 1 - OFFICE.checkInCut, 'a rookie coordinator cuts check-in by 30%');
+  // (the cut scales with the coordinator's weight: a rookie organiser counts a fifth more than a plain rookie)
+  assert.equal(fx.checkIn, Math.max(OFFICE.checkInFloor, 1 - OFFICE.checkInCut * officeStrength(s, 'logistics')), 'a coordinator cuts check-in by 30% of their weight');
   const mods = computeModifiers(s, h.L());
   assert.equal(mods.advised, true);
   assert.equal(mods.planned, true, 'orders are planned as the operations software does');
   // the opening delivery has been and gone, so the conveyor door is free
-  assert.ok(h.run(20 * MIN, () => !s.trucks['TRK-2481'] && !s.docks.D2!.truckId));
+  assert.ok(h.run(40 * MIN, () => !s.trucks['TRK-2481'] && !s.docks.N1!.truckId), 'the opening delivery has been and gone (round to the north yard and back)');
   const post = Object.values(s.contracts.active).find((c) => c.client === 'Larkspur Post')!;
   const id = scheduleInbound(h.ctx(), { booking: contractBooking(post), etaMinutes: 2 })!;
   const sh = s.shipments[id]!;
@@ -54,7 +55,7 @@ test('logistics coordinators book deliveries in from the suppliers’ shipping n
   void spawned;
   // it was expected: sent to its conveyor door as soon as it is in, with no autopilot wait at the gate
   assert.ok(h.run(TRUCK.gateDecisionWindow, () => !!t.assignedDock), 'a door at once');
-  assert.equal(t.assignedDock, 'D2');
+  assert.equal(t.assignedDock, 'N1');
 });
 
 test('without a logistics coordinator a delivery is not booked in: it checks in at the normal pace and waits for the autopilot', () => {
@@ -111,7 +112,7 @@ test('an order is processed and replenished as it is booked, and with a coordina
   sh.deadline = s.time + 1000;
   const loaded = sh.loaded / sh.totalPallets;
   deliverOutbound(h.ctx(), sh);
-  const expected = Math.round(sh.revenue * loaded * (1 + ECONOMY.onTimeBonusShare) * (1 + OFFICE.trackingShare));
+  const expected = Math.round(sh.revenue * loaded * (1 + ECONOMY.onTimeBonusShare) * (1 + officeEffects(s).tracking));
   assert.equal(sh.revenueEarned, expected);
   assert.ok((s.office.trackingToday ?? 0) > 0);
   assert.ok(officeView(s).trackingToday > 0);

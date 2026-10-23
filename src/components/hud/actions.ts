@@ -14,7 +14,7 @@ import type { CommandResult } from '../../game/simulation/commands';
 import { truckAtRest } from '../../game/systems/truckSystem';
 import { crewed } from '../../game/systems/staffSystem';
 import { creditLeft, dockRepairing, isDockedStatus, palletWorldPos } from '../../game/simulation/helpers';
-import { getLayout, dockX, BUILDING, type SiteLayout } from '../../game/layout/siteLayout';
+import { getLayout, dockName, dockWallZ, dockX, type SiteLayout } from '../../game/layout/siteLayout';
 import { DOCK_REPAIR, ECONOMY, FORKLIFT } from '../../game/config/balance';
 import { product } from '../../data/products';
 import { TRUCK_STATUS_LABEL, entityLabel } from '../../game/ui-model/describe';
@@ -222,7 +222,7 @@ export function dockOptionsForTruck(s: GameState, t: Truck): DockOption[] {
     const queue = st === 'busy';
     const action: Action = {
       id: `assign:${d.id}`,
-      label: queue ? `Queue for Dock ${d.number}` : `Assign Dock ${d.number}`,
+      label: queue ? `Queue for ${dockName(d)}` : `Assign ${dockName(d)}`,
       hint: detail,
       icon: 'dock',
       primary: best?.id === d.id,
@@ -529,7 +529,7 @@ export function sendTractorAction(s: GameState, dockId: string, primary = false,
   const there = !!y.at && y.at !== 'bay' && y.dockId === dockId && !y.leg;
   return {
     id: `tractor:${dockId}`,
-    label: short ? `To Dock ${d.number}` : `Send ${y.id} to Dock ${d.number}`,
+    label: short ? `To ${dockName(d)}` : `Send ${y.id} to ${dockName(d)}`,
     hint: there ? 'Already there' : 'Wait beside this door',
     icon: 'tractor',
     primary,
@@ -617,9 +617,10 @@ function forkliftOrders(s: GameState, L: SiteLayout, f: Forklift, target: PickTa
     }
   } else if (ref?.kind === 'dock') {
     const d = s.docks[ref.id];
-    if (d) {
-      if (carrying) out.push({ id: 'deliver', label: `Deliver to Dock ${d.number}`, hint: product(carrying.sku).name, icon: 'deliver', primary: true, run: () => runCommand('forkliftDeliverToDock', f.id, d.id) });
-      else out.push({ id: 'move', label: `Drive to Dock ${d.number}`, icon: 'move', run: () => runCommand('forkliftMoveTo', f.id, dockX(d.id), BUILDING.z1 - 2.5) });
+    // (no forklift works a hub's inbound doors: their deliveries ride the conveyors)
+    if (d && d.side !== 'north') {
+      if (carrying) out.push({ id: 'deliver', label: `Deliver to ${dockName(d)}`, hint: product(carrying.sku).name, icon: 'deliver', primary: true, run: () => runCommand('forkliftDeliverToDock', f.id, d.id) });
+      else out.push({ id: 'move', label: `Drive to ${dockName(d)}`, icon: 'move', run: () => runCommand('forkliftMoveTo', f.id, dockX(d.id), dockWallZ(d.id) - 2.5) });
     }
   } else if (ref?.kind === 'truck') {
     const t = s.trucks[ref.id];

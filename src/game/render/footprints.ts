@@ -4,7 +4,7 @@
  * state and the interpolation factor between ticks.
  */
 import type { EntityRef, GameState } from '../../types/game';
-import { BUILDING, FLOOR_Y, LANES, dockX, type SiteLayout } from '../layout/siteLayout';
+import { FLOOR_Y, LANES, dockDir, dockWallZ, dockX, type SiteLayout } from '../layout/siteLayout';
 import { palletWorldPos, specOf } from '../simulation/helpers';
 import { TRACTOR, tractorBody } from '../systems/yardSystem';
 import { entityWorldPos } from '../ui-model/describe';
@@ -81,7 +81,7 @@ export function footprintOf(s: GameState, L: SiteLayout, ref: EntityRef | null, 
       return { x: wp.x, z: wp.z, y: wp.y, length: 1.3, width: 1.3, heading: wp.heading };
     }
     case 'dock':
-      return { x: dockX(ref.id), z: BUILDING.z1 + 7.6, y: 0, length: 4.6, width: 15.6, heading: 0 };
+      return { x: dockX(ref.id), z: dockWallZ(ref.id) + dockDir(ref.id) * 7.6, y: 0, length: 4.6, width: 15.6, heading: 0 };
     case 'slot': {
       const d = L.slots[ref.id];
       return d ? { x: d.x, z: d.z, y: d.y, length: 1.4, width: 1.5, heading: 0 } : null;
@@ -96,11 +96,11 @@ export function footprintOf(s: GameState, L: SiteLayout, ref: EntityRef | null, 
     }
     case 'warehouse':
       return {
-        x: (BUILDING.x0 + BUILDING.x1) / 2,
-        z: (BUILDING.z0 + BUILDING.z1) / 2,
+        x: (L.building.x0 + L.building.x1) / 2,
+        z: (L.building.z0 + L.building.z1) / 2,
         y: 0,
-        length: BUILDING.x1 - BUILDING.x0,
-        width: BUILDING.z1 - BUILDING.z0,
+        length: L.building.x1 - L.building.x0,
+        width: L.building.z1 - L.building.z0,
         heading: 0,
       };
     case 'gate':

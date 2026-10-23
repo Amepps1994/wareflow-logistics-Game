@@ -134,6 +134,8 @@ export function zoneCause(s: GameState, id: string): ZoneCause | null {
   } else if (z.kind === 'sort') {
     actions.push({ text: 'The sorting area clears as fast as its sorters scan: more sorters on the shift (Staff) or automated sorting (Upgrades) let it take the next pallet sooner.', tab: 'staff' });
     caution = 'More forklifts would not clear it: one forklift goes in at a time, and only once a lane is sorted.';
+  } else if (z.kind === 'hold') {
+    actions.push({ text: 'The holding strip empties as the vans dock: sorted cages wait here for their order\u2019s door. More outbound doors (Upgrades) or spreading the orders (Dock schedule) move them on sooner.', tab: 'upgrades' });
   } else if (z.kind === 'cross') {
     actions.push({ text: 'Every trip between the docks and the far aisles crosses here: storing by demand keeps the fast movers near the docks, so fewer trips cross the middle.', tab: 'overview' });
     actions.push({ text: 'Trips to the chargers cross it too: a lower charge threshold (Settings) sends forklifts to charge less often in the shift.' });

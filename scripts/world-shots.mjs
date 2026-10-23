@@ -2,7 +2,7 @@
 // build, pauses it, and photographs the world from fixed cameras at fixed hours and weather, with the HUD
 // hidden, so two runs on different code differ only in how the world is drawn. Development only.
 //
-//   node scripts/world-shots.mjs <out folder> [--save=<file>] [--quality=high] [--only=<name,...>] [--set=bay] [--hud] [--toggles=N]
+//   node scripts/world-shots.mjs <out folder> [--save=<file>] [--quality=high] [--only=<name,...>] [--set=bay|ui|hub] [--hud] [--toggles=N]
 //                                [--size=1920x1080] [--scale=1] [--root=<worktree>] [--clip=<seconds>] [--every=<ms>]
 //                                [--hitch=N] [--local=<json>] [--ab=<json {a, b}>]
 // --set=ui (with --hud) takes the decision panels instead: the service advice, a client's off-peak line, a hot lane's
@@ -218,7 +218,28 @@ const UI = [
   },
   { name: 'ui-schedule', prep: `wf.ui.getState().openTab('schedule');` },
 ].map((o) => ({ x: -21, z: -8, zoom: 1.12, yaw: Q, hour: 11, weather: 'clear', cutaway: 'off', ...o }));
-const LIST = opt('set') === 'bay' ? BAY : opt('set') === 'ui' ? UI : SHOTS;
+/**
+ * The parcel hub's views (--set=hub, with a hub save): the whole site, the north yard and an inbound door from the
+ * far side, the sort hall, the repack bench, the holding strip, the cold room at the east end and the break area.
+ */
+const HUB = [
+  { name: 'hub-overview', x: -5, z: -24, zoom: 0.5, hour: 11, weather: 'clear', cutaway: 'off' },
+  { name: 'hub-overview-roof-off', x: -5, z: -24, zoom: 0.5, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'hub-north-yard', x: -8, z: -60, zoom: 1.0, hour: 11, weather: 'clear', cutaway: 'off' },
+  { name: 'hub-north-yard-from-north', x: -8, z: -58, zoom: 1.2, yaw: Q + Math.PI, hour: 11, weather: 'clear', cutaway: 'off' },
+  { name: 'hub-inbound-door', x: -12, z: -52, zoom: 2.6, yaw: Q + Math.PI, hour: 11, weather: 'clear', cutaway: 'on', run: 2 },
+  { name: 'hub-sort-hall', x: -5, z: -31, zoom: 1.9, hour: 11, weather: 'clear', cutaway: 'on', run: 4 },
+  { name: 'hub-sort-hall-from-north', x: -5, z: -31, zoom: 1.9, yaw: Q + Math.PI, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'hub-holding', x: 13, z: -20, zoom: 2.2, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'hub-repack', x: 6, z: -30, zoom: 3.0, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'hub-cold-east', x: 22, z: -36, zoom: 1.7, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'hub-break-east', x: 33, z: -20, zoom: 2.6, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'hub-docks-south', x: -22, z: -12, zoom: 1.4, hour: 11, weather: 'clear', cutaway: 'off' },
+  { name: 'hub-west-end', x: -40, z: -30, zoom: 1.4, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'hub-night', x: -5, z: -24, zoom: 0.55, hour: 22.5, weather: 'clear', cutaway: 'on' },
+  { name: 'hub-ops', x: -21, z: -8, zoom: 1.12, hour: 11, weather: 'clear', cutaway: 'off', prep: OPS },
+].map((o) => ({ yaw: Q, ...o }));
+const LIST = opt('set') === 'bay' ? BAY : opt('set') === 'ui' ? UI : opt('set') === 'hub' ? HUB : SHOTS;
 const PICKED = LIST.filter((s) => !only || only.includes(s.name));
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wareflow-shots-'));

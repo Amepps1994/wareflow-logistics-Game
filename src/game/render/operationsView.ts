@@ -5,7 +5,7 @@
  * rotation and the part of the screen the HUD leaves free, so a van unit, a grown warehouse and a distribution centre
  * each get their own. Pure: the renderer asks for a frame and glides there (snaps, with reduced motion).
  */
-import { DOCK_WALL_Z, DOOR_WIDTH, INTERIOR, RACK_FACES, type SiteLayout } from '../layout/siteLayout';
+import { DOOR_WIDTH, INTERIOR, RACK_FACES, type SiteLayout } from '../layout/siteLayout';
 import { PITCH, VIEW_HEIGHT, type Insets } from './CameraRig';
 
 export interface FrameView {
@@ -44,7 +44,11 @@ export function operationsPoints(L: SiteLayout): P3[] {
     for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [0, y1]) pts.push({ x, y, z });
   };
   const lastRow = INTERIOR.stageRows[INTERIOR.stageRows.length - 1]!;
-  for (const d of L.docks) box(d.x - DOOR_WIDTH / 2 - 0.6, d.x + DOOR_WIDTH / 2 + 0.6, DOCK_WALL_Z + 3.5, lastRow - 0.8, 4.2);
+  for (const d of L.docks) {
+    // a hub's inbound door: the door and the feeder's climb behind it, no staging rows
+    if (d.side === 'north') box(d.x - DOOR_WIDTH / 2 - 0.6, d.x + DOOR_WIDTH / 2 + 0.6, d.wallZ - 3.5, d.wallZ + 8.6, 4.2);
+    else box(d.x - DOOR_WIDTH / 2 - 0.6, d.x + DOOR_WIDTH / 2 + 0.6, d.wallZ + 3.5, lastRow - 0.8, 4.2);
+  }
   const faces = RACK_FACES.slice(0, Math.max(0, Math.min(RACK_FACES.length, L.rackFaces)));
   if (faces.length) {
     const x0 = Math.min(...faces.map((f) => f.x)) - 0.8;
@@ -52,10 +56,12 @@ export function operationsPoints(L: SiteLayout): P3[] {
     const bays = INTERIOR.rackBays.slice(0, RACK_FRONT_BAYS);
     box(x0, x1, INTERIOR.crossZ, bays[bays.length - 1]! - 0.8, 3.6);
   }
-  if (L.sortingArea) {
-    const bx = INTERIOR.sortBayXs;
-    box(INTERIOR.sortSpurX - 1, bx[bx.length - 1]! + 1.2, INTERIOR.sortSlotZ.north + 1.2, INTERIOR.sortSlotZ.south - 1.2, 2.4);
+  if (L.sort) {
+    const first = L.sort.lanes[0]!;
+    const last = L.sort.lanes[L.sort.lanes.length - 1]!;
+    box(first.spurX - 1, last.bayXs[last.bayXs.length - 1]! + 1.2, L.sort.slotZ.north + 1.2, L.sort.slotZ.south - 1.2, 2.4);
   }
+  if (L.hold) box(L.hold.spurX - 1, L.hold.bayXs[L.hold.bayXs.length - 1]! + 1.2, L.hold.slotZ.north - 1.2, L.hold.slotZ.south + 1.2, 2.4);
   return pts;
 }
 

@@ -36,6 +36,8 @@ export function laneTitle(zone: string): string {
   if (zone === 'hazard') return 'the hazard cage';
   if (zone === 'chargelane') return 'the charging lane';
   if (zone === 'sort') return 'the sorting area';
+  if (zone === 'sort2') return "the sorting area's east lane";
+  if (zone === 'hold') return 'the holding strip';
   return zone;
 }
 

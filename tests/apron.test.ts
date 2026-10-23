@@ -10,7 +10,8 @@ import { Network } from '../src/game/simulation/Network';
 import { createInitialState } from '../src/game/simulation/createInitialState';
 import { createCommands } from '../src/game/simulation/commands';
 import { LEVELS } from '../src/game/config/levels';
-import { DOCK_XS, getLayout } from '../src/game/layout/siteLayout';
+import { DOCK_XS, NORTH_DOCK_XS, getLayout } from '../src/game/layout/siteLayout';
+import { classicUnit } from './harness';
 import { ApronLayer } from '../src/game/render/layers/apron';
 
 test('the apron paints a bay for each dock door the building has, and the new one when the building grows', () => {
@@ -18,10 +19,19 @@ test('the apron paints a bay for each dock door the building has, and the new on
   const s = n.active.state;
   const layer = new ApronLayer();
   const bays = () => layer.group.children.filter((o) => o.name.startsWith('bay-number:')).map((o) => [o.name.slice('bay-number:'.length), o.position.x]);
+  // the hub: its two van doors on the yard, and the inbound door's bay on the north apron
   layer.sync(getLayout(s));
   assert.deepEqual(bays(), [
-    ['1', DOCK_XS[0]],
-    ['2', DOCK_XS[1]],
+    ['D1', DOCK_XS[0]],
+    ['D2', DOCK_XS[1]],
+    ['N1', NORTH_DOCK_XS[0]],
+  ]);
+  // the classic unit, which has only the west end of the building
+  classicUnit(s);
+  layer.sync(getLayout(s));
+  assert.deepEqual(bays(), [
+    ['D1', DOCK_XS[0]],
+    ['D2', DOCK_XS[1]],
   ]);
   // the guide lines stop at the second door's far side: nothing painted in front of the grey end of the building
   const lines = layer.group.getObjectByName('apron-lines') as unknown as { geometry: { boundingBox: { max: { x: number } } | null; computeBoundingBox(): void } };
@@ -37,7 +47,7 @@ test('the apron paints a bay for each dock door the building has, and the new on
   layer.sync(getLayout(s));
   assert.deepEqual(
     bays().map(([k]) => k),
-    ['1', '2', '3'],
+    ['D1', 'D2', 'D3'],
   );
   // nothing changed, nothing rebuilt
   const before = layer.group.children[0];

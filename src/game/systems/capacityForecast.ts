@@ -251,7 +251,7 @@ export function supplyOf(s: GameState): Supply {
     forklifts,
     crew,
     autoCrew,
-    docks: fx.docks,
+    docks: fx.docks + (fx.inDocks ?? 0),
     inForkliftDoors: docks.filter((d) => !d.conveyor && d.mode !== 'outbound').length,
     conveyorDoors: belts,
     outDoors: docks.filter((d) => !d.conveyor && d.mode !== 'inbound').length,
@@ -287,9 +287,18 @@ export function applyChange(s: GameState, sup: Supply, change?: ForecastChange):
         break;
       case 'extraDock':
         out.docks++;
-        out.inForkliftDoors++;
-        out.outDoors++;
-        out.bothDoors++;
+        // at a hub the new door loads orders only; the classic building's is open to both
+        if (s.building?.hub) out.outDoors++;
+        else {
+          out.inForkliftDoors++;
+          out.outDoors++;
+          out.bothDoors++;
+        }
+        out.conveyedShare = out.conveyorDoors ? out.conveyorDoors / (out.conveyorDoors + out.bothDoors) : 0;
+        break;
+      case 'inboundDock':
+        out.docks++;
+        out.conveyorDoors++;
         out.conveyedShare = out.conveyorDoors ? out.conveyorDoors / (out.conveyorDoors + out.bothDoors) : 0;
         break;
       case 'forkliftSpeed':

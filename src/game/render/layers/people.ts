@@ -23,8 +23,8 @@ import { litMaterial } from '../nightLights';
 import { lerpAngle } from '../../../utils/math';
 import { PICK_LAYER } from './vehicles';
 import { FORKLIFT_SEAT_Y } from '../models/vehicles';
-import { BREAK_SEATS, BREAK_SLOTS } from '../../layout/walkways';
-import { DOCK_WALL_Z } from '../../layout/siteLayout';
+import { BREAK_SEATS, BREAK_SLOTS, breakDx } from '../../layout/walkways';
+import { DOCK_WALL_Z, getLayout } from '../../layout/siteLayout';
 import { FORKLIFT } from '../../config/balance';
 import { STAFF } from '../../config/staff';
 import { sortPace } from '../../systems/staffSystem';
@@ -34,13 +34,13 @@ import { sortPace } from '../../systems/staffSystem';
  * way the seat faces with their hips at its height (layout/walkways.ts BREAK_SEATS). Null while they stand at a
  * standing spot, are still walking to the seat, or are not on a break at all.
  */
-export function restSeat(m: Pick<StaffMember, 'post' | 'status' | 'speed' | 'x' | 'z'>): { heading: number; y: number } | null {
+export function restSeat(m: Pick<StaffMember, 'post' | 'status' | 'speed' | 'x' | 'z'>, dx = 0): { heading: number; y: number } | null {
   if (m.post?.kind !== 'break' || m.status !== 'idle' || m.speed > 0.05) return null;
   const slot = m.post.slot % BREAK_SLOTS.length;
   const seat = BREAK_SEATS[slot];
   if (!seat) return null;
   const spot = BREAK_SLOTS[slot]!;
-  return Math.hypot(m.x - spot.x, m.z - spot.z) > 0.35 ? null : seat;
+  return Math.hypot(m.x - spot.x - dx, m.z - spot.z) > 0.35 ? null : seat;
 }
 
 const HIP = 0.86;
@@ -439,6 +439,7 @@ export class PeopleLayer {
 
   update(s: GameState, alpha: number, calm = false): void {
     const people = Object.values(s.staff ?? {});
+    const seatDx = breakDx(getLayout(s));
     const shown: { m: StaffMember; x: number; y: number; z: number; h: number; seated: boolean; desk?: boolean; bench?: boolean }[] = [];
     for (const m of people) {
       if (m.status === 'offsite') continue;
@@ -448,7 +449,7 @@ export class PeopleLayer {
         continue;
       }
       // on a break, sat on a bench by the table or on the sofa
-      const seat = restSeat(m);
+      const seat = restSeat(m, seatDx);
       if (seat) {
         shown.push({ m, x: m.x, y: FLOOR_Y + seat.y - HIP, z: m.z, h: seat.heading, seated: true, bench: true });
         continue;

@@ -7,7 +7,7 @@
  */
 import type { EntityRef, GameState, Vec2 } from '../../types/game';
 import { TRUCK_SPECS } from '../config/vehicles';
-import { BUILDING, FLOOR_Y, dockX, type SiteLayout } from '../layout/siteLayout';
+import { FLOOR_Y, dockDir, dockWallZ, dockX, type SiteLayout } from '../layout/siteLayout';
 import { dockLeadZ, reverseIntoDock } from '../layout/truckRoutes';
 import { palletWorldPos, specOf } from '../simulation/helpers';
 import { isSet } from '../../utils/format';
@@ -68,12 +68,12 @@ export function routePreview(s: GameState, L: SiteLayout, sel: EntityRef | null)
         const l = Math.hypot(dx, dz) || 1;
         const chain = spec.links.reduce((a, b) => a + b, 0);
         const rear = { x: end.x - (dx / l) * chain, z: end.z - (dz / l) * chain };
-        out.dots = reverseIntoDock(spec, rear, { x: -dx / l, z: -dz / l }, dockX(t.assignedDock));
+        out.dots = reverseIntoDock(spec, rear, { x: -dx / l, z: -dz / l }, dockX(t.assignedDock), dockDir(t.assignedDock));
         out.dotKey = `${t.id}:rev:${t.assignedDock}`;
       }
     }
     if (t.assignedDock && (t.status === 'movingToDock' || t.status === 'docking' || t.status === 'queued' || t.status === 'waitingAtGate')) {
-      out.target = { x: dockX(t.assignedDock), y: 0, z: dockLeadZ(specOf(t)) + 3 };
+      out.target = { x: dockX(t.assignedDock), y: 0, z: dockLeadZ(specOf(t), dockDir(t.assignedDock)) + 3 * dockDir(t.assignedDock) };
     }
   } else if (sel?.kind === 'forklift') {
     const f = s.forklifts[sel.id];
@@ -94,7 +94,7 @@ export function routePreview(s: GameState, L: SiteLayout, sel: EntityRef | null)
     if (task?.destSlot) {
       const d = L.slots[task.destSlot];
       if (d) out.target = { x: d.x, y: d.y, z: d.z };
-    } else if (task?.to.kind === 'truck' && task.dockId) out.target = { x: dockX(task.dockId), y: FLOOR_Y, z: BUILDING.z1 - 1 };
+    } else if (task?.to.kind === 'truck' && task.dockId) out.target = { x: dockX(task.dockId), y: FLOOR_Y, z: dockWallZ(task.dockId) - dockDir(task.dockId) };
   }
   return out;
 }
@@ -115,15 +115,17 @@ export function alertPins(s: GameState, L: SiteLayout, interior: boolean, alpha:
     }
   }
   for (const d of Object.values(s.docks)) {
-    if (d.status === 'offline') pins.push({ x: dockX(d.id), y: 7.2, z: BUILDING.z1 + 1, color: 'red' });
+    if (d.status === 'offline') pins.push({ x: dockX(d.id), y: 7.2, z: dockWallZ(d.id) + dockDir(d.id), color: 'red' });
   }
   if (s.tutorial.active && s.tutorial.step === TUTORIAL_STEP.dock) {
-    const d2 = s.docks.D2;
-    if (d2 && !d2.truckId) pins.push({ x: dockX('D2'), y: 0.4, z: BUILDING.z1 + 6, color: 'blue' });
+    // the door the guided shift's delivery should go to: the inbound door at a hub, Dock 2 in the classic building
+    const id = s.docks.N1 ? 'N1' : 'D2';
+    const d2 = s.docks[id];
+    if (d2 && !d2.truckId) pins.push({ x: dockX(id), y: 0.4, z: dockWallZ(id) + dockDir(id) * 6, color: 'blue' });
   }
   for (const f of Object.values(s.forklifts)) {
     // a breakdown shows at any zoom: with the roof on, the pin floats above it over the forklift
-    if (f.status === 'broken') pins.push({ x: f.x, y: interior ? FLOOR_Y + 3 : BUILDING.height + 1.2, z: f.z, color: 'red' });
+    if (f.status === 'broken') pins.push({ x: f.x, y: interior ? FLOOR_Y + 3 : L.building.height + 1.2, z: f.z, color: 'red' });
     else if (interior && forkliftHeldUp(f)) pins.push({ x: f.x, y: FLOOR_Y + 3, z: f.z, color: 'amber' });
   }
   if (interior) {

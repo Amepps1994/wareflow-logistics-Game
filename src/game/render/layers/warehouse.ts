@@ -19,17 +19,18 @@ import { glowingMaterial, lightPools, litMaterial, type LitMaterial } from '../n
 import {
   AISLE_XS,
   BUILDING,
-  DOCK_WALL_Z,
   DOCK_XS,
   DOOR_HEIGHT,
   DOOR_WIDTH,
   FLOOR_Y,
   INTERIOR,
+  NORTH_DOCK_XS,
   RACK_FACES,
+  type DockDef,
   type SiteLayout,
 } from '../../layout/siteLayout';
 import { concreteTexture, dockModePlate, dockPlate, doorSlats, doorTracksTexture, floorNumber, floorText, floorToneTexture, floorWearTexture, wallSign } from '../textures';
-import { BREAK_TABLE, WALK, walkGraph } from '../../layout/walkways';
+import { BREAK_TABLE, WALK, breakAreaOf, breakDx, staffDoor, walkGraph } from '../../layout/walkways';
 import { siteDef, type SiteDef } from '../../config/sites';
 import { PALLET_TOP, carton, loadInto, pallet } from '../models/cargo';
 import { DOCK_GEAR, dockPose, rearGapAt } from '../dockPose';
@@ -118,6 +119,9 @@ const CURTAIN = { outer: DOOR_WIDTH / 2 + 0.095, inner: 1.2, foot: FLOOR_Y + 0.2
 interface DockGear {
   dockId: string;
   x: number;
+  /** The wall the door is in, and which way its yard lies from it (+1 south, -1 the hub's north yard). */
+  wallZ: number;
+  dir: 1 | -1;
   /** The deck, pivoting at its back edge, and the lip at its front edge (a child of the deck). */
   deck: THREE.Group;
   lip: THREE.Group;
@@ -239,39 +243,56 @@ export class WarehouseLayer {
   }
 
   private build(L: SiteLayout): void {
-    const { x0, x1, z0, z1 } = BUILDING;
-    const built = new Set(L.docks.map((d) => d.number - 1));
+    const { x0, x1, z0, z1 } = L.building;
+    const southDocks = L.docks.filter((d) => d.side === 'south');
+    const northDocks = L.docks.filter((d) => d.side === 'north');
+    const built = new Set(southDocks.map((d) => d.number - 1));
+    const builtNorth = new Set(northDocks.map((d) => d.number - 1));
+    const door = staffDoor(L).in;
+    const bdx = breakDx(L);
 
     // --- slab & floor ---------------------------------------------------------------
-    // the slab, with a pit inside each dock door for its leveller (the deck moves in it: render/dockPose.ts)
+    // the slab, with a pit inside each dock door for its leveller (the deck moves in it: render/dockPose.ts); at the
+    // hub the inbound doors in the north wall have theirs too
     const pitXs = [...built].map((i) => DOCK_XS[i]!).sort((a, b) => a - b);
+    const pitXsN = [...builtNorth].map((i) => NORTH_DOCK_XS[i]!).sort((a, b) => a - b);
     const zPit = z1 - PIT.l;
+    const zPitN = pitXsN.length ? z0 + PIT.l : z0;
     // Side by side, never one on another: a block's top hidden under another's is still drawn first (one mesh draws in
     // order), and over the whole building that buried layer cost the Intel about 6 % with the roof lifted (post-v1.16 K3)
     const slab = new GeoBuilder();
-    slab.block(x1 - x0, FLOOR_Y, zPit - z0, (x0 + x1) / 2, 0, (z0 + zPit) / 2, P.slab, { ao: 0.8 });
+    slab.block(x1 - x0, FLOOR_Y, zPit - zPitN, (x0 + x1) / 2, 0, (zPitN + zPit) / 2, P.slab, { ao: 0.8 });
     for (const [a, b] of gapsBetween(x0, x1, pitXs, PIT.w)) slab.block(b - a, FLOOR_Y, PIT.l, (a + b) / 2, 0, (zPit + z1) / 2, P.slab, { ao: 0.8 });
     for (const dx of pitXs) slab.block(PIT.w, FLOOR_Y - PIT.d, PIT.l, dx, 0, (zPit + z1) / 2, P.slab, { ao: 0.8 });
+    if (pitXsN.length) {
+      for (const [a, b] of gapsBetween(x0, x1, pitXsN, PIT.w)) slab.block(b - a, FLOOR_Y, PIT.l, (a + b) / 2, 0, (z0 + zPitN) / 2, P.slab, { ao: 0.8 });
+      for (const dx of pitXsN) slab.block(PIT.w, FLOOR_Y - PIT.d, PIT.l, dx, 0, (z0 + zPitN) / 2, P.slab, { ao: 0.8 });
+    }
     // the floor: polished concrete in larger slabs than the yard, round the pits
     const floor = new GeoBuilder();
     const fx0 = x0 + 0.4;
     const fx1 = x1 - 0.4;
-    floor.flat(fx1 - fx0, zPit - (z0 + 0.4), (fx0 + fx1) / 2, FLOOR_Y + 0.005, (z0 + 0.4 + zPit) / 2, P.floor);
+    const fz0 = pitXsN.length ? zPitN : z0 + 0.4;
+    floor.flat(fx1 - fx0, zPit - fz0, (fx0 + fx1) / 2, FLOOR_Y + 0.005, (fz0 + zPit) / 2, P.floor);
     for (const [a, b] of gapsBetween(fx0, fx1, pitXs, PIT.w)) floor.flat(b - a, z1 - 0.4 - zPit, (a + b) / 2, FLOOR_Y + 0.005, (zPit + z1 - 0.4) / 2, P.floor);
+    if (pitXsN.length) for (const [a, b] of gapsBetween(fx0, fx1, pitXsN, PIT.w)) floor.flat(b - a, zPitN - (z0 + 0.4), (a + b) / 2, FLOOR_Y + 0.005, (z0 + 0.4 + zPitN) / 2, P.floor);
     this.group.add(mesh(planarUV(floor.build(), 14), groundMaterial(concreteTexture()), 'receive'));
     this.floorDetail(L, x0, x1, z0, z1);
     // dock face: rubber bumpers on steel plates either side of each door; each pit lined dark
-    for (const dx of pitXs) {
+    const dockFace = (dx: number, zW: number, dir: number) => {
       for (const s of [-1, 1]) {
-        slab.box(0.46, 0.62, 0.02, dx + s * 1.35, 0.8, z1 + 0.01, '#7d858e');
-        slab.block(0.34, 0.5, 0.28, dx + s * 1.35, 0.55, z1 + 0.16, P.bumper);
-        for (const y of [0.68, 0.8, 0.92]) slab.box(0.36, 0.018, 0.29, dx + s * 1.35, y, z1 + 0.16, '#2c3037');
+        slab.box(0.46, 0.62, 0.02, dx + s * 1.35, 0.8, zW + dir * 0.01, '#7d858e');
+        slab.block(0.34, 0.5, 0.28, dx + s * 1.35, 0.55, zW + dir * 0.16, P.bumper);
+        for (const y of [0.68, 0.8, 0.92]) slab.box(0.36, 0.018, 0.29, dx + s * 1.35, y, zW + dir * 0.16, '#2c3037');
       }
       const pw = PIT.w;
-      slab.flat(pw - 0.02, PIT.l - 0.02, dx, FLOOR_Y - PIT.d + 0.004, zPit + PIT.l / 2, '#3b4047');
-      slab.box(pw - 0.02, PIT.d - 0.02, 0.008, dx, FLOOR_Y - PIT.d / 2, zPit + 0.005, '#4a5058');
-      for (const s of [-1, 1]) slab.box(0.008, PIT.d - 0.02, PIT.l - 0.02, dx + s * (pw / 2 - 0.005), FLOOR_Y - PIT.d / 2, zPit + PIT.l / 2, '#4a5058');
-    }
+      const pitMid = zW - dir * (PIT.l / 2);
+      slab.flat(pw - 0.02, PIT.l - 0.02, dx, FLOOR_Y - PIT.d + 0.004, pitMid, '#3b4047');
+      slab.box(pw - 0.02, PIT.d - 0.02, 0.008, dx, FLOOR_Y - PIT.d / 2, zW - dir * (PIT.l - 0.005), '#4a5058');
+      for (const s of [-1, 1]) slab.box(0.008, PIT.d - 0.02, PIT.l - 0.02, dx + s * (pw / 2 - 0.005), FLOOR_Y - PIT.d / 2, pitMid, '#4a5058');
+    };
+    for (const dx of pitXs) dockFace(dx, z1, 1);
+    for (const dx of pitXsN) dockFace(dx, z0, -1);
     this.group.add(mesh(slab.build(), undefined, 'receive'));
     this.buildDockGear(L);
 
@@ -288,14 +309,17 @@ export class WarehouseLayer {
     paint.dashed(x0 + 1, cz, x1 - 1, cz, 0.08, yOf('#ffffff'), '#ffffff', 1.2, 1.2);
     for (const d of L.docks) {
       // (the paint stops short of the leveller's pit: the deck moves, the paint does not)
-      const pitEdge = z1 - PIT.l - 0.08;
+      const dir = d.side === 'north' ? -1 : 1;
+      const pitEdge = d.wallZ - dir * (PIT.l + 0.08);
       if (this.conveyors.includes(d.id)) {
-        // a conveyor dock: the line runs up the lane, fenced off in yellow (no forklift goes in), the crew's walkway beside it
-        paint.outline(d.x - 0.75, cz + 2.4, d.x + 0.75, pitEdge, 0.1, yOf(P.floorLine), P.floorLine);
+        // a conveyor dock: the line runs up the lane, fenced off in yellow (no forklift goes in), the crew's walkway
+        // beside it; at an inbound door in the north wall only as far as the line climbs away
+        const laneEnd = d.side === 'north' ? d.wallZ + 8.6 : cz + 2.4;
+        paint.outline(d.x - 0.75, Math.min(laneEnd, pitEdge), d.x + 0.75, Math.max(laneEnd, pitEdge), 0.1, yOf(P.floorLine), P.floorLine);
         for (let k = 0; k < 9; k++) {
-          const zz = pitEdge - 0.25 - k * 0.8;
-          if (zz - 0.5 < cz + 2.6) break;
-          paint.line(d.x - 0.65, zz, d.x + 0.65, zz - 0.5, 0.1, yOf(P.floorLine), P.floorLine);
+          const zz = pitEdge - dir * (0.25 + k * 0.8);
+          if (dir > 0 ? zz - 0.5 < laneEnd + 0.2 : zz + 0.5 > laneEnd - 0.2) break;
+          paint.line(d.x - 0.65, zz, d.x + 0.65, zz - dir * 0.5, 0.1, yOf(P.floorLine), P.floorLine);
         }
         continue;
       }
@@ -321,22 +345,53 @@ export class WarehouseLayer {
     const hzx1 = INTERIOR.chargerLaneX - 0.9;
     paint.flat(hzx1 - hzx0, 7.4, (hzx0 + hzx1) / 2, y - 0.004, -41.8, '#efe2b0');
     // east hall work zones: the sorting area once built (its lanes, spur and sort positions), else the packing zone; the dispatch office
-    if (L.sortingArea) {
-      const sx0 = INTERIOR.sortSpurX - 0.9;
-      const sx1 = INTERIOR.sortBayXs[INTERIOR.sortBayXs.length - 1]! + 0.9;
-      paint.flat(sx1 - sx0, INTERIOR.sortSlotZ.north - INTERIOR.sortSlotZ.south + 1.4, (sx0 + sx1) / 2, y - 0.003, INTERIOR.sortLaneZ, '#d3d9df');
-      paint.outline(sx0, INTERIOR.sortSlotZ.south - 0.7, sx1, INTERIOR.sortSlotZ.north + 0.7, 0.08, yOf(P.wallBlue), P.wallBlue);
-      paint.dashed(INTERIOR.sortSpurX, cz + 2.4, INTERIOR.sortSpurX, INTERIOR.sortLaneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
-      paint.dashed(INTERIOR.sortSpurX, INTERIOR.sortLaneZ, sx1 - 0.6, INTERIOR.sortLaneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+    if (L.sort) {
+      const sort = L.sort;
+      for (const lane of sort.lanes) {
+        const sx0 = lane.spurX - 0.9;
+        const last = lane.bayXs[lane.bayXs.length - 1]!;
+        const sx1 = last + 0.9;
+        paint.flat(sx1 - sx0, sort.slotZ.north - sort.slotZ.south + 1.4, (sx0 + sx1) / 2, y - 0.003, sort.laneZ, '#d3d9df');
+        paint.outline(sx0, sort.slotZ.south - 0.7, sx1, sort.slotZ.north + 0.7, 0.08, yOf(P.wallBlue), P.wallBlue);
+        paint.dashed(lane.spurX, cz + 2.4, lane.spurX, sort.laneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+        paint.dashed(lane.spurX, sort.laneZ, sx1 - 0.6, sort.laneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+      }
       for (const id of L.sortSlotIds) {
         const sl = L.slots[id]!;
         paint.outline(sl.x - 0.75, sl.z - 0.65, sl.x + 0.75, sl.z + 0.65, 0.07, yOf(P.floorLine), P.floorLine);
       }
       // where the sorters stand, along the north edge
-      for (const bx of INTERIOR.sortBayXs) paint.flat(0.9, 0.7, bx, y - 0.002, WALK.sortStandZ, P.walkway);
+      for (const st of L.sortStands) paint.flat(0.9, 0.7, st.x, y - 0.002, st.z, P.walkway);
+      // the repack bench: its two positions on from the second lane, painted amber, and the sorter's stand
+      if (L.repack && L.repackSlotIds.length) {
+        const rs = L.repackSlotIds.map((id) => L.slots[id]!);
+        const rx0 = Math.min(...rs.map((r) => r.x)) - 0.95;
+        const rx1 = Math.max(...rs.map((r) => r.x)) + 0.95;
+        paint.flat(rx1 - rx0, 2.9, (rx0 + rx1) / 2, y - 0.003, rs[0]!.z - 0.1, '#e8dcc0');
+        paint.outline(rx0, rs[0]!.z - 1.5, rx1, rs[0]!.z + 1.3, 0.08, yOf('#c9a01c'), '#c9a01c');
+        for (const r of rs) paint.outline(r.x - 0.75, r.z - 0.65, r.x + 0.75, r.z + 0.65, 0.07, yOf(P.floorLine), P.floorLine);
+        paint.dashed(rs[0]!.x - 1.6, sort.laneZ, rs[rs.length - 1]!.x + 0.3, sort.laneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+        paint.flat(0.9, 0.7, L.repack.stand.x, y - 0.002, L.repack.stand.z, P.walkway);
+      }
     } else paint.outline(-14.9, -34.3, -6.9, -29.6, 0.08, yOf(P.floorLine), P.floorLine);
-    paint.outline(-3.4, -34.3, 1.6, -29.6, 0.08, yOf(P.floorLine), P.floorLine);
-    paint.dashed(INTERIOR.coldDoor.x, cz - 2.4, INTERIOR.coldDoor.x, -34.6, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+    // the holding strip (hub): a spur off the cross aisle and a lane east with the positions either side, in blue
+    if (L.hold) {
+      const hd = L.hold;
+      const hx0 = hd.spurX - 0.9;
+      const hx1 = hd.bayXs[hd.bayXs.length - 1]! + 0.9;
+      paint.flat(hx1 - hx0, hd.slotZ.south - hd.slotZ.north + 1.4, (hx0 + hx1) / 2, y - 0.003, hd.laneZ, '#d6dde6');
+      paint.outline(hx0, hd.slotZ.north - 0.7, hx1, hd.slotZ.south + 0.7, 0.08, yOf('#2554e8'), '#2554e8');
+      paint.dashed(hd.spurX, cz - 2.4, hd.spurX, hd.laneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+      paint.dashed(hd.spurX, hd.laneZ, hx1 - 0.6, hd.laneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+      for (const id of L.holdSlotIds) {
+        const sl = L.slots[id]!;
+        paint.outline(sl.x - 0.75, sl.z - 0.65, sl.x + 0.75, sl.z + 0.65, 0.07, yOf(P.floorWhite), P.floorWhite);
+      }
+    }
+    // the dispatch office's outline (by the sort lanes in the classic east hall; east of the repack bench at the hub)
+    paint.outline(-3.4 + this.officeDx(L), -34.3, 1.6 + this.officeDx(L), -29.6, 0.08, yOf(P.floorLine), P.floorLine);
+    if (L.cold) paint.dashed(L.cold.door.x, cz - 2.4, L.cold.door.x, L.cold.door.z + 0.6, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+    for (let k = 0; k < 7; k++) paint.line(hzx0 + 0.2, -45.3 + k * 1.1, hzx1 - 0.2, -44.5 + k * 1.1, 0.12, yOf('#f2c230'), '#f2c230');
     for (let k = 0; k < 7; k++) paint.line(hzx0 + 0.2, -45.3 + k * 1.1, hzx1 - 0.2, -44.5 + k * 1.1, 0.12, yOf('#f2c230'), '#f2c230');
     // pedestrian walkways (green, white edges) and the break area by the staff door
     {
@@ -346,7 +401,7 @@ export class WarehouseLayer {
         .filter(([id]) => id.startsWith('c:'))
         .map(([, n]) => n.x);
       const wx0 = Math.min(...xs);
-      const wx1 = WALK.doorIn.x + 0.4;
+      const wx1 = door.x + 0.4;
       const walkway = (ax: number, az: number, bx: number, bz: number, w = 0.8) => {
         const horiz = Math.abs(az - bz) < 1e-3;
         const len = horiz ? Math.abs(bx - ax) : Math.abs(bz - az);
@@ -361,15 +416,24 @@ export class WarehouseLayer {
         }
       };
       walkway(wx0, wz, wx1, wz);
-      walkway(WALK.doorIn.x, WALK.doorIn.z, WALK.doorIn.x, wz);
-      for (const d of L.docks) walkway(d.x + 4, wz, d.x + 4, WALK.checkerZ - 0.2, 0.7);
+      walkway(door.x, door.z, door.x, wz);
+      for (const d of southDocks) walkway(d.x + 4, wz, d.x + 4, WALK.checkerZ - 0.2, 0.7);
+      // the hub: up the east wall to the corridor behind the inbound doors, and along it to each door's checker spot
+      if (northDocks.length) {
+        const ex = x1 - WALK.eastWalkDx;
+        const nz = z0 + WALK.northCorridorDz;
+        const westmost = Math.min(...northDocks.map((d) => d.x + 4));
+        walkway(ex, wz, ex, nz);
+        walkway(westmost, nz, ex + 0.4, nz);
+        for (const d of northDocks) walkway(d.x + 4, nz, d.x + 4, d.wallZ + 1.1, 0.7);
+      }
       // zebra crossings over the main aisle to the forklift parking row
-      for (const px of INTERIOR.parkXs) {
-        const x = Math.min(px + 1.25, WALK.doorIn.x);
+      for (const p of L.parkSpots) {
+        const x = Math.min(p.x + 1.25, door.x);
         for (let k = 0; k < 4; k++) paint.flat(0.9, 0.32, x, y - 0.001, cz + 0.95 - k * 0.65, '#ffffff');
       }
       // break area floor
-      const ba = WALK.breakArea;
+      const ba = breakAreaOf(L);
       paint.flat(ba.x1 - ba.x0, ba.z1 - ba.z0, (ba.x0 + ba.x1) / 2, y - 0.003, (ba.z0 + ba.z1) / 2, '#d4d9de');
       paint.outline(ba.x0, ba.z0, ba.x1, ba.z1, 0.07, yOf(P.wallBlue), P.wallBlue);
     }
@@ -385,14 +449,17 @@ export class WarehouseLayer {
       this.interior.add(m);
     };
     for (const d of L.docks) {
+      const north = d.side === 'north';
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), litMaterial({ map: floorNumber(String(d.number), P.floorWhite), transparent: true, depthWrite: false }));
       m.rotation.x = -Math.PI / 2;
-      m.position.set(d.x, FLOOR_Y + 0.03, -22.2);
+      m.position.set(d.x, FLOOR_Y + 0.03, north ? d.wallZ + 8.2 : -22.2);
       this.interior.add(m);
-      if (this.conveyors.includes(d.id)) floorWord('INBOUND', '#1f9d62', d.x, -20.5, 2.8);
+      if (this.conveyors.includes(d.id)) floorWord('INBOUND', '#1f9d62', d.x, north ? d.wallZ + 6.5 : -20.5, 2.8);
       else if (this.outbound.includes(d.id)) floorWord('OUTBOUND', '#3864f0', d.x, -20.5, 2.8);
     }
-    if (L.sortingArea) floorWord('SORTATION', '#3864f0', (INTERIOR.sortSpurX + INTERIOR.sortBayXs[INTERIOR.sortBayXs.length - 1]!) / 2 + 0.6, INTERIOR.sortLaneZ + 0.02, 3.6);
+    if (L.sort) for (const lane of L.sort.lanes) floorWord('SORTATION', '#3864f0', (lane.spurX + lane.bayXs[lane.bayXs.length - 1]!) / 2 + 0.6, L.sort.laneZ + 0.02, 3.6);
+    if (L.hold) floorWord('HOLDING', '#2554e8', (L.hold.spurX + L.hold.bayXs[L.hold.bayXs.length - 1]!) / 2 + 0.6, L.hold.laneZ + 0.02, 3.6);
+    if (L.repack) floorWord('REPACK', '#c9a01c', L.repack.stand.x, L.sort!.laneZ - 1.1, 2.2);
     // each rack aisle's name painted in its mouth, as the forklifts and the Performance page call it
     const aisles = [...new Set(RACK_FACES.slice(0, L.rackFaces).map((f) => f.aisle))];
     const mouthZ = INTERIOR.rackBays[0]! + INTERIOR.bayLength / 2 - 0.55;
@@ -402,11 +469,12 @@ export class WarehouseLayer {
     const lamps: { x: number; z: number; r: number; y: number }[] = [];
     const ly = FLOOR_Y + 0.04;
     for (const a of aisles) for (const z of [-30.2, -36.6, -42.6]) lamps.push({ x: AISLE_XS[a]!, z, r: 3.4, y: ly });
-    for (let x = BUILDING.x0 + 5; x < Math.min(this.edge, BUILDING.x1) - 3; x += 8) lamps.push({ x, z: INTERIOR.crossZ, r: 3.8, y: ly });
-    for (const d of L.docks) lamps.push({ x: d.x, z: INTERIOR.stageRows[1]! - 0.6, r: 3.6, y: ly });
-    if (L.sortingArea) for (const bx of [INTERIOR.sortBayXs[0]!, INTERIOR.sortBayXs[INTERIOR.sortBayXs.length - 1]!]) lamps.push({ x: bx, z: INTERIOR.sortLaneZ + 0.8, r: 2.8, y: ly });
+    for (let x = x0 + 5; x < Math.min(this.edge, x1) - 3; x += 8) lamps.push({ x, z: INTERIOR.crossZ, r: 3.8, y: ly });
+    for (const d of L.docks) lamps.push({ x: d.x, z: d.side === 'north' ? d.wallZ + 4.2 : INTERIOR.stageRows[1]! - 0.6, r: 3.6, y: ly });
+    if (L.sort) for (const lane of L.sort.lanes) for (const bx of [lane.bayXs[0]!, lane.bayXs[lane.bayXs.length - 1]!]) lamps.push({ x: bx, z: L.sort.laneZ + 0.8, r: 2.8, y: ly });
+    if (L.hold) for (const bx of [L.hold.bayXs[1]!, L.hold.bayXs[L.hold.bayXs.length - 2]!]) lamps.push({ x: bx, z: L.hold.laneZ, r: 2.8, y: ly });
     for (const zc of INTERIOR.chargerZs) lamps.push({ x: INTERIOR.chargerX + 0.6, z: zc, r: 2.2, y: ly });
-    lamps.push({ x: BREAK_TABLE.x, z: BREAK_TABLE.z, r: 2.6, y: ly });
+    lamps.push({ x: BREAK_TABLE.x + bdx, z: BREAK_TABLE.z, r: 2.6, y: ly });
     const highBay = lightPools(lamps);
     highBay.name = 'high-bay-light';
     this.interior.add(highBay);
@@ -477,9 +545,9 @@ export class WarehouseLayer {
       contact.around(face.x - depth / 2, zBack, face.x + depth / 2, zFront, 0.9, 0.2, cy, 0.14);
     }
     // cold room racks
-    if (L.coldRoom) {
-      const cz2 = INTERIOR.coldSlotZ;
-      const xsC = INTERIOR.coldBayXs;
+    if (L.cold) {
+      const cz2 = L.cold.slotZ;
+      const xsC = L.cold.bayXs;
       const xa = xsC[0]! - 0.8;
       const xb = xsC[xsC.length - 1]! + 0.8;
       for (let k = 0; k <= xsC.length; k++) {
@@ -514,17 +582,17 @@ export class WarehouseLayer {
       eq.box(0.8, 0.8, 0.05, (hx0 + hx1) / 2, FLOOR_Y + 1.5, hz1 + 0.03, P.hazard);
     }
     // cold room shell
-    if (L.coldRoom) {
-      const cx0 = INTERIOR.coldRoom.x0;
-      const cx1 = INTERIOR.coldRoom.x1;
-      const cz0 = BUILDING.z0 + 0.4;
-      const cz1 = INTERIOR.coldDoor.z + 0.5;
+    if (L.cold) {
+      const cx0 = L.cold.room.x0;
+      const cx1 = L.cold.room.x1;
+      const cz0 = L.cold.room.z0;
+      const cz1 = L.cold.door.z + 0.5;
       const h = 3.6;
       eq.block(cx1 - cx0, h, 0.25, (cx0 + cx1) / 2, FLOOR_Y, cz0, P.coldWall);
       eq.block(0.25, h, cz1 - cz0, cx0, FLOOR_Y, (cz0 + cz1) / 2, P.coldWall, { ao: 0.9 });
       eq.block(0.25, h, cz1 - cz0, cx1, FLOOR_Y, (cz0 + cz1) / 2, P.coldWall, { ao: 0.9 });
       const dw = 3.4;
-      const dx = INTERIOR.coldDoor.x;
+      const dx = L.cold.door.x;
       eq.block(dx - dw / 2 - cx0, h, 0.25, (cx0 + dx - dw / 2) / 2, FLOOR_Y, cz1, P.coldWall, { ao: 0.9 });
       eq.block(cx1 - (dx + dw / 2), h, 0.25, (cx1 + dx + dw / 2) / 2, FLOOR_Y, cz1, P.coldWall, { ao: 0.9 });
       eq.box(dw + 0.3, 0.4, 0.3, dx, FLOOR_Y + h - 0.18, cz1, P.coldDoor); // its top a touch above the walls', not level with it
@@ -537,22 +605,41 @@ export class WarehouseLayer {
     const hallZ1 = -33.6;
     if (L.sortingArea) {
       // the sort benches: a scanner post with a screen and a label printer at each stand, and a hand scanner on a hook
-      for (const bx of INTERIOR.sortBayXs) {
-        const px = bx + 0.55;
-        eq.block(0.12, 1.35, 0.12, px, FLOOR_Y, WALK.sortStandZ, '#7d879a');
-        eq.box(0.42, 0.3, 0.05, px, FLOOR_Y + 1.3, WALK.sortStandZ + 0.1, '#2b2f3a');
-        eq.box(0.3, 0.2, 0.02, px, FLOOR_Y + 1.3, WALK.sortStandZ + 0.13, '#5fd38d');
-        eq.block(0.3, 0.22, 0.26, px, FLOOR_Y + 0.9, WALK.sortStandZ - 0.05, '#e4e9f2');
-        eq.block(0.08, 0.16, 0.05, px - 0.1, FLOOR_Y + 0.55, WALK.sortStandZ + 0.08, '#f2c230');
+      for (const st of L.sortStands) {
+        const px = st.x + 0.55;
+        eq.block(0.12, 1.35, 0.12, px, FLOOR_Y, st.z, '#7d879a');
+        eq.box(0.42, 0.3, 0.05, px, FLOOR_Y + 1.3, st.z + 0.1, '#2b2f3a');
+        eq.box(0.3, 0.2, 0.02, px, FLOOR_Y + 1.3, st.z + 0.13, '#5fd38d');
+        eq.block(0.3, 0.22, 0.26, px, FLOOR_Y + 0.9, st.z - 0.05, '#e4e9f2');
+        eq.block(0.08, 0.16, 0.05, px - 0.1, FLOOR_Y + 0.55, st.z + 0.08, '#f2c230');
+      }
+      // the repack bench (hub): a packing table with a tape dispenser, flat cartons under it and a bin for the damaged
+      // packaging, at the sorter's stand north of the two positions
+      if (L.repack && L.repackSlotIds.length) {
+        const rs = L.repackSlotIds.map((id) => L.slots[id]!);
+        const bx = (rs[0]!.x + rs[rs.length - 1]!.x) / 2;
+        const bz = L.repack.stand.z - 0.95;
+        eq.block(2.6, 0.06, 0.9, bx, FLOOR_Y + 0.86, bz, '#e8d3b0');
+        for (const sx of [-1.2, 1.2]) for (const sz of [-0.38, 0.38]) eq.block(0.06, 0.86, 0.06, bx + sx, FLOOR_Y, bz + sz, '#7d879a');
+        eq.block(2.4, 0.04, 0.76, bx, FLOOR_Y + 0.3, bz, '#c7ced9');
+        carton(eq, 0.5, 0.36, 0.44, bx - 0.75, FLOOR_Y + 0.92, bz + 0.05, P.carton, true);
+        carton(eq, 0.36, 0.26, 0.34, bx + 0.2, FLOOR_Y + 0.92, bz - 0.1, P.cartonTape);
+        eq.box(0.06, 0.2, 0.06, bx + 0.9, FLOOR_Y + 0.98, bz - 0.25, '#2b2f3a');
+        eq.box(0.5, 0.32, 0.04, bx + 0.9, FLOOR_Y + 1.2, bz - 0.25, '#2b2f3a');
+        eq.block(0.7, 0.9, 0.7, bx + 1.9, FLOOR_Y, bz, '#3a414f', { ao: 0.9 });
+        for (let k = 0; k < 4; k++) eq.block(0.9, 0.05, 0.6, bx - 1.9, FLOOR_Y + k * 0.06, bz, k % 2 ? P.carton : P.cartonTape);
       }
       if (this.sorter) {
         // the automated sorter: a conveyor with a scan tunnel at the east end of the lanes, feeding the label printers
-        const cx = INTERIOR.sortBayXs[INTERIOR.sortBayXs.length - 1]! + 1.5;
-        eq.block(0.9, 0.75, INTERIOR.sortSlotZ.north - INTERIOR.sortSlotZ.south + 0.6, cx, FLOOR_Y, INTERIOR.sortLaneZ, P.conveyor, { top: 1.08 });
-        for (const sgn of [-1, 1]) eq.box(0.06, 0.05, INTERIOR.sortSlotZ.north - INTERIOR.sortSlotZ.south + 0.6, cx + sgn * 0.42, FLOOR_Y + 0.8, INTERIOR.sortLaneZ, '#6f7a8f');
-        eq.block(1.6, 2.2, 1.4, cx, FLOOR_Y, INTERIOR.sortLaneZ, P.wallBlue, { ao: 0.9 });
-        eq.box(0.04, 0.25, 1.0, cx + 0.81, FLOOR_Y + 1.7, INTERIOR.sortLaneZ, '#1f9d62');
-        for (let k = 0; k < 3; k++) carton(eq, 0.5, 0.4, 0.5, cx, FLOOR_Y + 0.75, INTERIOR.sortSlotZ.south + 0.2 + k * 1.1, P.carton, k === 1);
+        const sortG = L.sort!;
+        const lane0 = sortG.lanes[0]!;
+        const cx = lane0.bayXs[lane0.bayXs.length - 1]! + 1.5;
+        const span = sortG.slotZ.north - sortG.slotZ.south + 0.6;
+        eq.block(0.9, 0.75, span, cx, FLOOR_Y, sortG.laneZ, P.conveyor, { top: 1.08 });
+        for (const sgn of [-1, 1]) eq.box(0.06, 0.05, span, cx + sgn * 0.42, FLOOR_Y + 0.8, sortG.laneZ, '#6f7a8f');
+        eq.block(1.6, 2.2, 1.4, cx, FLOOR_Y, sortG.laneZ, P.wallBlue, { ao: 0.9 });
+        eq.box(0.04, 0.25, 1.0, cx + 0.81, FLOOR_Y + 1.7, sortG.laneZ, '#1f9d62');
+        for (let k = 0; k < 3; k++) carton(eq, 0.5, 0.4, 0.5, cx, FLOOR_Y + 0.75, sortG.slotZ.south + 0.2 + k * 1.1, P.carton, k === 1);
       }
     } else if (this.sorter) {
       // automated sorter (upgrade) without a sorting area: conveyor loop and scan tunnel, west of the corridor
@@ -589,9 +676,9 @@ export class WarehouseLayer {
       pallet(eq, -8.5, FLOOR_Y, hallZ1);
       loadInto(eq, 'cartons', -8.5, FLOOR_Y, hallZ1, P.carton);
     }
-    // dispatch office east of the corridor
+    // dispatch office east of the corridor (east of the repack bench at the hub)
     {
-      const ox = 0.1;
+      const ox = 0.1 + this.officeDx(L);
       const oz = (hallZ0 + hallZ1) / 2 - 0.2;
       const ow = 2.8;
       const od = 3.0;
@@ -602,12 +689,13 @@ export class WarehouseLayer {
       eq.box(0.05, 1.9, 0.85, ox - ow / 2 - 0.02, FLOOR_Y + 0.95, oz + 0.75, '#2d3a5c');
       eq.block(1.2, 0.5, 0.5, ox + 0.5, FLOOR_Y + 2.21, oz - 0.6, P.hvac);
       // empty pallet stack beside the office
-      for (let k = 0; k < 7; k++) pallet(eq, -2.3, FLOOR_Y + k * PALLET_TOP, hallZ0 + 0.2);
+      for (let k = 0; k < 7; k++) pallet(eq, -2.3 + this.officeDx(L), FLOOR_Y + k * PALLET_TOP, hallZ0 + 0.2);
     }
     // break area: a long table with benches, lockers, a coffee machine; the breakroom levels build on it
+    // (by the east wall: `bdx` east of the classic building's at the hub)
     {
-      const t = BREAK_TABLE;
-      const ba = WALK.breakArea;
+      const t = { ...BREAK_TABLE, x: BREAK_TABLE.x + bdx };
+      const ba = breakAreaOf(L);
       const room = this.breakroom;
       eq.block(t.w, 0.05, t.d, t.x, FLOOR_Y + 0.72, t.z, '#f4f6fa');
       for (const sx of [-1, 1]) eq.block(0.08, 0.72, t.d - 0.12, t.x + sx * (t.w / 2 - 0.15), FLOOR_Y, t.z, '#7d879a');
@@ -619,13 +707,13 @@ export class WarehouseLayer {
       eq.block(0.3, 0.12, 0.2, t.x + 0.1, FLOOR_Y + 0.75, t.z + 0.05, '#11a58c');
       // lockers along the back of the break area (a second bank with the welfare suite)
       for (let k = 0; k < (room >= 2 ? 8 : 4); k++) {
-        const lx = -2.15 + k * 0.42;
+        const lx = -2.15 + bdx + k * 0.42;
         eq.block(0.4, 1.9, 0.42, lx, FLOOR_Y, -22.0, k % 2 ? '#5d84f6' : '#3864f0', { ao: 0.9 });
         eq.box(0.04, 0.16, 0.02, lx + 0.12, FLOOR_Y + 1.1, -21.78, '#e9edf5');
       }
       // coffee machine by the door
-      eq.block(0.55, 1.65, 0.5, 1.25, FLOOR_Y, -18.0, '#2b2f3a', { ao: 0.9 });
-      eq.box(0.04, 0.4, 0.34, 0.97, FLOOR_Y + 1.1, -18.0, '#c8473d');
+      eq.block(0.55, 1.65, 0.5, 1.25 + bdx, FLOOR_Y, -18.0, '#2b2f3a', { ao: 0.9 });
+      eq.box(0.04, 0.4, 0.34, 0.97 + bdx, FLOOR_Y + 1.1, -18.0, '#c8473d');
       if (room >= 1) {
         // the staff breakroom: a glazed partition round the corner (a doorway to the walkway at the north-east, the
         // staff door at the south-east), a kitchen counter with a microwave and a kettle, a fridge and a vending machine
@@ -638,13 +726,13 @@ export class WarehouseLayer {
           eq.box(horiz ? len + 0.1 : 0.1, 0.08, horiz ? 0.1 : len + 0.1, (ax + bx) / 2, FLOOR_Y + h, (az + bz) / 2, '#f4f7fd');
         };
         glass(ba.x0, ba.z0, ba.x0, ba.z1); // west
-        glass(ba.x0, ba.z0, 0.2, ba.z0); // north, up to the doorway
-        glass(ba.x0, ba.z1, 0.3, ba.z1); // south, up to the staff door
+        glass(ba.x0, ba.z0, 0.2 + bdx, ba.z0); // north, up to the doorway
+        glass(ba.x0, ba.z1, 0.3 + bdx, ba.z1); // south, up to the staff door
         for (const [px, pz] of [
           [ba.x0, ba.z0],
           [ba.x0, ba.z1],
-          [0.2, ba.z0],
-          [0.3, ba.z1],
+          [0.2 + bdx, ba.z0],
+          [0.3 + bdx, ba.z1],
         ] as const) eq.block(0.12, h, 0.12, px, FLOOR_Y, pz, '#7d879a');
         // kitchen counter along the west wall, with a microwave and a kettle, and a sink
         eq.block(0.6, 0.9, 2.4, ba.x0 + 0.4, FLOOR_Y, -19.7, '#e8d3b0', { ao: 0.9 });
@@ -659,12 +747,12 @@ export class WarehouseLayer {
       }
       if (room >= 2) {
         // the welfare suite: a sofa along the south side, a television on the west partition, a water cooler
-        eq.rbox(1.9, 0.42, 0.6, 0.12, -0.45, FLOOR_Y + 0.21, -17.78, '#2d3a5c', { ao: 0.85 });
-        eq.rbox(1.9, 0.35, 0.18, 0.08, -0.45, FLOOR_Y + 0.6, -17.5, '#2d3a5c');
+        eq.rbox(1.9, 0.42, 0.6, 0.12, -0.45 + bdx, FLOOR_Y + 0.21, -17.78, '#2d3a5c', { ao: 0.85 });
+        eq.rbox(1.9, 0.35, 0.18, 0.08, -0.45 + bdx, FLOOR_Y + 0.6, -17.5, '#2d3a5c');
         eq.box(0.05, 0.7, 1.2, ba.x0 + 0.08, FLOOR_Y + 1.6, -21.1, '#1d222c');
         eq.box(0.02, 0.6, 1.1, ba.x0 + 0.11, FLOOR_Y + 1.6, -21.1, '#5a7ff0');
-        eq.cyl(0.18, 0.2, 1.0, 10, 1.3, FLOOR_Y + 0.5, -21.6, '#e9edf5');
-        eq.cyl(0.14, 0.14, 0.5, 10, 1.3, FLOOR_Y + 1.25, -21.6, '#b9d2fb');
+        eq.cyl(0.18, 0.2, 1.0, 10, 1.3 + bdx, FLOOR_Y + 0.5, -21.6, '#e9edf5');
+        eq.cyl(0.14, 0.14, 0.5, 10, 1.3 + bdx, FLOOR_Y + 1.25, -21.6, '#b9d2fb');
       }
     }
     this.interior.add(mesh(eq.build()));
@@ -748,10 +836,9 @@ export class WarehouseLayer {
       ws.solid.add(mesh(g.build(), claddingMaterial()));
       return ws;
     };
-    plainWall('N', x0, z0, x1, z0);
     const west = plainWall('W', x0, z0, x0, z1);
     // the staff door, its canopy and the sign over it (a rib through them would also flicker against the door's face)
-    const east = plainWall('E', x1, z0, x1, z1, [[WALK.doorIn.z - 1.2, WALK.doorIn.z + 1.2]]);
+    const east = plainWall('E', x1, z0, x1, z1, [[door.z - 1.2, door.z + 1.2]]);
     // rainwater downpipes near the corners of the end walls, with a hopper under the coping, and the roof ladder on
     // the east end, which the view faces (details: they go with the wall when it is cut away)
     for (const [ws, wx, nx] of [
@@ -773,15 +860,13 @@ export class WarehouseLayer {
       ws.details.add(mesh(g.build()));
     }
 
-    // dock wall with openings
-    const south = mkSide('S');
-    {
+    // the dock walls: the south wall with its doors, and at the hub the north wall with the inbound doors
+    const dockWall = (side: Side, zW: number, dir: 1 | -1, openings: { x: number; open: boolean }[], docks: DockDef[]) => {
+      const ws = mkSide(side);
       const g = new GeoBuilder();
       const d = new GeoBuilder();
       const lamps = new GeoBuilder();
       const pools: { x: number; z: number; r: number }[] = [];
-      const zW = z1;
-      const openings = DOCK_XS.map((x, i) => ({ x, open: built.has(i) }));
       let cursor = x0 - T / 2;
       const top = FLOOR_Y + DOOR_HEIGHT;
       /** The stretch from a to b split where the company's part ends. */
@@ -794,9 +879,9 @@ export class WarehouseLayer {
         for (const [p, q] of split(a, b)) {
           const c = clad((p + q) / 2);
           g.block(q - p, WALL_TOP, T, (p + q) / 2, 0, zW, c.wall, { ao: 0.72 });
-          const door = (x: number) => openings.some((o) => o.open && Math.abs(Math.abs(x - o.x) - DOOR_WIDTH / 2) < 1e-6);
-          const bp = p <= x0 - T / 2 + 1e-6 ? p - 0.01 : door(p) ? p + 0.01 : p;
-          const bq = q >= x1 + T / 2 - 1e-6 ? q + 0.01 : door(q) ? q - 0.01 : q;
+          const isDoor = (x: number) => openings.some((o) => o.open && Math.abs(Math.abs(x - o.x) - DOOR_WIDTH / 2) < 1e-6);
+          const bp = p <= x0 - T / 2 + 1e-6 ? p - 0.01 : isDoor(p) ? p + 0.01 : p;
+          const bq = q >= x1 + T / 2 - 1e-6 ? q + 0.01 : isDoor(q) ? q - 0.01 : q;
           g.block(bq - bp, BAND, T + 0.04, (bp + bq) / 2, 0, zW, c.dark);
         }
       };
@@ -810,21 +895,21 @@ export class WarehouseLayer {
           // a dark portal: the wall over the door, its frame and the shelter round it in charcoal
           d.block(DOOR_WIDTH, WALL_TOP - top, T, o.x, top, zW, clad(o.x).wall, { ao: 0.95 });
           g.block(DOOR_WIDTH, PLINTH, T, o.x, 0, zW, clad(o.x).dark);
-          d.block(DOOR_WIDTH + 0.5, 0.25, 0.3, o.x, top, zW + 0.2, P.trimNavy);
-          for (const s of [-1, 1]) d.block(0.25, DOOR_HEIGHT, 0.3, o.x + s * (DOOR_WIDTH / 2 + 0.12), FLOOR_Y, zW + 0.2, P.trimNavy);
-          d.block(DOOR_WIDTH + 1.1, 0.5, 0.7, o.x, top + 0.25, zW + 0.5, P.shelter);
-          for (const s of [-1, 1]) d.block(0.45, DOOR_HEIGHT - 0.4, 0.7, o.x + s * (DOOR_WIDTH / 2 + 0.32), FLOOR_Y + 0.2, zW + 0.5, P.shelter);
+          d.block(DOOR_WIDTH + 0.5, 0.25, 0.3, o.x, top, zW + dir * 0.2, P.trimNavy);
+          for (const s of [-1, 1]) d.block(0.25, DOOR_HEIGHT, 0.3, o.x + s * (DOOR_WIDTH / 2 + 0.12), FLOOR_Y, zW + dir * 0.2, P.trimNavy);
+          d.block(DOOR_WIDTH + 1.1, 0.5, 0.7, o.x, top + 0.25, zW + dir * 0.5, P.shelter);
+          for (const s of [-1, 1]) d.block(0.45, DOOR_HEIGHT - 0.4, 0.7, o.x + s * (DOOR_WIDTH / 2 + 0.32), FLOOR_Y + 0.2, zW + dir * 0.5, P.shelter);
           // yellow bollards with black bands, clear of a trailer backing up to the door
           for (const s of [-1, 1]) {
             const bx = o.x + s * (DOOR_WIDTH / 2 + 0.95);
-            posts.cyl(0.12, 0.13, 1.15, 10, bx, 0.575, zW + 0.75, P.hazard, { ao: 0.8 });
-            for (const by of [0.62, 0.92]) posts.cyl(0.125, 0.125, 0.1, 10, bx, by, zW + 0.75, P.hazardDark);
+            posts.cyl(0.12, 0.13, 1.15, 10, bx, 0.575, zW + dir * 0.75, P.hazard, { ao: 0.8 });
+            for (const by of [0.62, 0.92]) posts.cyl(0.125, 0.125, 0.1, 10, bx, by, zW + dir * 0.75, P.hazardDark);
           }
           // the driver's signal housing on the east bollard (its lamp is per dock, below): over the bollard's cap
-          posts.box(0.36, 0.12, 0.36, o.x + SIGNAL.dx, SIGNAL.housingY, zW + SIGNAL.dz, P.trimNavy);
+          posts.box(0.36, 0.12, 0.36, o.x + SIGNAL.dx, SIGNAL.housingY, zW + dir * SIGNAL.dz, P.trimNavy);
           // dock floodlight (lights up after dark)
-          lamps.box(0.35, 0.22, 0.35, o.x + DOOR_WIDTH / 2 + 0.9, top - 0.3, zW + 0.4, '#e9edf5');
-          pools.push({ x: o.x, z: zW + 3.6, r: 5 });
+          lamps.box(0.35, 0.22, 0.35, o.x + DOOR_WIDTH / 2 + 0.9, top - 0.3, zW + dir * 0.4, '#e9edf5');
+          pools.push({ x: o.x, z: zW + dir * 3.6, r: 5 });
         } else {
           solid(left, right);
         }
@@ -837,49 +922,60 @@ export class WarehouseLayer {
       let c2 = x0;
       for (const o of openings) {
         const l = o.x - DOOR_WIDTH / 2 - (o.open ? 0.7 : 0);
-        if (l > c2 + 1.2) ribs(g, c2, zW, l, zW, 0, 1, BAND, RIB_TOP);
+        if (l > c2 + 1.2) ribs(g, c2, zW, l, zW, 0, dir, BAND, RIB_TOP);
         c2 = o.x + DOOR_WIDTH / 2 + (o.open ? 0.7 : 0);
       }
-      ribs(g, c2, zW, x1, zW, 0, 1, BAND, RIB_TOP);
-      south.solid.add(mesh(g.build(), claddingMaterial()));
-      south.details.add(mesh(d.build()));
-      if (!lamps.empty) south.details.add(mesh(lamps.build(), glowingMaterial()));
+      ribs(g, c2, zW, x1, zW, 0, dir, BAND, RIB_TOP);
+      ws.solid.add(mesh(g.build(), claddingMaterial()));
+      ws.details.add(mesh(d.build()));
+      if (!lamps.empty) ws.details.add(mesh(lamps.build(), glowingMaterial()));
       // on the apron, so they stay when the wall is cut away
       this.group.add(lightPools(pools));
       if (!posts.empty) this.group.add(mesh(posts.build()));
-      // roll-up doors, plates and status lights per dock
-      for (const dk of L.docks) {
-        const door = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_WIDTH - 0.06, DOOR_HEIGHT - 0.05), this.doorMat);
-        door.position.set(dk.x, FLOOR_Y + DOOR_HEIGHT / 2, zW + T / 2 + 0.01);
-        door.castShadow = false;
-        door.receiveShadow = true;
-        door.material.map!.repeat.set(1, 3);
-        south.details.add(door);
+      // roll-up doors, plates and status lights per dock (a north door's face the north yard)
+      const face = dir > 0 ? 0 : Math.PI;
+      for (const dk of docks) {
+        const doorMesh = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_WIDTH - 0.06, DOOR_HEIGHT - 0.05), this.doorMat);
+        doorMesh.position.set(dk.x, FLOOR_Y + DOOR_HEIGHT / 2, zW + dir * (T / 2 + 0.01));
+        doorMesh.rotation.y = face;
+        doorMesh.castShadow = false;
+        doorMesh.receiveShadow = true;
+        doorMesh.material.map!.repeat.set(1, 3);
+        ws.details.add(doorMesh);
         const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), new THREE.MeshBasicMaterial({ map: dockPlate(dk.number) }));
-        plate.position.set(dk.x, FLOOR_Y + DOOR_HEIGHT + 1.15, zW + 0.9);
-        south.details.add(plate);
+        plate.position.set(dk.x, FLOOR_Y + DOOR_HEIGHT + 1.15, zW + dir * 0.9);
+        plate.rotation.y = face;
+        ws.details.add(plate);
         // GOODS IN / GOODS OUT beside the number, for a door kept to one kind of truck
         const mode = this.conveyors.includes(dk.id) ? ['GOODS IN', '#1f9d62'] : this.outbound.includes(dk.id) ? ['GOODS OUT', '#2554e8'] : null;
         if (mode) {
           const mp = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: dockModePlate(mode[0]!, mode[1]!) }));
-          mp.position.set(dk.x + 1.7, FLOOR_Y + DOOR_HEIGHT + 1.15, zW + 0.9);
-          south.details.add(mp);
+          mp.position.set(dk.x + dir * 1.7, FLOOR_Y + DOOR_HEIGHT + 1.15, zW + dir * 0.9);
+          mp.rotation.y = face;
+          ws.details.add(mp);
         }
         const lightMat = new THREE.MeshBasicMaterial({ color: '#1f9d62' });
         const light = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), lightMat);
-        light.position.set(dk.x - DOOR_WIDTH / 2 - 0.9, FLOOR_Y + DOOR_HEIGHT - 0.3, zW + 0.45);
-        south.details.add(light);
+        light.position.set(dk.x - DOOR_WIDTH / 2 - 0.9, FLOOR_Y + DOOR_HEIGHT - 0.3, zW + dir * 0.45);
+        ws.details.add(light);
         // the same light on the bollard, on the apron: the wall's goes with it when the wall is cut away (the
         // Operations view, the roof lifted), and this one is what a driver backing up looks at anyway
         const signalMat = new THREE.MeshBasicMaterial({ color: '#1f9d62' });
         const signal = new THREE.Mesh(new THREE.SphereGeometry(SIGNAL.lampR, 12, 8), signalMat);
         signal.name = `dock-signal:${dk.id}`;
-        signal.position.set(dk.x + SIGNAL.dx, SIGNAL.lampY, zW + SIGNAL.dz);
+        signal.position.set(dk.x + SIGNAL.dx, SIGNAL.lampY, zW + dir * SIGNAL.dz);
         this.group.add(signal);
-        this.doors.push({ dockId: dk.id, door, light, lightMat, signal, signalMat, open: 0 });
-        this.addCurtains(dk.id, dk.x, zW, south.details);
+        this.doors.push({ dockId: dk.id, door: doorMesh, light, lightMat, signal, signalMat, open: 0 });
+        this.addCurtains(dk.id, dk.x, zW, dir, ws.details);
       }
-      this.drawCurtains(south.details);
+      return ws;
+    };
+    const south = dockWall('S', z1, 1, DOCK_XS.map((x, i) => ({ x, open: built.has(i) })), southDocks);
+    if (northDocks.length) dockWall('N', z0, -1, NORTH_DOCK_XS.map((x, i) => ({ x, open: builtNorth.has(i) })), northDocks);
+    else plainWall('N', x0, z0, x1, z0);
+    this.drawCurtains(south.details);
+    {
+      const zW = z1;
       // wall signs: on the company's end of the dock wall (west of Dock 1 when it has only part of the building)
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: wallSign('WareFlow', `${this.site.code} · ${this.site.short}`), transparent: true }));
       // the signs stand off the wall in front of the cladding ribs, which would otherwise poke through them
@@ -894,7 +990,7 @@ export class WarehouseLayer {
       }
       // personnel door in the east wall, with a canopy and a step
       const pd = new GeoBuilder();
-      const dz = WALK.doorIn.z;
+      const dz = door.z;
       for (const sx of [1, -1]) {
         const fx = x1 + sx * (T / 2 + 0.03);
         pd.block(0.06, 2.25, 1.15, fx, FLOOR_Y, dz, P.trimNavy);
@@ -971,9 +1067,10 @@ export class WarehouseLayer {
     r.block(1.2, 0.5, 1.2, hatchX, H + 0.1, z0 + 3, P.hvac, { ao: 0.9 });
     r.box(1.3, 0.06, 1.3, hatchX, H + 0.63, z0 + 3, P.hvacDark);
     // the company's roundel painted in the middle of its roof: a white ring with the blue disc inside it
-    const logoX = partial ? (x0 + edge) / 2 : -20;
-    r.cyl(3.2, 3.2, 0.06, 32, logoX, H + 0.27, -30, P.roofTrim);
-    r.cyl(2.5, 2.5, 0.06, 32, logoX, H + 0.3, -30, P.wallBlue);
+    const logoX = partial ? (x0 + edge) / 2 : L.hub ? (x0 + x1) / 2 : -20;
+    const logoZ = L.hub ? (z0 + z1) / 2 : -30;
+    r.cyl(3.2, 3.2, 0.06, 32, logoX, H + 0.27, logoZ, P.roofTrim);
+    r.cyl(2.5, 2.5, 0.06, 32, logoX, H + 0.3, logoZ, P.wallBlue);
     const roofMesh = new THREE.Mesh(r.build(), this.roofMat);
     roofMesh.castShadow = true;
     roofMesh.receiveShadow = true;
@@ -1020,7 +1117,7 @@ export class WarehouseLayer {
     if (!L.docks.length) return;
     // (behind the leveller's pit: the deck moves under them)
     const tracks = mesh(
-      decalQuads(L.docks.map((d) => ({ x: d.x, z: DOCK_WALL_Z - PIT.l - 1.65, w: 1.9, d: 3.2, rot: 0 })), FLOOR_Y + 0.012),
+      decalQuads(L.docks.map((d) => ({ x: d.x, z: d.wallZ - (d.side === 'north' ? -1 : 1) * (PIT.l + 1.65), w: 1.9, d: 3.2, rot: d.side === 'north' ? Math.PI : 0 })), FLOOR_Y + 0.012),
       floorDecalMaterial(doorTracksTexture()),
       'none',
     );
@@ -1037,7 +1134,6 @@ export class WarehouseLayer {
    */
   private buildDockGear(L: SiteLayout): void {
     const { deck: D, lip: LP, lamp: LM } = DOCK_GEAR;
-    const z1 = BUILDING.z1;
     const steel = '#8b9199';
     const stripe = (k: number) => (k % 2 ? '#2b2f3a' : '#f2c230');
     // the deck, from its hinge (z 0) to its front edge (z D.d), its top a few millimetres over the floor's; tread bars
@@ -1064,31 +1160,35 @@ export class WarehouseLayer {
     const armGeo = ag.build();
     const lensGeo = new THREE.BoxGeometry(0.024, 0.12, 0.16);
     for (const d of L.docks) {
+      // a door in the north wall: the same machinery, turned to face the north yard
+      const dir: 1 | -1 = d.side === 'north' ? -1 : 1;
+      const z1 = d.wallZ;
       const px = d.x + LM.dx;
-      const pz = z1 + LM.dz;
-      st.block(0.24, 0.02, 0.24, px, FLOOR_Y, pz, '#3a414c');
+      const pz = z1 + dir * LM.dz;
+      st.block(0.24, 0.02, 0.24, px, FLOOR_Y, pz, '#3a414f');
       st.block(0.08, LM.postH, 0.08, px, FLOOR_Y + 0.02, pz, '#2f353e');
-      st.box(0.12, 0.08, 0.12, px, FLOOR_Y + 0.02 + LM.postH, pz, '#3a414c');
+      st.box(0.12, 0.08, 0.12, px, FLOOR_Y + 0.02 + LM.postH, pz, '#3a414f');
       // pivots only (nothing is drawn from them): the instanced meshes below take their poses
       const deck = new THREE.Group();
       deck.name = `leveller:${d.id}`;
-      deck.position.set(d.x, FLOOR_Y, z1 + 0.005 - D.d);
+      deck.position.set(d.x, FLOOR_Y, z1 + dir * (0.005 - D.d));
+      if (dir < 0) deck.rotation.y = Math.PI;
       const lip = new THREE.Group();
       lip.position.set(0, 0.008, D.d);
       lip.rotation.x = Math.PI / 2;
       deck.add(lip);
       const arm = new THREE.Group();
       arm.position.set(px, FLOOR_Y + 0.02 + LM.postH, pz);
-      arm.rotation.y = LM.parked;
+      arm.rotation.y = dir * LM.parked;
       const lens = new THREE.Object3D();
       lens.position.set(LM.arm + 0.192, -0.07, 0);
       arm.add(lens);
       // the pool it throws over the threshold, inside the door (after dark only, like every pool: nightLights.ts)
-      const pool = lightPools([{ x: d.x - 0.3, z: z1 - 1.05, r: 1.2, y: FLOOR_Y + 0.035 }]);
+      const pool = lightPools([{ x: d.x - 0.3, z: z1 - dir * 1.05, r: 1.2, y: FLOOR_Y + 0.035 }]);
       pool.visible = false;
       this.interior.add(deck, arm);
       this.group.add(pool);
-      this.gear.push({ dockId: d.id, x: d.x, deck, lip, arm, lens, lit: false, pool, sides: [], flaps: [], head: null });
+      this.gear.push({ dockId: d.id, x: d.x, wallZ: z1, dir, deck, lip, arm, lens, lit: false, pool, sides: [], flaps: [], head: null });
     }
     if (!st.empty) this.interior.add(mesh(st.build()));
     const n = this.gear.length;
@@ -1131,10 +1231,10 @@ export class WarehouseLayer {
    * along a trailer's sides, and the head curtain hanging from the header. A trailer backing in presses them aside
    * (update).
    */
-  private addCurtains(dockId: string, x: number, zW: number, into: THREE.Group): void {
+  private addCurtains(dockId: string, x: number, zW: number, dir: 1 | -1, into: THREE.Group): void {
     const g = this.gear.find((k) => k.dockId === dockId);
     if (!g) return;
-    const front = zW + DOCK_GEAR.shelter.front;
+    const front = zW + dir * DOCK_GEAR.shelter.front;
     const w0 = CURTAIN.outer - CURTAIN.inner;
     const h = CURTAIN.top - CURTAIN.foot;
     const pvc = '#30353c';
@@ -1154,19 +1254,23 @@ export class WarehouseLayer {
       for (const f of [-0.5, -0.17, 0.17, 0.5]) hb.box(0.012, CURTAIN.headDrop - 0.05, 0.004, f * (DOOR_WIDTH + 0.4) * 0.5, -CURTAIN.headDrop / 2, 0.002, '#202429');
       this.curtainGeo = { side: [side(-1), side(1)], flap: fb.build(), head: hb.build() };
     }
+    // (a north door's curtains are the same pieces turned about to face its yard: `dir` mirrors them in x and z)
     for (const s of [-1, 1]) {
       const side = new THREE.Object3D();
-      side.position.set(x + s * CURTAIN.outer, CURTAIN.foot, front);
+      side.position.set(x + dir * s * CURTAIN.outer, CURTAIN.foot, front);
+      if (dir < 0) side.rotation.y = Math.PI;
       into.add(side);
       g.sides.push(side);
       const flap = new THREE.Object3D();
-      flap.position.set(x + s * CURTAIN.inner, CURTAIN.foot, front - 0.025);
+      flap.position.set(x + dir * s * CURTAIN.inner, CURTAIN.foot, front - dir * 0.025);
+      if (dir < 0) flap.rotation.y = Math.PI;
       flap.visible = false;
       into.add(flap);
       g.flaps.push(flap);
     }
     const head = new THREE.Object3D();
-    head.position.set(x, CURTAIN.head, front - 0.012);
+    head.position.set(x, CURTAIN.head, front - dir * 0.012);
+    if (dir < 0) head.rotation.y = Math.PI;
     into.add(head);
     g.head = head;
   }
@@ -1189,7 +1293,7 @@ export class WarehouseLayer {
           const a = t.prevPts[i] ?? b;
           return { x: a.x + (b.x - a.x) * alpha, z: a.z + (b.z - a.z) * alpha };
         });
-        const tg = rearGapAt(pts, TRUCK_SPECS[t.kind].rearOverhang, g.x, BUILDING.z1);
+        const tg = rearGapAt(pts, TRUCK_SPECS[t.kind].rearOverhang, g.x, g.wallZ, g.dir);
         if (!truck || (tg !== null && (gap === null || tg < gap))) {
           truck = t;
           gap = tg;
@@ -1201,7 +1305,7 @@ export class WarehouseLayer {
       g.deck.rotation.x = deckAngle;
       const rest = Math.asin(Math.max(-0.95, Math.min(0.95, -pose.lipDrop / LP.l)));
       g.lip.rotation.x = Math.PI / 2 + (rest - Math.PI / 2) * pose.lip - deckAngle;
-      g.arm.rotation.y = LM.parked + (LM.out - LM.parked) * pose.lamp;
+      g.arm.rotation.y = g.dir * (LM.parked + (LM.out - LM.parked) * pose.lamp);
       g.lit = pose.lampLit;
       g.pool.visible = pose.lampLit;
       // the curtains: pressed aside to the trailer's sides and up to its roof, as far as its rear is in the shelter
@@ -1213,7 +1317,7 @@ export class WarehouseLayer {
         const f = g.flaps[i]!;
         f.visible = press > 0.02;
         f.scale.z = Math.max(0.001, press);
-        if (pose.trailer) f.position.x = g.x + (i === 0 ? -1 : 1) * (pose.trailer.halfWidth + 0.025);
+        if (pose.trailer) f.position.x = g.x + g.dir * (i === 0 ? -1 : 1) * (pose.trailer.halfWidth + 0.025);
       });
       if (g.head) {
         const lowest = CURTAIN.head - CURTAIN.headDrop;
@@ -1264,6 +1368,11 @@ export class WarehouseLayer {
     });
     for (const im of [D.deck, D.lip, D.arm, D.lens, ...(D.sides ?? []), D.flap, D.head]) if (im) uploadIfChanged(im.instanceMatrix, im.count);
     if (D.lens.instanceColor) uploadIfChanged(D.lens.instanceColor, D.lens.count);
+  }
+
+  /** How far east of its classic place the dispatch office stands: past the repack bench at the hub. */
+  private officeDx(L: SiteLayout): number {
+    return L.hub ? 10.4 : 0;
   }
 
   /** Docks with a conveyor up their lane (layout/conveyors.ts), whose floor is painted for it instead of staging lanes. */

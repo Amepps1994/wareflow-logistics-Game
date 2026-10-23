@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { EntityRef, GameState, WeatherKind } from '../../types/game';
 import { weatherView } from '../../game/ui-model/weather';
+import { dockName } from '../../game/layout/siteLayout';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useSim, useNetwork, rowsEqual } from '../../hooks/useSim';
@@ -153,7 +154,7 @@ function searchState(st: GameState, q: string): SearchResult[] {
       out.push({ key: sh.id, icon: IconRoute, title: `#${sh.id}`, sub: `${sh.type === 'inbound' ? `From ${sh.origin}` : `To ${sh.destination}`} · ${SHIPMENT_STATUS_LABEL[sh.status]}`, ref: { kind: 'shipment', id: sh.id } });
   }
   for (const d of Object.values(st.docks)) {
-    if (has(`dock ${d.number}`, d.id)) out.push({ key: d.id, icon: IconWarehouse, title: `Dock ${d.number}`, sub: d.status, ref: { kind: 'dock', id: d.id } });
+    if (has(`dock ${d.number}`, dockName(d).toLowerCase(), d.id)) out.push({ key: d.id, icon: IconWarehouse, title: dockName(d), sub: d.status, ref: { kind: 'dock', id: d.id } });
   }
   let pallets = 0;
   for (const p of Object.values(st.pallets)) {

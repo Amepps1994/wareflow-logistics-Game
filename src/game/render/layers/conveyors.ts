@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import type { GameState, Pallet } from '../../../types/game';
 import { PRODUCT_BY_SKU, SKU_COLORS, freightOf } from '../../../data/products';
 import { CONVEYOR, ROOF_Y, chuteFoot, pointAt, type ConveyorNet, type ConveyorSegment, type Vec3 } from '../../layout/conveyors';
-import { DOCK_WALL_Z, FLOOR_Y, type SiteLayout } from '../../layout/siteLayout';
+import { FLOOR_Y, dockDir, dockWallZ, type SiteLayout } from '../../layout/siteLayout';
 import { GeoBuilder, materialsOf, mesh, meshesIn, steelMaterial, vertexColorMaterial } from '../geo';
 import { glowingMaterial } from '../nightLights';
 import { conveyorPieceGeometry } from '../models/cargo';
@@ -121,7 +121,7 @@ export class ConveyorLayer {
   private line = new THREE.Group();
   private key = '';
   private net: ConveyorNet | null = null;
-  private booms = new Map<string, { mesh: THREE.Mesh; out: number; slot: number; x: number; shown: number }>();
+  private booms = new Map<string, { mesh: THREE.Mesh; out: number; slot: number; x: number; shown: number; wallZ: number; dir: 1 | -1 }>();
   private rollers: THREE.InstancedMesh | null = null;
   private rollerSpecs: RollerSpec[] = [];
   /** How far each segment's rollers have turned (radians), and where each load on the line was last frame. */
@@ -219,15 +219,18 @@ export class ConveyorLayer {
       const a = seg.pts[0]!;
       const b = seg.pts[1]!;
       const x = a.x;
-      g.box(w + 0.16, 0.22, DOCK_WALL_Z - a.z + 0.05, x, CONVEYOR.doorY - 0.14, (a.z + DOCK_WALL_Z) / 2, FRAME);
+      // the door's wall, and which way the trailer stands from it (+1 the south wall's yard, -1 the hub's north yard)
+      const wallZ = dockWallZ(dockId);
+      const dir = dockDir(dockId);
+      g.box(w + 0.16, 0.22, Math.abs(wallZ - a.z) + 0.05, x, CONVEYOR.doorY - 0.14, (a.z + wallZ) / 2, FRAME);
       const archZ = (a.z + b.z) / 2;
       for (const s of [-1, 1]) g.block(0.09, 1.9, 0.12, x + s * (w / 2 + 0.16), FLOOR_Y, archZ, ARCH);
       g.box(w + 0.42, 0.16, 0.2, x, FLOOR_Y + 1.95, archZ, ARCH);
-      lamps.box(w + 0.1, 0.05, 0.06, x, FLOOR_Y + 1.85, archZ - 0.08, '#5fd38d');
-      g.box(0.36, 0.26, 0.04, x + w / 2 + 0.22, FLOOR_Y + 1.5, archZ - 0.08, '#1d222c');
+      lamps.box(w + 0.1, 0.05, 0.06, x, FLOOR_Y + 1.85, archZ - dir * 0.08, '#5fd38d');
+      g.box(0.36, 0.26, 0.04, x + w / 2 + 0.22, FLOOR_Y + 1.5, archZ - dir * 0.08, '#1d222c');
       // the scanning station: a grey cabinet with a label printer, a hand scanner and a screen on a post
       const kx = x + 1.6;
-      const kz = a.z - 0.55;
+      const kz = a.z - dir * 0.55;
       g.block(0.55, 1.0, 0.62, kx, FLOOR_Y, kz, '#c7ced9', { ao: 0.88 });
       g.box(0.6, 0.04, 0.68, kx, FLOOR_Y + 1.02, kz, '#e9edf5');
       g.block(0.26, 0.2, 0.3, kx - 0.08, FLOOR_Y + 1.04, kz + 0.14, '#3a414f');
@@ -235,18 +238,19 @@ export class ConveyorLayer {
       g.block(0.05, 0.42, 0.05, kx + 0.2, FLOOR_Y + 1.04, kz - 0.04, '#7d879a');
       g.box(0.05, 0.4, 0.62, kx + 0.24, FLOOR_Y + 1.6, kz - 0.04, '#1d222c');
       lamps.box(0.02, 0.34, 0.56, kx + 0.27, FLOOR_Y + 1.6, kz - 0.04, '#9ec1ff');
-      g.flat(1.0, 1.4, x + 2.6, FLOOR_Y + 0.025, a.z - 0.5, '#f2c230');
+      g.flat(1.0, 1.4, x + 2.6, FLOOR_Y + 0.025, a.z - dir * 0.5, '#f2c230');
       // the telescopic boom that reaches into the trailer (moved in and out every frame)
-      // built one metre long reaching south (into the trailer) and stretched to its reach
+      // built one metre long reaching out of the door (into the trailer) and stretched to its reach
       // (its rollers are instanced along its reach: stretched with the boom they would turn into planks)
       const boom = new GeoBuilder();
       boom.box(w - 0.04, 0.16, 1, 0, -0.08, 0.5, FRAME);
       for (const s of [-1, 1]) boom.box(0.05, 0.08, 1, s * (w / 2 - 0.02), 0.02, 0.5, RAIL);
       const bm = mesh(boom.build());
-      bm.position.set(x, CONVEYOR.doorY, DOCK_WALL_Z + 0.05);
+      bm.position.set(x, CONVEYOR.doorY, wallZ + dir * 0.05);
+      if (dir < 0) bm.rotation.y = Math.PI;
       bm.scale.z = 0.001;
       this.line.add(bm);
-      this.booms.set(dockId, { mesh: bm, out: 0, slot: this.rollerSpecs.length + this.booms.size * BOOM_ROLLERS, x, shown: 0 });
+      this.booms.set(dockId, { mesh: bm, out: 0, slot: this.rollerSpecs.length + this.booms.size * BOOM_ROLLERS, x, shown: 0, wallZ, dir });
     }
     // a chute from the line over the sort lane down into each sort lane
     const root = net.segments.R!;
@@ -305,7 +309,7 @@ export class ConveyorLayer {
         const py = a.y + dy * t - BED_H * 1.5;
         const pz = a.z + dz * t;
         // never on the boom's fixed end in the doorway
-        if (Math.abs(pz - DOCK_WALL_Z) < 0.8) continue;
+        if (seg.dock && Math.abs(pz - dockWallZ(seg.dock)) < 0.8) continue;
         if (py - FLOOR_Y < 2.2) {
           for (const s of [-1, 1]) g.block(0.06, py - FLOOR_Y, 0.06, px + nx * s * (w / 2 - 0.04), FLOOR_Y, pz + nz * s * (w / 2 - 0.04), FRAME);
           g.box(w, 0.05, 0.06, px, FLOOR_Y + 0.3, pz, FRAME, { ry: -yaw + Math.PI / 2 });
@@ -400,9 +404,9 @@ export class ConveyorLayer {
       if (shown === b.shown && !spin) continue;
       const angle = seg ? (this.phase.get(seg) ?? 0) : 0;
       for (let k = 0; k < BOOM_ROLLERS; k++) {
-        const z = DOCK_WALL_Z + 0.05 + (k + 0.5) * ROLLER_PITCH;
-        // loads travel off the boom northwards (towards the door): the stretch runs to -z
-        if (k < shown) this.placeRoller(b.slot + k, b.x, CONVEYOR.doorY + 0.02 - ROLLER_R + 0.006, z, -Math.PI / 2, 0, angle);
+        const z = b.wallZ + b.dir * (0.05 + (k + 0.5) * ROLLER_PITCH);
+        // loads travel off the boom towards the door: the stretch runs into the building
+        if (k < shown) this.placeRoller(b.slot + k, b.x, CONVEYOR.doorY + 0.02 - ROLLER_R + 0.006, z, (-b.dir * Math.PI) / 2, 0, angle);
         else this.placeRoller(b.slot + k, 0, -50, 0, 0, 0, 0, 0);
       }
       b.shown = shown;

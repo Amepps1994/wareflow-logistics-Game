@@ -5,6 +5,7 @@ import { useProfileStore } from '../../stores/profileStore';
 import { firstName } from '../../game/save/profile';
 import { runCommand, useGameStore } from '../../stores/gameStore';
 import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_STEP, TUTORIAL_STEPS, TUTORIAL_TRUCK } from '../../game/config/tutorial';
+import { doorName } from '../../game/ui-model/views';
 import { realSecondsLeft } from '../../game/simulation/Network';
 import { creditLeft } from '../../game/simulation/helpers';
 import { creditBlocker } from '../../game/ui-model/blockers';
@@ -66,6 +67,7 @@ function TutorialCard() {
       outTotal: osh ? osh.totalPallets : 0,
       outDockNow: out?.assignedDock ?? null,
       outDock: (osh?.plannedDock ?? 'D1').slice(1),
+      inDock: doorName(st, Object.values(st.docks).find((d) => d.conveyor === 'fitted')?.id ?? 'D2'),
       // a turned-away order is not going to its customer
       outLeaving: out?.status === 'leaving' && osh?.status !== 'cancelled',
       outTo: out?.destination ?? osh?.destination ?? '',
@@ -78,7 +80,7 @@ function TutorialCard() {
   }, deepEqual);
   const roofKey = useUiStore((u) => keyCap(boundKey('roof', u.settings.keybinds)));
   const opsKey = useUiStore((u) => keyCap(boundKey('operations', u.settings.keybinds)));
-  const copy = t ? stepCopy(t.step, { outDock: t.outDock, outTo: t.outTo, vans: t.vans, conveyor: t.conveyor, roofKey, opsKey }) : null;
+  const copy = t ? stepCopy(t.step, { outDock: t.outDock, inDock: t.inDock, outTo: t.outTo, vans: t.vans, conveyor: t.conveyor, roofKey, opsKey }) : null;
   // a tab step explains the tab once it is the open view
   const tabOpen = useUiStore((u) => !!copy?.tab && shownPage(u) === copy.tab);
   if (!t || !copy) return null;

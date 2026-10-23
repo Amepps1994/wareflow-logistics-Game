@@ -5,7 +5,7 @@
  * sees that layer.
  */
 import * as THREE from 'three';
-import { BUILDING, FLOOR_Y, INTERIOR, LANES, STALL_XS, STALL_Z, type SiteLayout } from '../../layout/siteLayout';
+import { BUILDING, FLOOR_Y, INTERIOR, LANES, STALL_XS, STALL_Z, type BuildingBox, type SiteLayout } from '../../layout/siteLayout';
 import { PICK_LAYER } from './vehicles';
 import { meshesIn } from '../geo';
 
@@ -24,16 +24,21 @@ export class StaticPicks {
   readonly group = new THREE.Group();
   slotMesh: THREE.InstancedMesh | null = null;
   slotIds: string[] = [];
+  /** The building the proxies were built for (the picker's wall test reads it). */
+  building: BuildingBox = BUILDING;
   private signature = '';
 
   sync(L: SiteLayout): void {
     if (L.signature === this.signature) return;
     this.signature = L.signature;
+    this.building = L.building;
+    const BUILDING = L.building;
     for (const m of meshesIn(this.group)) m.geometry.dispose();
     this.group.clear();
     for (const d of L.docks) {
-      this.group.add(proxy(4.6, 5.6, 4.2, d.x, 2.8, BUILDING.z1 + 0.2, 'dock', d.id));
-      this.group.add(proxy(4.6, 0.3, 16.5, d.x, 0.15, BUILDING.z1 + 8.6, 'dock', d.id));
+      const dir = d.side === 'north' ? -1 : 1;
+      this.group.add(proxy(4.6, 5.6, 4.2, d.x, 2.8, d.wallZ + dir * 0.2, 'dock', d.id));
+      this.group.add(proxy(4.6, 0.3, 16.5, d.x, 0.15, d.wallZ + dir * 8.6, 'dock', d.id));
     }
     STALL_XS.forEach((x, i) => {
       this.group.add(proxy(3.6, 0.3, STALL_Z.south - STALL_Z.north, x, 0.15, (STALL_Z.north + STALL_Z.south) / 2, 'stall', String(i)));

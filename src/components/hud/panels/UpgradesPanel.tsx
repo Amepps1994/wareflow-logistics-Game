@@ -42,6 +42,7 @@ import { panelStyles as s } from './common';
 
 const ICONS: Record<UpgradeId, IconComponent> = {
   extraDock: IconWarehouse,
+  inboundDock: IconArrowDownUp,
   expandedStorage: IconBoxes,
   automatedSorting: IconScanLine,
   improvedYard: IconRoute,

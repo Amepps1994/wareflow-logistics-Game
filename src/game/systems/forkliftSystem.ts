@@ -932,7 +932,7 @@ function doPick(ctx: SimContext, f: Forklift): void {
     const def = L.slots[task.from.slotId];
     const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
     // picked for an order, from the racks or cross-docked from a sort lane
-    if ((def?.kind === 'rack' || def?.kind === 'sort') && sh?.type === 'outbound' && task.type === 'pick') {
+    if ((def?.kind === 'rack' || def?.kind === 'sort' || def?.kind === 'repack') && sh?.type === 'outbound' && task.type === 'pick') {
       sh.picked++;
       recordDemand(s, p.sku); // slotting: every outbound pick counts towards the product's demand
     }

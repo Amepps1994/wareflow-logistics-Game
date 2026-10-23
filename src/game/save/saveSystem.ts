@@ -471,6 +471,9 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
   // v9 → v10: the weather (`weather` on the state, `weatherMinutes` on trucks). Nothing to convert: normalise() gives a
   // save from before an empty plan, and the weather system plans from the day it is loaded.
   9: (raw) => ({ ...raw, version: 10 }),
+  // v10 → v11: the parcel hub (`hub` on the building, `side` on its docks, the repack bench and holding strip's slots).
+  // Nothing to convert: a save from before keeps its classic building, and normalise() fills in the rest.
+  10: (raw) => ({ ...raw, version: 11 }),
 };
 
 function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
@@ -615,6 +618,7 @@ function normalise(state: GameState): GameState {
   if (isRecord(b) && isWarehouseSize(b.size)) {
     out.building = { size: b.size, expansions: typeof b.expansions === 'number' && Number.isFinite(b.expansions) ? Math.max(0, Math.round(b.expansions)) : 0 };
     if (b.sorting === true) out.building.sorting = true;
+    if (b.hub === true) out.building.hub = true;
   } else delete out.building;
   out.gate = over(fresh.gate, state.gate);
   out.slotting = over(fresh.slotting, state.slotting);

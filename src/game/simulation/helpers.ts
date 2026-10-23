@@ -47,8 +47,8 @@ export function computeInventory(s: GameState, L: SiteLayout): Record<string, In
         e.physical += p.units;
         e.pallets += 1;
         if (p.shipmentId && s.shipments[p.shipmentId]?.type === 'outbound') e.reserved += 1;
-      } else if (def?.kind === 'stage' || def?.kind === 'sort') {
-        // by a dock door or in a sort lane: on its way out, or still to be put away
+      } else if (def?.kind === 'stage' || def?.kind === 'sort' || def?.kind === 'repack' || def?.kind === 'hold') {
+        // by a dock door, in a sort lane, at the repack bench or in the holding strip: on its way out, or still to be put away
         const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
         if (sh?.type === 'outbound') e.staged += p.recordedUnits;
         else e.incoming += p.recordedUnits;
@@ -195,6 +195,22 @@ export function findStageSlot(ctx: SimContext, dockId: string): string | null {
   return null;
 }
 
+/** A free position in the hub's holding strip, nearest the door at `nearX` (null without a strip, or with every position taken). */
+export function findHoldSlot(ctx: SimContext, nearX: number): string | null {
+  const { s, L } = ctx;
+  let best: string | null = null;
+  let bd = Infinity;
+  for (const id of L.holdSlotIds) {
+    if (!slotFree(s, id)) continue;
+    const d = Math.abs(L.slots[id]!.x - nearX);
+    if (d < bd) {
+      bd = d;
+      best = id;
+    }
+  }
+  return best;
+}
+
 export function freeStageSlots(s: GameState, L: SiteLayout, dockId: string): number {
   const d = L.docks.find((x) => x.id === dockId);
   return d ? d.stageSlots.filter((id) => slotFree(s, id)).length : 0;
@@ -247,7 +263,7 @@ export function palletWorldPos(s: GameState, L: SiteLayout, p: Pallet, alpha = 1
   if (p.loc.kind === 'slot') {
     const def = L.slots[p.loc.slotId];
     if (def) {
-      const heading = def.kind === 'stage' ? 0 : def.heading;
+      const heading = def.kind === 'stage' || def.kind === 'hold' ? 0 : def.heading;
       return { x: def.x, y: def.y, z: def.z, heading, visible: true };
     }
   } else if (p.loc.kind === 'forklift') {
@@ -270,7 +286,7 @@ export function palletWorldPos(s: GameState, L: SiteLayout, p: Pallet, alpha = 1
   } else if (p.loc.kind === 'truck') {
     const t = s.trucks[p.loc.truckId];
     if (t?.assignedDock && (t.status === 'unloading' || t.status === 'loading' || t.status === 'waiting')) {
-      const pos = truckPalletPos(dockX(t.assignedDock));
+      const pos = truckPalletPos(t.assignedDock);
       return { x: pos.x, y: FLOOR_Y, z: pos.z, heading: Math.PI / 2, visible: false };
     }
     if (t) return { x: t.pts[0]!.x, y: 1.2, z: t.pts[0]!.z, heading: 0, visible: false };

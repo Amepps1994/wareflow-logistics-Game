@@ -52,8 +52,8 @@ import { effectiveFixtures } from '../config/sites';
 import { WELFARE, breakSeats, welfarePaceOf } from '../config/welfare';
 import { officeChanged, officeEffects } from './officeEffects';
 import { staffName } from '../../data/people';
-import { BREAK_SLOTS, BREAK_TABLE, WALK, chargerSide, checkerSpot, nearestWalkNode, parkSide, sortStand, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
-import { BUILDING, INTERIOR, type SiteLayout } from '../layout/siteLayout';
+import { BREAK_SLOTS, BREAK_TABLE, WALK, breakSlotAt, chargerSide, checkerSpot, nearestWalkNode, parkSide, sortStand, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
+import { BUILDING, dockName, type SiteLayout } from '../layout/siteLayout';
 import { bayAt, carParkBays, roadSpot } from '../layout/carPark';
 import { OFFICE_DOOR_IN, deskRoute, inOfficeBlock, officeDesk, pickDesk } from '../layout/officeDesks';
 import { officeDesks } from '../config/office';
@@ -512,16 +512,18 @@ function breakSlot(s: GameState, m: StaffMember): number {
 function postSpot(s: GameState, L: SiteLayout, post: StaffPost): Vec2 | null {
   switch (post.kind) {
     case 'break':
-      return BREAK_SLOTS[post.slot % BREAK_SLOTS.length]!;
+      return breakSlotAt(L, post.slot);
     case 'office':
       return WALK.officeDoor;
     case 'sort':
-      return sortStand(post.slot);
+      return sortStand(L, post.slot);
+    case 'repack':
+      return L.repack?.stand ?? null;
     case 'gate':
       return WALK.gateSlots[post.slot] ?? WALK.gateSlots[0]!;
     case 'dock': {
       const d = L.docks.find((k) => k.id === post.id);
-      return d ? checkerSpot(d.x) : null;
+      return d ? checkerSpot(d) : null;
     }
     case 'forklift': {
       const f = s.forklifts[post.id];
@@ -536,8 +538,12 @@ function postNode(L: SiteLayout, g: WalkGraph, post: StaffPost, spot: Vec2): str
       return `seat${post.slot % BREAK_SLOTS.length}`;
     case 'office':
       return 'officeDoor';
-    case 'sort':
-      return `srt${((post.slot % INTERIOR.sortBayXs.length) + INTERIOR.sortBayXs.length) % INTERIOR.sortBayXs.length}`;
+    case 'sort': {
+      const n = Math.max(1, L.sortStands.length);
+      return `srt${((post.slot % n) + n) % n}`;
+    }
+    case 'repack':
+      return 'rpk';
     case 'gate':
       return `gate${post.slot}`;
     case 'dock':
@@ -568,7 +574,7 @@ function goTo(s: GameState, L: SiteLayout, m: StaffMember, post: StaffPost, stat
   if (!spot) {
     // nowhere to go yet: wait in the break area
     const g = walkGraph(L);
-    const seat = BREAK_SLOTS[breakSlot(s, m)]!;
+    const seat = breakSlotAt(L, breakSlot(s, m));
     m.path = dist(m, seat) > 0.3 && m.indoor ? walkRoute(g, { x: m.x, z: m.z }, true, 'brk', seat) : m.indoor ? [] : walkRoute(g, { x: m.x, z: m.z }, false, 'brk', seat);
     return;
   }
@@ -700,7 +706,7 @@ export function crewAtPosts(s: GameState, L: SiteLayout, keepNames = false): voi
   for (const m of ops.slice(forklifts.length)) {
     m.post = { kind: 'break', slot: breakSlot(s, m) };
     m.status = 'idle';
-    place(m, BREAK_SLOTS[m.post.slot]!, 0);
+    place(m, breakSlotAt(L, m.post.slot), 0);
   }
   let gateSlot = 0;
   for (const m of crew) {
@@ -714,11 +720,11 @@ export function crewAtPosts(s: GameState, L: SiteLayout, keepNames = false): voi
       if (busy) {
         m.post = { kind: 'dock', id: busy.id };
         m.status = 'working';
-        place(m, checkerSpot(busy.x), Math.PI / 2);
+        place(m, checkerSpot(busy), busy.side === 'north' ? -Math.PI / 2 : Math.PI / 2);
       } else {
         m.post = { kind: 'break', slot: breakSlot(s, m) };
         m.status = 'idle';
-        place(m, BREAK_SLOTS[m.post.slot]!, 0);
+        place(m, breakSlotAt(L, m.post.slot), 0);
       }
     } else if (isOfficeRole(m.role)) {
       // at their desk in the office block
@@ -729,7 +735,7 @@ export function crewAtPosts(s: GameState, L: SiteLayout, keepNames = false): voi
       // in the break area until the next pass sends them to the sort benches
       m.post = { kind: 'break', slot: breakSlot(s, m) };
       m.status = 'idle';
-      place(m, BREAK_SLOTS[m.post.slot]!, 0);
+      place(m, breakSlotAt(L, m.post.slot), 0);
     } else {
       m.post = null;
       m.status = 'idle';
@@ -823,7 +829,7 @@ function assignPosts(ctx: SimContext, cur: ShiftId): void {
     if (!dockNeedsChecker(s, d.id)) continue;
     if (checkers.some((m) => m.post?.kind === 'dock' && m.post.id === d.id)) continue;
     if (!idleCheckers.length) break;
-    const spot = checkerSpot(d.x);
+    const spot = checkerSpot(d);
     idleCheckers.sort((a, b) => dist(a, spot) - dist(b, spot));
     goTo(s, L, idleCheckers.shift()!, { kind: 'dock', id: d.id });
   }
@@ -849,7 +855,7 @@ function assignPosts(ctx: SimContext, cur: ShiftId): void {
 
   // sorters: a stand each at the sort benches (without a sorting area they wait in the break area)
   if (L.sortingArea) {
-    const stands = INTERIOR.sortBayXs.length;
+    const stands = Math.max(1, L.sortStands.length);
     const taken = new Set(crew.filter((m) => m.role === 'sorter' && m.post?.kind === 'sort').map((m) => (m.post as { slot: number }).slot % stands));
     for (const m of free('sorter')) {
       let slot = 0;
@@ -864,7 +870,9 @@ function assignPosts(ctx: SimContext, cur: ShiftId): void {
 /**
  * A sorter at the benches: scans, checks and labels the pallet in hand, or picks the next unsorted pallet in the
  * sort lanes (nearest first, not one another sorter is on) and walks to the stand by its lane. A scanned pallet's
- * records match its contents and it goes into the racks by demand (inventorySystem creates the put-away).
+ * records match its contents and it goes into the racks by demand (inventorySystem creates the put-away). At the hub
+ * a damaged cage is moved to the repack bench once scanned (inventorySystem), and a sorter repacks it there: the
+ * same beat, at the bench's stand, over STAFF.repackSeconds.
  */
 function sortBeat(ctx: SimContext, m: StaffMember): void {
   const { s, L, dt } = ctx;
@@ -874,16 +882,20 @@ function sortBeat(ctx: SimContext, m: StaffMember): void {
   }
   m.speed = 0;
   face(m, Math.PI / 2, dt);
-  const inLane = (p: Pallet) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'sort';
+  const kindOf = (p: Pallet) => (p.loc.kind === 'slot' ? L.slots[p.loc.slotId]?.kind : undefined);
   const cur = m.sorting ? s.pallets[m.sorting] : undefined;
-  if (cur && inLane(cur) && !cur.sorted && !cur.taskId) {
+  if (cur && kindOf(cur) === 'sort' && !cur.sorted && !cur.taskId) {
     if (s.time - m.timer >= STAFF.sortSeconds / sortPace(s, m)) finishSort(ctx, m, cur);
+    return;
+  }
+  if (cur && kindOf(cur) === 'repack' && cur.damaged && !cur.taskId) {
+    if (s.time - m.timer >= STAFF.repackSeconds / sortPace(s, m)) finishRepack(ctx, m, cur);
     return;
   }
   m.sorting = null;
   const claimed = new Set<string>();
   for (const o of members(s)) if (o !== m && o.sorting) claimed.add(o.sorting);
-  let best: { p: Pallet; bay: number } | null = null;
+  let best: { p: Pallet; post: StaffPost; stand: Vec2 } | null = null;
   let bd = Infinity;
   for (const sid of L.sortSlotIds) {
     const pid = s.slots[sid]?.palletId;
@@ -893,14 +905,27 @@ function sortBeat(ctx: SimContext, m: StaffMember): void {
     const d = Math.abs(def.x - m.x);
     if (d < bd) {
       bd = d;
-      best = { p, bay: def.bay };
+      best = { p, post: { kind: 'sort', slot: def.bay }, stand: sortStand(L, def.bay) };
+    }
+  }
+  if (L.repack) {
+    for (const sid of L.repackSlotIds) {
+      const pid = s.slots[sid]?.palletId;
+      const p = pid ? s.pallets[pid] : undefined;
+      if (!p || !p.damaged || p.taskId || claimed.has(p.id)) continue;
+      const d = Math.abs(L.slots[sid]!.x - m.x);
+      if (d < bd) {
+        bd = d;
+        best = { p, post: { kind: 'repack' }, stand: L.repack.stand };
+      }
     }
   }
   if (!best) return;
   m.sorting = best.p.id;
   m.timer = s.time;
-  // to the stand by that lane, if not there already (arriving sets the timer again)
-  if (m.post?.kind !== 'sort' || m.post.slot !== best.bay || dist(m, sortStand(best.bay)) > 0.3) goTo(s, L, m, { kind: 'sort', slot: best.bay }, 'walking');
+  // to the stand by that lane (or the repack bench), if not there already (arriving sets the timer again)
+  const there = m.post?.kind === best.post.kind && (best.post.kind !== 'sort' || (m.post as { slot: number }).slot === best.post.slot) && dist(m, best.stand) <= 0.3;
+  if (!there) goTo(s, L, m, best.post, 'walking');
 }
 
 function finishSort(ctx: SimContext, m: StaffMember, p: Pallet): void {
@@ -919,6 +944,21 @@ function finishSort(ctx: SimContext, m: StaffMember, p: Pallet): void {
   if (def) {
     ctx.fx.push({ type: 'float', x: def.x, y: def.y + 1.5, z: def.z, text: 'Sorted', tone: 'info' });
     // the scanner reads the label and the printer runs off the new one
+    ctx.fx.push({ type: 'sound', id: 'scan', x: def.x, z: def.z });
+  }
+}
+
+/** A damaged cage repacked at the hub's repack bench: sound again, so no claim follows it to the customer. */
+function finishRepack(ctx: SimContext, m: StaffMember, p: Pallet): void {
+  const { s, L } = ctx;
+  p.damaged = false;
+  p.repacked = true;
+  s.metrics.repackedToday = (s.metrics.repackedToday ?? 0) + 1;
+  m.sorting = null;
+  m.timer = s.time;
+  const def = p.loc.kind === 'slot' ? L.slots[p.loc.slotId] : undefined;
+  if (def) {
+    ctx.fx.push({ type: 'float', x: def.x, y: def.y + 1.5, z: def.z, text: 'Repacked', tone: 'info' });
     ctx.fx.push({ type: 'sound', id: 'scan', x: def.x, z: def.z });
   }
 }
@@ -1174,7 +1214,7 @@ function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
         m.speed = f.speed;
         return;
       }
-      if (m.post?.kind === 'sort') {
+      if (m.post?.kind === 'sort' || m.post?.kind === 'repack') {
         sortBeat(ctx, m);
         return;
       }
@@ -1226,7 +1266,7 @@ function step(ctx: SimContext, m: StaffMember, cur: ShiftId): void {
         }
         return;
       }
-      if (post.kind === 'dock' || post.kind === 'gate' || post.kind === 'sort') {
+      if (post.kind === 'dock' || post.kind === 'gate' || post.kind === 'sort' || post.kind === 'repack') {
         m.status = 'working';
         m.timer = s.time;
         return;
@@ -1335,15 +1375,22 @@ const OFFICE_DOING: Record<OfficeRole, string> = {
   sales: 'talking to clients',
 };
 
+/** "Dock 2" or "Inbound door 1", from the dock's own record (or its id, for one no longer there). */
+function doorName(s: GameState, dockId: string): string {
+  const d = s.docks[dockId];
+  return d ? dockName(d) : `Dock ${dockId.slice(1)}`;
+}
+
 /** One line on what someone is doing right now. */
 export function staffActivity(s: GameState, m: StaffMember): string {
   const where = (p: StaffPost | null): string => {
     if (!p) return '';
     if (p.kind === 'forklift') return p.id;
-    if (p.kind === 'dock') return `Dock ${p.id.slice(1)}`;
+    if (p.kind === 'dock') return doorName(s, p.id);
     if (p.kind === 'gate') return p.slot === 0 ? 'the gate booth' : 'the entry barrier';
     if (p.kind === 'office') return 'the office';
     if (p.kind === 'sort') return 'the sorting area';
+    if (p.kind === 'repack') return 'the repack bench';
     return 'the break area';
   };
   switch (m.status) {
@@ -1381,12 +1428,14 @@ export function staffActivity(s: GameState, m: StaffMember): string {
       if (m.post?.kind === 'dock') {
         const d = s.docks[m.post.id];
         const t = d?.truckId ? s.trucks[d.truckId] : undefined;
-        if (t && d?.conveyor === 'fitted' && t.direction === 'inbound') return `Unloading ${t.id} onto the conveyor at Dock ${m.post.id.slice(1)}`;
-        return t ? `Checking pallets for ${t.id} at Dock ${m.post.id.slice(1)}` : `By the door at Dock ${m.post.id.slice(1)}`;
+        const door = doorName(s, m.post.id);
+        if (t && d?.conveyor === 'fitted' && t.direction === 'inbound') return `Unloading ${t.id} onto the conveyor at ${door}`;
+        return t ? `Checking pallets for ${t.id} at ${door}` : `By the door at ${door}`;
       }
       if (m.post?.kind === 'gate') return m.post.slot === 0 ? 'Checking trucks in and out at the gate booth' : 'Running the fast lane at the barrier';
       if (m.post?.kind === 'office') return `At their desk in the site office: ${OFFICE_DOING[m.role as OfficeRole] ?? 'working'}`;
       if (m.post?.kind === 'sort') return m.sorting ? `Scanning and labelling ${m.sorting} in the sorting area` : 'At the sort benches, waiting for a delivery';
+      if (m.post?.kind === 'repack') return m.sorting ? `Repacking ${m.sorting} at the repack bench` : 'At the repack bench';
       return 'Working';
     }
     case 'idle':

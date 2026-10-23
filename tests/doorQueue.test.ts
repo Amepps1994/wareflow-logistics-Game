@@ -7,7 +7,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { harness, quiet } from './harness';
+import { classicUnit, harness, quiet } from './harness';
 import { capacityForecast, type CapacityForecast } from '../src/game/systems/capacityForecast';
 import { DOOR_QUEUE, doorQueues, doorStreams, erlangC, queueWait, type DirectionQueue } from '../src/game/systems/dockQueue';
 import { capacityView, offerCapacity, shortRows } from '../src/game/ui-model/capacity';
@@ -25,9 +25,9 @@ function terms(inPerDay: number, outPerDay: number, pallets: [number, number] = 
   return { inPerDay, outPerDay, pallets, truckKinds: ['box'], expressShare: 0.2, unloadWindow: 75, loadWindow: 42, rateIn: 40, rateOut: 60, sla: 0.8, termDays: 3 };
 }
 
-/** The van unit a new career starts in: one door with a conveyor for deliveries, one door for orders. */
+/** The van unit as careers before the parcel hub had it: one door with a conveyor for deliveries, one door for orders. */
 function unit(): GameState {
-  const s = createInitialState({ tutorial: false, seed: 5, start: 'unit' });
+  const s = classicUnit(createInitialState({ tutorial: false, seed: 5, start: 'unit' }));
   quiet(s);
   return s;
 }

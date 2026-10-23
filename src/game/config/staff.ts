@@ -62,6 +62,8 @@ export const STAFF = {
   maxSorters: 3,
   /** Sim seconds a sorter takes to scan, check and label one pallet in the sorting area (40 game seconds, at a rookie's pace). */
   sortSeconds: 4,
+  /** Sim seconds a sorter takes to repack a damaged cage at the hub's repack bench (70 game seconds, at a rookie's pace). */
+  repackSeconds: 7,
   /** An idle dock checker waits by the door this long before heading to the break area (sim seconds). */
   idleReturnSeconds: 60,
   /** Someone whose shift is over waits at most this long for relief (sim seconds, 20 game minutes). */

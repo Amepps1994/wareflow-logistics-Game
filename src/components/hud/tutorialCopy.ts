@@ -24,7 +24,7 @@ export const TAB_NAME: Record<CoachTab, string> = { stock: 'Stock', staff: 'Staf
  * roof lifts by itself for the unload step and closes again after it, so that step says how to look inside again (and
  * with `opsKey`, the Operations view's key, how to see the whole floor at work).
  */
-export function stepCopy(step: number, v: { outDock: string; outTo: string; vans: boolean; conveyor: boolean; roofKey: string; opsKey?: string }): StepCopy {
+export function stepCopy(step: number, v: { outDock: string; inDock?: string; outTo: string; vans: boolean; conveyor: boolean; roofKey: string; opsKey?: string }): StepCopy {
   const roof = `The roof lifts while you watch. Press ${v.roofKey}, or the roof button with the camera controls, to open it again any time; ${v.opsKey ?? 'I'} frames the whole warehouse floor (the Operations view).`;
   switch (step) {
     case TUTORIAL_STEP.welcome:
@@ -59,10 +59,10 @@ export function stepCopy(step: number, v: { outDock: string; outTo: string; vans
         ? {
             topic: 'Receiving',
             title: 'Watch it ride the conveyor',
-            body: 'Dock 2 is your inbound door: the dock checker lifts each cage onto the conveyor, it climbs over the aisle to the sorting area and drops down a chute into a sort lane. A sorter scans, checks and labels it, then a forklift puts it away.',
+            body: `${v.inDock ?? 'Dock 2'} is your inbound door: the dock checker lifts each cage onto the conveyor, it climbs to the overhead line, runs to the sort hall and drops down a chute into a sort lane. A sorter scans, checks and labels it, then a forklift puts it away.`,
             points: [
               'Stock only counts once a cage or pallet lands in the racks.',
-              'Dock 1 is your outbound door: forklifts pick orders to its staging lane and load them there.',
+              `Dock ${v.outDock} is an outbound door: forklifts pick orders to its staging lane and load them there.`,
               'More sorters keep the lanes clear; if they fill up, the conveyor backs up to the door.',
               roof,
             ],

@@ -13,7 +13,7 @@ import { IconTruck, IconFocus, IconLocateFixed, IconStar } from '../../ui/icons'
 import { IconButton } from '../../ui/primitives';
 import { dockOptionsForTruck, focusAction, followAction, perform, pointOf, truckActions, canTakeDock } from '../actions';
 import { shipmentDelayText } from '../../../game/ui-model/delays';
-import { tripSummary } from '../../../game/ui-model/views';
+import { doorName, tripSummary } from '../../../game/ui-model/views';
 import { ActionButtons, EntityLink, Note, PanelHead, panelStyles as s } from './common';
 
 const KIND_LABEL = { van: 'Van', box: 'Lorry', semi: 'Artic (articulated lorry)' } as const;
@@ -39,7 +39,8 @@ export function TruckPanel({ id }: { id: string }) {
       activity: truckActivity(st, t),
       shipmentId: sh?.id ?? null,
       origin: t.origin,
-      destination: t.direction === 'inbound' ? `${st.siteName}${t.assignedDock ? ` · Dock ${t.assignedDock.slice(1)}` : ''}` : t.destination,
+      destination: t.direction === 'inbound' ? `${st.siteName}${t.assignedDock ? ` · ${doorName(st, t.assignedDock)}` : ''}` : t.destination,
+      assignedDockName: doorName(st, t.assignedDock),
       priorityClass: sh?.priority ?? 'standard',
       eta: clockString(t.eta),
       arrivedAt: isSet(t.gateInAt) ? clockString(t.gateInAt) : '',
@@ -144,7 +145,7 @@ export function TruckPanel({ id }: { id: string }) {
       {v.status === 'waiting' && v.note ? <Note tone="warn">{v.note}</Note> : null}
 
       {v.canDock && docks.length ? (
-        <Section title="Assign dock" aside={v.assignedDock ? `Dock ${v.assignedDock.slice(1)} booked` : 'pick a dock'}>
+        <Section title="Assign dock" aside={v.assignedDock ? `${v.assignedDockName} booked` : 'pick a dock'}>
           <div className={s.dockGrid}>
             {docks.map((d) => (
               <button

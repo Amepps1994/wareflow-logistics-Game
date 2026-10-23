@@ -662,7 +662,8 @@ export function workload(s: GameState, extra?: ContractTerms | null): Workload {
   const n = workingFleet(s);
   const speed = (1 + 0.04 * (s.upgrades.forkliftSpeed ?? 0)) * ((s.upgrades.automatedSorting ?? 0) > 0 ? 1.05 : 1);
   const capacity = WORKLOAD.movesPerHour * Math.pow(n, WORKLOAD.fleetExponent) * speed;
-  const docks = effectiveFixtures(s).docks;
+  const fixtures = effectiveFixtures(s);
+  const docks = fixtures.docks + (fixtures.inDocks ?? 0);
   const forklifts = capacity > 0 ? moves / capacity : 1;
   // the doors as a whole, and each kind of truck at the doors it may use (separate inbound and outbound docks: the
   // fewer outbound doors there are, the sooner the orders queue for them)

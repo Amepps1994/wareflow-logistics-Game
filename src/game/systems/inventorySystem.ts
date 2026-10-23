@@ -8,7 +8,7 @@ import type { Pallet, Shipment } from '../../types/game';
 import { product } from '../../data/products';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
-import { computeInventory, leaveBy, notify, storageCounts } from '../simulation/helpers';
+import { computeInventory, leaveBy, notify, slotFree, storageCounts } from '../simulation/helpers';
 import { stockedInbound } from './forkliftSystem';
 import { STORAGE } from '../config/balance';
 import { taskPriority } from './taskSystem';
@@ -19,14 +19,26 @@ export function inventorySystem(ctx: SimContext): void {
   if (s.tick % 30 !== 7) return;
 
   // Pallets in the sort lanes go into the racks once a sorter has scanned them (or straight away, unsorted,
-  // when nobody is at the sort benches this shift: the lanes must not fill up with nobody to clear them).
+  // when nobody is at the sort benches this shift: the lanes must not fill up with nobody to clear them). At the hub
+  // a scanned cage that arrived damaged goes to the repack bench first, when it has a free position and a sorter to
+  // work it; a repacked one leaves the bench the way a sorted cage leaves a lane.
   if (L.sortSlotIds.length) {
     const nobody = sortersOnDuty(s) === 0;
-    for (const sid of L.sortSlotIds) {
+    for (const sid of [...L.sortSlotIds, ...L.repackSlotIds]) {
       const pid = s.slots[sid]?.palletId;
       if (!pid) continue;
       const p = s.pallets[pid];
       if (!p || p.taskId || (!p.sorted && !nobody)) continue;
+      const atBench = L.slots[sid]!.kind === 'repack';
+      if (atBench && p.damaged) continue; // waiting for the sorter to repack it
+      if (!atBench && p.sorted && p.damaged && !nobody) {
+        const bench = L.repackSlotIds.find((id) => slotFree(s, id));
+        if (bench) {
+          const k = createTask(s, 'move', { kind: 'slot', slotId: sid }, { kind: 'slot', slotId: bench }, { palletId: pid, destSlot: bench, priority: taskPriority(s, 'move', null, null) });
+          s.slots[bench]!.reservedBy = k.id;
+          continue;
+        }
+      }
       // a parcel hub cross-docks: what an open order is short of goes straight from the sort lane to that order
       if (p.sorted && crossDock(ctx, p, sid)) continue;
       const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
@@ -38,8 +50,8 @@ export function inventorySystem(ctx: SimContext): void {
     }
   }
 
-  // Pallets parked in a staging lane with no outbound order go (back) into the racks.
-  for (const d of L.docks) {
+  // Pallets parked in a staging lane (or the hub's holding strip) with no outbound order go (back) into the racks.
+  for (const d of [...L.docks, { stageSlots: L.holdSlotIds }]) {
     for (const sid of d.stageSlots) {
       const pid = s.slots[sid]?.palletId;
       if (!pid) continue;

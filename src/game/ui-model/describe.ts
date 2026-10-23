@@ -17,7 +17,7 @@ import type {
 } from '../../types/game';
 import { product } from '../../data/products';
 import { carrier } from '../../data/carriers';
-import { BUILDING, FLOOR_Y, INTERIOR, LANES, STALL_XS, STALL_Z, dockX, type SiteLayout } from '../layout/siteLayout';
+import { FLOOR_Y, INTERIOR, LANES, STALL_XS, STALL_Z, dockDir, dockName, dockWallZ, dockX, type SiteLayout } from '../layout/siteLayout';
 import { leaveBy, palletWorldPos, truckCenter } from '../simulation/helpers';
 import { EXIT_ALLOWANCE, GAME_SECONDS_PER_SIM_SECOND, SHIFT_START_HOUR } from '../config/balance';
 import { truckProgress } from '../systems/truckSystem';
@@ -297,7 +297,7 @@ export function truckCargoText(s: GameState, t: Truck): string {
 
 /** Short activity line for a truck: "Unloading 3/8 at Dock 2". */
 export function truckActivity(s: GameState, t: Truck): string {
-  const dock = t.assignedDock ? `Dock ${t.assignedDock.slice(1)}` : '';
+  const dock = t.assignedDock ? (s.docks[t.assignedDock] ? dockName(s.docks[t.assignedDock]!) : `Dock ${t.assignedDock.slice(1)}`) : '';
   switch (t.status) {
     case 'scheduled':
       return `Arrives ${clockString(t.eta)} (${fmtRelative(t.eta - s.time)})`;
@@ -378,7 +378,7 @@ export function forkliftActivity(s: GameState, f: Forklift, L?: SiteLayout): str
 export function entityLabel(s: GameState, ref: EntityRef): string {
   switch (ref.kind) {
     case 'dock':
-      return `Dock ${ref.id.slice(1)}`;
+      return s.docks[ref.id] ? dockName(s.docks[ref.id]!) : `Dock ${ref.id.slice(1)}`;
     case 'stall':
       return `Staging bay ${Number(ref.id) + 1}`;
     case 'charger':
@@ -426,7 +426,7 @@ export function entityWorldPos(s: GameState, L: SiteLayout, ref: EntityRef): { x
       return { x: wp.x, y: wp.y, z: wp.z };
     }
     case 'dock':
-      return { x: dockX(ref.id), y: 0, z: BUILDING.z1 + 3 };
+      return { x: dockX(ref.id), y: 0, z: dockWallZ(ref.id) + dockDir(ref.id) * 3 };
     case 'slot': {
       const d = L.slots[ref.id];
       return d ? { x: d.x, y: d.y, z: d.z } : null;
@@ -450,7 +450,7 @@ export function entityWorldPos(s: GameState, L: SiteLayout, ref: EntityRef): { x
       return { x: m.x, y: m.indoor ? FLOOR_Y : 0, z: m.z };
     }
     case 'warehouse':
-      return { x: (BUILDING.x0 + BUILDING.x1) / 2, y: 0, z: (BUILDING.z0 + BUILDING.z1) / 2 };
+      return { x: (L.building.x0 + L.building.x1) / 2, y: 0, z: (L.building.z0 + L.building.z1) / 2 };
     case 'gate':
       return { x: LANES.spine.x, y: 0, z: LANES.gateZ };
     case 'shipment': {

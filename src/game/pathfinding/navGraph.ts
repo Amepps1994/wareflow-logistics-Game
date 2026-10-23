@@ -74,7 +74,7 @@ export function nearestNode(layout: SiteLayout, x: number, z: number, zone?: str
 
 /** Zones that only one forklift may occupy at a time. */
 export function isLockedZone(zone: string): boolean {
-  return zone.startsWith('dock:') || zone.startsWith('aisle:') || zone === 'cold' || zone === 'hazard' || zone === 'sort';
+  return zone.startsWith('dock:') || zone.startsWith('aisle:') || zone === 'cold' || zone === 'hazard' || zone === 'sort' || zone === 'sort2' || zone === 'hold';
 }
 
 /** Where a side lane (dock lane, rack aisle, charging lane, cold room) meets the cross aisle. */

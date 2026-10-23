@@ -14,7 +14,7 @@ import { chance, pick, rand, randInt, weightedPick } from '../simulation/rng';
 import { fmtDuration, gameMinutes, simSecondsFromGameMinutes, clockString } from '../../utils/format';
 import { bookingForSku, scheduleOutbound } from './scheduleSystem';
 import { clearSpot, dropLocks, holdingPosition, leaveCharger } from './taskSystem';
-import { INTERIOR, type SiteLayout } from '../layout/siteLayout';
+import { INTERIOR, dockName, type SiteLayout } from '../layout/siteLayout';
 import { mouths } from '../pathfinding/navGraph';
 import { officeEffects } from './officeEffects';
 import { faultCaught } from './maintenance';
@@ -223,7 +223,7 @@ function buildEvent(ctx: SimContext, kind: EventKind): GameEvent | null {
         s,
         kind,
         'Dock fault',
-        `Dock ${d.number} door motor tripped. The dock is offline for ${fmtDuration(20)} unless repaired now.`,
+        `${dockName(d)} door motor tripped. The door is offline for ${fmtDuration(20)} unless repaired now.`,
         'warning',
         [opt('repair', `Repair now · $${DOCK_REPAIR.cost}`, 'primary', `Back online in ~${fmtDuration(gameMinutes(DOCK_REPAIR.seconds))}`, DOCK_REPAIR.cost), opt('schedule', 'Schedule repair', 'neutral', 'Free, offline for 20 min')],
         'schedule',
@@ -353,7 +353,7 @@ export function resolveEvent(ctx: SimContext, eventId: string, optionId: string,
     case 'dockFault': {
       const dock = d.dockId ? s.docks[d.dockId] : undefined;
       if (dock && optionId === 'repair' && dock.status === 'offline' && !dockRepairing(s, dock)) {
-        spend(ctx, DOCK_REPAIR.cost, `Repair Dock ${dock.number}`, 'fee');
+        spend(ctx, DOCK_REPAIR.cost, `Repair ${dockName(dock)}`, 'fee');
         dock.offlineUntil = Math.min(dock.offlineUntil, s.time + DOCK_REPAIR.seconds);
       }
       break;

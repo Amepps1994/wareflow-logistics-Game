@@ -97,10 +97,16 @@ export interface Pallet {
   variant: number;
   /** Scanned, checked and labelled in the sorting area: its records are right and it is put away by demand (staffSystem). */
   sorted?: boolean;
+  /** Repacked at the hub's repack bench after arriving damaged: sound again, no claim on delivery (staffSystem). */
+  repacked?: boolean;
 }
 
-/** A rack position, a staging position by a dock door, or a lane in the sorting area (deliveries wait there to be scanned). */
-export type SlotKind = 'rack' | 'stage' | 'sort';
+/**
+ * A rack position, a staging position by a dock door, a lane in the sorting area (deliveries wait there to be
+ * scanned), a position on the parcel hub's repack bench (a damaged cage is repacked there) or one in its holding strip
+ * (a sorted cage waits there for its van's door).
+ */
+export type SlotKind = 'rack' | 'stage' | 'sort' | 'repack' | 'hold';
 export type SlotZone = 'general' | 'cold' | 'hazard';
 
 /** Dynamic occupancy for a storage location; geometry lives in the layout. */
@@ -443,9 +449,14 @@ export type DockMode = 'any' | 'inbound' | 'outbound';
  */
 export type DockConveyor = 'fitting' | 'fitted';
 
+/** Which wall a parcel hub's door is in: the outbound doors face the yard (south), the inbound doors the north yard. */
+export type DockSide = 'south' | 'north';
+
 export interface Dock {
   id: string;
   number: number;
+  /** The wall it is in, at a parcel hub (layout/siteLayout.ts); missing on a dock of the classic building (all in the south wall). */
+  side?: DockSide;
   status: DockStatus;
   /** Its inbound conveyor, if one is fitted (or being fitted); missing on a dock without one. */
   conveyor?: DockConveyor;
@@ -740,6 +751,8 @@ export interface Metrics {
   forkliftWaitToday?: number;
   /** Cages and pallets the conveyors carried from the docks to the sorting area today; missing in a save from before them. */
   conveyedToday?: number;
+  /** Damaged cages repacked at the hub's repack bench today; missing before the hub. */
+  repackedToday?: number;
   /** Sorted cages and pallets sent straight from the sort lanes to an order today (cross-docked); missing in a save from before it. */
   crossDockedToday?: number;
   /** Shipments finished today on time, in full and undamaged (perfect orders); missing in a save from before it was kept. */
@@ -818,6 +831,7 @@ export interface GameNotification {
 
 export type UpgradeId =
   | 'extraDock'
+  | 'inboundDock'
   | 'expandedStorage'
   | 'automatedSorting'
   | 'improvedYard'
@@ -901,6 +915,12 @@ export interface BuildingState {
    * one from before, which buys the sorting area as an upgrade.
    */
   sorting?: boolean;
+  /**
+   * A parcel hub (layout/siteLayout.ts HUB): deliveries come in at conveyor doors in the north wall and ride to the
+   * sort hall in the middle, the vans load at the doors in the south wall. Missing on a building from before the hub
+   * came (the classic layout, every door in the south wall).
+   */
+  hub?: boolean;
 }
 
 export interface TutorialState {
@@ -1340,7 +1360,9 @@ export type StaffPost =
   /** A desk in the site office (office roles): its number in the office block (layout/officeDesks.ts). */
   | { kind: 'office'; slot: number }
   /** A stand at the sort benches, by lane `slot` of the sorting area (sorters). */
-  | { kind: 'sort'; slot: number };
+  | { kind: 'sort'; slot: number }
+  /** The stand at the hub's repack bench (a sorter repacking a damaged cage). */
+  | { kind: 'repack' };
 
 export interface StaffMember {
   id: string;

@@ -40,7 +40,7 @@ import {
   uncrewedForklifts,
   wanted,
 } from '../systems/staffSystem';
-import { getLayout } from '../layout/siteLayout';
+import { dockName, getLayout } from '../layout/siteLayout';
 import { carParkCapacity } from '../layout/carPark';
 import { breakSeats } from '../config/welfare';
 import { SAFETY } from '../config/safety';
@@ -270,7 +270,7 @@ export function staffView(s: GameState): StaffView {
     if (dockNeedsChecker(s, d.id) && !checkerAt(s, d.id) && !here.some((m) => m.post?.kind === 'dock' && m.post.id === d.id)) {
       issues.push({
         key: `dk:${d.id}`,
-        text: d.conveyor ? `No dock checker at Dock ${d.number}: the driver unloads onto the conveyor alone, at about half the pace.` : `No dock checker at Dock ${d.number}: each pallet takes about 50 s longer.`,
+        text: d.conveyor ? `No dock checker at ${dockName(d)}: the driver unloads onto the conveyor alone, at about half the pace.` : `No dock checker at ${dockName(d)}: each pallet takes about 50 s longer.`,
         tone: 'warn',
       });
     }
@@ -405,7 +405,7 @@ export function personView(s: GameState, id: string): PersonView | null {
   const post: PersonView['post'] = [];
   if (m.post?.kind === 'forklift') post.push({ kind: 'forklift', id: m.post.id, label: m.post.id });
   if (m.post?.kind === 'dock') {
-    post.push({ kind: 'dock', id: m.post.id, label: `Dock ${m.post.id.slice(1)}` });
+    post.push({ kind: 'dock', id: m.post.id, label: s.docks[m.post.id] ? dockName(s.docks[m.post.id]!) : `Dock ${m.post.id.slice(1)}` });
     const d = s.docks[m.post.id];
     const t = d?.truckId ? s.trucks[d.truckId] : undefined;
     if (t) post.push({ kind: 'truck', id: t.id, label: t.id });

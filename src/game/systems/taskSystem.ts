@@ -16,7 +16,7 @@ import { FLOOR_Y, HEADINGS, INTERIOR, dockX, getLayout, type NavNode, type SiteL
 import { bodiesOverlap, inAnyBox } from './junctions';
 import { findPath, isLockedZone, lanePoints, mainEntry, mouths, nearestNode, pathLength } from '../pathfinding/navGraph';
 import type { SimContext } from '../simulation/context';
-import { findSortSlot, findStageSlot, isDockedStatus, leaveBy, slotFree } from '../simulation/helpers';
+import { findHoldSlot, findSortSlot, findStageSlot, isDockedStatus, isOnSite, leaveBy, slotFree } from '../simulation/helpers';
 import { chooseStorageSlot, noteTripStart } from './slottingSystem';
 import { canWork } from './staffSystem';
 import { clockString, gameMinutes, isSet } from '../../utils/format';
@@ -207,9 +207,12 @@ function resolveDestination(ctx: SimContext, task: Task): boolean {
         return true;
       }
       const dock = sh.plannedDock ?? L.docks[0]!.id;
-      const stage = findStageSlot(ctx, dock);
+      // at the hub an order whose truck is not on site yet is marshalled in the holding strip, clear of the door's
+      // lane (its loads go straight from there onto the truck once it docks); one whose truck is in is staged at its door
+      const hold = L.holdSlotIds.length && (!t || !isOnSite(t)) ? findHoldSlot(ctx, dockX(dock)) : null;
+      const stage = hold ?? findStageSlot(ctx, dock) ?? (L.holdSlotIds.length ? findHoldSlot(ctx, dockX(dock)) : null);
       if (!stage) {
-        task.blockedReason = 'Staging lanes are full';
+        task.blockedReason = L.holdSlotIds.length ? 'Staging lanes and the holding strip are full' : 'Staging lanes are full';
         return false;
       }
       task.to = { kind: 'outbound', shipmentId: sh.id };
@@ -433,6 +436,8 @@ export const BROKEN_LANE_WAIT = 6;
 /** "Dock 2's lane", "Aisle 3", "The sorting area". */
 function laneLabel(zone: string): string {
   if (zone === 'sort') return 'The sorting area';
+  if (zone === 'sort2') return "The sorting area's east lane";
+  if (zone === 'hold') return 'The holding strip';
   // as the forklift panel names them (ui-model/waiting's laneTitle)
   if (zone.startsWith('dock:')) return `Dock ${zone.slice(6)}'s lane`;
   if (zone.startsWith('aisle:')) return `Aisle ${zone.slice(7)}`;

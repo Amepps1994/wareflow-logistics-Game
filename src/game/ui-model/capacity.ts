@@ -9,7 +9,7 @@ import { capacityForecast, type CapacityDimension, type CapacityForecast, type C
 import { canBuyUpgrade } from '../config/sites';
 import { UPGRADE_BY_ID } from '../config/upgrades';
 import { SHIFT_BY_ID } from '../config/staff';
-import { getLayout } from '../layout/siteLayout';
+import { dockName, getLayout } from '../layout/siteLayout';
 import { wanted } from '../systems/staffSystem';
 import { nextSize } from '../config/warehouse';
 import type { Tone } from './describe';
@@ -228,12 +228,12 @@ function explain(s: GameState, f: CapacityForecast, d: CapacityDimension): { why
         const grow = !more && nextSize(s);
         const parts = [
           more ? 'Another dock adds a door open to both directions.' : grow ? `This building has no room for another dock: the next size (${grow.name}) has more doors.` : '',
-          swap ? `Dock ${swap.number} is kept to ${other === 'inbound' ? 'deliveries' : 'orders'}: opened to both (its panel), it takes ${q.direction === 'inbound' ? 'deliveries' : 'orders'} too.` : '',
+          swap ? `${dockName(swap)} is kept to ${other === 'inbound' ? 'deliveries' : 'orders'}: opened to both (its panel), it takes ${q.direction === 'inbound' ? 'deliveries' : 'orders'} too.` : '',
           'A dock checker at every door turns trucks round quicker.',
           more || swap ? '' : `Otherwise weigh offers that add ${q.direction === 'inbound' ? 'deliveries' : 'orders'} at the rush.`,
         ];
         const at = docks.find((x) => (q.direction === 'inbound' ? x.conveyor === 'fitted' || (!x.conveyor && x.mode !== 'outbound') : !x.conveyor && x.mode !== 'inbound'));
-        if (at) actions.push({ kind: 'look', entity: { kind: 'dock', id: at.id }, label: `Show Dock ${at.number}` });
+        if (at) actions.push({ kind: 'look', entity: { kind: 'dock', id: at.id }, label: `Show ${dockName(at)}` });
         return { why, advice: parts.filter(Boolean).join(' '), actions };
       }
       const why = `Trucks need the doors about ${pctOf(d.utilisation)}% of the rush: ${docks.length} door${docks.length === 1 ? '' : 's'}, ${inbound} taking deliveries and ${outbound} taking orders.`;

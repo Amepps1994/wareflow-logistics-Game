@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import type { EntityKind, EntityRef } from '../../types/game';
-import { BUILDING } from '../layout/siteLayout';
+import { BUILDING, type BuildingBox } from '../layout/siteLayout';
 import { PICK_LAYER, type VehicleLayer } from './layers/vehicles';
 import type { PalletLayer } from './layers/pallets';
 import type { PeopleLayer } from './layers/people';
@@ -57,9 +57,9 @@ interface Hit {
 }
 
 /** Inside the building's footprint: dock proxies straddle the wall, and those stay pickable from the front. */
-const inBuilding = (p: THREE.Vector3) => p.x >= BUILDING.x0 && p.x <= BUILDING.x1 && p.z >= BUILDING.z0 && p.z <= BUILDING.z1;
-/** The ray went into the building through the dock wall (the face the docks are cut into), not through the roof or another wall. */
-const throughDockWall = (entry: THREE.Vector3) => entry.z >= BUILDING.z1 - 1e-3;
+const inBuilding = (b: BuildingBox, p: THREE.Vector3) => p.x >= b.x0 && p.x <= b.x1 && p.z >= b.z0 && p.z <= b.z1;
+/** The ray went into the building through a dock wall (a face the docks are cut into: the south wall, or the hub's north wall too), not through the roof or another wall. */
+const throughDockWall = (b: BuildingBox, hub: boolean, entry: THREE.Vector3) => entry.z >= b.z1 - 1e-3 || (hub && entry.z <= b.z0 + 1e-3);
 
 export class WorldPicker {
   private raycaster = new THREE.Raycaster();
@@ -90,6 +90,7 @@ export class WorldPicker {
         }
       }
     }
+    const bb = this.src.picks.building;
     let best: { entity: EntityRef | null; surface: PickResult['surface']; pri: number; dist: number; point: THREE.Vector3 } | null = null;
     for (const h of hits) {
       const hit = this.identify(h);
@@ -98,7 +99,7 @@ export class WorldPicker {
       if (hit.kind === 'slot' && !interior) continue;
       // the half of a dock proxy inside the footprint only counts when the ray came in through the dock wall (the door seen
       // from the yard); from behind or the side the roof or another wall is in front of it
-      if (h.distance > occluder && OUTDOOR.has(hit.kind) && !(inBuilding(h.point) && entry && throughDockWall(entry))) continue;
+      if (h.distance > occluder && OUTDOOR.has(hit.kind) && !(inBuilding(bb, h.point) && entry && throughDockWall(bb, bb !== BUILDING, entry))) continue;
       // with the roof cut away the open floor is where a forklift is sent; the building only wins where there is no floor (its walls)
       const pri = hit.kind === 'warehouse' && interior ? PRIORITY.floor! + 0.5 : (PRIORITY[hit.kind] ?? 20);
       if (best && (pri > best.pri || (pri === best.pri && h.distance >= best.dist))) continue;

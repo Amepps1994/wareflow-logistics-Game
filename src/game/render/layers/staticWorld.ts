@@ -8,7 +8,8 @@
 import * as THREE from 'three';
 import { GeoBuilder, groundMaterial, mesh, planarUV } from '../geo';
 import { P, shade } from '../palette';
-import { APRON, BUILDING, GATE_OPENING, LANES, SITE, STALL_XS, STALL_Z } from '../../layout/siteLayout';
+import { APRON, BUILDING as CLASSIC_BUILDING, GATE_OPENING, HUB, LANES, SITE as CLASSIC_SITE, STALL_XS, STALL_Z } from '../../layout/siteLayout';
+import { footpathX } from '../../layout/walkways';
 import { arrowTexture, concreteTexture, floorNumber, grainTexture, wallSign } from '../textures';
 import { siteDef, type Scenery } from '../../config/sites';
 import { ContactShadows } from '../contactShadows';
@@ -38,8 +39,11 @@ function rng(seed: number) {
   };
 }
 
-export function buildStaticWorld(siteId: string): THREE.Group {
+export function buildStaticWorld(siteId: string, hub = false): THREE.Group {
   const scenery: Scenery = siteDef(siteId).scenery;
+  // the parcel hub stands in a longer, deeper building with a second yard behind its north wall
+  const SITE = hub ? HUB.site : CLASSIC_SITE;
+  const BUILDING = hub ? HUB.building : CLASSIC_BUILDING;
   const root = new THREE.Group();
   root.name = `static-world:${siteId}`;
 
@@ -83,6 +87,16 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   lane(LANES.spine.x - 4.5, LANES.dock.z - LANES.dock.half, LANES.spine.x + 4.5, SITE.z1 + 3.5);
   lane(LANES.connector.x - 4.5, LANES.dock.z - LANES.dock.half, LANES.connector.x + 4.5, LANES.aisle.z + LANES.aisle.half);
   pave.flat(BUILDING.x1 - BUILDING.x0, APRON.z1 + 0.3 - APRON.z0, (BUILDING.x0 + BUILDING.x1) / 2, 0.02, (APRON.z0 + APRON.z1 + 0.3) / 2, P.dockApron);
+  if (hub) {
+    // the north yard: the connector runs on round the west end of the building to a dock lane behind its north
+    // wall, with a concrete apron in front of the inbound doors
+    const nl = HUB.northLane;
+    lane(nl.x0 - 4.5, nl.z - nl.half, nl.x1 + 4.5, nl.z + nl.half);
+    lane(LANES.connector.x - 4.5, nl.z - nl.half, LANES.connector.x + 4.5, LANES.dock.z - LANES.dock.half);
+    pave.flat(BUILDING.x1 - BUILDING.x0, HUB.northApron.z0 - HUB.northApron.z1 + 0.3, (BUILDING.x0 + BUILDING.x1) / 2, 0.02, (HUB.northApron.z0 + HUB.northApron.z1 - 0.3) / 2, P.dockApron);
+    g.dashed(nl.x0, nl.z, nl.x1 - 5, nl.z, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
+    g.dashed(LANES.connector.x, nl.z + 5, LANES.connector.x, LANES.dock.z - 5, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
+  }
   g.dashed(LANES.dock.x0, LANES.dock.z, LANES.dock.x1 - 5, LANES.dock.z, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
   g.dashed(LANES.aisle.x0, LANES.aisle.z, LANES.aisle.x1 - 5, LANES.aisle.z, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
   g.dashed(LANES.spine.x, LANES.dock.z + 5, LANES.spine.x, LANES.aisle.z - 5, 0.18, 0.03, P.laneWhite, 2.4, 2.2);
@@ -101,7 +115,7 @@ export function buildStaticWorld(siteId: string): THREE.Group {
       if (horiz) for (const o of [-0.7, 0.7]) g.line(ax, az + o, bx, bz + o, 0.08, 0.03, P.laneWhite);
       else for (const o of [-0.7, 0.7]) g.line(ax + o, az, bx + o, bz, 0.08, 0.03, P.laneWhite);
     };
-    const px = 31.6;
+    const px = footpathX({ building: BUILDING });
     path(33.0, 27.4, px, 27.4);
     path(px, 27.4, px, -16.6);
     path(px, -16.6, BUILDING.x1 + 0.6, -16.6);
@@ -124,7 +138,7 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   paint.name = 'paint';
   root.add(ground, paving, paint);
   // wheel paths, patched asphalt and (after rain) standing water: render/yardWear.ts
-  root.add(buildYardWear(siteId));
+  root.add(buildYardWear(siteId, hub));
 
   // painted numbers & arrows (decals)
   const decals = new THREE.Group();
@@ -246,7 +260,44 @@ export function buildStaticWorld(siteId: string): THREE.Group {
       b.box(0.08, 2.4, 2.48, x + Math.cos(rotY) * off, y + 1.3, z - Math.sin(rotY) * off, shade(color, 0.82), { ry: rotY, ao: 0.9 });
     }
   };
-  if (scenery === 'harbour') {
+  if (hub) {
+    // the hub's building stands where the classic yard's corner was: its containers and trailers wait along the north
+    // fence instead, past the north dock lane, and the pallets outside stand east of the building
+    const fz = SITE.z0 + 3.6;
+    if (scenery === 'harbour') {
+      for (let k = 0; k < 3; k++) {
+        container(22 + k * 8, fz, 0, P.trailerWhite);
+        b.box(0.9, 1.4, 0.5, 22 + k * 8 + 3.3, 1.3, fz, '#5b7fd6');
+      }
+      container(22, fz, 2.62, P.trailerWhite);
+    } else if (scenery === 'interstate') {
+      for (let k = 0; k < 2; k++) {
+        const tx = 16 + k * 14;
+        b.block(12.5, 3.0, 2.5, tx, 1.1, fz, P.trailerWhite, { ao: 0.86 });
+        contact.aroundBox(tx, fz, 12.5, 2.5, 1.0, 0.2, CY);
+        b.box(12.6, 0.35, 2.55, tx, 3.0, fz, k === 1 ? P.hullRed : P.craneBlue);
+        for (const x of [tx - 4.6, tx - 3.4]) b.cyl(0.5, 0.5, 2.6, 10, x, 0.5, fz, P.tyre, { rx: Math.PI / 2 });
+        b.block(0.15, 1.1, 0.15, tx + 5.4, 0, fz - 0.9, '#8e98ab');
+        b.block(0.15, 1.1, 0.15, tx + 5.4, 0, fz + 0.9, '#8e98ab');
+      }
+    } else {
+      container(22, fz, 0, P.container1);
+      container(22, fz, 2.62, P.container3);
+      container(30, fz, 0, P.container2);
+      container(38, fz, 0, P.container1);
+    }
+    for (const [x, z] of [
+      [40.5, -18],
+      [42, -18],
+      [40.5, -20],
+    ] as const) {
+      pallet(b, x, 0, z);
+      loadInto(b, 'cartons', x, 0, z, P.carton);
+      contact.aroundBox(x, z, 1.2, 1.0, 0.6, 0.26, CY);
+    }
+    for (let k = 0; k < 5; k++) pallet(b, 42, k * PALLET_TOP, -28);
+    contact.aroundBox(42, -28, 1.2, 1.0, 0.6, 0.26, CY);
+  } else if (scenery === 'harbour') {
     // reefer containers on power points
     for (let k = 0; k < 4; k++) {
       container(22 + (k % 2) * 8, -45 + Math.floor(k / 2) * 2.7, 0, P.trailerWhite);
@@ -273,18 +324,20 @@ export function buildStaticWorld(siteId: string): THREE.Group {
     container(30, -43.3, 0, P.container1);
     container(38, -38, 0, P.container3, Math.PI / 2);
   }
-  // pallets of cartons waiting outside near the building, and a stack of empty pallets
-  for (const [x, z] of [
-    [18.5, -18],
-    [20, -18],
-    [18.5, -20],
-  ] as const) {
-    pallet(b, x, 0, z);
-    loadInto(b, 'cartons', x, 0, z, P.carton);
-    contact.aroundBox(x, z, 1.2, 1.0, 0.6, 0.26, CY);
+  // pallets of cartons waiting outside near the building, and a stack of empty pallets (the hub's stand above)
+  if (!hub) {
+    for (const [x, z] of [
+      [18.5, -18],
+      [20, -18],
+      [18.5, -20],
+    ] as const) {
+      pallet(b, x, 0, z);
+      loadInto(b, 'cartons', x, 0, z, P.carton);
+      contact.aroundBox(x, z, 1.2, 1.0, 0.6, 0.26, CY);
+    }
+    for (let k = 0; k < 5; k++) pallet(b, 24, k * PALLET_TOP, -28);
+    contact.aroundBox(24, -28, 1.2, 1.0, 0.6, 0.26, CY);
   }
-  for (let k = 0; k < 5; k++) pallet(b, 24, k * PALLET_TOP, -28);
-  contact.aroundBox(24, -28, 1.2, 1.0, 0.6, 0.26, CY);
   // landscaping round the edges of the site, clear of every lane, path and bay: a kerb along the inside edge of
   // each verge, a clipped hedge along it, and a lawn with a hedge either side of the office block's door
   {
@@ -331,6 +384,8 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   for (const x of [-48, -28, -8, 12]) pole(x, LANES.dock.z + LANES.dock.half + 0.8, 1);
   for (const x of [-48, -24, 0]) pole(x, LANES.aisle.z + LANES.aisle.half + 0.8, -1);
   pole(LANES.spine.x + 5.2, 28, 1);
+  // the north yard's lamps, along the far side of its dock lane
+  if (hub) for (const x of [-44, -24, -4, 16]) pole(x, HUB.northLane.z - HUB.northLane.half - 0.8, 1);
 
   // trees: broadleaves with a crown of several lobes (a lighter one on the sunny side), and the odd conifer
   const rand = rng(7);
@@ -362,6 +417,8 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   for (let z = SITE.z0 + 4; z < SITE.z1 - 4; z += 8) tree(SITE.x0 - 3.5, z, 1.1);
   for (let x = SITE.x0 + 4; x < SITE.x1; x += 8) tree(x, SITE.z0 - 3.5, 1.1);
   for (let z = SITE.z0 + 4; z < SITE.z1; z += 9) tree(SITE.x1 + 3.5, z, 1.05);
+  // (at the hub the connector runs north past the building and the building reaches to x 36, so the trees that
+  // would stand in the lane or inside it are left out)
   for (const [x, z] of [
     [-58, 20],
     [-58, 28],
@@ -373,7 +430,10 @@ export function buildStaticWorld(siteId: string): THREE.Group {
     [44, -24],
     [44, -8],
     [16, -50],
-  ] as const) tree(x, z, 1);
+  ] as const) {
+    if (hub && ((x === -58 && z < 4) || (x === 16 && z === -50))) continue;
+    tree(x, z, 1);
+  }
 
   // surrounding city blocks
   const rc = rng(17);
@@ -401,9 +461,9 @@ export function buildStaticWorld(siteId: string): THREE.Group {
   if (scenery === 'city') for (let x = -60; x <= 60; x += 34) block(x, -100 - r2() * 8, 18, 14, 6 + r2() * 10);
   root.add(mesh(b.build()));
   root.add(mesh(lit.build(), glowingMaterial()), contact.build(), lightPools(pools));
-  if (scenery === 'river') root.add(buildRiver());
-  else if (scenery === 'harbour') root.add(buildHarbour());
-  else if (scenery === 'interstate') root.add(buildInterstate());
+  if (scenery === 'river') root.add(buildRiver(SITE.z0));
+  else if (scenery === 'harbour') root.add(buildHarbour(SITE.z0));
+  else if (scenery === 'interstate') root.add(buildInterstate(SITE.z0));
   return root;
 }
 
@@ -411,10 +471,11 @@ export function buildStaticWorld(siteId: string): THREE.Group {
 // Site surroundings
 // ---------------------------------------------------------------------------
 
-const BANK_Z = SITE.z0 - 9;
+/** The water's edge: this far north of the site's north fence. */
+const BANK_OFFSET = 9;
 
-/** Water to the north of the site with a paved quay along its edge. */
-function waterfront(g: GeoBuilder, b: GeoBuilder, farZ: number): void {
+/** Water to the north of the site with a paved quay along its edge (`BANK_Z`: the quay's edge). */
+function waterfront(g: GeoBuilder, b: GeoBuilder, BANK_Z: number, farZ: number): void {
   g.flat(900, BANK_Z - farZ, 0, 0.015, (BANK_Z + farZ) / 2, P.water);
   g.flat(900, (BANK_Z - farZ) * 0.45, 0, 0.018, farZ + (BANK_Z - farZ) * 0.22, P.waterDeep);
   g.flat(900, 4.2, 0, 0.03, BANK_Z + 2.1, P.quay);
@@ -461,11 +522,12 @@ function gantryCrane(b: GeoBuilder, x: number, z: number): void {
   b.block(6.1, 2.55, 2.44, x, legH - 14, z - 24, P.container2);
 }
 
-function buildRiver(): THREE.Group {
+function buildRiver(siteZ0: number): THREE.Group {
+  const BANK_Z = siteZ0 - BANK_OFFSET;
   const root = new THREE.Group();
   const g = new GeoBuilder();
   const b = new GeoBuilder();
-  waterfront(g, b, -150);
+  waterfront(g, b, BANK_Z, -150);
   g.flat(900, 3, 0, 0.02, -150, P.grass);
   // far bank: park and low buildings
   const r = rng(91);
@@ -490,11 +552,12 @@ function buildRiver(): THREE.Group {
   return root;
 }
 
-function buildHarbour(): THREE.Group {
+function buildHarbour(siteZ0: number): THREE.Group {
+  const BANK_Z = siteZ0 - BANK_OFFSET;
   const root = new THREE.Group();
   const g = new GeoBuilder();
   const b = new GeoBuilder();
-  waterfront(g, b, -260);
+  waterfront(g, b, BANK_Z, -260);
   // container terminal east of the site
   g.flat(110, 120, 112, 0.012, -6, P.quay);
   containerStack(b, 62, -40, 6, 4, 4, 51);
@@ -514,11 +577,11 @@ function buildHarbour(): THREE.Group {
   return root;
 }
 
-function buildInterstate(): THREE.Group {
+function buildInterstate(siteZ0: number): THREE.Group {
   const root = new THREE.Group();
   const g = new GeoBuilder();
   const b = new GeoBuilder();
-  const z0 = SITE.z0 - 30;
+  const z0 = siteZ0 - 30;
   // six-lane highway with a central barrier
   g.flat(900, 36, 0, 0.02, z0 - 18, P.highway);
   for (const k of [1, 2, 4, 5]) g.dashed(-450, z0 - k * 6, 450, z0 - k * 6, 0.18, 0.035, P.laneWhite, 4, 6);

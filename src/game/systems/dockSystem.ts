@@ -15,7 +15,7 @@ import { product } from '../../data/products';
 import { NOT_SET, isSet, plural } from '../../utils/format';
 import { TRUCK } from '../config/balance';
 import { TUTORIAL_STEP } from '../config/tutorial';
-import { DOCK_WALL_Z } from '../layout/siteLayout';
+import { dockName, dockWallZ } from '../layout/siteLayout';
 
 /** One pass over the task list per tick, instead of one per docked truck. */
 interface TaskScan {
@@ -55,7 +55,7 @@ export function dockSystem(ctx: SimContext): void {
       d.faultEventId = null;
       const t = d.truckId ? s.trucks[d.truckId] : undefined;
       d.status = t ? (isDockedStatus(t) ? 'occupied' : 'reserved') : 'available';
-      record(ctx, 'success', `Dock ${d.number} back online`, 'The door fault has been repaired.', { kind: 'dock', id: d.id });
+      record(ctx, 'success', `${dockName(d)} back online`, 'The door fault has been repaired.', { kind: 'dock', id: d.id });
     }
     const t = d.truckId ? s.trucks[d.truckId] : undefined;
     if (d.truckId && !t) {
@@ -69,7 +69,7 @@ export function dockSystem(ctx: SimContext): void {
     // the roll-up door is heard as it starts to open for a docked truck and as it starts to close after one
     if ((was <= 0 && d.door > 0) || (was >= 1 && d.door < 1)) {
       const at = ctx.L.docks.find((k) => k.id === d.id);
-      if (at) ctx.fx.push({ type: 'sound', id: 'dockDoor', x: at.x, z: DOCK_WALL_Z });
+      if (at) ctx.fx.push({ type: 'sound', id: 'dockDoor', x: at.x, z: dockWallZ(d.id) });
     }
     if (t) t.doors = clamp(t.doors + (docked ? dt * 1.2 : -dt * 1.2), 0, 1);
     if (docked && t) {
@@ -126,7 +126,7 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
         const p = s.pallets[pid];
         if (!p || p.taskId || p.loc.kind !== 'slot') continue;
         const def = ctx.L.slots[p.loc.slotId];
-        if (def?.kind !== 'stage') continue;
+        if (def?.kind !== 'stage' && def?.kind !== 'hold') continue;
         const k = createTask(s, 'load', { kind: 'slot', slotId: p.loc.slotId }, { kind: 'truck', truckId: t.id }, {
           palletId: pid,
           truckId: t.id,
@@ -174,7 +174,7 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
   const stalled = s.time - t.lastProgressAt > 18 && !working;
   if (offline) {
     setTruckStatus(t, 'waiting', s.time);
-    t.note = `Dock ${d.number} is offline`;
+    t.note = `${dockName(d)} is offline`;
     t.waitCause = 'fault';
   } else if (stalled) {
     setTruckStatus(t, 'waiting', s.time);

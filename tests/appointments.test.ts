@@ -154,7 +154,7 @@ test('a slot takes no more booked arrivals of a direction than the doors that ta
   const inDoors = doorsFor(h.s, 'inbound');
   const outDoors = doorsFor(h.s, 'outbound');
   assert.equal(inDoors, 1, 'the unit: one door for deliveries');
-  assert.equal(outDoors, 1, 'and one for orders (a conveyor door never takes one)');
+  assert.equal(outDoors, 2, 'and two for orders (a conveyor door never takes one)');
   const a = delivery(h, 30);
   const b = delivery(h, 30);
   b.eta = a.eta + 15 * MIN;

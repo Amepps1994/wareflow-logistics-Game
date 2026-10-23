@@ -12,7 +12,7 @@
 import type { GameState, Truck, TruckStatus, Vec2, YardTractor } from '../../types/game';
 import { TRUCK, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import type { TruckSpec } from '../config/vehicles';
-import { LANES, STALL_XS, dockX } from '../layout/siteLayout';
+import { HUB, LANES, STALL_XS, dockDir, dockName, dockWallZ, dockX } from '../layout/siteLayout';
 import * as routes from '../layout/truckRoutes';
 import type { SimContext } from '../simulation/context';
 import { isOnSite, notify, specOf } from '../simulation/helpers';
@@ -65,22 +65,23 @@ export function dispatchToDock(ctx: SimContext, t: Truck): boolean {
   if (rest !== 'gate' && rest !== 'stall') return false;
   const spec = specOf(t);
   const dx = dockX(dockId);
+  const dir = dockDir(dockId);
   d.truckId = t.id;
   d.status = 'reserved';
   d.queue = d.queue.filter((q) => q !== t.id);
   let path: Vec2[];
   if (rest === 'gate') {
-    path = routes.gateToDock(spec, t.pts[0]!, dx).path;
+    path = routes.gateToDock(spec, t.pts[0]!, dx, dir).path;
     if (s.gate.entryTruck === t.id) s.gate.entryTruck = null;
   } else {
-    path = routes.stallToDock(spec, t.stall!, t.pts[0]!, dx).path;
+    path = routes.stallToDock(spec, t.stall!, t.pts[0]!, dx, dir).path;
     releaseStall(ctx, t);
   }
   t.motion = makeMotion(path, false, 'dockApproach');
   t.motion.dockX = dx;
   t.goal = { kind: 'dock', dockId };
   setTruckStatus(t, 'movingToDock', s.time);
-  t.note = `Heading to Dock ${d.number}`;
+  t.note = `Heading to ${dockName(d)}`;
   if (isSet(t.waitStartAt)) {
     t.waitTotal += s.time - t.waitStartAt;
     t.waitStartAt = NOT_SET;
@@ -123,7 +124,7 @@ export function sendToStall(ctx: SimContext, t: Truck): boolean {
     t.motion = makeMotion(routes.gateToStall(spec, t.pts[0]!, stall), false, 'stallPark');
     if (s.gate.entryTruck === t.id) s.gate.entryTruck = null;
   } else {
-    t.motion = makeMotion(routes.dockToStall(spec, t.pts[0]!, stall), false, 'stallPark');
+    t.motion = makeMotion(routes.dockToStall(spec, t.pts[0]!, stall, t.assignedDock ? dockDir(t.assignedDock) : 1), false, 'stallPark');
     pullOut(ctx, t);
   }
   t.goal = { kind: 'stall', stall };
@@ -165,11 +166,16 @@ function pullOut(ctx: SimContext, t: Truck): void {
 /** Room a truck pulling out leaves along the lane before its dock is handed on (m), and the longest it may hold it (sim s). */
 const CLEAR_OF_DOCK = { metres: 13, maxHold: 90 };
 
-/** Hand a dock on once the truck that pulled out of it is clear of its approach (heading east along the dock lane, or gone). */
+/**
+ * Hand a dock on once the truck that pulled out of it is clear of its approach (heading east along the dock lane, or
+ * gone; from a north door, heading west along the north dock lane).
+ */
 function releaseClearedDock(s: SimContext['s'], t: Truck): void {
   if (!t.clearingDock) return;
   const x = dockX(t.clearingDock);
-  const clear = !t.spawned || t.pts.every((p) => p.x > x + CLEAR_OF_DOCK.metres || p.z > LANES.dock.east + 3) || s.time - t.statusSince > CLEAR_OF_DOCK.maxHold;
+  const north = dockDir(t.clearingDock) < 0;
+  const away = (p: Vec2) => (north ? p.x < x - CLEAR_OF_DOCK.metres || p.z < HUB.northLane.west - 3 : p.x > x + CLEAR_OF_DOCK.metres || p.z > LANES.dock.east + 3);
+  const clear = !t.spawned || t.pts.every(away) || s.time - t.statusSince > CLEAR_OF_DOCK.maxHold;
   if (!clear) return;
   const d = s.docks[t.clearingDock];
   if (d && d.truckId === t.id) {
@@ -191,7 +197,7 @@ export function sendToExit(ctx: SimContext, t: Truck): boolean {
     t.motion = makeMotion(routes.stallToExitGate(spec, t.stall!, t.pts[0]!), false, 'exitGate');
     releaseStall(ctx, t);
   } else if (rest === 'dock') {
-    t.motion = makeMotion(routes.dockToExitGate(spec, t.pts[0]!), false, 'exitGate');
+    t.motion = makeMotion(routes.dockToExitGate(spec, t.pts[0]!, t.assignedDock ? dockDir(t.assignedDock) : 1), false, 'exitGate');
     pullOut(ctx, t);
   } else return false;
   // a truck that was queued for a dock gives up its place
@@ -321,7 +327,7 @@ function idleLogic(ctx: SimContext, t: Truck): void {
           dispatchToDock(ctx, t);
           return;
         }
-        t.note = d?.status === 'offline' ? `Dock ${d.number} is offline` : `Queued for Dock ${d?.number ?? '?'}`;
+        t.note = d?.status === 'offline' ? `${dockName(d)} is offline` : d ? `Queued for ${dockName(d)}` : 'Queued for a dock';
       } else {
         t.note = t.hold ? 'On hold in staging' : waitingForDockNote(s, t);
       }
@@ -399,17 +405,17 @@ function arrive(ctx: SimContext, t: Truck): void {
       const n = t.pts.length;
       const rear = t.pts[n - 1]!;
       const backward = norm(sub(rear, t.pts[n - 2]!));
-      const path = routes.reverseIntoDock(spec, rear, backward, m.dockX);
+      const path = routes.reverseIntoDock(spec, rear, backward, m.dockX, t.assignedDock ? dockDir(t.assignedDock) : 1);
       t.motion = makeMotion(path, true, 'docked');
       t.motion.docking = true;
       t.motion.dockX = m.dockX;
       setTruckStatus(t, 'docking', s.time);
-      t.note = `Reversing onto Dock ${t.assignedDock?.slice(1) ?? ''}`;
+      t.note = `Reversing onto ${t.assignedDock && s.docks[t.assignedDock] ? dockName(s.docks[t.assignedDock]!) : 'the dock'}`;
       ctx.fx.push({ type: 'sound', id: 'reverseBeep', x: rear.x, z: rear.z });
       break;
     }
     case 'docked': {
-      t.pts = routes.dockedChain(spec, m.dockX);
+      t.pts = routes.dockedChain(spec, m.dockX, t.assignedDock ? dockDir(t.assignedDock) : 1);
       t.dockedAt = s.time;
       t.lastProgressAt = s.time;
       setTruckStatus(t, t.direction === 'inbound' ? 'unloading' : 'loading', s.time);
@@ -424,7 +430,7 @@ function arrive(ctx: SimContext, t: Truck): void {
         if (sh.type === 'inbound') sh.status = 'unloading';
       }
       t.note = t.direction === 'inbound' ? 'Docked, waiting for forklifts' : 'Docked, loading';
-      ctx.fx.push({ type: 'sound', id: 'loadClunk', x: m.dockX, z: -13 });
+      ctx.fx.push({ type: 'sound', id: 'loadClunk', x: m.dockX, z: t.assignedDock ? dockWallZ(t.assignedDock) + dockDir(t.assignedDock) : -13 });
       break;
     }
     case 'exitGate':

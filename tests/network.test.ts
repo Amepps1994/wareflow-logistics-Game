@@ -7,7 +7,7 @@ import { createInitialState } from '../src/game/simulation/createInitialState';
 import { createCommands } from '../src/game/simulation/commands';
 import { makeContext } from '../src/game/simulation/context';
 import { earn, notify } from '../src/game/simulation/helpers';
-import { getLayout } from '../src/game/layout/siteLayout';
+import { forkliftDocks, getLayout } from '../src/game/layout/siteLayout';
 import { siteLive } from '../src/game/ui-model/network';
 import { DEFAULT_SETTINGS, makeSaveFile, restoreSave } from '../src/game/save/saveSystem';
 import { SITE_BY_ID, canBuyUpgrade, needsBiggerSize, upgradeEffectText, upgradeLimit } from '../src/game/config/sites';
@@ -60,14 +60,15 @@ test('each site opens with its own fixtures, fleet and stock, each bigger than t
     const def = SITE_BY_ID[id];
     const s = n.sites.get(id)!.state;
     const L = getLayout(s);
-    assert.deepEqual(s.building, { size: def.size, expansions: 0, sorting: true }, `${id} opens at its size, with its sorting area built in`);
+    assert.deepEqual(s.building, { size: def.size, expansions: 0, sorting: true, hub: true }, `${id} opens at its size, as a parcel hub with its sort hall built in`);
     assert.ok(L.sortingArea && Object.values(s.docks).some((d) => d.conveyor === 'fitted'), `${id} opens with a conveyor`);
-    assert.equal(L.docks.length, def.start.docks, `${id} docks`);
+    assert.equal(forkliftDocks(L).length, def.hubStart.docks, `${id} loading docks`);
+    assert.equal(L.docks.filter((d) => d.side === 'north').length, def.hubStart.inDocks, `${id} inbound doors`);
     assert.equal(L.rackFaces, def.start.rackFaces, `${id} rack lines`);
     assert.equal(L.coldRoom, def.start.coldRoom, `${id} cold room`);
     assert.equal(Object.keys(s.forklifts).length, def.forklifts, `${id} forklifts`);
     // each forklift's panel names docks the site has (four-dock Riverside's used to say "Docks 3–5")
-    for (const f of Object.values(s.forklifts)) for (const k of f.homeZone.match(/\d+/g)!.map(Number)) assert.ok(k <= L.docks.length, `${id} ${f.id}: ${f.homeZone}`);
+    for (const f of Object.values(s.forklifts)) for (const k of f.homeZone.match(/\d+/g)!.map(Number)) assert.ok(k <= forkliftDocks(L).length, `${id} ${f.id}: ${f.homeZone}`);
     const stored = Object.values(s.pallets).filter((p) => p.loc.kind === 'slot');
     for (const p of stored) {
       const slot = L.slots[(p.loc as { slotId: string }).slotId]!;

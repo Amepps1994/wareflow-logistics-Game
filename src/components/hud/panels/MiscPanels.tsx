@@ -1,6 +1,6 @@
 import { useSim, rowsEqual } from '../../../hooks/useSim';
 import { useUiStore } from '../../../stores/uiStore';
-import { getLayout } from '../../../game/layout/siteLayout';
+import { dockName, getLayout } from '../../../game/layout/siteLayout';
 import { product, STORAGE_LABEL } from '../../../data/products';
 import { carrier } from '../../../data/carriers';
 import { TRUCK_STATUS_LABEL, shipmentClock, shipmentStatusText, shipmentTone } from '../../../game/ui-model/describe';
@@ -44,7 +44,7 @@ export function PalletPanel({ id }: { id: string }) {
       where = `On ${p.loc.truckId}`;
       locRef = { kind: 'truck', id: p.loc.truckId };
     } else if (p.loc.kind === 'conveyor') {
-      where = `On the conveyor from Dock ${p.loc.dockId.slice(1)}`;
+      where = `On the conveyor from ${st.docks[p.loc.dockId] ? dockName(st.docks[p.loc.dockId]!) : `Dock ${p.loc.dockId.slice(1)}`}`;
       whereTone = 'accent';
       locRef = { kind: 'dock', id: p.loc.dockId };
     } else {
@@ -352,6 +352,11 @@ export function ShipmentPanel({ id }: { id: string }) {
       priority: sh.priority,
       truckId: sh.truckId && st.trucks[sh.truckId] ? sh.truckId : null,
       dock: sh.dockId ?? sh.plannedDock,
+      dockName: (() => {
+        const id = sh.dockId ?? sh.plannedDock;
+        const d = id ? st.docks[id] : undefined;
+        return id ? (d ? dockName(d) : `Dock ${id.slice(1)}`) : null;
+      })(),
       eta: clockString(sh.eta),
       clockLabel: clock.label,
       clockText: clock.text,
@@ -393,7 +398,7 @@ export function ShipmentPanel({ id }: { id: string }) {
           <KV label="To">{v.type === 'inbound' ? v.here : v.destination}</KV>
           <KV label="Carrier">{v.carrier}</KV>
           <KV label="Truck">{v.truckId ? <EntityLink entity={{ kind: 'truck', id: v.truckId }}>{v.truckId}</EntityLink> : '—'}</KV>
-          <KV label="Dock">{v.dock ? `Dock ${v.dock.slice(1)}` : 'Not assigned'}</KV>
+          <KV label="Dock">{v.dockName ?? 'Not assigned'}</KV>
           <KV label="ETA">{v.eta}</KV>
           <KV label={v.clockLabel} tone={v.overdue ? 'bad' : undefined}>
             {v.clockText}
