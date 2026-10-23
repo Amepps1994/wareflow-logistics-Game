@@ -38,7 +38,7 @@ import { conveyorDockFor } from '../systems/conveyorSystem';
 import { capacityForecast } from '../systems/capacityForecast';
 import { bunchedArrivals } from './schedule';
 import { inService } from '../systems/maintenance';
-import { LIMIT_LABEL, capacityView, offerCapacity } from './capacity';
+import { LIMIT_LABEL, capacityView, conveyorDoorTip, offerCapacity, spareConveyorDock } from './capacity';
 import { remaining } from './contracts';
 import { CONVEYOR } from '../layout/conveyors';
 
@@ -831,7 +831,10 @@ export function bottlenecks(s: GameState): Bottleneck[] {
     const moreDocks = waiting.length >= 3 ? buyable(s.building?.hub && inboundMost ? 'inboundDock' : 'extraDock') : undefined;
     // a door one of them may use stands free: assign it; otherwise every such door is taken and they go to the next free
     const free = waiting.some((t) => Object.values(s.docks).some((d) => !d.truckId && d.status === 'available' && d.conveyor !== 'fitting' && (d.mode === 'any' || d.mode === t.direction)));
-    const what = free ? `Assign a dock${moreDocks ? ' or add another one' : ''}.` : `Every door they may use is taken: they go to the next one free${moreDocks ? ', and another door adds one' : ''}.`;
+    // order trucks queueing while a second conveyor door stands free: one taken out loads orders too (never at a hub)
+    const belt = !free && waiting.some((t) => t.direction === 'outbound') ? spareConveyorDock(s) : undefined;
+    const tip = belt && !belt.truckId ? ` ${conveyorDoorTip(belt)}` : '';
+    const what = free ? `Assign a dock${moreDocks ? ' or add another one' : ''}.` : `Every door they may use is taken: they go to the next one free${moreDocks ? ', and another door adds one' : ''}.${tip}`;
     out.push({
       id: 'yard',
       tone: waiting.length >= 3 || min >= 25 ? 'warn' : 'info',

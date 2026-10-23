@@ -14,7 +14,7 @@ import { capacityView, offerCapacity, shortRows } from '../src/game/ui-model/cap
 import { upgradeImpact } from '../src/game/ui-model/upgradeImpact';
 import { bottlenecks, yardWhy } from '../src/game/ui-model/views';
 import { afterAction, type DecisionNote } from '../src/game/ui-model/dayReport';
-import { createInitialState } from '../src/game/simulation/createInitialState';
+import { createInitialState, createSiteState } from '../src/game/simulation/createInitialState';
 import { createCommands } from '../src/game/simulation/commands';
 import { Simulation } from '../src/game/simulation/Simulation';
 import type { ContractTerms, GameState, Truck } from '../src/types/game';
@@ -290,4 +290,30 @@ test('Needs attention says why trucks wait for a door: how many for how many doo
   belt.status = 'offline';
   s.trucks.c = t('c', 'inbound', 'waitingAtGate');
   assert.equal(yardWhy(s, [s.trucks.a!, s.trucks.c]), `1 order for 1 order door (Dock ${out.number}'s truck waits for stock); 1 delivery for 1 delivery door (1 shut for a fault). `);
+});
+
+test('orders queueing at a classic site with two conveyor doors: the doors advice says one could load orders; with one, it does not', () => {
+  // a classic building (a career from before the hub) with two of its three doors on conveyors; a hub's inbound doors are never spare
+  const s = createInitialState({ tutorial: false, seed: 20481, start: 'classic' });
+  for (const d of Object.values(s.docks)) Object.assign(d, d.id === 'D1' ? { mode: 'outbound' } : { conveyor: 'fitted', mode: 'inbound', beltAt: 0 });
+  const f = capacityForecast(s);
+  const docks = f.dimensions.find((d) => d.id === 'docks')!;
+  docks.utilisation = 0.8;
+  docks.queue = [{ direction: 'outbound', doors: 2, trucksPerHour: 6, minutesPerTruck: 20, utilisation: 0.95, waitChance: 0.8, waitMinutes: 25, risk: 'high', cause: 'doors', shared: false }];
+  f.bottleneck = 'docks';
+  f.status = 'stretched';
+  const v = capacityView(s, f);
+  assert.match(v.advice, /Dock 3 has a conveyor, so it takes deliveries only/);
+  assert.doesNotMatch(v.advice, /Otherwise weigh offers/);
+  delete s.docks.D3!.conveyor;
+  s.docks.D3!.mode = 'any';
+  assert.doesNotMatch(capacityView(s, f).advice, /has a conveyor/, 'the last conveyor door is kept');
+  const base = createInitialState({ tutorial: false, seed: 20481 });
+  const hub = createSiteState('riverside', { seed: 20481, time: 0, tick: 0, day: 1, cash: 50000, reputation: 80, progress: base.progress });
+  const g = capacityForecast(hub);
+  const hd = g.dimensions.find((d) => d.id === 'docks')!;
+  hd.queue = [{ direction: 'outbound', doors: 2, trucksPerHour: 6, minutesPerTruck: 20, utilisation: 0.95, waitChance: 0.8, waitMinutes: 25, risk: 'high', cause: 'doors', shared: false }];
+  g.bottleneck = 'docks';
+  g.status = 'stretched';
+  assert.doesNotMatch(capacityView(hub, g).advice, /has a conveyor/, 'a hub keeps its inbound doors');
 });

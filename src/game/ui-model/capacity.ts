@@ -4,7 +4,7 @@
  * change, a door setting, or nothing short of turning work down), and what the figures leave out. One reading of
  * systems/capacityForecast for every place that shows it, so they never disagree.
  */
-import type { EntityRef, GameState, ShiftId, UpgradeId } from '../../types/game';
+import type { Dock, EntityRef, GameState, ShiftId, UpgradeId } from '../../types/game';
 import { capacityForecast, doorRemedy, type CapacityDimension, type CapacityForecast, type CapacityId, type ForecastChange, type Risk } from '../systems/capacityForecast';
 import { canBuyUpgrade } from '../config/sites';
 import { UPGRADE_BY_ID } from '../config/upgrades';
@@ -88,6 +88,24 @@ export interface CapacityView {
 function doorWord(q: { direction: 'inbound' | 'outbound'; doors: number; shared: boolean }): string {
   const what = q.shared ? '' : q.direction === 'inbound' ? 'delivery ' : 'order ';
   return `${what}door${q.doors === 1 ? '' : 's'}`;
+}
+
+/**
+ * A conveyor door the site could give to orders: the highest-numbered of two or more fitted (one always stays), so
+ * deliveries keep a conveyor. Taken out, it takes both directions and forklifts unload its deliveries. In two-site test
+ * careers whose second site jammed at its two order doors (seeds 3, 5 and 8), taking one of its two out on opening
+ * halved its late shipments or better (docs/bug-sweep-2026-10-23.md).
+ */
+export function spareConveyorDock(s: GameState): Dock | undefined {
+  // (a hub's inbound doors are in its north wall and keep their conveyors: none there is spare)
+  const fitted = Object.values(s.docks)
+    .filter((d) => d.conveyor === 'fitted' && d.side !== 'north')
+    .sort((a, b) => b.number - a.number);
+  return fitted.length >= 2 ? fitted[0] : undefined;
+}
+
+export function conveyorDoorTip(d: Dock): string {
+  return `Dock ${d.number} has a conveyor, so it takes deliveries only: with the conveyor taken out (its panel) it loads orders too, and forklifts unload its deliveries.`;
 }
 
 /** "about 9 min", "a few minutes" under 3 (the figure is an estimate: no decimals). */
@@ -230,12 +248,15 @@ function explain(s: GameState, f: CapacityForecast, d: CapacityDimension): { why
         const other = q.direction === 'inbound' ? 'outbound' : 'inbound';
         // (a hub's doors are each kind for good: no door there is opened to both)
         const swap = !hub && !q.shared && docks.find((x) => !x.conveyor && x.mode === other);
+        // orders queue while a second conveyor door takes deliveries only: one taken out loads orders too (not at a hub)
+        const belt = q.direction === 'outbound' && !swap ? spareConveyorDock(s) : undefined;
         const grow = !more && nextSize(s);
         const parts = [
           more ? doorWords : grow ? `This building has no room for another ${remedy === 'inboundDock' ? 'inbound door' : 'dock'}: the next size (${grow.name}) has more doors.` : '',
           swap ? `${dockName(swap)} is kept to ${other === 'inbound' ? 'deliveries' : 'orders'}: opened to both (its panel), it takes ${q.direction === 'inbound' ? 'deliveries' : 'orders'} too.` : '',
+          belt ? conveyorDoorTip(belt) : '',
           'A dock checker at every door turns trucks round quicker.',
-          more || swap ? '' : `Otherwise weigh offers that add ${q.direction === 'inbound' ? 'deliveries' : 'orders'} at the rush.`,
+          more || swap || belt ? '' : `Otherwise weigh offers that add ${q.direction === 'inbound' ? 'deliveries' : 'orders'} at the rush.`,
         ];
         const at = docks.find((x) => (q.direction === 'inbound' ? x.conveyor === 'fitted' || (!x.conveyor && x.mode !== 'outbound') : !x.conveyor && x.mode !== 'inbound'));
         if (at) actions.push({ kind: 'look', entity: { kind: 'dock', id: at.id }, label: `Show ${dockName(at)}` });
