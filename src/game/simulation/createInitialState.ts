@@ -583,6 +583,28 @@ export interface SiteOpening {
  * stock from the site catalogue, the first contracts already booked so the
  * yard comes alive within minutes, and the opening cost on its ledger.
  */
+/**
+ * The small unit as a career started between 1.7 and the parcel hub has it: the classic building with its sorting
+ * area, a conveyor at Dock 2 and Dock 1 loading orders. A new career opens as a hub (its inbound door in the north
+ * wall); this turns a fresh unit back into the older one, for the tests of that building and the peaks suite's A/B.
+ */
+export function toClassicUnit(s: GameState): GameState {
+  s.building = { size: 1, expansions: 0, sorting: true };
+  for (const id of Object.keys(s.docks)) if (id.startsWith('N')) delete s.docks[id];
+  for (const d of Object.values(s.docks)) {
+    delete d.side;
+    delete d.conveyor;
+    delete d.beltAt;
+    d.mode = 'outbound';
+  }
+  const d2 = s.docks.D2!;
+  d2.conveyor = 'fitted';
+  d2.mode = 'inbound';
+  d2.beltAt = s.time;
+  for (const m of Object.values(s.staff ?? {})) if (m.post?.kind === 'dock' && !s.docks[m.post.id]) m.post = null;
+  return s;
+}
+
 export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
   const site = siteDef(siteId);
   const s = emptyState(o.seed, siteId);

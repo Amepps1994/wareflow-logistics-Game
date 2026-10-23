@@ -427,10 +427,10 @@ export function yardAutopilot(ctx: SimContext): void {
     if (t.direction !== 'inbound' || t.waitCause !== 'storage' || t.assignedDock) continue;
     if (!outboundWaiting || storageRoom(ctx, t) >= t.cargo.length) t.waitCause = null;
   }
-  // a door being fitted with a conveyor takes nobody new (layout/conveyors.ts); a hub's inbound door with a truck
-  // unloading at it takes one follower, which drives round and waits on the north dock lane (truckSystem followerMayGo)
+  // a door being fitted with a conveyor takes nobody new (layout/conveyors.ts); a hub's eastmost inbound door takes
+  // one follower while a truck has it, which drives round and waits on the north dock lane (truckSystem followerMayGo)
   const free = Object.values(s.docks)
-    .filter((d) => (!d.truckId && d.status === 'available' && d.queue.length === 0 && d.conveyor !== 'fitting') || northLaneQueue(d))
+    .filter((d) => (!d.truckId && d.status === 'available' && d.queue.length === 0 && d.conveyor !== 'fitting') || northLaneQueue(s, d))
     .sort((a, b) => Number(!!a.truckId) - Number(!!b.truckId) || a.number - b.number);
   if (!free.length) return;
   const candidates = Object.values(s.trucks).filter((t) => {

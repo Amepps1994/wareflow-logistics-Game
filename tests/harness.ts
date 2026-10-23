@@ -3,7 +3,7 @@
  * while (optionally until a condition holds) and reach into its state.
  * Tests use Node's built-in runner (`node:test`) through tsx.
  */
-import { createInitialState, type NewGameOptions } from '../src/game/simulation/createInitialState';
+import { createInitialState, toClassicUnit, type NewGameOptions } from '../src/game/simulation/createInitialState';
 import { Simulation } from '../src/game/simulation/Simulation';
 import { createCommands, type Commands } from '../src/game/simulation/commands';
 import { makeContext, type SimContext } from '../src/game/simulation/context';
@@ -45,26 +45,9 @@ export function harness(opts: Partial<NewGameOptions> = {}): Harness {
   };
 }
 
-/**
- * The small unit as a career started between 1.7 and the parcel hub has it: the classic building with its sorting
- * area, a conveyor at Dock 2 and Dock 1 loading orders. A new career opens as a hub (its inbound door in the north
- * wall); this turns a fresh unit back into the older one, for the tests of that building.
- */
+/** The small unit as the classic building (createInitialState.toClassicUnit), for the tests of that building. */
 export function classicUnit(s: GameState): GameState {
-  s.building = { size: 1, expansions: 0, sorting: true };
-  for (const id of Object.keys(s.docks)) if (id.startsWith('N')) delete s.docks[id];
-  for (const d of Object.values(s.docks)) {
-    delete d.side;
-    delete d.conveyor;
-    delete d.beltAt;
-    d.mode = 'outbound';
-  }
-  const d2 = s.docks.D2!;
-  d2.conveyor = 'fitted';
-  d2.mode = 'inbound';
-  d2.beltAt = s.time;
-  for (const m of Object.values(s.staff ?? {})) if (m.post?.kind === 'dock' && !s.docks[m.post.id]) m.post = null;
-  return s;
+  return toClassicUnit(s);
 }
 
 /** No random events, no new bookings from the clients and no new offers, so a test only sees what it sets up. */

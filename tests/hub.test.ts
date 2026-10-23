@@ -149,7 +149,7 @@ test('two people never share a desk', () => {
   assert.ok(atDesk(s, 5) && s.staff[atDesk(s, 5)!]!.role === 'it');
 });
 
-test('at a hub, the delivery next for a busy inbound door drives round once the first is docked, waits on the north lane, and backs in when the door is handed on', () => {
+test('at a hub, the delivery next for a busy inbound door drives round behind the first, waits on the north lane, and backs in when the door is handed on', () => {
   const h = harness({ start: 'unit' });
   const s = h.s;
   quiet(s);
@@ -158,15 +158,16 @@ test('at a hub, the delivery next for a busy inbound door drives round once the 
   const t2 = s.shipments[id]!.truckId!;
   const first = s.trucks[TUTORIAL_TRUCK]!;
   const n1 = s.docks.N1!;
-  assert.ok(h.run(30 * MIN, () => first.status === 'unloading' && first.assignedDock === 'N1'), 'the post van is unloading at the inbound door');
-  // the crew is held up: the first delivery stays on the door a good while
-  n1.beltAt = s.time + 30 * MIN;
-  // the next delivery is queued for the door and sets off while the first is still on it, rather than waiting at the gate
-  assert.ok(h.run(10 * MIN, () => s.trucks[t2]!.status === 'movingToDock' && s.trucks[t2]!.assignedDock === 'N1'), 'the next delivery heads round while the door is busy');
+  // the next delivery is queued for the door and sets off while the first still has it, rather than waiting at the gate
+  assert.ok(h.run(30 * MIN, () => s.trucks[t2]!.status === 'movingToDock' && s.trucks[t2]!.assignedDock === 'N1'), 'the next delivery heads round while the door is busy');
   assert.deepEqual(n1.queue, [t2], 'queued for the door');
   assert.equal(n1.truckId, TUTORIAL_TRUCK, 'which the first still holds');
+  assert.ok(first.status === 'movingToDock' || first.status === 'docking' || isDockedStatus(first), `the first is on its way or at the door (${first.status})`);
   assert.match(s.trucks[t2]!.note, /round to queue/);
-  // it reaches the north dock lane and waits there, at its reverse start east of the door, with the first still on it
+  // the crew is held up: the first delivery stays on the door a good while
+  assert.ok(h.run(30 * MIN, () => first.status === 'unloading' && first.assignedDock === 'N1'), 'the post van is unloading at the inbound door');
+  n1.beltAt = s.time + 30 * MIN;
+  // the follower reaches the north dock lane and waits there, at its reverse start east of the door, with the first still on it
   assert.ok(h.run(20 * MIN, () => truckAtRest(s.trucks[t2]!) === 'approach'), 'waiting on the north lane');
   const t = s.trucks[t2]!;
   assert.ok(isDockedStatus(first), 'the first is still at the door');

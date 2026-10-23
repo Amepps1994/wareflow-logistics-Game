@@ -55,7 +55,7 @@ export function truckCommands({ S, ctx }: CommandEnv) {
       else d.queue.push(t.id);
     }
     // first for a hub's inbound door a truck is unloading at: it drives round and waits on the north lane
-    if (followerMayGo(d, t) && dispatchToDock(c, t)) return ok(`${dockName(d)} is busy: ${t.id} drives round to queue for it on the north lane.`);
+    if (followerMayGo(s, d, t) && dispatchToDock(c, t)) return ok(`${dockName(d)} is busy: ${t.id} drives round to queue for it on the north lane.`);
     if (truckAtRest(t) === 'gate') sendToStall(c, t);
     return ok(`${dockName(d)} is busy: ${t.id} queued (position ${d.queue.indexOf(t.id) + 1}).`);
   }

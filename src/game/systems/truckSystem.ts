@@ -15,7 +15,7 @@ import type { TruckSpec } from '../config/vehicles';
 import { HUB, LANES, STALL_XS, dockDir, dockName, dockWallZ, dockX } from '../layout/siteLayout';
 import * as routes from '../layout/truckRoutes';
 import type { SimContext } from '../simulation/context';
-import { isOnSite, notify, specOf } from '../simulation/helpers';
+import { isDockedStatus, isOnSite, notify, specOf } from '../simulation/helpers';
 import { boxGap, chainBoxes, clamp, cumulative, dist, dragFollower, lerp, norm, sampleAt, segSegDist, smoothstep, sub, turnAhead } from '../../utils/math';
 import { NOT_SET, isSet } from '../../utils/format';
 import { TRACTOR, tractorAssisting, tractorBody, tractorBox } from './yardSystem';
@@ -59,18 +59,29 @@ export function truckAtRest(t: Truck): 'gate' | 'stall' | 'dock' | 'approach' | 
 }
 
 /**
- * A hub's inbound doors are a ring road away: a delivery queued first for one sets off while the truck at it is
- * still unloading, drives round and waits on the north dock lane at its reverse start, and backs in the moment the
- * door is handed on to it, as trucks queue at a real hub (the door no longer stands idle for the drive). It sets off
- * once that truck is docked, not while it is still on its way round itself, so the wait on the lane stays short.
+ * A hub's inbound doors are a ring road away: a delivery queued first for one sets off while the door is still
+ * another truck's, drives round and waits on the north dock lane at the door's reverse start, and backs in the
+ * moment the door is handed on to it, as trucks queue at a real hub; the door no longer stands idle for the drive
+ * round. It sets off once the truck before it has reached the north yard (or is at the door), so it arrives a few
+ * minutes behind and never overtakes it to the reverse start. Only the eastmost inbound door takes a follower: a
+ * truck waiting at a door's reverse start stands across the approach to every door east of it.
  */
-export function followerMayGo(d: Dock, t: Truck): boolean {
-  return d.side === 'north' && d.status === 'occupied' && !!d.truckId && d.truckId !== t.id && d.queue[0] === t.id;
+export function followerMayGo(s: GameState, d: Dock, t: Truck): boolean {
+  if (!laneQueueDoor(s, d) || !d.truckId || d.truckId === t.id || d.queue[0] !== t.id) return false;
+  const holder = s.trucks[d.truckId];
+  return !holder || holder.status !== 'movingToDock' || holder.pts[0]!.z < HUB.northApron.z1;
 }
 
-/** An inbound door at a hub that can take a follower now: a truck docked at it and nobody queued for it yet. */
-export function northLaneQueue(d: Dock): boolean {
-  return d.side === 'north' && d.status === 'occupied' && !!d.truckId && d.queue.length === 0;
+/** An inbound door at a hub that can take a follower now: a truck has it and nobody is queued for it yet. */
+export function northLaneQueue(s: GameState, d: Dock): boolean {
+  return laneQueueDoor(s, d) && !!d.truckId && d.queue.length === 0;
+}
+
+/** The inbound door whose reverse start is east of every other's: the one a truck may queue at on the north lane. */
+function laneQueueDoor(s: GameState, d: Dock): boolean {
+  if (d.side !== 'north' || d.status === 'offline') return false;
+  const x = dockX(d.id);
+  return !Object.values(s.docks).some((o) => o.side === 'north' && o.id !== d.id && dockX(o.id) > x);
 }
 
 /**
@@ -92,7 +103,7 @@ export function dispatchToDock(ctx: SimContext, t: Truck): boolean {
   }
   if (rest !== 'gate' && rest !== 'stall') return false;
   const follower = !!d.truckId && d.truckId !== t.id;
-  if (follower && !followerMayGo(d, t)) return false;
+  if (follower && !followerMayGo(s, d, t)) return false;
   const spec = specOf(t);
   const dx = dockX(dockId);
   const dir = dockDir(dockId);
@@ -357,7 +368,7 @@ function idleLogic(ctx: SimContext, t: Truck): void {
       }
       if (t.assignedDock && !t.hold) {
         const d = s.docks[t.assignedDock];
-        if (d && d.status !== 'offline' && (!d.truckId || d.truckId === t.id || followerMayGo(d, t))) {
+        if (d && d.status !== 'offline' && (!d.truckId || d.truckId === t.id || followerMayGo(s, d, t))) {
           dispatchToDock(ctx, t);
           return;
         }
@@ -389,7 +400,7 @@ function idleLogic(ctx: SimContext, t: Truck): void {
       }
       if (t.assignedDock && !t.hold) {
         const d = s.docks[t.assignedDock];
-        if (d && d.status !== 'offline' && (!d.truckId || d.truckId === t.id || followerMayGo(d, t))) {
+        if (d && d.status !== 'offline' && (!d.truckId || d.truckId === t.id || followerMayGo(s, d, t))) {
           dispatchToDock(ctx, t);
           return;
         }
@@ -470,15 +481,23 @@ function arrive(ctx: SimContext, t: Truck): void {
     case 'dockApproach': {
       const d = t.assignedDock ? s.docks[t.assignedDock] : undefined;
       if (d && d.truckId && d.truckId !== t.id) {
-        // the door is still another truck's: wait here on the north dock lane for it (followerMayGo)
-        setTruckStatus(t, 'queued', s.time);
-        t.note = `Waiting on the north lane for ${dockName(d)}`;
-        if (!isSet(t.waitStartAt)) t.waitStartAt = s.time;
-        break;
+        const holder = s.trucks[d.truckId];
+        const settled = !!holder && (holder.status === 'docking' || isDockedStatus(holder) || holder.clearingDock === d.id || holder.status === 'leaving');
+        if (holder && !settled) {
+          // a follower here before the door's own truck (which would otherwise wait behind it for ever): the door is
+          // its, and the other backs in after it
+          d.queue = [holder.id, ...d.queue.filter((q) => q !== t.id && q !== holder.id)];
+        } else {
+          // the door is still another truck's: wait here on the north dock lane for it (followerMayGo)
+          setTruckStatus(t, 'queued', s.time);
+          t.note = `Waiting on the north lane for ${dockName(d)}`;
+          if (!isSet(t.waitStartAt)) t.waitStartAt = s.time;
+          break;
+        }
       }
-      if (d && !d.truckId) {
+      if (d && d.truckId !== t.id) {
         d.truckId = t.id;
-        d.status = 'reserved';
+        if (d.status !== 'offline') d.status = 'reserved';
         d.queue = d.queue.filter((q) => q !== t.id);
       }
       startReverse(ctx, t);
@@ -696,11 +715,15 @@ function cycleLeader(s: SimContext['s'], t: Truck): boolean {
   return false;
 }
 
-/** Both trucks are in the same one-way queue (road → gate, or check-out → road). */
+/**
+ * Both trucks are in the same one-way queue (road → gate, or check-out → road), or the one in the way is backing
+ * onto the door both are for (a follower on a hub's north lane waits for it to clear the lane).
+ */
 function singleFile(t: Truck, by: Truck): boolean {
   const gateLine = (x: Truck) => x.status === 'approaching' || x.status === 'waitingAtGate';
   const exitLine = (x: Truck) => x.status === 'leaving' || x.status === 'inTransit';
-  return (gateLine(t) && gateLine(by)) || (exitLine(t) && exitLine(by));
+  const sameDoor = t.goal.kind === 'dock' && by.goal.kind === 'dock' && t.goal.dockId === by.goal.dockId && by.status === 'docking';
+  return (gateLine(t) && gateLine(by)) || (exitLine(t) && exitLine(by)) || sameDoor;
 }
 
 /** Distance along our path to the first other vehicle in the way, and which one (`truck` is null for the yard tractor). */

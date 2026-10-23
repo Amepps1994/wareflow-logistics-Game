@@ -1,0 +1,171 @@
+# The parcel hub (October 2026)
+
+What was done to turn the warehouse into a parcel carrier's hub, the way Royal Mail, DHL, Evri or DPD run one:
+parcels come in at one side, go onto conveyor belts, are sorted into cages by staff, repacked where a cage arrived
+damaged, held for their order, and loaded onto vans at the opposite side for delivery. The building is bigger: one
+half takes the deliveries, the opposite half loads the orders, and the sorting, repacking and holding stand in the
+middle. Andrew chose which wall takes which traffic (2026-10-23): the vans load at the south wall, the near one,
+where the yard, gate, truck park and tractor already were, and the deliveries arrive at a new north wall.
+
+Everything here is on branch `claude/project-thread-lfy7wk` (worktree `.worktrees\parcel-hub`), off main 3478328
+(1.16.3), local commits only; nothing has been pushed.
+
+## The shape
+
+- **The building** (`layout/siteLayout.ts` `HUB`): x -46..36, z -54..-14, a longer and deeper shed than the classic
+  one (which stays as it was for every site saved before the hub). One forklift spine, the cross aisle, is kept at
+  its height: every protected flow system (lane admission, the own-door rule, the junction boxes, hold and queue
+  spots, the dead-end zone locks) works unchanged on it.
+- **Inbound doors** in the north wall (`N1`..`N4`, "Inbound door n"), every one a conveyor door: a boom, a feeder
+  that climbs to an overhead line behind the wall and runs west to the root over the sort hall. No forklift lane
+  reaches them; the dock crew lifts the cages onto the boom. A north yard behind them (apron, a two-lane north dock
+  lane, a fence) is reached by a ring road round the west end of the building: the connector lane extended north.
+  Trucks approach eastbound along the lane nearer the building, reverse onto their door from a start east of it, and
+  leave along the farther lane, back round the west end to the exit.
+- **Loading doors** in the south wall (`D1`..`D5`, "Dock n") at the classic bays: the forklifts stage orders in the
+  door lanes and load the vans and lorries; the yard, gate, stalls, tractor and office are where they were. A hub's
+  doors keep to their wall: no door is opened to both directions, no conveyor fitted to a loading door or taken out
+  of an inbound one (the commands refuse, the panels offer nothing).
+- **The sort hall** in the middle: two sort lanes side by side (`sort` and `sort2`, SRT-1..16, each with its own
+  entry from the cross aisle), the sort benches along their north edge, and the **repack bench** (RPK-1..2) at the
+  east end of the second lane.
+- **The holding strip** south of the cross aisle at its east end (HLD-1..16, zone `hold`).
+- The west end keeps the chargers, the hazard cage and the rack aisles; the cold room moved to x 14..30; the break
+  area and the staff door stand at the east wall; the office is set back a little.
+- **Sizes**: the small unit opens with two loading doors and one inbound door, a warehouse with three and two, a
+  distribution centre with four and three (`config/warehouse.ts` `SizeDef.hub`, `config/sites.ts` `hubStart`).
+  **Additional loading dock** builds another door on the yard, the new **Additional inbound door** another conveyor
+  door in the north wall, each up to what the size holds.
+
+## The flow
+
+- Deliveries ride the conveyor into the sort lanes; a sorter scans, checks and labels each cage. A cage that arrived
+  damaged goes to the repack bench (`inventorySystem`, a `move` task) and a sorter repacks it there
+  (`staffSystem.sortBeat`, `STAFF.repackSeconds` 7, a rookie's 70 game seconds) before it goes on, so no damage claim
+  follows it to the customer; `metrics.repackedToday` counts them.
+- Conveyed loads are balanced between the two sort lanes by what each is holding (`conveyorSystem.claimLane`).
+- Cross-docking and put-away are unchanged. Picks for an order stage at its planned door's lane first; only when
+  that lane is full and the order's truck is not on site yet do they go to the holding strip, and the load tasks
+  come from there once the truck docks (`taskSystem`, `dockSystem`). A holding-first rule was tried first and
+  collapsed reputation (every early pick went the long way round): it is not what was kept.
+- **Queueing at the inbound doors** (`truckSystem.followerMayGo`): a hub's inbound doors are a ring road away, and a
+  delivery held its door for the whole drive round, so the next one waited at the gate while the door stood idle and
+  stock ran short at the evening peaks. Now the delivery next for the eastmost inbound door sets off once the truck
+  before it has reached the north yard, drives round and waits on the north dock lane at the door's reverse start,
+  and backs in the moment the door is handed on, as trucks queue at a real hub. Only the eastmost door takes such a
+  follower (a truck waiting at a door's reverse start stands across the approach to every door east of it); a
+  follower that somehow arrives first is given the door and the other backs in after it; one waiting there can be
+  sent away, not held or re-assigned. The first version (set off only once the truck ahead was docked) still left
+  the door idle for small loads; the second (set off at once) let a follower from a stall overtake the door's own
+  truck to the reverse start, which then waited behind it for ever: the replay of grow seed 2 found that deadlock,
+  and the "reached the north yard" rule is what remains.
+- **Which door gives**: the workload and the capacity forecast now say which side's doors are the tighter
+  (`Workload.docksIn/docksOut`, `CapacityDimension.side`), `doorRemedy()` names an inbound door or a loading dock,
+  the Contracts tab offers that one, and the career player (the peaks suite's player) buys that kind. The grow message
+  names a hub's new doors apart ("Dock 3, Inbound door 2 and 2 more rack lines built").
+
+## The world
+
+- `render/layers/warehouse.ts`: the longer building, dock faces in both walls (pits, portals, roll-up doors,
+  bollards, curtains, the deck gear turned for the north wall), the sort hall's two lanes with their benches and the
+  repack bench, the holding strip's paint and words, the north corridor and the east-wall walkway, floor numbers
+  on both aprons, the cold room from the layout.
+- `layers/apron.ts`: bays on both aprons, the north ones labelled "IN n". `layers/yardWear.ts`: the north lane, the
+  connector and puddles. `layers/staticWorld.ts`: the site box, the north lanes and apron, containers and pallets
+  moved, trees filtered, poles, the river, harbour and interstate shifted with the site.
+- `layers/conveyors.ts`: booms and arches per dock wall. `layers/picks.ts`, `picking.ts`: the building box and a
+  proxy per dock wall. `operationsView.ts`: the north boxes, the sort lanes and the holding strip. Night lights,
+  weather, footprints, labels and the tutorial pin follow the building.
+- `scripts/world-shots.mjs --set=hub`: a camera set for the hub (north yard, inbound door, sort hall, repack bench,
+  holding strip, break area, the Operations view).
+
+## Words
+
+- Dock panel: side and name, a hint on the inbound doors, the wall; mode and conveyor controls only on classic
+  doors. Fleet, truck and misc panels, the top bar's search and the left stack name the doors by `dockName()`.
+  Upgrades page: the inbound door card with its icon, the size card's door counts, the hub flag kept through the
+  preview. Capacity (Contracts) tab: the door remedy and its words at a hub.
+- README: a "The parcel hub" section before the sorting-area one.
+
+## Checks
+
+- 744 tests (`npm test`), lint and typecheck pass; the acceptance scenario (`sim:test`) passes. New tests: the hub's
+  cross-dock, dock-to-stock and desks (`tests/hub.test.ts`), the north-lane queue, the door remedy by side
+  (`tests/capacity.test.ts`); the tests of the older unit use `tests/harness.ts classicUnit()`.
+- `sim:peaks` (36 runs, against `tests/fixtures/peaks/baseline-post-1.12.json`): the classic `grown` scenario is
+  identical to the baseline (the classic building is untouched). The hub scenarios are a different building and read
+  differently:
+
+  | scenario | collapsed (classic → hub) | reputation median (min) | on time % | shipments | reputation lost, by cause |
+  | --- | --- | --- | --- | --- | --- |
+  | grow (12) | 1 → 4 | 88.4 (55.8) → 87.4 (21) | 92 → 95.5 | 547 → 651 | late, declined, damaged → late, road, declined |
+  | grow-reload (6) | 0 → 1 | 89.3 (82.1) → 89.9 (78.4) | 90.2 → 94.6 | 549 → 656 | same |
+  | grown (6, classic) | 2 → 2 | 77 (48), identical | identical | identical | identical |
+  | regional4 (6) | 2 → 1 | 71.7 (46.4) → 65.6 (46.5) | 85.7 → 86.6 | 111 → 107 | declined, late, damaged |
+  | regional10 (6) | 6 → 6 | 1.1 → 0.9 (a stress test that collapses in both) | 67.9 → 60.7 | 183 → 189 | late, declined, damaged |
+
+  The gates the hub fails against the classic baseline: grow collapses (4 of 12 against 1), one grow-reload
+  collapse and its dock dwell p95 (26.9 against 24.8 game minutes), regional4's median reputation, regional10's on
+  time. Reload fidelity, invariants, orphans and the economy hold in every run. What the replays show (grow seed 2,
+  `replay grow 2 --trucks=1 --moves=1`): the hub's player signs about a fifth more work than the classic building's
+  (every delivery rides the conveyor, so the forklift estimate is lighter), the inbound side keeps up once deliveries
+  queue on the north lane, and the collapses come at the evening peaks on the loading side: six or seven orders'
+  vans stand in the stalls with their cages already staged while the three loading doors take 20 to 45 game minutes
+  a load (the forklifts in a line for the rack aisles), the gate queue backs onto the public road, and the road
+  penalty does the rest. Before the north-lane queue it was worse (6 of 12, then the inbound door idled for every
+  drive round). Regional (four inbound doors, buying nothing) is unchanged by the queue; its lower figures are the
+  bigger hall's longer trips and the sort hall taking every delivery.
+
+- `replay --trucks=1 --moves=1` (new) lists every truck waiting in the yard and the forklifts' day on each line, and
+  `--classic=1` plays a new career in the classic building on the same code: the hub's A/B. In grow seed 2 the hub's
+  forklifts had made 502 moves by day 3 19:50 (75 m a move) where the classic building's made 259 by day 4 12:50 (71
+  m): the hub's player signs more work, because every delivery rides the conveyor (one forklift move a pallet instead
+  of two), and then runs its loading doors closer to the estimate's edge.
+- Frame timing: not measured yet. The desktop bench (`scripts/desktop-bench.mjs`, Intel `--use-adapter-luid=0,99038`)
+  is only reliable with Andrew at the PC (an idle PC gives bursts and multi-second stalls); the hub dist is built
+  and `.cache/hub/bench-classic.json` (classic) and `.cache/hub/grow-day4-18b.json` (a busy hub evening) are the
+  saves to time, against main's dist in `.worktrees\deps-update\dist`. The limits to hold: p95 cost no more than 5%
+  on Low and Balanced, 10% on High and Ultra.
+
+## Screenshots
+
+`briefs\parcel-hub\shots-02\` on Andrew's PC (not in git: 15 PNGs of about 2 MB each), taken with
+`node scripts/world-shots.mjs briefs/parcel-hub/shots-02 --save=.cache/hub/grow-day4-18b.json --set=hub` on a busy
+day-4 evening of the grow career (seed 20481, the warehouse size: three loading doors, two inbound doors, eight
+forklifts), on the RTX at High. The earlier set, `shots-01`, is the quiet first morning.
+
+- `hub-overview-roof-off.png`: the whole site from the south-west with the roof lifted. The yard, the gate, the
+  truck park and the office are where they were, at the bottom; two vans stand at the first two loading doors with
+  forklifts at them; the racks fill the west end; the conveyor line comes in from the north wall at the top right
+  (the "IN 1" and "IN 2" bays painted on the north apron) and feeds the two sort lanes in the middle; the holding
+  strip's outline lies east of them, the cold room's pale box against the east wall, and the break area with its
+  containers and welfare cabin stands outside the east wall. The north dock lane and its fence run behind the
+  building.
+- `hub-inbound-door.png`: a Pinecrest Carriers lorry backed onto Inbound door 1 from the north apron, its boom
+  through the portal, the feeder climbing to the overhead line that runs south over the hall to the sort lanes (a
+  blue cage riding it), "INBOUND" painted in each door's floor box, a dock checker at the second door, the racks
+  beyond.
+- `hub-sort-hall.png` and `hub-ops.png`: the two sort lanes ("SORTATION 1" and "2") under the line's end with
+  cages in their lanes and a sorter at the bench, the repack bench and its kiosk at the east end, the holding
+  strip south of the cross aisle, the loading doors on the left with two lorries loading and cages staged in the
+  "OUTBOUND" lanes, and a line of six forklifts nose to tail along the cross aisle heading for the rack aisles: the
+  evening peak's queue for the aisle locks, as the replays show it.
+- `hub-docks-south.png`: the three loading doors in the south wall from above the yard, two lorries on 01 and 02,
+  the bay numbers and the staging stalls S1..S6 painted, and an Atlas Freight lorry driving west along the dock
+  lane towards the connector: a delivery on its way round to the north yard.
+- `hub-north-yard.png`: the roof from the south-east, the north apron with its "IN 1" and "IN 2" bays, the two-lane
+  north dock lane with its lamp posts, the ring road's corner, the fence and hedge, the welfare cabin and containers
+  at the east end, and the site sign on the east wall.
+- `hub-night.png`: the same site at night with the roof off: lamp pools over the yard and the north lane, the hall
+  lit over the aisle, the sort lanes and the holding strip, the office windows of the neighbourhood lit.
+- Also in the set: `hub-overview.png` (roof on), `hub-north-yard-from-north.png`, `hub-sort-hall-from-north.png`,
+  `hub-holding.png`, `hub-repack.png`, `hub-cold-east.png`, `hub-break-east.png`, `hub-west-end.png`.
+
+## Open
+
+- Whether the hub's peaks figures above are acceptable as the hub's own baseline (`--baseline-out`), or whether the
+  loading side should be eased first (a fourth loading door at the warehouse size, or the workload estimate
+  weighing a hub's loading doors heavier).
+- The Intel and RTX bench, with Andrew at the PC.
+- Pushing the branch and opening the pull request: on Andrew's word only. The bug-sweep branch (unpushed, on the PC)
+  touches dock advice and the Upgrades page too: expect a small conflict pass when both land.
