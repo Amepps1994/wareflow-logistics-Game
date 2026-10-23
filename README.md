@@ -641,7 +641,8 @@ sorting happens between them. The hub is a longer, deeper shed than the classic 
   the truck park, the gate, the yard tractor and the office where they always were. A hub's doors keep to their wall:
   no door is opened to both directions, no conveyor is fitted to a loading door or taken out of an inbound one.
 - **The chute bank** in the middle, as a parcel carrier's hub has it: the overhead line comes down to a loop sorter
-  running along the hall (what is not sorted goes round again), a slide chute drops from it to a roll cage at the foot
+  running along the hall (what finds no free chute goes round the loop again and drops into the first chute that frees
+  as it comes past; only once the loop itself is full does the line back up to the doors), a slide chute drops from it to a roll cage at the foot
   of each of its sixteen chutes, and the sorters work the cages from the walkway in front of them. No forklift enters
   the bank: a sorter scans and labels each cage, then pushes it to a holding row (or, if it arrived damaged, to the
   **repack bench** on from the last chute, where it is repacked, about 70 game seconds at a rookie's pace, so no
@@ -655,6 +656,15 @@ sorting happens between them. The hub is a longer, deeper shed than the classic 
   it, rather than one cage and away (at every site, not only the hub).
 - The west end also keeps the chargers and the hazard cage; the cold room, the forklift parking row, the break area
   and the staff door stand at the east end.
+
+What you see at work: the overhead line stands on legs across the floor (never in a forklift's or a walker's way), and
+the loop sorter's tilt trays go round all the time the game runs. Every chute has a roll cage under it, an empty one
+until something drops: then its parcels, sacks or cartons slide down the chute into the cage. Over each chute a
+put-to-light display shows its number and a lamp: amber while the cage waits to be scanned, green once it is scanned
+and waits for the sorter's train, red when it is damaged and bound for the repack bench. The empty cages stand nested in
+a bay by the repack bench, the cardboard baler and the bins in the waste corner by the east wall, and the dispatch
+office overlooks the loading doors. Forklifts throw a blue warning spot on the floor ahead of them (behind them when
+they reverse), and a sorter's cage train follows the walkway round corners.
 
 The sizes keep their meaning: the small unit opens with two loading doors and one inbound door, a warehouse with three
 and two, a distribution centre with four and three (and **Expanded storage** adds holding rows); **Additional loading dock** builds another door on the yard,

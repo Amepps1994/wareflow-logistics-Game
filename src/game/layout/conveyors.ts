@@ -96,11 +96,44 @@ export interface ConveyorNet {
   chutes: Record<string, number>;
   /** Arc length along the root by which a consignment must know its sort lane (it waits here for one). */
   decideAt: number;
+  /**
+   * The hub's loop sorter: the return leg (segment LOOP) from the end of the run over the chutes back round to the
+   * start of that run, where it comes onto the root again at `entersAt` (arc length along the root). Null elsewhere.
+   */
+  loop: { entersAt: number } | null;
   /** The conveyor docks, west to east. */
   docks: string[];
 }
 
 export const ROOT = 'R';
+/** The hub loop sorter's return leg (sorterLoopPoints). */
+export const LOOP = 'LOOP';
+
+/**
+ * The hub's loop sorter's return leg: from the east end of the run over the chutes, round a half circle at that end
+ * (a little higher), back west along the bank's north side, and round a half circle at the west end down onto the run
+ * where it starts (the root's fourth point). `root` is the root's points.
+ */
+export function sorterLoopPoints(root: Vec3[], laneZ: number): Vec3[] {
+  const start = root[3]!;
+  const end = root[root.length - 1]!;
+  const r = 1.3;
+  const zc = laneZ - r;
+  const y0 = end.y;
+  const ry = y0 + 0.2;
+  const n = 12;
+  const pts: Vec3[] = [{ x: end.x, y: y0, z: laneZ }];
+  for (let k = 1; k <= n; k++) {
+    const f = (k / n) * Math.PI;
+    pts.push({ x: end.x + r * Math.sin(f), y: y0 + (ry - y0) * (k / n), z: zc + r * Math.cos(f) });
+  }
+  for (let k = 0; k <= n; k++) {
+    const f = (k / n) * Math.PI;
+    pts.push({ x: start.x - r * Math.sin(f), y: ry + (y0 - ry) * (k / n), z: zc - r * Math.cos(f) });
+  }
+  pts[pts.length - 1] = { x: start.x, y: start.y, z: start.z };
+  return pts;
+}
 
 function polyline(id: string, pts: Vec3[], next: string | null, dock: string | null = null): ConveyorSegment {
   const cum = [0];
@@ -244,7 +277,14 @@ export function conveyorNet(L: SiteLayout, docks: string[]): ConveyorNet | null 
   const chutes: Record<string, number> = {};
   for (const id of L.sortSlotIds) chutes[id] = along(L.slots[id]!.x);
   const decideAt = root.cum[2]! - 0.05;
-  const net: ConveyorNet = { key, segments, feeder, order, inputs, chutes, decideAt, docks: defs.map((d) => d.id) };
+  // the hub's loop sorter: what finds no free chute goes round again (conveyorSystem)
+  let loop: ConveyorNet['loop'] = null;
+  if (L.hub && L.sort && root.pts.length >= 5) {
+    segments[LOOP] = polyline(LOOP, sorterLoopPoints(root.pts, L.sort.laneZ), null);
+    order.push(LOOP);
+    loop = { entersAt: root.cum[3]! };
+  }
+  const net: ConveyorNet = { key, segments, feeder, order, inputs, chutes, decideAt, loop, docks: defs.map((d) => d.id) };
   if (cache.size > 32) cache.clear();
   cache.set(key, net);
   return net;

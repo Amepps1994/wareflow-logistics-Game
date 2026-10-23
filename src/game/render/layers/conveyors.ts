@@ -22,7 +22,7 @@
 import * as THREE from 'three';
 import type { GameState, Pallet } from '../../../types/game';
 import { PRODUCT_BY_SKU, SKU_COLORS, freightOf } from '../../../data/products';
-import { CONVEYOR, ROOF_Y, ROOT, chuteFoot, pointAt, type ConveyorNet, type ConveyorSegment, type Vec3 } from '../../layout/conveyors';
+import { CONVEYOR, LOOP, ROOF_Y, ROOT, chuteFoot, pointAt, type ConveyorNet, type ConveyorSegment, type Vec3 } from '../../layout/conveyors';
 import { FLOOR_Y, dockDir, dockWallZ, type SiteLayout } from '../../layout/siteLayout';
 import { TICK } from '../../config/balance';
 import { GeoBuilder, materialsOf, mesh, meshesIn, steelMaterial, vertexColorMaterial } from '../geo';
@@ -74,36 +74,19 @@ function loopSegment(pts: Vec3[]): ConveyorSegment {
 }
 
 /**
- * The hub's loop sorter as drawn: an oval with the run over the chutes as its south side (from `xw`, just west of
- * where the line comes down onto it, past the last chute), a half circle at each end and the return leg along the
- * bank's north side a little higher; the line from the inbound doors comes down over its west end onto the run.
- * Closed (the first point repeated last); null at the classic building, whose sorting area is a plain roller line.
+ * The hub's loop sorter as drawn: an oval of the run over the chutes (the root from where the line comes down onto it,
+ * past the last chute) and its return leg (layout/conveyors.ts LOOP: round the east end, back along the bank's north
+ * side a little higher, round the west end onto the run again), as the consignments go round it. Closed (the first
+ * point repeated last); null at the classic building, whose sorting area is a plain roller line.
  */
 export function sorterLoop(L: SiteLayout, net: ConveyorNet): { pts: Vec3[]; xw: number } | null {
   if (!L.hub || !L.sort) return null;
   const root = net.segments[ROOT];
-  if (!root || root.pts.length < 4) return null;
+  const leg = net.segments[LOOP];
+  if (!root || !leg || root.pts.length < 5) return null;
+  const start = root.pts[3]!;
   const end = root.pts[root.pts.length - 1]!;
-  const z0 = L.sort.laneZ;
-  const r = 1.3;
-  const zc = z0 - r;
-  const y0 = end.y;
-  const ry = y0 + 0.2;
-  const xw = root.pts[root.pts.length - 2]!.x - 0.25;
-  const xe = end.x;
-  const pts: Vec3[] = [{ x: xw, y: y0, z: z0 }, { x: xe, y: y0, z: z0 }];
-  const n = 12;
-  // the east end, climbing to the return leg's height; the return leg; the west end, down to the run again
-  for (let k = 1; k <= n; k++) {
-    const f = (k / n) * Math.PI;
-    pts.push({ x: xe + r * Math.sin(f), y: y0 + (ry - y0) * (k / n), z: zc + r * Math.cos(f) });
-  }
-  for (let k = 0; k <= n; k++) {
-    const f = (k / n) * Math.PI;
-    pts.push({ x: xw - r * Math.sin(f), y: ry + (y0 - ry) * (k / n), z: zc - r * Math.cos(f) });
-  }
-  pts[pts.length - 1] = { ...pts[0]! };
-  return { pts, xw };
+  return { pts: [{ ...start }, { ...end }, ...leg.pts.slice(1)], xw: start.x };
 }
 
 /** One roller of the line: where it sits, the way its stretch runs, and which segment it belongs to. */
@@ -285,7 +268,7 @@ export class ConveyorLayer {
         const k = seg.pts.length - 2;
         const land = seg.pts[k]!;
         this.segment(g, { ...seg, pts: [...seg.pts.slice(0, k), { x: land.x - 0.05, y: land.y + 0.04, z: land.z }] });
-      } else this.segment(g, seg);
+      } else if (seg.id !== LOOP) this.segment(g, seg);
     }
     // the hub's loop sorter: its centre track on legs, and the tilt trays that go round it (placed every frame)
     if (loop) {
@@ -315,6 +298,7 @@ export class ConveyorLayer {
     this.line.add(rollers);
     // the corners where a line turns or two lines meet: a plate under the join
     for (const seg of Object.values(net.segments)) {
+      if (seg.id === LOOP) continue;
       for (const p of seg.pts.slice(1, -1)) g.box(w + 0.12, BED_H * 1.6, w + 0.12, p.x, p.y - BED_H, p.z, FRAME);
       const end = seg.pts[seg.pts.length - 1]!;
       if (seg.next) g.box(w + 0.12, BED_H * 1.6, w + 0.12, end.x, end.y - BED_H, end.z, FRAME);

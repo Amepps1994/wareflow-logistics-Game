@@ -9,7 +9,12 @@
  * a sorter scans, checks and labels it, and a forklift puts it away by demand.
  * The belt keeps a gap between consignments and two lines take turns where
  * they join; with every sort lane full the line backs up to the door and the
- * crew stops unloading until there is room again.
+ * crew stops unloading until there is room again. At the parcel hub the chute
+ * bank is a loop sorter: a consignment that finds no free chute goes on past
+ * them, round the return leg and onto the run again, and drops into the first
+ * free chute it comes to, as a real loop sorter's trays carry it round; the
+ * line from the doors gives way to one coming round, and only puts more onto
+ * the loop while it has room (LOOP_ROOM), so it never jams full.
  *
  * It also finishes fitting a conveyor once its dock is clear: no truck, no
  * staged pallets, no forklift work there. The first conveyor in turns the
@@ -19,7 +24,7 @@
  * Runs after the dock system.
  */
 import type { Dock, GameState, Pallet, PalletLocation } from '../../types/game';
-import { CONVEYOR, ROOT, conveyorDocks, conveyorNet, pointAt, type ConveyorNet } from '../layout/conveyors';
+import { CONVEYOR, LOOP, ROOT, conveyorDocks, conveyorNet, pointAt, type ConveyorNet } from '../layout/conveyors';
 import { DOCK_XS, dockName, type SiteLayout } from '../layout/siteLayout';
 import { isHub } from '../config/warehouse';
 import type { SimContext } from '../simulation/context';
@@ -30,6 +35,13 @@ import { plural } from '../../utils/format';
 type BeltLoc = Extract<PalletLocation, { kind: 'conveyor' }>;
 
 const onBelt = (p: Pallet): p is Pallet & { loc: BeltLoc } => p.loc.kind === 'conveyor';
+
+/**
+ * How full the hub's loop sorter may get with consignments going round (a share of what its run over the chutes and
+ * its return leg hold at the belt's gap): the line from the doors waits at the turn beyond that, so the loop always
+ * has room to turn.
+ */
+const LOOP_ROOM = 0.7;
 
 /** The reservation a consignment on the belt holds on the sort lane it is heading for. */
 export const beltClaim = (palletId: string) => `belt:${palletId}`;
@@ -123,6 +135,19 @@ function move(ctx: SimContext, net: ConveyorNet, items: (Pallet & { loc: BeltLoc
     else bySeg.set(p.loc.seg, [p]);
   }
   const step = CONVEYOR.speed * dt;
+  // the hub's loop sorter: one at the end of the return leg waiting to come onto the run again, and how many are going
+  // round (on the leg, or on the run with no chute yet) against the room it has
+  const loop = net.loop;
+  const loopSeg = loop ? net.segments[LOOP] : undefined;
+  const rootLen = net.segments[ROOT]!.length;
+  let merging = false;
+  let roomOnLoop = false;
+  if (loop && loopSeg) {
+    const onLeg = bySeg.get(LOOP) ?? [];
+    merging = onLeg.some((p) => p.loc.s >= loopSeg.length - 1e-6);
+    const going = onLeg.length + (bySeg.get(ROOT) ?? []).filter((p) => !p.loc.lane && p.loc.s >= loop.entersAt).length;
+    roomOnLoop = going < Math.floor(((rootLen - loop.entersAt + loopSeg.length) / gap) * LOOP_ROOM);
+  }
   // each segment's consignments move up to the one ahead (downstream first, so it has already moved)
   for (const id of net.order) {
     const seg = net.segments[id]!;
@@ -134,11 +159,14 @@ function move(ctx: SimContext, net: ConveyorNet, items: (Pallet & { loc: BeltLoc
       loc.ps = loc.s;
       let target = Math.min(loc.s + step, ahead - gap, seg.length);
       if (id === ROOT) {
-        // over the sorting area it needs a lane to drop into, or it waits at the turn
+        // over the sorting area it needs a lane to drop into, or it waits at the turn (at the hub it goes on round the
+        // loop sorter while the loop has room, and takes the first free chute it comes to)
         if (!loc.lane && target >= net.decideAt) {
-          loc.lane = claimLane(ctx, net, p.id);
-          if (!loc.lane) target = Math.min(target, net.decideAt);
+          loc.lane = claimLane(ctx, net, p.id, loc.s >= net.decideAt ? loc.s : -Infinity);
+          if (!loc.lane && !(loop && (loc.s >= loop.entersAt || roomOnLoop))) target = Math.min(target, net.decideAt);
         }
+        // the line from the doors gives way to a consignment coming round onto the run
+        if (loop && merging && loc.s < loop.entersAt - gap) target = Math.min(target, loop.entersAt - gap);
         const chute = loc.lane ? net.chutes[loc.lane] : undefined;
         if (loc.lane && chute !== undefined && target >= chute) {
           if (dropInLane(ctx, p, loc.lane)) continue;
@@ -179,7 +207,46 @@ function move(ctx: SimContext, net: ConveyorNet, items: (Pallet & { loc: BeltLoc
     here.push(go);
     bySeg.set(id, here);
   }
+  if (loop && loopSeg) goRound(ctx, net, bySeg, loop.entersAt, rootLen, loopSeg.length);
   void s;
+}
+
+/**
+ * The hub's loop sorter: a consignment at the end of the run over the chutes with no chute goes onto the return leg
+ * once its start is clear, and one at the end of the leg comes onto the run again once the run is clear either side of
+ * where it joins (it has the right of way: the line from the doors waits for it).
+ */
+function goRound(ctx: SimContext, net: ConveyorNet, bySeg: Map<string, (Pallet & { loc: BeltLoc })[]>, entersAt: number, rootLen: number, loopLen: number): void {
+  const gap = CONVEYOR.gap;
+  const run = bySeg.get(ROOT) ?? [];
+  const leg = bySeg.get(LOOP) ?? [];
+  const last = run.find((p) => !p.loc.lane && p.loc.s >= rootLen - 1e-6);
+  if (last && leg.reduce((m, p) => Math.min(m, p.loc.s), Infinity) >= gap) {
+    run.splice(run.indexOf(last), 1);
+    last.loc.seg = LOOP;
+    last.loc.s = 0;
+    last.loc.ps = 0;
+    last.loc.held = 0;
+    leg.push(last);
+  }
+  const head = leg.find((p) => p.loc.s >= loopLen - 1e-6);
+  if (!head) {
+    bySeg.set(ROOT, run);
+    bySeg.set(LOOP, leg);
+    return;
+  }
+  if (run.some((p) => Math.abs(p.loc.s - entersAt) < gap)) head.loc.held += ctx.dt;
+  else {
+    leg.splice(leg.indexOf(head), 1);
+    head.loc.seg = ROOT;
+    head.loc.s = entersAt;
+    head.loc.ps = entersAt;
+    head.loc.held = 0;
+    run.push(head);
+  }
+  bySeg.set(ROOT, run);
+  bySeg.set(LOOP, leg);
+  void net;
 }
 
 /**
@@ -188,7 +255,7 @@ function move(ctx: SimContext, net: ConveyorNet, items: (Pallet & { loc: BeltLoc
  * chosen, so the forklifts' work is spread over both entries instead of queueing for the first; within a lane, the
  * chute that comes first along the line.
  */
-function claimLane(ctx: SimContext, net: ConveyorNet, palletId: string): string | null {
+function claimLane(ctx: SimContext, net: ConveyorNet, palletId: string, after = -Infinity): string | null {
   const { s, L } = ctx;
   const load = new Map<string, number>();
   for (const id of L.sortSlotIds) {
@@ -200,7 +267,8 @@ function claimLane(ctx: SimContext, net: ConveyorNet, palletId: string): string 
   let bestLoad = Infinity;
   let bs = Infinity;
   for (const id of L.sortSlotIds) {
-    if (!slotFree(s, id)) continue;
+    // (one going round can only take a chute still ahead of it)
+    if (!slotFree(s, id) || (net.chutes[id] ?? Infinity) <= after + 0.05) continue;
     const zone = L.nodes[L.slots[id]!.node]?.zone ?? 'sort';
     const n = load.get(zone) ?? 0;
     const at = net.chutes[id] ?? Infinity;

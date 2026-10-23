@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { classicUnit, fillRacks, harness, quiet } from './harness';
 import { checkInvariants } from './invariants';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
-import { CONVEYOR, ROOT, conveyorDocks, conveyorNet } from '../src/game/layout/conveyors';
+import { CONVEYOR, LOOP, ROOT, conveyorDocks, conveyorNet } from '../src/game/layout/conveyors';
 import { onConveyors, siteConveyor } from '../src/game/systems/conveyorSystem';
 import { choosePlannedDock } from '../src/game/systems/shipmentSystem';
 import { scheduleInbound, contractBooking } from '../src/game/systems/scheduleSystem';
@@ -130,9 +130,9 @@ test('with every sort lane full the line backs up to the door: the crew stops un
     const p = createPallet(s, 'BX-M', { kind: 'slot', slotId: id });
     s.slots[id]!.palletId = p.id;
   }
-  // the post van and five more behind it, each to the conveyor door: more than the line can hold
+  // the post van and eight more behind it, each to the conveyor door: more than the line and the loop sorter can hold
   const post = Object.values(s.contracts.active).find((c) => c.client === 'Larkspur Post')!;
-  const more = [1, 2, 3, 4, 5].map(() => scheduleInbound(h.ctx(), { booking: contractBooking(post), etaMinutes: 1, pallets: 5 })!);
+  const more = [1, 2, 3, 4, 5, 6, 7, 8].map(() => scheduleInbound(h.ctx(), { booking: contractBooking(post), etaMinutes: 1, pallets: 5 })!);
   const trucks = [TUTORIAL_TRUCK, ...more.map((id) => s.shipments[id]!.truckId!)];
   let waiter = '';
   let spaced = true;
@@ -156,6 +156,44 @@ test('with every sort lane full the line backs up to the door: the crew stops un
   assert.ok(onConveyors(s).length >= 12, `the line is full (${onConveyors(s).length} on it)`);
   assert.match(s.trucks[t2]!.note, /backed up/);
   assert.ok((s.shipments[big]!.delays.sorting ?? 0) > 0, 'the wait is booked to the sorting area');
+  assert.deepEqual(checkInvariants(s), []);
+});
+
+test('at a hub, what finds no free chute goes round the loop sorter and drops into the first chute that frees as it comes past', () => {
+  const h = harness({ start: 'unit' });
+  const s = h.s;
+  quiet(s);
+  const L = h.L();
+  const net = siteConveyor(s, L)!;
+  assert.ok(net.loop && net.segments[LOOP], 'the hub has a loop sorter');
+  // the holding rows full, so the sorters have nowhere to push to, and every chute's cage taken by a stand-in: the post
+  // van's cages find no chute
+  fillRacks(h);
+  const fillers = L.sortSlotIds.map((id) => {
+    const p = createPallet(s, 'BX-M', { kind: 'slot', slotId: id });
+    s.slots[id]!.palletId = p.id;
+    return p;
+  });
+  let round = '';
+  let spaced = true;
+  h.run(60 * MIN, () => {
+    const on = Object.values(s.pallets).find((p) => p.loc.kind === 'conveyor' && p.loc.seg === LOOP);
+    if (on) round = on.id;
+    if (!spacingOk(s)) spaced = false;
+    return !!round;
+  });
+  assert.ok(round, 'a cage went round the return leg');
+  assert.ok(spaced, 'the belt kept its gap round the loop');
+  // a chute frees: one going round takes it, and nothing is lost
+  const freed = fillers[7]!;
+  const lane = L.sortSlotIds[7]!;
+  s.slots[lane]!.palletId = null;
+  delete s.pallets[freed.id];
+  assert.ok(
+    h.run(10 * MIN, () => !!s.slots[lane]!.palletId),
+    'a cage going round dropped into the freed chute',
+  );
+  assert.equal(s.pallets[s.slots[lane]!.palletId!]?.sku.startsWith('BX'), false, 'it is one of the van’s, not a stand-in');
   assert.deepEqual(checkInvariants(s), []);
 });
 
