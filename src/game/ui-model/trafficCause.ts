@@ -118,8 +118,8 @@ export function zoneCause(s: GameState, id: string): ZoneCause | null {
   const oneAtATime = z.kind !== 'cross';
   if (z.kind === 'aisle') {
     const strategy = s.slotting?.strategy ?? 'nearest';
-    if (strategy !== 'demand') actions.push({ text: 'Store by demand (Overview → Storage): the fast movers go near the docks and low in the racks, so fewer trips run deep into one aisle.', tab: 'overview' });
-    if (strategy !== 'grouped') actions.push({ text: 'Or group stock by product: each product’s pallets together, so picks for one order stay in fewer aisles.', tab: 'overview' });
+    if (strategy !== 'demand') actions.push({ text: 'Store by demand (Stock → Storage): the fast movers go near the docks and low in the racks, so fewer trips run deep into one aisle.', tab: 'stock' });
+    if (strategy !== 'grouped') actions.push({ text: 'Or group stock by product: each product’s pallets together, so picks for one order stay in fewer aisles.', tab: 'stock' });
     actions.push({ text: 'More rack aisles (Upgrades: expanded storage) spread the put-aways over more lanes.', tab: 'upgrades' });
   } else if (z.kind === 'dock') {
     const dockId = id.slice(5);
@@ -137,7 +137,7 @@ export function zoneCause(s: GameState, id: string): ZoneCause | null {
   } else if (z.kind === 'hold') {
     actions.push({ text: 'The holding strip empties as the vans dock: sorted cages wait here for their order\u2019s door. More outbound doors (Upgrades) or spreading the orders (Dock schedule) move them on sooner.', tab: 'upgrades' });
   } else if (z.kind === 'cross') {
-    actions.push({ text: 'Every trip between the docks and the far aisles crosses here: storing by demand keeps the fast movers near the docks, so fewer trips cross the middle.', tab: 'overview' });
+    actions.push({ text: 'Every trip between the docks and the far aisles crosses here: storing by demand keeps the fast movers near the docks, so fewer trips cross the middle.', tab: 'stock' });
     actions.push({ text: 'Trips to the chargers cross it too: a lower charge threshold (Settings) sends forklifts to charge less often in the shift.' });
   } else if (z.kind === 'cold' || z.kind === 'hazard') {
     actions.push({ text: `The ${z.kind === 'cold' ? 'cold room' : 'hazard cage'} takes one forklift at a time: its put-aways and picks wait their turn. A client with fewer ${z.kind === 'cold' ? 'cold' : 'hazardous'} pallets, or spreading them over the day, eases it.`, tab: 'contracts' });
