@@ -18,6 +18,7 @@ import { CONVEYOR, ROOT, chuteFoot, pointAt, type ConveyorNet, type Vec3 } from 
 import { FLOOR_Y, type SiteLayout } from '../../layout/siteLayout';
 import { TICK } from '../../config/balance';
 import { GeoBuilder, materialsOf, mesh, meshesIn, vertexColorMaterial } from '../geo';
+import { P } from '../palette';
 import { litMaterial } from '../nightLights';
 import { conveyorPieceGeometry, emptyCageGeometry, nestedCagesGeometry } from '../models/cargo';
 import { chuteNumbers, floorText } from '../textures';
@@ -178,6 +179,48 @@ export class HubLayer {
     this.lamps = lamps;
     this.dressing.add(lamps);
     this.buildPark(L);
+    this.buildWaste(L);
+  }
+
+  /**
+   * The waste corner every warehouse has, by the east wall north of the break area: a cardboard baler with its bales
+   * stacked beside it, a recycling cage of shrink wrap and two wheelie bins, in a painted bay, where the floor is clear.
+   */
+  private buildWaste(L: SiteLayout): void {
+    const x = L.building.x1 - 4.2;
+    const z = -38.5;
+    const ok = [-1.9, 1.9].every((dx) => [-1.6, 1.6].every((dz) => floorClear(L, x + dx, z + dz, 0.2)));
+    if (!ok) return;
+    const g = new GeoBuilder();
+    // the baler: a tall steel body with its loading door, the control box and the hydraulic tank on top
+    g.block(1.5, 2.5, 1.2, x - 0.9, FLOOR_Y, z - 0.6, '#3a6fd8', { ao: 0.85 });
+    g.box(1.2, 0.9, 0.04, x - 0.9, FLOOR_Y + 1.05, z - 0.6 + 0.62, '#2b2f3a');
+    g.box(0.3, 0.4, 0.15, x - 0.2, FLOOR_Y + 1.5, z - 0.6 + 0.62, '#e9edf5');
+    g.box(0.06, 0.06, 0.04, x - 0.2, FLOOR_Y + 1.6, z - 0.6 + 0.7, '#e14b3f');
+    g.block(0.9, 0.35, 0.6, x - 0.9, FLOOR_Y + 2.5, z - 0.8, '#2b2f3a');
+    g.box(1.56, 0.08, 1.26, x - 0.9, FLOOR_Y + 0.6, z - 0.6, P.hazard);
+    // the bales of cardboard it has made, strapped, on a pallet
+    for (let k = 0; k < 3; k++) {
+      g.block(1.0, 0.56, 0.75, x + 0.75, FLOOR_Y + 0.14 + k * 0.57, z - 0.7, k % 2 ? '#c99c66' : '#b88a55', { ao: 0.9 });
+      for (const sx of [-0.3, 0.3]) g.block(0.03, 0.57, 0.77, x + 0.75 + sx, FLOOR_Y + 0.14 + k * 0.57, z - 0.7, '#5f6a80');
+    }
+    g.block(1.2, 0.14, 1.0, x + 0.75, FLOOR_Y, z - 0.7, '#a0784a');
+    // a recycling cage of shrink wrap, and two wheelie bins
+    g.block(0.95, 0.06, 0.8, x - 0.9, FLOOR_Y, z + 0.95, '#9aa3b5');
+    for (const sx of [-0.45, 0.45]) for (const sz of [-0.37, 0.37]) g.block(0.04, 1.3, 0.04, x - 0.9 + sx, FLOOR_Y, z + 0.95 + sz, '#b9c1d0');
+    g.rbox(0.82, 0.95, 0.68, 0.12, x - 0.9, FLOOR_Y + 0.06 + 0.475, z + 0.95, '#eef2f8');
+    for (const [bx, c] of [
+      [x + 0.45, '#1f9d62'],
+      [x + 1.25, '#2b2f3a'],
+    ] as const) {
+      g.block(0.6, 1.05, 0.7, bx, FLOOR_Y + 0.05, z + 0.95, c, { ao: 0.85 });
+      g.box(0.64, 0.05, 0.74, bx, FLOOR_Y + 1.12, z + 0.95, c);
+      for (const sx of [-0.22, 0.22]) g.cyl(0.05, 0.05, 0.04, 8, bx + sx, FLOOR_Y + 0.05, z + 1.2, '#1d222c', { rz: Math.PI / 2 });
+    }
+    this.dressing.add(mesh(g.build()));
+    const paint = new GeoBuilder();
+    paint.outline(x - 1.8, z - 1.45, x + 1.8, z + 1.55, 0.08, FLOOR_Y + 0.021, '#f2c230');
+    this.dressing.add(mesh(paint.build(), undefined, 'receive'));
   }
 
   /**
@@ -229,7 +272,11 @@ export class HubLayer {
     const L = this.L;
     if (!L) {
       this.cages.count = 0;
-      for (const im of Object.values(this.pieces)) im.count = 0;
+      this.cages.visible = false;
+      for (const im of Object.values(this.pieces)) {
+        im.count = 0;
+        im.visible = false;
+      }
       return;
     }
     const now = s.time - TICK * (1 - alpha);
@@ -273,6 +320,7 @@ export class HubLayer {
       }
     });
     this.cages.count = cages;
+    this.cages.visible = cages > 0;
     this.cages.instanceMatrix.needsUpdate = true;
     if (this.lamps?.instanceColor) this.lamps.instanceColor.needsUpdate = true;
     this.placeSlides(now);
@@ -325,6 +373,9 @@ export class HubLayer {
     for (const kind of ['sack', 'parcel', 'carton'] as const) {
       const im = this.pieces[kind];
       im.count = counts[kind];
+      // (nothing sliding: nothing drawn, not even an empty call)
+      im.visible = im.count > 0;
+      if (!im.visible) continue;
       im.instanceMatrix.needsUpdate = true;
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
     }

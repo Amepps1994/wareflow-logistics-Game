@@ -510,6 +510,17 @@ export class WarehouseLayer {
     if (L.sort) for (const lane of L.sort.lanes) for (const bx of [lane.bayXs[0]!, lane.bayXs[lane.bayXs.length - 1]!]) lamps.push({ x: bx, z: L.sort.laneZ + 0.8, r: 2.8, y: ly });
     if (L.hold) for (const bx of [L.hold.bayXs[1]!, L.hold.bayXs[L.hold.bayXs.length - 2]!]) lamps.push({ x: bx, z: L.hold.laneZ, r: 2.8, y: ly });
     for (const zc of INTERIOR.chargerZs) lamps.push({ x: INTERIOR.chargerX + 0.6, z: zc, r: 2.2, y: ly });
+    // the hub's longer hall: down the whole chute bank, the far end of the holding rows, the corridor behind the
+    // inbound doors, the empty cage park and the dispatch office
+    if (L.hub && L.sort) {
+      const bays = L.sort.lanes[0]!.bayXs;
+      for (let k = 1; k < bays.length - 1; k += 2) lamps.push({ x: (bays[k]! + bays[k + 1]!) / 2, z: L.sort.slotZ.north + 0.4, r: 2.6, y: ly });
+      for (const a of aisles) lamps.push({ x: AISLE_XS[a]!, z: -48.6, r: 3.4, y: ly });
+      for (let x = -10; x <= x1 - 4; x += 9) lamps.push({ x, z: z0 + WALK.northCorridorDz, r: 3.2, y: ly });
+      lamps.push({ x: 24, z: -31, r: 3.6, y: ly });
+      const o = dispatchOffice(L);
+      lamps.push({ x: o.x - 1, z: o.z, r: 3.2, y: ly });
+    }
     lamps.push({ x: BREAK_TABLE.x + bdx, z: BREAK_TABLE.z, r: 2.6, y: ly });
     const highBay = lightPools(lamps);
     highBay.name = 'high-bay-light';

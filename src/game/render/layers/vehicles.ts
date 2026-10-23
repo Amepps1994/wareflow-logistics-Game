@@ -30,11 +30,11 @@ const beaconOn = new THREE.MeshBasicMaterial({ color: '#ffb020' });
  * The blue warning spot a forklift's lamp throws on the floor a few metres ahead of it (behind it when it reverses), as
  * forklifts in British warehouses carry, so people on foot see one coming round a corner. Shown while it drives.
  */
-const BLUE_SPOT = { ahead: 3.3, behind: -2.7, size: 1.0, minSpeed: 0.25 };
+const BLUE_SPOT = { ahead: 3.4, behind: -2.8, size: 1.5, minSpeed: 0.25, max: 48 };
 let blueSpotMat: THREE.MeshBasicMaterial | null = null;
 function blueSpotMaterial(): THREE.MeshBasicMaterial {
   if (!blueSpotMat) {
-    blueSpotMat = new THREE.MeshBasicMaterial({ map: glowTexture(), color: '#1f5cff', transparent: true, opacity: 0.7, depthWrite: false });
+    blueSpotMat = new THREE.MeshBasicMaterial({ map: glowTexture(), color: '#1f5cff', transparent: true, opacity: 0.9, depthWrite: false });
     blueSpotMat.userData.shared = true;
   }
   return blueSpotMat;
@@ -186,8 +186,6 @@ interface ForkliftView {
   lamps: THREE.Mesh;
   shadow: THREE.Mesh;
   beam: THREE.Mesh;
-  /** The blue warning spot on the floor ahead of it (behind while reversing). */
-  spot: THREE.Mesh;
   roll: WheelState;
   seen: number;
 }
@@ -223,8 +221,21 @@ export class VehicleLayer {
   /** Pick proxies live in the scene too (invisible, layer 1). */
   readonly pickables: THREE.Object3D[] = [];
 
+  /** Every driving forklift's blue spot, one instance each. */
+  private spots: THREE.InstancedMesh;
+  private spotM = new THREE.Matrix4();
+
   constructor() {
     this.group.name = 'vehicles';
+    const spotGeo = new THREE.PlaneGeometry(BLUE_SPOT.size, BLUE_SPOT.size * 0.8);
+    spotGeo.rotateX(-Math.PI / 2);
+    this.spots = new THREE.InstancedMesh(spotGeo, blueSpotMaterial(), BLUE_SPOT.max);
+    this.spots.name = 'forklift-blue-spots';
+    this.spots.frustumCulled = false;
+    this.spots.renderOrder = 3;
+    this.spots.count = 0;
+    this.spots.visible = false;
+    this.group.add(this.spots);
   }
 
   private createTruck(t: Truck): TruckView {
@@ -305,18 +316,12 @@ export class VehicleLayer {
     const shadow = shadowPlane(2.6, 1.2);
     // the lamps on the guard light the floor from the mast forwards
     const beam = headlightBeam(0.75, 4.0, 2.2, 0.04);
-    const spotGeo = new THREE.PlaneGeometry(BLUE_SPOT.size, BLUE_SPOT.size * 0.8);
-    spotGeo.rotateX(-Math.PI / 2);
-    const spot = new THREE.Mesh(spotGeo, blueSpotMaterial());
-    spot.position.set(BLUE_SPOT.ahead, 0.045, 0);
-    spot.renderOrder = 3;
-    spot.visible = false;
-    root.add(body, mast, beacon, lamps, beam, spot);
+    root.add(body, mast, beacon, lamps, beam);
     const pick = pickBox(3.2, 2.6, 1.6, 0.3, 1.3, 0, { kind: 'forklift', id: f.id });
     root.add(pick);
     this.pickables.push(pick);
     this.group.add(root, shadow);
-    return { id: f.id, root, pick, mast, carriage, beacon, lamps, shadow, beam, spot, roll: newWheelState(), seen: 0 };
+    return { id: f.id, root, pick, mast, carriage, beacon, lamps, shadow, beam, roll: newWheelState(), seen: 0 };
   }
 
   private createTractor(y: YardTractor): TractorView {
@@ -410,6 +415,7 @@ export class VehicleLayer {
       }
     }
     const fg = forkliftGeometries();
+    let spots = 0;
     for (const f of Object.values(s.forklifts)) {
       let v = this.forklifts.get(f.id);
       if (!v) {
@@ -438,9 +444,11 @@ export class VehicleLayer {
       // the blue spot ahead while it drives forwards, behind while it reverses (from the way it moved this tick)
       const mx = f.x - f.prevX;
       const mz = f.z - f.prevZ;
-      const driving = f.speed > BLUE_SPOT.minSpeed && mx * mx + mz * mz > 1e-8 && f.status !== 'broken';
-      v.spot.visible = driving;
-      if (driving) v.spot.position.x = mx * Math.cos(h) + mz * Math.sin(h) >= 0 ? BLUE_SPOT.ahead : BLUE_SPOT.behind;
+      if (f.speed > BLUE_SPOT.minSpeed && mx * mx + mz * mz > 1e-8 && f.status !== 'broken' && spots < BLUE_SPOT.max) {
+        const along = mx * Math.cos(h) + mz * Math.sin(h) >= 0 ? BLUE_SPOT.ahead : BLUE_SPOT.behind;
+        this.spotM.makeRotationY(-h).setPosition(x + Math.cos(h) * along, FLOOR_Y + 0.045, z + Math.sin(h) * along);
+        this.spots.setMatrixAt(spots++, this.spotM);
+      }
       advanceWheels(v.roll, x, z, h, dt, 'rear', FORKLIFT_WHEELBASE);
       this.wheels.place(fg.wheels, x, y, z, h, v.roll.steer, v.roll.travel);
     }
@@ -451,13 +459,15 @@ export class VehicleLayer {
       }
     }
     mastTilts.keep(new Set(this.forklifts.keys()));
+    this.spots.count = spots;
+    this.spots.visible = spots > 0;
+    if (spots) this.spots.instanceMatrix.needsUpdate = true;
     this.wheels.end();
   }
 
   private removeForklift(v: ForkliftView): void {
     this.group.remove(v.root, v.shadow);
     v.beam.geometry.dispose();
-    v.spot.geometry.dispose();
     v.beacon.geometry.dispose();
     v.shadow.geometry.dispose();
     const i = this.pickables.indexOf(v.pick);

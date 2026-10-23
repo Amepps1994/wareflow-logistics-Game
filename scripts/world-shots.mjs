@@ -238,6 +238,16 @@ const HUB = [
   { name: 'hub-west-end', x: -40, z: -30, zoom: 1.4, hour: 11, weather: 'clear', cutaway: 'on' },
   { name: 'hub-night', x: -5, z: -24, zoom: 0.55, hour: 22.5, weather: 'clear', cutaway: 'on' },
   { name: 'hub-ops', x: -21, z: -8, zoom: 1.12, hour: 11, weather: 'clear', cutaway: 'off', prep: OPS },
+  // the chute bank close up (the cages under the chutes, the put-to-light displays, the trays on the loop), the
+  // loop's east end, the empty cage park, the legs under the overhead runs and the forklifts' blue spots on the move
+  { name: 'hub-chutes-close', x: -6, z: -31.5, zoom: 4.4, hour: 11, weather: 'clear', cutaway: 'on', run: 3 },
+  { name: 'hub-loop-east', x: 9, z: -33, zoom: 3.6, hour: 11, weather: 'clear', cutaway: 'on', run: 2 },
+  { name: 'hub-cage-park', x: 22, z: -31, zoom: 3.2, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'hub-legs', x: -10, z: -45, zoom: 2.6, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'hub-blue-spots', x: -26, z: -24, zoom: 2.8, hour: 22.5, weather: 'clear', cutaway: 'on', run: 2 },
+  // for a motion clip (--clip): the bank, the loop and the holding rows at once
+  { name: 'hub-sorter-motion', x: -6, z: -33, zoom: 2.4, hour: 11, weather: 'clear', cutaway: 'on' },
+  { name: 'hub-bank-motion', x: -7, z: -32.5, zoom: 3.6, hour: 11, weather: 'clear', cutaway: 'on' },
 ].map((o) => ({ yaw: Q, ...o }));
 const LIST = opt('set') === 'bay' ? BAY : opt('set') === 'ui' ? UI : opt('set') === 'hub' ? HUB : SHOTS;
 const PICKED = LIST.filter((s) => !only || only.includes(s.name));
