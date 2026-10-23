@@ -63,6 +63,15 @@ Everything here is on branch `claude/project-thread-lfy7wk` (worktree `.worktree
   (`Workload.docksIn/docksOut`, `CapacityDimension.side`), `doorRemedy()` names an inbound door or a loading dock,
   the Contracts tab offers that one, and the career player (the peaks suite's player) buys that kind. The grow message
   names a hub's new doors apart ("Dock 3, Inbound door 2 and 2 more rack lines built").
+- **A hub's doors weighed by its own measurement** (Andrew: "do what's recommended", 2026-10-23): the 1.12 estimate
+  and the forecast count an order's door time at a hub as 7.5 minutes and 4.4 a pallet (the classic building's 6
+  and 3.5) and a delivery's as 9.5 minutes a truck plus the conveyor's 0.8 a pallet (6 at the classic), the figures
+  the workload audit measured on the hub (`sim:workload grow,regional4`: a load under the sort hall's forklift
+  traffic takes about 15 % longer a pallet; an inbound door is held for the drive round as well).
+  `WORKLOAD.hubLoadBase/hubLoadPerPallet/hubUnloadBase`, `loadMinutes()`/`unloadMinutes()` in `config/contracts.ts`;
+  the calibration record has the measurement (docs/workload-forecast-calibration.md, section 8). On the lighter
+  classic figures the hub's player had signed about a fifth more work than the classic building's and its loading
+  doors gave at the evening peaks.
 
 ## The world
 
@@ -98,29 +107,31 @@ Everything here is on branch `claude/project-thread-lfy7wk` (worktree `.worktree
 
   | scenario | collapsed (classic → hub) | reputation median (min) | on time % | shipments | reputation lost, by cause |
   | --- | --- | --- | --- | --- | --- |
-  | grow (12) | 1 → 4 | 88.4 (55.8) → 87.4 (21) | 92 → 95.5 | 547 → 651 | late, declined, damaged → late, road, declined |
-  | grow-reload (6) | 0 → 1 | 89.3 (82.1) → 89.9 (78.4) | 90.2 → 94.6 | 549 → 656 | same |
+  | grow (12) | 1 → 0 | 88.4 (55.8) → 89.6 (85.8) | 92 → 93.8 | 547 → 619 | late, declined, damaged → late, declined, road |
+  | grow-reload (6) | 0 → 0 | 89.3 (82.1) → 88.1 (85.8) | 90.2 → 92.9 | 549 → 614 | same |
   | grown (6, classic) | 2 → 2 | 77 (48), identical | identical | identical | identical |
   | regional4 (6) | 2 → 1 | 71.7 (46.4) → 65.6 (46.5) | 85.7 → 86.6 | 111 → 107 | declined, late, damaged |
   | regional10 (6) | 6 → 6 | 1.1 → 0.9 (a stress test that collapses in both) | 67.9 → 60.7 | 183 → 189 | late, declined, damaged |
 
-  The gates the hub fails against the classic baseline: grow collapses (4 of 12 against 1), one grow-reload
-  collapse and its dock dwell p95 (26.9 against 24.8 game minutes), regional4's median reputation, regional10's on
-  time. Reload fidelity, invariants, orphans and the economy hold in every run. What the replays show (grow seed 2,
-  `replay grow 2 --trucks=1 --moves=1`): the hub's player signs about a fifth more work than the classic building's
-  (every delivery rides the conveyor, so the forklift estimate is lighter), the inbound side keeps up once deliveries
-  queue on the north lane, and the collapses come at the evening peaks on the loading side: six or seven orders'
-  vans stand in the stalls with their cages already staged while the three loading doors take 20 to 45 game minutes
-  a load (the forklifts in a line for the rack aisles), the gate queue backs onto the public road, and the road
-  penalty does the rest. Before the north-lane queue it was worse (6 of 12, then the inbound door idled for every
-  drive round). Regional (four inbound doors, buying nothing) is unchanged by the queue; its lower figures are the
-  bigger hall's longer trips and the sort hall taking every delivery.
+  With the hub's door figures in the estimate, no grow or grow-reload run collapses (the classic baseline has one),
+  the worst grow run ends at 85.8 (the classic's at 55.8), and the hub still ships about 13 % more than the classic
+  building for 10 % less in penalties. Before the north-lane queue 6 of 12 grow runs collapsed (the inbound door
+  idled for every drive round); with the queue but the classic door figures still 4 (the player signed about a fifth
+  more work on the lighter forklift figure, and at the evening peaks six or seven orders' vans stood in the stalls
+  with their cages staged while the three loading doors took 20 to 45 game minutes a load, the gate queue backing
+  onto the public road). Reload fidelity, invariants, orphans and the economy hold in every run. Three gates still
+  read against the classic baseline, all the hub's own shape rather than a fault: grow-reload's dock dwell p95 (26.9
+  against 24.8 game minutes: a delivery's drive round to its door), regional4's median reputation (65.6 against
+  71.7: a fixed fleet of four at the bigger hall, buying nothing) and regional10's on time (60.7 against 67.9: the
+  stress test). `tests/fixtures/peaks/baseline-hub.json` is the hub's own baseline from this run (the classic
+  `grown` scenario in it is identical to `baseline-post-1.12.json`); judge hub changes against it.
 
 - `replay --trucks=1 --moves=1` (new) lists every truck waiting in the yard and the forklifts' day on each line, and
   `--classic=1` plays a new career in the classic building on the same code: the hub's A/B. In grow seed 2 the hub's
   forklifts had made 502 moves by day 3 19:50 (75 m a move) where the classic building's made 259 by day 4 12:50 (71
-  m): the hub's player signs more work, because every delivery rides the conveyor (one forklift move a pallet instead
-  of two), and then runs its loading doors closer to the estimate's edge.
+  m): the hub's player signed more work on the classic door figures, because every delivery rides the conveyor (one
+  forklift move a pallet instead of two), and ran its loading doors past what they could take at the peaks; the
+  hub's measured door figures (above) are what stopped that.
 - Frame timing: not measured yet. The desktop bench (`scripts/desktop-bench.mjs`, Intel `--use-adapter-luid=0,99038`)
   is only reliable with Andrew at the PC (an idle PC gives bursts and multi-second stalls); the hub dist is built
   and `.cache/hub/bench-classic.json` (classic) and `.cache/hub/grow-day4-18b.json` (a busy hub evening) are the
@@ -163,9 +174,6 @@ forklifts), on the RTX at High. The earlier set, `shots-01`, is the quiet first 
 
 ## Open
 
-- Whether the hub's peaks figures above are acceptable as the hub's own baseline (`--baseline-out`), or whether the
-  loading side should be eased first (a fourth loading door at the warehouse size, or the workload estimate
-  weighing a hub's loading doors heavier).
 - The Intel and RTX bench, with Andrew at the PC.
 - Pushing the branch and opening the pull request: on Andrew's word only. The bug-sweep branch (unpushed, on the PC)
   touches dock advice and the Upgrades page too: expect a small conflict pass when both land.

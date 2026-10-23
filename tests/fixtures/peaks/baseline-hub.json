@@ -1,0 +1,531 @@
+{
+ "made": "parcel hub (claude/project-thread-lfy7wk, off 3478328): the hub building for new careers and sites, the north-lane queue, the hub door figures in the estimate; the classic grown scenario identical to baseline-post-1.12; 2026-10-23",
+ "gates": {
+  "COLLAPSE": {
+   "below": 50,
+   "dayBelow": 40
+  },
+  "GATES": {
+   "points": 3,
+   "share": 0.05
+  }
+ },
+ "summaries": [
+  {
+   "scenario": "grow",
+   "runs": 12,
+   "collapsed": 0,
+   "repMedian": 89.6,
+   "repMin": 85.8,
+   "onTimeMedian": 93.8,
+   "revenueMedian": 144982.5,
+   "shipmentsMedian": 619.5,
+   "netMedian": 67329.5,
+   "penaltiesMedian": 9139.5,
+   "worst6hMedian": 20.9,
+   "dwellP95Median": 25.4,
+   "occupiedMedian": 15.6,
+   "ownDoorP95Median": 19.2,
+   "starved30": 0,
+   "ownDoorStarved30": 0,
+   "invariants": 0,
+   "orphans": 0,
+   "economy": 0,
+   "reloadDifferent": 0,
+   "repLost": {
+    "late": -79.7,
+    "declined": -55.9,
+    "road": -50.4,
+    "damaged": -48.7,
+    "short": -28.6,
+    "safety": -9.8,
+    "clients": -2
+   }
+  },
+  {
+   "scenario": "grow-reload",
+   "runs": 6,
+   "collapsed": 0,
+   "repMedian": 88.1,
+   "repMin": 85.8,
+   "onTimeMedian": 92.9,
+   "revenueMedian": 142992,
+   "shipmentsMedian": 614.5,
+   "netMedian": 64082.5,
+   "penaltiesMedian": 9477.5,
+   "worst6hMedian": 20.7,
+   "dwellP95Median": 26.9,
+   "occupiedMedian": 15.6,
+   "ownDoorP95Median": 19.4,
+   "starved30": 0,
+   "ownDoorStarved30": 0,
+   "invariants": 0,
+   "orphans": 0,
+   "economy": 0,
+   "reloadDifferent": 0,
+   "repLost": {
+    "late": -84.5,
+    "declined": -55.7,
+    "road": -53.2,
+    "damaged": -49.3,
+    "short": -31.4,
+    "safety": -11,
+    "clients": -3
+   }
+  },
+  {
+   "scenario": "grown",
+   "runs": 6,
+   "collapsed": 2,
+   "repMedian": 77,
+   "repMin": 48,
+   "onTimeMedian": 89.3,
+   "revenueMedian": 159596.5,
+   "shipmentsMedian": 373,
+   "netMedian": 86587,
+   "penaltiesMedian": 15485.5,
+   "worst6hMedian": 21.7,
+   "dwellP95Median": 44.5,
+   "occupiedMedian": 33.5,
+   "ownDoorP95Median": 32.9,
+   "starved30": 0,
+   "ownDoorStarved30": 0,
+   "invariants": 0,
+   "orphans": 0,
+   "economy": 0,
+   "reloadDifferent": 0,
+   "repLost": {
+    "late": -112.5,
+    "declined": -44.5,
+    "damaged": -38.3,
+    "road": -23.8,
+    "short": -12.3,
+    "clients": -12,
+    "safety": -5.3
+   }
+  },
+  {
+   "scenario": "regional10",
+   "runs": 6,
+   "collapsed": 6,
+   "repMedian": 0.9,
+   "repMin": 0,
+   "onTimeMedian": 60.7,
+   "revenueMedian": 136988,
+   "shipmentsMedian": 189,
+   "netMedian": 40744,
+   "penaltiesMedian": 35477,
+   "worst6hMedian": 30.1,
+   "dwellP95Median": 80.3,
+   "occupiedMedian": 13.4,
+   "ownDoorP95Median": 61.6,
+   "starved30": 0,
+   "ownDoorStarved30": 0,
+   "invariants": 0,
+   "orphans": 0,
+   "economy": 0,
+   "reloadDifferent": 0,
+   "repLost": {
+    "late": -129.2,
+    "declined": -27.7,
+    "damaged": -20.1,
+    "short": -10.7,
+    "clients": -7.6,
+    "road": -6.9,
+    "safety": -5.4
+   }
+  },
+  {
+   "scenario": "regional4",
+   "runs": 6,
+   "collapsed": 1,
+   "repMedian": 65.6,
+   "repMin": 46.5,
+   "onTimeMedian": 86.6,
+   "revenueMedian": 82549.5,
+   "shipmentsMedian": 107.5,
+   "netMedian": 35506.5,
+   "penaltiesMedian": 7301,
+   "worst6hMedian": 11.2,
+   "dwellP95Median": 45.1,
+   "occupiedMedian": 4.7,
+   "ownDoorP95Median": 31.5,
+   "starved30": 0,
+   "ownDoorStarved30": 0,
+   "invariants": 0,
+   "orphans": 0,
+   "economy": 0,
+   "reloadDifferent": 0,
+   "repLost": {
+    "declined": -37.7,
+    "late": -31.5,
+    "damaged": -27.7,
+    "short": -9.5,
+    "road": -3.3,
+    "safety": -2.7
+   }
+  }
+ ],
+ "runs": [
+  {
+   "scenario": "grow",
+   "seed": 1,
+   "reputation": 85.8,
+   "onTimePct": 87.5,
+   "net": 59805,
+   "shipments": 625,
+   "worst6h": 20.5,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow",
+   "seed": 2,
+   "reputation": 86.6,
+   "onTimePct": 89.3,
+   "net": 74890,
+   "shipments": 655,
+   "worst6h": 25.6,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow",
+   "seed": 3,
+   "reputation": 96.3,
+   "onTimePct": 98.2,
+   "net": 68360,
+   "shipments": 604,
+   "worst6h": 17.2,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow",
+   "seed": 7,
+   "reputation": 89.6,
+   "onTimePct": 94.6,
+   "net": 54216,
+   "shipments": 559,
+   "worst6h": 26.3,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow",
+   "seed": 11,
+   "reputation": 88.7,
+   "onTimePct": 92.9,
+   "net": 68588,
+   "shipments": 623,
+   "worst6h": 10.3,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow",
+   "seed": 42,
+   "reputation": 89.3,
+   "onTimePct": 91.1,
+   "net": 67770,
+   "shipments": 592,
+   "worst6h": 11.5,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow",
+   "seed": 99,
+   "reputation": 86.5,
+   "onTimePct": 91.1,
+   "net": 59436,
+   "shipments": 601,
+   "worst6h": 14.2,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow",
+   "seed": 123,
+   "reputation": 92.4,
+   "onTimePct": 100,
+   "net": 66889,
+   "shipments": 624,
+   "worst6h": 20.8,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow",
+   "seed": 555,
+   "reputation": 91.6,
+   "onTimePct": 91.1,
+   "net": 64260,
+   "shipments": 598,
+   "worst6h": 22.4,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow",
+   "seed": 777,
+   "reputation": 89.5,
+   "onTimePct": 94.6,
+   "net": 65943,
+   "shipments": 641,
+   "worst6h": 27.8,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow",
+   "seed": 2026,
+   "reputation": 92.5,
+   "onTimePct": 94.6,
+   "net": 74411,
+   "shipments": 616,
+   "worst6h": 23.7,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow",
+   "seed": 20481,
+   "reputation": 91.7,
+   "onTimePct": 96.4,
+   "net": 69135,
+   "shipments": 636,
+   "worst6h": 20.9,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow-reload",
+   "seed": 1,
+   "reputation": 85.8,
+   "onTimePct": 87.5,
+   "net": 59805,
+   "shipments": 625,
+   "worst6h": 20.5,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow-reload",
+   "seed": 2,
+   "reputation": 86.6,
+   "onTimePct": 89.3,
+   "net": 74890,
+   "shipments": 655,
+   "worst6h": 25.6,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow-reload",
+   "seed": 3,
+   "reputation": 96.3,
+   "onTimePct": 98.2,
+   "net": 68360,
+   "shipments": 604,
+   "worst6h": 17.2,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow-reload",
+   "seed": 7,
+   "reputation": 89.6,
+   "onTimePct": 94.6,
+   "net": 54216,
+   "shipments": 559,
+   "worst6h": 26.3,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow-reload",
+   "seed": 99,
+   "reputation": 86.5,
+   "onTimePct": 91.1,
+   "net": 59436,
+   "shipments": 601,
+   "worst6h": 14.2,
+   "collapsed": false
+  },
+  {
+   "scenario": "grow-reload",
+   "seed": 20481,
+   "reputation": 91.7,
+   "onTimePct": 96.4,
+   "net": 69135,
+   "shipments": 636,
+   "worst6h": 20.9,
+   "collapsed": false
+  },
+  {
+   "scenario": "grown",
+   "seed": 1,
+   "reputation": 82.4,
+   "onTimePct": 89.3,
+   "net": 85646,
+   "shipments": 378,
+   "worst6h": 28.6,
+   "collapsed": false
+  },
+  {
+   "scenario": "grown",
+   "seed": 2,
+   "reputation": 74.1,
+   "onTimePct": 82.1,
+   "net": 94995,
+   "shipments": 365,
+   "worst6h": 18.5,
+   "collapsed": false
+  },
+  {
+   "scenario": "grown",
+   "seed": 3,
+   "reputation": 79.9,
+   "onTimePct": 89.3,
+   "net": 86667,
+   "shipments": 368,
+   "worst6h": 19.6,
+   "collapsed": false
+  },
+  {
+   "scenario": "grown",
+   "seed": 7,
+   "reputation": 88.2,
+   "onTimePct": 92.9,
+   "net": 86507,
+   "shipments": 397,
+   "worst6h": 12.9,
+   "collapsed": false
+  },
+  {
+   "scenario": "grown",
+   "seed": 99,
+   "reputation": 63.7,
+   "onTimePct": 91.1,
+   "net": 85053,
+   "shipments": 376,
+   "worst6h": 33.1,
+   "collapsed": true
+  },
+  {
+   "scenario": "grown",
+   "seed": 20481,
+   "reputation": 48,
+   "onTimePct": 80.4,
+   "net": 97836,
+   "shipments": 370,
+   "worst6h": 23.8,
+   "collapsed": true
+  },
+  {
+   "scenario": "regional10",
+   "seed": 1,
+   "reputation": 1.1,
+   "onTimePct": 64.3,
+   "net": 45068,
+   "shipments": 170,
+   "worst6h": 27.1,
+   "collapsed": true
+  },
+  {
+   "scenario": "regional10",
+   "seed": 2,
+   "reputation": 0,
+   "onTimePct": 60.7,
+   "net": 37104,
+   "shipments": 190,
+   "worst6h": 46.9,
+   "collapsed": true
+  },
+  {
+   "scenario": "regional10",
+   "seed": 3,
+   "reputation": 0,
+   "onTimePct": 51.8,
+   "net": 21115,
+   "shipments": 203,
+   "worst6h": 32.1,
+   "collapsed": true
+  },
+  {
+   "scenario": "regional10",
+   "seed": 7,
+   "reputation": 0.7,
+   "onTimePct": 60.7,
+   "net": 47775,
+   "shipments": 188,
+   "worst6h": 30.4,
+   "collapsed": true
+  },
+  {
+   "scenario": "regional10",
+   "seed": 99,
+   "reputation": 2.1,
+   "onTimePct": 69.6,
+   "net": 44384,
+   "shipments": 171,
+   "worst6h": 29.8,
+   "collapsed": true
+  },
+  {
+   "scenario": "regional10",
+   "seed": 20481,
+   "reputation": 5.1,
+   "onTimePct": 60.7,
+   "net": 33808,
+   "shipments": 197,
+   "worst6h": 28.3,
+   "collapsed": true
+  },
+  {
+   "scenario": "regional4",
+   "seed": 1,
+   "reputation": 79.7,
+   "onTimePct": 91.1,
+   "net": 39964,
+   "shipments": 107,
+   "worst6h": 7.5,
+   "collapsed": false
+  },
+  {
+   "scenario": "regional4",
+   "seed": 2,
+   "reputation": 46.5,
+   "onTimePct": 80.4,
+   "net": 36344,
+   "shipments": 107,
+   "worst6h": 10.8,
+   "collapsed": true
+  },
+  {
+   "scenario": "regional4",
+   "seed": 3,
+   "reputation": 63.8,
+   "onTimePct": 91.1,
+   "net": 31531,
+   "shipments": 110,
+   "worst6h": 12.1,
+   "collapsed": false
+  },
+  {
+   "scenario": "regional4",
+   "seed": 7,
+   "reputation": 67.4,
+   "onTimePct": 87.5,
+   "net": 34171,
+   "shipments": 111,
+   "worst6h": 11.5,
+   "collapsed": false
+  },
+  {
+   "scenario": "regional4",
+   "seed": 99,
+   "reputation": 70.6,
+   "onTimePct": 85.7,
+   "net": 42663,
+   "shipments": 106,
+   "worst6h": 9.9,
+   "collapsed": false
+  },
+  {
+   "scenario": "regional4",
+   "seed": 20481,
+   "reputation": 56.8,
+   "onTimePct": 78.6,
+   "net": 34669,
+   "shipments": 108,
+   "worst6h": 14.5,
+   "collapsed": false
+  }
+ ]
+}

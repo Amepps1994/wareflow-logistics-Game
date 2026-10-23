@@ -20,7 +20,7 @@
  * predicted: they come back as risk notes. Pure: it reads the state and changes nothing (no RNG, no new entities).
  */
 import type { ContractTerms, GameState, ShiftId, UpgradeId } from '../../types/game';
-import { CAPACITY, COVER_HOURS, PEAK_LOAD, RATE_MEAN, WORKLOAD, inboundPallets, outboundPallets, rateAt } from '../config/contracts';
+import { CAPACITY, COVER_HOURS, PEAK_LOAD, RATE_MEAN, WORKLOAD, inboundPallets, loadMinutes, outboundPallets, rateAt, unloadMinutes } from '../config/contracts';
 import { STAFF, SHIFTS } from '../config/staff';
 import { FORKLIFT, STORAGE } from '../config/balance';
 import { canBuyUpgrade, effectiveFixtures, FIXTURE_LIMITS } from '../config/sites';
@@ -167,8 +167,8 @@ export function demandOf(s: GameState, sup: Supply, change?: ForecastChange): De
     const pIn = steadyIn(t);
     inPallets += (t.inPerDay * pIn) / 24;
     outPallets += (t.outPerDay * pOut) / 24;
-    inDockMinutes += t.inPerDay * (WORKLOAD.dockBase + pIn * inPerPallet);
-    outDockMinutes += t.outPerDay * (WORKLOAD.dockBase + pOut * WORKLOAD.dockPerPallet);
+    inDockMinutes += t.inPerDay * unloadMinutes(!!s.building?.hub, pIn, inPerPallet);
+    outDockMinutes += t.outPerDay * loadMinutes(!!s.building?.hub, pOut);
     inTrucks += t.inPerDay;
     outTrucks += t.outPerDay;
     if (!t.offPeak) inRush += t.inPerDay;

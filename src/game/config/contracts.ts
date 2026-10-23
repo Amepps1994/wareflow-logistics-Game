@@ -177,9 +177,29 @@ export const WORKLOAD = {
   dockBase: 6,
   dockPerPallet: 3.5,
   conveyorPerPallet: 0.8,
+  /**
+   * Door minutes per truck at a parcel hub, measured with the workload audit on the hub (scripts/workload-audit.ts,
+   * "door held per truck", the grow career): an order loads at the loading doors under the rush's forklift traffic
+   * (every delivery's cage is put away from the sort hall by forklift, so the loading doors are what gives), 7.5
+   * minutes and 4.4 a pallet against the classic building's 6 and 3.5; a delivery holds its inbound door for the
+   * drive round the ring road as well, 9.5 minutes a truck against 6.
+   */
+  hubLoadBase: 7.5,
+  hubLoadPerPallet: 4.4,
+  hubUnloadBase: 9.5,
   /** Share of the day a dock can realistically be in use. */
   dockUsable: 0.8,
 };
+
+/** The door minutes an order takes at a site: a hub's loading doors are weighed by the hub's own measurement. */
+export function loadMinutes(hub: boolean, pallets: number): number {
+  return hub ? WORKLOAD.hubLoadBase + pallets * WORKLOAD.hubLoadPerPallet : WORKLOAD.dockBase + pallets * WORKLOAD.dockPerPallet;
+}
+
+/** The door minutes a delivery takes at a site, at `perPallet` a pallet (by the share of conveyor doors): a hub's inbound door is held for the drive round too. */
+export function unloadMinutes(hub: boolean, pallets: number, perPallet: number): number {
+  return (hub ? WORKLOAD.hubUnloadBase : WORKLOAD.dockBase) + pallets * perPallet;
+}
 
 /**
  * The capacity forecast's figures for the limits the 1.12 estimate left out (systems/capacityForecast.ts): how long a

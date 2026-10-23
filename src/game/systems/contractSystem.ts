@@ -11,7 +11,7 @@ import type { Contract, ContractBook, ContractOffer, ContractTerms, GameState, S
 import { CLIENTS, clientDef, type ClientDef } from '../../data/clients';
 import { SUPPLIERS } from '../../data/carriers';
 import { product } from '../../data/products';
-import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, UNIT_STARTERS, WORKLOAD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
+import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, UNIT_STARTERS, WORKLOAD, inboundPallets, loadMinutes, outboundPallets, payForReputation, tierDef, unloadMinutes } from '../config/contracts';
 import { OFF_PEAK } from '../config/appointments';
 import { officeEffects } from './officeEffects';
 import { fitToSite, siteTier, siteTrucks } from '../config/warehouse';
@@ -658,8 +658,8 @@ export function workload(s: GameState, extra?: ContractTerms | null): Workload {
     // in steady state deliveries carry what the orders take (smaller loads, same number of trucks)
     const pIn = Math.min(inboundPallets(t), (t.outPerDay * pOut) / Math.max(0.1, t.inPerDay));
     moves += (t.inPerDay * pIn * inboundMoves + t.outPerDay * pOut * WORKLOAD.outboundMoves) / 24;
-    inMinutes += t.inPerDay * (WORKLOAD.dockBase + pIn * inPerPallet);
-    outMinutes += t.outPerDay * (WORKLOAD.dockBase + pOut * WORKLOAD.dockPerPallet);
+    inMinutes += t.inPerDay * unloadMinutes(!!s.building?.hub, pIn, inPerPallet);
+    outMinutes += t.outPerDay * loadMinutes(!!s.building?.hub, pOut);
   }
   const dockMinutes = inMinutes + outMinutes;
   const n = workingFleet(s);

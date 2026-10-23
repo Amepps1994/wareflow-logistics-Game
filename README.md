@@ -654,8 +654,9 @@ The sizes keep their meaning: the small unit opens with two loading doors and on
 and two, a distribution centre with four and three; **Additional loading dock** builds another door on the yard,
 **Additional inbound door** another conveyor door in the north wall, each up to what the size holds. Because the two
 kinds of door are separate, the Contracts tab names the kind that gives when the doors are the limit: an inbound door
-when the deliveries' doors are the tighter, a loading dock when the orders' are. Sites saved before the hub keep their
-classic building exactly as it was.
+when the deliveries' doors are the tighter, a loading dock when the orders' are; and it weighs a hub's doors by the
+hub's own measured door times (an order's load under the sort hall's forklift traffic, a delivery's drive round to its
+door). Sites saved before the hub keep their classic building exactly as it was.
 
 #### The sorting area and the conveyors
 
