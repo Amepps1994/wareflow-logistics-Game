@@ -174,3 +174,27 @@ test('the day report looks at an upgrade bought the day before: what it was to e
   assert.deepEqual(afterAction([s], [{ ...note, day: 4 }], 1, 5).length, 0);
   assert.deepEqual(afterAction([s], [note], 1, 7), []);
 });
+
+test('the tightest limit is never named above a higher figure in the same box: a higher estimate is said to be one', () => {
+  const h = harness({ start: 'classic', seed: 3 });
+  quiet(h.s);
+  const f = capacityForecast(h.s);
+  const set = (id: string, u: number) => {
+    const d = f.dimensions.find((x) => x.id === id)!;
+    d.applicable = true;
+    d.utilisation = u;
+    if (id === 'docks') d.queue = [];
+  };
+  for (const d of f.dimensions) if (d.utilisation !== null) d.utilisation = Math.min(d.utilisation, 0.5);
+  set('docks', 0.79);
+  set('doorLanes', 0.84);
+  f.bottleneck = 'docks';
+  f.overall = 0.84;
+  f.status = 'room';
+  const v = capacityView(h.s, f);
+  assert.equal(v.headline, 'Doors 79%: the tightest limit (Door lanes 84% is only an estimate).');
+  // with nothing higher, as before
+  set('doorLanes', 0.6);
+  f.overall = 0.79;
+  assert.equal(capacityView(h.s, f).headline, 'Doors 79%: the tightest limit.');
+});

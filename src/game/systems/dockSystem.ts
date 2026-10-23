@@ -151,7 +151,7 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
     const inFlight = scan.liveShipments.has(sh.id);
     if (sh.short > 0 && !inFlight && s.time + ctx.dt > leaveBy(sh)) {
       if (s.settings.autopilot && !t.manual) {
-        notify(ctx, 'warning', `${t.id} left part-loaded`, `${sh.short} pallet(s) short for ${sh.id}. Autopilot dispatched what was ready.`, { kind: 'truck', id: t.id });
+        notify(ctx, 'warning', `${t.id} left part-loaded`, `${plural(sh.short, 'pallet')} short for ${sh.id}. Autopilot dispatched what was ready.`, { kind: 'truck', id: t.id });
         finishAtDock(ctx, t);
         return;
       }
@@ -161,7 +161,7 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
           ctx,
           'warning',
           `${t.id} has missed its departure`,
-          `${sh.short} pallet(s) short for ${sh.id}, and the autopilot won't dispatch a truck you are handling. Dispatch it part-loaded or wait for stock.`,
+          `${plural(sh.short, 'pallet')} short for ${sh.id}, and the autopilot won't dispatch a truck you are handling. Dispatch it part-loaded or wait for stock.`,
           { kind: 'truck', id: t.id },
         );
       }
@@ -208,7 +208,7 @@ function waitReason(ctx: SimContext, t: Truck, scan: TaskScan): { note: string; 
   const blocked = tasks.find((k) => k.blockedReason);
   if (blocked) return { note: blocked.blockedReason, cause: blocked.heldBy ? 'lanes' : causeOfBlock(blocked.blockedReason) };
   if (t.direction === 'outbound' && sh) {
-    if (sh.short > 0) return { note: `Waiting for stock: ${sh.short} pallet(s) short`, cause: 'stock' };
+    if (sh.short > 0) return { note: `Waiting for stock: ${plural(sh.short, 'pallet')} short`, cause: 'stock' };
     if (scan.pickingShipments.has(sh.id)) return { note: 'Waiting for picks', cause: 'picking' };
   }
   if (tasks.length) return { note: 'Waiting for a free forklift', cause: 'forklift' };
@@ -384,7 +384,7 @@ function freeDoorForReady(ctx: SimContext): void {
       ctx,
       'info',
       `${t.id} moved to staging bay ${(t.stall ?? 0) + 1}`,
-      `Its order is ${sh.short} pallet(s) short of stock, so it gives Dock ${d.number} up to a truck that is ready to load. It gets a door back once its stock is in.`,
+      `Its order is ${plural(sh.short, 'pallet')} short of stock, so it gives Dock ${d.number} up to a truck that is ready to load. It gets a door back once its stock is in.`,
       { kind: 'truck', id: t.id },
     );
     return;

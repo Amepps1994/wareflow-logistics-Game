@@ -39,6 +39,7 @@ import { capacityForecast } from '../systems/capacityForecast';
 import { bunchedArrivals } from './schedule';
 import { inService } from '../systems/maintenance';
 import { LIMIT_LABEL, capacityView, offerCapacity } from './capacity';
+import { remaining } from './contracts';
 import { CONVEYOR } from '../layout/conveyors';
 
 export interface Kpis {
@@ -1126,7 +1127,7 @@ function clientIssues(s: GameState): Bottleneck[] {
       id: 'offers',
       tone: 'info',
       title: offers.length > 1 ? `${offers.length} contract offers waiting` : renewal ? `${first.client} would like to renew` : `Contract offer from ${first.client}`,
-      detail: `${offers.length > 1 ? 'The first expires' : 'Expires'} in ${fmtDuration(Math.max(0, gameMinutes(first.expiresAt - s.time)))}.${offerLine(s, first)} Weigh the extra work in the Contracts tab.`,
+      detail: `${offers.length > 1 ? 'The first expires' : 'Expires'} in ${remaining(first.expiresAt - s.time)}.${offerLine(s, first)} Weigh the extra work in the Contracts tab.`,
       entity: null,
       contracts: true,
     });

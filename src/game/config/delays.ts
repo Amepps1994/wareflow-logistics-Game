@@ -12,6 +12,10 @@ export interface DelayCauseDef {
   advice: string;
   /** Upgrade that addresses it, if any. */
   upgrade?: UpgradeId;
+  /** The advice where the building has no room for that upgrade until it grows (ui-model/delays causeAdvice). */
+  adviceGrow?: string;
+  /** The advice where the site already has all of that upgrade it can take. */
+  adviceHave?: string;
   /** Fixed by crewing (Staff tab). */
   staff?: boolean;
   /** Outside the site's control. */
@@ -24,18 +28,22 @@ export const DELAY: Record<DelayCause, DelayCauseDef> = {
     doing: 'waiting for a free dock',
     advice: 'Add a dock, or shorten each truck’s stay with more forklifts and a dock checker at every door.',
     upgrade: 'extraDock',
+    adviceGrow: 'This building has no room for another dock: growing it (Upgrades, Warehouse size) adds doors. Meanwhile, shorten each truck’s stay with more forklifts and a dock checker at every door.',
+    adviceHave: 'Every dock this building takes is built: shorten each truck’s stay with more forklifts and a dock checker at every door.',
   },
   assign: {
     label: 'Waiting for a dock assignment',
     doing: 'waiting to be sent to a free dock',
     advice: 'Docks stood free meanwhile: assign them yourself as trucks check in, or let Operations software run a quicker yard autopilot.',
     upgrade: 'opsSoftware',
+    adviceHave: 'Docks stood free meanwhile: assign them yourself as trucks check in.',
   },
   forklift: {
     label: 'Waiting for forklifts',
     doing: 'waiting at the door for a forklift',
     advice: 'Buy another forklift and keep every forklift crewed; automated sorting and the speed kit make each one faster.',
     upgrade: 'buyForklift',
+    adviceHave: 'The fleet is as large as it goes: keep every forklift crewed; automated sorting and the speed kit make each one faster.',
   },
   lanes: {
     label: 'Waiting for a lane',
@@ -48,6 +56,7 @@ export const DELAY: Record<DelayCause, DelayCauseDef> = {
     doing: 'waiting at the door for its picks',
     advice: 'Operations software stages orders at the right dock and dispatches by deadline; or set forklifts to favour outbound work.',
     upgrade: 'opsSoftware',
+    adviceHave: 'Set forklifts to favour outbound work (Settings, Operations).',
   },
   stock: {
     label: 'Waiting for stock',
@@ -59,6 +68,8 @@ export const DELAY: Record<DelayCause, DelayCauseDef> = {
     doing: 'waiting for rack space',
     advice: 'Expand storage, or ship stock out faster than it arrives.',
     upgrade: 'expandedStorage',
+    adviceGrow: 'This building has no room for more racks: growing it (Upgrades, Warehouse size) adds rack lines. Meanwhile, ship stock out faster than it arrives.',
+    adviceHave: 'Every rack line this building takes is built: ship stock out faster than it arrives.',
   },
   sorting: {
     label: 'Sorting area full',
@@ -77,6 +88,7 @@ export const DELAY: Record<DelayCause, DelayCauseDef> = {
     doing: 'held up by traffic in the yard',
     advice: 'The improved yard speeds every manoeuvre and the yard tractor guides trucks onto the docks.',
     upgrade: 'improvedYard',
+    adviceHave: 'The yard tractor guides trucks onto the docks, and the Dock schedule can spread arrivals so fewer meet in the yard.',
   },
   fault: {
     label: 'Dock faults',

@@ -162,7 +162,7 @@ test('a slot takes no more booked arrivals of a direction than the doors that ta
   assert.notEqual(slotOf(a.eta), slotOf(b.eta));
   const r = h.cmd.rebookArrival(a.id, 15);
   assert.equal(r.ok, false, 'its slot is taken by the other delivery');
-  assert.match(r.message, /already has 1 deliveries? booked for 1 door/);
+  assert.match(r.message, /already has 1 delivery booked for 1 door\./);
   // an order is counted apart: its own doors
   const o = order(h, 30);
   o.eta = b.eta - 15 * MIN;

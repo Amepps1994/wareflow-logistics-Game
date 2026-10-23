@@ -28,7 +28,7 @@ import { SHIFT_START_HOUR, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance
 import { WORKLOAD } from '../config/contracts';
 import type { SimContext } from '../simulation/context';
 import { leaveBy, spend } from '../simulation/helpers';
-import { clockString, gameMinutes } from '../../utils/format';
+import { clockString, gameMinutes, plural } from '../../utils/format';
 import { DOOR_QUEUE } from './dockQueue';
 import { officeStaff } from './officeEffects';
 
@@ -159,7 +159,7 @@ export function checkMove(s: GameState, t: Truck, minutes: number, planned: Reco
   }
   if (inSlot >= doors) {
     const label = clockString(slot * APPOINTMENTS.step * MIN - SHIFT_START_HOUR * 60 * MIN);
-    return fail(`The ${label} slot already has ${inSlot} ${t.direction === 'inbound' ? 'deliveries' : 'orders'} booked for ${doors} door${doors === 1 ? '' : 's'}.`);
+    return fail(`The ${label} slot already has ${t.direction === 'inbound' ? plural(inSlot, 'delivery', 'deliveries') : plural(inSlot, 'order')} booked for ${plural(doors, 'door')}.`);
   }
   return { minutes, ok: true, reason: '', eta, spare };
 }

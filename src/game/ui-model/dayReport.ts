@@ -11,7 +11,7 @@ import { DELAY, DELAY_CAUSES } from '../config/delays';
 import { siteDef, type SiteId } from '../config/sites';
 import { clockString, dayOf, gameMinutes } from '../../utils/format';
 import { OFF_PEAK } from '../config/appointments';
-import { ADVICE_MIN, lostText, sortingAdvice, type DelayAdvice } from './delays';
+import { ADVICE_MIN, causeAdvice, lostText, sortingAdvice, type DelayAdvice } from './delays';
 
 export interface DayReportSite {
   siteId: SiteId;
@@ -97,12 +97,14 @@ export function dayReport(states: GameState[], day = lastRecordedDay(states)): D
   // the conveyor backing up: the forecast says whether the sorters, the sorting area's lane or the forklifts were the limit
   const site = top ? states.find((x) => x.siteId === top.site) : undefined;
   const sortWhy = top?.cause === 'sorting' && site ? sortingAdvice(site) : null;
+  // the advice as it stands at that site: no dock to add where the building has no room for one
+  const base = top ? (site ? causeAdvice(site, top.cause) : { detail: DELAY[top.cause].advice, upgrade: DELAY[top.cause].upgrade }) : null;
   const advice: DelayAdvice | null = top
     ? {
         cause: top.cause,
         title: `${DELAY[top.cause].label}: ${lostText(top.minutes)} lost${rows.length > 1 ? `, mostly at ${siteDef(top.site).short}` : ''}`,
-        detail: sortWhy?.detail ?? DELAY[top.cause].advice,
-        upgrade: sortWhy ? sortWhy.upgrade : DELAY[top.cause].upgrade,
+        detail: sortWhy?.detail ?? base!.detail,
+        upgrade: sortWhy ? sortWhy.upgrade : base!.upgrade,
         staff: sortWhy ? sortWhy.staff : DELAY[top.cause].staff,
       }
     : null;

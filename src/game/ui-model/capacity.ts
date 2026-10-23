@@ -308,6 +308,13 @@ export function shortRows(rows: CapacityRow[]): CapacityRow[] {
   return rows.filter((r) => keep.has(r.id));
 }
 
+/** The highest estimated limit above the named one, in whole percent (null when there is none). */
+function higherEstimate(f: CapacityForecast, top: CapacityDimension): CapacityDimension | null {
+  const at = pctOf(top.utilisation) ?? 0;
+  const above = f.dimensions.filter((d) => d.id !== top.id && d.applicable && d.confidence === 'estimated' && (pctOf(d.utilisation) ?? -1) > at);
+  return above.sort((a, b) => b.utilisation! - a.utilisation!)[0] ?? null;
+}
+
 /** The forecast as the Contracts tab shows it. */
 export function capacityView(s: GameState, f: CapacityForecast = capacityForecast(s), after?: CapacityForecast): CapacityView {
   const shown = after ?? f;
@@ -331,10 +338,13 @@ export function capacityView(s: GameState, f: CapacityForecast = capacityForecas
   // the status can be stretched by a door queue alone, every limit under the mark: the tone and the label follow it
   const queued = shown.status === 'stretched' && tone === 'good';
   const qTop = top?.id === 'docks' ? (top.queue ?? []).filter((q) => q.risk === 'high').sort((a, b) => b.waitMinutes - a.waitMinutes)[0] : undefined;
+  // an estimate names the limit only when clearly the tightest (systems/capacityForecast): one a little higher is said
+  // to be an estimate, so "the tightest limit" never sits above a higher figure in the same box
+  const higher = top ? higherEstimate(shown, top) : null;
   const headline = top
     ? qTop && (queued || tone !== 'good')
       ? `Doors: trucks likely to queue for the ${doorWord(qTop)} at the rush (${waitText(qTop.waitMinutes)} each).`
-      : `${LIMIT_LABEL[top.id]} ${pctOf(top.utilisation)}%: ${tone === 'good' ? 'the tightest limit' : 'the likely bottleneck'}.`
+      : `${LIMIT_LABEL[top.id]} ${pctOf(top.utilisation)}%: ${tone === 'good' ? 'the tightest limit' : 'the likely bottleneck'}${higher ? ` (${LIMIT_LABEL[higher.id]} ${pctOf(higher.utilisation)}% is only an estimate)` : ''}.`
     : '';
   const shownTone: Tone = queued ? 'warn' : tone;
   return {
@@ -360,8 +370,12 @@ export function offerCapacity(s: GameState, change: ForecastChange, now: Capacit
   const b = view.rows.find((r) => r.bottleneck);
   const moved = view.rows.filter((r) => r.pct !== null && r.after !== null && r.after !== undefined && r.after - r.pct >= 5).sort((x, y) => (y.after ?? 0) - (x.after ?? 0));
   const others = moved.filter((r) => !r.bottleneck).slice(0, 2);
+  const topDim = b ? after.dimensions.find((d) => d.id === b.id) : undefined;
+  const higher = view.tone === 'good' && topDim ? higherEstimate(after, topDim) : null;
+  // a higher estimate beside it (see capacityView): the bottleneck is the tightest of the firmer figures
+  const tightest = higher ? ', the tightest firm limit' : ', the tightest';
   const summary = b
-    ? `${b.label} ${b.after}%${view.tone === 'good' ? ', the tightest' : ', likely the bottleneck'}${others.length ? ` · ${others.map((r) => `${r.label} ${r.after}%`).join(' · ')}` : ''}.`
+    ? `${b.label} ${b.after}%${view.tone === 'good' ? tightest : ', likely the bottleneck'}${others.length ? ` · ${others.map((r) => `${r.label} ${r.after}%`).join(' · ')}` : ''}.`
     : '';
   // another forklift does not ease a lane, a door or the sort benches: say so where it matters
   const notForklifts = view.tone !== 'good' && b && b.id !== 'forklifts' && b.id !== 'charging' && b.id !== 'storage' ? ' Another forklift alone would not ease it.' : '';
