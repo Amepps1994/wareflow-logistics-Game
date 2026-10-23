@@ -22,7 +22,7 @@ import { leaveBy, palletWorldPos, truckCenter } from '../simulation/helpers';
 import { EXIT_ALLOWANCE, GAME_SECONDS_PER_SIM_SECOND, SHIFT_START_HOUR } from '../config/balance';
 import { truckProgress } from '../systems/truckSystem';
 import { inService } from '../systems/maintenance';
-import { clockString, fmtDuration, fmtRelative, gameMinutes } from '../../utils/format';
+import { clockString, fmtDuration, fmtRelative, gameMinutes, plural } from '../../utils/format';
 
 export type Tone = 'good' | 'info' | 'warn' | 'bad' | 'neutral' | 'accent';
 
@@ -291,7 +291,7 @@ export function dockActivity(s: GameState, dockId: string): { label: string; ton
 
 export function truckCargoText(s: GameState, t: Truck): string {
   const sh = s.shipments[t.shipmentId];
-  if (!sh) return `${t.cargo.length} pallets`;
+  if (!sh) return plural(t.cargo.length, 'pallet');
   if (t.direction === 'inbound') return `${sh.totalPallets - t.cargo.length}/${sh.totalPallets}`;
   return `${t.cargo.length}/${sh.totalPallets}`;
 }

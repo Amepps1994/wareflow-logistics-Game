@@ -8,7 +8,7 @@
  */
 import type { Dock, EntityRef, Forklift, GameState, NotificationLink, Pallet, Truck } from '../../types/game';
 import { runCommand, useGameStore } from '../../stores/gameStore';
-import { clockString, fmtDuration, fmtMoney, gameMinutes, isSet } from '../../utils/format';
+import { clockString, fmtDuration, fmtMoney, gameMinutes, isSet, plural } from '../../utils/format';
 import { useUiStore, type MenuItem } from '../../stores/uiStore';
 import type { CommandResult } from '../../game/simulation/commands';
 import { truckAtRest } from '../../game/systems/truckSystem';
@@ -273,7 +273,7 @@ export function truckActions(s: GameState, t: Truck): Action[] {
     } else if (t.direction === 'inbound' && t.cargo.length && sh && sh.status !== 'delivered' && sh.picked > 0) {
       // part-unloaded, at its door or moved to staging since: what came off is received, the rest goes back
       label = 'Send away unfinished';
-      hint = `${t.cargo.length} pallets go back to the supplier`;
+      hint = `${plural(t.cargo.length, 'pallet')} ${t.cargo.length === 1 ? 'goes' : 'go'} back to the supplier`;
       danger = true;
     } else if ((!docked || t.direction === 'inbound') && sh && sh.status !== 'delivered') {
       // nothing off it yet (at its door too): the delivery is refused
@@ -501,7 +501,8 @@ export function conveyorActions(s: GameState, d: Dock): Action[] {
       {
         id: 'conveyor:out',
         label: d.conveyor === 'fitting' ? 'Stop fitting the conveyor' : 'Take the conveyor out',
-        hint: 'Forklifts load and unload at this door again',
+        // nothing is refunded either way (the command takes it out as it stands): said before the press, not after
+        hint: d.conveyor === 'fitting' ? 'Forklifts work this door again; the fitting fee is not refunded' : 'Forklifts load and unload at this door again',
         icon: 'conveyor',
         run: () => runCommand('removeConveyor', d.id),
       },

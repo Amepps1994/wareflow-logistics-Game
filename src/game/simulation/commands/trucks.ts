@@ -9,6 +9,7 @@ import { cancelTask } from '../../systems/taskSystem';
 import { cancelTaskBack } from '../../systems/forkliftSystem';
 import { deliverInbound } from '../../systems/shipmentSystem';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
+import { plural } from '../../../utils/format';
 
 export function truckCommands({ S, ctx }: CommandEnv) {
   function assignDock(truckId: string, dockId: string): CommandResult {
@@ -140,7 +141,7 @@ export function truckCommands({ S, ctx }: CommandEnv) {
   function sendAwayInbound(c: SimContext, t: Truck, sh: Shipment): void {
     stopUnloading(c, t);
     if (t.cargo.length > 0) {
-      notify(c, 'warning', `${t.id} sent away with ${t.cargo.length} pallets`, 'The rest of the delivery is refused and goes back to the supplier.', { kind: 'truck', id: t.id });
+      notify(c, 'warning', `${t.id} sent away with ${plural(t.cargo.length, 'pallet')}`, 'The rest of the delivery is refused and goes back to the supplier.', { kind: 'truck', id: t.id });
     }
     if (sh.picked > 0) deliverInbound(c, sh, t);
     else if (sh.status !== 'delivered') {

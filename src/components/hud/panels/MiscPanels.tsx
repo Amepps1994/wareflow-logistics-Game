@@ -4,7 +4,7 @@ import { dockName, getLayout } from '../../../game/layout/siteLayout';
 import { product, STORAGE_LABEL } from '../../../data/products';
 import { carrier } from '../../../data/carriers';
 import { TRUCK_STATUS_LABEL, shipmentClock, shipmentStatusText, shipmentTone } from '../../../game/ui-model/describe';
-import { clockString, fmtDuration, fmtMoney, fmtWeight, gameMinutes } from '../../../utils/format';
+import { clockString, fmtDuration, fmtMoney, fmtWeight, gameMinutes, plural } from '../../../utils/format';
 import { KV, Section, Chip, IconButton } from '../../ui/primitives';
 import { IconPackage, IconGrid2X2, IconSquareParking, IconBatteryCharging, IconDoorOpen, IconRoute, IconFocus, IconTriangleAlert } from '../../ui/icons';
 import { focusAction, palletFixActions, palletPickActions, palletPickBlocked, perform, pointOf } from '../actions';
@@ -411,7 +411,7 @@ export function ShipmentPanel({ id }: { id: string }) {
           {v.due ? <KV label="Due at customer">{v.due}</KV> : null}
         </div>
       </Section>
-      <Section title="Products" aside={`${v.total} pallets`}>
+      <Section title="Products" aside={plural(v.total, 'pallet')}>
         <div className={s.lines}>
           {lines.map((l) => (
             <div key={l.sku} className={s.lineRow}>
