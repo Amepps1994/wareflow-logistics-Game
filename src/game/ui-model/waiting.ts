@@ -10,6 +10,7 @@ import { getLayout, type SiteLayout } from '../layout/siteLayout';
 import { mouths } from '../pathfinding/navGraph';
 import { crewed } from '../systems/staffSystem';
 import { holdingPosition } from '../systems/taskSystem';
+import { inService } from '../systems/maintenance';
 import { clockString } from '../../utils/format';
 import { FORKLIFT_REPAIR } from '../config/balance';
 
@@ -82,6 +83,9 @@ export function headOfLine(s: GameState, f: Forklift): { head: Forklift; ring: b
 /** What a forklift held up behind `head` (broken down, uncrewed or held for the player) can be told. */
 function stuckAhead(s: GameState, head: Forklift, kind: 'broken' | 'crew' | 'held'): Pick<WaitReason, 'kind' | 'tone' | 'detail' | 'action'> {
   const cause = s.events.find((e) => !e.resolved && e.kind === 'forkliftBreakdown' && e.data.forkliftId === head.id);
+  // off the floor for the service the player booked, where it stopped: nothing to repair, it is back when that ends
+  if (kind === 'broken' && inService(s, head))
+    return { kind: 'breakdownAhead', tone: 'info', detail: `${head.id} stopped in its way for its service and is back on the floor at ${clockString(head.brokenUntil)}. It goes round when the other lane is clear.`, action: '' };
   if (kind === 'broken')
     return {
       kind: 'breakdownAhead',
@@ -105,6 +109,10 @@ function stuckAhead(s: GameState, head: Forklift, kind: 'broken' | 'crew' | 'hel
  */
 export function forkliftWait(s: GameState, f: Forklift, patience = 4): WaitReason | null {
   const L = getLayout(s);
+  // a service starts only on a free forklift (systems/maintenance): no fault, and no job of its own handed on
+  if (inService(s, f)) {
+    return { kind: 'broken', tone: 'info', title: 'In service', detail: `Its preventive service ends at ${clockString(f.brokenUntil)}; it takes no work until then.`, action: '', cause: null };
+  }
   if (f.brokenUntil > s.time) {
     const card = s.events.some((e) => !e.resolved && e.kind === 'forkliftBreakdown' && e.data.forkliftId === f.id);
     return {

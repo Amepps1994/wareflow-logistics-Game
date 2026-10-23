@@ -11,7 +11,8 @@ import { cancelTaskBack, chargerOpen, freeCharger, refreshStatus, sendToCharger 
 import { BOX_DEPTH } from '../../systems/junctions';
 import { canWork, crewed } from '../../systems/staffSystem';
 import { INTERIOR } from '../../layout/siteLayout';
-import { cancelService, serviceForklift } from '../../systems/maintenance';
+import { cancelService, inService, serviceForklift } from '../../systems/maintenance';
+import { clockString } from '../../../utils/format';
 import { fail, ok, type CommandEnv, type CommandResult } from './result';
 
 /** A side lane's name for the player (null for the cross aisle and the parking bays beside it). */
@@ -26,6 +27,7 @@ function laneName(zone: string): string | null {
 
 export function forkliftCommands({ S, ctx }: CommandEnv) {
   function readyForOrders(s: GameState, f: Forklift): string | null {
+    if (inService(s, f)) return `${f.id} is in service until ${clockString(f.serviceUntil!)}.`;
     if (f.brokenUntil > s.time) return `${f.id} is broken down.`;
     if (!crewed(s, f)) return `${f.id} has no operator aboard. Crew it in the Staff tab.`;
     if (f.battery <= FORKLIFT.criticalBattery) return `${f.id}'s battery is flat; send it to charge.`;
@@ -209,7 +211,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
     const c = ctx();
     const f = s.forklifts[forkliftId];
     if (!f) return fail('Not available.');
-    if (f.brokenUntil > s.time) return fail(`${f.id} is broken down.`);
+    if (f.brokenUntil > s.time) return fail(readyForOrders(s, f)!);
     if (f.chargerId && f.steps.some((x) => x.op === 'charge')) return ok(`${f.id} is already charging.`);
     if (!crewed(s, f)) return fail(`${f.id} has no operator aboard. Crew it in the Staff tab.`);
     // the chosen charger is checked before anything is interrupted: a refused order changes nothing

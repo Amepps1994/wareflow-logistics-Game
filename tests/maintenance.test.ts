@@ -11,7 +11,11 @@ import { SERVICE } from '../src/game/config/maintenance';
 import { CREDIT_LIMIT, DAY_SIM_SECONDS, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { emptyMaintenance, faultCaught, inService, nextNight, serviceCovers } from '../src/game/systems/maintenance';
 import { triggerEvent } from '../src/game/systems/eventSystem';
-import { forkliftStatusLabel } from '../src/game/ui-model/describe';
+import { forkliftActivity, forkliftStatusLabel } from '../src/game/ui-model/describe';
+import { forkliftWait } from '../src/game/ui-model/waiting';
+import { alertPins } from '../src/game/render/worldMarkers';
+import { forkliftReady } from '../src/components/hud/actions';
+import { getLayout } from '../src/game/layout/siteLayout';
 import { makeSaveFile, restoreSave, DEFAULT_SETTINGS } from '../src/game/save/saveSystem';
 import { Simulation } from '../src/game/simulation/Simulation';
 import { createInitialState } from '../src/game/simulation/createInitialState';
@@ -69,6 +73,34 @@ test('a service now: a free forklift goes off the floor for its time, at its pri
   h.run(SERVICE.coverHours * 60 * MIN + 10);
   assert.equal(serviceCovers(h.s, f), false, 'the cover runs out');
   assert.deepEqual(checkInvariants(h.s), []);
+});
+
+test('a forklift in for its service reads so everywhere, never as broken down: its line, its wait, the pins, orders', () => {
+  const h = harness({ start: 'classic', seed: 3 });
+  quiet(h.s);
+  h.run(30);
+  const f = freeForklift(h);
+  assert.ok(h.cmd.forkliftService(f.id, 'now').ok);
+  h.run(1);
+  assert.match(forkliftActivity(h.s, f), /^In service, back in \d+ min$/);
+  const w = forkliftWait(h.s, f, 0)!;
+  assert.equal(w.title, 'In service');
+  assert.equal(w.tone, 'info');
+  assert.doesNotMatch(w.detail, /fault|broken/i);
+  assert.equal(forkliftReady(h.s, f), 'in service');
+  assert.ok(!alertPins(h.s, getLayout(h.s), true, 1).some((p) => p.color === 'red' && Math.hypot(p.x - f.x, p.z - f.z) < 0.1), 'no breakdown pin over it');
+  const order = h.cmd.forkliftCharge(f.id);
+  assert.equal(order.ok, false);
+  assert.match(order.message, new RegExp(`^${f.id} is in service until \\d\\d:\\d\\d\\.$`));
+  assert.match(h.cmd.forkliftMoveTo(f.id, f.x + 2, f.z).message, /is in service until/);
+  // a real breakdown still reads as one
+  h.run(SERVICE.minutes * MIN + 2);
+  f.brokenUntil = h.s.time + 60;
+  h.run(1);
+  assert.match(forkliftActivity(h.s, f), /^Broken down, back in/);
+  assert.equal(forkliftWait(h.s, f, 0)!.title, 'Broken down');
+  assert.equal(forkliftReady(h.s, f), 'broken down');
+  assert.ok(alertPins(h.s, getLayout(h.s), true, 1).some((p) => p.color === 'red' && Math.hypot(p.x - f.x, p.z - f.z) < 0.1), 'a breakdown pin');
 });
 
 test('a forklift on a job, with a pallet, in a lane or broken down is not taken off now; a night booking waits for it', () => {

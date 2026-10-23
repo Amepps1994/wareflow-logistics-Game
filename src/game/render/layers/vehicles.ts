@@ -19,6 +19,7 @@ import { lerpAngle } from '../../../utils/math';
 import { glowingMaterial, headlightBeam, litMaterial, type LitMaterial } from '../nightLights';
 import { advanceWheels, newWheelState, wheelSpin, type WheelState } from '../wheelMotion';
 import { MAST, mastTilts } from '../forkliftPose';
+import { inService } from '../../systems/maintenance';
 
 export const PICK_LAYER = 1;
 
@@ -437,7 +438,9 @@ export class VehicleLayer {
       v.shadow.position.set(x - Math.cos(h) * 0.05, FLOOR_Y + 0.03, z - Math.sin(h) * 0.05);
       v.shadow.rotation.z = -h;
       const blinking = f.status !== 'idle' && f.status !== 'charging' && f.status !== 'broken';
-      const on = f.status === 'broken' ? Math.floor(time * 3) % 2 === 0 : blinking && Math.floor(time * 2.5) % 2 === 0;
+      // the fault flash is for a breakdown: one standing for its service is switched off, like one parked
+      const fault = f.status === 'broken' && !inService(s, f);
+      const on = fault ? Math.floor(time * 3) % 2 === 0 : blinking && Math.floor(time * 2.5) % 2 === 0;
       v.beacon.material = on ? beaconOn : beaconOff;
       v.lamps.material = blinking ? glowingMaterial() : lampsOff();
       v.beam.visible = blinking;

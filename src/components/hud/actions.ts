@@ -303,7 +303,7 @@ export function truckActions(s: GameState, t: Truck): Action[] {
 // ---------------------------------------------------------------------------
 
 export function forkliftReady(s: GameState, f: Forklift): string | null {
-  if (f.brokenUntil > s.time) return 'broken down';
+  if (f.brokenUntil > s.time) return inService(s, f) ? 'in service' : 'broken down';
   if (f.battery <= FORKLIFT.criticalBattery) return 'battery flat';
   return null;
 }
@@ -386,6 +386,7 @@ export function palletPickActions(s: GameState, p: Pallet): Action[] {
 const UNFIT: Record<string, [string, string]> = {
   carrying: ['is carrying a pallet', 'are carrying pallets'],
   'broken down': ['is broken down', 'are broken down'],
+  'in service': ['is in service', 'are in service'],
   'battery flat': ['has a flat battery', 'have flat batteries'],
 };
 

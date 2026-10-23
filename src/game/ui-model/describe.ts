@@ -21,6 +21,7 @@ import { FLOOR_Y, INTERIOR, LANES, STALL_XS, STALL_Z, dockDir, dockName, dockWal
 import { leaveBy, palletWorldPos, truckCenter } from '../simulation/helpers';
 import { EXIT_ALLOWANCE, GAME_SECONDS_PER_SIM_SECOND, SHIFT_START_HOUR } from '../config/balance';
 import { truckProgress } from '../systems/truckSystem';
+import { inService } from '../systems/maintenance';
 import { clockString, fmtDuration, fmtRelative, gameMinutes } from '../../utils/format';
 
 export type Tone = 'good' | 'info' | 'warn' | 'bad' | 'neutral' | 'accent';
@@ -71,7 +72,7 @@ export const FORKLIFT_STATUS_LABEL: Record<ForkliftStatus, string> = {
 
 /** A forklift's status in words: one off the floor for a service reads so, not broken down (systems/maintenance). */
 export function forkliftStatusLabel(s: GameState, f: Forklift): string {
-  return f.status === 'broken' && (f.serviceUntil ?? -Infinity) > s.time ? 'In service' : FORKLIFT_STATUS_LABEL[f.status];
+  return f.status === 'broken' && inService(s, f) ? 'In service' : FORKLIFT_STATUS_LABEL[f.status];
 }
 
 export const FORKLIFT_STATUS_TONE: Record<ForkliftStatus, Tone> = {
@@ -331,7 +332,7 @@ export function truckActivity(s: GameState, t: Truck): string {
 
 /** "Unloading TRK-2481 at Dock 2" style line for a forklift. */
 export function forkliftActivity(s: GameState, f: Forklift, L?: SiteLayout): string {
-  if (f.status === 'broken') return `Broken down, back ${fmtRelative(f.brokenUntil - s.time)}`;
+  if (f.status === 'broken') return `${inService(s, f) ? 'In service' : 'Broken down'}, back ${fmtRelative(f.brokenUntil - s.time)}`;
   const step = f.steps[f.stepIndex];
   if (step?.op === 'charge') return `Charging at ${step.chargerId}`;
   if (!f.taskId) {
