@@ -5,6 +5,7 @@ import { checkInvariants } from './invariants';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { OFFICE_CORRIDOR, OFFICE_DESKS, OFFICE_DOOR_IN, deskRoute, pickDesk } from '../src/game/layout/officeDesks';
 import { members } from '../src/game/systems/staffSystem';
+import { STAFF } from '../src/game/config/staff';
 import { contractBooking, scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
 import { truckAtRest } from '../src/game/systems/truckSystem';
 import { isDockedStatus } from '../src/game/simulation/helpers';
@@ -188,5 +189,42 @@ test('at a hub, the delivery next for a busy inbound door drives round behind th
   assert.ok(!overlap, 'it never backs onto the door while the first is still at it');
   assert.equal(t.assignedDock, 'N1');
   assert.deepEqual(n1.queue, []);
+  assert.deepEqual(checkInvariants(s), []);
+});
+
+test('at a hub a sorter pushes a train of cages to the holding rows, three a trip, and sets them down side by side', () => {
+  const h = harness({ start: 'unit' });
+  const s = h.s;
+  quiet(s);
+  const post = Object.values(s.contracts.active).find((c) => c.client === 'Larkspur Post')!;
+  // a delivery of nine cages: the bank fills faster than one sorter clears it, so trains form
+  const id = scheduleInbound(h.ctx(), { booking: contractBooking(post), etaMinutes: 1, pallets: 9 })!;
+  assert.ok(id);
+  // one sorter on the floor today: the others stay out of it
+  const sorters = members(s).filter((m) => m.role === 'sorter' && m.status !== 'offsite');
+  for (const m of sorters.slice(1)) m.dismissed = true;
+  let longest = 0;
+  let trips = 0;
+  let pushedBefore = 0;
+  assert.ok(
+    h.run(120 * MIN, () => {
+      for (const m of members(s)) {
+        if (m.role !== 'sorter' || !m.pushing) continue;
+        longest = Math.max(longest, 1 + (m.train?.length ?? 0));
+      }
+      const pushed = s.metrics.pushedToday ?? 0;
+      if (pushed > pushedBefore) {
+        if (pushed - pushedBefore >= 2) trips++;
+        pushedBefore = pushed;
+      }
+      return pushed >= 9;
+    }),
+    `nine cages pushed to the rows (${s.metrics.pushedToday})`,
+  );
+  assert.ok(longest >= 2 && longest <= STAFF.cageTrain, `a train of up to ${STAFF.cageTrain} cages at a time (longest ${longest})`);
+  assert.ok(trips >= 1, 'at least one trip set down more than one cage');
+  // a few minutes on, with no more deliveries coming: every cage sits in a holding row, none in hand
+  h.run(15 * MIN);
+  for (const p of Object.values(s.pallets)) assert.notEqual(p.loc.kind, 'staff', `${p.id} is still in hand`);
   assert.deepEqual(checkInvariants(s), []);
 });

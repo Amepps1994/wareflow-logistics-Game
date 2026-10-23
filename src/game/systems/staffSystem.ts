@@ -652,6 +652,8 @@ function sendHome(s: GameState, L: SiteLayout, m: StaffMember): void {
   const desk = m.post?.kind === 'office' ? officeDesk(m.post.slot) : null;
   m.post = null;
   m.sorting = null;
+  // a train gathered at the bank but not pushed stays there for the others
+  m.gathered = [];
   m.status = 'leaving';
   if (inside && desk) {
     const out = [...deskRoute(desk)].reverse();
@@ -870,11 +872,11 @@ function assignPosts(ctx: SimContext, cur: ShiftId): void {
 }
 
 /**
- * A sorter at the benches: scans, checks and labels the pallet in hand, or picks the next unsorted pallet in the
- * sort lanes (nearest first, not one another sorter is on) and walks to the stand by its lane. A scanned pallet's
- * records match its contents and it goes into the racks by demand (inventorySystem creates the put-away). At the hub
- * a damaged cage is moved to the repack bench once scanned (inventorySystem), and a sorter repacks it there: the
- * same beat, at the bench's stand, over STAFF.repackSeconds.
+ * A sorter's beat: scanning the cage at their stand (STAFF.sortSeconds at the member's pace), or walking to the
+ * nearest cage that wants scanning. At the hub a scanned cage joins the sorter's cage train, and the train is
+ * pushed to the holding rows once it is full (STAFF.cageTrain) or nothing more is waiting at the bank, as a porter
+ * pulls a train of cages; a damaged cage goes to the repack bench on its own, and is repacked there on the same
+ * beat, at the bench's stand, over STAFF.repackSeconds.
  */
 function sortBeat(ctx: SimContext, m: StaffMember): void {
   const { s, L, dt } = ctx;
@@ -896,7 +898,7 @@ function sortBeat(ctx: SimContext, m: StaffMember): void {
       if (L.hub) {
         // scanned: an open order short of it has it on its books from here (the pick is made from the holding row)
         if (!cur.damaged && cur.loc.kind === 'slot') crossDock(ctx, cur, cur.loc.slotId, false);
-        startPush(ctx, m, cur);
+        gather(ctx, m, cur);
       }
     }
     return;
@@ -904,13 +906,19 @@ function sortBeat(ctx: SimContext, m: StaffMember): void {
   if (cur && kindOf(cur) === 'repack' && cur.damaged && !cur.taskId) {
     if (s.time - m.timer >= STAFF.repackSeconds / sortPace(s, m)) {
       finishRepack(ctx, m, cur);
-      if (L.hub) startPush(ctx, m, cur);
+      if (L.hub) startPush(ctx, m, [cur]);
     }
     return;
   }
   m.sorting = null;
+  // what the others are on (their scan, their train), and this sorter's own train, which waits for its push
   const claimed = new Set<string>();
-  for (const o of members(s)) if (o !== m && o.sorting) claimed.add(o.sorting);
+  for (const o of members(s)) {
+    if (o === m) continue;
+    if (o.sorting) claimed.add(o.sorting);
+    for (const id of o.gathered ?? []) claimed.add(id);
+  }
+  for (const id of m.gathered ?? []) claimed.add(id);
   let best: { p: Pallet; post: StaffPost; stand: Vec2 } | null = null;
   let bd = Infinity;
   for (const sid of L.sortSlotIds) {
@@ -937,67 +945,118 @@ function sortBeat(ctx: SimContext, m: StaffMember): void {
       }
     }
   }
-  if (!best) return;
+  if (!best) {
+    // nothing more at the bank: the train goes as it is
+    if (L.hub && m.gathered?.length) pushGathered(ctx, m);
+    return;
+  }
+  // a full train goes before another cage is scanned
+  if (L.hub && (m.gathered?.length ?? 0) >= STAFF.cageTrain) {
+    pushGathered(ctx, m);
+    return;
+  }
   m.sorting = best.p.id;
   m.timer = s.time;
   // to the stand by that lane (or the repack bench), if not there already (arriving sets the timer again)
   const there = m.post?.kind === best.post.kind && (best.post.kind !== 'sort' || (m.post as { slot: number }).slot === best.post.slot) && dist(m, best.stand) <= 0.3;
   if (!there) goTo(s, L, m, best.post, 'walking');
-  // a cage already sorted (or repacked) at the hub: push it on as soon as the sorter is at it
-  else if (L.hub && (best.p.sorted || best.post.kind === 'repack') && !(best.post.kind === 'repack' && best.p.damaged)) startPush(ctx, m, best.p);
+  else if (L.hub && (best.p.sorted || best.post.kind === 'repack') && !(best.post.kind === 'repack' && best.p.damaged)) {
+    // already sorted (or repacked): into the train (a damaged one goes to the bench on its own)
+    m.sorting = null;
+    if (best.p.damaged && best.post.kind === 'sort') startPush(ctx, m, [best.p]);
+    else gather(ctx, m, best.p);
+  }
 }
 
 /**
- * The hub's sorter pushes a cage on from the bank: one that arrived damaged to the repack bench (when it has a free
- * position), any other sorted or repacked cage to a holding row, the position chosen as a forklift's put-away would be
- * (slottingSystem). Nowhere to put it: the cage waits at the bank and the sorter tries again on a later beat.
+ * A scanned cage joins the sorter's train (it stays at its chute until the push), and the train goes once it is
+ * full. A damaged cage goes to the repack bench on its own: a train in hand goes first, and the damaged cage waits
+ * at the bank for the next beat.
  */
-function startPush(ctx: SimContext, m: StaffMember, p: Pallet): void {
+function gather(ctx: SimContext, m: StaffMember, p: Pallet): void {
+  if (p.damaged) {
+    if (m.gathered?.length) pushGathered(ctx, m);
+    else startPush(ctx, m, [p]);
+    return;
+  }
+  (m.gathered ??= []).push(p.id);
+  if (m.gathered.length >= STAFF.cageTrain) pushGathered(ctx, m);
+}
+
+/** The gathered train sets off (what is still at the bank of it; the rest is cleared). */
+function pushGathered(ctx: SimContext, m: StaffMember): void {
   const { s, L } = ctx;
-  if (p.loc.kind !== 'slot' || p.taskId) return;
-  const fromId = p.loc.slotId;
-  const from = L.slots[fromId]!;
-  let to: string | null;
+  const cages = (m.gathered ?? [])
+    .map((id) => s.pallets[id])
+    .filter((p): p is Pallet => !!p && p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'sort' && !p.taskId);
+  m.gathered = [];
+  if (cages.length) startPush(ctx, m, cages);
+}
+
+/**
+ * The hub's sorter pushes a train of cages on from the bank: one that arrived damaged to the repack bench (when it
+ * has a free position, on its own), the others to holding row positions side by side, the first the nearest free
+ * one by the walk (nearestRowSlot) and the rest beside it. Nowhere to put one: it waits at the bank for a later beat.
+ */
+function startPush(ctx: SimContext, m: StaffMember, cages: Pallet[]): void {
+  const { s, L } = ctx;
+  const list = cages.filter((p) => p.loc.kind === 'slot' && !p.taskId);
+  const first = list[0];
+  if (!first || first.loc.kind !== 'slot') return;
+  const from = L.slots[first.loc.slotId]!;
+  const booked: { p: Pallet; to: string }[] = [];
   let node: string;
   let spot: Vec2;
-  if (p.damaged && from.kind === 'sort') {
-    to = L.repackSlotIds.find((id) => slotFree(s, id)) ?? null;
+  if (first.damaged && from.kind === 'sort') {
+    const to = L.repackSlotIds.find((id) => slotFree(s, id)) ?? null;
     if (!to || !L.repack) return;
+    booked.push({ p: first, to });
     node = 'rpk';
     spot = L.repack.stand;
   } else {
-    to = nearestRowSlot(ctx, p.sku, from.x);
-    if (!to) return;
-    const def = L.slots[to]!;
-    node = `w:${def.node}`;
-    spot = { x: L.nodes[def.node]!.x, z: def.z };
+    const lead = nearestRowSlot(ctx, first.sku, from.x);
+    if (!lead) return;
+    booked.push({ p: first, to: lead });
+    const at = L.slots[lead]!;
+    const near = { x: L.nodes[at.node]?.x ?? at.x, z: at.z };
+    for (const p of list.slice(1)) {
+      if (p.damaged) continue;
+      const to = nearestRowSlot(ctx, p.sku, from.x, near, new Set(booked.map((b) => b.to)));
+      if (to) booked.push({ p, to });
+    }
+    node = `w:${at.node}`;
+    spot = near;
   }
-  s.slots[to]!.reservedBy = `push:${m.id}`;
-  s.slots[fromId]!.palletId = null;
-  p.loc = { kind: 'staff', memberId: m.id };
-  m.pushing = p.id;
-  m.pushTo = to;
+  for (const { p, to } of booked) {
+    s.slots[to]!.reservedBy = `push:${m.id}`;
+    if (p.loc.kind === 'slot') s.slots[p.loc.slotId]!.palletId = null;
+    p.loc = { kind: 'staff', memberId: m.id };
+  }
+  m.pushing = booked[0]!.p.id;
+  m.pushTo = booked[0]!.to;
+  m.train = booked.slice(1).map((b) => ({ id: b.p.id, to: b.to }));
   m.sorting = null;
   const g = walkGraph(L);
-  m.path = g.nodes[node] ? walkRoute(g, { x: m.x, z: m.z }, true, node, dist(g.nodes[node]!, spot) < 0.05 ? undefined : spot) : [spot];
+  const gn = g.nodes[node];
+  m.path = gn ? walkRoute(g, { x: m.x, z: m.z }, true, node, dist(gn, spot) < 0.05 ? undefined : spot) : [spot];
   m.status = 'walking';
 }
 
 /**
  * The holding row position a cage is pushed to: the nearest free one by the walk (along the aisle mouths from the
- * bank, then down the aisle), where the forklifts' put-away would weigh the product's class and level too. Cold and
- * hazard goods still go to their rooms (slotAccepts).
+ * bank, then down the aisle), or, for the rest of a train, the nearest to the first's (`near`, the same aisle before
+ * the next). Cold and hazard goods still go to their rooms (slotAccepts); `taken` are the positions the train has.
  */
-function nearestRowSlot(ctx: SimContext, sku: string, fromX: number): string | null {
+function nearestRowSlot(ctx: SimContext, sku: string, fromX: number, near?: Vec2, taken?: Set<string>): string | null {
   const { s, L } = ctx;
   let best: string | null = null;
   let bd = Infinity;
   for (const id of L.rackSlotIds) {
-    if (!slotFree(s, id)) continue;
+    if (taken?.has(id) || !slotFree(s, id)) continue;
     const def = L.slots[id]!;
     if (!slotAccepts(def, sku)) continue;
-    const n = L.nodes[def.node];
-    const d = Math.abs((n?.x ?? def.x) - fromX) + Math.abs(def.z - HUB.rowBays[0]!) + def.level * 6;
+    const nx = L.nodes[def.node]?.x ?? def.x;
+    const d = near ? Math.abs(nx - near.x) * 4 + Math.abs(def.z - near.z) : Math.abs(nx - fromX) + Math.abs(def.z - HUB.rowBays[0]!) + def.level * 6;
     if (d < bd) {
       bd = d;
       best = id;
@@ -1013,60 +1072,16 @@ function pushSpot(L: SiteLayout, slotId: string): Vec2 {
   return { x: L.nodes[def.node]?.x ?? def.x, z: def.z };
 }
 
-/** On the way with a cage, and at the end of it: the cage set down in its position, and back to the bank. */
-function pushBeat(ctx: SimContext, m: StaffMember): void {
+/** A cage set down in a position: its books kept as a forklift's put-away keeps them (forkliftSystem.doDrop). */
+function setDown(ctx: SimContext, m: StaffMember, p: Pallet, slotId: string): void {
   const { s, L } = ctx;
-  const p = m.pushing ? s.pallets[m.pushing] : undefined;
-  const to = m.pushTo ? s.slots[m.pushTo] : undefined;
-  if (!p || !to || p.loc.kind !== 'staff' || p.loc.memberId !== m.id) {
-    // the cage or its position went (a save from another day, a sold-off row): drop the errand
-    if (p && p.loc.kind === 'staff' && p.loc.memberId === m.id && m.pushTo && to && !to.palletId) {
-      to.palletId = p.id;
-      p.loc = { kind: 'slot', slotId: m.pushTo };
-    }
-    if (to && to.reservedBy === `push:${m.id}`) to.reservedBy = null;
-    m.pushing = null;
-    m.pushTo = null;
-    return;
-  }
-  if (m.path.length) {
-    walk(ctx, m);
-    return;
-  }
-  // not there (sent somewhere else meanwhile: a break, a handover): back on the way to the position
-  const spot = pushSpot(L, m.pushTo!);
-  if (dist(m, spot) > 1.2) {
-    const g = walkGraph(L);
-    const node = L.slots[m.pushTo!]!.kind === 'repack' ? 'rpk' : `w:${L.slots[m.pushTo!]!.node}`;
-    m.path = g.nodes[node] ? walkRoute(g, { x: m.x, z: m.z }, m.indoor, node, dist(g.nodes[node], spot) < 0.05 ? undefined : spot) : [spot];
-    m.status = 'walking';
-    if (!m.path.length) m.path = [spot];
-    return;
-  }
-  // arrived: the cage goes down where it was booked (or the nearest free position of the same kind, if that went)
-  let slotId = m.pushTo!;
-  if (to.palletId) {
-    const def = L.slots[slotId]!;
-    const other = (def.kind === 'repack' ? L.repackSlotIds : L.rackSlotIds).find((id) => slotFree(s, id));
-    if (!other) {
-      // nowhere at all: wait here with it
-      m.speed = 0;
-      return;
-    }
-    slotId = other;
-  }
   const st = s.slots[slotId]!;
   st.palletId = p.id;
-  if (to.reservedBy === `push:${m.id}`) to.reservedBy = null;
+  if (st.reservedBy === `push:${m.id}`) st.reservedBy = null;
   p.loc = { kind: 'slot', slotId };
-  m.pushing = null;
-  m.pushTo = null;
-  m.timer = s.time;
   s.metrics.pushedToday = (s.metrics.pushedToday ?? 0) + 1;
   const def = L.slots[slotId]!;
   if (def.kind === 'rack') {
-    // in a holding row: the delivery's books as a forklift's put-away keeps them (forkliftSystem.doDrop)
-    // (the sorter does not walk back to a stand first: the next beat sends them to the next cage from here)
     const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
     if (!sh || sh.type === 'inbound') {
       if (sh) {
@@ -1078,8 +1093,78 @@ function pushBeat(ctx: SimContext, m: StaffMember): void {
     s.metrics.putawayToday++;
     p.receivedAt = s.time;
   }
+}
+
+/**
+ * On the way with the train, and at the end of it: every cage set down in its position (or the nearest free one of
+ * the same kind, if its own went), and on to the next cage from here. A pusher sent elsewhere meanwhile (a break, a
+ * handover) walks on to the position first.
+ */
+function pushBeat(ctx: SimContext, m: StaffMember): void {
+  const { s, L } = ctx;
+  const p = m.pushing ? s.pallets[m.pushing] : undefined;
+  const to = m.pushTo ? s.slots[m.pushTo] : undefined;
+  if (!p || !to || p.loc.kind !== 'staff' || p.loc.memberId !== m.id) {
+    // the lead cage or its position went (a save from another day, a sold-off row): the errand is dropped, each
+    // cage still in hand set down in the nearest free position
+    for (const t of [p ? { id: p.id, to: m.pushTo ?? '' } : null, ...(m.train ?? [])]) {
+      if (!t) continue;
+      const q = s.pallets[t.id];
+      if (!q || q.loc.kind !== 'staff' || q.loc.memberId !== m.id) continue;
+      const free = (s.slots[t.to] && !s.slots[t.to]!.palletId ? t.to : null) ?? L.rackSlotIds.find((id) => slotFree(s, id)) ?? null;
+      if (free) setDown(ctx, m, q, free);
+    }
+    for (const id of [m.pushTo, ...(m.train ?? []).map((t) => t.to)]) if (id && s.slots[id]?.reservedBy === `push:${m.id}`) s.slots[id].reservedBy = null;
+    m.pushing = null;
+    m.pushTo = null;
+    m.train = [];
+    return;
+  }
+  if (m.path.length) {
+    walk(ctx, m);
+    return;
+  }
+  // not there (sent somewhere else meanwhile): back on the way to the position
+  const spot = pushSpot(L, m.pushTo!);
+  if (dist(m, spot) > 1.2) {
+    const g = walkGraph(L);
+    const node = L.slots[m.pushTo!]!.kind === 'repack' ? 'rpk' : `w:${L.slots[m.pushTo!]!.node}`;
+    const gn = g.nodes[node];
+    m.path = gn ? walkRoute(g, { x: m.x, z: m.z }, m.indoor, node, dist(gn, spot) < 0.05 ? undefined : spot) : [spot];
+    m.status = 'walking';
+    if (!m.path.length) m.path = [spot];
+    return;
+  }
+  // arrived: every cage of the train goes down where it was booked (or the nearest free position of its kind)
+  const drops = [{ id: p.id, to: m.pushTo! }, ...(m.train ?? [])];
+  const used = new Set<string>();
+  for (const t of drops) {
+    const q = s.pallets[t.id];
+    if (!q || q.loc.kind !== 'staff' || q.loc.memberId !== m.id) continue;
+    let slotId: string | null = t.to;
+    if (!s.slots[slotId] || s.slots[slotId]!.palletId || used.has(slotId)) {
+      const def = L.slots[t.to];
+      slotId = (def?.kind === 'repack' ? L.repackSlotIds : L.rackSlotIds).find((id) => !used.has(id) && slotFree(s, id)) ?? null;
+    }
+    if (!slotId) {
+      // nowhere at all: this one waits in hand, the errand goes on next beat
+      m.pushing = t.id;
+      m.pushTo = t.to;
+      m.train = drops.filter((d) => d.id !== t.id && s.pallets[d.id]?.loc.kind === 'staff');
+      m.speed = 0;
+      return;
+    }
+    used.add(slotId);
+    if (s.slots[t.to]?.reservedBy === `push:${m.id}` && t.to !== slotId) s.slots[t.to]!.reservedBy = null;
+    setDown(ctx, m, q, slotId);
+  }
+  m.pushing = null;
+  m.pushTo = null;
+  m.train = [];
+  m.timer = s.time;
+  const def = L.slots[drops[0]!.to] ?? L.slots[[...used][0]!]!;
   ctx.fx.push({ type: 'sound', id: 'loadClunk', x: def.x, z: def.z });
-  // and on to the next cage (sortBeat), from here; nothing to do: back to the bank
+  // and on to the next cage (sortBeat), from here
   if (m.post?.kind !== 'sort' && m.post?.kind !== 'repack') m.post = { kind: 'sort', slot: 0 };
   m.status = 'working';
   m.path = [];

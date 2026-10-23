@@ -252,5 +252,7 @@ and 6.2 at Regional, against 18.8 at the sort benches before (the walk to the ro
 with the rows built nearest the bank), so `CAPACITY.hubSorterPerHour` is 9 and a hub rosters a sorter crew two more than its
 size (three at the unit, four at a warehouse and a distribution centre, `createInitialState.hubSorters`). The forklift
 estimate counts no inbound move at a hub, and the 1.12 estimate gains a sorters' share at a hub (`Workload.sorters`:
-the day's cages against the thinnest shift's crew at that pace), so the career player signs within what the crew can push. The holds at the doors are unchanged in kind: a load 10.4 + 3.3 a pallet in
+the day's cages against the thinnest shift's crew at that pace), so the career player signs within what the crew can push. With cage trains (three a trip) the day-5 evening of grow seed 2
+reads: bank never full over three game hours (28 % of samples before), the sorters' push walks 23–26 % of their time
+(42–47 %), one of two idle a third of it. The holds at the doors are unchanged in kind: a load 10.4 + 3.3 a pallet in
 the grow career (6 + 5.2 at Regional, where the pick from the deeper rows is the cost), a delivery 10.4 + 1.0.

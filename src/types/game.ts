@@ -1395,6 +1395,10 @@ export interface StaffMember {
   /** The cage this member is pushing (a hub's sorter) and the position it goes to (staffSystem porter). */
   pushing?: string | null;
   pushTo?: string | null;
+  /** The rest of the cage train behind it, each with its position. */
+  train?: { id: string; to: string }[];
+  /** Scanned cages still at their chutes, waiting for this sorter's train to be pushed. */
+  gathered?: string[];
   timer: number;
   /** Vehicle they stopped for, while it passes. */
   yieldTo: string | null;

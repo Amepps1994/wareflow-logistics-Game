@@ -569,7 +569,9 @@ function dropStaleReferences(s: GameState): void {
     } else if (st.reservedBy?.startsWith('push:')) {
       // a holding row position booked for a cage a sorter is pushing keeps its booking while the push is on
       const m = staff[st.reservedBy.slice(5)];
-      if (!m || m.pushTo !== id || !m.pushing || !pallets[m.pushing]) st.reservedBy = null;
+      const trained = m?.train?.find((t) => t.to === id);
+      const ok = !!m && ((m.pushTo === id && !!m.pushing && !!pallets[m.pushing]) || (!!trained && !!pallets[trained.id]));
+      if (!ok) st.reservedBy = null;
     } else if (st.reservedBy && !tasks[st.reservedBy]) st.reservedBy = null;
   }
   // and a cage whose lane claim was lost looks for a lane again as it reaches the sorting area

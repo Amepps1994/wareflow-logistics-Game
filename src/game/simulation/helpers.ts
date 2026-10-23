@@ -259,8 +259,9 @@ export interface WorldPos {
 }
 
 /** World position of a pallet for rendering and camera focus. */
-/** How far ahead of a member of staff the cage they push rolls (m). */
+/** How far ahead of a member of staff the cage they push rolls (m), and the pitch of the cages of a train. */
 export const PUSH_REACH = 0.95;
+export const PUSH_PITCH = 1.1;
 
 export function palletWorldPos(s: GameState, L: SiteLayout, p: Pallet, alpha = 1): WorldPos {
   if (p.loc.kind === 'slot') {
@@ -279,13 +280,15 @@ export function palletWorldPos(s: GameState, L: SiteLayout, p: Pallet, alpha = 1
       return { x: x + Math.cos(h) * FORKLIFT.reach, y: FLOOR_Y + fork, z: z + Math.sin(h) * FORKLIFT.reach, heading: h, visible: true };
     }
   } else if (p.loc.kind === 'staff') {
-    // pushed along in front of a member of staff
+    // pushed along in front of a member of staff, in a train: the lead cage first, the rest behind it
     const m = s.staff?.[p.loc.memberId];
     if (m) {
       const x = m.prevX + (m.x - m.prevX) * alpha;
       const z = m.prevZ + (m.z - m.prevZ) * alpha;
       const h = m.prevHeading + angleShort(m.prevHeading, m.heading) * alpha;
-      return { x: x + Math.cos(h) * PUSH_REACH, y: FLOOR_Y, z: z + Math.sin(h) * PUSH_REACH, heading: h, visible: true };
+      const k = m.pushing === p.id ? 0 : 1 + (m.train?.findIndex((t) => t.id === p.id) ?? 0);
+      const reach = PUSH_REACH + k * PUSH_PITCH;
+      return { x: x + Math.cos(h) * reach, y: FLOOR_Y, z: z + Math.sin(h) * reach, heading: h, visible: true };
     }
   } else if (p.loc.kind === 'conveyor') {
     // drawn by the conveyor layer as the sacks, parcels or cartons it is made of; here, where it is for the camera

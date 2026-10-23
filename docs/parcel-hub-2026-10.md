@@ -197,7 +197,10 @@ loading the outbound vans, and a forklift that starts loading a lorry to keep go
 - **The sorters push the cages** (`staffSystem` `startPush`/`pushBeat`, `PalletLocation` `staff`): a scanned cage
   goes on an open order's books at the scan (cross-docked, `crossDock(…, false)`) and the sorter pushes it to the
   nearest free holding row position (a damaged one to the repack bench first), where the pick for the van is made;
-  the delivery's books are kept as a forklift's put-away keeps them. The errand runs first in a member's tick
+  the delivery's books are kept as a forklift's put-away keeps them. The sorter gathers a **cage train** first
+  (Andrew, 19:09: "do next step"): scanned cages wait at their chutes until the train is three (`STAFF.cageTrain`)
+  or nothing more is waiting, then go in one trip to positions side by side (`gather`, `pushGathered`, `m.train`),
+  as a porter pulls them; a damaged cage goes to the bench on its own. The errand runs first in a member's tick
   whatever else happened (a shift change, a break), a booking survives a save and load, a pusher sent elsewhere
   walks on to the position, and after the drop the sorter goes straight for the next cage from where they stand. The
   forklifts' inbound work at a hub is gone (`inboundMoves` 0 in the estimate and the forecast); the cold room's goods
@@ -222,7 +225,10 @@ loading the outbound vans, and a forklift that starts loading a lorry to keep go
   full, the line backed up to the inbound doors (dock dwell p95 25 → 32 game minutes), stock arriving late for the
   evening's orders. A sorter crew of four pushes one cage at a time; the next step is the cage train real porters
   pull (two or three cages a trip), which would roughly halve the push walks, or a dedicated porter role.
-  `tests/fixtures/peaks/baseline-hub.json` is rewritten from this run (`.cache/hub/peaks-hub-13.json`): the hub's
+  With the cage trains (the suite once more): grow 2 of 12 collapse (3 before the trains), the worst run ends at 36.5
+  (none at 0), revenue $193k; grow-reload 0 of 6 collapse, median 70.1 → 87.3; regional4 79.7; regional10 on time
+  65 → 72 %. The one gate still read against the second pass is grow's on time, 89.3 % against 92.9 %.
+  `tests/fixtures/peaks/baseline-hub.json` is rewritten from this run (`.cache/hub/peaks-hub-14.json`): the hub's
   own baseline from here.
 - **Screenshots**: `briefs\parcel-hub\shots-04\` on the PC (a busy second morning of the grow career):
   `hub-sort-hall.png` has the loop sorter coming down from the two inbound doors, its run along the bank with the

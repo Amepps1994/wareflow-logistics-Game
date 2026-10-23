@@ -38,8 +38,10 @@ export function palletViolations(s: GameState): string[] {
       if (s.forklifts[loc.forkliftId]?.carried !== p.id) out.push(`${p.id} is on ${loc.forkliftId}, which carries ${s.forklifts[loc.forkliftId]?.carried ?? 'nothing'}`);
     } else if (loc.kind === 'staff') {
       const m = s.staff[loc.memberId];
-      if (m?.pushing !== p.id) out.push(`${p.id} is pushed by ${loc.memberId}, who pushes ${m?.pushing ?? 'nothing'}`);
-      if (m?.pushTo && s.slots[m.pushTo]?.reservedBy !== `push:${m.id}`) out.push(`${p.id} is on its way to ${m.pushTo}, which is held for ${s.slots[m.pushTo]?.reservedBy ?? 'nobody'}`);
+      const inTrain = m?.train?.find((t) => t.id === p.id);
+      if (m?.pushing !== p.id && !inTrain) out.push(`${p.id} is pushed by ${loc.memberId}, who pushes ${m?.pushing ?? 'nothing'}`);
+      const to = m?.pushing === p.id ? m.pushTo : inTrain?.to;
+      if (to && s.slots[to]?.reservedBy !== `push:${m!.id}`) out.push(`${p.id} is on its way to ${to}, which is held for ${s.slots[to]?.reservedBy ?? 'nobody'}`);
     } else if (loc.kind === 'conveyor') {
       if (!s.docks[loc.dockId]?.conveyor) out.push(`${p.id} is on the conveyor from ${loc.dockId}, which has none`);
       if (loc.lane && s.slots[loc.lane]?.reservedBy !== `belt:${p.id}`) out.push(`${p.id} is heading for ${loc.lane}, which is held for ${s.slots[loc.lane]?.reservedBy ?? 'nobody'}`);
@@ -87,7 +89,7 @@ export function taskViolations(s: GameState): string[] {
     }
     if (st.reservedBy?.startsWith('push:')) {
       const m = s.staff[st.reservedBy.slice(5)];
-      if (!m || m.pushTo !== id) out.push(`${id} is held for ${st.reservedBy}, who is not pushing a cage to it`);
+      if (!m || (m.pushTo !== id && !m.train?.some((t) => t.to === id))) out.push(`${id} is held for ${st.reservedBy}, who is not pushing a cage to it`);
     } else if (st.reservedBy && !s.tasks[st.reservedBy]) out.push(`${id} is reserved by ${st.reservedBy}, which no longer exists`);
   }
   for (const c of Object.values(s.chargers)) {

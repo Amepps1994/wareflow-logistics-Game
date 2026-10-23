@@ -62,6 +62,8 @@ export const STAFF = {
   maxSorters: 5,
   /** Sim seconds a sorter takes to scan, check and label one pallet in the sorting area (40 game seconds, at a rookie's pace). */
   sortSeconds: 4,
+  /** Cages a hub's sorter pushes to the holding rows in one trip, as a porter pulls a train of them. */
+  cageTrain: 3,
   /** Sim seconds a sorter takes to repack a damaged cage at the hub's repack bench (70 game seconds, at a rookie's pace). */
   repackSeconds: 7,
   /** An idle dock checker waits by the door this long before heading to the break area (sim seconds). */
