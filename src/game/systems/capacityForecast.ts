@@ -194,6 +194,8 @@ export function demandOf(s: GameState, sup: Supply, change?: ForecastChange): De
 // Supply: what the site has to do the work with
 
 export interface Supply {
+  /** A parcel hub: its sorters push the cages from the chute bank to the holding rows, no forklift put-away. */
+  hub: boolean;
   forklifts: number;
   /** Forklifts crewed on each shift. */
   crew: Record<ShiftId, number>;
@@ -260,8 +262,9 @@ export function supplyOf(s: GameState): Supply {
     bothDoors: both,
     conveyedShare: belts ? belts / (belts + both) : 0,
     sortingArea: !!fx.sortingArea,
+    hub: !!s.building?.hub,
     sorters,
-    sortRate: (CAPACITY.sorterPerHour * ((s.upgrades.automatedSorting ?? 0) > 0 ? 2 : 1)),
+    sortRate: (s.building?.hub ? CAPACITY.hubSorterPerHour : CAPACITY.sorterPerHour) * ((s.upgrades.automatedSorting ?? 0) > 0 ? 2 : 1),
     speed: (1 + 0.04 * (s.upgrades.forkliftSpeed ?? 0)) * ((s.upgrades.automatedSorting ?? 0) > 0 ? 1.05 : 1),
     laneVisit: laneVisitFactor(s.upgrades.forkliftSpeed ?? 0),
     chargers: fx.chargers,
@@ -401,7 +404,8 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
   // forklift moves per pallet: unloaded by a forklift into a sort lane and put away from it (two), or put away
   // straight from a conveyor's sort lane (one) or unloaded straight to the racks (one); an order is picked to its
   // staging lane and loaded (WORKLOAD.outboundMoves)
-  const inMoves = conveyed + (1 - conveyed) * (sup.sortingArea ? WORKLOAD.sortedInboundMoves : 1);
+  // (at the hub the sorters push every cage from the chute bank to a holding row: no forklift move until the pick)
+  const inMoves = sup.hub ? 0 : conveyed + (1 - conveyed) * (sup.sortingArea ? WORKLOAD.sortedInboundMoves : 1);
   const movesAvg = d.inPallets * inMoves + d.outPallets * WORKLOAD.outboundMoves;
   const any = d.contracts > 0;
 

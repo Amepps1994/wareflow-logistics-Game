@@ -29,6 +29,12 @@ export function inventorySystem(ctx: SimContext): void {
       if (!pid) continue;
       const p = s.pallets[pid];
       if (!p || p.taskId || (!p.sorted && !nobody)) continue;
+      // the hub's chute bank is the sorters' ground: a sorted cage an open order is short of goes on that order's
+      // books here, and the sorter pushes every sorted cage to a holding row (staffSystem), where the pick finds it
+      if (L.hub) {
+        if (p.sorted && !p.damaged && L.slots[sid]!.kind === 'sort') crossDock(ctx, p, sid, false);
+        continue;
+      }
       const atBench = L.slots[sid]!.kind === 'repack';
       if (atBench && p.damaged) continue; // waiting for the sorter to repack it
       if (!atBench && p.sorted && p.damaged && !nobody) {
@@ -127,7 +133,7 @@ export function inventorySystem(ctx: SimContext): void {
  * to that order (the one that must leave soonest) and picked straight from the sort lane to its staging lane, never
  * into the racks: one forklift trip instead of a put-away and a pick. False when no order wants it.
  */
-function crossDock(ctx: SimContext, p: Pallet, slotId: string): boolean {
+export function crossDock(ctx: SimContext, p: Pallet, slotId: string, pick = true): boolean {
   const { s } = ctx;
   const from = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
   if (from?.type === 'outbound') return false;
@@ -152,13 +158,15 @@ function crossDock(ctx: SimContext, p: Pallet, slotId: string): boolean {
   best.short = Math.max(0, best.short - 1);
   if (best.short === 0) best.steps.replenished ??= s.time;
   const truck = best.truckId ? (s.trucks[best.truckId] ?? null) : null;
+  s.metrics.crossDockedToday = (s.metrics.crossDockedToday ?? 0) + 1;
+  // (at the hub the sorter pushes it to a holding row first, and the pick is made from there)
+  if (!pick) return true;
   createTask(s, 'pick', { kind: 'slot', slotId }, { kind: 'outbound', shipmentId: best.id }, {
     palletId: p.id,
     shipmentId: best.id,
     truckId: best.truckId,
     priority: taskPriority(s, 'pick', truck, best),
   });
-  s.metrics.crossDockedToday = (s.metrics.crossDockedToday ?? 0) + 1;
   return true;
 }
 

@@ -16,7 +16,7 @@ import type { GameState } from '../src/types/game';
 const MIN = SIM_SECONDS_PER_GAME_MINUTE;
 const HOUR = 60 * MIN;
 
-test('a sorted cage an open order is short of is cross-docked: picked straight from the sort lane to the order, never stowed', () => {
+test('a sorted cage an open order is short of is cross-docked: on the order’s books at the scan, pushed to a holding row by the sorter and picked from there for the van', () => {
   const h = harness({ start: 'unit' });
   const s = h.s;
   quiet(s);
@@ -38,18 +38,18 @@ test('a sorted cage an open order is short of is cross-docked: picked straight f
   for (const pid of cages) {
     const p = s.pallets[pid]!;
     assert.equal(p.sorted, true, 'scanned by the sorter first');
-    const task = p.taskId ? s.tasks[p.taskId] : undefined;
-    const fromSort = task?.type === 'pick' && task.from.kind === 'slot' && h.L().slots[task.from.slotId]?.kind === 'sort';
+    // on its way: at the bank, pushed by the sorter, in a holding row (its pick made from there), picked, staged or aboard
     const kind = p.loc.kind === 'slot' ? h.L().slots[p.loc.slotId]?.kind : undefined;
-    const stagedOrLoaded = p.loc.kind === 'truck' || kind === 'stage' || kind === 'hold';
-    assert.ok(fromSort || stagedOrLoaded, `${pid}: a pick from the sort lane, or already at the door or in the holding strip`);
+    const onItsWay = p.loc.kind === 'staff' || p.loc.kind === 'forklift' || p.loc.kind === 'truck' || kind === 'sort' || kind === 'rack' || kind === 'stage';
+    assert.ok(onItsWay, `${pid}: on its way from the bank to the van (${p.loc.kind} ${kind ?? ''})`);
   }
+  assert.ok((s.metrics.pushedToday ?? 0) >= 1, 'the sorter pushed cages from the bank');
   assert.ok((s.metrics.crossDockedToday ?? 0) >= want, `${s.metrics.crossDockedToday} cross-docked`);
   assert.equal(perfView(s).crossDocked, s.metrics.crossDockedToday);
-  // it reaches the order's door without ever being in the racks
+  // it reaches the order's door
   assert.ok(
-    h.run(60 * MIN, () => cages.every((pid) => s.pallets[pid]?.loc.kind !== 'slot' || ['stage', 'hold'].includes(h.L().slots[(s.pallets[pid].loc as { slotId: string }).slotId]?.kind ?? ''))),
-    'at the door or marshalled for it',
+    h.run(60 * MIN, () => cages.every((pid) => s.pallets[pid]?.loc.kind === 'truck' || (s.pallets[pid]?.loc.kind === 'slot' && h.L().slots[(s.pallets[pid].loc as { slotId: string }).slotId]?.kind === 'stage'))),
+    'at the door or aboard',
   );
   assert.ok(order.short < 5, 'the order is less short for it');
   assert.deepEqual(checkInvariants(s), []);

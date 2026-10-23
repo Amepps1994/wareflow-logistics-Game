@@ -225,6 +225,8 @@ export const CAPACITY = {
   doorSkew: 1.2,
   /** Pallets a sorter scans, checks and labels in a game hour, walking between the lanes included. */
   sorterPerHour: 60,
+  /** A hub's sorter, who pushes each cage from the chute bank to a holding row as well: measured with the workload audit (8.4 an hour in the grow career, rows nearest the bank). */
+  hubSorterPerHour: 9,
   /** Battery % a pallet move takes, driving there and back and the queueing on the way included (5–16 measured; 9 typical). */
   energyPerMove: 9,
   /** Share of an hour a charger is charging (the next forklift needs a moment to come in). */

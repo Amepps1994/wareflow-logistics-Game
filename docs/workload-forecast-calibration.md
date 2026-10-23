@@ -244,3 +244,12 @@ these figures (`WORKLOAD.hubLoadBase` 7.5, `hubLoadPerPallet` 4.4, `hubUnloadBas
 `unloadMinutes()` in config/contracts.ts), the classic building keeps 6 and 3.5: the hub's player had signed about a
 fifth more work than the classic building's on the lighter forklift figure, and its loading doors gave at the evening
 peaks (vans in the stalls with their cages staged while the three doors took 20 to 45 minutes a load).
+
+The second pass of the hub (the evening of the 23rd) took the forklifts out of the inbound flow: the sorters push each
+cage from the chute bank to a holding row (the hub's storage, in place of racks). The audit on that hub (`sim:workload
+grow,regional4 --seeds=2`, `.cache/hub/workload-hub3.json`): a sorter manages 8.4 cages a game hour in the grow career
+and 6.2 at Regional, against 18.8 at the sort benches before (the walk to the row and back, about six seconds each way
+with the rows built nearest the bank), so `CAPACITY.hubSorterPerHour` is 9 and a hub rosters a sorter more than its
+size (two at the unit, three at a warehouse and a distribution centre, `createInitialState.hubSorters`). The forklift
+estimate counts no inbound move at a hub. The holds at the doors are unchanged in kind: a load 10.4 + 3.3 a pallet in
+the grow career (6 + 5.2 at Regional, where the pick from the deeper rows is the cost), a delivery 10.4 + 1.0.

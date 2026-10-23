@@ -649,7 +649,8 @@ export function workload(s: GameState, extra?: ContractTerms | null): Workload {
   const both = docksNow.filter((d) => !d.conveyor && d.mode === 'any').length;
   const conveyed = belts ? belts / (belts + both) : 0;
   const forkliftIn = effectiveFixtures(s).sortingArea ? WORKLOAD.sortedInboundMoves : 1;
-  const inboundMoves = conveyed + (1 - conveyed) * forkliftIn;
+  // at the hub the sorters push every cage from the chute bank to a holding row: no forklift move until the pick
+  const inboundMoves = s.building?.hub ? 0 : conveyed + (1 - conveyed) * forkliftIn;
   const inPerPallet = conveyed * WORKLOAD.conveyorPerPallet + (1 - conveyed) * WORKLOAD.dockPerPallet;
   let inMinutes = 0;
   let outMinutes = 0;

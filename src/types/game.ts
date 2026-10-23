@@ -71,6 +71,8 @@ export type PalletLocation =
   | { kind: 'truck'; truckId: string }
   | { kind: 'slot'; slotId: string }
   | { kind: 'forklift'; forkliftId: string }
+  /** A roll cage pushed by a member of staff (a hub's sorter, from the chute bank to a holding row or the repack bench). */
+  | { kind: 'staff'; memberId: string }
   /**
    * On an inbound conveyor (layout/conveyors.ts): on segment `seg`, `s` metres along it (`ps` where it was last tick,
    * for drawing), unloaded at dock `dockId`. `lane` is the sort lane it has been given once it reaches the sorting
@@ -755,6 +757,8 @@ export interface Metrics {
   conveyedToday?: number;
   /** Damaged cages repacked at the hub's repack bench today; missing before the hub. */
   repackedToday?: number;
+  /** Cages the hub's sorters pushed from the bank to the holding rows (and the repack bench) today. */
+  pushedToday?: number;
   /** Sorted cages and pallets sent straight from the sort lanes to an order today (cross-docked); missing in a save from before it. */
   crossDockedToday?: number;
   /** Shipments finished today on time, in full and undamaged (perfect orders); missing in a save from before it was kept. */
@@ -1388,6 +1392,9 @@ export interface StaffMember {
   /** Inside the warehouse. */
   indoor: boolean;
   /** Start of the current timed beat (boarding, alighting). */
+  /** The cage this member is pushing (a hub's sorter) and the position it goes to (staffSystem porter). */
+  pushing?: string | null;
+  pushTo?: string | null;
   timer: number;
   /** Vehicle they stopped for, while it passes. */
   yieldTo: string | null;

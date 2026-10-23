@@ -194,6 +194,25 @@ export class ConveyorLayer {
     const lamps = new GeoBuilder();
     const w = CONVEYOR.width;
     for (const seg of Object.values(net.segments)) this.segment(g, seg);
+    // the hub's loop sorter: the return leg from the bank's east end back round its north side to the root's start,
+    // a little above the run over the chutes (what is not sorted goes round again)
+    if (L.hub && L.sort) {
+      const root = net.segments.R!;
+      const a = root.pts[root.pts.length - 1]!;
+      const z0 = L.sort.laneZ;
+      const rz = z0 - 2.6;
+      const ry = CONVEYOR.sortY + 0.5;
+      const x1 = root.pts[root.pts.length - 2]!.x + 1.2;
+      const pts: Vec3[] = [
+        { x: a.x, y: a.y, z: z0 },
+        { x: a.x + 1.4, y: a.y + 0.25, z: z0 - 0.9 },
+        { x: a.x + 1.4, y: ry, z: rz },
+        { x: x1, y: ry, z: rz },
+        { x: x1, y: ry, z: z0 - 0.9 },
+        { x: x1, y: a.y, z: z0 },
+      ];
+      this.segment(g, { id: 'LOOP', pts, cum: [], length: 0, next: null, dock: null });
+    }
     // the rollers of the line, then a boom's worth for each door (placed along its reach every frame)
     const specs = this.rollerSpecs;
     const rollers = new THREE.InstancedMesh(rollerGeometry(w - 0.1), steelMaterial(), specs.length + net.docks.length * BOOM_ROLLERS);

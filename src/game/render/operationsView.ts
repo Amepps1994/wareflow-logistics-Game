@@ -5,7 +5,7 @@
  * rotation and the part of the screen the HUD leaves free, so a van unit, a grown warehouse and a distribution centre
  * each get their own. Pure: the renderer asks for a frame and glides there (snaps, with reduced motion).
  */
-import { DOOR_WIDTH, INTERIOR, RACK_FACES, type SiteLayout } from '../layout/siteLayout';
+import { DOOR_WIDTH, INTERIOR, rackFacesOf, type SiteLayout } from '../layout/siteLayout';
 import { PITCH, VIEW_HEIGHT, type Insets } from './CameraRig';
 
 export interface FrameView {
@@ -49,7 +49,7 @@ export function operationsPoints(L: SiteLayout): P3[] {
     if (d.side === 'north') box(d.x - DOOR_WIDTH / 2 - 0.6, d.x + DOOR_WIDTH / 2 + 0.6, d.wallZ - 3.5, d.wallZ + 8.6, 4.2);
     else box(d.x - DOOR_WIDTH / 2 - 0.6, d.x + DOOR_WIDTH / 2 + 0.6, d.wallZ + 3.5, lastRow - 0.8, 4.2);
   }
-  const faces = RACK_FACES.slice(0, Math.max(0, Math.min(RACK_FACES.length, L.rackFaces)));
+  const faces = rackFacesOf(L.hub, L.rackFaces);
   if (faces.length) {
     const x0 = Math.min(...faces.map((f) => f.x)) - 0.8;
     const x1 = Math.max(...faces.map((f) => f.x)) + 0.8;

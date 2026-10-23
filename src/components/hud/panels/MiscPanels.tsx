@@ -47,10 +47,15 @@ export function PalletPanel({ id }: { id: string }) {
       where = `On the conveyor from ${st.docks[p.loc.dockId] ? dockName(st.docks[p.loc.dockId]!) : `Dock ${p.loc.dockId.slice(1)}`}`;
       whereTone = 'accent';
       locRef = { kind: 'dock', id: p.loc.dockId };
-    } else {
+    } else if (p.loc.kind === 'forklift') {
       where = `On ${p.loc.forkliftId}`;
       whereTone = 'accent';
       locRef = { kind: 'forklift', id: p.loc.forkliftId };
+    } else {
+      const m = st.staff?.[p.loc.memberId];
+      where = `Pushed by ${m?.name ?? 'a sorter'} to a holding row`;
+      whereTone = 'accent';
+      locRef = { kind: 'slot', id: m?.pushTo ?? L.sortSlotIds[0] ?? '' };
     }
     const sh = p.shipmentId ? st.shipments[p.shipmentId] : undefined;
     const task = p.taskId ? st.tasks[p.taskId] : undefined;

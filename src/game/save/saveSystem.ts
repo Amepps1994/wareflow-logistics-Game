@@ -534,9 +534,10 @@ function entities<T>(saved: unknown): Record<string, T> {
  */
 function dropStaleReferences(s: GameState): void {
   const { trucks, pallets, forklifts, tasks } = s;
+  const staff = s.staff ?? {};
   // pallets aboard a vehicle that is gone left with it, like a truck's cargo at the exit gate
   for (const p of Object.values(pallets)) {
-    if ((p.loc.kind === 'truck' && !trucks[p.loc.truckId]) || (p.loc.kind === 'forklift' && !forklifts[p.loc.forkliftId])) delete pallets[p.id];
+    if ((p.loc.kind === 'truck' && !trucks[p.loc.truckId]) || (p.loc.kind === 'forklift' && !forklifts[p.loc.forkliftId]) || (p.loc.kind === 'staff' && !staff[p.loc.memberId])) delete pallets[p.id];
   }
   for (const sh of Object.values(s.shipments)) {
     sh.palletIds = sh.palletIds.filter((id) => !!pallets[id]);
@@ -565,6 +566,10 @@ function dropStaleReferences(s: GameState): void {
     const belt = isBeltClaim(st.reservedBy) ? pallets[st.reservedBy!.slice(5)] : undefined;
     if (belt) {
       if (belt.loc.kind !== 'conveyor' || belt.loc.lane !== id) st.reservedBy = null;
+    } else if (st.reservedBy?.startsWith('push:')) {
+      // a holding row position booked for a cage a sorter is pushing keeps its booking while the push is on
+      const m = staff[st.reservedBy.slice(5)];
+      if (!m || m.pushTo !== id || !m.pushing || !pallets[m.pushing]) st.reservedBy = null;
     } else if (st.reservedBy && !tasks[st.reservedBy]) st.reservedBy = null;
   }
   // and a cage whose lane claim was lost looks for a lane again as it reaches the sorting area

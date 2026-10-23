@@ -362,7 +362,7 @@ export function forkliftsForPallet(s: GameState, L: SiteLayout, p: Pallet): { f:
 
 export function palletPickActions(s: GameState, p: Pallet): Action[] {
   const L = getLayout(s);
-  if (p.loc.kind === 'forklift' || p.loc.kind === 'conveyor') return [];
+  if (p.loc.kind === 'forklift' || p.loc.kind === 'staff' || p.loc.kind === 'conveyor') return [];
   // a recount already paid for is not lost: the pick-up puts the records right (once a forklift is counting it, it is left to finish)
   const task = p.taskId ? s.tasks[p.taskId] : undefined;
   const recount = task?.type === 'recount' && task.status !== 'active';
@@ -395,6 +395,7 @@ const andList = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).jo
 /** Why the pallet panel has no pick-up button for a pallet (palletPickActions is empty), or '' when it has one. */
 export function palletPickBlocked(s: GameState, p: Pallet): string {
   if (p.loc.kind === 'forklift') return `${p.loc.forkliftId} is carrying it.`;
+  if (p.loc.kind === 'staff') return `${s.staff[p.loc.memberId]?.name ?? 'A sorter'} is pushing it to a holding row.`;
   if (p.loc.kind === 'conveyor') return 'It is on the conveyor: it drops into a sort lane in the sorting area.';
   if (palletPickActions(s, p).length) return '';
   const by = new Map<string, string[]>();

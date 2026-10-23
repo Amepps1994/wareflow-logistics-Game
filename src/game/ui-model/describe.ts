@@ -470,7 +470,7 @@ export function isInterior(s: GameState, L: SiteLayout, ref: EntityRef | null): 
   if (ref.kind === 'staff') return !!s.staff?.[ref.id]?.indoor;
   if (ref.kind === 'pallet') {
     const p = s.pallets[ref.id];
-    return !!p && (p.loc.kind === 'slot' || p.loc.kind === 'forklift' || p.loc.kind === 'conveyor');
+    return !!p && (p.loc.kind === 'slot' || p.loc.kind === 'forklift' || p.loc.kind === 'staff' || p.loc.kind === 'conveyor');
   }
   void L;
   return false;

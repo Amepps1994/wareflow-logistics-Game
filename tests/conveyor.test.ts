@@ -60,10 +60,12 @@ test('a new career opens as a parcel hub: its sort hall built in, the inbound do
     assert.equal(s.docks[id]!.mode, 'outbound');
     assert.equal(s.docks[id]!.side, 'south');
   }
-  assert.equal(L.sortSlotIds.length, 16, 'two sort lanes side by side');
-  assert.equal(L.holdSlotIds.length, 16, 'the holding strip');
+  assert.equal(L.sortSlotIds.length, 16, 'the chute bank: sixteen chutes, a cage at the foot of each');
+  assert.equal(L.holdSlotIds.length, 0, 'no holding strip: the holding rows are the storage');
+  assert.ok(L.rackSlotIds.length >= 32 && L.rackSlotIds.every((id) => L.slots[id]!.level === 0), 'holding rows on the floor');
+  assert.match(L.slots[L.rackSlotIds[0]!]!.label, /^Holding row 1 · position 1$/);
   assert.equal(L.repackSlotIds.length, 2, 'the repack bench');
-  for (const shift of ['day', 'evening', 'night'] as const) assert.equal(s.staffing.roster.counts[shift].sorter, 1);
+  for (const shift of ['day', 'evening', 'night'] as const) assert.equal(s.staffing.roster.counts[shift].sorter, 2, 'two sorters a shift: one scans while the other pushes');
   const net = siteConveyor(s, L)!;
   assert.ok(net, 'the line is there');
   assert.deepEqual(net.docks, ['N1']);

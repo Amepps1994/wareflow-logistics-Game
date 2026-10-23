@@ -145,18 +145,24 @@ export const HUB = {
     slotZ: -43.5,
     room: { x0: 14, x1: 29.8, z0: -44.2 },
   },
+  /**
+   * The chute bank: the sorter line runs east at `laneZ` (a loop sorter: its return leg runs back overhead), a slide
+   * chute drops from it to a roll cage at the foot of each, in one row at `slotZ.north`, and the sorters stand on the
+   * walkway south of the cages (SORT_STAND_Z). No forklift works the bank: the sorters push the cages from here.
+   */
   sort: {
-    laneZ: -32.0,
-    slotZ: { north: -30.3, south: -33.7 },
-    lanes: [
-      { zone: 'sort', spurX: -14.4, bayXs: [-13.2, -11.6, -10.0, -8.4] },
-      { zone: 'sort2', spurX: -3.2, bayXs: [-2.0, -0.4, 1.2, 2.8] },
-    ],
+    laneZ: -33.5,
+    slotZ: { north: -30.3, south: -36.7 },
+    lanes: [{ zone: 'sort', spurX: -14.0, bayXs: [-12.8, -11.2, -9.6, -8.0, -6.4, -4.8, -3.2, -1.6, 0.0, 1.6, 3.2, 4.8, 6.4, 8.0, 9.6, 11.2] }],
   },
-  /** The repack bench: two positions at the east end of the second sort lane, the sorter's stand north of them. */
-  repack: { zone: 'sort2', xs: [5.2, 6.8], z: -30.3, stand: { x: 6.0, z: SORT_STAND_Z } },
-  /** The holding strip: a spur south off the cross aisle, a lane running east with eight positions either side. */
-  hold: { spurX: 6.0, laneZ: -19.6, bayXs: [8.0, 9.6, 11.2, 12.8, 14.4, 16.0, 17.6, 19.2], slotZ: { north: -21.3, south: -17.9 } },
+  /** The repack bench: two positions on from the bank's last chute, the sorter's stand south of them. */
+  repack: { zone: 'sort', xs: [12.8, 14.4], z: -30.3, stand: { x: 13.6, z: SORT_STAND_Z } },
+  /**
+   * The holding rows, the hub's storage in place of the classic racks: roll cages on the floor either side of each
+   * aisle at the west end (the rack faces' aisles), sixteen positions a row, one level. Sorters push the cages here
+   * from the bank; the forklifts take them from here to the vans.
+   */
+  rowBays: [-27.9, -29.5, -31.1, -32.7, -34.3, -35.9, -37.5, -39.1, -40.7, -42.3, -43.9, -45.5, -47.1, -48.7, -50.3, -51.9],
   /** The forklift parking row by the sort benches: five bays, as the classic distribution centre with its cold room has. */
   parkXs: [-12.6, -10.1, -7.6, -5.1, 1.0],
 };
@@ -179,6 +185,16 @@ export const RACK_FACES: { x: number; aisle: number; side: 1 | -1 }[] = [
 ];
 export const AISLE_XS = [-36.4, -30.4, -24.4, -18.4];
 export const BASE_RACK_FACES = 5;
+
+/**
+ * The rack faces a site has, in the order they are built: the classic building fills its aisles from the west wall;
+ * the hub's holding rows start nearest the chute bank, at the east end of the west band, so the sorters' pushes stay
+ * short, and grow west from there.
+ */
+export function rackFacesOf(hub: boolean, n: number): { x: number; aisle: number; side: 1 | -1 }[] {
+  const k = Math.max(0, Math.min(RACK_FACES.length, n));
+  return hub ? [...RACK_FACES].reverse().slice(0, k) : RACK_FACES.slice(0, k);
+}
 
 export interface SlotDef {
   id: string;
@@ -341,12 +357,14 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
   const dockCount = Math.min(DOCK_XS.length, fixtures.docks);
   const inDockCount = hub ? Math.min(NORTH_DOCK_XS.length, fixtures.inDocks ?? 0) : 0;
   const faceCount = Math.min(RACK_FACES.length, fixtures.rackFaces);
+  const faces = rackFacesOf(hub, faceCount);
   const coldRoom = fixtures.coldRoom;
   const sortingArea = !!fixtures.sortingArea;
   const chargerCount = Math.min(INTERIOR.chargerZs.length, fixtures.chargers);
   const cold: ColdGeom | null = coldRoom ? (hub ? HUB.cold : CLASSIC_COLD) : null;
   const sort: SortGeom | null = sortingArea ? (hub ? HUB.sort : CLASSIC_SORT) : null;
-  const hold: HoldGeom | null = hub ? HUB.hold : null;
+  // (the hub's holding strip of the first cut gave way to the holding rows: nothing to lay out here now)
+  const hold = null as HoldGeom | null;
   const parkXs = hub ? HUB.parkXs : INTERIOR.parkXs;
 
   const nodes: Record<string, NavNode> = {};
@@ -378,7 +396,7 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
   crossXs.add(building.x1 - 1.8);
   for (let i = 0; i < dockCount; i++) crossXs.add(DOCK_XS[i]!);
   const usedAisles = new Set<number>();
-  for (let f = 0; f < faceCount; f++) usedAisles.add(RACK_FACES[f]!.aisle);
+  for (const face of faces) usedAisles.add(face.aisle);
   for (const a of usedAisles) crossXs.add(AISLE_XS[a]!);
   for (const px of parkXs) crossXs.add(px);
   crossXs.add(INTERIOR.chargerLaneX);
@@ -457,23 +475,25 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
     docks.push({ id: `N${i + 1}`, number: i + 1, x: dx, side: 'north', wallZ: building.z0, doorNode: entry, entryNode: entry, stageSlots: [] });
   }
 
-  // --- rack aisles & slots -------------------------------------------------------
+  // --- rack aisles & slots (the hub's holding rows: cages on the floor, one level, longer rows) ---------------
+  const rackBays = hub ? HUB.rowBays : INTERIOR.rackBays;
+  const rackLevels = hub ? INTERIOR.rackLevels.slice(0, 1) : INTERIOR.rackLevels;
   for (const a of usedAisles) {
     const ax = AISLE_XS[a]!;
     const zone = `aisle:A${a + 1}`;
     const entry = nearestCross(ax);
     let prev = entry;
-    INTERIOR.rackBays.forEach((bz, b) => {
+    rackBays.forEach((bz, b) => {
       const n = addNode(`A${a + 1}:b${b}`, ax, bz, zone, entry);
       link(prev, n);
       prev = n;
     });
   }
   for (let f = 0; f < faceCount; f++) {
-    const face = RACK_FACES[f]!;
+    const face = faces[f]!;
     const ax = AISLE_XS[face.aisle]!;
-    INTERIOR.rackBays.forEach((bz, b) => {
-      INTERIOR.rackLevels.forEach((ly, l) => {
+    rackBays.forEach((bz, b) => {
+      rackLevels.forEach((ly, l) => {
         const sid = `R-${f + 1}-${b + 1}-${l + 1}`;
         slots[sid] = {
           id: sid,
@@ -487,7 +507,7 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
           heading: face.side > 0 ? HEADING.east : HEADING.west,
           advance: Math.abs(face.x - ax) - 1.45,
           dockId: null,
-          label: `Rack ${f + 1} · bay ${b + 1} · level ${l + 1}`,
+          label: hub ? `Holding row ${f + 1} · position ${b + 1}` : `Rack ${f + 1} · bay ${b + 1} · level ${l + 1}`,
           group: f,
           bay: b,
         };
@@ -542,11 +562,13 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
   if (sort) {
     let n = 0;
     sort.lanes.forEach((lane, k) => {
-      const entry = nearestCross(lane.spurX);
+      // the hub's chute bank is the sorters' ground: its nodes place the cages and chutes, and no forklift's path
+      // reaches them (no entry from the cross aisle, so no mouth and no lane lock either)
+      const entry = hub ? null : nearestCross(lane.spurX);
       const lz = sort.laneZ;
       const spurId = k === 0 ? 'sort:spur' : `${lane.zone}:spur`;
       let prev = addNode(spurId, lane.spurX, lz, lane.zone, entry);
-      link(entry, prev);
+      if (entry) link(entry, prev);
       const bay0 = sortStands.length;
       lane.bayXs.forEach((bx, b) => {
         const node = addNode(`${lane.zone}:b${b}`, bx, lz, lane.zone, entry);
@@ -554,7 +576,7 @@ function buildLayout(fixtures: SiteFixtures, signature: string): SiteLayout {
         prev = node;
         sortStands.push({ x: bx, z: SORT_STAND_Z });
       });
-      (['north', 'south'] as const).forEach((side) => {
+      (hub ? (['north'] as const) : (['north', 'south'] as const)).forEach((side) => {
         const sz = sort.slotZ[side];
         lane.bayXs.forEach((bx, b) => {
           n++;

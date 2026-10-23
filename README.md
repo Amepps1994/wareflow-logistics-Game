@@ -640,18 +640,23 @@ sorting happens between them. The hub is a longer, deeper shed than the classic 
 - **Outbound doors** on the yard (Dock 1, 2…), where the forklifts stage orders and load the vans and lorries, with
   the truck park, the gate, the yard tractor and the office where they always were. A hub's doors keep to their wall:
   no door is opened to both directions, no conveyor is fitted to a loading door or taken out of an inbound one.
-- **The sort hall** in the middle: two sort lanes side by side (sixteen lanes, each lane with its own entry from the
-  cross aisle), the sort benches along their north edge, and the **repack bench** at the east end of the second
-  lane, where a sorter repacks a cage that arrived damaged (about 70 game seconds at a rookie's pace) before it goes
-  on, so no damage claim follows it to the customer.
-- **The holding strip** south of the cross aisle at its east end: sixteen positions where sorted cages for an order
-  wait when the order's door lane is full and its truck is not on site yet; they are loaded straight from there once
-  it docks.
-- The west end keeps the chargers, the hazard cage and the rack aisles; the cold room, the forklift parking row, the
-  break area and the staff door stand at the east end.
+- **The chute bank** in the middle, as a parcel carrier's hub has it: the overhead line comes down to a loop sorter
+  running along the hall (what is not sorted goes round again), a slide chute drops from it to a roll cage at the foot
+  of each of its sixteen chutes, and the sorters work the cages from the walkway in front of them. No forklift enters
+  the bank: a sorter scans and labels each cage, then pushes it to a holding row (or, if it arrived damaged, to the
+  **repack bench** on from the last chute, where it is repacked, about 70 game seconds at a rookie's pace, so no
+  damage claim follows it to the customer). A cage an open order is short of goes on that order's books at the
+  scan. A hub rosters two sorters a shift: one scans while the other is away with a cage.
+- **The holding rows** at the west end, the hub's storage in place of racks: roll cages on the floor either side of
+  each aisle, sixteen positions a row, where the cages wait for their orders. The forklifts' work at a hub is the
+  vans: they take the cages from the rows to the loading doors and load them, nothing else (the cold room's goods
+  apart). A forklift that has started loading a van keeps loading it until it is done or nothing more is ready for
+  it, rather than one cage and away (at every site, not only the hub).
+- The west end also keeps the chargers and the hazard cage; the cold room, the forklift parking row, the break area
+  and the staff door stand at the east end.
 
 The sizes keep their meaning: the small unit opens with two loading doors and one inbound door, a warehouse with three
-and two, a distribution centre with four and three; **Additional loading dock** builds another door on the yard,
+and two, a distribution centre with four and three (and **Expanded storage** adds holding rows); **Additional loading dock** builds another door on the yard,
 **Additional inbound door** another conveyor door in the north wall, each up to what the size holds. Because the two
 kinds of door are separate, the Contracts tab names the kind that gives when the doors are the limit: an inbound door
 when the deliveries' doors are the tighter, a loading dock when the orders' are; and it weighs a hub's doors by the

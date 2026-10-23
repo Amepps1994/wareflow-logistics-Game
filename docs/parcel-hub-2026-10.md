@@ -172,8 +172,57 @@ forklifts), on the RTX at High. The earlier set, `shots-01`, is the quiet first 
 - Also in the set: `hub-overview.png` (roof on), `hub-north-yard-from-north.png`, `hub-sort-hall-from-north.png`,
   `hub-holding.png`, `hub-repack.png`, `hub-cold-east.png`, `hub-break-east.png`, `hub-west-end.png`.
 
-## Open
+## The second pass (23 October, evening): the hub as the photographs have it
 
-- The Intel and RTX bench, with Andrew at the PC.
+Andrew sent two photographs of real hubs (a Royal Mail style loop sorter with a long bank of slide chutes and a
+roll cage at the foot of each; an Amazon style hall with overhead runs on legs across the floor) and the L-shaped
+layout diagram as context, and asked for three things: the sort hall as in the photographs, the forklifts only
+loading the outbound vans, and a forklift that starts loading a lorry to keep going until it is finished.
+
+- **Keep loading** (`Forklift.loadingTruck`, `taskSystem`): the forklift that has just loaded a cage onto a truck
+  takes that truck's next cage that is ready at the door ahead of everything else, until the truck is loaded or
+  nothing more is ready for it (a lane shut by a breakdown still holds it); `tests/loading.test.ts`. At every site,
+  not only the hub: in the peaks suite the classic grown scenario gains from it (reputation 77 → 86, no collapses).
+- **The chute bank** (`HUB.sort`, one lane of sixteen chutes): the overhead line comes down to the loop sorter
+  running east along the hall at `laneZ`, a slide chute drops from it to a roll cage at the foot of each chute in one
+  row, the sorters stand on the walkway south of the cages, the repack bench stands on from the last chute, and the
+  return leg of the loop runs back round the bank's north side (drawn, not simulated: a cage on the line still drops
+  at its chute). No forklift enters the bank: its nodes have no entry from the cross aisle, so no mouth and no lane
+  lock, and the floor paint has no spur.
+- **The holding rows** (`HUB.rowBays`, `rackFacesOf`): the hub's storage in place of racks, roll cages on the floor
+  either side of each aisle at the west end, sixteen positions a row, one level, built from the east (nearest the
+  bank) so the pushes stay short; a white box painted for each position, a dashed line down each aisle, no frames.
+  The slots keep the rack kind, so storage counts, picks, the Upgrades page (Expanded storage adds rows) and the
+  forecast work unchanged; the first cut's holding strip is gone.
+- **The sorters push the cages** (`staffSystem` `startPush`/`pushBeat`, `PalletLocation` `staff`): a scanned cage
+  goes on an open order's books at the scan (cross-docked, `crossDock(…, false)`) and the sorter pushes it to the
+  nearest free holding row position (a damaged one to the repack bench first), where the pick for the van is made;
+  the delivery's books are kept as a forklift's put-away keeps them. The errand runs first in a member's tick
+  whatever else happened (a shift change, a break), a booking survives a save and load, a pusher sent elsewhere
+  walks on to the position, and after the drop the sorter goes straight for the next cage from where they stand. The
+  forklifts' inbound work at a hub is gone (`inboundMoves` 0 in the estimate and the forecast); the cold room's goods
+  are the exception noted below. A hub rosters two sorters a shift (one scans while the other is away with a cage).
+  The first cut pushed to the put-away slot a forklift would have chosen, by the corridor, with the rows filling from
+  the west wall: one sorter managed 6 cages a game hour and every peaks run collapsed; with the rows nearest the bank,
+  the walk along the aisle mouths and no walk back to a stand, a push is about six seconds each way.
+- **Measured**: {{AUDIT}}
+- **Peaks** (against `baseline-hub.json`, the first pass's figures): {{PEAKS2}}
+- **Screenshots**: `briefs\parcel-hub\shots-04\` on the PC (a busy second morning of the grow career):
+  `hub-sort-hall.png` has the loop sorter coming down from the two inbound doors, its run along the bank with the
+  return leg looping round the north side on legs, the sixteen slide chutes down to the cage positions with a scanner
+  post at each stand, SORTATION on the floor, the repack bench's kiosk at the east end, and at the upper left the
+  holding rows (cartons, totes and wire cages on the floor in rows marked AISLE 3 and 4, HOLDING painted across
+  their mouths) with a forklift taking a cage from them; `hub-west-end.png` has the rows from the west with the
+  chargers and the hazard cage behind them, a forklift carrying a cage from the rows to the two lorries loading at
+  the doors, and the bank beyond. (`shots-03` on the PC was the same cut before the rows moved east: a menu overlay
+  covers most of its frames, a quirk of the harness that the final run did not show.)
+
+Exceptions and what is open:
+
+- The cold room at Eastport and Regional is still a forklift zone: chilled and frozen cages are put away and picked
+  by forklift, as before (the sorters push to the general rows and the cold room only).
+- The forecast's sorter pace at a hub is the measured figure above; the Staff tab's advice does not yet say that a
+  hub's sorters push as well as scan.
+- The Intel and RTX bench: not run (Andrew, 23 October: another time). Pushing the branch: another time too.
 - Pushing the branch and opening the pull request: on Andrew's word only. The bug-sweep branch (unpushed, on the PC)
   touches dock advice and the Upgrades page too: expect a small conflict pass when both land.

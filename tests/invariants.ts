@@ -36,6 +36,10 @@ export function palletViolations(s: GameState): string[] {
       else if (t.cargo.filter((x) => x === p.id).length !== 1) out.push(`${p.id} is on ${loc.truckId} ${t.cargo.filter((x) => x === p.id).length} times`);
     } else if (loc.kind === 'forklift') {
       if (s.forklifts[loc.forkliftId]?.carried !== p.id) out.push(`${p.id} is on ${loc.forkliftId}, which carries ${s.forklifts[loc.forkliftId]?.carried ?? 'nothing'}`);
+    } else if (loc.kind === 'staff') {
+      const m = s.staff[loc.memberId];
+      if (m?.pushing !== p.id) out.push(`${p.id} is pushed by ${loc.memberId}, who pushes ${m?.pushing ?? 'nothing'}`);
+      if (m?.pushTo && s.slots[m.pushTo]?.reservedBy !== `push:${m.id}`) out.push(`${p.id} is on its way to ${m.pushTo}, which is held for ${s.slots[m.pushTo]?.reservedBy ?? 'nobody'}`);
     } else if (loc.kind === 'conveyor') {
       if (!s.docks[loc.dockId]?.conveyor) out.push(`${p.id} is on the conveyor from ${loc.dockId}, which has none`);
       if (loc.lane && s.slots[loc.lane]?.reservedBy !== `belt:${p.id}`) out.push(`${p.id} is heading for ${loc.lane}, which is held for ${s.slots[loc.lane]?.reservedBy ?? 'nobody'}`);
@@ -81,7 +85,10 @@ export function taskViolations(s: GameState): string[] {
       if (p?.loc.kind !== 'conveyor' || p.loc.lane !== id) out.push(`${id} is held for ${st.reservedBy}, which is not heading for it`);
       continue;
     }
-    if (st.reservedBy && !s.tasks[st.reservedBy]) out.push(`${id} is reserved by ${st.reservedBy}, which no longer exists`);
+    if (st.reservedBy?.startsWith('push:')) {
+      const m = s.staff[st.reservedBy.slice(5)];
+      if (!m || m.pushTo !== id) out.push(`${id} is held for ${st.reservedBy}, who is not pushing a cage to it`);
+    } else if (st.reservedBy && !s.tasks[st.reservedBy]) out.push(`${id} is reserved by ${st.reservedBy}, which no longer exists`);
   }
   for (const c of Object.values(s.chargers)) {
     if (c.forkliftId && s.forklifts[c.forkliftId]?.chargerId !== c.id) out.push(`charger ${c.id} is held for ${c.forkliftId}, which is not using it`);

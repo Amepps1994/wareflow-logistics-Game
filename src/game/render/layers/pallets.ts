@@ -219,7 +219,7 @@ export class PalletLayer {
       this.pos.y += 0.6;
       this.scl.set(1, 1, 1);
       this.m.compose(this.pos, this.q, this.scl);
-      const indoor = p.loc.kind === 'slot' || p.loc.kind === 'forklift';
+      const indoor = p.loc.kind === 'slot' || p.loc.kind === 'forklift' || p.loc.kind === 'staff';
       if (!aboard && (!indoor || interiorVisible)) {
         this.pick.setMatrixAt(this.ids.length, this.m);
         this.ids.push(p.id);

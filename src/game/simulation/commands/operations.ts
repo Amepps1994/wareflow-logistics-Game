@@ -12,7 +12,7 @@ import { creditLeft, dockRepairing, inboundFor, isDockedStatus, notify, record, 
 import { creditBlocker } from '../../ui-model/blockers';
 import { growBlocker, isHub, nextSize, sizeNames, siteTrucks } from '../../config/warehouse';
 import { gameMinutes } from '../../../utils/format';
-import { syncLayoutState } from '../createInitialState';
+import { hubSorters, syncLayoutState } from '../createInitialState';
 import { openPalletEvent, recountPallet as recountPalletImpl, repackPallet as repackPalletImpl, resolveEvent as resolveEventImpl } from '../../systems/eventSystem';
 import { restartStarterFlows } from '../../systems/contractSystem';
 import { bookingForSku, scheduleInbound } from '../../systems/scheduleSystem';
@@ -484,6 +484,12 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     spend(c, next.cost, `Grew into a ${next.name.toLowerCase()}`, 'purchase');
     s.building = { ...s.building, size: next.size, expansions: (s.building?.expansions ?? 0) + 1 };
     const L = syncLayoutState(s);
+    // a hub's bigger hall takes a bigger sorting crew: a sorter more on every shift
+    if (s.building.hub) {
+      const n = hubSorters(s);
+      for (const sh of SHIFT_IDS) s.staffing.roster.counts[sh].sorter = Math.max(s.staffing.roster.counts[sh].sorter, n);
+      syncRoster(s);
+    }
     // at a hub the new doors are loading docks in the south wall and inbound doors in the north wall, named apart
     const added = L.docks.filter((d) => !before.some((b) => b.id === d.id));
     const newDocks = added.length;

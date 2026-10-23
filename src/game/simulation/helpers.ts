@@ -63,7 +63,7 @@ export function computeInventory(s: GameState, L: SiteLayout): Record<string, In
       e.quantity += p.recordedUnits;
       e.physical += p.units;
       e.pallets += 1;
-    } else if (p.loc.kind === 'forklift') {
+    } else if (p.loc.kind === 'forklift' || p.loc.kind === 'staff') {
       const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
       if (sh?.type === 'outbound') e.staged += p.recordedUnits;
       else e.incoming += p.recordedUnits;
@@ -259,6 +259,9 @@ export interface WorldPos {
 }
 
 /** World position of a pallet for rendering and camera focus. */
+/** How far ahead of a member of staff the cage they push rolls (m). */
+export const PUSH_REACH = 0.95;
+
 export function palletWorldPos(s: GameState, L: SiteLayout, p: Pallet, alpha = 1): WorldPos {
   if (p.loc.kind === 'slot') {
     const def = L.slots[p.loc.slotId];
@@ -274,6 +277,15 @@ export function palletWorldPos(s: GameState, L: SiteLayout, p: Pallet, alpha = 1
       const h = f.prevHeading + angleShort(f.prevHeading, f.heading) * alpha;
       const fork = f.prevFork + (f.fork - f.prevFork) * alpha;
       return { x: x + Math.cos(h) * FORKLIFT.reach, y: FLOOR_Y + fork, z: z + Math.sin(h) * FORKLIFT.reach, heading: h, visible: true };
+    }
+  } else if (p.loc.kind === 'staff') {
+    // pushed along in front of a member of staff
+    const m = s.staff?.[p.loc.memberId];
+    if (m) {
+      const x = m.prevX + (m.x - m.prevX) * alpha;
+      const z = m.prevZ + (m.z - m.prevZ) * alpha;
+      const h = m.prevHeading + angleShort(m.prevHeading, m.heading) * alpha;
+      return { x: x + Math.cos(h) * PUSH_REACH, y: FLOOR_Y, z: z + Math.sin(h) * PUSH_REACH, heading: h, visible: true };
     }
   } else if (p.loc.kind === 'conveyor') {
     // drawn by the conveyor layer as the sacks, parcels or cartons it is made of; here, where it is for the camera

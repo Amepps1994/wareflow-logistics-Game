@@ -21,7 +21,7 @@
  * east wall is offset by `breakDx(L)` from the classic coordinates.
  */
 import type { Vec2 } from '../../types/game';
-import { BUILDING, HUB, INTERIOR, LANES, SORT_STAND_Z, type DockDef, type SiteLayout } from './siteLayout';
+import { AISLE_XS, BUILDING, HUB, INTERIOR, LANES, SORT_STAND_Z, rackFacesOf, type DockDef, type SiteLayout } from './siteLayout';
 import { AISLES, ROAD } from './carPark';
 
 /** Fixed points on the walkways (the classic building's; see the helpers below for a layout's own). */
@@ -286,6 +286,42 @@ export function walkGraph(L: SiteLayout): WalkGraph {
       link(`srt${stands.length - 1}`, 'rpk');
       const near = nearestPk(L.repack.stand);
       if (near) link(near, 'rpk');
+    }
+  }
+  // the hub's holding rows: across the cross aisle at each aisle's mouth, then down the aisle, a spot at every position
+  if (L.hub && L.rackFaces > 0) {
+    const aisles = [...new Set(rackFacesOf(true, L.rackFaces).map((f) => f.aisle))].sort((p, q) => p - q);
+    // the mouths in a chain along the north edge of the cross aisle, joined to the parking spur nearest the bank at
+    // the east end: the sorters' way from the bank to the rows
+    let east = '';
+    for (const a of aisles) {
+      const id = add(`am:A${a + 1}`, { x: AISLE_XS[a]!, z: HUB.rowBays[0]! + 1.5 }, true);
+      if (east) link(east, id);
+      east = id;
+    }
+    if (east) {
+      const near = nearestPk(nodes[east]!);
+      if (near) link(near, east);
+    }
+    for (const a of aisles) {
+      const ax = AISLE_XS[a]!;
+      // the corridor's nearest node west of the spine
+      let from = cid(spineX);
+      let bd = Infinity;
+      for (const x of sorted) {
+        const d = Math.abs(x - ax);
+        if (d < bd) {
+          bd = d;
+          from = cid(x);
+        }
+      }
+      let prev = `am:A${a + 1}`;
+      link(from, prev);
+      HUB.rowBays.forEach((bz, b) => {
+        const n = add(`w:A${a + 1}:b${b}`, { x: ax, z: bz }, true);
+        link(prev, n);
+        prev = n;
+      });
     }
   }
   // chargers along the west wall

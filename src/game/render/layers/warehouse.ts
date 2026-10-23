@@ -23,9 +23,10 @@ import {
   DOOR_HEIGHT,
   DOOR_WIDTH,
   FLOOR_Y,
+  HUB,
   INTERIOR,
   NORTH_DOCK_XS,
-  RACK_FACES,
+  rackFacesOf,
   type DockDef,
   type SiteLayout,
 } from '../../layout/siteLayout';
@@ -337,9 +338,22 @@ export class WarehouseLayer {
     for (const zc of INTERIOR.chargerZs) paint.outline(cbx0 + 0.3, zc - 1.0, cbx1, zc + 1.0, 0.07, yOf('#1f9d62'), '#1f9d62');
     // idle parking
     for (const p of L.parkSpots) paint.outline(p.x - 0.75, p.z - 1.4, p.x + 0.75, p.z + 1.4, 0.06, yOf('#ffffff'), '#ffffff');
-    // rack zone outline
-    const rackEndX = RACK_FACES[L.rackFaces - 1]!.x + 0.8;
-    paint.outline(x0 + 0.5, INTERIOR.rackBays[INTERIOR.rackBays.length - 1]! - 1.2, rackEndX, INTERIOR.rackBays[0]! + 1.1, 0.1, yOf(P.floorLine), P.floorLine);
+    // rack zone outline (the hub's holding rows run deeper)
+    const faces = rackFacesOf(L.hub, L.rackFaces);
+    const rackEndX = Math.max(...faces.map((f) => f.x)) + 0.8;
+    const rackStartX = L.hub ? Math.min(...faces.map((f) => f.x)) - 0.8 : x0 + 0.5;
+    const rackBays = L.hub ? HUB.rowBays : INTERIOR.rackBays;
+    paint.outline(rackStartX, rackBays[rackBays.length - 1]! - 1.2, rackEndX, rackBays[0]! + 1.1, 0.1, yOf(P.floorLine), P.floorLine);
+    // the hub's holding rows: a white box on the floor for each cage position, a dashed centre line down each aisle
+    if (L.hub) {
+      for (const id of L.rackSlotIds) {
+        const sl = L.slots[id]!;
+        paint.outline(sl.x - 0.62, sl.z - 0.72, sl.x + 0.62, sl.z + 0.72, 0.06, yOf(P.floorWhite), P.floorWhite);
+      }
+      for (const a of [...new Set(faces.map((f) => f.aisle))]) {
+        paint.dashed(AISLE_XS[a]!, cz + 2.4, AISLE_XS[a]!, rackBays[rackBays.length - 1]!, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+      }
+    }
     // hazard hatch
     const hzx0 = BUILDING.x0 + 0.4;
     const hzx1 = INTERIOR.chargerLaneX - 0.9;
@@ -353,8 +367,11 @@ export class WarehouseLayer {
         const sx1 = last + 0.9;
         paint.flat(sx1 - sx0, sort.slotZ.north - sort.slotZ.south + 1.4, (sx0 + sx1) / 2, y - 0.003, sort.laneZ, '#d3d9df');
         paint.outline(sx0, sort.slotZ.south - 0.7, sx1, sort.slotZ.north + 0.7, 0.08, yOf(P.wallBlue), P.wallBlue);
-        paint.dashed(lane.spurX, cz + 2.4, lane.spurX, sort.laneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
-        paint.dashed(lane.spurX, sort.laneZ, sx1 - 0.6, sort.laneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+        // (the hub's chute bank is the sorters' ground: no forklift lane into it)
+        if (!L.hub) {
+          paint.dashed(lane.spurX, cz + 2.4, lane.spurX, sort.laneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+          paint.dashed(lane.spurX, sort.laneZ, sx1 - 0.6, sort.laneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+        }
       }
       for (const id of L.sortSlotIds) {
         const sl = L.slots[id]!;
@@ -370,7 +387,7 @@ export class WarehouseLayer {
         paint.flat(rx1 - rx0, 2.9, (rx0 + rx1) / 2, y - 0.003, rs[0]!.z - 0.1, '#e8dcc0');
         paint.outline(rx0, rs[0]!.z - 1.5, rx1, rs[0]!.z + 1.3, 0.08, yOf('#c9a01c'), '#c9a01c');
         for (const r of rs) paint.outline(r.x - 0.75, r.z - 0.65, r.x + 0.75, r.z + 0.65, 0.07, yOf(P.floorLine), P.floorLine);
-        paint.dashed(rs[0]!.x - 1.6, sort.laneZ, rs[rs.length - 1]!.x + 0.3, sort.laneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
+        if (!L.hub) paint.dashed(rs[0]!.x - 1.6, sort.laneZ, rs[rs.length - 1]!.x + 0.3, sort.laneZ, 0.07, yOf('#ffffff'), '#ffffff', 0.9, 0.9);
         paint.flat(0.9, 0.7, L.repack.stand.x, y - 0.002, L.repack.stand.z, P.walkway);
       }
     } else paint.outline(-14.9, -34.3, -6.9, -29.6, 0.08, yOf(P.floorLine), P.floorLine);
@@ -459,9 +476,14 @@ export class WarehouseLayer {
     }
     if (L.sort) for (const lane of L.sort.lanes) floorWord('SORTATION', '#3864f0', (lane.spurX + lane.bayXs[lane.bayXs.length - 1]!) / 2 + 0.6, L.sort.laneZ + 0.02, 3.6);
     if (L.hold) floorWord('HOLDING', '#2554e8', (L.hold.spurX + L.hold.bayXs[L.hold.bayXs.length - 1]!) / 2 + 0.6, L.hold.laneZ + 0.02, 3.6);
+    // the hub's holding rows: named across their mouths
+    if (L.hub && L.rackFaces > 0) {
+      const rows = rackFacesOf(true, L.rackFaces);
+      floorWord('HOLDING', '#2554e8', (Math.min(...rows.map((f) => f.x)) + Math.max(...rows.map((f) => f.x))) / 2, HUB.rowBays[0]! + 2.45, 3.2);
+    }
     if (L.repack) floorWord('REPACK', '#c9a01c', L.repack.stand.x, L.sort!.laneZ - 1.1, 2.2);
     // each rack aisle's name painted in its mouth, as the forklifts and the Performance page call it
-    const aisles = [...new Set(RACK_FACES.slice(0, L.rackFaces).map((f) => f.aisle))];
+    const aisles = [...new Set(rackFacesOf(L.hub, L.rackFaces).map((f) => f.aisle))];
     const mouthZ = INTERIOR.rackBays[0]! + INTERIOR.bayLength / 2 - 0.55;
     for (const a of aisles) floorWord(`AISLE ${a + 1}`, '#c9a01c', AISLE_XS[a]!, mouthZ, 2.2);
     // after dark: pools of light under the high-bay lamps (down the aisles, along the cross aisle, over the staging
@@ -498,8 +520,9 @@ export class WarehouseLayer {
     const zFront = bays[0]! + bayHalf;
     const zBack = bays[bays.length - 1]! - bayHalf;
     const topY = FLOOR_Y + INTERIOR.rackLevels[INTERIOR.rackLevels.length - 1]! + 1.45;
-    for (let f = 0; f < L.rackFaces; f++) {
-      const face = RACK_FACES[f]!;
+    // (the hub's holding rows are cages on the floor: painted positions, no frames)
+    for (let f = 0; f < (L.hub ? 0 : L.rackFaces); f++) {
+      const face = rackFacesOf(false, L.rackFaces)[f]!;
       const depth = INTERIOR.rackDepth;
       const xs = [face.x - depth / 2 + 0.05, face.x + depth / 2 - 0.05];
       for (let k = 0; k <= bays.length; k++) {

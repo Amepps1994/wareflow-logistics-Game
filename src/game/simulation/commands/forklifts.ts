@@ -74,6 +74,7 @@ export function forkliftCommands({ S, ctx }: CommandEnv) {
       if (existing) cancelTask(s, existing);
     }
     if (!interrupt(c, f)) return fail(`${f.id} is carrying a pallet; drop it first.`);
+    if (p.loc.kind === 'staff') return fail(`${p.id} is being pushed by ${s.staff[p.loc.memberId]?.name ?? 'a sorter'}.`);
     const from = p.loc.kind === 'truck' ? { kind: 'truck' as const, truckId: p.loc.truckId } : { kind: 'slot' as const, slotId: p.loc.slotId };
     const truck = p.loc.kind === 'truck' ? s.trucks[p.loc.truckId] : undefined;
     const task = createTask(s, 'move', from, { kind: 'storage' }, {

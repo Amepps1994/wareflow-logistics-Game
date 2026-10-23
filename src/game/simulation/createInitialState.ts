@@ -26,6 +26,7 @@ import { DOCK_LANE, startTask } from '../systems/taskSystem';
 import { refreshActiveSkus, TUTORIAL_TRUCK } from '../systems/progressionSystem';
 import { emptySlotting } from '../systems/slottingSystem';
 import { crewAtPosts, emptyStaffing } from '../systems/staffSystem';
+import { STAFF } from '../config/staff';
 import { nextRandom } from './rng';
 import { product } from '../../data/products';
 import { XP_CURVE } from '../config/levels';
@@ -673,7 +674,19 @@ export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
   return s;
 }
 
-/** A sorter on every shift, for a site that opens with its sorting area. */
+/**
+ * A sorter on every shift, for a site that opens with its sorting area; two at a parcel hub, where the sorters scan
+ * at the chute bank and push the cages to the holding rows (one scans while the other is away with a cage).
+ */
 function withSorters(s: GameState): void {
-  for (const shift of Object.values(s.staffing.roster.counts)) shift.sorter = Math.max(1, shift.sorter);
+  const n = hubSorters(s);
+  for (const shift of Object.values(s.staffing.roster.counts)) shift.sorter = Math.max(n, shift.sorter);
+}
+
+/**
+ * Sorters a shift a site opens with: one; at a hub one more than its size (two at the unit, three at a warehouse and
+ * at a distribution centre), with room under the most a shift can have for the player to add one.
+ */
+export function hubSorters(s: GameState): number {
+  return s.building?.hub ? Math.min(STAFF.maxSorters - 1, 1 + s.building.size) : 1;
 }
