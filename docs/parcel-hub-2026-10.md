@@ -201,12 +201,29 @@ loading the outbound vans, and a forklift that starts loading a lorry to keep go
   whatever else happened (a shift change, a break), a booking survives a save and load, a pusher sent elsewhere
   walks on to the position, and after the drop the sorter goes straight for the next cage from where they stand. The
   forklifts' inbound work at a hub is gone (`inboundMoves` 0 in the estimate and the forecast); the cold room's goods
-  are the exception noted below. A hub rosters two sorters a shift (one scans while the other is away with a cage).
+  are the exception noted below. A hub rosters a sorter crew two more than its size (three at the unit, four from the
+  warehouse size; five a shift at most now), since they push the cages as well as scan them.
   The first cut pushed to the put-away slot a forklift would have chosen, by the corridor, with the rows filling from
   the west wall: one sorter managed 6 cages a game hour and every peaks run collapsed; with the rows nearest the bank,
   the walk along the aisle mouths and no walk back to a stand, a push is about six seconds each way.
-- **Measured**: {{AUDIT}}
-- **Peaks** (against `baseline-hub.json`, the first pass's figures): {{PEAKS2}}
+- **Measured** (`sim:workload grow,regional4 --seeds=2`, the calibration record's section 8): a hub's sorter manages
+  8.4 cages a game hour in the grow career and 6.2 at Regional, against 18.8 at the classic sort benches, the walk
+  to the row and back being the cost; over a busy unit morning the sorters stand idle half the time, over the
+  warehouse's evening peak they are at it every second (half of it walking to the next cage, half pushing). So a hub
+  rosters a sorter crew two more than its size, the forecast's sorter pace at a hub is 9 an hour
+  (`CAPACITY.hubSorterPerHour`), and the 1.12 estimate the career player signs by gains a sorters' share at a hub
+  (`Workload.sorters`: the day's cages against the thinnest shift's crew), so a hub is not signed up past what its
+  sorters can push. The door holds are unchanged in kind (a load 10.4 + 3.3 a pallet in the grow career).
+- **Peaks** (36 runs; first pass → second pass): grow 0 → 3 of 12 collapse, reputation median 89.6 (85.8) → 86.4
+  (0), on time 93.8 → 92.9 %, revenue $145k → $187k, shipments 620 → 671; grow-reload 0 → 2 of 6, 88.1 → 70.1;
+  grown (classic) 2 → 0 collapses, 77 → 86 (the keep-loading rule); regional4 1 → 0 collapses, 65.6 → 76.5;
+  regional10 collapses in both (a stress test), on time 60.7 → 65.2 %. Reload fidelity, invariants, orphans and the
+  economy hold in every run. What is left in the grow runs that collapse is the warehouse's evening peak: the bank
+  full, the line backed up to the inbound doors (dock dwell p95 25 → 32 game minutes), stock arriving late for the
+  evening's orders. A sorter crew of four pushes one cage at a time; the next step is the cage train real porters
+  pull (two or three cages a trip), which would roughly halve the push walks, or a dedicated porter role.
+  `tests/fixtures/peaks/baseline-hub.json` is rewritten from this run (`.cache/hub/peaks-hub-13.json`): the hub's
+  own baseline from here.
 - **Screenshots**: `briefs\parcel-hub\shots-04\` on the PC (a busy second morning of the grow career):
   `hub-sort-hall.png` has the loop sorter coming down from the two inbound doors, its run along the bank with the
   return leg looping round the north side on legs, the sixteen slide chutes down to the cage positions with a scanner

@@ -249,7 +249,8 @@ The second pass of the hub (the evening of the 23rd) took the forklifts out of t
 cage from the chute bank to a holding row (the hub's storage, in place of racks). The audit on that hub (`sim:workload
 grow,regional4 --seeds=2`, `.cache/hub/workload-hub3.json`): a sorter manages 8.4 cages a game hour in the grow career
 and 6.2 at Regional, against 18.8 at the sort benches before (the walk to the row and back, about six seconds each way
-with the rows built nearest the bank), so `CAPACITY.hubSorterPerHour` is 9 and a hub rosters a sorter more than its
-size (two at the unit, three at a warehouse and a distribution centre, `createInitialState.hubSorters`). The forklift
-estimate counts no inbound move at a hub. The holds at the doors are unchanged in kind: a load 10.4 + 3.3 a pallet in
+with the rows built nearest the bank), so `CAPACITY.hubSorterPerHour` is 9 and a hub rosters a sorter crew two more than its
+size (three at the unit, four at a warehouse and a distribution centre, `createInitialState.hubSorters`). The forklift
+estimate counts no inbound move at a hub, and the 1.12 estimate gains a sorters' share at a hub (`Workload.sorters`:
+the day's cages against the thinnest shift's crew at that pace), so the career player signs within what the crew can push. The holds at the doors are unchanged in kind: a load 10.4 + 3.3 a pallet in
 the grow career (6 + 5.2 at Regional, where the pick from the deeper rows is the cost), a delivery 10.4 + 1.0.

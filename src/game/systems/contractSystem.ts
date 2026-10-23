@@ -11,7 +11,7 @@ import type { Contract, ContractBook, ContractOffer, ContractTerms, GameState, S
 import { CLIENTS, clientDef, type ClientDef } from '../../data/clients';
 import { SUPPLIERS } from '../../data/carriers';
 import { product } from '../../data/products';
-import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, UNIT_STARTERS, WORKLOAD, inboundPallets, loadMinutes, outboundPallets, payForReputation, tierDef, unloadMinutes } from '../config/contracts';
+import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, UNIT_STARTERS, WORKLOAD, CAPACITY, inboundPallets, loadMinutes, outboundPallets, payForReputation, tierDef, unloadMinutes } from '../config/contracts';
 import { OFF_PEAK } from '../config/appointments';
 import { officeEffects } from './officeEffects';
 import { fitToSite, siteTier, siteTrucks } from '../config/warehouse';
@@ -617,7 +617,9 @@ export interface Workload {
   /** The doors each kind of truck may use: the deliveries' share of theirs, and the orders' of theirs (0 with none of that traffic). */
   docksIn: number;
   docksOut: number;
-  /** The tighter of the two. */
+  /** A hub's sorters, who push every cage from the chute bank to a holding row: the share of what the thinnest shift's crew can do (0 elsewhere). */
+  sorters: number;
+  /** The tightest of them. */
   overall: number;
   /** The same in the rush hours, which bring about 40% more trucks than the day's average. */
   peakForklifts: number;
@@ -677,15 +679,25 @@ export function workload(s: GameState, extra?: ContractTerms | null): Workload {
   const docksIn = inMinutes ? inMinutes / (Math.max(1, takesIn) * day) : 0;
   const docksOut = outMinutes ? outMinutes / (Math.max(1, takesOut) * day) : 0;
   const dockShare = Math.max(dockMinutes / (docks * day), docksIn, docksOut);
+  // a hub's sorters push every cage to a holding row as well as scan it: the thinnest shift's crew against the day's
+  // deliveries (CAPACITY.hubSorterPerHour is the audit's pace), the limit a hub runs into first at its evening peaks
+  let sorters = 0;
+  if (s.building?.hub) {
+    const crew = Math.max(1, Math.min(...Object.values(s.staffing.roster.counts).map((c) => c.sorter)));
+    const cagesPerDay = terms.reduce((a, t) => a + t.inPerDay * Math.min(inboundPallets(t), (t.outPerDay * outboundPallets(t)) / Math.max(0.1, t.inPerDay)), 0);
+    sorters = cagesPerDay / (crew * CAPACITY.hubSorterPerHour * 24 * WORKLOAD.dockUsable);
+  }
+  const overall = Math.max(forklifts, dockShare, sorters);
   return {
     forklifts,
     docks: dockShare,
     docksIn,
     docksOut,
-    overall: Math.max(forklifts, dockShare),
+    sorters,
+    overall,
     peakForklifts: forklifts * PEAK_LOAD,
     peakDocks: dockShare * PEAK_LOAD,
-    peak: Math.max(forklifts, dockShare) * PEAK_LOAD,
+    peak: overall * PEAK_LOAD,
     movesPerHour: moves,
     capacityPerHour: capacity,
   };

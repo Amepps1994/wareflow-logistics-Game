@@ -646,7 +646,8 @@ sorting happens between them. The hub is a longer, deeper shed than the classic 
   the bank: a sorter scans and labels each cage, then pushes it to a holding row (or, if it arrived damaged, to the
   **repack bench** on from the last chute, where it is repacked, about 70 game seconds at a rookie's pace, so no
   damage claim follows it to the customer). A cage an open order is short of goes on that order's books at the
-  scan. A hub rosters two sorters a shift: one scans while the other is away with a cage.
+  scan. A hub rosters three sorters a shift at the unit and four from the warehouse size: they push the cages as
+  well as scan them.
 - **The holding rows** at the west end, the hub's storage in place of racks: roll cages on the floor either side of
   each aisle, sixteen positions a row, where the cages wait for their orders. The forklifts' work at a hub is the
   vans: they take the cages from the rows to the loading doors and load them, nothing else (the cold room's goods

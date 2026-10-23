@@ -684,9 +684,10 @@ function withSorters(s: GameState): void {
 }
 
 /**
- * Sorters a shift a site opens with: one; at a hub one more than its size (two at the unit, three at a warehouse and
- * at a distribution centre), with room under the most a shift can have for the player to add one.
+ * Sorters a shift a site opens with: one; at a hub two more than its size (three at the unit, four at a warehouse
+ * and at a distribution centre: they push the cages as well as scan them), with room under the most a shift can
+ * have for the player to add one.
  */
 export function hubSorters(s: GameState): number {
-  return s.building?.hub ? Math.min(STAFF.maxSorters - 1, 1 + s.building.size) : 1;
+  return s.building?.hub ? Math.min(STAFF.maxSorters - 1, 2 + s.building.size) : 1;
 }
