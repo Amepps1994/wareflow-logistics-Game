@@ -284,7 +284,8 @@ function explain(s: GameState, f: CapacityForecast, d: CapacityDimension): { why
       return { why, advice: parts.filter(Boolean).join(' '), actions };
     }
     case 'sorters': {
-      const why = `The sorters on the ${shiftName(d.shift)} shift scan about ${num(d.capacityPerHour ?? 0)} pallets an hour; its rush brings about ${num(d.demandPerHour ?? 0)}.`;
+      // (a hub's sorters push each cage to a holding row as well, and their rate is measured with that)
+      const why = `The sorters on the ${shiftName(d.shift)} shift scan ${s.building?.hub ? 'and push ' : ''}about ${num(d.capacityPerHour ?? 0)} ${s.building?.hub ? 'cages' : 'pallets'} an hour; its rush brings about ${num(d.demandPerHour ?? 0)}.`;
       actions.push({ kind: 'staff', label: 'Staff tab' });
       const auto = up('automatedSorting', 'Automated sorting');
       return { why, advice: `Put another sorter on the ${shiftName(d.shift)} shift (Staff tab)${auto ? ', or automated sorting doubles their pace' : ''}.`, actions };

@@ -59,11 +59,14 @@ export function PalletPanel({ id }: { id: string }) {
     }
     const sh = p.shipmentId ? st.shipments[p.shipmentId] : undefined;
     const task = p.taskId ? st.tasks[p.taskId] : undefined;
-    let destination = 'Rack storage';
+    // (a hub stores in holding rows, and its sorters push a scanned cage there; a damaged one goes to the repack bench first)
+    let destination = L.hub ? 'A holding row' : 'Rack storage';
     if (sh?.type === 'outbound') destination = `Order #${sh.id} → ${sh.destination}`;
-    else if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack') destination = 'Stored (available for orders)';
+    else if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack') destination = L.hub ? 'In a holding row (available for orders)' : 'Stored (available for orders)';
     else if (task?.destSlot) destination = `Put away → ${L.slots[task.destSlot]?.label ?? 'rack'}`;
-    else if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'sort') destination = p.sorted ? 'Sorted and labelled: put-away next' : 'Waiting for a sorter to scan it';
+    else if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'sort') {
+      destination = !p.sorted ? 'Waiting for a sorter to scan it' : L.hub ? (p.damaged ? 'Scanned: a sorter takes it to the repack bench next' : 'Scanned: a sorter pushes it to a holding row next') : 'Sorted and labelled: put-away next';
+    }
     else if (p.loc.kind === 'conveyor') destination = p.loc.lane ? `Sorting area → ${L.slots[p.loc.lane]?.label ?? 'a sort lane'}` : 'Sorting area (a sort lane is found as it gets there)';
     return {
       id: p.id,

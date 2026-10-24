@@ -4,14 +4,16 @@ import { harness, quiet } from './harness';
 import { checkInvariants } from './invariants';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { OFFICE_CORRIDOR, OFFICE_DESKS, OFFICE_DOOR_IN, deskRoute, pickDesk } from '../src/game/layout/officeDesks';
-import { members } from '../src/game/systems/staffSystem';
+import { members, paceOf } from '../src/game/systems/staffSystem';
 import { accident } from '../src/game/systems/safetySystem';
 import { STAFF } from '../src/game/config/staff';
 import { contractBooking, scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
 import { truckAtRest } from '../src/game/systems/truckSystem';
 import { isDockedStatus } from '../src/game/simulation/helpers';
 import { HUB, dockX } from '../src/game/layout/siteLayout';
-import { perfView } from '../src/game/ui-model/views';
+import { bottlenecks, perfView } from '../src/game/ui-model/views';
+import { personView, staffView } from '../src/game/ui-model/staff';
+import { causeAdvice, sortingAdvice } from '../src/game/ui-model/delays';
 import { TUTORIAL_TRUCK } from '../src/game/systems/progressionSystem';
 import type { GameState } from '../src/types/game';
 
@@ -256,4 +258,45 @@ test('a sorter struck by a forklift mid-push sets the train down first: nothing 
   // and the day goes on: the cages are picked from the rows like any others
   h.run(10 * MIN);
   assert.deepEqual(checkInvariants(s), []);
+});
+
+test('at the hub, the Staff tab, Needs attention and the delay advice say what no sorter means: the cages wait at the chutes and nothing reaches the holding rows', () => {
+  const h = harness({ start: 'unit' });
+  const s = h.s;
+  quiet(s);
+  const L = h.L();
+  assert.equal(L.hub, true);
+  // an unscanned cage at the chute bank, and every sorter off site
+  const sid = L.sortSlotIds[0]!;
+  const pid = Object.keys(s.pallets).find((id) => {
+    const loc = s.pallets[id]!.loc;
+    return loc.kind === 'slot' && L.slots[loc.slotId]?.kind === 'rack';
+  })!;
+  const p = s.pallets[pid]!;
+  s.slots[(p.loc as { slotId: string }).slotId]!.palletId = null;
+  s.slots[sid]!.palletId = pid;
+  p.loc = { kind: 'slot', slotId: sid };
+  p.sorted = false;
+  for (const m of members(s)) if (m.role === 'sorter') m.status = 'offsite';
+  const sv = staffView(s);
+  assert.equal(sv.hub, true);
+  const issue = sv.issues.find((i) => i.key === 'sort');
+  assert.ok(issue, 'the Staff tab flags it');
+  assert.match(issue.text, /sort hall: 1 cage waits at the chutes unscanned/);
+  assert.ok(!issue.text.includes('racks'), 'a hub has holding rows, not racks');
+  const item = bottlenecks(s).find((b) => b.id === 'sorters');
+  assert.ok(item, 'Needs attention flags it');
+  assert.equal(item.title, 'Nobody in the sort hall');
+  assert.match(item.detail, /holding rows/);
+  // a hub's sorter pushes the cages as well: a skilled one's pace reads so
+  const sorters = members(s).filter((m) => m.role === 'sorter');
+  for (const m of sorters) m.xp = 1_000_000;
+  const sorter = sorters.sort((a, b) => paceOf(b) - paceOf(a))[0]!;
+  assert.ok(paceOf(sorter) > 1, 'an expert sorter works faster than the standard pace');
+  assert.match(personView(s, sorter.id)!.skillText, /pushes them to the holding rows \d+% faster/);
+  // the conveyor backing up: the advice names the chutes and the holding rows, not sort lanes, racks or forklifts
+  const advice = causeAdvice(s, 'sorting');
+  assert.match(advice.detail, /chute in the sort hall/);
+  assert.equal(advice.upgrade, undefined);
+  assert.equal(sortingAdvice(s), null, 'the forecast reading (forklift lane, put-away) is a classic site\u2019s');
 });

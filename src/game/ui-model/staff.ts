@@ -150,6 +150,8 @@ export interface StaffView {
   roster: RosterRow[];
   /** The floor roles the roster shows: sorters only once the site has a sorting area. */
   floorRoles: FloorRole[];
+  /** A parcel hub: its sorters push the cages from the chute bank to the holding rows as well as scanning them. */
+  hub: boolean;
   max: Record<FloorRole, number>;
   wagesToday: number;
   issues: { key: string; text: string; tone: 'warn' | 'bad' }[];
@@ -279,7 +281,14 @@ export function staffView(s: GameState): StaffView {
   if (clerks === 0 && !here.some((m) => m.role === 'clerk' && m.status !== 'leaving')) issues.push({ key: 'gate', text: 'Gate on self-service: check-in takes 2.5 times as long.', tone: 'warn' });
   if (sortingArea) {
     const lanes = sortLaneCounts(s, L);
-    if (lanes.unsorted > 0 && sortersOnDuty(s) === 0) issues.push({ key: 'sort', text: `Nobody at the sort benches: ${lanes.unsorted} pallet${lanes.unsorted === 1 ? '' : 's'} in the sort lanes go into the racks unscanned.`, tone: 'warn' });
+    if (lanes.unsorted > 0 && sortersOnDuty(s) === 0) {
+      const n = lanes.unsorted;
+      // at the hub nobody else clears the chutes: the cages wait there and the line backs up to the inbound doors
+      const text = L.hub
+        ? `Nobody in the sort hall: ${n} cage${n === 1 ? ' waits' : 's wait'} at the chutes unscanned, and nothing reaches the holding rows until a sorter is on.`
+        : `Nobody at the sort benches: ${n} pallet${n === 1 ? '' : 's'} in the sort lanes go into the racks unscanned.`;
+      issues.push({ key: 'sort', text, tone: 'warn' });
+    }
   }
   const onRoad = parkedOnRoad(s);
   if (onRoad > 0) issues.push({ key: 'carpark', text: `Car park full: ${onRoad} ${onRoad === 1 ? 'person is' : 'people are'} parked on the road and walk in through the gate.`, tone: 'warn' });
@@ -317,6 +326,7 @@ export function staffView(s: GameState): StaffView {
       wagePerHour: Math.round(shiftWagePerHour(s, d.id)),
     })),
     floorRoles: FLOOR_ROLES.filter((r) => r !== 'sorter' || sortingArea),
+    hub: L.hub,
     max: { operator: Object.keys(s.forklifts).length, checker: STAFF.maxCheckers, clerk: STAFF.maxClerks, sorter: STAFF.maxSorters },
     wagesToday: Math.round(s.staffing.wagesToday),
     issues,
@@ -377,8 +387,8 @@ export interface PersonView extends StaffRow {
   trainTo: string;
 }
 
-/** What someone's pace (level and trait) means for their role, e.g. "Drives and handles pallets 7% faster than the standard pace." */
-function paceText(m: StaffMember): string {
+/** What someone's pace (level and trait) means for their role, e.g. "Drives and handles pallets 7% faster than the standard pace." (A hub's sorter pushes the cages as well.) */
+function paceText(m: StaffMember, hub: boolean): string {
   const pct = Math.round((paceOf(m) - 1) * 100);
   if (isOfficeRole(m.role)) {
     const more = Math.round((officeWeight(m) - 1) * 100);
@@ -393,7 +403,7 @@ function paceText(m: StaffMember): string {
     case 'clerk':
       return `Checks trucks in and out ${pct}% faster than the standard pace.`;
     case 'sorter':
-      return `Scans and labels pallets ${pct}% faster than the standard pace.`;
+      return hub ? `Scans the cages and pushes them to the holding rows ${pct}% faster than the standard pace.` : `Scans and labels pallets ${pct}% faster than the standard pace.`;
     default:
       return `Works ${pct}% faster than the standard pace.`;
   }
@@ -428,7 +438,7 @@ export function personView(s: GameState, id: string): PersonView | null {
     officeText: isOfficeRole(m.role) ? OFFICE_ROLE_DEFS[m.role].does : null,
     progressText: p.text,
     progress: p.progress,
-    skillText: paceText(m),
+    skillText: paceText(m, !!s.building?.hub),
     learnText: learn !== 1 ? `Learning ${learn === TRAINING_CENTRE.learnRate ? '50% faster' : `${+learn.toFixed(1)}× as fast`}` : '',
     trainCost: trainingCost(s, m),
     trainTo: level < 3 ? skillLabel((level + 1) as SkillLevel) : '',

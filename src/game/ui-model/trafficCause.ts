@@ -131,6 +131,9 @@ export function zoneCause(s: GameState, id: string): ZoneCause | null {
       actions.push({ text: 'Spread the arrivals at this door (Dock schedule, B), or ask a client for off-peak deliveries (Contracts) if trucks bunch at the rush.', tab: 'schedule' });
       actions.push({ text: 'Keep the door to one direction, or add a dock (Upgrades), so its lane is shared by fewer trucks.', tab: 'upgrades' });
     }
+  } else if (z.kind === 'sort' && s.building?.hub) {
+    actions.push({ text: 'The sort hall clears as fast as its sorters scan the cages and push them to the holding rows: more sorters on the shift (Staff) or automated sorting (Upgrades) let it take the next cage sooner.', tab: 'staff' });
+    caution = 'More forklifts would not clear it: the sorters push the cages out, and the forklifts fetch them from the holding rows.';
   } else if (z.kind === 'sort') {
     actions.push({ text: 'The sorting area clears as fast as its sorters scan: more sorters on the shift (Staff) or automated sorting (Upgrades) let it take the next pallet sooner.', tab: 'staff' });
     caution = 'More forklifts would not clear it: one forklift goes in at a time, and only once a lane is sorted.';

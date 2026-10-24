@@ -41,6 +41,26 @@ function sortingBound(): { s: GameState; sim: Simulation } {
   return { s, sim };
 }
 
+/**
+ * A career from before the hub: the classic three-dock building with its sorting area bought, eight forklifts and a
+ * big client signed. The sorting area's lane, which the forklifts go into one at a time, is its limit.
+ */
+function classicSortingBound(): { s: GameState; sim: Simulation } {
+  const s = createInitialState({ tutorial: false, seed: 7, start: 'classic' });
+  s.progress.level = 4;
+  s.economy.cash = 500000;
+  quiet(s);
+  const sim = new Simulation(s);
+  const cmd = createCommands(sim);
+  assert.ok(cmd.purchaseUpgrade('sortingArea').ok);
+  for (let i = 0; i < 6; i++) assert.ok(cmd.purchaseUpgrade('buyForklift').ok);
+  for (let i = 0; i < 30 * 240; i++) sim.tick();
+  quiet(s);
+  const c = Object.values(s.contracts.active).find((x) => x.status === 'active')!;
+  c.terms = heavy(1.3);
+  return { s, sim };
+}
+
 test('a site held by its sorting area: the tab names it, says why, and offers no forklift as the fix', () => {
   const { s } = sortingBound();
   const v = capacityView(s);
@@ -73,7 +93,8 @@ test('a site held by its sorting area: the tab names it, says why, and offers no
 });
 
 test('the conveyor backing up: the advice names the sorting area’s lane or the forklifts, not the sorters, when they kept up', () => {
-  const { s } = sortingBound();
+  const { s } = classicSortingBound();
+  assert.equal(capacityForecast(s).bottleneck, 'sorting');
   s.metrics.delayToday = { sorting: 90 * SIM_SECONDS_PER_GAME_MINUTE };
   const a = delayView(s).advice!;
   assert.equal(a.cause, 'sorting');
@@ -84,6 +105,15 @@ test('the conveyor backing up: the advice names the sorting area’s lane or the
   s.economy.days.push({ day: s.day, revenue: 0, costs: 0, penalties: 0, shipments: 10, late: 2, delays: { sorting: 90 * SIM_SECONDS_PER_GAME_MINUTE }, xp: 0 });
   const r = dayReport([s], s.day)!;
   assert.match(r.advice!.detail, /The sorters kept up/);
+  // a hub's chutes are cleared by its sorters alone (no forklift lane, no put-away): its advice is about them, and
+  // names the chutes and the holding rows rather than sort lanes and racks
+  const hub = sortingBound().s;
+  hub.metrics.delayToday = { sorting: 90 * SIM_SECONDS_PER_GAME_MINUTE };
+  const b = delayView(hub).advice!;
+  assert.equal(b.cause, 'sorting');
+  assert.match(b.detail, /Every chute in the sort hall was full, .* push them to the holding rows sooner/);
+  assert.equal(b.staff, true);
+  assert.equal(b.upgrade, undefined);
 });
 
 test('a short evening crew: the tab points at the Staff tab and the shift, not at buying', () => {

@@ -957,11 +957,15 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   if (s.staff && L.sortingArea && sortersOnDuty(s) === 0 && !coming((m) => m.role === 'sorter')) {
     const lanes = sortLaneCounts(s, L);
     if (lanes.unsorted > 0) {
+      const n = lanes.unsorted;
+      // at the hub nobody else clears the chutes: the cages wait there and the line backs up to the inbound doors
       out.push({
         id: 'sorters',
         tone: 'warn',
-        title: 'Nobody at the sort benches',
-        detail: `${lanes.unsorted} pallet${lanes.unsorted === 1 ? '' : 's'} in the sort lanes go into the racks unscanned. Add a sorter for this shift.`,
+        title: L.hub ? 'Nobody in the sort hall' : 'Nobody at the sort benches',
+        detail: L.hub
+          ? `${n} cage${n === 1 ? ' waits' : 's wait'} at the chutes unscanned, and nothing reaches the holding rows. Add a sorter for this shift.`
+          : `${n} pallet${n === 1 ? '' : 's'} in the sort lanes go into the racks unscanned. Add a sorter for this shift.`,
         entity: { kind: 'slot', id: L.sortSlotIds[0]! },
         staff: true,
       });
