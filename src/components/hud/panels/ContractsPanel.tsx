@@ -88,8 +88,11 @@ export function ContractsPanel() {
   );
 }
 
-/** The rows the tab lists: every limit the site has, and the sorting area as not built where it is missing. */
-const listed = (r: CapacityRow) => r.pct !== null || r.id === 'sorting';
+/**
+ * The rows the tab lists: every limit the site has, and the sorting area as not built where it is missing (a hub has
+ * its sort hall, but no forklift lane in it: its sorters row carries the limit, and the lane's row is left out).
+ */
+const listed = (r: CapacityRow) => r.pct !== null || (r.id === 'sorting' && r.note === 'no sorting area');
 
 /**
  * The site's rush-hour capacity: what gives first and why at the top, the door waits, the tightest limits, and every

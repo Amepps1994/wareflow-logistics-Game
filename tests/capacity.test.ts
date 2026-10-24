@@ -42,6 +42,20 @@ function regional(): { s: GameState; sim: Simulation } {
   return { s, sim: new Simulation(s) };
 }
 
+/**
+ * A career from before the hub: the classic three-dock building at level 4 with its sorting area bought, whose lane
+ * the forklifts go into one at a time.
+ */
+function classicRegional(): { s: GameState; sim: Simulation } {
+  const s = createInitialState({ tutorial: false, seed: 7, start: 'classic' });
+  s.progress.level = 4;
+  s.economy.cash = 500000;
+  quiet(s);
+  const sim = new Simulation(s);
+  assert.ok(createCommands(sim).purchaseUpgrade('sortingArea').ok);
+  return { s, sim };
+}
+
 test('no contracts and nothing weighed: no figure, status unknown (not 0% and not "room to grow")', () => {
   const h = harness();
   quiet(h.s);
@@ -102,8 +116,8 @@ test('more demand never makes any limit easier: each offer added raises or keeps
 });
 
 test('a saturated sorting area is named the bottleneck, and another forklift leaves it as it is', () => {
-  // Regional with ten forklifts, as the suite's regional10 has them: plenty of forklifts for its one sorting area
-  const { s, sim } = regional();
+  // the classic building with eight forklifts: plenty of forklifts for its one sorting area
+  const { s, sim } = classicRegional();
   const cmd = createCommands(sim);
   for (let i = 0; i < 6; i++) assert.ok(cmd.purchaseUpgrade('buyForklift').ok);
   const terms = heavy(1.3);
@@ -119,6 +133,17 @@ test('a saturated sorting area is named the bottleneck, and another forklift lea
   // the speed kit shortens each visit a little: the one upgrade here that eases the lane itself
   const kit = capacityForecast(s, { add: { terms, skus: ['BX-M'] }, upgrade: 'forkliftSpeed' });
   assert.ok(u(kit, 'sorting')! < u(f, 'sorting')!);
+  // at the hub no forklift goes into the sort hall (the sorters push the cages to the holding rows): the lane is not
+  // a limit there, and a shift with no sorter has no supply
+  const hub = regional();
+  const fh = capacityForecast(hub.s, { add: { terms, skus: ['BX-M'] } });
+  assert.equal(dim(fh, 'sorting').applicable, false);
+  assert.notEqual(fh.bottleneck, 'sorting');
+  assert.ok(u(fh, 'sorters')! > 0);
+  hub.s.staffing.roster.counts.night.sorter = 0;
+  const none = capacityForecast(hub.s, { add: { terms, skus: ['BX-M'] } });
+  assert.equal(dim(none, 'sorters').noSupply, true);
+  assert.equal(dim(none, 'sorters').shift, 'night');
 });
 
 test('a conveyor takes the drop into the sort lane off the forklifts and out of the sorting area’s lane, counted once', () => {

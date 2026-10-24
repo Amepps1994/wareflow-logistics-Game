@@ -447,26 +447,31 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
     dims.push({ id: 'docks', applicable: true, utilisation: noDoor ? NO_SUPPLY : Math.min(NO_SUPPLY, u), confidence: 'modelled', noSupply: noDoor, queue, side });
   }
 
-  // the sorting area's lane: one forklift at a time
-  if (sup.sortingArea) {
+  // the sorting area's lane: one forklift at a time (the classic building's: at the hub no forklift goes into the sort
+  // hall, the sorters push every cage from the chute bank to a holding row, so the sorters are the limit there)
+  if (sup.sortingArea && !sup.hub) {
     const perHour = (k: number) => k * PEAK_LOAD;
     const drops = perHour(d.inPallets * (1 - conveyed));
     const takes = perHour(d.inPallets);
     const busy = (drops * CAPACITY.sortDropSeconds + takes * CAPACITY.sortTakeSeconds) * sup.laneVisit;
     const r = ratio(busy, HOUR * CAPACITY.laneUsable);
     dims.push({ id: 'sorting', applicable: true, utilisation: r.u, confidence: 'modelled', zone: 'sort', demandPerHour: drops + takes, capacityPerHour: busy > 0 ? ((drops + takes) / busy) * HOUR * CAPACITY.laneUsable : undefined });
-    // the sorters, on each shift's roster at its busiest hour
+  } else {
+    dims.push({ id: 'sorting', applicable: false, utilisation: null, confidence: 'modelled' });
+  }
+  // the sorters, on each shift's roster at its busiest hour
+  if (sup.sortingArea) {
     let worst: CapacityDimension | null = null;
     for (const sh of SHIFT_IDS) {
       const demand = d.inPallets * shiftPeak(sh);
       const cap = sup.sorters[sh] * sup.sortRate;
-      // with nobody at the benches the lanes are cleared unsorted (inventorySystem): not a limit on the flow
-      const r = sup.sorters[sh] > 0 ? ratio(demand, cap) : { u: 0, none: false };
-      if (!worst || r.u > worst.utilisation!) worst = { id: 'sorters', applicable: true, utilisation: r.u, confidence: 'estimated', shift: sh, demandPerHour: demand, capacityPerHour: cap };
+      // with nobody at the benches the classic building's lanes are cleared unsorted (inventorySystem): not a limit on
+      // the flow; at the hub the cages wait at the chutes for a sorter, so a shift with none has no supply
+      const r = sup.sorters[sh] > 0 ? ratio(demand, cap) : sup.hub ? ratio(demand, 0) : { u: 0, none: false };
+      if (!worst || r.u > worst.utilisation!) worst = { id: 'sorters', applicable: true, utilisation: r.u, confidence: 'estimated', shift: sh, demandPerHour: demand, capacityPerHour: cap, noSupply: r.none };
     }
     dims.push(worst!);
   } else {
-    dims.push({ id: 'sorting', applicable: false, utilisation: null, confidence: 'modelled' });
     dims.push({ id: 'sorters', applicable: false, utilisation: null, confidence: 'modelled' });
   }
 

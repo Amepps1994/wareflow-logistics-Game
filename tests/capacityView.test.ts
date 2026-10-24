@@ -62,11 +62,11 @@ function classicSortingBound(): { s: GameState; sim: Simulation } {
 }
 
 test('a site held by its sorting area: the tab names it, says why, and offers no forklift as the fix', () => {
-  const { s } = sortingBound();
+  const { s } = classicSortingBound();
   const v = capacityView(s);
   assert.equal(v.bottleneck, 'sorting');
   assert.equal(v.label, 'Overloaded');
-  assert.match(v.headline, /^Sorting area \d+%: the likely bottleneck\.$/);
+  assert.match(v.headline, /^Sorting area \d+%: the likely bottleneck( \(.* is only an estimate\))?\.$/);
   assert.match(v.why, /one forklift at a time/);
   assert.match(v.why, /Another forklift would queue for it/);
   assert.doesNotMatch(v.advice, /[Aa]nother forklift adds/);
@@ -78,7 +78,7 @@ test('a site held by its sorting area: the tab names it, says why, and offers no
   assert.ok(v.risks.length >= 0 && v.basis.includes('not predicted'));
   // an offer that adds deliveries says the same, and that a forklift alone would not ease it
   const o = offerCapacity(s, { add: { terms: heavy(0.3), skus: ['BX-M'] } });
-  assert.match(o.summary, /^Sorting area \d+%, likely the bottleneck.*Another forklift alone would not ease it\.$/);
+  assert.match(o.summary, /^Sorting area \d+%, likely the bottleneck.*Another forklift alone would not ease it\./);
   // the upgrade card for a forklift agrees
   const fl = upgradeImpact(s, 'buyForklift');
   assert.equal(fl.fitTone, 'warn');

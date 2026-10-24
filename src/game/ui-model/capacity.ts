@@ -144,8 +144,8 @@ export function upgradeOpen(s: GameState, id: UpgradeId): boolean {
 }
 
 function rowNote(d: CapacityDimension, s: GameState): string {
-  if (!d.applicable) return d.id === 'sorting' || d.id === 'sorters' ? 'no sorting area' : 'not applicable';
-  if (d.noSupply) return d.id === 'storage' ? 'no room for its goods' : d.id === 'forklifts' ? `no operators (${shiftName(d.shift)})` : 'none';
+  if (!d.applicable) return d.id === 'sorting' && s.building?.hub ? 'no forklift lane: the sorters push the cages' : d.id === 'sorting' || d.id === 'sorters' ? 'no sorting area' : 'not applicable';
+  if (d.noSupply) return d.id === 'storage' ? 'no room for its goods' : d.id === 'forklifts' ? `no operators (${shiftName(d.shift)})` : d.id === 'sorters' ? `no sorters (${shiftName(d.shift)})` : 'none';
   switch (d.id) {
     case 'forklifts':
       return s.staffing.roster.autoCrew ? 'every forklift crewed' : `${shiftName(d.shift)} crew`;
