@@ -26,6 +26,8 @@ import { ensureTractor } from '../systems/yardSystem';
 import { cancelTask } from '../systems/taskSystem';
 import { isBeltClaim } from '../systems/conveyorSystem';
 import { assignBays, crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
+import { getLayout } from '../layout/siteLayout';
+import { slotAccepts, slotFree } from '../simulation/helpers';
 import { adoptShipments, emptyContracts, judgedFrom, signStarters } from '../systems/contractSystem';
 import { SLA } from '../config/contracts';
 import { IN_DESKTOP_APP, flushSaves } from '../desktop';
@@ -537,7 +539,25 @@ function dropStaleReferences(s: GameState): void {
   const staff = s.staff ?? {};
   // pallets aboard a vehicle that is gone left with it, like a truck's cargo at the exit gate
   for (const p of Object.values(pallets)) {
-    if ((p.loc.kind === 'truck' && !trucks[p.loc.truckId]) || (p.loc.kind === 'forklift' && !forklifts[p.loc.forkliftId]) || (p.loc.kind === 'staff' && !staff[p.loc.memberId])) delete pallets[p.id];
+    if ((p.loc.kind === 'truck' && !trucks[p.loc.truckId]) || (p.loc.kind === 'forklift' && !forklifts[p.loc.forkliftId])) delete pallets[p.id];
+  }
+  // a cage in the hands of a sorter who is gone, or who is not pushing it, is set down in a free holding row position
+  // (or back in a chute lane): stock a save from before 24 October 2026 could lose with an injured or dismissed sorter
+  const L = getLayout(s);
+  const used = new Set<string>();
+  for (const p of Object.values(pallets)) {
+    if (p.loc.kind !== 'staff') continue;
+    const m = staff[p.loc.memberId];
+    if (m && (m.pushing === p.id || (m.train ?? []).some((t) => t.id === p.id))) continue;
+    const slotId = [...L.rackSlotIds, ...L.sortSlotIds].find((id) => !used.has(id) && slotFree(s, id) && slotAccepts(L.slots[id]!, p.sku));
+    if (!slotId) {
+      delete pallets[p.id];
+      continue;
+    }
+    used.add(slotId);
+    s.slots[slotId]!.palletId = p.id;
+    p.loc = { kind: 'slot', slotId };
+    p.shipmentId = p.shipmentId && s.shipments[p.shipmentId]?.type === 'inbound' ? null : p.shipmentId;
   }
   for (const sh of Object.values(s.shipments)) {
     sh.palletIds = sh.palletIds.filter((id) => !!pallets[id]);

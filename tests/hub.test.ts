@@ -5,6 +5,7 @@ import { checkInvariants } from './invariants';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { OFFICE_CORRIDOR, OFFICE_DESKS, OFFICE_DOOR_IN, deskRoute, pickDesk } from '../src/game/layout/officeDesks';
 import { members } from '../src/game/systems/staffSystem';
+import { accident } from '../src/game/systems/safetySystem';
 import { STAFF } from '../src/game/config/staff';
 import { contractBooking, scheduleInbound, scheduleOutbound } from '../src/game/systems/scheduleSystem';
 import { truckAtRest } from '../src/game/systems/truckSystem';
@@ -226,5 +227,33 @@ test('at a hub a sorter pushes a train of cages to the holding rows, three a tri
   // a few minutes on, with no more deliveries coming: every cage sits in a holding row, none in hand
   h.run(15 * MIN);
   for (const p of Object.values(s.pallets)) assert.notEqual(p.loc.kind, 'staff', `${p.id} is still in hand`);
+  assert.deepEqual(checkInvariants(s), []);
+});
+
+test('a sorter struck by a forklift mid-push sets the train down first: nothing leaves the floor in their hands, no position stays booked', () => {
+  const h = harness({ start: 'unit' });
+  const s = h.s;
+  quiet(s);
+  const post = Object.values(s.contracts.active).find((c) => c.client === 'Larkspur Post')!;
+  assert.ok(scheduleInbound(h.ctx(), { booking: contractBooking(post), etaMinutes: 1, pallets: 9 }));
+  const sorters = members(s).filter((m) => m.role === 'sorter' && m.status !== 'offsite');
+  for (const m of sorters.slice(1)) m.dismissed = true;
+  const pusher = () => members(s).find((m) => m.role === 'sorter' && m.pushing && (m.train?.length ?? 0) >= 1 && m.path.length > 2);
+  assert.ok(h.run(120 * MIN, () => !!pusher()), 'a sorter on the way to the rows with a train of two or more');
+  const m = pusher()!;
+  const held = Object.values(s.pallets).filter((p) => p.loc.kind === 'staff' && p.loc.memberId === m.id);
+  assert.ok(held.length >= 2);
+  const before = Object.keys(s.pallets).length;
+  // (before 24 October 2026 the train stayed in the injured sorter's hands off site, and left the books with a dismissal)
+  accident(h.ctx(), m, 'FL-01');
+  assert.equal(m.status, 'offsite');
+  assert.equal(m.pushing, null);
+  assert.deepEqual(m.train, []);
+  for (const p of held) assert.equal(p.loc.kind, 'slot', `${p.id} set down`);
+  assert.ok(!Object.values(s.slots).some((st) => st.reservedBy === `push:${m.id}`), 'no position stays booked for them');
+  assert.equal(Object.keys(s.pallets).length, before, 'no stock lost');
+  assert.deepEqual(checkInvariants(s), []);
+  // and the day goes on: the cages are picked from the rows like any others
+  h.run(10 * MIN);
   assert.deepEqual(checkInvariants(s), []);
 });

@@ -19,7 +19,7 @@ import { GAME_SECONDS_PER_SIM_SECOND } from '../config/balance';
 import { SAFETY } from '../config/safety';
 import type { SimContext } from '../simulation/context';
 import { adjustReputation, notify, spend } from '../simulation/helpers';
-import { members } from './staffSystem';
+import { members, setDownHeld } from './staffSystem';
 import { clockString, fmtMoney } from '../../utils/format';
 
 const GAME_HOUR = 3600 / GAME_SECONDS_PER_SIM_SECOND;
@@ -70,9 +70,11 @@ export function siteSafety(s: GameState): SafetyScore {
 /** Off work after an accident. */
 export const injured = (s: GameState, m: StaffMember): boolean => (m.injuredUntil ?? -1) > s.time;
 
-function accident(ctx: SimContext, m: StaffMember, forkliftId: string): void {
+export function accident(ctx: SimContext, m: StaffMember, forkliftId: string): void {
   const { s } = ctx;
   const st = (s.safety ??= emptySafety());
+  // a sorter struck mid-push: the train goes down in the rows before they are taken off (nothing leaves in their hands)
+  setDownHeld(s, ctx.L, m);
   st.accidents++;
   st.accidentDays.push(s.day);
   if (st.accidentDays.length > 8) st.accidentDays.shift();

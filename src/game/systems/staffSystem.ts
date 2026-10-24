@@ -53,7 +53,7 @@ import { WELFARE, breakSeats, welfarePaceOf } from '../config/welfare';
 import { officeChanged, officeEffects } from './officeEffects';
 import { staffName } from '../../data/people';
 import { BREAK_SLOTS, BREAK_TABLE, WALK, breakSlotAt, chargerSide, checkerSpot, nearestWalkNode, parkSide, sortStand, walkGraph, walkRoute, type WalkGraph } from '../layout/walkways';
-import { BUILDING, HUB, dockName, type SiteLayout } from '../layout/siteLayout';
+import { BUILDING, HUB, dockName, getLayout, type SiteLayout } from '../layout/siteLayout';
 import { bayAt, carParkBays, roadSpot } from '../layout/carPark';
 import { OFFICE_DOOR_IN, deskRoute, inOfficeBlock, officeDesk, pickDesk } from '../layout/officeDesks';
 import { officeDesks } from '../config/office';
@@ -202,6 +202,8 @@ export function syncRoster(s: GameState): void {
   // strike off anyone let go a day ago who is at home
   for (const m of members(s)) {
     if (!m.dismissed || onSite(m) || s.time - m.dismissedAt < STAFF.rehireHours * GAME_HOUR) continue;
+    // (a cage still in their hands would go with them: it goes down in a row first)
+    setDownHeld(s, getLayout(s), m);
     delete s.staff[m.id];
     payrollChanged(s);
   }
@@ -645,6 +647,8 @@ export function baysInUse(s: GameState): number {
 }
 
 function sendHome(s: GameState, L: SiteLayout, m: StaffMember): void {
+  // a cage in their hands goes down in a row before they go: in nobody's hands it would be stock lost
+  setDownHeld(s, L, m);
   const g = walkGraph(L);
   const car = carSpot(s, m);
   // from inside the office block: back along the corridor and out through its door, then on to the car
@@ -1074,7 +1078,43 @@ function pushSpot(L: SiteLayout, slotId: string): Vec2 {
 
 /** A cage set down in a position: its books kept as a forklift's put-away keeps them (forkliftSystem.doDrop). */
 function setDown(ctx: SimContext, m: StaffMember, p: Pallet, slotId: string): void {
-  const { s, L } = ctx;
+  setDownAt(ctx.s, ctx.L, m, p, slotId);
+}
+
+/**
+ * Everything a sorter holds goes down now: each cage of the train into its booked position (or the nearest free one
+ * of its kind, or back into a free chute lane at the bank), every booking of theirs cleared, the errand dropped. For a
+ * pusher taken off the floor at once (struck by a forklift, systems/safetySystem), sent home or struck off the roster:
+ * a cage left in the hands of someone who is not there is stock lost, and its booking a position lost. (Before
+ * 24 October 2026 an injured sorter kept the train in hand off site, and a dismissed one took it off the books.)
+ */
+export function setDownHeld(s: GameState, L: SiteLayout, m: StaffMember): void {
+  const held = Object.values(s.pallets).filter((p) => p.loc.kind === 'staff' && p.loc.memberId === m.id);
+  const booked = new Map<string, string>();
+  if (m.pushing && m.pushTo) booked.set(m.pushing, m.pushTo);
+  for (const t of m.train ?? []) booked.set(t.id, t.to);
+  const used = new Set<string>();
+  for (const p of held) {
+    const to = booked.get(p.id);
+    const pool = to && L.slots[to]?.kind === 'repack' ? L.repackSlotIds : L.rackSlotIds;
+    let slotId = to && s.slots[to] && !s.slots[to].palletId && !used.has(to) ? to : null;
+    slotId ??= pool.find((id) => !used.has(id) && slotFree(s, id) && slotAccepts(L.slots[id]!, p.sku)) ?? null;
+    slotId ??= L.sortSlotIds.find((id) => !used.has(id) && slotFree(s, id)) ?? null;
+    // nowhere at all (every position taken): it stays in hand for the next beat's chance
+    if (!slotId) continue;
+    used.add(slotId);
+    setDownAt(s, L, m, p, slotId);
+  }
+  for (const st of Object.values(s.slots)) if (st.reservedBy === `push:${m.id}`) st.reservedBy = null;
+  if (held.every((p) => p.loc.kind !== 'staff')) {
+    m.pushing = null;
+    m.pushTo = null;
+    m.train = [];
+  }
+  m.gathered = [];
+}
+
+function setDownAt(s: GameState, L: SiteLayout, m: StaffMember, p: Pallet, slotId: string): void {
   const st = s.slots[slotId]!;
   st.palletId = p.id;
   if (st.reservedBy === `push:${m.id}`) st.reservedBy = null;

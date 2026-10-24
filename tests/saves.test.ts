@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { harness } from './harness';
+import { harness, quiet } from './harness';
+import { checkInvariants } from './invariants';
+import { getLayout } from '../src/game/layout/siteLayout';
 import { triggerEvent } from '../src/game/systems/eventSystem';
 import {
   DEFAULT_SETTINGS,
@@ -459,4 +461,25 @@ test('slot claims never stop a save where storage is missing or the claim cannot
     assert.ok(saveGame(harness().s, DEFAULT_SETTINGS, [], 1));
     assert.ok(ls.data.get(SAVE.key));
   });
+});
+
+test('a cage in the hands of a sorter who is gone (or not pushing it) is set down in a row as the save loads, its booking cleared', () => {
+  const h = harness({ start: 'unit' });
+  quiet(h.s);
+  const s = h.s;
+  const L = getLayout(s);
+  const stocked = Object.values(s.pallets).find((p) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack')!;
+  const from = stocked.loc.kind === 'slot' ? stocked.loc.slotId : '';
+  s.slots[from]!.palletId = null;
+  stocked.loc = { kind: 'staff', memberId: 'ST-999' };
+  const booked = L.rackSlotIds.find((id) => !s.slots[id]!.palletId && !s.slots[id]!.reservedBy)!;
+  s.slots[booked]!.reservedBy = 'push:ST-999';
+  const before = Object.keys(s.pallets).length;
+  const res = restoreSave(JSON.parse(JSON.stringify(makeSaveFile(s, DEFAULT_SETTINGS))))!;
+  const p = res.state.pallets[stocked.id]!;
+  assert.ok(p, 'the cage is kept');
+  assert.equal(p.loc.kind, 'slot');
+  assert.equal(Object.keys(res.state.pallets).length, before);
+  assert.ok(!Object.values(res.state.slots).some((st) => st.reservedBy?.startsWith('push:')));
+  assert.deepEqual(checkInvariants(res.state), []);
 });

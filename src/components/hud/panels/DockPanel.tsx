@@ -26,7 +26,7 @@ function waitFields(w: ReturnType<typeof dockWait>) {
   return { waitTitle: w?.title ?? '', waitDetail: w?.detail ?? '', waitAction: w?.action ?? '', waitTone: w?.tone ?? 'info', waitCause: w?.cause?.kind === 'forklift' ? w.cause.id : null };
 }
 
-/** Loading dock panel: occupancy, queue, staging lane and dock mode. */
+/** Dock panel (a loading dock, or a hub's inbound door): occupancy, queue, staging lane and dock mode. */
 export function DockPanel({ id }: { id: string }) {
   const v = useSim((st) => {
     const d = st.docks[id];
@@ -93,7 +93,7 @@ export function DockPanel({ id }: { id: string }) {
       <PanelHead
         icon={IconWarehouse}
         tone={v.status === 'offline' ? 'bad' : 'info'}
-        eyebrow={`Loading dock · ${v.siteCode}`}
+        eyebrow={`${v.side === 'north' ? 'Inbound door' : 'Loading dock'} · ${v.siteCode}`}
         title={v.name}
         subtitle={`${DOCK_STATUS_LABEL[v.status]} · ${v.trucksToday} truck${v.trucksToday === 1 ? '' : 's'} today`}
         chip={v.label}
