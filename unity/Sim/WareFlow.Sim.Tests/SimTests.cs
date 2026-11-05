@@ -22,7 +22,7 @@ namespace WareFlow.Sim.Tests
         }
 
         /// <summary>Each scenario's opening, built as Dump/sim-dump.ts builds it.</summary>
-        static GameState Opening(string name)
+        public static GameState Opening(string name)
         {
             switch (name)
             {
