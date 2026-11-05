@@ -127,8 +127,16 @@ namespace WareFlow.Game
             if (sunLight == null)
                 foreach (var l in FindObjectsByType<Light>())
                     if (l.type == LightType.Directional) { sunLight = l; break; }
+            var cam = Camera.main;
+            var rig = cam != null ? cam.GetComponent<CameraRig>() : null;
+            float camDistance = rig != null ? rig.distance : 85;
+            // the weather round the look-at point (nothing falls while the game is paused; the sky goes on)
+            var runner = GetComponent<GameRunner>();
+            UpdateWeather(sim.state, GetLayout(sim.state).building, Time.unscaledDeltaTime, runner == null || runner.WeatherOn, runner != null && runner.speed == 0,
+                rig != null ? rig.target : Vector3.zero, 85f / Mathf.Max(1, camDistance), camDistance);
             var light = Daylight.At((float)Format.HourOf(sim.state.time));
-            Daylight.Apply(light, sunLight, Camera.main);
+            Daylight.WithWeather(ref light, look, camDistance, out float fogNear, out float fogFar);
+            Daylight.Apply(light, sunLight, cam, fogNear, fogFar);
             SetNight(light.night);
         }
 
@@ -142,6 +150,7 @@ namespace WareFlow.Game
             SyncPalletModels(s, L, alpha);
             SyncPeopleModels(s, alpha);
             UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
+            SyncConveyors(s, L, alpha, Time.unscaledDeltaTime);
             SyncSiteBuildings(s, L);
             SyncCars(s);
             UpdateOffice(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward);

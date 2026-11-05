@@ -51,6 +51,52 @@ namespace WareFlow.Game
 
         static float Ease(float t) => t * t * (3 - 2 * t);
 
+        /// <summary>Fine weather's fog: the far horizon only.</summary>
+        public const float CLEAR_FOG_NEAR = 300, CLEAR_FOG_FAR = 560;
+
+        static Color Lerp(Color a, string hex, float t) => Color.Lerp(a, Palette.Hex(hex), t);
+
+        /// <summary>
+        /// The hour's light under the weather, in place (the original's weatherLight): cloud takes the sun down and greys
+        /// the sky, fog closes the distance in a pale haze, snow whitens the horizon, a heatwave warms the sun and hazes
+        /// the distance; night keeps its blue hour under cloud, only darker. Fog closes in round the look-at point, the
+        /// camera being `camDistance` from it, so the far side of the picture fades first.
+        /// </summary>
+        public static void WithWeather(ref DaylightState d, WeatherLook w, float camDistance, out float fogNear, out float fogFar)
+        {
+            float cloud = Mathf.Clamp01(Mathf.Max(Mathf.Max(w.overcast * 0.7f, w.rain), Mathf.Max(w.snow, w.fog * 0.5f)));
+            float day = 1 - d.night;
+            if (cloud > 0)
+            {
+                d.sunIntensity *= 1 - 0.6f * cloud;
+                d.hemiIntensity *= 1 + 0.1f * cloud * day;
+                var grey = Color.Lerp(Palette.Hex("#b7bdc9"), Palette.Hex("#2b3042"), d.night);
+                d.sky = Color.Lerp(d.sky, grey, cloud * 0.85f);
+                var greyH = Color.Lerp(Palette.Hex("#c6cad3"), Palette.Hex("#2b3042"), d.night);
+                d.horizon = Color.Lerp(d.horizon, greyH, cloud * 0.8f);
+                d.ground = Color.Lerp(d.ground, greyH, cloud * 0.3f);
+            }
+            if (w.fog > 0)
+            {
+                d.horizon = Color.Lerp(d.horizon, Color.Lerp(Palette.Hex("#d9dce2"), Palette.Hex("#2b3042"), d.night * 0.8f), w.fog * 0.9f);
+                d.sunIntensity *= 1 - 0.25f * w.fog;
+            }
+            if (w.snow > 0)
+            {
+                d.horizon = Color.Lerp(d.horizon, Color.Lerp(Palette.Hex("#e6e8ee"), Palette.Hex("#2b3042"), d.night * 0.7f), w.snow * 0.6f);
+                d.hemiIntensity *= 1 + 0.12f * w.snow * day;
+            }
+            if (w.heat > 0)
+            {
+                d.sun = Lerp(d.sun, "#ffd39a", w.heat * 0.5f * day);
+                d.horizon = Lerp(d.horizon, "#ece1cd", w.heat * 0.45f * day);
+            }
+            // heavy rain and snow take the distance too, a little
+            float close = Mathf.Clamp01(Mathf.Max(Mathf.Max(w.fog, w.rain * 0.25f), Mathf.Max(w.snow * 0.4f, w.heat * 0.15f)));
+            fogNear = CLEAR_FOG_NEAR + (Mathf.Max(5, camDistance - 52) - CLEAR_FOG_NEAR) * close;
+            fogFar = CLEAR_FOG_FAR + (camDistance + 66 - CLEAR_FOG_FAR) * close;
+        }
+
         /// <summary>The light at an hour of the site clock (wraps past midnight).</summary>
         public static DaylightState At(float hour)
         {
@@ -86,7 +132,7 @@ namespace WareFlow.Game
         /// Unity's lights and ambient have no π, so both are divided by it. The original's room environment (its
         /// reflections and a little even light) is added to the ambient as a neutral grey.
         /// </summary>
-        public static void Apply(DaylightState d, Light sunLight, Camera cam)
+        public static void Apply(DaylightState d, Light sunLight, Camera cam, float fogNear = CLEAR_FOG_NEAR, float fogFar = CLEAR_FOG_FAR)
         {
             const float INV_PI = 1 / Mathf.PI;
             if (sunLight != null)
@@ -110,8 +156,8 @@ namespace WareFlow.Game
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = d.horizon;
-            RenderSettings.fogStartDistance = 300;
-            RenderSettings.fogEndDistance = 560;
+            RenderSettings.fogStartDistance = fogNear;
+            RenderSettings.fogEndDistance = fogFar;
             if (cam != null)
             {
                 cam.clearFlags = CameraClearFlags.SolidColor;

@@ -29,6 +29,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Additive: 0
     - _DstBlend: 10
     - _SrcBlend: 5
     - _ZTest: 4

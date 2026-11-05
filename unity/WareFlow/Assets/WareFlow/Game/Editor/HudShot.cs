@@ -133,6 +133,22 @@ namespace WareFlow.Game.EditorTools
                             rig.distance = float.Parse(p[2], CultureInfo.InvariantCulture);
                         }
                     }
+                    else if (kv[0] == "cash" || kv[0] == "level" || kv[0] == "upgrade" || kv[0] == "conveyor")
+                    {
+                        // set the game up for a picture: cash, levels, an upgrade bought, a conveyor fitted
+                        var c = runner.Commands;
+                        WareFlow.Sim.Commands.CommandResult r = kv[0] == "cash" ? c.Debug.AddCash(double.Parse(kv[1], CultureInfo.InvariantCulture))
+                            : kv[0] == "level" ? c.Debug.LevelUp()
+                            : kv[0] == "upgrade" ? (Enum.TryParse<UpgradeId>(kv[1], out var u) ? c.PurchaseUpgrade(u) : null)
+                            : c.FitConveyor(kv[1]);
+                        Debug.Log($"WareFlow HUD shot: {what} -> {(r == null ? "unknown" : (r.ok ? "ok" : "refused"))}: {r?.message}");
+                    }
+                    else if (kv[0] == "weather")
+                    {
+                        // draw this weather at once and in full ("weather:rain"; "weather:site" goes back to the site's)
+                        var view = runner.GetComponent<WorldView>();
+                        if (view != null) view.debugWeather = Enum.TryParse<WeatherKind>(kv[1], out var wk) ? wk : (WeatherKind?)null;
+                    }
                     else if (kv[0] == "zoom")
                     {
                         // nothing selected and the camera back out to a distance (85 is the opening view)

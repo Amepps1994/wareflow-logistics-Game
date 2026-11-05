@@ -43,6 +43,9 @@ namespace WareFlow.Game
         /// <summary>The player's Labels setting: smart (the default), all or off.</summary>
         public string LabelsMode => settings is JObject o && o.TryGetValue("labels", out var v) && v.Type == JTokenType.String ? (string)v : "smart";
 
+        /// <summary>The player's Weather setting: rain, snow and fog shown in the world (on unless turned off).</summary>
+        public bool WeatherOn => settings is JObject o && o.TryGetValue("weather", out var v) && v.Type == JTokenType.Boolean ? (bool)v : true;
+
         public static string SaveDir => Path.Combine(Application.persistentDataPath, "saves");
         public static string SlotPath(int slot) => Path.Combine(SaveDir, $"slot{slot}.json");
 

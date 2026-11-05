@@ -107,7 +107,7 @@ namespace WareFlow.Game
             Path(px, -3.75f, 33.6f, -3.75f);
             Path(31.0f, gateZ - 3.0f, 31.0f, gateZ + 2.6f);
             foreach (double x in STALL_XS) g.Outline(F(x) - 1.85f, F(STALL_Z.north), F(x) + 1.85f, F(STALL_Z.south), 0.14f, 0.035f, stallLine);
-            var groundMesh = MeshChild(staticRoot, "ground", land.Build("ground"), VertexMaterial());
+            var groundMesh = MeshChild(staticRoot, "ground", land.Build("ground"), GroundMaterial());
             groundMesh.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var paintMesh = MeshChild(staticRoot, "paint", g.Build("paint"), VertexMaterial());
             paintMesh.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

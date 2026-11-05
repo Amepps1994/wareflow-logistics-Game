@@ -37,6 +37,7 @@ namespace WareFlow.Game
             m.name = name;
             m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
             m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            m.SetFloat("_Additive", 1);
             return m;
         }
 
