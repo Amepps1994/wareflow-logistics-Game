@@ -211,6 +211,8 @@ namespace WareFlow.Game
             toasts.style.width = 380;
             toasts.pickingMode = PickingMode.Ignore;
             root.Add(toasts);
+            // the tutorial card above them, top left (HudTutorial)
+            BuildLeftStack(root);
 
             // the decision card, bottom centre
             card = new VisualElement();
@@ -294,6 +296,7 @@ namespace WareFlow.Game
                 if (e is ToastEffect te) Toast(te.title, te.body, te.severity);
             ShowUpdate();
             UpdateTitle();
+            UpdateTutorial(s);
             fpsSmoothed = Mathf.Lerp(fpsSmoothed, 1f / Mathf.Max(1e-4f, Time.unscaledDeltaTime), 0.05f);
             fps.style.display = GameSettings.ShowFps ? DisplayStyle.Flex : DisplayStyle.None;
             if (GameSettings.ShowFps) fps.text = $"{Mathf.RoundToInt(fpsSmoothed)} fps";
