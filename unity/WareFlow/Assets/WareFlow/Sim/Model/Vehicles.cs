@@ -165,7 +165,7 @@ namespace WareFlow.Sim
         /// <summary>Rear door animation 0 (closed) .. 1 (open).</summary>
         public double doors;
         /// <summary>Livery variant chosen at creation.</summary>
-        public int livery;
+        public double livery;
         /// <summary>Notes shown in the detail panel (why it waits etc.).</summary>
         public string note = "";
         /// <summary>Why it is held at the door while its status is 'waiting'.</summary>

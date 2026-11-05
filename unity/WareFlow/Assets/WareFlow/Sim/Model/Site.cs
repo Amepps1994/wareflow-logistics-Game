@@ -199,6 +199,9 @@ namespace WareFlow.Sim
         public int termDays;
         /// <summary>Off-peak deliveries agreed (systems/offPeak): the client's deliveries avoid the rush hours. Missing: any time, as offered.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? offPeak;
+
+        /// <summary>A shallow copy, as the original's `{ ...terms }` (the pallet range and truck kinds are shared).</summary>
+        public ContractTerms Copy() => (ContractTerms)MemberwiseClone();
     }
 
     public enum ContractStatus { active, ended, terminated, cancelled }

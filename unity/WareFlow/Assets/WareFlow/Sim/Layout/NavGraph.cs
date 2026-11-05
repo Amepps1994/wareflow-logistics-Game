@@ -114,7 +114,7 @@ namespace WareFlow.Sim.Layout
                 seen[n.zone] = new Mouth { zone = n.zone, x = e.x, locked = IsLockedZone(n.zone) };
             }
             var o = seen.Values;
-            o.Sort((a, b) => a.x.CompareTo(b.x));
+            o.StableSort((a, b) => a.x - b.x);
             layout.mouthsCache = o;
             return o;
         }

@@ -1,0 +1,925 @@
+using System;
+using System.Collections.Generic;
+using WareFlow.Sim.Config;
+using WareFlow.Sim.Layout;
+using static WareFlow.Sim.Config.Balance;
+using static WareFlow.Sim.Layout.Site;
+
+namespace WareFlow.Sim.Systems
+{
+    /// <summary>
+    /// TruckSystem (the original `systems/truckSystem.ts`): spawning, driving, gate check-in, staging, docking and exit.
+    /// Each truck is a chain of axle points. The lead point (front axle going forward, rear axle when reversing) follows
+    /// a route polyline; every other point is dragged behind its neighbour at a fixed link length (a tractrix). A small
+    /// alignment assist pulls the chain straight on final approaches so trucks finish square to docks and stalls.
+    /// </summary>
+    public static class TruckSystem
+    {
+        public static void SetTruckStatus(Truck t, TruckStatus status, double now)
+        {
+            if (t.status != status)
+            {
+                t.status = status;
+                t.statusSince = now;
+            }
+        }
+
+        public static TruckMotion MakeMotion(List<Vec2> path, bool reverse, OnArrive onArrive) =>
+            new TruckMotion { path = path, cum = MathUtil.Cumulative(path), s = 0, reverse = reverse, onArrive = onArrive, holdAt = -1, docking = false, dockX = 0 };
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Public helpers used by commands and the dock system
+        // -------------------------------------------------------------------------------------------------------------
+
+        /// <summary>What a truck in staging with no dock yet is told: with the autopilot off only the player can send it to one.</summary>
+        public static string WaitingForDockNote(GameState s, Truck t = null)
+        {
+            if (!s.settings.autopilot) return "Waiting for your dock assignment";
+            // held back by the autopilot (dockSystem): the racks could not take its load while an outbound truck waits
+            return t?.waitCause == DelayCause.storage ? "Storage too full to unload: free doors go to outbound trucks first" : "Waiting for a free dock";
+        }
+
+        public const string AtGate = "gate";
+        public const string AtStall = "stall";
+        public const string AtDock = "dock";
+        public const string AtApproach = "approach";
+
+        /// <summary>
+        /// Is the truck parked somewhere it can be given a new destination? 'approach': standing on the north dock lane at
+        /// the reverse start of a hub's inbound door, waiting for the truck at it to leave (FollowerMayGo).
+        /// </summary>
+        public static string TruckAtRest(Truck t)
+        {
+            if (t.motion != null) return null;
+            if (t.status == TruckStatus.waitingAtGate) return t.checkedIn ? AtGate : null;
+            if (t.status == TruckStatus.queued && t.stall != null) return AtStall;
+            if (t.status == TruckStatus.queued && t.goal is TruckGoalDock g && DockDir(g.dockId) < 0) return AtApproach;
+            if (t.status == TruckStatus.loading || t.status == TruckStatus.unloading || t.status == TruckStatus.waiting) return AtDock;
+            return null;
+        }
+
+        /// <summary>
+        /// A hub's inbound doors are a ring road away: a delivery queued first for one sets off while the door is still
+        /// another truck's, drives round and waits on the north dock lane at the door's reverse start. It sets off once
+        /// the truck before it has reached the north yard (or is at the door). Only the eastmost inbound door takes a follower.
+        /// </summary>
+        public static bool FollowerMayGo(GameState s, Dock d, Truck t)
+        {
+            if (!LaneQueueDoor(s, d) || d.truckId == null || d.truckId == t.id || d.queue.At(0) != t.id) return false;
+            var holder = s.trucks[d.truckId];
+            return holder == null || holder.status != TruckStatus.movingToDock || holder.pts[0].z < HUB.northApronZ1;
+        }
+
+        /// <summary>An inbound door at a hub that can take a follower now: a truck has it and nobody is queued for it yet.</summary>
+        public static bool NorthLaneQueue(GameState s, Dock d) => LaneQueueDoor(s, d) && d.truckId != null && d.queue.Count == 0;
+
+        /// <summary>The inbound door whose reverse start is east of every other's: the one a truck may queue at on the north lane.</summary>
+        static bool LaneQueueDoor(GameState s, Dock d)
+        {
+            if (d.side != DockSide.north || d.status == DockStatus.offline) return false;
+            double x = DockX(d.id);
+            return !s.docks.Some(o => o.side == DockSide.north && o.id != d.id && DockX(o.id) > x);
+        }
+
+        /// <summary>
+        /// Start driving towards the reserved dock from the gate or a stall. To a hub's inbound door another truck is
+        /// still unloading at, with this one first in its queue, the truck sets off anyway and waits on the north dock lane.
+        /// </summary>
+        public static bool DispatchToDock(SimContext ctx, Truck t)
+        {
+            var s = ctx.s;
+            string dockId = t.assignedDock;
+            if (dockId == null) return false;
+            var d = s.docks[dockId];
+            if (d == null || d.status == DockStatus.offline) return false;
+            string rest = TruckAtRest(t);
+            if (rest == AtApproach)
+            {
+                if (d.truckId != t.id) return false;
+                StartReverse(ctx, t);
+                return true;
+            }
+            if (rest != AtGate && rest != AtStall) return false;
+            bool follower = d.truckId != null && d.truckId != t.id;
+            if (follower && !FollowerMayGo(s, d, t)) return false;
+            var spec = Helpers.SpecOf(t);
+            double dx = DockX(dockId);
+            int dir = DockDir(dockId);
+            if (!follower)
+            {
+                d.truckId = t.id;
+                d.status = DockStatus.reserved;
+                d.queue = d.queue.Filter(q => q != t.id);
+            }
+            List<Vec2> path;
+            if (rest == AtGate)
+            {
+                path = TruckRoutes.GateToDock(spec, t.pts[0], dx, dir).path;
+                if (s.gate.entryTruck == t.id) s.gate.entryTruck = null;
+            }
+            else
+            {
+                path = TruckRoutes.StallToDock(spec, t.stall.Value, t.pts[0], dx, dir).path;
+                ReleaseStall(ctx, t);
+            }
+            t.motion = MakeMotion(path, false, OnArrive.dockApproach);
+            t.motion.dockX = dx;
+            t.goal = new TruckGoalDock(dockId);
+            SetTruckStatus(t, TruckStatus.movingToDock, s.time);
+            t.note = follower ? $"Heading round to queue for {DockName(d)}" : $"Heading to {DockName(d)}";
+            if (Format.IsSet(t.waitStartAt))
+            {
+                t.waitTotal += s.time - t.waitStartAt;
+                t.waitStartAt = Format.NOT_SET;
+            }
+            return true;
+        }
+
+        /// <summary>From the end of the approach (or the wait there on the north dock lane), reverse onto the door.</summary>
+        static void StartReverse(SimContext ctx, Truck t)
+        {
+            var s = ctx.s;
+            var spec = Helpers.SpecOf(t);
+            string dockId = t.assignedDock;
+            int n = t.pts.Count;
+            var rear = t.pts[n - 1];
+            var backward = MathUtil.Norm(MathUtil.Sub(rear, t.pts[n - 2]));
+            double dx = DockX(dockId);
+            var path = TruckRoutes.ReverseIntoDock(spec, rear, backward, dx, DockDir(dockId));
+            t.motion = MakeMotion(path, true, OnArrive.docked);
+            t.motion.docking = true;
+            t.motion.dockX = dx;
+            SetTruckStatus(t, TruckStatus.docking, s.time);
+            var d = s.docks[dockId];
+            t.note = $"Reversing onto {(d != null ? DockName(d) : "the dock")}";
+            if (Format.IsSet(t.waitStartAt))
+            {
+                t.waitTotal += s.time - t.waitStartAt;
+                t.waitStartAt = Format.NOT_SET;
+            }
+            ctx.fx.Add(new SoundEffect { id = SoundId.reverseBeep, x = rear.x, z = rear.z });
+        }
+
+        public static void ReleaseStall(SimContext ctx, Truck t)
+        {
+            if (t.stall != null && ctx.s.stalls[t.stall.Value] == t.id) ctx.s.stalls[t.stall.Value] = null;
+            t.stall = null;
+        }
+
+        public static int? FreeStall(SimContext ctx, double? preferX = null)
+        {
+            var s = ctx.s;
+            int? best = null;
+            double bd = double.PositiveInfinity;
+            for (int i = 0; i < s.stalls.Count; i++)
+            {
+                if (s.stalls[i] != null) continue;
+                double d = preferX == null ? i : Math.Abs(STALL_XS[i] - preferX.Value);
+                if (d < bd)
+                {
+                    bd = d;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Send a truck from the gate (or a dock) into a staging stall.</summary>
+        public static bool SendToStall(SimContext ctx, Truck t)
+        {
+            var s = ctx.s;
+            string rest = TruckAtRest(t);
+            if (rest != AtGate && rest != AtDock) return false;
+            double? preferX = t.assignedDock != null ? DockX(t.assignedDock) : (double?)null;
+            var stall = FreeStall(ctx, preferX);
+            if (stall == null) return false;
+            s.stalls[stall.Value] = t.id;
+            t.stall = stall;
+            var spec = Helpers.SpecOf(t);
+            if (rest == AtGate)
+            {
+                t.motion = MakeMotion(TruckRoutes.GateToStall(spec, t.pts[0], stall.Value), false, OnArrive.stallPark);
+                if (s.gate.entryTruck == t.id) s.gate.entryTruck = null;
+            }
+            else
+            {
+                t.motion = MakeMotion(TruckRoutes.DockToStall(spec, t.pts[0], stall.Value, t.assignedDock != null ? DockDir(t.assignedDock) : 1), false, OnArrive.stallPark);
+                PullOut(ctx, t);
+            }
+            t.goal = new TruckGoalStall(stall.Value);
+            SetTruckStatus(t, TruckStatus.queued, s.time);
+            t.note = $"Heading to staging bay {stall.Value + 1}";
+            if (!Format.IsSet(t.waitStartAt)) t.waitStartAt = s.time;
+            return true;
+        }
+
+        /// <summary>Free the dock a truck is leaving.</summary>
+        public static void Undock(SimContext ctx, Truck t)
+        {
+            var s = ctx.s;
+            if (t.assignedDock != null)
+            {
+                var d = s.docks[t.assignedDock];
+                if (d != null && d.truckId == t.id)
+                {
+                    d.truckId = null;
+                    if (d.status != DockStatus.offline) d.status = DockStatus.available;
+                }
+            }
+            t.assignedDock = null;
+            t.dockedAt = Format.NOT_SET;
+        }
+
+        /// <summary>
+        /// Pull out of a dock. The dock stays held (reserved) until the truck is clear of the door's approach
+        /// (ReleaseClearedDock): handing it over at once let the next truck pull up across the way out and box the leaving one in.
+        /// </summary>
+        static void PullOut(SimContext ctx, Truck t)
+        {
+            var d = t.assignedDock != null ? ctx.s.docks[t.assignedDock] : null;
+            if (d != null && d.truckId == t.id)
+            {
+                t.clearingDock = d.id;
+                if (d.status != DockStatus.offline) d.status = DockStatus.reserved;
+            }
+            t.assignedDock = null;
+            t.dockedAt = Format.NOT_SET;
+        }
+
+        /// <summary>Room a truck pulling out leaves along the lane before its dock is handed on (m), and the longest it may hold it (sim s).</summary>
+        const double CLEAR_OF_DOCK_METRES = 13;
+        const double CLEAR_OF_DOCK_MAX_HOLD = 90;
+
+        /// <summary>Hand a dock on once the truck that pulled out of it is clear of its approach.</summary>
+        static void ReleaseClearedDock(GameState s, Truck t)
+        {
+            if (t.clearingDock == null) return;
+            double x = DockX(t.clearingDock);
+            bool north = DockDir(t.clearingDock) < 0;
+            bool Away(Vec2 p) => north ? p.x < x - CLEAR_OF_DOCK_METRES || p.z < HUB.northLane.west - 3 : p.x > x + CLEAR_OF_DOCK_METRES || p.z > LANES.dock.east + 3;
+            bool clear = !t.spawned || t.pts.All(Away) || s.time - t.statusSince > CLEAR_OF_DOCK_MAX_HOLD;
+            if (!clear) return;
+            var d = s.docks[t.clearingDock];
+            if (d != null && d.truckId == t.id)
+            {
+                d.truckId = null;
+                if (d.status != DockStatus.offline) d.status = DockStatus.available;
+            }
+            t.clearingDock = null;
+        }
+
+        /// <summary>Leave the site from wherever the truck rests.</summary>
+        public static bool SendToExit(SimContext ctx, Truck t)
+        {
+            var s = ctx.s;
+            string rest = TruckAtRest(t);
+            var spec = Helpers.SpecOf(t);
+            if (rest == AtGate)
+            {
+                t.motion = MakeMotion(TruckRoutes.GateToExitGate(spec, t.pts[0]), false, OnArrive.exitGate);
+                if (s.gate.entryTruck == t.id) s.gate.entryTruck = null;
+            }
+            else if (rest == AtStall)
+            {
+                t.motion = MakeMotion(TruckRoutes.StallToExitGate(spec, t.stall.Value, t.pts[0]), false, OnArrive.exitGate);
+                ReleaseStall(ctx, t);
+            }
+            else if (rest == AtDock)
+            {
+                t.motion = MakeMotion(TruckRoutes.DockToExitGate(spec, t.pts[0], t.assignedDock != null ? DockDir(t.assignedDock) : 1), false, OnArrive.exitGate);
+                PullOut(ctx, t);
+            }
+            else if (rest == AtApproach)
+            {
+                // from the wait on the north dock lane: on along it and round to the exit
+                t.motion = MakeMotion(TruckRoutes.DockToExitGate(spec, t.pts[0], -1), false, OnArrive.exitGate);
+            }
+            else return false;
+            // a truck that was queued for a dock gives up its place
+            foreach (var d in s.docks.ValuesInPlace) d.queue = d.queue.Filter(q => q != t.id);
+            if (t.assignedDock != null)
+            {
+                var d = s.docks[t.assignedDock];
+                if (d != null && d.truckId == t.id)
+                {
+                    d.truckId = null;
+                    if (d.status != DockStatus.offline) d.status = DockStatus.available;
+                }
+                t.assignedDock = null;
+            }
+            t.goal = new TruckGoalExit();
+            SetTruckStatus(t, TruckStatus.leaving, s.time);
+            t.note = "Leaving the site";
+            if (Format.IsSet(t.waitStartAt))
+            {
+                t.waitTotal += s.time - t.waitStartAt;
+                t.waitStartAt = Format.NOT_SET;
+            }
+            return true;
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // System
+        // -------------------------------------------------------------------------------------------------------------
+
+        public static void Run(SimContext ctx)
+        {
+            var s = ctx.s;
+            var trucks = s.trucks.Values;
+            foreach (var t in trucks)
+            {
+                // trucks enter at the end of the public road one at a time: a truck due while the entry point is still
+                // occupied waits off-map (the road queue)
+                if ((t.status == TruckStatus.scheduled || t.status == TruckStatus.delayed) && s.time >= t.spawnAt && SpawnPointClear(ctx, t)) Spawn(ctx, t);
+            }
+            var live = trucks.Filter(t => t.spawned);
+            foreach (var t in live)
+            {
+                if (!s.trucks.ContainsKey(t.id)) continue; // despawned this tick
+                if (t.motion != null) Drive(ctx, t, live);
+                else IdleLogic(ctx, t);
+                if (t.clearingDock != null) ReleaseClearedDock(s, t);
+            }
+            UpdateBarriers(ctx, live);
+        }
+
+        /// <summary>Is the road entry for this truck free of other vehicles?</summary>
+        static bool SpawnPointClear(SimContext ctx, Truck t)
+        {
+            var chain = TruckRoutes.RoadSpawnChain(Helpers.SpecOf(t), t.fromSide);
+            var head = chain[0];
+            var tail = chain[chain.Count - 1];
+            double clearance = TRUCK.spawnClearance;
+            foreach (var o in ctx.s.trucks.ValuesInPlace)
+            {
+                if (!o.spawned || o == t) continue;
+                foreach (var p in o.pts)
+                    if (MathUtil.Dist(p, head) < clearance || MathUtil.Dist(p, tail) < clearance) return false;
+            }
+            return true;
+        }
+
+        static void Spawn(SimContext ctx, Truck t)
+        {
+            var s = ctx.s;
+            var spec = Helpers.SpecOf(t);
+            t.spawned = true;
+            t.pts = TruckRoutes.RoadSpawnChain(spec, t.fromSide);
+            t.prevPts = new List<Vec2>(t.pts);
+            t.motion = MakeMotion(TruckRoutes.RoadToGate(spec, t.fromSide, t.pts[0]), false, OnArrive.gateStop);
+            t.speed = TRUCK.roadSpeed * 0.85;
+            SetTruckStatus(t, TruckStatus.approaching, s.time);
+            t.note = "On the road to the gate";
+            var sh = s.shipments[t.shipmentId];
+            if (sh != null && sh.type == ShipmentType.inbound && sh.status == ShipmentStatus.inTransit) sh.status = ShipmentStatus.arriving;
+        }
+
+        static void IdleLogic(SimContext ctx, Truck t)
+        {
+            var s = ctx.s;
+            var mods = ctx.mods;
+            switch (t.status)
+            {
+                case TruckStatus.waitingAtGate:
+                {
+                    if (!t.checkedIn)
+                    {
+                        t.note = "Checking in at the gate";
+                        // a delivery whose shipping notice the office booked in ahead checks in quicker
+                        double advised = t.direction == TruckDirection.inbound && s.shipments[t.shipmentId]?.advised == true ? mods.advisedCheckIn : 1;
+                        if (s.time - t.statusSince >= TRUCK.checkInTime * mods.checkIn * advised * StaffSystem.GateFactor(s))
+                        {
+                            t.checkedIn = true;
+                            t.gateInAt = s.time;
+                            t.timer = s.time;
+                            // a delivery's arrival (and its paperwork, for one booked before it was kept)
+                            var ship = s.shipments[t.shipmentId];
+                            if (ship?.type == ShipmentType.inbound)
+                            {
+                                ship.steps.arrived ??= s.time;
+                                ship.steps.recorded ??= ship.steps.confirmed ?? s.time;
+                            }
+                            if (!Format.IsSet(t.waitStartAt)) t.waitStartAt = s.time;
+                            // time it lost on the public road (traffic events), and to the weather
+                            if (t.delayMinutes > 0) DelaySystem.AddDelay(s, t, DelayCause.road, t.delayMinutes * SIM_SECONDS_PER_GAME_MINUTE);
+                            if ((t.weatherMinutes ?? 0) != 0) DelaySystem.AddDelay(s, t, DelayCause.weather, t.weatherMinutes.Value * SIM_SECONDS_PER_GAME_MINUTE);
+                            ctx.fx.Add(new SoundEffect { id = SoundId.click });
+                        }
+                        return;
+                    }
+                    if (t.assignedDock != null && !t.hold)
+                    {
+                        var d = s.docks[t.assignedDock];
+                        if (d != null && d.status != DockStatus.offline && (d.truckId == null || d.truckId == t.id || FollowerMayGo(s, d, t)))
+                        {
+                            DispatchToDock(ctx, t);
+                            return;
+                        }
+                        // its dock is busy: wait in staging instead of blocking the gate
+                        if (SendToStall(ctx, t)) return;
+                    }
+                    if (t.tutorial)
+                    {
+                        t.note = "Waiting for your dock assignment";
+                        return;
+                    }
+                    double waited = s.time - t.timer;
+                    if (t.hold || waited >= TRUCK.gateDecisionWindow)
+                    {
+                        if (SendToStall(ctx, t)) return;
+                        t.note = "Staging is full: waiting at the gate";
+                    }
+                    else
+                    {
+                        t.note = "Checked in, waiting for a dock";
+                    }
+                    return;
+                }
+                case TruckStatus.queued:
+                {
+                    if (t.stall == null)
+                    {
+                        // waiting on the north dock lane for a hub's inbound door: back in once it is this truck's
+                        if (TruckAtRest(t) == AtApproach && t.assignedDock != null)
+                        {
+                            var dd = s.docks[t.assignedDock];
+                            if (dd != null && dd.status != DockStatus.offline && dd.truckId == t.id) DispatchToDock(ctx, t);
+                            else t.note = dd != null ? $"Waiting on the north lane for {DockName(dd)}" : "Waiting on the north lane";
+                        }
+                        return;
+                    }
+                    if (t.assignedDock != null && !t.hold)
+                    {
+                        var d = s.docks[t.assignedDock];
+                        if (d != null && d.status != DockStatus.offline && (d.truckId == null || d.truckId == t.id || FollowerMayGo(s, d, t)))
+                        {
+                            DispatchToDock(ctx, t);
+                            return;
+                        }
+                        t.note = d?.status == DockStatus.offline ? $"{DockName(d)} is offline" : d != null ? $"Queued for {DockName(d)}" : "Queued for a dock";
+                    }
+                    else
+                    {
+                        t.note = t.hold ? "On hold in staging" : WaitingForDockNote(s, t);
+                    }
+                    return;
+                }
+                case TruckStatus.leaving:
+                {
+                    // stopped at the exit barrier for check-out
+                    if (s.time - t.timer >= TRUCK.exitCheckTime * StaffSystem.GateFactor(s)) LeaveSite(ctx, t);
+                    return;
+                }
+                default:
+                    return;
+            }
+        }
+
+        static void LeaveSite(SimContext ctx, Truck t)
+        {
+            var s = ctx.s;
+            if (Format.IsSet(t.gateInAt))
+            {
+                double minutes = (s.time - t.gateInAt) / SIM_SECONDS_PER_GAME_MINUTE;
+                s.metrics.turnaroundSamples.Add(minutes);
+                if (s.metrics.turnaroundSamples.Count > 24) s.metrics.turnaroundSamples.RemoveAt(0);
+                s.metrics.waitSamples.Add(t.waitTotal / SIM_SECONDS_PER_GAME_MINUTE);
+                if (s.metrics.waitSamples.Count > 24) s.metrics.waitSamples.RemoveAt(0);
+            }
+            if (t.direction == TruckDirection.outbound) s.metrics.outboundTrucksToday++;
+            else s.metrics.inboundTrucksToday++;
+            var sh = s.shipments[t.shipmentId];
+            if (sh != null && sh.type == ShipmentType.outbound && sh.status != ShipmentStatus.delivered && sh.status != ShipmentStatus.cancelled)
+            {
+                sh.status = ShipmentStatus.inTransit;
+                sh.steps.transit = s.time;
+                if (sh.steps.loaded == null) sh.steps.loaded = s.time;
+                // shipping and documenting: logistics coordinators send its documents and tracking to the customer
+                if (OfficeEffects.Of(s).advised && !sh.collection) sh.tracking = true;
+                sh.deliverAt = s.time + sh.transitTime;
+            }
+            t.motion = MakeMotion(TruckRoutes.ExitToRoad(t.pts[0], t.exitSide), false, OnArrive.despawn);
+            t.note = t.direction == TruckDirection.outbound ? $"On the way to {t.destination}" : "Returning to the carrier";
+            if (t.direction == TruckDirection.outbound) SetTruckStatus(t, TruckStatus.inTransit, s.time);
+        }
+
+        static void Despawn(SimContext ctx, Truck t)
+        {
+            var s = ctx.s;
+            foreach (var pid in t.cargo) s.pallets.Remove(pid);
+            t.cargo = new List<string>();
+            foreach (var d in s.docks.ValuesInPlace)
+            {
+                d.queue = d.queue.Filter(q => q != t.id);
+                if (d.truckId == t.id)
+                {
+                    d.truckId = null;
+                    if (d.status != DockStatus.offline) d.status = DockStatus.available;
+                }
+            }
+            if (t.stall != null && s.stalls[t.stall.Value] == t.id) s.stalls[t.stall.Value] = null;
+            if (s.gate.entryTruck == t.id) s.gate.entryTruck = null;
+            s.trucks.Remove(t.id);
+        }
+
+        static void Arrive(SimContext ctx, Truck t)
+        {
+            var s = ctx.s;
+            var m = t.motion;
+            var spec = Helpers.SpecOf(t);
+            t.motion = null;
+            t.speed = 0;
+            switch (m.onArrive)
+            {
+                case OnArrive.gateStop:
+                    SetTruckStatus(t, TruckStatus.waitingAtGate, s.time);
+                    s.gate.entryTruck = t.id;
+                    t.note = "Checking in at the gate";
+                    break;
+                case OnArrive.stallPark:
+                    if (t.stall != null) t.pts = TruckRoutes.StallChain(spec, t.stall.Value);
+                    SetTruckStatus(t, TruckStatus.queued, s.time);
+                    if (!Format.IsSet(t.waitStartAt)) t.waitStartAt = s.time;
+                    break;
+                case OnArrive.dockApproach:
+                {
+                    var d = t.assignedDock != null ? s.docks[t.assignedDock] : null;
+                    if (d != null && d.truckId != null && d.truckId != t.id)
+                    {
+                        var holder = s.trucks[d.truckId];
+                        bool settled = holder != null && (holder.status == TruckStatus.docking || Helpers.IsDockedStatus(holder) || holder.clearingDock == d.id || holder.status == TruckStatus.leaving);
+                        if (holder != null && !settled)
+                        {
+                            // a follower here before the door's own truck (which would otherwise wait behind it for ever): the door
+                            // is its, and the other backs in after it
+                            var rest = d.queue.Filter(q => q != t.id && q != holder.id);
+                            rest.Insert(0, holder.id);
+                            d.queue = rest;
+                        }
+                        else
+                        {
+                            // the door is still another truck's: wait here on the north dock lane for it (FollowerMayGo)
+                            SetTruckStatus(t, TruckStatus.queued, s.time);
+                            t.note = $"Waiting on the north lane for {DockName(d)}";
+                            if (!Format.IsSet(t.waitStartAt)) t.waitStartAt = s.time;
+                            break;
+                        }
+                    }
+                    if (d != null && d.truckId != t.id)
+                    {
+                        d.truckId = t.id;
+                        if (d.status != DockStatus.offline) d.status = DockStatus.reserved;
+                        d.queue = d.queue.Filter(q => q != t.id);
+                    }
+                    StartReverse(ctx, t);
+                    break;
+                }
+                case OnArrive.docked:
+                {
+                    t.pts = TruckRoutes.DockedChain(spec, m.dockX, t.assignedDock != null ? DockDir(t.assignedDock) : 1);
+                    t.dockedAt = s.time;
+                    t.lastProgressAt = s.time;
+                    SetTruckStatus(t, t.direction == TruckDirection.inbound ? TruckStatus.unloading : TruckStatus.loading, s.time);
+                    var d = t.assignedDock != null ? s.docks[t.assignedDock] : null;
+                    if (d != null)
+                    {
+                        if (d.status != DockStatus.offline) d.status = DockStatus.occupied;
+                        d.trucksToday++;
+                    }
+                    var sh = s.shipments[t.shipmentId];
+                    if (sh != null)
+                    {
+                        sh.dockId = t.assignedDock;
+                        if (sh.type == ShipmentType.inbound) sh.status = ShipmentStatus.unloading;
+                    }
+                    t.note = t.direction == TruckDirection.inbound ? "Docked, waiting for forklifts" : "Docked, loading";
+                    ctx.fx.Add(new SoundEffect { id = SoundId.loadClunk, x = m.dockX, z = t.assignedDock != null ? DockWallZ(t.assignedDock) + DockDir(t.assignedDock) : -13 });
+                    break;
+                }
+                case OnArrive.exitGate:
+                    t.timer = s.time;
+                    t.note = "Checking out";
+                    break;
+                case OnArrive.despawn:
+                    Despawn(ctx, t);
+                    break;
+            }
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Driving
+        // -------------------------------------------------------------------------------------------------------------
+
+        sealed class Hit
+        {
+            public double d;
+            public string id;
+            public Truck truck;
+        }
+
+        static void Drive(SimContext ctx, Truck t, List<Truck> all)
+        {
+            var s = ctx.s;
+            double dt = ctx.dt;
+            var mods = ctx.mods;
+            var m = t.motion;
+            var spec = Helpers.SpecOf(t);
+            double total = m.cum[m.cum.Count - 1];
+            double remaining = Math.Max(0, total - m.s);
+            var lead = m.reverse ? t.pts[t.pts.Count - 1] : t.pts[0];
+            bool onRoad = lead.z > LANES.road.z - LANES.road.half - 1.5;
+
+            // YT-1 standing beside the door guides a reversing truck in faster (and it gets going sooner)
+            double assist = m.reverse && t.status == TruckStatus.docking && YardSystem.TractorAssisting(s, t.assignedDock) ? YardSystem.TRACTOR.assist : 1;
+            double vmax = m.reverse ? TRUCK.reverseSpeed * mods.docking * assist : onRoad ? TRUCK.roadSpeed * mods.roadSpeed : TRUCK.yardSpeed * mods.yardSpeed;
+            if (!m.reverse)
+            {
+                double turn = MathUtil.TurnAhead(m.path, m.cum, m.s, 10);
+                vmax = Math.Min(vmax, MathUtil.Lerp(vmax, 2.6, MathUtil.Clamp(turn / (Math.PI / 2), 0, 1)));
+            }
+            string ghostOf = s.time < t.ghostUntil ? t.ghostOf : null;
+            var tractor = s.yard?.tractor;
+            var hit = ObstacleAhead(t, spec, m, all, ghostOf, tractor);
+            if (tractor != null && ghostOf != tractor.id)
+            {
+                double reach = Math.Min(16, (t.speed * t.speed) / (2 * TRUCK.decel) + TRUCK.followGap + 4);
+                double d = TractorInSweep(t, tractor, reach);
+                if (d < (hit?.d ?? double.PositiveInfinity)) hit = new Hit { d = d, id = tractor.id, truck = null };
+            }
+            double obstacle = hit != null ? hit.d : double.PositiveInfinity;
+            double endStop = Math.Sqrt(2 * TRUCK.decel * remaining) + 0.4;
+            double obsStop = double.IsPositiveInfinity(obstacle) ? double.PositiveInfinity : Math.Sqrt(2 * TRUCK.decel * Math.Max(0, obstacle - TRUCK.followGap));
+            double target = Math.Min(vmax, Math.Min(endStop, obsStop));
+            if (t.speed < target) t.speed = Math.Min(target, t.speed + TRUCK.accel * assist * dt);
+            else t.speed = Math.Max(target, t.speed - TRUCK.decel * 1.6 * dt);
+
+            if (hit != null && obsStop < 0.2 && remaining > 0.3)
+            {
+                t.blockedFor += dt;
+                t.blockedBy = hit.id;
+                // Deadlock breaker: after a while a blocked truck may pass through the vehicle in its way. In single-file
+                // lines (gate approach, exit) trucks wait their turn, unless the blockers form a cycle, in which case exactly
+                // one truck of the cycle goes first. The yard tractor normally backs off first (yardSystem); this is the last resort.
+                if (t.blockedFor > TRUCK.ghostAfter && (hit.truck == null || !SingleFile(t, hit.truck) || CycleLeader(s, t)))
+                {
+                    t.ghostUntil = s.time + 4;
+                    t.ghostOf = hit.id;
+                    t.blockedFor = 0;
+                    t.blockedBy = null;
+                }
+            }
+            else
+            {
+                t.blockedFor = 0;
+                t.blockedBy = null;
+            }
+
+            double ds = Math.Min(t.speed * dt, remaining);
+            m.s += ds;
+            AdvanceChain(t.pts, spec, m, m.s, ds);
+            if (m.s >= total - 1e-3) Arrive(ctx, t);
+        }
+
+        /// <summary>Put the lead point at distance `at` along the path (having moved `ds`) and drag the rest of the chain `pts` behind it.</summary>
+        static void AdvanceChain(List<Vec2> pts, TruckSpec spec, TruckMotion m, double at, double ds)
+        {
+            var smp = MathUtil.SampleAt(m.path, m.cum, at);
+            int n = pts.Count;
+            var links = spec.links;
+            double total = m.cum[m.cum.Count - 1];
+            double kappa = m.reverse ? 2.2 : 0.7;
+            if (!m.reverse)
+            {
+                pts[0] = smp.p;
+                var dir = smp.t;
+                for (int i = 1; i < n; i++)
+                {
+                    pts[i] = MathUtil.DragFollower(pts[i - 1], pts[i], links[i - 1], dir, kappa, ds);
+                    dir = MathUtil.Norm(MathUtil.Sub(pts[i - 1], pts[i]));
+                }
+            }
+            else
+            {
+                pts[n - 1] = smp.p;
+                var dir = smp.t; // direction of travel of the rear
+                for (int i = n - 2; i >= 0; i--)
+                {
+                    pts[i] = MathUtil.DragFollower(pts[i + 1], pts[i], links[i], dir, kappa, ds);
+                    dir = MathUtil.Norm(MathUtil.Sub(pts[i + 1], pts[i]));
+                }
+            }
+            // Final-approach assist: pull the trailing points onto the straight line behind the lead.
+            double remaining = total - at;
+            if (remaining < 9)
+            {
+                var end = MathUtil.SampleAt(m.path, m.cum, total);
+                double w = m.docking ? MathUtil.Smoothstep(9, 0, remaining) * 0.35 : MathUtil.Smoothstep(9, 0, remaining) * 0.12;
+                if (w > 0)
+                {
+                    int leadIdx = m.reverse ? n - 1 : 0;
+                    int step = m.reverse ? -1 : 1;
+                    double acc = 0;
+                    for (int k = 1; k < n; k++)
+                    {
+                        int idx = leadIdx + step * k;
+                        acc += links[m.reverse ? idx : idx - 1];
+                        double ix = pts[leadIdx].x - end.t.x * acc;
+                        double iz = pts[leadIdx].z - end.t.z * acc;
+                        var p = pts[idx];
+                        pts[idx] = new Vec2(p.x + (ix - p.x) * w, p.z + (iz - p.z) * w);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Step used to predict a truck's motion: about one tick's travel at yard speed, as Drive() moves it.</summary>
+        const double SWEEP_SUBSTEP = 0.15;
+
+        public struct SweepStep
+        {
+            public double d;
+            public List<Vec2> body;
+        }
+
+        /// <summary>
+        /// The outlines (bumper to bumper) the truck will have over the next `metres` of its path, one every `every`
+        /// metres, with the trailer's swing on turns: its motion replayed on a copy, exactly as Drive() will move it.
+        /// </summary>
+        public static List<SweepStep> TruckSweep(Truck t, double metres, double every = 0.5)
+        {
+            var o = new List<SweepStep>();
+            var m = t.motion;
+            if (m == null) return o;
+            var spec = Helpers.SpecOf(t);
+            double total = m.cum[m.cum.Count - 1];
+            var ghost = new List<Vec2>(t.pts);
+            double at = m.s;
+            double d = 0;
+            double mark = every;
+            while (d < metres - 1e-9 && at < total - 1e-9)
+            {
+                double ds = Math.Min(SWEEP_SUBSTEP, Math.Min(total - at, metres - d));
+                at += ds;
+                d += ds;
+                AdvanceChain(ghost, spec, m, at, ds);
+                if (d >= mark - 1e-9 || at >= total - 1e-9 || d >= metres - 1e-9)
+                {
+                    o.Add(new SweepStep { d = d, body = TruckBodyOf(ghost, spec) });
+                    mark = d + every;
+                }
+            }
+            return o;
+        }
+
+        /// <summary>Clearance a truck keeps from YT-1's body, trailer swing included (m).</summary>
+        const double TRACTOR_CLEARANCE = 0.08;
+
+        /// <summary>
+        /// Distance along its path the truck can go before any part of it (the trailer swinging out on a turn included)
+        /// would touch YT-1, or Infinity. (ObstacleAhead only looks along the path of the lead axle.)
+        /// </summary>
+        static double TractorInSweep(Truck t, YardTractor tractor, double metres)
+        {
+            if (tractor == null) return double.PositiveInfinity;
+            var lead = t.pts[0];
+            if (Math.Abs(tractor.pts[0].x - lead.x) > 32 || Math.Abs(tractor.pts[0].z - lead.z) > 32) return double.PositiveInfinity;
+            var yt = YardSystem.TractorBox(tractor);
+            double half = Helpers.SpecOf(t).width / 2;
+            bool Touching(List<Vec2> body)
+            {
+                foreach (var b in MathUtil.ChainBoxes(body, half)) if (MathUtil.BoxGap(b, yt) < TRACTOR_CLEARANCE) return true;
+                return false;
+            }
+            // already touching (YT-1 passing through): leave that to the deadlock rules
+            if (Touching(TruckBody(t))) return double.PositiveInfinity;
+            foreach (var step in TruckSweep(t, metres)) if (Touching(step.body)) return Math.Max(0, step.d - 0.5);
+            return double.PositiveInfinity;
+        }
+
+        /// <summary>Body segments (bumper to bumper) of a truck for collision tests.</summary>
+        public static List<Vec2> TruckBody(Truck t) => TruckBodyOf(t.pts, Helpers.SpecOf(t));
+
+        static List<Vec2> TruckBodyOf(List<Vec2> pts, TruckSpec spec)
+        {
+            int n = pts.Count;
+            var f = pts[0];
+            var f2 = pts[1];
+            var r = pts[n - 1];
+            var r2 = pts[n - 2];
+            var fd = MathUtil.Norm(MathUtil.Sub(f, f2));
+            var rd = MathUtil.Norm(MathUtil.Sub(r, r2));
+            var o = new List<Vec2>(n) { new Vec2(f.x + fd.x * spec.frontOverhang, f.z + fd.z * spec.frontOverhang) };
+            for (int i = 1; i < n - 1; i++) o.Add(pts[i]);
+            o.Add(new Vec2(r.x + rd.x * spec.rearOverhang, r.z + rd.z * spec.rearOverhang));
+            return o;
+        }
+
+        /// <summary>Is `t` part of a blocking cycle, and the one (lowest id) that should break it?</summary>
+        static bool CycleLeader(GameState s, Truck t)
+        {
+            var ids = new List<string> { t.id };
+            string cur = t.blockedBy;
+            for (int k = 0; k < 16 && cur != null; k++)
+            {
+                if (cur == t.id) return ids.All(id => string.CompareOrdinal(id, t.id) >= 0);
+                ids.Add(cur);
+                cur = s.trucks[cur]?.blockedBy;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Both trucks are in the same one-way queue (road → gate, or check-out → road), or the one in the way is backing
+        /// onto the door both are for (a follower on a hub's north lane waits for it to clear the lane).
+        /// </summary>
+        static bool SingleFile(Truck t, Truck by)
+        {
+            bool GateLine(Truck x) => x.status == TruckStatus.approaching || x.status == TruckStatus.waitingAtGate;
+            bool ExitLine(Truck x) => x.status == TruckStatus.leaving || x.status == TruckStatus.inTransit;
+            bool sameDoor = t.goal is TruckGoalDock a && by.goal is TruckGoalDock b && a.dockId == b.dockId && by.status == TruckStatus.docking;
+            return (GateLine(t) && GateLine(by)) || (ExitLine(t) && ExitLine(by)) || sameDoor;
+        }
+
+        sealed class Other
+        {
+            public List<Vec2> body;
+            public double half;
+            public string id;
+            public Truck truck;
+        }
+
+        /// <summary>Distance along our path to the first other vehicle in the way, and which one (`truck` is null for the yard tractor).</summary>
+        static Hit ObstacleAhead(Truck t, TruckSpec spec, TruckMotion m, List<Truck> all, string ignore, YardTractor tractor)
+        {
+            double lookahead = Math.Min(28, (t.speed * t.speed) / (2 * TRUCK.decel) + 9);
+            double leadOffset = m.reverse ? spec.rearOverhang : spec.frontOverhang;
+            var lead = m.reverse ? t.pts[t.pts.Count - 1] : t.pts[0];
+            var others = new List<Other>();
+            foreach (var o in all)
+            {
+                if (o == t || !o.spawned || o.pts.Count == 0 || o.id == ignore) continue;
+                if (Math.Abs(o.pts[0].x - lead.x) > 50 || Math.Abs(o.pts[0].z - lead.z) > 50) continue;
+                others.Add(new Other { body = TruckBody(o), half = Helpers.SpecOf(o).width / 2, id = o.id, truck = o });
+            }
+            if (tractor != null && tractor.id != ignore && Math.Abs(tractor.pts[0].x - lead.x) < 40 && Math.Abs(tractor.pts[0].z - lead.z) < 40)
+                others.Add(new Other { body = YardSystem.TractorBody(tractor), half = YardSystem.TRACTOR.width / 2, id = tractor.id, truck = null });
+            if (others.Count == 0) return null;
+            double myHalf = spec.width / 2;
+            double total = m.cum[m.cum.Count - 1];
+            for (double d = 0; d <= lookahead; d += 1.1)
+            {
+                if (m.s + d > total + leadOffset) break;
+                var smp = MathUtil.SampleAt(m.path, m.cum, m.s + d);
+                var p = new Vec2(smp.p.x + smp.t.x * leadOffset, smp.p.z + smp.t.z * leadOffset);
+                var q = new Vec2(smp.p.x + smp.t.x * (leadOffset - 1.2), smp.p.z + smp.t.z * (leadOffset - 1.2));
+                foreach (var o in others)
+                {
+                    for (int i = 1; i < o.body.Count; i++)
+                        if (MathUtil.SegSegDist(q, p, o.body[i - 1], o.body[i]) < myHalf + o.half + 0.25) return new Hit { d = d, id = o.id, truck = o.truck };
+                }
+            }
+            return null;
+        }
+
+        static void UpdateBarriers(SimContext ctx, List<Truck> live)
+        {
+            var s = ctx.s;
+            double dt = ctx.dt;
+            bool entry = false;
+            bool exit = false;
+            foreach (var t in live)
+            {
+                var f = t.pts[0];
+                if (Math.Abs(f.x - LANES.spine.north) < 2.5 && f.z > LANES.gateZ - 22 && f.z < LANES.gateZ + 6 && t.checkedIn && t.motion != null) entry = true;
+                if (t.status == TruckStatus.leaving || t.status == TruckStatus.inTransit)
+                {
+                    var tail = t.pts[t.pts.Count - 1];
+                    bool Near(Vec2 p) => Math.Abs(p.x - LANES.spine.south) < 3 && Math.Abs(p.z - LANES.gateZ) < 9;
+                    if ((Near(f) || Near(tail)) && (t.motion?.onArrive == OnArrive.despawn || s.time - t.timer > TRUCK.exitCheckTime * StaffSystem.GateFactor(s) * 0.5)) exit = true;
+                }
+            }
+            double rate = dt * 1.8;
+            s.gate.entryOpen = MathUtil.Clamp(s.gate.entryOpen + (entry ? rate : -rate), 0, 1);
+            s.gate.exitOpen = MathUtil.Clamp(s.gate.exitOpen + (exit ? rate : -rate), 0, 1);
+        }
+
+        /// <summary>Trucks on site that are waiting (gate, staging or a blocked dock).</summary>
+        public static List<Truck> WaitingTrucks(IEnumerable<Truck> trucks) =>
+            trucks.Filter(t => Helpers.IsOnSite(t) && (t.status == TruckStatus.waitingAtGate || t.status == TruckStatus.queued || t.status == TruckStatus.waiting));
+
+        public static double TruckProgress(GameState s, Truck t)
+        {
+            var sh = s.shipments[t.shipmentId];
+            if (sh == null || sh.totalPallets == 0) return 0;
+            if (t.direction == TruckDirection.inbound) return MathUtil.Clamp((double)(sh.totalPallets - t.cargo.Count) / sh.totalPallets, 0, 1);
+            return MathUtil.Clamp((double)t.cargo.Count / sh.totalPallets, 0, 1);
+        }
+
+        /// <summary>Remaining driving distance on the current route (for ETA readouts).</summary>
+        public static double RouteRemaining(Truck t)
+        {
+            if (t.motion == null) return 0;
+            return Math.Max(0, t.motion.cum[t.motion.cum.Count - 1] - t.motion.s);
+        }
+    }
+}

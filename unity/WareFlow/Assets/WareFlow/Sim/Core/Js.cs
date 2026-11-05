@@ -49,7 +49,7 @@ namespace WareFlow.Sim
         /// Sort in place, keeping equal items in their order (what Array.prototype.sort does), with a comparator that
         /// returns a number as JavaScript's do (negative, zero, positive; NaN counts as zero).
         /// </summary>
-        public static void Sort<T>(this List<T> list, Func<T, T, double> compare)
+        public static void StableSort<T>(this List<T> list, Func<T, T, double> compare)
         {
             int n = list.Count;
             if (n < 2) return;
@@ -93,12 +93,12 @@ namespace WareFlow.Sim
         public static List<T> Sorted<T>(this IEnumerable<T> items, Func<T, T, double> compare)
         {
             var l = new List<T>(items);
-            l.Sort(compare);
+            l.StableSort(compare);
             return l;
         }
 
         /// <summary>`[...strings].sort()`: by UTF-16 code units.</summary>
-        public static void SortOrdinal(this List<string> list) => list.Sort((a, b) => string.CompareOrdinal(a, b));
+        public static void SortOrdinal(this List<string> list) => list.StableSort((a, b) => string.CompareOrdinal(a, b));
 
         public static List<T> Filter<T>(this IEnumerable<T> items, Func<T, bool> pred)
         {
