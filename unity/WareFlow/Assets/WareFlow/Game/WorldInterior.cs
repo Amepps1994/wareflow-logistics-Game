@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using WareFlow.Sim;
 using WareFlow.Sim.Config;
@@ -297,6 +298,82 @@ namespace WareFlow.Game
                 }
             }
             if (!eq.Empty) MeshChild(staticRoot, "equipment", eq.Build("equipment"), VertexMaterial());
+            InteriorLamplight(L, s);
+            FloorWords(L, s);
+        }
+
+        /// <summary>
+        /// The words and numbers painted on the warehouse floor: each door's number inside it (and INBOUND by a door with a
+        /// conveyor, OUTBOUND by one kept for outbound), SORTATION and HOLDING along their lanes, the hub's holding rows
+        /// named across their mouths, REPACK at the bench, and each rack aisle's name in its mouth.
+        /// </summary>
+        void FloorWords(SiteLayout L, GameState s)
+        {
+            float y = F(FLOOR_Y) + 0.03f;
+            var flat = Quaternion.Euler(90, 0, 0);
+            // a word as wide as w (its letters about a tenth of that tall)
+            void Word(string text, string colour, double x, double z, float w = 4.0f) => WorldText(staticRoot, text, w * 0.1f, colour, W(x, y, z), flat);
+            var conveyors = Conveyors.ConveyorDocks(s.docks);
+            foreach (var d in L.docks)
+            {
+                bool north = d.side == DockSide.north;
+                WorldText(staticRoot, d.number.ToString(), 0.73f, floorWhite, W(d.x, y, north ? d.wallZ + 8.2 : -22.2), flat);
+                var dock = s.docks[d.id];
+                if (conveyors.Contains(d.id)) Word("INBOUND", "#1f9d62", d.x, north ? d.wallZ + 6.5 : -20.5, 2.8f);
+                else if (dock != null && dock.mode == DockMode.outbound) Word("OUTBOUND", "#3864f0", d.x, -20.5, 2.8f);
+            }
+            if (L.sort != null)
+                foreach (var lane in L.sort.lanes) Word("SORTATION", "#3864f0", (lane.spurX + lane.bayXs[lane.bayXs.Length - 1]) / 2 + 0.6, L.sort.laneZ + 0.02, 3.6f);
+            if (L.hold != null) Word("HOLDING", "#2554e8", (L.hold.spurX + L.hold.bayXs[L.hold.bayXs.Length - 1]) / 2 + 0.6, L.hold.laneZ + 0.02, 3.6f);
+            if (L.hub && L.rackFaces > 0)
+            {
+                double lo = double.MaxValue, hi = double.MinValue;
+                foreach (var f in RackFacesOf(true, L.rackFaces))
+                {
+                    lo = Math.Min(lo, f.x);
+                    hi = Math.Max(hi, f.x);
+                }
+                Word("HOLDING", "#2554e8", (lo + hi) / 2, HUB.rowBays[0] + 2.45, 3.2f);
+            }
+            if (L.repack != null && L.sort != null) Word("REPACK", "#c9a01c", L.repack.stand.x, L.sort.laneZ - 1.1, 2.2f);
+            var aisles = new SortedSet<int>();
+            foreach (var f in RackFacesOf(L.hub, L.rackFaces)) aisles.Add(f.aisle);
+            double mouthZ = INTERIOR.rackBays[0] + INTERIOR.bayLength / 2 - 0.55;
+            foreach (int a in aisles) Word($"AISLE {a + 1}", "#c9a01c", AISLE_XS[a], mouthZ, 2.2f);
+        }
+
+        /// <summary>
+        /// After dark, pools of light under the high-bay lamps: down the aisles, along the cross aisle, over the staging
+        /// lanes and the sort benches, at the chargers and the break area (and down the parcel hub's longer hall).
+        /// </summary>
+        void InteriorLamplight(SiteLayout L, GameState s)
+        {
+            var lamps = new List<PoolSpot>();
+            float ly = F(FLOOR_Y) + 0.04f;
+            var b = L.building;
+            var aisles = new SortedSet<int>();
+            foreach (var f in RackFacesOf(L.hub, L.rackFaces)) aisles.Add(f.aisle);
+            foreach (int a in aisles)
+                foreach (float z in new[] { -30.2f, -36.6f, -42.6f }) lamps.Add(new PoolSpot(F(AISLE_XS[a]), z, 3.4f, ly));
+            double edge = Math.Min(OwnedEdge(s), b.x1);
+            for (double x = b.x0 + 5; x < edge - 3; x += 8) lamps.Add(new PoolSpot(F(x), F(INTERIOR.crossZ), 3.8f, ly));
+            foreach (var d in L.docks) lamps.Add(new PoolSpot(F(d.x), d.side == DockSide.north ? F(d.wallZ) + 4.2f : F(INTERIOR.stageRows[1]) - 0.6f, 3.6f, ly));
+            if (L.sort != null)
+                foreach (var lane in L.sort.lanes)
+                    foreach (double bx in new[] { lane.bayXs[0], lane.bayXs[lane.bayXs.Length - 1] }) lamps.Add(new PoolSpot(F(bx), F(L.sort.laneZ) + 0.8f, 2.8f, ly));
+            if (L.hold != null && L.hold.bayXs.Length >= 3)
+                foreach (double bx in new[] { L.hold.bayXs[1], L.hold.bayXs[L.hold.bayXs.Length - 2] }) lamps.Add(new PoolSpot(F(bx), F(L.hold.laneZ), 2.8f, ly));
+            foreach (double zc in INTERIOR.chargerZs) lamps.Add(new PoolSpot(F(INTERIOR.chargerX) + 0.6f, F(zc), 2.2f, ly));
+            if (L.hub && L.sort != null)
+            {
+                var bays = L.sort.lanes[0].bayXs;
+                for (int k = 1; k < bays.Length - 1; k += 2) lamps.Add(new PoolSpot(F((bays[k] + bays[k + 1]) / 2), F(L.sort.slotZNorth) + 0.4f, 2.6f, ly));
+                foreach (int a in aisles) lamps.Add(new PoolSpot(F(AISLE_XS[a]), -48.6f, 3.4f, ly));
+                for (double x = -10; x <= b.x1 - 4; x += 9) lamps.Add(new PoolSpot(F(x), F(b.z0 + WALK.northCorridorDz), 3.2f, ly));
+                lamps.Add(new PoolSpot(24, -31, 3.6f, ly));
+            }
+            lamps.Add(new PoolSpot(F(BREAK_TABLE.x + BreakDx(L)), F(BREAK_TABLE.z), 2.6f, ly));
+            LightPools(staticRoot, lamps, "High-bay lamplight");
         }
     }
 }

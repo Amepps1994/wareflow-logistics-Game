@@ -228,6 +228,7 @@ namespace WareFlow.Game
                 var d = new GeoBuilder();
                 var posts = new GeoBuilder();
                 var lamps = new GeoBuilder();
+                var pools = new List<PoolSpot>();
                 float cursor = x0 - T / 2;
                 float top = fy + DH;
                 var openings = new List<(float x, bool open)>();
@@ -265,6 +266,7 @@ namespace WareFlow.Game
                         }
                         posts.Box(0.36f, 0.12f, 0.36f, o.x + DW / 2 + 0.95f, 1.2f, zW + dir * 0.75f, trimNavy);
                         lamps.Box(0.35f, 0.22f, 0.35f, o.x + DW / 2 + 0.9f, top - 0.3f, zW + dir * 0.4f, "#e9edf5");
+                        pools.Add(new PoolSpot(o.x, zW + dir * 3.6f, 5));
                     }
                     else Solid(left, right);
                     cursor = right;
@@ -282,7 +284,9 @@ namespace WareFlow.Game
                 Ribs(g, c2, zW, x1, zW, 0, dir, BAND, RIB_TOP);
                 MeshChild(ws.solid, "cladding", g.Build($"wall {side}"), CladdingMaterial());
                 MeshChild(ws.details, "portals", d.Build("portals"), VertexMaterial());
-                if (!lamps.Empty) MeshChild(ws.details, "floodlights", lamps.Build("floodlights"), Lamp("#fff3d1"));
+                if (!lamps.Empty) MeshChild(ws.details, "floodlights", lamps.Build("floodlights"), GlowMaterial());
+                // the floodlights' pools are on the apron, so they stay when the wall is cut away
+                LightPools(staticRoot, pools, $"Dock lamplight {side}");
                 // on the apron, so they stay when the wall is cut away
                 if (!posts.Empty) MeshChild(staticRoot, "bollards", posts.Build("bollards"), VertexMaterial());
                 // roll-up doors and status lamps per dock

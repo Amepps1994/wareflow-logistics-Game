@@ -76,6 +76,7 @@ namespace WareFlow.Game
             if (sim == null) return;
             var L = GetLayout(sim.state);
             builtFor = StaticKey(sim.state, L);
+            SetIndoorBuilding(L.building);
             BuildStatic(L);
             BuildInterior(L, sim.state);
             BuildSite(L, sim.state);
@@ -83,7 +84,13 @@ namespace WareFlow.Game
         }
 
         /// <summary>What the static world is built from: the layout, and the upgrades that add furniture (the automated sorter, the breakroom).</summary>
-        static string StaticKey(GameState s, SiteLayout L) => $"{L.signature}:{s.upgrades.Get(UpgradeId.automatedSorting)}:{s.upgrades.Get(UpgradeId.breakroom)}";
+        static string StaticKey(GameState s, SiteLayout L)
+        {
+            // the doors with a conveyor and those kept for outbound have their word on the floor
+            var outbound = new List<string>();
+            foreach (var d in s.docks.ValuesInPlace) if (d.mode == DockMode.outbound) outbound.Add(d.id);
+            return $"{L.signature}:{s.upgrades.Get(UpgradeId.automatedSorting)}:{s.upgrades.Get(UpgradeId.breakroom)}:{string.Join(",", Conveyors.ConveyorDocks(s.docks))}:{string.Join(",", outbound)}";
+        }
 
         void BuildStatic(SiteLayout L)
         {
@@ -122,7 +129,7 @@ namespace WareFlow.Game
                     if (l.type == LightType.Directional) { sunLight = l; break; }
             var light = Daylight.At((float)Format.HourOf(sim.state.time));
             Daylight.Apply(light, sunLight, Camera.main);
-            SetNightGlow(light.night);
+            SetNight(light.night);
         }
 
         /// <summary>Put every moving thing where the simulation has it, `alpha` of the way from the last tick to this one.</summary>

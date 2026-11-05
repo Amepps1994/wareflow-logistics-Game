@@ -23,7 +23,7 @@ namespace WareFlow.Game
 
         sealed class TruckView
         {
-            public Transform root, body, trailer, shutter;
+            public Transform root, body, trailer, shutter, beam;
             public readonly List<Wheel> wheels = new List<Wheel>();
             public readonly List<Wheel> trailerWheels = new List<Wheel>();
             public float travel, trailerTravel;
@@ -34,7 +34,7 @@ namespace WareFlow.Game
 
         sealed class ForkliftView
         {
-            public Transform root, mast, carriage;
+            public Transform root, mast, carriage, beam;
             public readonly List<Wheel> wheels = new List<Wheel>();
             public float travel;
             public Vector2 last;
@@ -192,6 +192,9 @@ namespace WareFlow.Game
                 }
                 // the shutter rolls up as the truck's doors open at a dock (a slat's depth stays)
                 if (v.shutter != null) v.shutter.localScale = new Vector3(1, 1 - 0.93f * Mathf.Clamp01((float)t.doors), 1);
+                // headlights after dark while it drives forwards
+                bool beam = BeamsOn && t.motion != null && !t.motion.reverse;
+                if (v.beam.gameObject.activeSelf != beam) v.beam.gameObject.SetActive(beam);
             }
             List<string> gone = null;
             foreach (var kv in truckViews) if (!seen.Contains(kv.Key)) (gone ??= new List<string>()).Add(kv.Key);
@@ -214,6 +217,7 @@ namespace WareFlow.Game
             v.body.SetParent(v.root, false);
             MeshChild(v.body, "shell", m.body, VehicleMaterial());
             AddWheels(v.body, m.wheels, v.wheels);
+            v.beam = Beam(v.body, TruckBeam(t.kind));
             Transform carrier = v.body;
             if (m.trailer != null)
             {
@@ -253,6 +257,7 @@ namespace WareFlow.Game
                 v.body = v.root;
                 MeshChild(v.root, "shell", m.body, VehicleMaterial());
                 AddWheels(v.root, m.wheels, v.wheels);
+                v.beam = Beam(v.root, TractorBeam());
                 tractorView = v;
             }
             var f = Pt(y.pts, y.prevPts, 0, alpha);
@@ -266,6 +271,8 @@ namespace WareFlow.Game
             float dir = Vector2.Dot(f - tv.lastFront, new Vector2(Mathf.Cos(h), Mathf.Sin(h))) >= 0 ? 1 : -1;
             tv.travel += dir * moved;
             tv.steer = Steer(tv.steer, h, tv.lastHeading, moved, 2.9f, dt);
+            bool lit = BeamsOn && y.speed > 0.05;
+            if (tv.beam.gameObject.activeSelf != lit) tv.beam.gameObject.SetActive(lit);
             tv.lastFront = f;
             tv.lastHeading = h;
             PoseWheels(tv.wheels, tv.travel, tv.steer);
@@ -292,6 +299,7 @@ namespace WareFlow.Game
                     MeshChild(v.mast, "uprights", m.mast, VehicleMaterial());
                     v.carriage = MeshChild(v.mast, "carriage", m.carriage, VehicleMaterial());
                     AddWheels(v.root, m.wheels, v.wheels);
+                    v.beam = Beam(v.root, ForkliftBeam());
                     forkliftViews[f.id] = v;
                 }
                 float x = (float)(f.prevX + (f.x - f.prevX) * alpha);
@@ -311,6 +319,10 @@ namespace WareFlow.Game
                 v.last = p;
                 v.lastHeading = (float)hd;
                 PoseWheels(v.wheels, v.travel, -v.steer);
+                // the lamps on the guard light the floor ahead while it works, after dark
+                bool working = f.status != ForkliftStatus.idle && f.status != ForkliftStatus.charging && f.status != ForkliftStatus.broken;
+                bool fb = BeamsOn && working;
+                if (v.beam.gameObject.activeSelf != fb) v.beam.gameObject.SetActive(fb);
             }
             List<string> gone = null;
             foreach (var kv in forkliftViews) if (!seen.Contains(kv.Key)) (gone ??= new List<string>()).Add(kv.Key);

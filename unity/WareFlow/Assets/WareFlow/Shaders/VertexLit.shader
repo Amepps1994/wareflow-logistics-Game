@@ -9,6 +9,7 @@ Shader "WareFlow/VertexLit"
         _Smoothness ("Smoothness", Range(0, 1)) = 0.3
         _Metallic ("Metallic", Range(0, 1)) = 0
         _Emission ("Glow", Float) = 0
+        _GlowColor ("Glow colour", Color) = (1, 0.84, 0.6, 1)
     }
 
     SubShader
@@ -22,7 +23,13 @@ Shader "WareFlow/VertexLit"
             half _Smoothness;
             half _Metallic;
             half _Emission;
+            half4 _GlowColor;
         CBUFFER_END
+        // the light inside the warehouse after dark (WorldNight): its colour, the building's box (x0, z0, x1, z1 in
+        // world space) and the height it reaches
+        float4 _WfIndoor;
+        float4 _WfIndoorBox;
+        float _WfIndoorTop;
         ENDHLSL
 
         Pass
@@ -112,8 +119,12 @@ Shader "WareFlow/VertexLit"
                 surface.normalTS = half3(0, 0, 1);
 
                 half4 c = UniversalFragmentPBR(input, surface);
-                // what glows after dark (lit windows, screens, lamp heads): its own colour, as strong as the night is
-                c.rgb += surface.albedo * _Emission;
+                // what glows after dark (lit windows, screens, lamp heads): a warm light, as strong as the night is
+                c.rgb += _GlowColor.rgb * _Emission;
+                // inside the building after dark, everything gets the high-bay lamps' light
+                float3 p = i.positionWS;
+                float wfIn = step(_WfIndoorBox.x, p.x) * step(p.x, _WfIndoorBox.z) * step(_WfIndoorBox.y, p.z) * step(p.z, _WfIndoorBox.w) * step(p.y, _WfIndoorTop);
+                c.rgb += surface.albedo * _WfIndoor.rgb * wfIn;
                 c.rgb = PbrNeutral(c.rgb);
                 c.rgb = MixFog(c.rgb, input.fogCoord);
                 return c;

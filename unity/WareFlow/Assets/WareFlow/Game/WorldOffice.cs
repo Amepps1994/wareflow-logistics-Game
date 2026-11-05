@@ -50,11 +50,6 @@ namespace WareFlow.Game
         /// <summary>The vertex-colour material that glows after dark (lit windows, screens, ceiling lights).</summary>
         static Material GlowMaterial() => glowMat != null ? glowMat : glowMat = MakeVertexMaterial("WareFlow glow", 0.3f, 0);
 
-        /// <summary>How strongly what glows after dark glows now (0 by day).</summary>
-        static void SetNightGlow(float night)
-        {
-            if (glowMat != null) glowMat.SetFloat("_Emission", night * 1.6f);
-        }
 
         // ------------------------------------------------------------------ text painted on the world
 

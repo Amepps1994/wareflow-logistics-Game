@@ -1,6 +1,7 @@
 // Markers over the world (the original's MeshBasicMaterial on the selection brackets, routes, rings and pins): flat
 // colour from the vertices times a tint (and a texture's coverage, for text), unlit, blended over what is behind, never writing depth. _ZTest set to
-// Always draws a marker through whatever stands in front of it (the cause of a wait, deep among the racks).
+// Always draws a marker through whatever stands in front of it (the cause of a wait, deep among the racks); a
+// destination blend of One adds light instead (lamplight pools and headlight beams after dark).
 Shader "WareFlow/Overlay"
 {
     Properties
@@ -8,6 +9,8 @@ Shader "WareFlow/Overlay"
         _BaseColor ("Colour", Color) = (1, 1, 1, 1)
         _MainTex ("Coverage (alpha)", 2D) = "white" {}
         [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("Depth test", Float) = 4
+        [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Source blend", Float) = 5
+        [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Destination blend", Float) = 10
     }
 
     SubShader
@@ -18,7 +21,7 @@ Shader "WareFlow/Overlay"
         {
             Name "Overlay"
             Tags { "LightMode" = "UniversalForward" }
-            Blend SrcAlpha OneMinusSrcAlpha
+            Blend [_SrcBlend] [_DstBlend]
             ZWrite Off
             ZTest [_ZTest]
             Cull Off
@@ -35,6 +38,8 @@ Shader "WareFlow/Overlay"
                 half4 _BaseColor;
                 float4 _MainTex_ST;
                 float _ZTest;
+                float _SrcBlend;
+                float _DstBlend;
             CBUFFER_END
 
             struct Attributes

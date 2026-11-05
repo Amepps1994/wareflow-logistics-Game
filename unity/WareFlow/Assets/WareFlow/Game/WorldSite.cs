@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using WareFlow.Sim;
 using WareFlow.Sim.Config;
@@ -138,7 +139,10 @@ namespace WareFlow.Game
             // --- buildings and props
             var b = new GeoBuilder();
             var lit = new GeoBuilder();
+            // after dark: pools of lamplight under the yard's lamps and at the gatehouse
+            var pools = new List<PoolSpot>();
             float hx = spineX + 8, hz = gateZ;
+            pools.Add(new PoolSpot(hx - 2.5f, hz + 1.5f, 5.5f));
             b.Block(4, 0.25f, 5, hx, 0, hz, curb);
             b.RBox(3.2f, 2.7f, 4, 0.12f, hx, 1.6f, hz, office, Opt(ao: 0.82f));
             b.Box(3.5f, 0.25f, 4.4f, hx, 3.05f, hz, wallBlue);
@@ -264,6 +268,7 @@ namespace WareFlow.Game
                 b.Cyl(0.09f, 0.12f, 7.5f, 8, x, 3.75f, z, "#a9afb5");
                 b.Box(1.6f, 0.1f, 0.12f, x + dir * 0.7f, 7.45f, z, "#a9afb5");
                 lit.Box(0.7f, 0.16f, 0.36f, x + dir * 1.4f, 7.38f, z, "#eef2f8");
+                pools.Add(new PoolSpot(x + dir * 1.4f, z, 7.5f));
             }
             foreach (float x in new[] { -48f, -28f, -8f, 12f }) Pole(x, dz + dh + 0.8f, 1);
             foreach (float x in new[] { -48f, -24f, 0f }) Pole(x, az0 + ah + 0.8f, -1);
@@ -330,7 +335,8 @@ namespace WareFlow.Game
             }
             if (scenery == Scenery.city) for (float x = -60; x <= 60; x += 34) CityBlock(x, -100 - (float)r2() * 8, 18, 14, 6 + (float)r2() * 10);
             MeshChild(staticRoot, "props", b.Build("props"), VertexMaterial());
-            if (!lit.Empty) MeshChild(staticRoot, "windows", lit.Build("windows"), VertexMaterial());
+            if (!lit.Empty) MeshChild(staticRoot, "windows", lit.Build("windows"), GlowMaterial());
+            LightPools(staticRoot, pools, "Yard lamplight");
         }
     }
 }
