@@ -6,12 +6,27 @@ of work are in the port plan (a Claude Doc shared in the project). This folder h
 | Path | What it is |
 | --- | --- |
 | `WareFlow/` | The Unity 6 project (6000.6.8f1, Universal Render Pipeline, Input System), made from the 3D URP template |
-| `WareFlow/Assets/WareFlow/Sim/` | The simulation in C#: a translation of `src/game` (model, config, data, layout, systems, saves). Assembly `WareFlow.Sim`, no engine references, C# 9 |
-| `WareFlow/Assets/WareFlow/Game/` | The Unity side: the world, camera, HUD, audio, input and window (to come) |
+| `WareFlow/Assets/WareFlow/Sim/` | The simulation in C#: a translation of `src/game` (model, config, data, layout, systems, commands, network, saves). Assembly `WareFlow.Sim`, no engine references, C# 9 |
+| `WareFlow/Assets/WareFlow/Game/` | The Unity side: the world view, camera, HUD (UI Toolkit) and the game runner; audio, window and Steam to come |
+| `WareFlow/Assets/WareFlow/Scenes/WareFlow.unity` | The game's scene (build scene 0) |
 | `Sim/WareFlow.Sim/` | The same simulation sources compiled as a .NET library (netstandard2.1), so tests and tools run without the editor |
 | `Sim/WareFlow.Sim.Tests/` | xUnit tests. `Fixtures/*.json.gz` are what the TypeScript game computes, for the port to be checked against |
 | `Sim/WareFlow.Sim.Tools/` | Headless runs of the simulation (acceptance, peaks, soak, career, trace; to come) |
 | `Sim/Dump/` | The scripts that write the fixtures from the TypeScript sources |
+
+## Playing it in the editor
+
+Open `unity/WareFlow` in Unity 6000.6.8f1 (Unity Hub → Add), open `Assets/WareFlow/Scenes/WareFlow.unity` and press
+Play. A career saved in slot 1 is loaded; otherwise a new game starts in the classic building (tick **Unit** on the
+WareFlow object's Game Runner for a new career's small unit).
+
+- Space pauses and resumes; 0, 1, 2, 4 and 8 set the speed, as in the original game.
+- Right-drag turns the camera, middle-drag or WASD and the arrow keys pan, the wheel zooms, Q and E turn.
+- Click a truck, forklift, door or person for its panel and orders (dock assignment, hold, priority, staging, send
+  away; charge, automatic work, service; door repair and direction).
+- Decisions come up as a card at the bottom with their options and timer.
+- The career is saved to slot 1 every 30 seconds of play and on quitting (`%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\saves\slot1.json`;
+  the save format is the original game's, field for field).
 
 ## Running the tests
 
@@ -19,7 +34,10 @@ of work are in the port plan (a Claude Doc shared in the project). This folder h
 pwsh unity/Sim/test.ps1
 ```
 
-The .NET 9 SDK is all it needs. `pwsh unity/Sim/test.ps1 --filter LayoutTests` runs one class.
+The .NET 9 SDK is all it needs. `pwsh unity/Sim/test.ps1 --filter LayoutTests` runs one class. The tests compare the
+C# simulation with the TypeScript game: the layouts, the maths, seven whole-game scenarios over up to three game days
+(every value of the game state at every snapshot), and four saved careers from 1.4.0 to 1.11.0 loaded and played on as
+a network of sites.
 
 ## Refreshing a fixture
 
@@ -28,16 +46,29 @@ From the repository root, with the TypeScript game's `node_modules` in place:
 ```
 npx.cmd tsx unity/Sim/Dump/layout-dump.ts unity/Sim/WareFlow.Sim.Tests/Fixtures/layout-ts.json
 node unity/Sim/Dump/math-dump.mjs unity/Sim/WareFlow.Sim.Tests/Fixtures/math-ts.json
+npx.cmd tsx unity/Sim/Dump/sim-dump.ts unity/Sim/WareFlow.Sim.Tests/Fixtures/sim-ts.json
+npx.cmd tsx unity/Sim/Dump/save-dump.ts unity/Sim/WareFlow.Sim.Tests/Fixtures/saves-ts.json
 ```
 
-then gzip each to `*.json.gz` and delete the `.json`.
+then gzip each to `*.json.gz` and delete the `.json`. The save dump reads `tests/fixtures/saves`, copied to
+`Fixtures/saves` for the C# side.
+
+## Screenshots from the command line
+
+```
+& "C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe" -batchmode -quit -projectPath unity/WareFlow `
+  -executeMethod WareFlow.Game.EditorTools.SceneTools.Shot -shotOut shot.png -shotTicks 27000 -shotTarget -14,8 -shotDistance 105
+```
+
+renders the world (not the HUD) after so many ticks of a new game; `-shotUnit` starts the unit instead. Run it without
+`-nographics`.
 
 ## Exactness
 
 The port computes the same doubles as the TypeScript game, not merely close ones: `JsMath` reproduces V8's sin, cos,
 atan2, exp (fdlibm), hypot and round, `OrderedMap` keeps the insertion order JavaScript objects iterate in, and
-`Js.Sort` is stable as `Array.prototype.sort` is. That is what lets a seeded run be compared tick for tick with the
-original.
+`Js.StableSort` is stable as `Array.prototype.sort` is. That is what lets a seeded run be compared tick for tick with
+the original.
 
 ## Opening the project
 

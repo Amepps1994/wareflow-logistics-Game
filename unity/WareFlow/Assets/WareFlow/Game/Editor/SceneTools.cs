@@ -50,15 +50,42 @@ namespace WareFlow.Game.EditorTools
             return cam;
         }
 
+        public const string ThemePath = "Assets/WareFlow/UI/WareFlowTheme.tss";
+        public const string PanelPath = "Assets/WareFlow/Resources/WareFlowPanel.asset";
+
+        /// <summary>The HUD's panel settings, with the default runtime theme, where the game loads them from (Resources).</summary>
+        public static void EnsurePanelSettings()
+        {
+            AssetDatabase.ImportAsset(ThemePath, ImportAssetOptions.ForceSynchronousImport);
+            var theme = AssetDatabase.LoadAssetAtPath<UnityEngine.UIElements.ThemeStyleSheet>(ThemePath);
+            var ps = AssetDatabase.LoadAssetAtPath<UnityEngine.UIElements.PanelSettings>(PanelPath);
+            if (ps == null)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(PanelPath));
+                ps = ScriptableObject.CreateInstance<UnityEngine.UIElements.PanelSettings>();
+                AssetDatabase.CreateAsset(ps, PanelPath);
+            }
+            ps.themeStyleSheet = theme;
+            ps.scaleMode = UnityEngine.UIElements.PanelScaleMode.ScaleWithScreenSize;
+            ps.referenceResolution = new Vector2Int(1920, 1080);
+            ps.screenMatchMode = UnityEngine.UIElements.PanelScreenMatchMode.MatchWidthOrHeight;
+            ps.match = 0.5f;
+            EditorUtility.SetDirty(ps);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"WareFlow: panel settings at {PanelPath} (theme {(theme != null ? "set" : "MISSING")}).");
+        }
+
         [MenuItem("WareFlow/Create main scene")]
         public static void CreateMainScene()
         {
+            EnsurePanelSettings();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             Light();
             MakeCamera();
             var game = new GameObject("WareFlow");
             game.AddComponent<WorldView>();
             game.AddComponent<GameRunner>();
+            game.AddComponent<Hud>();
             Directory.CreateDirectory(Path.GetDirectoryName(MainScene));
             EditorSceneManager.SaveScene(scene, MainScene);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(MainScene, true) };

@@ -1,31 +1,102 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using WareFlow.Sim;
+using WareFlow.Sim.Commands;
+using WareFlow.Sim.Save;
 
 namespace WareFlow.Game
 {
     /// <summary>
-    /// Runs the C# simulation in play mode: a new game (the classic opening or a new career's unit), advanced every frame
-    /// by the real time passed at the chosen speed, the world view drawing it. Number keys 0, 1, 2, 4 and 8 set the speed
-    /// (0 pauses), as in the original game.
+    /// Runs the C# simulation in play mode: the company's network of sites (a saved career from slot 1, or a new game in
+    /// the classic building or a new career's unit), advanced every frame by the real time passed at the chosen speed,
+    /// the world view drawing the site on screen and the HUD over it. Number keys 0, 1, 2, 4 and 8 set the speed (0
+    /// pauses), as in the original game; the career is saved to slot 1 every 30 seconds of play and on quitting.
     /// </summary>
     public sealed class GameRunner : MonoBehaviour
     {
-        [Tooltip("Open in a new career's small unit instead of the classic three-dock building.")]
+        [Tooltip("Open in a new career's small unit instead of the classic three-dock building (for a new game).")]
         public bool unit;
         public int seed = 20481;
         [Tooltip("0 (paused), 1, 2, 4 or 8.")]
         public int speed = 1;
+        [Tooltip("Load slot 1 when it holds a career, instead of starting a new game.")]
+        public bool loadSaved = true;
 
-        public Simulation Sim { get; private set; }
+        public Network Net { get; private set; }
+        public GameCommands Commands { get; private set; }
+        /// <summary>Effects drained this frame (toasts, sounds, floating numbers) for the HUD and the audio.</summary>
+        public readonly List<SimEffect> frameEffects = new List<SimEffect>();
         WorldView view;
+        string viewing;
+        float sinceSave;
+        JToken settings = new JObject();
+
+        public static string SaveDir => Path.Combine(Application.persistentDataPath, "saves");
+        public static string SlotPath(int slot) => Path.Combine(SaveDir, $"slot{slot}.json");
 
         void Awake()
         {
-            Sim = new Simulation(InitialState.CreateInitialState(new NewGameOptions { tutorial = false, seed = seed, unit = unit }));
-            Sim.speed = speed;
+            LoadResult loaded = null;
+            if (loadSaved && File.Exists(SlotPath(1)))
+            {
+                loaded = SaveSystem.RestoreSave(File.ReadAllText(SlotPath(1)));
+                if (loaded == null) Debug.LogWarning("WareFlow: slot 1 could not be read; starting a new game (the file is left as it is).");
+            }
+            if (loaded != null)
+            {
+                var states = new List<GameState> { loaded.state };
+                states.AddRange(loaded.others);
+                Net = new Network(states, loaded.selectedSite);
+                settings = loaded.settings ?? new JObject();
+            }
+            else Net = new Network(new[] { InitialState.CreateInitialState(new NewGameOptions { tutorial = false, seed = seed, unit = unit }) });
+            Net.speed = speed;
+            Commands = new GameCommands(() => Net.Active);
             view = GetComponent<WorldView>() ?? gameObject.AddComponent<WorldView>();
-            view.Show(Sim);
+            if (GetComponent<Hud>() == null) gameObject.AddComponent<Hud>();
+            Show();
+        }
+
+        void Show()
+        {
+            viewing = Net.activeId;
+            view.Show(Net.Active);
+        }
+
+        public void SetSpeed(int s) => speed = s;
+
+        public bool SwitchSite(string id)
+        {
+            if (!Net.SwitchTo(id)) return false;
+            Show();
+            return true;
+        }
+
+        /// <summary>Write the career to slot 1 (the site on screen first, as the original game's saves are).</summary>
+        public bool Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(SaveDir);
+                var active = Net.Active.state;
+                var others = Net.States.Filter(s => s != active);
+                string text = SaveSystem.Serialize(SaveSystem.MakeSaveFile(active, settings, others));
+                string tmp = SlotPath(1) + ".tmp";
+                File.WriteAllText(tmp, text);
+                if (File.Exists(SlotPath(1))) File.Replace(tmp, SlotPath(1), SlotPath(1) + ".bak");
+                else File.Move(tmp, SlotPath(1));
+                sinceSave = 0;
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"WareFlow: could not save: {e.Message}");
+                return false;
+            }
         }
 
         void Update()
@@ -33,16 +104,25 @@ namespace WareFlow.Game
             var kb = Keyboard.current;
             if (kb != null)
             {
-                if (kb.digit0Key.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame && Sim.speed != 0) speed = 0;
-                else if (kb.spaceKey.wasPressedThisFrame) speed = 1;
+                if (kb.spaceKey.wasPressedThisFrame) speed = speed == 0 ? 1 : 0;
+                if (kb.digit0Key.wasPressedThisFrame) speed = 0;
                 if (kb.digit1Key.wasPressedThisFrame) speed = 1;
                 if (kb.digit2Key.wasPressedThisFrame) speed = 2;
                 if (kb.digit4Key.wasPressedThisFrame) speed = 4;
                 if (kb.digit8Key.wasPressedThisFrame) speed = 8;
             }
-            Sim.speed = speed;
-            Sim.Advance(Time.unscaledDeltaTime);
-            Sim.DrainEffects();
+            Net.speed = speed;
+            Net.Advance(Time.unscaledDeltaTime);
+            frameEffects.Clear();
+            frameEffects.AddRange(Net.DrainEffects());
+            if (viewing != Net.activeId) Show();
+            sinceSave += Time.unscaledDeltaTime;
+            if (sinceSave >= Sim.Config.SAVE.autosaveSeconds && !Net.GameOver) Save();
+        }
+
+        void OnApplicationQuit()
+        {
+            if (Net != null && !Net.GameOver) Save();
         }
     }
 }
