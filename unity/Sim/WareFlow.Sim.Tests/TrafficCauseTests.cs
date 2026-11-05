@@ -45,7 +45,7 @@ namespace WareFlow.Sim.Tests
         /// </summary>
         public static JToken CausesOf(GameState s)
         {
-            var v = TrafficCauseSupport.TrafficView(s);
+            var v = TrafficViews.View(s);
             var aisles = v.zones.Filter(z => z.kind == TrafficZoneKind.aisle);
             var keep = s.slotting.strategy;
             var strategies = new JObject();

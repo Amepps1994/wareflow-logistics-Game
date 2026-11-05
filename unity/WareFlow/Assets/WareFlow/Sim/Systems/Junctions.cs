@@ -86,7 +86,8 @@ namespace WareFlow.Sim.Systems
                 }
                 o.Add(new JunctionBox { id = $"J{Js.Fixed(m.x, 1)}", x0 = x0, x1 = x1 });
             }
-            boxCache.Add(L, o);
+            // (a layout is shared by every game of its size: two games building it at once must not trip over each other)
+            boxCache.AddOrUpdate(L, o);
             return o;
         }
 

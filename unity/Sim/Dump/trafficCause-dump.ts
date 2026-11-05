@@ -5,7 +5,7 @@
  *   npx.cmd tsx unity/Sim/Dump/trafficCause-dump.ts <out.json>   (from the repository root; gzip the output for the fixtures)
  * zoneCause is called for every zone of the site's heat map (the HUD opens it for any of the listed zones), in the
  * heat map's order, for an id the site has no zone for (null), and for each rack aisle under each storage strategy.
- * The heat map's own reading (ui-model/traffic.ts, which the port carries as TrafficCauseSupport) is written beside
+ * The heat map's own reading (ui-model/traffic.ts, ported as TrafficViews) is written beside
  * it, so the figures behind the words are checked too. The C# test builds the same object; keep the two in step.
  */
 import { writeFileSync } from 'node:fs';
