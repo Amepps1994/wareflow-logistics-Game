@@ -1,0 +1,92 @@
+namespace WareFlow.Sim.Config
+{
+    /// <summary>
+    /// The Dock schedule's rules (the original `config/appointments.ts`, systems/appointments): how far ahead and how
+    /// far a booked arrival can move, how many changes the site office makes in a day for nothing, and what a carrier
+    /// charges for the rest. Units: game minutes and dollars.
+    /// </summary>
+    public static class APPOINTMENTS
+    {
+        /// <summary>No change once the truck is this close to setting off on the public road: the driver is on the way.</summary>
+        public const double noticeMinutes = 5;
+        /// <summary>The steps a booking moves by: a quarter of an hour, the gate's slot.</summary>
+        public const double step = 15;
+        /// <summary>Furthest from its first booked arrival, later and earlier (a carrier can rarely come much sooner than booked).</summary>
+        public const double maxLater = 45;
+        public const double maxEarlier = 15;
+        /// <summary>Game minutes a moved booking must leave between its new arrival and the latest it can be done by, on top of its own door time.</summary>
+        public const double keepMargin = 15;
+        /// <summary>Changes a day the site office makes for nothing, and more per logistics coordinator.</summary>
+        public const int freePerDay = 2;
+        public const int perCoordinator = 2;
+        /// <summary>What a carrier charges to rebook beyond those.</summary>
+        public const double fee = 60;
+        /// <summary>The Dock schedule's view ahead.</summary>
+        public const double bandHours = 12;
+    }
+
+    /// <summary>Off-peak deliveries (systems/offPeak): what a client takes off its pay a pallet for keeping its deliveries out of the rush hours, and when a delivery arrives after its booking.</summary>
+    public static class OFF_PEAK
+    {
+        public const double discount = 0.05;
+        public const double arriveAfter = 20;
+        public const double arriveWithin = 34;
+    }
+
+    /// <summary>
+    /// Preventive forklift service (the original `config/maintenance.ts`, systems/maintenance): what it costs, how long
+    /// the forklift is off the floor, and what it buys. Units: game minutes, game hours and dollars.
+    /// </summary>
+    public static class SERVICE
+    {
+        /// <summary>Game minutes off the floor.</summary>
+        public const double minutes = 40;
+        /// <summary>Now, whatever the hour; booked for tonight's quieter hours, cheaper (the technician's night rate, no rush).</summary>
+        public const double feeNow = 400;
+        public const double feeNight = 250;
+        /// <summary>Hour a night booking starts from (it waits for the forklift to be free).</summary>
+        public const double nightHour = 22;
+        /// <summary>Game hours a service covers, and the share of breakdowns it catches in that time.</summary>
+        public const double coverHours = 48;
+        public const double catchShare = 0.5;
+        /// <summary>Lines kept in the service log.</summary>
+        public const int logSize = 12;
+    }
+
+    /// <summary>The guided first shift's trucks, steps and reward (the original `config/tutorial.ts`; the steps themselves run in systems/progressionSystem).</summary>
+    public static class Tutorial
+    {
+        public const string TUTORIAL_TRUCK = "TRK-2481";
+        public const string TUTORIAL_OUTBOUND_TRUCK = "TRK-2489";
+
+        /// <summary>
+        /// The guided first shift, a mission in steps that walks through the whole game. The steps that happen in the
+        /// yard advance from the simulation; the ones that look at a tab advance from the HUD, the upgrade step when
+        /// something is bought.
+        /// </summary>
+        public static class TUTORIAL_STEP
+        {
+            public const int welcome = 0;
+            public const int arrival = 1;
+            public const int dock = 2;
+            public const int unload = 3;
+            public const int stock = 4;
+            public const int load = 5;
+            public const int staff = 6;
+            public const int upgrades = 7;
+            public const int contracts = 8;
+            public const int grow = 9;
+            public const int done = 10;
+        }
+
+        /// <summary>Steps shown in the card (the welcome counts as the first).</summary>
+        public const int TUTORIAL_STEPS = TUTORIAL_STEP.done;
+
+        /// <summary>Paid when the guided shift is finished (not when it is skipped): a start on the first upgrade or two.</summary>
+        public static class TUTORIAL_REWARD
+        {
+            public const double cash = 2000;
+            public const double xp = 150;
+        }
+    }
+}

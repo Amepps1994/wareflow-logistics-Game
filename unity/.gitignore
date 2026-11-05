@@ -1,0 +1,36 @@
+# The Unity project (unity/WareFlow): everything the editor regenerates from Assets, Packages and ProjectSettings
+WareFlow/[Ll]ibrary/
+WareFlow/[Tt]emp/
+WareFlow/[Oo]bj/
+WareFlow/[Bb]uild/
+WareFlow/[Bb]uilds/
+WareFlow/[Ll]ogs/
+WareFlow/[Uu]ser[Ss]ettings/
+WareFlow/[Mm]emoryCaptures/
+WareFlow/[Rr]ecordings/
+WareFlow/.vs/
+WareFlow/.idea/
+WareFlow/*.csproj
+WareFlow/*.sln
+WareFlow/*.slnx
+WareFlow/*.user
+WareFlow/*.pidb
+WareFlow/*.booproj
+WareFlow/*.svd
+WareFlow/*.pdb
+WareFlow/*.mdb
+WareFlow/*.opendb
+WareFlow/*.VC.db
+WareFlow/crashlytics-build.properties
+WareFlow/Assets/StreamingAssets/aa.meta
+WareFlow/Assets/StreamingAssets/aa/*
+
+# The .NET side (unity/Sim): build output only; the sources under Assets/WareFlow/Sim are the one copy
+Sim/**/bin/
+Sim/**/obj/
+Sim/.vs/
+Sim/*.user
+Sim/TestResults/
+
+# Players built from the command line
+Player/

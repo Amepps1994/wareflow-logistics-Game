@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Headless runs of the simulation (the original scripts/*.ts): acceptance, peaks, soak, career, workload, trace. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>WareFlow.Sim.Tools</RootNamespace>
+    <AssemblyName>wareflow-sim</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../WareFlow.Sim/WareFlow.Sim.csproj" />
+  </ItemGroup>
+
+</Project>

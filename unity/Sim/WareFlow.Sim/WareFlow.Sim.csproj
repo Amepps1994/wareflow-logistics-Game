@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The simulation as a plain .NET library: the SAME source files Unity compiles from
+    unity/WareFlow/Assets/WareFlow/Sim (the WareFlow.Sim assembly definition), pulled in by wildcard, so there is one
+    copy of the code. netstandard2.1 and C# 9 are what Unity 6 compiles, so what builds here builds there.
+    Tests and the headless tools reference this project and run with no editor open.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>WareFlow.Sim</RootNamespace>
+    <AssemblyName>WareFlow.Sim</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <WarningLevel>4</WarningLevel>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../WareFlow/Assets/WareFlow/Sim/**/*.cs" LinkBase="Sim" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+</Project>
