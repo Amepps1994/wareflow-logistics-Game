@@ -81,8 +81,23 @@ namespace WareFlow.Game
                 // pallets sit across the forks and the rack's depth: turned a quarter from the heading, with a little
                 // jitter from the pallet's own variation seed
                 double yaw = wp.heading + System.Math.PI / 2 - (p.variant - 0.5) * 0.06;
-                v.root.localPosition = new Vector3((float)wp.x, (float)wp.y, (float)-wp.z);
-                v.root.localRotation = Quaternion.Euler(0, (float)(yaw * Mathf.Rad2Deg), 0);
+                var at = new Vector3((float)wp.x, (float)wp.y, (float)-wp.z);
+                var turn = Quaternion.Euler(0, (float)(yaw * Mathf.Rad2Deg), 0);
+                // on the forks it tilts back with the mast, about the same pivot, so it never leaves them
+                if (p.loc is PalletOnForklift pf && mastTilt.TryGetValue(pf.forkliftId, out var mt) && mt.a != 0 && s.forklifts[pf.forkliftId] is Forklift fk)
+                {
+                    float fx = (float)(fk.prevX + (fk.x - fk.prevX) * alpha), fz = (float)(fk.prevZ + (fk.z - fk.prevZ) * alpha);
+                    float fh = (float)(fk.prevHeading + MathUtil.WrapAngle(fk.heading - fk.prevHeading) * alpha);
+                    float c = Mathf.Cos(fh), sn = Mathf.Sin(fh);
+                    float dx = (float)wp.x - fx, dz = (float)wp.z - fz;
+                    float along = dx * c + dz * sn, lat = -dx * sn + dz * c;
+                    var (a2, u2) = TiltedForkPoint(along, (float)wp.y - (float)Sim.Layout.Site.FLOOR_Y, mt.a);
+                    at = W(fx + c * a2 - sn * lat, Sim.Layout.Site.FLOOR_Y + u2, fz + sn * a2 + c * lat);
+                    var h = Heading(fh);
+                    turn = h * Quaternion.Euler(0, 0, mt.a * Mathf.Rad2Deg) * Quaternion.Inverse(h) * turn;
+                }
+                v.root.localPosition = at;
+                v.root.localRotation = turn;
             }
             List<string> gone = null;
             foreach (var kv in palletViews) if (!seen.Contains(kv.Key)) (gone ??= new List<string>()).Add(kv.Key);

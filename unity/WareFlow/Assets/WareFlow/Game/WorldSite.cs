@@ -336,6 +336,7 @@ namespace WareFlow.Game
             if (scenery == Scenery.city) for (float x = -60; x <= 60; x += 34) CityBlock(x, -100 - (float)r2() * 8, 18, 14, 6 + (float)r2() * 10);
             MeshChild(staticRoot, "props", b.Build("props"), VertexMaterial());
             if (!lit.Empty) MeshChild(staticRoot, "windows", lit.Build("windows"), GlowMaterial());
+            YardDecals();
             LightPools(staticRoot, pools, "Yard lamplight");
         }
     }
