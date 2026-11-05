@@ -20,6 +20,11 @@ import { contractsView } from '../../../src/game/ui-model/contracts';
 import { scheduleView } from '../../../src/game/ui-model/schedule';
 import { capacityForecast } from '../../../src/game/systems/capacityForecast';
 import { doorTimeline } from '../../../src/game/systems/doorTimeline';
+import { personView, staffView } from '../../../src/game/ui-model/staff';
+import { officeSummary, officeView } from '../../../src/game/ui-model/office';
+import { goalsView } from '../../../src/game/ui-model/goals';
+import { upgradeImpact } from '../../../src/game/ui-model/upgradeImpact';
+import { UPGRADES } from '../../../src/game/config/upgrades';
 
 const outPath = process.argv[2] ?? 'views-ts.json';
 const DAY = 259200;
@@ -76,6 +81,11 @@ function views(s: GameState): unknown {
     }),
     truckLines: Object.values(s.trucks).map((t) => ({ id: t.id, activity: truckActivity(s, t), trip: tripSummary(s, t.id) })),
     timeline: { entries: tl.entries, waitTotal: tl.waitTotal, waitMax: tl.waitMax },
+    staff: staffView(s),
+    persons: Object.values(s.staff ?? {}).map((m) => personView(s, m.id)),
+    officeSummary: officeSummary(officeView(s)),
+    goals: goalsView([s], s.progress),
+    upgrades: UPGRADES.map((u) => ({ id: u.id, impact: upgradeImpact(s, u.id) })),
   };
 }
 

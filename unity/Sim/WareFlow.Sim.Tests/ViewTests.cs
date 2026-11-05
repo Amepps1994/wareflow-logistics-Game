@@ -63,6 +63,15 @@ namespace WareFlow.Sim.Tests
             foreach (var t in s.trucks.ValuesInPlace) tla.Add(new JObject { ["id"] = t.id, ["activity"] = Describe.TruckActivity(s, t), ["trip"] = J(Views.Trip(s, t.id)) });
             o["truckLines"] = tla;
             o["timeline"] = new JObject { ["entries"] = J(tl.entries), ["waitTotal"] = tl.waitTotal, ["waitMax"] = tl.waitMax };
+            o["staff"] = J(StaffViews.View(s));
+            var persons = new JArray();
+            foreach (var m in s.staff.ValuesInPlace) persons.Add(J(StaffViews.Person(s, m.id)));
+            o["persons"] = persons;
+            o["officeSummary"] = StaffViews.OfficeSummary(StaffViews.OfficeOf(s));
+            o["goals"] = J(GoalViews.View(new List<GameState> { s }, s.progress));
+            var ups = new JArray();
+            foreach (var u in Config.Upgrades.UPGRADES) ups.Add(new JObject { ["id"] = u.id.ToString(), ["impact"] = J(GoalViews.Impact(s, u.id)) });
+            o["upgrades"] = ups;
             return o;
         }
 
