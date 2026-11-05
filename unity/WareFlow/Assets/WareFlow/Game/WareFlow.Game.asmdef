@@ -1,0 +1,17 @@
+{
+    "name": "WareFlow.Game",
+    "rootNamespace": "WareFlow.Game",
+    "references": [
+        "WareFlow.Sim",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

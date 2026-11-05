@@ -1,0 +1,19 @@
+{
+    "name": "WareFlow.Game.Editor",
+    "rootNamespace": "WareFlow.Game.EditorTools",
+    "references": [
+        "WareFlow.Sim",
+        "WareFlow.Game"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
