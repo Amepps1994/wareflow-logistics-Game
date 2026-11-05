@@ -38,11 +38,31 @@ namespace WareFlow.Game
                 float speed = distance * 0.8f * dt;
                 float right = (kb.dKey.isPressed || kb.rightArrowKey.isPressed ? 1 : 0) - (kb.aKey.isPressed || kb.leftArrowKey.isPressed ? 1 : 0);
                 float fwd = (kb.wKey.isPressed || kb.upArrowKey.isPressed ? 1 : 0) - (kb.sKey.isPressed || kb.downArrowKey.isPressed ? 1 : 0);
-                if (right != 0 || fwd != 0) Pan(right * speed, fwd * speed);
+                if (right != 0 || fwd != 0)
+                {
+                    glideTo = null;
+                    Pan(right * speed, fwd * speed);
+                }
                 if (kb.qKey.isPressed) yaw -= 60 * dt;
                 if (kb.eKey.isPressed) yaw += 60 * dt;
             }
             Apply();
+        }
+
+        Vector3? glideTo;
+
+        /// <summary>Glide the camera's target to a point on the plan (x east, z south), closer in if it is far out.</summary>
+        public void Focus(double x, double z)
+        {
+            glideTo = new Vector3((float)x, 0, (float)-z);
+            if (distance > 70) distance = 70;
+        }
+
+        void Update()
+        {
+            if (glideTo == null) return;
+            target = Vector3.Lerp(target, glideTo.Value, 1 - Mathf.Exp(-8 * Time.unscaledDeltaTime));
+            if ((target - glideTo.Value).sqrMagnitude < 0.01f) glideTo = null;
         }
 
         void Pan(float right, float forward)

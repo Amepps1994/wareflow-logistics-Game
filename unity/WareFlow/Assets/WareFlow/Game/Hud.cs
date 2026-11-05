@@ -56,6 +56,9 @@ namespace WareFlow.Game
 
         void Start() => Build();
 
+        /// <summary>The HUD's document (the screenshot tool renders it to a texture).</summary>
+        public UIDocument Document => doc;
+
         static Label Text(string text, int size = 14, Color? color = null, bool bold = false)
         {
             var l = new Label(text);
@@ -136,17 +139,23 @@ namespace WareFlow.Game
             bar.Add(onTime);
             bar.Add(SmallButton("Save", () => Toast(runner.Save() ? "Saved" : "Could not save", "Slot 1", NotificationSeverity.info)));
             root.Add(bar);
+            BuildTabs(root);
 
-            status = Text("", 13, Muted);
-            status.style.marginLeft = 12;
-            status.style.marginTop = 4;
+            // a line of counts under the tabs, on a backing so it reads over the world
+            status = Text("", 12, Muted);
+            status.style.alignSelf = Align.FlexStart;
+            status.style.backgroundColor = new Color(0.06f, 0.075f, 0.095f, 0.75f);
+            Round(status, 4);
+            Pad(status, 3, 8);
+            status.style.marginLeft = 10;
+            status.style.marginTop = 6;
             root.Add(status);
 
-            // toasts, top right under the bar
+            // toasts, top left under the tabs (the operations panel has the right)
             toasts = new VisualElement();
             toasts.style.position = Position.Absolute;
-            toasts.style.right = 12;
-            toasts.style.top = 52;
+            toasts.style.left = 12;
+            toasts.style.top = 104;
             toasts.style.width = 380;
             toasts.pickingMode = PickingMode.Ignore;
             root.Add(toasts);
@@ -177,7 +186,7 @@ namespace WareFlow.Game
             card.Add(cardTimer);
             card.style.display = DisplayStyle.None;
             root.Add(card);
-            BuildSelection(root);
+            BuildPanel(root);
         }
 
         void Toast(string title, string body, NotificationSeverity severity)
@@ -230,7 +239,7 @@ namespace WareFlow.Game
                 live.RemoveAt(i);
             }
 
-            UpdateSelection();
+            UpdatePanel();
 
             // the open decision at the site on screen
             GameEvent open = null;

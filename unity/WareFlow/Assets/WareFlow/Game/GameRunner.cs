@@ -25,6 +25,8 @@ namespace WareFlow.Game
         public int speed = 1;
         [Tooltip("Load slot 1 when it holds a career, instead of starting a new game.")]
         public bool loadSaved = true;
+        [Tooltip("Never write slot 1 (screenshots and checks).")]
+        public bool noSave;
 
         public Network Net { get; private set; }
         public GameCommands Commands { get; private set; }
@@ -76,9 +78,20 @@ namespace WareFlow.Game
             return true;
         }
 
+        /// <summary>Run the network on by so many ticks at once (screenshots and checks), draining effects as the tests do.</summary>
+        public void FastForward(int ticks)
+        {
+            for (int i = 0; i < ticks; i++)
+            {
+                Net.Tick();
+                if (i % 60 == 0) Net.DrainEffects();
+            }
+        }
+
         /// <summary>Write the career to slot 1 (the site on screen first, as the original game's saves are).</summary>
         public bool Save()
         {
+            if (noSave) return false;
             try
             {
                 Directory.CreateDirectory(SaveDir);

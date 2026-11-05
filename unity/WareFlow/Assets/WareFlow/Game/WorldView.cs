@@ -17,15 +17,13 @@ namespace WareFlow.Game
     /// left-handed, so a plan point (x, y, z) stands at (x, y, -z) and a heading h (from +x towards +z) faces
     /// (cos h, 0, -sin h). The view keeps the original's look the right way round.
     /// </summary>
-    public sealed class WorldView : MonoBehaviour
+    public sealed partial class WorldView : MonoBehaviour
     {
         [NonSerialized] public Simulation sim;
         Transform staticRoot;
         Transform dynamicRoot;
         string builtFor;
 
-        readonly Dictionary<string, Transform> trucks = new Dictionary<string, Transform>();
-        readonly Dictionary<string, Transform> forklifts = new Dictionary<string, Transform>();
         readonly Dictionary<string, Transform> pallets = new Dictionary<string, Transform>();
         readonly Dictionary<string, Transform> people = new Dictionary<string, Transform>();
         readonly HashSet<string> seen = new HashSet<string>();
@@ -68,8 +66,7 @@ namespace WareFlow.Game
         {
             if (staticRoot != null) DestroyImmediate(staticRoot.gameObject);
             if (dynamicRoot != null) DestroyImmediate(dynamicRoot.gameObject);
-            trucks.Clear();
-            forklifts.Clear();
+            ClearVehicles();
             pallets.Clear();
             people.Clear();
             staticRoot = new GameObject("Static world").transform;
@@ -152,8 +149,7 @@ namespace WareFlow.Game
             var s = sim.state;
             var L = GetLayout(s);
             if (L.signature != builtFor) Rebuild();
-            SyncTrucks(s, alpha);
-            SyncForklifts(s, alpha);
+            SyncVehicles(s, alpha);
             SyncPallets(s, L, alpha);
             SyncPeople(s);
         }
@@ -176,96 +172,6 @@ namespace WareFlow.Game
                 }
                 map.Remove(id);
             }
-        }
-
-        void SyncTrucks(GameState s, float alpha)
-        {
-            seen.Clear();
-            foreach (var t in s.trucks.ValuesInPlace)
-            {
-                if (!t.spawned || t.status == TruckStatus.inTransit || t.status == TruckStatus.completed || t.pts.Count == 0) continue;
-                seen.Add(t.id);
-                var spec = Vehicles.TRUCK_SPECS[t.kind];
-                if (!trucks.TryGetValue(t.id, out var root))
-                {
-                    root = new GameObject(t.id).transform;
-                    root.SetParent(dynamicRoot, false);
-                    // one box per link of the chain: the cab (or the van) first, then the trailer
-                    for (int i = 0; i < Math.Max(1, t.pts.Count - 1); i++)
-                    {
-                        var seg = Box(root, $"{t.id} body {i}", i == 0 ? Palette.cab : Palette.trailer, Vector3.zero, Vector3.one);
-                        seg.gameObject.SetActive(t.pts.Count > 1);
-                    }
-                    trucks[t.id] = root;
-                }
-                int n = t.pts.Count;
-                for (int i = 0; i < root.childCount; i++)
-                {
-                    var seg = root.GetChild(i);
-                    if (i + 1 >= n)
-                    {
-                        seg.gameObject.SetActive(false);
-                        continue;
-                    }
-                    seg.gameObject.SetActive(true);
-                    Vec2 a = Interp(t, i, alpha);
-                    Vec2 b = Interp(t, i + 1, alpha);
-                    double dx = a.x - b.x, dz = a.z - b.z;
-                    double len = Math.Sqrt(dx * dx + dz * dz);
-                    if (len < 1e-4) continue;
-                    double ux = dx / len, uz = dz / len;
-                    // the front overhang ahead of the first point, the rear one behind the last
-                    double front = i == 0 ? spec.frontOverhang : 0.2;
-                    double rear = i + 2 == n ? spec.rearOverhang : 0.2;
-                    double cx = (a.x + ux * front + b.x - ux * rear) / 2;
-                    double cz = (a.z + uz * front + b.z - uz * rear) / 2;
-                    double total = len + front + rear;
-                    float height = i == 0 && n > 2 ? 3.1f : 3.6f;
-                    seg.localPosition = W(cx, height / 2 + 0.35, cz);
-                    seg.localRotation = Yaw(Math.Atan2(uz, ux));
-                    seg.localScale = new Vector3((float)spec.width, height, (float)total);
-                }
-            }
-            Prune(trucks);
-        }
-
-        static Vec2 Interp(Truck t, int i, float alpha)
-        {
-            var p = t.pts[i];
-            if (i >= t.prevPts.Count) return p;
-            var q = t.prevPts[i];
-            return new Vec2(Lerp(q.x, p.x, alpha), Lerp(q.z, p.z, alpha));
-        }
-
-        void SyncForklifts(GameState s, float alpha)
-        {
-            seen.Clear();
-            foreach (var f in s.forklifts.ValuesInPlace)
-            {
-                seen.Add(f.id);
-                if (!forklifts.TryGetValue(f.id, out var root))
-                {
-                    root = new GameObject(f.id).transform;
-                    root.SetParent(dynamicRoot, false);
-                    // body over its counterweight, the mast at the front, two forks on the carriage
-                    Box(root, "Body", Palette.forklift, new Vector3(0, 0.9f, -0.35f), new Vector3(1.1f, 1.3f, 1.9f));
-                    Box(root, "Guard", Palette.forkliftDark, new Vector3(0, 2.0f, -0.45f), new Vector3(1.05f, 0.08f, 1.2f));
-                    Box(root, "Mast", Palette.forkliftDark, new Vector3(0, 1.4f, 0.68f), new Vector3(0.9f, 2.6f, 0.12f));
-                    var carriage = new GameObject("Carriage").transform;
-                    carriage.SetParent(root, false);
-                    Box(carriage, "Fork L", Palette.fork, new Vector3(-0.3f, 0, 1.35f), new Vector3(0.12f, 0.06f, 1.2f));
-                    Box(carriage, "Fork R", Palette.fork, new Vector3(0.3f, 0, 1.35f), new Vector3(0.12f, 0.06f, 1.2f));
-                    forklifts[f.id] = root;
-                }
-                double x = Lerp(f.prevX, f.x, alpha);
-                double z = Lerp(f.prevZ, f.z, alpha);
-                double h = LerpAngle(f.prevHeading, f.heading, alpha);
-                double fork = Lerp(f.prevFork, f.fork, alpha);
-                root.localPosition = W(x, FLOOR_Y, z);
-                root.localRotation = Yaw(h);
-                root.Find("Carriage").localPosition = new Vector3(0, (float)fork, 0);
-            }
-            Prune(forklifts);
         }
 
         void SyncPallets(GameState s, SiteLayout L, float alpha)

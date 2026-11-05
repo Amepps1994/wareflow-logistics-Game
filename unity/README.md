@@ -63,6 +63,25 @@ then gzip each to `*.json.gz` and delete the `.json`. The save dump reads `tests
 renders the world (not the HUD) after so many ticks of a new game; `-shotUnit` starts the unit instead. Run it without
 `-nographics`.
 
+With the HUD, as a player sees it (the main scene in play mode; slot 1 is neither read nor written):
+
+```
+& "C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe" -batchmode -projectPath unity/WareFlow `
+  -executeMethod WareFlow.Game.EditorTools.HudShot.Run -shotOut hud.png -shotTicks 36000 `
+  -shotTab overview,contracts,staff -shotSelect truck:first,forklift:first
+```
+
+writes `hud-tab-overview.png`, `hud-tab-contracts.png`, … and `hud-truck-first.png` beside `-shotOut` (a single shot
+is written to `-shotOut` itself). Leave out `-quit`: it quits once the pictures are written.
+
+## The HUD
+
+The HUD is UI Toolkit built in code (`Game/Hud*.cs`, widgets in `Game/UiKit.cs`): the top bar, the tabs, the
+operations panel on the right with each tab's page (overview, contracts, stock, staff, upgrades, performance, goals,
+dock schedule) and the page of whatever is selected, the decision cards and the notices. Every figure and sentence on
+it comes from `Sim/UiModel`, the original HUD's view models in C#; `ViewTests` checks them against the TypeScript game
+in seven scenarios, every eighth of a day (`Dump/views-dump.ts` makes `Fixtures/views-ts.json.gz`).
+
 ## Exactness
 
 The port computes the same doubles as the TypeScript game, not merely close ones: `JsMath` reproduces V8's sin, cos,

@@ -73,6 +73,34 @@ namespace WareFlow.Game.EditorTools
             EditorUtility.SetDirty(ps);
             AssetDatabase.SaveAssets();
             Debug.Log($"WareFlow: panel settings at {PanelPath} (theme {(theme != null ? "set" : "MISSING")}).");
+            EnsureMaterials();
+        }
+
+        public const string ShaderPath = "Assets/WareFlow/Shaders/VertexLit.shader";
+        public const string VertexMaterialPath = "Assets/WareFlow/Resources/WareFlowVertexLit.mat";
+
+        /// <summary>The models' vertex-colour material in Resources, so its shader goes into a player build with it.</summary>
+        public static void EnsureMaterials()
+        {
+            AssetDatabase.ImportAsset(ShaderPath, ImportAssetOptions.ForceSynchronousImport);
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(ShaderPath);
+            if (shader == null)
+            {
+                Debug.LogWarning($"WareFlow: no shader at {ShaderPath}.");
+                return;
+            }
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(VertexMaterialPath);
+            if (mat == null)
+            {
+                mat = new Material(shader) { name = "WareFlowVertexLit" };
+                AssetDatabase.CreateAsset(mat, VertexMaterialPath);
+            }
+            else mat.shader = shader;
+            EditorUtility.SetDirty(mat);
+            AssetDatabase.SaveAssets();
+            var errors = ShaderUtil.GetShaderMessages(shader);
+            foreach (var e in errors) Debug.LogWarning($"WareFlow shader {shader.name}: {e.severity} {e.message} (line {e.line})");
+            Debug.Log($"WareFlow: vertex-colour material at {VertexMaterialPath} ({shader.name}, {errors.Length} shader message(s)).");
         }
 
         [MenuItem("WareFlow/Create main scene")]
