@@ -19,6 +19,8 @@ namespace WareFlow.Game
         UIDocument doc;
         Label site, clock, cash, reputation, level, onTime, status;
         readonly Dictionary<int, Button> speedButtons = new Dictionary<int, Button>();
+        Button updateButton;
+        bool updateShown;
         VisualElement toasts, card;
         Label cardTitle, cardBody, cardTimer;
         VisualElement cardOptions;
@@ -54,7 +56,25 @@ namespace WareFlow.Game
             doc.enabled = true;
         }
 
-        void Start() => Build();
+        void Start()
+        {
+            Build();
+            // once per launch, unless the player turned it off (and never in batch runs: screenshots and checks)
+            if (!Application.isBatchMode && runner.CheckForUpdates) UpdateCheck.Start(Application.version);
+        }
+
+        /// <summary>The top bar's update button and a notice, the first time a newer release is found.</summary>
+        void ShowUpdate()
+        {
+            if (updateShown || updateButton == null) return;
+            var u = UpdateCheck.Result;
+            if (u == null) return;
+            updateShown = true;
+            updateButton.text = $"WareFlow {u.version} is out · Get it";
+            updateButton.tooltip = UpdateCheck.Text(u, Application.version);
+            updateButton.style.display = DisplayStyle.Flex;
+            Toast($"WareFlow {u.version} is out", UpdateCheck.Text(u, Application.version) + " Get it opens the release page.", NotificationSeverity.info);
+        }
 
         /// <summary>The HUD's document (the screenshot tool renders it to a texture).</summary>
         public UIDocument Document => doc;
@@ -138,6 +158,15 @@ namespace WareFlow.Game
             bar.Add(level);
             bar.Add(onTime);
             bar.Add(SmallButton("Save", () => Toast(runner.Save() ? "Saved" : "Could not save", "Slot 1", NotificationSeverity.info)));
+            // a newer release, once the launch check finds one: the release page opens in the browser
+            updateButton = SmallButton("", () =>
+            {
+                var u = UpdateCheck.Result;
+                if (u != null) Application.OpenURL(u.url);
+            });
+            updateButton.style.backgroundColor = Blue;
+            updateButton.style.display = DisplayStyle.None;
+            bar.Add(updateButton);
             root.Add(bar);
             BuildTabs(root);
 
@@ -232,6 +261,7 @@ namespace WareFlow.Game
 
             foreach (var e in runner.frameEffects)
                 if (e is ToastEffect te) Toast(te.title, te.body, te.severity);
+            ShowUpdate();
             for (int i = live.Count - 1; i >= 0; i--)
             {
                 if (Time.unscaledTime < live[i].until) continue;

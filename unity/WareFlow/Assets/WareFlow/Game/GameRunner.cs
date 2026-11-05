@@ -37,6 +37,9 @@ namespace WareFlow.Game
         float sinceSave;
         JToken settings = new JObject();
 
+        /// <summary>The player's "Check for updates" setting (<c>updateCheck</c> in the save's settings), on unless turned off.</summary>
+        public bool CheckForUpdates => settings is JObject o && o.TryGetValue("updateCheck", out var v) && v.Type == JTokenType.Boolean ? (bool)v : true;
+
         public static string SaveDir => Path.Combine(Application.persistentDataPath, "saves");
         public static string SlotPath(int slot) => Path.Combine(SaveDir, $"slot{slot}.json");
 
