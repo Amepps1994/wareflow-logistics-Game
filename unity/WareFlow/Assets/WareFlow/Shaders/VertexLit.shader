@@ -8,6 +8,7 @@ Shader "WareFlow/VertexLit"
         _BaseColor ("Tint", Color) = (1, 1, 1, 1)
         _Smoothness ("Smoothness", Range(0, 1)) = 0.3
         _Metallic ("Metallic", Range(0, 1)) = 0
+        _Emission ("Glow", Float) = 0
     }
 
     SubShader
@@ -20,6 +21,7 @@ Shader "WareFlow/VertexLit"
             half4 _BaseColor;
             half _Smoothness;
             half _Metallic;
+            half _Emission;
         CBUFFER_END
         ENDHLSL
 
@@ -110,6 +112,8 @@ Shader "WareFlow/VertexLit"
                 surface.normalTS = half3(0, 0, 1);
 
                 half4 c = UniversalFragmentPBR(input, surface);
+                // what glows after dark (lit windows, screens, lamp heads): its own colour, as strong as the night is
+                c.rgb += surface.albedo * _Emission;
                 c.rgb = PbrNeutral(c.rgb);
                 c.rgb = MixFog(c.rgb, input.fogCoord);
                 return c;

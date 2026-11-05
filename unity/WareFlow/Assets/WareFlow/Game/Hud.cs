@@ -128,6 +128,7 @@ namespace WareFlow.Game
             root.Clear();
             root.style.flexGrow = 1;
             root.pickingMode = PickingMode.Ignore;
+            BuildLabels(root);
 
             // the top bar
             var bar = new VisualElement();
@@ -262,6 +263,7 @@ namespace WareFlow.Game
             foreach (var e in runner.frameEffects)
                 if (e is ToastEffect te) Toast(te.title, te.body, te.severity);
             ShowUpdate();
+            UpdateLabels(s, runner.frameEffects);
             for (int i = live.Count - 1; i >= 0; i--)
             {
                 if (Time.unscaledTime < live[i].until) continue;

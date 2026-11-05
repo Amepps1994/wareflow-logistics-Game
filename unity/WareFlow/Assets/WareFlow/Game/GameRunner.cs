@@ -40,6 +40,9 @@ namespace WareFlow.Game
         /// <summary>The player's "Check for updates" setting (<c>updateCheck</c> in the save's settings), on unless turned off.</summary>
         public bool CheckForUpdates => settings is JObject o && o.TryGetValue("updateCheck", out var v) && v.Type == JTokenType.Boolean ? (bool)v : true;
 
+        /// <summary>The player's Labels setting: smart (the default), all or off.</summary>
+        public string LabelsMode => settings is JObject o && o.TryGetValue("labels", out var v) && v.Type == JTokenType.String ? (string)v : "smart";
+
         public static string SaveDir => Path.Combine(Application.persistentDataPath, "saves");
         public static string SlotPath(int slot) => Path.Combine(SaveDir, $"slot{slot}.json");
 

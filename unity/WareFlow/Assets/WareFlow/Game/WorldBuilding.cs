@@ -38,6 +38,9 @@ namespace WareFlow.Game
         readonly List<DoorPanel> doorPanels = new List<DoorPanel>();
         Transform roof;
         float roofCut;
+
+        /// <summary>The roof is lifted off (the cutaway is open): pins and states inside show.</summary>
+        public bool RoofOff => roofCut > 0.5f;
         static Material claddingMat, roofMat;
         static readonly Dictionary<string, Material> lightMats = new Dictionary<string, Material>();
 
@@ -397,6 +400,7 @@ namespace WareFlow.Game
                 else if (cutAuto && rig.distance > 79) cutAuto = false;
             }
             float target = cutAuto || wantInterior ? 1 : 0;
+            cutTarget = target;
             float k = 1 - Mathf.Exp(-dt * 7);
             float H = F(BUILDING.height);
             float cutH = F(FLOOR_Y) + 0.9f;

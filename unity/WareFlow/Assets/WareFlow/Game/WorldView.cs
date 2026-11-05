@@ -120,7 +120,9 @@ namespace WareFlow.Game
             if (sunLight == null)
                 foreach (var l in FindObjectsByType<Light>())
                     if (l.type == LightType.Directional) { sunLight = l; break; }
-            Daylight.Apply(Daylight.At((float)Format.HourOf(sim.state.time)), sunLight, Camera.main);
+            var light = Daylight.At((float)Format.HourOf(sim.state.time));
+            Daylight.Apply(light, sunLight, Camera.main);
+            SetNightGlow(light.night);
         }
 
         /// <summary>Put every moving thing where the simulation has it, `alpha` of the way from the last tick to this one.</summary>
@@ -133,6 +135,10 @@ namespace WareFlow.Game
             SyncPalletModels(s, L, alpha);
             SyncPeopleModels(s, alpha);
             UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
+            SyncSiteBuildings(s, L);
+            SyncCars(s);
+            UpdateOffice(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward);
+            SyncMarkers(s, L, alpha, RoofOff);
         }
 
         static double Lerp(double a, double b, double t) => a + (b - a) * t;

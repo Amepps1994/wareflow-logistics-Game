@@ -17,7 +17,7 @@ namespace WareFlow.Game.EditorTools
     ///     -shotOut hud.png [-shotTicks 27000] [-shotUnit] [-shotTab contracts] [-shotSelect truck:TRK-2481] [-shotWidth 1920 -shotHeight 1080]
     /// -shotSelect takes a comma-separated list; "run:N" in it runs the game on by N more ticks and takes a picture then
     /// (later hours of the same game, such as the evening or the night); "zoom:D" clears the selection and sets the
-    /// camera's distance.
+    /// camera's distance; "look:x:z:d" closes the panel and puts the camera on plan point (x, z) at distance d.
     /// Run it without -nographics and without -quit (it quits when the picture is written).
     /// </summary>
     [InitializeOnLoad]
@@ -94,6 +94,8 @@ namespace WareFlow.Game.EditorTools
                 {
                     runner.speed = 0;
                     runner.FastForward(ticks);
+                    // the camera sees the picture's shape from the start, so labels land where the world is drawn
+                    if (Camera.main != null) Camera.main.aspect = (float)width / height;
                     // the HUD into a texture of the picture's size, at one pixel to a point
                     uiTarget = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
                     var ps = UnityEngine.Object.Instantiate(hud.Document.panelSettings);
@@ -118,6 +120,19 @@ namespace WareFlow.Game.EditorTools
                     var kv = what.Split(new[] { ':' }, 2);
                     if (kv[0] == "tab" && Enum.TryParse<HudTab>(kv[1], out var t)) hud.ShowTab(t);
                     else if (kv[0] == "run") runner.FastForward(int.Parse(kv[1], CultureInfo.InvariantCulture));
+                    else if (kv[0] == "look")
+                    {
+                        // the panel closed, nothing selected, the camera on a plan point (x:z:distance)
+                        var p = kv[1].Split(':');
+                        hud.Select(null);
+                        hud.ClosePanel();
+                        var rig = Camera.main != null ? Camera.main.GetComponent<CameraRig>() : null;
+                        if (rig != null && p.Length >= 3)
+                        {
+                            rig.target = new Vector3(float.Parse(p[0], CultureInfo.InvariantCulture), 0, -float.Parse(p[1], CultureInfo.InvariantCulture));
+                            rig.distance = float.Parse(p[2], CultureInfo.InvariantCulture);
+                        }
+                    }
                     else if (kv[0] == "zoom")
                     {
                         // nothing selected and the camera back out to a distance (85 is the opening view)

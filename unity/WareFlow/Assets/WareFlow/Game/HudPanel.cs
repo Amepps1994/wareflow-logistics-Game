@@ -115,7 +115,7 @@ namespace WareFlow.Game
             root.Add(panel);
         }
 
-        void ClosePanel()
+        public void ClosePanel()
         {
             if (selected != null && tab != null) selected = null;
             else
@@ -181,7 +181,12 @@ namespace WareFlow.Game
             var s = runner.Net.Active.state;
             // the cutaway opens for something inside that is selected (the original's isInterior)
             var view = runner.GetComponent<WorldView>();
-            if (view != null) view.wantInterior = selected != null && Describe.IsInterior(s, selected);
+            if (view != null)
+            {
+                view.wantInterior = selected != null && Describe.IsInterior(s, selected);
+                view.selection = selected;
+                view.hover = Hovered(s);
+            }
             if (Time.unscaledTime >= badgeRefreshAt)
             {
                 badgeRefreshAt = Time.unscaledTime + 1f;
@@ -275,6 +280,26 @@ namespace WareFlow.Game
             if (hit == null && selected == null) return;
             if (hit != null) Sound(SoundId.click);
             Select(hit, false);
+        }
+
+        EntityRef hovered;
+        float hoverAt;
+
+        /// <summary>What the pointer is over in the world, picked again every 0.15 s (a vehicle driving under a resting pointer changes it).</summary>
+        EntityRef Hovered(GameState s)
+        {
+            if (Time.unscaledTime < hoverAt) return hovered;
+            hoverAt = Time.unscaledTime + 0.15f;
+            hovered = null;
+            var mouse = Mouse.current;
+            var cam = Camera.main;
+            if (mouse == null || cam == null) return null;
+            var pos = mouse.position.ReadValue();
+            if (OverHud(pos) || pos.x < 0 || pos.y < 0 || pos.x > Screen.width || pos.y > Screen.height) return null;
+            var L = GetLayout(s);
+            var at = Picking.PlanPoint(cam.ScreenPointToRay(pos), L);
+            hovered = at != null ? Picking.Pick(s, L, at.Value) : null;
+            return hovered;
         }
 
         /// <summary>A HUD sound in the ear (a click for a command done or a thing picked), as the original's audio service.</summary>

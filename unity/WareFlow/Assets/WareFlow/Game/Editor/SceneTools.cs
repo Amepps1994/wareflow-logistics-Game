@@ -78,29 +78,40 @@ namespace WareFlow.Game.EditorTools
 
         public const string ShaderPath = "Assets/WareFlow/Shaders/VertexLit.shader";
         public const string VertexMaterialPath = "Assets/WareFlow/Resources/WareFlowVertexLit.mat";
+        public const string OverlayShaderPath = "Assets/WareFlow/Shaders/Overlay.shader";
+        public const string OverlayMaterialPath = "Assets/WareFlow/Resources/WareFlowOverlay.mat";
 
-        /// <summary>The models' vertex-colour material in Resources, so its shader goes into a player build with it.</summary>
+        /// <summary>
+        /// The game's own materials in Resources, so their shaders go into a player build with them: the models'
+        /// vertex-colour material and the markers' overlay.
+        /// </summary>
         public static void EnsureMaterials()
         {
-            AssetDatabase.ImportAsset(ShaderPath, ImportAssetOptions.ForceSynchronousImport);
-            var shader = AssetDatabase.LoadAssetAtPath<Shader>(ShaderPath);
+            EnsureMaterial(ShaderPath, VertexMaterialPath, "WareFlowVertexLit");
+            EnsureMaterial(OverlayShaderPath, OverlayMaterialPath, "WareFlowOverlay");
+            AssetDatabase.SaveAssets();
+        }
+
+        static void EnsureMaterial(string shaderPath, string materialPath, string name)
+        {
+            AssetDatabase.ImportAsset(shaderPath, ImportAssetOptions.ForceSynchronousImport);
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
             if (shader == null)
             {
-                Debug.LogWarning($"WareFlow: no shader at {ShaderPath}.");
+                Debug.LogWarning($"WareFlow: no shader at {shaderPath}.");
                 return;
             }
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(VertexMaterialPath);
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
             if (mat == null)
             {
-                mat = new Material(shader) { name = "WareFlowVertexLit" };
-                AssetDatabase.CreateAsset(mat, VertexMaterialPath);
+                mat = new Material(shader) { name = name };
+                AssetDatabase.CreateAsset(mat, materialPath);
             }
             else mat.shader = shader;
             EditorUtility.SetDirty(mat);
-            AssetDatabase.SaveAssets();
             var errors = ShaderUtil.GetShaderMessages(shader);
             foreach (var e in errors) Debug.LogWarning($"WareFlow shader {shader.name}: {e.severity} {e.message} (line {e.line})");
-            Debug.Log($"WareFlow: vertex-colour material at {VertexMaterialPath} ({shader.name}, {errors.Length} shader message(s)).");
+            Debug.Log($"WareFlow: material {materialPath} ({shader.name}, {errors.Length} shader message(s)).");
         }
 
         [MenuItem("WareFlow/Create main scene")]
