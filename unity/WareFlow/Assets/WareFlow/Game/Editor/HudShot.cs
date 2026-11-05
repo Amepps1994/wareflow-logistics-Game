@@ -147,6 +147,7 @@ namespace WareFlow.Game.EditorTools
                         Debug.Log($"WareFlow HUD shot: {what} -> {(r == null ? "unknown" : (r.ok ? "ok" : "refused"))}: {r?.message}");
                     }
                     else if (kv[0] == "title") hud.ShowTitle(kv[1] == "settings");
+                    else if (kv[0] == "tut") Debug.Log($"WareFlow HUD shot: tutorial to {kv[1]} -> {runner.Commands.TutorialAdvance(int.Parse(kv[1], CultureInfo.InvariantCulture))?.ok}");
                     else if (kv[0] == "new") runner.StartNew(kv[1] == "guided", Math.Max(1, runner.FreeSlot()));
                     else if (kv[0] == "save") Debug.Log($"WareFlow HUD shot: save -> {runner.Save()} (slot {runner.Slot})");
                     else if (kv[0] == "load") Debug.Log($"WareFlow HUD shot: load {kv[1]} -> {runner.LoadSlot(int.Parse(kv[1], CultureInfo.InvariantCulture))}");

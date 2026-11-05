@@ -183,7 +183,8 @@ namespace WareFlow.Game
             var view = runner.GetComponent<WorldView>();
             if (view != null)
             {
-                view.wantInterior = selected != null && Describe.IsInterior(s, selected);
+                // the cutaway opens for something inside that is selected, and while the guided shift's unload is watched
+                view.wantInterior = (selected != null && Describe.IsInterior(s, selected)) || (s.tutorial != null && s.tutorial.active && s.tutorial.step == Tutorial.TUTORIAL_STEP.unload);
                 view.selection = selected;
                 view.hover = Hovered(s);
             }

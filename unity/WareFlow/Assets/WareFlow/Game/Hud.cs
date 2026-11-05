@@ -249,6 +249,8 @@ namespace WareFlow.Game
             fps.pickingMode = PickingMode.Ignore;
             root.Add(fps);
             BuildTitle(root);
+            // hover hints on top of everything (UI Toolkit shows tooltips in the editor only)
+            BuildTooltip(root);
         }
 
         void Toast(string title, string body, NotificationSeverity severity)
@@ -297,6 +299,7 @@ namespace WareFlow.Game
             ShowUpdate();
             UpdateTitle();
             UpdateTutorial(s);
+            UpdateTooltip();
             fpsSmoothed = Mathf.Lerp(fpsSmoothed, 1f / Mathf.Max(1e-4f, Time.unscaledDeltaTime), 0.05f);
             fps.style.display = GameSettings.ShowFps ? DisplayStyle.Flex : DisplayStyle.None;
             if (GameSettings.ShowFps) fps.text = $"{Mathf.RoundToInt(fpsSmoothed)} fps";

@@ -19,6 +19,7 @@ namespace WareFlow.Game
     {
         VisualElement leftStack, tutorialCard;
         string tutorialSig = "";
+        int tutorialStepSeen = -1;
 
         static readonly Color TutorialEdge = Palette.Hex("#2554e8");
 
@@ -60,6 +61,24 @@ namespace WareFlow.Game
             }
             int step = Math.Min(tut.step, TUTORIAL_STEP.grow);
             var truck = s.trucks[TUTORIAL_TRUCK];
+            // the delivery is found (it, its shipment or one of its pallets selected) or already has a dock: on to the dock step
+            if (step == TUTORIAL_STEP.arrival && truck != null && (!string.IsNullOrEmpty(truck.assignedDock) || IsTutorialDelivery(s, truck, selected)))
+            {
+                runner.Commands.TutorialAdvance(TUTORIAL_STEP.dock);
+                step = Math.Min(s.tutorial.step, TUTORIAL_STEP.grow);
+            }
+            // each new step brings the camera (and the trucks list) to what it is about
+            if (step != tutorialStepSeen)
+            {
+                tutorialStepSeen = step;
+                if (step == TUTORIAL_STEP.arrival)
+                {
+                    fleetTab = "trucks";
+                    FocusOn(new EntityRef(EntityKind.truck, TUTORIAL_TRUCK));
+                }
+                else if (step == TUTORIAL_STEP.unload) FocusOn(new EntityRef(EntityKind.dock, truck?.assignedDock ?? "D2"));
+                else if (step == TUTORIAL_STEP.load) FocusOn(new EntityRef(EntityKind.truck, TUTORIAL_OUTBOUND_TRUCK));
+            }
             var sh = truck != null && !string.IsNullOrEmpty(truck.shipmentId) ? s.shipments[truck.shipmentId] : null;
             var outT = s.trucks[TUTORIAL_OUTBOUND_TRUCK];
             var osh = outT != null && !string.IsNullOrEmpty(outT.shipmentId) ? s.shipments[outT.shipmentId] : null;
@@ -166,6 +185,20 @@ namespace WareFlow.Game
                 m.Add(bar);
                 tutorialCard.Add(m);
             }
+        }
+
+        /// <summary>The selection is the guided shift's delivery: the truck, its shipment, or one of its pallets.</summary>
+        static bool IsTutorialDelivery(GameState s, Truck truck, EntityRef sel)
+        {
+            if (sel == null) return false;
+            if (sel.kind == EntityKind.truck) return sel.id == truck.id;
+            if (sel.kind == EntityKind.shipment) return !string.IsNullOrEmpty(truck.shipmentId) && sel.id == truck.shipmentId;
+            if (sel.kind == EntityKind.pallet)
+            {
+                var p = s.pallets[sel.id];
+                return p != null && ((p.loc is PalletOnTruck pt && pt.truckId == truck.id) || (!string.IsNullOrEmpty(truck.shipmentId) && p.shipmentId == truck.shipmentId));
+            }
+            return false;
         }
 
         void Advance(int to)

@@ -103,7 +103,7 @@ namespace WareFlow.Game
             if (showTitle)
             {
                 // the live world idles behind the title screen: a quick start of its own, never saved
-                start = NewNetwork(false, false, Environment.TickCount);
+                start = NewNetwork(true, true, Environment.TickCount);
                 Slot = 0;
                 InTitle = true;
             }
@@ -171,7 +171,17 @@ namespace WareFlow.Game
             view.Show(Net.Active);
         }
 
-        public void SetSpeed(int s) => speed = s;
+        /// <summary>The speed Space goes back to (the last one before a pause).</summary>
+        int resumeSpeed = 1;
+
+        public void SetSpeed(int s)
+        {
+            speed = s;
+            if (s > 0) resumeSpeed = s;
+        }
+
+        /// <summary>Pause, or go on at the speed it had before.</summary>
+        public void TogglePause() => SetSpeed(speed == 0 ? resumeSpeed : 0);
 
         public bool SwitchSite(string id)
         {
@@ -249,7 +259,7 @@ namespace WareFlow.Game
             SaveNow();
             Slot = slot;
             speed = 1;
-            Use(NewNetwork(tutorial, false, Environment.TickCount));
+            Use(NewNetwork(tutorial, true, Environment.TickCount));
             InTitle = false;
             Save();
         }
@@ -377,12 +387,12 @@ namespace WareFlow.Game
             var kb = Keyboard.current;
             if (kb != null && !InTitle)
             {
-                if (kb.spaceKey.wasPressedThisFrame) speed = speed == 0 ? 1 : 0;
-                if (kb.digit0Key.wasPressedThisFrame) speed = 0;
-                if (kb.digit1Key.wasPressedThisFrame) speed = 1;
-                if (kb.digit2Key.wasPressedThisFrame) speed = 2;
-                if (kb.digit4Key.wasPressedThisFrame) speed = 4;
-                if (kb.digit8Key.wasPressedThisFrame) speed = 8;
+                if (kb.spaceKey.wasPressedThisFrame) TogglePause();
+                // the top row by position: 1, 2, 3, 4 are 1x, 2x, 4x, 8x; the number pad by digit
+                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) SetSpeed(1);
+                if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) SetSpeed(2);
+                if (kb.digit3Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) SetSpeed(4);
+                if (kb.digit4Key.wasPressedThisFrame || kb.numpad8Key.wasPressedThisFrame) SetSpeed(8);
             }
             // a career waits behind the title screen; the world of the title screen itself goes on
             Net.speed = InTitle && Slot > 0 ? 0 : speed;
