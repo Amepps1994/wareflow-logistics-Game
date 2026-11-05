@@ -7,7 +7,7 @@ of work are in the port plan (a Claude Doc shared in the project). This folder h
 | --- | --- |
 | `WareFlow/` | The Unity 6 project (6000.6.8f1, Universal Render Pipeline, Input System), made from the 3D URP template |
 | `WareFlow/Assets/WareFlow/Sim/` | The simulation in C#: a translation of `src/game` (model, config, data, layout, systems, commands, network, saves). Assembly `WareFlow.Sim`, no engine references, C# 9 |
-| `WareFlow/Assets/WareFlow/Game/` | The Unity side: the world view, camera, HUD (UI Toolkit) and the game runner; audio, window and Steam to come |
+| `WareFlow/Assets/WareFlow/Game/` | The Unity side: the world view, camera, HUD and title screen (UI Toolkit), sound, settings, the game runner and its save slots; Steam to come |
 | `WareFlow/Assets/WareFlow/Scenes/WareFlow.unity` | The game's scene (build scene 0) |
 | `Sim/WareFlow.Sim/` | The same simulation sources compiled as a .NET library (netstandard2.1), so tests and tools run without the editor |
 | `Sim/WareFlow.Sim.Tests/` | xUnit tests. `Fixtures/*.json.gz` are what the TypeScript game computes, for the port to be checked against |
@@ -17,16 +17,31 @@ of work are in the port plan (a Claude Doc shared in the project). This folder h
 ## Playing it in the editor
 
 Open `unity/WareFlow` in Unity 6000.6.8f1 (Unity Hub → Add), open `Assets/WareFlow/Scenes/WareFlow.unity` and press
-Play. A career saved in slot 1 is loaded; otherwise a new game starts in the classic building (tick **Unit** on the
-WareFlow object's Game Runner for a new career's small unit).
+Play. The title screen opens over a live world: Continue, New game (with the guided first shift) or Quick start, the
+three save slots (load, export, delete), Import a save, Settings and Quit. Untick **Show Title** on the WareFlow
+object's Game Runner to go straight into a game (slot 1 if it holds a career; tick **Unit** for a new career's unit).
 
 - Space pauses and resumes; 0, 1, 2, 4 and 8 set the speed, as in the original game.
 - Right-drag turns the camera, middle-drag or WASD and the arrow keys pan, the wheel zooms, Q and E turn.
 - Click a truck, forklift, door or person for its panel and orders (dock assignment, hold, priority, staging, send
   away; charge, automatic work, service; door repair and direction).
 - Decisions come up as a card at the bottom with their options and timer.
-- The career is saved to slot 1 every 30 seconds of play and on quitting (`%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\saves\slot1.json`;
-  the save format is the original game's, field for field).
+- The career on screen is saved to its slot every 30 seconds of play, on Menu and on quitting
+  (`%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\saves\slot1.json` … `slot3.json`; the save format is the original
+  game's, field for field, so a save exported from the original imports here). Settings live beside them in
+  `settings.json`. `-wareflowSaveDir <folder>` on the command line uses another folder (checks).
+
+## Building the Windows player
+
+```
+& "C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe" -batchmode -quit -projectPath unity/WareFlow `
+  -executeMethod WareFlow.Game.EditorTools.BuildTools.Windows
+```
+
+(or WareFlow > Build Windows player in the editor) builds `unity/Build/WareFlow/WareFlow.exe` with the sounds' credits
+beside it. `WareFlow.exe -wareflowSmoke -wareflowShot shot.png` checks a build: a new game that never touches the saves,
+the screen written to the picture after ten seconds, then it quits. Nothing signs, packages or publishes the build.
+The GitHub copy only checks for a newer release at launch and links to it (`Game/UpdateCheck.cs`).
 
 ## Running the tests
 
@@ -74,7 +89,12 @@ With the HUD, as a player sees it (the main scene in play mode; slot 1 is neithe
 writes `hud-tab-overview.png`, `hud-tab-contracts.png`, … and `hud-truck-first.png` beside `-shotOut` (a single shot
 is written to `-shotOut` itself). Leave out `-quit`: it quits once the pictures are written. In `-shotSelect`,
 `run:N` runs the same game on by N more ticks before its picture (10,800 ticks are an hour on the site clock, so
-`run:80000` takes the noon game into the evening) and `zoom:D` clears the selection and sets the camera's distance.
+`run:80000` takes the noon game into the evening), `zoom:D` clears the selection and sets the camera's distance,
+`look:x:z:d` closes the panel and puts the camera on a plan point, `weather:rain` (snow, fog, overcast, site) forces
+the weather, `cash:N`, `level:x`, `upgrade:Id` and `conveyor:D1` set the game up, `title:menu` and
+`title:settings` open the title screen, and with `-shotSaves -wareflowSaveDir <folder>` also `new:quick`,
+`new:guided`, `save:x`, `import:<file>` and `load:N` work the save slots in that folder. `-shotUnit` starts the
+parcel hub.
 
 ## The world
 
@@ -83,7 +103,9 @@ flats in three.js's frame with its colours in the vertices (`Game/P.cs` is the p
 `Shaders/VertexLit.shader`, lights them with URP's physically based lighting and the original's tone mapping. The
 vehicles, pallets and loads, racks and equipment, the building with its cutaway (walls drop and the roof lifts when the
 camera comes close or something inside is selected), people, the yard and its surroundings, and the light of each hour
-(`Game/Daylight.cs`) are in; weather, labels, dock gear, conveyors and the office block are still to come.
+(`Game/Daylight.cs`), the markers and labels, the office block and car park, night lights, the weather, the conveyors and
+the parcel hub's chute bank are in; dock gear (levellers, shelters' curtains), the traffic heat map, yard wear and
+contact shadows are still to come.
 
 ## Sound
 

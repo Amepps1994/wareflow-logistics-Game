@@ -137,7 +137,8 @@ namespace WareFlow.Game
             var runner = GetComponent<GameRunner>();
             UpdateWeather(sim.state, GetLayout(sim.state).building, Time.unscaledDeltaTime, runner == null || runner.WeatherOn, runner != null && runner.speed == 0,
                 rig != null ? rig.target : Vector3.zero, 85f / Mathf.Max(1, camDistance), camDistance);
-            var light = Daylight.At((float)Format.HourOf(sim.state.time));
+            // with Day and night off the early afternoon light stays (the original's FIXED_HOUR)
+            var light = Daylight.At(GameSettings.DayNight ? (float)Format.HourOf(sim.state.time) : 13.5f);
             Daylight.WithWeather(ref light, look, camDistance, out float fogNear, out float fogFar);
             Daylight.Apply(light, sunLight, cam, fogNear, fogFar);
             SetNight(light.night);

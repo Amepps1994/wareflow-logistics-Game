@@ -6,47 +6,88 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using WareFlow.Sim;
 using WareFlow.Sim.Commands;
+using WareFlow.Sim.Config;
 using WareFlow.Sim.Save;
 
 namespace WareFlow.Game
 {
+    /// <summary>What a save slot holds, for the title screen (the original's SaveSummary).</summary>
+    public sealed class SlotSummary
+    {
+        public int slot;
+        public int day;
+        public double time;
+        public double cash;
+        public string siteId;
+        public int sites;
+        public int level;
+        public string savedAt;
+        public bool devToolsUsed;
+        /// <summary>The file is there but could not be read.</summary>
+        public bool unreadable;
+    }
+
     /// <summary>
-    /// Runs the C# simulation in play mode: the company's network of sites (a saved career from slot 1, or a new game in
-    /// the classic building or a new career's unit), advanced every frame by the real time passed at the chosen speed,
-    /// the world view drawing the site on screen and the HUD over it. Number keys 0, 1, 2, 4 and 8 set the speed (0
-    /// pauses), as in the original game; the career is saved to slot 1 every 30 seconds of play and on quitting.
+    /// Runs the C# simulation in play mode: the company's network of sites, advanced every frame by the real time passed
+    /// at the chosen speed, the world view drawing the site on screen and the HUD over it. Number keys 0, 1, 2, 4 and 8
+    /// set the speed (0 pauses) and Space pauses, as in the original game.
+    ///
+    /// The game opens on the title screen (Hud) with a live world idling behind it; from there the player continues a
+    /// career, starts a new one or a quick start in a free save slot (three, as the original), loads, exports, imports
+    /// or deletes one. The career on screen is saved to its slot every 30 seconds of play, on going back to the title
+    /// screen and on quitting; the world behind the title screen is never saved.
     /// </summary>
     public sealed class GameRunner : MonoBehaviour
     {
-        [Tooltip("Open in a new career's small unit instead of the classic three-dock building (for a new game).")]
+        [Tooltip("Open in a new career's small unit instead of the classic three-dock building (a new game without the title screen).")]
         public bool unit;
         public int seed = 20481;
         [Tooltip("0 (paused), 1, 2, 4 or 8.")]
         public int speed = 1;
-        [Tooltip("Load slot 1 when it holds a career, instead of starting a new game.")]
+        [Tooltip("Without the title screen: load slot 1 when it holds a career, instead of starting a new game.")]
         public bool loadSaved = true;
-        [Tooltip("Never write slot 1 (screenshots and checks).")]
+        [Tooltip("Never write a save (screenshots and checks).")]
         public bool noSave;
+        [Tooltip("Open on the title screen (off for screenshots and checks, which go straight into a game).")]
+        public bool showTitle = true;
 
         public Network Net { get; private set; }
         public GameCommands Commands { get; private set; }
+        /// <summary>The save slot the career on screen belongs to (1..3), or 0 for the world behind the title screen.</summary>
+        public int Slot { get; private set; }
+        /// <summary>The title screen is open (the HUD draws it; the speed keys do nothing meanwhile).</summary>
+        public bool InTitle { get; set; }
         /// <summary>Effects drained this frame (toasts, sounds, floating numbers) for the HUD and the audio.</summary>
         public readonly List<SimEffect> frameEffects = new List<SimEffect>();
         WorldView view;
         string viewing;
         float sinceSave;
-        JToken settings = new JObject();
+        int speedBeforeFocusLoss = -1;
 
-        /// <summary>The player's "Check for updates" setting (<c>updateCheck</c> in the save's settings), on unless turned off.</summary>
-        public bool CheckForUpdates => settings is JObject o && o.TryGetValue("updateCheck", out var v) && v.Type == JTokenType.Boolean ? (bool)v : true;
+        public bool CheckForUpdates => GameSettings.UpdateCheck;
+        public string LabelsMode => GameSettings.Labels;
+        public bool WeatherOn => GameSettings.Weather;
 
-        /// <summary>The player's Labels setting: smart (the default), all or off.</summary>
-        public string LabelsMode => settings is JObject o && o.TryGetValue("labels", out var v) && v.Type == JTokenType.String ? (string)v : "smart";
+        static string saveDir;
 
-        /// <summary>The player's Weather setting: rain, snow and fog shown in the world (on unless turned off).</summary>
-        public bool WeatherOn => settings is JObject o && o.TryGetValue("weather", out var v) && v.Type == JTokenType.Boolean ? (bool)v : true;
+        /// <summary>
+        /// Where the save slots and settings live: saves/ in the game's data folder, or the folder given with
+        /// -wareflowSaveDir (checks that must not touch the player's own saves).
+        /// </summary>
+        public static string SaveDir
+        {
+            get
+            {
+                if (saveDir != null) return saveDir;
+                var args = Environment.GetCommandLineArgs();
+                int i = Array.IndexOf(args, "-wareflowSaveDir");
+                saveDir = i >= 0 && i + 1 < args.Length ? Path.GetFullPath(args[i + 1]) : Path.Combine(Application.persistentDataPath, "saves");
+                return saveDir;
+            }
+        }
 
-        public static string SaveDir => Path.Combine(Application.persistentDataPath, "saves");
+        /// <summary>The saves are in a folder given on the command line, not the player's own.</summary>
+        public static bool SaveDirOverridden => Array.IndexOf(Environment.GetCommandLineArgs(), "-wareflowSaveDir") >= 0;
         public static string SlotPath(int slot) => Path.Combine(SaveDir, $"slot{slot}.json");
 
         void Awake()
@@ -56,27 +97,71 @@ namespace WareFlow.Game
             {
                 loadSaved = false;
                 noSave = true;
+                showTitle = false;
             }
-            LoadResult loaded = null;
-            if (loadSaved && File.Exists(SlotPath(1)))
+            Network start = null;
+            if (showTitle)
             {
-                loaded = SaveSystem.RestoreSave(File.ReadAllText(SlotPath(1)));
-                if (loaded == null) Debug.LogWarning("WareFlow: slot 1 could not be read; starting a new game (the file is left as it is).");
+                // the live world idles behind the title screen: a quick start of its own, never saved
+                start = NewNetwork(false, false, Environment.TickCount);
+                Slot = 0;
+                InTitle = true;
             }
-            if (loaded != null)
+            else
             {
-                var states = new List<GameState> { loaded.state };
-                states.AddRange(loaded.others);
-                Net = new Network(states, loaded.selectedSite);
-                settings = loaded.settings ?? new JObject();
+                if (loadSaved && File.Exists(SlotPath(1))) start = ReadSlot(1, out _);
+                if (start == null) start = NewNetwork(false, unit, seed);
+                Slot = noSave ? 0 : 1;
             }
-            else Net = new Network(new[] { InitialState.CreateInitialState(new NewGameOptions { tutorial = false, seed = seed, unit = unit }) });
-            Net.speed = speed;
-            Commands = new GameCommands(() => Net.Active);
             view = GetComponent<WorldView>() ?? gameObject.AddComponent<WorldView>();
+            Use(start);
             if (GetComponent<Hud>() == null) gameObject.AddComponent<Hud>();
             if (GetComponent<GameAudio>() == null) gameObject.AddComponent<GameAudio>();
             if (SmokeShot.ShotArg() != null && GetComponent<SmokeShot>() == null) gameObject.AddComponent<SmokeShot>();
+            ApplyFrameCap();
+            GameSettings.Changed += key =>
+            {
+                if (key == "frameCap") ApplyFrameCap();
+            };
+        }
+
+        static void ApplyFrameCap()
+        {
+            int cap = GameSettings.FrameCap;
+            Application.targetFrameRate = cap > 0 ? cap : -1;
+            QualitySettings.vSyncCount = cap > 0 ? 0 : 1;
+        }
+
+        static Network NewNetwork(bool tutorial, bool unit, int seed) =>
+            new Network(new[] { InitialState.CreateInitialState(new NewGameOptions { tutorial = tutorial, seed = seed, unit = unit }) });
+
+        /// <summary>A slot's career as a network, or null (no file, or one that cannot be read).</summary>
+        static Network ReadSlot(int slot, out JToken settings)
+        {
+            settings = null;
+            try
+            {
+                var loaded = SaveSystem.RestoreSave(File.ReadAllText(SlotPath(slot)));
+                if (loaded == null) return null;
+                var states = new List<GameState> { loaded.state };
+                states.AddRange(loaded.others);
+                settings = loaded.settings;
+                return new Network(states, loaded.selectedSite);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"WareFlow: slot {slot} could not be read ({e.Message}).");
+                return null;
+            }
+        }
+
+        /// <summary>Put a network on screen.</summary>
+        void Use(Network n)
+        {
+            Net = n;
+            Net.speed = speed;
+            Commands = new GameCommands(() => Net.Active);
+            sinceSave = 0;
             Show();
         }
 
@@ -105,21 +190,179 @@ namespace WareFlow.Game
             }
         }
 
-        /// <summary>Write the career to slot 1 (the site on screen first, as the original game's saves are).</summary>
+        // ------------------------------------------------------------------ save slots
+
+        /// <summary>What each slot holds (null for an empty one).</summary>
+        public SlotSummary[] Summaries()
+        {
+            var all = new SlotSummary[SAVE.slots];
+            for (int k = 1; k <= SAVE.slots; k++) all[k - 1] = Summary(k);
+            return all;
+        }
+
+        readonly Dictionary<int, (DateTime at, SlotSummary sum)> summaryCache = new Dictionary<int, (DateTime, SlotSummary)>();
+
+        SlotSummary Summary(int slot)
+        {
+            var path = SlotPath(slot);
+            if (!File.Exists(path)) return null;
+            var at = File.GetLastWriteTimeUtc(path);
+            if (summaryCache.TryGetValue(slot, out var hit) && hit.at == at) return hit.sum;
+            var sum = new SlotSummary { slot = slot };
+            try
+            {
+                var raw = JToken.Parse(File.ReadAllText(path));
+                var loaded = SaveSystem.RestoreSave(raw);
+                if (loaded == null) sum.unreadable = true;
+                else
+                {
+                    var s = loaded.state;
+                    sum.day = s.day;
+                    sum.time = s.time;
+                    sum.cash = s.economy.cash;
+                    sum.siteId = s.siteId;
+                    sum.sites = 1 + loaded.others.Count;
+                    sum.level = s.progress.level;
+                    foreach (var o in loaded.others) sum.level = Math.Max(sum.level, o.progress.level);
+                    sum.devToolsUsed = s.progress.devToolsUsed;
+                    sum.savedAt = (string)raw["savedAt"] ?? at.ToString("o");
+                }
+            }
+            catch
+            {
+                sum.unreadable = true;
+            }
+            summaryCache[slot] = (at, sum);
+            return sum;
+        }
+
+        /// <summary>The first slot with nothing in it, or 0 when all are in use.</summary>
+        public int FreeSlot()
+        {
+            for (int k = 1; k <= SAVE.slots; k++) if (!File.Exists(SlotPath(k))) return k;
+            return 0;
+        }
+
+        /// <summary>Start a new career (guided or a quick start) in a slot, replacing what it held.</summary>
+        public void StartNew(bool tutorial, int slot)
+        {
+            SaveNow();
+            Slot = slot;
+            speed = 1;
+            Use(NewNetwork(tutorial, false, Environment.TickCount));
+            InTitle = false;
+            Save();
+        }
+
+        /// <summary>Carry on with the career in a slot; false when it cannot be read.</summary>
+        public bool LoadSlot(int slot)
+        {
+            if (slot == Slot && Slot > 0)
+            {
+                InTitle = false;
+                return true;
+            }
+            var n = ReadSlot(slot, out var settings);
+            if (n == null) return false;
+            SaveNow();
+            GameSettings.Adopt(settings);
+            Slot = slot;
+            speed = 1;
+            Use(n);
+            InTitle = false;
+            return true;
+        }
+
+        /// <summary>Delete a slot's career (kept beside it as a .deleted file, in case).</summary>
+        public void DeleteSlot(int slot)
+        {
+            var path = SlotPath(slot);
+            if (!File.Exists(path)) return;
+            var gone = path + ".deleted";
+            if (File.Exists(gone)) File.Delete(gone);
+            File.Move(path, gone);
+            summaryCache.Remove(slot);
+            if (slot == Slot)
+            {
+                // the career on screen was that one: the world goes on behind the title screen, unsaved
+                Slot = 0;
+            }
+        }
+
+        /// <summary>Copy a slot's save to a file of the player's choosing.</summary>
+        public bool ExportSlot(int slot, string to)
+        {
+            try
+            {
+                if (slot == Slot) SaveNow();
+                File.Copy(SlotPath(slot), to, true);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"WareFlow: could not export slot {slot}: {e.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>Take in a save file exported from WareFlow (this game or the original) into a slot; the reason when it is refused.</summary>
+        public string ImportFile(string from, int slot)
+        {
+            string text;
+            try
+            {
+                text = File.ReadAllText(from);
+            }
+            catch (Exception e)
+            {
+                return $"The file could not be read: {e.Message}";
+            }
+            LoadResult loaded;
+            try
+            {
+                loaded = SaveSystem.RestoreSave(text);
+            }
+            catch
+            {
+                loaded = null;
+            }
+            if (loaded == null) return "That file is not a WareFlow save, or it is from a newer version.";
+            Directory.CreateDirectory(SaveDir);
+            if (slot == Slot) Slot = 0;
+            File.WriteAllText(SlotPath(slot), text);
+            summaryCache.Remove(slot);
+            return null;
+        }
+
+        /// <summary>Back to the title screen: the career is saved and pauses behind it.</summary>
+        public void OpenTitle()
+        {
+            SaveNow();
+            InTitle = true;
+        }
+
+        void SaveNow()
+        {
+            if (Slot > 0 && Net != null && !Net.GameOver) Save();
+        }
+
+        /// <summary>Write the career to its slot (the site on screen first, as the original game's saves are).</summary>
         public bool Save()
         {
-            if (noSave) return false;
+            if (noSave || Slot <= 0) return false;
+            string path = SlotPath(Slot);
             try
             {
                 Directory.CreateDirectory(SaveDir);
                 var active = Net.Active.state;
                 var others = Net.States.Filter(s => s != active);
-                string text = SaveSystem.Serialize(SaveSystem.MakeSaveFile(active, settings, others));
-                string tmp = SlotPath(1) + ".tmp";
+                string text = SaveSystem.Serialize(SaveSystem.MakeSaveFile(active, GameSettings.All, others));
+                string tmp = path + ".tmp";
                 File.WriteAllText(tmp, text);
-                if (File.Exists(SlotPath(1))) File.Replace(tmp, SlotPath(1), SlotPath(1) + ".bak");
-                else File.Move(tmp, SlotPath(1));
+                if (File.Exists(path)) File.Replace(tmp, path, path + ".bak");
+                else File.Move(tmp, path);
                 sinceSave = 0;
+                summaryCache.Remove(Slot);
                 return true;
             }
             catch (Exception e)
@@ -132,7 +375,7 @@ namespace WareFlow.Game
         void Update()
         {
             var kb = Keyboard.current;
-            if (kb != null)
+            if (kb != null && !InTitle)
             {
                 if (kb.spaceKey.wasPressedThisFrame) speed = speed == 0 ? 1 : 0;
                 if (kb.digit0Key.wasPressedThisFrame) speed = 0;
@@ -141,18 +384,35 @@ namespace WareFlow.Game
                 if (kb.digit4Key.wasPressedThisFrame) speed = 4;
                 if (kb.digit8Key.wasPressedThisFrame) speed = 8;
             }
-            Net.speed = speed;
+            // a career waits behind the title screen; the world of the title screen itself goes on
+            Net.speed = InTitle && Slot > 0 ? 0 : speed;
             Net.Advance(Time.unscaledDeltaTime);
             frameEffects.Clear();
             frameEffects.AddRange(Net.DrainEffects());
             if (viewing != Net.activeId) Show();
             sinceSave += Time.unscaledDeltaTime;
-            if (sinceSave >= Sim.Config.SAVE.autosaveSeconds && !Net.GameOver) Save();
+            if (sinceSave >= SAVE.autosaveSeconds && !Net.GameOver && !InTitle) Save();
+        }
+
+        /// <summary>A desktop game stops when you switch away (Settings: Pause in the background), and goes on when you come back.</summary>
+        void OnApplicationFocus(bool focused)
+        {
+            if (!GameSettings.PauseInBackground || InTitle || Application.isEditor) return;
+            if (!focused && speed > 0)
+            {
+                speedBeforeFocusLoss = speed;
+                speed = 0;
+            }
+            else if (focused && speedBeforeFocusLoss > 0)
+            {
+                speed = speedBeforeFocusLoss;
+                speedBeforeFocusLoss = -1;
+            }
         }
 
         void OnApplicationQuit()
         {
-            if (Net != null && !Net.GameOver) Save();
+            SaveNow();
         }
     }
 }

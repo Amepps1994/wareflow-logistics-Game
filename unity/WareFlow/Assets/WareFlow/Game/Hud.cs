@@ -52,8 +52,28 @@ namespace WareFlow.Game
                 doc = gameObject.AddComponent<UIDocument>();
                 doc.enabled = false;
             }
+            settings = Instantiate(settings);
+            baseReference = settings.referenceResolution;
             doc.panelSettings = settings;
             doc.enabled = true;
+            ApplyUiScale();
+            GameSettings.Changed += key =>
+            {
+                if (key == "uiScale") ApplyUiScale();
+            };
+        }
+
+        Vector2Int baseReference;
+        Label fps;
+        float fpsSmoothed;
+
+        /// <summary>The interface size setting: the HUD drawn at 90 %, 100 % or 115 % (against the screen it scales with).</summary>
+        void ApplyUiScale()
+        {
+            var ps = doc != null ? doc.panelSettings : null;
+            if (ps == null || ps.scaleMode != PanelScaleMode.ScaleWithScreenSize || baseReference.x <= 0) return;
+            float f = GameSettings.UiScaleFactor;
+            ps.referenceResolution = new Vector2Int(Mathf.RoundToInt(baseReference.x / f), Mathf.RoundToInt(baseReference.y / f));
         }
 
         void Start()
@@ -158,7 +178,9 @@ namespace WareFlow.Game
             bar.Add(reputation);
             bar.Add(level);
             bar.Add(onTime);
-            bar.Add(SmallButton("Save", () => Toast(runner.Save() ? "Saved" : "Could not save", "Slot 1", NotificationSeverity.info)));
+            bar.Add(SmallButton("Save", () => Toast(runner.Save() ? "Saved" : "Could not save", runner.Slot > 0 ? $"Slot {runner.Slot}" : "This game is not in a save slot", NotificationSeverity.info)));
+            // back to the title screen (the career is saved first)
+            bar.Add(SmallButton("Menu", () => runner.OpenTitle()));
             // a newer release, once the launch check finds one: the release page opens in the browser
             updateButton = SmallButton("", () =>
             {
@@ -217,6 +239,14 @@ namespace WareFlow.Game
             card.style.display = DisplayStyle.None;
             root.Add(card);
             BuildPanel(root);
+            // the frame counter (Settings), bottom left
+            fps = Text("", 11, Muted);
+            fps.style.position = Position.Absolute;
+            fps.style.left = 10;
+            fps.style.bottom = 8;
+            fps.pickingMode = PickingMode.Ignore;
+            root.Add(fps);
+            BuildTitle(root);
         }
 
         void Toast(string title, string body, NotificationSeverity severity)
@@ -263,6 +293,10 @@ namespace WareFlow.Game
             foreach (var e in runner.frameEffects)
                 if (e is ToastEffect te) Toast(te.title, te.body, te.severity);
             ShowUpdate();
+            UpdateTitle();
+            fpsSmoothed = Mathf.Lerp(fpsSmoothed, 1f / Mathf.Max(1e-4f, Time.unscaledDeltaTime), 0.05f);
+            fps.style.display = GameSettings.ShowFps ? DisplayStyle.Flex : DisplayStyle.None;
+            if (GameSettings.ShowFps) fps.text = $"{Mathf.RoundToInt(fpsSmoothed)} fps";
             UpdateLabels(s, runner.frameEffects);
             for (int i = live.Count - 1; i >= 0; i--)
             {
@@ -286,6 +320,8 @@ namespace WareFlow.Game
             if (cardFor != open.id)
             {
                 cardFor = open.id;
+                // the game waits while a decision is open, if the player asked for that (Settings)
+                if (GameSettings.PauseForDecisions && !runner.InTitle) runner.SetSpeed(0);
                 cardTitle.text = open.title;
                 cardBody.text = open.message;
                 cardOptions.Clear();

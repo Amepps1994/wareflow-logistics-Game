@@ -16,7 +16,6 @@ namespace WareFlow.Game
     [RequireComponent(typeof(GameRunner))]
     public sealed class GameAudio : MonoBehaviour
     {
-        [Range(0, 1)] public float volume = 0.8f;
 
         static readonly Dictionary<SoundId, string> FILES = new Dictionary<SoundId, string>
         {
@@ -85,7 +84,8 @@ namespace WareFlow.Game
         void Update()
         {
             if (runner?.Net == null) return;
-            AudioListener.volume = volume;
+            // the player's sound settings: on or off, the volume, and the yard's ambience
+            AudioListener.volume = GameSettings.Sound ? GameSettings.Volume : 0;
             var cam = Camera.main;
             var rig = cam != null ? cam.GetComponent<CameraRig>() : null;
             Vector3 look = rig != null ? rig.target : Vector3.zero;
@@ -94,7 +94,7 @@ namespace WareFlow.Game
             // zoom 1 is the default view; closer views are louder, the ambience a little louder over the whole site
             float zoom = rig != null ? 85f / Mathf.Max(1, rig.distance) : 1;
             float zg = Mathf.Clamp(0.35f + 0.58f * zoom, 0.5f, 1.4f);
-            ambience.volume = Mathf.Clamp01(0.35f + 0.25f * Mathf.Clamp01((1.1f - zoom) / (1.1f - 0.42f)));
+            ambience.volume = GameSettings.Ambience ? Mathf.Clamp01(0.35f + 0.25f * Mathf.Clamp01((1.1f - zoom) / (1.1f - 0.42f))) : 0;
             var s = runner.Net.Active.state;
             bool paused = runner.speed == 0;
             // the busiest trucks and forklifts near the view, each with a loop of its own

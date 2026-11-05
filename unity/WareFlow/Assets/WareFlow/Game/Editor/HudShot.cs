@@ -55,6 +55,9 @@ namespace WareFlow.Game.EditorTools
                 if (runner == null) throw new InvalidOperationException("the scene has no GameRunner (WareFlow > Create main scene)");
                 runner.loadSaved = false;
                 runner.noSave = true;
+                runner.showTitle = false;
+                // saving only into a folder of the check's own (-wareflowSaveDir), never the player's saves
+                if (Arg("-shotSaves") != null && GameRunner.SaveDirOverridden) runner.noSave = false;
                 runner.unit = Arg("-shotUnit") != null;
                 runner.speed = 0;
                 string args = string.Join("\u0001", new[]
@@ -143,6 +146,11 @@ namespace WareFlow.Game.EditorTools
                             : c.FitConveyor(kv[1]);
                         Debug.Log($"WareFlow HUD shot: {what} -> {(r == null ? "unknown" : (r.ok ? "ok" : "refused"))}: {r?.message}");
                     }
+                    else if (kv[0] == "title") hud.ShowTitle(kv[1] == "settings");
+                    else if (kv[0] == "new") runner.StartNew(kv[1] == "guided", Math.Max(1, runner.FreeSlot()));
+                    else if (kv[0] == "save") Debug.Log($"WareFlow HUD shot: save -> {runner.Save()} (slot {runner.Slot})");
+                    else if (kv[0] == "load") Debug.Log($"WareFlow HUD shot: load {kv[1]} -> {runner.LoadSlot(int.Parse(kv[1], CultureInfo.InvariantCulture))}");
+                    else if (kv[0] == "import") Debug.Log($"WareFlow HUD shot: import -> {runner.ImportFile(kv[1], Math.Max(1, runner.FreeSlot())) ?? "ok"}");
                     else if (kv[0] == "weather")
                     {
                         // draw this weather at once and in full ("weather:rain"; "weather:site" goes back to the site's)
@@ -160,7 +168,11 @@ namespace WareFlow.Game.EditorTools
                     return;
                 }
                 if (frame < nextAt + 45 || EditorApplication.timeSinceStartup < nextAtTime + 1.5) return;
-                string name = shots[next].Replace(':', '-');
+                // the picture is named after its step, made safe for a file name (a step can hold a path)
+                string name = shots[next];
+                foreach (var ch in Path.GetInvalidFileNameChars()) name = name.Replace(ch, '-');
+                name = name.Replace(':', '-');
+                if (name.Length > 48) name = name.Substring(0, 24) + "-" + name.Substring(name.Length - 20);
                 string file = shots.Count == 1 ? outPath : Path.Combine(Path.GetDirectoryName(outPath) ?? ".", $"{Path.GetFileNameWithoutExtension(outPath)}-{name}.png");
                 Capture(runner, file, width, height);
                 next++;

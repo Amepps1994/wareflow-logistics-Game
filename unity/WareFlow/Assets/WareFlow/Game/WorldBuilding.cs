@@ -402,7 +402,9 @@ namespace WareFlow.Game
                 if (!cutAuto && rig.distance < 70) cutAuto = true;
                 else if (cutAuto && rig.distance > 79) cutAuto = false;
             }
-            float target = cutAuto || wantInterior ? 1 : 0;
+            // the Cutaway setting: always, never, or close in and for something inside (auto)
+            string mode = GameSettings.Cutaway;
+            float target = mode == "on" ? 1 : mode == "off" ? 0 : cutAuto || wantInterior ? 1 : 0;
             cutTarget = target;
             float k = 1 - Mathf.Exp(-dt * 7);
             float H = F(BUILDING.height);
