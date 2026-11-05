@@ -34,3 +34,6 @@ Sim/TestResults/
 
 # Players built from the command line
 Player/
+
+# Windows player builds (Editor/BuildTools)
+Build/

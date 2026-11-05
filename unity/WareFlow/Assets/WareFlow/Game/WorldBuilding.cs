@@ -52,11 +52,10 @@ namespace WareFlow.Game
         static Material Lamp(string hex)
         {
             if (lightMats.TryGetValue(hex, out var m) && m != null) return m;
-            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-            m = new Material(shader) { name = $"WareFlow lamp {hex}" };
-            var c = Palette.Hex(hex);
-            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
-            if (m.HasProperty("_Color")) m.SetColor("_Color", c);
+            // the game's own unlit shader (its material is in Resources, so a player build has it; URP's Unlit
+            // found by name is stripped from builds)
+            m = Overlay(hex, 1, 0);
+            m.name = $"WareFlow lamp {hex}";
             lightMats[hex] = m;
             return m;
         }

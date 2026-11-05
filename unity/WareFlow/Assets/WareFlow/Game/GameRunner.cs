@@ -51,6 +51,12 @@ namespace WareFlow.Game
 
         void Awake()
         {
+            // a check of a built player (-wareflowSmoke) starts a new game and never touches the saves
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-wareflowSmoke") >= 0)
+            {
+                loadSaved = false;
+                noSave = true;
+            }
             LoadResult loaded = null;
             if (loadSaved && File.Exists(SlotPath(1)))
             {
@@ -70,6 +76,7 @@ namespace WareFlow.Game
             view = GetComponent<WorldView>() ?? gameObject.AddComponent<WorldView>();
             if (GetComponent<Hud>() == null) gameObject.AddComponent<Hud>();
             if (GetComponent<GameAudio>() == null) gameObject.AddComponent<GameAudio>();
+            if (SmokeShot.ShotArg() != null && GetComponent<SmokeShot>() == null) gameObject.AddComponent<SmokeShot>();
             Show();
         }
 
