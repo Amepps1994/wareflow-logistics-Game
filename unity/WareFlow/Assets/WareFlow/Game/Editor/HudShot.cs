@@ -15,6 +15,9 @@ namespace WareFlow.Game.EditorTools
     /// and laid one over the other into a PNG. Slot 1 is neither read nor written.
     ///   Unity.exe -batchmode -projectPath unity/WareFlow -executeMethod WareFlow.Game.EditorTools.HudShot.Run
     ///     -shotOut hud.png [-shotTicks 27000] [-shotUnit] [-shotTab contracts] [-shotSelect truck:TRK-2481] [-shotWidth 1920 -shotHeight 1080]
+    /// -shotSelect takes a comma-separated list; "run:N" in it runs the game on by N more ticks and takes a picture then
+    /// (later hours of the same game, such as the evening or the night); "zoom:D" clears the selection and sets the
+    /// camera's distance.
     /// Run it without -nographics and without -quit (it quits when the picture is written).
     /// </summary>
     [InitializeOnLoad]
@@ -106,6 +109,7 @@ namespace WareFlow.Game.EditorTools
                     foreach (var x in select.Split(',')) if (x != "") shots.Add(x);
                     next = 0;
                     nextAt = frame + 1;
+                    nextAtTime = EditorApplication.timeSinceStartup;
                 }
                 if (frame < 3 || shots == null) return;
                 if (frame == nextAt)
@@ -113,15 +117,24 @@ namespace WareFlow.Game.EditorTools
                     string what = shots[next];
                     var kv = what.Split(new[] { ':' }, 2);
                     if (kv[0] == "tab" && Enum.TryParse<HudTab>(kv[1], out var t)) hud.ShowTab(t);
+                    else if (kv[0] == "run") runner.FastForward(int.Parse(kv[1], CultureInfo.InvariantCulture));
+                    else if (kv[0] == "zoom")
+                    {
+                        // nothing selected and the camera back out to a distance (85 is the opening view)
+                        hud.Select(null);
+                        var rig = Camera.main != null ? Camera.main.GetComponent<CameraRig>() : null;
+                        if (rig != null) rig.distance = float.Parse(kv[1], CultureInfo.InvariantCulture);
+                    }
                     else if (Enum.TryParse<EntityKind>(kv[0], out var kind)) hud.Select(new EntityRef(kind, kv[1] == "first" ? First(runner.Net.Active.state, kind) : kv[1]));
                     return;
                 }
-                if (frame < nextAt + 12) return;
+                if (frame < nextAt + 45 || EditorApplication.timeSinceStartup < nextAtTime + 1.5) return;
                 string name = shots[next].Replace(':', '-');
                 string file = shots.Count == 1 ? outPath : Path.Combine(Path.GetDirectoryName(outPath) ?? ".", $"{Path.GetFileNameWithoutExtension(outPath)}-{name}.png");
                 Capture(runner, file, width, height);
                 next++;
                 nextAt = frame + 1;
+                nextAtTime = EditorApplication.timeSinceStartup;
                 if (next < shots.Count) return;
                 EditorApplication.update -= Step;
                 SessionState.EraseString(KEY);
@@ -156,6 +169,7 @@ namespace WareFlow.Game.EditorTools
 
         static System.Collections.Generic.List<string> shots;
         static int next, nextAt;
+        static double nextAtTime;
 
         /// <summary>The world camera and the HUD's texture laid one over the other into a PNG.</summary>
         static void Capture(GameRunner runner, string outPath, int width, int height)

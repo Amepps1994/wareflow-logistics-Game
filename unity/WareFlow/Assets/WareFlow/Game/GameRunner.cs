@@ -60,6 +60,7 @@ namespace WareFlow.Game
             Commands = new GameCommands(() => Net.Active);
             view = GetComponent<WorldView>() ?? gameObject.AddComponent<WorldView>();
             if (GetComponent<Hud>() == null) gameObject.AddComponent<Hud>();
+            if (GetComponent<GameAudio>() == null) gameObject.AddComponent<GameAudio>();
             Show();
         }
 

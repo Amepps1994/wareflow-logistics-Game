@@ -162,6 +162,7 @@ namespace WareFlow.Game
         {
             var r = run();
             if (r == null) return;
+            if (r.ok) Sound(SoundId.click);
             if (!r.ok) Toast("Not possible", r.message, NotificationSeverity.warning);
             else if (!string.IsNullOrEmpty(done ?? r.message)) Toast(done ?? r.message, "", NotificationSeverity.info);
             panelDirty = true;
@@ -178,6 +179,9 @@ namespace WareFlow.Game
             }
             PickInWorld();
             var s = runner.Net.Active.state;
+            // the cutaway opens for something inside that is selected (the original's isInterior)
+            var view = runner.GetComponent<WorldView>();
+            if (view != null) view.wantInterior = selected != null && Describe.IsInterior(s, selected);
             if (Time.unscaledTime >= badgeRefreshAt)
             {
                 badgeRefreshAt = Time.unscaledTime + 1f;
@@ -269,7 +273,15 @@ namespace WareFlow.Game
             if (at == null) return;
             var hit = Picking.Pick(s, L, at.Value);
             if (hit == null && selected == null) return;
+            if (hit != null) Sound(SoundId.click);
             Select(hit, false);
+        }
+
+        /// <summary>A HUD sound in the ear (a click for a command done or a thing picked), as the original's audio service.</summary>
+        void Sound(SoundId id)
+        {
+            var audio = GetComponent<GameAudio>();
+            if (audio != null) audio.Play(id);
         }
     }
 }

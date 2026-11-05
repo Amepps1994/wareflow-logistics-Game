@@ -72,7 +72,25 @@ With the HUD, as a player sees it (the main scene in play mode; slot 1 is neithe
 ```
 
 writes `hud-tab-overview.png`, `hud-tab-contracts.png`, … and `hud-truck-first.png` beside `-shotOut` (a single shot
-is written to `-shotOut` itself). Leave out `-quit`: it quits once the pictures are written.
+is written to `-shotOut` itself). Leave out `-quit`: it quits once the pictures are written. In `-shotSelect`,
+`run:N` runs the same game on by N more ticks before its picture (10,800 ticks are an hour on the site clock, so
+`run:80000` takes the noon game into the evening) and `zoom:D` clears the selection and sets the camera's distance.
+
+## The world
+
+The world is drawn from code, as the original's was: `Game/GeoBuilder.cs` builds each model from boxes, cylinders and
+flats in three.js's frame with its colours in the vertices (`Game/P.cs` is the palette), and one material,
+`Shaders/VertexLit.shader`, lights them with URP's physically based lighting and the original's tone mapping. The
+vehicles, pallets and loads, racks and equipment, the building with its cutaway (walls drop and the roof lifts when the
+camera comes close or something inside is selected), people, the yard and its surroundings, and the light of each hour
+(`Game/Daylight.cs`) are in; weather, labels, dock gear, conveyors and the office block are still to come.
+
+## Sound
+
+`Game/GameAudio.cs` plays the original's samples (`Resources/Audio`, licences and sources in `Resources/Audio/CREDITS.md`, which
+ships with the game): the yard's ambience, an engine or motor loop for each of the few busiest trucks and forklifts near
+the view, and the simulation's one-off sounds where they happen. The listener stands where the camera looks, so sounds
+fade out between 15 and 70 m from it, and closer views are louder, as in the original.
 
 ## The HUD
 

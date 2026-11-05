@@ -20,12 +20,12 @@ namespace WareFlow.Game
     public sealed partial class WorldView : MonoBehaviour
     {
         [NonSerialized] public Simulation sim;
+        /// <summary>Something inside is selected (the HUD sets it): the cutaway opens for it.</summary>
+        [NonSerialized] public bool wantInterior;
         Transform staticRoot;
         Transform dynamicRoot;
         string builtFor;
 
-        readonly Dictionary<string, Transform> pallets = new Dictionary<string, Transform>();
-        readonly Dictionary<string, Transform> people = new Dictionary<string, Transform>();
         readonly HashSet<string> seen = new HashSet<string>();
 
         public static Vector3 W(double x, double y, double z) => new Vector3((float)x, (float)y, (float)-z);
@@ -67,17 +67,23 @@ namespace WareFlow.Game
             if (staticRoot != null) DestroyImmediate(staticRoot.gameObject);
             if (dynamicRoot != null) DestroyImmediate(dynamicRoot.gameObject);
             ClearVehicles();
-            pallets.Clear();
-            people.Clear();
+            palletViews.Clear();
+            personViews.Clear();
             staticRoot = new GameObject("Static world").transform;
             staticRoot.SetParent(transform, false);
             dynamicRoot = new GameObject("Vehicles and stock").transform;
             dynamicRoot.SetParent(transform, false);
             if (sim == null) return;
             var L = GetLayout(sim.state);
-            builtFor = L.signature;
+            builtFor = StaticKey(sim.state, L);
             BuildStatic(L);
+            BuildInterior(L, sim.state);
+            BuildSite(L, sim.state);
+            BuildShell(L, sim.state);
         }
+
+        /// <summary>What the static world is built from: the layout, and the upgrades that add furniture (the automated sorter, the breakroom).</summary>
+        static string StaticKey(GameState s, SiteLayout L) => $"{L.signature}:{s.upgrades.Get(UpgradeId.automatedSorting)}:{s.upgrades.Get(UpgradeId.breakroom)}";
 
         void BuildStatic(SiteLayout L)
         {
@@ -85,43 +91,12 @@ namespace WareFlow.Game
             var b = L.building;
             var site = L.site;
             // the land, the yard and the public road
-            Slab(root, "Ground", Palette.ground, site.x0 - 80, site.x1 + 80, site.z0 - 60, LANES.road.z + 40, -0.2, -0.05);
-            Slab(root, "Yard", Palette.sitePaving, site.x0, site.x1, site.z0, site.z1, -0.05, 0);
-            Slab(root, "Road", Palette.road, LANES.road.x0, LANES.road.x1, LANES.road.z - LANES.road.half, LANES.road.z + LANES.road.half, -0.05, 0.01);
             // the dock apron in front of the doors
-            Slab(root, "Dock apron", Palette.dockApron, b.x0, b.x1, b.z1, APRON.z1, 0, 0.02);
-            // the building: its floor at dock height, and walls cut away at head height so the floor can be seen
-            Slab(root, "Floor", Palette.floor, b.x0, b.x1, b.z0, b.z1, 0, FLOOR_Y);
-            double wallTop = FLOOR_Y + 2.2;
-            double t = b.wall;
-            Slab(root, "Wall north", Palette.clad, b.x0, b.x1, b.z0 - t, b.z0, 0, wallTop);
-            Slab(root, "Wall west", Palette.clad, b.x0 - t, b.x0, b.z0, b.z1, 0, wallTop);
-            Slab(root, "Wall east", Palette.clad, b.x1, b.x1 + t, b.z0, b.z1, 0, wallTop);
-            Slab(root, "Wall south base", Palette.cladBase, b.x0, b.x1, b.z1, b.z1 + t, 0, FLOOR_Y);
-            // dock doors: a dark portal in the wall line and a shelter, both walls at a hub
-            foreach (var d in L.docks)
-            {
-                double z = d.wallZ;
-                double dir = d.side == DockSide.north ? -1 : 1;
-                Slab(root, $"Door {d.id}", Palette.shelter, d.x - 1.8, d.x + 1.8, Math.Min(z, z + dir * 0.6), Math.Max(z, z + dir * 0.6), FLOOR_Y, FLOOR_Y + 3.4);
-                Slab(root, $"Leveller {d.id}", Palette.doorSlat, d.x - 1.2, d.x + 1.2, Math.Min(z, z + dir * 1.2), Math.Max(z, z + dir * 1.2), FLOOR_Y - 0.05, FLOOR_Y);
-            }
             // storage: rack decks at their beam heights, uprights at each rack slot's corners; lanes as painted squares
             foreach (var def in L.slots.ValuesInPlace)
             {
                 switch (def.kind)
                 {
-                    case SlotKind.rack:
-                    {
-                        double y = def.y;
-                        Box(root, $"Deck {def.id}", Palette.rackBeam, W(def.x, y - 0.06, def.z), new Vector3(1.3f, 0.1f, 1.15f));
-                        if (def.level == 0)
-                        {
-                            Box(root, $"Upright {def.id} a", Palette.rackUpright, W(def.x - 0.68, FLOOR_Y + 2.6, def.z - 0.55), new Vector3(0.09f, 5.2f, 0.09f));
-                            Box(root, $"Upright {def.id} b", Palette.rackUpright, W(def.x - 0.68, FLOOR_Y + 2.6, def.z + 0.55), new Vector3(0.09f, 5.2f, 0.09f));
-                        }
-                        break;
-                    }
                     case SlotKind.stage:
                     case SlotKind.hold:
                         Box(root, $"Lane {def.id}", Palette.stageLane, W(def.x, def.y + 0.005, def.z), new Vector3(1.3f, 0.01f, 1.3f));
@@ -132,15 +107,20 @@ namespace WareFlow.Game
                         break;
                 }
             }
-            foreach (var c in L.chargers) Box(root, $"Charger {c.id}", Palette.charger, W(c.x, FLOOR_Y + 0.8, c.z), new Vector3(0.7f, 1.6f, 0.5f));
             // the staging stalls in the yard
-            foreach (var x in STALL_XS) Slab(root, $"Stall {x}", Palette.apron, x - 1.6, x + 1.6, STALL_Z.north, STALL_Z.south, 0, 0.015);
         }
+
+        Light sunLight;
 
         void Update()
         {
             if (sim == null) return;
             Sync((float)sim.alpha);
+            // the light of the hour on the site clock (render/daylight.ts)
+            if (sunLight == null)
+                foreach (var l in FindObjectsByType<Light>())
+                    if (l.type == LightType.Directional) { sunLight = l; break; }
+            Daylight.Apply(Daylight.At((float)Format.HourOf(sim.state.time)), sunLight, Camera.main);
         }
 
         /// <summary>Put every moving thing where the simulation has it, `alpha` of the way from the last tick to this one.</summary>
@@ -148,10 +128,11 @@ namespace WareFlow.Game
         {
             var s = sim.state;
             var L = GetLayout(s);
-            if (L.signature != builtFor) Rebuild();
+            if (StaticKey(s, L) != builtFor) Rebuild();
             SyncVehicles(s, alpha);
-            SyncPallets(s, L, alpha);
-            SyncPeople(s);
+            SyncPalletModels(s, L, alpha);
+            SyncPeopleModels(s, alpha);
+            UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
         }
 
         static double Lerp(double a, double b, double t) => a + (b - a) * t;
@@ -172,57 +153,6 @@ namespace WareFlow.Game
                 }
                 map.Remove(id);
             }
-        }
-
-        void SyncPallets(GameState s, SiteLayout L, float alpha)
-        {
-            seen.Clear();
-            foreach (var p in s.pallets.ValuesInPlace)
-            {
-                // aboard a truck the trailer hides it
-                if (p.loc is PalletOnTruck) continue;
-                var wp = Helpers.PalletWorldPos(s, L, p, alpha);
-                if (!wp.visible) continue;
-                seen.Add(p.id);
-                bool cage = Products.Product(p.sku).freight != Freight.goods;
-                if (!pallets.TryGetValue(p.id, out var t))
-                {
-                    t = Box(dynamicRoot, p.id, cage ? Palette.cage : Palette.carton, Vector3.zero, cage ? new Vector3(0.8f, 1.6f, 0.9f) : new Vector3(1.1f, 1.05f, 1.1f));
-                    pallets[p.id] = t;
-                }
-                var mr = t.GetComponent<MeshRenderer>();
-                var want = Palette.Mat(p.damaged ? Palette.cartonDamaged : cage ? Palette.cage : Palette.carton);
-                if (mr.sharedMaterial != want) mr.sharedMaterial = want;
-                t.localPosition = W(wp.x, wp.y + t.localScale.y / 2 + 0.12, wp.z);
-                t.localRotation = Yaw(wp.heading);
-            }
-            Prune(pallets);
-        }
-
-        void SyncPeople(GameState s)
-        {
-            seen.Clear();
-            foreach (var m in s.staff.ValuesInPlace)
-            {
-                // off site, or aboard a forklift (the forklift shows them)
-                if (m.status == StaffStatus.offsite || m.post is PostForklift && (m.status == StaffStatus.working || m.status == StaffStatus.handover)) continue;
-                seen.Add(m.id);
-                if (!people.TryGetValue(m.id, out var t))
-                {
-                    var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                    go.name = m.id;
-                    DestroyImmediate(go.GetComponent<Collider>());
-                    go.GetComponent<MeshRenderer>().sharedMaterial = Palette.Mat(Staff.VestColor(m.role));
-                    t = go.transform;
-                    t.SetParent(dynamicRoot, false);
-                    t.localScale = new Vector3(0.5f, 0.85f, 0.5f);
-                    people[m.id] = t;
-                }
-                double y = m.indoor ? FLOOR_Y : 0;
-                t.localPosition = W(m.x, y + 0.85, m.z);
-                t.localRotation = Yaw(m.heading);
-            }
-            Prune(people);
         }
     }
 }

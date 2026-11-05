@@ -36,7 +36,7 @@ Shader "WareFlow/VertexLit"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
-            #pragma multi_compile _ _FORWARD_PLUS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
@@ -55,6 +55,25 @@ Shader "WareFlow/VertexLit"
                 half4 color : COLOR;
                 half fog : TEXCOORD2;
             };
+
+            // The original's tone mapping (three's NeutralToneMapping, Khronos PBR Neutral): colours pass through all but
+            // unchanged up to a bright grey and only the brightest are rolled off, so the palette shows as chosen and the
+            // sunlit whites keep their shape. Done here because the camera runs without post-processing.
+            float3 PbrNeutral(float3 color)
+            {
+                const float startCompression = 0.8 - 0.04;
+                const float desaturation = 0.15;
+                float x = min(color.r, min(color.g, color.b));
+                float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+                color -= offset;
+                float peak = max(color.r, max(color.g, color.b));
+                if (peak < startCompression) return color;
+                const float d = 1 - startCompression;
+                float newPeak = 1 - d * d / (peak + d - startCompression);
+                color *= newPeak / peak;
+                float g = 1 - 1 / (desaturation * (peak - newPeak) + 1);
+                return lerp(color, newPeak.xxx, g);
+            }
 
             Varyings vert(Attributes v)
             {
@@ -91,6 +110,7 @@ Shader "WareFlow/VertexLit"
                 surface.normalTS = half3(0, 0, 1);
 
                 half4 c = UniversalFragmentPBR(input, surface);
+                c.rgb = PbrNeutral(c.rgb);
                 c.rgb = MixFog(c.rgb, input.fogCoord);
                 return c;
             }

@@ -1,0 +1,226 @@
+using System.Collections.Generic;
+using UnityEngine;
+using WareFlow.Sim;
+using WareFlow.Sim.Data;
+using WareFlow.Sim.Layout;
+using static WareFlow.Sim.Layout.Site;
+
+namespace WareFlow.Game
+{
+    /// <summary>
+    /// Staff on foot and forklift drivers (the original `render/layers/people.ts`): low-poly people with a face and hair
+    /// of their own (from their staff number), a white hard hat and a hi-vis vest in their role's colour on the floor,
+    /// shirt sleeves and a lanyard at a desk in the office. Walkers swing their legs and arms and bob with each step; a
+    /// driver sits on every crewed forklift with both hands on the wheel; someone on a break sits on a bench; a checker or
+    /// sorter at their post holds the hand scanner up while there is work, low at their side while there is none.
+    /// </summary>
+    public sealed partial class WorldView
+    {
+        const float HIP = 0.86f;
+        const float SHOULDER = HIP + 0.56f;
+        const string SHIRT = "#2b3550", TROUSERS = "#30384a", BOOT = "#1d222c", EYE = "#1d222c";
+        static readonly string[] SKIN_TONES = { "#f3d2b3", "#e6b98f", "#c99a73", "#b07d55", "#8a5a3a", "#5e3b26" };
+        static readonly string[] HAIR_COLORS = { "#1d1b1a", "#3a2a20", "#5a3d27", "#8a5a2b", "#b98a4a", "#d8c39a", "#7e7e7e", "#2a2f3d" };
+
+        sealed class PersonView
+        {
+            public Transform root, legL, legR, seated, armL, armR, scanner;
+            public string key;
+        }
+
+        readonly Dictionary<string, PersonView> personViews = new Dictionary<string, PersonView>();
+        static readonly Dictionary<string, Mesh> personMeshes = new Dictionary<string, Mesh>();
+
+        static Mesh Cached(string key, System.Action<GeoBuilder> build)
+        {
+            if (personMeshes.TryGetValue(key, out var m)) return m;
+            var b = new GeoBuilder();
+            build(b);
+            m = b.Build(key);
+            personMeshes[key] = m;
+            return m;
+        }
+
+        static void Eyes(GeoBuilder b)
+        {
+            foreach (float z in new[] { -0.045f, 0.045f }) b.Box(0.035f, 0.035f, 0.04f, 0.11f, HIP + 0.79f, z, EYE);
+        }
+
+        /// <summary>Someone's torso and head: vest (or shirt at a desk), hat and hair band (or a full head of hair), face, bands.</summary>
+        static Mesh Torso(string vest, string skin, string hair, bool desk) => Cached($"torso:{vest}:{skin}:{hair}:{desk}", b =>
+        {
+            b.RBox(0.3f, 0.6f, 0.47f, 0.07f, 0, HIP + 0.31f, 0, vest);
+            b.Box(0.1f, 0.08f, 0.1f, 0, HIP + 0.64f, 0, skin);
+            b.Sphere(0.125f, 0, HIP + 0.78f, 0, skin, 10, 8);
+            Eyes(b);
+            if (desk)
+            {
+                b.Sphere(0.134f, -0.02f, HIP + 0.815f, 0, hair, 10, 6, new GeoBuilder.PartOpts { top = 1 });
+                foreach (float z in new[] { -0.29f, 0.29f })
+                {
+                    b.Box(0.13f, 0.3f, 0.12f, 0, HIP + 0.42f, z, "#e9edf5");
+                    b.Box(0.32f, 0.1f, 0.1f, -0.16f, HIP + 0.24f, z * 0.85f, "#e9edf5");
+                    b.Box(0.09f, 0.08f, 0.09f, -0.33f, HIP + 0.24f, z * 0.8f, skin);
+                }
+                b.Box(0.02f, 0.3f, 0.02f, 0.16f, HIP + 0.4f, 0.04f, "#2554e8");
+                b.Box(0.02f, 0.1f, 0.07f, 0.165f, HIP + 0.22f, 0.04f, "#f4f6fa");
+                return;
+            }
+            b.Cyl(0.132f, 0.128f, 0.07f, 12, -0.015f, HIP + 0.775f, 0, hair);
+            b.Sphere(0.145f, 0, HIP + 0.84f, 0, "#f6f8fc", 12, 6, new GeoBuilder.PartOpts { top = 1 });
+            b.Cyl(0.165f, 0.165f, 0.025f, 14, 0, HIP + 0.83f, 0, "#e9edf5");
+            b.Box(0.09f, 0.02f, 0.17f, 0.19f, HIP + 0.828f, 0, "#e9edf5");
+            b.Box(0.315f, 0.06f, 0.485f, 0, HIP + 0.17f, 0, "#e6edf7");
+            b.Box(0.315f, 0.05f, 0.485f, 0, HIP + 0.4f, 0, "#e6edf7");
+        });
+
+        static Mesh Leg() => Cached("leg", b =>
+        {
+            b.Box(0.17f, HIP - 0.08f, 0.16f, 0, -(HIP - 0.08f) / 2, 0, TROUSERS);
+            b.Box(0.27f, 0.09f, 0.17f, 0.04f, -HIP + 0.045f, 0, BOOT);
+        });
+
+        static Mesh SeatedLegs() => Cached("seated legs", b =>
+        {
+            foreach (float z in new[] { -0.11f, 0.11f })
+            {
+                b.Box(0.46f, 0.14f, 0.16f, 0.2f, HIP - 0.05f, z, TROUSERS);
+                b.Box(0.16f, 0.3f, 0.16f, 0.5f, HIP - 0.27f, z, TROUSERS);
+                b.Box(0.27f, 0.08f, 0.17f, 0.55f, HIP - 0.46f, z, BOOT);
+            }
+        });
+
+        static Mesh Arm(string skin) => Cached($"arm:{skin}", b =>
+        {
+            b.RBox(0.13f, 0.5f, 0.12f, 0.04f, 0, -0.26f, 0, SHIRT);
+            b.Box(0.1f, 0.09f, 0.09f, 0.01f, -0.55f, 0, skin);
+        });
+
+        static Mesh Scanner() => Cached("scanner", b =>
+        {
+            b.Box(0.08f, 0.16f, 0.06f, 0.07f, -0.53f, 0, "#1d222c");
+            b.Box(0.05f, 0.05f, 0.02f, 0.07f, -0.47f, 0.035f, "#5fd38d");
+        });
+
+        static int NumberOf(string id) => int.TryParse(id.Length > 3 ? id.Substring(3) : "", out var n) ? n : 0;
+
+        /// <summary>A limb's pivot (in the person's model frame, the original's x forward, z across) placed in Unity's frame.</summary>
+        static Transform Pivot(Transform parent, string name, float x, float y, float z)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            t.localPosition = new Vector3(x, y, -z);
+            return t;
+        }
+
+        PersonView MakePerson(GameState s, StaffMember m, bool desk, string key)
+        {
+            int n = NumberOf(m.id);
+            string skin = SKIN_TONES[People.PersonHash(s.seed ^ 0x51ed27, n) % (uint)SKIN_TONES.Length];
+            string hair = HAIR_COLORS[People.PersonHash(s.seed ^ 0x2c6b1f, n) % (uint)HAIR_COLORS.Length];
+            string vest = desk ? Sim.Config.Staff.OFFICE_SHIRT[m.role] : Sim.Config.Staff.VestColor(m.role);
+            var v = new PersonView { key = key };
+            v.root = new GameObject(m.id).transform;
+            v.root.SetParent(dynamicRoot, false);
+            MeshChild(v.root, "torso", Torso(vest, skin, hair, desk), VertexMaterial());
+            v.legL = Pivot(v.root, "leg L", 0, HIP, -0.11f);
+            MeshChild(v.legL, "leg", Leg(), VertexMaterial());
+            v.legR = Pivot(v.root, "leg R", 0, HIP, 0.11f);
+            MeshChild(v.legR, "leg", Leg(), VertexMaterial());
+            v.seated = MeshChild(v.root, "seated", SeatedLegs(), VertexMaterial());
+            v.armL = Pivot(v.root, "arm L", 0, SHOULDER, -0.29f);
+            MeshChild(v.armL, "arm", Arm(skin), VertexMaterial());
+            v.armR = Pivot(v.root, "arm R", 0, SHOULDER, 0.29f);
+            MeshChild(v.armR, "arm", Arm(skin), VertexMaterial());
+            v.scanner = MeshChild(v.armR, "scanner", Scanner(), VertexMaterial());
+            return v;
+        }
+
+        /// <summary>A limb swung forward by `angle` radians about the axis across the body (the original's +z).</summary>
+        static Quaternion Swing(float angle) => Quaternion.Euler(0, 0, angle * Mathf.Rad2Deg);
+
+        void SyncPeopleModels(GameState s, float alpha)
+        {
+            seen.Clear();
+            var L = GetLayout(s);
+            float seatDx = (float)Walkways.BreakDx(L);
+            foreach (var m in s.staff.ValuesInPlace)
+            {
+                if (m.status == StaffStatus.offsite) continue;
+                float x, y, z, h;
+                bool seated = false, desk = false, bench = false;
+                if (m.post is PostOffice && m.status == StaffStatus.working)
+                {
+                    x = (float)m.x; z = (float)m.z; h = (float)m.heading;
+                    y = (float)OfficeDesks.OFFICE_BLOCK.floorY + 0.5f - HIP;
+                    seated = desk = true;
+                }
+                else if (m.post is PostForklift pf && (m.status == StaffStatus.working || m.status == StaffStatus.handover) && s.forklifts[pf.id]?.driverId == m.id)
+                {
+                    var f = s.forklifts[pf.id];
+                    float fx = (float)(f.prevX + (f.x - f.prevX) * alpha), fz = (float)(f.prevZ + (f.z - f.prevZ) * alpha);
+                    h = (float)(f.prevHeading + MathUtil.WrapAngle(f.heading - f.prevHeading) * alpha);
+                    // the seat is 0.38 m behind the forklift's centre; the hips go on its cushion
+                    x = fx - Mathf.Cos(h) * 0.38f; z = fz - Mathf.Sin(h) * 0.38f;
+                    y = (float)FLOOR_Y + VehicleModels.FORKLIFT_SEAT_Y - HIP;
+                    seated = true;
+                }
+                else if (m.post is PostBreak pb && m.status == StaffStatus.idle && m.speed <= 0.05 && Walkways.BREAK_SEATS.TryGetValue(pb.slot % Walkways.BREAK_SLOTS.Length, out var seat)
+                         && MathUtil.Hypot(m.x - Walkways.BREAK_SLOTS[pb.slot % Walkways.BREAK_SLOTS.Length].x - seatDx, m.z - Walkways.BREAK_SLOTS[pb.slot % Walkways.BREAK_SLOTS.Length].z) <= 0.35)
+                {
+                    x = (float)m.x; z = (float)m.z; h = (float)seat.heading;
+                    y = (float)(FLOOR_Y + seat.y) - HIP;
+                    seated = bench = true;
+                }
+                else
+                {
+                    x = (float)(m.prevX + (m.x - m.prevX) * alpha);
+                    z = (float)(m.prevZ + (m.z - m.prevZ) * alpha);
+                    h = (float)(m.prevHeading + MathUtil.WrapAngle(m.heading - m.prevHeading) * alpha);
+                    y = m.indoor ? (float)FLOOR_Y : OfficeDesks.InOfficeBlock(new Vec2(m.x, m.z)) ? (float)OfficeDesks.OFFICE_BLOCK.floorY : 0.02f;
+                }
+                seen.Add(m.id);
+                string key = desk ? "desk" : "floor";
+                if (personViews.TryGetValue(m.id, out var v) && v.key != key)
+                {
+                    Drop(v.root);
+                    personViews.Remove(m.id);
+                    v = null;
+                }
+                if (v == null)
+                {
+                    v = MakePerson(s, m, desk, key);
+                    personViews[m.id] = v;
+                }
+                bool walking = !seated && m.speed > 0.05;
+                float phase = Mathf.Sin((float)m.stride * 4.2f);
+                float swing = walking ? phase * 0.55f : 0;
+                // at their post with work in hand: the scanner up (a checker with a truck at the door, a sorter at the bench)
+                bool atPost = !seated && !walking && m.status == StaffStatus.working && (m.post is PostDock || m.post is PostSort);
+                bool busy = atPost && (m.post is PostDock pd ? !string.IsNullOrEmpty(s.docks[pd.id]?.truckId) : !string.IsNullOrEmpty(m.sorting));
+                v.root.localPosition = new Vector3(x, y + (walking ? Mathf.Abs(phase) * 0.02f : 0), -z);
+                v.root.localRotation = Quaternion.Euler(0, h * Mathf.Rad2Deg, 0);
+                v.seated.gameObject.SetActive(seated && !desk);
+                v.legL.gameObject.SetActive(!seated);
+                v.legR.gameObject.SetActive(!seated);
+                v.legL.localRotation = Swing(swing);
+                v.legR.localRotation = Swing(-swing);
+                v.armL.gameObject.SetActive(!desk);
+                v.armR.gameObject.SetActive(!desk);
+                float armL = seated ? (bench ? 0.8f : 1.05f) : atPost ? (busy ? 0.25f : 0) : -swing * 0.6f;
+                float armR = seated ? (bench ? 0.8f : 1.05f) : atPost ? (busy ? 0.95f : 0.18f) : swing * 0.6f;
+                v.armL.localRotation = Swing(armL);
+                v.armR.localRotation = Swing(armR);
+                v.scanner.gameObject.SetActive(atPost);
+            }
+            List<string> gone = null;
+            foreach (var kv in personViews) if (!seen.Contains(kv.Key)) (gone ??= new List<string>()).Add(kv.Key);
+            if (gone != null)
+                foreach (var id in gone)
+                {
+                    Drop(personViews[id].root);
+                    personViews.Remove(id);
+                }
+        }
+    }
+}

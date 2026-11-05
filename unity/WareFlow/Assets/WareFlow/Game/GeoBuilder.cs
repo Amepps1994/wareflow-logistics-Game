@@ -52,7 +52,12 @@ namespace WareFlow.Game
             }
         }
 
-        static Color ParseColor(string hex) => Palette.Hex(hex);
+        /// <summary>
+        /// A palette colour as the vertex colour the shader lights: linear, as three.js keeps its colours (a hex colour is
+        /// sRGB and three converts it when it is set). Unity hands vertex colours to the shader untouched, so without this
+        /// every surface draws far too pale.
+        /// </summary>
+        static Color ParseColor(string hex) => Palette.Hex(hex).linear;
 
         GeoBuilder Add(Part g, Color color, float x, float y, float z, PartOpts o)
         {
