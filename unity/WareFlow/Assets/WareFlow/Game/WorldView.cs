@@ -151,6 +151,7 @@ namespace WareFlow.Game
             SyncPeopleModels(s, alpha);
             UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
             SyncConveyors(s, L, alpha, Time.unscaledDeltaTime);
+            SyncHub(s, L, alpha);
             SyncSiteBuildings(s, L);
             SyncCars(s);
             UpdateOffice(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward);

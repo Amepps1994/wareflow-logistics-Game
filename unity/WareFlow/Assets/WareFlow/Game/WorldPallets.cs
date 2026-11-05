@@ -50,6 +50,8 @@ namespace WareFlow.Game
             {
                 // aboard a truck the box hides it (the load space through an open rear comes later)
                 if (p.loc is PalletOnTruck) continue;
+                // still sliding down its chute into the cage (the hub's chute bank draws it)
+                if (hubHidden.Contains(p.id)) continue;
                 var wp = Helpers.PalletWorldPos(s, L, p, alpha);
                 if (!wp.visible) continue;
                 var pr = Products.Product(p.sku);

@@ -107,7 +107,7 @@ namespace WareFlow.Game
         /// <summary>Load styles drawn in their own colours, not their product's.</summary>
         public static bool OwnColour(LoadStyle s) => s == LoadStyle.mailbags || s == LoadStyle.parcels || s == LoadStyle.machinery;
 
-        const float CAGE_W = 1.1f, CAGE_D = 0.86f, CAGE_H = 1.42f, CAGE_BASE = 0.15f;
+        public const float CAGE_W = 1.1f, CAGE_D = 0.86f, CAGE_H = 1.42f, CAGE_BASE = 0.15f;
         const string CAGE_FRAME = "#b9c1d0";
 
         static void RollCage(GeoBuilder b)
