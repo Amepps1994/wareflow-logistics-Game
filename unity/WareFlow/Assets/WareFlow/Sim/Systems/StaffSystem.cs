@@ -443,18 +443,22 @@ namespace WareFlow.Sim.Systems
         /// <summary>Someone's level or trait was set by hand (training, the debug tools, tests): the office's effect follows at once.</summary>
         public static void OfficeChanged(GameState s) => OfficeEffects.OfficeChanged(s);
 
-        /// <summary>Fill in traits and experience for staff from a save made before they existed.</summary>
-        public static void EnsureSkills(GameState s)
+        /// <summary>
+        /// Fill in traits and experience for staff from a save made before they existed. A C# member always holds a trait
+        /// and a number, so the save system names the staff whose record had no trait it knows (`noTrait`) or no finite
+        /// experience (`noXp`): what the original finds missing on the member itself.
+        /// </summary>
+        public static void EnsureSkills(GameState s, ICollection<string> noTrait = null, ICollection<string> noXp = null)
         {
             foreach (var m in Members(s))
             {
-                if (!TRAIT_BY_ID.ContainsKey(m.trait))
+                if (!TRAIT_BY_ID.ContainsKey(m.trait) || (noTrait != null && noTrait.Contains(m.id)))
                 {
                     int n = 0;
                     if (m.id.Length > 3 && double.TryParse(m.id.Substring(3), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && Js.Finite(v)) n = (int)v;
                     m.trait = TraitFor(s.seed, n, m.role, m.shift);
                 }
-                if (!Js.Finite(m.xp)) m.xp = TRAIT_BY_ID[m.trait].startXp ?? 0;
+                if (!Js.Finite(m.xp) || (noXp != null && noXp.Contains(m.id))) m.xp = TRAIT_BY_ID[m.trait].startXp ?? 0;
             }
         }
 

@@ -237,6 +237,14 @@ namespace WareFlow.Sim.Save
 
         static bool IsWeatherKind(JToken v) => v != null && v.Type == JTokenType.String && WEATHER.Contains((string)v);
 
+        /// <summary>A trait the game knows by its id (the original's `TRAIT_BY_ID[m.trait]`).</summary>
+        static bool IsTraitId(JToken v)
+        {
+            if (v == null || v.Type != JTokenType.String) return false;
+            foreach (var t in Staff.TRAITS) if (t.id.ToString() == (string)v) return true;
+            return false;
+        }
+
         /// <summary>A traffic record read back from a save: well-formed buckets only, no more than TrafficMeter.keep.</summary>
         static TrafficRecord ReadTraffic(JToken raw)
         {
@@ -464,6 +472,24 @@ namespace WareFlow.Sim.Save
             foreach (var m in Records(o["staff"]))
                 if (m["dismissedAt"] == null || m["dismissedAt"].Type == JTokenType.Null)
                     m["dismissedAt"] = m["dismissed"]?.Type == JTokenType.Boolean && (bool)m["dismissed"] ? o["time"] : -1;
+            // from before traits and experience: a record without a trait the game knows, or without a finite number of
+            // hours, gets them in EnsureSkills (the original sees them missing on the member; here the record says so)
+            var noTrait = new HashSet<string>();
+            var noXp = new HashSet<string>();
+            foreach (var m in Records(o["staff"]))
+            {
+                string mid = m["id"]?.Type == JTokenType.String ? (string)m["id"] : null;
+                if (!IsTraitId(m["trait"]))
+                {
+                    m.Remove("trait");
+                    if (mid != null) noTrait.Add(mid);
+                }
+                if (!IsFinite(m["xp"]))
+                {
+                    m.Remove("xp");
+                    if (mid != null) noXp.Add(mid);
+                }
+            }
             foreach (var f in Records(o["forklifts"]))
             {
                 Default(f, "driverId", JValue.CreateNull());
@@ -533,7 +559,7 @@ namespace WareFlow.Sim.Save
                 outState.staffing = StaffSystem.EmptyStaffing(L.docks.Count);
                 StaffSystem.CrewAtPosts(outState, L);
             }
-            StaffSystem.EnsureSkills(outState); // a save from before traits and experience
+            StaffSystem.EnsureSkills(outState, noTrait, noXp); // a save from before traits and experience
             // from before a bay kept its number as the car park grew (1.5.0): a car in row C stays where it was
             foreach (var m in outState.staff.ValuesInPlace) if (m.bay != null && m.bay.Value >= 0) m.bay = CarPark.BayFromBefore(outState.upgrades.Get(UpgradeId.carPark), m.bay.Value);
             StaffSystem.AssignBays(outState); // a save from before the car park: the people on site have their cars in it
