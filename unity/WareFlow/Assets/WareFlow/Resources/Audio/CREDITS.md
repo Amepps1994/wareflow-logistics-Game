@@ -115,5 +115,11 @@ Loop: the yard in the background. A seamless 12.0 s loop of the outdoor recordin
 - "AMBLM air conditioner rumble loop" by LudwigMueller, CC0 1.0: https://freesound.org/people/LudwigMueller/sounds/202517/. Edited by ALEXbr for AltSFX; that file is listed as CC0 too.
   Taken from AltSFX, a sound set for OpenTTD by ALEXbr: https://github.com/ALEX11BR/AltSFX/blob/415c375e46ec17682d12b0a61f618769d9ae66ea/src/wav/11.wav
 
+## Made by the game
+
+The rain on the yard, the rain drumming on the warehouse roof heard from inside, and the conveyors' rollers are not
+recordings: the game makes them from noise and tones when it starts (Game/SoundSynth.cs), as does the small synth that
+stands in for any one-off sound whose file above is missing. There is nothing of anyone else's in them to credit.
+
 Licences: CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ ·
 CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/

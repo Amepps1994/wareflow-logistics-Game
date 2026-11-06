@@ -1315,7 +1315,7 @@ namespace WareFlow.Game
                     // the second click of a double-click would train the next level too
                     if (evt is IPointerEvent pe && pe.clickCount > 1) return;
                     if (!FloorOnce($"train:{pid}")) return;
-                    Run(() => cmd.TrainStaff(pid));
+                    Run(() => Warned(cmd.TrainStaff(pid)));
                 };
                 skills.Add(train);
             }

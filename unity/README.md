@@ -62,6 +62,7 @@ From the repository root, with the TypeScript game's `node_modules` in place:
 npx.cmd tsx unity/Sim/Dump/layout-dump.ts unity/Sim/WareFlow.Sim.Tests/Fixtures/layout-ts.json
 node unity/Sim/Dump/math-dump.mjs unity/Sim/WareFlow.Sim.Tests/Fixtures/math-ts.json
 npx.cmd tsx unity/Sim/Dump/sim-dump.ts unity/Sim/WareFlow.Sim.Tests/Fixtures/sim-ts.json
+npx.cmd tsx unity/Sim/Dump/soundscape-dump.ts unity/Sim/WareFlow.Sim.Tests/Fixtures/soundscape-ts.json
 npx.cmd tsx unity/Sim/Dump/save-dump.ts unity/Sim/WareFlow.Sim.Tests/Fixtures/saves-ts.json
 ```
 
@@ -117,10 +118,16 @@ settings go on a copy of the URP asset made at start in a player build only, so 
 
 ## Sound
 
-`Game/GameAudio.cs` plays the original's samples (`Resources/Audio`, licences and sources in `Resources/Audio/CREDITS.md`, which
-ships with the game): the yard's ambience, an engine or motor loop for each of the few busiest trucks and forklifts near
-the view, and the simulation's one-off sounds where they happen. The listener stands where the camera looks, so sounds
-fade out between 15 and 70 m from it, and closer views are louder, as in the original.
+`Game/GameAudio.cs` is the original's audio service, playing its samples (`Resources/Audio`, licences and sources in
+`Resources/Audio/CREDITS.md`, which ships with the game, and in Settings under Sound credits). What the view should sound
+like is `Sim/Audio/Soundscape.cs`, the original's soundscape in C# (`SoundscapeTests` checks it against the TypeScript
+game, value for value): six loops follow it, ramping smoothly (truck engines, forklift motors, the yard's ambience, the
+rain on the yard giving way to the rain drumming on the roof as the view goes inside, and the conveyors' rollers under
+moving loads; the last three made by `Game/SoundSynth.cs`), and the few loudest trucks and forklifts near the view each
+get a loop of their own, panned across the screen and pitched by their speed. Everything is heard from where the camera
+looks (full within 15 m, gone by 70 m, louder closer in); the simulation's one-off sounds play where they happen, panned
+and rate-limited as the original's, with a synth standing in for any sample that is missing. Pausing silences the
+vehicles, the Ambience setting the loops, and a minimised window everything.
 
 ## The HUD
 
