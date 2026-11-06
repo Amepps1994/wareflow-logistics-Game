@@ -201,7 +201,7 @@ namespace WareFlow.Game
             foreach (var s in sums)
                 if (s != null) used++;
             // by the time each was saved (not its text), the lower slot on a tie
-            var latest = SlotOrder.Latest(sums, s => s != null && !s.unreadable, s => s.savedAt);
+            var latest = SlotStore.Latest(sums);
             // Continue: the career saved last (or the one waiting behind the title screen)
             if (latest != null && replacing == null && !profileForm)
             {
