@@ -234,7 +234,21 @@ namespace WareFlow.Sim.Layout
             var ids = new List<string>();
             foreach (var d in defs) ids.Add(d.id);
             string key = L.signature + "|" + string.Join(",", ids);
-            if (L.conveyorCache.TryGetValue(key, out var hit)) return hit;
+            // locked as GetLayout's cache is: a layout is shared by every game on the same fixtures, and the tests run
+            // games on several threads at once (the game itself reads it from one)
+            lock (L.conveyorCache)
+            {
+                if (L.conveyorCache.TryGetValue(key, out var hit)) return hit;
+                var built = BuildNet(L, defs, ids, key);
+                if (L.conveyorCache.Count > 32) L.conveyorCache.Clear();
+                L.conveyorCache[key] = built;
+                return built;
+            }
+        }
+
+        /// <summary>The conveyor line ConveyorNetOf caches, for the docks `defs` (by x) with ids `ids`.</summary>
+        static ConveyorNet BuildNet(SiteLayout L, List<DockDef> defs, List<string> ids, string key)
+        {
             var side = defs[0].side;
             double highZ = FeederZsOf(side).highZ;
             var run = SortRunOf(L);
@@ -316,8 +330,6 @@ namespace WareFlow.Sim.Layout
                 net.order.Add(LOOP);
                 net.loopEntersAt = root.cum[3];
             }
-            if (L.conveyorCache.Count > 32) L.conveyorCache.Clear();
-            L.conveyorCache[key] = net;
             return net;
         }
 
