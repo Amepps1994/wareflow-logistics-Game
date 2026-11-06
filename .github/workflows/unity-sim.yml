@@ -70,29 +70,35 @@ jobs:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       new: ${{ steps.check.outputs.new }}
     steps:
-      # the history without file contents: enough for git log to see which commits touched which paths
+      # the history without file contents: enough for git to compare two commits' trees
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           filter: blob:none
 
-      # main's own line (--first-parent), so a pull request merged today counts even when its branch's commits are
-      # days old: the merge commit carries today's date and differs from main before it (a path-filtered history of
-      # all commits, as the commits API gives, hides such a merge and dates the change by the branch's commits)
-      - name: Commits on main in the last day for unity/, the peaks baseline or this workflow
+      # what main has gained since the last nightly that passed, not a time window: a nightly that GitHub drops or
+      # starts late, a branch merged days after its last commit, or one pushed with its own older dates would all fall
+      # between two windows. A passed nightly either ran the whole suite or had nothing new since the one before. With
+      # no such nightly, or a commit git does not know (history rewritten), the run goes ahead
+      - name: Changes on main since the last nightly that passed, for unity/, the peaks baseline or this workflow
         id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          since=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-          if c=$(git log --first-parent --since="$since" -1 --format=%H "$GITHUB_SHA" -- unity tests/fixtures/peaks .github/workflows/unity-sim.yml); then
-            if [ -n "$c" ]; then new=true; else new=false; fi
+          prev=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/unity-sim.yml/runs?event=schedule&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""') || prev=""
+          if [ -n "$prev" ] && git cat-file -e "$prev^{commit}" 2>/dev/null && changed=$(git diff --name-only "$prev" "$GITHUB_SHA" -- unity tests/fixtures/peaks .github/workflows/unity-sim.yml); then
+            if [ -n "$changed" ]; then new=true; else new=false; fi
           else
             new=true
           fi
           echo "new=$new" >> "$GITHUB_OUTPUT"
-          echo "Commits for the C# side since $since: $new"
+          echo "Last nightly that passed: ${prev:-none}; changes for the C# side since then: $new"
 
   full:
     name: Whole suite and peaks
