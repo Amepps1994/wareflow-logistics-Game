@@ -29,8 +29,9 @@ namespace WareFlow.Game
 
     /// <summary>
     /// Runs the C# simulation in play mode: the company's network of sites, advanced every frame by the real time passed
-    /// at the chosen speed, the world view drawing the site on screen and the HUD over it. Number keys 0, 1, 2, 4 and 8
-    /// set the speed (0 pauses) and Space pauses, as in the original game.
+    /// at the chosen speed, the world view drawing the site on screen and the HUD over it. Space pauses and resumes; the
+    /// top row's 1, 2, 3 and 4 set 1×, 2×, 4× and 8× by where the keys sit (as in the original game), and the number
+    /// pad's 1, 2, 4 and 8 the speed they name.
     ///
     /// The game opens on the title screen (Hud) with a live world idling behind it; from there the player continues a
     /// career, starts a new one or a quick start in a free save slot (three, as the original), loads, exports, imports
