@@ -349,7 +349,7 @@ namespace WareFlow.Game
             var l = Ui.T(text, Theme.FsXs, Theme.Violet700, false, false);
             Theme.Weight(l, 700);
             l.style.backgroundColor = Theme.Violet100;
-            Ui.Round(l, 999);
+            Theme.Pill(l);
             Padding(l, 1, 6, 1, 6);
             l.style.flexShrink = 0;
             return l;

@@ -290,7 +290,7 @@ namespace WareFlow.Game
             e.paddingLeft = s.compact ? 7 : 9;
             e.paddingRight = s.compact ? 8 : 9;
             // .wf-wl radius 9; .wf-wl--compact a full pill
-            float radius = s.compact ? 999 : 9;
+            float radius = s.compact ? 12 : 9;
             e.borderTopLeftRadius = e.borderTopRightRadius = e.borderBottomLeftRadius = e.borderBottomRightRadius = radius;
             e.marginTop = -9;
             float a = s.compact ? 7 : 10;
@@ -419,7 +419,7 @@ namespace WareFlow.Game
             el.style.paddingBottom = 3;
             el.style.paddingLeft = 9;
             el.style.paddingRight = 9;
-            Ui.Round(el, 999);
+            Theme.Pill(el);
             el.style.opacity = 0;
             labelLayer.Add(el);
             floats.Add(new FloatEl { el = el, pos = pos, age = 0 });

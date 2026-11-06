@@ -113,7 +113,7 @@ namespace WareFlow.Game
                 // .badge (white numerals on the darker green, red for something wrong) or, on Goals, .count (Ink600 on Ink100)
                 var badge = Ui.T("", Theme.FsCaption, id == HudTab.goals ? Theme.Ink600 : Color.white, true, false);
                 badge.style.backgroundColor = id == HudTab.goals ? Theme.Ink100 : Theme.Green700;
-                Ui.Round(badge, 999);
+                Theme.Pill(badge);
                 badge.style.minWidth = 19;
                 badge.style.height = 19;
                 StyleRp.Padding(badge, 0, id == HudTab.goals ? 6 : 5, 0, id == HudTab.goals ? 6 : 5);

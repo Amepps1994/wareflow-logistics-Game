@@ -419,7 +419,7 @@ namespace WareFlow.Game
         {
             var l = Text(text, size, ink, 700, false);
             l.style.backgroundColor = face;
-            Ui.Round(l, 999);
+            Theme.Pill(l);
             l.style.paddingTop = 1;
             l.style.paddingBottom = 1;
             l.style.paddingLeft = padX;
@@ -466,7 +466,7 @@ namespace WareFlow.Game
         {
             var l = Text(text, Theme.FsCaption, up ? Theme.Green700 : Theme.Red700, 600, false);
             l.style.backgroundColor = up ? Theme.Green100 : Theme.Red100;
-            Ui.Round(l, 999);
+            Theme.Pill(l);
             l.style.paddingLeft = 5;
             l.style.paddingRight = 5;
             return l;

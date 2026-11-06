@@ -169,7 +169,7 @@ namespace WareFlow.Game
             var l = T(text, Theme.FsCaption, Theme.ToneInk(tone), false, false);
             Theme.Weight(l, 600);
             l.style.backgroundColor = Theme.ToneSoft(tone);
-            Round(l, 999);
+            Theme.Pill(l);
             Pad(l, 2, 8);
             l.style.flexShrink = 0;
             return l;

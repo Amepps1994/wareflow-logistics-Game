@@ -204,6 +204,19 @@ namespace WareFlow.Game
             e.style.borderTopColor = e.style.borderBottomColor = e.style.borderLeftColor = e.style.borderRightColor = c;
         }
 
+        /// <summary>A full pill (CSS border-radius: 999px). UI Toolkit scales radii that pass half a side down together, which
+        /// turns a wide box into an oval; this keeps the radius at half the laid-out height instead.</summary>
+        public static void Pill(VisualElement e)
+        {
+            Ui.Round(e, 10);
+            e.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                float h = e.resolvedStyle.height;
+                if (float.IsNaN(h) || h <= 0) return;
+                Ui.Round(e, Mathf.Floor(h / 2));
+            });
+        }
+
         /// <summary>A panel's frame: the glass, the hairline and the extra-large radius (RightPanel.module.css .panel).</summary>
         public static void PanelFrame(VisualElement e, float radius = RadiusXl)
         {

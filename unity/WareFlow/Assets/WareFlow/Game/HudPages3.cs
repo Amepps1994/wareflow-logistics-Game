@@ -612,7 +612,7 @@ namespace WareFlow.Game
                 // .streak: a pill in amber-100 with the flame and the count in bold amber-700
                 var sr = Ui.Row(3);
                 sr.style.backgroundColor = Theme.Amber100;
-                Ui.Round(sr, 999);
+                Theme.Pill(sr);
                 Ui.Pad(sr, 1, 7);
                 sr.tooltip = $"{d.streak} days in a row: the reward is {Js.S(bonus)}% higher";
                 Ui.Kids(sr, Icon("flame", 13, Theme.Amber700), Ui.T(Js.S(d.streak), Theme.FsCaption, Theme.Amber700, true, false));
