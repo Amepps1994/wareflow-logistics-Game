@@ -54,6 +54,24 @@ C# simulation with the TypeScript game: the layouts, the maths, seven whole-game
 (every value of the game state at every snapshot), and four saved careers from 1.4.0 to 1.11.0 loaded and played on as
 a network of sites.
 
+### The original's unit tests
+
+`WareFlow.Sim.Tests/Ported/` holds the TypeScript unit tests (`tests/*.test.ts`) in C#, on the same shared helpers:
+
+- `Harness.cs` is `tests/harness.ts`. `harness(opts)` is `Harness.Create(tutorial:, seed:, start:)` (named options, as
+  the original's object literal: `Harness.Create(start: "unit")`), returning a `SimHarness` (the original's `Harness`)
+  with `sim`, `cmd`, `s`, `L()`, `Ctx()` and `Run(seconds, until)`. `ClassicUnit`, `Quiet`, `AutoResolve`,
+  `FillRacks` and `Fingerprint` keep their names; `Spread(s, "traffic", x)` is `{ ...s, traffic: x }` and
+  `Stringify` is `JSON.stringify` as V8 writes it. A fingerprint compares with other fingerprints made in C#, not with
+  the TypeScript game's string (key order and null members differ).
+- `Invariants.cs` is `tests/invariants.ts`: `CheckInvariants` (locks, pallets, tasks, numbers; each also on its own)
+  with the original's messages word for word, `FootprintDepth` and `FootprintsOverlap`.
+- `HarnessTests` and `InvariantsTests` check both against the TypeScript helpers (`Fixtures/harness-ts.json.gz`, made
+  by `Dump/harness-dump.ts`): the same runs to the same ticks and states, the same footprints, and the same violation
+  lists for states broken one way at a time.
+
+`pwsh unity/Sim/test.ps1 --filter FullyQualifiedName~WareFlow.Sim.Tests.Ported` runs them all.
+
 ## Refreshing a fixture
 
 From the repository root, with the TypeScript game's `node_modules` in place:
@@ -65,7 +83,8 @@ npx.cmd tsx unity/Sim/Dump/sim-dump.ts unity/Sim/WareFlow.Sim.Tests/Fixtures/sim
 npx.cmd tsx unity/Sim/Dump/save-dump.ts unity/Sim/WareFlow.Sim.Tests/Fixtures/saves-ts.json
 ```
 
-then gzip each to `*.json.gz` and delete the `.json`. The save dump reads `tests/fixtures/saves`, copied to
+(and the others in `Dump/` the same way, such as `npx.cmd tsx unity/Sim/Dump/harness-dump.ts
+unity/Sim/WareFlow.Sim.Tests/Fixtures/harness-ts.json`), then gzip each to `*.json.gz` and delete the `.json`. The save dump reads `tests/fixtures/saves`, copied to
 `Fixtures/saves` for the C# side.
 
 ## Screenshots from the command line

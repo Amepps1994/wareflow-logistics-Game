@@ -115,18 +115,22 @@ namespace WareFlow.Sim.Layout
         public static List<Bay> CarParkBays(double level)
         {
             int lvl = Math.Max(0, Math.Min(CAR_PARK_LEVELS.Count, (int)MathUtil.Round(level)));
-            if (!cache.TryGetValue(lvl, out var bays))
+            // locked: the game reads it from one thread, the tests from several at once
+            lock (cache)
             {
-                bays = new List<Bay>();
-                foreach (var row in ROWS_AT[lvl])
+                if (!cache.TryGetValue(lvl, out var bays))
                 {
-                    var r = ROWS[row];
-                    for (int k = 0; k < r.xs.Length; k++)
-                        bays.Add(new Bay { id = FIRST_BAY[row] + k, row = row, x = r.xs[k], z = r.z, heading = r.heading, front = new Vec2(r.xs[k], r.frontZ) });
+                    bays = new List<Bay>();
+                    foreach (var row in ROWS_AT[lvl])
+                    {
+                        var r = ROWS[row];
+                        for (int k = 0; k < r.xs.Length; k++)
+                            bays.Add(new Bay { id = FIRST_BAY[row] + k, row = row, x = r.xs[k], z = r.z, heading = r.heading, front = new Vec2(r.xs[k], r.frontZ) });
+                    }
+                    cache[lvl] = bays;
                 }
-                cache[lvl] = bays;
+                return bays;
             }
-            return bays;
         }
 
         /// <summary>A bay by its number at a car park level; null when the car park has no such bay.</summary>
