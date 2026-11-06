@@ -81,6 +81,8 @@ namespace WareFlow.Game
             BuildInterior(L, sim.state);
             BuildSite(L, sim.state);
             BuildShell(L, sim.state);
+            BuildFloorWear(L);
+            BuildYardWear(sim.state.siteId, L.hub);
         }
 
         /// <summary>What the static world is built from: the layout, and the upgrades that add furniture (the automated sorter, the breakroom).</summary>
@@ -155,6 +157,7 @@ namespace WareFlow.Game
             SyncPeopleModels(s, alpha);
             UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
             PoseDockGear(s, alpha);
+            UpdateWear();
             SyncConveyors(s, L, alpha, Time.unscaledDeltaTime);
             SyncHub(s, L, alpha);
             SyncSiteBuildings(s, L);

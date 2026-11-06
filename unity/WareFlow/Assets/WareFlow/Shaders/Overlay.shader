@@ -1,5 +1,6 @@
 // Markers over the world (the original's MeshBasicMaterial on the selection brackets, routes, rings and pins): flat
-// colour from the vertices times a tint (and a texture's coverage, for text), unlit, blended over what is behind, never writing depth. _ZTest set to
+// colour from the vertices times a tint (and a texture's coverage, for text, or its colour too, for the floor's and
+// the yard's decals), unlit, blended over what is behind, never writing depth. _ZTest set to
 // Always draws a marker through whatever stands in front of it (the cause of a wait, deep among the racks); a
 // destination blend of One adds light instead (lamplight pools and headlight beams after dark).
 Shader "WareFlow/Overlay"
@@ -12,6 +13,7 @@ Shader "WareFlow/Overlay"
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Source blend", Float) = 5
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Destination blend", Float) = 10
         _Additive ("Adds light (fades in fog)", Float) = 0
+        _TexColor ("Texture's colour too (decals)", Float) = 0
     }
 
     SubShader
@@ -43,6 +45,7 @@ Shader "WareFlow/Overlay"
                 float _SrcBlend;
                 float _DstBlend;
                 float _Additive;
+                float _TexColor;
             CBUFFER_END
 
             struct Attributes
@@ -73,8 +76,9 @@ Shader "WareFlow/Overlay"
             half4 frag(Varyings i) : SV_Target
             {
                 // the texture only covers (a font's glyphs); markers have none and sample white
-                half cover = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).a;
-                half4 c = i.color * _BaseColor * half4(1, 1, 1, cover);
+                // (a decal takes the texture's colour as well)
+                half4 t = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
+                half4 c = i.color * _BaseColor * half4(lerp(half3(1, 1, 1), t.rgb, (half)_TexColor), t.a);
                 // into the fog as the rest of the world goes: towards its colour, or (light added) fading out
                 half3 fogged = MixFog(c.rgb, i.fog);
                 half visible = ComputeFogIntensity(i.fog);
