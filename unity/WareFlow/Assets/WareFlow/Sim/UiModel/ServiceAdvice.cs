@@ -89,11 +89,14 @@ namespace WareFlow.Sim.UiModel
             public const double faultShare = 0.8;
             /// <summary>Game minutes a breakdown waited out stops a forklift for (eventSystem: 90 sim seconds).</summary>
             public const double stopMinutes = 15;
-            /// <summary>Load (with one forklift off) from which a shift is too busy to spare one: the night for a service, the rush for a fault.</summary>
-            public const double busyFrom = 0.8;
-            /// <summary>Call-outs saved against the fee: from this many times the fee a service is advised, from `weighFrom` worth weighing.</summary>
+            /// <summary>
+            /// Load (with one forklift off) from which a shift is too busy to spare one: the night for a service, the rush for a
+            /// fault. Settable, as a member of the original's ADVICE object is (tests/advice.test.ts tries a busy night).
+            /// </summary>
+            public static double busyFrom = 0.8;
+            /// <summary>Call-outs saved against the fee: from this many times the fee a service is advised, from `weighFrom` worth weighing (settable, as busyFrom is).</summary>
             public const double adviseFrom = 2;
-            public const double weighFrom = 1.2;
+            public static double weighFrom = 1.2;
             /// <summary>A forklift whose cover has this many game hours left counts as covered.</summary>
             public const double coveredHours = 24;
             /// <summary>Cash to keep in hand after the fee (no advice to spend below it).</summary>
