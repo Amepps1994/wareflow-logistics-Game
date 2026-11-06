@@ -706,14 +706,16 @@ namespace WareFlow.Game
             if (!legacy) careerTrackerSizeText.text = Warehouse.SizeDef(Warehouse.SiteSize(s)).name;
         }
 
-        /// <summary>'[' and ']': the previous or next open site, in network order.</summary>
+        /// <summary>
+        /// '[' and ']': the previous or next open site, in network order. Read by the character typed (HudKeys.Shortcut
+        /// keeps the press for this), not by where the keys sit: on QWERTZ the key where US has ] types +, which zooms.
+        /// </summary>
         void BarSiteKeys(Network net)
         {
-            var kb = Keyboard.current;
-            // (not while the player types in a field: the search box, the profile's name)
-            if (kb == null || runner.InTitle || TypingInHud() || runner.KeysTaken) return;
-            int dir = kb.rightBracketKey.wasPressedThisFrame ? 1 : kb.leftBracketKey.wasPressedThisFrame ? -1 : 0;
-            if (dir == 0) return;
+            int dir = siteKey;
+            siteKey = 0;
+            // (not while the player types in a field: the search box, the profile's name; nor with the orders menu open)
+            if (dir == 0 || runner.InTitle || TypingInHud() || runner.KeysTaken) return;
             var order = net.Order();
             if (order.Count < 2)
             {

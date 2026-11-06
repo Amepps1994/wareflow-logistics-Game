@@ -431,7 +431,7 @@ namespace WareFlow.Game
             ("Yard tractor selected", "Right-click a dock to send it to wait beside that door"),
         };
 
-        /// <summary>A key that goes by where it sits (pan, rotate, the sites), named as the player's layout prints it (as the camera toolbar names Q and E).</summary>
+        /// <summary>A key that goes by where it sits (pan, rotate), named as the player's layout prints it (as the camera toolbar names Q and E).</summary>
         static string HelpKeyAt(Func<Keyboard, UnityEngine.InputSystem.Controls.KeyControl> key, string us)
         {
             var kb = Keyboard.current;
@@ -441,9 +441,10 @@ namespace WareFlow.Game
 
         /// <summary>
         /// The keyboard list, as HudKeys, HudTopBar and GameRunner read the keys: the lettered shortcuts as the player has
-        /// bound them (Settings → Controls, Keybinds.Cap), the keys that go by position as the layout prints them, the
-        /// debug panel's key while developer tools are on, and the window keys where there is a window to manage (the
-        /// original's DESKTOP_KEYS; WindowState takes F11 and Alt+Enter).
+        /// bound them (Settings → Controls, Keybinds.Cap), the keys that go by position as the layout prints them, a line
+        /// for any shortcut this layout puts on one of those keys (it does not fire there), the debug panel's key while
+        /// developer tools are on, and the window keys where there is a window to manage (the original's DESKTOP_KEYS;
+        /// WindowState takes F11 and Alt+Enter).
         /// </summary>
         List<(string[] keys, string v)> OvHelpKeys()
         {
@@ -460,7 +461,8 @@ namespace WareFlow.Game
                 (new[] { "Esc" }, "Close a menu or this help, stop following, deselect, then close the open page"),
                 (new[] { "Tab" }, "Cycle trucks and forklifts (Shift+Tab back)"),
                 (new[] { K("nextIssue") }, $"Next thing that needs attention{back}"),
-                (new[] { HelpKeyAt(k => k.leftBracketKey, "["), HelpKeyAt(k => k.rightBracketKey, "]") }, "Previous / next site"),
+                // by the character typed (HudKeys.Shortcut), wherever the layout puts it
+                (new[] { "[", "]" }, "Previous / next site"),
                 (new[] { K("goals") }, "Goals and achievements (again to close)"),
                 (new[] { K("schedule") }, "Dock schedule (again to close)"),
                 (new[] { K("page") }, "Close the open page, or open the last one again"),
@@ -475,6 +477,15 @@ namespace WareFlow.Game
                 (new[] { K("search") }, "Search"),
                 (new[] { K("help"), "?" }, "This help (the keys can be changed in Settings → Controls)"),
             };
+            // a shortcut whose key this layout puts on a pan, rotate or speed key does not fire from it (Dvorak's O on
+            // the S key, Colemak's R and F on S and E): said here, so the list above stays true
+            var clash = new List<string>();
+            foreach (var def in Keybinds.SHORTCUTS)
+                if (Keybinds.OnPositionalKey(Keybinds.BoundKey(def.id, Keybinds.Current))) clash.Add(K(def.id));
+            if (clash.Count > 0)
+                rows.Add((clash.ToArray(), clash.Count == 1
+                    ? "On this keyboard this key pans, rotates or sets the speed, so its shortcut does not fire from it: move the shortcut in Settings → Controls"
+                    : "On this keyboard these keys pan, rotate or set the speed, so their shortcuts do not fire from them: move the shortcuts in Settings → Controls"));
             if (DevToolsOn) rows.Add((new[] { "`" }, "Debug panel (with developer tools on)"));
             if (WindowState.Available) rows.Add((new[] { "F11" }, "Fullscreen (Alt+Enter too)"));
             return rows;
