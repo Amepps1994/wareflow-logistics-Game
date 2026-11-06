@@ -565,7 +565,7 @@ namespace WareFlow.Game
             Line("Labels", "Chips over trucks and forklifts: the busy ones, all of them, or only what you select", Choice("labels", GameSettings.Labels, new[] { ("smart", "Smart"), ("all", "All"), ("off", "Off") }));
             Line("Cutaway", "The walls and roof come away close in or for something inside", Choice("cutaway", GameSettings.Cutaway, new[] { ("auto", "Auto"), ("on", "Always"), ("off", "Never") }));
             Line("Edge scrolling", "Pan when the pointer touches the screen edge.", Toggle("edgePan", GameSettings.EdgePan));
-            Line("Reduced motion", "The camera jumps instead of gliding, and fewer UI animations. Also follows the system setting.", Toggle("reducedMotion", GameSettings.ReducedMotion));
+            Line("Reduced motion", "The camera jumps instead of gliding, and the selection, pins and figures hold still. Also follows the system setting.", Toggle("reducedMotion", GameSettings.ReducedMotion));
             Line("Day and night", "Off keeps the early afternoon light", Toggle("dayNight", GameSettings.DayNight));
             Line("Weather", "Rain, snow and fog in the world (the weather still affects the work)", Toggle("weather", GameSettings.Weather));
             Section("Game");

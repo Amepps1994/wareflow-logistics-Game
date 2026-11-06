@@ -527,7 +527,9 @@ namespace WareFlow.Game
             BuildMarkers();
             var sel = selection;
             float time = Time.unscaledTime;
-            float pulse = Mathf.Sin(time * 4.2f) * 0.12f;
+            // Reduced motion: the brackets, the target's ring and the pins hold still
+            bool calm = GameSettings.Calm;
+            float pulse = calm ? 0 : Mathf.Sin(time * 4.2f) * 0.12f;
             selBrackets.Set(Footprints.Of(s, L, sel, alpha), 0.55f + pulse, 0.22f);
             var hov = hover != null && (sel == null || sel.kind != hover.kind || sel.id != hover.id) ? hover : null;
             var previewRef = PreviewTarget(sel, hover);
@@ -560,13 +562,13 @@ namespace WareFlow.Game
                 var p = r.target.Value;
                 targetRing.gameObject.SetActive(true);
                 targetPin.gameObject.SetActive(true);
-                float k = 1 + Mathf.Sin(time * 4) * 0.06f;
+                float k = calm ? 1 : 1 + Mathf.Sin(time * 4) * 0.06f;
                 targetRing.localScale = new Vector3(k, 1, k);
                 targetRing.localPosition = W(p.x, p.y + 0.07, p.z);
-                targetPin.localPosition = W(p.x, p.y + 3.2 + Mathf.Sin(time * 3) * 0.25f, p.z);
+                targetPin.localPosition = W(p.x, p.y + 3.2 + (calm ? 0 : Mathf.Sin(time * 3) * 0.25f), p.z);
                 targetPin.rotation = facing;
             }
-            // alert pins, bobbing
+            // alert pins, bobbing (still with Reduced motion)
             var list = AlertPins(s, L, interior, alpha);
             while (pins.Count < list.Count)
             {
@@ -584,7 +586,7 @@ namespace WareFlow.Game
                 if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
                 var p = list[i];
                 mf.sharedMesh = PinMesh(p.color);
-                t.localPosition = W(p.x, p.y + Mathf.Sin(time * 2.6f + i) * 0.22f, p.z);
+                t.localPosition = W(p.x, p.y + (calm ? 0 : Mathf.Sin(time * 2.6f + i) * 0.22f), p.z);
                 t.rotation = facing;
             }
         }

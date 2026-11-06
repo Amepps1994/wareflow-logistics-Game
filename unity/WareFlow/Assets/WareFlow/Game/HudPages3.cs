@@ -135,7 +135,10 @@ namespace WareFlow.Game
 
         readonly Dictionary<string, Eased> eased = new Dictionary<string, Eased>();
 
-        /// <summary>A number that counts to its new value over 0.65 s and, unless `flash` is off, shows green or red for 0.9 s.</summary>
+        /// <summary>
+        /// A number that counts to its new value over 0.65 s and, unless `flash` is off, shows green or red for 0.9 s. With
+        /// Reduced motion it shows the new value at once, the colour still saying which way it went (the original's).
+        /// </summary>
         Label AnimatedNumber(string key, double value, Func<double, string> format, int size = 20, bool flash = true)
         {
             if (!eased.TryGetValue(key, out var a))
@@ -159,7 +162,7 @@ namespace WareFlow.Game
             Theme.Weight(l, 800);
             void Tick()
             {
-                float k = Mathf.Clamp01((Time.unscaledTime - a.start) / 0.65f);
+                float k = GameSettings.Calm ? 1 : Mathf.Clamp01((Time.unscaledTime - a.start) / 0.65f);
                 double e = 1 - Math.Pow(1 - k, 3);
                 a.shown = k >= 1 ? a.to : a.from + (a.to - a.from) * e;
                 l.text = format(a.shown);

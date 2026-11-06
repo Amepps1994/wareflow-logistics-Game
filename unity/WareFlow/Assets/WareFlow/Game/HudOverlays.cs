@@ -1206,6 +1206,8 @@ namespace WareFlow.Game
         void UpdateToastTimers()
         {
             float now = Time.unscaledTime;
+            // Reduced motion: no bar running down (the original's drains at once); the notice still goes when its time is up
+            bool calm = GameSettings.Calm;
             for (int i = toastTimers.Count - 1; i >= 0; i--)
             {
                 var (fill, start, life) = toastTimers[i];
@@ -1214,7 +1216,7 @@ namespace WareFlow.Game
                     toastTimers.RemoveAt(i);
                     continue;
                 }
-                fill.style.width = Length.Percent((1 - (now - start) / life) * 100);
+                fill.style.width = Length.Percent(calm ? 0 : (1 - (now - start) / life) * 100);
             }
         }
 

@@ -116,7 +116,9 @@ namespace WareFlow.Game
         /// <summary>
         /// Less motion, from Settings → Reduced motion or the system's own preference (Windows: Show animations off, which
         /// is what the original's browser engine reads as prefers-reduced-motion): the camera snaps instead of gliding and
-        /// never coasts, the scanning arm holds still, the conveyors' rollers and trays stand, the floating texts only fade.
+        /// never coasts, the scanning arm holds still, the conveyors' rollers and trays stand, the floating texts only fade,
+        /// the selection's brackets, the target's ring and the pins hold still, figures change without counting up and the
+        /// notices' timer bars are not drawn. The camera still moves when the player moves it.
         /// </summary>
         public static bool Calm => ReducedMotion || SystemReducedMotion();
 
