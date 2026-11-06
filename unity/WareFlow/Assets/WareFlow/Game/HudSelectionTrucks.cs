@@ -662,14 +662,15 @@ namespace WareFlow.Game
             string truckId = !string.IsNullOrEmpty(sh.truckId) && s.trucks[sh.truckId] != null ? sh.truckId : null;
             string dockRef = !string.IsNullOrEmpty(sh.dockId) ? sh.dockId : sh.plannedDock;
             string dockName = !string.IsNullOrEmpty(dockRef) ? (s.docks[dockRef] != null ? DockName(s.docks[dockRef]) : $"Dock {Describe.Slice(dockRef, 1)}") : null;
-            bool done = sh.status == ShipmentStatus.delivered || sh.status == ShipmentStatus.cancelled;
             string id = sh.id;
+            // what each line has and where its pallets are, and the one thing holding the order up (OrderViews)
+            var v = OrderViews.Lines(s, sh);
 
             // an icon button's place in the head (primitives .iconBtn): no face, Ink600, an Ink100 face under the pointer
             var track = StyleRp.Ghost("Tracking", () => TrackShipmentOnOverview(id), "Show in shipment tracking (Overview)", Theme.FsCaption);
             TruckUi.Head(c, "route", inbound ? Tone.info : Tone.accent, sh.collection ? "Collection of stock left behind" : $"{(inbound ? "Inbound" : "Outbound")} shipment · {sh.priority}", $"#{sh.id}", false, sh.customer,
                 Describe.ShipmentStatusText(sh, s), Describe.ShipmentTone(sh, s), track);
-            if (sh.@short > 0 && !done) TruckUi.Note(c, $"{sh.@short} pallet{(sh.@short == 1 ? "" : "s")} could not be allocated: not enough stock.", Tone.warn);
+            if (v.hold != null) OrderHoldBlock(c, v.hold);
 
             var route = TruckUi.Kvs(Ui.Section(c, "Route"));
             TruckUi.Kv(route, "From", inbound ? sh.origin : here);
@@ -686,12 +687,19 @@ namespace WareFlow.Game
             // Panel .lines: rows 4 apart, 13 px, the quantity in bold
             var lines = new VisualElement();
             lines.style.marginTop = 4;
-            foreach (var l in sh.lines)
+            foreach (var l in v.lines)
             {
                 var r = Ui.Row(8);
                 r.style.marginTop = 4;
-                Ui.Kids(r, TruckUi.Swatch(l.sku, 18), Ui.Grow(Ui.T(Products.Product(l.sku).name, Theme.FsMeta, Theme.Ink900, false, false)), Ui.T($"{l.pallets} pallet{(l.pallets == 1 ? "" : "s")}", Theme.FsMeta, Theme.Ink900, true, false));
+                Ui.Kids(r, TruckUi.Swatch(l.sku, 18), Ui.Grow(Ui.T(l.name, Theme.FsMeta, Theme.Ink900, false, false)), Ui.T($"{l.needed} pallet{(l.needed == 1 ? "" : "s")}", Theme.FsMeta, Theme.Ink900, true, false));
                 lines.Add(r);
+                // under it, where the line's pallets are (in words, the shortfall in amber as well)
+                string where = OrderLineText(l, v);
+                if (where == "") continue;
+                var sub = Ui.T(where, Theme.FsCaption, l.@short > 0 ? Theme.Amber600 : Theme.Ink500);
+                sub.style.marginLeft = 26;
+                sub.style.marginTop = 1;
+                lines.Add(sub);
             }
             products.Add(lines);
             var counts = TruckUi.Kvs(products);
@@ -711,6 +719,50 @@ namespace WareFlow.Game
             TruckUi.Kv(contract, "Value", Format.FmtMoney(sh.revenue));
             if (sh.revenueEarned != 0) TruckUi.Kv(contract, "Earned", Format.FmtMoney(sh.revenueEarned, true), Tone.good);
             if (sh.penaltyCharged != 0) TruckUi.Kv(contract, "Penalties", Format.FmtMoney(-sh.penaltyCharged), Tone.bad);
+        }
+
+        /// <summary>
+        /// A line's pallets in words: "3 allocated · 2 staged · 1 loaded · 1 short" for an order at the site, "2 of 3 received"
+        /// for a delivery; nothing once the order has gone (the counts below say what went).
+        /// </summary>
+        static string OrderLineText(OrderLine l, OrderLinesView v)
+        {
+            if (v.inbound) return l.received != null ? $"{l.received} of {l.needed} received" : "";
+            if (v.gone) return "";
+            string text = $"{l.allocated} allocated · {l.staged} staged · {l.loaded} loaded";
+            return l.@short > 0 ? $"{text} · {l.@short} short" : text;
+        }
+
+        /// <summary>
+        /// What holds an order up, in a note in its tone (the words say it too), what can be done about it, a link to the
+        /// delivery that brings the missing stock or to the truck or forklift at the root of it, and Reorder where the
+        /// order is short of a product nothing is booked to bring.
+        /// </summary>
+        void OrderHoldBlock(VisualElement c, OrderHold hold)
+        {
+            TruckUi.Note(c, hold.text, hold.tone);
+            if (!string.IsNullOrEmpty(hold.hint)) TruckUi.Hint(c, hold.hint).style.marginTop = 6;
+            var go = hold.inboundId != null ? new EntityRef(EntityKind.shipment, hold.inboundId) : hold.cause;
+            if (go == null && hold.reorderSku == null) return;
+            var row = Ui.Row(10);
+            row.style.marginTop = 6;
+            if (hold.reorderSku != null)
+            {
+                string sku = hold.reorderSku;
+                string label = $"Reorder {Products.Product(sku).name} (${Js.S(ECONOMY.reorderFee)})";
+                var b = StyleRp.Act(label, null, StyleRp.Variant.primary, true, $"Book an expedited delivery ({Format.FmtMoney(ECONOMY.reorderFee)} fee)");
+                b.style.height = 26;
+                StyleRp.Padding(b, 0, 9, 0, 9);
+                // the second click of a double-click is dropped (YardOrderButtons)
+                b.RegisterCallback<ClickEvent>(e =>
+                {
+                    if (e.clickCount > 1) return;
+                    Run(() => runner.Commands.ReorderSku(sku));
+                });
+                row.Add(b);
+            }
+            if (go != null) row.Add(TruckUi.Link($"Show {go.id}", () => FollowYardLink(go)));
+            c.Add(row);
         }
     }
 }
