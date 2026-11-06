@@ -263,8 +263,8 @@ namespace WareFlow.Game
             }
             if (!Has(d.truckId) && d.status != DockStatus.offline && d.conveyor != DockConveyor.fitting)
             {
-                // a conveyor door takes deliveries only
-                var waiting = WaitingTrucksFor(s).Filter(k => d.conveyor != DockConveyor.fitted || k.direction == TruckDirection.inbound);
+                // only the trucks the command takes here: a conveyor door takes deliveries only, a hub's loading door orders only
+                var waiting = WaitingTrucksFor(s).Filter(k => GameCommands.DockRefusal(s, k, d) == null);
                 for (int i = 0; i < waiting.Count && i < 4; i++)
                 {
                     var t = waiting[i];
