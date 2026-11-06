@@ -171,7 +171,7 @@ namespace WareFlow.Sim.Tests
             ReadAll(guided);
         }
 
-        [Fact(DisplayName = "the express order's news says when it is due while it is on its way, and what it paid once delivered")]
+        [Fact(DisplayName = "the express order's news says when it should arrive while it is on its way, and what it paid once delivered")]
         public void TheExpressOrdersNewsSaysWhenItIsDueThenWhatItPaid()
         {
             var h = Create(tutorial: true);
@@ -186,7 +186,7 @@ namespace WareFlow.Sim.Tests
             Assert.False(going.paid);
             var eta = Describe.Clock(h.s, sh).eta;
             Assert.NotNull(eta);
-            Assert.Equal($"{sh.id} is on its way, due at {Format.ClockString(eta.Value)}", going.title);
+            Assert.Equal($"{sh.id} is on its way, arriving about {Format.ClockString(eta.Value)}", going.title);
             Assert.Contains(sh.customer, going.detail);
             Assert.Equal(sh.id, going.shipmentId);
             Assert.True(h.Run(3600, () => sh.status == ShipmentStatus.delivered), "the express order was delivered");
@@ -217,7 +217,7 @@ namespace WareFlow.Sim.Tests
             sh.deliverAt = h.s.time + Format.SimSecondsFromGameMinutes(30);
             var going = OrderViews.FirstOrder(h.s);
             Assert.False(going.onTime);
-            Assert.Equal($"{sh.id} is on its way, due at {Format.ClockString(sh.deliverAt)}", going.title);
+            Assert.Equal($"{sh.id} is on its way, arriving about {Format.ClockString(sh.deliverAt)}", going.title);
             Assert.Contains("late penalty", going.detail);
             h.Run(Format.SimSecondsFromGameMinutes(31), () => sh.status == ShipmentStatus.delivered);
             Assert.Equal(ShipmentStatus.delivered, sh.status);

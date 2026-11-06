@@ -71,7 +71,7 @@ namespace WareFlow.Sim.UiModel
         public bool paid;
         /// <summary>On its way: it will reach the customer by its deadline. Paid: it did.</summary>
         public bool onTime;
-        /// <summary>"SHP-78450 is on its way, due at 10:12", or "+$486 for SHP-78450, on time" / "..., 7 min late".</summary>
+        /// <summary>"SHP-78450 is on its way, arriving about 10:12", or "+$486 for SHP-78450, on time" / "..., 7 min late".</summary>
         public string title;
         /// <summary>What the customer pays for and the XP it earned, in a sentence or two.</summary>
         public string detail;
@@ -255,7 +255,7 @@ namespace WareFlow.Sim.UiModel
         }
 
         /// <summary>
-        /// The guided shift's express order once it has left the site: on its way, with when it is due at the customer;
+        /// The guided shift's express order once it has left the site: on its way, with when it should reach the customer;
         /// delivered, with what it paid, on time or how late, and the XP it earned. Null in a career that did not play the
         /// guided shift as far as sending the order (a quick start, or one skipped before), while the order is still at the
         /// site, and once it has been cancelled or dropped from the shipment list.
@@ -293,7 +293,7 @@ namespace WareFlow.Sim.UiModel
             return new FirstOrderNews
             {
                 shipmentId = sh.id, paid = false, onTime = !late,
-                title = $"{sh.id} is on its way, due at {Format.ClockString(due)}",
+                title = $"{sh.id} is on its way, arriving about {Format.ClockString(due)}",
                 detail = late
                     ? $"It reaches {sh.customer} after its {Format.ClockString(sh.deadline)} deadline, so a late penalty comes off what it pays."
                     : $"{sh.customer} pays when it arrives, with a bonus for being there by {Format.ClockString(sh.deadline)}.",

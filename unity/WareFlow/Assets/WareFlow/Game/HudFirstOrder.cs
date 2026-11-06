@@ -6,7 +6,7 @@ namespace WareFlow.Game
 {
     /// <summary>
     /// The guided shift's express order after it has left (OrderViews.FirstOrder): a card in the left column, under the
-    /// guided shift's card, that says when the order is due while it is on its way and, once it is delivered, what it
+    /// guided shift's card, that says when the order should arrive while it is on its way and, once it is delivered, what it
     /// paid, on time or how late, and the XP it earned, with a link to the order. It shows once per career session: an
     /// order already paid when the career came on screen is not news, and once the paid card is closed it stays closed.
     /// </summary>
