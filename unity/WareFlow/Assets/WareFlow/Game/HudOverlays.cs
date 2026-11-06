@@ -448,9 +448,10 @@ namespace WareFlow.Game
         List<(string[] keys, string v)> OvHelpKeys()
         {
             string K(string id) => Keybinds.Cap(id);
-            // Shift goes back only on a letter: Shift on a digit or a symbol types another character, bound to nothing
+            // Shift goes back only on a letter with a capital (HudKeys.Shortcut): Shift on a digit or a symbol types another
+            // character, and a symbol typed with Shift always goes forward
             string next = Keybinds.BoundKey("nextIssue", Keybinds.Current);
-            string back = next != null && next.Length == 1 && char.IsLetter(next[0]) ? $" (Shift+{K("nextIssue")} back)" : "";
+            string back = next != null && next.Length == 1 && char.IsLetter(next[0]) && char.ToUpperInvariant(next[0]) != next[0] ? $" (Shift+{K("nextIssue")} back)" : "";
             var rows = new List<(string[] keys, string v)>
             {
                 (new[] { "Space" }, "Pause / resume"),

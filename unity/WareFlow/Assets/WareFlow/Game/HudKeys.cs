@@ -189,7 +189,8 @@ namespace WareFlow.Game
                     KeyFocus();
                     return;
                 case "n":
-                    JumpToIssue(shift ? -1 : 1);
+                    // back with Shift only on a letter: Shift on a symbol's key is part of typing that symbol
+                    JumpToIssue(shift && char.ToUpperInvariant(ch) != char.ToLowerInvariant(ch) ? -1 : 1);
                     return;
                 case "g":
                     PageKey(HudTab.goals);
