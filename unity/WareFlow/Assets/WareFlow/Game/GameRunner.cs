@@ -57,6 +57,8 @@ namespace WareFlow.Game
         public int Slot { get; private set; }
         /// <summary>The title screen is open (the HUD draws it; the speed keys do nothing meanwhile).</summary>
         public bool InTitle { get; set; }
+        /// <summary>The HUD has the keys (a text field, or the orders menu, whose Space runs a row): Space and the speed keys wait.</summary>
+        public bool KeysTaken { get; set; }
         /// <summary>Effects drained this frame (toasts, sounds, floating numbers) for the HUD and the audio.</summary>
         public readonly List<SimEffect> frameEffects = new List<SimEffect>();
         WorldView view;
@@ -385,7 +387,7 @@ namespace WareFlow.Game
         void Update()
         {
             var kb = Keyboard.current;
-            if (kb != null && !InTitle)
+            if (kb != null && !InTitle && !KeysTaken)
             {
                 if (kb.spaceKey.wasPressedThisFrame) TogglePause();
                 // the top row by position: 1, 2, 3, 4 are 1x, 2x, 4x, 8x; the number pad by digit

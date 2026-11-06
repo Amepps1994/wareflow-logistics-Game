@@ -249,6 +249,8 @@ namespace WareFlow.Game
             fps.pickingMode = PickingMode.Ignore;
             root.Add(fps);
             BuildTitle(root);
+            // the orders menu, the command ping and the collapsed panel's strip (HudContextMenu.cs)
+            BuildWorldUi(root);
             // hover hints on top of everything (UI Toolkit shows tooltips in the editor only)
             BuildTooltip(root);
         }
