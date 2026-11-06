@@ -17,7 +17,7 @@ namespace WareFlow.Game
     {
         GameRunner runner;
         UIDocument doc;
-        Label site, clock, cash, reputation, level, onTime, status;
+        Label onTime, status;
         readonly Dictionary<int, Button> speedButtons = new Dictionary<int, Button>();
         Button updateButton;
         bool updateShown;
@@ -156,28 +156,17 @@ namespace WareFlow.Game
             bar.style.alignItems = Align.Center;
             bar.style.backgroundColor = Panel;
             Pad(bar, 6, 12);
-            site = Text("", 15, Ink, true);
-            clock = Text("", 15);
-            bar.Add(site);
-            bar.Add(clock);
-            foreach (var s in new[] { 0, 1, 2, 4, 8 })
-            {
-                int sp = s;
-                var b = SmallButton(s == 0 ? "Pause" : $"{s}×", () => runner.SetSpeed(sp));
-                speedButtons[s] = b;
-                bar.Add(b);
-            }
+            // the site and its network menu, the clock and the speeds, the weather; the cash and the bell (HudTopBar)
+            BuildSiteButton(bar);
+            BuildClock(bar);
+            BuildWeatherChip(bar);
             var gap = new VisualElement();
             gap.style.flexGrow = 1;
             bar.Add(gap);
-            cash = Text("", 15, Ink, true);
-            reputation = Text("");
-            level = Text("");
+            BuildCashChip(bar);
             onTime = Text("");
-            bar.Add(cash);
-            bar.Add(reputation);
-            bar.Add(level);
             bar.Add(onTime);
+            BuildBell(bar);
             bar.Add(SmallButton("Save", () => Toast(runner.Save() ? "Saved" : "Could not save", runner.Slot > 0 ? $"Slot {runner.Slot}" : "This game is not in a save slot", NotificationSeverity.info)));
             // back to the title screen (the career is saved first)
             bar.Add(SmallButton("Menu", () => runner.OpenTitle()));
@@ -241,6 +230,8 @@ namespace WareFlow.Game
             card.style.display = DisplayStyle.None;
             root.Add(card);
             BuildPanel(root);
+            // the network menu and the notifications list, over the panel (HudTopBar)
+            BuildTopBarMenus(root);
             // the frame counter (Settings), bottom left
             fps = Text("", 11, Muted);
             fps.style.position = Position.Absolute;
@@ -282,13 +273,10 @@ namespace WareFlow.Game
             if (runner?.Net == null || doc.rootVisualElement == null) return;
             var net = runner.Net;
             var s = net.Active.state;
-            site.text = s.siteName;
-            clock.text = $"Day {s.day} · {Format.ClockString(s.time)}";
-            foreach (var kv in speedButtons) kv.Value.style.backgroundColor = kv.Key == runner.speed ? Blue : new Color(1, 1, 1, 0.08f);
-            cash.text = Format.FmtMoney(s.economy.cash);
-            cash.style.color = s.economy.cash < 0 ? Palette.Hex("#ff7a7a") : Ink;
-            reputation.text = $"Reputation {Js.S(JsMath.Round(s.reputation))}";
-            level.text = $"Level {net.progress.level} · {Format.FmtInt(net.progress.xp)} XP";
+            // site, clock, speeds, weather, cash, bell and the career tracker; decision pauses (HudTopBar)
+            UpdateTopBar(net, s);
+            // ('[' and ']' or the network menu may have switched sites)
+            s = net.Active.state;
             onTime.text = $"On time {Format.FmtPct(MetricsSystem.OnTimeRate(s) * 100, 0)}";
             int onSite = s.trucks.CountWhere(Helpers.IsOnSite);
             int busy = s.forklifts.CountWhere(f => f.status != ForkliftStatus.idle && f.status != ForkliftStatus.charging);
@@ -312,6 +300,8 @@ namespace WareFlow.Game
             }
 
             UpdatePanel();
+            // the tab the guided shift asks for (HudTopBar), over the colours UpdatePanel gives the tabs
+            UpdateTabCoach(s);
 
             // the open decision at the site on screen
             GameEvent open = null;
@@ -326,8 +316,7 @@ namespace WareFlow.Game
             if (cardFor != open.id)
             {
                 cardFor = open.id;
-                // the game waits while a decision is open, if the player asked for that (Settings)
-                if (GameSettings.PauseForDecisions && !runner.InTitle) runner.SetSpeed(0);
+                // (pausing for it, and carrying on once it is settled, is HudTopBar's WatchDecisionPauses)
                 cardTitle.text = open.title;
                 cardBody.text = open.message;
                 cardOptions.Clear();
