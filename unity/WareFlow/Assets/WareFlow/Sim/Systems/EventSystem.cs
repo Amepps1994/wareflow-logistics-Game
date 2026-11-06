@@ -134,9 +134,11 @@ namespace WareFlow.Sim.Systems
         }
 
         /// <summary>Raise a specific event now (debug tools and tests). Null when its preconditions are not met.</summary>
-        public static GameEvent TriggerEvent(SimContext ctx, EventKind kind)
+        public static GameEvent TriggerEvent(SimContext ctx, EventKind kind) => Raise(ctx, BuildEvent(ctx, kind));
+
+        /// <summary>An event made outside the random draw put up for the player, with its sound (null stays null).</summary>
+        static GameEvent Raise(SimContext ctx, GameEvent ev)
         {
-            var ev = BuildEvent(ctx, kind);
             if (ev == null) return null;
             ctx.s.events.Add(ev);
             ctx.fx.Add(new SoundEffect { id = ev.severity == EventSeverity.info ? SoundId.chime : SoundId.warning });
@@ -190,7 +192,7 @@ namespace WareFlow.Sim.Systems
                 }
                 case EventKind.forkliftBreakdown:
                 {
-                    var fl = s.forklifts.Values.Filter(f => f.brokenUntil <= s.time && string.IsNullOrEmpty(f.carried) && f.status != ForkliftStatus.charging);
+                    var fl = s.forklifts.Values.Filter(f => CanBreakDown(s, f));
                     if (fl.Count < 2) return null;
                     var f = Rng.Pick(s, fl);
                     // a fault on a forklift serviced lately may be caught before it fails (Maintenance: its own random stream)
@@ -199,31 +201,7 @@ namespace WareFlow.Sim.Systems
                         caught = true;
                         return null;
                     }
-                    double seconds = 90;
-                    // an order of the player's for a pallet still where it was to be picked up, which the breakdown ends (see
-                    // BreakDown): the card says so
-                    var job = !string.IsNullOrEmpty(f.taskId) ? s.tasks[f.taskId] : null;
-                    var mine = job?.manual == true ? s.pallets[job.palletId] : null;
-                    bool waiting = mine != null && (mine.loc is PalletOnTruck pt ? job.from is EndpointTruck et && et.truckId == pt.truckId : mine.loc is PalletInSlot ps && job.from is EndpointSlot es && es.slotId == ps.slotId);
-                    bool orderOver = BreakDown(ctx, f, seconds);
-                    string over = orderOver
-                        ? " Its drive order is cancelled: once repaired it goes back to automatic work."
-                        : waiting && s.tasks[job.id] == null ? $" Its order for {mine.id} is cancelled: once repaired it goes back to automatic work." : "";
-                    var ev = Base(
-                        s,
-                        kind,
-                        "Forklift breakdown",
-                        $"{f.id} has a hydraulic fault and is unavailable for {Format.FmtDuration(seconds / 6)}. A mobile technician can fix it now.{over}",
-                        EventSeverity.warning,
-                        new List<EventOption>
-                        {
-                            Opt("repair", $"Repair now · ${Js.S(FORKLIFT_REPAIR.cost)}", OptionTone.primary, $"Back in service in about {Format.FmtDuration(Format.GameMinutes(FORKLIFT_REPAIR.seconds))}", FORKLIFT_REPAIR.cost),
-                            Opt("wait", "Wait it out", OptionTone.neutral, "Free, but one forklift down"),
-                        },
-                        "wait");
-                    ev.entity = new EntityRef(EntityKind.forklift, f.id);
-                    ev.data = new EventData { forkliftId = f.id };
-                    return ev;
+                    return BreakdownEvent(ctx, f);
                 }
                 case EventKind.trafficDelay:
                 {
@@ -357,6 +335,47 @@ namespace WareFlow.Sim.Systems
                     return null;
             }
         }
+
+        /// <summary>A forklift the breakdown event may pick: not broken down already, carrying nothing, not on a charger.</summary>
+        public static bool CanBreakDown(GameState s, Forklift f) => f.brokenUntil <= s.time && string.IsNullOrEmpty(f.carried) && f.status != ForkliftStatus.charging;
+
+        /// <summary>The breakdown event once it has picked its forklift (and no service caught the fault): it breaks down, and the card says what that ended.</summary>
+        static GameEvent BreakdownEvent(SimContext ctx, Forklift f)
+        {
+            var s = ctx.s;
+            double seconds = 90;
+            // an order of the player's for a pallet still where it was to be picked up, which the breakdown ends (see
+            // BreakDown): the card says so
+            var job = !string.IsNullOrEmpty(f.taskId) ? s.tasks[f.taskId] : null;
+            var mine = job?.manual == true ? s.pallets[job.palletId] : null;
+            bool waiting = mine != null && (mine.loc is PalletOnTruck pt ? job.from is EndpointTruck et && et.truckId == pt.truckId : mine.loc is PalletInSlot ps && job.from is EndpointSlot es && es.slotId == ps.slotId);
+            bool orderOver = BreakDown(ctx, f, seconds);
+            string over = orderOver
+                ? " Its drive order is cancelled: once repaired it goes back to automatic work."
+                : waiting && s.tasks[job.id] == null ? $" Its order for {mine.id} is cancelled: once repaired it goes back to automatic work." : "";
+            var ev = Base(
+                s,
+                EventKind.forkliftBreakdown,
+                "Forklift breakdown",
+                $"{f.id} has a hydraulic fault and is unavailable for {Format.FmtDuration(seconds / 6)}. A mobile technician can fix it now.{over}",
+                EventSeverity.warning,
+                new List<EventOption>
+                {
+                    Opt("repair", $"Repair now · ${Js.S(FORKLIFT_REPAIR.cost)}", OptionTone.primary, $"Back in service in about {Format.FmtDuration(Format.GameMinutes(FORKLIFT_REPAIR.seconds))}", FORKLIFT_REPAIR.cost),
+                    Opt("wait", "Wait it out", OptionTone.neutral, "Free, but one forklift down"),
+                },
+                "wait");
+            ev.entity = new EntityRef(EntityKind.forklift, f.id);
+            ev.data = new EventData { forkliftId = f.id };
+            return ev;
+        }
+
+        /// <summary>
+        /// The breakdown event on this forklift now (the debug tools and the batch pictures): what the event does to the
+        /// forklift it picks, its card raised as TriggerEvent raises one, with no random pick and no service to catch the
+        /// fault. Null for a forklift the event could never pick (CanBreakDown).
+        /// </summary>
+        public static GameEvent ForceBreakdown(SimContext ctx, Forklift f) => f != null && CanBreakDown(ctx.s, f) ? Raise(ctx, BreakdownEvent(ctx, f)) : null;
 
         public static bool ResolveEvent(SimContext ctx, string eventId, string optionId, bool timedOut = false)
         {

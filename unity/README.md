@@ -270,6 +270,54 @@ parcel hub. The HUD's own states: `account:menu` (`editor`, `off`), `settings:ga
 or `profile:skip`. Steps cannot hold spaces (PowerShell's Start-Process does not quote them); without a profile in
 the saves folder the title screen opens on the profile form, as the original's first launch.
 
+Steps for the states a player reaches only when something goes wrong or a key is pressed:
+
+- `savefail:on` makes the career's saves fail for real and saves, so the "Saving failed" card comes up with the
+  system's reason (SafeFile writes a slot's text to `slotN.json.tmp` first: the step makes a folder of that name);
+  `savefail:off` takes away only that folder and saves again, and the card goes. Only with
+  `-shotSaves -wareflowSaveDir <folder>` and a career in a slot: the run's game is in slot 1 only while the folder has
+  no slot 1, so give each run an empty folder (or put `new:quick` first). The folder also goes when the run ends.
+- `rebind:focus:k` opens Settings over the game scrolled to its Controls rows, sets the shortcut's row waiting for a
+  key as a click on its key does, and hands it the key as a key press does (Settings → Controls' `BindPress`).
+  `rebind:focus` leaves the row waiting ("Press a key…"), `rebind:focus:Escape` gives up, and a fixed key
+  (`rebind:goals:w`) shows the note that refuses it. The ids are `Keybinds.SHORTCUTS`' (`focus`, `nextIssue`, `goals`,
+  `page`, `schedule`, `reset`, `overview`, `operations`, `roof`, `labels`, `search`, `help`). The binding is kept in
+  the settings file, so only with `-wareflowSaveDir`; `settings:off,help:on` after it shows the new key in the help.
+- `pickup:FL-01:PAL-1034` gives a forklift a pick-up order as its orders menu does, and
+  `pickup:FL-01:first-in-truck:TRK-2481` orders it to a pallet still aboard that truck that no forklift is on its way
+  to; either id may be `first` (the first forklift free to take an order, the first inbound truck at a door the
+  forklifts unload). `breakdown:FL-01` breaks the forklift down now as the random breakdown event does to the one it
+  picks (the debug command `BreakDownForklift`, which marks the career as the debug tools do), so its card comes up.
+  `breakdown:picked` and `forklift:picked` name the forklift of the last pickup step.
+- `buy:buyForklift` buys an upgrade as the Upgrades tab's Buy does: its message, and the note of what the forecast
+  expected it to ease, which the report of the day after the purchase reads out under "Since your upgrade"
+  (`upgrade:Id` buys through the command alone, with no note). `report:next` runs on to the next midnight, so that
+  day's report opens (with Settings' Day report on, as a fresh `-wareflowSaveDir` has it).
+
+Recipes for them (the classic opening, seed 20481; the pick-up and report numbers were checked on the same game in
+the simulation):
+
+```
+$unity = "C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe"
+$shot = "-batchmode", "-projectPath", "unity/WareFlow", "-executeMethod", "WareFlow.Game.EditorTools.HudShot.Run"
+# the "Saving failed" card, then the same game saving again (hud-savefail-on.png, hud-savefail-off.png)
+& $unity @shot -shotOut save.png -shotSaves -wareflowSaveDir "$env:TEMP\wf-shot-saves-$(Get-Random)" -shotTicks 3000 `
+  -shotTab overview -shotSelect savefail:on,savefail:off
+# a row waiting, the new key in its row, a refused key, and the help with the new key
+& $unity @shot -shotOut keys.png -wareflowSaveDir $env:TEMP\wf-shot-keys -shotTab overview `
+  -shotSelect rebind:focus,rebind:focus:k,rebind:goals:w,settings:off,help:on
+# at 3,000 ticks TRK-2481 is unloading at D1 and FL-01's forks are empty: its order for a pallet aboard, its panel,
+# then the breakdown card saying that order is cancelled
+& $unity @shot -shotOut fault.png -shotTicks 3000 -shotTab overview `
+  -shotSelect pickup:FL-01:first-in-truck:TRK-2481,forklift:FL-01,breakdown:FL-01
+# bought at 00:40 on day 2; the day 3 report (the last picture) has the "Since your upgrade" line
+& $unity @shot -shotOut report.png -shotTicks 180000 -shotTab overview -shotSelect buy:buyForklift,report:next,report:next
+```
+
+The pick-up also works with `pickup:first:first-in-truck:first,breakdown:picked` at 12,000 or 36,000 ticks (FL-02
+and TRK-2497, TRK-2505); at the default 27,000 no inbound truck is at a forklift door. Each `report:next` runs up to a
+day of ticks, so the last recipe takes a while.
+
 ## The world
 
 The world is drawn from code, as the original's was: `Game/GeoBuilder.cs` builds each model from boxes, cylinders and

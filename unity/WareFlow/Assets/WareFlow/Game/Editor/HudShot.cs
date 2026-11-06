@@ -18,7 +18,9 @@ namespace WareFlow.Game.EditorTools
     /// -shotSelect takes a comma-separated list; "run:N" in it runs the game on by N more ticks and takes a picture then
     /// (later hours of the same game, such as the evening or the night); "zoom:D" clears the selection and sets the
     /// camera's distance; "look:x:z:d" closes the panel and puts the camera on plan point (x, z) at distance d;
-    /// "assign:TRK-2481:N1" gives a truck a door, as the truck panel's Assign button does.
+    /// "assign:TRK-2481:N1" gives a truck a door, as the truck panel's Assign button does; "savefail:on" (off) makes the
+    /// slot's saves fail, "pickup:FL-01:first-in-truck:TRK-2481" and "breakdown:FL-01" give a pick-up order and break the
+    /// forklift down, "report:next" runs on to the next midnight (unity/README.md has them all, with recipes).
     /// Run it without -nographics and without -quit (it quits when the picture is written).
     /// </summary>
     [InitializeOnLoad]
@@ -170,6 +172,16 @@ namespace WareFlow.Game.EditorTools
                         if (view != null) view.debugWeather = Enum.TryParse<WeatherKind>(kv[1], out var wk) ? wk : (WeatherKind?)null;
                     }
                     else if (kv[0] == "heat") hud.SetHeatmap(kv[1] == "on");
+                    else if (kv[0] == "savefail") SaveFail(runner, kv.Length > 1 && kv[1] == "on");
+                    else if (kv[0] == "pickup") PickUp(runner, kv.Length > 1 ? kv[1] : "");
+                    else if (kv[0] == "breakdown")
+                    {
+                        // the forklift breaks down now, as the breakdown event breaks down the one it picks ("breakdown:FL-01";
+                        // "breakdown:picked" is the forklift the last pickup step gave its order)
+                        string id = kv.Length > 1 ? (kv[1] == "picked" ? picked : kv[1]) : null;
+                        Said($"{what} ({id ?? "no forklift"})", runner.Commands.Debug.BreakDownForklift(id));
+                    }
+                    else if (kv[0] == "report") NextDay(runner);
                     else if (kv[0] == "cutaway")
                     {
                         // the walls and roof for a picture: on, off or auto ("cutaway:setting" goes back to the player's)
@@ -183,9 +195,10 @@ namespace WareFlow.Game.EditorTools
                         var rig = Camera.main != null ? Camera.main.GetComponent<CameraRig>() : null;
                         if (rig != null) rig.distance = float.Parse(kv[1], CultureInfo.InvariantCulture);
                     }
-                    // the HUD's own states: account:menu, settings:game, search:TRK, debug:on, help:on, profile:Name|Title|badge
+                    // the HUD's own states: account:menu, settings:game, search:TRK, debug:on, help:on, profile:Name|Title|badge,
+                    // rebind:focus:k, buy:extraDock
                     else if (hud.ShotStep(kv[0], kv.Length > 1 ? kv[1] : "")) { }
-                    else if (Enum.TryParse<EntityKind>(kv[0], out var kind)) hud.Select(new EntityRef(kind, kv[1] == "first" ? First(runner.Net.Active.state, kind) : kv[1]));
+                    else if (Enum.TryParse<EntityKind>(kv[0], out var kind)) hud.Select(new EntityRef(kind, kv[1] == "first" ? First(runner.Net.Active.state, kind) : kv[1] == "picked" ? picked ?? "" : kv[1]));
                     return;
                 }
                 if (frame < nextAt + 45 || EditorApplication.timeSinceStartup < nextAtTime + 1.5) return;
@@ -202,6 +215,7 @@ namespace WareFlow.Game.EditorTools
                 if (next < shots.Count) return;
                 EditorApplication.update -= Step;
                 SessionState.EraseString(KEY);
+                UnblockSave();
                 EditorApplication.Exit(0);
             }
             catch (Exception e)
@@ -209,8 +223,114 @@ namespace WareFlow.Game.EditorTools
                 Debug.LogException(e);
                 EditorApplication.update -= Step;
                 SessionState.EraseString(KEY);
+                UnblockSave();
                 EditorApplication.Exit(1);
             }
+        }
+
+        static void Said(string what, WareFlow.Sim.Commands.CommandResult r) =>
+            Debug.Log($"WareFlow HUD shot: {what} -> {(r == null ? "unknown" : (r.ok ? "ok" : "refused"))}: {r?.message}");
+
+        /// <summary>The folder savefail:on put where the slot's next save writes first (null while there is none).</summary>
+        static string saveBlock;
+
+        /// <summary>
+        /// Saving the career on screen made to fail for real, and saved, so the "Saving failed" card comes up
+        /// ("savefail:on"); "savefail:off" takes away only what "on" made and saves again, and the card goes. SafeFile writes
+        /// the slot's text to slotN.json.tmp before it takes the slot's place: a folder of that name stops the write. Only
+        /// in a saves folder of the run's own (-shotSaves -wareflowSaveDir), never the player's; the folder goes when the
+        /// run ends too.
+        /// </summary>
+        static void SaveFail(GameRunner runner, bool on)
+        {
+            if (Arg("-shotSaves") == null || !GameRunner.SaveDirOverridden || !runner.CanSave)
+            {
+                Debug.LogWarning("WareFlow HUD shot: savefail needs -shotSaves -wareflowSaveDir and a career in a slot, to keep the player's saves.");
+                return;
+            }
+            if (on && saveBlock == null)
+            {
+                string tmp = GameRunner.SlotPath(runner.Slot) + ".tmp";
+                if (File.Exists(tmp) || Directory.Exists(tmp)) Debug.LogWarning($"WareFlow HUD shot: {tmp} is there already; left as it is.");
+                else
+                {
+                    Directory.CreateDirectory(tmp);
+                    saveBlock = tmp;
+                }
+            }
+            else if (!on) UnblockSave();
+            bool saved = runner.Save();
+            Debug.Log($"WareFlow HUD shot: savefail:{(on ? "on" : "off")} -> slot {runner.Slot} {(saved ? "saved" : $"not saved: {runner.SaveError}")}");
+        }
+
+        /// <summary>The folder savefail:on made taken away (only that one, and only while it is empty).</summary>
+        static void UnblockSave()
+        {
+            if (saveBlock == null) return;
+            try
+            {
+                Directory.Delete(saveBlock, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"WareFlow HUD shot: {saveBlock} could not be taken away ({e.Message}).");
+            }
+            saveBlock = null;
+        }
+
+        /// <summary>The forklift the last pickup step gave its order ("breakdown:picked").</summary>
+        static string picked;
+
+        /// <summary>
+        /// A pick-up order as the forklift's orders give it ("pickup:FL-01:P-1042"; "pickup:FL-01:first-in-truck:TRK-2481" for
+        /// a pallet still aboard that truck that no forklift is on its way to). Either id may be "first": the first forklift
+        /// free to take an order, and the first inbound truck at a door the forklifts unload.
+        /// </summary>
+        static void PickUp(GameRunner runner, string arg)
+        {
+            const string IN_TRUCK = "first-in-truck:";
+            var s = runner.Net.Active.state;
+            var p = arg.Split(new[] { ':' }, 2);
+            string fl = p[0] == "first" ? s.forklifts.Find(f => FreeForOrders(s, f))?.id : p[0];
+            string pallet = p.Length < 2 ? null : p[1].StartsWith(IN_TRUCK, StringComparison.Ordinal) ? Aboard(s, p[1].Substring(IN_TRUCK.Length)) : p[1];
+            var r = !string.IsNullOrEmpty(fl) && !string.IsNullOrEmpty(pallet) ? runner.Commands.ForkliftPickUp(fl, pallet) : null;
+            if (r != null && r.ok) picked = fl;
+            Said($"pickup:{arg} ({fl ?? "no forklift"}, {pallet ?? "no pallet"})", r);
+        }
+
+        /// <summary>A forklift that takes an order now and that the breakdown can come to: running, crewed, charged, forks empty, off the chargers.</summary>
+        static bool FreeForOrders(GameState s, Forklift f) =>
+            Sim.Systems.EventSystem.CanBreakDown(s, f) && !Sim.Systems.Maintenance.InService(s, f) && Sim.Systems.StaffSystem.Crewed(s, f) && f.battery > Sim.Config.FORKLIFT.criticalBattery;
+
+        /// <summary>A pallet aboard the truck (or "first": the first inbound truck at a door without a conveyor) that no forklift is on its way to.</summary>
+        static string Aboard(GameState s, string truckId)
+        {
+            foreach (var t in s.trucks.Values)
+            {
+                bool fits = truckId == "first"
+                    ? t.direction == TruckDirection.inbound && Sim.Helpers.IsDockedStatus(t) && !string.IsNullOrEmpty(t.assignedDock) && s.docks[t.assignedDock]?.conveyor == null
+                    : t.id == truckId;
+                if (!fits) continue;
+                foreach (var id in t.cargo)
+                {
+                    var p = s.pallets[id];
+                    if (p != null && (string.IsNullOrEmpty(p.taskId) || s.tasks[p.taskId]?.status == TaskStatus.pending)) return p.id;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Run on until the day on screen closes at midnight ("report:next"): its day report opens, if Settings has them on.
+        /// A second of sim time at a go, for at most a day.
+        /// </summary>
+        static void NextDay(GameRunner runner)
+        {
+            int day = runner.Net.Active.state.day;
+            int most = (int)Math.Ceiling(Sim.Config.Balance.DAY_SIM_SECONDS / Sim.Config.Balance.TICK);
+            for (int n = 0; n < most && runner.Net.Active.state.day == day; n += 30) runner.FastForward(30);
+            var s = runner.Net.Active.state;
+            Debug.Log($"WareFlow HUD shot: report:next -> day {day} {(s.day != day ? "closed" : "still open")} at tick {s.tick} ({Format.ClockString(s.time)} day {s.day}).");
         }
 
         /// <summary>The first thing of a kind on site ("truck:first"): a truck at a door or in the yard, a forklift, a door, someone on duty.</summary>
