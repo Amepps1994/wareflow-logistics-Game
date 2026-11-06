@@ -347,6 +347,23 @@ namespace WareFlow.Game
             return null;
         }
 
+        /// <summary>
+        /// Put the backup of a slot that cannot be read in its place (SlotStore.RestoreBackup: the file that could not be
+        /// read is kept beside it as `keptAs`); the reason when it could not be.
+        /// </summary>
+        public string RestoreBackup(int slot, out string keptAs)
+        {
+            string why = Store.RestoreBackup(slot, out keptAs);
+            if (why == null && slot == Slot)
+            {
+                // as after an import: the career on screen is not saved over what was put in its place
+                Slot = 0;
+                Practice = false;
+                careerSpeed = null;
+            }
+            return why;
+        }
+
         /// <summary>Back to the title screen: the career is saved and pauses behind it.</summary>
         public void OpenTitle()
         {

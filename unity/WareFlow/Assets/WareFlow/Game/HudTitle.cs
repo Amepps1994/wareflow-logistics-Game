@@ -355,7 +355,9 @@ namespace WareFlow.Game
                     var slotName = Ui.T($"Slot {s.slot}{(s.slot == runner.Slot && !runner.Practice ? " · playing" : "")}", Theme.FsBody, Theme.Ink900, false, false);
                     Theme.Weight(slotName, 600);
                     info.Add(slotName);
-                    var sumLine = Ui.T(s.unreadable ? "This save could not be read." : SummaryLine(s), Theme.FsCaption, s.unreadable ? Theme.Red700 : Theme.Ink500);
+                    // a save this game cannot load says why in words: a newer version wrote it, or it could not be read
+                    string state = !s.unreadable ? SummaryLine(s) : s.newer ? "Saved by a newer version of WareFlow. Update the game to load it." : "This save could not be read.";
+                    var sumLine = Ui.T(state, Theme.FsCaption, !s.unreadable ? Theme.Ink500 : s.newer ? Theme.Amber700 : Theme.Red700);
                     sumLine.style.marginTop = 1;
                     info.Add(sumLine);
                     if (!s.unreadable)
@@ -363,6 +365,13 @@ namespace WareFlow.Game
                         var saved = Ui.T($"Saved {Ago(s.savedAt)}{(s.devToolsUsed ? " · Developer tools used" : "")}", Theme.FsCaption, Theme.Ink500, false, false);
                         saved.style.marginTop = 1;
                         info.Add(saved);
+                    }
+                    else if (s.backup != null)
+                    {
+                        // what Restore the backup brings back (the save before the last one)
+                        var bak = Ui.T($"Its backup loads: {SummaryLine(s.backup)} · saved {Ago(s.backup.savedAt)}", Theme.FsCaption, Theme.Ink500);
+                        bak.style.marginTop = 1;
+                        info.Add(bak);
                     }
                     row.Add(info);
                     // .slotActions: Load as a secondary button, Export and Delete quiet (blue and red under the pointer)
@@ -388,7 +397,11 @@ namespace WareFlow.Game
                     else
                     {
                         if (!s.unreadable) Ui.Kids(actions, StyleTs.Btn("Load", () => Continue(slot)));
-                        if (!s.unreadable) Ui.Kids(actions, StyleTs.Btn("Export", () => Export(slot, s), StyleTs.Kind.Quiet));
+                        // never for a newer version's save, which that version may read: only a save that could not be read gives way to its backup
+                        if (s.unreadable && !s.newer && s.backup != null)
+                            Ui.Kids(actions, StyleTs.Btn("Restore the backup", () => RestoreBackup(slot), StyleTs.Kind.Secondary, null, "Put the save from before the last one in its place. The file that could not be read is kept beside it."));
+                        // a save that cannot be loaded is exported as it is too, to send it for help
+                        Ui.Kids(actions, StyleTs.Btn("Export", () => Export(slot, s), StyleTs.Kind.Quiet));
                         Ui.Kids(actions, StyleTs.Btn("Delete", () =>
                         {
                             confirmDelete = slot;
@@ -504,11 +517,17 @@ namespace WareFlow.Game
 
         void Export(int slot, SlotSummary s)
         {
-            var name = $"wareflow-{Sites.SiteDef(s.siteId).@short.ToLowerInvariant().Replace(' ', '-')}-day{s.day}.json";
-            var to = WinFileDialog.Save($"Export the save in slot {slot}", name);
+            var to = WinFileDialog.Save($"Export the save in slot {slot}", SlotStore.ExportName(s));
             if (string.IsNullOrEmpty(to)) return;
             if (runner.ExportSlot(slot, to)) Refresh($"Slot {slot} exported to {to}.");
             else Refresh(null, "The save could not be exported.");
+        }
+
+        void RestoreBackup(int slot)
+        {
+            var why = runner.RestoreBackup(slot, out var kept);
+            if (why != null) Refresh(null, why);
+            else Refresh($"Slot {slot}'s backup is back in place: pick Load to carry on with it.{(kept != null ? $" The save that could not be read is kept beside it as {System.IO.Path.GetFileName(kept)}." : "")}");
         }
 
         void Quit()

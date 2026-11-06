@@ -214,16 +214,22 @@ namespace WareFlow.Sim.Tests
             Assert.False(File.Exists(At("slot1.json")));
         }
 
-        [Fact(DisplayName = "an import of a damaged file or of a save from a newer version is refused, and the slot is left as it was")]
+        [Fact(DisplayName = "an import of a damaged file or of a save from a newer version is refused, saying which, and the slot is left as it was")]
         public void DamagedAndNewerSavesAreRefused()
         {
             Assert.Null(store.Save(1, Played(60).Active.state, null, new JObject()));
             string before = File.ReadAllText(At("slot1.json"));
-            string damaged = At("damaged.json"), newer = At("newer.json");
+            string damaged = At("damaged.json"), newer = At("newer.json"), notASave = At("notes.txt"), noState = At("version-only.json");
             File.WriteAllText(damaged, SaveText(Played(60, 12).Active.state).Substring(0, 400));
             File.WriteAllText(newer, NewerText(Played(60, 12).Active.state));
-            Assert.Equal("That file is not a WareFlow save, or it is from a newer version.", store.Import(damaged, 1));
-            Assert.Equal("That file is not a WareFlow save, or it is from a newer version.", store.Import(newer, 2));
+            File.WriteAllText(notASave, "a shopping list");
+            // the version this game reads, with no site in it: damaged, not newer
+            File.WriteAllText(noState, $"{{\"version\":{SAVE.version}}}");
+            const string Damaged = "That file is not a WareFlow save, or it is damaged.";
+            Assert.Equal(Damaged, store.Import(damaged, 1));
+            Assert.Equal(Damaged, store.Import(notASave, 1));
+            Assert.Equal(Damaged, store.Import(noState, 1));
+            Assert.Equal("That save is from a newer version of WareFlow. Update the game to load it.", store.Import(newer, 2));
             Assert.Equal(before, File.ReadAllText(At("slot1.json")));
             Assert.False(File.Exists(At("slot1.json.bak")));
             Assert.False(File.Exists(At("slot2.json")));
@@ -320,6 +326,166 @@ namespace WareFlow.Sim.Tests
             File.WriteAllText(At("slot1.json"), SaveText(s, "2027-01-01T00:00:02.000Z"));
             File.SetLastWriteTimeUtc(At("slot1.json"), DateTime.UtcNow.AddMinutes(2));
             Assert.Equal(1, SlotStore.Latest(store.Summaries()).slot);
+        }
+
+        // ------------------------------------------------------------------ unreadable slots: newer versions, backups and export
+
+        DateTime stamp = DateTime.UtcNow.AddHours(1);
+
+        /// <summary>Write a file as another program would, its time moved on a second each time, so a summary read before is never taken for it.</summary>
+        void Put(string name, string text)
+        {
+            File.WriteAllText(At(name), text);
+            stamp = stamp.AddSeconds(1);
+            File.SetLastWriteTimeUtc(At(name), stamp);
+        }
+
+        [Fact(DisplayName = "a slot a newer version wrote says so, is never Continue's career, and no backup is offered or put over it")]
+        public void ANewerVersionsSaveIsKept()
+        {
+            var s = Played(60).Active.state;
+            string newer = NewerText(s);
+            Put("slot1.json", newer);
+            Put("slot1.json.bak", SaveText(s));
+            var sum = store.Summary(1);
+            Assert.True(sum.unreadable);
+            Assert.True(sum.newer);
+            Assert.Null(sum.backup);
+            Assert.Null(store.Read(1, out _));
+            Assert.Null(SlotStore.Latest(store.Summaries()));
+            string why = store.RestoreBackup(1, out var kept);
+            Assert.Contains("newer version of WareFlow", why);
+            Assert.Null(kept);
+            Assert.Equal(newer, File.ReadAllText(At("slot1.json")));
+            Assert.Empty(Directory.GetFiles(dir, "*.unreadable*"));
+            // a newer version's save of the version this game reads is not one: a damaged file is only damaged
+            Put("slot2.json", "{\"version\":" + SAVE.version + ",\"state\":null}");
+            Assert.True(store.Summary(2).unreadable);
+            Assert.False(store.Summary(2).newer);
+            Assert.Equal("wareflow-slot1-newer-version.json", SlotStore.ExportName(sum));
+        }
+
+        [Fact(DisplayName = "a damaged slot whose backup loads says what the backup holds, and Restore the backup puts it in place, the damaged file kept beside it and the backup kept")]
+        public void RestoreTheBackup()
+        {
+            var net = Played(300);
+            Assert.Null(store.Save(2, net.Active.state, null, new JObject()));
+            double first = net.Active.state.time;
+            for (int i = 0; i < 300; i++) net.Tick();
+            Assert.Null(store.Save(2, net.Active.state, null, new JObject()));
+            string bak = File.ReadAllText(At("slot2.json.bak"));
+            // the last save cut short (a power cut, say): its backup is the one before
+            string damaged = File.ReadAllText(At("slot2.json")).Substring(0, 500);
+            Put("slot2.json", damaged);
+            var sum = store.Summary(2);
+            Assert.True(sum.unreadable);
+            Assert.False(sum.newer);
+            Assert.NotNull(sum.backup);
+            Assert.False(sum.backup.unreadable);
+            Assert.Equal(first, sum.backup.time);
+            Assert.Equal((string)Parsed(bak)["savedAt"], sum.backup.savedAt);
+            Assert.Null(SlotStore.Latest(store.Summaries()));
+
+            Assert.Null(store.RestoreBackup(2, out var kept));
+            Assert.Equal(At("slot2.json.unreadable"), kept);
+            Assert.Equal(damaged, File.ReadAllText(kept));
+            Assert.Equal(bak, File.ReadAllText(At("slot2.json")));
+            Assert.Equal(bak, File.ReadAllText(At("slot2.json.bak")));
+            Assert.False(File.Exists(At("slot2.json.tmp")));
+            var back = store.Summary(2);
+            Assert.False(back.unreadable);
+            Assert.Null(back.backup);
+            Assert.Equal(first, back.time);
+            Assert.Equal(first, store.Read(2, out _).Active.state.time);
+            Assert.Equal(2, SlotStore.Latest(store.Summaries()).slot);
+
+            // damaged again: the first file set aside stays, the second takes the next name
+            Put("slot2.json", "{\"version\":");
+            Assert.Null(store.RestoreBackup(2, out var kept2));
+            Assert.Equal(At("slot2.json.unreadable.2"), kept2);
+            Assert.Equal("{\"version\":", File.ReadAllText(kept2));
+            Assert.Equal(damaged, File.ReadAllText(At("slot2.json.unreadable")));
+            Assert.Equal(bak, File.ReadAllText(At("slot2.json")));
+            Assert.Empty(warnings);
+        }
+
+        [Fact(DisplayName = "a damaged slot with no backup, or a damaged one, offers no restore, and one asked for anyway leaves every file as it was")]
+        public void NoRestoreWithoutABackupThatLoads()
+        {
+            Put("slot3.json", "garbage");
+            Assert.Null(store.Summary(3).backup);
+            Assert.Equal("Slot 3 has no backup to restore.", store.RestoreBackup(3, out var kept));
+            Assert.Null(kept);
+            Put("slot3.json.bak", "also garbage");
+            Assert.Null(store.Summary(3).backup);
+            Assert.Equal("The backup of slot 3 could not be read either.", store.RestoreBackup(3, out kept));
+            Assert.Null(kept);
+            Assert.Equal("garbage", File.ReadAllText(At("slot3.json")));
+            Assert.Equal("also garbage", File.ReadAllText(At("slot3.json.bak")));
+            Assert.Empty(Directory.GetFiles(dir, "*.unreadable*"));
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+            // a backup that loads after all is seen once it is written (the summary follows the backup's time too)
+            Put("slot3.json.bak", SaveText(Played(60).Active.state));
+            Assert.NotNull(store.Summary(3).backup);
+        }
+
+        [Fact(DisplayName = "a restore is refused for an empty slot and for one that can be read, and nothing is written")]
+        public void NoRestoreForAnEmptyOrReadableSlot()
+        {
+            Assert.Equal("Slot 1 is empty: there is nothing to restore.", store.RestoreBackup(1, out _));
+            Assert.False(File.Exists(At("slot1.json")));
+            var net = Played(60);
+            Assert.Null(store.Save(1, net.Active.state, null, new JObject()));
+            Assert.Null(store.Save(1, net.Active.state, null, new JObject()));
+            string text = File.ReadAllText(At("slot1.json"));
+            Assert.Null(store.Summary(1).backup);
+            Assert.Equal("The save in slot 1 can be read: pick Load to carry on with it.", store.RestoreBackup(1, out var kept));
+            Assert.Null(kept);
+            Assert.Equal(text, File.ReadAllText(At("slot1.json")));
+            Assert.Empty(Directory.GetFiles(dir, "*.unreadable*"));
+        }
+
+        [Fact(DisplayName = "a restore into a slot that cannot be written fails with the reason, logged, and leaves the damaged file and the backup as they were")]
+        public void ARestoreThatCannotBeWrittenFails()
+        {
+            string good = SaveText(Played(60).Active.state);
+            Put("slot1.json", "damaged");
+            Put("slot1.json.bak", good);
+            Assert.NotNull(store.Summary(1).backup);
+            File.SetAttributes(At("slot1.json"), FileAttributes.ReadOnly);
+            string why = store.RestoreBackup(1, out var kept);
+            Assert.StartsWith("The backup could not be put in place in slot 1: ", why);
+            Assert.Null(kept);
+            Assert.Equal("damaged", File.ReadAllText(At("slot1.json")));
+            Assert.Equal(good, File.ReadAllText(At("slot1.json.bak")));
+            Assert.Empty(Directory.GetFiles(dir, "*.unreadable*"));
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+            Assert.Single(warnings);
+            Assert.StartsWith($"WareFlow: could not restore the backup of slot 1 ({At("slot1.json.bak")}): ", warnings[0]);
+            // a file another program holds open is left too
+            File.SetAttributes(At("slot1.json"), FileAttributes.Normal);
+            using (new FileStream(At("slot1.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Assert.True(store.Summary(1).unreadable);
+                Assert.StartsWith("The backup could not be put in place in slot 1: ", store.RestoreBackup(1, out _));
+            }
+            Assert.Equal("damaged", File.ReadAllText(At("slot1.json")));
+            Assert.Empty(Directory.GetFiles(dir, "*.unreadable*"));
+        }
+
+        [Fact(DisplayName = "a damaged slot is exported as it is, under a name that says it could not be read; a career's export name gives its site and day")]
+        public void ADamagedSlotIsExported()
+        {
+            Put("slot2.json", "{\"version\":11,\"state\":{\"time\":");
+            var sum = store.Summary(2);
+            Assert.Equal("wareflow-slot2-unreadable.json", SlotStore.ExportName(sum));
+            string to = At("for-help.json");
+            Assert.True(store.Export(2, to));
+            Assert.Equal(File.ReadAllBytes(At("slot2.json")), File.ReadAllBytes(to));
+            Assert.Null(store.Save(1, Played(60).Active.state, null, new JObject()));
+            var career = store.Summary(1);
+            Assert.Matches("^wareflow-[a-z-]+-day" + career.day + "\\.json$", SlotStore.ExportName(career));
+            Assert.Empty(warnings);
         }
     }
 }

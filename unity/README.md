@@ -39,7 +39,10 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
   (`%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\saves\slot1.json` … `slot3.json`; the save format is the original
   game's, field for field, so a save exported from the original imports here). Settings live beside them in
   `settings.json`, and the window's size and place in `window-state.json`. `-wareflowSaveDir <folder>` on the command
-  line uses another folder (checks).
+  line uses another folder (checks). Each save keeps the one before it as `slotN.json.bak`, and a deleted career is
+  kept as `slotN.json.deleted`. A slot that cannot be read says so on the title screen (or that a newer version of
+  WareFlow wrote it), can still be exported as it is, and offers Restore the backup when its `.bak` loads: the backup
+  takes its place and the file that could not be read is kept beside it as `slotN.json.unreadable`.
 - F11 or Alt+Enter switch fullscreen in a built player (Settings → Display → Fullscreen too).
 - / puts the cursor in the search box (trucks, forklifts, people, pallets, docks, sites). Settings → Controls (on the
   title screen, or from the top bar's gear over a game) moves any single-key shortcut to another key (Esc gives up);
