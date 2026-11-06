@@ -33,17 +33,17 @@ namespace WareFlow.Game
         public bool HeatmapOn => heatmap;
 
         // -------------------------------------------------------------------------------------------------------------
-        // Colours of the original's tokens (styles/tokens.css) that the sections use
+        // Colours of the original's tokens (styles/tokens.css) that the sections use (the tokens themselves are in Theme)
 
-        static readonly Color Blue600 = Palette.Hex("#2554e8");
-        static readonly Color Blue500 = Palette.Hex("#3b6cf0");
-        static readonly Color Blue300 = Palette.Hex("#8fb1ff");
-        static readonly Color Amber500 = Palette.Hex("#f0a020");
-        static readonly Color Violet500 = Palette.Hex("#6d5ce0");
-        static readonly Color Red500 = Palette.Hex("#e0483e");
-        static readonly Color Green500 = Palette.Hex("#1f9d62");
-        static readonly Color Ink600 = Palette.Hex("#45527a");
-        static readonly Color Ink300 = Palette.Hex("#a7b0c6");
+        static readonly Color Blue600 = Theme.Blue600;
+        static readonly Color Blue500 = Theme.Blue500;
+        static readonly Color Blue300 = Theme.Blue300;
+        static readonly Color Amber500 = Theme.Amber500;
+        static readonly Color Violet500 = Theme.Violet500;
+        static readonly Color Red500 = Theme.Red500;
+        static readonly Color Green500 = Theme.Green500;
+        static readonly Color Ink600 = Theme.Ink600;
+        static readonly Color Ink300 = Theme.Ink300;
 
         static Color Alpha(Color c, float a) => new Color(c.r, c.g, c.b, a);
 
@@ -76,23 +76,49 @@ namespace WareFlow.Game
         /// <summary>A button with an icon before its text (a button measures its own text only while it has no children).</summary>
         static Button IconBtn(string icon, string text, Action onClick, bool primary = false, bool enabled = true, string tooltip = null)
         {
-            var b = Ui.Btn("", onClick, primary, enabled, tooltip);
-            var r = Ui.Row(5);
+            // primitives' .btn-sm with an icon: 26 px tall, 9 px each side; the icon and the label in the button's ink, white
+            // on the primary blue, dark ink on the white secondary that turns blue under the pointer (off: half strength)
+            var b = Ui.Btn("", onClick, primary, enabled, tooltip, Theme.FsMeta);
+            b.style.minHeight = 26;
+            Ui.Pad(b, 0, 9);
+            Ui.Round(b, 6);
+            Color rest = primary ? Theme.Paper : Theme.Ink800, hover = primary ? Theme.Paper : Theme.Blue700;
+            var ink = rest;
+            var r = Ui.Row(6);
             r.pickingMode = PickingMode.Ignore;
-            var t = Ui.T(text, 12, enabled ? Ui.Ink : Ui.Faint, false, false);
+            var t = StylePb.Text(text, Theme.FsMeta, rest, 600, false);
             t.pickingMode = PickingMode.Ignore;
-            Ui.Kids(r, Icon(icon, 13, enabled ? Ui.Ink : Ui.Faint), t);
+            var ic = PbIcon(icon, 14, () => ink);
+            Ui.Kids(r, ic, t);
             b.Add(r);
+            b.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                if (!b.enabledSelf) return;
+                ink = hover;
+                t.style.color = hover;
+                ic.MarkDirtyRepaint();
+            });
+            b.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                ink = rest;
+                t.style.color = rest;
+                ic.MarkDirtyRepaint();
+            });
             return b;
         }
 
         /// <summary>A label and a value on one line (the original's ledger-style Row).</summary>
         static VisualElement KvRow(VisualElement parent, string label, string value, Color? color = null, bool bold = false, bool boldValue = false)
         {
-            var r = Ui.Row();
-            r.style.marginTop = 3;
-            var a = Ui.T(label, 12, bold ? Ui.Ink : Ui.Muted, bold);
-            Ui.Kids(r, Ui.Grow(a), Ui.T(value, 12, color ?? Ui.Ink, bold || boldValue, false));
+            // PerformancePanel's Row (Panel.module.css .ledgerRow): 13 px, 5 px above and below, an ink-100 rule between
+            // rows; the label in ink-700, a signed figure in bold green or red, a plain one in ink
+            var r = Ui.Row(8, false);
+            r.style.paddingTop = 5;
+            r.style.paddingBottom = 5;
+            StylePb.RuleAbove(r, parent);
+            var a = Ui.T(label, Theme.FsMeta, Theme.Ink700, bold);
+            var v = Ui.T(value, Theme.FsMeta, color ?? Theme.Ink900, color != null || bold || boldValue, false);
+            Ui.Kids(r, Ui.Grow(a), v);
             parent.Add(r);
             return r;
         }
@@ -128,14 +154,16 @@ namespace WareFlow.Game
                     a.flashUntil = Time.unscaledTime + 0.9f;
                 }
             }
-            var l = Ui.T(format(a.shown), size, Ui.Ink, true, false);
+            // the tiles' and the cash's figures are Barlow ExtraBold in ink; the flash is primitives' .numUp and .numDown
+            var l = Ui.T(format(a.shown), size, Theme.Ink900, false, false);
+            Theme.Weight(l, 800);
             void Tick()
             {
                 float k = Mathf.Clamp01((Time.unscaledTime - a.start) / 0.65f);
                 double e = 1 - Math.Pow(1 - k, 3);
                 a.shown = k >= 1 ? a.to : a.from + (a.to - a.from) * e;
                 l.text = format(a.shown);
-                l.style.color = Time.unscaledTime < a.flashUntil ? Ui.ToneColor(a.dir > 0 ? Tone.good : Tone.bad) : Ui.Ink;
+                l.style.color = Time.unscaledTime < a.flashUntil ? (a.dir > 0 ? Theme.Green700 : Theme.Red700) : Theme.Ink900;
             }
             Tick();
             l.schedule.Execute(Tick).Every(16).Until(() => Time.unscaledTime > a.start + 0.7f && Time.unscaledTime > a.flashUntil + 0.05f);
@@ -146,7 +174,11 @@ namespace WareFlow.Game
         // Icons (lucide's, as the original HUD draws them), stroked on a 24-unit grid
 
         /// <summary>An icon in a colour, `size` pixels square.</summary>
-        static VisualElement Icon(string name, float size, Color color, float stroke = 2f)
+        static VisualElement Icon(string name, float size, Color color, float stroke = 2f) => PbIcon(name, size, () => color, stroke);
+
+        /// <summary>An icon whose colour is read each time it is drawn (a button's icon that follows its ink under the
+        /// pointer: call MarkDirtyRepaint when the colour changes).</summary>
+        static VisualElement PbIcon(string name, float size, Func<Color> color, float stroke = 2f)
         {
             var e = new VisualElement { pickingMode = PickingMode.Ignore };
             e.style.width = size;
@@ -157,7 +189,7 @@ namespace WareFlow.Game
                 float k = e.contentRect.width / 24f;
                 if (!(k > 0)) return;
                 var p = mgc.painter2D;
-                p.strokeColor = color;
+                p.strokeColor = color();
                 p.lineWidth = stroke * k;
                 p.lineCap = LineCap.Round;
                 p.lineJoin = LineJoin.Round;
@@ -351,16 +383,17 @@ namespace WareFlow.Game
         /// <summary>A rounded square with an icon in a tone (the original IconTile).</summary>
         static VisualElement IconTile(string icon, Tone tone, float size = 44, float iconSize = 22)
         {
-            var c = Ui.ToneColor(tone);
+            // primitives' .tile-*: the tone's pale gradient (its middle shade) with the icon in the tone's own colour; the
+            // large tile's 11 px corners, the middle one's 9, the small one's 7
             var t = new VisualElement { pickingMode = PickingMode.Ignore };
             t.style.width = size;
             t.style.height = size;
             t.style.flexShrink = 0;
             t.style.alignItems = Align.Center;
             t.style.justifyContent = Justify.Center;
-            t.style.backgroundColor = Alpha(c, 0.16f);
-            Ui.Round(t, size * 0.24f);
-            t.Add(Icon(icon, iconSize, c));
+            t.style.backgroundColor = StylePb.TileBg(tone);
+            Ui.Round(t, size >= 40 ? 11 : size >= 30 ? 9 : 7);
+            t.Add(Icon(icon, iconSize, StylePb.TileInk(tone)));
             return t;
         }
 
@@ -375,7 +408,8 @@ namespace WareFlow.Game
             e.style.height = height;
             e.style.flexShrink = 0;
             if (values == null || values.Count < 2) return e;
-            var c = Ui.ToneColor(tone);
+            // primitives' .spark-*: the line 1.8 px, the area under it at 12 %, the dot on the latest
+            var c = StylePb.Spark(tone);
             double min = double.MaxValue, max = double.MinValue;
             foreach (var v in values)
             {
@@ -391,7 +425,7 @@ namespace WareFlow.Game
                 var p = mgc.painter2D;
                 if (fill)
                 {
-                    p.fillColor = Alpha(c, 0.14f);
+                    p.fillColor = Alpha(c, 0.12f);
                     p.BeginPath();
                     p.MoveTo(pts[0]);
                     for (int i = 1; i < pts.Length; i++) p.LineTo(pts[i]);
@@ -401,7 +435,7 @@ namespace WareFlow.Game
                     p.Fill();
                 }
                 p.strokeColor = c;
-                p.lineWidth = 1.6f;
+                p.lineWidth = 1.8f;
                 p.lineJoin = LineJoin.Round;
                 p.lineCap = LineCap.Round;
                 p.BeginPath();
@@ -428,24 +462,27 @@ namespace WareFlow.Game
         // -------------------------------------------------------------------------------------------------------------
         // Overview: the peak season (PeakSection) and the day's target (DailyTargetSection)
 
-        /// <summary>A tinted block with a coloured edge, as the original's day target and peak cards.</summary>
-        static VisualElement TintBlock(Color edge)
+        /// <summary>A tinted block with a coloured edge, as the original's day target and peak cards (`line`: the tone's
+        /// -100 shade round the other three sides).</summary>
+        static VisualElement TintBlock(Color edge, Color? line = null)
         {
+            // PeakSection / DailyTargetSection .peak, .daily: ink-50, a 1 px line in the tone's pale shade, a 4 px edge
             var b = new VisualElement();
             b.style.marginTop = 14;
-            b.style.backgroundColor = Ui.Card;
-            Ui.Round(b, 8);
+            b.style.backgroundColor = Theme.Ink50;
+            Ui.Round(b, Theme.RadiusMd);
             b.style.paddingTop = 9;
             b.style.paddingBottom = 10;
             b.style.paddingLeft = 11;
             b.style.paddingRight = 11;
-            Border(b, 1, Alpha(edge, 0.25f));
+            Border(b, 1, line ?? Alpha(edge, 0.25f));
             b.style.borderLeftWidth = 4;
             b.style.borderLeftColor = edge;
             return b;
         }
 
-        static VisualElement Badge(string icon, Color c)
+        /// <summary>The block's 22 px badge: the icon in the tone's -700 ink on its -100 shade (`bg`).</summary>
+        static VisualElement Badge(string icon, Color c, Color? bg = null)
         {
             var b = new VisualElement { pickingMode = PickingMode.Ignore };
             b.style.width = 22;
@@ -453,7 +490,7 @@ namespace WareFlow.Game
             b.style.flexShrink = 0;
             b.style.alignItems = Align.Center;
             b.style.justifyContent = Justify.Center;
-            b.style.backgroundColor = Alpha(c, 0.2f);
+            b.style.backgroundColor = bg ?? Color.Lerp(Theme.Paper, c, 0.14f);
             Ui.Round(b, 6);
             b.Add(Icon(icon, 14, c));
             return b;
@@ -472,19 +509,21 @@ namespace WareFlow.Game
             void Set(int n) => Run(() => cmd.SetAgencyCrews(n));
             bool coming = v.phase == PeakPhase.coming;
             string title = coming ? $"Peak season in {v.daysToStart} day{(v.daysToStart == 1 ? "" : "s")}" : $"Peak season · day {v.dayIndex} of {v.days}";
+            // PeakSection.module.css: violet for the run-up, blue (.live) while it runs
             var edge = coming ? Violet500 : Blue500;
-            var box = TintBlock(edge);
+            var box = TintBlock(edge, coming ? Theme.Violet100 : Theme.Blue100);
             var head = Ui.Row(7);
-            Ui.Kids(head, Badge("gift", coming ? Palette.Hex("#a99bff") : Blue300), Ui.Grow(Ui.T($"{title} {Col($"· {v.span}", Ui.Muted)}", 12, Ui.Ink, true)));
+            Ui.Kids(head, Badge("gift", coming ? Theme.Violet700 : Theme.Blue700, coming ? Theme.Violet100 : Theme.Blue100),
+                Ui.Grow(Ui.T($"{title} {Col($"· {v.span}", Theme.Ink500)}", Theme.FsMeta, Theme.Ink900, true)));
             box.Add(head);
-            var text = Ui.T(v.volumeText, 11, Ui.Muted);
+            var text = StylePb.Text(v.volumeText, Theme.FsCaption, Theme.Ink600, 500);
             text.style.marginTop = 6;
             box.Add(text);
             if (!coming)
             {
                 var row = new VisualElement();
                 row.style.marginTop = 8;
-                row.Add(Ui.T($"Day {v.dayIndex} of {v.days} <b>{v.daysLeft}</b> {(v.daysLeft == 1 ? "day" : "days")} left", 12, Ui.Muted));
+                row.Add(Ui.T($"Day {v.dayIndex} of {v.days} {StylePb.Strong($"{v.daysLeft}")} {(v.daysLeft == 1 ? "day" : "days")} left", Theme.FsMeta, Theme.Ink600));
                 var bar = Ui.Bar(Math.Min(1, (double)v.dayIndex / v.days), Tone.info, -1, 4);
                 bar.style.marginTop = 4;
                 bar.tooltip = "How far through the peak season";
@@ -494,16 +533,19 @@ namespace WareFlow.Game
                 figures.style.marginTop = 8;
                 VisualElement Figure(string dt, string dd, Color? color = null)
                 {
+                    // .figures dt (600, 11 px, ink-400) over dd (700, 14 px, ink-900; a slipping share in red)
                     var f = new VisualElement();
                     f.style.flexGrow = 1;
                     f.style.flexBasis = 0;
-                    f.Add(Ui.T(dt, 10, Ui.Faint, true, false));
-                    f.Add(Ui.T(dd, 14, color ?? Ui.Ink, true, false));
+                    f.Add(StylePb.Text(dt, Theme.FsXs, Theme.Ink400, 600, false));
+                    var dl = Ui.T(dd, Theme.FsBody, color ?? Theme.Ink900, true, false);
+                    dl.style.marginTop = 1;
+                    f.Add(dl);
                     return f;
                 }
                 Ui.Kids(figures,
                     Figure("Shipped", Format.FmtInt(v.shipments)),
-                    Figure("On time", v.onTime == null ? "–" : $"{Js.S(JsMath.Round(v.onTime.Value * 100))}%", v.onTime != null && v.onTime.Value < 0.9 ? Ui.ToneColor(Tone.bad) : (Color?)null),
+                    Figure("On time", v.onTime == null ? "–" : $"{Js.S(JsMath.Round(v.onTime.Value * 100))}%", v.onTime != null && v.onTime.Value < 0.9 ? Theme.Red700 : (Color?)null),
                     Figure("Revenue", Format.FmtMoney(v.revenue, false, true)));
                 box.Add(figures);
             }
@@ -511,29 +553,31 @@ namespace WareFlow.Game
             crews.style.marginTop = 9;
             crews.style.paddingTop = 8;
             crews.style.borderTopWidth = 1;
-            crews.style.borderTopColor = Ui.Line;
+            crews.style.borderTopColor = Theme.Ink100;
             var top = Ui.Row(6);
             Button Step(string icon, string hint, bool enabled, Action run)
             {
+                // .step: 24 px, an ink-150 line on white, the sign in ink-700; ink-100 under the pointer; off at 40 %
                 var b = Ui.Btn("", run, false, enabled, hint);
                 b.style.width = 24;
                 b.style.height = 24;
                 Ui.Pad(b, 0, 0);
+                Ui.Round(b, 6);
                 b.style.alignItems = Align.Center;
                 b.style.justifyContent = Justify.Center;
-                Border(b, 1, new Color(1, 1, 1, 0.14f));
+                StylePb.Restyle(b, Theme.Paper, Theme.Ink150, Theme.Ink700, Theme.Ink100, Theme.Ink150, Theme.Ink700);
                 if (!enabled) b.style.opacity = 0.4f;
-                b.Add(Icon(icon, 13, Ui.Ink));
+                b.Add(Icon(icon, 13, Theme.Ink700));
                 return b;
             }
-            var count = Ui.T(Js.S(v.crews), 13, Ui.Ink, true, false);
+            var count = Ui.T(Js.S(v.crews), Theme.FsBody, Theme.Ink900, true, false);
             count.style.minWidth = 14;
             count.style.unityTextAlign = TextAnchor.MiddleCenter;
-            Ui.Kids(top, Ui.Grow(Ui.T("Agency crews", 12, Ui.Ink, true)),
+            Ui.Kids(top, Ui.Grow(Ui.T("Agency crews", Theme.FsMeta, Theme.Ink900, true)),
                 Step("minus", "One agency crew fewer", v.crews > 0, () => Set(v.crews - 1)), count,
                 Step("plus", "One agency crew more", v.crews < v.maxCrews, () => Set(v.crews + 1)));
             crews.Add(top);
-            var note = Ui.T($"Each adds {v.crewAdds}{(v.crewCostPerDay > 0 ? $", about {Format.FmtMoney(v.crewCostPerDay)} a day" : "")}. Rookies at a {Js.S(JsMath.Round((1.25 - 1) * 100))}% premium, released when the peak is over.", 10, Ui.Muted);
+            var note = StylePb.Text($"Each adds {v.crewAdds}{(v.crewCostPerDay > 0 ? $", about {Format.FmtMoney(v.crewCostPerDay)} a day" : "")}. Rookies at a {Js.S(JsMath.Round((1.25 - 1) * 100))}% premium, released when the peak is over.", Theme.FsXs, Theme.Ink500, 500);
             note.style.marginTop = 4;
             crews.Add(note);
             box.Add(crews);
@@ -558,45 +602,51 @@ namespace WareFlow.Game
             bool met = Daily.DailyMet(d, p);
             double bonus = JsMath.Round((Daily.StreakMultiplier(d.streak) - 1) * 100);
             bool onTimeOk = onTime >= need - 1e-9;
+            // DailyTargetSection.module.css: amber until the target is met, then green (.met)
             var edge = met ? Green500 : Amber500;
-            var box = TintBlock(edge);
+            var box = TintBlock(edge, met ? Theme.Green100 : Theme.Amber100);
             var head = Ui.Row(7);
             VisualElement streak = null;
             if (d.streak > 0)
             {
+                // .streak: a pill in amber-100 with the flame and the count in bold amber-700
                 var sr = Ui.Row(3);
-                sr.style.backgroundColor = Alpha(Amber500, 0.18f);
-                Ui.Round(sr, 9);
+                sr.style.backgroundColor = Theme.Amber100;
+                Ui.Round(sr, 999);
                 Ui.Pad(sr, 1, 7);
                 sr.tooltip = $"{d.streak} days in a row: the reward is {Js.S(bonus)}% higher";
-                Ui.Kids(sr, Icon("flame", 13, Amber500), Ui.T(Js.S(d.streak), 11, Amber500, true, false));
+                Ui.Kids(sr, Icon("flame", 13, Theme.Amber700), Ui.T(Js.S(d.streak), Theme.FsCaption, Theme.Amber700, true, false));
                 streak = sr;
             }
-            Ui.Kids(head, Badge("calendar-clock", met ? Palette.Hex("#34c37f") : Amber500), Ui.Grow(Ui.T($"Day {d.day} target {Col($"· {Daily.DAILY_KIND_NAME[kind]}", Ui.Muted)}", 12, Ui.Ink, true)), streak);
+            Ui.Kids(head, Badge("calendar-clock", met ? Theme.Green700 : Theme.Amber700, met ? Theme.Green100 : Theme.Amber100),
+                Ui.Grow(Ui.T($"Day {d.day} target {Col($"· {Daily.DAILY_KIND_NAME[kind]}", Theme.Ink500)}", Theme.FsMeta, Theme.Ink900, true)), streak);
             box.Add(head);
             string rewardText = met ? $"{Format.FmtMoney(d.reward)} at midnight" : Format.FmtMoney(d.reward);
+            // .reward: ExtraBold ink at 12 px
+            Label Reward() => StylePb.Text(rewardText, Theme.FsCaption, Theme.Ink900, 800, false);
             var row = new VisualElement();
             row.style.marginTop = 8;
             var foot = Ui.Row(8);
             foot.style.marginTop = 7;
             if (kind == DailyKind.profit)
             {
-                row.Add(Ui.T($"Net today <b>{Format.FmtMoney(p.net)}</b> / {Format.FmtMoney(netTarget)}", 12, Ui.Muted));
+                row.Add(Ui.T($"Net today {StylePb.Strong(Format.FmtMoney(p.net))} / {Format.FmtMoney(netTarget)}", Theme.FsMeta, Theme.Ink600));
                 var bar = Ui.Bar(Math.Max(0, Math.Min(1, p.net / Math.Max(1, netTarget))), p.net >= netTarget ? Tone.good : Tone.info, -1, 4);
                 bar.tooltip = "Net result towards the day's target";
                 bar.style.marginTop = 4;
                 row.Add(bar);
-                Ui.Kids(foot, Ui.Grow(Ui.T("Revenue less wages, costs and penalties", 11, Ui.Faint)), Ui.T(rewardText, 11, Ui.Ink, true, false));
+                Ui.Kids(foot, Ui.Grow(StylePb.Text("Revenue less wages, costs and penalties", Theme.FsCaption, Theme.Ink400, 500)), Reward());
             }
             else
             {
-                row.Add(Ui.T($"Shipments <b>{p.shipments}</b> / {d.shipments}", 12, Ui.Muted));
+                row.Add(Ui.T($"Shipments {StylePb.Strong($"{p.shipments}")} / {d.shipments}", Theme.FsMeta, Theme.Ink600));
                 var bar = Ui.Bar(Math.Min(1, (double)p.shipments / Math.Max(1, d.shipments)), p.shipments >= d.shipments ? Tone.good : Tone.info, -1, 4);
                 bar.tooltip = "Shipments towards the day's target";
                 bar.style.marginTop = 4;
                 row.Add(bar);
-                var share = Ui.T($"{Js.S(JsMath.Round(onTime * 100))}% on time {Col($"(need {Js.S(JsMath.Round(need * 100))}%)", Ui.Faint)}", 11, Ui.ToneColor(onTimeOk ? Tone.good : Tone.bad), true);
-                Ui.Kids(foot, Ui.Grow(share), Ui.T(rewardText, 11, Ui.Ink, true, false));
+                // .foot is SemiBold 12 px: the share in green or red, the need after it in ink-400
+                var share = StylePb.Text($"{Js.S(JsMath.Round(onTime * 100))}% on time {Col($"(need {Js.S(JsMath.Round(need * 100))}%)", Theme.Ink400)}", Theme.FsCaption, onTimeOk ? Theme.Green700 : Theme.Red700, 600);
+                Ui.Kids(foot, Ui.Grow(share), Reward());
             }
             box.Add(row);
             box.Add(foot);
@@ -614,7 +664,7 @@ namespace WareFlow.Game
             string where = !string.IsNullOrEmpty(y.at) ? Describe.TractorSpotShort(s, y.at) : !string.IsNullOrEmpty(y.dest) ? $"To {Describe.TractorSpotShort(s, y.dest).Replace("Bay", "bay")}" : "Yard";
             string id = y.id;
             ListRow(body, id, $"Yard tractor · {where}", Describe.TRACTOR_STATUS_SHORT[y.status], Describe.TRACTOR_STATUS_TONE[y.status], null, $"{y.helpedToday} guided",
-                () => Select(new EntityRef(EntityKind.tractor, id)), selected?.kind == EntityKind.tractor, Tone.good, null, Icon("tractor", 13, Ui.ToneColor(Tone.info)));
+                () => Select(new EntityRef(EntityKind.tractor, id)), selected?.kind == EntityKind.tractor, Tone.good, null, Icon("tractor", 13, Theme.Blue600));
         }
 
         /// <summary>Track a shipment on the Overview; one the player picked stays there after it finishes.</summary>
@@ -648,23 +698,27 @@ namespace WareFlow.Game
             VisualElement aside = null;
             if (view != null)
             {
+                // TrackingSection .meta: the truck as a bold ink-800 link (blue and underlined under the pointer), then the
+                // carrier in the heading note's ink-500
                 var meta = Ui.Row(0);
                 if (!string.IsNullOrEmpty(view.truckId))
                 {
                     string tid = view.truckId;
-                    var link = Ui.T(tid, 11, Ui.Ink, true, false);
-                    Ui.Clickable(link, () => Select(new EntityRef(EntityKind.truck, tid)));
+                    var link = Ui.T(tid, Theme.FsCaption, Theme.Ink800, true, false);
+                    StylePb.Underline(link, Theme.Ink800, Theme.Blue600);
+                    link.RegisterCallback<ClickEvent>(_ => Select(new EntityRef(EntityKind.truck, tid)));
                     meta.Add(link);
-                    meta.Add(Ui.T(" · ", 11, Ui.Faint, false, false));
+                    meta.Add(Ui.T(" · ", Theme.FsCaption, Theme.Ink500, false, false));
                 }
-                meta.Add(Ui.T(view.carrier ?? "", 11, Ui.Faint, false, false));
+                meta.Add(Ui.T(view.carrier ?? "", Theme.FsCaption, Theme.Ink500, false, false));
                 aside = meta;
             }
             var body = SectionWith(c, "Shipment tracking", aside);
             if (view == null)
             {
-                var empty = Ui.T("No shipments yet.", 12, Ui.Muted);
+                var empty = Ui.T("No shipments yet.", Theme.FsMeta, Theme.Ink500);
                 empty.style.paddingTop = 8;
+                empty.style.paddingBottom = 2;
                 body.Add(empty);
                 return;
             }
@@ -678,18 +732,15 @@ namespace WareFlow.Game
             }
             body.Add(Timeline(view));
 
+            // TrackingSection .card: ink-50 with an ink-100 line and the large radius; the main part turns white under the pointer
             var card = Ui.Row(4);
             card.style.marginTop = 8;
-            card.style.paddingTop = 6;
-            card.style.paddingBottom = 6;
-            card.style.paddingLeft = 6;
-            card.style.paddingRight = 4;
-            Ui.Round(card, 12);
-            card.style.backgroundColor = Ui.Card;
-            Border(card, 1, Ui.Line);
+            StylePb.Pad(card, 6, 4, 6, 6);
+            StylePb.Box(card, Theme.Ink50, Theme.Ink100, Theme.RadiusLg);
             var main = Ui.Row(9);
-            Ui.Pad(main, 4, 4);
+            StylePb.Pad(main, 4, 6, 4, 4);
             Ui.Round(main, 10);
+            StylePb.Hover(main, StylePb.None, StylePb.None, Theme.Paper, StylePb.None, null, 0);
             var thumb = new VisualElement { pickingMode = PickingMode.Ignore };
             thumb.style.width = 40;
             thumb.style.height = 40;
@@ -697,54 +748,65 @@ namespace WareFlow.Game
             thumb.style.alignItems = Align.Center;
             thumb.style.justifyContent = Justify.Center;
             Ui.Round(thumb, 10);
-            var tint = view.type == ShipmentType.inbound ? Blue500 : Violet500;
-            thumb.style.backgroundColor = Alpha(tint, 0.2f);
-            thumb.Add(Icon("truck", 20, view.type == ShipmentType.inbound ? Blue300 : Palette.Hex("#a99bff")));
+            // .thumbIn / .thumbOut: a pale blue or violet tint, the truck in blue-600 or violet-500
+            bool inbound = view.type == ShipmentType.inbound;
+            thumb.style.backgroundColor = inbound ? StylePb.ThumbIn : StylePb.ThumbOut;
+            thumb.Add(Icon("truck", 20, inbound ? Blue600 : Violet500));
             var text = new VisualElement();
             var idRow = Ui.Row(6);
             idRow.style.flexWrap = Wrap.Wrap;
-            idRow.Add(Ui.T($"#{view.id}", 13, Ui.Ink, true, false));
+            idRow.Add(StylePb.Text($"#{view.id}", Theme.FsMeta, Theme.Ink900, 800, false));
             if (view.priority != Priority.standard)
             {
-                var prio = Ui.T(view.priority.ToString().ToUpperInvariant(), 9, Amber500, true, false);
-                prio.style.backgroundColor = Alpha(Amber500, 0.18f);
+                // .prio: bold 11 px amber-700 capitals on amber-100
+                var prio = Ui.T(view.priority.ToString().ToUpperInvariant(), Theme.FsXs, Theme.Amber700, true, false);
+                prio.style.backgroundColor = Theme.Amber100;
                 Ui.Round(prio, 4);
                 Ui.Pad(prio, 1, 5);
-                prio.style.letterSpacing = 0.6f;
+                prio.style.letterSpacing = 0.66f;
                 Ui.Kids(idRow, prio);
             }
             Ui.Kids(idRow, Ui.Chip(view.status, view.tone));
             text.Add(idRow);
-            var route = Ui.T(view.route, 11, Ui.Muted, false, false);
+            var route = Ui.T(view.route, Theme.FsCaption, Theme.Ink500, false, false);
             route.style.overflow = Overflow.Hidden;
             route.style.textOverflow = TextOverflow.Ellipsis;
             route.tooltip = view.route;
             route.style.marginTop = 2;
             text.Add(route);
-            var detail = Ui.T($"{view.siteCode} · {view.detail} · {view.pallets}{(!string.IsNullOrEmpty(view.lostTotal) ? $" · lost {view.lostTotal}" : "")}", 11, view.late ? Ui.ToneColor(Tone.bad) : Ui.Muted, view.late);
+            var detail = StylePb.Text($"{view.siteCode} · {view.detail} · {view.pallets}{(!string.IsNullOrEmpty(view.lostTotal) ? $" · lost {view.lostTotal}" : "")}", Theme.FsCaption, view.late ? Theme.Red700 : Theme.Ink500, view.late ? 600 : 400);
             if (!string.IsNullOrEmpty(view.lost)) detail.tooltip = $"Time lost: {view.lost}";
             detail.style.marginTop = 2;
             text.Add(detail);
             Ui.Kids(main, thumb, Ui.Grow(text));
             string sid = view.id;
-            Ui.Clickable(main, () => Select(new EntityRef(EntityKind.shipment, sid), false), "Show shipment details");
+            main.RegisterCallback<ClickEvent>(_ => Select(new EntityRef(EntityKind.shipment, sid), false));
+            main.tooltip = "Show shipment details";
             var nav = new VisualElement();
             nav.style.alignItems = Align.Center;
             nav.style.flexShrink = 0;
             Button Arrow(string icon, string hint, int dir)
             {
+                // primitives' .iconBtn.icon-sm: 26 px, no face, the chevron in ink-600; ink-100 and ink-900 under the pointer
                 var b = Ui.Btn("", () => StepTo(dir), false, true, hint);
                 b.style.width = 26;
-                b.style.height = 22;
+                b.style.height = 26;
                 Ui.Pad(b, 0, 0);
+                Ui.Round(b, 8);
                 b.style.alignItems = Align.Center;
                 b.style.justifyContent = Justify.Center;
-                b.style.backgroundColor = new Color(0, 0, 0, 0);
-                b.Add(Icon(icon, 14, Ui.Muted));
+                var ink = Theme.Ink600;
+                var ic = PbIcon(icon, 15, () => ink);
+                StylePb.Restyle(b, StylePb.None, StylePb.None, Theme.Ink600, Theme.Ink100, StylePb.None, Theme.Ink900, 0, on =>
+                {
+                    ink = on ? Theme.Ink900 : Theme.Ink600;
+                    ic.MarkDirtyRepaint();
+                });
+                b.Add(ic);
                 return b;
             }
             nav.Add(Arrow("chevron-left", "Previous shipment", -1));
-            nav.Add(Ui.T($"{idx + 1}/{list.Count}", 11, Ui.Faint, true, false));
+            nav.Add(StylePb.Text($"{idx + 1}/{list.Count}", Theme.FsCaption, Theme.Ink400, 600, false));
             nav.Add(Arrow("chevron-right", "Next shipment", 1));
             Ui.Kids(card, Ui.Grow(main), nav);
             body.Add(card);
@@ -787,14 +849,15 @@ namespace WareFlow.Game
                     }
                     else t.style.maxWidth = Length.Percent(100);
                     if (!filled) return t;
-                    var label = Ui.T(st.label, 11, st.state == StepState.current ? Ui.ToneColor(Tone.info) : st.state == StepState.done ? Ui.Ink : Ui.Muted, true);
+                    // .label: SemiBold 12 px, ink-500 ahead, ink-900 done, blue-700 now; .time in ink-400
+                    var label = StylePb.Text(st.label, Theme.FsCaption, st.state == StepState.current ? Theme.Blue700 : st.state == StepState.done ? Theme.Ink900 : Theme.Ink500, 600);
                     label.style.unityTextAlign = TextAnchor.UpperCenter;
                     label.pickingMode = PickingMode.Ignore;
                     t.Add(label);
                     string time = !string.IsNullOrEmpty(st.time) ? st.time : st.state == StepState.pending ? "—" : "";
                     if (time != "")
                     {
-                        var tl = Ui.T(time, 11, Ui.Faint, false, false);
+                        var tl = Ui.T(time, Theme.FsCaption, Theme.Ink400, false, false);
                         tl.pickingMode = PickingMode.Ignore;
                         tl.style.marginTop = 2;
                         t.Add(tl);
@@ -821,7 +884,8 @@ namespace WareFlow.Game
                     line.style.right = Length.Percent(-50);
                     line.style.marginLeft = circle / 2 + 3;
                     line.style.marginRight = circle / 2 + 3;
-                    line.style.backgroundColor = new Color(1, 1, 1, 0.12f);
+                    // .line: ink-150, filled blue to a step reached (half way, fading, to the step under way)
+                    line.style.backgroundColor = Theme.Ink150;
                     Ui.Round(line, 2);
                     line.style.overflow = Overflow.Hidden;
                     if (reached)
@@ -840,22 +904,37 @@ namespace WareFlow.Game
                 ring.style.alignItems = Align.Center;
                 ring.style.justifyContent = Justify.Center;
                 Ui.Round(ring, circle / 2);
+                // .circle: ink-100 with the icon in ink-400 ahead; blue-600 with a white icon done; the step under way white
+                // with a 2 px blue ring outside the circle and a pale blue halo beyond it (the original's two box shadows)
                 Color iconColor;
                 if (st.state == StepState.done)
                 {
                     ring.style.backgroundColor = Blue600;
-                    iconColor = Color.white;
+                    iconColor = Theme.Paper;
                 }
                 else if (st.state == StepState.current)
                 {
-                    ring.style.backgroundColor = Ui.Panel;
+                    var halo = new VisualElement { pickingMode = PickingMode.Ignore };
+                    halo.style.position = Position.Absolute;
+                    halo.style.left = Length.Percent(50);
+                    halo.style.top = Length.Percent(50);
+                    halo.style.width = circle + 12;
+                    halo.style.height = circle + 12;
+                    halo.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
+                    Ui.Round(halo, (circle + 12) / 2);
+                    halo.style.backgroundColor = Alpha(Blue600, 0.14f);
+                    node.Add(halo);
+                    ring.style.width = circle + 4;
+                    ring.style.height = circle + 4;
+                    Ui.Round(ring, (circle + 4) / 2);
+                    ring.style.backgroundColor = Theme.Paper;
                     Border(ring, 2, Blue600);
-                    iconColor = Blue300;
+                    iconColor = Blue600;
                 }
                 else
                 {
-                    ring.style.backgroundColor = new Color(1, 1, 1, 0.08f);
-                    iconColor = Ui.Faint;
+                    ring.style.backgroundColor = Theme.Ink100;
+                    iconColor = Theme.Ink400;
                 }
                 string icon = st.key == "received" && st.state != StepState.done ? "arrow-down-to-line" : STEP_ICON.TryGetValue(st.key ?? "", out var ic) ? ic : "circle-check";
                 ring.Add(Icon(icon, 13, iconColor, 2.3f));
@@ -873,18 +952,18 @@ namespace WareFlow.Game
         /// <summary>One figure of the Operations grid: label, value and unit, a trend line and a line under it (the original Metric).</summary>
         static VisualElement Metric(string label, string value, string unit = null, string sub = null, List<double> series = null, Tone tone = Tone.info, string title = null)
         {
+            // Panel.module.css .metric: a white card with an ink-100 line; the label in ink-500, the value ExtraBold 17 px
+            // with its unit SemiBold in ink-500, the line under it in ink-400
             var m = new VisualElement();
             m.style.width = new Length(48.5f, LengthUnit.Percent);
             m.style.marginTop = 8;
             Ui.Pad(m, 9, 11);
-            Ui.Round(m, 6);
-            Border(m, 1, Ui.Line);
-            m.style.backgroundColor = Ui.Card;
-            m.Add(Ui.T(label, 11, Ui.Muted, false, false));
-            var v = Ui.Row(4, false);
+            StylePb.Box(m, Theme.Paper, Theme.Ink100, Theme.RadiusMd);
+            m.Add(Ui.T(label, Theme.FsCaption, Theme.Ink500, false, false));
+            var v = Ui.Row(2, false);
             v.style.alignItems = Align.FlexEnd;
             v.style.marginTop = 2;
-            Ui.Kids(v, Ui.T(value, 20, Ui.Ink, true, false), unit != null ? Ui.T(unit, 11, Ui.Muted, false, false) : null);
+            Ui.Kids(v, StylePb.Text(value, Theme.FsH2, Theme.Ink900, 800, false), unit != null ? StylePb.Text(unit, Theme.FsCaption, Theme.Ink500, 600, false) : null);
             m.Add(v);
             if (series != null && series.Count > 1)
             {
@@ -894,7 +973,7 @@ namespace WareFlow.Game
             }
             if (!string.IsNullOrEmpty(sub))
             {
-                var s = Ui.T(sub, 11, Ui.Faint);
+                var s = Ui.T(sub, Theme.FsCaption, Theme.Ink400);
                 s.style.marginTop = 2;
                 m.Add(s);
             }
@@ -962,15 +1041,16 @@ namespace WareFlow.Game
             double total = v.totalMinutes;
             bool anyLate = v.rows.Exists(r => r.late > 0);
             var body = Ui.Section(c, "Where time went", total >= 1 ? $"{DelayViews.LostText(total)} lost today" : "today");
-            if (v.rows.Count == 0) Ui.Add(body, "No truck has waited for anything yet today.", 12, Ui.Muted);
+            if (v.rows.Count == 0) Ui.Add(body, "No truck has waited for anything yet today.", Theme.FsMeta, Theme.Ink500);
             else
             {
+                // DelaySection .bar: the causes side by side on ink-100, a white hairline between them
                 var bar = new VisualElement();
                 bar.style.flexDirection = FlexDirection.Row;
                 bar.style.height = 10;
                 bar.style.overflow = Overflow.Hidden;
                 Ui.Round(bar, 5);
-                bar.style.backgroundColor = new Color(1, 1, 1, 0.08f);
+                bar.style.backgroundColor = Theme.Ink100;
                 bar.style.marginTop = 4;
                 foreach (var r in v.rows)
                 {
@@ -985,7 +1065,7 @@ namespace WareFlow.Game
                     if (bar.childCount > 0)
                     {
                         seg.style.borderLeftWidth = 1.5f;
-                        seg.style.borderLeftColor = Ui.Panel;
+                        seg.style.borderLeftColor = Theme.Paper;
                     }
                     seg.tooltip = $"{r.label}: {DelayViews.LostText(r.minutes)}";
                     bar.Add(seg);
@@ -1007,34 +1087,52 @@ namespace WareFlow.Game
                     VisualElement late = null;
                     if (anyLate)
                     {
-                        var l = Ui.T(r.late > 0 ? $"{r.late} late" : "—", 11, r.late > 0 ? Ui.ToneColor(Tone.bad) : Alpha(Ui.Faint, 0.6f), false, false);
+                        // .late in red-700; none, a dash in ink-400 (the original's ink-300 reads too faint on white)
+                        var l = Ui.T(r.late > 0 ? $"{r.late} late" : "—", Theme.FsCaption, r.late > 0 ? Theme.Red700 : Theme.Ink400, false, false);
                         l.style.minWidth = 46;
                         l.style.unityTextAlign = TextAnchor.MiddleRight;
                         l.tooltip = "Late shipments today with this as the main cause";
                         late = l;
                     }
-                    Ui.Kids(line, dot, Ui.Grow(Ui.T(r.label, 12, Ui.Ink)), Ui.T(DelayViews.LostText(r.minutes), 12, Ui.Ink, true, false), late);
+                    Ui.Kids(line, dot, Ui.Grow(Ui.T(r.label, Theme.FsMeta, Theme.Ink700)), StylePb.Text(DelayViews.LostText(r.minutes), Theme.FsMeta, Theme.Ink900, 600, false), late);
                     rows.Add(line);
                 }
                 body.Add(rows);
             }
             if (v.advice != null)
             {
+                // Panel.module.css .alert.alert-warn: amber-100, the triangle in amber-700, the title bold in ink and the
+                // detail in ink-600; .alertFix a white-ish bold blue-700 button, underlined under the pointer
                 var a = v.advice;
-                var box = Ui.CardBox(Tone.warn);
-                box.style.backgroundColor = Alpha(Ui.ToneColor(Tone.warn), 0.1f);
+                var box = new VisualElement();
+                box.style.backgroundColor = Theme.Amber100;
+                Ui.Round(box, 9);
                 box.style.marginTop = 10;
-                var r = Ui.Row(8);
+                var r = Ui.Row(9, false);
+                StylePb.Pad(r, 8, 0, 8, 9);
                 var text = new VisualElement();
-                text.Add(Ui.T(a.title, 13, Ui.Ink, true));
-                text.Add(Ui.T(a.detail, 12, Ui.Muted));
+                text.style.paddingRight = 9;
+                text.Add(Ui.T(a.title, Theme.FsMeta, Theme.Ink900, true));
+                var detail = Ui.T(a.detail, Theme.FsCaption, Theme.Ink600);
+                detail.style.marginTop = 1;
+                text.Add(detail);
                 Button fix = null;
                 if (a.upgrade != null || a.staff == true)
                 {
                     bool staff = a.staff == true;
-                    fix = Ui.Btn("Fix", () => ShowTab(staff ? HudTab.staff : HudTab.upgrades), false, true, staff ? "Open the Staff tab" : "Open upgrades");
+                    fix = Ui.Btn("Fix", () => ShowTab(staff ? HudTab.staff : HudTab.upgrades), false, true, staff ? "Open the Staff tab" : "Open upgrades", Theme.FsBody);
+                    Theme.Weight(fix, 700);
+                    Ui.Round(fix, 6);
+                    Ui.Pad(fix, 4, 8);
+                    fix.style.minHeight = 24;
+                    fix.style.marginRight = 8;
+                    fix.style.alignSelf = Align.Center;
+                    StylePb.Restyle(fix, StylePb.A(Theme.Paper, 0.85f), StylePb.None, Theme.Blue700, Theme.Paper, StylePb.None, Theme.Blue700, 0);
+                    StylePb.Underline(fix, Theme.Blue700, Theme.Blue700);
                 }
-                Ui.Kids(r, Icon("triangle-alert", 16, Ui.ToneColor(Tone.warn)), Ui.Grow(text), fix);
+                var icon = Icon("triangle-alert", 16, Theme.Amber700);
+                icon.style.marginTop = 1;
+                Ui.Kids(r, icon, Ui.Grow(text), fix);
                 box.Add(r);
                 body.Add(box);
             }
@@ -1091,30 +1189,13 @@ namespace WareFlow.Game
             e.style.width = w;
             e.style.height = h;
             e.style.flexShrink = 0;
+            // the band's own colour (the floor's heat map: it keeps its hue), in TrafficSection's ink-200 line
             e.style.backgroundColor = Palette.Hex(TrafficViews.HEAT_COLOR[band]);
             Ui.Round(e, 3);
-            Border(e, 1, new Color(1, 1, 1, 0.18f));
+            Border(e, 1, Theme.Ink200);
             e.style.overflow = Overflow.Hidden;
-            if (band >= 3)
-                e.generateVisualContent += mgc =>
-                {
-                    var r = e.contentRect;
-                    if (!(r.width > 0 && r.height > 0)) return;
-                    var p = mgc.painter2D;
-                    p.strokeColor = new Color(0, 0, 0, 0.28f);
-                    p.lineWidth = 3;
-                    p.lineCap = LineCap.Butt;
-                    p.BeginPath();
-                    // 45° stripes, each cut to the swatch (a painter draws past its element's edges)
-                    for (float x = -r.height; x < r.width; x += 7)
-                    {
-                        float t0 = Mathf.Max(0, -x / r.height), t1 = Mathf.Min(1, (r.width - x) / r.height);
-                        if (t1 <= t0) continue;
-                        p.MoveTo(new Vector2(x + t0 * r.height, r.height * (1 - t0)));
-                        p.LineTo(new Vector2(x + t1 * r.height, r.height * (1 - t1)));
-                    }
-                    p.Stroke();
-                };
+            // .striped: congested and jammed carry dark 45° stripes, 3 px in every 7, each cut to the swatch
+            if (band >= 3) StylePb.Stripes(e, new Color(0, 0, 0, 0.28f), 3, 7 * 1.41f, false);
             return e;
         }
 
@@ -1135,12 +1216,13 @@ namespace WareFlow.Game
             head.style.flexWrap = Wrap.Wrap;
             bool on = heatmap;
             var toggle = IconBtn("flame", on ? "Hide heat map" : "Show heat map", () => ShowHeatmap(!on), on);
+            // TrafficSection .legend: 12 px keys in ink-500
             var legend = Ui.Row(10);
             legend.style.flexWrap = Wrap.Wrap;
             for (int b = 1; b <= 4; b++)
             {
                 var key = Ui.Row(4);
-                Ui.Kids(key, HeatSwatch(b, 12, 12), Ui.T(TrafficViews.HEAT_LABEL[b], 11, Ui.Muted, false, false));
+                Ui.Kids(key, HeatSwatch(b, 12, 12), Ui.T(TrafficViews.HEAT_LABEL[b], Theme.FsCaption, Theme.Ink500, false, false));
                 Ui.Kids(legend, key);
             }
             Ui.Kids(head, toggle, legend);
@@ -1152,26 +1234,29 @@ namespace WareFlow.Game
                 foreach (var z in zones)
                 {
                     var zone = z;
+                    // .zone: ink-50 with an ink-100 line, blue-50 and blue-200 under the pointer (and while its cause is open)
                     var row = Ui.Row(8);
-                    row.style.marginTop = 4;
+                    row.style.marginTop = list.childCount > 0 ? 4 : 0;
                     Ui.Pad(row, 6, 8);
-                    Ui.Round(row, 6);
-                    Border(row, 1, trafficOpen == z.id ? Alpha(Blue300, 0.5f) : Ui.Line);
-                    row.style.backgroundColor = Ui.Card;
+                    Ui.Round(row, Theme.RadiusMd);
+                    bool open = trafficOpen == z.id;
+                    StylePb.Hover(row, Theme.Ink50, open ? Theme.Blue200 : Theme.Ink100, Theme.Blue50, Theme.Blue200);
                     var col = new VisualElement();
                     var top = Ui.Row(8);
-                    var name = Ui.T(z.label, 12, Ui.Ink, true, false);
+                    var name = Ui.T(z.label, Theme.FsMeta, Theme.Ink900, true, false);
                     name.style.overflow = Overflow.Hidden;
                     name.style.textOverflow = TextOverflow.Ellipsis;
                     Ui.Kids(top, Ui.Grow(name), Ui.Chip(TrafficViews.HEAT_LABEL[z.band], z.tone));
                     col.Add(top);
                     string fig = $"held up {TrafficMinutes(z.queuedMin + z.jobsMin)} · in use {Js.S(JsMath.Round(z.heldPct * 100))}%{(z.kind == TrafficZoneKind.cross ? "" : $" · {Js.S(z.went)} in")}"
                         + (z.before != null ? $" · before: {TrafficViews.HEAT_LABEL[z.before.band].ToLowerInvariant()}, {TrafficMinutes(z.before.queuedMin + z.before.jobsMin)}" : "");
-                    var figures = Ui.T(fig, 11, Ui.Muted);
+                    var figures = Ui.T(fig, Theme.FsCaption, Theme.Ink500);
                     figures.style.marginTop = 2;
                     col.Add(figures);
                     Ui.Kids(row, HeatSwatch(z.band, 12, 30), Ui.Grow(col));
-                    list.Add(Ui.Clickable(row, () => FrameZone(zone), $"{z.why} Click to see it on the floor and why."));
+                    row.RegisterCallback<ClickEvent>(_ => FrameZone(zone));
+                    row.tooltip = $"{z.why} Click to see it on the floor and why.";
+                    list.Add(row);
                     if (trafficOpen == z.id) Cause(list, s, z.id);
                 }
                 body.Add(list);
@@ -1181,11 +1266,12 @@ namespace WareFlow.Game
                 string empty = minutes >= 20 ? "No lane held a forklift or a job up in this time."
                     : minutes != 0 ? $"Collecting: {Js.S(minutes)} min measured so far, too soon to call the lanes clear."
                     : "The lanes are measured from now: the first figures come in ten game minutes.";
-                var e = Ui.T(empty, 11, Ui.Faint);
+                var e = Ui.T(empty, Theme.FsCaption, Theme.Ink500);
                 e.style.marginTop = 8;
                 body.Add(e);
             }
-            var hint = Ui.T("Held up: forklifts queueing for a lane (or at a junction on the cross aisle) and jobs waiting for room in it. A lane takes one forklift at a time, so when the waiting is in the lanes another forklift adds to the queue rather than clearing it; spreading stock over more aisles, another dock or one forklift per door (Settings) can.", 11, Ui.Faint);
+            // Panel.module.css .hint: 12 px in ink-500
+            var hint = Ui.T("Held up: forklifts queueing for a lane (or at a junction on the cross aisle) and jobs waiting for room in it. A lane takes one forklift at a time, so when the waiting is in the lanes another forklift adds to the queue rather than clearing it; spreading stock over more aisles, another dock or one forklift per door (Settings) can.", Theme.FsCaption, Theme.Ink500);
             hint.style.marginTop = 8;
             body.Add(hint);
         }
@@ -1195,24 +1281,24 @@ namespace WareFlow.Game
         {
             var c = TrafficCause.ZoneCause(s, id);
             if (c == null) return;
+            // TrafficSection .cause: a white box with an ink-100 line; the headline bold in ink, the lines in ink-600, what
+            // can be done in ink-800 with a bold blue Open, a caution in amber-700
             var box = new VisualElement();
             box.style.marginTop = 2;
             box.style.marginBottom = 6;
             Ui.Pad(box, 8, 10);
-            Ui.Round(box, 6);
-            Border(box, 1, Ui.Line);
-            box.style.backgroundColor = new Color(0, 0, 0, 0.18f);
-            Label Line(string text, Color color, bool bold = false, int size = 11)
+            StylePb.Box(box, Theme.Paper, Theme.Ink100, Theme.RadiusMd);
+            Label Line(string text, Color color, bool bold = false, int size = Theme.FsCaption)
             {
                 var l = Ui.T(text, size, color, bold);
                 l.style.marginTop = 4;
                 box.Add(l);
                 return l;
             }
-            Line(c.headline, Ui.Ink, true, 12).style.marginTop = 0;
-            Line(c.figures, Ui.Muted);
-            Line(c.trend, Ui.Muted);
-            if (!string.IsNullOrEmpty(c.now)) Line(c.now, Ui.Muted);
+            Line(c.headline, Theme.Ink900, true, Theme.FsMeta).style.marginTop = 0;
+            Line(c.figures, Theme.Ink600);
+            Line(c.trend, Theme.Ink600);
+            if (!string.IsNullOrEmpty(c.now)) Line(c.now, Theme.Ink600);
             if (c.state == LaneState.blocked || c.state == LaneState.flowing)
             {
                 var actions = new VisualElement();
@@ -1221,23 +1307,21 @@ namespace WareFlow.Game
                 {
                     var r = Ui.Row(6, false);
                     r.style.marginTop = 3;
-                    var text = Ui.T(a.text, 11, Ui.Ink);
+                    var text = Ui.T(a.text, Theme.FsCaption, Theme.Ink800);
                     Button open = null;
                     if (a.tab != null)
                     {
                         var tab = (HudTab)Enum.Parse(typeof(HudTab), a.tab.Value.ToString());
-                        open = Ui.Btn("Open", () => OpenTab(tab), false, true, null, 11);
-                        open.style.color = Ui.ToneColor(Tone.info);
-                        open.style.backgroundColor = new Color(0, 0, 0, 0);
+                        open = Link("Open", () => OpenTab(tab), null, Theme.FsCaption);
                         Ui.Pad(open, 0, 2);
                     }
-                    Ui.Kids(r, Ui.T("•", 11, Ui.Muted, false, false), Ui.Grow(text), open);
+                    Ui.Kids(r, Ui.T("•", Theme.FsCaption, Theme.Ink800, false, false), Ui.Grow(text), open);
                     actions.Add(r);
                 }
                 box.Add(actions);
             }
-            if (!string.IsNullOrEmpty(c.caution)) Line(c.caution, Amber500);
-            Line("An observation of the last hours, not a promise: the heat map shows where forklifts waited; it changes no rule.", Ui.Muted);
+            if (!string.IsNullOrEmpty(c.caution)) Line(c.caution, Theme.Amber700);
+            Line("An observation of the last hours, not a promise: the heat map shows where forklifts waited; it changes no rule.", Theme.Ink600);
             parent.Add(box);
         }
 
@@ -1278,20 +1362,22 @@ namespace WareFlow.Game
             double cash = JsMath.Round(s.economy.cash);
             var cashSeries = Last30(s.metrics.series, x => JsMath.Round(x.cash));
             var body = Ui.Section(c, "Finances", "today");
+            // Panel.module.css .money: a pale blue block (its gradient's middle shade) with a blue-100 line, the cash ExtraBold
+            // 24 px over the trend
             var money = Ui.Row(8);
+            money.style.alignItems = Align.FlexEnd;
             Ui.Pad(money, 11, 12);
-            Ui.Round(money, 6);
-            money.style.backgroundColor = Alpha(Blue500, 0.1f);
-            Border(money, 1, Alpha(Blue500, 0.25f));
+            StylePb.Box(money, StylePb.Money, Theme.Blue100, Theme.RadiusMd);
             var left = new VisualElement();
-            left.Add(Ui.T("Cash", 11, Ui.Muted, false, false));
-            left.Add(AnimatedNumber($"{s.siteId}:cash", cash, n => Format.FmtMoney(JsMath.Round(n)), 24));
+            left.Add(Ui.T("Cash", Theme.FsCaption, Theme.Ink500, false, false));
+            left.Add(AnimatedNumber($"{s.siteId}:cash", cash, n => Format.FmtMoney(JsMath.Round(n)), Theme.FsDisplay));
             Ui.Kids(money, Ui.Grow(left), Sparkline(cashSeries, cash < 0 ? Tone.bad : Tone.info, 120, 34));
             body.Add(money);
             var kvs = new VisualElement();
-            kvs.style.marginTop = 6;
-            var pos = Ui.ToneColor(Tone.good);
-            var neg = Ui.ToneColor(Tone.bad);
+            kvs.style.marginTop = 8;
+            // .pos and .neg: bold green-700 and red-700
+            var pos = Theme.Green700;
+            var neg = Theme.Red700;
             KvRow(kvs, "Revenue", Format.FmtMoney(p.revenueToday, true), pos);
             KvRow(kvs, "Staff wages", Format.FmtMoney(-p.wagesToday), neg);
             KvRow(kvs, "Facility, equipment & energy", Format.FmtMoney(-Math.Max(0, p.costsToday - p.wagesToday - p.feesToday)), neg);
@@ -1300,24 +1386,29 @@ namespace WareFlow.Game
             KvRow(kvs, "Net today", Format.FmtMoney(net, true), net >= 0 ? pos : neg, true);
             body.Add(kvs);
 
+            // Panel.module.css .progressBlock: an ink-50 block, the head in ink-500 with the figure bold in ink, the bar, the
+            // explanation in ink-400
             var rep = new VisualElement();
             rep.style.marginTop = 10;
+            Ui.Pad(rep, 10, 12);
+            Ui.Round(rep, Theme.RadiusMd);
+            rep.style.backgroundColor = Theme.Ink50;
             var rh = Ui.Row();
-            Ui.Kids(rh, Ui.Grow(Ui.T("Reputation", 12, Ui.Muted)), Ui.T($"{Js.S(p.reputation)}/100 · {RepLabel(p.reputation)}", 12, Ui.Ink, true, false));
+            Ui.Kids(rh, Ui.Grow(Ui.T("Reputation", Theme.FsMeta, Theme.Ink500)), Ui.T($"{Js.S(p.reputation)}/100 · {RepLabel(p.reputation)}", Theme.FsMeta, Theme.Ink900, true, false));
             rep.Add(rh);
             var bar = Ui.Bar(p.reputation / 100, p.reputation >= 60 ? Tone.good : p.reputation >= 40 ? Tone.warn : Tone.bad, -1, 6);
-            bar.style.marginTop = 4;
+            bar.style.marginTop = 6;
             bar.tooltip = "Reputation";
             rep.Add(bar);
-            var why = Ui.T("It settles a little above your on-time share: each shipment on time adds less the higher it is, while late or short loads, trucks queued on the road and damaged goods cost it. Better reputation brings bigger, better-paid contracts and opens new sites.", 11, Ui.Faint);
-            why.style.marginTop = 4;
+            var why = Ui.T("It settles a little above your on-time share: each shipment on time adds less the higher it is, while late or short loads, trucks queued on the road and damaged goods cost it. Better reputation brings bigger, better-paid contracts and opens new sites.", Theme.FsCaption, Theme.Ink400);
+            why.style.marginTop = 6;
             rep.Add(why);
             var moved = Views.ReputationToday(s);
             if (moved.Count > 0)
             {
                 var list = new VisualElement();
-                list.style.marginTop = 6;
-                list.Add(Ui.T("What moved it today", 11, Ui.Muted, false, false));
+                list.style.marginTop = 8;
+                list.Add(Ui.T("What moved it today", Theme.FsCaption, Theme.Ink500, false, false));
                 for (int i = 0; i < moved.Count && i < 4; i++)
                 {
                     var r = moved[i];
@@ -1332,8 +1423,12 @@ namespace WareFlow.Game
         {
             var office = StaffViews.OfficeOf(s);
             if (!office.staffed) return;
-            var pos = Ui.ToneColor(Tone.good);
-            var body = Ui.Section(c, "Site office", "today");
+            var pos = Theme.Green700;
+            var section = Ui.Section(c, "Site office", "today");
+            // the figures' rows (Panel.module.css .kvs, 8 px under the heading)
+            var body = new VisualElement();
+            body.style.marginTop = 8;
+            section.Add(body);
             KvRow(body, "Penalties, claims & detention disputed", Format.FmtMoney(office.disputedToday, true), office.disputedToday != 0 ? pos : (Color?)null);
             KvRow(body, "Running costs negotiated down", Format.FmtMoney(office.costSavedToday, true), office.costSavedToday != 0 ? pos : (Color?)null);
             KvRow(body, "Stock records fixed from the system", Js.S(office.recordsFixedToday), null, false, true);
@@ -1347,7 +1442,8 @@ namespace WareFlow.Game
             foreach (var r in office.rows)
             {
                 if (r.count <= 0) continue;
-                var l = Ui.T($"<b>{(r.count == 1 ? r.label : $"{r.count} {Office.RoleWords(r.plural)}")}:</b> {r.text}", 11, Ui.Faint);
+                // .tileSub: 12 px in ink-400, the role in bold
+                var l = Ui.T($"<b>{(r.count == 1 ? r.label : $"{r.count} {Office.RoleWords(r.plural)}")}:</b> {r.text}", Theme.FsCaption, Theme.Ink400);
                 l.style.marginTop = 3;
                 roles.Add(l);
             }
@@ -1357,14 +1453,24 @@ namespace WareFlow.Game
         void TransactionsSection(VisualElement c, GameState s)
         {
             var body = Ui.Section(c, "Recent transactions");
+            // Panel.module.css .ledger: 13 px rows with an ink-100 rule between them, the time in ink-400 in a 40 px
+            // column, the line in ink-700, the amount bold in green or red
+            var ledger = new VisualElement();
+            ledger.style.marginTop = 6;
+            body.Add(ledger);
             var rows = Views.LedgerRows(s, 7);
-            if (rows.Count == 0) Ui.Add(body, "No transactions yet.", 11, Ui.Faint);
+            if (rows.Count == 0) Ui.Add(ledger, "No transactions yet.", Theme.FsCaption, Theme.Ink400);
             foreach (var l in rows)
             {
-                var r = Ui.Row();
-                r.style.marginTop = 3;
-                Ui.Kids(r, Ui.T(l.t, 11, Ui.Faint, false, false), Ui.Grow(Ui.T(l.label, 12, Ui.Ink)), Ui.T(Format.FmtMoney(l.amount, true), 12, Ui.ToneColor(l.amount >= 0 ? Tone.good : Tone.bad), true, false));
-                body.Add(r);
+                var r = Ui.Row(8, false);
+                r.style.paddingTop = 5;
+                r.style.paddingBottom = 5;
+                StylePb.RuleAbove(r, ledger);
+                var time = Ui.T(l.t, Theme.FsMeta, Theme.Ink400, false, false);
+                time.style.width = 40;
+                time.style.flexShrink = 0;
+                Ui.Kids(r, time, Ui.Grow(Ui.T(l.label, Theme.FsMeta, Theme.Ink700)), Ui.T(Format.FmtMoney(l.amount, true), Theme.FsMeta, l.amount >= 0 ? Theme.Green700 : Theme.Red700, true, false));
+                ledger.Add(r);
             }
         }
 
@@ -1375,10 +1481,12 @@ namespace WareFlow.Game
             var body = Ui.Section(c, "Previous days", "net result per day");
             var chart = DaysChart(s, out var tip);
             if (chart != null) body.Add(chart);
+            // Panel.module.css .days: the heads SemiBold 12 px in ink-400, the cells 13 px in ink-700 with an ink-100 rule above
+            // each row, the net and a late count bold in green or red
             var table = new VisualElement();
-            Label Cell(string text, float width, Color color, bool head = false, bool grow = false, string tip = null)
+            Label Cell(string text, float width, Color color, bool head = false, bool grow = false, string tip = null, bool strong = false)
             {
-                var l = Ui.T(text, head ? 11 : 12, color, head, false);
+                var l = StylePb.Text(text, head ? Theme.FsCaption : Theme.FsMeta, color, head ? 600 : strong ? 700 : 400, false);
                 if (grow) Ui.Grow(l);
                 else l.style.width = width;
                 l.style.unityTextAlign = grow ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight;
@@ -1386,19 +1494,24 @@ namespace WareFlow.Game
                 return l;
             }
             var hr = Ui.Row(4);
-            hr.style.paddingBottom = 3;
-            hr.style.borderBottomWidth = 1;
-            hr.style.borderBottomColor = Ui.Line;
-            Ui.Kids(hr, Cell("Day", 0, Ui.Faint, true, true), Cell("Revenue", 66, Ui.Faint, true), Cell("All costs", 66, Ui.Faint, true, false, "Costs plus penalties, claims and detention"), Cell("Net", 66, Ui.Faint, true), Cell("Shipped", 52, Ui.Faint, true), Cell("Late", 36, Ui.Faint, true));
+            hr.style.paddingTop = 4;
+            hr.style.paddingBottom = 4;
+            var th = Theme.Ink400;
+            Ui.Kids(hr, Cell("Day", 0, th, true, true), Cell("Revenue", 66, th, true), Cell("All costs", 66, th, true, false, "Costs plus penalties, claims and detention"), Cell("Net", 66, th, true), Cell("Shipped", 52, th, true), Cell("Late", 36, th, true));
             table.Add(hr);
+            var td = Theme.Ink700;
             for (int i = all.Count - 1; i >= 0 && i >= all.Count - 7; i--)
             {
                 var d = all[i];
                 double dayNet = d.revenue - d.costs - d.penalties;
                 var r = Ui.Row(4);
-                r.style.marginTop = 3;
-                Ui.Kids(r, Cell($"Day {d.day}", 0, Ui.Ink, false, true), Cell(Format.FmtMoney(d.revenue), 66, Ui.Ink), Cell(Format.FmtMoney(d.costs + d.penalties), 66, Ui.Ink),
-                    Cell(Format.FmtMoney(dayNet, true), 66, Ui.ToneColor(dayNet >= 0 ? Tone.good : Tone.bad)), Cell(Js.S(d.shipments), 52, Ui.Ink), Cell(Js.S(d.late), 36, d.late > 0 ? Ui.ToneColor(Tone.bad) : Ui.Ink));
+                r.style.paddingTop = 5;
+                r.style.paddingBottom = 5;
+                r.style.borderTopWidth = 1;
+                r.style.borderTopColor = Theme.Ink100;
+                Ui.Kids(r, Cell($"Day {d.day}", 0, td, false, true), Cell(Format.FmtMoney(d.revenue), 66, td), Cell(Format.FmtMoney(d.costs + d.penalties), 66, td),
+                    Cell(Format.FmtMoney(dayNet, true), 66, dayNet >= 0 ? Theme.Green700 : Theme.Red700, false, false, null, true), Cell(Js.S(d.shipments), 52, td),
+                    Cell(Js.S(d.late), 36, d.late > 0 ? Theme.Red700 : td, false, false, null, d.late > 0));
                 table.Add(r);
             }
             body.Add(table);
@@ -1460,9 +1573,10 @@ namespace WareFlow.Game
             // the zero line always (also when every day is a loss); the top and bottom values only where their labels clear it
             var ticks = new List<double> { 0 };
             foreach (var v in new[] { hi, lo }) if (v != 0 && Math.Abs(Y(v) - baseY) >= 12) ticks.Add(v);
+            // DaysChart .tick: SemiBold 11 px in ink-400
             foreach (var v in ticks)
             {
-                var l = Ui.T(AxisLabel(v), 10, Ui.Faint, true, false);
+                var l = StylePb.Text(AxisLabel(v), Theme.FsXs, Theme.Ink400, 600, false);
                 l.pickingMode = PickingMode.Ignore;
                 l.style.position = Position.Absolute;
                 l.style.left = 0;
@@ -1471,8 +1585,8 @@ namespace WareFlow.Game
                 l.style.unityTextAlign = TextAnchor.MiddleRight;
                 wrap.Add(l);
             }
-            var firstLabel = Ui.T($"Day {days[0].day}", 10, Ui.Faint, true, false);
-            var lastLabel = Ui.T($"Day {days[days.Count - 1].day}", 10, Ui.Faint, true, false);
+            var firstLabel = StylePb.Text($"Day {days[0].day}", Theme.FsXs, Theme.Ink400, 600, false);
+            var lastLabel = StylePb.Text($"Day {days[days.Count - 1].day}", Theme.FsXs, Theme.Ink400, 600, false);
             foreach (var l in new[] { firstLabel, lastLabel })
             {
                 l.pickingMode = PickingMode.Ignore;
@@ -1484,15 +1598,15 @@ namespace WareFlow.Game
             // the tip goes on the section's body after the table (PreviousDaysSection), so it draws over what follows the chart
             var tip = new VisualElement { pickingMode = PickingMode.Ignore };
             tipOut = tip;
+            // DaysChart .tip: ink-900 with white text, the day ExtraBold, the figures SemiBold in ink-200
             tip.style.position = Position.Absolute;
-            tip.style.backgroundColor = new Color(0.03f, 0.04f, 0.06f, 0.97f);
-            Border(tip, 1, new Color(1, 1, 1, 0.14f));
+            tip.style.backgroundColor = Theme.Ink900;
             Ui.Round(tip, 8);
             Ui.Pad(tip, 6, 9);
             tip.style.display = DisplayStyle.None;
-            var tipDay = Ui.T("", 11, Color.white, true, false);
-            var tipNet = Ui.T("", 11, Ui.Muted, true, false);
-            var tipShip = Ui.T("", 11, Ui.Muted, true, false);
+            var tipDay = StylePb.Text("", Theme.FsCaption, Theme.Paper, 800, false);
+            var tipNet = StylePb.Text("", Theme.FsCaption, Theme.Ink200, 600, false);
+            var tipShip = StylePb.Text("", Theme.FsCaption, Theme.Ink200, 600, false);
             tip.Add(tipDay);
             tip.Add(tipNet);
             tip.Add(tipShip);
@@ -1541,7 +1655,8 @@ namespace WareFlow.Game
                 p.lineWidth = 1;
                 foreach (var v in ticks)
                 {
-                    p.strokeColor = v == 0 ? new Color(1, 1, 1, 0.3f) : Ui.Line;
+                    // .zero in ink-300, .grid in ink-100
+                    p.strokeColor = v == 0 ? Theme.Ink300 : Theme.Ink100;
                     p.BeginPath();
                     p.MoveTo(new Vector2(LEFT, Y(v)));
                     p.LineTo(new Vector2(w, Y(v)));
