@@ -69,8 +69,8 @@ namespace WareFlow.Game
         HudTab? coached;
 
         // the guided shift's tab (NavTabs.module.css .coach): blue ink on the palest blue, a pulsing blue ring
-        static readonly Color BarCoachBlue = Theme.Blue600;
-        static readonly Color BarCoachInk = Theme.Blue700;
+        static Color BarCoachBlue => Theme.Blue600;
+        static Color BarCoachInk => Theme.Blue700;
 
         /// <summary>The brand at the start of the bar, its name (gone in a practice run) and the line under it (gone on a narrow bar).</summary>
         VisualElement TbBrandBox, TbWordmark, TbWordSub;

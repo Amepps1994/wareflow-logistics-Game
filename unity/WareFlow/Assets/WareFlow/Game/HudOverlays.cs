@@ -664,7 +664,8 @@ namespace WareFlow.Game
         /// <summary>An option's line under the buttons (.optionHints: its label semibold in ink 700, the rest in mid ink).</summary>
         static string OvHintText(EventOption o, string why) => $"<color={OvInk700}><b>{o.label}:</b></color> {why ?? o.hint}";
 
-        static readonly string OvInk700 = StyleOv.Hex(Theme.Ink700), OvInk800 = StyleOv.Hex(Theme.Ink800);
+        static string OvInk700 => StyleOv.Hex(Theme.Ink700);
+        static string OvInk800 => StyleOv.Hex(Theme.Ink800);
 
         void SetFolded(string id, bool fold)
         {

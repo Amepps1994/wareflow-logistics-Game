@@ -8,67 +8,143 @@ namespace WareFlow.Game
     /// The original HUD's design tokens (src/styles/tokens.css and ui/primitives.module.css): light glass panels, ink-blue
     /// text, the blue that matches the warehouse cladding, the status colours, radii, the type scale by role, and the
     /// Barlow typefaces at their weights. Every HUD colour, size and font comes from here.
+    ///
+    /// Settings → Accessibility → High contrast swaps the colours for a stronger set when the HUD starts
+    /// (<see cref="UseHighContrast"/>, from Hud.Awake): darker ink and lines, solid panels and a deeper blue. The status
+    /// fills, the pale washes and the type stay as they are. The colours are read each time (properties, not copies), so
+    /// whatever is built after the switch takes them.
     /// </summary>
     public static class Theme
     {
         static Color H(string hex) => Palette.Hex(hex);
 
+        /// <summary>The stronger colours are in use (Settings → Accessibility → High contrast, as it was when the HUD started).</summary>
+        public static bool HighContrast { get; private set; }
+
+        static Theme() => Fill(false);
+
+        /// <summary>Take the high contrast colours, or the standard ones (the HUD, before it builds anything).</summary>
+        public static void UseHighContrast(bool on)
+        {
+            if (on == HighContrast) return;
+            HighContrast = on;
+            Fill(on);
+        }
+
+        /// <summary>Every colour token: the standard one, or with high contrast the stronger one beside it.</summary>
+        static void Fill(bool strong)
+        {
+            Color C(string standard, string contrast) => H(strong && contrast != null ? contrast : standard);
+            // ink: each step darker, the lines and tracks well clear of white
+            Ink900 = C("#14203b", "#0a1226");
+            Ink800 = C("#1e2a4a", "#111b36");
+            Ink700 = C("#2d3a5c", "#1a2544");
+            Ink600 = C("#45527a", "#24304f");
+            Ink500 = C("#5b6785", "#2d3a5c");
+            Ink400 = C("#606b89", "#3a4668");
+            Ink300 = C("#a7b0c6", "#6b7694");
+            Ink200 = C("#d4dae8", "#8d97b0");
+            Ink150 = C("#e1e6f0", "#b8c0d2");
+            Ink100 = C("#e9edf5", "#d4dae8");
+            Ink50 = C("#f4f6fb", null);
+            // paper: solid panels, a hairline you can see, a deeper dim behind a dialog
+            Paper = Color.white;
+            PaperGlass = strong ? Color.white : new Color(1, 1, 1, 0.94f);
+            WorldBg = C("#eef0ee", null);
+            Hairline = new Color(20 / 255f, 32 / 255f, 59 / 255f, strong ? 0.4f : 0.08f);
+            Scrim = new Color(20 / 255f, 32 / 255f, 59 / 255f, strong ? 0.5f : 0.32f);
+            // blue: a step deeper for links, buttons and the open tab
+            Blue800 = C("#15308f", "#0f2470");
+            Blue700 = C("#1a3cb0", "#15308f");
+            Blue600 = C("#2554e8", "#1a3cb0");
+            Blue500 = C("#3b6cf0", "#2554e8");
+            Blue300 = C("#8fb1ff", "#5a7ff0");
+            Blue200 = C("#c4d3ff", "#7d9cf5");
+            Blue100 = C("#e7edff", null);
+            Blue50 = C("#f3f6ff", null);
+            Focus = C("#2554e8", "#0f2470");
+            // status: the inks darker, the fills and washes as they are
+            Green800 = C("#0d5c3a", "#094a2e");
+            Green700 = C("#11744a", "#0d5c3a");
+            Green600 = C("#178a57", "#11744a");
+            Green500 = C("#1f9d62", null);
+            Green100 = C("#ddf3e7", null);
+            Green50 = C("#f0faf4", null);
+            Amber700 = C("#915400", "#6e3f00");
+            Amber600 = C("#b56a00", "#915400");
+            Amber500 = C("#f0a020", null);
+            Amber100 = C("#fff0d4", null);
+            Amber50 = C("#fff9ec", null);
+            Red700 = C("#a82a21", "#861f18");
+            Red500 = C("#e0483e", null);
+            Red100 = C("#fde5e2", null);
+            Red50 = C("#fff3f1", null);
+            Violet700 = C("#5f4fd1", "#4a3cb0");
+            Violet500 = C("#6d5ce0", null);
+            Violet100 = C("#ece9ff", null);
+            accentInk = C("#4b3db8", "#3a2d9c");
+        }
+
         // ---- ink (text and lines) ---------------------------------------------------------------------------------------
-        public static readonly Color Ink900 = H("#14203b");
-        public static readonly Color Ink800 = H("#1e2a4a");
-        public static readonly Color Ink700 = H("#2d3a5c");
-        public static readonly Color Ink600 = H("#45527a");
-        public static readonly Color Ink500 = H("#5b6785");
+        public static Color Ink900 { get; private set; }
+        public static Color Ink800 { get; private set; }
+        public static Color Ink700 { get; private set; }
+        public static Color Ink600 { get; private set; }
+        public static Color Ink500 { get; private set; }
         /// <summary>Secondary text: 4.5:1 or more on white and on every panel tint down to Ink100.</summary>
-        public static readonly Color Ink400 = H("#606b89");
-        public static readonly Color Ink300 = H("#a7b0c6");
-        public static readonly Color Ink200 = H("#d4dae8");
-        public static readonly Color Ink150 = H("#e1e6f0");
-        public static readonly Color Ink100 = H("#e9edf5");
-        public static readonly Color Ink50 = H("#f4f6fb");
+        public static Color Ink400 { get; private set; }
+        public static Color Ink300 { get; private set; }
+        public static Color Ink200 { get; private set; }
+        public static Color Ink150 { get; private set; }
+        public static Color Ink100 { get; private set; }
+        public static Color Ink50 { get; private set; }
 
         // ---- paper ------------------------------------------------------------------------------------------------------
-        public static readonly Color Paper = Color.white;
-        /// <summary>The panels' glass: white at 94 %.</summary>
-        public static readonly Color PaperGlass = new Color(1, 1, 1, 0.94f);
-        public static readonly Color WorldBg = H("#eef0ee");
-        /// <summary>The hairline round panels and cards: ink at 8 %.</summary>
-        public static readonly Color Hairline = new Color(20 / 255f, 32 / 255f, 59 / 255f, 0.08f);
+        public static Color Paper { get; private set; }
+        /// <summary>The panels' glass: white at 94 % (solid with high contrast).</summary>
+        public static Color PaperGlass { get; private set; }
+        public static Color WorldBg { get; private set; }
+        /// <summary>The hairline round panels and cards: ink at 8 % (40 % with high contrast).</summary>
+        public static Color Hairline { get; private set; }
         /// <summary>The dim behind a dialog.</summary>
-        public static readonly Color Scrim = new Color(20 / 255f, 32 / 255f, 59 / 255f, 0.32f);
+        public static Color Scrim { get; private set; }
 
         // ---- blue (the interface's own colour) --------------------------------------------------------------------------
-        public static readonly Color Blue800 = H("#15308f");
-        public static readonly Color Blue700 = H("#1a3cb0");
-        public static readonly Color Blue600 = H("#2554e8");
-        public static readonly Color Blue500 = H("#3b6cf0");
-        public static readonly Color Blue300 = H("#8fb1ff");
-        public static readonly Color Blue200 = H("#c4d3ff");
-        public static readonly Color Blue100 = H("#e7edff");
-        public static readonly Color Blue50 = H("#f3f6ff");
+        public static Color Blue800 { get; private set; }
+        public static Color Blue700 { get; private set; }
+        public static Color Blue600 { get; private set; }
+        public static Color Blue500 { get; private set; }
+        public static Color Blue300 { get; private set; }
+        public static Color Blue200 { get; private set; }
+        public static Color Blue100 { get; private set; }
+        public static Color Blue50 { get; private set; }
+        /// <summary>The ring round the control that has the keys (high contrast draws it: Hud.BuildFocusRing).</summary>
+        public static Color Focus { get; private set; }
 
         // ---- status ------------------------------------------------------------------------------------------------------
-        public static readonly Color Green800 = H("#0d5c3a");
-        public static readonly Color Green700 = H("#11744a");
-        public static readonly Color Green600 = H("#178a57");
-        public static readonly Color Green500 = H("#1f9d62");
-        public static readonly Color Green100 = H("#ddf3e7");
-        public static readonly Color Green50 = H("#f0faf4");
+        public static Color Green800 { get; private set; }
+        public static Color Green700 { get; private set; }
+        public static Color Green600 { get; private set; }
+        public static Color Green500 { get; private set; }
+        public static Color Green100 { get; private set; }
+        public static Color Green50 { get; private set; }
 
-        public static readonly Color Amber700 = H("#915400");
-        public static readonly Color Amber600 = H("#b56a00");
-        public static readonly Color Amber500 = H("#f0a020");
-        public static readonly Color Amber100 = H("#fff0d4");
-        public static readonly Color Amber50 = H("#fff9ec");
+        public static Color Amber700 { get; private set; }
+        public static Color Amber600 { get; private set; }
+        public static Color Amber500 { get; private set; }
+        public static Color Amber100 { get; private set; }
+        public static Color Amber50 { get; private set; }
 
-        public static readonly Color Red700 = H("#a82a21");
-        public static readonly Color Red500 = H("#e0483e");
-        public static readonly Color Red100 = H("#fde5e2");
-        public static readonly Color Red50 = H("#fff3f1");
+        public static Color Red700 { get; private set; }
+        public static Color Red500 { get; private set; }
+        public static Color Red100 { get; private set; }
+        public static Color Red50 { get; private set; }
 
-        public static readonly Color Violet700 = H("#5f4fd1");
-        public static readonly Color Violet500 = H("#6d5ce0");
-        public static readonly Color Violet100 = H("#ece9ff");
+        public static Color Violet700 { get; private set; }
+        public static Color Violet500 { get; private set; }
+        public static Color Violet100 { get; private set; }
+
+        static Color accentInk;
 
         /// <summary>A tone's text colour (primitives' .text-* and the chips' ink): readable on white and on its soft tint.</summary>
         public static Color ToneInk(Tone t)
@@ -79,7 +155,7 @@ namespace WareFlow.Game
                 case Tone.info: return Blue700;
                 case Tone.warn: return Amber700;
                 case Tone.bad: return Red700;
-                case Tone.accent: return H("#4b3db8");
+                case Tone.accent: return accentInk;
                 default: return Ink600;
             }
         }

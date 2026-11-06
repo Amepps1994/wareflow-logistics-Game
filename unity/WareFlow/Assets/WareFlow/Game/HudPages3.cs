@@ -35,15 +35,15 @@ namespace WareFlow.Game
         // -------------------------------------------------------------------------------------------------------------
         // Colours of the original's tokens (styles/tokens.css) that the sections use (the tokens themselves are in Theme)
 
-        static readonly Color Blue600 = Theme.Blue600;
-        static readonly Color Blue500 = Theme.Blue500;
-        static readonly Color Blue300 = Theme.Blue300;
-        static readonly Color Amber500 = Theme.Amber500;
-        static readonly Color Violet500 = Theme.Violet500;
-        static readonly Color Red500 = Theme.Red500;
-        static readonly Color Green500 = Theme.Green500;
-        static readonly Color Ink600 = Theme.Ink600;
-        static readonly Color Ink300 = Theme.Ink300;
+        static Color Blue600 => Theme.Blue600;
+        static Color Blue500 => Theme.Blue500;
+        static Color Blue300 => Theme.Blue300;
+        static Color Amber500 => Theme.Amber500;
+        static Color Violet500 => Theme.Violet500;
+        static Color Red500 => Theme.Red500;
+        static Color Green500 => Theme.Green500;
+        static Color Ink600 => Theme.Ink600;
+        static Color Ink300 => Theme.Ink300;
 
         static Color Alpha(Color c, float a) => new Color(c.r, c.g, c.b, a);
 

@@ -25,11 +25,11 @@ namespace WareFlow.Game
         VisualElement toasts;
         readonly List<(VisualElement el, float until)> live = new List<(VisualElement, float)>();
 
-        // the original HUD's light glass and ink (Theme holds the tokens)
-        static readonly Color Panel = Theme.PaperGlass;
-        static readonly Color Ink = Theme.Ink900;
-        static readonly Color Muted = Theme.Ink500;
-        static readonly Color Blue = Theme.Blue600;
+        // the original HUD's light glass and ink (Theme holds the tokens, high contrast's too)
+        static Color Panel => Theme.PaperGlass;
+        static Color Ink => Theme.Ink900;
+        static Color Muted => Theme.Ink500;
+        static Color Blue => Theme.Blue600;
 
         void Awake()
         {
