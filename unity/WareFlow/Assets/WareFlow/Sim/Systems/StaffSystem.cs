@@ -383,7 +383,7 @@ namespace WareFlow.Sim.Systems
         /// <summary>The pace multiplier staff welfare gives everyone's own work right now.</summary>
         public static double WelfarePace(GameState s) => s.staff != null ? SiteWelfare(s).pace : 1;
 
-        /// <summary>Something welfare reads was changed by hand (tests, the debug tools): the next read computes afresh.</summary>
+        /// <summary>Something welfare reads was changed between ticks (an upgrade bought, the office staffed, tests, the debug tools): the next read computes afresh.</summary>
         public static void WelfareChanged(GameState s) => welfareCache.Remove(s);
 
         // -------------------------------------------------------------------------------------------------------------
