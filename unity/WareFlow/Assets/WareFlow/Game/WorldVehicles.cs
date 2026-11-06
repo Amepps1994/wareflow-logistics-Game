@@ -274,6 +274,8 @@ namespace WareFlow.Game
             v.shutter = hang;
             // the reverse light bar at the very back
             v.reverse = ReverseLight(carrier, rearX, m.trailer != null ? 1.55f : 1.3f, (float)spec.width);
+            // the carrier's livery on the box's sides (WorldLivery)
+            AddLivery(carrier, t.kind, c);
             return v;
         }
 
@@ -310,7 +312,10 @@ namespace WareFlow.Game
             var r = Pt(y.pts, y.prevPts, 1, alpha);
             float h = Mathf.Atan2(f.y - r.y, f.x - r.x);
             var tv = tractorView;
-            tv.root.localPosition = new Vector3(f.x, 0, -f.y);
+            // on a leg and rolling: a few millimetres of ride, its beacon and its headlights
+            bool tMoving = y.leg != null && y.speed > 0.05;
+            float tBob = tMoving ? Mathf.Sin(Time.unscaledTime * 30 + f.x) * 0.008f : 0;
+            tv.root.localPosition = new Vector3(f.x, tBob, -f.y);
             tv.root.localRotation = Heading(h);
             float moved = (f - tv.lastFront).magnitude;
             if (moved > 5) moved = 0;
@@ -318,9 +323,8 @@ namespace WareFlow.Game
             tv.travel += dir * moved;
             tv.steer = Steer(tv.steer, h, tv.lastHeading, moved, 2.9f, dt);
             PlaceShade(tv.shades[0], f.x + Mathf.Cos(h) * TRACTOR_MID, f.y + Mathf.Sin(h) * TRACTOR_MID, h);
-            bool tMoving = y.speed > 0.05;
             SetBeacon(tv.beacon, (tMoving || y.status == TractorStatus.assisting) && Mathf.FloorToInt(Time.unscaledTime * 2.5f) % 2 == 0);
-            bool lit = BeamsOn && y.speed > 0.05;
+            bool lit = BeamsOn && tMoving;
             if (tv.beam.gameObject.activeSelf != lit) tv.beam.gameObject.SetActive(lit);
             tv.lastFront = f;
             tv.lastHeading = h;

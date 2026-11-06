@@ -10,19 +10,79 @@ namespace WareFlow.Game
     /// The pallets in the world (the original `render/layers/pallets.ts`): each a wooden pallet with its load in its
     /// style and look (CargoModels), tinted with its product's colour (reddened when damaged), as much of it as the pallet
     /// still holds; mail and parcels in roll cages of their own. Placed where the simulation has them, across the forks
-    /// or the rack's depth.
+    /// or the rack's depth, with a soft shade under it on whatever it stands on.
     /// </summary>
     public sealed partial class WorldView
     {
         sealed class PalletView
         {
             public Transform root, load;
+            /// <summary>The soft shade on what it stands on (hidden while it rides on the forks).</summary>
+            public Transform shade;
             public MeshRenderer loadRenderer;
             public string key;
         }
 
         readonly Dictionary<string, PalletView> palletViews = new Dictionary<string, PalletView>();
         static readonly Dictionary<string, Material> tints = new Dictionary<string, Material>();
+        static Mesh palletShadeMesh;
+        static Material palletShadeMat;
+
+        /// <summary>
+        /// The soft shade right under a pallet (the original's `palletShadow` texture on a 1.74 by 1.6 m plane): the
+        /// pallet's 1.2 by 1.0 m footprint at full strength, blurred over the canvas's 6 px (8 cm across, 7.5 along) to
+        /// nothing a little past it. A grid whose every point takes the fade across times the fade along, as a blurred
+        /// rectangle's do (a Gaussian's share at -2.5, -1, 0, 1 and 2.5 of its spread from the edge).
+        /// </summary>
+        static Mesh PalletShadeMesh()
+        {
+            if (palletShadeMesh != null) return palletShadeMesh;
+            // the canvas's rectangle (88 by 80 of its 128 px) and blur (6 px) on the plane
+            float hx = 88f / 128 * 1.74f / 2, sx = 6f / 128 * 1.74f;
+            float hz = 80f / 128 * 1.6f / 2, sz = 6f / 128 * 1.6f;
+            float[] steps = { 2.5f, 1, 0, -1, -2.5f };
+            float[] fades = { 0, 0.159f, 0.5f, 0.841f, 1 };
+            var xs = new List<(float at, float a)>();
+            var zs = new List<(float at, float a)>();
+            for (int k = 0; k < steps.Length; k++)
+            {
+                xs.Add((-(hx + steps[k] * sx), fades[k]));
+                zs.Add((-(hz + steps[k] * sz), fades[k]));
+            }
+            for (int k = steps.Length - 1; k >= 0; k--)
+            {
+                xs.Add((hx + steps[k] * sx, fades[k]));
+                zs.Add((hz + steps[k] * sz, fades[k]));
+            }
+            var v = new List<Vector3>();
+            var c = new List<Color>();
+            var tris = new List<int>();
+            foreach (var (z, az) in zs)
+                foreach (var (x, ax) in xs)
+                {
+                    v.Add(new Vector3(x, 0, z));
+                    c.Add(new Color(1, 1, 1, ax * az));
+                }
+            int n = xs.Count;
+            for (int j = 0; j + 1 < zs.Count; j++)
+                for (int i = 0; i + 1 < n; i++)
+                {
+                    int a = j * n + i, b = a + 1, d = a + n, e = d + 1;
+                    tris.AddRange(new[] { a, d, b, b, d, e });
+                }
+            palletShadeMesh = new Mesh { name = "Pallet shade" };
+            palletShadeMesh.SetVertices(v);
+            palletShadeMesh.SetColors(c);
+            palletShadeMesh.SetTriangles(tris, 0);
+            palletShadeMesh.RecalculateBounds();
+            return palletShadeMesh;
+        }
+
+        /// <summary>
+        /// The shade's colour and strength: the canvas's rgba(20, 22, 26, 0.5), whose colour the original took as linear
+        /// (the texture has no colour space), so here the sRGB hex of those linear values. After the floor and its paint.
+        /// </summary>
+        static Material PalletShadeMaterial() => palletShadeMat != null ? palletShadeMat : palletShadeMat = Overlay("#4f535a", 0.5f, 2);
 
         /// <summary>The vertex-colour material tinted (a product's colour, the white of a cage), one per colour.</summary>
         static Material Tinted(string hex)
@@ -104,6 +164,9 @@ namespace WareFlow.Game
                     if (!cage) MeshChild(v.root, "pallet", CargoModels.PalletMesh(), VertexMaterial());
                     v.load = MeshChild(v.root, "load", CargoModels.LoadMesh(pr.style, look.look, look.pieces), Tinted(colour));
                     v.loadRenderer = v.load.GetComponent<MeshRenderer>();
+                    // its shade a centimetre over what it stands on, under its bottom boards
+                    v.shade = Child(v.root, "shade", PalletShadeMesh(), PalletShadeMaterial());
+                    v.shade.localPosition = new Vector3(0, 0.01f, 0);
                     v.key = key;
                     palletViews[p.id] = v;
                 }
@@ -114,6 +177,9 @@ namespace WareFlow.Game
                     v.key = key;
                 }
                 v.load.localScale = new Vector3(1, look.squash, 1);
+                // shaded standing on the floor, a rack's deck or a trailer's floor; not on the forks
+                bool shaded = !(p.loc is PalletOnForklift);
+                if (v.shade.gameObject.activeSelf != shaded) v.shade.gameObject.SetActive(shaded);
                 if (aboard is CargoSpot cs)
                 {
                     // along the truck's length, a touch of jitter, shortened to its row

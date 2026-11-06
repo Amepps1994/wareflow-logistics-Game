@@ -133,6 +133,9 @@ namespace WareFlow.Game
                 }
                 float pitMid = zW - dir * (PIT_L / 2);
                 slab.Flat(PIT_W - 0.02f, PIT_L - 0.02f, dx, fy - PIT_D + 0.004f, pitMid, "#3b4047");
+                // its back and side walls lined too
+                slab.Box(PIT_W - 0.02f, PIT_D - 0.02f, 0.008f, dx, fy - PIT_D / 2, zW - dir * (PIT_L - 0.005f), "#4a5058");
+                foreach (int sd in new[] { -1, 1 }) slab.Box(0.008f, PIT_D - 0.02f, PIT_L - 0.02f, dx + sd * (PIT_W / 2 - 0.005f), fy - PIT_D / 2, pitMid, "#4a5058");
                 // (the leveller's deck over it moves: WorldDockGear)
             }
             foreach (float dx in southXs) DockFace(dx, z1, 1);
@@ -459,6 +462,8 @@ namespace WareFlow.Game
                 var sr = d.signal.GetComponent<MeshRenderer>();
                 if (sr.sharedMaterial != m) sr.sharedMaterial = m;
             }
+            // the chargers' screens: lit while their forklift charges, the bar at its battery (WorldChargers)
+            SyncChargerScreens(s);
         }
 
         bool cutAuto;

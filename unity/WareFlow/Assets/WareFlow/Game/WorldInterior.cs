@@ -310,6 +310,8 @@ namespace WareFlow.Game
                 }
             }
             if (!eq.Empty) MeshChild(staticRoot, "equipment", eq.Build("equipment"), VertexMaterial());
+            // each charger's live screen over its static one (WorldChargers)
+            BuildChargerScreens(L);
             InteriorLamplight(L, s);
             FloorWords(L, s);
         }
@@ -383,6 +385,8 @@ namespace WareFlow.Game
                 foreach (int a in aisles) lamps.Add(new PoolSpot(F(AISLE_XS[a]), -48.6f, 3.4f, ly));
                 for (double x = -10; x <= b.x1 - 4; x += 9) lamps.Add(new PoolSpot(F(x), F(b.z0 + WALK.northCorridorDz), 3.2f, ly));
                 lamps.Add(new PoolSpot(24, -31, 3.6f, ly));
+                // and the dispatch office (BuildInterior's, at x 6.5, z -18.4 at the hub), a metre west of its middle
+                lamps.Add(new PoolSpot(6.5f - 1, -18.4f, 3.2f, ly));
             }
             lamps.Add(new PoolSpot(F(BREAK_TABLE.x + BreakDx(L)), F(BREAK_TABLE.z), 2.6f, ly));
             LightPools(staticRoot, lamps, "High-bay lamplight");
