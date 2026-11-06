@@ -173,7 +173,7 @@ namespace WareFlow.Game
             var kb = Keyboard.current;
             if (kb != null)
             {
-                if (kb.escapeKey.wasPressedThisFrame) ClosePanel();
+                if (kb.escapeKey.wasPressedThisFrame && !CloseOverlay()) ClosePanel();
                 if (kb.gKey.wasPressedThisFrame) OpenTab(HudTab.goals);
                 if (kb.bKey.wasPressedThisFrame) OpenTab(HudTab.schedule);
             }

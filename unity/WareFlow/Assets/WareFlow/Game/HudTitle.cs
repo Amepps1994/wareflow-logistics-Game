@@ -396,6 +396,7 @@ namespace WareFlow.Game
             Line("Pause for decisions", "The game pauses while a decision waits", Toggle("pauseForDecisions", GameSettings.PauseForDecisions));
             Line("Pause in the background", "Stop the clock while you are in another window", Toggle("pauseInBackground", GameSettings.PauseInBackground));
             Line("Check for updates", "Look for a newer version when the game starts", Toggle("updateCheck", GameSettings.UpdateCheck));
+            Line("Day report", "A summary of each day when it closes at midnight.", Toggle("dayReport", GameSettings.DayReport));
             Section("Display");
             Line("Interface size", null, Choice("uiScale", GameSettings.UiScale, new[] { ("compact", "Compact"), ("standard", "Standard"), ("large", "Large") }));
             Line("Frame rate", "Lower it to keep a laptop cool", Ui.Segmented(GameSettings.FrameCap, new[] { (0, "Display"), (60, "60"), (30, "30") }, v => GameSettings.Set("frameCap", v)));

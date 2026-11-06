@@ -272,7 +272,8 @@ namespace WareFlow.Game
         /// <summary>Carry on with the career in a slot; false when it cannot be read.</summary>
         public bool LoadSlot(int slot)
         {
-            if (slot == Slot && Slot > 0)
+            // (a bankrupt career is not carried on: its last playable save is loaded again, as the original's Continue does)
+            if (slot == Slot && Slot > 0 && !Net.GameOver)
             {
                 InTitle = false;
                 return true;
