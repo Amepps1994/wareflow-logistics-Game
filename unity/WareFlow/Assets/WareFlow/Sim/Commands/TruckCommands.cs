@@ -16,16 +16,8 @@ namespace WareFlow.Sim.Commands
             if (t == null) return Fail("That truck has left the site.");
             if (d == null) return Fail("Unknown dock.");
             if (t.assignedDock == dockId) return Ok($"{t.id} is already assigned to {DockName(d)}.");
-            if (t.status == TruckStatus.movingToDock || t.status == TruckStatus.docking || Helpers.IsDockedStatus(t) || TruckSystem.TruckAtRest(t) == TruckSystem.AtApproach)
-                return Fail($"{t.id} is already committed to {(!string.IsNullOrEmpty(t.assignedDock) && s.docks[t.assignedDock] != null ? DockName(s.docks[t.assignedDock]) : "its dock")}.");
-            if (t.status == TruckStatus.leaving || t.status == TruckStatus.inTransit || t.status == TruckStatus.completed) return Fail($"{t.id} is leaving the site.");
-            if (d.status == DockStatus.offline) return Fail($"{DockName(d)} is offline.");
-            // a conveyor dock unloads onto its conveyor: no forklift can load an order there
-            if (d.conveyor == DockConveyor.fitted && t.direction == TruckDirection.outbound) return Fail($"{DockName(d)} has a conveyor: it takes deliveries only.");
-            // a hub's loading doors take no deliveries: those come in at the inbound doors
-            if (d.side == DockSide.south && t.direction == TruckDirection.inbound) return Fail($"{DockName(d)} loads orders: deliveries come in at the inbound doors in the north wall.");
-            // being fitted with one: only the order already staged there may still load at it
-            if (d.conveyor == DockConveyor.fitting && s.shipments[t.shipmentId]?.plannedDock != dockId) return Fail($"{DockName(d)} is being fitted with a conveyor.");
+            string refusal = DockRefusal(s, t, d);
+            if (refusal != null) return Fail(refusal);
             // give up any previous reservation or queue place (a dock that went offline meanwhile stays offline)
             if (!string.IsNullOrEmpty(t.assignedDock))
             {
@@ -61,6 +53,27 @@ namespace WareFlow.Sim.Commands
             if (TruckSystem.FollowerMayGo(s, d, t) && TruckSystem.DispatchToDock(c, t)) return Ok($"{DockName(d)} is busy: {t.id} drives round to queue for it on the north lane.");
             if (TruckSystem.TruckAtRest(t) == TruckSystem.AtGate) TruckSystem.SendToStall(c, t);
             return Ok($"{DockName(d)} is busy: {t.id} queued (position {d.queue.IndexOf(t.id) + 1}).");
+        }
+
+        /// <summary>
+        /// Why AssignDock refuses this truck at this door, in the words it refuses it with, or null when it takes the order
+        /// (the door the truck already has included). The dock buttons and the orders menu ask it, so they never offer a
+        /// door the command would turn down. It changes nothing.
+        /// </summary>
+        public static string DockRefusal(GameState s, Truck t, Dock d)
+        {
+            if (t.assignedDock == d.id) return null;
+            if (t.status == TruckStatus.movingToDock || t.status == TruckStatus.docking || Helpers.IsDockedStatus(t) || TruckSystem.TruckAtRest(t) == TruckSystem.AtApproach)
+                return $"{t.id} is already committed to {(!string.IsNullOrEmpty(t.assignedDock) && s.docks[t.assignedDock] != null ? DockName(s.docks[t.assignedDock]) : "its dock")}.";
+            if (t.status == TruckStatus.leaving || t.status == TruckStatus.inTransit || t.status == TruckStatus.completed) return $"{t.id} is leaving the site.";
+            if (d.status == DockStatus.offline) return $"{DockName(d)} is offline.";
+            // a conveyor dock unloads onto its conveyor: no forklift can load an order there
+            if (d.conveyor == DockConveyor.fitted && t.direction == TruckDirection.outbound) return $"{DockName(d)} has a conveyor: it takes deliveries only.";
+            // a hub's loading doors take no deliveries: those come in at the inbound doors
+            if (d.side == DockSide.south && t.direction == TruckDirection.inbound) return $"{DockName(d)} loads orders: deliveries come in at the inbound doors in the north wall.";
+            // being fitted with one: only the order already staged there may still load at it
+            if (d.conveyor == DockConveyor.fitting && s.shipments[t.shipmentId]?.plannedDock != d.id) return $"{DockName(d)} is being fitted with a conveyor.";
+            return null;
         }
 
         public CommandResult HoldTruck(string truckId, bool hold)
