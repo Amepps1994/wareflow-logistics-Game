@@ -105,6 +105,8 @@ namespace WareFlow.Game
             });
             panelTitle = Ui.T("", 15, Ui.Ink, true, false);
             Ui.Kids(head, panelBack, Ui.Grow(panelTitle), Ui.Btn("×", ClosePanel, false, true, "Close (Esc)", 14));
+            // Focus camera, Follow with camera and Collapse panel (HudKeys.cs)
+            AddPanelBarButtons(head);
             panel.Add(head);
             panelScroll = new ScrollView(ScrollViewMode.Vertical);
             panelScroll.style.flexGrow = 1;
@@ -156,9 +158,8 @@ namespace WareFlow.Game
             panelDirty = true;
             if (panelScroll != null) panelScroll.scrollOffset = Vector2.zero;
             if (!focus || e == null) return;
-            var s = runner.Net.Active.state;
-            var p = Describe.EntityWorldPos(s, GetLayout(s), e);
-            if (p != null) Camera.main?.GetComponent<CameraRig>()?.Focus(p.Value.x, p.Value.z);
+            // the panel shown again and the camera to it, close in (HudKeys.cs)
+            CamSelectFocus(e);
         }
 
         /// <summary>Run a command from the panel and say what came of it.</summary>
@@ -167,17 +168,18 @@ namespace WareFlow.Game
             var r = run();
             if (r == null) return;
             if (r.ok) Sound(SoundId.click);
-            if (!r.ok) Toast("Not possible", r.message, NotificationSeverity.warning);
-            else if (!string.IsNullOrEmpty(done ?? r.message)) Toast(done ?? r.message, "", NotificationSeverity.info);
+            // beside the pointer, done or refused (HudContextMenu.cs)
+            RunResultPing(r, done);
             panelDirty = true;
         }
 
         void UpdatePanel()
         {
+            // the lettered shortcuts, the Escape chain, the orders menu's keys and the camera's view of the HUD (HudKeys.cs)
+            UpdateKeys();
             var kb = Keyboard.current;
             if (kb != null)
             {
-                if (kb.escapeKey.wasPressedThisFrame && !CloseOverlay()) ClosePanel();
                 if (kb.gKey.wasPressedThisFrame) OpenTab(HudTab.goals);
                 if (kb.bKey.wasPressedThisFrame) OpenTab(HudTab.schedule);
             }
@@ -200,6 +202,7 @@ namespace WareFlow.Game
             foreach (var kv in tabButtons) kv.Value.button.style.backgroundColor = tab == kv.Key && selected == null ? Ui.Blue : Ui.ButtonBg;
             bool open = tab != null || selected != null;
             panel.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
+            UpdatePanelBar(open);
             if (!open) return;
             if (!panelDirty && Time.unscaledTime < panelRefreshAt) return;
             // never between a press and its release: the button pressed would be gone before its click
@@ -271,20 +274,14 @@ namespace WareFlow.Game
 
         void PickInWorld()
         {
-            var mouse = Mouse.current;
-            if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
-            var pos = mouse.position.ReadValue();
-            if (OverHud(pos)) return;
-            var cam = Camera.main;
-            if (cam == null) return;
-            var s = runner.Net.Active.state;
-            var L = GetLayout(s);
-            var at = Picking.PlanPoint(cam.ScreenPointToRay(pos), L);
-            if (at == null) return;
-            var hit = Picking.Pick(s, L, at.Value);
+            // presses on the world, right-clicks (the orders menu) and double-clicks are sorted out in HudContextMenu.cs; a
+            // left click that did not drag the view picks what is under it, and a double click focuses the camera on it
+            if (!WorldClick(out var pos, out bool twice)) return;
+            var hit = PickWorldAt(pos)?.entity;
             if (hit == null && selected == null) return;
             if (hit != null) Sound(SoundId.click);
             Select(hit, false);
+            if (twice && hit != null) CamFocusEntity(hit, false, 1.9f);
         }
 
         EntityRef hovered;
@@ -301,9 +298,7 @@ namespace WareFlow.Game
             if (mouse == null || cam == null) return null;
             var pos = mouse.position.ReadValue();
             if (OverHud(pos) || pos.x < 0 || pos.y < 0 || pos.x > Screen.width || pos.y > Screen.height) return null;
-            var L = GetLayout(s);
-            var at = Picking.PlanPoint(cam.ScreenPointToRay(pos), L);
-            hovered = at != null ? Picking.Pick(s, L, at.Value) : null;
+            hovered = PickWorldAt(pos)?.entity;
             return hovered;
         }
 

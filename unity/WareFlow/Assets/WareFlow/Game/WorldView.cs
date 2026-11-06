@@ -22,6 +22,8 @@ namespace WareFlow.Game
         [NonSerialized] public Simulation sim;
         /// <summary>Something inside is selected (the HUD sets it): the cutaway opens for it.</summary>
         [NonSerialized] public bool wantInterior;
+        /// <summary>The Operations view is on (the HUD's I key): the roof lifts for it whatever the Cutaway setting.</summary>
+        [NonSerialized] public bool operationsView;
         Transform staticRoot;
         Transform dynamicRoot;
         string builtFor;

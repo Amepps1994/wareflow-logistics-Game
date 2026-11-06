@@ -422,7 +422,8 @@ namespace WareFlow.Game
             }
             // the Cutaway setting: always, never, or close in and for something inside (auto)
             string mode = debugCutaway ?? GameSettings.Cutaway;
-            float target = mode == "on" ? 1 : mode == "off" ? 0 : cutAuto || wantInterior ? 1 : 0;
+            // (the Operations view lifts the roof for itself, whatever the setting, which it leaves as it is)
+            float target = mode == "on" || operationsView ? 1 : mode == "off" ? 0 : cutAuto || wantInterior ? 1 : 0;
             cutTarget = target;
             float k = 1 - Mathf.Exp(-dt * 7);
             float H = F(BUILDING.height);

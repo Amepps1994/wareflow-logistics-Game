@@ -242,6 +242,8 @@ namespace WareFlow.Game
             // the dialogs (game over, controls), the decision, milestone and day report cards (HudOverlays)
             BuildOverlays(root);
             BuildTitle(root);
+            // the orders menu, the command ping and the collapsed panel's strip (HudContextMenu.cs)
+            BuildWorldUi(root);
             // hover hints on top of everything (UI Toolkit shows tooltips in the editor only)
             BuildTooltip(root);
         }

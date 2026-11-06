@@ -1,0 +1,493 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+using WareFlow.Sim;
+using WareFlow.Sim.UiModel;
+using static WareFlow.Sim.Layout.Site;
+
+namespace WareFlow.Game
+{
+    /// <summary>
+    /// The keyboard and the camera's HUD side (the original hooks/useKeyboardShortcuts.ts, config/keys.ts and the camera
+    /// requests of actions.ts and WorldRenderer.ts). The lettered shortcuts go by the character typed, so a letter works
+    /// wherever the layout puts it: F focuses the selected thing (twice within 0.9 s follows a truck or forklift, again
+    /// stops), N and Shift+N go to the next or previous thing that needs attention, V closes the open page or brings it
+    /// back, R resets the camera, O shows the whole site, I the Operations view (again to go back), C turns the roof
+    /// auto → open → closed, L the labels smart → all → off, + and − zoom. Tab and Shift+Tab cycle through the trucks on
+    /// site and the forklifts. Escape closes the orders menu, then stops following, then clears the selection, then
+    /// closes the page. Nothing here runs behind the title screen or while the player types in a field.
+    ///
+    /// The panel's bar gets the Focus camera (F) and Follow with camera buttons, Collapse panel (a strip that brings it
+    /// back), and a back button that names the page. The camera hears where the HUD's panels are, so what it frames sits
+    /// in the middle of the part of the screen they leave free.
+    /// </summary>
+    public sealed partial class Hud
+    {
+        EntityRef camFollow;
+        float keyLastF = -10;
+        string keyLastIssue = "";
+        HudTab? pageLastTab;
+        HudTab? pageTabSeen;
+        bool panelCollapsed;
+        bool camInsetsSynced;
+        /// <summary>The last press was on the HUD (one of its controls has the keyboard), not on the world.</summary>
+        bool hudHasKeys;
+        Keyboard textKb;
+        readonly List<char> typedChars = new List<char>();
+        CamOps camOps;
+        Button panelFocusBtn, panelFollowBtn, panelCollapseBtn, panelStripBtn;
+        VisualElement panelStrip;
+
+        /// <summary>Where the Operations view came from, for the second press, and what it found (the roof setting, the site).</summary>
+        sealed class CamOps
+        {
+            public Vector3 at;
+            public float zoom, yaw;
+            public string roof, key;
+        }
+
+        CameraRig CamRig
+        {
+            get
+            {
+                var c = Camera.main;
+                return c != null ? c.GetComponent<CameraRig>() : null;
+            }
+        }
+
+        static readonly Dictionary<string, string> ROOF_NEXT = new Dictionary<string, string> { ["auto"] = "on", ["on"] = "off", ["off"] = "auto" };
+        static readonly Dictionary<string, string> LABEL_NEXT = new Dictionary<string, string> { ["smart"] = "all", ["all"] = "off", ["off"] = "smart" };
+
+        static bool WorldSame(EntityRef a, EntityRef b) => a != null && b != null && a.kind == b.kind && a.id == b.id;
+
+        static string TabLabelOf(HudTab t) => Array.Find(TABS, x => x.id == t).label;
+
+        /// <summary>Every frame, before the panel: the camera's view of the HUD, follow mode, the Operations view, the keys.</summary>
+        void UpdateKeys()
+        {
+            if (runner?.Net == null) return;
+            var s = runner.Net.Active.state;
+            var rig = CamRig;
+            bool title = runner.InTitle;
+            bool typing = TypingInHud();
+            runner.KeysTaken = typing || WorldMenuOpen;
+            if (title && WorldMenuOpen) CloseWorldMenu();
+            UpdateHudPing();
+            if (rig != null)
+            {
+                if (rig.overHud == null) rig.overHud = OverHud;
+                rig.inputBlocked = title;
+                rig.keysBlocked = typing;
+                rig.arrowsBlocked = WorldMenuOpen;
+                // a panel coming or going must not slide the world; the first framing and the title screen centre in the free area instead
+                rig.SetInsets(title ? Vector4.zero : HudInsets(), !title && camInsetsSynced);
+                camInsetsSynced = true;
+            }
+            // follow mode lasts while the rig follows and the selection is what it follows (a drag, a reset or the vehicle leaving end it)
+            if (camFollow != null && (rig == null || rig.follow == null || !WorldSame(selected, camFollow))) CamStopFollowing();
+            UpdateOperations(s, rig);
+            // the page V brings back; a page opening shows the panel again
+            if (tab != null) pageLastTab = tab;
+            if (tab != pageTabSeen)
+            {
+                pageTabSeen = tab;
+                if (tab != null) panelCollapsed = false;
+            }
+            var kb = Keyboard.current;
+            HookTyping(kb);
+            if (kb == null || title || typing)
+            {
+                typedChars.Clear();
+                return;
+            }
+            // a dialog over the game (the controls help, the game over dialog) takes Escape and keeps the other keys
+            if (OverlayOpen)
+            {
+                if (kb.escapeKey.wasPressedThisFrame) CloseOverlay();
+                typedChars.Clear();
+                return;
+            }
+            if (kb.escapeKey.wasPressedThisFrame) EscapeChain();
+            else if (WorldMenuOpen) WorldMenuKeys(kb);
+            else if (kb.tabKey.wasPressedThisFrame && !hudHasKeys)
+            {
+                CycleUnits(kb.shiftKey.isPressed ? -1 : 1);
+                // the press was the world's: the HUD's own Tab navigation must not keep a button focused from it
+                doc.rootVisualElement?.panel?.focusController?.focusedElement?.Blur();
+            }
+            // Ctrl or Alt combinations are the system's (AltGr, which types characters, reads as both)
+            bool ctrl = kb.ctrlKey.isPressed, alt = kb.altKey.isPressed;
+            if (ctrl == alt)
+                foreach (var ch in typedChars) Shortcut(ch, kb.shiftKey.isPressed);
+            typedChars.Clear();
+        }
+
+        void HookTyping(Keyboard kb)
+        {
+            if (kb == textKb) return;
+            if (textKb != null) textKb.onTextInput -= OnTypedChar;
+            textKb = kb;
+            if (kb != null) kb.onTextInput += OnTypedChar;
+        }
+
+        void OnTypedChar(char c)
+        {
+            if (this == null) return;
+            if (c >= ' ' && typedChars.Count < 16) typedChars.Add(c);
+        }
+
+        /// <summary>A text field of the HUD has the keyboard.</summary>
+        bool TypingInHud()
+        {
+            var fe = doc != null ? doc.rootVisualElement?.panel?.focusController?.focusedElement as VisualElement : null;
+            for (var e = fe; e != null; e = e.parent)
+                if (e is TextField) return true;
+            return false;
+        }
+
+
+        void Shortcut(char ch, bool shiftHeld)
+        {
+            char lower = char.ToLowerInvariant(ch);
+            bool shift = shiftHeld || char.IsUpper(ch);
+            var rig = CamRig;
+            switch (lower)
+            {
+                case 'f':
+                    KeyFocus();
+                    return;
+                case 'n':
+                    JumpToIssue(shift ? -1 : 1);
+                    return;
+                case 'v':
+                    TogglePageKey();
+                    return;
+                case 'r':
+                    CamStopFollowing();
+                    CamEndOps();
+                    rig?.ResetView();
+                    return;
+                case 'o':
+                    CamStopFollowing();
+                    CamEndOps();
+                    rig?.Overview();
+                    return;
+                case 'i':
+                    CamStopFollowing();
+                    ToggleOperations();
+                    return;
+                case '+':
+                case '=':
+                    rig?.ZoomBy(1.3f);
+                    return;
+                case '-':
+                case '_':
+                    rig?.ZoomBy(1 / 1.3f);
+                    return;
+                case 'c':
+                    GameSettings.Set("cutaway", ROOF_NEXT.TryGetValue(GameSettings.Cutaway, out var roof) ? roof : "auto");
+                    return;
+                case 'l':
+                    GameSettings.Set("labels", LABEL_NEXT.TryGetValue(GameSettings.Labels, out var labels) ? labels : "smart");
+                    return;
+            }
+        }
+
+        /// <summary>F: focus the selected thing; a second F within 0.9 s follows a truck or forklift; F while following stops.</summary>
+        void KeyFocus()
+        {
+            var sel = selected;
+            if (sel == null) return;
+            float now = Time.unscaledTime;
+            bool canFollow = sel.kind == EntityKind.truck || sel.kind == EntityKind.forklift;
+            if (camFollow != null) CamStopFollowing();
+            else if (canFollow && now - keyLastF < 0.9f) CamRequestFocus(sel, true);
+            else CamRequestFocus(sel, false);
+            keyLastF = now;
+        }
+
+        /// <summary>
+        /// N: the next thing that needs attention (the Overview's list, most severe first), or the previous one with Shift:
+        /// selected and focused, or its tab opened. "2/5: …" at the top of the world says how many there are.
+        /// </summary>
+        void JumpToIssue(int dir)
+        {
+            var s = runner.Net.Active.state;
+            var items = Views.Bottlenecks(s);
+            if (items.Count == 0)
+            {
+                keyLastIssue = "";
+                HudPingTop("Nothing needs attention");
+                return;
+            }
+            int i = items.FindIndex(b => b.id == keyLastIssue);
+            int next = i < 0 ? (dir > 0 ? 0 : items.Count - 1) : (i + dir + items.Count) % items.Count;
+            var it = items[next];
+            keyLastIssue = it.id;
+            var t = Views.BottleneckTab(it);
+            if (it.entity != null) Select(it.entity);
+            else if (t != null)
+                ShowTab(t == Views.IssueTab.staff ? HudTab.staff : t == Views.IssueTab.contracts ? HudTab.contracts : t == Views.IssueTab.schedule ? HudTab.schedule : HudTab.upgrades);
+            else ShowTab(HudTab.overview);
+            HudPingTop($"{next + 1}/{items.Count}: {it.title}");
+        }
+
+        /// <summary>V: close the open page (a selection keeps its details), or open the last one again.</summary>
+        void TogglePageKey()
+        {
+            if (tab != null)
+            {
+                string label = TabLabelOf(tab.Value);
+                tab = null;
+                panelDirty = true;
+                HudPingTop($"{label} closed · V opens it again");
+            }
+            else OpenTab(pageLastTab ?? HudTab.overview);
+        }
+
+        /// <summary>Tab: the trucks on site and the forklifts, in a stable order, selected and focused in turn.</summary>
+        void CycleUnits(int dir)
+        {
+            var s = runner.Net.Active.state;
+            var list = new List<EntityRef>();
+            var trucks = s.trucks.Values.Filter(t => t.spawned && t.status != TruckStatus.inTransit && t.status != TruckStatus.completed);
+            trucks.StableSort((a, b) => string.CompareOrdinal(a.id, b.id));
+            foreach (var t in trucks) list.Add(new EntityRef(EntityKind.truck, t.id));
+            var forklifts = s.forklifts.Keys;
+            forklifts.SortOrdinal();
+            foreach (var id in forklifts) list.Add(new EntityRef(EntityKind.forklift, id));
+            if (list.Count == 0) return;
+            var sel = selected;
+            int idx = sel != null ? list.FindIndex(r => r.kind == sel.kind && r.id == sel.id) : -1;
+            var next = list[(idx + dir + list.Count) % list.Count];
+            Select(next, false);
+            CamRequestFocus(next, false);
+        }
+
+        /// <summary>Escape: the orders menu, then follow mode, then the selection, then the open page (a dialog first: UpdateKeys).</summary>
+        void EscapeChain()
+        {
+            if (WorldMenuOpen) CloseWorldMenu();
+            else if (camFollow != null) CamStopFollowing();
+            else if (selected != null || tab != null) ClosePanel();
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Camera requests
+
+        static bool Followable(EntityKind k) => k == EntityKind.truck || k == EntityKind.forklift || k == EntityKind.staff || k == EntityKind.tractor;
+
+        /// <summary>Glide to a thing, at least so close; with `follow` the camera stays on it as it moves.</summary>
+        void CamFocusEntity(EntityRef r, bool follow, float? zoom = null)
+        {
+            var rig = CamRig;
+            if (rig == null || r == null || runner?.Net == null) return;
+            var s = runner.Net.Active.state;
+            var p = Describe.EntityWorldPos(s, GetLayout(s), r);
+            if (p == null) return;
+            rig.FocusPlan(p.Value.x, p.Value.z, Mathf.Max(rig.DesiredZoom, zoom ?? 1.6f));
+            if (follow && Followable(r.kind))
+            {
+                var at = new EntityRef(r.kind, r.id);
+                camFollow = at;
+                rig.follow = () =>
+                {
+                    if (runner?.Net == null) return null;
+                    var st = runner.Net.Active.state;
+                    var q = Describe.EntityWorldPos(st, GetLayout(st), at);
+                    return q != null ? new Vector2((float)q.Value.x, (float)q.Value.z) : (Vector2?)null;
+                };
+            }
+            else
+            {
+                rig.follow = null;
+                camFollow = null;
+            }
+        }
+
+        /// <summary>A focus asked for by the player (F, a button, the menu, a list): it ends the Operations view.</summary>
+        void CamRequestFocus(EntityRef r, bool follow)
+        {
+            CamEndOps();
+            CamFocusEntity(r, follow, 1.7f);
+        }
+
+        void CamStopFollowing()
+        {
+            camFollow = null;
+            var rig = CamRig;
+            if (rig != null) rig.follow = null;
+        }
+
+        /// <summary>Picked from a list, a card or a link: its details are what the player asked for, and the camera goes to it.</summary>
+        void CamSelectFocus(EntityRef e)
+        {
+            panelCollapsed = false;
+            if (e == null || e.kind == EntityKind.shipment) return;
+            CamRequestFocus(e, false);
+        }
+
+        /// <summary>The orders menu's Center camera here (a plan point).</summary>
+        void CenterCameraAt(double x, double z)
+        {
+            CamEndOps();
+            CamStopFollowing();
+            CamRig?.FocusPlan(x, z);
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // The Operations view (render/operationsView.ts OperationsMode)
+
+        string OpsKey(GameState s) => $"{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(runner.Net)}:{s.siteId}";
+
+        void CamEndOps() => camOps = null;
+
+        /// <summary>I: frame the working warehouse with the roof lifted, or go back to the view the player came from.</summary>
+        void ToggleOperations()
+        {
+            var rig = CamRig;
+            if (rig == null) return;
+            var s = runner.Net.Active.state;
+            string key = OpsKey(s);
+            if (camOps != null)
+            {
+                var back = camOps.key == key ? camOps : null;
+                camOps = null;
+                if (back != null) rig.GoTo(back.at, back.zoom, back.yaw);
+                return;
+            }
+            var cam = Camera.main;
+            var f = OperationsView.Frame(GetLayout(s), rig.DesiredYaw, rig.pitch, rig.Insets, cam != null ? cam.aspect : 16f / 9f);
+            camOps = new CamOps { at = rig.Desired, zoom = rig.DesiredZoom, yaw = rig.DesiredYaw, roof = GameSettings.Cutaway, key = key };
+            rig.follow = null;
+            rig.FocusPlan(f.x, f.z, f.zoom);
+        }
+
+        /// <summary>On until the player zooms out of it, changes the roof setting or the site changes; the roof lifts for it.</summary>
+        void UpdateOperations(GameState s, CameraRig rig)
+        {
+            if (camOps != null && (rig == null || rig.DesiredZoom < OperationsView.OPS_LEAVE_ZOOM || GameSettings.Cutaway != camOps.roof || OpsKey(s) != camOps.key)) camOps = null;
+            var view = runner.GetComponent<WorldView>();
+            if (view != null) view.operationsView = camOps != null;
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // The part of the screen the HUD covers, and notes at the top of the world
+
+        /// <summary>The shares of the screen the HUD's panels take on each side (x left, y right, z top, w bottom).</summary>
+        Vector4 HudInsets()
+        {
+            var root = doc != null ? doc.rootVisualElement : null;
+            if (root == null) return Vector4.zero;
+            float W = root.layout.width, H = root.layout.height;
+            if (!(W > 1) || !(H > 1)) return Vector4.zero;
+            bool Shown(VisualElement e) => e != null && e.style.display != DisplayStyle.None && e.worldBound.width > 0 && e.worldBound.height > 0;
+            float right = 0, top = 0, left = 0;
+            if (Shown(panel)) right = W - panel.worldBound.xMin + 4;
+            else if (Shown(panelStrip)) right = W - panelStrip.worldBound.xMin + 4;
+            // a sheet across most of the screen floats over the world instead of framing it
+            if (right > W * 0.6f) right = 0;
+            foreach (var kv in tabButtons)
+            {
+                var bar = kv.Value.button.parent?.parent;
+                if (Shown(bar)) top = bar.worldBound.yMax + 24;
+                break;
+            }
+            if (Shown(tutorialCard)) left = tutorialCard.worldBound.xMax + 4;
+            return new Vector4(Mathf.Clamp01(left / W), Mathf.Clamp01(right / W), Mathf.Clamp01(top / H), 0);
+        }
+
+        /// <summary>Feedback for a keyboard command: a short note at the top of the world view.</summary>
+        void HudPingTop(string text)
+        {
+            var root = doc != null ? doc.rootVisualElement : null;
+            if (root == null) return;
+            float W = root.layout.width, H = root.layout.height;
+            if (!(W > 1) || !(H > 1)) return;
+            var ins = HudInsets();
+            HudPingAt(new Vector2((W - ins.y * W) / 2, ins.z * H + 56), text, true);
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // The panel's bar (RightPanel.tsx): focus, follow, collapse, and the back button's page
+
+        /// <summary>The bar's camera and collapse buttons, before its close button.</summary>
+        void AddPanelBarButtons(VisualElement head)
+        {
+            int at = Math.Max(0, head.childCount - 1);
+            panelFocusBtn = Ui.Btn("Focus", () =>
+            {
+                if (selected != null) CamRequestFocus(selected, false);
+            }, false, true, "Focus camera (F)");
+            panelFollowBtn = Ui.Btn("Follow", () =>
+            {
+                var sel = selected;
+                if (sel == null) return;
+                if (camFollow != null && WorldSame(camFollow, sel)) CamStopFollowing();
+                else CamRequestFocus(sel, true);
+            }, false, true, "Follow with camera");
+            panelCollapseBtn = Ui.Btn("›", () => panelCollapsed = true, false, true, "Collapse panel", 14);
+            foreach (var b in new[] { panelFocusBtn, panelFollowBtn, panelCollapseBtn })
+            {
+                b.style.marginLeft = 4;
+                b.style.display = DisplayStyle.None;
+                head.Insert(at++, b);
+            }
+        }
+
+        /// <summary>The collapsed panel: a strip at the right edge that brings it back.</summary>
+        void BuildPanelStrip(VisualElement root)
+        {
+            panelStrip = new VisualElement { name = "Panel strip" };
+            panelStrip.style.position = Position.Absolute;
+            panelStrip.style.right = 10;
+            panelStrip.style.top = 84;
+            panelStrip.style.backgroundColor = Ui.Panel;
+            Ui.Round(panelStrip, 8);
+            Ui.Pad(panelStrip, 6, 5);
+            panelStripBtn = Ui.Btn("‹", () => panelCollapsed = false, false, true, "Show details", 14);
+            panelStrip.Add(panelStripBtn);
+            panelStrip.style.display = DisplayStyle.None;
+            root.Add(panelStrip);
+        }
+
+        static void SetShown(VisualElement e, bool on)
+        {
+            var want = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (e != null && e.style.display != want) e.style.display = want;
+        }
+
+        /// <summary>Every frame, once the panel knows whether it is open: the bar's buttons, the back button's page, the collapsed strip.</summary>
+        void UpdatePanelBar(bool open)
+        {
+            if (panelFocusBtn == null) return;
+            var k = selected?.kind;
+            bool focusable = k == EntityKind.truck || k == EntityKind.forklift || k == EntityKind.dock || k == EntityKind.staff || k == EntityKind.tractor || k == EntityKind.pallet;
+            SetShown(panelFocusBtn, focusable);
+            SetShown(panelFollowBtn, k != null && Followable(k.Value));
+            SetShown(panelCollapseBtn, selected != null);
+            string follow = camFollow != null && WorldSame(camFollow, selected) ? "Stop following" : "Follow";
+            if (panelFollowBtn.text != follow) panelFollowBtn.text = follow;
+            if (tab != null)
+            {
+                string label = TabLabelOf(tab.Value);
+                string back = $"‹ {label}";
+                if (panelBack.text != back)
+                {
+                    panelBack.text = back;
+                    panelBack.tooltip = $"Back to {label} (Esc)";
+                }
+            }
+            bool collapsed = open && panelCollapsed;
+            if (collapsed) panel.style.display = DisplayStyle.None;
+            SetShown(panelStrip, collapsed);
+            if (collapsed)
+            {
+                string tip = selected != null ? "Show details" : tab != null ? $"Show {TabLabelOf(tab.Value)}" : "Show details";
+                if (panelStripBtn.tooltip != tip) panelStripBtn.tooltip = tip;
+            }
+        }
+    }
+}
