@@ -159,6 +159,14 @@ C# simulation with the TypeScript game: the layouts, the maths, seven whole-game
 (every value of the game state at every snapshot), and four saved careers from 1.4.0 to 1.11.0 loaded and played on as
 a network of sites.
 
+On GitHub, `.github/workflows/unity-sim.yml` runs them on a Windows runner. A push to main or a pull request that
+touches `unity/` builds the tools, runs `acceptance` and every test but the eight slowest whole-game comparisons with
+the TypeScript game (`SimTests`, `ViewTests`, `StorageViewsTests`, `TrafficViewsTests`, `TrafficCauseTests`,
+`DayReportTests`, `ServiceAdviceTests` and `OffPeakAdviceTests`), which leaves nine in ten of the cases and about five
+minutes on the PC held to four processors. Each night that brought new commits for the C# side, and on Run workflow,
+the whole suite runs, then `peaks --baseline=tests/fixtures/peaks/baseline-hub.json`, whose numbers must also equal
+the baseline's. The quick set here is `pwsh unity/Sim/test.ps1 --filter "<the filter in the workflow>"`.
+
 ### The original's unit tests
 
 `WareFlow.Sim.Tests/Ported/` holds the TypeScript unit tests (`tests/*.test.ts`) in C#, on the same shared helpers:
