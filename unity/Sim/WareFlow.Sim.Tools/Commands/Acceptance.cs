@@ -51,6 +51,10 @@ namespace WareFlow.Sim.Tools
             string lastStatus = "";
             string lastFl = "";
             double lastStock = Helpers.StockOnHand(S(), L());
+            // the pallets standing in rack slots after the last tick
+            var racked = new HashSet<string>();
+            foreach (var p in S().pallets.ValuesInPlace)
+                if (p.loc is PalletInSlot ps && L().slots[ps.slotId]?.kind == SlotKind.rack) racked.Add(p.id);
             double assignedAt = -1;
             bool arrivedGate = false;
             var drovePositions = new List<double>();
@@ -103,16 +107,29 @@ namespace WareFlow.Sim.Tools
                     lastFl = fl;
                 }
                 double stock = Helpers.StockOnHand(S(), L());
+                // what reached the racks this tick: stock may rise by that much and no more
+                double reached = 0;
+                var nowRacked = new HashSet<string>();
+                foreach (var p in S().pallets.ValuesInPlace)
+                {
+                    if (!(p.loc is PalletInSlot ps) || L().slots[ps.slotId]?.kind != SlotKind.rack) continue;
+                    nowRacked.Add(p.id);
+                    if (!racked.Contains(p.id)) reached += p.recordedUnits;
+                }
+                racked = nowRacked;
+                double rise = stock - lastStock;
                 if (stock != lastStock)
                 {
                     Log($"  stock {Js.S(lastStock)} → {Js.S(stock)} ({(stock > lastStock ? "+" : "")}{Js.S(stock - lastStock)})");
                     if (stock > lastStock) stockIncreases++;
                     lastStock = stock;
                 }
-                // pallets in flight must not be counted
+                // Pallets in flight must not be counted: a rise beyond what reached the racks while a pallet of the delivery
+                // rides the forks. (This compared the stock with lastStock after lastStock was set to it, so it could never
+                // fail; scripts/acceptance.ts has the same fault.)
                 foreach (var f in S().forklifts.ValuesInPlace)
                 {
-                    if (!string.IsNullOrEmpty(f.carried) && S().pallets[f.carried]?.shipmentId == shipId && stock != lastStock) stockIncreasedWhileOnForks = true;
+                    if (!string.IsNullOrEmpty(f.carried) && S().pallets[f.carried]?.shipmentId == shipId && rise > reached + 1e-9) stockIncreasedWhileOnForks = true;
                 }
                 if (sh != null && sh.status == ShipmentStatus.delivered && deliveredAt < 0)
                 {
