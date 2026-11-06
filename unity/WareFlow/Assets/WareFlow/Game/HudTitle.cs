@@ -393,8 +393,8 @@ namespace WareFlow.Game
             Line("Day and night", "Off keeps the early afternoon light", Toggle("dayNight", GameSettings.DayNight));
             Line("Weather", "Rain, snow and fog in the world (the weather still affects the work)", Toggle("weather", GameSettings.Weather));
             Section("Game");
-            Line("Pause for decisions", "The game pauses while a decision waits", Toggle("pauseForDecisions", GameSettings.PauseForDecisions));
-            Line("Pause in the background", "Stop the clock while you are in another window", Toggle("pauseInBackground", GameSettings.PauseInBackground));
+            Line("Pause for decisions", "Stops the clock when an event needs your call, and carries on once you decide.", Toggle("pauseForDecisions", GameSettings.PauseForDecisions));
+            Line("Pause in the background", "On: pauses when you switch to another window and carries on when you come back. Off: keeps running while the window can be seen (on a second monitor, say); a minimized window always stops.", Toggle("pauseInBackground", GameSettings.PauseInBackground));
             Line("Check for updates", "Look for a newer version when the game starts", Toggle("updateCheck", GameSettings.UpdateCheck));
             Line("Day report", "A summary of each day when it closes at midnight.", Toggle("dayReport", GameSettings.DayReport));
             Section("Display");
@@ -404,6 +404,48 @@ namespace WareFlow.Game
             Line("Render scale", "The world's resolution as a share of the display's: lower is faster.", Ui.Segmented(GameSettings.RenderScale, System.Array.ConvertAll(GameSettings.RENDER_SCALES, v => (v, $"{v}%")), v => GameSettings.Set("renderScale", v)));
             Line("Frame rate", "Lower it to keep a laptop cool", Ui.Segmented(GameSettings.FrameCap, new[] { (0, "Display"), (60, "60"), (30, "30") }, v => GameSettings.Set("frameCap", v)));
             Line("Frame counter", null, Toggle("showFps", GameSettings.ShowFps));
+            // the operations settings belong to the site on screen, each site keeping its own (with a career behind the title screen)
+            if (runner.Slot > 0)
+            {
+                var st = runner.Net.Active.state;
+                var ops = st.settings;
+                Section($"Operations at {Sites.SiteDef(st.siteId).@short}");
+                c.Add(Ui.T("Each site keeps its own autopilot, job priority, forklifts per door and charge level. These apply to the site on screen.", 11, Muted));
+                bool tutorial = st.tutorial != null && st.tutorial.active;
+                Line("Yard autopilot", tutorial ? "Turns on when the tutorial ends." : "Assigns free docks to waiting trucks. When storage is full it moves a stuck delivery to staging to let an outbound truck in, or sends it away if staging is full too. Your own orders always win.",
+                    Ui.Segmented(ops.autopilot, new[] { (true, "On"), (false, "Off") }, v =>
+                    {
+                        runner.Commands.SetAutopilot(v);
+                        Refresh();
+                    }));
+                Line("Job priority", "Which work forklifts pick first when both are waiting.",
+                    Ui.Segmented(ops.taskPolicy, new[] { (TaskPolicy.balanced, "Balanced"), (TaskPolicy.inbound, "Inbound"), (TaskPolicy.outbound, "Outbound") }, v =>
+                    {
+                        runner.Commands.SetTaskPolicy(v);
+                        Refresh();
+                    }));
+                Line("Forklifts per door", "Two is a relay: one at the door while the other puts the pallet away and comes back, so trucks turn round sooner. One leaves the door idle between trips but keeps the cross aisle calmer with a big fleet.",
+                    Ui.Segmented(ops.forkliftsPerDoor == 1 ? 1 : 2, new[] { (2, "Two"), (1, "One") }, v =>
+                    {
+                        runner.Commands.SetForkliftsPerDoor(v);
+                        Refresh();
+                    }));
+                // 10 to 60 % in steps of 5, its value beside it
+                var charge = Ui.Row(8);
+                var slider = new Slider(10, 60) { value = (float)ops.chargeThreshold };
+                slider.style.width = 160;
+                var shown = Ui.T($"{Js.S(ops.chargeThreshold)}%", 12, Ink, true, false);
+                slider.RegisterValueChangedCallback(e =>
+                {
+                    double v = Math.Floor(e.newValue / 5 + 0.5) * 5;
+                    slider.SetValueWithoutNotify((float)v);
+                    runner.Commands.SetChargeThreshold(v);
+                    shown.text = $"{Js.S(runner.Net.Active.state.settings.chargeThreshold)}%";
+                });
+                charge.Add(slider);
+                charge.Add(shown);
+                Line("Auto-charge below", "Forklifts head to a charger after their job.", charge);
+            }
             var where = Ui.T($"Saves and settings are kept in {GameRunner.SaveDir}", 11, Muted);
             where.style.marginTop = 16;
             c.Add(where);

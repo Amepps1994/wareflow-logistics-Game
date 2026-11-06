@@ -79,6 +79,8 @@ namespace WareFlow.Game
                 tabButtons[id] = (b, badge);
                 bar.Add(cell);
             }
+            // level, XP, reputation and building size at the right of the tabs (HudTopBar)
+            BuildCareerTracker(bar);
             root.Add(bar);
         }
 

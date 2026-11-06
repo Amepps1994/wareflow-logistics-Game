@@ -179,6 +179,12 @@ namespace WareFlow.Game
         /// <summary>The speed Space goes back to (the last one before a pause).</summary>
         int resumeSpeed = 1;
 
+        /// <summary>The speed play goes back to after a pause (a decision settled, a window restored).</summary>
+        public int ResumeSpeed => resumeSpeed;
+
+        /// <summary>A career was put on screen in place of the last one: a new one (true for the guided shift) or a loaded one (false). The HUD starts clean.</summary>
+        public event Action<bool> CareerSwapped;
+
         public void SetSpeed(int s)
         {
             speed = s;
@@ -263,9 +269,10 @@ namespace WareFlow.Game
         {
             SaveNow();
             Slot = slot;
-            speed = 1;
+            SetSpeed(1);
             Use(NewNetwork(tutorial, true, Environment.TickCount));
             InTitle = false;
+            CareerSwapped?.Invoke(tutorial);
             Save();
         }
 
@@ -283,9 +290,10 @@ namespace WareFlow.Game
             SaveNow();
             GameSettings.Adopt(settings);
             Slot = slot;
-            speed = 1;
+            SetSpeed(1);
             Use(n);
             InTitle = false;
+            CareerSwapped?.Invoke(false);
             return true;
         }
 
