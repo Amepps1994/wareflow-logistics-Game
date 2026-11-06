@@ -45,6 +45,8 @@ namespace WareFlow.Game
             public Label el;
             public Vector3 pos;
             public float age;
+            /// <summary>Raised inside the building (a putaway, a pallet sorted or repacked): shown only with the roof lifted.</summary>
+            public bool interior;
         }
 
         VisualElement labelLayer;
@@ -371,9 +373,16 @@ namespace WareFlow.Game
                     labelEls[k].el.RemoveFromHierarchy();
                     labelEls.Remove(k);
                 }
-            // floating money and stock texts
+            // floating money and stock texts; one raised inside the building (a putaway, a pallet sorted or repacked) shows
+            // only with the roof lifted, as the labels and pins of the people and things in there do
+            bool roofOff = view.RoofOff;
             foreach (var e in effects)
-                if (e is FloatEffect fe) AddFloat(V(fe.x, fe.y, fe.z), fe.text, fe.tone);
+                if (e is FloatEffect fe)
+                {
+                    bool inside = UnderRoof(L, fe.x, fe.z);
+                    if (inside && !roofOff) continue;
+                    AddFloat(V(fe.x, fe.y, fe.z), fe.text, fe.tone, inside);
+                }
             const float LIFE = 2.2f;
             float dt = Time.unscaledDeltaTime;
             for (int i = floats.Count - 1; i >= 0; i--)
@@ -386,7 +395,8 @@ namespace WareFlow.Game
                     floats.RemoveAt(i);
                     continue;
                 }
-                var at = ToPanel(cam, f.pos);
+                // (and hidden while it lives if the roof comes back on)
+                var at = f.interior && !roofOff ? null : ToPanel(cam, f.pos);
                 f.el.style.visibility = at == null ? Visibility.Hidden : Visibility.Visible;
                 if (at == null) continue;
                 // with reduced motion (Settings) they only fade
@@ -397,7 +407,14 @@ namespace WareFlow.Game
             }
         }
 
-        void AddFloat(Vector3 pos, string text, FloatTone tone)
+        /// <summary>A point within the building's walls (the footprint picking takes for the building), under its roof.</summary>
+        static bool UnderRoof(SiteLayout L, double x, double z)
+        {
+            var b = L.building;
+            return x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
+        }
+
+        void AddFloat(Vector3 pos, string text, FloatTone tone, bool interior)
         {
             if (floats.Count > 24)
             {
@@ -422,7 +439,7 @@ namespace WareFlow.Game
             Theme.Pill(el);
             el.style.opacity = 0;
             labelLayer.Add(el);
-            floats.Add(new FloatEl { el = el, pos = pos, age = 0 });
+            floats.Add(new FloatEl { el = el, pos = pos, age = 0, interior = interior });
         }
     }
 }
