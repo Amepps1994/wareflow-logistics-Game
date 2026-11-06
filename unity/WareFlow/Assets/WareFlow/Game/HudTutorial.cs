@@ -103,11 +103,13 @@ namespace WareFlow.Game
             string dock = truck?.assignedDock;
             bool vans = s.building != null && s.building.size == 1;
             bool conveyor = s.docks["D2"]?.conveyor == DockConveyor.fitted;
-            var copy = TutorialCopy.Step(step, new StepContext { outDock = outDock, inDock = inDock, outTo = outTo, vans = vans, conveyor = conveyor, roofKey = "C", opsKey = "I" });
+            // the roof's and the Operations view's keys as the player has bound them (Settings → Controls)
+            string roofKey = Keybinds.Cap("roof"), opsKey = Keybinds.Cap("operations");
+            var copy = TutorialCopy.Step(step, new StepContext { outDock = outDock, inDock = inDock, outTo = outTo, vans = vans, conveyor = conveyor, roofKey = roofKey, opsKey = opsKey });
             // a tab step explains the tab once it is the open view
             bool tabOpen = copy.tab != null && selected == null && tab != null && tab.Value.ToString() == copy.tab.Value.ToString();
             // the card is rebuilt only when what it shows changes
-            string sig = $"{step}|{unloaded}|{stored}|{total}|{outLoaded}|{outTotal}|{outDockNow}|{outLeaving}|{dock1Truck}|{dock}|{tabOpen}|{outTo}|{inDock}|{ProfileStore.Profile?.name}";
+            string sig = $"{step}|{unloaded}|{stored}|{total}|{outLoaded}|{outTotal}|{outDockNow}|{outLeaving}|{dock1Truck}|{dock}|{tabOpen}|{outTo}|{inDock}|{ProfileStore.Profile?.name}|{roofKey}{opsKey}";
             if (tutorialCard.style.display != DisplayStyle.Flex) tutorialCard.style.display = DisplayStyle.Flex;
             if (sig == tutorialSig) return;
             tutorialSig = sig;

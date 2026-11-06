@@ -212,6 +212,8 @@ namespace WareFlow.Game
                     bindNote = null;
                     bindListening = null;
                     Keybinds.Save(new Dictionary<string, string>());
+                    // the panel's hints name the keys: drawn again with the default ones
+                    panelDirty = true;
                 }, StyleTs.Kind.Ghost, "rotate-ccw");
                 ControlsLine(c, "Default keys", reset);
             }
@@ -287,6 +289,8 @@ namespace WareFlow.Game
             bindNote = null;
             bindListening = null;
             Keybinds.Save(next);
+            // the panel's hints name the keys: drawn again with the new one
+            panelDirty = true;
         }
 
         // -------------------------------------------------------------------------------------------------------------

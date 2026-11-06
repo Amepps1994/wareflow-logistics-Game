@@ -1185,7 +1185,7 @@ namespace WareFlow.Game
             var head = body.parent[0];
             if (head.childCount > 0) head[0].style.marginLeft = 5;
             head.Insert(0, StyleOv.Icon(StyleOv.Glyph.target, 14, Theme.Violet500));
-            var aside = StyleOv.Link($"{v.done} of {v.total} · {v.chapter}", () => OpenTab(HudTab.goals), "See every goal (G)", Theme.Ink500, Theme.FsCaption, 400, Theme.Ink800);
+            var aside = StyleOv.Link($"{v.done} of {v.total} · {v.chapter}", () => OpenTab(HudTab.goals), $"See every goal ({Keybinds.Cap("goals")})", Theme.Ink500, Theme.FsCaption, 400, Theme.Ink800);
             // (a 24 px target that does not open up the heading's line)
             aside.style.marginTop = -5;
             aside.style.marginBottom = -5;

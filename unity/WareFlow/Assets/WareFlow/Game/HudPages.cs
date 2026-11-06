@@ -151,7 +151,7 @@ namespace WareFlow.Game
         }
 
         /// <summary>The Fix and Open buttons' hints (the original's FIX_TITLE).</summary>
-        static string FixTitle(Views.IssueTab t) => t == Views.IssueTab.staff ? "Open the Staff tab" : t == Views.IssueTab.contracts ? "Open the Contracts tab" : t == Views.IssueTab.schedule ? "Open the Dock schedule (B)" : "Open upgrades";
+        static string FixTitle(Views.IssueTab t) => t == Views.IssueTab.staff ? "Open the Staff tab" : t == Views.IssueTab.contracts ? "Open the Contracts tab" : t == Views.IssueTab.schedule ? $"Open the Dock schedule ({Keybinds.Cap("schedule")})" : "Open upgrades";
 
         static HudTab TabOf(Views.IssueTab t) => t == Views.IssueTab.staff ? HudTab.staff : t == Views.IssueTab.contracts ? HudTab.contracts : t == Views.IssueTab.schedule ? HudTab.schedule : HudTab.upgrades;
 
@@ -267,7 +267,7 @@ namespace WareFlow.Game
                     ListRow(body, $"{r.id} {(r.direction == TruckDirection.inbound ? "↓" : "↑")}", $"{r.carrier} · {r.where}", r.status, r.tone, r.progress, r.eta, () => Select(new EntityRef(EntityKind.truck, id)), selected?.kind == EntityKind.truck && selected.id == id);
                 }
                 // a link under the list (Panel.module.css .link: bold blue, underlined under the pointer)
-                var link = StylePa.Link("Dock schedule: move booked arrivals", () => OpenTab(HudTab.schedule), "Booked arrivals you can move to quieter quarter-hours (B)");
+                var link = StylePa.Link("Dock schedule: move booked arrivals", () => OpenTab(HudTab.schedule), $"Booked arrivals you can move to quieter quarter-hours ({Keybinds.Cap("schedule")})");
                 link.style.marginTop = 6;
                 body.Add(link);
             }
