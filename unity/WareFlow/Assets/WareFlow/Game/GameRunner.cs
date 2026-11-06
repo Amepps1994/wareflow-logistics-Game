@@ -59,6 +59,10 @@ namespace WareFlow.Game
         public bool InTitle { get; set; }
         /// <summary>Effects drained this frame (toasts, sounds, floating numbers) for the HUD and the audio.</summary>
         public readonly List<SimEffect> frameEffects = new List<SimEffect>();
+        /// <summary>Bumped each time a network or another site is put on screen (the original game store's session): a decision note never carries into another game.</summary>
+        public int Session { get; private set; }
+        /// <summary>The upgrades bought this session with what the forecast expected them to ease (the original uiStore's decisions), for the day report.</summary>
+        public readonly Sim.UiModel.DecisionNotes Decisions = new Sim.UiModel.DecisionNotes();
         WorldView view;
         string viewing;
         float sinceSave;
@@ -167,6 +171,7 @@ namespace WareFlow.Game
 
         void Show()
         {
+            Session++;
             viewing = Net.activeId;
             view.Show(Net.Active);
         }

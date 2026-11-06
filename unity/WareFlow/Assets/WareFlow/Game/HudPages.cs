@@ -17,6 +17,8 @@ namespace WareFlow.Game
     {
         void Page(VisualElement c, GameState s, HudTab t)
         {
+            // a confirm step waiting on the Contracts tab goes when the tab does (the original card's own state)
+            if (t != HudTab.contracts) askOffFor = null;
             switch (t)
             {
                 case HudTab.overview: Overview(c, s); break;
@@ -109,6 +111,7 @@ namespace WareFlow.Game
                 fleetTab = v;
                 panelDirty = true;
             }));
+            if (fleetTab == "forklifts") ServiceAdviceBox(body, s);
             if (fleetTab == "docks")
                 foreach (var r in Views.DockRows(s))
                 {
@@ -223,35 +226,68 @@ namespace WareFlow.Game
         // -------------------------------------------------------------------------------------------------------------
         // Stock
 
+        /// <summary>
+        /// Stock tab (the original StockPanel): how full the racks are, every product's units on hand against its reorder
+        /// point (with an expedited reorder when it runs low), and the storage strategy that decides where put-aways go.
+        /// </summary>
         void StockPage(VisualElement c, GameState s)
         {
             var w = Views.Summary(s);
-            var tiles = Ui.Tiles();
-            tiles.Add(Ui.Tile("Stock on hand", Format.FmtInt(w.stockUnits), "units", $"{w.used}/{w.capacity} positions", null, null, null, w.utilization, w.utilization > 0.9 ? Tone.warn : Tone.info));
-            tiles.Add(Ui.Tile("Inventory accuracy", $"{Js.Fixed(Helpers.InventoryAccuracy(s), 1)}%", null, "stock records that match the racks"));
-            c.Add(tiles);
             var rows = Views.InventoryRows(s);
-            var body = Ui.Section(c, "Products", $"{rows.Count}");
+            int low = rows.Count(r => r.active && (r.tone == Tone.bad || r.tone == Tone.warn));
+            var tiles = Ui.Tiles();
+            string zones = (w.coldCapacity > 0 ? $" · cold {w.coldUsed}/{w.coldCapacity}" : "") + (w.hazardUsed > 0 ? $" · hazard {w.hazardUsed}/{w.hazardCapacity}" : "");
+            var stockTile = Ui.Tile("Stock on hand", Format.FmtInt(w.stockUnits), "units", $"{w.used}/{w.capacity} positions · {Js.S(JsMath.Round(w.utilization * 100))}%{zones}", null, null, null, w.utilization, w.utilization > 0.9 ? Tone.warn : Tone.info);
+            stockTile.tooltip = "Units in rack storage, and how full the racks are.";
+            tiles.Add(stockTile);
+            var lowTile = Ui.Tile("Running low", Js.S(low), low == 1 ? "product" : "products", low > 0 ? "Reorder, or wait for the client’s next delivery" : "Everything is above its reorder point");
+            lowTile.tooltip = "Products below their reorder point: orders for them may leave short.";
+            tiles.Add(lowTile);
+            c.Add(tiles);
+            var explain = Ui.T("Stock rises when a delivery’s pallets land in the racks and falls as orders are picked. Each client keeps about eight hours of its orders here, so its deliveries follow what it sells.", 12, Ui.Muted);
+            explain.style.marginTop = 12;
+            c.Add(explain);
+
+            var body = Ui.Section(c, "Products", "units");
             var cmd = runner.Commands;
             foreach (var r in rows)
             {
-                var box = Ui.CardBox(r.tone == Tone.good ? (Tone?)null : r.tone);
-                var top = Ui.Row();
-                Ui.Kids(top, Ui.Grow(Ui.T(r.name, 13, Ui.Ink, true)), Ui.Chip(r.status, r.tone));
-                box.Add(top);
-                string extra = (r.incoming > 0 ? $" · {Format.FmtInt(r.incoming)} incoming" : "") + (r.staged > 0 ? $" · {Format.FmtInt(r.staged)} staged" : "") + (r.reserved > 0 ? $" · {r.reserved} reserved" : "");
-                box.Add(Ui.T($"{Format.FmtInt(r.qty)} units · {r.pallets} pallet{(r.pallets == 1 ? "" : "s")}{extra} · {r.storage}", 12, Ui.Muted));
-                if (!string.IsNullOrEmpty(r.note)) box.Add(Ui.T(r.note, 11, Ui.Faint));
-                if (r.active && (r.tone == Tone.bad || r.tone == Tone.warn))
+                var row = Ui.Row(8);
+                Ui.Pad(row, 5, 6);
+                row.style.marginTop = 2;
+                Ui.Round(row, 5);
+                row.tooltip = $"{r.sku} · {Format.Plural(r.pallets, "pallet")} in racks{(r.incoming > 0 ? $" · {Js.S(r.incoming)} incoming" : "")}{(r.reserved > 0 ? $" · {Format.Plural(r.reserved, "pallet")} reserved for orders" : "")}{(!string.IsNullOrEmpty(r.note) ? " · no client here orders it any more, so the client who left it takes it away" : "")}";
+                var swatch = new VisualElement();
+                swatch.style.width = 24;
+                swatch.style.height = 24;
+                swatch.style.flexShrink = 0;
+                Ui.Round(swatch, 6);
+                swatch.style.backgroundColor = Palette.Hex(Sim.Data.Products.SKU_COLORS.TryGetValue(r.sku, out var hex) ? hex : "#c99a5b");
+                var name = new VisualElement();
+                name.Add(Ui.T(r.name, 12, Ui.Ink, true));
+                if (r.incoming > 0) name.Add(Ui.T($"+{Format.FmtInt(r.incoming)} arriving", 11, Ui.Faint));
+                if (r.reserved > 0) name.Add(Ui.T($"{r.reserved} pallets reserved for orders", 11, Ui.Faint));
+                if (!string.IsNullOrEmpty(r.note)) name.Add(Ui.T(r.note, 11, Ui.Faint));
+                var qty = Ui.T(Format.FmtInt(r.qty), 13, Ui.Ink, true, false);
+                VisualElement end;
+                if (!r.active || (r.tone != Tone.bad && r.tone != Tone.warn))
+                    // in stock, already on its way, or nobody's product any more: nothing to book
+                    end = Ui.Chip(r.status, r.tone);
+                else
                 {
                     string sku = r.sku;
-                    var b = Ui.Btn("Reorder", () => Run(() => cmd.ReorderSku(sku)), true, true, "Book a delivery of it");
-                    b.style.alignSelf = Align.FlexStart;
-                    b.style.marginTop = 4;
-                    box.Add(b);
+                    end = Ui.Clickable(Ui.Chip($"{r.status} · reorder", r.tone), () =>
+                    {
+                        var res = cmd.ReorderSku(sku);
+                        if (res.ok) Sound(SoundId.click);
+                        Toast(res.message, "", res.ok ? NotificationSeverity.info : NotificationSeverity.warning);
+                        panelDirty = true;
+                    }, $"Book an expedited delivery (${Js.S(ECONOMY.reorderFee)} fee)");
                 }
-                body.Add(box);
+                Ui.Kids(row, swatch, Ui.Grow(name), qty, end);
+                body.Add(row);
             }
+            StorageSection(c, s);
         }
 
         // -------------------------------------------------------------------------------------------------------------
