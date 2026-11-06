@@ -22,6 +22,9 @@ namespace WareFlow.Game
         public static string WriteAtomic(string path, string text, string backupPath)
         {
             string tmp = path + ".tmp";
+            // the replace always gets a backup name: a replace that fails part way (Windows' ReplaceFile can leave the
+            // old file moved aside and the new one not yet in place) then leaves the old text where Recover finds it
+            string bak = backupPath ?? path + ".old";
             bool replacing = false;
             try
             {
@@ -35,30 +38,67 @@ namespace WareFlow.Game
                     fs.Flush(true);
                 }
                 replacing = File.Exists(path);
-                if (replacing) File.Replace(tmp, path, backupPath);
+                if (replacing)
+                {
+                    File.Replace(tmp, path, bak);
+                    if (backupPath == null) TryDelete(bak);
+                }
                 else File.Move(tmp, path);
                 return null;
             }
             catch (Exception e)
             {
+                return Recover(path, tmp, bak, backupPath != null, replacing) ? null : e.Message;
+            }
+        }
+
+        /// <summary>
+        /// After a write that threw. When it was replacing a file and the file is no longer under its name (the old one
+        /// already moved to `bak`), the new text in the .tmp takes its place, or failing that the old text is copied back
+        /// from `bak`. True when the new text ended up in place (the write worked after all). The .tmp is taken away
+        /// unless it is the last copy of anything; an internal backup (`keepBak` false) goes once it is not needed.
+        /// </summary>
+        internal static bool Recover(string path, string tmp, string bak, bool keepBak, bool replacing)
+        {
+            if (replacing && !File.Exists(path))
+            {
                 try
                 {
-                    // a replace that failed after the old file became the backup: the old file goes back under its name
-                    if (replacing && backupPath != null && !File.Exists(path) && File.Exists(backupPath)) File.Copy(backupPath, path);
+                    if (File.Exists(tmp))
+                    {
+                        File.Move(tmp, path);
+                        if (!keepBak) TryDelete(bak);
+                        return true;
+                    }
+                }
+                catch (Exception)
+                {
+                    // (the old text comes back from the backup instead)
+                }
+                try
+                {
+                    if (File.Exists(bak)) File.Copy(bak, path);
                 }
                 catch (Exception)
                 {
                     // (the backup still holds it)
                 }
-                try
-                {
-                    if (File.Exists(tmp)) File.Delete(tmp);
-                }
-                catch (Exception)
-                {
-                    // (a .tmp that cannot be taken away is written over by the next try)
-                }
-                return e.Message;
+            }
+            // a .tmp that cannot be taken away is written over by the next try; one is kept only while nothing else
+            // holds the text that was there
+            if (!replacing || File.Exists(path)) TryDelete(tmp);
+            return false;
+        }
+
+        static void TryDelete(string file)
+        {
+            try
+            {
+                if (File.Exists(file)) File.Delete(file);
+            }
+            catch (Exception)
+            {
+                // (left for the next write to replace)
             }
         }
     }

@@ -111,6 +111,41 @@ namespace WareFlow.Sim.Tests
             Assert.False(File.Exists(path + ".tmp"));
         }
 
+        [Fact(DisplayName = "a replace that failed part way, the old file moved aside and the new one not in place, puts the new text in place and drops an internal backup")]
+        public void APartReplaceKeepsTheNewText()
+        {
+            // the state Windows' ReplaceFile documents for ERROR_UNABLE_TO_MOVE_REPLACEMENT: no file under its name, the
+            // old text in the backup, the new text still in the .tmp
+            string path = At("settings.json"), tmp = path + ".tmp", bak = path + ".old";
+            File.WriteAllText(bak, "old");
+            File.WriteAllText(tmp, "new");
+            Assert.True(SafeFile.Recover(path, tmp, bak, false, true));
+            Assert.Equal("new", File.ReadAllText(path));
+            Assert.Equal(new[] { path }, Directory.GetFiles(dir));
+            // a backup the caller asked for stays
+            string slot = At("slot1.json");
+            File.WriteAllText(slot + ".bak", "old");
+            File.WriteAllText(slot + ".tmp", "new");
+            Assert.True(SafeFile.Recover(slot, slot + ".tmp", slot + ".bak", true, true));
+            Assert.Equal("new", File.ReadAllText(slot));
+            Assert.Equal("old", File.ReadAllText(slot + ".bak"));
+            Assert.False(File.Exists(slot + ".tmp"));
+        }
+
+        [Fact(DisplayName = "a replace that failed part way with no new text to move in puts the old text back from the backup")]
+        public void APartReplaceWithoutTheNewTextRestoresTheOld()
+        {
+            string path = At("profile.json"), tmp = path + ".tmp", bak = path + ".old";
+            File.WriteAllText(bak, "old");
+            Assert.False(SafeFile.Recover(path, tmp, bak, false, true));
+            Assert.Equal("old", File.ReadAllText(path));
+            // nothing else touched: a write that did not get as far as a replace leaves the file and takes the .tmp away
+            File.WriteAllText(tmp, "half");
+            Assert.False(SafeFile.Recover(path, tmp, bak, false, true));
+            Assert.Equal("old", File.ReadAllText(path));
+            Assert.False(File.Exists(tmp));
+        }
+
         [Fact(DisplayName = "a write into a folder that cannot be written to fails with the reason and leaves the old file as it was")]
         public void AWriteIntoAReadOnlyFolderFails()
         {
