@@ -324,6 +324,7 @@ namespace WareFlow.Game
             // the step outside the door
             baseG.Block(1.8f, 0.2f, 1.4f, dx, 0, z1 + 0.7f, P.curb);
             MeshChild(siteRoot, "Office base", baseG.Build("office base"), VertexMaterial());
+            new ContactShadows().Around(x0 - 0.5f, z0 - 0.5f, x1 + 0.5f, z1 + 0.5f, 2.0f, 0.28f, 0.045f).Build(siteRoot, "Office contact shadows");
             // windows: the floors the company rents are lit after dark (a corner of the ground floor, the whole floor, both floors)
             var rw = Rng(5);
             double LitShare(int floor, float x, float z)

@@ -141,6 +141,13 @@ namespace WareFlow.Game
             var lit = new GeoBuilder();
             // after dark: pools of lamplight under the yard's lamps and at the gatehouse
             var pools = new List<PoolSpot>();
+            // contact shadows round the warehouse, the gatehouse and what stands in the yard
+            var contact = new ContactShadows();
+            const float CY = 0.045f;
+            {
+                float T = (float)BUILDING.wall;
+                contact.Around((float)BUILDING.x0 - T / 2, (float)BUILDING.z0 - T / 2, (float)BUILDING.x1 + T / 2, (float)BUILDING.z1 + T / 2, 2.6f, 0.3f, CY);
+            }
             float hx = spineX + 8, hz = gateZ;
             pools.Add(new PoolSpot(hx - 2.5f, hz + 1.5f, 5.5f));
             b.Block(4, 0.25f, 5, hx, 0, hz, curb);
@@ -149,6 +156,7 @@ namespace WareFlow.Game
             lit.Box(0.06f, 1.0f, 2.6f, hx - 1.62f, 2.0f, hz, window);
             lit.Box(2.2f, 1.0f, 0.06f, hx, 2.0f, hz + 2.02f, window);
             b.Box(0.06f, 0.08f, 1.2f, hx - 1.63f, 1.42f, hz, "#9aa5b7");
+            contact.AroundBox(hx, hz, 4, 5, 1.3f, 0.24f, CY);
             b.Block(0.9f, 0.18f, 9, spineX, 0, hz, curb);
             foreach (float zz in new[] { hz - 4, hz + 4 }) b.Block(0.22f, 0.9f, 0.22f, spineX, 0.18f, zz, laneYellow);
             b.Block(0.5f, 1.1f, 0.5f, spineX + 5.0f, 0, hz + 0.3f, "#e9edf5");
@@ -159,6 +167,7 @@ namespace WareFlow.Game
             void Container(float x, float z, float y, string color, float rotY = 0)
             {
                 b.Block(6.1f, 2.6f, 2.44f, x, y, z, color, Opt(ao: 0.82f, ry: rotY));
+                if (y == 0) contact.AroundBox(x, z, 6.1f, 2.44f, 1.2f, 0.26f, CY, rotY != 0);
                 for (int k = -2; k <= 2; k++)
                 {
                     float off = k * 1.15f;
@@ -168,6 +177,7 @@ namespace WareFlow.Game
             void DropTrailer(float tx, float tz, bool red)
             {
                 b.Block(12.5f, 3.0f, 2.5f, tx, 1.1f, tz, trailerWhite, Opt(ao: 0.86f));
+                contact.AroundBox(tx, tz, 12.5f, 2.5f, 1.0f, 0.2f, CY);
                 b.Box(12.6f, 0.35f, 2.55f, tx, 3.0f, tz, red ? hullRed : craneBlue);
                 foreach (float x in new[] { tx - 4.6f, tx - 3.4f }) b.Cyl(0.5f, 0.5f, 2.6f, 10, x, 0.5f, tz, tyre, Opt(rx: Mathf.PI / 2));
                 b.Block(0.15f, 1.1f, 0.15f, tx + 5.4f, 0, tz - 0.9f, "#8e98ab");
@@ -197,8 +207,10 @@ namespace WareFlow.Game
                 {
                     CargoModels.Pallet(b, x, 0, z);
                     CargoModels.LoadInto(b, LoadStyle.cartons, x, 0, z, carton);
+                    contact.AroundBox(x, z, 1.2f, 1.0f, 0.6f, 0.26f, CY);
                 }
                 for (int k = 0; k < 5; k++) CargoModels.Pallet(b, 42, k * CargoModels.PALLET_TOP, -28);
+                contact.AroundBox(42, -28, 1.2f, 1.0f, 0.6f, 0.26f, CY);
             }
             else
             {
@@ -226,8 +238,10 @@ namespace WareFlow.Game
                 {
                     CargoModels.Pallet(b, x, 0, z);
                     CargoModels.LoadInto(b, LoadStyle.cartons, x, 0, z, carton);
+                    contact.AroundBox(x, z, 1.2f, 1.0f, 0.6f, 0.26f, CY);
                 }
                 for (int k = 0; k < 5; k++) CargoModels.Pallet(b, 24, k * CargoModels.PALLET_TOP, -28);
+                contact.AroundBox(24, -28, 1.2f, 1.0f, 0.6f, 0.26f, CY);
             }
             // landscaping round the edges: a kerb along each verge, a clipped hedge, the office's lawns
             {
@@ -335,6 +349,7 @@ namespace WareFlow.Game
             }
             if (scenery == Scenery.city) for (float x = -60; x <= 60; x += 34) CityBlock(x, -100 - (float)r2() * 8, 18, 14, 6 + (float)r2() * 10);
             MeshChild(staticRoot, "props", b.Build("props"), VertexMaterial());
+            if (!contact.Empty) contact.Build(staticRoot, "Yard contact shadows");
             if (!lit.Empty) MeshChild(staticRoot, "windows", lit.Build("windows"), GlowMaterial());
             YardDecals();
             LightPools(staticRoot, pools, "Yard lamplight");

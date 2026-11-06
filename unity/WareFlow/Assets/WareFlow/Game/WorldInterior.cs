@@ -35,6 +35,16 @@ namespace WareFlow.Game
         void BuildInterior(SiteLayout L, GameState s)
         {
             float fy = F(FLOOR_Y);
+            // contact shadows on the floor: along the foot of each wall inside, and round each rack
+            var contact = new ContactShadows();
+            {
+                float cy = fy + 0.03f, T = F(BUILDING.wall);
+                float ix0 = F(L.building.x0) + T / 2, ix1 = F(L.building.x1) - T / 2, iz0 = F(L.building.z0) + T / 2, iz1 = F(L.building.z1) - T / 2;
+                contact.Edge(ix0, iz0, ix1, iz0, 0, 1, 1.6f, 0.22f, cy);
+                contact.Edge(ix0, iz1, ix1, iz1, 0, -1, 1.6f, 0.22f, cy);
+                contact.Edge(ix0, iz0, ix0, iz1, 1, 0, 1.6f, 0.22f, cy);
+                contact.Edge(ix1, iz0, ix1, iz1, -1, 0, 1.6f, 0.22f, cy);
+            }
             var rack = new GeoBuilder();
             var bays = INTERIOR.rackBays;
             float bayLen = F(INTERIOR.bayLength);
@@ -95,6 +105,7 @@ namespace WareFlow.Game
                 rack.Box(0.38f, 0.3f, 0.004f, fx, fy + 1.15f, zFront + 0.044f, "#f2c230");
                 rack.Box(0.3f, 0.05f, 0.004f, fx, fy + 1.2f, zFront + 0.047f, "#2b2f3a");
                 rack.Box(0.22f, 0.03f, 0.004f, fx, fy + 1.1f, zFront + 0.047f, "#2b2f3a");
+                contact.Around(fx - depth / 2, zBack, fx + depth / 2, zFront, 0.9f, 0.2f, fy + 0.03f, 0.14f);
             }
             // cold room racks
             if (L.cold != null)
@@ -115,6 +126,7 @@ namespace WareFlow.Game
                 }
             }
             if (!rack.Empty) MeshChild(staticRoot, "racks", rack.Build("racks"), SteelMaterial());
+            if (!contact.Empty) contact.Build(staticRoot, "Floor contact shadows");
 
             var eq = new GeoBuilder();
             float bx0 = F(BUILDING.x0);
