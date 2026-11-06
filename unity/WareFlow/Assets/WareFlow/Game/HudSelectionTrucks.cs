@@ -29,7 +29,8 @@ namespace WareFlow.Game
         public Func<CommandResult> run;
     }
 
-    public enum DockOptionState { free, busy, offline, assigned }
+    /// <summary>A dock's state for one truck; refused: the command turns this truck down there (a loading door for a delivery, a conveyor door for an order).</summary>
+    public enum DockOptionState { free, busy, offline, assigned, refused }
 
     /// <summary>One "Assign Dock N" (or "Queue for Dock N") choice for a truck, with the dock's state in words (actions.ts DockOption).</summary>
     public sealed class DockOption
@@ -65,12 +66,15 @@ namespace WareFlow.Game
         /// <summary>The dock's mode takes the truck's direction ('any', or the same one).</summary>
         static bool Fits(Dock d, Truck t) => d.mode == DockMode.any || (d.mode == DockMode.inbound) == (t.direction == TruckDirection.inbound);
 
-        /// <summary>One "Assign Dock N" option per dock, with availability and a recommendation.</summary>
+        /// <summary>
+        /// One "Assign Dock N" option per dock, with availability and a recommendation. A door the command would refuse
+        /// this truck (GameCommands.DockRefusal) is offered off, its line the refusal's own words, and never recommended.
+        /// </summary>
         public static List<DockOption> DockOptionsForTruck(GameState s, Truck t, GameCommands cmd)
         {
             var sh = s.shipments[t.shipmentId];
             var docks = DocksByNumber(s);
-            var free = docks.FindAll(d => d.status != DockStatus.offline && string.IsNullOrEmpty(d.truckId));
+            var free = docks.FindAll(d => d.status != DockStatus.offline && string.IsNullOrEmpty(d.truckId) && GameCommands.DockRefusal(s, t, d) == null);
             string staged = t.direction == TruckDirection.outbound ? sh?.plannedDock : null;
             var best = (!string.IsNullOrEmpty(staged) ? free.Find(d => d.id == staged) : null) ?? free.Find(d => Fits(d, t)) ?? (free.Count > 0 ? free[0] : null);
             var o = new List<DockOption>();
@@ -96,6 +100,13 @@ namespace WareFlow.Game
                     if (d.queue.Count > 0) detail += $" · {d.queue.Count} queued";
                 }
                 if (staged == d.id && st != DockOptionState.assigned) detail += " · order staged here";
+                // a door the command turns this truck down at says why, in the command's words
+                string refusal = st == DockOptionState.free || st == DockOptionState.busy ? GameCommands.DockRefusal(s, t, d) : null;
+                if (refusal != null)
+                {
+                    st = DockOptionState.refused;
+                    detail = refusal;
+                }
                 bool queue = st == DockOptionState.busy;
                 string truckId = t.id, dockId = d.id;
                 var action = new YardOrder
@@ -104,7 +115,7 @@ namespace WareFlow.Game
                     label = queue ? $"Queue for {DockName(d)}" : $"Assign {DockName(d)}",
                     hint = detail,
                     primary = best?.id == d.id,
-                    disabled = st == DockOptionState.offline || st == DockOptionState.assigned || !CanTakeDock(t),
+                    disabled = st == DockOptionState.offline || st == DockOptionState.assigned || st == DockOptionState.refused || !CanTakeDock(t),
                     run = () => cmd.AssignDock(truckId, dockId),
                 };
                 o.Add(new DockOption { dockId = d.id, number = d.number, state = st, detail = detail, recommended = best?.id == d.id, action = action });
@@ -353,11 +364,11 @@ namespace WareFlow.Game
         /// in the colour of its state (.dockFree green, .dockBusy amber, .dockOffline red) and a line on it in Ink500. The
         /// dock it is assigned to shows green on pale green (.dockAssigned), the recommended free one has a blue edge
         /// (.dockRecommended). Under the pointer a Blue300 line on a pale blue face. Off (offline or already assigned)
-        /// buttons take no click.
+        /// buttons take no click; nor does a door the command refuses this truck, its name in grey and its line saying why.
         /// </summary>
         public static VisualElement DockButton(DockOption d, float width, Action press)
         {
-            bool off = d.state == DockOptionState.offline || d.state == DockOptionState.assigned;
+            bool off = d.state == DockOptionState.offline || d.state == DockOptionState.assigned || d.state == DockOptionState.refused;
             var box = new VisualElement();
             box.style.width = Length.Percent(width);
             box.style.marginTop = 6;
@@ -366,7 +377,7 @@ namespace WareFlow.Game
             box.style.backgroundColor = Theme.Paper;
             Color edge = Theme.Ink200;
             float edgeWidth = 1;
-            Color name = d.state == DockOptionState.free ? Theme.Green700 : d.state == DockOptionState.busy ? Theme.Amber700 : d.state == DockOptionState.offline ? Theme.Red700 : Theme.Ink900;
+            Color name = d.state == DockOptionState.free ? Theme.Green700 : d.state == DockOptionState.busy ? Theme.Amber700 : d.state == DockOptionState.offline ? Theme.Red700 : d.state == DockOptionState.refused ? Theme.Ink500 : Theme.Ink900;
             if (d.state == DockOptionState.assigned)
             {
                 edge = Theme.Green500;
@@ -380,6 +391,7 @@ namespace WareFlow.Game
                 Ui.Pad(box, 7, 8);
             }
             Theme.Border(box, edge, edgeWidth);
+            // (a refused door keeps full strength: its line is the reason, and should read as easily as the others)
             if (d.state == DockOptionState.offline) box.style.opacity = 0.6f;
             var label = Ui.T(d.action.label, Theme.FsMeta, name, true);
             box.Add(label);
@@ -514,7 +526,6 @@ namespace WareFlow.Game
             string plannedDock = t.direction == TruckDirection.outbound && !string.IsNullOrEmpty(sh?.plannedDock) && string.IsNullOrEmpty(t.assignedDock) ? Describe.Slice(sh.plannedDock, 1) : "";
             bool stagedReady = t.direction == TruckDirection.outbound && sh != null && sh.picked >= sh.totalPallets - sh.@short;
             bool tutorialAssign = s.tutorial != null && s.tutorial.active && s.tutorial.step == Tutorial.TUTORIAL_STEP.dock && t.id == Tutorial.TUTORIAL_TRUCK && string.IsNullOrEmpty(t.assignedDock);
-            string dock1Truck = s.docks["D1"]?.truckId;
             bool canDock = YardOrders.CanTakeDock(t);
             double condition = JsMath.Round(t.condition);
 
@@ -524,10 +535,8 @@ namespace WareFlow.Game
 
             if (progress != null) TruckUi.ProgressBlock(c, inbound ? "Unloading" : "Loading", $"{done}/{total} pallets · {Js.S(JsMath.Round(progress.Value * 100))}%", progress.Value);
 
-            if (tutorialAssign)
-                TruckUi.Note(c, !string.IsNullOrEmpty(dock1Truck)
-                    ? $"Dock 1 is busy loading {dock1Truck}. Click “Assign Dock 2” below, or right-click Dock 2 in the yard."
-                    : "Click the highlighted “Assign Dock” button below (that dock is free), or right-click a free dock in the yard.");
+            // the same door as the tutorial card names (at a hub the inbound door in the north wall)
+            if (tutorialAssign) TruckUi.Note(c, TutorialContext.TruckNote(TutorialContext.Of(s)));
             if (plannedDock != "" && canDock) TruckUi.Note(c, $"This order is staged at Dock {plannedDock}{(stagedReady ? " and ready to load" : "")}. Docking there saves the forklifts a trip.");
             if (t.status == TruckStatus.waiting && !string.IsNullOrEmpty(t.note)) TruckUi.Note(c, t.note, Tone.warn);
 
