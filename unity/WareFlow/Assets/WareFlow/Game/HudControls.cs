@@ -175,65 +175,46 @@ namespace WareFlow.Game
         /// </summary>
         void BuildControlsSettings(VisualElement c)
         {
-            var head = Ui.T("CONTROLS", 11, Muted, true, false);
-            head.style.marginTop = 14;
-            head.style.marginBottom = 4;
-            c.Add(head);
-            c.Add(Ui.T("Click a key and press the one you want. Space, the speed keys 1 to 4, pan and rotate, zoom and the site keys stay where they are.", 11, Muted));
+            // SettingsMenu's Controls group: its heading, how it works, then each shortcut with its key cap (primitives' .kbd)
+            // on a small secondary button, blue while it waits for the new key
+            c.Add(StyleTs.GroupHead("Controls"));
+            c.Add(StyleTs.Note("Click a key and press the one you want. Space, the speed keys 1 to 4, pan and rotate, zoom and the site keys stay where they are."));
             var kb = Keybinds.Current;
             foreach (var def in Keybinds.SHORTCUTS)
             {
                 string id = def.id;
                 bool listening = bindListening == id;
-                var b = Ui.Btn(listening ? "Press a key…" : Keybinds.KeyCap(Keybinds.BoundKey(id, kb)), () =>
+                void Pick()
                 {
                     bindNote = null;
                     bindListening = bindListening == id ? null : id;
                     titleDirty = true;
-                }, listening);
+                }
+                Button b;
+                if (listening) b = StyleTs.Btn("Press a key…", Pick, StyleTs.Kind.Primary);
+                else
+                {
+                    b = StyleTs.Btn("", Pick);
+                    b.Add(StyleTs.Kbd(Keybinds.KeyCap(Keybinds.BoundKey(id, kb))));
+                }
                 b.style.minWidth = 44;
-                if (!listening) b.style.unityFontStyleAndWeight = FontStyle.Bold;
                 ControlsLine(c, def.label, b);
             }
-            if (bindNote != null)
-            {
-                var note = Ui.T(bindNote, 11, Muted);
-                note.style.marginTop = 6;
-                c.Add(note);
-            }
+            if (bindNote != null) c.Add(StyleTs.Note(bindNote));
             if (kb.Count > 0)
             {
-                var reset = Ui.Btn("", () =>
+                var reset = StyleTs.Btn("Reset", () =>
                 {
                     bindNote = null;
                     bindListening = null;
                     Keybinds.Save(new Dictionary<string, string>());
-                });
-                reset.style.backgroundColor = Color.clear;
-                var r = Ui.Row(5);
-                r.pickingMode = PickingMode.Ignore;
-                var t = Ui.T("Reset", 12, Ui.Ink, false, false);
-                t.pickingMode = PickingMode.Ignore;
-                Ui.Kids(r, ToolIcon("rotate-ccw", 13, Ui.Ink), t);
-                reset.Add(r);
+                }, StyleTs.Kind.Ghost, "rotate-ccw");
                 ControlsLine(c, "Default keys", reset);
             }
         }
 
-        /// <summary>A label and its control on one line, as the other settings are laid out (HudTitle's Line).</summary>
-        static void ControlsLine(VisualElement c, string label, VisualElement control)
-        {
-            var row = Ui.Row(10);
-            row.style.alignItems = Align.Center;
-            row.style.marginTop = 6;
-            var text = new VisualElement();
-            Ui.Grow(text);
-            text.Add(Ui.T(label, 13, Ink));
-            row.Add(text);
-            control.style.flexShrink = 0;
-            row.Add(control);
-            c.Add(row);
-        }
+        /// <summary>A label and its control on one line, as the other settings are laid out (HudTitle's Line: primitives' .field).</summary>
+        static void ControlsLine(VisualElement c, string label, VisualElement control) => c.Add(StyleTs.Field(label, null, control));
 
         /// <summary>
         /// While an action waits for its new key, the next key pressed is that key (Escape gives up): every key is taken,
@@ -315,13 +296,15 @@ namespace WareFlow.Game
             public Func<bool> active, enabled;
             public bool shownActive, shownEnabled = true;
             public bool hover;
+            /// <summary>The icon's name, the icon drawn now and its colour (drawn again when the state changes it).</summary>
+            public string icon;
+            public VisualElement glyph;
+            public Color ink;
         }
 
         VisualElement camBar;
         readonly List<ToolButton> camButtons = new List<ToolButton>();
         float camBarRefreshAt;
-
-        static readonly Color ToolActive = new Color(Ui.Blue.r, Ui.Blue.g, Ui.Blue.b, 0.42f);
 
         void BuildCameraBar(VisualElement root)
         {
@@ -330,10 +313,11 @@ namespace WareFlow.Game
             camBar.style.right = 12;
             camBar.style.top = 104;
             camBar.style.alignItems = Align.Center;
-            camBar.style.backgroundColor = Ui.Panel;
+            // CameraToolbar.module.css .bar: the panels' glass, a hairline (its shadow too), a 12 px radius, 4 px inside
+            camBar.style.backgroundColor = Theme.PaperGlass;
             Ui.Round(camBar, 12);
             Ui.Pad(camBar, 4, 4);
-            BarUi.Border(camBar, 1, Ui.Line);
+            Theme.Border(camBar, Theme.Hairline);
             string Q() => Keyboard.current != null ? Keyboard.current.qKey.displayName : "Q";
             string E() => Keyboard.current != null ? Keyboard.current.eKey.displayName : "E";
             bool CanFollow() => selected != null && (selected.kind == EntityKind.truck || selected.kind == EntityKind.forklift);
@@ -391,16 +375,16 @@ namespace WareFlow.Game
 
         void ToolBtn(string icon, Func<string> tip, Action run, Func<bool> active = null, Func<bool> enabled = null)
         {
-            var tb = new ToolButton { tip = tip, active = active, enabled = enabled };
+            // primitives' .iconBtn at its md size: 32 px square, an 8 px radius, a 17 px icon
+            var tb = new ToolButton { tip = tip, active = active, enabled = enabled, icon = icon };
             var b = new VisualElement();
-            b.style.width = 30;
-            b.style.height = 30;
+            b.style.width = 32;
+            b.style.height = 32;
             b.style.alignItems = Align.Center;
             b.style.justifyContent = Justify.Center;
             b.style.marginTop = 1;
             b.style.marginBottom = 1;
             Ui.Round(b, 8);
-            b.Add(ToolIcon(icon, 17, Ui.Ink));
             b.tooltip = tip();
             b.RegisterCallback<PointerEnterEvent>(_ =>
             {
@@ -432,14 +416,28 @@ namespace WareFlow.Game
             s.style.height = 1;
             s.style.marginTop = 3;
             s.style.marginBottom = 3;
-            s.style.backgroundColor = new Color(1, 1, 1, 0.14f);
+            // CameraToolbar .sep
+            s.style.backgroundColor = Theme.Ink150;
             camBar.Add(s);
         }
 
+        /// <summary>
+        /// primitives' .iconBtn: an Ink600 icon; a light ink face and a dark icon under the pointer; .iconActive: Blue100 and
+        /// Blue700; off at 35 % with no hover (CameraToolbar's button:disabled).
+        /// </summary>
         static void ToolPaint(ToolButton tb)
         {
             bool on = tb.shownEnabled;
-            tb.el.style.backgroundColor = tb.shownActive ? ToolActive : on && tb.hover ? Ui.CardHover : Color.clear;
+            bool hover = on && tb.hover;
+            tb.el.style.backgroundColor = tb.shownActive ? Theme.Blue100 : hover ? Theme.Ink100 : Color.clear;
+            var ink = tb.shownActive ? Theme.Blue700 : hover ? Theme.Ink900 : Theme.Ink600;
+            if (tb.glyph == null || tb.ink != ink)
+            {
+                tb.glyph?.RemoveFromHierarchy();
+                tb.glyph = ToolIcon(tb.icon, 17, ink);
+                tb.ink = ink;
+                tb.el.Add(tb.glyph);
+            }
             tb.el.style.opacity = on ? 1 : 0.35f;
         }
 
