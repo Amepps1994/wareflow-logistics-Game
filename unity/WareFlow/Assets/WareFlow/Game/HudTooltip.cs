@@ -19,14 +19,13 @@ namespace WareFlow.Game
 
         void BuildTooltip(VisualElement root)
         {
-            tooltipBox = Ui.T("", 12, Ink);
+            // a native tooltip's dark box: ink at 96 %, white text at the caption size, the small radius
+            tooltipBox = Ui.T("", Theme.FsCaption, Theme.Paper);
             tooltipBox.pickingMode = PickingMode.Ignore;
             tooltipBox.style.position = Position.Absolute;
             tooltipBox.style.maxWidth = 340;
-            tooltipBox.style.backgroundColor = new Color(0.05f, 0.06f, 0.08f, 0.96f);
-            tooltipBox.style.borderTopWidth = tooltipBox.style.borderBottomWidth = tooltipBox.style.borderLeftWidth = tooltipBox.style.borderRightWidth = 1;
-            tooltipBox.style.borderTopColor = tooltipBox.style.borderBottomColor = tooltipBox.style.borderLeftColor = tooltipBox.style.borderRightColor = new Color(1, 1, 1, 0.12f);
-            Round(tooltipBox, 5);
+            tooltipBox.style.backgroundColor = StyleOv.TooltipBg;
+            Round(tooltipBox, Theme.RadiusSm);
             Pad(tooltipBox, 5, 8);
             tooltipBox.style.display = DisplayStyle.None;
             root.Add(tooltipBox);

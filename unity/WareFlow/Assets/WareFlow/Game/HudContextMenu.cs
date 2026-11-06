@@ -54,9 +54,11 @@ namespace WareFlow.Game
         float worldClickAt = -10;
         Vector2 worldClickPos;
 
-        static readonly Color MenuActiveBg = new Color(0.18f, 0.37f, 0.82f, 0.30f);
-        static readonly Color MenuActiveInk = Palette.Hex("#a9c6ff");
-        static readonly Color MenuDanger = Palette.Hex("#ff8a8f");
+        // ContextMenu.module.css: the row under the keys or the pointer on blue 50 with its label in blue 700; danger in red 700
+        static readonly Color MenuActiveBg = Theme.Blue50;
+        static readonly Color MenuActiveInk = Theme.Blue700;
+        static readonly Color MenuDanger = Theme.Red700;
+        static readonly Color OvMenuRowIdle = new Color(0, 0, 0, 0);
 
         bool WorldMenuOpen => worldMenuItems != null;
 
@@ -67,16 +69,17 @@ namespace WareFlow.Game
             worldMenu.style.position = Position.Absolute;
             worldMenu.style.minWidth = 228;
             worldMenu.style.maxWidth = 320;
-            worldMenu.style.backgroundColor = new Color(0.075f, 0.09f, 0.115f, 0.98f);
-            worldMenu.style.borderTopWidth = worldMenu.style.borderBottomWidth = worldMenu.style.borderLeftWidth = worldMenu.style.borderRightWidth = 1;
-            worldMenu.style.borderTopColor = worldMenu.style.borderBottomColor = worldMenu.style.borderLeftColor = worldMenu.style.borderRightColor = new Color(1, 1, 1, 0.12f);
-            Ui.Round(worldMenu, 10);
+            // .menu: white, the hairline, the large radius, 5 px round the rows
+            worldMenu.style.backgroundColor = Theme.Paper;
+            Theme.Border(worldMenu, Theme.Hairline);
+            Ui.Round(worldMenu, Theme.RadiusLg);
             Ui.Pad(worldMenu, 5, 5);
             worldMenu.style.display = DisplayStyle.None;
             worldMenu.RegisterCallback<GeometryChangedEvent>(_ => PlaceWorldMenu());
             root.Add(worldMenu);
 
-            hudPingLabel = Ui.T("", 12, Color.white, true);
+            // .ping: white text, semibold at the meta size, on ink (done) or red (refused)
+            hudPingLabel = StyleOv.T("", Theme.FsMeta, Theme.Paper, 600);
             hudPingLabel.pickingMode = PickingMode.Ignore;
             hudPingLabel.style.position = Position.Absolute;
             hudPingLabel.style.maxWidth = 320;
@@ -182,15 +185,19 @@ namespace WareFlow.Game
             worldMenu.Clear();
             worldMenuRows.Clear();
             worldMenuLabels.Clear();
+            // .head: the title bold at the body size, the subtitle at the caption size in mid ink, a line under them
             var head = new VisualElement();
-            Ui.Pad(head, 6, 9);
+            head.style.paddingTop = 6;
+            head.style.paddingBottom = 7;
+            head.style.paddingLeft = 9;
+            head.style.paddingRight = 9;
             head.style.marginBottom = 3;
             head.style.borderBottomWidth = 1;
-            head.style.borderBottomColor = Ui.Line;
-            head.Add(Ui.T(m.title, 13, Ui.Ink, true));
+            head.style.borderBottomColor = Theme.Ink100;
+            head.Add(StyleOv.T(m.title, Theme.FsBody, Theme.Ink900, 700));
             if (!string.IsNullOrEmpty(m.subtitle))
             {
-                var sub = Ui.T(m.subtitle, 11, Ui.Muted);
+                var sub = StyleOv.T(m.subtitle, Theme.FsCaption, Theme.Ink500);
                 sub.style.marginTop = 1;
                 head.Add(sub);
             }
@@ -199,6 +206,7 @@ namespace WareFlow.Game
             worldMenuScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             worldMenuScroll.style.flexGrow = 0;
             worldMenuScroll.style.flexShrink = 1;
+            StyleOv.ThinScroller(worldMenuScroll);
             for (int i = 0; i < m.items.Count; i++)
             {
                 var it = m.items[i];
@@ -208,21 +216,22 @@ namespace WareFlow.Game
                     line.style.height = 1;
                     line.style.marginTop = line.style.marginBottom = 4;
                     line.style.marginLeft = line.style.marginRight = 6;
-                    line.style.backgroundColor = Ui.Line;
+                    line.style.backgroundColor = Theme.Ink100;
                     worldMenuScroll.Add(line);
                     worldMenuRows.Add(line);
                     worldMenuLabels.Add(null);
                     continue;
                 }
+                // .item: 7 px by 9, radius 8; .label semibold at the body size; .hint one line at the caption size
                 var row = new VisualElement();
                 Ui.Pad(row, 7, 9);
                 Ui.Round(row, 8);
-                var label = Ui.T(it.label, 13, it.danger ? MenuDanger : Ui.Ink, true);
+                var label = StyleOv.T(it.label, Theme.FsBody, it.danger ? MenuDanger : Theme.Ink900, 600);
                 label.pickingMode = PickingMode.Ignore;
                 row.Add(label);
                 if (!string.IsNullOrEmpty(it.hint))
                 {
-                    var hint = Ui.T(it.hint, 11, Ui.Muted, false, false);
+                    var hint = StyleOv.T(it.hint, Theme.FsCaption, Theme.Ink500, 400, false);
                     hint.pickingMode = PickingMode.Ignore;
                     hint.style.overflow = Overflow.Hidden;
                     hint.style.textOverflow = TextOverflow.Ellipsis;
@@ -276,9 +285,10 @@ namespace WareFlow.Game
                 var it = worldMenuItems[j];
                 if (it.Sep) continue;
                 bool on = j == i && !it.disabled;
-                worldMenuRows[j].style.backgroundColor = on ? MenuActiveBg : new Color(0, 0, 0, 0);
+                worldMenuRows[j].style.backgroundColor = on ? MenuActiveBg : OvMenuRowIdle;
+                // (.active .label outranks .danger .label in the original's CSS: the row in hand reads blue)
                 var l = worldMenuLabels[j];
-                if (l != null) l.style.color = it.danger ? MenuDanger : on ? MenuActiveInk : Ui.Ink;
+                if (l != null) l.style.color = on ? MenuActiveInk : it.danger ? MenuDanger : Theme.Ink900;
             }
             // a menu taller than the window scrolls: keep the row the arrow keys land on in view
             if (reveal && i >= 0 && i < worldMenuRows.Count) worldMenuScroll?.ScrollTo(worldMenuRows[i]);
@@ -347,7 +357,7 @@ namespace WareFlow.Game
             float W = root != null ? root.layout.width : float.NaN;
             float x = float.IsNaN(W) ? at.x : Mathf.Min(Mathf.Max(12, at.x), W - 12);
             hudPingLabel.text = text;
-            hudPingLabel.style.backgroundColor = ok ? new Color(0.05f, 0.06f, 0.08f, 0.96f) : Palette.Hex("#b42318");
+            hudPingLabel.style.backgroundColor = ok ? Theme.Ink900 : Theme.Red700;
             hudPingLabel.style.left = x;
             hudPingLabel.style.top = at.y;
             hudPingLabel.style.display = DisplayStyle.Flex;

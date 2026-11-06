@@ -57,8 +57,6 @@ namespace WareFlow.Game
         public readonly List<DecisionNote> decisionNotes = new List<DecisionNote>();
         readonly List<(VisualElement fill, float start, float life)> toastTimers = new List<(VisualElement, float, float)>();
 
-        static readonly Color DangerBg = Palette.Hex("#c0392b");
-
         sealed class OvDecision
         {
             public string id;
@@ -97,29 +95,40 @@ namespace WareFlow.Game
 
             overlayLayer = new VisualElement { name = "Overlays", pickingMode = PickingMode.Ignore };
             OvFill(overlayLayer);
+            // Overlays.module.css .backdrop: the world dimmed in ink, 24 px clear of the edges
             modalBackdrop = new VisualElement { name = "Dialog" };
             OvFill(modalBackdrop);
-            modalBackdrop.style.backgroundColor = new Color(0.02f, 0.03f, 0.05f, 0.6f);
+            modalBackdrop.style.backgroundColor = Theme.Scrim;
             modalBackdrop.style.alignItems = Align.Center;
             modalBackdrop.style.justifyContent = Justify.Center;
+            Ui.Pad(modalBackdrop, 24, 24);
             modalBackdrop.style.display = DisplayStyle.None;
             // a click beside the help closes it (the game over dialog closes only by its buttons)
             modalBackdrop.RegisterCallback<PointerDownEvent>(e =>
             {
                 if (ReferenceEquals(e.target, modalBackdrop) && helpOpen && !(runner.Net?.GameOver ?? false)) helpOpen = false;
             });
+            // .dialog: white, the hairline for its shadow, the extra-large radius; it scrolls inside itself when the window is short
             var scroll = new ScrollView(ScrollViewMode.Vertical);
+            OvModalScroll = scroll;
             scroll.style.maxHeight = Length.Percent(92);
+            scroll.style.maxWidth = Length.Percent(100);
             scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            scroll.style.backgroundColor = Theme.Paper;
+            Theme.Border(scroll, Theme.Hairline);
+            Ui.Round(scroll, Theme.RadiusXl);
+            scroll.style.overflow = Overflow.Hidden;
+            StyleOv.ThinScroller(scroll, 12);
             modalBox = new VisualElement();
-            modalBox.style.backgroundColor = new Color(0.075f, 0.09f, 0.115f, 0.98f);
-            Ui.Round(modalBox, 12);
-            Ui.Pad(modalBox, 18, 22);
+            modalBox.style.paddingTop = 20;
+            modalBox.style.paddingBottom = 22;
+            modalBox.style.paddingLeft = 24;
+            modalBox.style.paddingRight = 24;
             scroll.Add(modalBox);
             modalBackdrop.Add(scroll);
             overlayLayer.Add(modalBackdrop);
-            // a decision's answer over the button pressed
-            pingLabel = Ui.T("", 12, Color.white, true, false);
+            // a decision's answer over the button pressed (ContextMenu.module.css .ping)
+            pingLabel = StyleOv.T("", Theme.FsMeta, Theme.Paper, 600, false);
             pingLabel.pickingMode = PickingMode.Ignore;
             pingLabel.style.position = Position.Absolute;
             pingLabel.style.maxWidth = 320;
@@ -130,6 +139,17 @@ namespace WareFlow.Game
             pingLabel.style.display = DisplayStyle.None;
             overlayLayer.Add(pingLabel);
             root.Add(overlayLayer);
+        }
+
+        /// <summary>The white dialog that scrolls (Overlays' .dialog), for its width.</summary>
+        ScrollView OvModalScroll;
+
+        /// <summary>A dialog's width (.dialog 780 px, the game over 440): on the white box, so a scrollbar takes its room inside it.</summary>
+        void OvDialogWidth(float w)
+        {
+            modalBox.style.width = StyleKeyword.Auto;
+            if (OvModalScroll != null) OvModalScroll.style.width = w;
+            else modalBox.style.width = w;
         }
 
         static void OvFill(VisualElement e)
@@ -212,105 +232,23 @@ namespace WareFlow.Game
 
         // ------------------------------------------------------------------------------------------------- small pieces
 
-        static Tone OvTone(NotificationSeverity sev) =>
-            sev == NotificationSeverity.critical ? Tone.bad : sev == NotificationSeverity.warning ? Tone.warn : sev == NotificationSeverity.success ? Tone.good : Tone.info;
+        /// <summary>A decision's badge (LeftStack's .badge): the information, warning or critical icon on its tone's tint.</summary>
+        static VisualElement OvSevIcon(NotificationSeverity sev) => StyleOv.CardBadge(sev);
 
-        /// <summary>A severity icon: an i for information, a check for success, ! in a square for a warning, ! in a circle for a critical notice.</summary>
-        static VisualElement OvSevIcon(NotificationSeverity sev, float size)
-        {
-            var c = Ui.ToneColor(OvTone(sev));
-            var box = new VisualElement();
-            box.style.width = size;
-            box.style.height = size;
-            box.style.flexShrink = 0;
-            box.style.backgroundColor = new Color(c.r, c.g, c.b, 0.18f);
-            Ui.Round(box, sev == NotificationSeverity.critical ? size / 2 : size * 0.28f);
-            box.style.alignItems = Align.Center;
-            box.style.justifyContent = Justify.Center;
-            if (sev == NotificationSeverity.success) box.Add(OvCheck(c, size * 0.55f));
-            else
-            {
-                var g = Ui.T(sev == NotificationSeverity.info ? "i" : "!", Mathf.RoundToInt(size * 0.55f), c, true, false);
-                g.style.unityTextAlign = TextAnchor.MiddleCenter;
-                box.Add(g);
-            }
-            return box;
-        }
+        /// <summary>A check in a circle (a goal done, an achievement earned: Goals' .mark, green 600).</summary>
+        static VisualElement OvCircleCheck(Color c, float size) => StyleOv.Icon(StyleOv.Glyph.circleCheck, size, c);
 
-        /// <summary>A check mark drawn with two bars (no font glyph needed).</summary>
-        static VisualElement OvCheck(Color c, float size)
-        {
-            var box = new VisualElement { pickingMode = PickingMode.Ignore };
-            box.style.width = size;
-            box.style.height = size;
-            box.style.flexShrink = 0;
-            float k = size / 14f;
-            void Arm(float left, float top, float h, float deg)
-            {
-                var a = new VisualElement { pickingMode = PickingMode.Ignore };
-                a.style.position = Position.Absolute;
-                a.style.left = left * k;
-                a.style.top = top * k;
-                a.style.width = 2.2f * k;
-                a.style.height = h * k;
-                a.style.backgroundColor = c;
-                Ui.Round(a, 1.1f * k);
-                a.style.rotate = new Rotate(deg);
-                box.Add(a);
-            }
-            Arm(2.8f, 6.8f, 5f, -49);
-            Arm(7.65f, 1.85f, 10.3f, 39);
-            return box;
-        }
+        /// <summary>A padlock (a locked goal).</summary>
+        static VisualElement OvLock(Color c, float size) => StyleOv.Icon(StyleOv.Glyph.lockIcon, size, c);
 
-        /// <summary>A check in a circle (a goal done, an achievement earned).</summary>
-        static VisualElement OvCircleCheck(Color c, float size)
-        {
-            var r = new VisualElement();
-            r.style.width = size;
-            r.style.height = size;
-            r.style.flexShrink = 0;
-            OvBorder(r, 1.8f, c);
-            Ui.Round(r, size / 2);
-            r.style.alignItems = Align.Center;
-            r.style.justifyContent = Justify.Center;
-            r.Add(OvCheck(c, size * 0.58f));
-            return r;
-        }
-
-        /// <summary>A padlock: a shackle over a body.</summary>
-        static VisualElement OvLock(Color c, float size)
-        {
-            var box = new VisualElement();
-            box.style.width = size;
-            box.style.height = size;
-            box.style.flexShrink = 0;
-            box.style.alignItems = Align.Center;
-            box.style.justifyContent = Justify.FlexEnd;
-            var shackle = new VisualElement();
-            shackle.style.width = size * 0.48f;
-            shackle.style.height = size * 0.42f;
-            shackle.style.borderTopWidth = shackle.style.borderLeftWidth = shackle.style.borderRightWidth = 1.6f;
-            shackle.style.borderTopColor = shackle.style.borderLeftColor = shackle.style.borderRightColor = c;
-            shackle.style.borderTopLeftRadius = shackle.style.borderTopRightRadius = size * 0.24f;
-            var body = new VisualElement();
-            body.style.width = size * 0.72f;
-            body.style.height = size * 0.48f;
-            body.style.backgroundColor = c;
-            Ui.Round(body, 1.5f);
-            box.Add(shackle);
-            box.Add(body);
-            return box;
-        }
-
-        /// <summary>A ring, with a filled centre while there is progress.</summary>
+        /// <summary>A ring, with a filled centre while there is progress (Goals' .ring: ink 200; .ringActive: blue 600).</summary>
         static VisualElement OvRing(bool active, float size = 14)
         {
             var r = new VisualElement();
             r.style.width = size;
             r.style.height = size;
             r.style.flexShrink = 0;
-            OvBorder(r, 2, active ? Ui.ToneColor(Tone.info) : new Color(1, 1, 1, 0.22f));
+            Theme.Border(r, active ? Theme.Blue600 : Theme.Ink200, 2);
             Ui.Round(r, size / 2);
             r.style.alignItems = Align.Center;
             r.style.justifyContent = Justify.Center;
@@ -319,99 +257,54 @@ namespace WareFlow.Game
                 var dot = new VisualElement();
                 dot.style.width = 6;
                 dot.style.height = 6;
-                dot.style.backgroundColor = Ui.ToneColor(Tone.info);
+                dot.style.backgroundColor = Theme.Blue600;
                 Ui.Round(dot, 3);
                 r.Add(dot);
             }
             return r;
         }
 
-        static void OvBorder(VisualElement e, float w, Color c)
-        {
-            e.style.borderTopWidth = e.style.borderBottomWidth = e.style.borderLeftWidth = e.style.borderRightWidth = w;
-            e.style.borderTopColor = e.style.borderBottomColor = e.style.borderLeftColor = e.style.borderRightColor = c;
-        }
+        /// <summary>A text button that reads as a link (LeftStack's .link, Toasts' .view: bold blue at the meta size).</summary>
+        static Button OvLink(string text, Action onClick, string tooltip = null, Color? color = null, int size = Theme.FsMeta) => StyleOv.Link(text, onClick, tooltip, color, size);
 
-        /// <summary>A text button that reads as a link.</summary>
-        static Button OvLink(string text, Action onClick, string tooltip = null, Color? color = null, int size = 12)
-        {
-            var b = Ui.Btn(text, onClick, false, true, tooltip, size);
-            b.style.backgroundColor = Color.clear;
-            b.style.color = color ?? Ui.ToneColor(Tone.info);
-            b.style.unityFontStyleAndWeight = FontStyle.Bold;
-            Ui.Pad(b, 1, 0);
-            b.style.alignSelf = Align.FlexStart;
-            return b;
-        }
+        /// <summary>A button without a fill (primitives' .btn-ghost), small.</summary>
+        static Button OvGhost(string text, Action onClick, string tooltip = null) => StyleOv.Btn(text, onClick, StyleOv.Kind.ghost, true, true, tooltip);
 
-        /// <summary>A button without a fill (the original's ghost buttons).</summary>
-        static Button OvGhost(string text, Action onClick, string tooltip = null, int size = 12)
-        {
-            var b = Ui.Btn(text, onClick, false, true, tooltip, size);
-            b.style.backgroundColor = Color.clear;
-            b.style.color = Ui.Muted;
-            return b;
-        }
+        /// <summary>A card in the left column (LeftStack's .card), with an edge in its tone (.event, .report).</summary>
+        static VisualElement OvCard(Color edge) => StyleOv.Card(edge);
 
-        /// <summary>A card in the left column, with an edge in its tone.</summary>
-        static VisualElement OvCard(Color edge)
+        /// <summary>A card's head row (LeftStack's .cardHead): a badge, the eyebrow in capitals, and what goes at the right.</summary>
+        static VisualElement OvHead(VisualElement badge, string eyebrow, int size, Color eyebrowColor, float gap, params VisualElement[] tail)
         {
-            var c = new VisualElement();
-            c.style.backgroundColor = Panel;
-            c.style.borderLeftWidth = 4;
-            c.style.borderLeftColor = edge;
-            Ui.Round(c, 8);
-            Ui.Pad(c, 11, 13);
-            c.style.marginBottom = 8;
-            return c;
-        }
-
-        /// <summary>A card's head row: a badge, the eyebrow in capitals, and what goes at the right.</summary>
-        static VisualElement OvHead(VisualElement badge, string eyebrow, Color eyebrowColor, params VisualElement[] tail)
-        {
-            var head = Ui.Row(8);
-            var e = Ui.T(eyebrow.ToUpperInvariant(), 10, eyebrowColor, true, false);
-            e.style.letterSpacing = 0.8f;
-            Ui.Kids(head, badge, Ui.Grow(e));
+            var head = Ui.Row(gap);
+            Ui.Kids(head, badge, StyleOv.Eyebrow(eyebrow, size, eyebrowColor));
             Ui.Kids(head, tail);
             return head;
         }
 
-        static VisualElement OvBadge(string text, Color bg, float size = 26)
+        /// <summary>A milestone's badge (Milestones' .badge): white on blue 600, 30 px, radius 9.</summary>
+        static VisualElement OvBadge(string text, float size = 30)
         {
             var b = new VisualElement();
             b.style.width = size;
             b.style.height = size;
             b.style.flexShrink = 0;
-            b.style.backgroundColor = bg;
-            Ui.Round(b, size * 0.3f);
+            b.style.backgroundColor = Theme.Blue600;
+            Ui.Round(b, 9);
             b.style.alignItems = Align.Center;
             b.style.justifyContent = Justify.Center;
-            var t = Ui.T(text, 13, Color.white, true, false);
+            var t = StyleOv.T(text, Theme.FsSub, Theme.Paper, 700, false);
             t.style.unityTextAlign = TextAnchor.MiddleCenter;
             b.Add(t);
             return b;
         }
 
-        /// <summary>A small calendar (the day report's badge): a page with a thicker top.</summary>
-        static VisualElement OvCalendar(Color c, float size = 26)
+        /// <summary>The day report's badge (LeftStack's .report .badge): a calendar with a clock on its tone's tint.</summary>
+        static VisualElement OvCalendar(Tone tone)
         {
-            var b = new VisualElement();
-            b.style.width = size;
-            b.style.height = size;
-            b.style.flexShrink = 0;
-            b.style.backgroundColor = new Color(c.r, c.g, c.b, 0.18f);
-            Ui.Round(b, size * 0.3f);
-            b.style.alignItems = Align.Center;
-            b.style.justifyContent = Justify.Center;
-            var page = new VisualElement();
-            page.style.width = size * 0.5f;
-            page.style.height = size * 0.46f;
-            OvBorder(page, 1.6f, c);
-            page.style.borderTopWidth = 3.5f;
-            Ui.Round(page, 2);
-            b.Add(page);
-            return b;
+            Color wash = tone == Tone.bad ? Theme.Red100 : tone == Tone.warn ? Theme.Amber100 : Theme.Green100;
+            Color ink = tone == Tone.bad ? Theme.Red700 : tone == Tone.warn ? Theme.Amber700 : Theme.Green700;
+            return StyleOv.Badge(StyleOv.Glyph.calendarClock, wash, ink, 24, 15, 7);
         }
 
         // ------------------------------------------------------------------------------------------------- dialogs
@@ -463,9 +356,11 @@ namespace WareFlow.Game
 
         void BuildGameOver(VisualElement c, GameState s, Network net)
         {
-            modalBox.style.width = 440;
+            OvDialogWidth(440);
+            // .head: the alert in red 500 beside the title (extra bold at the dialog size)
             var head = Ui.Row(8);
-            Ui.Kids(head, OvSevIcon(NotificationSeverity.critical, 24), Ui.T("Operations suspended", 20, Ui.Ink, true, false));
+            head.style.marginBottom = 12;
+            Ui.Kids(head, StyleOv.Icon(StyleOv.Glyph.circleAlert, 20, Theme.Red500), StyleOv.T("Operations suspended", Theme.FsH1, Theme.Ink900, 800, false));
             c.Add(head);
             int day = s.day;
             int shipments = s.progress.shipmentsCompleted;
@@ -473,28 +368,20 @@ namespace WareFlow.Game
             double revenue = 0;
             foreach (var st in net.States) revenue += st.economy.revenueTotal;
             revenue = JsMath.Round(revenue);
-            var p = Ui.T($"WareFlow ran past its credit line and the bank has frozen the account. You kept the doors open for {day} day{(day == 1 ? "" : "s")}, completed {shipments} shipments and earned {Format.FmtMoney(revenue)} in revenue.", 13, Ui.Muted);
-            p.style.marginTop = 10;
+            var p = OvTip($"WareFlow ran past its credit line and the bank has frozen the account. You kept the doors open for {day} day{(day == 1 ? "" : "s")}, completed {shipments} shipments and earned {Format.FmtMoney(revenue)} in revenue.");
+            p.style.marginTop = 0;
             c.Add(p);
-            if (overConfirmReplace)
-            {
-                var warn = Ui.T($"All {SAVE.slots} save slots are in use. Starting over here replaces this career in slot {GameOverSlot()}; to replace another one, go to the main menu.", 13, Ui.ToneColor(Tone.warn));
-                warn.style.marginTop = 10;
-                c.Add(warn);
-            }
+            if (overConfirmReplace) c.Add(OvTip($"All {SAVE.slots} save slots are in use. Starting over here replaces this career in slot {GameOverSlot()}; to replace another one, go to the main menu."));
+            // the buttons at the medium size, 8 px apart, at the right
             var foot = Ui.Row(8);
             foot.style.justifyContent = Justify.FlexEnd;
             foot.style.marginTop = 16;
-            Ui.Kids(foot, Ui.Btn("Main menu", GameOverMainMenu, false, true, null, 13));
+            Ui.Kids(foot, StyleOv.Btn("Main menu", GameOverMainMenu, StyleOv.Kind.secondary, false));
             // a practice run has no slot of its own (the one kept is the career it came from): it goes back to that career instead
-            if (runner.Practice) Ui.Kids(foot, Ui.Btn("Back to my career", PracticeBackToCareer, true, true, null, 13));
+            if (runner.Practice) Ui.Kids(foot, StyleOv.Btn("Back to my career", PracticeBackToCareer, StyleOv.Kind.primary, false));
             else if (overConfirmReplace)
-            {
-                var replace = Ui.Btn("Replace and start over", GameOverReplace, false, true, null, 13);
-                replace.style.backgroundColor = DangerBg;
-                Ui.Kids(foot, OvGhost("Keep it", () => overConfirmReplace = false, null, 13), replace);
-            }
-            else Ui.Kids(foot, Ui.Btn("Start over", GameOverStartOver, true, true, null, 13));
+                Ui.Kids(foot, StyleOv.Btn("Keep it", () => overConfirmReplace = false, StyleOv.Kind.ghost, false), StyleOv.Btn("Replace and start over", GameOverReplace, StyleOv.Kind.danger, false));
+            else Ui.Kids(foot, StyleOv.Btn("Start over", GameOverStartOver, StyleOv.Kind.primary, false));
             c.Add(foot);
         }
 
@@ -542,90 +429,122 @@ namespace WareFlow.Game
             ("Dock selected", "Its Orders set what the door handles, repair it, or fit a conveyor to the sorting area"),
         };
 
-        static readonly (string[] keys, string v)[] HELP_KEYS =
+        /// <summary>
+        /// The keyboard list: the lettered shortcuts as the player has bound them (Settings → Controls, Keybinds.Cap), and
+        /// the desktop app's window keys (the original's DESKTOP_KEYS; WindowState takes F11 and Alt+Enter).
+        /// </summary>
+        static (string[] keys, string v)[] OvHelpKeys() => new[]
         {
             (new[] { "Space" }, "Pause / resume"),
             (new[] { "1", "2", "3", "4" }, "Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× slow to 2× for decisions); the number pad's 1, 2, 4 and 8 too"),
             (new[] { "Esc" }, "Close this help, deselect, then close the open page"),
-            (new[] { "G" }, "Goals and achievements"),
-            (new[] { "B" }, "Dock schedule"),
+            (new[] { Keybinds.Cap("goals") }, "Goals and achievements"),
+            (new[] { Keybinds.Cap("schedule") }, "Dock schedule"),
             (new[] { "W", "A", "S", "D" }, "Pan (arrow keys too)"),
             (new[] { "Q", "E" }, "Rotate (hold)"),
-            (new[] { "H" }, "This help"),
-            (new[] { "Alt", "Enter" }, "Fullscreen"),
+            (new[] { Keybinds.Cap("help") }, "This help"),
+            (new[] { "F11" }, "Fullscreen (Alt+Enter too)"),
         };
 
         void BuildHelp(VisualElement c, bool tutorialActive)
         {
-            modalBox.style.width = 780;
+            OvDialogWidth(780);
+            // .head: the title extra bold at the dialog size, the close at the right on its pale face
             var head = Ui.Row(8);
-            var close = Ui.Btn("×", () => helpOpen = false, false, true, "Close help", 15);
-            close.style.backgroundColor = Color.clear;
-            Ui.Kids(head, Ui.Grow(Ui.T("Controls", 20, Ui.Ink, true, false)), close);
+            head.style.marginBottom = 12;
+            var close = StyleOv.IconBtn(StyleOv.Glyph.x, () => helpOpen = false, "Close help", 32, 16, 9, true);
+            Ui.Kids(head, Ui.Grow(StyleOv.T("Controls", Theme.FsH1, Theme.Ink900, 800, false)), close);
             c.Add(head);
-            var cols = Ui.Row(22, false);
+            // .cols: two columns, 24 px apart
+            var cols = Ui.Row(24, false);
             var left = new VisualElement();
             var right = new VisualElement();
-            left.style.width = Length.Percent(48);
-            right.style.width = Length.Percent(48);
+            foreach (var col in new[] { left, right })
+            {
+                col.style.flexGrow = 1;
+                col.style.flexShrink = 1;
+                col.style.flexBasis = 0;
+                col.style.minWidth = 0;
+            }
             Ui.Kids(cols, left, right);
             c.Add(cols);
 
-            HelpHeading(left, "Mouse");
-            foreach (var (k, v) in HELP_MOUSE) HelpRow(left, Ui.T(k, 12, Ui.Ink, true, false), v);
-            HelpHeading(left, "Orders");
-            foreach (var (k, v) in HELP_ORDERS) HelpRow(left, Ui.T(k, 12, Ui.Ink, true), v);
+            HelpHeading(left, StyleOv.Glyph.mouse, "Mouse");
+            var mouse = OvHelpList(left);
+            foreach (var (k, v) in HELP_MOUSE) HelpRow(mouse, StyleOv.T(k, Theme.FsMeta, Theme.Ink900, 700), v);
+            HelpHeading(left, StyleOv.Glyph.target, "Orders");
+            var orders = OvHelpList(left);
+            foreach (var (k, v) in HELP_ORDERS) HelpRow(orders, StyleOv.T(k, Theme.FsMeta, Theme.Ink900, 700), v);
 
-            HelpHeading(right, "Keyboard");
-            foreach (var (keys, v) in HELP_KEYS)
+            HelpHeading(right, StyleOv.Glyph.keyboard, "Keyboard");
+            var keyboard = OvHelpList(right);
+            foreach (var (keys, v) in OvHelpKeys())
             {
                 var caps = Ui.Row(0);
                 caps.style.flexWrap = Wrap.Wrap;
-                foreach (var key in keys) caps.Add(OvKbd(key));
-                HelpRow(right, caps, v);
+                foreach (var key in keys) caps.Add(StyleOv.Kbd(key));
+                HelpRow(keyboard, caps, v);
             }
-            var tip = Ui.T(tutorialActive
+            var tip = OvTip(tutorialActive
                 ? "The guided shift is running: its card sits on the left and walks you through each part of the game; Skip ends it."
-                : "Replay the guided shift with New game on the main menu.", 12, Ui.Muted);
-            tip.style.marginTop = 12;
+                : "Replay the guided shift with New game on the main menu.");
+            // 14 px under the list, as the original's margins fold together (the list keeps 10 of them)
+            tip.style.marginTop = 4;
             right.Add(tip);
 
-            var goal = Ui.T("Goal: keep shipments on time and the cash flowing. The tabs along the top open each part of the business: Overview, Contracts, Stock, Staff, Upgrades and Performance; click the tab again, or press Esc, to close it. The work comes from the clients you sign in the Contracts tab: check the rush-hour workload before you accept, and keep each client’s on-time share above what they agreed or they walk away. Late orders cost penalties and reputation, and a full warehouse stops inbound unloading. You start in a small unit that only takes vans: with the level and reputation for it, grow it (Upgrades → Warehouse size) into a warehouse for lorries, then a distribution centre for artics, and the bigger contracts follow.", 12, Ui.Muted);
-            goal.style.marginTop = 16;
-            c.Add(goal);
+            c.Add(OvTip("Goal: keep shipments on time and the cash flowing. The tabs along the top open each part of the business: Overview, Contracts, Stock, Staff, Upgrades and Performance; click the tab again, or press Esc, to close it. The work comes from the clients you sign in the Contracts tab: check the rush-hour workload before you accept, and keep each client’s on-time share above what they agreed or they walk away. Late orders cost penalties and reputation, and a full warehouse stops inbound unloading. You start in a small unit that only takes vans: with the level and reputation for it, grow it (Upgrades → Warehouse size) into a warehouse for lorries, then a distribution centre for artics, and the bigger contracts follow."));
         }
 
-        static void HelpHeading(VisualElement c, string text)
+        /// <summary>Overlays' .tip: a pale blue box of dark blue text at the body size.</summary>
+        static Label OvTip(string text)
         {
-            var h = Ui.T(text, 14, Ui.Ink, true, false);
-            h.style.marginTop = 14;
-            h.style.marginBottom = 4;
+            var t = StyleOv.T(text, Theme.FsBody, Theme.Blue800);
+            t.style.backgroundColor = Theme.Blue50;
+            Ui.Round(t, 12);
+            t.style.paddingTop = 12;
+            t.style.paddingBottom = 12;
+            t.style.paddingLeft = 14;
+            t.style.paddingRight = 14;
+            t.style.marginTop = 14;
+            return t;
+        }
+
+        /// <summary>Overlays' .cols h3: an icon and the heading in spaced blue capitals at the meta size.</summary>
+        static void HelpHeading(VisualElement c, StyleOv.Glyph icon, string text)
+        {
+            var h = Ui.Row(7);
+            h.style.marginTop = 8;
+            h.style.marginBottom = 6;
+            var t = StyleOv.T(text.ToUpperInvariant(), Theme.FsMeta, Theme.Blue600, 700, false);
+            t.style.letterSpacing = Theme.FsMeta * 0.08f;
+            Ui.Kids(h, StyleOv.Icon(icon, 15, Theme.Blue600), t);
             c.Add(h);
         }
 
+        /// <summary>Overlays' .list: the rows of one heading, 10 px of room under them.</summary>
+        static VisualElement OvHelpList(VisualElement c)
+        {
+            var l = new VisualElement();
+            l.style.marginBottom = 10;
+            c.Add(l);
+            return l;
+        }
+
+        /// <summary>A row of .list: the key (112 px, bold ink) and what it does (mid ink), a light line under it; beside a row
+        /// of keys the text drops to the keys' baseline.</summary>
         static void HelpRow(VisualElement c, VisualElement key, string text)
         {
             var r = Ui.Row(10, false);
-            r.style.marginTop = 5;
-            key.style.width = 120;
+            r.style.paddingTop = 6;
+            r.style.paddingBottom = 6;
+            r.style.borderBottomWidth = 1;
+            r.style.borderBottomColor = Theme.Ink100;
+            key.style.width = 112;
             key.style.flexShrink = 0;
-            Ui.Kids(r, key, Ui.Grow(Ui.T(text, 12, Ui.Muted)));
+            var what = StyleOv.T(text, Theme.FsMeta, Theme.Ink600);
+            if (!(key is Label)) what.style.marginTop = 2;
+            Ui.Kids(r, key, Ui.Grow(what));
             c.Add(r);
-        }
-
-        static Label OvKbd(string key)
-        {
-            var k = Ui.T(key, 11, Ui.Ink, true, false);
-            k.style.backgroundColor = new Color(1, 1, 1, 0.07f);
-            OvBorder(k, 1, new Color(1, 1, 1, 0.14f));
-            k.style.borderBottomWidth = 2;
-            Ui.Round(k, 4);
-            Ui.Pad(k, 1, 6);
-            k.style.minWidth = 20;
-            k.style.unityTextAlign = TextAnchor.MiddleCenter;
-            k.style.marginRight = 3;
-            k.style.marginBottom = 2;
-            return k;
         }
 
         // ------------------------------------------------------------------------------------------------- decisions
@@ -635,7 +554,8 @@ namespace WareFlow.Game
         {
             if (pingLabel == null || string.IsNullOrEmpty(text)) return;
             pingLabel.text = text;
-            pingLabel.style.backgroundColor = ok ? new Color(0.13f, 0.15f, 0.2f, 0.97f) : Palette.Hex("#b91c1c");
+            // .pingOk ink 900, .pingFail red 700
+            pingLabel.style.backgroundColor = ok ? Theme.Ink900 : Theme.Red700;
             float w = overlayLayer.resolvedStyle.width;
             pingLabel.style.left = float.IsNaN(w) || w <= 24 ? at.x : Mathf.Clamp(at.x, 12, w - 12);
             pingLabel.style.top = at.y - 12;
@@ -693,7 +613,10 @@ namespace WareFlow.Game
         /// <summary>A paid option past the credit line is shown but cannot be taken (the command refuses it too).</summary>
         static string OvWhy(EventOption o, double credit) => o.cost != null ? Blockers.CreditBlocker(credit, o.cost.Value) : null;
 
-        static string OvHintText(EventOption o, string why) => $"<b>{o.label}:</b> {why ?? o.hint}";
+        /// <summary>An option's line under the buttons (.optionHints: its label semibold in ink 700, the rest in mid ink).</summary>
+        static string OvHintText(EventOption o, string why) => $"<color={OvInk700}><b>{o.label}:</b></color> {why ?? o.hint}";
+
+        static readonly string OvInk700 = StyleOv.Hex(Theme.Ink700), OvInk800 = StyleOv.Hex(Theme.Ink800);
 
         void SetFolded(string id, bool fold)
         {
@@ -706,70 +629,79 @@ namespace WareFlow.Game
         VisualElement DecisionCard(GameEvent e, double credit)
         {
             var sev = e.severity == EventSeverity.critical ? NotificationSeverity.critical : e.severity == EventSeverity.warning ? NotificationSeverity.warning : NotificationSeverity.info;
-            var tone = OvTone(sev);
-            var col = Ui.ToneColor(tone);
+            // LeftStack.module.css .event: the edge and the countdown in blue 600, amber 500 for a warning, red 500 when critical
+            var edge = sev == NotificationSeverity.critical ? Theme.Red500 : sev == NotificationSeverity.warning ? Theme.Amber500 : Theme.Blue600;
             var refs = new OvDecision { id = e.id };
             string id = e.id;
             bool fold = foldedEvents.Contains(id);
             string defLabel = e.options.FindFirst(o => o.id == e.defaultOption)?.label ?? "";
-            var c = OvCard(col);
-            var timer = Ui.T("", 12, Ui.Ink, true, false);
+            var c = OvCard(edge);
+            // .timerText: bold at the meta size, quieter; the fold button a minus (or a chevron to open it again)
+            var timer = StyleOv.T("", Theme.FsMeta, Theme.Ink500, 700, false);
             timer.tooltip = "Real seconds left to decide";
-            var toggle = Ui.Btn(fold ? "+" : "–", () => SetFolded(id, !fold), false, true, fold ? "Show the decision" : "Fold to its title", 13);
-            toggle.style.backgroundColor = Color.clear;
-            c.Add(OvHead(OvSevIcon(sev, 24), "Decision needed", col, timer, toggle));
+            var toggle = StyleOv.IconBtn(fold ? StyleOv.Glyph.chevronDown : StyleOv.Glyph.minus, () => SetFolded(id, !fold), fold ? "Show the decision" : "Fold to its title", 24, 15);
+            c.Add(OvHead(OvSevIcon(sev), "Decision needed", Theme.FsXs, Theme.Ink500, 8, timer, toggle));
             refs.timer = timer;
             if (fold)
             {
                 // folded by the player: still counting down, and its default still applies when time is up
+                // (.foldedTitle: the title extra bold at the meta size, what happens if the time runs out under it)
+                c.style.paddingBottom = 10;
                 var t = new VisualElement();
                 t.style.marginTop = 6;
-                Ui.Round(t, 5);
-                t.Add(Ui.T(e.title, 13, Ui.Ink, true));
-                t.Add(Ui.T($"If you don't decide: {defLabel}", 11, Ui.Muted));
-                c.Add(Ui.Clickable(t, () => SetFolded(id, false), $"If you don't decide: {defLabel}"));
+                t.style.marginBottom = 2;
+                t.Add(StyleOv.T(e.title, Theme.FsMeta, Theme.Ink900, 800));
+                var then = StyleOv.T($"If you don't decide: {defLabel}", Theme.FsCaption, Theme.Ink500, 500);
+                then.style.marginTop = 2;
+                t.Add(then);
+                t.tooltip = $"If you don't decide: {defLabel}";
+                t.RegisterCallback<ClickEvent>(_ => SetFolded(id, false));
+                c.Add(t);
             }
             else
             {
-                var title = Ui.T(e.title, 15, Ui.Ink, true);
-                title.style.marginTop = 6;
+                // .title extra bold at the sub-heading size; .body the meta size in mid ink
+                var title = StyleOv.T(e.title, Theme.FsSub, Theme.Ink900, 800);
+                title.style.marginTop = 9;
+                title.style.marginBottom = 3;
                 c.Add(title);
-                var body = Ui.T(e.message, 12, Ui.Muted);
-                body.style.marginTop = 3;
+                var body = StyleOv.T(e.message, Theme.FsMeta, Theme.Ink600);
                 c.Add(body);
                 if (e.entity != null)
                 {
                     var ent = e.entity;
                     var show = OvLink($"Show {ent.id}", () => OvShow(ent));
-                    show.style.marginTop = 4;
+                    show.style.marginTop = 2;
                     c.Add(show);
                 }
+                // .options: small buttons 6 px apart, in the option's variant; .optionHints under them
                 var opts = new VisualElement();
                 opts.style.flexDirection = FlexDirection.Row;
                 opts.style.flexWrap = Wrap.Wrap;
-                opts.style.marginTop = 8;
+                opts.style.marginTop = 10;
+                opts.style.marginBottom = -6;
                 var hints = new VisualElement();
-                hints.style.marginTop = 4;
+                hints.style.marginTop = 8;
                 foreach (var o in e.options)
                 {
                     var op = o;
                     string why = OvWhy(o, credit);
                     Button b = null;
-                    b = Ui.Btn(o.label, () => ResolveDecision(id, op, b), o.tone == OptionTone.primary, why == null, why ?? o.hint);
-                    if (o.tone == OptionTone.danger && why == null) b.style.backgroundColor = DangerBg;
+                    var kind = o.tone == OptionTone.primary ? StyleOv.Kind.primary : o.tone == OptionTone.danger ? StyleOv.Kind.danger : StyleOv.Kind.secondary;
+                    b = StyleOv.Btn(o.label, () => ResolveDecision(id, op, b), kind, true, why == null, why ?? o.hint);
                     b.style.marginRight = 6;
-                    b.style.marginBottom = 4;
+                    b.style.marginBottom = 6;
                     opts.Add(b);
-                    var h = Ui.T(OvHintText(o, why), 11, Ui.Muted);
-                    h.style.marginTop = 2;
+                    var h = StyleOv.T(OvHintText(o, why), Theme.FsMeta, Theme.Ink500);
+                    if (hints.childCount > 0) h.style.marginTop = 2;
                     hints.Add(h);
                     refs.options.Add((o, b, h));
                 }
                 c.Add(opts);
                 c.Add(hints);
             }
-            var bar = Ui.Bar(1, tone, -1, 3);
-            bar.style.marginTop = 8;
+            // .countdown: a 3 px track along the card's foot
+            var bar = StyleOv.Countdown(edge);
             bar.tooltip = $"If you don't decide: {defLabel}";
             refs.fill = bar[0];
             c.Add(bar);
@@ -886,30 +818,36 @@ namespace WareFlow.Game
             milestoneBox.Clear();
             if (milestoneQueue.Count == 0) return;
             var m = milestoneQueue[0];
-            var c = OvCard(Blue);
-            c.style.backgroundColor = new Color(0.10f, 0.13f, 0.21f, 0.92f);
-            var close = Ui.Btn("×", CloseMilestone, false, true, "Close", 14);
-            close.style.backgroundColor = Color.clear;
-            c.Add(OvHead(OvBadge(m.badge, Blue, 28), m.eyebrow, Palette.Hex("#8fb1ff"), close));
-            var title = Ui.T(m.title, 17, Ui.Ink, true);
+            // Milestones.module.css .card: the left column's card with a light blue line (its blue wash is left flat white)
+            var c = StyleOv.Card();
+            Theme.Border(c, Theme.Blue200);
+            // .head: the badge white on blue, the eyebrow in blue 700 capitals at the caption size, the close
+            var close = StyleOv.IconBtn(StyleOv.Glyph.x, CloseMilestone, "Close", 26, 14, 7);
+            c.Add(OvHead(OvBadge(m.badge), m.eyebrow, Theme.FsCaption, Theme.Blue700, 9, close));
+            // .title extra bold at the panel-title size
+            var title = StyleOv.T(m.title, Theme.FsH2, Theme.Ink900, 800);
             title.style.marginTop = 8;
             c.Add(title);
-            foreach (var line in m.lines)
+            // .lines: a rising line in green 600 before each, medium ink 700 at the meta size, 6 px apart
+            for (int i = 0; i < m.lines.Count; i++)
             {
                 var r = Ui.Row(7, false);
-                r.style.marginTop = 6;
-                Ui.Kids(r, Ui.T("↑", 12, Ui.ToneColor(Tone.good), true, false), Ui.Grow(Ui.T(line, 12, Ui.Ink)));
+                r.style.marginTop = i == 0 ? 10 : 6;
+                var up = StyleOv.Icon(StyleOv.Glyph.trendingUp, 14, Theme.Green600);
+                up.style.marginTop = 2;
+                Ui.Kids(r, up, Ui.Grow(StyleOv.T(m.lines[i], Theme.FsMeta, Theme.Ink700, 500)));
                 c.Add(r);
             }
+            // .actions: the tab to open in blue, Continue as a ghost, how many more wait at the right
             var actions = Ui.Row(8);
-            actions.style.marginTop = 12;
+            actions.style.marginTop = 13;
             var open = m.open;
-            Ui.Kids(actions, Ui.Btn(m.openLabel, () =>
+            Ui.Kids(actions, StyleOv.Btn(m.openLabel, () =>
             {
                 ShowTab(open);
                 CloseMilestone();
-            }, true), OvGhost("Continue", CloseMilestone));
-            if (milestoneQueue.Count > 1) Ui.Kids(actions, Ui.Spacer(), Ui.T($"+{milestoneQueue.Count - 1} more", 11, Ui.Faint, true, false));
+            }, StyleOv.Kind.primary), OvGhost("Continue", CloseMilestone));
+            if (milestoneQueue.Count > 1) Ui.Kids(actions, Ui.Spacer(), StyleOv.T($"+{milestoneQueue.Count - 1} more", Theme.FsCaption, Theme.Ink400, 600, false));
             c.Add(actions);
             milestoneBox.Add(c);
         }
@@ -961,36 +899,52 @@ namespace WareFlow.Game
             var after = DayReports.AfterAction(states, decisionNotes, careerSession, day);
             // services, off-peak deliveries and rebookings that day, with what the day showed
             var choices = DayReports.YourChoices(states, day);
-            var col = Ui.ToneColor(r.tone);
-            var good = Ui.ToneColor(Tone.good);
-            var bad = Ui.ToneColor(Tone.bad);
-            var c = OvCard(col);
-            var close = Ui.Btn("×", CloseReport, false, true, "Close", 14);
-            close.style.backgroundColor = Color.clear;
-            c.Add(OvHead(OvCalendar(col), $"Day {r.day} report", col, close));
-            var headline = Ui.T(r.headline, 16, Ui.Ink, true);
-            headline.style.marginTop = 6;
+            // LeftStack.module.css .report: the edge in green 500, amber 500 or red 500 by the day's tone; pos/neg in green or red 700
+            var edge = r.tone == Tone.bad ? Theme.Red500 : r.tone == Tone.warn ? Theme.Amber500 : Theme.Green500;
+            var good = Theme.Green700;
+            var bad = Theme.Red700;
+            var c = OvCard(edge);
+            var close = StyleOv.IconBtn(StyleOv.Glyph.x, CloseReport, "Close");
+            c.Add(OvHead(OvCalendar(r.tone), $"Day {r.day} report", Theme.FsXs, Theme.Ink500, 8, close));
+            var headline = StyleOv.T(r.headline, Theme.FsSub, Theme.Ink900, 800);
+            headline.style.marginTop = 9;
+            headline.style.marginBottom = 3;
             c.Add(headline);
 
-            var net0 = Ui.Row(5);
+            // .reportNet: the net extra bold at the dialog size, then "net · ... vs day N" at the meta size in mid ink
+            var net0 = Ui.Row(4);
             net0.style.alignItems = Align.FlexEnd;
-            net0.style.marginTop = 6;
-            Ui.Kids(net0, Ui.T(Format.FmtMoney(r.net, true), 22, r.net >= 0 ? good : bad, true, false), Ui.T("net", 12, Ui.Muted, false, false));
+            var netLabel = StyleOv.T("net", Theme.FsMeta, Theme.Ink500, 400, false);
+            netLabel.style.marginBottom = 2;
+            Ui.Kids(net0, StyleOv.T(Format.FmtMoney(r.net, true), Theme.FsH1, r.net >= 0 ? good : bad, 800, false), netLabel);
+            netLabel.style.marginLeft = 7;
             if (r.vsPrevious != null)
-                Ui.Kids(net0, Ui.T("·", 12, Ui.Muted, false, false), Ui.T(Format.FmtMoney(r.vsPrevious.Value, true, true), 12, r.vsPrevious.Value >= 0 ? good : bad, true, false), Ui.T($"vs day {r.day - 1}", 12, Ui.Muted, false, false));
+            {
+                var dot = StyleOv.T("·", Theme.FsMeta, Theme.Ink500, 400, false);
+                var vs = StyleOv.T(Format.FmtMoney(r.vsPrevious.Value, true, true), Theme.FsMeta, r.vsPrevious.Value >= 0 ? good : bad, 400, false);
+                var vsDay = StyleOv.T($"vs day {r.day - 1}", Theme.FsMeta, Theme.Ink500, 400, false);
+                foreach (var l in new[] { dot, vs, vsDay }) l.style.marginBottom = 2;
+                Ui.Kids(net0, dot, vs, vsDay);
+            }
             c.Add(net0);
 
+            // .reportFigures: three columns; the label in spaced quiet capitals, the figure bold at the body size
             var grid = new VisualElement();
             grid.style.flexDirection = FlexDirection.Row;
             grid.style.flexWrap = Wrap.Wrap;
-            grid.style.marginTop = 6;
+            grid.style.marginTop = 9;
             void Fig(string label, string value, bool isBad)
             {
                 var cell = new VisualElement();
                 cell.style.width = Length.Percent(33.3f);
-                cell.style.marginTop = 4;
-                cell.Add(Ui.T(label, 11, Ui.Muted, false, false));
-                cell.Add(Ui.T(value, 13, isBad ? bad : Ui.Ink, true, false));
+                cell.style.paddingRight = 10;
+                if (grid.childCount >= 3) cell.style.marginTop = 6;
+                var dt = StyleOv.T(label.ToUpperInvariant(), Theme.FsXs, Theme.Ink400, 700, false);
+                dt.style.letterSpacing = Theme.FsXs * 0.06f;
+                cell.Add(dt);
+                var dd = StyleOv.T(value, Theme.FsBody, isBad ? bad : Theme.Ink800, 700, false);
+                dd.style.marginTop = 1;
+                cell.Add(dd);
                 grid.Add(cell);
             }
             Fig("Revenue", Format.FmtMoney(r.revenue, false, true), false);
@@ -1004,12 +958,13 @@ namespace WareFlow.Game
             // the day's XP, and how far the company now is from the next network level
             if (r.xp != null)
             {
+                // .reportXp: the meta size in mid ink, the XP bold in ink 800, a small blue bar under it
                 var xpBox = new VisualElement();
-                xpBox.style.marginTop = 8;
-                reportXpText = Ui.T("", 12, Ui.Ink);
+                xpBox.style.marginTop = 9;
+                reportXpText = StyleOv.T("", Theme.FsMeta, Theme.Ink500);
                 xpBox.Add(reportXpText);
                 reportXpBar = Ui.Bar(0, Tone.info, -1, 4);
-                reportXpBar.style.marginTop = 4;
+                reportXpBar.style.marginTop = 5;
                 xpBox.Add(reportXpBar);
                 reportXpAmount = r.xp.Value;
                 c.Add(xpBox);
@@ -1018,39 +973,58 @@ namespace WareFlow.Game
 
             if (r.sites.Count > 0)
             {
+                // .reportSites: a hairline over them; the site bold in ink 800, its counts quieter, the net bold at the right
                 var list = new VisualElement();
-                list.style.marginTop = 8;
+                list.style.marginTop = 10;
+                list.style.paddingTop = 8;
+                list.style.borderTopWidth = 1;
+                list.style.borderTopColor = Theme.Hairline;
                 foreach (var x in r.sites)
                 {
                     var row = Ui.Row(8);
-                    row.style.marginTop = 3;
-                    Ui.Kids(row, Ui.Grow(Ui.T(x.name, 12, Ui.Ink, false, false)), Ui.T($"{x.shipments} shipped{(x.late > 0 ? $", {x.late} late" : "")}", 12, Ui.Muted, false, false), Ui.T(Format.FmtMoney(x.net, true, true), 12, x.net >= 0 ? good : bad, true, false));
+                    if (list.childCount > 0) row.style.marginTop = 3;
+                    var name = StyleOv.T(x.name, Theme.FsMeta, Theme.Ink800, 700, false);
+                    name.style.overflow = Overflow.Hidden;
+                    name.style.textOverflow = TextOverflow.Ellipsis;
+                    var sum = StyleOv.T(Format.FmtMoney(x.net, true, true), Theme.FsMeta, x.net >= 0 ? good : bad, 700, false);
+                    sum.style.width = 62;
+                    sum.style.unityTextAlign = TextAnchor.MiddleRight;
+                    Ui.Kids(row, Ui.Grow(name), StyleOv.T($"{x.shipments} shipped{(x.late > 0 ? $", {x.late} late" : "")}", Theme.FsCaption, Theme.Ink500, 400, false), sum);
                     list.Add(row);
                 }
                 c.Add(list);
             }
 
+            // .reportAdvice: a pale ink box, its label in spaced quiet capitals, the heading bold in ink 800, the text in mid ink
             void Advice(string label, string bold, string text)
             {
                 var box = new VisualElement();
-                box.style.marginTop = 8;
-                box.style.backgroundColor = new Color(1, 1, 1, 0.04f);
-                Ui.Round(box, 6);
-                Ui.Pad(box, 6, 8);
-                var l = Ui.T(label.ToUpperInvariant(), 10, Ui.Muted, true, false);
-                l.style.letterSpacing = 0.6f;
+                box.style.marginTop = 10;
+                box.style.backgroundColor = Theme.Ink50;
+                Ui.Round(box, Theme.RadiusSm);
+                Ui.Pad(box, 8, 10);
+                var l = StyleOv.T(label.ToUpperInvariant(), Theme.FsXs, Theme.Ink400, 700, false);
+                l.style.letterSpacing = Theme.FsXs * 0.06f;
                 box.Add(l);
-                if (bold != null) box.Add(Ui.T(bold, 12, Ui.Ink, true));
-                box.Add(Ui.T(text, 12, Ui.Muted));
+                if (bold != null)
+                {
+                    var b = StyleOv.T(bold, Theme.FsMeta, Theme.Ink800, 700);
+                    b.style.marginTop = 2;
+                    box.Add(b);
+                }
+                var t = StyleOv.T(text, Theme.FsMeta, Theme.Ink600);
+                t.style.marginTop = 2;
+                box.Add(t);
                 c.Add(box);
             }
             foreach (var line in after) Advice("Since your upgrade", null, line);
             foreach (var line in choices) Advice("Your choices", null, line);
             if (r.advice != null) Advice("Fix first", r.advice.title, r.advice.detail);
 
+            // .actions: Performance as a secondary, the rest as ghosts
             var foot = Ui.Row(6);
-            foot.style.marginTop = 10;
-            Ui.Kids(foot, Ui.Btn("Performance", () => OpenFromReport(HudTab.performance)));
+            foot.style.marginTop = 11;
+            Ui.Kids(foot, StyleOv.Btn("Performance", () => OpenFromReport(HudTab.performance), StyleOv.Kind.secondary));
             if (r.advice?.upgrade != null) Ui.Kids(foot, OvGhost("Upgrades", () => OpenFromReport(HudTab.upgrades)));
             else if (r.advice?.staff == true) Ui.Kids(foot, OvGhost("Staff", () => OpenFromReport(HudTab.staff)));
             Ui.Kids(foot, OvGhost("Close", CloseReport));
@@ -1067,7 +1041,7 @@ namespace WareFlow.Game
             reportXpSig = sig;
             var next = Levels.LEVELS.FindFirst(l => l.level == level + 1);
             double from = Levels.LevelDef(level).xp;
-            reportXpText.text = $"<b>+{Format.FmtInt(reportXpAmount)} XP</b> {(next != null ? $"· level {next.level} in {Format.FmtInt(Math.Max(0, next.xp - xp))} XP" : "· top level")}";
+            reportXpText.text = $"<color={OvInk800}><b>+{Format.FmtInt(reportXpAmount)} XP</b></color> {(next != null ? $"· level {next.level} in {Format.FmtInt(Math.Max(0, next.xp - xp))} XP" : "· top level")}";
             reportXpBar.style.display = next != null ? DisplayStyle.Flex : DisplayStyle.None;
             if (next != null) reportXpBar[0].style.width = Length.Percent(Mathf.Clamp01((float)((xp - from) / (next.xp - from))) * 100);
         }
@@ -1092,25 +1066,26 @@ namespace WareFlow.Game
         void ToastCard(string title, string body, NotificationSeverity severity, EntityRef entity = null, NotificationLink? link = null, string siteId = null)
         {
             if (toasts == null) return;
-            var col = Ui.ToneColor(OvTone(severity));
             float life = severity == NotificationSeverity.critical ? 9f : severity == NotificationSeverity.warning ? 6.5f : 4.6f;
+            // Toasts.module.css .toast: white, the hairline, the large radius, 8 px between the notices
             var t = new VisualElement();
-            t.style.backgroundColor = Panel;
-            t.style.borderLeftWidth = 4;
-            t.style.borderLeftColor = col;
-            Ui.Round(t, 6);
-            t.style.marginBottom = 6;
+            t.style.backgroundColor = Theme.Paper;
+            Theme.Border(t, Theme.Hairline);
+            Ui.Round(t, Theme.RadiusLg);
+            t.style.marginBottom = 8;
             t.style.overflow = Overflow.Hidden;
             var row = Ui.Row(10, false);
-            row.style.paddingTop = 9;
-            row.style.paddingBottom = 10;
-            row.style.paddingLeft = 10;
-            row.style.paddingRight = 6;
+            row.style.paddingTop = 11;
+            row.style.paddingBottom = 12;
+            row.style.paddingLeft = 12;
+            row.style.paddingRight = 10;
+            // .text: the title bold at the body size, the text at the meta size in mid ink, the link in bold blue
             var text = new VisualElement();
-            text.Add(Ui.T(title, 14, Ui.Ink, true));
+            text.style.paddingTop = 1;
+            text.Add(StyleOv.T(title, Theme.FsBody, Theme.Ink900, 700));
             if (!string.IsNullOrEmpty(body))
             {
-                var b = Ui.T(body, 12, Ui.Muted);
+                var b = StyleOv.T(body, Theme.FsMeta, Theme.Ink500);
                 b.style.marginTop = 2;
                 text.Add(b);
             }
@@ -1122,21 +1097,24 @@ namespace WareFlow.Game
                     ToastAction(entity, link, siteId);
                     t.RemoveFromHierarchy();
                 });
-                go.style.marginTop = 3;
+                go.style.marginBottom = -4;
                 text.Add(go);
             }
-            var close = Ui.Btn("×", () => t.RemoveFromHierarchy(), false, true, "Dismiss", 14);
-            close.style.backgroundColor = Color.clear;
-            close.style.color = Ui.Faint;
-            Ui.Kids(row, OvSevIcon(severity, 26), Ui.Grow(text), close);
+            // .close: a quiet cross in a 24 px square
+            var close = StyleOv.IconBtn(StyleOv.Glyph.x, () => t.RemoveFromHierarchy(), "Dismiss");
+            close.style.marginTop = -1;
+            close.style.marginRight = -1;
+            Ui.Kids(row, StyleOv.ToastIcon(severity), Ui.Grow(text), close);
             t.Add(row);
+            // .timer: 2 px along the foot in the severity's colour at 35 %
+            var tc = severity == NotificationSeverity.critical ? Theme.Red500 : severity == NotificationSeverity.warning ? Theme.Amber500 : severity == NotificationSeverity.success ? Theme.Green500 : Theme.Blue600;
             var timer = new VisualElement { pickingMode = PickingMode.Ignore };
             timer.style.position = Position.Absolute;
             timer.style.left = 0;
             timer.style.bottom = 0;
             timer.style.height = 2;
             timer.style.width = Length.Percent(100);
-            timer.style.backgroundColor = new Color(col.r, col.g, col.b, 0.45f);
+            timer.style.backgroundColor = new Color(tc.r, tc.g, tc.b, 0.35f);
             t.Add(timer);
             // the newest under the others, four at most (the original's toast stack)
             toasts.Add(t);
@@ -1202,8 +1180,19 @@ namespace WareFlow.Game
             var v = GoalViews.View(runner.Net.States, runner.Net.progress);
             if ((s.tutorial != null && s.tutorial.active) || v.next.Count == 0) return;
             var body = Ui.Section(c, "Goals");
-            body.parent[0].Add(OvLink($"{v.done} of {v.total} · {v.chapter}", () => OpenTab(HudTab.goals), "See every goal (G)", Ui.Faint, 11));
+            // Goals.module.css .sectionTitle: a target in violet 500 before the heading; .sectionAside: the count at the
+            // caption size in mid ink, darker and underlined under the pointer
+            var head = body.parent[0];
+            if (head.childCount > 0) head[0].style.marginLeft = 5;
+            head.Insert(0, StyleOv.Icon(StyleOv.Glyph.target, 14, Theme.Violet500));
+            var aside = StyleOv.Link($"{v.done} of {v.total} · {v.chapter}", () => OpenTab(HudTab.goals), "See every goal (G)", Theme.Ink500, Theme.FsCaption, 400, Theme.Ink800);
+            // (a 24 px target that does not open up the heading's line)
+            aside.style.marginTop = -5;
+            aside.style.marginBottom = -5;
+            head.Add(aside);
+            // .list: 9 px between the goals
             for (int i = 0; i < v.next.Count; i++) GoalItem(body, v.next[i], i == 0);
+            // .allGoals: the panel's link at the meta size
             var all = OvLink("All goals", () => OpenTab(HudTab.goals));
             all.style.marginTop = 9;
             body.Add(all);
@@ -1215,30 +1204,41 @@ namespace WareFlow.Game
             bool locked = g.state == GoalState.locked;
             var item = new VisualElement();
             item.style.marginTop = parent.childCount > 0 ? 9 : 4;
+            // .itemHead: the title bold at the meta size (ink 600 while locked), the reward bold in green 700
             var head = Ui.Row(8);
-            Ui.Kids(head, Ui.Grow(Ui.T(g.title, 12, locked ? Ui.Muted : Ui.Ink, true)), Ui.T(Format.FmtMoney(g.reward, true), 12, Ui.ToneColor(Tone.good), true, false));
+            Ui.Kids(head, Ui.Grow(StyleOv.T(g.title, Theme.FsMeta, locked ? Theme.Ink600 : Theme.Ink900, 700)), StyleOv.T(Format.FmtMoney(g.reward, true), Theme.FsMeta, Theme.Green700, 700, false));
             item.Add(head);
             if (locked)
             {
+                // .reason: semibold at the caption size in mid ink, the lock before it
                 var r = Ui.Row(5);
-                r.style.marginTop = 2;
-                var mark = OvLock(Ui.Muted, 12);
+                r.style.marginTop = 3;
+                var mark = OvLock(Theme.Ink500, 13);
+                mark.pickingMode = PickingMode.Position;
                 mark.tooltip = "Locked";
-                Ui.Kids(r, mark, Ui.Grow(Ui.T(g.reason, 11, Ui.Muted, true)));
+                Ui.Kids(r, mark, Ui.Grow(StyleOv.T(g.reason, Theme.FsCaption, Theme.Ink500, 600)));
                 item.Add(r);
             }
-            else if (g.note != null) item.Add(Ui.T(g.note, 11, Ui.Muted, true));
-            else if (detail) item.Add(Ui.T(g.detail, 12, Ui.Muted));
+            else if (g.note != null) item.Add(OvGap(StyleOv.T(g.note, Theme.FsCaption, Theme.Ink500, 600), 3));
+            // .detail: the meta size in ink 600
+            else if (detail) item.Add(OvGap(StyleOv.T(g.detail, Theme.FsMeta, Theme.Ink600), 3));
             if (!string.IsNullOrEmpty(g.progress)) item.Add(GoalMeter(g));
             parent.Add(item);
         }
 
+        static VisualElement OvGap(VisualElement e, float top)
+        {
+            e.style.marginTop = top;
+            return e;
+        }
+
+        /// <summary>Goals' .meter: a small blue bar and the count, semibold at the caption size in mid ink.</summary>
         static VisualElement GoalMeter(GoalRow g)
         {
             var m = Ui.Row(8);
             m.style.marginTop = 3;
             m.style.maxWidth = 300;
-            Ui.Kids(m, Ui.Bar(g.share, Tone.info, -1, 4), Ui.T(g.progress, 11, Ui.Muted, true, false));
+            Ui.Kids(m, Ui.Bar(g.share, Tone.info, -1, 4), StyleOv.T(g.progress, Theme.FsCaption, Theme.Ink500, 600, false));
             return m;
         }
 
@@ -1247,9 +1247,10 @@ namespace WareFlow.Game
         {
             var v = GoalViews.View(runner.Net.States, runner.Net.progress);
             string carried = v.carried > 0
-                ? $" {(v.carried == 1 ? "One goal was" : $"{v.carried} goals were")} already met when this career first loaded with goals, so {(v.carried == 1 ? "it counts" : "they count")} as done without a reward."
+                ? $" {(v.carried == 1 ? "One goal was" : $"{v.carried} goals were")} already met when this career first loaded with goals, so {(v.carried == 1 ? "it counts" : "they count")} as done without a reward."
                 : "";
-            var sum = Ui.T($"{v.done} of {v.total} done{(v.earned != 0 ? $", {Format.FmtMoney(v.earned)} earned" : "")}. Each pays its reward to the company the moment it is met, at any site.{carried}", 13, Ui.Muted);
+            // .summary: the body size in ink 600
+            var sum = StyleOv.T($"{v.done} of {v.total} done{(v.earned != 0 ? $", {Format.FmtMoney(v.earned)} earned" : "")}. Each pays its reward to the company the moment it is met, at any site.{carried}", Theme.FsBody, Theme.Ink600);
             sum.style.marginTop = 8;
             c.Add(sum);
             for (int ch = 0; ch < Goals.GOAL_CHAPTERS.Length; ch++)
@@ -1258,30 +1259,37 @@ namespace WareFlow.Game
                 foreach (var g in v.rows)
                 {
                     if (g.chapter != ch) continue;
+                    bool locked = g.state == GoalState.locked;
+                    // .mark: a check in green 600 when done, a lock in ink 400 when locked, a ring otherwise
                     var mark = new VisualElement();
                     mark.style.width = 22;
                     mark.style.height = 18;
                     mark.style.flexShrink = 0;
                     mark.style.alignItems = Align.Center;
                     mark.style.justifyContent = Justify.Center;
-                    mark.tooltip = g.state == GoalState.done ? "Done" : g.state == GoalState.active ? "Active" : g.state == GoalState.locked ? "Locked" : "Available";
-                    mark.Add(g.state == GoalState.done ? OvCircleCheck(Ui.ToneColor(Tone.good), 16) : g.state == GoalState.locked ? OvLock(Ui.Faint, 14) : OvRing(g.state == GoalState.active));
+                    mark.tooltip = g.state == GoalState.done ? "Done" : g.state == GoalState.active ? "Active" : locked ? "Locked" : "Available";
+                    mark.Add(g.state == GoalState.done ? OvCircleCheck(Theme.Green600, 17) : locked ? OvLock(Theme.Ink400, 15) : OvRing(g.state == GoalState.active));
+                    // .rowText: the title bold at the body size (ink 500 when done, 600 when locked), the state word quieter
                     var text = new VisualElement();
                     var titleRow = Ui.Row(8);
+                    titleRow.style.alignItems = Align.FlexEnd;
                     string word = GoalStateWord(g.state);
-                    Ui.Kids(titleRow, Ui.T(g.title, 13, g.done || g.state == GoalState.locked ? Ui.Muted : Ui.Ink, true), word != "" ? Ui.T(word, 11, Ui.Faint, true, false) : null);
+                    var stateWord = word != "" ? StyleOv.T(word, Theme.FsCaption, Theme.Ink400, 600, false) : null;
+                    if (stateWord != null) stateWord.style.letterSpacing = Theme.FsCaption * 0.02f;
+                    Ui.Kids(titleRow, StyleOv.T(g.title, Theme.FsBody, g.done ? Theme.Ink500 : locked ? Theme.Ink600 : Theme.Ink900, 700), stateWord);
                     text.Add(titleRow);
                     if (g.reason != null || g.note != null)
                     {
-                        var why = Ui.T(g.reason ?? g.note, 11, Ui.Muted, true);
+                        var why = StyleOv.T(g.reason ?? g.note, Theme.FsCaption, Theme.Ink500, 600);
                         why.style.marginTop = 2;
                         text.Add(why);
                     }
-                    var detail = Ui.T(g.detail, 12, Ui.Muted);
+                    var detail = StyleOv.T(g.detail, Theme.FsMeta, Theme.Ink600);
                     detail.style.marginTop = 2;
                     text.Add(detail);
                     if (!string.IsNullOrEmpty(g.progress)) text.Add(GoalMeter(g));
-                    var reward = Ui.T(g.carried ? "No reward" : Format.FmtMoney(g.reward, true), 12, g.done ? Ui.Faint : Ui.ToneColor(Tone.good), true, false);
+                    // .reward: bold green 700 at the meta size, ink 400 once done
+                    var reward = StyleOv.T(g.carried ? "No reward" : Format.FmtMoney(g.reward, true), Theme.FsMeta, g.done ? Theme.Ink400 : Theme.Green700, 700, false);
                     if (g.carried) reward.tooltip = "Met before this career had goals, so no reward was paid";
                     GoalListRow(c, mark, text, reward);
                 }
@@ -1289,22 +1297,24 @@ namespace WareFlow.Game
             AchievementsList(c);
         }
 
+        /// <summary>Goals' .chapter h3: spaced violet capitals, bold at the meta size.</summary>
         static void GoalChapter(VisualElement c, string name)
         {
-            var h = Ui.T(name.ToUpperInvariant(), 11, Ui.ToneColor(Tone.accent), true, false);
-            h.style.letterSpacing = 0.8f;
+            var h = StyleOv.T(name.ToUpperInvariant(), Theme.FsMeta, Theme.Violet500, 700, false);
+            h.style.letterSpacing = Theme.FsMeta * 0.08f;
             h.style.marginTop = 14;
-            h.style.marginBottom = 2;
+            h.style.marginBottom = 4;
             c.Add(h);
         }
 
+        /// <summary>Goals' .row: the mark, the text and the reward, 10 px apart, a light line under them.</summary>
         static void GoalListRow(VisualElement c, VisualElement mark, VisualElement text, VisualElement end)
         {
             var row = Ui.Row(10, false);
             row.style.paddingTop = 8;
             row.style.paddingBottom = 8;
             row.style.borderBottomWidth = 1;
-            row.style.borderBottomColor = Ui.Line;
+            row.style.borderBottomColor = Theme.Ink100;
             Ui.Kids(row, mark, Ui.Grow(text), end);
             c.Add(row);
         }
@@ -1313,14 +1323,16 @@ namespace WareFlow.Game
         void AchievementsList(VisualElement c)
         {
             var v = SiteViews.AchievementsOf(runner.Net.States, runner.Net.progress);
-            var head = Ui.T("Achievements", 17, Ui.Ink, true, false);
+            // .achHead: a line over it; the heading extra bold with the award in front (at the panel title's size here)
+            var head = Ui.Row(8);
             head.style.marginTop = 22;
             head.style.paddingTop = 14;
             head.style.borderTopWidth = 1;
-            head.style.borderTopColor = Ui.Line;
+            head.style.borderTopColor = Theme.Ink100;
+            Ui.Kids(head, StyleOv.Icon(StyleOv.Glyph.award, 18, Theme.Ink900), StyleOv.T("Achievements", Theme.FsH2, Theme.Ink900, 800, false));
             c.Add(head);
-            var sum = Ui.T($"{v.done} of {v.total} earned. {(v.barred ? "This career has used the developer tools, so it earns no more." : "Each is earned once, for the company, and a Steam copy will unlock the same ones there.")}", 13, Ui.Muted);
-            sum.style.marginTop = 4;
+            var sum = StyleOv.T($"{v.done} of {v.total} earned. {(v.barred ? "This career has used the developer tools, so it earns no more." : "Each is earned once, for the company, and a Steam copy will unlock the same ones there.")}", Theme.FsBody, Theme.Ink600);
+            sum.style.marginTop = 10;
             c.Add(sum);
             foreach (var g in v.groups)
             {
@@ -1334,13 +1346,13 @@ namespace WareFlow.Game
                     mark.style.alignItems = Align.Center;
                     mark.style.justifyContent = Justify.Center;
                     mark.tooltip = a.done ? "Earned" : "Not yet";
-                    mark.Add(a.done ? OvCircleCheck(Ui.ToneColor(Tone.good), 16) : OvRing(false));
+                    mark.Add(a.done ? OvCircleCheck(Theme.Green600, 17) : OvRing(false));
                     var text = new VisualElement();
-                    text.Add(Ui.T(a.title, 13, a.done || a.hidden ? Ui.Muted : Ui.Ink, true));
-                    var detail = Ui.T(a.detail, 12, Ui.Muted);
+                    text.Add(StyleOv.T(a.title, Theme.FsBody, a.done ? Theme.Ink500 : a.hidden ? Theme.Ink600 : Theme.Ink900, 700));
+                    var detail = StyleOv.T(a.detail, Theme.FsMeta, Theme.Ink600);
                     detail.style.marginTop = 2;
                     text.Add(detail);
-                    GoalListRow(c, mark, text, Ui.T(a.day != null ? $"Day {a.day.Value}" : "", 12, Ui.Faint, true, false));
+                    GoalListRow(c, mark, text, StyleOv.T(a.day != null ? $"Day {a.day.Value}" : "", Theme.FsMeta, a.done ? Theme.Ink400 : Theme.Green700, 700, false));
                 }
             }
         }

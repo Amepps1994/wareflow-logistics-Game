@@ -21,23 +21,18 @@ namespace WareFlow.Game
         string tutorialSig = "";
         int tutorialStepSeen = -1;
 
-        static readonly Color TutorialEdge = Palette.Hex("#2554e8");
-
         /// <summary>A column top left for what needs the player now: the tutorial card, then the notices.</summary>
         void BuildLeftStack(VisualElement root)
         {
+            // LeftStack.module.css .stack: 330 px wide, 14 px under the chrome, 10 px between the cards
             leftStack = new VisualElement { name = "Left stack", pickingMode = PickingMode.Ignore };
             leftStack.style.position = Position.Absolute;
             leftStack.style.left = 12;
             leftStack.style.top = 104;
-            leftStack.style.width = 380;
-            tutorialCard = new VisualElement();
-            tutorialCard.style.backgroundColor = Panel;
-            tutorialCard.style.borderLeftWidth = 4;
-            tutorialCard.style.borderLeftColor = TutorialEdge;
-            Round(tutorialCard, 8);
-            Pad(tutorialCard, 12, 14);
-            tutorialCard.style.marginBottom = 8;
+            leftStack.style.width = 330;
+            // .card.tutorial: the white card with a light blue line all round (its faint blue wash is left flat white)
+            tutorialCard = StyleOv.Card();
+            Theme.Border(tutorialCard, Theme.Blue200);
             tutorialCard.style.display = DisplayStyle.None;
             leftStack.Add(tutorialCard);
             // the notices go on below it
@@ -45,8 +40,21 @@ namespace WareFlow.Game
             toasts.style.position = Position.Relative;
             toasts.style.left = StyleKeyword.Auto;
             toasts.style.top = StyleKeyword.Auto;
+            toasts.style.width = StyleKeyword.Auto;
             leftStack.Add(toasts);
             root.Add(leftStack);
+            // under the line of counts below the tabs, not over it, however tall the chrome above it is
+            status?.RegisterCallback<GeometryChangedEvent>(_ => OvPlaceLeftStack());
+        }
+
+        /// <summary>The left column starts 10 px under the line of counts (itself under the tabs).</summary>
+        void OvPlaceLeftStack()
+        {
+            if (leftStack == null || status == null) return;
+            var r = status.layout;
+            if (float.IsNaN(r.yMax) || r.yMax <= 0) return;
+            float top = Mathf.Round(r.yMax + 10);
+            if (Mathf.Abs(leftStack.resolvedStyle.top - top) > 0.5f) leftStack.style.top = top;
         }
 
         void UpdateTutorial(GameState s)
@@ -111,78 +119,92 @@ namespace WareFlow.Game
                     ? TutorialCopy.LeavingBody(outTo, outLoaded >= outTotal)
                     : copy.body;
             bool showPoints = copy.points != null && (copy.tab == null || tabOpen);
-            var head = Ui.Row(6);
+            // LeftStack.module.css .cardHead: the badge (a graduation cap on blue 100), the eyebrow, the close
+            var head = Ui.Row(8);
             head.style.alignItems = Align.Center;
-            var eyebrow = Ui.T($"{copy.topic.ToUpperInvariant()} · STEP {step + 1} OF {TUTORIAL_STEPS}", 10, Palette.Hex("#8fb1ff"), true, false);
-            Ui.Grow(eyebrow);
-            head.Add(eyebrow);
-            var close = Ui.Btn("×", Skip, false, true, "Skip tutorial");
-            head.Add(close);
+            var eyebrow = StyleOv.Eyebrow($"{copy.topic} · step {step + 1} of {TUTORIAL_STEPS}", Theme.FsXs, Theme.Ink500);
+            var close = StyleOv.IconBtn(StyleOv.Glyph.x, Skip, "Skip tutorial");
+            Ui.Kids(head, StyleOv.Badge(StyleOv.Glyph.graduationCap, Theme.Blue100, Theme.Blue600, 24, 15, 7), eyebrow, close);
             tutorialCard.Add(head);
-            // the welcome greets the player by their first name (HudProfile)
-            var title = Ui.T(WelcomeTitle(step, copy.title), 16, Ink, true);
-            title.style.marginTop = 4;
+            // the welcome greets the player by their first name (HudProfile); .title extra bold at the sub-heading size
+            var title = StyleOv.T(WelcomeTitle(step, copy.title), Theme.FsSub, Theme.Ink900, 800);
+            title.style.marginTop = 9;
+            title.style.marginBottom = 3;
             tutorialCard.Add(title);
-            var text = Ui.T(copy.tab != null && tabOpen ? $"This is the {TutorialCopy.TAB_NAME[copy.tab.Value]} tab." : body, 13, Muted);
-            text.style.marginTop = 4;
+            // .body: the meta size in mid ink
+            var text = StyleOv.T(copy.tab != null && tabOpen ? $"This is the {TutorialCopy.TAB_NAME[copy.tab.Value]} tab." : body, Theme.FsMeta, Theme.Ink600);
             tutorialCard.Add(text);
             if (showPoints)
+            {
+                // .points: a list in ink 700, its markers in blue 500
+                var list = new VisualElement();
+                list.style.marginTop = 2;
                 foreach (var p in copy.points)
                 {
-                    var line = Ui.T($"•  {p}", 12, Ink);
+                    var line = Ui.Row(0, false);
                     line.style.marginTop = 4;
-                    tutorialCard.Add(line);
+                    var mark = StyleOv.T("•", Theme.FsMeta, Theme.Blue500, 400, false);
+                    mark.style.width = 16;
+                    mark.style.flexShrink = 0;
+                    mark.style.unityTextAlign = TextAnchor.UpperCenter;
+                    line.Add(mark);
+                    line.Add(Ui.Grow(StyleOv.T(p, Theme.FsMeta, Theme.Ink700)));
+                    list.Add(line);
                 }
+                tutorialCard.Add(list);
+            }
             if (step == TUTORIAL_STEP.unload) Meter($"Unloaded {unloaded}/{total} · stored {stored}/{total}", stored / (float)Math.Max(1, total));
             if (step == TUTORIAL_STEP.load && (outDockNow != null || outLeaving))
                 Meter($"Loaded {outLoaded}/{outTotal} {(outDockNow != null ? $"at Dock {outDockNow.Substring(1)}" : $"· leaving for {outTo}")}", outLoaded / (float)Math.Max(1, outTotal));
-            // a dot per step: done, this one, to come
-            var dots = Ui.Row(4);
-            dots.style.marginTop = 10;
+            // a dot per step: done, this one, to come (.dots: 18 by 4, 5 apart; ink 150, blue 300 done, blue 600 now)
+            var dots = Ui.Row(5);
+            dots.style.marginTop = 11;
             for (int i = 0; i < TUTORIAL_STEPS; i++)
             {
                 var dot = new VisualElement();
-                dot.style.width = i == step ? 16 : 6;
-                dot.style.height = 6;
-                Round(dot, 3);
-                dot.style.backgroundColor = i < step ? Palette.Hex("#5d84f6") : i == step ? Palette.Hex("#2f6bff") : new Color(1, 1, 1, 0.18f);
-                dots.Add(dot);
+                dot.style.width = 18;
+                dot.style.height = 4;
+                Round(dot, 2);
+                dot.style.backgroundColor = i < step ? Theme.Blue300 : i == step ? Theme.Blue600 : Theme.Ink150;
+                Ui.Kids(dots, dot);
             }
             tutorialCard.Add(dots);
+            // .actions: small buttons 6 px apart: the step's own in blue, Skip and Not now as ghosts, Show me as a secondary
             var actions = Ui.Row(6);
-            actions.style.marginTop = 10;
+            actions.style.marginTop = 11;
             bool yard = step >= TUTORIAL_STEP.arrival && step <= TUTORIAL_STEP.load && step != TUTORIAL_STEP.stock;
             if (step == TUTORIAL_STEP.welcome)
             {
-                actions.Add(Ui.Btn("Start the mission", () => Advance(TUTORIAL_STEP.arrival), true));
-                actions.Add(Ui.Btn("Skip tutorial", Skip));
+                Ui.Kids(actions, StyleOv.Btn("Start the mission", () => Advance(TUTORIAL_STEP.arrival), StyleOv.Kind.primary));
+                Ui.Kids(actions, StyleOv.Btn("Skip tutorial", Skip, StyleOv.Kind.ghost));
             }
             else if (copy.tab != null && !tabOpen)
             {
                 var t = copy.tab.Value;
-                actions.Add(Ui.Btn($"Open {TutorialCopy.TAB_NAME[t]}", () => OpenTab((HudTab)Enum.Parse(typeof(HudTab), t.ToString())), true));
-                actions.Add(Ui.Btn("Skip", Skip));
+                Ui.Kids(actions, StyleOv.Btn($"Open {TutorialCopy.TAB_NAME[t]}", () => OpenTab((HudTab)Enum.Parse(typeof(HudTab), t.ToString())), StyleOv.Kind.primary));
+                Ui.Kids(actions, StyleOv.Btn("Skip", Skip, StyleOv.Kind.ghost));
             }
             else if (copy.tab != null)
             {
-                if (step == TUTORIAL_STEP.upgrades) actions.Add(Ui.Btn("Not now", () => Advance(TUTORIAL_STEP.contracts)));
-                else actions.Add(Ui.Btn("Next", () => Advance(step + 1), true));
+                if (step == TUTORIAL_STEP.upgrades) Ui.Kids(actions, StyleOv.Btn("Not now", () => Advance(TUTORIAL_STEP.contracts), StyleOv.Kind.ghost));
+                else Ui.Kids(actions, StyleOv.Btn("Next", () => Advance(step + 1), StyleOv.Kind.primary));
             }
-            else if (step == TUTORIAL_STEP.grow) actions.Add(Ui.Btn("Finish the mission", Finish, true));
+            else if (step == TUTORIAL_STEP.grow) Ui.Kids(actions, StyleOv.Btn("Finish the mission", Finish, StyleOv.Kind.primary));
             else if (yard)
             {
-                actions.Add(Ui.Btn("Show me", () => ShowMe(step, dock)));
-                actions.Add(Ui.Btn("Skip", Skip));
+                Ui.Kids(actions, StyleOv.Btn("Show me", () => ShowMe(step, dock), StyleOv.Kind.secondary));
+                Ui.Kids(actions, StyleOv.Btn("Skip", Skip, StyleOv.Kind.ghost));
             }
             tutorialCard.Add(actions);
 
+            // .meter: semibold blue 700 at the caption size over a small progress bar
             void Meter(string label, float share)
             {
                 var m = new VisualElement();
-                m.style.marginTop = 8;
-                m.Add(Ui.T(label, 12, Ink, false, false));
-                var bar = Ui.Bar(share, Tone.info);
-                bar.style.marginTop = 4;
+                m.style.marginTop = 9;
+                m.Add(StyleOv.T(label, Theme.FsCaption, Theme.Blue700, 600, false));
+                var bar = Ui.Bar(share, Tone.info, -1, 4);
+                bar.style.marginTop = 5;
                 m.Add(bar);
                 tutorialCard.Add(m);
             }

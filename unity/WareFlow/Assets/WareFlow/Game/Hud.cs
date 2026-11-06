@@ -125,19 +125,42 @@ namespace WareFlow.Game
             e.style.borderBottomRightRadius = r;
         }
 
+        /// <summary>A small button (primitives' .btn-secondary .btn-sm: white, a light line, dark ink, blue under the pointer).</summary>
         Button SmallButton(string text, System.Action onClick)
         {
             var b = new Button(onClick) { text = text };
-            b.style.backgroundColor = Theme.Paper;
-            b.style.color = Theme.Ink800;
-            b.style.fontSize = 13;
-            Theme.Weight(b, 600);
-            Theme.Border(b, Theme.Ink200);
-            Round(b, Theme.RadiusSm);
-            Pad(b, 3, 8);
-            b.style.marginLeft = 2;
-            b.style.marginRight = 2;
+            StyleOv.Dress(b, StyleOv.Kind.secondary);
             return b;
+        }
+
+        bool OvSpeedStyled;
+
+        /// <summary>
+        /// The speed buttons as the original's segmented control (TopBar's Segmented, md): a light track, the chosen speed
+        /// raised in white, the others in mid ink. Run after the top bar's own update, which marks the chosen one.
+        /// </summary>
+        void OvSpeedLook()
+        {
+            if (runner == null || speedButtons.Count == 0) return;
+            if (!OvSpeedStyled)
+            {
+                OvSpeedStyled = true;
+                // primitives' .segmented: an ink-100 track, 2 px round and between the segments, radius 9
+                bool first = true;
+                foreach (var kv in speedButtons)
+                {
+                    var b = kv.Value;
+                    b.style.marginLeft = first ? 0 : 2;
+                    b.style.marginRight = 0;
+                    first = false;
+                    var track = b.parent;
+                    if (track == null) continue;
+                    track.style.backgroundColor = Theme.Ink100;
+                    Round(track, 9);
+                    Pad(track, 2, 2);
+                }
+            }
+            foreach (var kv in speedButtons) StyleOv.Dress(kv.Value, kv.Key == runner.speed ? StyleOv.Kind.segmentOn : StyleOv.Kind.segment);
         }
 
         void Build()
@@ -177,7 +200,8 @@ namespace WareFlow.Game
                 var u = UpdateCheck.Result;
                 if (u != null) Application.OpenURL(u.url);
             });
-            updateButton.style.backgroundColor = Blue;
+            StyleOv.Dress(updateButton, StyleOv.Kind.primary);
+            updateButton.style.marginLeft = 8;
             updateButton.style.display = DisplayStyle.None;
             bar.Add(updateButton);
             root.Add(bar);
@@ -199,7 +223,8 @@ namespace WareFlow.Game
             toasts.style.position = Position.Absolute;
             toasts.style.left = 12;
             toasts.style.top = 104;
-            toasts.style.width = 380;
+            // Toasts.module.css .stack: 330 px, 8 px between the notices (ToastCard)
+            toasts.style.width = 330;
             toasts.pickingMode = PickingMode.Ignore;
             root.Add(toasts);
             // the tutorial card above them, top left (HudTutorial)
@@ -212,18 +237,29 @@ namespace WareFlow.Game
             card.style.left = new Length(50, LengthUnit.Percent);
             card.style.translate = new Translate(new Length(-50, LengthUnit.Percent), 0);
             card.style.width = 520;
-            Theme.PanelFrame(card, Theme.RadiusLg);
-            Pad(card, 12, 16);
-            cardTitle = Text("", 16, Ink, true);
-            cardBody = Text("", 13, Muted);
+            // LeftStack.module.css .card.event: white, the hairline, the large radius, a blue edge on the left
+            card.style.backgroundColor = Theme.Paper;
+            Theme.Border(card, Theme.Hairline);
+            card.style.borderLeftWidth = 4;
+            card.style.borderLeftColor = Theme.Blue600;
+            Round(card, Theme.RadiusLg);
+            card.style.paddingTop = 12;
+            card.style.paddingBottom = 13;
+            card.style.paddingLeft = 14;
+            card.style.paddingRight = 14;
+            // .title (the sub-heading size, extra bold), .body (the meta size in mid ink), .timerText (bold, quieter)
+            cardTitle = Text("", Theme.FsSub, Ink);
+            Theme.Weight(cardTitle, 800);
+            cardBody = Text("", Theme.FsMeta, Theme.Ink600);
             cardBody.style.whiteSpace = WhiteSpace.Normal;
-            cardBody.style.marginTop = 4;
-            cardTimer = Text("", 12, Muted);
-            cardTimer.style.marginTop = 6;
+            cardBody.style.marginTop = 3;
+            cardTimer = Text("", Theme.FsMeta, Muted);
+            Theme.Weight(cardTimer, 700);
+            cardTimer.style.marginTop = 8;
             cardOptions = new VisualElement();
             cardOptions.style.flexDirection = FlexDirection.Row;
             cardOptions.style.flexWrap = Wrap.Wrap;
-            cardOptions.style.marginTop = 8;
+            cardOptions.style.marginTop = 10;
             card.Add(cardTitle);
             card.Add(cardBody);
             card.Add(cardOptions);
@@ -256,6 +292,8 @@ namespace WareFlow.Game
             var s = net.Active.state;
             // site, clock, speeds, weather, cash, bell and the career tracker; decision pauses (HudTopBar)
             UpdateTopBar(net, s);
+            // the speed buttons in the original's segmented look, over what the top bar's update gave them
+            OvSpeedLook();
             // ('[' and ']' or the network menu may have switched sites)
             s = net.Active.state;
             onTime.text = $"On time {Format.FmtPct(MetricsSystem.OnTimeRate(s) * 100, 0)}";
@@ -309,7 +347,11 @@ namespace WareFlow.Game
                         var r = runner.Commands.ResolveEvent(evId, id);
                         if (!r.ok) Toast("Not possible", r.message, NotificationSeverity.warning);
                     });
-                    if (op.tone == OptionTone.primary) b.style.backgroundColor = Blue;
+                    // the option's variant (primitives' .btn-primary, .btn-danger, else .btn-secondary), 6 px apart
+                    if (op.tone == OptionTone.primary) StyleOv.Dress(b, StyleOv.Kind.primary);
+                    else if (op.tone == OptionTone.danger) StyleOv.Dress(b, StyleOv.Kind.danger);
+                    b.style.marginRight = 6;
+                    b.style.marginBottom = 6;
                     b.tooltip = op.hint;
                     cardOptions.Add(b);
                 }
