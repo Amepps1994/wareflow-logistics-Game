@@ -330,7 +330,8 @@ namespace WareFlow.Game
         static Color CLS_EMPTY_EDGE => Theme.Ink200;
 
         static Color ClassColor(DemandClass c) => c == DemandClass.A ? CLS_A : c == DemandClass.B ? CLS_B : CLS_C;
-        static Color ClassInk(DemandClass c) => c == DemandClass.A ? Theme.Paper : c == DemandClass.B ? Theme.Blue800 : Theme.Ink600;
+        // (under high contrast the B fill darkens more than Blue800 does, so B takes Ink900: 5.1 to 1 instead of 3.8)
+        static Color ClassInk(DemandClass c) => c == DemandClass.A ? Theme.Paper : c == DemandClass.B ? (Theme.HighContrast ? Theme.Ink900 : Theme.Blue800) : Theme.Ink600;
 
         /// <summary>"Rack 2 · level 3" as the moving line writes it: "R2 L3" (each replaced once, as the original's string replace).</summary>
         static string ShortSlot(string label) => ReplaceOnce(ReplaceOnce(label ?? "", " · level", " L"), "Rack ", "R");

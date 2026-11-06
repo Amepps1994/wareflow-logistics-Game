@@ -27,7 +27,7 @@ namespace WareFlow.Game
         /// <summary>A label's progress track: ink at 10 %.</summary>
         public static readonly Color LabelTrack = new Color(20 / 255f, 32 / 255f, 59 / 255f, 0.1f);
         /// <summary>The hover hint's box: ink at 96 %.</summary>
-        public static readonly Color TooltipBg = new Color(Theme.Ink900.r, Theme.Ink900.g, Theme.Ink900.b, 0.96f);
+        public static Color TooltipBg => new Color(Theme.Ink900.r, Theme.Ink900.g, Theme.Ink900.b, 0.96f);
 
         /// <summary>A colour as rich text wants it (#rrggbb).</summary>
         public static string Hex(Color c) => "#" + ColorUtility.ToHtmlStringRGB(c);
