@@ -53,16 +53,17 @@ namespace WareFlow.Sim.UiModel
         // a hub's: the holding rows, the sorters' pushes, and the forklifts' part
         const string HUB_EXPLAIN = "Stock rises when the sorters push a delivery’s cages into the holding rows and falls as orders are picked. Each client keeps about eight hours of its orders here, so its deliveries follow what it sells.";
         const string HUB_LEAD = "The sorters push every cage to the nearest free place in the holding rows, whichever is chosen here. The choice is for the forklifts: where they put back a cage left in a staging lane, and what they tidy in idle time.";
-        static readonly string[] HUB_TITLES = { "The nearest free place", "Fast movers near the doors, slow movers further in", "Next to cages of the same product" };
+        static readonly string[] HUB_TITLES = { "No tidying: the rows stay as the sorters filled them", "Fast movers near the doors, slow movers further in", "Next to cages of the same product" };
 
         static string HubChosen(SlottingStrategy m) => m switch
         {
-            SlottingStrategy.demand => "Fast movers are brought forward to the places nearest the doors and slow movers moved further in: idle forklifts tidy up one cage at a time, and put cages back by demand too.",
+            SlottingStrategy.demand => "Fast movers are brought forward to the places nearest the doors and slow movers moved further in: idle forklifts tidy up one cage at a time.",
             SlottingStrategy.grouped => "Forklifts put a cage back next to others of the same product, so stock is easy to find and count (fewer stock discrepancies).",
-            _ => "Forklifts put a cage back in a free place near the lane it leaves, and leave the rows as the sorters filled them.",
+            // (SlottingSystem.ChooseStorageSlot places a cage the sort benches scanned by demand even under Nearest)
+            _ => "Forklifts put a scanned cage left in a staging lane back by demand, as By demand does (only stock never scanned goes to the nearest free place), and leave the rows as the sorters filled them.",
         };
 
-        static string Aside(SlottingStrategy m, bool hub) => m == SlottingStrategy.nearest ? (hub ? "nearest place" : "nearest slot") : m == SlottingStrategy.demand ? "by demand" : "grouped";
+        static string Aside(SlottingStrategy m, bool hub) => m == SlottingStrategy.nearest ? (hub ? "no tidying" : "nearest slot") : m == SlottingStrategy.demand ? "by demand" : "grouped";
 
         /// <summary>The Stock tab's words for the site's building and its storage strategy now.</summary>
         public static StockWords Words(GameState s)

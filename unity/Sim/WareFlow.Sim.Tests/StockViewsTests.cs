@@ -85,7 +85,11 @@ namespace WareFlow.Sim.Tests
                 chosen.Add(w.chosen);
             }
             Assert.Equal(3, chosen.Count);
-            Assert.Equal("nearest place", WordsUnder(h.s, SlottingStrategy.nearest).aside);
+            Assert.Equal("no tidying", WordsUnder(h.s, SlottingStrategy.nearest).aside);
+            // a cage the sort benches scanned goes back by demand under Nearest too (SlottingSystem.ChooseStorageSlot), and
+            // the page says so rather than offering Nearest as the shorter put-back
+            Assert.Contains("back by demand, as By demand does", WordsUnder(h.s, SlottingStrategy.nearest).chosen);
+            Assert.DoesNotContain("put cages back", WordsUnder(h.s, SlottingStrategy.demand).chosen);
             Assert.Contains("idle forklifts", WordsUnder(h.s, SlottingStrategy.demand).chosen);
             Assert.Contains("fewer stock discrepancies", WordsUnder(h.s, SlottingStrategy.grouped).chosen);
         }
@@ -185,6 +189,18 @@ namespace WareFlow.Sim.Tests
                 return false;
             });
             Assert.True(sent, "a truck sent away part-loaded with a cage still in its lane");
+            // what the Nearest line says: a cage the sort benches scanned is put back where By demand would put it, and only
+            // stock never scanned (the opening stock, as this one may be) goes to the nearest free place
+            Assert.Equal(SlottingStrategy.nearest, h.s.slotting?.strategy ?? SlottingStrategy.nearest);
+            var cage = h.s.pallets[left];
+            var stage = L.slots[((PalletInSlot)cage.loc).slotId];
+            string scannedUnderNearest = SlottingSystem.ChooseStorageSlot(h.Ctx(), cage.sku, stage.x, Site.INTERIOR.crossZ, sorted: true);
+            string neverScannedUnderNearest = SlottingSystem.ChooseStorageSlot(h.Ctx(), cage.sku, stage.x, Site.INTERIOR.crossZ, sorted: false);
+            h.s.slotting.strategy = SlottingStrategy.demand;
+            string scannedUnderDemand = SlottingSystem.ChooseStorageSlot(h.Ctx(), cage.sku, stage.x, Site.INTERIOR.crossZ, sorted: true);
+            h.s.slotting.strategy = SlottingStrategy.nearest;
+            Assert.Equal(scannedUnderDemand, scannedUnderNearest);
+            Assert.Equal(Helpers.FindStorageSlot(h.Ctx(), cage.sku, stage.x, Site.INTERIOR.crossZ), neverScannedUnderNearest);
             Task putaway = null;
             Assert.True(h.Run(2 * HOUR, () =>
             {
