@@ -50,9 +50,15 @@ namespace WareFlow.Game
         /// <summary>The Settings card's Reset of the saved game waits for Delete.</summary>
         bool settingsConfirmReset;
 
-        static readonly Color ProfileGreen = Palette.Hex("#5fd38d");
-        static readonly Color ProfileRed = Palette.Hex("#ff7a7a");
-        static readonly Color ProfileBlueInk = Palette.Hex("#8fb1ff");
+        // the account side's inks on white (TopBar.module.css .menuNote, .menuConfirm and .practice; Profile.module.css .error)
+        static readonly Color ProfileGreen = Theme.Green700;
+        static readonly Color ProfileRed = Theme.Red700;
+        static readonly Color ProfileBlueInk = Theme.Blue700;
+
+        /// <summary>The gear's icon, and whether the pointer is on the gear or the profile button; their looks last applied.</summary>
+        ProfileGlyph TbGearGlyph;
+        bool TbGearHover;
+        int TbGearLook = -1, TbProfileLook = -1;
 
         /// <summary>What the profile editor holds while the player types.</summary>
         sealed class ProfileDraft
@@ -69,19 +75,22 @@ namespace WareFlow.Game
         /// <summary>A practice run's chip (first on the bar, as the original's sits before the site): it says nothing is saved, with the way back to the career.</summary>
         void BuildPracticeChip(VisualElement bar)
         {
+            // TopBar.module.css .practice: a pale blue pill with a blue line, in blue ink; the button at its end is a full pill
             practiceChip = Ui.Row(6);
             Ui.Round(practiceChip, 15);
+            practiceChip.style.height = 30;
             practiceChip.style.paddingLeft = 10;
             practiceChip.style.paddingRight = 2;
-            practiceChip.style.paddingTop = 2;
-            practiceChip.style.paddingBottom = 2;
+            practiceChip.style.paddingTop = 0;
+            practiceChip.style.paddingBottom = 0;
             practiceChip.style.marginRight = 10;
-            practiceChip.style.backgroundColor = BarUi.Tint(Ui.Blue, 0.18f);
-            BarUi.Border(practiceChip, 1, BarUi.Tint(ProfileBlueInk, 0.35f));
+            practiceChip.style.flexShrink = 0;
+            practiceChip.style.backgroundColor = Theme.Blue50;
+            Theme.Border(practiceChip, Theme.Blue200);
             practiceChip.tooltip = "Practice run: nothing here is saved. Your career stays as you left it.";
-            var text = Ui.T("Practice run · not saved", 12, ProfileBlueInk, true, false);
-            practiceBack = Ui.Btn("Back to my career", PracticeBackToCareer, false, true, "Back to my career");
-            Ui.Round(practiceBack, 12);
+            var text = Ui.T("Practice run · not saved", Theme.FsMeta, ProfileBlueInk, true, false);
+            practiceBack = StyleTb.Btn("Back to my career", PracticeBackToCareer, StyleTb.Variant.secondary, true, "Back to my career");
+            Ui.Round(practiceBack, 13);
             Ui.Kids(practiceChip, new ProfileGlyph(ProfileGlyph.Kind.graduation, 14, ProfileBlueInk), text, practiceBack);
             practiceChip.style.display = DisplayStyle.None;
             bar.Add(practiceChip);
@@ -90,16 +99,24 @@ namespace WareFlow.Game
         /// <summary>The badge, name and job title with the account menu, and the gear for Settings (after the bell, as in the original).</summary>
         void BuildProfileButton(VisualElement bar)
         {
+            // TopBar.module.css .profile: as the site button, a 42 px button with no face of its own (UpdateProfileBar)
             profileButton = Ui.Row(9);
-            Ui.Round(profileButton, 8);
-            Ui.Pad(profileButton, 3, 8);
-            profileButton.style.marginLeft = 4;
-            profileAvatar = new ProfileAvatar(30);
+            profileButton.style.height = 42;
+            profileButton.style.paddingTop = 0;
+            profileButton.style.paddingBottom = 0;
+            profileButton.style.paddingLeft = 6;
+            profileButton.style.paddingRight = 10;
+            Theme.Border(profileButton, StyleTb.Clear);
+            Ui.Round(profileButton, 11);
+            profileButton.style.marginLeft = 0;
+            profileButton.style.marginRight = 10;
+            profileButton.style.flexShrink = 0;
+            profileAvatar = new ProfileAvatar(34);
             profileText = new VisualElement();
             profileText.style.maxWidth = 168;
             profileText.style.minWidth = 0;
-            profileName = Ui.T("", 12, Ui.Ink, true, false);
-            profileRole = Ui.T("", 10, Ui.Muted, false, false);
+            profileName = Ui.T("", Theme.FsBody, Theme.Ink900, true, false);
+            profileRole = Ui.T("", Theme.FsCaption, Theme.Ink500, false, false);
             foreach (var l in new[] { profileName, profileRole })
             {
                 l.style.overflow = Overflow.Hidden;
@@ -107,7 +124,7 @@ namespace WareFlow.Game
             }
             profileText.Add(profileName);
             profileText.Add(profileRole);
-            Ui.Kids(profileButton, profileAvatar, profileText, new HudGlyphView(HudGlyph.chevron, 14, Ui.Muted));
+            Ui.Kids(profileButton, profileAvatar, profileText, new HudGlyphView(HudGlyph.chevron, 15, Theme.Ink500));
             profileButton.RegisterCallback<PointerEnterEvent>(_ => profileHover = true);
             profileButton.RegisterCallback<PointerLeaveEvent>(_ => profileHover = false);
             profileButton.RegisterCallback<ClickEvent>(_ =>
@@ -117,22 +134,29 @@ namespace WareFlow.Game
             });
             bar.Add(profileButton);
 
+            // .iconBtn, as the bell
             gearButton = new Button(() =>
             {
                 if (settingsOverGame) CloseSettingsOverGame();
                 else OpenSettingsOverGame();
             }) { text = "", tooltip = "Settings" };
-            gearButton.style.width = 34;
-            gearButton.style.height = 30;
-            gearButton.style.backgroundColor = Ui.ButtonBg;
-            BarUi.Border(gearButton, 0, Color.clear);
-            Ui.Round(gearButton, 6);
+            gearButton.style.width = 36;
+            gearButton.style.height = 36;
+            gearButton.style.backgroundColor = StyleTb.Clear;
+            Theme.Border(gearButton, StyleTb.Clear, 0);
+            Ui.Round(gearButton, Theme.RadiusMd);
             Ui.Pad(gearButton, 0, 0);
-            gearButton.style.marginLeft = 4;
-            gearButton.style.marginRight = 4;
+            gearButton.style.marginLeft = 0;
+            gearButton.style.marginRight = 6;
+            gearButton.style.marginTop = 0;
+            gearButton.style.marginBottom = 0;
+            gearButton.style.flexShrink = 0;
             gearButton.style.alignItems = Align.Center;
             gearButton.style.justifyContent = Justify.Center;
-            gearButton.Add(new ProfileGlyph(ProfileGlyph.Kind.settings, 18, Ui.Ink));
+            TbGearGlyph = new ProfileGlyph(ProfileGlyph.Kind.settings, 18, Theme.Ink600);
+            gearButton.Add(TbGearGlyph);
+            gearButton.RegisterCallback<PointerEnterEvent>(_ => TbGearHover = true);
+            gearButton.RegisterCallback<PointerLeaveEvent>(_ => TbGearHover = false);
             bar.Add(gearButton);
         }
 
@@ -247,10 +271,11 @@ namespace WareFlow.Game
             if (practice && over != practiceOver)
             {
                 practiceOver = over;
-                practiceBack.style.backgroundColor = over ? Ui.Blue : Ui.ButtonBg;
+                // the way back stands out once the guided shift is over (a primary button, else a secondary one)
+                StyleTb.SetVariant(practiceBack, over ? StyleTb.Variant.primary : StyleTb.Variant.secondary);
             }
             var p = ProfileStore.Profile;
-            string sig = $"{p?.name}|{p?.title}|{p?.badge}|{practice}";
+            string sig = $"{p?.name}|{p?.title}|{p?.badge}|{practice}|{TbTight}";
             if (sig != profileBarSig)
             {
                 profileBarSig = sig;
@@ -259,11 +284,26 @@ namespace WareFlow.Game
                 profileRole.text = role;
                 profileButton.tooltip = $"{name} · {role}";
                 profileAvatar.Set(p);
-                // a practice run's chip takes the room of the name and title (the account menu still shows them)
-                BarUi.Show(profileText, !practice);
+                // a practice run's chip takes the room of the name and title (the account menu still shows them), and of
+                // the brand's name; a tight bar has no room for the name and title either (TopBar.module.css)
+                BarUi.Show(profileText, !practice && !TbTight);
+                if (TbWordmark != null) BarUi.Show(TbWordmark, !practice);
             }
-            profileButton.style.backgroundColor = account != AccountView.none ? BarUi.Tint(Ui.Blue, 0.3f) : profileHover ? Ui.CardHover : new Color(1, 1, 1, 0);
-            gearButton.style.backgroundColor = settingsOverGame ? BarUi.Tint(Ui.Blue, 0.3f) : Ui.ButtonBg;
+            // the profile button as the site button (blue while its menu is open), the gear as the bell
+            bool open = account != AccountView.none;
+            int profileLook = open ? 2 : profileHover ? 1 : 0;
+            if (profileLook != TbProfileLook)
+            {
+                TbProfileLook = profileLook;
+                profileButton.style.backgroundColor = open ? Theme.Blue50 : profileHover ? Theme.Ink50 : StyleTb.Clear;
+                Theme.Border(profileButton, open ? Theme.Blue200 : StyleTb.Clear);
+            }
+            int gearLook = settingsOverGame ? 2 : TbGearHover ? 1 : 0;
+            if (gearLook != TbGearLook)
+            {
+                TbGearLook = gearLook;
+                TbGearGlyph.Tint = TbIconLook(gearButton, settingsOverGame, TbGearHover);
+            }
             UpdateAccountPops();
         }
 
@@ -320,18 +360,20 @@ namespace WareFlow.Game
             bool practice = runner.Practice;
             if (p != null)
             {
+                // TopBar.module.css .menuHead: the badge, the name in dark ink over the title in slate, a rule under them
                 var head = Ui.Row(10);
                 Ui.Pad(head, 8, 10);
                 head.style.paddingBottom = 10;
                 head.style.marginBottom = 4;
                 head.style.borderBottomWidth = 1;
-                head.style.borderBottomColor = Ui.Line;
+                head.style.borderBottomColor = Theme.Ink100;
                 var av = new ProfileAvatar(38);
                 av.Set(p);
                 var text = new VisualElement();
                 Ui.Grow(text);
-                var n = Ui.T(p.name, 13, Ui.Ink, true, false);
-                var t = Ui.T(p.title, 11, Ui.Muted, false, false);
+                var n = Ui.T(p.name, Theme.FsBody, Theme.Ink900, true, false);
+                var t = Ui.T(p.title, Theme.FsMeta, Theme.Ink500, false, false);
+                t.style.marginTop = 1;
                 foreach (var l in new[] { n, t })
                 {
                     l.style.overflow = Overflow.Hidden;
@@ -368,24 +410,23 @@ namespace WareFlow.Game
             }));
             if (accountLeaving != null)
             {
+                // .menuConfirm: under a rule, the question in dark red, Stay (ghost) and Leave (danger) at the right
                 string to = accountLeaving;
                 var box = new VisualElement();
                 box.style.marginTop = 4;
                 Ui.Pad(box, 10, 10);
                 box.style.borderTopWidth = 1;
-                box.style.borderTopColor = Ui.Line;
-                box.Add(Ui.T($"This game can’t be saved in this window. {(to == "quit" ? "Quit" : "Leave it")} anyway?", 12, ProfileRed));
-                var actions = Ui.Row(6);
+                box.style.borderTopColor = Theme.Ink100;
+                box.Add(Ui.T($"This game can’t be saved in this window. {(to == "quit" ? "Quit" : "Leave it")} anyway?", Theme.FsMeta, ProfileRed));
+                var actions = Ui.Row(4);
+                actions.style.justifyContent = Justify.FlexEnd;
                 actions.style.marginTop = 8;
-                var stay = Ui.Btn("Stay", () =>
+                var stay = StyleTb.Btn("Stay", () =>
                 {
                     accountLeaving = null;
                     accountDirty = true;
-                });
-                stay.style.backgroundColor = Color.clear;
-                stay.style.color = Ui.Muted;
-                var leave = Ui.Btn(to == "quit" ? "Quit" : "Leave", () => AccountLeave(to));
-                leave.style.backgroundColor = Palette.Hex("#c0392b");
+                }, StyleTb.Variant.ghost);
+                var leave = StyleTb.Btn(to == "quit" ? "Quit" : "Leave", () => AccountLeave(to), StyleTb.Variant.danger);
                 Ui.Kids(actions, stay, leave);
                 box.Add(actions);
                 c.Add(box);
@@ -394,15 +435,17 @@ namespace WareFlow.Game
 
         static VisualElement AccountItem(ProfileGlyph.Kind icon, string label, Action onClick, string note = null)
         {
+            // TopBar.module.css .menuItem: 36 px, slate icon, dark semibold label, a pale wash under the pointer; .menuNote in green
             var row = Ui.Row(10);
-            row.style.height = 34;
+            row.style.height = 36;
             Ui.Pad(row, 0, 10);
-            Ui.Round(row, 6);
-            var text = Ui.T(label, 13, Ui.Ink, false, false);
+            Ui.Round(row, 8);
+            var text = Ui.T(label, Theme.FsBody, Theme.Ink800, false, false);
+            Theme.Weight(text, 600);
             Ui.Grow(text);
-            Ui.Kids(row, new ProfileGlyph(icon, 16, Ui.Muted), text);
-            if (!string.IsNullOrEmpty(note)) Ui.Kids(row, Ui.T(note, 11, ProfileGreen, false, false));
-            return Ui.Clickable(row, onClick);
+            Ui.Kids(row, new ProfileGlyph(icon, 16, Theme.Ink500), text);
+            if (!string.IsNullOrEmpty(note)) Ui.Kids(row, Ui.T(note, Theme.FsCaption, ProfileGreen, false, false));
+            return StyleTb.Clickable(row, StyleTb.Clear, Theme.Ink50, onClick);
         }
 
         /// <summary>
@@ -445,41 +488,45 @@ namespace WareFlow.Game
         /// </summary>
         VisualElement ProfileEditorForm(ProfileDraft d, string heading, string intro, string submitLabel, string cancelLabel, Action onDone, Action onCancel)
         {
+            // Profile.module.css .editor: the preview (the badge, the heading over the name and title), the fields, the swatches, the buttons
             var form = new VisualElement { name = heading };
             var preview = Ui.Row(12);
             var av = new ProfileAvatar(46);
             var previewText = new VisualElement();
             Ui.Grow(previewText);
-            previewText.Add(Ui.T(heading, 15, Ui.Ink, true, false));
-            var line = Ui.T("", 12, Ui.Muted, false, false);
+            previewText.Add(Ui.T(heading, Theme.FsSub, Theme.Ink900, true, false));
+            var line = Ui.T("", Theme.FsMeta, Theme.Ink500, false, false);
             line.style.overflow = Overflow.Hidden;
             line.style.textOverflow = TextOverflow.Ellipsis;
+            line.style.marginTop = 2;
             previewText.Add(line);
             Ui.Kids(preview, av, previewText);
             form.Add(preview);
             if (!string.IsNullOrEmpty(intro))
             {
-                var i = Ui.T(intro, 13, Ui.Muted);
+                // .intro
+                var i = Ui.T(intro, Theme.FsBody, Theme.Ink600);
                 i.style.marginTop = 12;
                 form.Add(i);
             }
             form.Add(FieldLabel("Your name"));
-            var name = ProfileInput(d.name, Profiles.NAME_MAX, "e.g. Sam Rivera", out var nameBox);
+            var name = ProfileInput(d.name, Profiles.NAME_MAX, "e.g. Sam Rivera", out var nameFrame);
             form.Add(name);
             form.Add(FieldLabel("Job title"));
             var title = ProfileInput(d.title, Profiles.TITLE_MAX, Profiles.DEFAULT_TITLE, out _);
             form.Add(title);
             form.Add(FieldLabel("Badge colour"));
-            // why it cannot be saved yet (made here: the swatches redraw the form)
+            // why it cannot be saved yet (made here: the swatches redraw the form): .error, in dark red
             var error = Ui.Row(6);
-            error.style.marginTop = 10;
-            var errorText = Ui.T("", 12, ProfileRed, false, false);
+            error.style.marginTop = 12;
+            var errorText = Ui.T("", Theme.FsMeta, ProfileRed, false, false);
             Ui.Kids(error, new ProfileGlyph(ProfileGlyph.Kind.alert, 14, ProfileRed), errorText);
+            // .swatches: the badge colours, the chosen one with a white tick and a dark ring outside a white gap (.swatchOn)
             var swatches = new VisualElement();
             swatches.style.flexDirection = FlexDirection.Row;
             swatches.style.flexWrap = Wrap.Wrap;
-            swatches.style.marginTop = 6;
-            var swatchViews = new List<(string id, VisualElement el, ProfileGlyph check)>();
+            swatches.style.marginTop = 5;
+            var swatchViews = new List<(string id, StyleTb.Rings ring, ProfileGlyph check)>();
             foreach (var b in Profiles.BADGES)
             {
                 string id = b.id;
@@ -492,25 +539,25 @@ namespace WareFlow.Game
                 sw.style.backgroundImage = new StyleBackground(ProfileAvatar.BadgeTexture(id));
                 sw.style.alignItems = Align.Center;
                 sw.style.justifyContent = Justify.Center;
-                var check = new ProfileGlyph(ProfileGlyph.Kind.check, 14, Color.white);
+                var check = new ProfileGlyph(ProfileGlyph.Kind.check, 14, Color.white, 3);
                 sw.Add(check);
+                var ring = new StyleTb.Rings(sw, 2, Theme.Ink700, 2) { On = false };
                 sw.RegisterCallback<ClickEvent>(_ =>
                 {
                     d.badge = id;
                     Redraw();
                 });
-                swatchViews.Add((id, sw, check));
+                swatchViews.Add((id, ring, check));
                 swatches.Add(sw);
             }
             form.Add(swatches);
             form.Add(error);
+            // .actions: the way back as a ghost button, then the primary one
             var actions = Ui.Row(6);
             actions.style.justifyContent = Justify.FlexEnd;
             actions.style.marginTop = 12;
-            var cancel = Ui.Btn(cancelLabel, onCancel);
-            cancel.style.backgroundColor = Color.clear;
-            cancel.style.color = Ui.Muted;
-            Ui.Kids(actions, cancel, Ui.Btn(submitLabel, Submit, true));
+            var cancel = StyleTb.Btn(cancelLabel, onCancel, StyleTb.Variant.ghost);
+            Ui.Kids(actions, cancel, StyleTb.Btn(submitLabel, Submit, StyleTb.Variant.primary));
             form.Add(actions);
 
             void Redraw()
@@ -518,16 +565,17 @@ namespace WareFlow.Game
                 av.Set(d.name, d.badge);
                 string n = Profiles.CleanText(d.name, Profiles.NAME_MAX), t = Profiles.CleanText(d.title, Profiles.TITLE_MAX);
                 line.text = $"{(n.Length > 0 ? n : "Your name")} · {(t.Length > 0 ? t : Profiles.DEFAULT_TITLE)}";
-                foreach (var (id, el, check) in swatchViews)
+                foreach (var (id, ring, check) in swatchViews)
                 {
                     bool on = id == d.badge;
-                    BarUi.Border(el, on ? 2 : 0, on ? Ui.Ink : Color.clear);
+                    ring.On = on;
                     check.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
                 }
                 bool bad = !string.IsNullOrEmpty(d.error);
                 errorText.text = d.error ?? "";
                 error.style.display = bad ? DisplayStyle.Flex : DisplayStyle.None;
-                if (nameBox != null) BarUi.Border(nameBox, 1, bad ? ProfileRed : new Color(1, 1, 1, 0.14f));
+                // .inputBad
+                if (nameFrame != null) nameFrame.Bad = bad;
             }
 
             void Submit()
@@ -568,40 +616,52 @@ namespace WareFlow.Game
 
         static Label FieldLabel(string text)
         {
-            var l = Ui.T(text.ToUpperInvariant(), 10, Ui.Muted, true, false);
-            l.style.letterSpacing = 0.8f;
+            // Profile.module.css .label > span: small bold capitals in slate, 5 px over the field
+            var l = Ui.T(text.ToUpperInvariant(), Theme.FsCaption, Theme.Ink500, true, false);
+            l.style.letterSpacing = 1f;
             l.style.marginTop = 12;
             return l;
         }
 
-        /// <summary>A one-line text field in the HUD's look, with its placeholder drawn over it while it is empty.</summary>
-        static TextField ProfileInput(string value, int max, string placeholder, out VisualElement box)
+        /// <summary>
+        /// A one-line text field in the original's look (Profile.module.css .input: a pale 36 px box with a light line, white
+        /// with a blue line while it has the keys, a red line when it is wrong), with its placeholder drawn over it while it is empty.
+        /// </summary>
+        static TextField ProfileInput(string value, int max, string placeholder, out StyleTb.FieldFrame frame)
         {
             var f = new TextField { value = value ?? "", maxLength = max };
             f.style.marginLeft = 0;
             f.style.marginRight = 0;
             f.style.marginTop = 5;
             f.style.marginBottom = 0;
-            box = f.Q(TextField.textInputUssName);
-            var ghost = Ui.T(placeholder, 13, Ui.Faint, false, false);
+            Theme.Weight(f, 500);
+            var box = f.Q(TextField.textInputUssName);
+            var ghost = Ui.T(placeholder, Theme.FsBody, Theme.Ink400, false, false);
             ghost.pickingMode = PickingMode.Ignore;
             ghost.style.position = Position.Absolute;
-            ghost.style.left = 10;
-            ghost.style.top = 7;
+            ghost.style.left = 11;
+            ghost.style.top = 0;
+            ghost.style.bottom = 0;
+            ghost.style.unityTextAlign = TextAnchor.MiddleLeft;
+            frame = null;
             if (box != null)
             {
-                box.style.backgroundColor = new Color(1, 1, 1, 0.06f);
-                BarUi.Border(box, 1, new Color(1, 1, 1, 0.14f));
-                Ui.Round(box, 8);
-                box.style.height = 32;
-                box.style.paddingLeft = 10;
-                box.style.paddingRight = 10;
-                box.style.fontSize = 13;
-                box.style.color = Ui.Ink;
-                box.Query<TextElement>().ForEach(t => t.style.color = Ui.Ink);
+                Ui.Round(box, Theme.RadiusMd);
+                box.style.height = 36;
+                box.style.paddingLeft = 11;
+                box.style.paddingRight = 11;
+                box.style.paddingTop = 0;
+                box.style.paddingBottom = 0;
+                box.style.fontSize = Theme.FsBody;
+                StyleTb.FieldInk(f, box);
+                frame = new StyleTb.FieldFrame(box, f, Theme.Ink50, Theme.Ink150, Theme.Paper, Theme.Blue300, Theme.Red500);
                 box.Add(ghost);
             }
-            else f.Add(ghost);
+            else
+            {
+                StyleTb.FieldInk(f, null);
+                f.Add(ghost);
+            }
             ghost.style.display = string.IsNullOrEmpty(f.value) ? DisplayStyle.Flex : DisplayStyle.None;
             f.RegisterValueChangedCallback(e => ghost.style.display = string.IsNullOrEmpty(e.newValue) ? DisplayStyle.Flex : DisplayStyle.None);
             return f;
@@ -616,23 +676,44 @@ namespace WareFlow.Game
         /// <summary>The player's badge at the right of the brand, to edit the profile (not while the form is open).</summary>
         VisualElement TitleProfileChip()
         {
+            // TitleScreen.module.css .profileChip: a white pill with a light line, the name over "Edit profile" in blue; blue under the pointer
             var p = ProfileStore.Profile;
-            var chip = Ui.Row(8);
-            Ui.Round(chip, 10);
-            Ui.Pad(chip, 4, 10);
-            chip.style.backgroundColor = new Color(1, 1, 1, 0.05f);
+            var chip = Ui.Row(9);
+            Ui.Round(chip, 20);
+            chip.style.paddingTop = 4;
+            chip.style.paddingBottom = 4;
+            chip.style.paddingLeft = 5;
+            chip.style.paddingRight = 12;
+            chip.style.minWidth = 0;
+            chip.style.backgroundColor = Theme.Paper;
+            Theme.Border(chip, Theme.Ink150);
             var av = new ProfileAvatar(30);
             av.Set(p);
             var text = new VisualElement();
-            text.style.maxWidth = 180;
-            var a = Ui.T(p != null ? p.name : "Create profile", 12, Ui.Ink, true, false);
-            var b = Ui.T(p != null ? "Edit profile" : "Not set up yet", 10, Ui.Muted, false, false);
-            a.style.overflow = Overflow.Hidden;
-            a.style.textOverflow = TextOverflow.Ellipsis;
+            text.style.maxWidth = 150;
+            text.style.minWidth = 0;
+            var a = Ui.T(p != null ? p.name : "Create profile", Theme.FsBody, Theme.Ink900, true, false);
+            var b = Ui.T(p != null ? "Edit profile" : "Not set up yet", Theme.FsCaption, Theme.Blue600, false, false);
+            foreach (var l in new[] { a, b })
+            {
+                l.style.overflow = Overflow.Hidden;
+                l.style.textOverflow = TextOverflow.Ellipsis;
+            }
             text.Add(a);
             text.Add(b);
             Ui.Kids(chip, av, text);
-            return Ui.Clickable(chip, () =>
+            chip.tooltip = p != null ? "Edit your profile" : "Create your profile";
+            chip.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                chip.style.backgroundColor = Theme.Blue50;
+                Theme.Border(chip, Theme.Blue300);
+            });
+            chip.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                chip.style.backgroundColor = Theme.Paper;
+                Theme.Border(chip, Theme.Ink150);
+            });
+            chip.RegisterCallback<ClickEvent>(_ =>
             {
                 titleError = null;
                 titleNotice = null;
@@ -641,7 +722,8 @@ namespace WareFlow.Game
                 titleEditingProfile = true;
                 titleDraft = null;
                 titleDirty = true;
-            }, p != null ? "Edit your profile" : "Create your profile");
+            });
+            return chip;
         }
 
         /// <summary>The title screen's profile form, when it is open.</summary>
@@ -649,7 +731,11 @@ namespace WareFlow.Game
         {
             var p = ProfileStore.Profile;
             titleDraft ??= ProfileDraft.From(p);
+            // TitleScreen.module.css .profileCard: white, a light line, the extra-large radius
             var card = Ui.CardBox();
+            card.style.backgroundColor = Theme.Paper;
+            Theme.Border(card, Theme.Ink150);
+            Ui.Round(card, Theme.RadiusXl);
             Ui.Pad(card, 16, 16);
             card.style.marginBottom = 12;
             card.Add(ProfileEditorForm(titleDraft, p != null ? "Edit profile" : "Create your profile",
@@ -675,13 +761,21 @@ namespace WareFlow.Game
         void TitleReplayNote(VisualElement c)
         {
             if (!titleReplay) return;
-            var row = Ui.Row(8);
-            row.style.marginBottom = 10;
+            // TitleScreen.module.css .update: a pale blue note with a blue line, the icon in blue, the words in dark ink
+            var row = Ui.Row(10);
+            row.style.marginBottom = 14;
+            row.style.paddingTop = 9;
+            row.style.paddingBottom = 9;
+            row.style.paddingLeft = 12;
+            row.style.paddingRight = 10;
+            row.style.backgroundColor = Theme.Blue50;
+            Theme.Border(row, Theme.Blue200);
+            Ui.Round(row, 14);
             var text = Ui.T(runner.Slot > 0
                 ? "Pick New game to play the guided first shift again as a practice run: it is not saved, and your career stays as you left it."
-                : "Pick New game to play the guided first shift again.", 12, Ui.Ink);
+                : "Pick New game to play the guided first shift again.", Theme.FsBody, Theme.Ink800);
             Ui.Grow(text);
-            Ui.Kids(row, new ProfileGlyph(ProfileGlyph.Kind.graduation, 16, ProfileBlueInk), text);
+            Ui.Kids(row, new ProfileGlyph(ProfileGlyph.Kind.graduation, 16, Theme.Blue600), text);
             c.Add(row);
         }
 
@@ -714,18 +808,17 @@ namespace WareFlow.Game
                         : runner.noSave
                             ? "Not saving: this game was started not to touch the saved games."
                             : "No career is open: Continue, New game or Load on the main menu opens one.";
+            // SettingsMenu.tsx's Advanced: Reset a small secondary button; its question Keep (ghost) or Delete (danger)
             VisualElement control;
             if (resetting)
             {
                 control = Ui.Row(6);
-                var keep = Ui.Btn("Keep", () =>
+                var keep = StyleTb.Btn("Keep", () =>
                 {
                     settingsConfirmReset = false;
                     titleDirty = true;
-                });
-                keep.style.backgroundColor = Color.clear;
-                keep.style.color = Ui.Muted;
-                var del = Ui.Btn("Delete", () =>
+                }, StyleTb.Variant.ghost);
+                var del = StyleTb.Btn("Delete", () =>
                 {
                     settingsConfirmReset = false;
                     settingsOpen = false;
@@ -733,16 +826,15 @@ namespace WareFlow.Game
                     runner.DeleteSlot(slot);
                     runner.OpenTitle();
                     Refresh($"Slot {slot} deleted.");
-                });
-                del.style.backgroundColor = Palette.Hex("#c0392b");
+                }, StyleTb.Variant.danger);
                 Ui.Kids(control, keep, del);
             }
             else
-                control = Ui.Btn("Reset", () =>
+                control = StyleTb.Btn("Reset", () =>
                 {
                     settingsConfirmReset = true;
                     titleDirty = true;
-                }, false, !practice && slot > 0 && !runner.noSave);
+                }, StyleTb.Variant.secondary, !practice && slot > 0 && !runner.noSave);
             line("Saved game", hint, control);
             // where it is kept, how big it is and when it was last written
             if (slot > 0)
@@ -753,7 +845,7 @@ namespace WareFlow.Game
                     line("Save file", $"Slot {slot} · {Path.GetFileName(path)} · {FileSize(info.Length)} · saved {Ago(info.LastWriteTimeUtc.ToString("o", CultureInfo.InvariantCulture))}", new VisualElement());
             }
             string folder = GameRunner.SaveDir;
-            line("Folder", folder, Ui.Btn("Open folder", () =>
+            line("Folder", folder, StyleTb.Btn("Open folder", () =>
             {
                 try
                 {
@@ -764,7 +856,7 @@ namespace WareFlow.Game
                 {
                     Debug.LogWarning($"WareFlow: could not open {folder} ({e.Message}).");
                 }
-            }));
+            }, StyleTb.Variant.secondary));
         }
 
         static string FileSize(long bytes)
@@ -882,12 +974,15 @@ namespace WareFlow.Game
             style.alignItems = Align.Center;
             style.justifyContent = Justify.Center;
             Ui.Round(this, size / 2);
-            BarUi.Border(this, 1, new Color(1, 1, 1, 0.18f));
             pickingMode = PickingMode.Ignore;
-            initials = Ui.T("", Mathf.RoundToInt(size * 0.37f), Color.white, true, false);
+            // Profile.module.css .avatar: white initials at 800 on the badge; outside it a 2 px white gap and a 1 px light line
+            _ = new StyleTb.Rings(this, 2, Theme.Ink150, 1);
+            initials = Ui.T("", Mathf.RoundToInt(size * 0.37f), Color.white, false, false);
+            Theme.Weight(initials, 800);
             initials.pickingMode = PickingMode.Ignore;
             initials.style.unityTextAlign = TextAnchor.MiddleCenter;
-            empty = new ProfileGlyph(ProfileGlyph.Kind.user, Mathf.Round(size * 0.5f), Ui.Faint);
+            // .avatarEmpty: a person outline in the quieter ink on the light grey
+            empty = new ProfileGlyph(ProfileGlyph.Kind.user, Mathf.Round(size * 0.5f), Theme.Ink400);
             Add(initials);
             Add(empty);
             Set(null, null);
@@ -903,7 +998,7 @@ namespace WareFlow.Game
             initials.style.display = has ? DisplayStyle.Flex : DisplayStyle.None;
             empty.style.display = has ? DisplayStyle.None : DisplayStyle.Flex;
             style.backgroundImage = has ? new StyleBackground(BadgeTexture(badge)) : new StyleBackground(StyleKeyword.None);
-            style.backgroundColor = has ? Color.clear : new Color(1, 1, 1, 0.1f);
+            style.backgroundColor = has ? StyleTb.Clear : Theme.Ink100;
         }
 
         static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
@@ -942,17 +1037,32 @@ namespace WareFlow.Game
         public enum Kind { user, idCard, save, gamepad, logout, target, graduation, settings, help, play, check, alert }
 
         readonly Kind kind;
-        readonly Color tint;
+        readonly float stroke;
+        Color tint;
 
-        public ProfileGlyph(Kind kind, float size, Color tint)
+        /// <summary>An icon of `size` px in one colour, its lines `stroke` units wide on the 24-unit grid (lucide's 2; the swatch's tick is 3).</summary>
+        public ProfileGlyph(Kind kind, float size, Color tint, float stroke = 2f)
         {
             this.kind = kind;
             this.tint = tint;
+            this.stroke = stroke;
             style.width = size;
             style.height = size;
             style.flexShrink = 0;
             pickingMode = PickingMode.Ignore;
             generateVisualContent += Draw;
+        }
+
+        /// <summary>The icon's colour (a button's ink as it is pointed at or turned on).</summary>
+        public Color Tint
+        {
+            get => tint;
+            set
+            {
+                if (tint == value) return;
+                tint = value;
+                MarkDirtyRepaint();
+            }
         }
 
         static Angle Deg(float d) => Angle.Degrees(d);
@@ -966,7 +1076,7 @@ namespace WareFlow.Game
             var p = mgc.painter2D;
             p.strokeColor = tint;
             p.fillColor = tint;
-            p.lineWidth = Mathf.Max(1f, 2f * k);
+            p.lineWidth = Mathf.Max(1f, stroke * k);
             p.lineCap = LineCap.Round;
             p.lineJoin = LineJoin.Round;
 
