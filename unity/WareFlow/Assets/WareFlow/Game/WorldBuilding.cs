@@ -13,8 +13,10 @@ namespace WareFlow.Game
     /// a raised slab with a pit at each dock door, pale profiled cladding over a charcoal base with WareFlow's blue stripe
     /// under a white coping (the end of the building the company has not grown into in grey), dark door portals with
     /// their shelters, bollards and status lamps, roll-up doors that open with the simulation's doors, and a slate roof
-    /// with skylights, HVAC units, vents and the roundel. Cutaway: walls facing the camera drop to a sill and the roof
-    /// lifts away when the camera is close or something inside is selected, so the work inside stays in view.
+    /// with skylights, HVAC units, vents and the roundel (and at the parcel hub its solar array and the steel frame
+    /// inside the walls: WorldShellDetail; the paint on the floor: WorldFloorPaint). Cutaway: walls facing the camera
+    /// drop to a sill and the roof lifts away, fading as it goes, when the camera is close or something inside is
+    /// selected, so the work inside stays in view.
     /// </summary>
     public sealed partial class WorldView
     {
@@ -122,6 +124,8 @@ namespace WareFlow.Game
             foreach (var (a, b) in GapsBetween(fx0, fx1, southXs, PIT_W)) floorB.Flat(b - a, z1 - 0.4f - zPit, (a + b) / 2, fy + 0.005f, (zPit + z1 - 0.4f) / 2, P.floor);
             if (northXs.Count > 0) foreach (var (a, b) in GapsBetween(fx0, fx1, northXs, PIT_W)) floorB.Flat(b - a, zPitN - (z0 + 0.4f), (a + b) / 2, fy + 0.005f, (z0 + 0.4f + zPitN) / 2, P.floor);
             MeshChild(staticRoot, "floor", floorB.Build("floor"), FloorMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // the paint on it (WorldFloorPaint)
+            BuildFloorPaint(L, s);
             // the dock face: rubber bumpers on steel plates either side of each door, each pit lined dark
             void DockFace(float dx, float zW, int dir)
             {
@@ -327,6 +331,8 @@ namespace WareFlow.Game
             var northDocks = L.docks.FindAll(k => k.side == DockSide.north);
             if (northDocks.Count > 0) DockWall(WallSideId.N, z0, -1, NORTH_DOCK_XS, northDocks);
             else PlainWall(WallSideId.N, x0, z0, x1, z0);
+            // the parcel hub's steel frame inside its walls (WorldShellDetail)
+            if (L.hub) BuildHubFrame(L);
             // the personnel door in the east wall, with a canopy and a step
             {
                 var pd = new GeoBuilder();
@@ -397,6 +403,8 @@ namespace WareFlow.Game
                 r.Cyl(0.28f, 0.28f, 0.6f, 10, vx, H + 0.35f, -16.5f, P.hvac);
                 r.Cone(0.36f, 0.2f, 10, vx, H + 0.75f, -16.5f, hvacDark);
             }
+            // the hub's solar array over the east half of its roof (WorldShellDetail)
+            if (L.hub) HubSolar(r, L, H, hatchX);
             r.Block(1.2f, 0.5f, 1.2f, hatchX, H + 0.1f, z0 + 3, P.hvac, Opt(ao: 0.9f));
             r.Box(1.3f, 0.06f, 1.3f, hatchX, H + 0.63f, z0 + 3, hvacDark);
             float logoX = partial ? (x0 + edge) / 2 : L.hub ? (x0 + x1) / 2 : -20;
@@ -405,7 +413,7 @@ namespace WareFlow.Game
             r.Cyl(2.5f, 2.5f, 0.06f, 32, logoX, H + 0.3f, logoZ, wallBlue);
             roof = new GameObject("roof").transform;
             roof.SetParent(staticRoot, false);
-            MeshChild(roof, "roof", r.Build("roof"), RoofMaterial());
+            roofRenderer = MeshChild(roof, "roof", r.Build("roof"), RoofMaterial()).GetComponent<MeshRenderer>();
             roofCut = 0;
         }
 
@@ -446,6 +454,8 @@ namespace WareFlow.Game
             if (Mathf.Abs(target - roofCut) < 0.002f) roofCut = target;
             roof.gameObject.SetActive(roofCut < 0.985f);
             roof.localPosition = new Vector3(0, roofCut * 6, 0);
+            // solid while it is on, see-through while it lifts and fades (WorldShellDetail)
+            FadeRoof(roofCut);
             foreach (var d in doorPanels)
             {
                 var dock = s.docks[d.dockId];

@@ -13,7 +13,8 @@ namespace WareFlow.Game
     /// The static scenery round the warehouse (the original `render/layers/staticWorld.ts`): open ground, the public road
     /// with its pavements and paint, the yard's asphalt and darker lanes, the concrete apron, footpaths, the staging
     /// stalls' lines, the fence, the gatehouse and the barrier posts, the site sign, containers or drop trailers, pallets
-    /// outside, kerbs and hedges, light poles, trees and the town's blocks round it.
+    /// outside, kerbs and hedges, light poles, trees and the town's blocks round it; the river, the harbour or the
+    /// interstate beyond the north fence (WorldScenery).
     /// </summary>
     public sealed partial class WorldView
     {
@@ -118,6 +119,7 @@ namespace WareFlow.Game
 
             // --- fence
             var f = new GeoBuilder();
+            var fm = new GeoBuilder();
             const float fenceH = 2.1f;
             void PostsAlong(float ax, float az, float bx, float bz)
             {
@@ -130,8 +132,9 @@ namespace WareFlow.Game
                 }
                 bool horiz = Mathf.Abs(bz - az) < 1e-3f;
                 foreach (float y in new[] { 0.25f, fenceH - 0.05f }) f.Box(horiz ? len : 0.06f, 0.06f, horiz ? 0.06f : len, (ax + bx) / 2, y, (az + bz) / 2, fencePost);
-                // the mesh between the rails, a thin pale panel
-                f.Box(horiz ? len : 0.015f, fenceH - 0.3f, horiz ? 0.015f : len, (ax + bx) / 2, fenceH / 2 + 0.05f, (az + bz) / 2, fenceMesh);
+                // the mesh between the rails: a pale panel, mostly see-through (the original's plane at 0.32 opacity, seen
+                // from both sides: a box of no thickness, whose face towards the camera is the one drawn)
+                fm.Box(horiz ? len : 0, fenceH - 0.3f, horiz ? 0 : len, (ax + bx) / 2, fenceH / 2 + 0.05f, (az + bz) / 2, fenceMesh);
             }
             PostsAlong(sx0, sz0, sx1, sz0);
             PostsAlong(sx0, sz0, sx0, sz1);
@@ -139,6 +142,8 @@ namespace WareFlow.Game
             PostsAlong(sx0, sz1, gx0, sz1);
             PostsAlong(gx1, sz1, sx1, sz1);
             MeshChild(staticRoot, "fence", f.Build("fence"), SteelMaterial());
+            // (as the original's, the mesh casts no shadow)
+            MeshChild(staticRoot, "fence mesh", fm.Build("fence mesh"), FenceMeshMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             // --- buildings and props
             var b = new GeoBuilder();
@@ -362,6 +367,10 @@ namespace WareFlow.Game
             if (!lit.Empty) MeshChild(staticRoot, "windows", lit.Build("windows"), GlowMaterial());
             YardDecals();
             LightPools(staticRoot, pools, "Yard lamplight");
+            // the surroundings that depend on the site: the river, the harbour or the interstate (WorldScenery)
+            if (scenery == Scenery.river) BuildRiver(sz0);
+            else if (scenery == Scenery.harbour) BuildHarbour(sz0);
+            else if (scenery == Scenery.interstate) BuildInterstate(sz0);
         }
     }
 }
