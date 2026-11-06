@@ -1,0 +1,179 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using WareFlow.Sim;
+using WareFlow.Sim.Config;
+using WareFlow.Sim.Data;
+using WareFlow.Sim.Layout;
+using static WareFlow.Sim.Layout.Site;
+
+namespace WareFlow.Game
+{
+    /// <summary>
+    /// The site in Unity, drawn from the C# simulation: the yard, the building, its racks, lanes, doors and chargers once,
+    /// and every tick the trucks, forklifts, pallets and people where the simulation has them (interpolated between ticks).
+    ///
+    /// The simulation's plan is x east and z south, y up (the original's Three.js scene, right-handed); Unity is
+    /// left-handed, so a plan point (x, y, z) stands at (x, y, -z) and a heading h (from +x towards +z) faces
+    /// (cos h, 0, -sin h). The view keeps the original's look the right way round.
+    /// </summary>
+    public sealed partial class WorldView : MonoBehaviour
+    {
+        [NonSerialized] public Simulation sim;
+        /// <summary>Something inside is selected (the HUD sets it): the cutaway opens for it.</summary>
+        [NonSerialized] public bool wantInterior;
+        /// <summary>The Operations view is on (the HUD's I key): the roof lifts for it whatever the Cutaway setting.</summary>
+        [NonSerialized] public bool operationsView;
+        Transform staticRoot;
+        Transform dynamicRoot;
+        string builtFor;
+
+        readonly HashSet<string> seen = new HashSet<string>();
+
+        public static Vector3 W(double x, double y, double z) => new Vector3((float)x, (float)y, (float)-z);
+
+        public static Quaternion Yaw(double heading) => Quaternion.LookRotation(new Vector3((float)Math.Cos(heading), 0, (float)-Math.Sin(heading)), Vector3.up);
+
+        static Transform Box(Transform parent, string name, string color, Vector3 center, Vector3 size, Quaternion? rot = null)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            var col = go.GetComponent<Collider>();
+            if (col != null) DestroyImmediate(col);
+            go.GetComponent<MeshRenderer>().sharedMaterial = Palette.Mat(color);
+            var t = go.transform;
+            t.SetParent(parent, false);
+            t.localPosition = center;
+            t.localRotation = rot ?? Quaternion.identity;
+            t.localScale = size;
+            return t;
+        }
+
+        /// <summary>A box spanning plan x0..x1, z0..z1 from height y0 to y1.</summary>
+        static Transform Slab(Transform parent, string name, string color, double x0, double x1, double z0, double z1, double y0, double y1)
+        {
+            var c = W((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+            var size = new Vector3((float)Math.Abs(x1 - x0), (float)Math.Max(0.01, y1 - y0), (float)Math.Abs(z1 - z0));
+            return Box(parent, name, color, c, size);
+        }
+
+        /// <summary>Start drawing a simulation (a new one, or the network's site on screen).</summary>
+        public void Show(Simulation simulation)
+        {
+            sim = simulation;
+            Rebuild();
+        }
+
+        void Rebuild()
+        {
+            if (staticRoot != null) DestroyImmediate(staticRoot.gameObject);
+            if (dynamicRoot != null) DestroyImmediate(dynamicRoot.gameObject);
+            ClearVehicles();
+            palletViews.Clear();
+            personViews.Clear();
+            staticRoot = new GameObject("Static world").transform;
+            staticRoot.SetParent(transform, false);
+            dynamicRoot = new GameObject("Vehicles and stock").transform;
+            dynamicRoot.SetParent(transform, false);
+            if (sim == null) return;
+            var L = GetLayout(sim.state);
+            builtFor = StaticKey(sim.state, L);
+            SetIndoorBuilding(L.building);
+            BuildStatic(L);
+            BuildInterior(L, sim.state);
+            BuildSite(L, sim.state);
+            BuildShell(L, sim.state);
+            BuildFloorWear(L);
+            BuildYardWear(sim.state.siteId, L.hub);
+            ApplyGraphics();
+        }
+
+        /// <summary>What the static world is built from: the layout, and the upgrades that add furniture (the automated sorter, the breakroom).</summary>
+        static string StaticKey(GameState s, SiteLayout L)
+        {
+            // the doors with a conveyor and those kept for outbound have their word on the floor
+            var outbound = new List<string>();
+            foreach (var d in s.docks.ValuesInPlace) if (d.mode == DockMode.outbound) outbound.Add(d.id);
+            return $"{L.signature}:{s.upgrades.Get(UpgradeId.automatedSorting)}:{s.upgrades.Get(UpgradeId.breakroom)}:{string.Join(",", Conveyors.ConveyorDocks(s.docks))}:{string.Join(",", outbound)}";
+        }
+
+        void BuildStatic(SiteLayout L)
+        {
+            var root = staticRoot;
+            var b = L.building;
+            var site = L.site;
+            // the land, the yard and the public road
+            // the dock apron in front of the doors
+            // storage: rack decks at their beam heights, uprights at each rack slot's corners
+            // (the staging, sort, repack and holding positions are painted on the floor as the original paints them:
+            // WorldFloorPaint, in place of the filled squares the first port stood in for them)
+            // the staging stalls in the yard
+        }
+
+        Light sunLight;
+
+        void Update()
+        {
+            if (sim == null) return;
+            Sync((float)sim.alpha);
+            // the light of the hour on the site clock (render/daylight.ts)
+            if (sunLight == null)
+                foreach (var l in FindObjectsByType<Light>())
+                    if (l.type == LightType.Directional) { sunLight = l; break; }
+            var cam = Camera.main;
+            var rig = cam != null ? cam.GetComponent<CameraRig>() : null;
+            float camDistance = rig != null ? rig.distance : 85;
+            // the weather round the look-at point (nothing falls while the game is paused; the sky goes on)
+            var runner = GetComponent<GameRunner>();
+            UpdateWeather(sim.state, GetLayout(sim.state).building, Time.unscaledDeltaTime, runner == null || runner.WeatherOn, runner != null && runner.speed == 0,
+                rig != null ? rig.target : Vector3.zero, 85f / Mathf.Max(1, camDistance), camDistance);
+            // with Day and night off the early afternoon light stays (the original's FIXED_HOUR)
+            var light = Daylight.At(GameSettings.DayNight ? (float)Format.HourOf(sim.state.time) : 13.5f);
+            Daylight.WithWeather(ref light, look, camDistance, out float fogNear, out float fogFar);
+            Daylight.Apply(light, sunLight, cam, fogNear, fogFar);
+            SetNight(light.night);
+        }
+
+        /// <summary>Put every moving thing where the simulation has it, `alpha` of the way from the last tick to this one.</summary>
+        public void Sync(float alpha)
+        {
+            var s = sim.state;
+            var L = GetLayout(s);
+            if (StaticKey(s, L) != builtFor) Rebuild();
+            SyncVehicles(s, alpha);
+            SyncPalletModels(s, L, alpha);
+            SyncPeopleModels(s, alpha);
+            UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
+            PoseDockGear(s, alpha);
+            UpdateWear();
+            SyncConveyors(s, L, alpha, Time.unscaledDeltaTime);
+            SyncHub(s, L, alpha);
+            SyncSiteBuildings(s, L);
+            SyncCars(s);
+            UpdateOffice(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward);
+            SyncMarkers(s, L, alpha, RoofOff);
+            // the traffic heat map on the floor, with the roof lifted (WorldHeatmap)
+            SyncHeatmap(s, RoofOff);
+        }
+
+        static double Lerp(double a, double b, double t) => a + (b - a) * t;
+
+        static double LerpAngle(double a, double b, double t) => a + MathUtil.WrapAngle(b - a) * t;
+
+        void Prune(Dictionary<string, Transform> map)
+        {
+            List<string> gone = null;
+            foreach (var kv in map) if (!seen.Contains(kv.Key)) (gone ??= new List<string>()).Add(kv.Key);
+            if (gone == null) return;
+            foreach (var id in gone)
+            {
+                if (map[id] != null)
+                {
+                    if (Application.isPlaying) Destroy(map[id].gameObject);
+                    else DestroyImmediate(map[id].gameObject);
+                }
+                map.Remove(id);
+            }
+        }
+    }
+}

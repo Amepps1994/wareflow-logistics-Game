@@ -113,7 +113,7 @@ export function dockPose(dock: Pick<Dock, 'id' | 'status' | 'door' | 'conveyor' 
  * axle first; the last is its rear axle) and the overhang behind that axle; null when the rear is not lined up with
  * the door (more than half a metre off its middle, or facing away from the wall).
  */
-export function rearGapAt(pts: readonly { x: number; z: number }[], rearOverhang: number, dockX: number, dockWallZ: number): number | null {
+export function rearGapAt(pts: readonly { x: number; z: number }[], rearOverhang: number, dockX: number, dockWallZ: number, dir: 1 | -1 = 1): number | null {
   const n = pts.length;
   if (n < 2) return null;
   const a = pts[n - 1]!;
@@ -122,6 +122,7 @@ export function rearGapAt(pts: readonly { x: number; z: number }[], rearOverhang
   // the rear axle, and on from it away from the axle ahead, by the overhang: the rear's middle
   const rx = a.x + ((a.x - b.x) / len) * rearOverhang;
   const rz = a.z + ((a.z - b.z) / len) * rearOverhang;
-  if (Math.abs(rx - dockX) > 0.5 || (a.z - b.z) / len > -0.7) return null;
-  return Math.max(0, rz - (dockWallZ + DOCK_GEAR.shelter.docked));
+  // (`dir` says which way the yard lies from the wall: +1 south of it, -1 north of it, the hub's inbound doors)
+  if (Math.abs(rx - dockX) > 0.5 || (dir * (a.z - b.z)) / len > -0.7) return null;
+  return Math.max(0, dir * (rz - dockWallZ) - DOCK_GEAR.shelter.docked);
 }

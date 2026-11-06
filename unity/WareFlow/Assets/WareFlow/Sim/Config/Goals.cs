@@ -1,0 +1,292 @@
+using System;
+using System.Collections.Generic;
+using WareFlow.Sim.UiModel;
+
+namespace WareFlow.Sim.Config
+{
+    /// <summary>What the goals are measured against: the whole company, every open site.</summary>
+    public class GoalFacts
+    {
+        public int shipments;
+        public int level;
+        public double xp;
+        public int sites;
+        /// <summary>Contracts the player signed (not the sites' opening clients), active or finished.</summary>
+        public int signed;
+        /// <summary>Shipments completed for those clients.</summary>
+        public int signedShipments;
+        /// <summary>Clients under contract right now, across the company.</summary>
+        public int clients;
+        /// <summary>Upgrade levels bought, all sites together.</summary>
+        public int upgrades;
+        public int experts;
+        public double reputation;
+        /// <summary>Some site stores by demand.</summary>
+        public bool byDemand;
+        /// <summary>Best day's net result for the company (null before the first midnight).</summary>
+        public double? bestDayNet;
+        /// <summary>The same, counting only days that closed at least SIGNED_DAY_HOURS after the player signed their first client.</summary>
+        public double? bestSignedDayNet;
+        /// <summary>Best on-time share of one site's day with at least ON_TIME_DAY_MIN shipments, among the days that count.</summary>
+        public double? bestOnTimeDay;
+        /// <summary>Company cash as the player sees it.</summary>
+        public double cash;
+        /// <summary>Price of the cheapest upgrade any site can still buy at this network level (null when there is none).</summary>
+        public double? cheapestUpgrade;
+        /// <summary>The first site not yet open and what it takes to open it (null once all four are).</summary>
+        public NextSiteInfo nextSite;
+        /// <summary>Times the player has grown a building, all sites together.</summary>
+        public int expansions;
+        /// <summary>Some site was grown into a distribution centre.</summary>
+        public bool grownToDc;
+        /// <summary>Why the first site that can still grow cannot now (level, reputation or cash), or null.</summary>
+        public string growthBlocker;
+
+        public void CopyTo(GoalFacts o)
+        {
+            o.shipments = shipments; o.level = level; o.xp = xp; o.sites = sites; o.signed = signed; o.signedShipments = signedShipments;
+            o.clients = clients; o.upgrades = upgrades; o.experts = experts; o.reputation = reputation; o.byDemand = byDemand;
+            o.bestDayNet = bestDayNet; o.bestSignedDayNet = bestSignedDayNet; o.bestOnTimeDay = bestOnTimeDay; o.cash = cash;
+            o.cheapestUpgrade = cheapestUpgrade; o.nextSite = nextSite; o.expansions = expansions; o.grownToDc = grownToDc; o.growthBlocker = growthBlocker;
+        }
+    }
+
+    public sealed class NextSiteInfo
+    {
+        public string name;
+        public int unlockLevel;
+        public double minReputation;
+        public double openCost;
+    }
+
+    public enum GoalFormat { count, money, percent, flag }
+
+    public struct GoalMeasure
+    {
+        public double value;
+        public double target;
+        /// <summary>Set when "done" is not simply value >= target.</summary>
+        public bool? done;
+    }
+
+    public sealed class GoalStatusInfo
+    {
+        public double value;
+        public double target;
+        public bool done;
+    }
+
+    public sealed class GoalDef
+    {
+        public string id;
+        /// <summary>0 Find your feet, 1 Grow the business, 2 Run the network.</summary>
+        public int chapter;
+        public string title;
+        /// <summary>How to get there, in a sentence.</summary>
+        public string detail;
+        public double reward;
+        public GoalFormat format;
+        public Func<GoalFacts, GoalMeasure> measure;
+        /// <summary>Why the goal cannot be reached right now (a level or cash the player does not have, or no client of their own yet).</summary>
+        public Func<GoalFacts, string> blocker;
+        /// <summary>What the reward still waits for while the progress already counts (a client of the player's own).</summary>
+        public Func<GoalFacts, string> waitsFor;
+    }
+
+    /// <summary>
+    /// Career goals (the original `config/goals.ts`): a checklist that walks a new player through the game's systems and
+    /// gives a long career something to aim for after the last network level. Each pays a cash reward once, to the
+    /// company, when its condition is first met (Network.CheckGoals). Goals are measured from the live state of every open
+    /// site. A goal the opening clients would meet on their own counts only once the player has signed a client of their own.
+    /// </summary>
+    public static class Goals
+    {
+        public static readonly string[] GOAL_CHAPTERS = { "Find your feet", "Grow the business", "Run the network" };
+
+        /// <summary>A day only counts for the on-time goal with at least this many shipments.</summary>
+        public const int ON_TIME_DAY_MIN = 20;
+        /// <summary>The two day goals count a day only if the player's first client was signed at least this many game hours before it closed.</summary>
+        public const double SIGNED_DAY_HOURS = 8;
+        /// <summary>The day's last signing time that still counts, for the goal texts ("16:00").</summary>
+        static readonly string SIGNED_BY = $"{24 - SIGNED_DAY_HOURS}:00";
+
+        static GoalMeasure Flag(bool on) => new GoalMeasure { value = on ? 1 : 0, target = 1 };
+
+        /// <summary>A measure that is only done once the player has signed a client (the progress shows either way).</summary>
+        static GoalMeasure SignedOnly(GoalFacts f, GoalMeasure m) => new GoalMeasure { value = m.value, target = m.target, done = f.signed > 0 && (m.done ?? m.value >= m.target) };
+
+        static Func<GoalFacts, GoalMeasure> LevelGoal(int level) => f =>
+        {
+            double target = Levels.LEVELS[level - 1].xp;
+            return new GoalMeasure { value = Math.Min(f.xp, target), target = target, done = f.level >= level };
+        };
+
+        /// <summary>Opening the next site needs its network level and reputation first, then its opening cost.</summary>
+        static string NextSiteBlocker(GoalFacts f) =>
+            f.nextSite != null
+                ? Blockers.LevelBlocker(f.level, f.nextSite.unlockLevel) ?? Blockers.ReputationBlocker(f.reputation, f.nextSite.minReputation) ?? Blockers.CashBlocker(f.cash, f.nextSite.openCost, f.nextSite.name)
+                : null;
+
+        /// <summary>Goals about growing a building: a career from before warehouse sizes counts them as met.</summary>
+        public static readonly string[] GROWTH_GOALS = { "grow-warehouse", "grow-dc" };
+
+        /// <summary>Goals the opening clients would meet on their own count once the player has signed a client.</summary>
+        static string SignedBlocker(GoalFacts f) => f.signed > 0 ? null : "Counts once you sign a client (Contracts tab).";
+
+        /// <summary>The same for a goal whose progress counts from the start (XP, reputation): only its reward waits.</summary>
+        static string SignedPayout(GoalFacts f) => f.signed > 0 ? null : "Pays out once you sign a client (Contracts tab).";
+
+        public static readonly List<GoalDef> GOALS = new List<GoalDef>
+        {
+            new GoalDef { id = "sign", chapter = 0, title = "Sign a new client", detail = "Offers arrive in the Contracts tab every few hours. Take one that keeps the rush-hour workload under 85%.", reward = 1000, format = GoalFormat.flag, measure = f => Flag(f.signed > 0) },
+            new GoalDef { id = "ship-10", chapter = 0, title = "Complete 10 shipments for new clients", detail = "Every delivery and every order for a client you signed counts: dock its trucks and let the forklifts work.", reward = 500, format = GoalFormat.count, measure = f => new GoalMeasure { value = Math.Min(f.signedShipments, 10), target = 10 }, blocker = SignedBlocker },
+            new GoalDef { id = "upgrade", chapter = 0, title = "Buy an upgrade", detail = "The Upgrades tab: another forklift or dock is the usual first buy.", reward = 1000, format = GoalFormat.flag, measure = f => Flag(f.upgrades > 0), blocker = f => f.cheapestUpgrade == null ? null : Blockers.CashBlocker(f.cash, f.cheapestUpgrade.Value, "The cheapest upgrade") },
+            new GoalDef { id = "profit-day", chapter = 0, title = "Close a day in profit", detail = $"Revenue beats wages, running costs and penalties by midnight, on the day you sign your first client (by {SIGNED_BY}) or any day after.", reward = 1000, format = GoalFormat.flag, measure = f => Flag((f.bestSignedDayNet ?? 0) > 0), blocker = SignedBlocker },
+            new GoalDef { id = "by-demand", chapter = 0, title = "Store by demand", detail = "Stock tab → Storage: fast movers go nearest the docks, so every pick is a shorter trip.", reward = 500, format = GoalFormat.flag, measure = f => Flag(f.byDemand) },
+            new GoalDef { id = "level-2", chapter = 0, title = "Reach network level 2", detail = "On-time shipments earn the most XP; level 2 brings bigger clients and Riverside Hub.", reward = 1000, format = GoalFormat.count, measure = f => SignedOnly(f, LevelGoal(2)(f)), waitsFor = SignedPayout },
+            new GoalDef { id = "grow-warehouse", chapter = 1, title = "Grow into a warehouse", detail = "Upgrades tab → Warehouse size: at level 2 with 65 reputation, the unit gets a third dock, more racks and lorry-height doors.", reward = 2500, format = GoalFormat.flag, measure = f => Flag(f.expansions > 0), blocker = f => f.expansions > 0 ? null : f.growthBlocker },
+            new GoalDef { id = "clients-5", chapter = 1, title = "Have 5 clients at once", detail = "Grow the client list, but only as far as forklifts and docks keep up.", reward = 2500, format = GoalFormat.count, measure = f => new GoalMeasure { value = Math.Min(f.clients, 5), target = 5 } },
+            new GoalDef { id = "rep-90", chapter = 1, title = "Reach 90 reputation", detail = "On-time work and happy clients raise it; late orders and queues on the road cost it.", reward = 2500, format = GoalFormat.count, measure = f => SignedOnly(f, new GoalMeasure { value = Math.Min(Math.Floor(f.reputation), 90), target = 90 }), waitsFor = SignedPayout },
+            new GoalDef { id = "expert", chapter = 1, title = "Have an Expert on the team", detail = "Staff become Experts after 48 hours at their post, or sooner with training in the Staff tab.", reward = 2500, format = GoalFormat.flag, measure = f => Flag(f.experts > 0) },
+            new GoalDef { id = "second-site", chapter = 1, title = "Open a second site", detail = "The site menu in the top bar: Riverside Hub opens at level 2 for $30,000.", reward = 4000, format = GoalFormat.count, measure = f => new GoalMeasure { value = Math.Min(f.sites, 2), target = 2 }, blocker = NextSiteBlocker },
+            new GoalDef { id = "grow-dc", chapter = 1, title = "Grow into a distribution centre", detail = "At level 3 with 75 reputation, a warehouse grows into a distribution centre: artics, another dock and bigger contracts.", reward = 5000, format = GoalFormat.flag, measure = f => Flag(f.grownToDc), blocker = f => f.grownToDc ? null : f.growthBlocker },
+            new GoalDef { id = "on-time-day", chapter = 1, title = "A day 95% on time", detail = $"Close a day at one site with at least {ON_TIME_DAY_MIN} shipments and 95% of them on time, on the day you sign your first client (by {SIGNED_BY}) or any day after.", reward = 3000, format = GoalFormat.percent, measure = f => new GoalMeasure { value = Math.Min(f.bestOnTimeDay ?? 0, 0.95), target = 0.95, done = (f.bestOnTimeDay ?? 0) >= 0.95 }, blocker = SignedBlocker },
+            new GoalDef { id = "level-4", chapter = 2, title = "Reach network level 4", detail = "The top level: major contracts, hazardous goods and the Regional Distribution Center.", reward = 8000, format = GoalFormat.count, measure = LevelGoal(4) },
+            new GoalDef { id = "all-sites", chapter = 2, title = "Run all four sites", detail = "Southfield, Riverside, Eastport and Regional, all open at once.", reward = 12000, format = GoalFormat.count, measure = f => new GoalMeasure { value = Math.Min(f.sites, 4), target = 4 }, blocker = NextSiteBlocker },
+            new GoalDef { id = "big-day", chapter = 2, title = "A $30,000 day", detail = "Close a day $30,000 in profit across the company.", reward = 10000, format = GoalFormat.money, measure = f => new GoalMeasure { value = Math.Max(0, Math.Min(f.bestDayNet ?? 0, 30000)), target = 30000 } },
+            new GoalDef { id = "experts-10", chapter = 2, title = "Have 10 Experts", detail = "Train your best people and keep them: when a shift is cut, the least skilled go first.", reward = 8000, format = GoalFormat.count, measure = f => new GoalMeasure { value = Math.Min(f.experts, 10), target = 10 } },
+            new GoalDef { id = "ship-2000", chapter = 2, title = "Complete 2,000 shipments", detail = "Every site counts towards it.", reward = 10000, format = GoalFormat.count, measure = f => new GoalMeasure { value = Math.Min(f.shipments, 2000), target = 2000 } },
+        };
+
+        public static readonly Dictionary<string, GoalDef> GOAL_BY_ID = Index();
+
+        static Dictionary<string, GoalDef> Index()
+        {
+            var o = new Dictionary<string, GoalDef>();
+            foreach (var g in GOALS) o[g.id] = g;
+            return o;
+        }
+
+        public static GoalFacts GoalFactsOf(IList<GameState> states, Progress progress)
+        {
+            var f = new GoalFacts();
+            int signed = 0, signedShipments = 0, clients = 0, upgrades = 0, experts = 0, expansions = 0;
+            // sim time the player signed their first client (Infinity before one)
+            double firstSigned = double.PositiveInfinity;
+            bool byDemand = false, grownToDc = false, growable = false;
+            double? cheapestUpgrade = null;
+            string growthBlocker = null;
+            // the company's days: each site's net result for the same day added together
+            var dayKeys = new List<int>();
+            var days = new Dictionary<int, double>();
+            foreach (var s in states)
+            {
+                foreach (var c in s.contracts.active.ValuesInPlace) if (c.status == ContractStatus.active) clients++;
+                var all = new List<Contract>(s.contracts.active.Values);
+                all.AddRange(s.contracts.past);
+                foreach (var c in all)
+                {
+                    if (c.starter) continue;
+                    signed++;
+                    signedShipments += c.shipments;
+                    firstSigned = Math.Min(firstSigned, c.signedAt);
+                }
+                foreach (var kv in s.upgrades) upgrades += kv.Value;
+                foreach (var u in Upgrades.UPGRADES)
+                {
+                    int level = s.upgrades.Get(u.id);
+                    if (u.requiresLevel > progress.level || level >= Sites.UpgradeLimit(u, s)) continue;
+                    double cost = Upgrades.UpgradeCost(u, level);
+                    if (cheapestUpgrade == null || cost < cheapestUpgrade.Value) cheapestUpgrade = cost;
+                }
+                foreach (var p in s.staff.ValuesInPlace) if (!p.dismissed && Staff.SkillLevel(p.xp) == 3) experts++;
+                if (s.slotting.strategy == SlottingStrategy.demand) byDemand = true;
+                if (s.building != null)
+                {
+                    expansions += s.building.expansions;
+                    if (s.building.size == 3 && s.building.expansions > 0) grownToDc = true;
+                    var next = Warehouse.NextSize(s);
+                    if (next != null && !growable)
+                    {
+                        growable = true;
+                        growthBlocker = Warehouse.GrowBlocker(s, progress.level, s.reputation) ?? Blockers.CashBlocker(s.economy.cash, next.cost, $"Growing {Sites.SiteDef(s.siteId).@short} into a {Warehouse.SizeDef(next.size).name.ToLowerInvariant()}");
+                    }
+                }
+                foreach (var d in s.economy.days)
+                {
+                    if (!days.ContainsKey(d.day))
+                    {
+                        days[d.day] = 0;
+                        dayKeys.Add(d.day);
+                    }
+                    days[d.day] += d.revenue - d.costs - d.penalties;
+                }
+            }
+            double? Best(double? a, double b) => a == null ? b : Math.Max(a.Value, b);
+            // the first day that closes more than SIGNED_DAY_HOURS after the first signing (Infinity before one)
+            double signedDay = double.IsPositiveInfinity(firstSigned) ? double.PositiveInfinity : Format.DayOf(firstSigned + Format.SimSecondsFromGameMinutes(SIGNED_DAY_HOURS * 60));
+            double? bestDayNet = null, bestSignedDayNet = null;
+            foreach (var day in dayKeys)
+            {
+                double net = days[day];
+                bestDayNet = Best(bestDayNet, net);
+                if (day >= signedDay) bestSignedDayNet = Best(bestSignedDayNet, net);
+            }
+            // the on-time day is each site's own
+            double? bestOnTimeDay = null;
+            foreach (var s in states)
+                foreach (var d in s.economy.days)
+                {
+                    if (d.day < signedDay || d.shipments < ON_TIME_DAY_MIN) continue;
+                    bestOnTimeDay = Best(bestOnTimeDay, Math.Max(0, d.shipments - d.late) / (double)d.shipments);
+                }
+            SiteDef nextSite = null;
+            foreach (var def in Sites.SITES)
+            {
+                bool open = false;
+                foreach (var s in states) if (s.siteId == def.id) open = true;
+                if (!open)
+                {
+                    nextSite = def;
+                    break;
+                }
+            }
+            f.shipments = progress.shipmentsCompleted;
+            f.level = progress.level;
+            f.xp = progress.xp;
+            f.sites = states.Count;
+            f.signed = signed;
+            f.signedShipments = signedShipments;
+            f.clients = clients;
+            f.upgrades = upgrades;
+            f.experts = experts;
+            f.reputation = states.Count > 0 ? states[0].reputation : 0;
+            f.byDemand = byDemand;
+            f.bestDayNet = bestDayNet;
+            f.bestSignedDayNet = bestSignedDayNet;
+            f.bestOnTimeDay = bestOnTimeDay;
+            f.cash = states.Count > 0 ? states[0].economy.cash : 0;
+            f.cheapestUpgrade = cheapestUpgrade;
+            f.nextSite = nextSite != null ? new NextSiteInfo { name = nextSite.name, unlockLevel = nextSite.unlockLevel, minReputation = nextSite.minReputation, openCost = nextSite.openCost } : null;
+            f.expansions = expansions;
+            f.grownToDc = grownToDc;
+            f.growthBlocker = growthBlocker;
+            return f;
+        }
+
+        public static GoalStatusInfo GoalStatus(GoalDef g, GoalFacts f)
+        {
+            var m = g.measure(f);
+            return new GoalStatusInfo { value = m.value, target = m.target, done = m.done ?? m.value >= m.target };
+        }
+
+        /// <summary>Goals already met (for a career from before goals existed: they count as done, without paying out).</summary>
+        public static List<string> GoalsMet(IList<GameState> states, Progress progress)
+        {
+            var f = GoalFactsOf(states, progress);
+            var o = new List<string>();
+            foreach (var g in GOALS) if (GoalStatus(g, f).done) o.Add(g.id);
+            return o;
+        }
+    }
+}

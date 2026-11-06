@@ -36,12 +36,15 @@
  *   npm run sim:peaks -- [scenarios=all] [--seeds=N] [--hours=H] [--par=8] [--json=<file>] [--baseline=<file>]
  *                        [--baseline-out=<file> --label=<text>] [--reintroduce=v1.10-admission] [--player=forecast]
  *   npm run sim:peaks -- replay <scenario> <seed> [--hours=H] [--save=<file>] [--reintroduce=v1.10-admission]
+ *                        [--trucks=1] [--moves=1] [--classic=1]
  *   npm run sim:peaks -- save <scenario> <seed> <day> <hour> <file> [--busy=N]
  *
  * With `--baseline`, the gates (GATES) are judged against that file's medians and counts and the run fails (exit 1)
  * if one is not met; tests/fixtures/peaks/baseline-1.11.0.json is 1.11.0's and baseline-post-1.11.json the post-1.11
  * branch's (the road penalty at 0.3, = 1.12.0) and baseline-post-1.12.json the post-1.12 branch's (a forklift nobody
- * drives on a short shift parked off the charger): compare a change with the latest (`--baseline-out` writes such a file). `--reintroduce=v1.10-admission` puts 1.10.0's admission back (taskSystem's ADMISSION switch), to
+ * drives on a short shift parked off the charger) and baseline-hub.json the parcel hub's (a new career's building since
+ * 2026-10-23: judge hub changes against it, classic ones against post-1.12; the classic `grown` scenario is identical in
+ * both): compare a change with the latest (`--baseline-out` writes such a file). `--reintroduce=v1.10-admission` puts 1.10.0's admission back (taskSystem's ADMISSION switch), to
  * show that the gates still catch it. `replay` plays one run and prints its worst six game hours every ten game
  * minutes (reputation, lates, docks, held jobs, forklifts); `--save` writes a saved game at the start of that window,
  * to load in the game or photograph with scripts/world-shots.mjs. `save` writes a run's state at a given game day and
@@ -53,7 +56,11 @@
  * calls worth weighing; or service the busiest free forklift at 10:00 every day; `--callouts=pay` has the player pay the
  * call-out for every breakdown instead of waiting it out), and `--player=offpeak-advice` (or
  * `offpeak-poor`) asks a client for off-peak deliveries as the off-peak advice says, one a day (or the one costing the
- * most): experiments on the advice, never baselines.
+ * most): experiments on the advice, never baselines. `replay --trucks=1` adds every truck waiting in the yard to each
+ * line (direction, where it waits, its door, the load's short/loaded+picked/total) and `--moves=1` the forklifts' day
+ * (moves, metres a move, work and wait) with where the pallets stand and the pending jobs by type; `--classic=1`
+ * plays a new career in the classic building instead of the parcel hub (createInitialState.toClassicUnit): the hub's
+ * A/B on the same code, an experiment, never a baseline.
  */
 import { spawn } from 'node:child_process';
 import { writeFileSync, readFileSync } from 'node:fs';
@@ -61,6 +68,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Network } from '../src/game/simulation/Network';
 import { isDockedStatus } from '../src/game/simulation/helpers';
+import { toClassicUnit } from '../src/game/simulation/createInitialState';
+import { getLayout } from '../src/game/layout/siteLayout';
 import { ADMISSION } from '../src/game/systems/taskSystem';
 import { onTimeRate } from '../src/game/systems/metricsSystem';
 import { makeSaveFile, restoreSave, DEFAULT_SETTINGS } from '../src/game/save/saveSystem';
@@ -160,6 +169,8 @@ type Tracer = (run: Run, m: Meter) => void;
 export function runOne(sc: Scenario, seed: number, hours = sc.hours, trace?: Tracer): RunResult {
   const t0 = Date.now();
   const run = sc.build(seed);
+  // an experiment, not a gate: --classic=1 plays a new career in the classic building (the parcel hub's A/B)
+  if (flag('classic') && run.home.state.building?.hub) toClassicUnit(run.home.state);
   // an experiment, not a gate: the player judges offers by the capacity forecast instead of the 1.12 estimate
   if (flag('player') === 'forecast') run.player.useForecast = true;
   const m = new Meter();
@@ -573,6 +584,32 @@ function replay(): void {
     const fl = Object.values(s.forklifts);
     const late = Object.entries(s.metrics.lateByCause ?? {}).map(([k, n]) => `${k} ${n}`).join(', ');
     const gate = Object.values(s.trucks).filter((t) => t.status === 'waitingAtGate' || t.status === 'queued').length;
+    // --trucks: each truck waiting in the yard (direction, status, its door or hold reason, the load's short/loaded/total)
+    const yard = !flag('trucks')
+      ? ''
+      : ' | ' +
+        Object.values(s.trucks)
+          .filter((t) => t.status === 'waitingAtGate' || t.status === 'queued' || t.status === 'approaching')
+          .map((t) => {
+            const sh = s.shipments[t.shipmentId];
+            return `${t.id}:${t.direction === 'inbound' ? 'in' : 'out'}/${t.status === 'waitingAtGate' ? 'gate' : t.status === 'queued' ? (t.stall === null ? 'lane' : 'stall') : 'road'}/${t.assignedDock ?? '-'}${t.hold ? '/hold' : ''}${t.waitCause ? '/' + t.waitCause : ''}/${sh ? `${sh.short}s ${sh.loaded}+${sh.picked}/${sh.totalPallets}` : '?'}${t.priority ? '/prio' : ''}`;
+          })
+          .join(' ');
+    // --moves: the forklifts' day so far (moves, metres a move, work and wait in game hours) and where the pallets stand
+    const moves = !flag('moves')
+      ? ''
+      : (() => {
+          const mv = fl.reduce((a, f) => a + f.movesToday, 0);
+          const km = fl.reduce((a, f) => a + f.distanceToday, 0);
+          const by: Record<string, number> = {};
+          for (const p of Object.values(s.pallets)) {
+            const k = p.loc.kind === 'slot' ? getLayout(s).slots[p.loc.slotId]?.kind ?? 'slot' : p.loc.kind;
+            by[k] = (by[k] ?? 0) + 1;
+          }
+          const types: Record<string, number> = {};
+          for (const k of pend) types[k.type] = (types[k.type] ?? 0) + 1;
+          return ` | moves ${mv} (${mv ? (km / mv).toFixed(0) : '-'} m/move) work ${((s.metrics.forkliftWorkToday ?? 0) / HOUR).toFixed(1)}h wait ${((s.metrics.forkliftWaitToday ?? 0) / HOUR).toFixed(1)}h | pallets ${JSON.stringify(by)} | pending ${JSON.stringify(types)}`;
+        })();
     // what moved reputation in these ten minutes, by cause (repToday resets at midnight)
     const why = s.metrics.repToday ?? {};
     const moved = Object.entries(why)
@@ -583,7 +620,7 @@ function replay(): void {
     lastWhy = Object.fromEntries(Object.entries(why).map(([k, n]) => [k, n ?? 0]));
     rows.push({
       t: s.time,
-      line: `d${s.day} ${clockString(s.time)} rep ${s.reputation.toFixed(1)} (${s.reputation - lastRep >= 0 ? '+' : ''}${(s.reputation - lastRep).toFixed(1)}${moved ? `: ${moved}` : ''}) | late today: ${late || 'none'} | gate ${gate} | ${docks} | jobs ${pend.length} held ${JSON.stringify(held)} own-door ${own.length} (oldest ${ownOld.toFixed(0)}m) | fl busy ${fl.filter((f) => f.taskId).length} idle ${fl.filter((f) => !f.taskId && f.brokenUntil <= s.time).length} broken ${fl.filter((f) => f.brokenUntil > s.time).length} charging ${fl.filter((f) => f.chargerId).length}`,
+      line: `d${s.day} ${clockString(s.time)} rep ${s.reputation.toFixed(1)} (${s.reputation - lastRep >= 0 ? '+' : ''}${(s.reputation - lastRep).toFixed(1)}${moved ? `: ${moved}` : ''}) | late today: ${late || 'none'} | gate ${gate} | ${docks} | jobs ${pend.length} held ${JSON.stringify(held)} own-door ${own.length} (oldest ${ownOld.toFixed(0)}m) | fl busy ${fl.filter((f) => f.taskId).length} idle ${fl.filter((f) => !f.taskId && f.brokenUntil <= s.time).length} broken ${fl.filter((f) => f.brokenUntil > s.time).length} charging ${fl.filter((f) => f.chargerId).length}${yard}${moves}`,
     });
     lastRep = s.reputation;
     void m;

@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react';
-import type { UpgradeId } from '../../../types/game';
+import type { BuildingState, UpgradeId } from '../../../types/game';
 import { useSim, deepEqual } from '../../../hooks/useSim';
 import { runCommand, useGameStore } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
@@ -42,6 +42,7 @@ import { panelStyles as s } from './common';
 
 const ICONS: Record<UpgradeId, IconComponent> = {
   extraDock: IconWarehouse,
+  inboundDock: IconArrowDownUp,
   expandedStorage: IconBoxes,
   automatedSorting: IconScanLine,
   improvedYard: IconRoute,
@@ -63,10 +64,10 @@ const ICONS: Record<UpgradeId, IconComponent> = {
 
 /** Upgrade shop: the warehouse's size first, then the upgrades. Every purchase changes simulation variables or the site layout. */
 export function UpgradesPanel() {
-  const st = useSim((g) => ({ cash: Math.round(g.economy.cash), level: g.progress.level, siteId: g.siteId, sig: JSON.stringify(g.upgrades), building: g.building ? `${g.building.size}.${g.building.expansions}` : '' }));
+  // (the whole building record: its size, and whether it came with the sort hall or is a parcel hub, which decide what is offered)
+  const st = useSim((g) => ({ cash: Math.round(g.economy.cash), level: g.progress.level, siteId: g.siteId, sig: JSON.stringify(g.upgrades), building: g.building ? JSON.stringify(g.building) : '' }));
   const owned = JSON.parse(st.sig) as Partial<Record<UpgradeId, number>>;
-  const [size, expansions] = st.building.split('.').map(Number);
-  const site: SizedSite = { siteId: st.siteId, upgrades: owned, building: st.building ? { size: size as 1 | 2 | 3, expansions: expansions ?? 0 } : null };
+  const site: SizedSite = { siteId: st.siteId, upgrades: owned, building: st.building ? (JSON.parse(st.building) as BuildingState) : null };
   const groups: { title: string; items: UpgradeDef[] }[] = [
     { title: 'Warehouse', items: UPGRADES.filter((u) => u.category === 'warehouse') },
     { title: 'Site', items: UPGRADES.filter((u) => u.category === 'site') },
@@ -201,11 +202,12 @@ function WarehouseSizeCard() {
       legacy: !g.building,
       size: siteSize(g),
       docks: fx.docks,
+      inDocks: fx.inDocks ?? 0,
       racks: fx.rackFaces,
       cash: Math.round(g.economy.cash),
       level: g.progress.level,
       rep: Math.floor(g.reputation),
-      next: next ? { name: next.name, size: next.size, cost: next.cost, level: next.requiresLevel, rep: next.requiresReputation, newTrucks: sizeNames(next.trucks.slice(-1)), adds: next.adds, blurb: next.blurb } : null,
+      next: next ? { name: next.name, size: next.size, cost: next.cost, level: next.requiresLevel, rep: next.requiresReputation, newTrucks: sizeNames(next.trucks.slice(-1)), adds: next.adds, hubAdds: next.hub.adds, blurb: next.blurb } : null,
       blocker: growBlocker(g, g.progress.level, g.reputation),
     };
   }, deepEqual);
@@ -226,7 +228,7 @@ function WarehouseSizeCard() {
           <div>
             <div className={s.upgradeName}>{v.legacy ? 'Distribution centre (original building)' : current.name}</div>
             <div className={s.upgradeDesc}>
-              {v.docks} docks · {v.racks} rack lines · takes {sizeNames(current.trucks)}
+              {v.docks} {v.inDocks ? 'loading docks' : 'docks'}{v.inDocks ? ` · ${v.inDocks} inbound door${v.inDocks === 1 ? '' : 's'}` : ''} · {v.racks} rack lines · takes {sizeNames(current.trucks)}
             </div>
           </div>
         </div>
@@ -257,7 +259,7 @@ function WarehouseSizeCard() {
             </ul>
             <div className={s.upgradeBottom}>
               <span className={s.upgradeEffect}>
-                <IconTrendingUp size={14} /> +{v.next.adds.docks} dock, +{v.next.adds.rackFaces} rack line{v.next.adds.rackFaces === 1 ? '' : 's'}, {v.next.newTrucks} too
+                <IconTrendingUp size={14} /> +{v.inDocks ? v.next.hubAdds.docks : v.next.adds.docks} dock, {v.inDocks ? `+${v.next.hubAdds.inDocks} inbound door, ` : ''}+{v.next.adds.rackFaces} rack line{v.next.adds.rackFaces === 1 ? '' : 's'}, {v.next.newTrucks} too
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span className={cx(s.price, !affordable && s.priceLow)}>{fmtMoney(v.next.cost)}</span>

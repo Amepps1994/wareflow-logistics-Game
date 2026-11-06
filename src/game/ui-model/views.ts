@@ -6,7 +6,7 @@ import type { ContractOffer, DelayCause, EntityRef, GameState, ReputationCause, 
 import { PRODUCTS, product } from '../../data/products';
 import { carrier } from '../../data/carriers';
 import { forkliftWait, laneTitle } from './waiting';
-import { getLayout } from '../layout/siteLayout';
+import { dockName, getLayout } from '../layout/siteLayout';
 import { computeInventory, dockRepairing, inboundFor, inventoryAccuracy, isOnSite, leaveBy, sortLaneCounts, stockOnHand, storageCounts } from '../simulation/helpers';
 import { average, dockUtilization, forkliftUtilization, onTimeRate, throughputPerHour } from '../systems/metricsSystem';
 import { checkerAt, clerksAtGate, dockNeedsChecker, parkedOnRoad, sortersOnDuty, uncrewedForklifts } from '../systems/staffSystem';
@@ -38,7 +38,8 @@ import { conveyorDockFor } from '../systems/conveyorSystem';
 import { capacityForecast } from '../systems/capacityForecast';
 import { bunchedArrivals } from './schedule';
 import { inService } from '../systems/maintenance';
-import { LIMIT_LABEL, capacityView, offerCapacity } from './capacity';
+import { LIMIT_LABEL, capacityView, conveyorDoorTip, offerCapacity, spareConveyorDock } from './capacity';
+import { remaining } from './contracts';
 import { CONVEYOR } from '../layout/conveyors';
 
 export interface Kpis {
@@ -293,9 +294,18 @@ export function forkliftRows(s: GameState): ForkliftRow[] {
     }));
 }
 
+/** "Dock 2", or at a hub's north wall "Inbound door 1": the door's name wherever a view names it, from its own record. */
+export function doorName(s: GameState, dockId: string | null | undefined): string {
+  if (!dockId) return '';
+  const d = s.docks[dockId];
+  return d ? dockName(d) : `Dock ${dockId.slice(1)}`;
+}
+
 export interface DockRow {
   id: string;
   number: number;
+  /** "Dock 2", "Inbound door 1". */
+  name: string;
   label: string;
   tone: Tone;
   progress: number | null;
@@ -316,6 +326,7 @@ export function dockRows(s: GameState): DockRow[] {
       return {
         id: d.id,
         number: d.number,
+        name: dockName(d),
         label: a.label,
         tone: a.tone,
         progress: a.progress === null ? null : Math.round(a.progress * 100) / 100,
@@ -360,7 +371,7 @@ export function truckRows(s: GameState): TruckRow[] {
   const rows: TruckRow[] = [];
   for (const t of Object.values(s.trucks)) {
     if (t.status === 'inTransit' && !t.spawned) continue;
-    const dock = t.assignedDock ? `Dock ${t.assignedDock.slice(1)}` : '';
+    const dock = doorName(s, t.assignedDock);
     let where: string;
     let eta = '';
     switch (t.status) {
@@ -378,7 +389,7 @@ export function truckRows(s: GameState): TruckRow[] {
         eta = waitText(s, t);
         break;
       case 'queued':
-        where = t.stall !== null ? `Staging bay ${t.stall + 1}` : 'To staging';
+        where = t.stall !== null ? `Staging bay ${t.stall + 1}` : t.goal.kind === 'dock' ? 'North dock lane' : 'To staging';
         eta = waitText(s, t);
         break;
       case 'leaving':
@@ -541,7 +552,7 @@ export function trackingView(s: GameState, sh: Shipment): TrackingView {
   else {
     const away = onItsWay(s, sh);
     const where = sh.dockId ?? sh.plannedDock;
-    const dockText = away ? '' : truck?.assignedDock ? `Dock ${truck.assignedDock.slice(1)}` : where ? `Dock ${where.slice(1)}` : '';
+    const dockText = away ? '' : truck?.assignedDock ? doorName(s, truck.assignedDock) : where ? doorName(s, where) : '';
     // an outbound load at the site counts down to when it must leave, not to delivery at the customer; once on its
     // way, to delivery, labelled so the countdown does not seem to jump at pull-out. A collection has no deadline.
     const when = sh.collection ? 'no deadline' : clock.due ? `leave by ${clock.text}` : away ? `due ${clock.text}` : clock.countdown;
@@ -785,7 +796,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
     out.push({
       id: `off:${d.id}`,
       tone: 'bad',
-      title: `Dock ${d.number} is offline`,
+      title: `${dockName(d)} is offline`,
       detail: repairing ? `Back ${clockString(d.offlineUntil)}.` : `Back ${clockString(d.offlineUntil)}, or repair it now for ${fmtMoney(DOCK_REPAIR.cost)}.`,
       entity: { kind: 'dock', id: d.id },
     });
@@ -816,12 +827,19 @@ export function bottlenecks(s: GameState): Bottleneck[] {
     const longest = waiting.reduce((a, b) => ((isSet(a.waitStartAt) ? a.waitStartAt : a.statusSince) <= (isSet(b.waitStartAt) ? b.waitStartAt : b.statusSince) ? a : b));
     const since = isSet(longest.waitStartAt) ? longest.waitStartAt : longest.statusSince;
     const min = Math.round(gameMinutes(s.time - since));
-    const moreDocks = waiting.length >= 3 ? buyable('extraDock') : undefined;
+    const inboundMost = waiting.filter((t) => t.direction === 'inbound').length * 2 > waiting.length;
+    const moreDocks = waiting.length >= 3 ? buyable(s.building?.hub && inboundMost ? 'inboundDock' : 'extraDock') : undefined;
+    // a door one of them may use stands free: assign it; otherwise every such door is taken and they go to the next free
+    const free = waiting.some((t) => Object.values(s.docks).some((d) => !d.truckId && d.status === 'available' && d.conveyor !== 'fitting' && (d.mode === 'any' || d.mode === t.direction)));
+    // order trucks queueing while a second conveyor door stands free: one taken out loads orders too (never at a hub)
+    const belt = !free && waiting.some((t) => t.direction === 'outbound') ? spareConveyorDock(s) : undefined;
+    const tip = belt && !belt.truckId ? ` ${conveyorDoorTip(belt)}` : '';
+    const what = free ? `Assign a dock${moreDocks ? ' or add another one' : ''}.` : `Every door they may use is taken: they go to the next one free${moreDocks ? ', and another door adds one' : ''}.${tip}`;
     out.push({
       id: 'yard',
       tone: waiting.length >= 3 || min >= 25 ? 'warn' : 'info',
       title: waiting.length === 1 ? `${longest.id} is waiting for a dock` : `${waiting.length} trucks waiting for a dock`,
-      detail: `Longest wait ${fmtDuration(min)}. ${yardWhy(s, waiting)}Assign a dock${moreDocks ? ' or add another one' : ''}.`,
+      detail: `Longest wait ${fmtDuration(min)}. ${yardWhy(s, waiting)}${what}`,
       entity: { kind: 'truck', id: longest.id },
       upgrade: moreDocks,
     });
@@ -832,7 +850,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   // docked trucks that cannot progress
   for (const t of Object.values(s.trucks)) {
     if (t.status !== 'waiting' || !t.assignedDock) continue;
-    out.push({ id: `stuck:${t.id}`, tone: 'warn', title: `${t.id} stuck at Dock ${t.assignedDock.slice(1)}`, detail: t.note || 'Waiting', entity: { kind: 'truck', id: t.id } });
+    out.push({ id: `stuck:${t.id}`, tone: 'warn', title: `${t.id} stuck at ${doorName(s, t.assignedDock)}`, detail: t.note || 'Waiting', entity: { kind: 'truck', id: t.id } });
   }
   // people and forklifts crossing paths
   const safety = siteSafety(s);
@@ -918,7 +936,7 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   for (const d of Object.values(s.docks)) {
     if (!dockNeedsChecker(s, d.id) || checkerAt(s, d.id) || coming((m) => m.post?.kind === 'dock' && m.post.id === d.id)) continue;
     const detail = d.conveyor ? 'The driver lifts the load onto the conveyor alone, at about half the pace.' : 'Unloading and loading are slower: the operator signs for every pallet.';
-    out.push({ id: `chk:${d.id}`, tone: 'info', title: `No dock checker at Dock ${d.number}`, detail, entity: { kind: 'dock', id: d.id }, staff: true });
+    out.push({ id: `chk:${d.id}`, tone: 'info', title: `No dock checker at ${dockName(d)}`, detail, entity: { kind: 'dock', id: d.id }, staff: true });
   }
   if (s.staff && clerksAtGate(s) === 0 && !coming((m) => m.role === 'clerk')) {
     out.push({ id: 'kiosk', tone: 'info', title: 'Gate on self-service', detail: 'With no gate clerk, check-in takes 2.5 times as long.', entity: { kind: 'gate', id: 'gate' }, staff: true });
@@ -939,11 +957,15 @@ export function bottlenecks(s: GameState): Bottleneck[] {
   if (s.staff && L.sortingArea && sortersOnDuty(s) === 0 && !coming((m) => m.role === 'sorter')) {
     const lanes = sortLaneCounts(s, L);
     if (lanes.unsorted > 0) {
+      const n = lanes.unsorted;
+      // at the hub nobody else clears the chutes: the cages wait there and the line backs up to the inbound doors
       out.push({
         id: 'sorters',
         tone: 'warn',
-        title: 'Nobody at the sort benches',
-        detail: `${lanes.unsorted} pallet${lanes.unsorted === 1 ? '' : 's'} in the sort lanes go into the racks unscanned. Add a sorter for this shift.`,
+        title: L.hub ? 'Nobody in the sort hall' : 'Nobody at the sort benches',
+        detail: L.hub
+          ? `${n} cage${n === 1 ? ' waits' : 's wait'} at the chutes unscanned, and nothing reaches the holding rows. Add a sorter for this shift.`
+          : `${n} pallet${n === 1 ? '' : 's'} in the sort lanes go into the racks unscanned. Add a sorter for this shift.`,
         entity: { kind: 'slot', id: L.sortSlotIds[0]! },
         staff: true,
       });
@@ -1022,7 +1044,7 @@ export function yardWhy(s: GameState, waiting: Truck[]): string {
     if (shut) notes.push(`${shut} shut for a fault`);
     for (const d of open) {
       const t = d.truckId ? s.trucks[d.truckId] : undefined;
-      if (t?.status === 'waiting' && t.assignedDock === d.id && t.waitCause) notes.push(`Dock ${d.number}'s truck waits for ${HELD_FOR[t.waitCause] ?? 'its work'}`);
+      if (t?.status === 'waiting' && t.assignedDock === d.id && t.waitCause) notes.push(`${dockName(d)}'s truck waits for ${HELD_FOR[t.waitCause] ?? 'its work'}`);
     }
     const what = dir === 'inbound' ? plural(n, 'delivery', 'deliveries') : plural(n, 'order');
     parts.push(`${what} for ${may.length} ${dir === 'inbound' ? 'delivery' : 'order'} door${may.length === 1 ? '' : 's'}${notes.length ? ` (${notes.join(', ')})` : ''}`);
@@ -1115,7 +1137,7 @@ function clientIssues(s: GameState): Bottleneck[] {
       id: 'offers',
       tone: 'info',
       title: offers.length > 1 ? `${offers.length} contract offers waiting` : renewal ? `${first.client} would like to renew` : `Contract offer from ${first.client}`,
-      detail: `${offers.length > 1 ? 'The first expires' : 'Expires'} in ${fmtDuration(Math.max(0, gameMinutes(first.expiresAt - s.time)))}.${offerLine(s, first)} Weigh the extra work in the Contracts tab.`,
+      detail: `${offers.length > 1 ? 'The first expires' : 'Expires'} in ${remaining(first.expiresAt - s.time)}.${offerLine(s, first)} Weigh the extra work in the Contracts tab.`,
       entity: null,
       contracts: true,
     });

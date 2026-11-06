@@ -155,7 +155,11 @@ export function StaffPanel() {
         <p className={ps.hint}>
           Hourly pay for a rookie: operator ${STAFF.wagePerHour.operator}, dock checker ${STAFF.wagePerHour.checker}, gate clerk ${STAFF.wagePerHour.clerk}
           {v.floorRoles.includes('sorter') ? `, sorter $${STAFF.wagePerHour.sorter}` : ''} (skilled staff ${SKILL.payRise[1]} more, experts ${SKILL.payRise[2]}). No clerk: a slow
-          self-service kiosk; two: a fast lane.{v.floorRoles.includes('sorter') ? ' Sorters scan and label deliveries in the sort lanes; with none on a shift, pallets go into the racks unscanned.' : ''}
+          self-service kiosk; two: a fast lane.{v.floorRoles.includes('sorter')
+            ? v.hub
+              ? ' Sorters scan the cages in the sort hall and push them to the holding rows; with none on a shift, the cages wait at the chutes and the line backs up to the inbound doors.'
+              : ' Sorters scan and label deliveries in the sort lanes; with none on a shift, pallets go into the racks unscanned.'
+            : ''}
         </p>
       </Section>
 

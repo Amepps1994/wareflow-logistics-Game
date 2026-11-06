@@ -135,9 +135,10 @@ export interface ContractsView {
 
 const productNames = (skus: string[]) => skus.map((k) => product(k).name);
 
-/** Time left: minutes and hours, or days and hours from two days up. */
+/** Time left: minutes and hours, or days and hours from two days up ("under a minute" at the very end, never "0 min"). */
 export function remaining(simDelta: number): string {
   const m = Math.max(0, gameMinutes(simDelta));
+  if (Math.round(m) < 1) return 'under a minute';
   if (m < 48 * 60) return fmtDuration(m);
   const h = Math.round(m / 60);
   return h % 24 ? `${Math.floor(h / 24)} d ${h % 24} h` : `${h / 24} d`;

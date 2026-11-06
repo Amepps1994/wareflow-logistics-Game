@@ -4,15 +4,15 @@ import { DOCK_REPAIR, ECONOMY, EVENTS, FORKLIFT } from '../../config/balance';
 import { UPGRADE_BY_ID, upgradeCost } from '../../config/upgrades';
 import { LEVELS } from '../../config/levels';
 import { effectiveFixtures, upgradeEffectText, upgradeLimit } from '../../config/sites';
-import { HEADINGS, INTERIOR, forkliftHomeZone, type SiteLayout } from '../../layout/siteLayout';
+import { HEADINGS, INTERIOR, dockName, forkliftDocks, forkliftHomeZone, type SiteLayout } from '../../layout/siteLayout';
 import { DOCK_LANE, clearSpot } from '../../systems/taskSystem';
 import { createForklift } from '../../entities/factories';
 import { product } from '../../../data/products';
 import { creditLeft, dockRepairing, inboundFor, isDockedStatus, notify, record, spend } from '../helpers';
 import { creditBlocker } from '../../ui-model/blockers';
-import { growBlocker, nextSize, sizeNames, siteTrucks } from '../../config/warehouse';
+import { growBlocker, isHub, nextSize, sizeNames, siteTrucks } from '../../config/warehouse';
 import { gameMinutes } from '../../../utils/format';
-import { syncLayoutState } from '../createInitialState';
+import { hubSorters, syncLayoutState } from '../createInitialState';
 import { openPalletEvent, recountPallet as recountPalletImpl, repackPallet as repackPalletImpl, resolveEvent as resolveEventImpl } from '../../systems/eventSystem';
 import { restartStarterFlows } from '../../systems/contractSystem';
 import { bookingForSku, scheduleInbound } from '../../systems/scheduleSystem';
@@ -72,6 +72,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
   function setDockMode(dockId: string, mode: DockMode): CommandResult {
     const d = S().docks[dockId];
     if (!d) return fail('Unknown dock.');
+    if (d.side) return fail(`${dockName(d)} is built for ${d.side === 'north' ? 'deliveries' : 'orders'} only: a parcel hub's doors keep to their wall.`);
     if (d.conveyor && mode !== 'inbound') return fail(`Dock ${d.number} has a conveyor: it takes deliveries only. Take the conveyor out first.`);
     d.mode = mode;
     return ok(`Dock ${d.number}: ${mode === 'any' ? 'inbound & outbound' : `${mode} only`}`);
@@ -86,6 +87,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const c = ctx();
     const d = s.docks[dockId];
     if (!d) return fail('Unknown dock.');
+    if (isHub(s)) return fail(d.conveyor ? `${dockName(d)} has its conveyor.` : `${dockName(d)} loads orders: the hub's deliveries come in on the conveyors at the inbound doors (Upgrades → Additional inbound door for more).`);
     if (!effectiveFixtures(s).sortingArea) return fail('Build the sorting area first (Upgrades → Warehouse): the conveyors run to it.');
     if (d.conveyor) return fail(d.conveyor === 'fitting' ? `Dock ${d.number}'s conveyor is being fitted.` : `Dock ${d.number} already has a conveyor.`);
     const docks = Object.values(s.docks);
@@ -109,6 +111,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const s = S();
     const d = s.docks[dockId];
     if (!d) return fail('Unknown dock.');
+    if (d.side === 'north') return fail(`${dockName(d)} is a conveyor door: the hub's deliveries come in on it.`);
     if (!d.conveyor) return fail(`Dock ${d.number} has no conveyor.`);
     if (d.conveyor === 'fitted') {
       if (d.truckId) return fail(`A truck is at Dock ${d.number}: take the conveyor out once it has gone.`);
@@ -135,7 +138,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     const d = s.docks[dockId];
     if (!d) return fail('Unknown dock.');
     sendTractorTo(s, dockId);
-    return ok(`YT-1 heading for Dock ${d.number}`);
+    return ok(`YT-1 heading for ${dockName(d)}`);
   }
 
   function returnTractorToBay(): CommandResult {
@@ -268,15 +271,15 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
       const why = creditBlocker(creditLeft(s), ev.options.find((o) => o.id === 'repair')?.cost ?? 0);
       if (why) return fail(why);
       resolveEventImpl(ctx(), ev.id, 'repair');
-      return ok(`Repair crew dispatched to Dock ${d.number}.`);
+      return ok(`Repair crew dispatched to ${dockName(d)}.`);
     }
     // a crew already on its way cannot be hurried: a second click is not a second bill
-    if (dockRepairing(s, d)) return ok(`Dock ${d.number} is already due back in ${Math.max(1, Math.ceil(d.offlineUntil - s.time))} s.`);
+    if (dockRepairing(s, d)) return ok(`${dockName(d)} is already due back in ${Math.max(1, Math.ceil(d.offlineUntil - s.time))} s.`);
     const why = creditBlocker(creditLeft(s), DOCK_REPAIR.cost);
     if (why) return fail(why);
-    spend(ctx(), DOCK_REPAIR.cost, `Repair Dock ${d.number}`, 'fee');
+    spend(ctx(), DOCK_REPAIR.cost, `Repair ${dockName(d)}`, 'fee');
     d.offlineUntil = Math.min(d.offlineUntil, s.time + DOCK_REPAIR.seconds);
-    return ok(`Repair crew dispatched to Dock ${d.number}.`);
+    return ok(`Repair crew dispatched to ${dockName(d)}.`);
   }
 
   function setAutopilot(on: boolean): CommandResult {
@@ -400,7 +403,7 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
         const n = Object.keys(s.forklifts).length + 1;
         const L = syncLayoutState(s);
         const f = placeNewForklift(s, L, n);
-        f.homeZone = forkliftHomeZone(L.docks.length, n);
+        f.homeZone = forkliftHomeZone(forkliftDocks(L).length, n);
         f.operator = 'No operator';
         syncRoster(s);
         detail = s.staffing.roster.autoCrew
@@ -411,6 +414,11 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
       case 'extraDock': {
         syncLayoutState(s);
         detail = `${upgradeEffectText(def, level + 1, s)}. Add a dock checker for the new door in the Staff tab.`;
+        break;
+      }
+      case 'inboundDock': {
+        syncLayoutState(s);
+        detail = `${upgradeEffectText(def, level + 1, s)}: deliveries unload onto it and ride the line to the sort hall. Add a dock checker for the new door in the Staff tab.`;
         break;
       }
       case 'yardTractor':
@@ -472,13 +480,29 @@ export function operationsCommands({ S, ctx }: CommandEnv) {
     if (why) return fail(why);
     const next = nextSize(s)!;
     if (s.economy.cash < next.cost) return fail(`Not enough cash: $${next.cost.toLocaleString('en-US')} needed.`);
-    const docksBefore = Object.keys(s.docks).length;
+    const before = Object.values(s.docks);
     spend(c, next.cost, `Grew into a ${next.name.toLowerCase()}`, 'purchase');
     s.building = { ...s.building, size: next.size, expansions: (s.building?.expansions ?? 0) + 1 };
     const L = syncLayoutState(s);
-    const newDocks = L.docks.length - docksBefore;
-    const built = [newDocks > 0 ? (newDocks === 1 ? `Dock ${L.docks.length}` : `${newDocks} docks`) : '', `${next.adds.rackFaces} more rack line${next.adds.rackFaces === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
-    const detail = `${built} built, and ${sizeNames(siteTrucks(s))} can come in now. Bigger contract offers will follow.${newDocks > 0 ? ' Add a dock checker for the new door in the Staff tab.' : ''}`;
+    // a hub's bigger hall takes a bigger sorting crew: a sorter more on every shift
+    if (s.building.hub) {
+      const n = hubSorters(s);
+      for (const sh of SHIFT_IDS) s.staffing.roster.counts[sh].sorter = Math.max(s.staffing.roster.counts[sh].sorter, n);
+      syncRoster(s);
+    }
+    // at a hub the new doors are loading docks in the south wall and inbound doors in the north wall, named apart
+    const added = L.docks.filter((d) => !before.some((b) => b.id === d.id));
+    const newDocks = added.length;
+    const words = (ds: typeof added, one: string, many: string) => (ds.length === 1 ? `${one} ${ds[0]!.number}` : ds.length > 1 ? `${ds.length} ${many}` : '');
+    const built = [
+      words(added.filter((d) => d.side !== 'north'), 'Dock', 'docks'),
+      words(added.filter((d) => d.side === 'north'), 'Inbound door', 'inbound doors'),
+      `${next.adds.rackFaces} more rack line${next.adds.rackFaces === 1 ? '' : 's'}`,
+    ]
+      .filter(Boolean)
+      .join(', ')
+      .replace(/, ([^,]*)$/, ' and $1');
+    const detail = `${built} built, and ${sizeNames(siteTrucks(s))} can come in now. Bigger contract offers will follow.${newDocks > 0 ? ` Add a dock checker for the new door${newDocks === 1 ? '' : 's'} in the Staff tab.` : ''}`;
     c.fx.push({ type: 'sound', id: 'success' });
     notify(c, 'success', `${s.siteName} is now a ${next.name.toLowerCase()}`, detail, null, true, newDocks > 0 ? 'staff' : 'contracts');
     return ok(`Grew into a ${next.name.toLowerCase()}. ${detail}`);

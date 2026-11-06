@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { harness, quiet, type Harness } from './harness';
+import { classicUnit, harness, quiet, type Harness } from './harness';
 import { SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { STAFF } from '../src/game/config/staff';
 import { UPGRADE_BY_ID } from '../src/game/config/upgrades';
@@ -34,11 +34,13 @@ function sorting(sorters = 1): Harness {
 const inSortLane = (s: GameState, L: ReturnType<Harness['L']>) => Object.values(s.pallets).filter((p) => p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'sort');
 
 test('a site without the sorting area can buy it at any size; built, it adds eight sort lanes off the cross aisle, a sorter on every shift and a conveyor', () => {
-  // a small unit from a career started before the sorting area came built in
+  // a small unit from a career started before the sorting area came built in (the classic building, no hub)
   const small = harness({ start: 'unit' });
+  classicUnit(small.s);
   delete small.s.building!.sorting;
   for (const d of Object.values(small.s.docks)) {
     delete d.conveyor;
+    delete d.beltAt;
     d.mode = 'any';
   }
   for (const shift of ['day', 'evening', 'night'] as const) small.s.staffing.roster.counts[shift].sorter = 0;

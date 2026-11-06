@@ -8,13 +8,13 @@
  */
 import type { Dock, EntityRef, Forklift, GameState, NotificationLink, Pallet, Truck } from '../../types/game';
 import { runCommand, useGameStore } from '../../stores/gameStore';
-import { clockString, fmtDuration, fmtMoney, gameMinutes, isSet } from '../../utils/format';
+import { clockString, fmtDuration, fmtMoney, gameMinutes, isSet, plural } from '../../utils/format';
 import { useUiStore, type MenuItem } from '../../stores/uiStore';
 import type { CommandResult } from '../../game/simulation/commands';
 import { truckAtRest } from '../../game/systems/truckSystem';
 import { crewed } from '../../game/systems/staffSystem';
 import { creditLeft, dockRepairing, isDockedStatus, palletWorldPos } from '../../game/simulation/helpers';
-import { getLayout, dockX, BUILDING, type SiteLayout } from '../../game/layout/siteLayout';
+import { getLayout, dockName, dockWallZ, dockX, type SiteLayout } from '../../game/layout/siteLayout';
 import { DOCK_REPAIR, ECONOMY, FORKLIFT } from '../../game/config/balance';
 import { product } from '../../data/products';
 import { TRUCK_STATUS_LABEL, entityLabel } from '../../game/ui-model/describe';
@@ -222,7 +222,7 @@ export function dockOptionsForTruck(s: GameState, t: Truck): DockOption[] {
     const queue = st === 'busy';
     const action: Action = {
       id: `assign:${d.id}`,
-      label: queue ? `Queue for Dock ${d.number}` : `Assign Dock ${d.number}`,
+      label: queue ? `Queue for ${dockName(d)}` : `Assign ${dockName(d)}`,
       hint: detail,
       icon: 'dock',
       primary: best?.id === d.id,
@@ -237,7 +237,7 @@ export function truckActions(s: GameState, t: Truck): Action[] {
   const out: Action[] = [];
   const rest = truckAtRest(t);
   const docked = isDockedStatus(t);
-  const committed = t.status === 'movingToDock' || t.status === 'docking' || docked;
+  const committed = t.status === 'movingToDock' || t.status === 'docking' || docked || rest === 'approach';
   const leaving = t.status === 'leaving' || t.status === 'inTransit' || t.status === 'completed';
   const sh = s.shipments[t.shipmentId];
   if (!committed && !leaving && t.spawned) {
@@ -273,7 +273,7 @@ export function truckActions(s: GameState, t: Truck): Action[] {
     } else if (t.direction === 'inbound' && t.cargo.length && sh && sh.status !== 'delivered' && sh.picked > 0) {
       // part-unloaded, at its door or moved to staging since: what came off is received, the rest goes back
       label = 'Send away unfinished';
-      hint = `${t.cargo.length} pallets go back to the supplier`;
+      hint = `${plural(t.cargo.length, 'pallet')} ${t.cargo.length === 1 ? 'goes' : 'go'} back to the supplier`;
       danger = true;
     } else if ((!docked || t.direction === 'inbound') && sh && sh.status !== 'delivered') {
       // nothing off it yet (at its door too): the delivery is refused
@@ -303,7 +303,7 @@ export function truckActions(s: GameState, t: Truck): Action[] {
 // ---------------------------------------------------------------------------
 
 export function forkliftReady(s: GameState, f: Forklift): string | null {
-  if (f.brokenUntil > s.time) return 'broken down';
+  if (f.brokenUntil > s.time) return inService(s, f) ? 'in service' : 'broken down';
   if (f.battery <= FORKLIFT.criticalBattery) return 'battery flat';
   return null;
 }
@@ -362,7 +362,7 @@ export function forkliftsForPallet(s: GameState, L: SiteLayout, p: Pallet): { f:
 
 export function palletPickActions(s: GameState, p: Pallet): Action[] {
   const L = getLayout(s);
-  if (p.loc.kind === 'forklift' || p.loc.kind === 'conveyor') return [];
+  if (p.loc.kind === 'forklift' || p.loc.kind === 'staff' || p.loc.kind === 'conveyor') return [];
   // a recount already paid for is not lost: the pick-up puts the records right (once a forklift is counting it, it is left to finish)
   const task = p.taskId ? s.tasks[p.taskId] : undefined;
   const recount = task?.type === 'recount' && task.status !== 'active';
@@ -386,6 +386,7 @@ export function palletPickActions(s: GameState, p: Pallet): Action[] {
 const UNFIT: Record<string, [string, string]> = {
   carrying: ['is carrying a pallet', 'are carrying pallets'],
   'broken down': ['is broken down', 'are broken down'],
+  'in service': ['is in service', 'are in service'],
   'battery flat': ['has a flat battery', 'have flat batteries'],
 };
 
@@ -395,6 +396,7 @@ const andList = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).jo
 /** Why the pallet panel has no pick-up button for a pallet (palletPickActions is empty), or '' when it has one. */
 export function palletPickBlocked(s: GameState, p: Pallet): string {
   if (p.loc.kind === 'forklift') return `${p.loc.forkliftId} is carrying it.`;
+  if (p.loc.kind === 'staff') return `${s.staff[p.loc.memberId]?.name ?? 'A sorter'} is pushing it to a holding row.`;
   if (p.loc.kind === 'conveyor') return 'It is on the conveyor: it drops into a sort lane in the sorting area.';
   if (palletPickActions(s, p).length) return '';
   const by = new Map<string, string[]>();
@@ -492,12 +494,15 @@ export function dockActions(s: GameState, d: Dock): Action[] {
 /** Fit a conveyor to the dock (or take it out): the sorting area's conveyors carry its deliveries to the sort lanes. */
 export function conveyorActions(s: GameState, d: Dock): Action[] {
   if (!effectiveFixtures(s).sortingArea) return [];
+  // a parcel hub's doors keep to their wall: the inbound doors have their conveyors, the loading doors never get one
+  if (d.side) return [];
   if (d.conveyor) {
     return [
       {
         id: 'conveyor:out',
         label: d.conveyor === 'fitting' ? 'Stop fitting the conveyor' : 'Take the conveyor out',
-        hint: 'Forklifts load and unload at this door again',
+        // nothing is refunded either way (the command takes it out as it stands): said before the press, not after
+        hint: d.conveyor === 'fitting' ? 'Forklifts work this door again; the fitting fee is not refunded' : 'Forklifts load and unload at this door again',
         icon: 'conveyor',
         run: () => runCommand('removeConveyor', d.id),
       },
@@ -529,7 +534,7 @@ export function sendTractorAction(s: GameState, dockId: string, primary = false,
   const there = !!y.at && y.at !== 'bay' && y.dockId === dockId && !y.leg;
   return {
     id: `tractor:${dockId}`,
-    label: short ? `To Dock ${d.number}` : `Send ${y.id} to Dock ${d.number}`,
+    label: short ? `To ${dockName(d)}` : `Send ${y.id} to ${dockName(d)}`,
     hint: there ? 'Already there' : 'Wait beside this door',
     icon: 'tractor',
     primary,
@@ -617,9 +622,10 @@ function forkliftOrders(s: GameState, L: SiteLayout, f: Forklift, target: PickTa
     }
   } else if (ref?.kind === 'dock') {
     const d = s.docks[ref.id];
-    if (d) {
-      if (carrying) out.push({ id: 'deliver', label: `Deliver to Dock ${d.number}`, hint: product(carrying.sku).name, icon: 'deliver', primary: true, run: () => runCommand('forkliftDeliverToDock', f.id, d.id) });
-      else out.push({ id: 'move', label: `Drive to Dock ${d.number}`, icon: 'move', run: () => runCommand('forkliftMoveTo', f.id, dockX(d.id), BUILDING.z1 - 2.5) });
+    // (no forklift works a hub's inbound doors: their deliveries ride the conveyors)
+    if (d && d.side !== 'north') {
+      if (carrying) out.push({ id: 'deliver', label: `Deliver to ${dockName(d)}`, hint: product(carrying.sku).name, icon: 'deliver', primary: true, run: () => runCommand('forkliftDeliverToDock', f.id, d.id) });
+      else out.push({ id: 'move', label: `Drive to ${dockName(d)}`, icon: 'move', run: () => runCommand('forkliftMoveTo', f.id, dockX(d.id), dockWallZ(d.id) - 2.5) });
     }
   } else if (ref?.kind === 'truck') {
     const t = s.trucks[ref.id];

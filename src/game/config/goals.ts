@@ -173,7 +173,7 @@ export const GOALS: GoalDef[] = [
     id: 'by-demand',
     chapter: 0,
     title: 'Store by demand',
-    detail: 'Overview tab → Storage: fast movers go nearest the docks, so every pick is a shorter trip.',
+    detail: 'Stock tab → Storage: fast movers go nearest the docks, so every pick is a shorter trip.',
     reward: 500,
     format: 'flag',
     measure: (f) => flag(f.byDemand),

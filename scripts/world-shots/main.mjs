@@ -107,9 +107,18 @@ const START = `(async () => {
   if (!(await until(() => window.__wf && window.__wf.game.getState().started, 20000))) return 'the game did not start';
   window.__wf.game.getState().setSpeed(0);
   ${HUD ? '' : `const st = document.createElement('style'); st.textContent = '[data-hud] { display: none !important; } body * { visibility: hidden !important; } canvas.wf-canvas { visibility: visible !important; }'; document.head.appendChild(st);`}
+  // the first frames compile the scene's shaders and upload its meshes, which can hold the picture for a few seconds
+  // on a loaded PC: the first shot waits for frames to come again (a camera pose to settle takes ~2.6 s after that)
+  let frames = 0;
+  const count = () => { frames++; if (frames < 30) requestAnimationFrame(count); };
+  requestAnimationFrame(count);
+  await until(() => frames >= 30, 15000);
   await sleep(1500);
   return 'ok';
 })()`;
+
+/** Resolves once the page has drawn 20 more frames (at most 15 s). */
+const FRAMES = `new Promise((done) => { let n = 0; const t = setTimeout(done, 15000); const tick = () => { if (++n >= 20) { clearTimeout(t); done(true); } else requestAnimationFrame(tick); }; requestAnimationFrame(tick); })`;
 
 const POSE = (s) => `(() => {
   const wf = window.__wf;
@@ -172,7 +181,9 @@ app.whenReady().then(async () => {
     }
     for (const s of HITCH > 0 ? [] : LIST) {
       await win.webContents.executeJavaScript(POSE(s), true);
-      // the roof, the doors and the weather ease in over a second or two
+      // what comes into view is uploaded on its first frames (a stall on a loaded PC): wait for frames to come again,
+      // then the roof, the doors and the weather ease in over a second or two
+      await win.webContents.executeJavaScript(FRAMES, true);
       await sleep(s.weather === 'clear' ? 2600 : 4000);
       if (s.run) {
         // let the game play a few seconds so vehicles are caught mid-move, then hold it for the shot

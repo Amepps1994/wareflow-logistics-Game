@@ -14,10 +14,10 @@
  * the unit the trucks are vans, TRK-2481 brings 5 pallets and TRK-2489's order
  * is staged at Dock 1.
  */
-import type { GameState, TruckKind } from '../../types/game';
+import type { Dock, GameState, TruckKind } from '../../types/game';
 import { SAVE, START_CASH, START_REPUTATION, EVENTS, TICK, SIM_SECONDS_PER_GAME_MINUTE } from '../config/balance';
 import { TRUCK_SPECS } from '../config/vehicles';
-import { getLayout, INTERIOR, STALL_XS, DOCK_XS, HEADINGS, forkliftHomeZone, type SiteLayout } from '../layout/siteLayout';
+import { getLayout, INTERIOR, STALL_XS, DOCK_XS, HEADINGS, forkliftDocks, forkliftHomeZone, type SiteLayout } from '../layout/siteLayout';
 import { dockedChain, roadToGate, stallChain } from '../layout/truckRoutes';
 import { createForklift, createPallet, createShipment, createTask, createTruck } from '../entities/factories';
 import { makeContext } from './context';
@@ -26,6 +26,7 @@ import { DOCK_LANE, startTask } from '../systems/taskSystem';
 import { refreshActiveSkus, TUTORIAL_TRUCK } from '../systems/progressionSystem';
 import { emptySlotting } from '../systems/slottingSystem';
 import { crewAtPosts, emptyStaffing } from '../systems/staffSystem';
+import { STAFF } from '../config/staff';
 import { nextRandom } from './rng';
 import { product } from '../../data/products';
 import { XP_CURVE } from '../config/levels';
@@ -40,7 +41,7 @@ import { emptyAppointments } from '../systems/appointments';
 import { emptyTraffic } from '../systems/trafficMeter';
 import { emptyMaintenance } from '../systems/maintenance';
 import { NOT_SET } from '../../utils/format';
-import { newBuilding } from '../config/warehouse';
+import { newHubBuilding } from '../config/warehouse';
 import { openWithConveyors } from '../systems/conveyorSystem';
 
 export interface NewGameOptions {
@@ -154,22 +155,30 @@ export function emptyState(seed: number, siteId: SiteId = 'southfield'): GameSta
 export function syncLayoutState(s: GameState): SiteLayout {
   const L = getLayout(s);
   for (const id of Object.keys(L.slots)) s.slots[id] ??= { palletId: null, reservedBy: null };
-  // a new door at a site whose deliveries ride conveyors loads orders, like the site's other forklift doors
-  const split = Object.values(s.docks).some((d) => d.conveyor);
+  // a new door at a site whose deliveries ride conveyors loads orders, like the site's other forklift doors; at the
+  // hub every door is built for one kind of truck: the south wall's load orders, the north wall's are conveyor doors
+  const split = L.hub || Object.values(s.docks).some((d) => d.conveyor);
   for (const d of L.docks) {
-    s.docks[d.id] ??= {
+    if (s.docks[d.id]) continue;
+    const dock: Dock = {
       id: d.id,
       number: d.number,
       status: 'available',
       truckId: null,
       queue: [],
-      mode: split ? 'outbound' : 'any',
+      mode: d.side === 'north' ? 'inbound' : split ? 'outbound' : 'any',
       offlineUntil: 0,
       faultEventId: null,
       trucksToday: 0,
       busyTime: 0,
       door: 0,
     };
+    if (L.hub) dock.side = d.side;
+    if (d.side === 'north') {
+      dock.conveyor = 'fitted';
+      dock.beltAt = s.time;
+    }
+    s.docks[d.id] = dock;
   }
   for (const c of L.chargers) s.chargers[c.id] ??= { id: c.id, forkliftId: null, sessionsToday: 0, energyToday: 0 };
   refreshActiveSkus(s);
@@ -207,9 +216,9 @@ export function createInitialState(opts: NewGameOptions): GameState {
   const seed = opts.seed ?? 20481;
   const unit = opts.start === 'unit';
   const s = emptyState(seed);
-  // the small unit plays under the warehouse sizes, and opens with its sorting area and a conveyor from Dock 2
-  // (the classic building keeps its old fixtures)
-  if (unit) s.building = { ...newBuilding(1), sorting: true };
+  // the small unit plays under the warehouse sizes, as a parcel hub: its sort hall, two van doors for the orders and
+  // an inbound conveyor door in the north wall (the classic building keeps its old fixtures)
+  if (unit) s.building = newHubBuilding(1);
   s.tutorial = { active: opts.tutorial, step: 0, done: false, offered: true };
   s.settings.autopilot = !opts.tutorial;
   // Southfield's two opening clients; their own trucks start about 16 min in
@@ -238,11 +247,11 @@ export function createInitialState(opts: NewGameOptions): GameState {
   fl1.parkedAt = `P:${park0.x}`;
   fl1.battery = 82;
   fl1.efficiency = 0.68;
-  fl1.homeZone = forkliftHomeZone(L.docks.length, 1);
+  fl1.homeZone = forkliftHomeZone(forkliftDocks(L).length, 1);
   const fl2 = createForklift(s, 2, DOCK_XS[0]!, -20.2, HEADINGS.south);
   fl2.battery = 61;
   fl2.efficiency = 0.72;
-  fl2.homeZone = forkliftHomeZone(L.docks.length, 2);
+  fl2.homeZone = forkliftHomeZone(forkliftDocks(L).length, 2);
   fl2.movesToday = 14;
   fl1.movesToday = 9;
 
@@ -539,14 +548,14 @@ export function createInitialState(opts: NewGameOptions): GameState {
     severity: 'info',
     title: 'Shift started',
     body: unit
-      ? `${s.siteName}: a small unit with 2 van doors, 2 forklifts and ${s.metrics.stockAtDayStart.toLocaleString('en-US')} units in stock. Grow it to take lorries, then artics.`
+      ? `${s.siteName}: a small parcel hub with 2 van doors for the orders, an inbound conveyor door, 2 forklifts and ${s.metrics.stockAtDayStart.toLocaleString('en-US')} units in stock. Grow it to take lorries, then artics.`
       : `${s.siteName}: 3 docks, 2 forklifts, ${s.metrics.stockAtDayStart.toLocaleString('en-US')} units in stock.`,
     entity: null,
     read: false,
   });
   // the opening shipments belong to the starter clients
   adoptShipments(s);
-  // a dock checker for every door, and a sorter on every shift; deliveries ride the conveyor from Dock 2, Dock 1 loads orders
+  // a dock checker for every door, and a sorter on every shift; deliveries ride the conveyor from the inbound door
   if (unit) {
     s.staffing = emptyStaffing(L.docks.length);
     withSorters(s);
@@ -575,11 +584,34 @@ export interface SiteOpening {
  * stock from the site catalogue, the first contracts already booked so the
  * yard comes alive within minutes, and the opening cost on its ledger.
  */
+/**
+ * The small unit as a career started between 1.7 and the parcel hub has it: the classic building with its sorting
+ * area, a conveyor at Dock 2 and Dock 1 loading orders. A new career opens as a hub (its inbound door in the north
+ * wall); this turns a fresh unit back into the older one, for the tests of that building and the peaks suite's A/B.
+ */
+export function toClassicUnit(s: GameState): GameState {
+  s.building = { size: 1, expansions: 0, sorting: true };
+  for (const id of Object.keys(s.docks)) if (id.startsWith('N')) delete s.docks[id];
+  for (const d of Object.values(s.docks)) {
+    delete d.side;
+    delete d.conveyor;
+    delete d.beltAt;
+    d.mode = 'outbound';
+  }
+  const d2 = s.docks.D2!;
+  d2.conveyor = 'fitted';
+  d2.mode = 'inbound';
+  d2.beltAt = s.time;
+  for (const m of Object.values(s.staff ?? {})) if (m.post?.kind === 'dock' && !s.docks[m.post.id]) m.post = null;
+  return s;
+}
+
 export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
   const site = siteDef(siteId);
   const s = emptyState(o.seed, siteId);
-  // a site opened now opens at its size, with the fixtures that size gives it, and its sorting area and conveyors
-  s.building = { ...newBuilding(site.size), sorting: true };
+  // a site opened now opens at its size as a parcel hub, with the fixtures that size gives it, its sort hall and its
+  // inbound conveyor doors
+  s.building = newHubBuilding(site.size);
   s.time = o.time;
   s.tick = o.tick;
   s.day = o.day;
@@ -594,8 +626,8 @@ export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
   s.lastQueueAlert = o.time - 1000;
   s.metrics.lastSampleAt = o.time;
   const L = syncLayoutState(s);
-  // deliveries ride the conveyors from the docks nearest the sorting area (two at a site with four doors or more);
-  // in before the first order is booked, so it is planned at a door the forklifts load at
+  // (a classic building would get its conveyors here, at the docks nearest the sorting area; the hub's inbound
+  // doors come with theirs, so the first order is planned at a door the forklifts load at)
   openWithConveyors(s, L.docks.length >= 4 ? 2 : 1);
   s.lowStockAlerted = [];
   const ctx = makeContext(s, [], TICK);
@@ -609,7 +641,7 @@ export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
     f.parked = Math.abs(INTERIOR.crossZ - spot.z);
     f.parkedAt = `P:${spot.x}`;
     f.battery = 78 + Math.round(nextRandom(s) * 20);
-    f.homeZone = forkliftHomeZone(L.docks.length, i + 1);
+    f.homeZone = forkliftHomeZone(forkliftDocks(L).length, i + 1);
     f.idleSince = o.time;
   }
 
@@ -642,7 +674,20 @@ export function createSiteState(siteId: SiteId, o: SiteOpening): GameState {
   return s;
 }
 
-/** A sorter on every shift, for a site that opens with its sorting area. */
+/**
+ * A sorter on every shift, for a site that opens with its sorting area; two at a parcel hub, where the sorters scan
+ * at the chute bank and push the cages to the holding rows (one scans while the other is away with a cage).
+ */
 function withSorters(s: GameState): void {
-  for (const shift of Object.values(s.staffing.roster.counts)) shift.sorter = Math.max(1, shift.sorter);
+  const n = hubSorters(s);
+  for (const shift of Object.values(s.staffing.roster.counts)) shift.sorter = Math.max(n, shift.sorter);
+}
+
+/**
+ * Sorters a shift a site opens with: one; at a hub two more than its size (three at the unit, four at a warehouse
+ * and at a distribution centre: they push the cages as well as scan them), with room under the most a shift can
+ * have for the player to add one.
+ */
+export function hubSorters(s: GameState): number {
+  return s.building?.hub ? Math.min(STAFF.maxSorters - 1, 2 + s.building.size) : 1;
 }

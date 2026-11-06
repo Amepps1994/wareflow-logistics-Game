@@ -8,14 +8,14 @@ import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
 import { adjustReputation, isDockedStatus, leaveBy, notify, record, slotAccepts, slotFree, truckCenter } from '../simulation/helpers';
 import { deliverInbound } from './shipmentSystem';
-import { sendToExit, sendToStall, setTruckStatus, truckAtRest } from './truckSystem';
+import { northLaneQueue, sendToExit, sendToStall, setTruckStatus, truckAtRest } from './truckSystem';
 import { cancelTask, taskPriority } from './taskSystem';
 import { clamp } from '../../utils/math';
 import { product } from '../../data/products';
 import { NOT_SET, isSet, plural } from '../../utils/format';
 import { TRUCK } from '../config/balance';
 import { TUTORIAL_STEP } from '../config/tutorial';
-import { DOCK_WALL_Z } from '../layout/siteLayout';
+import { dockName, dockWallZ } from '../layout/siteLayout';
 
 /** One pass over the task list per tick, instead of one per docked truck. */
 interface TaskScan {
@@ -55,7 +55,7 @@ export function dockSystem(ctx: SimContext): void {
       d.faultEventId = null;
       const t = d.truckId ? s.trucks[d.truckId] : undefined;
       d.status = t ? (isDockedStatus(t) ? 'occupied' : 'reserved') : 'available';
-      record(ctx, 'success', `Dock ${d.number} back online`, 'The door fault has been repaired.', { kind: 'dock', id: d.id });
+      record(ctx, 'success', `${dockName(d)} back online`, 'The door fault has been repaired.', { kind: 'dock', id: d.id });
     }
     const t = d.truckId ? s.trucks[d.truckId] : undefined;
     if (d.truckId && !t) {
@@ -69,7 +69,7 @@ export function dockSystem(ctx: SimContext): void {
     // the roll-up door is heard as it starts to open for a docked truck and as it starts to close after one
     if ((was <= 0 && d.door > 0) || (was >= 1 && d.door < 1)) {
       const at = ctx.L.docks.find((k) => k.id === d.id);
-      if (at) ctx.fx.push({ type: 'sound', id: 'dockDoor', x: at.x, z: DOCK_WALL_Z });
+      if (at) ctx.fx.push({ type: 'sound', id: 'dockDoor', x: at.x, z: dockWallZ(d.id) });
     }
     if (t) t.doors = clamp(t.doors + (docked ? dt * 1.2 : -dt * 1.2), 0, 1);
     if (docked && t) {
@@ -126,7 +126,7 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
         const p = s.pallets[pid];
         if (!p || p.taskId || p.loc.kind !== 'slot') continue;
         const def = ctx.L.slots[p.loc.slotId];
-        if (def?.kind !== 'stage') continue;
+        if (def?.kind !== 'stage' && def?.kind !== 'hold') continue;
         const k = createTask(s, 'load', { kind: 'slot', slotId: p.loc.slotId }, { kind: 'truck', truckId: t.id }, {
           palletId: pid,
           truckId: t.id,
@@ -151,7 +151,7 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
     const inFlight = scan.liveShipments.has(sh.id);
     if (sh.short > 0 && !inFlight && s.time + ctx.dt > leaveBy(sh)) {
       if (s.settings.autopilot && !t.manual) {
-        notify(ctx, 'warning', `${t.id} left part-loaded`, `${sh.short} pallet(s) short for ${sh.id}. Autopilot dispatched what was ready.`, { kind: 'truck', id: t.id });
+        notify(ctx, 'warning', `${t.id} left part-loaded`, `${plural(sh.short, 'pallet')} short for ${sh.id}. Autopilot dispatched what was ready.`, { kind: 'truck', id: t.id });
         finishAtDock(ctx, t);
         return;
       }
@@ -161,7 +161,7 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
           ctx,
           'warning',
           `${t.id} has missed its departure`,
-          `${sh.short} pallet(s) short for ${sh.id}, and the autopilot won't dispatch a truck you are handling. Dispatch it part-loaded or wait for stock.`,
+          `${plural(sh.short, 'pallet')} short for ${sh.id}, and the autopilot won't dispatch a truck you are handling. Dispatch it part-loaded or wait for stock.`,
           { kind: 'truck', id: t.id },
         );
       }
@@ -174,7 +174,7 @@ function serviceDockedTruck(ctx: SimContext, d: Dock, t: Truck, scan: TaskScan):
   const stalled = s.time - t.lastProgressAt > 18 && !working;
   if (offline) {
     setTruckStatus(t, 'waiting', s.time);
-    t.note = `Dock ${d.number} is offline`;
+    t.note = `${dockName(d)} is offline`;
     t.waitCause = 'fault';
   } else if (stalled) {
     setTruckStatus(t, 'waiting', s.time);
@@ -208,7 +208,7 @@ function waitReason(ctx: SimContext, t: Truck, scan: TaskScan): { note: string; 
   const blocked = tasks.find((k) => k.blockedReason);
   if (blocked) return { note: blocked.blockedReason, cause: blocked.heldBy ? 'lanes' : causeOfBlock(blocked.blockedReason) };
   if (t.direction === 'outbound' && sh) {
-    if (sh.short > 0) return { note: `Waiting for stock: ${sh.short} pallet(s) short`, cause: 'stock' };
+    if (sh.short > 0) return { note: `Waiting for stock: ${plural(sh.short, 'pallet')} short`, cause: 'stock' };
     if (scan.pickingShipments.has(sh.id)) return { note: 'Waiting for picks', cause: 'picking' };
   }
   if (tasks.length) return { note: 'Waiting for a free forklift', cause: 'forklift' };
@@ -384,7 +384,7 @@ function freeDoorForReady(ctx: SimContext): void {
       ctx,
       'info',
       `${t.id} moved to staging bay ${(t.stall ?? 0) + 1}`,
-      `Its order is ${sh.short} pallet(s) short of stock, so it gives Dock ${d.number} up to a truck that is ready to load. It gets a door back once its stock is in.`,
+      `Its order is ${plural(sh.short, 'pallet')} short of stock, so it gives Dock ${d.number} up to a truck that is ready to load. It gets a door back once its stock is in.`,
       { kind: 'truck', id: t.id },
     );
     return;
@@ -427,10 +427,11 @@ export function yardAutopilot(ctx: SimContext): void {
     if (t.direction !== 'inbound' || t.waitCause !== 'storage' || t.assignedDock) continue;
     if (!outboundWaiting || storageRoom(ctx, t) >= t.cargo.length) t.waitCause = null;
   }
-  // a door being fitted with a conveyor takes nobody new (layout/conveyors.ts)
+  // a door being fitted with a conveyor takes nobody new (layout/conveyors.ts); a hub's eastmost inbound door takes
+  // one follower while a truck has it, which drives round and waits on the north dock lane (truckSystem followerMayGo)
   const free = Object.values(s.docks)
-    .filter((d) => !d.truckId && d.status === 'available' && d.queue.length === 0 && d.conveyor !== 'fitting')
-    .sort((a, b) => a.number - b.number);
+    .filter((d) => (!d.truckId && d.status === 'available' && d.queue.length === 0 && d.conveyor !== 'fitting') || northLaneQueue(s, d))
+    .sort((a, b) => Number(!!a.truckId) - Number(!!b.truckId) || a.number - b.number);
   if (!free.length) return;
   const candidates = Object.values(s.trucks).filter((t) => {
     if (t.assignedDock || t.hold || t.tutorial) return false;
@@ -475,8 +476,11 @@ export function yardAutopilot(ctx: SimContext): void {
       if (planned) dock = planned;
     }
     t.assignedDock = dock.id;
-    dock.truckId = t.id;
-    dock.status = 'reserved';
+    if (dock.truckId) dock.queue.push(t.id);
+    else {
+      dock.truckId = t.id;
+      dock.status = 'reserved';
+    }
     free.splice(free.indexOf(dock), 1);
   }
 }

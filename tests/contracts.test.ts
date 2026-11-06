@@ -502,6 +502,10 @@ test('time left reads in days and hours from two days up', () => {
   assert.equal(remaining(hours(3.5)), '3 h 30 min');
   assert.equal(remaining(hours(50)), '2 d 2 h');
   assert.equal(remaining(hours(72) - min(0.4)), '3 d');
+  // at the very end, never "0 min"
+  assert.equal(remaining(min(0.3)), 'under a minute');
+  assert.equal(remaining(-min(5)), 'under a minute');
+  assert.equal(remaining(min(1)), '1 min');
 });
 
 test('a client holding plenty of stock skips its routine delivery (extra loads do not overfill the racks)', () => {

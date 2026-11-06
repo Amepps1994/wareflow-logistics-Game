@@ -26,6 +26,8 @@ import { ensureTractor } from '../systems/yardSystem';
 import { cancelTask } from '../systems/taskSystem';
 import { isBeltClaim } from '../systems/conveyorSystem';
 import { assignBays, crewAtPosts, emptyStaffing, ensureSkills } from '../systems/staffSystem';
+import { getLayout } from '../layout/siteLayout';
+import { slotAccepts, slotFree } from '../simulation/helpers';
 import { adoptShipments, emptyContracts, judgedFrom, signStarters } from '../systems/contractSystem';
 import { SLA } from '../config/contracts';
 import { IN_DESKTOP_APP, flushSaves } from '../desktop';
@@ -471,6 +473,9 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
   // v9 → v10: the weather (`weather` on the state, `weatherMinutes` on trucks). Nothing to convert: normalise() gives a
   // save from before an empty plan, and the weather system plans from the day it is loaded.
   9: (raw) => ({ ...raw, version: 10 }),
+  // v10 → v11: the parcel hub (`hub` on the building, `side` on its docks, the repack bench and holding strip's slots).
+  // Nothing to convert: a save from before keeps its classic building, and normalise() fills in the rest.
+  10: (raw) => ({ ...raw, version: 11 }),
 };
 
 function migrate(raw: Record<string, unknown>): Record<string, unknown> | null {
@@ -531,9 +536,28 @@ function entities<T>(saved: unknown): Record<string, T> {
  */
 function dropStaleReferences(s: GameState): void {
   const { trucks, pallets, forklifts, tasks } = s;
+  const staff = s.staff ?? {};
   // pallets aboard a vehicle that is gone left with it, like a truck's cargo at the exit gate
   for (const p of Object.values(pallets)) {
     if ((p.loc.kind === 'truck' && !trucks[p.loc.truckId]) || (p.loc.kind === 'forklift' && !forklifts[p.loc.forkliftId])) delete pallets[p.id];
+  }
+  // a cage in the hands of a sorter who is gone, or who is not pushing it, is set down in a free holding row position
+  // (or back in a chute lane): stock a save from before 24 October 2026 could lose with an injured or dismissed sorter
+  const L = getLayout(s);
+  const used = new Set<string>();
+  for (const p of Object.values(pallets)) {
+    if (p.loc.kind !== 'staff') continue;
+    const m = staff[p.loc.memberId];
+    if (m && (m.pushing === p.id || (m.train ?? []).some((t) => t.id === p.id))) continue;
+    const slotId = [...L.rackSlotIds, ...L.sortSlotIds].find((id) => !used.has(id) && slotFree(s, id) && slotAccepts(L.slots[id]!, p.sku));
+    if (!slotId) {
+      delete pallets[p.id];
+      continue;
+    }
+    used.add(slotId);
+    s.slots[slotId]!.palletId = p.id;
+    p.loc = { kind: 'slot', slotId };
+    p.shipmentId = p.shipmentId && s.shipments[p.shipmentId]?.type === 'inbound' ? null : p.shipmentId;
   }
   for (const sh of Object.values(s.shipments)) {
     sh.palletIds = sh.palletIds.filter((id) => !!pallets[id]);
@@ -562,6 +586,12 @@ function dropStaleReferences(s: GameState): void {
     const belt = isBeltClaim(st.reservedBy) ? pallets[st.reservedBy!.slice(5)] : undefined;
     if (belt) {
       if (belt.loc.kind !== 'conveyor' || belt.loc.lane !== id) st.reservedBy = null;
+    } else if (st.reservedBy?.startsWith('push:')) {
+      // a holding row position booked for a cage a sorter is pushing keeps its booking while the push is on
+      const m = staff[st.reservedBy.slice(5)];
+      const trained = m?.train?.find((t) => t.to === id);
+      const ok = !!m && ((m.pushTo === id && !!m.pushing && !!pallets[m.pushing]) || (!!trained && !!pallets[trained.id]));
+      if (!ok) st.reservedBy = null;
     } else if (st.reservedBy && !tasks[st.reservedBy]) st.reservedBy = null;
   }
   // and a cage whose lane claim was lost looks for a lane again as it reaches the sorting area
@@ -615,6 +645,7 @@ function normalise(state: GameState): GameState {
   if (isRecord(b) && isWarehouseSize(b.size)) {
     out.building = { size: b.size, expansions: typeof b.expansions === 'number' && Number.isFinite(b.expansions) ? Math.max(0, Math.round(b.expansions)) : 0 };
     if (b.sorting === true) out.building.sorting = true;
+    if (b.hub === true) out.building.hub = true;
   } else delete out.building;
   out.gate = over(fresh.gate, state.gate);
   out.slotting = over(fresh.slotting, state.slotting);

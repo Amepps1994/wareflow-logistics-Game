@@ -231,6 +231,11 @@ test('the heat map’s cause: a fresh record is still collecting, a busy lane wi
   assert.equal(blocked.state, 'blocked');
   assert.match(blocked.caution ?? '', /join the queue/);
   assert.ok(blocked.actions.length >= 1 && blocked.actions.every((x) => x.text.length > 20), 'choices the game has');
+  // the storage strategy lives on the Stock tab: its choices open that tab and say so
+  const storage = blocked.actions.filter((x) => /by demand|by product/.test(x.text));
+  assert.ok(storage.length >= 1);
+  for (const a of storage) assert.equal(a.tab, 'stock', a.text);
+  assert.ok(!blocked.actions.some((x) => /Overview → Storage/.test(x.text)));
   // the sorting area points at the sorters, not more forklifts
   const sort = zones.find((z) => z.kind === 'sort');
   if (sort) {

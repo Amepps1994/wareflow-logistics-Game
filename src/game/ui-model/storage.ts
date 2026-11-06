@@ -1,5 +1,5 @@
 /**
- * View model for the Storage (slotting) section of the Overview tab: the
+ * View model for the Storage (slotting) section of the Stock tab: the
  * strategy, each product's demand class, a map of every rack slot coloured by
  * the class of what is in it, and the travel figures. Pure: state in, data out.
  */

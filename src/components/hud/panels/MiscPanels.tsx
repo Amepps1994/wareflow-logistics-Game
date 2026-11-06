@@ -1,10 +1,10 @@
 import { useSim, rowsEqual } from '../../../hooks/useSim';
 import { useUiStore } from '../../../stores/uiStore';
-import { getLayout } from '../../../game/layout/siteLayout';
+import { dockName, getLayout } from '../../../game/layout/siteLayout';
 import { product, STORAGE_LABEL } from '../../../data/products';
 import { carrier } from '../../../data/carriers';
 import { TRUCK_STATUS_LABEL, shipmentClock, shipmentStatusText, shipmentTone } from '../../../game/ui-model/describe';
-import { clockString, fmtDuration, fmtMoney, fmtWeight, gameMinutes } from '../../../utils/format';
+import { clockString, fmtDuration, fmtMoney, fmtWeight, gameMinutes, plural } from '../../../utils/format';
 import { KV, Section, Chip, IconButton } from '../../ui/primitives';
 import { IconPackage, IconGrid2X2, IconSquareParking, IconBatteryCharging, IconDoorOpen, IconRoute, IconFocus, IconTriangleAlert } from '../../ui/icons';
 import { focusAction, palletFixActions, palletPickActions, palletPickBlocked, perform, pointOf } from '../actions';
@@ -44,21 +44,29 @@ export function PalletPanel({ id }: { id: string }) {
       where = `On ${p.loc.truckId}`;
       locRef = { kind: 'truck', id: p.loc.truckId };
     } else if (p.loc.kind === 'conveyor') {
-      where = `On the conveyor from Dock ${p.loc.dockId.slice(1)}`;
+      where = `On the conveyor from ${st.docks[p.loc.dockId] ? dockName(st.docks[p.loc.dockId]!) : `Dock ${p.loc.dockId.slice(1)}`}`;
       whereTone = 'accent';
       locRef = { kind: 'dock', id: p.loc.dockId };
-    } else {
+    } else if (p.loc.kind === 'forklift') {
       where = `On ${p.loc.forkliftId}`;
       whereTone = 'accent';
       locRef = { kind: 'forklift', id: p.loc.forkliftId };
+    } else {
+      const m = st.staff?.[p.loc.memberId];
+      where = `Pushed by ${m?.name ?? 'a sorter'} to a holding row`;
+      whereTone = 'accent';
+      locRef = { kind: 'slot', id: m?.pushTo ?? L.sortSlotIds[0] ?? '' };
     }
     const sh = p.shipmentId ? st.shipments[p.shipmentId] : undefined;
     const task = p.taskId ? st.tasks[p.taskId] : undefined;
-    let destination = 'Rack storage';
+    // (a hub stores in holding rows, and its sorters push a scanned cage there; a damaged one goes to the repack bench first)
+    let destination = L.hub ? 'A holding row' : 'Rack storage';
     if (sh?.type === 'outbound') destination = `Order #${sh.id} → ${sh.destination}`;
-    else if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack') destination = 'Stored (available for orders)';
+    else if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'rack') destination = L.hub ? 'In a holding row (available for orders)' : 'Stored (available for orders)';
     else if (task?.destSlot) destination = `Put away → ${L.slots[task.destSlot]?.label ?? 'rack'}`;
-    else if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'sort') destination = p.sorted ? 'Sorted and labelled: put-away next' : 'Waiting for a sorter to scan it';
+    else if (p.loc.kind === 'slot' && L.slots[p.loc.slotId]?.kind === 'sort') {
+      destination = !p.sorted ? 'Waiting for a sorter to scan it' : L.hub ? (p.damaged ? 'Scanned: a sorter takes it to the repack bench next' : 'Scanned: a sorter pushes it to a holding row next') : 'Sorted and labelled: put-away next';
+    }
     else if (p.loc.kind === 'conveyor') destination = p.loc.lane ? `Sorting area → ${L.slots[p.loc.lane]?.label ?? 'a sort lane'}` : 'Sorting area (a sort lane is found as it gets there)';
     return {
       id: p.id,
@@ -352,6 +360,11 @@ export function ShipmentPanel({ id }: { id: string }) {
       priority: sh.priority,
       truckId: sh.truckId && st.trucks[sh.truckId] ? sh.truckId : null,
       dock: sh.dockId ?? sh.plannedDock,
+      dockName: (() => {
+        const id = sh.dockId ?? sh.plannedDock;
+        const d = id ? st.docks[id] : undefined;
+        return id ? (d ? dockName(d) : `Dock ${id.slice(1)}`) : null;
+      })(),
       eta: clockString(sh.eta),
       clockLabel: clock.label,
       clockText: clock.text,
@@ -393,7 +406,7 @@ export function ShipmentPanel({ id }: { id: string }) {
           <KV label="To">{v.type === 'inbound' ? v.here : v.destination}</KV>
           <KV label="Carrier">{v.carrier}</KV>
           <KV label="Truck">{v.truckId ? <EntityLink entity={{ kind: 'truck', id: v.truckId }}>{v.truckId}</EntityLink> : '—'}</KV>
-          <KV label="Dock">{v.dock ? `Dock ${v.dock.slice(1)}` : 'Not assigned'}</KV>
+          <KV label="Dock">{v.dockName ?? 'Not assigned'}</KV>
           <KV label="ETA">{v.eta}</KV>
           <KV label={v.clockLabel} tone={v.overdue ? 'bad' : undefined}>
             {v.clockText}
@@ -401,7 +414,7 @@ export function ShipmentPanel({ id }: { id: string }) {
           {v.due ? <KV label="Due at customer">{v.due}</KV> : null}
         </div>
       </Section>
-      <Section title="Products" aside={`${v.total} pallets`}>
+      <Section title="Products" aside={plural(v.total, 'pallet')}>
         <div className={s.lines}>
           {lines.map((l) => (
             <div key={l.sku} className={s.lineRow}>

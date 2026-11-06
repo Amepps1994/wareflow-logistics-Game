@@ -9,7 +9,7 @@
  * geo.ts setGroundWeather).
  */
 import * as THREE from 'three';
-import { BUILDING } from '../../layout/siteLayout';
+import { BUILDING, type BuildingBox } from '../../layout/siteLayout';
 
 const RAIN_DROPS = 1500;
 const SNOW_FLAKES = 900;
@@ -26,9 +26,15 @@ const RAIN_COLOUR = new THREE.Color('#aebdd6');
 const NIGHT_RAIN = new THREE.Color('#5f6d85');
 const SNOW_COLOUR = new THREE.Color('#ffffff');
 
+/** The building the rain and snow land on the roof of (the classic one, or the hub's; WorldRenderer sets it with the site). */
+let roofBox: BuildingBox = BUILDING;
+export function setWeatherBuilding(b: BuildingBox): void {
+  roofBox = b;
+}
+
 /** Something falls to the roof over the warehouse and to the ground elsewhere. */
 function floorAt(x: number, z: number): number {
-  return x > BUILDING.x0 && x < BUILDING.x1 && z > BUILDING.z0 && z < BUILDING.z1 ? ROOF : 0;
+  return x > roofBox.x0 && x < roofBox.x1 && z > roofBox.z0 && z < roofBox.z1 ? ROOF : 0;
 }
 
 export class WeatherLayer {

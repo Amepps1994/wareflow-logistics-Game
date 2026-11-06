@@ -34,7 +34,7 @@
 import type { Dock, GameState, TractorLeg, TractorPlanStep, Truck, Vec2, YardTractor } from '../../types/game';
 import { TRUCK } from '../config/balance';
 import { TRUCK_SPECS } from '../config/vehicles';
-import { BUILDING, DOCK_XS, LANES } from '../layout/siteLayout';
+import { BUILDING, DOCK_XS, LANES, dockSide } from '../layout/siteLayout';
 import * as routes from '../layout/truckRoutes';
 import type { SimContext } from '../simulation/context';
 import { boxGap, chainBoxes, clamp, cumulative, dist, dragFollower, filletPath, norm, sampleAt, sub, subPath, turnAhead, type Box } from '../../utils/math';
@@ -491,6 +491,8 @@ function jobs(s: GameState): Job[] {
   for (const t of Object.values(s.trucks)) {
     if (!t.spawned || !t.assignedDock || !t.motion) continue;
     if (t.status !== 'movingToDock' && t.status !== 'docking') continue;
+    // a hub's inbound doors are in the north wall, behind the building: YT-1 works the yard in front of it
+    if (dockSide(t.assignedDock) === 'north') continue;
     const dx = DOCK_XS[Number(t.assignedDock.slice(1)) - 1];
     if (dx === undefined) continue;
     const m = t.motion;
@@ -548,11 +550,13 @@ function yardBusy(s: GameState): boolean {
 function waitingGap(ctx: SimContext): { dockId: string; gap: string } | null {
   const { s } = ctx;
   const docks = Object.values(s.docks)
-    .filter((d) => d.status !== 'offline')
+    .filter((d) => d.status !== 'offline' && d.side !== 'north')
     .sort((a, b) => a.number - b.number);
   if (!docks.length) return null;
+  // (at a hub the deliveries go round to the north wall, out of YT-1's reach: only the orders' trucks count here)
+  const hub = Object.values(s.docks).some((d) => d.side === 'north');
   const resting = Object.values(s.trucks)
-    .filter((t) => t.spawned && !t.motion && (t.status === 'waitingAtGate' || t.status === 'queued'))
+    .filter((t) => t.spawned && !t.motion && (t.status === 'waitingAtGate' || t.status === 'queued') && (!hub || t.direction === 'outbound'))
     .sort((a, b) => Number(!!b.assignedDock) - Number(!!a.assignedDock) || a.statusSince - b.statusSince);
   const next = resting[0];
   const fits = (d: Dock) => !next || d.mode === 'any' || d.mode === next.direction;

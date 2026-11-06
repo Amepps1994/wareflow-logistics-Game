@@ -251,7 +251,7 @@ export function deliverInbound(ctx: SimContext, sh: Shipment, t: Truck): void {
   const title = `${sh.id} delivered`;
   const ref = { kind: 'shipment' as const, id: sh.id };
   // what came off: the whole order in its own words (cages of parcels, pallets of goods), or the pallets of a part load
-  const what = fraction >= 0.999 ? freightWords(sh.lines) : `${sh.picked} pallets`;
+  const what = fraction >= 0.999 ? freightWords(sh.lines) : plural(sh.picked, 'pallet');
   // on time and in full is routine: in the bell, already read, while the +$ floats up over the truck
   if (onTime && fraction >= 0.999) {
     record(ctx, 'success', title, `${t.id} unloaded ${what} from ${sh.origin}. +$${sh.revenueEarned.toLocaleString('en-US')}`, ref);

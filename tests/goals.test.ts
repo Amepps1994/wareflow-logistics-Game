@@ -400,3 +400,8 @@ test('goal states are worked out from the save, not kept in it', () => {
   assert.equal(r['ship-2000']!.state, 'active');
   assert.ok(v.rows.every((x) => ['done', 'active', 'available', 'locked'].includes(x.state)));
 });
+
+test('a goal that names a tab names the one its control is on', () => {
+  // the storage strategy moved to the Stock tab with the tabs along the top; "Store by demand" sends the player there
+  assert.match(GOAL_BY_ID['by-demand']!.detail, /^Stock tab → Storage/);
+});

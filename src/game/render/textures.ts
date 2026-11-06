@@ -114,6 +114,25 @@ export function dockPlate(n: number): THREE.Texture {
   });
 }
 
+/**
+ * The chute numbers of a sorter's put-to-light displays, `n` of them side by side in one strip (white on the display's
+ * black): a display shows number k from u = k / n to (k + 1) / n, so every chute's board shares one texture.
+ */
+export function chuteNumbers(n: number): THREE.Texture {
+  return cached(`chutes:${n}`, () => {
+    const cell = 96;
+    const [c, ctx] = canvas(cell * n, 64);
+    ctx.fillStyle = '#14181f';
+    ctx.fillRect(0, 0, cell * n, 64);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 46px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let k = 0; k < n; k++) ctx.fillText(String(k + 1), cell * k + cell / 2, 35);
+    return toTexture(c);
+  });
+}
+
 /** Warehouse wall sign. */
 export function wallSign(title: string, subtitle: string): THREE.Texture {
   return cached(`sign:${title}:${subtitle}`, () => {

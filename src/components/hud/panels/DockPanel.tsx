@@ -1,7 +1,7 @@
 import { useSim, rowsEqual } from '../../../hooks/useSim';
 import { runCommand } from '../../../stores/gameStore';
 import { useUiStore } from '../../../stores/uiStore';
-import { getLayout } from '../../../game/layout/siteLayout';
+import { dockName, getLayout } from '../../../game/layout/siteLayout';
 import { carrier } from '../../../data/carriers';
 import { product } from '../../../data/products';
 import { DOCK_STATUS_LABEL, TRUCK_STATUS_LABEL, dockActivity } from '../../../game/ui-model/describe';
@@ -26,7 +26,7 @@ function waitFields(w: ReturnType<typeof dockWait>) {
   return { waitTitle: w?.title ?? '', waitDetail: w?.detail ?? '', waitAction: w?.action ?? '', waitTone: w?.tone ?? 'info', waitCause: w?.cause?.kind === 'forklift' ? w.cause.id : null };
 }
 
-/** Loading dock panel: occupancy, queue, staging lane and dock mode. */
+/** Dock panel (a loading dock, or a hub's inbound door): occupancy, queue, staging lane and dock mode. */
 export function DockPanel({ id }: { id: string }) {
   const v = useSim((st) => {
     const d = st.docks[id];
@@ -37,6 +37,8 @@ export function DockPanel({ id }: { id: string }) {
     return {
       id: d.id,
       number: d.number,
+      side: d.side ?? null,
+      name: dockName(d),
       status: d.status,
       label: a.label,
       tone: a.tone,
@@ -91,8 +93,8 @@ export function DockPanel({ id }: { id: string }) {
       <PanelHead
         icon={IconWarehouse}
         tone={v.status === 'offline' ? 'bad' : 'info'}
-        eyebrow={`Loading dock · ${v.siteCode}`}
-        title={`Dock ${v.number}`}
+        eyebrow={`${v.side === 'north' ? 'Inbound door' : 'Loading dock'} · ${v.siteCode}`}
+        title={v.name}
         subtitle={`${DOCK_STATUS_LABEL[v.status]} · ${v.trucksToday} truck${v.trucksToday === 1 ? '' : 's'} today`}
         chip={v.label}
         chipTone={v.tone}
@@ -145,10 +147,15 @@ export function DockPanel({ id }: { id: string }) {
             </p>
           ) : (
             <p className={s.hint}>
-              Deliveries only. The dock crew lifts each cage or pallet off the truck onto the conveyor, which carries it up over the aisle to the sorting area: no
-              forklift works this door. {v.crew === 'checker' ? `The dock checker here unloads one every ${v.perItem} game seconds.` : `With no dock checker here the driver unloads alone, one every ${v.perItem} game seconds: a checker on the shift is about twice as quick.`}
+              Deliveries only. The dock crew lifts each cage or pallet off the truck onto the conveyor, which carries it{' '}
+              {v.side === 'north' ? 'up behind the north wall and down into the sort hall' : 'up over the aisle to the sorting area'}: no forklift works this door.{' '}
+              {v.crew === 'checker' ? `The dock checker here unloads one every ${v.perItem} game seconds.` : `With no dock checker here the driver unloads alone, one every ${v.perItem} game seconds: a checker on the shift is about twice as quick.`}
             </p>
           )}
+        </Section>
+      ) : v.side === 'south' ? (
+        <Section title="Use this dock for">
+          <p className={s.hint}>Orders only: a parcel hub's doors on the yard load the vans and lorries, and its deliveries come in at the inbound doors in the north wall.</p>
         </Section>
       ) : (
         <Section title="Use this dock for">
@@ -241,6 +248,7 @@ export function DockPanel({ id }: { id: string }) {
         <div className={s.kvs}>
           <KV label="Trucks today">{v.trucksToday}</KV>
           <KV label="Mode">{v.conveyor === 'fitted' ? 'Inbound · conveyor' : v.mode === 'any' ? 'Inbound & outbound' : `${v.mode} only`}</KV>
+          {v.side ? <KV label="Wall">{v.side === 'north' ? 'North (the inbound yard)' : 'South (the yard)'}</KV> : null}
         </div>
       </Section>
     </div>

@@ -1,0 +1,228 @@
+using System;
+
+namespace WareFlow.Sim.Config
+{
+    /// <summary>
+    /// All gameplay tuning lives here (the original `config/balance.ts`). Units: metres, sim seconds, dollars. One sim
+    /// second advances the game clock by GAME_SECONDS_PER_SIM_SECOND, so a real minute at 1× is ten minutes on the site
+    /// clock. The tables keep their TypeScript names (`TRUCK.roadSpeed`) so the systems translate line for line.
+    /// </summary>
+    public static class Balance
+    {
+        public const double TICK = 1.0 / 30;
+        public const int MAX_TICKS_PER_FRAME = 48;
+        public const double MAX_FRAME_DT = 0.25;
+        public const double GAME_SECONDS_PER_SIM_SECOND = 10;
+        public const double SIM_SECONDS_PER_GAME_MINUTE = 60 / GAME_SECONDS_PER_SIM_SECOND;
+        public const double SHIFT_START_HOUR = 8;
+        public const double DAY_SIM_SECONDS = (24 * 3600) / GAME_SECONDS_PER_SIM_SECOND;
+
+        public const double START_CASH = 25000;
+        public const double START_REPUTATION = 72;
+        public const double CREDIT_LIMIT = -15000;
+
+        /// <summary>
+        /// Time an outbound truck allows from pulling out of its dock to checking out at the exit gate: about 4 game
+        /// minutes from most doors, nearly 6 from the far end of a busy yard. An order's leave-by time is this much
+        /// before its delivery deadline less the road trip.
+        /// </summary>
+        public const double EXIT_ALLOWANCE = 6 * SIM_SECONDS_PER_GAME_MINUTE;
+
+        public const int ON_TIME_WINDOW = 56;
+
+        /// <summary>What an on-time shipment adds to reputation at this reputation (see REPUTATION.onTimeHeadroom).</summary>
+        public static double OnTimeReputation(double reputation)
+        {
+            double room = Math.Max(0, REPUTATION.max - reputation);
+            return REPUTATION.onTime * Math.Min(1, room / REPUTATION.onTimeHeadroom);
+        }
+    }
+
+    public static class TRUCK
+    {
+        public const double roadSpeed = 11;
+        public const double yardSpeed = 5.2;
+        public const double reverseSpeed = 1.9;
+        public const double accel = 3.2;
+        public const double decel = 6;
+        public const double turnSlowdownRadius = 8;
+        public const double checkInTime = 3;
+        public const double exitCheckTime = 1.2;
+        /// <summary>Seconds a checked-in truck waits at the gate for a decision before going to staging.</summary>
+        public const double gateDecisionWindow = 9;
+        /// <summary>Distance kept to the vehicle ahead.</summary>
+        public const double followGap = 2.4;
+        /// <summary>Seconds blocked before a truck may ghost through (deadlock breaker).</summary>
+        public const double ghostAfter = 9;
+        /// <summary>Free road needed at the map edge before the next truck may enter.</summary>
+        public const double spawnClearance = 16;
+        /// <summary>
+        /// Seconds a delivery stuck at a door on full storage waits, with every staging bay full and an outbound truck
+        /// waiting for that door, before the autopilot sends it away.
+        /// </summary>
+        public const double jamSendAway = 30;
+    }
+
+    public static class FORKLIFT
+    {
+        public const double speed = 4.4;
+        public const double loadedSpeed = 3.9;
+        public const double turnRate = 4.4;
+        public const double forkSpeed = 2.4;
+        public const double advanceSpeed = 1.9;
+        public const double transferTime = 0.45;
+        public const double travelForkHeight = 0.18;
+        public const double reach = 1.45;
+        /// <summary>Battery % per second while driving / lifting / idling.</summary>
+        public const double drainMove = 0.12;
+        public const double drainLift = 0.22;
+        public const double drainIdle = 0.008;
+        public const double chargeRate = 0.55;
+        public const double chargeTarget = 96;
+        public const double lowBattery = 20;
+        public const double criticalBattery = 8;
+        /// <summary>Speed multiplier when the battery is nearly flat.</summary>
+        public const double limpFactor = 0.55;
+        public const double followGap = 2.1;
+        public const double laneOffset = 0.85;
+        /// <summary>Seconds held up behind a forklift standing still in its lane before pulling out to pass it (when the way is clear).</summary>
+        public const double passAfter = 0.8;
+        /// <summary>Seconds held up in a ring of forklifts each waiting for the next before one breaks it by driving through (last resort).</summary>
+        public const double ghostAfter = 3.2;
+        /// <summary>Seconds a forklift may stand still mid-drive, whatever it waits for, before it drives on regardless (the watchdog).</summary>
+        public const double watchdog = 24;
+        /// <summary>How far the body reaches ahead of (forks and load) and behind (counterweight) the forklift's position.</summary>
+        public const double bodyFront = 2.0;
+        public const double bodyRear = 1.3;
+        /// <summary>Half the width of a side lane's mouth on the cross aisle, with a margin: nobody waits in it.</summary>
+        public const double mouthHalf = 1.2;
+        /// <summary>A lane is handed to the next forklift once its last one is this far from the junction.</summary>
+        public const double releaseClear = 2.6;
+        /// <summary>Seconds a forklift waits for a lane inside another lane before backing out to let others in.</summary>
+        public const double giveWayAfter = 15;
+    }
+
+    public static class ECONOMY
+    {
+        public const double inboundPerPallet = 48;
+        public const double outboundPerPallet = 72;
+        public const double expressMult = 1.35;
+        public const double rushMult = 1.9;
+        public const double latePenaltyShare = 0.45;
+        public const double onTimeBonusShare = 0.12;
+        /// <summary>Operating costs in dollars per game hour (staff wages are separate: config/staff).</summary>
+        public const double forkliftPerHour = 14;
+        public const double facilityPerHour = 27;
+        public const double energyPerPercent = 0.85;
+        /// <summary>Free dwell time for a truck on site (game minutes) before detention fees.</summary>
+        public const double detentionFreeMinutes = 50;
+        public const double detentionPerMinute = 4;
+        /// <summary>
+        /// Reputation lost per game minute for each truck queued back to the road. 0.3 (a quarter of what it really cost
+        /// from 1.0 to 1.11) is the owner's choice of 19 October 2026 (post-v1.11 report, section C).
+        /// </summary>
+        public const double roadQueueRepPerMinute = 0.3;
+        public const double recountCost = 120;
+        public const double repackCost = 350;
+        public const double reorderFee = 450;
+    }
+
+    public static class REPUTATION
+    {
+        public const double onTime = 1.1;
+        /// <summary>
+        /// An on-time shipment adds the full `onTime` while reputation has this much room below the top, and less in
+        /// proportion above that, so reputation settles a little above the on-time share instead of filling up.
+        /// </summary>
+        public const double onTimeHeadroom = 25;
+        public const double late = -3;
+        public const double partial = -4;
+        public const double declinedRush = -1.5;
+        public const double min = 0;
+        public const double max = 100;
+    }
+
+    public static class STORAGE
+    {
+        /// <summary>Warehouse utilisation above which handling slows and alerts fire.</summary>
+        public const double nearFull = 0.9;
+        public const double slowdownAtFull = 0.25;
+        /// <summary>The storage alert names the stock left by clients who have gone once it fills this share of the racks.</summary>
+        public const double leftoverShare = 0.25;
+    }
+
+    /// <summary>
+    /// Stock left by a client who has gone (no client left stocks the product) is collected by that client, a truckload
+    /// at a time (contractSystem). The client pays a handling fee for each pallet it takes.
+    /// </summary>
+    public static class COLLECTION
+    {
+        /// <summary>Game minutes after the contract ends before its stock is collected.</summary>
+        public const double afterMinutes = 120;
+        public const double feePerPallet = 20;
+        /// <summary>Collections open at once, and the game minutes between their trucks.</summary>
+        public const int maxOpen = 2;
+        public const double stagger = 20;
+        /// <summary>Game minutes the truck has to load: a long window, since a collection has no deadline to miss.</summary>
+        public const double windowMinutes = 480;
+    }
+
+    /// <summary>A dock door fault: what the repair crew costs and how long it takes (the fault itself lasts 120 s).</summary>
+    public static class DOCK_REPAIR
+    {
+        public const double cost = 800;
+        public const double seconds = 18;
+    }
+
+    /// <summary>A forklift breakdown: what the call-out costs and how long the repair takes (the breakdown itself lasts 90 s).</summary>
+    public static class FORKLIFT_REPAIR
+    {
+        public const double cost = 600;
+        public const double seconds = 12;
+    }
+
+    public static class SLOTTING
+    {
+        /// <summary>Demand halves every this many sim seconds (3.5 game hours).</summary>
+        public const double halfLife = 3.5 * 60 * 6;
+        /// <summary>Demand seeded at the start, spread over the products (≈ picks over one half-life).</summary>
+        public const double seedTotal = 24;
+        /// <summary>Share of all picks that makes a product class A, and A+B together.</summary>
+        public const double aShare = 0.5;
+        public const double bShare = 0.8;
+        /// <summary>Gap between re-slot moves (sim seconds; 2 game minutes).</summary>
+        public const double reslotCooldown = 12;
+        /// <summary>A re-slot must change a pallet's handling cost by at least this many metres.</summary>
+        public const double reslotMinGain = 8;
+        /// <summary>Re-slot jobs wait behind all real work.</summary>
+        public const double reslotPriority = 12;
+    }
+
+    public static class EVENTS
+    {
+        /// <summary>Sim seconds between decision events (randomised in this range).</summary>
+        public const double minGap = 150;
+        public const double maxGap = 260;
+        public const double firstAfter = 170;
+        public const double decisionTimeout = 45;
+    }
+
+    public static class SAVE
+    {
+        /// <summary>Slot 1; slots 2 and 3 add `.2` / `.3` (a save from before slots is slot 1).</summary>
+        public const string key = "wareflow.save";
+        public const string backupKey = "wareflow.save.backup";
+        /// <summary>Separate careers kept side by side.</summary>
+        public const int slots = 3;
+        public const string settingsKey = "wareflow.settings";
+        /// <summary>The player's profile (save/profile): one per computer, apart from the slots.</summary>
+        public const string profileKey = "wareflow.profile";
+        public const double autosaveSeconds = 30;
+        /// <summary>
+        /// 11: the parcel hub (10: the weather and its forecast; 9: inbound conveyors, the office's logistics coordinators
+        /// and the shipments' logistics steps; 8: the site office and its roles; 7: staff traits and experience; 6: client
+        /// contracts and the delay breakdown; 5: staff and shifts, the yard tractor, storage strategies).
+        /// </summary>
+        public const int version = 11;
+    }
+}

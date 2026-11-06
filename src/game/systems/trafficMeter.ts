@@ -22,7 +22,7 @@ export const TRAFFIC = {
   crossHalf: 1.6,
 };
 
-export type TrafficZoneKind = 'aisle' | 'dock' | 'sort' | 'cold' | 'hazard' | 'charge' | 'cross';
+export type TrafficZoneKind = 'aisle' | 'dock' | 'sort' | 'hold' | 'cold' | 'hazard' | 'charge' | 'cross';
 
 export interface TrafficZone {
   id: string;
@@ -45,6 +45,8 @@ function labelOf(id: string): { label: string; kind: TrafficZoneKind } {
   if (id.startsWith('aisle:')) return { label: `Aisle ${id.slice(7)}`, kind: 'aisle' };
   if (id.startsWith('dock:')) return { label: `Dock ${id.slice(6)} lane`, kind: 'dock' };
   if (id === 'sort') return { label: 'Sorting area', kind: 'sort' };
+  if (id === 'sort2') return { label: 'Sorting area, east lane', kind: 'sort' };
+  if (id === 'hold') return { label: 'Holding strip', kind: 'hold' };
   if (id === 'cold') return { label: 'Cold room', kind: 'cold' };
   if (id === 'hazard') return { label: 'Hazard cage', kind: 'hazard' };
   return { label: id, kind: 'charge' };

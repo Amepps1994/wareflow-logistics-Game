@@ -30,6 +30,11 @@ export interface SizeDef {
   facilityPerHour: number;
   /** Growing into this size: what it builds on top of the last size. */
   adds: { docks: number; rackFaces: number };
+  /**
+   * The parcel hub at this size (layout/siteLayout.ts HUB): the most outbound doors (south wall) and inbound conveyor
+   * doors (north wall) the building holds, upgrades included, and what growing into it builds of each.
+   */
+  hub: { maxDocks: number; maxInDocks: number; adds: { docks: number; inDocks: number } };
   requiresLevel: number;
   requiresReputation: number;
   cost: number;
@@ -47,6 +52,7 @@ export const SIZES: SizeDef[] = [
     maxTier: 1,
     facilityPerHour: 16,
     adds: { docks: 0, rackFaces: 0 },
+    hub: { maxDocks: 2, maxInDocks: 1, adds: { docks: 0, inDocks: 0 } },
     requiresLevel: 1,
     requiresReputation: 0,
     cost: 0,
@@ -61,6 +67,7 @@ export const SIZES: SizeDef[] = [
     maxTier: 2,
     facilityPerHour: 27,
     adds: { docks: 1, rackFaces: 2 },
+    hub: { maxDocks: 4, maxInDocks: 2, adds: { docks: 1, inDocks: 1 } },
     requiresLevel: 2,
     requiresReputation: 65,
     cost: 24000,
@@ -75,6 +82,7 @@ export const SIZES: SizeDef[] = [
     maxTier: 4,
     facilityPerHour: 38,
     adds: { docks: 1, rackFaces: 1 },
+    hub: { maxDocks: 5, maxInDocks: 4, adds: { docks: 1, inDocks: 1 } },
     requiresLevel: 3,
     requiresReputation: 75,
     cost: 48000,
@@ -102,6 +110,11 @@ export interface SizedSite {
 /** The site's size; a site from before sizes counts as a distribution centre. */
 export function siteSize(s: SizedSite): WarehouseSize {
   return s.building ? s.building.size : MAX_SIZE;
+}
+
+/** Is the site a parcel hub (inbound conveyor doors in the north wall, the vans loading at the south wall)? A site from before the hub is not. */
+export function isHub(s: SizedSite): boolean {
+  return !!s.building?.hub;
 }
 
 /** The trucks a site takes. */
@@ -170,4 +183,9 @@ export const TRUCK_KIND_NAME: Record<TruckKind, { one: string; many: string }> =
 /** The state of a fresh building under the size rules. */
 export function newBuilding(size: WarehouseSize): BuildingState {
   return { size, expansions: 0 };
+}
+
+/** A new career's or a newly opened site's building: a parcel hub with its sort hall and conveyors built in. */
+export function newHubBuilding(size: WarehouseSize): BuildingState {
+  return { size, expansions: 0, sorting: true, hub: true };
 }

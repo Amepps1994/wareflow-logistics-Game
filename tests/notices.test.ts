@@ -11,6 +11,8 @@ import { fillRacks, harness, quiet } from './harness';
 import { deliverInbound, deliverOutbound, lateLink } from '../src/game/systems/shipmentSystem';
 import { nextShiftWages } from '../src/game/systems/economySystem';
 import { bottlenecks } from '../src/game/ui-model/views';
+import { spareConveyorDock } from '../src/game/ui-model/capacity';
+import { createInitialState, createSiteState } from '../src/game/simulation/createInitialState';
 import { TUTORIAL_OUTBOUND_TRUCK, TUTORIAL_STEP } from '../src/game/systems/progressionSystem';
 import { CREDIT_LIMIT, DAY_SIM_SECONDS, SIM_SECONDS_PER_GAME_MINUTE, TICK } from '../src/game/config/balance';
 import { Network } from '../src/game/simulation/Network';
@@ -415,4 +417,38 @@ test('the yard item leaves the guided shift’s outbound truck alone until the t
   const q = bottlenecks(quick.s).find((b) => b.id === 'yard');
   assert.ok(q, 'with no tutorial the item shows from the start');
   assert.deepEqual(q.entity, { kind: 'truck', id: TUTORIAL_OUTBOUND_TRUCK });
+  // a door it may use is free: assign it; every one taken: it goes to the next free, nothing to assign
+  assert.match(q.detail, /Assign a dock/);
+  for (const d of Object.values(quick.s.docks)) {
+    d.truckId ??= 'TRK-TAKEN';
+    d.status = 'occupied';
+  }
+  const busy = bottlenecks(quick.s).find((b) => b.id === 'yard')!;
+  assert.doesNotMatch(busy.detail, /Assign a dock/);
+  assert.match(busy.detail, /Every door they may use is taken: they go to the next one free/);
+});
+
+test('order trucks queueing while a second conveyor door stands free: the yard item says that door could load orders (a classic site; never a hub)', () => {
+  // a parcel hub's inbound doors are in its north wall for good: none is spare there
+  const base = createInitialState({ tutorial: false, seed: 20481 });
+  const hub = createSiteState('riverside', { seed: 20481, time: 0, tick: 0, day: 1, cash: 50000, reputation: 80, progress: base.progress });
+  assert.ok(Object.values(hub.docks).filter((d) => d.conveyor === 'fitted').length >= 2 && hub.building?.hub);
+  assert.equal(spareConveyorDock(hub), undefined, 'a hub keeps every conveyor door');
+  // a classic building (a career from before the hub) with two of its three doors on conveyors
+  const s = createInitialState({ tutorial: false, seed: 20481, start: 'classic' });
+  for (const d of Object.values(s.docks)) Object.assign(d, d.id === 'D1' ? { mode: 'outbound' } : { conveyor: 'fitted', mode: 'inbound', beltAt: 0 });
+  const belts = Object.values(s.docks).filter((d) => d.conveyor === 'fitted');
+  assert.equal(belts.length, 2);
+  assert.equal(spareConveyorDock(s)?.number, Math.max(...belts.map((d) => d.number)));
+  // both order doors taken, an order truck waiting in staging, the conveyor doors free
+  for (const d of Object.values(s.docks)) if (!d.conveyor) Object.assign(d, { truckId: 'TRK-TAKEN', status: 'occupied' });
+  const t = Object.values(s.trucks).find((x) => x.direction === 'outbound') ?? Object.values(s.trucks)[0]!;
+  Object.assign(t, { direction: 'outbound', spawned: true, status: 'queued', assignedDock: null, stall: 0 });
+  const y = bottlenecks(s).find((b) => b.id === 'yard')!;
+  assert.match(y.detail, /Every door they may use is taken/);
+  assert.ok(y.detail.includes(`Dock ${spareConveyorDock(s)!.number} has a conveyor, so it takes deliveries only: with the conveyor taken out (its panel) it loads orders too`), y.detail);
+  // with one conveyor door only, there is none to spare
+  delete spareConveyorDock(s)!.conveyor;
+  assert.equal(spareConveyorDock(s), undefined);
+  assert.doesNotMatch(bottlenecks(s).find((b) => b.id === 'yard')!.detail, /has a conveyor/);
 });

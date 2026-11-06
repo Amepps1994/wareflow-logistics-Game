@@ -11,7 +11,7 @@ import type { Contract, ContractBook, ContractOffer, ContractTerms, GameState, S
 import { CLIENTS, clientDef, type ClientDef } from '../../data/clients';
 import { SUPPLIERS } from '../../data/carriers';
 import { product } from '../../data/products';
-import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, UNIT_STARTERS, WORKLOAD, inboundPallets, outboundPallets, payForReputation, tierDef } from '../config/contracts';
+import { FIRST_DELIVERY, FIRST_ORDER, OFFERS, PEAK_LOAD, RENEWAL, SLA, STANDARD, STARTERS, UNIT_STARTERS, WORKLOAD, CAPACITY, inboundPallets, loadMinutes, outboundPallets, payForReputation, tierDef, unloadMinutes } from '../config/contracts';
 import { OFF_PEAK } from '../config/appointments';
 import { officeEffects } from './officeEffects';
 import { fitToSite, siteTier, siteTrucks } from '../config/warehouse';
@@ -614,7 +614,12 @@ export interface Workload {
   forklifts: number;
   /** Share of dock time they need. */
   docks: number;
-  /** The tighter of the two. */
+  /** The doors each kind of truck may use: the deliveries' share of theirs, and the orders' of theirs (0 with none of that traffic). */
+  docksIn: number;
+  docksOut: number;
+  /** A hub's sorters, who push every cage from the chute bank to a holding row: the share of what the thinnest shift's crew can do (0 elsewhere). */
+  sorters: number;
+  /** The tightest of them. */
   overall: number;
   /** The same in the rush hours, which bring about 40% more trucks than the day's average. */
   peakForklifts: number;
@@ -646,7 +651,8 @@ export function workload(s: GameState, extra?: ContractTerms | null): Workload {
   const both = docksNow.filter((d) => !d.conveyor && d.mode === 'any').length;
   const conveyed = belts ? belts / (belts + both) : 0;
   const forkliftIn = effectiveFixtures(s).sortingArea ? WORKLOAD.sortedInboundMoves : 1;
-  const inboundMoves = conveyed + (1 - conveyed) * forkliftIn;
+  // at the hub the sorters push every cage from the chute bank to a holding row: no forklift move until the pick
+  const inboundMoves = s.building?.hub ? 0 : conveyed + (1 - conveyed) * forkliftIn;
   const inPerPallet = conveyed * WORKLOAD.conveyorPerPallet + (1 - conveyed) * WORKLOAD.dockPerPallet;
   let inMinutes = 0;
   let outMinutes = 0;
@@ -655,32 +661,43 @@ export function workload(s: GameState, extra?: ContractTerms | null): Workload {
     // in steady state deliveries carry what the orders take (smaller loads, same number of trucks)
     const pIn = Math.min(inboundPallets(t), (t.outPerDay * pOut) / Math.max(0.1, t.inPerDay));
     moves += (t.inPerDay * pIn * inboundMoves + t.outPerDay * pOut * WORKLOAD.outboundMoves) / 24;
-    inMinutes += t.inPerDay * (WORKLOAD.dockBase + pIn * inPerPallet);
-    outMinutes += t.outPerDay * (WORKLOAD.dockBase + pOut * WORKLOAD.dockPerPallet);
+    inMinutes += t.inPerDay * unloadMinutes(!!s.building?.hub, pIn, inPerPallet);
+    outMinutes += t.outPerDay * loadMinutes(!!s.building?.hub, pOut);
   }
   const dockMinutes = inMinutes + outMinutes;
   const n = workingFleet(s);
   const speed = (1 + 0.04 * (s.upgrades.forkliftSpeed ?? 0)) * ((s.upgrades.automatedSorting ?? 0) > 0 ? 1.05 : 1);
   const capacity = WORKLOAD.movesPerHour * Math.pow(n, WORKLOAD.fleetExponent) * speed;
-  const docks = effectiveFixtures(s).docks;
+  const fixtures = effectiveFixtures(s);
+  const docks = fixtures.docks + (fixtures.inDocks ?? 0);
   const forklifts = capacity > 0 ? moves / capacity : 1;
   // the doors as a whole, and each kind of truck at the doors it may use (separate inbound and outbound docks: the
   // fewer outbound doors there are, the sooner the orders queue for them)
   const day = 24 * 60 * WORKLOAD.dockUsable;
   const takesIn = docksNow.filter((d) => d.conveyor === 'fitted' || (!d.conveyor && d.mode !== 'outbound')).length;
   const takesOut = docksNow.filter((d) => !d.conveyor && d.mode !== 'inbound').length;
-  const dockShare = Math.max(
-    dockMinutes / (docks * day),
-    inMinutes ? inMinutes / (Math.max(1, takesIn) * day) : 0,
-    outMinutes ? outMinutes / (Math.max(1, takesOut) * day) : 0,
-  );
+  const docksIn = inMinutes ? inMinutes / (Math.max(1, takesIn) * day) : 0;
+  const docksOut = outMinutes ? outMinutes / (Math.max(1, takesOut) * day) : 0;
+  const dockShare = Math.max(dockMinutes / (docks * day), docksIn, docksOut);
+  // a hub's sorters push every cage to a holding row as well as scan it: the thinnest shift's crew against the day's
+  // deliveries (CAPACITY.hubSorterPerHour is the audit's pace), the limit a hub runs into first at its evening peaks
+  let sorters = 0;
+  if (s.building?.hub) {
+    const crew = Math.max(1, Math.min(...Object.values(s.staffing.roster.counts).map((c) => c.sorter)));
+    const cagesPerDay = terms.reduce((a, t) => a + t.inPerDay * Math.min(inboundPallets(t), (t.outPerDay * outboundPallets(t)) / Math.max(0.1, t.inPerDay)), 0);
+    sorters = cagesPerDay / (crew * CAPACITY.hubSorterPerHour * 24 * WORKLOAD.dockUsable);
+  }
+  const overall = Math.max(forklifts, dockShare, sorters);
   return {
     forklifts,
     docks: dockShare,
-    overall: Math.max(forklifts, dockShare),
+    docksIn,
+    docksOut,
+    sorters,
+    overall,
     peakForklifts: forklifts * PEAK_LOAD,
     peakDocks: dockShare * PEAK_LOAD,
-    peak: Math.max(forklifts, dockShare) * PEAK_LOAD,
+    peak: overall * PEAK_LOAD,
     movesPerHour: moves,
     capacityPerHour: capacity,
   };

@@ -222,3 +222,37 @@ player; people sign differently.
 
 Rerun: `npm run sim:workload -- all --seeds=12 --par=10 --json=<file>` (about 10 minutes on 10 cores), then
 `npx tsx scripts/door-queue.ts <file> --fit [--sweep] [--marks=3,10] [--csv=<file>]`.
+
+## 8. The parcel hub (23 October 2026)
+
+A career started since the parcel hub came runs in a different building (docs/parcel-hub-2026-10.md): every delivery
+rides a conveyor from an inbound door in the north wall, a ring road away, and every order loads at the loading doors
+in the south wall. The audit's door holds per truck on the hub (`sim:workload grow,regional4 --seeds=2`,
+`.cache/hub/workload-hub.json`):
+
+| Scenario (hub) | Door held per inbound truck, game min | per outbound truck | Mean load |
+| --- | --- | --- | ---: |
+| grow | 9.4 + 0.93 a pallet (conveyor; 12.6 min for 3.5 pallets) | 7.5 + 4.42 a pallet (20.5 min for 2.9 pallets) | 597 orders |
+| regional4 | 11.7 + 0.56 a pallet (conveyor; 16.1 min for 7.8 pallets) | 9.8 + 3.11 a pallet (33.9 min for 7.8 pallets) | 81 orders |
+
+Against the classic building's rows above (grow 5.9 + 0.59 in, 7.5 + 3.83 out): a hub's inbound door is held about
+four minutes longer per truck, the drive round the ring road while the door is reserved (the north-lane queue takes
+most of that back at the eastmost door, where the next delivery waits at the reverse start); its loading doors take
+about 15 % longer a pallet in the grow career, the rush's forklift traffic (every cage is put away from the sort hall
+by forklift) standing between the staged cages and the van. The 1.12 estimate and the forecast weigh a hub's doors by
+these figures (`WORKLOAD.hubLoadBase` 7.5, `hubLoadPerPallet` 4.4, `hubUnloadBase` 9.5; `loadMinutes()` and
+`unloadMinutes()` in config/contracts.ts), the classic building keeps 6 and 3.5: the hub's player had signed about a
+fifth more work than the classic building's on the lighter forklift figure, and its loading doors gave at the evening
+peaks (vans in the stalls with their cages staged while the three doors took 20 to 45 minutes a load).
+
+The second pass of the hub (the evening of the 23rd) took the forklifts out of the inbound flow: the sorters push each
+cage from the chute bank to a holding row (the hub's storage, in place of racks). The audit on that hub (`sim:workload
+grow,regional4 --seeds=2`, `.cache/hub/workload-hub3.json`): a sorter manages 8.4 cages a game hour in the grow career
+and 6.2 at Regional, against 18.8 at the sort benches before (the walk to the row and back, about six seconds each way
+with the rows built nearest the bank), so `CAPACITY.hubSorterPerHour` is 9 and a hub rosters a sorter crew two more than its
+size (three at the unit, four at a warehouse and a distribution centre, `createInitialState.hubSorters`). The forklift
+estimate counts no inbound move at a hub, and the 1.12 estimate gains a sorters' share at a hub (`Workload.sorters`:
+the day's cages against the thinnest shift's crew at that pace), so the career player signs within what the crew can push. With cage trains (three a trip) the day-5 evening of grow seed 2
+reads: bank never full over three game hours (28 % of samples before), the sorters' push walks 23–26 % of their time
+(42–47 %), one of two idle a third of it. The holds at the doors are unchanged in kind: a load 10.4 + 3.3 a pallet in
+the grow career (6 + 5.2 at Regional, where the pick from the deeper rows is the cost), a delivery 10.4 + 1.0.

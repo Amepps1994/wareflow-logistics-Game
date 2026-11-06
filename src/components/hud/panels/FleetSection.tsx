@@ -71,10 +71,10 @@ function DockRows() {
           role="listitem"
           className={cx(s.row, sel?.kind === 'dock' && sel.id === r.id && s.rowOn)}
           onClick={() => selectAndFocus({ kind: 'dock', id: r.id })}
-          aria-label={`Dock ${r.number}: ${r.label}`}
+          aria-label={`${r.name}: ${r.label}`}
         >
           <span className={s.cellId}>
-            <b>Dock {r.number}</b>
+            <b>{r.name}</b>
             {r.mode !== 'any' ? <small>{r.mode}</small> : null}
           </span>
           <span className={s.cellMain}>
@@ -93,7 +93,7 @@ function DockRows() {
           <span className={s.cellEnd}>
             {r.progress !== null ? (
               <>
-                <Progress value={r.progress} tone="good" size="sm" label={`Dock ${r.number} progress`} />
+                <Progress value={r.progress} tone="good" size="sm" label={`${r.name} progress`} />
                 <small>{r.cargo}</small>
               </>
             ) : (

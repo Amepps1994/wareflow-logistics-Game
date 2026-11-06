@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
-import { capacityForecast, coverStock, type CapacityForecast, type CapacityId } from '../src/game/systems/capacityForecast';
+import { capacityForecast, coverStock, doorRemedy, type CapacityForecast, type CapacityId } from '../src/game/systems/capacityForecast';
 import { makeOffer, workload } from '../src/game/systems/contractSystem';
 import { createInitialState, createSiteState } from '../src/game/simulation/createInitialState';
 import { Simulation } from '../src/game/simulation/Simulation';
@@ -40,6 +40,20 @@ function regional(): { s: GameState; sim: Simulation } {
   const s = createSiteState('regional', { seed: 7, time: 0, tick: 0, day: 1, cash: 500000, reputation: 80, progress: { ...base.progress, level: 4 } });
   quiet(s);
   return { s, sim: new Simulation(s) };
+}
+
+/**
+ * A career from before the hub: the classic three-dock building at level 4 with its sorting area bought, whose lane
+ * the forklifts go into one at a time.
+ */
+function classicRegional(): { s: GameState; sim: Simulation } {
+  const s = createInitialState({ tutorial: false, seed: 7, start: 'classic' });
+  s.progress.level = 4;
+  s.economy.cash = 500000;
+  quiet(s);
+  const sim = new Simulation(s);
+  assert.ok(createCommands(sim).purchaseUpgrade('sortingArea').ok);
+  return { s, sim };
 }
 
 test('no contracts and nothing weighed: no figure, status unknown (not 0% and not "room to grow")', () => {
@@ -102,8 +116,8 @@ test('more demand never makes any limit easier: each offer added raises or keeps
 });
 
 test('a saturated sorting area is named the bottleneck, and another forklift leaves it as it is', () => {
-  // Regional with ten forklifts, as the suite's regional10 has them: plenty of forklifts for its one sorting area
-  const { s, sim } = regional();
+  // the classic building with eight forklifts: plenty of forklifts for its one sorting area
+  const { s, sim } = classicRegional();
   const cmd = createCommands(sim);
   for (let i = 0; i < 6; i++) assert.ok(cmd.purchaseUpgrade('buyForklift').ok);
   const terms = heavy(1.3);
@@ -119,6 +133,17 @@ test('a saturated sorting area is named the bottleneck, and another forklift lea
   // the speed kit shortens each visit a little: the one upgrade here that eases the lane itself
   const kit = capacityForecast(s, { add: { terms, skus: ['BX-M'] }, upgrade: 'forkliftSpeed' });
   assert.ok(u(kit, 'sorting')! < u(f, 'sorting')!);
+  // at the hub no forklift goes into the sort hall (the sorters push the cages to the holding rows): the lane is not
+  // a limit there, and a shift with no sorter has no supply
+  const hub = regional();
+  const fh = capacityForecast(hub.s, { add: { terms, skus: ['BX-M'] } });
+  assert.equal(dim(fh, 'sorting').applicable, false);
+  assert.notEqual(fh.bottleneck, 'sorting');
+  assert.ok(u(fh, 'sorters')! > 0);
+  hub.s.staffing.roster.counts.night.sorter = 0;
+  const none = capacityForecast(hub.s, { add: { terms, skus: ['BX-M'] } });
+  assert.equal(dim(none, 'sorters').noSupply, true);
+  assert.equal(dim(none, 'sorters').shift, 'night');
 });
 
 test('a conveyor takes the drop into the sort lane off the forklifts and out of the sorting area’s lane, counted once', () => {
@@ -255,4 +280,37 @@ test('a full hazard cage is a risk note, not the site’s status; it counts agai
   // an offer bringing hazardous goods has nowhere to put them
   const g = capacityForecast(h.s, { add: { terms: heavy(0.2), skus: ['SLV-H'] } });
   assert.ok(u(g, 'storage')! >= 1, `hazardous stock into a full cage: ${u(g, 'storage')}`);
+});
+
+test('at a hub the door that gives is named by its side: an inbound door for the deliveries’ doors, a loading dock for the orders’', () => {
+  // Southfield grown to a distribution centre: four loading docks of five, three inbound doors of four
+  const h = harness({ start: 'unit' });
+  const s = h.s;
+  quiet(s);
+  s.economy.cash = 500000;
+  s.progress.level = 4;
+  s.reputation = 90;
+  for (const want of ['Dock 3, Inbound door 2 and 2 more rack lines built', 'Dock 4, Inbound door 3 and 1 more rack line built']) {
+    const r = h.cmd.expandWarehouse();
+    assert.ok(r.ok, r.message);
+    assert.match(r.message, new RegExp(want), r.message);
+  }
+  assert.equal(Object.values(s.docks).filter((d) => d.side === 'north').length, 3);
+  const skus = ['PCL-M'];
+  const deliveries = { ...heavy(0.6), inPerDay: 40, outPerDay: 3 };
+  const orders = { ...heavy(0.6), inPerDay: 3, outPerDay: 40 };
+  const fIn = capacityForecast(s, { add: { terms: deliveries, skus } });
+  assert.equal(dim(fIn, 'docks').side, 'inbound');
+  assert.equal(doorRemedy(s, dim(fIn, 'docks')), 'inboundDock');
+  const fOut = capacityForecast(s, { add: { terms: orders, skus } });
+  assert.equal(dim(fOut, 'docks').side, 'outbound');
+  assert.equal(doorRemedy(s, dim(fOut, 'docks')), 'extraDock');
+  // each remedy eases the doors it is for, and only an inbound door eases the deliveries' doors
+  assert.ok(u(capacityForecast(s, { add: { terms: deliveries, skus }, upgrade: 'inboundDock' }), 'docks')! < u(fIn, 'docks')!, 'an inbound door eases the deliveries’ doors');
+  assert.equal(u(capacityForecast(s, { add: { terms: deliveries, skus }, upgrade: 'extraDock' }), 'docks'), u(fIn, 'docks'), 'a loading dock does not');
+  assert.ok(u(capacityForecast(s, { add: { terms: orders, skus }, upgrade: 'extraDock' }), 'docks')! < u(fOut, 'docks')!, 'a loading dock eases the orders’ doors');
+  // the classic building's dock is open to both: always that
+  const classic = regional();
+  classic.s.building = { size: classic.s.building!.size, expansions: 0, sorting: true };
+  assert.equal(doorRemedy(classic.s, dim(capacityForecast(classic.s, { add: { terms: deliveries, skus } }), 'docks')), 'extraDock');
 });

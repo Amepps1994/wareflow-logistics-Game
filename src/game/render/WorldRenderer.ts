@@ -11,10 +11,13 @@
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { EntityRef, SimEffect } from '../../types/game';
+import type { EntityRef, GameState, SimEffect } from '../../types/game';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
-import { BUILDING, getLayout, LANES, ownedEdge } from '../layout/siteLayout';
+import { getLayout, LANES, ownedEdge } from '../layout/siteLayout';
+import { isHub } from '../config/warehouse';
+import { setIndoorBuilding } from './nightLights';
+import { setWeatherBuilding } from './layers/weather';
 import { audio } from '../audio/audioService';
 import { soundscape } from '../audio/soundscape';
 import { CameraRig } from './CameraRig';
@@ -31,6 +34,7 @@ import { HeatmapLayer } from './layers/heatmap';
 import { LabelLayer } from './labels';
 import { PeopleLayer } from './layers/people';
 import { ConveyorLayer } from './layers/conveyors';
+import { HubLayer } from './layers/hub';
 import { WeatherLayer } from './layers/weather';
 import { currentWeather } from '../systems/weatherSystem';
 import { conveyorDocks, conveyorNet } from '../layout/conveyors';
@@ -158,6 +162,7 @@ export class WorldRenderer {
   private vehicles = new VehicleLayer();
   private people = new PeopleLayer();
   private conveyors = new ConveyorLayer();
+  private hub = new HubLayer();
   private pallets = new PalletLayer();
   private picks = new StaticPicks();
   private markers = new MarkerLayer();
@@ -267,6 +272,7 @@ export class WorldRenderer {
       this.people.group,
       this.pallets.group,
       this.conveyors.group,
+      this.hub.group,
       this.picks.group,
       this.markers.group,
       this.heatmap.group,
@@ -461,7 +467,7 @@ export class WorldRenderer {
   async init(): Promise<void> {
     await waitForFonts(1400);
     if (this.disposed) return;
-    this.setScenery(useGameStore.getState().sim.state.siteId);
+    this.setScenery(useGameStore.getState().sim.state);
     // the warehouse is built on the first frame's sync; warm what it and the markers will need once it is
     this.warmPending = true;
     this.ready = true;
@@ -504,8 +510,10 @@ export class WorldRenderer {
     if (WorldRenderer.current === this) WorldRenderer.current = null;
   }
 
-  /** Swap the surroundings when the site on screen changes. */
-  private setScenery(siteId: string): void {
+  /** Swap the surroundings when the site on screen changes (a parcel hub's are laid out round its longer building). */
+  private setScenery(st: GameState): void {
+    const hub = isHub(st);
+    const siteId = `${st.siteId}:${hub ? 'hub' : 'classic'}`;
     if (siteId === this.sceneryFor && this.scenery) return;
     if (this.scenery) {
       this.scene.remove(this.scenery);
@@ -518,8 +526,10 @@ export class WorldRenderer {
         }
       }
     }
-    this.scenery = buildStaticWorld(siteId);
+    this.scenery = buildStaticWorld(st.siteId, hub);
     this.sceneryFor = siteId;
+    setIndoorBuilding(getLayout(st).building);
+    setWeatherBuilding(getLayout(st).building);
     this.scene.add(this.scenery);
   }
 
@@ -613,7 +623,7 @@ export class WorldRenderer {
       this.vehicles.clear();
       this.people.clear();
       this.labels.clear();
-      if (this.ready) this.setScenery(sim.state.siteId);
+      if (this.ready) this.setScenery(sim.state);
     }
     this.input.tick(performance.now());
     // Settings → Reduced motion, or the OS preference: the camera snaps, nothing coasts, the floats stay put
@@ -679,7 +689,8 @@ export class WorldRenderer {
     }
     const paused = !store.started || store.speed === 0 || s.gameOver;
     // inside the warehouse: the roof lifted away and the view over the building (fading out a few metres past its walls)
-    const out = Math.max(BUILDING.x0 - this.rig.target.x, this.rig.target.x - BUILDING.x1, BUILDING.z0 - this.rig.target.z, this.rig.target.z - BUILDING.z1, 0);
+    const bb = L.building;
+    const out = Math.max(bb.x0 - this.rig.target.x, this.rig.target.x - bb.x1, bb.z0 - this.rig.target.z, this.rig.target.z - bb.z1, 0);
     const indoor = this.warehouse.roofLifted * Math.max(0, 1 - out / 8);
     audio.listener = { x: this.rig.target.x, z: this.rig.target.z, zoom: this.rig.zoom, yaw: this.rig.yaw, indoor };
     if (now - this.lastSoundscape > 200) {
@@ -708,10 +719,12 @@ export class WorldRenderer {
       .map((d) => d.id)
       .sort();
     this.warehouse.setDecor({ sorter: (s.upgrades.automatedSorting ?? 0) > 0, breakroom: s.upgrades.breakroom ?? 0, conveyors: belts, outbound }, L, s.siteId);
-    this.conveyors.sync(conveyorNet(L, belts), L);
+    const net = conveyorNet(L, belts);
+    this.conveyors.sync(net, L);
+    this.hub.sync(L, net);
     this.warehouse.sync(L, s.siteId, ownedEdge(s));
     this.apron.sync(L);
-    this.site.sync(s.siteId, s.upgrades.siteOffice ?? 0, s.upgrades.carPark ?? 0, (s.upgrades.pedestrianBarriers ?? 0) > 0);
+    this.site.sync(s.siteId, s.upgrades.siteOffice ?? 0, s.upgrades.carPark ?? 0, (s.upgrades.pedestrianBarriers ?? 0) > 0, L.building);
     this.site.updateCars(s);
     this.picks.sync(L);
     this.warehouse.update(dt, s, this.rig.camDir, cut, sim.alpha);
@@ -723,7 +736,8 @@ export class WorldRenderer {
     this.vehicles.update(s, sim.alpha, this.time);
     this.people.update(s, sim.alpha, calm);
     this.conveyors.update(s, sim.alpha, dt, calm);
-    this.pallets.update(s, L, sim.alpha, this.interiorVisible());
+    this.hub.update(s, sim.alpha, calm);
+    this.pallets.update(s, L, sim.alpha, this.interiorVisible(), this.hub.hidden);
     this.entryArm.rotation.z = -s.gate.entryOpen * Math.PI * 0.46;
     this.exitArm.rotation.z = s.gate.exitOpen * Math.PI * 0.46;
     frameProbe?.mark('layers');

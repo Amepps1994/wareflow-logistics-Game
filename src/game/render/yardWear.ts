@@ -13,7 +13,7 @@
  * software), like the floor's wear inside (floorDecalMaterial).
  */
 import * as THREE from 'three';
-import { APRON, DOCK_XS, LANES, SITE, STALL_XS, STALL_Z } from '../layout/siteLayout';
+import { APRON, DOCK_XS, HUB, LANES, NORTH_DOCK_XS, SITE, STALL_XS, STALL_Z } from '../layout/siteLayout';
 import { decalQuads, floorDecalMaterial, mesh, wetDecalMaterial } from './geo';
 import { patchTexture, puddleTexture, wheelPathTexture } from './textures';
 
@@ -49,8 +49,8 @@ function strip(out: Quad[], ax: number, az: number, bx: number, bz: number, w: n
   }
 }
 
-/** The wear and water of a site's yard (see above). */
-export function buildYardWear(siteId: string): THREE.Group {
+/** The wear and water of a site's yard (see above); `hub` adds the parcel hub's north yard. */
+export function buildYardWear(siteId: string, hub = false): THREE.Group {
   const root = new THREE.Group();
   root.name = 'yard-wear';
   const r = seeded(hash(`yard:${siteId}`));
@@ -71,6 +71,13 @@ export function buildYardWear(siteId: string): THREE.Group {
   down(LANES.spine.south, LANES.dock.z, SITE.z1 + 2);
   down(LANES.connector.north, LANES.dock.z, LANES.aisle.z);
   down(LANES.connector.south, LANES.dock.z, LANES.aisle.z);
+  if (hub) {
+    const nl = HUB.northLane;
+    along(nl.east, nl.x0, nl.x1);
+    along(nl.west, nl.x0, nl.x1);
+    down(LANES.connector.north, nl.z, LANES.dock.z);
+    down(LANES.connector.south, nl.z, LANES.dock.z);
+  }
   along(LANES.road.west, LANES.road.x0, LANES.road.x1);
   along(LANES.road.east, LANES.road.x0, LANES.road.x1);
   const pathMesh = mesh(decalQuads(paths, WEAR_Y.path), floorDecalMaterial(wheelPathTexture()), 'none');
@@ -98,6 +105,12 @@ export function buildYardWear(siteId: string): THREE.Group {
   for (const dx of DOCK_XS) {
     pool(dx + (r() < 0.5 ? -1 : 1) * (2.6 + r() * 0.6), APRON.z0 + 2.5 + r() * 3, 2.6 + r() * 1.8);
     if (r() < 0.7) pool(dx + (r() - 0.5) * 2, APRON.z1 - 3 - r() * 4, 2.2 + r() * 1.6);
+  }
+  if (hub) {
+    for (const dx of NORTH_DOCK_XS) {
+      pool(dx + (r() < 0.5 ? -1 : 1) * (2.6 + r() * 0.6), HUB.northApron.z0 - 2.5 - r() * 3, 2.6 + r() * 1.8);
+      if (r() < 0.7) pool(dx + (r() - 0.5) * 2, HUB.northApron.z1 + 3 + r() * 4, 2.2 + r() * 1.6);
+    }
   }
   for (let k = 0; k < 8; k++) {
     const lane = k % 2 ? LANES.aisle : LANES.dock;

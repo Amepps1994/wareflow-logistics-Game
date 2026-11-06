@@ -88,3 +88,12 @@ test('the report adds up the XP each site’s shipments earned that day; a day s
   assert.ok(h.s.economy.days.at(-1)!.xp! >= 1234);
   assert.equal(h.s.metrics.xpToday, 0);
 });
+
+test('the day report never advises a dock the building has no room for: it says growing makes room', () => {
+  const unit = createInitialState({ tutorial: false, seed: 20481, start: 'unit' });
+  unit.economy.days = [rec(2, { delays: { dock: 120 * MIN } })];
+  const r = dayReport([unit])!;
+  assert.equal(r.advice?.cause, 'dock');
+  assert.match(r.advice.detail, /^This building has no room for another dock: growing it/);
+  assert.doesNotMatch(r.advice.detail, /^Add a dock/);
+});

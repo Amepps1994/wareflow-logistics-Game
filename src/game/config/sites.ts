@@ -9,18 +9,22 @@
  */
 import type { UpgradeId } from '../../types/game';
 import { UPGRADE_BY_ID, type UpgradeDef } from './upgrades';
-import { MAX_SIZE, SIZES, siteSize, sizeDef, type SizeDef, type SizedSite, type WarehouseSize } from './warehouse';
+import { MAX_SIZE, SIZES, isHub, siteSize, sizeDef, type SizeDef, type SizedSite, type WarehouseSize } from './warehouse';
 
 export type SiteId = 'southfield' | 'riverside' | 'eastport' | 'regional';
 export type Scenery = 'city' | 'river' | 'harbour' | 'interstate';
 
 export interface SiteFixtures {
+  /** Dock doors in the south wall (at a parcel hub, the outbound doors). */
   docks: number;
   rackFaces: number;
   chargers: number;
   coldRoom: boolean;
   /** Sort lanes in the east hall (the sorting area: bought as an upgrade, or built in with a building put up since it came). */
   sortingArea?: boolean;
+  /** A parcel hub (layout/siteLayout.ts HUB): its layout, with this many inbound conveyor doors in the north wall. */
+  hub?: boolean;
+  inDocks?: number;
 }
 
 export interface SiteDef {
@@ -38,6 +42,8 @@ export interface SiteDef {
   /** Its size and fixtures when it opens (a new career starts Southfield as a small unit). */
   size: WarehouseSize;
   start: SiteFixtures;
+  /** Opened as a parcel hub (every new career and newly opened site): its outbound and inbound doors on opening day. */
+  hubStart: { docks: number; inDocks: number };
   /**
    * The fixtures it had before warehouse sizes: a site saved then (no `building` record) keeps them, takes every
    * truck and grows only with upgrades.
@@ -57,8 +63,8 @@ export interface SiteDef {
   counters: { truck: number; shipment: number; pallet: number; lot: number };
 }
 
-/** What the building can hold, whatever is bought. */
-export const FIXTURE_LIMITS = { docks: 5, rackFaces: 8, chargers: 3 };
+/** What the building can hold, whatever is bought (`inDocks`: a parcel hub's inbound doors in the north wall). */
+export const FIXTURE_LIMITS = { docks: 5, rackFaces: 8, chargers: 3, inDocks: 4 };
 
 export const SITES: SiteDef[] = [
   {
@@ -72,6 +78,7 @@ export const SITES: SiteDef[] = [
     openCost: 0,
     size: 1,
     start: { docks: 2, rackFaces: 3, chargers: 2, coldRoom: false },
+    hubStart: { docks: 2, inDocks: 1 },
     fixtures: { docks: 3, rackFaces: 5, chargers: 2, coldRoom: false },
     forklifts: 2,
     stock: { 'BX-M': 240, 'WTR-24': 260, 'GLV-N': 320, 'PLC-40': 120, 'TPE-48': 288, 'HLM-Y': 48, 'MAIL-B': 72, 'PCL-M': 120 },
@@ -92,6 +99,7 @@ export const SITES: SiteDef[] = [
     openCost: 30000,
     size: 2,
     start: { docks: 4, rackFaces: 6, chargers: 2, coldRoom: false },
+    hubStart: { docks: 3, inDocks: 2 },
     fixtures: { docks: 4, rackFaces: 6, chargers: 2, coldRoom: false },
     forklifts: 3,
     stock: { 'ELC-T': 192, 'MCH-P': 96, 'BX-M': 300, 'TPE-48': 576, 'GLV-N': 240, 'WTR-24': 208 },
@@ -112,6 +120,7 @@ export const SITES: SiteDef[] = [
     openCost: 45000,
     size: 3,
     start: { docks: 4, rackFaces: 6, chargers: 3, coldRoom: true },
+    hubStart: { docks: 4, inDocks: 3 },
     fixtures: { docks: 3, rackFaces: 5, chargers: 3, coldRoom: true },
     forklifts: 3,
     stock: { 'PEA-F': 600, 'WTR-24': 364, 'BX-M': 240, 'PLC-40': 160 },
@@ -132,6 +141,7 @@ export const SITES: SiteDef[] = [
     openCost: 70000,
     size: 3,
     start: { docks: 5, rackFaces: 8, chargers: 3, coldRoom: true },
+    hubStart: { docks: 5, inDocks: 4 },
     fixtures: { docks: 5, rackFaces: 8, chargers: 3, coldRoom: true },
     forklifts: 4,
     stock: {
@@ -164,35 +174,57 @@ export function isSiteId(id: unknown): id is SiteId {
   return typeof id === 'string' && id in SITE_BY_ID;
 }
 
-/** The docks and rack lines a site's building has at a size before upgrades: what it opened with, plus what each growth built. */
-export function sizedBase(siteId: string, size: WarehouseSize): { docks: number; rackFaces: number } {
+/**
+ * The docks and rack lines a site's building has at a size before upgrades: what it opened with, plus what each
+ * growth built. At a parcel hub the doors are counted per wall (`inDocks`: the inbound conveyor doors).
+ */
+export function sizedBase(siteId: string, size: WarehouseSize, hub = false): { docks: number; rackFaces: number; inDocks: number } {
   const def = siteDef(siteId);
-  let docks = def.start.docks;
+  let docks = hub ? def.hubStart.docks : def.start.docks;
+  let inDocks = hub ? def.hubStart.inDocks : 0;
   let rackFaces = def.start.rackFaces;
   for (const k of SIZES) {
     if (k.size <= def.size || k.size > size) continue;
-    docks += k.adds.docks;
+    docks += hub ? k.hub.adds.docks : k.adds.docks;
+    inDocks += hub ? k.hub.adds.inDocks : 0;
     rackFaces += k.adds.rackFaces;
   }
   const cap = sizeDef(size);
-  return { docks: Math.min(cap.maxDocks, docks), rackFaces: Math.min(cap.maxRackFaces, rackFaces) };
+  return {
+    docks: Math.min(hub ? cap.hub.maxDocks : cap.maxDocks, docks),
+    rackFaces: Math.min(cap.maxRackFaces, rackFaces),
+    inDocks: hub ? Math.min(cap.hub.maxInDocks, inDocks) : 0,
+  };
 }
 
-/** The most docks and rack lines a site can have now, upgrades included. */
-function caps(s: SizedSite): { docks: number; rackFaces: number } {
-  if (!s.building) return { docks: FIXTURE_LIMITS.docks, rackFaces: FIXTURE_LIMITS.rackFaces };
+/** The most docks (per wall) and rack lines a site can have now, upgrades included. */
+function caps(s: SizedSite): { docks: number; rackFaces: number; inDocks: number } {
+  if (!s.building) return { docks: FIXTURE_LIMITS.docks, rackFaces: FIXTURE_LIMITS.rackFaces, inDocks: 0 };
   const def = sizeDef(s.building.size);
-  return { docks: Math.min(FIXTURE_LIMITS.docks, def.maxDocks), rackFaces: Math.min(FIXTURE_LIMITS.rackFaces, def.maxRackFaces) };
+  const hub = isHub(s);
+  return {
+    docks: Math.min(FIXTURE_LIMITS.docks, hub ? def.hub.maxDocks : def.maxDocks),
+    rackFaces: Math.min(FIXTURE_LIMITS.rackFaces, def.maxRackFaces),
+    inDocks: hub ? Math.min(FIXTURE_LIMITS.inDocks, def.hub.maxInDocks) : 0,
+  };
 }
 
 /**
  * Docks, rack lines, chargers, cold room and sorting area before upgrades: the building's size, or (from before sizes)
- * what the site opened with. A building put up since the sorting area was built in has one from the start.
+ * what the site opened with. A building put up since the sorting area was built in has one from the start; a parcel
+ * hub has its inbound doors in the north wall as well.
  */
 export function baseFixtures(s: SizedSite): SiteFixtures {
   const def = siteDef(s.siteId);
   if (!s.building) return def.fixtures;
-  return { ...sizedBase(s.siteId, s.building.size), chargers: def.start.chargers, coldRoom: def.start.coldRoom, sortingArea: !!s.building.sorting };
+  const hub = isHub(s);
+  const base = sizedBase(s.siteId, s.building.size, hub);
+  const out: SiteFixtures = { docks: base.docks, rackFaces: base.rackFaces, chargers: def.start.chargers, coldRoom: def.start.coldRoom, sortingArea: !!s.building.sorting };
+  if (hub) {
+    out.hub = true;
+    out.inDocks = base.inDocks;
+  }
+  return out;
 }
 
 /** Fixtures in place at a site once its size and upgrades are counted. */
@@ -200,13 +232,18 @@ export function effectiveFixtures(s: SizedSite): SiteFixtures {
   const base = baseFixtures(s);
   const cap = caps(s);
   const { upgrades } = s;
-  return {
+  const out: SiteFixtures = {
     docks: Math.min(cap.docks, base.docks + (upgrades.extraDock ?? 0)),
     rackFaces: Math.min(cap.rackFaces, base.rackFaces + (upgrades.expandedStorage ?? 0)),
     chargers: Math.min(FIXTURE_LIMITS.chargers, Math.max(base.chargers, (upgrades.fastCharger ?? 0) > 0 ? 3 : 2)),
     coldRoom: base.coldRoom || (upgrades.coldRoom ?? 0) > 0,
     sortingArea: !!base.sortingArea || (upgrades.sortingArea ?? 0) > 0,
   };
+  if (base.hub) {
+    out.hub = true;
+    out.inDocks = Math.min(cap.inDocks, (base.inDocks ?? 0) + (upgrades.inboundDock ?? 0));
+  }
+  return out;
 }
 
 /**
@@ -219,6 +256,8 @@ export function upgradeLimit(def: UpgradeDef, s: SizedSite): number {
   switch (def.id) {
     case 'extraDock':
       return Math.max(0, Math.min(def.maxLevel, cap.docks - base.docks));
+    case 'inboundDock':
+      return base.hub ? Math.max(0, Math.min(def.maxLevel, cap.inDocks - (base.inDocks ?? 0))) : 0;
     case 'expandedStorage':
       return Math.max(0, Math.min(def.maxLevel, cap.rackFaces - base.rackFaces));
     case 'coldRoom':
@@ -242,9 +281,10 @@ export function needsBiggerSize(def: UpgradeDef, s: SizedSite): boolean {
   if ((s.upgrades[def.id] ?? 0) < upgradeLimit(def, s)) return false;
   const bigger: SizedSite = { ...s, building: { ...s.building, size: MAX_SIZE } };
   if (def.requiresSize) return upgradeLimit(def, bigger) > upgradeLimit(def, s);
-  if (def.id !== 'extraDock' && def.id !== 'expandedStorage') return false;
+  if (def.id !== 'extraDock' && def.id !== 'inboundDock' && def.id !== 'expandedStorage') return false;
   const now = effectiveFixtures(s);
   const grown = effectiveFixtures(bigger);
+  if (def.id === 'inboundDock') return (grown.inDocks ?? 0) > (now.inDocks ?? 0);
   return def.id === 'extraDock' ? grown.docks > now.docks : grown.rackFaces > now.rackFaces;
 }
 
@@ -268,7 +308,9 @@ export function upgradeEffectText(def: UpgradeDef, nextLevel: number, s: SizedSi
   const base = baseFixtures(s);
   switch (def.id) {
     case 'extraDock':
-      return `Builds Dock ${base.docks + nextLevel}`;
+      return base.hub ? `Builds Dock ${base.docks + nextLevel}, an outbound door in the south wall` : `Builds Dock ${base.docks + nextLevel}`;
+    case 'inboundDock':
+      return `Builds Inbound door ${(base.inDocks ?? 0) + nextLevel} in the north wall, with its conveyor`;
     case 'expandedStorage':
       return `+${Math.round(100 / (base.rackFaces + nextLevel - 1))}% warehouse capacity`;
     case 'fastCharger':

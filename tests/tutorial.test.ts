@@ -28,7 +28,8 @@ function playTheYard(h: Harness, pace = 0): void {
   h.cmd.tutorialAdvance(TUTORIAL_STEP.dock);
   assert.ok(h.run(120, () => !!h.s.trucks[TUTORIAL_TRUCK]?.checkedIn), 'the tutorial truck reached the gate');
   if (pace) h.run(pace);
-  assert.ok(h.cmd.assignDock(TUTORIAL_TRUCK, 'D2').ok);
+  // the delivery goes to the inbound door: in the north wall at a hub, Dock 2 in the classic building
+  assert.ok(h.cmd.assignDock(TUTORIAL_TRUCK, h.s.docks.N1 ? 'N1' : 'D2').ok);
   assert.ok(h.run(1800, () => h.s.tutorial.step === TUTORIAL_STEP.stock), 'the inbound load was put away');
   if (pace) h.run(pace);
   h.cmd.tutorialAdvance(TUTORIAL_STEP.load);
@@ -65,10 +66,10 @@ for (const start of ['classic', 'unit'] as const) {
   });
 }
 
-test('the small unit plays the guided shift with vans: the delivery at Dock 2, the order staged at Dock 1', () => {
+test('the small unit plays the guided shift with vans: the delivery at the inbound door, the order staged at Dock 1', () => {
   const h = harness({ tutorial: true, start: 'unit' });
-  assert.deepEqual(h.s.building, { size: 1, expansions: 0, sorting: true });
-  assert.equal(Object.keys(h.s.docks).length, 2);
+  assert.deepEqual(h.s.building, { size: 1, expansions: 0, sorting: true, hub: true });
+  assert.equal(Object.keys(h.s.docks).length, 3, 'two van doors for the orders and the inbound door');
   for (const t of Object.values(h.s.trucks)) assert.equal(t.kind, 'van', t.id);
   assert.equal(outDock(h), 'D1');
   assert.ok(h.s.trucks[TUTORIAL_TRUCK]!.cargo.length <= 5, 'a van load');
@@ -247,7 +248,7 @@ for (const pace of [15, 60]) {
       h.cmd.tutorialAdvance(TUTORIAL_STEP.dock);
       assert.ok(h.run(120, () => !!h.s.trucks[TUTORIAL_TRUCK]?.checkedIn), 'the tutorial truck reached the gate');
       react();
-      assert.ok(h.cmd.assignDock(TUTORIAL_TRUCK, 'D2').ok);
+      assert.ok(h.cmd.assignDock(TUTORIAL_TRUCK, h.s.docks.N1 ? 'N1' : 'D2').ok);
       assert.ok(h.run(1800, () => watch() || h.s.tutorial.step === TUTORIAL_STEP.stock), 'the inbound load was put away');
       // a look at the stock list
       react();

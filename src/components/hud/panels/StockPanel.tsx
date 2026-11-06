@@ -3,7 +3,7 @@ import { useUiStore } from '../../../stores/uiStore';
 import { runCommand } from '../../../stores/gameStore';
 import { warehouseSummary, inventoryRows } from '../../../game/ui-model/views';
 import { ECONOMY } from '../../../game/config/balance';
-import { fmtInt } from '../../../utils/format';
+import { fmtInt, plural } from '../../../utils/format';
 import { AnimatedNumber, Chip, Progress, Section } from '../../ui/primitives';
 import { ProductSwatch, panelStyles as s } from './common';
 import { StorageSection } from './StorageSection';
@@ -51,7 +51,7 @@ export function StockPanel() {
             <div
               key={r.sku}
               className={s.row}
-              title={`${r.sku} · ${r.pallets} pallets in racks${r.incoming ? ` · ${r.incoming} incoming` : ''}${r.reserved ? ` · ${r.reserved} pallets reserved for orders` : ''}${
+              title={`${r.sku} · ${plural(r.pallets, 'pallet')} in racks${r.incoming ? ` · ${r.incoming} incoming` : ''}${r.reserved ? ` · ${plural(r.reserved, 'pallet')} reserved for orders` : ''}${
                 r.note ? ' · no client here orders it any more, so the client who left it takes it away' : ''
               }`}
             >

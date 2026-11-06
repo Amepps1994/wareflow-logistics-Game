@@ -13,12 +13,13 @@ import { TRUCK_SPECS } from '../../config/vehicles';
 import { FLOOR_Y } from '../../layout/siteLayout';
 import { vehicleMaterial } from '../geo';
 import { FORKLIFT_GUARD_Y, decalGeometry, forkliftGeometries, shutterGeometry, shutterTop, tractorGeometry, truckGeometries, wheelGeometry, type WheelSpec } from '../models/vehicles';
-import { carrierDecal, rectShadow, tractorBayTexture } from '../textures';
+import { carrierDecal, glowTexture, rectShadow, tractorBayTexture } from '../textures';
 import { TRACTOR, spotX } from '../../systems/yardSystem';
 import { lerpAngle } from '../../../utils/math';
 import { glowingMaterial, headlightBeam, litMaterial, type LitMaterial } from '../nightLights';
 import { advanceWheels, newWheelState, wheelSpin, type WheelState } from '../wheelMotion';
 import { MAST, mastTilts } from '../forkliftPose';
+import { inService } from '../../systems/maintenance';
 
 export const PICK_LAYER = 1;
 
@@ -26,6 +27,19 @@ const shadowMat = new THREE.MeshBasicMaterial({ map: rectShadow(), transparent: 
 const pickMat = new THREE.MeshBasicMaterial({ visible: false });
 const reverseLightMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
 const beaconOn = new THREE.MeshBasicMaterial({ color: '#ffb020' });
+/**
+ * The blue warning spot a forklift's lamp throws on the floor a few metres ahead of it (behind it when it reverses), as
+ * forklifts in British warehouses carry, so people on foot see one coming round a corner. Shown while it drives.
+ */
+const BLUE_SPOT = { ahead: 3.4, behind: -2.8, size: 1.5, minSpeed: 0.25, max: 48 };
+let blueSpotMat: THREE.MeshBasicMaterial | null = null;
+function blueSpotMaterial(): THREE.MeshBasicMaterial {
+  if (!blueSpotMat) {
+    blueSpotMat = new THREE.MeshBasicMaterial({ map: glowTexture(), color: '#1f5cff', transparent: true, opacity: 0.9, depthWrite: false });
+    blueSpotMat.userData.shared = true;
+  }
+  return blueSpotMat;
+}
 const beaconOff = new THREE.MeshLambertMaterial({ color: '#c2731a' });
 const decalMats = new Map<string, LitMaterial>();
 let lampsOffMat: LitMaterial | null = null;
@@ -208,8 +222,21 @@ export class VehicleLayer {
   /** Pick proxies live in the scene too (invisible, layer 1). */
   readonly pickables: THREE.Object3D[] = [];
 
+  /** Every driving forklift's blue spot, one instance each. */
+  private spots: THREE.InstancedMesh;
+  private spotM = new THREE.Matrix4();
+
   constructor() {
     this.group.name = 'vehicles';
+    const spotGeo = new THREE.PlaneGeometry(BLUE_SPOT.size, BLUE_SPOT.size * 0.8);
+    spotGeo.rotateX(-Math.PI / 2);
+    this.spots = new THREE.InstancedMesh(spotGeo, blueSpotMaterial(), BLUE_SPOT.max);
+    this.spots.name = 'forklift-blue-spots';
+    this.spots.frustumCulled = false;
+    this.spots.renderOrder = 3;
+    this.spots.count = 0;
+    this.spots.visible = false;
+    this.group.add(this.spots);
   }
 
   private createTruck(t: Truck): TruckView {
@@ -389,6 +416,7 @@ export class VehicleLayer {
       }
     }
     const fg = forkliftGeometries();
+    let spots = 0;
     for (const f of Object.values(s.forklifts)) {
       let v = this.forklifts.get(f.id);
       if (!v) {
@@ -410,10 +438,20 @@ export class VehicleLayer {
       v.shadow.position.set(x - Math.cos(h) * 0.05, FLOOR_Y + 0.03, z - Math.sin(h) * 0.05);
       v.shadow.rotation.z = -h;
       const blinking = f.status !== 'idle' && f.status !== 'charging' && f.status !== 'broken';
-      const on = f.status === 'broken' ? Math.floor(time * 3) % 2 === 0 : blinking && Math.floor(time * 2.5) % 2 === 0;
+      // the fault flash is for a breakdown: one standing for its service is switched off, like one parked
+      const fault = f.status === 'broken' && !inService(s, f);
+      const on = fault ? Math.floor(time * 3) % 2 === 0 : blinking && Math.floor(time * 2.5) % 2 === 0;
       v.beacon.material = on ? beaconOn : beaconOff;
       v.lamps.material = blinking ? glowingMaterial() : lampsOff();
       v.beam.visible = blinking;
+      // the blue spot ahead while it drives forwards, behind while it reverses (from the way it moved this tick)
+      const mx = f.x - f.prevX;
+      const mz = f.z - f.prevZ;
+      if (f.speed > BLUE_SPOT.minSpeed && mx * mx + mz * mz > 1e-8 && f.status !== 'broken' && spots < BLUE_SPOT.max) {
+        const along = mx * Math.cos(h) + mz * Math.sin(h) >= 0 ? BLUE_SPOT.ahead : BLUE_SPOT.behind;
+        this.spotM.makeRotationY(-h).setPosition(x + Math.cos(h) * along, FLOOR_Y + 0.045, z + Math.sin(h) * along);
+        this.spots.setMatrixAt(spots++, this.spotM);
+      }
       advanceWheels(v.roll, x, z, h, dt, 'rear', FORKLIFT_WHEELBASE);
       this.wheels.place(fg.wheels, x, y, z, h, v.roll.steer, v.roll.travel);
     }
@@ -424,6 +462,9 @@ export class VehicleLayer {
       }
     }
     mastTilts.keep(new Set(this.forklifts.keys()));
+    this.spots.count = spots;
+    this.spots.visible = spots > 0;
+    if (spots) this.spots.instanceMatrix.needsUpdate = true;
     this.wheels.end();
   }
 

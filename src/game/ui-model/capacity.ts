@@ -4,12 +4,12 @@
  * change, a door setting, or nothing short of turning work down), and what the figures leave out. One reading of
  * systems/capacityForecast for every place that shows it, so they never disagree.
  */
-import type { EntityRef, GameState, ShiftId, UpgradeId } from '../../types/game';
-import { capacityForecast, type CapacityDimension, type CapacityForecast, type CapacityId, type ForecastChange, type Risk } from '../systems/capacityForecast';
+import type { Dock, EntityRef, GameState, ShiftId, UpgradeId } from '../../types/game';
+import { capacityForecast, doorRemedy, type CapacityDimension, type CapacityForecast, type CapacityId, type ForecastChange, type Risk } from '../systems/capacityForecast';
 import { canBuyUpgrade } from '../config/sites';
 import { UPGRADE_BY_ID } from '../config/upgrades';
 import { SHIFT_BY_ID } from '../config/staff';
-import { getLayout } from '../layout/siteLayout';
+import { dockName, getLayout } from '../layout/siteLayout';
 import { wanted } from '../systems/staffSystem';
 import { nextSize } from '../config/warehouse';
 import type { Tone } from './describe';
@@ -90,6 +90,24 @@ function doorWord(q: { direction: 'inbound' | 'outbound'; doors: number; shared:
   return `${what}door${q.doors === 1 ? '' : 's'}`;
 }
 
+/**
+ * A conveyor door the site could give to orders: the highest-numbered of two or more fitted (one always stays), so
+ * deliveries keep a conveyor. Taken out, it takes both directions and forklifts unload its deliveries. In two-site test
+ * careers whose second site jammed at its two order doors (seeds 3, 5 and 8), taking one of its two out on opening
+ * halved its late shipments or better (docs/bug-sweep-2026-10-23.md).
+ */
+export function spareConveyorDock(s: GameState): Dock | undefined {
+  // (a hub's inbound doors are in its north wall and keep their conveyors: none there is spare)
+  const fitted = Object.values(s.docks)
+    .filter((d) => d.conveyor === 'fitted' && d.side !== 'north')
+    .sort((a, b) => b.number - a.number);
+  return fitted.length >= 2 ? fitted[0] : undefined;
+}
+
+export function conveyorDoorTip(d: Dock): string {
+  return `Dock ${d.number} has a conveyor, so it takes deliveries only: with the conveyor taken out (its panel) it loads orders too, and forklifts unload its deliveries.`;
+}
+
 /** "about 9 min", "a few minutes" under 3 (the figure is an estimate: no decimals). */
 export function waitText(minutes: number): string {
   return minutes < 3 ? 'a few minutes' : `about ${Math.round(minutes)} min`;
@@ -126,8 +144,8 @@ export function upgradeOpen(s: GameState, id: UpgradeId): boolean {
 }
 
 function rowNote(d: CapacityDimension, s: GameState): string {
-  if (!d.applicable) return d.id === 'sorting' || d.id === 'sorters' ? 'no sorting area' : 'not applicable';
-  if (d.noSupply) return d.id === 'storage' ? 'no room for its goods' : d.id === 'forklifts' ? `no operators (${shiftName(d.shift)})` : 'none';
+  if (!d.applicable) return d.id === 'sorting' && s.building?.hub ? 'no forklift lane: the sorters push the cages' : d.id === 'sorting' || d.id === 'sorters' ? 'no sorting area' : 'not applicable';
+  if (d.noSupply) return d.id === 'storage' ? 'no room for its goods' : d.id === 'forklifts' ? `no operators (${shiftName(d.shift)})` : d.id === 'sorters' ? `no sorters (${shiftName(d.shift)})` : 'none';
   switch (d.id) {
     case 'forklifts':
       return s.staffing.roster.autoCrew ? 'every forklift crewed' : `${shiftName(d.shift)} crew`;
@@ -213,7 +231,11 @@ function explain(s: GameState, f: CapacityForecast, d: CapacityDimension): { why
     case 'docks': {
       const inbound = docks.filter((x) => x.conveyor === 'fitted' || (!x.conveyor && x.mode !== 'outbound')).length;
       const outbound = docks.filter((x) => !x.conveyor && x.mode !== 'inbound').length;
-      const more = up('extraDock', 'Add a dock');
+      // at a hub the two kinds of door are separate: the remedy is the kind that gives
+      const hub = !!s.building?.hub;
+      const remedy = doorRemedy(s, d);
+      const more = up(remedy, remedy === 'inboundDock' ? 'Add an inbound door' : hub ? 'Add a loading dock' : 'Add a dock');
+      const doorWords = remedy === 'inboundDock' ? 'Another inbound door takes another delivery at a time.' : hub ? 'Another loading dock takes another order at a time.' : 'Another dock adds a door open to both directions.';
       // the queue that gives first, when the doors are named for it rather than for their share of the rush
       const q = (d.queue ?? []).filter((x) => x.risk === 'high').sort((a, b) => b.waitMinutes - a.waitMinutes)[0];
       if (q) {
@@ -224,21 +246,25 @@ function explain(s: GameState, f: CapacityForecast, d: CapacityDimension): { why
             : `The ${word} ${q.doors === 1 ? 'is' : 'are'} in use about ${pctOf(q.utilisation)}% of the rush, so trucks queue: ${waitText(q.waitMinutes)} each.`;
         // a door kept to the other direction (not a conveyor door: that takes deliveries only) can be opened to both
         const other = q.direction === 'inbound' ? 'outbound' : 'inbound';
-        const swap = !q.shared && docks.find((x) => !x.conveyor && x.mode === other);
+        // (a hub's doors are each kind for good: no door there is opened to both)
+        const swap = !hub && !q.shared && docks.find((x) => !x.conveyor && x.mode === other);
+        // orders queue while a second conveyor door takes deliveries only: one taken out loads orders too (not at a hub)
+        const belt = q.direction === 'outbound' && !swap ? spareConveyorDock(s) : undefined;
         const grow = !more && nextSize(s);
         const parts = [
-          more ? 'Another dock adds a door open to both directions.' : grow ? `This building has no room for another dock: the next size (${grow.name}) has more doors.` : '',
-          swap ? `Dock ${swap.number} is kept to ${other === 'inbound' ? 'deliveries' : 'orders'}: opened to both (its panel), it takes ${q.direction === 'inbound' ? 'deliveries' : 'orders'} too.` : '',
+          more ? doorWords : grow ? `This building has no room for another ${remedy === 'inboundDock' ? 'inbound door' : 'dock'}: the next size (${grow.name}) has more doors.` : '',
+          swap ? `${dockName(swap)} is kept to ${other === 'inbound' ? 'deliveries' : 'orders'}: opened to both (its panel), it takes ${q.direction === 'inbound' ? 'deliveries' : 'orders'} too.` : '',
+          belt ? conveyorDoorTip(belt) : '',
           'A dock checker at every door turns trucks round quicker.',
-          more || swap ? '' : `Otherwise weigh offers that add ${q.direction === 'inbound' ? 'deliveries' : 'orders'} at the rush.`,
+          more || swap || belt ? '' : `Otherwise weigh offers that add ${q.direction === 'inbound' ? 'deliveries' : 'orders'} at the rush.`,
         ];
         const at = docks.find((x) => (q.direction === 'inbound' ? x.conveyor === 'fitted' || (!x.conveyor && x.mode !== 'outbound') : !x.conveyor && x.mode !== 'inbound'));
-        if (at) actions.push({ kind: 'look', entity: { kind: 'dock', id: at.id }, label: `Show Dock ${at.number}` });
+        if (at) actions.push({ kind: 'look', entity: { kind: 'dock', id: at.id }, label: `Show ${dockName(at)}` });
         return { why, advice: parts.filter(Boolean).join(' '), actions };
       }
       const why = `Trucks need the doors about ${pctOf(d.utilisation)}% of the rush: ${docks.length} door${docks.length === 1 ? '' : 's'}, ${inbound} taking deliveries and ${outbound} taking orders.`;
-      const typed = docks.some((x) => !x.conveyor && x.mode !== 'any');
-      return { why, advice: [more ? 'Another dock adds door time.' : '', typed ? 'A door set to one direction can be opened to both (its panel).' : '', 'Quicker turnarounds come from a dock checker at every door.'].filter(Boolean).join(' '), actions };
+      const typed = !hub && docks.some((x) => !x.conveyor && x.mode !== 'any');
+      return { why, advice: [more ? doorWords : '', typed ? 'A door set to one direction can be opened to both (its panel).' : '', 'Quicker turnarounds come from a dock checker at every door.'].filter(Boolean).join(' '), actions };
     }
     case 'sorting': {
       const conveyed = f.pallets.conveyedShare;
@@ -258,7 +284,8 @@ function explain(s: GameState, f: CapacityForecast, d: CapacityDimension): { why
       return { why, advice: parts.filter(Boolean).join(' '), actions };
     }
     case 'sorters': {
-      const why = `The sorters on the ${shiftName(d.shift)} shift scan about ${num(d.capacityPerHour ?? 0)} pallets an hour; its rush brings about ${num(d.demandPerHour ?? 0)}.`;
+      // (a hub's sorters push each cage to a holding row as well, and their rate is measured with that)
+      const why = `The sorters on the ${shiftName(d.shift)} shift scan ${s.building?.hub ? 'and push ' : ''}about ${num(d.capacityPerHour ?? 0)} ${s.building?.hub ? 'cages' : 'pallets'} an hour; its rush brings about ${num(d.demandPerHour ?? 0)}.`;
       actions.push({ kind: 'staff', label: 'Staff tab' });
       const auto = up('automatedSorting', 'Automated sorting');
       return { why, advice: `Put another sorter on the ${shiftName(d.shift)} shift (Staff tab)${auto ? ', or automated sorting doubles their pace' : ''}.`, actions };
@@ -303,6 +330,13 @@ export function shortRows(rows: CapacityRow[]): CapacityRow[] {
   return rows.filter((r) => keep.has(r.id));
 }
 
+/** The highest estimated limit above the named one, in whole percent (null when there is none). */
+function higherEstimate(f: CapacityForecast, top: CapacityDimension): CapacityDimension | null {
+  const at = pctOf(top.utilisation) ?? 0;
+  const above = f.dimensions.filter((d) => d.id !== top.id && d.applicable && d.confidence === 'estimated' && (pctOf(d.utilisation) ?? -1) > at);
+  return above.sort((a, b) => b.utilisation! - a.utilisation!)[0] ?? null;
+}
+
 /** The forecast as the Contracts tab shows it. */
 export function capacityView(s: GameState, f: CapacityForecast = capacityForecast(s), after?: CapacityForecast): CapacityView {
   const shown = after ?? f;
@@ -326,10 +360,13 @@ export function capacityView(s: GameState, f: CapacityForecast = capacityForecas
   // the status can be stretched by a door queue alone, every limit under the mark: the tone and the label follow it
   const queued = shown.status === 'stretched' && tone === 'good';
   const qTop = top?.id === 'docks' ? (top.queue ?? []).filter((q) => q.risk === 'high').sort((a, b) => b.waitMinutes - a.waitMinutes)[0] : undefined;
+  // an estimate names the limit only when clearly the tightest (systems/capacityForecast): one a little higher is said
+  // to be an estimate, so "the tightest limit" never sits above a higher figure in the same box
+  const higher = top ? higherEstimate(shown, top) : null;
   const headline = top
     ? qTop && (queued || tone !== 'good')
       ? `Doors: trucks likely to queue for the ${doorWord(qTop)} at the rush (${waitText(qTop.waitMinutes)} each).`
-      : `${LIMIT_LABEL[top.id]} ${pctOf(top.utilisation)}%: ${tone === 'good' ? 'the tightest limit' : 'the likely bottleneck'}.`
+      : `${LIMIT_LABEL[top.id]} ${pctOf(top.utilisation)}%: ${tone === 'good' ? 'the tightest limit' : 'the likely bottleneck'}${higher ? ` (${LIMIT_LABEL[higher.id]} ${pctOf(higher.utilisation)}% is only an estimate)` : ''}.`
     : '';
   const shownTone: Tone = queued ? 'warn' : tone;
   return {
@@ -355,8 +392,12 @@ export function offerCapacity(s: GameState, change: ForecastChange, now: Capacit
   const b = view.rows.find((r) => r.bottleneck);
   const moved = view.rows.filter((r) => r.pct !== null && r.after !== null && r.after !== undefined && r.after - r.pct >= 5).sort((x, y) => (y.after ?? 0) - (x.after ?? 0));
   const others = moved.filter((r) => !r.bottleneck).slice(0, 2);
+  const topDim = b ? after.dimensions.find((d) => d.id === b.id) : undefined;
+  const higher = view.tone === 'good' && topDim ? higherEstimate(after, topDim) : null;
+  // a higher estimate beside it (see capacityView): the bottleneck is the tightest of the firmer figures
+  const tightest = higher ? ', the tightest firm limit' : ', the tightest';
   const summary = b
-    ? `${b.label} ${b.after}%${view.tone === 'good' ? ', the tightest' : ', likely the bottleneck'}${others.length ? ` · ${others.map((r) => `${r.label} ${r.after}%`).join(' · ')}` : ''}.`
+    ? `${b.label} ${b.after}%${view.tone === 'good' ? tightest : ', likely the bottleneck'}${others.length ? ` · ${others.map((r) => `${r.label} ${r.after}%`).join(' · ')}` : ''}.`
     : '';
   // another forklift does not ease a lane, a door or the sort benches: say so where it matters
   const notForklifts = view.tone !== 'good' && b && b.id !== 'forklifts' && b.id !== 'charging' && b.id !== 'storage' ? ' Another forklift alone would not ease it.' : '';

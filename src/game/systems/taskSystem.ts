@@ -16,7 +16,7 @@ import { FLOOR_Y, HEADINGS, INTERIOR, dockX, getLayout, type NavNode, type SiteL
 import { bodiesOverlap, inAnyBox } from './junctions';
 import { findPath, isLockedZone, lanePoints, mainEntry, mouths, nearestNode, pathLength } from '../pathfinding/navGraph';
 import type { SimContext } from '../simulation/context';
-import { findSortSlot, findStageSlot, isDockedStatus, leaveBy, slotFree } from '../simulation/helpers';
+import { findHoldSlot, findSortSlot, findStageSlot, isDockedStatus, isOnSite, leaveBy, slotFree } from '../simulation/helpers';
 import { chooseStorageSlot, noteTripStart } from './slottingSystem';
 import { canWork } from './staffSystem';
 import { clockString, gameMinutes, isSet } from '../../utils/format';
@@ -207,9 +207,12 @@ function resolveDestination(ctx: SimContext, task: Task): boolean {
         return true;
       }
       const dock = sh.plannedDock ?? L.docks[0]!.id;
-      const stage = findStageSlot(ctx, dock);
+      // staged in its door's lane, where the loads are short hops once the truck docks; at the hub an order whose
+      // truck is not on site yet overflows into the holding strip when its door's lane is full (its loads go straight
+      // from there onto the truck once it docks), so a full lane never stops the picking
+      const stage = findStageSlot(ctx, dock) ?? (L.holdSlotIds.length && (!t || !isOnSite(t)) ? findHoldSlot(ctx, dockX(dock)) : null);
       if (!stage) {
-        task.blockedReason = 'Staging lanes are full';
+        task.blockedReason = L.holdSlotIds.length ? 'Staging lanes and the holding strip are full' : 'Staging lanes are full';
         return false;
       }
       task.to = { kind: 'outbound', shipmentId: sh.id };
@@ -272,6 +275,34 @@ export function taskSystem(ctx: SimContext): void {
   const queue = Object.values(s.tasks)
     .filter((t) => t.status === 'pending')
     .map((t) => ({ t, p: effectivePriority(ctx, t), d: laneOf(s, t) }));
+  // A forklift that has started loading a truck keeps loading it: its next job is that truck's next cage that is
+  // ready at the door, ahead of everything else, until the truck is loaded or nothing more is ready for it. (It
+  // is at the door already, so it takes no more of the lane than it has; a lane shut by a breakdown still holds it.)
+  for (const f of [...available]) {
+    if (!f.loadingTruck) continue;
+    const t = s.trucks[f.loadingTruck];
+    if (!t || !isDockedStatus(t) || !t.assignedDock) {
+      f.loadingTruck = null;
+      continue;
+    }
+    let best: (typeof queue)[number] | null = null;
+    for (const q of queue) {
+      if (q.t.type !== 'load' || q.t.to.kind !== 'truck' || q.t.to.truckId !== t.id) continue;
+      if (q.t.manual && q.t.forkliftId && q.t.forkliftId !== f.id) continue;
+      if (!assignable(ctx, q.t) || !pickupPoint(s, ctx.L, q.t)) continue;
+      if (!best || q.p > best.p || (q.p === best.p && q.t.createdAt < best.t.createdAt)) best = q;
+    }
+    if (!best || !resolveDestination(ctx, best.t)) {
+      f.loadingTruck = null;
+      continue;
+    }
+    startTask(ctx, f, best.t);
+    available.splice(available.indexOf(f), 1);
+    queue.splice(queue.indexOf(best), 1);
+    const lane = laneOf(s, best.t);
+    if (lane) atDock[lane] = (atDock[lane] ?? 0) + 1;
+    for (const z of plannedLanes(f)) claims[z] = (claims[z] ?? 0) + 1;
+  }
   const rank = (x: (typeof queue)[number]) => x.p - (x.d ? lanePenalty(atDock[x.d] ?? 0) : 0);
   while (available.length && queue.length) {
     let bi = 0;
@@ -433,6 +464,8 @@ export const BROKEN_LANE_WAIT = 6;
 /** "Dock 2's lane", "Aisle 3", "The sorting area". */
 function laneLabel(zone: string): string {
   if (zone === 'sort') return 'The sorting area';
+  if (zone === 'sort2') return "The sorting area's east lane";
+  if (zone === 'hold') return 'The holding strip';
   // as the forklift panel names them (ui-model/waiting's laneTitle)
   if (zone.startsWith('dock:')) return `Dock ${zone.slice(6)}'s lane`;
   if (zone.startsWith('aisle:')) return `Aisle ${zone.slice(7)}`;

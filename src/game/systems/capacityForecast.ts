@@ -20,10 +20,10 @@
  * predicted: they come back as risk notes. Pure: it reads the state and changes nothing (no RNG, no new entities).
  */
 import type { ContractTerms, GameState, ShiftId, UpgradeId } from '../../types/game';
-import { CAPACITY, COVER_HOURS, PEAK_LOAD, RATE_MEAN, WORKLOAD, inboundPallets, outboundPallets, rateAt } from '../config/contracts';
+import { CAPACITY, COVER_HOURS, PEAK_LOAD, RATE_MEAN, WORKLOAD, inboundPallets, loadMinutes, outboundPallets, rateAt, unloadMinutes } from '../config/contracts';
 import { STAFF, SHIFTS } from '../config/staff';
 import { FORKLIFT, STORAGE } from '../config/balance';
-import { effectiveFixtures, FIXTURE_LIMITS } from '../config/sites';
+import { canBuyUpgrade, effectiveFixtures, FIXTURE_LIMITS } from '../config/sites';
 import { product } from '../../data/products';
 import { getLayout } from '../layout/siteLayout';
 import { storageCounts } from '../simulation/helpers';
@@ -54,6 +54,8 @@ export interface CapacityDimension {
   capacityPerHour?: number;
   /** The lane it is tightest in ('sort', 'dock:D2'). */
   zone?: string;
+  /** The doors only: the direction whose doors give first, where one does before the doors as a whole (a hub's separate inbound and loading doors). */
+  side?: 'inbound' | 'outbound';
   /** Nobody or nothing to do the work (no operators on a shift, no sorters): utilisation is shown as overloaded. */
   noSupply?: boolean;
   /**
@@ -165,8 +167,8 @@ export function demandOf(s: GameState, sup: Supply, change?: ForecastChange): De
     const pIn = steadyIn(t);
     inPallets += (t.inPerDay * pIn) / 24;
     outPallets += (t.outPerDay * pOut) / 24;
-    inDockMinutes += t.inPerDay * (WORKLOAD.dockBase + pIn * inPerPallet);
-    outDockMinutes += t.outPerDay * (WORKLOAD.dockBase + pOut * WORKLOAD.dockPerPallet);
+    inDockMinutes += t.inPerDay * unloadMinutes(!!s.building?.hub, pIn, inPerPallet);
+    outDockMinutes += t.outPerDay * loadMinutes(!!s.building?.hub, pOut);
     inTrucks += t.inPerDay;
     outTrucks += t.outPerDay;
     if (!t.offPeak) inRush += t.inPerDay;
@@ -192,6 +194,8 @@ export function demandOf(s: GameState, sup: Supply, change?: ForecastChange): De
 // Supply: what the site has to do the work with
 
 export interface Supply {
+  /** A parcel hub: its sorters push the cages from the chute bank to the holding rows, no forklift put-away. */
+  hub: boolean;
   forklifts: number;
   /** Forklifts crewed on each shift. */
   crew: Record<ShiftId, number>;
@@ -251,15 +255,16 @@ export function supplyOf(s: GameState): Supply {
     forklifts,
     crew,
     autoCrew,
-    docks: fx.docks,
+    docks: fx.docks + (fx.inDocks ?? 0),
     inForkliftDoors: docks.filter((d) => !d.conveyor && d.mode !== 'outbound').length,
     conveyorDoors: belts,
     outDoors: docks.filter((d) => !d.conveyor && d.mode !== 'inbound').length,
     bothDoors: both,
     conveyedShare: belts ? belts / (belts + both) : 0,
     sortingArea: !!fx.sortingArea,
+    hub: !!s.building?.hub,
     sorters,
-    sortRate: (CAPACITY.sorterPerHour * ((s.upgrades.automatedSorting ?? 0) > 0 ? 2 : 1)),
+    sortRate: (s.building?.hub ? CAPACITY.hubSorterPerHour : CAPACITY.sorterPerHour) * ((s.upgrades.automatedSorting ?? 0) > 0 ? 2 : 1),
     speed: (1 + 0.04 * (s.upgrades.forkliftSpeed ?? 0)) * ((s.upgrades.automatedSorting ?? 0) > 0 ? 1.05 : 1),
     laneVisit: laneVisitFactor(s.upgrades.forkliftSpeed ?? 0),
     chargers: fx.chargers,
@@ -287,9 +292,18 @@ export function applyChange(s: GameState, sup: Supply, change?: ForecastChange):
         break;
       case 'extraDock':
         out.docks++;
-        out.inForkliftDoors++;
-        out.outDoors++;
-        out.bothDoors++;
+        // at a hub the new door loads orders only; the classic building's is open to both
+        if (s.building?.hub) out.outDoors++;
+        else {
+          out.inForkliftDoors++;
+          out.outDoors++;
+          out.bothDoors++;
+        }
+        out.conveyedShare = out.conveyorDoors ? out.conveyorDoors / (out.conveyorDoors + out.bothDoors) : 0;
+        break;
+      case 'inboundDock':
+        out.docks++;
+        out.conveyorDoors++;
         out.conveyedShare = out.conveyorDoors ? out.conveyorDoors / (out.conveyorDoors + out.bothDoors) : 0;
         break;
       case 'forkliftSpeed':
@@ -335,7 +349,19 @@ export function applyChange(s: GameState, sup: Supply, change?: ForecastChange):
 }
 
 /** Upgrades whose effect the forecast models (the others change nothing it measures, and the view says so). */
-export const FORECAST_UPGRADES: UpgradeId[] = ['buyForklift', 'extraDock', 'forkliftSpeed', 'automatedSorting', 'fastCharger', 'forkliftBattery', 'sortingArea', 'expandedStorage'];
+export const FORECAST_UPGRADES: UpgradeId[] = ['buyForklift', 'extraDock', 'inboundDock', 'forkliftSpeed', 'automatedSorting', 'fastCharger', 'forkliftBattery', 'sortingArea', 'expandedStorage'];
+
+/**
+ * The door the Contracts tab offers for a door shortage: at a hub, an inbound door when the deliveries' doors give
+ * first (the queue's direction, or the share), otherwise another loading dock; the classic building's dock is open to
+ * both directions, so it is always that.
+ */
+export function doorRemedy(s: GameState, docks: CapacityDimension | undefined): UpgradeId {
+  if (!s.building?.hub || !docks) return 'extraDock';
+  const q = (docks.queue ?? []).filter((x) => x.risk === 'high').sort((a, b) => b.waitMinutes - a.waitMinutes)[0];
+  const inbound = q ? q.direction === 'inbound' : docks.side === 'inbound';
+  return inbound && canBuyUpgrade(s, 'inboundDock') ? 'inboundDock' : 'extraDock';
+}
 
 export function upgradeModelled(id: UpgradeId): boolean {
   return FORECAST_UPGRADES.includes(id);
@@ -378,7 +404,8 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
   // forklift moves per pallet: unloaded by a forklift into a sort lane and put away from it (two), or put away
   // straight from a conveyor's sort lane (one) or unloaded straight to the racks (one); an order is picked to its
   // staging lane and loaded (WORKLOAD.outboundMoves)
-  const inMoves = conveyed + (1 - conveyed) * (sup.sortingArea ? WORKLOAD.sortedInboundMoves : 1);
+  // (at the hub the sorters push every cage from the chute bank to a holding row: no forklift move until the pick)
+  const inMoves = sup.hub ? 0 : conveyed + (1 - conveyed) * (sup.sortingArea ? WORKLOAD.sortedInboundMoves : 1);
   const movesAvg = d.inPallets * inMoves + d.outPallets * WORKLOAD.outboundMoves;
   const any = d.contracts > 0;
 
@@ -407,6 +434,7 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
       d.outDockMinutes ? d.outDockMinutes / (Math.max(1, sup.outDoors) * day) : 0,
     ];
     const u = Math.max(...shares) * PEAK_LOAD;
+    const side = shares[1]! > shares[0]! && shares[1]! >= shares[2]! ? 'inbound' : shares[2]! > shares[0]! ? 'outbound' : undefined;
     const noDoor = (d.inDockMinutes > 0 && takesIn === 0) || (d.outDockMinutes > 0 && sup.outDoors === 0);
     // the door queues at the rush: each direction at the doors it may use (a conveyor door takes deliveries only)
     const perHour = (perDay: number) => (perDay * PEAK_LOAD) / 24;
@@ -416,29 +444,34 @@ export function forecastFrom(d: Demand, sup: Supply, opts: { threshold?: number 
       { trucksPerHour: perHour(d.outTrucks), minutesPerTruck: d.outTrucks > 0 ? (d.outDockMinutes / d.outTrucks) * DOOR_QUEUE.outScale : 0 },
       DOOR_QUEUE,
     );
-    dims.push({ id: 'docks', applicable: true, utilisation: noDoor ? NO_SUPPLY : Math.min(NO_SUPPLY, u), confidence: 'modelled', noSupply: noDoor, queue });
+    dims.push({ id: 'docks', applicable: true, utilisation: noDoor ? NO_SUPPLY : Math.min(NO_SUPPLY, u), confidence: 'modelled', noSupply: noDoor, queue, side });
   }
 
-  // the sorting area's lane: one forklift at a time
-  if (sup.sortingArea) {
+  // the sorting area's lane: one forklift at a time (the classic building's: at the hub no forklift goes into the sort
+  // hall, the sorters push every cage from the chute bank to a holding row, so the sorters are the limit there)
+  if (sup.sortingArea && !sup.hub) {
     const perHour = (k: number) => k * PEAK_LOAD;
     const drops = perHour(d.inPallets * (1 - conveyed));
     const takes = perHour(d.inPallets);
     const busy = (drops * CAPACITY.sortDropSeconds + takes * CAPACITY.sortTakeSeconds) * sup.laneVisit;
     const r = ratio(busy, HOUR * CAPACITY.laneUsable);
     dims.push({ id: 'sorting', applicable: true, utilisation: r.u, confidence: 'modelled', zone: 'sort', demandPerHour: drops + takes, capacityPerHour: busy > 0 ? ((drops + takes) / busy) * HOUR * CAPACITY.laneUsable : undefined });
-    // the sorters, on each shift's roster at its busiest hour
+  } else {
+    dims.push({ id: 'sorting', applicable: false, utilisation: null, confidence: 'modelled' });
+  }
+  // the sorters, on each shift's roster at its busiest hour
+  if (sup.sortingArea) {
     let worst: CapacityDimension | null = null;
     for (const sh of SHIFT_IDS) {
       const demand = d.inPallets * shiftPeak(sh);
       const cap = sup.sorters[sh] * sup.sortRate;
-      // with nobody at the benches the lanes are cleared unsorted (inventorySystem): not a limit on the flow
-      const r = sup.sorters[sh] > 0 ? ratio(demand, cap) : { u: 0, none: false };
-      if (!worst || r.u > worst.utilisation!) worst = { id: 'sorters', applicable: true, utilisation: r.u, confidence: 'estimated', shift: sh, demandPerHour: demand, capacityPerHour: cap };
+      // with nobody at the benches the classic building's lanes are cleared unsorted (inventorySystem): not a limit on
+      // the flow; at the hub the cages wait at the chutes for a sorter, so a shift with none has no supply
+      const r = sup.sorters[sh] > 0 ? ratio(demand, cap) : sup.hub ? ratio(demand, 0) : { u: 0, none: false };
+      if (!worst || r.u > worst.utilisation!) worst = { id: 'sorters', applicable: true, utilisation: r.u, confidence: 'estimated', shift: sh, demandPerHour: demand, capacityPerHour: cap, noSupply: r.none };
     }
     dims.push(worst!);
   } else {
-    dims.push({ id: 'sorting', applicable: false, utilisation: null, confidence: 'modelled' });
     dims.push({ id: 'sorters', applicable: false, utilisation: null, confidence: 'modelled' });
   }
 

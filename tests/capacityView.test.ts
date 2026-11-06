@@ -41,12 +41,32 @@ function sortingBound(): { s: GameState; sim: Simulation } {
   return { s, sim };
 }
 
+/**
+ * A career from before the hub: the classic three-dock building with its sorting area bought, eight forklifts and a
+ * big client signed. The sorting area's lane, which the forklifts go into one at a time, is its limit.
+ */
+function classicSortingBound(): { s: GameState; sim: Simulation } {
+  const s = createInitialState({ tutorial: false, seed: 7, start: 'classic' });
+  s.progress.level = 4;
+  s.economy.cash = 500000;
+  quiet(s);
+  const sim = new Simulation(s);
+  const cmd = createCommands(sim);
+  assert.ok(cmd.purchaseUpgrade('sortingArea').ok);
+  for (let i = 0; i < 6; i++) assert.ok(cmd.purchaseUpgrade('buyForklift').ok);
+  for (let i = 0; i < 30 * 240; i++) sim.tick();
+  quiet(s);
+  const c = Object.values(s.contracts.active).find((x) => x.status === 'active')!;
+  c.terms = heavy(1.3);
+  return { s, sim };
+}
+
 test('a site held by its sorting area: the tab names it, says why, and offers no forklift as the fix', () => {
-  const { s } = sortingBound();
+  const { s } = classicSortingBound();
   const v = capacityView(s);
   assert.equal(v.bottleneck, 'sorting');
   assert.equal(v.label, 'Overloaded');
-  assert.match(v.headline, /^Sorting area \d+%: the likely bottleneck\.$/);
+  assert.match(v.headline, /^Sorting area \d+%: the likely bottleneck( \(.* is only an estimate\))?\.$/);
   assert.match(v.why, /one forklift at a time/);
   assert.match(v.why, /Another forklift would queue for it/);
   assert.doesNotMatch(v.advice, /[Aa]nother forklift adds/);
@@ -58,7 +78,7 @@ test('a site held by its sorting area: the tab names it, says why, and offers no
   assert.ok(v.risks.length >= 0 && v.basis.includes('not predicted'));
   // an offer that adds deliveries says the same, and that a forklift alone would not ease it
   const o = offerCapacity(s, { add: { terms: heavy(0.3), skus: ['BX-M'] } });
-  assert.match(o.summary, /^Sorting area \d+%, likely the bottleneck.*Another forklift alone would not ease it\.$/);
+  assert.match(o.summary, /^Sorting area \d+%, likely the bottleneck.*Another forklift alone would not ease it\./);
   // the upgrade card for a forklift agrees
   const fl = upgradeImpact(s, 'buyForklift');
   assert.equal(fl.fitTone, 'warn');
@@ -73,7 +93,8 @@ test('a site held by its sorting area: the tab names it, says why, and offers no
 });
 
 test('the conveyor backing up: the advice names the sorting area’s lane or the forklifts, not the sorters, when they kept up', () => {
-  const { s } = sortingBound();
+  const { s } = classicSortingBound();
+  assert.equal(capacityForecast(s).bottleneck, 'sorting');
   s.metrics.delayToday = { sorting: 90 * SIM_SECONDS_PER_GAME_MINUTE };
   const a = delayView(s).advice!;
   assert.equal(a.cause, 'sorting');
@@ -84,6 +105,15 @@ test('the conveyor backing up: the advice names the sorting area’s lane or the
   s.economy.days.push({ day: s.day, revenue: 0, costs: 0, penalties: 0, shipments: 10, late: 2, delays: { sorting: 90 * SIM_SECONDS_PER_GAME_MINUTE }, xp: 0 });
   const r = dayReport([s], s.day)!;
   assert.match(r.advice!.detail, /The sorters kept up/);
+  // a hub's chutes are cleared by its sorters alone (no forklift lane, no put-away): its advice is about them, and
+  // names the chutes and the holding rows rather than sort lanes and racks
+  const hub = sortingBound().s;
+  hub.metrics.delayToday = { sorting: 90 * SIM_SECONDS_PER_GAME_MINUTE };
+  const b = delayView(hub).advice!;
+  assert.equal(b.cause, 'sorting');
+  assert.match(b.detail, /Every chute in the sort hall was full, .* push them to the holding rows sooner/);
+  assert.equal(b.staff, true);
+  assert.equal(b.upgrade, undefined);
 });
 
 test('a short evening crew: the tab points at the Staff tab and the shift, not at buying', () => {
@@ -173,4 +203,28 @@ test('the day report looks at an upgrade bought the day before: what it was to e
   assert.deepEqual(afterAction([s], [note], 2, 6), []);
   assert.deepEqual(afterAction([s], [{ ...note, day: 4 }], 1, 5).length, 0);
   assert.deepEqual(afterAction([s], [note], 1, 7), []);
+});
+
+test('the tightest limit is never named above a higher figure in the same box: a higher estimate is said to be one', () => {
+  const h = harness({ start: 'classic', seed: 3 });
+  quiet(h.s);
+  const f = capacityForecast(h.s);
+  const set = (id: string, u: number) => {
+    const d = f.dimensions.find((x) => x.id === id)!;
+    d.applicable = true;
+    d.utilisation = u;
+    if (id === 'docks') d.queue = [];
+  };
+  for (const d of f.dimensions) if (d.utilisation !== null) d.utilisation = Math.min(d.utilisation, 0.5);
+  set('docks', 0.79);
+  set('doorLanes', 0.84);
+  f.bottleneck = 'docks';
+  f.overall = 0.84;
+  f.status = 'room';
+  const v = capacityView(h.s, f);
+  assert.equal(v.headline, 'Doors 79%: the tightest limit (Door lanes 84% is only an estimate).');
+  // with nothing higher, as before
+  set('doorLanes', 0.6);
+  f.overall = 0.79;
+  assert.equal(capacityView(h.s, f).headline, 'Doors 79%: the tightest limit.');
 });

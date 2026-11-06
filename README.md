@@ -624,6 +624,56 @@ as one of its three clients, its first delivery three cages of parcels and two
 of mail. A truck's panel and the delivery notices say what a load is made of;
 on the conveyor the cages show as the sacks and parcels in them.
 
+#### The parcel hub
+
+Every career started since the hub came, and every site opened since, runs in a **parcel hub**, laid out the way a
+parcel carrier's hub is: the deliveries come in at one side, the vans and lorries load at the opposite side, and the
+sorting happens between them. The hub is a longer, deeper shed than the classic building:
+
+- **Inbound doors** in the north wall (Inbound door 1, 2…), every one a conveyor door with its boom and a feeder that
+  climbs to an overhead line behind the wall and runs to the sort hall. No forklift works them: the dock crew lifts
+  the cages onto the boom. Trucks reach them by a ring road round the west end of the building to a north yard, so
+  a delivery's trip from the gate to its door is a few game minutes longer than to a door on the yard. The door never
+  stands idle for that trip: the delivery next for a door a truck is unloading at sets off while it unloads, drives
+  round and waits on the north dock lane at its reverse start, and backs in the moment the door is handed on, as
+  trucks queue at a real hub. (A truck waiting there can be sent away, not held or re-assigned.)
+- **Outbound doors** on the yard (Dock 1, 2…), where the forklifts stage orders and load the vans and lorries, with
+  the truck park, the gate, the yard tractor and the office where they always were. A hub's doors keep to their wall:
+  no door is opened to both directions, no conveyor is fitted to a loading door or taken out of an inbound one.
+- **The chute bank** in the middle, as a parcel carrier's hub has it: the overhead line comes down to a loop sorter
+  running along the hall (what finds no free chute goes round the loop again and drops into the first chute that frees
+  as it comes past; only once the loop itself is full does the line back up to the doors), a slide chute drops from it to a roll cage at the foot
+  of each of its sixteen chutes, and the sorters work the cages from the walkway in front of them. No forklift enters
+  the bank: a sorter scans and labels each cage, then pushes it to a holding row (or, if it arrived damaged, to the
+  **repack bench** on from the last chute, where it is repacked, about 70 game seconds at a rookie's pace, so no
+  damage claim follows it to the customer). A cage an open order is short of goes on that order's books at the
+  scan. A sorter pushes the cages as a porter pulls them, in a train of up to three a trip. A hub rosters three
+  sorters a shift at the unit and four from the warehouse size: they push the cages as well as scan them.
+- **The holding rows** at the west end, the hub's storage in place of racks: roll cages on the floor either side of
+  each aisle, sixteen positions a row, where the cages wait for their orders. The forklifts' work at a hub is the
+  vans: they take the cages from the rows to the loading doors and load them, nothing else (the cold room's goods
+  apart). A forklift that has started loading a van keeps loading it until it is done or nothing more is ready for
+  it, rather than one cage and away (at every site, not only the hub).
+- The west end also keeps the chargers and the hazard cage; the cold room, the forklift parking row, the break area
+  and the staff door stand at the east end.
+
+What you see at work: the overhead line stands on legs across the floor (never in a forklift's or a walker's way), and
+the loop sorter's tilt trays go round all the time the game runs. Every chute has a roll cage under it, an empty one
+until something drops: then its parcels, sacks or cartons slide down the chute into the cage. Over each chute a
+put-to-light display shows its number and a lamp: amber while the cage waits to be scanned, green once it is scanned
+and waits for the sorter's train, red when it is damaged and bound for the repack bench. The empty cages stand nested in
+a bay by the repack bench, the cardboard baler and the bins in the waste corner by the east wall, and the dispatch
+office overlooks the loading doors. Forklifts throw a blue warning spot on the floor ahead of them (behind them when
+they reverse), and a sorter's cage train follows the walkway round corners.
+
+The sizes keep their meaning: the small unit opens with two loading doors and one inbound door, a warehouse with three
+and two, a distribution centre with four and three (and **Expanded storage** adds holding rows); **Additional loading dock** builds another door on the yard,
+**Additional inbound door** another conveyor door in the north wall, each up to what the size holds. Because the two
+kinds of door are separate, the Contracts tab names the kind that gives when the doors are the limit: an inbound door
+when the deliveries' doors are the tighter, a loading dock when the orders' are; and it weighs a hub's doors by the
+hub's own measured door times (an order's load under the sort hall's forklift traffic, a delivery's drive round to its
+door). Sites saved before the hub keep their classic building exactly as it was.
+
 #### The sorting area and the conveyors
 
 A parcel hub never puts a delivery straight on a shelf: it comes off the truck

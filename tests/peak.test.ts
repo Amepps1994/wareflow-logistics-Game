@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { harness, quiet } from './harness';
 import { PEAK, YEAR_DAYS, parcelClient, peakInfo, peakPay, peakVolume } from '../src/game/config/peak';
 import { agencyCrewAdds, agencyExtra, members, wanted } from '../src/game/systems/staffSystem';
-import { memberWage, skillLevel, wageRate } from '../src/game/config/staff';
+import { STAFF, memberWage, skillLevel, wageRate } from '../src/game/config/staff';
 import { scheduleOutbound } from '../src/game/systems/scheduleSystem';
 import { Network } from '../src/game/simulation/Network';
 import { createInitialState } from '../src/game/simulation/createInitialState';
@@ -75,7 +75,7 @@ test('agency crews add a sorter to every shift and a second gate clerk, at a pre
   }
   const own = members(h.s).filter((m) => !m.agency && !m.dismissed).length;
   assert.ok(h.cmd.setAgencyCrews(2).ok);
-  assert.equal(wanted(h.s, 'night', 'sorter'), sortersBefore + 2);
+  assert.equal(wanted(h.s, 'night', 'sorter'), Math.min(STAFF.maxSorters, sortersBefore + 2), 'two crews, within the most sorters a shift can have');
   assert.equal(wanted(h.s, 'night', 'clerk'), 2, 'the second crew adds no clerk');
   assert.equal(h.cmd.setAgencyCrews(5).ok, true);
   assert.equal(h.s.staffing.agency, PEAK.maxCrews, 'capped');

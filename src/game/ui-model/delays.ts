@@ -4,7 +4,9 @@
  */
 import type { DelayCause, GameState, Shipment, UpgradeId } from '../../types/game';
 import { DELAY, DELAY_CAUSES } from '../config/delays';
-import { canBuyUpgrade } from '../config/sites';
+import { canBuyUpgrade, needsBiggerSize } from '../config/sites';
+import { isHub } from '../config/warehouse';
+import { UPGRADE_BY_ID } from '../config/upgrades';
 import { gameMinutes } from '../../utils/format';
 import { capacityForecast } from '../systems/capacityForecast';
 
@@ -83,6 +85,8 @@ function congestionAdvice(s: GameState, share: number, forklifts: number): { det
  * busy elsewhere while sorted pallets wait to go to the racks.
  */
 export function sortingAdvice(s: GameState): { detail: string; upgrade?: UpgradeId; staff: boolean } | null {
+  // a hub's chutes are cleared by its sorters alone (no forklift lane, no put-away): the advice about them stands
+  if (isHub(s)) return null;
   const f = capacityForecast(s);
   const u = (id: 'sorting' | 'sorters' | 'forklifts') => f.dimensions.find((d) => d.id === id)?.utilisation ?? 0;
   if (u('sorters') >= Math.max(u('sorting'), u('forklifts'))) return null;
@@ -101,6 +105,23 @@ export function sortingAdvice(s: GameState): { detail: string; upgrade?: Upgrade
   };
 }
 
+/**
+ * What helps with a cause at this site: DELAY's advice, unless it names an upgrade the site cannot buy. A building with
+ * no room for another dock or rack line is told that growing it makes room (the upgrade stays, so the Upgrades button
+ * leads to its size); one that already has all it can take gets the rest of the advice without it. A parcel hub's
+ * conveyor backs up when its sorters fall behind: no sort lanes, racks or put-away forklifts there.
+ */
+export function causeAdvice(s: GameState, cause: DelayCause): { detail: string; upgrade?: UpgradeId } {
+  if (cause === 'sorting' && isHub(s)) {
+    return { detail: 'Every chute in the sort hall was full, so the line backed up to the inbound doors: more sorters on each shift scan the cages and push them to the holding rows sooner.' };
+  }
+  const def = DELAY[cause];
+  const up = def.upgrade;
+  if (!up || canBuyUpgrade(s, up)) return { detail: def.advice, upgrade: up };
+  if (def.adviceGrow && needsBiggerSize(UPGRADE_BY_ID[up], s)) return { detail: def.adviceGrow, upgrade: up };
+  return { detail: def.adviceHave ?? def.advice };
+}
+
 export function delayView(s: GameState): DelayView {
   const today = s.metrics.delayToday ?? {};
   const late = s.metrics.lateByCause ?? {};
@@ -114,8 +135,8 @@ export function delayView(s: GameState): DelayView {
     .filter((r) => r.minutes >= 1 || r.late > 0)
     .sort((a, b) => b.minutes - a.minutes || DELAY_CAUSES.indexOf(a.cause) - DELAY_CAUSES.indexOf(b.cause));
   const top = rows.find((r) => !r.external && r.minutes >= ADVICE_MIN);
-  // only point at an upgrade the site can still buy
-  const upgrade = top ? DELAY[top.cause].upgrade : undefined;
+  // only point at an upgrade the site can still buy (or grow into)
+  const base = top ? causeAdvice(s, top.cause) : null;
   // trucks waiting on forklifts that are themselves waiting on each other: more forklifts is not the answer
   const jam = top?.cause === 'forklift' ? fleetCongestion(s) : null;
   const jamAdvice = jam?.congested ? congestionAdvice(s, jam.share, jam.forklifts) : null;
@@ -126,8 +147,8 @@ export function delayView(s: GameState): DelayView {
     ? {
         cause: top.cause,
         title: `${DELAY[top.cause].label}: ${lostText(top.minutes)} lost today`,
-        detail: instead?.detail ?? DELAY[top.cause].advice,
-        upgrade: instead ? instead.upgrade : upgrade && canBuyUpgrade(s, upgrade) ? upgrade : undefined,
+        detail: instead?.detail ?? base!.detail,
+        upgrade: instead ? instead.upgrade : base!.upgrade,
         staff: !jamAdvice && sortWhy ? sortWhy.staff : DELAY[top.cause].staff,
         congested: !!jamAdvice,
       }

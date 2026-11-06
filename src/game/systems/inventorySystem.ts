@@ -8,7 +8,7 @@ import type { Pallet, Shipment } from '../../types/game';
 import { product } from '../../data/products';
 import { createTask } from '../entities/factories';
 import type { SimContext } from '../simulation/context';
-import { computeInventory, leaveBy, notify, storageCounts } from '../simulation/helpers';
+import { computeInventory, leaveBy, notify, slotFree, storageCounts } from '../simulation/helpers';
 import { stockedInbound } from './forkliftSystem';
 import { STORAGE } from '../config/balance';
 import { taskPriority } from './taskSystem';
@@ -19,14 +19,32 @@ export function inventorySystem(ctx: SimContext): void {
   if (s.tick % 30 !== 7) return;
 
   // Pallets in the sort lanes go into the racks once a sorter has scanned them (or straight away, unsorted,
-  // when nobody is at the sort benches this shift: the lanes must not fill up with nobody to clear them).
+  // when nobody is at the sort benches this shift: the lanes must not fill up with nobody to clear them). At the hub
+  // a scanned cage that arrived damaged goes to the repack bench first, when it has a free position and a sorter to
+  // work it; a repacked one leaves the bench the way a sorted cage leaves a lane.
   if (L.sortSlotIds.length) {
     const nobody = sortersOnDuty(s) === 0;
-    for (const sid of L.sortSlotIds) {
+    for (const sid of [...L.sortSlotIds, ...L.repackSlotIds]) {
       const pid = s.slots[sid]?.palletId;
       if (!pid) continue;
       const p = s.pallets[pid];
       if (!p || p.taskId || (!p.sorted && !nobody)) continue;
+      // the hub's chute bank is the sorters' ground: a sorted cage an open order is short of goes on that order's
+      // books here, and the sorter pushes every sorted cage to a holding row (staffSystem), where the pick finds it
+      if (L.hub) {
+        if (p.sorted && !p.damaged && L.slots[sid]!.kind === 'sort') crossDock(ctx, p, sid, false);
+        continue;
+      }
+      const atBench = L.slots[sid]!.kind === 'repack';
+      if (atBench && p.damaged) continue; // waiting for the sorter to repack it
+      if (!atBench && p.sorted && p.damaged && !nobody) {
+        const bench = L.repackSlotIds.find((id) => slotFree(s, id));
+        if (bench) {
+          const k = createTask(s, 'move', { kind: 'slot', slotId: sid }, { kind: 'slot', slotId: bench }, { palletId: pid, destSlot: bench, priority: taskPriority(s, 'move', null, null) });
+          s.slots[bench]!.reservedBy = k.id;
+          continue;
+        }
+      }
       // a parcel hub cross-docks: what an open order is short of goes straight from the sort lane to that order
       if (p.sorted && crossDock(ctx, p, sid)) continue;
       const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
@@ -38,8 +56,8 @@ export function inventorySystem(ctx: SimContext): void {
     }
   }
 
-  // Pallets parked in a staging lane with no outbound order go (back) into the racks.
-  for (const d of L.docks) {
+  // Pallets parked in a staging lane (or the hub's holding strip) with no outbound order go (back) into the racks.
+  for (const d of [...L.docks, { stageSlots: L.holdSlotIds }]) {
     for (const sid of d.stageSlots) {
       const pid = s.slots[sid]?.palletId;
       if (!pid) continue;
@@ -115,7 +133,7 @@ export function inventorySystem(ctx: SimContext): void {
  * to that order (the one that must leave soonest) and picked straight from the sort lane to its staging lane, never
  * into the racks: one forklift trip instead of a put-away and a pick. False when no order wants it.
  */
-function crossDock(ctx: SimContext, p: Pallet, slotId: string): boolean {
+export function crossDock(ctx: SimContext, p: Pallet, slotId: string, pick = true): boolean {
   const { s } = ctx;
   const from = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
   if (from?.type === 'outbound') return false;
@@ -140,13 +158,15 @@ function crossDock(ctx: SimContext, p: Pallet, slotId: string): boolean {
   best.short = Math.max(0, best.short - 1);
   if (best.short === 0) best.steps.replenished ??= s.time;
   const truck = best.truckId ? (s.trucks[best.truckId] ?? null) : null;
+  s.metrics.crossDockedToday = (s.metrics.crossDockedToday ?? 0) + 1;
+  // (at the hub the sorter pushes it to a holding row first, and the pick is made from there)
+  if (!pick) return true;
   createTask(s, 'pick', { kind: 'slot', slotId }, { kind: 'outbound', shipmentId: best.id }, {
     palletId: p.id,
     shipmentId: best.id,
     truckId: best.truckId,
     priority: taskPriority(s, 'pick', truck, best),
   });
-  s.metrics.crossDockedToday = (s.metrics.crossDockedToday ?? 0) + 1;
   return true;
 }
 

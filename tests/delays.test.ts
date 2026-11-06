@@ -12,6 +12,9 @@ import { delayView, shipmentDelayText } from '../src/game/ui-model/delays';
 import { trackingView } from '../src/game/ui-model/views';
 import { DAY_SIM_SECONDS, SIM_SECONDS_PER_GAME_MINUTE } from '../src/game/config/balance';
 import { DELAY } from '../src/game/config/delays';
+import { createInitialState } from '../src/game/simulation/createInitialState';
+import { upgradeLimit } from '../src/game/config/sites';
+import { UPGRADE_BY_ID } from '../src/game/config/upgrades';
 
 const min = (m: number) => m * SIM_SECONDS_PER_GAME_MINUTE;
 
@@ -159,4 +162,26 @@ test('the breakdown ranks causes and advises on the biggest one the site can fix
   assert.equal(v.advice?.upgrade, 'buyForklift');
   h.s.metrics.delayToday = { gate: min(10) };
   assert.equal(delayView(h.s).advice, null, 'small losses need no advice');
+});
+
+test('a building with no room for another dock is told to grow, not to add one; one with every dock built, neither', () => {
+  const unit = createInitialState({ tutorial: false, seed: 5, start: 'unit' });
+  quiet(unit);
+  unit.metrics.delayToday = { dock: min(60) };
+  const v = delayView(unit).advice!;
+  assert.equal(v.cause, 'dock');
+  assert.match(v.detail, /^This building has no room for another dock: growing it/);
+  assert.equal(v.upgrade, 'extraDock', 'the Upgrades page has the size to grow into');
+  const classic = createInitialState({ tutorial: false, seed: 5, start: 'classic' });
+  quiet(classic);
+  classic.upgrades.extraDock = 2;
+  classic.metrics.delayToday = { dock: min(60) };
+  const w = delayView(classic).advice!;
+  assert.match(w.detail, /^Every dock this building takes is built/);
+  assert.equal(w.upgrade, undefined);
+  // racks: once every rack line the unit takes is built, the same
+  unit.metrics.delayToday = { storage: min(60) };
+  assert.match(delayView(unit).advice!.detail, /^Expand storage/, 'room for another rack line first');
+  unit.upgrades.expandedStorage = upgradeLimit(UPGRADE_BY_ID.expandedStorage, unit);
+  assert.match(delayView(unit).advice!.detail, /no room for more racks: growing it/);
 });

@@ -11,13 +11,20 @@
  * back of the dock staging area. Spurs lead between the staging lanes to a
  * spot beside each dock door (where a dock checker stands), across the main
  * aisle to the forklift parking spots, and up the west wall to the chargers.
+ * At the parcel hub a walk up the east wall leads to a second corridor behind
+ * the inbound doors in the north wall, with a spur to the checker's spot at
+ * each of them, and the sort benches end at the repack bench's stand.
  * Where a walkway crosses a forklift lane, walkers give way (staffSystem).
+ *
+ * The break area and the staff door sit at the building's east wall, so at the
+ * hub (a longer building) they stand further east: everything placed by the
+ * east wall is offset by `breakDx(L)` from the classic coordinates.
  */
 import type { Vec2 } from '../../types/game';
-import { BUILDING, DOCK_XS, INTERIOR, LANES, type SiteLayout } from './siteLayout';
+import { AISLE_XS, BUILDING, HUB, INTERIOR, LANES, SORT_STAND_Z, rackFacesOf, type DockDef, type SiteLayout } from './siteLayout';
 import { AISLES, ROAD } from './carPark';
 
-/** Fixed points on the walkways. */
+/** Fixed points on the walkways (the classic building's; see the helpers below for a layout's own). */
 export const WALK = {
   /** The footpath's junction by the car park's first row, where a walk in from a bay joins the path. */
   car: AISLES.car,
@@ -39,19 +46,41 @@ export const WALK = {
     { x: LANES.spine.x + 5.6, z: LANES.gateZ - 1.6 },
   ] as Vec2[],
   /** The sort benches: where a sorter stands, along the north edge of the sorting area, one stand per sort bay. */
-  sortStandZ: -29.3,
+  sortStandZ: SORT_STAND_Z,
+  /** The hub's second corridor, behind the inbound doors in the north wall (z), and the walk up the east wall to it (x from the wall). */
+  northCorridorDz: 6.4,
+  eastWalkDx: 1.0,
 };
 
+/** How far east of the classic building's east wall a layout's stands: 0 for it, the hub's extra length for the hub. */
+export function breakDx(L: Pick<SiteLayout, 'building'>): number {
+  return L.building.x1 - BUILDING.x1;
+}
+
+/** The staff door in a layout's east wall, just outside and just inside. */
+export function staffDoor(L: Pick<SiteLayout, 'building'>): { out: Vec2; in: Vec2 } {
+  const dx = breakDx(L);
+  return { out: { x: WALK.doorOut.x + dx, z: WALK.doorOut.z }, in: { x: WALK.doorIn.x + dx, z: WALK.doorIn.z } };
+}
+
+/** The break area by a layout's staff door. */
+export function breakAreaOf(L: Pick<SiteLayout, 'building'>): { x0: number; x1: number; z0: number; z1: number } {
+  const dx = breakDx(L);
+  return { x0: WALK.breakArea.x0 + dx, x1: WALK.breakArea.x1 + dx, z0: WALK.breakArea.z0, z1: WALK.breakArea.z1 };
+}
+
 /** Where a sorter stands to work lane bay `b` of the sorting area (the north edge, facing the lanes). */
-export function sortStand(b: number): Vec2 {
-  const xs = INTERIOR.sortBayXs;
-  return { x: xs[((b % xs.length) + xs.length) % xs.length]!, z: WALK.sortStandZ };
+export function sortStand(L: Pick<SiteLayout, 'sortStands'>, b: number): Vec2 {
+  const xs = L.sortStands;
+  if (!xs.length) return { x: INTERIOR.sortBayXs[0]!, z: SORT_STAND_Z };
+  return xs[((b % xs.length) + xs.length) % xs.length]!;
 }
 
 /**
  * Seats and standing spots in the break area (people idling there use them in turn): the first eight as built,
  * four more with the breakroom (at the counter and by the window), four more again with the welfare suite (the
- * sofa along the south side). Only the first BREAK_SEATS[level] are in use (config/welfare.ts).
+ * sofa along the south side). Only the first BREAK_SEATS[level] are in use (config/welfare.ts). The classic
+ * building's coordinates: `breakSlotAt` places them by a layout's east wall.
  */
 export const BREAK_SLOTS: Vec2[] = [
   { x: -1.75, z: -18.5 },
@@ -72,7 +101,13 @@ export const BREAK_SLOTS: Vec2[] = [
   { x: -0.95, z: -19.0 },
 ];
 
-/** The table in the middle of the break area (render and footprint). */
+/** Break slot `i` (wrapping) in a layout's break area. */
+export function breakSlotAt(L: Pick<SiteLayout, 'building'>, i: number): Vec2 {
+  const slot = BREAK_SLOTS[((i % BREAK_SLOTS.length) + BREAK_SLOTS.length) % BREAK_SLOTS.length]!;
+  return { x: slot.x + breakDx(L), z: slot.z };
+}
+
+/** The table in the middle of the break area (render and footprint; the classic coordinates, see breakDx). */
 export const BREAK_TABLE = { x: -1.0, z: -19.45, w: 2.2, d: 0.62 };
 
 /**
@@ -97,8 +132,9 @@ export interface WalkGraph {
 
 const cache = new Map<string, WalkGraph>();
 
-export function checkerSpot(dockX: number): Vec2 {
-  return { x: dockX + WALK.checkerDx, z: WALK.checkerZ };
+/** Where a dock checker stands: beside the door, just inside the wall it is in. */
+export function checkerSpot(d: Pick<DockDef, 'x' | 'side' | 'wallZ'>): Vec2 {
+  return { x: d.x + WALK.checkerDx, z: d.side === 'north' ? d.wallZ + 0.9 : WALK.checkerZ };
 }
 
 /** Where an operator stands to climb onto a forklift parked in a park spot, or plugged in at a charger. */
@@ -112,6 +148,11 @@ export function chargerSide(chargerZ: number): Vec2 {
 
 /** Lane between the westmost rack face and the charger lane, used to walk to the chargers. */
 const CHARGER_WALK_X = -40.0;
+
+/** The footpath down the east of the yard: beside the entrance lane at the classic building, east of the hub's longer building. */
+export function footpathX(L: Pick<SiteLayout, 'building'>): number {
+  return Math.max(31.6, L.building.x1 + 1.5);
+}
 
 /** The pedestrian graph for a site layout. */
 export function walkGraph(L: SiteLayout): WalkGraph {
@@ -130,15 +171,16 @@ export function walkGraph(L: SiteLayout): WalkGraph {
     if (!adj[a]!.includes(b)) adj[a]!.push(b);
     if (!adj[b]!.includes(a)) adj[b]!.push(a);
   };
+  const door = staffDoor(L);
 
   // --- outside -----------------------------------------------------------------
-  const pathX = 31.6;
+  const pathX = footpathX(L);
   add('car', WALK.car, false);
   add('o1', { x: pathX, z: WALK.car.z }, false);
   // the north car park's aisle joins the footpath part way up
   add('o3', { x: pathX, z: AISLES.N.z }, false);
-  add('o2', { x: pathX, z: WALK.doorOut.z }, false);
-  add('doorOut', WALK.doorOut, false);
+  add('o2', { x: pathX, z: door.out.z }, false);
+  add('doorOut', door.out, false);
   link('car', 'o1');
   link('o1', 'o3');
   link('o3', 'o2');
@@ -173,22 +215,24 @@ export function walkGraph(L: SiteLayout): WalkGraph {
   link('gateIn', 'roadPark');
 
   // --- inside ------------------------------------------------------------------
-  add('doorIn', WALK.doorIn, true);
+  add('doorIn', door.in, true);
   link('doorOut', 'doorIn');
-  const spineX = WALK.doorIn.x;
+  const spineX = door.in.x;
   add('brk', { x: spineX, z: -19.6 }, true);
   link('doorIn', 'brk');
-  BREAK_SLOTS.forEach((p, i) => {
-    add(`seat${i}`, p, true);
+  BREAK_SLOTS.forEach((_, i) => {
+    add(`seat${i}`, breakSlotAt(L, i), true);
     link('brk', `seat${i}`);
   });
   // corridor: a chain of nodes ordered by x along the back of the staging area
   const cz = WALK.corridorZ;
   const xs = new Set<number>([spineX]);
-  const dockXs = L.docks.map((d) => d.x);
+  const southDocks = L.docks.filter((d) => d.side === 'south');
+  const dockXs = southDocks.map((d) => d.x);
   for (const dx of dockXs) xs.add(dx + 4);
   if (dockXs.length) xs.add(dockXs[0]! - 4);
-  for (const px of INTERIOR.parkXs) if (px + 1.25 < spineX - 0.3) xs.add(px + 1.25);
+  const parkXs = L.hub ? HUB.parkXs : INTERIOR.parkXs;
+  for (const px of parkXs) if (px + 1.25 < spineX - 0.3) xs.add(px + 1.25);
   if (L.chargers.length) xs.add(CHARGER_WALK_X);
   const sorted = [...xs].sort((a, b) => b - a); // east to west
   const cid = (x: number) => `c:${x.toFixed(2)}`;
@@ -198,37 +242,37 @@ export function walkGraph(L: SiteLayout): WalkGraph {
   });
   link('brk', cid(spineX));
   // dock checker spots: up the gap east of each door's staging lane, then along the wall
-  for (const d of L.docks) {
+  for (const d of southDocks) {
     const gapX = d.x + 4;
     const top = add(`dk:${d.id}:top`, { x: gapX, z: WALK.checkerZ }, true);
     link(cid(gapX), top);
-    const spot = add(`dk:${d.id}`, checkerSpot(d.x), true);
+    const spot = add(`dk:${d.id}`, checkerSpot(d), true);
     link(top, spot);
   }
-  void DOCK_XS;
   // forklift parking spots, across the main aisle
-  for (const px of INTERIOR.parkXs) {
+  for (const px of parkXs) {
     const side = parkSide(px);
     const id = add(`pk:${px.toFixed(2)}`, side, true);
     const from = side.x < spineX - 0.3 ? cid(side.x) : cid(spineX);
     link(from, id);
   }
-  // the sort benches, south of the parking row: a chain of stands reached from the nearest parking spur at each end
-  if (L.sortingArea) {
-    const stands = INTERIOR.sortBayXs.map((_, b) => sortStand(b));
-    const nearestPk = (p: Vec2) => {
-      let best = '';
-      let bd = Infinity;
-      for (const [id, n] of Object.entries(nodes)) {
-        if (!id.startsWith('pk:')) continue;
-        const d = Math.hypot(n.x - p.x, n.z - p.z);
-        if (d < bd) {
-          bd = d;
-          best = id;
-        }
+  const nearestPk = (p: Vec2) => {
+    let best = '';
+    let bd = Infinity;
+    for (const [id, n] of Object.entries(nodes)) {
+      if (!id.startsWith('pk:')) continue;
+      const d = Math.hypot(n.x - p.x, n.z - p.z);
+      if (d < bd) {
+        bd = d;
+        best = id;
       }
-      return best;
-    };
+    }
+    return best;
+  };
+  // the sort benches, south of the parking row: a chain of stands reached from the nearest parking spur at each end
+  // (at the hub, lane by lane: each lane's stands, and the repack bench's stand on from the last)
+  if (L.sortingArea && L.sortStands.length) {
+    const stands = L.sortStands;
     stands.forEach((p, b) => {
       add(`srt${b}`, p, true);
       if (b > 0) link(`srt${b - 1}`, `srt${b}`);
@@ -237,6 +281,48 @@ export function walkGraph(L: SiteLayout): WalkGraph {
     const east = nearestPk(stands[stands.length - 1]!);
     if (west) link(west, 'srt0');
     if (east) link(east, `srt${stands.length - 1}`);
+    if (L.repack) {
+      add('rpk', L.repack.stand, true);
+      link(`srt${stands.length - 1}`, 'rpk');
+      const near = nearestPk(L.repack.stand);
+      if (near) link(near, 'rpk');
+    }
+  }
+  // the hub's holding rows: across the cross aisle at each aisle's mouth, then down the aisle, a spot at every position
+  if (L.hub && L.rackFaces > 0) {
+    const aisles = [...new Set(rackFacesOf(true, L.rackFaces).map((f) => f.aisle))].sort((p, q) => p - q);
+    // the mouths in a chain along the north edge of the cross aisle, joined to the parking spur nearest the bank at
+    // the east end: the sorters' way from the bank to the rows
+    let east = '';
+    for (const a of aisles) {
+      const id = add(`am:A${a + 1}`, { x: AISLE_XS[a]!, z: HUB.rowBays[0]! + 1.5 }, true);
+      if (east) link(east, id);
+      east = id;
+    }
+    if (east) {
+      const near = nearestPk(nodes[east]!);
+      if (near) link(near, east);
+    }
+    for (const a of aisles) {
+      const ax = AISLE_XS[a]!;
+      // the corridor's nearest node west of the spine
+      let from = cid(spineX);
+      let bd = Infinity;
+      for (const x of sorted) {
+        const d = Math.abs(x - ax);
+        if (d < bd) {
+          bd = d;
+          from = cid(x);
+        }
+      }
+      let prev = `am:A${a + 1}`;
+      link(from, prev);
+      HUB.rowBays.forEach((bz, b) => {
+        const n = add(`w:A${a + 1}:b${b}`, { x: ax, z: bz }, true);
+        link(prev, n);
+        prev = n;
+      });
+    }
   }
   // chargers along the west wall
   if (L.chargers.length) {
@@ -248,6 +334,28 @@ export function walkGraph(L: SiteLayout): WalkGraph {
       prev = lane;
       const at = add(`ch:${c.id}`, side, true);
       link(lane, at);
+    }
+  }
+  // the hub's inbound doors: up the east wall from the break area to a corridor behind the north wall, then west
+  // along it with a spur to the checker's spot at each door
+  const northDocks = L.docks.filter((d) => d.side === 'north');
+  if (northDocks.length) {
+    const ex = L.building.x1 - WALK.eastWalkDx;
+    const nz = L.building.z0 + WALK.northCorridorDz;
+    const up = add('ne', { x: ex, z: nz }, true);
+    link(cid(spineX), up);
+    const nid = (x: number) => `n:${x.toFixed(2)}`;
+    const nxs = [...new Set([ex, ...northDocks.map((d) => d.x + 4)])].sort((a, b) => b - a);
+    let prev = up;
+    for (const x of nxs) {
+      if (Math.abs(x - ex) < 1e-6) continue;
+      const n = add(nid(x), { x, z: nz }, true);
+      link(prev, n);
+      prev = n;
+    }
+    for (const d of northDocks) {
+      const spot = add(`dk:${d.id}`, checkerSpot(d), true);
+      link(nid(d.x + 4), spot);
     }
   }
   const g = { nodes, adj, indoor };
@@ -334,3 +442,4 @@ export function walkRoute(g: WalkGraph, from: Vec2, inside: boolean, toNode: str
 export function nodeNear(g: WalkGraph, p: Vec2): string {
   return nearestWalkNode(g, p, true);
 }
+

@@ -13,26 +13,27 @@ import { SIZES, fitToSite, growBlocker, siteTrucks } from '../src/game/config/wa
 import { GROWTH_GOALS } from '../src/game/config/goals';
 import { LEVELS } from '../src/game/config/levels';
 import { TICK } from '../src/game/config/balance';
-import { getLayout, ownedEdge, BUILDING } from '../src/game/layout/siteLayout';
+import { getLayout, ownedEdge, HUB, forkliftDocks } from '../src/game/layout/siteLayout';
 import { simSecondsFromGameMinutes } from '../src/utils/format';
 
 const unit = (seed = 20481) => harness({ tutorial: false, seed, start: 'unit' });
 
 test('a new career starts in a small unit that only takes vans', () => {
   const h = unit();
-  assert.deepEqual(h.s.building, { size: 1, expansions: 0, sorting: true });
+  assert.deepEqual(h.s.building, { size: 1, expansions: 0, sorting: true, hub: true });
   const L = h.L();
-  assert.equal(L.docks.length, 2);
+  assert.equal(forkliftDocks(L).length, 2, 'two van doors for the orders');
+  assert.equal(L.docks.length, 3, 'and the inbound door');
   assert.equal(L.rackFaces, 3);
   assert.equal(Object.keys(h.s.forklifts).length, 2);
-  assert.equal(h.s.staffing.roster.counts.day.checker, 2, 'a dock checker for each door');
+  assert.equal(h.s.staffing.roster.counts.day.checker, 3, 'a dock checker for each door');
   assert.deepEqual(siteTrucks(h.s), ['van']);
   for (const c of Object.values(h.s.contracts.active)) {
     assert.deepEqual(c.terms.truckKinds, ['van'], c.client);
     assert.ok(c.terms.pallets[1] <= 5, `${c.client}: van loads`);
   }
   for (const t of Object.values(h.s.trucks)) assert.equal(t.kind, 'van', t.id);
-  assert.ok(ownedEdge(h.s) < BUILDING.x1, 'the rest of the building stands empty');
+  assert.equal(ownedEdge(h.s), HUB.building.x1, 'a hub is laid out whole (the classic small unit left the east end empty)');
   // a couple of hours of the clients' own traffic: vans only
   h.run(simSecondsFromGameMinutes(150));
   for (const t of Object.values(h.s.trucks)) assert.equal(t.kind, 'van', t.id);
@@ -67,8 +68,9 @@ test('growing the unit needs the level, the reputation and the cash, then builds
   const r = h.cmd.expandWarehouse();
   assert.equal(r.ok, true, r.message);
   assert.equal(h.s.economy.cash, 100000 - SIZES[1]!.cost);
-  assert.deepEqual(h.s.building, { size: 2, expansions: 1, sorting: true }, 'growing keeps the sorting area it was built with');
-  assert.equal(docks(), 3, 'Dock 3 is built');
+  assert.deepEqual(h.s.building, { size: 2, expansions: 1, sorting: true, hub: true }, 'growing keeps the sort hall it was built with');
+  assert.equal(docks(), 5, 'Dock 3 and a second inbound door are built');
+  assert.equal(h.s.docks.N2!.conveyor, 'fitted', 'the new inbound door comes with its conveyor');
   assert.equal(h.L().rackFaces, 5, 'two more rack lines');
   assert.deepEqual(siteTrucks(h.s), ['van', 'box']);
   assert.ok(h.s.notifications.some((n) => n.title === 'Southfield Distribution Center is now a warehouse'));
@@ -86,14 +88,14 @@ test('growing the unit needs the level, the reputation and the cash, then builds
   h.s.progress.level = 3;
   h.s.reputation = 80;
   assert.equal(h.cmd.expandWarehouse().ok, true);
-  assert.deepEqual(h.s.building, { size: 3, expansions: 2, sorting: true });
-  assert.equal(docks(), 4);
+  assert.deepEqual(h.s.building, { size: 3, expansions: 2, sorting: true, hub: true });
+  assert.equal(docks(), 7, 'four loading doors and three inbound doors');
   // the new doors load orders, like the rest of a site whose deliveries ride the conveyor
   assert.equal(h.s.docks.D3!.mode, 'outbound');
   assert.equal(h.s.docks.D4!.mode, 'outbound');
   assert.equal(h.L().rackFaces, 6);
   assert.deepEqual(siteTrucks(h.s), ['van', 'box', 'semi']);
-  assert.equal(ownedEdge(h.s), BUILDING.x1, 'the whole building is the company’s');
+  assert.equal(ownedEdge(h.s), HUB.building.x1, 'the whole building is the company’s');
   assert.equal(h.cmd.expandWarehouse().message, 'Already a distribution centre, the largest size.');
   // the yard still runs after the building has grown around it
   h.run(60);
@@ -120,9 +122,10 @@ test('docks and racks bought before growing carry over', () => {
   h.cmd.expandWarehouse();
   assert.equal(h.L().rackFaces, 6, 'five for the warehouse and the one bought');
   assert.equal(h.cmd.purchaseUpgrade('extraDock').ok, true);
-  assert.equal(Object.keys(h.s.docks).length, 4);
+  assert.equal(forkliftDocks(h.L()).length, 4);
   h.cmd.expandWarehouse();
-  assert.equal(Object.keys(h.s.docks).length, 5, 'the distribution centre’s dock on top of the one bought');
+  assert.equal(forkliftDocks(h.L()).length, 5, 'the distribution centre’s dock on top of the one bought');
+  assert.equal(h.L().docks.filter((d) => d.side === 'north').length, 3, 'and its inbound doors');
   assert.equal(effectiveFixtures(h.s).rackFaces, 7);
 });
 
@@ -169,8 +172,9 @@ test('a grown building survives a save, and a broken size reads as a site from b
   h.s.economy.cash = 100000;
   h.cmd.expandWarehouse();
   const back = restoreSave(JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS))))!.state;
-  assert.deepEqual(back.building, { size: 2, expansions: 1, sorting: true });
-  assert.equal(getLayout(back).docks.length, 3);
+  assert.deepEqual(back.building, { size: 2, expansions: 1, sorting: true, hub: true });
+  assert.equal(getLayout(back).docks.length, 5);
+  assert.equal(back.docks.N1!.side, 'north', 'a door keeps its wall');
   const file = JSON.parse(JSON.stringify(makeSaveFile(h.s, DEFAULT_SETTINGS)));
   file.state.building = { size: 7, expansions: 'lots' };
   assert.equal(restoreSave(file)!.state.building, undefined);

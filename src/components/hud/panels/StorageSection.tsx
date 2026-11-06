@@ -18,7 +18,7 @@ const CLASS_TEXT: Record<DemandClass, string> = {
   C: 'C · slow movers',
 };
 
-/** Storage strategy, demand classes and a map of the racks (Overview tab). */
+/** Storage strategy, demand classes and a map of the racks (Stock tab). */
 export function StorageSection() {
   const v = useSim(storageView, deepEqual);
   const fmtM = (m: number | null) => (m === null ? '—' : `${Math.round(m)} m`);

@@ -1,0 +1,271 @@
+using System;
+using System.Globalization;
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WareFlow.Sim;
+
+namespace WareFlow.Game.EditorTools
+{
+    /// <summary>
+    /// A screenshot of the game as a player sees it, HUD and all, from the command line: the main scene in play mode, a
+    /// new game run on for some ticks, a tab open (or a thing selected), the world camera and the HUD rendered to textures
+    /// and laid one over the other into a PNG. Slot 1 is neither read nor written.
+    ///   Unity.exe -batchmode -projectPath unity/WareFlow -executeMethod WareFlow.Game.EditorTools.HudShot.Run
+    ///     -shotOut hud.png [-shotTicks 27000] [-shotUnit] [-shotTab contracts] [-shotSelect truck:TRK-2481] [-shotWidth 1920 -shotHeight 1080]
+    /// -shotSelect takes a comma-separated list; "run:N" in it runs the game on by N more ticks and takes a picture then
+    /// (later hours of the same game, such as the evening or the night); "zoom:D" clears the selection and sets the
+    /// camera's distance; "look:x:z:d" closes the panel and puts the camera on plan point (x, z) at distance d.
+    /// Run it without -nographics and without -quit (it quits when the picture is written).
+    /// </summary>
+    [InitializeOnLoad]
+    public static class HudShot
+    {
+        const string KEY = "WareFlow.HudShot";
+
+        static HudShot()
+        {
+            EditorApplication.playModeStateChanged += st =>
+            {
+                if (st == PlayModeStateChange.EnteredPlayMode && SessionState.GetString(KEY, "") != "")
+                {
+                    frame = 0;
+                    EditorApplication.update += Step;
+                }
+            };
+        }
+
+        static string Arg(string name, string fallback = null)
+        {
+            var args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+                if (args[i] == name) return i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal) ? args[i + 1] : "";
+            return fallback;
+        }
+
+        public static void Run()
+        {
+            try
+            {
+                SceneTools.EnsurePanelSettings();
+                EditorSceneManager.OpenScene("Assets/WareFlow/Scenes/WareFlow.unity", OpenSceneMode.Single);
+                var runner = UnityEngine.Object.FindAnyObjectByType<GameRunner>();
+                if (runner == null) throw new InvalidOperationException("the scene has no GameRunner (WareFlow > Create main scene)");
+                runner.loadSaved = false;
+                runner.noSave = true;
+                runner.showTitle = false;
+                // saving only into a folder of the check's own (-wareflowSaveDir), never the player's saves
+                if (Arg("-shotSaves") != null && GameRunner.SaveDirOverridden) runner.noSave = false;
+                runner.unit = Arg("-shotUnit") != null;
+                runner.speed = 0;
+                string args = string.Join("\u0001", new[]
+                {
+                    Arg("-shotOut", "wareflow-hud.png"), Arg("-shotTicks", "27000"), Arg("-shotTab", "overview"), Arg("-shotSelect", ""),
+                    Arg("-shotWidth", "1920"), Arg("-shotHeight", "1080"),
+                });
+                SessionState.SetString(KEY, args);
+                EditorApplication.EnterPlaymode();
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                EditorApplication.Exit(1);
+            }
+        }
+
+        static int frame;
+        static RenderTexture uiTarget;
+
+        static void Step()
+        {
+            try
+            {
+                frame++;
+                var a = SessionState.GetString(KEY, "").Split('\u0001');
+                string outPath = a[0];
+                int ticks = int.Parse(a[1], CultureInfo.InvariantCulture);
+                string tab = a[2];
+                string select = a[3];
+                int width = int.Parse(a[4], CultureInfo.InvariantCulture);
+                int height = int.Parse(a[5], CultureInfo.InvariantCulture);
+                var runner = UnityEngine.Object.FindAnyObjectByType<GameRunner>();
+                var hud = runner != null ? runner.GetComponent<Hud>() : null;
+                if (runner == null || hud == null || runner.Net == null || hud.Document == null) return;
+                if (frame == 3)
+                {
+                    runner.speed = 0;
+                    runner.FastForward(ticks);
+                    // the camera sees the picture's shape from the start, so labels land where the world is drawn
+                    if (Camera.main != null) Camera.main.aspect = (float)width / height;
+                    // the HUD into a texture of the picture's size, at one pixel to a point
+                    uiTarget = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+                    var ps = UnityEngine.Object.Instantiate(hud.Document.panelSettings);
+                    ps.targetTexture = uiTarget;
+                    ps.scaleMode = PanelScaleMode.ConstantPixelSize;
+                    ps.scale = 1;
+                    ps.clearColor = true;
+                    ps.colorClearValue = new Color(0, 0, 0, 0);
+                    hud.Document.panelSettings = ps;
+                    // the pictures to take: each tab named (comma separated), then each thing to select
+                    shots = new System.Collections.Generic.List<string>();
+                    foreach (var x in tab.Split(',')) if (x != "") shots.Add("tab:" + x);
+                    foreach (var x in select.Split(',')) if (x != "") shots.Add(x);
+                    next = 0;
+                    nextAt = frame + 1;
+                    nextAtTime = EditorApplication.timeSinceStartup;
+                }
+                if (frame < 3 || shots == null) return;
+                if (frame == nextAt)
+                {
+                    string what = shots[next];
+                    var kv = what.Split(new[] { ':' }, 2);
+                    if (kv[0] == "tab" && Enum.TryParse<HudTab>(kv[1], out var t)) hud.ShowTab(t);
+                    else if (kv[0] == "run") runner.FastForward(int.Parse(kv[1], CultureInfo.InvariantCulture));
+                    else if (kv[0] == "look")
+                    {
+                        // the panel closed, nothing selected, the camera on a plan point (x:z:distance)
+                        var p = kv[1].Split(':');
+                        hud.Select(null);
+                        hud.ClosePanel();
+                        var rig = Camera.main != null ? Camera.main.GetComponent<CameraRig>() : null;
+                        if (rig != null && p.Length >= 3)
+                        {
+                            rig.target = new Vector3(float.Parse(p[0], CultureInfo.InvariantCulture), 0, -float.Parse(p[1], CultureInfo.InvariantCulture));
+                            rig.distance = float.Parse(p[2], CultureInfo.InvariantCulture);
+                            // and, if given, the way it faces and how steeply it looks down (x:z:distance:yaw:pitch)
+                            if (p.Length >= 4) rig.yaw = float.Parse(p[3], CultureInfo.InvariantCulture);
+                            if (p.Length >= 5) rig.pitch = float.Parse(p[4], CultureInfo.InvariantCulture);
+                        }
+                    }
+                    else if (kv[0] == "cash" || kv[0] == "level" || kv[0] == "upgrade" || kv[0] == "conveyor")
+                    {
+                        // set the game up for a picture: cash, levels, an upgrade bought, a conveyor fitted
+                        var c = runner.Commands;
+                        WareFlow.Sim.Commands.CommandResult r = kv[0] == "cash" ? c.Debug.AddCash(double.Parse(kv[1], CultureInfo.InvariantCulture))
+                            : kv[0] == "level" ? c.Debug.LevelUp()
+                            : kv[0] == "upgrade" ? (Enum.TryParse<UpgradeId>(kv[1], out var u) ? c.PurchaseUpgrade(u) : null)
+                            : c.FitConveyor(kv[1]);
+                        Debug.Log($"WareFlow HUD shot: {what} -> {(r == null ? "unknown" : (r.ok ? "ok" : "refused"))}: {r?.message}");
+                    }
+                    else if (kv[0] == "title") hud.ShowTitle(kv[1] == "settings");
+                    else if (kv[0] == "tut") Debug.Log($"WareFlow HUD shot: tutorial to {kv[1]} -> {runner.Commands.TutorialAdvance(int.Parse(kv[1], CultureInfo.InvariantCulture))?.ok}");
+                    else if (kv[0] == "new") runner.StartNew(kv[1] == "guided", Math.Max(1, runner.FreeSlot()));
+                    else if (kv[0] == "save") Debug.Log($"WareFlow HUD shot: save -> {runner.Save()} (slot {runner.Slot})");
+                    else if (kv[0] == "load") Debug.Log($"WareFlow HUD shot: load {kv[1]} -> {runner.LoadSlot(int.Parse(kv[1], CultureInfo.InvariantCulture))}");
+                    else if (kv[0] == "import") Debug.Log($"WareFlow HUD shot: import -> {runner.ImportFile(kv[1], Math.Max(1, runner.FreeSlot())) ?? "ok"}");
+                    else if (kv[0] == "weather")
+                    {
+                        // draw this weather at once and in full ("weather:rain"; "weather:site" goes back to the site's)
+                        var view = runner.GetComponent<WorldView>();
+                        if (view != null) view.debugWeather = Enum.TryParse<WeatherKind>(kv[1], out var wk) ? wk : (WeatherKind?)null;
+                    }
+                    else if (kv[0] == "heat") hud.SetHeatmap(kv[1] == "on");
+                    else if (kv[0] == "cutaway")
+                    {
+                        // the walls and roof for a picture: on, off or auto ("cutaway:setting" goes back to the player's)
+                        var view = runner.GetComponent<WorldView>();
+                        if (view != null) view.debugCutaway = kv[1] == "setting" ? null : kv[1];
+                    }
+                    else if (kv[0] == "zoom")
+                    {
+                        // nothing selected and the camera back out to a distance (85 is the opening view)
+                        hud.Select(null);
+                        var rig = Camera.main != null ? Camera.main.GetComponent<CameraRig>() : null;
+                        if (rig != null) rig.distance = float.Parse(kv[1], CultureInfo.InvariantCulture);
+                    }
+                    // the HUD's own states: account:menu, settings:game, search:TRK, debug:on, help:on, profile:Name|Title|badge
+                    else if (hud.ShotStep(kv[0], kv.Length > 1 ? kv[1] : "")) { }
+                    else if (Enum.TryParse<EntityKind>(kv[0], out var kind)) hud.Select(new EntityRef(kind, kv[1] == "first" ? First(runner.Net.Active.state, kind) : kv[1]));
+                    return;
+                }
+                if (frame < nextAt + 45 || EditorApplication.timeSinceStartup < nextAtTime + 1.5) return;
+                // the picture is named after its step, made safe for a file name (a step can hold a path)
+                string name = shots[next];
+                foreach (var ch in Path.GetInvalidFileNameChars()) name = name.Replace(ch, '-');
+                name = name.Replace(':', '-');
+                if (name.Length > 48) name = name.Substring(0, 24) + "-" + name.Substring(name.Length - 20);
+                string file = shots.Count == 1 ? outPath : Path.Combine(Path.GetDirectoryName(outPath) ?? ".", $"{Path.GetFileNameWithoutExtension(outPath)}-{name}.png");
+                Capture(runner, file, width, height);
+                next++;
+                nextAt = frame + 1;
+                nextAtTime = EditorApplication.timeSinceStartup;
+                if (next < shots.Count) return;
+                EditorApplication.update -= Step;
+                SessionState.EraseString(KEY);
+                EditorApplication.Exit(0);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                EditorApplication.update -= Step;
+                SessionState.EraseString(KEY);
+                EditorApplication.Exit(1);
+            }
+        }
+
+        /// <summary>The first thing of a kind on site ("truck:first"): a truck at a door or in the yard, a forklift, a door, someone on duty.</summary>
+        static string First(GameState s, EntityKind kind)
+        {
+            switch (kind)
+            {
+                case EntityKind.truck:
+                    return s.trucks.Find(t => Sim.Helpers.IsDockedStatus(t))?.id ?? s.trucks.Find(t => t.spawned && t.status != TruckStatus.inTransit)?.id ?? "";
+                case EntityKind.forklift:
+                    return s.forklifts.Find(f => !string.IsNullOrEmpty(f.taskId))?.id ?? s.forklifts.Find(f => true)?.id ?? "";
+                case EntityKind.dock:
+                    return s.docks.Find(d => !string.IsNullOrEmpty(d.truckId))?.id ?? s.docks.Find(d => true)?.id ?? "";
+                case EntityKind.staff:
+                    return s.staff.Find(m => m.status == StaffStatus.working)?.id ?? "";
+                default:
+                    return "";
+            }
+        }
+
+        static System.Collections.Generic.List<string> shots;
+        static int next, nextAt;
+        static double nextAtTime;
+
+        /// <summary>The world camera and the HUD's texture laid one over the other into a PNG.</summary>
+        static void Capture(GameRunner runner, string outPath, int width, int height)
+        {
+            {
+                var cam = Camera.main;
+                var world = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+                cam.targetTexture = world;
+                bool batching = UnityEngine.Rendering.GraphicsSettings.useScriptableRenderPipelineBatching;
+                UnityEngine.Rendering.GraphicsSettings.useScriptableRenderPipelineBatching = false;
+                cam.Render();
+                cam.Render();
+                UnityEngine.Rendering.GraphicsSettings.useScriptableRenderPipelineBatching = batching;
+                cam.targetTexture = null;
+                var baseTex = Read(world, width, height);
+                var uiTex = Read(uiTarget, width, height);
+                var px = baseTex.GetPixels();
+                var ui = uiTex.GetPixels();
+                for (int i = 0; i < px.Length; i++)
+                {
+                    // the panel is drawn over a clear texture: its colours come premultiplied by their cover
+                    var u = ui[i];
+                    px[i] = new Color(u.r + px[i].r * (1 - u.a), u.g + px[i].g * (1 - u.a), u.b + px[i].b * (1 - u.a), 1);
+                }
+                baseTex.SetPixels(px);
+                baseTex.Apply();
+                File.WriteAllBytes(outPath, baseTex.EncodeToPNG());
+                var s = runner.Net.Active.state;
+                Debug.Log($"WareFlow HUD shot: {outPath} at tick {s.tick} ({Format.ClockString(s.time)} day {s.day}).");
+            }
+        }
+
+        static Texture2D Read(RenderTexture rt, int width, int height)
+        {
+            RenderTexture.active = rt;
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+            tex.Apply();
+            RenderTexture.active = null;
+            return tex;
+        }
+    }
+}

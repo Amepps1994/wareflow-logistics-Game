@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import type { EntityRef, GameState, Truck } from '../../types/game';
-import { BUILDING, FLOOR_Y, LANES, dockX, type SiteLayout } from '../layout/siteLayout';
+import { FLOOR_Y, LANES, dockDir, dockName, dockWallZ, dockX, type SiteLayout } from '../layout/siteLayout';
 import { siteDef } from '../config/sites';
 import { product } from '../../data/products';
 import { palletWorldPos } from '../simulation/helpers';
@@ -109,7 +109,7 @@ export function labelFor(s: GameState, L: SiteLayout, ref: EntityRef, tone: Labe
     case 'dock': {
       const d = s.docks[ref.id];
       if (!d) return null;
-      return { key: `dock:${d.id}`, title: `Dock ${d.number}`, sub: DOCK_STATUS_LABEL[d.status], tone, pos: new THREE.Vector3(dockX(d.id), 6.6, BUILDING.z1 + 1.2), compact };
+      return { key: `dock:${d.id}`, title: dockName(d), sub: DOCK_STATUS_LABEL[d.status], tone, pos: new THREE.Vector3(dockX(d.id), 6.6, dockWallZ(d.id) + dockDir(d.id) * 1.2), compact };
     }
     case 'slot': {
       const def = L.slots[ref.id];
@@ -138,7 +138,7 @@ export function labelFor(s: GameState, L: SiteLayout, ref: EntityRef, tone: Labe
         : null;
     }
     case 'warehouse':
-      return { key: 'wh', title: s.siteName, sub: `Warehouse ${siteDef(s.siteId).code}`, tone, pos: new THREE.Vector3(-16, BUILDING.height + 2.5, -30), compact };
+      return { key: 'wh', title: s.siteName, sub: `${L.hub ? 'Parcel hub' : 'Warehouse'} ${siteDef(s.siteId).code}`, tone, pos: new THREE.Vector3(L.hub ? (L.building.x0 + L.building.x1) / 2 : -16, L.building.height + 2.5, L.hub ? (L.building.z0 + L.building.z1) / 2 : -30), compact };
     case 'gate':
       return { key: 'gate', title: 'Site gate', sub: s.gate.entryTruck ? `${s.gate.entryTruck} at barrier` : 'Clear', tone, pos: new THREE.Vector3(LANES.spine.x, 4, LANES.gateZ), compact };
     default:

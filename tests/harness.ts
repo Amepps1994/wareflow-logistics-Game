@@ -3,7 +3,7 @@
  * while (optionally until a condition holds) and reach into its state.
  * Tests use Node's built-in runner (`node:test`) through tsx.
  */
-import { createInitialState, type NewGameOptions } from '../src/game/simulation/createInitialState';
+import { createInitialState, toClassicUnit, type NewGameOptions } from '../src/game/simulation/createInitialState';
 import { Simulation } from '../src/game/simulation/Simulation';
 import { createCommands, type Commands } from '../src/game/simulation/commands';
 import { makeContext, type SimContext } from '../src/game/simulation/context';
@@ -43,6 +43,11 @@ export function harness(opts: Partial<NewGameOptions> = {}): Harness {
       return until ? until() : true;
     },
   };
+}
+
+/** The small unit as the classic building (createInitialState.toClassicUnit), for the tests of that building. */
+export function classicUnit(s: GameState): GameState {
+  return toClassicUnit(s);
 }
 
 /** No random events, no new bookings from the clients and no new offers, so a test only sees what it sets up. */

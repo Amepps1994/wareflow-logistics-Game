@@ -54,24 +54,26 @@ function crowdedRegional() {
   }
   const [a, b] = [fl[fl.length - 2]!, fl[fl.length - 1]!];
   assert.equal(k, fl.length - 2, 'the set-up: ten forklifts, eight places');
-  // both came to rest at the first spot clear of the mouths going east, the dead end of the aisle (as in the traffic check)
+  // both came to rest at the first spot clear of the mouths going east, the dead end of the aisle (as in the traffic
+  // check): past the cold room's door at the hub's longer aisle, by the east wall of the classic building
   const z = INTERIOR.crossZ + FORKLIFT.laneOffset;
-  still(a, -2.6, z, 0);
-  still(b, -2.65, z, 0);
+  const X = L.hub ? 30.0 : -2.6;
+  still(a, X, z, 0);
+  still(b, X - 0.05, z, 0);
   Object.assign(a, { parked: 0, parkedAt: null, chargerId: null, idleSince: s.time });
   Object.assign(b, { parked: 0, parkedAt: null, chargerId: null, idleSince: s.time });
-  return { sim, s, L, a, b };
+  return { sim, s, L, a, b, X };
 }
 
 test('a forklift standing on another, with no bay or charger free, stands by at a legal spot of its own', () => {
-  const { sim, s, L, a, b } = crowdedRegional();
+  const { sim, s, L, a, b, X } = crowdedRegional();
   assert.ok(footprintsOverlap(a, b), 'the set-up: the two stand inside each other');
   const steps = standBySteps(makeContext(s, sim.effects, TICK), a, Object.values(s.forklifts));
   assert.ok(steps?.length, 'it has somewhere to go');
   // and in play: a few seconds later they stand apart, at places a forklift may wait, and nothing else moved
   for (let i = 0; i < Math.round(20 / TICK); i++) sim.tick();
   assert.ok(!footprintsOverlap(a, b), 'no longer inside each other');
-  const moved = [a, b].find((f) => Math.abs(f.x + 2.6) > 0.5)!;
+  const moved = [a, b].find((f) => Math.abs(f.x - X) > 0.5)!;
   assert.ok(moved && canHoldHere(L, moved), 'the one that moved waits square to the aisle, clear of the lane mouths');
   assert.ok(!moved.steps.length || !moved.taskId, 'it moved to stand by, not on a job');
   for (const f of Object.values(s.forklifts)) for (const o of Object.values(s.forklifts)) if (f !== o) assert.ok(!footprintsOverlap(f, o) || (f !== a && f !== b && o !== a && o !== b), `${f.id} and ${o.id} apart`);
@@ -82,12 +84,12 @@ test('a forklift standing on another, with no bay or charger free, stands by at 
 });
 
 test('a forklift alone where its job left it stays there; a reload does not move it', () => {
-  const { sim, s, a, b } = crowdedRegional();
+  const { sim, s, a, b, X } = crowdedRegional();
   // the other one is away on the far side of the building
   Object.assign(b, { x: -33.8, prevX: -33.8 });
   assert.equal(standBySteps(makeContext(s, sim.effects, TICK), a, Object.values(s.forklifts)), null);
   for (let i = 0; i < Math.round(5 / TICK); i++) sim.tick();
-  assert.ok(Math.abs(a.x + 2.6) < 0.05 && !a.steps.length, 'it stays put');
+  assert.ok(Math.abs(a.x - X) < 0.05 && !a.steps.length, 'it stays put');
   const loaded = restoreSave(JSON.parse(JSON.stringify(makeSaveFile(s, DEFAULT_SETTINGS))));
   assert.ok(loaded);
   const again = loaded.state.forklifts[a.id]!;

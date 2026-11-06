@@ -41,6 +41,17 @@ export const UPGRADES: UpgradeDef[] = [
     requiresLevel: 1,
   },
   {
+    id: 'inboundDock',
+    name: 'Additional inbound door',
+    category: 'warehouse',
+    description: 'Cuts another conveyor door into the hub\u2019s north wall, with its boom and a feeder onto the overhead line to the sort hall: one more delivery unloads at a time. Parcel hubs only.',
+    effect: () => 'Builds another inbound door with its conveyor',
+    maxLevel: 3,
+    baseCost: 14000,
+    costStep: 3000,
+    requiresLevel: 1,
+  },
+  {
     id: 'expandedStorage',
     name: 'Expanded storage',
     category: 'warehouse',

@@ -15,7 +15,7 @@ import { createCommands, type Commands } from '../../src/game/simulation/command
 import { getLayout } from '../../src/game/layout/siteLayout';
 import { storageCounts } from '../../src/game/simulation/helpers';
 import { dailyValue, missingFor, workload } from '../../src/game/systems/contractSystem';
-import { capacityForecast, type CapacityId } from '../../src/game/systems/capacityForecast';
+import { capacityForecast, doorRemedy, type CapacityForecast, type CapacityId } from '../../src/game/systems/capacityForecast';
 import { UPGRADES, upgradeCost } from '../../src/game/config/upgrades';
 import { WORKLOAD } from '../../src/game/config/contracts';
 import { SITES, canBuyUpgrade, effectiveFixtures } from '../../src/game/config/sites';
@@ -187,8 +187,21 @@ export class CareerPlayer {
   private loadIfBought(terms: ContractTerms, forklifts: number, docks: number): { fl: number; dk: number } {
     const w = workload(this.s(), terms);
     const n = Object.keys(this.s().forklifts).length;
-    const d = effectiveFixtures(this.s()).docks;
+    const fx = effectiveFixtures(this.s());
+    const d = fx.docks + (fx.inDocks ?? 0);
     return { fl: (w.peakForklifts * Math.pow(n, WORKLOAD.fleetExponent)) / Math.pow(n + forklifts, WORKLOAD.fleetExponent), dk: (w.peakDocks * d) / (d + docks) };
+  }
+
+  /**
+   * The door to buy for a door shortage: at a hub (separate inbound and loading doors) the kind that is the tighter,
+   * as the Contracts tab names it; the classic building's dock is open to both.
+   */
+  private doorUpgrade(terms?: ContractTerms): UpgradeId {
+    const s = this.s();
+    if (!s.building?.hub) return 'extraDock';
+    if (this.useForecast) return doorRemedy(s, capacityForecast(s, terms ? { add: { terms } } : undefined).dimensions.find((x) => x.id === 'docks'));
+    const w = workload(s, terms);
+    return w.docksIn >= w.docksOut && canBuyUpgrade(s, 'inboundDock') ? 'inboundDock' : 'extraDock';
   }
 
   /** Upgrades that would make room for an offer (at most one forklift and one dock), if they are affordable. */
@@ -197,7 +210,7 @@ export class CareerPlayer {
     for (const [f, d] of [[1, 0], [0, 1], [1, 1]] as const) {
       const l = this.loadIfBought(terms, f, d);
       if (Math.max(l.fl, l.dk) > this.opts.maxLoad) continue;
-      const ids: UpgradeId[] = [...(f ? (['buyForklift'] as const) : []), ...(d ? (['extraDock'] as const) : [])];
+      const ids: UpgradeId[] = [...(f ? (['buyForklift'] as const) : []), ...(d ? [this.doorUpgrade(terms)] : [])];
       // a small unit has no room for another dock: that offer waits until the building grows
       if (ids.some((id) => !canBuyUpgrade(this.s(), id))) continue;
       const cost = ids.reduce((a, id) => {
@@ -214,13 +227,20 @@ export class CareerPlayer {
   private forecastRoomFor(terms: ContractTerms, skus: string[]): UpgradeId[] | null {
     const s = this.s();
     const f = capacityForecast(s, { add: { terms, skus } });
-    const id = f.bottleneck ? REMEDY[f.bottleneck] : null;
+    const id = f.bottleneck ? this.remedy(f) : null;
     if (!id || !canBuyUpgrade(s, id)) return null;
     const def = UPGRADES.find((u) => u.id === id)!;
     const lvl = s.upgrades[id] ?? 0;
     if (lvl >= def.maxLevel || s.progress.level < def.requiresLevel || s.economy.cash < upgradeCost(def, lvl) + 4000) return null;
     const g = capacityForecast(s, { add: { terms, skus }, upgrade: id });
     return (g.overall ?? 0) <= this.opts.maxLoad ? [id] : null;
+  }
+
+  /** The named bottleneck's remedy (the door kind that gives, at a hub). */
+  private remedy(f: CapacityForecast): UpgradeId | null {
+    if (!f.bottleneck) return null;
+    if (f.bottleneck === 'docks') return doorRemedy(this.s(), f.dimensions.find((x) => x.id === 'docks'));
+    return REMEDY[f.bottleneck];
   }
 
   private decideOffers(): void {
@@ -298,10 +318,10 @@ export class CareerPlayer {
     if (this.useForecast) {
       // the limit the Contracts tab names, and its own remedy (not a forklift by default)
       const f = capacityForecast(s);
-      const id = f.bottleneck ? REMEDY[f.bottleneck] : null;
+      const id = this.remedy(f);
       if (id && (f.overall ?? 0) > this.opts.maxLoad - 0.05 && this.buy(id, 4000)) return;
     } else if (w.peakForklifts > this.opts.maxLoad - 0.05 && this.buy('buyForklift', 4000)) return;
-    if (!this.useForecast && w.peakDocks > this.opts.maxLoad - 0.05 && this.buy('extraDock', 4000)) return;
+    if (!this.useForecast && w.peakDocks > this.opts.maxLoad - 0.05 && this.buy(this.doorUpgrade(), 4000)) return;
     // nothing pressing: chargers and speed when the cash is plentiful
     if (s.economy.cash > 40000) {
       if (this.buy('fastCharger', 20000)) return;

@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { harness, type Harness } from './harness';
 import { WarehouseLayer } from '../src/game/render/layers/warehouse';
 import { ConveyorLayer } from '../src/game/render/layers/conveyors';
+import { HubLayer } from '../src/game/render/layers/hub';
 import { conveyorDocks, conveyorNet } from '../src/game/layout/conveyors';
 import { SiteLayer } from '../src/game/render/layers/site';
 import { ApronLayer } from '../src/game/render/layers/apron';
@@ -352,6 +353,27 @@ test('nothing on a site still growing into its building is drawn twice in one pl
     const found = overlaps(facesOf(scene(h, { sorter: false, breakroom: office }, office, office)));
     assert.equal(found.length, 0, `size ${size}: coplanar overlaps:\n${describe(found)}`);
   }
+});
+
+test('nothing at a parcel hub is drawn twice in one plane', () => {
+  // the hub's building at the distribution centre's size, grown, with its loop sorter, chute bank dressing and cage park
+  const h = harness({ start: 'unit' });
+  h.s.progress.level = 6;
+  h.s.building = { ...h.s.building!, size: 3 };
+  for (const u of ['extraDock', 'extraDock', 'inboundDock', 'inboundDock', 'expandedStorage', 'coldRoom'] as UpgradeId[]) {
+    h.s.economy.cash += 200000;
+    h.cmd.purchaseUpgrade(u);
+  }
+  const L = h.L();
+  assert.ok(L.hub && L.sort, 'a hub with its chute bank');
+  assert.ok(conveyorDocks(h.s.docks).length >= 2, 'with its inbound doors');
+  const root = scene(h, { sorter: false, breakroom: 2 }, 2, 2);
+  const hub = new HubLayer();
+  hub.sync(L, conveyorNet(L, conveyorDocks(h.s.docks)));
+  root.add(hub.group);
+  const found = overlaps(facesOf(root));
+  assert.equal(found.length, 0, `coplanar overlaps:
+${describe(found)}`);
 });
 
 test('nothing in any site’s scenery is drawn twice in one plane', () => {

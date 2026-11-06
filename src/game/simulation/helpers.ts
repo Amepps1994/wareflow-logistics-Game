@@ -12,6 +12,7 @@ import type {
   Shipment,
   SlotZone,
   Truck,
+  Vec2,
 } from '../../types/game';
 import { PRODUCTS, product } from '../../data/products';
 import { TRUCK_SPECS, type TruckSpec } from '../config/vehicles';
@@ -47,8 +48,8 @@ export function computeInventory(s: GameState, L: SiteLayout): Record<string, In
         e.physical += p.units;
         e.pallets += 1;
         if (p.shipmentId && s.shipments[p.shipmentId]?.type === 'outbound') e.reserved += 1;
-      } else if (def?.kind === 'stage' || def?.kind === 'sort') {
-        // by a dock door or in a sort lane: on its way out, or still to be put away
+      } else if (def?.kind === 'stage' || def?.kind === 'sort' || def?.kind === 'repack' || def?.kind === 'hold') {
+        // by a dock door, in a sort lane, at the repack bench or in the holding strip: on its way out, or still to be put away
         const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
         if (sh?.type === 'outbound') e.staged += p.recordedUnits;
         else e.incoming += p.recordedUnits;
@@ -63,7 +64,7 @@ export function computeInventory(s: GameState, L: SiteLayout): Record<string, In
       e.quantity += p.recordedUnits;
       e.physical += p.units;
       e.pallets += 1;
-    } else if (p.loc.kind === 'forklift') {
+    } else if (p.loc.kind === 'forklift' || p.loc.kind === 'staff') {
       const sh = p.shipmentId ? s.shipments[p.shipmentId] : undefined;
       if (sh?.type === 'outbound') e.staged += p.recordedUnits;
       else e.incoming += p.recordedUnits;
@@ -195,6 +196,22 @@ export function findStageSlot(ctx: SimContext, dockId: string): string | null {
   return null;
 }
 
+/** A free position in the hub's holding strip, nearest the door at `nearX` (null without a strip, or with every position taken). */
+export function findHoldSlot(ctx: SimContext, nearX: number): string | null {
+  const { s, L } = ctx;
+  let best: string | null = null;
+  let bd = Infinity;
+  for (const id of L.holdSlotIds) {
+    if (!slotFree(s, id)) continue;
+    const d = Math.abs(L.slots[id]!.x - nearX);
+    if (d < bd) {
+      bd = d;
+      best = id;
+    }
+  }
+  return best;
+}
+
 export function freeStageSlots(s: GameState, L: SiteLayout, dockId: string): number {
   const d = L.docks.find((x) => x.id === dockId);
   return d ? d.stageSlots.filter((id) => slotFree(s, id)).length : 0;
@@ -243,11 +260,15 @@ export interface WorldPos {
 }
 
 /** World position of a pallet for rendering and camera focus. */
+/** How far ahead of a member of staff the cage they push rolls (m), and the pitch of the cages of a train. */
+export const PUSH_REACH = 0.95;
+export const PUSH_PITCH = 1.1;
+
 export function palletWorldPos(s: GameState, L: SiteLayout, p: Pallet, alpha = 1): WorldPos {
   if (p.loc.kind === 'slot') {
     const def = L.slots[p.loc.slotId];
     if (def) {
-      const heading = def.kind === 'stage' ? 0 : def.heading;
+      const heading = def.kind === 'stage' || def.kind === 'hold' ? 0 : def.heading;
       return { x: def.x, y: def.y, z: def.z, heading, visible: true };
     }
   } else if (p.loc.kind === 'forklift') {
@@ -258,6 +279,17 @@ export function palletWorldPos(s: GameState, L: SiteLayout, p: Pallet, alpha = 1
       const h = f.prevHeading + angleShort(f.prevHeading, f.heading) * alpha;
       const fork = f.prevFork + (f.fork - f.prevFork) * alpha;
       return { x: x + Math.cos(h) * FORKLIFT.reach, y: FLOOR_Y + fork, z: z + Math.sin(h) * FORKLIFT.reach, heading: h, visible: true };
+    }
+  } else if (p.loc.kind === 'staff') {
+    // pushed along in front of a member of staff, in a train: the lead cage first, the rest behind it
+    const m = s.staff?.[p.loc.memberId];
+    if (m) {
+      const x = m.prevX + (m.x - m.prevX) * alpha;
+      const z = m.prevZ + (m.z - m.prevZ) * alpha;
+      const h = m.prevHeading + angleShort(m.prevHeading, m.heading) * alpha;
+      const k = m.pushing === p.id ? 0 : 1 + (m.train?.findIndex((t) => t.id === p.id) ?? 0);
+      const at = aheadOnPath(x, z, h, m.path, PUSH_REACH + k * PUSH_PITCH);
+      return { x: at.x, y: FLOOR_Y, z: at.z, heading: at.heading, visible: true };
     }
   } else if (p.loc.kind === 'conveyor') {
     // drawn by the conveyor layer as the sacks, parcels or cartons it is made of; here, where it is for the camera
@@ -270,12 +302,36 @@ export function palletWorldPos(s: GameState, L: SiteLayout, p: Pallet, alpha = 1
   } else if (p.loc.kind === 'truck') {
     const t = s.trucks[p.loc.truckId];
     if (t?.assignedDock && (t.status === 'unloading' || t.status === 'loading' || t.status === 'waiting')) {
-      const pos = truckPalletPos(dockX(t.assignedDock));
+      const pos = truckPalletPos(t.assignedDock);
       return { x: pos.x, y: FLOOR_Y, z: pos.z, heading: Math.PI / 2, visible: false };
     }
     if (t) return { x: t.pts[0]!.x, y: 1.2, z: t.pts[0]!.z, heading: 0, visible: false };
   }
   return { x: 0, y: 0, z: 0, heading: 0, visible: false };
+}
+
+/**
+ * The point `reach` metres ahead of someone at (x, z) facing `h`, along the way they are walking (`path`, the points
+ * still ahead), so a train of cages pushed in front follows the walkway round a corner instead of sticking out
+ * straight; past the end of the way (or standing), straight on along the last leg. With the way's heading there.
+ */
+function aheadOnPath(x: number, z: number, h: number, path: readonly Vec2[], reach: number): { x: number; z: number; heading: number } {
+  let px = x;
+  let pz = z;
+  let left = reach;
+  let heading = h;
+  for (const q of path) {
+    const dx = q.x - px;
+    const dz = q.z - pz;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-6) continue;
+    heading = Math.atan2(dz, dx);
+    if (len >= left) return { x: px + (dx / len) * left, z: pz + (dz / len) * left, heading };
+    left -= len;
+    px = q.x;
+    pz = q.z;
+  }
+  return { x: px + Math.cos(heading) * left, z: pz + Math.sin(heading) * left, heading };
 }
 
 function angleShort(a: number, b: number): number {
