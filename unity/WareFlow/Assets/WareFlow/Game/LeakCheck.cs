@@ -57,6 +57,8 @@ namespace WareFlow.Game
         bool quitting;
         string dockId;
         ProfilerRecorder memory;
+        /// <summary>Every loaded mesh by name at the last count, to say which names a rebuild added.</summary>
+        Dictionary<string, int> lastNames;
 
         void Awake()
         {
@@ -178,8 +180,8 @@ namespace WareFlow.Game
             var c = runner.Commands;
             Require(c.Debug.LevelUp(), "the level-up");
             Require(c.Debug.AddCash(60000), "the cash");
-            // the level-up lands on the next tick
-            runner.FastForward(2);
+            // the level-up lands when the progression next looks (every 30 ticks)
+            runner.FastForward(30);
             var r = runner.Net.OpenSite(Sites.Riverside);
             if (!r.ok) throw new InvalidOperationException($"Riverside could not be opened: {r.message}");
             Switch(Sites.Riverside);
@@ -194,6 +196,8 @@ namespace WareFlow.Game
             long total = memory.Valid ? memory.CurrentValue : 0;
             if (total <= 0) total = Profiler.GetTotalAllocatedMemoryLong();
             var s = runner.Net.Active.state;
+            var allMeshes = Resources.FindObjectsOfTypeAll<Mesh>();
+            string grown = Grown(allMeshes);
             var x = new LeakRow
             {
                 phase = st.phase,
@@ -201,7 +205,7 @@ namespace WareFlow.Game
                 round = st.round,
                 rebuilt = st.phase != "start" && StaticWorld() != staticBefore,
                 owned = OwnedMesh.Live,
-                meshes = Resources.FindObjectsOfTypeAll<Mesh>().Length,
+                meshes = allMeshes.Length,
                 materials = Resources.FindObjectsOfTypeAll<Material>().Length,
                 textures = Resources.FindObjectsOfTypeAll<Texture>().Length,
                 objects = Resources.FindObjectsOfTypeAll<GameObject>().Length,
@@ -211,10 +215,35 @@ namespace WareFlow.Game
                 clock = $"day {s.day} {Format.ClockString(s.time)}",
             };
             rows.Add(x);
-            Debug.Log($"WareFlow leak check: {x.phase} {x.state} {x.round}: {x.owned} world meshes, {x.meshes} meshes in all, {x.materials} materials, {x.textures} textures, {x.objects} game objects, {x.totalMb:0.0} MB in use ({x.managedMb:0.0} MB managed){(x.rebuilt || x.phase == "start" ? "" : "; the world was not rebuilt")}.");
+            Debug.Log($"WareFlow leak check: {x.phase} {x.state} {x.round}: {x.owned} world meshes, {x.meshes} meshes in all, {x.materials} materials, {x.textures} textures, {x.objects} game objects, {x.totalMb:0.0} MB in use ({x.managedMb:0.0} MB managed){(x.rebuilt || x.phase == "start" ? "" : "; the world was not rebuilt")}{(grown == null ? "" : $"; more than at the last count: {grown}")}.");
             // the CSV so far after every count, so a run that dies part way still leaves its numbers
             CheckReport.Judge(rows);
             WriteCsv();
+        }
+
+        /// <summary>The mesh names there are more of than at the last count (the first eight, most first), or null.</summary>
+        string Grown(Mesh[] all)
+        {
+            var names = new Dictionary<string, int>();
+            foreach (var m in all)
+            {
+                string n = string.IsNullOrEmpty(m.name) ? "(no name)" : m.name;
+                names[n] = names.TryGetValue(n, out int k) ? k + 1 : 1;
+            }
+            var before = lastNames;
+            lastNames = names;
+            if (before == null) return null;
+            var more = new List<KeyValuePair<string, int>>();
+            foreach (var kv in names)
+            {
+                int was = before.TryGetValue(kv.Key, out int b) ? b : 0;
+                if (kv.Value > was) more.Add(new KeyValuePair<string, int>(kv.Key, kv.Value - was));
+            }
+            if (more.Count == 0) return null;
+            more.Sort((a, b) => b.Value != a.Value ? b.Value.CompareTo(a.Value) : string.CompareOrdinal(a.Key, b.Key));
+            var parts = new List<string>();
+            for (int i = 0; i < more.Count && i < 8; i++) parts.Add($"{more[i].Key} +{more[i].Value}");
+            return string.Join(", ", parts) + (more.Count > 8 ? $" and {more.Count - 8} more" : "");
         }
 
         void WriteCsv()
