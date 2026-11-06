@@ -161,6 +161,7 @@ namespace WareFlow.Game.EditorTools
                         var view = runner.GetComponent<WorldView>();
                         if (view != null) view.debugWeather = Enum.TryParse<WeatherKind>(kv[1], out var wk) ? wk : (WeatherKind?)null;
                     }
+                    else if (kv[0] == "heat") hud.SetHeatmap(kv[1] == "on");
                     else if (kv[0] == "cutaway")
                     {
                         // the walls and roof for a picture: on, off or auto ("cutaway:setting" goes back to the player's)

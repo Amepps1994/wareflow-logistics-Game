@@ -1053,6 +1053,8 @@ namespace WareFlow.Game
         /// camera in over the warehouse, close enough to lift the roof (the original opens its Operations view, which the
         /// port does not have yet), unless the roof is set to stay open.
         /// </summary>
+        public void SetHeatmap(bool on) => ShowHeatmap(on);
+
         void ShowHeatmap(bool next)
         {
             heatmap = next;
