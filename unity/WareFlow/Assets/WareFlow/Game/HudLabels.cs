@@ -55,15 +55,15 @@ namespace WareFlow.Game
         int labelFrame;
 
         // global.css .wf-wl: white chips in ink, the selected one blue, a hovered one ringed in light blue; the dots and bars in the status fills
-        static readonly Color PaperC = Theme.Paper;
-        static readonly Color InkC = Theme.Ink900;
-        static readonly Color SubC = Theme.Ink500;
-        static readonly Color SelectC = Theme.Blue600;
-        static readonly Color HoverEdge = Theme.Blue300;
-        static readonly Color GreenC = Theme.Green500;
-        static readonly Color AmberC = Theme.Amber500;
-        static readonly Color RedC = Theme.Red500;
-        static readonly Color GreyDot = Theme.Ink300;
+        static Color PaperC => Theme.Paper;
+        static Color InkC => Theme.Ink900;
+        static Color SubC => Theme.Ink500;
+        static Color SelectC => Theme.Blue600;
+        static Color HoverEdge => Theme.Blue300;
+        static Color GreenC => Theme.Green500;
+        static Color AmberC => Theme.Amber500;
+        static Color RedC => Theme.Red500;
+        static Color GreyDot => Theme.Ink300;
 
         /// <summary>The layer the labels live in, under everything else of the HUD.</summary>
         void BuildLabels(VisualElement root)

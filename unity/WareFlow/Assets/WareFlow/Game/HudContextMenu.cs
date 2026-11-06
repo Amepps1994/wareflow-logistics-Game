@@ -55,9 +55,9 @@ namespace WareFlow.Game
         Vector2 worldClickPos;
 
         // ContextMenu.module.css: the row under the keys or the pointer on blue 50 with its label in blue 700; danger in red 700
-        static readonly Color MenuActiveBg = Theme.Blue50;
-        static readonly Color MenuActiveInk = Theme.Blue700;
-        static readonly Color MenuDanger = Theme.Red700;
+        static Color MenuActiveBg => Theme.Blue50;
+        static Color MenuActiveInk => Theme.Blue700;
+        static Color MenuDanger => Theme.Red700;
         static readonly Color OvMenuRowIdle = new Color(0, 0, 0, 0);
 
         bool WorldMenuOpen => worldMenuItems != null;

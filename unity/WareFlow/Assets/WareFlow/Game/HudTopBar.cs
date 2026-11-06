@@ -69,8 +69,8 @@ namespace WareFlow.Game
         HudTab? coached;
 
         // the guided shift's tab (NavTabs.module.css .coach): blue ink on the palest blue, a pulsing blue ring
-        static readonly Color BarCoachBlue = Theme.Blue600;
-        static readonly Color BarCoachInk = Theme.Blue700;
+        static Color BarCoachBlue => Theme.Blue600;
+        static Color BarCoachInk => Theme.Blue700;
 
         /// <summary>The brand at the start of the bar, its name (gone in a practice run) and the line under it (gone on a narrow bar).</summary>
         VisualElement TbBrandBox, TbWordmark, TbWordSub;
@@ -83,7 +83,7 @@ namespace WareFlow.Game
         int TbSiteLook = -1, TbBellLook = -1;
         /// <summary>The bar's width the narrow-bar steps were last worked out for, and those steps (TopBar.module.css's media rules).</summary>
         float TbBarWidth = -1;
-        bool TbHideUntil, TbTight, TbNarrow;
+        bool TbHideUntil, TbTight, TbNarrow, TbDense;
 
         // -------------------------------------------------------------------------------------------------------------
         // Building the bar
@@ -632,7 +632,9 @@ namespace WareFlow.Game
         /// <summary>
         /// The original bar's steps for a narrower window (TopBar.module.css and NavTabs.module.css, in px at the Standard
         /// size, which is the panel's width here): the weather's second line goes at 1680, the profile's name, the day and
-        /// the site's long name at 1500, the brand's line and the level's name at 1360.
+        /// the site's long name at 1500, the brand's line and the level's name at 1360. The interface's 125 % and 150 % sizes
+        /// reach narrower bars, so two more: at 1360 the On time figure goes (this bar's own; the original's has none, and
+        /// the Overview page shows it), and at 1280 the search box narrows as the original's narrow layout has it.
         /// </summary>
         void TbResponsive()
         {
@@ -643,9 +645,17 @@ namespace WareFlow.Game
             TbHideUntil = w <= 1680;
             TbTight = w <= 1500;
             TbNarrow = w <= 1360;
+            TbDense = w <= 1280;
             BarUi.Show(liveDay, !TbTight);
             if (TbWordSub != null) BarUi.Show(TbWordSub, !TbNarrow);
             if (careerTrackerName != null) BarUi.Show(careerTrackerName, !TbNarrow);
+            if (onTime != null) BarUi.Show(onTime, !TbNarrow);
+            if (searchBox != null)
+            {
+                // TopBar.module.css [data-density='narrow'] .search: 140 px at least; and the bar's gap before it 8 px, not 14
+                searchBox.style.minWidth = TbDense ? 140 : 180;
+                searchBox.style.marginLeft = TbDense ? 26 : 32;
+            }
             siteName.style.maxWidth = TbNarrow ? 150 : 220;
             // the profile's name and title follow at the next look (UpdateProfileBar)
             profileBarSig = null;
@@ -1233,6 +1243,8 @@ namespace WareFlow.Game
         /// carries on at the speed it was running once that decision is settled, even if the player looks at another site
         /// meanwhile. A decision at another site pauses the game when the player first gets there; one already seen does
         /// not pause it again, and one still open in a loaded save does. Unpausing by hand while it waits is respected.
+        /// While Pause while reading holds the game (HudAccess), a new decision is waited for as one arriving while paused
+        /// for the first, and a decision settled meanwhile leaves the carrying on to the page closing.
         /// </summary>
         void WatchDecisionPauses(Network n)
         {
@@ -1261,7 +1273,7 @@ namespace WareFlow.Game
             foreach (var k in decisionsOnScreen) decisionsSeen.Add(k);
             bool started = !runner.InTitle;
             if (decisionsHeld.Count > 0 && runner.speed != 0) decisionsHeld.Clear();
-            if (decisionsFresh.Count > 0 && started && GameSettings.PauseForDecisions && (runner.speed != 0 || decisionsHeld.Count > 0))
+            if (decisionsFresh.Count > 0 && started && GameSettings.PauseForDecisions && (runner.speed != 0 || decisionsHeld.Count > 0 || readingPause.Held))
             {
                 if (runner.speed != 0)
                 {
@@ -1274,9 +1286,9 @@ namespace WareFlow.Game
             }
             else if (decisionsHeld.Count > 0 && !decisionsHeld.Exists(k => decisionsOpen.Contains(k)))
             {
-                // settled wherever the player is looking now
+                // settled wherever the player is looking now (with a page still open that pauses, it carries on when that closes)
                 decisionsHeld.Clear();
-                if (started && runner.speed == 0) runner.SetSpeed(runner.ResumeSpeed);
+                if (started && runner.speed == 0 && !readingPause.Held) runner.SetSpeed(runner.ResumeSpeed);
             }
         }
 

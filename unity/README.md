@@ -53,6 +53,12 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
 - Developer tools (Settings → Advanced) are offered in the editor and in a player started with `-wareflowDevTools`
   (or the original's `--dev-tools`): the backtick key then opens the debug panel. A career changed with it is marked
   on its saved game.
+- Settings → Accessibility: High contrast (darker ink and lines, solid panels, a ring round the control in use, bolder
+  selection brackets; from the next start), Camera speed (0.5× to 2× for the keys, the edges, the wheel and the middle
+  button) and Pause while reading (the help and Settings over the game stop the clock; a pause or a speed the player
+  set stands). Interface size (Display) goes to 150 %, as far as the window has room for a 1280 × 720 HUD; Reduced
+  motion (World) also stills the selection, the pins, the counting figures and the notices' timer bars; Sound has a
+  level for each kind of sound. All are off or at the game's own values unless the player changes them.
 
 ## Building the Windows player
 
@@ -439,7 +445,9 @@ moving loads; the last three made by `Game/SoundSynth.cs`), and the few loudest 
 get a loop of their own, panned across the screen and pitched by their speed. Everything is heard from where the camera
 looks (full within 15 m, gone by 70 m, louder closer in); the simulation's one-off sounds play where they happen, panned
 and rate-limited as the original's, with a synth standing in for any sample that is missing. Pausing silences the
-vehicles, the Ambience setting the loops, and a minimised window everything.
+vehicles, the Ambience setting the loops, and a minimised window everything. Under Volume, Settings → Sound sets a
+level for each kind: World sounds (the one-offs placed in the world), Alerts and clicks (the notices' chimes and
+warnings, cash and the HUD's clicks, heard in the ear) and the Ambience level (the loops and the vehicles' voices).
 
 ## The HUD
 

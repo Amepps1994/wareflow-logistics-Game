@@ -51,9 +51,9 @@ namespace WareFlow.Game
         bool settingsConfirmReset;
 
         // the account side's inks on white (TopBar.module.css .menuNote, .menuConfirm and .practice; Profile.module.css .error)
-        static readonly Color ProfileGreen = Theme.Green700;
-        static readonly Color ProfileRed = Theme.Red700;
-        static readonly Color ProfileBlueInk = Theme.Blue700;
+        static Color ProfileGreen => Theme.Green700;
+        static Color ProfileRed => Theme.Red700;
+        static Color ProfileBlueInk => Theme.Blue700;
 
         /// <summary>The gear's icon, and whether the pointer is on the gear or the profile button; their looks last applied.</summary>
         ProfileGlyph TbGearGlyph;

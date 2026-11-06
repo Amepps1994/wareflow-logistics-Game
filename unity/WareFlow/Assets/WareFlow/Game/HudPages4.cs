@@ -322,12 +322,12 @@ namespace WareFlow.Game
 
         // the class colours, darker = faster (StorageSection .clsA blue-700, .clsB blue-300, .clsC ink-150 with an ink-300
         // line); an empty slot white with an ink-200 line
-        static readonly Color CLS_A = Theme.Blue700;
-        static readonly Color CLS_B = Theme.Blue300;
-        static readonly Color CLS_C = Theme.Ink150;
-        static readonly Color CLS_C_EDGE = Theme.Ink300;
-        static readonly Color CLS_EMPTY = Theme.Paper;
-        static readonly Color CLS_EMPTY_EDGE = Theme.Ink200;
+        static Color CLS_A => Theme.Blue700;
+        static Color CLS_B => Theme.Blue300;
+        static Color CLS_C => Theme.Ink150;
+        static Color CLS_C_EDGE => Theme.Ink300;
+        static Color CLS_EMPTY => Theme.Paper;
+        static Color CLS_EMPTY_EDGE => Theme.Ink200;
 
         static Color ClassColor(DemandClass c) => c == DemandClass.A ? CLS_A : c == DemandClass.B ? CLS_B : CLS_C;
         static Color ClassInk(DemandClass c) => c == DemandClass.A ? Theme.Paper : c == DemandClass.B ? Theme.Blue800 : Theme.Ink600;

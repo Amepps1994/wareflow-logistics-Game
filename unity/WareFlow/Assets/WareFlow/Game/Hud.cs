@@ -25,15 +25,17 @@ namespace WareFlow.Game
         VisualElement toasts;
         readonly List<(VisualElement el, float until)> live = new List<(VisualElement, float)>();
 
-        // the original HUD's light glass and ink (Theme holds the tokens)
-        static readonly Color Panel = Theme.PaperGlass;
-        static readonly Color Ink = Theme.Ink900;
-        static readonly Color Muted = Theme.Ink500;
-        static readonly Color Blue = Theme.Blue600;
+        // the original HUD's light glass and ink (Theme holds the tokens, high contrast's too)
+        static Color Panel => Theme.PaperGlass;
+        static Color Ink => Theme.Ink900;
+        static Color Muted => Theme.Ink500;
+        static Color Blue => Theme.Blue600;
 
         void Awake()
         {
             runner = GetComponent<GameRunner>();
+            // high contrast's colours, before anything is built (the setting is read when the HUD starts)
+            Theme.UseHighContrast(GameSettings.HighContrast);
             // the panel settings asset carries the default runtime theme (fonts and controls); SceneTools makes it
             var settings = Resources.Load<PanelSettings>("WareFlowPanel");
             if (settings == null)
@@ -79,13 +81,25 @@ namespace WareFlow.Game
         Vector2Int baseReference;
         Label fps;
 
-        /// <summary>The interface size setting: the HUD drawn at 90 %, 100 % or 115 % (against the screen it scales with).</summary>
+        /// <summary>
+        /// The interface size setting: the HUD drawn at 90 %, 100 %, 115 %, 125 % or 150 % (against the screen it scales
+        /// with); the two largest only as far as the window leaves the HUD room (Accessibility.EffectiveUiScale), worked
+        /// out again when the window's size changes (UpdateAccess).
+        /// </summary>
         void ApplyUiScale()
         {
             var ps = doc != null ? doc.panelSettings : null;
+            uiScaleScreen = new Vector2Int(Screen.width, Screen.height);
             if (ps == null || ps.scaleMode != PanelScaleMode.ScaleWithScreenSize || baseReference.x <= 0) return;
             float f = GameSettings.UiScaleFactor;
-            ps.referenceResolution = new Vector2Int(Mathf.RoundToInt(baseReference.x / f), Mathf.RoundToInt(baseReference.y / f));
+            if (ps.screenMatchMode == PanelScreenMatchMode.MatchWidthOrHeight)
+            {
+                var room = Accessibility.LayoutAtStandard(Screen.width, Screen.height, baseReference.x, baseReference.y, ps.match);
+                f = Accessibility.EffectiveUiScale(f, room.width, room.height);
+            }
+            uiScaleApplied = f;
+            var want = new Vector2Int(Mathf.RoundToInt(baseReference.x / f), Mathf.RoundToInt(baseReference.y / f));
+            if (ps.referenceResolution != want) ps.referenceResolution = want;
         }
 
         void Start()
@@ -223,6 +237,8 @@ namespace WareFlow.Game
             BuildTitle(root);
             // the orders menu, the command ping and the collapsed panel's strip (HudContextMenu.cs)
             BuildWorldUi(root);
+            // high contrast's ring round the control in use, over the dialogs and the title screen (HudAccess)
+            BuildFocusRing(root);
             // hover hints on top of everything (UI Toolkit shows tooltips in the editor only)
             BuildTooltip(root);
         }
@@ -237,6 +253,8 @@ namespace WareFlow.Game
             var s = net.Active.state;
             // site, clock, speeds, weather, cash, bell and the career tracker; decision pauses (HudTopBar)
             UpdateTopBar(net, s);
+            // pause while reading, the interface size against the window's, high contrast's focus ring (HudAccess)
+            UpdateAccess(net);
             // ('[' and ']' or the network menu may have switched sites)
             s = net.Active.state;
             onTime.text = $"On time {Format.FmtPct(MetricsSystem.OnTimeRate(s) * 100, 0)}";

@@ -27,6 +27,8 @@
     <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\SlotOrder.cs" Link="Game\SlotOrder.cs" />
     <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\SlotStore.cs" Link="Game\SlotStore.cs" />
     <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\PlayerProfile.cs" Link="Game\PlayerProfile.cs" />
+    <!-- Settings → Accessibility's sums: the interface sizes, the camera speed, the sound levels, Pause while reading. -->
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\Accessibility.cs" Link="Game\Accessibility.cs" />
   </ItemGroup>
 
   <ItemGroup>

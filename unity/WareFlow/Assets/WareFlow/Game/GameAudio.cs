@@ -26,6 +26,9 @@ namespace WareFlow.Game
     ///   are on screen and pitched by their speed, so they are heard moving.
     /// - Sound off or volume 0 silences everything; the Ambience setting silences only the loops and the voices; sound
     ///   stops while the window is minimised.
+    /// - Under Volume, each kind of sound has its own level (Settings → Sound, full unless the player lowers it): the
+    ///   one-shots placed in the world (World sounds), the ones in the ear, the notices' chimes and warnings, cash and the
+    ///   HUD's clicks (Alerts and clicks), and the bed of loops and voices (Ambience level).
     ///
     /// Everything plays flat (2D) with the original's own distance, zoom and pan sums rather than Unity's 3D roll-off, so
     /// the mix is the original's.
@@ -135,6 +138,8 @@ namespace WareFlow.Game
         LoopLevels levels = new LoopLevels();
         bool soundOn = true, ambienceOn = true;
         float volume = 0.5f;
+        /// <summary>Each kind of sound's level under Volume: placed in the world, in the ear, and the bed (Settings → Sound).</summary>
+        float worldLevel = 1, alertLevel = 1, ambienceLevel = 1;
         float master, bus;
         bool suspended;
         float suspendCheckAt, nextSoundscape;
@@ -186,7 +191,7 @@ namespace WareFlow.Game
             ear.AddComponent<AudioListener>();
             ReadSettings();
             master = MasterLevel();
-            bus = ambienceOn ? 1 : 0;
+            bus = BusLevel();
             AudioListener.volume = master;
             foreach (var ch in Samples.LOOP_CHANNELS) loops[ch] = new Loop { ch = ch, src = Source($"Loop: {ch}", true) };
             // the voice pool, silent until a vehicle is lent a slot
@@ -212,9 +217,15 @@ namespace WareFlow.Game
             soundOn = GameSettings.Sound;
             volume = GameSettings.Volume;
             ambienceOn = GameSettings.Ambience;
+            worldLevel = GameSettings.WorldVolume;
+            alertLevel = GameSettings.AlertVolume;
+            ambienceLevel = GameSettings.AmbienceVolume;
         }
 
         float MasterLevel() => soundOn ? volume * 0.6f : 0;
+
+        /// <summary>The loops' and voices' bus: the Ambience setting, at the Ambience level.</summary>
+        float BusLevel() => ambienceOn ? ambienceLevel : 0;
 
         void LateUpdate()
         {
@@ -413,7 +424,7 @@ namespace WareFlow.Game
             master += (MasterLevel() - master) * K(MASTER_RAMP);
             if (Mathf.Abs(MasterLevel() - master) < 1e-4f) master = MasterLevel();
             if (!Mathf.Approximately(AudioListener.volume, master)) AudioListener.volume = master;
-            float busTarget = ambienceOn ? 1 : 0;
+            float busTarget = BusLevel();
             bus += (busTarget - bus) * K(BUS_RAMP);
             if (Mathf.Abs(busTarget - bus) < 1e-4f) bus = busTarget;
             float kl = K(LOOP_RAMP / 3);
@@ -449,7 +460,8 @@ namespace WareFlow.Game
             if (now - (last.TryGetValue(id, out var t) ? t : -10f) < def.cooldown) return;
             double gain = def.gain;
             double pan = 0;
-            if (x != null && z != null)
+            bool placed = x != null && z != null;
+            if (placed)
             {
                 double d = JsMath.Hypot(x.Value - Listener.x, z.Value - Listener.z);
                 double reach = 45 / Math.Max(0.5, Listener.zoom);
@@ -458,6 +470,10 @@ namespace WareFlow.Game
                 // a placed sound comes from where it happened on screen (a reversing truck's beeper from its door)
                 pan = Soundscape.PanOf(x.Value, z.Value, Listener);
             }
+            // its kind's level: World sounds for one placed in the world, Alerts and clicks for one in the ear
+            float level = placed ? worldLevel : alertLevel;
+            if (level <= 0) return;
+            gain *= level;
             last[id] = now;
             var clip = OneShotClip(id);
             if (clip == null) return;
