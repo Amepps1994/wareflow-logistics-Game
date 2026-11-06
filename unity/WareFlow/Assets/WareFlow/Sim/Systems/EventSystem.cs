@@ -494,7 +494,8 @@ namespace WareFlow.Sim.Systems
         /// <summary>
         /// A forklift's motor fails where it stands (the breakdown event, and the traffic check's staged breakdowns): out of
         /// service for `seconds`, its job back in the queue (an order of the player's for a pallet it has not lifted yet is
-        /// over), its lane and any charger let go. Says whether a drive order of the player's was cut short by it.
+        /// over; an automatic move keeps the slot it was booked for), its lane and any charger let go. Says whether a drive
+        /// order of the player's was cut short by it.
         /// </summary>
         public static bool BreakDown(SimContext ctx, Forklift f, double seconds)
         {
@@ -532,8 +533,14 @@ namespace WareFlow.Sim.Systems
                 {
                     task.status = TaskStatus.pending;
                     task.forkliftId = null;
-                    if (!string.IsNullOrEmpty(task.destSlot) && s.slots[task.destSlot]?.reservedBy == task.id) s.slots[task.destSlot].reservedBy = null;
-                    task.destSlot = null;
+                    // An automatic move with its pallet not lifted yet (a re-slot, a cage for the repack bench) keeps the slot
+                    // it was booked for, held for it, as when the job is handed back (ForkliftSystem.CancelTaskBack): with
+                    // it dropped the move stood in the list with nowhere to go, and no forklift could take it again.
+                    if (!(string.IsNullOrEmpty(f.carried) && ForkliftSystem.KeepsDestination(task)))
+                    {
+                        if (!string.IsNullOrEmpty(task.destSlot) && s.slots[task.destSlot]?.reservedBy == task.id) s.slots[task.destSlot].reservedBy = null;
+                        task.destSlot = null;
+                    }
                     if (task.type == TaskType.pick && !string.IsNullOrEmpty(task.shipmentId)) task.to = new EndpointOutbound(task.shipmentId);
                 }
                 f.taskId = null;

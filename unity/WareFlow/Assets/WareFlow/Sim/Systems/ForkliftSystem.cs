@@ -1484,14 +1484,26 @@ namespace WareFlow.Sim.Systems
             return true;
         }
 
+        /// <summary>
+        /// A job that goes back in the queue still bound for its own slot, held for it: an automatic move to the place it
+        /// was booked for (the slotting system's re-slot, a damaged cage to the repack bench). Nothing chooses a move's
+        /// place again when a forklift takes it (TaskSystem.ResolveDestination), so with it dropped no forklift could take
+        /// the job again; kept, the job is as it was booked. Every other job finds its place afresh.
+        /// </summary>
+        public static bool KeepsDestination(Task task) =>
+            task.type == TaskType.move && !task.manual && !string.IsNullOrEmpty(task.destSlot) && task.to is EndpointSlot es && es.slotId == task.destSlot;
+
         /// <summary>Put an un-started task back in the queue (forklift not carrying anything).</summary>
         public static void CancelTaskBack(SimContext ctx, Forklift f, Task task)
         {
             var s = ctx.s;
             task.status = TaskStatus.pending;
             task.forkliftId = null;
-            if (!string.IsNullOrEmpty(task.destSlot) && s.slots[task.destSlot]?.reservedBy == task.id) s.slots[task.destSlot].reservedBy = null;
-            task.destSlot = null;
+            if (!KeepsDestination(task))
+            {
+                if (!string.IsNullOrEmpty(task.destSlot) && s.slots[task.destSlot]?.reservedBy == task.id) s.slots[task.destSlot].reservedBy = null;
+                task.destSlot = null;
+            }
             if (task.type == TaskType.pick && task.to is EndpointTruck && !string.IsNullOrEmpty(task.shipmentId)) task.to = new EndpointOutbound(task.shipmentId);
             if (task.manual) TaskSystem.CancelTask(s, task);
             f.taskId = null;
