@@ -96,6 +96,49 @@ namespace WareFlow.Sim.Tests
             var truck = h.s.trucks[booked.truckId];
             Assert.Equal($"2 pallets short of {Products.Product("HLM-Y").name}: {booked.id} brings it at {Format.ClockString(truck.eta)}.", v.hold.text);
             Assert.Equal(Tone.warn, v.hold.tone);
+            // no promise that this order gets the delivery: short orders take stock oldest first
+            Assert.Equal("Short orders take its pallets once they are in stock, the oldest order first.", v.hold.hint);
+        }
+
+        /// <summary>A product in the racks that nothing is bringing in, with the fewest pallets free (so an order fits on one truck).</summary>
+        static (string sku, int free) StockedWithNothingComing(SimHarness h)
+        {
+            var inv = Helpers.ComputeInventory(h.s, h.L());
+            string sku = null;
+            int free = int.MaxValue;
+            foreach (var k in h.s.activeSkus)
+            {
+                var e = inv[k];
+                int avail = e.pallets - e.reserved;
+                if (avail <= 0 || Helpers.InboundFor(h.s, k) != null || e.incoming > 0 || Products.Product(k).storage == StorageType.cold) continue;
+                if (avail < free)
+                {
+                    free = avail;
+                    sku = k;
+                }
+            }
+            Assert.True(sku != null, "a product in stock with nothing on its way");
+            return (sku, free);
+        }
+
+        [Fact(DisplayName = "near the credit line a short order says why it cannot be reordered and offers no Reorder the command would refuse")]
+        public void NearTheCreditLineAShortOrderOffersNoReorder()
+        {
+            var h = Create();
+            Quiet(h.s);
+            var (sku, free) = StockedWithNothingComing(h);
+            var id = ScheduleSystem.ScheduleOutbound(h.Ctx(), new OutboundOpts { sku = sku, pallets = free + 2 });
+            var sh = h.s.shipments[id];
+            Assert.True(sh.@short > 0);
+            // $100 of credit left: less than the reorder's fee
+            h.s.economy.cash = Balance.CREDIT_LIMIT + 100;
+            var v = OrderViews.Lines(h.s, sh);
+            Assert.Equal(OrderHoldKind.stock, v.hold.kind);
+            Assert.Null(v.hold.reorderSku);
+            Assert.Equal($"{Format.Plural(sh.@short, "pallet")} short of {Products.Product(sku).name}, and no delivery of it is booked.", v.hold.text);
+            Assert.Equal($"Reordering it costs ${Js.S(ECONOMY.reorderFee)}. {Blockers.CreditBlocker(Helpers.CreditLeft(h.s), ECONOMY.reorderFee)}", v.hold.hint);
+            // and the command agrees
+            Assert.False(h.cmd.ReorderSku(sku).ok);
         }
 
         [Fact(DisplayName = "an order bigger than the stock is short by the difference, offers the reorder with its fee, and names the delivery once it is booked")]

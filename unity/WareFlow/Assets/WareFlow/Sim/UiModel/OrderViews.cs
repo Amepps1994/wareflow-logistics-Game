@@ -232,20 +232,23 @@ namespace WareFlow.Sim.UiModel
                 return new OrderHold
                 {
                     kind = OrderHoldKind.stock, tone = Tone.warn, text = $"{what}: {booked.id} {when}.",
-                    hint = "Its pallets are allocated to this order once they are put away.",
+                    // short orders take stock in the order they were booked, so this one may wait for the next delivery
+                    hint = "Short orders take its pallets once they are in stock, the oldest order first.",
                     inboundId = booked.id,
                     cause = bt != null && bt.spawned ? new EntityRef(EntityKind.truck, bt.id) : null,
                 };
             }
             // off a truck already (in the sort lanes, on the conveyor or the forks): no delivery to book
             if (ComingIn(s, pick.sku))
-                return new OrderHold { kind = OrderHoldKind.stock, tone = Tone.warn, text = $"{what}: more of it is on its way into the racks.", hint = "Its pallets are allocated to this order once they are put away." };
+                return new OrderHold { kind = OrderHoldKind.stock, tone = Tone.warn, text = $"{what}: more of it is on its way into the racks.", hint = "Short orders take it once it is in stock, the oldest order first." };
             // the rules the reorder command checks before it takes the fee
             var pr = Products.Product(pick.sku);
             string hint;
             string reorder = null;
             if (!s.activeSkus.Contains(pick.sku)) hint = "No client here takes it any more, so it cannot be reordered: its truck can leave part-loaded.";
             else if (pr.storage == StorageType.cold && !Sites.EffectiveFixtures(s).coldRoom) hint = "Build a cold room (Upgrades) to reorder it.";
+            // and the credit line, as the command does: no button the command would refuse
+            else if (Blockers.CreditBlocker(Helpers.CreditLeft(s), ECONOMY.reorderFee) is string broke) hint = $"Reordering it costs ${Js.S(ECONOMY.reorderFee)}. {broke}";
             else
             {
                 hint = $"Reorder it for ${Js.S(ECONOMY.reorderFee)}: an expedited delivery brings it.";
