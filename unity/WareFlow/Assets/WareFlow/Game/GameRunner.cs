@@ -131,10 +131,19 @@ namespace WareFlow.Game
             if (GetComponent<GameAudio>() == null) gameObject.AddComponent<GameAudio>();
             if (SmokeShot.ShotArg() != null && GetComponent<SmokeShot>() == null) gameObject.AddComponent<SmokeShot>();
             ApplyFrameCap();
-            GameSettings.Changed += key =>
+            frameCapChanged = key =>
             {
                 if (key == "frameCap") ApplyFrameCap();
             };
+            GameSettings.Changed += frameCapChanged;
+        }
+
+        /// <summary>The frame cap's listener on the settings, taken off again when the runner goes (with domain reload off, the static event outlives the play session).</summary>
+        Action<string> frameCapChanged;
+
+        void OnDestroy()
+        {
+            GameSettings.Changed -= frameCapChanged;
         }
 
         static void ApplyFrameCap()

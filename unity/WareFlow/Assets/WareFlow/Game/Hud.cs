@@ -58,10 +58,24 @@ namespace WareFlow.Game
             doc.panelSettings = settings;
             doc.enabled = true;
             ApplyUiScale();
-            GameSettings.Changed += key =>
+            uiScaleChanged = key =>
             {
                 if (key == "uiScale") ApplyUiScale();
             };
+            GameSettings.Changed += uiScaleChanged;
+        }
+
+        /// <summary>
+        /// The HUD's listeners on the settings (the interface size here, the title screen's and the developer tools'),
+        /// taken off again when the HUD goes: with domain reload off, the static event outlives the play session.
+        /// </summary>
+        System.Action<string> uiScaleChanged, titleSettingsChanged, toolsSettingsChanged;
+
+        void OnDestroy()
+        {
+            GameSettings.Changed -= uiScaleChanged;
+            GameSettings.Changed -= titleSettingsChanged;
+            GameSettings.Changed -= toolsSettingsChanged;
         }
 
         Vector2Int baseReference;

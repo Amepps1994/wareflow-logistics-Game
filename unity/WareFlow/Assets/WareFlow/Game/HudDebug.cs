@@ -103,13 +103,14 @@ namespace WareFlow.Game
             BuildCameraBar(root);
             BuildDebugPanel(root);
             BuildSearchDrop(root);
-            GameSettings.Changed += key =>
+            toolsSettingsChanged = key =>
             {
                 if (this == null) return;
                 devToolsCache = null;
                 // turning the developer tools on shows the panel, off hides it (the original Settings toggle)
                 if (key == "devTools") debugOpen = DevToolsOn;
             };
+            GameSettings.Changed += toolsSettingsChanged;
         }
 
         /// <summary>Every frame (one call from Hud.Update): the search box, the camera toolbar, the debug panel, the frame counter and the slow-running check.</summary>

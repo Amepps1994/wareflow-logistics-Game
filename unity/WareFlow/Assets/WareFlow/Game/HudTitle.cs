@@ -72,10 +72,11 @@ namespace WareFlow.Game
             root.Add(titleRoot);
             titleRoot.style.display = DisplayStyle.None;
             // (not while a slider drags: the card made again would drop it)
-            GameSettings.Changed += key =>
+            titleSettingsChanged = key =>
             {
                 if (key != "volume" && key != "sharpness") titleDirty = true;
             };
+            GameSettings.Changed += titleSettingsChanged;
             // Settings over the game closes with a click beside it, as the original's dialog
             titleRoot.RegisterCallback<PointerDownEvent>(e =>
             {
