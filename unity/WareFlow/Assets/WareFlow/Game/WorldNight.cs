@@ -27,7 +27,6 @@ namespace WareFlow.Game
         static Material poolMat, beamMat;
         static Mesh beamForklift, beamTractor;
         static readonly List<MeshRenderer> poolRenderers = new List<MeshRenderer>();
-        static readonly List<MeshRenderer> beamRenderers = new List<MeshRenderer>();
         float night;
 
         /// <summary>Additive overlay: light added to what is under it, as strong as the night is.</summary>
@@ -128,7 +127,6 @@ namespace WareFlow.Game
         static Transform Beam(Transform parent, Mesh mesh)
         {
             var t = Child(parent, "Headlights", mesh, BeamMaterial());
-            beamRenderers.Add(t.GetComponent<MeshRenderer>());
             t.gameObject.SetActive(false);
             return t;
         }
