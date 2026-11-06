@@ -140,8 +140,8 @@ namespace WareFlow.Game
         }
 
         /// <summary>
-        /// What a save file there holds, for a slot's summary. `ioError` is the system's words when the file could not be
-        /// opened or read (held by another program, no access), as against text that does not load (null then).
+        /// What a save file there holds, for a slot's summary. `ioError` is the system's words when another program holds
+        /// the file open (it may read in a moment), as against a file that is damaged or cannot be read (null then).
         /// </summary>
         static SlotSummary SummaryOf(string path, int slot, out string ioError)
         {
@@ -172,21 +172,25 @@ namespace WareFlow.Game
                     sum.savedAt = raw["savedAt"] is JValue v && v.Type == JTokenType.String ? (string)v : at.ToString("o");
                 }
             }
-            catch (IOException e)
-            {
-                sum.unreadable = true;
-                ioError = e.Message;
-            }
-            catch (UnauthorizedAccessException e)
+            catch (IOException e) when (HeldOpen(e))
             {
                 sum.unreadable = true;
                 ioError = e.Message;
             }
             catch
             {
+                // text that does not load, or a file that cannot be read at all (a bad sector, no access): damaged, and
+                // its backup can be put in place (File.Replace only renames it)
                 sum.unreadable = true;
             }
             return sum;
+        }
+
+        /// <summary>Another program has the file open (a sharing or lock violation): it may read in a moment.</summary>
+        static bool HeldOpen(IOException e)
+        {
+            int code = e.HResult & 0xFFFF;
+            return code == 32 || code == 33;
         }
 
         /// <summary>The first slot with nothing in it, or 0 when all are in use.</summary>
