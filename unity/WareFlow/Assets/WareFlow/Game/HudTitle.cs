@@ -406,6 +406,7 @@ namespace WareFlow.Game
             Line("Frame rate", "Lower it to keep a laptop cool", Ui.Segmented(GameSettings.FrameCap, new[] { (0, "Display"), (60, "60"), (30, "30") }, v => GameSettings.Set("frameCap", v)));
             Line("Frame counter", null, Toggle("showFps", GameSettings.ShowFps));
             BuildWindowSettings(c);
+            BuildControlsSettings(c);
             // the operations settings belong to the site on screen, each site keeping its own (with a career behind the title screen)
             if (runner.Slot > 0)
             {

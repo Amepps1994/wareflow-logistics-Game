@@ -445,8 +445,7 @@ namespace WareFlow.Game
             bool over = playing && net.GameOver;
             if (!over) overConfirmReplace = false;
             if (over) helpOpen = false;
-            var kb = Keyboard.current;
-            if (kb != null && playing && !over && (kb.hKey.wasPressedThisFrame || (kb.slashKey.wasPressedThisFrame && kb.shiftKey.isPressed))) ToggleHelp();
+            // (H and ? open and close it from HudKeys, as Settings → Controls binds them)
             if (!playing) helpOpen = false;
             bool tutorialActive = s.tutorial != null && s.tutorial.active;
             string want = over ? $"over|{overConfirmReplace}|{runner.Slot}" : helpOpen ? $"help|{tutorialActive}" : "";

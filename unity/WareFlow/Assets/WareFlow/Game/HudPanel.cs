@@ -175,14 +175,9 @@ namespace WareFlow.Game
 
         void UpdatePanel()
         {
-            // the lettered shortcuts, the Escape chain, the orders menu's keys and the camera's view of the HUD (HudKeys.cs)
+            // the lettered shortcuts (G and B too, as Settings → Controls binds them), the Escape chain, the orders menu's
+            // keys and the camera's view of the HUD (HudKeys.cs)
             UpdateKeys();
-            var kb = Keyboard.current;
-            if (kb != null)
-            {
-                if (kb.gKey.wasPressedThisFrame) OpenTab(HudTab.goals);
-                if (kb.bKey.wasPressedThisFrame) OpenTab(HudTab.schedule);
-            }
             PickInWorld();
             var s = runner.Net.Active.state;
             // the cutaway opens for something inside that is selected (the original's isInterior)

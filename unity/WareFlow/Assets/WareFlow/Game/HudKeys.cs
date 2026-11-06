@@ -12,12 +12,15 @@ namespace WareFlow.Game
     /// <summary>
     /// The keyboard and the camera's HUD side (the original hooks/useKeyboardShortcuts.ts, config/keys.ts and the camera
     /// requests of actions.ts and WorldRenderer.ts). The lettered shortcuts go by the character typed, so a letter works
-    /// wherever the layout puts it: F focuses the selected thing (twice within 0.9 s follows a truck or forklift, again
-    /// stops), N and Shift+N go to the next or previous thing that needs attention, V closes the open page or brings it
-    /// back, R resets the camera, O shows the whole site, I the Operations view (again to go back), C turns the roof
-    /// auto → open → closed, L the labels smart → all → off, + and − zoom. Tab and Shift+Tab cycle through the trucks on
-    /// site and the forklifts. Escape closes the orders menu, then stops following, then clears the selection, then
-    /// closes the page. Nothing here runs behind the title screen or while the player types in a field.
+    /// wherever the layout puts it, and each can be moved to another key in Settings → Controls (Keybinds, HudControls):
+    /// F focuses the selected thing (twice within 0.9 s follows a truck or forklift, again stops), N and Shift+N go to
+    /// the next or previous thing that needs attention, G the goals, B the dock schedule (again to close), V closes the
+    /// open page or brings it back, R resets the camera, O shows the whole site, I the Operations view (again to go
+    /// back), C turns the roof auto → open → closed, L the labels smart → all → off, / the search box, H (and ?) the
+    /// controls help; + and − zoom, and ` the debug panel with developer tools on. Tab and Shift+Tab cycle through the
+    /// trucks on site and the forklifts. Escape closes the top bar's menus, then the orders menu, then stops following,
+    /// then clears the selection, then closes the page. Nothing here runs behind the title screen or while the player
+    /// types in a field; touch on the world is read here too (HudControls).
     ///
     /// The panel's bar gets the Focus camera (F) and Follow with camera buttons, Collapse panel (a strip that brings it
     /// back), and a back button that names the page. The camera hears where the HUD's panels are, so what it frames sits
@@ -72,14 +75,16 @@ namespace WareFlow.Game
             var rig = CamRig;
             bool title = runner.InTitle;
             bool typing = TypingInHud();
-            runner.KeysTaken = typing || WorldMenuOpen;
+            // Settings → Controls waiting for a key takes every key
+            bool binding = bindListening != null;
+            runner.KeysTaken = typing || WorldMenuOpen || binding;
             if (title && WorldMenuOpen) CloseWorldMenu();
             UpdateHudPing();
             if (rig != null)
             {
                 if (rig.overHud == null) rig.overHud = OverHud;
                 rig.inputBlocked = title;
-                rig.keysBlocked = typing;
+                rig.keysBlocked = typing || binding;
                 rig.arrowsBlocked = WorldMenuOpen;
                 // a panel coming or going must not slide the world; the first framing and the title screen centre in the free area instead
                 rig.SetInsets(title ? Vector4.zero : HudInsets(), !title && camInsetsSynced);
@@ -95,21 +100,44 @@ namespace WareFlow.Game
                 pageTabSeen = tab;
                 if (tab != null) panelCollapsed = false;
             }
+            // fingers on the world: tap, pan, pinch, twist, long press (HudControls)
+            UpdateTouch(rig, title);
             var kb = Keyboard.current;
             HookTyping(kb);
+            // the key pressed for a shortcut being moved (Settings → Controls) is that key, and nothing else
+            if (BindKeys(kb))
+            {
+                typedChars.Clear();
+                return;
+            }
             if (kb == null || title || typing)
             {
                 typedChars.Clear();
                 return;
             }
-            // a dialog over the game (the controls help, the game over dialog) takes Escape and keeps the other keys
+            // a dialog over the game (the controls help, the game over dialog) takes Escape and keeps the other keys; the
+            // help's own key closes it again
             if (OverlayOpen)
             {
                 if (kb.escapeKey.wasPressedThisFrame) CloseOverlay();
+                else if (HelpOpen)
+                    foreach (var ch in typedChars)
+                    {
+                        string own = Keybinds.Resolve(char.ToLowerInvariant(ch).ToString(), Keybinds.Current);
+                        if (own == "h" || own == "?")
+                        {
+                            ToggleHelp();
+                            break;
+                        }
+                    }
                 typedChars.Clear();
                 return;
             }
-            if (kb.escapeKey.wasPressedThisFrame) EscapeChain();
+            // (an Escape the search box took for itself, this frame or the last, is not the chain's)
+            if (kb.escapeKey.wasPressedThisFrame)
+            {
+                if (Time.frameCount - searchEscFrame > 1) EscapeChain();
+            }
             else if (WorldMenuOpen) WorldMenuKeys(kb);
             else if (kb.tabKey.wasPressedThisFrame && !hudHasKeys)
             {
@@ -150,49 +178,76 @@ namespace WareFlow.Game
 
         void Shortcut(char ch, bool shiftHeld)
         {
-            char lower = char.ToLowerInvariant(ch);
             bool shift = shiftHeld || char.IsUpper(ch);
+            // the character typed, as the switch below knows it: a shortcut moved to another key (Settings → Controls)
+            // arrives as its default character, and its default key is then inert (Keybinds.Resolve)
+            string lower = Keybinds.Resolve(char.ToLowerInvariant(ch).ToString(), Keybinds.Current);
             var rig = CamRig;
             switch (lower)
             {
-                case 'f':
+                case "f":
                     KeyFocus();
                     return;
-                case 'n':
+                case "n":
                     JumpToIssue(shift ? -1 : 1);
                     return;
-                case 'v':
+                case "g":
+                    PageKey(HudTab.goals);
+                    return;
+                case "b":
+                    // the Dock schedule, or closed again when it is the page on screen
+                    PageKey(HudTab.schedule);
+                    return;
+                case "v":
                     TogglePageKey();
                     return;
-                case 'r':
+                case "r":
                     CamStopFollowing();
                     CamEndOps();
                     rig?.ResetView();
                     return;
-                case 'o':
+                case "o":
                     CamStopFollowing();
                     CamEndOps();
                     rig?.Overview();
                     return;
-                case 'i':
+                case "i":
                     CamStopFollowing();
                     ToggleOperations();
                     return;
-                case '+':
-                case '=':
+                case "+":
+                case "=":
                     rig?.ZoomBy(1.3f);
                     return;
-                case '-':
-                case '_':
+                case "-":
+                case "_":
                     rig?.ZoomBy(1 / 1.3f);
                     return;
-                case 'c':
+                case "c":
                     GameSettings.Set("cutaway", ROOF_NEXT.TryGetValue(GameSettings.Cutaway, out var roof) ? roof : "auto");
                     return;
-                case 'l':
+                case "l":
                     GameSettings.Set("labels", LABEL_NEXT.TryGetValue(GameSettings.Labels, out var labels) ? labels : "smart");
                     return;
+                case "/":
+                    FocusSearch();
+                    return;
+                case "h":
+                case "?":
+                    ToggleHelp();
+                    return;
+                case "`":
+                    // the debug panel, with developer tools on (HudDebug)
+                    ToggleDebug();
+                    return;
             }
+        }
+
+        /// <summary>G and B: open the page, or close it when it is the one on screen (a collapsed panel opens again).</summary>
+        void PageKey(HudTab t)
+        {
+            if (panelCollapsed && tab == t && selected == null) panelCollapsed = false;
+            else OpenTab(t);
         }
 
         /// <summary>F: focus the selected thing; a second F within 0.9 s follows a truck or forklift; F while following stops.</summary>
@@ -242,7 +297,7 @@ namespace WareFlow.Game
                 string label = TabLabelOf(tab.Value);
                 tab = null;
                 panelDirty = true;
-                HudPingTop($"{label} closed · V opens it again");
+                HudPingTop($"{label} closed · {Keybinds.Cap("page")} opens it again");
             }
             else OpenTab(pageLastTab ?? HudTab.overview);
         }
@@ -266,9 +321,10 @@ namespace WareFlow.Game
             CamRequestFocus(next, false);
         }
 
-        /// <summary>Escape: the orders menu, then follow mode, then the selection, then the open page (a dialog first: UpdateKeys).</summary>
+        /// <summary>Escape: the top bar's menus, then the orders menu, then follow mode, then the selection, then the open page (a dialog first: UpdateKeys).</summary>
         void EscapeChain()
         {
+            if (CloseTopMenus()) return;
             if (WorldMenuOpen) CloseWorldMenu();
             else if (camFollow != null) CamStopFollowing();
             else if (selected != null || tab != null) ClosePanel();
@@ -420,7 +476,7 @@ namespace WareFlow.Game
             panelFocusBtn = Ui.Btn("Focus", () =>
             {
                 if (selected != null) CamRequestFocus(selected, false);
-            }, false, true, "Focus camera (F)");
+            }, false, true, $"Focus camera ({Keybinds.Cap("focus")})");
             panelFollowBtn = Ui.Btn("Follow", () =>
             {
                 var sel = selected;
@@ -466,6 +522,8 @@ namespace WareFlow.Game
             var k = selected?.kind;
             bool focusable = k == EntityKind.truck || k == EntityKind.forklift || k == EntityKind.dock || k == EntityKind.staff || k == EntityKind.tractor || k == EntityKind.pallet;
             SetShown(panelFocusBtn, focusable);
+            string focusTip = $"Focus camera ({Keybinds.Cap("focus")})";
+            if (panelFocusBtn.tooltip != focusTip) panelFocusBtn.tooltip = focusTip;
             SetShown(panelFollowBtn, k != null && Followable(k.Value));
             SetShown(panelCollapseBtn, selected != null);
             string follow = camFollow != null && WorldSame(camFollow, selected) ? "Stop following" : "Follow";

@@ -439,7 +439,8 @@ namespace WareFlow.Game
         void BarSiteKeys(Network net)
         {
             var kb = Keyboard.current;
-            if (kb == null || runner.InTitle) return;
+            // (not while the player types in a field: the search box)
+            if (kb == null || runner.InTitle || TypingInHud()) return;
             int dir = kb.rightBracketKey.wasPressedThisFrame ? 1 : kb.leftBracketKey.wasPressedThisFrame ? -1 : 0;
             if (dir == 0) return;
             var order = net.Order();
@@ -475,12 +476,15 @@ namespace WareFlow.Game
             topMenuDirty = true;
         }
 
-        void CloseTopMenus()
+        /// <summary>Close the network menu or the notifications list; whether one was open (Escape closes them first: HudKeys).</summary>
+        public bool CloseTopMenus()
         {
+            bool was = topMenu != TopMenu.none;
             topMenu = TopMenu.none;
             topMenuDirty = true;
             if (sitePop != null) BarUi.Show(sitePop, false);
             if (notifPop != null) BarUi.Show(notifPop, false);
+            return was;
         }
 
         /// <summary>The HUD element under a screen point, or null over the world.</summary>
