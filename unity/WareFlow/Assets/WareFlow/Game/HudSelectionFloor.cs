@@ -261,9 +261,10 @@ namespace WareFlow.Game
                     run = () => cmd.RepairDock(id),
                 });
             }
-            if (!Has(d.truckId) && d.status != DockStatus.offline && d.conveyor != DockConveyor.fitting)
+            if (!Has(d.truckId) && d.status != DockStatus.offline)
             {
-                // only the trucks the command takes here: a conveyor door takes deliveries only, a hub's loading door orders only
+                // only the trucks the command takes here: a conveyor door takes deliveries only, a hub's loading door orders
+                // only, and a door being fitted with a conveyor only the truck of the order already staged there
                 var waiting = WaitingTrucksFor(s).Filter(k => GameCommands.DockRefusal(s, k, d) == null);
                 for (int i = 0; i < waiting.Count && i < 4; i++)
                 {
