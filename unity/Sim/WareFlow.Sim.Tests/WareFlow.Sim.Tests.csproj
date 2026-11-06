@@ -34,4 +34,9 @@
     <None Include="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The arithmetic and the CSV of the player's benchmark and leak check, which has no Unity in it either. -->
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\CheckReport.cs" Link="Game\CheckReport.cs" />
+  </ItemGroup>
+
 </Project>

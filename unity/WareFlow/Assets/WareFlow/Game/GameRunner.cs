@@ -102,6 +102,9 @@ namespace WareFlow.Game
                 noSave = true;
                 showTitle = false;
             }
+            // so does a benchmark or a leak check (-wareflowBench, -wareflowLeakCheck), which sets up the game it wants first
+            if (BenchRun.Requested) gameObject.AddComponent<BenchRun>();
+            else if (LeakCheck.Requested) gameObject.AddComponent<LeakCheck>();
             Network start = null;
             if (showTitle)
             {
