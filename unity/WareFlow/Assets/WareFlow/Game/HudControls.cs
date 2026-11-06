@@ -51,8 +51,12 @@ namespace WareFlow.Game
 
         static readonly Dictionary<string, Def> BY_ID = new Dictionary<string, Def>();
 
-        /// <summary>The keys that stay fixed: Space, the speed digits, pan and rotate by position, zoom, the sites, the debug panel.</summary>
-        static readonly HashSet<string> RESERVED = new HashSet<string> { " ", "1", "2", "3", "4", "w", "a", "s", "d", "q", "e", "+", "=", "-", "_", "[", "]", "`", "?", "Escape", "Tab" };
+        /// <summary>
+        /// The keys that stay fixed: Space, the speed digits, pan and rotate by position, zoom, the sites, the debug panel.
+        /// The speed digits are every digit a speed key types: the top row's 1 to 4 and the number pad's 1, 2, 4 and 8
+        /// (GameRunner), so a shortcut on 8 would fire with the number pad's 8× as well.
+        /// </summary>
+        static readonly HashSet<string> RESERVED = new HashSet<string> { " ", "1", "2", "3", "4", "8", "w", "a", "s", "d", "q", "e", "+", "=", "-", "_", "[", "]", "`", "?", "Escape", "Tab" };
 
         static readonly Dictionary<string, string> NONE = new Dictionary<string, string>();
         static Dictionary<string, string> current;

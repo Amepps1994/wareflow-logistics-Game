@@ -176,9 +176,9 @@ namespace WareFlow.Game
         }
 
 
-        void Shortcut(char ch, bool shiftHeld)
+        /// <summary>A lettered shortcut, by the character typed; `shift` is the keyboard's Shift keys held (not the case typed, so Caps Lock does not turn N round).</summary>
+        void Shortcut(char ch, bool shift)
         {
-            bool shift = shiftHeld || char.IsUpper(ch);
             // the character typed, as the switch below knows it: a shortcut moved to another key (Settings → Controls)
             // arrives as its default character, and its default key is then inert (Keybinds.Resolve)
             string lower = Keybinds.Resolve(char.ToLowerInvariant(ch).ToString(), Keybinds.Current);
