@@ -65,7 +65,6 @@ namespace WareFlow.Game
 
         Vector2Int baseReference;
         Label fps;
-        float fpsSmoothed;
 
         /// <summary>The interface size setting: the HUD drawn at 90 %, 100 % or 115 % (against the screen it scales with).</summary>
         void ApplyUiScale()
@@ -230,15 +229,12 @@ namespace WareFlow.Game
             card.style.display = DisplayStyle.None;
             root.Add(card);
             BuildPanel(root);
+            // the search box in the bar and its list, the camera toolbar and the debug panel (HudDebug, HudSearch, HudControls)
+            BuildPlayerTools(root, bar);
             // the network menu and the notifications list, over the panel (HudTopBar)
             BuildTopBarMenus(root);
-            // the frame counter (Settings), bottom left
-            fps = Text("", 11, Muted);
-            fps.style.position = Position.Absolute;
-            fps.style.left = 10;
-            fps.style.bottom = 8;
-            fps.pickingMode = PickingMode.Ignore;
-            root.Add(fps);
+            // the frame counter (Settings), bottom centre (HudDebug)
+            BuildFpsMeter(root);
             // the dialogs (game over, controls), the decision, milestone and day report cards (HudOverlays)
             BuildOverlays(root);
             BuildTitle(root);
@@ -271,9 +267,8 @@ namespace WareFlow.Game
             UpdateTitle();
             UpdateTutorial(s);
             UpdateTooltip();
-            fpsSmoothed = Mathf.Lerp(fpsSmoothed, 1f / Mathf.Max(1e-4f, Time.unscaledDeltaTime), 0.05f);
-            fps.style.display = GameSettings.ShowFps ? DisplayStyle.Flex : DisplayStyle.None;
-            if (GameSettings.ShowFps) fps.text = $"{Mathf.RoundToInt(fpsSmoothed)} fps";
+            // the search box, the camera toolbar, the debug panel, the frame counter and the running-slowly notice (HudDebug)
+            UpdatePlayerTools(s);
             UpdateLabels(s, runner.frameEffects);
             for (int i = live.Count - 1; i >= 0; i--)
             {
