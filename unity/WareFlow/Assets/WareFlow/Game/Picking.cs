@@ -61,6 +61,9 @@ namespace WareFlow.Game
                 for (int i = 1; i < t.pts.Count; i++) d = Math.Min(d, SegDist(p, t.pts[i - 1], t.pts[i]));
                 Offer(EntityKind.truck, t.id, d, 2.2);
             }
+            // the yard tractor (YT-1), along its axles
+            var yt = s.yard?.tractor;
+            if (yt != null && yt.pts.Count >= 2) Offer(EntityKind.tractor, yt.id, SegDist(p, yt.pts[0], yt.pts[1]), 1.8);
             foreach (var m in s.staff.ValuesInPlace)
             {
                 if (m.status == StaffStatus.offsite) continue;
