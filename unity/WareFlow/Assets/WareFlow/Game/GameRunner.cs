@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -249,7 +250,11 @@ namespace WareFlow.Game
             var sum = new SlotSummary { slot = slot };
             try
             {
-                var raw = JToken.Parse(File.ReadAllText(path));
+                // read as SaveSystem.RestoreSave reads a save's text: savedAt stays the ISO string it was written as (not a
+                // date, whose text would be the month first), and the slot is unreadable here exactly when loading fails
+                JToken raw;
+                using (var reader = new JsonTextReader(new StringReader(File.ReadAllText(path))) { FloatParseHandling = FloatParseHandling.Double, DateParseHandling = DateParseHandling.None })
+                    raw = JToken.ReadFrom(reader);
                 var loaded = SaveSystem.RestoreSave(raw);
                 if (loaded == null) sum.unreadable = true;
                 else
@@ -263,7 +268,7 @@ namespace WareFlow.Game
                     sum.level = s.progress.level;
                     foreach (var o in loaded.others) sum.level = Math.Max(sum.level, o.progress.level);
                     sum.devToolsUsed = s.progress.devToolsUsed;
-                    sum.savedAt = (string)raw["savedAt"] ?? at.ToString("o");
+                    sum.savedAt = raw["savedAt"] is JValue v && v.Type == JTokenType.String ? (string)v : at.ToString("o");
                 }
             }
             catch

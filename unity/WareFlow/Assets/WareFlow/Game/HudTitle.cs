@@ -197,14 +197,11 @@ namespace WareFlow.Game
             if (profileForm) TitleProfileFormCard(c);
 
             var sums = runner.Summaries();
-            SlotSummary latest = null;
             int used = 0;
             foreach (var s in sums)
-            {
-                if (s == null) continue;
-                used++;
-                if (!s.unreadable && (latest == null || string.CompareOrdinal(s.savedAt, latest.savedAt) > 0)) latest = s;
-            }
+                if (s != null) used++;
+            // by the time each was saved (not its text), the lower slot on a tie
+            var latest = SlotOrder.Latest(sums, s => s != null && !s.unreadable, s => s.savedAt);
             // Continue: the career saved last (or the one waiting behind the title screen)
             if (latest != null && replacing == null && !profileForm)
             {
