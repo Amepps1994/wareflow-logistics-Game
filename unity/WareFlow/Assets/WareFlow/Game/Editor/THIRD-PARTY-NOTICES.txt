@@ -132,10 +132,10 @@ Sound credits. The rain and the conveyors' rollers are not recordings: the game 
 
 WareFlow is made with Unity 6000.6.8f1, used under Unity Technologies' terms for it. WareFlow.exe (Unity's
 Windows player, named for the game), UnityPlayer.dll, UnityCrashHandler64.exe, Unity's engine modules
-(WareFlow_Data\Managed\UnityEngine*.dll) and the engine's resources in WareFlow_Data are Unity Technologies'
-runtime, copyright Unity Technologies. MonoBleedingEdge\ and the .NET class libraries in WareFlow_Data\Managed
-(mscorlib.dll, netstandard.dll, Mono.Security.dll and the System*.dll files) are Unity's build of the Mono runtime,
-which Unity's player carries with it.
+(WareFlow_Data\Managed\UnityEngine.dll and the UnityEngine.*Module.dll files) and the engine's resources in
+WareFlow_Data are Unity Technologies' runtime, copyright Unity Technologies. MonoBleedingEdge\ and the .NET class
+libraries in WareFlow_Data\Managed (mscorlib.dll, netstandard.dll, Mono.Security.dll and the System*.dll files) are
+Unity's build of the Mono runtime and its class libraries, which Unity's player carries with it.
 
 
 5. Microsoft DirectX 12 Agility SDK and DirectStorage
@@ -149,9 +149,9 @@ redistributed as they are, under Microsoft's terms for them.
 6. Unity packages
 -----------------
 
-The game is built with these Unity packages, whose runtime code is in WareFlow_Data (the Managed\Unity.*.dll files,
-Plugins\x86_64\lib_burst_generated.dll and the shaders). Each is copyright Unity Technologies and licensed under the
-Unity Companion License (http://www.unity3d.com/legal/licenses/Unity_Companion_License):
+The game is built with these Unity packages, whose runtime code is in WareFlow_Data (the Managed\Unity.*.dll files
+and UnityEngine.UI.dll, Plugins\x86_64\lib_burst_generated.dll and the shaders). Each is copyright Unity Technologies
+and licensed under the Unity Companion License (http://www.unity3d.com/legal/licenses/Unity_Companion_License):
 
   Universal Render Pipeline (com.unity.render-pipelines.universal) 17.6.0
   Universal Render Pipeline Config (com.unity.render-pipelines.universal-config) 17.6.0
