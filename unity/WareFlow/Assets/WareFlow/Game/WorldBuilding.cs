@@ -81,6 +81,8 @@ namespace WareFlow.Game
         {
             walls.Clear();
             doorPanels.Clear();
+            // the dock doors' machinery first: the walls hang each door's curtains on it
+            BuildDockGear(L);
             float fy = F(FLOOR_Y);
             float H = F(BUILDING.height), T = F(BUILDING.wall);
             float WALL_TOP = H - COPING / 2, PLINTH = fy - 0.01f, BAND = fy + 0.5f, STRIPE_Y = H - COPING - STRIPE, RIB_TOP = STRIPE_Y - 0.06f;
@@ -126,8 +128,7 @@ namespace WareFlow.Game
                 }
                 float pitMid = zW - dir * (PIT_L / 2);
                 slab.Flat(PIT_W - 0.02f, PIT_L - 0.02f, dx, fy - PIT_D + 0.004f, pitMid, "#3b4047");
-                // the leveller's deck over the pit, at floor height (the moving gear comes later)
-                slab.Box(2.2f, 0.06f, 2.0f, dx, fy - 0.03f, pitMid, leveler);
+                // (the leveller's deck over it moves: WorldDockGear)
             }
             foreach (float dx in southXs) DockFace(dx, z1, 1);
             foreach (float dx in northXs) DockFace(dx, z0, -1);
@@ -291,6 +292,7 @@ namespace WareFlow.Game
                 // roll-up doors and status lamps per dock
                 foreach (var dk in docks)
                 {
+                    AddCurtains(dk.id, F(dk.x), zW, dir, ws.details);
                     var panel = new GeoBuilder();
                     panel.Box(DW - 0.06f, DH - 0.05f, 0.04f, 0, -(DH - 0.05f) / 2, 0, doorSlat);
                     int slatsN = 12;
@@ -403,7 +405,7 @@ namespace WareFlow.Game
                 else if (cutAuto && rig.distance > 79) cutAuto = false;
             }
             // the Cutaway setting: always, never, or close in and for something inside (auto)
-            string mode = GameSettings.Cutaway;
+            string mode = debugCutaway ?? GameSettings.Cutaway;
             float target = mode == "on" ? 1 : mode == "off" ? 0 : cutAuto || wantInterior ? 1 : 0;
             cutTarget = target;
             float k = 1 - Mathf.Exp(-dt * 7);
@@ -443,5 +445,8 @@ namespace WareFlow.Game
         }
 
         bool cutAuto;
+
+        /// <summary>For pictures (HudShot): the Cutaway setting's on, off or auto in place of the player's, or null for theirs.</summary>
+        [System.NonSerialized] public string debugCutaway;
     }
 }

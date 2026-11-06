@@ -154,6 +154,7 @@ namespace WareFlow.Game
             SyncPalletModels(s, L, alpha);
             SyncPeopleModels(s, alpha);
             UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
+            PoseDockGear(s, alpha);
             SyncConveyors(s, L, alpha, Time.unscaledDeltaTime);
             SyncHub(s, L, alpha);
             SyncSiteBuildings(s, L);

@@ -134,6 +134,9 @@ namespace WareFlow.Game.EditorTools
                         {
                             rig.target = new Vector3(float.Parse(p[0], CultureInfo.InvariantCulture), 0, -float.Parse(p[1], CultureInfo.InvariantCulture));
                             rig.distance = float.Parse(p[2], CultureInfo.InvariantCulture);
+                            // and, if given, the way it faces and how steeply it looks down (x:z:distance:yaw:pitch)
+                            if (p.Length >= 4) rig.yaw = float.Parse(p[3], CultureInfo.InvariantCulture);
+                            if (p.Length >= 5) rig.pitch = float.Parse(p[4], CultureInfo.InvariantCulture);
                         }
                     }
                     else if (kv[0] == "cash" || kv[0] == "level" || kv[0] == "upgrade" || kv[0] == "conveyor")
@@ -157,6 +160,12 @@ namespace WareFlow.Game.EditorTools
                         // draw this weather at once and in full ("weather:rain"; "weather:site" goes back to the site's)
                         var view = runner.GetComponent<WorldView>();
                         if (view != null) view.debugWeather = Enum.TryParse<WeatherKind>(kv[1], out var wk) ? wk : (WeatherKind?)null;
+                    }
+                    else if (kv[0] == "cutaway")
+                    {
+                        // the walls and roof for a picture: on, off or auto ("cutaway:setting" goes back to the player's)
+                        var view = runner.GetComponent<WorldView>();
+                        if (view != null) view.debugCutaway = kv[1] == "setting" ? null : kv[1];
                     }
                     else if (kv[0] == "zoom")
                     {
