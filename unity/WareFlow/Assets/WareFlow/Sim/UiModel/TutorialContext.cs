@@ -1,0 +1,142 @@
+using System;
+using WareFlow.Sim.Commands;
+using WareFlow.Sim.Config;
+using static WareFlow.Sim.Config.Tutorial;
+
+namespace WareFlow.Sim.UiModel
+{
+    /// <summary>
+    /// What the guided first shift's card reads off the game as it stands (the original LeftStack's tutorial values): the
+    /// step, the delivery's and the order's progress and doors, the kind of site, and the door the delivery unloads at.
+    /// Made by <see cref="TutorialContext.Of"/>.
+    /// </summary>
+    public sealed class FirstShift
+    {
+        public int step;
+        /// <summary>The delivery's cages or pallets off the truck, stored, and its whole load.</summary>
+        public int unloaded, stored, total;
+        /// <summary>The express order's pallets aboard, and its whole load.</summary>
+        public int outLoaded, outTotal;
+        /// <summary>The door the order's truck has now (null until it has one).</summary>
+        public string outDockNow;
+        /// <summary>The number of the door the order is staged at ("3").</summary>
+        public string outDock;
+        /// <summary>The inbound door by name: at a hub the delivery's (<see cref="inDoorName"/>), elsewhere the site's first conveyor door, or Dock 2.</summary>
+        public string inDock;
+        public bool outLeaving;
+        public string outTo;
+        /// <summary>The truck at Dock 1, if there is one.</summary>
+        public string dock1Truck;
+        /// <summary>The door the delivery has (null until it has one).</summary>
+        public string dock;
+        /// <summary>The small unit, which takes vans only.</summary>
+        public bool vans;
+        /// <summary>A parcel hub (every new career since the hub came), not the classic building.</summary>
+        public bool hub;
+        /// <summary>The delivery's inbound door has a conveyor.</summary>
+        public bool conveyor;
+        /// <summary>
+        /// The door the delivery unloads at: the one it has, or else the one AssignDock takes it at first (Inbound door 1 at
+        /// a new career's hub, Dock 2 in the classic building while Dock 1 is loading).
+        /// </summary>
+        public string inDoorId;
+        /// <summary>That door's name as the game shows it ("Inbound door 1", "Dock 2").</summary>
+        public string inDoorName;
+
+        /// <summary>The copy's context for this shift, with the player's keys for the roof and the Operations view.</summary>
+        public StepContext Copy(string roofKey, string opsKey) =>
+            new StepContext { outDock = outDock, inDock = inDock, outTo = outTo, vans = vans, conveyor = conveyor, hub = hub, roofKey = roofKey, opsKey = opsKey };
+    }
+
+    /// <summary>
+    /// The guided first shift's card and truck note as the game stands: what the card shows (<see cref="Of"/>), the text
+    /// it shows for a step (<see cref="Body"/>) and the truck panel's note (<see cref="TruckNote"/>), each naming the
+    /// door the game takes the delivery at. Reads the state only.
+    /// </summary>
+    public static class TutorialContext
+    {
+        public static FirstShift Of(GameState s)
+        {
+            int step = Math.Min(s.tutorial?.step ?? 0, TUTORIAL_STEP.grow);
+            var truck = s.trucks[TUTORIAL_TRUCK];
+            var sh = truck != null && !string.IsNullOrEmpty(truck.shipmentId) ? s.shipments[truck.shipmentId] : null;
+            var outT = s.trucks[TUTORIAL_OUTBOUND_TRUCK];
+            var osh = outT != null && !string.IsNullOrEmpty(outT.shipmentId) ? s.shipments[outT.shipmentId] : null;
+            string fittedDock = null;
+            foreach (var d in s.docks.ValuesInPlace)
+                if (d.conveyor == DockConveyor.fitted)
+                {
+                    fittedDock = d.id;
+                    break;
+                }
+            bool hub = Warehouse.IsHub(s);
+            var door = InboundDoor(s, truck);
+            string doorName = door != null ? Describe.DoorName(s, door.id) : null;
+            return new FirstShift
+            {
+                step = step,
+                unloaded = sh?.picked ?? 0,
+                stored = sh?.loaded ?? 0,
+                total = sh?.totalPallets ?? 0,
+                outLoaded = osh?.loaded ?? 0,
+                outTotal = osh?.totalPallets ?? 0,
+                outDockNow = outT?.assignedDock,
+                outDock = (osh?.plannedDock ?? "D1").Substring(1),
+                inDock = hub && doorName != null ? doorName : Describe.DoorName(s, fittedDock ?? "D2"),
+                outLeaving = outT?.status == TruckStatus.leaving && osh?.status != ShipmentStatus.cancelled,
+                outTo = outT?.destination ?? osh?.destination ?? "",
+                dock1Truck = s.docks["D1"]?.truckId,
+                dock = truck?.assignedDock,
+                vans = s.building != null && s.building.size == 1,
+                hub = hub,
+                conveyor = door?.conveyor == DockConveyor.fitted,
+                inDoorId = door?.id,
+                inDoorName = doorName,
+            };
+        }
+
+        /// <summary>
+        /// The door the delivery unloads at: the one it has, or else the first AssignDock would take it at, a conveyor door
+        /// before a forklift door, one for deliveries (or any truck) before an outbound one, a free one before a busy one,
+        /// then by number. With none that takes it now (its door offline, the truck gone or on its way), the door it would
+        /// use: a hub's first inbound door, the first conveyor door, or Dock 2.
+        /// </summary>
+        public static Dock InboundDoor(GameState s, Truck t)
+        {
+            if (t != null && !string.IsNullOrEmpty(t.assignedDock) && s.docks[t.assignedDock] != null) return s.docks[t.assignedDock];
+            var docks = s.docks.Values;
+            docks.StableSort((a, b) => a.number - b.number);
+            Dock best = null;
+            int bestRank = int.MaxValue;
+            foreach (var d in docks)
+            {
+                if (t == null || GameCommands.DockRefusal(s, t, d) != null) continue;
+                int rank = (d.conveyor == DockConveyor.fitted ? 0 : 4) + (d.mode != DockMode.outbound ? 0 : 2) + (string.IsNullOrEmpty(d.truckId) && d.queue.Count == 0 ? 0 : 1);
+                if (rank < bestRank)
+                {
+                    best = d;
+                    bestRank = rank;
+                }
+            }
+            return best ?? docks.FindFirst(d => d.side == DockSide.north) ?? docks.FindFirst(d => d.conveyor == DockConveyor.fitted) ?? s.docks["D2"] ?? docks.At(0);
+        }
+
+        /// <summary>
+        /// The step's text as the card shows it: the copy's, but while the delivery has no door the door to give it (at a
+        /// hub its inbound door; in the classic building Dock 2 while Dock 1 is loading), and once the order is leaving, where to.
+        /// </summary>
+        public static string Body(FirstShift v, StepCopy copy)
+        {
+            if (v.step == TUTORIAL_STEP.dock && v.dock == null)
+            {
+                if (v.hub) return TutorialCopy.HubDockBody(v.inDoorName ?? v.inDock, v.dock1Truck);
+                if (v.dock1Truck != null) return TutorialCopy.Dock1BusyBody(v.dock1Truck, v.conveyor);
+            }
+            if (v.step == TUTORIAL_STEP.load && v.outLeaving) return TutorialCopy.LeavingBody(v.outTo, v.outLoaded >= v.outTotal);
+            return copy.body;
+        }
+
+        /// <summary>The truck panel's note on the delivery while it waits for a door, naming the same door as the card.</summary>
+        public static string TruckNote(FirstShift v) => TutorialCopy.TruckPanelNote(v.hub, v.inDoorName ?? v.inDock, v.dock1Truck);
+    }
+}

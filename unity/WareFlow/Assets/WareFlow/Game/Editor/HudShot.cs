@@ -17,7 +17,8 @@ namespace WareFlow.Game.EditorTools
     ///     -shotOut hud.png [-shotTicks 27000] [-shotUnit] [-shotTab contracts] [-shotSelect truck:TRK-2481] [-shotWidth 1920 -shotHeight 1080]
     /// -shotSelect takes a comma-separated list; "run:N" in it runs the game on by N more ticks and takes a picture then
     /// (later hours of the same game, such as the evening or the night); "zoom:D" clears the selection and sets the
-    /// camera's distance; "look:x:z:d" closes the panel and puts the camera on plan point (x, z) at distance d.
+    /// camera's distance; "look:x:z:d" closes the panel and puts the camera on plan point (x, z) at distance d;
+    /// "assign:TRK-2481:N1" gives a truck a door, as the truck panel's Assign button does.
     /// Run it without -nographics and without -quit (it quits when the picture is written).
     /// </summary>
     [InitializeOnLoad]
@@ -147,6 +148,13 @@ namespace WareFlow.Game.EditorTools
                             : kv[0] == "level" ? c.Debug.LevelUp()
                             : kv[0] == "upgrade" ? (Enum.TryParse<UpgradeId>(kv[1], out var u) ? c.PurchaseUpgrade(u) : null)
                             : c.FitConveyor(kv[1]);
+                        Debug.Log($"WareFlow HUD shot: {what} -> {(r == null ? "unknown" : (r.ok ? "ok" : "refused"))}: {r?.message}");
+                    }
+                    else if (kv[0] == "assign")
+                    {
+                        // give a truck a door as the player's Assign button does ("assign:TRK-2481:N1")
+                        var p = kv[1].Split(':');
+                        var r = p.Length >= 2 ? runner.Commands.AssignDock(p[0], p[1]) : null;
                         Debug.Log($"WareFlow HUD shot: {what} -> {(r == null ? "unknown" : (r.ok ? "ok" : "refused"))}: {r?.message}");
                     }
                     else if (kv[0] == "title") hud.ShowTitle(kv[1] == "settings");

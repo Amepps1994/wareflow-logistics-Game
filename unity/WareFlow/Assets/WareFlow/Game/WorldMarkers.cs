@@ -472,8 +472,9 @@ namespace WareFlow.Game
                 if (d.status == DockStatus.offline) pins.Add(new Pin { x = DockX(d.id), y = 7.2, z = DockWallZ(d.id) + DockDir(d.id), color = P.pinRed });
             if (s.tutorial.active && s.tutorial.step == Tutorial.TUTORIAL_STEP.dock)
             {
-                // the door the guided shift's delivery should go to: the inbound door at a hub, Dock 2 in the classic building
-                string id = s.docks["N1"] != null ? "N1" : "D2";
+                // the door the guided shift's delivery should go to, the one its card names: the inbound door at a hub, Dock 2 in
+                // the classic building while Dock 1 is loading (TutorialContext)
+                string id = TutorialContext.InboundDoor(s, s.trucks[Tutorial.TUTORIAL_TRUCK])?.id ?? "D2";
                 var d2 = s.docks[id];
                 if (d2 != null && string.IsNullOrEmpty(d2.truckId)) pins.Add(new Pin { x = DockX(id), y = 0.4, z = DockWallZ(id) + DockDir(id) * 6, color = P.pinBlue });
             }
