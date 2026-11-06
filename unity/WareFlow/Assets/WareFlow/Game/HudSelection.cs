@@ -19,6 +19,8 @@ namespace WareFlow.Game
         void Detail(VisualElement c, GameState s)
         {
             var cmd = runner.Commands;
+            // the warehouse floor's pages (HudSelectionFloor): pallet, forklift, dock, charger, slot, staging bay, gate, person
+            if (FloorDetail(c, s, cmd)) return;
             switch (selected.kind)
             {
                 case EntityKind.truck: TruckDetail(c, s, cmd); break;

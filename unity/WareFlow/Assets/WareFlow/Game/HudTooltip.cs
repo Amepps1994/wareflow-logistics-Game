@@ -54,6 +54,9 @@ namespace WareFlow.Game
             }
             var pos = mouse.position.ReadValue();
             var hinted = HintedUnder(pos);
+            // the right panel is drawn again a few times a second: the same hint on the element that took the place of the
+            // one under the pointer (now gone from the panel) is the same hint, and keeps its time
+            if (hinted != null && tooltipFor != null && hinted != tooltipFor && tooltipFor.panel == null && hinted.tooltip == tooltipFor.tooltip) tooltipFor = hinted;
             if (hinted != tooltipFor)
             {
                 tooltipFor = hinted;
