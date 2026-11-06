@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Headless runs of the simulation (the original scripts/*.ts): acceptance, peaks, soak, career, workload, trace. -->
+  <!-- The headless tools, wareflow-sim: the original scripts/*.ts (acceptance, peaks, soak, career, workload, door-queue,
+       traffic) and a state trace against the TypeScript game, on the C# simulation. See unity/README.md. -->
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -9,7 +10,11 @@
     <Nullable>disable</Nullable>
     <RootNamespace>WareFlow.Sim.Tools</RootNamespace>
     <AssemblyName>wareflow-sim</AssemblyName>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- not invariant: the game formats money and counts in en-US (Format.cs) -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
   </PropertyGroup>
 
   <ItemGroup>
