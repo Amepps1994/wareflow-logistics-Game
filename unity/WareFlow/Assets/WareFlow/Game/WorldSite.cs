@@ -160,6 +160,8 @@ namespace WareFlow.Game
             lit.Box(0.06f, 1.0f, 2.6f, hx - 1.62f, 2.0f, hz, window);
             lit.Box(2.2f, 1.0f, 0.06f, hx, 2.0f, hz + 2.02f, window);
             b.Box(0.06f, 0.08f, 1.2f, hx - 1.63f, 1.42f, hz, "#9aa5b7");
+            // its sign facing the road, over the window drivers pull up to
+            WallSign(staticRoot, "Gatehouse", "All drivers report here", 2.0f, 0.44f, W(hx, 2.69f, hz + 2.07f), Facing(0));
             contact.AroundBox(hx, hz, 4, 5, 1.3f, 0.24f, CY);
             b.Block(0.9f, 0.18f, 9, spineX, 0, hz, curb);
             foreach (float zz in new[] { hz - 4, hz + 4 }) b.Block(0.22f, 0.9f, 0.22f, spineX, 0.18f, zz, laneYellow);
@@ -168,6 +170,9 @@ namespace WareFlow.Game
             b.Block(0.2f, 2.4f, 0.2f, gx0 - 3.6f, 0, sz1 + 1.2f, fencePost);
             b.Block(0.2f, 2.4f, 0.2f, gx0 - 0.6f, 0, sz1 + 1.2f, fencePost);
             b.Box(3.6f, 1.2f, 0.18f, gx0 - 2.1f, 2.3f, sz1 + 1.2f, wallBlue);
+            // the site sign by the entrance: the company's name and the site's, on the road side and the yard side
+            foreach (int side in new[] { 1, -1 })
+                WallSign(staticRoot, "WareFlow", Sites.SiteDef(s.siteId).name, 3.36f, 0.84f, W(gx0 - 2.1f, 2.3f, sz1 + 1.2f + side * 0.12f), Facing(side < 0 ? Mathf.PI : 0));
             void Container(float x, float z, float y, string color, float rotY = 0)
             {
                 b.Block(6.1f, 2.6f, 2.44f, x, y, z, color, Opt(ao: 0.82f, ry: rotY));

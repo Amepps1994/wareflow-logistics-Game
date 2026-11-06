@@ -83,6 +83,11 @@ namespace WareFlow.Game
             doorPanels.Clear();
             // the dock doors' machinery first: the walls hang each door's curtains on it
             BuildDockGear(L);
+            // the doors kept to one kind of truck, whose plates say so
+            var conveyorDocks = Conveyors.ConveyorDocks(s.docks);
+            var outboundDocks = new List<string>();
+            foreach (var dd in s.docks.ValuesInPlace) if (dd.mode == DockMode.outbound) outboundDocks.Add(dd.id);
+            var siteDef = Sim.Config.Sites.SiteDef(s.siteId);
             float fy = F(FLOOR_Y);
             float H = F(BUILDING.height), T = F(BUILDING.wall);
             float WALL_TOP = H - COPING / 2, PLINTH = fy - 0.01f, BAND = fy + 0.5f, STRIPE_Y = H - COPING - STRIPE, RIB_TOP = STRIPE_Y - 0.06f;
@@ -293,6 +298,11 @@ namespace WareFlow.Game
                 foreach (var dk in docks)
                 {
                     AddCurtains(dk.id, F(dk.x), zW, dir, ws.details);
+                    // the number plate over the door, and GOODS IN or GOODS OUT beside it for a door kept to one kind of truck
+                    var face = Facing(dir < 0 ? Mathf.PI : 0);
+                    Plate(ws.details, dk.number.ToString("00"), "#18307e", 1.5f, 0.75f, 0.35f, W(dk.x, fy + DH + 1.15f, zW + dir * 0.9f), face);
+                    string mode = conveyorDocks.Contains(dk.id) ? "GOODS IN" : outboundDocks.Contains(dk.id) ? "GOODS OUT" : null;
+                    if (mode != null) Plate(ws.details, mode, mode == "GOODS IN" ? "#1f9d62" : "#2554e8", 1.6f, 0.4f, 0.14f, W(dk.x + dir * 1.7f, fy + DH + 1.15f, zW + dir * 0.9f), face);
                     var panel = new GeoBuilder();
                     panel.Box(DW - 0.06f, DH - 0.05f, 0.04f, 0, -(DH - 0.05f) / 2, 0, doorSlat);
                     int slatsN = 12;
@@ -332,7 +342,13 @@ namespace WareFlow.Game
                 pd.Block(1.1f, 0.08f, 1.7f, x1 + T / 2 + 0.55f, fy + 2.55f, dz0, wallBlueDark);
                 pd.Block(1.0f, fy, 1.5f, x1 + T / 2 + 0.5f, 0, dz0, curb);
                 MeshChild(east.details, "staff door", pd.Build("staff door"), VertexMaterial());
+                WallSign(east.details, "Staff", "Hi-vis past this door", 2.2f, 0.55f, W(x1 + T / 2 + 0.03f, fy + 3.1f, dz0), Facing(Mathf.PI / 2));
             }
+            // the company's signs: on its end of the dock wall (west of Dock 1 when it has only part of the building),
+            // standing off the wall in front of the cladding's ribs; the big one on the east wall only once the whole
+            // building is the company's (the end it has not grown into stays plain)
+            WallSign(south.details, "WareFlow", $"{siteDef.code} · {siteDef.@short}", 4.6f, 1.15f, W(partial ? x0 + 3.0f : -0.75f, fy + DH - 0.4f, z1 + T / 2 + 0.08f), Facing(0));
+            if (!partial) WallSign(east.details, "WareFlow", siteDef.name, 9, 2.25f, W(x1 + T / 2 + 0.08f, H - 2.2f, -27), Facing(Mathf.PI / 2));
 
             // --- roof
             var r = new GeoBuilder();
