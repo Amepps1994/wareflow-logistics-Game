@@ -7,30 +7,38 @@ namespace WareFlow.Game
 {
     /// <summary>
     /// The HUD's building blocks in UI Toolkit, made in code: text, rows, cards, sections, chips in a tone, progress bars,
-    /// buttons and small tables, in the original HUD's dark panel look (ui/primitives).
+    /// buttons and small tables, in the original HUD's light glass look (ui/primitives; the tokens are in Theme).
     /// </summary>
     public static class Ui
     {
-        public static readonly Color Panel = new Color(0.075f, 0.09f, 0.115f, 0.94f);
-        public static readonly Color Card = new Color(1, 1, 1, 0.045f);
-        public static readonly Color CardHover = new Color(1, 1, 1, 0.08f);
-        public static readonly Color Line = new Color(1, 1, 1, 0.08f);
-        public static readonly Color Ink = new Color(0.93f, 0.95f, 0.97f);
-        public static readonly Color Muted = new Color(0.66f, 0.70f, 0.76f);
-        public static readonly Color Faint = new Color(0.50f, 0.54f, 0.60f);
-        public static readonly Color Blue = Palette.Hex("#2f5fd0");
-        public static readonly Color ButtonBg = new Color(1, 1, 1, 0.09f);
+        /// <summary>A panel's glass.</summary>
+        public static readonly Color Panel = Theme.PaperGlass;
+        /// <summary>A card or tile inside a panel (Panel.module.css .tile).</summary>
+        public static readonly Color Card = Theme.Ink50;
+        public static readonly Color CardHover = Theme.Blue50;
+        /// <summary>The rule between rows (primitives' .kv).</summary>
+        public static readonly Color Line = Theme.Ink100;
+        public static readonly Color Ink = Theme.Ink900;
+        /// <summary>Labels and hints (primitives' .kvLabel, .fieldHint).</summary>
+        public static readonly Color Muted = Theme.Ink500;
+        /// <summary>The quietest text that still reads (4.5:1 on white).</summary>
+        public static readonly Color Faint = Theme.Ink400;
+        public static readonly Color Blue = Theme.Blue600;
+        /// <summary>A secondary button's face.</summary>
+        public static readonly Color ButtonBg = Theme.Paper;
 
+        /// <summary>A tone's colour where one colour serves text and marks alike: shades readable on white (chips, bars
+        /// and dots take Theme.ToneInk, ToneFill and ToneSoft).</summary>
         public static Color ToneColor(Tone t)
         {
             switch (t)
             {
-                case Tone.good: return Palette.Hex("#34c37f");
-                case Tone.info: return Palette.Hex("#5b9cf0");
-                case Tone.warn: return Palette.Hex("#f0b429");
-                case Tone.bad: return Palette.Hex("#f0646a");
-                case Tone.accent: return Palette.Hex("#a78bfa");
-                default: return Palette.Hex("#9aa4b2");
+                case Tone.good: return Theme.Green600;
+                case Tone.info: return Theme.Blue600;
+                case Tone.warn: return Theme.Amber600;
+                case Tone.bad: return Theme.Red700;
+                case Tone.accent: return Theme.Violet500;
+                default: return Theme.Ink400;
             }
         }
 
@@ -62,7 +70,7 @@ namespace WareFlow.Game
             var l = new Label(text ?? "");
             l.style.fontSize = size;
             l.style.color = color ?? Ink;
-            if (bold) l.style.unityFontStyleAndWeight = FontStyle.Bold;
+            if (bold) Theme.Weight(l, 700);
             l.style.whiteSpace = wrap ? WhiteSpace.Normal : WhiteSpace.NoWrap;
             l.style.marginLeft = 0;
             l.style.marginRight = 0;
@@ -122,14 +130,16 @@ namespace WareFlow.Game
         public static VisualElement CardBox(Tone? edge = null)
         {
             var c = new VisualElement();
-            c.style.backgroundColor = Card;
-            Round(c, 6);
-            Pad(c, 8, 10);
+            bool look = edge != null && (edge.Value == Tone.warn || edge.Value == Tone.bad);
+            c.style.backgroundColor = look ? Theme.ToneWash(edge.Value) : Card;
+            Theme.Border(c, look ? Theme.ToneSoft(edge.Value) : Theme.Ink100);
+            Round(c, Theme.RadiusMd);
+            Pad(c, 9, 11);
             c.style.marginTop = 6;
             if (edge != null)
             {
                 c.style.borderLeftWidth = 3;
-                c.style.borderLeftColor = ToneColor(edge.Value);
+                c.style.borderLeftColor = Theme.ToneFill(edge.Value);
             }
             return c;
         }
@@ -140,9 +150,10 @@ namespace WareFlow.Game
             var wrap = new VisualElement();
             wrap.style.marginTop = 14;
             var head = Row();
-            var t = T(title.ToUpperInvariant(), 11, Muted, true, false);
-            t.style.letterSpacing = 0.6f;
-            Kids(head, t, Spacer(), aside != null ? T(aside, 11, Faint, false, false) : null);
+            // primitives' .sectionHead: the heading in dark ink, a note on the right
+            var t = T(title, Theme.FsMeta, Theme.Ink900, true, false);
+            Kids(head, t, Spacer(), aside != null ? T(aside, Theme.FsCaption, Muted, false, false) : null);
+            head.style.marginBottom = 4;
             wrap.Add(head);
             var body = new VisualElement();
             body.style.marginTop = 2;
@@ -154,11 +165,12 @@ namespace WareFlow.Game
         /// <summary>A pill of text in a tone.</summary>
         public static Label Chip(string text, Tone tone)
         {
-            var c = ToneColor(tone);
-            var l = T(text, 11, c, true, false);
-            l.style.backgroundColor = new Color(c.r, c.g, c.b, 0.16f);
-            Round(l, 9);
-            Pad(l, 2, 7);
+            // primitives' .chip: the tone's ink on its soft tint, a full pill
+            var l = T(text, Theme.FsCaption, Theme.ToneInk(tone), false, false);
+            Theme.Weight(l, 600);
+            l.style.backgroundColor = Theme.ToneSoft(tone);
+            Round(l, 999);
+            Pad(l, 2, 8);
             l.style.flexShrink = 0;
             return l;
         }
@@ -170,12 +182,12 @@ namespace WareFlow.Game
             track.style.height = height;
             if (width > 0) track.style.width = width;
             else track.style.flexGrow = 1;
-            track.style.backgroundColor = new Color(1, 1, 1, 0.08f);
+            track.style.backgroundColor = Theme.Ink100;
             Round(track, height / 2);
             var fill = new VisualElement();
             fill.style.height = height;
             fill.style.width = new Length(Mathf.Clamp01((float)value) * 100, LengthUnit.Percent);
-            fill.style.backgroundColor = ToneColor(tone);
+            fill.style.backgroundColor = Theme.ToneFill(tone);
             Round(fill, height / 2);
             track.Add(fill);
             return track;
@@ -188,14 +200,31 @@ namespace WareFlow.Game
                 if (onClick != null) onClick();
             }) { text = text };
             b.style.fontSize = size;
-            b.style.color = enabled ? Ink : Faint;
-            b.style.backgroundColor = primary && enabled ? Blue : ButtonBg;
-            b.style.borderTopWidth = 0;
-            b.style.borderBottomWidth = 0;
-            b.style.borderLeftWidth = 0;
-            b.style.borderRightWidth = 0;
-            Round(b, 4);
-            Pad(b, 3, 9);
+            Theme.Weight(b, 600);
+            // primitives' .btn-primary (blue, white text) and .btn-secondary (white, a light line, dark ink); off at half strength
+            Color face = primary ? Blue : ButtonBg, edge = primary ? Blue : Theme.Ink200, ink = primary ? Color.white : Theme.Ink800;
+            b.style.color = ink;
+            b.style.backgroundColor = face;
+            Theme.Border(b, edge);
+            if (!enabled) b.style.opacity = 0.5f;
+            Round(b, Theme.RadiusSm);
+            Pad(b, 4, 10);
+            b.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                if (!b.enabledSelf) return;
+                b.style.backgroundColor = primary ? Theme.Blue700 : Theme.Blue50;
+                if (!primary)
+                {
+                    Theme.Border(b, Theme.Blue300);
+                    b.style.color = Theme.Blue700;
+                }
+            });
+            b.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                b.style.backgroundColor = face;
+                Theme.Border(b, edge);
+                b.style.color = ink;
+            });
             b.style.marginLeft = 0;
             b.style.marginRight = 0;
             b.style.marginTop = 0;
@@ -223,9 +252,10 @@ namespace WareFlow.Game
         {
             var r = Row();
             r.style.marginTop = 3;
-            var a = T(label, 12, Muted);
+            var a = T(label, Theme.FsMeta, Muted);
             Grow(a);
-            var b = T(value, 12, valueColor ?? Ink, true, false);
+            var b = T(value, Theme.FsMeta, valueColor ?? Ink, false, false);
+            Theme.Weight(b, 600);
             Kids(r, a, b);
             parent.Add(r);
             return r;
@@ -234,21 +264,20 @@ namespace WareFlow.Game
         /// <summary>A number tile: label, big value with its unit, a line under it.</summary>
         public static VisualElement Tile(string label, string value, string unit, string sub, Tone? tone = null, Action onClick = null, string tooltip = null, double? bar = null, Tone barTone = Tone.info)
         {
+            // Panel.module.css .tile: a pale card with a light line; a number that needs a look gets its tone's wash
             var t = new VisualElement();
-            t.style.backgroundColor = Card;
-            Round(t, 6);
-            Pad(t, 8, 10);
+            bool look = tone != null && (tone.Value == Tone.warn || tone.Value == Tone.bad);
+            t.style.backgroundColor = look ? Theme.ToneWash(tone.Value) : Card;
+            Theme.Border(t, look ? Theme.ToneSoft(tone.Value) : Theme.Ink100);
+            Round(t, Theme.RadiusMd);
+            Pad(t, 9, 11);
             t.style.width = new Length(48.5f, LengthUnit.Percent);
             t.style.marginTop = 6;
-            if (tone != null)
-            {
-                t.style.borderLeftWidth = 3;
-                t.style.borderLeftColor = ToneColor(tone.Value);
-            }
-            t.Add(T(label, 11, Muted, false, false));
+            t.Add(T(label, Theme.FsCaption, Muted, false, false));
             var v = Row(4, false);
             v.style.alignItems = Align.FlexEnd;
-            Kids(v, T(value, 20, Ink, true, false), unit != null ? T(unit, 11, Muted, false, false) : null);
+            var big = T(value, Theme.FsKpi, look ? Theme.ToneInk(tone.Value) : Ink, true, false);
+            Kids(v, big, unit != null ? T(unit, Theme.FsCaption, Muted, false, false) : null);
             v.style.marginTop = 2;
             t.Add(v);
             if (bar != null)
@@ -259,7 +288,7 @@ namespace WareFlow.Game
             }
             if (!string.IsNullOrEmpty(sub))
             {
-                var s = T(sub, 11, Faint);
+                var s = T(sub, Theme.FsCaption, Faint);
                 s.style.marginTop = 3;
                 t.Add(s);
             }
@@ -279,14 +308,33 @@ namespace WareFlow.Game
         /// <summary>A row of segment buttons (one chosen).</summary>
         public static VisualElement Segmented<T>(T value, (T id, string label)[] options, Action<T> pick)
         {
+            // primitives' .segmented: a light track, the chosen segment raised in white
             var r = Row(2);
-            r.style.backgroundColor = new Color(1, 1, 1, 0.05f);
-            Round(r, 6);
+            r.style.backgroundColor = Theme.Ink100;
+            Round(r, 9);
             Pad(r, 2, 2);
             foreach (var (id, label) in options)
             {
                 var o = id;
-                var b = Btn(label, () => pick(o), Equals(o, value));
+                bool on = Equals(o, value);
+                var b = new Button(() => pick(o)) { text = label };
+                b.style.fontSize = Theme.FsMeta;
+                Theme.Weight(b, 600);
+                b.style.color = on ? Theme.Ink900 : Theme.Ink600;
+                b.style.backgroundColor = on ? Theme.Paper : new Color(0, 0, 0, 0);
+                Theme.Border(b, on ? Theme.Ink150 : new Color(0, 0, 0, 0));
+                Round(b, Theme.RadiusSm);
+                Pad(b, 3, 9);
+                b.style.marginLeft = 0;
+                b.style.marginRight = 0;
+                b.style.marginTop = 0;
+                b.style.marginBottom = 0;
+                b.style.minHeight = 24;
+                if (!on)
+                {
+                    b.RegisterCallback<PointerEnterEvent>(_ => b.style.color = Theme.Ink900);
+                    b.RegisterCallback<PointerLeaveEvent>(_ => b.style.color = Theme.Ink600);
+                }
                 Grow(b);
                 Kids(r, b);
             }

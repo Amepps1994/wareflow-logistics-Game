@@ -27,10 +27,11 @@ namespace WareFlow.Game
         string cardFor;
         readonly List<(VisualElement el, float until)> live = new List<(VisualElement, float)>();
 
-        static readonly Color Panel = new Color(0.09f, 0.11f, 0.14f, 0.88f);
-        static readonly Color Ink = new Color(0.93f, 0.95f, 0.97f);
-        static readonly Color Muted = new Color(0.68f, 0.72f, 0.78f);
-        static readonly Color Blue = Palette.Hex("#2f5fd0");
+        // the original HUD's light glass and ink (Theme holds the tokens)
+        static readonly Color Panel = Theme.PaperGlass;
+        static readonly Color Ink = Theme.Ink900;
+        static readonly Color Muted = Theme.Ink500;
+        static readonly Color Blue = Theme.Blue600;
 
         void Awake()
         {
@@ -103,7 +104,7 @@ namespace WareFlow.Game
             var l = new Label(text);
             l.style.fontSize = size;
             l.style.color = color ?? Ink;
-            if (bold) l.style.unityFontStyleAndWeight = FontStyle.Bold;
+            if (bold) Theme.Weight(l, 700);
             l.style.marginRight = 14;
             return l;
         }
@@ -127,14 +128,12 @@ namespace WareFlow.Game
         Button SmallButton(string text, System.Action onClick)
         {
             var b = new Button(onClick) { text = text };
-            b.style.backgroundColor = new Color(1, 1, 1, 0.08f);
-            b.style.color = Ink;
+            b.style.backgroundColor = Theme.Paper;
+            b.style.color = Theme.Ink800;
             b.style.fontSize = 13;
-            b.style.borderTopWidth = 0;
-            b.style.borderBottomWidth = 0;
-            b.style.borderLeftWidth = 0;
-            b.style.borderRightWidth = 0;
-            Round(b, 4);
+            Theme.Weight(b, 600);
+            Theme.Border(b, Theme.Ink200);
+            Round(b, Theme.RadiusSm);
             Pad(b, 3, 8);
             b.style.marginLeft = 2;
             b.style.marginRight = 2;
@@ -147,13 +146,18 @@ namespace WareFlow.Game
             root.Clear();
             root.style.flexGrow = 1;
             root.pickingMode = PickingMode.Ignore;
+            // Barlow and dark ink for everything in the HUD (TopBar.module.css, tokens.css)
+            Theme.ApplyRoot(root);
             BuildLabels(root);
 
             // the top bar
             var bar = new VisualElement();
             bar.style.flexDirection = FlexDirection.Row;
             bar.style.alignItems = Align.Center;
-            bar.style.backgroundColor = Panel;
+            // TopBar.module.css .bar: near-white, a faint line under it
+            bar.style.backgroundColor = new Color(1, 1, 1, 0.97f);
+            bar.style.borderBottomWidth = 1;
+            bar.style.borderBottomColor = new Color(20 / 255f, 32 / 255f, 59 / 255f, 0.07f);
             Pad(bar, 6, 12);
             // the site and its network menu, the clock and the speeds, the weather; the cash and the bell (HudTopBar)
             BuildSiteButton(bar);
@@ -166,9 +170,7 @@ namespace WareFlow.Game
             onTime = Text("");
             bar.Add(onTime);
             BuildBell(bar);
-            bar.Add(SmallButton("Save", () => Toast(runner.Save() ? "Saved" : "Could not save", runner.Slot > 0 ? $"Slot {runner.Slot}" : "This game is not in a save slot", NotificationSeverity.info)));
-            // back to the title screen (the career is saved first)
-            bar.Add(SmallButton("Menu", () => runner.OpenTitle()));
+            // (Save now and Main menu are in the account menu under the profile badge, as in the original: HudProfile)
             // a newer release, once the launch check finds one: the release page opens in the browser
             updateButton = SmallButton("", () =>
             {
@@ -184,8 +186,9 @@ namespace WareFlow.Game
             // a line of counts under the tabs, on a backing so it reads over the world
             status = Text("", 12, Muted);
             status.style.alignSelf = Align.FlexStart;
-            status.style.backgroundColor = new Color(0.06f, 0.075f, 0.095f, 0.75f);
-            Round(status, 4);
+            status.style.backgroundColor = Theme.PaperGlass;
+            Theme.Border(status, Theme.Hairline);
+            Round(status, Theme.RadiusSm);
             Pad(status, 3, 8);
             status.style.marginLeft = 10;
             status.style.marginTop = 6;
@@ -209,8 +212,7 @@ namespace WareFlow.Game
             card.style.left = new Length(50, LengthUnit.Percent);
             card.style.translate = new Translate(new Length(-50, LengthUnit.Percent), 0);
             card.style.width = 520;
-            card.style.backgroundColor = Panel;
-            Round(card, 8);
+            Theme.PanelFrame(card, Theme.RadiusLg);
             Pad(card, 12, 16);
             cardTitle = Text("", 16, Ink, true);
             cardBody = Text("", 13, Muted);
