@@ -123,7 +123,7 @@ namespace WareFlow.Game
             floorB.Flat(fx1 - fx0, zPit - fz0, (fx0 + fx1) / 2, fy + 0.005f, (fz0 + zPit) / 2, P.floor);
             foreach (var (a, b) in GapsBetween(fx0, fx1, southXs, PIT_W)) floorB.Flat(b - a, z1 - 0.4f - zPit, (a + b) / 2, fy + 0.005f, (zPit + z1 - 0.4f) / 2, P.floor);
             if (northXs.Count > 0) foreach (var (a, b) in GapsBetween(fx0, fx1, northXs, PIT_W)) floorB.Flat(b - a, zPitN - (z0 + 0.4f), (a + b) / 2, fy + 0.005f, (z0 + 0.4f + zPitN) / 2, P.floor);
-            MeshChild(staticRoot, "floor", floorB.Build("floor"), FloorMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            OwnedChild(staticRoot, "floor", floorB.Build("floor"), FloorMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             // the paint on it (WorldFloorPaint)
             BuildFloorPaint(L, s);
             // the dock face: rubber bumpers on steel plates either side of each door, each pit lined dark
@@ -144,7 +144,7 @@ namespace WareFlow.Game
             }
             foreach (float dx in southXs) DockFace(dx, z1, 1);
             foreach (float dx in northXs) DockFace(dx, z0, -1);
-            MeshChild(staticRoot, "slab", slab.Build("slab"), VertexMaterial());
+            OwnedChild(staticRoot, "slab", slab.Build("slab"), VertexMaterial());
 
             // --- walls
             (string wall, string dark, string light, string stripe) Clad(float x) =>
@@ -208,7 +208,7 @@ namespace WareFlow.Game
                     g.Block(T + 0.04f, BAND, len - 0.04f, ax, 0, czz, c.dark);
                     Ribs(g, ax, az, bx, bz, nx, nz, BAND, RIB_TOP, gaps);
                 }
-                MeshChild(ws.solid, "cladding", g.Build($"wall {side}"), CladdingMaterial());
+                OwnedChild(ws.solid, "cladding", g.Build($"wall {side}"), CladdingMaterial());
                 return ws;
             }
             var west = PlainWall(WallSideId.W, x0, z0, x0, z1);
@@ -230,7 +230,7 @@ namespace WareFlow.Game
                     foreach (int sd in new[] { -1, 1 }) g.Box(0.05f, H + 0.2f, 0.05f, lx, (H + 0.2f) / 2 + 0.5f, lz + sd * 0.22f, "#a9afb5");
                     for (float y = 0.9f; y < H + 0.5f; y += 0.32f) g.Box(0.04f, 0.03f, 0.4f, lx, y, lz, "#a9afb5");
                 }
-                MeshChild(ws.details, "pipes", g.Build("pipes"), VertexMaterial());
+                OwnedChild(ws.details, "pipes", g.Build("pipes"), VertexMaterial());
             }
             // the dock walls: the south wall with its doors, and at the hub the north wall with the inbound doors
             Wall DockWall(WallSideId side, float zW, int dir, double[] slots, List<DockDef> docks)
@@ -294,13 +294,13 @@ namespace WareFlow.Game
                     c2 = o.x + DW / 2 + (o.open ? 0.7f : 0);
                 }
                 Ribs(g, c2, zW, x1, zW, 0, dir, BAND, RIB_TOP);
-                MeshChild(ws.solid, "cladding", g.Build($"wall {side}"), CladdingMaterial());
-                MeshChild(ws.details, "portals", d.Build("portals"), VertexMaterial());
-                if (!lamps.Empty) MeshChild(ws.details, "floodlights", lamps.Build("floodlights"), GlowMaterial());
+                OwnedChild(ws.solid, "cladding", g.Build($"wall {side}"), CladdingMaterial());
+                OwnedChild(ws.details, "portals", d.Build("portals"), VertexMaterial());
+                if (!lamps.Empty) OwnedChild(ws.details, "floodlights", lamps.Build("floodlights"), GlowMaterial());
                 // the floodlights' pools are on the apron, so they stay when the wall is cut away
                 LightPools(staticRoot, pools, $"Dock lamplight {side}");
                 // on the apron, so they stay when the wall is cut away
-                if (!posts.Empty) MeshChild(staticRoot, "bollards", posts.Build("bollards"), VertexMaterial());
+                if (!posts.Empty) OwnedChild(staticRoot, "bollards", posts.Build("bollards"), VertexMaterial());
                 // roll-up doors and status lamps per dock
                 foreach (var dk in docks)
                 {
@@ -317,14 +317,14 @@ namespace WareFlow.Game
                     var hang = new GameObject($"door {dk.id}").transform;
                     hang.SetParent(ws.details, false);
                     hang.localPosition = new Vector3(F(dk.x), fy + DH, -(zW + dir * (T / 2 + 0.03f)));
-                    MeshChild(hang, "slats", panel.Build("door"), VehicleMaterial());
+                    OwnedChild(hang, "slats", panel.Build("door"), VehicleMaterial());
                     var lamp = new GeoBuilder();
                     lamp.Sphere(0.17f, 0, 0, 0, "#ffffff", 10, 8);
-                    var light = MeshChild(ws.details, "status", lamp.Build("status lamp"), Lamp("#1f9d62"));
+                    var light = OwnedChild(ws.details, "status", lamp.Build("status lamp"), Lamp("#1f9d62"));
                     light.localPosition = new Vector3(F(dk.x) - DW / 2 - 0.9f, fy + DH - 0.3f, -(zW + dir * 0.45f));
                     var sig = new GeoBuilder();
                     sig.Sphere(0.21f, 0, 0, 0, "#ffffff", 12, 8);
-                    var signal = MeshChild(staticRoot, $"signal {dk.id}", sig.Build("signal"), Lamp("#1f9d62"));
+                    var signal = OwnedChild(staticRoot, $"signal {dk.id}", sig.Build("signal"), Lamp("#1f9d62"));
                     signal.localPosition = new Vector3(F(dk.x) + DW / 2 + 0.95f, 1.42f, -(zW + dir * 0.75f));
                     doorPanels.Add(new DoorPanel { dockId = dk.id, door = hang, light = light, signal = signal });
                 }
@@ -350,7 +350,7 @@ namespace WareFlow.Game
                 }
                 pd.Block(1.1f, 0.08f, 1.7f, x1 + T / 2 + 0.55f, fy + 2.55f, dz0, wallBlueDark);
                 pd.Block(1.0f, fy, 1.5f, x1 + T / 2 + 0.5f, 0, dz0, curb);
-                MeshChild(east.details, "staff door", pd.Build("staff door"), VertexMaterial());
+                OwnedChild(east.details, "staff door", pd.Build("staff door"), VertexMaterial());
                 WallSign(east.details, "Staff", "Hi-vis past this door", 2.2f, 0.55f, W(x1 + T / 2 + 0.03f, fy + 3.1f, dz0), Facing(Mathf.PI / 2));
             }
             // the company's signs: on its end of the dock wall (west of Dock 1 when it has only part of the building),
@@ -416,7 +416,7 @@ namespace WareFlow.Game
             r.Cyl(2.5f, 2.5f, 0.06f, 32, logoX, H + 0.3f, logoZ, wallBlue);
             roof = new GameObject("roof").transform;
             roof.SetParent(staticRoot, false);
-            roofRenderer = MeshChild(roof, "roof", r.Build("roof"), RoofMaterial()).GetComponent<MeshRenderer>();
+            roofRenderer = OwnedChild(roof, "roof", r.Build("roof"), RoofMaterial()).GetComponent<MeshRenderer>();
             roofCut = 0;
         }
 

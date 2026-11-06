@@ -120,8 +120,8 @@ namespace WareFlow.Game
             }
             BuildPark(L, paint);
             BuildWaste(L, g, paint);
-            MeshChild(hubRoot, "chute bank", g.Build("chute bank"), VertexMaterial());
-            if (!paint.Empty) MeshChild(hubRoot, "bay paint", paint.Build("bay paint"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            OwnedChild(hubRoot, "chute bank", g.Build("chute bank"), VertexMaterial());
+            if (!paint.Empty) OwnedChild(hubRoot, "bay paint", paint.Build("bay paint"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         static Mesh lampMesh;
@@ -198,7 +198,7 @@ namespace WareFlow.Game
                 }
                 bar.Box(CargoModels.CAGE_W - 0.1f, 0.04f, 0.04f, x, fy + CargoModels.CAGE_BASE + CargoModels.CAGE_H * 0.7f, zBack + 0.43f + (PARK_PER_LINE - 1) * PARK_PITCH + CargoModels.CAGE_D / 2 - 0.02f, "#f2c230");
             }
-            MeshChild(park, "handle bars", bar.Build("handle bars"), VertexMaterial());
+            OwnedChild(park, "handle bars", bar.Build("handle bars"), VertexMaterial());
             float px0 = spots[0] - 0.85f, px1 = spots[spots.Count - 1] + 0.85f;
             paint.Outline(px0, zBack - 0.25f, px1, zFront + 0.25f, 0.08f, fy + 0.021f, "#f2c230");
             WorldText(hubRoot, "EMPTY CAGES", 0.32f, "#c9a01c", W((px0 + px1) / 2, fy + 0.03f, zFront + 0.75f), Quaternion.Euler(90, 0, 0));

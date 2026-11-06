@@ -85,7 +85,7 @@ namespace WareFlow.Game
             mesh.SetColors(c);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
-            var t = Child(parent, name, mesh, PoolMaterial());
+            var t = OwnedMesh.Own(Child(parent, name, mesh, PoolMaterial()), mesh);
             var mr = t.GetComponent<MeshRenderer>();
             poolRenderers.Add(mr);
             mr.enabled = night > 0.01f;

@@ -162,7 +162,7 @@ namespace WareFlow.Game
                     g.Box(0.04f, 0.22f, 0.6f, (float)(x1 - T / 2 - 0.03), (float)(fy + 2.55), (float)door.z, "#1f9d62");
                     g.Box(0.02f, 0.12f, 0.42f, (float)(x1 - T / 2 - 0.055), (float)(fy + 2.55), (float)door.z, "#e9fff3");
                 }
-                if (!g.Empty) MeshChild(run.ws.details, "steel frame", g.Build($"steel frame {run.ws.side}"), VertexMaterial());
+                if (!g.Empty) OwnedChild(run.ws.details, "steel frame", g.Build($"steel frame {run.ws.side}"), VertexMaterial());
             }
         }
     }
