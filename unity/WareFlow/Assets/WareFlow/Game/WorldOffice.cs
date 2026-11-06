@@ -302,7 +302,7 @@ namespace WareFlow.Game
             // top of the texture towards the wall)
             var wear = new List<Quad>();
             foreach (var b in bays) wear.Add(new Quad(b.x, b.z0 + b.dir * (0.3f + 5.5f), 3.4f, 11, b.dir > 0 ? Mathf.PI : 0));
-            DecalChild(siteRoot, "Bay wear", wear, 0.03f, Decal(WearTextures.TyreMarks()));
+            DecalChild(siteRoot, "Bay wear", wear, 0.03f, Decal(WearTextures.TyreMarks()), false);
             // the bay's number near the apron's far edge, read from the yard's side like every other label
             foreach (var b in bays)
                 WorldText(siteRoot, b.label, 1.3f, "#ffffff", W(b.x, 0.05, b.z1 - b.dir * 2.2f), Quaternion.Euler(90, b.dir > 0 ? 0 : 180, 0), 0.9f);

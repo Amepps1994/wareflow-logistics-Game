@@ -83,6 +83,7 @@ namespace WareFlow.Game
             BuildShell(L, sim.state);
             BuildFloorWear(L);
             BuildYardWear(sim.state.siteId, L.hub);
+            ApplyGraphics();
         }
 
         /// <summary>What the static world is built from: the layout, and the upgrades that add furniture (the automated sorter, the breakroom).</summary>

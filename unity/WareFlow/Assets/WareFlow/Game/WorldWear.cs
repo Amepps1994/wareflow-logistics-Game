@@ -80,13 +80,52 @@ namespace WareFlow.Game
             return mesh;
         }
 
-        Transform DecalChild(Transform parent, string name, List<Quad> spots, float y, Material mat)
+        /// <summary>The wear decals drawn only with the ground texture (the Graphics setting's Low leaves them off, as the original).</summary>
+        readonly List<Renderer> detailDecals = new List<Renderer>();
+
+        Transform DecalChild(Transform parent, string name, List<Quad> spots, float y, Material mat, bool detail = true)
         {
             var t = MeshChild(parent, name, DecalQuads(spots, y, name), mat);
             var mr = t.GetComponent<MeshRenderer>();
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
+            if (detail)
+            {
+                detailDecals.Add(mr);
+                mr.enabled = GraphicsQuality.Of(GameSettings.Graphics).groundTexture;
+            }
             return t;
+        }
+
+        bool graphicsHooked;
+
+        /// <summary>The Graphics settings: the render pipeline's (a player build), and the ground's texture and wear here.</summary>
+        void ApplyGraphics()
+        {
+            if (!graphicsHooked)
+            {
+                graphicsHooked = true;
+                GameSettings.Changed += key =>
+                {
+                    if (key != "graphics" && key != "upscaler" && key != "renderScale" && key != "sharpness") return;
+                    GraphicsQuality.Apply();
+                    if (this != null) ApplyGroundDetail();
+                };
+                GraphicsQuality.Apply();
+            }
+            ApplyGroundDetail();
+        }
+
+        void ApplyGroundDetail()
+        {
+            var p = GraphicsQuality.Of(GameSettings.Graphics);
+            GroundMaterial().SetFloat("_GroundTile", p.groundTexture ? 16 : 0);
+            PavingMaterial().SetFloat("_GroundTile", p.groundTexture ? 10 : 0);
+            FloorMaterial().SetFloat("_GroundTile", p.groundTexture ? 14 : 0);
+            WearTextures.Concrete().anisoLevel = p.anisotropy;
+            WearTextures.GroundGrain().anisoLevel = p.anisotropy;
+            detailDecals.RemoveAll(r => r == null);
+            foreach (var r in detailDecals) r.enabled = p.groundTexture;
         }
 
         /// <summary>The floor's tone, its wear where forklifts turn, and the worn lanes inside the dock doors.</summary>
@@ -250,7 +289,7 @@ namespace WareFlow.Game
                     Pool(px, (float)STALL_Z.north - 1.6f, 2.4f + r() * 1.6f);
                 }
             if (puddleMat == null) puddleMat = DecalMaterial(WearTextures.Puddle(), "#9eaab6", 1);
-            puddleWater = DecalChild(staticRoot, "Standing water", water, WEAR_WATER, puddleMat).gameObject;
+            puddleWater = DecalChild(staticRoot, "Standing water", water, WEAR_WATER, puddleMat, false).gameObject;
             puddleWater.SetActive(false);
         }
 

@@ -70,6 +70,15 @@ namespace WareFlow.Game
         public static bool PauseInBackground => Bool("pauseInBackground", true);
         public static bool UpdateCheck => Bool("updateCheck", true);
         public static string UiScale => Str("uiScale", "standard", "compact", "standard", "large");
+        /// <summary>The Graphics preset (GraphicsQuality): Ultra, High, Balanced or Low.</summary>
+        public static string Graphics => Str("graphics", "high", "ultra", "high", "balanced", "low");
+        /// <summary>Upscaling: Auto and AMD FSR scale a lower render resolution up sharply; Off draws at full resolution.</summary>
+        public static string Upscaler => Str("upscaler", "auto", "auto", "fsr", "off");
+        /// <summary>The world's resolution as a percentage of the display's when an upscaler is on.</summary>
+        public static int RenderScale => (int)Num("renderScale", 100) is int r && Array.IndexOf(RENDER_SCALES, r) >= 0 ? r : 100;
+        public static readonly int[] RENDER_SCALES = { 100, 77, 67, 59, 50 };
+        /// <summary>How much the upscaler sharpens, 0 to 1.</summary>
+        public static float Sharpness => Mathf.Clamp01((float)Num("sharpness", 0.5));
 
         /// <summary>The HUD's scale for the UI size setting (the original's UI_SCALE).</summary>
         public static float UiScaleFactor => UiScale == "compact" ? 0.9f : UiScale == "large" ? 1.15f : 1f;
