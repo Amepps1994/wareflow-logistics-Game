@@ -265,9 +265,8 @@ namespace WareFlow.Game
             // ('[' and ']' or the network menu may have switched sites)
             s = net.Active.state;
             onTime.text = $"On time {Format.FmtPct(MetricsSystem.OnTimeRate(s) * 100, 0)}";
-            int onSite = s.trucks.CountWhere(Helpers.IsOnSite);
-            int busy = s.forklifts.CountWhere(f => f.status != ForkliftStatus.idle && f.status != ForkliftStatus.charging);
-            status.text = $"{onSite} trucks on site · {busy}/{s.forklifts.Count} forklifts busy · {s.progress.shipmentsCompleted} shipments done{(net.GameOver ? " · GAME OVER: the credit line is used up" : "")}";
+            // broken and in-service forklifts are counted apart as down, not as busy (Sim/UiModel/StatusLine)
+            status.text = Sim.UiModel.StatusLine.Text(s, net.GameOver);
 
             foreach (var e in runner.frameEffects)
                 if (e is ToastEffect te) ToastCard(te.title, te.body, te.severity, te.entity, te.link, te.siteId);
