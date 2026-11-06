@@ -4,10 +4,13 @@
 
 .DESCRIPTION
     Reads the player that Editor/BuildTools built (unity/Build/WareFlow by default), lists its files for WareFlow.nsi
-    (what the installer copies and the uninstaller removes; Unity's "don't ship" folders are left out), and runs
-    makensis from electron-builder's cache (NSIS 3.0.4, already on the PC from the original's builds) with warnings as
-    errors. The installer is written to unity/Build by default. The version comes from
-    Assets/WareFlow/Game/GameVersion.cs, the same constant BuildTools writes into the player.
+    (what the installer copies and the uninstaller removes), and runs makensis from electron-builder's cache (NSIS
+    3.0.4, already on the PC from the original's builds) with warnings as errors. The list is a fixed one: the exe,
+    Unity's runtime beside it (UnityPlayer.dll, MonoBleedingEdge, and UnityCrashHandler64.exe, D3D12 and the
+    DirectStorage runtime when the build has them), WareFlow_Data, and the credits and licences BuildTools writes. Any
+    other file or folder in the player's folder is named in a warning and left out (Unity's "don't ship" folders
+    quietly); nothing there is changed or deleted. The installer is written to unity/Build by default. The version
+    comes from Assets/WareFlow/Game/GameVersion.cs, the same constant BuildTools writes into the player.
 
     Nothing is signed, uploaded or published, and nothing is installed or run: the script only writes the installer
     (and, with -LatestYml, a latest.yml beside it). Read README.md (The Windows installer) before publishing one.
@@ -67,18 +70,57 @@ if (-not $Version) {
 if (-not ($Version -match '^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$')) { throw "'$Version' is not a version (major.minor.patch, an optional -pre-release)." }
 $versionWin = '{0}.{1}.{2}.0' -f $Matches[1], $Matches[2], $Matches[3]
 
-# the player's files: everything at the top of its folder but Unity's own "don't ship" folders (debug symbols and the
-# like) and empty folders
+# the player's files: a fixed list, so nothing else that happens to be in the folder (a log, a picture, a copy of a
+# save, a file an older build left) reaches players. Anything else is named in a warning and left out; Unity's own
+# "don't ship" folders (debug symbols and the like) are left out quietly. Nothing in the folder is changed or deleted.
+$required = @('WareFlow.exe', 'UnityPlayer.dll', 'WareFlow_Data', 'MonoBleedingEdge')
+# what Unity's Windows player brings when its build has them: the crash handler, and the DirectX 12 Agility SDK and
+# DirectStorage runtimes
+$optional = @('UnityCrashHandler64.exe', 'D3D12', 'dstorage.dll', 'dstoragecore.dll')
+# the credits and licences Editor/BuildTools writes beside the exe (its Notices; keep the two lists in step)
+$notices = @('SOUND-CREDITS.md', 'OFL.txt', 'THIRD-PARTY-NOTICES.txt')
+$dontShip = '(DoNotShip|ButDontShipItWithYourGame)$'
+
+# a file, or a folder with at least one file somewhere in it
+function Present([string] $name) {
+    $path = Join-Path $PlayerDir $name
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    $item = Get-Item -LiteralPath $path -Force
+    if ($item.PSIsContainer -and -not (Get-ChildItem -LiteralPath $path -Recurse -File -Force | Select-Object -First 1)) { return $null }
+    $item
+}
+$entries = [System.Collections.Generic.List[object]]::new()
+$missing = [System.Collections.Generic.List[string]]::new()
+$missingNotices = [System.Collections.Generic.List[string]]::new()
+foreach ($name in $required + $optional + $notices) {
+    $item = Present $name
+    if ($item) { $entries.Add($item) }
+    elseif ($name -in $required) { $missing.Add($name) }
+    elseif ($name -in $notices) { $missingNotices.Add($name) }
+}
+if ($missing.Count -gt 0) {
+    throw "$PlayerDir is not a whole player build: $($missing -join ', ') $(if ($missing.Count -eq 1) { 'is' } else { 'are' }) missing. Build it again: WareFlow > Build Windows player, or Unity.exe -batchmode -quit -projectPath unity/WareFlow -executeMethod WareFlow.Game.EditorTools.BuildTools.Windows."
+}
+if ($missingNotices.Count -gt 0) {
+    throw "The player in $PlayerDir lacks $($missingNotices -join ', '), the credits and licences BuildTools writes beside the exe (a build made before it wrote them all?). Build it again (WareFlow > Build Windows player); a player without them is not one to ship."
+}
+$listed = $required + $optional + $notices
+foreach ($e in Get-ChildItem -LiteralPath $PlayerDir -Force | Sort-Object Name) {
+    if ($e.Name -in $listed) { continue }
+    if ($e.Name -match $dontShip) {
+        Write-Host "Left out, as Unity asks: $($e.Name)"
+        continue
+    }
+    Write-Warning "Left out of the installer: $($e.Name) is not one of the player's files (it stays in $PlayerDir as it is)."
+}
+
 $work = Join-Path $OutDir 'installer-obj'
 New-Item -ItemType Directory -Force -Path $work | Out-Null
-$dontShip = '(DoNotShip|ButDontShipItWithYourGame)$'
-$entries = @(Get-ChildItem -LiteralPath $PlayerDir -Force | Where-Object { $_.Name -notmatch $dontShip } | Sort-Object Name)
 function Nsis([string] $text) { $text.Replace('$', '$$') }
 $install = [System.Collections.Generic.List[string]]::new()
 $remove = [System.Collections.Generic.List[string]]::new()
-foreach ($e in $entries) {
+foreach ($e in $entries | Sort-Object Name) {
     if ($e.PSIsContainer) {
-        if (-not (Get-ChildItem -LiteralPath $e.FullName -Recurse -File -Force | Select-Object -First 1)) { continue }
         $install.Add(('  File /r "{0}"' -f (Nsis $e.FullName)))
         $remove.Add(('  RMDir /r "$INSTDIR\{0}"' -f (Nsis $e.Name)))
     }

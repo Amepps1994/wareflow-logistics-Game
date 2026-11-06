@@ -112,8 +112,12 @@ pwsh unity/Installer/build-installer.ps1
 packs `unity/Build/WareFlow` into `unity/Build/WareFlow-Setup-2.0.0.exe` (about 27 MB) with `unity/Installer/WareFlow.nsi`
 and the NSIS that electron-builder keeps in its cache (`%LOCALAPPDATA%\electron-builder\Cache\nsis\nsis-3.0.4.1`, on
 the PC from the original's builds; `-MakeNsis` points at another NSIS 3). It lists the player's files for the
-installer and the uninstaller (leaving out Unity's "don't ship" folders), takes the version from `GameVersion.cs`
-and builds with warnings as errors. `-PlayerDir`, `-OutDir` and `-Version` change the defaults; `-LatestYml` also
+installer and the uninstaller from a fixed list: `WareFlow.exe`, `UnityPlayer.dll`, `WareFlow_Data`,
+`MonoBleedingEdge`, the credits and licences above (a player without one is refused), and
+`UnityCrashHandler64.exe`, `D3D12`, `dstorage.dll` and `dstoragecore.dll` when the build has them. Anything else in
+the folder (a log, a screenshot, a file an older build left) is named in a warning and left out, and Unity's "don't
+ship" folders quietly; nothing in the folder is changed or deleted. It takes the version from `GameVersion.cs` and
+builds with warnings as errors. `-PlayerDir`, `-OutDir` and `-Version` change the defaults; `-LatestYml` also
 writes `latest.yml` beside it (see below). It installs nothing and runs nothing.
 
 The installer does what the original's electron-builder installer did (`electron-builder.yml`, `desktop/installer.nsh`):
