@@ -11,13 +11,20 @@ namespace WareFlow.Game
     /// than this one the HUD says so, with a button that opens the release page. Nothing is downloaded or installed; the
     /// player runs the new installer, and the saves carry over. A check that failed (offline at launch) is made again the
     /// next time it is asked for. The player's "Check for updates" setting (<c>updateCheck</c>, on unless turned off) is
-    /// honoured by the caller.
+    /// honoured by the caller. Releases are compared with this copy's version, <see cref="Current"/> (2.0.0 for the first
+    /// Unity game, so the original's 1.x releases are never offered to it).
     /// </summary>
     public static class UpdateCheck
     {
         /// <summary>Where releases are published, one per v* tag (as the original desktop app's updater).</summary>
         public const string RELEASES = "https://github.com/Amepps1994/wareflow-releases/releases";
         const string FEED = RELEASES + "/latest/download/latest.yml";
+
+        /// <summary>
+        /// This copy's version: GameVersion.Version, which Editor/BuildTools also writes into Player Settings, so a built
+        /// player's Application.version is the same.
+        /// </summary>
+        public static string Current => GameVersion.Version;
 
         /// <summary>A newer release: its version and its page.</summary>
         public sealed class Found
@@ -28,11 +35,33 @@ namespace WareFlow.Game
 
         static Task<Found> pending;
 
-        /// <summary>Start the check (once; again only after a failed one) for this copy's version.</summary>
+        /// <summary>Start the check (once; again only after a failed one) against this copy's version.</summary>
+        public static void Start() => Start(Current);
+
+        /// <summary>
+        /// Start the check (once; again only after a failed one) against the version given (the HUD passes
+        /// Application.version); one that is not a version (an editor whose Player Settings were never built) counts as
+        /// <see cref="Current"/>.
+        /// </summary>
         public static void Start(string current)
         {
             if (pending != null && !pending.IsFaulted && !pending.IsCanceled) return;
-            pending = Task.Run(() => Check(current));
+            string mine = IsVersion(current) ? current : Current;
+            pending = Task.Run(() => Check(mine));
+        }
+
+        /// <summary>Whether a string is a version this check can compare (major.minor.patch, a pre-release or build after it).</summary>
+        public static bool IsVersion(string v)
+        {
+            v = (v ?? "").Trim();
+            if (v.StartsWith("v", StringComparison.Ordinal)) v = v.Substring(1);
+            int dash = v.IndexOfAny(new[] { '-', '+' });
+            if (dash >= 0) v = v.Substring(0, dash);
+            var parts = v.Split('.');
+            if (parts.Length != 3) return false;
+            foreach (var p in parts)
+                if (p.Length == 0 || !int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out _)) return false;
+            return true;
         }
 
         /// <summary>The newer release, once the check has found one; null while it runs, when it failed or when this copy is up to date.</summary>

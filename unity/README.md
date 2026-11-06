@@ -7,12 +7,13 @@ of work are in the port plan (a Claude Doc shared in the project). This folder h
 | --- | --- |
 | `WareFlow/` | The Unity 6 project (6000.6.8f1, Universal Render Pipeline, Input System), made from the 3D URP template |
 | `WareFlow/Assets/WareFlow/Sim/` | The simulation in C#: a translation of `src/game` (model, config, data, layout, systems, commands, network, saves). Assembly `WareFlow.Sim`, no engine references, C# 9 |
-| `WareFlow/Assets/WareFlow/Game/` | The Unity side: the world view, camera, HUD and title screen (UI Toolkit), sound, settings, the game runner and its save slots; Steam to come |
+| `WareFlow/Assets/WareFlow/Game/` | The Unity side: the world view, camera, HUD and title screen (UI Toolkit), sound, settings, the game runner and its save slots, the desktop window; Steam to come |
 | `WareFlow/Assets/WareFlow/Scenes/WareFlow.unity` | The game's scene (build scene 0) |
 | `Sim/WareFlow.Sim/` | The same simulation sources compiled as a .NET library (netstandard2.1), so tests and tools run without the editor |
 | `Sim/WareFlow.Sim.Tests/` | xUnit tests. `Fixtures/*.json.gz` are what the TypeScript game computes, for the port to be checked against |
 | `Sim/WareFlow.Sim.Tools/` | Headless runs of the simulation (acceptance, peaks, soak, career, trace; to come) |
 | `Sim/Dump/` | The scripts that write the fixtures from the TypeScript sources |
+| `Installer/` | The Windows installer: `WareFlow.nsi`, its icon and `build-installer.ps1`, which builds it from the player |
 
 ## Playing it in the editor
 
@@ -29,7 +30,9 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
 - The career on screen is saved to its slot every 30 seconds of play, on Menu and on quitting
   (`%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\saves\slot1.json` … `slot3.json`; the save format is the original
   game's, field for field, so a save exported from the original imports here). Settings live beside them in
-  `settings.json`. `-wareflowSaveDir <folder>` on the command line uses another folder (checks).
+  `settings.json`, and the window's size and place in `window-state.json`. `-wareflowSaveDir <folder>` on the command
+  line uses another folder (checks).
+- F11 or Alt+Enter switch fullscreen in a built player (Settings → Display → Fullscreen too).
 
 ## Building the Windows player
 
@@ -40,8 +43,82 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
 
 (or WareFlow > Build Windows player in the editor) builds `unity/Build/WareFlow/WareFlow.exe` with the sounds' credits
 beside it. `WareFlow.exe -wareflowSmoke -wareflowShot shot.png` checks a build: a new game that never touches the saves,
-the screen written to the picture after ten seconds, then it quits. Nothing signs, packages or publishes the build.
-The GitHub copy only checks for a newer release at launch and links to it (`Game/UpdateCheck.cs`).
+the screen written to the picture after ten seconds, then it quits. Nothing signs or publishes the build;
+`unity/Installer/build-installer.ps1` packs it into an installer (below). The GitHub copy only checks for a newer
+release at launch and links to it (`Game/UpdateCheck.cs`).
+
+Before every build `Editor/BuildTools.cs` writes the game's identity into Player Settings, so the project settings
+need no hand edits: the product **WareFlow**, the company **WareFlow** (the original's `package.json` author), the
+version from `Game/GameVersion.cs` (**2.0.0**: the Unity game follows the original's 1.x) and the WareFlow icon,
+`Resources/AppIcon.png` (a copy of the original's `desktop/icon.png`, imported uncompressed for every icon size). It
+also leaves fullscreen switching and the single copy to the game itself (Unity's own Alt+Enter and Force Single
+Instance are off). The exe's file properties still show Unity's engine version: Unity writes no product version
+there, and the installer and Settings → Apps carry 2.0.0 instead.
+
+## The desktop game
+
+What the original's Electron shell (`desktop/main.mjs`) did for the window, the Windows player does in
+`Game/WindowState.cs`, `Game/SingleInstance.cs` and `Game/WinWindow.cs` (user32 calls; none of it runs in the editor,
+in batch mode or in a `-wareflowSmoke` check):
+
+- **One copy at a time.** The first copy holds the mutex `Local\WareFlow.Game`; starting the game again brings its
+  window forward (restored if it was minimised) and the new copy quits before it shows anything, without saving. As the
+  original's lock belonged to its data folder, a copy started with its own `-wareflowSaveDir` runs beside it.
+- **The window as it was left.** The first launch opens maximised; after that the window comes back with its size and
+  place (pulled onto the display it lands on, and only if its title bar would be on a connected display), maximised or
+  not, and fullscreen or not. That is `window-state.json` beside `settings.json`, written when the game quits (and when
+  it is minimised). The title bar says *WareFlow: Logistics Command*.
+- **Fullscreen.** F11 or Alt+Enter switch it, and so does **Fullscreen** under Settings → Display ("F11 or Alt+Enter
+  also switch it."): a borderless window over the whole display the game is on, at its resolution; leaving it puts
+  the window back where it was.
+- **Minimised, it stops.** As the original's page stopped when its window was hidden, a minimised window saves the
+  career on screen and the game stops until it comes back (`Application.runInBackground` is off while minimised),
+  whatever Pause in the background says. Unity starts again when the window has the focus back, so a window restored
+  without it (rare) waits for a click.
+
+Not carried over: the original's window zoom (Ctrl + and Ctrl −; Settings → Display → Interface size does the HUD's
+size here), its minimum window size (1024 × 600) and its crash and not-responding dialogs.
+
+## The Windows installer
+
+```
+pwsh unity/Installer/build-installer.ps1
+```
+
+packs `unity/Build/WareFlow` into `unity/Build/WareFlow-Setup-2.0.0.exe` (about 27 MB) with `unity/Installer/WareFlow.nsi`
+and the NSIS that electron-builder keeps in its cache (`%LOCALAPPDATA%\electron-builder\Cache\nsis\nsis-3.0.4.1`, on
+the PC from the original's builds; `-MakeNsis` points at another NSIS 3). It lists the player's files for the
+installer and the uninstaller (leaving out Unity's "don't ship" folders), takes the version from `GameVersion.cs`
+and builds with warnings as errors. `-PlayerDir`, `-OutDir` and `-Version` change the defaults; `-LatestYml` also
+writes `latest.yml` beside it (see below). It installs nothing and runs nothing.
+
+The installer does what the original's electron-builder installer did (`electron-builder.yml`, `desktop/installer.nsh`):
+
+- for the current Windows user only, so it never asks for administrator approval;
+- into `%LOCALAPPDATA%\Programs\WareFlow`, or the folder an earlier WareFlow was installed in; the player can pick
+  another (one whose path does not name WareFlow gets a `WareFlow` folder inside it);
+- Start menu and desktop shortcuts named WareFlow, and the game can be started from the last page;
+- an uninstaller, `Uninstall WareFlow.exe`, listed in Settings → Apps as *WareFlow 2.0.0* by WareFlow, under the
+  original's registry key (`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\5183b3b4-b7d1-5a06-8c75-44cee4bc7076`,
+  electron-builder's id for `io.github.amepps1994.wareflow`), so it replaces an installed WareFlow 1.x or an earlier
+  2.x: their own uninstaller runs first, quietly, keeping their data;
+- a running WareFlow (this game, or the original) is asked to close first, with the original's words; it saves as it
+  quits;
+- the saves are never touched: the Unity game's are under `%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow`, the
+  original's under `%APPDATA%\WareFlow`, and the uninstaller removes only the files the installer put in.
+
+When it finds WareFlow 1.x (the Electron game) installed, it says before anything changes that 2.0.0 replaces it, and
+that the careers of 1.x stay on the computer but open in 2.0.0 only from an exported file (Export in 1.x, then Import
+a save here), with Cancel to export them first. `/S` installs silently and `/D=<folder>` picks the folder;
+`--updated`, `--force-run` and `--no-desktop-shortcut` work as electron-builder's did. The installer is not
+code-signed, so Windows shows "Windows protected your PC" the first time (More info → Run anyway), as for the original.
+
+**Publishing.** The Unity game's update check reads `latest.yml` from the latest release on `wareflow-releases`, so a
+2.x release needs one for 2.x copies to see it (`-LatestYml` writes it in electron-builder's format, with the
+installer's size and SHA-512). Installed 1.x copies read the same file: their updater would then download the 2.0.0
+installer on its own and run it silently when the game quits, replacing 1.x before its player has exported anything.
+Whether, and when, a release carries `latest.yml` is a decision to make before publishing 2.0.0. Nothing here
+publishes, tags or uploads.
 
 ## Running the tests
 
