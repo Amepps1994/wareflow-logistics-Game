@@ -405,6 +405,7 @@ namespace WareFlow.Game
             Line("Render scale", "The world's resolution as a share of the display's: lower is faster.", Ui.Segmented(GameSettings.RenderScale, System.Array.ConvertAll(GameSettings.RENDER_SCALES, v => (v, $"{v}%")), v => GameSettings.Set("renderScale", v)));
             Line("Frame rate", "Lower it to keep a laptop cool", Ui.Segmented(GameSettings.FrameCap, new[] { (0, "Display"), (60, "60"), (30, "30") }, v => GameSettings.Set("frameCap", v)));
             Line("Frame counter", null, Toggle("showFps", GameSettings.ShowFps));
+            BuildWindowSettings(c);
             // the operations settings belong to the site on screen, each site keeping its own (with a career behind the title screen)
             if (runner.Slot > 0)
             {
