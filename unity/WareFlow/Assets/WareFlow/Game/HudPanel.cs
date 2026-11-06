@@ -18,7 +18,8 @@ namespace WareFlow.Game
     /// The tabs under the top bar and the operations panel on the right (the original HUD's NavTabs and RightPanel): each
     /// tab opens its page, a second click closes it, and a count shows where something waits for the player. A thing
     /// picked in the world or from a list shows in the panel instead, with a way back to the page. The panel is rebuilt
-    /// a few times a second from the view models (Sim/UiModel), never while a mouse button is down, so clicks land.
+    /// a few times a second from the view models (Sim/UiModel), never while a mouse button is down, so clicks land, and
+    /// not at all while it is collapsed to its strip.
     /// </summary>
     public sealed partial class Hud
     {
@@ -337,6 +338,12 @@ namespace WareFlow.Game
             panel.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
             UpdatePanelBar(open);
             if (!open) return;
+            // collapsed to its strip (HudKeys.cs): nothing to draw, and drawn at once when it is shown again
+            if (panelCollapsed)
+            {
+                panelDirty = true;
+                return;
+            }
             if (!panelDirty && Time.unscaledTime < panelRefreshAt) return;
             // never between a press and its release: the button pressed would be gone before its click
             var mouse = Mouse.current;
