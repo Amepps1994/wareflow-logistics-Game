@@ -71,7 +71,9 @@ namespace WareFlow.Sim.Systems
         /// </summary>
         public static List<TrafficZone> TrafficZones(SiteLayout L)
         {
-            if (zoneCache.TryGetValue(L.signature, out var hit)) return hit;
+            // the cache is locked: the game reads it from one thread, the tests from several at once
+            lock (zoneCache)
+                if (zoneCache.TryGetValue(L.signature, out var hit)) return hit;
             var bounds = new Dictionary<string, Bounds>();
             var order = new List<string>();
             double cx0 = double.PositiveInfinity;
@@ -121,9 +123,14 @@ namespace WareFlow.Sim.Systems
                 for (int k = 0; k < 3; k++)
                     o.Add(new TrafficZone { id = ids[k], label = labels[k], kind = TrafficZoneKind.cross, x0 = x0 + k * third, x1 = x0 + (k + 1) * third, z0 = INTERIOR.crossZ - crossHalf, z1 = INTERIOR.crossZ + crossHalf });
             }
-            if (zoneCache.Count > 32) zoneCache.Clear();
-            zoneCache[L.signature] = o;
-            return o;
+            lock (zoneCache)
+            {
+                // made meanwhile on another thread: keep the one already handed out
+                if (zoneCache.TryGetValue(L.signature, out var made)) return made;
+                if (zoneCache.Count > 32) zoneCache.Clear();
+                zoneCache[L.signature] = o;
+                return o;
+            }
         }
 
         /// <summary>The bucket the reading at this sim time goes in (made, and the oldest dropped, when a new one starts).</summary>

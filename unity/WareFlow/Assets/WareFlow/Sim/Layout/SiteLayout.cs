@@ -378,6 +378,7 @@ namespace WareFlow.Sim.Layout
             return f.hub ? $"{b}.H{f.inDocks}" : b;
         }
 
+        /// <summary>Layouts by fixture signature. Locked: the game reads it from one thread, the tests from several at once.</summary>
         static readonly Dictionary<string, SiteLayout> cache = new Dictionary<string, SiteLayout>();
 
         /// <summary>Layout for a site in its current state (several sites may share one).</summary>
@@ -385,13 +386,16 @@ namespace WareFlow.Sim.Layout
         {
             var fixtures = Sites.EffectiveFixtures(key);
             string sig = FixtureSignature(fixtures);
-            if (!cache.TryGetValue(sig, out var L))
+            lock (cache)
             {
-                if (cache.Count > 32) cache.Clear();
-                L = BuildLayout(fixtures, sig);
-                cache[sig] = L;
+                if (!cache.TryGetValue(sig, out var L))
+                {
+                    if (cache.Count > 32) cache.Clear();
+                    L = BuildLayout(fixtures, sig);
+                    cache[sig] = L;
+                }
+                return L;
             }
-            return L;
         }
 
         /// <summary>The classic building's cold room and sorting area, as INTERIOR lays them out.</summary>
