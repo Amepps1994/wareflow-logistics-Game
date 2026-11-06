@@ -13,7 +13,8 @@ namespace WareFlow.Game
     public sealed partial class Hud
     {
         VisualElement firstOrderBox;
-        int firstOrderSession = -1;
+        /// <summary>The career (network) the card last looked at: another career on screen starts it afresh.</summary>
+        Network firstOrderNet;
         /// <summary>The player closed the card while the order was on its way (its payday still shows, once).</summary>
         bool firstOrderWaitClosed;
         /// <summary>The payday has been closed, or was already in when this career came on screen.</summary>
@@ -29,9 +30,9 @@ namespace WareFlow.Game
                 firstOrderBox = new VisualElement { name = "First order", pickingMode = PickingMode.Ignore };
                 leftStack.Insert(leftStack.IndexOf(tutorialCard) + 1, firstOrderBox);
             }
-            if (firstOrderSession != careerSession)
+            if (!ReferenceEquals(firstOrderNet, watchedNet))
             {
-                firstOrderSession = careerSession;
+                firstOrderNet = watchedNet;
                 firstOrderWaitClosed = false;
                 var then = OrderViews.FirstOrder(s);
                 firstOrderDone = then != null && then.paid;
