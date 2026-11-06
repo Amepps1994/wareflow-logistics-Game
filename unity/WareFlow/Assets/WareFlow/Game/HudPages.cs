@@ -344,18 +344,21 @@ namespace WareFlow.Game
 
         /// <summary>
         /// Stock tab (the original StockPanel): how full the racks are, every product's units on hand against its reorder
-        /// point (with an expedited reorder when it runs low), and the storage strategy that decides where put-aways go.
+        /// point (with an expedited reorder when it runs low), and the storage strategy that decides where put-aways go. A
+        /// parcel hub's page speaks of its holding rows, where the sorters push the cages and the strategy steers only the
+        /// forklifts (StockViews).
         /// </summary>
         void StockPage(VisualElement c, GameState s)
         {
             var w = Views.Summary(s);
             var rows = Views.InventoryRows(s);
+            var words = StockViews.Words(s);
             int low = rows.Count(r => r.active && (r.tone == Tone.bad || r.tone == Tone.warn));
             // the same tiles as the Overview's (Panel.module.css .tile)
             var tiles = Ui.Tiles();
             string zones = (w.coldCapacity > 0 ? $" · cold {w.coldUsed}/{w.coldCapacity}" : "") + (w.hazardUsed > 0 ? $" · hazard {w.hazardUsed}/{w.hazardCapacity}" : "");
             var stockTile = OverviewTile("Stock on hand", Ui.T(Format.FmtInt(w.stockUnits), Theme.FsSub, Theme.Ink900, true, false), Unit("units"), $"{w.used}/{w.capacity} positions · {Js.S(JsMath.Round(w.utilization * 100))}%{zones}", null, null, null, w.utilization, w.utilization > 0.9 ? Tone.warn : Tone.info);
-            stockTile.tooltip = "Units in rack storage, and how full the racks are.";
+            stockTile.tooltip = words.stockTip;
             tiles.Add(stockTile);
             var lowTile = OverviewTile("Running low", Ui.T(Js.S(low), Theme.FsSub, Theme.Ink900, true, false), Unit(low == 1 ? "product" : "products"), low > 0 ? "Reorder, or wait for the client’s next delivery" : "Everything is above its reorder point");
             lowTile.tooltip = "Products below their reorder point: orders for them may leave short.";
@@ -363,7 +366,7 @@ namespace WareFlow.Game
             tiles.style.marginTop = 4;
             c.Add(tiles);
             // .explainLine: medium weight, quiet ink, 12 px under the tiles
-            var explain = StylePa.Text("Stock rises when a delivery’s pallets land in the racks and falls as orders are picked. Each client keeps about eight hours of its orders here, so its deliveries follow what it sells.", Theme.FsMeta, Theme.Ink500, 500);
+            var explain = StylePa.Text(words.explain, Theme.FsMeta, Theme.Ink500, 500);
             explain.style.marginTop = 12;
             explain.style.marginLeft = 2;
             explain.style.marginRight = 2;
@@ -376,7 +379,7 @@ namespace WareFlow.Game
                 // Panel.module.css .row: 34 px, a hairline between rows
                 var row = Ui.Row(9);
                 StylePa.ListRow(row, body, 34);
-                row.tooltip =$"{r.sku} · {Format.Plural(r.pallets, "pallet")} in racks{(r.incoming > 0 ? $" · {Js.S(r.incoming)} incoming" : "")}{(r.reserved > 0 ? $" · {Format.Plural(r.reserved, "pallet")} reserved for orders" : "")}{(!string.IsNullOrEmpty(r.note) ? " · no client here orders it any more, so the client who left it takes it away" : "")}";
+                row.tooltip =$"{r.sku} · {Format.Plural(r.pallets, words.unit)} {words.kept}{(r.incoming > 0 ? $" · {Js.S(r.incoming)} incoming" : "")}{(r.reserved > 0 ? $" · {Format.Plural(r.reserved, words.unit)} reserved for orders" : "")}{(!string.IsNullOrEmpty(r.note) ? " · no client here orders it any more, so the client who left it takes it away" : "")}";
                 var swatch = new VisualElement();
                 swatch.style.width = 24;
                 swatch.style.height = 24;
@@ -388,7 +391,7 @@ namespace WareFlow.Game
                 var name = new VisualElement();
                 name.Add(StylePa.Text(r.name, Theme.FsMeta, Theme.Ink800, 600));
                 if (r.incoming > 0) name.Add(StylePa.Text($"+{Format.FmtInt(r.incoming)} arriving", Theme.FsCaption, Theme.Ink500, 500));
-                if (r.reserved > 0) name.Add(StylePa.Text($"{r.reserved} pallets reserved for orders", Theme.FsCaption, Theme.Ink500, 500));
+                if (r.reserved > 0) name.Add(StylePa.Text($"{r.reserved} {words.unit}s reserved for orders", Theme.FsCaption, Theme.Ink500, 500));
                 if (!string.IsNullOrEmpty(r.note)) name.Add(StylePa.Text(r.note, Theme.FsCaption, Theme.Ink500, 500));
                 // .rowQty: bold, right-aligned
                 var qty = StylePa.Text(Format.FmtInt(r.qty), Theme.FsMeta, Theme.Ink800, 700, false);

@@ -1,0 +1,214 @@
+using System;
+using System.Collections.Generic;
+using WareFlow.Sim.Config;
+using WareFlow.Sim.Data;
+using WareFlow.Sim.Layout;
+using WareFlow.Sim.Systems;
+using WareFlow.Sim.Tests.Ported;
+using WareFlow.Sim.UiModel;
+using Xunit;
+using static WareFlow.Sim.Config.Balance;
+using static WareFlow.Sim.Tests.Ported.Harness;
+
+namespace WareFlow.Sim.Tests
+{
+    /// <summary>
+    /// The Stock tab's words (UiModel/StockViews.cs): the classic building's page as it has always read, a parcel hub's
+    /// holding rows and what its storage strategy steers there (checked against the hub at work: the sorters push the
+    /// cages, the forklifts put back and re-slot them), and the storage map's row names.
+    /// </summary>
+    public class StockViewsTests
+    {
+        const double MIN = SIM_SECONDS_PER_GAME_MINUTE;
+        const double HOUR = 60 * MIN;
+
+        static readonly SlottingStrategy[] STRATEGIES = { SlottingStrategy.nearest, SlottingStrategy.demand, SlottingStrategy.grouped };
+
+        static StockWords WordsUnder(GameState s, SlottingStrategy m)
+        {
+            s.slotting.strategy = m;
+            return StockViews.Words(s);
+        }
+
+        [Fact(DisplayName = "the classic building's Stock tab reads as it always has: the racks, the nearest free rack slot, and each strategy's own line")]
+        public void TheClassicBuildingsStockTabReadsAsItAlwaysHas()
+        {
+            var h = Create();
+            Assert.False(Warehouse.IsHub(h.s));
+            var w = WordsUnder(h.s, SlottingStrategy.nearest);
+            Assert.False(w.hub);
+            Assert.Equal("Stock rises when a delivery’s pallets land in the racks and falls as orders are picked. Each client keeps about eight hours of its orders here, so its deliveries follow what it sells.", w.explain);
+            Assert.Equal("Units in rack storage, and how full the racks are.", w.stockTip);
+            Assert.Equal("pallet", w.unit);
+            Assert.Equal("in racks", w.kept);
+            Assert.Null(w.lead);
+            Assert.Equal(new[] { "The nearest free rack slot", "Fast movers near the docks, slow movers further in", "Next to pallets of the same product" }, w.titles);
+            Assert.Equal("Empty slot", w.emptyTip);
+            Assert.Equal("front (near the docks)", w.front);
+            Assert.Equal("nearest slot", w.aside);
+            Assert.Equal("Each pallet goes to the nearest free rack slot. Shortest put-away trips.", w.chosen);
+            w = WordsUnder(h.s, SlottingStrategy.demand);
+            Assert.Equal("by demand", w.aside);
+            Assert.Equal("Fast movers are kept near the docks and low in the racks, slow movers further in. Idle forklifts tidy up one pallet at a time.", w.chosen);
+            w = WordsUnder(h.s, SlottingStrategy.grouped);
+            Assert.Equal("grouped", w.aside);
+            Assert.Equal("Pallets go next to others of the same product, so stock is easy to find and count (fewer stock discrepancies).", w.chosen);
+        }
+
+        [Fact(DisplayName = "a parcel hub's Stock tab speaks of its holding rows, never of racks, and says the strategy steers the forklifts while the sorters push to the nearest free place")]
+        public void AParcelHubsStockTabSpeaksOfItsHoldingRows()
+        {
+            var h = Create(start: "unit");
+            Assert.True(Warehouse.IsHub(h.s));
+            var chosen = new HashSet<string>();
+            foreach (var m in STRATEGIES)
+            {
+                var w = WordsUnder(h.s, m);
+                Assert.True(w.hub);
+                Assert.Equal("cage", w.unit);
+                Assert.Equal("in the holding rows", w.kept);
+                Assert.Contains("holding rows", w.explain);
+                Assert.Contains("holding rows", w.stockTip);
+                Assert.Contains("The sorters push every cage to the nearest free place in the holding rows", w.lead);
+                Assert.Contains("forklifts", w.lead);
+                Assert.Equal(3, w.titles.Length);
+                var said = new List<string> { w.explain, w.stockTip, w.kept, w.aside, w.lead, w.chosen, w.emptyTip, w.front };
+                said.AddRange(w.titles);
+                foreach (var text in said)
+                {
+                    Assert.False(string.IsNullOrEmpty(text));
+                    Assert.DoesNotContain("rack", text, StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain("pallet", text, StringComparison.OrdinalIgnoreCase);
+                }
+                chosen.Add(w.chosen);
+            }
+            Assert.Equal(3, chosen.Count);
+            Assert.Equal("nearest place", WordsUnder(h.s, SlottingStrategy.nearest).aside);
+            Assert.Contains("idle forklifts", WordsUnder(h.s, SlottingStrategy.demand).chosen);
+            Assert.Contains("fewer stock discrepancies", WordsUnder(h.s, SlottingStrategy.grouped).chosen);
+        }
+
+        [Fact(DisplayName = "the storage map calls a hub's rows holding rows, by the names its places carry, and leaves the classic racks, the cold room and the hazard cage as they are")]
+        public void TheStorageMapCallsAHubsRowsHoldingRows()
+        {
+            var hub = Create(start: "unit");
+            var rows = StorageViews.View(hub.s).rows;
+            Assert.NotEmpty(rows);
+            int holding = 0;
+            foreach (var row in rows)
+            {
+                var (label, title) = StockViews.RowName(true, row);
+                if (row.title.StartsWith("Rack ", StringComparison.Ordinal))
+                {
+                    holding++;
+                    string n = row.title.Substring(5);
+                    Assert.Equal($"H{n}", label);
+                    Assert.Equal($"Holding row {n}", title);
+                    // the same name every place in it carries ("Holding row 2 · position 5")
+                    foreach (var col in row.cols)
+                        foreach (var cell in col)
+                            Assert.StartsWith($"{title} · ", cell.label);
+                }
+                else Assert.Equal((row.label, row.title), (label, title));
+            }
+            Assert.True(holding > 0, "the hub has holding rows");
+            Assert.Equal(("Cold", "Cold room"), StockViews.RowName(true, new StorageRow { label = "Cold", title = "Cold room" }));
+            Assert.Equal(("Haz", "Hazard cage"), StockViews.RowName(true, new StorageRow { label = "Haz", title = "Hazard cage" }));
+            var classic = Create();
+            foreach (var row in StorageViews.View(classic.s).rows) Assert.Equal((row.label, row.title), StockViews.RowName(false, row));
+        }
+
+        [Fact(DisplayName = "at a parcel hub the sorters fill the holding rows whatever the strategy, and only By demand do idle forklifts move cages between holding-row places")]
+        public void AtAParcelHubOnlyByDemandDoIdleForkliftsMoveCages()
+        {
+            foreach (var m in STRATEGIES)
+            {
+                var h = Create(start: "unit");
+                var L = h.L();
+                h.s.slotting.strategy = m;
+                int pushed = 0, reslots = 0;
+                var ends = new HashSet<string>();
+                for (int i = 0; i < 6; i++)
+                {
+                    h.Run(HOUR, () =>
+                    {
+                        var mv = h.s.slotting.move;
+                        if (mv != null)
+                        {
+                            ends.Add(mv.from);
+                            ends.Add(mv.to);
+                        }
+                        return false;
+                    });
+                    AutoResolve(h);
+                    pushed = Math.Max(pushed, h.s.metrics.pushedToday ?? 0);
+                    reslots = Math.Max(reslots, h.s.slotting.movesToday);
+                }
+                Assert.True(pushed > 0, $"{m}: the sorters pushed cages to the holding rows");
+                if (m == SlottingStrategy.demand)
+                {
+                    Assert.True(reslots > 0, "by demand, idle forklifts re-slotted cages");
+                    // between storage places (the hazard cage keeps its own), the holding rows among them
+                    foreach (var id in ends) Assert.Equal(SlotKind.rack, L.slots[id].kind);
+                    Assert.Contains(ends, id => L.slots[id].label.StartsWith("Holding row ", StringComparison.Ordinal));
+                }
+                else
+                {
+                    Assert.Equal(0, reslots);
+                    Assert.Empty(ends);
+                }
+            }
+        }
+
+        [Fact(DisplayName = "at a parcel hub a cage left in a staging lane when its truck leaves part-loaded is put back in a holding row by a forklift")]
+        public void AtAParcelHubACageLeftInAStagingLaneIsPutBackByAForklift()
+        {
+            var h = Create(start: "unit");
+            var L = h.L();
+            string left = null;
+            // the first order whose truck is at its door with some of it aboard and the rest still in the lane
+            bool sent = h.Run(10 * HOUR, () =>
+            {
+                AutoResolve(h);
+                foreach (var t in h.s.trucks.ValuesInPlace)
+                {
+                    if (t.direction != TruckDirection.outbound || !Helpers.IsDockedStatus(t)) continue;
+                    var sh = h.s.shipments[t.shipmentId];
+                    if (sh == null || sh.loaded < 1 || sh.loaded >= sh.totalPallets) continue;
+                    string staged = sh.palletIds.FindFirst(pid => h.s.pallets[pid]?.loc is PalletInSlot ps && L.slots[ps.slotId]?.kind == SlotKind.stage);
+                    if (staged == null || !h.cmd.DepartTruck(t.id).ok) continue;
+                    left = staged;
+                    return true;
+                }
+                return false;
+            });
+            Assert.True(sent, "a truck sent away part-loaded with a cage still in its lane");
+            Task putaway = null;
+            Assert.True(h.Run(2 * HOUR, () =>
+            {
+                var p = h.s.pallets[left];
+                var k = p?.taskId != null ? h.s.tasks[p.taskId] : null;
+                if (k != null && k.type == TaskType.putaway && k.destSlot != null) putaway = k;
+                return putaway != null;
+            }), $"{left} given a put-away");
+            Assert.Equal(SlotKind.rack, L.slots[putaway.destSlot].kind);
+            // (cold and hazard goods keep to their own rooms)
+            var storage = Products.Product(h.s.pallets[left].sku).storage;
+            if (storage != StorageType.cold && storage != StorageType.hazard) Assert.StartsWith("Holding row ", L.slots[putaway.destSlot].label);
+        }
+
+        [Fact(DisplayName = "reading the Stock tab's words leaves the state exactly as it was")]
+        public void ReadingTheStockWordsLeavesTheStateAsItWas()
+        {
+            foreach (var start in new[] { "classic", "unit" })
+            {
+                var h = Create(start: start);
+                h.Run(30 * MIN);
+                string before = Fingerprint(h.s);
+                StockViews.Words(h.s);
+                foreach (var row in StorageViews.View(h.s).rows) StockViews.RowName(Warehouse.IsHub(h.s), row);
+                Assert.Equal(before, Fingerprint(h.s));
+            }
+        }
+    }
+}
