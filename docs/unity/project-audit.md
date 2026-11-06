@@ -41,6 +41,11 @@ builds (VERIFIED). The audit confirmed one simulation defect that can freeze a d
 a memory leak on every world rebuild, wrong controls help, a guided first shift that describes the wrong building at
 the hub, door menus that offer choices the game refuses, and a dozen smaller faults (section 4).
 
+**Stage 1 outcome (2026-11-06).** All seven stage 1 packages are merged on the work branch with 49 new tests; 24 of
+the 26 defects are fixed (BUG-01 only for the manual pick-up; the re-slot half waits on D-PARITY), the suite passes
+with 0 failures, the acceptance check and the peaks baseline reproduce exactly, and the player builds and passes its
+smoke check. Details and what is still unverified are in the [implementation log](implementation-log.md).
+
 **The most important constraint.** Because the simulation is checked value for value against fixtures recorded from
 the TypeScript game, any change of simulation behaviour breaks those parity tests unless it is gated off in them. New
 gameplay therefore needs a decision about whether the Unity simulation may now diverge from the 1.x game (backlog
@@ -128,34 +133,34 @@ Severity: S1 blocker, S2 major, S3 minor, S4 cosmetic. "Confirmed" means a secon
 none of these was reproduced by running the game unless stated. Stage 1 status is in the
 [implementation log](implementation-log.md).
 
-| ID | Sev | Defect | Where | Stage 1 package |
+| ID | Sev | Defect | Where | Stage 1 |
 | --- | --- | --- | --- | --- |
-| BUG-01 | S2 | A forklift breakdown during a manual pick-up or a re-slot move leaves an orphaned job no forklift can take; the pallet stays claimed, so a docked truck can hold its door for good and the dock panel says forklifts are on the way. Inherited from the TypeScript game | `Sim/Systems/EventSystem.cs` BreakDown | F |
-| BUG-02 | S2 | A failed autosave is retried every frame (whole-network serialisation, an exception and a log line per frame) and the player is never told | `Game/GameRunner.cs` Update/Save | B |
-| BUG-03 | S2 | With Show Title off (editor), an unreadable slot 1 is silently replaced by a new game; the editor writes the player's real saves folder | `Game/GameRunner.cs` Awake | B |
-| BUG-04 | S2 | Every world rebuild (site switch, load, new game, dock direction, conveyor or sorter/breakroom change) leaks all static-world meshes; size unmeasured | `Game/WorldView.cs` Rebuild and the World builders | D |
-| BUG-05 | S2 | The controls help (H) gives the wrong mouse controls and leaves out most shortcuts; the README repeats the errors | `Game/HudOverlays.cs`, `unity/README.md` | C |
-| BUG-06 | S3 | The guided shift describes forklift unloading at the hub (its conveyor check reads Dock 2) and, in its opening seconds, says "Assign Dock 2", which the game refuses | `Game/HudTutorial.cs`, `Sim/UiModel/TutorialCopy.cs`, `Game/HudSelectionTrucks.cs` | A1 |
-| BUG-07 | S3 | Door buttons and right-click menus offer truck-door pairs the game always refuses (inbound at hub loading doors, outbound at conveyor doors) | `Game/HudSelectionTrucks.cs`, `Game/HudContextMenu.cs` | A1 |
-| BUG-08 | S3 | Continue can open the older career: the slot summary parses `savedAt` as a date and compares the reformatted strings | `Game/GameRunner.cs` Summary, `Game/HudTitle.cs` | B |
-| BUG-09 | S3 | Import overwrites a slot non-atomically, with no backup, and its write errors escape | `Game/GameRunner.cs` ImportFile | B |
-| BUG-10 | S3 | Rebinding a key from Settings opened over the game never accepts a key | `Game/HudControls.cs`, `Game/HudKeys.cs` | C |
-| BUG-11 | S3 | The day report never shows "Since your upgrade": upgrade notes go to a store the report never reads | `Game/HudPages4.cs`, `Game/HudOverlays.cs`, `Game/GameRunner.cs` | E |
-| BUG-12 | S3 | The player smoke check hangs on a bad picture path and always exits 0 | `Game/SmokeShot.cs` | B |
-| BUG-13 | S3 | The acceptance tool's check "stock not counted while on forks" can never fail (also in `scripts/acceptance.ts`) | `unity/Sim/WareFlow.Sim.Tools/Commands/Acceptance.cs` | F |
-| BUG-14 | S3 | Rain and snow allocate large arrays every frame | `Game/WorldWeather.cs` | D |
-| BUG-15 | S3 | A dock-direction or conveyor change rebuilds the whole world and snaps the cutaway shut | `Game/WorldView.cs`, `Game/WorldBuilding.cs` | D |
-| BUG-16 | S4 | The status line counts broken and in-service forklifts as busy | `Game/Hud.cs` | E |
-| BUG-17 | S4 | Interior floats ("Sorted", "+N …") rise through the closed roof (open since the 1.x hub sweep) | `Game/HudLabels.cs` | E |
-| BUG-18 | S4 | Caps Lock makes N go to the previous issue; numpad 8 can fire 8× and a shortcut bound to 8; hint letters ignore rebinding | `Game/HudKeys.cs`, `Game/HudControls.cs`, several pages | C |
-| BUG-19 | S4 | Profile `createdAt` is reset to 1970 on every read | `Game/PlayerProfile.cs` | B |
-| BUG-20 | S4 | Static settings-change handlers pile up across editor play sessions (domain reload is off) | `Game/GameRunner.cs`, `Hud.cs`, `HudTitle.cs`, `HudDebug.cs`, `WorldWear.cs` | B |
-| BUG-21 | S4 | The staff welfare figure stays stale after a breakroom, car park or office change made while paused | `Sim/Systems/StaffSystem.cs`, `Sim/Commands/OperationsCommands.cs` | E |
-| BUG-22 | S4 | Sound credits show raw file ids for five samples | `Game/SoundCredits.cs` | E |
-| BUG-23 | S4 | The collapsed right panel is rebuilt every 0.4 s; a removed decision card is still updated every frame; a static list of headlight renderers grows for ever | `Game/HudPanel.cs`, `Game/Hud.cs`, `Game/WorldNight.cs` | E, D |
-| BUG-24 | S4 | Per-frame strings and collections in the world sync grow with the number of pallets (GC cost unmeasured) | `Game/WorldPallets.cs`, `WorldView.cs`, `WorldOffice.cs`, `WorldHub.cs`, `WorldConveyors.cs` | D |
-| BUG-25 | S4 | The installer packs any stray file left in the player folder | `unity/Installer/build-installer.ps1` | backlog |
-| BUG-26 | S4 | The player ships no font licence (OFL) or third-party notices beside the sound credits | `Game/Editor/BuildTools.cs` | backlog |
+| BUG-01 | S2 | A forklift breakdown during a manual pick-up or a re-slot move leaves an orphaned job no forklift can take; the pallet stays claimed, so a docked truck can hold its door for good and the dock panel says forklifts are on the way. Inherited from the TypeScript game | `Sim/Systems/EventSystem.cs` BreakDown | F: fixed for a manual pick-up (regression tests); the re-slot half held back for parity (backlog RESLOT-1) |
+| BUG-02 | S2 | A failed autosave is retried every frame (whole-network serialisation, an exception and a log line per frame) and the player is never told | `Game/GameRunner.cs` Update/Save | B: fixed (waits 30 s, Saving failed card) |
+| BUG-03 | S2 | With Show Title off (editor), an unreadable slot 1 is silently replaced by a new game; the editor writes the player's real saves folder | `Game/GameRunner.cs` Awake | B: fixed |
+| BUG-04 | S2 | Every world rebuild (site switch, load, new game, dock direction, conveyor or sorter/breakroom change) leaks all static-world meshes; size unmeasured | `Game/WorldView.cs` Rebuild and the World builders | D: fixed (OwnedMesh; counter in the debug panel) |
+| BUG-05 | S2 | The controls help (H) gives the wrong mouse controls and leaves out most shortcuts; the README repeats the errors | `Game/HudOverlays.cs`, `unity/README.md` | C: fixed (help and README) |
+| BUG-06 | S3 | The guided shift describes forklift unloading at the hub (its conveyor check reads Dock 2) and, in its opening seconds, says "Assign Dock 2", which the game refuses | `Game/HudTutorial.cs`, `Sim/UiModel/TutorialCopy.cs`, `Game/HudSelectionTrucks.cs` | A1: fixed (VERIFIED in pictures) |
+| BUG-07 | S3 | Door buttons and right-click menus offer truck-door pairs the game always refuses (inbound at hub loading doors, outbound at conveyor doors) | `Game/HudSelectionTrucks.cs`, `Game/HudContextMenu.cs` | A1: fixed, plus the dock panel after the review (VERIFIED in pictures) |
+| BUG-08 | S3 | Continue can open the older career: the slot summary parses `savedAt` as a date and compares the reformatted strings | `Game/GameRunner.cs` Summary, `Game/HudTitle.cs` | B: fixed (tests) |
+| BUG-09 | S3 | Import overwrites a slot non-atomically, with no backup, and its write errors escape | `Game/GameRunner.cs` ImportFile | B: fixed (atomic, .bak kept) |
+| BUG-10 | S3 | Rebinding a key from Settings opened over the game never accepts a key | `Game/HudControls.cs`, `Game/HudKeys.cs` | C: fixed |
+| BUG-11 | S3 | The day report never shows "Since your upgrade": upgrade notes go to a store the report never reads | `Game/HudPages4.cs`, `Game/HudOverlays.cs`, `Game/GameRunner.cs` | E: fixed (tests for the store) |
+| BUG-12 | S3 | The player smoke check hangs on a bad picture path and always exits 0 | `Game/SmokeShot.cs` | B: fixed (VERIFIED: exit 0 with a picture, 1 on a bad path) |
+| BUG-13 | S3 | The acceptance tool's check "stock not counted while on forks" can never fail (also in `scripts/acceptance.ts`) | `unity/Sim/WareFlow.Sim.Tools/Commands/Acceptance.cs` | F: fixed (fault injection shows it can fail) |
+| BUG-14 | S3 | Rain and snow allocate large arrays every frame | `Game/WorldWeather.cs` | D: fixed |
+| BUG-15 | S3 | A dock-direction or conveyor change rebuilds the whole world and snaps the cutaway shut | `Game/WorldView.cs`, `Game/WorldBuilding.cs` | D: fixed (the cut is kept) |
+| BUG-16 | S4 | The status line counts broken and in-service forklifts as busy | `Game/Hud.cs` | E: fixed (tests) |
+| BUG-17 | S4 | Interior floats ("Sorted", "+N …") rise through the closed roof (open since the 1.x hub sweep) | `Game/HudLabels.cs` | E: fixed |
+| BUG-18 | S4 | Caps Lock makes N go to the previous issue; numpad 8 can fire 8× and a shortcut bound to 8; hint letters ignore rebinding | `Game/HudKeys.cs`, `Game/HudControls.cs`, several pages | C: fixed |
+| BUG-19 | S4 | Profile `createdAt` is reset to 1970 on every read | `Game/PlayerProfile.cs` | B: fixed (tests) |
+| BUG-20 | S4 | Static settings-change handlers pile up across editor play sessions (domain reload is off) | `Game/GameRunner.cs`, `Hud.cs`, `HudTitle.cs`, `HudDebug.cs`, `WorldWear.cs` | B: fixed |
+| BUG-21 | S4 | The staff welfare figure stays stale after a breakroom, car park or office change made while paused | `Sim/Systems/StaffSystem.cs`, `Sim/Commands/OperationsCommands.cs` | E: fixed (tests) |
+| BUG-22 | S4 | Sound credits show raw file ids for five samples | `Game/SoundCredits.cs` | E: fixed |
+| BUG-23 | S4 | The collapsed right panel is rebuilt every 0.4 s; a removed decision card is still updated every frame; a static list of headlight renderers grows for ever | `Game/HudPanel.cs`, `Game/Hud.cs`, `Game/WorldNight.cs` | E, D: fixed |
+| BUG-24 | S4 | Per-frame strings and collections in the world sync grow with the number of pallets (GC cost unmeasured) | `Game/WorldPallets.cs`, `WorldView.cs`, `WorldOffice.cs`, `WorldHub.cs`, `WorldConveyors.cs` | D: fixed |
+| BUG-25 | S4 | The installer packs any stray file left in the player folder | `unity/Installer/build-installer.ps1` | backlog (INST-1) |
+| BUG-26 | S4 | The player ships no font licence (OFL) or third-party notices beside the sound credits | `Game/Editor/BuildTools.cs` | backlog (LIC-1) |
 
 Not defects after checking: the rewards that skip the day's revenue figures match the TypeScript game and are an
 operating-profit view (a presentation gap, backlog FIN-1); the title backdrop going still is inherited and may be

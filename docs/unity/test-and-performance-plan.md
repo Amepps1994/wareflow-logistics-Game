@@ -8,11 +8,11 @@ what stage 1 adds, and how performance will be measured. Status words: **VERIFIE
 
 | Layer | What runs | How | Status |
 | --- | --- | --- | --- |
-| Simulation unit and parity tests | `unity/Sim/WareFlow.Sim.Tests`: 751 cases (600 Facts and 31 Theories in 78 classes; 62 classes are ports of the TypeScript `tests/*.test.ts`). Parity classes compare whole states, views, saves, the harness and the soundscape with fixtures recorded from the TypeScript game | `pwsh unity/Sim/test.ps1` (.NET 9 SDK only) | VERIFIED 2026-11-06 on branch base `b64cfde`: **738 passed, 13 skipped, 0 failed of 751**, 24 min 15 s (with other work running on the PC) |
+| Simulation unit and parity tests | `unity/Sim/WareFlow.Sim.Tests`: 751 cases (600 Facts and 31 Theories in 78 classes; 62 classes are ports of the TypeScript `tests/*.test.ts`). Parity classes compare whole states, views, saves, the harness and the soundscape with fixtures recorded from the TypeScript game | `pwsh unity/Sim/test.ps1` (.NET 9 SDK only) | VERIFIED 2026-11-06 on branch base `b64cfde`: **738 passed, 13 skipped, 0 failed of 751**, 24 min 15 s (with other work running on the PC); after stage 1, 800 cases (see the [implementation log](implementation-log.md)) |
 | Headless gates | `wareflow-sim acceptance` (19 checks of the opening), `peaks` (36 multi-day runs with gates against `tests/fixtures/peaks/baseline-hub.json`), `soak`, `career`, `workload`, `door-queue`, `traffic`, `trace` | `unity/Sim/WareFlow.Sim.Tools` (see `unity/README.md`) | CODE REVIEWED; stage 1 runs acceptance and peaks |
 | Unity player build | `WareFlow.Game.EditorTools.BuildTools.Windows` in batch mode | `Unity.exe -batchmode -quit -projectPath unity/WareFlow -executeMethod …` | VERIFIED 2026-11-06: "Build Finished, Result: Success", 9.3 min |
 | Screenshots with the HUD | `WareFlow.Game.EditorTools.HudShot.Run` (play mode in batch; steps such as `new:guided`, `tut:N`, `truck:ID`, `help:on`, `run:N`) | see `unity/README.md` | VERIFIED 2026-11-06: baseline pictures of the guided shift's dock step, the truck panel and the help taken (0.4 min a run with a warm Library) |
-| Player smoke check | `WareFlow.exe -wareflowSmoke -wareflowShot x.png` | | CODE REVIEWED: always exits 0 and can hang on a bad path (fixed in stage 1, package B) |
+| Player smoke check | `WareFlow.exe -wareflowSmoke -wareflowShot x.png` | | Before stage 1 it always exited 0 and could hang on a bad path. After package B: VERIFIED exit 0 with the picture written, exit 1 when the picture cannot be written or an error is logged |
 | Unity Test Framework (edit/play mode) | none | | MISSING: no test assemblies under `Assets`; `com.unity.test-framework` is only a transitive dependency |
 | CI | `.github/workflows/ci.yml` runs only the TypeScript game (typecheck, lint, tests, `sim:test`, Vite build); ESLint ignores `unity/` | GitHub Actions | MISSING for C#/Unity |
 
@@ -47,6 +47,8 @@ station or free placement. Where a brief test assumes otherwise, the row says wh
 | 2.8: 10–30 min accelerated run, no runaway memory or stuck work | `soak`, `career`, `traffic` detect stuck work but always exit 0 and measure no memory | PARTIAL | 30 sim-minute invariant run (package F); a gated soak stays in the backlog |
 
 ## 3. Stage 1 verification plan
+
+Carried out on 2026-11-06; what ran and what did not is in the [implementation log](implementation-log.md), section 5.
 
 Each package of stage 1 (see the implementation log) is checked as follows before it counts as done:
 

@@ -22,15 +22,15 @@ production readiness.
 Seven packages, each in its own commit series and merged on `claude/project-thread-5sd3tn`; results and evidence are
 in the [implementation log](implementation-log.md).
 
-| ID | Package | Pri | Effort | Flags | Fixes |
-| --- | --- | --- | --- | --- | --- |
-| A1 | The guided first shift and the door choices match the parcel hub | P0 | S | — | BUG-06, BUG-07 |
-| A2 | The first order's payment is shown; the order panel shows each line's allocation and what holds it | P1 | S | — | brief 1.3, 1.4 |
-| B | Save safety: no per-frame autosave retries and a visible notice, unreadable slots kept, atomic writes everywhere, correct latest-career choice, a smoke check that can fail, no piled-up handlers | P0 | S | — | BUG-02, 03, 08, 09, 12, 19, 20 |
-| C | The controls the game describes are the controls it has; rebinding works over the game | P0 | XS–S | — | BUG-05, 10, 18 |
-| D | The world stops leaking meshes on rebuild, keeps the cutaway, and stops per-frame allocations | P0 | S–M | — | BUG-04, 14, 15, 23 (part), 24 |
-| E | HUD truthfulness: down forklifts, interior floats, "Since your upgrade", welfare refresh, sound credit labels, no hidden rebuilds | P1 | S | — | BUG-11, 16, 17, 21, 22, 23 (part) |
-| F | The breakdown orphan fix with regression tests, the brief's scenario tests mapped to this game, the acceptance check fixed | P0 | S | SIM (bug fix only) | BUG-01, 13 |
+| ID | Package | Pri | Effort | Flags | Fixes | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| A1 | The guided first shift and the door choices match the parcel hub | P0 | S | — | BUG-06, BUG-07 | done; seen in the after-pictures |
+| A2 | The first order's payment is shown; the order panel shows each line's allocation and what holds it | P1 | S | — | brief 1.3, 1.4 | done; seen in the after-pictures (Reorder button not clicked in a running game) |
+| B | Save safety: no per-frame autosave retries and a visible notice, unreadable slots kept, atomic writes everywhere, correct latest-career choice, a smoke check that can fail, no piled-up handlers | P0 | S | — | BUG-02, 03, 08, 09, 12, 19, 20 | done; smoke exit codes run; the failure card not yet seen on screen |
+| C | The controls the game describes are the controls it has; rebinding works over the game | P0 | XS–S | — | BUG-05, 10, 18 | done; help seen; rebinding over a game not yet tried by hand |
+| D | The world stops leaking meshes on rebuild, keeps the cutaway, and stops per-frame allocations | P0 | S–M | — | BUG-04, 14, 15, 23 (part), 24 | done; mesh counter seen; rebuild counts and the profiler not yet measured |
+| E | HUD truthfulness: down forklifts, interior floats, "Since your upgrade", welfare refresh, sound credit labels, no hidden rebuilds | P1 | S | — | BUG-11, 16, 17, 21, 22, 23 (part) | done; pure parts tested |
+| F | The breakdown orphan fix with regression tests, the brief's scenario tests mapped to this game, the acceptance check fixed | P0 | S | SIM (bug fix only) | BUG-01, 13 | manual pick-up half of BUG-01 fixed; the re-slot half held back (RESLOT-1); BUG-13 fixed |
 
 ## 3. Next stages (recommended order)
 
@@ -59,6 +59,11 @@ in the [implementation log](implementation-log.md).
 | RESCUE | An opt-in rescue loan the first time cash crosses the credit line (setting off by default) | P2 | M | SIM, ID | gameplay depth | D-SCOPE |
 | PLAYTEST | A person plays the first 15 minutes of the Unity build on a clean profile and notes every confusion | P1 | M | — | player-facing correctness | A1, A2 |
 | HUB-BAL | The known hub balance issues from 1.x: evening jam at the loading doors, the Regional 10 collapse, reputation swings | P2 | L | SIM | gameplay depth | D-PARITY |
+| RESLOT-1 | The re-slot half of BUG-01: a breakdown during a re-slot move leaves the move with no destination. Either fix (keep the move's slot, or cancel the move) makes the `classic-demand` storage fixture count 6 re-slots where the TypeScript game recorded 5, so it needs D-PARITY (b) and that fixture re-recorded; the regression test is written and skipped with the reason. `ForkliftSystem.CancelTaskBack` drops a non-manual move's destination the same way (player interrupt, lane-shut handback) | P1 | S | SIM | player-facing correctness | D-PARITY |
+| KEYS-LAYOUT | Keys that work by position (W A S D, Q E, [ ]) on non-US layouts: a shortcut can be bound to the character such a key types (AZERTY Z), and on QWERTZ the ] key types + and also zooms. The original read [ ] by character and moved pan to the letters; port that (found by the stage 1 review; already in the 2.0.0 port) | P2 | S | — | player-facing correctness | — |
+| HUB-STOCK | The Stock page at a hub says stock "lands in the racks" and offers the Nearest / By demand / Grouped storage choice, while the sorters push each cage to the nearest free holding-row place; find where the choice still applies at a hub (forklift put-aways such as the repack bench go through `SlottingSystem.ChooseStorageSlot`) and say so on the page (seen in the stage 1 after-pictures) | P2 | S | — | player-facing correctness | — |
+| REORDER-CHIP | The Stock page's Reorder chip offers a reorder past the credit line (the command refuses it with a message); give it the order panel's credit check | P3 | XS | — | player-facing correctness | — |
+| SAVE-NOTICE-SHOT | Add HudShot steps that make saving fail (a read-only slot) and open Settings over the game while binding, so the save-failure card and rebinding over a game get pictures | P2 | S | — | production readiness | B, C |
 
 ## 4. Deferred on purpose (identity changes; only with D-SCOPE)
 
