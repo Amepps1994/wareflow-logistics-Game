@@ -49,6 +49,8 @@ namespace WareFlow.Game.EditorTools
             PlayerSettings.visibleInBackground = true;
             PlayerSettings.allowFullscreenSwitch = false;
             PlayerSettings.forceSingleInstance = false;
+            // straight into the title screen, as the original opened (Unity 6 lets every plan leave the splash out)
+            PlayerSettings.SplashScreen.show = false;
         }
 
         /// <summary>The game's name, company, version and icon (GameVersion; the icon from Resources/AppIcon.png).</summary>
