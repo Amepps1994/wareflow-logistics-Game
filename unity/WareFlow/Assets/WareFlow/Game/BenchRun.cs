@@ -99,6 +99,8 @@ namespace WareFlow.Game
             public bool listed;
             /// <summary>Frames this capture with a value above zero (none: the column is left blank).</summary>
             public int positive;
+            /// <summary>Frames this capture whose reading counted (see Record), and the readings left out over the whole run.</summary>
+            public int read, rejected;
             public double sum;
         }
 
@@ -416,7 +418,7 @@ namespace WareFlow.Game
             gcGrowth = 0;
             foreach (var c in counters)
             {
-                c.positive = 0;
+                c.positive = c.read = 0;
                 c.sum = 0;
             }
         }
@@ -439,7 +441,15 @@ namespace WareFlow.Game
                 if (!c.on) continue;
                 double v = c.rec.LastValue;
                 if (c.time) v /= 1e6;
+                // a counter can miss a frame: GPU Frame Time then reads a huge negative number on the RTX (seen in the
+                // first player run), so a negative reading, or a time over 10 s, is left out and counted
+                if (v < 0 || double.IsNaN(v) || (c.time && v > 10000))
+                {
+                    c.rejected++;
+                    continue;
+                }
                 c.sum += v;
+                c.read++;
                 if (v > 0) c.positive++;
             }
             frames++;
@@ -481,8 +491,10 @@ namespace WareFlow.Game
             foreach (var c in counters)
             {
                 // a counter with nothing above zero in the whole capture is one this player does not fill: blank, not 0
+                // a time is the mean over the frames that had one (0 is a frame with no reading); a count, over the
+                // frames whose reading counted
                 if (!c.on || c.positive == 0 || n == 0) row[c.column] = JValue.CreateNull();
-                else row[c.column] = Math.Round(c.sum / n, c.time ? 3 : 0);
+                else row[c.column] = Math.Round(c.sum / (c.time ? c.positive : c.read), c.time ? 3 : 0);
             }
             row["gc_growth_bytes_per_frame"] = Num(all > 0 ? (double)gcGrowth / all : double.NaN, 0);
             row["total_used_mb"] = Math.Round(total / 1048576.0, 1);
@@ -527,7 +539,7 @@ namespace WareFlow.Game
             var counterInfo = new JArray();
             if (counters != null)
                 foreach (var c in counters)
-                    counterInfo.Add(new JObject { ["column"] = c.column, ["counter"] = c.used, ["category"] = c.usedCategory, ["unit"] = c.unit, ["listed"] = c.listed, ["recording"] = c.on });
+                    counterInfo.Add(new JObject { ["column"] = c.column, ["counter"] = c.used, ["category"] = c.usedCategory, ["unit"] = c.unit, ["listed"] = c.listed, ["recording"] = c.on, ["readingsLeftOut"] = c.rejected });
             var summary = new JObject
             {
                 ["mode"] = "bench",
