@@ -295,6 +295,7 @@ namespace WareFlow.Game
                 stats.Add(cell);
             }
             debugPanel.Add(stats);
+            BuildMeshCount(debugPanel);
 
             // .ok / .fail: the last tool's answer
             debugLast = Ui.T("", Theme.FsCaption, StyleTs.DebugOk);
@@ -361,6 +362,7 @@ namespace WareFlow.Game
             }
             if (t < debugRefreshAt) return;
             debugRefreshAt = t + 0.25f;
+            UpdateMeshCount();
             int pending = 0, active = 0;
             foreach (var k in s.tasks.ValuesInPlace)
             {
@@ -383,6 +385,33 @@ namespace WareFlow.Game
             };
             for (int i = 0; i < v.Length; i++)
                 if (debugStats[i].text != v[i]) debugStats[i].text = v[i];
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // The meshes in memory (a check that rebuilding the world frees the meshes it built: OwnedMesh)
+
+        Label debugMeshes;
+
+        /// <summary>A line under the counters: the meshes built for the world that are alive now, and every mesh loaded.</summary>
+        void BuildMeshCount(VisualElement panel)
+        {
+            var row = Ui.Row(6, false);
+            row.style.marginTop = 2;
+            debugMeshes = Ui.T("", Theme.FsMeta, Theme.Paper);
+            Ui.Grow(debugMeshes);
+            debugMeshes.style.unityTextAlign = TextAnchor.UpperRight;
+            var term = Ui.T("meshes", Theme.FsMeta, StyleTs.DebugTerm, false, false);
+            term.style.flexShrink = 0;
+            Ui.Kids(row, term, debugMeshes);
+            panel.Add(row);
+        }
+
+        /// <summary>With the counters (four times a second, only while the panel is open).</summary>
+        void UpdateMeshCount()
+        {
+            if (debugMeshes == null) return;
+            string v = $"{OwnedMesh.Live} world · {Resources.FindObjectsOfTypeAll<Mesh>().Length} in all";
+            if (debugMeshes.text != v) debugMeshes.text = v;
         }
     }
 }
