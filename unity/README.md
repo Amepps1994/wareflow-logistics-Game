@@ -11,8 +11,8 @@ of work are in the port plan (a Claude Doc shared in the project). This folder h
 | `WareFlow/Assets/WareFlow/Scenes/WareFlow.unity` | The game's scene (build scene 0) |
 | `Sim/WareFlow.Sim/` | The same simulation sources compiled as a .NET library (netstandard2.1), so tests and tools run without the editor |
 | `Sim/WareFlow.Sim.Tests/` | xUnit tests. `Fixtures/*.json.gz` are what the TypeScript game computes, for the port to be checked against |
-| `Sim/WareFlow.Sim.Tools/` | Headless runs of the simulation (acceptance, peaks, soak, career, trace; to come) |
-| `Sim/Dump/` | The scripts that write the fixtures from the TypeScript sources |
+| `Sim/WareFlow.Sim.Tools/` | The headless tools (`wareflow-sim`): the original `scripts/*.ts` (acceptance, peaks, soak, career, workload, door-queue, traffic) and a state trace against the TypeScript game; see below |
+| `Sim/Dump/` | The scripts that write the fixtures from the TypeScript sources, and the trace's TypeScript side (`trace-dump.ts`) |
 
 ## Playing it in the editor
 
@@ -67,6 +67,56 @@ npx.cmd tsx unity/Sim/Dump/save-dump.ts unity/Sim/WareFlow.Sim.Tests/Fixtures/sa
 
 then gzip each to `*.json.gz` and delete the `.json`. The save dump reads `tests/fixtures/saves`, copied to
 `Fixtures/saves` for the C# side.
+
+## The headless tools
+
+`Sim/WareFlow.Sim.Tools` is a console app, `wareflow-sim`, with the original `scripts/*.ts` as its commands: the same
+seeds, scenarios, scripted player (`Lib/CareerPlayer.cs`, from `scripts/lib/careerPlayer.ts`), arguments, output and
+gates, on the C# simulation. Build it once, then run the exe (the suites start copies of it, one run each, as the
+originals start copies of themselves):
+
+```
+dotnet build unity/Sim/WareFlow.Sim.Tools -c Release
+$sim = "unity/Sim/WareFlow.Sim.Tools/bin/Release/net9.0/wareflow-sim.exe"
+& $sim acceptance                                    # npm run sim:test: the opening's 19 checks, exit 1 on a failure
+& $sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json   # npm run sim:peaks: the 36-run suite and its gates
+& $sim soak 60                                       # npm run sim:soak
+& $sim career 48 20481                               # npm run sim:career
+& $sim workload all --seeds=12 --json=audit.json     # npm run sim:workload
+& $sim door-queue audit.json --fit                   # scripts/door-queue.ts (reads either side's audit)
+& $sim traffic all 6 60                              # npm run sim:traffic
+& $sim trace unit 20481 --against=ts.json            # the first tick where the port and the original differ
+```
+
+| Command | Original | What it does |
+| --- | --- | --- |
+| `acceptance` | `scripts/acceptance.ts` | The tutorial opening: TRK-2481 assigned to Dock 2, unloaded pallet by pallet, stored, paid; pass or fail |
+| `peaks [scenarios] [--seeds=N] [--hours=H] [--par=8] [--json=f] [--baseline=f] [--baseline-out=f --label=t] [--reintroduce=v1.10-admission] [--player=…]` | `scripts/peaks.ts` (+ `lib/peakScenarios`, `lib/peakMeter`, `tests/invariants.ts`) | grow (12 seeds), grow-reload, grown, regional4, regional10 (6 each); the gates: collapses, median reputation and on-time share (3 points), revenue and shipments (5 %), dock dwell p95, own-door starvation, invariants, orphaned jobs, economy faults, save/reload fidelity. `peaks replay <scenario> <seed>` and `peaks save <scenario> <seed> <day> <hour> <file>` as the original's, and its experiment players (`--player=forecast`, `appointments`, `appointments-paid`, `maintenance`, `offpeak`, `service-advice`, `service-weigh`, `service-poor`, `offpeak-advice`, `offpeak-poor`, `--callouts=pay`, `--planner=strict`, `--service-hour=H`, `--classic=1`) |
+| `soak [minutes] [upgrades] [seed] [storage] [level]` | `scripts/soak.ts` | Autopilot with events auto-resolved, a report every two sim minutes, anything still for five flagged |
+| `career [hours] [seed] [maxLoad] [reportEvery] [unit\|classic] [decide] [grow\|save\|expand\|hybrid] [network] [--player=forecast] [--save=f] [--trace=d:h-d:h]` | `scripts/career.ts` (+ `lib/progressWatch`, `lib/nightTrace`) | The career check: pacing, levels, cash, the stuck/quiet detector, `summary-json` |
+| `workload [scenarios] [--seeds=N] [--hours=H] [--par=8] [--json=f] [--player=forecast]` | `scripts/workload-audit.ts` (+ `lib/workloadProbe`) | Hour-by-hour limits against the capacity forecast, 12 scenarios |
+| `door-queue <audit.json> [--fit] [--loss=mae] [--marks=a,b] [--sweep] [--csv=f]` | `scripts/door-queue.ts` | The door-queue models against the audit's measured waits |
+| `traffic [scenario\|all\|staged\|everything] [seeds] [minutes] [verbose] [diag] [--json=f]` | `scripts/traffic.ts` | Forklift traffic: drive-throughs, stalls, waits, overlaps, invariants, the backlog |
+| `trace <opening> <seed> [--ticks=259200] [--every=30] [--from=0] [--out=f] [--against=ts.json] [--state-at=T --state-out=f]`, `trace diff <ts.json> <cs.json>` | `Dump/trace-dump.ts` | A fingerprint of the state every `--every` ticks (below) |
+
+Openings for the trace: `classic` (the three-dock building), `unit` (a new career's parcel hub), `site:<id>` (a site
+opened at level 3) and `peaks:<scenario>` (a suite scenario with the career check's player and its staged events; the
+bare openings have no player: events lapse to their defaults). The fingerprint is the state as a save writes it, each
+object's keys in order and null members left out, numbers as JavaScript prints them, hashed with SHA-256 (16 hex
+digits), for the whole state and for each top-level member. To find the first tick where the port parts from the
+original:
+
+```
+npx.cmd tsx unity/Sim/Dump/trace-dump.ts unit 20481 ts.json                 # the TypeScript side (from the repository root)
+& $sim trace unit 20481 --against=ts.json --state-out=cs-state.json         # FIRST DIFFERENCE at tick T: the members that differ
+npx.cmd tsx unity/Sim/Dump/trace-dump.ts unit 20481 ts1.json --from=<T-30> --every=1 --ticks=<T>   # then tick by tick
+& $sim trace unit 20481 --against=ts1.json --from=<T-30> --every=1 --ticks=<T> --state-out=cs-state.json
+npx.cmd tsx unity/Sim/Dump/trace-dump.ts unit 20481 x.json --ticks=<t> --state-at=<t> --state-out=ts-state.json
+& $sim trace diff ts-state.json cs-state.json                               # the paths that differ
+```
+
+The suites' runs are deterministic, so the C# suite reproduces a baseline file exactly when the simulation does:
+`peaks --baseline-out=f` writes the same summaries and per-run numbers as `tests/fixtures/peaks/baseline-hub.json`.
 
 ## Screenshots from the command line
 
@@ -134,8 +184,11 @@ in seven scenarios, every eighth of a day (`Dump/views-dump.ts` makes `Fixtures/
 
 The port computes the same doubles as the TypeScript game, not merely close ones: `JsMath` reproduces V8's sin, cos,
 atan2, exp (fdlibm), hypot and round, `OrderedMap` keeps the insertion order JavaScript objects iterate in, and
-`Js.StableSort` is stable as `Array.prototype.sort` is. That is what lets a seeded run be compared tick for tick with
-the original.
+`Js.StableSort` is stable as `Array.prototype.sort` is. Numbers print as JavaScript prints them: `Js.S` is
+`String(x)` (all the shortest round-trip digits, never a decimal conversion's fifteen), `Format.ToFixed` is
+`toFixed` (an exact tie rounds up, 28.25 to "28.3", where .NET's "F" format rounds it to even), and `Format.Fmt1` is
+`Intl.NumberFormat`'s one decimal. That is what lets a seeded run be compared tick for tick with the original (the
+trace above), and the tools' reports line for line.
 
 ## Opening the project
 

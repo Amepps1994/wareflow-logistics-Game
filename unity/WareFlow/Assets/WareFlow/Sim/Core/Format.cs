@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Numerics;
 using WareFlow.Sim.Config;
 
 namespace WareFlow.Sim
@@ -11,7 +12,16 @@ namespace WareFlow.Sim
 
         public static string FmtInt(double n) => MathUtil.Round(n).ToString("N0", EnUs);
 
-        public static string Fmt1(double n) => n.ToString("N1", EnUs);
+        /// <summary>
+        /// `Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })`: ICU rounds the shortest
+        /// decimal form of the number half away from zero (12.25 → "12.3"), where .NET's "N1" rounds a tie to even.
+        /// </summary>
+        public static string Fmt1(double n)
+        {
+            if (!Js.Finite(n) || Math.Abs(n) >= 1e27) return n.ToString("N1", EnUs);
+            var d = decimal.Parse(Math.Abs(n).ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
+            return (n < 0 ? "-" : "") + Math.Round(d, 1, MidpointRounding.AwayFromZero).ToString("N1", EnUs);
+        }
 
         public static string FmtMoney(double n, bool sign = false, bool compact = false)
         {
@@ -33,8 +43,46 @@ namespace WareFlow.Sim
             return n > 0 ? "+" + v : n < 0 ? "−" + v.Replace("-", "") : v;
         }
 
-        /// <summary>JavaScript's `Number.prototype.toFixed`.</summary>
-        public static string ToFixed(double n, int digits) => n.ToString("F" + digits, CultureInfo.InvariantCulture);
+        /// <summary>
+        /// JavaScript's `Number.prototype.toFixed`, exactly: the integer n nearest to x × 10^digits for the double's exact
+        /// value, the larger n on a tie (28.25 → "28.3", 2.5 → "3"), and no sign on −0. (.NET's "F" format rounds an
+        /// exact tie to even, "28.2" and "2", and writes "-0.0".)
+        /// </summary>
+        public static string ToFixed(double n, int digits)
+        {
+            if (double.IsNaN(n)) return "NaN";
+            if (double.IsInfinity(n) || Math.Abs(n) >= 1e21) return Js.S(n);
+            string sign = "";
+            if (n < 0)
+            {
+                sign = "-";
+                n = -n;
+            }
+            string m = ScaledRound(n, digits).ToString(CultureInfo.InvariantCulture);
+            if (digits > 0)
+            {
+                if (m.Length <= digits) m = new string('0', digits + 1 - m.Length) + m;
+                m = m.Substring(0, m.Length - digits) + "." + m.Substring(m.Length - digits);
+            }
+            return sign + m;
+        }
+
+        /// <summary>The whole number nearest to x × 10^f (x ≥ 0) for x's exact binary value; a tie goes up.</summary>
+        static BigInteger ScaledRound(double x, int f)
+        {
+            long bits = BitConverter.DoubleToInt64Bits(x);
+            int exp = (int)((bits >> 52) & 0x7FF);
+            long man = bits & 0xFFFFFFFFFFFFFL;
+            if (exp == 0) exp = 1;
+            else man |= 1L << 52;
+            int e = exp - 1075;
+            var num = new BigInteger(man) * BigInteger.Pow(10, f);
+            if (e >= 0) return num << e;
+            var den = BigInteger.One << -e;
+            var q = BigInteger.DivRem(num, den, out var r);
+            if (r * 2 >= den) q += 1;
+            return q;
+        }
 
         /// <summary>Game clock for a sim time: "09:40".</summary>
         public static string ClockString(double simTime)

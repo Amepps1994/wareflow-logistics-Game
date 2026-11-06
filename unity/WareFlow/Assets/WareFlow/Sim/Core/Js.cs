@@ -11,29 +11,42 @@ namespace WareFlow.Sim
     /// </summary>
     public static class Js
     {
-        /// <summary>A number as JavaScript prints it in a template string: `${x}` (shortest round-trip, no culture).</summary>
+        /// <summary>
+        /// A number as JavaScript prints it in a template string: `${x}` (Number::toString: the shortest digits that
+        /// round-trip, laid out plain from 1e-6 up to 1e21 and with an exponent outside that, no culture). The digits are
+        /// .NET's shortest round-trip ones ("R"), never a decimal conversion, which keeps only 15 of them.
+        /// </summary>
         public static string S(double x)
         {
             if (double.IsNaN(x)) return "NaN";
             if (double.IsPositiveInfinity(x)) return "Infinity";
             if (double.IsNegativeInfinity(x)) return "-Infinity";
             if (x == 0) return "0";
-            if (x == Math.Floor(x) && Math.Abs(x) < 1e21) return ((decimal)x).ToString(CultureInfo.InvariantCulture);
-            double ax = Math.Abs(x);
-            if (ax >= 1e-6 && ax < 1e21)
+            if (x == Math.Floor(x) && Math.Abs(x) < 1e15) return ((long)x).ToString(CultureInfo.InvariantCulture);
+            string sign = x < 0 ? "-" : "";
+            string r = Math.Abs(x).ToString("R", CultureInfo.InvariantCulture);
+            // the digits and where the decimal point goes: x = 0.digits × 10^n
+            int ePos = r.IndexOfAny(new[] { 'E', 'e' });
+            int exp10 = 0;
+            string mant = r;
+            if (ePos >= 0)
             {
-                // "R" gives the shortest round-trip digits; expand any exponent it chose into plain decimals
-                string r = x.ToString("R", CultureInfo.InvariantCulture);
-                if (r.IndexOf('E') < 0) return r;
-                return ((decimal)x).ToString(CultureInfo.InvariantCulture);
+                exp10 = int.Parse(r.Substring(ePos + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+                mant = r.Substring(0, ePos);
             }
-            // tiny or huge: JavaScript's exponent form ("1e-7", "1.5e+21")
-            string e = x.ToString("R", CultureInfo.InvariantCulture);
-            int k = e.IndexOf('E');
-            if (k < 0) return e;
-            string mant = e.Substring(0, k);
-            int exp = int.Parse(e.Substring(k + 1), CultureInfo.InvariantCulture);
-            return mant + "e" + (exp >= 0 ? "+" : "-") + Math.Abs(exp).ToString(CultureInfo.InvariantCulture);
+            int dot = mant.IndexOf('.');
+            string whole = dot >= 0 ? mant.Substring(0, dot) : mant;
+            string all = dot >= 0 ? whole + mant.Substring(dot + 1) : whole;
+            string trimmed = all.TrimStart('0');
+            int n = whole.Length + exp10 - (all.Length - trimmed.Length);
+            string digits = trimmed.TrimEnd('0');
+            int k = digits.Length;
+            if (k <= n && n <= 21) return sign + digits + new string('0', n - k);
+            if (0 < n && n <= 21) return sign + digits.Substring(0, n) + "." + digits.Substring(n);
+            if (-6 < n && n <= 0) return sign + "0." + new string('0', -n) + digits;
+            int e = n - 1;
+            string es = (e >= 0 ? "+" : "-") + Math.Abs(e).ToString(CultureInfo.InvariantCulture);
+            return sign + (k == 1 ? digits : digits.Substring(0, 1) + "." + digits.Substring(1)) + "e" + es;
         }
 
         public static string S(int x) => x.ToString(CultureInfo.InvariantCulture);
