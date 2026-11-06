@@ -391,7 +391,7 @@ namespace WareFlow.Game
                 var name = new VisualElement();
                 name.Add(StylePa.Text(r.name, Theme.FsMeta, Theme.Ink800, 600));
                 if (r.incoming > 0) name.Add(StylePa.Text($"+{Format.FmtInt(r.incoming)} arriving", Theme.FsCaption, Theme.Ink500, 500));
-                if (r.reserved > 0) name.Add(StylePa.Text($"{r.reserved} {words.unit}s reserved for orders", Theme.FsCaption, Theme.Ink500, 500));
+                if (r.reserved > 0) name.Add(StylePa.Text($"{Format.Plural(r.reserved, words.unit)} reserved for orders", Theme.FsCaption, Theme.Ink500, 500));
                 if (!string.IsNullOrEmpty(r.note)) name.Add(StylePa.Text(r.note, Theme.FsCaption, Theme.Ink500, 500));
                 // .rowQty: bold, right-aligned
                 var qty = StylePa.Text(Format.FmtInt(r.qty), Theme.FsMeta, Theme.Ink800, 700, false);
