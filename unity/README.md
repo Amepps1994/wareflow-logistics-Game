@@ -253,7 +253,8 @@ is written to `-shotOut` itself). Leave out `-quit`: it quits once the pictures 
 `run:80000` takes the noon game into the evening), `zoom:D` clears the selection and sets the camera's distance,
 `look:x:z:d` closes the panel and puts the camera on a plan point (`look:x:z:d:yaw:pitch` turns it too; yaw 15 looks
 north, 195 south), `cutaway:on` (off, auto, setting) overrides the Cutaway setting for the pictures that follow, `weather:rain` (snow, fog, overcast, site) forces
-the weather, `cash:N`, `level:x`, `upgrade:Id` and `conveyor:D1` set the game up, `title:menu` and
+the weather, `cash:N`, `level:x`, `upgrade:Id` and `conveyor:D1` set the game up, `assign:TRK-2481:N1` gives a truck
+a door as its Assign button does, `title:menu` and
 `title:settings` open the title screen, and with `-shotSaves -wareflowSaveDir <folder>` also `new:quick`,
 `new:guided`, `save:x`, `import:<file>` and `load:N` work the save slots in that folder. `-shotUnit` starts the
 parcel hub. The HUD's own states: `account:menu` (`editor`, `off`), `settings:game` (Settings over the game; `off`),
