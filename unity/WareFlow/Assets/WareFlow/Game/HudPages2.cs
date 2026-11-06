@@ -770,7 +770,7 @@ namespace WareFlow.Game
                 bool affordable = cash >= next.cost;
                 string nextName = next.name;
                 Ui.Kids(bottom, Ui.Grow(Ui.T(adds, 11, Ui.ToneColor(Tone.info))), Ui.T(Format.FmtMoney(next.cost), 12, affordable ? Ui.Ink : Ui.ToneColor(Tone.bad), true, false),
-                    Ui.Btn("Grow", () => Order(() => cmd.ExpandWarehouse(), $"Now a {nextName.ToLowerInvariant()}"), ready && affordable, ready && affordable, blocker ?? Blockers.CashBlocker(cash, next.cost, $"Growing into a {nextName.ToLowerInvariant()}") ?? $"Grow for {Format.FmtMoney(next.cost)}"));
+                    Ui.Btn("Grow", () => Order(() => Warned(cmd.ExpandWarehouse()), $"Now a {nextName.ToLowerInvariant()}"), ready && affordable, ready && affordable, blocker ?? Blockers.CashBlocker(cash, next.cost, $"Growing into a {nextName.ToLowerInvariant()}") ?? $"Grow for {Format.FmtMoney(next.cost)}"));
                 box.Add(bottom);
             }
             else box.Add(Ui.T($"✓ {(s.building == null ? "Built before warehouse sizes: it takes every truck." : "The largest size: artics, large and major contracts.")}", 11, Ui.ToneColor(Tone.good)));

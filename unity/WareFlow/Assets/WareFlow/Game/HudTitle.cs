@@ -387,6 +387,7 @@ namespace WareFlow.Game
             vol.RegisterValueChangedCallback(e => GameSettings.Set("volume", Math.Round(e.newValue, 2)));
             Line("Volume", null, vol);
             Line("Yard ambience", "The yard's background sound", Toggle("ambience", GameSettings.Ambience));
+            c.Add(SoundCreditsView.Build());
             Section("World");
             Line("Labels", "Chips over trucks and forklifts: the busy ones, all of them, or only what you select", Choice("labels", GameSettings.Labels, new[] { ("smart", "Smart"), ("all", "All"), ("off", "Off") }));
             Line("Cutaway", "The walls and roof come away close in or for something inside", Choice("cutaway", GameSettings.Cutaway, new[] { ("auto", "Auto"), ("on", "Always"), ("off", "Never") }));

@@ -66,6 +66,7 @@ namespace WareFlow.Game
         {
             if (r == null) return;
             if (r.ok) Sound(SoundId.click);
+            else Warned(r);
             Toast(r.message, "", r.ok ? NotificationSeverity.info : NotificationSeverity.warning);
             panelDirty = true;
         }
@@ -588,7 +589,7 @@ namespace WareFlow.Game
             var match = BUSIEST.Match(before);
             string moved = match.Success ? match.Groups[1].Value : "";
             string change = r.ok && moved.Contains("→") ? $": {moved}" : "";
-            Run(() => r.ok ? CommandResult.Ok($"{def.name} purchased{change}") : r);
+            Run(() => r.ok ? CommandResult.Ok($"{def.name} purchased{change}") : Warned(r));
         }
     }
 }
