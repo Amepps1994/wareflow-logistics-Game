@@ -486,12 +486,7 @@ namespace WareFlow.Game
             if (panelScroll != null) panelScroll.scrollOffset = Vector2.zero;
         }
 
-        Button YardFocusButton(EntityRef r) => Ui.Btn("Focus", () =>
-        {
-            var s = runner.Net.Active.state;
-            var p = Describe.EntityWorldPos(s, GetLayout(s), r);
-            if (p != null) Camera.main?.GetComponent<CameraRig>()?.Focus(p.Value.x, p.Value.z);
-        }, false, true, "Focus camera (F)", 11);
+        // (Focus and Follow are on the panel bar for every page: HudKeys.AddPanelBarButtons)
 
         /// <summary>Run an order unless it is off (the original perform).</summary>
         void RunYardOrder(YardOrder a)
@@ -574,7 +569,7 @@ namespace WareFlow.Game
             double condition = JsMath.Round(t.condition);
 
             TruckUi.Head(c, $"{(inbound ? "Inbound" : "Outbound")} · {TRUCK_KIND_LABEL[t.kind]}", t.id, t.priority, $"{carrier} · {t.plate}",
-                Describe.TRUCK_STATUS_LABEL[t.status], Describe.TRUCK_STATUS_TONE[t.status], YardFocusButton(new EntityRef(EntityKind.truck, id)));
+                Describe.TRUCK_STATUS_LABEL[t.status], Describe.TRUCK_STATUS_TONE[t.status]);
             TruckUi.Hint(c, $"{Describe.TruckActivity(s, t)}{(t.hold ? " · on hold" : "")}").style.marginTop = 6;
 
             if (progress != null) TruckUi.ProgressBlock(c, inbound ? "Unloading" : "Loading", $"{done}/{total} pallets · {Js.S(JsMath.Round(progress.Value * 100))}%", progress.Value);
@@ -681,8 +676,7 @@ namespace WareFlow.Game
             double speed = JsMath.Round(y.speed * 10) / 10;
             double blocked = JsMath.Round(y.blockedFor);
 
-            TruckUi.Head(c, "Yard tractor · terminal tractor", y.id, false, "Guides trucks onto the docks", Describe.TRACTOR_STATUS_LABEL[y.status], Describe.TRACTOR_STATUS_TONE[y.status],
-                YardFocusButton(new EntityRef(EntityKind.tractor, y.id)));
+            TruckUi.Head(c, "Yard tractor · terminal tractor", y.id, false, "Guides trucks onto the docks", Describe.TRACTOR_STATUS_LABEL[y.status], Describe.TRACTOR_STATUS_TONE[y.status]);
             TruckUi.Hint(c, Describe.TractorActivity(s, y)).style.marginTop = 6;
             if (y.status == TractorStatus.yielding && blocked > 6) TruckUi.Note(c, $"Waiting {Js.S(blocked)}s for trucks to pass. It backs off if it is in a truck's way.", Tone.warn);
 
