@@ -57,6 +57,9 @@ namespace WareFlow.Game
         Dictionary<string, (string seg, double at)> seenAt = new Dictionary<string, (string, double)>();
         readonly Dictionary<string, double> segMoved = new Dictionary<string, double>();
         readonly Dictionary<string, List<Transform>> piecePool = new Dictionary<string, List<Transform>>();
+        /// <summary>Each frame's loads on the line by kind and the stretches whose rollers turned (kept, and cleared each frame).</summary>
+        readonly Dictionary<string, int> pieceCounts = new Dictionary<string, int>();
+        readonly HashSet<string> turnedSegs = new HashSet<string>();
         readonly List<Transform> trays = new List<Transform>();
         ConveyorSegment trayLoop;
         double trayAt, trayTime = -1;
@@ -537,7 +540,11 @@ namespace WareFlow.Game
         void UpdateConveyors(GameState s, float alpha, float dt, bool paused)
         {
             if (lineRoot == null || net == null) return;
-            var counts = new Dictionary<string, int> { ["sack"] = 0, ["parcel"] = 0, ["carton"] = 0 };
+            var counts = pieceCounts;
+            counts.Clear();
+            counts["sack"] = 0;
+            counts["parcel"] = 0;
+            counts["carton"] = 0;
             segMoved.Clear();
             seenAt.Clear();
             foreach (var p in s.pallets.ValuesInPlace)
@@ -576,7 +583,8 @@ namespace WareFlow.Game
 
         void TurnRollers(GameState s, float dt, bool paused)
         {
-            var turned = new HashSet<string>();
+            var turned = turnedSegs;
+            turned.Clear();
             if (!paused)
                 foreach (var kv in segMoved)
                 {

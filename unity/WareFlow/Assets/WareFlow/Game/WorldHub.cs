@@ -56,10 +56,19 @@ namespace WareFlow.Game
             return (new Vec3(p.x, p.y + 0.02, p.z + side * (CONVEYOR.width / 2 + 0.05)), foot);
         }
 
+        // the hub's key as last made, and what from (it is checked every frame)
+        string hubKeyMade, hubKeySignature, hubKeyNet;
+
         void SyncHub(GameState s, SiteLayout L, float alpha)
         {
             var n = net;
-            string key = L.hub && n != null && L.sort != null ? $"{L.signature}|{n.key}" : "";
+            string key = "";
+            if (L.hub && n != null && L.sort != null)
+            {
+                if (hubKeyMade == null || L.signature != hubKeySignature || n.key != hubKeyNet)
+                    (hubKeySignature, hubKeyNet, hubKeyMade) = (L.signature, n.key, $"{L.signature}|{n.key}");
+                key = hubKeyMade;
+            }
             if (key != hubKey)
             {
                 hubKey = key;
@@ -250,10 +259,17 @@ namespace WareFlow.Game
             PlaceSlides(now);
         }
 
+        /// <summary>Pieces placed this frame by kind (kept, and cleared each frame).</summary>
+        readonly Dictionary<string, int> slideCounts = new Dictionary<string, int>();
+
         /// <summary>The pieces of each sliding consignment: down the chute one after another, then a short drop into the cage.</summary>
         void PlaceSlides(double now)
         {
-            var counts = new Dictionary<string, int> { ["sack"] = 0, ["parcel"] = 0, ["carton"] = 0 };
+            var counts = slideCounts;
+            counts.Clear();
+            counts["sack"] = 0;
+            counts["parcel"] = 0;
+            counts["carton"] = 0;
             foreach (var d in drops.Values)
             {
                 var c = Chute(d.slot);

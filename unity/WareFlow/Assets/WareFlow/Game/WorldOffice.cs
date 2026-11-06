@@ -209,9 +209,28 @@ namespace WareFlow.Game
             return $"{s.siteId}:{s.upgrades.Get(UpgradeId.siteOffice)}:{s.upgrades.Get(UpgradeId.carPark)}:{(s.upgrades.Get(UpgradeId.pedestrianBarriers) > 0 ? 1 : 0)}:{L.building.x1}:{string.Join(",", ids)}";
         }
 
+        // what the site key was last made from (checked every frame): the key is made again only when one of them changes
+        string siteKeyNow, siteKeySite;
+        SiteLayout siteKeyLayout;
+        double siteKeyEdge;
+        int siteKeyOffice, siteKeyCarPark;
+        bool siteKeyBarriers;
+
+        /// <summary>SiteKey now, without its list and strings every frame (a layout never changes once made: the same layout has the same doors).</summary>
+        string SiteKeyNow(GameState s, SiteLayout L)
+        {
+            int office = s.upgrades.Get(UpgradeId.siteOffice), carPark = s.upgrades.Get(UpgradeId.carPark);
+            bool barriers = s.upgrades.Get(UpgradeId.pedestrianBarriers) > 0;
+            if (siteKeyNow != null && s.siteId == siteKeySite && ReferenceEquals(L, siteKeyLayout) && L.building.x1 == siteKeyEdge && office == siteKeyOffice && carPark == siteKeyCarPark && barriers == siteKeyBarriers)
+                return siteKeyNow;
+            (siteKeySite, siteKeyLayout, siteKeyEdge) = (s.siteId, L, L.building.x1);
+            (siteKeyOffice, siteKeyCarPark, siteKeyBarriers) = (office, carPark, barriers);
+            return siteKeyNow = SiteKey(s, L);
+        }
+
         void SyncSiteBuildings(GameState s, SiteLayout L)
         {
-            string key = SiteKey(s, L);
+            string key = SiteKeyNow(s, L);
             if (key == siteKey && siteRoot != null) return;
             siteKey = key;
             if (siteRoot != null) Destroy(siteRoot.gameObject);
