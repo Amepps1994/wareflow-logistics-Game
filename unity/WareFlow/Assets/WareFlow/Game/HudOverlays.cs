@@ -87,8 +87,6 @@ namespace WareFlow.Game
             stack.Insert(1, milestoneBox);
             int at = toasts != null && toasts.parent == stack ? stack.IndexOf(toasts) : stack.childCount;
             stack.Insert(at, reportBox);
-            // the cards in the column take over from the single decision card at the bottom (Update still keeps its pause bookkeeping)
-            card?.RemoveFromHierarchy();
 
             overlayLayer = new VisualElement { name = "Overlays", pickingMode = PickingMode.Ignore };
             OvFill(overlayLayer);
