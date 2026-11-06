@@ -15,7 +15,9 @@ namespace WareFlow.Game
     /// go by the character typed and can be moved to another key. A binding is kept in the settings (`keybinds`, as the
     /// original saves it: the actions moved off their default key, each by the lower-case character that now types it).
     /// The shortcut handler (HudKeys) turns the character typed back into the default one its switch knows
-    /// (<see cref="Resolve"/>), and a default letter whose action has moved is inert, so nothing fires twice.
+    /// (<see cref="Resolve"/>), and a default letter whose action has moved is inert, so nothing fires twice. A key that
+    /// goes by where it sits does only that on any layout: no shortcut can be moved to the character the layout prints
+    /// on it (Z on the W key of an AZERTY keyboard), and the character it types fires no shortcut (<see cref="OnPositionalKey"/>).
     /// </summary>
     public static class Keybinds
     {
@@ -54,7 +56,8 @@ namespace WareFlow.Game
         /// <summary>
         /// The keys that stay fixed: Space, the speed digits, pan and rotate by position, zoom, the sites, the debug panel.
         /// The speed digits are every digit a speed key types: the top row's 1 to 4 and the number pad's 1, 2, 4 and 8
-        /// (GameRunner), so a shortcut on 8 would fire with the number pad's 8× as well.
+        /// (GameRunner), so a shortcut on 8 would fire with the number pad's 8× as well. What another layout prints on
+        /// the keys that go by position is refused as well (<see cref="KeyAllowed"/>).
         /// </summary>
         static readonly HashSet<string> RESERVED = new HashSet<string> { " ", "1", "2", "3", "4", "8", "w", "a", "s", "d", "q", "e", "+", "=", "-", "_", "[", "]", "`", "?", "Escape", "Tab" };
 
@@ -88,8 +91,48 @@ namespace WareFlow.Game
             }
         }
 
-        /// <summary>A key a shortcut may be moved to: one printed character that is not one of the fixed keys.</summary>
-        public static bool KeyAllowed(string key) => key != null && key.Length == 1 && !char.IsWhiteSpace(key[0]) && !char.IsControl(key[0]) && !RESERVED.Contains(key.ToLowerInvariant());
+        /// <summary>
+        /// A key a shortcut may be moved to: one printed character that is not one of the fixed keys, nor what the
+        /// player's layout prints on a key that goes by where it sits (AZERTY's Z on the W key would pan and fire it).
+        /// </summary>
+        public static bool KeyAllowed(string key) => key != null && key.Length == 1 && !char.IsWhiteSpace(key[0]) && !char.IsControl(key[0]) && !RESERVED.Contains(key.ToLowerInvariant()) && !OnPositionalKey(key);
+
+        /// <summary>How many keys go by where they sit (<see cref="PositionalKey"/>).</summary>
+        const int POSITIONAL = 10;
+
+        /// <summary>The keys that go by where they sit: pan (W A S D) and rotate (Q E) in CameraRig, the top row's speed keys 1 to 4 in GameRunner.</summary>
+        static UnityEngine.InputSystem.Controls.KeyControl PositionalKey(Keyboard kb, int i) => i switch
+        {
+            0 => kb.wKey,
+            1 => kb.aKey,
+            2 => kb.sKey,
+            3 => kb.dKey,
+            4 => kb.qKey,
+            5 => kb.eKey,
+            6 => kb.digit1Key,
+            7 => kb.digit2Key,
+            8 => kb.digit3Key,
+            _ => kb.digit4Key,
+        };
+
+        /// <summary>
+        /// Whether the player's layout prints `key` (one character, either case) on a key that goes by where it sits, or
+        /// with `held` on one held down now or pressed this frame: Z for the W key on AZERTY, O for the S key on Dvorak, R
+        /// and F for the S and E keys on Colemak. False with no keyboard.
+        /// </summary>
+        public static bool OnPositionalKey(string key, bool held = false)
+        {
+            var kb = Keyboard.current;
+            if (kb == null || key == null || key.Length != 1) return false;
+            for (int i = 0; i < POSITIONAL; i++)
+            {
+                var k = PositionalKey(kb, i);
+                if (k == null || (held && !k.isPressed && !k.wasPressedThisFrame)) continue;
+                string printed = k.displayName;
+                if (printed != null && printed.Length == 1 && string.Equals(printed, key, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
 
         /// <summary>The character bound to an action now.</summary>
         public static string BoundKey(string id, Dictionary<string, string> kb) => kb != null && kb.TryGetValue(id, out var k) ? k : BY_ID[id].key;
