@@ -420,6 +420,11 @@ namespace WareFlow.Sim.Save
                 ["devToolsUsed"] = freshState.progress.devToolsUsed,
             };
             o["progress"] = Over(freshProgress, state["progress"]);
+            // a daily target that does not read right: the original keeps it as it was until the network reads it and drops
+            // it (Network: readDaily); the typed record cannot hold it, so it is dropped here, and the network sets a new one
+            var progress = (JObject)o["progress"];
+            var daily = progress["daily"];
+            if (daily != null && daily.Type != JTokenType.Null && Daily.ReadDaily(daily) == null) progress.Remove("daily");
             foreach (var k in new[] { "scheduler", "counters", "settings", "tutorial" }) o[k] = Over((JObject)fresh[k], state[k]);
             // the building's size: kept when it reads right; without one the site is from before sizes and keeps its fixtures
             if (state["building"] is JObject b && IsNumber(b["size"]) && Warehouse.IsWarehouseSize((double)b["size"]))
