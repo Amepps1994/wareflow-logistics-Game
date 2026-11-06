@@ -16,8 +16,9 @@ namespace WareFlow.Game
 
         /// <summary>
         /// Write `text` to `path` (UTF-8, as File.WriteAllText writes it), the file it replaces kept as `backupPath` when
-        /// that is given. Null when it worked, or why it did not (the system's own words): it never throws, and on a
-        /// failure the file there before is left as it was and the .tmp beside it is taken away.
+        /// that is given. Null when it worked, or why it did not (the system's own words): it never throws. On a failure
+        /// the file there before is left as it was (or, when a replace failed part way, the new text is moved in and the
+        /// write counts as done), and the .tmp beside it is taken away unless it is the last copy of the text.
         /// </summary>
         public static string WriteAtomic(string path, string text, string backupPath)
         {
