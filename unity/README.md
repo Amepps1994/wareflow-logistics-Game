@@ -279,7 +279,7 @@ its own for its settings (the bench refuses to run without one: it changes the G
 
 ```
 $b = "$env:TEMP\wareflow-bench"; New-Item -ItemType Directory -Force $b | Out-Null
-$exe = "unity/Build/WareFlow/WareFlow.exe"
+$exe = (Resolve-Path unity/Build/WareFlow/WareFlow.exe).Path
 $p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowBench $b\hub.csv -wareflowSaveDir $b\saves-hub -logFile $b\hub.log -screen-fullscreen 1 -screen-width 1920 -screen-height 1080"; $p.ExitCode
 $p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowBench $b\classic.csv -wareflowBenchClassic -wareflowSaveDir $b\saves-classic -logFile $b\classic.log -screen-fullscreen 1 -screen-width 1920 -screen-height 1080"; $p.ExitCode
 $p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowLeakCheck $b\leaks.csv -wareflowSaveDir $b\saves-leaks -logFile $b\leaks.log"; $p.ExitCode
