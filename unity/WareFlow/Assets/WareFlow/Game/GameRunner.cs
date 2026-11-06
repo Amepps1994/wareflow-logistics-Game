@@ -12,22 +12,6 @@ using WareFlow.Sim.Save;
 
 namespace WareFlow.Game
 {
-    /// <summary>What a save slot holds, for the title screen (the original's SaveSummary).</summary>
-    public sealed class SlotSummary
-    {
-        public int slot;
-        public int day;
-        public double time;
-        public double cash;
-        public string siteId;
-        public int sites;
-        public int level;
-        public string savedAt;
-        public bool devToolsUsed;
-        /// <summary>The file is there but could not be read.</summary>
-        public bool unreadable;
-    }
-
     /// <summary>
     /// Runs the C# simulation in play mode: the company's network of sites, advanced every frame by the real time passed
     /// at the chosen speed, the world view drawing the site on screen and the HUD over it. Space pauses and resumes; the
@@ -102,7 +86,12 @@ namespace WareFlow.Game
 
         /// <summary>The saves are in a folder given on the command line, not the player's own.</summary>
         public static bool SaveDirOverridden => Array.IndexOf(Environment.GetCommandLineArgs(), "-wareflowSaveDir") >= 0;
-        public static string SlotPath(int slot) => Path.Combine(SaveDir, $"slot{slot}.json");
+        public static string SlotPath(int slot) => SlotStore.SlotPath(SaveDir, slot);
+
+        SlotStore store;
+
+        /// <summary>The save slots' files in SaveDir (reading, saving, importing, exporting and deleting them), what goes wrong logged as a warning.</summary>
+        SlotStore Store => store ??= new SlotStore(SaveDir, m => Debug.LogWarning(m));
 
         void Awake()
         {
@@ -168,24 +157,7 @@ namespace WareFlow.Game
             new Network(new[] { InitialState.CreateInitialState(new NewGameOptions { tutorial = tutorial, seed = seed, unit = unit }) });
 
         /// <summary>A slot's career as a network, or null (no file, or one that cannot be read).</summary>
-        static Network ReadSlot(int slot, out JToken settings)
-        {
-            settings = null;
-            try
-            {
-                var loaded = SaveSystem.RestoreSave(File.ReadAllText(SlotPath(slot)));
-                if (loaded == null) return null;
-                var states = new List<GameState> { loaded.state };
-                states.AddRange(loaded.others);
-                settings = loaded.settings;
-                return new Network(states, loaded.selectedSite);
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning($"WareFlow: slot {slot} could not be read ({e.Message}).");
-                return null;
-            }
-        }
+        Network ReadSlot(int slot, out JToken settings) => Store.Read(slot, out settings);
 
         /// <summary>Put a network on screen.</summary>
         void Use(Network n)
@@ -244,59 +216,10 @@ namespace WareFlow.Game
         // ------------------------------------------------------------------ save slots
 
         /// <summary>What each slot holds (null for an empty one).</summary>
-        public SlotSummary[] Summaries()
-        {
-            var all = new SlotSummary[SAVE.slots];
-            for (int k = 1; k <= SAVE.slots; k++) all[k - 1] = Summary(k);
-            return all;
-        }
-
-        readonly Dictionary<int, (DateTime at, SlotSummary sum)> summaryCache = new Dictionary<int, (DateTime, SlotSummary)>();
-
-        SlotSummary Summary(int slot)
-        {
-            var path = SlotPath(slot);
-            if (!File.Exists(path)) return null;
-            var at = File.GetLastWriteTimeUtc(path);
-            if (summaryCache.TryGetValue(slot, out var hit) && hit.at == at) return hit.sum;
-            var sum = new SlotSummary { slot = slot };
-            try
-            {
-                // read as SaveSystem.RestoreSave reads a save's text: savedAt stays the ISO string it was written as (not a
-                // date, whose text would be the month first), and the slot is unreadable here exactly when loading fails
-                JToken raw;
-                using (var reader = new JsonTextReader(new StringReader(File.ReadAllText(path))) { FloatParseHandling = FloatParseHandling.Double, DateParseHandling = DateParseHandling.None })
-                    raw = JToken.ReadFrom(reader);
-                var loaded = SaveSystem.RestoreSave(raw);
-                if (loaded == null) sum.unreadable = true;
-                else
-                {
-                    var s = loaded.state;
-                    sum.day = s.day;
-                    sum.time = s.time;
-                    sum.cash = s.economy.cash;
-                    sum.siteId = s.siteId;
-                    sum.sites = 1 + loaded.others.Count;
-                    sum.level = s.progress.level;
-                    foreach (var o in loaded.others) sum.level = Math.Max(sum.level, o.progress.level);
-                    sum.devToolsUsed = s.progress.devToolsUsed;
-                    sum.savedAt = raw["savedAt"] is JValue v && v.Type == JTokenType.String ? (string)v : at.ToString("o");
-                }
-            }
-            catch
-            {
-                sum.unreadable = true;
-            }
-            summaryCache[slot] = (at, sum);
-            return sum;
-        }
+        public SlotSummary[] Summaries() => Store.Summaries();
 
         /// <summary>The first slot with nothing in it, or 0 when all are in use.</summary>
-        public int FreeSlot()
-        {
-            for (int k = 1; k <= SAVE.slots; k++) if (!File.Exists(SlotPath(k))) return k;
-            return 0;
-        }
+        public int FreeSlot() => Store.FreeSlot();
 
         /// <summary>Start a new career (guided or a quick start) in a slot, replacing what it held.</summary>
         public void StartNew(bool tutorial, int slot)
@@ -393,12 +316,7 @@ namespace WareFlow.Game
         /// <summary>Delete a slot's career (kept beside it as a .deleted file, in case).</summary>
         public void DeleteSlot(int slot)
         {
-            var path = SlotPath(slot);
-            if (!File.Exists(path)) return;
-            var gone = path + ".deleted";
-            if (File.Exists(gone)) File.Delete(gone);
-            File.Move(path, gone);
-            summaryCache.Remove(slot);
+            if (!Store.Delete(slot)) return;
             if (slot == Slot)
             {
                 // the career on screen was that one: the world goes on behind the title screen, unsaved
@@ -411,57 +329,39 @@ namespace WareFlow.Game
         /// <summary>Copy a slot's save to a file of the player's choosing.</summary>
         public bool ExportSlot(int slot, string to)
         {
-            try
-            {
-                if (slot == Slot) SaveNow();
-                File.Copy(SlotPath(slot), to, true);
-                return true;
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning($"WareFlow: could not export slot {slot}: {e.Message}");
-                return false;
-            }
+            if (slot == Slot) SaveNow();
+            return Store.Export(slot, to);
         }
 
         /// <summary>Take in a save file exported from WareFlow (this game or the original) into a slot; the reason when it is refused.</summary>
         public string ImportFile(string from, int slot)
         {
-            string text;
-            try
-            {
-                text = File.ReadAllText(from);
-            }
-            catch (Exception e)
-            {
-                return $"The file could not be read: {e.Message}";
-            }
-            LoadResult loaded;
-            try
-            {
-                loaded = SaveSystem.RestoreSave(text);
-            }
-            catch
-            {
-                loaded = null;
-            }
-            if (loaded == null) return "That file is not a WareFlow save, or it is from a newer version.";
-            // written whole or not at all, the career it replaces kept beside it as a .bak
-            string path = SlotPath(slot);
-            string why = SafeFile.WriteAtomic(path, text, path + ".bak");
-            if (why != null)
-            {
-                Debug.LogWarning($"WareFlow: could not import {from} into slot {slot} ({path}): {why}");
-                return $"The save could not be written to slot {slot}: {why}";
-            }
+            string why = Store.Import(from, slot);
+            if (why != null) return why;
             if (slot == Slot)
             {
                 Slot = 0;
                 Practice = false;
                 careerSpeed = null;
             }
-            summaryCache.Remove(slot);
             return null;
+        }
+
+        /// <summary>
+        /// Put the backup of a slot that cannot be read in its place (SlotStore.RestoreBackup: the file that could not be
+        /// read is kept beside it as `keptAs`); the reason when it could not be.
+        /// </summary>
+        public string RestoreBackup(int slot, out string keptAs)
+        {
+            string why = Store.RestoreBackup(slot, out keptAs);
+            if (why == null && slot == Slot)
+            {
+                // as after an import: the career on screen is not saved over what was put in its place
+                Slot = 0;
+                Practice = false;
+                careerSpeed = null;
+            }
+            return why;
         }
 
         /// <summary>Back to the title screen: the career is saved and pauses behind it.</summary>
@@ -495,8 +395,7 @@ namespace WareFlow.Game
             {
                 var active = Net.Active.state;
                 var others = Net.States.Filter(s => s != active);
-                string text = SaveSystem.Serialize(SaveSystem.MakeSaveFile(active, GameSettings.All, others));
-                why = SafeFile.WriteAtomic(path, text, path + ".bak");
+                why = Store.Save(Slot, active, others, GameSettings.All);
             }
             catch (Exception e)
             {
@@ -512,7 +411,6 @@ namespace WareFlow.Game
             }
             if (SaveError != null) Debug.Log($"WareFlow: slot {Slot} saved again.");
             SaveError = null;
-            summaryCache.Remove(Slot);
             return true;
         }
 

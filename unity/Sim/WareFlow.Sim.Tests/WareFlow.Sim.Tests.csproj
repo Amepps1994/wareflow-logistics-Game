@@ -22,9 +22,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The game's few files with no Unity in them (writing files safely, the latest saved career, the profile), tested as they are. -->
+    <!-- The game's few files with no Unity in them (writing files safely, the latest saved career, the save slots' files, the profile), tested as they are. -->
     <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\SafeFile.cs" Link="Game\SafeFile.cs" />
     <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\SlotOrder.cs" Link="Game\SlotOrder.cs" />
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\SlotStore.cs" Link="Game\SlotStore.cs" />
     <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\PlayerProfile.cs" Link="Game\PlayerProfile.cs" />
   </ItemGroup>
 
