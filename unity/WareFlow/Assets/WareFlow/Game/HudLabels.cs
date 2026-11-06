@@ -52,15 +52,16 @@ namespace WareFlow.Game
         readonly List<FloatEl> floats = new List<FloatEl>();
         int labelFrame;
 
-        static readonly Color PaperC = Color.white;
-        static readonly Color InkC = Palette.Hex("#14203b");
-        static readonly Color SubC = Palette.Hex("#5b6785");
-        static readonly Color SelectC = Palette.Hex("#2554e8");
-        static readonly Color HoverEdge = Palette.Hex("#8fb1ff");
-        static readonly Color GreenC = Palette.Hex("#1f9d62");
-        static readonly Color AmberC = Palette.Hex("#f0a020");
-        static readonly Color RedC = Palette.Hex("#e0483e");
-        static readonly Color GreyDot = Palette.Hex("#a7b0c6");
+        // global.css .wf-wl: white chips in ink, the selected one blue, a hovered one ringed in light blue; the dots and bars in the status fills
+        static readonly Color PaperC = Theme.Paper;
+        static readonly Color InkC = Theme.Ink900;
+        static readonly Color SubC = Theme.Ink500;
+        static readonly Color SelectC = Theme.Blue600;
+        static readonly Color HoverEdge = Theme.Blue300;
+        static readonly Color GreenC = Theme.Green500;
+        static readonly Color AmberC = Theme.Amber500;
+        static readonly Color RedC = Theme.Red500;
+        static readonly Color GreyDot = Theme.Ink300;
 
         /// <summary>The layer the labels live in, under everything else of the HUD.</summary>
         void BuildLabels(VisualElement root)
@@ -242,10 +243,12 @@ namespace WareFlow.Game
             Ui.Round(l.dot, 4);
             l.dot.style.marginRight = 6;
             l.el.Add(l.dot);
-            l.title = Ui.T("", 13, InkC, true, false);
+            // .wf-wl__t bold at the meta size; .wf-wl__s medium at the caption size
+            l.title = Ui.T("", Theme.FsMeta, InkC, true, false);
+            l.title.style.letterSpacing = 0.13f;
             l.title.pickingMode = PickingMode.Ignore;
             l.el.Add(l.title);
-            l.sub = Ui.T("", 12, SubC, false, false);
+            l.sub = StyleOv.T("", Theme.FsCaption, SubC, 500, false);
             l.sub.pickingMode = PickingMode.Ignore;
             l.el.Add(l.sub);
             l.bar = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -266,14 +269,19 @@ namespace WareFlow.Game
         static void StyleLabel(LabelEl l, LabelSpec s)
         {
             bool sel = s.tone == LabelTone.select;
-            var bg = sel ? SelectC : s.tone == LabelTone.warn ? Palette.Hex("#fff8e8") : s.tone == LabelTone.bad ? Palette.Hex("#fff0ee") : PaperC;
+            var bg = sel ? SelectC : s.tone == LabelTone.warn ? StyleOv.LabelWarnBg : s.tone == LabelTone.bad ? StyleOv.LabelBadBg : PaperC;
             var e = l.el.style;
             e.backgroundColor = bg;
             l.arrow.style.backgroundColor = bg;
-            var edge = s.tone == LabelTone.hover ? HoverEdge : new Color(0, 0, 0, 0);
-            float ew = s.tone == LabelTone.hover ? 1.5f : 0;
+            // the chip's shadow (--shadow-chip) as the hairline, round the chip and down the arrow's two lower sides; a
+            // hovered chip's ring (1.5 px, blue 300) the same way; the selected one's edge is its own blue
+            var edge = s.tone == LabelTone.hover ? HoverEdge : sel ? SelectC : Theme.Hairline;
+            float ew = s.tone == LabelTone.hover ? 1.5f : 1;
             e.borderTopColor = e.borderBottomColor = e.borderLeftColor = e.borderRightColor = edge;
             e.borderTopWidth = e.borderBottomWidth = e.borderLeftWidth = e.borderRightWidth = ew;
+            l.arrow.style.borderRightColor = l.arrow.style.borderBottomColor = edge;
+            l.arrow.style.borderRightWidth = l.arrow.style.borderBottomWidth = ew;
+            l.arrow.style.borderBottomRightRadius = 2;
             e.flexDirection = s.compact ? FlexDirection.Row : FlexDirection.Column;
             e.alignItems = s.compact ? Align.Center : Align.FlexStart;
             e.minWidth = s.compact ? 0 : 64;
@@ -281,7 +289,8 @@ namespace WareFlow.Game
             e.paddingBottom = s.compact ? 3 : 6;
             e.paddingLeft = s.compact ? 7 : 9;
             e.paddingRight = s.compact ? 8 : 9;
-            float radius = s.compact ? 12 : 9;
+            // .wf-wl radius 9; .wf-wl--compact a full pill
+            float radius = s.compact ? 999 : 9;
             e.borderTopLeftRadius = e.borderTopRightRadius = e.borderBottomLeftRadius = e.borderBottomRightRadius = radius;
             e.marginTop = -9;
             float a = s.compact ? 7 : 10;
@@ -299,11 +308,11 @@ namespace WareFlow.Game
                 _ => GreyDot,
             };
             l.title.text = s.title;
-            l.title.style.color = sel ? Color.white : InkC;
-            l.title.style.fontSize = s.compact ? 12 : 13;
+            l.title.style.color = sel ? PaperC : InkC;
+            l.title.style.fontSize = s.compact ? Theme.FsCaption : Theme.FsMeta;
             l.sub.text = s.sub ?? "";
             l.sub.style.display = string.IsNullOrEmpty(s.sub) ? DisplayStyle.None : DisplayStyle.Flex;
-            l.sub.style.color = sel ? new Color(1, 1, 1, 0.84f) : SubC;
+            l.sub.style.color = sel ? StyleOv.LabelSelSub : SubC;
             l.sub.style.marginLeft = s.compact ? 6 : 0;
             l.sub.style.marginTop = s.compact ? 0 : 1;
             bool bar = s.progress != null;
@@ -311,8 +320,8 @@ namespace WareFlow.Game
             l.bar.style.width = s.compact ? 28 : Length.Percent(100);
             l.bar.style.marginTop = s.compact ? 0 : 4;
             l.bar.style.marginLeft = s.compact ? 6 : 0;
-            l.bar.style.backgroundColor = sel ? new Color(1, 1, 1, 0.28f) : new Color(20 / 255f, 32 / 255f, 59 / 255f, 0.1f);
-            l.fill.style.backgroundColor = sel ? Color.white : GreenC;
+            l.bar.style.backgroundColor = sel ? StyleOv.LabelSelTrack : StyleOv.LabelTrack;
+            l.fill.style.backgroundColor = sel ? PaperC : GreenC;
             if (bar) l.fill.style.width = Length.Percent((float)Math.Round(Math.Max(0, Math.Min(1, s.progress.Value)) * 100));
         }
 
@@ -395,17 +404,22 @@ namespace WareFlow.Game
                 floats[0].el.RemoveFromHierarchy();
                 floats.RemoveAt(0);
             }
+            // global.css .wf-float: semi-condensed bold at the body size (stock at the meta size, blue 700 on white), white on
+            // green or red for money; a full pill, its chip shadow as the hairline
             var bg = tone == FloatTone.good ? GreenC : tone == FloatTone.bad ? RedC : PaperC;
-            var el = Ui.T(text, tone == FloatTone.info ? 13 : 14, tone == FloatTone.info ? Palette.Hex("#1d43c4") : Color.white, true, false);
+            var el = Ui.T(text, tone == FloatTone.info ? Theme.FsMeta : Theme.FsBody, tone == FloatTone.info ? Theme.Blue700 : PaperC, false, false);
+            Theme.Weight(el, 700, true);
+            el.style.letterSpacing = 0.14f;
             el.pickingMode = PickingMode.Ignore;
             el.style.position = Position.Absolute;
             el.style.translate = new Translate(Length.Percent(-50), Length.Percent(-100));
             el.style.backgroundColor = bg;
+            Theme.Border(el, Theme.Hairline);
             el.style.paddingTop = 3;
             el.style.paddingBottom = 3;
             el.style.paddingLeft = 9;
             el.style.paddingRight = 9;
-            Ui.Round(el, 12);
+            Ui.Round(el, 999);
             el.style.opacity = 0;
             labelLayer.Add(el);
             floats.Add(new FloatEl { el = el, pos = pos, age = 0 });
