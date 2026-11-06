@@ -68,26 +68,76 @@ namespace WareFlow.Game
 
         HudTab? coached;
 
-        static readonly Color BarCoachBlue = Palette.Hex("#2554e8");
-        static readonly Color BarCoachInk = Palette.Hex("#8fb1ff");
+        // the guided shift's tab (NavTabs.module.css .coach): blue ink on the palest blue, a pulsing blue ring
+        static readonly Color BarCoachBlue = Theme.Blue600;
+        static readonly Color BarCoachInk = Theme.Blue700;
+
+        /// <summary>The brand at the start of the bar, its name (gone in a practice run) and the line under it (gone on a narrow bar).</summary>
+        VisualElement TbBrandBox, TbWordmark, TbWordSub;
+        /// <summary>The pause segment's icon, the speed shown and the one under the pointer (-1 for none).</summary>
+        HudGlyphView TbSpeedPause;
+        int TbSpeedShown = int.MinValue, TbSpeedHover = -1;
+        /// <summary>The bell's icon and whether the pointer is on it; the site button's and the bell's looks last applied.</summary>
+        HudGlyphView TbBellGlyph;
+        bool TbBellHover;
+        int TbSiteLook = -1, TbBellLook = -1;
+        /// <summary>The bar's width the narrow-bar steps were last worked out for, and those steps (TopBar.module.css's media rules).</summary>
+        float TbBarWidth = -1;
+        bool TbHideUntil, TbTight, TbNarrow;
 
         // -------------------------------------------------------------------------------------------------------------
         // Building the bar
 
+        /// <summary>
+        /// The brand (TopBar.tsx: the logo, "WareFlow" and the line under it) at the start of the bar, and the bar's own
+        /// height and sides (TopBar.module.css .bar: 58 px, 20 px in on the left and 16 px on the right).
+        /// </summary>
+        void TbBrand(VisualElement bar)
+        {
+            bar.style.height = 58;
+            bar.style.paddingTop = 0;
+            bar.style.paddingBottom = 0;
+            bar.style.paddingLeft = 20;
+            bar.style.paddingRight = 16;
+            TbBrandBox = Ui.Row(10);
+            TbBrandBox.name = "Brand";
+            TbBrandBox.style.flexShrink = 0;
+            TbBrandBox.pickingMode = PickingMode.Ignore;
+            TbWordmark = new VisualElement { pickingMode = PickingMode.Ignore };
+            var word = Ui.T("WareFlow", Theme.FsH1, Theme.Ink900, false, false);
+            Theme.Weight(word, 800);
+            word.style.letterSpacing = -0.4f;
+            TbWordSub = Ui.T("Logistics Command".ToUpperInvariant(), Theme.FsXs, Theme.Ink400, false, false);
+            Theme.Weight(TbWordSub, 600);
+            TbWordSub.style.letterSpacing = 1.5f;
+            TbWordSub.style.marginTop = 1;
+            TbWordmark.Add(word);
+            TbWordmark.Add(TbWordSub);
+            Ui.Kids(TbBrandBox, new StyleTb.Logo(30), TbWordmark);
+            bar.Add(TbBrandBox);
+        }
+
         /// <summary>The site on screen: its code (with a dot when another open site needs attention), name and fill; a click opens the network menu.</summary>
         void BuildSiteButton(VisualElement bar)
         {
-            // a practice run's chip first, where the original's sits before the site (HudProfile)
+            // the brand first, as the original's bar starts; then a practice run's chip, where the original's sits before the site (HudProfile)
+            TbBrand(bar);
             BuildPracticeChip(bar);
-            siteButton = Ui.Row(8);
-            Ui.Round(siteButton, 6);
-            Ui.Pad(siteButton, 2, 8);
+            // TopBar.module.css .site: a 42 px button with no face of its own; a pale wash under the pointer, blue while its menu is open
+            siteButton = Ui.Row(9);
+            siteButton.style.height = 42;
+            siteButton.style.paddingTop = 0;
+            siteButton.style.paddingBottom = 0;
+            siteButton.style.paddingLeft = 6;
+            siteButton.style.paddingRight = 10;
+            Theme.Border(siteButton, StyleTb.Clear);
+            Ui.Round(siteButton, 11);
             siteButton.style.marginRight = 10;
+            siteButton.style.flexShrink = 0;
             var code = new VisualElement();
-            siteCode = Ui.T("", 11, Color.white, true, false);
-            siteCode.style.backgroundColor = Ui.Blue;
-            Ui.Round(siteCode, 4);
-            Ui.Pad(siteCode, 3, 5);
+            code.style.flexShrink = 0;
+            siteCode = Ui.T("", Theme.FsXs, Color.white, true, false);
+            TbSiteCode(siteCode, false);
             code.Add(siteCode);
             siteAlertDot = new VisualElement { pickingMode = PickingMode.Ignore };
             siteAlertDot.style.position = Position.Absolute;
@@ -96,20 +146,51 @@ namespace WareFlow.Game
             siteAlertDot.style.width = 9;
             siteAlertDot.style.height = 9;
             Ui.Round(siteAlertDot, 4.5f);
-            siteAlertDot.style.backgroundColor = Ui.ToneColor(Tone.warn);
-            BarUi.Border(siteAlertDot, 2, Panel);
+            siteAlertDot.style.backgroundColor = Theme.Amber500;
+            Theme.Border(siteAlertDot, Theme.Paper, 2);
             siteAlertDot.style.display = DisplayStyle.None;
             code.Add(siteAlertDot);
             var text = new VisualElement();
-            siteName = Ui.T("", 12, Ui.Ink, true, false);
-            siteSub = Ui.T("", 10, Ui.Muted, false, false);
+            text.style.minWidth = 0;
+            siteName = Ui.T("", Theme.FsBody, Theme.Ink900, true, false);
+            siteName.style.maxWidth = 220;
+            siteName.style.overflow = Overflow.Hidden;
+            siteName.style.textOverflow = TextOverflow.Ellipsis;
+            siteSub = Ui.T("", Theme.FsCaption, Theme.Ink500, false, false);
             text.Add(siteName);
             text.Add(siteSub);
-            Ui.Kids(siteButton, code, text, new HudGlyphView(HudGlyph.chevron, 14, Ui.Muted));
+            Ui.Kids(siteButton, code, text, new HudGlyphView(HudGlyph.chevron, 15, Theme.Ink500));
             siteButton.RegisterCallback<PointerEnterEvent>(_ => siteHover = true);
             siteButton.RegisterCallback<PointerLeaveEvent>(_ => siteHover = false);
             siteButton.RegisterCallback<ClickEvent>(_ => ToggleTopMenu(TopMenu.site));
             bar.Add(siteButton);
+        }
+
+        /// <summary>A site's code badge (TopBar.module.css .siteCode): white on the blue's gradient, or grey while the site is locked.</summary>
+        static void TbSiteCode(Label code, bool locked)
+        {
+            Theme.Weight(code, 700);
+            code.style.fontSize = Theme.FsXs;
+            code.style.letterSpacing = 0.2f;
+            code.style.height = 28;
+            code.style.paddingTop = 0;
+            code.style.paddingBottom = 0;
+            code.style.paddingLeft = 7;
+            code.style.paddingRight = 7;
+            code.style.unityTextAlign = TextAnchor.MiddleCenter;
+            code.style.flexShrink = 0;
+            Ui.Round(code, Theme.RadiusSm);
+            if (locked)
+            {
+                code.style.backgroundColor = Theme.Ink200;
+                code.style.color = Theme.Ink500;
+            }
+            else
+            {
+                code.style.backgroundColor = Theme.Blue600;
+                code.style.backgroundImage = new StyleBackground(StyleTb.Gradient(Theme.Blue500, Theme.Blue700, 160));
+                code.style.color = Color.white;
+            }
         }
 
         static readonly (int speed, string title)[] BAR_SPEEDS =
@@ -124,25 +205,34 @@ namespace WareFlow.Game
         /// <summary>The clock (Live, Paused, or 2× while a decision eases a fast-forward), the day, and the speed buttons.</summary>
         void BuildClock(VisualElement bar)
         {
+            // TopBar.module.css .live: a pill in the clock's state, green while it runs and amber while paused (UpdateTopBar)
             liveChip = Ui.Row(0);
-            Ui.Round(liveChip, 14);
-            Ui.Pad(liveChip, 4, 10);
-            liveChip.style.marginRight = 6;
+            Ui.Round(liveChip, 15);
+            liveChip.style.height = 30;
+            liveChip.style.paddingTop = 0;
+            liveChip.style.paddingBottom = 0;
+            liveChip.style.paddingLeft = 10;
+            liveChip.style.paddingRight = 11;
+            liveChip.style.marginRight = 8;
+            liveChip.style.flexShrink = 0;
             liveDot = new VisualElement();
             liveDot.style.width = 7;
             liveDot.style.height = 7;
             Ui.Round(liveDot, 3.5f);
-            livePause = new HudGlyphView(HudGlyph.pause, 12, Ui.ToneColor(Tone.warn));
+            liveDot.style.backgroundColor = Theme.Green500;
+            livePause = new HudGlyphView(HudGlyph.pause, 12, Theme.Amber700);
             livePause.style.display = DisplayStyle.None;
-            liveText = Ui.T("Live", 12, Ui.Ink, true, false);
+            liveText = Ui.T("Live", Theme.FsMeta, Theme.Green700, true, false);
             liveText.style.marginLeft = 6;
-            liveClock = Ui.T("", 15, Ui.Ink, true, false);
-            liveClock.style.marginLeft = 8;
-            liveDay = Ui.T("", 12, Ui.Muted, false, false);
-            liveDay.style.marginLeft = 8;
-            liveDay.style.paddingLeft = 8;
+            liveClock = Ui.T("", Theme.FsBody, Theme.Ink900, true, false);
+            liveClock.style.marginLeft = 6;
+            liveDay = Ui.T("", Theme.FsMeta, Theme.Green700, false, false);
+            Theme.Weight(liveDay, 600);
+            liveDay.style.opacity = 0.85f;
+            liveDay.style.marginLeft = 7;
+            liveDay.style.paddingLeft = 7;
             liveDay.style.borderLeftWidth = 1;
-            liveDay.style.borderLeftColor = new Color(1, 1, 1, 0.18f);
+            liveDay.style.borderLeftColor = StyleTb.Alpha(Theme.Green700, 0.25f);
             liveChip.Add(liveDot);
             liveChip.Add(livePause);
             liveChip.Add(liveText);
@@ -150,42 +240,105 @@ namespace WareFlow.Game
             liveChip.Add(liveDay);
             bar.Add(liveChip);
 
+            // primitives' .segmented (md): the speeds on a light track, the one running raised in white (TbPaintSpeeds)
             var speeds = new VisualElement();
             speeds.style.flexDirection = FlexDirection.Row;
             speeds.style.alignItems = Align.Stretch;
+            speeds.style.backgroundColor = Theme.Ink100;
+            Ui.Pad(speeds, 2, 2);
+            Ui.Round(speeds, 9);
             speeds.style.marginRight = 10;
+            speeds.style.flexShrink = 0;
+            bool first = true;
             foreach (var (sp, title) in BAR_SPEEDS)
             {
                 int v = sp;
                 var b = SmallButton(sp == 0 ? "" : $"{sp}×", () => runner.SetSpeed(v));
                 b.tooltip = title;
+                b.style.minHeight = 26;
+                b.style.paddingTop = 0;
+                b.style.paddingBottom = 0;
+                // (a line on every segment, clear but for the one running, so the raised one keeps its size)
+                b.style.paddingLeft = 9;
+                b.style.paddingRight = 9;
+                b.style.fontSize = Theme.FsBody;
+                Ui.Round(b, Theme.RadiusSm);
+                b.style.marginLeft = first ? 0 : 2;
+                b.style.marginRight = 0;
+                b.style.marginTop = 0;
+                b.style.marginBottom = 0;
+                b.style.backgroundColor = StyleTb.Clear;
+                Theme.Border(b, StyleTb.Clear);
+                b.style.color = Theme.Ink600;
+                first = false;
                 if (sp == 0)
                 {
                     b.style.alignItems = Align.Center;
                     b.style.justifyContent = Justify.Center;
-                    b.style.minWidth = 30;
-                    b.Add(new HudGlyphView(HudGlyph.pause, 13, Ink));
+                    TbSpeedPause = new HudGlyphView(HudGlyph.pause, 13, Theme.Ink600);
+                    b.Add(TbSpeedPause);
                 }
+                b.RegisterCallback<PointerEnterEvent>(_ =>
+                {
+                    TbSpeedHover = v;
+                    TbPaintSpeeds();
+                });
+                b.RegisterCallback<PointerLeaveEvent>(_ =>
+                {
+                    if (TbSpeedHover == v) TbSpeedHover = -1;
+                    TbPaintSpeeds();
+                });
                 speedButtons[sp] = b;
                 speeds.Add(b);
             }
             bar.Add(speeds);
         }
 
+        /// <summary>The speed buttons: the one running raised in white with dark ink, the others in grey ink, darker under the pointer.</summary>
+        void TbPaintSpeeds()
+        {
+            foreach (var kv in speedButtons)
+            {
+                bool on = runner != null && kv.Key == runner.speed;
+                var b = kv.Value;
+                b.style.backgroundColor = on ? Theme.Paper : StyleTb.Clear;
+                Theme.Border(b, on ? Theme.Ink150 : StyleTb.Clear);
+                var ink = on || kv.Key == TbSpeedHover ? Theme.Ink900 : Theme.Ink600;
+                b.style.color = ink;
+                if (kv.Key == 0 && TbSpeedPause != null) TbSpeedPause.Tint = ink;
+            }
+        }
+
         /// <summary>The weather now beside the clock: its icon, what it is doing until when (or what comes next), the temperature.</summary>
         void BuildWeatherChip(VisualElement bar)
         {
-            weatherChip = Ui.Row(7);
-            Ui.Round(weatherChip, 14);
-            Ui.Pad(weatherChip, 2, 10);
+            // TopBar.module.css .weather: a grey pill in slate ink, blue while the weather affects the work (BarUpdateWeather)
+            weatherChip = Ui.Row(6);
+            Ui.Round(weatherChip, 15);
+            weatherChip.style.height = 30;
+            weatherChip.style.paddingTop = 0;
+            weatherChip.style.paddingBottom = 0;
+            weatherChip.style.paddingLeft = 9;
+            weatherChip.style.paddingRight = 10;
             weatherChip.style.marginRight = 10;
-            weatherIcon = new HudGlyphView(HudGlyph.clear, 15, Ui.Ink);
+            weatherChip.style.flexShrink = 0;
+            weatherChip.style.backgroundColor = Theme.Ink100;
+            Theme.Weight(weatherChip, 600);
+            weatherIcon = new HudGlyphView(HudGlyph.clear, 15, Theme.Ink700);
             var text = new VisualElement();
-            weatherLabel = Ui.T("", 12, Ui.Ink, true, false);
-            weatherUntil = Ui.T("", 10, Ui.Muted, false, false);
+            text.style.justifyContent = Justify.Center;
+            weatherLabel = Ui.T("", Theme.FsMeta, Theme.Ink700, true, false);
+            weatherUntil = Ui.T("", 11, Theme.Ink700, false, false);
+            Theme.Weight(weatherUntil, 500);
+            weatherUntil.style.opacity = 0.8f;
+            weatherUntil.style.marginTop = -1;
             text.Add(weatherLabel);
             text.Add(weatherUntil);
-            weatherTemp = Ui.T("", 13, Ui.Ink, true, false);
+            weatherTemp = Ui.T("", Theme.FsMeta, Theme.Ink700, false, false);
+            weatherTemp.style.opacity = 0.75f;
+            weatherTemp.style.paddingLeft = 7;
+            weatherTemp.style.borderLeftWidth = 1;
+            weatherTemp.style.borderLeftColor = Theme.Ink700;
             Ui.Kids(weatherChip, weatherIcon, text, weatherTemp);
             bar.Add(weatherChip);
         }
@@ -193,43 +346,73 @@ namespace WareFlow.Game
         /// <summary>The company's cash, and once overdrawn what is left of the credit line; the hint has the day's net over every open site.</summary>
         void BuildCashChip(VisualElement bar)
         {
-            cashChip = Ui.Row(6);
-            Ui.Round(cashChip, 6);
-            Ui.Pad(cashChip, 4, 10);
-            BarUi.Border(cashChip, 1, Ui.Line);
-            cashChip.style.marginRight = 12;
-            var caption = Ui.T("Cash", 11, Ui.Muted, false, false);
-            cashValue = Ui.T("", 15, Ui.Ink, true, false);
-            cashSub = Ui.T("", 11, Palette.Hex("#ff7a7a"), true, false);
+            // TopBar.module.css .cash: a pale box, the caption in small capitals over the figure, both to the right; red while overdrawn
+            cashChip = new VisualElement();
+            cashChip.style.flexDirection = FlexDirection.Column;
+            cashChip.style.alignItems = Align.FlexEnd;
+            cashChip.style.justifyContent = Justify.Center;
+            cashChip.style.height = 38;
+            cashChip.style.paddingTop = 0;
+            cashChip.style.paddingBottom = 0;
+            cashChip.style.paddingLeft = 11;
+            cashChip.style.paddingRight = 11;
+            Ui.Round(cashChip, Theme.RadiusMd);
+            cashChip.style.backgroundColor = Theme.Ink50;
+            Theme.Border(cashChip, Theme.Ink150);
+            cashChip.style.marginRight = 10;
+            cashChip.style.flexShrink = 0;
+            var caption = Ui.T("Cash".ToUpperInvariant(), Theme.FsXs, Theme.Ink400, false, false);
+            Theme.Weight(caption, 600);
+            caption.style.letterSpacing = 0.9f;
+            var line = Ui.Row(0);
+            line.style.marginTop = 1;
+            cashValue = Ui.T("", Theme.FsBody, Theme.Ink900, false, false);
+            Theme.Weight(cashValue, 800);
+            cashSub = Ui.T("", Theme.FsXs, Theme.Red700, false, false);
+            Theme.Weight(cashSub, 600);
+            cashSub.style.marginLeft = 6;
             cashSub.style.display = DisplayStyle.None;
-            Ui.Kids(cashChip, caption, cashValue, cashSub);
+            line.Add(cashValue);
+            line.Add(cashSub);
+            cashChip.Add(caption);
+            cashChip.Add(line);
             bar.Add(cashChip);
         }
 
         /// <summary>The bell, with the count of unread notifications; a click opens the list.</summary>
         void BuildBell(VisualElement bar)
         {
+            // TopBar.module.css .iconBtn: a bare 36 px icon, a grey wash under the pointer, blue while its list is open (UpdateTopBar)
             bellButton = new Button(() => ToggleTopMenu(TopMenu.notifications)) { text = "", tooltip = "Notifications" };
-            bellButton.style.width = 34;
-            bellButton.style.height = 30;
-            bellButton.style.backgroundColor = Ui.ButtonBg;
-            BarUi.Border(bellButton, 0, Color.clear);
-            Ui.Round(bellButton, 6);
+            bellButton.style.width = 36;
+            bellButton.style.height = 36;
+            bellButton.style.backgroundColor = StyleTb.Clear;
+            Theme.Border(bellButton, StyleTb.Clear, 0);
+            Ui.Round(bellButton, Theme.RadiusMd);
             Ui.Pad(bellButton, 0, 0);
-            bellButton.style.marginLeft = 2;
-            bellButton.style.marginRight = 4;
+            bellButton.style.marginLeft = 0;
+            bellButton.style.marginRight = 10;
+            bellButton.style.marginTop = 0;
+            bellButton.style.marginBottom = 0;
+            bellButton.style.flexShrink = 0;
             bellButton.style.alignItems = Align.Center;
             bellButton.style.justifyContent = Justify.Center;
-            bellButton.Add(new HudGlyphView(HudGlyph.bell, 18, Ui.Ink));
-            bellBadge = Ui.T("", 10, Color.white, true, false);
+            TbBellGlyph = new HudGlyphView(HudGlyph.bell, 18, Theme.Ink600);
+            bellButton.Add(TbBellGlyph);
+            bellButton.RegisterCallback<PointerEnterEvent>(_ => TbBellHover = true);
+            bellButton.RegisterCallback<PointerLeaveEvent>(_ => TbBellHover = false);
+            // .badge: white figures on the dark red, in a ring of the page's white (drawn as a 2 px white line round an 18 px pill)
+            bellBadge = Ui.T("", Theme.FsCaption, Color.white, true, false);
             bellBadge.pickingMode = PickingMode.Ignore;
             bellBadge.style.position = Position.Absolute;
             bellBadge.style.top = 1;
-            bellBadge.style.right = 1;
-            bellBadge.style.minWidth = 15;
+            bellBadge.style.right = 0;
+            bellBadge.style.minWidth = 22;
+            bellBadge.style.height = 22;
             bellBadge.style.unityTextAlign = TextAnchor.MiddleCenter;
-            bellBadge.style.backgroundColor = Palette.Hex("#c62f36");
-            Ui.Round(bellBadge, 7);
+            bellBadge.style.backgroundColor = Theme.Red700;
+            Theme.Border(bellBadge, Theme.Paper, 2);
+            Ui.Round(bellBadge, 11);
             Ui.Pad(bellBadge, 0, 4);
             bellBadge.style.display = DisplayStyle.None;
             bellButton.Add(bellBadge);
@@ -244,18 +427,23 @@ namespace WareFlow.Game
             sitePop = BarUi.Popover(400);
             sitePop.name = "Network menu";
             root.Add(sitePop);
-            notifPop = BarUi.Popover(400);
+            // TopBar.module.css .notifPop: 380 px, a little less room under the list
+            notifPop = BarUi.Popover(380);
             notifPop.name = "Notifications";
+            notifPop.style.paddingBottom = 6;
             root.Add(notifPop);
-            topPing = Ui.T("", 13, Ui.Ink, true, false);
+            // ContextMenu.module.css .ping (.pingOk): white on the darkest ink
+            topPing = Ui.T("", Theme.FsMeta, Color.white, false, true);
+            Theme.Weight(topPing, 600);
             topPing.pickingMode = PickingMode.Ignore;
             topPing.style.position = Position.Absolute;
             topPing.style.top = 98;
+            topPing.style.maxWidth = 320;
             topPing.style.translate = new Translate(new Length(-50, LengthUnit.Percent), 0);
-            topPing.style.backgroundColor = new Color(0.05f, 0.06f, 0.08f, 0.92f);
-            BarUi.Border(topPing, 1, new Color(1, 1, 1, 0.12f));
-            Ui.Round(topPing, 6);
-            Ui.Pad(topPing, 6, 12);
+            topPing.style.backgroundColor = Theme.Ink900;
+            Theme.Border(topPing, StyleTb.Clear, 0);
+            Ui.Round(topPing, 9);
+            Ui.Pad(topPing, 6, 10);
             topPing.style.display = DisplayStyle.None;
             root.Add(topPing);
             runner.CareerSwapped -= ResetForCareer;
@@ -268,36 +456,55 @@ namespace WareFlow.Game
         void BuildCareerTracker(VisualElement tabBar)
         {
             tabBar.Add(Ui.Spacer());
-            careerTracker = Ui.Row(10);
-            Ui.Round(careerTracker, 6);
-            Ui.Pad(careerTracker, 2, 8);
-            var level = Ui.Row(5);
-            careerTrackerLevel = Ui.T("", 12, Ui.Ink, true, false);
-            careerTrackerName = Ui.T("", 11, Ui.Muted, false, false);
+            // NavTabs.module.css .tracker: a white box with a light line on the tab strip, in slate ink; a blue line under the pointer
+            careerTracker = Ui.Row(14);
+            careerTracker.style.height = 32;
+            careerTracker.style.alignSelf = Align.Center;
+            careerTracker.style.flexShrink = 0;
+            careerTracker.style.paddingTop = 0;
+            careerTracker.style.paddingBottom = 0;
+            careerTracker.style.paddingLeft = 12;
+            careerTracker.style.paddingRight = 12;
+            careerTracker.style.backgroundColor = Theme.Paper;
+            Theme.Border(careerTracker, Theme.Ink150);
+            Ui.Round(careerTracker, Theme.RadiusMd);
+            careerTracker.style.fontSize = Theme.FsMeta;
+            careerTracker.style.color = Theme.Ink700;
+            Theme.Weight(careerTracker, 600);
+            var level = Ui.Row(6);
+            level.style.alignItems = Align.FlexEnd;
+            careerTrackerLevel = Ui.T("", Theme.FsMeta, Theme.Ink900, false, false);
+            Theme.Weight(careerTrackerLevel, 800);
+            careerTrackerName = Ui.T("", Theme.FsMeta, Theme.Ink500, false, false);
             Ui.Kids(level, careerTrackerLevel, careerTrackerName);
-            var xp = Ui.Row(6);
+            var xp = Ui.Row(8);
             var track = new VisualElement();
-            track.style.width = 80;
-            track.style.height = 5;
-            track.style.backgroundColor = new Color(1, 1, 1, 0.1f);
-            Ui.Round(track, 2.5f);
+            track.style.width = 92;
+            track.style.height = 7;
+            track.style.backgroundColor = Theme.Ink100;
+            track.style.overflow = Overflow.Hidden;
+            Ui.Round(track, 3.5f);
             careerTrackerXpFill = new VisualElement();
-            careerTrackerXpFill.style.height = 5;
+            careerTrackerXpFill.style.height = 7;
             careerTrackerXpFill.style.width = 0;
-            careerTrackerXpFill.style.backgroundColor = Ui.ToneColor(Tone.info);
-            Ui.Round(careerTrackerXpFill, 2.5f);
+            careerTrackerXpFill.style.backgroundColor = Theme.Blue600;
+            careerTrackerXpFill.style.backgroundImage = new StyleBackground(StyleTb.Gradient(Theme.Blue500, Theme.Blue600, 90));
+            Ui.Round(careerTrackerXpFill, 3.5f);
             track.Add(careerTrackerXpFill);
-            careerTrackerXp = Ui.T("", 11, Ui.Muted, false, false);
+            careerTrackerXp = Ui.T("", Theme.FsMeta, Theme.Ink500, false, false);
             Ui.Kids(xp, track, careerTrackerXp);
             var rep = Ui.Row(4);
             rep.tooltip = "Reputation settles a little above your on-time share: late or short loads, trucks queued on the road and damaged goods cost it (the Performance tab shows what moved it today). Growing the warehouse and opening sites need it.";
-            careerTrackerRep = Ui.T("", 12, Ui.Ink, true, false);
-            Ui.Kids(rep, new HudGlyphView(HudGlyph.star, 13, Ui.ToneColor(Tone.warn)), careerTrackerRep);
+            careerTrackerRep = Ui.T("", Theme.FsMeta, Theme.Ink700, false, false);
+            Ui.Kids(rep, new HudGlyphView(HudGlyph.star, 14, Theme.Amber500), careerTrackerRep);
             careerTrackerSize = Ui.Row(4);
-            careerTrackerSizeText = Ui.T("", 11, Ui.Muted, false, false);
-            Ui.Kids(careerTrackerSize, new HudGlyphView(HudGlyph.warehouse, 13, Ui.Muted), careerTrackerSizeText);
+            careerTrackerSizeText = Ui.T("", Theme.FsMeta, Theme.Ink700, false, false);
+            Ui.Kids(careerTrackerSize, new HudGlyphView(HudGlyph.warehouse, 14, Theme.Blue600), careerTrackerSizeText);
             Ui.Kids(careerTracker, level, xp, rep, careerTrackerSize);
-            Ui.Clickable(careerTracker, () => ShowTab(HudTab.goals), "Network level, reputation and building size. Click for your goals.");
+            careerTracker.tooltip = "Network level, reputation and building size. Click for your goals.";
+            careerTracker.RegisterCallback<PointerEnterEvent>(_ => Theme.Border(careerTracker, Theme.Blue300));
+            careerTracker.RegisterCallback<PointerLeaveEvent>(_ => Theme.Border(careerTracker, Theme.Ink150));
+            careerTracker.RegisterCallback<ClickEvent>(_ => ShowTab(HudTab.goals));
             tabBar.Add(careerTracker);
         }
 
@@ -316,30 +523,52 @@ namespace WareFlow.Game
             if (key != liveKey)
             {
                 liveKey = key;
-                var tone = Ui.ToneColor(paused ? Tone.warn : Tone.good);
-                liveChip.style.backgroundColor = BarUi.Tint(tone, 0.16f);
-                liveDot.style.backgroundColor = tone;
+                // TopBar.module.css .live and .livePaused: the state's ink on its pale wash, the day after a faint rule in the same ink
+                Color wash = paused ? Theme.Amber100 : Theme.Green100, ink = paused ? Theme.Amber700 : Theme.Green700;
+                liveChip.style.backgroundColor = wash;
                 BarUi.Show(liveDot, !paused);
                 BarUi.Show(livePause, paused);
-                liveText.style.color = tone;
+                livePause.Tint = ink;
+                liveText.style.color = ink;
+                liveDay.style.color = ink;
+                liveDay.style.borderLeftColor = StyleTb.Alpha(ink, 0.25f);
                 liveText.text = paused ? "Paused" : easing ? $"{Network.FAST_FORWARD_DECISION_SPEED}×" : "Live";
                 liveChip.tooltip = easing ? $"Running at {Network.FAST_FORWARD_DECISION_SPEED}× until the decision is made" : null;
             }
             liveClock.text = Format.ClockString(s.time);
             liveDay.text = $"Day {s.day}";
-            foreach (var kv in speedButtons) kv.Value.style.backgroundColor = kv.Key == runner.speed ? Blue : new Color(1, 1, 1, 0.08f);
+            if (runner.speed != TbSpeedShown)
+            {
+                TbSpeedShown = runner.speed;
+                TbPaintSpeeds();
+            }
 
             BarUpdateCash(net, s);
             BarUpdateBell(s);
             if (Time.unscaledTime >= topSlowAt)
             {
                 topSlowAt = Time.unscaledTime + 0.5f;
+                TbResponsive();
                 BarUpdateSiteButton(net);
                 BarUpdateWeather(s);
                 BarUpdateTracker(s);
             }
-            siteButton.style.backgroundColor = topMenu == TopMenu.site ? BarUi.Tint(Ui.Blue, 0.3f) : siteHover ? Ui.CardHover : new Color(1, 1, 1, 0.05f);
-            bellButton.style.backgroundColor = topMenu == TopMenu.notifications ? BarUi.Tint(Ui.Blue, 0.3f) : Ui.ButtonBg;
+            // the site button and the bell: a wash under the pointer, blue while their menu is open
+            bool siteOpen = topMenu == TopMenu.site;
+            int siteLook = siteOpen ? 2 : siteHover ? 1 : 0;
+            if (siteLook != TbSiteLook)
+            {
+                TbSiteLook = siteLook;
+                siteButton.style.backgroundColor = siteOpen ? Theme.Blue50 : siteHover ? Theme.Ink50 : StyleTb.Clear;
+                Theme.Border(siteButton, siteOpen ? Theme.Blue200 : StyleTb.Clear);
+            }
+            bool bellOpen = topMenu == TopMenu.notifications;
+            int bellLook = bellOpen ? 2 : TbBellHover ? 1 : 0;
+            if (bellLook != TbBellLook)
+            {
+                TbBellLook = bellLook;
+                TbBellGlyph.Tint = TbIconLook(bellButton, bellOpen, TbBellHover);
+            }
             BarSiteKeys(net);
             UpdateTopMenus(net, s);
             // the practice chip, the badge, the account menu and Settings over the game (HudProfile)
@@ -361,10 +590,12 @@ namespace WareFlow.Game
             // overdrawn: what is left of the credit line before the bank freezes the account
             string credit = cash < 0 ? $"{Format.FmtMoney(cash - Balance.CREDIT_LIMIT)} of {Format.FmtMoney(-Balance.CREDIT_LIMIT)} credit left" : "";
             cashValue.text = Format.FmtMoney(cash);
-            cashValue.style.color = cash < 0 ? Palette.Hex("#ff7a7a") : Ui.Ink;
+            // TopBar.module.css .cashNeg: the figure in dark red on the red wash
+            cashValue.style.color = cash < 0 ? Theme.Red700 : Theme.Ink900;
             cashSub.text = cash < 0 ? $"{Format.FmtMoney(cash - Balance.CREDIT_LIMIT, compact: true)} credit left" : "";
             BarUi.Show(cashSub, cash < 0);
-            cashChip.style.backgroundColor = cash < 0 ? BarUi.Tint(Ui.ToneColor(Tone.bad), 0.16f) : new Color(1, 1, 1, 0.04f);
+            cashChip.style.backgroundColor = cash < 0 ? Theme.Red100 : Theme.Ink50;
+            Theme.Border(cashChip, cash < 0 ? StyleTb.CashNegLine : Theme.Ink150);
             cashChip.tooltip = $"Net today{(sites > 1 ? " (all sites)" : "")} {Format.FmtMoney(today, sign: true)}{(credit != "" ? $" · {credit}" : "")}";
         }
 
@@ -385,9 +616,39 @@ namespace WareFlow.Game
             int others = 0;
             foreach (var r in rows) if (r.status == SiteRowStatus.open && r.alerts > 0) others++;
             siteCode.text = here.code;
-            siteName.text = here.name;
+            // (a tight bar takes the site's short name, as the original's does)
+            siteName.text = TbTight && !string.IsNullOrEmpty(here.@short) ? here.@short : here.name;
             siteSub.text = $"{Js.S(here.full)}% full · {here.docked}/{here.docks} docked";
             BarUi.Show(siteAlertDot, others > 0);
+        }
+
+        /// <summary>An icon button's look (TopBar.module.css .iconBtn): bare, grey wash and dark ink under the pointer, blue while on; its icon's ink.</summary>
+        static Color TbIconLook(VisualElement b, bool on, bool hover)
+        {
+            b.style.backgroundColor = on ? Theme.Blue100 : hover ? Theme.Ink100 : StyleTb.Clear;
+            return on ? Theme.Blue700 : hover ? Theme.Ink900 : Theme.Ink600;
+        }
+
+        /// <summary>
+        /// The original bar's steps for a narrower window (TopBar.module.css and NavTabs.module.css, in px at the Standard
+        /// size, which is the panel's width here): the weather's second line goes at 1680, the profile's name, the day and
+        /// the site's long name at 1500, the brand's line and the level's name at 1360.
+        /// </summary>
+        void TbResponsive()
+        {
+            var root = doc != null ? doc.rootVisualElement : null;
+            float w = root != null ? root.resolvedStyle.width : float.NaN;
+            if (float.IsNaN(w) || w <= 0 || Mathf.Abs(w - TbBarWidth) < 1) return;
+            TbBarWidth = w;
+            TbHideUntil = w <= 1680;
+            TbTight = w <= 1500;
+            TbNarrow = w <= 1360;
+            BarUi.Show(liveDay, !TbTight);
+            if (TbWordSub != null) BarUi.Show(TbWordSub, !TbNarrow);
+            if (careerTrackerName != null) BarUi.Show(careerTrackerName, !TbNarrow);
+            siteName.style.maxWidth = TbNarrow ? 150 : 220;
+            // the profile's name and title follow at the next look (UpdateProfileBar)
+            profileBarSig = null;
         }
 
         static readonly Dictionary<WeatherKind, HudGlyph> BAR_WEATHER_GLYPH = new Dictionary<WeatherKind, HudGlyph>
@@ -408,7 +669,7 @@ namespace WareFlow.Game
             weatherLabel.text = v.label;
             string under = v.until != null ? $"until {v.until}" : v.next != null ? $"{v.next.label} {(v.next.tomorrow ? "tomorrow" : "at")} {v.next.at}" : null;
             weatherUntil.text = under ?? "";
-            BarUi.Show(weatherUntil, under != null);
+            BarUi.Show(weatherUntil, under != null && !TbHideUntil);
             string temp = Js.S(v.tempC);
             weatherTemp.text = $"{temp}°";
             string now = $"{v.label}{(v.until != null ? $" until {v.until}" : "")} · {temp}°C · {v.month}";
@@ -416,12 +677,14 @@ namespace WareFlow.Game
             foreach (var l in v.lines) lines.Add($"{(l.tomorrow ? "tomorrow " : "")}{l.when} {l.label}");
             bool active = !string.IsNullOrEmpty(v.effect);
             weatherChip.tooltip = $"{now}{(active ? $"\n{v.effect}" : "")}\n\nForecast\n{string.Join("\n", lines)}";
-            // highlighted while the weather affects the work
-            var ink = active ? Palette.Hex("#9cc3ff") : Ui.Ink;
-            weatherChip.style.backgroundColor = active ? BarUi.Tint(Ui.ToneColor(Tone.info), 0.2f) : new Color(1, 1, 1, 0.05f);
+            // highlighted while the weather affects the work (TopBar.module.css .weatherActive: blue ink on the pale blue)
+            var ink = active ? Theme.Blue700 : Theme.Ink700;
+            weatherChip.style.backgroundColor = active ? Theme.Blue100 : Theme.Ink100;
             weatherIcon.Tint = ink;
             weatherLabel.style.color = ink;
+            weatherUntil.style.color = ink;
             weatherTemp.style.color = ink;
+            weatherTemp.style.borderLeftColor = ink;
         }
 
         void BarUpdateTracker(GameState s)
@@ -471,6 +734,9 @@ namespace WareFlow.Game
             float width = doc.rootVisualElement.resolvedStyle.width;
             float right = panel != null && panel.style.display == DisplayStyle.Flex ? 490 : 0;
             topPing.style.left = float.IsNaN(width) ? 600 : (width - right) / 2;
+            // 14 px under the top chrome (the bar and the tab strip under it), wherever it ends
+            float chrome = careerTracker != null && careerTracker.parent != null ? careerTracker.parent.worldBound.yMax : float.NaN;
+            if (!float.IsNaN(chrome) && chrome > 0) topPing.style.top = chrome + 14;
             topPing.style.display = DisplayStyle.Flex;
             topPingUntil = Time.unscaledTime + Mathf.Max(1.7f, text.Length * 0.04f);
         }
@@ -537,7 +803,7 @@ namespace WareFlow.Game
             else
             {
                 var at = bellButton.worldBound;
-                if (!float.IsNaN(at.xMax)) notifPop.style.left = Mathf.Max(8, at.xMax - 400);
+                if (!float.IsNaN(at.xMax)) notifPop.style.left = Mathf.Max(8, at.xMax - 380);
                 if (!float.IsNaN(at.yMax)) notifPop.style.top = at.yMax + 6;
                 BuildNotifications(notifPop, s);
             }
@@ -552,25 +818,43 @@ namespace WareFlow.Game
             double xp = net.progress.xp;
             var cur = Levels.LevelDef(level);
             var next = Levels.LEVELS.Find(l => l.level == level + 1);
-            var head = Ui.Row(8);
-            Ui.Kids(head, Ui.T("Network", 14, Ui.Ink, true, false), Ui.Spacer(), Ui.T($"Level {level} · {cur.name}", 12, Ui.Muted, false, false));
+            // TopBar.module.css .popHead: the title in dark ink, the level in slate to its right
+            var head = TbPopHead();
+            Ui.Kids(head, Ui.T("Network", Theme.FsBody, Theme.Ink900, true, false), Ui.Spacer(), Ui.T($"Level {level} · {cur.name}", Theme.FsMeta, Theme.Ink500, false, false));
             c.Add(head);
             if (next != null)
             {
+                // .levelBar: the thin bar, then what the next level brings
                 var lv = new VisualElement();
-                lv.style.marginTop = 8;
+                lv.style.marginLeft = 2;
+                lv.style.marginRight = 2;
+                lv.style.marginBottom = 10;
                 lv.tooltip = $"Shipments earn XP: {Js.S(Levels.XP_PER_PALLET.onTime)} per pallet on time, {Js.S(Levels.XP_PER_PALLET.late)} when late.";
                 lv.Add(Ui.Bar((xp - cur.xp) / (next.xp - cur.xp), Tone.info, -1, 4));
                 string opens = Sites.SITES.Find(x => x.unlockLevel == next.level)?.name ?? next.name;
-                var t = Ui.T($"{BarUi.Locale(xp)} / {BarUi.Locale(next.xp)} XP from on-time shipments · level {next.level} opens {opens} and {Contracts.TierDef(next.level).label.ToLowerInvariant()} contracts", 11, Ui.Muted);
-                t.style.marginTop = 4;
+                var t = Ui.T($"{BarUi.Locale(xp)} / {BarUi.Locale(next.xp)} XP from on-time shipments · level {next.level} opens {opens} and {Contracts.TierDef(next.level).label.ToLowerInvariant()} contracts", Theme.FsCaption, Theme.Ink500);
+                t.style.marginTop = 6;
                 lv.Add(t);
                 c.Add(lv);
             }
             foreach (var r in rows) c.Add(SiteMenuRow(r, level));
-            var note = Ui.T("Every open site keeps running while you look at another. They share cash, reputation and the network level.", 11, Ui.Faint);
+            // .popNote
+            var note = Ui.T("Every open site keeps running while you look at another. They share cash, reputation and the network level.", Theme.FsCaption, Theme.Ink500);
             note.style.marginTop = 10;
+            note.style.marginLeft = 2;
+            note.style.marginRight = 2;
             c.Add(note);
+        }
+
+        /// <summary>A popover's heading row (TopBar.module.css .popHead).</summary>
+        static VisualElement TbPopHead()
+        {
+            var head = Ui.Row(12);
+            head.style.marginTop = 2;
+            head.style.marginLeft = 2;
+            head.style.marginRight = 2;
+            head.style.marginBottom = 10;
+            return head;
         }
 
         VisualElement SiteMenuRow(SiteRow r, int level)
@@ -583,40 +867,43 @@ namespace WareFlow.Game
                     : r.status == SiteRowStatus.available
                         ? r.pitch
                         : $"{Blockers.LevelBlocker(level, r.unlockLevel) ?? ""} {r.pitch}".Trim();
+            // TopBar.module.css .siteRow: the code, the name over its line, and the state at the end; the site on screen on the palest blue
+            bool active = r.status == SiteRowStatus.active, locked = r.status == SiteRowStatus.locked;
             var row = Ui.Row(10, false);
             row.style.alignItems = Align.Center;
-            row.style.marginTop = 6;
-            Ui.Round(row, 6);
-            Ui.Pad(row, 7, 8);
-            row.style.backgroundColor = r.status == SiteRowStatus.active ? BarUi.Tint(Ui.Blue, 0.18f) : new Color(1, 1, 1, 0.03f);
-            var code = Ui.T(r.code, 11, r.status == SiteRowStatus.locked ? Ui.Faint : Color.white, true, false);
-            code.style.backgroundColor = r.status == SiteRowStatus.locked ? new Color(1, 1, 1, 0.1f) : Ui.Blue;
-            Ui.Round(code, 4);
-            Ui.Pad(code, 3, 5);
-            code.style.flexShrink = 0;
+            Ui.Round(row, Theme.RadiusMd);
+            Ui.Pad(row, 8, 8);
+            row.style.backgroundColor = active ? Theme.Blue50 : StyleTb.Clear;
+            var code = Ui.T(r.code, Theme.FsXs, Color.white, true, false);
+            TbSiteCode(code, locked);
             var text = new VisualElement();
             Ui.Grow(text);
-            text.Add(Ui.T(r.name, 13, r.status == SiteRowStatus.locked ? Ui.Muted : Ui.Ink, true, false));
-            text.Add(Ui.T(siteMessage != null && siteMessage.Value.id == r.id ? siteMessage.Value.text : sub, 11, Ui.Muted));
+            var name = Ui.T(r.name, Theme.FsBody, Theme.Ink900, true, false);
+            name.style.maxWidth = 230;
+            name.style.overflow = Overflow.Hidden;
+            name.style.textOverflow = TextOverflow.Ellipsis;
+            text.Add(name);
+            text.Add(Ui.T(siteMessage != null && siteMessage.Value.id == r.id ? siteMessage.Value.text : sub, Theme.FsCaption, Theme.Ink500));
             VisualElement end;
             if (live)
             {
-                if (r.status == SiteRowStatus.active) end = Ui.Chip("Live", Tone.good);
+                if (active) end = Ui.Chip("Live", Tone.good);
                 else if (r.alerts != 0) end = BarUi.IconChip(HudGlyph.warning, r.alerts.ToString(CultureInfo.InvariantCulture), Tone.warn);
                 else end = Ui.Chip("Open", Tone.info);
             }
             else if (r.status == SiteRowStatus.available)
             {
                 string id = r.id;
-                end = Ui.Btn($"Open · {Format.FmtMoney(r.openCost, compact: true)}", () => OpenSiteFromMenu(id), true, r.blocker == null, r.blocker ?? $"Open {r.name}");
+                end = StyleTb.Btn($"Open · {Format.FmtMoney(r.openCost, compact: true)}", () => OpenSiteFromMenu(id), StyleTb.Variant.open, r.blocker == null, r.blocker ?? $"Open {r.name}");
             }
-            else end = new HudGlyphView(HudGlyph.lockIcon, 15, Ui.Muted);
+            else end = new HudGlyphView(HudGlyph.lockIcon, 15, Theme.Ink500);
             Ui.Kids(row, code, text, end);
             if (live)
             {
                 string id = r.id;
-                bool here = r.status == SiteRowStatus.active;
-                Ui.Clickable(row, () =>
+                bool here = active;
+                // .siteRowButton: a pale wash under the pointer (the palest blue on the site on screen)
+                StyleTb.Clickable(row, active ? Theme.Blue50 : StyleTb.Clear, active ? Theme.Blue50 : Theme.Ink50, () =>
                 {
                     if (here) CloseTopMenus();
                     else BarGoToSite(id);
@@ -664,21 +951,33 @@ namespace WareFlow.Game
             [NotificationSeverity.critical] = (HudGlyph.critical, Tone.bad),
         };
 
+        /// <summary>A notification's icon colour (TopBar.module.css .sev-*).</summary>
+        static Color TbSeverityInk(NotificationSeverity s)
+        {
+            switch (s)
+            {
+                case NotificationSeverity.success: return Theme.Green600;
+                case NotificationSeverity.warning: return Theme.Amber600;
+                case NotificationSeverity.critical: return Theme.Red500;
+                default: return Theme.Blue600;
+            }
+        }
+
         /// <summary>The notifications list: what is new first, then the rest (routine records come in already read), 30 in all.</summary>
         void BuildNotifications(VisualElement c, GameState s)
         {
             if (notifScroll == null)
             {
-                var head = Ui.Row(8);
-                var mark = Ui.Btn("Mark all read", BarMarkAllRead);
-                mark.style.backgroundColor = Color.clear;
-                mark.style.color = Palette.Hex("#8fb1ff");
-                Ui.Kids(head, Ui.T("Notifications", 14, Ui.Ink, true, false), Ui.Spacer(), mark);
+                // TopBar.module.css .popHead with its .linkBtn, and .notifList (a thin scrollbar)
+                var head = TbPopHead();
+                head.style.alignItems = Align.Center;
+                var mark = StyleTb.LinkBtn("Mark all read", BarMarkAllRead);
+                Ui.Kids(head, Ui.T("Notifications", Theme.FsBody, Theme.Ink900, true, false), Ui.Spacer(), mark);
                 c.Add(head);
                 notifScroll = new ScrollView(ScrollViewMode.Vertical);
-                notifScroll.style.maxHeight = 470;
-                notifScroll.style.marginTop = 6;
+                notifScroll.style.maxHeight = 460;
                 notifScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+                StyleTb.ThinScroller(notifScroll);
                 c.Add(notifScroll);
             }
             var offset = notifScroll.scrollOffset;
@@ -689,46 +988,50 @@ namespace WareFlow.Game
             if (items.Count > 30) items.RemoveRange(30, items.Count - 30);
             if (items.Count == 0)
             {
-                var none = Ui.T("All quiet.", 12, Ui.Muted);
-                none.style.marginTop = 8;
-                none.style.marginBottom = 8;
+                // .noResults
+                var none = Ui.T("All quiet.", Theme.FsMeta, Theme.Ink500);
+                none.style.unityTextAlign = TextAnchor.MiddleCenter;
+                Ui.Pad(none, 14, 10);
                 notifScroll.Add(none);
             }
             double now = Math.Floor(s.time / 6) * 6;
             for (int i = 0; i < items.Count; i++)
             {
                 var n = items[i];
-                // a line between what is new and what has been seen (or was routine)
-                if (n.read && i > 0 && !items[i - 1].read)
+                // a line between what is new and what has been seen (or was routine): .notifDivider
+                bool divider = n.read && i > 0 && !items[i - 1].read;
+                if (divider)
                 {
-                    var earlier = Ui.T("EARLIER", 10, Ui.Faint, true, false);
-                    earlier.style.letterSpacing = 0.6f;
-                    earlier.style.marginTop = 10;
-                    earlier.style.marginBottom = 2;
-                    earlier.style.marginLeft = 8;
+                    var earlier = Ui.T("EARLIER", Theme.FsCaption, Theme.Ink500, false, false);
+                    Theme.Weight(earlier, 600);
+                    earlier.style.letterSpacing = 0.7f;
+                    earlier.style.paddingTop = 10;
+                    earlier.style.paddingBottom = 4;
+                    earlier.style.paddingLeft = 8;
+                    earlier.style.paddingRight = 8;
                     notifScroll.Add(earlier);
                 }
-                var (glyph, tone) = BAR_SEVERITY[n.severity];
-                var row = Ui.Row(9, false);
-                Ui.Round(row, 6);
-                Ui.Pad(row, 7, 8);
-                row.style.marginTop = 2;
-                row.style.backgroundColor = n.read ? Color.clear : BarUi.Tint(Ui.Blue, 0.14f);
-                var icon = new HudGlyphView(glyph, 16, Ui.ToneColor(tone));
+                // .notif: the severity's icon, the title over the body, the time; what is new on the palest blue
+                var (glyph, _) = BAR_SEVERITY[n.severity];
+                var row = Ui.Row(10, false);
+                Ui.Round(row, 9);
+                Ui.Pad(row, 9, 8);
+                row.style.marginTop = i > 0 && !divider ? 2 : 0;
+                var icon = new HudGlyphView(glyph, 16, TbSeverityInk(n.severity));
                 icon.style.marginTop = 1;
                 var text = new VisualElement();
                 Ui.Grow(text);
-                text.Add(Ui.T(n.title, 12, Ui.Ink, true));
+                text.Add(Ui.T(n.title, Theme.FsMeta, Theme.Ink900, true));
                 if (!string.IsNullOrEmpty(n.body))
                 {
-                    var b = Ui.T(n.body, 11, Ui.Muted);
+                    var b = Ui.T(n.body, Theme.FsMeta, Theme.Ink500);
                     b.style.marginTop = 2;
                     text.Add(b);
                 }
-                var when = Ui.T(Format.FmtRelative(n.t - now), 10, Ui.Faint, false, false);
+                var when = Ui.T(Format.FmtRelative(n.t - now), Theme.FsCaption, Theme.Ink400, false, false);
                 Ui.Kids(row, icon, text, when);
                 string id = n.id;
-                Ui.Clickable(row, () => BarOpenNotification(id));
+                StyleTb.Clickable(row, n.read ? StyleTb.Clear : Theme.Blue50, n.read ? Theme.Ink50 : Theme.Blue100, () => BarOpenNotification(id));
                 notifScroll.Add(row);
             }
             notifScroll.scrollOffset = offset;
@@ -796,20 +1099,82 @@ namespace WareFlow.Game
         {
             HudTab? coach = null;
             if (s.tutorial != null && s.tutorial.active && !runner.InTitle && TAB_COACH.TryGetValue(s.tutorial.step, out var t) && !(tab == t && selected == null)) coach = t;
-            if (coached != null && coached != coach && tabButtons.TryGetValue(coached.Value, out var was))
-            {
-                BarUi.Border(was.button, 0, Color.clear);
-                Ui.Pad(was.button, 3, 9);
-                was.button.style.color = Ui.Ink;
-            }
+            if (coached != null && coached != coach && tabButtons.TryGetValue(coached.Value, out var was)) TbUncoach(was.button);
             coached = coach;
             if (coach == null || !tabButtons.TryGetValue(coach.Value, out var b)) return;
+            if (TbCoachSaved == null || TbCoachSaved.e != b.button) TbCoachSaved = TbCoachLook.Of(b.button);
             float pulse = 0.5f - 0.5f * Mathf.Cos(Time.unscaledTime * 2 * Mathf.PI / 1.4f);
-            // with reduced motion the edge holds still (the original's prefers-reduced-motion rule)
-            BarUi.Border(b.button, 2, BarUi.Tint(BarCoachBlue, GameSettings.Calm ? 0.7f : Mathf.Lerp(0.25f, 0.85f, pulse)));
-            Ui.Pad(b.button, 1, 7);
-            b.button.style.backgroundColor = BarUi.Tint(BarCoachBlue, 0.2f);
+            // NavTabs.module.css .coach: blue ink on the palest blue, a 2 px blue ring inside the tab that pulses; with reduced
+            // motion the ring holds still (the original's prefers-reduced-motion rule). The ring takes its room from the
+            // padding, so the tab keeps its size, and the tab's own look comes back once it is opened (TbUncoach).
+            Theme.Border(b.button, BarUi.Tint(BarCoachBlue, GameSettings.Calm ? 0.7f : Mathf.Lerp(0.25f, 0.85f, pulse)), 2);
+            TbCoachSaved.Inset(2);
+            b.button.style.backgroundColor = Theme.Blue50;
             b.button.style.color = BarCoachInk;
+        }
+
+        /// <summary>The coached tab's own look (its inline padding, line, face and ink, and the room they take), to put back after the coach.</summary>
+        TbCoachLook TbCoachSaved;
+
+        sealed class TbCoachLook
+        {
+            public VisualElement e;
+            StyleLength pt, pb, pl, pr;
+            StyleFloat bt, bb, bl, br;
+            StyleColor ct, cb, cl, cr, bg, ink;
+            float rt, rb, rl, rr;
+
+            public static TbCoachLook Of(VisualElement e)
+            {
+                var s = e.style;
+                var r = e.resolvedStyle;
+                float Room(float pad, float border) => float.IsNaN(pad) || float.IsNaN(border) ? float.NaN : pad + border;
+                return new TbCoachLook
+                {
+                    e = e,
+                    pt = s.paddingTop, pb = s.paddingBottom, pl = s.paddingLeft, pr = s.paddingRight,
+                    bt = s.borderTopWidth, bb = s.borderBottomWidth, bl = s.borderLeftWidth, br = s.borderRightWidth,
+                    ct = s.borderTopColor, cb = s.borderBottomColor, cl = s.borderLeftColor, cr = s.borderRightColor,
+                    bg = s.backgroundColor, ink = s.color,
+                    rt = Room(r.paddingTop, r.borderTopWidth), rb = Room(r.paddingBottom, r.borderBottomWidth),
+                    rl = Room(r.paddingLeft, r.borderLeftWidth), rr = Room(r.paddingRight, r.borderRightWidth),
+                };
+            }
+
+            /// <summary>Padding that keeps the tab's size with a ring `w` wide (unknown before its first layout: left alone).</summary>
+            public void Inset(float w)
+            {
+                if (!float.IsNaN(rt)) e.style.paddingTop = Mathf.Max(0, rt - w);
+                if (!float.IsNaN(rb)) e.style.paddingBottom = Mathf.Max(0, rb - w);
+                if (!float.IsNaN(rl)) e.style.paddingLeft = Mathf.Max(0, rl - w);
+                if (!float.IsNaN(rr)) e.style.paddingRight = Mathf.Max(0, rr - w);
+            }
+
+            public void Restore()
+            {
+                var s = e.style;
+                s.paddingTop = pt;
+                s.paddingBottom = pb;
+                s.paddingLeft = pl;
+                s.paddingRight = pr;
+                s.borderTopWidth = bt;
+                s.borderBottomWidth = bb;
+                s.borderLeftWidth = bl;
+                s.borderRightWidth = br;
+                s.borderTopColor = ct;
+                s.borderBottomColor = cb;
+                s.borderLeftColor = cl;
+                s.borderRightColor = cr;
+                s.backgroundColor = bg;
+                s.color = ink;
+            }
+        }
+
+        /// <summary>The tab's own look back, once the guided shift no longer points at it.</summary>
+        void TbUncoach(VisualElement tabButton)
+        {
+            if (TbCoachSaved != null && TbCoachSaved.e == tabButton) TbCoachSaved.Restore();
+            TbCoachSaved = null;
         }
 
         // -------------------------------------------------------------------------------------------------------------
@@ -968,30 +1333,34 @@ namespace WareFlow.Game
         /// <summary>A number as JavaScript's toLocaleString('en-US') writes it (grouped, up to three decimals).</summary>
         public static string Locale(double n) => n.ToString("#,##0.###", EnUs);
 
-        /// <summary>A menu hanging under a top bar button, over the panel.</summary>
+        /// <summary>A menu hanging under a top bar button, over the panel (TopBar.module.css .popover: white, a light line, the large radius).</summary>
         public static VisualElement Popover(float width)
         {
             var p = new VisualElement();
             p.style.position = Position.Absolute;
             p.style.width = width;
-            p.style.backgroundColor = new Color(0.075f, 0.09f, 0.115f, 0.98f);
-            Ui.Round(p, 8);
-            Ui.Pad(p, 10, 12);
-            Border(p, 1, new Color(1, 1, 1, 0.12f));
+            Theme.PopFrame(p, Theme.RadiusLg);
+            Ui.Pad(p, 12, 12);
             p.style.display = DisplayStyle.None;
             return p;
         }
 
-        /// <summary>A chip in a tone with an icon before its text.</summary>
+        /// <summary>A chip in a tone with an icon before its text (primitives' .chip: the tone's ink on its soft wash).</summary>
         public static VisualElement IconChip(HudGlyph glyph, string text, Tone tone)
         {
-            var c = Ui.ToneColor(tone);
+            var ink = Theme.ToneInk(tone);
             var chip = Ui.Row(4);
-            chip.style.backgroundColor = Tint(c, 0.16f);
-            Ui.Round(chip, 9);
-            Ui.Pad(chip, 2, 7);
+            chip.style.backgroundColor = Theme.ToneSoft(tone);
+            Ui.Round(chip, 10.5f);
+            chip.style.height = 21;
+            chip.style.paddingTop = 0;
+            chip.style.paddingBottom = 0;
+            chip.style.paddingLeft = 6;
+            chip.style.paddingRight = 8;
             chip.style.flexShrink = 0;
-            Ui.Kids(chip, new HudGlyphView(glyph, 12, c), Ui.T(text, 11, c, true, false));
+            var label = Ui.T(text, Theme.FsCaption, ink, false, false);
+            Theme.Weight(label, 600);
+            Ui.Kids(chip, new HudGlyphView(glyph, 12, ink), label);
             return chip;
         }
 
@@ -1161,6 +1530,7 @@ namespace WareFlow.Game
                     break;
                 case HudGlyph.star:
                 {
+                    // lucide's star: an outline, as every icon of the original's is
                     var pts = new float[20];
                     for (int i = 0; i < 10; i++)
                     {
@@ -1169,7 +1539,7 @@ namespace WareFlow.Game
                         pts[i * 2] = 12 + Mathf.Cos(a) * rad;
                         pts[i * 2 + 1] = 13 + Mathf.Sin(a) * rad;
                     }
-                    Poly(true, true, pts);
+                    Poly(true, false, pts);
                     break;
                 }
                 case HudGlyph.warehouse:

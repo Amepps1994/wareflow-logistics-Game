@@ -106,35 +106,56 @@ namespace WareFlow.Game
             return o;
         }
 
-        /// <summary>The box at the start of the top bar: a magnifier, the field and the key that reaches it.</summary>
+        /// <summary>The text that shows the search field's words or its placeholder.</summary>
+        TextElement TbSearchText;
+        /// <summary>Whether the box was last painted empty (its placeholder in the quieter ink), or not yet painted.</summary>
+        bool? TbSearchEmpty;
+        /// <summary>Each hit's icon in the row's grey ink and in the blue of the row the arrow keys or the pointer are on.</summary>
+        readonly List<(VisualElement off, VisualElement on)> TbSearchIcons = new List<(VisualElement, VisualElement)>();
+
+        /// <summary>The box near the start of the top bar (after the brand): a magnifier, the field and the key that reaches it.</summary>
         void BuildSearchBox(VisualElement bar)
         {
-            searchBox = Ui.Row(6);
+            // TopBar.module.css .search: a 36 px box that takes the room up to 440 px; pale with a light line, white with a blue line while typing
+            searchBox = Ui.Row(8);
             searchBox.name = "Search";
-            searchBox.style.marginRight = 12;
-            searchBox.style.backgroundColor = new Color(1, 1, 1, 0.06f);
-            BarUi.Border(searchBox, 1, new Color(1, 1, 1, 0.1f));
-            Ui.Round(searchBox, 6);
-            Ui.Pad(searchBox, 0, 8);
-            searchBox.style.height = 30;
+            searchBox.style.flexGrow = 1;
+            searchBox.style.flexShrink = 1;
+            searchBox.style.flexBasis = 360;
+            searchBox.style.minWidth = 180;
+            searchBox.style.maxWidth = 440;
+            searchBox.style.height = 36;
+            // the bar's 14 px gap and the box's own 18 px after the brand
+            searchBox.style.marginLeft = 32;
+            searchBox.style.marginRight = 14;
+            Ui.Round(searchBox, Theme.RadiusMd);
+            searchBox.style.paddingTop = 0;
+            searchBox.style.paddingBottom = 0;
+            searchBox.style.paddingLeft = 12;
+            searchBox.style.paddingRight = 8;
             searchField = new TextField { name = "Search field" };
-            searchField.style.width = 230;
+            Ui.Grow(searchField);
             searchField.style.marginLeft = 0;
             searchField.style.marginRight = 0;
             searchField.style.marginTop = 0;
             searchField.style.marginBottom = 0;
-            searchField.style.fontSize = 13;
+            searchField.style.fontSize = Theme.FsBody;
+            Theme.Weight(searchField, 500);
             searchField.textEdition.placeholder = "Search trucks, forklifts, people, pallets…";
             searchField.textEdition.hidePlaceholderOnFocus = false;
             var input = searchField.Q(className: TextField.inputUssClassName);
             if (input != null)
             {
-                input.style.backgroundColor = Color.clear;
-                BarUi.Border(input, 0, Color.clear);
-                input.style.color = Ui.Ink;
-                input.style.paddingLeft = 2;
-                input.style.paddingRight = 2;
+                input.style.backgroundColor = StyleTb.Clear;
+                Theme.Border(input, StyleTb.Clear, 0);
+                input.style.paddingLeft = 0;
+                input.style.paddingRight = 0;
+                TbSearchText = input.Q<TextElement>();
             }
+            StyleTb.FieldInk(searchField, input);
+            // the frame: pale, white with a blue line while the field has the keys
+            _ = new StyleTb.FieldFrame(searchBox, searchField, Theme.Ink50, Theme.Ink150, Theme.Paper, Theme.Blue300, Theme.Blue300);
+            TbSearchPlaceholder();
             searchField.RegisterValueChangedCallback(e =>
             {
                 string v = e.newValue ?? "";
@@ -155,21 +176,29 @@ namespace WareFlow.Game
                 SearchRefresh(true);
             });
             searchField.RegisterCallback<KeyDownEvent>(SearchKey, TrickleDown.TrickleDown);
-            searchKbd = Ui.T(Keybinds.Cap("search"), 11, Ui.Muted, true, false);
-            searchKbd.style.backgroundColor = new Color(1, 1, 1, 0.07f);
-            BarUi.Border(searchKbd, 1, new Color(1, 1, 1, 0.14f));
-            Ui.Round(searchKbd, 4);
-            Ui.Pad(searchKbd, 0, 5);
-            searchKbd.style.minWidth = 16;
-            searchKbd.style.unityTextAlign = TextAnchor.MiddleCenter;
-            Ui.Kids(searchBox, ToolIcon("search", 16, Ui.Muted), searchField, searchKbd);
+            // primitives' .kbd
+            searchKbd = StyleTb.Kbd(Ui.T(Keybinds.Cap("search"), Theme.FsCaption, Theme.Ink600, false, false));
+            Ui.Kids(searchBox, ToolIcon("search", 16, Theme.Ink400), searchField, searchKbd);
             searchBox.tooltip = $"Search sites, trucks, forklifts, people, pallets and shipments ({Keybinds.Cap("search")})";
-            bar.Insert(0, searchBox);
+            // after the brand, as in the original (at the start when there is none)
+            int at = TbBrandBox != null && TbBrandBox.parent == bar ? bar.IndexOf(TbBrandBox) + 1 : 0;
+            bar.Insert(at, searchBox);
+        }
+
+        /// <summary>The field's words in dark ink, its placeholder in the quieter ink (TopBar.module.css .searchInput::placeholder).</summary>
+        void TbSearchPlaceholder()
+        {
+            if (searchField == null) return;
+            bool empty = string.IsNullOrEmpty(searchField.value);
+            if (TbSearchEmpty == empty) return;
+            TbSearchEmpty = empty;
+            if (TbSearchText != null) TbSearchText.style.color = empty ? Theme.Ink400 : Theme.Ink900;
         }
 
         /// <summary>The list of hits, hanging under the box over the panel.</summary>
         void BuildSearchDrop(VisualElement root)
         {
+            // TopBar.module.css .dropdown: as wide as the box (SearchRefresh), white, a light line
             searchDrop = BarUi.Popover(420);
             searchDrop.name = "Search results";
             Ui.Pad(searchDrop, 6, 6);
@@ -250,6 +279,8 @@ namespace WareFlow.Game
         void UpdateSearch(GameState s)
         {
             if (searchBox == null) return;
+            // (the field can be set without its change event: a picture's query, Escape clearing it)
+            TbSearchPlaceholder();
             string cap = Keybinds.Cap("search");
             if (searchKbd.text != cap)
             {
@@ -292,6 +323,7 @@ namespace WareFlow.Game
             var at = searchBox.worldBound;
             if (!float.IsNaN(at.xMin)) searchDrop.style.left = at.xMin;
             if (!float.IsNaN(at.yMax)) searchDrop.style.top = at.yMax + 6;
+            if (!float.IsNaN(at.width) && at.width > 0) searchDrop.style.width = at.width;
             var sig = new System.Text.StringBuilder(searchQ);
             foreach (var h in searchHits) sig.Append('|').Append(h.key).Append(':').Append(h.sub);
             string key = sig.ToString();
@@ -303,10 +335,13 @@ namespace WareFlow.Game
             searchSig = key;
             searchDrop.Clear();
             searchRows.Clear();
+            TbSearchIcons.Clear();
             if (searchHits.Count == 0)
             {
-                var none = Ui.T($"Nothing matches “{searchQ}”.", 12, Ui.Muted);
-                Ui.Pad(none, 6, 8);
+                // .noResults
+                var none = Ui.T($"Nothing matches “{searchQ}”.", Theme.FsMeta, Theme.Ink500);
+                none.style.unityTextAlign = TextAnchor.MiddleCenter;
+                Ui.Pad(none, 14, 10);
                 searchDrop.Add(none);
                 return;
             }
@@ -314,17 +349,28 @@ namespace WareFlow.Game
             {
                 var h = searchHits[i];
                 int index = i;
-                var row = Ui.Row(8);
-                Ui.Round(row, 5);
-                Ui.Pad(row, 6, 8);
-                var title = Ui.T(h.title, 13, Ui.Ink, true, false);
+                // .result: the icon in the row's grey ink (blue on the row picked), the title, then its line cut short
+                var row = Ui.Row(10);
+                Ui.Round(row, 8);
+                Ui.Pad(row, 8, 10);
+                var title = Ui.T(h.title, Theme.FsBody, Theme.Ink900, true, false);
                 title.style.flexShrink = 0;
                 title.pickingMode = PickingMode.Ignore;
-                var sub = Ui.T(h.sub, 11, Ui.Muted, false, false);
+                var sub = Ui.T(h.sub, Theme.FsMeta, Theme.Ink500, false, false);
                 sub.style.overflow = Overflow.Hidden;
                 sub.style.textOverflow = TextOverflow.Ellipsis;
                 sub.pickingMode = PickingMode.Ignore;
-                Ui.Kids(row, ToolIcon(h.icon, 16, Ui.Muted), title, Ui.Grow(sub));
+                var icons = new VisualElement { pickingMode = PickingMode.Ignore };
+                icons.style.width = 18;
+                icons.style.flexShrink = 0;
+                icons.style.alignItems = Align.Center;
+                var iconOff = ToolIcon(h.icon, 16, Theme.Ink600);
+                var iconOn = ToolIcon(h.icon, 16, Theme.Blue700);
+                iconOn.style.display = DisplayStyle.None;
+                icons.Add(iconOff);
+                icons.Add(iconOn);
+                TbSearchIcons.Add((iconOff, iconOn));
+                Ui.Kids(row, icons, title, Ui.Grow(sub));
                 row.RegisterCallback<PointerEnterEvent>(_ =>
                 {
                     searchActive = index;
@@ -344,8 +390,15 @@ namespace WareFlow.Game
         {
             for (int i = 0; i < searchRows.Count; i++)
             {
-                var want = i == searchActive ? BarUi.Tint(Ui.Blue, 0.3f) : Color.clear;
+                // TopBar.module.css .resultActive: the palest blue, the icon in blue
+                bool on = i == searchActive;
+                var want = on ? Theme.Blue50 : StyleTb.Clear;
                 if (searchRows[i].style.backgroundColor != want) searchRows[i].style.backgroundColor = want;
+                if (i < TbSearchIcons.Count)
+                {
+                    BarUi.Show(TbSearchIcons[i].off, !on);
+                    BarUi.Show(TbSearchIcons[i].on, on);
+                }
             }
         }
     }
