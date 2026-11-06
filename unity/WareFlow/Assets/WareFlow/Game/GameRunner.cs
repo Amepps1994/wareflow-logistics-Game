@@ -35,7 +35,8 @@ namespace WareFlow.Game
     /// The game opens on the title screen (Hud) with a live world idling behind it; from there the player continues a
     /// career, starts a new one or a quick start in a free save slot (three, as the original), loads, exports, imports
     /// or deletes one. The career on screen is saved to its slot every 30 seconds of play, on going back to the title
-    /// screen and on quitting; the world behind the title screen is never saved.
+    /// screen and on quitting; the world behind the title screen is never saved, and neither is a practice run (the
+    /// guided shift replayed from the account menu, which leaves the career in its slot to go back to).
     /// </summary>
     public sealed class GameRunner : MonoBehaviour
     {
@@ -53,8 +54,13 @@ namespace WareFlow.Game
 
         public Network Net { get; private set; }
         public GameCommands Commands { get; private set; }
-        /// <summary>The save slot the career on screen belongs to (1..3), or 0 for the world behind the title screen.</summary>
+        /// <summary>The save slot the career on screen belongs to (1..3), or 0 for the world behind the title screen. During a practice run, the slot of the career it came from.</summary>
         public int Slot { get; private set; }
+        /// <summary>
+        /// A practice run is on screen ("Replay the guided shift"): the guided first shift again, which takes no slot and
+        /// saves nothing; Slot stays the career's, for Back to my career and Continue.
+        /// </summary>
+        public bool Practice { get; private set; }
         /// <summary>The title screen is open (the HUD draws it; the speed keys do nothing meanwhile).</summary>
         public bool InTitle { get; set; }
         /// <summary>The HUD has the keys (a text field, or the orders menu, whose Space runs a row): Space and the speed keys wait.</summary>
@@ -270,6 +276,8 @@ namespace WareFlow.Game
         public void StartNew(bool tutorial, int slot)
         {
             SaveNow();
+            Practice = false;
+            careerSpeed = null;
             Slot = slot;
             SetSpeed(1);
             Use(NewNetwork(tutorial, true, Environment.TickCount));
@@ -281,8 +289,9 @@ namespace WareFlow.Game
         /// <summary>Carry on with the career in a slot; false when it cannot be read.</summary>
         public bool LoadSlot(int slot)
         {
-            // (a bankrupt career is not carried on: its last playable save is loaded again, as the original's Continue does)
-            if (slot == Slot && Slot > 0 && !Net.GameOver)
+            // (a bankrupt career is not carried on: its last playable save is loaded again, as the original's Continue does;
+            // and a practice run is not the career, which is read from its slot)
+            if (slot == Slot && Slot > 0 && !Net.GameOver && !Practice)
             {
                 InTitle = false;
                 return true;
@@ -291,11 +300,67 @@ namespace WareFlow.Game
             if (n == null) return false;
             SaveNow();
             GameSettings.Adopt(settings);
+            Practice = false;
+            careerSpeed = null;
             Slot = slot;
             SetSpeed(1);
             Use(n);
             InTitle = false;
             CareerSwapped?.Invoke(false);
+            return true;
+        }
+
+        /// <summary>How the career was running when the player left it for a practice run (its speed and the one Play brings back), for Back to my career.</summary>
+        (int speed, int resume)? careerSpeed;
+
+        /// <summary>
+        /// The guided shift again (the original's startPractice, from New game after "Replay the guided shift"): a
+        /// practice run that takes no slot and saves nothing. The career it leaves is saved first and stays in its slot.
+        /// </summary>
+        public void StartPractice()
+        {
+            if (!Practice)
+            {
+                SaveNow();
+                careerSpeed = (speed, resumeSpeed);
+            }
+            Practice = true;
+            // a guided first shift starts at 1x, whatever speed the last game ran at
+            SetSpeed(1);
+            Use(NewNetwork(true, true, Environment.TickCount));
+            InTitle = false;
+            CareerSwapped?.Invoke(true);
+        }
+
+        /// <summary>
+        /// Leave a practice run for the career it came from (the original's backToCareer), paused or running as the player
+        /// left it; false, with the title screen open, when that save is gone or cannot be read (the practice run then
+        /// idles behind the title screen as an unsaved world).
+        /// </summary>
+        public bool BackToCareer()
+        {
+            var left = careerSpeed;
+            careerSpeed = null;
+            Practice = false;
+            JToken settings = null;
+            var n = Slot > 0 ? ReadSlot(Slot, out settings) : null;
+            if (n == null)
+            {
+                Slot = 0;
+                InTitle = true;
+                return false;
+            }
+            GameSettings.Adopt(settings);
+            SetSpeed(1);
+            Use(n);
+            InTitle = false;
+            CareerSwapped?.Invoke(false);
+            if (left != null)
+            {
+                // the speed Play brings back is set on its own, so a game paused for a decision on load still carries on once it is settled
+                resumeSpeed = left.Value.resume;
+                SetSpeed(left.Value.speed);
+            }
             return true;
         }
 
@@ -312,6 +377,8 @@ namespace WareFlow.Game
             {
                 // the career on screen was that one: the world goes on behind the title screen, unsaved
                 Slot = 0;
+                Practice = false;
+                careerSpeed = null;
             }
         }
 
@@ -354,7 +421,12 @@ namespace WareFlow.Game
             }
             if (loaded == null) return "That file is not a WareFlow save, or it is from a newer version.";
             Directory.CreateDirectory(SaveDir);
-            if (slot == Slot) Slot = 0;
+            if (slot == Slot)
+            {
+                Slot = 0;
+                Practice = false;
+                careerSpeed = null;
+            }
             File.WriteAllText(SlotPath(slot), text);
             summaryCache.Remove(slot);
             return null;
@@ -372,10 +444,13 @@ namespace WareFlow.Game
             if (Slot > 0 && Net != null && !Net.GameOver) Save();
         }
 
-        /// <summary>Write the career to its slot (the site on screen first, as the original game's saves are).</summary>
+        /// <summary>The career on screen is written to a slot (not a check that saves nothing, a practice run or the world behind the title screen).</summary>
+        public bool CanSave => !noSave && Slot > 0 && !Practice;
+
+        /// <summary>Write the career to its slot (the site on screen first, as the original game's saves are); a practice run saves nothing.</summary>
         public bool Save()
         {
-            if (noSave || Slot <= 0) return false;
+            if (!CanSave) return false;
             string path = SlotPath(Slot);
             try
             {

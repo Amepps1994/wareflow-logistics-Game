@@ -429,12 +429,14 @@ namespace WareFlow.Game
         public bool HelpOpen => helpOpen;
 
         /// <summary>A dialog stands over the game (help, or the game over dialog).</summary>
-        public bool OverlayOpen => helpOpen || (runner?.Net != null && runner.Net.GameOver && !runner.InTitle);
+        public bool OverlayOpen => helpOpen || ProfileOverlayOpen || (runner?.Net != null && runner.Net.GameOver && !runner.InTitle);
 
         /// <summary>Esc: close the controls help; the game over dialog keeps it from doing anything else. False when no dialog is open.</summary>
         public bool CloseOverlay()
         {
             if (runner?.Net != null && runner.Net.GameOver && !runner.InTitle) return true;
+            // Settings over the game, the account menu or the profile editor (HudProfile)
+            if (CloseProfileOverlay()) return true;
             if (!helpOpen) return false;
             helpOpen = false;
             return true;
@@ -446,7 +448,7 @@ namespace WareFlow.Game
             if (!over) overConfirmReplace = false;
             if (over) helpOpen = false;
             var kb = Keyboard.current;
-            if (kb != null && playing && !over && (kb.hKey.wasPressedThisFrame || (kb.slashKey.wasPressedThisFrame && kb.shiftKey.isPressed))) ToggleHelp();
+            if (kb != null && playing && !over && !runner.KeysTaken && (kb.hKey.wasPressedThisFrame || (kb.slashKey.wasPressedThisFrame && kb.shiftKey.isPressed))) ToggleHelp();
             if (!playing) helpOpen = false;
             bool tutorialActive = s.tutorial != null && s.tutorial.active;
             string want = over ? $"over|{overConfirmReplace}|{runner.Slot}" : helpOpen ? $"help|{tutorialActive}" : "";
@@ -485,7 +487,9 @@ namespace WareFlow.Game
             foot.style.justifyContent = Justify.FlexEnd;
             foot.style.marginTop = 16;
             Ui.Kids(foot, Ui.Btn("Main menu", GameOverMainMenu, false, true, null, 13));
-            if (overConfirmReplace)
+            // a practice run has no slot of its own (the one kept is the career it came from): it goes back to that career instead
+            if (runner.Practice) Ui.Kids(foot, Ui.Btn("Back to my career", PracticeBackToCareer, true, true, null, 13));
+            else if (overConfirmReplace)
             {
                 var replace = Ui.Btn("Replace and start over", GameOverReplace, false, true, null, 13);
                 replace.style.backgroundColor = DangerBg;

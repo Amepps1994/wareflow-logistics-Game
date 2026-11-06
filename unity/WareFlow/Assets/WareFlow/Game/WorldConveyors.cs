@@ -236,7 +236,8 @@ namespace WareFlow.Game
                 ClearConveyors();
                 if (n != null && n.docks.Count > 0) BuildConveyors(n, L);
             }
-            UpdateConveyors(s, alpha, dt, GetComponent<GameRunner>() is GameRunner r && r.speed == 0);
+            // with reduced motion (Settings) the rollers and trays stand still, as when paused
+            UpdateConveyors(s, alpha, dt, (GetComponent<GameRunner>() is GameRunner r && r.speed == 0) || GameSettings.Calm);
         }
 
         void ClearConveyors()

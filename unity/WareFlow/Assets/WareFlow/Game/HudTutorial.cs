@@ -99,7 +99,7 @@ namespace WareFlow.Game
             // a tab step explains the tab once it is the open view
             bool tabOpen = copy.tab != null && selected == null && tab != null && tab.Value.ToString() == copy.tab.Value.ToString();
             // the card is rebuilt only when what it shows changes
-            string sig = $"{step}|{unloaded}|{stored}|{total}|{outLoaded}|{outTotal}|{outDockNow}|{outLeaving}|{dock1Truck}|{dock}|{tabOpen}|{outTo}|{inDock}";
+            string sig = $"{step}|{unloaded}|{stored}|{total}|{outLoaded}|{outTotal}|{outDockNow}|{outLeaving}|{dock1Truck}|{dock}|{tabOpen}|{outTo}|{inDock}|{ProfileStore.Profile?.name}";
             if (tutorialCard.style.display != DisplayStyle.Flex) tutorialCard.style.display = DisplayStyle.Flex;
             if (sig == tutorialSig) return;
             tutorialSig = sig;
@@ -119,7 +119,8 @@ namespace WareFlow.Game
             var close = Ui.Btn("×", Skip, false, true, "Skip tutorial");
             head.Add(close);
             tutorialCard.Add(head);
-            var title = Ui.T(copy.title, 16, Ink, true);
+            // the welcome greets the player by their first name (HudProfile)
+            var title = Ui.T(WelcomeTitle(step, copy.title), 16, Ink, true);
             title.style.marginTop = 4;
             tutorialCard.Add(title);
             var text = Ui.T(copy.tab != null && tabOpen ? $"This is the {TutorialCopy.TAB_NAME[copy.tab.Value]} tab." : body, 13, Muted);

@@ -380,7 +380,8 @@ namespace WareFlow.Game
                 var at = ToPanel(cam, f.pos);
                 f.el.style.visibility = at == null ? Visibility.Hidden : Visibility.Visible;
                 if (at == null) continue;
-                float rise = f.age * 26;
+                // with reduced motion (Settings) they only fade
+                float rise = GameSettings.Calm ? 0 : f.age * 26;
                 f.el.style.opacity = f.age < 0.2f ? f.age / 0.2f : 1 - Mathf.Max(0, (f.age - 1.3f) / (LIFE - 1.3f));
                 f.el.style.left = Mathf.Round(at.Value.x);
                 f.el.style.top = Mathf.Round(at.Value.y - rise);

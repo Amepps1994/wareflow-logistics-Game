@@ -178,7 +178,8 @@ namespace WareFlow.Game
             // the lettered shortcuts, the Escape chain, the orders menu's keys and the camera's view of the HUD (HudKeys.cs)
             UpdateKeys();
             var kb = Keyboard.current;
-            if (kb != null)
+            // (not while the player types in a field, such as the profile's name)
+            if (kb != null && !runner.KeysTaken)
             {
                 if (kb.gKey.wasPressedThisFrame) OpenTab(HudTab.goals);
                 if (kb.bKey.wasPressedThisFrame) OpenTab(HudTab.schedule);
