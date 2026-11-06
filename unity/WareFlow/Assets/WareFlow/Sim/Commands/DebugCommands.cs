@@ -101,6 +101,23 @@ namespace WareFlow.Sim.Commands
             return Mark(CommandResult.Ok($"XP set to {Js.S(next.xp)}; level-up on the next tick."));
         }
 
+        /// <summary>
+        /// Break this forklift down now, as the breakdown event does to the forklift it picks: out of service, its job
+        /// back in the queue (or a pick-up order of the player's over), and the card to repair it or wait. No service
+        /// catches the fault. Not for a forklift the event never picks: one broken down already, carrying or charging.
+        /// </summary>
+        public CommandResult BreakDownForklift(string forkliftId)
+        {
+            var s = S();
+            var f = !string.IsNullOrEmpty(forkliftId) ? s.forklifts[forkliftId] : null;
+            if (f == null) return Mark(CommandResult.Fail("No such forklift."));
+            if (f.brokenUntil > s.time) return Mark(CommandResult.Fail($"{f.id} is broken down already."));
+            if (!string.IsNullOrEmpty(f.carried)) return Mark(CommandResult.Fail($"{f.id} is carrying {f.carried}: a breakdown only comes to a forklift with its forks empty."));
+            if (f.status == ForkliftStatus.charging) return Mark(CommandResult.Fail($"{f.id} is on a charger."));
+            var ev = EventSystem.ForceBreakdown(Ctx(), f);
+            return Mark(ev != null ? CommandResult.Ok($"{f.id} broke down.") : CommandResult.Fail($"{f.id} cannot break down now."));
+        }
+
         public CommandResult DeliverNow(string shipmentId)
         {
             var s = S();
