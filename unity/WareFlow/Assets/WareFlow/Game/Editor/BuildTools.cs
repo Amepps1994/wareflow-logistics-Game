@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEditor.Build;
@@ -9,12 +10,12 @@ namespace WareFlow.Game.EditorTools
 {
     /// <summary>
     /// The Windows player (the GitHub copy the plan's decisions call for): the main scene built for 64-bit Windows into a
-    /// folder of its own, the game's credits beside the exe, the window's settings as the game wants them (a resizable
-    /// window that keeps running in the background, so the simulation is not paused by a click elsewhere), and the game's
-    /// identity written into Player Settings before each build: the product WareFlow, the company WareFlow (the original's
-    /// package.json author), the version from GameVersion (2.0.0 for the Unity game) and the WareFlow icon
-    /// (Resources/AppIcon.png, the original's desktop/icon.png) for the exe and its window. From the menu (WareFlow >
-    /// Build Windows player) or the command line:
+    /// folder of its own, the game's credits and licences beside the exe (Notices), the window's settings as the game
+    /// wants them (a resizable window that keeps running in the background, so the simulation is not paused by a click
+    /// elsewhere), and the game's identity written into Player Settings before each build: the product WareFlow, the
+    /// company WareFlow (the original's package.json author), the version from GameVersion (2.0.0 for the Unity game) and
+    /// the WareFlow icon (Resources/AppIcon.png, the original's desktop/icon.png) for the exe and its window. From the menu
+    /// (WareFlow > Build Windows player) or the command line:
     ///   Unity.exe -batchmode -quit -projectPath unity/WareFlow -executeMethod WareFlow.Game.EditorTools.BuildTools.Windows
     ///     [-buildOut unity/Build/WareFlow]
     /// Nothing here signs or publishes the build; unity/Installer/build-installer.ps1 packages it as an installer.
@@ -24,6 +25,20 @@ namespace WareFlow.Game.EditorTools
         const string Scene = "Assets/WareFlow/Scenes/WareFlow.unity";
         /// <summary>The game's icon (a copy of the original's desktop/icon.png, 512 × 512).</summary>
         const string AppIcon = "Assets/WareFlow/Resources/AppIcon.png";
+
+        /// <summary>
+        /// The credits and licences that go beside the exe, from under Assets: the sounds' credits (some are CC BY-SA and
+        /// must be credited), the fonts' licence (the OFL asks for its text to go with every copy of the fonts) and the
+        /// notices for the rest of what the player contains (Newtonsoft.Json, Unity's runtime and packages). A player
+        /// without them is not one to ship, so a missing one fails the build. unity/Installer/build-installer.ps1 packs
+        /// these names; keep the two lists in step.
+        /// </summary>
+        static readonly (string from, string to)[] Notices =
+        {
+            ("WareFlow/Resources/Audio/CREDITS.md", "SOUND-CREDITS.md"),
+            ("WareFlow/Resources/Fonts/OFL.txt", "OFL.txt"),
+            ("WareFlow/Game/Editor/THIRD-PARTY-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"),
+        };
 
         static string Arg(string name, string fallback)
         {
@@ -138,9 +153,18 @@ namespace WareFlow.Game.EditorTools
                 bool ok = sum.result == BuildResult.Succeeded;
                 if (ok)
                 {
-                    // the sounds' licences go with the game (some are CC BY-SA and must be credited)
-                    var credits = Path.Combine(Application.dataPath, "WareFlow", "Resources", "Audio", "CREDITS.md");
-                    if (File.Exists(credits)) File.Copy(credits, Path.Combine(outDir, "SOUND-CREDITS.md"), true);
+                    var missing = new List<string>();
+                    foreach (var (from, to) in Notices)
+                    {
+                        var source = Path.Combine(Application.dataPath, from.Replace('/', Path.DirectorySeparatorChar));
+                        if (File.Exists(source)) File.Copy(source, Path.Combine(outDir, to), true);
+                        else missing.Add("Assets/" + from);
+                    }
+                    if (missing.Count > 0)
+                    {
+                        Debug.LogError($"WareFlow build: {string.Join(", ", missing)} {(missing.Count == 1 ? "is" : "are")} missing, so the player in {outDir} goes without its credits and licences; it is not one to ship.");
+                        ok = false;
+                    }
                 }
                 Debug.Log($"WareFlow {PlayerSettings.bundleVersion} build: {sum.result} in {sum.totalTime.TotalSeconds:0}s, {sum.totalSize / (1024 * 1024)} MB, {sum.totalErrors} error(s), {sum.totalWarnings} warning(s), at {options.locationPathName}.");
                 if (exit) EditorApplication.Exit(ok ? 0 : 1);

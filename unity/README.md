@@ -58,7 +58,7 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
   -executeMethod WareFlow.Game.EditorTools.BuildTools.Windows
 ```
 
-(or WareFlow > Build Windows player in the editor) builds `unity/Build/WareFlow/WareFlow.exe` with the sounds' credits
+(or WareFlow > Build Windows player in the editor) builds `unity/Build/WareFlow/WareFlow.exe` with its credits and licences
 beside it. `WareFlow.exe -wareflowSmoke -wareflowShot shot.png` checks a build: a new game that never touches the saves,
 the screen written to the picture after ten seconds, then it quits. Nothing signs or publishes the build;
 `unity/Installer/build-installer.ps1` packs it into an installer (below). The GitHub copy only checks for a newer
@@ -71,6 +71,13 @@ version from `Game/GameVersion.cs` (**2.0.0**: the Unity game follows the origin
 also leaves fullscreen switching and the single copy to the game itself (Unity's own Alt+Enter and Force Single
 Instance are off). The exe's file properties still show Unity's engine version: Unity writes no product version
 there, and the installer and Settings → Apps carry 2.0.0 instead.
+
+After a build it copies the credits and licences beside the exe: `SOUND-CREDITS.md` (from `Resources/Audio/CREDITS.md`),
+the fonts' `OFL.txt` (from `Resources/Fonts`) and `THIRD-PARTY-NOTICES.txt` (from `Game/Editor`: what else the player
+contains, Newtonsoft.Json, Unity's runtime and its packages, with the licence of each and the packages' own notices in
+full). A build that cannot copy one of them fails. When a package changes version or another one comes into the
+player, update the notices: `ShippedNoticesTests` fails until they name each package at the version
+`Packages/packages-lock.json` locks. Each one's record is in `docs/steam/asset-license-inventory.csv`.
 
 ## The desktop game
 
