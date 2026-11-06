@@ -14,7 +14,8 @@ namespace WareFlow.Game
     /// driver sits on every crewed forklift with both hands on the wheel; someone on a break sits on a bench. At their posts
     /// they are posed from their work (WorkPoseOf): a checker with a docked truck at the door holds a tablet, and turns to
     /// scan each pallet a forklift brings out of or into the trailer; a sorter scans, labels and confirms the pallet on the
-    /// bench, in step with the sort itself; with nothing to check they hold the scanner low at their side.
+    /// bench, in step with the sort itself; with nothing to check they hold the scanner low at their side. The vests take
+    /// the Vest colours setting (standard, or the colour-blind palette), and with reduced motion the scanning arm holds still.
     /// </summary>
     public sealed partial class WorldView
     {
@@ -190,7 +191,7 @@ namespace WareFlow.Game
             int n = NumberOf(m.id);
             string skin = SKIN_TONES[People.PersonHash(s.seed ^ 0x51ed27, n) % (uint)SKIN_TONES.Length];
             string hair = HAIR_COLORS[People.PersonHash(s.seed ^ 0x2c6b1f, n) % (uint)HAIR_COLORS.Length];
-            string vest = desk ? Sim.Config.Staff.OFFICE_SHIRT[m.role] : Sim.Config.Staff.VestColor(m.role);
+            string vest = desk ? Sim.Config.Staff.OFFICE_SHIRT[m.role] : GameSettings.VestColor(m.role);
             var v = new PersonView { key = key };
             v.root = new GameObject(m.id).transform;
             v.root.SetParent(dynamicRoot, false);
@@ -218,6 +219,10 @@ namespace WareFlow.Game
             seen.Clear();
             var L = GetLayout(s);
             float seatDx = (float)Walkways.BreakDx(L);
+            bool calm = GameSettings.Calm;
+            // the vest's colour is in the model: a change of Vest colours (Settings) makes everyone on the floor again
+            GameSettings.SyncVestPalette();
+            string floorKey = GameSettings.VestPalette == "distinct" ? "floor:distinct" : "floor";
             foreach (var m in s.staff.ValuesInPlace)
             {
                 if (m.status == StaffStatus.offsite) continue;
@@ -254,7 +259,7 @@ namespace WareFlow.Game
                     y = m.indoor ? (float)FLOOR_Y : OfficeDesks.InOfficeBlock(new Vec2(m.x, m.z)) ? (float)OfficeDesks.OFFICE_BLOCK.floorY : 0.02f;
                 }
                 seen.Add(m.id);
-                string key = desk ? "desk" : "floor";
+                string key = desk ? "desk" : floorKey;
                 if (personViews.TryGetValue(m.id, out var v) && v.key != key)
                 {
                     Drop(v.root);
@@ -282,9 +287,9 @@ namespace WareFlow.Game
                 v.armL.gameObject.SetActive(!desk);
                 v.armR.gameObject.SetActive(!desk);
                 // the right arm lifts the scanner (with a small nod while scanning, from the sim clock, so it holds when the
-                // game is paused); a tablet in the other hand while checking a load, a label while labelling
+                // game is paused, and none with reduced motion); a tablet in the other hand while checking a load, a label while labelling
                 var pose = work?.pose;
-                float nod = pose == WorkPose.scan ? Mathf.Sin((float)(s.time * SCAN_RATE) + NumberOf(m.id)) * SCAN_NOD : 0;
+                float nod = pose == WorkPose.scan && !calm ? Mathf.Sin((float)(s.time * SCAN_RATE) + NumberOf(m.id)) * SCAN_NOD : 0;
                 float armL = seated ? (bench ? 0.8f : 1.05f) : pose != null ? ARMS[pose.Value].left : -swing * 0.6f;
                 float armR = seated ? (bench ? 0.8f : 1.05f) : pose != null ? ARMS[pose.Value].right + nod : swing * 0.6f;
                 v.armL.localRotation = Swing(armL);

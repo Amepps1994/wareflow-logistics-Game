@@ -75,9 +75,9 @@ namespace WareFlow.Game
             var rig = CamRig;
             bool title = runner.InTitle;
             bool typing = TypingInHud();
-            // Settings → Controls waiting for a key takes every key
+            // Settings → Controls waiting for a key takes every key, and Settings over the game holds Space and the speed keys
             bool binding = bindListening != null;
-            runner.KeysTaken = typing || WorldMenuOpen || binding;
+            runner.KeysTaken = typing || WorldMenuOpen || binding || settingsOverGame;
             if (title && WorldMenuOpen) CloseWorldMenu();
             UpdateHudPing();
             if (rig != null)

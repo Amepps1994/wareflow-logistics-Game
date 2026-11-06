@@ -22,7 +22,7 @@ namespace WareFlow.Game
         /// <summary>A new game (guided or quick) or an import waiting for the slot to replace, every slot being in use.</summary>
         (bool tutorial, string importPath)? replacing;
         string titleError, titleNotice;
-        bool titleWasOpen;
+        bool titleWasOpen, titleHidRest;
 
         static string Ago(string iso)
         {
@@ -61,7 +61,16 @@ namespace WareFlow.Game
             titleRoot.Add(scroll);
             root.Add(titleRoot);
             titleRoot.style.display = DisplayStyle.None;
-            GameSettings.Changed += _ => titleDirty = true;
+            // (not while a slider drags: the card made again would drop it)
+            GameSettings.Changed += key =>
+            {
+                if (key != "volume" && key != "sharpness") titleDirty = true;
+            };
+            // Settings over the game closes with a click beside it, as the original's dialog
+            titleRoot.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (ReferenceEquals(e.target, titleRoot) && settingsOverGame) CloseSettingsOverGame();
+            });
         }
 
         /// <summary>Open the title screen, on its menu or its settings (the screenshot tool).</summary>
@@ -75,13 +84,16 @@ namespace WareFlow.Game
         void UpdateTitle()
         {
             if (titleRoot == null) return;
-            bool open = runner.InTitle;
+            // Settings opened over the game (HudProfile) belongs to the title screen once that opens
+            if (runner.InTitle) settingsOverGame = false;
+            bool open = runner.InTitle || settingsOverGame;
             titleRoot.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
-            if (open != titleWasOpen)
+            if (runner.InTitle != titleHidRest)
             {
-                // the rest of the HUD (bar, tabs, panels, labels) stays out of sight behind the title screen
+                // the rest of the HUD (bar, tabs, panels, labels) stays out of sight behind the title screen (Settings over the game leaves it in view)
+                titleHidRest = runner.InTitle;
                 foreach (var child in titleRoot.parent.Children())
-                    if (child != titleRoot) child.style.visibility = open ? Visibility.Hidden : StyleKeyword.Null;
+                    if (child != titleRoot) child.style.visibility = titleHidRest ? Visibility.Hidden : StyleKeyword.Null;
             }
             if (open && !titleWasOpen) titleDirty = true;
             titleWasOpen = open;
@@ -116,11 +128,19 @@ namespace WareFlow.Game
             names.Add(Ui.T("WareFlow", 30, Ink, true, false));
             names.Add(Ui.T("LOGISTICS COMMAND", 11, Muted, true, false));
             brand.Add(names);
+            // the player's badge, to edit the profile, and until there is one the form to make it (HudProfile)
+            bool profileForm = TitleProfileForm;
+            if (!profileForm)
+            {
+                brand.Add(Ui.Spacer());
+                brand.Add(TitleProfileChip());
+            }
             c.Add(brand);
             var pitch = Ui.T("Start with a small van unit at Southfield. Dock the trucks, dispatch the forklifts, keep the racks stocked and every shipment on time, then grow into a warehouse for lorries, a distribution centre for artics, and a logistics network.", 13, Muted);
             pitch.style.marginTop = 12;
             pitch.style.marginBottom = 14;
             c.Add(pitch);
+            if (profileForm) TitleProfileFormCard(c);
 
             var sums = runner.Summaries();
             SlotSummary latest = null;
@@ -132,7 +152,7 @@ namespace WareFlow.Game
                 if (!s.unreadable && (latest == null || string.CompareOrdinal(s.savedAt, latest.savedAt) > 0)) latest = s;
             }
             // Continue: the career saved last (or the one waiting behind the title screen)
-            if (latest != null && replacing == null)
+            if (latest != null && replacing == null && !profileForm)
             {
                 var cont = Ui.Clickable(Ui.CardBox(), () => Continue(latest.slot));
                 cont.style.backgroundColor = new Color(0.15f, 0.33f, 0.91f, 0.9f);
@@ -155,7 +175,11 @@ namespace WareFlow.Game
                 row.Add(Ui.Btn("Get it", () => Application.OpenURL(u.url), true));
                 c.Add(row);
             }
-            if (replacing != null)
+            if (profileForm)
+            {
+                // the form stands in for the new game options until it is saved or skipped
+            }
+            else if (replacing != null)
             {
                 var row = Ui.Row(8);
                 row.style.alignItems = Align.Center;
@@ -173,6 +197,8 @@ namespace WareFlow.Game
             }
             else
             {
+                // after "Replay the guided shift" in the account menu (HudProfile)
+                TitleReplayNote(c);
                 var grid = Ui.Row(10);
                 grid.style.marginBottom = 14;
                 VisualElement Option(string title, string sub, bool tutorial)
@@ -188,7 +214,7 @@ namespace WareFlow.Game
                 c.Add(grid);
             }
             // the save slots
-            if (used > 0)
+            if (used > 0 && !profileForm)
             {
                 c.Add(Ui.T("SAVED GAMES", 11, Muted, true, false));
                 foreach (var s in sums)
@@ -200,7 +226,7 @@ namespace WareFlow.Game
                     head.style.alignItems = Align.Center;
                     var info = new VisualElement();
                     Ui.Grow(info);
-                    info.Add(Ui.T($"Slot {s.slot}{(s.slot == runner.Slot ? " · playing" : "")}", 13, Ink, true, false));
+                    info.Add(Ui.T($"Slot {s.slot}{(s.slot == runner.Slot && !runner.Practice ? " · playing" : "")}", 13, Ink, true, false));
                     info.Add(Ui.T(s.unreadable ? "This save could not be read." : SummaryLine(s), 12, s.unreadable ? Palette.Hex("#ff7a7a") : Muted));
                     if (!s.unreadable) info.Add(Ui.T($"Saved {Ago(s.savedAt)}{(s.devToolsUsed ? " · Developer tools used" : "")}", 11, Muted, false, false));
                     head.Add(info);
@@ -272,6 +298,7 @@ namespace WareFlow.Game
             if (!runner.LoadSlot(slot)) Refresh(null, $"The save in slot {slot} could not be read. It was kept as it is; load another or start a new game.");
             else
             {
+                titleReplay = false;
                 replacing = null;
                 Refresh();
             }
@@ -279,6 +306,15 @@ namespace WareFlow.Game
 
         void NewGame(bool tutorial)
         {
+            // after "Replay the guided shift", New game is the practice run: no slot taken, nothing saved, the career
+            // stays as it was (where there is a career to go back to)
+            if (tutorial && titleReplay && runner.Slot > 0)
+            {
+                titleReplay = false;
+                runner.StartPractice();
+                Refresh();
+                return;
+            }
             int slot = runner.FreeSlot();
             if (slot == 0)
             {
@@ -286,6 +322,7 @@ namespace WareFlow.Game
                 Refresh();
                 return;
             }
+            titleReplay = false;
             runner.StartNew(tutorial, slot);
             Refresh();
         }
@@ -354,6 +391,8 @@ namespace WareFlow.Game
             head.Add(Ui.Btn("Done", () =>
             {
                 settingsOpen = false;
+                settingsOverGame = false;
+                settingsConfirmReset = false;
                 Refresh();
             }, true));
             c.Add(head);
@@ -391,6 +430,8 @@ namespace WareFlow.Game
             Section("World");
             Line("Labels", "Chips over trucks and forklifts: the busy ones, all of them, or only what you select", Choice("labels", GameSettings.Labels, new[] { ("smart", "Smart"), ("all", "All"), ("off", "Off") }));
             Line("Cutaway", "The walls and roof come away close in or for something inside", Choice("cutaway", GameSettings.Cutaway, new[] { ("auto", "Auto"), ("on", "Always"), ("off", "Never") }));
+            Line("Edge scrolling", "Pan when the pointer touches the screen edge.", Toggle("edgePan", GameSettings.EdgePan));
+            Line("Reduced motion", "The camera jumps instead of gliding, and fewer UI animations. Also follows the system setting.", Toggle("reducedMotion", GameSettings.ReducedMotion));
             Line("Day and night", "Off keeps the early afternoon light", Toggle("dayNight", GameSettings.DayNight));
             Line("Weather", "Rain, snow and fog in the world (the weather still affects the work)", Toggle("weather", GameSettings.Weather));
             Section("Game");
@@ -403,6 +444,25 @@ namespace WareFlow.Game
             Line("Graphics", "Ultra and High draw sharper, softer shadows. Balanced and Low draw the world at a lower resolution, Low without shadows or reflections: for integrated graphics and older laptops.", Choice("graphics", GameSettings.Graphics, new[] { ("ultra", "Ultra"), ("high", "High"), ("balanced", "Balanced"), ("low", "Low") }));
             Line("Upscaling", "AMD FSR 1 draws the world at a lower resolution and scales it up sharply, for more frames a second. It works on any graphics card.", Choice("upscaler", GameSettings.Upscaler, new[] { ("auto", "Auto"), ("fsr", "AMD FSR"), ("off", "Off") }));
             Line("Render scale", "The world's resolution as a share of the display's: lower is faster.", Ui.Segmented(GameSettings.RenderScale, System.Array.ConvertAll(GameSettings.RENDER_SCALES, v => (v, $"{v}%")), v => GameSettings.Set("renderScale", v)));
+            // the upscaler's sharpening, 0 to 100 % in steps of 5, its value beside it; off with no upscaler, and (unlike the
+            // original, whose upscalers sharpen at 100 % too) while the world is drawn at full resolution, where FSR does not run
+            var sharp = Ui.Row(8);
+            var sharpSlider = new Slider(0, 1) { value = GameSettings.Sharpness };
+            sharpSlider.style.width = 160;
+            var sharpShown = Ui.T($"{Mathf.RoundToInt(GameSettings.Sharpness * 100)}%", 12, Ink, true, false);
+            sharpSlider.SetEnabled(GameSettings.Upscaler != "off" && GraphicsQuality.RenderScale < 0.999f);
+            sharpSlider.RegisterValueChangedCallback(e =>
+            {
+                double v = Math.Round(Math.Floor(e.newValue / 0.05 + 0.5) * 0.05, 2);
+                sharpSlider.SetValueWithoutNotify((float)v);
+                GameSettings.Set("sharpness", v);
+                sharpShown.text = $"{(int)Math.Round(v * 100)}%";
+            });
+            sharp.Add(sharpSlider);
+            sharp.Add(sharpShown);
+            Line("Sharpness", "How much the upscaler sharpens; 50% is the strength AMD and NVIDIA tune around.", sharp);
+            Line("Vest colours", "Standard: orange operators, lime checkers, blue clerks, yellow sorters. Distinct: orange, white, blue and dark grey, told apart by brightness as well as hue, for colour-blind players. The Staff tab shows a role icon beside everyone either way.",
+                Choice("vestPalette", GameSettings.VestPalette, new[] { ("standard", "Standard"), ("distinct", "Distinct") }));
             Line("Frame rate", "Lower it to keep a laptop cool", Ui.Segmented(GameSettings.FrameCap, new[] { (0, "Display"), (60, "60"), (30, "30") }, v => GameSettings.Set("frameCap", v)));
             Line("Frame counter", null, Toggle("showFps", GameSettings.ShowFps));
             BuildWindowSettings(c);
@@ -449,6 +509,8 @@ namespace WareFlow.Game
                 charge.Add(shown);
                 Line("Auto-charge below", "Forklifts head to a charger after their job.", charge);
             }
+            // the developer tools and the saved game (HudProfile)
+            BuildAdvancedSettings(c, Section, Line);
             var where = Ui.T($"Saves and settings are kept in {GameRunner.SaveDir}", 11, Muted);
             where.style.marginTop = 16;
             c.Add(where);

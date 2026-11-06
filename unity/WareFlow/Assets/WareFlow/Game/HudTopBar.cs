@@ -77,6 +77,8 @@ namespace WareFlow.Game
         /// <summary>The site on screen: its code (with a dot when another open site needs attention), name and fill; a click opens the network menu.</summary>
         void BuildSiteButton(VisualElement bar)
         {
+            // a practice run's chip first, where the original's sits before the site (HudProfile)
+            BuildPracticeChip(bar);
             siteButton = Ui.Row(8);
             Ui.Round(siteButton, 6);
             Ui.Pad(siteButton, 2, 8);
@@ -232,6 +234,8 @@ namespace WareFlow.Game
             bellBadge.style.display = DisplayStyle.None;
             bellButton.Add(bellBadge);
             bar.Add(bellButton);
+            // the player's badge with the account menu, and the Settings gear (HudProfile)
+            BuildProfileButton(bar);
         }
 
         /// <summary>The network menu and the notifications list (over the panel), the note at the top of the world, and the hook for a new career.</summary>
@@ -256,6 +260,8 @@ namespace WareFlow.Game
             root.Add(topPing);
             runner.CareerSwapped -= ResetForCareer;
             runner.CareerSwapped += ResetForCareer;
+            // the account menu and the profile editor (HudProfile)
+            BuildProfileMenus(root);
         }
 
         /// <summary>The career tracker at the right of the tabs: level and its name, XP to the next level, reputation, the building's size. A click opens the goals.</summary>
@@ -336,6 +342,8 @@ namespace WareFlow.Game
             bellButton.style.backgroundColor = topMenu == TopMenu.notifications ? BarUi.Tint(Ui.Blue, 0.3f) : Ui.ButtonBg;
             BarSiteKeys(net);
             UpdateTopMenus(net, s);
+            // the practice chip, the badge, the account menu and Settings over the game (HudProfile)
+            UpdateProfileBar(s);
             if (topPing.style.display == DisplayStyle.Flex && Time.unscaledTime >= topPingUntil) topPing.style.display = DisplayStyle.None;
         }
 
@@ -439,8 +447,8 @@ namespace WareFlow.Game
         void BarSiteKeys(Network net)
         {
             var kb = Keyboard.current;
-            // (not while the player types in a field: the search box)
-            if (kb == null || runner.InTitle || TypingInHud()) return;
+            // (not while the player types in a field: the search box, the profile's name)
+            if (kb == null || runner.InTitle || TypingInHud() || runner.KeysTaken) return;
             int dir = kb.rightBracketKey.wasPressedThisFrame ? 1 : kb.leftBracketKey.wasPressedThisFrame ? -1 : 0;
             if (dir == 0) return;
             var order = net.Order();
@@ -797,7 +805,8 @@ namespace WareFlow.Game
             coached = coach;
             if (coach == null || !tabButtons.TryGetValue(coach.Value, out var b)) return;
             float pulse = 0.5f - 0.5f * Mathf.Cos(Time.unscaledTime * 2 * Mathf.PI / 1.4f);
-            BarUi.Border(b.button, 2, BarUi.Tint(BarCoachBlue, Mathf.Lerp(0.25f, 0.85f, pulse)));
+            // with reduced motion the edge holds still (the original's prefers-reduced-motion rule)
+            BarUi.Border(b.button, 2, BarUi.Tint(BarCoachBlue, GameSettings.Calm ? 0.7f : Mathf.Lerp(0.25f, 0.85f, pulse)));
             Ui.Pad(b.button, 1, 7);
             b.button.style.backgroundColor = BarUi.Tint(BarCoachBlue, 0.2f);
             b.button.style.color = BarCoachInk;

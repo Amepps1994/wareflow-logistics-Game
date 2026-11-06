@@ -9,8 +9,9 @@ namespace WareFlow.Game
     /// The player's settings (the original's UiSettings, same names and defaults), kept for this computer in
     /// saves/settings.json next to the save slots, so loading a career keeps them: labels, the cutaway, sound and its
     /// volume, the yard's ambience, day and night, weather, pausing for decisions, the frame cap, the frame counter,
-    /// pausing in the background, the update check and the size of the HUD. Read with the typed getters; changed with Set,
-    /// which writes the file and tells whoever listens.
+    /// pausing in the background, the update check and the size of the HUD, edge scrolling, reduced motion, the vest
+    /// colours and the developer tools. Read with the typed getters; changed with Set, which writes the file and tells
+    /// whoever listens.
     /// </summary>
     public static class GameSettings
     {
@@ -83,6 +84,95 @@ namespace WareFlow.Game
         /// <summary>The HUD's scale for the UI size setting (the original's UI_SCALE).</summary>
         public static float UiScaleFactor => UiScale == "compact" ? 0.9f : UiScale == "large" ? 1.15f : 1f;
 
+        /// <summary>Edge scrolling: the view pans while the pointer rests at the edge of the screen (CameraRig).</summary>
+        public static bool EdgePan => Bool("edgePan", false);
+        /// <summary>Reduced motion as the player set it; <see cref="Calm"/> also hears the system's own setting.</summary>
+        public static bool ReducedMotion => Bool("reducedMotion", false);
+        /// <summary>Hi-vis vest colours in the world and the Staff tab: the standard set, or "distinct", told apart without colour vision.</summary>
+        public static string VestPalette => Str("vestPalette", "standard", "standard", "distinct");
+        /// <summary>The developer tools (the debug panel), when this copy offers them (<see cref="DevToolsOffered"/>).</summary>
+        public static bool DevTools => Bool("devTools", false);
+
+        /// <summary>
+        /// Whether this copy offers the developer tools (the original's DEV_TOOLS): always in the editor, and in a player
+        /// started with -wareflowDevTools (or the original desktop app's --dev-tools), so they are not one switch away in
+        /// the game players buy.
+        /// </summary>
+        public static bool DevToolsOffered
+        {
+            get
+            {
+                if (devToolsOffered == null)
+                {
+                    var args = Environment.GetCommandLineArgs();
+                    devToolsOffered = Application.isEditor || Array.IndexOf(args, "-wareflowDevTools") >= 0 || Array.IndexOf(args, "--dev-tools") >= 0;
+                }
+                return devToolsOffered.Value;
+            }
+        }
+
+        static bool? devToolsOffered;
+
+        /// <summary>
+        /// Less motion, from Settings → Reduced motion or the system's own preference (Windows: Show animations off, which
+        /// is what the original's browser engine reads as prefers-reduced-motion): the camera snaps instead of gliding and
+        /// never coasts, the scanning arm holds still, the conveyors' rollers and trays stand, the floating texts only fade.
+        /// </summary>
+        public static bool Calm => ReducedMotion || SystemReducedMotion();
+
+        static bool systemReduced;
+        static float systemCheckedAt = float.NegativeInfinity;
+
+        /// <summary>The system asks for less animation (read again at most every two seconds).</summary>
+        static bool SystemReducedMotion()
+        {
+            float now = Time.unscaledTime;
+            if (now - systemCheckedAt < 2f && now >= systemCheckedAt) return systemReduced;
+            systemCheckedAt = now;
+            systemReduced = false;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            try
+            {
+                int on = 1;
+                if (SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, ref on, 0)) systemReduced = on == 0;
+            }
+            catch (Exception)
+            {
+                systemReduced = false;
+            }
+#endif
+            return systemReduced;
+        }
+
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        static extern bool SystemParametersInfo(uint action, uint param, ref int value, uint winIni);
+#endif
+
+        static string vestApplied;
+
+        /// <summary>
+        /// A role's vest colour under the Vest colours setting (Sim.Config.Staff.VestColor, the palette chosen there first,
+        /// as the original's UI store does). What the simulation computes does not change: only the colours drawn.
+        /// </summary>
+        public static string VestColor(Sim.StaffRole role)
+        {
+            SyncVestPalette();
+            return Sim.Config.Staff.VestColor(role);
+        }
+
+        /// <summary>Hand the Vest colours setting to the palette the world and the HUD's swatches read.</summary>
+        public static void SyncVestPalette()
+        {
+            string v = VestPalette;
+            if (v == vestApplied) return;
+            vestApplied = v;
+            Sim.Config.Staff.SetVestPalette(v == "distinct");
+        }
+
         /// <summary>Change a setting (a bool, number or string), write the file and tell the listeners.</summary>
         public static void Set(string key, JToken value)
         {
@@ -96,6 +186,7 @@ namespace WareFlow.Game
             {
                 Debug.LogWarning($"WareFlow: settings could not be written ({e.Message}).");
             }
+            if (key == "vestPalette") SyncVestPalette();
             Changed?.Invoke(key);
         }
 

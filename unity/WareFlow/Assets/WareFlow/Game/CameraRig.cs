@@ -13,8 +13,9 @@ namespace WareFlow.Game
     /// point from a yaw, a pitch and a distance, and every move eases there. Left drag pans, keeping the ground under the
     /// pointer, and coasts on release unless the pointer was held still; middle drag turns the view freely and snaps it
     /// to the nearest diagonal on release; the wheel zooms towards the pointer; W A S D and the arrow keys pan (by where
-    /// the keys sit); Q and E turn it in 90° steps. The right button is left to the HUD's orders menu, and nothing that
-    /// starts over the HUD moves the world. Focus, follow, the reset view and the whole-site view come from the HUD
+    /// the keys sit); Q and E turn it in 90° steps; with Edge scrolling on, a pointer resting at the window's edge pans
+    /// too. Reduced motion makes every move land at once and a drag never coast. The right button is left to the HUD's
+    /// orders menu, and nothing that starts over the HUD moves the world. Focus, follow, the reset view and the whole-site view come from the HUD
     /// (HudKeys.cs); the target stays inside the site's bounds, and it sits in the middle of the part of the screen the
     /// HUD's panels leave free.
     ///
@@ -53,8 +54,10 @@ namespace WareFlow.Game
         [NonSerialized] public bool keysBlocked;
         /// <summary>The arrow keys are someone else's (the orders menu moves through its rows with them).</summary>
         [NonSerialized] public bool arrowsBlocked;
-        /// <summary>Focus, reset, rotation and zoom snap instead of gliding, and a drag never coasts.</summary>
+        /// <summary>Focus, reset, rotation and zoom snap instead of gliding, and a drag never coasts (Settings → Reduced motion, or the system's preference: GameSettings.Calm, read each frame).</summary>
         [NonSerialized] public bool reducedMotion;
+        /// <summary>A dialog stands over the game (Settings opened from the top bar): nothing moves the camera, keys and edges included.</summary>
+        [NonSerialized] public bool dialogOpen;
         /// <summary>The plan point (x, z) to follow each frame, or null when it is gone (follow mode ends).</summary>
         [NonSerialized] public Func<Vector2?> follow;
         /// <summary>The share of the screen the HUD covers on each side: x left, y right, z top, w bottom.</summary>
@@ -130,10 +133,13 @@ namespace WareFlow.Game
             Begin();
             Adopt();
             float dt = Mathf.Min(0.1f, Time.unscaledDeltaTime);
-            if (!inputBlocked)
+            reducedMotion = GameSettings.Calm;
+            if (dialogOpen && !inputBlocked) EndPresses();
+            else if (!inputBlocked)
             {
                 ReadPointer();
                 if (!keysBlocked) ReadKeys(dt);
+                ReadEdge(dt);
             }
             else
             {
@@ -241,6 +247,39 @@ namespace WareFlow.Game
             }
             if (kb.qKey.wasPressedThisFrame) RotateStep(-1);
             if (kb.eKey.wasPressedThisFrame) RotateStep(1);
+        }
+
+        /// <summary>The band at the window's edge, in pixels, that edge scrolling answers to (the original's 10 px, scaled with the screen past 1080 lines).</summary>
+        static float EdgeBand => EDGE * Mathf.Max(1f, Screen.height / 1080f);
+
+        /// <summary>The original's EDGE (px).</summary>
+        public const float EDGE = 10;
+
+        /// <summary>
+        /// Edge scrolling (Settings → View): while the pointer rests within the band at an edge of the window over the
+        /// world, the view pans that way at the keyboard's speed (and stops following). The top bar sits flush with the top
+        /// edge, so the band over it counts as world; a pointer over any other panel, or outside the window, pans nothing.
+        /// </summary>
+        void ReadEdge(float dt)
+        {
+            if (!GameSettings.EdgePan || !Application.isFocused) return;
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+            var pos = mouse.position.ReadValue();
+            float w = Screen.width, h = Screen.height, band = EdgeBand;
+            if (!(pos.x >= 0 && pos.y >= 0 && pos.x < w && pos.y < h)) return;
+            // screen y runs up from the bottom here; the original's runs down from the top
+            float fromTop = h - 1 - pos.y;
+            bool top = fromTop <= band;
+            if (!top && OverHud(pos)) return;
+            float dx = 0, dz = 0;
+            if (pos.x <= band) dx -= 1;
+            else if (pos.x >= w - band) dx += 1;
+            if (top) dz += 1;
+            else if (pos.y <= band) dz -= 1;
+            if (dx == 0 && dz == 0) return;
+            float len = Mathf.Sqrt(dx * dx + dz * dz);
+            PanBy(dx / len * PAN_SPEED * dt, dz / len * PAN_SPEED * dt);
         }
 
         // ------------------------------------------------------------------------------------------------------------

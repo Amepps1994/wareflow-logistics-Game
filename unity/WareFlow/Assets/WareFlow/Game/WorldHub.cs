@@ -75,7 +75,8 @@ namespace WareFlow.Game
                 hubNet = key != "" ? n : null;
                 if (key != "") BuildHub(L);
             }
-            if (hubRoot != null) UpdateHub(s, alpha, GetComponent<GameRunner>() is GameRunner r && r.speed == 0);
+            // with reduced motion (Settings) nothing slides down the chutes, as when paused
+            if (hubRoot != null) UpdateHub(s, alpha, (GetComponent<GameRunner>() is GameRunner r && r.speed == 0) || GameSettings.Calm);
         }
 
         void BuildHub(SiteLayout L)
