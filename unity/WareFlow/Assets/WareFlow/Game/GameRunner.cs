@@ -224,15 +224,18 @@ namespace WareFlow.Game
         /// <summary>The first slot with nothing in it, or 0 when all are in use.</summary>
         public int FreeSlot() => Store.FreeSlot();
 
-        /// <summary>Start a new career (guided or a quick start) in a slot, replacing what it held.</summary>
-        public void StartNew(bool tutorial, int slot)
+        /// <summary>
+        /// Start a new career (guided or a quick start) in a slot, replacing what it held: from a new seed each time, or
+        /// from `seed` (the leak check starts the same game each time).
+        /// </summary>
+        public void StartNew(bool tutorial, int slot, int? seed = null)
         {
             SaveNow();
             Practice = false;
             careerSpeed = null;
             Slot = slot;
             SetSpeed(1);
-            Use(NewNetwork(tutorial, true, Environment.TickCount));
+            Use(NewNetwork(tutorial, true, seed ?? Environment.TickCount));
             InTitle = false;
             CareerSwapped?.Invoke(tutorial);
             Save();

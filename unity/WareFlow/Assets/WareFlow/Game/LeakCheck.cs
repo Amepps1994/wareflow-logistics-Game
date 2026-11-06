@@ -16,7 +16,8 @@ namespace WareFlow.Game
     /// left after each rebuild. It opens the classic three-dock building from a fixed seed (without the title screen,
     /// and never reading or writing a save), runs it on an hour and pauses it; then turns a door to Outbound and back
     /// ten times through the dock panel's own command, starts a new game five times (the title screen's Quick start,
-    /// still unsaved), opens Riverside in the last one (the debug panel's level-up and cash pay for it) and switches
+    /// still unsaved, each from the same seed: the people's looks are cached by vest, skin and hair across games, so
+    /// new staff would add meshes that are kept on purpose), opens Riverside in the last one (the debug panel's level-up and cash pay for it) and switches
     /// the view between the two sites twenty times. A few frames after each rebuild a row goes to the CSV: the world's
     /// own meshes alive (OwnedMesh.Live) and every mesh loaded (the debug panel's meshes row), the materials, textures
     /// and game objects, and the memory in use. It quits with 0 when, for each kind of rebuild, both mesh counts come
@@ -160,7 +161,7 @@ namespace WareFlow.Game
                 steps.Add(new Step { phase = "door", state = "both", round = r, act = () => Require(runner.Commands.SetDockMode(dockId, DockMode.any), $"{dockId} back to both") });
             }
             for (int r = 1; r <= NEW_GAMES; r++)
-                steps.Add(new Step { phase = "new game", state = "hub", round = r, act = () => runner.StartNew(false, Math.Max(1, runner.FreeSlot())) });
+                steps.Add(new Step { phase = "new game", state = "hub", round = r, act = () => runner.StartNew(false, Math.Max(1, runner.FreeSlot()), SEED) });
             for (int r = 1; r <= SITE_SWITCHES; r++)
             {
                 string to = r % 2 == 1 ? Sites.Riverside : Sites.Southfield;
