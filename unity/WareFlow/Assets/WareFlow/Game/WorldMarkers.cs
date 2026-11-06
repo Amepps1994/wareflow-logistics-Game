@@ -527,15 +527,16 @@ namespace WareFlow.Game
             BuildMarkers();
             var sel = selection;
             float time = Time.unscaledTime;
-            // Reduced motion: the brackets, the target's ring and the pins hold still
+            // Reduced motion: the brackets, the target's ring and the pins hold still; high contrast draws the brackets bolder
             bool calm = GameSettings.Calm;
+            float bold = Theme.HighContrast ? 1.45f : 1;
             float pulse = calm ? 0 : Mathf.Sin(time * 4.2f) * 0.12f;
-            selBrackets.Set(Footprints.Of(s, L, sel, alpha), 0.55f + pulse, 0.22f);
+            selBrackets.Set(Footprints.Of(s, L, sel, alpha), 0.55f + pulse, 0.22f * bold);
             var hov = hover != null && (sel == null || sel.kind != hover.kind || sel.id != hover.id) ? hover : null;
             var previewRef = PreviewTarget(sel, hover);
             var preview = previewRef != null ? Footprints.Of(s, L, previewRef, alpha) : null;
-            previewBrackets.Set(preview, 0.35f, 0.16f);
-            hoverBrackets.Set(preview != null ? null : Footprints.Of(s, L, hov, alpha), 0.4f, 0.14f);
+            previewBrackets.Set(preview, 0.35f, 0.16f * bold);
+            hoverBrackets.Set(preview != null ? null : Footprints.Of(s, L, hov, alpha), 0.4f, 0.14f * bold);
             var r = RoutePreview(s, L, sel);
             routeRibbon.Set(r.route, 0.9f, 0.07f, r.routeKey);
             routeDots.Set(r.dots, 0.95f, (float)r.dotY, r.dotKey);
@@ -544,7 +545,7 @@ namespace WareFlow.Game
             var cause = CauseOf(s, sel);
             var cfp = cause != null ? Footprints.Of(s, L, cause, alpha) : null;
             var from = cfp != null && sel != null ? Footprints.Of(s, L, sel, alpha) : null;
-            causeBrackets.Set(cfp, 0.35f, 0.14f);
+            causeBrackets.Set(cfp, 0.35f, 0.14f * bold);
             causeBrackets.SeeThrough = interior;
             causeDots.Set(cfp != null && from != null ? new List<Vec2> { new Vec2(from.Value.x, from.Value.z), new Vec2(cfp.Value.x, cfp.Value.z) } : null,
                 0.75f, (float)(cfp?.y ?? 0) + 0.1f,

@@ -74,7 +74,7 @@ namespace WareFlow.Game
             // (not while a slider drags: the card made again would drop it)
             titleSettingsChanged = key =>
             {
-                if (key != "volume" && key != "sharpness") titleDirty = true;
+                if (!GameSettings.FromSlider(key)) titleDirty = true;
             };
             GameSettings.Changed += titleSettingsChanged;
             // Settings over the game closes with a click beside it, as the original's dialog
@@ -560,6 +560,8 @@ namespace WareFlow.Game
             vol.RegisterValueChangedCallback(e => GameSettings.Set("volume", Math.Round(e.newValue, 2)));
             Line("Volume", null, vol);
             Line("Ambience", "Truck engines, forklift motors and the yard in the background.", Toggle("ambience", GameSettings.Ambience, sound));
+            // the level of each kind of sound under Volume (HudAccess)
+            BuildSoundLevels(Line, sound);
             c.Add(SoundCreditsView.Build());
             Section("World");
             Line("Labels", "Chips over trucks and forklifts: the busy ones, all of them, or only what you select", Choice("labels", GameSettings.Labels, new[] { ("smart", "Smart"), ("all", "All"), ("off", "Off") }));
@@ -573,8 +575,10 @@ namespace WareFlow.Game
             Line("Pause in the background", "On: pauses when you switch to another window and carries on when you come back. Off: keeps running while the window can be seen (on a second monitor, say); a minimized window always stops.", Toggle("pauseInBackground", GameSettings.PauseInBackground));
             Line("Check for updates", "Look for a newer version when the game starts", Toggle("updateCheck", GameSettings.UpdateCheck));
             Line("Day report", "A summary of each day when it closes at midnight.", Toggle("dayReport", GameSettings.DayReport));
+            // high contrast, the camera's speed and pause while reading (HudAccess)
+            BuildAccessSettings(c, Section, Line);
             Section("Display");
-            Line("Interface size", null, Choice("uiScale", GameSettings.UiScale, new[] { ("compact", "Compact"), ("standard", "Standard"), ("large", "Large") }));
+            Line("Interface size", UiScaleHint(), Choice("uiScale", GameSettings.UiScale, Array.ConvertAll(Accessibility.UI_SCALES, u => (u.id, u.label))));
             Line("Graphics", "Ultra and High draw sharper, softer shadows. Balanced and Low draw the world at a lower resolution, Low without shadows or reflections: for integrated graphics and older laptops.", Choice("graphics", GameSettings.Graphics, new[] { ("ultra", "Ultra"), ("high", "High"), ("balanced", "Balanced"), ("low", "Low") }));
             Line("Upscaling", "AMD FSR 1 draws the world at a lower resolution and scales it up sharply, for more frames a second. It works on any graphics card.", Choice("upscaler", GameSettings.Upscaler, new[] { ("auto", "Auto"), ("fsr", "AMD FSR"), ("off", "Off") }));
             Line("Render scale", "The world's resolution as a share of the display's: lower is faster.", Ui.Segmented(GameSettings.RenderScale, System.Array.ConvertAll(GameSettings.RENDER_SCALES, v => (v, $"{v}%")), v => GameSettings.Set("renderScale", v)));
