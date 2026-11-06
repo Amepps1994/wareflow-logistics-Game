@@ -104,24 +104,9 @@ namespace WareFlow.Game
             var site = L.site;
             // the land, the yard and the public road
             // the dock apron in front of the doors
-            // storage: rack decks at their beam heights, uprights at each rack slot's corners; lanes as painted squares
-            var lanes = new GeoBuilder();
-            foreach (var def in L.slots.ValuesInPlace)
-            {
-                switch (def.kind)
-                {
-                    case SlotKind.stage:
-                    case SlotKind.hold:
-                        lanes.Box(1.3f, 0.01f, 1.3f, (float)def.x, (float)def.y + 0.005f, (float)def.z, Palette.stageLane);
-                        break;
-                    case SlotKind.sort:
-                    case SlotKind.repack:
-                        lanes.Box(1.3f, 0.01f, 1.3f, (float)def.x, (float)def.y + 0.005f, (float)def.z, Palette.sortLane);
-                        break;
-                }
-            }
-            if (!lanes.Empty)
-                MeshChild(root, "Lane squares", lanes.Build("lane squares"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // storage: rack decks at their beam heights, uprights at each rack slot's corners
+            // (the staging, sort, repack and holding positions are painted on the floor as the original paints them:
+            // WorldFloorPaint, in place of the filled squares the first port stood in for them)
             // the staging stalls in the yard
         }
 

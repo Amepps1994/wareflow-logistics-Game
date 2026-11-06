@@ -13,6 +13,11 @@ Shader "WareFlow/VertexLit"
         _GlowColor ("Glow colour", Color) = (1, 0.84, 0.6, 1)
         _GroundTex ("Ground texture (laid flat)", 2D) = "white" {}
         _GroundTile ("Metres a tile (0: none)", Float) = 0
+        // opaque unless a material says otherwise: the roof while it lifts and fades, the fence's mesh (the tint's alpha
+        // is the opacity then, blended SrcAlpha / OneMinusSrcAlpha in the Transparent queue)
+        [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Source blend", Float) = 1
+        [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Destination blend", Float) = 0
+        [Enum(Off, 0, On, 1)] _ZWrite ("Depth write", Float) = 1
     }
 
     SubShader
@@ -43,6 +48,8 @@ Shader "WareFlow/VertexLit"
         {
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
+            Blend [_SrcBlend] [_DstBlend]
+            ZWrite [_ZWrite]
 
             HLSLPROGRAM
             #pragma vertex vert
@@ -120,7 +127,8 @@ Shader "WareFlow/VertexLit"
                 surface.albedo = i.color.rgb * _BaseColor.rgb;
                 // the ground's grain or slabs, tiled over the plan (x east; Unity's z is the plan's north)
                 if (_GroundTile > 0) surface.albedo *= SAMPLE_TEXTURE2D(_GroundTex, sampler_GroundTex, i.positionWS.xz / _GroundTile).rgb;
-                surface.alpha = 1;
+                // (the opacity of a see-through material; opaque ones blend One Zero and leave it unused)
+                surface.alpha = _BaseColor.a;
                 surface.metallic = _Metallic;
                 surface.smoothness = _Smoothness;
                 surface.occlusion = 1;
