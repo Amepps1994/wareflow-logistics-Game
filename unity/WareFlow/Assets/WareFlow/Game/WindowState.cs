@@ -228,8 +228,9 @@ namespace WareFlow.Game
                 if (haveNormal) o["bounds"] = new JObject { ["x"] = normal.left, ["y"] = normal.top, ["width"] = normal.Width, ["height"] = normal.Height };
                 o["maximized"] = maximized;
                 o["fullscreen"] = fullscreen;
-                Directory.CreateDirectory(GameRunner.SaveDir);
-                File.WriteAllText(Path.Combine(GameRunner.SaveDir, FILE), o.ToString(Newtonsoft.Json.Formatting.None));
+                // written whole or not at all (the window is often closed by a shutdown)
+                string why = SafeFile.WriteAtomic(Path.Combine(GameRunner.SaveDir, FILE), o.ToString(Newtonsoft.Json.Formatting.None), null);
+                if (why != null) throw new IOException(why);
             }
             catch (Exception e)
             {

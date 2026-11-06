@@ -139,6 +139,8 @@ namespace WareFlow.Game
             pingLabel.style.display = DisplayStyle.None;
             overlayLayer.Add(pingLabel);
             root.Add(overlayLayer);
+            // the career not being saved, over the passing notices (HudSaveNotice)
+            BuildSaveNotice(root);
         }
 
         /// <summary>The white dialog that scrolls (Overlays' .dialog), for its width.</summary>
@@ -174,6 +176,7 @@ namespace WareFlow.Game
             UpdateModal(s, net, playing);
             UpdateDecisions(s, playing);
             UpdateToastTimers();
+            UpdateSaveNotice();
             if (pingLabel.style.display == DisplayStyle.Flex && Time.unscaledTime >= pingUntil) pingLabel.style.display = DisplayStyle.None;
         }
 

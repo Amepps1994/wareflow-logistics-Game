@@ -177,15 +177,17 @@ namespace WareFlow.Game
         public static void Set(string key, JToken value)
         {
             Data[key] = value;
+            // written whole or not at all (a half-written file would be read as no settings at the next launch)
+            string why;
             try
             {
-                Directory.CreateDirectory(GameRunner.SaveDir);
-                File.WriteAllText(FilePath, Data.ToString());
+                why = SafeFile.WriteAtomic(FilePath, Data.ToString(), null);
             }
             catch (Exception e)
             {
-                Debug.LogWarning($"WareFlow: settings could not be written ({e.Message}).");
+                why = e.Message;
             }
+            if (why != null) Debug.LogWarning($"WareFlow: settings could not be written ({why}).");
             if (key == "vestPalette") SyncVestPalette();
             Changed?.Invoke(key);
         }

@@ -411,6 +411,8 @@ namespace WareFlow.Game
                 Ui.Grow(t);
                 return Ui.Kids(r, g, t);
             }
+            // the career behind the title screen could not be saved (HudSaveNotice says the same over the game)
+            if (runner.SaveError != null && runner.CanSave) c.Add(Said("triangle-alert", SaveFailedText(), Theme.Red700));
             if (!string.IsNullOrEmpty(titleError)) c.Add(Said("triangle-alert", titleError, Theme.Red700));
             else if (!string.IsNullOrEmpty(titleNotice)) c.Add(Said("circle-check", titleNotice, Theme.Green700));
             // .footer and .meta: a rule, the version, and the quiet buttons at the right
