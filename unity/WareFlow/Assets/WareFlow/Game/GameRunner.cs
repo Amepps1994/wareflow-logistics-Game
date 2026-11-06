@@ -85,7 +85,17 @@ namespace WareFlow.Game
         }
 
         /// <summary>The saves are in a folder given on the command line, not the player's own.</summary>
-        public static bool SaveDirOverridden => Array.IndexOf(Environment.GetCommandLineArgs(), "-wareflowSaveDir") >= 0;
+        public static bool SaveDirOverridden
+        {
+            get
+            {
+                // by SaveDir's own rule: the switch with a folder after it (a switch left last, with none, is the player's own folder)
+                var args = Environment.GetCommandLineArgs();
+                int i = Array.IndexOf(args, "-wareflowSaveDir");
+                return i >= 0 && i + 1 < args.Length;
+            }
+        }
+
         public static string SlotPath(int slot) => SlotStore.SlotPath(SaveDir, slot);
 
         SlotStore store;
