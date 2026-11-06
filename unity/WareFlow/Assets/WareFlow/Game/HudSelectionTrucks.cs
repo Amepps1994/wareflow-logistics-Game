@@ -242,69 +242,36 @@ namespace WareFlow.Game
     /// </summary>
     static class TruckUi
     {
-        static readonly Color Eyebrow = Palette.Hex("#8fb1ff");
-        static readonly Color Star = Palette.Hex("#f5a524");
-        static readonly Color Recommended = Palette.Hex("#2554e8");
-        static readonly Color Edge = new Color(1, 1, 1, 0.14f);
-
-        static void Border(VisualElement e, float width, Color color)
+        /// <summary>
+        /// The panel head (PanelHead): the icon tile, eyebrow, title (the amber star when prioritised), subtitle, small
+        /// buttons on the right, then the status chip.
+        /// </summary>
+        public static void Head(VisualElement c, string icon, Tone iconTone, string eyebrow, string title, bool star, string subtitle, string chip, Tone chipTone, params VisualElement[] actions)
         {
-            e.style.borderTopWidth = e.style.borderBottomWidth = e.style.borderLeftWidth = e.style.borderRightWidth = width;
-            e.style.borderTopColor = e.style.borderBottomColor = e.style.borderLeftColor = e.style.borderRightColor = color;
-        }
-
-        static Color Tint(Tone tone, float a)
-        {
-            var c = Ui.ToneColor(tone);
-            return new Color(c.r, c.g, c.b, a);
-        }
-
-        /// <summary>The panel head: eyebrow, title (a star when prioritised), subtitle, small buttons on the right, then the status chip.</summary>
-        public static void Head(VisualElement c, string eyebrow, string title, bool star, string subtitle, string chip, Tone chipTone, params VisualElement[] actions)
-        {
-            var head = Ui.Row(8, false);
-            head.style.alignItems = Align.FlexStart;
-            head.style.marginTop = 8;
-            var col = new VisualElement();
-            var eb = Ui.T(eyebrow.ToUpperInvariant(), 10, Eyebrow, true);
-            eb.style.letterSpacing = 1;
-            col.Add(eb);
-            var line = Ui.Row(6);
-            line.style.marginTop = 2;
             Label mark = null;
             if (star)
             {
-                mark = Ui.T("★", 15, Star, false, false);
+                mark = Ui.T("★", 15, Theme.Amber500, false, false);
                 mark.tooltip = "Prioritized";
             }
-            Ui.Kids(line, Ui.T(title, 17, Ui.Ink, true, false), mark);
-            col.Add(line);
-            if (!string.IsNullOrEmpty(subtitle)) col.Add(Ui.T(subtitle, 12, Ui.Muted));
-            Ui.Kids(head, Ui.Grow(col));
-            foreach (var a in actions) Ui.Kids(head, a);
-            c.Add(head);
-            if (string.IsNullOrEmpty(chip)) return;
-            var status = Ui.Row(8);
-            status.style.marginTop = 10;
-            Ui.Kids(status, Ui.Chip(chip, chipTone));
-            c.Add(status);
+            FloorUi.HeadWith(c, icon, iconTone, eyebrow, title, mark, subtitle, chip, chipTone, actions);
         }
 
-        /// <summary>A line of small grey text (the panels' `hint`).</summary>
+        /// <summary>A line of small grey text (Panel .hint: 12 px Ink500).</summary>
         public static Label Hint(VisualElement c, string text)
         {
-            var l = Ui.T(text, 12, Ui.Muted);
+            var l = Ui.T(text, Theme.FsCaption, Theme.Ink500);
             l.style.marginTop = 8;
             c.Add(l);
             return l;
         }
 
-        /// <summary>A note in a box: blue by default, amber for a warning, red for something wrong.</summary>
+        /// <summary>A note in a box (Panel .note): Blue50 with Blue800 text by default, amber for a warning, red for something wrong.</summary>
         public static Label Note(VisualElement c, string text, Tone tone = Tone.info)
         {
-            var l = Ui.T(text, 12, Color.Lerp(Ui.Ink, Ui.ToneColor(tone), 0.45f));
-            l.style.backgroundColor = Tint(tone, 0.14f);
-            Ui.Round(l, 6);
+            var l = Ui.T(text, Theme.FsMeta, StyleRp.NoteInk(tone));
+            l.style.backgroundColor = StyleRp.NoteBg(tone);
+            Ui.Round(l, Theme.RadiusMd);
             Ui.Pad(l, 9, 11);
             l.style.marginTop = 10;
             c.Add(l);
@@ -314,16 +281,17 @@ namespace WareFlow.Game
         /// <summary>A panel that has nothing to show: a note that says why.</summary>
         public static void Gone(VisualElement c, string text) => Note(c, text);
 
-        /// <summary>A shaded block with a line above its bar ("Unloading" on the left, "3/8 pallets · 38%" on the right).</summary>
+        /// <summary>A shaded block with a line above its bar (Panel .progressBlock: "Unloading" in Ink500 on the left, "3/8 pallets · 38%" in bold Ink900 on the right).</summary>
         public static void ProgressBlock(VisualElement c, string label, string figure, double value)
         {
             var box = new VisualElement();
-            box.style.backgroundColor = Ui.Card;
-            Ui.Round(box, 6);
+            box.style.backgroundColor = Theme.Ink50;
+            Ui.Round(box, Theme.RadiusMd);
             Ui.Pad(box, 10, 12);
             box.style.marginTop = 12;
             var r = Ui.Row();
-            Ui.Kids(r, Ui.Grow(Ui.T(label, 12, Ui.Muted, false, false)), Ui.T(figure, 12, Ui.Ink, true, false));
+            var fig = Ui.T(figure, Theme.FsMeta, Theme.Ink900, true, false);
+            Ui.Kids(r, Ui.Grow(Ui.T(label, Theme.FsMeta, Theme.Ink500, false, false)), fig);
             box.Add(r);
             var bar = Ui.Bar(value, Tone.good, -1, 6);
             bar.style.marginTop = 6;
@@ -331,29 +299,20 @@ namespace WareFlow.Game
             c.Add(box);
         }
 
-        /// <summary>A block of label and value rows, a hairline between them.</summary>
+        /// <summary>A block of label and value rows, a hairline between them (Panel .kvs: 8 below the heading).</summary>
         public static VisualElement Kvs(VisualElement parent)
         {
             var k = new VisualElement();
-            k.style.marginTop = 4;
+            k.style.marginTop = 8;
             parent.Add(k);
             return k;
         }
 
-        static VisualElement KvRow(VisualElement parent, string label)
+        static VisualElement KvRow(VisualElement parent, string label, bool center = false)
         {
-            var r = Ui.Row(12);
-            r.style.alignItems = Align.FlexStart;
-            Ui.Pad(r, 6, 0);
-            if (parent.childCount > 0)
-            {
-                r.style.borderTopWidth = 1;
-                r.style.borderTopColor = Ui.Line;
-            }
-            var l = Ui.T(label, 12, Ui.Muted, false, false);
-            l.style.flexShrink = 0;
-            r.Add(l);
-            parent.Add(r);
+            var r = StyleRp.KvRow(parent, label, center);
+            // (the first row of the block sits at its top: the block keeps the gap below the heading)
+            if (parent.childCount == 1) r.style.marginTop = 0;
             return r;
         }
 
@@ -361,14 +320,8 @@ namespace WareFlow.Game
         public static Label Kv(VisualElement parent, string label, string value, Tone? tone = null, bool wrap = false)
         {
             var r = KvRow(parent, label);
-            var v = Ui.T(value ?? "", 12, tone != null ? Ui.ToneColor(tone.Value) : Ui.Ink, true, wrap);
-            v.style.unityTextAlign = TextAnchor.UpperRight;
-            if (!wrap)
-            {
-                v.style.overflow = Overflow.Hidden;
-                v.style.textOverflow = TextOverflow.Ellipsis;
-            }
-            Ui.Kids(r, Ui.Grow(v));
+            var v = StyleRp.KvValue(value, tone, wrap);
+            r.Add(Ui.Grow(v));
             return v;
         }
 
@@ -379,16 +332,8 @@ namespace WareFlow.Game
             Ui.Kids(r, Ui.Spacer(), Link(text, open));
         }
 
-        /// <summary>Blue bold text that opens what it names.</summary>
-        public static Label Link(string text, Action open)
-        {
-            var info = Ui.ToneColor(Tone.info);
-            var l = Ui.T(text, 12, info, true, false);
-            l.RegisterCallback<PointerEnterEvent>(_ => l.style.color = Ui.Ink);
-            l.RegisterCallback<PointerLeaveEvent>(_ => l.style.color = info);
-            l.RegisterCallback<ClickEvent>(_ => open());
-            return l;
-        }
+        /// <summary>Panel .link: bold blue text that opens what it names, underlined under the pointer.</summary>
+        public static Label Link(string text, Action open) => StyleRp.Link(text, Theme.FsMeta, open);
 
         /// <summary>A product's colour in a small square (the panels' ProductSwatch).</summary>
         public static VisualElement Swatch(string sku, float size)
@@ -398,22 +343,16 @@ namespace WareFlow.Game
             e.style.height = size;
             e.style.flexShrink = 0;
             Ui.Round(e, Mathf.Max(3, size / 4));
+            // the product's own colour (data/products SKU_COLORS)
             e.style.backgroundColor = Palette.Hex(sku != null && Products.SKU_COLORS.TryGetValue(sku, out var hex) ? hex : "#c99a5b");
             return e;
         }
 
-        /// <summary>A button styled as a danger: its text red, a red edge.</summary>
-        public static void Danger(Button b, bool enabled)
-        {
-            var bad = Ui.ToneColor(Tone.bad);
-            b.style.backgroundColor = Ui.ButtonBg;
-            b.style.color = enabled ? bad : Tint(Tone.bad, 0.5f);
-            Border(b, 1, Tint(Tone.bad, enabled ? 0.55f : 0.25f));
-        }
-
         /// <summary>
-        /// One dock's button in the "Assign dock" grid: its name in the colour of its state and a line on it; the dock it
-        /// is assigned to shows in green, the recommended free one has a blue edge. Off (offline or already assigned)
+        /// One dock's button in the "Assign dock" grid (Panel .dockBtn): white, an Ink200 line, 9 round; its name in bold
+        /// in the colour of its state (.dockFree green, .dockBusy amber, .dockOffline red) and a line on it in Ink500. The
+        /// dock it is assigned to shows green on pale green (.dockAssigned), the recommended free one has a blue edge
+        /// (.dockRecommended). Under the pointer a Blue300 line on a pale blue face. Off (offline or already assigned)
         /// buttons take no click.
         /// </summary>
         public static VisualElement DockButton(DockOption d, float width, Action press)
@@ -422,29 +361,37 @@ namespace WareFlow.Game
             var box = new VisualElement();
             box.style.width = Length.Percent(width);
             box.style.marginTop = 6;
-            Ui.Round(box, 8);
+            Ui.Round(box, 9);
             Ui.Pad(box, 8, 9);
-            box.style.backgroundColor = Ui.Card;
-            Border(box, 1, Edge);
-            Color name = d.state == DockOptionState.free ? Ui.ToneColor(Tone.good) : d.state == DockOptionState.busy ? Ui.ToneColor(Tone.warn) : d.state == DockOptionState.offline ? Ui.ToneColor(Tone.bad) : Ui.Ink;
+            box.style.backgroundColor = Theme.Paper;
+            Color edge = Theme.Ink200;
+            float edgeWidth = 1;
+            Color name = d.state == DockOptionState.free ? Theme.Green700 : d.state == DockOptionState.busy ? Theme.Amber700 : d.state == DockOptionState.offline ? Theme.Red700 : Theme.Ink900;
             if (d.state == DockOptionState.assigned)
             {
-                Border(box, 1, Ui.ToneColor(Tone.good));
-                box.style.backgroundColor = Tint(Tone.good, 0.16f);
+                edge = Theme.Green500;
+                box.style.backgroundColor = Theme.Green100;
             }
             else if (d.recommended && d.state == DockOptionState.free)
             {
-                Border(box, 2, Recommended);
-                box.style.backgroundColor = new Color(Recommended.r, Recommended.g, Recommended.b, 0.2f);
+                // (the original's 3 px pale blue ring round the edge is drawn as a 2 px Blue500 line)
+                edge = Theme.Blue500;
+                edgeWidth = 2;
                 Ui.Pad(box, 7, 8);
             }
+            Theme.Border(box, edge, edgeWidth);
             if (d.state == DockOptionState.offline) box.style.opacity = 0.6f;
-            box.Add(Ui.T(d.action.label, 12, name, true));
-            var detail = Ui.T(d.detail, 11, Ui.Muted);
+            var label = Ui.T(d.action.label, Theme.FsMeta, name, true);
+            box.Add(label);
+            var detail = Ui.T(d.detail, Theme.FsCaption, Theme.Ink500);
             detail.style.marginTop = 2;
             box.Add(detail);
             box.tooltip = $"{d.action.label}: {d.detail}";
-            return off ? box : Ui.Clickable(box, press);
+            if (off) return box;
+            Ui.Clickable(box, press);
+            box.RegisterCallback<PointerEnterEvent>(_ => Theme.Border(box, Theme.Blue300, edgeWidth));
+            box.RegisterCallback<PointerLeaveEvent>(_ => Theme.Border(box, edge, edgeWidth));
+            return box;
         }
     }
 
@@ -503,6 +450,7 @@ namespace WareFlow.Game
         {
             var list = build();
             if (list.Count == 0) return;
+            // Panel .actions: two columns 6 apart (a long label takes the row), 8 below the heading
             var grid = new VisualElement();
             grid.style.flexDirection = FlexDirection.Row;
             grid.style.flexWrap = Wrap.Wrap;
@@ -511,12 +459,14 @@ namespace WareFlow.Game
             foreach (var a in list)
             {
                 string id = a.id;
-                var b = Ui.Btn(a.label, null, a.primary && !a.danger, !a.disabled, string.IsNullOrEmpty(a.hint) ? a.label : $"{a.label}: {a.hint}");
-                if (a.danger) TruckUi.Danger(b, !a.disabled);
+                // the order's variant: danger, primary or secondary (common.tsx ActionButtons), each small (.btn-sm)
+                var b = StyleRp.Act(a.label, null, a.danger ? StyleRp.Variant.danger : a.primary ? StyleRp.Variant.primary : StyleRp.Variant.secondary,
+                    !a.disabled, string.IsNullOrEmpty(a.hint) ? a.label : $"{a.label}: {a.hint}");
                 bool wide = columns == 1 || a.label.Length > 20;
                 b.style.width = Length.Percent(wide ? 100 : 49);
                 b.style.height = 26;
                 b.style.marginTop = 6;
+                StyleRp.Padding(b, 0, 9, 0, 9);
                 b.style.unityTextAlign = TextAnchor.MiddleLeft;
                 b.style.overflow = Overflow.Hidden;
                 b.style.textOverflow = TextOverflow.Ellipsis;
@@ -568,7 +518,7 @@ namespace WareFlow.Game
             bool canDock = YardOrders.CanTakeDock(t);
             double condition = JsMath.Round(t.condition);
 
-            TruckUi.Head(c, $"{(inbound ? "Inbound" : "Outbound")} · {TRUCK_KIND_LABEL[t.kind]}", t.id, t.priority, $"{carrier} · {t.plate}",
+            TruckUi.Head(c, "truck", inbound ? Tone.info : Tone.accent, $"{(inbound ? "Inbound" : "Outbound")} · {TRUCK_KIND_LABEL[t.kind]}", t.id, t.priority, $"{carrier} · {t.plate}",
                 Describe.TRUCK_STATUS_LABEL[t.status], Describe.TRUCK_STATUS_TONE[t.status]);
             TruckUi.Hint(c, $"{Describe.TruckActivity(s, t)}{(t.hold ? " · on hold" : "")}").style.marginTop = 6;
 
@@ -645,7 +595,7 @@ namespace WareFlow.Game
                 TruckUi.Gone(c, "This truck has left the site.");
                 return;
             }
-            TruckUi.Head(c, v.inbound ? "Inbound · left the site" : "Outbound · left the site", id, false, null, v.outcome, v.tone);
+            TruckUi.Head(c, "truck", v.tone, v.inbound ? "Inbound · left the site" : "Outbound · left the site", id, false, null, v.outcome, v.tone);
             var kv = TruckUi.Kvs(Ui.Section(c, "Trip"));
             string shipmentId = v.shipmentId;
             TruckUi.KvLink(kv, "Shipment", $"#{v.shipmentId}", () => FollowYardLink(new EntityRef(EntityKind.shipment, shipmentId)));
@@ -676,7 +626,7 @@ namespace WareFlow.Game
             double speed = JsMath.Round(y.speed * 10) / 10;
             double blocked = JsMath.Round(y.blockedFor);
 
-            TruckUi.Head(c, "Yard tractor · terminal tractor", y.id, false, "Guides trucks onto the docks", Describe.TRACTOR_STATUS_LABEL[y.status], Describe.TRACTOR_STATUS_TONE[y.status]);
+            TruckUi.Head(c, "tractor", Tone.warn, "Yard tractor · terminal tractor", y.id, false, "Guides trucks onto the docks", Describe.TRACTOR_STATUS_LABEL[y.status], Describe.TRACTOR_STATUS_TONE[y.status]);
             TruckUi.Hint(c, Describe.TractorActivity(s, y)).style.marginTop = 6;
             if (y.status == TractorStatus.yielding && blocked > 6) TruckUi.Note(c, $"Waiting {Js.S(blocked)}s for trucks to pass. It backs off if it is in a truck's way.", Tone.warn);
 
@@ -715,8 +665,9 @@ namespace WareFlow.Game
             bool done = sh.status == ShipmentStatus.delivered || sh.status == ShipmentStatus.cancelled;
             string id = sh.id;
 
-            var track = Ui.Btn("Tracking", () => TrackShipmentOnOverview(id), false, true, "Show in shipment tracking (Overview)", 11);
-            TruckUi.Head(c, sh.collection ? "Collection of stock left behind" : $"{(inbound ? "Inbound" : "Outbound")} shipment · {sh.priority}", $"#{sh.id}", false, sh.customer,
+            // an icon button's place in the head (primitives .iconBtn): no face, Ink600, an Ink100 face under the pointer
+            var track = StyleRp.Ghost("Tracking", () => TrackShipmentOnOverview(id), "Show in shipment tracking (Overview)", Theme.FsCaption);
+            TruckUi.Head(c, "route", inbound ? Tone.info : Tone.accent, sh.collection ? "Collection of stock left behind" : $"{(inbound ? "Inbound" : "Outbound")} shipment · {sh.priority}", $"#{sh.id}", false, sh.customer,
                 Describe.ShipmentStatusText(sh, s), Describe.ShipmentTone(sh, s), track);
             if (sh.@short > 0 && !done) TruckUi.Note(c, $"{sh.@short} pallet{(sh.@short == 1 ? "" : "s")} could not be allocated: not enough stock.", Tone.warn);
 
@@ -732,13 +683,14 @@ namespace WareFlow.Game
             if (!string.IsNullOrEmpty(clock.due)) TruckUi.Kv(route, "Due at customer", clock.due);
 
             var products = Ui.Section(c, "Products", Format.Plural(sh.totalPallets, "pallet"));
+            // Panel .lines: rows 4 apart, 13 px, the quantity in bold
             var lines = new VisualElement();
-            lines.style.marginTop = 6;
+            lines.style.marginTop = 4;
             foreach (var l in sh.lines)
             {
                 var r = Ui.Row(8);
                 r.style.marginTop = 4;
-                Ui.Kids(r, TruckUi.Swatch(l.sku, 18), Ui.Grow(Ui.T(Products.Product(l.sku).name, 12, Ui.Ink, false, false)), Ui.T($"{l.pallets} pallet{(l.pallets == 1 ? "" : "s")}", 12, Ui.Ink, true, false));
+                Ui.Kids(r, TruckUi.Swatch(l.sku, 18), Ui.Grow(Ui.T(Products.Product(l.sku).name, Theme.FsMeta, Theme.Ink900, false, false)), Ui.T($"{l.pallets} pallet{(l.pallets == 1 ? "" : "s")}", Theme.FsMeta, Theme.Ink900, true, false));
                 lines.Add(r);
             }
             products.Add(lines);
