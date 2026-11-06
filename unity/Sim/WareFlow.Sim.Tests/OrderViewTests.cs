@@ -96,8 +96,8 @@ namespace WareFlow.Sim.Tests
             var truck = h.s.trucks[booked.truckId];
             Assert.Equal($"2 pallets short of {Products.Product("HLM-Y").name}: {booked.id} brings it at {Format.ClockString(truck.eta)}.", v.hold.text);
             Assert.Equal(Tone.warn, v.hold.tone);
-            // no promise that this order gets the delivery: short orders take stock oldest first
-            Assert.Equal("Short orders take its pallets once they are in stock, the oldest order first.", v.hold.hint);
+            // no promise that this order gets the delivery: short orders share stock as it comes in
+            Assert.Equal("Short orders share its pallets as they come in, so this one may wait for a later delivery.", v.hold.hint);
         }
 
         /// <summary>A product in the racks that nothing is bringing in, with the fewest pallets free (so an order fits on one truck).</summary>

@@ -232,15 +232,15 @@ namespace WareFlow.Sim.UiModel
                 return new OrderHold
                 {
                     kind = OrderHoldKind.stock, tone = Tone.warn, text = $"{what}: {booked.id} {when}.",
-                    // short orders take stock in the order they were booked, so this one may wait for the next delivery
-                    hint = "Short orders take its pallets once they are in stock, the oldest order first.",
+                    // short orders share stock as it comes in (rack stock by booking order, a hub's sorted cages to the order that must leave soonest)
+                    hint = "Short orders share its pallets as they come in, so this one may wait for a later delivery.",
                     inboundId = booked.id,
                     cause = bt != null && bt.spawned ? new EntityRef(EntityKind.truck, bt.id) : null,
                 };
             }
             // off a truck already (in the sort lanes, on the conveyor or the forks): no delivery to book
             if (ComingIn(s, pick.sku))
-                return new OrderHold { kind = OrderHoldKind.stock, tone = Tone.warn, text = $"{what}: more of it is on its way into the racks.", hint = "Short orders take it once it is in stock, the oldest order first." };
+                return new OrderHold { kind = OrderHoldKind.stock, tone = Tone.warn, text = $"{what}: more of it is on its way into the racks.", hint = "Short orders share it as it comes in, so this one may wait for a later delivery." };
             // the rules the reorder command checks before it takes the fee
             var pr = Products.Product(pick.sku);
             string hint;
