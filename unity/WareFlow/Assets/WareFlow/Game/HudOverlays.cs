@@ -173,6 +173,8 @@ namespace WareFlow.Game
             WatchDayReport(net, playing);
             UpdateModal(s, net, playing);
             UpdateDecisions(s, playing);
+            // the guided shift's express order on its way, then its payday (HudFirstOrder)
+            UpdateFirstOrder(s, playing);
             UpdateToastTimers();
             if (pingLabel.style.display == DisplayStyle.Flex && Time.unscaledTime >= pingUntil) pingLabel.style.display = DisplayStyle.None;
         }
