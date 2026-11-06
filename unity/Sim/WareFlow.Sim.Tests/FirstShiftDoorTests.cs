@@ -67,6 +67,11 @@ namespace WareFlow.Sim.Tests
             Assert.Contains("holding rows", unload);
             Assert.Contains("Press C, or the roof button", unload); // the roof line every unload step has
             Assert.Contains("sorters", Said(v, TUTORIAL_STEP.staff).ToLowerInvariant());
+            // the stock step: a hub's stock is in its holding rows, put there by the sorters (no storage strategy, no racks)
+            string stock = Said(v, TUTORIAL_STEP.stock);
+            Assert.Contains("what is in your holding rows", stock);
+            Assert.Contains("nearest free place in the holding rows", stock);
+            Assert.DoesNotContain("rack", stock);
             // the door step and the truck panel name the door the game takes it at
             var (dockCopy, dockBody) = Card(v, TUTORIAL_STEP.dock);
             Assert.Contains("Press Assign Inbound door 1 in the truck panel, or right-click Inbound door 1 in the yard.", dockBody);

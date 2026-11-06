@@ -158,12 +158,13 @@ namespace WareFlow.Sim.UiModel
                         topic = "Stock management",
                         title = "Check your stock",
                         tab = CoachTab.stock,
-                        body = "Open the Stock tab at the top of the screen to see what is in your racks.",
+                        // a hub keeps its stock in the holding rows, where the sorters push each cage to the nearest free place
+                        body = v.hub ? "Open the Stock tab at the top of the screen to see what is in your holding rows." : "Open the Stock tab at the top of the screen to see what is in your racks.",
                         points = new List<string>
                         {
                             "Each product shows units on hand and what is on its way.",
                             "Red means below its reorder point: orders for it may leave short. Book a reorder, or wait for the client’s next delivery.",
-                            "Storage strategy decides which rack each pallet goes to.",
+                            v.hub ? "The sorters push each cage to the nearest free place in the holding rows." : "Storage strategy decides which rack each pallet goes to.",
                         },
                     };
                 case TUTORIAL_STEP.load:
