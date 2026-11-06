@@ -136,7 +136,7 @@ namespace WareFlow.Game
                 g.pool.SetActive(false);
                 gear.Add(g);
             }
-            if (!posts.Empty) MeshChild(staticRoot, "bay lamp posts", posts.Build("bay lamp posts"), VertexMaterial());
+            if (!posts.Empty) OwnedChild(staticRoot, "bay lamp posts", posts.Build("bay lamp posts"), VertexMaterial());
         }
 
         /// <summary>

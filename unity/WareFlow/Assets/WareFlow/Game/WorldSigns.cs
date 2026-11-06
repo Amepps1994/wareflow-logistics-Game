@@ -99,8 +99,8 @@ namespace WareFlow.Game
                 (new[] { P(cx - 62, cy - 34), P(cx, cy + 2), P(cx, cy + 74), P(cx - 62, cy + 38) }, "#2554e8"),
                 (new[] { P(cx + 62, cy - 34), P(cx, cy + 2), P(cx, cy + 74), P(cx + 62, cy + 38) }, "#1a3cb0"),
             };
-            MeshChild(sign, "panel", FlatMesh("sign panel", polys, 0), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            MeshChild(sign, "cube", FlatMesh("sign cube", face, -0.006f), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            OwnedChild(sign, "panel", FlatMesh("sign panel", polys, 0), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            OwnedChild(sign, "cube", FlatMesh("sign cube", face, -0.006f), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             // the words: the title's capitals about 75 px of the 256 (baseline at 132), the subtitle's 36 (baseline at 200)
             SignWords(sign, title, (220 / 1024f - 0.5f) * w, (0.5f - (132 - 37.5f) / 256f) * h, 75 / 256f * h, "#16244f", true, TextAnchor.MiddleLeft);
             SignWords(sign, subtitle, (224 / 1024f - 0.5f) * w, (0.5f - (200 - 18f) / 256f) * h, 36 / 256f * h, "#5b6785", false, TextAnchor.MiddleLeft);
@@ -113,7 +113,7 @@ namespace WareFlow.Game
             var plate = SignRoot(parent, $"Plate {text}", at, rotation);
             // (the canvas's 4 px margin and 18 px corners on a 128 px high plate)
             var shape = new List<(Vector2[], string)> { (RoundRect(w * (1 - 8f / (128 * w / h)), h * (120 / 128f), h * 18 / 128f), colour) };
-            MeshChild(plate, "plate", FlatMesh("plate", shape, 0), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            OwnedChild(plate, "plate", FlatMesh("plate", shape, 0), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             // the words a touch below the middle (the canvas's 70 of 128)
             SignWords(plate, text, 0, (0.5f - 70 / 128f) * h, textHeight, "#ffffff", true, TextAnchor.MiddleCenter);
             return plate;

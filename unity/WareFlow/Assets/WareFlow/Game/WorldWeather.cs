@@ -56,6 +56,9 @@ namespace WareFlow.Game
         float weatherTime, wind;
         Vector3[] rainPos, snowPos;
         float[] snowPhase;
+        /// <summary>The meshes' buffers, made once at their largest (each frame draws the first so many of them).</summary>
+        int[] rainIdx, snowTris;
+        Vector3[] snowVerts;
         Mesh rainMesh, snowMesh;
         Transform rainT, snowT;
         Material rainMat, snowMat;
@@ -92,6 +95,20 @@ namespace WareFlow.Game
             rainPos = new Vector3[RAIN_DROPS * 2];
             snowPos = new Vector3[SNOW_FLAKES];
             snowPhase = new float[SNOW_FLAKES];
+            // each streak a line from its foot to its top; each flake a square of two triangles
+            rainIdx = new int[RAIN_DROPS * 2];
+            for (int i = 0; i < rainIdx.Length; i++) rainIdx[i] = i;
+            snowVerts = new Vector3[SNOW_FLAKES * 4];
+            snowTris = new int[SNOW_FLAKES * 6];
+            for (int i = 0; i < SNOW_FLAKES; i++)
+            {
+                snowTris[i * 6] = i * 4;
+                snowTris[i * 6 + 1] = i * 4 + 2;
+                snowTris[i * 6 + 2] = i * 4 + 1;
+                snowTris[i * 6 + 3] = i * 4;
+                snowTris[i * 6 + 4] = i * 4 + 3;
+                snowTris[i * 6 + 5] = i * 4 + 2;
+            }
             rainMesh = new Mesh { name = "Rain" };
             rainMesh.MarkDynamic();
             snowMesh = new Mesh { name = "Snow" };
@@ -106,17 +123,17 @@ namespace WareFlow.Game
 
         static float Rand() => Random.value;
 
-        static Color[] whites = new Color[0];
+        /// <summary>White for as many vertices as the rain or the snow can have (each mesh takes the first so many).</summary>
+        static readonly Color[] whites = Whites(System.Math.Max(RAIN_DROPS * 2, SNOW_FLAKES * 4));
 
-        static Color[] White(int n)
+        static Color[] Whites(int n)
         {
-            if (whites.Length != n)
-            {
-                whites = new Color[n];
-                for (int i = 0; i < n; i++) whites[i] = Color.white;
-            }
-            return whites;
+            var o = new Color[n];
+            for (int i = 0; i < n; i++) o[i] = Color.white;
+            return o;
         }
+
+        static readonly WeatherKind[] LOOK_KINDS = { WeatherKind.overcast, WeatherKind.rain, WeatherKind.fog, WeatherKind.snow, WeatherKind.heat };
 
         void ResetDrop(int i, float y, Vector3 c)
         {
@@ -138,7 +155,7 @@ namespace WareFlow.Game
             var kind = debugWeather ?? (on ? now.kind : WeatherKind.clear);
             float strength = debugWeather != null ? 1 : on ? (float)now.intensity : 0;
             float ease = debugWeather != null ? 1 : Mathf.Min(1, dt * 0.6f);
-            foreach (var k in new[] { WeatherKind.overcast, WeatherKind.rain, WeatherKind.fog, WeatherKind.snow, WeatherKind.heat })
+            foreach (var k in LOOK_KINDS)
                 look.Set(k, look.Get(k) + ((kind == k ? strength : 0) - look.Get(k)) * ease);
             // real seconds, not game time: a shower's puddles dry in about a minute of watching, snow melts in a few
             wet += ((look.rain > 0.05f ? 1 : 0) - wet) * Mathf.Min(1, dt * (look.rain > 0.05f ? 0.12f : 0.025f));
@@ -203,12 +220,10 @@ namespace WareFlow.Game
                     rainPos[i * 2 + 1] = new Vector3(dx + wind * 0.04f, y + STREAK, p.z);
                 }
                 int n = Mathf.RoundToInt(RAIN_DROPS * Mathf.Min(1, 0.35f + rain * 0.65f));
-                var idx = new int[n * 2];
-                for (int i = 0; i < idx.Length; i++) idx[i] = i;
                 rainMesh.Clear();
                 rainMesh.vertices = rainPos;
-                rainMesh.colors = White(rainPos.Length);
-                rainMesh.SetIndices(idx, MeshTopology.Lines, 0);
+                rainMesh.SetColors(whites, 0, rainPos.Length);
+                rainMesh.SetIndices(rainIdx, 0, n * 2, MeshTopology.Lines, 0);
                 rainMesh.bounds = new Bounds(c + Vector3.up * TOP / 2, new Vector3(HALF * 2.2f, TOP * 1.2f, HALF * 2.2f));
                 var col = Color.Lerp(Palette.Hex("#aebdd6"), Palette.Hex("#5f6d85"), nightNow);
                 col.a = 0.22f + 0.22f * rain;
@@ -247,8 +262,7 @@ namespace WareFlow.Game
                 var right = cam != null ? cam.transform.right * size : Vector3.right * size;
                 var up = cam != null ? cam.transform.up * size : Vector3.up * size;
                 int n = Mathf.RoundToInt(SNOW_FLAKES * Mathf.Min(1, 0.4f + snow * 0.6f));
-                var v = new Vector3[n * 4];
-                var tri = new int[n * 6];
+                var v = snowVerts;
                 for (int i = 0; i < n; i++)
                 {
                     var p = snowPos[i];
@@ -256,17 +270,11 @@ namespace WareFlow.Game
                     v[i * 4 + 1] = p + right - up;
                     v[i * 4 + 2] = p + right + up;
                     v[i * 4 + 3] = p - right + up;
-                    tri[i * 6] = i * 4;
-                    tri[i * 6 + 1] = i * 4 + 2;
-                    tri[i * 6 + 2] = i * 4 + 1;
-                    tri[i * 6 + 3] = i * 4;
-                    tri[i * 6 + 4] = i * 4 + 3;
-                    tri[i * 6 + 5] = i * 4 + 2;
                 }
                 snowMesh.Clear();
-                snowMesh.vertices = v;
-                snowMesh.colors = White(v.Length);
-                snowMesh.triangles = tri;
+                snowMesh.SetVertices(v, 0, n * 4);
+                snowMesh.SetColors(whites, 0, n * 4);
+                snowMesh.SetTriangles(snowTris, 0, n * 6, 0);
                 snowMesh.bounds = new Bounds(c + Vector3.up * TOP / 2, new Vector3(HALF * 2.2f, TOP * 1.2f, HALF * 2.2f));
                 var sc = Color.white;
                 sc.a = 0.55f + 0.35f * snow;

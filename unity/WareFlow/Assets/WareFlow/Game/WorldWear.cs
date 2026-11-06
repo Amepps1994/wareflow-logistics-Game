@@ -85,7 +85,7 @@ namespace WareFlow.Game
 
         Transform DecalChild(Transform parent, string name, List<Quad> spots, float y, Material mat, bool detail = true)
         {
-            var t = MeshChild(parent, name, DecalQuads(spots, y, name), mat);
+            var t = OwnedChild(parent, name, DecalQuads(spots, y, name), mat);
             var mr = t.GetComponent<MeshRenderer>();
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;

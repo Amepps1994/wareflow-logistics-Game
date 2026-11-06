@@ -96,6 +96,9 @@ namespace WareFlow.Game
             return go.transform;
         }
 
+        /// <summary>MeshChild for a mesh built for this one object (never a shared, cached one): destroyed with it (OwnedMesh).</summary>
+        static Transform OwnedChild(Transform parent, string name, Mesh mesh, Material mat) => OwnedMesh.Own(MeshChild(parent, name, mesh, mat), mesh);
+
         static void AddWheels(Transform parent, List<WheelSpec> specs, List<Wheel> into)
         {
             foreach (var w in specs)

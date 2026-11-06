@@ -36,6 +36,8 @@ namespace WareFlow.Game
         Transform siteRoot;
         string siteKey;
         readonly List<OfficeSide> officeSides = new List<OfficeSide>();
+        /// <summary>Each side's cutaway when the block was last built again (by OfficeSideId), for the new one to start from.</summary>
+        readonly float[] officeCutKept = new float[4];
         Transform officeUpper;
         float officeUpperCut;
         readonly List<Transform> cars = new List<Transform>();
@@ -207,12 +209,33 @@ namespace WareFlow.Game
             return $"{s.siteId}:{s.upgrades.Get(UpgradeId.siteOffice)}:{s.upgrades.Get(UpgradeId.carPark)}:{(s.upgrades.Get(UpgradeId.pedestrianBarriers) > 0 ? 1 : 0)}:{L.building.x1}:{string.Join(",", ids)}";
         }
 
+        // what the site key was last made from (checked every frame): the key is made again only when one of them changes
+        string siteKeyNow, siteKeySite;
+        SiteLayout siteKeyLayout;
+        double siteKeyEdge;
+        int siteKeyOffice, siteKeyCarPark;
+        bool siteKeyBarriers;
+
+        /// <summary>SiteKey now, without its list and strings every frame (a layout never changes once made: the same layout has the same doors).</summary>
+        string SiteKeyNow(GameState s, SiteLayout L)
+        {
+            int office = s.upgrades.Get(UpgradeId.siteOffice), carPark = s.upgrades.Get(UpgradeId.carPark);
+            bool barriers = s.upgrades.Get(UpgradeId.pedestrianBarriers) > 0;
+            if (siteKeyNow != null && s.siteId == siteKeySite && ReferenceEquals(L, siteKeyLayout) && L.building.x1 == siteKeyEdge && office == siteKeyOffice && carPark == siteKeyCarPark && barriers == siteKeyBarriers)
+                return siteKeyNow;
+            (siteKeySite, siteKeyLayout, siteKeyEdge) = (s.siteId, L, L.building.x1);
+            (siteKeyOffice, siteKeyCarPark, siteKeyBarriers) = (office, carPark, barriers);
+            return siteKeyNow = SiteKey(s, L);
+        }
+
         void SyncSiteBuildings(GameState s, SiteLayout L)
         {
-            string key = SiteKey(s, L);
+            string key = SiteKeyNow(s, L);
             if (key == siteKey && siteRoot != null) return;
             siteKey = key;
             if (siteRoot != null) Destroy(siteRoot.gameObject);
+            // the office block's cutaway kept as it stands, as the warehouse's is (it never snaps shut and eases open again)
+            foreach (var o in officeSides) officeCutKept[(int)o.side] = o.cut;
             officeSides.Clear();
             cars.Clear();
             siteRoot = new GameObject("Site buildings").transform;
@@ -236,7 +259,7 @@ namespace WareFlow.Game
                 float d = along ? CW + 0.4f : CL + 0.5f;
                 g.Outline((float)bay.x - w / 2, (float)bay.z - d / 2, (float)bay.x + w / 2, (float)bay.z + d / 2, 0.1f, 0.034f, P.laneWhite);
             }
-            if (!g.Empty) MeshChild(siteRoot, "Car park bays", g.Build("car park"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (!g.Empty) OwnedChild(siteRoot, "Car park bays", g.Build("car park"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         /// <summary>Yellow guard rails along the yard's footpaths on the side the traffic passes (config/safety.ts).</summary>
@@ -270,7 +293,7 @@ namespace WareFlow.Game
             Rail(pxs - off, 26.2f, pxs - off, -15.4f);
             Rail(pxs - 1.2f, -16.6f + off, (float)L.building.x1 + 1.6f, -16.6f + off);
             Rail(31.0f - off, (float)LANES.gateZ - 2.4f, 31.0f - off, (float)LANES.gateZ + 2.6f);
-            MeshChild(siteRoot, "Pedestrian barriers", g.Build("barriers"), VertexMaterial());
+            OwnedChild(siteRoot, "Pedestrian barriers", g.Build("barriers"), VertexMaterial());
         }
 
         /// <summary>A door's bay on an apron: from the wall (z0) to the apron's far edge (z1); the yard lies at `dir` z from the wall.</summary>
@@ -297,7 +320,7 @@ namespace WareFlow.Game
                 g.Line(b.x - 1.6f, b.z0 + b.dir * 0.3f, b.x - 1.6f, b.z0 + b.dir * 6, 0.1f, 0.036f, "#ffffff");
                 g.Line(b.x + 1.6f, b.z0 + b.dir * 0.3f, b.x + 1.6f, b.z0 + b.dir * 6, 0.1f, 0.036f, "#ffffff");
             }
-            MeshChild(siteRoot, "Apron paint", g.Build("apron"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            OwnedChild(siteRoot, "Apron paint", g.Build("apron"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             // the wear in each bay: tyre tracks and grime on the concrete, under the paint, running from the door (the
             // top of the texture towards the wall)
             var wear = new List<Quad>();
@@ -328,7 +351,7 @@ namespace WareFlow.Game
             baseG.Flat(x1 - x0 - 2 * T, z1 - z0 - 2 * T, cx, floorY + 0.012f, cz, rented ? "#c9d2e3" : "#dfe3ea");
             // the step outside the door
             baseG.Block(1.8f, 0.2f, 1.4f, dx, 0, z1 + 0.7f, P.curb);
-            MeshChild(siteRoot, "Office base", baseG.Build("office base"), VertexMaterial());
+            OwnedChild(siteRoot, "Office base", baseG.Build("office base"), VertexMaterial());
             new ContactShadows().Around(x0 - 0.5f, z0 - 0.5f, x1 + 0.5f, z1 + 0.5f, 2.0f, 0.28f, 0.045f).Build(siteRoot, "Office contact shadows");
             // windows: the floors the company rents are lit after dark (a corner of the ground floor, the whole floor, both floors)
             var rw = Rng(5);
@@ -395,13 +418,13 @@ namespace WareFlow.Game
             }
             foreach (OfficeSideId sd in Enum.GetValues(typeof(OfficeSideId)))
             {
-                var part = new OfficeSide { side = sd, solid = new GameObject($"Office wall {sd}").transform, details = new GameObject($"Office details {sd}").transform };
+                var part = new OfficeSide { side = sd, cut = officeCutKept[(int)sd], solid = new GameObject($"Office wall {sd}").transform, details = new GameObject($"Office details {sd}").transform };
                 part.solid.SetParent(siteRoot, false);
                 part.details.SetParent(siteRoot, false);
                 officeSides.Add(part);
-                MeshChild(part.solid, "wall", walls[sd].g.Build($"office wall {sd}"), CladdingMaterial());
-                if (!walls[sd].d.Empty) MeshChild(part.details, "details", walls[sd].d.Build($"office details {sd}"), VertexMaterial());
-                if (!walls[sd].lit.Empty) MeshChild(part.details, "lit", walls[sd].lit.Build($"office lit {sd}"), GlowMaterial());
+                OwnedChild(part.solid, "wall", walls[sd].g.Build($"office wall {sd}"), CladdingMaterial());
+                if (!walls[sd].d.Empty) OwnedChild(part.details, "details", walls[sd].d.Build($"office details {sd}"), VertexMaterial());
+                if (!walls[sd].lit.Empty) OwnedChild(part.details, "lit", walls[sd].lit.Build($"office lit {sd}"), GlowMaterial());
             }
             // the first floor and the roof: they lift away with the cutaway
             var up = new GeoBuilder();
@@ -414,8 +437,7 @@ namespace WareFlow.Game
             }
             officeUpper = new GameObject("Office upper floor and roof").transform;
             officeUpper.SetParent(siteRoot, false);
-            MeshChild(officeUpper, "upper", up.Build("office upper"), RoofMaterial());
-            officeUpperCut = 0;
+            OwnedChild(officeUpper, "upper", up.Build("office upper"), RoofMaterial());
             if (rented)
             {
                 Furnish(level);
@@ -423,7 +445,7 @@ namespace WareFlow.Game
                 var sd = officeSides.Find(o => o.side == OfficeSideId.S).details;
                 var plate = new GeoBuilder();
                 plate.Box(2.6f, 0.65f, 0.04f, dx, 3.5f, z1 + 0.18f, "#ffffff");
-                MeshChild(sd, "sign", plate.Build("office sign"), VertexMaterial());
+                OwnedChild(sd, "sign", plate.Build("office sign"), VertexMaterial());
                 WorldText(sd, "WareFlow", 0.26f, P.wallBlue, W(dx, 3.58f, z1 + 0.21f), Quaternion.identity);
                 WorldText(sd, "Site office", 0.13f, "#5b6785", W(dx, 3.33f, z1 + 0.21f), Quaternion.identity, 1, false);
             }
@@ -593,8 +615,8 @@ namespace WareFlow.Game
             }
             // ceiling lights: strips under the first floor, over the corridor and the rooms
             foreach (float lz in new[] { 6.4f, 11.3f, 16.2f, 20.2f }) glow.Box(x1 - x0 - 3, 0.04f, 0.3f, (x0 + x1) / 2, upperY - 0.13f, lz, "#f4f6fa");
-            MeshChild(siteRoot, "Office furniture", g.Build("office furniture"), VertexMaterial());
-            var lit = MeshChild(siteRoot, "Office screens and lights", glow.Build("office glow"), GlowMaterial());
+            OwnedChild(siteRoot, "Office furniture", g.Build("office furniture"), VertexMaterial());
+            var lit = OwnedChild(siteRoot, "Office screens and lights", glow.Build("office glow"), GlowMaterial());
             lit.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 

@@ -21,8 +21,8 @@ namespace WareFlow.Game
         {
             var root = new GameObject(name).transform;
             root.SetParent(staticRoot, false);
-            if (!g.Empty) MeshChild(root, "surface", g.Build($"{name} surface"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            if (!b.Empty) MeshChild(root, "structures", b.Build($"{name} structures"), VertexMaterial());
+            if (!g.Empty) OwnedChild(root, "surface", g.Build($"{name} surface"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (!b.Empty) OwnedChild(root, "structures", b.Build($"{name} structures"), VertexMaterial());
         }
 
         /// <summary>Water to the north of the site with a paved quay along its edge (`bankZ`: the quay's edge).</summary>

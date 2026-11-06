@@ -20,7 +20,10 @@ namespace WareFlow.Game
             /// <summary>The soft shade on what it stands on (hidden while it rides on the forks).</summary>
             public Transform shade;
             public MeshRenderer loadRenderer;
-            public string key;
+            /// <summary>What its load is drawn as: the style, the look, how many pieces show and the tint.</summary>
+            public LoadStyle style;
+            public int look, pieces;
+            public string colour;
         }
 
         readonly Dictionary<string, PalletView> palletViews = new Dictionary<string, PalletView>();
@@ -96,11 +99,17 @@ namespace WareFlow.Game
 
         static readonly Color DAMAGED = Palette.Hex("#e86a5c");
 
+        /// <summary>The tints worked out so far, by the product's colour (null: a load in its own colours, white) and damage.</summary>
+        static readonly Dictionary<(string hex, bool damaged), string> loadColours = new Dictionary<(string, bool), string>();
+
         static string LoadColour(Pallet p, Product pr)
         {
-            var c = CargoModels.OwnColour(pr.style) ? Color.white : Palette.Hex(Products.SKU_COLORS.TryGetValue(p.sku, out var hex) ? hex : "#d6a96d");
+            string hex = CargoModels.OwnColour(pr.style) ? null : Products.SKU_COLORS.TryGetValue(p.sku, out var h) ? h : "#d6a96d";
+            // the same few colours over and over, every frame: each worked out once
+            if (loadColours.TryGetValue((hex, p.damaged), out var known)) return known;
+            var c = hex == null ? Color.white : Palette.Hex(hex);
             if (p.damaged) c = Color.Lerp(c, DAMAGED, 0.55f);
-            return "#" + ColorUtility.ToHtmlStringRGB(c).ToLowerInvariant();
+            return loadColours[(hex, p.damaged)] = "#" + ColorUtility.ToHtmlStringRGB(c).ToLowerInvariant();
         }
 
         struct CargoSpot
@@ -155,7 +164,6 @@ namespace WareFlow.Game
                 bool cage = CargoModels.IsCage(pr.style);
                 var look = CargoModels.LoadOf(pr.style, p.variant, cage ? 1 : p.units / pr.unitsPerPallet);
                 string colour = LoadColour(p, pr);
-                string key = $"{pr.style}:{look.look}:{look.pieces}:{colour}";
                 if (!palletViews.TryGetValue(p.id, out var v))
                 {
                     v = new PalletView();
@@ -167,14 +175,14 @@ namespace WareFlow.Game
                     // its shade a centimetre over what it stands on, under its bottom boards
                     v.shade = Child(v.root, "shade", PalletShadeMesh(), PalletShadeMaterial());
                     v.shade.localPosition = new Vector3(0, 0.01f, 0);
-                    v.key = key;
+                    (v.style, v.look, v.pieces, v.colour) = (pr.style, look.look, look.pieces, colour);
                     palletViews[p.id] = v;
                 }
-                else if (v.key != key)
+                else if (v.style != pr.style || v.look != look.look || v.pieces != look.pieces || v.colour != colour)
                 {
                     v.load.GetComponent<MeshFilter>().sharedMesh = CargoModels.LoadMesh(pr.style, look.look, look.pieces);
                     v.loadRenderer.sharedMaterial = Tinted(colour);
-                    v.key = key;
+                    (v.style, v.look, v.pieces, v.colour) = (pr.style, look.look, look.pieces, colour);
                 }
                 v.load.localScale = new Vector3(1, look.squash, 1);
                 // shaded standing on the floor, a rack's deck or a trailer's floor; not on the forks
