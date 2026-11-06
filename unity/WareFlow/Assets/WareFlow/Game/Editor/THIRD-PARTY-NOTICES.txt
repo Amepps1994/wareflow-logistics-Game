@@ -1,0 +1,282 @@
+WareFlow: third-party notices
+=============================
+
+WareFlow's code, its world (built from code as the game starts), its interface text and its icon are WareFlow's
+own. The game in this folder also contains the fonts, sounds, libraries and runtime below, each under the licence
+named with it. Three files beside WareFlow.exe carry the notices those licences ask for: this one, OFL.txt (the
+fonts' licence) and SOUND-CREDITS.md (the sounds' credits).
+
+What the folder holds
+
+  WareFlow.exe, UnityPlayer.dll,      Unity's Windows player, named for the game (section 4)
+  UnityCrashHandler64.exe
+  MonoBleedingEdge\                   the Mono runtime that Unity's player runs the game's code on (section 4)
+  D3D12\, dstorage.dll,               Microsoft's DirectX 12 Agility SDK and DirectStorage runtimes, as Unity's player
+  dstoragecore.dll                    carries them (section 5)
+  WareFlow_Data\                      the game: its code (Managed\WareFlow.Game.dll and WareFlow.Sim.dll), Unity's
+                                      engine modules and packages (sections 4 and 6), Newtonsoft.Json (section 2),
+                                      the fonts (section 1) and the sounds (section 3)
+  SOUND-CREDITS.md, OFL.txt,          the credits and licences
+  THIRD-PARTY-NOTICES.txt
+
+
+1. Barlow and Barlow Semi Condensed (fonts)
+-------------------------------------------
+
+The interface's type: Barlow Regular, Medium, SemiBold, Bold and ExtraBold, and Barlow Semi Condensed Medium,
+SemiBold and Bold, inside WareFlow_Data.
+
+Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+
+Licensed under the SIL Open Font License, Version 1.1. The copyright notice and the whole licence are in OFL.txt
+beside this file (and at http://scripts.sil.org/OFL).
+
+
+2. Newtonsoft.Json (Json.NET)
+-----------------------------
+
+Reads and writes the saves and settings: WareFlow_Data\Managed\Newtonsoft.Json.dll, from Unity's package
+com.unity.nuget.newtonsoft-json 3.2.2, which wraps the Json.NET library. The library is under the MIT licence;
+Unity's packaging of it is copyright Unity Technologies ApS and licensed under the Unity Companion License
+(http://www.unity3d.com/legal/licenses/Unity_Companion_License). The package's third-party notices, in full:
+
+This package contains third-party software components governed by the license(s) indicated below:
+---------
+
+Component Name: Newtonsoft.Json
+
+License Type: MIT
+
+The MIT License (MIT)
+
+Copyright (c) 2007 James Newton-King
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---------
+
+Component Name: Json.Net.Unity3D
+
+License Type: MIT
+
+The MIT License (MIT)
+
+Copyright (c) Copyright (c) 2016 SaladLab
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---------
+
+Component Name: Newtonsoft.Json-for-Unity
+
+License Type: MIT
+
+The MIT License (MIT)
+
+Copyright (c) Copyright (c) 2019 Kalle Jillheden (jilleJr)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+---------
+Component Name: com.newtonsoft.json
+
+License Type: MIT
+
+MIT License
+
+Copyright (c) 2019 Mike Wuetherick
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+3. Sounds
+---------
+
+The game's recorded sounds are made from published, freely licensed recordings: CC0 1.0, and CC BY-SA 4.0 where a
+sound's heading in SOUND-CREDITS.md says so. That file, beside this one, names each sound's recordings, their
+authors, their licences and links, and what was changed; the game shows the same credits under Settings, Sound,
+Sound credits. The rain and the conveyors' rollers are not recordings: the game makes them itself.
+
+
+4. Unity
+--------
+
+WareFlow is made with Unity 6000.6.8f1, used under Unity Technologies' terms for it. WareFlow.exe (Unity's
+Windows player, named for the game), UnityPlayer.dll, UnityCrashHandler64.exe, Unity's engine modules
+(WareFlow_Data\Managed\UnityEngine.dll and the UnityEngine.*Module.dll files) and the engine's resources in
+WareFlow_Data are Unity Technologies' runtime, copyright Unity Technologies. MonoBleedingEdge\ and the .NET class
+libraries in WareFlow_Data\Managed (mscorlib.dll, netstandard.dll, Mono.Security.dll and the System*.dll files) are
+Unity's build of the Mono runtime and its class libraries, which Unity's player carries with it.
+
+
+5. Microsoft DirectX 12 Agility SDK and DirectStorage
+-----------------------------------------------------
+
+D3D12\D3D12Core.dll (the DirectX 12 Agility SDK runtime), and dstorage.dll and dstoragecore.dll (the DirectStorage
+runtime), are Microsoft Corporation's redistributable files, which Unity's Windows player carries with it. They are
+redistributed as they are, under Microsoft's terms for them.
+
+
+6. Unity packages
+-----------------
+
+The game is built with these Unity packages, whose runtime code is in WareFlow_Data (the Managed\Unity.*.dll files
+and UnityEngine.UI.dll, Plugins\x86_64\lib_burst_generated.dll and the shaders). Each is copyright Unity Technologies
+and licensed under the Unity Companion License (http://www.unity3d.com/legal/licenses/Unity_Companion_License):
+
+  Universal Render Pipeline (com.unity.render-pipelines.universal) 17.6.0
+  Universal Render Pipeline Config (com.unity.render-pipelines.universal-config) 17.6.0
+  Scriptable Render Pipeline Core (com.unity.render-pipelines.core) 17.6.0
+  Shader Graph, for its shader library (com.unity.shadergraph) 17.6.0
+  Input System (com.unity.inputsystem) 1.20.0
+  Collections (com.unity.collections) 6.6.0
+  uGUI, with TextMesh Pro (com.unity.ugui) 2.6.0
+  Unity Profiling Core API (com.unity.profiling.core) 1.0.3
+
+The Scriptable Render Pipeline Core package contains third-party components under the licences below. Its notice,
+in full:
+
+This package contains third-party software components governed by the license(s) indicated below:
+---------
+
+Component Name: RadeonRays 4.1
+
+License Type: MIT License
+
+https://github.com/GPUOpen-LibrariesAndSDKs/RadeonRays_SDK
+
+Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+---------
+
+Component Name: Bullet Physics SDK
+
+License Type: zlib License
+
+The files in this repository are licensed under the zlib license, except for the files under 'Extras' and examples/ThirdPartyLibs.
+
+Bullet Continuous Collision Detection and Physics Library
+http://bulletphysics.org
+
+This software is provided 'as-is', without any express or implied warranty.
+In no event will the authors be held liable for any damages arising from the use of this software.
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it freely,
+subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+---------
+
+Component Name: Sobol sampler
+
+License Type: MIT License
+
+https://github.com/lgruen/sobol
+
+Copyright (c) 2023 Leonhard Gruenschloss
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The Universal Render Pipeline package contains a third-party component under the licence below. Its notice, in
+full:
+
+This package contains third-party software components governed by the license(s) indicated below:
+---------
+
+Component Name: FXAA3_11.h (renamed to FXAA3_11.hlsl)
+
+License Type: FXAA3_11.h License
+
+Copyright (c) 2014-2015, NVIDIA CORPORATION. All rights reserved.
+
+https://github.com/hghdev/NVIDIAGameWorks-GraphicsSamples/blob/master/samples/es3-kepler/FXAA/FXAA3_11.h
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+ * Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+ * Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+ * Neither the name of NVIDIA CORPORATION nor the names of its
+   contributors may be used to endorse or promote products derived
+   from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS ``AS IS'' AND ANY
+EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

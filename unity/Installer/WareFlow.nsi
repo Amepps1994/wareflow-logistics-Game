@@ -19,7 +19,8 @@
 ; opens the game afterwards (what an updater passes).
 ;
 ; From build-installer.ps1: VERSION (2.0.0), VERSION_WIN (2.0.0.0), FILE_LIST (the generated list of the player's
-; files: the macros WareFlowInstallFiles and WareFlowRemoveFiles), OUT_FILE and ICON.
+; files: the macros WareFlowInstallFiles and WareFlowRemoveFiles, made from the script's fixed list of what a player
+; build holds, so a stray file in the build folder is never installed), OUT_FILE and ICON.
 
 Unicode true
 ManifestDPIAware true

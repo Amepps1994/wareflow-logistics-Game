@@ -61,7 +61,7 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
   -executeMethod WareFlow.Game.EditorTools.BuildTools.Windows
 ```
 
-(or WareFlow > Build Windows player in the editor) builds `unity/Build/WareFlow/WareFlow.exe` with the sounds' credits
+(or WareFlow > Build Windows player in the editor) builds `unity/Build/WareFlow/WareFlow.exe` with its credits and licences
 beside it. `WareFlow.exe -wareflowSmoke -wareflowShot shot.png` checks a build: a new game that never touches the saves,
 the screen written to the picture after ten seconds, then it quits. Nothing signs or publishes the build;
 `unity/Installer/build-installer.ps1` packs it into an installer (below). The GitHub copy only checks for a newer
@@ -74,6 +74,13 @@ version from `Game/GameVersion.cs` (**2.0.0**: the Unity game follows the origin
 also leaves fullscreen switching and the single copy to the game itself (Unity's own Alt+Enter and Force Single
 Instance are off). The exe's file properties still show Unity's engine version: Unity writes no product version
 there, and the installer and Settings → Apps carry 2.0.0 instead.
+
+After a build it copies the credits and licences beside the exe: `SOUND-CREDITS.md` (from `Resources/Audio/CREDITS.md`),
+the fonts' `OFL.txt` (from `Resources/Fonts`) and `THIRD-PARTY-NOTICES.txt` (from `Game/Editor`: what else the player
+contains, Newtonsoft.Json, Unity's runtime and its packages, with the licence of each and the packages' own notices in
+full). A build that cannot copy one of them fails. When a package changes version or another one comes into the
+player, update the notices: `ShippedNoticesTests` fails until they name each package at the version
+`Packages/packages-lock.json` locks. Each one's record is in `docs/steam/asset-license-inventory.csv`.
 
 ## The desktop game
 
@@ -108,8 +115,12 @@ pwsh unity/Installer/build-installer.ps1
 packs `unity/Build/WareFlow` into `unity/Build/WareFlow-Setup-2.0.0.exe` (about 27 MB) with `unity/Installer/WareFlow.nsi`
 and the NSIS that electron-builder keeps in its cache (`%LOCALAPPDATA%\electron-builder\Cache\nsis\nsis-3.0.4.1`, on
 the PC from the original's builds; `-MakeNsis` points at another NSIS 3). It lists the player's files for the
-installer and the uninstaller (leaving out Unity's "don't ship" folders), takes the version from `GameVersion.cs`
-and builds with warnings as errors. `-PlayerDir`, `-OutDir` and `-Version` change the defaults; `-LatestYml` also
+installer and the uninstaller from a fixed list: `WareFlow.exe`, `UnityPlayer.dll`, `WareFlow_Data`,
+`MonoBleedingEdge`, the credits and licences above (a player without one is refused), and
+`UnityCrashHandler64.exe`, `D3D12`, `dstorage.dll` and `dstoragecore.dll` when the build has them. Anything else in
+the folder (a log, a screenshot, a file an older build left) is named in a warning and left out, and Unity's "don't
+ship" folders quietly; nothing in the folder is changed or deleted. It takes the version from `GameVersion.cs` and
+builds with warnings as errors. `-PlayerDir`, `-OutDir` and `-Version` change the defaults; `-LatestYml` also
 writes `latest.yml` beside it (see below). It installs nothing and runs nothing.
 
 The installer does what the original's electron-builder installer did (`electron-builder.yml`, `desktop/installer.nsh`):
@@ -150,6 +161,14 @@ The .NET 9 SDK is all it needs. `pwsh unity/Sim/test.ps1 --filter LayoutTests` r
 C# simulation with the TypeScript game: the layouts, the maths, seven whole-game scenarios over up to three game days
 (every value of the game state at every snapshot), and four saved careers from 1.4.0 to 1.11.0 loaded and played on as
 a network of sites.
+
+On GitHub, `.github/workflows/unity-sim.yml` runs them on a Windows runner. A push to main or a pull request that
+touches `unity/` builds the tools, runs `acceptance` and every test but the eight slowest whole-game comparisons with
+the TypeScript game (`SimTests`, `ViewTests`, `StorageViewsTests`, `TrafficViewsTests`, `TrafficCauseTests`,
+`DayReportTests`, `ServiceAdviceTests` and `OffPeakAdviceTests`), which leaves nine in ten of the cases and about five
+minutes on the PC held to four processors. Each night that brought new commits for the C# side, and on Run workflow,
+the whole suite runs, then `peaks --baseline=tests/fixtures/peaks/baseline-hub.json`, whose numbers must also equal
+the baseline's. The quick set here is `pwsh unity/Sim/test.ps1 --filter "<the filter in the workflow>"`.
 
 ### The original's unit tests
 

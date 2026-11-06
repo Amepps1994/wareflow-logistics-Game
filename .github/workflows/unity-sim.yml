@@ -1,0 +1,147 @@
+# The Unity game's C# side (unity/Sim): the simulation's tests and the headless tools' gates, with no Unity editor
+# (the editor, the player and the installer are built on the PC; see unity/README.md). It runs on Windows because the
+# save tests rely on Windows file behaviour.
+# A push to main or a pull request that touches unity/ builds the tools, runs the acceptance scenario (the tutorial
+# opening's checks) and every test but the slowest whole-game comparisons with the TypeScript game. Each night that
+# brought new commits for the C# side, and on Run workflow, the whole suite runs, with the 36-run peaks suite judged
+# against the parcel hub's baseline and checked to reproduce it exactly.
+name: Unity sim
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - unity/**
+      - .github/workflows/unity-sim.yml
+  pull_request:
+    paths:
+      - unity/**
+      - .github/workflows/unity-sim.yml
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a nightly run is never cancelled by a push that follows it, nor a push's run by the nightly
+concurrency:
+  group: unity-sim-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  quick:
+    name: Tests and acceptance
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: windows-latest
+    # the tests below took 5 min on the PC held to four processors; a two-processor runner takes several times that
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 9.0.x
+
+      - name: The runner
+        run: Write-Host "$([Environment]::ProcessorCount) processors, $([Math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)) GB"
+
+      - name: Build the headless tools
+        run: dotnet build unity/Sim/WareFlow.Sim.Tools -c Release -nologo
+
+      - name: Acceptance scenario
+        run: '& unity/Sim/WareFlow.Sim.Tools/bin/Release/net9.0/wareflow-sim.exe acceptance'
+
+      # every test but the eight whole-game comparisons with the TypeScript game's recorded runs (SimTests, ViewTests,
+      # StorageViewsTests, TrafficViewsTests, TrafficCauseTests, DayReportTests, ServiceAdviceTests and
+      # OffPeakAdviceTests: over three quarters of the suite's time), which run at night
+      - name: Tests (all but the slowest comparisons with the TypeScript game)
+        if: ${{ !cancelled() }}
+        run: dotnet test unity/Sim/WareFlow.Sim.Tests/WareFlow.Sim.Tests.csproj -nologo --filter "FullyQualifiedName!~WareFlow.Sim.Tests.SimTests.&FullyQualifiedName!~WareFlow.Sim.Tests.ViewTests.&FullyQualifiedName!~WareFlow.Sim.Tests.StorageViewsTests.&FullyQualifiedName!~WareFlow.Sim.Tests.TrafficViewsTests.&FullyQualifiedName!~WareFlow.Sim.Tests.TrafficCauseTests.&FullyQualifiedName!~WareFlow.Sim.Tests.DayReportTests.&FullyQualifiedName!~WareFlow.Sim.Tests.ServiceAdviceTests.&FullyQualifiedName!~WareFlow.Sim.Tests.OffPeakAdviceTests."
+
+  # Windows minutes are dear and the whole run is long, so a night with no new commits for the C# side is skipped (if
+  # the question cannot be answered, the run goes ahead)
+  changes:
+    name: New commits for the C# side
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      new: ${{ steps.check.outputs.new }}
+    steps:
+      - name: Commits in the last day for unity/, the peaks baseline or this workflow
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          n=0
+          for path in unity tests/fixtures/peaks .github/workflows/unity-sim.yml; do
+            k=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=$GITHUB_SHA&path=$path&since=$since&per_page=1" --jq length) || k=1
+            n=$((n + k))
+          done
+          if [ "$n" -gt 0 ]; then new=true; else new=false; fi
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          echo "Commits for the C# side since $since: $new"
+
+  full:
+    name: Whole suite and peaks
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && needs.changes.outputs.new != 'false')) }}
+    runs-on: windows-latest
+    # the whole suite took 27 min and peaks 5 min on the PC held to four processors; a two-processor runner takes
+    # several times that
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 9.0.x
+
+      - name: The runner
+        run: Write-Host "$([Environment]::ProcessorCount) processors, $([Math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)) GB"
+
+      - name: Build the headless tools
+        id: tools
+        run: dotnet build unity/Sim/WareFlow.Sim.Tools -c Release -nologo
+
+      - name: Acceptance scenario
+        run: '& unity/Sim/WareFlow.Sim.Tools/bin/Release/net9.0/wareflow-sim.exe acceptance'
+
+      - name: Tests (the whole suite)
+        if: ${{ !cancelled() }}
+        run: dotnet test unity/Sim/WareFlow.Sim.Tests/WareFlow.Sim.Tests.csproj -nologo
+
+      # the gates against the baseline: collapses, reputation, on-time share, revenue, dwell, invariants, orphaned
+      # jobs, economy and reloads, one run at a time for each of the runner's processors
+      - name: Peaks suite against the parcel hub's baseline
+        id: peaks
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: '& unity/Sim/WareFlow.Sim.Tools/bin/Release/net9.0/wareflow-sim.exe peaks --par=$([Environment]::ProcessorCount) --baseline=tests/fixtures/peaks/baseline-hub.json --baseline-out="$env:RUNNER_TEMP/peaks-hub.json"'
+
+      # the simulation is deterministic, so the suite reproduces the recorded numbers exactly (only "made" differs) until
+      # its behaviour changes, and a deliberate change re-records the baseline in a reviewed commit
+      - name: Peaks reproduce the recorded baseline exactly
+        if: ${{ !cancelled() && (steps.peaks.outcome == 'success' || steps.peaks.outcome == 'failure') }}
+        run: |
+          $recorded = Get-Content -Raw tests/fixtures/peaks/baseline-hub.json | ConvertFrom-Json
+          $now = Get-Content -Raw "$env:RUNNER_TEMP/peaks-hub.json" | ConvertFrom-Json
+          $same = $true
+          foreach ($part in 'gates', 'summaries', 'runs') {
+            $a = ConvertTo-Json -InputObject $recorded.$part -Depth 20 -Compress
+            $b = ConvertTo-Json -InputObject $now.$part -Depth 20 -Compress
+            if ($a -ne $b) {
+              Write-Host "::error::The peaks suite's $part differ from tests/fixtures/peaks/baseline-hub.json."
+              $same = $false
+            }
+          }
+          if (-not $same) {
+            Get-Content -Raw "$env:RUNNER_TEMP/peaks-hub.json"
+            exit 1
+          }
+          Write-Host 'The peaks suite reproduces tests/fixtures/peaks/baseline-hub.json.'
