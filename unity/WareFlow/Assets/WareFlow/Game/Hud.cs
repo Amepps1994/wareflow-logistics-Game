@@ -9,8 +9,9 @@ namespace WareFlow.Game
 {
     /// <summary>
     /// The HUD in UI Toolkit, built in code (no UXML yet): the top bar (site, clock, speed, cash, reputation, level, on
-    /// time), toasts for the notices the simulation raises, and the decision card for an open event with its options.
-    /// The panels of the original HUD (docks, trucks, stock, staff, contracts, upgrades, goals) come next.
+    /// time), the line of counts under the tabs and toasts for the notices the simulation raises. The tabs and the
+    /// operations panel, the decision cards, dialogs and day report and the rest are its other parts (HudPanel,
+    /// HudOverlays and the files beside them).
     /// </summary>
     [RequireComponent(typeof(GameRunner))]
     public sealed partial class Hud : MonoBehaviour
@@ -21,10 +22,7 @@ namespace WareFlow.Game
         readonly Dictionary<int, Button> speedButtons = new Dictionary<int, Button>();
         Button updateButton;
         bool updateShown;
-        VisualElement toasts, card;
-        Label cardTitle, cardBody, cardTimer;
-        VisualElement cardOptions;
-        string cardFor;
+        VisualElement toasts;
         readonly List<(VisualElement el, float until)> live = new List<(VisualElement, float)>();
 
         // the original HUD's light glass and ink (Theme holds the tokens)
@@ -213,43 +211,6 @@ namespace WareFlow.Game
             root.Add(toasts);
             // the tutorial card above them, top left (HudTutorial)
             BuildLeftStack(root);
-
-            // the decision card, bottom centre
-            card = new VisualElement();
-            card.style.position = Position.Absolute;
-            card.style.bottom = 24;
-            card.style.left = new Length(50, LengthUnit.Percent);
-            card.style.translate = new Translate(new Length(-50, LengthUnit.Percent), 0);
-            card.style.width = 520;
-            // LeftStack.module.css .card.event: white, the hairline, the large radius, a blue edge on the left
-            card.style.backgroundColor = Theme.Paper;
-            Theme.Border(card, Theme.Hairline);
-            card.style.borderLeftWidth = 4;
-            card.style.borderLeftColor = Theme.Blue600;
-            Round(card, Theme.RadiusLg);
-            card.style.paddingTop = 12;
-            card.style.paddingBottom = 13;
-            card.style.paddingLeft = 14;
-            card.style.paddingRight = 14;
-            // .title (the sub-heading size, extra bold), .body (the meta size in mid ink), .timerText (bold, quieter)
-            cardTitle = Text("", Theme.FsSub, Ink);
-            Theme.Weight(cardTitle, 800);
-            cardBody = Text("", Theme.FsMeta, Theme.Ink600);
-            cardBody.style.whiteSpace = WhiteSpace.Normal;
-            cardBody.style.marginTop = 3;
-            cardTimer = Text("", Theme.FsMeta, Muted);
-            Theme.Weight(cardTimer, 700);
-            cardTimer.style.marginTop = 8;
-            cardOptions = new VisualElement();
-            cardOptions.style.flexDirection = FlexDirection.Row;
-            cardOptions.style.flexWrap = Wrap.Wrap;
-            cardOptions.style.marginTop = 10;
-            card.Add(cardTitle);
-            card.Add(cardBody);
-            card.Add(cardOptions);
-            card.Add(cardTimer);
-            card.style.display = DisplayStyle.None;
-            root.Add(card);
             BuildPanel(root);
             // the search box in the bar and its list, the camera toolbar and the debug panel (HudDebug, HudSearch, HudControls)
             BuildPlayerTools(root, bar);
@@ -279,9 +240,8 @@ namespace WareFlow.Game
             // ('[' and ']' or the network menu may have switched sites)
             s = net.Active.state;
             onTime.text = $"On time {Format.FmtPct(MetricsSystem.OnTimeRate(s) * 100, 0)}";
-            int onSite = s.trucks.CountWhere(Helpers.IsOnSite);
-            int busy = s.forklifts.CountWhere(f => f.status != ForkliftStatus.idle && f.status != ForkliftStatus.charging);
-            status.text = $"{onSite} trucks on site · {busy}/{s.forklifts.Count} forklifts busy · {s.progress.shipmentsCompleted} shipments done{(net.GameOver ? " · GAME OVER: the credit line is used up" : "")}";
+            // broken and in-service forklifts are counted apart as down, not as busy (Sim/UiModel/StatusLine)
+            status.text = Sim.UiModel.StatusLine.Text(s, net.GameOver);
 
             foreach (var e in runner.frameEffects)
                 if (e is ToastEffect te) ToastCard(te.title, te.body, te.severity, te.entity, te.link, te.siteId);
@@ -300,47 +260,11 @@ namespace WareFlow.Game
             }
 
             UpdatePanel();
+            // the decision cards in the left column, the dialogs, milestones and the day report (HudOverlays; pausing for
+            // a decision and carrying on once it is settled is HudTopBar's WatchDecisionPauses)
             UpdateOverlays(s);
             // the tab the guided shift asks for (HudTopBar), over the colours UpdatePanel gives the tabs
             UpdateTabCoach(s);
-
-            // the open decision at the site on screen
-            GameEvent open = null;
-            foreach (var ev in s.events) if (!ev.resolved) { open = ev; break; }
-            if (open == null)
-            {
-                card.style.display = DisplayStyle.None;
-                cardFor = null;
-                return;
-            }
-            card.style.display = DisplayStyle.Flex;
-            if (cardFor != open.id)
-            {
-                cardFor = open.id;
-                // (pausing for it, and carrying on once it is settled, is HudTopBar's WatchDecisionPauses)
-                cardTitle.text = open.title;
-                cardBody.text = open.message;
-                cardOptions.Clear();
-                foreach (var op in open.options)
-                {
-                    string id = op.id, evId = open.id;
-                    var b = SmallButton(op.label, () =>
-                    {
-                        var r = runner.Commands.ResolveEvent(evId, id);
-                        if (!r.ok) Toast("Not possible", r.message, NotificationSeverity.warning);
-                    });
-                    // the option's variant (primitives' .btn-primary, .btn-danger, else .btn-secondary), 6 px apart
-                    if (op.tone == OptionTone.primary) StyleOv.Dress(b, StyleOv.Kind.primary);
-                    else if (op.tone == OptionTone.danger) StyleOv.Dress(b, StyleOv.Kind.danger);
-                    b.style.marginRight = 6;
-                    b.style.marginBottom = 6;
-                    b.tooltip = op.hint;
-                    cardOptions.Add(b);
-                }
-            }
-            double left = Network.RealSecondsLeft(JsMath.Round(open.expiresAt - s.time), runner.speed);
-            var def = open.options.FindFirst(o => o.id == open.defaultOption);
-            cardTimer.text = $"{Js.S(left)} s to decide; then {def?.label ?? open.defaultOption}.";
         }
     }
 }

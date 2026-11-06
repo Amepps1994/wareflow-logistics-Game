@@ -41,7 +41,6 @@ namespace WareFlow.Game
 
         /// <summary>The career the cards below watch: another one (a new game, a load) is a new session, and what it had reached is not news.</summary>
         Network watchedNet;
-        int careerSession;
         int seenLevel, seenDay = -1;
         readonly Dictionary<string, int> seenSizes = new Dictionary<string, int>();
         readonly List<OvMilestone> milestoneQueue = new List<OvMilestone>();
@@ -53,8 +52,6 @@ namespace WareFlow.Game
         double reportXpAmount;
         string reportXpSig;
 
-        /// <summary>Upgrades bought this session, for the day report's look at what they were expected to ease (the original ui.decisions; not saved).</summary>
-        public readonly List<DecisionNote> decisionNotes = new List<DecisionNote>();
         readonly List<(VisualElement fill, float start, float life)> toastTimers = new List<(VisualElement, float, float)>();
 
         sealed class OvDecision
@@ -90,8 +87,6 @@ namespace WareFlow.Game
             stack.Insert(1, milestoneBox);
             int at = toasts != null && toasts.parent == stack ? stack.IndexOf(toasts) : stack.childCount;
             stack.Insert(at, reportBox);
-            // the cards in the column take over from the single decision card at the bottom (Update still keeps its pause bookkeeping)
-            card?.RemoveFromHierarchy();
 
             overlayLayer = new VisualElement { name = "Overlays", pickingMode = PickingMode.Ignore };
             OvFill(overlayLayer);
@@ -186,7 +181,6 @@ namespace WareFlow.Game
         void Watch(Network net)
         {
             watchedNet = net;
-            careerSession++;
             seenLevel = net.progress.level;
             seenSizes.Clear();
             foreach (var sim in net.sites.Values) seenSizes[sim.state.siteId] = sim.state.building?.size ?? 0;
@@ -219,20 +213,6 @@ namespace WareFlow.Game
         {
             var m = Mouse.current;
             return m != null && (m.leftButton.isPressed || m.rightButton.isPressed);
-        }
-
-        // ------------------------------------------------------------------------------------------------- decision notes
-
-        /// <summary>
-        /// Note an upgrade the player bought, with what the capacity forecast expected it to change (the original
-        /// ui.noteDecision), so the next day's report can set it against what the day showed. The last 12 are kept.
-        /// </summary>
-        public void NoteDecision(DecisionNote n)
-        {
-            if (n == null) return;
-            n.session = careerSession;
-            decisionNotes.Add(n);
-            while (decisionNotes.Count > 12) decisionNotes.RemoveAt(0);
         }
 
         // ------------------------------------------------------------------------------------------------- small pieces
@@ -959,8 +939,9 @@ namespace WareFlow.Game
             var states = net.States;
             var r = DayReports.DayReportOf(states, day);
             if (r == null) return;
-            // an upgrade bought the day before: what it was expected to ease, and what this day showed
-            var after = DayReports.AfterAction(states, decisionNotes, careerSession, day);
+            // an upgrade bought the day before: what it was expected to ease, and what this day showed (the Upgrades tab
+            // notes it in the runner's store with the session on screen; another career, a load or another site is a new one)
+            var after = DayReports.AfterAction(states, runner.Decisions.All, runner.Session, day);
             // services, off-peak deliveries and rebookings that day, with what the day showed
             var choices = DayReports.YourChoices(states, day);
             // LeftStack.module.css .report: the edge in green 500, amber 500 or red 500 by the day's tone; pos/neg in green or red 700
