@@ -1,6 +1,7 @@
 using System;
 using WareFlow.Sim.Config;
 using WareFlow.Sim.Data;
+using WareFlow.Sim.Layout;
 
 namespace WareFlow.Sim.UiModel
 {
@@ -95,7 +96,11 @@ namespace WareFlow.Sim.UiModel
                     aside = Aside(m, false),
                     lead = null,
                     titles = (string[])CLASSIC_TITLES.Clone(),
-                    chosen = ClassicChosen(m),
+                    // with a sorting area the pallets its sorters scanned are stored by demand under Nearest too
+                    // (SlottingSystem.ChooseStorageSlot); without one the line is the 1.x page's, word for word
+                    chosen = m == SlottingStrategy.nearest && Site.GetLayout(s).sortingArea
+                        ? "Each pallet goes to the nearest free rack slot, except those the sorting area has scanned, which are stored by demand. Shortest put-away trips."
+                        : ClassicChosen(m),
                     emptyTip = "Empty slot",
                     front = "front (near the docks)",
                 };

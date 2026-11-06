@@ -294,8 +294,10 @@ namespace WareFlow.Sim.Systems
                     }
                     if (s.time >= hold.until)
                     {
-                        // nobody gave an order: put the pallet away automatically, and say where
-                        string slot = SlottingSystem.ChooseStorageSlot(ctx, p.sku, f.x, f.z) ?? Helpers.FindStageSlot(ctx, ctx.L.docks[0].id);
+                        // nobody gave an order: put the pallet away automatically, and say where (a pallet the sorting
+                        // area scanned goes by demand, as the put-away and StoreElsewhere place it; the 1.x game left the
+                        // scan out here)
+                        string slot = SlottingSystem.ChooseStorageSlot(ctx, p.sku, f.x, f.z, p.sorted == true) ?? Helpers.FindStageSlot(ctx, ctx.L.docks[0].id);
                         if (slot != null)
                         {
                             s.slots[slot].reservedBy = task.id;

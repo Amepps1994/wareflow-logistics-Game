@@ -57,6 +57,19 @@ namespace WareFlow.Sim.Tests
             Assert.Equal("Pallets go next to others of the same product, so stock is easy to find and count (fewer stock discrepancies).", w.chosen);
         }
 
+        [Fact(DisplayName = "once the classic building has a sorting area, its Nearest line says the pallets the sorters scanned are stored by demand")]
+        public void WithASortingAreaTheClassicNearestLineNamesTheScan()
+        {
+            var h = Create();
+            h.s.economy.cash += 100000;
+            Assert.Equal("Each pallet goes to the nearest free rack slot. Shortest put-away trips.", WordsUnder(h.s, SlottingStrategy.nearest).chosen);
+            Assert.True(h.cmd.PurchaseUpgrade(UpgradeId.sortingArea).ok);
+            Assert.True(Site.GetLayout(h.s).sortingArea);
+            Assert.Equal("Each pallet goes to the nearest free rack slot, except those the sorting area has scanned, which are stored by demand. Shortest put-away trips.", WordsUnder(h.s, SlottingStrategy.nearest).chosen);
+            // the other strategies read as before
+            Assert.Equal("Pallets go next to others of the same product, so stock is easy to find and count (fewer stock discrepancies).", WordsUnder(h.s, SlottingStrategy.grouped).chosen);
+        }
+
         [Fact(DisplayName = "a parcel hub's Stock tab speaks of its holding rows, never of racks, and says the strategy steers the forklifts while the sorters push to the nearest free place")]
         public void AParcelHubsStockTabSpeaksOfItsHoldingRows()
         {
@@ -169,10 +182,41 @@ namespace WareFlow.Sim.Tests
         [Fact(DisplayName = "at a parcel hub a cage left in a staging lane when its truck leaves part-loaded is put back in a holding row by a forklift")]
         public void AtAParcelHubACageLeftInAStagingLaneIsPutBackByAForklift()
         {
-            var h = Create(start: "unit");
+            // (at a hub the two rules often pick the same place from a staging lane: one level, near the lanes)
+            var (h, L, putaway, left) = PutBackOfAScannedLoadLeftInItsLane("unit", rulesMustDiffer: false);
+            Assert.Equal(SlotKind.rack, L.slots[putaway.destSlot].kind);
+            // (cold and hazard goods keep to their own rooms)
+            var storage = Products.Product(h.s.pallets[left].sku).storage;
+            if (storage != StorageType.cold && storage != StorageType.hazard) Assert.StartsWith("Holding row ", L.slots[putaway.destSlot].label);
+        }
+
+        [Fact(DisplayName = "in the classic building a pallet the sorting area scanned, left in a staging lane, is put away where By demand would put it, also under Nearest")]
+        public void AScannedPalletLeftInALaneIsPutAwayByDemand()
+        {
+            var (_, L, putaway, _) = PutBackOfAScannedLoadLeftInItsLane("classic", rulesMustDiffer: true);
+            Assert.Equal(SlotKind.rack, L.slots[putaway.destSlot].kind);
+        }
+
+        /// <summary>
+        /// The first order whose truck is at its door with some of it aboard and the rest still in its lane is sent away
+        /// (with `rulesMustDiffer`, one whose left-behind load the two rules below place differently), the load is marked
+        /// as scanned by the sorting area, and its put-away, once the game has resolved it, is taken back and resolved
+        /// again in the same state: under Nearest it goes where By demand puts a scanned load, as the Stock page says, and
+        /// not (where they differ) where Nearest puts stock never scanned.
+        /// </summary>
+        static (SimHarness h, SiteLayout L, Task putaway, string left) PutBackOfAScannedLoadLeftInItsLane(string start, bool rulesMustDiffer)
+        {
+            var h = Create(start: start);
             var L = h.L();
             string left = null;
-            // the first order whose truck is at its door with some of it aboard and the rest still in the lane
+            bool RulesDiffer(string sku, double x)
+            {
+                string plain = SlottingSystem.ChooseStorageSlot(h.Ctx(), sku, x, Site.INTERIOR.crossZ, sorted: false);
+                h.s.slotting.strategy = SlottingStrategy.demand;
+                string byDemand = SlottingSystem.ChooseStorageSlot(h.Ctx(), sku, x, Site.INTERIOR.crossZ, sorted: true);
+                h.s.slotting.strategy = SlottingStrategy.nearest;
+                return plain != byDemand;
+            }
             bool sent = h.Run(10 * HOUR, () =>
             {
                 AutoResolve(h);
@@ -181,26 +225,18 @@ namespace WareFlow.Sim.Tests
                     if (t.direction != TruckDirection.outbound || !Helpers.IsDockedStatus(t)) continue;
                     var sh = h.s.shipments[t.shipmentId];
                     if (sh == null || sh.loaded < 1 || sh.loaded >= sh.totalPallets) continue;
-                    string staged = sh.palletIds.FindFirst(pid => h.s.pallets[pid]?.loc is PalletInSlot ps && L.slots[ps.slotId]?.kind == SlotKind.stage);
+                    string staged = sh.palletIds.FindFirst(pid => h.s.pallets[pid]?.loc is PalletInSlot ps && L.slots[ps.slotId]?.kind == SlotKind.stage
+                        && (!rulesMustDiffer || RulesDiffer(h.s.pallets[pid].sku, L.slots[ps.slotId].x)));
                     if (staged == null || !h.cmd.DepartTruck(t.id).ok) continue;
                     left = staged;
                     return true;
                 }
                 return false;
             });
-            Assert.True(sent, "a truck sent away part-loaded with a cage still in its lane");
-            // what the Nearest line says: a cage the sort benches scanned is put back where By demand would put it, and only
-            // stock never scanned (the opening stock, as this one may be) goes to the nearest free place
+            Assert.True(sent, $"{start}: a truck sent away part-loaded with a load still in its lane");
             Assert.Equal(SlottingStrategy.nearest, h.s.slotting?.strategy ?? SlottingStrategy.nearest);
-            var cage = h.s.pallets[left];
-            var stage = L.slots[((PalletInSlot)cage.loc).slotId];
-            string scannedUnderNearest = SlottingSystem.ChooseStorageSlot(h.Ctx(), cage.sku, stage.x, Site.INTERIOR.crossZ, sorted: true);
-            string neverScannedUnderNearest = SlottingSystem.ChooseStorageSlot(h.Ctx(), cage.sku, stage.x, Site.INTERIOR.crossZ, sorted: false);
-            h.s.slotting.strategy = SlottingStrategy.demand;
-            string scannedUnderDemand = SlottingSystem.ChooseStorageSlot(h.Ctx(), cage.sku, stage.x, Site.INTERIOR.crossZ, sorted: true);
-            h.s.slotting.strategy = SlottingStrategy.nearest;
-            Assert.Equal(scannedUnderDemand, scannedUnderNearest);
-            Assert.Equal(Helpers.FindStorageSlot(h.Ctx(), cage.sku, stage.x, Site.INTERIOR.crossZ), neverScannedUnderNearest);
+            // as a load the sorting area scanned (the first truck's may be opening stock, never scanned)
+            h.s.pallets[left].sorted = true;
             Task putaway = null;
             Assert.True(h.Run(2 * HOUR, () =>
             {
@@ -209,10 +245,22 @@ namespace WareFlow.Sim.Tests
                 if (k != null && k.type == TaskType.putaway && k.destSlot != null) putaway = k;
                 return putaway != null;
             }), $"{left} given a put-away");
-            Assert.Equal(SlotKind.rack, L.slots[putaway.destSlot].kind);
-            // (cold and hazard goods keep to their own rooms)
-            var storage = Products.Product(h.s.pallets[left].sku).storage;
-            if (storage != StorageType.cold && storage != StorageType.hazard) Assert.StartsWith("Holding row ", L.slots[putaway.destSlot].label);
+            var cage = h.s.pallets[left];
+            var stage = L.slots[((PalletInSlot)cage.loc).slotId];
+            string chosen = putaway.destSlot;
+            h.s.slots[chosen].reservedBy = null;
+            putaway.destSlot = null;
+            string neverScanned = SlottingSystem.ChooseStorageSlot(h.Ctx(), cage.sku, stage.x, Site.INTERIOR.crossZ, sorted: false);
+            Assert.Equal(Helpers.FindStorageSlot(h.Ctx(), cage.sku, stage.x, Site.INTERIOR.crossZ), neverScanned);
+            h.s.slotting.strategy = SlottingStrategy.demand;
+            string byDemand = SlottingSystem.ChooseStorageSlot(h.Ctx(), cage.sku, stage.x, Site.INTERIOR.crossZ, sorted: true);
+            h.s.slotting.strategy = SlottingStrategy.nearest;
+            if (rulesMustDiffer) Assert.NotEqual(neverScanned, byDemand);
+            var resolve = typeof(TaskSystem).GetMethod("ResolveDestination", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            Assert.True((bool)resolve.Invoke(null, new object[] { h.Ctx(), putaway }));
+            Assert.Equal(byDemand, putaway.destSlot);
+            Assert.Equal(chosen, putaway.destSlot);
+            return (h, L, putaway, left);
         }
 
         [Fact(DisplayName = "the Reorder chip books where the command would, and near the credit line is off with the order panel's words, as the command refuses it")]
@@ -282,7 +330,8 @@ namespace WareFlow.Sim.Tests
     /// <summary>
     /// Tests that play the hub and the classic building for hours run one at a time, with no other test's simulation
     /// beside them: the layouts the simulation keeps (Site.GetLayout) are shared by every game in the process, and a
-    /// layout's conveyor nets are filled in as games first ask for them (Conveyors.ConveyorNetOf), with no lock.
+    /// layout's conveyor nets are filled in as games first ask for them (Conveyors.ConveyorNetOf). That cache is locked
+    /// since a4fcc0d; the collection stays, as these tests are long and gain little from running beside others.
     /// </summary>
     [CollectionDefinition(Name, DisableParallelization = true)]
     public sealed class SharedLayoutsAlone
