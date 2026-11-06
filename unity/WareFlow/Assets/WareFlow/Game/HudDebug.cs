@@ -127,13 +127,15 @@ namespace WareFlow.Game
         /// <summary>The frame counter (Settings → Frame counter), bottom centre.</summary>
         void BuildFpsMeter(VisualElement root)
         {
-            fps = Ui.T("… FPS", 11, Color.white, true, false);
+            // FpsMeter.module.css: white semi-condensed figures on ink at 62 %, 4 px above the gutter
+            fps = Ui.T("… FPS", Theme.FsCaption, Theme.Paper, false, false);
+            Theme.Weight(fps, 600, true);
             fps.style.position = Position.Absolute;
             fps.style.left = new Length(50, LengthUnit.Percent);
-            fps.style.bottom = 12;
+            fps.style.bottom = 20;
             fps.style.translate = new Translate(new Length(-50, LengthUnit.Percent), 0);
-            fps.style.backgroundColor = Ui.Panel;
-            Ui.Round(fps, 4);
+            fps.style.backgroundColor = StyleTs.Alpha(Theme.Ink900, 0.62f);
+            Ui.Round(fps, Theme.RadiusXs);
             Ui.Pad(fps, 2, 7);
             fps.pickingMode = PickingMode.Ignore;
             fps.style.display = DisplayStyle.None;
@@ -166,7 +168,7 @@ namespace WareFlow.Game
             // never in batch runs (pictures, checks), whose frames are no measure of a player's
             if (frameMeter.Frame(Time.unscaledTimeAsDouble * 1000, !paused) && GameSettings.Graphics != "low" && !Application.isBatchMode)
                 Toast("The game is running slowly",
-                    $"About {Js.S(JsMath.Round(frameMeter.fps))} frames a second. A lower Graphics setting{(SoftwareRenderer() ? "" : " or Render scale")} (Menu at the top right, then Settings) should make it smoother.",
+                    $"About {Js.S(JsMath.Round(frameMeter.fps))} frames a second. A lower Graphics setting{(SoftwareRenderer() ? "" : " or Render scale")} (Settings, top right) should make it smoother.",
                     NotificationSeverity.info);
             if (!fpsBuilt || fps == null) return;
             bool on = GameSettings.ShowFps;
@@ -189,24 +191,53 @@ namespace WareFlow.Game
             debugPanel.style.left = 404;
             debugPanel.style.top = 104;
             debugPanel.style.width = 290;
-            debugPanel.style.backgroundColor = Ui.Panel;
-            BarUi.Border(debugPanel, 1, new Color(1, 1, 1, 0.12f));
-            Ui.Round(debugPanel, 10);
+            // DebugPanel.module.css .panel: the original's one dark surface (ink at 94 %, its own line and text colours)
+            debugPanel.style.backgroundColor = StyleTs.DebugBg;
+            Theme.Border(debugPanel, StyleTs.DebugLine);
+            Ui.Round(debugPanel, Theme.RadiusLg);
+            debugPanel.style.color = StyleTs.DebugText;
+            debugPanel.style.fontSize = Theme.FsMeta;
             debugPanel.style.paddingTop = 10;
             debugPanel.style.paddingBottom = 12;
             debugPanel.style.paddingLeft = 12;
             debugPanel.style.paddingRight = 12;
 
+            // .head: the bug in amber, the title in white, the frame rate quiet, and the close button
             var head = Ui.Row(7);
             head.style.marginBottom = 9;
-            debugFps = Ui.T("0 fps", 11, Ui.Muted, true, false);
-            var close = Ui.Btn("", () => debugOpen = false, false, true, "Close debug tools");
-            close.style.backgroundColor = Color.clear;
-            Ui.Pad(close, 3, 4);
-            close.Add(ToolIcon("x", 14, Ui.Muted));
-            Ui.Kids(head, ToolIcon("bug", 15, Ui.ToneColor(Tone.warn)), Ui.T("Debug tools", 13, Color.white, true, false), Ui.Spacer(), debugFps, close);
+            debugFps = Ui.T("0 fps", Theme.FsCaption, StyleTs.DebugQuiet, false, false);
+            Theme.Weight(debugFps, 600);
+            var close = new Button(() => debugOpen = false) { tooltip = "Close debug tools" };
+            close.style.width = 22;
+            close.style.height = 22;
+            close.style.paddingTop = 0;
+            close.style.paddingBottom = 0;
+            close.style.paddingLeft = 0;
+            close.style.paddingRight = 0;
+            close.style.marginLeft = 0;
+            close.style.marginRight = 0;
+            close.style.marginTop = 0;
+            close.style.marginBottom = 0;
+            close.style.alignItems = Align.Center;
+            close.style.justifyContent = Justify.Center;
+            close.style.flexShrink = 0;
+            Theme.Border(close, Color.clear, 0);
+            Ui.Round(close, 6);
+            void CloseLook(bool hover)
+            {
+                close.style.backgroundColor = hover ? StyleTs.DebugCloseHover : Color.clear;
+                close.Clear();
+                close.Add(ToolIcon("x", 14, hover ? Theme.Paper : StyleTs.DebugQuiet));
+            }
+            CloseLook(false);
+            close.RegisterCallback<PointerEnterEvent>(_ => CloseLook(true));
+            close.RegisterCallback<PointerLeaveEvent>(_ => CloseLook(false));
+            var title = Ui.T("Debug tools", Theme.FsBody, Theme.Paper, false, false);
+            Theme.Weight(title, 700);
+            Ui.Kids(head, ToolIcon("bug", 15, StyleTs.DebugHead), title, Ui.Spacer(), debugFps, close);
             debugPanel.Add(head);
 
+            // .grid: two columns of small buttons in the panel's dark style, their labels to the left
             var grid = new VisualElement();
             grid.style.flexDirection = FlexDirection.Row;
             grid.style.flexWrap = Wrap.Wrap;
@@ -214,9 +245,10 @@ namespace WareFlow.Game
             DebugCommands Dbg() => runner.Commands.Debug;
             void Tool(string label, Func<CommandResult> fn)
             {
-                var b = Ui.Btn(label, () => DebugRun(fn));
+                var b = StyleTs.Btn(label, () => DebugRun(fn), StyleTs.Kind.Dark);
                 b.style.width = Length.Percent(49);
-                b.style.marginTop = 5;
+                if (grid.childCount >= 2) b.style.marginTop = 5;
+                b.style.justifyContent = Justify.FlexStart;
                 b.style.unityTextAlign = TextAnchor.MiddleLeft;
                 b.style.overflow = Overflow.Hidden;
                 grid.Add(b);
@@ -232,12 +264,14 @@ namespace WareFlow.Game
             Tool("Contract offer", () => Dbg().ContractOffer());
             debugPanel.Add(grid);
 
+            // .row: "Game speed" in the panel's light blue-grey, the speeds at the right
             var speedRow = Ui.Row(8);
             speedRow.style.marginTop = 9;
             debugSpeed = new VisualElement();
-            Ui.Kids(speedRow, Ui.T("Game speed", 12, Ui.Muted, false, false), Ui.Spacer(), debugSpeed);
+            Ui.Kids(speedRow, Ui.T("Game speed", Theme.FsMeta, StyleTs.DebugRow, false, false), Ui.Spacer(), debugSpeed);
             debugPanel.Add(speedRow);
 
+            // .stats: two columns over a rule, the terms quiet and the figures white (a long figure wraps, right-aligned)
             var stats = new VisualElement();
             stats.style.flexDirection = FlexDirection.Row;
             stats.style.flexWrap = Wrap.Wrap;
@@ -245,20 +279,25 @@ namespace WareFlow.Game
             stats.style.marginTop = 10;
             stats.style.paddingTop = 8;
             stats.style.borderTopWidth = 1;
-            stats.style.borderTopColor = Ui.Line;
+            stats.style.borderTopColor = StyleTs.DebugLine;
             debugStats = new Label[DEBUG_STATS.Length];
             for (int i = 0; i < DEBUG_STATS.Length; i++)
             {
-                var cell = Ui.Row(6);
-                cell.style.width = Length.Percent(47);
-                cell.style.marginTop = 2;
-                debugStats[i] = Ui.T("", 11, Color.white, false, false);
-                Ui.Kids(cell, Ui.T(DEBUG_STATS[i], 11, Ui.Faint, false, false), Ui.Spacer(), debugStats[i]);
+                var cell = Ui.Row(6, false);
+                cell.style.width = Length.Percent(47.5f);
+                if (i >= 2) cell.style.marginTop = 2;
+                debugStats[i] = Ui.T("", Theme.FsMeta, Theme.Paper);
+                Ui.Grow(debugStats[i]);
+                debugStats[i].style.unityTextAlign = TextAnchor.UpperRight;
+                var term = Ui.T(DEBUG_STATS[i], Theme.FsMeta, StyleTs.DebugTerm, false, false);
+                term.style.flexShrink = 0;
+                Ui.Kids(cell, term, debugStats[i]);
                 stats.Add(cell);
             }
             debugPanel.Add(stats);
 
-            debugLast = Ui.T("", 11, Ui.ToneColor(Tone.good));
+            // .ok / .fail: the last tool's answer
+            debugLast = Ui.T("", Theme.FsCaption, StyleTs.DebugOk);
             debugLast.style.marginTop = 8;
             debugLast.style.display = DisplayStyle.None;
             debugPanel.Add(debugLast);
@@ -273,7 +312,7 @@ namespace WareFlow.Game
             var r = fn();
             if (r == null) return;
             debugLast.text = r.message;
-            debugLast.style.color = Ui.ToneColor(r.ok ? Tone.good : Tone.bad);
+            debugLast.style.color = r.ok ? StyleTs.DebugOk : StyleTs.DebugFail;
             debugLast.style.display = DisplayStyle.Flex;
             var mouse = Mouse.current;
             if (mouse != null) HudPingAt(ScreenToHud(mouse.position.ReadValue()) + new Vector2(0, -34), r.message, r.ok);

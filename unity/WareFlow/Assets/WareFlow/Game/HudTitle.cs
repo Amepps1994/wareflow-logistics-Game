@@ -23,6 +23,11 @@ namespace WareFlow.Game
         (bool tutorial, string importPath)? replacing;
         string titleError, titleNotice;
         bool titleWasOpen, titleHidRest;
+        /// <summary>The card's frame (it scrolls when the card is taller than the window) and the title screen's wash behind it.</summary>
+        ScrollView TsScroll;
+        StyleTs.Wash TsWash;
+        /// <summary>The wash is up (the title screen) rather than the dialog's dim (Settings over the game); null before the first frame.</summary>
+        bool? TsWashOn;
 
         static string Ago(string iso)
         {
@@ -47,18 +52,23 @@ namespace WareFlow.Game
             titleRoot.style.top = 0;
             titleRoot.style.right = 0;
             titleRoot.style.bottom = 0;
-            titleRoot.style.backgroundColor = new Color(0.04f, 0.055f, 0.08f, 0.55f);
+            // TitleScreen .backdrop: a pale wash over the world, 24 px clear of the window's edges (UpdateTitle swaps it
+            // for TopBar's .dialogBackdrop dim when Settings opens over the game)
+            TsWash = new StyleTs.Wash();
+            titleRoot.Add(TsWash);
             titleRoot.style.alignItems = Align.Center;
             titleRoot.style.justifyContent = Justify.Center;
+            Pad(titleRoot, 24, 24);
+            // the card's frame is the scroll view itself, so its thin bar runs inside the rounded card (TsFrame)
             var scroll = new ScrollView(ScrollViewMode.Vertical);
-            scroll.style.maxHeight = Length.Percent(94);
+            scroll.style.overflow = Overflow.Hidden;
+            StyleTs.Scrollbar(scroll);
+            TsScroll = scroll;
             titleCard = new VisualElement();
-            titleCard.style.width = 640;
-            titleCard.style.backgroundColor = new Color(0.075f, 0.09f, 0.115f, 0.97f);
-            Round(titleCard, 12);
-            Pad(titleCard, 22, 26);
             scroll.Add(titleCard);
             titleRoot.Add(scroll);
+            TsFrame(false);
+            titleRoot.RegisterCallback<GeometryChangedEvent>(_ => TsFitFrame());
             root.Add(titleRoot);
             titleRoot.style.display = DisplayStyle.None;
             // (not while a slider drags: the card made again would drop it)
@@ -95,13 +105,54 @@ namespace WareFlow.Game
                 foreach (var child in titleRoot.parent.Children())
                     if (child != titleRoot) child.style.visibility = titleHidRest ? Visibility.Hidden : StyleKeyword.Null;
             }
+            if (open && TsWashOn != runner.InTitle)
+            {
+                // the title screen's wash, or ink at 28 % behind Settings over the game (TopBar.module.css .dialogBackdrop)
+                TsWashOn = runner.InTitle;
+                TsWash.style.display = runner.InTitle ? DisplayStyle.Flex : DisplayStyle.None;
+                titleRoot.style.backgroundColor = runner.InTitle ? Color.clear : StyleTs.DialogScrim;
+            }
             if (open && !titleWasOpen) titleDirty = true;
             titleWasOpen = open;
             if (!open || !titleDirty) return;
             titleDirty = false;
             titleCard.Clear();
+            TsFrame(settingsOpen);
             if (settingsOpen) BuildSettings(titleCard);
             else BuildMenu(titleCard);
+        }
+
+        /// <summary>
+        /// The card's frame: the title card (TitleScreen .card: 520 px, white at 97 %, a hairline, a 22 px radius, 30 px
+        /// inside and 20 px at the foot) or the Settings dialog (TopBar.module.css .settingsDialog: 440 px, white, a 20 px
+        /// radius, 16 px inside at the top and 18 px elsewhere; its shadow is the hairline here).
+        /// </summary>
+        void TsFrame(bool settings)
+        {
+            var f = TsScroll;
+            f.style.width = settings ? 440 : 520;
+            f.style.maxWidth = Length.Percent(100);
+            f.style.backgroundColor = settings ? Theme.Paper : StyleTs.CardGlass;
+            Theme.Border(f, Theme.Hairline);
+            Round(f, settings ? 20 : 22);
+            titleCard.style.paddingTop = settings ? 16 : 30;
+            titleCard.style.paddingBottom = settings ? 18 : 20;
+            titleCard.style.paddingLeft = settings ? 18 : 30;
+            titleCard.style.paddingRight = settings ? 18 : 30;
+            TsFitFrame();
+        }
+
+        /// <summary>The frame's height: the dialog's min(85 % of the window, 760 px); the title card, the window inside the backdrop's padding.</summary>
+        void TsFitFrame()
+        {
+            if (TsScroll == null) return;
+            float h = titleRoot.layout.height;
+            if (!(h > 1))
+            {
+                TsScroll.style.maxHeight = Length.Percent(settingsOpen ? 85 : 100);
+                return;
+            }
+            TsScroll.style.maxHeight = settingsOpen ? Mathf.Min(h * 0.85f, 760) : h - 48;
         }
 
         void Refresh(string notice = null, string error = null)
@@ -113,20 +164,21 @@ namespace WareFlow.Game
 
         void BuildMenu(VisualElement c)
         {
-            // the brand
-            var brand = Ui.Row(12);
+            // TitleScreen .brand: the cube mark, the name (34 px extra bold, drawn in tight) and its line in spaced blue capitals
+            var brand = Ui.Row(14);
             brand.style.alignItems = Align.Center;
-            var cube = new VisualElement();
-            cube.style.width = 34;
-            cube.style.height = 34;
-            cube.style.backgroundColor = Blue;
-            cube.style.rotate = new Rotate(45);
-            Round(cube, 6);
-            cube.style.marginRight = 8;
-            brand.Add(cube);
+            brand.Add(new StyleTs.Logo(52));
             var names = new VisualElement();
-            names.Add(Ui.T("WareFlow", 30, Ink, true, false));
-            names.Add(Ui.T("LOGISTICS COMMAND", 11, Muted, true, false));
+            names.style.marginLeft = 14;
+            var wordmark = Ui.T("WareFlow", Theme.FsHero, Theme.Ink900, false, false);
+            Theme.Weight(wordmark, 800);
+            wordmark.style.letterSpacing = -1f;
+            names.Add(wordmark);
+            var tagline = Ui.T("LOGISTICS COMMAND", Theme.FsCaption, Theme.Blue600, false, false);
+            Theme.Weight(tagline, 700);
+            tagline.style.letterSpacing = 2.6f;
+            tagline.style.marginTop = 5;
+            names.Add(tagline);
             brand.Add(names);
             // the player's badge, to edit the profile, and until there is one the form to make it (HudProfile)
             bool profileForm = TitleProfileForm;
@@ -136,9 +188,10 @@ namespace WareFlow.Game
                 brand.Add(TitleProfileChip());
             }
             c.Add(brand);
-            var pitch = Ui.T("Start with a small van unit at Southfield. Dock the trucks, dispatch the forklifts, keep the racks stocked and every shipment on time, then grow into a warehouse for lorries, a distribution centre for artics, and a logistics network.", 13, Muted);
-            pitch.style.marginTop = 12;
-            pitch.style.marginBottom = 14;
+            // .pitch
+            var pitch = Ui.T("Start with a small van unit at Southfield. Dock the trucks, dispatch the forklifts, keep the racks stocked and every shipment on time, then grow into a warehouse for lorries, a distribution centre for artics, and a logistics network.", Theme.FsBody, Theme.Ink600);
+            pitch.style.marginTop = 18;
+            pitch.style.marginBottom = 20;
             c.Add(pitch);
             if (profileForm) TitleProfileFormCard(c);
 
@@ -154,25 +207,61 @@ namespace WareFlow.Game
             // Continue: the career saved last (or the one waiting behind the title screen)
             if (latest != null && replacing == null && !profileForm)
             {
-                var cont = Ui.Clickable(Ui.CardBox(), () => Continue(latest.slot));
-                cont.style.backgroundColor = new Color(0.15f, 0.33f, 0.91f, 0.9f);
-                cont.style.marginBottom = 12;
-                cont.Add(Ui.T("Continue", 17, Color.white, true, false));
-                cont.Add(Ui.T(SummaryLine(latest), 13, new Color(1, 1, 1, 0.9f), false, false));
-                cont.Add(Ui.T($"{(used > 1 ? $"Slot {latest.slot} · " : "")}Saved {Ago(latest.savedAt)}", 11, new Color(1, 1, 1, 0.75f), false, false));
-                c.Add(cont);
+                // .continue: a blue gradient face, the play icon on a light tile, three lines of white text; it lifts under the pointer
+                var cont = new VisualElement();
+                cont.style.flexDirection = FlexDirection.Row;
+                cont.style.alignItems = Align.Center;
+                cont.style.marginBottom = 10;
+                Pad(cont, 14, 16);
+                StyleTs.Gradient(cont, Theme.Blue600, Theme.Blue700, 14);
+                var tile = new VisualElement { pickingMode = PickingMode.Ignore };
+                tile.style.width = 40;
+                tile.style.height = 40;
+                tile.style.flexShrink = 0;
+                tile.style.alignItems = Align.Center;
+                tile.style.justifyContent = Justify.Center;
+                tile.style.backgroundColor = StyleTs.Alpha(Theme.Paper, 0.18f);
+                Round(tile, 12);
+                tile.Add(new StyleTs.Glyph("play", 18, Theme.Paper));
+                cont.Add(tile);
+                var lines = new VisualElement();
+                lines.style.marginLeft = 14;
+                Ui.Grow(lines);
+                var head = Ui.T("Continue", Theme.FsSub, Theme.Paper, false, false);
+                Theme.Weight(head, 800);
+                lines.Add(head);
+                var sum = Ui.T(SummaryLine(latest), Theme.FsMeta, StyleTs.Alpha(Theme.Paper, 0.92f), false, false);
+                sum.style.marginTop = 2;
+                lines.Add(sum);
+                var when = Ui.T($"{(used > 1 ? $"Slot {latest.slot} · " : "")}Saved {Ago(latest.savedAt)}", Theme.FsCaption, StyleTs.Alpha(Theme.Paper, 0.7f), false, false);
+                when.style.marginTop = 2;
+                lines.Add(when);
+                cont.Add(lines);
+                c.Add(StyleTs.Press(cont, () => Continue(latest.slot), hover => cont.style.translate = new Translate(0, hover ? -1 : 0)));
             }
-            // a newer version
+            // a note in a tinted box with a line round it (.update, .replaceNote)
+            VisualElement NoteBox(Color edge, Color face)
+            {
+                var box = Ui.Row(10);
+                box.style.alignItems = Align.Center;
+                Theme.Border(box, edge);
+                box.style.backgroundColor = face;
+                Round(box, 14);
+                return box;
+            }
+            // a newer version (.update: blue-edged, the sparkles icon, its text and the action)
             var u = UpdateCheck.Result;
             if (u != null)
             {
-                var row = Ui.Row(8);
-                row.style.alignItems = Align.Center;
-                row.style.marginBottom = 10;
-                var text = Ui.T(UpdateCheck.Text(u, Application.version), 12, Ink);
+                var row = NoteBox(Theme.Blue200, Theme.Blue50);
+                row.style.marginBottom = 14;
+                row.style.paddingTop = 9;
+                row.style.paddingBottom = 9;
+                row.style.paddingLeft = 12;
+                row.style.paddingRight = 10;
+                var text = Ui.T(UpdateCheck.Text(u, Application.version), Theme.FsBody, Theme.Ink800);
                 Ui.Grow(text);
-                row.Add(text);
-                row.Add(Ui.Btn("Get it", () => Application.OpenURL(u.url), true));
+                Ui.Kids(row, new StyleTs.Glyph("sparkles", 16, Theme.Blue600), text, StyleTs.Btn("Get it", () => Application.OpenURL(u.url)));
                 c.Add(row);
             }
             if (profileForm)
@@ -181,115 +270,168 @@ namespace WareFlow.Game
             }
             else if (replacing != null)
             {
-                var row = Ui.Row(8);
-                row.style.alignItems = Align.Center;
-                row.style.marginBottom = 10;
+                // .replaceNote: amber-edged on a warm white, Cancel beside it
+                var row = NoteBox(Theme.Amber100, Theme.Amber50);
+                row.style.justifyContent = Justify.SpaceBetween;
+                row.style.paddingTop = 11;
+                row.style.paddingBottom = 11;
+                row.style.paddingLeft = 14;
+                row.style.paddingRight = 12;
                 var what = replacing.Value.importPath != null ? "the imported save" : replacing.Value.tutorial ? "your new game" : "your quick start";
-                var note = Ui.T($"All {SAVE.slots} save slots are in use. Pick the career to replace with {what}.", 13, Palette.Hex("#f2c230"));
+                var note = Ui.T($"All {SAVE.slots} save slots are in use. Pick the career to replace with {what}.", Theme.FsBody, Theme.Ink800);
                 Ui.Grow(note);
-                row.Add(note);
-                row.Add(Ui.Btn("Cancel", () =>
+                Ui.Kids(row, note, StyleTs.Btn("Cancel", () =>
                 {
                     replacing = null;
                     Refresh();
-                }));
+                }, StyleTs.Kind.Ghost));
                 c.Add(row);
             }
             else
             {
                 // after "Replay the guided shift" in the account menu (HudProfile)
                 TitleReplayNote(c);
+                // .grid of two .option cards: white, a light line, the icon in blue; blue-edged and lifted under the pointer
                 var grid = Ui.Row(10);
-                grid.style.marginBottom = 14;
-                VisualElement Option(string title, string sub, bool tutorial)
+                grid.style.alignItems = Align.Stretch;
+                VisualElement Option(string title, string sub, bool tutorial, string icon)
                 {
-                    var o = Ui.Clickable(Ui.CardBox(), () => NewGame(tutorial));
-                    Ui.Grow(o);
-                    o.Add(Ui.T(title, 15, Ink, true, false));
-                    o.Add(Ui.T(sub, 12, Muted));
-                    return o;
+                    var o = new VisualElement();
+                    o.style.flexGrow = 1;
+                    o.style.flexShrink = 1;
+                    o.style.flexBasis = 0;
+                    o.style.minWidth = 0;
+                    o.style.paddingTop = 14;
+                    o.style.paddingBottom = 13;
+                    o.style.paddingLeft = 14;
+                    o.style.paddingRight = 14;
+                    Round(o, 14);
+                    o.Add(new StyleTs.Glyph(icon, 20, Theme.Blue600));
+                    var t = Ui.T(title, Theme.FsBody, Theme.Ink900, false, false);
+                    Theme.Weight(t, 700);
+                    t.style.marginTop = 8;
+                    o.Add(t);
+                    var s = Ui.T(sub, Theme.FsMeta, Theme.Ink500);
+                    s.style.marginTop = 4;
+                    o.Add(s);
+                    return StyleTs.Press(o, () => NewGame(tutorial), hover =>
+                    {
+                        o.style.backgroundColor = hover ? Theme.Blue50 : Theme.Paper;
+                        Theme.Border(o, hover ? Theme.Blue300 : Theme.Ink150);
+                        o.style.translate = new Translate(0, hover ? -1 : 0);
+                    });
                 }
-                grid.Add(Option("New game", "With a guided first-shift mission", true));
-                grid.Add(Option("Quick start", "Skip the tutorial, autopilot on", false));
+                Ui.Kids(grid, Option("New game", "With a guided first-shift mission", true, "graduation-cap"), Option("Quick start", "Skip the tutorial, autopilot on", false, "fast-forward"));
                 c.Add(grid);
             }
             // the save slots
             if (used > 0 && !profileForm)
             {
-                c.Add(Ui.T("SAVED GAMES", 11, Muted, true, false));
+                // .slots: the heading in spaced capitals, then a white row for each career
+                var slots = new VisualElement();
+                slots.style.marginTop = 16;
+                var slotsTitle = Ui.T("SAVED GAMES", Theme.FsCaption, Theme.Ink500, false, false);
+                Theme.Weight(slotsTitle, 700);
+                slotsTitle.style.letterSpacing = 0.96f;
+                slotsTitle.style.marginBottom = 6;
+                slots.Add(slotsTitle);
+                bool firstSlot = true;
                 foreach (var s in sums)
                 {
                     if (s == null) continue;
-                    var row = Ui.CardBox();
-                    row.style.marginTop = 6;
-                    var head = Ui.Row(8);
-                    head.style.alignItems = Align.Center;
+                    // .slot: white, an Ink100 line, a 12 px radius, at least 48 px tall
+                    var row = Ui.Row(10);
+                    row.style.minHeight = 48;
+                    row.style.paddingTop = 6;
+                    row.style.paddingBottom = 6;
+                    row.style.paddingLeft = 10;
+                    row.style.paddingRight = 8;
+                    row.style.backgroundColor = Theme.Paper;
+                    Theme.Border(row, Theme.Ink100);
+                    Round(row, 12);
+                    if (!firstSlot) row.style.marginTop = 6;
+                    firstSlot = false;
+                    // .slotText: the career in semibold ink, its lines in Ink500
                     var info = new VisualElement();
                     Ui.Grow(info);
-                    info.Add(Ui.T($"Slot {s.slot}{(s.slot == runner.Slot && !runner.Practice ? " · playing" : "")}", 13, Ink, true, false));
-                    info.Add(Ui.T(s.unreadable ? "This save could not be read." : SummaryLine(s), 12, s.unreadable ? Palette.Hex("#ff7a7a") : Muted));
-                    if (!s.unreadable) info.Add(Ui.T($"Saved {Ago(s.savedAt)}{(s.devToolsUsed ? " · Developer tools used" : "")}", 11, Muted, false, false));
-                    head.Add(info);
+                    var slotName = Ui.T($"Slot {s.slot}{(s.slot == runner.Slot && !runner.Practice ? " · playing" : "")}", Theme.FsBody, Theme.Ink900, false, false);
+                    Theme.Weight(slotName, 600);
+                    info.Add(slotName);
+                    var sumLine = Ui.T(s.unreadable ? "This save could not be read." : SummaryLine(s), Theme.FsCaption, s.unreadable ? Theme.Red700 : Theme.Ink500);
+                    sumLine.style.marginTop = 1;
+                    info.Add(sumLine);
+                    if (!s.unreadable)
+                    {
+                        var saved = Ui.T($"Saved {Ago(s.savedAt)}{(s.devToolsUsed ? " · Developer tools used" : "")}", Theme.FsCaption, Theme.Ink500, false, false);
+                        saved.style.marginTop = 1;
+                        info.Add(saved);
+                    }
+                    row.Add(info);
+                    // .slotActions: Load as a secondary button, Export and Delete quiet (blue and red under the pointer)
+                    var actions = Ui.Row(4);
+                    actions.style.flexShrink = 0;
                     int slot = s.slot;
                     if (replacing != null)
-                        head.Add(Ui.Btn("Replace", () => Replace(slot), true));
+                        Ui.Kids(actions, StyleTs.Btn("Replace", () => Replace(slot), StyleTs.Kind.Danger));
                     else if (confirmDelete == slot)
                     {
-                        head.Add(Ui.T("Delete this career?", 12, Palette.Hex("#ff7a7a"), false, false));
-                        head.Add(Ui.Btn("Cancel", () =>
+                        // .confirm: the question in red, Cancel quiet and Delete in the danger style
+                        Ui.Kids(actions, Ui.T("Delete this career?", Theme.FsMeta, Theme.Red700, false, false), StyleTs.Btn("Cancel", () =>
                         {
                             confirmDelete = 0;
                             Refresh();
-                        }));
-                        var del = Ui.Btn("Delete", () =>
+                        }, StyleTs.Kind.Ghost), StyleTs.Btn("Delete", () =>
                         {
                             confirmDelete = 0;
                             runner.DeleteSlot(slot);
                             Refresh($"Slot {slot} deleted.");
-                        });
-                        del.style.backgroundColor = Palette.Hex("#c0392b");
-                        head.Add(del);
+                        }, StyleTs.Kind.Danger));
                     }
                     else
                     {
-                        if (!s.unreadable) head.Add(Ui.Btn("Load", () => Continue(slot)));
-                        if (!s.unreadable) head.Add(Ui.Btn("Export", () => Export(slot, s)));
-                        head.Add(Ui.Btn("Delete", () =>
+                        if (!s.unreadable) Ui.Kids(actions, StyleTs.Btn("Load", () => Continue(slot)));
+                        if (!s.unreadable) Ui.Kids(actions, StyleTs.Btn("Export", () => Export(slot, s), StyleTs.Kind.Quiet));
+                        Ui.Kids(actions, StyleTs.Btn("Delete", () =>
                         {
                             confirmDelete = slot;
                             Refresh();
-                        }));
+                        }, StyleTs.Kind.QuietDanger));
                     }
-                    row.Add(head);
-                    c.Add(row);
+                    Ui.Kids(row, actions);
+                    slots.Add(row);
                 }
+                c.Add(slots);
             }
-            if (!string.IsNullOrEmpty(titleError))
+            // .error and .notice: a line in red or green with its icon
+            VisualElement Said(string icon, string text, Color ink)
             {
-                var e = Ui.T(titleError, 12, Palette.Hex("#ff7a7a"));
-                e.style.marginTop = 10;
-                c.Add(e);
+                var r = Ui.Row(6, false);
+                r.style.marginTop = 12;
+                var g = new StyleTs.Glyph(icon, 14, ink);
+                g.style.marginTop = 1;
+                var t = Ui.T(text, Theme.FsMeta, ink);
+                Ui.Grow(t);
+                return Ui.Kids(r, g, t);
             }
-            else if (!string.IsNullOrEmpty(titleNotice))
-            {
-                var n = Ui.T(titleNotice, 12, Palette.Hex("#5fd38d"));
-                n.style.marginTop = 10;
-                c.Add(n);
-            }
-            // the footer
-            var foot = Ui.Row(8);
-            foot.style.marginTop = 16;
+            if (!string.IsNullOrEmpty(titleError)) c.Add(Said("triangle-alert", titleError, Theme.Red700));
+            else if (!string.IsNullOrEmpty(titleNotice)) c.Add(Said("circle-check", titleNotice, Theme.Green700));
+            // .footer and .meta: a rule, the version, and the quiet buttons at the right
+            var foot = Ui.Row(4);
+            foot.style.marginTop = 18;
+            foot.style.paddingTop = 14;
+            foot.style.borderTopWidth = 1;
+            foot.style.borderTopColor = Theme.Ink100;
             foot.style.alignItems = Align.Center;
-            var ver = Ui.T($"WareFlow {Application.version}", 11, Muted, false, false);
+            var ver = Ui.T($"WareFlow {Application.version}", Theme.FsCaption, Theme.Ink400, false, false);
             Ui.Grow(ver);
-            foot.Add(ver);
-            foot.Add(Ui.Btn("Import a save", Import, false, true, "Add a save exported from WareFlow"));
-            foot.Add(Ui.Btn("Settings", () =>
-            {
-                settingsOpen = true;
-                Refresh();
-            }));
-            foot.Add(Ui.Btn("Quit", Quit));
+            Ui.Kids(foot, ver,
+                StyleTs.Btn("Import a save", Import, StyleTs.Kind.Ghost, "arrow-up-from-line", "Add a save exported from WareFlow"),
+                StyleTs.Btn("Settings", () =>
+                {
+                    settingsOpen = true;
+                    Refresh();
+                }, StyleTs.Kind.Ghost),
+                StyleTs.Btn("Quit", Quit, StyleTs.Kind.Ghost, "log-out"));
             c.Add(foot);
         }
 
@@ -383,49 +525,41 @@ namespace WareFlow.Game
 
         void BuildSettings(VisualElement c)
         {
+            // SettingsMenu .title: 16 px bold ink, with Done at the right
             var head = Ui.Row(8);
             head.style.alignItems = Align.Center;
-            var title = Ui.T("Settings", 22, Ink, true, false);
+            var title = Ui.T("Settings", Theme.FsSub, Theme.Ink900, false, false);
+            Theme.Weight(title, 700);
             Ui.Grow(title);
             head.Add(title);
-            head.Add(Ui.Btn("Done", () =>
+            head.Add(StyleTs.Btn("Done", () =>
             {
                 settingsOpen = false;
                 settingsOverGame = false;
                 settingsConfirmReset = false;
                 Refresh();
-            }, true));
+            }, StyleTs.Kind.Primary));
             c.Add(head);
+            // SettingsMenu .group h3 and primitives' .field (the last line of a group drops its rule: StyleTs.EndGroups)
+            bool firstGroup = true;
             void Section(string name)
             {
-                var t = Ui.T(name.ToUpperInvariant(), 11, Muted, true, false);
-                t.style.marginTop = 14;
-                t.style.marginBottom = 4;
-                c.Add(t);
+                c.Add(StyleTs.GroupHead(name, firstGroup ? 12 : 18));
+                firstGroup = false;
             }
-            void Line(string label, string hint, VisualElement control)
-            {
-                var row = Ui.Row(10);
-                row.style.alignItems = Align.Center;
-                row.style.marginTop = 6;
-                var text = new VisualElement();
-                Ui.Grow(text);
-                text.Add(Ui.T(label, 13, Ink, false, false));
-                if (hint != null) text.Add(Ui.T(hint, 11, Muted));
-                row.Add(text);
-                row.Add(control);
-                c.Add(row);
-            }
-            VisualElement Toggle(string key, bool value) => Ui.Segmented(value, new[] { (true, "On"), (false, "Off") }, v => GameSettings.Set(key, v));
+            void Line(string label, string hint, VisualElement control) => c.Add(StyleTs.Field(label, hint, control));
+            // primitives' .toggle for the on/off settings, .segmented for the choices
+            VisualElement Toggle(string key, bool value, bool enabled = true) => StyleTs.Toggle(value, v => GameSettings.Set(key, v), enabled);
             VisualElement Choice(string key, string value, (string id, string label)[] options) => Ui.Segmented(value, options, v => GameSettings.Set(key, v));
 
+            // (the original's wording; Volume and Ambience wait at half strength while the sound is off)
             Section("Sound");
-            Line("Sound", null, Toggle("sound", GameSettings.Sound));
-            var vol = new Slider(0, 1) { value = GameSettings.Volume };
-            vol.style.width = 200;
+            bool sound = GameSettings.Sound;
+            Line("Sound effects", null, Toggle("sound", sound));
+            var vol = StyleTs.Range(new Slider(0, 1) { value = GameSettings.Volume }, 120, sound);
             vol.RegisterValueChangedCallback(e => GameSettings.Set("volume", Math.Round(e.newValue, 2)));
             Line("Volume", null, vol);
-            Line("Yard ambience", "The yard's background sound", Toggle("ambience", GameSettings.Ambience));
+            Line("Ambience", "Truck engines, forklift motors and the yard in the background.", Toggle("ambience", GameSettings.Ambience, sound));
             c.Add(SoundCreditsView.Build());
             Section("World");
             Line("Labels", "Chips over trucks and forklifts: the busy ones, all of them, or only what you select", Choice("labels", GameSettings.Labels, new[] { ("smart", "Smart"), ("all", "All"), ("off", "Off") }));
@@ -446,11 +580,8 @@ namespace WareFlow.Game
             Line("Render scale", "The world's resolution as a share of the display's: lower is faster.", Ui.Segmented(GameSettings.RenderScale, System.Array.ConvertAll(GameSettings.RENDER_SCALES, v => (v, $"{v}%")), v => GameSettings.Set("renderScale", v)));
             // the upscaler's sharpening, 0 to 100 % in steps of 5, its value beside it; off with no upscaler, and (unlike the
             // original, whose upscalers sharpen at 100 % too) while the world is drawn at full resolution, where FSR does not run
-            var sharp = Ui.Row(8);
-            var sharpSlider = new Slider(0, 1) { value = GameSettings.Sharpness };
-            sharpSlider.style.width = 160;
-            var sharpShown = Ui.T($"{Mathf.RoundToInt(GameSettings.Sharpness * 100)}%", 12, Ink, true, false);
-            sharpSlider.SetEnabled(GameSettings.Upscaler != "off" && GraphicsQuality.RenderScale < 0.999f);
+            var sharpSlider = StyleTs.Range(new Slider(0, 1) { value = GameSettings.Sharpness }, 96, GameSettings.Upscaler != "off" && GraphicsQuality.RenderScale < 0.999f);
+            var sharpShown = StyleTs.RangeValue($"{Mathf.RoundToInt(GameSettings.Sharpness * 100)}%");
             sharpSlider.RegisterValueChangedCallback(e =>
             {
                 double v = Math.Round(Math.Floor(e.newValue / 0.05 + 0.5) * 0.05, 2);
@@ -458,9 +589,7 @@ namespace WareFlow.Game
                 GameSettings.Set("sharpness", v);
                 sharpShown.text = $"{(int)Math.Round(v * 100)}%";
             });
-            sharp.Add(sharpSlider);
-            sharp.Add(sharpShown);
-            Line("Sharpness", "How much the upscaler sharpens; 50% is the strength AMD and NVIDIA tune around.", sharp);
+            Line("Sharpness", "How much the upscaler sharpens; 50% is the strength AMD and NVIDIA tune around.", StyleTs.RangeWrap(sharpSlider, sharpShown));
             Line("Vest colours", "Standard: orange operators, lime checkers, blue clerks, yellow sorters. Distinct: orange, white, blue and dark grey, told apart by brightness as well as hue, for colour-blind players. The Staff tab shows a role icon beside everyone either way.",
                 Choice("vestPalette", GameSettings.VestPalette, new[] { ("standard", "Standard"), ("distinct", "Distinct") }));
             Line("Frame rate", "Lower it to keep a laptop cool", Ui.Segmented(GameSettings.FrameCap, new[] { (0, "Display"), (60, "60"), (30, "30") }, v => GameSettings.Set("frameCap", v)));
@@ -473,10 +602,10 @@ namespace WareFlow.Game
                 var st = runner.Net.Active.state;
                 var ops = st.settings;
                 Section($"Operations at {Sites.SiteDef(st.siteId).@short}");
-                c.Add(Ui.T("Each site keeps its own autopilot, job priority, forklifts per door and charge level. These apply to the site on screen.", 11, Muted));
+                c.Add(StyleTs.Note("Each site keeps its own autopilot, job priority, forklifts per door and charge level. These apply to the site on screen."));
                 bool tutorial = st.tutorial != null && st.tutorial.active;
                 Line("Yard autopilot", tutorial ? "Turns on when the tutorial ends." : "Assigns free docks to waiting trucks. When storage is full it moves a stuck delivery to staging to let an outbound truck in, or sends it away if staging is full too. Your own orders always win.",
-                    Ui.Segmented(ops.autopilot, new[] { (true, "On"), (false, "Off") }, v =>
+                    StyleTs.Toggle(ops.autopilot, v =>
                     {
                         runner.Commands.SetAutopilot(v);
                         Refresh();
@@ -494,10 +623,8 @@ namespace WareFlow.Game
                         Refresh();
                     }));
                 // 10 to 60 % in steps of 5, its value beside it
-                var charge = Ui.Row(8);
-                var slider = new Slider(10, 60) { value = (float)ops.chargeThreshold };
-                slider.style.width = 160;
-                var shown = Ui.T($"{Js.S(ops.chargeThreshold)}%", 12, Ink, true, false);
+                var slider = StyleTs.Range(new Slider(10, 60) { value = (float)ops.chargeThreshold }, 96);
+                var shown = StyleTs.RangeValue($"{Js.S(ops.chargeThreshold)}%");
                 slider.RegisterValueChangedCallback(e =>
                 {
                     double v = Math.Floor(e.newValue / 5 + 0.5) * 5;
@@ -505,15 +632,12 @@ namespace WareFlow.Game
                     runner.Commands.SetChargeThreshold(v);
                     shown.text = $"{Js.S(runner.Net.Active.state.settings.chargeThreshold)}%";
                 });
-                charge.Add(slider);
-                charge.Add(shown);
-                Line("Auto-charge below", "Forklifts head to a charger after their job.", charge);
+                Line("Auto-charge below", "Forklifts head to a charger after their job.", StyleTs.RangeWrap(slider, shown));
             }
             // the developer tools and the saved game (HudProfile)
             BuildAdvancedSettings(c, Section, Line);
-            var where = Ui.T($"Saves and settings are kept in {GameRunner.SaveDir}", 11, Muted);
-            where.style.marginTop = 16;
-            c.Add(where);
+            c.Add(StyleTs.Note($"Saves and settings are kept in {GameRunner.SaveDir}", 16));
+            StyleTs.EndGroups(c);
         }
     }
 }
