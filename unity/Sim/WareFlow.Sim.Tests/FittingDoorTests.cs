@@ -10,6 +10,7 @@ namespace WareFlow.Sim.Tests
     /// GameCommands.DockRefusal, which AssignDock refuses with): the truck of the order already staged there may still
     /// load at it, and every other truck is turned away.
     /// </summary>
+    [Collection(SharedLayoutsAlone.Name)]
     public class FittingDoorTests
     {
         [Fact(DisplayName = "a door being fitted with a conveyor still takes the truck of the order staged at it, and turns every other truck away")]

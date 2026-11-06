@@ -18,6 +18,7 @@ namespace WareFlow.Sim.Tests
     /// cages, the forklifts put back and re-slot them), the storage map's row names, and the Reorder chip's check against
     /// the ReorderSku command's refusals.
     /// </summary>
+    [Collection(SharedLayoutsAlone.Name)]
     public class StockViewsTests
     {
         const double MIN = SIM_SECONDS_PER_GAME_MINUTE;
@@ -260,5 +261,16 @@ namespace WareFlow.Sim.Tests
                 Assert.Equal(before, Fingerprint(h.s));
             }
         }
+    }
+
+    /// <summary>
+    /// Tests that play the hub and the classic building for hours run one at a time, with no other test's simulation
+    /// beside them: the layouts the simulation keeps (Site.GetLayout) are shared by every game in the process, and a
+    /// layout's conveyor nets are filled in as games first ask for them (Conveyors.ConveyorNetOf), with no lock.
+    /// </summary>
+    [CollectionDefinition(Name, DisableParallelization = true)]
+    public sealed class SharedLayoutsAlone
+    {
+        public const string Name = "Shared layouts: one game at a time";
     }
 }
