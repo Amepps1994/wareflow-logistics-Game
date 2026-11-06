@@ -795,7 +795,7 @@ namespace WareFlow.Game
             section("Advanced");
             if (GameSettings.DevToolsOffered)
                 line("Developer tools", "Shows the debug panel (the ` backtick key also toggles it). A career changed with the panel is marked “Developer tools used” on its saved game.",
-                    Ui.Segmented(GameSettings.DevTools, new[] { (true, "On"), (false, "Off") }, v => GameSettings.Set("devTools", v)));
+                    StyleTs.Toggle(GameSettings.DevTools, v => GameSettings.Set("devTools", v)));
             int slot = runner.Slot;
             bool practice = runner.Practice;
             bool resetting = settingsConfirmReset && !practice && slot > 0;

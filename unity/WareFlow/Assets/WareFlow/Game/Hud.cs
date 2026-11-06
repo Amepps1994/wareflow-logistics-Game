@@ -133,36 +133,6 @@ namespace WareFlow.Game
             return b;
         }
 
-        bool OvSpeedStyled;
-
-        /// <summary>
-        /// The speed buttons as the original's segmented control (TopBar's Segmented, md): a light track, the chosen speed
-        /// raised in white, the others in mid ink. Run after the top bar's own update, which marks the chosen one.
-        /// </summary>
-        void OvSpeedLook()
-        {
-            if (runner == null || speedButtons.Count == 0) return;
-            if (!OvSpeedStyled)
-            {
-                OvSpeedStyled = true;
-                // primitives' .segmented: an ink-100 track, 2 px round and between the segments, radius 9
-                bool first = true;
-                foreach (var kv in speedButtons)
-                {
-                    var b = kv.Value;
-                    b.style.marginLeft = first ? 0 : 2;
-                    b.style.marginRight = 0;
-                    first = false;
-                    var track = b.parent;
-                    if (track == null) continue;
-                    track.style.backgroundColor = Theme.Ink100;
-                    Round(track, 9);
-                    Pad(track, 2, 2);
-                }
-            }
-            foreach (var kv in speedButtons) StyleOv.Dress(kv.Value, kv.Key == runner.speed ? StyleOv.Kind.segmentOn : StyleOv.Kind.segment);
-        }
-
         void Build()
         {
             var root = doc.rootVisualElement;
@@ -292,8 +262,6 @@ namespace WareFlow.Game
             var s = net.Active.state;
             // site, clock, speeds, weather, cash, bell and the career tracker; decision pauses (HudTopBar)
             UpdateTopBar(net, s);
-            // the speed buttons in the original's segmented look, over what the top bar's update gave them
-            OvSpeedLook();
             // ('[' and ']' or the network menu may have switched sites)
             s = net.Active.state;
             onTime.text = $"On time {Format.FmtPct(MetricsSystem.OnTimeRate(s) * 100, 0)}";
