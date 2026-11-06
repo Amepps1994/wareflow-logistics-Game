@@ -448,6 +448,9 @@ namespace WareFlow.Game
         List<(string[] keys, string v)> OvHelpKeys()
         {
             string K(string id) => Keybinds.Cap(id);
+            // Shift goes back only on a letter: Shift on a digit or a symbol types another character, bound to nothing
+            string next = Keybinds.BoundKey("nextIssue", Keybinds.Current);
+            string back = next != null && next.Length == 1 && char.IsLetter(next[0]) ? $" (Shift+{K("nextIssue")} back)" : "";
             var rows = new List<(string[] keys, string v)>
             {
                 (new[] { "Space" }, "Pause / resume"),
@@ -455,7 +458,7 @@ namespace WareFlow.Game
                 (new[] { K("focus") }, "Focus selected (press twice to follow, again to stop)"),
                 (new[] { "Esc" }, "Close a menu or this help, stop following, deselect, then close the open page"),
                 (new[] { "Tab" }, "Cycle trucks and forklifts (Shift+Tab back)"),
-                (new[] { K("nextIssue") }, $"Next thing that needs attention (Shift+{K("nextIssue")} back)"),
+                (new[] { K("nextIssue") }, $"Next thing that needs attention{back}"),
                 (new[] { HelpKeyAt(k => k.leftBracketKey, "["), HelpKeyAt(k => k.rightBracketKey, "]") }, "Previous / next site"),
                 (new[] { K("goals") }, "Goals and achievements (again to close)"),
                 (new[] { K("schedule") }, "Dock schedule (again to close)"),
