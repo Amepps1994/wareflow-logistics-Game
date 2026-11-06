@@ -102,8 +102,12 @@ namespace WareFlow.Sim.Systems
             }
         }
 
-        /// <summary>A breakdown caught by a forklift's service this time round: no decision is raised in its place.</summary>
-        static bool caught;
+        /// <summary>
+        /// A breakdown caught by a forklift's service this time round: no decision is raised in its place. One per thread:
+        /// the game ticks on one, but the tests run games on several at once, and a catch in one game must not stop
+        /// another's card (or make it draw again).
+        /// </summary>
+        [System.ThreadStatic] static bool caught;
 
         static GameEvent CreateRandomEvent(SimContext ctx)
         {
