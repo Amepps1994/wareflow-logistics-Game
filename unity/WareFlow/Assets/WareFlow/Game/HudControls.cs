@@ -182,7 +182,7 @@ namespace WareFlow.Game
             // SettingsMenu's Controls group: its heading, how it works, then each shortcut with its key cap (primitives' .kbd)
             // on a small secondary button, blue while it waits for the new key
             c.Add(StyleTs.GroupHead("Controls"));
-            c.Add(StyleTs.Note("Click a key and press the one you want. Space, the speed keys 1 to 4, pan and rotate, zoom and the site keys stay where they are."));
+            c.Add(StyleTs.Note("Click a key and press the one you want (Esc gives up). Space, the speed keys (1 to 4, and the number pad's 1, 2, 4 and 8), pan and rotate, zoom and the site keys stay where they are."));
             var kb = Keybinds.Current;
             foreach (var def in Keybinds.SHORTCUTS)
             {
@@ -221,13 +221,14 @@ namespace WareFlow.Game
         static void ControlsLine(VisualElement c, string label, VisualElement control) => c.Add(StyleTs.Field(label, null, control));
 
         /// <summary>
-        /// While an action waits for its new key, the next key pressed is that key (Escape gives up): every key is taken,
-        /// nothing else hears it. True while waiting.
+        /// While an action waits for its new key, the next key pressed is that key (Escape gives up and leaves Settings
+        /// open): every key is taken, nothing else hears it. True while waiting. Settings is on screen on the title
+        /// screen or over the game (the top bar's gear, HudProfile); once it closes, nothing waits.
         /// </summary>
         bool BindKeys(Keyboard kb)
         {
             if (bindListening == null) return false;
-            if (!runner.InTitle || !settingsOpen)
+            if (!settingsOpen || !(runner.InTitle || settingsOverGame))
             {
                 bindListening = null;
                 bindNote = null;
@@ -237,6 +238,7 @@ namespace WareFlow.Game
             if (kb.escapeKey.wasPressedThisFrame)
             {
                 bindListening = null;
+                bindNote = null;
                 titleDirty = true;
                 return true;
             }
