@@ -270,6 +270,76 @@ parcel hub. The HUD's own states: `account:menu` (`editor`, `off`), `settings:ga
 or `profile:skip`. Steps cannot hold spaces (PowerShell's Start-Process does not quote them); without a profile in
 the saves folder the title screen opens on the profile form, as the original's first launch.
 
+## Benchmark
+
+A built player measures itself (backlog PERF-BENCH): `Game/BenchRun.cs` times the Graphics presets and
+`Game/LeakCheck.cs` counts what rebuilding the world leaves behind. Neither reads or writes a save slot or the
+window's saved size and place, and a copy of the game already running does not stop them. Each run gets a folder of
+its own for its settings (the bench refuses to run without one: it changes the Graphics setting, which is saved):
+
+```
+$b = "$env:TEMP\wareflow-bench"; New-Item -ItemType Directory -Force $b | Out-Null
+$exe = "unity/Build/WareFlow/WareFlow.exe"
+$p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowBench $b\hub.csv -wareflowSaveDir $b\saves-hub -logFile $b\hub.log -screen-fullscreen 1 -screen-width 1920 -screen-height 1080"; $p.ExitCode
+$p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowBench $b\classic.csv -wareflowBenchClassic -wareflowSaveDir $b\saves-classic -logFile $b\classic.log -screen-fullscreen 1 -screen-width 1920 -screen-height 1080"; $p.ExitCode
+$p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowLeakCheck $b\leaks.csv -wareflowSaveDir $b\saves-leaks -logFile $b\leaks.log"; $p.ExitCode
+```
+
+(paths without spaces: Start-Process passes the line as it is). Each exits 0 when it ran through (the leak check: and
+the counts came back, below) and nothing logged an error or an exception, 1 otherwise, and always quits by itself.
+Keep the mouse off the window while the bench runs.
+
+**The bench** (`-wareflowBench <csv>`) opens a new career's parcel hub (`-wareflowBenchClassic`: the classic
+three-dock building) from seed 20481 without the title screen, runs it on 75,600 ticks to 15:00 on day 1, the
+afternoon rush (`-wareflowBenchTicks N` for another hour; 10,800 ticks are an hour), and plays on at 1× with v-sync
+and the frame cap off. The camera holds four views in turn, a quarter of the time each: the view a game opens on, the
+whole site, the dock doors close in from the yard, and the warehouse floor from above. The HUD stays as a game
+opens. For each Graphics preset (Ultra, High, Balanced, Low) it warms up for 8 s and measures 10 s: about 75 s in
+all after loading. It writes
+
+- `hub.csv`, a row per preset: the screen and the world's render scale, frames, fps, frame time mean, p50, p95,
+  p99 and max (from the unscaled frame time), main-thread, render-thread and GPU time (ms a frame), batches, draw
+  calls, set-pass calls, triangles and vertices (a frame), managed allocation (bytes a frame), the memory in use and
+  the managed heap (MB), the renderers in the scene, the trucks on site and the site's forklifts, pallets and staff,
+  the site clock, the GPU, the graphics API and the versions;
+- `hub.json`, the same rows with the computer (GPU, its driver and memory, CPU, RAM, Windows), the screen, the load
+  time (from launch to the game's third frame) and the run-on time, the settings that bear on it (upscaler, render
+  scale), and which profiler counter each column read;
+- `hub-counters.txt`, every profiler counter the player offers (category, name, unit);
+
+and a line per preset in the log (`WareFlow bench: hub ultra: … fps; frame time p50 …`).
+
+The columns after the frame times come from Unity's profiler counters (`ProfilerRecorder`), by the names in Unity
+6.6's counters reference: `CPU Main Thread Frame Time`, `CPU Render Thread Frame Time` (the manual lists both as
+available in a release player when Frame Timing Stats is on, which Player Settings leaves off, and also says a
+ProfilerRecorder does not need it), `GPU Frame Time`, `Draw Calls Count`, `SetPass Calls Count`, `Triangles Count`,
+`Vertices Count`, `Total Used Memory` (available in a release player), `Batches Count` (no longer in the reference:
+expect it blank; draw calls stand in) and `GC Allocated In Frame` (a development player only). A counter that gives
+nothing leaves its column blank, never 0. `gc_growth_bytes_per_frame` is filled in any player: the managed heap's
+growth from frame to frame, added up (it misses what a collection frees in the same frame, so it is an estimate from
+below). **UNTESTED**: no player has run the bench yet; the first run's `-counters.txt` and the `counters` list in the
+JSON show which names this player fills.
+
+**The leak check** (`-wareflowLeakCheck <csv>`) opens the classic building from the same seed, runs it on an hour and
+pauses it, then turns its first door to Outbound and back ten times through the dock panel's command, starts a new
+game five times (Quick start's way, unsaved), opens Riverside in the last one (the debug commands' level-up and cash
+pay for it) and switches the view between the two sites twenty times. A quarter of a second after each rebuild a row
+goes to the CSV: the world's own meshes alive (`OwnedMesh.Live`, the debug panel's "world"), every mesh loaded (its
+"in all"), the materials, textures and game objects, and the memory in use. It exits 0 when, for each kind of rebuild
+(door outbound, door back, new game, a switch to each site), both mesh counts stay within 2 % (at least 4) of where
+the first rebuild of that kind left them and every step did rebuild the world; the `ok` and `note` columns name a row
+that did not. The materials, textures, game objects and memory are logged at the end, first to last, without deciding
+the exit code. The verdict, the percentiles and the CSV text are `Game/CheckReport.cs`, which has no Unity in it and is
+checked by `CheckReportTests`; the checks themselves are **UNTESTED** (never run in a player).
+
+**Which GPU.** Unity's `-force-device-index <n>` (a Standalone Player argument, for Direct3D 11 and 12 and Vulkan)
+renders on the GPU with that index in DXGI's order, where 0 is usually the one the main display is plugged into. On
+the PC (RTX 5070 Ti and Intel Graphics) run the bench with `-force-device-index 0` and `-force-device-index 1` and read
+`gpu_name` in the CSV to see which ran. Windows' own choice per app does the same from Settings → System → Display →
+Graphics: add `WareFlow.exe`, then Options → Power saving (the Intel GPU) or High performance (the RTX). A GPU the
+display is not plugged into hands each frame across to the one it is, which costs a little; for the integrated GPU's
+own numbers, plug the display into the motherboard. **UNTESTED**: neither way has been tried with this player.
+
 ## The world
 
 The world is drawn from code, as the original's was: `Game/GeoBuilder.cs` builds each model from boxes, cylinders and
