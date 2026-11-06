@@ -469,22 +469,25 @@ namespace WareFlow.Game
         // -------------------------------------------------------------------------------------------------------------
         // The panel's bar (RightPanel.tsx): focus, follow, collapse, and the back button's page
 
-        /// <summary>The bar's camera and collapse buttons, before its close button.</summary>
+        /// <summary>
+        /// The bar's camera and collapse buttons, before its close button: the original's small icon buttons
+        /// (primitives .iconBtn: no face, Ink600, an Ink100 face under the pointer), Follow held in blue while it follows.
+        /// </summary>
         void AddPanelBarButtons(VisualElement head)
         {
             int at = Math.Max(0, head.childCount - 1);
-            panelFocusBtn = Ui.Btn("Focus", () =>
+            panelFocusBtn = StyleRp.Ghost("Focus", () =>
             {
                 if (selected != null) CamRequestFocus(selected, false);
-            }, false, true, $"Focus camera ({Keybinds.Cap("focus")})");
-            panelFollowBtn = Ui.Btn("Follow", () =>
+            }, $"Focus camera ({Keybinds.Cap("focus")})");
+            panelFollowBtn = StyleRp.Ghost("Follow", () =>
             {
                 var sel = selected;
                 if (sel == null) return;
                 if (camFollow != null && WorldSame(camFollow, sel)) CamStopFollowing();
                 else CamRequestFocus(sel, true);
-            }, false, true, "Follow with camera");
-            panelCollapseBtn = Ui.Btn("›", () => panelCollapsed = true, false, true, "Collapse panel", 14);
+            }, "Follow with camera", Theme.FsMeta, () => camFollow != null && WorldSame(camFollow, selected));
+            panelCollapseBtn = StyleRp.IconGhost("›", () => panelCollapsed = true, "Collapse panel");
             foreach (var b in new[] { panelFocusBtn, panelFollowBtn, panelCollapseBtn })
             {
                 b.style.marginLeft = 4;
@@ -493,17 +496,19 @@ namespace WareFlow.Game
             }
         }
 
-        /// <summary>The collapsed panel: a strip at the right edge that brings it back.</summary>
+        /// <summary>
+        /// The collapsed panel (RightPanel .collapsed): the panel's frame round one icon button at the right edge that brings
+        /// it back, held in blue while a selection waits in it (.iconActive).
+        /// </summary>
         void BuildPanelStrip(VisualElement root)
         {
             panelStrip = new VisualElement { name = "Panel strip" };
             panelStrip.style.position = Position.Absolute;
-            panelStrip.style.right = 10;
-            panelStrip.style.top = 84;
-            panelStrip.style.backgroundColor = Ui.Panel;
-            Ui.Round(panelStrip, 8);
-            Ui.Pad(panelStrip, 6, 5);
-            panelStripBtn = Ui.Btn("‹", () => panelCollapsed = false, false, true, "Show details", 14);
+            panelStrip.style.right = StyleRp.Gutter;
+            panelStrip.style.top = 58 + StyleRp.StripHeight + StyleRp.BelowStrip;
+            Theme.PanelFrame(panelStrip, Theme.RadiusXl);
+            Ui.Pad(panelStrip, 6, 6);
+            panelStripBtn = StyleRp.IconGhost("‹", () => panelCollapsed = false, "Show details", 32, () => selected != null);
             panelStrip.Add(panelStripBtn);
             panelStrip.style.display = DisplayStyle.None;
             root.Add(panelStrip);
@@ -527,7 +532,11 @@ namespace WareFlow.Game
             SetShown(panelFollowBtn, k != null && Followable(k.Value));
             SetShown(panelCollapseBtn, selected != null);
             string follow = camFollow != null && WorldSame(camFollow, selected) ? "Stop following" : "Follow";
-            if (panelFollowBtn.text != follow) panelFollowBtn.text = follow;
+            if (panelFollowBtn.text != follow)
+            {
+                panelFollowBtn.text = follow;
+                StyleRp.Repaint(panelFollowBtn);
+            }
             if (tab != null)
             {
                 string label = TabLabelOf(tab.Value);
@@ -545,6 +554,8 @@ namespace WareFlow.Game
             {
                 string tip = selected != null ? "Show details" : tab != null ? $"Show {TabLabelOf(tab.Value)}" : "Show details";
                 if (panelStripBtn.tooltip != tip) panelStripBtn.tooltip = tip;
+                // blue while a selection waits in the collapsed panel
+                StyleRp.Repaint(panelStripBtn);
             }
         }
     }

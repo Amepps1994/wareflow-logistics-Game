@@ -333,131 +333,163 @@ namespace WareFlow.Game
     }
 
     /// <summary>
-    /// The pieces the floor's detail pages are made of (the original panels/common.tsx): the panel head with its icon
-    /// tile, eyebrow, title and status chip; notes in a tone; hints; key/value rows; the product swatch; skill pips.
+    /// The pieces the floor's detail pages are made of (the original panels/common.tsx and Panel.module.css): the panel
+    /// head with its icon tile, eyebrow, title and status chip; notes in a tone; hints; key/value rows; the progress
+    /// block; the product swatch; skill pips.
     /// </summary>
     static class FloorUi
     {
         public static void Head(VisualElement c, string icon, Tone iconTone, string eyebrow, string title, string subtitle, string chip, Tone chipTone)
+            => HeadWith(c, icon, iconTone, eyebrow, title, null, subtitle, chip, chipTone);
+
+        /// <summary>
+        /// Panel .head (PanelHead): the icon tile, then the eyebrow (11 px bold blue capitals), the title (17 px extra
+        /// bold, a mark such as the priority star after it) and the subtitle (13 px Ink500), small buttons at the right;
+        /// the status chip in a row 11 below.
+        /// </summary>
+        public static void HeadWith(VisualElement c, string icon, Tone iconTone, string eyebrow, string title, VisualElement mark, string subtitle, string chip, Tone chipTone, params VisualElement[] actions)
         {
             var head = Ui.Row(11, false);
-            head.style.marginTop = 8;
+            head.style.alignItems = Align.FlexStart;
             var text = new VisualElement();
-            var eb = Ui.T(eyebrow.ToUpperInvariant(), 10, Ui.ToneColor(Tone.info), true);
-            eb.style.letterSpacing = 1f;
+            var eb = Ui.T(eyebrow.ToUpperInvariant(), Theme.FsXs, Theme.Blue600);
+            Theme.Weight(eb, 700);
+            eb.style.letterSpacing = 1.1f;
             text.Add(eb);
-            var t = Ui.T(title, 17, Ui.Ink, true);
-            t.style.marginTop = 2;
-            text.Add(t);
+            var t = Ui.T(title, Theme.FsH2, Theme.Ink900);
+            Theme.Weight(t, 800);
+            t.style.letterSpacing = -0.17f;
+            if (mark == null)
+            {
+                t.style.marginTop = 2;
+                text.Add(t);
+            }
+            else
+            {
+                var line = Ui.Row(6);
+                line.style.marginTop = 2;
+                t.style.flexShrink = 1;
+                t.style.minWidth = 0;
+                Ui.Kids(line, t, mark);
+                text.Add(line);
+            }
             if (!string.IsNullOrEmpty(subtitle))
             {
-                var st = Ui.T(subtitle, 12, Ui.Muted);
+                var st = Ui.T(subtitle, Theme.FsMeta, Theme.Ink500);
                 st.style.marginTop = 2;
                 text.Add(st);
             }
-            Ui.Kids(head, IconTile(icon, iconTone), Ui.Grow(text));
+            VisualElement tools = null;
+            if (actions != null && actions.Length > 0)
+            {
+                // Panel .headActions: 2 apart, a little up and out to the right
+                tools = Ui.Row(2);
+                tools.style.marginTop = -4;
+                tools.style.marginRight = -6;
+                foreach (var a in actions) Ui.Kids(tools, a);
+            }
+            Ui.Kids(head, IconTile(icon, iconTone), Ui.Grow(text), tools);
             c.Add(head);
             if (string.IsNullOrEmpty(chip)) return;
-            var row = Ui.Row();
+            // Panel .statusRow
+            var row = Ui.Row(8);
             row.style.marginTop = 11;
             row.Add(Ui.Chip(chip, chipTone));
             c.Add(row);
         }
 
+        /// <summary>primitives .tile-lg: 42 square, 11 round, the tone's soft face and its icon at 22.</summary>
         public static VisualElement IconTile(string icon, Tone tone)
         {
-            var col = Ui.ToneColor(tone);
             var tile = new VisualElement();
-            tile.style.width = 36;
-            tile.style.height = 36;
+            tile.style.width = 42;
+            tile.style.height = 42;
             tile.style.flexShrink = 0;
             tile.style.alignItems = Align.Center;
             tile.style.justifyContent = Justify.Center;
-            tile.style.backgroundColor = new Color(col.r, col.g, col.b, 0.16f);
-            Ui.Round(tile, 9);
-            tile.Add(new FloorGlyph(icon, col, 20));
+            tile.style.backgroundColor = StyleRp.TileBg(tone);
+            Ui.Round(tile, 11);
+            tile.Add(new FloorGlyph(icon, StyleRp.TileInk(tone), 22));
             return tile;
         }
 
-        /// <summary>The ground of a note: blue for information, amber for a warning, red for a fault.</summary>
+        /// <summary>The ground of a note (Panel .note): Blue50 for information, amber for a warning, red for a fault.</summary>
         public static VisualElement NoteBox(VisualElement c, Tone tone = Tone.info)
         {
-            var col = Ui.ToneColor(tone);
-            var box = new VisualElement();
-            box.style.backgroundColor = new Color(col.r, col.g, col.b, 0.15f);
-            Ui.Round(box, 6);
-            Ui.Pad(box, 9, 11);
-            box.style.marginTop = 10;
+            var box = StyleRp.NoteBox(tone);
             c.Add(box);
             return box;
         }
 
-        /// <summary>A note in a tone (rich text: b for bold).</summary>
+        /// <summary>A note in a tone (rich text: b for bold), 13 px in the tone's dark ink.</summary>
         public static Label Note(VisualElement c, string text, Tone tone = Tone.info)
         {
-            var l = Ui.T(text, 12, Ui.Ink);
+            var l = Ui.T(text, Theme.FsMeta, StyleRp.NoteInk(tone));
             NoteBox(c, tone).Add(l);
             return l;
         }
 
+        /// <summary>Panel .hint: 12 px Ink500, 8 below what comes before.</summary>
         public static Label Hint(VisualElement c, string text, float top = 8)
         {
-            var l = Ui.T(text, 11, Ui.Muted);
+            var l = Ui.T(text, Theme.FsCaption, Theme.Ink500);
             l.style.marginTop = top;
             c.Add(l);
             return l;
         }
 
-        /// <summary>A quiet line (the original's tileSub).</summary>
+        /// <summary>A quiet line (Panel .tileSub): 12 px Ink400.</summary>
         public static Label Sub(VisualElement c, string text)
         {
-            var l = Ui.T(text, 11, Ui.Faint);
+            var l = Ui.T(text, Theme.FsCaption, Theme.Ink400);
             c.Add(l);
             return l;
         }
 
-        /// <summary>A label on the left and a value (any element) on the right.</summary>
+        /// <summary>A label on the left and a value (any element) on the right, as a key/value row.</summary>
         public static VisualElement Kv(VisualElement c, string label, VisualElement value)
         {
-            var r = Ui.Row(10);
-            r.style.marginTop = 4;
-            var a = Ui.T(label, 12, Ui.Muted, false, false);
-            a.style.flexShrink = 0;
+            var r = StyleRp.KvRow(c, label, true);
             var right = Ui.Row(6);
             right.style.justifyContent = Justify.FlexEnd;
             Ui.Grow(right);
             right.Add(value);
-            Ui.Kids(r, a, right);
-            c.Add(r);
+            r.Add(right);
             return r;
         }
 
         public static VisualElement Kv(VisualElement c, string label, string value, Tone? tone = null)
         {
-            var v = Ui.T(value, 12, tone != null ? Ui.ToneColor(tone.Value) : Ui.Ink, true);
-            v.style.unityTextAlign = TextAnchor.UpperRight;
-            v.style.flexShrink = 1;
-            return Kv(c, label, v);
+            var r = StyleRp.KvRow(c, label);
+            var v = StyleRp.KvValue(value, tone, true);
+            r.Add(Ui.Grow(v));
+            return r;
         }
 
-        /// <summary>A light block for a progress bar or a figure (the original's progressBlock).</summary>
+        /// <summary>A light block for a progress bar or a figure (Panel .progressBlock): Ink50, 10 round, 10 by 12 inside.</summary>
         public static VisualElement Block(VisualElement c)
         {
             var b = new VisualElement();
-            b.style.backgroundColor = Ui.Card;
-            Ui.Round(b, 6);
+            b.style.backgroundColor = Theme.Ink50;
+            Ui.Round(b, Theme.RadiusMd);
             Ui.Pad(b, 10, 12);
             b.style.marginTop = 12;
             c.Add(b);
             return b;
         }
 
-        /// <summary>A block's head line: what it is on the left, its figure on the right (in bold unless `plain`).</summary>
+        /// <summary>A block's head line (Panel .progressHead): what it is on the left, its figure on the right in bold Ink900 unless `plain`.</summary>
         public static void BlockHead(VisualElement block, VisualElement left, string right, bool plain = false)
         {
             var r = Ui.Row();
             r.style.marginBottom = 6;
-            Ui.Kids(r, Ui.Grow(left), right != null ? (plain ? Ui.T(right, 11, Ui.Muted, false, false) : Ui.T(right, 12, Ui.Ink, true, false)) : null);
+            Label fig = null;
+            if (right != null)
+            {
+                fig = Ui.T(right, Theme.FsMeta, plain ? Theme.Ink500 : Theme.Ink900, false, false);
+                if (!plain) Theme.Weight(fig, 700);
+            }
+            Ui.Kids(r, Ui.Grow(left), fig);
             block.Add(r);
         }
 
@@ -474,29 +506,38 @@ namespace WareFlow.Game
             e.style.backgroundColor = Palette.Hex(Products.SKU_COLORS.TryGetValue(sku, out var hex) ? hex : "#c99a5b");
             Ui.Round(e, size >= 20 ? 6 : 4);
             string glyph = pr.storage == StorageType.cold ? "snowflake" : pr.storage == StorageType.hazard ? "flame" : "package";
+            // (the swatch's icon is white on the product's own colour, as in the original)
             e.Add(new FloorGlyph(glyph, Color.white, Mathf.Round(size * 0.55f), 2.2f));
             return e;
         }
 
-        /// <summary>Three pips, filled to the level: rookie grey-blue, skilled blue, expert green.</summary>
+        /// <summary>Three pips, filled to the level (StaffPanel .pip): rookie Ink400, skilled Blue600, expert Green600; empty Ink150.</summary>
         public static VisualElement Pips(int level, string label)
         {
             var r = Ui.Row(2);
-            var on = level == 3 ? Ui.ToneColor(Tone.good) : level == 2 ? Ui.ToneColor(Tone.info) : Ui.Faint;
+            var on = level == 3 ? Theme.Green600 : level == 2 ? Theme.Blue600 : Theme.Ink400;
             for (int i = 1; i <= 3; i++)
             {
                 var pip = new VisualElement();
                 pip.style.width = 8;
                 pip.style.height = 4;
                 Ui.Round(pip, 2);
-                pip.style.backgroundColor = i <= level ? on : new Color(1, 1, 1, 0.15f);
+                pip.style.backgroundColor = i <= level ? on : Theme.Ink150;
                 Ui.Kids(r, pip);
             }
             r.tooltip = label;
             return r;
         }
 
-        /// <summary>A small hi-vis vest in the role's colour, with its reflective band.</summary>
+        /// <summary>Panel .mono: a number in the semi-condensed face, bold Ink900.</summary>
+        public static Label Mono(string text)
+        {
+            var l = Ui.T(text, Theme.FsMeta, Theme.Ink900, false, false);
+            Theme.Weight(l, 700, true);
+            return l;
+        }
+
+        /// <summary>A small hi-vis vest in the role's colour, with its reflective band (white at 55 %, as in the original).</summary>
         public static VisualElement Vest(string hex)
         {
             var v = new VisualElement();
@@ -518,12 +559,13 @@ namespace WareFlow.Game
     /// <summary>
     /// A small line icon drawn with the vector painter (the original HUD's lucide icons, simplified), on a 24-unit grid
     /// scaled to the element: a pallet's package, a forklift, the dock building, a charger, a rack grid, a staging bay,
-    /// the gate, a hard hat, the office, and a product's storage marks.
+    /// the gate, a hard hat, the office, a product's storage marks, a truck, the yard tractor, a shipment's route, and
+    /// the tabs' icons (dashboard, handshake, boxes, users, sparkles, chart, target, calendar).
     /// </summary>
     sealed class FloorGlyph : VisualElement
     {
-        readonly string glyph;
-        readonly Color color;
+        string glyph;
+        Color color;
         readonly float stroke;
 
         public FloorGlyph(string name, Color color, float size, float stroke = 2f)
@@ -536,6 +578,30 @@ namespace WareFlow.Game
             style.flexShrink = 0;
             pickingMode = PickingMode.Ignore;
             generateVisualContent += Draw;
+        }
+
+        /// <summary>Which icon it draws.</summary>
+        public string Name
+        {
+            get => glyph;
+            set
+            {
+                if (glyph == value) return;
+                glyph = value;
+                MarkDirtyRepaint();
+            }
+        }
+
+        /// <summary>The colour it draws in.</summary>
+        public Color Tint
+        {
+            get => color;
+            set
+            {
+                if (color == value) return;
+                color = value;
+                MarkDirtyRepaint();
+            }
         }
 
         void Draw(MeshGenerationContext mgc)
@@ -641,6 +707,99 @@ namespace WareFlow.Game
                 case "bolt":
                     Line(true, 13, 2, 5, 13, 12, 13, 11, 22, 19, 10, 12, 10);
                     break;
+                case "truck":
+                    Line(false, 14, 18, 14, 4, 2, 4, 2, 18, 5, 18);
+                    Line(false, 15, 18, 9, 18);
+                    Line(false, 19, 18, 22, 18, 22, 13, 18, 8, 14, 8);
+                    Circle(17, 18, 2);
+                    Circle(7, 18, 2);
+                    break;
+                case "tractor":
+                    Line(false, 3, 4, 12, 4, 13, 11);
+                    Line(false, 4, 11, 4, 4);
+                    Line(false, 8, 10, 8, 4);
+                    Line(false, 10, 11, 21, 12, 21, 18, 20, 18);
+                    Line(false, 16, 18, 11, 18);
+                    Line(false, 18, 5, 18, 11.5f);
+                    Circle(18, 18, 2);
+                    Circle(7, 15, 5);
+                    break;
+                case "route":
+                    Circle(6, 19, 3);
+                    Circle(18, 5, 3);
+                    p.BeginPath();
+                    p.MoveTo(V(9, 19));
+                    p.LineTo(V(17.5f, 19));
+                    p.Arc(V(17.5f, 15.5f), 3.5f * k, Angle.Degrees(90), Angle.Degrees(-90), ArcDirection.CounterClockwise);
+                    p.LineTo(V(6.5f, 12));
+                    p.Arc(V(6.5f, 8.5f), 3.5f * k, Angle.Degrees(90), Angle.Degrees(270), ArcDirection.Clockwise);
+                    p.LineTo(V(15, 5));
+                    p.Stroke();
+                    break;
+                // the tabs' icons (NavTabs.tsx)
+                case "dashboard":
+                    Line(true, 3, 3, 10, 3, 10, 12, 3, 12);
+                    Line(true, 14, 3, 21, 3, 21, 8, 14, 8);
+                    Line(true, 14, 12, 21, 12, 21, 21, 14, 21);
+                    Line(true, 3, 16, 10, 16, 10, 21, 3, 21);
+                    break;
+                case "handshake":
+                    Line(false, 11, 17, 13, 19, 14.5f, 19.6f, 16, 18, 16, 16);
+                    Line(false, 14, 14, 16.5f, 16.5f, 18, 17.2f, 19.5f, 16, 19.5f, 13.5f, 15.6f, 9.6f, 13.5f, 8.8f, 11.4f, 9.6f, 10.5f, 10.5f, 9, 11, 7.5f, 9.8f, 7.5f, 7.5f, 10.3f, 4.7f, 13.8f, 3.2f, 17.4f, 3.8f, 19.3f, 4.4f, 21, 4);
+                    Line(false, 21, 3, 22, 14, 20, 14);
+                    Line(false, 3, 3, 2, 14, 8.5f, 20.5f, 10, 21, 11.5f, 19.8f, 11.5f, 17.5f);
+                    Line(false, 3, 4, 11, 4);
+                    break;
+                case "boxes":
+                    Line(true, 7.5f, 2, 16.5f, 2, 16.5f, 11, 7.5f, 11);
+                    Line(true, 2, 13, 11, 13, 11, 22, 2, 22);
+                    Line(true, 13, 13, 22, 13, 22, 22, 13, 22);
+                    break;
+                case "users":
+                    Circle(9, 7, 4);
+                    p.BeginPath();
+                    p.MoveTo(V(16, 21));
+                    p.LineTo(V(16, 19));
+                    p.Arc(V(12, 19), 4 * k, Angle.Degrees(0), Angle.Degrees(-90), ArcDirection.CounterClockwise);
+                    p.LineTo(V(6, 15));
+                    p.Arc(V(6, 19), 4 * k, Angle.Degrees(270), Angle.Degrees(180), ArcDirection.CounterClockwise);
+                    p.LineTo(V(2, 21));
+                    p.Stroke();
+                    p.BeginPath();
+                    p.MoveTo(V(22, 21));
+                    p.LineTo(V(22, 19));
+                    p.Arc(V(18, 19), 4 * k, Angle.Degrees(0), Angle.Degrees(-75.5f), ArcDirection.CounterClockwise);
+                    p.Stroke();
+                    p.BeginPath();
+                    p.Arc(V(15, 7), 4 * k, Angle.Degrees(-75.5f), Angle.Degrees(75.5f), ArcDirection.Clockwise);
+                    p.Stroke();
+                    break;
+                case "sparkles":
+                    Line(true, 12, 2.4f, 14.2f, 9.8f, 21.6f, 12, 14.2f, 14.2f, 12, 21.6f, 9.8f, 14.2f, 2.4f, 12, 9.8f, 9.8f);
+                    Line(false, 20, 3, 20, 7);
+                    Line(false, 22, 5, 18, 5);
+                    Line(false, 4, 17, 4, 19);
+                    Line(false, 5, 18, 3, 18);
+                    break;
+                case "chart":
+                    Line(false, 3, 3, 3, 21, 21, 21);
+                    Line(false, 18, 17, 18, 9);
+                    Line(false, 13, 17, 13, 5);
+                    Line(false, 8, 17, 8, 14);
+                    break;
+                case "target":
+                    Circle(12, 12, 10);
+                    Circle(12, 12, 6);
+                    Circle(12, 12, 2);
+                    break;
+                case "calendar":
+                    Line(false, 21, 7.5f, 21, 4, 3, 4, 3, 22, 8.5f, 22);
+                    Line(false, 16, 2, 16, 6);
+                    Line(false, 8, 2, 8, 6);
+                    Line(false, 3, 10, 8, 10);
+                    Line(false, 17.5f, 17.5f, 16, 16.3f, 16, 14);
+                    Circle(16, 16, 6);
+                    break;
             }
         }
     }
@@ -681,19 +840,14 @@ namespace WareFlow.Game
             }
         }
 
-        /// <summary>A link to another thing: its page opens and the camera glides to it (a shipment is tracked instead).</summary>
-        Label FloorLink(string text, EntityRef e, int size = 12)
+        /// <summary>A link to another thing (Panel .link: bold blue, underlined under the pointer): its page opens and the camera glides to it (a shipment is tracked instead).</summary>
+        Label FloorLink(string text, EntityRef e, int size = Theme.FsMeta)
         {
-            var normal = Ui.ToneColor(Tone.info);
-            var l = Ui.T(text, size, normal, true, false);
-            l.RegisterCallback<PointerEnterEvent>(_ => l.style.color = Ui.Ink);
-            l.RegisterCallback<PointerLeaveEvent>(_ => l.style.color = normal);
-            l.RegisterCallback<ClickEvent>(_ =>
+            return StyleRp.Link(text, size, () =>
             {
                 if (e.kind == EntityKind.shipment) trackedShipment = e.id;
                 Select(e, e.kind != EntityKind.shipment);
             });
-            return l;
         }
 
         /// <summary>
@@ -703,8 +857,10 @@ namespace WareFlow.Game
         void FloorWait(VisualElement c, WaitReason w)
         {
             if (w == null || string.IsNullOrEmpty(w.title)) return;
-            var box = FloorUi.NoteBox(c, w.tone == Tone.bad ? Tone.bad : w.tone == Tone.warn ? Tone.warn : Tone.info);
-            box.Add(Ui.T($"<b>{w.title}.</b> {w.detail}", 12, Ui.Ink));
+            var tone = w.tone == Tone.bad ? Tone.bad : w.tone == Tone.warn ? Tone.warn : Tone.info;
+            var ink = StyleRp.NoteInk(tone);
+            var box = FloorUi.NoteBox(c, tone);
+            box.Add(Ui.T($"<b>{w.title}.</b> {w.detail}", Theme.FsMeta, ink));
             if (w.cause != null && w.cause.kind == EntityKind.forklift)
             {
                 var link = FloorLink($"Show {w.cause.id}", w.cause);
@@ -714,7 +870,7 @@ namespace WareFlow.Game
             }
             if (!string.IsNullOrEmpty(w.action))
             {
-                var act = Ui.T($"What you can do: {w.action}", 12, Ui.Ink);
+                var act = Ui.T($"What you can do: {w.action}", Theme.FsMeta, ink);
                 act.style.marginTop = 3;
                 box.Add(act);
             }
@@ -738,6 +894,7 @@ namespace WareFlow.Game
         {
             var list = build(runner.Net.Active.state);
             if (list.Count == 0) return;
+            // Panel .actions: two columns 6 apart (a long label takes the row), 8 below the heading
             var grid = new VisualElement();
             grid.style.flexDirection = FlexDirection.Row;
             grid.style.flexWrap = Wrap.Wrap;
@@ -746,12 +903,14 @@ namespace WareFlow.Game
             foreach (var a in list)
             {
                 string id = a.id;
-                var b = Ui.Btn(a.label, null, a.primary, !a.disabled, string.IsNullOrEmpty(a.hint) ? a.label : $"{a.label}: {a.hint}");
-                if (a.danger && !a.disabled) b.style.backgroundColor = Ui.ToneColor(Tone.bad) * new Color(1, 1, 1, 0.55f);
+                // the order's variant: danger, primary or secondary (common.tsx ActionButtons), each small (.btn-sm)
+                var b = StyleRp.Act(a.label, null, a.danger ? StyleRp.Variant.danger : a.primary ? StyleRp.Variant.primary : StyleRp.Variant.secondary,
+                    !a.disabled, string.IsNullOrEmpty(a.hint) ? a.label : $"{a.label}: {a.hint}");
                 b.style.whiteSpace = WhiteSpace.Normal;
                 b.style.width = new Length(columns == 1 || a.label.Length > 20 ? 100 : 49, LengthUnit.Percent);
                 b.style.marginTop = 6;
-                Pad(b, 5, 9);
+                b.style.unityTextAlign = TextAnchor.MiddleLeft;
+                Pad(b, 4, 9);
                 b.clickable.clickedWithEventInfo += evt =>
                 {
                     // one order per gesture: the second click of a double-click is dropped
@@ -850,8 +1009,8 @@ namespace WareFlow.Game
             var block = FloorUi.Block(c);
             var fig = Ui.Row(10);
             var figText = new VisualElement();
-            figText.Add(Ui.T($"{Js.S(p.units)} units", 15, Ui.Ink, true));
-            figText.Add(Ui.T($"{pr.category} · {Format.FmtWeight(p.units * pr.unitWeight)} · {Format.FmtMoney(p.units * pr.unitValue)}", 11, Ui.Faint));
+            figText.Add(Ui.T($"{Js.S(p.units)} units", 15, Theme.Ink900, true));
+            figText.Add(Ui.T($"{pr.category} · {Format.FmtWeight(p.units * pr.unitWeight)} · {Format.FmtMoney(p.units * pr.unitValue)}", Theme.FsCaption, Theme.Ink400));
             Ui.Kids(fig, FloorUi.Swatch(p.sku, 34), Ui.Grow(figText));
             block.Add(fig);
 
@@ -911,10 +1070,10 @@ namespace WareFlow.Game
             var body = Ui.Section(c, "Contents");
             if (p != null)
             {
-                var r = Ui.Row(8);
-                r.style.marginTop = 4;
-                Ui.Kids(r, FloorUi.Swatch(p.sku), Ui.Grow(FloorLink(Products.Product(p.sku).name, new EntityRef(EntityKind.pallet, p.id))), Ui.T($"{Js.S(p.units)} units", 12, Ui.Ink, true, false));
-                body.Add(r);
+                // Panel .row: swatch, the product's link, its quantity in bold
+                var r = StyleRp.ListRow(body);
+                var name = FloorLink(Products.Product(p.sku).name, new EntityRef(EntityKind.pallet, p.id));
+                Ui.Kids(r, FloorUi.Swatch(p.sku), Ui.Grow(name), Ui.T($"{Js.S(p.units)} units", Theme.FsMeta, Theme.Ink800, true, false));
             }
             else FloorUi.Sub(body, reserved ? $"Reserved: {reservedBy} is bringing a pallet." : "Free for a pallet.");
             FloorUi.Hint(c, "Select a forklift that is carrying a pallet, then right-click this position to store it here.");
@@ -961,9 +1120,12 @@ namespace WareFlow.Game
                 double battery = JsMath.Round(f.battery);
                 var block = FloorUi.Block(c);
                 FloorUi.BlockHead(block, FloorLink(f.id, new EntityRef(EntityKind.forklift, f.id)), null);
+                // common.tsx BatteryMeter: a small bar 54 wide, the charging mark and the figure in bold Ink700
                 var meter = Ui.Row(6);
                 meter.tooltip = $"Battery {Js.S(battery)}% (charging)";
-                Ui.Kids(meter, Ui.Bar(battery / 100, battery < 20 ? Tone.bad : battery < 40 ? Tone.warn : Tone.good, 54), new FloorGlyph("bolt", Ui.Ink, 13), Ui.T($"{Js.S(battery)}%", 11, Ui.Ink, true, false));
+                var pct = Ui.Row(3);
+                Ui.Kids(pct, new FloorGlyph("bolt", Theme.Ink700, 13), Ui.T($"{Js.S(battery)}%", Theme.FsCaption, Theme.Ink700, true, false));
+                Ui.Kids(meter, Ui.Bar(battery / 100, battery < 20 ? Tone.bad : battery < 40 ? Tone.warn : Tone.good, 54, 4), pct);
                 block.Add(meter);
             }
             var today = Ui.Section(c, "Today");
@@ -986,10 +1148,9 @@ namespace WareFlow.Game
             if (road.Count == 0) FloorUi.Sub(at, "No trucks approaching.");
             foreach (var t in road)
             {
-                var r = Ui.Row(6);
-                r.style.marginTop = 4;
-                Ui.Kids(r, FloorLink(t.id, new EntityRef(EntityKind.truck, t.id)), Ui.Grow(Ui.T(Carriers.Carrier(t.carrierId).name, 11, Ui.Faint, false, false)), Ui.Chip(Describe.TRUCK_STATUS_LABEL[t.status], Tone.info));
-                at.Add(r);
+                // Panel .row in a .list: the truck's link, its carrier quietly after it, its status chip
+                var r = StyleRp.ListRow(at, 6);
+                Ui.Kids(r, FloorLink(t.id, new EntityRef(EntityKind.truck, t.id)), Ui.Grow(Ui.T(Carriers.Carrier(t.carrierId).name, Theme.FsCaption, Theme.Ink400, false, false)), Ui.Chip(Describe.TRUCK_STATUS_LABEL[t.status], Tone.info));
             }
             var today = Ui.Section(c, "Today");
             FloorUi.Kv(today, "Inbound trucks received", Js.S(s.metrics.inboundTrucksToday));
@@ -1040,8 +1201,8 @@ namespace WareFlow.Game
             FloorUi.Hint(c, Describe.ForkliftActivity(s, f, L), 6);
 
             var block = FloorUi.Block(c);
-            FloorUi.BlockHead(block, Ui.T(charging ? $"Charging at {f.chargerId}" : "Battery", 12, Ui.Muted, false, false), $"{Js.S(battery)}%");
-            block.Add(Ui.Bar(battery / 100, battery < 20 ? Tone.bad : battery < 40 ? Tone.warn : Tone.good));
+            FloorUi.BlockHead(block, Ui.T(charging ? $"Charging at {f.chargerId}" : "Battery", Theme.FsMeta, Theme.Ink500, false, false), $"{Js.S(battery)}%");
+            block.Add(Ui.Bar(battery / 100, battery < 20 ? Tone.bad : battery < 40 ? Tone.warn : Tone.good, -1, 6));
 
             FloorWait(c, Waiting.ForkliftWait(s, f));
             if (holding) FloorUi.Note(c, "Holding a pallet for your orders: right-click an empty rack slot to store it, or a dock to deliver it.");
@@ -1134,9 +1295,9 @@ namespace WareFlow.Game
             {
                 var block = FloorUi.Block(c);
                 var who = Ui.Row(4);
-                Ui.Kids(who, FloorLink(t.id, new EntityRef(EntityKind.truck, t.id)), Ui.T($"· {Carriers.Carrier(t.carrierId).name}", 12, Ui.Muted, false, false));
+                Ui.Kids(who, FloorLink(t.id, new EntityRef(EntityKind.truck, t.id)), Ui.T($"· {Carriers.Carrier(t.carrierId).name}", Theme.FsMeta, Theme.Ink500, false, false));
                 FloorUi.BlockHead(block, who, cargo != "" ? $"{cargo} pallets" : truckStatus);
-                if (progress != null) block.Add(Ui.Bar(progress.Value, Tone.good));
+                if (progress != null) block.Add(Ui.Bar(progress.Value, Tone.good, -1, 6));
                 else FloorUi.Sub(block, truckStatus);
             }
 
@@ -1172,6 +1333,8 @@ namespace WareFlow.Game
                 string[] titles = { "Inbound and outbound trucks", "Only receiving", "Only shipping" };
                 for (int i = 0; i < seg.childCount && i < titles.Length; i++) seg[i].tooltip = titles[i];
                 seg.style.marginTop = 4;
+                // primitives .segmented is inline: as wide as its three choices, not the panel
+                seg.style.alignSelf = Align.FlexStart;
                 use.Add(seg);
                 FloorUi.Hint(use, "The yard autopilot respects this. Your own assignments can still use any dock." + (sortingArea ? " A conveyor (Actions below) carries this door’s deliveries straight to the sorting area." : ""));
             }
@@ -1182,14 +1345,14 @@ namespace WareFlow.Game
             {
                 string tid = d.queue[i];
                 var qt = s.trucks[tid];
-                var r = Ui.Row(8);
-                r.style.marginTop = 4;
-                Ui.Kids(r, Ui.T($"{i + 1}.", 12, Ui.Muted, false, false), Ui.Grow(FloorLink(tid, new EntityRef(EntityKind.truck, tid))), Ui.Chip(qt != null ? Describe.TRUCK_STATUS_LABEL[qt.status] : "", Tone.warn));
-                queue.Add(r);
+                // Panel .row in a .list: its place in the condensed face, the truck's link, its status chip
+                var r = StyleRp.ListRow(queue);
+                Ui.Kids(r, FloorUi.Mono($"{i + 1}."), Ui.Grow(FloorLink(tid, new EntityRef(EntityKind.truck, tid))), Ui.Chip(qt != null ? Describe.TRUCK_STATUS_LABEL[qt.status] : "", Tone.warn));
             }
-            var schedule = Ui.T("Dock schedule: what is coming", 12, Ui.ToneColor(Tone.info), true, false);
+            // Panel .link
+            var schedule = StyleRp.Link("Dock schedule: what is coming", Theme.FsMeta, () => ShowTab(HudTab.schedule), "Booked arrivals you can move to quieter quarter-hours (B)");
             schedule.style.marginTop = 8;
-            Ui.Clickable(schedule, () => ShowTab(HudTab.schedule), "Booked arrivals you can move to quieter quarter-hours (B)");
+            schedule.style.alignSelf = Align.FlexStart;
             queue.Add(schedule);
 
             if (d.conveyor == null) DockLane(c, s, L, id);
@@ -1240,19 +1403,24 @@ namespace WareFlow.Game
                 cell.style.justifyContent = Justify.Center;
                 Ui.Round(cell, 8);
                 bool reserved = !string.IsNullOrEmpty(slot?.reservedBy);
-                Color edge = p != null ? new Color(1, 1, 1, 0.12f) : reserved ? Ui.ToneColor(Tone.info) : new Color(1, 1, 1, 0.2f);
-                cell.style.borderTopWidth = cell.style.borderBottomWidth = cell.style.borderLeftWidth = cell.style.borderRightWidth = 1.5f;
-                cell.style.borderTopColor = cell.style.borderBottomColor = cell.style.borderLeftColor = cell.style.borderRightColor = edge;
+                // Panel .laneCell (an Ink200 edge, dashed in the original), .laneFull (Ink150 on Ink50) and .laneReserved (Blue300)
+                Color edge = p != null ? Theme.Ink150 : reserved ? Theme.Blue300 : Theme.Ink200;
+                Theme.Border(cell, edge, 1.5f);
                 if (p != null)
                 {
-                    cell.style.backgroundColor = Ui.Card;
+                    cell.style.backgroundColor = Theme.Ink50;
                     cell.Add(FloorUi.Swatch(p.sku, 20));
                     string pid = p.id;
                     Ui.Clickable(cell, () => Select(new EntityRef(EntityKind.pallet, pid)), $"{Products.Product(p.sku).name}{(!string.IsNullOrEmpty(p.shipmentId) ? $" · {p.shipmentId}" : "")}");
+                    // .laneFull:hover: a Blue300 edge over the pale blue face Ui.Clickable gives it
+                    cell.RegisterCallback<PointerEnterEvent>(_ => Theme.Border(cell, Theme.Blue300, 1.5f));
+                    cell.RegisterCallback<PointerLeaveEvent>(_ => Theme.Border(cell, Theme.Ink150, 1.5f));
                 }
                 else
                 {
-                    cell.Add(Ui.T($"{i + 1}", 11, reserved ? Ui.ToneColor(Tone.info) : Ui.Faint, true, false));
+                    var n = Ui.T($"{i + 1}", Theme.FsCaption, reserved ? Theme.Blue600 : Theme.Ink400, false, false);
+                    Theme.Weight(n, 600);
+                    cell.Add(n);
                     cell.tooltip = reserved ? "Reserved for an incoming pallet" : $"Position {i + 1}: empty";
                 }
                 grid.Add(cell);
@@ -1263,11 +1431,12 @@ namespace WareFlow.Game
                 FloorUi.Sub(body, "Nothing staged. Outbound orders are picked to this lane before their truck docks.");
                 return;
             }
+            // Panel .lines: rows 4 apart, 13 px, the quantity in bold
             foreach (var (sku, n) in counts)
             {
                 var r = Ui.Row(8);
-                r.style.marginTop = 3;
-                Ui.Kids(r, FloorUi.Swatch(sku, 16), Ui.Grow(Ui.T(Products.Product(sku).name, 12, Ui.Ink, false, false)), Ui.T($"{n} pallet{(n == 1 ? "" : "s")}", 12, Ui.Ink, true, false));
+                r.style.marginTop = 4;
+                Ui.Kids(r, FloorUi.Swatch(sku, 16), Ui.Grow(Ui.T(Products.Product(sku).name, Theme.FsMeta, Theme.Ink900, false, false)), Ui.T($"{n} pallet{(n == 1 ? "" : "s")}", Theme.FsMeta, Theme.Ink900, true, false));
                 body.Add(r);
             }
         }
@@ -1294,22 +1463,25 @@ namespace WareFlow.Game
             var block = FloorUi.Block(skills);
             block.style.marginTop = 4;
             var level = Ui.Row(7);
-            Ui.Kids(level, Ui.T(v.levelLabel, 12, Ui.Ink, true, false), FloorUi.Pips(v.level, v.levelLabel));
+            Ui.Kids(level, Ui.T(v.levelLabel, Theme.FsMeta, Theme.Ink900, true, false), FloorUi.Pips(v.level, v.levelLabel));
             FloorUi.BlockHead(block, level, v.progressText, true);
-            block.Add(Ui.Bar(v.progress, v.level == 3 ? Tone.good : Tone.info));
-            var skillText = Ui.T(v.skillText, 11, Ui.Faint);
+            block.Add(Ui.Bar(v.progress, v.level == 3 ? Tone.good : Tone.info, -1, 6));
+            var skillText = Ui.T(v.skillText, Theme.FsCaption, Theme.Ink400);
             skillText.style.marginTop = 6;
             block.Add(skillText);
-            if (!string.IsNullOrEmpty(v.trait)) FloorUi.Kv(skills, "Trait", Ui.Chip(v.trait, Tone.accent));
+            // StaffPanel .trait: a violet tag
+            if (!string.IsNullOrEmpty(v.trait)) FloorUi.Kv(skills, "Trait", StyleRp.Trait(v.trait));
             if (!string.IsNullOrEmpty(v.traitText)) FloorUi.Hint(skills, v.traitText, 4);
             if (v.trainCost != null && string.IsNullOrEmpty(v.dismissed))
             {
                 double cost = v.trainCost.Value;
                 bool affordable = cash >= cost;
                 string pid = v.id;
-                var train = Ui.Btn($"Train to {v.trainTo} · {Format.FmtMoney(cost)}", null, affordable, affordable, affordable ? null : $"Need {Format.FmtMoney(cost - cash)} more");
+                // a small button across the column: primary while it can be paid for, else secondary and off
+                var train = StyleRp.Act($"Train to {v.trainTo} · {Format.FmtMoney(cost)}", null, affordable ? StyleRp.Variant.primary : StyleRp.Variant.secondary,
+                    affordable, affordable ? null : $"Need {Format.FmtMoney(cost - cash)} more");
                 train.style.marginTop = 8;
-                Pad(train, 5, 9);
+                Pad(train, 4, 9);
                 train.clickable.clickedWithEventInfo += evt =>
                 {
                     // the second click of a double-click would train the next level too
@@ -1322,7 +1494,9 @@ namespace WareFlow.Game
 
             var det = Ui.Section(c, "Details");
             var role = Ui.Row(6);
-            Ui.Kids(role, FloorUi.Vest(v.vest), Ui.T(v.roleLabel, 12, Ui.Ink, true, false));
+            var roleText = Ui.T(v.roleLabel, Theme.FsMeta, Theme.Ink900, false, false);
+            Theme.Weight(roleText, 600);
+            Ui.Kids(role, FloorUi.Vest(v.vest), roleText);
             FloorUi.Kv(det, "Role", role);
             foreach (var post in v.post)
                 FloorUi.Kv(det, post.kind == EntityKind.forklift ? "Forklift" : post.kind == EntityKind.dock ? "Dock" : "Truck", FloorLink(post.label, new EntityRef(post.kind, post.id)));
@@ -1330,8 +1504,10 @@ namespace WareFlow.Game
             FloorUi.Kv(det, "Pay", $"${Js.Fixed(v.wage, 2)} per hour");
 
             var crewBody = Ui.Section(c, "Crew");
-            var open = Ui.T("Open the Staff tab", 12, Ui.ToneColor(Tone.info), true, false);
-            Ui.Clickable(open, () => ShowTab(HudTab.staff));
+            // Panel .link, with the users icon before it
+            var open = Ui.Row(6);
+            open.style.alignSelf = Align.FlexStart;
+            Ui.Kids(open, new FloorGlyph("users", Theme.Blue600, 14), StyleRp.Link("Open the Staff tab", Theme.FsMeta, () => ShowTab(HudTab.staff)));
             crewBody.Add(open);
         }
     }

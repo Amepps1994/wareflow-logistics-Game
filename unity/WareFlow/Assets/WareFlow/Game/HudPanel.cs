@@ -54,28 +54,95 @@ namespace WareFlow.Game
             [EntityKind.gate] = "Gate", [EntityKind.shipment] = "Shipment", [EntityKind.site] = "Site", [EntityKind.tractor] = "Yard tractor", [EntityKind.staff] = "Member of staff",
         };
 
+        /// <summary>Each page's icon, as on its tab (NavTabs.tsx) and in the panel's heading (RightPanel.tsx TAB_ICON).</summary>
+        static readonly Dictionary<HudTab, string> RpTabIcon = new Dictionary<HudTab, string>
+        {
+            [HudTab.overview] = "dashboard", [HudTab.contracts] = "handshake", [HudTab.stock] = "boxes", [HudTab.staff] = "users",
+            [HudTab.upgrades] = "sparkles", [HudTab.performance] = "chart", [HudTab.goals] = "target", [HudTab.schedule] = "calendar",
+        };
+
+        /// <summary>The parts of a tab the strip repaints every frame: its cell (the hover face), its icon and its underline.</summary>
+        sealed class RpTabParts
+        {
+            public VisualElement cell, underline;
+            public FloorGlyph icon;
+            public bool hover;
+        }
+
+        readonly Dictionary<HudTab, RpTabParts> rpTabs = new Dictionary<HudTab, RpTabParts>();
+        VisualElement rpTabBar;
+        FloorGlyph rpHeadIcon;
+        int rpTitleMode = -1;
+
         void BuildTabs(VisualElement root)
         {
+            // NavTabs .nav: a near-white strip 42 high under the top bar, a faint line under it, 18 in on the left
             var bar = new VisualElement();
+            rpTabBar = bar;
             bar.style.flexDirection = FlexDirection.Row;
-            bar.style.backgroundColor = new Color(0.06f, 0.075f, 0.095f, 0.92f);
-            Ui.Pad(bar, 3, 8);
+            bar.style.alignItems = Align.Center;
+            bar.style.height = StyleRp.StripHeight;
+            bar.style.flexShrink = 0;
+            bar.style.backgroundColor = StyleRp.StripBg;
+            bar.style.borderBottomWidth = 1;
+            bar.style.borderBottomColor = Theme.Hairline;
+            StyleRp.Padding(bar, 0, StyleRp.Gutter, 0, StyleRp.Gutter + 2);
             foreach (var (id, label, hint) in TABS)
             {
                 var t = id;
-                // the button and its count side by side (a button's own text is measured only while it has no children)
+                // NavTabs .tab: the icon, the button and its count side by side (a button's own text is measured only while it
+                // has no children), the full height of the strip, 2 apart, the blue underline at its foot when its page is open
                 var cell = Ui.Row(0);
-                cell.style.marginRight = 6;
-                var b = Ui.Btn(label, () => OpenTab(t), false, true, hint, 13);
-                var badge = Ui.T("", 10, Color.white, true, false);
-                badge.style.backgroundColor = Ui.ToneColor(Tone.bad);
-                Ui.Round(badge, 7);
-                Ui.Pad(badge, 0, 5);
-                badge.style.marginLeft = -6;
-                badge.style.marginTop = -10;
+                cell.style.alignSelf = Align.Stretch;
+                cell.style.marginRight = 2;
+                StyleRp.Padding(cell, 0, 5, 0, 14);
+                var icon = new FloorGlyph(RpTabIcon[id], Theme.Ink400, 16);
+                // (the button keeps 3 by 9 inside and no line, which the guided shift's highlight builds on: HudTopBar)
+                var b = new Button(() => OpenTab(t)) { text = label, tooltip = hint };
+                b.style.fontSize = Theme.FsBody;
+                Theme.Weight(b, 600);
+                b.style.color = Theme.Ink600;
+                b.style.backgroundColor = StyleRp.None;
+                Theme.Border(b, StyleRp.None, 0);
+                Ui.Round(b, 0);
+                Ui.Pad(b, 3, 9);
+                StyleRp.Margins(b, 0, 0, 0, 0);
+                b.style.alignSelf = Align.Stretch;
+                b.style.unityTextAlign = TextAnchor.MiddleCenter;
+                b.style.flexShrink = 0;
+                // .badge (white numerals on the darker green, red for something wrong) or, on Goals, .count (Ink600 on Ink100)
+                var badge = Ui.T("", Theme.FsCaption, id == HudTab.goals ? Theme.Ink600 : Color.white, true, false);
+                badge.style.backgroundColor = id == HudTab.goals ? Theme.Ink100 : Theme.Green700;
+                Ui.Round(badge, 999);
+                badge.style.minWidth = 19;
+                badge.style.height = 19;
+                StyleRp.Padding(badge, 0, id == HudTab.goals ? 6 : 5, 0, id == HudTab.goals ? 6 : 5);
+                badge.style.unityTextAlign = TextAnchor.MiddleCenter;
+                badge.style.marginLeft = -2;
+                badge.style.marginRight = 9;
+                badge.style.flexShrink = 0;
                 badge.style.display = DisplayStyle.None;
+                var underline = new VisualElement { pickingMode = PickingMode.Ignore };
+                underline.style.position = Position.Absolute;
+                underline.style.left = 10;
+                underline.style.right = 10;
+                underline.style.bottom = 0;
+                underline.style.height = 3;
+                StyleRp.RoundTop(underline, 3);
+                cell.Add(icon);
                 cell.Add(b);
                 cell.Add(badge);
+                cell.Add(underline);
+                var parts = new RpTabParts { cell = cell, underline = underline, icon = icon };
+                cell.RegisterCallback<PointerEnterEvent>(_ => parts.hover = true);
+                cell.RegisterCallback<PointerLeaveEvent>(_ => parts.hover = false);
+                // the whole tab opens its page, its icon and count too (the original's tab is one button)
+                cell.RegisterCallback<ClickEvent>(e =>
+                {
+                    if (e.target is VisualElement v && (v == b || b.Contains(v))) return;
+                    OpenTab(t);
+                });
+                rpTabs[id] = parts;
                 tabButtons[id] = (b, badge);
                 bar.Add(cell);
             }
@@ -86,37 +153,107 @@ namespace WareFlow.Game
 
         void BuildPanel(VisualElement root)
         {
+            // RightPanel .panel: the glass, the hairline and the extra-large radius, the gutter from the screen's edges and
+            // 14 under the tab strip (RpPlace keeps it there)
             panel = new VisualElement();
             panel.style.position = Position.Absolute;
-            panel.style.right = 10;
-            panel.style.top = 84;
-            panel.style.bottom = 12;
+            panel.style.right = StyleRp.Gutter;
+            panel.style.top = 58 + StyleRp.StripHeight + StyleRp.BelowStrip;
+            panel.style.bottom = StyleRp.Gutter;
             panel.style.width = 470;
-            panel.style.backgroundColor = Ui.Panel;
-            Ui.Round(panel, 8);
-            var head = Ui.Row();
-            Ui.Pad(head, 8, 12);
+            Theme.PanelFrame(panel, Theme.RadiusXl);
+            panel.style.overflow = Overflow.Hidden;
+            // .bar: the way back, the heading (the page's icon and name) or the selection's kind, the buttons; a line under it
+            var head = Ui.Row(8);
+            StyleRp.Padding(head, 10, 10, 8, 12);
             head.style.borderBottomWidth = 1;
-            head.style.borderBottomColor = Ui.Line;
-            panelBack = Ui.Btn("‹ Back", () =>
+            head.style.borderBottomColor = Theme.Ink100;
+            head.style.flexShrink = 0;
+            head.style.minHeight = 47;
+            panelBack = StyleRp.Back("‹ Back", () =>
             {
                 selected = null;
                 panelDirty = true;
             });
-            panelTitle = Ui.T("", 15, Ui.Ink, true, false);
-            Ui.Kids(head, panelBack, Ui.Grow(panelTitle), Ui.Btn("×", ClosePanel, false, true, "Close (Esc)", 14));
+            rpHeadIcon = new FloorGlyph("dashboard", Theme.Blue600, 17);
+            rpHeadIcon.style.marginRight = 8;
+            panelTitle = Ui.T("", Theme.FsH2, Theme.Ink900, true, false);
+            panelTitle.style.overflow = Overflow.Hidden;
+            panelTitle.style.textOverflow = TextOverflow.Ellipsis;
+            var close = StyleRp.IconGhost("×", ClosePanel, "Close (Esc)");
+            close.style.marginLeft = 4;
+            head.Add(panelBack);
+            head.Add(rpHeadIcon);
+            head.Add(Ui.Grow(panelTitle));
+            head.Add(close);
             // Focus camera, Follow with camera and Collapse panel (HudKeys.cs)
             AddPanelBarButtons(head);
             panel.Add(head);
             panelScroll = new ScrollView(ScrollViewMode.Vertical);
             panelScroll.style.flexGrow = 1;
             panelScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            // .body: the thin scroll bar (an Ink200 thumb on no track), 14 16 16 inside
+            StyleRp.ThinScroller(panelScroll);
             panelBody = new VisualElement();
-            Ui.Pad(panelBody, 4, 12);
-            panelBody.style.paddingBottom = 16;
+            StyleRp.Padding(panelBody, 14, 16, 16, 16);
             panelScroll.Add(panelBody);
             panel.Add(panelScroll);
             root.Add(panel);
+        }
+
+        /// <summary>
+        /// The tabs every frame (NavTabs .tab, .tab:hover and .on): Ink600 text and an Ink400 icon; under the pointer Ink900
+        /// on a faint blue face; the open page's tab in Ink900 with a blue icon and the blue underline. (The guided
+        /// shift's highlight goes over this: HudTopBar.UpdateTabCoach.)
+        /// </summary>
+        void RpPaintTabs()
+        {
+            foreach (var kv in tabButtons)
+            {
+                bool on = tab == kv.Key && selected == null;
+                var b = kv.Value.button;
+                b.style.backgroundColor = StyleRp.None;
+                if (!rpTabs.TryGetValue(kv.Key, out var p)) continue;
+                b.style.color = on || p.hover ? Theme.Ink900 : Theme.Ink600;
+                p.cell.style.backgroundColor = p.hover ? StyleRp.TabHover : StyleRp.None;
+                p.icon.Tint = on ? Theme.Blue600 : Theme.Ink400;
+                p.underline.style.backgroundColor = on ? Theme.Blue600 : StyleRp.None;
+            }
+        }
+
+        /// <summary>The panel and its collapsed strip 14 under the tab strip, wherever the top bar puts it (RightColumn .column).</summary>
+        void RpPlace()
+        {
+            if (rpTabBar == null || panel == null) return;
+            var r = rpTabBar.layout;
+            if (float.IsNaN(r.yMax) || !(r.height > 0)) return;
+            float top = r.yMax + StyleRp.BelowStrip;
+            if (Mathf.Abs(panel.resolvedStyle.top - top) > 0.5f) panel.style.top = top;
+            if (panelStrip != null && Mathf.Abs(panelStrip.resolvedStyle.top - top) > 0.5f) panelStrip.style.top = top;
+        }
+
+        /// <summary>
+        /// The bar's words (RightPanel.tsx): a page with nothing selected has its icon and name as the heading (.heading:
+        /// 17 px bold Ink900); a selection over a page shows its kind small and quiet at the right, after the way back
+        /// (.kind: 12 px semibold Ink400); a selection with no page under it has its kind as the heading (.kindAlone: 13 px
+        /// bold Ink700).
+        /// </summary>
+        void RpBarTitle()
+        {
+            bool back = selected != null && tab != null;
+            bool heading = selected == null && tab != null;
+            panelBack.style.display = back ? DisplayStyle.Flex : DisplayStyle.None;
+            rpHeadIcon.style.display = heading ? DisplayStyle.Flex : DisplayStyle.None;
+            if (heading && RpTabIcon.TryGetValue(tab.Value, out var icon)) rpHeadIcon.Name = icon;
+            int mode = heading ? 0 : back ? 1 : 2;
+            if (mode == rpTitleMode) return;
+            rpTitleMode = mode;
+            panelTitle.style.marginLeft = back ? 8 : 0;
+            panelTitle.style.paddingLeft = mode == 2 ? 2 : 0;
+            panelTitle.style.fontSize = mode == 0 ? Theme.FsH2 : mode == 1 ? Theme.FsCaption : Theme.FsMeta;
+            panelTitle.style.color = mode == 0 ? Theme.Ink900 : mode == 1 ? Theme.Ink400 : Theme.Ink700;
+            panelTitle.style.unityTextAlign = mode == 1 ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+            Theme.Weight(panelTitle, mode == 1 ? 600 : 700);
         }
 
         public void ClosePanel()
@@ -194,7 +331,8 @@ namespace WareFlow.Game
                 badgeRefreshAt = Time.unscaledTime + 1f;
                 UpdateBadges(s);
             }
-            foreach (var kv in tabButtons) kv.Value.button.style.backgroundColor = tab == kv.Key && selected == null ? Ui.Blue : Ui.ButtonBg;
+            RpPaintTabs();
+            RpPlace();
             bool open = tab != null || selected != null;
             panel.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
             UpdatePanelBar(open);
@@ -207,7 +345,8 @@ namespace WareFlow.Game
             panelRefreshAt = Time.unscaledTime + 0.4f;
             var offset = panelScroll.scrollOffset;
             panelBody.Clear();
-            panelBack.style.display = selected != null && tab != null ? DisplayStyle.Flex : DisplayStyle.None;
+            // the way back, the heading or the kind (RightPanel .back, .heading, .kind)
+            RpBarTitle();
             try
             {
                 if (selected != null)
@@ -223,9 +362,11 @@ namespace WareFlow.Game
             }
             catch (Exception e)
             {
-                Ui.Add(panelBody, $"This page could not be drawn: {e.Message}", 12, Ui.ToneColor(Tone.bad));
+                Ui.Add(panelBody, $"This page could not be drawn: {e.Message}", Theme.FsCaption, Theme.Red700);
                 Debug.LogException(e);
             }
+            // RightPanel .body > div > section:first-child: what opens the page sits at the body's own 14 from the bar
+            if (panelBody.childCount > 0) panelBody[0].style.marginTop = 0;
             panelScroll.scrollOffset = offset;
         }
 
@@ -244,14 +385,17 @@ namespace WareFlow.Game
                 var (_, badge) = tabButtons[t];
                 badge.style.display = n > 0 ? DisplayStyle.Flex : DisplayStyle.None;
                 badge.text = n.ToString();
-                badge.style.backgroundColor = Ui.ToneColor(alarm ? Tone.bad : Tone.info);
+                // NavTabs .badge: white numerals on the darker green, or on red when something is wrong (.alarm)
+                badge.style.backgroundColor = alarm ? Theme.Red700 : Theme.Green700;
             }
             Set(HudTab.contracts, offers + unhappy, unhappy > 0);
             Set(HudTab.stock, low, true);
             Set(HudTab.staff, staff, true);
             Set(HudTab.upgrades, upgrades, false);
-            Set(HudTab.goals, 0, false);
-            tabButtons[HudTab.goals].button.text = $"Goals {goals.done}/{goals.total}";
+            // Goals carries its count in a grey pill after the label (NavTabs .count)
+            var (_, goalsCount) = tabButtons[HudTab.goals];
+            goalsCount.style.display = DisplayStyle.Flex;
+            goalsCount.text = $"{goals.done}/{goals.total}";
         }
 
         // -------------------------------------------------------------------------------------------------------------
