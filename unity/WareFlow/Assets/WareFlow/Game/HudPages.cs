@@ -176,49 +176,7 @@ namespace WareFlow.Game
             TrackingBlock(c, s, Views.Tracking(s, sh));
         }
 
-        void GoalsCard(VisualElement c)
-        {
-            var v = GoalViews.View(runner.Net.States, runner.Net.progress);
-            if (v.next.Count == 0) return;
-            var body = Ui.Section(c, "Next goals", $"{v.done}/{v.total} · {v.chapter}");
-            foreach (var g in v.next) GoalLine(body, g);
-            var all = Ui.Btn("All goals (G)", () => OpenTab(HudTab.goals));
-            all.style.marginTop = 6;
-            all.style.alignSelf = Align.FlexStart;
-            body.Add(all);
-        }
-
-        static void GoalLine(VisualElement parent, GoalRow g)
-        {
-            var box = Ui.CardBox(g.done ? Tone.good : g.state == GoalState.locked ? Tone.neutral : g.state == GoalState.active ? Tone.info : (Tone?)null);
-            var r = Ui.Row();
-            Ui.Kids(r, Ui.Grow(Ui.T(g.title, 13, g.state == GoalState.locked ? Ui.Muted : Ui.Ink, true)), Ui.T(Format.FmtMoney(g.reward), 12, Ui.ToneColor(Tone.good), true, false));
-            box.Add(r);
-            box.Add(Ui.T(g.detail, 12, Ui.Muted));
-            if (!g.done && !string.IsNullOrEmpty(g.progress))
-            {
-                var p = Ui.Row();
-                p.style.marginTop = 4;
-                Ui.Kids(p, Ui.Bar(g.share, Tone.info), Ui.T(g.progress, 11, Ui.Muted, false, false));
-                box.Add(p);
-            }
-            if (g.reason != null) box.Add(Ui.T(g.reason, 11, Ui.ToneColor(Tone.warn)));
-            if (g.note != null) box.Add(Ui.T(g.note, 11, Ui.ToneColor(Tone.info)));
-            if (g.done) box.Add(Ui.T(g.carried ? "Met before goals were kept: no reward" : "Done", 11, Ui.ToneColor(Tone.good)));
-            parent.Add(box);
-        }
-
-        void GoalsPage(VisualElement c)
-        {
-            var v = GoalViews.View(runner.Net.States, runner.Net.progress);
-            Ui.Add(c, $"{v.done} of {v.total} goals met · {Format.FmtMoney(v.earned)} earned in rewards", 13, Ui.Ink, true).style.marginTop = 8;
-            for (int ch = 0; ch < Goals.GOAL_CHAPTERS.Length; ch++)
-            {
-                var rows = v.rows.Filter(r => r.chapter == ch);
-                var body = Ui.Section(c, Goals.GOAL_CHAPTERS[ch], $"{rows.Count(r => r.done)}/{rows.Count}");
-                foreach (var g in rows) GoalLine(body, g);
-            }
-        }
+        // (GoalsCard and GoalsPage, the Overview's goals and the Goals tab, are in HudOverlays.cs with the achievements)
 
         // -------------------------------------------------------------------------------------------------------------
         // Stock

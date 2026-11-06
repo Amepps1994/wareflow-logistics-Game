@@ -248,34 +248,15 @@ namespace WareFlow.Game
             fps.style.bottom = 8;
             fps.pickingMode = PickingMode.Ignore;
             root.Add(fps);
+            // the dialogs (game over, controls), the decision, milestone and day report cards (HudOverlays)
+            BuildOverlays(root);
             BuildTitle(root);
             // hover hints on top of everything (UI Toolkit shows tooltips in the editor only)
             BuildTooltip(root);
         }
 
-        void Toast(string title, string body, NotificationSeverity severity)
-        {
-            var t = new VisualElement();
-            t.style.backgroundColor = Panel;
-            t.style.borderLeftWidth = 4;
-            t.style.borderLeftColor = severity == NotificationSeverity.critical ? Palette.Hex("#d64545") : severity == NotificationSeverity.warning ? Palette.Hex("#f2c230") : severity == NotificationSeverity.success ? Palette.Hex("#1f9d62") : Blue;
-            Round(t, 6);
-            Pad(t, 8, 10);
-            t.style.marginBottom = 6;
-            var head = Text(title, 14, Ink, true);
-            head.style.whiteSpace = WhiteSpace.Normal;
-            t.Add(head);
-            if (!string.IsNullOrEmpty(body))
-            {
-                var b = Text(body, 12, Muted);
-                b.style.whiteSpace = WhiteSpace.Normal;
-                b.style.marginTop = 2;
-                t.Add(b);
-            }
-            toasts.Insert(0, t);
-            live.Add((t, Time.unscaledTime + 7));
-            while (toasts.childCount > 5) toasts.RemoveAt(toasts.childCount - 1);
-        }
+        /// <summary>A notice (HudOverlays.ToastCard: icon, dismiss, timer, and a button when it has a link or a thing to show).</summary>
+        void Toast(string title, string body, NotificationSeverity severity) => ToastCard(title, body, severity);
 
         void Update()
         {
@@ -295,7 +276,7 @@ namespace WareFlow.Game
             status.text = $"{onSite} trucks on site · {busy}/{s.forklifts.Count} forklifts busy · {s.progress.shipmentsCompleted} shipments done{(net.GameOver ? " · GAME OVER: the credit line is used up" : "")}";
 
             foreach (var e in runner.frameEffects)
-                if (e is ToastEffect te) Toast(te.title, te.body, te.severity);
+                if (e is ToastEffect te) ToastCard(te.title, te.body, te.severity, te.entity, te.link, te.siteId);
             ShowUpdate();
             UpdateTitle();
             UpdateTutorial(s);
@@ -312,6 +293,7 @@ namespace WareFlow.Game
             }
 
             UpdatePanel();
+            UpdateOverlays(s);
 
             // the open decision at the site on screen
             GameEvent open = null;
