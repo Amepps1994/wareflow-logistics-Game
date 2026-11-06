@@ -70,10 +70,10 @@ namespace WareFlow.Game
             panelDirty = true;
         }
 
-        static string Hex(Color c) => "#" + ColorUtility.ToHtmlStringRGB(c);
+        static string HexColor(Color c) => "#" + ColorUtility.ToHtmlStringRGB(c);
         static string Bold(string text) => $"<b>{text}</b>";
         /// <summary>Text in a tone's colour (the original's text-good, text-warn… classes).</summary>
-        static string Toned(string text, Tone tone) => $"<color={Hex(Ui.ToneColor(tone == Tone.neutral || tone == Tone.accent ? Tone.info : tone))}>{text}</color>";
+        static string Toned(string text, Tone tone) => $"<color={HexColor(Ui.ToneColor(tone == Tone.neutral || tone == Tone.accent ? Tone.info : tone))}>{text}</color>";
 
         /// <summary>A hint under a section (the original panels' `hint`).</summary>
         static Label Hint(VisualElement parent, string text)
@@ -288,11 +288,6 @@ namespace WareFlow.Game
             return b;
         }
 
-        static void Border(VisualElement e, float width, Color c)
-        {
-            e.style.borderTopWidth = e.style.borderBottomWidth = e.style.borderLeftWidth = e.style.borderRightWidth = width;
-            e.style.borderTopColor = e.style.borderBottomColor = e.style.borderLeftColor = e.style.borderRightColor = c;
-        }
 
         // -------------------------------------------------------------------------------------------------------------
         // Stock tab: Storage (StorageSection)

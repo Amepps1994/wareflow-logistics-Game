@@ -150,6 +150,8 @@ namespace WareFlow.Game
         /// <summary>Show a thing in the panel and glide the camera to it.</summary>
         public void Select(EntityRef e, bool focus = true)
         {
+            // picking a shipment anywhere makes it the Overview's tracked one (HudPages3)
+            if (e != null && e.kind == EntityKind.shipment) TrackShipment(e.id);
             selected = e;
             panelDirty = true;
             if (panelScroll != null) panelScroll.scrollOffset = Vector2.zero;

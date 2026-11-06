@@ -215,6 +215,8 @@ namespace WareFlow.Game
             var yt = s.yard.tractor;
             if (yt != null && (mode == "all" || yt.status == TractorStatus.assisting))
                 Push(LabelFor(s, L, new EntityRef(EntityKind.tractor, yt.id), ToneOf(Describe.TRACTOR_STATUS_TONE[yt.status]), interior, view, true));
+            // the heat map's busy zones, by name and band (HudPages3)
+            foreach (var heat in HeatLabels(view)) Push(heat);
             if (interior)
                 foreach (var f in s.forklifts.ValuesInPlace)
                 {

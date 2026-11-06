@@ -29,6 +29,11 @@ namespace WareFlow.Game
                 case EntityKind.staff: PersonDetail(c, s, cmd); break;
                 case EntityKind.shipment: ShipmentPanel(c, s); break;
                 case EntityKind.tractor: TractorPanel(c, s, cmd); break;
+                // the warehouse's own details are the Overview page (the original RightPanel's Detail default)
+                case EntityKind.warehouse:
+                case EntityKind.site:
+                    Overview(c, s);
+                    break;
                 default:
                     Head(c, Describe.EntityLabel(s, selected), "", null, Tone.neutral);
                     break;
