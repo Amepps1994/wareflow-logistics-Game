@@ -21,17 +21,12 @@ namespace WareFlow.Game
             var cmd = runner.Commands;
             switch (selected.kind)
             {
-                case EntityKind.truck: TruckDetail(c, s, cmd); break;
+                case EntityKind.truck: TruckPanel(c, s, cmd); break;
                 case EntityKind.forklift: ForkliftDetail(c, s, cmd); break;
                 case EntityKind.dock: DockDetail(c, s, cmd); break;
                 case EntityKind.staff: PersonDetail(c, s, cmd); break;
-                case EntityKind.shipment:
-                {
-                    var sh = s.shipments[selected.id];
-                    if (sh == null) Gone(c, "That shipment is no longer tracked.");
-                    else TrackingBlock(c, s, Views.Tracking(s, sh));
-                    break;
-                }
+                case EntityKind.shipment: ShipmentPanel(c, s); break;
+                case EntityKind.tractor: TractorPanel(c, s, cmd); break;
                 default:
                     Head(c, Describe.EntityLabel(s, selected), "", null, Tone.neutral);
                     break;
