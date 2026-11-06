@@ -200,12 +200,20 @@ namespace WareFlow.Sim.Systems
                         return null;
                     }
                     double seconds = 90;
+                    // an order of the player's for a pallet still where it was to be picked up, which the breakdown ends (see
+                    // BreakDown): the card says so
+                    var job = !string.IsNullOrEmpty(f.taskId) ? s.tasks[f.taskId] : null;
+                    var mine = job?.manual == true ? s.pallets[job.palletId] : null;
+                    bool waiting = mine != null && (mine.loc is PalletOnTruck pt ? job.from is EndpointTruck et && et.truckId == pt.truckId : mine.loc is PalletInSlot ps && job.from is EndpointSlot es && es.slotId == ps.slotId);
                     bool orderOver = BreakDown(ctx, f, seconds);
+                    string over = orderOver
+                        ? " Its drive order is cancelled: once repaired it goes back to automatic work."
+                        : waiting && s.tasks[job.id] == null ? $" Its order for {mine.id} is cancelled: once repaired it goes back to automatic work." : "";
                     var ev = Base(
                         s,
                         kind,
                         "Forklift breakdown",
-                        $"{f.id} has a hydraulic fault and is unavailable for {Format.FmtDuration(seconds / 6)}. A mobile technician can fix it now.{(orderOver ? " Its drive order is cancelled: once repaired it goes back to automatic work." : "")}",
+                        $"{f.id} has a hydraulic fault and is unavailable for {Format.FmtDuration(seconds / 6)}. A mobile technician can fix it now.{over}",
                         EventSeverity.warning,
                         new List<EventOption>
                         {
@@ -485,8 +493,8 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>
         /// A forklift's motor fails where it stands (the breakdown event, and the traffic check's staged breakdowns): out of
-        /// service for `seconds`, its job back in the queue, its lane and any charger let go. Says whether a drive order of
-        /// the player's was cut short by it.
+        /// service for `seconds`, its job back in the queue (an order of the player's for a pallet it has not lifted yet is
+        /// over), its lane and any charger let go. Says whether a drive order of the player's was cut short by it.
         /// </summary>
         public static bool BreakDown(SimContext ctx, Forklift f, double seconds)
         {
@@ -511,7 +519,16 @@ namespace WareFlow.Sim.Systems
             if (!string.IsNullOrEmpty(f.taskId))
             {
                 var task = s.tasks[f.taskId];
-                if (task != null)
+                if (task != null && task.manual && string.IsNullOrEmpty(f.carried))
+                {
+                    // An order of the player's with its pallet not lifted yet (a pick-up, or a job sent somewhere) is over,
+                    // as when they give the forklift another order (ForkliftSystem.CancelTaskBack). Back in the queue no
+                    // forklift could take it, and its pallet stayed held by it (one aboard a truck kept that truck at its
+                    // door). The pallet is free for the automatic work again, and so, once repaired, is the forklift.
+                    TaskSystem.CancelTask(s, task);
+                    f.manual = false;
+                }
+                else if (task != null)
                 {
                     task.status = TaskStatus.pending;
                     task.forkliftId = null;
