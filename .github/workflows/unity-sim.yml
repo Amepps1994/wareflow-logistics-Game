@@ -73,18 +73,24 @@ jobs:
     outputs:
       new: ${{ steps.check.outputs.new }}
     steps:
-      - name: Commits in the last day for unity/, the peaks baseline or this workflow
+      # the history without file contents: enough for git log to see which commits touched which paths
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      # main's own line (--first-parent), so a pull request merged today counts even when its branch's commits are
+      # days old: the merge commit carries today's date and differs from main before it (a path-filtered history of
+      # all commits, as the commits API gives, hides such a merge and dates the change by the branch's commits)
+      - name: Commits on main in the last day for unity/, the peaks baseline or this workflow
         id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           since=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-          n=0
-          for path in unity tests/fixtures/peaks .github/workflows/unity-sim.yml; do
-            k=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=$GITHUB_SHA&path=$path&since=$since&per_page=1" --jq length) || k=1
-            n=$((n + k))
-          done
-          if [ "$n" -gt 0 ]; then new=true; else new=false; fi
+          if c=$(git log --first-parent --since="$since" -1 --format=%H "$GITHUB_SHA" -- unity tests/fixtures/peaks .github/workflows/unity-sim.yml); then
+            if [ -n "$c" ]; then new=true; else new=false; fi
+          else
+            new=true
+          fi
           echo "new=$new" >> "$GITHUB_OUTPUT"
           echo "Commits for the C# side since $since: $new"
 
