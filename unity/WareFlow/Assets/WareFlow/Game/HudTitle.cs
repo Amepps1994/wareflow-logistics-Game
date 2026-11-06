@@ -72,10 +72,11 @@ namespace WareFlow.Game
             root.Add(titleRoot);
             titleRoot.style.display = DisplayStyle.None;
             // (not while a slider drags: the card made again would drop it)
-            GameSettings.Changed += key =>
+            titleSettingsChanged = key =>
             {
                 if (key != "volume" && key != "sharpness") titleDirty = true;
             };
+            GameSettings.Changed += titleSettingsChanged;
             // Settings over the game closes with a click beside it, as the original's dialog
             titleRoot.RegisterCallback<PointerDownEvent>(e =>
             {
@@ -196,14 +197,11 @@ namespace WareFlow.Game
             if (profileForm) TitleProfileFormCard(c);
 
             var sums = runner.Summaries();
-            SlotSummary latest = null;
             int used = 0;
             foreach (var s in sums)
-            {
-                if (s == null) continue;
-                used++;
-                if (!s.unreadable && (latest == null || string.CompareOrdinal(s.savedAt, latest.savedAt) > 0)) latest = s;
-            }
+                if (s != null) used++;
+            // by the time each was saved (not its text), the lower slot on a tie
+            var latest = SlotOrder.Latest(sums, s => s != null && !s.unreadable, s => s.savedAt);
             // Continue: the career saved last (or the one waiting behind the title screen)
             if (latest != null && replacing == null && !profileForm)
             {
@@ -413,6 +411,8 @@ namespace WareFlow.Game
                 Ui.Grow(t);
                 return Ui.Kids(r, g, t);
             }
+            // the career behind the title screen could not be saved (HudSaveNotice says the same over the game)
+            if (runner.SaveError != null && runner.CanSave) c.Add(Said("triangle-alert", SaveFailedText(), Theme.Red700));
             if (!string.IsNullOrEmpty(titleError)) c.Add(Said("triangle-alert", titleError, Theme.Red700));
             else if (!string.IsNullOrEmpty(titleNotice)) c.Add(Said("circle-check", titleNotice, Theme.Green700));
             // .footer and .meta: a rule, the version, and the quiet buttons at the right

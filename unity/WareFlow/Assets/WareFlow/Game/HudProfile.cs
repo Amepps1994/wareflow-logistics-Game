@@ -927,8 +927,9 @@ namespace WareFlow.Game
             if (p == null) return false;
             try
             {
-                Directory.CreateDirectory(GameRunner.SaveDir);
-                File.WriteAllText(FilePath, p.ToJson());
+                // written whole or not at all, so a failure keeps the profile there was
+                string why = SafeFile.WriteAtomic(FilePath, p.ToJson(), null);
+                if (why != null) throw new IOException(why);
                 // a profile lost later (damaged, deleted) is asked for again
                 if (File.Exists(SkippedPath)) File.Delete(SkippedPath);
             }

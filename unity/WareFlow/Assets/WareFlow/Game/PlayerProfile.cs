@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
@@ -140,7 +141,15 @@ namespace WareFlow.Game
             if (string.IsNullOrEmpty(text)) return null;
             try
             {
-                return Read(JToken.Parse(text));
+                // as JToken.Parse, but createdAt stays the ISO string it was written as (read as a date, it is not a string
+                // and Read would take the profile as made in 1970)
+                using var reader = new JsonTextReader(new StringReader(text)) { DateParseHandling = DateParseHandling.None };
+                var raw = JToken.ReadFrom(reader);
+                while (reader.Read())
+                {
+                    // (anything after the profile but a comment is refused by the reader, as JToken.Parse refuses it)
+                }
+                return Read(raw);
             }
             catch (JsonException)
             {
