@@ -126,19 +126,26 @@ namespace WareFlow.Game
             // (a missing backup reads as a fixed time long ago)
             var bakAt = File.GetLastWriteTimeUtc(path + ".bak");
             if (summaryCache.TryGetValue(slot, out var hit) && hit.at == at && hit.bakAt == bakAt) return hit.sum;
-            var sum = SummaryOf(path, slot);
+            var sum = SummaryOf(path, slot, out string ioError);
+            string bakError = null;
             if (sum.unreadable && !sum.newer)
             {
-                var b = File.Exists(path + ".bak") ? SummaryOf(path + ".bak", slot) : null;
+                var b = File.Exists(path + ".bak") ? SummaryOf(path + ".bak", slot, out bakError) : null;
                 if (b != null && !b.unreadable) sum.backup = b;
             }
-            summaryCache[slot] = (at, bakAt, sum);
+            // a file another program held open is not a damaged one: it is read again next time instead of staying
+            // "could not be read" until the game restarts
+            if (ioError == null && bakError == null) summaryCache[slot] = (at, bakAt, sum);
             return sum;
         }
 
-        /// <summary>What a save file there holds, for a slot's summary.</summary>
-        static SlotSummary SummaryOf(string path, int slot)
+        /// <summary>
+        /// What a save file there holds, for a slot's summary. `ioError` is the system's words when the file could not be
+        /// opened or read (held by another program, no access), as against text that does not load (null then).
+        /// </summary>
+        static SlotSummary SummaryOf(string path, int slot, out string ioError)
         {
+            ioError = null;
             var sum = new SlotSummary { slot = slot };
             try
             {
@@ -164,6 +171,16 @@ namespace WareFlow.Game
                     sum.devToolsUsed = s.progress.devToolsUsed;
                     sum.savedAt = raw["savedAt"] is JValue v && v.Type == JTokenType.String ? (string)v : at.ToString("o");
                 }
+            }
+            catch (IOException e)
+            {
+                sum.unreadable = true;
+                ioError = e.Message;
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                sum.unreadable = true;
+                ioError = e.Message;
             }
             catch
             {
@@ -283,11 +300,15 @@ namespace WareFlow.Game
         public string RestoreBackup(int slot, out string keptAs)
         {
             keptAs = null;
-            var sum = Summary(slot);
-            if (sum == null) return $"Slot {slot} is empty: there is nothing to restore.";
+            string path = PathOf(slot), bak = path + ".bak";
+            // judged from the file as it is now, never from a summary read earlier: a good save another program held open
+            // a moment ago read as unreadable then, and must not be moved aside for it
+            summaryCache.Remove(slot);
+            if (!File.Exists(path)) return $"Slot {slot} is empty: there is nothing to restore.";
+            var sum = SummaryOf(path, slot, out string ioError);
+            if (ioError != null) return $"The save in slot {slot} cannot be opened right now ({ioError}). Try again in a moment.";
             if (sum.newer) return $"The save in slot {slot} is from a newer version of WareFlow, so its backup is not put over it. Update the game to load it.";
             if (!sum.unreadable) return $"The save in slot {slot} can be read: pick Load to carry on with it.";
-            string path = PathOf(slot), bak = path + ".bak";
             if (!File.Exists(bak)) return $"Slot {slot} has no backup to restore.";
             string text;
             try

@@ -462,15 +462,45 @@ namespace WareFlow.Sim.Tests
             Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
             Assert.Single(warnings);
             Assert.StartsWith($"WareFlow: could not restore the backup of slot 1 ({At("slot1.json.bak")}): ", warnings[0]);
-            // a file another program holds open is left too
+            // a file another program holds open is left too, and the restore says why
             File.SetAttributes(At("slot1.json"), FileAttributes.Normal);
             using (new FileStream(At("slot1.json"), FileMode.Open, FileAccess.Read, FileShare.None))
             {
                 Assert.True(store.Summary(1).unreadable);
-                Assert.StartsWith("The backup could not be put in place in slot 1: ", store.RestoreBackup(1, out _));
+                Assert.StartsWith("The save in slot 1 cannot be opened right now (", store.RestoreBackup(1, out _));
             }
             Assert.Equal("damaged", File.ReadAllText(At("slot1.json")));
             Assert.Empty(Directory.GetFiles(dir, "*.unreadable*"));
+        }
+
+        [Fact(DisplayName = "a good save another program held open while the slots were read is read again once it is let go, and Restore the backup never moves it aside")]
+        public void AGoodSaveHeldOpenForAMomentIsNotTakenForADamagedOne()
+        {
+            string older = SaveText(Played(60).Active.state);
+            string newer = SaveText(Played(600).Active.state);
+            Put("slot1.json", newer);
+            Put("slot1.json.bak", older);
+            using (new FileStream(At("slot1.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                // while it is held it cannot be read, so the card says so and offers the backup
+                var held = store.Summary(1);
+                Assert.True(held.unreadable);
+                Assert.NotNull(held.backup);
+                // a click on Restore the backup then is refused, nothing moved
+                Assert.StartsWith("The save in slot 1 cannot be opened right now (", store.RestoreBackup(1, out var none));
+                Assert.Null(none);
+            }
+            // let go: the same file, unchanged, reads as the career it is (the I/O failure was not kept as damage)
+            var free = store.Summary(1);
+            Assert.False(free.unreadable);
+            Assert.Null(free.backup);
+            // and a restore asked for with the old card still on screen is refused, the newer save left in its place
+            Assert.Equal("The save in slot 1 can be read: pick Load to carry on with it.", store.RestoreBackup(1, out var kept));
+            Assert.Null(kept);
+            Assert.Equal(newer, File.ReadAllText(At("slot1.json")));
+            Assert.Equal(older, File.ReadAllText(At("slot1.json.bak")));
+            Assert.Empty(Directory.GetFiles(dir, "*.unreadable*"));
+            Assert.Empty(warnings);
         }
 
         [Fact(DisplayName = "a damaged slot is exported as it is, under a name that says it could not be read; a career's export name gives its site and day")]
