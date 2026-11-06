@@ -115,7 +115,7 @@ namespace WareFlow.Game
                 l.style.marginTop = 5;
                 box.Add(l);
             }
-            StylePa.AddTo(StylePa.Buttons(box, 7), StylePa.Btn("Dock schedule", () => OpenTab(HudTab.schedule), StylePa.Kind.Ghost, true, "Booked arrivals you can move to quieter quarter-hours (B)"));
+            StylePa.AddTo(StylePa.Buttons(box, 7), StylePa.Btn("Dock schedule", () => OpenTab(HudTab.schedule), StylePa.Kind.Ghost, true, $"Booked arrivals you can move to quieter quarter-hours ({Keybinds.Cap("schedule")})"));
         }
 
         /// <summary>Contracts tab: the site's workload, offers to accept or decline, running clients and their service level.</summary>

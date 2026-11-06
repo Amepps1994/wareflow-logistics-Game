@@ -415,11 +415,11 @@ namespace WareFlow.Game
                 foreach (var a in own) items.Add(ToItem(a));
                 var show = rf;
                 if (!selIsTarget) items.Add(new WorldMenuItem { id = "select", label = "Show details", run = () => Select(show, false) });
-                items.Add(new WorldMenuItem { id = "focus", label = "Focus camera", hint = "F", run = () => CamRequestFocus(show, false) });
+                items.Add(new WorldMenuItem { id = "focus", label = "Focus camera", hint = Keybinds.Cap("focus"), run = () => CamRequestFocus(show, false) });
                 // with the roof closed a click inside lands on the building: the floor a forklift is sent to is under it
                 bool roofOn = rf.kind == EntityKind.warehouse && sel?.kind == EntityKind.forklift && GameSettings.Cutaway == "off";
                 if (m.subtitle == null && sel != null && !selIsTarget)
-                    m.subtitle = roofOn ? $"Open the roof (C) to give {sel.id} orders inside" : $"No orders for {sel.id} here";
+                    m.subtitle = roofOn ? $"Open the roof ({Keybinds.Cap("roof")}) to give {sel.id} orders inside" : $"No orders for {sel.id} here";
             }
             else if (items.Count == 0)
             {

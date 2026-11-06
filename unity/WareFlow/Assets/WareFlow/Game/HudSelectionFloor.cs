@@ -1350,7 +1350,7 @@ namespace WareFlow.Game
                 Ui.Kids(r, FloorUi.Mono($"{i + 1}."), Ui.Grow(FloorLink(tid, new EntityRef(EntityKind.truck, tid))), Ui.Chip(qt != null ? Describe.TRUCK_STATUS_LABEL[qt.status] : "", Tone.warn));
             }
             // Panel .link
-            var schedule = StyleRp.Link("Dock schedule: what is coming", Theme.FsMeta, () => ShowTab(HudTab.schedule), "Booked arrivals you can move to quieter quarter-hours (B)");
+            var schedule = StyleRp.Link("Dock schedule: what is coming", Theme.FsMeta, () => ShowTab(HudTab.schedule), $"Booked arrivals you can move to quieter quarter-hours ({Keybinds.Cap("schedule")})");
             schedule.style.marginTop = 8;
             schedule.style.alignSelf = Align.FlexStart;
             queue.Add(schedule);

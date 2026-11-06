@@ -51,8 +51,12 @@ namespace WareFlow.Game
 
         static readonly Dictionary<string, Def> BY_ID = new Dictionary<string, Def>();
 
-        /// <summary>The keys that stay fixed: Space, the speed digits, pan and rotate by position, zoom, the sites, the debug panel.</summary>
-        static readonly HashSet<string> RESERVED = new HashSet<string> { " ", "1", "2", "3", "4", "w", "a", "s", "d", "q", "e", "+", "=", "-", "_", "[", "]", "`", "?", "Escape", "Tab" };
+        /// <summary>
+        /// The keys that stay fixed: Space, the speed digits, pan and rotate by position, zoom, the sites, the debug panel.
+        /// The speed digits are every digit a speed key types: the top row's 1 to 4 and the number pad's 1, 2, 4 and 8
+        /// (GameRunner), so a shortcut on 8 would fire with the number pad's 8× as well.
+        /// </summary>
+        static readonly HashSet<string> RESERVED = new HashSet<string> { " ", "1", "2", "3", "4", "8", "w", "a", "s", "d", "q", "e", "+", "=", "-", "_", "[", "]", "`", "?", "Escape", "Tab" };
 
         static readonly Dictionary<string, string> NONE = new Dictionary<string, string>();
         static Dictionary<string, string> current;
@@ -178,7 +182,7 @@ namespace WareFlow.Game
             // SettingsMenu's Controls group: its heading, how it works, then each shortcut with its key cap (primitives' .kbd)
             // on a small secondary button, blue while it waits for the new key
             c.Add(StyleTs.GroupHead("Controls"));
-            c.Add(StyleTs.Note("Click a key and press the one you want. Space, the speed keys 1 to 4, pan and rotate, zoom and the site keys stay where they are."));
+            c.Add(StyleTs.Note("Click a key and press the one you want (Esc gives up). Space, the speed keys (1 to 4, and the number pad's 1, 2, 4 and 8), pan and rotate, zoom and the site keys stay where they are."));
             var kb = Keybinds.Current;
             foreach (var def in Keybinds.SHORTCUTS)
             {
@@ -208,6 +212,8 @@ namespace WareFlow.Game
                     bindNote = null;
                     bindListening = null;
                     Keybinds.Save(new Dictionary<string, string>());
+                    // the panel's hints name the keys: drawn again with the default ones
+                    panelDirty = true;
                 }, StyleTs.Kind.Ghost, "rotate-ccw");
                 ControlsLine(c, "Default keys", reset);
             }
@@ -217,13 +223,14 @@ namespace WareFlow.Game
         static void ControlsLine(VisualElement c, string label, VisualElement control) => c.Add(StyleTs.Field(label, null, control));
 
         /// <summary>
-        /// While an action waits for its new key, the next key pressed is that key (Escape gives up): every key is taken,
-        /// nothing else hears it. True while waiting.
+        /// While an action waits for its new key, the next key pressed is that key (Escape gives up and leaves Settings
+        /// open): every key is taken, nothing else hears it. True while waiting. Settings is on screen on the title
+        /// screen or over the game (the top bar's gear, HudProfile); once it closes, nothing waits.
         /// </summary>
         bool BindKeys(Keyboard kb)
         {
             if (bindListening == null) return false;
-            if (!runner.InTitle || !settingsOpen)
+            if (!settingsOpen || !(runner.InTitle || settingsOverGame))
             {
                 bindListening = null;
                 bindNote = null;
@@ -233,6 +240,7 @@ namespace WareFlow.Game
             if (kb.escapeKey.wasPressedThisFrame)
             {
                 bindListening = null;
+                bindNote = null;
                 titleDirty = true;
                 return true;
             }
@@ -281,6 +289,8 @@ namespace WareFlow.Game
             bindNote = null;
             bindListening = null;
             Keybinds.Save(next);
+            // the panel's hints name the keys: drawn again with the new one
+            panelDirty = true;
         }
 
         // -------------------------------------------------------------------------------------------------------------

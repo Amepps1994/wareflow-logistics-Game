@@ -22,11 +22,18 @@ Play. The title screen opens over a live world: Continue, New game (with the gui
 three save slots (load, export, delete), Import a save, Settings and Quit. Untick **Show Title** on the WareFlow
 object's Game Runner to go straight into a game (slot 1 if it holds a career; tick **Unit** for a new career's unit).
 
-- Space pauses and resumes; 0, 1, 2, 4 and 8 set the speed, as in the original game.
-- Right-drag turns the camera, middle-drag or WASD and the arrow keys pan, the wheel zooms, Q and E turn.
-- Click a truck, forklift, door or person for its panel and orders (dock assignment, hold, priority, staging, send
-  away; charge, automatic work, service; door repair and direction).
-- Decisions come up as a card at the bottom with their options and timer.
+- Space pauses and resumes; the top row's 1, 2, 3 and 4 set 1×, 2×, 4× and 8× by where the keys sit (as in the
+  original game), and the number pad's 1, 2, 4 and 8 the speed they name.
+- Left-drag pans the camera, middle-drag turns it (snapping to the nearest 90° step on release) and the wheel zooms
+  towards the pointer; W A S D and the arrow keys pan and Q and E turn it 90° (all by where the keys sit), + and −
+  zoom. With Edge scrolling on (Settings → World) a pointer resting at the window's edge pans too. On a touchscreen
+  one or two fingers pan, a pinch zooms and a two-finger twist turns.
+- Click a truck, forklift, person, pallet, dock, slot or the warehouse for its panel and orders (dock assignment,
+  hold, priority, staging, send away; charge, automatic work, service; door repair, direction and conveyor); a double
+  click also focuses the camera on it. Right-click (or a long press) opens the orders menu for what is under the
+  pointer: the selected unit's orders aimed there (a truck to a dock, a staging bay or the gate; a forklift to a
+  pallet, a slot, a dock, a docked truck, a charger or the floor), then that thing's own actions.
+- Decisions come up as cards at the top of the left column, with their options and timer.
 - The career on screen is saved to its slot every 30 seconds of play, on Main menu (the account menu under the
   profile badge, top right) and on quitting
   (`%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\saves\slot1.json` … `slot3.json`; the save format is the original
@@ -34,8 +41,9 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
   `settings.json`, and the window's size and place in `window-state.json`. `-wareflowSaveDir <folder>` on the command
   line uses another folder (checks).
 - F11 or Alt+Enter switch fullscreen in a built player (Settings → Display → Fullscreen too).
-- / puts the cursor in the search box (trucks, forklifts, people, pallets, docks, sites). Settings → Controls moves
-  any single-key shortcut to another key; the help (H) shows the keys as bound.
+- / puts the cursor in the search box (trucks, forklifts, people, pallets, docks, sites). Settings → Controls (on the
+  title screen, or from the top bar's gear over a game) moves any single-key shortcut to another key (Esc gives up);
+  the help (H) lists the mouse, touch and keyboard controls, with the keys as bound.
 - The player's profile (name, job title, badge colour) is kept in `saves/profile.json`, beside the slots and never
   inside a save. Replay the guided shift (account menu) starts a practice run that saves nothing; Back to my career
   returns to the career as it was left.

@@ -96,11 +96,13 @@ namespace WareFlow.Game
             bool outLeaving = v.outLeaving;
             string outTo = v.outTo;
             string dock = v.dock;
-            var copy = TutorialCopy.Step(step, v.Copy("C", "I"));
+            // the roof's and the Operations view's keys as the player has bound them (Settings → Controls)
+            string roofKey = Keybinds.Cap("roof"), opsKey = Keybinds.Cap("operations");
+            var copy = TutorialCopy.Step(step, v.Copy(roofKey, opsKey));
             // a tab step explains the tab once it is the open view
             bool tabOpen = copy.tab != null && selected == null && tab != null && tab.Value.ToString() == copy.tab.Value.ToString();
             // the card is rebuilt only when what it shows changes
-            string sig = $"{step}|{unloaded}|{stored}|{total}|{outLoaded}|{outTotal}|{outDockNow}|{outLeaving}|{v.dock1Truck}|{dock}|{tabOpen}|{outTo}|{v.inDock}|{v.inDoorId}|{ProfileStore.Profile?.name}";
+            string sig = $"{step}|{unloaded}|{stored}|{total}|{outLoaded}|{outTotal}|{outDockNow}|{outLeaving}|{v.dock1Truck}|{dock}|{tabOpen}|{outTo}|{v.inDock}|{v.inDoorId}|{ProfileStore.Profile?.name}|{roofKey}{opsKey}";
             if (tutorialCard.style.display != DisplayStyle.Flex) tutorialCard.style.display = DisplayStyle.Flex;
             if (sig == tutorialSig) return;
             tutorialSig = sig;
