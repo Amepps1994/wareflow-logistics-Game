@@ -54,14 +54,19 @@ namespace WareFlow.Sim.Tests
         [Fact(DisplayName = "on a short or narrow window 150 % stops where the HUD keeps 1280 × 720 of its own, and never below Large")]
         public void TheLargerSizesStopWhereTheWindowRunsOut()
         {
-            // an ultrawide 2560 × 1080: the HUD's room at Standard is about 2217 × 935, short of 720 at 150 %
+            // an ultrawide 2560 × 1080: the HUD's room at Standard is about 2194 × 926 (UI Toolkit's straight-line match:
+            // 2560 / 1.1667 and 1080 / 1.1667), short of 720 at 150 %
             var ultra = Accessibility.LayoutAtStandard(2560, 1080, 1920, 1080, 0.5f);
+            Assert.Equal(2194.2857f, ultra.width, 1);
+            Assert.Equal(925.7143f, ultra.height, 1);
             float f = Accessibility.EffectiveUiScale(1.5f, ultra.width, ultra.height);
             Assert.Equal(ultra.height / Accessibility.FIT_HEIGHT, f, 4);
             Assert.True(f > 1.25f && f < 1.5f);
             Assert.True(ultra.width / f >= Accessibility.FIT_WIDTH - 0.01f && ultra.height / f >= Accessibility.FIT_HEIGHT - 0.01f);
             // 16:10: short of width at 150 %
             var tall = Accessibility.LayoutAtStandard(1920, 1200, 1920, 1080, 0.5f);
+            Assert.Equal(1818.9474f, tall.width, 1);
+            Assert.Equal(1136.8421f, tall.height, 1);
             f = Accessibility.EffectiveUiScale(1.5f, tall.width, tall.height);
             Assert.Equal(tall.width / Accessibility.FIT_WIDTH, f, 4);
             // a window with no room for more than Standard still gets Large

@@ -41,15 +41,15 @@ namespace WareFlow.Game
 
         /// <summary>
         /// The HUD's room at the Standard size for a screen of so many pixels, with the panel scaled to a reference
-        /// resolution matched between its width and height (Unity's Scale With Screen Size, Match Width Or Height: the
-        /// scale is the two ratios mixed in powers of two).
+        /// resolution matched between its width and height (UI Toolkit's Scale With Screen Size, Match Width Or Height:
+        /// the scale is the two ratios mixed in a straight line, Mathf.Lerp in PanelSettings, not uGUI's mix in powers of
+        /// two).
         /// </summary>
         public static (float width, float height) LayoutAtStandard(float screenW, float screenH, float refW, float refH, float match)
         {
             if (!(screenW > 0) || !(screenH > 0) || !(refW > 0) || !(refH > 0)) return (refW, refH);
             double m = Math.Max(0, Math.Min(1, match));
-            double log = (1 - m) * Math.Log(screenW / refW, 2) + m * Math.Log(screenH / refH, 2);
-            double scale = Math.Pow(2, log);
+            double scale = (1 - m) * (screenW / refW) + m * (screenH / refH);
             return ((float)(screenW / scale), (float)(screenH / scale));
         }
 
