@@ -11,8 +11,10 @@ namespace WareFlow.Game
     /// Staff on foot and forklift drivers (the original `render/layers/people.ts`): low-poly people with a face and hair
     /// of their own (from their staff number), a white hard hat and a hi-vis vest in their role's colour on the floor,
     /// shirt sleeves and a lanyard at a desk in the office. Walkers swing their legs and arms and bob with each step; a
-    /// driver sits on every crewed forklift with both hands on the wheel; someone on a break sits on a bench; a checker or
-    /// sorter at their post holds the hand scanner up while there is work, low at their side while there is none.
+    /// driver sits on every crewed forklift with both hands on the wheel; someone on a break sits on a bench. At their posts
+    /// they are posed from their work (WorkPoseOf): a checker with a docked truck at the door holds a tablet, and turns to
+    /// scan each pallet a forklift brings out of or into the trailer; a sorter scans, labels and confirms the pallet on the
+    /// bench, in step with the sort itself; with nothing to check they hold the scanner low at their side.
     /// </summary>
     public sealed partial class WorldView
     {
@@ -24,7 +26,7 @@ namespace WareFlow.Game
 
         sealed class PersonView
         {
-            public Transform root, legL, legR, seated, armL, armR, scanner;
+            public Transform root, legL, legR, seated, armL, armR, scanner, tablet, label;
             public string key;
         }
 
@@ -102,6 +104,76 @@ namespace WareFlow.Game
             b.Box(0.05f, 0.05f, 0.02f, 0.07f, -0.47f, 0.035f, "#5fd38d");
         });
 
+        /// <summary>A tablet held flat in the left hand, its screen lit, for checking a truck's load off its list.</summary>
+        static Mesh Tablet() => Cached("tablet", b =>
+        {
+            b.Box(0.2f, 0.02f, 0.27f, 0.12f, -0.56f, 0.06f, "#1d222c");
+            b.Box(0.17f, 0.004f, 0.23f, 0.12f, -0.548f, 0.06f, "#8fc3e8");
+        });
+
+        /// <summary>A shipping label held in the left hand, about to go on the pallet.</summary>
+        static Mesh LabelSheet() => Cached("label", b => b.Box(0.1f, 0.004f, 0.14f, 0.08f, -0.6f, 0.02f, "#f4f6fa"));
+
+        enum WorkPose { ready, check, scan, label, confirm }
+
+        /// <summary>The arms (right, left; radians forward from hanging) for each kind of work.</summary>
+        static readonly Dictionary<WorkPose, (float right, float left)> ARMS = new Dictionary<WorkPose, (float, float)>
+        {
+            [WorkPose.ready] = (0.18f, 0),
+            [WorkPose.check] = (0.32f, 1.0f),
+            [WorkPose.scan] = (0.95f, 0.25f),
+            [WorkPose.label] = (0.62f, 0.82f),
+            [WorkPose.confirm] = (1.18f, 0.1f),
+        };
+
+        /// <summary>How far someone at their post turns to face the pallet they scan (radians each way, at most), and the scanning arm's nod.</summary>
+        const float TURN_MAX = 1.2f, SCAN_NOD = 0.12f, SCAN_RATE = Mathf.PI * 2;
+
+        /// <summary>
+        /// What a checker or sorter at their post is doing (the original's `workPose`), from the game's own state alone, and
+        /// where they look while they scan (a point on the plan, or none to keep facing as they stand); null for anyone
+        /// else. A dock checker with no truck docked at their door is ready; with one docked, checking the load on the
+        /// tablet, and scanning while a forklift on that truck's work is at the door with a pallet on its forks or taking one
+        /// (turned to it); at a conveyor door, scanning while the crew lift the load onto the conveyor. A sorter with a
+        /// pallet on the bench scans, then labels, then confirms, in step with the sort's own timer.
+        /// </summary>
+        static (WorkPose pose, Vector2? face)? WorkPoseOf(GameState s, StaffMember m)
+        {
+            if (m.status != StaffStatus.working) return null;
+            if (m.role == StaffRole.checker && m.post is PostDock pd)
+            {
+                var d = s.docks[pd.id];
+                var t = d != null && !string.IsNullOrEmpty(d.truckId) ? s.trucks[d.truckId] : null;
+                if (d == null || t == null || !(t.status == TruckStatus.loading || t.status == TruckStatus.unloading || t.status == TruckStatus.waiting)) return (WorkPose.ready, null);
+                if (d.conveyor == DockConveyor.fitted) return (t.status == TruckStatus.unloading ? WorkPose.scan : WorkPose.check, null);
+                foreach (var f in s.forklifts.ValuesInPlace)
+                {
+                    var k = !string.IsNullOrEmpty(f.taskId) ? s.tasks[f.taskId] : null;
+                    if (k == null || k.truckId != t.id || f.z < DOCK_WALL_Z - 3.6 || MathUtil.Hypot(f.x - m.x, f.z - m.z) > 4.6) continue;
+                    bool handling = f.status == ForkliftStatus.pickingUp || f.status == ForkliftStatus.droppingOff || !string.IsNullOrEmpty(f.carried);
+                    if (handling) return (WorkPose.scan, new Vector2((float)(f.x + System.Math.Cos(f.heading) * Sim.Config.FORKLIFT.reach), (float)(f.z + System.Math.Sin(f.heading) * Sim.Config.FORKLIFT.reach)));
+                }
+                return (WorkPose.check, null);
+            }
+            if (m.role == StaffRole.sorter && m.post is PostSort)
+            {
+                if (string.IsNullOrEmpty(m.sorting) || m.speed > 0.05 || s.pallets[m.sorting] == null) return (WorkPose.ready, null);
+                double k = (s.time - m.timer) / (Sim.Config.Staff.STAFF.sortSeconds / Sim.Systems.StaffSystem.SortPace(s, m));
+                return (k < 0.35 ? WorkPose.scan : k < 0.8 ? WorkPose.label : WorkPose.confirm, null);
+            }
+            return null;
+        }
+
+        /// <summary>The turn (radians, at most TURN_MAX either way) from heading h at (x, z) towards a point, for someone at their post.</summary>
+        static float TurnTowards(float h, float x, float z, Vector2? face)
+        {
+            if (face == null) return 0;
+            float d = Mathf.Atan2(face.Value.y - z, face.Value.x - x) - h;
+            while (d > Mathf.PI) d -= Mathf.PI * 2;
+            while (d < -Mathf.PI) d += Mathf.PI * 2;
+            return Mathf.Clamp(d, -TURN_MAX, TURN_MAX);
+        }
+
         static int NumberOf(string id) => int.TryParse(id.Length > 3 ? id.Substring(3) : "", out var n) ? n : 0;
 
         /// <summary>A limb's pivot (in the person's model frame, the original's x forward, z across) placed in Unity's frame.</summary>
@@ -133,6 +205,8 @@ namespace WareFlow.Game
             v.armR = Pivot(v.root, "arm R", 0, SHOULDER, 0.29f);
             MeshChild(v.armR, "arm", Arm(skin), VertexMaterial());
             v.scanner = MeshChild(v.armR, "scanner", Scanner(), VertexMaterial());
+            v.tablet = MeshChild(v.armL, "tablet", Tablet(), VertexMaterial());
+            v.label = MeshChild(v.armL, "label", LabelSheet(), VertexMaterial());
             return v;
         }
 
@@ -195,11 +269,11 @@ namespace WareFlow.Game
                 bool walking = !seated && m.speed > 0.05;
                 float phase = Mathf.Sin((float)m.stride * 4.2f);
                 float swing = walking ? phase * 0.55f : 0;
-                // at their post with work in hand: the scanner up (a checker with a truck at the door, a sorter at the bench)
-                bool atPost = !seated && !walking && m.status == StaffStatus.working && (m.post is PostDock || m.post is PostSort);
-                bool busy = atPost && (m.post is PostDock pd ? !string.IsNullOrEmpty(s.docks[pd.id]?.truckId) : !string.IsNullOrEmpty(m.sorting));
+                // at their post: posed from their work, turned to face the pallet they scan (never while walking or sitting)
+                var work = seated || walking ? null : WorkPoseOf(s, m);
+                float turn = work != null ? TurnTowards(h, x, z, work.Value.face) : 0;
                 v.root.localPosition = new Vector3(x, y + (walking ? Mathf.Abs(phase) * 0.02f : 0), -z);
-                v.root.localRotation = Quaternion.Euler(0, h * Mathf.Rad2Deg, 0);
+                v.root.localRotation = Quaternion.Euler(0, (h + turn) * Mathf.Rad2Deg, 0);
                 v.seated.gameObject.SetActive(seated && !desk);
                 v.legL.gameObject.SetActive(!seated);
                 v.legR.gameObject.SetActive(!seated);
@@ -207,11 +281,17 @@ namespace WareFlow.Game
                 v.legR.localRotation = Swing(-swing);
                 v.armL.gameObject.SetActive(!desk);
                 v.armR.gameObject.SetActive(!desk);
-                float armL = seated ? (bench ? 0.8f : 1.05f) : atPost ? (busy ? 0.25f : 0) : -swing * 0.6f;
-                float armR = seated ? (bench ? 0.8f : 1.05f) : atPost ? (busy ? 0.95f : 0.18f) : swing * 0.6f;
+                // the right arm lifts the scanner (with a small nod while scanning, from the sim clock, so it holds when the
+                // game is paused); a tablet in the other hand while checking a load, a label while labelling
+                var pose = work?.pose;
+                float nod = pose == WorkPose.scan ? Mathf.Sin((float)(s.time * SCAN_RATE) + NumberOf(m.id)) * SCAN_NOD : 0;
+                float armL = seated ? (bench ? 0.8f : 1.05f) : pose != null ? ARMS[pose.Value].left : -swing * 0.6f;
+                float armR = seated ? (bench ? 0.8f : 1.05f) : pose != null ? ARMS[pose.Value].right + nod : swing * 0.6f;
                 v.armL.localRotation = Swing(armL);
                 v.armR.localRotation = Swing(armR);
-                v.scanner.gameObject.SetActive(atPost);
+                if (v.scanner.gameObject.activeSelf != (pose != null)) v.scanner.gameObject.SetActive(pose != null);
+                if (v.tablet.gameObject.activeSelf != (pose == WorkPose.check)) v.tablet.gameObject.SetActive(pose == WorkPose.check);
+                if (v.label.gameObject.activeSelf != (pose == WorkPose.label)) v.label.gameObject.SetActive(pose == WorkPose.label);
             }
             List<string> gone = null;
             foreach (var kv in personViews) if (!seen.Contains(kv.Key)) (gone ??= new List<string>()).Add(kv.Key);
