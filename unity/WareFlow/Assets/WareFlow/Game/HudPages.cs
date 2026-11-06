@@ -344,9 +344,9 @@ namespace WareFlow.Game
 
         /// <summary>
         /// Stock tab (the original StockPanel): how full the racks are, every product's units on hand against its reorder
-        /// point (with an expedited reorder when it runs low), and the storage strategy that decides where put-aways go. A
-        /// parcel hub's page speaks of its holding rows, where the sorters push the cages and the strategy steers only the
-        /// forklifts (StockViews).
+        /// point (with an expedited reorder when it runs low, off with the reason when the command would refuse it), and
+        /// the storage strategy that decides where put-aways go. A parcel hub's page speaks of its holding rows, where
+        /// the sorters push the cages and the strategy steers only the forklifts (StockViews).
         /// </summary>
         void StockPage(VisualElement c, GameState s)
         {
@@ -397,9 +397,20 @@ namespace WareFlow.Game
                 var qty = StylePa.Text(Format.FmtInt(r.qty), Theme.FsMeta, Theme.Ink800, 700, false);
                 qty.style.unityTextAlign = TextAnchor.MiddleRight;
                 VisualElement end;
+                // the reorder command's own checks (the credit line, as the order panel's Reorder): no chip it would refuse
+                string refusal = r.active && (r.tone == Tone.bad || r.tone == Tone.warn) ? StockViews.ReorderRefusal(s, r.sku) : null;
                 if (!r.active || (r.tone != Tone.bad && r.tone != Tone.warn))
                     // in stock, already on its way, or nobody's product any more: nothing to book
                     end = Ui.Chip(r.status, r.tone);
+                else if (refusal != null)
+                {
+                    // off at half strength, with why under the product's name (and on the chip)
+                    var off = Ui.Chip($"{r.status} · reorder", r.tone);
+                    off.style.opacity = 0.5f;
+                    off.tooltip = refusal;
+                    name.Add(StylePa.Text(refusal, Theme.FsCaption, Theme.Ink500, 500));
+                    end = off;
+                }
                 else
                 {
                     string sku = r.sku;

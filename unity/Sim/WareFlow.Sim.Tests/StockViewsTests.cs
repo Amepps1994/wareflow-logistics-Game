@@ -15,7 +15,8 @@ namespace WareFlow.Sim.Tests
     /// <summary>
     /// The Stock tab's words (UiModel/StockViews.cs): the classic building's page as it has always read, a parcel hub's
     /// holding rows and what its storage strategy steers there (checked against the hub at work: the sorters push the
-    /// cages, the forklifts put back and re-slot them), and the storage map's row names.
+    /// cages, the forklifts put back and re-slot them), the storage map's row names, and the Reorder chip's check against
+    /// the ReorderSku command's refusals.
     /// </summary>
     public class StockViewsTests
     {
@@ -197,7 +198,55 @@ namespace WareFlow.Sim.Tests
             if (storage != StorageType.cold && storage != StorageType.hazard) Assert.StartsWith("Holding row ", L.slots[putaway.destSlot].label);
         }
 
-        [Fact(DisplayName = "reading the Stock tab's words leaves the state exactly as it was")]
+        [Fact(DisplayName = "the Reorder chip books where the command would, and near the credit line is off with the order panel's words, as the command refuses it")]
+        public void TheReorderChipIsOffNearTheCreditLine()
+        {
+            foreach (var start in new[] { "classic", "unit" })
+            {
+                var h = Create(start: start);
+                Quiet(h.s);
+                // an active product nothing is bringing in, kept at room temperature
+                string sku = h.s.activeSkus.Find(k => Helpers.InboundFor(h.s, k) == null && Products.Product(k).storage != StorageType.cold);
+                Assert.True(sku != null, $"{start}: a product to reorder");
+                double cash = h.s.economy.cash;
+                // $100 of credit left: less than the reorder's fee
+                h.s.economy.cash = CREDIT_LIMIT + 100;
+                string why = StockViews.ReorderRefusal(h.s, sku);
+                Assert.Equal($"Reordering it costs ${Js.S(ECONOMY.reorderFee)}. {Blockers.CreditBlocker(Helpers.CreditLeft(h.s), ECONOMY.reorderFee)}", why);
+                var refused = h.cmd.ReorderSku(sku);
+                Assert.False(refused.ok, $"{start}: the command refuses it too");
+                Assert.Equal(Blockers.CreditBlocker(Helpers.CreditLeft(h.s), ECONOMY.reorderFee), refused.message);
+                // with the cash back, the chip books, and so does the command
+                h.s.economy.cash = cash;
+                Assert.Null(StockViews.ReorderRefusal(h.s, sku));
+                var booked = h.cmd.ReorderSku(sku);
+                Assert.True(booked.ok, booked.message);
+                // and once the delivery is booked the chip names it, as the command refuses a second truck
+                var pending = Helpers.InboundFor(h.s, sku);
+                Assert.NotNull(pending);
+                Assert.StartsWith($"{pending.id} already brings it and arrives in about ", StockViews.ReorderRefusal(h.s, sku));
+                Assert.False(h.cmd.ReorderSku(sku).ok);
+            }
+        }
+
+        [Fact(DisplayName = "the Reorder chip is off for a cold product with no cold room and for a product no client takes, as the command refuses them")]
+        public void TheReorderChipIsOffForTheCommandsOtherRefusals()
+        {
+            var h = Create(start: "unit");
+            Quiet(h.s);
+            Assert.False(Sites.EffectiveFixtures(h.s).coldRoom);
+            var cold = Products.PRODUCTS.Find(p => p.storage == StorageType.cold);
+            Assert.NotNull(cold);
+            if (!h.s.activeSkus.Contains(cold.sku)) h.s.activeSkus.Add(cold.sku);
+            Assert.Equal("Build a cold room (Upgrades) to reorder it.", StockViews.ReorderRefusal(h.s, cold.sku));
+            Assert.False(h.cmd.ReorderSku(cold.sku).ok);
+            var gone = Products.PRODUCTS.Find(p => p.storage != StorageType.cold && !h.s.activeSkus.Contains(p.sku));
+            Assert.NotNull(gone);
+            Assert.Equal("No client here takes it any more, so it cannot be reordered.", StockViews.ReorderRefusal(h.s, gone.sku));
+            Assert.False(h.cmd.ReorderSku(gone.sku).ok);
+        }
+
+        [Fact(DisplayName = "reading the Stock tab's words and the Reorder chip's check leaves the state exactly as it was")]
         public void ReadingTheStockWordsLeavesTheStateAsItWas()
         {
             foreach (var start in new[] { "classic", "unit" })
@@ -206,6 +255,7 @@ namespace WareFlow.Sim.Tests
                 h.Run(30 * MIN);
                 string before = Fingerprint(h.s);
                 StockViews.Words(h.s);
+                foreach (var p in Products.PRODUCTS) StockViews.ReorderRefusal(h.s, p.sku);
                 foreach (var row in StorageViews.View(h.s).rows) StockViews.RowName(Warehouse.IsHub(h.s), row);
                 Assert.Equal(before, Fingerprint(h.s));
             }

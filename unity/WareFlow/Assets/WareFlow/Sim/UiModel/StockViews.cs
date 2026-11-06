@@ -36,7 +36,7 @@ namespace WareFlow.Sim.UiModel
         public string front;
     }
 
-    /// <summary>The Stock tab's words where a parcel hub differs from the classic building. Pure: state in, data out.</summary>
+    /// <summary>The Stock tab's words where a parcel hub differs from the classic building, and its reorder chip's check. Pure: state in, data out.</summary>
     public static class StockViews
     {
         // the classic building's words, as the page has always said them
@@ -110,6 +110,26 @@ namespace WareFlow.Sim.UiModel
             if (!hub || row.title == null || !row.title.StartsWith(RACK, StringComparison.Ordinal)) return (row.label, row.title);
             string n = row.title.Substring(RACK.Length);
             return ($"H{n}", $"Holding row {n}");
+        }
+
+        /// <summary>
+        /// Why the expedited reorder of `sku` (the ReorderSku command) would be refused now, in words for the Stock tab's
+        /// Reorder chip, or null when it would book: the command's own checks in its order (the cold room, a client who
+        /// takes it, a delivery already booked, and the credit line, as the order panel's Reorder checks it).
+        /// </summary>
+        public static string ReorderRefusal(GameState s, string sku)
+        {
+            var pr = Products.Product(sku);
+            if (pr.storage == StorageType.cold && !Sites.EffectiveFixtures(s).coldRoom) return "Build a cold room (Upgrades) to reorder it.";
+            if (!s.activeSkus.Contains(sku)) return "No client here takes it any more, so it cannot be reordered.";
+            var pending = Helpers.InboundFor(s, sku);
+            if (pending != null)
+            {
+                string when = pending.eta > s.time ? $"arrives in about {Js.S(Math.Max(1, JsMath.Round(Format.GameMinutes(pending.eta - s.time))))} min" : "is at the site now";
+                return $"{pending.id} already brings it and {when}.";
+            }
+            if (Blockers.CreditBlocker(Helpers.CreditLeft(s), ECONOMY.reorderFee) is string broke) return $"Reordering it costs ${Js.S(ECONOMY.reorderFee)}. {broke}";
+            return null;
         }
     }
 }
