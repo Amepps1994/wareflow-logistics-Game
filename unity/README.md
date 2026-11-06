@@ -27,12 +27,21 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
 - Click a truck, forklift, door or person for its panel and orders (dock assignment, hold, priority, staging, send
   away; charge, automatic work, service; door repair and direction).
 - Decisions come up as a card at the bottom with their options and timer.
-- The career on screen is saved to its slot every 30 seconds of play, on Menu and on quitting
+- The career on screen is saved to its slot every 30 seconds of play, on Main menu (the account menu under the
+  profile badge, top right) and on quitting
   (`%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\saves\slot1.json` … `slot3.json`; the save format is the original
   game's, field for field, so a save exported from the original imports here). Settings live beside them in
   `settings.json`, and the window's size and place in `window-state.json`. `-wareflowSaveDir <folder>` on the command
   line uses another folder (checks).
 - F11 or Alt+Enter switch fullscreen in a built player (Settings → Display → Fullscreen too).
+- / puts the cursor in the search box (trucks, forklifts, people, pallets, docks, sites). Settings → Controls moves
+  any single-key shortcut to another key; the help (H) shows the keys as bound.
+- The player's profile (name, job title, badge colour) is kept in `saves/profile.json`, beside the slots and never
+  inside a save. Replay the guided shift (account menu) starts a practice run that saves nothing; Back to my career
+  returns to the career as it was left.
+- Developer tools (Settings → Advanced) are offered in the editor and in a player started with `-wareflowDevTools`
+  (or the original's `--dev-tools`): the backtick key then opens the debug panel. A career changed with it is marked
+  on its saved game.
 
 ## Building the Windows player
 
@@ -146,6 +155,11 @@ a network of sites.
 - `HarnessTests` and `InvariantsTests` check both against the TypeScript helpers (`Fixtures/harness-ts.json.gz`, made
   by `Dump/harness-dump.ts`): the same runs to the same ticks and states, the same footprints, and the same violation
   lists for states broken one way at a time.
+- Each ported test keeps the original's sentence as its display name. 60 of the 90 test files are ported (557
+  tests, some with several cases). Left out, each named in its group's file or the summary of its class: tests of three.js rendering and
+  WebGL (the Unity world is its own code), of the browser, React stores, Electron and `localStorage`, and of the
+  scripts' own helpers (the headless tools are compared with the scripts line for line instead). The whole suite is
+  751 tests, 13 of them skipped entries that say why.
 
 `pwsh unity/Sim/test.ps1 --filter FullyQualifiedName~WareFlow.Sim.Tests.Ported` runs them all.
 
@@ -242,7 +256,10 @@ north, 195 south), `cutaway:on` (off, auto, setting) overrides the Cutaway setti
 the weather, `cash:N`, `level:x`, `upgrade:Id` and `conveyor:D1` set the game up, `title:menu` and
 `title:settings` open the title screen, and with `-shotSaves -wareflowSaveDir <folder>` also `new:quick`,
 `new:guided`, `save:x`, `import:<file>` and `load:N` work the save slots in that folder. `-shotUnit` starts the
-parcel hub.
+parcel hub. The HUD's own states: `account:menu` (`editor`, `off`), `settings:game` (Settings over the game; `off`),
+`search:TRK` (`off`), `debug:on`, `help:on` (each `off` too) and, only with `-wareflowSaveDir`, `profile:Name|Title|badge`
+or `profile:skip`. Steps cannot hold spaces (PowerShell's Start-Process does not quote them); without a profile in
+the saves folder the title screen opens on the profile form, as the original's first launch.
 
 ## The world
 
@@ -277,7 +294,9 @@ vehicles, the Ambience setting the loops, and a minimised window everything.
 
 ## The HUD
 
-The HUD is UI Toolkit built in code (`Game/Hud*.cs`, widgets in `Game/UiKit.cs`): the top bar, the tabs, the
+The HUD is UI Toolkit built in code (`Game/Hud*.cs`, widgets in `Game/UiKit.cs`, the original's design tokens in
+`Game/Theme.cs`: light glass panels, ink-blue text, the cladding blue, the status colours, radii and the type scale,
+in Barlow and Barlow Semi Condensed from `Resources/Fonts` under the SIL Open Font License): the top bar, the tabs, the
 operations panel on the right with each tab's page (overview, contracts, stock, staff, upgrades, performance, goals,
 dock schedule) and the page of whatever is selected, the decision cards and the notices. Every figure and sentence on
 it comes from `Sim/UiModel`, the original HUD's view models in C#; `ViewTests` checks them against the TypeScript game
