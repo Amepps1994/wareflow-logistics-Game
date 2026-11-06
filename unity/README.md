@@ -90,7 +90,8 @@ writes `hud-tab-overview.png`, `hud-tab-contracts.png`, … and `hud-truck-first
 is written to `-shotOut` itself). Leave out `-quit`: it quits once the pictures are written. In `-shotSelect`,
 `run:N` runs the same game on by N more ticks before its picture (10,800 ticks are an hour on the site clock, so
 `run:80000` takes the noon game into the evening), `zoom:D` clears the selection and sets the camera's distance,
-`look:x:z:d` closes the panel and puts the camera on a plan point, `weather:rain` (snow, fog, overcast, site) forces
+`look:x:z:d` closes the panel and puts the camera on a plan point (`look:x:z:d:yaw:pitch` turns it too; yaw 15 looks
+north, 195 south), `cutaway:on` (off, auto, setting) overrides the Cutaway setting for the pictures that follow, `weather:rain` (snow, fog, overcast, site) forces
 the weather, `cash:N`, `level:x`, `upgrade:Id` and `conveyor:D1` set the game up, `title:menu` and
 `title:settings` open the title screen, and with `-shotSaves -wareflowSaveDir <folder>` also `new:quick`,
 `new:guided`, `save:x`, `import:<file>` and `load:N` work the save slots in that folder. `-shotUnit` starts the
@@ -104,8 +105,15 @@ flats in three.js's frame with its colours in the vertices (`Game/P.cs` is the p
 vehicles, pallets and loads, racks and equipment, the building with its cutaway (walls drop and the roof lifts when the
 camera comes close or something inside is selected), people, the yard and its surroundings, and the light of each hour
 (`Game/Daylight.cs`), the markers and labels, the office block and car park, night lights, the weather, the conveyors and
-the parcel hub's chute bank are in; dock gear (levellers, shelters' curtains), the traffic heat map, yard wear and
-contact shadows are still to come.
+the parcel hub's chute bank, the pallets inside a truck standing open at its dock, the dock gear (the leveller's deck
+and lip, the bay lamp, the shelter's curtains: `Game/DockPose.cs`), contact shadows (`Game/ContactShadows.cs`), the
+floor's and the yard's wear and standing water after rain, the ground's grain and concrete slabs (laid over the plan by
+VertexLit's `_GroundTex`), the signs and dock plates, and the staff's work poses are in. The textures the original drew
+on a canvas are drawn in code (`Game/WearTextures.cs`).
+
+The Graphics setting (Ultra, High, Balanced, Low) sets the resolution, shadows, MSAA and the ground's texture; Upscaling
+and Render scale draw the world smaller and scale it up with URP's FSR 1 (`Game/GraphicsQuality.cs`). The render
+settings go on a copy of the URP asset made at start in a player build only, so the editor's own are never changed.
 
 ## Sound
 
