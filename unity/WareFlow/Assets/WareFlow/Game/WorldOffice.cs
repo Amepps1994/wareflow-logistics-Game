@@ -36,6 +36,8 @@ namespace WareFlow.Game
         Transform siteRoot;
         string siteKey;
         readonly List<OfficeSide> officeSides = new List<OfficeSide>();
+        /// <summary>Each side's cutaway when the block was last built again (by OfficeSideId), for the new one to start from.</summary>
+        readonly float[] officeCutKept = new float[4];
         Transform officeUpper;
         float officeUpperCut;
         readonly List<Transform> cars = new List<Transform>();
@@ -213,6 +215,8 @@ namespace WareFlow.Game
             if (key == siteKey && siteRoot != null) return;
             siteKey = key;
             if (siteRoot != null) Destroy(siteRoot.gameObject);
+            // the office block's cutaway kept as it stands, as the warehouse's is (it never snaps shut and eases open again)
+            foreach (var o in officeSides) officeCutKept[(int)o.side] = o.cut;
             officeSides.Clear();
             cars.Clear();
             siteRoot = new GameObject("Site buildings").transform;
@@ -395,7 +399,7 @@ namespace WareFlow.Game
             }
             foreach (OfficeSideId sd in Enum.GetValues(typeof(OfficeSideId)))
             {
-                var part = new OfficeSide { side = sd, solid = new GameObject($"Office wall {sd}").transform, details = new GameObject($"Office details {sd}").transform };
+                var part = new OfficeSide { side = sd, cut = officeCutKept[(int)sd], solid = new GameObject($"Office wall {sd}").transform, details = new GameObject($"Office details {sd}").transform };
                 part.solid.SetParent(siteRoot, false);
                 part.details.SetParent(siteRoot, false);
                 officeSides.Add(part);
@@ -415,7 +419,6 @@ namespace WareFlow.Game
             officeUpper = new GameObject("Office upper floor and roof").transform;
             officeUpper.SetParent(siteRoot, false);
             OwnedChild(officeUpper, "upper", up.Build("office upper"), RoofMaterial());
-            officeUpperCut = 0;
             if (rented)
             {
                 Furnish(level);

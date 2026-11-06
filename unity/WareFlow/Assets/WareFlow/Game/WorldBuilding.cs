@@ -81,6 +81,10 @@ namespace WareFlow.Game
 
         void BuildShell(SiteLayout L, GameState s)
         {
+            // a rebuild keeps the cutaway as it stands (each wall as far down as it was, the roof as far lifted), so it
+            // never snaps shut and eases open again
+            var keepCut = new float[4];
+            foreach (var w in walls) keepCut[(int)w.side] = w.cut;
             walls.Clear();
             doorPanels.Clear();
             // the dock doors' machinery first: the walls hang each door's curtains on it
@@ -151,7 +155,7 @@ namespace WareFlow.Game
                 x > edge + 0.01f ? (wallGrey, wallGreyDark, wallGreyLight, wallGreyDark) : (clad, cladBase, cladRib, wallBlue);
             Wall MkSide(WallSideId side)
             {
-                var w = new Wall { side = side };
+                var w = new Wall { side = side, cut = keepCut[(int)side] };
                 w.solid = new GameObject($"wall {side}").transform;
                 w.solid.SetParent(staticRoot, false);
                 w.details = new GameObject($"wall {side} details").transform;
@@ -417,7 +421,27 @@ namespace WareFlow.Game
             roof = new GameObject("roof").transform;
             roof.SetParent(staticRoot, false);
             roofRenderer = OwnedChild(roof, "roof", r.Build("roof"), RoofMaterial()).GetComponent<MeshRenderer>();
-            roofCut = 0;
+            // drawn as far cut away as it was from the first frame (the cutaway eases on from there)
+            foreach (var w in walls) PoseWall(w);
+            PoseRoof();
+        }
+
+        /// <summary>A wall as far cut away as it is: dropped towards its sill, its fittings hidden once it is well down.</summary>
+        static void PoseWall(Wall w)
+        {
+            float H = F(BUILDING.height);
+            float cutH = F(FLOOR_Y) + 0.9f;
+            w.solid.localScale = new Vector3(1, 1 - (1 - cutH / H) * w.cut, 1);
+            w.details.gameObject.SetActive(w.cut < 0.35f);
+        }
+
+        /// <summary>The roof as far lifted as it is: raised, faded, and gone once it is all but off.</summary>
+        void PoseRoof()
+        {
+            roof.gameObject.SetActive(roofCut < 0.985f);
+            roof.localPosition = new Vector3(0, roofCut * 6, 0);
+            // solid while it is on, see-through while it lifts and fades (WorldShellDetail)
+            FadeRoof(roofCut);
         }
 
         /// <summary>The cutaway, the doors and the status lamps, every frame.</summary>
@@ -437,8 +461,6 @@ namespace WareFlow.Game
             float target = mode == "on" || operationsView ? 1 : mode == "off" ? 0 : cutAuto || wantInterior ? 1 : 0;
             cutTarget = target;
             float k = 1 - Mathf.Exp(-dt * 7);
-            float H = F(BUILDING.height);
-            float cutH = F(FLOOR_Y) + 0.9f;
             // the camera's heading on the plan (x east, z south)
             float cx = camForward.x, cz = -camForward.z;
             foreach (var w in walls)
@@ -450,15 +472,11 @@ namespace WareFlow.Game
                 float t = facing ? target : 0;
                 w.cut += (t - w.cut) * k;
                 if (Mathf.Abs(t - w.cut) < 0.002f) w.cut = t;
-                w.solid.localScale = new Vector3(1, 1 - (1 - cutH / H) * w.cut, 1);
-                w.details.gameObject.SetActive(w.cut < 0.35f);
+                PoseWall(w);
             }
             roofCut += (target - roofCut) * k;
             if (Mathf.Abs(target - roofCut) < 0.002f) roofCut = target;
-            roof.gameObject.SetActive(roofCut < 0.985f);
-            roof.localPosition = new Vector3(0, roofCut * 6, 0);
-            // solid while it is on, see-through while it lifts and fades (WorldShellDetail)
-            FadeRoof(roofCut);
+            PoseRoof();
             foreach (var d in doorPanels)
             {
                 var dock = s.docks[d.dockId];
