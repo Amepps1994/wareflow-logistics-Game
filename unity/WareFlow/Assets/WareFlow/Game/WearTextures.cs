@@ -204,6 +204,68 @@ namespace WareFlow.Game
             return cache[key] = make();
         }
 
+        /// <summary>Soft blots on a tileable canvas: each drawn at every wrap so the edges join up.</summary>
+        static void Blots(Canvas c, int n, int size, Func<float> r, float cr, float cg, float cb, float a0, float a1, float rad0, float rad1)
+        {
+            for (int k = 0; k < n; k++)
+            {
+                float x = r() * size, y = r() * size, rad = rad0 + r() * (rad1 - rad0), al = a0 + r() * (a1 - a0);
+                foreach (int ox in new[] { -size, 0, size })
+                    foreach (int oy in new[] { -size, 0, size })
+                        c.Fill(x + ox - rad, y + oy - rad, rad * 2, rad * 2, Radial(x + ox, y + oy, rad, (0, cr, cg, cb, al), (1, cr, cg, cb, 0)));
+            }
+        }
+
+        /// <summary>Fine per-pixel grain of ±`amount` (0–255 scale), on an opaque canvas.</summary>
+        static void Grain(Canvas c, Func<float> r, float amount)
+        {
+            for (int i = 0; i < c.a.Length; i++)
+            {
+                float v = (r() - 0.5f) * 2 * amount / 255f;
+                c.r[i] = Mathf.Clamp01(c.r[i] + v);
+                c.g[i] = Mathf.Clamp01(c.g[i] + v);
+                c.b[i] = Mathf.Clamp01(c.b[i] + v);
+            }
+        }
+
+        /// <summary>
+        /// Concrete paving, near white so it only shades the colour underneath: a few tonal differences between slabs,
+        /// faint stains, fine grain and the saw-cut joints between slabs. Covers two by two slabs; tiles.
+        /// </summary>
+        public static Texture2D Concrete() => Cached("concrete", () =>
+        {
+            const int N = 512;
+            var c = new Canvas(N, N);
+            var r = Seeded(11);
+            c.Fill(0, 0, N, N, Solid(255, 255, 255, 1));
+            for (int i = 0; i < 2; i++)
+                for (int j = 0; j < 2; j++)
+                    c.Fill(i * 256, j * 256, 256, 256, Solid(58, 58, 54, 0.01f + r() * 0.03f));
+            Blots(c, 14, N, r, 58, 58, 54, 0.012f, 0.03f, 50, 120);
+            Grain(c, r, 5);
+            // joints: a dark cut with a light edge
+            foreach (int p in new[] { 0, 256 })
+            {
+                c.Fill(p, 0, 2, N, Solid(44, 44, 40, 0.22f));
+                c.Fill(0, p, N, 2, Solid(44, 44, 40, 0.22f));
+                c.Fill(p + 2, 0, 1, N, Solid(255, 255, 255, 0.45f));
+                c.Fill(0, p + 2, N, 1, Solid(255, 255, 255, 0.45f));
+            }
+            return c.ToTexture("Concrete", 8, TextureWrapMode.Repeat);
+        });
+
+        /// <summary>Ground grain for asphalt, verges and open ground: broad mottling and fine noise, no joints. Tiles.</summary>
+        public static Texture2D GroundGrain() => Cached("grain", () =>
+        {
+            const int N = 256;
+            var c = new Canvas(N, N);
+            var r = Seeded(29);
+            c.Fill(0, 0, N, N, Solid(255, 255, 255, 1));
+            Blots(c, 6, N, r, 52, 52, 50, 0.01f, 0.03f, 50, 110);
+            Grain(c, r, 6);
+            return c.ToTexture("Ground grain", 8, TextureWrapMode.Repeat);
+        });
+
         /// <summary>Wear on a warehouse floor where forklifts turn and pull up: soft grime in the middle and the faint arcs of tyres scrubbing round. Transparent.</summary>
         public static Texture2D FloorWear() => Cached("floorwear", () =>
         {
@@ -311,6 +373,27 @@ namespace WareFlow.Game
             // the seal: a stroke 3 px wide on the patch's edge
             c.Fill(8.5f, 8.5f, N - 17, N - 17, Solid(18, 18, 18, 0.32f), (x, y) => x < 11.5f || x > N - 11.5f || y < 11.5f || y > N - 11.5f);
             return c.ToTexture("Asphalt patch", 4);
+        });
+
+        /// <summary>
+        /// The wear in a dock bay, laid over the concrete in front of a door: the twin tyre tracks of trailers backed up
+        /// to it, darkest where they stop by the bumpers, with an oil stain or two. The door is at the top of the texture.
+        /// </summary>
+        public static Texture2D TyreMarks() => Cached("tyremarks", () =>
+        {
+            const int W = 128, H = 512;
+            var c = new Canvas(W, H);
+            var r = Seeded(53);
+            // the dual wheels' tracks, either side of the middle, fading away from the door
+            foreach (float x in new[] { 30f, 98f })
+                c.Blurred(5, l => l.Fill(x - 11, 8, 22, H - 16, Linear(0, 0, 0, H, (0, 24, 24, 24, 0.30f), (0.35f, 24, 24, 24, 0.16f), (1, 24, 24, 24, 0))));
+            // oil and grime where the tractors stand, near the door
+            for (int k = 0; k < 4; k++)
+            {
+                float x = 40 + r() * 48, y = 40 + r() * 140, rad = 10 + r() * 16, al = 0.16f + r() * 0.12f;
+                c.Blurred(5, l => l.Fill(x - rad, y - rad, rad * 2, rad * 2, Radial(x, y, rad, (0, 20, 20, 18, al), (1, 20, 20, 18, 0))));
+            }
+            return c.ToTexture("Tyre marks", 8);
         });
 
         /// <summary>Standing water after rain: a few soft-edged puddles run together, white on nothing (the material gives them their colour and strength).</summary>

@@ -40,7 +40,10 @@ namespace WareFlow.Game
             float spineX = F(LANES.spine.x);
 
             // --- ground and paving (receive shadows only)
+            // open ground, lawns, the road and the asphalt of the yard carry a fine grain; the dock apron and the
+            // pavements are concrete slabs; paint goes on top untextured
             var land = new GeoBuilder();
+            var pave = new GeoBuilder();
             var g = new GeoBuilder();
             land.Flat(900, 900, 0, 0, 0, ground);
             land.Flat(sx1 - sx0, sz1 - sz0, (sx0 + sx1) / 2, 0.01f, (sz0 + sz1) / 2, sitePaving);
@@ -50,8 +53,8 @@ namespace WareFlow.Game
             foreach (var (la, lb) in new[] { (33.1f, 35.3f), (38.0f, 45.0f) }) land.Flat(lb - la, 1.2f, (la + lb) / 2, 0.018f, 22.5f + 0.6f, grass);
             float rlen = F(road.x1 - road.x0) + 200, rz = F(road.z), rh = F(road.half);
             land.Flat(rlen, rh * 2, 0, 0.02f, rz, P.road);
-            land.Flat(rlen, 2.4f, 0, 0.03f, rz - rh - 1.2f, sidewalk);
-            land.Flat(rlen, 2.4f, 0, 0.03f, rz + rh + 1.2f, sidewalk);
+            pave.Flat(rlen, 2.4f, 0, 0.03f, rz - rh - 1.2f, sidewalk);
+            pave.Flat(rlen, 2.4f, 0, 0.03f, rz + rh + 1.2f, sidewalk);
             land.Flat(rlen, 2.6f, 0, 0.02f, rz + rh + 3.7f, grass);
             float reach = F(road.x1) + 100, lane0 = spineX - 4.5f, lane1 = spineX + 4.5f;
             land.Flat(lane0 + reach, 1.0f, (lane0 - reach) / 2, 0.02f, sz1 + 0.7f, grass);
@@ -69,14 +72,14 @@ namespace WareFlow.Game
             Lane(F(ai.x0) - 4.5f, az0 - ah, F(ai.x1) + 4.5f, az0 + ah);
             Lane(spineX - 4.5f, dz - dh, spineX + 4.5f, sz1 + 3.5f);
             Lane(cx - 4.5f, dz - dh, cx + 4.5f, az0 + ah);
-            land.Flat(F(B.x1 - B.x0), F(APRON.z1 - APRON.z0) + 0.3f, F(B.x0 + B.x1) / 2, 0.02f, F(APRON.z0 + APRON.z1 + 0.3) / 2, dockApron);
+            pave.Flat(F(B.x1 - B.x0), F(APRON.z1 - APRON.z0) + 0.3f, F(B.x0 + B.x1) / 2, 0.02f, F(APRON.z0 + APRON.z1 + 0.3) / 2, dockApron);
             if (hub)
             {
                 var nl = HUB.northLane;
                 float nz = F(nl.z), nh = F(nl.half);
                 Lane(F(nl.x0) - 4.5f, nz - nh, F(nl.x1) + 4.5f, nz + nh);
                 Lane(cx - 4.5f, nz - nh, cx + 4.5f, dz - dh);
-                land.Flat(F(B.x1 - B.x0), F(HUB.northApronZ0 - HUB.northApronZ1) + 0.3f, F(B.x0 + B.x1) / 2, 0.02f, F(HUB.northApronZ0 + HUB.northApronZ1 - 0.3) / 2, dockApron);
+                pave.Flat(F(B.x1 - B.x0), F(HUB.northApronZ0 - HUB.northApronZ1) + 0.3f, F(B.x0 + B.x1) / 2, 0.02f, F(HUB.northApronZ0 + HUB.northApronZ1 - 0.3) / 2, dockApron);
                 g.Dashed(F(nl.x0), nz, F(nl.x1) - 5, nz, 0.18f, 0.03f, laneWhite, 2.4f, 2.2f);
                 g.Dashed(cx, nz + 5, cx, dz - 5, 0.18f, 0.03f, laneWhite, 2.4f, 2.2f);
             }
@@ -93,7 +96,7 @@ namespace WareFlow.Game
             {
                 bool horiz = Mathf.Abs(az - bz) < 1e-3f;
                 float len = (horiz ? Mathf.Abs(bx - ax) : Mathf.Abs(bz - az)) + 1.4f;
-                land.Flat(horiz ? len : 1.4f, horiz ? 1.4f : len, (ax + bx) / 2, 0.025f, (az + bz) / 2, footpath);
+                pave.Flat(horiz ? len : 1.4f, horiz ? 1.4f : len, (ax + bx) / 2, 0.025f, (az + bz) / 2, footpath);
                 foreach (float o in new[] { -0.7f, 0.7f })
                     if (horiz) g.Line(ax, az + o, bx, bz + o, 0.08f, 0.03f, laneWhite);
                     else g.Line(ax + o, az, bx + o, bz, 0.08f, 0.03f, laneWhite);
@@ -109,6 +112,7 @@ namespace WareFlow.Game
             foreach (double x in STALL_XS) g.Outline(F(x) - 1.85f, F(STALL_Z.north), F(x) + 1.85f, F(STALL_Z.south), 0.14f, 0.035f, stallLine);
             var groundMesh = MeshChild(staticRoot, "ground", land.Build("ground"), GroundMaterial());
             groundMesh.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            MeshChild(staticRoot, "paving", pave.Build("paving"), PavingMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var paintMesh = MeshChild(staticRoot, "paint", g.Build("paint"), VertexMaterial());
             paintMesh.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 

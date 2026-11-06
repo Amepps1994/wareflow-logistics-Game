@@ -1,6 +1,7 @@
 // The models' one material (the original's litMaterial with vertexColors): URP physically based lighting on the
 // colour baked into each vertex (GeoBuilder), times a tint, with its own smoothness and metalness. Casts and receives
-// shadows; draws in the depth and depth-normals passes so screen-space effects see it.
+// shadows; draws in the depth and depth-normals passes so screen-space effects see it. The ground's materials also
+// take a tiling texture laid flat over the plan (the original's planarUV): its grain or concrete slabs shade the colour.
 Shader "WareFlow/VertexLit"
 {
     Properties
@@ -10,6 +11,8 @@ Shader "WareFlow/VertexLit"
         _Metallic ("Metallic", Range(0, 1)) = 0
         _Emission ("Glow", Float) = 0
         _GlowColor ("Glow colour", Color) = (1, 0.84, 0.6, 1)
+        _GroundTex ("Ground texture (laid flat)", 2D) = "white" {}
+        _GroundTile ("Metres a tile (0: none)", Float) = 0
     }
 
     SubShader
@@ -24,7 +27,11 @@ Shader "WareFlow/VertexLit"
             half _Metallic;
             half _Emission;
             half4 _GlowColor;
+            float4 _GroundTex_ST;
+            float _GroundTile;
         CBUFFER_END
+        TEXTURE2D(_GroundTex);
+        SAMPLER(sampler_GroundTex);
         // the light inside the warehouse after dark (WorldNight): its colour, the building's box (x0, z0, x1, z1 in
         // world space) and the height it reaches
         float4 _WfIndoor;
@@ -111,6 +118,8 @@ Shader "WareFlow/VertexLit"
 
                 SurfaceData surface = (SurfaceData)0;
                 surface.albedo = i.color.rgb * _BaseColor.rgb;
+                // the ground's grain or slabs, tiled over the plan (x east; Unity's z is the plan's north)
+                if (_GroundTile > 0) surface.albedo *= SAMPLE_TEXTURE2D(_GroundTex, sampler_GroundTex, i.positionWS.xz / _GroundTile).rgb;
                 surface.alpha = 1;
                 surface.metallic = _Metallic;
                 surface.smoothness = _Smoothness;

@@ -59,10 +59,28 @@ namespace WareFlow.Game
         Mesh rainMesh, snowMesh;
         Transform rainT, snowT;
         Material rainMat, snowMat;
-        static Material groundMat;
+        static Material groundMat, pavingMat, floorMat;
 
         /// <summary>The ground's own material (the land, the yard, the road), so the weather can darken or whiten it alone.</summary>
-        static Material GroundMaterial() => groundMat != null ? groundMat : groundMat = MakeVertexMaterial("WareFlow ground", 0.3f, 0);
+        /// <summary>The yard's asphalt, verges and open ground: the fine grain laid over them every 16 m.</summary>
+        static Material GroundMaterial() => groundMat != null ? groundMat : groundMat = GroundTextured("WareFlow ground", WearTextures.GroundGrain(), 16);
+
+        /// <summary>The dock aprons and pavements: concrete slabs, two by two every 10 m.</summary>
+        static Material PavingMaterial() => pavingMat != null ? pavingMat : pavingMat = GroundTextured("WareFlow paving", WearTextures.Concrete(), 10);
+
+        /// <summary>
+        /// The warehouse floor: the same concrete in larger slabs (14 m). Indoors, so it stays dry and clear in the
+        /// weather (the original shared the yard's paving material, which darkened it in rain and whitened it in snow).
+        /// </summary>
+        static Material FloorMaterial() => floorMat != null ? floorMat : floorMat = GroundTextured("WareFlow floor", WearTextures.Concrete(), 14);
+
+        static Material GroundTextured(string name, Texture2D tex, float tile)
+        {
+            var m = MakeVertexMaterial(name, 0.3f, 0);
+            m.SetTexture("_GroundTex", tex);
+            m.SetFloat("_GroundTile", tile);
+            return m;
+        }
 
         float FloorAt(float x, float zPlan, BuildingBox b) => x > b.x0 && x < b.x1 && zPlan > b.z0 && zPlan < b.z1 ? (float)b.height + 0.15f : 0;
 
@@ -146,12 +164,14 @@ namespace WareFlow.Game
             groundSnow = sn;
             float dry = 1 - sn;
             float shade = (1 - 0.24f * w) * dry + 1.0f * sn;
-            var m = GroundMaterial();
-            // the base colour scales the vertex colours (linear, as the shader takes it)
-            m.SetColor("_BaseColor", new Color(shade, shade, shade, 1).gamma);
-            m.SetFloat("_Smoothness", 1 - ((0.7f - 0.36f * w) * dry + 0.85f * sn));
-            m.SetColor("_GlowColor", Color.white);
-            m.SetFloat("_Emission", 0.3f * sn);
+            foreach (var m in new[] { GroundMaterial(), PavingMaterial() })
+            {
+                // the base colour scales the vertex colours (linear, as the shader takes it)
+                m.SetColor("_BaseColor", new Color(shade, shade, shade, 1).gamma);
+                m.SetFloat("_Smoothness", 1 - ((0.7f - 0.36f * w) * dry + 0.85f * sn));
+                m.SetColor("_GlowColor", Color.white);
+                m.SetFloat("_Emission", 0.3f * sn);
+            }
         }
 
         void FallWeather(float dt, Vector3 c, float rain, float snow, float nightNow, float zoom, BuildingBox b, float camDistance)

@@ -116,7 +116,7 @@ namespace WareFlow.Game
             floorB.Flat(fx1 - fx0, zPit - fz0, (fx0 + fx1) / 2, fy + 0.005f, (fz0 + zPit) / 2, P.floor);
             foreach (var (a, b) in GapsBetween(fx0, fx1, southXs, PIT_W)) floorB.Flat(b - a, z1 - 0.4f - zPit, (a + b) / 2, fy + 0.005f, (zPit + z1 - 0.4f) / 2, P.floor);
             if (northXs.Count > 0) foreach (var (a, b) in GapsBetween(fx0, fx1, northXs, PIT_W)) floorB.Flat(b - a, zPitN - (z0 + 0.4f), (a + b) / 2, fy + 0.005f, (z0 + 0.4f + zPitN) / 2, P.floor);
-            MeshChild(staticRoot, "floor", floorB.Build("floor"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            MeshChild(staticRoot, "floor", floorB.Build("floor"), FloorMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             // the dock face: rubber bumpers on steel plates either side of each door, each pit lined dark
             void DockFace(float dx, float zW, int dir)
             {
