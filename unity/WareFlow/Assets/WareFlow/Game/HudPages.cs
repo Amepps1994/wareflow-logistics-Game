@@ -40,36 +40,96 @@ namespace WareFlow.Game
             var site = Sites.SiteDef(s.siteId);
             var lvl = Levels.LevelDef(s.progress.level);
             string size = s.building == null ? "Distribution center" : Warehouse.SizeDef(Warehouse.SiteSize(s)).name;
+            var header = Ui.Row(10);
+            header.style.marginTop = 8;
             var head = new VisualElement();
-            head.style.marginTop = 8;
             head.Add(Ui.T($"{size.ToUpperInvariant()} · {site.code}", 11, Ui.Muted, true));
             head.Add(Ui.T(site.name, 18, Ui.Ink, true));
             head.Add(Ui.T($"{site.address} · Network level {s.progress.level} {lvl.name}", 12, Ui.Muted));
             if (s.building != null) head.Add(Ui.T($"Takes {Warehouse.SizeNames(Warehouse.SiteTrucks(s))}", 12, Ui.Muted));
-            c.Add(head);
+            Ui.Kids(header, IconTile("warehouse", Tone.info), Ui.Grow(head));
+            c.Add(header);
 
             var status = Ui.Row();
             status.style.marginTop = 8;
-            string counts = $"{w.docked} docked · {w.arriving} arriving · {w.staged} staged{(k.trucksWaiting > 0 ? $" · {k.trucksWaiting} waiting" : "")}";
-            Ui.Kids(status, Ui.Chip(w.status, w.statusTone), Ui.T(counts, 12, k.trucksWaiting >= 3 ? Ui.ToneColor(Tone.warn) : Ui.Ink));
+            var counts = Ui.Row(0);
+            counts.Add(Ui.T($"<b>{w.docked}</b> docked · <b>{w.arriving}</b> arriving · <b>{w.staged}</b> staged", 12, Ui.Muted, false, false));
+            if (k.trucksWaiting > 0)
+            {
+                counts.Add(Ui.T(" · ", 12, Ui.Muted, false, false));
+                var waiting = Ui.T($"{k.trucksWaiting} waiting", 12, k.trucksWaiting >= 3 ? Ui.ToneColor(Tone.warn) : Ui.Ink, true, false);
+                waiting.tooltip = "Trucks at the gate or in staging without a dock";
+                counts.Add(waiting);
+            }
+            Ui.Kids(status, Ui.Chip(w.status, w.statusTone), counts);
             c.Add(status);
 
             var tiles = Ui.Tiles();
             string zones = (w.coldCapacity > 0 ? $" · cold {w.coldUsed}/{w.coldCapacity}" : "") + (w.hazardUsed > 0 ? $" · hazard {w.hazardUsed}/{w.hazardCapacity}" : "");
-            tiles.Add(Ui.Tile("Stock on hand", Format.FmtInt(w.stockUnits), "units", $"{w.used}/{w.capacity} positions · {Ui.Pct(w.utilization)}{zones}", null, () => OpenTab(HudTab.stock), "Units in rack storage, and how full the racks are. Opens the Stock tab.", w.utilization, w.utilization > 0.9 ? Tone.warn : Tone.info));
-            tiles.Add(Ui.Tile("Truck bays", $"{w.docksBusy} / {w.docksTotal}", "busy", w.docksOffline > 0 ? $"{w.docksOffline} offline" : $"{w.stallsUsed}/{w.stallsTotal} staging bays used", null, null, "Docks with a truck docked or on its way.", w.docksTotal > 0 ? (double)w.docksBusy / w.docksTotal : 0, Tone.good));
+            string id = s.siteId;
+            tiles.Add(OverviewTile("Stock on hand", AnimatedNumber($"{id}:stock", w.stockUnits, Format.FmtInt), Unit("units"), $"{w.used}/{w.capacity} positions · {Js.S(JsMath.Round(w.utilization * 100))}%{zones}", null, () => OpenTab(HudTab.stock), "Units in rack storage, and how full the racks are. Opens the Stock tab.", w.utilization, w.utilization > 0.9 ? Tone.warn : Tone.info));
+            tiles.Add(OverviewTile("Truck bays", Ui.T($"{w.docksBusy} / {w.docksTotal}", 20, Ui.Ink, true, false), Unit("busy"), w.docksOffline > 0 ? $"{w.docksOffline} offline" : $"{w.stallsUsed}/{w.stallsTotal} staging bays used", null, null, "Docks with a truck docked or on its way.", w.docksTotal > 0 ? (double)w.docksBusy / w.docksTotal : 0, Tone.good));
             double delta = System.Math.Abs(k.onTimeDelta) >= 0.05 ? k.onTimeDelta : 0;
-            tiles.Add(Ui.Tile("On-time delivery", $"{Js.Fixed(k.onTime, 1)}%", delta != 0 ? $"{Format.FmtSigned(delta, 1)}%" : null, "last 56 shipments", k.onTime < 85 ? Tone.bad : k.onTime < 92 ? Tone.warn : (Tone?)null, () => OpenTab(HudTab.performance), "Share of recent shipments completed before their deadline. Opens the Performance tab."));
-            tiles.Add(Ui.Tile("Active shipments", Format.FmtInt(k.activeShipments), k.late > 0 ? $"{k.late} late" : null, $"{k.inboundShipments} in · {k.outboundShipments} out", k.late > 0 ? Tone.bad : (Tone?)null, () => fleetTab = "trucks", "Orders and deliveries not yet completed. Shows the trucks below."));
-            tiles.Add(Ui.Tile("Outbound today", Format.FmtInt(w.outboundToday), "trucks", $"{w.inboundToday} inbound received"));
-            tiles.Add(Ui.Tile("Put-aways today", Format.FmtInt(w.putawayToday), "pallets", "stored in racks"));
+            tiles.Add(OverviewTile("On-time delivery", AnimatedNumber($"{id}:onTime", k.onTime, n => $"{Js.Fixed(n, 1)}%"), delta != 0 ? Unit($"{Format.FmtSigned(delta, 1)}%", Ui.ToneColor(delta > 0 ? Tone.good : Tone.bad)) : null, "last 56 shipments", k.onTime < 85 ? Tone.bad : k.onTime < 92 ? Tone.warn : (Tone?)null, () => OpenTab(HudTab.performance), "Share of recent shipments completed before their deadline. Opens the Performance tab."));
+            tiles.Add(OverviewTile("Active shipments", AnimatedNumber($"{id}:active", k.activeShipments, Format.FmtInt, 20, false), k.late > 0 ? Unit($"{k.late} late", Ui.ToneColor(Tone.bad)) : null, $"{k.inboundShipments} in · {k.outboundShipments} out", k.late > 0 ? Tone.bad : (Tone?)null, () =>
+            {
+                fleetTab = "trucks";
+                panelDirty = true;
+            }, "Orders and deliveries not yet completed. Shows the trucks below."));
+            tiles.Add(OverviewTile("Outbound today", AnimatedNumber($"{id}:outbound", w.outboundToday, Format.FmtInt, 20, false), Unit("trucks"), $"{w.inboundToday} inbound received"));
+            tiles.Add(OverviewTile("Put-aways today", AnimatedNumber($"{id}:putaway", w.putawayToday, Format.FmtInt, 20, false), Unit("pallets"), "stored in racks"));
             c.Add(tiles);
 
             Attention(c, s);
+            PeakSection(c, s);
+            DailyTargetSection(c, s);
             Fleet(c, s);
             Tracking(c, s);
             GoalsCard(c);
         }
+
+        static Label Unit(string text, Color? color = null) => Ui.T(text, 11, color ?? Ui.Muted, color != null, false);
+
+        /// <summary>A number tile of the Overview (Ui.Tile with an eased value and a unit that can carry a tone).</summary>
+        static VisualElement OverviewTile(string label, VisualElement value, VisualElement unit, string sub, Tone? tone = null, System.Action onClick = null, string tooltip = null, double? bar = null, Tone barTone = Tone.info)
+        {
+            var t = new VisualElement();
+            t.style.backgroundColor = Ui.Card;
+            Ui.Round(t, 6);
+            Ui.Pad(t, 8, 10);
+            t.style.width = new Length(48.5f, LengthUnit.Percent);
+            t.style.marginTop = 6;
+            if (tone != null)
+            {
+                t.style.borderLeftWidth = 3;
+                t.style.borderLeftColor = Ui.ToneColor(tone.Value);
+            }
+            t.Add(Ui.T(label, 11, Ui.Muted, false, false));
+            var v = Ui.Row(4, false);
+            v.style.alignItems = Align.FlexEnd;
+            Ui.Kids(v, value, unit);
+            v.style.marginTop = 2;
+            t.Add(v);
+            if (bar != null)
+            {
+                var b = Ui.Bar(bar.Value, barTone, -1, 4);
+                b.style.marginTop = 4;
+                t.Add(b);
+            }
+            if (!string.IsNullOrEmpty(sub))
+            {
+                var sl = Ui.T(sub, 11, Ui.Faint);
+                sl.style.marginTop = 3;
+                t.Add(sl);
+            }
+            if (onClick == null && !string.IsNullOrEmpty(tooltip)) t.tooltip = tooltip;
+            return Ui.Clickable(t, onClick, tooltip);
+        }
+
+        /// <summary>The Fix and Open buttons' hints (the original's FIX_TITLE).</summary>
+        static string FixTitle(Views.IssueTab t) => t == Views.IssueTab.staff ? "Open the Staff tab" : t == Views.IssueTab.contracts ? "Open the Contracts tab" : t == Views.IssueTab.schedule ? "Open the Dock schedule (B)" : "Open upgrades";
+
+        static HudTab TabOf(Views.IssueTab t) => t == Views.IssueTab.staff ? HudTab.staff : t == Views.IssueTab.contracts ? HudTab.contracts : t == Views.IssueTab.schedule ? HudTab.schedule : HudTab.upgrades;
 
         void Attention(VisualElement c, GameState s)
         {
@@ -87,13 +147,22 @@ namespace WareFlow.Game
                 Button fixButton = null;
                 if (fix != null)
                 {
-                    var tabTo = fix.Value == Views.IssueTab.staff ? HudTab.staff : fix.Value == Views.IssueTab.contracts ? HudTab.contracts : fix.Value == Views.IssueTab.schedule ? HudTab.schedule : HudTab.upgrades;
-                    fixButton = Ui.Btn(b.contracts == true ? "Open" : "Fix", () => OpenTab(tabTo));
+                    var tabTo = TabOf(fix.Value);
+                    // its own click only: the card behind it selects the thing
+                    fixButton = Own(Ui.Btn(b.contracts == true ? "Open" : "Fix", () => OpenTab(tabTo), false, true, FixTitle(fix.Value)));
                 }
-                Ui.Kids(r, Ui.Grow(text), fixButton);
+                // a circle for a problem, a triangle for a warning, an i for the rest (the original's ALERT_ICON)
+                var icon = Icon(b.tone == Tone.bad ? "circle-alert" : b.tone == Tone.warn ? "triangle-alert" : "info", 16, Ui.ToneColor(b.tone));
+                icon.style.marginTop = 1;
+                Ui.Kids(r, icon, Ui.Grow(text), fixButton);
                 box.Add(r);
                 var entity = b.entity;
                 if (entity != null) Ui.Clickable(box, () => Select(entity), "Show it");
+                else if (fix != null)
+                {
+                    var tabTo = TabOf(fix.Value);
+                    Ui.Clickable(box, () => OpenTab(tabTo));
+                }
                 body.Add(box);
             }
         }
@@ -104,29 +173,38 @@ namespace WareFlow.Game
             int working = s.forklifts.CountWhere(f => !string.IsNullOrEmpty(f.taskId));
             int trucks = s.trucks.CountWhere(t => !(t.status == TruckStatus.inTransit && !t.spawned));
             var body = Ui.Section(c, "Docks, forklifts and trucks");
-            body.Add(Ui.Segmented(fleetTab, new[] { ("docks", $"Docks {busy}/{s.docks.Count}"), ("forklifts", $"Forklifts {working}/{s.forklifts.Count}"), ("trucks", $"Trucks {trucks}") }, v =>
+            var segments = Ui.Segmented(fleetTab, new[] { ("docks", $"Docks {busy}/{s.docks.Count}"), ("forklifts", $"Forklifts {working}/{s.forklifts.Count}"), ("trucks", $"Trucks {trucks}") }, v =>
             {
                 fleetTab = v;
                 panelDirty = true;
-            }));
+            });
+            // each option's hint, as the original's Segmented titles
+            string[] segmentHints = { "Each dock door and the truck at it", "Each forklift, its operator, work and battery", "Every truck on site or on its way" };
+            for (int i = 0; i < segments.childCount && i < segmentHints.Length; i++) segments[i].tooltip = segmentHints[i];
+            body.Add(segments);
             if (fleetTab == "docks")
                 foreach (var r in Views.DockRows(s))
                 {
                     string id = r.id;
                     var main = r.truckId != null ? $"{r.truckId} · {r.carrier}" : r.queue > 0 ? $"{r.queue} truck{(r.queue == 1 ? "" : "s")} queued" : "No truck assigned";
                     string label = r.label.Contains(" · ") ? r.label.Substring(0, r.label.IndexOf(" · ")) : r.label;
-                    ListRow(body, r.name + (r.mode != DockMode.any ? $" ({r.mode})" : ""), main, label, r.tone, r.progress, r.cargo, () => Select(new EntityRef(EntityKind.dock, id)), selected?.kind == EntityKind.dock && selected.id == id);
+                    ListRow(body, r.name + (r.mode != DockMode.any ? $" ({r.mode})" : ""), main, label, r.tone, r.progress, r.cargo, () => Select(new EntityRef(EntityKind.dock, id)), selected?.kind == EntityKind.dock && selected.id == id, Tone.good, r.truckId != null ? Ui.ToneColor(r.tone) : (Color?)null);
                 }
             else if (fleetTab == "forklifts")
                 foreach (var r in Views.ForkliftRows(s))
                 {
                     string id = r.id;
-                    string op = r.@operator == "No operator" ? "No operator" : r.@operator.Split(' ')[0];
+                    // nobody aboard: said in bold amber, as the original's noCrew
+                    string op = r.@operator == "No operator" ? $"<color=#{ColorUtility.ToHtmlStringRGB(Ui.ToneColor(Tone.warn))}>No operator</color>" : r.@operator.Split(' ')[0];
                     ListRow(body, $"{r.id} · {op}", r.activity, r.status, r.tone, r.battery / 100, $"{(r.status == "Charging" ? "⚡ " : "")}{r.battery}%", () => Select(new EntityRef(EntityKind.forklift, id)), selected?.kind == EntityKind.forklift && selected.id == id, r.battery < 20 ? Tone.bad : r.battery < 40 ? Tone.warn : Tone.good);
                 }
             else
             {
-                foreach (var r in Views.TruckRows(s))
+                var truckRows = Views.TruckRows(s);
+                if (truckRows.Count == 0 && s.yard?.tractor == null) Ui.Add(body, "No trucks on the books right now.", 12, Ui.Muted).style.marginTop = 6;
+                // the yard tractor heads the list (HudPages3)
+                TractorRow(body, s);
+                foreach (var r in truckRows)
                 {
                     string id = r.id;
                     ListRow(body, $"{r.id} {(r.direction == TruckDirection.inbound ? "↓" : "↑")}", $"{r.carrier} · {r.where}", r.status, r.tone, r.progress, r.eta, () => Select(new EntityRef(EntityKind.truck, id)), selected?.kind == EntityKind.truck && selected.id == id);
@@ -139,7 +217,7 @@ namespace WareFlow.Game
         }
 
         /// <summary>One row of a list: a name, a line beside it, a chip and a bar or a figure at the end.</summary>
-        static void ListRow(VisualElement parent, string name, string main, string chip, Tone tone, double? bar, string end, System.Action onClick, bool on, Tone barTone = Tone.good)
+        static void ListRow(VisualElement parent, string name, string main, string chip, Tone tone, double? bar, string end, System.Action onClick, bool on, Tone barTone = Tone.good, Color? dot = null, VisualElement lead = null)
         {
             var r = Ui.Row(8);
             Ui.Pad(r, 5, 6);
@@ -156,24 +234,45 @@ namespace WareFlow.Game
             tail.style.width = 64;
             if (bar != null) tail.Add(Ui.Bar(bar.Value, barTone, 64, 4));
             if (!string.IsNullOrEmpty(end)) tail.Add(Ui.T(end, 10, Ui.Faint, false, false));
-            Ui.Kids(r, n, Ui.Grow(m), Ui.Chip(chip, tone), tail);
+            VisualElement mainCell = m;
+            if (dot != null)
+            {
+                // a dot in the docked truck's tone before its id (the original's dirDot)
+                var d = new VisualElement();
+                d.style.width = 7;
+                d.style.height = 7;
+                d.style.flexShrink = 0;
+                Ui.Round(d, 3.5f);
+                d.style.backgroundColor = dot.Value;
+                lead = d;
+            }
+            if (lead != null)
+            {
+                var cell = Ui.Row(5);
+                Ui.Kids(cell, lead, Ui.Grow(m));
+                mainCell = cell;
+            }
+            Ui.Kids(r, n, Ui.Grow(mainCell), Ui.Chip(chip, tone), tail);
             parent.Add(Ui.Clickable(r, onClick));
         }
 
         void Tracking(VisualElement c, GameState s)
         {
+            // one the player did not pick moves on to the next shipment under way a little after it is done; the tracked
+            // one stays in the list after it finishes, so the counter and arrows always have it to work from
+            bool picked = trackPickedId != null && trackPickedId == trackedShipment;
+            var next = picked ? null : Views.NextTracked(s, trackedShipment);
+            var sh = !string.IsNullOrEmpty(trackedShipment) ? s.shipments[trackedShipment] : null;
+            if (next != null) TrackShipment(next, false);
+            else if (sh == null)
+            {
+                // fall back to the most relevant shipment if the tracked one disappeared
+                var first = Views.ShipmentList(s, trackedShipment);
+                if (first.Count > 0) TrackShipment(first[0].id, false);
+            }
             var list = Views.ShipmentList(s, trackedShipment);
-            if (list.Count == 0) return;
-            var next = Views.NextTracked(s, trackedShipment);
-            if (next != null || trackedShipment == null || s.shipments[trackedShipment] == null) trackedShipment = next ?? list[0].id;
-            int idx = list.FindIndex(x => x.id == trackedShipment);
-            var sh = s.shipments[trackedShipment];
-            if (sh == null) return;
-            var nav = Ui.Row();
-            nav.style.marginTop = 14;
-            Ui.Kids(nav, Ui.Btn("‹", () => { trackedShipment = list[(idx - 1 + list.Count) % list.Count].id; panelDirty = true; }), Ui.Grow(Ui.T($"Shipment {idx + 1} of {list.Count}", 11, Ui.Muted, false, false)), Ui.Btn("›", () => { trackedShipment = list[(idx + 1) % list.Count].id; panelDirty = true; }));
-            c.Add(nav);
-            TrackingBlock(c, s, Views.Tracking(s, sh));
+            sh = !string.IsNullOrEmpty(trackedShipment) ? s.shipments[trackedShipment] : null;
+            TrackingSection(c, s, sh != null ? Views.Tracking(s, sh) : null, list);
         }
 
         void GoalsCard(VisualElement c)
@@ -257,63 +356,21 @@ namespace WareFlow.Game
         // -------------------------------------------------------------------------------------------------------------
         // Performance
 
+        /// <summary>
+        /// Operations KPIs with their trends, where the trucks' time went, forklift traffic and its heat map, the day's
+        /// money and reputation, the site office, recent ledger lines and the previous days (the original PerformancePanel;
+        /// the sections are in HudPages3).
+        /// </summary>
         void PerformancePage(VisualElement c, GameState s)
         {
             var p = Views.Perf(s);
-            var tiles = Ui.Tiles();
-            tiles.Add(Ui.Tile("On time", $"{Js.Fixed(p.onTime, 1)}%", null, $"{p.completed} done today · {p.late} late", p.onTime < 85 ? Tone.bad : p.onTime < 92 ? Tone.warn : (Tone?)null));
-            tiles.Add(Ui.Tile("Throughput", Format.FmtInt(p.throughput), "pallets/h", $"{p.crossDocked} cross-docked today"));
-            tiles.Add(Ui.Tile("Revenue today", Format.FmtMoney(p.revenueToday), null, $"costs {Format.FmtMoney(p.costsToday)} · penalties {Format.FmtMoney(p.penaltiesToday)}"));
-            tiles.Add(Ui.Tile("Reputation", Js.S(p.reputation), null, "of 100"));
-            tiles.Add(Ui.Tile("Turnaround", Js.S(p.turnaround), "min", $"average wait {Js.S(p.avgWait)} min"));
-            tiles.Add(Ui.Tile("Dock-to-stock", p.dockToStock != null ? Js.S(p.dockToStock.Value) : "—", "min", "gate to the last pallet stocked"));
-            tiles.Add(Ui.Tile("Utilisation", $"{Js.S(p.dockUtil)}%", "docks", $"forklifts {Js.S(p.forkliftUtil)}% · racks {Js.S(p.warehouseUtil)}%"));
-            tiles.Add(Ui.Tile("Perfect orders", p.perfectRate != null ? $"{Js.S(p.perfectRate.Value)}%" : "—", null, p.movesPerLabourHour != null ? $"{Js.S(p.movesPerLabourHour.Value)} moves per labour hour" : "on time, in full, undamaged"));
-            c.Add(tiles);
-
-            var d = DelayViews.View(s);
-            var body = Ui.Section(c, "Where time went today", d.totalMinutes > 0 ? $"{DelayViews.LostText(d.totalMinutes)} lost" : null);
-            if (d.rows.Count == 0) Ui.Add(body, "No truck has lost time today.", 12, Ui.Muted);
-            foreach (var r in d.rows)
-            {
-                var line = Ui.Row();
-                line.style.marginTop = 4;
-                var label = Ui.T($"{r.label}{(r.external ? " (outside)" : "")}", 12, Ui.Ink, false, false);
-                label.style.width = 170;
-                Ui.Kids(line, label, Ui.Bar(r.share, r.external ? Tone.neutral : Tone.warn), Ui.T($"{DelayViews.LostText(r.minutes)}{(r.late > 0 ? $" · {r.late} late" : "")}", 11, Ui.Muted, false, false));
-                body.Add(line);
-            }
-            if (d.advice != null)
-            {
-                var box = Ui.CardBox(Tone.info);
-                box.Add(Ui.T(d.advice.title, 13, Ui.Ink, true));
-                box.Add(Ui.T(d.advice.detail, 12, Ui.Muted));
-                if (d.advice.upgrade != null || d.advice.staff == true)
-                {
-                    var go = Ui.Btn(d.advice.staff == true ? "Staff tab" : "Upgrades", () => OpenTab(d.advice.staff == true ? HudTab.staff : HudTab.upgrades));
-                    go.style.alignSelf = Align.FlexStart;
-                    go.style.marginTop = 4;
-                    box.Add(go);
-                }
-                body.Add(box);
-            }
-
-            var rep = Views.ReputationToday(s);
-            if (rep.Count > 0)
-            {
-                var rb = Ui.Section(c, "Reputation today");
-                foreach (var r in rep) Ui.Pair(rb, r.label, $"{(r.change > 0 ? "+" : "")}{Js.S(r.change)}", Ui.ToneColor(r.change >= 0 ? Tone.good : Tone.bad));
-            }
-            var office = StaffViews.OfficeSummary(StaffViews.OfficeOf(s));
-            if (office != "") Ui.Add(Ui.Section(c, "The office today"), office, 12, Ui.Muted);
-            var lb = Ui.Section(c, "Recent money");
-            foreach (var l in Views.LedgerRows(s, 10))
-            {
-                var r = Ui.Row();
-                r.style.marginTop = 3;
-                Ui.Kids(r, Ui.T(l.t, 11, Ui.Faint, false, false), Ui.Grow(Ui.T(l.label, 12, Ui.Ink)), Ui.T(Format.FmtMoney(l.amount, true), 12, Ui.ToneColor(l.amount >= 0 ? Tone.good : Tone.bad), true, false));
-                lb.Add(r);
-            }
+            OperationsSection(c, s, p);
+            DelaySection(c, s);
+            TrafficSection(c, s);
+            FinancesSection(c, s, p);
+            OfficeSection(c, s);
+            TransactionsSection(c, s);
+            PreviousDaysSection(c, s);
         }
     }
 }

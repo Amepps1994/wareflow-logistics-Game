@@ -56,10 +56,15 @@ namespace WareFlow.Game
             var hinted = HintedUnder(pos);
             if (hinted != tooltipFor)
             {
+                // the panel is rebuilt every 0.4 s, sooner than the delay: the same hint on the new copy of an element keeps its time
+                bool same = hinted != null && tooltipFor != null && hinted.tooltip == tooltipFor.tooltip;
                 tooltipFor = hinted;
-                tooltipSince = Time.unscaledTime;
-                tooltipBox.style.display = DisplayStyle.None;
-                return;
+                if (!same)
+                {
+                    tooltipSince = Time.unscaledTime;
+                    tooltipBox.style.display = DisplayStyle.None;
+                    return;
+                }
             }
             if (hinted == null || Time.unscaledTime - tooltipSince < TOOLTIP_DELAY) return;
             tooltipBox.text = hinted.tooltip;

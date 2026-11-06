@@ -32,6 +32,11 @@ namespace WareFlow.Game
                     else TrackingBlock(c, s, Views.Tracking(s, sh));
                     break;
                 }
+                // the warehouse's own details are the Overview page (the original RightPanel's Detail default)
+                case EntityKind.warehouse:
+                case EntityKind.site:
+                    Overview(c, s);
+                    break;
                 default:
                     Head(c, Describe.EntityLabel(s, selected), "", null, Tone.neutral);
                     break;

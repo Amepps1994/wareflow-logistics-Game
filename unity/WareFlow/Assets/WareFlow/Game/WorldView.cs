@@ -160,6 +160,8 @@ namespace WareFlow.Game
             SyncCars(s);
             UpdateOffice(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward);
             SyncMarkers(s, L, alpha, RoofOff);
+            // the traffic heat map on the floor, with the roof lifted (WorldHeatmap)
+            SyncHeatmap(s, RoofOff);
         }
 
         static double Lerp(double a, double b, double t) => a + (b - a) * t;
