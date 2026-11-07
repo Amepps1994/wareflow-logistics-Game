@@ -164,6 +164,9 @@ namespace WareFlow.Game
             Daylight.WithWeather(ref light, look, camDistance, out float fogNear, out float fogFar);
             Daylight.Apply(light, sunLight, cam, fogNear, fogFar);
             SetNight(light.night);
+            // the shadows fitted to how far out the camera is (a player build), and the night's bloom (PostStack)
+            GraphicsQuality.FitShadows(camDistance);
+            PostStack.Night = light.night;
         }
 
         /// <summary>Put every moving thing where the simulation has it, `alpha` of the way from the last tick to this one.</summary>
