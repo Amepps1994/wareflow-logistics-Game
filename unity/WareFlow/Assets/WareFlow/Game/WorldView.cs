@@ -88,25 +88,26 @@ namespace WareFlow.Game
             ApplyGraphics();
         }
 
-        /// <summary>What the static world is built from: the layout, and the upgrades that add furniture (the automated sorter, the breakroom).</summary>
+        /// <summary>What the static world is built from: the layout, the upgrades that add furniture (the automated sorter, the breakroom) and the Graphics setting's world detail.</summary>
         static string StaticKey(GameState s, SiteLayout L)
         {
             // the doors with a conveyor and those kept for outbound have their word on the floor
             var outbound = new List<string>();
             foreach (var d in s.docks.ValuesInPlace) if (d.mode == DockMode.outbound) outbound.Add(d.id);
-            return $"{L.signature}:{s.upgrades.Get(UpgradeId.automatedSorting)}:{s.upgrades.Get(UpgradeId.breakroom)}:{string.Join(",", Conveyors.ConveyorDocks(s.docks))}:{string.Join(",", outbound)}";
+            return $"{L.signature}:{s.upgrades.Get(UpgradeId.automatedSorting)}:{s.upgrades.Get(UpgradeId.breakroom)}:{string.Join(",", Conveyors.ConveyorDocks(s.docks))}:{string.Join(",", outbound)}:d{GraphicsQuality.Detail}";
         }
 
         // what the static key was last made from: Sync checks it every frame, and makes the key again only when one changes
         string keyText, keySignature;
-        int keySorting, keyBreakroom;
+        int keySorting, keyBreakroom, keyDetail;
         readonly List<(string id, bool conveyor, bool outbound)> keyDocks = new List<(string, bool, bool)>();
 
         /// <summary>StaticKey now, made again only when what it is made from has changed (the same key, without its lists and strings every frame).</summary>
         string StaticKeyNow(GameState s, SiteLayout L)
         {
             int sorting = s.upgrades.Get(UpgradeId.automatedSorting), breakroom = s.upgrades.Get(UpgradeId.breakroom);
-            bool same = keyText != null && L.signature == keySignature && sorting == keySorting && breakroom == keyBreakroom;
+            int detail = GraphicsQuality.Detail;
+            bool same = keyText != null && L.signature == keySignature && sorting == keySorting && breakroom == keyBreakroom && detail == keyDetail;
             int i = 0;
             if (same)
                 foreach (var d in s.docks.ValuesInPlace)
@@ -122,6 +123,7 @@ namespace WareFlow.Game
             keySignature = L.signature;
             keySorting = sorting;
             keyBreakroom = breakroom;
+            keyDetail = detail;
             keyDocks.Clear();
             foreach (var d in s.docks.ValuesInPlace) keyDocks.Add((d.id, d.conveyor == DockConveyor.fitted, d.mode == DockMode.outbound));
             return keyText = StaticKey(s, L);

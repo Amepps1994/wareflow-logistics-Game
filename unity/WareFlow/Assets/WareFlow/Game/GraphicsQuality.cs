@@ -28,20 +28,29 @@ namespace WareFlow.Game
             /// <summary>Concrete slabs and grain on the ground, and the wear decals over it.</summary>
             public bool groundTexture;
             public int anisotropy;
+            /// <summary>
+            /// How much fine geometry the world is built with: 2 (Ultra, High) chamfered edges and the finest detail, 1
+            /// (Balanced) plainer shapes, 0 (Low) the plainest, for integrated graphics. Changing it rebuilds the static
+            /// world once (WorldView.StaticKey); shaders read it as the global _WfDetail.
+            /// </summary>
+            public int detail;
         }
 
         public static Preset Of(string quality)
         {
             switch (quality)
             {
-                case "ultra": return new Preset { scale = 1, shadows = true, shadowMap = 4096, shadowDistance = 220, msaa = 4, groundTexture = true, anisotropy = 16 };
-                case "balanced": return new Preset { scale = 1, shadows = true, shadowMap = 1024, shadowDistance = 140, msaa = 1, groundTexture = true, anisotropy = 2 };
-                case "low": return new Preset { scale = 0.85f, shadows = false, shadowMap = 1024, shadowDistance = 0, msaa = 1, groundTexture = false, anisotropy = 1 };
-                default: return new Preset { scale = 1, shadows = true, shadowMap = 2048, shadowDistance = 180, msaa = 2, groundTexture = true, anisotropy = 8 };
+                case "ultra": return new Preset { scale = 1, shadows = true, shadowMap = 4096, shadowDistance = 220, msaa = 4, groundTexture = true, anisotropy = 16, detail = 2 };
+                case "balanced": return new Preset { scale = 1, shadows = true, shadowMap = 1024, shadowDistance = 140, msaa = 1, groundTexture = true, anisotropy = 2, detail = 1 };
+                case "low": return new Preset { scale = 0.85f, shadows = false, shadowMap = 1024, shadowDistance = 0, msaa = 1, groundTexture = false, anisotropy = 1, detail = 0 };
+                default: return new Preset { scale = 1, shadows = true, shadowMap = 2048, shadowDistance = 180, msaa = 2, groundTexture = true, anisotropy = 8, detail = 2 };
             }
         }
 
         static UniversalRenderPipelineAsset copy;
+
+        /// <summary>The world detail of the Graphics setting now (see <see cref="Preset.detail"/>).</summary>
+        public static int Detail => Of(GameSettings.Graphics).detail;
 
         /// <summary>The world's resolution as a share of the display's, from the Graphics, Upscaling and Render scale settings.</summary>
         public static float RenderScale
@@ -57,6 +66,8 @@ namespace WareFlow.Game
         /// <summary>Apply the settings to the render pipeline (player builds only; see above).</summary>
         public static void Apply()
         {
+            // the detail level goes to the shaders everywhere, the editor's pictures included
+            Shader.SetGlobalFloat("_WfDetail", Detail);
             if (!Application.isPlaying || Application.isEditor) return;
             if (copy == null)
             {

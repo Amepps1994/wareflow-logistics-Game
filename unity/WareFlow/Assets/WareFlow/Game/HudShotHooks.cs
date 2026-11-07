@@ -65,8 +65,88 @@ namespace WareFlow.Game
                 case "buy":
                     ShotBuy(arg);
                     return true;
+                case "menu":
+                    ShotMenu(arg);
+                    return true;
+                case "menurun":
+                    ShotMenuRun(arg);
+                    return true;
                 default:
                     return false;
+            }
+        }
+
+        /// <summary>
+        /// The right-click orders menu for a thing, as a right-click on it opens it ("menu:dock:N1", "menu:truck:first",
+        /// "menu:staff:first"), with the selected unit's orders aimed at it first, in the middle of the window; its rows go
+        /// to the log. "first" is a truck that can still be given a door (else one at a door), the forklift on a job, the dock
+        /// with a truck, the member of staff at work, as the selection steps pick them.
+        /// </summary>
+        void ShotMenu(string arg)
+        {
+            var p = arg.Split(new[] { ':' }, 2);
+            if (p.Length < 2 || !System.Enum.TryParse<EntityKind>(p[0], out var kind))
+            {
+                Debug.LogWarning($"WareFlow HUD shot: menu:{arg} is not kind:id (truck, forklift, dock, staff, pallet, slot, ...).");
+                return;
+            }
+            var s = runner.Net.Active.state;
+            string id = p[1] == "first" ? ShotFirst(s, kind) : p[1];
+            var root = doc.rootVisualElement;
+            var at = new Vector2(root.layout.width * 0.45f, root.layout.height * 0.3f);
+            var m = id == "" ? null : BuildWorldMenu(new PickResult { entity = new EntityRef(kind, id) }, at);
+            if (m == null)
+            {
+                CloseWorldMenu();
+                Debug.Log($"WareFlow HUD shot: menu:{arg} ({kind} {id}) -> no menu");
+                return;
+            }
+            ShowWorldMenu(m, at);
+            var rows = new System.Text.StringBuilder();
+            for (int i = 0; i < m.items.Count; i++)
+            {
+                var it = m.items[i];
+                if (it.Sep) continue;
+                rows.Append($"\n  [{i}] {it.label}{(it.disabled ? " (off)" : "")}{(string.IsNullOrEmpty(it.hint) ? "" : $" - {it.hint}")}");
+            }
+            Debug.Log($"WareFlow HUD shot: menu:{arg} ({kind} {id}) -> {m.title}{(m.subtitle != null ? $" / {m.subtitle}" : "")}{rows}");
+        }
+
+        /// <summary>The open orders menu's row run as a click on it runs it ("menurun:0", or the start of its label: "menurun:Send to"); what came of it to the log.</summary>
+        void ShotMenuRun(string arg)
+        {
+            var items = worldMenuItems;
+            if (items == null)
+            {
+                Debug.LogWarning($"WareFlow HUD shot: menurun:{arg} with no orders menu open (a menu: step first).");
+                return;
+            }
+            int i = int.TryParse(arg, out var n) ? n : items.FindIndex(x => !x.Sep && x.label != null && x.label.StartsWith(arg, System.StringComparison.OrdinalIgnoreCase));
+            if (i < 0 || i >= items.Count)
+            {
+                Debug.LogWarning($"WareFlow HUD shot: menurun:{arg} matches no row.");
+                return;
+            }
+            string label = items[i].label;
+            bool off = items[i].disabled;
+            RunWorldMenuItem(i);
+            Debug.Log($"WareFlow HUD shot: menurun:{arg} -> \"{label}\"{(off ? " is off, not run" : $" run; ping: \"{hudPingLabel?.text}\"")}");
+        }
+
+        static string ShotFirst(GameState s, EntityKind kind)
+        {
+            switch (kind)
+            {
+                case EntityKind.truck:
+                    return s.trucks.Find(t => WorldOrders.CanTakeDock(t))?.id ?? s.trucks.Find(t => Helpers.IsDockedStatus(t))?.id ?? s.trucks.Find(t => t.spawned)?.id ?? "";
+                case EntityKind.forklift:
+                    return s.forklifts.Find(f => !string.IsNullOrEmpty(f.taskId))?.id ?? s.forklifts.Find(f => true)?.id ?? "";
+                case EntityKind.dock:
+                    return s.docks.Find(d => !string.IsNullOrEmpty(d.truckId))?.id ?? s.docks.Find(d => true)?.id ?? "";
+                case EntityKind.staff:
+                    return s.staff.Find(m => m.status == StaffStatus.working)?.id ?? s.staff.Find(m => true)?.id ?? "";
+                default:
+                    return "";
             }
         }
 
