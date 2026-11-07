@@ -131,9 +131,6 @@ namespace WareFlow.Game
 
         public bool Empty => pos.Count == 0;
 
-        /// <summary>How many vertices the shadows have so far (for the budgets in the art notes).</summary>
-        public int Vertices => pos.Count;
-
         /// <summary>The shadows as one mesh under `parent` (never casting or taking a shadow), and the builder emptied.</summary>
         public Transform Build(Transform parent, string name = "Contact shadows")
         {

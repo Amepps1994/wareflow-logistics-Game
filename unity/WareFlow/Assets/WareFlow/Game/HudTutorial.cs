@@ -50,6 +50,10 @@ namespace WareFlow.Game
             // (the frame itself is never hit: only the cards and the bar are)
             leftScroll.contentViewport.pickingMode = PickingMode.Ignore;
             leftScroll.contentContainer.pickingMode = PickingMode.Ignore;
+            // (nor the box that holds the viewport and the bar, which fills the frame: the gaps between the cards, under
+            // the last and beside them go through to the world)
+            var holder = leftScroll.Q(className: ScrollView.contentAndVerticalScrollUssClassName);
+            if (holder != null) holder.pickingMode = PickingMode.Ignore;
             leftStack = new VisualElement { name = "Left stack", pickingMode = PickingMode.Ignore };
             leftStack.style.width = 330;
             leftStack.style.flexShrink = 0;

@@ -21,8 +21,9 @@ Shader "WareFlow/VertexLit"
         _GlowColor ("Glow colour", Color) = (1, 0.84, 0.6, 1)
         // an even light added before the tone map (snow's own brightness on the ground: WorldWeather)
         _Lift ("Even light", Float) = 0
-        // 1: snow, wet and rain ripples outdoors; 0: none (indoors, people); -1: ripples only (the ground and paving,
-        // which shade their own wet and snow)
+        // 1: snow, wet and rain ripples outdoors; 0.5: wet but only a dusting of snow and no ripples (stock whose colour
+        // means something: the pallets' loads); 0: none (indoors, people); -1: ripples only (the ground and paving, which
+        // shade their own wet and snow)
         _Weather ("Weather on this surface", Float) = 1
         _GroundTex ("Ground texture (laid flat)", 2D) = "white" {}
         _GroundTile ("Metres a tile (0: none)", Float) = 0
@@ -57,6 +58,12 @@ Shader "WareFlow/VertexLit"
         float4 _WfIndoor;
         float4 _WfIndoorBox;
         float _WfIndoorTop;
+        // where the weather never reaches (WorldNight): the building's box up to just over its walls (_WfWeatherTop; the
+        // roof stays out), and the office block's inside (_WfDryBox up to _WfDryTop; none while _WfDryTop is 0), which
+        // the cutaway opens to view
+        float _WfWeatherTop;
+        float4 _WfDryBox;
+        float _WfDryTop;
         ENDHLSL
 
         Pass
@@ -258,9 +265,14 @@ Shader "WareFlow/VertexLit"
             {
                 float3 p = i.positionWS;
                 half3 normalWS = normalize(i.normalWS);
-                // inside the building's box: the high-bay lamps' light after dark, and never any weather
-                half wfIn = step(_WfIndoorBox.x, p.x) * step(p.x, _WfIndoorBox.z) * step(_WfIndoorBox.y, p.z) * step(p.z, _WfIndoorBox.w) * step(p.y, _WfIndoorTop);
-                half outdoor = 1.0h - wfIn;
+                // inside the building's box: the high-bay lamps' light after dark (up to the lamps), and never any weather
+                // (up to the top of the walls); nor in the office block
+                half inBox = step(_WfIndoorBox.x, p.x) * step(p.x, _WfIndoorBox.z) * step(_WfIndoorBox.y, p.z) * step(p.z, _WfIndoorBox.w);
+                half wfIn = inBox * step(p.y, _WfIndoorTop);
+                half dry = inBox * step(p.y, _WfWeatherTop);
+                if (_WfDryTop > 0)
+                    dry = max(dry, step(_WfDryBox.x, p.x) * step(p.x, _WfDryBox.z) * step(_WfDryBox.y, p.z) * step(p.z, _WfDryBox.w) * step(p.y, _WfDryTop));
+                half outdoor = 1.0h - dry;
                 // how squarely a surface faces the sky: 1 for a roof or a box's top, 0 for a wall
                 half up = saturate(normalWS.y * 2.5h - 1.5h);
 
@@ -279,12 +291,15 @@ Shader "WareFlow/VertexLit"
                 // snow lies on whatever faces the sky, thinner on the paint at ground level so the lanes still show
                 if (_Weather > 0 && (_WfWet > 0.001 || _WfSnow > 0.001))
                 {
-                    half k = outdoor * _Weather;
+                    // wet in full from a weather of 0.5 up; snow in full only at 1, a dusting below
+                    half k = outdoor * saturate((half)_Weather * 2.0h);
+                    half ks = outdoor * (_Weather > 0.99 ? 1.0h : (half)_Weather * 0.6h);
                     half wet = (half)_WfWet * k;
                     albedo *= 1.0h - 0.22h * wet * lerp(0.45h, 1.0h, up);
                     smoothness = lerp(smoothness, max(smoothness, lerp(0.5h, 0.8h, up)), wet);
-                    half lies = smoothstep(0.35h, 0.85h, normalWS.y) * lerp(0.7h, 0.92h, saturate((half)p.y * 2.0h));
-                    half snow = (half)_WfSnow * k * lies;
+                    // thinner on the paint at ground level, so the lanes and bays keep their colour
+                    half lies = smoothstep(0.35h, 0.85h, normalWS.y) * lerp(0.45h, 0.92h, saturate((half)p.y * 2.0h));
+                    half snow = (half)_WfSnow * ks * lies;
                     albedo = lerp(albedo, half3(0.8h, 0.83h, 0.88h), snow);
                     smoothness = lerp(smoothness, 0.22h, snow);
                     metallic = lerp(metallic, 0.0h, snow);

@@ -82,7 +82,7 @@ namespace WareFlow.Game
                 case "balanced":
                     return new Preset
                     {
-                        scale = 1, shadows = true, shadowMap = 1024, shadowDistance = 260, cascades = 1, softShadows = SoftShadowQuality.Low, msaa = 1,
+                        scale = 1, shadows = true, shadowMap = 1024, shadowDistance = 300, cascades = 1, softShadows = SoftShadowQuality.Low, msaa = 1,
                         antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing, antialiasingQuality = AntialiasingQuality.Medium, renderer = RENDERER_BALANCED,
                         post = "WareFlowPostBalanced", dithering = true, groundTexture = true, anisotropy = 2, detail = 1,
                     };
@@ -144,6 +144,8 @@ namespace WareFlow.Game
             }
             float scale = RenderScale;
             copy.renderScale = scale;
+            // a narrow fade at the shadows' far edge, so less of the map is spent fading out (FitShadows reaches past the screen's corners)
+            copy.cascadeBorder = SHADOW_BORDER;
             // FSR runs in URP's final post-processing pass: the camera keeps post-processing on whenever it is chosen (ApplyCamera)
             copy.upscalingFilter = GameSettings.Upscaler != "off" && scale < 0.999f ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Auto;
             copy.fsrOverrideSharpness = true;
@@ -171,8 +173,9 @@ namespace WareFlow.Game
                 var data = cam.GetUniversalAdditionalCameraData();
                 // -1 (the asset's default renderer, High's) when the preset's is not in the list
                 data.SetRenderer(RendererIndex(GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset, p.renderer));
-                bool upscaled = GameSettings.Upscaler != "off" && RenderScale < 0.999f;
-                data.renderPostProcessing = p.post != null || p.antialiasing != AntialiasingMode.None || p.dithering || upscaled;
+                // always on: FSR, the anti-aliasing of Balanced and Low (SMAA, FXAA), dithering and the night's bloom all
+                // live in URP's post passes (Low pays for FXAA's)
+                data.renderPostProcessing = true;
                 data.antialiasing = p.antialiasing;
                 data.antialiasingQuality = p.antialiasingQuality;
                 data.dithering = p.dithering;
@@ -211,28 +214,53 @@ namespace WareFlow.Game
         /// <summary>How far past a step's middle the distance must go before the next is taken (in steps): the half-step between is a hysteresis, so an easing camera never flickers between two.</summary>
         const float FIT_HOLD = 0.75f;
         static int fitStep = NO_FIT;
+        static float fitPitch, fitTan, fitAspect;
         static Preset fitPreset;
+        /// <summary>The share of the shadows' reach spent fading them out at its far edge (URP's cascade border; its default is about 0.11).</summary>
+        const float SHADOW_BORDER = 0.05f;
 
         /// <summary>
-        /// Shadows fitted to the view (a player build; every frame from WorldView with the camera rig's distance d). At the
-        /// game's 50° pitch and 40° field of view the ground on screen runs from about 0.77 d (the bottom edge) to 1.44 d
-        /// (the top) in view depth, so the shadows reach 1.5 d + 15 m (the margin covers the steeper and shallower views
-        /// HudShot and the bench take), up to the preset's farthest; the first cascade ends at the look-at point (depth d),
-        /// so the near half of the screen gets the sharpest map, and on Ultra the second ends at 1.2 d. The distance is
-        /// stepped (FIT_STEP, FIT_HOLD) and nothing is set while the step stands, so nothing churns frame to frame.
+        /// Shadows fitted to the view (a player build; every frame from WorldView with the camera rig's distance d, its
+        /// pitch, the camera's vertical field of view and the screen's aspect). URP draws and fades the sun's shadows by
+        /// the distance from the camera, not by depth, so the reach is set from the farthest ground on screen: where the
+        /// top corners' rays meet the ground. At the game's 50° pitch, 40° field of view and 16:9 that is about 1.79 d
+        /// (the top centre 1.53 d), so with the fade at the far edge (SHADOW_BORDER) and the stepping's slack the shadows
+        /// reach about 1.96 d, up to the preset's farthest. The first cascade ends at the look-at point (d), so the near
+        /// half of the screen gets the sharpest map, and on Ultra the second ends at 1.2 d. The distance is stepped
+        /// (FIT_STEP, FIT_HOLD) and nothing is set while the step, the pitch and the aspect stand, so nothing churns frame
+        /// to frame.
         /// </summary>
-        public static void FitShadows(float cameraDistance)
+        public static void FitShadows(float cameraDistance, float pitchDegrees, float fovDegrees, float aspect)
         {
             if (copy == null || !fitPreset.shadows) return;
             float s = Mathf.Log(Mathf.Max(1f, cameraDistance)) / FIT_STEP;
-            if (fitStep != NO_FIT && Mathf.Abs(s - fitStep) < FIT_HOLD) return;
+            float t = Mathf.Tan(Mathf.Clamp(fovDegrees, 10, 120) * 0.5f * Mathf.Deg2Rad);
+            bool same = fitStep != NO_FIT && Mathf.Abs(s - fitStep) < FIT_HOLD && Mathf.Abs(pitchDegrees - fitPitch) < 0.5f
+                && Mathf.Abs(t - fitTan) < 0.002f && Mathf.Abs(aspect - fitAspect) < 0.01f;
+            if (same) return;
             fitStep = Mathf.RoundToInt(s);
+            fitPitch = pitchDegrees;
+            fitTan = t;
+            fitAspect = aspect;
             float d = Mathf.Exp(fitStep * FIT_STEP);
-            float far = Mathf.Min(fitPreset.shadowDistance, 1.5f * d + 15);
+            float far = Mathf.Min(fitPreset.shadowDistance, FarthestGround(d, pitchDegrees, t, aspect) / (1 - SHADOW_BORDER) * 1.04f);
             copy.shadowDistance = far;
             float first = Mathf.Clamp(d / far, 0.15f, 0.8f);
             if (fitPreset.cascades >= 3) copy.cascade3Split = new Vector2(first, Mathf.Clamp(1.2f * d / far, first + 0.05f, 0.9f));
             else if (fitPreset.cascades == 2) copy.cascade2Split = first;
+        }
+
+        /// <summary>
+        /// How far from the camera the farthest ground on screen is: where a top corner's ray (up t, sideways aspect × t,
+        /// in the camera's frame) meets the ground, the camera standing d from the look-at point at this pitch. A view
+        /// that sees the horizon gets a long way (the preset's farthest caps it).
+        /// </summary>
+        public static float FarthestGround(float d, float pitchDegrees, float t, float aspect)
+        {
+            float p = Mathf.Clamp(pitchDegrees, 5, 89) * Mathf.Deg2Rad;
+            float down = Mathf.Sin(p) - t * Mathf.Cos(p);
+            float len = Mathf.Sqrt(1 + t * t * (1 + aspect * aspect));
+            return down < 0.05f ? 10000f : d * Mathf.Sin(p) * len / down;
         }
 
         // ------------------------------------------------------------------ a check of the hand-made assets

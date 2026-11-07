@@ -297,7 +297,12 @@ namespace WareFlow.Game
                     float px = (float)x + (r() - 0.5f) * 2.5f;
                     Pool(px, (float)STALL_Z.north - 1.6f, 2.4f + r() * 1.6f);
                 }
-            if (puddleMat == null) puddleMat = DecalMaterial(WearTextures.Puddle(), "#9eaab6", 1);
+            if (puddleMat == null)
+            {
+                puddleMat = DecalMaterial(WearTextures.Puddle(), "#9eaab6", 1);
+                // standing water takes the hour's sky (Overlay)
+                puddleMat.SetFloat("_SkyTint", 1);
+            }
             puddleWater = DecalChild(staticRoot, "Standing water", water, WEAR_WATER, puddleMat, false).gameObject;
             puddleWater.SetActive(false);
         }
@@ -313,7 +318,9 @@ namespace WareFlow.Game
             if (puddleWater.activeSelf != on) puddleWater.SetActive(on);
             if (!on) return;
             var c = Palette.Hex("#9eaab6") * (1 - 0.7f * night);
-            c.a = PUDDLE_OPACITY * show;
+            // thinner while rain falls on Ultra and High, so the ground's ripples show through where water stands
+            float rippling = GraphicsQuality.Detail >= 2 ? 0.4f * Mathf.Clamp01(shaderRain) : 0;
+            c.a = PUDDLE_OPACITY * show * (1 - rippling);
             puddleMat.SetColor("_BaseColor", c);
         }
     }

@@ -35,8 +35,14 @@ namespace WareFlow.Game
         public const float VIEW_HEIGHT = 66;
         public const float ZOOM_MIN = 0.42f;
         public const float ZOOM_MAX = 3.4f;
-        /// <summary>The reset view (CAMERA_DEFAULT): plan (-21, -8), zoom 1.12, the original's yaw 45°.</summary>
+        /// <summary>The original's reset view (CAMERA_DEFAULT): plan (-21, -8), zoom 1.12, the original's yaw 45°. The bench's views keep it (so its numbers stay comparable).</summary>
         public const float DEFAULT_X = -21, DEFAULT_Z = -8, DEFAULT_ZOOM = 1.12f, DEFAULT_YAW = 45 - 90;
+        /// <summary>
+        /// The yaw a career opens on (HudTopBar.BarResetCamera) and the Reset view (R, the house button) returns to, so
+        /// the two agree; the sun's path through the day is set for it (Daylight: three-quarter light, never straight from
+        /// behind the camera).
+        /// </summary>
+        public const float START_YAW = 15;
         /// <summary>Plan bounds of the look-at point, so the view cannot be lost.</summary>
         const float BX0 = -110, BX1 = 90, BZ0 = -90, BZ1 = 100;
         /// <summary>A pointer still for this long (s) before release ends the drag without a glide.</summary>
@@ -404,7 +410,7 @@ namespace WareFlow.Game
             framing = true;
             desired = new Vector3(DEFAULT_X, 0, -DEFAULT_Z);
             desiredZoom = DEFAULT_ZOOM;
-            desiredYaw = DEFAULT_YAW + Mathf.Round((desiredYaw - DEFAULT_YAW) / 360) * 360;
+            desiredYaw = START_YAW + Mathf.Round((desiredYaw - START_YAW) / 360) * 360;
             zoomAnchor = null;
         }
 

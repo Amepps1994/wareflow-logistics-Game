@@ -65,19 +65,42 @@ namespace WareFlow.Sim.Tests
             Assert.Null(UpgradeCosts.Growth(classic));
         }
 
-        [Fact(DisplayName = "an upgrade with no running cost says so, and one that needs staff names their wage")]
-        public void AnUpgradeWithNoRunningCostSaysSo()
+        [Fact(DisplayName = "a plain one-off purchase has no line; one that needs staff names their wage")]
+        public void APlainOneOffPurchaseHasNoLine()
         {
             var s = Create(start: "unit").s;
+            var priced = new[] { UpgradeId.buyForklift, UpgradeId.sortingArea };
             foreach (var u in Upgrades.UPGRADES)
             {
                 var n = UpgradeCosts.Upgrade(s, u.id);
+                if (n == null) continue;
                 Assert.False(string.IsNullOrEmpty(n.text), $"{u.id} has a line");
-                if (u.id != UpgradeId.buyForklift) Assert.Equal(0, n.perDay);
+                if (System.Array.IndexOf(priced, u.id) < 0) Assert.Equal(0, n.perDay);
             }
-            Assert.Equal("No running cost: a one-off price.", UpgradeCosts.Upgrade(s, UpgradeId.extraDock).text);
-            Assert.Equal("No running cost of its own; each sorter you roster is paid from $20/h.", UpgradeCosts.Upgrade(s, UpgradeId.sortingArea).text);
+            Assert.Null(UpgradeCosts.Upgrade(s, UpgradeId.extraDock));
             Assert.Equal("No running cost of its own; the office staff you hire are paid $30–$34/h on the day shift.", UpgradeCosts.Upgrade(s, UpgradeId.siteOffice).text);
+            Assert.Equal("No running cost of its own.", UpgradeCosts.Upgrade(s, UpgradeId.trainingCentre).text);
+            s.upgrades[UpgradeId.trainingCentre] = 1;
+            Assert.Equal("Running cost: new hires start Skilled, paid $2/h more each before shift premiums.", UpgradeCosts.Upgrade(s, UpgradeId.trainingCentre).text);
+        }
+
+        [Fact(DisplayName = "the sorting area puts a sorter on every shift without one, at a new hire's wage")]
+        public void TheSortingAreaPaysASorterOnEveryShift()
+        {
+            var s = Create(start: "unit").s;
+            double day = 0;
+            foreach (var def in SHIFTS) day += WageRate(StaffRole.sorter, def.id, 1) * 8;
+            foreach (var sh in SHIFT_IDS) s.staffing.roster.counts[sh][FloorRole.sorter] = 0;
+            var n = UpgradeCosts.Upgrade(s, UpgradeId.sortingArea);
+            // a rookie sorter on the day, evening and night shifts is 20 × 8 × (1 + 1.1 + 1.3)
+            Assert.Equal(544, day, 6);
+            Assert.Equal(day, n.perDay, 6);
+            Assert.Equal("Running cost: it puts a sorter on every shift without one, about $544 a day in wages.", n.text);
+            // a sorter already on every shift: nothing more is hired
+            foreach (var sh in SHIFT_IDS) s.staffing.roster.counts[sh][FloorRole.sorter] = 1;
+            var none = UpgradeCosts.Upgrade(s, UpgradeId.sortingArea);
+            Assert.Equal(0, none.perDay);
+            Assert.Equal("No running cost of its own; each sorter you roster is paid from $20/h.", none.text);
         }
     }
 }

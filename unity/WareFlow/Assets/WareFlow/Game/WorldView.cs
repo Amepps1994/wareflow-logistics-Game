@@ -165,7 +165,7 @@ namespace WareFlow.Game
             Daylight.Apply(light, sunLight, cam, fogNear, fogFar);
             SetNight(light.night);
             // the shadows fitted to how far out the camera is (a player build), and the night's bloom (PostStack)
-            GraphicsQuality.FitShadows(camDistance);
+            GraphicsQuality.FitShadows(camDistance, rig != null ? rig.pitch : 50, cam != null ? cam.fieldOfView : 40, cam != null ? cam.aspect : 16f / 9);
             PostStack.Night = light.night;
         }
 

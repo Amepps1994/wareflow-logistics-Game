@@ -18,9 +18,10 @@ namespace WareFlow.Sim.UiModel
     /// costs to keep). Only what the configuration gives an honest number for is put as a number: a forklift's own
     /// running cost (ECONOMY.forkliftPerHour) and, with the roster crewing the fleet itself, the operator hired for it on
     /// every shift (each shift's hours at its rate for a new hire); and the building's upkeep per size
-    /// (Warehouse.SIZES facilityPerHour). Wages for staff the player rosters themself are given as a rate, and the
-    /// charging energy a forklift uses grows with its work, so it is named, not priced. Everything else is a one-off
-    /// price. No payback is given: the capacity forecast says how loaded the busiest hour would be, not what an upgrade
+    /// (Warehouse.SIZES facilityPerHour); the sorter the sorting area puts on every shift that has none; and what the
+    /// training centre's second level adds to a new hire's wage. Wages for staff the player rosters themself are given
+    /// as a rate, and the charging energy a forklift uses grows with its work, so it is named, not priced. A plain
+    /// one-off purchase gets no line (null). No payback is given: the capacity forecast says how loaded the busiest hour would be, not what an upgrade
     /// would earn. EconomySystem books the running costs; StaffSystem the wages.
     /// </summary>
     public static class UpgradeCosts
@@ -42,7 +43,7 @@ namespace WareFlow.Sim.UiModel
         /// <summary>The lowest hourly wage for a role (the day shift's, for a new hire here).</summary>
         static double LowestRate(GameState s, StaffRole role) => WageRate(role, ShiftId.day, HireLevel(s));
 
-        /// <summary>The running cost line for buying an upgrade's next level.</summary>
+        /// <summary>The running cost line for buying an upgrade's next level (null for a plain one-off purchase).</summary>
         public static RunningCostNote Upgrade(GameState s, UpgradeId id)
         {
             switch (id)
@@ -67,7 +68,30 @@ namespace WareFlow.Sim.UiModel
                     };
                 }
                 case UpgradeId.sortingArea:
-                    return new RunningCostNote { text = $"No running cost of its own; each sorter you roster is paid from {Format.FmtMoney(LowestRate(s, StaffRole.sorter))}/h." };
+                {
+                    // buying it puts a sorter on every shift that has none (OperationsCommands), at a new hire's wage
+                    int level = HireLevel(s);
+                    double wages = 0;
+                    foreach (var def in SHIFTS)
+                    {
+                        bool none = s.staffing?.roster?.counts == null || !s.staffing.roster.counts.TryGetValue(def.id, out var c) || c.Get(FloorRole.sorter) == 0;
+                        if (none) wages += WageRate(StaffRole.sorter, def.id, level) * ((def.end - def.start + 24) % 24);
+                    }
+                    if (wages <= 0)
+                        return new RunningCostNote { text = $"No running cost of its own; each sorter you roster is paid from {Format.FmtMoney(LowestRate(s, StaffRole.sorter))}/h." };
+                    return new RunningCostNote
+                    {
+                        perDay = wages,
+                        text = $"Running cost: it puts a sorter on every shift without one, about {Format.FmtMoney(wages)} a day in wages.",
+                    };
+                }
+                case UpgradeId.trainingCentre:
+                {
+                    if (s.upgrades.Get(UpgradeId.trainingCentre) < 1) return new RunningCostNote { text = "No running cost of its own." };
+                    // the second level: every new hire starts Skilled, at a Skilled wage
+                    double rise = SKILL.payRise[SkillLevel(TRAINING_CENTRE.hireXp) - 1] - SKILL.payRise[0];
+                    return new RunningCostNote { text = $"Running cost: new hires start Skilled, paid {Format.FmtMoney(rise)}/h more each before shift premiums." };
+                }
                 case UpgradeId.siteOffice:
                 {
                     double lo = double.MaxValue, hi = 0;
@@ -82,7 +106,7 @@ namespace WareFlow.Sim.UiModel
                 case UpgradeId.forkliftBattery:
                     return new RunningCostNote { text = "No running cost; the fleet's charging costs less." };
                 default:
-                    return new RunningCostNote { text = "No running cost: a one-off price." };
+                    return null;
             }
         }
 

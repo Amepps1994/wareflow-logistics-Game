@@ -127,6 +127,35 @@ namespace WareFlow.Game
         /// <summary>MeshChild for a mesh built for this one object (never a shared, cached one): destroyed with it (OwnedMesh).</summary>
         static Transform OwnedChild(Transform parent, string name, Mesh mesh, Material mat) => OwnedMesh.Own(MeshChild(parent, name, mesh, mat), mesh);
 
+        /// <summary>
+        /// A body and its lamps as one mesh, so a truck, its trailer and the yard tractor draw no renderer more for their
+        /// lamps: the lit and dark sets (VehicleModels.LampSet) each merged into the body once, cached by the pair, and
+        /// the shell's mesh swapped between the two as the vehicle starts and stops (LampView).
+        /// </summary>
+        static readonly Dictionary<(Mesh, Mesh), Mesh> bodiesWithLamps = new Dictionary<(Mesh, Mesh), Mesh>();
+
+        static Mesh WithLamps(Mesh body, Mesh lamps)
+        {
+            if (body == null || lamps == null) return body;
+            if (bodiesWithLamps.TryGetValue((body, lamps), out var m) && m != null) return m;
+            m = new Mesh { name = body.name + " with lamps" };
+            if (body.vertexCount + lamps.vertexCount > 65535) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            m.CombineMeshes(new[]
+            {
+                new CombineInstance { mesh = body, transform = Matrix4x4.identity },
+                new CombineInstance { mesh = lamps, transform = Matrix4x4.identity },
+            }, true, false);
+            bodiesWithLamps[(body, lamps)] = m;
+            return m;
+        }
+
+        /// <summary>A vehicle part's shell with its lamps in its own mesh (shown dark at first; see <see cref="WithLamps"/>).</summary>
+        static LampView ShellWithLamps(Transform parent, Mesh body, Mesh on, Mesh off)
+        {
+            var t = MeshChild(parent, "shell", WithLamps(body, off), VehicleMaterial());
+            return new LampView { filter = t.GetComponent<MeshFilter>(), on = WithLamps(body, on), off = WithLamps(body, off) };
+        }
+
         /// <summary>A vehicle part's lamps (cached meshes, shown dark at first), casting no shadow: the lenses are a few centimetres deep.</summary>
         static LampView LampChild(Transform parent, Mesh on, Mesh off)
         {
@@ -290,8 +319,7 @@ namespace WareFlow.Game
             v.root.SetParent(dynamicRoot, false);
             v.body = new GameObject("body").transform;
             v.body.SetParent(v.root, false);
-            MeshChild(v.body, "shell", m.body, VehicleMaterial());
-            v.lamps = LampChild(v.body, m.lamps, m.lampsDark);
+            v.lamps = ShellWithLamps(v.body, m.body, m.lamps, m.lampsDark);
             AddWheels(v.body, m.wheels, v.wheels);
             v.beam = Beam(v.body, TruckBeam(t.kind));
             var spec = Sim.Config.Vehicles.TRUCK_SPECS[t.kind];
@@ -312,8 +340,7 @@ namespace WareFlow.Game
             {
                 v.trailer = new GameObject("trailer").transform;
                 v.trailer.SetParent(v.root, false);
-                MeshChild(v.trailer, "shell", m.trailer, VehicleMaterial());
-                v.trailerLamps = LampChild(v.trailer, m.trailerLamps, m.trailerLampsDark);
+                v.trailerLamps = ShellWithLamps(v.trailer, m.trailer, m.trailerLamps, m.trailerLampsDark);
                 AddWheels(v.trailer, m.trailerWheels, v.trailerWheels);
                 carrier = v.trailer;
             }
@@ -351,8 +378,7 @@ namespace WareFlow.Game
                 v.root = new GameObject(y.id).transform;
                 v.root.SetParent(dynamicRoot, false);
                 v.body = v.root;
-                MeshChild(v.root, "shell", m.body, VehicleMaterial());
-                v.lamps = LampChild(v.root, m.lamps, m.lampsDark);
+                v.lamps = ShellWithLamps(v.root, m.body, m.lamps, m.lampsDark);
                 AddWheels(v.root, m.wheels, v.wheels);
                 v.beam = Beam(v.root, TractorBeam());
                 v.shades.Add(GroundShade(TRACTOR_LEN, (float)YardSystem.TRACTOR.width));

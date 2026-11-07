@@ -72,8 +72,6 @@ namespace WareFlow.Game
             readonly List<Color> col = new List<Color>();
             readonly List<int> tris = new List<int>();
 
-            public int Vertices => pos.Count;
-
             // a cell's corners in Unity's frame: d (low x, far z on the plan), a (low x, near z), b (high x, near z),
             // c (high x, far z); these two triangles face up there
             void Quad(int d, int a, int b, int c)
@@ -322,21 +320,23 @@ namespace WareFlow.Game
                 g.Line(xm - 0.75f, tb, xm + 0.75f, tb, 0.14f, 0.035f, laneWhite);
             }
             // drains on the dock aprons, between the doors where the apron falls to them (the standing water after rain
-            // gathers round them), and a few manhole covers in the yard's lanes: under the paint, over the asphalt
+            // gathers round them; a metre off the bays' painted guide line, which runs down the middle between doors), and
+            // a few manhole covers in the yard's lanes: under the paint, over the asphalt, each layer 5 mm or more over the
+            // last so they keep apart in the depth buffer at the farthest zoom
             {
                 void Drain(float x, float z)
                 {
-                    g.Flat(0.78f, 0.52f, x, 0.026f, z, "#6b7076");
-                    g.Flat(0.62f, 0.38f, x, 0.027f, z, "#3d4247");
-                    if (detail >= 2) for (int k = -2; k <= 2; k++) g.Line(x + k * 0.12f, z - 0.17f, x + k * 0.12f, z + 0.17f, 0.035f, 0.028f, "#5f656b");
+                    g.Flat(0.78f, 0.52f, x, 0.024f, z, "#6b7076");
+                    g.Flat(0.62f, 0.38f, x, 0.029f, z, "#3d4247");
+                    if (detail >= 2) for (int k = -2; k <= 2; k++) g.Line(x + k * 0.12f, z - 0.17f, x + k * 0.12f, z + 0.17f, 0.035f, 0.034f, "#5f656b");
                 }
                 void Manhole(float x, float z)
                 {
-                    g.Cyl(0.4f, 0.4f, 0.006f, Seg(12, detail), x, 0.023f, z, "#767b80");
-                    g.Cyl(0.33f, 0.33f, 0.006f, Seg(12, detail), x, 0.0245f, z, "#53585e");
+                    g.Cyl(0.4f, 0.4f, 0.006f, Seg(12, detail), x, 0.021f, z, "#767b80");
+                    g.Cyl(0.33f, 0.33f, 0.006f, Seg(12, detail), x, 0.027f, z, "#53585e");
                 }
-                for (int k = 0; k + 1 < DOCK_XS.Length; k++) Drain(F((DOCK_XS[k] + DOCK_XS[k + 1]) / 2), F(APRON.z0) + 3.6f);
-                if (hub) for (int k = 0; k + 1 < NORTH_DOCK_XS.Length; k++) Drain(F((NORTH_DOCK_XS[k] + NORTH_DOCK_XS[k + 1]) / 2), F(HUB.northApronZ0) - 3.6f);
+                for (int k = 0; k + 1 < DOCK_XS.Length; k++) Drain(F((DOCK_XS[k] + DOCK_XS[k + 1]) / 2) + 1, F(APRON.z0) + 3.6f);
+                if (hub) for (int k = 0; k + 1 < NORTH_DOCK_XS.Length; k++) Drain(F((NORTH_DOCK_XS[k] + NORTH_DOCK_XS[k + 1]) / 2) + 1, F(HUB.northApronZ0) - 3.6f);
                 foreach (var (mx, mz) in new[] { (-50f, dz + 1.6f), (-17f, dz - 2.6f), (14f, dz + 2.4f), (-36f, az0 - 2.2f), (2f, az0 + 2.6f), (spineX + 2.0f, 20f) }) Manhole(mx, mz);
             }
             var groundMesh = OwnedChild(staticRoot, "ground", MergeMeshes("ground", land.Build("ground parts"), groundGrid.Build("ground grid")), GroundMaterial());
@@ -519,10 +519,11 @@ namespace WareFlow.Game
                     Stone(horiz ? len : 0.2f, 0.13f, horiz ? 0.2f : len, (ax + bx) / 2, (az + bz) / 2);
                 }
                 // the road's kerbs stand a hand's height over the carriageway, on the pavement side of its edge, and drop
-                // at the gate mouth for the lorries
+                // over the gate's bellmouth, wide enough for the lorries' swept turns in and out (TruckRoutes' 7.5 m fillets)
                 float kn = rz - rh - 0.08f, ks = rz + rh + 0.08f;
-                Stone(spineX - 4.6f + rlen / 2, 0.1f, 0.16f, (spineX - 4.6f - rlen / 2) / 2, kn);
-                Stone(rlen / 2 - (spineX + 4.6f), 0.1f, 0.16f, (spineX + 4.6f + rlen / 2) / 2, kn);
+                const float MOUTH = 8;
+                Stone(spineX - MOUTH + rlen / 2, 0.1f, 0.16f, (spineX - MOUTH - rlen / 2) / 2, kn);
+                Stone(rlen / 2 - (spineX + MOUTH), 0.1f, 0.16f, (spineX + MOUTH + rlen / 2) / 2, kn);
                 Stone(rlen, 0.1f, 0.16f, 0, ks);
                 var rh2 = Rng(13);
                 int hedgeSeed = 0;
@@ -590,7 +591,8 @@ namespace WareFlow.Game
                 b.Cyl(0.2f, 0.24f, 0.3f, Seg(8, detail), x, 0.15f, z, "#9ba1a7");
                 b.Cyl(0.09f, 0.12f, 7.5f, Seg(8, detail), x, 3.75f, z, "#a9afb5");
                 b.Box(1.6f, 0.1f, 0.12f, x + dir * 0.7f, 7.45f, z, "#a9afb5");
-                b.Box(0.7f, 0.16f, 0.36f, x + dir * 1.4f, 7.38f, z, "#eef2f8", Opt(glow: 1));
+                // (a warm white, so the head glows the colour of the pool it throws)
+                b.Box(0.7f, 0.16f, 0.36f, x + dir * 1.4f, 7.38f, z, "#f4eee2", Opt(glow: 1));
                 pools.Add(new PoolSpot(x + dir * 1.4f, z, 7.5f));
                 contact.Disc(x, z, 0.75f, 0.3f * soft, CY, 8);
             }
@@ -674,7 +676,9 @@ namespace WareFlow.Game
             var rt = Rng(29);
             string[] blockTones = { cityBlock, "#e6e3dc", "#dfe4e7", "#e9e7e1", "#d8dcd9" };
             float litShare = detail >= 2 ? 1 : detail == 1 ? 0.75f : 0.5f;
-            var lamp = Opt(glow: 0.85f);
+            // (a lit pane's colour is close to the window band's, so by day it is just another window; its glow, warm or
+            // cool, is what shows after dark)
+            var lamp = Opt(glow: 1);
             void CityBlock(float x, float z, float w, float d, float h)
             {
                 string tone = blockTones[Mathf.Min(blockTones.Length - 1, (int)(rt() * blockTones.Length))];
@@ -698,7 +702,7 @@ namespace WareFlow.Game
                             int s0 = Mathf.Min(slots - 1, (int)(at * slots));
                             int n = Mathf.Min(slots - s0, 1 + (int)(len * 3));
                             float off = -span / 2 + (s0 + n / 2f) * slot, paneLen = n * slot - 0.3f;
-                            string pane = warm < 0.6 ? "#f3dcae" : "#e2ebf0";
+                            string pane = warm < 0.6 ? "#cbc3ad" : "#bfcad0";
                             if (xFace) b.Box(0.03f, 0.85f, paneLen, x + fx * (w / 2 + 0.04f), y, z + off, pane, lamp);
                             else b.Box(paneLen, 0.85f, 0.03f, x + off, y, z + fz * (d / 2 + 0.04f), pane, lamp);
                         }

@@ -132,6 +132,13 @@ namespace WareFlow.Game
             return ao + (1 - ao) * Mathf.Min(1, 1.6f * Mathf.Max(0, up) / Mathf.Max(0.01f, height));
         }
 
+        /// <summary>
+        /// How much darker a part on the side (the carrier's accent band, its livery) is drawn on a truck of this dirt
+        /// level than on a clean one: 1 on a clean truck, so the carrier's own colours (how a player tells carriers apart)
+        /// stay as approved there, darker on road-worn and grimy ones.
+        /// </summary>
+        public static float SideGrimeOverClean(int dirt, float up, float height) => Mathf.Min(1, SideGrime(dirt, up, height) / Mathf.Max(0.01f, SideGrime(0, up, height)));
+
         /// <summary>A linear brightness factor as the factor on an sRGB hex colour that gives it (P.Shade scales the hex), near enough.</summary>
         static double HexFactor(float linear) => Mathf.Pow(Mathf.Clamp01(linear), 1 / 2.2f);
 
@@ -302,8 +309,8 @@ namespace WareFlow.Game
             b.Box(0.012f, h - 0.16f, width - 2 * wall - 0.03f, x0 - 0.067f, y0 + (h - 0.16f) / 2 + 0.01f, 0, Shade(lining, 0.86));
             b.Box(ilen, 0.006f, width - 2 * wall - 0.03f, ix0 + ilen / 2, y0 + 0.003f, 0, "#6e655a");
             b.Box(ilen, 0.012f, width - 2 * wall - 0.03f, ix0 + ilen / 2, y1 - 0.106f, 0, Shade(lining, 0.75));
-            // the accent band as grimy as the side behind it at its middle
-            string band = Shade(accent, HexFactor(SideGrime(dirt, 0.42f, sideH)));
+            // the accent band darkened with the side behind it at its middle on a dirty truck (as approved on a clean one)
+            string band = Shade(accent, HexFactor(SideGrimeOverClean(dirt, 0.42f, sideH)));
             foreach (int s in new[] { -1, 1 })
             {
                 b.Box(len * 0.995f, 0.34f, 0.02f, cx, y0 + 0.42f, s * (hw + 0.01f), band);
@@ -556,7 +563,7 @@ namespace WareFlow.Game
             Hard(b, 0.5f, 0.1f, 1.0f, -0.15f, 1.04f, 0, forkliftTrim);
             b.Box(0.45f, 0.03f, 0.9f, 0.33f, 1.015f, 0, "#1d222c", O(gloss: RUBBER));
             Hard(b, 0.12f, 0.3f, 0.56f, 0.52f, 1.17f, 0, forkliftDark);
-            // the dashboard's display, lit whenever the truck is switched on (also on charge)
+            // the dashboard's display: it glows after dark whatever the forklift is doing (it is part of the body's mesh)
             b.Box(0.02f, 0.1f, 0.16f, 0.455f, 1.25f, 0, "#5fd38d", O(glow: 0.5f));
             foreach (int s in new[] { -1, 1 }) b.Box(0.5f, 0.04f, 0.18f, 0.05f, 1.0f, s * 0.64f, forkliftDark);
             b.RBox(0.42f, 0.2f, 0.5f, 0.06f, -0.38f, FORKLIFT_SEAT_Y - 0.1f, 0, forkliftSeat);

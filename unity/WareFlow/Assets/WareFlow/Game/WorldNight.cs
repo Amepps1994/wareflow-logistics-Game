@@ -163,6 +163,13 @@ namespace WareFlow.Game
             // in Unity's frame: plan z is -z, so the box's z runs from -z1 to -z0
             Shader.SetGlobalVector("_WfIndoorBox", new Vector4((float)b.x0 + 0.05f, (float)-b.z1 + 0.05f, (float)b.x1 - 0.05f, (float)-b.z0 - 0.05f));
             Shader.SetGlobalFloat("_WfIndoorTop", (float)b.height - 0.45f);
+            // the weather stays out up to just over the walls (the inner walls' tops are dry; the roof, above, is not)
+            Shader.SetGlobalFloat("_WfWeatherTop", (float)b.height + 0.05f);
+            // and out of the office block, whose carpet, desks and screens the cutaway opens to view (its roof, above
+            // _WfDryTop, takes the weather)
+            var o = (x0: (float)OfficeDesks.OFFICE_BLOCK.x0, z0: (float)OfficeDesks.OFFICE_BLOCK.z0, x1: (float)OfficeDesks.OFFICE_BLOCK.x1, z1: (float)OfficeDesks.OFFICE_BLOCK.z1);
+            Shader.SetGlobalVector("_WfDryBox", new Vector4(o.x0 + 0.3f, -o.z1 + 0.3f, o.x1 - 0.3f, -o.z0 - 0.3f));
+            Shader.SetGlobalFloat("_WfDryTop", (float)OfficeDesks.OFFICE_BLOCK.height - 0.3f);
         }
 
         /// <summary>

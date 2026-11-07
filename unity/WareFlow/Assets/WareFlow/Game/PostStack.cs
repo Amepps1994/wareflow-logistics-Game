@@ -19,7 +19,7 @@ namespace WareFlow.Game
     ///    itself). Its strength follows <see cref="Night"/>, from 0 by day (URP then skips bloom altogether) to the look's
     ///    own (0.5) at full night; its clamp (16) keeps one stray bright pixel from flooding the screen.
     /// Each preset's look is a VolumeProfile in Resources (WareFlowPostUltra: half-resolution bloom with high-quality
-    /// filtering; WareFlowPost, High: half resolution; WareFlowPostBalanced: quarter resolution, the cheaper dual blur;
+    /// filtering; WareFlowPost, High: quarter resolution, a cheap glow for the integrated GPUs that run High; WareFlowPostBalanced: quarter resolution, the cheaper dual blur;
     /// Low draws without one). They are assets, not built in code, because the build keeps bloom's shader variants only
     /// for profiles it finds in the project (one with high-quality filtering, one without). The game draws with a copy
     /// made here, so the strength can change every frame without touching the asset (or saving it from the editor).

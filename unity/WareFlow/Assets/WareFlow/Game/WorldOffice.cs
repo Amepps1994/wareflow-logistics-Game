@@ -52,11 +52,14 @@ namespace WareFlow.Game
 
         /// <summary>
         /// The office's and the cars' surface tags (GeoBuilder's gloss and glow in the vertex alpha): glass glossy, tyres
-        /// matte, hubs and bumpers bright; after dark lit windows, the door lamp, the sign over the door, screens, server
-        /// lights and ceiling strips glow in their own colours, over the glow material's warm light, so they can bloom.
+        /// matte, hubs and bumpers bright. After dark the lit windows, the door lamp, screens, server lights and ceiling
+        /// strips are drawn with the glow material, whose warm light (about 1.5 at night, after the tone map) already
+        /// passes the bloom's threshold; their own glow tags add only a hint of each part's colour on top (a blue screen,
+        /// a green server lamp), none on the windows, so nothing glows twice over. The sign over the door (not on the glow
+        /// material) glows faintly in its own white.
         /// </summary>
         const float OFFICE_GLASS = 0.85f, CAR_GLASS = 0.85f, CAR_TYRE = 0.05f, CAR_CHROME = 0.7f, CAR_LENS = 0.8f;
-        const float WINDOW_GLOW = 0.6f, LAMP_GLOW = 1, SIGN_PLATE_GLOW = 0.3f, SCREEN_GLOW_OFFICE = 0.6f, CEILING_GLOW = 0.8f, SERVER_GLOW = 1;
+        const float WINDOW_GLOW = 0, LAMP_GLOW = 0.3f, SIGN_PLATE_GLOW = 0.3f, SCREEN_GLOW_OFFICE = 0.25f, CEILING_GLOW = 0.1f, SERVER_GLOW = 0.35f;
 
         /// <summary>The vertex-colour material that glows after dark (lit windows, screens, ceiling lights).</summary>
         static Material GlowMaterial() => glowMat != null ? glowMat : glowMat = MakeVertexMaterial("WareFlow glow", 0.3f, 0);

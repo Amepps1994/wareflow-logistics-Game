@@ -197,7 +197,12 @@ namespace WareFlow.Game
         /// </summary>
         void SetGroundWeather(float w, float sn)
         {
-            if (Mathf.Abs(w - groundWet) < 0.004f && Mathf.Abs(sn - groundSnow) < 0.004f) return;
+            // the last trace of a shower or a snowfall goes to exactly 0 (and is always sent), so the shaders' weather
+            // branch switches off again rather than staying on for a share of a per cent
+            if (w < 0.005f) w = 0;
+            if (sn < 0.005f) sn = 0;
+            bool cleared = (w == 0 && groundWet != 0) || (sn == 0 && groundSnow != 0);
+            if (!cleared && Mathf.Abs(w - groundWet) < 0.004f && Mathf.Abs(sn - groundSnow) < 0.004f) return;
             groundWet = w;
             groundSnow = sn;
             Shader.SetGlobalFloat(ID_WF_WET, w);

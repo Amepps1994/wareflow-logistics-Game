@@ -78,7 +78,10 @@ namespace WareFlow.Game
         /// </summary>
         static Mesh Torso(string vest, string skin, string hair, bool desk) => Cached($"torso:{vest}:{skin}:{hair}:{desk}", b =>
         {
-            b.RBox(0.3f, 0.6f, 0.47f, 0.07f, 0, HIP + 0.31f, 0, vest, new GeoBuilder.PartOpts { top = desk ? 0 : VEST_TOP });
+            // the vest's shoulders brighter from above, but never past a channel's full (which would shift the role's hue)
+            var vc = Palette.Hex(vest).linear;
+            float vestTop = Mathf.Min(VEST_TOP, 1 / Mathf.Max(0.01f, Mathf.Max(vc.r, Mathf.Max(vc.g, vc.b))));
+            b.RBox(0.3f, 0.6f, 0.47f, 0.07f, 0, HIP + 0.31f, 0, vest, new GeoBuilder.PartOpts { top = desk ? 0 : vestTop });
             b.Box(0.1f, 0.08f, 0.1f, 0, HIP + 0.64f, 0, skin);
             b.Sphere(0.125f, 0, HIP + 0.78f, 0, skin, 10, 8);
             Eyes(b);

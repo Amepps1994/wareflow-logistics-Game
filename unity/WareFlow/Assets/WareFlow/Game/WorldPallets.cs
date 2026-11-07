@@ -93,6 +93,8 @@ namespace WareFlow.Game
             if (tints.TryGetValue(hex, out var m) && m != null) return m;
             m = new Material(VertexMaterial()) { name = $"WareFlow tint {hex}" };
             m.SetColor("_BaseColor", Palette.Hex(hex));
+            // wet in the rain but only a dusting of snow, so a load's colour (and a damaged one's red) still shows
+            m.SetFloat("_Weather", 0.5f);
             tints[hex] = m;
             return m;
         }

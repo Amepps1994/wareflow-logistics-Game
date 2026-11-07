@@ -53,8 +53,9 @@ namespace WareFlow.Game
         /// <summary>The moon's light: the original's blue hour, kept as it was (the grade only a touch cooler).</summary>
         static Key Night(float h, float az, float el) => K(h, "#a8bbff", 0.6f, az, el, "#7480a3", "#343b52", 1.28f, "#252c40", 1, 1, 0.03f, -0.08f);
 
-        // Where the sun stands, and why (az in radians from the plan's east towards its south, el in degrees). The opening
-        // view (yaw 15°) sits south-south-west of the building looking north-north-east, so a sun at az ≈ 1.83 (105°) is
+        // Where the sun stands, and why (az in radians from the plan's east towards its south, el in degrees). The view a
+        // career opens on and the Reset view return to (CameraRig.START_YAW, yaw 15°)
+        // sits south-south-west of the building looking north-north-east, so a sun at az ≈ 1.83 (105°) is
         // straight behind the camera: everything lit flat from the front and every shadow falling away out of sight. The
         // original's noon sun (az 2.0) stood almost there. Here the sun still rises in the east (from the view's right, side
         // light) and sets in the west (from its left), but by day it keeps to three-quarter light: from behind the right

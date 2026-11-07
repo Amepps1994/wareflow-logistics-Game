@@ -89,7 +89,7 @@ namespace WareFlow.Game
                     int o = v.Count;
                     foreach (var p in q)
                     {
-                        float g = VehicleModels.SideGrime(dirt, p.y - sideFoot, sideHeight);
+                        float g = VehicleModels.SideGrimeOverClean(dirt, p.y - sideFoot, sideHeight);
                         v.Add(p);
                         n.Add(normal);
                         c.Add(new Color(col.r * g, col.g * g, col.b * g, 1));

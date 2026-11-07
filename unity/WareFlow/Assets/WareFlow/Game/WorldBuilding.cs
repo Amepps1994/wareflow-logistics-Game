@@ -50,7 +50,6 @@ namespace WareFlow.Game
         static readonly string[] STATUS_COLOURS = { "#1f9d62", "#f0a020", "#e0483e" };
         static readonly Mesh[] statusShapes = new Mesh[6];
         static readonly Material[] statusMats = new Material[3];
-        static float statusNight = -1;
 
         /// <summary>The shape for a status (StatusIndex), the wall lamp's size or the bollard signal's: shared meshes, kept between worlds.</summary>
         static Mesh StatusShape(int status, bool signal)
@@ -72,9 +71,9 @@ namespace WareFlow.Game
         }
 
         /// <summary>
-        /// A status lamp's flat self-lit colour, a material of its own per status (so the night can brighten these and no
-        /// other lamp): after dark its brightest channel goes a little over white (Overlay's _HdrBoost), so the bloom
-        /// catches it without its hue clipping far.
+        /// A status lamp's flat self-lit colour, a material of its own per status: after dark its brightest channel goes a
+        /// little over white (Overlay's _HdrBoost, which the shader itself fades in with the night), so the bloom catches
+        /// it without its hue clipping far. Set once, when the material is made.
         /// </summary>
         static Material StatusLamp(int status)
         {
@@ -82,24 +81,10 @@ namespace WareFlow.Game
             if (m != null) return m;
             m = Overlay(STATUS_COLOURS[status], 1, 0);
             m.name = $"WareFlow dock status {STATUS_COLOURS[status]}";
+            var c = Palette.Hex(STATUS_COLOURS[status]).linear;
+            m.SetFloat("_HdrBoost", 1.25f / Mathf.Max(0.05f, Mathf.Max(c.r, Mathf.Max(c.g, c.b))));
             statusMats[status] = m;
-            statusNight = -1;
             return m;
-        }
-
-        /// <summary>The status lamps' brightness for the night (only when it has changed).</summary>
-        static void StatusLampsAtNight(float night)
-        {
-            if (Mathf.Abs(night - statusNight) < 0.01f) return;
-            statusNight = night;
-            for (int i = 0; i < statusMats.Length; i++)
-            {
-                var m = statusMats[i];
-                if (m == null) continue;
-                var c = Palette.Hex(STATUS_COLOURS[i]).linear;
-                float peak = Mathf.Max(c.r, Mathf.Max(c.g, c.b));
-                m.SetFloat("_HdrBoost", 1 + night * (1.25f / Mathf.Max(0.05f, peak) - 1));
-            }
         }
 
         readonly List<Wall> walls = new List<Wall>();
@@ -391,7 +376,7 @@ namespace WareFlow.Game
                         }
                         posts.Box(0.36f, 0.12f, 0.36f, o.x + DW / 2 + 0.95f, 1.2f, zW + dir * 0.75f, trimNavy);
                         // the floodlight over the door, glowing after dark (vertex glow, with the wall's other fittings)
-                        d.Box(0.35f, 0.22f, 0.35f, o.x + DW / 2 + 0.9f, top - 0.3f, zW + dir * 0.4f, "#e9edf5", Opt(glow: 1));
+                        d.Box(0.35f, 0.22f, 0.35f, o.x + DW / 2 + 0.9f, top - 0.3f, zW + dir * 0.4f, "#f4eee2", Opt(glow: 1));
                         pools.Add(new PoolSpot(o.x, zW + dir * 3.6f, 5));
                     }
                     else Solid(left, right);
@@ -571,17 +556,19 @@ namespace WareFlow.Game
             }
             void RoofPart(float a, float b, bool mine, bool trimA = true)
             {
-                float w = b - a, mid = (a + b) / 2;
-                string trim = mine ? roofTrim : roofTrimGrey, sheet = mine ? P.roof : roofGrey;
-                // the deck under the sheets: its top below them, its sides behind the trims
-                r.Block(w, 0.2f, z1 - z0 + T, mid, H - 0.05f, (z0 + z1) / 2, sheet);
+                string trim = mine ? roofTrim : roofTrimGrey;
+                // the sheets alone make the roof (the trims, coping and gutters close its edges): no deck under them, which
+                // would show through them as a second layer while the cutaway fades the roof
                 RoofSheets(a, b, mine);
                 float ta = trimA ? a - 0.1f : a + 0.15f;
                 foreach (float z in new[] { z1 + T / 2, z0 - T / 2 }) r.Block(b + 0.1f - ta, 0.55f, 0.3f, (ta + b + 0.1f) / 2, H, z, trim);
                 if (trimA) r.Block(0.3f, 0.55f, z1 - z0 + T - 0.3f, a, H, (z0 + z1) / 2, trim);
                 r.Block(0.3f, 0.55f, z1 - z0 + T - 0.3f, b, H, (z0 + z1) / 2, trim);
                 var lights = new List<float>();
-                for (float x = x0 + 5; x < x1 - 4; x += 7.5f) if (x - 1.1f > a + 0.4f && x + 1.1f < b - 0.4f) lights.Add(x);
+                // (none where a rooftop unit stands on its run: it would glow round and under the unit after dark)
+                for (float x = x0 + 5; x < x1 - 4; x += 7.5f)
+                    if (x - 1.1f > a + 0.4f && x + 1.1f < b - 0.4f && !hvacs.Exists(h => Mathf.Abs(h.x - x) < 1.1f + 1.3f && Mathf.Abs(h.z - skyZ) < 11 + 0.9f))
+                        lights.Add(x);
                 // (the company's skylights glow from its lit hall after dark; the end it has not grown into stays dark)
                 foreach (float x in lights)
                 {
@@ -727,8 +714,6 @@ namespace WareFlow.Game
                     d.signalF.sharedMesh = StatusShape(st, true);
                 }
             }
-            // after dark the status lamps go a little over white, for the bloom
-            StatusLampsAtNight(night);
             // the chargers' screens: lit while their forklift charges, the bar at its battery (WorldChargers)
             SyncChargerScreens(s);
         }

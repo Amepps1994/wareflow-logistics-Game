@@ -778,6 +778,9 @@ namespace WareFlow.Game
             }
         }
 
+        /// <summary>An effect text's own running-cost aside, e.g. " (+$42/h running cost)".</summary>
+        static readonly System.Text.RegularExpressions.Regex RUNNING_COST_NOTE = new System.Text.RegularExpressions.Regex(@"\s*\(\+\$[\d,.]+/h running cost\)");
+
         void UpgradeCard(VisualElement parent, GameState s, UpgradeDef def, double cash)
         {
             int level = s.upgrades.Get(def.id);
@@ -788,6 +791,7 @@ namespace WareFlow.Game
             var sizeNeeded = needsSize ? Sites.SizeForNextLevel(def, s) : null;
             bool builtIn = limit == 0 && !needsSize;
             bool maxed = level >= limit;
+            bool runningShown = false;
             bool locked = s.progress.level < def.requiresLevel;
             double cost = Upgrades.UpgradeCost(def, level);
             bool affordable = cash >= cost;
@@ -830,6 +834,7 @@ namespace WareFlow.Game
                 }
                 // what it adds to the running costs a day, where the configuration gives the number (UpgradeCosts)
                 var running = UpgradeCosts.Upgrade(s, def.id);
+                runningShown = running?.text != null;
                 if (running?.text != null)
                 {
                     var l = StylePa.Text(running.text, Theme.FsCaption, running.perDay > 0 ? Theme.Ink600 : Theme.Ink400);
@@ -839,12 +844,16 @@ namespace WareFlow.Game
             }
             var bottom = Ui.Row(5);
             bottom.style.marginTop = 6;
+            string effect = Sites.UpgradeEffectText(def, level + 1, s);
+            // the running-cost line above has the cost (the effect's own "(+$42/h running cost)" counted the forklift
+            // alone, at another rate): the effect says only what it does
+            if (runningShown) effect = RUNNING_COST_NOTE.Replace(effect, "");
             string note = needsSize
                 ? (sizeNeeded != null ? $"{(def.levelNames != null && level < def.levelNames.Length ? def.levelNames[level] : "The next stage")} needs a {sizeNeeded.name.ToLowerInvariant()}: grow the building first" : level > 0 ? "Full for now: grow the warehouse for more room" : "No room yet: grow the warehouse first")
                 : builtIn ? "Built into this site"
                 : maxed ? (limit > 1 ? "Fully upgraded" : "Installed")
                 : locked ? Blockers.LevelBlocker(s.progress.level, def.requiresLevel)
-                : Sites.UpgradeEffectText(def, level + 1, s);
+                : effect;
             // .lockNote in quiet ink with its padlock; .upgradeEffect semibold green
             bool lockNote = needsSize || locked;
             var color = lockNote ? Theme.Ink500 : Theme.Green700;
