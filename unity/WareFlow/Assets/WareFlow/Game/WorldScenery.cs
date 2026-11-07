@@ -50,7 +50,8 @@ namespace WareFlow.Game
                     {
                         float cx = x + (turned ? i * 2.6f : j * 6.4f);
                         float cz = z + (turned ? j * 6.4f : i * 2.6f);
-                        b.Block(turned ? 2.44f : 6.1f, 2.55f, turned ? 6.1f : 2.44f, cx, t * 2.6f, cz, STACK_COLOURS[(int)Math.Floor(r() * STACK_COLOURS.Length)], Opt(ao: 0.85f));
+                        // (each box a little lighter or darker than the next of its colour: paint of different ages)
+                        b.Block(turned ? 2.44f : 6.1f, 2.55f, turned ? 6.1f : 2.44f, cx, t * 2.6f, cz, STACK_COLOURS[(int)Math.Floor(r() * STACK_COLOURS.Length)], Opt(ao: 0.85f, vary: 0.06f));
                     }
                 }
         }
@@ -91,14 +92,20 @@ namespace WareFlow.Game
             var b = new GeoBuilder();
             Waterfront(g, b, bankZ, -150);
             g.Flat(900, 3, 0, 0.02f, -150, grass);
-            // the far bank: park and low buildings
+            // the far bank: park and low buildings; the trees coarse (they are a long way off), each crown over its own
+            // trunk, darker underneath; the buildings in the town's pale tones
             var r = Rng(91);
+            int detail = GraphicsQuality.Detail;
+            int seed = 900;
             for (float x = -160; x <= 160; x += 11)
             {
-                b.Cyl(0.12f, 0.16f, 1.7f, 6, x + (float)r() * 4, 0.85f, -156 - (float)r() * 6, trunk);
-                b.Sphere(1.3f, x + (float)r() * 4, 2.6f, -156 - (float)r() * 6, r() < 0.5 ? tree : treeDark, 10, 8);
+                float tx = x + (float)r() * 4, tz = -156 - (float)r() * 6;
+                string col = r() < 0.5 ? tree : treeDark;
+                b.Cyl(0.12f, 0.16f, 1.7f, detail == 0 ? 5 : 6, tx, 0.85f, tz, trunk);
+                b.Blob(1.3f, tx, 2.6f, tz, col, 0.09f, ++seed, detail == 0 ? 6 : 7, detail == 0 ? 4 : 5, Opt(ao: 0.72f, top: 1.06f));
             }
-            for (float x = -150; x <= 150; x += 30) b.Block(16, 4 + (float)r() * 8, 12, x + (float)r() * 6, 0, -172 - (float)r() * 8, cityBlock, Opt(ao: 0.86f));
+            string[] tones = { cityBlock, "#e6e3dc", "#dfe4e7", "#e9e7e1", "#d8dcd9" };
+            for (float x = -150; x <= 150; x += 30) b.Block(16, 4 + (float)r() * 8, 12, x + (float)r() * 6, 0, -172 - (float)r() * 8, tones[Mathf.Min(tones.Length - 1, (int)(r() * tones.Length))], Opt(ao: 0.86f));
             // a river barge with containers tied up at the quay
             b.Block(46, 2.2f, 10, -6, -1.2f, bankZ - 9, hull, Opt(ao: 0.8f));
             b.Block(46.2f, 0.4f, 10.2f, -6, 0.9f, bankZ - 9, hullRed);
