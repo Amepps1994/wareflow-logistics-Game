@@ -170,7 +170,7 @@ namespace WareFlow.Sim
         public string note = "";
         /// <summary>Why it is held at the door while its status is 'waiting'.</summary>
         public DelayCause? waitCause;
-        /// <summary>Tutorial focus truck: autopilot must not touch it.</summary>
+        /// <summary>Tutorial focus truck: the autopilot leaves it for the player, unless a step of the guided shift waits an hour (ProgressionSystem.KeptForThePlayer).</summary>
         public bool tutorial;
         /// <summary>The player was told that this truck, under their orders and short of stock, has missed its departure.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? missedDepartureNoticed;

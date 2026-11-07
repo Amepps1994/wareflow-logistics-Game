@@ -304,6 +304,10 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? hub;
     }
 
+    /// <summary>
+    /// The guided first shift (ProgressionSystem.TutorialSystem): whether it runs, the step it is on, and how long that step
+    /// has waited for the player, so the yard never waits with it for the whole day (ProgressionSystem.TUTORIAL_WAIT_YARD).
+    /// </summary>
     public sealed class TutorialState
     {
         public bool active;
@@ -311,6 +315,16 @@ namespace WareFlow.Sim
         public bool done;
         /// <summary>The title screen offered the guided shift (New game and Quick start alike); false on saves from before.</summary>
         public bool offered;
+        /// <summary>
+        /// Sim time the current step began (ProgressionSystem.SetTutorialStep). Missing on a save from before it was kept:
+        /// the step's wait is then unknown and is counted from the load (the next tutorial check notes the time).
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? stepAt;
+        /// <summary>
+        /// Sim time the shift handed the yard to the autopilot because a step had waited for the player too long (the clients'
+        /// trucks come from then on); null until it does, and on saves from before.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? handoverAt;
     }
 
     public enum TaskPolicy { balanced, inbound, outbound }

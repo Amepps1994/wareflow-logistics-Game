@@ -59,6 +59,12 @@ namespace WareFlow.Sim.Tests.Ported
             Assert.Equal(DelayCause.assign, DelaySystem.MainDelay(sh));
             Assert.NotEqual(UpgradeId.extraDock, Config.Delays.DELAY[DelayCause.assign].upgrade);
             h.s.metrics.delayToday = Delays((DelayCause.assign, Min(40)));
+            // The original advised Operations software here too; while the guided shift holds the yard autopilot no quicker
+            // autopilot helps, so the C# game says what does (DelayViews.TutorialAssignAdvice). Without the shift, as before.
+            var guided = DelayViews.View(h.s).advice;
+            Assert.Null(guided?.upgrade);
+            Assert.Equal(DelayViews.TutorialAssignAdvice(), guided?.detail);
+            h.s.tutorial.active = false;
             Assert.Equal(UpgradeId.opsSoftware, DelayViews.View(h.s).advice?.upgrade);
         }
 

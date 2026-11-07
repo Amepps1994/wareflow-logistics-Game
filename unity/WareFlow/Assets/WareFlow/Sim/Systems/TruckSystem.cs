@@ -31,10 +31,13 @@ namespace WareFlow.Sim.Systems
         // Public helpers used by commands and the dock system
         // -------------------------------------------------------------------------------------------------------------
 
-        /// <summary>What a truck in staging with no dock yet is told: with the autopilot off only the player can send it to one.</summary>
+        /// <summary>
+        /// What a truck in staging with no dock yet is told: with the autopilot off only the player can send it to one, as with
+        /// a truck the guided shift keeps for the player (ProgressionSystem.KeptForThePlayer).
+        /// </summary>
         public static string WaitingForDockNote(GameState s, Truck t = null)
         {
-            if (!s.settings.autopilot) return "Waiting for your dock assignment";
+            if (!s.settings.autopilot || (t != null && ProgressionSystem.KeptForThePlayer(s, t))) return "Waiting for your dock assignment";
             // held back by the autopilot (dockSystem): the racks could not take its load while an outbound truck waits
             return t?.waitCause == DelayCause.storage ? "Storage too full to unload: free doors go to outbound trucks first" : "Waiting for a free dock";
         }
@@ -418,7 +421,9 @@ namespace WareFlow.Sim.Systems
                         // its dock is busy: wait in staging instead of blocking the gate
                         if (SendToStall(ctx, t)) return;
                     }
-                    if (t.tutorial)
+                    // the guided shift's delivery waits at the gate for the player; once the shift has handed the yard over,
+                    // the clients' trucks come in behind it, so it waits in staging like any other
+                    if (t.tutorial && s.tutorial.handoverAt == null)
                     {
                         t.note = "Waiting for your dock assignment";
                         return;

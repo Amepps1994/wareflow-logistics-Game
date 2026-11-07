@@ -78,19 +78,54 @@ namespace WareFlow.Sim.Tests.Ported
             foreach (var p in ((JObject)Dump["natural"]).Properties()) yield return new object[] { p.Name };
         }
 
+        /// <summary>
+        /// The games compared with the C# game's own recording (invariants-cs.json, its "natural") instead of the TypeScript
+        /// invariants', because the C# game plays them differently on purpose (Andrew's decision D-PARITY (b)): the guided
+        /// shift left on its welcome card, which hands the yard to the autopilot after half an hour and has the clients'
+        /// trucks in from then (SimTests.CS_CASES says what and why), so the forklifts are elsewhere from snapshot 6 on. The
+        /// invariants hold throughout, as in the original.
+        /// </summary>
+        static readonly HashSet<string> CS_GAMES = new HashSet<string> { "tutorial" };
+        const string CS_FIXTURE = "invariants-cs.json";
+
+        /// <summary>A game's checks every ten game minutes, as the dump takes them: the tick, what the invariants say, the forklifts near each other.</summary>
+        static JArray Checks(string name, int count)
+        {
+            var h = Natural(name);
+            var o = new JArray();
+            for (int k = 0; k < count; k++)
+            {
+                if (k > 0) h.Run(60); // ten game minutes
+                o.Add(new JObject { ["tick"] = h.s.tick, ["invariants"] = Strings(CheckInvariants(h.s)), ["pairs"] = Pairs(h.s) });
+            }
+            return o;
+        }
+
         [Theory]
         [MemberData(nameof(Games))]
         public void ChecksWholeGamesAsTheTypeScriptInvariantsDo(string name)
         {
-            var want = (JArray)Dump["natural"][name];
-            var h = Natural(name);
-            for (int k = 0; k < want.Count; k++)
-            {
-                if (k > 0) h.Run(60); // ten game minutes
-                var got = new JObject { ["tick"] = h.s.tick, ["invariants"] = Strings(CheckInvariants(h.s)), ["pairs"] = Pairs(h.s) };
-                Same(want[k], got, $"{name} at snapshot {k}");
-            }
+            var want = (JArray)(CS_GAMES.Contains(name) ? Fixture.Load(CS_FIXTURE)["natural"] : Dump["natural"])[name];
+            var got = Checks(name, ((JArray)Dump["natural"][name]).Count);
+            Assert.Equal(want.Count, got.Count);
+            for (int k = 0; k < want.Count; k++) Same(want[k], got[k], $"{name} at snapshot {k}{(CS_GAMES.Contains(name) ? " (against the C# game's own recording)" : "")}");
+            // a game of the C# game's own: its recording is no check of the invariants by itself, so they must hold
+            if (CS_GAMES.Contains(name)) foreach (var c in got) Assert.Empty((JArray)c["invariants"]);
         }
+
+        /// <summary>Records the C# game's own checks of the games in <see cref="CS_GAMES"/> (Fixtures/invariants-cs.json.gz), as many as the dump took.</summary>
+        [Fact(Skip = Fixture.RECORD)]
+        public void RecordTheCSharpGamesOwnInvariantChecks()
+        {
+            var natural = new JObject();
+            foreach (var name in CS_GAMES) natural[name] = Checks(name, ((JArray)Dump["natural"][name]).Count);
+            Fixture.WriteRecording(CS_FIXTURE, new JObject { ["natural"] = natural });
+        }
+
+        /// <summary>The guided game's own recording is the TypeScript invariants' at every check before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
+        [Fact]
+        public void TheGuidedGamesOwnRecordingIsTheOriginalsUntilTheHandover() =>
+            Fixture.GuidedCasesSameBeforeHandover(CS_GAMES, n => Natural(n).s, n => (JArray)Dump["natural"][n], n => (JArray)Fixture.Load(CS_FIXTURE)["natural"][n], null, CS_FIXTURE);
 
         // -------------------------------------------------------------------------------------------------------------
         // footprints

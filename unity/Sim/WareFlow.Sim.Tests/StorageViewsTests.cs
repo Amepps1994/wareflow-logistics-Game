@@ -18,8 +18,8 @@ namespace WareFlow.Sim.Tests
     /// other view tests (and three more with the by-demand and grouped strategies, and the old saves as networks of their
     /// sites), and the storage view (strategy, products and their demand classes, every rack slot by rack and bay, the
     /// counts, travel per move and the re-slot move) compared value for value (Fixtures/storage-ts.json.gz, made by
-    /// Dump/storage-dump.ts). The classic-demand case alone is compared with the C# game's own recording of it
-    /// (Fixtures/storage-cs.json.gz, made by <see cref="RecordTheCSharpGamesOwnStorageFixture"/>): see <see cref="CS_CASES"/>.
+    /// Dump/storage-dump.ts). The classic-demand and classic-tutorial cases are compared with the C# game's own recording
+    /// of them (Fixtures/storage-cs.json.gz, made by <see cref="RecordTheCSharpGamesOwnStorageFixture"/>): see <see cref="CS_CASES"/>.
     /// </summary>
     public class StorageViewsTests
     {
@@ -34,10 +34,13 @@ namespace WareFlow.Sim.Tests
         /// was booked for (EventSystem.BreakDown, ForkliftSystem.KeepsDestination), and another forklift finishes it. The
         /// snapshots to tick 10000 are the original's; at tick 30000 there is one more re-slot today (6, the original 5),
         /// 60 m more re-slot travel (396 m, the original 336 m) and the products' picks per hour and the day's travel per
-        /// move a little off, and from then on the floor plays out differently (other re-slots, other slots filled). Every
-        /// other case, and the cases' list itself, stays on the TypeScript game's fixture.
+        /// move a little off, and from then on the floor plays out differently (other re-slots, other slots filled).
+        /// classic-tutorial: the guided shift left on its welcome card hands the yard to the autopilot after half an hour
+        /// (SimTests.CS_CASES says what and why), so the clients' deliveries and orders fill and empty the racks from then:
+        /// the original's to tick 3000, the C# game's own from tick 10000. Every other case, and the cases' list itself,
+        /// stays on the TypeScript game's fixture.
         /// </summary>
-        static readonly HashSet<string> CS_CASES = new HashSet<string> { "classic-demand" };
+        static readonly HashSet<string> CS_CASES = new HashSet<string> { "classic-demand", "classic-tutorial" };
         const string CS_FIXTURE = "storage-cs.json";
 
         public static IEnumerable<object[]> Scenarios()
@@ -184,6 +187,11 @@ namespace WareFlow.Sim.Tests
 
         /// <summary>This file's folder in the source tree (where the fixtures are kept; the tests read the copies beside the build).</summary>
         static string SourceFolder([CallerFilePath] string path = "") => Path.GetDirectoryName(path);
+
+        /// <summary>The guided career's own recording is the TypeScript game's at every snapshot before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
+        [Fact]
+        public void TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover() =>
+            Fixture.GuidedCasesSameBeforeHandover(FIXTURE, CS_FIXTURE, CS_CASES, Opening, "views");
 
         /// <summary>
         /// The fixture shows what the section is for: products of every class, slots holding pallets, slots a pallet is on its
