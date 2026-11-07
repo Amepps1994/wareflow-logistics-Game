@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -11,7 +13,8 @@ namespace WareFlow.Sim.Tests
     /// <summary>
     /// Reads the fixtures the TypeScript game dumped (Fixtures/*.json.gz, made by the scripts in unity/Sim/Dump) and
     /// compares the C# port's own values with them: numbers exactly (the port computes the same doubles), objects key by
-    /// key whatever their order, a missing member the same as null.
+    /// key whatever their order, a missing member the same as null. The few cases the C# game plays differently on purpose
+    /// are compared with its own recordings instead (Fixtures/*-cs.json.gz: <see cref="Shots"/>, <see cref="WriteRecording"/>).
     /// </summary>
     public static class Fixture
     {
@@ -112,6 +115,62 @@ namespace WareFlow.Sim.Tests
                     return;
             }
         }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // The C# game's own recordings (Andrew's decision D-PARITY (b): the Unity game may differ from the TypeScript
+        // game one reviewed change at a time). A test lists the cases that differ on purpose, with why, and compares
+        // those with the C# game's own recording of them (Fixtures/<name>-cs.json.gz) at the TypeScript fixture's ticks;
+        // every other case stays on the TypeScript fixture. StorageViewsTests was the first.
+        // -------------------------------------------------------------------------------------------------------------
+
+        /// <summary>A case's snapshots: the TypeScript game's, or for one of <paramref name="csCases"/> the C# game's own.</summary>
+        public static JArray Shots(string tsFixture, string csFixture, ICollection<string> csCases, string name) =>
+            (JArray)Load(csCases.Contains(name) ? csFixture : tsFixture)[name];
+
+        /// <summary>Whose recording a case is compared with, for a failure message.</summary>
+        public static string Whose(string tsFixture, string csFixture, ICollection<string> csCases, string name) =>
+            csCases.Contains(name) ? $"the C# game's own recording ({csFixture})" : $"the TypeScript game's ({tsFixture})";
+
+        /// <summary>
+        /// One case played as the comparisons play a single opening (effects drained every 60 ticks) and read at the
+        /// TypeScript fixture's ticks for it: a list of { tick, <paramref name="key"/>: what <paramref name="valueOf"/> reads }.
+        /// </summary>
+        public static JArray Play(string tsFixture, string name, GameState opening, string key, Func<GameState, JToken> valueOf)
+        {
+            var sim = new Simulation(opening);
+            var shots = new JArray();
+            int i = 0;
+            foreach (var shot in (JArray)Load(tsFixture)[name])
+            {
+                int at = (int)shot["tick"];
+                while (i < at)
+                {
+                    sim.Tick();
+                    if (i % 60 == 0) sim.DrainEffects();
+                    i++;
+                }
+                shots.Add(new JObject { ["tick"] = at, [key] = valueOf(sim.state) });
+            }
+            return shots;
+        }
+
+        /// <summary>Why a recorder is skipped, and how to run it.</summary>
+        public const string RECORD =
+            "Records a C# game's own fixture: take this Skip off, run it once (dotnet test --filter \"FullyQualifiedName~Record\"), " +
+            "put the Skip back and commit the file with what changed and why.";
+
+        /// <summary>Writes a C# game's own recording (gzipped JSON, as the dumps write theirs) into the source tree's Fixtures folder.</summary>
+        public static void WriteRecording(string csFixture, JObject cases)
+        {
+            string path = Path.Combine(SourceFolder(), "Fixtures", csFixture + ".gz");
+            using (var file = File.Create(path))
+            using (var gz = new GZipStream(file, CompressionLevel.Optimal))
+            using (var w = new StreamWriter(gz, new UTF8Encoding(false)))
+                w.Write(cases.ToString(Formatting.None));
+        }
+
+        /// <summary>This file's folder in the source tree (where the fixtures are kept; the tests read the copies beside the build).</summary>
+        static string SourceFolder([CallerFilePath] string path = "") => Path.GetDirectoryName(path);
 
         /// <summary>The keys of a JSON object, in the order it lists them.</summary>
         public static List<string> Keys(JToken obj)

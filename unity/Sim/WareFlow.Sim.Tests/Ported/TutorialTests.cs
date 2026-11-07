@@ -318,8 +318,10 @@ namespace WareFlow.Sim.Tests.Ported
             Assert.True(h.Run(120, () => h.s.trucks[TUTORIAL_TRUCK]?.checkedIn == true), "the tutorial truck reached the gate");
             Assert.True(h.cmd.AssignDock(TUTORIAL_TRUCK, "D2").ok);
             Assert.True(h.Run(1800, () => h.s.tutorial.step == TUTORIAL_STEP.stock), "the inbound load was put away");
-            // reading the stock list as long as they like: the order still waits
-            h.Run(600);
+            // reading the stock list a long while: the order still waits. (The original read it for 600 s, 100 game minutes; since
+            // the shift stops holding the yard after half an hour on a step, this reads it just under that, the longest the old
+            // hold still holds alone. What a longer read does now: the guided shift's wait tests in FirstShiftDoorTests.)
+            h.Run(Format.SimSecondsFromGameMinutes(ProgressionSystem.TUTORIAL_WAIT_YARD) - 10);
             Assert.True(Describe.ShipmentStatusText(sh, h.s) != "Delayed", "held while the player is on the stock step");
             h.cmd.TutorialAdvance(TUTORIAL_STEP.load);
             double deadline = sh.deadline;
@@ -331,7 +333,10 @@ namespace WareFlow.Sim.Tests.Ported
         public void SkippingTheGuidedShiftStartsTheClientsFlowsFromThatMoment()
         {
             var h = Create(tutorial: true);
-            h.Run(1800); // half an hour of reading the welcome card: every opening flow is long overdue
+            // a long read of the welcome card: every opening flow is overdue (they were due 16 and 22 game minutes in). The
+            // original read it for 1800 s, five game hours; since the shift hands the yard over after half an hour on a step,
+            // and the flows start then, this reads it just under that.
+            h.Run(Format.SimSecondsFromGameMinutes(ProgressionSystem.TUTORIAL_WAIT_YARD) - 10);
             int before = h.s.shipments.Count;
             h.cmd.SkipTutorial();
             double at = h.s.time;

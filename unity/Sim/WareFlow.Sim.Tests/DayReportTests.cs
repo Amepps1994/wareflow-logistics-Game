@@ -15,6 +15,7 @@ namespace WareFlow.Sim.Tests
     /// (as recorded, and with the trucks held up at the sorting area or the gate), what the upgrades noted so far were
     /// expected to ease against what that day showed, and the day's choices (as they are, and with services, off-peak
     /// deliveries and rebookings made), compared word for word (Fixtures/dayReport-ts.json.gz, made by Dump/dayReport-dump.ts).
+    /// The guided career left untouched is compared with the C# game's own recording (dayReport-cs.json.gz): see <see cref="CS_CASES"/>.
     /// </summary>
     public class DayReportTests
     {
@@ -203,11 +204,21 @@ namespace WareFlow.Sim.Tests
             }
         }
 
-        [Theory]
-        [MemberData(nameof(Scenarios))]
-        public void ReportsTheDayAsTheTypeScriptGameDoes(string name)
+        const string FIXTURE = "dayReport-ts.json";
+
+        /// <summary>
+        /// The cases compared with the C# game's own recording (dayReport-cs.json) at the same ticks, where the game plays
+        /// differently on purpose (SimTests.CS_CASES says what and why). classic-tutorial: the original closed day 1 at
+        /// -$9,164 (revenue $1,291, penalties $7,280, 3 shipments) with the guided shift holding the yard all day; the C#
+        /// game hands the yard over after half an hour and closes it in profit, and its Fix-first advice for the delivery
+        /// left waiting for a door says the guided shift holds the autopilot, not to buy Operations software.
+        /// </summary>
+        static readonly HashSet<string> CS_CASES = SimTests.CS_CASES;
+        const string CS_FIXTURE = "dayReport-cs.json";
+
+        /// <summary>A case played as the comparison plays it: every opening a step at a time, the decisions noted at each of the fixture's ticks, and the report read there.</summary>
+        static IEnumerable<(int at, JToken report)> Play(string name, JArray shots)
         {
-            var shots = (JArray)Fixture.Load("dayReport-ts.json")[name];
             var sims = Openings(name).Map(s => new Simulation(s));
             var notes = new List<DecisionNote>();
             int i = 0;
@@ -225,16 +236,44 @@ namespace WareFlow.Sim.Tests
                 }
                 var states = sims.Map(sim => sim.state);
                 NoteDecisions(states, notes);
-                var d = Fixture.Diff(shot["report"], ReportOf(states, notes), 30);
-                if (d.Count > 0) throw new XunitException($"{name}: the day report differs from the TypeScript game's at tick {at}:\n  " + string.Join("\n  ", d));
+                yield return (at, ReportOf(states, notes));
             }
         }
 
-        /// <summary>The comparison is not an empty one: the fixture holds every kind of line the card can show.</summary>
+        [Theory]
+        [MemberData(nameof(Scenarios))]
+        public void ReportsTheDayAsTheTypeScriptGameDoes(string name)
+        {
+            var shots = Fixture.Shots(FIXTURE, CS_FIXTURE, CS_CASES, name);
+            int k = 0;
+            foreach (var (at, report) in Play(name, shots))
+            {
+                var d = Fixture.Diff(shots[k++]["report"], report, 30);
+                if (d.Count > 0) throw new XunitException($"{name}: the day report differs from {Fixture.Whose(FIXTURE, CS_FIXTURE, CS_CASES, name)} at tick {at}:\n  " + string.Join("\n  ", d));
+            }
+        }
+
+        /// <summary>Records the C# game's own reports for the cases in <see cref="CS_CASES"/> (Fixtures/dayReport-cs.json.gz), at the TypeScript fixture's ticks.</summary>
+        [Fact(Skip = Fixture.RECORD)]
+        public void RecordTheCSharpGamesOwnDayReportFixture()
+        {
+            var o = new JObject();
+            foreach (var name in CS_CASES)
+            {
+                var shots = new JArray();
+                foreach (var (at, report) in Play(name, (JArray)Fixture.Load(FIXTURE)[name])) shots.Add(new JObject { ["tick"] = at, ["report"] = report });
+                o[name] = shots;
+            }
+            Fixture.WriteRecording(CS_FIXTURE, o);
+        }
+
+        /// <summary>The comparison is not an empty one: what the cases are compared with (the TypeScript fixture, or the C# game's own recording for its own cases) holds every kind of line the card can show.</summary>
         [Fact]
         public void TheFixtureHoldsEveryKindOfLine()
         {
-            var all = Fixture.Load("dayReport-ts.json").ToString(Newtonsoft.Json.Formatting.None);
+            var compared = new JArray();
+            foreach (var p in ((JObject)Fixture.Load(FIXTURE)).Properties()) compared.Add(Fixture.Shots(FIXTURE, CS_FIXTURE, CS_CASES, p.Name));
+            var all = compared.ToString(Newtonsoft.Json.Formatting.None);
             foreach (var words in new[]
             {
                 "\"headline\":\"A day in profit\"", "In profit, every shipment on time", "In profit, but ", "\"vsPrevious\":-", "\"siteId\":\"riverside\"", ", mostly at ",

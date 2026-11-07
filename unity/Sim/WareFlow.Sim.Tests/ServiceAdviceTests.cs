@@ -13,15 +13,27 @@ namespace WareFlow.Sim.Tests
     /// tests, and at each one the advice over the fleet list, each forklift's line in its panel and the cover it has left,
     /// compared value for value and word for word (Fixtures/serviceAdvice-ts.json.gz, made by Dump/serviceAdvice-dump.ts).
     /// A headless game never pays a call-out nor books a service, so each checkpoint is also read with the state nudged as
-    /// the dump nudges it (call-outs in the ledger, services under way, booked or done, cash tight), then put back.
+    /// the dump nudges it (call-outs in the ledger, services under way, booked or done, cash tight), then put back. The
+    /// guided career left untouched is compared with the C# game's own recording (serviceAdvice-cs.json.gz): see
+    /// <see cref="SimTests.CS_CASES"/>.
     /// </summary>
     public class ServiceAdviceTests
     {
         const double HOUR = 60 * Balance.SIM_SECONDS_PER_GAME_MINUTE;
 
+        const string FIXTURE = "serviceAdvice-ts.json";
+
+        /// <summary>
+        /// The cases compared with the C# game's own recording (serviceAdvice-cs.json) at the same ticks, where the game plays
+        /// differently on purpose (SimTests.CS_CASES says what and why): classic-tutorial's forklifts work the clients'
+        /// trucks from the yard's handover on, so their hours, batteries and cover are their own from then.
+        /// </summary>
+        static readonly HashSet<string> CS_CASES = SimTests.CS_CASES;
+        const string CS_FIXTURE = "serviceAdvice-cs.json";
+
         public static IEnumerable<object[]> Scenarios()
         {
-            foreach (var p in ((JObject)Fixture.Load("serviceAdvice-ts.json")).Properties()) yield return new object[] { p.Name };
+            foreach (var p in ((JObject)Fixture.Load(FIXTURE)).Properties()) yield return new object[] { p.Name };
         }
 
         /// <summary>What the HUD reads, as Dump/serviceAdvice-dump.ts builds it.</summary>
@@ -148,7 +160,7 @@ namespace WareFlow.Sim.Tests
         [MemberData(nameof(Scenarios))]
         public void AdvisesAsTheTypeScriptGameDoes(string name)
         {
-            var shots = (JArray)Fixture.Load("serviceAdvice-ts.json")[name];
+            var shots = Fixture.Shots(FIXTURE, CS_FIXTURE, CS_CASES, name);
             var sim = new Simulation(SimTests.Opening(name));
             int i = 0;
             foreach (var shot in shots)
@@ -161,8 +173,17 @@ namespace WareFlow.Sim.Tests
                     i++;
                 }
                 var d = Fixture.Diff(shot["views"], Readings(sim.state), 30);
-                if (d.Count > 0) throw new XunitException($"{name}: the service advice differs from the TypeScript game's at tick {at}:\n  " + string.Join("\n  ", d));
+                if (d.Count > 0) throw new XunitException($"{name}: the service advice differs from {Fixture.Whose(FIXTURE, CS_FIXTURE, CS_CASES, name)} at tick {at}:\n  " + string.Join("\n  ", d));
             }
+        }
+
+        /// <summary>Records the C# game's own readings of the cases in <see cref="CS_CASES"/> (Fixtures/serviceAdvice-cs.json.gz), at the TypeScript fixture's ticks.</summary>
+        [Fact(Skip = Fixture.RECORD)]
+        public void RecordTheCSharpGamesOwnServiceAdviceFixture()
+        {
+            var o = new JObject();
+            foreach (var name in CS_CASES) o[name] = Fixture.Play(FIXTURE, name, SimTests.Opening(name), "views", Readings);
+            Fixture.WriteRecording(CS_FIXTURE, o);
         }
     }
 }

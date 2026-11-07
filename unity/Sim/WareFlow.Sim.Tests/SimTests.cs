@@ -9,10 +9,29 @@ namespace WareFlow.Sim.Tests
     /// <summary>
     /// The whole simulation against the TypeScript game: the same opening, the same ticks, and the whole game state
     /// compared value for value at each snapshot the dump took (Fixtures/sim-ts.json.gz, made by Dump/sim-dump.ts). The
-    /// first snapshot that differs fails the test with the paths that differ.
+    /// first snapshot that differs fails the test with the paths that differ. The guided career left untouched is compared
+    /// with the C# game's own recording instead (see <see cref="CS_CASES"/>).
     /// </summary>
     public class SimTests
     {
+        const string FIXTURE = "sim-ts.json";
+
+        /// <summary>
+        /// The cases where the C# game differs from the TypeScript game on purpose (Andrew's decision D-PARITY (b): one
+        /// reviewed change at a time), checked against the C# game's own recording, sim-cs.json, at the same ticks.
+        /// classic-tutorial: the guided shift left on its welcome card. The original held the yard for it all day: the
+        /// autopilot off, no client truck booked, TRK-2481 at the gate and TRK-2489 in staging billing detention until
+        /// midnight (day 1 closed at -$9,164, $7,280 of it detention). The C# game notes when each step began
+        /// (TutorialState.stepAt, the only difference until then: 0.367 s, noted at the first tutorial check, tick 11) and,
+        /// once a step has waited half an hour for the player (tick 5441), hands the yard to the autopilot
+        /// (TutorialState.handoverAt): the clients' flows start and their trucks are docked; at an hour it docks the shift's
+        /// own two trucks too (TRK-2481 at tick 10815, TRK-2489 at tick 10995), which bill no detention once the yard is
+        /// handed over (ProgressionSystem.TUTORIAL_WAIT_YARD, TUTORIAL_WAIT_OWN). Day 1 closes at +$7,666 with 40 shipped.
+        /// Every other case, and the cases' list itself, stays on the TypeScript game's fixture.
+        /// </summary>
+        public static readonly HashSet<string> CS_CASES = new HashSet<string> { "classic-tutorial" };
+        const string CS_FIXTURE = "sim-cs.json";
+
         /// <summary>A newly opened site, as the dump opens one: level 3, at the start of day 1.</summary>
         static GameState Site(string id, int seed)
         {
@@ -39,14 +58,14 @@ namespace WareFlow.Sim.Tests
 
         public static IEnumerable<object[]> Scenarios()
         {
-            foreach (var p in ((JObject)Fixture.Load("sim-ts.json")).Properties()) yield return new object[] { p.Name };
+            foreach (var p in ((JObject)Fixture.Load(FIXTURE)).Properties()) yield return new object[] { p.Name };
         }
 
         [Theory]
         [MemberData(nameof(Scenarios))]
         public void MatchesTheTypeScriptGame(string name)
         {
-            var shots = (JArray)Fixture.Load("sim-ts.json")[name];
+            var shots = Fixture.Shots(FIXTURE, CS_FIXTURE, CS_CASES, name);
             var sim = new Simulation(Opening(name));
             int i = 0;
             foreach (var shot in shots)
@@ -59,8 +78,21 @@ namespace WareFlow.Sim.Tests
                     i++;
                 }
                 List<string> d = Fixture.Diff(shot["state"], Fixture.ToJson(sim.state), 40);
-                if (d.Count > 0) throw new XunitException($"{name}: the state differs from the TypeScript game at tick {at}:\n  " + string.Join("\n  ", d));
+                if (d.Count > 0) throw new XunitException($"{name}: the state differs from {Fixture.Whose(FIXTURE, CS_FIXTURE, CS_CASES, name)} at tick {at}:\n  " + string.Join("\n  ", d));
             }
+        }
+
+        /// <summary>
+        /// Records the C# game's own snapshots of the cases in <see cref="CS_CASES"/> (Fixtures/sim-cs.json.gz), played as
+        /// the comparison above plays them, at the ticks the TypeScript fixture has them. For a deliberate change only,
+        /// with the values it moves listed in its commit.
+        /// </summary>
+        [Fact(Skip = Fixture.RECORD)]
+        public void RecordTheCSharpGamesOwnSimFixture()
+        {
+            var o = new JObject();
+            foreach (var name in CS_CASES) o[name] = Fixture.Play(FIXTURE, name, Opening(name), "state", s => Fixture.ToJson(s));
+            Fixture.WriteRecording(CS_FIXTURE, o);
         }
 
         /// <summary>The comparison itself: the opening matches the first snapshot, and is told apart from the last.</summary>
