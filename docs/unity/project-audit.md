@@ -46,6 +46,12 @@ the 26 defects are fixed (BUG-01 only for the manual pick-up; the re-slot half w
 with 0 failures, the acceptance check and the peaks baseline reproduce exactly, and the player builds and passes its
 smoke check. Details and what is still unverified are in the [implementation log](implementation-log.md).
 
+**Stage 2 outcome (2026-11-06).** After Andrew's decisions (backlog section 1), seven more packages (G to M) and the
+fixes found by running the player and by a second independent review are merged: all 26 defects are now fixed
+(BUG-01's re-slot half, BUG-25 and BUG-26 in stage 2). The player gained a benchmark and a leak check (45 world
+rebuilds, every mesh count back exactly), the save-failure card, rebinding, the breakdown card and "Since your
+upgrade" were seen in pictures, and the C# side has a CI workflow. See the implementation log, section 7.
+
 **The most important constraint.** Because the simulation is checked value for value against fixtures recorded from
 the TypeScript game, any change of simulation behaviour breaks those parity tests unless it is gated off in them. New
 gameplay therefore needs a decision about whether the Unity simulation may now diverge from the 1.x game (backlog
@@ -130,12 +136,12 @@ What a new player meets that is weak (stage 1 targets the first four):
 ## 4. Defects confirmed by the audit
 
 Severity: S1 blocker, S2 major, S3 minor, S4 cosmetic. "Confirmed" means a second reader opened the code and agreed;
-none of these was reproduced by running the game unless stated. Stage 1 status is in the
+none of these was reproduced by running the game unless stated. Stage 1 and stage 2 status is in the
 [implementation log](implementation-log.md).
 
-| ID | Sev | Defect | Where | Stage 1 |
+| ID | Sev | Defect | Where | Stage 1 (stage 2) |
 | --- | --- | --- | --- | --- |
-| BUG-01 | S2 | A forklift breakdown during a manual pick-up or a re-slot move leaves an orphaned job no forklift can take; the pallet stays claimed, so a docked truck can hold its door for good and the dock panel says forklifts are on the way. Inherited from the TypeScript game | `Sim/Systems/EventSystem.cs` BreakDown | F: fixed for a manual pick-up (regression tests); the re-slot half held back for parity (backlog RESLOT-1) |
+| BUG-01 | S2 | A forklift breakdown during a manual pick-up or a re-slot move leaves an orphaned job no forklift can take; the pallet stays claimed, so a docked truck can hold its door for good and the dock panel says forklifts are on the way. Inherited from the TypeScript game | `Sim/Systems/EventSystem.cs` BreakDown | F: fixed for a manual pick-up (regression tests); the re-slot half held back for parity. Stage 2, G: fixed, the move keeps its booked slot (regression tests; the `classic-demand` storage fixture re-recorded from C# under D-PARITY b) |
 | BUG-02 | S2 | A failed autosave is retried every frame (whole-network serialisation, an exception and a log line per frame) and the player is never told | `Game/GameRunner.cs` Update/Save | B: fixed (waits 30 s, Saving failed card) |
 | BUG-03 | S2 | With Show Title off (editor), an unreadable slot 1 is silently replaced by a new game; the editor writes the player's real saves folder | `Game/GameRunner.cs` Awake | B: fixed |
 | BUG-04 | S2 | Every world rebuild (site switch, load, new game, dock direction, conveyor or sorter/breakroom change) leaks all static-world meshes; size unmeasured | `Game/WorldView.cs` Rebuild and the World builders | D: fixed (OwnedMesh; counter in the debug panel) |
@@ -159,8 +165,8 @@ none of these was reproduced by running the game unless stated. Stage 1 status i
 | BUG-22 | S4 | Sound credits show raw file ids for five samples | `Game/SoundCredits.cs` | E: fixed |
 | BUG-23 | S4 | The collapsed right panel is rebuilt every 0.4 s; a removed decision card is still updated every frame; a static list of headlight renderers grows for ever | `Game/HudPanel.cs`, `Game/Hud.cs`, `Game/WorldNight.cs` | E, D: fixed |
 | BUG-24 | S4 | Per-frame strings and collections in the world sync grow with the number of pallets (GC cost unmeasured) | `Game/WorldPallets.cs`, `WorldView.cs`, `WorldOffice.cs`, `WorldHub.cs`, `WorldConveyors.cs` | D: fixed |
-| BUG-25 | S4 | The installer packs any stray file left in the player folder | `unity/Installer/build-installer.ps1` | backlog (INST-1) |
-| BUG-26 | S4 | The player ships no font licence (OFL) or third-party notices beside the sound credits | `Game/Editor/BuildTools.cs` | backlog (LIC-1) |
+| BUG-25 | S4 | The installer packs any stray file left in the player folder | `unity/Installer/build-installer.ps1` | stage 2, I: fixed, a fixed file list; anything else is named and left out, nothing deleted (VERIFIED: on the stage 2 player 11 entries packed, the don't-ship folder left out, the folder unchanged; stray files warned about and left out on a scratch copy of an older player, by package I) |
+| BUG-26 | S4 | The player ships no font licence (OFL) or third-party notices beside the sound credits | `Game/Editor/BuildTools.cs` | stage 2, I: fixed, OFL.txt and THIRD-PARTY-NOTICES.txt beside the exe (VERIFIED on the built player); the build fails without them (CODE REVIEWED, not run); licence verdicts left to a person (LIC-2) |
 
 Not defects after checking: the rewards that skip the day's revenue figures match the TypeScript game and are an
 operating-profit view (a presentation gap, backlog FIN-1); the title backdrop going still is inherited and may be

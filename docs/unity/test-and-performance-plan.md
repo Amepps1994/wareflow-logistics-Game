@@ -14,7 +14,7 @@ what stage 1 adds, and how performance will be measured. Status words: **VERIFIE
 | Screenshots with the HUD | `WareFlow.Game.EditorTools.HudShot.Run` (play mode in batch; steps such as `new:guided`, `tut:N`, `truck:ID`, `help:on`, `run:N`) | see `unity/README.md` | VERIFIED 2026-11-06: baseline pictures of the guided shift's dock step, the truck panel and the help taken (0.4 min a run with a warm Library) |
 | Player smoke check | `WareFlow.exe -wareflowSmoke -wareflowShot x.png` | | Before stage 1 it always exited 0 and could hang on a bad path. After package B: VERIFIED exit 0 with the picture written, exit 1 when the picture cannot be written or an error is logged |
 | Unity Test Framework (edit/play mode) | none | | MISSING: no test assemblies under `Assets`; `com.unity.test-framework` is only a transitive dependency |
-| CI | `.github/workflows/ci.yml` runs only the TypeScript game (typecheck, lint, tests, `sim:test`, Vite build); ESLint ignores `unity/` | GitHub Actions | MISSING for C#/Unity |
+| CI | `.github/workflows/ci.yml` runs only the TypeScript game (typecheck, lint, tests, `sim:test`, Vite build); ESLint ignores `unity/` | GitHub Actions | MISSING for C#/Unity at Phase 0; stage 2 added `.github/workflows/unity-sim.yml` (not yet run on GitHub) |
 
 The Unity log of every batch run also shows an `ArgumentOutOfRangeException` from `UnityEditor.Search.SearchDatabase`
 at editor start-up (Unity's own search indexer, not game code); it does not affect the run.
@@ -72,7 +72,7 @@ and frame-time numbers (below) until the benchmark exists.
 5070 Ti (driver 32.0.16.2101) and Intel Graphics (driver 32.0.101.9150), Windows 11 Pro 10.0.26300. Andrew also
 benches the integrated GPU.
 
-**Today:** no Unity measurement exists (`docs/steam/performance-matrix.md` is the Electron game). The audit found
+**Phase 0 (before stage 2; results below):** no Unity measurement existed (`docs/steam/performance-matrix.md` is the Electron game). The audit found
 likely costs by reading the code, none measured: per-frame string and collection allocations that grow with pallets
 (world sync), per-frame arrays in rain and snow, the right-hand panel rebuilt every 0.4 s even when collapsed, about
 three renderers per pallet and one per conveyor roller, SSAO and four shadow cascades not tiered at Low. Incremental
@@ -90,3 +90,41 @@ GC is on (`ProjectSettings.asset` `gcIncremental: 1`), which softens GC spikes.
    allocation in `WorldView.Update` under 1 KB a frame in clear weather; memory flat across 20 site switches.
 4. Memory: a live count of tracked world meshes (stage 1, package D) and the Memory Profiler across 20 site switches
    and 10 dock-direction changes.
+
+**Stage 2 results (2026-11-06; PROVISIONAL: nobody was at the PC, which makes timings noisy, and the player ran in a
+1920 × 1080 window rather than full screen).** The bench (`-wareflowBench`, `Game/BenchRun.cs`) and the leak check
+(`-wareflowLeakCheck`, `Game/LeakCheck.cs`) exist and run on the built player; the unity README gives the command
+lines. Seed 20481, run on to 15:00 on day 1, 8 s warm-up and 10 s capture per preset, the camera holding four views:
+
+| Building, GPU | Preset | fps | p50 / p95 / p99 ms | main / render thread ms | GPU ms | draw calls | triangles |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| hub, RTX 5070 Ti | Ultra | 1072 | 0.91 / 1.13 / 1.27 | 0.71 / 0.37 | 0.67 | 1534 | 976 k |
+| hub, RTX 5070 Ti | High | 1084 | 0.89 / 1.15 / 1.29 | 0.73 / 0.37 | 0.61 | 1481 | 947 k |
+| hub, RTX 5070 Ti | Balanced | 1141 | 0.84 / 1.07 / 1.23 | 0.72 / 0.34 | 0.55 | 1338 | 878 k |
+| hub, RTX 5070 Ti | Low | 1370 | 0.65 / 0.83 / 3.62 | 0.64 / 0.31 | 0.32 | 898 | 382 k |
+| classic, RTX 5070 Ti (first bench) | Ultra | 1214 | 0.78 / 1.03 / 1.13 | 0.63 / 0.33 | (old mean) | 1006 | 834 k |
+| classic, RTX 5070 Ti (first bench) | Low | 1514 | 0.58 / 0.72 / 3.28 | 0.57 / 0.28 | (bad reading) | 499 | 316 k |
+| hub, Intel Graphics | Ultra | 83 | 12.86 / 13.48 / 13.89 | 1.34 / 0.55 | 11.97 | 1525 | 974 k |
+| hub, Intel Graphics | High | 88 | 11.94 / 13.33 / 13.62 | 1.36 / 0.55 | 11.39 | 1478 | 946 k |
+| hub, Intel Graphics | Balanced | 100 | 10.71 / 11.41 / 11.89 | 1.24 / 0.52 | 9.96 | 1307 | 865 k |
+| hub, Intel Graphics | Low | 179 | 5.87 / 6.30 / 7.81 | 0.90 / 0.37 | 5.48 | 906 | 385 k |
+
+The RTX hub rows are from the bench after `aef8264` (on `480af9d`, while the test suite ran beside it); the classic
+and Intel rows are from the first bench, before it. That first bench averaged a time over every frame, counting a
+frame with no reading as 0, and on the RTX GPU Frame Time sometimes read a huge negative number ("bad reading"); the
+bench now leaves such readings out and averages a time over the frames that had one, so the first bench's RTX GPU
+times ("old mean") are not comparable. On the Intel GPU every frame had a reading. Both GPUs clear the provisional
+60 fps targets at every preset; the Intel GPU (picked with `-force-device-index 1`, which worked) is GPU-bound, and on
+the RTX the main thread and the GPU each take under a millisecond a frame. Release players fill no
+"Batches Count" or "GC Allocated In Frame"; the managed heap grew about 5 to 6 KB a frame on the RTX and 10 to 18 KB on
+the Intel GPU (`gc_growth_bytes_per_frame`, an estimate from below). The scene is light at that hour (the hub: one
+truck, two forklifts, about 30 cages), so it is not yet the "busy save" point 1 asks for; BENCH-PC in the backlog
+repeats it with someone at the PC.
+
+The leak check (classic building, seed 20481, an hour in): Dock 1 to Outbound and back ten times, five new games from
+the same seed, then twenty site switches (the first opens Riverside). **45 rebuilds, every count of world meshes and of all meshes
+back exactly to the first rebuild of its kind (0 off), materials, textures and game objects level, exit 0.** The
+first runs found two faults in the check itself (Riverside opened before the level-up landed, and new games from new
+seeds adding people's looks to a cache shared across games on purpose, 5 to 9 meshes a game (torsos and an arm),
+bounded by the vest, skin and hair colours and the desk flag); both fixed (`8a168fe`, `0b703b4`). "Memory in use" moves by up to about 12 MB within one kind of rebuild (and is
+about 45 MB higher once a second site is open); it is logged, not judged.

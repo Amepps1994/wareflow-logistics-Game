@@ -2,9 +2,9 @@
 # (the editor, the player and the installer are built on the PC; see unity/README.md). It runs on Windows because the
 # save tests rely on Windows file behaviour.
 # A push to main or a pull request that touches unity/ builds the tools, runs the acceptance scenario (the tutorial
-# opening's checks) and every test but the slowest whole-game comparisons with the TypeScript game. Each night that
-# brought new commits for the C# side, and on Run workflow, the whole suite runs, with the 36-run peaks suite judged
-# against the parcel hub's baseline and checked to reproduce it exactly.
+# opening's checks) and every test but the slowest whole-game comparisons with the TypeScript game. At night, when
+# main has changed for the C# side since the last nightly that passed, and on Run workflow, the whole suite runs, with
+# the 36-run peaks suite judged against the parcel hub's baseline and checked to reproduce it exactly.
 name: Unity sim
 
 on:
@@ -63,10 +63,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: dotnet test unity/Sim/WareFlow.Sim.Tests/WareFlow.Sim.Tests.csproj -nologo --filter "FullyQualifiedName!~WareFlow.Sim.Tests.SimTests.&FullyQualifiedName!~WareFlow.Sim.Tests.ViewTests.&FullyQualifiedName!~WareFlow.Sim.Tests.StorageViewsTests.&FullyQualifiedName!~WareFlow.Sim.Tests.TrafficViewsTests.&FullyQualifiedName!~WareFlow.Sim.Tests.TrafficCauseTests.&FullyQualifiedName!~WareFlow.Sim.Tests.DayReportTests.&FullyQualifiedName!~WareFlow.Sim.Tests.ServiceAdviceTests.&FullyQualifiedName!~WareFlow.Sim.Tests.OffPeakAdviceTests."
 
-  # Windows minutes are dear and the whole run is long, so a night with no new commits for the C# side is skipped (if
-  # the question cannot be answered, the run goes ahead)
+  # Windows minutes are dear and the whole run is long, so a night when main has not changed for the C# side since the
+  # last nightly that passed is skipped (if the question cannot be answered, the run goes ahead)
   changes:
-    name: New commits for the C# side
+    name: Changes for the C# side since the last nightly
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5

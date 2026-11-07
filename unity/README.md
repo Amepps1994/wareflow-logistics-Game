@@ -172,8 +172,9 @@ On GitHub, `.github/workflows/unity-sim.yml` runs them on a Windows runner. A pu
 touches `unity/` builds the tools, runs `acceptance` and every test but the eight slowest whole-game comparisons with
 the TypeScript game (`SimTests`, `ViewTests`, `StorageViewsTests`, `TrafficViewsTests`, `TrafficCauseTests`,
 `DayReportTests`, `ServiceAdviceTests` and `OffPeakAdviceTests`), which leaves nine in ten of the cases and about five
-minutes on the PC held to four processors. Each night that brought new commits for the C# side, and on Run workflow,
-the whole suite runs, then `peaks --baseline=tests/fixtures/peaks/baseline-hub.json`, whose numbers must also equal
+minutes on the PC held to four processors. At night, when main has changed under `unity/`, `tests/fixtures/peaks` or the
+workflow since the last nightly that passed (or that cannot be told, as before the first), and on Run workflow, the
+whole suite runs, then `peaks --baseline=tests/fixtures/peaks/baseline-hub.json`, whose numbers must also equal
 the baseline's. The quick set here is `pwsh unity/Sim/test.ps1 --filter "<the filter in the workflow>"`.
 
 ### The original's unit tests

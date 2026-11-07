@@ -1,7 +1,8 @@
 # WareFlow (Unity) implementation log
 
-Stage 1 of the 2026-11-06 master brief, on branch `claude/project-thread-5sd3tn` in `.worktrees/brief-2.1` (from main
-`9c16f93`). Nothing has been pushed. Evidence labels: **VERIFIED** (run and observed), **CODE REVIEWED** (read, and
+Stages 1 and 2 of the 2026-11-06 master brief, on branch `claude/project-thread-5sd3tn` in `.worktrees/brief-2.1`
+(from main `9c16f93`). Sections 1 to 6 are stage 1; section 7 is stage 2. Andrew approved pushing the branch on
+2026-11-06; it was pushed on 2026-11-07 with these docs, with no pull request, tag or release. Evidence labels: **VERIFIED** (run and observed), **CODE REVIEWED** (read, and
 compiled where stated), **UNTESTED**, **BLOCKED**. Defect IDs are the [audit](project-audit.md)'s; package IDs are the
 [backlog](improvement-backlog.md)'s.
 
@@ -186,3 +187,149 @@ commits (`b34c9ae`, `385af30`, `f9836fd`, `86f133d`, `dc7057a`, `b8c66d2`, `6473
 `86f133d` first, B needs `b8c66d2` and `84284b4` first, and C needs `647312f` and `3a3b481` first. No save format, no recorded fixture and no peaks baseline changed. Settings, profile and
 window files may now leave a `*.old` beside them for a moment during a write (removed after a good write). The one
 simulation change (F) is reverted with its merge, which also drops its tests.
+
+## 7. Stage 2 (2026-11-06)
+
+Andrew's decisions ("Fix all bugs and carry out recommended works, then push"): D-PARITY (b), D-ART (a), the
+pallet-level loop kept (backlog section 1). Stage 2 took the remaining bugs and the recommended next work: RESLOT-1,
+HUB-STOCK, REORDER-CHIP, KEYS-LAYOUT, the fitting-door guard, LIC-1, INST-1, CI-1, SAVE-2, SAVE-3, PERF-BENCH (with a
+leak check), SAVE-NOTICE-SHOT and A11Y-1. This is every known defect and the next work package the stage 1 handoff
+named. Not in this pass (backlog section 4): PLAYTEST, LIC-2 and KEYS-TRY (need a person); BENCH-PC (needs someone at
+the PC), and HUD-COST and REND-1, which wait on its numbers; TEST-PLAY, WAIT-1, INV-WATCH, SOAK-GATE, A11Y-WORLD and
+ART-1 (the next production and polish work); ORDERS-1, FIN-1, UPG-1, WORK-1, TUT-PICK, HUB-BAL and RESCUE (feature and
+balance work for a later stage).
+
+### 7.1 How it was done
+
+1. Seven packages (G to M) built in parallel, each in a fresh worktree reset to the stage 1 tip `4f9cb76`, none
+   running Unity. Each compiled the Game code against Unity's assemblies (0 warnings, 0 errors) and ran its own tests;
+   G, I, K, L and M also ran the whole suite on their branch (789 to 798 passed, 0 failed).
+2. Merged with `--no-ff` in the order G, L, H, J, K, I, M: one conflict (`unity/README.md`, K's Benchmark section
+   beside L's HudShot recipes, both kept).
+3. Then, on the merged code: the whole suite, acceptance, peaks, a player build, a smoke run, the installer, the leak
+   check and the bench on the player, and HudShot pictures of the states stage 1 could not show (the save failure,
+   rebinding, a breakdown on a pick-up order, "Since your upgrade"; floats under the roof are still not pictured).
+   Running the merged code (the suite, the player and the pictures) found five faults, fixed in their own commits
+   (section 7.3).
+4. An independent review (five reviewers, each followed by a skeptic) found eight defects, all fixed. A second check
+   (two skeptics per fix: does it fix the finding, does it break anything) found every fix holds and raised smaller
+   points, fixed in the same way (section 7.4).
+
+### 7.2 The packages
+
+- **G, re-slot (BUG-01 rest, RESLOT-1).** A move whose `to` is the slot it booked (a re-slot, a repack-bench move)
+  keeps that slot when a breakdown or a hand-back (the player's drive or pick-up order, a lane shut, a charge) puts it
+  back in the list: `ForkliftSystem.KeepsDestination`, used by `CancelTaskBack` and `EventSystem.BreakDown`. The
+  re-slot follow-up and `CancelTask` already handle that state. VERIFIED (`BreakdownRecoveryTests`: 5 cases fail
+  without the fix). The `classic-demand` storage case now reads a C# recording (`Fixtures/storage-cs.json.gz`): its
+  first difference is at tick 30000 (one more re-slot, 5 to 6), after a re-slot is handed back at tick 21350. Every
+  other storage case stays on the TypeScript fixture, and peaks reproduced its baseline exactly.
+- **H, the HUD's truth.** `Sim/UiModel/StockViews.cs` gives the Stock page its words: at a hub the holding rows and
+  cages, what the strategy steers there (the forklifts' put-backs and idle tidying; the sorters push to the nearest
+  free place whatever is chosen), rows H1, H2 and so on. The Reorder chip is off, with the reason, where `ReorderSku`
+  would refuse (cold room, no client, a delivery booked, the credit line). Keys that go by position do only that on any
+  layout, and `[` `]` go by the character typed; a binding that clashes on the layout is refused. A door being fitted
+  with a conveyor offers the truck of the order staged there. The Stock words, the chip's check and the door rule
+  are VERIFIED by `StockViewsTests` and `FittingDoorTests`, and the hub page was seen in pictures. The keys are CODE
+  REVIEWED (compiled; `[` `]` and a layout clash not tried on any layout; other layouts need a system setting
+  changed), and the off Reorder chip's look is CODE REVIEWED (not pictured).
+- **I, licences, installer, CI (BUG-25, BUG-26, LIC-1, INST-1, CI-1).** BuildTools copies `OFL.txt`,
+  `THIRD-PARTY-NOTICES.txt` and `SOUND-CREDITS.md` beside the exe and fails the build without them; the notices are
+  taken from each package's own licence files, and `ShippedNoticesTests` checks them against `packages-lock.json`.
+  The installer packs a fixed list, warns about anything else and deletes nothing. `.github/workflows/unity-sim.yml`
+  runs the tests (all but eight slow comparison classes) and acceptance on pushes and PRs touching `unity/`, and the
+  whole suite and peaks at night when main has changed for the C# side, or on request. Eleven rows were added to
+  `docs/steam/asset-license-inventory.csv`; those a person must judge say REQUIRES HUMAN CHECK (backlog LIC-2).
+  VERIFIED: the player build has the three files; the installer built from it packs 11 entries, leaves out the
+  don't-ship folder and leaves the player folder as it was. The workflow has not run on GitHub yet (UNTESTED).
+- **J, saves (SAVE-2, SAVE-3).** `Game/SlotStore.cs` holds the slot files with no Unity in it (`SlotStoreTests`). An
+  unreadable slot whose `.bak` loads offers Restore the backup, which keeps the unreadable file as
+  `slotN.json.unreadable` (never deleted); a save from a newer version says so; Export works for any slot; Import gives
+  the original game's two messages. VERIFIED by tests and in a picture of the title screen with a cut-down slot 1 and
+  a version-12 slot 2; the Restore click was not made in a running game.
+- **K, bench and leak check (PERF-BENCH).** `-wareflowBench` times the four Graphics presets on a seeded game at 15:00
+  on day 1 with a fixed camera path; `-wareflowLeakCheck` rebuilds the world 45 times and holds each mesh count to the
+  first rebuild of its kind; `Game/CheckReport.cs` (no Unity) has the arithmetic, tested by `CheckReportTests`. Results
+  are in the [test plan](test-and-performance-plan.md), section 4.
+- **L, HudShot steps (SAVE-NOTICE-SHOT).** `savefail:on|off`, `rebind:<id>[:<key>]`, `pickup:<forklift>:<pallet>`,
+  `breakdown:<forklift>` (a new debug command, `BreakDownForklift`, through the breakdown event's own code; the random
+  path's draws unchanged), `buy:<upgrade>` and `report:next`, with README recipes.
+- **M, accessibility (A11Y-1).** Settings → Accessibility: high contrast (from the next start; the Theme tokens are
+  properties with a stronger set, and a focus ring), camera speed, pause while reading (help or Settings open), an
+  interface size up to 150 % (stepping down where the window cannot keep 1280 × 720 of HUD), and levels for world
+  sounds, alerts and ambience; reduced motion now also holds the selection, the pins, the counting figures and the
+  notice timers still. `Game/Accessibility.cs` (no Unity) and `AccessibilityTests`. The defaults are unchanged (CODE REVIEWED: the
+  standard values were read, not compared picture for picture).
+
+### 7.3 Faults found by running the merged code
+
+| Fault | Fix |
+| --- | --- |
+| The suite could throw from the conveyor-line cache when two hub games built a line at once (seen once by H) | `a4fcc0d`: the cache is locked like the layout cache |
+| The leak check stopped: "Riverside could not be opened: Opens at network level 2" (the level-up lands when the progression next looks, every 30 ticks) | `8a168fe`: waits 30 ticks; each count also names the meshes that grew |
+| The leak check failed on new games: 5 to 9 more meshes a game, people's torsos (and an arm), cached across games on purpose by vest, skin, hair and the desk flag (bounded) | `0b703b4`: the five new games start from one seed, so the first warms the cache |
+| Classic Stock page: "1 pallets reserved for orders" (as in 1.x) | `1ba1ffe` |
+| Bench on the RTX: GPU times such as -768102267 ms on some frames (a missed reading) | `aef8264`: negative or over-10 s readings left out and counted |
+
+### 7.4 Independent review
+
+| Finding | Sev | Fix |
+| --- | --- | --- |
+| The nightly's "anything new?" check missed a branch merged more than 25 h after its last commit (the commits API hides such a merge), so the whole suite and peaks were skipped | medium | `3fee147`, then `2121023`: compare with the last nightly that passed (the two trees), not a time window |
+| A good save another program held open was cached as unreadable, and Restore the backup then moved it aside for the older backup | low | `f76f3b9`, then `1fa7683`: Restore reads the slot afresh; only a sharing or lock violation counts as "held open, try again", any other read failure as damage |
+| At a hub the Nearest line promised nearest put-backs, but cages the sort benches scanned go back by demand under Nearest too | low | `274abb3`, then `b8af2b0` (below) |
+| The bench's saves-folder guard passed `-wareflowSaveDir` with no folder, so it would set Graphics to Low in the player's own settings | low | `f453a9e`: the same rule as `SaveDir` (VERIFIED: the player refuses, exit 1, and no saves folder was made) |
+| The interface size modelled uGUI's match in powers of two; UI Toolkit mixes in a straight line, so non-16:9 windows got less room than promised | low | `225d3e5` (+ test pins) |
+| High contrast lowered the B class badge to 3.8 : 1; six colour copies kept the last editor session's set | low | `480af9d` |
+| The breakdown event's `caught` flag was shared by every game in the process (tests run games on parallel threads) | low | `8192bbb`: one per thread |
+
+Refuted: the leak check still starting new games from new seeds (fixed already in `0b703b4`). Raised by the second
+check and fixed in `b8af2b0`: a picked-up cage left on the forks was stored without counting its scan (as 1.x does),
+so under Nearest it went to the nearest place; it now counts it like every other put-back (SIM, D-PARITY b,
+`PickUpStoreTests`). The classic building's Nearest line says the same once a sorting area is built. The staging-lane
+test resolves the real put-away again and checks it lands where By demand would, not where Nearest puts stock never
+scanned. A stale comment on the conveyor cache.
+
+### 7.5 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Game code compiles against Unity 6000.6.8f1's assemblies | the scratch project (Game, Game/Editor, Sim): 0 warnings, 0 errors after the merges and after the fix rounds; and every player build | VERIFIED |
+| Full suite after merging (`a4fcc0d`) | **846 passed, 14 skipped, 0 failed of 860** (25 min; stage 1 ended at 786/14/0 of 800) | VERIFIED |
+| Final run on `2121023` | suite **850 passed, 14 skipped, 0 failed of 864** (24 min of test time; 58 min on the clock, the PC being busy) | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 after merging; 19/19 on the final code | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass and 426 of 426 leaves equal the baseline after merging; gates pass and 426 of 426 leaves equal the baseline on the final code | VERIFIED |
+| Mutation checks | `PickUpStoreTests` and the classic put-back test both fail with the scan taken out of both put-backs at once (one run, on the working tree that became `b8af2b0`); in the packages' own runs, the re-slot tests fail without G's fix (5 cases) and `ShippedNoticesTests` catch a wrong package version and a missing notice. That the held-file save test fails on the code before `f76f3b9` is CODE REVIEWED only | VERIFIED |
+| Windows player build (`BuildTools.Windows`, batch) | Succeeded, 0 errors, 0 warnings, 103 MB, with `OFL.txt`, `THIRD-PARTY-NOTICES.txt` and `SOUND-CREDITS.md` beside the exe (five builds, the last on the final commit `2121023`) | VERIFIED |
+| Player smoke (own save folder) | exit 0, picture written, 0 errors logged (1280 × 720 and 1920 × 1080), the last on the final build | VERIFIED |
+| Installer from that player (`build-installer.ps1`, output to a scratch folder) | 11 entries, the don't-ship folder left out, 27.2 MB, the player folder unchanged (210 entries before and after); not installed | VERIFIED |
+| Leak check on the player | 45 rebuilds, every mesh count back exactly, exit 0 (test plan section 4) | VERIFIED |
+| Bench on the player, RTX and Intel (`-force-device-index 1`) | four presets each, exit 0; numbers in the test plan, PROVISIONAL (nobody at the PC, windowed) | VERIFIED (that it runs); numbers provisional |
+| The bench with `-wareflowSaveDir` and no folder | refused, exit 1; no saves folder made in the player's own place | VERIFIED |
+| HudShot pictures | the Saving failed card with the system's reason and Try again, then gone after a good save; Settings over the game scrolled to Controls, a row waiting, Focus moved to K, W refused with its note, the help naming K; a pick-up order then the breakdown card ("Its order for PAL-1034 is cancelled …") with FL-01's panel; the Day 3 report with "Since your upgrade"; the hub Stock page (holding rows, H1 to H3, the Nearest line) and the classic one; high contrast (focus ring on the search box, darker B badges); the 1280 × 720 layout (whole top bar on screen); Settings' new Sound rows (the Accessibility group, lower down the card, was not pictured); the title screen with an unreadable slot offering Restore the backup and a newer-version slot | VERIFIED |
+| Unity logs during the runs | no exception but the known `UnityEditor.Search` indexer one at start-up; two player logs say once "D3D12PipelineLibrary must be recreated due to invalid disk cache" (Unity rebuilding its shader cache); one HudShot run and one build lost to the Package Manager not starting in 30 s (the PC was busy), both passing when run again | VERIFIED |
+
+Not run, and why:
+
+- A person playing (PLAYTEST), and with it the things only a person can try: the Restore the backup click, camera
+  speed, the sound levels by ear, pause while reading, rebinding by hand, non-US keyboard layouts (KEYS-TRY).
+- The bench with someone at the PC and full screen (BENCH-PC); a development build to fill the GC column.
+- The workflow on GitHub (it runs after the push; CI-RUN).
+- Installing the installer: not done (it writes to the system); built only.
+- Two editor play sessions in a row (domain reload off): UNTESTED, as in stage 1.
+- The installed games (`C:\Games\WareFlow`, `D:\Games\WareFlow`) and the player's own saves were not touched; every
+  run used its own folder.
+
+### 7.6 Rollback
+
+Each package is one merge on the first-parent line (`git revert -m 1 <merge>`): G `05cdb41`, L `b9877d1`,
+H `e034277`, J `78bab5c`, K `fc5e71a`, I `22f6381`, M `865c323`. The follow-ups are single commits: `a4fcc0d`,
+`8a168fe`, `0b703b4`, `1ba1ffe`, `aef8264`, `8192bbb`, `274abb3`, `f76f3b9`, `3fee147`, `f453a9e`, `225d3e5`,
+`480af9d`, `b8af2b0`, `1fa7683`, `2121023`. Revert the follow-ups that touch a package before its merge: K needs
+`8a168fe`, `0b703b4` and `aef8264` first (its README section sits beside L's: revert K before L, or keep
+K's section by hand); H needs `1ba1ffe`, `274abb3` and `b8af2b0`; J needs `f76f3b9`, `1fa7683` and `f453a9e`; I needs
+`3fee147` and `2121023`; M needs `225d3e5` and `480af9d`; L needs `8192bbb` if its `EventSystem` hunk conflicts.
+Simulation changes: G (re-slots and bench moves keep their slot) with its C# storage fixture, and `b8af2b0` (a held
+pallet stored by its scan); the save format, the TypeScript fixtures and the peaks baseline are unchanged. New
+settings keys (`highContrast`, `cameraSpeed`, `pauseWhileReading`, `worldVolume`, `alertVolume`, `ambienceVolume`,
+`uiScale` `larger`/`largest`) are ignored by older builds, which fall back to Standard size.

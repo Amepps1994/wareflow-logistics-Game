@@ -17,7 +17,15 @@ production readiness.
 | D-SCOPE | Which of the brief's identity-changing systems, if any, should the game gain? | unit-level SKU orders; a packing/QA stage; free building placement; a research tree; a chapter campaign or sandbox; pallet jacks, reach trucks or AGVs; music; a way back from bankruptcy | keep the pallet-level 3PL loop. The two that strengthen it without changing it are a guided pick in the first shift (P2, SIM) and an opt-in rescue loan before the credit line ends a career (P2, SIM, off by default) |
 | D-1X | How 1.x careers carry over before 2.x becomes the "latest" release | export in 1.x then import (today), or an automatic import | already open from the 2.0.0 release; unchanged by this pass |
 
-## 2. Stage 1 (this pass)
+**Andrew's decisions (2026-11-06, 17:52 UTC, "Fix all bugs and carry out recommended works, then push"):** the
+recommendations stand. D-PARITY (b): the Unity simulation may differ from 1.x, one reviewed change at a time, and only
+the fixtures a change moves are re-recorded from C#. D-ART (a): the procedural, vertex-coloured look stays and is
+strengthened. D-SCOPE: the pallet-level 3PL loop stays and none of the
+identity-changing systems is added; the two additions the recommendation named, a guided pick in the first shift
+(TUT-PICK) and an opt-in rescue loan, off by default (RESCUE), stay in the backlog for a later stage. D-1X is
+unchanged. Stage 2 (section 3) is the work that followed.
+
+## 2. Stage 1
 
 Seven packages, each in its own commit series and merged on `claude/project-thread-5sd3tn`; results and evidence are
 in the [implementation log](implementation-log.md).
@@ -30,21 +38,30 @@ in the [implementation log](implementation-log.md).
 | C | The controls the game describes are the controls it has; rebinding works over the game | P0 | XS–S | — | BUG-05, 10, 18 | done; help seen; rebinding over a game not yet tried by hand |
 | D | The world stops leaking meshes on rebuild, keeps the cutaway, and stops per-frame allocations | P0 | S–M | — | BUG-04, 14, 15, 23 (part), 24 | done; mesh counter seen; rebuild counts and the profiler not yet measured |
 | E | HUD truthfulness: down forklifts, interior floats, "Since your upgrade", welfare refresh, sound credit labels, no hidden rebuilds | P1 | S | — | BUG-11, 16, 17, 21, 22, 23 (part) | done; pure parts tested |
-| F | The breakdown orphan fix with regression tests, the brief's scenario tests mapped to this game, the acceptance check fixed | P0 | S | SIM (bug fix only) | BUG-01, 13 | manual pick-up half of BUG-01 fixed; the re-slot half held back (RESLOT-1); BUG-13 fixed |
+| F | The breakdown orphan fix with regression tests, the brief's scenario tests mapped to this game, the acceptance check fixed | P0 | S | SIM (bug fix only) | BUG-01, 13 | manual pick-up half of BUG-01 fixed; the re-slot half held back (RESLOT-1, done in stage 2 by G); BUG-13 fixed |
 
-## 3. Next stages (recommended order)
+## 3. Stage 2 (the remaining bugs and the recommended next work)
+
+Seven packages (G to M) built in parallel from the stage 1 tip `4f9cb76`, merged with `--no-ff`, then fixes found by
+running the player and by an independent review. Evidence is in the [implementation log](implementation-log.md),
+section 7.
+
+| ID | Package | Backlog items | Fixes | Result |
+| --- | --- | --- | --- | --- |
+| G | A re-slot or repack-bench move cut short by a breakdown, or handed back, keeps the slot it was booked for | RESLOT-1 | BUG-01 (rest) | done (SIM, D-PARITY b): `classic-demand` storage case re-recorded from C# (`storage-cs.json`), every other fixture and peaks unchanged |
+| H | The Stock page at a hub; the Reorder chip's refusals; keys on any keyboard layout; the fitting door's truck | HUB-STOCK, REORDER-CHIP, KEYS-LAYOUT | — | done; hub page seen in pictures; non-US layouts not tried (UNTESTED) |
+| I | Licences and notices beside the exe; a fixed installer list; CI for the C# side | LIC-1, INST-1, CI-1 | BUG-25, BUG-26 | done; the licence rows marked REQUIRES HUMAN CHECK still need a person (LIC-2); the workflow has not yet run on GitHub |
+| J | Slot files in SlotStore with tests; Restore the backup; newer-version saves named; Export of any slot | SAVE-2, SAVE-3 | — | done; slot cards seen in pictures; the Restore click not made in a running game |
+| K | `-wareflowBench` and `-wareflowLeakCheck` in the player | PERF-BENCH | — | done; both run on the player (numbers provisional: nobody at the PC) |
+| L | HudShot steps for a failed save, a rebound key, a breakdown on a pick-up order and the report after an upgrade | SAVE-NOTICE-SHOT | — | done; all four pictures taken |
+| M | Settings → Accessibility: high contrast, camera speed, pause while reading, interface size to 150 %, sound levels; more reduced motion | A11Y-1 | — | done; settings, high contrast and the 1280 × 720 layout seen in pictures; camera speed, sound levels and the reading pause not tried by hand |
+
+## 4. Next stages (recommended order, after stage 2)
 
 | ID | Item | Pri | Effort | Flags | Risk | Depends on |
 | --- | --- | --- | --- | --- | --- | --- |
-| CI-1 | CI job for the C# side: `dotnet test` on unity/Sim and `wareflow-sim acceptance` on pushes and PRs that touch `unity/`; peaks nightly | P0 | S | — | production readiness | — |
-| PERF-BENCH | A `-wareflowBench` mode in the player with recorded numbers for both GPUs (test plan section 4) | P1 | M | — | scalability | D |
-| SAVE-2 | Recover from backups: offer "Restore the backup" on an unreadable slot when its `.bak` loads; say "from a newer version" instead of "could not be read"; allow Export of an unreadable slot | P1 | S | — | player-facing correctness | B |
-| SAVE-3 | Move slot I/O into a UnityEngine-free class with xUnit tests (save, replace, failed write, import of corrupt/newer/valid files, delete to `.deleted`, latest ordering) | P1 | M | — | production readiness | B |
 | TEST-PLAY | Unity Test Framework: a play-mode test that boots the scene with a temporary save folder, runs ~3000 ticks, asserts no logged errors and a slot round trip | P1 | M | adds a package | production readiness | B |
-| LIC-1 | Ship OFL.txt and a THIRD-PARTY-NOTICES beside the player; add Unity rows to the licence inventory; settle the five audio rows marked for a human check | P1 | S | — | production readiness | — |
-| INST-1 | Clean the build folder before building, or pack an explicit file list (BUG-25) | P2 | XS | — | production readiness | — |
 | WAIT-1 | Honest wait text when a docked truck's job cannot start (names the job and the fix) | P1 | S | changes a parity-checked view: needs D-PARITY (b) | player-facing correctness | F |
-| A11Y-1 | Accessibility settings: high contrast, interface size up to 150 %, Reduced motion covering the selection pulse, pins and animated numbers, separate volume sliders, camera speed, pause while reading | P1 | M | — | player-facing correctness | — |
 | A11Y-WORLD | Give dock status lamps and bollard signals a shape or symbol as well as a colour | P2 | S | — | visual consistency | — |
 | HUD-COST | Skip unchanged panel pages by signature; patch heavy sections (rack map) in place; cut per-frame label strings | P2 | M | — | scalability | PERF-BENCH |
 | ORDERS-1 | An Orders page: every active shipment with its lines, deadline, lateness risk and blocker, sortable | P2 | M | — | gameplay depth | A2 |
@@ -55,17 +72,18 @@ in the [implementation log](implementation-log.md).
 | SOAK-GATE | `wareflow-sim soak 30 --gate` exits 1 on stuck work, invariant violations, game over or memory growth | P2 | S | — | production readiness | — |
 | REND-1 | Instancing or batching for pallets, loads, rollers and trays; SSAO and cascades per quality preset | P2 | M | — | scalability | PERF-BENCH |
 | ART-1 | Two-stage forklift mast; modelled high-bay fixtures; per-zoom prop thinning (art bible section 8) | P2 | S–M | — | visual consistency | — |
-| TUT-PICK | The guided shift shows one pick from the holding rows to the staging lane (the express order starts pre-picked today) | P2 | M | SIM | gameplay depth | D-PARITY |
-| RESCUE | An opt-in rescue loan the first time cash crosses the credit line (setting off by default) | P2 | M | SIM, ID | gameplay depth | D-SCOPE |
-| PLAYTEST | A person plays the first 15 minutes of the Unity build on a clean profile and notes every confusion | P1 | M | — | player-facing correctness | A1, A2 |
-| HUB-BAL | The known hub balance issues from 1.x: evening jam at the loading doors, the Regional 10 collapse, reputation swings | P2 | L | SIM | gameplay depth | D-PARITY |
-| RESLOT-1 | The re-slot half of BUG-01: a breakdown during a re-slot move leaves the move with no destination. Either fix (keep the move's slot, or cancel the move) makes the `classic-demand` storage fixture count 6 re-slots where the TypeScript game recorded 5, so it needs D-PARITY (b) and that fixture re-recorded; the regression test is written and skipped with the reason. `ForkliftSystem.CancelTaskBack` drops a non-manual move's destination the same way (player interrupt, lane-shut handback) | P1 | S | SIM | player-facing correctness | D-PARITY |
-| KEYS-LAYOUT | Keys that work by position (W A S D, Q E, [ ]) on non-US layouts: a shortcut can be bound to the character such a key types (AZERTY Z), and on QWERTZ the ] key types + and also zooms. The original read [ ] by character and moved pan to the letters; port that (found by the stage 1 review; already in the 2.0.0 port) | P2 | S | — | player-facing correctness | — |
-| HUB-STOCK | The Stock page at a hub says stock "lands in the racks" and offers the Nearest / By demand / Grouped storage choice, while the sorters push each cage to the nearest free holding-row place; find where the choice still applies at a hub (forklift put-aways such as the repack bench go through `SlottingSystem.ChooseStorageSlot`) and say so on the page (seen in the stage 1 after-pictures) | P2 | S | — | player-facing correctness | — |
-| REORDER-CHIP | The Stock page's Reorder chip offers a reorder past the credit line (the command refuses it with a message); give it the order panel's credit check | P3 | XS | — | player-facing correctness | — |
-| SAVE-NOTICE-SHOT | Add HudShot steps that make saving fail (a read-only slot) and open Settings over the game while binding, so the save-failure card and rebinding over a game get pictures | P2 | S | — | production readiness | B, C |
+| TUT-PICK | The guided shift shows one pick from the holding rows to the staging lane (the express order starts pre-picked today) | P2 | M | SIM | gameplay depth | — (D-PARITY b decided) |
+| RESCUE | An opt-in rescue loan the first time cash crosses the credit line (setting off by default) | P2 | M | SIM, ID | gameplay depth | — (D-SCOPE decided: opt-in, off by default) |
+| PLAYTEST | A person plays the first 15 minutes of the Unity build on a clean profile and notes every confusion; with it, the stage 2 items only a person can try: rebinding over a game by hand, Restore the backup, camera speed, the sound levels, pause while reading | P1 | M | — | player-facing correctness | A1, A2 |
+| LIC-2 | Settle the licence inventory rows marked REQUIRES HUMAN CHECK (five audio rows; the Unity runtime, Mono and Microsoft runtime rows; the AI-disclosure question for the game code and icon) and add the licence texts THIRD-PARTY-NOTICES.txt only names | P1 | S | needs a person | production readiness | I |
+| CI-RUN | Watch the first runs of `unity-sim.yml` on GitHub (quick job on a PR, one manual whole-suite run) and set the nightly's cadence against the Actions minutes (a private repository's Windows minutes count double) | P1 | XS | — | production readiness | I |
+| BENCH-PC | Run the bench with someone at the PC on both GPUs, full screen, and record the numbers in the test plan as the baseline for HUD-COST and REND-1 | P1 | XS | needs Andrew at the PC | scalability | K |
+| KEYS-TRY | Try the positional keys and [ ] on AZERTY, QWERTZ and Dvorak (a Windows input language switch) | P2 | XS | needs a person | player-facing correctness | H |
+| HC-LIVE | High contrast switches live instead of at the next start (a safe whole-HUD rebuild) | P3 | M | — | player-facing correctness | M |
+| LEFT-COLUMN | Give the HUD's left column (decisions, milestone, tutorial, report, notices) a maximum height and a scroll, which 150 % makes likelier to overflow | P2 | S | — | player-facing correctness | M |
+| HUB-BAL | The known hub balance issues from 1.x: evening jam at the loading doors, the Regional 10 collapse, reputation swings | P2 | L | SIM | gameplay depth | — (D-PARITY b decided) |
 
-## 4. Deferred on purpose (identity changes; only with D-SCOPE)
+## 5. Deferred on purpose (identity changes; only with D-SCOPE)
 
 Unit-level SKU order lines with partial fulfilment (XL); a packing/QA stage before dispatch (XL); free placement of
 racks, benches and docks with ghosts, collision and undo (XL); a research tree (L); a chapter campaign with
@@ -73,7 +91,7 @@ pass/fail scenarios, or a sandbox mode (XL); pallet jacks, reach trucks, AGVs or
 (XL); volume and weight capacity (L); textured hero models, rigged workers and PBR maps (XL, D-ART); a music bed (M);
 a bottom tool bar and left objectives panel as the brief draws them (L); drag/box multi-selection (L).
 
-## 5. Every gap the audit readers recorded
+## 6. Every gap the audit readers recorded
 
 The raw list (119 rows) behind the sections above, sorted by priority; wording is the readers', trimmed.
 
