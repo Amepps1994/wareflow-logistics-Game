@@ -309,7 +309,7 @@ namespace WareFlow.Sim.Tests.Ported
             }
         }
 
-        [Fact(DisplayName = "the guided shift holds its express order only until the loading step: after that it runs late")]
+        [Fact(DisplayName = "the guided shift holds its express order only until the loading step: after that its clock runs")]
         public void TheGuidedShiftHoldsItsExpressOrderOnlyUntilTheLoadingStep()
         {
             var h = Create(tutorial: true);
@@ -320,13 +320,56 @@ namespace WareFlow.Sim.Tests.Ported
             Assert.True(h.Run(1800, () => h.s.tutorial.step == TUTORIAL_STEP.stock), "the inbound load was put away");
             // reading the stock list a long while: the order still waits. (The original read it for 600 s, 100 game minutes; since
             // the shift stops holding the yard after half an hour on a step, this reads it just under that, the longest the old
-            // hold still holds alone. What a longer read does now: the guided shift's wait tests in FirstShiftDoorTests.)
+            // hold still holds alone. What a longer read does now: the test after this one.)
             h.Run(Format.SimSecondsFromGameMinutes(ProgressionSystem.TUTORIAL_WAIT_YARD) - 10);
             Assert.True(Describe.ShipmentStatusText(sh, h.s) != "Delayed", "held while the player is on the stock step");
             h.cmd.TutorialAdvance(TUTORIAL_STEP.load);
             double deadline = sh.deadline;
-            Assert.True(h.Run(3600, () => Describe.ShipmentStatusText(sh, h.s) == "Delayed"), "left in the yard, it turns Delayed");
+            double left = Describe.Clock(h.s, sh).left;
+            // left in the yard, its clock runs: the order is the player's to send. (The original left it until it turned Delayed,
+            // 45 game minutes on; since the shift hands the yard over after half an hour on a step, and from then keeps the order's
+            // clock waiting for the player again, this leaves it just under that. What a longer wait does now:
+            // FirstShiftDoorTests, a guided career left on the loading step.)
+            h.Run(Format.SimSecondsFromGameMinutes(ProgressionSystem.TUTORIAL_WAIT_YARD) - 10);
+            Assert.Null(h.s.tutorial.handoverAt);
+            Assert.True(Describe.Clock(h.s, sh).left <= left - 27, $"its leave-by counts down ({Js.S(left)} min left, now {Js.S(Describe.Clock(h.s, sh).left)})");
             Assert.True(sh.deadline == deadline, "the deadline stopped moving once the order was the player’s to send");
+        }
+
+        [Fact(DisplayName = "the guided shift's stock list left two hours: the yard is handed over at half an hour, the autopilot docks TRK-2489 at an hour, and its express order goes out on time, with no detention billed for the wait")]
+        public void TheGuidedShiftsStockListLeftTwoHours()
+        {
+            var h = Create(tutorial: true);
+            var sh = h.s.shipments["SHP-78450"];
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
+            Assert.True(h.Run(120, () => h.s.trucks[TUTORIAL_TRUCK]?.checkedIn == true), "the tutorial truck reached the gate");
+            Assert.True(h.cmd.AssignDock(TUTORIAL_TRUCK, "D2").ok);
+            Assert.True(h.Run(1800, () => h.s.tutorial.step == TUTORIAL_STEP.stock), "the inbound load was put away");
+            double stockAt = h.s.tutorial.stepAt.Value;
+            double dockedAt = -1, detentionAtHandover = -1, detention = 0;
+            h.Run(Format.SimSecondsFromGameMinutes(120), () =>
+            {
+                var t = h.s.trucks[TUTORIAL_OUTBOUND_TRUCK];
+                if (t != null)
+                {
+                    detention = Math.Max(detention, t.detentionCharged);
+                    if (dockedAt < 0 && !string.IsNullOrEmpty(t.assignedDock)) dockedAt = h.s.time;
+                }
+                if (detentionAtHandover < 0 && h.s.tutorial.handoverAt != null) detentionAtHandover = detention;
+                return false;
+            });
+            Assert.Equal(TUTORIAL_STEP.stock, h.s.tutorial.step);
+            double handover = h.s.tutorial.handoverAt ?? -1;
+            double wait = Format.SimSecondsFromGameMinutes(ProgressionSystem.TUTORIAL_WAIT_YARD);
+            Assert.True(handover >= stockAt + wait && handover <= stockAt + wait + 1.01, $"handed over {Js.S(Format.GameMinutes(handover - stockAt))} game min into the step");
+            double own = Format.SimSecondsFromGameMinutes(ProgressionSystem.TUTORIAL_WAIT_OWN);
+            // (as soon as the autopilot's own short wait has passed: the hold kept the truck's wait starting afresh)
+            Assert.True(dockedAt >= stockAt + own && dockedAt <= stockAt + own + Format.SimSecondsFromGameMinutes(5), $"docked {Js.S(Format.GameMinutes(dockedAt - stockAt))} game min into the step");
+            Assert.True(h.Run(Format.SimSecondsFromGameMinutes(120), () => sh.status == ShipmentStatus.delivered), "delivered");
+            Assert.False(sh.late);
+            Assert.Equal(0, sh.penaltyCharged);
+            // none billed from the handover on (what the truck billed before it, on site since before the shift began, is the original's)
+            Assert.Equal(detentionAtHandover, detention);
         }
 
         [Fact(DisplayName = "skipping the guided shift starts the clients’ flows from that moment instead of in a burst")]

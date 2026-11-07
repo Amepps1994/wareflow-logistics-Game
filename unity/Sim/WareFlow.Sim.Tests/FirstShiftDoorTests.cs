@@ -271,6 +271,47 @@ namespace WareFlow.Sim.Tests
         /// <summary>A whole day's sim seconds, from the 08:00 start to the next 08:00.</summary>
         static readonly double DAY = Min(24 * 60);
 
+        /// <summary>Midnight at the end of day 1 (16 game hours after the 08:00 start), when day 2 begins.</summary>
+        static readonly double MIDNIGHT = Min(16 * 60);
+
+        /// <summary>Until the delivery is unloaded, as a prompt player plays it: docked at its inbound door as it checks in.</summary>
+        static void DeliveryUnloaded(SimHarness h)
+        {
+            DeliveryAtTheGate(h);
+            Assert.True(h.cmd.AssignDock(TUTORIAL_TRUCK, h.s.docks["N1"] != null ? "N1" : "D2").ok);
+            Assert.True(h.Run(1800, () => h.s.tutorial.step == TUTORIAL_STEP.stock), "the delivery was unloaded");
+        }
+
+        /// <summary>Notes when each of the shift's own trucks left the site, as the shift sees it: gone from the map, or out past the gate.</summary>
+        static void NoteGone(GameState s, Dictionary<string, double> gone)
+        {
+            foreach (var id in new[] { TUTORIAL_TRUCK, TUTORIAL_OUTBOUND_TRUCK })
+            {
+                if (gone.ContainsKey(id)) continue;
+                var t = s.trucks[id];
+                if (t == null || (t.checkedIn && !Helpers.IsOnSite(t))) gone[id] = s.time;
+            }
+        }
+
+        /// <summary>What the player is told when a shift that handed the yard over ends by itself: once its trucks have gone, or with the first day.</summary>
+        static string ShiftOverBody(bool dayOver) =>
+            (dayOver
+                ? "The first day is over, so the guided shift is over too, without its reward."
+                : "TRK-2481 and TRK-2489 have been and gone, and the shift's card has waited 30 minutes for you, so the guided shift is over, without its reward.") +
+            " The yard autopilot stays on, and contract offers, events, the daily target and your career goals are on from now.";
+
+        /// <summary>The opening clients' next bookings, in and out, contract by contract.</summary>
+        static List<double> Flows(GameState s)
+        {
+            var o = new List<double>();
+            foreach (var c in s.contracts.active.ValuesInPlace)
+            {
+                o.Add(c.nextInAt);
+                o.Add(c.nextOutAt);
+            }
+            return o;
+        }
+
         [Theory(DisplayName = "{0}: a guided career left on the dock step all day loses nothing to the shift's hold: no detention on its own trucks, the autopilot docks the clients' trucks from half an hour, and the shift's own from an hour")]
         [InlineData("unit")]
         [InlineData("classic")]
@@ -286,11 +327,23 @@ namespace WareFlow.Sim.Tests
             var opening = new HashSet<string>(h.s.trucks.Keys);
             var openingShipments = new HashSet<string>(h.s.shipments.Keys);
             var clientsDocked = new HashSet<string>();
-            double ownDetention = 0, deliveryDockedAt = -1, firstBookedAt = -1;
+            double ownDetention = 0, deliveryDockedAt = -1, firstBookedAt = -1, stockAt = -1, endedAt = -1, ownPenalties = 0;
             int stepWhenDocked = -1;
+            var gone = new Dictionary<string, double>();
+            var ownDelivered = new HashSet<string>();
+            bool ownLate = false;
+            GameNotification endNotice = null, handNotice = null;
             h.Run(DAY, () =>
             {
                 var s = h.s;
+                // the shift's own two orders, as they are delivered (they drop off the list of shipments later in the day)
+                foreach (var id in new[] { "SHP-78466", "SHP-78450" })
+                {
+                    var own = s.shipments[id];
+                    if (own == null || own.status != ShipmentStatus.delivered || !ownDelivered.Add(id)) continue;
+                    ownLate |= own.late;
+                    ownPenalties += own.penaltyCharged;
+                }
                 foreach (var t in s.trucks.ValuesInPlace)
                 {
                     if (ProgressionSystem.IsShiftTruck(t)) ownDetention = Math.Max(ownDetention, t.detentionCharged);
@@ -309,6 +362,15 @@ namespace WareFlow.Sim.Tests
                     deliveryDockedAt = s.time;
                     stepWhenDocked = s.tutorial.step;
                 }
+                if (stockAt < 0 && s.tutorial.step == TUTORIAL_STEP.stock) stockAt = s.time;
+                // (read as it is told: once the shift is over, the day's events and offers fill the list)
+                if (handNotice == null && s.tutorial.handoverAt != null) handNotice = s.notifications.FindFirst(n => n.title == "The yard autopilot has taken over");
+                NoteGone(s, gone);
+                if (endedAt < 0 && !s.tutorial.active)
+                {
+                    endedAt = s.time;
+                    endNotice = s.notifications.FindFirst(n => n.title == "Guided shift over");
+                }
                 return false;
             });
             var s1 = h.s;
@@ -316,7 +378,7 @@ namespace WareFlow.Sim.Tests
             double handover = s1.tutorial.handoverAt ?? -1;
             Assert.True(handover >= dockAt + Min(ProgressionSystem.TUTORIAL_WAIT_YARD) && handover <= dockAt + Min(ProgressionSystem.TUTORIAL_WAIT_YARD) + 1.01, $"handed over {Js.S(Format.GameMinutes(handover - dockAt))} game min into the step");
             Assert.True(s1.settings.autopilot, "the autopilot runs the yard");
-            Assert.Contains(s1.notifications, n => n.title == "The yard autopilot has taken over" && n.body.Contains("TRK-2481 and TRK-2489 are still yours to dock"));
+            Assert.Contains("TRK-2481 and TRK-2489 are still yours to dock", handNotice?.body ?? "");
             // the clients booked trucks from the handover on, while the shift still kept its own for the player, and the
             // autopilot docked them as they came
             Assert.True(firstBookedAt > handover && firstBookedAt < dockAt + Min(ProgressionSystem.TUTORIAL_WAIT_OWN), $"first client booking {Js.S(Format.GameMinutes(firstBookedAt - dockAt))} game min into the step");
@@ -325,18 +387,24 @@ namespace WareFlow.Sim.Tests
             Assert.True(deliveryDockedAt >= dockAt + Min(ProgressionSystem.TUTORIAL_WAIT_OWN), $"docked {Js.S(Format.GameMinutes(deliveryDockedAt - dockAt))} game min into the step");
             Assert.Equal(TUTORIAL_STEP.dock, stepWhenDocked);
             Assert.True(s1.tutorial.step >= TUTORIAL_STEP.stock, $"on to the stock list (step {s1.tutorial.step})");
-            Assert.True(s1.tutorial.active, "the card is still there for the player");
+            // once both its trucks had gone and the stock list had waited half an hour, the shift ended by itself, unpaid
+            Assert.True(gone.ContainsKey(TUTORIAL_TRUCK) && gone.ContainsKey(TUTORIAL_OUTBOUND_TRUCK), "both the shift's trucks left the site");
+            double lastGone = Math.Max(gone[TUTORIAL_TRUCK], gone[TUTORIAL_OUTBOUND_TRUCK]);
+            double due = Math.Max(lastGone, stockAt + Min(ProgressionSystem.TUTORIAL_WAIT_YARD));
+            Assert.True(endedAt >= due && endedAt <= due + 1.01, $"the shift ended {Js.S(Format.GameMinutes(endedAt - due))} game min after it had nothing left for the player");
+            Assert.True(s1.tutorial.done && !s1.tutorial.active && s1.tutorial.step < TUTORIAL_STEP.done);
+            Assert.Equal(ShiftOverBody(false), endNotice?.body);
             // both the shift's trucks were served, the express order on time, and neither billed detention
             Assert.Null(s1.trucks[TUTORIAL_TRUCK]);
             Assert.Null(s1.trucks[TUTORIAL_OUTBOUND_TRUCK]);
-            var order = s1.shipments["SHP-78450"];
-            Assert.True(order == null || (order.status == ShipmentStatus.delivered && !order.late), "the express order went out on time");
+            Assert.Equal(2, ownDelivered.Count);
+            Assert.False(ownLate, "the delivery and the express order on time");
+            Assert.Equal(0, ownPenalties);
             Assert.Equal(0, ownDetention);
             // and the first day is a working day, not a loss
             var day1 = s1.economy.days.FindFirst(d => d.day == 1);
             Assert.NotNull(day1);
             Assert.True(day1.revenue - day1.costs - day1.penalties > 0, $"day 1 net ${Js.S(day1.revenue - day1.costs - day1.penalties)} (revenue ${Js.S(day1.revenue)}, penalties ${Js.S(day1.penalties)})");
-            Assert.True(day1.penalties < 300, $"penalties ${Js.S(day1.penalties)}: none from the hold");
             Assert.True(day1.shipments >= 20, $"{day1.shipments} shipments");
         }
 
@@ -348,32 +416,30 @@ namespace WareFlow.Sim.Tests
             // the welcome card's start is noted at the first check (a new game has none until then)
             Assert.True(h.s.tutorial.stepAt != null && h.s.tutorial.stepAt.Value < 1);
             Assert.Equal(TUTORIAL_STEP.welcome, h.s.tutorial.step);
-            // two hours in, both the shift's trucks have been docked by the autopilot, and the delivery is unloaded
-            h.Run(Min(120) - h.s.time);
-            Assert.Null(h.s.trucks[TUTORIAL_TRUCK]);
-            Assert.Equal(ShipmentStatus.delivered, h.s.shipments["SHP-78466"].status);
-            Assert.Null(h.s.trucks[TUTORIAL_OUTBOUND_TRUCK]);
+            // the autopilot docks both the shift's trucks at an hour; the delivery is unloaded while TRK-2489 is still in the
+            // yard, so the shift still runs
+            var delivery = h.s.shipments["SHP-78466"];
+            Assert.True(h.Run(Min(120) - h.s.time, () => delivery.status == ShipmentStatus.delivered), "the delivery was unloaded");
+            Assert.False(delivery.late);
+            Assert.True(h.s.tutorial.active, "the shift waits on TRK-2489 still");
+            Assert.Equal(TUTORIAL_STEP.welcome, h.s.tutorial.step);
+            // a player who starts the mission now is told the delivery was taken in once it has gone, and goes on to the stock list
+            var later = new SimHarness(new Simulation(SaveSystem.RestoreSave(SaveSystem.Serialize(SaveSystem.MakeSaveFile(h.s, new JObject()))).state));
+            later.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            Assert.True(later.Run(Min(20), () => later.s.tutorial.step == TUTORIAL_STEP.stock), "on to the stock list");
+            Assert.True(later.s.tutorial.active);
+            Assert.Contains(later.s.notifications, n => n.title == "Shipment received" && n.body.Contains("The yard autopilot docked TRK-2481 while the shift waited"));
+            Assert.DoesNotContain(later.s.notifications, n => n.title == "Delivery turned away");
+            // left alone, the shift ends once TRK-2489 has gone too (ShiftEndsOnceBothItsTrucksHaveGone); the express order on time
+            Assert.True(h.Run(Min(120) - h.s.time, () => !h.s.tutorial.active), "the shift ended by itself");
             var order = h.s.shipments["SHP-78450"];
             Assert.True(order.status == ShipmentStatus.inTransit || (order.status == ShipmentStatus.delivered && !order.late), $"the express order is on its way or delivered on time ({order.status})");
             Assert.Equal(TUTORIAL_STEP.welcome, h.s.tutorial.step);
-            // a player who starts the mission later the same shift is told the delivery was taken in, and goes on to the stock list
-            var later = new SimHarness(new Simulation(SaveSystem.RestoreSave(SaveSystem.Serialize(SaveSystem.MakeSaveFile(h.s, new JObject()))).state));
-            later.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
-            later.Run(2);
-            Assert.Equal(TUTORIAL_STEP.stock, later.s.tutorial.step);
-            Assert.Contains(later.s.notifications, n => n.title == "Shipment received" && n.body.Contains("The yard autopilot docked TRK-2481 while the shift waited"));
-            Assert.DoesNotContain(later.s.notifications, n => n.title == "Delivery turned away");
-            // the rest of the day, untouched, ends in profit; by then the delivery has dropped off the list of shipments, and a
-            // player who starts the mission now is told only that it came and went (it may have been turned away, for all the list says)
+            // the rest of the day, untouched, ends in profit
             h.Run(DAY - h.s.time);
             var day1 = h.s.economy.days.FindFirst(d => d.day == 1);
             Assert.True(day1.revenue - day1.costs - day1.penalties > 0, $"day 1 net ${Js.S(day1.revenue - day1.costs - day1.penalties)}");
-            Assert.Null(h.s.trucks[TUTORIAL_OUTBOUND_TRUCK]);
-            Assert.Null(h.s.shipments["SHP-78466"]);
-            h.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
-            h.Run(2);
-            Assert.Equal(TUTORIAL_STEP.stock, h.s.tutorial.step);
-            Assert.Contains(h.s.notifications, n => n.title == "Delivery gone" && n.body.StartsWith("TRK-2481 came and went while the shift waited for you."));
+            Assert.False(order.late);
         }
 
         /// <summary>
@@ -488,20 +554,180 @@ namespace WareFlow.Sim.Tests
             Assert.Equal(next, after);
         }
 
-        [Fact(DisplayName = "while the guided shift holds the yard, the Fix-first advice for trucks waiting on a dock assignment says so, and names no Operations software")]
+        [Theory(DisplayName = "{0}: a guided career left on the loading step: the yard is handed over at half an hour, the autopilot docks TRK-2489 at an hour, and the express order still goes out on time, with no penalty")]
+        [InlineData("unit")]
+        [InlineData("classic")]
+        public void AGuidedCareerLeftOnTheLoadingStepStillSendsItsOrderOnTime(string start)
+        {
+            // the order's clock is the player's on this step (the original's), until the shift hands the yard over: from then
+            // the shift keeps it waiting for the player as the stock list does, until the autopilot has given its truck a door
+            var h = Create(tutorial: true, start: start);
+            DeliveryUnloaded(h);
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.load);
+            double loadAt = h.s.tutorial.stepAt.Value;
+            var order = h.s.shipments["SHP-78450"];
+            double dockedAt = -1, detentionAtHandover = -1, detention = 0;
+            Assert.True(h.Run(Min(4 * 60), () =>
+            {
+                var t = h.s.trucks[TUTORIAL_OUTBOUND_TRUCK];
+                if (t != null)
+                {
+                    detention = Math.Max(detention, t.detentionCharged);
+                    if (dockedAt < 0 && !string.IsNullOrEmpty(t.assignedDock)) dockedAt = h.s.time;
+                }
+                if (detentionAtHandover < 0 && h.s.tutorial.handoverAt != null) detentionAtHandover = detention;
+                return order.status == ShipmentStatus.delivered;
+            }), "the express order was delivered");
+            double handover = h.s.tutorial.handoverAt ?? -1;
+            Assert.True(handover >= loadAt + Min(ProgressionSystem.TUTORIAL_WAIT_YARD) && handover <= loadAt + Min(ProgressionSystem.TUTORIAL_WAIT_YARD) + 1.01, $"handed over {Js.S(Format.GameMinutes(handover - loadAt))} game min into the step");
+            Assert.True(dockedAt >= loadAt + Min(ProgressionSystem.TUTORIAL_WAIT_OWN), $"docked {Js.S(Format.GameMinutes(dockedAt - loadAt))} game min into the step");
+            Assert.False(order.late, $"delivered {Js.S(Format.GameMinutes(order.steps.delivered.Value - order.deadline))} game min after its deadline");
+            Assert.Equal(0, order.penaltyCharged);
+            Assert.DoesNotContain(h.s.notifications, n => n.title == "SHP-78450 delivered" && n.body.Contains("late"));
+            // none billed for the wait from the handover on
+            Assert.Equal(detentionAtHandover, detention);
+        }
+
+        [Theory(DisplayName = "{0}: a player who reads the welcome and arrival cards {1} game minutes each, then leaves the dock step, still has the delivery unloaded on time")]
+        [InlineData("unit", 10)]
+        [InlineData("unit", 15)]
+        [InlineData("classic", 10)]
+        [InlineData("classic", 15)]
+        public void APacedPlayerWhoLeavesTheDockStepStillHasTheDeliveryOnTime(string start, double read)
+        {
+            // the delivery's deadline was fixed 81.5 game minutes after the start: docked by the autopilot an hour into the
+            // dock step, it came in late; now its clock waits while the shift keeps it for the player, and until it has a door
+            var h = Create(tutorial: true, start: start);
+            h.Run(Min(read));
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            h.Run(Min(read));
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
+            double dockAt = h.s.tutorial.stepAt.Value;
+            var delivery = h.s.shipments["SHP-78466"];
+            var order = h.s.shipments["SHP-78450"];
+            double dockedAt = -1;
+            Assert.True(h.Run(Min(5 * 60), () =>
+            {
+                var t = h.s.trucks[TUTORIAL_TRUCK];
+                if (dockedAt < 0 && t != null && !string.IsNullOrEmpty(t.assignedDock)) dockedAt = h.s.time;
+                return delivery.status == ShipmentStatus.delivered && order.status == ShipmentStatus.delivered;
+            }), "both the shift's orders were delivered");
+            Assert.True(dockedAt >= dockAt + Min(ProgressionSystem.TUTORIAL_WAIT_OWN), $"docked {Js.S(Format.GameMinutes(dockedAt - dockAt))} game min into the step");
+            Assert.True(delivery.steps.delivered.Value > 9 + Min(80), "unloaded past its first deadline");
+            Assert.False(delivery.late, $"unloaded {Js.S(Format.GameMinutes(delivery.steps.delivered.Value - delivery.deadline))} game min after its deadline");
+            Assert.Equal(0, delivery.penaltyCharged);
+            Assert.False(order.late);
+            Assert.Equal(0, order.penaltyCharged);
+        }
+
+        [Theory(DisplayName = "{0}: a guided career left untouched ends its shift once both its trucks have gone: without its reward, the flows not started again, and contract offers and events on from then")]
+        [InlineData("unit")]
+        [InlineData("classic")]
+        public void ShiftEndsOnceBothItsTrucksHaveGone(string start)
+        {
+            var h = Create(tutorial: true, start: start);
+            var gone = new Dictionary<string, double>();
+            List<double> flowsBefore = null;
+            Assert.True(h.Run(Min(4 * 60), () =>
+            {
+                NoteGone(h.s, gone);
+                if (!h.s.tutorial.active) return true;
+                flowsBefore = Flows(h.s);
+                return false;
+            }), "the shift ended");
+            var s = h.s;
+            double endedAt = s.time;
+            Assert.NotNull(s.tutorial.handoverAt);
+            // at the first check once both have left the site (the welcome card has waited far longer than half an hour)
+            Assert.True(gone.ContainsKey(TUTORIAL_TRUCK) && gone.ContainsKey(TUTORIAL_OUTBOUND_TRUCK), "both the shift's trucks have left the site");
+            double lastGone = Math.Max(gone[TUTORIAL_TRUCK], gone[TUTORIAL_OUTBOUND_TRUCK]);
+            Assert.True(endedAt >= lastGone && endedAt <= lastGone + 1.01, $"ended {Js.S(endedAt - lastGone)} s after the last of them left");
+            // as a skip ends it: done, the autopilot on, the step where it was, no reward
+            Assert.True(s.tutorial.done);
+            Assert.True(s.settings.autopilot);
+            Assert.Equal(TUTORIAL_STEP.welcome, s.tutorial.step);
+            Assert.DoesNotContain(s.economy.ledger, e => e.label == "Mission: first shift");
+            Assert.DoesNotContain(s.notifications, n => n.title == "Tutorial complete");
+            var notice = s.notifications.FindFirst(n => n.title == "Guided shift over");
+            Assert.NotNull(notice);
+            Assert.Equal(ShiftOverBody(false), notice.body);
+            Assert.Equal(NotificationLink.goals, notice.link);
+            // the clients' flows ran from the handover and are not started over
+            Assert.Equal(flowsBefore, Flows(s));
+            // the next random decision waits the usual gap; contract offers come again
+            double eventAt = s.scheduler.nextEventAt;
+            // (the check ran in the tick that ended at endedAt, a tick sooner)
+            Assert.True(eventAt >= endedAt - Config.Balance.TICK - 1e-6 + Config.EVENTS.minGap, $"the next decision at {Js.S(eventAt)}, the shift ended at {Js.S(endedAt)}");
+            h.Run(2);
+            Assert.True(h.s.contracts.nextOfferAt > endedAt, "the offers' clock runs again");
+            Assert.True(h.Run(eventAt - h.s.time + 2, () => h.s.scheduler.nextEventAt != eventAt), "the events' clock runs again");
+            // and the card stays down
+            Assert.False(h.s.tutorial.active);
+        }
+
+        [Fact(DisplayName = "a shift that handed the yard over ends with the first day at the latest, even while one of its trucks is still in the yard")]
+        public void AHandedOverShiftEndsWithTheFirstDayAtTheLatest()
+        {
+            // untouched, but for TRK-2489 put on hold at the handover: it never leaves, so the shift has something left in the yard
+            var h = Create(tutorial: true, start: "unit");
+            Assert.True(h.Run(Min(ProgressionSystem.TUTORIAL_WAIT_YARD) + 2, () => h.s.tutorial.handoverAt != null));
+            Assert.True(h.cmd.HoldTruck(TUTORIAL_OUTBOUND_TRUCK, true).ok);
+            // the delivery is docked by the autopilot and in time drops off the list of shipments; a player who starts the
+            // mission then is told only that it came and went (it may have been turned away, for all the list says)
+            Assert.True(h.Run(MIDNIGHT - Min(30) - h.s.time, () => h.s.shipments["SHP-78466"] == null), "the delivery dropped off the list");
+            Assert.True(h.s.tutorial.active);
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            h.Run(2);
+            Assert.Equal(TUTORIAL_STEP.stock, h.s.tutorial.step);
+            Assert.Contains(h.s.notifications, n => n.title == "Delivery gone" && n.body.StartsWith("TRK-2481 came and went while the shift waited for you."));
+            // midnight: the first day is over, and so is the shift, TRK-2489 still in staging
+            Assert.True(h.Run(MIDNIGHT - h.s.time - 1));
+            Assert.True(h.s.tutorial.active, "still running a moment before midnight");
+            Assert.True(h.Run(3, () => !h.s.tutorial.active), "ended with the day");
+            Assert.True(h.s.time >= MIDNIGHT && h.s.time <= MIDNIGHT + 1.01);
+            Assert.Equal(2, Format.DayOf(h.s.time));
+            Assert.True(h.s.tutorial.done);
+            Assert.True(Helpers.IsOnSite(h.s.trucks[TUTORIAL_OUTBOUND_TRUCK]));
+            Assert.Equal(ShiftOverBody(true), h.s.notifications.FindFirst(n => n.title == "Guided shift over")?.body);
+            Assert.DoesNotContain(h.s.economy.ledger, e => e.label == "Mission: first shift");
+            h.Run(2);
+            Assert.True(h.s.contracts.nextOfferAt > MIDNIGHT, "the offers' clock runs again");
+        }
+
+        [Fact(DisplayName = "the advice for trucks waiting on a dock assignment: while the guided shift holds the yard it says so and names no Operations software; once it has handed the yard over it names the shift's own trucks while the wait is theirs; otherwise, and after the shift, the usual advice")]
         public void WhileTheGuidedShiftHoldsTheYardTheAdviceSaysSo()
         {
             var h = Create(tutorial: true, start: "unit");
             h.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
             h.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
-            h.Run(DAY - h.s.time + 2);
-            var report = DayReports.DayReportOf(new List<GameState> { h.s }, 1);
-            Assert.NotNull(report.advice);
-            Assert.Equal(DelayCause.assign, report.advice.cause);
-            Assert.Equal(DelayViews.TutorialAssignAdvice(), report.advice.detail);
-            Assert.DoesNotContain("Operations software", report.advice.detail);
-            Assert.Null(report.advice.upgrade);
-            // once the shift is over the advice is the usual one again
+            // the delivery waits for its door, the yard held
+            h.Run(Min(ProgressionSystem.TUTORIAL_WAIT_YARD) - 2);
+            Assert.Null(h.s.tutorial.handoverAt);
+            var held = DelayViews.View(h.s).advice;
+            Assert.NotNull(held);
+            Assert.Equal(DelayCause.assign, held.cause);
+            Assert.Equal(DelayViews.TutorialAssignAdvice(), held.detail);
+            Assert.DoesNotContain("Operations software", held.detail);
+            Assert.Null(held.upgrade);
+            // handed over: the autopilot docks the clients' trucks, and what waits for a door is the shift's own two
+            h.Run(Min(15));
+            Assert.NotNull(h.s.tutorial.handoverAt);
+            var handed = DelayViews.View(h.s).advice;
+            Assert.Equal(DelayCause.assign, handed.cause);
+            Assert.Equal("The autopilot docks your clients’ trucks; the guided shift keeps TRK-2481 and TRK-2489 for you: give them a door, or skip the tutorial.", handed.detail);
+            Assert.Null(handed.upgrade);
+            // a wait for doors that is mostly the clients' trucks' is the usual advice's, as it is once the shift is over
+            string Usual(GameState st)
+            {
+                bool was = st.tutorial.active;
+                st.tutorial.active = false;
+                string d = DelayViews.CauseAdvice(st, DelayCause.assign).detail;
+                st.tutorial.active = was;
+                return d;
+            }
+            Assert.Equal(Config.Delays.DELAY[DelayCause.assign].advice, Usual(h.s));
+            h.s.metrics.delayToday[DelayCause.assign] = h.s.metrics.delayToday.Get(DelayCause.assign) + Min(600);
+            Assert.Equal(Usual(h.s), DelayViews.CauseAdvice(h.s, DelayCause.assign).detail);
             Assert.Equal(Config.Delays.DELAY[DelayCause.assign].advice, DelayViews.CauseAdvice(Create(start: "unit").s, DelayCause.assign).detail);
         }
 
