@@ -38,9 +38,11 @@ namespace WareFlow.Game
     /// Weather in the world (the original `render/layers/weather.ts` and the weather half of `render/daylight.ts`): the
     /// look eases towards the site's weather so a spell never pops in; cloud takes the sun down and greys the sky, fog
     /// closes the distance in a pale haze, snow whitens the horizon and lies on the ground a while, a heatwave warms the
-    /// sun; the yard darkens when wet and dries after; and rain streaks and snowflakes fall in a box that rides with the
-    /// view, landing on the roof over the warehouse rather than falling through into the cutaway. Nothing falls while the
-    /// game is paused; the sky goes on changing.
+    /// sun; the yard darkens when wet and dries after, and so does everything else outdoors (VertexLit's wet surfaces, with
+    /// rings rippling the wet ground and roofs while it rains, on Ultra and High), while snow lies white on whatever faces
+    /// the sky; and rain streaks and snowflakes fall in a box that rides with the view, landing on the roof over the
+    /// warehouse rather than falling through into the cutaway. Nothing falls while the game is paused; the sky goes on
+    /// changing.
     /// </summary>
     public sealed partial class WorldView
     {
@@ -66,22 +68,30 @@ namespace WareFlow.Game
 
         /// <summary>The ground's own material (the land, the yard, the road), so the weather can darken or whiten it alone.</summary>
         /// <summary>The yard's asphalt, verges and open ground: the fine grain laid over them every 16 m.</summary>
-        static Material GroundMaterial() => groundMat != null ? groundMat : groundMat = GroundTextured("WareFlow ground", WearTextures.GroundGrain(), 16);
+        static Material GroundMaterial() => groundMat != null ? groundMat : groundMat = GroundTextured("WareFlow ground", WearTextures.GroundGrain(), 16, WEATHER_RIPPLES_ONLY);
 
         /// <summary>The dock aprons and pavements: concrete slabs, two by two every 10 m.</summary>
-        static Material PavingMaterial() => pavingMat != null ? pavingMat : pavingMat = GroundTextured("WareFlow paving", WearTextures.Concrete(), 10);
+        static Material PavingMaterial() => pavingMat != null ? pavingMat : pavingMat = GroundTextured("WareFlow paving", WearTextures.Concrete(), 10, WEATHER_RIPPLES_ONLY);
 
         /// <summary>
         /// The warehouse floor: the same concrete in larger slabs (14 m). Indoors, so it stays dry and clear in the
         /// weather (the original shared the yard's paving material, which darkened it in rain and whitened it in snow).
         /// </summary>
-        static Material FloorMaterial() => floorMat != null ? floorMat : floorMat = GroundTextured("WareFlow floor", WearTextures.Concrete(), 14);
+        static Material FloorMaterial() => floorMat != null ? floorMat : floorMat = GroundTextured("WareFlow floor", WearTextures.Concrete(), 14, 0);
 
-        static Material GroundTextured(string name, Texture2D tex, float tile)
+        /// <summary>
+        /// VertexLit's _Weather for the ground and the paving: the rain's ripples, but not the shader's own wet and snow,
+        /// since SetGroundWeather darkens, glosses and whitens these two itself (1 is every surface's default: snow, wet and
+        /// ripples; 0 none, for the floor indoors and for people).
+        /// </summary>
+        const float WEATHER_RIPPLES_ONLY = -1;
+
+        static Material GroundTextured(string name, Texture2D tex, float tile, float weather = 1)
         {
             var m = MakeVertexMaterial(name, 0.3f, 0);
             m.SetTexture("_GroundTex", tex);
             m.SetFloat("_GroundTile", tile);
+            m.SetFloat("_Weather", weather);
             return m;
         }
 
@@ -166,29 +176,62 @@ namespace WareFlow.Game
                 lying = look.snow > 0.05f ? 1 : 0;
             }
             SetGroundWeather(wet * (1 - lying), lying);
+            SetRain(look.rain, paused ? 0 : dt);
             BuildWeather();
             FallWeather(paused ? 0 : dt, lookAt, look.rain, look.snow, night, zoom, building, camDistance);
         }
 
         bool rainInit;
         float groundWet = -1, groundSnow = -1;
+        /// <summary>The rain as the shaders last heard it, and the ripples' own clock (s; still while paused or with Reduced motion on).</summary>
+        float shaderRain = -1, rippleTime;
 
-        /// <summary>The ground in the weather: darker when wet, towards white under snow.</summary>
+        static readonly int ID_WF_WET = Shader.PropertyToID("_WfWet"), ID_WF_SNOW = Shader.PropertyToID("_WfSnow");
+        static readonly int ID_WF_RAIN = Shader.PropertyToID("_WfRain"), ID_WF_TIME = Shader.PropertyToID("_WfTime");
+
+        /// <summary>
+        /// The ground in the weather: darker and glossier when wet, towards white under snow (the ground and the paving's
+        /// own materials); and for everything else outdoors, the same wet and snow as shader globals (_WfWet, _WfSnow), which
+        /// VertexLit lays on the surfaces whose material takes weather: rain darkens and glosses them, snow lies white on
+        /// roofs, container tops, hedges and trees.
+        /// </summary>
         void SetGroundWeather(float w, float sn)
         {
             if (Mathf.Abs(w - groundWet) < 0.004f && Mathf.Abs(sn - groundSnow) < 0.004f) return;
             groundWet = w;
             groundSnow = sn;
+            Shader.SetGlobalFloat(ID_WF_WET, w);
+            Shader.SetGlobalFloat(ID_WF_SNOW, sn);
             float dry = 1 - sn;
             float shade = (1 - 0.24f * w) * dry + 1.0f * sn;
-            foreach (var m in new[] { GroundMaterial(), PavingMaterial() })
+            ShadeGround(GroundMaterial(), shade, w, sn, dry);
+            ShadeGround(PavingMaterial(), shade, w, sn, dry);
+        }
+
+        static void ShadeGround(Material m, float shade, float w, float sn, float dry)
+        {
+            // the base colour scales the vertex colours (linear, as the shader takes it)
+            m.SetColor("_BaseColor", new Color(shade, shade, shade, 1).gamma);
+            m.SetFloat("_Smoothness", 1 - ((0.7f - 0.36f * w) * dry + 0.85f * sn));
+            // snow's own brightness: an even white light added before the tone map (where the glow went before it moved after)
+            m.SetFloat("_Lift", 0.3f * sn);
+        }
+
+        /// <summary>
+        /// The rain falling now to the shaders (_WfRain), for the ripples on wet ground and roofs (Ultra and High), and
+        /// their clock (_WfTime), which stands still while the game is paused or Reduced motion is on.
+        /// </summary>
+        void SetRain(float rain, float dt)
+        {
+            float target = rain <= 0.01f ? 0 : rain;
+            if (Mathf.Abs(target - shaderRain) > 0.002f || (target == 0 && shaderRain != 0))
             {
-                // the base colour scales the vertex colours (linear, as the shader takes it)
-                m.SetColor("_BaseColor", new Color(shade, shade, shade, 1).gamma);
-                m.SetFloat("_Smoothness", 1 - ((0.7f - 0.36f * w) * dry + 0.85f * sn));
-                m.SetColor("_GlowColor", Color.white);
-                m.SetFloat("_Emission", 0.3f * sn);
+                shaderRain = target;
+                Shader.SetGlobalFloat(ID_WF_RAIN, shaderRain);
             }
+            if (shaderRain <= 0) return;
+            if (!GameSettings.Calm) rippleTime = (rippleTime + dt) % 1000f;
+            Shader.SetGlobalFloat(ID_WF_TIME, rippleTime);
         }
 
         void FallWeather(float dt, Vector3 c, float rain, float snow, float nightNow, float zoom, BuildingBox b, float camDistance)
