@@ -164,11 +164,13 @@ Shader "WareFlow/VertexLit"
 
             // Rain landing on wet ground and roofs: in each cell of two offset grids (about 1.1 and 0.75 m) a ring starts at
             // a random place and time, grows and fades; the rings' slopes tip the normal so the sky's reflection and the
-            // light's glint ripple. The rings are some 10 cm wide so they hold still at the usual distance, and fade out
-            // beyond 100-160 m where they would shimmer.
-            half3 WfRipples(float3 p, half3 n, half k)
+            // light's glint ripple, and `rings` says how much ring crest is here (an even grey rain sky reflects much the
+            // same whichever way the normal tips, so the crests also catch a little light of their own). The rings are some
+            // 10 cm wide so they hold still at the usual distance, and fade out beyond 100-160 m where they would shimmer.
+            half3 WfRipples(float3 p, half3 n, half k, out half rings)
             {
                 float2 slope = 0;
+                float crest = 0;
                 [unroll] for (int layer = 0; layer < 2; layer++)
                 {
                     float scale = layer == 0 ? 0.9 : 1.35;
@@ -184,9 +186,11 @@ Shader "WareFlow/VertexLit"
                     float x = (r - t * 0.28) * 12;
                     float ring = exp(-x * x) * (1 - t);
                     slope += (d / r) * (-24 * x * ring * scale);
+                    crest += ring;
                 }
                 float fade = saturate((160 - distance(p, _WorldSpaceCameraPos)) / 60);
                 n.xz -= (half2)(slope * (0.027 * k * fade));
+                rings = (half)(saturate(crest) * k * fade);
                 return normalize(n);
             }
 
@@ -286,10 +290,11 @@ Shader "WareFlow/VertexLit"
                     metallic = lerp(metallic, 0.0h, snow);
                 }
                 // rain ripples on the wet ground and roofs (not on snow still lying), on Ultra and High (_WfDetail 2)
+                half rings = 0;
                 if (_WfRain > 0.01 && _WfDetail > 1.5 && abs(_Weather) > 0.5)
                 {
                     half k = (half)_WfRain * up * outdoor * (1.0h - saturate((half)_WfSnow));
-                    if (k > 0.01h) normalWS = WfRipples(p, normalWS, k);
+                    if (k > 0.01h) normalWS = WfRipples(p, normalWS, k, rings);
                 }
 
                 InputData input = (InputData)0;
@@ -315,8 +320,8 @@ Shader "WareFlow/VertexLit"
                 surface.normalTS = half3(0, 0, 1);
 
                 half3 c = WfLit(input, surface);
-                // snow's own brightness on the ground
-                c += _Lift;
+                // snow's own brightness on the ground; the ripples' crests catching a little of the sky's light
+                c += _Lift + input.bakedGI * (rings * 0.12h);
                 // inside the building after dark, everything gets the high-bay lamps' light
                 c += surface.albedo * _WfIndoor.rgb * wfIn;
                 c = PbrNeutral(c);
