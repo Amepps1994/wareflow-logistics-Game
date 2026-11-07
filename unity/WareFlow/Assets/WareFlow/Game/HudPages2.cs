@@ -828,6 +828,14 @@ namespace WareFlow.Game
                     l.style.marginTop = impact.load != "" ? 2 : 6;
                     box.Add(l);
                 }
+                // what it adds to the running costs a day, where the configuration gives the number (UpgradeCosts)
+                var running = UpgradeCosts.Upgrade(s, def.id);
+                if (running?.text != null)
+                {
+                    var l = StylePa.Text(running.text, Theme.FsCaption, running.perDay > 0 ? Theme.Ink600 : Theme.Ink400);
+                    l.style.marginTop = impact.load != "" || impact.fit != "" ? 2 : 6;
+                    box.Add(l);
+                }
             }
             var bottom = Ui.Row(5);
             bottom.style.marginTop = 6;
@@ -935,6 +943,14 @@ namespace WareFlow.Game
                 }
                 Req(s.progress.level >= next.requiresLevel, $"Network level {next.requiresLevel}");
                 Req(rep >= next.requiresReputation, $"{Js.S(next.requiresReputation)} reputation (you have {Js.S(rep)})");
+                // what the bigger building costs to run a day (Warehouse.SIZES facilityPerHour)
+                var running = UpgradeCosts.Growth(s);
+                if (running != null)
+                {
+                    var rl = StylePa.Text(running.text, Theme.FsCaption, Theme.Ink600);
+                    rl.style.marginTop = 6;
+                    nextBox.Add(rl);
+                }
                 bool hub = fx.inDocks > 0;
                 string adds = $"+{(hub ? next.hub.addsDocks : next.adds.docks)} dock, {(hub ? $"+{next.hub.addsInDocks} inbound door, " : "")}+{next.adds.rackFaces} rack line{(next.adds.rackFaces == 1 ? "" : "s")}, {Warehouse.SizeNames(new[] { next.trucks[next.trucks.Length - 1] })} too";
                 // .upgradeBottom: what it adds in semibold green, the price extra-bold, Grow primary when it can be done

@@ -48,6 +48,12 @@ namespace WareFlow.Game
         Vector2 worldMenuAt;
         /// <summary>Where the menu was opened (panel coordinates): its orders' results are shown there.</summary>
         Vector2 worldMenuPoint;
+        /// <summary>
+        /// The selection and the page the menu was opened over. Its rows give orders to that selection, so once either
+        /// changes, by whatever route (Tab, a key, a panel link, the guided shift), the menu closes (WatchWorldMenu).
+        /// </summary>
+        EntityRef worldMenuSel;
+        HudTab? worldMenuTab;
         Label hudPingLabel;
         float hudPingUntil;
         Vector2? worldLeftAt, worldRightAt;
@@ -59,6 +65,20 @@ namespace WareFlow.Game
         static Color MenuActiveInk => Theme.Blue700;
         static Color MenuDanger => Theme.Red700;
         static readonly Color OvMenuRowIdle = new Color(0, 0, 0, 0);
+        /// <summary>
+        /// The most characters of a refused order's reason the menu shows: about three lines of caption text at the menu's
+        /// widest (320 px). Cut in code rather than clipped by height, so no line is ever shown half cut.
+        /// </summary>
+        const int MenuReasonChars = 120;
+
+        /// <summary>A refused order's reason as the menu shows it: whole when it fits in about three lines, else cut at a word with an ellipsis.</summary>
+        static string MenuReason(string hint)
+        {
+            if (string.IsNullOrEmpty(hint) || hint.Length <= MenuReasonChars) return hint;
+            int cut = hint.LastIndexOf(' ', MenuReasonChars - 1);
+            if (cut < MenuReasonChars / 2) cut = MenuReasonChars - 1;
+            return hint.Substring(0, cut).TrimEnd(' ', ',', ';', ':', '·') + "…";
+        }
 
         bool WorldMenuOpen => worldMenuItems != null;
 
@@ -177,7 +197,21 @@ namespace WareFlow.Game
         void CloseWorldMenu()
         {
             worldMenuItems = null;
+            worldMenuSel = null;
             if (worldMenu != null) worldMenu.style.display = DisplayStyle.None;
+        }
+
+        /// <summary>
+        /// Every frame while the menu is open: a selection or a page other than the one it was opened over closes it, so
+        /// "Orders for TRK-2481" never stays up (and never gives TRK-2481's orders) once FL-01 is selected. A press
+        /// outside it closes it in WorldClick; this catches the routes that are not a press: Tab and the other keys, a
+        /// link or button pressed from the keyboard, a notice, the guided shift.
+        /// </summary>
+        void WatchWorldMenu()
+        {
+            if (!WorldMenuOpen) return;
+            bool sameSel = worldMenuSel == null ? selected == null : WorldSame(worldMenuSel, selected);
+            if (!sameSel || tab != worldMenuTab) CloseWorldMenu();
         }
 
         void ShowWorldMenu(WorldMenuModel m, Vector2 at)
@@ -231,11 +265,16 @@ namespace WareFlow.Game
                 row.Add(label);
                 if (!string.IsNullOrEmpty(it.hint))
                 {
-                    var hint = StyleOv.T(it.hint, Theme.FsCaption, Theme.Ink500, 400, false);
+                    // an order that is off says why in its hint ("Dock 1 loads orders: deliveries come in at the inbound
+                    // doors"): that reason wraps, up to about three lines, so it can be read (a longer one is cut at a
+                    // word, whole under the pointer); a row that can be run keeps its hint to one line
+                    string shown = it.disabled ? MenuReason(it.hint) : it.hint;
+                    var hint = StyleOv.T(shown, Theme.FsCaption, Theme.Ink500, 400, it.disabled);
                     hint.pickingMode = PickingMode.Ignore;
                     hint.style.overflow = Overflow.Hidden;
                     hint.style.textOverflow = TextOverflow.Ellipsis;
                     hint.style.marginTop = 1;
+                    if (shown != it.hint) row.tooltip = it.hint;
                     row.Add(hint);
                 }
                 if (it.disabled) row.style.opacity = 0.45f;
@@ -249,6 +288,9 @@ namespace WareFlow.Game
             worldMenu.Add(worldMenuScroll);
             worldMenuItems = m.items;
             worldMenuAt = at;
+            // what it was opened over: another selection or page closes it (WatchWorldMenu)
+            worldMenuSel = selected;
+            worldMenuTab = tab;
             var root = doc.rootVisualElement;
             float H = root != null ? root.layout.height : float.NaN;
             if (H > 32) worldMenu.style.maxHeight = H - 16;

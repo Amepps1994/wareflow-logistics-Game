@@ -1,0 +1,104 @@
+using System;
+using WareFlow.Sim.Config;
+using static WareFlow.Sim.Config.Staff;
+
+namespace WareFlow.Sim.UiModel
+{
+    /// <summary>What an upgrade, or growing the building, adds to the site's running costs, as its card says it.</summary>
+    public sealed class RunningCostNote
+    {
+        /// <summary>Dollars a game day it adds by itself, as near as the configuration says (0: nothing).</summary>
+        public double perDay;
+        /// <summary>The card's line.</summary>
+        public string text;
+    }
+
+    /// <summary>
+    /// The running cost an upgrade adds (the Upgrades tab's cards showed the price and the forecast, but not what it
+    /// costs to keep). Only what the configuration gives an honest number for is put as a number: a forklift's own
+    /// running cost (ECONOMY.forkliftPerHour) and, with the roster crewing the fleet itself, the operator hired for it on
+    /// every shift (each shift's hours at its rate for a new hire); and the building's upkeep per size
+    /// (Warehouse.SIZES facilityPerHour). Wages for staff the player rosters themself are given as a rate, and the
+    /// charging energy a forklift uses grows with its work, so it is named, not priced. Everything else is a one-off
+    /// price. No payback is given: the capacity forecast says how loaded the busiest hour would be, not what an upgrade
+    /// would earn. EconomySystem books the running costs; StaffSystem the wages.
+    /// </summary>
+    public static class UpgradeCosts
+    {
+        const double HOURS_A_DAY = 24;
+
+        /// <summary>The level a new hire starts at here (Skilled with the training centre's second level).</summary>
+        static int HireLevel(GameState s) => SkillLevel(s.upgrades.Get(UpgradeId.trainingCentre) >= 2 ? TRAINING_CENTRE.hireXp : 0);
+
+        /// <summary>What one more person in a role on every shift is paid in a day (each shift's hours at its rate and premium).</summary>
+        public static double RoleOnEveryShift(GameState s, StaffRole role)
+        {
+            int level = HireLevel(s);
+            double sum = 0;
+            foreach (var def in SHIFTS) sum += WageRate(role, def.id, level) * ((def.end - def.start + 24) % 24);
+            return sum;
+        }
+
+        /// <summary>The lowest hourly wage for a role (the day shift's, for a new hire here).</summary>
+        static double LowestRate(GameState s, StaffRole role) => WageRate(role, ShiftId.day, HireLevel(s));
+
+        /// <summary>The running cost line for buying an upgrade's next level.</summary>
+        public static RunningCostNote Upgrade(GameState s, UpgradeId id)
+        {
+            switch (id)
+            {
+                case UpgradeId.buyForklift:
+                {
+                    double own = ECONOMY.forkliftPerHour * HOURS_A_DAY;
+                    bool crewed = s.staffing?.roster != null && s.staffing.roster.autoCrew;
+                    if (crewed)
+                    {
+                        double wages = RoleOnEveryShift(s, StaffRole.@operator);
+                        return new RunningCostNote
+                        {
+                            perDay = own + wages,
+                            text = $"Running cost: about {Format.FmtMoney(own + wages)} a day: the forklift {Format.FmtMoney(own)} ({Format.FmtMoney(ECONOMY.forkliftPerHour)}/h) and an operator on every shift {Format.FmtMoney(wages)} in wages, plus its charging (estimate).",
+                        };
+                    }
+                    return new RunningCostNote
+                    {
+                        perDay = own,
+                        text = $"Running cost: {Format.FmtMoney(own)} a day for the forklift ({Format.FmtMoney(ECONOMY.forkliftPerHour)}/h), plus its charging; an operator you roster is paid from {Format.FmtMoney(LowestRate(s, StaffRole.@operator))}/h.",
+                    };
+                }
+                case UpgradeId.sortingArea:
+                    return new RunningCostNote { text = $"No running cost of its own; each sorter you roster is paid from {Format.FmtMoney(LowestRate(s, StaffRole.sorter))}/h." };
+                case UpgradeId.siteOffice:
+                {
+                    double lo = double.MaxValue, hi = 0;
+                    foreach (var r in Office.OFFICE_ROLES)
+                    {
+                        double w = LowestRate(s, StaffRoles.Of(r));
+                        lo = Math.Min(lo, w);
+                        hi = Math.Max(hi, w);
+                    }
+                    return new RunningCostNote { text = $"No running cost of its own; the office staff you hire are paid {Format.FmtMoney(lo)}–{Format.FmtMoney(hi)}/h on the day shift." };
+                }
+                case UpgradeId.forkliftBattery:
+                    return new RunningCostNote { text = "No running cost; the fleet's charging costs less." };
+                default:
+                    return new RunningCostNote { text = "No running cost: a one-off price." };
+            }
+        }
+
+        /// <summary>The running cost line for growing the building into its next size; null at the largest (or for a building from before sizes).</summary>
+        public static RunningCostNote Growth(GameState s)
+        {
+            var next = Warehouse.NextSize(s);
+            if (next == null || s.building == null) return null;
+            double now = Warehouse.SizeDef(s.building.size).facilityPerHour;
+            double then = next.facilityPerHour;
+            double perDay = (then - now) * HOURS_A_DAY;
+            return new RunningCostNote
+            {
+                perDay = perDay,
+                text = $"Running cost: the building's upkeep goes from {Format.FmtMoney(now)}/h to {Format.FmtMoney(then)}/h, {Format.FmtMoney(perDay, true)} a day.",
+            };
+        }
+    }
+}
