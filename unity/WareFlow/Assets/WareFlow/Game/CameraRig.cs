@@ -162,6 +162,8 @@ namespace WareFlow.Game
             }
             Step(dt);
             Remember();
+            // the shadows fitted to where the camera now is, before this frame draws (a player build: GraphicsQuality)
+            GraphicsQuality.FitShadows(distance, pitch, Cam != null ? Cam.fieldOfView : 40, Cam != null ? Cam.aspect : 16f / 9);
         }
 
         bool OverHud(Vector2 p) => overHud != null && overHud(p);

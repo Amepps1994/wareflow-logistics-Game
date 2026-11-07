@@ -25,6 +25,8 @@ Shader "WareFlow/VertexLit"
         // means something: the pallets' loads); 0: none (indoors, people); -1: ripples only (the ground and paving, which
         // shade their own wet and snow)
         _Weather ("Weather on this surface", Float) = 1
+        // 1: the rain's rings ride with the object (vehicles), so they stay where the drops land on a moving roof
+        _RippleFollow ("Ripples ride with the object", Float) = 0
         _GroundTex ("Ground texture (laid flat)", 2D) = "white" {}
         _GroundTile ("Metres a tile (0: none)", Float) = 0
         // opaque unless a material says otherwise: the roof while it lifts and fades, the fence's mesh (the tint's alpha
@@ -50,6 +52,7 @@ Shader "WareFlow/VertexLit"
             float _GroundTile;
             half _Lift;
             half _Weather;
+            half _RippleFollow;
         CBUFFER_END
         TEXTURE2D(_GroundTex);
         SAMPLER(sampler_GroundTex);
@@ -178,14 +181,17 @@ Shader "WareFlow/VertexLit"
             {
                 float2 slope = 0;
                 float crest = 0;
+                // on a vehicle the grid is laid from its own origin, so the rings move with it (the static world's from 0)
+                float2 origin = _RippleFollow > 0.5 ? float2(UNITY_MATRIX_M._m03, UNITY_MATRIX_M._m23) : float2(0, 0);
                 [unroll] for (int layer = 0; layer < 2; layer++)
                 {
                     float scale = layer == 0 ? 0.9 : 1.35;
-                    float2 q = p.xz * scale + layer * 37.7;
+                    float2 q = (p.xz - origin) * scale + layer * 37.7;
                     float2 cell = floor(q);
                     float2 f = frac(q) - 0.5;
                     float h = WfHash(cell);
-                    float2 centre = (float2(h, frac(h * 13.7)) - 0.5) * 0.4;
+                    // (scattered ±0.1 of a cell, so a grown ring never reaches the cell's edge, where it would be cut off)
+                    float2 centre = (float2(h, frac(h * 13.7)) - 0.5) * 0.2;
                     float t = frac(_WfTime * (0.8 + 0.35 * layer) + h);
                     float2 d = f - centre;
                     float r = max(length(d), 1e-4);

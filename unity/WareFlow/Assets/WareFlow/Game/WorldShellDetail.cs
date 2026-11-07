@@ -346,8 +346,10 @@ namespace WareFlow.Game
                     if (alongX) g.Block(len, h, thick, mid, y, n, colour, o);
                     else g.Block(thick, h, len, n, y, mid, colour, o);
                 }
-                Slab(0.15f, 1.2f, fy, "#a9aca8", kick);
-                Slab(0.02f, 1.8f, fy + 1.2f, "#eef0ef", liner);
+                // (the side walls' kick wall 3 mm lower, so where two meet in a corner their tops, toned apart, never share a plane)
+                float kickH = alongX ? 1.2f : 1.197f;
+                Slab(0.15f, kickH, fy, "#a9aca8", kick);
+                Slab(0.02f, 1.8f, fy + kickH, "#eef0ef", liner);
                 float lineN = face + inward * 0.4f;
                 if (alongX) g.Line(u0 + 0.2f, lineN, u1 - 0.2f, lineN, 0.1f, fy + 0.019f, floorLine);
                 else g.Line(lineN, u0 + 0.2f, lineN, u1 - 0.2f, 0.1f, fy + 0.019f, floorLine);

@@ -20,18 +20,16 @@ namespace WareFlow.Game
 
     public sealed class TruckMeshes
     {
-        /// <summary>Cab (and box for rigid trucks), in the original's frame turned to Unity's by GeoBuilder.</summary>
-        public Mesh body;
-        /// <summary>Semi trailer, origin at the kingpin (null for a rigid truck).</summary>
-        public Mesh trailer;
-        public Mesh shutter;
         /// <summary>
-        /// The lamps on the body (head lamps and marker lamps, and the tail lamps of a rigid truck or the yard tractor) as
-        /// two meshes of the same lenses: lit, each lens tagged to glow after dark, while the vehicle runs; dark while it stands.
+        /// Cab (and box for rigid trucks), in the original's frame turned to Unity's by GeoBuilder, with its lamps (head
+        /// lamps and marker lamps, and the tail lamps of a rigid truck or the yard tractor) in the same mesh: dark while it
+        /// stands; bodyLit is the same body with each lens tagged to glow after dark, while it runs. The view swaps the two,
+        /// so the lamps cost no renderer of their own (WithLamps).
         /// </summary>
-        public Mesh lamps, lampsDark;
-        /// <summary>A semi trailer's tail and marker lamps, lit and dark (null for a rigid truck and the yard tractor).</summary>
-        public Mesh trailerLamps, trailerLampsDark;
+        public Mesh body, bodyLit;
+        /// <summary>Semi trailer, origin at the kingpin, with its tail and marker lamps dark and lit (null for a rigid truck).</summary>
+        public Mesh trailer, trailerLit;
+        public Mesh shutter;
         public List<WheelSpec> wheels = new List<WheelSpec>();
         public List<WheelSpec> trailerWheels = new List<WheelSpec>();
     }
@@ -400,8 +398,7 @@ namespace WareFlow.Game
             {
                 var cab = SemiCab(spec, accent, cabColor);
                 o.body = cab.body;
-                o.lamps = cab.lamps;
-                o.lampsDark = cab.lampsDark;
+                o.bodyLit = cab.bodyLit;
                 o.wheels = cab.wheels;
                 var tr = new GeoBuilder();
                 var trLamps = new LampSet();
@@ -419,8 +416,7 @@ namespace WareFlow.Game
                 Axle(o.trailerWheels, -tl - 0.55f, track, WHEEL_R, true);
                 foreach (int s in new[] { -1, 1 }) tr.Box(2.3f, 0.06f, 0.64f, -tl, 1.03f, s * track, truckDark);
                 Mudflap(tr, -tl - 0.55f, track, WHEEL_R, 0.5f);
-                o.trailer = tr.Build($"trailer {key}");
-                trLamps.Build($"trailer {key}", out o.trailerLamps, out o.trailerLampsDark);
+                WithLamps(tr.Build($"trailer {key}"), trLamps, $"trailer {key}", out o.trailer, out o.trailerLit);
             }
             else
             {
@@ -445,8 +441,7 @@ namespace WareFlow.Game
                     foreach (int s in new[] { -1, 1 }) b.Box(1.3f, 0.06f, 0.64f, -wb, 1.02f, s * track, truckDark);
                     UnderrunBars(b, cabBack - 0.35f, -wb + 1.3f, hw, 0.5f);
                 }
-                o.body = b.Build($"truck {key}");
-                lamps.Build($"truck {key}", out o.lamps, out o.lampsDark);
+                WithLamps(b.Build($"truck {key}"), lamps, $"truck {key}", out o.body, out o.bodyLit);
             }
             o.shutter = Shutter(kind);
             truckCache[key] = o;
@@ -474,13 +469,52 @@ namespace WareFlow.Game
             Axle(o.wheels, -wb - 0.55f, track, WHEEL_R, true);
             foreach (int s in new[] { -1, 1 }) t.Box(2.3f, 0.06f, 0.64f, -wb, 1.03f, s * track, truckDark);
             Mudflap(t, -wb - 0.55f, track, WHEEL_R, 0.5f);
-            o.body = t.Build($"cab {key}");
-            lamps.Build($"cab {key}", out o.lamps, out o.lampsDark);
+            WithLamps(t.Build($"cab {key}"), lamps, $"cab {key}", out o.body, out o.bodyLit);
             semiCabCache[key] = o;
             return o;
         }
 
         static readonly TruckMeshes[] tractorCache = new TruckMeshes[2];
+
+        /// <summary>
+        /// A body and its lamp set made into two whole meshes, the lamps dark and lit (the parts are destroyed once
+        /// combined, so only the two meshes the view draws are kept).
+        /// </summary>
+        static void WithLamps(Mesh body, LampSet lamps, string name, out Mesh dark, out Mesh lit)
+        {
+            lamps.Build(name, out var on, out var off);
+            if (on == null || on.vertexCount == 0)
+            {
+                dark = lit = body;
+                DropMesh(on);
+                DropMesh(off);
+                return;
+            }
+            dark = Combined(body, off, $"{name} lamps dark");
+            lit = Combined(body, on, $"{name} lamps lit");
+            DropMesh(body);
+            DropMesh(on);
+            DropMesh(off);
+        }
+
+        static Mesh Combined(Mesh a, Mesh b, string name)
+        {
+            var m = new Mesh { name = name };
+            if (a.vertexCount + b.vertexCount > 65535) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            m.CombineMeshes(new[]
+            {
+                new CombineInstance { mesh = a, transform = Matrix4x4.identity },
+                new CombineInstance { mesh = b, transform = Matrix4x4.identity },
+            }, true, false);
+            return m;
+        }
+
+        static void DropMesh(Mesh m)
+        {
+            if (m == null) return;
+            if (Application.isPlaying) Object.Destroy(m);
+            else Object.DestroyImmediate(m);
+        }
 
         /// <summary>YT-1, a terminal tractor: built facing +x with the origin on the front axle; wheelbase 2.9 m (one per world detail).</summary>
         public static TruckMeshes Tractor()
@@ -523,8 +557,7 @@ namespace WareFlow.Game
             var o = new TruckMeshes();
             Axle(o.wheels, 0, W / 2 - 0.28f, 0.56f, false, true);
             Axle(o.wheels, -wb, W / 2 - 0.3f, 0.56f, true);
-            o.body = b.Build("tractor");
-            lamps.Build("tractor", out o.lamps, out o.lampsDark);
+            WithLamps(b.Build("tractor"), lamps, "tractor", out o.body, out o.bodyLit);
             tractorCache[slot] = o;
             return o;
         }

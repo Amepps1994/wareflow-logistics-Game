@@ -34,6 +34,7 @@ Material:
     - _GroundTile: 0
     - _Lift: 0
     - _Metallic: 0
+    - _RippleFollow: 0
     - _Smoothness: 0.3
     - _SrcBlend: 1
     - _Weather: 1
