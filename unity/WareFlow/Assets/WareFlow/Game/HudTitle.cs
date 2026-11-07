@@ -189,8 +189,8 @@ namespace WareFlow.Game
                 brand.Add(TitleProfileChip());
             }
             c.Add(brand);
-            // .pitch
-            var pitch = Ui.T("Start with a small van unit at Southfield. Dock the trucks, dispatch the forklifts, keep the racks stocked and every shipment on time, then grow into a warehouse for lorries, a distribution centre for artics, and a logistics network.", Theme.FsBody, Theme.Ink600);
+            // .pitch: a new career's small unit is a parcel hub for vans (CreateInitialState with unit), as the guided shift says
+            var pitch = Ui.T("Start with a small parcel hub at Southfield, a unit for vans. Dock the trucks, keep the sorters and forklifts busy and every shipment on time, then grow into a warehouse for lorries, a distribution centre for artics, and a logistics network.", Theme.FsBody, Theme.Ink600);
             pitch.style.marginTop = 18;
             pitch.style.marginBottom = 20;
             c.Add(pitch);
