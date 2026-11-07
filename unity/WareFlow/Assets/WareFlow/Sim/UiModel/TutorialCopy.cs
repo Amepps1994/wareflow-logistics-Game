@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using WareFlow.Sim.Config;
+using WareFlow.Sim.Systems;
 using static WareFlow.Sim.Config.Tutorial;
 
 namespace WareFlow.Sim.UiModel
@@ -113,7 +114,12 @@ namespace WareFlow.Sim.UiModel
                         body = v.hub
                             ? HubDockBody(v.inDock ?? "Inbound door 1", null)
                             : "A truck can only unload at a dock door. Press the highlighted Assign Dock button in the truck panel, or right-click a free dock in the yard.",
-                        points = new List<string> { "Once the tutorial is over, the yard autopilot gives trucks a dock for you. Your own orders always win." },
+                        points = new List<string>
+                        {
+                            "Once the tutorial is over, the yard autopilot gives trucks a dock for you. Your own orders always win.",
+                            // the shift never holds the yard all day (ProgressionSystem.TUTORIAL_WAIT_YARD and TUTORIAL_WAIT_OWN)
+                            $"If a step waits {Js.S(ProgressionSystem.TUTORIAL_WAIT_YARD)} minutes, the autopilot takes over your clients’ trucks; after {Js.S(ProgressionSystem.TUTORIAL_WAIT_OWN)} it docks this one too.",
+                        },
                     };
                 case TUTORIAL_STEP.unload:
                     // at a hub no forklift touches a delivery: the loop sorter finds each cage a chute, the sorters push them to the holding rows

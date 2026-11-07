@@ -133,11 +133,22 @@ namespace WareFlow.Sim.UiModel
             };
         }
 
-        /// <summary>What helps with a cause at this site: DELAY's advice, unless it names an upgrade the site cannot buy.</summary>
+        /// <summary>
+        /// The trucks waited for a dock assignment while the guided shift held the yard autopilot so the player could dock its
+        /// trucks: no quicker autopilot helps with that, the player (or skipping the tutorial) does.
+        /// </summary>
+        public static string TutorialAssignAdvice() =>
+            $"The guided shift holds the yard autopilot so you can dock its trucks yourself: give each a door as its card asks, or skip the tutorial. If a step waits {Js.S(ProgressionSystem.TUTORIAL_WAIT_YARD)} minutes the autopilot takes over your clients’ trucks, and at {Js.S(ProgressionSystem.TUTORIAL_WAIT_OWN)} minutes the shift’s own too.";
+
+        /// <summary>
+        /// What helps with a cause at this site: DELAY's advice, unless it names an upgrade the site cannot buy, or the trucks
+        /// waited for a dock assignment during the guided shift (TutorialAssignAdvice).
+        /// </summary>
         public static AdviceText CauseAdvice(GameState s, DelayCause cause)
         {
             if (cause == DelayCause.sorting && Warehouse.IsHub(s))
                 return new AdviceText { detail = "Every chute in the sort hall was full, so the line backed up to the inbound doors: more sorters on each shift scan the cages and push them to the holding rows sooner." };
+            if (cause == DelayCause.assign && s.tutorial != null && s.tutorial.active) return new AdviceText { detail = TutorialAssignAdvice() };
             var def = DELAY[cause];
             var up = def.upgrade;
             if (up == null || Sites.CanBuyUpgrade(s, up.Value)) return new AdviceText { detail = def.advice, upgrade = up };

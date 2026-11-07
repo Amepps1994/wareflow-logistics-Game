@@ -503,7 +503,7 @@ namespace WareFlow.Sim.Commands
             // shown as well as logged: it says what this site got, and what is left to do (an operator, a dock checker)
             Helpers.Notify(c, NotificationSeverity.success, $"Upgrade: {def.name}", detail, null, true, detail.Contains("Staff tab") ? NotificationLink.staff : (NotificationLink?)null);
             // the guided shift's upgrade step is done once something is bought
-            if (s.tutorial.active && s.tutorial.step == Tutorial.TUTORIAL_STEP.upgrades) s.tutorial.step = Tutorial.TUTORIAL_STEP.contracts;
+            if (s.tutorial.active && s.tutorial.step == Tutorial.TUTORIAL_STEP.upgrades) ProgressionSystem.SetTutorialStep(s, Tutorial.TUTORIAL_STEP.contracts);
             return Ok($"{def.name} purchased. {detail}");
         }
 
@@ -566,7 +566,8 @@ namespace WareFlow.Sim.Commands
         {
             var s = S();
             if (!s.tutorial.active) return Fail("Tutorial is not running.");
-            if (toStep > s.tutorial.step) s.tutorial.step = Math.Min(Tutorial.TUTORIAL_STEP.done, toStep);
+            // the step's wait for the player counts from now (ProgressionSystem.TUTORIAL_WAIT_YARD)
+            if (toStep > s.tutorial.step) ProgressionSystem.SetTutorialStep(s, Math.Min(Tutorial.TUTORIAL_STEP.done, toStep));
             // the last step ends the shift now, not at the next progression check
             if (s.tutorial.step >= Tutorial.TUTORIAL_STEP.done) ProgressionSystem.TutorialSystem(Ctx());
             return Ok("");
@@ -585,7 +586,8 @@ namespace WareFlow.Sim.Commands
             if (wasActive)
             {
                 s.scheduler.nextEventAt = Math.Max(s.scheduler.nextEventAt, s.time + EVENTS.minGap);
-                ContractSystem.RestartStarterFlows(Ctx());
+                // the clients' flows are running already when the shift handed the yard over
+                if (s.tutorial.handoverAt == null) ContractSystem.RestartStarterFlows(Ctx());
             }
             return Ok("Tutorial skipped. Yard autopilot is on.");
         }

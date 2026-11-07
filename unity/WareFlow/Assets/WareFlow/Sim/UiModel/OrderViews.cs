@@ -188,7 +188,8 @@ namespace WareFlow.Sim.UiModel
                     return new OrderHold { kind = OrderHoldKind.door, tone = Tone.warn, text = $"{t.id} is booked for {door}, which is offline.", hint = "Give it another dock in its panel.", cause = truckRef };
                 return new OrderHold { kind = OrderHoldKind.door, tone = tone, text = other != null ? $"{t.id} is queued for {door} behind {other.id}." : $"{t.id} is queued for {door}.", hint = "", cause = truckRef };
             }
-            if (!s.settings.autopilot)
+            // with the autopilot off, or a truck the guided shift keeps for the player, only the player can dock it
+            if (!s.settings.autopilot || ProgressionSystem.KeptForThePlayer(s, t))
             {
                 // the door its order is staged at saves the forklifts a trip (the truck panel's note says the same)
                 var planned = !v.inbound && !string.IsNullOrEmpty(sh.plannedDock) && s.docks[sh.plannedDock] != null ? sh.plannedDock : null;

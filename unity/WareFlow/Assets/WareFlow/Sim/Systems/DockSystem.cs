@@ -348,7 +348,7 @@ namespace WareFlow.Sim.Systems
                 !s.tasks.Some(k => k.truckId == tr.id && k.status == TaskStatus.active);
             var atDoors = doors.Map(d => s.trucks[d.truckId]);
             // a door the player has queued another truck for would go to that one, not to the outbound truck
-            var stuck = atDoors.Filter(tr => Blocked(tr) && !tr.manual && !tr.hold && !tr.tutorial && s.docks[tr.assignedDock].queue.Count == 0);
+            var stuck = atDoors.Filter(tr => Blocked(tr) && !tr.manual && !tr.hold && !ProgressionSystem.KeptForThePlayer(s, tr) && s.docks[tr.assignedDock].queue.Count == 0);
             stuck.StableSort((a, b) => s.docks[a.assignedDock].number - s.docks[b.assignedDock].number);
             var t = stuck.At(0);
             int number = t != null ? s.docks[t.assignedDock].number : 0;
@@ -410,7 +410,7 @@ namespace WareFlow.Sim.Systems
             var s = ctx.s;
             var ready = s.trucks.Values.Filter(t =>
             {
-                if (t.assignedDock != null || t.hold || t.tutorial || !ReadyToLoad(s, t)) return false;
+                if (t.assignedDock != null || t.hold || ProgressionSystem.KeptForThePlayer(s, t) || !ReadyToLoad(s, t)) return false;
                 string rest = TruckSystem.TruckAtRest(t);
                 return rest == TruckSystem.AtGate || rest == TruckSystem.AtStall;
             });
@@ -422,7 +422,7 @@ namespace WareFlow.Sim.Systems
             {
                 var t = d.truckId != null ? s.trucks[d.truckId] : null;
                 if (t == null || t.direction != TruckDirection.outbound || t.assignedDock != d.id || t.status != TruckStatus.waiting || t.waitCause != DelayCause.stock) continue;
-                if (t.manual || t.hold || t.tutorial || d.queue.Count > 0) continue;
+                if (t.manual || t.hold || ProgressionSystem.KeptForThePlayer(s, t) || d.queue.Count > 0) continue;
                 var sh = s.shipments[t.shipmentId];
                 if (sh == null || sh.@short == 0 || s.time >= Helpers.LeaveBy(sh)) continue;
                 if (s.tasks.Some(k => k.truckId == t.id && k.status == TaskStatus.active)) continue;
@@ -439,19 +439,21 @@ namespace WareFlow.Sim.Systems
         /// <summary>
         /// Basic autopilot: first come, first served, lowest numbered free dock. With Operations Software it serves
         /// priority/rush loads first, uses the dock where an outbound order's pallets are staged and balances by deadline.
+        /// The guided shift holds it until its loading step, unless a step has waited so long that the shift handed the yard
+        /// over (ProgressionSystem.TUTORIAL_WAIT_YARD); the trucks it keeps for the player are left alone either way.
         /// </summary>
         public static void YardAutopilot(SimContext ctx)
         {
             var s = ctx.s;
             var mods = ctx.mods;
-            if (!s.settings.autopilot || (s.tutorial.active && s.tutorial.step < Tutorial.TUTORIAL_STEP.load))
+            if (!s.settings.autopilot || (s.tutorial.active && s.tutorial.step < Tutorial.TUTORIAL_STEP.load && s.tutorial.handoverAt == null))
             {
                 s.yardJamSince = Format.NOT_SET;
                 return;
             }
             bool outboundWaiting = s.trucks.Some(t =>
             {
-                if (t.direction != TruckDirection.outbound || t.assignedDock != null || t.hold || t.tutorial) return false;
+                if (t.direction != TruckDirection.outbound || t.assignedDock != null || t.hold || ProgressionSystem.KeptForThePlayer(s, t)) return false;
                 string rest = TruckSystem.TruckAtRest(t);
                 if (rest != TruckSystem.AtGate && rest != TruckSystem.AtStall) return false;
                 // an order wholly short of stock has nothing to load, so its truck frees no rack space
@@ -485,7 +487,7 @@ namespace WareFlow.Sim.Systems
             if (free.Count == 0) return;
             var candidates = s.trucks.Values.Filter(t =>
             {
-                if (t.assignedDock != null || t.hold || t.tutorial) return false;
+                if (t.assignedDock != null || t.hold || ProgressionSystem.KeptForThePlayer(s, t)) return false;
                 string rest = TruckSystem.TruckAtRest(t);
                 if (rest != TruckSystem.AtGate && rest != TruckSystem.AtStall) return false;
                 // a delivery booked in from its shipping notice (logistics coordinators) was expected: it is sent to a door as soon as it is in
