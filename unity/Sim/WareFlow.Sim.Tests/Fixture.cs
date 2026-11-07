@@ -135,12 +135,16 @@ namespace WareFlow.Sim.Tests
         /// One case played as the comparisons play a single opening (effects drained every 60 ticks) and read at the
         /// TypeScript fixture's ticks for it: a list of { tick, <paramref name="key"/>: what <paramref name="valueOf"/> reads }.
         /// </summary>
-        public static JArray Play(string tsFixture, string name, GameState opening, string key, Func<GameState, JToken> valueOf)
+        public static JArray Play(string tsFixture, string name, GameState opening, string key, Func<GameState, JToken> valueOf) =>
+            Play((JArray)Load(tsFixture)[name], opening, key, valueOf);
+
+        /// <summary>The same, at the ticks of the TypeScript snapshots given (for a fixture that keeps its cases under a member of its own).</summary>
+        public static JArray Play(JArray tsShots, GameState opening, string key, Func<GameState, JToken> valueOf)
         {
             var sim = new Simulation(opening);
             var shots = new JArray();
             int i = 0;
-            foreach (var shot in (JArray)Load(tsFixture)[name])
+            foreach (var shot in tsShots)
             {
                 int at = (int)shot["tick"];
                 while (i < at)
