@@ -620,6 +620,50 @@ namespace WareFlow.Sim.Tests
             Assert.Equal(0, order.penaltyCharged);
         }
 
+        [Theory(DisplayName = "classic, seed {0}: a player who leaves the dock step and comes back at the stock list sends the express order out on time, though the card's door is a client's truck's and TRK-2489 queues behind it")]
+        [InlineData(2)]
+        [InlineData(4)]
+        [InlineData(9)]
+        [InlineData(12)]
+        [InlineData(14)]
+        public void APlayerBackAtTheStockListSendsTheExpressOrderOnTimeFromABusyDoor(int seed)
+        {
+            // the review's games: the autopilot, docking the clients' trucks since the handover, had one at Dock 3, where the
+            // order is staged and the loading card sends TRK-2489; it waited behind it 33 to 58 game minutes with its clock
+            // running, and the order was delivered up to 26 minutes late ($219). Its clock now waits in that queue too.
+            // (played tick for tick as the review's player: each card answered at the first tick it is up)
+            var h = Create(tutorial: true, seed: seed);
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            h.Run(Config.Balance.TICK);
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
+            Assert.True(h.Run(Min(3 * 60), () => h.s.tutorial.step == TUTORIAL_STEP.stock), "the autopilot docked the delivery, and the shift went on to the stock list");
+            Assert.NotNull(h.s.tutorial.handoverAt);
+            // back, following the cards at once (the loading card read for a tick, as the review's player did)
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.load);
+            h.Run(Config.Balance.TICK);
+            var order = h.s.shipments["SHP-78450"];
+            Assert.Equal("D3", order.plannedDock);
+            Assert.True(h.cmd.AssignDock(TUTORIAL_OUTBOUND_TRUCK, order.plannedDock).ok);
+            var door = h.s.docks[order.plannedDock];
+            Assert.True(door.truckId != null && door.truckId != TUTORIAL_OUTBOUND_TRUCK, $"Dock 3 is {door.truckId ?? "free"}'s");
+            Assert.Contains(TUTORIAL_OUTBOUND_TRUCK, door.queue);
+            double queuedFrom = h.s.time, queuedTo = -1;
+            Assert.True(h.Run(Min(3 * 60), () =>
+            {
+                var t = h.s.trucks[TUTORIAL_OUTBOUND_TRUCK];
+                if (queuedTo < 0 && t != null && door.truckId == t.id) queuedTo = h.s.time;
+                return h.s.tutorial.step == TUTORIAL_STEP.staff;
+            }), "TRK-2489 was loaded and left");
+            Assert.True(queuedTo - queuedFrom >= Min(30), $"queued {Js.S(Format.GameMinutes(queuedTo - queuedFrom))} game min for Dock 3");
+            // the player reads the cards on, finishes the shift and is paid for it
+            foreach (var step in new[] { TUTORIAL_STEP.upgrades, TUTORIAL_STEP.contracts, TUTORIAL_STEP.grow, TUTORIAL_STEP.done }) h.cmd.TutorialAdvance(step);
+            Assert.True(h.s.tutorial.done);
+            Assert.Contains(h.s.notifications, n => n.title == "Tutorial complete");
+            Assert.True(h.Run(Min(3 * 60), () => order.status == ShipmentStatus.delivered), "the express order was delivered");
+            Assert.False(order.late, $"delivered {Js.S(Format.GameMinutes(order.steps.delivered.Value - order.deadline))} game min after its deadline");
+            Assert.Equal(0, order.penaltyCharged);
+        }
+
         [Theory(DisplayName = "{0}: a guided career left untouched ends its shift once both its trucks have gone: without its reward, the flows not started again, and contract offers and events on from then")]
         [InlineData("unit")]
         [InlineData("classic")]
@@ -694,6 +738,76 @@ namespace WareFlow.Sim.Tests
             Assert.True(h.s.contracts.nextOfferAt > MIDNIGHT, "the offers' clock runs again");
         }
 
+        /// <summary>What the handover tells a player whose shift has none of its own trucks left to dock.</summary>
+        const string HANDED_OVER_NOTHING_LEFT = "The shift waited 30 minutes for you, so your clients' trucks are on their way and the autopilot docks them while you finish the shift.";
+
+        [Theory(DisplayName = "{0}: a player who sends the express order out and then reads card {1} for {2} game minutes: the yard is handed over at half an hour, the shift waits for them, and finishing it pays")]
+        [InlineData("unit", TUTORIAL_STEP.upgrades, 31)]
+        [InlineData("classic", TUTORIAL_STEP.upgrades, 31)]
+        [InlineData("unit", TUTORIAL_STEP.grow, 31)]
+        [InlineData("classic", TUTORIAL_STEP.grow, 120)]
+        public void APlayerWhoReadsACardAfterTheYardWorkStillFinishesTheShift(string start, int card, double read)
+        {
+            // the review's games: both the shift's trucks had gone by then, so the shift ended, unpaid, at the first check after
+            // the handover, which told the player the autopilot docks the clients' trucks "while you finish the shift"
+            var h = Create(tutorial: true, start: start);
+            DeliveryUnloaded(h);
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.load);
+            Assert.True(h.cmd.AssignDock(TUTORIAL_OUTBOUND_TRUCK, h.s.shipments["SHP-78450"].plannedDock).ok);
+            Assert.True(h.Run(1800, () => h.s.tutorial.step == TUTORIAL_STEP.staff), "the order left");
+            for (int step = TUTORIAL_STEP.upgrades; step <= card; step++) h.cmd.TutorialAdvance(step);
+            Assert.Equal(card, h.s.tutorial.step);
+            double cardAt = h.s.tutorial.stepAt.Value;
+            var gone = new Dictionary<string, double>();
+            h.Run(Min(read), () =>
+            {
+                if (h.s.tutorial.handoverAt == null) NoteGone(h.s, gone);
+                return false;
+            });
+            double handover = h.s.tutorial.handoverAt ?? -1;
+            Assert.True(handover >= cardAt + Min(ProgressionSystem.TUTORIAL_WAIT_YARD) && handover <= cardAt + Min(ProgressionSystem.TUTORIAL_WAIT_YARD) + 1.01, $"handed over {Js.S(Format.GameMinutes(handover - cardAt))} game min into the card");
+            Assert.True(gone.ContainsKey(TUTORIAL_TRUCK) && gone.ContainsKey(TUTORIAL_OUTBOUND_TRUCK), "both the shift's trucks had gone before the handover");
+            Assert.Equal(HANDED_OVER_NOTHING_LEFT, h.s.notifications.FindFirst(n => n.title == "The yard autopilot has taken over")?.body);
+            // still the player's to finish, the autopilot docking the clients' trucks meanwhile
+            Assert.True(h.s.tutorial.active, "the shift waits for the reader");
+            Assert.Equal(card, h.s.tutorial.step);
+            Assert.True(h.s.settings.autopilot);
+            Assert.DoesNotContain(h.s.notifications, n => n.title == "Guided shift over");
+            for (int step = card + 1; step <= TUTORIAL_STEP.done; step++) h.cmd.TutorialAdvance(step);
+            Assert.True(h.s.tutorial.done && !h.s.tutorial.active);
+            Assert.Equal(TUTORIAL_STEP.done, h.s.tutorial.step);
+            Assert.Contains(h.s.economy.ledger, e => e.label == "Mission: first shift" && e.amount == TUTORIAL_REWARD.cash);
+            Assert.Contains(h.s.notifications, n => n.title == "Tutorial complete");
+        }
+
+        [Fact(DisplayName = "a player who sends TRK-2489 out from the stock list and stays on that card: the yard is handed over at half an hour with nothing of the shift's left in it, and the shift ends half an hour after that, not at the handover")]
+        public void AShiftWithNothingLeftInTheYardAtTheHandoverEndsHalfAnHourAfterIt()
+        {
+            var h = Create(tutorial: true, start: "unit");
+            DeliveryUnloaded(h);
+            double stockAt = h.s.tutorial.stepAt.Value;
+            // the order's truck docked from the truck panel, before the card that asks for it
+            Assert.True(h.cmd.AssignDock(TUTORIAL_OUTBOUND_TRUCK, h.s.shipments["SHP-78450"].plannedDock).ok);
+            var gone = new Dictionary<string, double>();
+            double endedAt = -1;
+            Assert.True(h.Run(Min(90), () =>
+            {
+                if (h.s.tutorial.handoverAt == null) NoteGone(h.s, gone);
+                if (endedAt < 0 && !h.s.tutorial.active) endedAt = h.s.time;
+                return endedAt >= 0;
+            }), "the shift ended");
+            Assert.Equal(TUTORIAL_STEP.stock, h.s.tutorial.step);
+            double handover = h.s.tutorial.handoverAt ?? -1;
+            Assert.True(handover >= stockAt + Min(ProgressionSystem.TUTORIAL_WAIT_YARD) && handover <= stockAt + Min(ProgressionSystem.TUTORIAL_WAIT_YARD) + 1.01, $"handed over {Js.S(Format.GameMinutes(handover - stockAt))} game min into the card");
+            Assert.True(gone.ContainsKey(TUTORIAL_TRUCK) && gone.ContainsKey(TUTORIAL_OUTBOUND_TRUCK), "both the shift's trucks had gone before the handover");
+            Assert.Equal(HANDED_OVER_NOTHING_LEFT, h.s.notifications.FindFirst(n => n.title == "The yard autopilot has taken over")?.body);
+            // the player had half an hour from the handover to go on with the cards
+            double due = handover + Min(ProgressionSystem.TUTORIAL_WAIT_YARD);
+            Assert.True(endedAt >= due && endedAt <= due + 1.01, $"the shift ended {Js.S(Format.GameMinutes(endedAt - handover))} game min after the handover");
+            Assert.Equal(ShiftOverBody(false), h.s.notifications.FindFirst(n => n.title == "Guided shift over")?.body);
+            Assert.DoesNotContain(h.s.economy.ledger, e => e.label == "Mission: first shift");
+        }
+
         [Fact(DisplayName = "the advice for trucks waiting on a dock assignment: while the guided shift holds the yard it says so and names no Operations software; once it has handed the yard over it names the shift's own trucks while the wait is theirs; otherwise, and after the shift, the usual advice")]
         public void WhileTheGuidedShiftHoldsTheYardTheAdviceSaysSo()
         {
@@ -729,6 +843,30 @@ namespace WareFlow.Sim.Tests
             h.s.metrics.delayToday[DelayCause.assign] = h.s.metrics.delayToday.Get(DelayCause.assign) + Min(600);
             Assert.Equal(Usual(h.s), DelayViews.CauseAdvice(h.s, DelayCause.assign).detail);
             Assert.Equal(Config.Delays.DELAY[DelayCause.assign].advice, DelayViews.CauseAdvice(Create(start: "unit").s, DelayCause.assign).detail);
+        }
+
+        [Theory(DisplayName = "{0}: once the yard is handed over the assign advice names the shift's trucks still waiting for a door, and not TRK-2489 once it is loaded and pulling out")]
+        [InlineData("unit")]
+        [InlineData("classic")]
+        public void TheHandedOverAssignAdviceNamesNoTruckPullingOut(string start)
+        {
+            var h = Create(tutorial: true, start: start);
+            DeliveryUnloaded(h);
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.load);
+            // the loading step left half an hour: the yard is handed over, and the shift keeps TRK-2489 for the player
+            Assert.True(h.Run(Min(ProgressionSystem.TUTORIAL_WAIT_YARD) + 2, () => h.s.tutorial.handoverAt != null), "handed over");
+            var t = h.s.trucks[TUTORIAL_OUTBOUND_TRUCK];
+            Assert.True(ProgressionSystem.KeptForThePlayer(h.s, t) && ProgressionSystem.WaitsForADoor(t));
+            Assert.Equal("The autopilot docks your clients’ trucks; the guided shift keeps TRK-2489 for you: give it a door, or skip the tutorial.", DelayViews.HandedOverAssignAdvice(h.s));
+            // given its door, loaded and pulling out: the shift keeps it until its step is done, but it waits for no door
+            Assert.True(h.cmd.AssignDock(TUTORIAL_OUTBOUND_TRUCK, h.s.shipments[t.shipmentId].plannedDock).ok);
+            Assert.True(h.Run(1800, () => h.s.trucks[TUTORIAL_OUTBOUND_TRUCK]?.status == TruckStatus.leaving), "loaded and pulling out");
+            t = h.s.trucks[TUTORIAL_OUTBOUND_TRUCK];
+            Assert.Null(t.assignedDock);
+            Assert.Equal(TUTORIAL_STEP.load, h.s.tutorial.step);
+            Assert.True(ProgressionSystem.KeptForThePlayer(h.s, t));
+            Assert.False(ProgressionSystem.WaitsForADoor(t));
+            Assert.Equal("The autopilot docks your clients’ trucks: this wait was the guided shift’s own trucks, kept for you until each had a door, which no upgrade shortens.", DelayViews.HandedOverAssignAdvice(h.s));
         }
 
         [Fact(DisplayName = "a save from before the step's start was kept loads, and counts the step's wait from the load: the yard is handed over half an hour after it, not at once")]
