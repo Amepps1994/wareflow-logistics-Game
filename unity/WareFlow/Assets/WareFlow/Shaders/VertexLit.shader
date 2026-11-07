@@ -304,7 +304,7 @@ Shader "WareFlow/VertexLit"
                     albedo *= 1.0h - 0.22h * wet * lerp(0.45h, 1.0h, up);
                     smoothness = lerp(smoothness, max(smoothness, lerp(0.5h, 0.8h, up)), wet);
                     // thinner on the paint at ground level, so the lanes and bays keep their colour
-                    half lies = smoothstep(0.35h, 0.85h, normalWS.y) * lerp(0.45h, 0.92h, saturate((half)p.y * 2.0h));
+                    half lies = smoothstep(0.35h, 0.85h, normalWS.y) * lerp(0.45h, 0.8h, saturate((half)p.y * 2.0h));
                     half snow = (half)_WfSnow * ks * lies;
                     albedo = lerp(albedo, half3(0.8h, 0.83h, 0.88h), snow);
                     smoothness = lerp(smoothness, 0.22h, snow);
