@@ -18,18 +18,41 @@ namespace WareFlow.Game
     public sealed partial class Hud
     {
         VisualElement leftStack, tutorialCard;
+        /// <summary>The left column's frame: as tall as its cards, at most down to the window's foot, then it scrolls.</summary>
+        ScrollView leftScroll;
+        VisualElement hudRoot;
         string tutorialSig = "";
         int tutorialStepSeen = -1;
 
-        /// <summary>A column top left for what needs the player now: the tutorial card, then the notices.</summary>
+        /// <summary>The room the left column leaves under itself at the window's foot.</summary>
+        const float LeftStackFoot = 12;
+
+        /// <summary>
+        /// A column top left for what needs the player now: the decision cards, a milestone, the guided shift's card, the
+        /// first order, the day report, then the notices. At 150 % interface size or in a short window they can be taller
+        /// than the room under the chrome: the column then stops at the window's foot and scrolls (the wheel over a card,
+        /// or its thin bar), so every card's buttons can still be reached. Where it has no card, clicks go through to the
+        /// world as before.
+        /// </summary>
         void BuildLeftStack(VisualElement root)
         {
+            hudRoot = root;
             // LeftStack.module.css .stack: 330 px wide, 14 px under the chrome, 10 px between the cards
+            leftScroll = new ScrollView(ScrollViewMode.Vertical) { name = "Left column", pickingMode = PickingMode.Ignore };
+            leftScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            leftScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            leftScroll.style.position = Position.Absolute;
+            leftScroll.style.left = 12;
+            leftScroll.style.top = 104;
+            // the cards' 330, and room beside them for the thin bar when it shows
+            leftScroll.style.width = 330 + 10;
+            StyleOv.ThinScroller(leftScroll);
+            // (the frame itself is never hit: only the cards and the bar are)
+            leftScroll.contentViewport.pickingMode = PickingMode.Ignore;
+            leftScroll.contentContainer.pickingMode = PickingMode.Ignore;
             leftStack = new VisualElement { name = "Left stack", pickingMode = PickingMode.Ignore };
-            leftStack.style.position = Position.Absolute;
-            leftStack.style.left = 12;
-            leftStack.style.top = 104;
             leftStack.style.width = 330;
+            leftStack.style.flexShrink = 0;
             // .card.tutorial: the white card with a light blue line all round (its faint blue wash is left flat white)
             tutorialCard = StyleOv.Card();
             Theme.Border(tutorialCard, Theme.Blue200);
@@ -42,20 +65,32 @@ namespace WareFlow.Game
             toasts.style.top = StyleKeyword.Auto;
             toasts.style.width = StyleKeyword.Auto;
             leftStack.Add(toasts);
-            root.Add(leftStack);
-            // under the line of counts below the tabs, not over it, however tall the chrome above it is
+            leftScroll.Add(leftStack);
+            root.Add(leftScroll);
+            // under the line of counts below the tabs, not over it, however tall the chrome above it is; and no further
+            // down than the window's foot, as the window or the interface size changes
             status?.RegisterCallback<GeometryChangedEvent>(_ => OvPlaceLeftStack());
+            root.RegisterCallback<GeometryChangedEvent>(_ => OvPlaceLeftStack());
         }
 
-        /// <summary>The left column starts 10 px under the line of counts (itself under the tabs).</summary>
+        /// <summary>The left column starts 10 px under the line of counts (itself under the tabs) and ends at most 12 px above the window's foot.</summary>
         void OvPlaceLeftStack()
         {
-            if (leftStack == null || status == null) return;
+            if (leftScroll == null || status == null) return;
             var r = status.layout;
             if (float.IsNaN(r.yMax) || r.yMax <= 0) return;
             float top = Mathf.Round(r.yMax + 10);
-            if (Mathf.Abs(leftStack.resolvedStyle.top - top) > 0.5f) leftStack.style.top = top;
+            if (Mathf.Abs(leftScroll.resolvedStyle.top - top) > 0.5f) leftScroll.style.top = top;
+            float H = hudRoot != null ? hudRoot.layout.height : float.NaN;
+            if (float.IsNaN(H) || H <= 0) return;
+            float most = Mathf.Max(120, Mathf.Floor(H - top - LeftStackFoot));
+            if (Mathf.Abs(leftStackMost - most) < 0.5f) return;
+            leftStackMost = most;
+            leftScroll.style.maxHeight = most;
         }
+
+        /// <summary>The left column's height limit as last set (-1 before the first).</summary>
+        float leftStackMost = -1;
 
         void UpdateTutorial(GameState s)
         {
