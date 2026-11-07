@@ -444,28 +444,42 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>
         /// One of the shift's own trucks still waiting for a door: on the road to the gate, at it, or in staging, with none
-        /// given yet. Not one pulling out, or leaving.
+        /// given yet. Not one pulling out, or leaving. The delays panel names the ones the shift keeps for the player by it
+        /// (DelayViews.HandedOverAssignAdvice).
         /// </summary>
-        static bool WaitsForADoor(Truck t) =>
+        public static bool WaitsForADoor(Truck t) =>
             string.IsNullOrEmpty(t.assignedDock) &&
             (t.status == TruckStatus.scheduled || t.status == TruckStatus.delayed || t.status == TruckStatus.approaching || t.status == TruckStatus.waitingAtGate || t.status == TruckStatus.queued);
+
+        /// <summary>
+        /// One of the shift's own trucks given a door another truck still has: queued for it in staging (at a hub, on the north
+        /// dock lane), or at the gate. Once the yard is handed over the autopilot docks the clients' trucks too, so the door a
+        /// card names can be busy with one of theirs when the player gives it.
+        /// </summary>
+        static bool QueuedForItsDoor(GameState s, Truck t)
+        {
+            if (string.IsNullOrEmpty(t.assignedDock) || (t.status != TruckStatus.queued && t.status != TruckStatus.waitingAtGate)) return false;
+            var d = s.docks[t.assignedDock];
+            return d != null && d.truckId != t.id;
+        }
 
         /// <summary>
         /// While the guided shift keeps one of its own trucks waiting for the player (KeptForThePlayer) and it has no door, its
         /// order's clock waits too, at every step, as the stock list's does for the express order (HoldTutorialOutbound): the
         /// delivery keeps TUTORIAL_UNLOAD_SLACK to be unloaded, the express order TUTORIAL_OUTBOUND_SLACK to be loaded and on
-        /// its way. Once the yard is handed over that holds until the truck has a door, whoever gives it one: the autopilot,
-        /// which takes them after TUTORIAL_WAIT_OWN, gives them TUTORIAL_AUTOPILOT_SLACK more. Before a hand-over only the
-        /// delivery is kept (Truck.tutorial), and its deadline (80 minutes after it is due at the gate) moves only once it is
-        /// less than TUTORIAL_UNLOAD_SLACK away, 36.5 game minutes into the shift: a player who docks it sooner, and sends
-        /// every truck on within half an hour of its step, plays the original's game.
+        /// its way. Once the yard is handed over that holds until the truck is at its door, whoever gives it one (it may queue
+        /// behind a client's truck there, QueuedForItsDoor): the autopilot, which takes them after TUTORIAL_WAIT_OWN, gives
+        /// them TUTORIAL_AUTOPILOT_SLACK more. Before a hand-over only the delivery is kept (Truck.tutorial), and its deadline
+        /// (80 minutes after it is due at the gate) moves only once it is less than TUTORIAL_UNLOAD_SLACK away, 36.5 game
+        /// minutes into the shift: a player who docks it sooner, and sends every truck on within half an hour of its step,
+        /// plays the original's game.
         /// </summary>
         static void HoldForThePlayer(GameState s)
         {
             foreach (var id in new[] { Tutorial.TUTORIAL_TRUCK, Tutorial.TUTORIAL_OUTBOUND_TRUCK })
             {
                 var t = s.trucks[id];
-                if (t == null || !WaitsForADoor(t)) continue;
+                if (t == null || !(WaitsForADoor(t) || (s.tutorial.handoverAt != null && QueuedForItsDoor(s, t)))) continue;
                 // kept for the player; or, once the yard is handed over, left to the autopilot
                 bool kept = KeptForThePlayer(s, t);
                 if (!kept && s.tutorial.handoverAt == null) continue;
@@ -485,17 +499,22 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>
         /// A shift that has handed the yard over ends by itself (EndHandedOverShift) once nothing is left for the player in the
-        /// yard: both its trucks have left the site, and the step it is on has waited TUTORIAL_WAIT_YARD for the player (so a
-        /// player who came back and follows the cards still finishes it, and is paid for it). At the latest it ends with the
-        /// day it handed the yard over on (day 1 in a new career): until it does there are no contract offers, events, goals
-        /// or daily target. `dayOver` says which.
+        /// yard: both its trucks have left the site, and the yard card it is on (one before the crew card) has waited
+        /// TUTORIAL_WAIT_YARD for the player, since the hand-over too (so a player who came back and follows the cards still
+        /// finishes it, and is paid for it, and the shift never ends just after the hand-over has told the player it is
+        /// theirs to finish). The crew card and the ones after it have no yard work: a player on them is still following the
+        /// shift, however long they read, so it waits for them. At the latest it ends with the day it handed the yard over on
+        /// (day 1 in a new career): until it does there are no contract offers, events, goals or daily target. `dayOver` says
+        /// which.
         /// </summary>
         static bool HandedOverShiftOver(GameState s, out bool dayOver)
         {
             var tut = s.tutorial;
             dayOver = Format.DayOf(s.time) > Format.DayOf(tut.handoverAt.Value);
             if (dayOver) return true;
-            return LeftTheSite(s, Tutorial.TUTORIAL_TRUCK) && LeftTheSite(s, Tutorial.TUTORIAL_OUTBOUND_TRUCK) && StepWaited(s) >= Format.SimSecondsFromGameMinutes(TUTORIAL_WAIT_YARD);
+            if (tut.step >= Tutorial.TUTORIAL_STEP.staff) return false;
+            double wait = Format.SimSecondsFromGameMinutes(TUTORIAL_WAIT_YARD);
+            return LeftTheSite(s, Tutorial.TUTORIAL_TRUCK) && LeftTheSite(s, Tutorial.TUTORIAL_OUTBOUND_TRUCK) && StepWaited(s) >= wait && s.time - tut.handoverAt.Value >= wait;
         }
 
         /// <summary>
