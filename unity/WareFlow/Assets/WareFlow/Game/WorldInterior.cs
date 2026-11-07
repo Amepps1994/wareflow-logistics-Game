@@ -30,7 +30,14 @@ namespace WareFlow.Game
 
         static float F(double x) => (float)x;
 
-        static GeoBuilder.PartOpts Opt(float rx = 0, float ry = 0, float rz = 0, float ao = 0, float top = 0) => new GeoBuilder.PartOpts { rx = rx, ry = ry, rz = rz, ao = ao, top = top };
+        static GeoBuilder.PartOpts Opt(float rx = 0, float ry = 0, float rz = 0, float ao = 0, float top = 0, float gloss = 0, float glow = 0, float vary = 0) =>
+            new GeoBuilder.PartOpts { rx = rx, ry = ry, rz = rz, ao = ao, top = top, gloss = gloss, glow = glow, vary = vary };
+
+        /// <summary>
+        /// Segments for a small prop's cylinder or sphere at the Graphics setting's world detail: as asked at Balanced and
+        /// up, at most six at Low (bollards, pipes, cups and vents stay round enough at a pixel or two across).
+        /// </summary>
+        static int Seg(int n, int detail) => detail == 0 ? Mathf.Min(n, 6) : n;
 
         void BuildInterior(SiteLayout L, GameState s)
         {
@@ -45,7 +52,11 @@ namespace WareFlow.Game
                 contact.Edge(ix0, iz0, ix0, iz1, 1, 0, 1.6f, 0.22f, cy);
                 contact.Edge(ix1, iz0, ix1, iz1, -1, 0, 1.6f, 0.22f, cy);
             }
-            var rack = new GeoBuilder();
+            int detail = GraphicsQuality.Detail;
+            // the frames, beams and decks vary a little in tone, as steel painted in different batches does; the labels,
+            // notices and yellow protectors keep their colours exactly (vary: -1)
+            var rack = new GeoBuilder { vary = 0.035f };
+            var exact = Opt(vary: -1);
             var bays = INTERIOR.rackBays;
             float bayLen = F(INTERIOR.bayLength);
             float zFront = F(bays[0]) + bayLen / 2;
@@ -88,8 +99,8 @@ namespace WareFlow.Game
                 }
                 foreach (float x in xs) rack.Box(0.07f, 0.12f, zFront - zBack, x, topY - 0.06f, (zFront + zBack) / 2, rackBeam);
                 // yellow rack-end protectors where the aisle meets the cross aisle
-                foreach (float x in xs) rack.Cyl(0.07f, 0.07f, 0.7f, 8, x, fy + 0.35f, zFront + 0.5f, "#f2c230");
-                rack.Box(depth - 0.1f, 0.06f, 0.06f, fx, fy + 0.62f, zFront + 0.5f, "#f2c230");
+                foreach (float x in xs) rack.Cyl(0.07f, 0.07f, 0.7f, Seg(8, detail), x, fy + 0.35f, zFront + 0.5f, "#f2c230", exact);
+                rack.Box(depth - 0.1f, 0.06f, 0.06f, fx, fy + 0.62f, zFront + 0.5f, "#f2c230", exact);
                 // a location label on the aisle side of each bay's beams, and the rack's load notice on its end frame
                 float ax = fx - face.side * (depth / 2 - 0.05f) - face.side * 0.0375f;
                 for (int l = 1; l < INTERIOR.rackLevels.Length; l++)
@@ -98,13 +109,13 @@ namespace WareFlow.Game
                     for (int k = 0; k < bays.Length; k++)
                     {
                         float z = zFront - (k + 0.5f) * bayLen;
-                        rack.Box(0.004f, 0.075f, 0.2f, ax - face.side * 0.002f, fy + ly - 0.08f, z, "#f4f6fa");
-                        rack.Box(0.004f, 0.022f, 0.13f, ax - face.side * 0.005f, fy + ly - 0.085f, z, "#2b2f3a");
+                        rack.Box(0.004f, 0.075f, 0.2f, ax - face.side * 0.002f, fy + ly - 0.08f, z, "#f4f6fa", exact);
+                        rack.Box(0.004f, 0.022f, 0.13f, ax - face.side * 0.005f, fy + ly - 0.085f, z, "#2b2f3a", exact);
                     }
                 }
-                rack.Box(0.38f, 0.3f, 0.004f, fx, fy + 1.15f, zFront + 0.044f, "#f2c230");
-                rack.Box(0.3f, 0.05f, 0.004f, fx, fy + 1.2f, zFront + 0.047f, "#2b2f3a");
-                rack.Box(0.22f, 0.03f, 0.004f, fx, fy + 1.1f, zFront + 0.047f, "#2b2f3a");
+                rack.Box(0.38f, 0.3f, 0.004f, fx, fy + 1.15f, zFront + 0.044f, "#f2c230", exact);
+                rack.Box(0.3f, 0.05f, 0.004f, fx, fy + 1.2f, zFront + 0.047f, "#2b2f3a", exact);
+                rack.Box(0.22f, 0.03f, 0.004f, fx, fy + 1.1f, zFront + 0.047f, "#2b2f3a", exact);
                 contact.Around(fx - depth / 2, zBack, fx + depth / 2, zFront, 0.9f, 0.2f, fy + 0.03f, 0.14f);
             }
             // cold room racks
@@ -231,7 +242,7 @@ namespace WareFlow.Game
                     CargoModels.Carton(eq, 0.5f, 0.42f, 0.5f, bx - 0.2f, fy, hallZ0 + 0.9f, carton, true);
                 }
                 // stretch wrapper with a finished pallet of water on its turntable, and finished pallets waiting
-                eq.Cyl(0.95f, 0.95f, 0.14f, 24, -12.6f, fy + 0.07f, hallZ1, "#8a94a6");
+                eq.Cyl(0.95f, 0.95f, 0.14f, detail == 0 ? 12 : 24, -12.6f, fy + 0.07f, hallZ1, "#8a94a6");
                 eq.Block(0.3f, 2.3f, 0.3f, -11.35f, fy, hallZ1, "#2a3550");
                 eq.Block(0.5f, 0.5f, 0.3f, -11.35f, fy + 1.1f, hallZ1 + 0.3f, "#3864f0");
                 CargoModels.Pallet(eq, -12.6f, fy + 0.14f, hallZ1);
@@ -263,8 +274,8 @@ namespace WareFlow.Game
                 foreach (int sx in new[] { -1, 1 }) eq.Block(0.08f, 0.72f, td - 0.12f, tx + sx * (tw / 2 - 0.15f), fy, tz, "#7d879a");
                 foreach (int sz in new[] { -1, 1 }) eq.Block(tw, 0.06f, 0.3f, tx, fy + 0.42f, tz + sz * (td / 2 + 0.38f), "#3864f0");
                 foreach (int sz in new[] { -1, 1 }) foreach (int sx in new[] { -1, 1 }) eq.Block(0.06f, 0.42f, 0.06f, tx + sx * (tw / 2 - 0.2f), fy, tz + sz * (td / 2 + 0.38f), "#7d879a");
-                eq.Cyl(0.05f, 0.05f, 0.1f, 8, tx - 0.5f, fy + 0.8f, tz + 0.1f, "#e14b3f");
-                eq.Cyl(0.05f, 0.05f, 0.1f, 8, tx + 0.6f, fy + 0.8f, tz - 0.12f, "#f4f6fa");
+                eq.Cyl(0.05f, 0.05f, 0.1f, Seg(8, detail), tx - 0.5f, fy + 0.8f, tz + 0.1f, "#e14b3f");
+                eq.Cyl(0.05f, 0.05f, 0.1f, Seg(8, detail), tx + 0.6f, fy + 0.8f, tz - 0.12f, "#f4f6fa");
                 eq.Block(0.3f, 0.12f, 0.2f, tx + 0.1f, fy + 0.75f, tz + 0.05f, "#11a58c");
                 for (int k = 0; k < (room >= 2 ? 8 : 4); k++)
                 {
@@ -293,7 +304,7 @@ namespace WareFlow.Game
                     eq.Block(0.6f, 0.9f, 2.4f, bax0 + 0.4f, fy, -19.7f, "#e8d3b0", Opt(ao: 0.9f));
                     eq.Box(0.62f, 0.05f, 2.42f, bax0 + 0.4f, fy + 0.92f, -19.7f, "#f4f6fa");
                     eq.Block(0.5f, 0.3f, 0.4f, bax0 + 0.4f, fy + 0.95f, -20.5f, "#2b2f3a");
-                    eq.Cyl(0.09f, 0.08f, 0.22f, 10, bax0 + 0.4f, fy + 1.06f, -19.6f, "#e9edf5");
+                    eq.Cyl(0.09f, 0.08f, 0.22f, Seg(10, detail), bax0 + 0.4f, fy + 1.06f, -19.6f, "#e9edf5");
                     eq.Box(0.4f, 0.04f, 0.4f, bax0 + 0.4f, fy + 0.93f, -18.9f, "#9aa5b7");
                     eq.Block(0.6f, 1.8f, 0.65f, bax0 + 0.4f, fy, -18.0f, "#f4f6fa", Opt(ao: 0.9f));
                     eq.Block(0.7f, 1.85f, 0.75f, bax0 + 1.2f, fy, -17.85f, "#c8473d", Opt(ao: 0.9f));
@@ -305,8 +316,8 @@ namespace WareFlow.Game
                     eq.RBox(1.9f, 0.35f, 0.18f, 0.08f, -0.45f + bdx, fy + 0.6f, -17.5f, "#2d3a5c");
                     eq.Box(0.05f, 0.7f, 1.2f, F(ba.x0) + 0.08f, fy + 1.6f, -21.1f, "#1d222c");
                     eq.Box(0.02f, 0.6f, 1.1f, F(ba.x0) + 0.11f, fy + 1.6f, -21.1f, "#5a7ff0");
-                    eq.Cyl(0.18f, 0.2f, 1.0f, 10, 1.3f + bdx, fy + 0.5f, -21.6f, "#e9edf5");
-                    eq.Cyl(0.14f, 0.14f, 0.5f, 10, 1.3f + bdx, fy + 1.25f, -21.6f, "#b9d2fb");
+                    eq.Cyl(0.18f, 0.2f, 1.0f, Seg(10, detail), 1.3f + bdx, fy + 0.5f, -21.6f, "#e9edf5");
+                    eq.Cyl(0.14f, 0.14f, 0.5f, Seg(10, detail), 1.3f + bdx, fy + 1.25f, -21.6f, "#b9d2fb");
                 }
             }
             if (!eq.Empty) OwnedChild(staticRoot, "equipment", eq.Build("equipment"), VertexMaterial());
@@ -390,6 +401,32 @@ namespace WareFlow.Game
             }
             lamps.Add(new PoolSpot(F(BREAK_TABLE.x + BreakDx(L)), F(BREAK_TABLE.z), 2.6f, ly));
             LightPools(staticRoot, lamps, "High-bay lamplight");
+            HighBayFixtures(lamps);
+        }
+
+        /// <summary>
+        /// The high-bay lamps themselves, over their pools of light (the art bible's night fixtures): a pale aluminium
+        /// housing hung on a short rod under the roof, its lens glowing after dark (vertex glow, so the bloom catches it)
+        /// and the housing a little too. One merged mesh, casting no shadow; coarser at the lower details. Over the
+        /// overhead conveyors' loads and the racks; the cutaway shows them once the roof lifts.
+        /// </summary>
+        void HighBayFixtures(List<PoolSpot> lamps)
+        {
+            int detail = GraphicsQuality.Detail;
+            int seg = detail >= 2 ? 10 : detail == 1 ? 8 : 6;
+            float y = F(BUILDING.height) - 0.8f;
+            var g = new GeoBuilder();
+            var housing = Opt(ao: 0.8f, glow: 0.3f);
+            var lens = Opt(glow: 1);
+            foreach (var p in lamps)
+            {
+                g.Cyl(0.22f, 0.32f, 0.2f, seg, p.x, y, p.z, "#d4d8dc", housing);
+                g.Cyl(0.27f, 0.27f, 0.02f, seg, p.x, y - 0.11f, p.z, "#fff3dc", lens);
+                if (detail >= 1) g.Box(0.025f, 0.55f, 0.025f, p.x, y + 0.37f, p.z, "#7d858e");
+            }
+            if (g.Empty) return;
+            var t = OwnedChild(staticRoot, "High-bay lamps", g.Build("high-bay lamps"), VertexMaterial());
+            t.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
     }
 }
