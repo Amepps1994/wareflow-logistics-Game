@@ -210,8 +210,8 @@ namespace WareFlow.Sim.Tests
         /// The cases compared with the C# game's own recording (dayReport-cs.json) at the same ticks, where the game plays
         /// differently on purpose (SimTests.CS_CASES says what and why). classic-tutorial: the original closed day 1 at
         /// -$9,164 (revenue $1,291, penalties $7,280, 3 shipments) with the guided shift holding the yard all day; the C#
-        /// game hands the yard over after half an hour and closes it in profit, and its Fix-first advice for the delivery
-        /// left waiting for a door says the guided shift holds the autopilot, not to buy Operations software.
+        /// game hands the yard over after half an hour, serves the shift's own two orders on time, ends the shift once they
+        /// have gone, and closes the day at +$6,307 (revenue $10,817, penalties $810, 39 shipments, one a client's order late).
         /// </summary>
         static readonly HashSet<string> CS_CASES = SimTests.CS_CASES;
         const string CS_FIXTURE = "dayReport-cs.json";
@@ -266,6 +266,11 @@ namespace WareFlow.Sim.Tests
             }
             Fixture.WriteRecording(CS_FIXTURE, o);
         }
+
+        /// <summary>The guided career's own recording is the TypeScript game's at every snapshot before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
+        [Fact]
+        public void TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover() =>
+            Fixture.GuidedCasesSameBeforeHandover(FIXTURE, CS_FIXTURE, CS_CASES, n => Openings(n)[0], "report");
 
         /// <summary>The comparison is not an empty one: what the cases are compared with (the TypeScript fixture, or the C# game's own recording for its own cases) holds every kind of line the card can show.</summary>
         [Fact]

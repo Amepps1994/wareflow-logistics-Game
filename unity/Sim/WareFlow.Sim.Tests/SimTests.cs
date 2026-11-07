@@ -26,8 +26,14 @@ namespace WareFlow.Sim.Tests
         /// once a step has waited half an hour for the player (tick 5441), hands the yard to the autopilot
         /// (TutorialState.handoverAt): the clients' flows start and their trucks are docked; at an hour it docks the shift's
         /// own two trucks too (TRK-2481 at tick 10815, TRK-2489 at tick 10995), which bill no detention once the yard is
-        /// handed over (ProgressionSystem.TUTORIAL_WAIT_YARD, TUTORIAL_WAIT_OWN). Day 1 closes at +$7,666 with 40 shipped.
-        /// Every other case, and the cases' list itself, stays on the TypeScript game's fixture.
+        /// handed over (ProgressionSystem.TUTORIAL_WAIT_YARD, TUTORIAL_WAIT_OWN). While the shift keeps a truck of its own
+        /// waiting, its order's clock waits too (ProgressionSystem.HoldForThePlayer): from tick 6581, 36.5 game minutes in,
+        /// the delivery's deadline stays 45 minutes off until it has a door, so it is unloaded on time where the original's
+        /// 81.5-minute deadline made it late. Once both have left the site the shift ends by itself as a skip ends it, unpaid
+        /// (tick 17261), and the day's offers and events come from then. Day 1 closes at +$6,307 with 39 shipped and one late
+        /// (a client's order), its $810 of penalties a client's lateness, a client's detention and the damage claims of the
+        /// day's events. Every other case, and the cases' list itself, stays on the TypeScript game's fixture; the C# game's
+        /// recording is the original's until the handover (TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover).
         /// </summary>
         public static readonly HashSet<string> CS_CASES = new HashSet<string> { "classic-tutorial" };
         const string CS_FIXTURE = "sim-cs.json";
@@ -94,6 +100,15 @@ namespace WareFlow.Sim.Tests
             foreach (var name in CS_CASES) o[name] = Fixture.Play(FIXTURE, name, Opening(name), "state", s => Fixture.ToJson(s));
             Fixture.WriteRecording(CS_FIXTURE, o);
         }
+
+        /// <summary>
+        /// The C# game's own recording of a guided case is the TypeScript game's at every snapshot before its shift hands the
+        /// yard over, but for the times the C# game keeps for the shift's wait (Fixture.SameBeforeHandover): only the
+        /// hand-over and what follows it may differ.
+        /// </summary>
+        [Fact]
+        public void TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover() =>
+            Fixture.GuidedCasesSameBeforeHandover(FIXTURE, CS_FIXTURE, CS_CASES, Opening, "state");
 
         /// <summary>The comparison itself: the opening matches the first snapshot, and is told apart from the last.</summary>
         [Fact]

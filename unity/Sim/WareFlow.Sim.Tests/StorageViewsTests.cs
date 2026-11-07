@@ -188,6 +188,11 @@ namespace WareFlow.Sim.Tests
         /// <summary>This file's folder in the source tree (where the fixtures are kept; the tests read the copies beside the build).</summary>
         static string SourceFolder([CallerFilePath] string path = "") => Path.GetDirectoryName(path);
 
+        /// <summary>The guided career's own recording is the TypeScript game's at every snapshot before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
+        [Fact]
+        public void TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover() =>
+            Fixture.GuidedCasesSameBeforeHandover(FIXTURE, CS_FIXTURE, CS_CASES, Opening, "views");
+
         /// <summary>
         /// The fixture shows what the section is for: products of every class, slots holding pallets, slots a pallet is on its
         /// way to, and a re-slot move under way (its two ends marked on the map), so the comparison above is not of empty views.

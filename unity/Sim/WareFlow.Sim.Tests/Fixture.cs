@@ -158,6 +158,82 @@ namespace WareFlow.Sim.Tests
             return shots;
         }
 
+        /// <summary>
+        /// The tick after which a guided opening's shift has handed the yard to the autopilot (ProgressionSystem.TUTORIAL_WAIT_YARD),
+        /// played as <see cref="Play(JArray, GameState, string, Func{GameState, JToken})"/> plays it: a snapshot taken at an
+        /// earlier tick is from before the hand-over. int.MaxValue if it does not hand over within <paramref name="ticks"/>.
+        /// </summary>
+        public static int HandoverTick(GameState opening, int ticks = 20000)
+        {
+            var sim = new Simulation(opening);
+            for (int i = 0; i < ticks; i++)
+            {
+                sim.Tick();
+                if (i % 60 == 0) sim.DrainEffects();
+                if (sim.state.tutorial.handoverAt != null) return (int)sim.state.tick;
+            }
+            return int.MaxValue;
+        }
+
+        /// <summary>
+        /// The C# game's own recording of a guided case is the TypeScript game's at every snapshot before its shift hands the
+        /// yard over, ignoring the times the C# game keeps for the shift's wait (TutorialState.stepAt and handoverAt, which
+        /// the original has not): the hand-over is the change the case was moved to the C# recording for, so nothing before it
+        /// may move. Each snapshot is { tick, <paramref name="key"/>: ... } in both (the whole snapshot is compared when
+        /// <paramref name="key"/> is null). Returns how many were compared (at least one, or it fails).
+        /// </summary>
+        public static int SameBeforeHandover(JArray tsShots, JArray csShots, string key, int handoverTick, string what)
+        {
+            int n = 0;
+            for (int k = 0; k < tsShots.Count; k++)
+            {
+                int at = (int)tsShots[k]["tick"];
+                if (at >= handoverTick) break;
+                if (k >= csShots.Count || (int)csShots[k]["tick"] != at) throw new Xunit.Sdk.XunitException($"{what}: the C# recording has no snapshot {k} at tick {at}");
+                var d = Diff(WithoutShiftWait(key == null ? tsShots[k] : tsShots[k][key]), WithoutShiftWait(key == null ? csShots[k] : csShots[k][key]), 20);
+                if (d.Count > 0) throw new Xunit.Sdk.XunitException($"{what}: the C# recording differs from the TypeScript game's at tick {at}, before the hand-over at tick {handoverTick}:\n  " + string.Join("\n  ", d));
+                n++;
+            }
+            if (n == 0) throw new Xunit.Sdk.XunitException($"{what}: no snapshot before the hand-over at tick {handoverTick} to compare");
+            return n;
+        }
+
+        /// <summary>
+        /// <see cref="SameBeforeHandover"/> for each guided case among <paramref name="csCases"/> (one whose opening has the
+        /// guided shift running), its snapshots read by <paramref name="tsShots"/> and <paramref name="csShots"/>; there must
+        /// be one.
+        /// </summary>
+        public static void GuidedCasesSameBeforeHandover(IEnumerable<string> csCases, Func<string, GameState> opening, Func<string, JArray> tsShots, Func<string, JArray> csShots, string key, string what)
+        {
+            int guided = 0;
+            foreach (var name in csCases)
+            {
+                if (!opening(name).tutorial.active) continue;
+                guided++;
+                SameBeforeHandover(tsShots(name), csShots(name), key, HandoverTick(opening(name)), $"{name} ({what})");
+            }
+            if (guided == 0) throw new Xunit.Sdk.XunitException($"{what}: no guided case among the C# game's own");
+        }
+
+        /// <summary><see cref="GuidedCasesSameBeforeHandover(IEnumerable{string}, Func{string, GameState}, Func{string, JArray}, Func{string, JArray}, string, string)"/> for fixtures that keep each case's snapshots under its name.</summary>
+        public static void GuidedCasesSameBeforeHandover(string tsFixture, string csFixture, IEnumerable<string> csCases, Func<string, GameState> opening, string key) =>
+            GuidedCasesSameBeforeHandover(csCases, opening, n => (JArray)Load(tsFixture)[n], n => (JArray)Load(csFixture)[n], key, csFixture);
+
+        /// <summary>A copy of a snapshot without the guided shift's wait times (TutorialState.stepAt and handoverAt) wherever a tutorial state is in it.</summary>
+        static JToken WithoutShiftWait(JToken t)
+        {
+            if (t == null) return null;
+            var c = t.DeepClone();
+            var tutorials = new List<JObject>();
+            foreach (var x in c.SelectTokens("$..tutorial")) if (x is JObject o) tutorials.Add(o);
+            foreach (var o in tutorials)
+            {
+                o.Remove("stepAt");
+                o.Remove("handoverAt");
+            }
+            return c;
+        }
+
         /// <summary>Why a recorder is skipped, and how to run it.</summary>
         public const string RECORD =
             "Records a C# game's own fixture: take this Skip off, run it once (dotnet test --filter \"FullyQualifiedName~Record\"), " +

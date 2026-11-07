@@ -122,6 +122,11 @@ namespace WareFlow.Sim.Tests.Ported
             Fixture.WriteRecording(CS_FIXTURE, new JObject { ["natural"] = natural });
         }
 
+        /// <summary>The guided game's own recording is the TypeScript invariants' at every check before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
+        [Fact]
+        public void TheGuidedGamesOwnRecordingIsTheOriginalsUntilTheHandover() =>
+            Fixture.GuidedCasesSameBeforeHandover(CS_GAMES, n => Natural(n).s, n => (JArray)Dump["natural"][n], n => (JArray)Fixture.Load(CS_FIXTURE)["natural"][n], null, CS_FIXTURE);
+
         // -------------------------------------------------------------------------------------------------------------
         // footprints
         // -------------------------------------------------------------------------------------------------------------

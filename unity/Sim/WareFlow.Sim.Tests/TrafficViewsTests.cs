@@ -94,5 +94,10 @@ namespace WareFlow.Sim.Tests
             foreach (var name in CS_RUNS) runs[name] = Fixture.Play((JArray)Data["runs"][name], SimTests.Opening(name), "views", ViewsOf);
             Fixture.WriteRecording(CS_FIXTURE, new JObject { ["runs"] = runs });
         }
+
+        /// <summary>The guided career's own recording is the TypeScript game's at every snapshot before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
+        [Fact]
+        public void TheGuidedRunsOwnRecordingIsTheOriginalsUntilTheHandover() =>
+            Fixture.GuidedCasesSameBeforeHandover(CS_RUNS, SimTests.Opening, n => (JArray)Data["runs"][n], Shots, "views", CS_FIXTURE);
     }
 }

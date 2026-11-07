@@ -23,8 +23,9 @@ namespace WareFlow.Sim.Tests
         /// The cases compared with the C# game's own recording (views-cs.json) at the same ticks: those where the game plays
         /// differently from the TypeScript game on purpose (SimTests.CS_CASES says what and why). classic-tutorial's views
         /// are the original's to tick 3000; at tick 10000 the yard has been handed over (the clients' trucks booked and
-        /// coming, the autopilot on), and the delays panel's advice for the delivery left waiting for a door says the guided
-        /// shift holds the autopilot (DelayViews.TutorialAssignAdvice) where the original pointed at Operations software.
+        /// coming, the autopilot on), the delivery's deadline is waiting with it, and the delays panel's advice for the
+        /// trucks left waiting for a door names the two the guided shift keeps for the player (DelayViews.HandedOverAssignAdvice)
+        /// where the original pointed at Operations software.
         /// </summary>
         static readonly HashSet<string> CS_CASES = SimTests.CS_CASES;
         const string CS_FIXTURE = "views-cs.json";
@@ -143,5 +144,10 @@ namespace WareFlow.Sim.Tests
             foreach (var name in CS_CASES) o[name] = Fixture.Play(FIXTURE, name, SimTests.Opening(name), "views", ViewsOf);
             Fixture.WriteRecording(CS_FIXTURE, o);
         }
+
+        /// <summary>The guided career's own recording is the TypeScript game's at every snapshot before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
+        [Fact]
+        public void TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover() =>
+            Fixture.GuidedCasesSameBeforeHandover(FIXTURE, CS_FIXTURE, CS_CASES, SimTests.Opening, "views");
     }
 }

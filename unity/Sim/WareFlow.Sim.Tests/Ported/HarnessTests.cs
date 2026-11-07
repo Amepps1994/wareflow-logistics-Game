@@ -157,14 +157,60 @@ namespace WareFlow.Sim.Tests.Ported
             Fixture.WriteRecording(CS_FIXTURE, new JObject { ["runs"] = runs });
         }
 
-        /// <summary>The dump's run of an opening: each harness helper in turn, the state's print and the helper's answer after each.</summary>
-        static (JArray steps, List<Pallet> filled, List<Pallet> again) Run(string name)
+        /// <summary>
+        /// The guided runs' own recordings are the TypeScript harness's at every step before the shift hands the yard over:
+        /// every reading but the print as recorded, and the print as the run gives it without the times the C# game keeps for
+        /// the shift's wait (TutorialState.stepAt and handoverAt, which the original has not, and which the recorded print, a
+        /// hash, cannot leave out).
+        /// </summary>
+        [Fact]
+        public void TheGuidedRunsAreTheOriginalsUntilTheHandover()
+        {
+            foreach (var name in CS_RUNS)
+            {
+                int handover = Fixture.HandoverTick(Opening(name).s);
+                var ts = (JArray)Dump["runs"][name];
+                var cs = WantedRun(name);
+                var (steps, _, _) = Run(name, true);
+                int n = 0;
+                for (int i = 0; i < ts.Count && (int)ts[i]["tick"] < handover; i++)
+                {
+                    string what = $"{name}, step {ts[i]["name"]}, before the hand-over at tick {handover}";
+                    var recorded = (JObject)cs[i].DeepClone();
+                    var want = (JObject)ts[i].DeepClone();
+                    recorded.Remove("print");
+                    want.Remove("print");
+                    Same(want, recorded, $"{what} (the C# game's own recording)");
+                    Same(ts[i]["print"], steps[i]["print"], $"{what} (its print without the shift's wait times)");
+                    n++;
+                }
+                Assert.True(n >= 8, $"{name}: {n} steps before the hand-over");
+            }
+        }
+
+        /// <summary>The state's print without the times the C# game keeps for the guided shift's wait (TutorialState.stepAt and handoverAt).</summary>
+        static JObject PrintWithoutShiftWait(GameState s)
+        {
+            double? stepAt = s.tutorial.stepAt, handoverAt = s.tutorial.handoverAt;
+            s.tutorial.stepAt = null;
+            s.tutorial.handoverAt = null;
+            var p = Print(s);
+            s.tutorial.stepAt = stepAt;
+            s.tutorial.handoverAt = handoverAt;
+            return p;
+        }
+
+        /// <summary>
+        /// The dump's run of an opening: each harness helper in turn, the state's print and the helper's answer after each
+        /// (with <paramref name="withoutShiftWait"/>, the print without the guided shift's wait times: PrintWithoutShiftWait).
+        /// </summary>
+        static (JArray steps, List<Pallet> filled, List<Pallet> again) Run(string name, bool withoutShiftWait = false)
         {
             var h = Opening(name);
             var steps = new JArray();
             void At(string step, JObject extra = null)
             {
-                var o = new JObject { ["name"] = step, ["tick"] = h.s.tick, ["effects"] = h.sim.effects.Count, ["print"] = Print(h.s) };
+                var o = new JObject { ["name"] = step, ["tick"] = h.s.tick, ["effects"] = h.sim.effects.Count, ["print"] = withoutShiftWait ? PrintWithoutShiftWait(h.s) : Print(h.s) };
                 if (extra != null) foreach (var p in extra.Properties()) o[p.Name] = p.Value;
                 steps.Add(o);
             }

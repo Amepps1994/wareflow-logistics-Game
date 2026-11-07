@@ -133,5 +133,10 @@ namespace WareFlow.Sim.Tests
             foreach (var name in CS_CASES) o[name] = Fixture.Play(FIXTURE, name, Opening(name), "views", CausesOf);
             Fixture.WriteRecording(CS_FIXTURE, o);
         }
+
+        /// <summary>The guided career's own recording is the TypeScript game's at every snapshot before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
+        [Fact]
+        public void TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover() =>
+            Fixture.GuidedCasesSameBeforeHandover(FIXTURE, CS_FIXTURE, CS_CASES, Opening, "views");
     }
 }

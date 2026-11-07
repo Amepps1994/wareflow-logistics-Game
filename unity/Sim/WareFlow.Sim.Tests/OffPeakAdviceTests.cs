@@ -172,6 +172,11 @@ namespace WareFlow.Sim.Tests
             Fixture.WriteRecording(CS_FIXTURE, o);
         }
 
+        /// <summary>The guided career's own recording is the TypeScript game's at every snapshot before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
+        [Fact]
+        public void TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover() =>
+            Fixture.GuidedCasesSameBeforeHandover(FIXTURE, CS_FIXTURE, CS_CASES, SimTests.Opening, "views");
+
         /// <summary>The fixture reads every status, verdict and summary of the model somewhere, so the comparison covers each of its branches.</summary>
         [Fact]
         public void TheFixtureCoversEveryBranch()
