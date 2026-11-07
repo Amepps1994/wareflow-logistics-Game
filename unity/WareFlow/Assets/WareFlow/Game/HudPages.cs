@@ -275,13 +275,13 @@ namespace WareFlow.Game
             }
         }
 
-        /// <summary>The most a list row's name takes before it ends in an ellipsis (its full text under the pointer); the rest of the row is for the line beside it.</summary>
-        const float ListNameMax = 168;
+        /// <summary>A list row's name column: one width for every row, so the lines beside the names start in one column; a longer name ends in an ellipsis (its full text under the pointer).</summary>
+        const float ListNameWidth = 140;
 
         /// <summary>
         /// One row of a list (FleetSection .row): a name, a line beside it, a chip and a bar or a figure at the end; 40 px
         /// tall, a hairline between rows, the pale ink face under the pointer and the chosen one in pale blue. The columns
-        /// never overlap: the name is at least 112 px and grows to fit (up to ListNameMax, then an ellipsis), the end keeps
+        /// never overlap: the name is ListNameWidth wide in every row (a longer one ends in an ellipsis), the end keeps
         /// its whole figure ("waiting 1 h 40 min") however wide, and the line between them gives way, ending in an
         /// ellipsis, at any interface size.
         /// </summary>
@@ -291,11 +291,12 @@ namespace WareFlow.Game
             StylePa.ListRow(r, parent, 40, on, false);
             // .cellId b: bold, the darkest ink; a fixed 112 px let a long name ("Inbound door 1") run under the next column
             var n = StylePa.Ellipsis(StylePa.Text(name, Theme.FsMeta, Theme.Ink900, 700, false));
-            n.style.minWidth = 112;
-            n.style.maxWidth = ListNameMax;
+            n.style.width = ListNameWidth;
+            n.style.minWidth = ListNameWidth;
+            n.style.maxWidth = ListNameWidth;
             n.style.flexShrink = 0;
             // (only a name long enough to be cut repeats itself under the pointer)
-            if (name.Length > 20 && name.IndexOf('<') < 0) n.tooltip = name;
+            if (name.Length > 16 && name.IndexOf('<') < 0) n.tooltip = name;
             // .cellMain .dim: the quieter line
             var m = StylePa.Ellipsis(StylePa.Text(main, Theme.FsCaption, Theme.Ink500, 500, false));
             m.tooltip = main;
