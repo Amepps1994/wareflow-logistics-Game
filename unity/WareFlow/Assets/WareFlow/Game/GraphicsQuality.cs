@@ -1,3 +1,4 @@
+using System.Text;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -5,14 +6,22 @@ using UnityEngine.Rendering.Universal;
 namespace WareFlow.Game
 {
     /// <summary>
-    /// The Graphics setting's presets (the original's `render/graphics.ts`): how sharp the world is drawn, whether it casts
-    /// shadows and how far and fine, and whether the ground carries its concrete and grain (with the floor's and yard's
-    /// wear decals). Low suits integrated graphics and older laptops. With an upscaler on, the Render scale setting draws
-    /// the world at a share of the display's resolution and AMD's FSR 1 scales it up sharply (URP's own; NVIDIA Image
-    /// Scaling has no URP filter, so the port offers FSR or none).
+    /// The Graphics setting's presets (the original's `render/graphics.ts`): how sharp the world is drawn, how far and
+    /// fine its shadows are, how much ambient occlusion, which anti-aliasing, whether lamps glow at night (bloom) and
+    /// whether the ground carries its concrete and grain (with the floor's and yard's wear decals). Low suits integrated
+    /// graphics and older laptops. With an upscaler on, the Render scale setting draws the world at a share of the
+    /// display's resolution and AMD's FSR 1 scales it up sharply (URP's own, in its final post-processing pass, which is
+    /// why the camera keeps post-processing on; NVIDIA Image Scaling has no URP filter, so the port offers FSR or none).
     ///
-    /// The render settings go on a copy of the project's URP asset made at start, in a player build only: the editor's
-    /// own asset and quality settings are never changed (a batch run of pictures would otherwise save them).
+    /// Two kinds of setting, applied two ways:
+    ///  - the render pipeline's (resolution, upscaler, MSAA, the shadow map, its distance and cascades) go on a copy of
+    ///    the project's URP asset made at start, in a player build only: the editor's own asset and quality settings are
+    ///    never changed (a batch run of pictures would otherwise save them). The copy's shadows follow the camera
+    ///    (FitShadows, every frame from WorldView);
+    ///  - the scene's (the camera's renderer, which carries the preset's ambient occlusion, its post-processing,
+    ///    anti-aliasing and dithering, the sun's soft-shadow filter, and the post look's Volume: PostStack) go on the
+    ///    camera and the light, in the editor's play mode too, so HudShot's pictures show the High look.
+    /// The editor's URP asset is itself set up as High at the opening view (two cascades, the High renderer first).
     /// </summary>
     public static class GraphicsQuality
     {
@@ -22,9 +31,29 @@ namespace WareFlow.Game
             public float scale;
             public bool shadows;
             public int shadowMap;
-            /// <summary>How far from the camera shadows are drawn (m): enough to cover the site from the opening view.</summary>
+            /// <summary>
+            /// The farthest shadows are drawn (m), with the camera zoomed right out: nearer views draw them only as far as
+            /// the top of the screen needs (<see cref="FitShadows"/>), so the map's texels go where the view is.
+            /// </summary>
             public float shadowDistance;
+            /// <summary>How many shadow cascades the view's depth is split into (the nearest drawn sharpest): 3, 2, 1, or 0 without shadows.</summary>
+            public int cascades;
+            /// <summary>The sun's soft-shadow filter: High 7×7, Medium 5×5, Low 4 taps (the original's shadow radius 5, 3.5 and 2).</summary>
+            public SoftShadowQuality softShadows;
             public int msaa;
+            /// <summary>Anti-aliasing in post-processing, for the presets without MSAA: SMAA on Balanced, FXAA on Low.</summary>
+            public AntialiasingMode antialiasing;
+            public AntialiasingQuality antialiasingQuality;
+            /// <summary>
+            /// The camera's renderer, by name, in the URP asset's list: each carries the preset's ambient occlusion (full
+            /// resolution on Ultra, half on High and, with fewer samples, Balanced; none on Low, which also skips the
+            /// depth-normals prepass the occlusion needs). The URP asset's own default renderer is High's.
+            /// </summary>
+            public string renderer;
+            /// <summary>The post look in Resources (PostStack: its bloom catches lamps, windows and signs at night); null for none (Low).</summary>
+            public string post;
+            /// <summary>8-bit dithering of the final picture, against banding in night skies and fog.</summary>
+            public bool dithering;
             /// <summary>Concrete slabs and grain on the ground, and the wear decals over it.</summary>
             public bool groundTexture;
             public int anisotropy;
@@ -36,14 +65,41 @@ namespace WareFlow.Game
             public int detail;
         }
 
+        /// <summary>The renderer each preset draws with (Assets/Settings, listed in PC_RPAsset).</summary>
+        public const string RENDERER_ULTRA = "PC_Renderer_Ultra", RENDERER_HIGH = "PC_Renderer", RENDERER_BALANCED = "PC_Renderer_Balanced", RENDERER_LOW = "PC_Renderer_Low";
+
         public static Preset Of(string quality)
         {
             switch (quality)
             {
-                case "ultra": return new Preset { scale = 1, shadows = true, shadowMap = 4096, shadowDistance = 220, msaa = 4, groundTexture = true, anisotropy = 16, detail = 2 };
-                case "balanced": return new Preset { scale = 1, shadows = true, shadowMap = 1024, shadowDistance = 140, msaa = 1, groundTexture = true, anisotropy = 2, detail = 1 };
-                case "low": return new Preset { scale = 0.85f, shadows = false, shadowMap = 1024, shadowDistance = 0, msaa = 1, groundTexture = false, anisotropy = 1, detail = 0 };
-                default: return new Preset { scale = 1, shadows = true, shadowMap = 2048, shadowDistance = 180, msaa = 2, groundTexture = true, anisotropy = 8, detail = 2 };
+                case "ultra":
+                    return new Preset
+                    {
+                        scale = 1, shadows = true, shadowMap = 4096, shadowDistance = 340, cascades = 3, softShadows = SoftShadowQuality.High, msaa = 4,
+                        antialiasing = AntialiasingMode.None, antialiasingQuality = AntialiasingQuality.High, renderer = RENDERER_ULTRA, post = "WareFlowPostUltra",
+                        dithering = true, groundTexture = true, anisotropy = 16, detail = 2,
+                    };
+                case "balanced":
+                    return new Preset
+                    {
+                        scale = 1, shadows = true, shadowMap = 1024, shadowDistance = 260, cascades = 1, softShadows = SoftShadowQuality.Low, msaa = 1,
+                        antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing, antialiasingQuality = AntialiasingQuality.Medium, renderer = RENDERER_BALANCED,
+                        post = "WareFlowPostBalanced", dithering = true, groundTexture = true, anisotropy = 2, detail = 1,
+                    };
+                case "low":
+                    return new Preset
+                    {
+                        scale = 0.85f, shadows = false, shadowMap = 1024, shadowDistance = 0, cascades = 0, softShadows = SoftShadowQuality.Low, msaa = 1,
+                        antialiasing = AntialiasingMode.FastApproximateAntialiasing, antialiasingQuality = AntialiasingQuality.High, renderer = RENDERER_LOW, post = null,
+                        dithering = false, groundTexture = false, anisotropy = 1, detail = 0,
+                    };
+                default:
+                    return new Preset
+                    {
+                        scale = 1, shadows = true, shadowMap = 2048, shadowDistance = 300, cascades = 2, softShadows = SoftShadowQuality.Medium, msaa = 2,
+                        antialiasing = AntialiasingMode.None, antialiasingQuality = AntialiasingQuality.High, renderer = RENDERER_HIGH, post = "WareFlowPost",
+                        dithering = true, groundTexture = true, anisotropy = 8, detail = 2,
+                    };
             }
         }
 
@@ -63,12 +119,21 @@ namespace WareFlow.Game
             }
         }
 
-        /// <summary>Apply the settings to the render pipeline (player builds only; see above).</summary>
+        /// <summary>Apply the settings: the render pipeline's in a player build, the camera's and the light's wherever the game plays (see above).</summary>
         public static void Apply()
         {
             // the detail level goes to the shaders everywhere, the editor's pictures included
             Shader.SetGlobalFloat("_WfDetail", Detail);
-            if (!Application.isPlaying || Application.isEditor) return;
+            var p = Of(GameSettings.Graphics);
+            fitPreset = p;
+            fitStep = NO_FIT;
+            if (Application.isPlaying && !Application.isEditor) ApplyPipeline(p);
+            if (Application.isPlaying) ApplyCamera(Camera.main);
+        }
+
+        /// <summary>The render pipeline's settings, on the player's copy of the URP asset (made the first time).</summary>
+        static void ApplyPipeline(Preset p)
+        {
             if (copy == null)
             {
                 var source = QualitySettings.renderPipeline as UniversalRenderPipelineAsset ?? GraphicsSettings.defaultRenderPipeline as UniversalRenderPipelineAsset;
@@ -77,15 +142,149 @@ namespace WareFlow.Game
                 copy.name = "WareFlow render settings";
                 QualitySettings.renderPipeline = copy;
             }
-            var p = Of(GameSettings.Graphics);
             float scale = RenderScale;
             copy.renderScale = scale;
+            // FSR runs in URP's final post-processing pass: the camera keeps post-processing on whenever it is chosen (ApplyCamera)
             copy.upscalingFilter = GameSettings.Upscaler != "off" && scale < 0.999f ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Auto;
             copy.fsrOverrideSharpness = true;
             copy.fsrSharpness = GameSettings.Sharpness;
             copy.msaaSampleCount = p.msaa;
-            copy.shadowDistance = p.shadows ? p.shadowDistance : 0;
             copy.mainLightShadowmapResolution = p.shadowMap;
+            copy.shadowCascadeCount = Mathf.Clamp(p.cascades, 1, 4);
+            // the farthest reach until the first frame fits it to the camera (FitShadows)
+            copy.shadowDistance = p.shadows ? p.shadowDistance : 0;
+            // each texture's own anisotropy (the ground's follows the preset: WorldWear), not a forced minimum
+            QualitySettings.anisotropicFiltering = AnisotropicFiltering.Enable;
+        }
+
+        /// <summary>
+        /// The camera's and the sun's settings for the Graphics setting now: the preset's renderer (its ambient occlusion),
+        /// post-processing on (for FSR, the anti-aliasing, dithering and the night's bloom), the anti-aliasing, dithering,
+        /// the post look's Volume (PostStack) and the sun's soft-shadow filter. Scene settings only, never an asset, so
+        /// it runs in the editor too: Apply calls it in play mode, SceneTools.Shot for its edit-mode pictures.
+        /// </summary>
+        public static void ApplyCamera(Camera cam)
+        {
+            var p = Of(GameSettings.Graphics);
+            if (cam != null)
+            {
+                var data = cam.GetUniversalAdditionalCameraData();
+                // -1 (the asset's default renderer, High's) when the preset's is not in the list
+                data.SetRenderer(RendererIndex(GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset, p.renderer));
+                bool upscaled = GameSettings.Upscaler != "off" && RenderScale < 0.999f;
+                data.renderPostProcessing = p.post != null || p.antialiasing != AntialiasingMode.None || p.dithering || upscaled;
+                data.antialiasing = p.antialiasing;
+                data.antialiasingQuality = p.antialiasingQuality;
+                data.dithering = p.dithering;
+                data.stopNaN = false;
+                PostStack.Apply(cam, p.post);
+            }
+            var sun = Sun();
+            if (sun != null) sun.GetUniversalAdditionalLightData().softShadowQuality = p.softShadows;
+        }
+
+        /// <summary>The scene's sun: the directional light (the only light the game has).</summary>
+        static Light Sun()
+        {
+            var sun = RenderSettings.sun;
+            if (sun != null && sun.type == LightType.Directional) return sun;
+            foreach (var l in Object.FindObjectsByType<Light>())
+                if (l.type == LightType.Directional) return l;
+            return null;
+        }
+
+        /// <summary>Where the renderer of this name stands in the asset's list, or -1 (the asset's default).</summary>
+        public static int RendererIndex(UniversalRenderPipelineAsset asset, string name)
+        {
+            if (asset == null || string.IsNullOrEmpty(name)) return -1;
+            var list = asset.rendererDataList;
+            for (int i = 0; i < list.Length; i++)
+                if (list[i] != null && list[i].name == name) return i;
+            return -1;
+        }
+
+        // ------------------------------------------------------------------ shadows that follow the camera
+
+        /// <summary>The camera distance is read in steps of 5 % (as a power of 1.05), so the shadows change only now and then while zooming.</summary>
+        const float FIT_STEP = 0.0487902f;
+        const int NO_FIT = int.MinValue;
+        /// <summary>How far past a step's middle the distance must go before the next is taken (in steps): the half-step between is a hysteresis, so an easing camera never flickers between two.</summary>
+        const float FIT_HOLD = 0.75f;
+        static int fitStep = NO_FIT;
+        static Preset fitPreset;
+
+        /// <summary>
+        /// Shadows fitted to the view (a player build; every frame from WorldView with the camera rig's distance d). At the
+        /// game's 50° pitch and 40° field of view the ground on screen runs from about 0.77 d (the bottom edge) to 1.44 d
+        /// (the top) in view depth, so the shadows reach 1.5 d + 15 m (the margin covers the steeper and shallower views
+        /// HudShot and the bench take), up to the preset's farthest; the first cascade ends at the look-at point (depth d),
+        /// so the near half of the screen gets the sharpest map, and on Ultra the second ends at 1.2 d. The distance is
+        /// stepped (FIT_STEP, FIT_HOLD) and nothing is set while the step stands, so nothing churns frame to frame.
+        /// </summary>
+        public static void FitShadows(float cameraDistance)
+        {
+            if (copy == null || !fitPreset.shadows) return;
+            float s = Mathf.Log(Mathf.Max(1f, cameraDistance)) / FIT_STEP;
+            if (fitStep != NO_FIT && Mathf.Abs(s - fitStep) < FIT_HOLD) return;
+            fitStep = Mathf.RoundToInt(s);
+            float d = Mathf.Exp(fitStep * FIT_STEP);
+            float far = Mathf.Min(fitPreset.shadowDistance, 1.5f * d + 15);
+            copy.shadowDistance = far;
+            float first = Mathf.Clamp(d / far, 0.15f, 0.8f);
+            if (fitPreset.cascades >= 3) copy.cascade3Split = new Vector2(first, Mathf.Clamp(1.2f * d / far, first + 0.05f, 0.9f));
+            else if (fitPreset.cascades == 2) copy.cascade2Split = first;
+        }
+
+        // ------------------------------------------------------------------ a check of the hand-made assets
+
+        /// <summary>
+        /// The render tiers' hand-made assets checked (SceneTools logs it whenever it makes the materials, so HudShot's
+        /// batch runs report it): each preset's renderer in the URP asset's list, the ambient occlusion on each but Low's,
+        /// each post look in Resources with an active bloom (so the build keeps bloom's shader variants; Ultra's with
+        /// high-quality filtering, the others' without), the asset's own volume profile neutral, and the depth and
+        /// colour copies off. One line per finding; `problems` counts those that need fixing.
+        /// </summary>
+        public static string CheckTiers(out int problems)
+        {
+            problems = 0;
+            var sb = new StringBuilder();
+            var asset = (QualitySettings.renderPipeline ?? GraphicsSettings.defaultRenderPipeline) as UniversalRenderPipelineAsset;
+            if (asset == null)
+            {
+                problems++;
+                return "no URP asset in the quality settings";
+            }
+            var list = asset.rendererDataList;
+            sb.Append($"URP asset {asset.name}: renderers");
+            for (int r = 0; r < list.Length; r++) sb.Append($" {r} {(list[r] != null ? list[r].name : "(none)")}");
+            foreach (var id in new[] { "ultra", "high", "balanced", "low" })
+            {
+                var p = Of(id);
+                int i = RendererIndex(asset, p.renderer);
+                bool ao = false;
+                if (i >= 0)
+                    foreach (var f in list[i].rendererFeatures)
+                        if (f is ScreenSpaceAmbientOcclusion && f.isActive) ao = true;
+                bool wantAo = id != "low";
+                sb.Append($"\n  {id}: renderer {p.renderer} at {i}, ambient occlusion {(ao ? "on" : "off")}");
+                if (i < 0 || ao != wantAo)
+                {
+                    problems++;
+                    sb.Append(i < 0 ? " (MISSING)" : " (WRONG)");
+                }
+                if (p.post == null) continue;
+                var profile = Resources.Load<VolumeProfile>(p.post);
+                Bloom bloom = null;
+                bool bloomOn = profile != null && profile.TryGet(out bloom) && bloom.IsActive();
+                bool hq = bloomOn && bloom.highQualityFiltering.value;
+                sb.Append($"; post {p.post} {(profile == null ? "MISSING" : bloomOn ? $"bloom {(hq ? "HQ" : "LQ")}" : "NO BLOOM")}");
+                if (profile == null || !bloomOn || hq != (id == "ultra")) problems++;
+            }
+            var own = asset.volumeProfile;
+            bool loud = own != null && ((own.TryGet(out Tonemapping t) && t.IsActive()) || (own.TryGet(out Bloom ob) && ob.IsActive()) || (own.TryGet(out Vignette v) && v.IsActive()));
+            sb.Append($"\n  asset volume profile {(own != null ? own.name : "none")}{(loud ? " (NOT NEUTRAL)" : "")}; depth texture {(asset.supportsCameraDepthTexture ? "ON" : "off")}, opaque texture {(asset.supportsCameraOpaqueTexture ? "ON" : "off")}");
+            if (loud || asset.supportsCameraDepthTexture || asset.supportsCameraOpaqueTexture) problems++;
+            return sb.ToString();
         }
     }
 }
