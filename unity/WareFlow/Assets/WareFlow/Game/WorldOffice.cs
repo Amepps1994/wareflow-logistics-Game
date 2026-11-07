@@ -47,7 +47,16 @@ namespace WareFlow.Game
         /// <summary>The cutaway the warehouse is opening to (0 or 1), which the office block follows.</summary>
         float cutTarget;
 
-        static GeoBuilder.PartOpts Op(float rx = 0, float ry = 0, float rz = 0, float ao = 0, float top = 0) => new GeoBuilder.PartOpts { rx = rx, ry = ry, rz = rz, ao = ao, top = top };
+        static GeoBuilder.PartOpts Op(float rx = 0, float ry = 0, float rz = 0, float ao = 0, float top = 0, float gloss = 0, float glow = 0) =>
+            new GeoBuilder.PartOpts { rx = rx, ry = ry, rz = rz, ao = ao, top = top, gloss = gloss, glow = glow };
+
+        /// <summary>
+        /// The office's and the cars' surface tags (GeoBuilder's gloss and glow in the vertex alpha): glass glossy, tyres
+        /// matte, hubs and bumpers bright; after dark lit windows, the door lamp, the sign over the door, screens, server
+        /// lights and ceiling strips glow in their own colours, over the glow material's warm light, so they can bloom.
+        /// </summary>
+        const float OFFICE_GLASS = 0.85f, CAR_GLASS = 0.85f, CAR_TYRE = 0.05f, CAR_CHROME = 0.7f, CAR_LENS = 0.8f;
+        const float WINDOW_GLOW = 0.6f, LAMP_GLOW = 1, SIGN_PLATE_GLOW = 0.3f, SCREEN_GLOW_OFFICE = 0.6f, CEILING_GLOW = 0.8f, SERVER_GLOW = 1;
 
         /// <summary>The vertex-colour material that glows after dark (lit windows, screens, ceiling lights).</summary>
         static Material GlowMaterial() => glowMat != null ? glowMat : glowMat = MakeVertexMaterial("WareFlow glow", 0.3f, 0);
@@ -120,26 +129,27 @@ namespace WareFlow.Game
             var b = new GeoBuilder();
             float L = (float)CarPark.CAR.length, W = (float)CarPark.CAR.width, hw = W / 2;
             const string seam = "#9aa3b5";
-            b.Box(0.05f, 0.56f, W - 0.4f, 0.68f, 1.22f, 0, P.glass, Op(rz: 0.3f));
-            b.Box(0.05f, 0.5f, W - 0.44f, -1.45f, 1.22f, 0, P.glass, Op(rz: -0.35f));
+            b.Box(0.05f, 0.56f, W - 0.4f, 0.68f, 1.22f, 0, P.glass, Op(rz: 0.3f, gloss: CAR_GLASS));
+            b.Box(0.05f, 0.5f, W - 0.44f, -1.45f, 1.22f, 0, P.glass, Op(rz: -0.35f, gloss: CAR_GLASS));
             foreach (int s in new[] { -1, 1 })
             {
                 float z = s * (hw - 0.11f + 0.012f);
-                b.Box(0.85f, 0.4f, 0.05f, 0.1f, 1.24f, z, P.glass);
-                b.Box(0.75f, 0.4f, 0.05f, -0.85f, 1.24f, z, P.glass);
+                b.Box(0.85f, 0.4f, 0.05f, 0.1f, 1.24f, z, P.glass, Op(gloss: CAR_GLASS));
+                b.Box(0.75f, 0.4f, 0.05f, -0.85f, 1.24f, z, P.glass, Op(gloss: CAR_GLASS));
                 b.Box(0.1f, 0.08f, 0.16f, 0.62f, 1.1f, s * (hw - 0.01f), P.truckDark);
                 foreach (float x in new[] { 0.35f, -0.65f }) b.Box(0.015f, 0.5f, 0.02f, x, 0.62f, s * (hw + 0.012f), seam);
                 foreach (float x in new[] { -1.3f, 1.3f })
                 {
-                    b.Cyl(0.32f, 0.32f, 0.24f, 12, x, 0.32f, s * 0.75f, P.tyre, Op(rx: Mathf.PI / 2));
-                    b.Cyl(0.17f, 0.17f, 0.26f, 10, x, 0.32f, s * 0.75f, P.hub, Op(rx: Mathf.PI / 2));
+                    b.Cyl(0.32f, 0.32f, 0.24f, 12, x, 0.32f, s * 0.75f, P.tyre, Op(rx: Mathf.PI / 2, gloss: CAR_TYRE));
+                    b.Cyl(0.17f, 0.17f, 0.26f, 10, x, 0.32f, s * 0.75f, P.hub, Op(rx: Mathf.PI / 2, gloss: CAR_CHROME));
                 }
-                b.Box(0.04f, 0.16f, 0.4f, L / 2 - 0.01f, 0.74f, s * 0.55f, P.headlight);
-                b.Box(0.04f, 0.14f, 0.36f, -L / 2 + 0.01f, 0.74f, s * 0.57f, P.taillight);
+                // parked cars stand dark: glossy lenses, no glow
+                b.Box(0.04f, 0.16f, 0.4f, L / 2 - 0.01f, 0.74f, s * 0.55f, P.headlight, Op(gloss: CAR_LENS));
+                b.Box(0.04f, 0.14f, 0.36f, -L / 2 + 0.01f, 0.74f, s * 0.57f, P.taillight, Op(gloss: CAR_LENS));
             }
             foreach (int s in new[] { -1, 1 })
             {
-                b.Box(0.12f, 0.16f, W - 0.1f, s * (L / 2 - 0.02f), 0.42f, 0, P.truckDark);
+                b.Box(0.12f, 0.16f, W - 0.1f, s * (L / 2 - 0.02f), 0.42f, 0, P.truckDark, Op(gloss: CAR_CHROME));
                 b.Box(0.02f, 0.11f, 0.5f, s * (L / 2 + 0.045f), 0.42f, 0, P.plate);
             }
             return carTrim = b.Build("Car trim");
@@ -374,9 +384,11 @@ namespace WareFlow.Game
             {
                 var w = walls[side];
                 bool horiz = nz != 0;
-                void Place(GeoBuilder into, float outw, float h, float wide, float yy, float off, string color, float ao = 0) =>
-                    into.Box(horiz ? wide : 0.05f, h, horiz ? 0.05f : wide, wx + nx * outw + (horiz ? off : 0), yy, wz + nz * outw + (horiz ? 0 : off), color, Op(ao: ao));
-                Place(lit ? w.lit : w.d, 0.03f, GLASS_H, 2.32f, y + GLASS_H / 2, 0, P.window, 0.72f);
+                void Place(GeoBuilder into, float outw, float h, float wide, float yy, float off, string color, float ao = 0, float gloss = 0, float glow = 0) =>
+                    into.Box(horiz ? wide : 0.05f, h, horiz ? 0.05f : wide, wx + nx * outw + (horiz ? off : 0), yy, wz + nz * outw + (horiz ? 0 : off), color, Op(ao: ao, gloss: gloss, glow: glow));
+                // a lit pane glows after dark (its gloss is the glow's), a dark one is glossy glass
+                if (lit) Place(w.lit, 0.03f, GLASS_H, 2.32f, y + GLASS_H / 2, 0, P.window, 0.72f, glow: WINDOW_GLOW);
+                else Place(w.d, 0.03f, GLASS_H, 2.32f, y + GLASS_H / 2, 0, P.window, 0.72f, gloss: OFFICE_GLASS);
                 foreach (float off in new[] { -1.16f, -0.58f, 0, 0.58f, 1.16f }) Place(w.d, 0.075f, GLASS_H + 0.06f, 0.06f, y + GLASS_H / 2, off, mullion);
                 foreach (float yy in new[] { y, y + GLASS_H }) Place(w.d, 0.075f, 0.06f, 2.4f, yy, 0, mullion);
                 Place(w.d, 0.09f, 0.05f, 2.4f, y - 0.04f, 0, frame);
@@ -404,9 +416,9 @@ namespace WareFlow.Game
             var S = walls[OfficeSideId.S];
             float dz = z1 + 0.02f;
             S.d.Block(1.3f, 2.3f, 0.08f, dx, 0.2f, dz, P.trimNavy);
-            S.d.Box(0.5f, 1.6f, 0.05f, dx - 0.3f, 1.4f, dz + 0.04f, P.window);
-            S.d.Box(0.5f, 1.6f, 0.05f, dx + 0.3f, 1.4f, dz + 0.04f, P.window);
-            S.lit.Box(0.3f, 0.08f, 0.12f, dx, 2.44f, z1 + 0.14f, "#eef2f8");
+            S.d.Box(0.5f, 1.6f, 0.05f, dx - 0.3f, 1.4f, dz + 0.04f, P.window, Op(gloss: OFFICE_GLASS));
+            S.d.Box(0.5f, 1.6f, 0.05f, dx + 0.3f, 1.4f, dz + 0.04f, P.window, Op(gloss: OFFICE_GLASS));
+            S.lit.Box(0.3f, 0.08f, 0.12f, dx, 2.44f, z1 + 0.14f, "#eef2f8", Op(glow: LAMP_GLOW));
             S.d.Block(1.9f, 0.1f, 1.2f, dx, 2.55f, z1 + 0.6f, rented ? P.wallBlueDark : P.wallGreyDark);
             foreach (int sgn in new[] { -1, 1 }) S.d.Block(0.08f, 2.35f, 0.08f, dx + sgn * 0.85f, 0.2f, z1 + 1.1f, "#9aa5b7");
             if (rented)
@@ -444,7 +456,7 @@ namespace WareFlow.Game
                 // the company's sign over the door, on the band between the floors
                 var sd = officeSides.Find(o => o.side == OfficeSideId.S).details;
                 var plate = new GeoBuilder();
-                plate.Box(2.6f, 0.65f, 0.04f, dx, 3.5f, z1 + 0.18f, "#ffffff");
+                plate.Box(2.6f, 0.65f, 0.04f, dx, 3.5f, z1 + 0.18f, "#ffffff", Op(glow: SIGN_PLATE_GLOW));
                 OwnedChild(sd, "sign", plate.Build("office sign"), VertexMaterial());
                 WorldText(sd, "WareFlow", 0.26f, P.wallBlue, W(dx, 3.58f, z1 + 0.21f), Quaternion.identity);
                 WorldText(sd, "Site office", 0.13f, "#5b6785", W(dx, 3.33f, z1 + 0.21f), Quaternion.identity, 1, false);
@@ -485,7 +497,7 @@ namespace WareFlow.Game
                     if (glass)
                     {
                         g.Block(horiz ? len : 0.06f, 0.9f, horiz ? 0.06f : len, px, y, pz, "#d9e0ee", Op(ao: 0.9f));
-                        g.Box(horiz ? len : 0.04f, H - 0.95f, horiz ? 0.04f : len, px, y + 0.9f + (H - 0.95f) / 2, pz, "#b9d2fb");
+                        g.Box(horiz ? len : 0.04f, H - 0.95f, horiz ? 0.04f : len, px, y + 0.9f + (H - 0.95f) / 2, pz, "#b9d2fb", Op(gloss: OFFICE_GLASS));
                     }
                     else g.Block(horiz ? len : 0.06f, H - 0.05f, horiz ? 0.06f : len, px, y, pz, "#e4e8f0", Op(ao: 0.88f));
                     g.Box(horiz ? len + 0.1f : 0.1f, 0.08f, horiz ? 0.1f : len + 0.1f, px, y + H, pz, "#f4f7fd");
@@ -509,7 +521,7 @@ namespace WareFlow.Game
             Partition(kit.x0, kit.z0, kit.x1, kit.z0, false);
             // a low glass screen with planters between the reception and the desks
             g.Block((float)(rec.x1 - rec.x0) - 1.2f, 0.5f, 0.3f, (float)(rec.x0 + rec.x1) / 2 - 0.6f, y, (float)rec.z0, "#7d879a", Op(ao: 0.88f));
-            g.Box((float)(rec.x1 - rec.x0) - 1.3f, 0.7f, 0.04f, (float)(rec.x0 + rec.x1) / 2 - 0.6f, y + 0.85f, (float)rec.z0, "#b9d2fb");
+            g.Box((float)(rec.x1 - rec.x0) - 1.3f, 0.7f, 0.04f, (float)(rec.x0 + rec.x1) / 2 - 0.6f, y + 0.85f, (float)rec.z0, "#b9d2fb", Op(gloss: OFFICE_GLASS));
             for (int k = 0; k < 4; k++) g.Sphere(0.2f, (float)rec.x0 + 0.5f + k * 1.0f, y + 0.66f, (float)rec.z0, "#37a24b", 8, 6);
             // a desk with its chair: the person sits at (desk.x, desk.z) facing `heading`; the desk, screen and divider in front
             void DeskAt(OfficeDesk desk, bool divider, int i)
@@ -517,16 +529,16 @@ namespace WareFlow.Game
                 float h = (float)desk.heading;
                 float fx = Mathf.Cos(h), fz = Mathf.Sin(h), rx = -Mathf.Sin(h), rz = Mathf.Cos(h);
                 (float x, float z) At(float a, float b) => ((float)desk.x + fx * a + rx * b, (float)desk.z + fz * a + rz * b);
-                void Piece(GeoBuilder into, float wF, float hgt, float dR, float a, float b, float yy, string color, bool top = false)
+                void Piece(GeoBuilder into, float wF, float hgt, float dR, float a, float b, float yy, string color, bool top = false, float glowing = 0)
                 {
                     var p = At(a, b);
-                    into.Box(wF, hgt, dR, p.x, yy, p.z, color, Op(ry: -h, top: top ? 1 : 0));
+                    into.Box(wF, hgt, dR, p.x, yy, p.z, color, Op(ry: -h, top: top ? 1 : 0, glow: glowing));
                 }
                 Piece(g, 0.72f, 0.04f, 1.5f, 0.62f, 0, y + 0.72f, "#e8d3b0", true);
                 foreach (float b in new[] { -0.7f, 0.7f }) Piece(g, 0.66f, 0.7f, 0.04f, 0.62f, b, y + 0.35f, "#9aa5b7");
                 Piece(g, 0.06f, 0.3f, 0.06f, 0.84f, 0, y + 0.91f, "#2b2f3a");
                 Piece(g, 0.04f, 0.42f, 0.66f, 0.86f, 0, y + 1.24f, "#1d222c");
-                Piece(glow, 0.02f, 0.36f, 0.6f, 0.83f, 0, y + 1.24f, i % 2 == 1 ? "#9ec1ff" : "#b9d2fb");
+                Piece(glow, 0.02f, 0.36f, 0.6f, 0.83f, 0, y + 1.24f, i % 2 == 1 ? "#9ec1ff" : "#b9d2fb", glowing: SCREEN_GLOW_OFFICE);
                 Piece(g, 0.18f, 0.02f, 0.46f, 0.5f, 0, y + 0.77f, "#3a414f");
                 Piece(g, 0.22f, 0.01f, 0.3f, 0.48f, 0.5f, y + 0.765f, "#f4f6fa");
                 Piece(g, 0.1f, 0.08f, 0.1f, 0.52f, -0.5f, y + 0.78f, "#e14b3f");
@@ -554,7 +566,7 @@ namespace WareFlow.Game
                 g.Box(2.46f, 0.05f, 0.66f, cx, y + 1.075f, cz, "#f4f6fa");
                 g.Box(0.6f, 0.04f, 0.9f, cx, y + 0.76f, cz + 0.05f, "#e8d3b0");
                 g.Box(0.04f, 0.3f, 0.44f, cx - 0.5f, y + 1.3f, cz - 0.1f, "#1d222c");
-                glow.Box(0.02f, 0.26f, 0.4f, cx - 0.47f, y + 1.3f, cz - 0.1f, "#b9d2fb");
+                glow.Box(0.02f, 0.26f, 0.4f, cx - 0.47f, y + 1.3f, cz - 0.1f, "#b9d2fb", Op(glow: SCREEN_GLOW_OFFICE));
                 g.Box(0.3f, 0.02f, 0.22f, cx + 0.7f, y + 1.11f, cz - 0.12f, "#f4f6fa");
                 foreach (float vz in new[] { 20.1f, 21.0f })
                 {
@@ -565,7 +577,7 @@ namespace WareFlow.Game
                 g.Cyl(0.22f, 0.17f, 0.42f, 10, x0 + 0.6f, y + 0.21f, 18.9f, "#c8473d");
                 g.Sphere(0.36f, x0 + 0.6f, y + 0.72f, 18.9f, "#37a24b", 8, 6);
                 g.Box(0.05f, 0.8f, 1.4f, x0 + 0.32f, y + 1.9f, 19.6f, "#1d222c");
-                glow.Box(0.02f, 0.72f, 1.3f, x0 + 0.355f, y + 1.9f, 19.6f, "#5a7ff0");
+                glow.Box(0.02f, 0.72f, 1.3f, x0 + 0.355f, y + 1.9f, 19.6f, "#5a7ff0", Op(glow: SCREEN_GLOW_OFFICE));
                 g.Box(1.6f, 0.4f, 0.04f, cx, y + 2.0f, (float)rec.z0 + 0.1f, "#2554e8");
             }
             if (level >= 2)
@@ -580,7 +592,7 @@ namespace WareFlow.Game
                 g.Box(0.04f, 1.1f, 2.2f, (float)meet.x1 - 0.06f, y + 1.6f, mz, "#f4f6fa");
                 g.Box(0.06f, 0.06f, 2.3f, (float)meet.x1 - 0.07f, y + 1.02f, mz, "#9aa5b7");
                 g.Box(1.2f, 0.7f, 0.04f, mx, y + 1.9f, (float)meet.z0 + 0.07f, "#1d222c");
-                glow.Box(1.1f, 0.62f, 0.02f, mx, y + 1.9f, (float)meet.z0 + 0.1f, "#5a7ff0");
+                glow.Box(1.1f, 0.62f, 0.02f, mx, y + 1.9f, (float)meet.z0 + 0.1f, "#5a7ff0", Op(glow: SCREEN_GLOW_OFFICE));
                 // the kitchenette
                 float kx = (float)kit.x1 - 0.35f, kzm = (float)(kit.z0 + kit.z1) / 2;
                 g.Block(0.6f, 0.9f, 2.4f, kx, y, kzm, "#e8d3b0", Op(ao: 0.9f));
@@ -600,7 +612,7 @@ namespace WareFlow.Game
                 g.Block(1.2f, 0.8f, 0.45f, (float)man.x0 + 0.9f, y, (float)man.z0 + 0.5f, "#c7ced9", Op(ao: 0.9f));
                 g.Block(0.42f, 0.45f, 0.42f, (float)OFFICE_DESKS[4].x, y, (float)OFFICE_DESKS[4].z + 1.5f, "#3864f0");
                 g.Box(1.4f, 0.8f, 0.04f, (float)man.x0 + 2.5f, y + 1.9f, (float)man.z0 + 0.07f, "#1d222c");
-                glow.Box(1.3f, 0.72f, 0.02f, (float)man.x0 + 2.5f, y + 1.9f, (float)man.z0 + 0.1f, "#9ec1ff");
+                glow.Box(1.3f, 0.72f, 0.02f, (float)man.x0 + 2.5f, y + 1.9f, (float)man.z0 + 0.1f, "#9ec1ff", Op(glow: SCREEN_GLOW_OFFICE));
                 g.Cyl(0.22f, 0.17f, 0.42f, 10, (float)man.x1 - 0.5f, y + 0.21f, (float)man.z1 - 0.5f, "#c8473d");
                 g.Sphere(0.36f, (float)man.x1 - 0.5f, y + 0.72f, (float)man.z1 - 0.5f, "#37a24b", 8, 6);
                 // the IT room: three server racks with their lights on, a cable tray and a spares shelf
@@ -608,13 +620,13 @@ namespace WareFlow.Game
                 {
                     float rxk = (float)it.x0 + 0.9f + k * 0.9f;
                     g.Block(0.7f, 2.0f, 0.8f, rxk, y, (float)it.z0 + 0.6f, "#1d222c", Op(ao: 0.9f));
-                    for (int u = 0; u < 6; u++) glow.Box(0.5f, 0.04f, 0.02f, rxk, y + 0.4f + u * 0.26f, (float)it.z0 + 1.01f, u % 2 == 1 ? "#5fd38d" : "#9ec1ff");
+                    for (int u = 0; u < 6; u++) glow.Box(0.5f, 0.04f, 0.02f, rxk, y + 0.4f + u * 0.26f, (float)it.z0 + 1.01f, u % 2 == 1 ? "#5fd38d" : "#9ec1ff", Op(glow: SERVER_GLOW));
                 }
                 g.Box(0.1f, 0.06f, (float)(it.x1 - it.x0) - 1.0f, (float)it.x0 + 0.5f, y + 2.25f, (float)(it.z0 + it.z1) / 2, "#9aa5b7", Op(ry: Mathf.PI / 2));
                 g.Block(0.8f, 1.6f, 0.4f, (float)it.x1 - 0.6f, y, (float)it.z1 - 0.4f, "#9aa5b7", Op(ao: 0.9f));
             }
             // ceiling lights: strips under the first floor, over the corridor and the rooms
-            foreach (float lz in new[] { 6.4f, 11.3f, 16.2f, 20.2f }) glow.Box(x1 - x0 - 3, 0.04f, 0.3f, (x0 + x1) / 2, upperY - 0.13f, lz, "#f4f6fa");
+            foreach (float lz in new[] { 6.4f, 11.3f, 16.2f, 20.2f }) glow.Box(x1 - x0 - 3, 0.04f, 0.3f, (x0 + x1) / 2, upperY - 0.13f, lz, "#f4f6fa", Op(glow: CEILING_GLOW));
             OwnedChild(siteRoot, "Office furniture", g.Build("office furniture"), VertexMaterial());
             var lit = OwnedChild(siteRoot, "Office screens and lights", glow.Build("office glow"), GlowMaterial());
             lit.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
