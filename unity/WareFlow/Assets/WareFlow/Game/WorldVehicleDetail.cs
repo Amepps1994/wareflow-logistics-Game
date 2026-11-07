@@ -297,7 +297,10 @@ namespace WareFlow.Game
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        /// <summary>The yard's barrier arms: red and white, 4.6 m, rising as the gate opens for a truck.</summary>
+        /// <summary>
+        /// The yard's barrier arms: red and white, 4.6 m, rising as the gate opens for a truck; their reflective faces glow
+        /// faintly after dark (GeoBuilder's glow, as the vests' tape), so the gate reads at night.
+        /// </summary>
         void SyncGateArms(GameState s)
         {
             if (entryArm == null || entryArm.parent == null)
@@ -309,7 +312,8 @@ namespace WareFlow.Game
                     root.localPosition = W(x, 1.0, zPlan);
                     var g = new GeoBuilder();
                     const float len = 4.6f, seg = len / 6;
-                    for (int i = 0; i < 6; i++) g.Box(seg, 0.14f, 0.12f, (west ? -1 : 1) * seg * (i + 0.5f), 0, 0, i % 2 == 1 ? "#ffffff" : "#e0483e");
+                    var reflective = new GeoBuilder.PartOpts { glow = 0.2f };
+                    for (int i = 0; i < 6; i++) g.Box(seg, 0.14f, 0.12f, (west ? -1 : 1) * seg * (i + 0.5f), 0, 0, i % 2 == 1 ? "#ffffff" : "#e0483e", reflective);
                     OwnedChild(root, "arm", g.Build(name), VertexMaterial());
                     return root;
                 }
