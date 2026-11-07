@@ -223,9 +223,10 @@ namespace WareFlow.Game
         /// </summary>
         void SetRain(float rain, float dt)
         {
-            if (Mathf.Abs(rain - shaderRain) > 0.002f || (rain <= 0.01f && shaderRain > 0))
+            float target = rain <= 0.01f ? 0 : rain;
+            if (Mathf.Abs(target - shaderRain) > 0.002f || (target == 0 && shaderRain != 0))
             {
-                shaderRain = rain <= 0.01f ? 0 : rain;
+                shaderRain = target;
                 Shader.SetGlobalFloat(ID_WF_RAIN, shaderRain);
             }
             if (shaderRain <= 0) return;
