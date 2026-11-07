@@ -490,7 +490,8 @@ namespace WareFlow.Game
             var r = new GeoBuilder();
             var sheets = new TintGrid();
             var roofShade = new ContactShadows();
-            float RY = H + 0.25f, SHADE_Y = RY + 0.045f, WALK_Y = RY + 0.055f;
+            // the sheets' top, the soft shadows just over the ribs (4 cm), the walkway pads over those
+            float RY = H + 0.25f, SHADE_Y = RY + 0.052f, WALK_Y = RY + 0.066f;
             var hvacs = new List<(float x, float z)> { (-38, -40), (-26, -40), (-14, -40), (-4, -40), (-32, -19), (-8, -19) };
             if (L.hub) hvacs.AddRange(new[] { (7.75f, -40f), (22.75f, -40f), (15.25f, -19f) });
             hvacs = hvacs.FindAll(hv => hv.x + 1.3f <= edge);
