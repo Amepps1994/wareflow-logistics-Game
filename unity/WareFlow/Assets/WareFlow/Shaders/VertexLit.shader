@@ -2,6 +2,13 @@
 // colour baked into each vertex (GeoBuilder), times a tint, with its own smoothness and metalness. Casts and receives
 // shadows; draws in the depth and depth-normals passes so screen-space effects see it. The ground's materials also
 // take a tiling texture laid flat over the plan (the original's planarUV): its grain or concrete slabs shade the colour.
+//
+// The vertex colour's alpha carries a part's own gloss or night glow (GeoBuilder.AlphaOf: 1 neither; 0.5..0.99 gloss;
+// 0..0.45 glow). The light is the game's own: the hour's directional ambient (Daylight's spherical harmonics) and the
+// hour's sky in the reflections (SkyReflection), each falling back to URP's when the game has not set them. Weather lies
+// on outdoor surfaces (wet, snow, rain ripples), the hour's grade follows the tone map, and what glows after dark goes on
+// after the tone map, so only it passes 1.0 for the bloom. Every switch is a uniform branch on a material value or a
+// global (materials are made at runtime, so shader_feature keywords would be stripped from players).
 Shader "WareFlow/VertexLit"
 {
     Properties
@@ -9,8 +16,14 @@ Shader "WareFlow/VertexLit"
         _BaseColor ("Tint", Color) = (1, 1, 1, 1)
         _Smoothness ("Smoothness", Range(0, 1)) = 0.3
         _Metallic ("Metallic", Range(0, 1)) = 0
+        // added after the tone map (lit windows, screens: WorldNight), so it can pass 1.0 and bloom
         _Emission ("Glow", Float) = 0
         _GlowColor ("Glow colour", Color) = (1, 0.84, 0.6, 1)
+        // an even light added before the tone map (snow's own brightness on the ground: WorldWeather)
+        _Lift ("Even light", Float) = 0
+        // 1: snow, wet and rain ripples outdoors; 0: none (indoors, people); -1: ripples only (the ground and paving,
+        // which shade their own wet and snow)
+        _Weather ("Weather on this surface", Float) = 1
         _GroundTex ("Ground texture (laid flat)", 2D) = "white" {}
         _GroundTile ("Metres a tile (0: none)", Float) = 0
         // opaque unless a material says otherwise: the roof while it lifts and fades, the fence's mesh (the tint's alpha
@@ -34,6 +47,8 @@ Shader "WareFlow/VertexLit"
             half4 _GlowColor;
             float4 _GroundTex_ST;
             float _GroundTile;
+            half _Lift;
+            half _Weather;
         CBUFFER_END
         TEXTURE2D(_GroundTex);
         SAMPLER(sampler_GroundTex);
@@ -63,6 +78,25 @@ Shader "WareFlow/VertexLit"
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
+            // the hour's sky that glossy surfaces reflect (SkyReflection), and whether it is there yet
+            TEXTURECUBE(_WfSkyCube);
+            SAMPLER(sampler_WfSkyCube);
+            float _WfSkyOn;
+            // the hour's directional ambient light (Daylight) as spherical harmonics in the engine's own packing, and whether it is set
+            float _WfAmbientOn;
+            float4 _WfSHAr, _WfSHAg, _WfSHAb, _WfSHBr, _WfSHBg, _WfSHBb, _WfSHC;
+            // the hour's grade after the tone map (Daylight): saturation, contrast, -, on; and its white balance
+            float4 _WfGrade;
+            float4 _WfGradeTint;
+            // how strongly the parts built to glow shine (WorldNight): 0 by day, 2.5 at night
+            float _WfGlow;
+            // the weather (WorldWeather): how wet and how snowy the outdoors is, the rain falling now, the ripples' clock
+            float _WfWet, _WfSnow, _WfRain, _WfTime;
+            // the Graphics setting's world detail (GraphicsQuality): 2 Ultra and High, 1 Balanced, 0 Low
+            float _WfDetail;
+            // the ground haze (Daylight): strength, 1 / the height it halves over, where it starts from the camera, 1 / how far it thickens
+            float4 _WfHaze;
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -81,7 +115,8 @@ Shader "WareFlow/VertexLit"
 
             // The original's tone mapping (three's NeutralToneMapping, Khronos PBR Neutral): colours pass through all but
             // unchanged up to a bright grey and only the brightest are rolled off, so the palette shows as chosen and the
-            // sunlit whites keep their shape. Done here because the camera runs without post-processing.
+            // sunlit whites keep their shape. Done here, before any glow, so everything lit stays at or under 1.0 and the
+            // bloom (PostStack) catches only what glows.
             float3 PbrNeutral(float3 color)
             {
                 const float startCompression = 0.8 - 0.04;
@@ -98,6 +133,111 @@ Shader "WareFlow/VertexLit"
                 return lerp(color, newPeak.xxx, g);
             }
 
+            // The hour's grade (Daylight's keys, flattened by cloud and fog): saturation about the colour's luminance, an
+            // S-curve of contrast about a mid grey (on the square root, close to how the eye sees it, keeping black and white
+            // where they are) and a white balance at the brightness of white. Gentle: noon nearly neutral with a touch more
+            // contrast and colour, the golden hour warm, the blue hour cool. Never past 1.0.
+            half3 WfGrade(half3 c)
+            {
+                half l = dot(c, half3(0.2126h, 0.7152h, 0.0722h));
+                c = saturate(l + (c - l) * (half)_WfGrade.x);
+                half3 s = sqrt(c);
+                s += (half)_WfGrade.y * s * (1.0h - s) * (2.0h * s - 1.0h);
+                return saturate(s * s * (half3)_WfGradeTint.rgb);
+            }
+
+            // The hour's ambient light on a surface facing n (Daylight.SetAmbient): the even grey, the cool sky above, the
+            // ground's bounce below and the warm lobe from the sun's side.
+            half3 WfAmbient(half3 n)
+            {
+                half3 a = SHEvalLinearL0L1(n, _WfSHAr, _WfSHAg, _WfSHAb) + SHEvalLinearL2(n, _WfSHBr, _WfSHBg, _WfSHBb, _WfSHC);
+                return max(half3(0, 0, 0), a);
+            }
+
+            // A fixed hash of a point of the plan to [0, 1) (Dave Hoskins' hash12).
+            float WfHash(float2 q)
+            {
+                float3 p3 = frac(q.xyx * 0.1031);
+                p3 += dot(p3, p3.yzx + 33.33);
+                return frac((p3.x + p3.y) * p3.z);
+            }
+
+            // Rain landing on wet ground and roofs: in each cell of two offset grids (about 1.1 and 0.75 m) a ring starts at
+            // a random place and time, grows and fades; the rings' slopes tip the normal so the sky's reflection and the
+            // light's glint ripple. The rings are some 10 cm wide so they hold still at the usual distance, and fade out
+            // beyond 100-160 m where they would shimmer.
+            half3 WfRipples(float3 p, half3 n, half k)
+            {
+                float2 slope = 0;
+                [unroll] for (int layer = 0; layer < 2; layer++)
+                {
+                    float scale = layer == 0 ? 0.9 : 1.35;
+                    float2 q = p.xz * scale + layer * 37.7;
+                    float2 cell = floor(q);
+                    float2 f = frac(q) - 0.5;
+                    float h = WfHash(cell);
+                    float2 centre = (float2(h, frac(h * 13.7)) - 0.5) * 0.4;
+                    float t = frac(_WfTime * (0.8 + 0.35 * layer) + h);
+                    float2 d = f - centre;
+                    float r = max(length(d), 1e-4);
+                    // the ring's profile exp(-x²) at x = (r - its radius) · 12, fading as it grows; its slope across the plan
+                    float x = (r - t * 0.28) * 12;
+                    float ring = exp(-x * x) * (1 - t);
+                    slope += (d / r) * (-24 * x * ring * scale);
+                }
+                float fade = saturate((160 - distance(p, _WorldSpaceCameraPos)) / 60);
+                n.xz -= (half2)(slope * (0.027 * k * fade));
+                return normalize(n);
+            }
+
+            // The ground haze (Daylight): thickest low over the ground and away from the camera, halving every few metres up.
+            half WfHaze(float3 p)
+            {
+                float dist = distance(p, _WorldSpaceCameraPos);
+                return (half)(_WfHaze.x * exp2(-max(p.y, 0) * _WfHaze.y) * saturate((dist - _WfHaze.z) * _WfHaze.w));
+            }
+
+            // URP's UniversalFragmentPBR (Lighting.hlsl) step for step, the clear coat and the debug views left out, with the
+            // environment's reflection taken from the game's own sky (SkyReflection) once it is there: under Forward+ the
+            // engine's default reflection reaches a shader that does not blend probes only through the per-draw
+            // unity_SpecCube0, which does not follow the hour, so the shader reads the game's cubemap itself.
+            half3 WfLit(InputData inputData, SurfaceData surfaceData)
+            {
+                BRDFData brdfData;
+                InitializeBRDFData(surfaceData, brdfData);
+                half4 shadowMask = CalculateShadowMask(inputData);
+                AmbientOcclusionFactor aoFactor = CreateAmbientOcclusionFactor(inputData, surfaceData);
+                Light mainLight = GetMainLight(inputData, shadowMask, aoFactor);
+
+                half3 reflectVector = reflect(-inputData.viewDirectionWS, inputData.normalWS);
+                half NoV = saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
+                half fresnelTerm = Pow4(1.0h - NoV);
+                half3 indirectSpecular;
+                if (_WfSkyOn > 0.5)
+                    indirectSpecular = SAMPLE_TEXTURECUBE_LOD(_WfSkyCube, sampler_WfSkyCube, reflectVector, PerceptualRoughnessToMipmapLevel(brdfData.perceptualRoughness)).rgb;
+                else
+                    indirectSpecular = GlossyEnvironmentReflection(reflectVector, inputData.positionWS, brdfData.perceptualRoughness, 1.0h, inputData.normalizedScreenSpaceUV);
+                half3 color = EnvironmentBRDF(brdfData, inputData.bakedGI, indirectSpecular, fresnelTerm) * aoFactor.indirectAmbientOcclusion;
+                color += LightingPhysicallyBased(brdfData, mainLight, inputData.normalWS, inputData.viewDirectionWS);
+
+            #if defined(_ADDITIONAL_LIGHTS)
+                uint pixelLightCount = GetAdditionalLightsCount();
+            #if USE_CLUSTER_LIGHT_LOOP
+                [loop] for (uint lightIndex = 0; lightIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); lightIndex++)
+                {
+                    CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
+                    Light light = GetAdditionalLight(lightIndex, inputData, shadowMask, aoFactor);
+                    color += LightingPhysicallyBased(brdfData, light, inputData.normalWS, inputData.viewDirectionWS);
+                }
+            #endif
+                LIGHT_LOOP_BEGIN(pixelLightCount)
+                    Light light = GetAdditionalLight(lightIndex, inputData, shadowMask, aoFactor);
+                    color += LightingPhysicallyBased(brdfData, light, inputData.normalWS, inputData.viewDirectionWS);
+                LIGHT_LOOP_END
+            #endif
+                return color;
+            }
+
             Varyings vert(Attributes v)
             {
                 Varyings o;
@@ -112,39 +252,81 @@ Shader "WareFlow/VertexLit"
 
             half4 frag(Varyings i) : SV_Target
             {
+                float3 p = i.positionWS;
+                half3 normalWS = normalize(i.normalWS);
+                // inside the building's box: the high-bay lamps' light after dark, and never any weather
+                half wfIn = step(_WfIndoorBox.x, p.x) * step(p.x, _WfIndoorBox.z) * step(_WfIndoorBox.y, p.z) * step(p.z, _WfIndoorBox.w) * step(p.y, _WfIndoorTop);
+                half outdoor = 1.0h - wfIn;
+                // how squarely a surface faces the sky: 1 for a roof or a box's top, 0 for a wall
+                half up = saturate(normalWS.y * 2.5h - 1.5h);
+
+                // the vertex alpha (GeoBuilder.AlphaOf): 1 neither; 0.5..0.99 this part's own smoothness; 0..0.45 its glow
+                half va = i.color.a;
+                half smoothness = (va >= 0.495h && va < 0.995h) ? saturate((va - 0.5h) * (1.0h / 0.49h)) : _Smoothness;
+                half glow = va < 0.475h ? saturate(1.0h - va * (1.0h / 0.45h)) : 0.0h;
+
+                half3 tint = i.color.rgb * _BaseColor.rgb;
+                half3 albedo = tint;
+                // the ground's grain or slabs, tiled over the plan (x east; Unity's z is the plan's north)
+                if (_GroundTile > 0) albedo *= SAMPLE_TEXTURE2D(_GroundTex, sampler_GroundTex, p.xz / _GroundTile).rgb;
+                half metallic = _Metallic;
+
+                // weather on the outdoor surfaces (WorldWeather): rain darkens them (flat ones most) and wets them glossy;
+                // snow lies on whatever faces the sky, thinner on the paint at ground level so the lanes still show
+                if (_Weather > 0 && (_WfWet > 0.001 || _WfSnow > 0.001))
+                {
+                    half k = outdoor * _Weather;
+                    half wet = (half)_WfWet * k;
+                    albedo *= 1.0h - 0.22h * wet * lerp(0.45h, 1.0h, up);
+                    smoothness = lerp(smoothness, max(smoothness, lerp(0.5h, 0.8h, up)), wet);
+                    half lies = smoothstep(0.35h, 0.85h, normalWS.y) * lerp(0.7h, 0.92h, saturate((half)p.y * 2.0h));
+                    half snow = (half)_WfSnow * k * lies;
+                    albedo = lerp(albedo, half3(0.8h, 0.83h, 0.88h), snow);
+                    smoothness = lerp(smoothness, 0.22h, snow);
+                    metallic = lerp(metallic, 0.0h, snow);
+                }
+                // rain ripples on the wet ground and roofs (not on snow still lying), on Ultra and High (_WfDetail 2)
+                if (_WfRain > 0.01 && _WfDetail > 1.5 && abs(_Weather) > 0.5)
+                {
+                    half k = (half)_WfRain * up * outdoor * (1.0h - saturate((half)_WfSnow));
+                    if (k > 0.01h) normalWS = WfRipples(p, normalWS, k);
+                }
+
                 InputData input = (InputData)0;
-                input.positionWS = i.positionWS;
+                input.positionWS = p;
                 input.positionCS = i.positionCS;
-                input.normalWS = normalize(i.normalWS);
-                input.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
-                input.shadowCoord = TransformWorldToShadowCoord(i.positionWS);
+                input.normalWS = normalWS;
+                input.viewDirectionWS = GetWorldSpaceNormalizeViewDir(p);
+                input.shadowCoord = TransformWorldToShadowCoord(p);
                 input.fogCoord = i.fog;
-                input.bakedGI = SampleSH(input.normalWS);
+                if (_WfAmbientOn > 0.5) input.bakedGI = WfAmbient(normalWS);
+                else input.bakedGI = SampleSH(normalWS);
                 input.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 input.shadowMask = half4(1, 1, 1, 1);
 
                 SurfaceData surface = (SurfaceData)0;
-                surface.albedo = i.color.rgb * _BaseColor.rgb;
-                // the ground's grain or slabs, tiled over the plan (x east; Unity's z is the plan's north)
-                if (_GroundTile > 0) surface.albedo *= SAMPLE_TEXTURE2D(_GroundTex, sampler_GroundTex, i.positionWS.xz / _GroundTile).rgb;
+                surface.albedo = albedo;
                 // (the opacity of a see-through material; opaque ones blend One Zero and leave it unused)
                 surface.alpha = _BaseColor.a;
-                surface.metallic = _Metallic;
-                surface.smoothness = _Smoothness;
+                surface.metallic = metallic;
+                surface.smoothness = smoothness;
                 surface.occlusion = 1;
                 surface.specular = half3(0, 0, 0);
                 surface.normalTS = half3(0, 0, 1);
 
-                half4 c = UniversalFragmentPBR(input, surface);
-                // what glows after dark (lit windows, screens, lamp heads): a warm light, as strong as the night is
-                c.rgb += _GlowColor.rgb * _Emission;
+                half3 c = WfLit(input, surface);
+                // snow's own brightness on the ground
+                c += _Lift;
                 // inside the building after dark, everything gets the high-bay lamps' light
-                float3 p = i.positionWS;
-                float wfIn = step(_WfIndoorBox.x, p.x) * step(p.x, _WfIndoorBox.z) * step(_WfIndoorBox.y, p.z) * step(p.z, _WfIndoorBox.w) * step(p.y, _WfIndoorTop);
-                c.rgb += surface.albedo * _WfIndoor.rgb * wfIn;
-                c.rgb = PbrNeutral(c.rgb);
-                c.rgb = MixFog(c.rgb, input.fogCoord);
-                return c;
+                c += surface.albedo * _WfIndoor.rgb * wfIn;
+                c = PbrNeutral(c);
+                if (_WfGrade.w > 0) c = WfGrade(c);
+                // what glows after dark goes on after the tone map, so only it passes 1.0 and the bloom catches only it:
+                // the material's warm glow (lit windows, screens) and each part's own in its own colour
+                c += _GlowColor.rgb * _Emission + tint * (glow * (half)_WfGlow);
+                c = MixFog(c, input.fogCoord);
+                if (_WfHaze.x > 0) c = lerp(c, unity_FogColor.rgb, WfHaze(p));
+                return half4(c, surface.alpha);
             }
             ENDHLSL
         }
