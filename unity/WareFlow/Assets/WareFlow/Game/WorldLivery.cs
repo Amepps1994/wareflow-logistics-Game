@@ -37,18 +37,23 @@ namespace WareFlow.Game
         }
 
         /// <summary>
-        /// The panel's shapes on both sides, in the frame of the part carrying the box (cached by kind and accent): the
-        /// swoosh, a band under the canvas's curve from (0, 196) to (1024, 150) down to the foot; the logo's top face in the
-        /// accent and its left face in the accent at 0.65 over the box's white (the canvas's globalAlpha, blended here).
+        /// The panel's shapes on both sides, in the frame of the part carrying the box (cached by kind, accent and the truck's
+        /// dirt level): the swoosh, a band under the canvas's curve from (0, 196) to (1024, 150) down to the foot; the logo's
+        /// top face in the accent and its left face in the accent at 0.65 over the box's white (the canvas's globalAlpha,
+        /// blended here). Each point is as grimy as the box's side behind it (VehicleModels.SideGrime), so the swoosh fades
+        /// towards its foot with the side instead of standing out clean on a road-worn box.
         /// </summary>
-        static Mesh LiveryMesh(TruckKind kind, string accent)
+        static Mesh LiveryMesh(TruckKind kind, string accent, int dirt)
         {
-            string key = $"{kind}:{accent}";
+            string key = $"{kind}:{accent}:{dirt}";
             if (liveryMeshes.TryGetValue(key, out var have) && have != null) return have;
             var (len, cx, y, h) = LiveryPanel(kind);
             float side = (float)Sim.Config.Vehicles.TRUCK_SPECS[kind].width / 2 + LIVERY_OFF;
             var acc = Palette.Hex(accent).linear;
             var half = Color.Lerp(Palette.Hex(P.truckWhite).linear, acc, 0.65f);
+            // the box's side runs from its bed up to 0.1 m under its roof (VehicleModels.CargoBox)
+            var ls = VehicleModels.LoadSpaceOf(kind);
+            float sideFoot = ls.bed, sideHeight = ls.roof - ls.bed - 0.1f;
             var v = new List<Vector3>();
             var n = new List<Vector3>();
             var c = new List<Color>();
@@ -84,9 +89,10 @@ namespace WareFlow.Game
                     int o = v.Count;
                     foreach (var p in q)
                     {
+                        float g = VehicleModels.SideGrime(dirt, p.y - sideFoot, sideHeight);
                         v.Add(p);
                         n.Add(normal);
-                        c.Add(col);
+                        c.Add(new Color(col.r * g, col.g * g, col.b * g, 1));
                     }
                     for (int i = 1; i + 1 < q.Length; i++) tris.AddRange(flip ? new[] { o, o + i + 1, o + i } : new[] { o, o + i, o + i + 1 });
                 }
@@ -120,11 +126,11 @@ namespace WareFlow.Game
         /// <summary>
         /// A truck's livery on `part` (its trailer, or a rigid truck's body): the panel's shapes, and the carrier's name on
         /// each side from the canvas's x 196, stretched as the canvas was over the panel and narrowed if it would run past
-        /// the canvas's end (the world's font is wider than the original's Barlow).
+        /// the canvas's end (the world's font is wider than the original's Barlow). The shapes weather with the truck (`dirt`).
         /// </summary>
-        void AddLivery(Transform part, TruckKind kind, Carrier carrier)
+        void AddLivery(Transform part, TruckKind kind, Carrier carrier, int dirt)
         {
-            var shapes = MeshChild(part, "livery", LiveryMesh(kind, carrier.accent), VehicleMaterial()).GetComponent<MeshRenderer>();
+            var shapes = MeshChild(part, "livery", LiveryMesh(kind, carrier.accent, dirt), VehicleMaterial()).GetComponent<MeshRenderer>();
             shapes.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (string.IsNullOrEmpty(carrier.name)) return;
             var (len, cx, y, h) = LiveryPanel(kind);
