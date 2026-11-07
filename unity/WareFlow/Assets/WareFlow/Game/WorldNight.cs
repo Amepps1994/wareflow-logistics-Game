@@ -35,19 +35,18 @@ namespace WareFlow.Game
         float night;
 
         /// <summary>
-        /// Light added to what is under it, as strong as the night is, in a screen blend (src·(1 − dst) + dst, the colour
-        /// premultiplied by its opacity): on dark asphalt it adds nearly what plain adding would, but it never takes a
-        /// surface past white, so overlapping pools and bright paint under a lamp stay below the bloom's threshold
-        /// instead of hazing.
+        /// Light added to what is under it, as strong as the night is (plain adding, as the original drew it). A screen
+        /// blend was tried, to keep bright floors under the bloom's threshold, but it all but erased the warm pools on
+        /// the warehouse's pale floor, which carry the night inside; where a pool takes the floor past white, the bloom
+        /// gives it a soft glow, which suits a lamp.
         /// </summary>
         static Material Additive(string hex, string name)
         {
             var m = Overlay(hex, 0, 3);
             m.name = name;
-            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusDstColor);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
             m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
             m.SetFloat("_Additive", 1);
-            m.SetFloat("_Screen", 1);
             return m;
         }
 
@@ -168,7 +167,8 @@ namespace WareFlow.Game
             // and out of the office block, whose carpet, desks and screens the cutaway opens to view (its roof, above
             // _WfDryTop, takes the weather)
             var o = (x0: (float)OfficeDesks.OFFICE_BLOCK.x0, z0: (float)OfficeDesks.OFFICE_BLOCK.z0, x1: (float)OfficeDesks.OFFICE_BLOCK.x1, z1: (float)OfficeDesks.OFFICE_BLOCK.z1);
-            Shader.SetGlobalVector("_WfDryBox", new Vector4(o.x0 + 0.3f, -o.z1 + 0.3f, o.x1 - 0.3f, -o.z0 - 0.3f));
+            // (0.2 m in: inside the 0.25 m walls, so their inner faces and the carpet's edge are dry and their outer faces are not)
+            Shader.SetGlobalVector("_WfDryBox", new Vector4(o.x0 + 0.2f, -o.z1 + 0.2f, o.x1 - 0.2f, -o.z0 - 0.2f));
             Shader.SetGlobalFloat("_WfDryTop", (float)OfficeDesks.OFFICE_BLOCK.height - 0.3f);
         }
 
@@ -183,10 +183,9 @@ namespace WareFlow.Game
         /// </summary>
         const float NIGHT_WINDOW_GLOW = 1.5f;
         /// <summary>
-        /// The pools' and the beams' opacity at full night. The screen blend adds a little less than plain adding on dark
-        /// ground (it scales by 1 − what is there), so these are a fifth up on the original's 0.6 and 0.5.
+        /// The pools' and the beams' opacity at full night (the original's).
         /// </summary>
-        const float NIGHT_POOL_ALPHA = 0.72f, NIGHT_BEAM_ALPHA = 0.6f;
+        const float NIGHT_POOL_ALPHA = 0.6f, NIGHT_BEAM_ALPHA = 0.5f;
 
         static readonly Color NIGHT_WINDOW = Palette.Hex("#ffd79a"), NIGHT_POOL = Palette.Hex("#ffc27a"), NIGHT_BEAM = Palette.Hex("#fff0d0");
         /// <summary>The light inside the warehouse: a warm white (linear, handed over as it is).</summary>

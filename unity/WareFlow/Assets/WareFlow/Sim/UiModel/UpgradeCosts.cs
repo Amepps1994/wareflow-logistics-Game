@@ -117,12 +117,24 @@ namespace WareFlow.Sim.UiModel
             if (next == null || s.building == null) return null;
             double now = Warehouse.SizeDef(s.building.size).facilityPerHour;
             double then = next.facilityPerHour;
-            double perDay = (then - now) * HOURS_A_DAY;
-            return new RunningCostNote
+            double upkeep = (then - now) * HOURS_A_DAY;
+            // a hub that grows also keeps more sorters on every shift (OperationsCommands.ExpandWarehouse hires them)
+            double wages = 0;
+            int hires = 0;
+            if (s.building.hub == true)
             {
-                perDay = perDay,
-                text = $"Running cost: the building's upkeep goes from {Format.FmtMoney(now)}/h to {Format.FmtMoney(then)}/h, {Format.FmtMoney(perDay, true)} a day.",
-            };
+                int target = InitialState.HubSorters(true, next.size), level = HireLevel(s);
+                foreach (var def in SHIFTS)
+                {
+                    int have = s.staffing?.roster?.counts != null && s.staffing.roster.counts.TryGetValue(def.id, out var c) ? c.Get(FloorRole.sorter) : 0;
+                    int more = Math.Max(0, target - have);
+                    hires += more;
+                    wages += more * WageRate(StaffRole.sorter, def.id, level) * ((def.end - def.start + 24) % 24);
+                }
+            }
+            string text = $"Running cost: the building's upkeep goes from {Format.FmtMoney(now)}/h to {Format.FmtMoney(then)}/h, {Format.FmtMoney(upkeep, true)} a day";
+            text += wages > 0 ? $"; and {hires} more sorter{(hires == 1 ? "" : "s")} on the roster, about {Format.FmtMoney(wages)} a day in wages." : ".";
+            return new RunningCostNote { perDay = upkeep + wages, text = text };
         }
     }
 }

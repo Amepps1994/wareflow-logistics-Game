@@ -717,6 +717,9 @@ namespace WareFlow.Sim
         /// Sorters a shift a site opens with: one; at a hub two more than its size, with room under the most a shift can
         /// have for the player to add one.
         /// </summary>
-        public static int HubSorters(GameState s) => s.building?.hub == true ? Math.Min(STAFF.maxSorters - 1, 2 + s.building.size) : 1;
+        public static int HubSorters(GameState s) => s.building?.hub == true ? HubSorters(true, s.building.size) : 1;
+
+        /// <summary>The sorters a building of this kind and size keeps on every shift (a hub's grow with it, up to one short of the most).</summary>
+        public static int HubSorters(bool hub, int size) => hub ? Math.Min(STAFF.maxSorters - 1, 2 + size) : 1;
     }
 }

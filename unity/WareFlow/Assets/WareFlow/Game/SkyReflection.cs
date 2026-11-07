@@ -106,6 +106,13 @@ namespace WareFlow.Game
 
         static void Make(int px)
         {
+            // after the editor reloads its scripts the static is empty but the last cubemap is still bound: destroy that
+            // one too, so a reload never leaves one behind
+            if (cube == null && Shader.GetGlobalTexture(CUBE) is Cubemap old && old != null && old.name == "WareFlow sky")
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(old);
+                else UnityEngine.Object.DestroyImmediate(old);
+            }
             if (cube != null)
             {
                 if (Application.isPlaying) UnityEngine.Object.Destroy(cube);

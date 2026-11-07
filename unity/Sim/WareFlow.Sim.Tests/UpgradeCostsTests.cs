@@ -49,14 +49,24 @@ namespace WareFlow.Sim.Tests
             Assert.True(OperatorDay(2) > OperatorDay(1));
         }
 
-        [Fact(DisplayName = "growing the building names its upkeep before and after, and what the difference is a day")]
+        [Fact(DisplayName = "growing the building names its upkeep before and after, and at a hub the sorters it adds")]
         public void GrowingTheBuildingNamesItsUpkeep()
         {
             var s = Create(start: "unit").s;
             Assert.Equal(1, s.building.size);
+            Assert.True(s.building.hub);
+            // a new hub keeps 3 sorters a shift; grown, it keeps 4 (InitialState.HubSorters), a rookie's wage on each shift
+            double sorters = 0;
+            foreach (var def in SHIFTS) sorters += WageRate(StaffRole.sorter, def.id, 1) * 8;
             var g = UpgradeCosts.Growth(s);
-            Assert.Equal((Warehouse.SIZES[1].facilityPerHour - Warehouse.SIZES[0].facilityPerHour) * 24, g.perDay, 6);
-            Assert.Equal("Running cost: the building's upkeep goes from $16/h to $27/h, +$264 a day.", g.text);
+            Assert.Equal((Warehouse.SIZES[1].facilityPerHour - Warehouse.SIZES[0].facilityPerHour) * 24 + sorters, g.perDay, 6);
+            Assert.Equal(264 + 544, g.perDay, 6);
+            Assert.Equal("Running cost: the building's upkeep goes from $16/h to $27/h, +$264 a day; and 3 more sorters on the roster, about $544 a day in wages.", g.text);
+            // with 4 sorters on every shift already, the upkeep alone
+            foreach (var sh in SHIFT_IDS) s.staffing.roster.counts[sh][FloorRole.sorter] = 4;
+            var upkeep = UpgradeCosts.Growth(s);
+            Assert.Equal(264, upkeep.perDay, 6);
+            Assert.Equal("Running cost: the building's upkeep goes from $16/h to $27/h, +$264 a day.", upkeep.text);
             s.building.size = 3;
             Assert.Null(UpgradeCosts.Growth(s));
             // the building from before sizes never grows

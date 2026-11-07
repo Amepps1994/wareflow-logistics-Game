@@ -32,9 +32,11 @@ Material:
     - _DstBlend: 0
     - _Emission: 0
     - _GroundTile: 0
+    - _Lift: 0
     - _Metallic: 0
     - _Smoothness: 0.3
     - _SrcBlend: 1
+    - _Weather: 1
     - _ZWrite: 1
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}

@@ -187,12 +187,12 @@ namespace WareFlow.Game
         /// </summary>
         const float EVEN_TRIM = 0.85f;
         /// <summary>Shadow strength by day (the original's 0.75, a touch more for modelling) and at night.</summary>
-        const float DAY_SHADOW = 0.85f, NIGHT_SHADOW = 0.45f;
+        const float DAY_SHADOW = 1f, NIGHT_SHADOW = 0.45f;
         /// <summary>
         /// The warm light from the sun's side of the sky and the sunlit ground (a lobe K·max(0, ω·d)², K this share of the
         /// sun's light): faces turned towards the sun get a little more than those turned away, which get the cool sky alone.
         /// </summary>
-        const float LOBE_DAY = 0.22f, LOBE_NIGHT = 0.1f;
+        const float LOBE_DAY = 0.14f, LOBE_NIGHT = 0.1f;
         /// <summary>The lobe points towards the sun flattened towards the horizon (its height times this), so it shapes walls more than roofs.</summary>
         const float LOBE_FLATTEN = 0.4f;
         /// <summary>The share of the sun's light spread in a soft glow round it in the reflections (the direct glint is the light's own).</summary>

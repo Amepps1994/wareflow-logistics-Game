@@ -47,6 +47,9 @@ namespace WareFlow.Game
         /// </summary>
         static int StatusIndex(DockStatus s) => s == DockStatus.available ? 0 : s == DockStatus.reserved ? 1 : 2;
 
+        /// <summary>How brightly the company's skylights glow from its lit hall after dark: a faint sheen (their pale glass times the night's glow), not white bars.</summary>
+        const float SKYLIGHT_GLOW = 0.05f;
+
         static readonly string[] STATUS_COLOURS = { "#1f9d62", "#f0a020", "#e0483e" };
         static readonly Mesh[] statusShapes = new Mesh[6];
         static readonly Material[] statusMats = new Material[3];
@@ -71,9 +74,8 @@ namespace WareFlow.Game
         }
 
         /// <summary>
-        /// A status lamp's flat self-lit colour, a material of its own per status: after dark its brightest channel goes a
-        /// little over white (Overlay's _HdrBoost, which the shader itself fades in with the night), so the bloom catches
-        /// it without its hue clipping far. Set once, when the material is made.
+        /// A status lamp's flat self-lit colour, a material of its own per status. It keeps its own colour at night: a
+        /// brightness boost for the bloom turned the green pale mint and the red pink, and the colour is the message.
         /// </summary>
         static Material StatusLamp(int status)
         {
@@ -81,8 +83,6 @@ namespace WareFlow.Game
             if (m != null) return m;
             m = Overlay(STATUS_COLOURS[status], 1, 0);
             m.name = $"WareFlow dock status {STATUS_COLOURS[status]}";
-            var c = Palette.Hex(STATUS_COLOURS[status]).linear;
-            m.SetFloat("_HdrBoost", 1.25f / Mathf.Max(0.05f, Mathf.Max(c.r, Mathf.Max(c.g, c.b))));
             statusMats[status] = m;
             return m;
         }
@@ -572,7 +572,7 @@ namespace WareFlow.Game
                 // (the company's skylights glow from its lit hall after dark; the end it has not grown into stays dark)
                 foreach (float x in lights)
                 {
-                    r.Block(2.2f, 0.18f, 22, x, RY, skyZ, mine ? skylight : P.hvac, Opt(top: 1.05f, glow: mine ? 0.45f : 0));
+                    r.Block(2.2f, 0.18f, 22, x, RY, skyZ, mine ? skylight : P.hvac, Opt(top: 1.05f, glow: mine ? SKYLIGHT_GLOW : 0));
                     roofShade.AroundBox(x, skyZ, 2.2f, 22, 0.45f, 0.14f, SHADE_Y);
                     skylights.Add(x);
                 }
