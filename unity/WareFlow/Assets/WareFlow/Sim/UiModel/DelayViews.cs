@@ -141,14 +141,49 @@ namespace WareFlow.Sim.UiModel
             $"The guided shift holds the yard autopilot so you can dock its trucks yourself: give each a door as its card asks, or skip the tutorial. If a step waits {Js.S(ProgressionSystem.TUTORIAL_WAIT_YARD)} minutes the autopilot takes over your clients’ trucks, and at {Js.S(ProgressionSystem.TUTORIAL_WAIT_OWN)} minutes the shift’s own too.";
 
         /// <summary>
+        /// Once the guided shift has handed the yard over (ProgressionSystem.TUTORIAL_WAIT_YARD) the autopilot docks the
+        /// clients' trucks, and what waits for a dock assignment is the shift's own trucks, kept for the player: give them a
+        /// door, or skip the tutorial. Names the ones it keeps now; once it keeps none, says whose the wait was.
+        /// </summary>
+        public static string HandedOverAssignAdvice(GameState s)
+        {
+            var kept = new List<string>();
+            foreach (var id in new[] { Tutorial.TUTORIAL_TRUCK, Tutorial.TUTORIAL_OUTBOUND_TRUCK })
+            {
+                var t = s.trucks[id];
+                if (t != null && string.IsNullOrEmpty(t.assignedDock) && ProgressionSystem.KeptForThePlayer(s, t)) kept.Add(id);
+            }
+            if (kept.Count == 0) return "The autopilot docks your clients’ trucks: this wait was the guided shift’s own trucks, kept for you until each had a door, which no upgrade shortens.";
+            return $"The autopilot docks your clients’ trucks; the guided shift keeps {string.Join(" and ", kept)} for you: give {(kept.Count == 1 ? "it" : "them")} a door, or skip the tutorial.";
+        }
+
+        /// <summary>
+        /// At least half of today's wait for a dock assignment was the guided shift's own two trucks' (their orders' delays,
+        /// against the day's total), so it is the player's to end, not a slow autopilot's.
+        /// </summary>
+        static bool ShiftTrucksWaitedMost(GameState s)
+        {
+            double total = s.metrics.delayToday?.Get(DelayCause.assign) ?? 0;
+            double own = 0;
+            foreach (var sh in s.shipments.ValuesInPlace)
+                if (sh.delays != null && (sh.truckId == Tutorial.TUTORIAL_TRUCK || sh.truckId == Tutorial.TUTORIAL_OUTBOUND_TRUCK)) own += sh.delays.Get(DelayCause.assign);
+            return own > 0 && own * 2 >= total;
+        }
+
+        /// <summary>
         /// What helps with a cause at this site: DELAY's advice, unless it names an upgrade the site cannot buy, or the trucks
-        /// waited for a dock assignment during the guided shift (TutorialAssignAdvice).
+        /// waited for a dock assignment during the guided shift: while it holds the yard (TutorialAssignAdvice), and once it
+        /// has handed the yard over when the wait was mostly its own trucks' (HandedOverAssignAdvice).
         /// </summary>
         public static AdviceText CauseAdvice(GameState s, DelayCause cause)
         {
             if (cause == DelayCause.sorting && Warehouse.IsHub(s))
                 return new AdviceText { detail = "Every chute in the sort hall was full, so the line backed up to the inbound doors: more sorters on each shift scan the cages and push them to the holding rows sooner." };
-            if (cause == DelayCause.assign && s.tutorial != null && s.tutorial.active) return new AdviceText { detail = TutorialAssignAdvice() };
+            if (cause == DelayCause.assign && s.tutorial != null && s.tutorial.active)
+            {
+                if (s.tutorial.handoverAt == null) return new AdviceText { detail = TutorialAssignAdvice() };
+                if (ShiftTrucksWaitedMost(s)) return new AdviceText { detail = HandedOverAssignAdvice(s) };
+            }
             var def = DELAY[cause];
             var up = def.upgrade;
             if (up == null || Sites.CanBuyUpgrade(s, up.Value)) return new AdviceText { detail = def.advice, upgrade = up };

@@ -576,19 +576,8 @@ namespace WareFlow.Sim.Commands
         /// <summary>End the guided shift early. Harmless when it is not running: the state is already as a skip leaves it.</summary>
         public CommandResult SkipTutorial()
         {
-            var s = S();
-            bool wasActive = s.tutorial.active;
-            s.tutorial.active = false;
-            s.tutorial.done = true;
-            s.settings.autopilot = true;
-            foreach (var t in s.trucks.ValuesInPlace) t.tutorial = false;
-            // a quiet landing: the first random decision waits the normal gap instead of landing on the skip
-            if (wasActive)
-            {
-                s.scheduler.nextEventAt = Math.Max(s.scheduler.nextEventAt, s.time + EVENTS.minGap);
-                // the clients' flows are running already when the shift handed the yard over
-                if (s.tutorial.handoverAt == null) ContractSystem.RestartStarterFlows(Ctx());
-            }
+            // as a shift that handed the yard over ends by itself once nothing is left for the player
+            ProgressionSystem.EndTutorialEarly(Ctx());
             return Ok("Tutorial skipped. Yard autopilot is on.");
         }
     }
