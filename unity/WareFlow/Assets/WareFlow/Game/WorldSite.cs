@@ -111,10 +111,10 @@ namespace WareFlow.Game
             Path(px, -3.75f, 33.6f, -3.75f);
             Path(31.0f, gateZ - 3.0f, 31.0f, gateZ + 2.6f);
             foreach (double x in STALL_XS) g.Outline(F(x) - 1.85f, F(STALL_Z.north), F(x) + 1.85f, F(STALL_Z.south), 0.14f, 0.035f, stallLine);
-            var groundMesh = MeshChild(staticRoot, "ground", land.Build("ground"), GroundMaterial());
+            var groundMesh = OwnedChild(staticRoot, "ground", land.Build("ground"), GroundMaterial());
             groundMesh.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            MeshChild(staticRoot, "paving", pave.Build("paving"), PavingMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            var paintMesh = MeshChild(staticRoot, "paint", g.Build("paint"), VertexMaterial());
+            OwnedChild(staticRoot, "paving", pave.Build("paving"), PavingMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var paintMesh = OwnedChild(staticRoot, "paint", g.Build("paint"), VertexMaterial());
             paintMesh.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             // --- fence
@@ -141,9 +141,9 @@ namespace WareFlow.Game
             PostsAlong(sx1, sz0, sx1, sz1);
             PostsAlong(sx0, sz1, gx0, sz1);
             PostsAlong(gx1, sz1, sx1, sz1);
-            MeshChild(staticRoot, "fence", f.Build("fence"), SteelMaterial());
+            OwnedChild(staticRoot, "fence", f.Build("fence"), SteelMaterial());
             // (as the original's, the mesh casts no shadow)
-            MeshChild(staticRoot, "fence mesh", fm.Build("fence mesh"), FenceMeshMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            OwnedChild(staticRoot, "fence mesh", fm.Build("fence mesh"), FenceMeshMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             // --- buildings and props
             var b = new GeoBuilder();
@@ -362,9 +362,9 @@ namespace WareFlow.Game
                 if (scenery != Scenery.harbour && scenery != Scenery.interstate) CityBlock(90 + (float)r2() * 10, z + 8, 16, 16, 5 + (float)r2() * 12);
             }
             if (scenery == Scenery.city) for (float x = -60; x <= 60; x += 34) CityBlock(x, -100 - (float)r2() * 8, 18, 14, 6 + (float)r2() * 10);
-            MeshChild(staticRoot, "props", b.Build("props"), VertexMaterial());
+            OwnedChild(staticRoot, "props", b.Build("props"), VertexMaterial());
             if (!contact.Empty) contact.Build(staticRoot, "Yard contact shadows");
-            if (!lit.Empty) MeshChild(staticRoot, "windows", lit.Build("windows"), GlowMaterial());
+            if (!lit.Empty) OwnedChild(staticRoot, "windows", lit.Build("windows"), GlowMaterial());
             YardDecals();
             LightPools(staticRoot, pools, "Yard lamplight");
             // the surroundings that depend on the site: the river, the harbour or the interstate (WorldScenery)

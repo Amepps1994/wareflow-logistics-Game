@@ -72,10 +72,11 @@ namespace WareFlow.Game
             root.Add(titleRoot);
             titleRoot.style.display = DisplayStyle.None;
             // (not while a slider drags: the card made again would drop it)
-            GameSettings.Changed += key =>
+            titleSettingsChanged = key =>
             {
-                if (key != "volume" && key != "sharpness") titleDirty = true;
+                if (!GameSettings.FromSlider(key)) titleDirty = true;
             };
+            GameSettings.Changed += titleSettingsChanged;
             // Settings over the game closes with a click beside it, as the original's dialog
             titleRoot.RegisterCallback<PointerDownEvent>(e =>
             {
@@ -196,14 +197,11 @@ namespace WareFlow.Game
             if (profileForm) TitleProfileFormCard(c);
 
             var sums = runner.Summaries();
-            SlotSummary latest = null;
             int used = 0;
             foreach (var s in sums)
-            {
-                if (s == null) continue;
-                used++;
-                if (!s.unreadable && (latest == null || string.CompareOrdinal(s.savedAt, latest.savedAt) > 0)) latest = s;
-            }
+                if (s != null) used++;
+            // by the time each was saved (not its text), the lower slot on a tie
+            var latest = SlotStore.Latest(sums);
             // Continue: the career saved last (or the one waiting behind the title screen)
             if (latest != null && replacing == null && !profileForm)
             {
@@ -357,7 +355,9 @@ namespace WareFlow.Game
                     var slotName = Ui.T($"Slot {s.slot}{(s.slot == runner.Slot && !runner.Practice ? " · playing" : "")}", Theme.FsBody, Theme.Ink900, false, false);
                     Theme.Weight(slotName, 600);
                     info.Add(slotName);
-                    var sumLine = Ui.T(s.unreadable ? "This save could not be read." : SummaryLine(s), Theme.FsCaption, s.unreadable ? Theme.Red700 : Theme.Ink500);
+                    // a save this game cannot load says why in words: a newer version wrote it, or it could not be read
+                    string state = !s.unreadable ? SummaryLine(s) : s.newer ? "Saved by a newer version of WareFlow. Update the game to load it." : "This save could not be read.";
+                    var sumLine = Ui.T(state, Theme.FsCaption, !s.unreadable ? Theme.Ink500 : s.newer ? Theme.Amber700 : Theme.Red700);
                     sumLine.style.marginTop = 1;
                     info.Add(sumLine);
                     if (!s.unreadable)
@@ -365,6 +365,13 @@ namespace WareFlow.Game
                         var saved = Ui.T($"Saved {Ago(s.savedAt)}{(s.devToolsUsed ? " · Developer tools used" : "")}", Theme.FsCaption, Theme.Ink500, false, false);
                         saved.style.marginTop = 1;
                         info.Add(saved);
+                    }
+                    else if (s.backup != null)
+                    {
+                        // what Restore the backup brings back (the save before the last one)
+                        var bak = Ui.T($"Its backup loads: {SummaryLine(s.backup)} · saved {Ago(s.backup.savedAt)}", Theme.FsCaption, Theme.Ink500);
+                        bak.style.marginTop = 1;
+                        info.Add(bak);
                     }
                     row.Add(info);
                     // .slotActions: Load as a secondary button, Export and Delete quiet (blue and red under the pointer)
@@ -390,7 +397,11 @@ namespace WareFlow.Game
                     else
                     {
                         if (!s.unreadable) Ui.Kids(actions, StyleTs.Btn("Load", () => Continue(slot)));
-                        if (!s.unreadable) Ui.Kids(actions, StyleTs.Btn("Export", () => Export(slot, s), StyleTs.Kind.Quiet));
+                        // never for a newer version's save, which that version may read: only a save that could not be read gives way to its backup
+                        if (s.unreadable && !s.newer && s.backup != null)
+                            Ui.Kids(actions, StyleTs.Btn("Restore the backup", () => RestoreBackup(slot), StyleTs.Kind.Secondary, null, "Put the save from before the last one in its place. The file that could not be read is kept beside it."));
+                        // a save that cannot be loaded is exported as it is too, to send it for help
+                        Ui.Kids(actions, StyleTs.Btn("Export", () => Export(slot, s), StyleTs.Kind.Quiet));
                         Ui.Kids(actions, StyleTs.Btn("Delete", () =>
                         {
                             confirmDelete = slot;
@@ -413,6 +424,8 @@ namespace WareFlow.Game
                 Ui.Grow(t);
                 return Ui.Kids(r, g, t);
             }
+            // the career behind the title screen could not be saved (HudSaveNotice says the same over the game)
+            if (runner.SaveError != null && runner.CanSave) c.Add(Said("triangle-alert", SaveFailedText(), Theme.Red700));
             if (!string.IsNullOrEmpty(titleError)) c.Add(Said("triangle-alert", titleError, Theme.Red700));
             else if (!string.IsNullOrEmpty(titleNotice)) c.Add(Said("circle-check", titleNotice, Theme.Green700));
             // .footer and .meta: a rule, the version, and the quiet buttons at the right
@@ -504,11 +517,17 @@ namespace WareFlow.Game
 
         void Export(int slot, SlotSummary s)
         {
-            var name = $"wareflow-{Sites.SiteDef(s.siteId).@short.ToLowerInvariant().Replace(' ', '-')}-day{s.day}.json";
-            var to = WinFileDialog.Save($"Export the save in slot {slot}", name);
+            var to = WinFileDialog.Save($"Export the save in slot {slot}", SlotStore.ExportName(s));
             if (string.IsNullOrEmpty(to)) return;
             if (runner.ExportSlot(slot, to)) Refresh($"Slot {slot} exported to {to}.");
             else Refresh(null, "The save could not be exported.");
+        }
+
+        void RestoreBackup(int slot)
+        {
+            var why = runner.RestoreBackup(slot, out var kept);
+            if (why != null) Refresh(null, why);
+            else Refresh($"Slot {slot}'s backup is back in place: pick Load to carry on with it.{(kept != null ? $" The save that could not be read is kept beside it as {System.IO.Path.GetFileName(kept)}." : "")}");
         }
 
         void Quit()
@@ -560,12 +579,14 @@ namespace WareFlow.Game
             vol.RegisterValueChangedCallback(e => GameSettings.Set("volume", Math.Round(e.newValue, 2)));
             Line("Volume", null, vol);
             Line("Ambience", "Truck engines, forklift motors and the yard in the background.", Toggle("ambience", GameSettings.Ambience, sound));
+            // the level of each kind of sound under Volume (HudAccess)
+            BuildSoundLevels(Line, sound);
             c.Add(SoundCreditsView.Build());
             Section("World");
             Line("Labels", "Chips over trucks and forklifts: the busy ones, all of them, or only what you select", Choice("labels", GameSettings.Labels, new[] { ("smart", "Smart"), ("all", "All"), ("off", "Off") }));
             Line("Cutaway", "The walls and roof come away close in or for something inside", Choice("cutaway", GameSettings.Cutaway, new[] { ("auto", "Auto"), ("on", "Always"), ("off", "Never") }));
             Line("Edge scrolling", "Pan when the pointer touches the screen edge.", Toggle("edgePan", GameSettings.EdgePan));
-            Line("Reduced motion", "The camera jumps instead of gliding, and fewer UI animations. Also follows the system setting.", Toggle("reducedMotion", GameSettings.ReducedMotion));
+            Line("Reduced motion", "The camera jumps instead of gliding, and the selection, pins and figures hold still. Also follows the system setting.", Toggle("reducedMotion", GameSettings.ReducedMotion));
             Line("Day and night", "Off keeps the early afternoon light", Toggle("dayNight", GameSettings.DayNight));
             Line("Weather", "Rain, snow and fog in the world (the weather still affects the work)", Toggle("weather", GameSettings.Weather));
             Section("Game");
@@ -573,8 +594,10 @@ namespace WareFlow.Game
             Line("Pause in the background", "On: pauses when you switch to another window and carries on when you come back. Off: keeps running while the window can be seen (on a second monitor, say); a minimized window always stops.", Toggle("pauseInBackground", GameSettings.PauseInBackground));
             Line("Check for updates", "Look for a newer version when the game starts", Toggle("updateCheck", GameSettings.UpdateCheck));
             Line("Day report", "A summary of each day when it closes at midnight.", Toggle("dayReport", GameSettings.DayReport));
+            // high contrast, the camera's speed and pause while reading (HudAccess)
+            BuildAccessSettings(c, Section, Line);
             Section("Display");
-            Line("Interface size", null, Choice("uiScale", GameSettings.UiScale, new[] { ("compact", "Compact"), ("standard", "Standard"), ("large", "Large") }));
+            Line("Interface size", UiScaleHint(), Choice("uiScale", GameSettings.UiScale, Array.ConvertAll(Accessibility.UI_SCALES, u => (u.id, u.label))));
             Line("Graphics", "Ultra and High draw sharper, softer shadows. Balanced and Low draw the world at a lower resolution, Low without shadows or reflections: for integrated graphics and older laptops.", Choice("graphics", GameSettings.Graphics, new[] { ("ultra", "Ultra"), ("high", "High"), ("balanced", "Balanced"), ("low", "Low") }));
             Line("Upscaling", "AMD FSR 1 draws the world at a lower resolution and scales it up sharply, for more frames a second. It works on any graphics card.", Choice("upscaler", GameSettings.Upscaler, new[] { ("auto", "Auto"), ("fsr", "AMD FSR"), ("off", "Off") }));
             Line("Render scale", "The world's resolution as a share of the display's: lower is faster.", Ui.Segmented(GameSettings.RenderScale, System.Array.ConvertAll(GameSettings.RENDER_SCALES, v => (v, $"{v}%")), v => GameSettings.Set("renderScale", v)));

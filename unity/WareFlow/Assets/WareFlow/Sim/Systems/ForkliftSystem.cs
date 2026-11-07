@@ -294,8 +294,10 @@ namespace WareFlow.Sim.Systems
                     }
                     if (s.time >= hold.until)
                     {
-                        // nobody gave an order: put the pallet away automatically, and say where
-                        string slot = SlottingSystem.ChooseStorageSlot(ctx, p.sku, f.x, f.z) ?? Helpers.FindStageSlot(ctx, ctx.L.docks[0].id);
+                        // nobody gave an order: put the pallet away automatically, and say where (a pallet the sorting
+                        // area scanned goes by demand, as the put-away and StoreElsewhere place it; the 1.x game left the
+                        // scan out here)
+                        string slot = SlottingSystem.ChooseStorageSlot(ctx, p.sku, f.x, f.z, p.sorted == true) ?? Helpers.FindStageSlot(ctx, ctx.L.docks[0].id);
                         if (slot != null)
                         {
                             s.slots[slot].reservedBy = task.id;
@@ -1484,14 +1486,26 @@ namespace WareFlow.Sim.Systems
             return true;
         }
 
+        /// <summary>
+        /// A job that goes back in the queue still bound for its own slot, held for it: an automatic move to the place it
+        /// was booked for (the slotting system's re-slot, a damaged cage to the repack bench). Nothing chooses a move's
+        /// place again when a forklift takes it (TaskSystem.ResolveDestination), so with it dropped no forklift could take
+        /// the job again; kept, the job is as it was booked. Every other job finds its place afresh.
+        /// </summary>
+        public static bool KeepsDestination(Task task) =>
+            task.type == TaskType.move && !task.manual && !string.IsNullOrEmpty(task.destSlot) && task.to is EndpointSlot es && es.slotId == task.destSlot;
+
         /// <summary>Put an un-started task back in the queue (forklift not carrying anything).</summary>
         public static void CancelTaskBack(SimContext ctx, Forklift f, Task task)
         {
             var s = ctx.s;
             task.status = TaskStatus.pending;
             task.forkliftId = null;
-            if (!string.IsNullOrEmpty(task.destSlot) && s.slots[task.destSlot]?.reservedBy == task.id) s.slots[task.destSlot].reservedBy = null;
-            task.destSlot = null;
+            if (!KeepsDestination(task))
+            {
+                if (!string.IsNullOrEmpty(task.destSlot) && s.slots[task.destSlot]?.reservedBy == task.id) s.slots[task.destSlot].reservedBy = null;
+                task.destSlot = null;
+            }
             if (task.type == TaskType.pick && task.to is EndpointTruck && !string.IsNullOrEmpty(task.shipmentId)) task.to = new EndpointOutbound(task.shipmentId);
             if (task.manual) TaskSystem.CancelTask(s, task);
             f.taskId = null;

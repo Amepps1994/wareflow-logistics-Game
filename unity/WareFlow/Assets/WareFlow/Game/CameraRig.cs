@@ -58,6 +58,12 @@ namespace WareFlow.Game
         [NonSerialized] public bool reducedMotion;
         /// <summary>A dialog stands over the game (Settings opened from the top bar): nothing moves the camera, keys and edges included.</summary>
         [NonSerialized] public bool dialogOpen;
+        /// <summary>
+        /// Settings → Accessibility → Camera speed (0.5 to 2, read each frame): the keys' and the edges' pan, the middle
+        /// button's turn and the glide to a 90° step, and each zoom step of the wheel and the + and − keys go this much
+        /// faster. Dragging the ground keeps it under the pointer whatever the speed.
+        /// </summary>
+        [NonSerialized] public float speedScale = 1;
         /// <summary>The plan point (x, z) to follow each frame, or null when it is gone (follow mode ends).</summary>
         [NonSerialized] public Func<Vector2?> follow;
         /// <summary>The share of the screen the HUD covers on each side: x left, y right, z top, w bottom.</summary>
@@ -134,6 +140,7 @@ namespace WareFlow.Game
             Adopt();
             float dt = Mathf.Min(0.1f, Time.unscaledDeltaTime);
             reducedMotion = GameSettings.Calm;
+            speedScale = GameSettings.CameraSpeed;
             if (dialogOpen && !inputBlocked) EndPresses();
             else if (!inputBlocked)
             {
@@ -320,21 +327,24 @@ namespace WareFlow.Game
             Apply();
         }
 
-        /// <summary>Zoom by a factor, keeping the ground under the pointer where it is.</summary>
+        /// <summary>Zoom by a factor (at the Camera speed setting's), keeping the ground under the pointer where it is.</summary>
         public void ZoomAt(float factor, Vector2 screen)
         {
             Begin();
             zoomAnchor = ScreenToGround(screen, out var w) ? (screen, w) : ((Vector2, Vector3)?)null;
-            desiredZoom = Mathf.Clamp(desiredZoom * factor, ZOOM_MIN, ZOOM_MAX);
+            desiredZoom = Mathf.Clamp(desiredZoom * Faster(factor), ZOOM_MIN, ZOOM_MAX);
         }
 
-        /// <summary>Zoom by a factor about the middle of the view (the + and − keys).</summary>
+        /// <summary>Zoom by a factor (at the Camera speed setting's) about the middle of the view (the + and − keys).</summary>
         public void ZoomBy(float factor)
         {
             Begin();
             zoomAnchor = null;
-            desiredZoom = Mathf.Clamp(desiredZoom * factor, ZOOM_MIN, ZOOM_MAX);
+            desiredZoom = Mathf.Clamp(desiredZoom * Faster(factor), ZOOM_MIN, ZOOM_MAX);
         }
+
+        /// <summary>A zoom step at the Camera speed setting: twice the speed is the step taken twice.</summary>
+        float Faster(float factor) => speedScale == 1 ? factor : Mathf.Pow(factor, speedScale);
 
         /// <summary>A damped 90° turn (Q −1, E +1).</summary>
         public void RotateStep(int dir)
@@ -345,7 +355,7 @@ namespace WareFlow.Game
 
         void RotateFree(float degrees)
         {
-            desiredYaw += degrees;
+            desiredYaw += degrees * speedScale;
             yaw = desiredYaw;
             Apply();
         }
@@ -356,12 +366,12 @@ namespace WareFlow.Game
             desiredYaw = Mathf.Round((desiredYaw + 45) / 90) * 90 - 45;
         }
 
-        /// <summary>Pan along the screen's axes on the ground, so much right and forward at zoom 1 (ends follow mode).</summary>
+        /// <summary>Pan along the screen's axes on the ground, so much right and forward at zoom 1 and the standard camera speed (ends follow mode).</summary>
         public void PanBy(float right, float forward)
         {
             Begin();
             var rot = Quaternion.Euler(0, yaw, 0);
-            var d = (rot * Vector3.right * right + rot * Vector3.forward * forward) / Mathf.Max(1e-3f, zoom);
+            var d = (rot * Vector3.right * right + rot * Vector3.forward * forward) * speedScale / Mathf.Max(1e-3f, zoom);
             desired += new Vector3(d.x, 0, d.z);
             follow = null;
             ClampTarget();
@@ -481,7 +491,7 @@ namespace WareFlow.Game
             bool snap = reducedMotion;
             zoom += (desiredZoom - zoom) * (snap ? 1 : Damp(9, dt));
             if (Mathf.Abs(desiredZoom - zoom) < 1e-4f) zoom = desiredZoom;
-            yaw += (desiredYaw - yaw) * (snap ? 1 : Damp(7, dt));
+            yaw += (desiredYaw - yaw) * (snap ? 1 : Damp(7 * speedScale, dt));
             if (Mathf.Abs(desiredYaw - yaw) < 1e-3f) yaw = desiredYaw;
             if (framing && new Vector2(desired.x - target.x, desired.z - target.z).magnitude < 0.01f) framing = false;
             if (!leftDragging)

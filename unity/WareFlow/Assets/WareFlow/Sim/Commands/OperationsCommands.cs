@@ -218,6 +218,8 @@ namespace WareFlow.Sim.Commands
             }
             office[role] = n;
             StaffSystem.SyncRoster(s);
+            // an operations manager on the roster lifts the staff welfare, cached for the tick: the Staff tab follows at once
+            StaffSystem.WelfareChanged(s);
             return Ok($"{n} {Words(n)} in the office");
         }
 
@@ -495,6 +497,8 @@ namespace WareFlow.Sim.Commands
                     break;
             }
             ProgressionSystem.RefreshActiveSkus(s);
+            // the staff welfare (the breakroom above all) is cached for the tick: the Staff tab follows at once
+            StaffSystem.WelfareChanged(s);
             c.fx.Add(new SoundEffect { id = SoundId.success });
             // shown as well as logged: it says what this site got, and what is left to do (an operator, a dock checker)
             Helpers.Notify(c, NotificationSeverity.success, $"Upgrade: {def.name}", detail, null, true, detail.Contains("Staff tab") ? NotificationLink.staff : (NotificationLink?)null);

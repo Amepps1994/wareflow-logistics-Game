@@ -261,10 +261,11 @@ namespace WareFlow.Game
                     run = () => cmd.RepairDock(id),
                 });
             }
-            if (!Has(d.truckId) && d.status != DockStatus.offline && d.conveyor != DockConveyor.fitting)
+            if (!Has(d.truckId) && d.status != DockStatus.offline)
             {
-                // a conveyor door takes deliveries only
-                var waiting = WaitingTrucksFor(s).Filter(k => d.conveyor != DockConveyor.fitted || k.direction == TruckDirection.inbound);
+                // only the trucks the command takes here: a conveyor door takes deliveries only, a hub's loading door orders
+                // only, and a door being fitted with a conveyor only the truck of the order already staged there
+                var waiting = WaitingTrucksFor(s).Filter(k => GameCommands.DockRefusal(s, k, d) == null);
                 for (int i = 0; i < waiting.Count && i < 4; i++)
                 {
                     var t = waiting[i];
@@ -1350,7 +1351,7 @@ namespace WareFlow.Game
                 Ui.Kids(r, FloorUi.Mono($"{i + 1}."), Ui.Grow(FloorLink(tid, new EntityRef(EntityKind.truck, tid))), Ui.Chip(qt != null ? Describe.TRUCK_STATUS_LABEL[qt.status] : "", Tone.warn));
             }
             // Panel .link
-            var schedule = StyleRp.Link("Dock schedule: what is coming", Theme.FsMeta, () => ShowTab(HudTab.schedule), "Booked arrivals you can move to quieter quarter-hours (B)");
+            var schedule = StyleRp.Link("Dock schedule: what is coming", Theme.FsMeta, () => ShowTab(HudTab.schedule), $"Booked arrivals you can move to quieter quarter-hours ({Keybinds.Cap("schedule")})");
             schedule.style.marginTop = 8;
             schedule.style.alignSelf = Align.FlexStart;
             queue.Add(schedule);

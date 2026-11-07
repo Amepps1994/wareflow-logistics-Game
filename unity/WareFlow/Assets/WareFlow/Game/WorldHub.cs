@@ -56,10 +56,19 @@ namespace WareFlow.Game
             return (new Vec3(p.x, p.y + 0.02, p.z + side * (CONVEYOR.width / 2 + 0.05)), foot);
         }
 
+        // the hub's key as last made, and what from (it is checked every frame)
+        string hubKeyMade, hubKeySignature, hubKeyNet;
+
         void SyncHub(GameState s, SiteLayout L, float alpha)
         {
             var n = net;
-            string key = L.hub && n != null && L.sort != null ? $"{L.signature}|{n.key}" : "";
+            string key = "";
+            if (L.hub && n != null && L.sort != null)
+            {
+                if (hubKeyMade == null || L.signature != hubKeySignature || n.key != hubKeyNet)
+                    (hubKeySignature, hubKeyNet, hubKeyMade) = (L.signature, n.key, $"{L.signature}|{n.key}");
+                key = hubKeyMade;
+            }
             if (key != hubKey)
             {
                 hubKey = key;
@@ -120,8 +129,8 @@ namespace WareFlow.Game
             }
             BuildPark(L, paint);
             BuildWaste(L, g, paint);
-            MeshChild(hubRoot, "chute bank", g.Build("chute bank"), VertexMaterial());
-            if (!paint.Empty) MeshChild(hubRoot, "bay paint", paint.Build("bay paint"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            OwnedChild(hubRoot, "chute bank", g.Build("chute bank"), VertexMaterial());
+            if (!paint.Empty) OwnedChild(hubRoot, "bay paint", paint.Build("bay paint"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         static Mesh lampMesh;
@@ -198,7 +207,7 @@ namespace WareFlow.Game
                 }
                 bar.Box(CargoModels.CAGE_W - 0.1f, 0.04f, 0.04f, x, fy + CargoModels.CAGE_BASE + CargoModels.CAGE_H * 0.7f, zBack + 0.43f + (PARK_PER_LINE - 1) * PARK_PITCH + CargoModels.CAGE_D / 2 - 0.02f, "#f2c230");
             }
-            MeshChild(park, "handle bars", bar.Build("handle bars"), VertexMaterial());
+            OwnedChild(park, "handle bars", bar.Build("handle bars"), VertexMaterial());
             float px0 = spots[0] - 0.85f, px1 = spots[spots.Count - 1] + 0.85f;
             paint.Outline(px0, zBack - 0.25f, px1, zFront + 0.25f, 0.08f, fy + 0.021f, "#f2c230");
             WorldText(hubRoot, "EMPTY CAGES", 0.32f, "#c9a01c", W((px0 + px1) / 2, fy + 0.03f, zFront + 0.75f), Quaternion.Euler(90, 0, 0));
@@ -250,10 +259,17 @@ namespace WareFlow.Game
             PlaceSlides(now);
         }
 
+        /// <summary>Pieces placed this frame by kind (kept, and cleared each frame).</summary>
+        readonly Dictionary<string, int> slideCounts = new Dictionary<string, int>();
+
         /// <summary>The pieces of each sliding consignment: down the chute one after another, then a short drop into the cage.</summary>
         void PlaceSlides(double now)
         {
-            var counts = new Dictionary<string, int> { ["sack"] = 0, ["parcel"] = 0, ["carton"] = 0 };
+            var counts = slideCounts;
+            counts.Clear();
+            counts["sack"] = 0;
+            counts["parcel"] = 0;
+            counts["carton"] = 0;
             foreach (var d in drops.Values)
             {
                 var c = Chute(d.slot);

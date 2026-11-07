@@ -25,7 +25,7 @@ namespace WareFlow.Game
         public static readonly Color None = new Color(0, 0, 0, 0);
 
         /// <summary>The comfortable mark on a capacity bar (ContractsPanel .mark: ink at 35 %).</summary>
-        public static readonly Color Mark = A(Theme.Ink900, 0.35f);
+        public static Color Mark => A(Theme.Ink900, 0.35f);
 
         /// <summary>The tracking card's truck thumbnails (TrackingSection .thumbIn, .thumbOut).</summary>
         public static readonly Color ThumbIn = Mid("#eef3ff", "#d8e3ff");

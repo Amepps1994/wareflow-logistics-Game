@@ -57,6 +57,9 @@ namespace WareFlow.Game
         Dictionary<string, (string seg, double at)> seenAt = new Dictionary<string, (string, double)>();
         readonly Dictionary<string, double> segMoved = new Dictionary<string, double>();
         readonly Dictionary<string, List<Transform>> piecePool = new Dictionary<string, List<Transform>>();
+        /// <summary>Each frame's loads on the line by kind and the stretches whose rollers turned (kept, and cleared each frame).</summary>
+        readonly Dictionary<string, int> pieceCounts = new Dictionary<string, int>();
+        readonly HashSet<string> turnedSegs = new HashSet<string>();
         readonly List<Transform> trays = new List<Transform>();
         ConveyorSegment trayLoop;
         double trayAt, trayTime = -1;
@@ -361,7 +364,7 @@ namespace WareFlow.Game
                 var bg = new GeoBuilder();
                 bg.Box(w - 0.04f, 0.16f, 1, 0, -0.08f, 0.5f, C_FRAME);
                 foreach (int sd in new[] { -1, 1 }) bg.Box(0.05f, 0.08f, 1, sd * (w / 2 - 0.02f), 0.02f, 0.5f, C_RAIL);
-                var bm = MeshChild(lineRoot, $"boom {dockId}", bg.Build("boom"), VertexMaterial());
+                var bm = OwnedChild(lineRoot, $"boom {dockId}", bg.Build("boom"), VertexMaterial());
                 bm.localPosition = W(x, CONVEYOR.doorY, wallZ + dir * 0.05f);
                 bm.localRotation = dir < 0 ? Quaternion.Euler(0, 180, 0) : Quaternion.identity;
                 bm.localScale = new Vector3(1, 1, 0.001f);
@@ -390,8 +393,8 @@ namespace WareFlow.Game
                 g.Box(0.62f, 0.05f, len, mx, my, mz, "#aeb6c4", new GeoBuilder.PartOpts { rx = tilt });
                 foreach (int sd in new[] { -1, 1 }) g.Box(0.04f, 0.2f, len, mx + sd * 0.31f, my + 0.08f, mz, "#7d879a", new GeoBuilder.PartOpts { rx = tilt });
             }
-            MeshChild(lineRoot, "line", g.Build("conveyor line"), SteelMaterial());
-            if (!lamps.Empty) MeshChild(lineRoot, "lamps", lamps.Build("conveyor lamps"), GlowMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            OwnedChild(lineRoot, "line", g.Build("conveyor line"), SteelMaterial());
+            if (!lamps.Empty) OwnedChild(lineRoot, "lamps", lamps.Build("conveyor lamps"), GlowMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         /// <summary>One segment of line: bed, rails and rollers along each stretch, and its supports.</summary>
@@ -537,7 +540,11 @@ namespace WareFlow.Game
         void UpdateConveyors(GameState s, float alpha, float dt, bool paused)
         {
             if (lineRoot == null || net == null) return;
-            var counts = new Dictionary<string, int> { ["sack"] = 0, ["parcel"] = 0, ["carton"] = 0 };
+            var counts = pieceCounts;
+            counts.Clear();
+            counts["sack"] = 0;
+            counts["parcel"] = 0;
+            counts["carton"] = 0;
             segMoved.Clear();
             seenAt.Clear();
             foreach (var p in s.pallets.ValuesInPlace)
@@ -576,7 +583,8 @@ namespace WareFlow.Game
 
         void TurnRollers(GameState s, float dt, bool paused)
         {
-            var turned = new HashSet<string>();
+            var turned = turnedSegs;
+            turned.Clear();
             if (!paused)
                 foreach (var kv in segMoved)
                 {

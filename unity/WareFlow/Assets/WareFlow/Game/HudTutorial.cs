@@ -75,6 +75,9 @@ namespace WareFlow.Game
                 runner.Commands.TutorialAdvance(TUTORIAL_STEP.dock);
                 step = Math.Min(s.tutorial.step, TUTORIAL_STEP.grow);
             }
+            // what the card shows, read off the game (TutorialContext): the progress, the doors, the kind of site and the
+            // door the delivery unloads at (Inbound door 1 at a hub, Dock 2 in the classic building)
+            var v = TutorialContext.Of(s);
             // each new step brings the camera (and the trucks list) to what it is about
             if (step != tutorialStepSeen)
             {
@@ -84,40 +87,28 @@ namespace WareFlow.Game
                     fleetTab = "trucks";
                     FocusOn(new EntityRef(EntityKind.truck, TUTORIAL_TRUCK));
                 }
-                else if (step == TUTORIAL_STEP.unload) FocusOn(new EntityRef(EntityKind.dock, truck?.assignedDock ?? "D2"));
+                else if (step == TUTORIAL_STEP.unload) FocusOn(new EntityRef(EntityKind.dock, v.inDoorId ?? "D2"));
                 else if (step == TUTORIAL_STEP.load) FocusOn(new EntityRef(EntityKind.truck, TUTORIAL_OUTBOUND_TRUCK));
             }
-            var sh = truck != null && !string.IsNullOrEmpty(truck.shipmentId) ? s.shipments[truck.shipmentId] : null;
-            var outT = s.trucks[TUTORIAL_OUTBOUND_TRUCK];
-            var osh = outT != null && !string.IsNullOrEmpty(outT.shipmentId) ? s.shipments[outT.shipmentId] : null;
-            int unloaded = sh?.picked ?? 0, stored = sh?.loaded ?? 0, total = sh?.totalPallets ?? 0;
-            int outLoaded = osh?.loaded ?? 0, outTotal = osh?.totalPallets ?? 0;
-            string outDockNow = outT?.assignedDock;
-            string outDock = (osh?.plannedDock ?? "D1").Substring(1);
-            string fittedDock = null;
-            foreach (var d in s.docks.ValuesInPlace) if (d.conveyor == DockConveyor.fitted) { fittedDock = d.id; break; }
-            string inDock = Describe.DoorName(s, fittedDock ?? "D2");
-            bool outLeaving = outT?.status == TruckStatus.leaving && osh?.status != ShipmentStatus.cancelled;
-            string outTo = outT?.destination ?? osh?.destination ?? "";
-            string dock1Truck = s.docks["D1"]?.truckId;
-            string dock = truck?.assignedDock;
-            bool vans = s.building != null && s.building.size == 1;
-            bool conveyor = s.docks["D2"]?.conveyor == DockConveyor.fitted;
-            var copy = TutorialCopy.Step(step, new StepContext { outDock = outDock, inDock = inDock, outTo = outTo, vans = vans, conveyor = conveyor, roofKey = "C", opsKey = "I" });
+            int unloaded = v.unloaded, stored = v.stored, total = v.total;
+            int outLoaded = v.outLoaded, outTotal = v.outTotal;
+            string outDockNow = v.outDockNow;
+            bool outLeaving = v.outLeaving;
+            string outTo = v.outTo;
+            string dock = v.dock;
+            // the roof's and the Operations view's keys as the player has bound them (Settings → Controls)
+            string roofKey = Keybinds.Cap("roof"), opsKey = Keybinds.Cap("operations");
+            var copy = TutorialCopy.Step(step, v.Copy(roofKey, opsKey));
             // a tab step explains the tab once it is the open view
             bool tabOpen = copy.tab != null && selected == null && tab != null && tab.Value.ToString() == copy.tab.Value.ToString();
             // the card is rebuilt only when what it shows changes
-            string sig = $"{step}|{unloaded}|{stored}|{total}|{outLoaded}|{outTotal}|{outDockNow}|{outLeaving}|{dock1Truck}|{dock}|{tabOpen}|{outTo}|{inDock}|{ProfileStore.Profile?.name}";
+            string sig = $"{step}|{unloaded}|{stored}|{total}|{outLoaded}|{outTotal}|{outDockNow}|{outLeaving}|{v.dock1Truck}|{dock}|{tabOpen}|{outTo}|{v.inDock}|{v.inDoorId}|{ProfileStore.Profile?.name}|{roofKey}{opsKey}";
             if (tutorialCard.style.display != DisplayStyle.Flex) tutorialCard.style.display = DisplayStyle.Flex;
             if (sig == tutorialSig) return;
             tutorialSig = sig;
             tutorialCard.Clear();
             // once the truck has a dock the step moves on within a second: Dock 1 may be its own by then
-            string body = step == TUTORIAL_STEP.dock && dock1Truck != null && dock == null
-                ? TutorialCopy.Dock1BusyBody(dock1Truck, conveyor)
-                : step == TUTORIAL_STEP.load && outLeaving
-                    ? TutorialCopy.LeavingBody(outTo, outLoaded >= outTotal)
-                    : copy.body;
+            string body = TutorialContext.Body(v, copy);
             bool showPoints = copy.points != null && (copy.tab == null || tabOpen);
             // LeftStack.module.css .cardHead: the badge (a graduation cap on blue 100), the eyebrow, the close
             var head = Ui.Row(8);
@@ -192,7 +183,7 @@ namespace WareFlow.Game
             else if (step == TUTORIAL_STEP.grow) Ui.Kids(actions, StyleOv.Btn("Finish the mission", Finish, StyleOv.Kind.primary));
             else if (yard)
             {
-                Ui.Kids(actions, StyleOv.Btn("Show me", () => ShowMe(step, dock), StyleOv.Kind.secondary));
+                Ui.Kids(actions, StyleOv.Btn("Show me", () => ShowMe(step, v.inDoorId), StyleOv.Kind.secondary));
                 Ui.Kids(actions, StyleOv.Btn("Skip", Skip, StyleOv.Kind.ghost));
             }
             tutorialCard.Add(actions);
@@ -251,7 +242,7 @@ namespace WareFlow.Game
             tutorialSig = "";
         }
 
-        /// <summary>Show me: the camera to what the step is about (the delivery, the door it unloads at, the order's truck).</summary>
+        /// <summary>Show me: the camera to what the step is about (the delivery, the door it unloads at, the order's truck); `dock` is the delivery's door, the one it has or should have.</summary>
         void ShowMe(int step, string dock)
         {
             var s = runner.Net.Active.state;

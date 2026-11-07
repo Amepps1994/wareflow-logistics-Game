@@ -102,8 +102,12 @@ namespace WareFlow.Sim.Systems
             }
         }
 
-        /// <summary>A breakdown caught by a forklift's service this time round: no decision is raised in its place.</summary>
-        static bool caught;
+        /// <summary>
+        /// A breakdown caught by a forklift's service this time round: no decision is raised in its place. One per thread:
+        /// the game ticks on one, but the tests run games on several at once, and a catch in one game must not stop
+        /// another's card (or make it draw again).
+        /// </summary>
+        [System.ThreadStatic] static bool caught;
 
         static GameEvent CreateRandomEvent(SimContext ctx)
         {
@@ -134,9 +138,11 @@ namespace WareFlow.Sim.Systems
         }
 
         /// <summary>Raise a specific event now (debug tools and tests). Null when its preconditions are not met.</summary>
-        public static GameEvent TriggerEvent(SimContext ctx, EventKind kind)
+        public static GameEvent TriggerEvent(SimContext ctx, EventKind kind) => Raise(ctx, BuildEvent(ctx, kind));
+
+        /// <summary>An event made outside the random draw put up for the player, with its sound (null stays null).</summary>
+        static GameEvent Raise(SimContext ctx, GameEvent ev)
         {
-            var ev = BuildEvent(ctx, kind);
             if (ev == null) return null;
             ctx.s.events.Add(ev);
             ctx.fx.Add(new SoundEffect { id = ev.severity == EventSeverity.info ? SoundId.chime : SoundId.warning });
@@ -190,7 +196,7 @@ namespace WareFlow.Sim.Systems
                 }
                 case EventKind.forkliftBreakdown:
                 {
-                    var fl = s.forklifts.Values.Filter(f => f.brokenUntil <= s.time && string.IsNullOrEmpty(f.carried) && f.status != ForkliftStatus.charging);
+                    var fl = s.forklifts.Values.Filter(f => CanBreakDown(s, f));
                     if (fl.Count < 2) return null;
                     var f = Rng.Pick(s, fl);
                     // a fault on a forklift serviced lately may be caught before it fails (Maintenance: its own random stream)
@@ -199,23 +205,7 @@ namespace WareFlow.Sim.Systems
                         caught = true;
                         return null;
                     }
-                    double seconds = 90;
-                    bool orderOver = BreakDown(ctx, f, seconds);
-                    var ev = Base(
-                        s,
-                        kind,
-                        "Forklift breakdown",
-                        $"{f.id} has a hydraulic fault and is unavailable for {Format.FmtDuration(seconds / 6)}. A mobile technician can fix it now.{(orderOver ? " Its drive order is cancelled: once repaired it goes back to automatic work." : "")}",
-                        EventSeverity.warning,
-                        new List<EventOption>
-                        {
-                            Opt("repair", $"Repair now · ${Js.S(FORKLIFT_REPAIR.cost)}", OptionTone.primary, $"Back in service in about {Format.FmtDuration(Format.GameMinutes(FORKLIFT_REPAIR.seconds))}", FORKLIFT_REPAIR.cost),
-                            Opt("wait", "Wait it out", OptionTone.neutral, "Free, but one forklift down"),
-                        },
-                        "wait");
-                    ev.entity = new EntityRef(EntityKind.forklift, f.id);
-                    ev.data = new EventData { forkliftId = f.id };
-                    return ev;
+                    return BreakdownEvent(ctx, f);
                 }
                 case EventKind.trafficDelay:
                 {
@@ -349,6 +339,47 @@ namespace WareFlow.Sim.Systems
                     return null;
             }
         }
+
+        /// <summary>A forklift the breakdown event may pick: not broken down already, carrying nothing, not on a charger.</summary>
+        public static bool CanBreakDown(GameState s, Forklift f) => f.brokenUntil <= s.time && string.IsNullOrEmpty(f.carried) && f.status != ForkliftStatus.charging;
+
+        /// <summary>The breakdown event once it has picked its forklift (and no service caught the fault): it breaks down, and the card says what that ended.</summary>
+        static GameEvent BreakdownEvent(SimContext ctx, Forklift f)
+        {
+            var s = ctx.s;
+            double seconds = 90;
+            // an order of the player's for a pallet still where it was to be picked up, which the breakdown ends (see
+            // BreakDown): the card says so
+            var job = !string.IsNullOrEmpty(f.taskId) ? s.tasks[f.taskId] : null;
+            var mine = job?.manual == true ? s.pallets[job.palletId] : null;
+            bool waiting = mine != null && (mine.loc is PalletOnTruck pt ? job.from is EndpointTruck et && et.truckId == pt.truckId : mine.loc is PalletInSlot ps && job.from is EndpointSlot es && es.slotId == ps.slotId);
+            bool orderOver = BreakDown(ctx, f, seconds);
+            string over = orderOver
+                ? " Its drive order is cancelled: once repaired it goes back to automatic work."
+                : waiting && s.tasks[job.id] == null ? $" Its order for {mine.id} is cancelled: once repaired it goes back to automatic work." : "";
+            var ev = Base(
+                s,
+                EventKind.forkliftBreakdown,
+                "Forklift breakdown",
+                $"{f.id} has a hydraulic fault and is unavailable for {Format.FmtDuration(seconds / 6)}. A mobile technician can fix it now.{over}",
+                EventSeverity.warning,
+                new List<EventOption>
+                {
+                    Opt("repair", $"Repair now · ${Js.S(FORKLIFT_REPAIR.cost)}", OptionTone.primary, $"Back in service in about {Format.FmtDuration(Format.GameMinutes(FORKLIFT_REPAIR.seconds))}", FORKLIFT_REPAIR.cost),
+                    Opt("wait", "Wait it out", OptionTone.neutral, "Free, but one forklift down"),
+                },
+                "wait");
+            ev.entity = new EntityRef(EntityKind.forklift, f.id);
+            ev.data = new EventData { forkliftId = f.id };
+            return ev;
+        }
+
+        /// <summary>
+        /// The breakdown event on this forklift now (the debug tools and the batch pictures): what the event does to the
+        /// forklift it picks, its card raised as TriggerEvent raises one, with no random pick and no service to catch the
+        /// fault. Null for a forklift the event could never pick (CanBreakDown).
+        /// </summary>
+        public static GameEvent ForceBreakdown(SimContext ctx, Forklift f) => f != null && CanBreakDown(ctx.s, f) ? Raise(ctx, BreakdownEvent(ctx, f)) : null;
 
         public static bool ResolveEvent(SimContext ctx, string eventId, string optionId, bool timedOut = false)
         {
@@ -485,8 +516,9 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>
         /// A forklift's motor fails where it stands (the breakdown event, and the traffic check's staged breakdowns): out of
-        /// service for `seconds`, its job back in the queue, its lane and any charger let go. Says whether a drive order of
-        /// the player's was cut short by it.
+        /// service for `seconds`, its job back in the queue (an order of the player's for a pallet it has not lifted yet is
+        /// over; an automatic move keeps the slot it was booked for), its lane and any charger let go. Says whether a drive
+        /// order of the player's was cut short by it.
         /// </summary>
         public static bool BreakDown(SimContext ctx, Forklift f, double seconds)
         {
@@ -511,12 +543,27 @@ namespace WareFlow.Sim.Systems
             if (!string.IsNullOrEmpty(f.taskId))
             {
                 var task = s.tasks[f.taskId];
-                if (task != null)
+                if (task != null && task.manual && string.IsNullOrEmpty(f.carried))
+                {
+                    // An order of the player's with its pallet not lifted yet (a pick-up, or a job sent somewhere) is over,
+                    // as when they give the forklift another order (ForkliftSystem.CancelTaskBack). Back in the queue no
+                    // forklift could take it, and its pallet stayed held by it (one aboard a truck kept that truck at its
+                    // door). The pallet is free for the automatic work again, and so, once repaired, is the forklift.
+                    TaskSystem.CancelTask(s, task);
+                    f.manual = false;
+                }
+                else if (task != null)
                 {
                     task.status = TaskStatus.pending;
                     task.forkliftId = null;
-                    if (!string.IsNullOrEmpty(task.destSlot) && s.slots[task.destSlot]?.reservedBy == task.id) s.slots[task.destSlot].reservedBy = null;
-                    task.destSlot = null;
+                    // An automatic move with its pallet not lifted yet (a re-slot, a cage for the repack bench) keeps the slot
+                    // it was booked for, held for it, as when the job is handed back (ForkliftSystem.CancelTaskBack): with
+                    // it dropped the move stood in the list with nowhere to go, and no forklift could take it again.
+                    if (!(string.IsNullOrEmpty(f.carried) && ForkliftSystem.KeepsDestination(task)))
+                    {
+                        if (!string.IsNullOrEmpty(task.destSlot) && s.slots[task.destSlot]?.reservedBy == task.id) s.slots[task.destSlot].reservedBy = null;
+                        task.destSlot = null;
+                    }
                     if (task.type == TaskType.pick && !string.IsNullOrEmpty(task.shipmentId)) task.to = new EndpointOutbound(task.shipmentId);
                 }
                 f.taskId = null;

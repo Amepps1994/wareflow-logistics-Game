@@ -20,7 +20,7 @@ namespace WareFlow.Sim.UiModel
         public List<string> points;
     }
 
-    /// <summary>What the step's text depends on: the doors, the destination, the size of the site and its conveyor, and the keys.</summary>
+    /// <summary>What the step's text depends on: the doors, the destination, the size of the site and its conveyor, whether it is a parcel hub, and the keys.</summary>
     public sealed class StepContext
     {
         public string outDock;
@@ -28,6 +28,8 @@ namespace WareFlow.Sim.UiModel
         public string outTo;
         public bool vans;
         public bool conveyor;
+        /// <summary>A parcel hub: deliveries come in at the north wall's inbound doors (inDock names the delivery's), orders go out at the south wall's.</summary>
+        public bool hub;
         public string roofKey = "C";
         public string opsKey;
     }
@@ -35,7 +37,9 @@ namespace WareFlow.Sim.UiModel
     /// <summary>
     /// The guided first shift's card text, step by step (the original `components/hud/tutorialCopy.ts`), word for word:
     /// the welcome, the delivery arriving, giving it a dock, unloading (or the conveyor at a hub), stock, loading,
-    /// staff, upgrades, contracts and growing.
+    /// staff, upgrades, contracts and growing. A parcel hub (every new career since the hub came) has its own welcome,
+    /// door, unloading and crew text, which the original never had: its deliveries come in at the north wall, ride the
+    /// conveyor to the sort hall's chutes and are pushed to the holding rows by the sorters.
     /// </summary>
     public static class TutorialCopy
     {
@@ -53,6 +57,21 @@ namespace WareFlow.Sim.UiModel
                 ? $"Dock 2 is your inbound door, with a conveyor to the sorting area (Dock 1 loads orders: {truckId} is there now). Press Assign Dock 2 in the truck panel, or right-click Dock 2 in the yard."
                 : $"Dock 1 is busy loading {truckId}, so press Assign Dock 2 in the truck panel, or right-click Dock 2 in the yard.";
 
+        /// <summary>
+        /// Step 3 at a parcel hub: the delivery's inbound door by name (the south wall's loading doors refuse it), and the
+        /// truck loading at Dock 1, if there is one, so the player knows why that door is not the one.
+        /// </summary>
+        public static string HubDockBody(string inDoor, string dock1Truck) =>
+            $"Deliveries come in at {inDoor} in the north wall, with a conveyor to the sort hall (the docks in the south wall load orders{(dock1Truck != null ? $": {dock1Truck} is at Dock 1 now" : "")}). Press Assign {inDoor} in the truck panel, or right-click {inDoor} in the yard.";
+
+        /// <summary>The truck panel's note on the guided shift's delivery while it waits for a door: at a hub, the inbound door it unloads at.</summary>
+        public static string TruckPanelNote(bool hub, string inDoor, string dock1Truck) =>
+            hub
+                ? $"Deliveries come in at {inDoor} in the north wall. Click “Assign {inDoor}” below, or right-click {inDoor} in the yard."
+                : !string.IsNullOrEmpty(dock1Truck)
+                    ? $"Dock 1 is busy loading {dock1Truck}. Click “Assign Dock 2” below, or right-click Dock 2 in the yard."
+                    : "Click the highlighted “Assign Dock” button below (that dock is free), or right-click a free dock in the yard.";
+
         /// <summary>The loading step once the truck leaves (loaded, or sent off early by the player).</summary>
         public static string LeavingBody(string to, bool loaded) => $"{TUTORIAL_OUTBOUND_TRUCK} is {(loaded ? "loaded and " : "")}leaving for {to}. The step is done once it is through the gate.";
 
@@ -66,7 +85,9 @@ namespace WareFlow.Sim.UiModel
                     {
                         topic = "Mission: your first shift",
                         title = "Welcome to WareFlow",
-                        body = v.conveyor
+                        body = v.hub
+                            ? $"You run {(v.vans ? "a small parcel hub" : "a parcel hub")} at Southfield. Trucks bring mail, parcels and goods in at the north wall, a conveyor carries them to the sort hall, sorters push them to the holding rows, and orders go back out from the south wall before their deadline."
+                            : v.conveyor
                             ? $"You run {(v.vans ? "a small van unit" : "a distribution centre")} at Southfield. Trucks bring mail, parcels and goods in, a conveyor carries them to the sorting area, forklifts put them away, and orders go back out before their deadline."
                             : $"You run {(v.vans ? "a small van unit" : "a distribution centre")} at Southfield. Trucks bring goods in, forklifts put them away, and orders go back out before their deadline.",
                         points = new List<string>
@@ -80,7 +101,7 @@ namespace WareFlow.Sim.UiModel
                     {
                         topic = "Deliveries",
                         title = "A delivery is arriving",
-                        body = v.conveyor
+                        body = v.conveyor || v.hub
                             ? $"{TUTORIAL_TRUCK} is pulling up to the gate with the post: cages of parcels and mail. Click it in the yard (blue marker) to see what it carries, or find it in the Trucks list on the Overview tab."
                             : $"{TUTORIAL_TRUCK} is pulling up to the gate with pallets for your racks. Click it in the yard (blue marker) to see what it carries, or find it in the Trucks list on the Overview tab.",
                     };
@@ -89,10 +110,27 @@ namespace WareFlow.Sim.UiModel
                     {
                         topic = "Unloading",
                         title = "Give it a dock",
-                        body = "A truck can only unload at a dock door. Press the highlighted Assign Dock button in the truck panel, or right-click a free dock in the yard.",
+                        body = v.hub
+                            ? HubDockBody(v.inDock ?? "Inbound door 1", null)
+                            : "A truck can only unload at a dock door. Press the highlighted Assign Dock button in the truck panel, or right-click a free dock in the yard.",
                         points = new List<string> { "Once the tutorial is over, the yard autopilot gives trucks a dock for you. Your own orders always win." },
                     };
                 case TUTORIAL_STEP.unload:
+                    // at a hub no forklift touches a delivery: the loop sorter finds each cage a chute, the sorters push them to the holding rows
+                    if (v.hub)
+                        return new StepCopy
+                        {
+                            topic = "Receiving",
+                            title = "Watch it ride the conveyor",
+                            body = $"{v.inDock ?? "Inbound door 1"} is your inbound door: the dock checker lifts each cage onto the conveyor, it climbs to the overhead line and runs to the sort hall, where the loop sorter carries it round to the first free chute. A sorter scans it at the chute bank and pushes the cages to the holding rows, up to {Js.S(Staff.STAFF.cageTrain)} at a time.",
+                            points = new List<string>
+                            {
+                                "Stock only counts once a cage lands in a holding row, the hub’s storage.",
+                                $"Dock {v.outDock} in the south wall loads orders: forklifts pick them from the holding rows to its staging lane and load them there.",
+                                "More sorters keep the chutes clear; if every chute is full, the conveyor backs up to the door.",
+                                roof,
+                            },
+                        };
                     return v.conveyor
                         ? new StepCopy
                         {
@@ -120,12 +158,13 @@ namespace WareFlow.Sim.UiModel
                         topic = "Stock management",
                         title = "Check your stock",
                         tab = CoachTab.stock,
-                        body = "Open the Stock tab at the top of the screen to see what is in your racks.",
+                        // a hub keeps its stock in the holding rows, where the sorters push each cage to the nearest free place
+                        body = v.hub ? "Open the Stock tab at the top of the screen to see what is in your holding rows." : "Open the Stock tab at the top of the screen to see what is in your racks.",
                         points = new List<string>
                         {
                             "Each product shows units on hand and what is on its way.",
                             "Red means below its reorder point: orders for it may leave short. Book a reorder, or wait for the client’s next delivery.",
-                            "Storage strategy decides which rack each pallet goes to.",
+                            v.hub ? "The sorters push each cage to the nearest free place in the holding rows." : "Storage strategy decides which rack each pallet goes to.",
                         },
                     };
                 case TUTORIAL_STEP.load:
@@ -143,12 +182,20 @@ namespace WareFlow.Sim.UiModel
                         title = "Meet your crew",
                         tab = CoachTab.staff,
                         body = "Open the Staff tab to see who works each shift.",
-                        points = new List<string>
-                        {
-                            "Operators drive the forklifts, one each. A forklift without one stays parked.",
-                            "Dock checkers sign pallets in and out at the doors; a gate clerk checks trucks in.",
-                            "Three shifts cover the day and wages are your biggest cost. Staff get faster with experience, and training speeds that up.",
-                        },
+                        points = v.hub
+                            ? new List<string>
+                            {
+                                "Operators drive the forklifts, one each. A forklift without one stays parked.",
+                                "Dock checkers lift the cages onto the conveyor at the inbound door and sign pallets out at the loading doors; a gate clerk checks trucks in.",
+                                "Sorters scan each cage at the chutes and push it to the holding rows. With nobody in the sort hall the cages wait at the chutes.",
+                                "Three shifts cover the day and wages are your biggest cost. Staff get faster with experience, and training speeds that up.",
+                            }
+                            : new List<string>
+                            {
+                                "Operators drive the forklifts, one each. A forklift without one stays parked.",
+                                "Dock checkers sign pallets in and out at the doors; a gate clerk checks trucks in.",
+                                "Three shifts cover the day and wages are your biggest cost. Staff get faster with experience, and training speeds that up.",
+                            },
                     };
                 case TUTORIAL_STEP.upgrades:
                     return new StepCopy

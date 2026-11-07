@@ -15,7 +15,9 @@ namespace WareFlow.Game
     /// go by the character typed and can be moved to another key. A binding is kept in the settings (`keybinds`, as the
     /// original saves it: the actions moved off their default key, each by the lower-case character that now types it).
     /// The shortcut handler (HudKeys) turns the character typed back into the default one its switch knows
-    /// (<see cref="Resolve"/>), and a default letter whose action has moved is inert, so nothing fires twice.
+    /// (<see cref="Resolve"/>), and a default letter whose action has moved is inert, so nothing fires twice. A key that
+    /// goes by where it sits does only that on any layout: no shortcut can be moved to the character the layout prints
+    /// on it (Z on the W key of an AZERTY keyboard), and the character it types fires no shortcut (<see cref="OnPositionalKey"/>).
     /// </summary>
     public static class Keybinds
     {
@@ -51,8 +53,13 @@ namespace WareFlow.Game
 
         static readonly Dictionary<string, Def> BY_ID = new Dictionary<string, Def>();
 
-        /// <summary>The keys that stay fixed: Space, the speed digits, pan and rotate by position, zoom, the sites, the debug panel.</summary>
-        static readonly HashSet<string> RESERVED = new HashSet<string> { " ", "1", "2", "3", "4", "w", "a", "s", "d", "q", "e", "+", "=", "-", "_", "[", "]", "`", "?", "Escape", "Tab" };
+        /// <summary>
+        /// The keys that stay fixed: Space, the speed digits, pan and rotate by position, zoom, the sites, the debug panel.
+        /// The speed digits are every digit a speed key types: the top row's 1 to 4 and the number pad's 1, 2, 4 and 8
+        /// (GameRunner), so a shortcut on 8 would fire with the number pad's 8× as well. What another layout prints on
+        /// the keys that go by position is refused as well (<see cref="KeyAllowed"/>).
+        /// </summary>
+        static readonly HashSet<string> RESERVED = new HashSet<string> { " ", "1", "2", "3", "4", "8", "w", "a", "s", "d", "q", "e", "+", "=", "-", "_", "[", "]", "`", "?", "Escape", "Tab" };
 
         static readonly Dictionary<string, string> NONE = new Dictionary<string, string>();
         static Dictionary<string, string> current;
@@ -84,8 +91,48 @@ namespace WareFlow.Game
             }
         }
 
-        /// <summary>A key a shortcut may be moved to: one printed character that is not one of the fixed keys.</summary>
-        public static bool KeyAllowed(string key) => key != null && key.Length == 1 && !char.IsWhiteSpace(key[0]) && !char.IsControl(key[0]) && !RESERVED.Contains(key.ToLowerInvariant());
+        /// <summary>
+        /// A key a shortcut may be moved to: one printed character that is not one of the fixed keys, nor what the
+        /// player's layout prints on a key that goes by where it sits (AZERTY's Z on the W key would pan and fire it).
+        /// </summary>
+        public static bool KeyAllowed(string key) => key != null && key.Length == 1 && !char.IsWhiteSpace(key[0]) && !char.IsControl(key[0]) && !RESERVED.Contains(key.ToLowerInvariant()) && !OnPositionalKey(key);
+
+        /// <summary>How many keys go by where they sit (<see cref="PositionalKey"/>).</summary>
+        const int POSITIONAL = 10;
+
+        /// <summary>The keys that go by where they sit: pan (W A S D) and rotate (Q E) in CameraRig, the top row's speed keys 1 to 4 in GameRunner.</summary>
+        static UnityEngine.InputSystem.Controls.KeyControl PositionalKey(Keyboard kb, int i) => i switch
+        {
+            0 => kb.wKey,
+            1 => kb.aKey,
+            2 => kb.sKey,
+            3 => kb.dKey,
+            4 => kb.qKey,
+            5 => kb.eKey,
+            6 => kb.digit1Key,
+            7 => kb.digit2Key,
+            8 => kb.digit3Key,
+            _ => kb.digit4Key,
+        };
+
+        /// <summary>
+        /// Whether the player's layout prints `key` (one character, either case) on a key that goes by where it sits, or
+        /// with `held` on one held down now or pressed this frame: Z for the W key on AZERTY, O for the S key on Dvorak, R
+        /// and F for the S and E keys on Colemak. False with no keyboard.
+        /// </summary>
+        public static bool OnPositionalKey(string key, bool held = false)
+        {
+            var kb = Keyboard.current;
+            if (kb == null || key == null || key.Length != 1) return false;
+            for (int i = 0; i < POSITIONAL; i++)
+            {
+                var k = PositionalKey(kb, i);
+                if (k == null || (held && !k.isPressed && !k.wasPressedThisFrame)) continue;
+                string printed = k.displayName;
+                if (printed != null && printed.Length == 1 && string.Equals(printed, key, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
 
         /// <summary>The character bound to an action now.</summary>
         public static string BoundKey(string id, Dictionary<string, string> kb) => kb != null && kb.TryGetValue(id, out var k) ? k : BY_ID[id].key;
@@ -178,7 +225,7 @@ namespace WareFlow.Game
             // SettingsMenu's Controls group: its heading, how it works, then each shortcut with its key cap (primitives' .kbd)
             // on a small secondary button, blue while it waits for the new key
             c.Add(StyleTs.GroupHead("Controls"));
-            c.Add(StyleTs.Note("Click a key and press the one you want. Space, the speed keys 1 to 4, pan and rotate, zoom and the site keys stay where they are."));
+            c.Add(StyleTs.Note("Click a key and press the one you want (Esc gives up). Space, the speed keys (1 to 4, and the number pad's 1, 2, 4 and 8), pan and rotate, zoom and the site keys stay where they are."));
             var kb = Keybinds.Current;
             foreach (var def in Keybinds.SHORTCUTS)
             {
@@ -208,6 +255,8 @@ namespace WareFlow.Game
                     bindNote = null;
                     bindListening = null;
                     Keybinds.Save(new Dictionary<string, string>());
+                    // the panel's hints name the keys: drawn again with the default ones
+                    panelDirty = true;
                 }, StyleTs.Kind.Ghost, "rotate-ccw");
                 ControlsLine(c, "Default keys", reset);
             }
@@ -217,13 +266,14 @@ namespace WareFlow.Game
         static void ControlsLine(VisualElement c, string label, VisualElement control) => c.Add(StyleTs.Field(label, null, control));
 
         /// <summary>
-        /// While an action waits for its new key, the next key pressed is that key (Escape gives up): every key is taken,
-        /// nothing else hears it. True while waiting.
+        /// While an action waits for its new key, the next key pressed is that key (Escape gives up and leaves Settings
+        /// open): every key is taken, nothing else hears it. True while waiting. Settings is on screen on the title
+        /// screen or over the game (the top bar's gear, HudProfile); once it closes, nothing waits.
         /// </summary>
         bool BindKeys(Keyboard kb)
         {
             if (bindListening == null) return false;
-            if (!runner.InTitle || !settingsOpen)
+            if (!settingsOpen || !(runner.InTitle || settingsOverGame))
             {
                 bindListening = null;
                 bindNote = null;
@@ -233,6 +283,7 @@ namespace WareFlow.Game
             if (kb.escapeKey.wasPressedThisFrame)
             {
                 bindListening = null;
+                bindNote = null;
                 titleDirty = true;
                 return true;
             }
@@ -281,6 +332,8 @@ namespace WareFlow.Game
             bindNote = null;
             bindListening = null;
             Keybinds.Save(next);
+            // the panel's hints name the keys: drawn again with the new one
+            panelDirty = true;
         }
 
         // -------------------------------------------------------------------------------------------------------------

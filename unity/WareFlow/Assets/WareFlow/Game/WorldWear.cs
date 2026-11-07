@@ -85,7 +85,7 @@ namespace WareFlow.Game
 
         Transform DecalChild(Transform parent, string name, List<Quad> spots, float y, Material mat, bool detail = true)
         {
-            var t = MeshChild(parent, name, DecalQuads(spots, y, name), mat);
+            var t = OwnedChild(parent, name, DecalQuads(spots, y, name), mat);
             var mr = t.GetComponent<MeshRenderer>();
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
@@ -98,6 +98,8 @@ namespace WareFlow.Game
         }
 
         bool graphicsHooked;
+        /// <summary>The Graphics settings' listener, taken off again when the view goes (with domain reload off, the static event outlives the play session).</summary>
+        System.Action<string> graphicsChanged;
 
         /// <summary>The Graphics settings: the render pipeline's (a player build), and the ground's texture and wear here.</summary>
         void ApplyGraphics()
@@ -105,15 +107,22 @@ namespace WareFlow.Game
             if (!graphicsHooked)
             {
                 graphicsHooked = true;
-                GameSettings.Changed += key =>
+                graphicsChanged = key =>
                 {
+                    if (this == null) return;
                     if (key != "graphics" && key != "upscaler" && key != "renderScale" && key != "sharpness") return;
                     GraphicsQuality.Apply();
-                    if (this != null) ApplyGroundDetail();
+                    ApplyGroundDetail();
                 };
+                GameSettings.Changed += graphicsChanged;
                 GraphicsQuality.Apply();
             }
             ApplyGroundDetail();
+        }
+
+        void OnDestroy()
+        {
+            GameSettings.Changed -= graphicsChanged;
         }
 
         void ApplyGroundDetail()

@@ -125,7 +125,7 @@ namespace WareFlow.Game
                     rack.Box(xb - xa, 0.12f, 0.07f, (xa + xb) / 2, fy + 2.96f, z, rackBeam);
                 }
             }
-            if (!rack.Empty) MeshChild(staticRoot, "racks", rack.Build("racks"), SteelMaterial());
+            if (!rack.Empty) OwnedChild(staticRoot, "racks", rack.Build("racks"), SteelMaterial());
             if (!contact.Empty) contact.Build(staticRoot, "Floor contact shadows");
 
             var eq = new GeoBuilder();
@@ -309,7 +309,7 @@ namespace WareFlow.Game
                     eq.Cyl(0.14f, 0.14f, 0.5f, 10, 1.3f + bdx, fy + 1.25f, -21.6f, "#b9d2fb");
                 }
             }
-            if (!eq.Empty) MeshChild(staticRoot, "equipment", eq.Build("equipment"), VertexMaterial());
+            if (!eq.Empty) OwnedChild(staticRoot, "equipment", eq.Build("equipment"), VertexMaterial());
             // each charger's live screen over its static one (WorldChargers)
             BuildChargerScreens(L);
             InteriorLamplight(L, s);

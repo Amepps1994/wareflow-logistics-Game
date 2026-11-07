@@ -29,7 +29,8 @@ namespace WareFlow.Game
         public Func<CommandResult> run;
     }
 
-    public enum DockOptionState { free, busy, offline, assigned }
+    /// <summary>A dock's state for one truck; refused: the command turns this truck down there (a loading door for a delivery, a conveyor door for an order).</summary>
+    public enum DockOptionState { free, busy, offline, assigned, refused }
 
     /// <summary>One "Assign Dock N" (or "Queue for Dock N") choice for a truck, with the dock's state in words (actions.ts DockOption).</summary>
     public sealed class DockOption
@@ -65,12 +66,15 @@ namespace WareFlow.Game
         /// <summary>The dock's mode takes the truck's direction ('any', or the same one).</summary>
         static bool Fits(Dock d, Truck t) => d.mode == DockMode.any || (d.mode == DockMode.inbound) == (t.direction == TruckDirection.inbound);
 
-        /// <summary>One "Assign Dock N" option per dock, with availability and a recommendation.</summary>
+        /// <summary>
+        /// One "Assign Dock N" option per dock, with availability and a recommendation. A door the command would refuse
+        /// this truck (GameCommands.DockRefusal) is offered off, its line the refusal's own words, and never recommended.
+        /// </summary>
         public static List<DockOption> DockOptionsForTruck(GameState s, Truck t, GameCommands cmd)
         {
             var sh = s.shipments[t.shipmentId];
             var docks = DocksByNumber(s);
-            var free = docks.FindAll(d => d.status != DockStatus.offline && string.IsNullOrEmpty(d.truckId));
+            var free = docks.FindAll(d => d.status != DockStatus.offline && string.IsNullOrEmpty(d.truckId) && GameCommands.DockRefusal(s, t, d) == null);
             string staged = t.direction == TruckDirection.outbound ? sh?.plannedDock : null;
             var best = (!string.IsNullOrEmpty(staged) ? free.Find(d => d.id == staged) : null) ?? free.Find(d => Fits(d, t)) ?? (free.Count > 0 ? free[0] : null);
             var o = new List<DockOption>();
@@ -96,6 +100,13 @@ namespace WareFlow.Game
                     if (d.queue.Count > 0) detail += $" · {d.queue.Count} queued";
                 }
                 if (staged == d.id && st != DockOptionState.assigned) detail += " · order staged here";
+                // a door the command turns this truck down at says why, in the command's words
+                string refusal = st == DockOptionState.free || st == DockOptionState.busy ? GameCommands.DockRefusal(s, t, d) : null;
+                if (refusal != null)
+                {
+                    st = DockOptionState.refused;
+                    detail = refusal;
+                }
                 bool queue = st == DockOptionState.busy;
                 string truckId = t.id, dockId = d.id;
                 var action = new YardOrder
@@ -104,7 +115,7 @@ namespace WareFlow.Game
                     label = queue ? $"Queue for {DockName(d)}" : $"Assign {DockName(d)}",
                     hint = detail,
                     primary = best?.id == d.id,
-                    disabled = st == DockOptionState.offline || st == DockOptionState.assigned || !CanTakeDock(t),
+                    disabled = st == DockOptionState.offline || st == DockOptionState.assigned || st == DockOptionState.refused || !CanTakeDock(t),
                     run = () => cmd.AssignDock(truckId, dockId),
                 };
                 o.Add(new DockOption { dockId = d.id, number = d.number, state = st, detail = detail, recommended = best?.id == d.id, action = action });
@@ -353,11 +364,11 @@ namespace WareFlow.Game
         /// in the colour of its state (.dockFree green, .dockBusy amber, .dockOffline red) and a line on it in Ink500. The
         /// dock it is assigned to shows green on pale green (.dockAssigned), the recommended free one has a blue edge
         /// (.dockRecommended). Under the pointer a Blue300 line on a pale blue face. Off (offline or already assigned)
-        /// buttons take no click.
+        /// buttons take no click; nor does a door the command refuses this truck, its name in grey and its line saying why.
         /// </summary>
         public static VisualElement DockButton(DockOption d, float width, Action press)
         {
-            bool off = d.state == DockOptionState.offline || d.state == DockOptionState.assigned;
+            bool off = d.state == DockOptionState.offline || d.state == DockOptionState.assigned || d.state == DockOptionState.refused;
             var box = new VisualElement();
             box.style.width = Length.Percent(width);
             box.style.marginTop = 6;
@@ -366,7 +377,7 @@ namespace WareFlow.Game
             box.style.backgroundColor = Theme.Paper;
             Color edge = Theme.Ink200;
             float edgeWidth = 1;
-            Color name = d.state == DockOptionState.free ? Theme.Green700 : d.state == DockOptionState.busy ? Theme.Amber700 : d.state == DockOptionState.offline ? Theme.Red700 : Theme.Ink900;
+            Color name = d.state == DockOptionState.free ? Theme.Green700 : d.state == DockOptionState.busy ? Theme.Amber700 : d.state == DockOptionState.offline ? Theme.Red700 : d.state == DockOptionState.refused ? Theme.Ink500 : Theme.Ink900;
             if (d.state == DockOptionState.assigned)
             {
                 edge = Theme.Green500;
@@ -380,6 +391,7 @@ namespace WareFlow.Game
                 Ui.Pad(box, 7, 8);
             }
             Theme.Border(box, edge, edgeWidth);
+            // (a refused door keeps full strength: its line is the reason, and should read as easily as the others)
             if (d.state == DockOptionState.offline) box.style.opacity = 0.6f;
             var label = Ui.T(d.action.label, Theme.FsMeta, name, true);
             box.Add(label);
@@ -514,7 +526,6 @@ namespace WareFlow.Game
             string plannedDock = t.direction == TruckDirection.outbound && !string.IsNullOrEmpty(sh?.plannedDock) && string.IsNullOrEmpty(t.assignedDock) ? Describe.Slice(sh.plannedDock, 1) : "";
             bool stagedReady = t.direction == TruckDirection.outbound && sh != null && sh.picked >= sh.totalPallets - sh.@short;
             bool tutorialAssign = s.tutorial != null && s.tutorial.active && s.tutorial.step == Tutorial.TUTORIAL_STEP.dock && t.id == Tutorial.TUTORIAL_TRUCK && string.IsNullOrEmpty(t.assignedDock);
-            string dock1Truck = s.docks["D1"]?.truckId;
             bool canDock = YardOrders.CanTakeDock(t);
             double condition = JsMath.Round(t.condition);
 
@@ -524,10 +535,8 @@ namespace WareFlow.Game
 
             if (progress != null) TruckUi.ProgressBlock(c, inbound ? "Unloading" : "Loading", $"{done}/{total} pallets · {Js.S(JsMath.Round(progress.Value * 100))}%", progress.Value);
 
-            if (tutorialAssign)
-                TruckUi.Note(c, !string.IsNullOrEmpty(dock1Truck)
-                    ? $"Dock 1 is busy loading {dock1Truck}. Click “Assign Dock 2” below, or right-click Dock 2 in the yard."
-                    : "Click the highlighted “Assign Dock” button below (that dock is free), or right-click a free dock in the yard.");
+            // the same door as the tutorial card names (at a hub the inbound door in the north wall)
+            if (tutorialAssign) TruckUi.Note(c, TutorialContext.TruckNote(TutorialContext.Of(s)));
             if (plannedDock != "" && canDock) TruckUi.Note(c, $"This order is staged at Dock {plannedDock}{(stagedReady ? " and ready to load" : "")}. Docking there saves the forklifts a trip.");
             if (t.status == TruckStatus.waiting && !string.IsNullOrEmpty(t.note)) TruckUi.Note(c, t.note, Tone.warn);
 
@@ -662,14 +671,15 @@ namespace WareFlow.Game
             string truckId = !string.IsNullOrEmpty(sh.truckId) && s.trucks[sh.truckId] != null ? sh.truckId : null;
             string dockRef = !string.IsNullOrEmpty(sh.dockId) ? sh.dockId : sh.plannedDock;
             string dockName = !string.IsNullOrEmpty(dockRef) ? (s.docks[dockRef] != null ? DockName(s.docks[dockRef]) : $"Dock {Describe.Slice(dockRef, 1)}") : null;
-            bool done = sh.status == ShipmentStatus.delivered || sh.status == ShipmentStatus.cancelled;
             string id = sh.id;
+            // what each line has and where its pallets are, and the one thing holding the order up (OrderViews)
+            var v = OrderViews.Lines(s, sh);
 
             // an icon button's place in the head (primitives .iconBtn): no face, Ink600, an Ink100 face under the pointer
             var track = StyleRp.Ghost("Tracking", () => TrackShipmentOnOverview(id), "Show in shipment tracking (Overview)", Theme.FsCaption);
             TruckUi.Head(c, "route", inbound ? Tone.info : Tone.accent, sh.collection ? "Collection of stock left behind" : $"{(inbound ? "Inbound" : "Outbound")} shipment · {sh.priority}", $"#{sh.id}", false, sh.customer,
                 Describe.ShipmentStatusText(sh, s), Describe.ShipmentTone(sh, s), track);
-            if (sh.@short > 0 && !done) TruckUi.Note(c, $"{sh.@short} pallet{(sh.@short == 1 ? "" : "s")} could not be allocated: not enough stock.", Tone.warn);
+            if (v.hold != null) OrderHoldBlock(c, v.hold);
 
             var route = TruckUi.Kvs(Ui.Section(c, "Route"));
             TruckUi.Kv(route, "From", inbound ? sh.origin : here);
@@ -686,12 +696,19 @@ namespace WareFlow.Game
             // Panel .lines: rows 4 apart, 13 px, the quantity in bold
             var lines = new VisualElement();
             lines.style.marginTop = 4;
-            foreach (var l in sh.lines)
+            foreach (var l in v.lines)
             {
                 var r = Ui.Row(8);
                 r.style.marginTop = 4;
-                Ui.Kids(r, TruckUi.Swatch(l.sku, 18), Ui.Grow(Ui.T(Products.Product(l.sku).name, Theme.FsMeta, Theme.Ink900, false, false)), Ui.T($"{l.pallets} pallet{(l.pallets == 1 ? "" : "s")}", Theme.FsMeta, Theme.Ink900, true, false));
+                Ui.Kids(r, TruckUi.Swatch(l.sku, 18), Ui.Grow(Ui.T(l.name, Theme.FsMeta, Theme.Ink900, false, false)), Ui.T($"{l.needed} pallet{(l.needed == 1 ? "" : "s")}", Theme.FsMeta, Theme.Ink900, true, false));
                 lines.Add(r);
+                // under it, where the line's pallets are (in words, the shortfall in amber as well)
+                string where = OrderLineText(l, v);
+                if (where == "") continue;
+                var sub = Ui.T(where, Theme.FsCaption, l.@short > 0 ? Theme.Amber600 : Theme.Ink500);
+                sub.style.marginLeft = 26;
+                sub.style.marginTop = 1;
+                lines.Add(sub);
             }
             products.Add(lines);
             var counts = TruckUi.Kvs(products);
@@ -711,6 +728,50 @@ namespace WareFlow.Game
             TruckUi.Kv(contract, "Value", Format.FmtMoney(sh.revenue));
             if (sh.revenueEarned != 0) TruckUi.Kv(contract, "Earned", Format.FmtMoney(sh.revenueEarned, true), Tone.good);
             if (sh.penaltyCharged != 0) TruckUi.Kv(contract, "Penalties", Format.FmtMoney(-sh.penaltyCharged), Tone.bad);
+        }
+
+        /// <summary>
+        /// A line's pallets in words: "3 allocated · 2 staged · 1 loaded · 1 short" for an order at the site, "2 of 3 received"
+        /// for a delivery; nothing once the order has gone (the counts below say what went).
+        /// </summary>
+        static string OrderLineText(OrderLine l, OrderLinesView v)
+        {
+            if (v.inbound) return l.received != null ? $"{l.received} of {l.needed} received" : "";
+            if (v.gone) return "";
+            string text = $"{l.allocated} allocated · {l.staged} staged · {l.loaded} loaded";
+            return l.@short > 0 ? $"{text} · {l.@short} short" : text;
+        }
+
+        /// <summary>
+        /// What holds an order up, in a note in its tone (the words say it too), what can be done about it, a link to the
+        /// delivery that brings the missing stock or to the truck or forklift at the root of it, and Reorder where the
+        /// order is short of a product nothing is booked to bring.
+        /// </summary>
+        void OrderHoldBlock(VisualElement c, OrderHold hold)
+        {
+            TruckUi.Note(c, hold.text, hold.tone);
+            if (!string.IsNullOrEmpty(hold.hint)) TruckUi.Hint(c, hold.hint).style.marginTop = 6;
+            var go = hold.inboundId != null ? new EntityRef(EntityKind.shipment, hold.inboundId) : hold.cause;
+            if (go == null && hold.reorderSku == null) return;
+            var row = Ui.Row(10);
+            row.style.marginTop = 6;
+            if (hold.reorderSku != null)
+            {
+                string sku = hold.reorderSku;
+                string label = $"Reorder {Products.Product(sku).name} (${Js.S(ECONOMY.reorderFee)})";
+                var b = StyleRp.Act(label, null, StyleRp.Variant.primary, true, $"Book an expedited delivery ({Format.FmtMoney(ECONOMY.reorderFee)} fee)");
+                b.style.height = 26;
+                StyleRp.Padding(b, 0, 9, 0, 9);
+                // the second click of a double-click is dropped (YardOrderButtons)
+                b.RegisterCallback<ClickEvent>(e =>
+                {
+                    if (e.clickCount > 1) return;
+                    Run(() => runner.Commands.ReorderSku(sku));
+                });
+                row.Add(b);
+            }
+            if (go != null) row.Add(TruckUi.Link($"Show {go.id}", () => FollowYardLink(go)));
+            c.Add(row);
         }
     }
 }

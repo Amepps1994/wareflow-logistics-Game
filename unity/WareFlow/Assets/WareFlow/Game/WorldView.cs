@@ -77,7 +77,7 @@ namespace WareFlow.Game
             dynamicRoot.SetParent(transform, false);
             if (sim == null) return;
             var L = GetLayout(sim.state);
-            builtFor = StaticKey(sim.state, L);
+            builtFor = StaticKeyNow(sim.state, L);
             SetIndoorBuilding(L.building);
             BuildStatic(L);
             BuildInterior(L, sim.state);
@@ -95,6 +95,36 @@ namespace WareFlow.Game
             var outbound = new List<string>();
             foreach (var d in s.docks.ValuesInPlace) if (d.mode == DockMode.outbound) outbound.Add(d.id);
             return $"{L.signature}:{s.upgrades.Get(UpgradeId.automatedSorting)}:{s.upgrades.Get(UpgradeId.breakroom)}:{string.Join(",", Conveyors.ConveyorDocks(s.docks))}:{string.Join(",", outbound)}";
+        }
+
+        // what the static key was last made from: Sync checks it every frame, and makes the key again only when one changes
+        string keyText, keySignature;
+        int keySorting, keyBreakroom;
+        readonly List<(string id, bool conveyor, bool outbound)> keyDocks = new List<(string, bool, bool)>();
+
+        /// <summary>StaticKey now, made again only when what it is made from has changed (the same key, without its lists and strings every frame).</summary>
+        string StaticKeyNow(GameState s, SiteLayout L)
+        {
+            int sorting = s.upgrades.Get(UpgradeId.automatedSorting), breakroom = s.upgrades.Get(UpgradeId.breakroom);
+            bool same = keyText != null && L.signature == keySignature && sorting == keySorting && breakroom == keyBreakroom;
+            int i = 0;
+            if (same)
+                foreach (var d in s.docks.ValuesInPlace)
+                {
+                    if (i >= keyDocks.Count || keyDocks[i].id != d.id || keyDocks[i].conveyor != (d.conveyor == DockConveyor.fitted) || keyDocks[i].outbound != (d.mode == DockMode.outbound))
+                    {
+                        same = false;
+                        break;
+                    }
+                    i++;
+                }
+            if (same && i == keyDocks.Count) return keyText;
+            keySignature = L.signature;
+            keySorting = sorting;
+            keyBreakroom = breakroom;
+            keyDocks.Clear();
+            foreach (var d in s.docks.ValuesInPlace) keyDocks.Add((d.id, d.conveyor == DockConveyor.fitted, d.mode == DockMode.outbound));
+            return keyText = StaticKey(s, L);
         }
 
         void BuildStatic(SiteLayout L)
@@ -139,7 +169,7 @@ namespace WareFlow.Game
         {
             var s = sim.state;
             var L = GetLayout(s);
-            if (StaticKey(s, L) != builtFor) Rebuild();
+            if (StaticKeyNow(s, L) != builtFor) Rebuild();
             SyncVehicles(s, alpha);
             SyncPalletModels(s, L, alpha);
             SyncPeopleModels(s, alpha);

@@ -21,19 +21,19 @@ namespace WareFlow.Game
         static Color A(Color c, float a) => Alpha(c, a);
 
         /// <summary>The title card's white (TitleScreen .card: white at 97 %).</summary>
-        public static readonly Color CardGlass = A(Theme.Paper, 0.97f);
+        public static Color CardGlass => A(Theme.Paper, 0.97f);
         /// <summary>The dim behind Settings over the game (TopBar.module.css .dialogBackdrop: ink at 28 %).</summary>
-        public static readonly Color DialogScrim = A(Theme.Ink900, 0.28f);
+        public static Color DialogScrim => A(Theme.Ink900, 0.28f);
 
         /// <summary>primitives' .btn-danger border (it has no token of its own).</summary>
         static readonly Color DangerLine = Palette.Hex("#f3c4bf");
         /// <summary>The switch knob's edge, standing in for its shadow (0 1px 3px ink at 30 %).</summary>
-        static readonly Color KnobLine = A(Theme.Ink900, 0.16f);
+        static Color KnobLine => A(Theme.Ink900, 0.16f);
         /// <summary>The cube mark's top face (TopBar.tsx Logo; the sides are Blue600 and Blue700).</summary>
         static readonly Color LogoTop = Palette.Hex("#a9c0ff");
 
         // DebugPanel.module.css: the debug panel is the original's one dark surface, in its own colours
-        public static readonly Color DebugBg = A(Theme.Ink900, 0.94f);
+        public static Color DebugBg => A(Theme.Ink900, 0.94f);
         public static readonly Color DebugLine = Palette.Hex("#2e3b5e");
         public static readonly Color DebugText = Palette.Hex("#dfe6f7");
         public static readonly Color DebugHead = Palette.Hex("#ffd27a");
@@ -42,7 +42,7 @@ namespace WareFlow.Game
         public static readonly Color DebugTerm = Palette.Hex("#8b9bc2");
         public static readonly Color DebugOk = Palette.Hex("#7be0a8");
         public static readonly Color DebugFail = Palette.Hex("#ff9c92");
-        public static readonly Color DebugCloseHover = A(Theme.Paper, 0.1f);
+        public static Color DebugCloseHover => A(Theme.Paper, 0.1f);
         static readonly Color DebugBtnBg = Palette.Hex("#1f2c4d"), DebugBtnLine = Palette.Hex("#34426a"), DebugBtnInk = Palette.Hex("#e8edfa");
         static readonly Color DebugBtnHoverBg = Palette.Hex("#2a3a63"), DebugBtnHoverLine = Palette.Hex("#5a73b8");
 
@@ -642,8 +642,8 @@ namespace WareFlow.Game
         internal sealed class Wash : VisualElement
         {
             const int NX = 32, NY = 20;
-            static readonly Color Mist = Theme.Ink100;
-            static readonly Color LinearTop = A(Theme.Paper, 0.35f);
+            static Color Mist => Theme.Ink100;
+            static Color LinearTop => A(Theme.Paper, 0.35f);
             static readonly Color LinearBottom = A(Palette.Hex("#dce5f8"), 0.6f);
 
             public Wash()

@@ -130,7 +130,8 @@ namespace WareFlow.Game
             mr.receiveShadows = false;
             pos.Clear();
             col.Clear();
-            return go.transform;
+            // built for this object alone: destroyed with it
+            return OwnedMesh.Own(go.transform, mesh);
         }
     }
 }

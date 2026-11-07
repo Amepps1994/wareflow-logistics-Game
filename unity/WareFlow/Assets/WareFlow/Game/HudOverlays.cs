@@ -41,7 +41,6 @@ namespace WareFlow.Game
 
         /// <summary>The career the cards below watch: another one (a new game, a load) is a new session, and what it had reached is not news.</summary>
         Network watchedNet;
-        int careerSession;
         int seenLevel, seenDay = -1;
         readonly Dictionary<string, int> seenSizes = new Dictionary<string, int>();
         readonly List<OvMilestone> milestoneQueue = new List<OvMilestone>();
@@ -53,8 +52,6 @@ namespace WareFlow.Game
         double reportXpAmount;
         string reportXpSig;
 
-        /// <summary>Upgrades bought this session, for the day report's look at what they were expected to ease (the original ui.decisions; not saved).</summary>
-        public readonly List<DecisionNote> decisionNotes = new List<DecisionNote>();
         readonly List<(VisualElement fill, float start, float life)> toastTimers = new List<(VisualElement, float, float)>();
 
         sealed class OvDecision
@@ -90,8 +87,6 @@ namespace WareFlow.Game
             stack.Insert(1, milestoneBox);
             int at = toasts != null && toasts.parent == stack ? stack.IndexOf(toasts) : stack.childCount;
             stack.Insert(at, reportBox);
-            // the cards in the column take over from the single decision card at the bottom (Update still keeps its pause bookkeeping)
-            card?.RemoveFromHierarchy();
 
             overlayLayer = new VisualElement { name = "Overlays", pickingMode = PickingMode.Ignore };
             OvFill(overlayLayer);
@@ -139,6 +134,8 @@ namespace WareFlow.Game
             pingLabel.style.display = DisplayStyle.None;
             overlayLayer.Add(pingLabel);
             root.Add(overlayLayer);
+            // the career not being saved, over the passing notices (HudSaveNotice)
+            BuildSaveNotice(root);
         }
 
         /// <summary>The white dialog that scrolls (Overlays' .dialog), for its width.</summary>
@@ -173,7 +170,10 @@ namespace WareFlow.Game
             WatchDayReport(net, playing);
             UpdateModal(s, net, playing);
             UpdateDecisions(s, playing);
+            // the guided shift's express order on its way, then its payday (HudFirstOrder)
+            UpdateFirstOrder(s, playing);
             UpdateToastTimers();
+            UpdateSaveNotice();
             if (pingLabel.style.display == DisplayStyle.Flex && Time.unscaledTime >= pingUntil) pingLabel.style.display = DisplayStyle.None;
         }
 
@@ -181,7 +181,6 @@ namespace WareFlow.Game
         void Watch(Network net)
         {
             watchedNet = net;
-            careerSession++;
             seenLevel = net.progress.level;
             seenSizes.Clear();
             foreach (var sim in net.sites.Values) seenSizes[sim.state.siteId] = sim.state.building?.size ?? 0;
@@ -214,20 +213,6 @@ namespace WareFlow.Game
         {
             var m = Mouse.current;
             return m != null && (m.leftButton.isPressed || m.rightButton.isPressed);
-        }
-
-        // ------------------------------------------------------------------------------------------------- decision notes
-
-        /// <summary>
-        /// Note an upgrade the player bought, with what the capacity forecast expected it to change (the original
-        /// ui.noteDecision), so the next day's report can set it against what the day showed. The last 12 are kept.
-        /// </summary>
-        public void NoteDecision(DecisionNote n)
-        {
-            if (n == null) return;
-            n.session = careerSession;
-            decisionNotes.Add(n);
-            while (decisionNotes.Count > 12) decisionNotes.RemoveAt(0);
         }
 
         // ------------------------------------------------------------------------------------------------- small pieces
@@ -343,7 +328,7 @@ namespace WareFlow.Game
             // (H and ? open and close it from HudKeys, as Settings → Controls binds them)
             if (!playing) helpOpen = false;
             bool tutorialActive = s.tutorial != null && s.tutorial.active;
-            string want = over ? $"over|{overConfirmReplace}|{runner.Slot}" : helpOpen ? $"help|{tutorialActive}" : "";
+            string want = over ? $"over|{overConfirmReplace}|{runner.Slot}" : helpOpen ? $"help|{tutorialActive}|{HelpSig()}" : "";
             if (want == modalSig) return;
             modalSig = want;
             modalBox.Clear();
@@ -412,39 +397,107 @@ namespace WareFlow.Game
             runner.OpenTitle();
         }
 
-        // --- controls help (the original HelpOverlay, with this game's own controls)
+        // --- controls help (the original HelpOverlay, with this game's own controls: the camera's in CameraRig, the
+        // clicks' in HudContextMenu and HudPanel, the keys' in HudKeys, HudTopBar and GameRunner, touch's in HudControls)
 
         static readonly (string k, string v)[] HELP_MOUSE =
         {
-            ("Left click", "Select a truck, forklift, member of staff or dock"),
-            ("Right drag", "Rotate and tilt the camera"),
-            ("Middle drag", "Pan the camera"),
-            ("Wheel", "Zoom"),
+            ("Left click", "Select a truck, forklift, person, pallet, dock, slot or the warehouse"),
+            ("Right click", "Give the selected unit an order (or open an object’s actions)"),
+            ("Left drag", "Pan the camera"),
+            ("Middle drag", "Rotate freely (snaps to 90° on release)"),
+            ("Wheel", "Zoom towards the pointer"),
+            ("Double click", "Focus the camera on an object"),
+            ("Window edge", "Pan, with Edge scrolling on (Settings → World)"),
+        };
+
+        static readonly (string k, string v)[] HELP_TOUCH =
+        {
+            ("Tap", "Select"),
+            ("One-finger drag", "Pan"),
+            ("Pinch", "Zoom around the fingers"),
+            ("Two-finger twist", "Rotate (snaps to 90° when you let go)"),
+            ("Two-finger drag", "Pan"),
+            ("Long press (½ s)", "Orders menu at that point, like a right-click"),
+            ("Double tap", "Focus the camera on an object"),
         };
 
         static readonly (string k, string v)[] HELP_ORDERS =
         {
-            ("Truck selected", "Its Orders send it to a dock, hold or prioritise it, park it in a staging bay or send it away"),
-            ("Forklift selected", "Its Orders send it to charge, back to automatic work, or for a service tonight"),
-            ("Dock selected", "Its Orders set what the door handles, repair it, or fit a conveyor to the sorting area"),
+            ("Truck selected", "Right-click a dock to assign it, a staging bay to park, the gate to depart; its panel also holds or prioritises it"),
+            ("Forklift selected", "Right-click a pallet to pick it up, a rack slot to store, a dock to deliver, a truck at its door to unload or load, a charger to charge, the floor to drive there"),
+            ("Pallet selected", "Use “Pick up with FL-xx” to send the nearest free forklift"),
+            ("Dock selected", "Its panel sets what the door handles, repairs it, assigns a waiting truck or fits a conveyor to the sorting area"),
+            ("Yard tractor selected", "Right-click a dock to send it to wait beside that door"),
         };
 
-        /// <summary>
-        /// The keyboard list: the lettered shortcuts as the player has bound them (Settings → Controls, Keybinds.Cap), and
-        /// the desktop app's window keys (the original's DESKTOP_KEYS; WindowState takes F11 and Alt+Enter).
-        /// </summary>
-        static (string[] keys, string v)[] OvHelpKeys() => new[]
+        /// <summary>A key that goes by where it sits (pan, rotate), named as the player's layout prints it (as the camera toolbar names Q and E).</summary>
+        static string HelpKeyAt(Func<Keyboard, UnityEngine.InputSystem.Controls.KeyControl> key, string us)
         {
-            (new[] { "Space" }, "Pause / resume"),
-            (new[] { "1", "2", "3", "4" }, "Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× slow to 2× for decisions); the number pad's 1, 2, 4 and 8 too"),
-            (new[] { "Esc" }, "Close this help, deselect, then close the open page"),
-            (new[] { Keybinds.Cap("goals") }, "Goals and achievements"),
-            (new[] { Keybinds.Cap("schedule") }, "Dock schedule"),
-            (new[] { "W", "A", "S", "D" }, "Pan (arrow keys too)"),
-            (new[] { "Q", "E" }, "Rotate (hold)"),
-            (new[] { Keybinds.Cap("help") }, "This help"),
-            (new[] { "F11" }, "Fullscreen (Alt+Enter too)"),
-        };
+            var kb = Keyboard.current;
+            string name = kb != null ? key(kb)?.displayName : null;
+            return string.IsNullOrEmpty(name) ? us : name.Length == 1 ? name.ToUpperInvariant() : name;
+        }
+
+        /// <summary>
+        /// The keyboard list, as HudKeys, HudTopBar and GameRunner read the keys: the lettered shortcuts as the player has
+        /// bound them (Settings → Controls, Keybinds.Cap), the keys that go by position as the layout prints them, a line
+        /// for any shortcut this layout puts on one of those keys (it does not fire there), the debug panel's key while
+        /// developer tools are on, and the window keys where there is a window to manage (the original's DESKTOP_KEYS;
+        /// WindowState takes F11 and Alt+Enter).
+        /// </summary>
+        List<(string[] keys, string v)> OvHelpKeys()
+        {
+            string K(string id) => Keybinds.Cap(id);
+            // Shift goes back only on a letter with a capital (HudKeys.Shortcut): Shift on a digit or a symbol types another
+            // character, and a symbol typed with Shift always goes forward
+            string next = Keybinds.BoundKey("nextIssue", Keybinds.Current);
+            string back = next != null && next.Length == 1 && char.IsLetter(next[0]) && char.ToUpperInvariant(next[0]) != next[0] ? $" (Shift+{K("nextIssue")} back)" : "";
+            var rows = new List<(string[] keys, string v)>
+            {
+                (new[] { "Space" }, "Pause / resume"),
+                (new[] { "1", "2", "3", "4" }, $"Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× slow to {Network.FAST_FORWARD_DECISION_SPEED}× for decisions); the number pad's 1, 2, 4 and 8 too"),
+                (new[] { K("focus") }, "Focus selected (press twice to follow, again to stop)"),
+                (new[] { "Esc" }, "Close a menu or this help, stop following, deselect, then close the open page"),
+                (new[] { "Tab" }, "Cycle trucks and forklifts (Shift+Tab back)"),
+                (new[] { K("nextIssue") }, $"Next thing that needs attention{back}"),
+                // by the character typed (HudKeys.Shortcut), wherever the layout puts it
+                (new[] { "[", "]" }, "Previous / next site"),
+                (new[] { K("goals") }, "Goals and achievements (again to close)"),
+                (new[] { K("schedule") }, "Dock schedule (again to close)"),
+                (new[] { K("page") }, "Close the open page, or open the last one again"),
+                (new[] { HelpKeyAt(k => k.wKey, "W"), HelpKeyAt(k => k.aKey, "A"), HelpKeyAt(k => k.sKey, "S"), HelpKeyAt(k => k.dKey, "D") }, "Pan (arrow keys too)"),
+                (new[] { HelpKeyAt(k => k.qKey, "Q"), HelpKeyAt(k => k.eKey, "E") }, "Rotate 90°"),
+                (new[] { "+", "−" }, "Zoom"),
+                (new[] { K("reset") }, "Reset camera"),
+                (new[] { K("overview") }, "Whole-site view"),
+                (new[] { K("operations") }, "Operations view: docks, racks and sorting with the roof lifted (again to go back)"),
+                (new[] { K("roof") }, "Roof: auto / open / closed"),
+                (new[] { K("labels") }, "Labels: smart / all / off"),
+                (new[] { K("search") }, "Search"),
+                (new[] { K("help"), "?" }, "This help (the keys can be changed in Settings → Controls)"),
+            };
+            // a shortcut whose key this layout puts on a pan, rotate or speed key does not fire from it (Dvorak's O on
+            // the S key, Colemak's R and F on S and E): said here, so the list above stays true
+            var clash = new List<string>();
+            foreach (var def in Keybinds.SHORTCUTS)
+                if (Keybinds.OnPositionalKey(Keybinds.BoundKey(def.id, Keybinds.Current))) clash.Add(K(def.id));
+            if (clash.Count > 0)
+                rows.Add((clash.ToArray(), clash.Count == 1
+                    ? "On this keyboard this key pans, rotates or sets the speed, so its shortcut does not fire from it: move the shortcut in Settings → Controls"
+                    : "On this keyboard these keys pan, rotate or set the speed, so their shortcuts do not fire from them: move the shortcuts in Settings → Controls"));
+            if (DevToolsOn) rows.Add((new[] { "`" }, "Debug panel (with developer tools on)"));
+            if (WindowState.Available) rows.Add((new[] { "F11" }, "Fullscreen (Alt+Enter too)"));
+            return rows;
+        }
+
+        /// <summary>What the help shows that can change while it is open: the keys as bound and printed, and the list it puts first.</summary>
+        string HelpSig()
+        {
+            var sb = new StringBuilder();
+            foreach (var (keys, _) in OvHelpKeys()) sb.Append(string.Join(" ", keys)).Append('|');
+            return sb.Append(Touchscreen.current != null).ToString();
+        }
 
         void BuildHelp(VisualElement c, bool tutorialActive)
         {
@@ -469,12 +522,18 @@ namespace WareFlow.Game
             Ui.Kids(cols, left, right);
             c.Add(cols);
 
-            HelpHeading(left, StyleOv.Glyph.mouse, "Mouse");
-            var mouse = OvHelpList(left);
-            foreach (var (k, v) in HELP_MOUSE) HelpRow(mouse, StyleOv.T(k, Theme.FsMeta, Theme.Ink900, 700), v);
-            HelpHeading(left, StyleOv.Glyph.target, "Orders");
-            var orders = OvHelpList(left);
-            foreach (var (k, v) in HELP_ORDERS) HelpRow(orders, StyleOv.T(k, Theme.FsMeta, Theme.Ink900, 700), v);
+            void Named(StyleOv.Glyph icon, string heading, (string k, string v)[] rows)
+            {
+                HelpHeading(left, icon, heading);
+                var list = OvHelpList(left);
+                foreach (var (k, v) in rows) HelpRow(list, StyleOv.T(k, Theme.FsMeta, Theme.Ink900, 700), v);
+            }
+            // touch first on a touchscreen, after the mouse otherwise (as the original's hasTouch)
+            bool touchFirst = Touchscreen.current != null;
+            if (touchFirst) Named(StyleOv.Glyph.hand, "Touch", HELP_TOUCH);
+            Named(StyleOv.Glyph.mouse, "Mouse", HELP_MOUSE);
+            if (!touchFirst) Named(StyleOv.Glyph.hand, "Touch", HELP_TOUCH);
+            Named(StyleOv.Glyph.target, "Orders", HELP_ORDERS);
 
             HelpHeading(right, StyleOv.Glyph.keyboard, "Keyboard");
             var keyboard = OvHelpList(right);
@@ -616,7 +675,8 @@ namespace WareFlow.Game
         /// <summary>An option's line under the buttons (.optionHints: its label semibold in ink 700, the rest in mid ink).</summary>
         static string OvHintText(EventOption o, string why) => $"<color={OvInk700}><b>{o.label}:</b></color> {why ?? o.hint}";
 
-        static readonly string OvInk700 = StyleOv.Hex(Theme.Ink700), OvInk800 = StyleOv.Hex(Theme.Ink800);
+        static string OvInk700 => StyleOv.Hex(Theme.Ink700);
+        static string OvInk800 => StyleOv.Hex(Theme.Ink800);
 
         void SetFolded(string id, bool fold)
         {
@@ -895,8 +955,9 @@ namespace WareFlow.Game
             var states = net.States;
             var r = DayReports.DayReportOf(states, day);
             if (r == null) return;
-            // an upgrade bought the day before: what it was expected to ease, and what this day showed
-            var after = DayReports.AfterAction(states, decisionNotes, careerSession, day);
+            // an upgrade bought the day before: what it was expected to ease, and what this day showed (the Upgrades tab
+            // notes it in the runner's store with the session on screen; another career, a load or another site is a new one)
+            var after = DayReports.AfterAction(states, runner.Decisions.All, runner.Session, day);
             // services, off-peak deliveries and rebookings that day, with what the day showed
             var choices = DayReports.YourChoices(states, day);
             // LeftStack.module.css .report: the edge in green 500, amber 500 or red 500 by the day's tone; pos/neg in green or red 700
@@ -1156,6 +1217,8 @@ namespace WareFlow.Game
         void UpdateToastTimers()
         {
             float now = Time.unscaledTime;
+            // Reduced motion: no bar running down (the original's drains at once); the notice still goes when its time is up
+            bool calm = GameSettings.Calm;
             for (int i = toastTimers.Count - 1; i >= 0; i--)
             {
                 var (fill, start, life) = toastTimers[i];
@@ -1164,7 +1227,7 @@ namespace WareFlow.Game
                     toastTimers.RemoveAt(i);
                     continue;
                 }
-                fill.style.width = Length.Percent((1 - (now - start) / life) * 100);
+                fill.style.width = Length.Percent(calm ? 0 : (1 - (now - start) / life) * 100);
             }
         }
 
@@ -1185,7 +1248,7 @@ namespace WareFlow.Game
             var head = body.parent[0];
             if (head.childCount > 0) head[0].style.marginLeft = 5;
             head.Insert(0, StyleOv.Icon(StyleOv.Glyph.target, 14, Theme.Violet500));
-            var aside = StyleOv.Link($"{v.done} of {v.total} · {v.chapter}", () => OpenTab(HudTab.goals), "See every goal (G)", Theme.Ink500, Theme.FsCaption, 400, Theme.Ink800);
+            var aside = StyleOv.Link($"{v.done} of {v.total} · {v.chapter}", () => OpenTab(HudTab.goals), $"See every goal ({Keybinds.Cap("goals")})", Theme.Ink500, Theme.FsCaption, 400, Theme.Ink800);
             // (a 24 px target that does not open up the heading's line)
             aside.style.marginTop = -5;
             aside.style.marginBottom = -5;

@@ -236,7 +236,7 @@ namespace WareFlow.Game
                 paint.Outline(bx0, bz0, bx1, bz1, 0.07f, YOf(wallBlue), wallBlue);
             }
             if (paint.Empty) return;
-            MeshChild(staticRoot, "floor paint", paint.Build("floor paint"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            OwnedChild(staticRoot, "floor paint", paint.Build("floor paint"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
     }
 }

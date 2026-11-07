@@ -10,7 +10,8 @@ namespace WareFlow.Game
     /// saves/settings.json next to the save slots, so loading a career keeps them: labels, the cutaway, sound and its
     /// volume, the yard's ambience, day and night, weather, pausing for decisions, the frame cap, the frame counter,
     /// pausing in the background, the update check and the size of the HUD, edge scrolling, reduced motion, the vest
-    /// colours and the developer tools. Read with the typed getters; changed with Set, which writes the file and tells
+    /// colours and the developer tools; and Accessibility's high contrast, camera speed and pause while reading, and the
+    /// level of each kind of sound. Read with the typed getters; changed with Set, which writes the file and tells
     /// whoever listens.
     /// </summary>
     public static class GameSettings
@@ -70,7 +71,7 @@ namespace WareFlow.Game
         /// <summary>A desktop game stops when you switch away (on by default, as the original desktop app).</summary>
         public static bool PauseInBackground => Bool("pauseInBackground", true);
         public static bool UpdateCheck => Bool("updateCheck", true);
-        public static string UiScale => Str("uiScale", "standard", "compact", "standard", "large");
+        public static string UiScale => Str("uiScale", "standard", Accessibility.UI_SCALE_IDS);
         /// <summary>The Graphics preset (GraphicsQuality): Ultra, High, Balanced or Low.</summary>
         public static string Graphics => Str("graphics", "high", "ultra", "high", "balanced", "low");
         /// <summary>Upscaling: Auto and AMD FSR scale a lower render resolution up sharply; Off draws at full resolution.</summary>
@@ -81,8 +82,8 @@ namespace WareFlow.Game
         /// <summary>How much the upscaler sharpens, 0 to 1.</summary>
         public static float Sharpness => Mathf.Clamp01((float)Num("sharpness", 0.5));
 
-        /// <summary>The HUD's scale for the UI size setting (the original's UI_SCALE).</summary>
-        public static float UiScaleFactor => UiScale == "compact" ? 0.9f : UiScale == "large" ? 1.15f : 1f;
+        /// <summary>The HUD's scale for the UI size setting (the original's UI_SCALE, and 125 % and 150 % beyond it: Accessibility.UI_SCALES).</summary>
+        public static float UiScaleFactor => Accessibility.UiScaleFactor(UiScale);
 
         /// <summary>Edge scrolling: the view pans while the pointer rests at the edge of the screen (CameraRig).</summary>
         public static bool EdgePan => Bool("edgePan", false);
@@ -92,6 +93,27 @@ namespace WareFlow.Game
         public static string VestPalette => Str("vestPalette", "standard", "standard", "distinct");
         /// <summary>The developer tools (the debug panel), when this copy offers them (<see cref="DevToolsOffered"/>).</summary>
         public static bool DevTools => Bool("devTools", false);
+
+        /// <summary>High contrast (Settings → Accessibility): the HUD's tokens take it when the HUD starts (Theme.UseHighContrast).</summary>
+        public static bool HighContrast => Bool("highContrast", false);
+        /// <summary>Camera speed: keyboard and edge panning, turning and zooming go this much faster, 0.5 to 2 (CameraRig).</summary>
+        public static float CameraSpeed => (float)Accessibility.CameraSpeed(Num("cameraSpeed", 1));
+        /// <summary>Pause while reading: the controls help and Settings over the game stop the clock while they are open (Hud.WatchReadingPause).</summary>
+        public static bool PauseWhileReading => Bool("pauseWhileReading", false);
+        /// <summary>The level of the sounds placed in the world (doors, pallets, beepers), 0 to 1 under Volume (GameAudio).</summary>
+        public static float WorldVolume => (float)Level("worldVolume");
+        /// <summary>The level of the sounds in the ear (notices, warnings, cash, clicks), 0 to 1 under Volume (GameAudio).</summary>
+        public static float AlertVolume => (float)Level("alertVolume");
+        /// <summary>The level of the background bed (engines, motors, the yard, rain, rollers), 0 to 1 under Volume, with Ambience on (GameAudio).</summary>
+        public static float AmbienceVolume => (float)Level("ambienceVolume");
+
+        /// <summary>A sound level setting, 0 to 1 (full when it was never set).</summary>
+        public static double Level(string key) => Accessibility.Level(Num(key, 1));
+
+        static readonly string[] SLIDERS = { "volume", "sharpness", "worldVolume", "alertVolume", "ambienceVolume" };
+
+        /// <summary>A setting a slider changes as it is dragged: the Settings card is not made again for it, which would drop the drag.</summary>
+        public static bool FromSlider(string key) => Array.IndexOf(SLIDERS, key) >= 0;
 
         /// <summary>
         /// Whether this copy offers the developer tools (the original's DEV_TOOLS): always in the editor, and in a player
@@ -116,7 +138,9 @@ namespace WareFlow.Game
         /// <summary>
         /// Less motion, from Settings → Reduced motion or the system's own preference (Windows: Show animations off, which
         /// is what the original's browser engine reads as prefers-reduced-motion): the camera snaps instead of gliding and
-        /// never coasts, the scanning arm holds still, the conveyors' rollers and trays stand, the floating texts only fade.
+        /// never coasts, the scanning arm holds still, the conveyors' rollers and trays stand, the floating texts only fade,
+        /// the selection's brackets, the target's ring and the pins hold still, figures change without counting up and the
+        /// notices' timer bars are not drawn. The camera still moves when the player moves it.
         /// </summary>
         public static bool Calm => ReducedMotion || SystemReducedMotion();
 
@@ -177,15 +201,17 @@ namespace WareFlow.Game
         public static void Set(string key, JToken value)
         {
             Data[key] = value;
+            // written whole or not at all (a half-written file would be read as no settings at the next launch)
+            string why;
             try
             {
-                Directory.CreateDirectory(GameRunner.SaveDir);
-                File.WriteAllText(FilePath, Data.ToString());
+                why = SafeFile.WriteAtomic(FilePath, Data.ToString(), null);
             }
             catch (Exception e)
             {
-                Debug.LogWarning($"WareFlow: settings could not be written ({e.Message}).");
+                why = e.Message;
             }
+            if (why != null) Debug.LogWarning($"WareFlow: settings could not be written ({why}).");
             if (key == "vestPalette") SyncVestPalette();
             Changed?.Invoke(key);
         }

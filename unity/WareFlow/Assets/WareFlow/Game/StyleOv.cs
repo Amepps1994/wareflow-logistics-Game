@@ -27,7 +27,7 @@ namespace WareFlow.Game
         /// <summary>A label's progress track: ink at 10 %.</summary>
         public static readonly Color LabelTrack = new Color(20 / 255f, 32 / 255f, 59 / 255f, 0.1f);
         /// <summary>The hover hint's box: ink at 96 %.</summary>
-        public static readonly Color TooltipBg = new Color(Theme.Ink900.r, Theme.Ink900.g, Theme.Ink900.b, 0.96f);
+        public static Color TooltipBg => new Color(Theme.Ink900.r, Theme.Ink900.g, Theme.Ink900.b, 0.96f);
 
         /// <summary>A colour as rich text wants it (#rrggbb).</summary>
         public static string Hex(Color c) => "#" + ColorUtility.ToHtmlStringRGB(c);
@@ -390,7 +390,7 @@ namespace WareFlow.Game
 
         // ------------------------------------------------------------------------------------------------- icons
 
-        public enum Glyph { x, info, circleCheck, triangleAlert, circleAlert, minus, chevronDown, trendingUp, graduationCap, calendarClock, mouse, keyboard, target, award, lockIcon }
+        public enum Glyph { x, info, circleCheck, triangleAlert, circleAlert, minus, chevronDown, trendingUp, graduationCap, calendarClock, mouse, keyboard, target, award, lockIcon, hand }
 
         public static GlyphView Icon(Glyph g, float size, Color tint) => new GlyphView(g, size, tint);
 
@@ -574,6 +574,35 @@ namespace WareFlow.Game
                         p.LineTo(V(17, 11));
                         p.Stroke();
                         break;
+                    case Glyph.hand:
+                    {
+                        // three fingers, each up one side, round its tip and down the other
+                        void Finger(float x0, float y0, float tipY, float y1)
+                        {
+                            p.BeginPath();
+                            p.MoveTo(V(x0, y0));
+                            p.LineTo(V(x0, tipY));
+                            p.Arc(V(x0 + 2, tipY), 2 * k, Deg(180), Deg(360), ArcDirection.Clockwise);
+                            p.LineTo(V(x0 + 4, y1));
+                            p.Stroke();
+                        }
+                        Finger(14, 6, 6, 11);
+                        Finger(10, 6, 4, 10);
+                        Finger(6, 14, 6, 10.5f);
+                        // the little finger, the side of the palm and the thumb curled in
+                        p.BeginPath();
+                        p.MoveTo(V(18, 8));
+                        p.Arc(V(20, 8), 2 * k, Deg(180), Deg(360), ArcDirection.Clockwise);
+                        p.LineTo(V(22, 14));
+                        p.Arc(V(14, 14), 8 * k, Deg(0), Deg(90), ArcDirection.Clockwise);
+                        p.LineTo(V(12, 22));
+                        p.BezierCurveTo(V(9.2f, 22), V(7.5f, 21.14f), V(6.01f, 19.66f));
+                        p.LineTo(V(2.41f, 16.06f));
+                        p.Arc(V(3.825f, 14.65f), 2 * k, Deg(135), Deg(315), ArcDirection.Clockwise);
+                        p.LineTo(V(7, 15));
+                        p.Stroke();
+                        break;
+                    }
                 }
             }
         }

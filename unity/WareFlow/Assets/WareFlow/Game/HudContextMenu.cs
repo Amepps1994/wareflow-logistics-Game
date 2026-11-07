@@ -55,9 +55,9 @@ namespace WareFlow.Game
         Vector2 worldClickPos;
 
         // ContextMenu.module.css: the row under the keys or the pointer on blue 50 with its label in blue 700; danger in red 700
-        static readonly Color MenuActiveBg = Theme.Blue50;
-        static readonly Color MenuActiveInk = Theme.Blue700;
-        static readonly Color MenuDanger = Theme.Red700;
+        static Color MenuActiveBg => Theme.Blue50;
+        static Color MenuActiveInk => Theme.Blue700;
+        static Color MenuDanger => Theme.Red700;
         static readonly Color OvMenuRowIdle = new Color(0, 0, 0, 0);
 
         bool WorldMenuOpen => worldMenuItems != null;
@@ -415,11 +415,11 @@ namespace WareFlow.Game
                 foreach (var a in own) items.Add(ToItem(a));
                 var show = rf;
                 if (!selIsTarget) items.Add(new WorldMenuItem { id = "select", label = "Show details", run = () => Select(show, false) });
-                items.Add(new WorldMenuItem { id = "focus", label = "Focus camera", hint = "F", run = () => CamRequestFocus(show, false) });
+                items.Add(new WorldMenuItem { id = "focus", label = "Focus camera", hint = Keybinds.Cap("focus"), run = () => CamRequestFocus(show, false) });
                 // with the roof closed a click inside lands on the building: the floor a forklift is sent to is under it
                 bool roofOn = rf.kind == EntityKind.warehouse && sel?.kind == EntityKind.forklift && GameSettings.Cutaway == "off";
                 if (m.subtitle == null && sel != null && !selIsTarget)
-                    m.subtitle = roofOn ? $"Open the roof (C) to give {sel.id} orders inside" : $"No orders for {sel.id} here";
+                    m.subtitle = roofOn ? $"Open the roof ({Keybinds.Cap("roof")}) to give {sel.id} orders inside" : $"No orders for {sel.id} here";
             }
             else if (items.Count == 0)
             {
@@ -464,7 +464,7 @@ namespace WareFlow.Game
         {
             public string dockId;
             public int number;
-            /// <summary>free, busy, offline or assigned.</summary>
+            /// <summary>free, busy, offline, assigned, or refused (the command turns this truck down there).</summary>
             public string state;
             public string detail;
             public bool recommended;
@@ -505,12 +505,15 @@ namespace WareFlow.Game
 
         public static bool CanTakeDock(Truck t) => t.spawned && (t.status == TruckStatus.approaching || t.status == TruckStatus.waitingAtGate || t.status == TruckStatus.queued);
 
-        /// <summary>One "Assign Dock N" option per dock, with availability and a recommendation.</summary>
+        /// <summary>
+        /// One "Assign Dock N" option per dock, with availability and a recommendation. A door the command would refuse
+        /// this truck (GameCommands.DockRefusal) is off, its hint the refusal's own words, and never recommended.
+        /// </summary>
         public static List<DockOption> DockOptionsForTruck(GameState s, GameCommands cmd, Truck t)
         {
             var sh = s.shipments[t.shipmentId];
             var docks = DocksByNumber(s);
-            var free = docks.Filter(d => d.status != DockStatus.offline && string.IsNullOrEmpty(d.truckId));
+            var free = docks.Filter(d => d.status != DockStatus.offline && string.IsNullOrEmpty(d.truckId) && GameCommands.DockRefusal(s, t, d) == null);
             string staged = t.direction == TruckDirection.outbound ? sh?.plannedDock : null;
             var best = (staged != null ? free.FindFirst(d => d.id == staged) : null) ?? free.FindFirst(d => Fits(d, t.direction)) ?? (free.Count > 0 ? free[0] : null);
             var o = new List<DockOption>();
@@ -536,6 +539,13 @@ namespace WareFlow.Game
                     if (d.queue.Count > 0) detail += $" · {d.queue.Count} queued";
                 }
                 if (staged == d.id && st != "assigned") detail += " · order staged here";
+                // a door the command turns this truck down at says why, in the command's words
+                string refusal = st == "free" || st == "busy" ? GameCommands.DockRefusal(s, t, d) : null;
+                if (refusal != null)
+                {
+                    st = "refused";
+                    detail = refusal;
+                }
                 bool queue = st == "busy";
                 string truckId = t.id, dockId = d.id;
                 var action = new Act
@@ -544,7 +554,7 @@ namespace WareFlow.Game
                     label = queue ? $"Queue for {DockName(d)}" : $"Assign {DockName(d)}",
                     hint = detail,
                     primary = best?.id == d.id,
-                    disabled = st == "offline" || st == "assigned" || !CanTakeDock(t),
+                    disabled = st == "offline" || st == "assigned" || st == "refused" || !CanTakeDock(t),
                     run = () => cmd.AssignDock(truckId, dockId),
                 };
                 o.Add(new DockOption { dockId = d.id, number = d.number, state = st, detail = detail, recommended = best?.id == d.id, action = action });
@@ -782,13 +792,14 @@ namespace WareFlow.Game
                     run = () => cmd.RepairDock(did),
                 });
             }
-            if (string.IsNullOrEmpty(d.truckId) && d.status != DockStatus.offline && d.conveyor != DockConveyor.fitting)
+            if (string.IsNullOrEmpty(d.truckId) && d.status != DockStatus.offline)
             {
-                // a conveyor door takes deliveries only
+                // only the trucks the command takes here: a conveyor door takes deliveries only, a hub's loading door orders
+                // only, and a door being fitted with a conveyor only the truck of the order already staged there
                 int n = 0;
                 foreach (var t in WaitingTrucksFor(s))
                 {
-                    if (d.conveyor == DockConveyor.fitted && t.direction != TruckDirection.inbound) continue;
+                    if (GameCommands.DockRefusal(s, t, d) != null) continue;
                     if (n++ >= 4) break;
                     string tid = t.id;
                     o.Add(new Act

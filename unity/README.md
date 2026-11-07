@@ -22,26 +22,43 @@ Play. The title screen opens over a live world: Continue, New game (with the gui
 three save slots (load, export, delete), Import a save, Settings and Quit. Untick **Show Title** on the WareFlow
 object's Game Runner to go straight into a game (slot 1 if it holds a career; tick **Unit** for a new career's unit).
 
-- Space pauses and resumes; 0, 1, 2, 4 and 8 set the speed, as in the original game.
-- Right-drag turns the camera, middle-drag or WASD and the arrow keys pan, the wheel zooms, Q and E turn.
-- Click a truck, forklift, door or person for its panel and orders (dock assignment, hold, priority, staging, send
-  away; charge, automatic work, service; door repair and direction).
-- Decisions come up as a card at the bottom with their options and timer.
+- Space pauses and resumes; the top row's 1, 2, 3 and 4 set 1×, 2×, 4× and 8× by where the keys sit (as in the
+  original game), and the number pad's 1, 2, 4 and 8 the speed they name.
+- Left-drag pans the camera, middle-drag turns it (snapping to the nearest 90° step on release) and the wheel zooms
+  towards the pointer; W A S D and the arrow keys pan and Q and E turn it 90° (all by where the keys sit), + and −
+  zoom. With Edge scrolling on (Settings → World) a pointer resting at the window's edge pans too. On a touchscreen
+  one or two fingers pan, a pinch zooms and a two-finger twist turns.
+- Click a truck, forklift, person, pallet, dock, slot or the warehouse for its panel and orders (dock assignment,
+  hold, priority, staging, send away; charge, automatic work, service; door repair, direction and conveyor); a double
+  click also focuses the camera on it. Right-click (or a long press) opens the orders menu for what is under the
+  pointer: the selected unit's orders aimed there (a truck to a dock, a staging bay or the gate; a forklift to a
+  pallet, a slot, a dock, a docked truck, a charger or the floor), then that thing's own actions.
+- Decisions come up as cards at the top of the left column, with their options and timer.
 - The career on screen is saved to its slot every 30 seconds of play, on Main menu (the account menu under the
   profile badge, top right) and on quitting
   (`%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\saves\slot1.json` … `slot3.json`; the save format is the original
   game's, field for field, so a save exported from the original imports here). Settings live beside them in
   `settings.json`, and the window's size and place in `window-state.json`. `-wareflowSaveDir <folder>` on the command
-  line uses another folder (checks).
+  line uses another folder (checks). Each save keeps the one before it as `slotN.json.bak`, and a deleted career is
+  kept as `slotN.json.deleted`. A slot that cannot be read says so on the title screen (or that a newer version of
+  WareFlow wrote it), can still be exported as it is, and offers Restore the backup when its `.bak` loads: the backup
+  takes its place and the file that could not be read is kept beside it as `slotN.json.unreadable`.
 - F11 or Alt+Enter switch fullscreen in a built player (Settings → Display → Fullscreen too).
-- / puts the cursor in the search box (trucks, forklifts, people, pallets, docks, sites). Settings → Controls moves
-  any single-key shortcut to another key; the help (H) shows the keys as bound.
+- / puts the cursor in the search box (trucks, forklifts, people, pallets, docks, sites). Settings → Controls (on the
+  title screen, or from the top bar's gear over a game) moves any single-key shortcut to another key (Esc gives up);
+  the help (H) lists the mouse, touch and keyboard controls, with the keys as bound.
 - The player's profile (name, job title, badge colour) is kept in `saves/profile.json`, beside the slots and never
   inside a save. Replay the guided shift (account menu) starts a practice run that saves nothing; Back to my career
   returns to the career as it was left.
 - Developer tools (Settings → Advanced) are offered in the editor and in a player started with `-wareflowDevTools`
   (or the original's `--dev-tools`): the backtick key then opens the debug panel. A career changed with it is marked
   on its saved game.
+- Settings → Accessibility: High contrast (darker ink and lines, solid panels, a ring round the control in use, bolder
+  selection brackets; from the next start), Camera speed (0.5× to 2× for the keys, the edges, the wheel and the middle
+  button) and Pause while reading (the help and Settings over the game stop the clock; a pause or a speed the player
+  set stands). Interface size (Display) goes to 150 %, as far as the window has room for a 1280 × 720 HUD; Reduced
+  motion (World) also stills the selection, the pins, the counting figures and the notices' timer bars; Sound has a
+  level for each kind of sound. All are off or at the game's own values unless the player changes them.
 
 ## Building the Windows player
 
@@ -50,7 +67,7 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
   -executeMethod WareFlow.Game.EditorTools.BuildTools.Windows
 ```
 
-(or WareFlow > Build Windows player in the editor) builds `unity/Build/WareFlow/WareFlow.exe` with the sounds' credits
+(or WareFlow > Build Windows player in the editor) builds `unity/Build/WareFlow/WareFlow.exe` with its credits and licences
 beside it. `WareFlow.exe -wareflowSmoke -wareflowShot shot.png` checks a build: a new game that never touches the saves,
 the screen written to the picture after ten seconds, then it quits. Nothing signs or publishes the build;
 `unity/Installer/build-installer.ps1` packs it into an installer (below). The GitHub copy only checks for a newer
@@ -63,6 +80,13 @@ version from `Game/GameVersion.cs` (**2.0.0**: the Unity game follows the origin
 also leaves fullscreen switching and the single copy to the game itself (Unity's own Alt+Enter and Force Single
 Instance are off). The exe's file properties still show Unity's engine version: Unity writes no product version
 there, and the installer and Settings → Apps carry 2.0.0 instead.
+
+After a build it copies the credits and licences beside the exe: `SOUND-CREDITS.md` (from `Resources/Audio/CREDITS.md`),
+the fonts' `OFL.txt` (from `Resources/Fonts`) and `THIRD-PARTY-NOTICES.txt` (from `Game/Editor`: what else the player
+contains, Newtonsoft.Json, Unity's runtime and its packages, with the licence of each and the packages' own notices in
+full). A build that cannot copy one of them fails. When a package changes version or another one comes into the
+player, update the notices: `ShippedNoticesTests` fails until they name each package at the version
+`Packages/packages-lock.json` locks. Each one's record is in `docs/steam/asset-license-inventory.csv`.
 
 ## The desktop game
 
@@ -97,8 +121,12 @@ pwsh unity/Installer/build-installer.ps1
 packs `unity/Build/WareFlow` into `unity/Build/WareFlow-Setup-2.0.0.exe` (about 27 MB) with `unity/Installer/WareFlow.nsi`
 and the NSIS that electron-builder keeps in its cache (`%LOCALAPPDATA%\electron-builder\Cache\nsis\nsis-3.0.4.1`, on
 the PC from the original's builds; `-MakeNsis` points at another NSIS 3). It lists the player's files for the
-installer and the uninstaller (leaving out Unity's "don't ship" folders), takes the version from `GameVersion.cs`
-and builds with warnings as errors. `-PlayerDir`, `-OutDir` and `-Version` change the defaults; `-LatestYml` also
+installer and the uninstaller from a fixed list: `WareFlow.exe`, `UnityPlayer.dll`, `WareFlow_Data`,
+`MonoBleedingEdge`, the credits and licences above (a player without one is refused), and
+`UnityCrashHandler64.exe`, `D3D12`, `dstorage.dll` and `dstoragecore.dll` when the build has them. Anything else in
+the folder (a log, a screenshot, a file an older build left) is named in a warning and left out, and Unity's "don't
+ship" folders quietly; nothing in the folder is changed or deleted. It takes the version from `GameVersion.cs` and
+builds with warnings as errors. `-PlayerDir`, `-OutDir` and `-Version` change the defaults; `-LatestYml` also
 writes `latest.yml` beside it (see below). It installs nothing and runs nothing.
 
 The installer does what the original's electron-builder installer did (`electron-builder.yml`, `desktop/installer.nsh`):
@@ -139,6 +167,15 @@ The .NET 9 SDK is all it needs. `pwsh unity/Sim/test.ps1 --filter LayoutTests` r
 C# simulation with the TypeScript game: the layouts, the maths, seven whole-game scenarios over up to three game days
 (every value of the game state at every snapshot), and four saved careers from 1.4.0 to 1.11.0 loaded and played on as
 a network of sites.
+
+On GitHub, `.github/workflows/unity-sim.yml` runs them on a Windows runner. A push to main or a pull request that
+touches `unity/` builds the tools, runs `acceptance` and every test but the eight slowest whole-game comparisons with
+the TypeScript game (`SimTests`, `ViewTests`, `StorageViewsTests`, `TrafficViewsTests`, `TrafficCauseTests`,
+`DayReportTests`, `ServiceAdviceTests` and `OffPeakAdviceTests`), which leaves nine in ten of the cases and about five
+minutes on the PC held to four processors. At night, when main has changed under `unity/`, `tests/fixtures/peaks` or the
+workflow since the last nightly that passed (or that cannot be told, as before the first), and on Run workflow, the
+whole suite runs, then `peaks --baseline=tests/fixtures/peaks/baseline-hub.json`, whose numbers must also equal
+the baseline's. The quick set here is `pwsh unity/Sim/test.ps1 --filter "<the filter in the workflow>"`.
 
 ### The original's unit tests
 
@@ -253,13 +290,132 @@ is written to `-shotOut` itself). Leave out `-quit`: it quits once the pictures 
 `run:80000` takes the noon game into the evening), `zoom:D` clears the selection and sets the camera's distance,
 `look:x:z:d` closes the panel and puts the camera on a plan point (`look:x:z:d:yaw:pitch` turns it too; yaw 15 looks
 north, 195 south), `cutaway:on` (off, auto, setting) overrides the Cutaway setting for the pictures that follow, `weather:rain` (snow, fog, overcast, site) forces
-the weather, `cash:N`, `level:x`, `upgrade:Id` and `conveyor:D1` set the game up, `title:menu` and
+the weather, `cash:N`, `level:x`, `upgrade:Id` and `conveyor:D1` set the game up, `assign:TRK-2481:N1` gives a truck
+a door as its Assign button does, `title:menu` and
 `title:settings` open the title screen, and with `-shotSaves -wareflowSaveDir <folder>` also `new:quick`,
 `new:guided`, `save:x`, `import:<file>` and `load:N` work the save slots in that folder. `-shotUnit` starts the
 parcel hub. The HUD's own states: `account:menu` (`editor`, `off`), `settings:game` (Settings over the game; `off`),
 `search:TRK` (`off`), `debug:on`, `help:on` (each `off` too) and, only with `-wareflowSaveDir`, `profile:Name|Title|badge`
 or `profile:skip`. Steps cannot hold spaces (PowerShell's Start-Process does not quote them); without a profile in
 the saves folder the title screen opens on the profile form, as the original's first launch.
+
+Steps for the states a player reaches only when something goes wrong or a key is pressed:
+
+- `savefail:on` makes the career's saves fail for real and saves, so the "Saving failed" card comes up with the
+  system's reason (SafeFile writes a slot's text to `slotN.json.tmp` first: the step makes a folder of that name);
+  `savefail:off` takes away only that folder and saves again, and the card goes. Only with
+  `-shotSaves -wareflowSaveDir <folder>` and a career in a slot: the run's game is in slot 1 only while the folder has
+  no slot 1, so give each run an empty folder (or put `new:quick` first). The folder also goes when the run ends.
+- `rebind:focus:k` opens Settings over the game scrolled to its Controls rows, sets the shortcut's row waiting for a
+  key as a click on its key does, and hands it the key as a key press does (Settings → Controls' `BindPress`).
+  `rebind:focus` leaves the row waiting ("Press a key…"), `rebind:focus:Escape` gives up, and a fixed key
+  (`rebind:goals:w`) shows the note that refuses it. The ids are `Keybinds.SHORTCUTS`' (`focus`, `nextIssue`, `goals`,
+  `page`, `schedule`, `reset`, `overview`, `operations`, `roof`, `labels`, `search`, `help`). The binding is kept in
+  the settings file, so only with `-wareflowSaveDir`; `settings:off,help:on` after it shows the new key in the help.
+- `pickup:FL-01:PAL-1034` gives a forklift a pick-up order as its orders menu does, and
+  `pickup:FL-01:first-in-truck:TRK-2481` orders it to a pallet still aboard that truck that no forklift is on its way
+  to; either id may be `first` (the first forklift free to take an order, the first inbound truck at a door the
+  forklifts unload). `breakdown:FL-01` breaks the forklift down now as the random breakdown event does to the one it
+  picks (the debug command `BreakDownForklift`, which marks the career as the debug tools do), so its card comes up.
+  `breakdown:picked` and `forklift:picked` name the forklift of the last pickup step.
+- `buy:buyForklift` buys an upgrade as the Upgrades tab's Buy does: its message, and the note of what the forecast
+  expected it to ease, which the report of the day after the purchase reads out under "Since your upgrade"
+  (`upgrade:Id` buys through the command alone, with no note). `report:next` runs on to the next midnight, so that
+  day's report opens (with Settings' Day report on, as a fresh `-wareflowSaveDir` has it).
+
+Recipes for them (the classic opening, seed 20481; the pick-up and report numbers were checked on the same game in
+the simulation):
+
+```
+$unity = "C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe"
+$shot = "-batchmode", "-projectPath", "unity/WareFlow", "-executeMethod", "WareFlow.Game.EditorTools.HudShot.Run"
+# the "Saving failed" card, then the same game saving again (hud-savefail-on.png, hud-savefail-off.png)
+& $unity @shot -shotOut save.png -shotSaves -wareflowSaveDir "$env:TEMP\wf-shot-saves-$(Get-Random)" -shotTicks 3000 `
+  -shotTab overview -shotSelect savefail:on,savefail:off
+# a row waiting, the new key in its row, a refused key, and the help with the new key
+& $unity @shot -shotOut keys.png -wareflowSaveDir $env:TEMP\wf-shot-keys -shotTab overview `
+  -shotSelect rebind:focus,rebind:focus:k,rebind:goals:w,settings:off,help:on
+# at 3,000 ticks TRK-2481 is unloading at D1 and FL-01's forks are empty: its order for a pallet aboard, its panel,
+# then the breakdown card saying that order is cancelled
+& $unity @shot -shotOut fault.png -shotTicks 3000 -shotTab overview `
+  -shotSelect pickup:FL-01:first-in-truck:TRK-2481,forklift:FL-01,breakdown:FL-01
+# bought at 00:40 on day 2; the day 3 report (the last picture) has the "Since your upgrade" line
+& $unity @shot -shotOut report.png -shotTicks 180000 -shotTab overview -shotSelect buy:buyForklift,report:next,report:next
+```
+
+The pick-up also works with `pickup:first:first-in-truck:first,breakdown:picked` at 12,000 or 36,000 ticks (FL-02
+and TRK-2497, TRK-2505); at the default 27,000 no inbound truck is at a forklift door. Each `report:next` runs up to a
+day of ticks, so the last recipe takes a while.
+
+## Benchmark
+
+A built player measures itself (backlog PERF-BENCH): `Game/BenchRun.cs` times the Graphics presets and
+`Game/LeakCheck.cs` counts what rebuilding the world leaves behind. Neither reads or writes a save slot or the
+window's saved size and place, and a copy of the game already running does not stop them. Each run gets a folder of
+its own for its settings (the bench refuses to run without one: it changes the Graphics setting, which is saved):
+
+```
+$b = "$env:TEMP\wareflow-bench"; New-Item -ItemType Directory -Force $b | Out-Null
+$exe = (Resolve-Path unity/Build/WareFlow/WareFlow.exe).Path
+$p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowBench $b\hub.csv -wareflowSaveDir $b\saves-hub -logFile $b\hub.log -screen-fullscreen 1 -screen-width 1920 -screen-height 1080"; $p.ExitCode
+$p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowBench $b\classic.csv -wareflowBenchClassic -wareflowSaveDir $b\saves-classic -logFile $b\classic.log -screen-fullscreen 1 -screen-width 1920 -screen-height 1080"; $p.ExitCode
+$p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowLeakCheck $b\leaks.csv -wareflowSaveDir $b\saves-leaks -logFile $b\leaks.log"; $p.ExitCode
+```
+
+(paths without spaces: Start-Process passes the line as it is). Each exits 0 when it ran through (the leak check: and
+the counts came back, below) and nothing logged an error or an exception, 1 otherwise, and always quits by itself.
+Keep the mouse off the window while the bench runs.
+
+**The bench** (`-wareflowBench <csv>`) opens a new career's parcel hub (`-wareflowBenchClassic`: the classic
+three-dock building) from seed 20481 without the title screen, runs it on 75,600 ticks to 15:00 on day 1, the
+afternoon rush (`-wareflowBenchTicks N` for another hour; 10,800 ticks are an hour), and plays on at 1× with v-sync
+and the frame cap off. The camera holds four views in turn, a quarter of the time each: the view a game opens on, the
+whole site, the dock doors close in from the yard, and the warehouse floor from above. The HUD stays as a game
+opens. For each Graphics preset (Ultra, High, Balanced, Low) it warms up for 8 s and measures 10 s: about 75 s in
+all after loading. It writes
+
+- `hub.csv`, a row per preset: the screen and the world's render scale, frames, fps, frame time mean, p50, p95,
+  p99 and max (from the unscaled frame time), main-thread, render-thread and GPU time (ms a frame), batches, draw
+  calls, set-pass calls, triangles and vertices (a frame), managed allocation (bytes a frame), the memory in use and
+  the managed heap (MB), the renderers in the scene, the trucks on site and the site's forklifts, pallets and staff,
+  the site clock, the GPU, the graphics API and the versions;
+- `hub.json`, the same rows with the computer (GPU, its driver and memory, CPU, RAM, Windows), the screen, the load
+  time (from launch to the game's third frame) and the run-on time, the settings that bear on it (upscaler, render
+  scale), and which profiler counter each column read;
+- `hub-counters.txt`, every profiler counter the player offers (category, name, unit);
+
+and a line per preset in the log (`WareFlow bench: hub ultra: … fps; frame time p50 …`).
+
+The columns after the frame times come from Unity's profiler counters (`ProfilerRecorder`), by the names in Unity
+6.6's counters reference: `CPU Main Thread Frame Time`, `CPU Render Thread Frame Time` (the manual lists both as
+available in a release player when Frame Timing Stats is on, which Player Settings leaves off, and also says a
+ProfilerRecorder does not need it), `GPU Frame Time`, `Draw Calls Count`, `SetPass Calls Count`, `Triangles Count`,
+`Vertices Count`, `Total Used Memory` (available in a release player), `Batches Count` (no longer in the reference:
+expect it blank; draw calls stand in) and `GC Allocated In Frame` (a development player only). A counter that gives
+nothing leaves its column blank, never 0. `gc_growth_bytes_per_frame` is filled in any player: the managed heap's
+growth from frame to frame, added up (it misses what a collection frees in the same frame, so it is an estimate from
+below). **UNTESTED**: no player has run the bench yet; the first run's `-counters.txt` and the `counters` list in the
+JSON show which names this player fills.
+
+**The leak check** (`-wareflowLeakCheck <csv>`) opens the classic building from the same seed, runs it on an hour and
+pauses it, then turns its first door to Outbound and back ten times through the dock panel's command, starts a new
+game five times (Quick start's way, unsaved), opens Riverside in the last one (the debug commands' level-up and cash
+pay for it) and switches the view between the two sites twenty times. A quarter of a second after each rebuild a row
+goes to the CSV: the world's own meshes alive (`OwnedMesh.Live`, the debug panel's "world"), every mesh loaded (its
+"in all"), the materials, textures and game objects, and the memory in use. It exits 0 when, for each kind of rebuild
+(door outbound, door back, new game, a switch to each site), both mesh counts stay within 2 % (at least 4) of where
+the first rebuild of that kind left them and every step did rebuild the world; the `ok` and `note` columns name a row
+that did not. The materials, textures, game objects and memory are logged at the end, first to last, without deciding
+the exit code. The verdict, the percentiles and the CSV text are `Game/CheckReport.cs`, which has no Unity in it and is
+checked by `CheckReportTests`; the checks themselves are **UNTESTED** (never run in a player).
+
+**Which GPU.** Unity's `-force-device-index <n>` (a Standalone Player argument, for Direct3D 11 and 12 and Vulkan)
+renders on the GPU with that index in DXGI's order, where 0 is usually the one the main display is plugged into. On
+the PC (RTX 5070 Ti and Intel Graphics) run the bench with `-force-device-index 0` and `-force-device-index 1` and read
+`gpu_name` in the CSV to see which ran. Windows' own choice per app does the same from Settings → System → Display →
+Graphics: add `WareFlow.exe`, then Options → Power saving (the Intel GPU) or High performance (the RTX). A GPU the
+display is not plugged into hands each frame across to the one it is, which costs a little; for the integrated GPU's
+own numbers, plug the display into the motherboard. **UNTESTED**: neither way has been tried with this player.
 
 ## The world
 
@@ -290,7 +446,9 @@ moving loads; the last three made by `Game/SoundSynth.cs`), and the few loudest 
 get a loop of their own, panned across the screen and pitched by their speed. Everything is heard from where the camera
 looks (full within 15 m, gone by 70 m, louder closer in); the simulation's one-off sounds play where they happen, panned
 and rate-limited as the original's, with a synth standing in for any sample that is missing. Pausing silences the
-vehicles, the Ambience setting the loops, and a minimised window everything.
+vehicles, the Ambience setting the loops, and a minimised window everything. Under Volume, Settings → Sound sets a
+level for each kind: World sounds (the one-offs placed in the world), Alerts and clicks (the notices' chimes and
+warnings, cash and the HUD's clicks, heard in the ear) and the Ambience level (the loops and the vehicles' voices).
 
 ## The HUD
 

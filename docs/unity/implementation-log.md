@@ -1,0 +1,335 @@
+# WareFlow (Unity) implementation log
+
+Stages 1 and 2 of the 2026-11-06 master brief, on branch `claude/project-thread-5sd3tn` in `.worktrees/brief-2.1`
+(from main `9c16f93`). Sections 1 to 6 are stage 1; section 7 is stage 2. Andrew approved pushing the branch on
+2026-11-06; it was pushed on 2026-11-07 with these docs, with no pull request, tag or release. Evidence labels: **VERIFIED** (run and observed), **CODE REVIEWED** (read, and
+compiled where stated), **UNTESTED**, **BLOCKED**. Defect IDs are the [audit](project-audit.md)'s; package IDs are the
+[backlog](improvement-backlog.md)'s.
+
+## 1. How the work was done
+
+1. Phase 0 audit (eight area readers and a critic) and a baseline: tests, player build, screenshots.
+2. Seven packages built in parallel, each in its own git worktree from `9c16f93`, each told to change no simulation
+   behaviour (F alone excepted, as a bug fix gated by every parity fixture), to keep every TypeScript parity fixture
+   passing, and not to run Unity (one Library cannot be shared). Each compiled the Game code against Unity's assemblies
+   with a scratch project (Game, Game/Editor and the Sim, 0 warnings) and ran its own tests; A1, A2, E and F also ran
+   the whole suite on their branch.
+3. The seven branches merged with `--no-ff` (one conflict, section 3), then the whole suite, the acceptance check, the
+   peaks suite, a player build, a smoke run and HudShot pictures on the merged code.
+4. An independent review: five reviewers, one per area, and for each a skeptic who tried to refute every finding.
+   Confirmed findings were fixed, and the fix commits were checked again by a separate reviewer.
+
+## 2. The packages
+
+### A1. The guided first shift and the door choices match the parcel hub (BUG-06, BUG-07)
+
+- `GameCommands.DockRefusal(s, truck, dock)` (new, `Sim/Commands/TruckCommands.cs`): the refusal checks `AssignDock`
+  made, moved out unchanged so the HUD can ask before it offers. `AssignDock` calls it. VERIFIED: a theory compares it
+  with `AssignDock` for every truck and door at six openings (classic, hub, classic unit, both guided shifts, a classic
+  site with an offline door and one being fitted).
+- `Sim/UiModel/TutorialContext.cs` (new): what the tutorial card reads off the game, including the door the delivery
+  unloads at (`InboundDoor`: its assigned door, or else the best door `DockRefusal` accepts). The hub has its own
+  welcome, dock, unload, staff and (after the review) stock texts; the classic building's texts are pinned word for
+  word against literals captured before the change. VERIFIED (`FirstShiftDoorTests`, 10 cases, and the classic pins).
+- HUD: the tutorial card, the truck panel note and the yard pin name the same door; the truck panel's dock grid greys
+  a refused door with its reason and takes no click; the orders menu and (after the review) the dock panel's actions
+  list only the trucks a door takes. HudShot gained an `assign:<truck>:<door>` step. VERIFIED in pictures (section 5).
+
+### A2. The first order's payday and the order panel's lines (brief 1.3, 1.4)
+
+- `Sim/UiModel/OrderViews.cs` (new): an order's lines (needed, allocated, staged, loaded, short; received for a
+  delivery) counted the way the shipment system counts them, and what holds the order up: stock (which delivery
+  brings it and when, or a $450 reorder where the command would take one), the truck at its door, or a door. And the
+  guided shift's express order once it has left: on its way (arriving about hh:mm), then paid (+$, on time or how
+  late, penalties, XP). VERIFIED (`OrderViewTests`, 9 cases, including reading every view leaves the state's
+  fingerprint unchanged).
+- HUD: each product row of the order panel gets "N allocated · N staged · N loaded" (and "· N short" in amber and
+  words); the old "could not be allocated" note became the hold with a link and, when it applies, a Reorder button. A
+  first-order card sits under the tutorial card, once per career. VERIFIED in pictures; the Reorder button was not
+  clicked in a running game (UNTESTED there; the command is tested).
+- Not done: the payday shows no reputation change, because reputation is not recorded per shipment.
+
+### B. Save safety (BUG-02, 03, 08, 09, 12, 19, 20)
+
+- `Game/SafeFile.cs` (new): write to `path.tmp`, flush to disk, then `File.Replace` (keeping `slotN.json.bak` for
+  slots) or `File.Move`. Used by saves, import, settings, profile and window state. After the review, a replace that
+  fails part way (the old file moved aside, the new one not in place) puts the new text in place or the old text back.
+  VERIFIED (`SafeFileTests`, 13 cases: rotation, no BOM, folder made, a directory in the way, a read-only file, a held
+  file, a folder that denies new files, and the part-way states).
+- A failed save resets the 30 s autosave timer (no per-frame retry), sets `GameRunner.SaveError`, and shows a
+  persistent "Saving failed" card with Try again (and a line on the title screen); quitting with a failed save logs an
+  error naming the file that keeps the last good save. CODE REVIEWED and compiled; the card has not been seen on screen
+  (UNTESTED; backlog SAVE-NOTICE-SHOT).
+- Without the title screen, an existing slot 1 that was not loaded is never autosaved over (the game runs unsaved and
+  says so). CODE REVIEWED.
+- `savedAt` and the profile's `createdAt` are read as text, as written; Continue takes the latest career by time
+  (`Game/SlotOrder.cs`). VERIFIED by tests for the ordering and the profile.
+- The smoke check always quits: exit 0 with the picture written and no error logged, 1 otherwise. VERIFIED on the
+  built player (section 5).
+- Settings listeners are kept and removed in `OnDestroy`. CODE REVIEWED; two editor play sessions in a row not tried.
+
+### C. The controls the game describes (BUG-05, 10, 18)
+
+- The controls help (H) lists what the code reads: left click selects, right click gives orders, left drag pans,
+  middle drag turns, wheel zooms to the pointer, double click focuses, edge pan; the touch gestures; right-click
+  orders by selection; every keyboard key with the player's bindings, the layout's names for positional keys, the
+  debug key only with developer tools on and F11 only where there is a window to manage. The README says the same.
+  VERIFIED in the picture of the help; CODE REVIEWED against the input code by the review.
+- Settings → Controls takes a new key over a running game, and Esc gives up without closing Settings. CODE REVIEWED
+  (not tried by hand).
+- 8 is reserved for the speed keys; Shift+N reads the Shift keys, so Caps Lock no longer reverses N; every key hint
+  in the HUD names the key as bound; after the review the help offers "Shift+key back" only for a letter. CODE REVIEWED.
+
+### D. World memory (BUG-04, 14, 15, 23 part, 24)
+
+- `Game/OwnedMesh.cs` (new): a mesh built for one world object is destroyed with it; 51 call sites switched, shared
+  and cached meshes untouched (every one traced by the review). A debug-panel row counts world meshes and all meshes.
+  VERIFIED that the counter shows ("96 world · 252 in all" at 09:53 in a guided shift); the count across repeated
+  rebuilds has not been measured (UNTESTED).
+- A rebuild keeps the cutaway (walls, roof and office) as it stands. CODE REVIEWED.
+- Rain and snow reuse buffers made once; the world sync compares its keys in place and caches pallet colours, with
+  the same rebuild decisions as before (each input of the old keys checked by the review). CODE REVIEWED; no profiler
+  run (UNTESTED).
+
+### E. HUD truth (BUG-11, 16, 17, 21, 22, 23 part)
+
+- Status line: broken and in-service forklifts count as down, not busy (`Sim/UiModel/StatusLine.cs`). VERIFIED
+  (`StatusLineTests`).
+- Floats inside the building show only with the roof lifted. CODE REVIEWED.
+- The day report reads the upgrade notes the Upgrades tab writes ("Since your upgrade"). VERIFIED for the store and
+  report path (`DecisionNotesTests`); not seen in play.
+- Buying an upgrade or staffing the office clears the welfare cache, so the Staff tab updates while paused. VERIFIED
+  (`StaffWelfareViewTests`, which fail without the fix). No fixture or peaks scenario buys the breakroom or staffs the
+  office, and the peaks run reproduced the baseline exactly.
+- Sound credits name the five newer sounds; the collapsed operations panel is not rebuilt; the unused legacy decision
+  card and its per-frame work are gone. CODE REVIEWED.
+
+### F. The breakdown orphan, scenario tests, the acceptance check (BUG-01, BUG-13)
+
+- A breakdown during the player's pick-up order (pallet not yet lifted) now cancels that order; the pallet is freed,
+  the truck is unloaded and leaves, and the forklift goes back to automatic work after repair; the breakdown card says
+  so. VERIFIED (`BreakdownRecoveryTests`: failed before the fix, pass after).
+- Not fixed: the re-slot half. Either fix makes the `classic-demand` storage fixture count 6 re-slots where the
+  TypeScript game recorded 5, so it waits on D-PARITY (backlog RESLOT-1); its test is written and skipped with the reason.
+- `BriefScenarioTests` (7): one job per forklift over five minutes with four forklifts; a short order filled by a
+  later delivery; full storage; save and load mid-delivery books money once; delivering twice pays once; a 30-minute
+  autopilot run with invariants every second. VERIFIED (they cannot pass vacuously: each asserts its premise).
+- The acceptance tool's check H/I can fail again. VERIFIED by fault injection (the old check passed a fault, the new
+  one fails it).
+
+## 3. Merging and integration
+
+| Step | Result |
+| --- | --- |
+| Merge order F, A1, A2, B, C, D, E | one conflict: `Game/HudTutorial.cs` (A1 moved the card onto `TutorialContext`, C made its key hints follow the bindings); resolved by hand to keep both |
+| Game compile check after merging | 2 errors: A2's first-order card used the HUD's `careerSession`, which E removed. Fixed in `b34c9ae` (the card keys on the career on screen); then 0 warnings, 0 errors |
+| After-pictures | the in-transit card said "due at 09:27" beside the order panel's "Due at customer 09:57" (the deadline). Fixed in `385af30` ("arriving about") |
+
+## 4. Independent review
+
+Five reviewers (first shift and orders; saves; controls and HUD; world memory; the simulation fix and the merges) and
+five skeptics. World memory and the simulation fix and merges: no defects. Confirmed and fixed:
+
+| Finding | Package | Fix |
+| --- | --- | --- |
+| The dock panel's Actions still offered inbound deliveries at a hub's loading doors (A1 fixed the orders menu but not this copy) | A1 | `f9836fd` |
+| A short order's hint promised the delivery to this order; short orders take stock oldest first | A2 | `dc7057a` |
+| Reorder was offered past the credit line, where the command refuses it | A2 | `dc7057a` (+ test) |
+| A settings/profile/window file could be lost if Windows' replace failed part way with no backup name (PLAUSIBLE) | B | `b8c66d2` (+ tests) |
+| The help said "Shift+5 back" when next-issue is bound to a digit, which cannot work | C | `647312f` |
+| (not a review finding) the hub's stock step spoke of racks and a storage strategy | A1 | `86f133d` (+ test) |
+
+A second reviewer then checked those fix commits and found two more, both fixed:
+
+| Finding | Fix |
+| --- | --- |
+| The new hint "the oldest order first" is untrue at a hub: sorted cages go to the short order that must leave soonest (`InventorySystem.CrossDock`) | `dda710f`: "Short orders share its pallets as they come in, so this one may wait for a later delivery." |
+| With next-issue bound to a symbol typed with Shift (such as %), every press went back while the help said next | `3a3b481`: Shift goes back only on a letter with a capital, in the handler and the help |
+
+Refuted: the help leaving out the orders menu's own arrow keys (the original's behaviour, and not a global key).
+Confirmed but older than stage 1, put in the backlog: positional keys on non-US layouts (KEYS-LAYOUT), the Stock
+page's Reorder chip past the credit line (REORDER-CHIP).
+
+## 5. Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Game code compiles against Unity 6000.6.8f1's assemblies (scratch project: Game, Game/Editor, Sim) | 0 warnings, 0 errors, after the merges and after the review fixes | VERIFIED |
+| Full test suite after merging (`dotnet test`, .NET 9) | **783 passed, 14 skipped, 0 failed of 797**, 25 min (baseline 738/13/0 of 751; +46 new tests; the new skip is the re-slot test) | VERIFIED |
+| Full test suite after the review fixes | **786 passed, 14 skipped, 0 failed of 800**, 24 min (+3 tests from the fixes) | VERIFIED |
+| Final run on the last code commit `84284b4` | suite **786 passed, 14 skipped, 0 failed of 800** (24 min); acceptance 19/19; peaks identical to the baseline; player build succeeds (0 errors, 0 warnings); smoke exit 0 | VERIFIED |
+| Tests touched by the review fixes (`OrderViewTests`, `SafeFileTests`, `FirstShiftDoorTests`, `TutorialTests`) | 50 passed, 0 failed | VERIFIED |
+| Parity classes (SimTests, ViewTests, SaveTests, HarnessTests, InvariantsTests, StorageViewsTests) | pass (inside the full suite) | VERIFIED |
+| `wareflow-sim acceptance` on the merged code | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; the output equals the baseline member for member (only `made` differs) | VERIFIED |
+| Windows player build (`BuildTools.Windows`, batch) | Build Finished, Result: Success, 0 errors, 0 warnings, after the merges and again after the fixes | VERIFIED |
+| Player smoke (`-wareflowSmoke -wareflowShot`, own save folder) | exit 0, picture written, 0 errors logged (twice); with a picture path in a missing folder: exit 1 and the reason logged | VERIFIED |
+| HudShot pictures, guided shift at the hub | dock step names Inbound door 1; truck panel greys Dock 1 and Dock 2 with "Dock N loads orders: deliveries come in at the inbound doors in the north wall." and recommends Inbound door 1; Dock 2's panel offers only TRK-2489; the unload step tells of the conveyor, chutes and holding rows; the stock step speaks of holding rows; the order panel shows "2 allocated · 2 staged · 0 loaded" and "TRK-2489 is waiting in staging for you to give it a door."; the first-order card on its way and paid ("+$436 for SHP-78450, on time … +48 XP."); the controls help; the mesh counter | VERIFIED |
+| Unity log during the runs | only the known `UnityEditor.Search` indexer exception at start-up | VERIFIED |
+
+Not run, and why:
+
+- A person playing the first 15 minutes (backlog PLAYTEST); rebinding over a game, the save-failure card, the
+  "Since your upgrade" line, floats under the roof and the breakdown card in play: UNTESTED (no interactive session in
+  this pass; HudShot has no step that makes a save fail or a breakdown land on a manual order).
+- Two editor play sessions in a row (domain reload off): UNTESTED.
+- Frame time, GC allocations and mesh counts across rebuilds: UNTESTED (no benchmark yet, backlog PERF-BENCH); the
+  Intel GPU was not used.
+- Installed game (`C:\Games\WareFlow`, `D:\Games\WareFlow`) and the player's own saves: not touched; every run used its
+  own save folder.
+
+## 6. Rollback
+
+Each package is one merge commit on the first-parent line (`git revert -m 1 <merge>` takes one out): F `888b8f8`,
+A1 `1e08dce`, A2 `2ddaaf9`, B `3224d7b`, C `1837d79`, D `be3f1f1`, E `05bcb9c`. The follow-up fixes are single
+commits (`b34c9ae`, `385af30`, `f9836fd`, `86f133d`, `dc7057a`, `b8c66d2`, `647312f`, `dda710f`, `3a3b481`,
+`84284b4`); reverting A2 needs `b34c9ae`, `385af30`, `dc7057a` and `dda710f` reverted first, A1 needs `f9836fd` and
+`86f133d` first, B needs `b8c66d2` and `84284b4` first, and C needs `647312f` and `3a3b481` first. No save format, no recorded fixture and no peaks baseline changed. Settings, profile and
+window files may now leave a `*.old` beside them for a moment during a write (removed after a good write). The one
+simulation change (F) is reverted with its merge, which also drops its tests.
+
+## 7. Stage 2 (2026-11-06)
+
+Andrew's decisions ("Fix all bugs and carry out recommended works, then push"): D-PARITY (b), D-ART (a), the
+pallet-level loop kept (backlog section 1). Stage 2 took the remaining bugs and the recommended next work: RESLOT-1,
+HUB-STOCK, REORDER-CHIP, KEYS-LAYOUT, the fitting-door guard, LIC-1, INST-1, CI-1, SAVE-2, SAVE-3, PERF-BENCH (with a
+leak check), SAVE-NOTICE-SHOT and A11Y-1. This is every known defect and the next work package the stage 1 handoff
+named. Not in this pass (backlog section 4): PLAYTEST, LIC-2 and KEYS-TRY (need a person); BENCH-PC (needs someone at
+the PC), and HUD-COST and REND-1, which wait on its numbers; TEST-PLAY, WAIT-1, INV-WATCH, SOAK-GATE, A11Y-WORLD and
+ART-1 (the next production and polish work); ORDERS-1, FIN-1, UPG-1, WORK-1, TUT-PICK, HUB-BAL and RESCUE (feature and
+balance work for a later stage).
+
+### 7.1 How it was done
+
+1. Seven packages (G to M) built in parallel, each in a fresh worktree reset to the stage 1 tip `4f9cb76`, none
+   running Unity. Each compiled the Game code against Unity's assemblies (0 warnings, 0 errors) and ran its own tests;
+   G, I, K, L and M also ran the whole suite on their branch (789 to 798 passed, 0 failed).
+2. Merged with `--no-ff` in the order G, L, H, J, K, I, M: one conflict (`unity/README.md`, K's Benchmark section
+   beside L's HudShot recipes, both kept).
+3. Then, on the merged code: the whole suite, acceptance, peaks, a player build, a smoke run, the installer, the leak
+   check and the bench on the player, and HudShot pictures of the states stage 1 could not show (the save failure,
+   rebinding, a breakdown on a pick-up order, "Since your upgrade"; floats under the roof are still not pictured).
+   Running the merged code (the suite, the player and the pictures) found five faults, fixed in their own commits
+   (section 7.3).
+4. An independent review (five reviewers, each followed by a skeptic) found eight defects, all fixed. A second check
+   (two skeptics per fix: does it fix the finding, does it break anything) found every fix holds and raised smaller
+   points, fixed in the same way (section 7.4).
+
+### 7.2 The packages
+
+- **G, re-slot (BUG-01 rest, RESLOT-1).** A move whose `to` is the slot it booked (a re-slot, a repack-bench move)
+  keeps that slot when a breakdown or a hand-back (the player's drive or pick-up order, a lane shut, a charge) puts it
+  back in the list: `ForkliftSystem.KeepsDestination`, used by `CancelTaskBack` and `EventSystem.BreakDown`. The
+  re-slot follow-up and `CancelTask` already handle that state. VERIFIED (`BreakdownRecoveryTests`: 5 cases fail
+  without the fix). The `classic-demand` storage case now reads a C# recording (`Fixtures/storage-cs.json.gz`): its
+  first difference is at tick 30000 (one more re-slot, 5 to 6), after a re-slot is handed back at tick 21350. Every
+  other storage case stays on the TypeScript fixture, and peaks reproduced its baseline exactly.
+- **H, the HUD's truth.** `Sim/UiModel/StockViews.cs` gives the Stock page its words: at a hub the holding rows and
+  cages, what the strategy steers there (the forklifts' put-backs and idle tidying; the sorters push to the nearest
+  free place whatever is chosen), rows H1, H2 and so on. The Reorder chip is off, with the reason, where `ReorderSku`
+  would refuse (cold room, no client, a delivery booked, the credit line). Keys that go by position do only that on any
+  layout, and `[` `]` go by the character typed; a binding that clashes on the layout is refused. A door being fitted
+  with a conveyor offers the truck of the order staged there. The Stock words, the chip's check and the door rule
+  are VERIFIED by `StockViewsTests` and `FittingDoorTests`, and the hub page was seen in pictures. The keys are CODE
+  REVIEWED (compiled; `[` `]` and a layout clash not tried on any layout; other layouts need a system setting
+  changed), and the off Reorder chip's look is CODE REVIEWED (not pictured).
+- **I, licences, installer, CI (BUG-25, BUG-26, LIC-1, INST-1, CI-1).** BuildTools copies `OFL.txt`,
+  `THIRD-PARTY-NOTICES.txt` and `SOUND-CREDITS.md` beside the exe and fails the build without them; the notices are
+  taken from each package's own licence files, and `ShippedNoticesTests` checks them against `packages-lock.json`.
+  The installer packs a fixed list, warns about anything else and deletes nothing. `.github/workflows/unity-sim.yml`
+  runs the tests (all but eight slow comparison classes) and acceptance on pushes and PRs touching `unity/`, and the
+  whole suite and peaks at night when main has changed for the C# side, or on request. Eleven rows were added to
+  `docs/steam/asset-license-inventory.csv`; those a person must judge say REQUIRES HUMAN CHECK (backlog LIC-2).
+  VERIFIED: the player build has the three files; the installer built from it packs 11 entries, leaves out the
+  don't-ship folder and leaves the player folder as it was. The workflow has not run on GitHub yet (UNTESTED).
+- **J, saves (SAVE-2, SAVE-3).** `Game/SlotStore.cs` holds the slot files with no Unity in it (`SlotStoreTests`). An
+  unreadable slot whose `.bak` loads offers Restore the backup, which keeps the unreadable file as
+  `slotN.json.unreadable` (never deleted); a save from a newer version says so; Export works for any slot; Import gives
+  the original game's two messages. VERIFIED by tests and in a picture of the title screen with a cut-down slot 1 and
+  a version-12 slot 2; the Restore click was not made in a running game.
+- **K, bench and leak check (PERF-BENCH).** `-wareflowBench` times the four Graphics presets on a seeded game at 15:00
+  on day 1 with a fixed camera path; `-wareflowLeakCheck` rebuilds the world 45 times and holds each mesh count to the
+  first rebuild of its kind; `Game/CheckReport.cs` (no Unity) has the arithmetic, tested by `CheckReportTests`. Results
+  are in the [test plan](test-and-performance-plan.md), section 4.
+- **L, HudShot steps (SAVE-NOTICE-SHOT).** `savefail:on|off`, `rebind:<id>[:<key>]`, `pickup:<forklift>:<pallet>`,
+  `breakdown:<forklift>` (a new debug command, `BreakDownForklift`, through the breakdown event's own code; the random
+  path's draws unchanged), `buy:<upgrade>` and `report:next`, with README recipes.
+- **M, accessibility (A11Y-1).** Settings → Accessibility: high contrast (from the next start; the Theme tokens are
+  properties with a stronger set, and a focus ring), camera speed, pause while reading (help or Settings open), an
+  interface size up to 150 % (stepping down where the window cannot keep 1280 × 720 of HUD), and levels for world
+  sounds, alerts and ambience; reduced motion now also holds the selection, the pins, the counting figures and the
+  notice timers still. `Game/Accessibility.cs` (no Unity) and `AccessibilityTests`. The defaults are unchanged (CODE REVIEWED: the
+  standard values were read, not compared picture for picture).
+
+### 7.3 Faults found by running the merged code
+
+| Fault | Fix |
+| --- | --- |
+| The suite could throw from the conveyor-line cache when two hub games built a line at once (seen once by H) | `a4fcc0d`: the cache is locked like the layout cache |
+| The leak check stopped: "Riverside could not be opened: Opens at network level 2" (the level-up lands when the progression next looks, every 30 ticks) | `8a168fe`: waits 30 ticks; each count also names the meshes that grew |
+| The leak check failed on new games: 5 to 9 more meshes a game, people's torsos (and an arm), cached across games on purpose by vest, skin, hair and the desk flag (bounded) | `0b703b4`: the five new games start from one seed, so the first warms the cache |
+| Classic Stock page: "1 pallets reserved for orders" (as in 1.x) | `1ba1ffe` |
+| Bench on the RTX: GPU times such as -768102267 ms on some frames (a missed reading) | `aef8264`: negative or over-10 s readings left out and counted |
+
+### 7.4 Independent review
+
+| Finding | Sev | Fix |
+| --- | --- | --- |
+| The nightly's "anything new?" check missed a branch merged more than 25 h after its last commit (the commits API hides such a merge), so the whole suite and peaks were skipped | medium | `3fee147`, then `2121023`: compare with the last nightly that passed (the two trees), not a time window |
+| A good save another program held open was cached as unreadable, and Restore the backup then moved it aside for the older backup | low | `f76f3b9`, then `1fa7683`: Restore reads the slot afresh; only a sharing or lock violation counts as "held open, try again", any other read failure as damage |
+| At a hub the Nearest line promised nearest put-backs, but cages the sort benches scanned go back by demand under Nearest too | low | `274abb3`, then `b8af2b0` (below) |
+| The bench's saves-folder guard passed `-wareflowSaveDir` with no folder, so it would set Graphics to Low in the player's own settings | low | `f453a9e`: the same rule as `SaveDir` (VERIFIED: the player refuses, exit 1, and no saves folder was made) |
+| The interface size modelled uGUI's match in powers of two; UI Toolkit mixes in a straight line, so non-16:9 windows got less room than promised | low | `225d3e5` (+ test pins) |
+| High contrast lowered the B class badge to 3.8 : 1; six colour copies kept the last editor session's set | low | `480af9d` |
+| The breakdown event's `caught` flag was shared by every game in the process (tests run games on parallel threads) | low | `8192bbb`: one per thread |
+
+Refuted: the leak check still starting new games from new seeds (fixed already in `0b703b4`). Raised by the second
+check and fixed in `b8af2b0`: a picked-up cage left on the forks was stored without counting its scan (as 1.x does),
+so under Nearest it went to the nearest place; it now counts it like every other put-back (SIM, D-PARITY b,
+`PickUpStoreTests`). The classic building's Nearest line says the same once a sorting area is built. The staging-lane
+test resolves the real put-away again and checks it lands where By demand would, not where Nearest puts stock never
+scanned. A stale comment on the conveyor cache.
+
+### 7.5 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Game code compiles against Unity 6000.6.8f1's assemblies | the scratch project (Game, Game/Editor, Sim): 0 warnings, 0 errors after the merges and after the fix rounds; and every player build | VERIFIED |
+| Full suite after merging (`a4fcc0d`) | **846 passed, 14 skipped, 0 failed of 860** (25 min; stage 1 ended at 786/14/0 of 800) | VERIFIED |
+| Final run on `2121023` | suite **850 passed, 14 skipped, 0 failed of 864** (24 min of test time; 58 min on the clock, the PC being busy) | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 after merging; 19/19 on the final code | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass and 426 of 426 leaves equal the baseline after merging; gates pass and 426 of 426 leaves equal the baseline on the final code | VERIFIED |
+| Mutation checks | `PickUpStoreTests` and the classic put-back test both fail with the scan taken out of both put-backs at once (one run, on the working tree that became `b8af2b0`); in the packages' own runs, the re-slot tests fail without G's fix (5 cases) and `ShippedNoticesTests` catch a wrong package version and a missing notice. That the held-file save test fails on the code before `f76f3b9` is CODE REVIEWED only | VERIFIED |
+| Windows player build (`BuildTools.Windows`, batch) | Succeeded, 0 errors, 0 warnings, 103 MB, with `OFL.txt`, `THIRD-PARTY-NOTICES.txt` and `SOUND-CREDITS.md` beside the exe (five builds, the last on the final commit `2121023`) | VERIFIED |
+| Player smoke (own save folder) | exit 0, picture written, 0 errors logged (1280 × 720 and 1920 × 1080), the last on the final build | VERIFIED |
+| Installer from that player (`build-installer.ps1`, output to a scratch folder) | 11 entries, the don't-ship folder left out, 27.2 MB, the player folder unchanged (210 entries before and after); not installed | VERIFIED |
+| Leak check on the player | 45 rebuilds, every mesh count back exactly, exit 0 (test plan section 4) | VERIFIED |
+| Bench on the player, RTX and Intel (`-force-device-index 1`) | four presets each, exit 0; numbers in the test plan, PROVISIONAL (nobody at the PC, windowed) | VERIFIED (that it runs); numbers provisional |
+| The bench with `-wareflowSaveDir` and no folder | refused, exit 1; no saves folder made in the player's own place | VERIFIED |
+| HudShot pictures | the Saving failed card with the system's reason and Try again, then gone after a good save; Settings over the game scrolled to Controls, a row waiting, Focus moved to K, W refused with its note, the help naming K; a pick-up order then the breakdown card ("Its order for PAL-1034 is cancelled …") with FL-01's panel; the Day 3 report with "Since your upgrade"; the hub Stock page (holding rows, H1 to H3, the Nearest line) and the classic one; high contrast (focus ring on the search box, darker B badges); the 1280 × 720 layout (whole top bar on screen); Settings' new Sound rows (the Accessibility group, lower down the card, was not pictured); the title screen with an unreadable slot offering Restore the backup and a newer-version slot | VERIFIED |
+| Unity logs during the runs | no exception but the known `UnityEditor.Search` indexer one at start-up; two player logs say once "D3D12PipelineLibrary must be recreated due to invalid disk cache" (Unity rebuilding its shader cache); one HudShot run and one build lost to the Package Manager not starting in 30 s (the PC was busy), both passing when run again | VERIFIED |
+
+Not run, and why:
+
+- A person playing (PLAYTEST), and with it the things only a person can try: the Restore the backup click, camera
+  speed, the sound levels by ear, pause while reading, rebinding by hand, non-US keyboard layouts (KEYS-TRY).
+- The bench with someone at the PC and full screen (BENCH-PC); a development build to fill the GC column.
+- The workflow on GitHub (it runs after the push; CI-RUN).
+- Installing the installer: not done (it writes to the system); built only.
+- Two editor play sessions in a row (domain reload off): UNTESTED, as in stage 1.
+- The installed games (`C:\Games\WareFlow`, `D:\Games\WareFlow`) and the player's own saves were not touched; every
+  run used its own folder.
+
+### 7.6 Rollback
+
+Each package is one merge on the first-parent line (`git revert -m 1 <merge>`): G `05cdb41`, L `b9877d1`,
+H `e034277`, J `78bab5c`, K `fc5e71a`, I `22f6381`, M `865c323`. The follow-ups are single commits: `a4fcc0d`,
+`8a168fe`, `0b703b4`, `1ba1ffe`, `aef8264`, `8192bbb`, `274abb3`, `f76f3b9`, `3fee147`, `f453a9e`, `225d3e5`,
+`480af9d`, `b8af2b0`, `1fa7683`, `2121023`. Revert the follow-ups that touch a package before its merge: K needs
+`8a168fe`, `0b703b4` and `aef8264` first (its README section sits beside L's: revert K before L, or keep
+K's section by hand); H needs `1ba1ffe`, `274abb3` and `b8af2b0`; J needs `f76f3b9`, `1fa7683` and `f453a9e`; I needs
+`3fee147` and `2121023`; M needs `225d3e5` and `480af9d`; L needs `8192bbb` if its `EventSystem` hunk conflicts.
+Simulation changes: G (re-slots and bench moves keep their slot) with its C# storage fixture, and `b8af2b0` (a held
+pallet stored by its scan); the save format, the TypeScript fixtures and the peaks baseline are unchanged. New
+settings keys (`highContrast`, `cameraSpeed`, `pauseWhileReading`, `worldVolume`, `alertVolume`, `ambienceVolume`,
+`uiScale` `larger`/`largest`) are ignored by older builds, which fall back to Standard size.

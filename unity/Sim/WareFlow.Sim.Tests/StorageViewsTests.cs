@@ -1,5 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Runtime.CompilerServices;
+using System.Text;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using WareFlow.Sim.Save;
 using WareFlow.Sim.UiModel;
@@ -13,17 +18,38 @@ namespace WareFlow.Sim.Tests
     /// other view tests (and three more with the by-demand and grouped strategies, and the old saves as networks of their
     /// sites), and the storage view (strategy, products and their demand classes, every rack slot by rack and bay, the
     /// counts, travel per move and the re-slot move) compared value for value (Fixtures/storage-ts.json.gz, made by
-    /// Dump/storage-dump.ts).
+    /// Dump/storage-dump.ts). The classic-demand case alone is compared with the C# game's own recording of it
+    /// (Fixtures/storage-cs.json.gz, made by <see cref="RecordTheCSharpGamesOwnStorageFixture"/>): see <see cref="CS_CASES"/>.
     /// </summary>
     public class StorageViewsTests
     {
         const string FIXTURE = "storage-ts.json";
         const string SAVE = "save:";
 
+        /// <summary>
+        /// The cases where the C# game differs from the TypeScript game on purpose (Andrew's decision D-PARITY (b): one
+        /// reviewed change at a time), checked against the C# game's own recording, storage-cs.json, at the same ticks.
+        /// classic-demand: FL-01 breaks down on its way to a re-slot (tick 21350, day 1 09:58). The original put the move
+        /// back in the list with no slot to go to, so it stood there until real work turned up; the C# game keeps the slot it
+        /// was booked for (EventSystem.BreakDown, ForkliftSystem.KeepsDestination), and another forklift finishes it. The
+        /// snapshots to tick 10000 are the original's; at tick 30000 there is one more re-slot today (6, the original 5),
+        /// 60 m more re-slot travel (396 m, the original 336 m) and the products' picks per hour and the day's travel per
+        /// move a little off, and from then on the floor plays out differently (other re-slots, other slots filled). Every
+        /// other case, and the cases' list itself, stays on the TypeScript game's fixture.
+        /// </summary>
+        static readonly HashSet<string> CS_CASES = new HashSet<string> { "classic-demand" };
+        const string CS_FIXTURE = "storage-cs.json";
+
         public static IEnumerable<object[]> Scenarios()
         {
             foreach (var p in ((JObject)Fixture.Load(FIXTURE)).Properties()) yield return new object[] { p.Name };
         }
+
+        /// <summary>A case's snapshots: the TypeScript game's, or for a case in <see cref="CS_CASES"/> the C# game's own.</summary>
+        static JArray Shots(string name) => (JArray)Fixture.Load(CS_CASES.Contains(name) ? CS_FIXTURE : FIXTURE)[name];
+
+        /// <summary>Whose recording a case is compared with, for the failure message.</summary>
+        static string Whose(string name) => CS_CASES.Contains(name) ? "the C# game's own recording (storage-cs.json)" : "the TypeScript game's";
 
         /// <summary>Each opening, as Dump/storage-dump.ts builds it: views-dump's, or one of them with its storage strategy set.</summary>
         static GameState Opening(string name)
@@ -74,7 +100,7 @@ namespace WareFlow.Sim.Tests
         [MemberData(nameof(Scenarios))]
         public void ReadTheStorageAsTheTypeScriptGameDoes(string name)
         {
-            var shots = (JArray)Fixture.Load(FIXTURE)[name];
+            var shots = Shots(name);
             if (name.StartsWith(SAVE, StringComparison.Ordinal))
             {
                 string save = name.Substring(SAVE.Length);
@@ -112,9 +138,52 @@ namespace WareFlow.Sim.Tests
                     i++;
                 }
                 var d = Fixture.Diff(shot["views"], StorageOf(sim.state), 30);
-                if (d.Count > 0) throw new XunitException($"{name}: the storage view differs from the TypeScript game's at tick {at}:\n  " + string.Join("\n  ", d));
+                if (d.Count > 0) throw new XunitException($"{name}: the storage view differs from {Whose(name)} at tick {at}:\n  " + string.Join("\n  ", d));
             }
         }
+
+        /// <summary>Why the recorder below is skipped.</summary>
+        const string RECORD =
+            "Records Fixtures/storage-cs.json.gz: take this Skip off, run it once (dotnet test --filter " +
+            "\"FullyQualifiedName~RecordTheCSharpGamesOwnStorageFixture\"), put the Skip back and commit the file with what changed and why.";
+
+        /// <summary>
+        /// Records the C# game's own snapshots of the cases in <see cref="CS_CASES"/> (Fixtures/storage-cs.json.gz), played
+        /// as the comparison above plays them and taken at the ticks the TypeScript fixture has them, written as
+        /// storage-dump.ts writes its own (gzipped JSON, one list of { tick, views } a case). For a deliberate change only,
+        /// with the values it moves listed in its commit.
+        /// </summary>
+        [Fact(Skip = RECORD)]
+        public void RecordTheCSharpGamesOwnStorageFixture()
+        {
+            var o = new JObject();
+            foreach (var name in CS_CASES)
+            {
+                var sim = new Simulation(Opening(name));
+                var shots = new JArray();
+                int i = 0;
+                foreach (var shot in (JArray)Fixture.Load(FIXTURE)[name])
+                {
+                    int at = (int)shot["tick"];
+                    while (i < at)
+                    {
+                        sim.Tick();
+                        if (i % 60 == 0) sim.DrainEffects();
+                        i++;
+                    }
+                    shots.Add(new JObject { ["tick"] = at, ["views"] = StorageOf(sim.state) });
+                }
+                o[name] = shots;
+            }
+            string path = Path.Combine(SourceFolder(), "Fixtures", CS_FIXTURE + ".gz");
+            using (var file = File.Create(path))
+            using (var gz = new GZipStream(file, CompressionLevel.Optimal))
+            using (var w = new StreamWriter(gz, new UTF8Encoding(false)))
+                w.Write(o.ToString(Formatting.None));
+        }
+
+        /// <summary>This file's folder in the source tree (where the fixtures are kept; the tests read the copies beside the build).</summary>
+        static string SourceFolder([CallerFilePath] string path = "") => Path.GetDirectoryName(path);
 
         /// <summary>
         /// The fixture shows what the section is for: products of every class, slots holding pallets, slots a pallet is on its

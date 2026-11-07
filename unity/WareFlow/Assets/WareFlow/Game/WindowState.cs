@@ -18,7 +18,8 @@ namespace WareFlow.Game
     ///  - the title bar says "WareFlow: Logistics Command";
     ///  - a minimised window saves the career on screen and stops until it comes back, as the original's page did when
     ///    its window was hidden (whatever Pause in the background says).
-    /// Nothing here runs in the editor, in batch mode or in a -wareflowSmoke check of a build.
+    /// Nothing here runs in the editor, in batch mode or in a check of a build (-wareflowSmoke, -wareflowBench,
+    /// -wareflowLeakCheck), whose window is left as Unity opens it (Unity's -screen-width and -screen-height set it).
     /// </summary>
     public sealed class WindowState : MonoBehaviour
     {
@@ -81,7 +82,7 @@ namespace WareFlow.Game
             {
                 if (Application.platform != RuntimePlatform.WindowsPlayer || Application.isBatchMode) return false;
                 var args = Environment.GetCommandLineArgs();
-                return Array.IndexOf(args, "-wareflowSmoke") < 0 && Array.IndexOf(args, "-wareflowShot") < 0;
+                return Array.IndexOf(args, "-wareflowSmoke") < 0 && Array.IndexOf(args, "-wareflowShot") < 0 && !BenchRun.Requested && !LeakCheck.Requested;
             }
         }
 
@@ -228,8 +229,9 @@ namespace WareFlow.Game
                 if (haveNormal) o["bounds"] = new JObject { ["x"] = normal.left, ["y"] = normal.top, ["width"] = normal.Width, ["height"] = normal.Height };
                 o["maximized"] = maximized;
                 o["fullscreen"] = fullscreen;
-                Directory.CreateDirectory(GameRunner.SaveDir);
-                File.WriteAllText(Path.Combine(GameRunner.SaveDir, FILE), o.ToString(Newtonsoft.Json.Formatting.None));
+                // written whole or not at all (the window is often closed by a shutdown)
+                string why = SafeFile.WriteAtomic(Path.Combine(GameRunner.SaveDir, FILE), o.ToString(Newtonsoft.Json.Formatting.None), null);
+                if (why != null) throw new IOException(why);
             }
             catch (Exception e)
             {

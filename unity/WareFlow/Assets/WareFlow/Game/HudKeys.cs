@@ -17,10 +17,12 @@ namespace WareFlow.Game
     /// the next or previous thing that needs attention, G the goals, B the dock schedule (again to close), V closes the
     /// open page or brings it back, R resets the camera, O shows the whole site, I the Operations view (again to go
     /// back), C turns the roof auto → open → closed, L the labels smart → all → off, / the search box, H (and ?) the
-    /// controls help; + and − zoom, and ` the debug panel with developer tools on. Tab and Shift+Tab cycle through the
-    /// trucks on site and the forklifts. Escape closes the top bar's menus, then the orders menu, then stops following,
-    /// then clears the selection, then closes the page. Nothing here runs behind the title screen or while the player
-    /// types in a field; touch on the world is read here too (HudControls).
+    /// controls help; + and − zoom, [ and ] the previous or next site (by the character too, as the original read them:
+    /// on QWERTZ the key where US has ] types +, and only zooms), and ` the debug panel with developer tools on. What a
+    /// key that goes by where it sits types (pan, rotate, the speed digits) fires no shortcut (Keybinds.OnPositionalKey).
+    /// Tab and Shift+Tab cycle through the trucks on site and the forklifts. Escape closes the top bar's menus, then the
+    /// orders menu, then stops following, then clears the selection, then closes the page. Nothing here runs behind the
+    /// title screen or while the player types in a field; touch on the world is read here too (HudControls).
     ///
     /// The panel's bar gets the Focus camera (F) and Follow with camera buttons, Collapse panel (a strip that brings it
     /// back), and a back button that names the page. The camera hears where the HUD's panels are, so what it frames sits
@@ -39,6 +41,8 @@ namespace WareFlow.Game
         bool hudHasKeys;
         Keyboard textKb;
         readonly List<char> typedChars = new List<char>();
+        /// <summary>'[' (-1) or ']' (1) typed, for the top bar's site keys (HudTopBar.BarSiteKeys); 0 when neither.</summary>
+        int siteKey;
         CamOps camOps;
         Button panelFocusBtn, panelFollowBtn, panelCollapseBtn, panelStripBtn;
         VisualElement panelStrip;
@@ -123,6 +127,7 @@ namespace WareFlow.Game
                 else if (HelpOpen)
                     foreach (var ch in typedChars)
                     {
+                        if (Keybinds.OnPositionalKey(ch.ToString(), true)) continue;
                         string own = Keybinds.Resolve(char.ToLowerInvariant(ch).ToString(), Keybinds.Current);
                         if (own == "h" || own == "?")
                         {
@@ -148,7 +153,13 @@ namespace WareFlow.Game
             // Ctrl or Alt combinations are the system's (AltGr, which types characters, reads as both)
             bool ctrl = kb.ctrlKey.isPressed, alt = kb.altKey.isPressed;
             if (ctrl == alt)
-                foreach (var ch in typedChars) Shortcut(ch, kb.shiftKey.isPressed);
+                foreach (var ch in typedChars)
+                {
+                    // a key that goes by where it sits does only that: what it types on this layout (O on Dvorak's S key,
+                    // pressed or repeating while held) is not a shortcut as well
+                    if (Keybinds.OnPositionalKey(ch.ToString(), true)) continue;
+                    Shortcut(ch, kb.shiftKey.isPressed);
+                }
             typedChars.Clear();
         }
 
@@ -176,9 +187,9 @@ namespace WareFlow.Game
         }
 
 
-        void Shortcut(char ch, bool shiftHeld)
+        /// <summary>A lettered shortcut, by the character typed; `shift` is the keyboard's Shift keys held (not the case typed, so Caps Lock does not turn N round).</summary>
+        void Shortcut(char ch, bool shift)
         {
-            bool shift = shiftHeld || char.IsUpper(ch);
             // the character typed, as the switch below knows it: a shortcut moved to another key (Settings → Controls)
             // arrives as its default character, and its default key is then inert (Keybinds.Resolve)
             string lower = Keybinds.Resolve(char.ToLowerInvariant(ch).ToString(), Keybinds.Current);
@@ -189,7 +200,8 @@ namespace WareFlow.Game
                     KeyFocus();
                     return;
                 case "n":
-                    JumpToIssue(shift ? -1 : 1);
+                    // back with Shift only on a letter: Shift on a symbol's key is part of typing that symbol
+                    JumpToIssue(shift && char.ToUpperInvariant(ch) != char.ToLowerInvariant(ch) ? -1 : 1);
                     return;
                 case "g":
                     PageKey(HudTab.goals);
@@ -222,6 +234,12 @@ namespace WareFlow.Game
                 case "-":
                 case "_":
                     rig?.ZoomBy(1 / 1.3f);
+                    return;
+                case "[":
+                case "]":
+                    // the previous or next open site, by the character typed (on most European layouts AltGr types them);
+                    // the top bar goes there at its usual point in the frame (HudTopBar.BarSiteKeys)
+                    siteKey = lower == "]" ? 1 : -1;
                     return;
                 case "c":
                     GameSettings.Set("cutaway", ROOF_NEXT.TryGetValue(GameSettings.Cutaway, out var roof) ? roof : "auto");

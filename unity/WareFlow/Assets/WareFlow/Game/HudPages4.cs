@@ -311,14 +311,7 @@ namespace WareFlow.Game
 
 
         // -------------------------------------------------------------------------------------------------------------
-        // Stock tab: Storage (StorageSection)
-
-        static readonly Dictionary<SlottingStrategy, string> SLOTTING_EXPLAIN = new Dictionary<SlottingStrategy, string>
-        {
-            [SlottingStrategy.nearest] = "Each pallet goes to the nearest free rack slot. Shortest put-away trips.",
-            [SlottingStrategy.demand] = "Fast movers are kept near the docks and low in the racks, slow movers further in. Idle forklifts tidy up one pallet at a time.",
-            [SlottingStrategy.grouped] = "Pallets go next to others of the same product, so stock is easy to find and count (fewer stock discrepancies).",
-        };
+        // Stock tab: Storage (StorageSection; its words, the classic building's or a hub's, are StockViews.Words)
 
         static readonly Dictionary<DemandClass, string> CLASS_TEXT = new Dictionary<DemandClass, string>
         {
@@ -329,15 +322,16 @@ namespace WareFlow.Game
 
         // the class colours, darker = faster (StorageSection .clsA blue-700, .clsB blue-300, .clsC ink-150 with an ink-300
         // line); an empty slot white with an ink-200 line
-        static readonly Color CLS_A = Theme.Blue700;
-        static readonly Color CLS_B = Theme.Blue300;
-        static readonly Color CLS_C = Theme.Ink150;
-        static readonly Color CLS_C_EDGE = Theme.Ink300;
-        static readonly Color CLS_EMPTY = Theme.Paper;
-        static readonly Color CLS_EMPTY_EDGE = Theme.Ink200;
+        static Color CLS_A => Theme.Blue700;
+        static Color CLS_B => Theme.Blue300;
+        static Color CLS_C => Theme.Ink150;
+        static Color CLS_C_EDGE => Theme.Ink300;
+        static Color CLS_EMPTY => Theme.Paper;
+        static Color CLS_EMPTY_EDGE => Theme.Ink200;
 
         static Color ClassColor(DemandClass c) => c == DemandClass.A ? CLS_A : c == DemandClass.B ? CLS_B : CLS_C;
-        static Color ClassInk(DemandClass c) => c == DemandClass.A ? Theme.Paper : c == DemandClass.B ? Theme.Blue800 : Theme.Ink600;
+        // (under high contrast the B fill darkens more than Blue800 does, so B takes Ink900: 5.1 to 1 instead of 3.8)
+        static Color ClassInk(DemandClass c) => c == DemandClass.A ? Theme.Paper : c == DemandClass.B ? (Theme.HighContrast ? Theme.Ink900 : Theme.Blue800) : Theme.Ink600;
 
         /// <summary>"Rack 2 · level 3" as the moving line writes it: "R2 L3" (each replaced once, as the original's string replace).</summary>
         static string ShortSlot(string label) => ReplaceOnce(ReplaceOnce(label ?? "", " · level", " L"), "Rack ", "R");
@@ -352,23 +346,34 @@ namespace WareFlow.Game
 
         static string FmtM(double? m) => m == null ? "—" : $"{Js.S(JsMath.Round(m.Value))} m";
 
-        /// <summary>Storage strategy, demand classes and a map of the racks (the Stock tab's last section).</summary>
+        /// <summary>
+        /// Storage strategy, demand classes and a map of the racks (the Stock tab's last section). At a parcel hub the map
+        /// is of the holding rows, and a line before the choice says it steers the forklifts, not the sorters' pushes.
+        /// </summary>
         void StorageSection(VisualElement c, GameState s)
         {
             var v = StorageViews.View(s);
+            var words = StockViews.Words(s);
             var cmd = runner.Commands;
-            var body = Ui.Section(c, "Storage", v.strategy == SlottingStrategy.nearest ? "nearest slot" : v.strategy == SlottingStrategy.demand ? "by demand" : "grouped");
+            var body = Ui.Section(c, "Storage", words.aside);
 
+            if (words.lead != null)
+            {
+                // the same quiet ink as the strategy's line under the choice
+                var lead = Ui.T(words.lead, Theme.FsMeta, Theme.Ink500);
+                lead.style.marginBottom = 7;
+                body.Add(lead);
+            }
             var seg = Ui.Segmented(v.strategy, new[] { (SlottingStrategy.nearest, "Nearest"), (SlottingStrategy.demand, "By demand"), (SlottingStrategy.grouped, "Grouped") }, m =>
             {
                 if (m != v.strategy) Quiet(() => cmd.SetSlotting(m));
             });
-            string[] titles = { "The nearest free rack slot", "Fast movers near the docks, slow movers further in", "Next to pallets of the same product" };
+            string[] titles = words.titles;
             for (int i = 0; i < seg.childCount && i < titles.Length; i++) seg[i].tooltip = titles[i];
             seg.style.marginTop = 4;
             body.Add(seg);
             // StorageSection .explain: 13 px in ink-500
-            var explain = Ui.T(SLOTTING_EXPLAIN[v.strategy], Theme.FsMeta, Theme.Ink500);
+            var explain = Ui.T(words.chosen, Theme.FsMeta, Theme.Ink500);
             explain.style.marginTop = 7;
             explain.style.marginBottom = 9;
             body.Add(explain);
@@ -403,7 +408,7 @@ namespace WareFlow.Game
             }
             body.Add(products);
 
-            RackMap(body, v);
+            RackMap(body, v, words);
 
             // the legend, with counts (.legend: SemiBold 12 px in ink-700, the counts Medium in ink-400)
             var legend = Ui.Row(12);
@@ -421,7 +426,7 @@ namespace WareFlow.Game
                 Ui.Kids(legend, item);
             }
             var empty = Ui.Row(5);
-            empty.tooltip = "Empty slot";
+            empty.tooltip = words.emptyTip;
             var esw = Swatch(CLS_EMPTY, 12, 9);
             Border(esw, 1, CLS_EMPTY_EDGE);
             Ui.Kids(empty, esw, StylePb.Text("Empty", Theme.FsCaption, Theme.Ink700, 600, false), StylePb.Text(Js.S(v.counts.empty), 10, Theme.Ink400, 500, false));
@@ -473,9 +478,10 @@ namespace WareFlow.Game
         /// The rack map: a row per rack face (then the cold room and the hazard cage), its bays from the front (near the
         /// docks) to the back, levels stacked with the top one up; every slot coloured by the class of its pallet, a slot a
         /// pallet is on its way to striped, the re-slot move's two ends ringed, and under By demand the empty slots edged
-        /// by the class zone they belong to. A slot selects its pallet, or the slot when it is empty.
+        /// by the class zone they belong to. A slot selects its pallet, or the slot when it is empty. At a hub a row is a
+        /// holding row (StockViews.RowName).
         /// </summary>
-        void RackMap(VisualElement body, StorageView v)
+        void RackMap(VisualElement body, StorageView v, StockWords words)
         {
             // StorageSection .map: ink-50 with 10 px corners; the rows' labels bold 12 px in ink-500, the axis 11 px in ink-400
             var map = new VisualElement();
@@ -490,10 +496,11 @@ namespace WareFlow.Game
             {
                 var r = Ui.Row(6);
                 r.style.marginTop = map.childCount > 0 ? 3 : 0;
-                var label = Ui.T(row.label, Theme.FsCaption, Theme.Ink500, true, false);
+                var (rowLabel, rowTitle) = StockViews.RowName(words.hub, row);
+                var label = Ui.T(rowLabel, Theme.FsCaption, Theme.Ink500, true, false);
                 label.style.width = 30;
                 label.style.flexShrink = 0;
-                label.tooltip = row.title;
+                label.tooltip = rowTitle;
                 var cols = Ui.Row(2, false);
                 cols.style.alignItems = Align.FlexStart;
                 foreach (var col in row.cols)
@@ -512,7 +519,7 @@ namespace WareFlow.Game
             var axis = Ui.Row();
             axis.style.marginTop = 3;
             axis.style.marginLeft = 36;
-            Ui.Kids(axis, Ui.T("front (near the docks)", Theme.FsXs, Theme.Ink400, false, false), Ui.Spacer(), Ui.T("back", Theme.FsXs, Theme.Ink400, false, false));
+            Ui.Kids(axis, Ui.T(words.front, Theme.FsXs, Theme.Ink400, false, false), Ui.Spacer(), Ui.T("back", Theme.FsXs, Theme.Ink400, false, false));
             map.Add(axis);
             body.Add(map);
         }

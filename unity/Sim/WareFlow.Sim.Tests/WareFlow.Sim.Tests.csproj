@@ -22,8 +22,23 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The game's few files with no Unity in them (writing files safely, the latest saved career, the save slots' files, the profile), tested as they are. -->
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\SafeFile.cs" Link="Game\SafeFile.cs" />
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\SlotOrder.cs" Link="Game\SlotOrder.cs" />
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\SlotStore.cs" Link="Game\SlotStore.cs" />
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\PlayerProfile.cs" Link="Game\PlayerProfile.cs" />
+    <!-- Settings → Accessibility's sums: the interface sizes, the camera speed, the sound levels, Pause while reading. -->
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\Accessibility.cs" Link="Game\Accessibility.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- What the TypeScript game produces, dumped by unity/Sim/Dump, for the port to be checked against. -->
     <None Include="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The arithmetic and the CSV of the player's benchmark and leak check, which has no Unity in it either. -->
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\CheckReport.cs" Link="Game\CheckReport.cs" />
   </ItemGroup>
 
 </Project>

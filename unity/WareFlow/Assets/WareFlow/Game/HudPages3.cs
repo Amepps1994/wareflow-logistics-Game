@@ -35,15 +35,15 @@ namespace WareFlow.Game
         // -------------------------------------------------------------------------------------------------------------
         // Colours of the original's tokens (styles/tokens.css) that the sections use (the tokens themselves are in Theme)
 
-        static readonly Color Blue600 = Theme.Blue600;
-        static readonly Color Blue500 = Theme.Blue500;
-        static readonly Color Blue300 = Theme.Blue300;
-        static readonly Color Amber500 = Theme.Amber500;
-        static readonly Color Violet500 = Theme.Violet500;
-        static readonly Color Red500 = Theme.Red500;
-        static readonly Color Green500 = Theme.Green500;
-        static readonly Color Ink600 = Theme.Ink600;
-        static readonly Color Ink300 = Theme.Ink300;
+        static Color Blue600 => Theme.Blue600;
+        static Color Blue500 => Theme.Blue500;
+        static Color Blue300 => Theme.Blue300;
+        static Color Amber500 => Theme.Amber500;
+        static Color Violet500 => Theme.Violet500;
+        static Color Red500 => Theme.Red500;
+        static Color Green500 => Theme.Green500;
+        static Color Ink600 => Theme.Ink600;
+        static Color Ink300 => Theme.Ink300;
 
         static Color Alpha(Color c, float a) => new Color(c.r, c.g, c.b, a);
 
@@ -135,7 +135,10 @@ namespace WareFlow.Game
 
         readonly Dictionary<string, Eased> eased = new Dictionary<string, Eased>();
 
-        /// <summary>A number that counts to its new value over 0.65 s and, unless `flash` is off, shows green or red for 0.9 s.</summary>
+        /// <summary>
+        /// A number that counts to its new value over 0.65 s and, unless `flash` is off, shows green or red for 0.9 s. With
+        /// Reduced motion it shows the new value at once, the colour still saying which way it went (the original's).
+        /// </summary>
         Label AnimatedNumber(string key, double value, Func<double, string> format, int size = 20, bool flash = true)
         {
             if (!eased.TryGetValue(key, out var a))
@@ -159,7 +162,7 @@ namespace WareFlow.Game
             Theme.Weight(l, 800);
             void Tick()
             {
-                float k = Mathf.Clamp01((Time.unscaledTime - a.start) / 0.65f);
+                float k = GameSettings.Calm ? 1 : Mathf.Clamp01((Time.unscaledTime - a.start) / 0.65f);
                 double e = 1 - Math.Pow(1 - k, 3);
                 a.shown = k >= 1 ? a.to : a.from + (a.to - a.from) * e;
                 l.text = format(a.shown);

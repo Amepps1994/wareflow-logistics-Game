@@ -234,7 +234,7 @@ namespace WareFlow.Game
                 if (bxe <= ax || az > z0 + band || bze > z0 + band + 0.01f) continue;
                 g.Line(ax, az, bxe, bze, 0.14f, 0.036f, yellow);
             }
-            MeshChild(root, "paint", g.Build("tractor bay"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            OwnedChild(root, "paint", g.Build("tractor bay"), VertexMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             WorldText(root, "YT-1", 0.6f, yellow, W(bx, 0.04, z0 + 5.8f * 300 / 512), Quaternion.Euler(90, 0, 0));
             return root;
         }
@@ -293,7 +293,7 @@ namespace WareFlow.Game
             mesh.SetNormals(n);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
-            var r = MeshChild(staticRoot, "Lane arrows", mesh, VertexMaterial()).GetComponent<MeshRenderer>();
+            var r = OwnedChild(staticRoot, "Lane arrows", mesh, VertexMaterial()).GetComponent<MeshRenderer>();
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
@@ -310,7 +310,7 @@ namespace WareFlow.Game
                     var g = new GeoBuilder();
                     const float len = 4.6f, seg = len / 6;
                     for (int i = 0; i < 6; i++) g.Box(seg, 0.14f, 0.12f, (west ? -1 : 1) * seg * (i + 0.5f), 0, 0, i % 2 == 1 ? "#ffffff" : "#e0483e");
-                    MeshChild(root, "arm", g.Build(name), VertexMaterial());
+                    OwnedChild(root, "arm", g.Build(name), VertexMaterial());
                     return root;
                 }
                 entryArm = Arm("Entry barrier arm", (float)LANES.spine.x + 5.0f, (float)LANES.gateZ + 0.3f, true);

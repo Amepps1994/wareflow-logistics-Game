@@ -12,20 +12,20 @@ namespace WareFlow.Game
     public static class Ui
     {
         /// <summary>A panel's glass.</summary>
-        public static readonly Color Panel = Theme.PaperGlass;
+        public static Color Panel => Theme.PaperGlass;
         /// <summary>A card or tile inside a panel (Panel.module.css .tile).</summary>
-        public static readonly Color Card = Theme.Ink50;
-        public static readonly Color CardHover = Theme.Blue50;
+        public static Color Card => Theme.Ink50;
+        public static Color CardHover => Theme.Blue50;
         /// <summary>The rule between rows (primitives' .kv).</summary>
-        public static readonly Color Line = Theme.Ink100;
-        public static readonly Color Ink = Theme.Ink900;
+        public static Color Line => Theme.Ink100;
+        public static Color Ink => Theme.Ink900;
         /// <summary>Labels and hints (primitives' .kvLabel, .fieldHint).</summary>
-        public static readonly Color Muted = Theme.Ink500;
+        public static Color Muted => Theme.Ink500;
         /// <summary>The quietest text that still reads (4.5:1 on white).</summary>
-        public static readonly Color Faint = Theme.Ink400;
-        public static readonly Color Blue = Theme.Blue600;
+        public static Color Faint => Theme.Ink400;
+        public static Color Blue => Theme.Blue600;
         /// <summary>A secondary button's face.</summary>
-        public static readonly Color ButtonBg = Theme.Paper;
+        public static Color ButtonBg => Theme.Paper;
 
         /// <summary>A tone's colour where one colour serves text and marks alike: shades readable on white (chips, bars
         /// and dots take Theme.ToneInk, ToneFill and ToneSoft).</summary>
