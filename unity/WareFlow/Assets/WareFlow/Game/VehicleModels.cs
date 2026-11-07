@@ -164,7 +164,7 @@ namespace WareFlow.Game
             if (dirt <= 0) return;
             const float H = 0.24f;
             string tone = CargoModels.Mul(Shade(truckWhite, HexFactor(SideGrime(dirt, H, sideHeight))), "#f6f2ea");
-            foreach (int s in new[] { -1, 1 }) b.Box(len, H, 0.012f, cx, y0 + H / 2, s * (hw + 0.006f), tone, O(ao: dirt >= 2 ? 0.42f : 0.58f));
+            foreach (int s in new[] { -1, 1 }) b.Box(len, H, 0.012f, cx, y0 + H / 2, s * (hw + 0.006f), tone, O(ao: dirt >= 2 ? 0.32f : 0.5f));
         }
 
         // -------------------------------------------------------------------------------------------------------------

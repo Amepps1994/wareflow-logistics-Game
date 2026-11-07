@@ -73,20 +73,22 @@ namespace WareFlow.Game
             // wall; the head curtain hanging from the header
             float w0 = CURTAIN_OUTER - CURTAIN_INNER;
             float h = CURTAIN_TOP - CURTAIN_FOOT;
+            // heavy PVC sheet, nearly matte (GeoBuilder's gloss), its seams likewise
             const string pvc = "#30353c";
+            var sheet = new GeoBuilder.PartOpts { gloss = 0.1f };
             Mesh Side(int s)
             {
                 var b = new GeoBuilder();
-                b.Box(w0, h, 0.02f, -s * w0 / 2, h / 2, -0.01f, pvc);
-                foreach (float f in new[] { 0.34f, 0.67f }) b.Box(0.012f, h - 0.06f, 0.004f, -s * w0 * f, h / 2, 0.002f, "#202429");
+                b.Box(w0, h, 0.02f, -s * w0 / 2, h / 2, -0.01f, pvc, sheet);
+                foreach (float f in new[] { 0.34f, 0.67f }) b.Box(0.012f, h - 0.06f, 0.004f, -s * w0 * f, h / 2, 0.002f, "#202429", sheet);
                 return b.Build("curtain side");
             }
             sideMesh = new[] { Side(-1), Side(1) };
-            flapMesh = new GeoBuilder().Box(0.02f, h - 0.1f, CURTAIN_FLAP, 0, h / 2, -CURTAIN_FLAP / 2, pvc).Build("curtain flap");
+            flapMesh = new GeoBuilder().Box(0.02f, h - 0.1f, CURTAIN_FLAP, 0, h / 2, -CURTAIN_FLAP / 2, pvc, sheet).Build("curtain flap");
             var hb = new GeoBuilder();
             float hw = (float)DOOR_WIDTH + 0.4f;
-            hb.Box(hw, CURTAIN_HEAD_DROP, 0.02f, 0, -CURTAIN_HEAD_DROP / 2, -0.01f, pvc);
-            foreach (float f in new[] { -0.5f, -0.17f, 0.17f, 0.5f }) hb.Box(0.012f, CURTAIN_HEAD_DROP - 0.05f, 0.004f, f * hw * 0.5f, -CURTAIN_HEAD_DROP / 2, 0.002f, "#202429");
+            hb.Box(hw, CURTAIN_HEAD_DROP, 0.02f, 0, -CURTAIN_HEAD_DROP / 2, -0.01f, pvc, sheet);
+            foreach (float f in new[] { -0.5f, -0.17f, 0.17f, 0.5f }) hb.Box(0.012f, CURTAIN_HEAD_DROP - 0.05f, 0.004f, f * hw * 0.5f, -CURTAIN_HEAD_DROP / 2, 0.002f, "#202429", sheet);
             headMesh = hb.Build("curtain head");
         }
 
