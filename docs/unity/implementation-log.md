@@ -333,3 +333,66 @@ Simulation changes: G (re-slots and bench moves keep their slot) with its C# sto
 pallet stored by its scan); the save format, the TypeScript fixtures and the peaks baseline are unchanged. New
 settings keys (`highContrast`, `cameraSpeed`, `pauseWhileReading`, `worldVolume`, `alertVolume`, `ambienceVolume`,
 `uiScale` `larger`/`largest`) are ignored by older builds, which fall back to Standard size.
+
+## 8. Play-through pass (2026-11-07)
+
+Andrew: install 2.1.0 from the release, play it, note fixes and improvements and carry them out, and make the graphics
+as good as they can be. The findings, the before/after pictures and the bench are in
+[briefs/play-2.1.0/README.md](../../briefs/play-2.1.0/README.md); this section keeps the evidence.
+
+### 8.1 How it was done
+
+1. 2.1.0 installed from the release (checksums matched `latest.yml`) over 1.16.2 at `D:\Games\WareFlow`, after the
+   1.16.2 careers were backed up and exported. Control of the game window was declined, so the game was played through
+   HudShot (a guided career step by step, including right-click orders through the new `menu:`/`menurun:` steps), the
+   headless career player (saves imported for late-game pictures) and the player bench on both GPUs.
+2. Groundwork commit `4b71661`: the HudShot menu steps, gloss/glow/tone in GeoBuilder's vertex alpha, chamfered and
+   lumpy shapes, a world-detail level.
+3. Six packages from `4b71661`, each on its own branch, each reviewed by an independent reviewer and fixed:
+   P1 `play22/render-tiers`, P2 `play22/lighting`, P3a `play22/art-vehicles`, P3b `play22/art-site`,
+   P4 `play22/hud-fixes`, P5 `play22/guided-shift`.
+4. P1 to P4 merged with `--no-ff` (`29d1925`, `7f86602`, `80e2962`, `294567a`, `66ebbbd`), their review fixes in
+   `26d47ab` and `18aa0fe`; side-by-side pictures against 2.1.0 found pale day shadows and indoor night pools erased by
+   the new screen blend, tuned back in `469ed31`; a second review of the merged code, fixed in `253c36d`; snow coverage
+   `1d0f78f`; the URP prefilter values the build writes `0038713`.
+5. P5 (the only simulation change, under D-PARITY b) had two further review rounds on its branch (`32d2e42` to
+   `d619e29`): its orders' clocks wait while the shift keeps their trucks, also queued at a busy door; it ends by
+   itself after a hand-over without cutting off a reader; the advice names only the trucks still waiting. Merged as
+   `51040d5`. Only the C# recordings of the untouched guided career moved, each first at the hold's deadline change;
+   every TypeScript fixture still matches up to the hand-over.
+6. A final read-only review of the merged branch and a fact-check of the brief, each finding put to a skeptic. Its
+   three points were fixed in `b6bd08f` to `2ee3987`: day 1's advice after a handed-over shift (a new optional
+   `TutorialState.ownAssignWait`, the shift's own trucks' wait for a door), the Settings autopilot line built from the
+   Sim's constants, and no camera move or forced cutaway when the autopilot moved the card on. A second review found two
+   slips, fixed in `4c79019` (the line follows the toggle) and `79b6b21` (an unload the player's own click brought
+   still moves the camera), and an older gap: a player who reads each card slowly never hands over and was still told to
+   buy Operations software. Fixed in `e7ea5d2` to `c4a8078` (the shift's wait noted from its first check, the advice
+   keyed on the shift's day); a third review found nothing. Each round moved only the classic-tutorial case and the two
+   guided harness runs of the C# recordings, proved leaf by leaf.
+
+### 8.2 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite on `c4a8078` (the tip) | **925 passed, 23 skipped, 0 failed of 948** (27 min); 905 of 928 on `51040d5`, 917 of 940 on `79b6b21` | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 426 of 426 values equal the baseline | VERIFIED |
+| Prompt-player parity (P5) | state hash every 30 ticks for 129,600 ticks identical to `4b71661`, hub and classic, seeds 20481, 4, 5 (and 11, 1, 2, 77 in the last rounds), ignoring the tutorial's own bookkeeping | VERIFIED (scratch probe) |
+| Day-1 advice (last review) | 344 guided games, hub and classic, four seeds, to day 2 14:00: the advice every half hour and in day 1's report matches an independent count of each order's wait for a door; 136 games hash-identical to the commit before apart from the tutorial's bookkeeping | VERIFIED (scratch probe) |
+| Guided-shift sweep (P5) | 41 seeds × 2 buildings × 26 player patterns, 8 game hours: no shift order late from the hold, no detention after a hand-over, no view exceptions | VERIFIED (scratch probe) |
+| Game code compiles against Unity 6000.6.8f1 | 0 warnings, 0 errors | VERIFIED |
+| Windows player build | succeeded, 103 MB | VERIFIED |
+| Bench on the player, RTX and Intel, 15:00 and 22:00 | 4 of 4 presets each, 0 errors; numbers in the brief | VERIFIED (that it runs); numbers provisional (nobody at the PC, windowed) |
+| HudShot pictures | 10 graphics pairs and 8 HUD pictures in `briefs/play-2.1.0/after` | VERIFIED |
+
+Not run: a person playing; the bench full screen with someone at the PC (BENCH-PC); the installer (built in stage 2,
+not rebuilt here).
+
+### 8.3 Rollback
+
+Each package is one merge on the first-parent line: revert P5 with `git revert -m 1 51040d5` (it takes its fixtures and
+tests with it), P4 `66ebbbd`, P3b `294567a`, P3a `80e2962`, P2 `7f86602`, P1 `29d1925`. Revert the follow-ups that touch a
+package first (`0038713`, `1d0f78f`, `253c36d`, `469ed31`, `18aa0fe`, `26d47ab`, newest first). New saved fields
+(`TutorialState.stepAt`, `handoverAt`, `ownAssignWait`) are optional and ignored by older builds; the save format is
+otherwise unchanged. The review-round fixes after the merge (`b6bd08f` to `c4a8078`) are plain commits on top: revert
+them newest first, before P5.

@@ -56,22 +56,38 @@ section 7.
 | L | HudShot steps for a failed save, a rebound key, a breakdown on a pick-up order and the report after an upgrade | SAVE-NOTICE-SHOT | — | done; all four pictures taken |
 | M | Settings → Accessibility: high contrast, camera speed, pause while reading, interface size to 150 %, sound levels; more reduced motion | A11Y-1 | — | done; settings, high contrast and the 1280 × 720 layout seen in pictures; camera speed, sound levels and the reading pause not tried by hand |
 
+## 3a. Play-through pass (2026-11-07)
+
+Andrew asked for 2.1.0 to be installed, played, its fixes and improvements carried out and its graphics made as good as
+they can be. Six packages on branches `play22/*` from the groundwork commit `4b71661`, merged into
+`claude/project-thread-nwjxgo`. Findings, pictures, bench and tests are in
+[briefs/play-2.1.0/README.md](../../briefs/play-2.1.0/README.md); evidence in the [implementation log](implementation-log.md), section 8.
+
+| ID | Package | Flags | Result |
+| --- | --- | --- | --- |
+| P1 | Render tiers: post on (FSR and Sharpness work), AA, SSAO and cascades per preset, shadows fitted to the camera, honest Settings hint | — | done; benched on both GPUs |
+| P2 | Lighting: sun path, directional ambient, sky reflections by the hour, grade, weather on surfaces, glow and night bloom, haze | — | done; side-by-side pictures |
+| P3a | Vehicle and people art: lamps lit while moving, gloss tags, grime, chamfers, two-stage mast (ART-1 part) | — | done |
+| P3b | Site art: roof, walls, trees, ground, kerbs and drains, town, high-bay lamps, status-lamp shapes (A11Y-WORLD) | — | done |
+| P4 | HUD: the orders menu closes, refused reasons wrap, Overview lists line up, the day report itemises penalties, the left column scrolls (LEFT-COLUMN), running costs (UPG-1), title wording | — | done; HUD pictures |
+| P5 | The guided shift hands the yard over after 30 game minutes waiting, keeps its own trucks and their orders' clocks, and ends by itself | SIM (D-PARITY b) | done; only the guided career's C# recordings moved |
+
 ## 4. Next stages (recommended order, after stage 2)
 
 | ID | Item | Pri | Effort | Flags | Risk | Depends on |
 | --- | --- | --- | --- | --- | --- | --- |
 | TEST-PLAY | Unity Test Framework: a play-mode test that boots the scene with a temporary save folder, runs ~3000 ticks, asserts no logged errors and a slot round trip | P1 | M | adds a package | production readiness | B |
 | WAIT-1 | Honest wait text when a docked truck's job cannot start (names the job and the fix) | P1 | S | changes a parity-checked view: needs D-PARITY (b) | player-facing correctness | F |
-| A11Y-WORLD | Give dock status lamps and bollard signals a shape or symbol as well as a colour | P2 | S | — | visual consistency | — |
+| A11Y-WORLD | **Done in the play-through pass (section 3a).** Give dock status lamps and bollard signals a shape or symbol as well as a colour | P2 | S | — | visual consistency | — |
 | HUD-COST | Skip unchanged panel pages by signature; patch heavy sections (rack map) in place; cut per-frame label strings | P2 | M | — | scalability | PERF-BENCH |
 | ORDERS-1 | An Orders page: every active shipment with its lines, deadline, lateness risk and blocker, sortable | P2 | M | — | gameplay depth | A2 |
 | FIN-1 | Finances: today's purchases and rewards, margin %, penalties at risk on late-running shipments; the ledger's 80-line limit stated | P2 | S | — | player-facing correctness | — |
-| UPG-1 | Upgrade cards state the running cost they add and a payback estimate | P2 | S | — | gameplay depth | — |
+| UPG-1 | **Done in the play-through pass (section 3a), without the payback estimate** (the forecast gives load, not revenue). Upgrade cards state the running cost they add and a payback estimate | P2 | S | — | gameplay depth | — |
 | WORK-1 | Forklift and person panels: job ETA, remaining route and utilisation today | P2 | S | — | gameplay depth | — |
 | INV-WATCH | Run the invariants check in the game when developer tools are on, and show violations in the debug panel | P1 | S | — | production readiness | — |
 | SOAK-GATE | `wareflow-sim soak 30 --gate` exits 1 on stuck work, invariant violations, game over or memory growth | P2 | S | — | production readiness | — |
-| REND-1 | Instancing or batching for pallets, loads, rollers and trays; SSAO and cascades per quality preset | P2 | M | — | scalability | PERF-BENCH |
-| ART-1 | Two-stage forklift mast; modelled high-bay fixtures; per-zoom prop thinning (art bible section 8) | P2 | S–M | — | visual consistency | — |
+| REND-1 | **Partly done in the play-through pass (section 3a): SSAO and cascades per preset.** Instancing or batching for pallets, loads, rollers and trays; SSAO and cascades per quality preset | P2 | M | — | scalability | PERF-BENCH |
+| ART-1 | **Partly done in the play-through pass (section 3a): the two-stage mast and the high-bay lamps; prop thinning left.** Two-stage forklift mast; modelled high-bay fixtures; per-zoom prop thinning (art bible section 8) | P2 | S–M | — | visual consistency | — |
 | TUT-PICK | The guided shift shows one pick from the holding rows to the staging lane (the express order starts pre-picked today) | P2 | M | SIM | gameplay depth | — (D-PARITY b decided) |
 | RESCUE | An opt-in rescue loan the first time cash crosses the credit line (setting off by default) | P2 | M | SIM, ID | gameplay depth | — (D-SCOPE decided: opt-in, off by default) |
 | PLAYTEST | A person plays the first 15 minutes of the Unity build on a clean profile and notes every confusion; with it, the stage 2 items only a person can try: rebinding over a game by hand, Restore the backup, camera speed, the sound levels, pause while reading | P1 | M | — | player-facing correctness | A1, A2 |
@@ -80,7 +96,10 @@ section 7.
 | BENCH-PC | Run the bench with someone at the PC on both GPUs, full screen, and record the numbers in the test plan as the baseline for HUD-COST and REND-1 | P1 | XS | needs Andrew at the PC | scalability | K |
 | KEYS-TRY | Try the positional keys and [ ] on AZERTY, QWERTZ and Dvorak (a Windows input language switch) | P2 | XS | needs a person | player-facing correctness | H |
 | HC-LIVE | High contrast switches live instead of at the next start (a safe whole-HUD rebuild) | P3 | M | — | player-facing correctness | M |
-| LEFT-COLUMN | Give the HUD's left column (decisions, milestone, tutorial, report, notices) a maximum height and a scroll, which 150 % makes likelier to overflow | P2 | S | — | player-facing correctness | M |
+| LEFT-COLUMN | **Done in the play-through pass (section 3a).** Give the HUD's left column (decisions, milestone, tutorial, report, notices) a maximum height and a scroll, which 150 % makes likelier to overflow | P2 | S | — | player-facing correctness | M |
+| INTEL-ULTRA | Ultra on the Intel GPU is 5 % (day) to 13 % (night) slower than 2.1.0: try two cascades or half-resolution SSAO on Ultra when the GPU is integrated | P2 | XS | — | scalability | BENCH-PC |
+| TUT-ADVICE | **Done in the play-through pass (section 3a).** Day 1's advice for the wait for a door names the guided shift's own trucks, for handed-over and slow readers alike, instead of Operations software | P3 | XS | — | player-facing correctness | P5 |
+| TUT-DOOR | Keep the staging door free for the shift's express truck while the shift keeps it (a returning player can queue 33-58 game minutes behind a client's truck; the order stays on time) | P3 | S | SIM | gameplay depth | P5 |
 | HUB-BAL | The known hub balance issues from 1.x: evening jam at the loading doors, the Regional 10 collapse, reputation swings | P2 | L | SIM | gameplay depth | — (D-PARITY b decided) |
 
 ## 5. Deferred on purpose (identity changes; only with D-SCOPE)
