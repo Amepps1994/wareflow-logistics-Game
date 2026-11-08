@@ -157,18 +157,30 @@ namespace WareFlow.Sim.UiModel
         }
 
         /// <summary>
-        /// The Settings line for the yard autopilot while the guided shift runs, or null when it works as it always does (no
-        /// shift running, or none of the shift's own trucks kept for the player and waiting for a door). The shift keeps the
-        /// autopilot off until it ends or a step has waited TUTORIAL_WAIT_YARD for the player (ProgressionSystem.HandOverTheYard);
-        /// from then it docks the clients' trucks, while the shift keeps its own two for the player, each
-        /// until it has a door, and only until a step has waited TUTORIAL_WAIT_OWN (ProgressionSystem.OwnTrucksFree), when
-        /// the autopilot docks them too. Both waits are game minutes, as the clock shows them.
+        /// The Settings line for the yard autopilot while the guided shift runs, beside its toggle, or null when it works as
+        /// it always does (no shift running; or on, and not held, with none of the shift's own trucks kept for the player and
+        /// waiting for a door). The shift keeps the autopilot off until it ends or a step has waited TUTORIAL_WAIT_YARD for
+        /// the player (ProgressionSystem.HandOverTheYard), and turns it on then whatever the toggle says. The player may
+        /// switch it either way meanwhile: switched on before a hand-over it is held until the loading step
+        /// (DockSystem.YardAutopilot); switched off after one, it docks nobody until the shift ends and turns it on again
+        /// (ProgressionSystem.EndTutorialEarly, FinishTutorial). On after a hand-over it docks the clients' trucks, while the
+        /// shift keeps its own two for the player, each until it has a door, and only until a step has waited
+        /// TUTORIAL_WAIT_OWN (ProgressionSystem.OwnTrucksFree), when the autopilot docks them too. Both waits are game
+        /// minutes, as the clock shows them.
         /// </summary>
         public static string AutopilotHint(GameState s)
         {
             var tut = s.tutorial;
             if (tut == null || !tut.active) return null;
-            if (tut.handoverAt == null) return $"Turns on when the tutorial ends, or once a step has waited {Js.S(ProgressionSystem.TUTORIAL_WAIT_YARD)} minutes for you.";
+            string yardWait = Js.S(ProgressionSystem.TUTORIAL_WAIT_YARD);
+            if (!s.settings.autopilot)
+                return tut.handoverAt == null
+                    ? $"Turns on when the tutorial ends, or once a step has waited {yardWait} minutes for you."
+                    : "Off: you give every truck its door, your clients’ trucks too. It turns on again when the tutorial ends.";
+            if (tut.handoverAt == null)
+                return tut.step < TUTORIAL_STEP.load
+                    ? $"On, but held by the guided shift so you can dock its trucks yourself: it starts at the loading step, once a step has waited {yardWait} minutes for you, or when the tutorial ends."
+                    : null;
             var kept = KeptWaitingForADoor(s);
             if (kept.Count == 0) return null;
             string them = kept.Count == 1 ? "it" : "them";

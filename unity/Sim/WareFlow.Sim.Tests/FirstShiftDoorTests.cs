@@ -1032,7 +1032,13 @@ namespace WareFlow.Sim.Tests
             Assert.Equal(g.s.tutorial.handoverAt, back.state.tutorial.handoverAt);
         }
 
-        [Theory(DisplayName = "{0}: the Settings line for the yard autopilot says what it does during the guided shift: off until a step has waited half an hour, then the clients' trucks while the shift keeps its own still waiting for a door for the player, until a step has waited an hour; otherwise the usual line")]
+        /// <summary>The Settings line for the yard autopilot while the guided shift holds it, switched off as the shift starts it.</summary>
+        const string HINT_HELD_OFF = "Turns on when the tutorial ends, or once a step has waited 30 minutes for you.";
+
+        /// <summary>The handed-over shift's line while it keeps both its trucks waiting for a door for the player.</summary>
+        const string HINT_KEEPS_BOTH = "Docks your clients’ trucks now. The guided shift keeps TRK-2481 and TRK-2489 for you to give them a door; if a step waits 60 minutes for you, the autopilot docks them too.";
+
+        [Theory(DisplayName = "{0}: the Settings line for the yard autopilot says what it does during the guided shift, as its toggle stands: off until a step has waited half an hour, then the clients' trucks while the shift keeps its own still waiting for a door for the player, until a step has waited an hour; switched on before that, held until the loading step; switched off after it, nobody's until the shift ends; otherwise the usual line")]
         [InlineData("unit")]
         [InlineData("classic")]
         public void TheSettingsLineForTheAutopilotSaysWhatItDoes(string start)
@@ -1040,11 +1046,24 @@ namespace WareFlow.Sim.Tests
             // (the HUD shows the usual line where this is null)
             Assert.Null(TutorialContext.AutopilotHint(Create(start: start).s));
             var h = Create(tutorial: true, start: start);
-            Assert.Equal("Turns on when the tutorial ends, or once a step has waited 30 minutes for you.", TutorialContext.AutopilotHint(h.s));
+            Assert.Equal(HINT_HELD_OFF, TutorialContext.AutopilotHint(h.s));
             h.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
             h.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
             Assert.True(h.Run(Min(ProgressionSystem.TUTORIAL_WAIT_YARD) + 2, () => h.s.tutorial.handoverAt != null), "handed over");
-            Assert.Equal("Docks your clients’ trucks now. The guided shift keeps TRK-2481 and TRK-2489 for you to give them a door; if a step waits 60 minutes for you, the autopilot docks them too.", TutorialContext.AutopilotHint(h.s));
+            Assert.Equal(HINT_KEEPS_BOTH, TutorialContext.AutopilotHint(h.s));
+            // switched off after the hand-over (Settings does not stop it): the autopilot docks nobody, the shift's trucks nor
+            // the clients', until the shift ends and turns it on again; switched on again, the line it had
+            var off = new SimHarness(new Simulation(SaveSystem.RestoreSave(SaveSystem.Serialize(SaveSystem.MakeSaveFile(h.s, new JObject()))).state));
+            Assert.True(off.cmd.SetAutopilot(false).ok);
+            Assert.Equal("Off: you give every truck its door, your clients’ trucks too. It turns on again when the tutorial ends.", TutorialContext.AutopilotHint(off.s));
+            Assert.False(off.Run(Min(60), () => off.s.trucks.Some(t => !string.IsNullOrEmpty(t.assignedDock))), "nobody docked a truck");
+            Assert.True(off.s.tutorial.active);
+            Assert.True(off.cmd.SkipTutorial().ok);
+            Assert.True(off.s.settings.autopilot, "on again once the shift is over");
+            Assert.Null(TutorialContext.AutopilotHint(off.s));
+            Assert.True(h.cmd.SetAutopilot(false).ok);
+            Assert.True(h.cmd.SetAutopilot(true).ok);
+            Assert.Equal(HINT_KEEPS_BOTH, TutorialContext.AutopilotHint(h.s));
             // left an hour: the autopilot has the shift's own trucks too, and works as it always does
             var left = new SimHarness(new Simulation(SaveSystem.RestoreSave(SaveSystem.Serialize(SaveSystem.MakeSaveFile(h.s, new JObject()))).state));
             Assert.True(left.Run(Min(40), () => ProgressionSystem.OwnTrucksFree(left.s)), "the autopilot has the shift's own trucks");
@@ -1058,6 +1077,22 @@ namespace WareFlow.Sim.Tests
             Assert.True(h.cmd.AssignDock(TUTORIAL_OUTBOUND_TRUCK, h.s.shipments["SHP-78450"].plannedDock).ok);
             Assert.True(h.s.tutorial.active);
             Assert.Null(TutorialContext.AutopilotHint(h.s));
+            // switched on before a hand-over: held until the loading step, so the player docks the delivery; from that step
+            // it runs, and docks the order's truck as it would any truck (no client's truck comes before the shift ends or
+            // hands the yard over): the usual line. Switched off again, the line it had at the start
+            var p = Create(tutorial: true, start: start);
+            Assert.True(p.cmd.SetAutopilot(true).ok);
+            Assert.Equal("On, but held by the guided shift so you can dock its trucks yourself: it starts at the loading step, once a step has waited 30 minutes for you, or when the tutorial ends.", TutorialContext.AutopilotHint(p.s));
+            DeliveryUnloaded(p);
+            Assert.Null(p.s.tutorial.handoverAt);
+            Assert.Null(p.s.trucks[TUTORIAL_OUTBOUND_TRUCK]?.assignedDock);
+            p.cmd.TutorialAdvance(TUTORIAL_STEP.load);
+            Assert.Null(TutorialContext.AutopilotHint(p.s));
+            Assert.True(p.Run(Min(60), () => !string.IsNullOrEmpty(p.s.trucks[TUTORIAL_OUTBOUND_TRUCK]?.assignedDock)), "the autopilot docked the order's truck");
+            Assert.False(p.s.trucks[TUTORIAL_OUTBOUND_TRUCK].manual);
+            Assert.Null(p.s.tutorial.handoverAt);
+            Assert.True(p.cmd.SetAutopilot(false).ok);
+            Assert.Equal(HINT_HELD_OFF, TutorialContext.AutopilotHint(p.s));
         }
 
         [Theory(DisplayName = "{0}: the HUD tells an unload step the yard autopilot moved the guided shift on to (it docked the delivery after a hand-over) from one the player's own docking brought: only the first leaves the camera and the cutaway where the player has them")]
