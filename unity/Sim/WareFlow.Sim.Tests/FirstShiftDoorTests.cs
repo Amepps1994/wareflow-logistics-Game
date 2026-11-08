@@ -861,11 +861,37 @@ namespace WareFlow.Sim.Tests
             Assert.Equal(TUTORIAL_STEP.load, h.s.tutorial.step);
             Assert.True(ProgressionSystem.KeptForThePlayer(h.s, t));
             Assert.False(ProgressionSystem.WaitsForADoor(t));
-            Assert.Equal("The autopilot docks your clients’ trucks: this wait was the guided shift’s own trucks, kept for you until each had a door, which no upgrade shortens.", DelayViews.HandedOverAssignAdvice(h.s));
+            Assert.Equal(SHIFT_WAITED, DelayViews.HandedOverAssignAdvice(h.s));
         }
 
-        /// <summary>The handed-over shift's line once it keeps none of its trucks waiting (DelayViews.HandedOverAssignAdvice).</summary>
-        const string SHIFT_WAITED = "The autopilot docks your clients’ trucks: this wait was the guided shift’s own trucks, kept for you until each had a door, which no upgrade shortens.";
+        [Theory(DisplayName = "{0}: with the yard autopilot switched off after the hand-over, the assign advice does not say it docks the clients' trucks: the player does, while the shift keeps its own for them, and once it is over")]
+        [InlineData("unit")]
+        [InlineData("classic")]
+        public void WithTheAutopilotOffTheShiftsLinesSayThePlayerDocksTheClientsTrucks(string start)
+        {
+            var h = Create(tutorial: true, start: start);
+            DeliveryUnloaded(h);
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.load);
+            Assert.True(h.Run(Min(ProgressionSystem.TUTORIAL_WAIT_YARD) + 2, () => h.s.tutorial.handoverAt != null), "handed over");
+            Assert.True(h.cmd.SetAutopilot(false).ok);
+            Assert.Equal("The yard autopilot is off, so you give your clients’ trucks their doors; the guided shift keeps TRK-2489 for you: give it a door, or skip the tutorial.", DelayViews.HandedOverAssignAdvice(h.s));
+            Assert.True(h.cmd.SetAutopilot(true).ok);
+            Assert.Equal("The autopilot docks your clients’ trucks; the guided shift keeps TRK-2489 for you: give it a door, or skip the tutorial.", DelayViews.HandedOverAssignAdvice(h.s));
+            // the shift over (skipped), the autopilot switched off again: the past-tense line, the player docking the clients' trucks
+            Assert.True(h.cmd.SkipTutorial().ok);
+            Assert.True(h.cmd.SetAutopilot(false).ok);
+            Assert.Equal(SHIFT_WAITED_OFF, DelayViews.HandedOverAssignAdvice(h.s));
+        }
+
+        /// <summary>
+        /// The guided shift's line once it keeps none of its trucks waiting (DelayViews.HandedOverAssignAdvice), handed over or
+        /// not: the autopilot docks the clients' trucks. It said "this wait was the guided shift’s own trucks, kept for you until
+        /// each had a door" until the shift's wait was noted for a shift that never hands the yard over too, and a skip ends.
+        /// </summary>
+        const string SHIFT_WAITED = "The autopilot docks your clients’ trucks: this wait was mostly the guided shift’s own trucks, kept for you to dock, which no upgrade shortens.";
+
+        /// <summary>The same with the yard autopilot switched off (Settings): the player gives the clients' trucks their doors.</summary>
+        const string SHIFT_WAITED_OFF = "The yard autopilot is off, so you give your clients’ trucks their doors: this wait was mostly the guided shift’s own trucks, kept for you to dock, which no upgrade shortens.";
 
         /// <summary>Noon on day 1 (four game hours after the 08:00 start).</summary>
         static readonly double NOON = Min(4 * 60);
@@ -960,22 +986,241 @@ namespace WareFlow.Sim.Tests
             Assert.Equal(own, h.s.tutorial.ownAssignWait);
         }
 
-        [Theory(DisplayName = "{0}: the shift's own wait for a door is noted from the hand-over, as its orders' wait, and left alone by a prompt player's game")]
+        /// <summary>
+        /// The guided shift as a paced player plays it, a tick count at a time: each card read <paramref name="read"/> game
+        /// minutes (under TUTORIAL_WAIT_YARD, so the yard is never handed over) before it is answered: the delivery docked at its
+        /// inbound door, the order at its staging door, then the crew, an upgrade passed, contracts and growing, until the shift
+        /// is done. <paramref name="eachTick"/> runs after every tick.
+        /// </summary>
+        static void PlayPaced(SimHarness h, double read, Action eachTick)
+        {
+            bool Tick(Func<bool> until, double seconds)
+            {
+                double n = JsMath.Round(seconds / Config.Balance.TICK);
+                for (int i = 0; i < n; i++)
+                {
+                    h.sim.Tick();
+                    if (h.s.tick % 60 == 0) h.sim.DrainEffects();
+                    eachTick();
+                    if (until()) return true;
+                }
+                return false;
+            }
+            void Read() => Tick(() => false, Min(read));
+            Read();
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            Read();
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
+            Read();
+            Assert.True(h.s.trucks[TUTORIAL_TRUCK]?.checkedIn == true, "the delivery waits at the gate");
+            Assert.True(h.cmd.AssignDock(TUTORIAL_TRUCK, h.s.docks["N1"] != null ? "N1" : "D2").ok);
+            Assert.True(Tick(() => h.s.tutorial.step == TUTORIAL_STEP.stock, 1800), "the delivery was unloaded");
+            Read();
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.load);
+            Read();
+            var o = h.s.trucks[TUTORIAL_OUTBOUND_TRUCK];
+            Assert.True(h.cmd.AssignDock(TUTORIAL_OUTBOUND_TRUCK, h.s.shipments[o.shipmentId].plannedDock).ok);
+            Assert.True(Tick(() => h.s.tutorial.step == TUTORIAL_STEP.staff, 1800), "the order left");
+            foreach (var step in new[] { TUTORIAL_STEP.upgrades, TUTORIAL_STEP.contracts, TUTORIAL_STEP.grow, TUTORIAL_STEP.done })
+            {
+                Read();
+                h.cmd.TutorialAdvance(step);
+            }
+            Assert.True(h.s.tutorial.done && !h.s.tutorial.active, "the shift is done");
+        }
+
+        /// <summary>13:00 on day 1 (five game hours after the 08:00 start).</summary>
+        static readonly double ONE_PM = Min(5 * 60);
+
+        [Theory(DisplayName = "{0}: a paced player who reads every card {1} game minutes (never half an hour, so the yard is never handed over): the shift's own trucks' wait for a door is their orders' wait at its end, and from then the day's wait for a door is put down to them while it is mostly theirs, with no upgrade, at 12:00 and 13:00, every half hour to midnight and in day 1's report, through a save; day 2's is the usual advice")]
+        [InlineData("unit", 25, true)]
+        [InlineData("classic", 25, true)]
+        [InlineData("unit", 10, true)]
+        [InlineData("classic", 10, false)]
+        public void APacedPlayersDaysWaitForADoorIsStillTheShifts(string start, double read, bool reportOnAssign)
+        {
+            // the review's game: 25 game minutes a card, the shift over at about 12:16 with every one of the day's 97.7 minutes
+            // of waiting for a door the shift's own two trucks', held for the player; from then to midnight the delays panel and
+            // day 1's Fix first sent the player to Operations software, with an Upgrades button (97.7 of 127 minutes at midnight),
+            // since only a shift that had handed the yard over noted its own trucks' wait
+            var h = Create(tutorial: true, start: start);
+            var usual = Config.Delays.DELAY[DelayCause.assign];
+            double own = -1;
+            bool sawNoon = false, sawOne = false, oneIsTheShifts = false;
+            // the delays panel at 12:00 and 13:00: the hold's advice while the shift runs; once it is over, the shift's line
+            // with no upgrade while its own trucks' wait is at least half the day's, the usual advice once it is not
+            void Panel(GameState st, ref bool seen, double at)
+            {
+                if (seen || st.time < at) return;
+                seen = true;
+                var v = DelayViews.View(st).advice;
+                if (v?.cause != DelayCause.assign) return;
+                string when = $"{(at == NOON ? "12:00" : "13:00")}: {v.detail} ({v.upgrade})";
+                if (st.tutorial.active) Assert.True(v.detail == DelayViews.TutorialAssignAdvice() && v.upgrade == null, when);
+                else if (own * 2 >= st.metrics.delayToday.Get(DelayCause.assign))
+                {
+                    Assert.True(v.detail == SHIFT_WAITED && v.upgrade == null, when);
+                    if (at == ONE_PM) oneIsTheShifts = true;
+                }
+                else Assert.True(v.detail == usual.advice && v.upgrade == UpgradeId.opsSoftware, when);
+            }
+            PlayPaced(h, read, () =>
+            {
+                var tut = h.s.tutorial;
+                Assert.Null(tut.handoverAt);
+                // while it runs the shift's own wait is its orders' wait, at every tick
+                if (tut.active && tut.ownAssignWait != null) Assert.Equal(OrdersWait(h.s), tut.ownAssignWait);
+                Panel(h.s, ref sawNoon, NOON);
+            });
+            var s = h.s;
+            Assert.Equal(TUTORIAL_STEP.done, s.tutorial.step);
+            Assert.Null(s.tutorial.handoverAt);
+            Assert.Equal(1, s.day);
+            // at its end the stored value is the shift's two orders' wait for a door, counted on the orders
+            own = s.tutorial.ownAssignWait.Value;
+            Assert.Equal(OrdersWait(s), own);
+            Assert.True(own >= Min(3 * read), $"the shift's own trucks waited {Js.S(Format.GameMinutes(own))} game min for a door");
+            Assert.True(own * 2 >= s.metrics.delayToday.Get(DelayCause.assign), "the day's wait for a door so far is mostly theirs");
+            var end = DelayViews.CauseAdvice(s, DelayCause.assign);
+            Assert.Equal(SHIFT_WAITED, end.detail);
+            Assert.Null(end.upgrade);
+            // every half hour to midnight, as the clients' trucks add to the day's wait
+            int theShifts = 0;
+            double next = s.time;
+            h.Run(MIDNIGHT - 2 - h.s.time, () =>
+            {
+                var st = h.s;
+                Assert.Equal(own, st.tutorial.ownAssignWait);
+                Panel(st, ref sawNoon, NOON);
+                Panel(st, ref sawOne, ONE_PM);
+                if (st.time < next) return false;
+                next = st.time + Min(30);
+                var a = DelayViews.CauseAdvice(st, DelayCause.assign);
+                string at = $"at {Js.S(Format.GameMinutes(st.time))} game min, the shift's {Js.S(Format.GameMinutes(own))} of {Js.S(Format.GameMinutes(st.metrics.delayToday.Get(DelayCause.assign)))}: {a.detail} ({a.upgrade})";
+                if (own * 2 >= st.metrics.delayToday.Get(DelayCause.assign))
+                {
+                    Assert.True(a.detail == SHIFT_WAITED && a.upgrade == null, at);
+                    theShifts++;
+                }
+                else Assert.True(a.detail == usual.advice && a.upgrade == UpgradeId.opsSoftware, at);
+                return false;
+            });
+            Assert.True(sawNoon && sawOne);
+            Assert.True(theShifts >= 2, $"{theShifts} half hours");
+            // a 25-minute reader's shift ends after noon: at 13:00 the delays panel names the shift's trucks, not Operations software
+            if (read == 25) Assert.True(oneIsTheShifts, "13:00: the shift's line");
+            // day 1's report: Fix first the same when it is the wait for a door (and so no Upgrades button)
+            h.Run(4);
+            var day1 = h.s.economy.days.FindFirst(d => d.day == 1);
+            Assert.NotNull(day1);
+            double dayWait = day1.delays.Get(DelayCause.assign);
+            var report = Day1Report(h.s);
+            if (reportOnAssign)
+            {
+                Assert.True(own * 2 >= dayWait, $"the shift's {Js.S(Format.GameMinutes(own))} of the day's {Js.S(Format.GameMinutes(dayWait))} game min");
+                Assert.Equal(DelayCause.assign, report.advice.cause);
+                Assert.StartsWith("Waiting for a dock assignment:", report.advice.title);
+                Assert.Equal(SHIFT_WAITED, report.advice.detail);
+                Assert.Null(report.advice.upgrade);
+            }
+            else
+            {
+                // (the classic building's 10-minute reader: the clients' trucks waited longer by the evening, 21:50, and the
+                // day's biggest hold-up was the wait for forklifts)
+                Assert.True(own * 2 < dayWait);
+                Assert.NotEqual(DelayCause.assign, report.advice.cause);
+            }
+            // through a save; a save made after the shift by a build that did not keep its wait has the usual advice
+            var back = SaveSystem.RestoreSave(SaveSystem.Serialize(SaveSystem.MakeSaveFile(h.s, new JObject()))).state;
+            Assert.Equal(own, back.tutorial.ownAssignWait);
+            Assert.Equal(report.advice.detail, Day1Report(back).advice.detail);
+            var raw = JObject.Parse(SaveSystem.Serialize(SaveSystem.MakeSaveFile(h.s, new JObject())));
+            ((JObject)raw["state"]["tutorial"]).Remove("ownAssignWait");
+            var old = SaveSystem.RestoreSave(raw).state;
+            Assert.Null(old.tutorial.ownAssignWait);
+            if (reportOnAssign)
+            {
+                Assert.Equal(usual.advice, Day1Report(old).advice.detail);
+                Assert.Equal(UpgradeId.opsSoftware, Day1Report(old).advice.upgrade);
+            }
+            // the next day's wait is the next day's: the usual advice
+            Assert.Equal(2, h.s.day);
+            var d2 = DelayViews.CauseAdvice(h.s, DelayCause.assign);
+            Assert.Equal(usual.advice, d2.detail);
+            Assert.Equal(UpgradeId.opsSoftware, d2.upgrade);
+        }
+
+        [Theory(DisplayName = "{0}: a paced player who switches the yard autopilot off once the shift is over: the shift's line says the player docks the clients' trucks while the day's wait for a door is still mostly the shift's, then the usual advice, Operations software, live and in day 1's report, once the clients' trucks have waited longer")]
         [InlineData("unit")]
         [InlineData("classic")]
-        public void TheShiftsOwnWaitIsNotedFromTheHandover(string start)
+        public void APacedPlayerWhoSwitchesTheAutopilotOffGetsTheUsualAdviceOnceTheClientsTrucksWaitMost(string start)
         {
-            // left on the dock step: at the hand-over the day's whole wait for a door is the shift's (no client's truck yet)
             var h = Create(tutorial: true, start: start);
+            PlayPaced(h, 25, () => { });
+            double own = h.s.tutorial.ownAssignWait.Value;
+            Assert.True(h.cmd.SetAutopilot(false).ok);
+            var off = DelayViews.CauseAdvice(h.s, DelayCause.assign);
+            Assert.Equal(SHIFT_WAITED_OFF, off.detail);
+            Assert.Null(off.upgrade);
+            // nobody gives the clients' trucks a door: once they have waited longer than the shift's, the usual advice
+            var usual = Config.Delays.DELAY[DelayCause.assign];
+            Assert.True(h.Run(MIDNIGHT - Min(60) - h.s.time, () => own * 2 < h.s.metrics.delayToday.Get(DelayCause.assign)), "the clients' trucks waited longer");
+            var a = DelayViews.CauseAdvice(h.s, DelayCause.assign);
+            Assert.Equal(usual.advice, a.detail);
+            Assert.Equal(UpgradeId.opsSoftware, a.upgrade);
+            var panel = DelayViews.View(h.s).advice;
+            Assert.Equal(DelayCause.assign, panel.cause);
+            Assert.Equal(usual.advice, panel.detail);
+            Assert.Equal(UpgradeId.opsSoftware, panel.upgrade);
+            h.Run(MIDNIGHT + 2 - h.s.time);
+            var report = Day1Report(h.s);
+            Assert.Equal(DelayCause.assign, report.advice.cause);
+            Assert.Equal(usual.advice, report.advice.detail);
+            Assert.Equal(UpgradeId.opsSoftware, report.advice.upgrade);
+            Assert.Equal(own, h.s.tutorial.ownAssignWait);
+        }
+
+        /// <summary>
+        /// The shift's own two orders' wait for a dock assignment as their orders keep it (SHP-78466, the delivery's, and
+        /// SHP-78450, the express order's): an independent count of what TutorialState.ownAssignWait notes while the shift holds
+        /// the yard.
+        /// </summary>
+        static double OrdersWait(GameState st)
+        {
+            double w = 0;
+            foreach (var id in new[] { "SHP-78466", "SHP-78450" }) w += st.shipments[id]?.delays?.Get(DelayCause.assign) ?? 0;
+            return w;
+        }
+
+        [Theory(DisplayName = "{0}: the shift's own wait for a door is noted from its first check, as its orders' wait at every tick until the hand-over, which reads the same off the orders again; a prompt player's game notes its orders' wait too")]
+        [InlineData("unit")]
+        [InlineData("classic")]
+        public void TheShiftsOwnWaitIsNotedFromItsFirstCheck(string start)
+        {
+            // left on the dock step: until the hand-over the day's whole wait for a door is the shift's (no client's truck yet)
+            var h = Create(tutorial: true, start: start);
+            Assert.Null(h.s.tutorial.ownAssignWait);
+            Assert.True(h.Run(1, () => h.s.tutorial.ownAssignWait != null), "noted at the first check");
+            Assert.Equal(12, h.s.tick);
+            Assert.Equal(OrdersWait(h.s), h.s.tutorial.ownAssignWait);
             h.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
             h.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
-            Assert.True(h.Run(Min(ProgressionSystem.TUTORIAL_WAIT_YARD) + 2, () => h.s.tutorial.handoverAt != null), "handed over");
-            static double OrdersWait(GameState st)
+            // the value noted at every tick before the hand-over is the orders' wait; at the hand-over's check the express
+            // order's wait since the last check is taken back off both (HoldTutorialOutbound), and the hand-over reads the
+            // orders again: the running value, so nothing is counted twice
+            double before = -1, heldBefore = -1;
+            int ticks = 0;
+            Assert.True(h.Run(Min(ProgressionSystem.TUTORIAL_WAIT_YARD) + 2, () =>
             {
-                double w = 0;
-                foreach (var id in new[] { "SHP-78466", "SHP-78450" }) w += st.shipments[id]?.delays?.Get(DelayCause.assign) ?? 0;
-                return w;
-            }
+                if (h.s.tutorial.handoverAt != null) return true;
+                Assert.Equal(OrdersWait(h.s), h.s.tutorial.ownAssignWait);
+                before = h.s.tutorial.ownAssignWait.Value;
+                heldBefore = h.s.shipments["SHP-78450"].delays?.Get(DelayCause.assign) ?? 0;
+                ticks++;
+                return false;
+            }), "handed over");
+            Assert.True(ticks > 5000, $"{ticks} ticks");
+            Assert.Equal(before - heldBefore, h.s.tutorial.ownAssignWait);
             Assert.True(h.s.tutorial.ownAssignWait > Min(20), $"{Js.S(Format.GameMinutes(h.s.tutorial.ownAssignWait ?? 0))} game min");
             Assert.Equal(OrdersWait(h.s), h.s.tutorial.ownAssignWait);
             // while it keeps both for the player it is their orders' wait, though the clients' trucks wait too
@@ -991,10 +1236,34 @@ namespace WareFlow.Sim.Tests
             Assert.Null(old.s.tutorial.ownAssignWait);
             Assert.True(old.Run(2, () => old.s.tutorial.ownAssignWait != null), "noted at the next check");
             Assert.Equal(OrdersWait(old.s), old.s.tutorial.ownAssignWait.Value, 6);
-            // a prompt player's game never notes it
+            // a save 2.1.0 made with the shift holding the yard (no hand-over, no wait kept): noted at the next check too
+            var g = Create(tutorial: true, start: start);
+            g.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            g.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
+            g.Run(Min(20));
+            var held = JObject.Parse(SaveSystem.Serialize(SaveSystem.MakeSaveFile(g.s, new JObject())));
+            Assert.Null(held["state"]["tutorial"]["handoverAt"]);
+            ((JObject)held["state"]["tutorial"]).Remove("ownAssignWait");
+            ((JObject)held["state"]["tutorial"]).Remove("stepAt");
+            var was = new SimHarness(new Simulation(SaveSystem.RestoreSave(held).state));
+            Assert.Null(was.s.tutorial.ownAssignWait);
+            Assert.True(was.Run(2, () => was.s.tutorial.ownAssignWait != null), "noted at the next check");
+            Assert.True(was.s.tutorial.ownAssignWait > Min(15), $"{Js.S(Format.GameMinutes(was.s.tutorial.ownAssignWait ?? 0))} game min");
+            Assert.Equal(OrdersWait(was.s), was.s.tutorial.ownAssignWait);
+            // a prompt player's game notes its orders' wait while the shift runs (TRK-2481 docked as it checks in, TRK-2489
+            // at its step), and keeps it once the shift is over
             var p = Create(tutorial: true, start: start);
-            PlayPromptly(p, () => Assert.Null(p.s.tutorial.ownAssignWait));
+            double? atEnd = null;
+            PlayPromptly(p, () =>
+            {
+                var tut = p.s.tutorial;
+                if (tut.active && p.s.tick > 11) Assert.Equal(OrdersWait(p.s), tut.ownAssignWait);
+                if (!tut.active) atEnd ??= tut.ownAssignWait;
+            });
             Assert.True(p.s.tutorial.done);
+            Assert.Null(p.s.tutorial.handoverAt);
+            Assert.NotNull(atEnd);
+            Assert.Equal(atEnd, p.s.tutorial.ownAssignWait);
         }
 
         [Fact(DisplayName = "a save from before the step's start was kept loads, and counts the step's wait from the load: the yard is handed over half an hour after it, not at once")]
