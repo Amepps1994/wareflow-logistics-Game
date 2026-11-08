@@ -7,10 +7,15 @@ namespace WareFlow.Game
     /// <summary>
     /// What lights up after dark (the original `render/nightLights.ts`), all driven by one number, `night` (0 by day, 1 at
     /// night, from Daylight), so nothing here costs a real light: pools of lamplight on the ground under the yard's lamps,
-    /// at the docks and under the high-bay lamps inside, and headlight beams ahead of moving vehicles (additive, skipped
-    /// entirely by day); lit windows, screens and lamp heads glowing warm (GlowMaterial); and the warehouse lit from
-    /// within, so whatever stands inside the building gets extra light and the cutaway reads at night (VertexLit's
-    /// indoor light, a test of the world position against the building's box).
+    /// at the docks and under the high-bay lamps inside, and headlight beams ahead of moving vehicles (light added in a
+    /// screen blend, skipped entirely by day); lit windows, screens and lamp heads glowing warm (GlowMaterial); every
+    /// part built to glow (GeoBuilder's glow: truck lamps, sign faces, reflective bands) shining in its own colour; and
+    /// the warehouse lit from within, so whatever stands inside the building gets extra light and the cutaway reads at
+    /// night (VertexLit's indoor light, a test of the world position against the building's box).
+    ///
+    /// The glow goes on after VertexLit's tone map, so after dark lit windows and lamps pass 1.0 and the bloom (PostStack,
+    /// threshold about 1.1) catches them and nothing else: the shader globals _WfGlow (the parts' glow, 0 by day, 2.5 at
+    /// night) and _WfNight (0..1, which also fades in Overlay's _HdrBoost on lamp heads) are set here.
     /// </summary>
     public sealed partial class WorldView
     {
@@ -29,7 +34,12 @@ namespace WareFlow.Game
         static readonly List<MeshRenderer> poolRenderers = new List<MeshRenderer>();
         float night;
 
-        /// <summary>Additive overlay: light added to what is under it, as strong as the night is.</summary>
+        /// <summary>
+        /// Light added to what is under it, as strong as the night is (plain adding, as the original drew it). A screen
+        /// blend was tried, to keep bright floors under the bloom's threshold, but it all but erased the warm pools on
+        /// the warehouse's pale floor, which carry the night inside; where a pool takes the floor past white, the bloom
+        /// gives it a soft glow, which suits a lamp.
+        /// </summary>
         static Material Additive(string hex, string name)
         {
             var m = Overlay(hex, 0, 3);
@@ -152,32 +162,64 @@ namespace WareFlow.Game
             // in Unity's frame: plan z is -z, so the box's z runs from -z1 to -z0
             Shader.SetGlobalVector("_WfIndoorBox", new Vector4((float)b.x0 + 0.05f, (float)-b.z1 + 0.05f, (float)b.x1 - 0.05f, (float)-b.z0 - 0.05f));
             Shader.SetGlobalFloat("_WfIndoorTop", (float)b.height - 0.45f);
+            // the weather stays out up to just over the walls (the inner walls' tops are dry; the roof, above, is not)
+            Shader.SetGlobalFloat("_WfWeatherTop", (float)b.height + 0.05f);
+            // and out of the office block, whose carpet, desks and screens the cutaway opens to view (its roof, above
+            // _WfDryTop, takes the weather)
+            var o = (x0: (float)OfficeDesks.OFFICE_BLOCK.x0, z0: (float)OfficeDesks.OFFICE_BLOCK.z0, x1: (float)OfficeDesks.OFFICE_BLOCK.x1, z1: (float)OfficeDesks.OFFICE_BLOCK.z1);
+            // (0.2 m in: inside the 0.25 m walls, so their inner faces and the carpet's edge are dry and their outer faces are not)
+            Shader.SetGlobalVector("_WfDryBox", new Vector4(o.x0 + 0.2f, -o.z1 + 0.2f, o.x1 - 0.2f, -o.z0 - 0.2f));
+            Shader.SetGlobalFloat("_WfDryTop", (float)OfficeDesks.OFFICE_BLOCK.height - 0.3f);
         }
+
+        /// <summary>
+        /// The parts' own glow at full night (_WfGlow): a lamp's colour times this (and its glow strength) is added after
+        /// the tone map, so a red tail light reaches about 1.9 and blooms.
+        /// </summary>
+        const float NIGHT_PART_GLOW = 2.5f;
+        /// <summary>
+        /// GlowMaterial's glow at full night, after the tone map: lit windows and screens at about 1.5 to 2 in their warm
+        /// colour (the original's 1.1 went in before the tone map, which held them under 1.0). By day it is 0, as before.
+        /// </summary>
+        const float NIGHT_WINDOW_GLOW = 1.5f;
+        /// <summary>
+        /// The pools' and the beams' opacity at full night (the original's).
+        /// </summary>
+        const float NIGHT_POOL_ALPHA = 0.6f, NIGHT_BEAM_ALPHA = 0.5f;
+
+        static readonly Color NIGHT_WINDOW = Palette.Hex("#ffd79a"), NIGHT_POOL = Palette.Hex("#ffc27a"), NIGHT_BEAM = Palette.Hex("#fff0d0");
+        /// <summary>The light inside the warehouse: a warm white (linear, handed over as it is).</summary>
+        static readonly Color NIGHT_INDOOR = Palette.Hex("#fff4e2").linear;
+        static readonly int ID_WF_NIGHT = Shader.PropertyToID("_WfNight"), ID_WF_GLOW = Shader.PropertyToID("_WfGlow"), ID_WF_INDOOR = Shader.PropertyToID("_WfIndoor");
+        static readonly int ID_NIGHT_BASE = Shader.PropertyToID("_BaseColor"), ID_NIGHT_GLOW_COLOUR = Shader.PropertyToID("_GlowColor"), ID_NIGHT_EMISSION = Shader.PropertyToID("_Emission");
 
         /// <summary>Turn the night lighting up or down; once a frame.</summary>
         void SetNight(float value)
         {
             night = Mathf.Clamp01(value);
+            Shader.SetGlobalFloat(ID_WF_NIGHT, night);
+            Shader.SetGlobalFloat(ID_WF_GLOW, night * NIGHT_PART_GLOW);
             if (glowMat != null)
             {
-                glowMat.SetColor("_GlowColor", Palette.Hex("#ffd79a"));
-                glowMat.SetFloat("_Emission", night * 1.1f);
+                glowMat.SetColor(ID_NIGHT_GLOW_COLOUR, NIGHT_WINDOW);
+                glowMat.SetFloat(ID_NIGHT_EMISSION, night * NIGHT_WINDOW_GLOW);
             }
-            if (poolMat != null) poolMat.SetColor("_BaseColor", WithAlpha("#ffc27a", night * 0.6f));
-            if (beamMat != null) beamMat.SetColor("_BaseColor", WithAlpha("#fff0d0", night * 0.5f));
+            if (poolMat != null) poolMat.SetColor(ID_NIGHT_BASE, WithAlpha(NIGHT_POOL, night * NIGHT_POOL_ALPHA));
+            if (beamMat != null) beamMat.SetColor(ID_NIGHT_BASE, WithAlpha(NIGHT_BEAM, night * NIGHT_BEAM_ALPHA));
             bool on = night > 0.01f;
             poolRenderers.RemoveAll(r => r == null);
             foreach (var r in poolRenderers) if (r.enabled != on) r.enabled = on;
-            // the light inside the warehouse: a warm white, as strong as the night is (linear, handed over as it is)
-            var indoor = Palette.Hex("#fff4e2").linear * (night * 0.62f);
-            Shader.SetGlobalVector("_WfIndoor", new Vector4(indoor.r, indoor.g, indoor.b, 0));
+            // the light inside the warehouse, as strong as the night is
+            var indoor = NIGHT_INDOOR * (night * 0.62f);
+            Shader.SetGlobalVector(ID_WF_INDOOR, new Vector4(indoor.r, indoor.g, indoor.b, 0));
         }
 
-        static Color WithAlpha(string hex, float a)
+        static Color WithAlpha(Color c, float a)
         {
-            var c = Palette.Hex(hex);
             c.a = a;
             return c;
         }
+
+        static Color WithAlpha(string hex, float a) => WithAlpha(Palette.Hex(hex), a);
     }
 }

@@ -1210,6 +1210,7 @@ namespace WareFlow.Game
             // the guided shift's card starts over too (each step brings the camera to what it is about)
             tutorialSig = "";
             tutorialStepSeen = -1;
+            tutorialMovedByPlayer = false;
             topSlowAt = 0;
             cashKey = null;
             bellUnread = -1;
@@ -1224,7 +1225,7 @@ namespace WareFlow.Game
             // a glide in progress ends where the camera is put
             rig.Focus(-20, -18);
             rig.target = new Vector3(-20, 0, 18);
-            rig.yaw = 15;
+            rig.yaw = CameraRig.START_YAW;
             rig.pitch = 50;
             rig.distance = 85;
             rig.Apply();

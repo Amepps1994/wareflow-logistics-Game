@@ -20,10 +20,15 @@ namespace WareFlow.Game
 
     public sealed class TruckMeshes
     {
-        /// <summary>Cab (and box for rigid trucks), in the original's frame turned to Unity's by GeoBuilder.</summary>
-        public Mesh body;
-        /// <summary>Semi trailer, origin at the kingpin (null for a rigid truck).</summary>
-        public Mesh trailer;
+        /// <summary>
+        /// Cab (and box for rigid trucks), in the original's frame turned to Unity's by GeoBuilder, with its lamps (head
+        /// lamps and marker lamps, and the tail lamps of a rigid truck or the yard tractor) in the same mesh: dark while it
+        /// stands; bodyLit is the same body with each lens tagged to glow after dark, while it runs. The view swaps the two,
+        /// so the lamps cost no renderer of their own (WithLamps).
+        /// </summary>
+        public Mesh body, bodyLit;
+        /// <summary>Semi trailer, origin at the kingpin, with its tail and marker lamps dark and lit (null for a rigid truck).</summary>
+        public Mesh trailer, trailerLit;
         public Mesh shutter;
         public List<WheelSpec> wheels = new List<WheelSpec>();
         public List<WheelSpec> trailerWheels = new List<WheelSpec>();
@@ -31,15 +36,25 @@ namespace WareFlow.Game
 
     public sealed class ForkliftMeshes
     {
-        public Mesh body, mast, carriage, lamps;
+        /// <summary>
+        /// The body; the outer mast (its frame at the foot of the uprights); the inner mast, which slides up inside the outer
+        /// one (InnerLift); the fork carriage; and the work and tail lamps, lit and dark.
+        /// </summary>
+        public Mesh body, mast, inner, carriage, lamps, lampsDark;
         public List<WheelSpec> wheels = new List<WheelSpec>();
     }
 
     /// <summary>
     /// Procedural truck, yard tractor and forklift models (the original `render/models/vehicles.ts`), part for part:
     /// trucks built facing +x with the origin on the front axle at ground level (a semi trailer on its kingpin),
-    /// forklifts facing +x about their centre with the mast and the fork carriage as meshes of their own. The wheels
-    /// are separate meshes (Wheel), rolled and steered by the world view.
+    /// forklifts facing +x about their centre with the mast, its inner channels and the fork carriage as meshes of their
+    /// own. The wheels are separate meshes (Wheel), rolled and steered by the world view.
+    ///
+    /// The surfaces are told apart in the vertex colours' alpha (GeoBuilder's tags): glass, mirrors and bright metal are
+    /// glossy and tyres and rubber matte, while painted bodywork keeps the vehicle material's own sheen; every lamp lens
+    /// sits in a lamp mesh of its own, built lit (glowing after dark) and dark, which the view swaps as the vehicle starts
+    /// and stops. Cargo boxes weather at one of three dirt levels (DirtOf: grime gathering low on the sides, road dirt over
+    /// the wheels), and at the finest world detail (the Graphics setting's 2) small hard-edged parts are chamfered.
     /// </summary>
     public static class VehicleModels
     {
@@ -48,20 +63,130 @@ namespace WareFlow.Game
         const float OFF = 0.012f;
         const float PI = Mathf.PI;
 
-        static GeoBuilder.PartOpts O(float rx = 0, float ry = 0, float rz = 0, float ao = 0, float top = 0) => new GeoBuilder.PartOpts { rx = rx, ry = ry, rz = rz, ao = ao, top = top };
+        /// <summary>Gloss (GeoBuilder's smoothness tags): glass, mirrors, bright metal, dark lamp lenses, arch liners and rubber.</summary>
+        const float GLASS = 0.85f, MIRROR = 0.9f, CHROME = 0.7f, LENS = 0.8f, LINER = 0.1f, RUBBER = 0.05f;
+        /// <summary>How strongly each lamp glows after dark on its lit mesh: head and work lamps, tail lamps, amber marker lamps, the side markers along a box, front position lamps.</summary>
+        const float HEAD = 1, TAIL = 0.9f, MARKER = 0.5f, SIDE_MARKER = 0.4f, POSITION = 0.35f;
+
+        static GeoBuilder.PartOpts O(float rx = 0, float ry = 0, float rz = 0, float ao = 0, float top = 0, float gloss = 0, float glow = 0) =>
+            new GeoBuilder.PartOpts { rx = rx, ry = ry, rz = rz, ao = ao, top = top, gloss = gloss, glow = glow };
+
+        /// <summary>
+        /// Whether the model now being built takes chamfered edges: the Graphics setting's finest world detail (Ultra and
+        /// High), read as each build starts and kept in the caches' keys, so a change of setting builds the models again.
+        /// </summary>
+        static bool fine;
+
+        static string FineKey => fine ? "fine" : "plain";
+
+        /// <summary>A small hard-edged part: its edges chamfered at the finest detail (they catch the light under the tactical camera), a plain box below.</summary>
+        static void Hard(GeoBuilder b, float w, float h, float d, float x, float y, float z, string color, GeoBuilder.PartOpts o = default)
+        {
+            if (fine) b.CBox(w, h, d, Mathf.Clamp(Mathf.Min(w, Mathf.Min(h, d)) * 0.22f, 0.006f, 0.03f), x, y, z, color, o);
+            else b.Box(w, h, d, x, y, z, color, o);
+        }
+
+        /// <summary>
+        /// A vehicle's lamps, built twice from the same lenses: lit, each lens tagged to glow after dark in its own colour (the
+        /// shader adds it after its tone map, scaled by the night, so it can bloom), and dark, as glossy glass. The view swaps
+        /// one mesh for the other as the vehicle starts and stops, so a parked truck stands dark with no material of its own
+        /// (a MaterialPropertyBlock would take it out of the SRP Batcher).
+        /// </summary>
+        sealed class LampSet
+        {
+            readonly GeoBuilder lit = new GeoBuilder(), dark = new GeoBuilder();
+
+            public void Box(float w, float h, float d, float x, float y, float z, string color, float glow, GeoBuilder.PartOpts o = default)
+            {
+                var off = o;
+                off.gloss = LENS;
+                dark.Box(w, h, d, x, y, z, color, off);
+                o.glow = glow;
+                lit.Box(w, h, d, x, y, z, color, o);
+            }
+
+            public void Build(string name, out Mesh on, out Mesh off)
+            {
+                on = lit.Build($"{name} lamps");
+                off = dark.Build($"{name} lamps dark");
+            }
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Dirt
+
+        /// <summary>How many dirt levels the trucks come in (DirtOf): clean, road-worn, grimy.</summary>
+        public const int DIRT_LEVELS = 3;
+
+        /// <summary>The fake AO at the foot of a cargo box's sides at each dirt level (GeoBuilder's ao): grime that gathers low and fades up the side.</summary>
+        static readonly float[] SIDE_AO = { 0.88f, 0.82f, 0.76f };
+
+        public static float SideAo(int dirt) => SIDE_AO[Mathf.Clamp(dirt, 0, DIRT_LEVELS - 1)];
+
+        /// <summary>The side's grime `up` metres above its foot on a side `height` tall (its fake AO there), for what is laid on it to match: the accent band, the livery, the mud.</summary>
+        public static float SideGrime(int dirt, float up, float height)
+        {
+            float ao = SideAo(dirt);
+            return ao + (1 - ao) * Mathf.Min(1, 1.6f * Mathf.Max(0, up) / Mathf.Max(0.01f, height));
+        }
+
+        /// <summary>
+        /// How much darker a part on the side (the carrier's accent band, its livery) is drawn on a truck of this dirt
+        /// level than on a clean one: 1 on a clean truck, so the carrier's own colours (how a player tells carriers apart)
+        /// stay as approved there, darker on road-worn and grimy ones.
+        /// </summary>
+        public static float SideGrimeOverClean(int dirt, float up, float height) => Mathf.Min(1, SideGrime(dirt, up, height) / Mathf.Max(0.01f, SideGrime(0, up, height)));
+
+        /// <summary>A linear brightness factor as the factor on an sRGB hex colour that gives it (P.Shade scales the hex), near enough.</summary>
+        static double HexFactor(float linear) => Mathf.Pow(Mathf.Clamp01(linear), 1 / 2.2f);
+
+        /// <summary>How dirty a truck runs, fixed by its id so it keeps its look: about a third clean, nearly half road-worn, a fifth grimy.</summary>
+        public static int DirtOf(string id)
+        {
+            unchecked
+            {
+                uint h = 2166136261u;
+                if (id != null)
+                    foreach (char ch in id)
+                    {
+                        h ^= ch;
+                        h *= 16777619u;
+                    }
+                h ^= h >> 15;
+                h *= 0x2c1b3c6du;
+                h ^= h >> 12;
+                uint k = h % 20;
+                return k < 7 ? 0 : k < 16 ? 1 : 2;
+            }
+        }
+
+        /// <summary>
+        /// Road dirt thrown up by a group of wheels onto a cargo box's sides above them (road-worn and grimy trucks only): a
+        /// thin skin under the accent band, from a dark foot fading up by its own fake AO to the side's own tone, warmed a touch.
+        /// </summary>
+        static void Mud(GeoBuilder b, float cx, float len, float hw, float y0, float sideHeight, int dirt)
+        {
+            if (dirt <= 0) return;
+            const float H = 0.24f;
+            string tone = CargoModels.Mul(Shade(truckWhite, HexFactor(SideGrime(dirt, H, sideHeight))), "#f6f2ea");
+            foreach (int s in new[] { -1, 1 }) b.Box(len, H, 0.012f, cx, y0 + H / 2, s * (hw + 0.006f), tone, O(ao: dirt >= 2 ? 0.32f : 0.5f));
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Wheels
 
         static readonly Dictionary<string, Mesh> wheelCache = new Dictionary<string, Mesh>();
 
-        /// <summary>A wheel at the origin, its axle along z: the tyre, a steel rim a touch proud of its sidewall, a hub cap, a tread block.</summary>
+        /// <summary>A wheel at the origin, its axle along z: the matte tyre, a bright steel rim a touch proud of its sidewall, a hub cap, a tread block.</summary>
         public static Mesh Wheel(float r, float w)
         {
             string key = $"{r}:{w}";
             if (wheelCache.TryGetValue(key, out var hit)) return hit;
             var b = new GeoBuilder();
-            b.Cyl(r, r, w, 16, 0, 0, 0, tyre, O(rx: PI / 2));
-            b.Cyl(r * 0.62f, r * 0.62f, w + OFF, 12, 0, 0, 0, rim, O(rx: PI / 2));
-            b.Cyl(r * 0.3f, r * 0.3f, w + OFF * 2, 10, 0, 0, 0, hub, O(rx: PI / 2));
-            b.Box(r * 0.5f, 0.03f, w * 0.6f, 0, r - 0.008f, 0, Shade(tyre, 1.35));
+            b.Cyl(r, r, w, 16, 0, 0, 0, tyre, O(rx: PI / 2, gloss: RUBBER));
+            b.Cyl(r * 0.62f, r * 0.62f, w + OFF, 12, 0, 0, 0, rim, O(rx: PI / 2, gloss: CHROME));
+            b.Cyl(r * 0.3f, r * 0.3f, w + OFF * 2, 10, 0, 0, 0, hub, O(rx: PI / 2, gloss: CHROME));
+            b.Box(r * 0.5f, 0.03f, w * 0.6f, 0, r - 0.008f, 0, Shade(tyre, 1.35), O(gloss: RUBBER));
             var m = b.Build($"wheel {key}");
             wheelCache[key] = m;
             return m;
@@ -75,11 +200,14 @@ namespace WareFlow.Game
 
         static void Mudflap(GeoBuilder b, float x, float track, float r, float wide)
         {
-            foreach (int s in new[] { -1, 1 }) b.Box(0.02f, r * 1.0f, wide, x - r - 0.12f, r * 0.55f, s * track, truckDark);
+            foreach (int s in new[] { -1, 1 }) b.Box(0.02f, r * 1.0f, wide, x - r - 0.12f, r * 0.55f, s * track, truckDark, O(gloss: RUBBER));
         }
 
-        /// <summary>The cab shared by all kinds; x0 is the front bumper, the cab spans back to x1.</summary>
-        static void Cab(GeoBuilder b, float x0, float x1, float width, float h0, float h1, string color, bool tall, string badge, float wheelR)
+        // -------------------------------------------------------------------------------------------------------------
+        // Trucks
+
+        /// <summary>The cab shared by all kinds; x0 is the front bumper, the cab spans back to x1. Its lamps go into `lamps`.</summary>
+        static void Cab(GeoBuilder b, LampSet lamps, float x0, float x1, float width, float h0, float h1, string color, bool tall, string badge, float wheelR)
         {
             float len = x0 - x1;
             float cx = (x0 + x1) / 2;
@@ -90,9 +218,9 @@ namespace WareFlow.Game
             float wsY = h1 - ch * 0.3f;
             float wsH = ch * 0.46f;
             b.Box(0.05f, wsH + 0.08f, width * 0.93f, x0 + 0.006f, wsY, 0, truckDark, O(rz: 0.08f));
-            b.Box(0.05f, wsH, width * 0.88f, x0 + 0.022f, wsY, 0, cabGlass, O(rz: 0.08f));
+            b.Box(0.05f, wsH, width * 0.88f, x0 + 0.022f, wsY, 0, cabGlass, O(rz: 0.08f, gloss: GLASS));
             foreach (int s in new[] { -1, 1 }) b.Box(0.03f, 0.03f, width * 0.34f, x0 + 0.06f, wsY - wsH / 2 + 0.06f, s * width * 0.2f, truckDark, O(rz: 0.08f));
-            if (tall || ch >= 2) for (int k = -2; k <= 2; k++) b.Box(0.04f, 0.05f, 0.1f, x0 - 0.1f, h1 - 0.03f, k * 0.38f, amber);
+            if (tall || ch >= 2) for (int k = -2; k <= 2; k++) lamps.Box(0.04f, 0.05f, 0.1f, x0 - 0.1f, h1 - 0.03f, k * 0.38f, amber, MARKER);
             if (!tall) b.Box(0.26f, 0.05f, width * 0.9f, x0 + 0.07f, h1 - 0.07f, 0, truckDark, O(rz: -0.22f));
             float dx0 = x0 - len * 0.1f;
             float dx1 = x1 + len * 0.1f;
@@ -101,40 +229,41 @@ namespace WareFlow.Game
             float stepX = x1 + (tall ? 0.6f : 0.4f);
             foreach (int s in new[] { -1, 1 })
             {
-                b.Box(wx0 - wx1, ch * 0.3f, 0.05f, (wx0 + wx1) / 2, wsY + ch * 0.01f, s * (hw + 0.005f), cabGlass);
+                b.Box(wx0 - wx1, ch * 0.3f, 0.05f, (wx0 + wx1) / 2, wsY + ch * 0.01f, s * (hw + 0.005f), cabGlass, O(gloss: GLASS));
                 float lz = s * (hw + OFF);
                 float dy0 = h0 + 0.24f;
                 float dy1 = h1 - 0.3f;
                 b.Box(0.02f, dy1 - dy0, 0.02f, dx0, (dy0 + dy1) / 2, lz, seam);
                 b.Box(0.02f, dy1 - dy0, 0.02f, dx1, (dy0 + dy1) / 2, lz, seam);
-                b.Box(0.16f, 0.035f, 0.03f, dx1 + len * 0.22f, wsY - ch * 0.19f, s * (hw + 0.03f), truckGrey);
+                b.Box(0.16f, 0.035f, 0.03f, dx1 + len * 0.22f, wsY - ch * 0.19f, s * (hw + 0.03f), truckGrey, O(gloss: CHROME));
                 foreach (float y in new[] { h0 - 0.26f, h0 - 0.5f }) b.Box(0.4f, 0.05f, 0.3f, stepX, y, s * (hw - 0.12f), truckDark);
                 b.Box(len - 0.3f, 0.2f, 0.02f, cx - 0.05f, h0 + 0.1f, s * (hw + OFF), truckDark);
                 float archTop = Mathf.Max(h0 + 0.3f, 2 * wheelR + 0.12f);
-                b.Box(2 * wheelR + 0.24f, archTop - h0, 0.02f, 0, (archTop + h0) / 2, s * (hw + 2 * OFF), "#1d222c");
+                b.Box(2 * wheelR + 0.24f, archTop - h0, 0.02f, 0, (archTop + h0) / 2, s * (hw + 2 * OFF), "#1d222c", O(gloss: LINER));
                 b.Box(0.34f, 0.04f, 0.04f, x0 - 0.02f, h1 - 0.5f, s * (hw + 0.14f), truckDark, O(ry: -s * 0.55f));
-                b.Box(0.1f, 0.56f, 0.17f, x0 + 0.1f, h1 - 0.74f, s * (hw + 0.3f), truckDark);
-                b.Box(0.02f, 0.48f, 0.13f, x0 + 0.155f, h1 - 0.74f, s * (hw + 0.3f), mirror);
-                b.Box(0.08f, 0.18f, 0.13f, x0 + 0.1f, h1 - 1.16f, s * (hw + 0.29f), truckDark);
+                Hard(b, 0.1f, 0.56f, 0.17f, x0 + 0.1f, h1 - 0.74f, s * (hw + 0.3f), truckDark);
+                b.Box(0.02f, 0.48f, 0.13f, x0 + 0.155f, h1 - 0.74f, s * (hw + 0.3f), mirror, O(gloss: MIRROR));
+                Hard(b, 0.08f, 0.18f, 0.13f, x0 + 0.1f, h1 - 1.16f, s * (hw + 0.29f), truckDark);
             }
             float gy = h0 + ch * 0.24f;
             float gh = ch * 0.3f;
-            b.Box(0.08f, gh, width * 0.7f, x0 + 0.01f, gy, 0, truckDark);
-            for (int k = -1; k <= 1; k++) b.Box(0.02f, 0.03f, width * 0.64f, x0 + 0.06f, gy + k * gh * 0.28f, 0, Shade(truckDark, 1.6));
+            Hard(b, 0.08f, gh, width * 0.7f, x0 + 0.01f, gy, 0, truckDark);
+            for (int k = -1; k <= 1; k++) b.Box(0.02f, 0.03f, width * 0.64f, x0 + 0.06f, gy + k * gh * 0.28f, 0, Shade(truckDark, 1.6), O(gloss: CHROME));
             b.Box(0.03f, 0.14f, 0.14f, x0 + 0.065f, gy + gh * 0.5f + 0.1f, 0, badge);
-            b.Box(0.26f, 0.4f, width * 1.0f, x0 - 0.04f, h0 - 0.01f, 0, truckDark);
+            Hard(b, 0.26f, 0.4f, width * 1.0f, x0 - 0.04f, h0 - 0.01f, 0, truckDark, O(gloss: CHROME));
             b.Box(0.015f, 0.11f, 0.52f, x0 + 0.0975f, h0 - 0.06f, 0, plate);
             foreach (int s in new[] { -1, 1 })
             {
-                b.Box(0.03f, 0.16f, 0.42f, x0 + 0.105f, h0 + 0.07f, s * width * 0.32f, headlight);
-                b.Box(0.03f, 0.16f, 0.12f, x0 + 0.105f, h0 + 0.07f, s * width * 0.45f, amber);
-                b.Box(0.02f, 0.07f, 0.14f, x0 + 0.1f, h0 - 0.12f, s * width * 0.3f, headlight);
+                lamps.Box(0.03f, 0.16f, 0.42f, x0 + 0.105f, h0 + 0.07f, s * width * 0.32f, headlight, HEAD);
+                lamps.Box(0.03f, 0.16f, 0.12f, x0 + 0.105f, h0 + 0.07f, s * width * 0.45f, amber, POSITION);
+                // the fog lamps stay off
+                b.Box(0.02f, 0.07f, 0.14f, x0 + 0.1f, h0 - 0.12f, s * width * 0.3f, headlight, O(gloss: LENS));
             }
             if (tall)
             {
                 b.RBox(len * 0.62f, 0.55f, width * 0.94f, 0.2f, x1 + len * 0.31f, h1 + 0.24f, 0, color, O(ao: 0.95f));
                 b.Box(0.3f, 0.05f, width * 0.9f, x0 + 0.08f, h1 - 0.12f, 0, truckDark, O(rz: -0.25f));
-                foreach (int s in new[] { -1, 1 }) b.Box(0.4f, ch * 0.7f, 0.4f, x1 - 0.18f, h0 + ch * 0.55f, s * (hw - 0.21f), color, O(ao: 0.9f));
+                foreach (int s in new[] { -1, 1 }) Hard(b, 0.4f, ch * 0.7f, 0.4f, x1 - 0.18f, h0 + ch * 0.55f, s * (hw - 0.21f), color, O(ao: 0.9f));
             }
         }
 
@@ -153,17 +282,22 @@ namespace WareFlow.Game
 
         const float REAR_POST = 0.1f, REAR_HEADER = 0.3f, REAR_DEPTH = 0.12f;
 
-        /// <summary>The cargo box with the carrier's accent band: hollow, lined, its rear frame, lights, plate and underride guard.</summary>
-        static void CargoBox(GeoBuilder b, float x0, float x1, float width, float y0, float y1, string accent)
+        /// <summary>
+        /// The cargo box with the carrier's accent band: hollow, lined, its rear frame, lights, plate and underride guard. Its
+        /// sides gather grime towards their foot at the truck's dirt level, the band shaded to match; its lamps go into `lamps`.
+        /// </summary>
+        static void CargoBox(GeoBuilder b, LampSet lamps, float x0, float x1, float width, float y0, float y1, string accent, int dirt)
         {
             float len = x0 - x1;
             float cx = (x0 + x1) / 2;
             float hw = width / 2;
             float h = y1 - y0;
+            float sideH = h - 0.1f;
+            float ao = SideAo(dirt);
             const float wall = 0.05f;
             const float floorT = 0.12f;
-            foreach (int s in new[] { -1, 1 }) b.RBox(len, h - 0.1f, wall, 0.02f, cx, y0 + (h - 0.1f) / 2, s * (hw - wall / 2), truckWhite, O(ao: 0.9f));
-            b.Box(0.06f, h - 0.1f, width - 2 * wall, x0 - 0.03f, y0 + (h - 0.1f) / 2, 0, truckWhite, O(ao: 0.9f));
+            foreach (int s in new[] { -1, 1 }) b.RBox(len, sideH, wall, 0.02f, cx, y0 + sideH / 2, s * (hw - wall / 2), truckWhite, O(ao: ao));
+            b.Box(0.06f, sideH, width - 2 * wall, x0 - 0.03f, y0 + sideH / 2, 0, truckWhite, O(ao: ao));
             b.Box(len, floorT, width, cx, y0 - floorT / 2, 0, truckGrey);
             b.RBox(len, 0.1f, width, 0.04f, cx, y1 - 0.05f, 0, truckWhite, O(top: 0.97f));
             const string lining = "#a39a8c";
@@ -173,25 +307,27 @@ namespace WareFlow.Game
             b.Box(0.012f, h - 0.16f, width - 2 * wall - 0.03f, x0 - 0.067f, y0 + (h - 0.16f) / 2 + 0.01f, 0, Shade(lining, 0.86));
             b.Box(ilen, 0.006f, width - 2 * wall - 0.03f, ix0 + ilen / 2, y0 + 0.003f, 0, "#6e655a");
             b.Box(ilen, 0.012f, width - 2 * wall - 0.03f, ix0 + ilen / 2, y1 - 0.106f, 0, Shade(lining, 0.75));
+            // the accent band darkened with the side behind it at its middle on a dirty truck (as approved on a clean one)
+            string band = Shade(accent, HexFactor(SideGrimeOverClean(dirt, 0.42f, sideH)));
             foreach (int s in new[] { -1, 1 })
             {
-                b.Box(len * 0.995f, 0.34f, 0.02f, cx, y0 + 0.42f, s * (hw + 0.01f), accent);
+                b.Box(len * 0.995f, 0.34f, 0.02f, cx, y0 + 0.42f, s * (hw + 0.01f), band);
                 b.Box(len * 0.98f, 0.06f, 0.03f, cx, y0 + 0.12f, s * (hw + 0.015f), truckGrey);
-                foreach (float k in new[] { 0.15f, 0.5f, 0.85f }) b.Box(0.1f, 0.05f, 0.02f, x1 + len * k, y0 + 0.19f, s * (hw + 0.035f), amber);
+                foreach (float k in new[] { 0.15f, 0.5f, 0.85f }) lamps.Box(0.1f, 0.05f, 0.02f, x1 + len * k, y0 + 0.19f, s * (hw + 0.035f), amber, SIDE_MARKER);
                 b.Box(len * 0.96f, 0.05f, 0.06f, cx, y1 + 0.025f, s * (hw - 0.04f), truckGrey);
             }
             for (int k = 1; k <= 3; k++) b.Box(0.05f, 0.03f, width * 0.84f, x1 + (len * k) / 4, y1 + 0.015f, 0, truckGrey);
             float fx = x1 + REAR_DEPTH / 2 - 0.012f;
-            foreach (int s in new[] { -1, 1 }) b.Box(REAR_DEPTH, h - 0.1f, REAR_POST, fx, y0 + (h - 0.1f) / 2, s * (hw - REAR_POST / 2 + 0.012f), truckGrey);
-            b.Box(REAR_DEPTH, REAR_HEADER, width - 2 * REAR_POST + 0.024f, fx, y1 - 0.1f - REAR_HEADER / 2, 0, truckGrey);
+            foreach (int s in new[] { -1, 1 }) Hard(b, REAR_DEPTH, h - 0.1f, REAR_POST, fx, y0 + (h - 0.1f) / 2, s * (hw - REAR_POST / 2 + 0.012f), truckGrey);
+            Hard(b, REAR_DEPTH, REAR_HEADER, width - 2 * REAR_POST + 0.024f, fx, y1 - 0.1f - REAR_HEADER / 2, 0, truckGrey);
             b.Box(REAR_DEPTH + 0.02f, 0.05f, width - 2 * REAR_POST + 0.024f, fx - 0.005f, y0 - 0.019f, 0, truckDark);
             foreach (int s in new[] { -1, 1 })
             {
-                b.Box(0.05f, 0.16f, 0.08f, x1 - 0.035f, y0 + 0.25f, s * (hw - 0.05f), taillight);
-                b.Box(0.05f, 0.12f, 0.06f, x1 - 0.035f, y1 - 0.25f, s * (hw - 0.05f), amber);
+                lamps.Box(0.05f, 0.16f, 0.08f, x1 - 0.035f, y0 + 0.25f, s * (hw - 0.05f), taillight, TAIL);
+                lamps.Box(0.05f, 0.12f, 0.06f, x1 - 0.035f, y1 - 0.25f, s * (hw - 0.05f), amber, MARKER);
             }
             b.Box(0.02f, 0.11f, 0.5f, x1 - 0.022f, y0 - 0.17f, 0, plate);
-            b.Box(0.12f, 0.12f, width * 0.9f, x1 + 0.1f, y0 - 0.32f, 0, truckDark);
+            Hard(b, 0.12f, 0.12f, width * 0.9f, x1 + 0.1f, y0 - 0.32f, 0, truckDark);
         }
 
         /// <summary>How far the shutter hangs from the top of the opening to the sill when shut (m).</summary>
@@ -208,9 +344,12 @@ namespace WareFlow.Game
             return ls.roof - 0.1f - REAR_HEADER;
         }
 
-        /// <summary>A truck's roller shutter, built with its top edge at y = 0 and hanging down, in the frame of the part carrying the box.</summary>
+        static readonly Dictionary<TruckKind, Mesh> shutterCache = new Dictionary<TruckKind, Mesh>();
+
+        /// <summary>A truck's roller shutter, built with its top edge at y = 0 and hanging down, in the frame of the part carrying the box (one per kind).</summary>
         static Mesh Shutter(TruckKind kind)
         {
+            if (shutterCache.TryGetValue(kind, out var hit) && hit != null) return hit;
             var ls = LoadSpaceOf(kind);
             var spec = Sim.Config.Vehicles.TRUCK_SPECS[kind];
             float w = F(spec.width) - 2 * REAR_POST + 0.02f;
@@ -222,7 +361,7 @@ namespace WareFlow.Game
             for (int k = 1; k < ribs; k++) b.Box(0.012f, 0.025f, w - 0.04f, x - 0.02f, -(k * h) / ribs, 0, "#b9c1cf");
             b.Box(0.046f, 0.08f, w - 0.004f, x - 0.012f, -h + 0.04f, 0, "#8f98a8");
             b.Box(0.03f, 0.04f, 0.3f, x - 0.045f, -h + 0.12f, 0, truckDark);
-            return b.Build($"shutter {kind}");
+            return shutterCache[kind] = b.Build($"shutter {kind}");
         }
 
         static void UnderrunBars(GeoBuilder b, float x0, float x1, float hw, float y)
@@ -237,10 +376,17 @@ namespace WareFlow.Game
         }
 
         static readonly Dictionary<string, TruckMeshes> truckCache = new Dictionary<string, TruckMeshes>();
+        static readonly Dictionary<string, TruckMeshes> semiCabCache = new Dictionary<string, TruckMeshes>();
 
-        public static TruckMeshes Truck(TruckKind kind, string accent, bool cabAccent)
+        /// <summary>
+        /// A truck of a kind in a carrier's colours at a dirt level (DirtOf), cached by all of them and the world detail; a
+        /// semi's tractor unit is cached without the dirt (only its trailer's box weathers) and the shutter by kind alone.
+        /// </summary>
+        public static TruckMeshes Truck(TruckKind kind, string accent, bool cabAccent, int dirt = 0)
         {
-            string key = $"{kind}:{accent}:{cabAccent}";
+            fine = GraphicsQuality.Detail >= 2;
+            dirt = Mathf.Clamp(dirt, 0, DIRT_LEVELS - 1);
+            string key = $"{kind}:{accent}:{cabAccent}:{dirt}:{FineKey}";
             if (truckCache.TryGetValue(key, out var hit)) return hit;
             var spec = Sim.Config.Vehicles.TRUCK_SPECS[kind];
             string cabColor = cabAccent ? accent : truckWhite;
@@ -250,25 +396,19 @@ namespace WareFlow.Game
             var o = new TruckMeshes();
             if (kind == TruckKind.semi)
             {
-                var t = new GeoBuilder();
-                float fo = F(spec.frontOverhang);
-                float wb = F(spec.links[0]);
-                Cab(t, fo, -1.75f, width, 0.95f, 3.15f, cabColor, true, accent, WHEEL_R);
-                t.Box(wb + 1.6f, 0.32f, 1.1f, -(wb + 1.6f) / 2 + 0.2f, 0.78f, 0, truckDark);
-                t.Cyl(0.62f, 0.62f, 0.12f, 16, -wb, 1.02f, 0, "#3a4150");
-                foreach (int s in new[] { -1, 1 }) t.Cyl(0.32f, 0.32f, 1.1f, 12, -1.9f, 0.72f, s * 0.95f, truckGrey, O(rz: PI / 2));
-                Axle(o.wheels, 0, track, WHEEL_R, false, true);
-                Axle(o.wheels, -wb + 0.55f, track, WHEEL_R, true);
-                Axle(o.wheels, -wb - 0.55f, track, WHEEL_R, true);
-                foreach (int s in new[] { -1, 1 }) t.Box(2.3f, 0.06f, 0.64f, -wb, 1.03f, s * track, truckDark);
-                Mudflap(t, -wb - 0.55f, track, WHEEL_R, 0.5f);
+                var cab = SemiCab(spec, accent, cabColor);
+                o.body = cab.body;
+                o.bodyLit = cab.bodyLit;
+                o.wheels = cab.wheels;
                 var tr = new GeoBuilder();
-                const float front = 1.25f;
+                var trLamps = new LampSet();
+                const float front = 1.25f, y0 = 1.3f, y1 = 4.05f;
                 float tl = F(spec.links[1]);
                 float rear = -(tl + F(spec.rearOverhang));
-                CargoBox(tr, front, rear, width, 1.3f, 4.05f, accent);
+                CargoBox(tr, trLamps, front, rear, width, y0, y1, accent, dirt);
+                Mud(tr, -tl, 1.1f + 2 * WHEEL_R + 0.6f, hw, y0, y1 - y0 - 0.1f, dirt);
                 tr.Box(tl + 1.2f, 0.26f, 1.0f, rear / 2 + 0.2f, 1.12f, 0, truckDark);
-                foreach (int s in new[] { -1, 1 }) tr.Box(0.14f, 0.95f, 0.14f, -1.6f, 0.6f, s * 0.85f, truckDark);
+                foreach (int s in new[] { -1, 1 }) Hard(tr, 0.14f, 0.95f, 0.14f, -1.6f, 0.6f, s * 0.85f, truckDark);
                 tr.Box(0.5f, 0.08f, 0.3f, -1.6f, 0.12f, 0.85f, truckDark);
                 tr.Box(0.5f, 0.08f, 0.3f, -1.6f, 0.12f, -0.85f, truckDark);
                 UnderrunBars(tr, -2.1f, -tl + 1.3f, hw, 0.6f);
@@ -276,21 +416,23 @@ namespace WareFlow.Game
                 Axle(o.trailerWheels, -tl - 0.55f, track, WHEEL_R, true);
                 foreach (int s in new[] { -1, 1 }) tr.Box(2.3f, 0.06f, 0.64f, -tl, 1.03f, s * track, truckDark);
                 Mudflap(tr, -tl - 0.55f, track, WHEEL_R, 0.5f);
-                o.body = t.Build($"cab {key}");
-                o.trailer = tr.Build($"trailer {key}");
+                WithLamps(tr.Build($"trailer {key}"), trLamps, $"trailer {key}", out o.trailer, out o.trailerLit);
             }
             else
             {
                 var b = new GeoBuilder();
+                var lamps = new LampSet();
                 float fo = F(spec.frontOverhang);
                 float wb = F(spec.links[0]);
                 float rear = -(wb + F(spec.rearOverhang));
                 bool van = kind == TruckKind.van;
                 float cabBack = van ? -0.95f : -1.25f;
                 float r = van ? 0.42f : WHEEL_R;
-                Cab(b, fo, cabBack, width, van ? 0.7f : 0.82f, van ? 2.55f : 2.95f, cabColor, false, accent, r);
+                float y0 = van ? 0.85f : 1.0f, y1 = van ? 3.0f : 3.55f;
+                Cab(b, lamps, fo, cabBack, width, van ? 0.7f : 0.82f, van ? 2.55f : 2.95f, cabColor, false, accent, r);
                 b.Box(wb + F(spec.rearOverhang) + 0.4f, 0.3f, 1.05f, (rear + fo) / 2 - 0.2f, 0.62f, 0, truckDark);
-                CargoBox(b, cabBack - 0.08f, rear, width, van ? 0.85f : 1.0f, van ? 3.0f : 3.55f, accent);
+                CargoBox(b, lamps, cabBack - 0.08f, rear, width, y0, y1, accent, dirt);
+                Mud(b, -wb, 2 * r + 0.6f, hw, y0, y1 - y0 - 0.1f, dirt);
                 Axle(o.wheels, 0, track, r, false, true);
                 Axle(o.wheels, -wb, track, r, !van);
                 Mudflap(b, -wb, track, r, van ? 0.4f : 0.5f);
@@ -299,57 +441,129 @@ namespace WareFlow.Game
                     foreach (int s in new[] { -1, 1 }) b.Box(1.3f, 0.06f, 0.64f, -wb, 1.02f, s * track, truckDark);
                     UnderrunBars(b, cabBack - 0.35f, -wb + 1.3f, hw, 0.5f);
                 }
-                o.body = b.Build($"truck {key}");
+                WithLamps(b.Build($"truck {key}"), lamps, $"truck {key}", out o.body, out o.bodyLit);
             }
             o.shutter = Shutter(kind);
             truckCache[key] = o;
             return o;
         }
 
-        static TruckMeshes tractorCache;
+        /// <summary>A semi's tractor unit in a carrier's colours: its cab, chassis, aluminium tanks, fifth wheel, wheels and lamps.</summary>
+        static TruckMeshes SemiCab(Sim.Config.TruckSpec spec, string accent, string cabColor)
+        {
+            string key = $"{accent}:{cabColor}:{FineKey}";
+            if (semiCabCache.TryGetValue(key, out var hit)) return hit;
+            var o = new TruckMeshes();
+            var t = new GeoBuilder();
+            var lamps = new LampSet();
+            float width = F(spec.width);
+            float track = width / 2 - 0.22f;
+            float fo = F(spec.frontOverhang);
+            float wb = F(spec.links[0]);
+            Cab(t, lamps, fo, -1.75f, width, 0.95f, 3.15f, cabColor, true, accent, WHEEL_R);
+            t.Box(wb + 1.6f, 0.32f, 1.1f, -(wb + 1.6f) / 2 + 0.2f, 0.78f, 0, truckDark);
+            t.Cyl(0.62f, 0.62f, 0.12f, 16, -wb, 1.02f, 0, "#3a4150");
+            foreach (int s in new[] { -1, 1 }) t.Cyl(0.32f, 0.32f, 1.1f, 12, -1.9f, 0.72f, s * 0.95f, truckGrey, O(rz: PI / 2, gloss: CHROME));
+            Axle(o.wheels, 0, track, WHEEL_R, false, true);
+            Axle(o.wheels, -wb + 0.55f, track, WHEEL_R, true);
+            Axle(o.wheels, -wb - 0.55f, track, WHEEL_R, true);
+            foreach (int s in new[] { -1, 1 }) t.Box(2.3f, 0.06f, 0.64f, -wb, 1.03f, s * track, truckDark);
+            Mudflap(t, -wb - 0.55f, track, WHEEL_R, 0.5f);
+            WithLamps(t.Build($"cab {key}"), lamps, $"cab {key}", out o.body, out o.bodyLit);
+            semiCabCache[key] = o;
+            return o;
+        }
 
-        /// <summary>YT-1, a terminal tractor: built facing +x with the origin on the front axle; wheelbase 2.9 m.</summary>
+        static readonly TruckMeshes[] tractorCache = new TruckMeshes[2];
+
+        /// <summary>
+        /// A body and its lamp set made into two whole meshes, the lamps dark and lit (the parts are destroyed once
+        /// combined, so only the two meshes the view draws are kept).
+        /// </summary>
+        static void WithLamps(Mesh body, LampSet lamps, string name, out Mesh dark, out Mesh lit)
+        {
+            lamps.Build(name, out var on, out var off);
+            if (on == null || on.vertexCount == 0)
+            {
+                dark = lit = body;
+                DropMesh(on);
+                DropMesh(off);
+                return;
+            }
+            dark = Combined(body, off, $"{name} lamps dark");
+            lit = Combined(body, on, $"{name} lamps lit");
+            DropMesh(body);
+            DropMesh(on);
+            DropMesh(off);
+        }
+
+        static Mesh Combined(Mesh a, Mesh b, string name)
+        {
+            var m = new Mesh { name = name };
+            if (a.vertexCount + b.vertexCount > 65535) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            m.CombineMeshes(new[]
+            {
+                new CombineInstance { mesh = a, transform = Matrix4x4.identity },
+                new CombineInstance { mesh = b, transform = Matrix4x4.identity },
+            }, true, false);
+            return m;
+        }
+
+        static void DropMesh(Mesh m)
+        {
+            if (m == null) return;
+            if (Application.isPlaying) Object.Destroy(m);
+            else Object.DestroyImmediate(m);
+        }
+
+        /// <summary>YT-1, a terminal tractor: built facing +x with the origin on the front axle; wheelbase 2.9 m (one per world detail).</summary>
         public static TruckMeshes Tractor()
         {
-            if (tractorCache != null) return tractorCache;
+            fine = GraphicsQuality.Detail >= 2;
+            int slot = fine ? 1 : 0;
+            if (tractorCache[slot] != null) return tractorCache[slot];
             var b = new GeoBuilder();
+            var lamps = new LampSet();
             const float wb = 2.9f, fo = 0.9f, ro = 0.8f, W = 2.4f;
             string Or = tractorOrange, OD = tractorOrangeDark;
             b.Box(wb + fo + ro - 0.15f, 0.36f, 1.05f, (fo - wb - ro) / 2, 0.78f, 0, truckDark);
-            b.Box(0.26f, 0.34f, W * 0.96f, fo - 0.12f, 0.62f, 0, truckDark);
+            Hard(b, 0.26f, 0.34f, W * 0.96f, fo - 0.12f, 0.62f, 0, truckDark);
             b.Box(0.3f, 0.06f, 0.7f, fo - 0.2f, 0.42f, 0.62f, truckGrey);
             b.RBox(1.85f, 0.75f, 1.1f, 0.12f, fo - 1.05f, 1.32f, -0.6f, Or, O(ao: 0.9f));
             b.Box(0.05f, 0.36f, 0.86f, fo - 0.12f, 1.3f, -0.6f, truckDark);
-            b.Box(0.05f, 0.12f, 0.26f, fo - 0.11f, 1.52f, -0.98f, headlight);
+            lamps.Box(0.05f, 0.12f, 0.26f, fo - 0.11f, 1.52f, -0.98f, headlight, HEAD);
             const float cx0 = fo - 0.2f, cx1 = -1.0f;
             float ccx = (cx0 + cx1) / 2, cl = cx0 - cx1;
             b.RBox(cl, 0.62f, 1.12f, 0.1f, ccx, 1.31f, 0.6f, Or, O(ao: 0.88f));
             b.RBox(cl, 1.25f, 1.12f, 0.12f, ccx, 2.24f, 0.6f, Or, O(ao: 0.95f));
-            b.Box(0.05f, 0.86f, 0.94f, cx0 + 0.005f, 2.28f, 0.6f, glass);
-            b.Box(0.05f, 0.86f, 0.94f, cx1 - 0.005f, 2.28f, 0.6f, glass);
-            b.Box(cl * 0.8f, 0.8f, 0.05f, ccx, 2.28f, 1.165f, glass);
-            b.Box(cl * 0.8f, 0.8f, 0.05f, ccx, 2.28f, 0.035f, glass);
+            b.Box(0.05f, 0.86f, 0.94f, cx0 + 0.005f, 2.28f, 0.6f, glass, O(gloss: GLASS));
+            b.Box(0.05f, 0.86f, 0.94f, cx1 - 0.005f, 2.28f, 0.6f, glass, O(gloss: GLASS));
+            b.Box(cl * 0.8f, 0.8f, 0.05f, ccx, 2.28f, 1.165f, glass, O(gloss: GLASS));
+            b.Box(cl * 0.8f, 0.8f, 0.05f, ccx, 2.28f, 0.035f, glass, O(gloss: GLASS));
             b.RBox(cl + 0.12f, 0.1f, 1.22f, 0.04f, ccx, 2.9f, 0.6f, truckWhite);
-            b.Box(0.08f, 0.06f, 0.62f, cx0 + 0.02f, 2.82f, 0.6f, headlight);
+            lamps.Box(0.08f, 0.06f, 0.62f, cx0 + 0.02f, 2.82f, 0.6f, headlight, HEAD * 0.8f);
             b.Box(0.05f, 0.7f, 0.05f, cx0 - 0.15f, 1.6f, 1.2f, truckGrey);
-            b.Box(0.1f, 0.36f, 0.1f, cx0 + 0.08f, 2.35f, 1.3f, truckDark);
+            Hard(b, 0.1f, 0.36f, 0.1f, cx0 + 0.08f, 2.35f, 1.3f, truckDark);
             b.Cyl(0.07f, 0.07f, 1.7f, 8, -0.85f, 2.05f, -0.95f, truckDark);
             const float d0 = -1.05f;
             float d1 = -(wb + ro) + 0.05f;
             float dl = d0 - d1;
             b.Box(dl, 0.12f, 1.9f, (d0 + d1) / 2, 1.28f, 0, OD, O(rz: 0.08f));
             b.Cyl(0.58f, 0.58f, 0.14f, 18, -2.35f, 1.42f, 0, "#3a4150");
-            b.Box(0.75f, 0.16f, 0.18f, -2.75f, 1.44f, 0, truckDark);
-            foreach (int s in new[] { -1, 1 }) b.Box(0.9f, 0.12f, 0.12f, -1.85f, 1.1f, s * 0.45f, truckGrey, O(rz: -0.35f));
+            Hard(b, 0.75f, 0.16f, 0.18f, -2.75f, 1.44f, 0, truckDark);
+            foreach (int s in new[] { -1, 1 }) b.Box(0.9f, 0.12f, 0.12f, -1.85f, 1.1f, s * 0.45f, truckGrey, O(rz: -0.35f, gloss: CHROME));
             foreach (int s in new[] { -1, 1 }) b.Box(1.1f, 0.08f, 0.6f, -wb, 1.22f, s * (W / 2 - 0.3f), OD);
-            b.Box(0.08f, 0.14f, W * 0.8f, -(wb + ro) + 0.02f, 0.98f, 0, taillight);
+            lamps.Box(0.08f, 0.14f, W * 0.8f, -(wb + ro) + 0.02f, 0.98f, 0, taillight, TAIL);
             var o = new TruckMeshes();
             Axle(o.wheels, 0, W / 2 - 0.28f, 0.56f, false, true);
             Axle(o.wheels, -wb, W / 2 - 0.3f, 0.56f, true);
-            o.body = b.Build("tractor");
-            tractorCache = o;
+            WithLamps(b.Build("tractor"), lamps, "tractor", out o.body, out o.bodyLit);
+            tractorCache[slot] = o;
             return o;
         }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Forklifts
 
         /// <summary>Where the driver sits: the seat cushion's top.</summary>
         public const float FORKLIFT_SEAT_Y = 1.16f;
@@ -357,20 +571,33 @@ namespace WareFlow.Game
         public const float FORKLIFT_GUARD_Y = 2.27f;
         /// <summary>The mast's pivot in the body's frame (the foot of the uprights).</summary>
         public const float MAST_X = 0.7f, MAST_Y = 0.24f;
+        /// <summary>The most the inner mast rises (m): it keeps more than a metre inside the outer uprights at the top rack level.</summary>
+        const float INNER_MAX = 1.55f;
 
-        static ForkliftMeshes forkliftCache;
+        /// <summary>
+        /// How far the inner mast stands raised with the forks `fork` metres up: half as far, as a two-stage mast's chains
+        /// carry the carriage twice as fast as its inner channels, so the carriage always rides on rails (the single-stage
+        /// mast left it about 0.9 m above its uprights at the top rack level).
+        /// </summary>
+        public static float InnerLift(float fork) => Mathf.Clamp(fork * 0.5f, 0, INNER_MAX);
 
+        static readonly ForkliftMeshes[] forkliftCache = new ForkliftMeshes[2];
+
+        /// <summary>The counterbalance forklift (one per world detail).</summary>
         public static ForkliftMeshes Forklift()
         {
-            if (forkliftCache != null) return forkliftCache;
+            fine = GraphicsQuality.Detail >= 2;
+            int slot = fine ? 1 : 0;
+            if (forkliftCache[slot] != null) return forkliftCache[slot];
             var b = new GeoBuilder();
             const string steel = "#3a4150";
             b.RBox(1.55f, 0.72f, 1.12f, 0.16f, -0.18f, 0.64f, 0, forkliftBody, O(ao: 0.78f));
             b.RBox(0.62f, 0.86f, 1.16f, 0.14f, -0.92f, 0.72f, 0, forkliftDark, O(ao: 0.85f));
-            b.Box(0.5f, 0.1f, 1.0f, -0.15f, 1.04f, 0, forkliftTrim);
-            b.Box(0.45f, 0.03f, 0.9f, 0.33f, 1.015f, 0, "#1d222c");
-            b.Box(0.12f, 0.3f, 0.56f, 0.52f, 1.17f, 0, forkliftDark);
-            b.Box(0.02f, 0.1f, 0.16f, 0.455f, 1.25f, 0, "#5fd38d");
+            Hard(b, 0.5f, 0.1f, 1.0f, -0.15f, 1.04f, 0, forkliftTrim);
+            b.Box(0.45f, 0.03f, 0.9f, 0.33f, 1.015f, 0, "#1d222c", O(gloss: RUBBER));
+            Hard(b, 0.12f, 0.3f, 0.56f, 0.52f, 1.17f, 0, forkliftDark);
+            // the dashboard's display: it glows after dark whatever the forklift is doing (it is part of the body's mesh)
+            b.Box(0.02f, 0.1f, 0.16f, 0.455f, 1.25f, 0, "#5fd38d", O(glow: 0.5f));
             foreach (int s in new[] { -1, 1 }) b.Box(0.5f, 0.04f, 0.18f, 0.05f, 1.0f, s * 0.64f, forkliftDark);
             b.RBox(0.42f, 0.2f, 0.5f, 0.06f, -0.38f, FORKLIFT_SEAT_Y - 0.1f, 0, forkliftSeat);
             b.RBox(0.12f, 0.5f, 0.42f, 0.04f, -0.6f, FORKLIFT_SEAT_Y + 0.22f, 0, forkliftSeat);
@@ -379,32 +606,43 @@ namespace WareFlow.Game
             float postTop = FORKLIFT_GUARD_Y + 0.025f;
             foreach (var (x, z) in new[] { (0.42f, 0.5f), (0.42f, -0.5f), (-0.78f, 0.5f), (-0.78f, -0.5f) })
                 b.Box(0.07f, postTop - 1.045f, 0.07f, x, (postTop + 1.045f) / 2, z, forkliftDark);
-            b.Box(1.32f, 0.06f, 1.08f, -0.18f, FORKLIFT_GUARD_Y + 0.03f, 0, forkliftDark);
+            Hard(b, 1.32f, 0.06f, 1.08f, -0.18f, FORKLIFT_GUARD_Y + 0.03f, 0, forkliftDark);
             for (int k = -2; k <= 2; k++) b.Box(1.2f, 0.07f, 0.04f, -0.18f, FORKLIFT_GUARD_Y + 0.08f, k * 0.2f, forkliftDark);
             b.Box(0.04f, 0.04f, 0.08f, -0.74f, 1.5f, 0.56f, forkliftDark);
             b.Cyl(0.045f, 0.045f, 0.3f, 8, -0.72f, 1.5f, 0.61f, "#c8473d");
+            var l = new LampSet();
             foreach (int s in new[] { -1, 1 })
             {
                 b.Box(0.1f, 0.1f, 0.16f, 0.35f, FORKLIFT_GUARD_Y + 0.11f, s * 0.44f, forkliftDark);
-                b.Box(0.02f, 0.08f, 0.14f, -1.235f, 0.95f, s * 0.36f, taillight);
+                l.Box(0.02f, 0.08f, 0.14f, -1.235f, 0.95f, s * 0.36f, taillight, TAIL);
+                l.Box(0.06f, 0.09f, 0.14f, 0.43f, FORKLIFT_GUARD_Y + 0.105f, s * 0.44f, headlight, HEAD);
             }
             b.Cyl(0.035f, 0.035f, 0.12f, 8, -1.27f, 0.5f, 0, forkliftDark, O(rz: PI / 2));
+            // the outer mast: the uprights, a tie across their foot and one across their backs at the top (behind the inner
+            // mast's path and between the uprights' middles, clear of the work lamps and the guard when the mast tilts
+            // back), the lift cylinder and its hoses
             var m = new GeoBuilder();
             const float mx = MAST_X, my = MAST_Y;
-            foreach (float z in new[] { -0.36f, 0.36f }) m.Box(0.1f, 2.3f, 0.1f, 0.7f - mx, 1.28f - my, z, forkliftDark);
-            m.Box(0.1f, 0.1f, 0.82f, 0.7f - mx, 2.4f - my, 0, forkliftDark);
+            foreach (float z in new[] { -0.36f, 0.36f }) Hard(m, 0.1f, 2.3f, 0.1f, 0.7f - mx, 1.28f - my, z, forkliftDark);
+            m.Box(0.07f, 0.1f, 0.72f, 0.615f - mx, 2.4f - my, 0, forkliftDark);
             m.Box(0.1f, 0.1f, 0.82f, 0.7f - mx, 0.24f - my, 0, forkliftDark);
-            foreach (float z in new[] { -0.26f, 0.26f }) m.Box(0.06f, 2.0f, 0.06f, 0.71f - mx, 1.3f - my, z, "#8a94a6");
             m.Cyl(0.045f, 0.045f, 1.78f, 8, 0.66f - mx, 1.21f - my, 0, "#9aa5b7");
             foreach (float z in new[] { -0.14f, 0.14f }) m.Box(0.02f, 1.7f, 0.03f, 0.66f - mx, 1.25f - my, z, "#1d222c");
+            // the inner mast, in the same frame, nested between the outer uprights and raised by InnerLift: its channels, the
+            // crosshead with its chain sheave, the chains to the carriage, and the cylinder's bright rod under the crosshead
+            // (hidden in the cylinder until the mast extends)
+            var n = new GeoBuilder();
+            foreach (float z in new[] { -0.26f, 0.26f }) Hard(n, 0.06f, 2.0f, 0.06f, 0.71f - mx, 1.3f - my, z, "#8a94a6");
+            n.Box(0.07f, 0.08f, 0.6f, 0.71f - mx, 2.33f - my, 0, forkliftDark);
+            n.Cyl(0.06f, 0.06f, 0.34f, 10, 0.71f - mx, 2.43f - my, 0, forkliftDark, O(rx: PI / 2));
+            n.Cyl(0.02f, 0.02f, 1.72f, 8, 0.67f - mx, 2.29f - 0.86f - my, 0, "#c9d0da", O(gloss: CHROME));
             foreach (int s in new[] { -1, 1 })
             {
                 b.Cyl(0.05f, 0.05f, 0.36f, 8, 0.52f, 0.98f, s * 0.47f, "#9aa5b7", O(rz: -1.15f));
                 b.Cyl(0.035f, 0.035f, 0.2f, 8, 0.62f, 1.04f, s * 0.47f, forkliftDark, O(rz: -1.15f));
-                m.Box(0.025f, 1.9f, 0.025f, 0.735f - mx, 1.32f - my, s * 0.2f, "#1d222c");
+                n.Box(0.025f, 1.9f, 0.025f, 0.735f - mx, 1.32f - my, s * 0.2f, "#1d222c");
                 foreach (float y in new[] { 0.78f, 0.88f, 0.98f }) b.Box(0.42f, 0.025f, 0.02f, -0.2f, y, s * (0.56f + OFF + 0.01f), forkliftDark);
             }
-            m.Cyl(0.07f, 0.07f, 0.36f, 10, 0.73f - mx, 2.47f - my, 0, forkliftDark, O(rx: PI / 2));
             b.Box(0.04f, 0.32f, 0.04f, -0.84f, 1.42f, 0.5f, "#e8b423");
             foreach (int s in new[] { -1, 1 }) b.Box(0.72f, 0.05f, 0.3f, 0.38f, 0.655f, s * 0.62f, forkliftBody);
             var o = new ForkliftMeshes();
@@ -415,21 +653,20 @@ namespace WareFlow.Game
             }
             b.Box(0.12f, 0.08f, 0.12f, -0.7f, FORKLIFT_GUARD_Y + 0.15f, 0, forkliftDark);
             var c = new GeoBuilder();
-            c.Box(0.08f, 0.62f, 0.84f, 0.8f, 0.33f, 0, steel);
+            Hard(c, 0.08f, 0.62f, 0.84f, 0.8f, 0.33f, 0, steel);
             foreach (float z in new[] { -0.3f, 0.3f })
             {
-                c.Box(1.12f, 0.05f, 0.12f, 1.38f, 0.03f, z, fork);
-                c.Box(0.06f, 0.55f, 0.12f, 0.84f, 0.3f, z, fork);
+                Hard(c, 1.12f, 0.05f, 0.12f, 1.38f, 0.03f, z, fork);
+                Hard(c, 0.06f, 0.55f, 0.12f, 0.84f, 0.3f, z, fork);
             }
             foreach (float z in new[] { -0.38f, 0.38f }) c.Box(0.04f, 0.9f, 0.05f, 0.8f, 1.09f, z, steel);
             foreach (float y in new[] { 0.95f, 1.25f, 1.52f }) c.Box(0.04f, 0.04f, 0.8f, 0.8f, y, 0, steel);
-            var l = new GeoBuilder();
-            foreach (int s in new[] { -1, 1 }) l.Box(0.06f, 0.09f, 0.14f, 0.43f, FORKLIFT_GUARD_Y + 0.105f, s * 0.44f, headlight);
             o.body = b.Build("forklift body");
             o.mast = m.Build("forklift mast");
+            o.inner = n.Build("forklift inner mast");
             o.carriage = c.Build("forklift carriage");
-            o.lamps = l.Build("forklift lamps");
-            forkliftCache = o;
+            l.Build("forklift", out o.lamps, out o.lampsDark);
+            forkliftCache[slot] = o;
             return o;
         }
     }

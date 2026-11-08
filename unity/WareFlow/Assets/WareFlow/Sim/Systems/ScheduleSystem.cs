@@ -135,8 +135,9 @@ namespace WareFlow.Sim.Systems
         public static void Run(SimContext ctx)
         {
             var s = ctx.s;
-            // the guided shift is about its own trucks: the clients' flows start when it ends (RestartStarterFlows)
-            if (s.tutorial.active) return;
+            // the guided shift is about its own trucks: the clients' flows start when it ends (RestartStarterFlows), or once a
+            // step has waited for the player so long that the shift handed the yard over (ProgressionSystem.TUTORIAL_WAIT_YARD)
+            if (s.tutorial.active && s.tutorial.handoverAt == null) return;
             // safety valve: a yard this full defers new bookings a little (they are not lost)
             int cap = 9 + Sites.EffectiveFixtures(s).docks * 3;
             int busy = TrafficLoad(s);

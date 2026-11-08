@@ -107,6 +107,28 @@ namespace WareFlow.Game
             return Around(x - hw, z - hd, x + hw, z + hd, r, strength, y);
         }
 
+        /// <summary>
+        /// A round soft shadow centred at (x, z): full strength in the middle, fading out by `r` metres (under a tree's
+        /// crown, at the foot of a light pole or a bollard), in `seg` slices round.
+        /// </summary>
+        public ContactShadows Disc(float x, float z, float r, float strength, float y, int seg = 10)
+        {
+            for (int k = 0; k < seg; k++)
+            {
+                float t0 = Mathf.PI * 2 * k / seg, t1 = Mathf.PI * 2 * (k + 1) / seg;
+                float c0 = Mathf.Cos(t0), s0 = Mathf.Sin(t0), c1 = Mathf.Cos(t1), s1 = Mathf.Sin(t1);
+                for (int i = 0; i < RINGS.Length - 1; i++)
+                {
+                    var (d0, a0) = RINGS[i];
+                    var (d1, a1) = RINGS[i + 1];
+                    float p0 = strength * a0, p1 = strength * a1;
+                    if (d0 > 0) Tri(x + c0 * r * d0, z + s0 * r * d0, p0, x + c1 * r * d0, z + s1 * r * d0, p0, x + c1 * r * d1, z + s1 * r * d1, p1, y);
+                    Tri(x + c0 * r * d0, z + s0 * r * d0, p0, x + c1 * r * d1, z + s1 * r * d1, p1, x + c0 * r * d1, z + s0 * r * d1, p1, y);
+                }
+            }
+            return this;
+        }
+
         public bool Empty => pos.Count == 0;
 
         /// <summary>The shadows as one mesh under `parent` (never casting or taking a shadow), and the builder emptied.</summary>

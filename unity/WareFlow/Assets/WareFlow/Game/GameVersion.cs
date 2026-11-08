@@ -11,7 +11,7 @@ namespace WareFlow.Game
     public static class GameVersion
     {
         /// <summary>This copy's version (semantic: major.minor.patch, an optional -pre-release after it).</summary>
-        public const string Version = "2.1.0";
+        public const string Version = "2.2.0";
 
         /// <summary>The product name: the exe, the data folder, the shortcuts and the installer.</summary>
         public const string ProductName = "WareFlow";

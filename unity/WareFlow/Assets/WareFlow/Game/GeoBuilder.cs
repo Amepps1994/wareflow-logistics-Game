@@ -21,11 +21,65 @@ namespace WareFlow.Game
             public float ao;
             /// <summary>Extra brightness for the top face (0 means unset: 1).</summary>
             public float top;
+            /// <summary>
+            /// How glossy this part is, in place of its material's smoothness (0 means unset: the material's): glass and
+            /// chrome high, tyres and shrink wrap low (use 0.02 for "as matte as it gets"). Carried in the vertex colour's
+            /// alpha (see <see cref="AlphaOf"/>), so it costs nothing.
+            /// </summary>
+            public float gloss;
+            /// <summary>
+            /// How strongly this part glows after dark in its own colour (0 means none, 1 full): lamps, lit windows, sign
+            /// faces, reflective bands. The shader adds it after the tone map, scaled by the night (global _WfGlow), so it
+            /// can bloom. Takes the vertex alpha too, and wins over <see cref="gloss"/>.
+            /// </summary>
+            public float glow;
+            /// <summary>Brightness variation for this part, ± this share (0 means unset: the builder's <see cref="vary"/>); negative turns it off.</summary>
+            public float vary;
         }
+
+        /// <summary>
+        /// Brightness variation for every part added after it is set, ± this share (0: none), from a fixed hash of where the
+        /// part sits and its colour, so a rebuild gives the same tones: wall sheets, roof panels, rack decks and hedges stop
+        /// looking like one copy-pasted colour. Leave it 0 for colours that carry meaning (status, vests, lane paint).
+        /// </summary>
+        public float vary;
 
         readonly List<Vector3> pos = new List<Vector3>();
         readonly List<Vector3> nrm = new List<Vector3>();
         readonly List<Color> col = new List<Color>();
+
+        /// <summary>
+        /// The vertex alpha that carries a part's gloss or glow to VertexLit (opaque materials never read the vertex alpha
+        /// as opacity): 1 = neither (the material's smoothness, no glow); 0.5 to 0.99 = gloss, smoothness = (a - 0.5) / 0.49;
+        /// 0 to 0.45 = glow, strength = 1 - a / 0.45. Never give gloss or glow to a mesh drawn with an Overlay material,
+        /// which multiplies the vertex alpha into its opacity.
+        /// </summary>
+        public static float AlphaOf(float gloss, float glow)
+        {
+            if (glow > 0) return 0.45f * (1 - Mathf.Clamp01(glow));
+            if (gloss > 0) return 0.5f + 0.49f * Mathf.Clamp01(gloss);
+            return 1;
+        }
+
+        /// <summary>A fixed hash of a point and a colour to [0, 1): the same part gets the same tone on every build.</summary>
+        static float Hash01(float x, float y, float z, Color c)
+        {
+            unchecked
+            {
+                uint h = 2166136261u;
+                void Mix(float f)
+                {
+                    h ^= (uint)Mathf.RoundToInt(f * 97f);
+                    h *= 16777619u;
+                    h ^= h >> 13;
+                }
+                Mix(x); Mix(y); Mix(z); Mix(c.r * 251); Mix(c.g * 241); Mix(c.b * 239);
+                h ^= h >> 16;
+                h *= 0x7feb352du;
+                h ^= h >> 15;
+                return (h & 0xffffff) / 16777216f;
+            }
+        }
 
         public bool Empty => pos.Count == 0;
         public int Vertices => pos.Count;
@@ -50,6 +104,20 @@ namespace WareFlow.Game
                 Tri(a, b, d, na, nb, nd);
                 Tri(b, c, d, nb, nc, nd);
             }
+
+            /// <summary>A flat triangle facing `n`, wound to face it whatever order its corners come in.</summary>
+            public void FlatTri(Vector3 a, Vector3 b, Vector3 c, Vector3 n)
+            {
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), n) < 0) (b, c) = (c, b);
+                Tri(a, b, c, n, n, n);
+            }
+
+            /// <summary>A flat quad facing `n` with its corners in order round its edge (either way round).</summary>
+            public void FlatQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n)
+            {
+                FlatTri(a, b, c, n);
+                FlatTri(a, c, d, n);
+            }
         }
 
         /// <summary>
@@ -73,13 +141,16 @@ namespace WareFlow.Game
             // three's Euler XYZ: the matrix is Rx * Ry * Rz
             var rot = Rx(o.rx) * Ry(o.ry) * Rz(o.rz);
             var t = new Vector3(x, y, z);
+            float alpha = AlphaOf(o.gloss, o.glow);
+            float share = o.vary != 0 ? Mathf.Max(0, o.vary) : vary;
+            float tone = share > 0 ? 1 + share * (Hash01(x, y, z, color) * 2 - 1) : 1;
             for (int i = 0; i < g.p.Count; i++)
             {
                 var v = g.p[i];
                 float k = (v.y - minY) / h;
-                float m = ao + (1 - ao) * Mathf.Min(1, k * 1.6f);
+                float m = (ao + (1 - ao) * Mathf.Min(1, k * 1.6f)) * tone;
                 if (g.n[i].y > 0.9f) m *= top;
-                col.Add(new Color(Mathf.Min(1, color.r * m), Mathf.Min(1, color.g * m), Mathf.Min(1, color.b * m), 1));
+                col.Add(new Color(Mathf.Min(1, color.r * m), Mathf.Min(1, color.g * m), Mathf.Min(1, color.b * m), alpha));
                 pos.Add(rot.MultiplyPoint3x4(v) + t);
                 nrm.Add(rot.MultiplyVector(g.n[i]).normalized);
             }
@@ -215,6 +286,69 @@ namespace WareFlow.Game
             return g;
         }
 
+        /// <summary>
+        /// A box with every edge cut at 45° to a flat chamfer of width b: six inset faces, twelve edge strips and eight
+        /// corner triangles (44 triangles, about a seventh of a rounded box), so edges catch the light.
+        /// </summary>
+        static Part ChamferBoxPart(float w, float h, float d, float b)
+        {
+            var g = new Part();
+            float x = w / 2, y = h / 2, z = d / 2;
+            b = Mathf.Clamp(b, 0.001f, Mathf.Min(x, Mathf.Min(y, z)) * 0.9f);
+            float xi = x - b, yi = y - b, zi = z - b;
+            // the six faces, inset by b on both of their own axes
+            g.FlatQuad(new Vector3(x, -yi, -zi), new Vector3(x, yi, -zi), new Vector3(x, yi, zi), new Vector3(x, -yi, zi), Vector3.right);
+            g.FlatQuad(new Vector3(-x, -yi, -zi), new Vector3(-x, yi, -zi), new Vector3(-x, yi, zi), new Vector3(-x, -yi, zi), Vector3.left);
+            g.FlatQuad(new Vector3(-xi, y, -zi), new Vector3(xi, y, -zi), new Vector3(xi, y, zi), new Vector3(-xi, y, zi), Vector3.up);
+            g.FlatQuad(new Vector3(-xi, -y, -zi), new Vector3(xi, -y, -zi), new Vector3(xi, -y, zi), new Vector3(-xi, -y, zi), Vector3.down);
+            g.FlatQuad(new Vector3(-xi, -yi, z), new Vector3(xi, -yi, z), new Vector3(xi, yi, z), new Vector3(-xi, yi, z), new Vector3(0, 0, 1));
+            g.FlatQuad(new Vector3(-xi, -yi, -z), new Vector3(xi, -yi, -z), new Vector3(xi, yi, -z), new Vector3(-xi, yi, -z), new Vector3(0, 0, -1));
+            for (int s1 = -1; s1 <= 1; s1 += 2)
+                for (int s2 = -1; s2 <= 1; s2 += 2)
+                {
+                    // edges along z (between an x face and a y face)
+                    g.FlatQuad(new Vector3(s1 * x, s2 * yi, -zi), new Vector3(s1 * xi, s2 * y, -zi), new Vector3(s1 * xi, s2 * y, zi), new Vector3(s1 * x, s2 * yi, zi), new Vector3(s1, s2, 0).normalized);
+                    // edges along y (between an x face and a z face)
+                    g.FlatQuad(new Vector3(s1 * x, -yi, s2 * zi), new Vector3(s1 * xi, -yi, s2 * z), new Vector3(s1 * xi, yi, s2 * z), new Vector3(s1 * x, yi, s2 * zi), new Vector3(s1, 0, s2).normalized);
+                    // edges along x (between a y face and a z face)
+                    g.FlatQuad(new Vector3(-xi, s1 * y, s2 * zi), new Vector3(-xi, s1 * yi, s2 * z), new Vector3(xi, s1 * yi, s2 * z), new Vector3(xi, s1 * y, s2 * zi), new Vector3(0, s1, s2).normalized);
+                }
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                    for (int sz = -1; sz <= 1; sz += 2)
+                        g.FlatTri(new Vector3(sx * x, sy * yi, sz * zi), new Vector3(sx * xi, sy * y, sz * zi), new Vector3(sx * xi, sy * yi, sz * z), new Vector3(sx, sy, sz).normalized);
+            return g;
+        }
+
+        /// <summary>
+        /// A sphere with its surface pushed in and out by up to `amount` of its radius, from a smooth fixed pattern picked by
+        /// `seed` (a function of direction, so the seam closes): tree crowns and shrubs that stop being perfect balls.
+        /// </summary>
+        static Part BlobPart(float r, float amount, int seed, int wSeg, int hSeg)
+        {
+            var g = new Part();
+            float s1 = (seed * 0.6180339f) % 1 * 6.283f, s2 = (seed * 0.4142135f) % 1 * 6.283f, s3 = (seed * 0.7320508f) % 1 * 6.283f;
+            float Bump(Vector3 n) => 0.55f * Mathf.Sin(2.3f * n.x + s1) * Mathf.Sin(2.1f * n.y + s2) * Mathf.Sin(2.5f * n.z + s3)
+                + 0.45f * Mathf.Sin(4.1f * n.x + 1.7f * n.z + s2) * Mathf.Cos(3.7f * n.y - s1);
+            Vector3 Dir(int ix, int iy)
+            {
+                float u = (float)ix / wSeg, v = (float)iy / hSeg;
+                return new Vector3(-Mathf.Cos(u * Mathf.PI * 2) * Mathf.Sin(v * Mathf.PI), Mathf.Cos(v * Mathf.PI), Mathf.Sin(u * Mathf.PI * 2) * Mathf.Sin(v * Mathf.PI));
+            }
+            Vector3 P(Vector3 n) => n * r * (1 + amount * Bump(n));
+            for (int iy = 0; iy < hSeg; iy++)
+                for (int ix = 0; ix < wSeg; ix++)
+                {
+                    var a = Dir(ix + 1, iy);
+                    var b = Dir(ix, iy);
+                    var c = Dir(ix, iy + 1);
+                    var d = Dir(ix + 1, iy + 1);
+                    if (iy != 0) g.Tri(P(a), P(b), P(d), a, b, d);
+                    if (iy != hSeg - 1) g.Tri(P(b), P(c), P(d), b, c, d);
+                }
+            return g;
+        }
+
         /// <summary>three's PlaneGeometry turned to face up (rotateX(-π/2)): w across x, d along z.</summary>
         static Part FlatPart(float w, float d)
         {
@@ -243,6 +377,15 @@ namespace WareFlow.Game
         public GeoBuilder Cyl(float rTop, float rBottom, float h, int seg, float x, float y, float z, string color, PartOpts o = default) => Add(CylinderPart(rTop, rBottom, h, seg), ParseColor(color), x, y, z, o);
 
         public GeoBuilder Sphere(float r, float x, float y, float z, string color, int wSeg = 10, int hSeg = 8, PartOpts o = default) => Add(SpherePart(r, wSeg, hSeg), ParseColor(color), x, y, z, o);
+
+        /// <summary>A box centred at (x, y, z) with its edges chamfered to width `bevel` (see ChamferBoxPart).</summary>
+        public GeoBuilder CBox(float w, float h, float d, float bevel, float x, float y, float z, string color, PartOpts o = default) => Add(ChamferBoxPart(w, h, d, bevel), ParseColor(color), x, y, z, o);
+
+        /// <summary>A chamfered box resting on y (bottom at y).</summary>
+        public GeoBuilder CBlock(float w, float h, float d, float bevel, float x, float y, float z, string color, PartOpts o = default) => CBox(w, h, d, bevel, x, y + h / 2, z, color, o);
+
+        /// <summary>A lumpy sphere (see BlobPart): `amount` is the share of the radius it pushes in and out, `seed` picks the pattern.</summary>
+        public GeoBuilder Blob(float r, float x, float y, float z, string color, float amount, int seed, int wSeg = 10, int hSeg = 8, PartOpts o = default) => Add(BlobPart(r, amount, seed, wSeg, hSeg), ParseColor(color), x, y, z, o);
 
         public GeoBuilder Cone(float r, float h, int seg, float x, float y, float z, string color, PartOpts o = default) => Add(CylinderPart(0, r, h, seg), ParseColor(color), x, y, z, o);
 

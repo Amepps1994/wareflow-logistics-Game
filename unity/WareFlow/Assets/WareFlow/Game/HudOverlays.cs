@@ -51,6 +51,14 @@ namespace WareFlow.Game
         VisualElement reportXpBar;
         double reportXpAmount;
         string reportXpSig;
+        /// <summary>
+        /// Every site's penalties by day and kind, as their ledger lines arrive (the ledger keeps only 80 lines and the day
+        /// records only the total), so the day report can say what its penalties were for; and that breakdown for the
+        /// last day closed, taken when it closed.
+        /// </summary>
+        readonly PenaltyTally penaltyTally = new PenaltyTally();
+        List<PenaltyPart> reportPenalties;
+        int reportPenaltiesDay = -1;
 
         readonly List<(VisualElement fill, float start, float life)> toastTimers = new List<(VisualElement, float, float)>();
 
@@ -165,6 +173,8 @@ namespace WareFlow.Game
             if (overlayLayer == null || runner?.Net == null) return;
             var net = runner.Net;
             if (net != watchedNet) Watch(net);
+            // each site's new penalty lines, before the day report looks for a day that has closed (no allocation when there are none)
+            foreach (var sim in net.sites.Values) penaltyTally.Watch(sim.state);
             bool playing = !runner.InTitle;
             WatchMilestones(net, playing);
             WatchDayReport(net, playing);
@@ -191,6 +201,10 @@ namespace WareFlow.Game
             reportDay = null;
             reportShown = -1;
             reportBox.Clear();
+            // (seeded again from each site's ledger at the next look)
+            penaltyTally.Clear();
+            reportPenalties = null;
+            reportPenaltiesDay = -1;
             foldedEvents.Clear();
             decisionSig = null;
             overConfirmReplace = false;
@@ -925,6 +939,10 @@ namespace WareFlow.Game
             if (d > seenDay)
             {
                 seenDay = d;
+                // what the day's penalties were for, taken now it has closed; then that day and the ones before it go
+                reportPenalties = penaltyTally.Day(d, net.States);
+                reportPenaltiesDay = d;
+                penaltyTally.ForgetThrough(d);
                 // shown when a day closes at midnight while playing, if the player wants it (Settings)
                 if (playing && GameSettings.DayReport) reportDay = d;
             }
@@ -1015,6 +1033,15 @@ namespace WareFlow.Game
             Fig("Late", Js.S(r.late), r.late > 0);
             Fig("On time", r.onTime == null ? "–" : $"{Js.S(JsMath.Round(r.onTime.Value * 100))}%", false);
             c.Add(grid);
+            // what the penalties were for (detention bills, late unloading, late deliveries, damage claims), summed over
+            // the sites: a day with nothing late can still carry thousands in detention
+            string why = r.penalties > 0 && reportPenaltiesDay == day ? PenaltyBreakdown.Line(reportPenalties, r.penalties) : null;
+            if (why != null)
+            {
+                var whyLine = StyleOv.T(why, Theme.FsCaption, Theme.Ink500);
+                whyLine.style.marginTop = 7;
+                c.Add(whyLine);
+            }
 
             // the day's XP, and how far the company now is from the next network level
             if (r.xp != null)

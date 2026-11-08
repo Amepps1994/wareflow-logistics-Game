@@ -11,10 +11,21 @@ namespace WareFlow.Sim.Tests
     /// The traffic heat map's cause panel against the TypeScript game's: the same openings run to the same ticks as the
     /// view tests, and for every zone of the heat map what is going on there, the figures and trend, the jobs waiting on
     /// it, the choices that act on it and the caution compared word for word, with the heat map reading behind them
-    /// (Fixtures/trafficCause-ts.json.gz, made by Dump/trafficCause-dump.ts).
+    /// (Fixtures/trafficCause-ts.json.gz, made by Dump/trafficCause-dump.ts). The guided career left untouched is compared
+    /// with the C# game's own recording (trafficCause-cs.json.gz): see <see cref="SimTests.CS_CASES"/>.
     /// </summary>
     public class TrafficCauseTests
     {
+        const string FIXTURE = "trafficCause-ts.json";
+
+        /// <summary>
+        /// The cases compared with the C# game's own recording (trafficCause-cs.json) at the same ticks, where the game plays
+        /// differently on purpose (SimTests.CS_CASES says what and why): classic-tutorial's forklifts work the clients'
+        /// trucks from the yard's handover on, so the heat map and its causes are their own from then.
+        /// </summary>
+        static readonly HashSet<string> CS_CASES = SimTests.CS_CASES;
+        const string CS_FIXTURE = "trafficCause-cs.json";
+
         /// <summary>An id no site has a zone for (Dump/trafficCause-dump.ts's NO_ZONE).</summary>
         const string NO_ZONE = "aisle:none";
 
@@ -33,7 +44,7 @@ namespace WareFlow.Sim.Tests
 
         public static IEnumerable<object[]> Scenarios()
         {
-            foreach (var p in ((JObject)Fixture.Load("trafficCause-ts.json")).Properties()) yield return new object[] { p.Name };
+            foreach (var p in ((JObject)Fixture.Load(FIXTURE)).Properties()) yield return new object[] { p.Name };
         }
 
         /// <summary>The storage strategies, each of which changes what a rack aisle's panel offers (the dump's STRATEGIES).</summary>
@@ -97,7 +108,7 @@ namespace WareFlow.Sim.Tests
         [MemberData(nameof(Scenarios))]
         public void ExplainTheTrafficAsTheTypeScriptGameDoes(string name)
         {
-            var shots = (JArray)Fixture.Load("trafficCause-ts.json")[name];
+            var shots = Fixture.Shots(FIXTURE, CS_FIXTURE, CS_CASES, name);
             var sim = new Simulation(Opening(name));
             int i = 0;
             foreach (var shot in shots)
@@ -110,8 +121,22 @@ namespace WareFlow.Sim.Tests
                     i++;
                 }
                 var d = Fixture.Diff(shot["views"], CausesOf(sim.state), 30);
-                if (d.Count > 0) throw new XunitException($"{name}: the traffic causes differ from the TypeScript game's at tick {at}:\n  " + string.Join("\n  ", d));
+                if (d.Count > 0) throw new XunitException($"{name}: the traffic causes differ from {Fixture.Whose(FIXTURE, CS_FIXTURE, CS_CASES, name)} at tick {at}:\n  " + string.Join("\n  ", d));
             }
         }
+
+        /// <summary>Records the C# game's own causes for the cases in <see cref="CS_CASES"/> (Fixtures/trafficCause-cs.json.gz), at the TypeScript fixture's ticks.</summary>
+        [Fact(Skip = Fixture.RECORD)]
+        public void RecordTheCSharpGamesOwnTrafficCauseFixture()
+        {
+            var o = new JObject();
+            foreach (var name in CS_CASES) o[name] = Fixture.Play(FIXTURE, name, Opening(name), "views", CausesOf);
+            Fixture.WriteRecording(CS_FIXTURE, o);
+        }
+
+        /// <summary>The guided career's own recording is the TypeScript game's at every snapshot before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
+        [Fact]
+        public void TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover() =>
+            Fixture.GuidedCasesSameBeforeHandover(FIXTURE, CS_FIXTURE, CS_CASES, Opening, "views");
     }
 }

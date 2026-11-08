@@ -268,9 +268,10 @@ namespace WareFlow.Game
             panelDirty = true;
         }
 
-        /// <summary>Open a tab's page (a second press on the open tab closes it).</summary>
+        /// <summary>Open a tab's page (a second press on the open tab closes it). The orders menu goes: its rows were for what was selected before.</summary>
         public void OpenTab(HudTab t)
         {
+            CloseWorldMenu();
             if (tab == t && selected == null) tab = null;
             else tab = t;
             selected = null;
@@ -279,17 +280,19 @@ namespace WareFlow.Game
             if (panelScroll != null) panelScroll.scrollOffset = Vector2.zero;
         }
 
-        /// <summary>Open a tab's page whatever is open now (no toggling).</summary>
+        /// <summary>Open a tab's page whatever is open now (no toggling), closing the orders menu.</summary>
         public void ShowTab(HudTab t)
         {
+            CloseWorldMenu();
             tab = t;
             selected = null;
             panelDirty = true;
         }
 
-        /// <summary>Show a thing in the panel and glide the camera to it.</summary>
+        /// <summary>Show a thing in the panel and glide the camera to it. The orders menu goes: its rows gave orders to the selection before.</summary>
         public void Select(EntityRef e, bool focus = true)
         {
+            CloseWorldMenu();
             // picking a shipment anywhere makes it the Overview's tracked one (HudPages3)
             if (e != null && e.kind == EntityKind.shipment) TrackShipment(e.id);
             selected = e;
@@ -317,13 +320,16 @@ namespace WareFlow.Game
             // keys and the camera's view of the HUD (HudKeys.cs)
             UpdateKeys();
             PickInWorld();
+            // the orders menu closes once the selection or the page is not the one it was opened over (HudContextMenu)
+            WatchWorldMenu();
             var s = runner.Net.Active.state;
             // the cutaway opens for something inside that is selected (the original's isInterior)
             var view = runner.GetComponent<WorldView>();
             if (view != null)
             {
-                // the cutaway opens for something inside that is selected, and while the guided shift's unload is watched
-                view.wantInterior = (selected != null && Describe.IsInterior(s, selected)) || (s.tutorial != null && s.tutorial.active && s.tutorial.step == Tutorial.TUTORIAL_STEP.unload);
+                // the cutaway opens for something inside that is selected, and while the guided shift's unload is watched (not
+                // when the yard autopilot docked the delivery after a hand-over: the player is elsewhere, HudTutorial)
+                view.wantInterior = (selected != null && Describe.IsInterior(s, selected)) || (s.tutorial != null && s.tutorial.active && s.tutorial.step == Tutorial.TUTORIAL_STEP.unload && !tutorialStepByAutopilot);
                 view.selection = selected;
                 view.hover = Hovered(s);
             }

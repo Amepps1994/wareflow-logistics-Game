@@ -189,8 +189,8 @@ namespace WareFlow.Game
                 brand.Add(TitleProfileChip());
             }
             c.Add(brand);
-            // .pitch
-            var pitch = Ui.T("Start with a small van unit at Southfield. Dock the trucks, dispatch the forklifts, keep the racks stocked and every shipment on time, then grow into a warehouse for lorries, a distribution centre for artics, and a logistics network.", Theme.FsBody, Theme.Ink600);
+            // .pitch: a new career's small unit is a parcel hub for vans (CreateInitialState with unit), as the guided shift says
+            var pitch = Ui.T("Start with a small parcel hub at Southfield, a unit for vans. Dock the trucks, keep the sorters and forklifts busy and every shipment on time, then grow into a warehouse for lorries, a distribution centre for artics, and a logistics network.", Theme.FsBody, Theme.Ink600);
             pitch.style.marginTop = 18;
             pitch.style.marginBottom = 20;
             c.Add(pitch);
@@ -598,7 +598,7 @@ namespace WareFlow.Game
             BuildAccessSettings(c, Section, Line);
             Section("Display");
             Line("Interface size", UiScaleHint(), Choice("uiScale", GameSettings.UiScale, Array.ConvertAll(Accessibility.UI_SCALES, u => (u.id, u.label))));
-            Line("Graphics", "Ultra and High draw sharper, softer shadows. Balanced and Low draw the world at a lower resolution, Low without shadows or reflections: for integrated graphics and older laptops.", Choice("graphics", GameSettings.Graphics, new[] { ("ultra", "Ultra"), ("high", "High"), ("balanced", "Balanced"), ("low", "Low") }));
+            Line("Graphics", "Ultra and High draw the finest shapes, crisp shadows fitted to the view, shading in corners, smooth edges and a glow round lights at night; Ultra is the sharpest. Balanced draws plainer shapes with coarser shadows and corner shading, smooths edges more cheaply and keeps the glow round lights at night. Low draws the world at 85% resolution in its plainest shapes, without shadows, corner shading, ground texture or the glow round lights: for integrated graphics and older laptops.", Choice("graphics", GameSettings.Graphics, new[] { ("ultra", "Ultra"), ("high", "High"), ("balanced", "Balanced"), ("low", "Low") }));
             Line("Upscaling", "AMD FSR 1 draws the world at a lower resolution and scales it up sharply, for more frames a second. It works on any graphics card.", Choice("upscaler", GameSettings.Upscaler, new[] { ("auto", "Auto"), ("fsr", "AMD FSR"), ("off", "Off") }));
             Line("Render scale", "The world's resolution as a share of the display's: lower is faster.", Ui.Segmented(GameSettings.RenderScale, System.Array.ConvertAll(GameSettings.RENDER_SCALES, v => (v, $"{v}%")), v => GameSettings.Set("renderScale", v)));
             // the upscaler's sharpening, 0 to 100 % in steps of 5, its value beside it; off with no upscaler, and (unlike the
@@ -626,8 +626,9 @@ namespace WareFlow.Game
                 var ops = st.settings;
                 Section($"Operations at {Sites.SiteDef(st.siteId).@short}");
                 c.Add(StyleTs.Note("Each site keeps its own autopilot, job priority, forklifts per door and charge level. These apply to the site on screen."));
-                bool tutorial = st.tutorial != null && st.tutorial.active;
-                Line("Yard autopilot", tutorial ? "Turns on when the tutorial ends." : "Assigns free docks to waiting trucks. When storage is full it moves a stuck delivery to staging to let an outbound truck in, or sends it away if staging is full too. Your own orders always win.",
+                // while the guided shift runs, what the autopilot does as the shift and the toggle beside it stand, its waits
+                // from the Sim's own (TutorialContext.AutopilotHint, rebuilt as the toggle is switched); otherwise what it always does
+                Line("Yard autopilot", Sim.UiModel.TutorialContext.AutopilotHint(st) ?? "Assigns free docks to waiting trucks. When storage is full it moves a stuck delivery to staging to let an outbound truck in, or sends it away if staging is full too. Your own orders always win.",
                     StyleTs.Toggle(ops.autopilot, v =>
                     {
                         runner.Commands.SetAutopilot(v);

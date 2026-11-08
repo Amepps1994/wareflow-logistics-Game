@@ -56,8 +56,12 @@ namespace WareFlow.Game
 
         static double Num(string key, double fallback) => Data.TryGetValue(key, out var v) && (v.Type == JTokenType.Float || v.Type == JTokenType.Integer) ? (double)v : fallback;
 
-        public static string Labels => Str("labels", "smart", "smart", "all", "off");
-        public static string Cutaway => Str("cutaway", "auto", "auto", "on", "off");
+        // each setting's allowed values, made once (a params array at every read would allocate every frame)
+        static readonly string[] LABEL_IDS = { "smart", "all", "off" }, CUTAWAY_IDS = { "auto", "on", "off" }, GRAPHICS_IDS = { "ultra", "high", "balanced", "low" },
+            UPSCALER_IDS = { "auto", "fsr", "off" }, VEST_PALETTE_IDS = { "standard", "distinct" };
+
+        public static string Labels => Str("labels", "smart", LABEL_IDS);
+        public static string Cutaway => Str("cutaway", "auto", CUTAWAY_IDS);
         public static bool Sound => Bool("sound", true);
         public static float Volume => Mathf.Clamp01((float)Num("volume", 0.5));
         public static bool Ambience => Bool("ambience", true);
@@ -73,9 +77,9 @@ namespace WareFlow.Game
         public static bool UpdateCheck => Bool("updateCheck", true);
         public static string UiScale => Str("uiScale", "standard", Accessibility.UI_SCALE_IDS);
         /// <summary>The Graphics preset (GraphicsQuality): Ultra, High, Balanced or Low.</summary>
-        public static string Graphics => Str("graphics", "high", "ultra", "high", "balanced", "low");
+        public static string Graphics => Str("graphics", "high", GRAPHICS_IDS);
         /// <summary>Upscaling: Auto and AMD FSR scale a lower render resolution up sharply; Off draws at full resolution.</summary>
-        public static string Upscaler => Str("upscaler", "auto", "auto", "fsr", "off");
+        public static string Upscaler => Str("upscaler", "auto", UPSCALER_IDS);
         /// <summary>The world's resolution as a percentage of the display's when an upscaler is on.</summary>
         public static int RenderScale => (int)Num("renderScale", 100) is int r && Array.IndexOf(RENDER_SCALES, r) >= 0 ? r : 100;
         public static readonly int[] RENDER_SCALES = { 100, 77, 67, 59, 50 };
@@ -90,7 +94,7 @@ namespace WareFlow.Game
         /// <summary>Reduced motion as the player set it; <see cref="Calm"/> also hears the system's own setting.</summary>
         public static bool ReducedMotion => Bool("reducedMotion", false);
         /// <summary>Hi-vis vest colours in the world and the Staff tab: the standard set, or "distinct", told apart without colour vision.</summary>
-        public static string VestPalette => Str("vestPalette", "standard", "standard", "distinct");
+        public static string VestPalette => Str("vestPalette", "standard", VEST_PALETTE_IDS);
         /// <summary>The developer tools (the debug panel), when this copy offers them (<see cref="DevToolsOffered"/>).</summary>
         public static bool DevTools => Bool("devTools", false);
 

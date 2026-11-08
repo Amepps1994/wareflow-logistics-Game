@@ -12,7 +12,9 @@ namespace WareFlow.Game
     /// The trucks, the yard tractor and the forklifts in the world (the original `render/layers/vehicles.ts`): the
     /// procedural models of VehicleModels, placed every frame where the simulation has them between its last two ticks,
     /// the trailer on its kingpin, the roller shutter rolled up while a truck stands open at a dock, the forklift's
-    /// carriage at its fork height, and every wheel rolled by the ground its vehicle covered and steered as it turns.
+    /// carriage at its fork height on an inner mast rising at half its speed, and every wheel rolled by the ground its
+    /// vehicle covered and steered as it turns. Lamps are lit (they glow after dark) while a vehicle runs and dark while it
+    /// stands: a truck parked in staging or at its door, a forklift idle, charging or broken down.
     /// </summary>
     public sealed partial class WorldView
     {
@@ -22,24 +24,50 @@ namespace WareFlow.Game
             public WheelSpec spec;
         }
 
+        /// <summary>A vehicle part's lamps: the filter showing them and its lit and dark meshes (VehicleModels.LampSet), swapped as it starts and stops.</summary>
+        sealed class LampView
+        {
+            public MeshFilter filter;
+            public Mesh on, off;
+            /// <summary>Whether the lit mesh shows (LampChild starts it dark): only a change touches the filter.</summary>
+            bool lit;
+
+            public void Set(bool value)
+            {
+                if (value == lit || filter == null) return;
+                lit = value;
+                filter.sharedMesh = value ? on : off;
+            }
+        }
+
         sealed class TruckView
         {
             public Transform root, body, trailer, shutter, beam, reverse, bay;
             /// <summary>The shades on the ground: under the tractor unit (or the whole rigid truck) and under the trailer.</summary>
             public readonly List<Transform> shades = new List<Transform>();
             public MeshRenderer beacon;
+            /// <summary>The lamps on the body, and on the trailer (null without one).</summary>
+            public LampView lamps, trailerLamps;
             public readonly List<Wheel> wheels = new List<Wheel>();
             public readonly List<Wheel> trailerWheels = new List<Wheel>();
             public float travel, trailerTravel;
             public Vector2 lastFront, lastKing;
             public float steer;
             public float lastHeading;
+
+            public void SetLamps(bool lit)
+            {
+                lamps?.Set(lit);
+                trailerLamps?.Set(lit);
+            }
         }
 
         sealed class ForkliftView
         {
-            public Transform root, mast, carriage, beam, shade;
-            public MeshRenderer beacon, lamps;
+            /// <summary>The mast (it tilts), the inner mast in it (it rises with the forks) and the carriage on that.</summary>
+            public Transform root, mast, inner, carriage, beam, shade;
+            public MeshRenderer beacon;
+            public LampView lamps;
             public readonly List<Wheel> wheels = new List<Wheel>();
             public float travel;
             public Vector2 last;
@@ -58,6 +86,8 @@ namespace WareFlow.Game
         {
             if (vehicleMat != null) return vehicleMat;
             vehicleMat = MakeVertexMaterial("WareFlow vehicles", 0.58f, 0.12f);
+            // the rain's rings on a roof ride with the vehicle (VertexLit)
+            vehicleMat.SetFloat("_RippleFollow", 1);
             return vehicleMat;
         }
 
@@ -98,6 +128,31 @@ namespace WareFlow.Game
 
         /// <summary>MeshChild for a mesh built for this one object (never a shared, cached one): destroyed with it (OwnedMesh).</summary>
         static Transform OwnedChild(Transform parent, string name, Mesh mesh, Material mat) => OwnedMesh.Own(MeshChild(parent, name, mesh, mat), mesh);
+
+        /// <summary>
+        /// A vehicle part's shell with its lamps in its own mesh (VehicleModels.WithLamps: the body with the lamps dark,
+        /// and lit), shown dark at first and swapped as it starts and stops, so the lamps cost no renderer of their own.
+        /// </summary>
+        static LampView ShellWithLamps(Transform parent, Mesh dark, Mesh lit)
+        {
+            var t = MeshChild(parent, "shell", dark, VehicleMaterial());
+            return new LampView { filter = t.GetComponent<MeshFilter>(), on = lit, off = dark };
+        }
+
+        /// <summary>A vehicle part's lamps (cached meshes, shown dark at first), casting no shadow: the lenses are a few centimetres deep.</summary>
+        static LampView LampChild(Transform parent, Mesh on, Mesh off)
+        {
+            var t = MeshChild(parent, "lamps", off, VehicleMaterial());
+            t.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return new LampView { filter = t.GetComponent<MeshFilter>(), on = on, off = off };
+        }
+
+        /// <summary>
+        /// Whether a truck's lamps are on: while it moves, comes up the road, waits at the gate or makes for and backs onto
+        /// its dock, and as it leaves; off parked in staging or a queue and standing at its door.
+        /// </summary>
+        static bool TruckLampsOn(Truck t) => t.motion != null || t.status == TruckStatus.approaching || t.status == TruckStatus.waitingAtGate
+            || t.status == TruckStatus.movingToDock || t.status == TruckStatus.docking || t.status == TruckStatus.leaving;
 
         static void AddWheels(Transform parent, List<WheelSpec> specs, List<Wheel> into)
         {
@@ -223,6 +278,7 @@ namespace WareFlow.Game
                 // headlights after dark while it drives forwards
                 bool beam = BeamsOn && t.motion != null && !t.motion.reverse;
                 if (v.beam.gameObject.activeSelf != beam) v.beam.gameObject.SetActive(beam);
+                v.SetLamps(TruckLampsOn(t));
             }
             List<string> gone = null;
             foreach (var kv in truckViews) if (!seen.Contains(kv.Key)) (gone ??= new List<string>()).Add(kv.Key);
@@ -238,13 +294,15 @@ namespace WareFlow.Game
         TruckView MakeTruck(Truck t)
         {
             var c = Carriers.Carrier(t.carrierId);
-            var m = VehicleModels.Truck(t.kind, c.accent, c.cab == CabColour.accent);
+            // each truck keeps its own dirt level (from its id), its livery weathered to match
+            int dirt = VehicleModels.DirtOf(t.id);
+            var m = VehicleModels.Truck(t.kind, c.accent, c.cab == CabColour.accent, dirt);
             var v = new TruckView();
             v.root = new GameObject(t.id).transform;
             v.root.SetParent(dynamicRoot, false);
             v.body = new GameObject("body").transform;
             v.body.SetParent(v.root, false);
-            MeshChild(v.body, "shell", m.body, VehicleMaterial());
+            v.lamps = ShellWithLamps(v.body, m.body, m.bodyLit);
             AddWheels(v.body, m.wheels, v.wheels);
             v.beam = Beam(v.body, TruckBeam(t.kind));
             var spec = Sim.Config.Vehicles.TRUCK_SPECS[t.kind];
@@ -265,7 +323,7 @@ namespace WareFlow.Game
             {
                 v.trailer = new GameObject("trailer").transform;
                 v.trailer.SetParent(v.root, false);
-                MeshChild(v.trailer, "shell", m.trailer, VehicleMaterial());
+                v.trailerLamps = ShellWithLamps(v.trailer, m.trailer, m.trailerLit);
                 AddWheels(v.trailer, m.trailerWheels, v.trailerWheels);
                 carrier = v.trailer;
             }
@@ -278,7 +336,7 @@ namespace WareFlow.Game
             // the reverse light bar at the very back
             v.reverse = ReverseLight(carrier, rearX, m.trailer != null ? 1.55f : 1.3f, (float)spec.width);
             // the carrier's livery on the box's sides (WorldLivery)
-            AddLivery(carrier, t.kind, c);
+            AddLivery(carrier, t.kind, c, dirt);
             return v;
         }
 
@@ -303,7 +361,7 @@ namespace WareFlow.Game
                 v.root = new GameObject(y.id).transform;
                 v.root.SetParent(dynamicRoot, false);
                 v.body = v.root;
-                MeshChild(v.root, "shell", m.body, VehicleMaterial());
+                v.lamps = ShellWithLamps(v.root, m.body, m.bodyLit);
                 AddWheels(v.root, m.wheels, v.wheels);
                 v.beam = Beam(v.root, TractorBeam());
                 v.shades.Add(GroundShade(TRACTOR_LEN, (float)YardSystem.TRACTOR.width));
@@ -326,9 +384,11 @@ namespace WareFlow.Game
             tv.travel += dir * moved;
             tv.steer = Steer(tv.steer, h, tv.lastHeading, moved, 2.9f, dt);
             PlaceShade(tv.shades[0], f.x + Mathf.Cos(h) * TRACTOR_MID, f.y + Mathf.Sin(h) * TRACTOR_MID, h);
-            SetBeacon(tv.beacon, (tMoving || y.status == TractorStatus.assisting) && Mathf.FloorToInt(Time.unscaledTime * 2.5f) % 2 == 0);
+            bool working = tMoving || y.status == TractorStatus.assisting;
+            SetBeacon(tv.beacon, working && Mathf.FloorToInt(Time.unscaledTime * 2.5f) % 2 == 0);
             bool lit = BeamsOn && tMoving;
             if (tv.beam.gameObject.activeSelf != lit) tv.beam.gameObject.SetActive(lit);
+            tv.SetLamps(working);
             tv.lastFront = f;
             tv.lastHeading = h;
             PoseWheels(tv.wheels, tv.travel, tv.steer);
@@ -347,14 +407,18 @@ namespace WareFlow.Game
                     v.root = new GameObject(f.id).transform;
                     v.root.SetParent(dynamicRoot, false);
                     MeshChild(v.root, "body", m.body, VehicleMaterial());
-                    v.lamps = MeshChild(v.root, "lamps", m.lamps, VehicleMaterial()).GetComponent<MeshRenderer>();
+                    v.lamps = LampChild(v.root, m.lamps, m.lampsDark);
                     v.beacon = Beacon(v.root, 0.11f, new Vector3(-0.7f, VehicleModels.FORKLIFT_GUARD_Y + 0.27f, 0));
                     v.shade = GroundShade(2.6f, 1.2f);
-                    // the mast pivots at the foot of its uprights; the carriage's geometry is in the forklift's frame
+                    // the mast pivots at the foot of its uprights, the inner mast slides up inside them (both built in the
+                    // mast's frame); the carriage's geometry is in the forklift's frame
                     v.mast = new GameObject("mast").transform;
                     v.mast.SetParent(v.root, false);
                     v.mast.localPosition = new Vector3(VehicleModels.MAST_X, VehicleModels.MAST_Y, 0);
                     MeshChild(v.mast, "uprights", m.mast, VehicleMaterial());
+                    v.inner = MeshChild(v.mast, "inner mast", m.inner, VehicleMaterial());
+                    // its thin channels' shadow is worth a draw in every cascade only at the finest world detail
+                    if (GraphicsQuality.Detail < 2) v.inner.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     v.carriage = MeshChild(v.mast, "carriage", m.carriage, VehicleMaterial());
                     AddWheels(v.root, m.wheels, v.wheels);
                     v.beam = Beam(v.root, ForkliftBeam());
@@ -376,8 +440,8 @@ namespace WareFlow.Game
                 // the fault flash is for a breakdown: one standing for its booked service is off, like one parked
                 bool fault = f.status == ForkliftStatus.broken && !Maintenance.InService(s, f);
                 SetBeacon(v.beacon, fault ? Mathf.FloorToInt(Time.unscaledTime * 3) % 2 == 0 : atWork && Mathf.FloorToInt(Time.unscaledTime * 2.5f) % 2 == 0);
-                var lampMat = atWork ? GlowMaterial() : VehicleMaterial();
-                if (v.lamps.sharedMaterial != lampMat) v.lamps.sharedMaterial = lampMat;
+                // the work and tail lamps glow after dark while it works (the lit mesh's glow tags; the night scales them)
+                v.lamps.Set(atWork);
                 // the blue spot ahead while it drives forwards, behind while it reverses
                 double mxs = f.x - f.prevX, mzs = f.z - f.prevZ;
                 if (f.speed > SPOT_MIN_SPEED && mxs * mxs + mzs * mzs > 1e-8 && f.status != ForkliftStatus.broken)
@@ -386,6 +450,8 @@ namespace WareFlow.Game
                     Spot(x + Mathf.Cos(fh) * along, z + Mathf.Sin(fh) * along, fh);
                 }
                 v.carriage.localPosition = new Vector3(-VehicleModels.MAST_X, fork - VehicleModels.MAST_Y, 0);
+                // the inner mast at half the carriage's lift, so the carriage always rides on its rails
+                v.inner.localPosition = new Vector3(0, VehicleModels.InnerLift(fork), 0);
                 var p = new Vector2(x, z);
                 float moved = (p - v.last).magnitude;
                 if (moved > 5) moved = 0;

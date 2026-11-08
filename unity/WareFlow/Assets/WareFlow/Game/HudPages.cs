@@ -239,7 +239,9 @@ namespace WareFlow.Game
                     string id = r.id;
                     var main = r.truckId != null ? $"{r.truckId} · {r.carrier}" : r.queue > 0 ? $"{r.queue} truck{(r.queue == 1 ? "" : "s")} queued" : "No truck assigned";
                     string label = r.label.Contains(" · ") ? r.label.Substring(0, r.label.IndexOf(" · ")) : r.label;
-                    ListRow(body, r.name + (r.mode != DockMode.any ? $" ({r.mode})" : ""), main, label, r.tone, r.progress, r.cargo, () => Select(new EntityRef(EntityKind.dock, id)), selected?.kind == EntityKind.dock && selected.id == id, Tone.good, r.truckId != null ? Theme.ToneFill(r.tone) : (Color?)null);
+                    // the door's mode after its name, unless the name says it already ("Inbound door 1", not "Inbound door 1 (inbound)")
+                    string mode = r.mode != DockMode.any && !r.name.StartsWith(r.mode.ToString(), System.StringComparison.OrdinalIgnoreCase) ? $" ({r.mode})" : "";
+                    ListRow(body, r.name + mode, main, label, r.tone, r.progress, r.cargo, () => Select(new EntityRef(EntityKind.dock, id)), selected?.kind == EntityKind.dock && selected.id == id, Tone.good, r.truckId != null ? Theme.ToneFill(r.tone) : (Color?)null);
                 }
             else if (fleetTab == "forklifts")
                 foreach (var r in Views.ForkliftRows(s))
@@ -273,23 +275,34 @@ namespace WareFlow.Game
             }
         }
 
+        /// <summary>A list row's name column: one width for every row, so the lines beside the names start in one column; a longer name ends in an ellipsis (its full text under the pointer).</summary>
+        const float ListNameWidth = 140;
+
         /// <summary>
         /// One row of a list (FleetSection .row): a name, a line beside it, a chip and a bar or a figure at the end; 40 px
-        /// tall, a hairline between rows, the pale ink face under the pointer and the chosen one in pale blue.
+        /// tall, a hairline between rows, the pale ink face under the pointer and the chosen one in pale blue. The columns
+        /// never overlap: the name is ListNameWidth wide in every row (a longer one ends in an ellipsis), the end keeps
+        /// its whole figure ("waiting 1 h 40 min") however wide, and the line between them gives way, ending in an
+        /// ellipsis, at any interface size.
         /// </summary>
         static void ListRow(VisualElement parent, string name, string main, string chip, Tone tone, double? bar, string end, System.Action onClick, bool on, Tone barTone = Tone.good, Color? dot = null, VisualElement lead = null)
         {
             var r = Ui.Row(6);
             StylePa.ListRow(r, parent, 40, on, false);
-            // .cellId b: bold, the darkest ink
-            var n = StylePa.Text(name, Theme.FsMeta, Theme.Ink900, 700, false);
-            n.style.width = 112;
+            // .cellId b: bold, the darkest ink; a fixed 112 px let a long name ("Inbound door 1") run under the next column
+            var n = StylePa.Ellipsis(StylePa.Text(name, Theme.FsMeta, Theme.Ink900, 700, false));
+            n.style.width = ListNameWidth;
+            n.style.minWidth = ListNameWidth;
+            n.style.maxWidth = ListNameWidth;
+            n.style.flexShrink = 0;
+            // (only a name long enough to be cut repeats itself under the pointer)
+            if (name.Length > 16 && name.IndexOf('<') < 0) n.tooltip = name;
             // .cellMain .dim: the quieter line
             var m = StylePa.Ellipsis(StylePa.Text(main, Theme.FsCaption, Theme.Ink500, 500, false));
             m.tooltip = main;
-            // .cellEnd: 52 px, the bar full width and the figure under it, right-aligned
+            // .cellEnd: at least 52 px, the bar 52 wide and the figure under it, right-aligned; the figure never cut
             var tail = new VisualElement();
-            tail.style.width = 52;
+            tail.style.minWidth = 52;
             tail.style.flexShrink = 0;
             tail.style.alignItems = Align.FlexEnd;
             if (bar != null) tail.Add(Ui.Bar(bar.Value, barTone, 52, 4));
@@ -297,6 +310,7 @@ namespace WareFlow.Game
             {
                 var e = bar != null ? StylePa.Text(end, Theme.FsCaption, Theme.Ink600, 600, false) : StylePa.Text(end, Theme.FsCaption, Theme.Ink500, 500, false);
                 if (bar != null) e.style.marginTop = 3;
+                e.style.flexShrink = 0;
                 tail.Add(e);
             }
             VisualElement mainCell = m;

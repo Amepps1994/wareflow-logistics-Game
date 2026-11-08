@@ -12,11 +12,20 @@ namespace WareFlow.Sim.Tests
     /// client's card with its cost, waits, forklift loads, verdict and words, the day's lates at the doors, the best
     /// clients and the caveats) compared value for value, on the site as it is and on the same site with its clients'
     /// agreements, workloads and the day's lates varied so that every status, verdict and summary is read
-    /// (Fixtures/offPeakAdvice-ts.json.gz, made by Dump/offPeakAdvice-dump.ts).
+    /// (Fixtures/offPeakAdvice-ts.json.gz, made by Dump/offPeakAdvice-dump.ts). The guided career left untouched is compared
+    /// with the C# game's own recording (offPeakAdvice-cs.json.gz): see <see cref="SimTests.CS_CASES"/>.
     /// </summary>
     public class OffPeakAdviceTests
     {
         const string FIXTURE = "offPeakAdvice-ts.json";
+
+        /// <summary>
+        /// The cases compared with the C# game's own recording (offPeakAdvice-cs.json) at the same ticks, where the game plays
+        /// differently on purpose (SimTests.CS_CASES says what and why): classic-tutorial's clients book trucks from the
+        /// yard's handover on, so their cards' waits, loads and lates are their own from then.
+        /// </summary>
+        static readonly HashSet<string> CS_CASES = SimTests.CS_CASES;
+        const string CS_FIXTURE = "offPeakAdvice-cs.json";
 
         public static IEnumerable<object[]> Scenarios()
         {
@@ -137,7 +146,7 @@ namespace WareFlow.Sim.Tests
         [MemberData(nameof(Scenarios))]
         public void AdvisesAsTheTypeScriptGameDoes(string name)
         {
-            var shots = (JArray)Fixture.Load(FIXTURE)[name];
+            var shots = Fixture.Shots(FIXTURE, CS_FIXTURE, CS_CASES, name);
             var sim = new Simulation(SimTests.Opening(name));
             int i = 0;
             foreach (var shot in shots)
@@ -150,9 +159,23 @@ namespace WareFlow.Sim.Tests
                     i++;
                 }
                 var d = Fixture.Diff(shot["views"], ViewsOf(sim.state), 30);
-                if (d.Count > 0) throw new XunitException($"{name}: the off-peak advice differs from the TypeScript game's at tick {at}:\n  " + string.Join("\n  ", d));
+                if (d.Count > 0) throw new XunitException($"{name}: the off-peak advice differs from {Fixture.Whose(FIXTURE, CS_FIXTURE, CS_CASES, name)} at tick {at}:\n  " + string.Join("\n  ", d));
             }
         }
+
+        /// <summary>Records the C# game's own advice for the cases in <see cref="CS_CASES"/> (Fixtures/offPeakAdvice-cs.json.gz), at the TypeScript fixture's ticks.</summary>
+        [Fact(Skip = Fixture.RECORD)]
+        public void RecordTheCSharpGamesOwnOffPeakAdviceFixture()
+        {
+            var o = new JObject();
+            foreach (var name in CS_CASES) o[name] = Fixture.Play(FIXTURE, name, SimTests.Opening(name), "views", ViewsOf);
+            Fixture.WriteRecording(CS_FIXTURE, o);
+        }
+
+        /// <summary>The guided career's own recording is the TypeScript game's at every snapshot before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
+        [Fact]
+        public void TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover() =>
+            Fixture.GuidedCasesSameBeforeHandover(FIXTURE, CS_FIXTURE, CS_CASES, SimTests.Opening, "views");
 
         /// <summary>The fixture reads every status, verdict and summary of the model somewhere, so the comparison covers each of its branches.</summary>
         [Fact]

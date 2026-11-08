@@ -12,13 +12,29 @@ namespace WareFlow.Sim.Tests
     /// <summary>
     /// The HUD's view models against the TypeScript game's: the same openings run to the same ticks, and every view the
     /// panels read (the numbers, the tables, the words of Needs attention, the capacity forecast, the contracts and the dock
-    /// schedule) compared value for value (Fixtures/views-ts.json.gz, made by Dump/views-dump.ts).
+    /// schedule) compared value for value (Fixtures/views-ts.json.gz, made by Dump/views-dump.ts). The guided career left
+    /// untouched is compared with the C# game's own recording (views-cs.json.gz): see <see cref="SimTests.CS_CASES"/>.
     /// </summary>
     public class ViewTests
     {
+        const string FIXTURE = "views-ts.json";
+
+        /// <summary>
+        /// The cases compared with the C# game's own recording (views-cs.json) at the same ticks: those where the game plays
+        /// differently from the TypeScript game on purpose (SimTests.CS_CASES says what and why). classic-tutorial's views
+        /// are the original's to tick 3000; at tick 10000 the yard has been handed over (the clients' trucks booked and
+        /// coming, the autopilot on), the delivery's deadline is waiting with it, and the delays panel's advice for the
+        /// trucks left waiting for a door names the two the guided shift keeps for the player (DelayViews.HandedOverAssignAdvice)
+        /// where the original pointed at Operations software. From tick 30000, the shift over, the rest of day 1's advice for
+        /// that wait still says it was mostly the shift's own trucks', with no upgrade (TutorialState.ownAssignWait), so the
+        /// Operations software card no longer says it goes at today's biggest hold-up.
+        /// </summary>
+        static readonly HashSet<string> CS_CASES = SimTests.CS_CASES;
+        const string CS_FIXTURE = "views-cs.json";
+
         public static IEnumerable<object[]> Scenarios()
         {
-            foreach (var p in ((JObject)Fixture.Load("views-ts.json")).Properties()) yield return new object[] { p.Name };
+            foreach (var p in ((JObject)Fixture.Load(FIXTURE)).Properties()) yield return new object[] { p.Name };
         }
 
         /// <summary>Everything the HUD reads, in one object, as Dump/views-dump.ts builds it.</summary>
@@ -104,7 +120,7 @@ namespace WareFlow.Sim.Tests
         [MemberData(nameof(Scenarios))]
         public void ReadTheStateAsTheTypeScriptGameDoes(string name)
         {
-            var shots = (JArray)Fixture.Load("views-ts.json")[name];
+            var shots = Fixture.Shots(FIXTURE, CS_FIXTURE, CS_CASES, name);
             var sim = new Simulation(SimTests.Opening(name));
             int i = 0;
             var problems = new List<string>();
@@ -118,8 +134,22 @@ namespace WareFlow.Sim.Tests
                     i++;
                 }
                 var d = Fixture.Diff(shot["views"], ViewsOf(sim.state), 30);
-                if (d.Count > 0) throw new XunitException($"{name}: the views differ from the TypeScript game's at tick {at}:\n  " + string.Join("\n  ", d));
+                if (d.Count > 0) throw new XunitException($"{name}: the views differ from {Fixture.Whose(FIXTURE, CS_FIXTURE, CS_CASES, name)} at tick {at}:\n  " + string.Join("\n  ", d));
             }
         }
+
+        /// <summary>Records the C# game's own views of the cases in <see cref="CS_CASES"/> (Fixtures/views-cs.json.gz), at the TypeScript fixture's ticks.</summary>
+        [Fact(Skip = Fixture.RECORD)]
+        public void RecordTheCSharpGamesOwnViewsFixture()
+        {
+            var o = new JObject();
+            foreach (var name in CS_CASES) o[name] = Fixture.Play(FIXTURE, name, SimTests.Opening(name), "views", ViewsOf);
+            Fixture.WriteRecording(CS_FIXTURE, o);
+        }
+
+        /// <summary>The guided career's own recording is the TypeScript game's at every snapshot before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
+        [Fact]
+        public void TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover() =>
+            Fixture.GuidedCasesSameBeforeHandover(FIXTURE, CS_FIXTURE, CS_CASES, SimTests.Opening, "views");
     }
 }

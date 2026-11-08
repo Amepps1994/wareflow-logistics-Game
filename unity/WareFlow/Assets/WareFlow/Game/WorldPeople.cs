@@ -16,12 +16,35 @@ namespace WareFlow.Game
     /// scan each pallet a forklift brings out of or into the trailer; a sorter scans, labels and confirms the pallet on the
     /// bench, in step with the sort itself; with nothing to check they hold the scanner low at their side. The vests take
     /// the Vest colours setting (standard, or the colour-blind palette), and with reduced motion the scanning arm holds still.
+    ///
+    /// Seen from the tactical camera's height, people are mostly hats and shoulders, so those carry the look: a glossy hard
+    /// hat whose crown is the brightest thing on them, a vest whose top faces catch more light, reflective braces over the
+    /// shoulders and bands round the body that glow faintly after dark, gloved hands, and a scanner or tablet screen lit
+    /// at night. Their material ignores the weather's wet and snow (so a hard hat never turns to a snowball).
     /// </summary>
     public sealed partial class WorldView
     {
         const float HIP = 0.86f;
         const float SHOULDER = HIP + 0.56f;
         const string SHIRT = "#2b3550", TROUSERS = "#30384a", BOOT = "#1d222c", EYE = "#1d222c";
+        /// <summary>Work gloves (floor staff), the hard hat's shell and brim, and the reflective tape.</summary>
+        const string GLOVE = "#4a5262", HAT = "#fbfcfe", BRIM = "#dfe4ec", TAPE = "#e6edf7";
+        /// <summary>The reflective tape's glow after dark (low: it gives back the site's lamps, it is no lamp), the screens', the hat's gloss and the vest's top faces.</summary>
+        const float TAPE_GLOW = 0.25f, SCREEN_GLOW = 0.5f, HAT_GLOSS = 0.55f, VEST_TOP = 1.12f;
+
+        static Material peopleMat;
+
+        /// <summary>
+        /// The vertex-colour material for people: VertexLit as everything else, with its weather surface off (_Weather 0), as
+        /// the snow and wet on up-facing surfaces would whiten their heads and shoulders.
+        /// </summary>
+        static Material PeopleMaterial()
+        {
+            if (peopleMat != null) return peopleMat;
+            peopleMat = MakeVertexMaterial("WareFlow people", 0.3f, 0);
+            peopleMat.SetFloat("_Weather", 0);
+            return peopleMat;
+        }
         static readonly string[] SKIN_TONES = { "#f3d2b3", "#e6b98f", "#c99a73", "#b07d55", "#8a5a3a", "#5e3b26" };
         static readonly string[] HAIR_COLORS = { "#1d1b1a", "#3a2a20", "#5a3d27", "#8a5a2b", "#b98a4a", "#d8c39a", "#7e7e7e", "#2a2f3d" };
 
@@ -49,10 +72,16 @@ namespace WareFlow.Game
             foreach (float z in new[] { -0.045f, 0.045f }) b.Box(0.035f, 0.035f, 0.04f, 0.11f, HIP + 0.79f, z, EYE);
         }
 
-        /// <summary>Someone's torso and head: vest (or shirt at a desk), hat and hair band (or a full head of hair), face, bands.</summary>
+        /// <summary>
+        /// Someone's torso and head: vest (or shirt at a desk), hat and hair band (or a full head of hair), face, and on a vest
+        /// the reflective tape: two bands round the body and braces up the front, over the shoulders and down the back.
+        /// </summary>
         static Mesh Torso(string vest, string skin, string hair, bool desk) => Cached($"torso:{vest}:{skin}:{hair}:{desk}", b =>
         {
-            b.RBox(0.3f, 0.6f, 0.47f, 0.07f, 0, HIP + 0.31f, 0, vest);
+            // the vest's shoulders brighter from above, but never past a channel's full (which would shift the role's hue)
+            var vc = Palette.Hex(vest).linear;
+            float vestTop = Mathf.Min(VEST_TOP, 1 / Mathf.Max(0.01f, Mathf.Max(vc.r, Mathf.Max(vc.g, vc.b))));
+            b.RBox(0.3f, 0.6f, 0.47f, 0.07f, 0, HIP + 0.31f, 0, vest, new GeoBuilder.PartOpts { top = desk ? 0 : vestTop });
             b.Box(0.1f, 0.08f, 0.1f, 0, HIP + 0.64f, 0, skin);
             b.Sphere(0.125f, 0, HIP + 0.78f, 0, skin, 10, 8);
             Eyes(b);
@@ -70,11 +99,19 @@ namespace WareFlow.Game
                 return;
             }
             b.Cyl(0.132f, 0.128f, 0.07f, 12, -0.015f, HIP + 0.775f, 0, hair);
-            b.Sphere(0.145f, 0, HIP + 0.84f, 0, "#f6f8fc", 12, 6, new GeoBuilder.PartOpts { top = 1 });
-            b.Cyl(0.165f, 0.165f, 0.025f, 14, 0, HIP + 0.83f, 0, "#e9edf5");
-            b.Box(0.09f, 0.02f, 0.17f, 0.19f, HIP + 0.828f, 0, "#e9edf5");
-            b.Box(0.315f, 0.06f, 0.485f, 0, HIP + 0.17f, 0, "#e6edf7");
-            b.Box(0.315f, 0.05f, 0.485f, 0, HIP + 0.4f, 0, "#e6edf7");
+            // the hat: a glossy shell shading down from a bright crown (its fake AO), on a brim a shade darker
+            b.Sphere(0.145f, 0, HIP + 0.84f, 0, HAT, 12, 6, new GeoBuilder.PartOpts { ao = 0.8f, gloss = HAT_GLOSS });
+            b.Cyl(0.165f, 0.165f, 0.025f, 14, 0, HIP + 0.83f, 0, BRIM);
+            b.Box(0.09f, 0.02f, 0.17f, 0.19f, HIP + 0.828f, 0, BRIM);
+            var tape = new GeoBuilder.PartOpts { glow = TAPE_GLOW };
+            b.Box(0.315f, 0.06f, 0.485f, 0, HIP + 0.17f, 0, TAPE, tape);
+            b.Box(0.315f, 0.05f, 0.485f, 0, HIP + 0.4f, 0, TAPE, tape);
+            foreach (float z in new[] { -0.13f, 0.13f })
+            {
+                // the braces: up the vest's flat front and back, and over the flat of each shoulder
+                foreach (int s in new[] { -1, 1 }) b.Box(0.008f, 0.34f, 0.05f, s * 0.154f, HIP + 0.37f, z, TAPE, tape);
+                b.Box(0.17f, 0.008f, 0.05f, 0, HIP + 0.613f, z, TAPE, tape);
+            }
         });
 
         static Mesh Leg() => Cached("leg", b =>
@@ -93,23 +130,24 @@ namespace WareFlow.Game
             }
         });
 
-        static Mesh Arm(string skin) => Cached($"arm:{skin}", b =>
+        /// <summary>An arm of someone on the floor (desk staff have theirs in the torso): the sleeve and a gloved hand.</summary>
+        static Mesh Arm() => Cached("arm", b =>
         {
             b.RBox(0.13f, 0.5f, 0.12f, 0.04f, 0, -0.26f, 0, SHIRT);
-            b.Box(0.1f, 0.09f, 0.09f, 0.01f, -0.55f, 0, skin);
+            b.Box(0.1f, 0.09f, 0.09f, 0.01f, -0.55f, 0, GLOVE);
         });
 
         static Mesh Scanner() => Cached("scanner", b =>
         {
             b.Box(0.08f, 0.16f, 0.06f, 0.07f, -0.53f, 0, "#1d222c");
-            b.Box(0.05f, 0.05f, 0.02f, 0.07f, -0.47f, 0.035f, "#5fd38d");
+            b.Box(0.05f, 0.05f, 0.02f, 0.07f, -0.47f, 0.035f, "#5fd38d", new GeoBuilder.PartOpts { glow = SCREEN_GLOW });
         });
 
         /// <summary>A tablet held flat in the left hand, its screen lit, for checking a truck's load off its list.</summary>
         static Mesh Tablet() => Cached("tablet", b =>
         {
             b.Box(0.2f, 0.02f, 0.27f, 0.12f, -0.56f, 0.06f, "#1d222c");
-            b.Box(0.17f, 0.004f, 0.23f, 0.12f, -0.548f, 0.06f, "#8fc3e8");
+            b.Box(0.17f, 0.004f, 0.23f, 0.12f, -0.548f, 0.06f, "#8fc3e8", new GeoBuilder.PartOpts { glow = SCREEN_GLOW });
         });
 
         /// <summary>A shipping label held in the left hand, about to go on the pallet.</summary>
@@ -195,19 +233,20 @@ namespace WareFlow.Game
             var v = new PersonView { key = key };
             v.root = new GameObject(m.id).transform;
             v.root.SetParent(dynamicRoot, false);
-            MeshChild(v.root, "torso", Torso(vest, skin, hair, desk), VertexMaterial());
+            var mat = PeopleMaterial();
+            MeshChild(v.root, "torso", Torso(vest, skin, hair, desk), mat);
             v.legL = Pivot(v.root, "leg L", 0, HIP, -0.11f);
-            MeshChild(v.legL, "leg", Leg(), VertexMaterial());
+            MeshChild(v.legL, "leg", Leg(), mat);
             v.legR = Pivot(v.root, "leg R", 0, HIP, 0.11f);
-            MeshChild(v.legR, "leg", Leg(), VertexMaterial());
-            v.seated = MeshChild(v.root, "seated", SeatedLegs(), VertexMaterial());
+            MeshChild(v.legR, "leg", Leg(), mat);
+            v.seated = MeshChild(v.root, "seated", SeatedLegs(), mat);
             v.armL = Pivot(v.root, "arm L", 0, SHOULDER, -0.29f);
-            MeshChild(v.armL, "arm", Arm(skin), VertexMaterial());
+            MeshChild(v.armL, "arm", Arm(), mat);
             v.armR = Pivot(v.root, "arm R", 0, SHOULDER, 0.29f);
-            MeshChild(v.armR, "arm", Arm(skin), VertexMaterial());
-            v.scanner = MeshChild(v.armR, "scanner", Scanner(), VertexMaterial());
-            v.tablet = MeshChild(v.armL, "tablet", Tablet(), VertexMaterial());
-            v.label = MeshChild(v.armL, "label", LabelSheet(), VertexMaterial());
+            MeshChild(v.armR, "arm", Arm(), mat);
+            v.scanner = MeshChild(v.armR, "scanner", Scanner(), mat);
+            v.tablet = MeshChild(v.armL, "tablet", Tablet(), mat);
+            v.label = MeshChild(v.armL, "label", LabelSheet(), mat);
             return v;
         }
 

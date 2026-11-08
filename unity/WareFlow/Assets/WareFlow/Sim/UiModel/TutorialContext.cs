@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using WareFlow.Sim.Commands;
 using WareFlow.Sim.Config;
+using WareFlow.Sim.Systems;
 using static WareFlow.Sim.Config.Tutorial;
 
 namespace WareFlow.Sim.UiModel
@@ -138,5 +140,84 @@ namespace WareFlow.Sim.UiModel
 
         /// <summary>The truck panel's note on the delivery while it waits for a door, naming the same door as the card.</summary>
         public static string TruckNote(FirstShift v) => TutorialCopy.TruckPanelNote(v.hub, v.inDoorName ?? v.inDock, v.dock1Truck);
+
+        /// <summary>
+        /// The shift's own trucks it keeps for the player (ProgressionSystem.KeptForThePlayer) that still wait for a door
+        /// (ProgressionSystem.WaitsForADoor: not one loaded and pulling out), delivery first.
+        /// </summary>
+        public static List<string> KeptWaitingForADoor(GameState s)
+        {
+            var kept = new List<string>();
+            foreach (var id in new[] { TUTORIAL_TRUCK, TUTORIAL_OUTBOUND_TRUCK })
+            {
+                var t = s.trucks[id];
+                if (t != null && ProgressionSystem.WaitsForADoor(t) && ProgressionSystem.KeptForThePlayer(s, t)) kept.Add(id);
+            }
+            return kept;
+        }
+
+        /// <summary>
+        /// The Settings line for the yard autopilot while the guided shift runs, beside its toggle, or null when it works as
+        /// it always does (no shift running; or on, and not held, with none of the shift's own trucks kept for the player and
+        /// waiting for a door). The shift keeps the autopilot off until it ends or a step has waited TUTORIAL_WAIT_YARD for
+        /// the player (ProgressionSystem.HandOverTheYard), and turns it on then whatever the toggle says. The player may
+        /// switch it either way meanwhile: switched on before a hand-over it is held until the loading step
+        /// (DockSystem.YardAutopilot); switched off after one, it docks nobody until the shift ends and turns it on again
+        /// (ProgressionSystem.EndTutorialEarly, FinishTutorial). On after a hand-over it docks the clients' trucks, while the
+        /// shift keeps its own two for the player, each until it has a door, and only until a step has waited
+        /// TUTORIAL_WAIT_OWN (ProgressionSystem.OwnTrucksFree), when the autopilot docks them too. Both waits are game
+        /// minutes, as the clock shows them.
+        /// </summary>
+        public static string AutopilotHint(GameState s)
+        {
+            var tut = s.tutorial;
+            if (tut == null || !tut.active) return null;
+            string yardWait = Js.S(ProgressionSystem.TUTORIAL_WAIT_YARD);
+            if (!s.settings.autopilot)
+                return tut.handoverAt == null
+                    ? $"Turns on when the tutorial ends, or once a step has waited {yardWait} minutes for you."
+                    : "Off: you give every truck its door, your clients’ trucks too. It turns on again when the tutorial ends.";
+            if (tut.handoverAt == null)
+                return tut.step < TUTORIAL_STEP.load
+                    ? $"On, but held by the guided shift so you can dock its trucks yourself: it starts at the loading step, once a step has waited {yardWait} minutes for you, or when the tutorial ends."
+                    : null;
+            var kept = KeptWaitingForADoor(s);
+            if (kept.Count == 0) return null;
+            string them = kept.Count == 1 ? "it" : "them";
+            return $"Docks your clients’ trucks now. The guided shift keeps {string.Join(" and ", kept)} for you to give {them} a door; if a step waits {Js.S(ProgressionSystem.TUTORIAL_WAIT_OWN)} minutes for you, the autopilot docks {them} too.";
+        }
+
+        /// <summary>
+        /// The guided shift is on its unload step because the yard autopilot docked the delivery, not the player: once the
+        /// shift has handed the yard over, the autopilot docks the shift's own trucks after a step has waited
+        /// TUTORIAL_WAIT_OWN (ProgressionSystem.OwnTrucksFree), and the shift moves on as when the player docks it. Only the
+        /// player's orders mark a truck as theirs (Truck.manual: AssignDock sets it, the autopilot never does), so a delivery
+        /// at its door without the mark was docked by the autopilot. The HUD then leaves the camera, and the cutaway, as the
+        /// player has them (the unload is the one step the shift moves on to by itself that brings the camera).
+        /// </summary>
+        public static bool MovedOnByTheAutopilot(GameState s)
+        {
+            var tut = s.tutorial;
+            if (tut == null || !tut.active || tut.handoverAt == null || tut.step != TUTORIAL_STEP.unload) return false;
+            var t = s.trucks[TUTORIAL_TRUCK];
+            return t != null && !string.IsNullOrEmpty(t.assignedDock) && !t.manual;
+        }
+
+        /// <summary>
+        /// As the card's step changes (Hud.UpdateTutorial): the yard autopilot moved the shift on to it
+        /// (MovedOnByTheAutopilot), so the HUD leaves the camera and the cutaway as the player has them. Not when the change
+        /// follows the player's own move of the card, `playerMoved` (Start the mission or Next, Hud.Advance): with the
+        /// delivery docked by the autopilot while the welcome card waited, Start the mission takes the card on through the
+        /// dock step, done already, to the unload at the next check, with the player there to watch it. `playerMoved` comes
+        /// back still set only while the card is on such a step the shift passes at once (the dock step, the delivery at a
+        /// door), so a step the autopilot brings later is told as before.
+        /// </summary>
+        public static bool StepByAutopilot(GameState s, ref bool playerMoved)
+        {
+            bool byAutopilot = !playerMoved && MovedOnByTheAutopilot(s);
+            var t = s.trucks[TUTORIAL_TRUCK];
+            playerMoved = playerMoved && s.tutorial?.step == TUTORIAL_STEP.dock && t != null && !string.IsNullOrEmpty(t.assignedDock);
+            return byAutopilot;
+        }
     }
 }

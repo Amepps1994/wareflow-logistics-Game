@@ -122,15 +122,101 @@ namespace WareFlow.Sim.Tests.Ported
             foreach (var p in ((JObject)Dump["runs"]).Properties()) yield return new object[] { p.Name };
         }
 
+        /// <summary>
+        /// The runs compared with the C# game's own recording (harness-cs.json, its "runs") instead of the TypeScript
+        /// harness's, because the C# game plays them differently on purpose (Andrew's decision D-PARITY (b)): the guided
+        /// shift's openings, left on the welcome card. Their fingerprints are the original's but for TutorialState.stepAt and
+        /// the shift's own wait for a door, TutorialState.ownAssignWait (both noted at the first tutorial check, tick 11),
+        /// until the step has waited half an hour (tick 5441), when the shift hands the yard to the autopilot
+        /// (SimTests.CS_CASES says what and why), in the quiet-run step; every run's other
+        /// readings (ticks, effects, what run() returned, the modifiers, the racks filled) are the original's.
+        /// </summary>
+        static readonly HashSet<string> CS_RUNS = new HashSet<string> { "tutorial", "tutorial-unit-11" };
+        const string CS_FIXTURE = "harness-cs.json";
+
+        /// <summary>A run's steps: the TypeScript harness's, or for one of <see cref="CS_RUNS"/> the C# game's own recording.</summary>
+        static JArray WantedRun(string name) => (JArray)(CS_RUNS.Contains(name) ? Fixture.Load(CS_FIXTURE)["runs"] : Dump["runs"])[name];
+
         [Theory]
         [MemberData(nameof(Openings))]
         public void RunsAsTheTypeScriptHarnessDoes(string name)
+        {
+            var (steps, filled, again) = Run(name);
+            var want = WantedRun(name);
+            Assert.Equal(want.Count, steps.Count);
+            for (int i = 0; i < want.Count; i++) Same(want[i], steps[i], $"{name}, step {want[i]["name"]}{(CS_RUNS.Contains(name) ? " (against the C# game's own recording)" : "")}");
+            Assert.NotEmpty(filled);
+            Assert.Empty(again);
+        }
+
+        /// <summary>Records the C# game's own steps of the runs in <see cref="CS_RUNS"/> (Fixtures/harness-cs.json.gz).</summary>
+        [Fact(Skip = Fixture.RECORD)]
+        public void RecordTheCSharpGamesOwnHarnessRuns()
+        {
+            var runs = new JObject();
+            foreach (var name in CS_RUNS) runs[name] = Run(name).steps;
+            Fixture.WriteRecording(CS_FIXTURE, new JObject { ["runs"] = runs });
+        }
+
+        /// <summary>
+        /// The guided runs' own recordings are the TypeScript harness's at every step before the shift hands the yard over:
+        /// every reading but the print as recorded, and the print as the run gives it without the times the C# game keeps for
+        /// the shift's wait (TutorialState.stepAt, handoverAt and ownAssignWait, which the original has not, and which the
+        /// recorded print, a hash, cannot leave out).
+        /// </summary>
+        [Fact]
+        public void TheGuidedRunsAreTheOriginalsUntilTheHandover()
+        {
+            foreach (var name in CS_RUNS)
+            {
+                int handover = Fixture.HandoverTick(Opening(name).s);
+                var ts = (JArray)Dump["runs"][name];
+                var cs = WantedRun(name);
+                var (steps, _, _) = Run(name, true);
+                int n = 0;
+                for (int i = 0; i < ts.Count && (int)ts[i]["tick"] < handover; i++)
+                {
+                    string what = $"{name}, step {ts[i]["name"]}, before the hand-over at tick {handover}";
+                    var recorded = (JObject)cs[i].DeepClone();
+                    var want = (JObject)ts[i].DeepClone();
+                    recorded.Remove("print");
+                    want.Remove("print");
+                    Same(want, recorded, $"{what} (the C# game's own recording)");
+                    Same(ts[i]["print"], steps[i]["print"], $"{what} (its print without the shift's wait times)");
+                    n++;
+                }
+                Assert.True(n >= 8, $"{name}: {n} steps before the hand-over");
+            }
+        }
+
+        /// <summary>
+        /// The state's print without the times the C# game keeps for the guided shift's wait (TutorialState.stepAt and
+        /// handoverAt) and its own trucks' wait for a door (ownAssignWait, noted from the shift's first check).
+        /// </summary>
+        static JObject PrintWithoutShiftWait(GameState s)
+        {
+            double? stepAt = s.tutorial.stepAt, handoverAt = s.tutorial.handoverAt, own = s.tutorial.ownAssignWait;
+            s.tutorial.stepAt = null;
+            s.tutorial.handoverAt = null;
+            s.tutorial.ownAssignWait = null;
+            var p = Print(s);
+            s.tutorial.stepAt = stepAt;
+            s.tutorial.handoverAt = handoverAt;
+            s.tutorial.ownAssignWait = own;
+            return p;
+        }
+
+        /// <summary>
+        /// The dump's run of an opening: each harness helper in turn, the state's print and the helper's answer after each
+        /// (with <paramref name="withoutShiftWait"/>, the print without the guided shift's wait times: PrintWithoutShiftWait).
+        /// </summary>
+        static (JArray steps, List<Pallet> filled, List<Pallet> again) Run(string name, bool withoutShiftWait = false)
         {
             var h = Opening(name);
             var steps = new JArray();
             void At(string step, JObject extra = null)
             {
-                var o = new JObject { ["name"] = step, ["tick"] = h.s.tick, ["effects"] = h.sim.effects.Count, ["print"] = Print(h.s) };
+                var o = new JObject { ["name"] = step, ["tick"] = h.s.tick, ["effects"] = h.sim.effects.Count, ["print"] = withoutShiftWait ? PrintWithoutShiftWait(h.s) : Print(h.s) };
                 if (extra != null) foreach (var p in extra.Properties()) o[p.Name] = p.Value;
                 steps.Add(o);
             }
@@ -157,12 +243,7 @@ namespace WareFlow.Sim.Tests.Ported
             At("fill-again", new JObject { ["pallets"] = Strings(again.Map(p => p.id)) });
             bool ret = h.Run(300);
             At("fill-run", new JObject { ["ret"] = ret, ["invariants"] = Strings(Invariants.CheckInvariants(h.s)), ["mods"] = Fixture.ToJson(h.Ctx().mods) });
-
-            var want = (JArray)Dump["runs"][name];
-            Assert.Equal(want.Count, steps.Count);
-            for (int i = 0; i < want.Count; i++) Same(want[i], steps[i], $"{name}, step {want[i]["name"]}");
-            Assert.NotEmpty(filled);
-            Assert.Empty(again);
+            return (steps, filled, again);
         }
 
         public static IEnumerable<object[]> DecisionOpenings()

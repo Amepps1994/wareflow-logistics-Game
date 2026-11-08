@@ -83,13 +83,26 @@ namespace WareFlow.Game.EditorTools
 
         /// <summary>
         /// The game's own materials in Resources, so their shaders go into a player build with them: the models'
-        /// vertex-colour material and the markers' overlay.
+        /// vertex-colour material and the markers' overlay. The render tiers' hand-made assets are checked here too.
         /// </summary>
         public static void EnsureMaterials()
         {
             EnsureMaterial(ShaderPath, VertexMaterialPath, "WareFlowVertexLit");
             EnsureMaterial(OverlayShaderPath, OverlayMaterialPath, "WareFlowOverlay");
             AssetDatabase.SaveAssets();
+            CheckRenderTiers();
+        }
+
+        /// <summary>
+        /// The Graphics presets' renderers (each with its ambient occlusion, Low's without) and post looks (each with its
+        /// bloom) are YAML written by hand, which only Unity can read: logged here, so the batch runs that make the
+        /// materials (HudShot's among them) say whether they loaded (GraphicsQuality.CheckTiers), a warning if not.
+        /// </summary>
+        public static void CheckRenderTiers()
+        {
+            string report = GraphicsQuality.CheckTiers(out int problems);
+            if (problems > 0) Debug.LogWarning($"WareFlow render tiers: {problems} problem(s). {report}");
+            else Debug.Log($"WareFlow render tiers: {report}");
         }
 
         static void EnsureMaterial(string shaderPath, string materialPath, string name)
@@ -181,6 +194,8 @@ namespace WareFlow.Game.EditorTools
                     rig.target = WorldView.W(double.Parse(xz[0], System.Globalization.CultureInfo.InvariantCulture), 0, double.Parse(xz[1], System.Globalization.CultureInfo.InvariantCulture));
                 }
                 rig.Apply();
+                // the Graphics setting's camera, post look and sun filter (High by default), as the game's play mode has them
+                GraphicsQuality.ApplyCamera(cam);
                 var sim = new Simulation(InitialState.CreateInitialState(new NewGameOptions { tutorial = false, seed = 20481, unit = unit }));
                 for (int i = 0; i < ticks; i++)
                 {
