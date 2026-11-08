@@ -1130,5 +1130,55 @@ namespace WareFlow.Sim.Tests
             Assert.True(b.Run(2, () => b.s.tutorial.step == TUTORIAL_STEP.unload));
             Assert.False(TutorialContext.MovedOnByTheAutopilot(b.s));
         }
+
+        [Theory(DisplayName = "{0}: an unload the player's own Start the mission brought is theirs though the autopilot docked the delivery while the welcome card waited, so the camera goes to its door as it did; one the autopilot brought once the player had moved on is not")]
+        [InlineData("unit")]
+        [InlineData("classic")]
+        public void AnUnloadThePlayersOwnStartBroughtIsTheirs(string start)
+        {
+            // the review's game: the welcome card left over an hour, so the yard was handed over at half an hour and the
+            // autopilot docked the delivery at an hour, the card still on the welcome
+            var w = Create(tutorial: true, start: start);
+            Assert.True(w.Run(Min(2 * 60), () => !string.IsNullOrEmpty(w.s.trucks[TUTORIAL_TRUCK]?.assignedDock)), "the autopilot docked the delivery");
+            Assert.Equal(TUTORIAL_STEP.welcome, w.s.tutorial.step);
+            Assert.NotNull(w.s.tutorial.handoverAt);
+            Assert.False(w.s.trucks[TUTORIAL_TRUCK].manual);
+            // the player is back and presses Start the mission, which the HUD notes as their move (Hud.Advance); the card,
+            // finding the delivery at a door, goes on to the dock step at once (Hud.UpdateTutorial), and the shift to the
+            // unload at its next check, which the autopilot's docking would have brought too: the player's still
+            bool moved = true;
+            w.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            w.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
+            Assert.False(TutorialContext.StepByAutopilot(w.s, ref moved));
+            Assert.True(moved, "the dock step, done already, is passed at once");
+            Assert.True(w.Run(2, () => w.s.tutorial.step == TUTORIAL_STEP.unload));
+            Assert.True(TutorialContext.MovedOnByTheAutopilot(w.s));
+            Assert.False(TutorialContext.StepByAutopilot(w.s, ref moved), "the unload came from the player's click: the camera goes to the door, the roof lifts");
+            Assert.False(moved);
+            // a player who started the mission promptly and then left the arrival card: their move ends at the arrival, which
+            // waits for them; at an hour the autopilot docks the delivery, the card goes on to the dock step, and the shift to
+            // the unload with no move of the player's
+            var a = Create(tutorial: true, start: start);
+            moved = true;
+            a.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            Assert.False(TutorialContext.StepByAutopilot(a.s, ref moved));
+            Assert.False(moved);
+            Assert.True(a.Run(Min(2 * 60), () => !string.IsNullOrEmpty(a.s.trucks[TUTORIAL_TRUCK]?.assignedDock)), "the autopilot docked the delivery");
+            Assert.Equal(TUTORIAL_STEP.arrival, a.s.tutorial.step);
+            Assert.NotNull(a.s.tutorial.handoverAt);
+            a.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
+            Assert.False(TutorialContext.StepByAutopilot(a.s, ref moved));
+            Assert.True(a.Run(2, () => a.s.tutorial.step == TUTORIAL_STEP.unload));
+            Assert.True(TutorialContext.StepByAutopilot(a.s, ref moved), "the unload the autopilot brought: the camera stays where the player has it");
+            Assert.False(moved);
+            // a prompt player's own docking: theirs, as always
+            var p = Create(tutorial: true, start: start);
+            DeliveryAtTheGate(p);
+            moved = false;
+            Assert.False(TutorialContext.StepByAutopilot(p.s, ref moved));
+            Assert.True(p.cmd.AssignDock(TUTORIAL_TRUCK, p.s.docks["N1"] != null ? "N1" : "D2").ok);
+            Assert.True(p.Run(2, () => p.s.tutorial.step == TUTORIAL_STEP.unload));
+            Assert.False(TutorialContext.StepByAutopilot(p.s, ref moved));
+        }
     }
 }

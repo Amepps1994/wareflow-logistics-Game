@@ -202,5 +202,22 @@ namespace WareFlow.Sim.UiModel
             var t = s.trucks[TUTORIAL_TRUCK];
             return t != null && !string.IsNullOrEmpty(t.assignedDock) && !t.manual;
         }
+
+        /// <summary>
+        /// As the card's step changes (Hud.UpdateTutorial): the yard autopilot moved the shift on to it
+        /// (MovedOnByTheAutopilot), so the HUD leaves the camera and the cutaway as the player has them. Not when the change
+        /// follows the player's own move of the card, `playerMoved` (Start the mission or Next, Hud.Advance): with the
+        /// delivery docked by the autopilot while the welcome card waited, Start the mission takes the card on through the
+        /// dock step, done already, to the unload at the next check, with the player there to watch it. `playerMoved` comes
+        /// back still set only while the card is on such a step the shift passes at once (the dock step, the delivery at a
+        /// door), so a step the autopilot brings later is told as before.
+        /// </summary>
+        public static bool StepByAutopilot(GameState s, ref bool playerMoved)
+        {
+            bool byAutopilot = !playerMoved && MovedOnByTheAutopilot(s);
+            var t = s.trucks[TUTORIAL_TRUCK];
+            playerMoved = playerMoved && s.tutorial?.step == TUTORIAL_STEP.dock && t != null && !string.IsNullOrEmpty(t.assignedDock);
+            return byAutopilot;
+        }
     }
 }

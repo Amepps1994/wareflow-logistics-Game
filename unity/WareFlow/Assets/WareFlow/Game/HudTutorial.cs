@@ -24,10 +24,15 @@ namespace WareFlow.Game
         string tutorialSig = "";
         int tutorialStepSeen = -1;
         /// <summary>
-        /// The step on the card came from the yard autopilot, not the player (TutorialContext.MovedOnByTheAutopilot, read as
-        /// the step changes): its camera move and the unload's cutaway are left out.
+        /// The step on the card came from the yard autopilot, not the player (TutorialContext.StepByAutopilot, read as the
+        /// step changes): its camera move and the unload's cutaway are left out.
         /// </summary>
         bool tutorialStepByAutopilot;
+        /// <summary>
+        /// The player has just moved the card on (Advance: Start the mission, Next), so the steps the shift passes at once
+        /// from there are theirs too (TutorialContext.StepByAutopilot, which clears it).
+        /// </summary>
+        bool tutorialMovedByPlayer;
 
         /// <summary>The room the left column leaves under itself at the window's foot.</summary>
         const float LeftStackFoot = 12;
@@ -123,12 +128,13 @@ namespace WareFlow.Game
             // door the delivery unloads at (Inbound door 1 at a hub, Dock 2 in the classic building)
             var v = TutorialContext.Of(s);
             // each new step brings the camera (and the trucks list) to what it is about; not one the yard autopilot moved the
-            // shift on to after a hand-over (it docked the delivery, TutorialContext.MovedOnByTheAutopilot): the camera
-            // stays where the player has it, and the unload forces no cutaway (UpdatePanel). Show me still goes there.
+            // shift on to after a hand-over (it docked the delivery, TutorialContext.StepByAutopilot) with no move of the
+            // player's on the card: the camera stays where the player has it, and the unload forces no cutaway (UpdatePanel).
+            // Show me still goes there.
             if (step != tutorialStepSeen)
             {
                 tutorialStepSeen = step;
-                tutorialStepByAutopilot = TutorialContext.MovedOnByTheAutopilot(s);
+                tutorialStepByAutopilot = TutorialContext.StepByAutopilot(s, ref tutorialMovedByPlayer);
                 if (!tutorialStepByAutopilot)
                 {
                     if (step == TUTORIAL_STEP.arrival)
@@ -267,7 +273,11 @@ namespace WareFlow.Game
 
         void Advance(int to)
         {
+            var tut = runner.Net.Active.state.tutorial;
+            int before = tut?.step ?? -1;
             runner.Commands.TutorialAdvance(to);
+            // the player's own move: the step it brings, and any the shift passes at once from it, move the camera as before
+            tutorialMovedByPlayer = tut != null && tut.step != before;
             tutorialSig = "";
         }
 
