@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using WareFlow.Sim.Commands;
 using WareFlow.Sim.Config;
+using WareFlow.Sim.Systems;
 using static WareFlow.Sim.Config.Tutorial;
 
 namespace WareFlow.Sim.UiModel
@@ -138,5 +140,39 @@ namespace WareFlow.Sim.UiModel
 
         /// <summary>The truck panel's note on the delivery while it waits for a door, naming the same door as the card.</summary>
         public static string TruckNote(FirstShift v) => TutorialCopy.TruckPanelNote(v.hub, v.inDoorName ?? v.inDock, v.dock1Truck);
+
+        /// <summary>
+        /// The shift's own trucks it keeps for the player (ProgressionSystem.KeptForThePlayer) that still wait for a door
+        /// (ProgressionSystem.WaitsForADoor: not one loaded and pulling out), delivery first.
+        /// </summary>
+        public static List<string> KeptWaitingForADoor(GameState s)
+        {
+            var kept = new List<string>();
+            foreach (var id in new[] { TUTORIAL_TRUCK, TUTORIAL_OUTBOUND_TRUCK })
+            {
+                var t = s.trucks[id];
+                if (t != null && ProgressionSystem.WaitsForADoor(t) && ProgressionSystem.KeptForThePlayer(s, t)) kept.Add(id);
+            }
+            return kept;
+        }
+
+        /// <summary>
+        /// The Settings line for the yard autopilot while the guided shift runs, or null when it works as it always does (no
+        /// shift running, or none of the shift's own trucks kept for the player and waiting for a door). The shift keeps the
+        /// autopilot off until it ends or a step has waited TUTORIAL_WAIT_YARD for the player (ProgressionSystem.HandOverTheYard);
+        /// from then it docks the clients' trucks, while the shift keeps its own two for the player, each
+        /// until it has a door, and only until a step has waited TUTORIAL_WAIT_OWN (ProgressionSystem.OwnTrucksFree), when
+        /// the autopilot docks them too. Both waits are game minutes, as the clock shows them.
+        /// </summary>
+        public static string AutopilotHint(GameState s)
+        {
+            var tut = s.tutorial;
+            if (tut == null || !tut.active) return null;
+            if (tut.handoverAt == null) return $"Turns on when the tutorial ends, or once a step has waited {Js.S(ProgressionSystem.TUTORIAL_WAIT_YARD)} minutes for you.";
+            var kept = KeptWaitingForADoor(s);
+            if (kept.Count == 0) return null;
+            string them = kept.Count == 1 ? "it" : "them";
+            return $"Docks your clients’ trucks now. The guided shift keeps {string.Join(" and ", kept)} for you to give {them} a door; if a step waits {Js.S(ProgressionSystem.TUTORIAL_WAIT_OWN)} minutes for you, the autopilot docks {them} too.";
+        }
     }
 }

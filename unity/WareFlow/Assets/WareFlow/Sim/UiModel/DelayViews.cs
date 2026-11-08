@@ -143,17 +143,12 @@ namespace WareFlow.Sim.UiModel
         /// <summary>
         /// Once the guided shift has handed the yard over (ProgressionSystem.TUTORIAL_WAIT_YARD) the autopilot docks the
         /// clients' trucks, and what waits for a dock assignment is the shift's own trucks, kept for the player: give them a
-        /// door, or skip the tutorial. Names the ones it keeps now that still wait for a door (ProgressionSystem.WaitsForADoor,
+        /// door, or skip the tutorial. Names the ones it keeps now that still wait for a door (TutorialContext.KeptWaitingForADoor,
         /// not one loaded and pulling out); once it keeps none, says whose the wait was.
         /// </summary>
         public static string HandedOverAssignAdvice(GameState s)
         {
-            var kept = new List<string>();
-            foreach (var id in new[] { Tutorial.TUTORIAL_TRUCK, Tutorial.TUTORIAL_OUTBOUND_TRUCK })
-            {
-                var t = s.trucks[id];
-                if (t != null && ProgressionSystem.WaitsForADoor(t) && ProgressionSystem.KeptForThePlayer(s, t)) kept.Add(id);
-            }
+            var kept = TutorialContext.KeptWaitingForADoor(s);
             if (kept.Count == 0) return "The autopilot docks your clients’ trucks: this wait was the guided shift’s own trucks, kept for you until each had a door, which no upgrade shortens.";
             return $"The autopilot docks your clients’ trucks; the guided shift keeps {string.Join(" and ", kept)} for you: give {(kept.Count == 1 ? "it" : "them")} a door, or skip the tutorial.";
         }

@@ -1031,5 +1031,33 @@ namespace WareFlow.Sim.Tests
             Assert.Equal(g.s.tutorial.stepAt, back.state.tutorial.stepAt);
             Assert.Equal(g.s.tutorial.handoverAt, back.state.tutorial.handoverAt);
         }
+
+        [Theory(DisplayName = "{0}: the Settings line for the yard autopilot says what it does during the guided shift: off until a step has waited half an hour, then the clients' trucks while the shift keeps its own still waiting for a door for the player, until a step has waited an hour; otherwise the usual line")]
+        [InlineData("unit")]
+        [InlineData("classic")]
+        public void TheSettingsLineForTheAutopilotSaysWhatItDoes(string start)
+        {
+            // (the HUD shows the usual line where this is null)
+            Assert.Null(TutorialContext.AutopilotHint(Create(start: start).s));
+            var h = Create(tutorial: true, start: start);
+            Assert.Equal("Turns on when the tutorial ends, or once a step has waited 30 minutes for you.", TutorialContext.AutopilotHint(h.s));
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
+            Assert.True(h.Run(Min(ProgressionSystem.TUTORIAL_WAIT_YARD) + 2, () => h.s.tutorial.handoverAt != null), "handed over");
+            Assert.Equal("Docks your clients’ trucks now. The guided shift keeps TRK-2481 and TRK-2489 for you to give them a door; if a step waits 60 minutes for you, the autopilot docks them too.", TutorialContext.AutopilotHint(h.s));
+            // left an hour: the autopilot has the shift's own trucks too, and works as it always does
+            var left = new SimHarness(new Simulation(SaveSystem.RestoreSave(SaveSystem.Serialize(SaveSystem.MakeSaveFile(h.s, new JObject()))).state));
+            Assert.True(left.Run(Min(40), () => ProgressionSystem.OwnTrucksFree(left.s)), "the autopilot has the shift's own trucks");
+            Assert.True(left.s.tutorial.active);
+            Assert.Null(TutorialContext.AutopilotHint(left.s));
+            // the player docks the delivery: the shift keeps the order's truck alone for them, until it has a door too
+            Assert.True(h.cmd.AssignDock(TUTORIAL_TRUCK, h.s.docks["N1"] != null ? "N1" : "D2").ok);
+            Assert.Equal("Docks your clients’ trucks now. The guided shift keeps TRK-2489 for you to give it a door; if a step waits 60 minutes for you, the autopilot docks it too.", TutorialContext.AutopilotHint(h.s));
+            Assert.True(h.Run(1800, () => h.s.tutorial.step == TUTORIAL_STEP.stock), "the delivery was unloaded");
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.load);
+            Assert.True(h.cmd.AssignDock(TUTORIAL_OUTBOUND_TRUCK, h.s.shipments["SHP-78450"].plannedDock).ok);
+            Assert.True(h.s.tutorial.active);
+            Assert.Null(TutorialContext.AutopilotHint(h.s));
+        }
     }
 }

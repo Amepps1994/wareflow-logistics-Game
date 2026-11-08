@@ -626,8 +626,9 @@ namespace WareFlow.Game
                 var ops = st.settings;
                 Section($"Operations at {Sites.SiteDef(st.siteId).@short}");
                 c.Add(StyleTs.Note("Each site keeps its own autopilot, job priority, forklifts per door and charge level. These apply to the site on screen."));
-                bool tutorial = st.tutorial != null && st.tutorial.active;
-                Line("Yard autopilot", tutorial ? "Turns on when the tutorial ends." : "Assigns free docks to waiting trucks. When storage is full it moves a stuck delivery to staging to let an outbound truck in, or sends it away if staging is full too. Your own orders always win.",
+                // while the guided shift runs: off until it ends or hands the yard over, and from then what the shift still keeps
+                // for the player, its waits from the Sim's own (TutorialContext.AutopilotHint); otherwise what it always does
+                Line("Yard autopilot", Sim.UiModel.TutorialContext.AutopilotHint(st) ?? "Assigns free docks to waiting trucks. When storage is full it moves a stuck delivery to staging to let an outbound truck in, or sends it away if staging is full too. Your own orders always win.",
                     StyleTs.Toggle(ops.autopilot, v =>
                     {
                         runner.Commands.SetAutopilot(v);
