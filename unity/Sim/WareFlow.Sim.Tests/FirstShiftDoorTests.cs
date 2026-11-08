@@ -1059,5 +1059,41 @@ namespace WareFlow.Sim.Tests
             Assert.True(h.s.tutorial.active);
             Assert.Null(TutorialContext.AutopilotHint(h.s));
         }
+
+        [Theory(DisplayName = "{0}: the HUD tells an unload step the yard autopilot moved the guided shift on to (it docked the delivery after a hand-over) from one the player's own docking brought: only the first leaves the camera and the cutaway where the player has them")]
+        [InlineData("unit")]
+        [InlineData("classic")]
+        public void AnUnloadTheAutopilotMovedTheShiftOnToIsToldApart(string start)
+        {
+            // a prompt player docks the delivery: the camera goes to its door, as it always has
+            var p = Create(tutorial: true, start: start);
+            DeliveryAtTheGate(p);
+            Assert.True(p.cmd.AssignDock(TUTORIAL_TRUCK, p.s.docks["N1"] != null ? "N1" : "D2").ok);
+            Assert.True(p.Run(2, () => p.s.tutorial.step == TUTORIAL_STEP.unload));
+            Assert.Null(p.s.tutorial.handoverAt);
+            Assert.True(p.s.trucks[TUTORIAL_TRUCK].manual);
+            Assert.False(TutorialContext.MovedOnByTheAutopilot(p.s));
+            // the dock step left: handed over at half an hour, the delivery docked by the autopilot at an hour, and the shift
+            // on to the unload with no move of the player's
+            var h = Create(tutorial: true, start: start);
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
+            Assert.True(h.Run(Min(2 * 60), () => h.s.tutorial.step == TUTORIAL_STEP.unload), "the autopilot docked the delivery");
+            Assert.NotNull(h.s.tutorial.handoverAt);
+            Assert.False(h.s.trucks[TUTORIAL_TRUCK].manual);
+            Assert.True(TutorialContext.MovedOnByTheAutopilot(h.s));
+            // no more once the unload is over
+            Assert.True(h.Run(1800, () => h.s.tutorial.step == TUTORIAL_STEP.stock));
+            Assert.False(TutorialContext.MovedOnByTheAutopilot(h.s));
+            // a player back within the hour who docks the delivery after the hand-over: their own move, which the camera follows
+            var b = Create(tutorial: true, start: start);
+            b.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            b.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
+            b.Run(Min(45));
+            Assert.NotNull(b.s.tutorial.handoverAt);
+            Assert.True(b.cmd.AssignDock(TUTORIAL_TRUCK, b.s.docks["N1"] != null ? "N1" : "D2").ok);
+            Assert.True(b.Run(2, () => b.s.tutorial.step == TUTORIAL_STEP.unload));
+            Assert.False(TutorialContext.MovedOnByTheAutopilot(b.s));
+        }
     }
 }

@@ -23,6 +23,11 @@ namespace WareFlow.Game
         VisualElement hudRoot;
         string tutorialSig = "";
         int tutorialStepSeen = -1;
+        /// <summary>
+        /// The step on the card came from the yard autopilot, not the player (TutorialContext.MovedOnByTheAutopilot, read as
+        /// the step changes): its camera move and the unload's cutaway are left out.
+        /// </summary>
+        bool tutorialStepByAutopilot;
 
         /// <summary>The room the left column leaves under itself at the window's foot.</summary>
         const float LeftStackFoot = 12;
@@ -117,17 +122,23 @@ namespace WareFlow.Game
             // what the card shows, read off the game (TutorialContext): the progress, the doors, the kind of site and the
             // door the delivery unloads at (Inbound door 1 at a hub, Dock 2 in the classic building)
             var v = TutorialContext.Of(s);
-            // each new step brings the camera (and the trucks list) to what it is about
+            // each new step brings the camera (and the trucks list) to what it is about; not one the yard autopilot moved the
+            // shift on to after a hand-over (it docked the delivery, TutorialContext.MovedOnByTheAutopilot): the camera
+            // stays where the player has it, and the unload forces no cutaway (UpdatePanel). Show me still goes there.
             if (step != tutorialStepSeen)
             {
                 tutorialStepSeen = step;
-                if (step == TUTORIAL_STEP.arrival)
+                tutorialStepByAutopilot = TutorialContext.MovedOnByTheAutopilot(s);
+                if (!tutorialStepByAutopilot)
                 {
-                    fleetTab = "trucks";
-                    FocusOn(new EntityRef(EntityKind.truck, TUTORIAL_TRUCK));
+                    if (step == TUTORIAL_STEP.arrival)
+                    {
+                        fleetTab = "trucks";
+                        FocusOn(new EntityRef(EntityKind.truck, TUTORIAL_TRUCK));
+                    }
+                    else if (step == TUTORIAL_STEP.unload) FocusOn(new EntityRef(EntityKind.dock, v.inDoorId ?? "D2"));
+                    else if (step == TUTORIAL_STEP.load) FocusOn(new EntityRef(EntityKind.truck, TUTORIAL_OUTBOUND_TRUCK));
                 }
-                else if (step == TUTORIAL_STEP.unload) FocusOn(new EntityRef(EntityKind.dock, v.inDoorId ?? "D2"));
-                else if (step == TUTORIAL_STEP.load) FocusOn(new EntityRef(EntityKind.truck, TUTORIAL_OUTBOUND_TRUCK));
             }
             int unloaded = v.unloaded, stored = v.stored, total = v.total;
             int outLoaded = v.outLoaded, outTotal = v.outTotal;

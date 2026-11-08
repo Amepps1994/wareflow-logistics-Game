@@ -327,8 +327,9 @@ namespace WareFlow.Game
             var view = runner.GetComponent<WorldView>();
             if (view != null)
             {
-                // the cutaway opens for something inside that is selected, and while the guided shift's unload is watched
-                view.wantInterior = (selected != null && Describe.IsInterior(s, selected)) || (s.tutorial != null && s.tutorial.active && s.tutorial.step == Tutorial.TUTORIAL_STEP.unload);
+                // the cutaway opens for something inside that is selected, and while the guided shift's unload is watched (not
+                // when the yard autopilot docked the delivery after a hand-over: the player is elsewhere, HudTutorial)
+                view.wantInterior = (selected != null && Describe.IsInterior(s, selected)) || (s.tutorial != null && s.tutorial.active && s.tutorial.step == Tutorial.TUTORIAL_STEP.unload && !tutorialStepByAutopilot);
                 view.selection = selected;
                 view.hover = Hovered(s);
             }

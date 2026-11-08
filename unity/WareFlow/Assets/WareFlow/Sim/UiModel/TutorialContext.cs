@@ -174,5 +174,21 @@ namespace WareFlow.Sim.UiModel
             string them = kept.Count == 1 ? "it" : "them";
             return $"Docks your clients’ trucks now. The guided shift keeps {string.Join(" and ", kept)} for you to give {them} a door; if a step waits {Js.S(ProgressionSystem.TUTORIAL_WAIT_OWN)} minutes for you, the autopilot docks {them} too.";
         }
+
+        /// <summary>
+        /// The guided shift is on its unload step because the yard autopilot docked the delivery, not the player: once the
+        /// shift has handed the yard over, the autopilot docks the shift's own trucks after a step has waited
+        /// TUTORIAL_WAIT_OWN (ProgressionSystem.OwnTrucksFree), and the shift moves on as when the player docks it. Only the
+        /// player's orders mark a truck as theirs (Truck.manual: AssignDock sets it, the autopilot never does), so a delivery
+        /// at its door without the mark was docked by the autopilot. The HUD then leaves the camera, and the cutaway, as the
+        /// player has them (the unload is the one step the shift moves on to by itself that brings the camera).
+        /// </summary>
+        public static bool MovedOnByTheAutopilot(GameState s)
+        {
+            var tut = s.tutorial;
+            if (tut == null || !tut.active || tut.handoverAt == null || tut.step != TUTORIAL_STEP.unload) return false;
+            var t = s.trucks[TUTORIAL_TRUCK];
+            return t != null && !string.IsNullOrEmpty(t.assignedDock) && !t.manual;
+        }
     }
 }
