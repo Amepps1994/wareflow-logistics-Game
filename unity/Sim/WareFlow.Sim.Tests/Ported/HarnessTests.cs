@@ -127,7 +127,8 @@ namespace WareFlow.Sim.Tests.Ported
         /// harness's, because the C# game plays them differently on purpose (Andrew's decision D-PARITY (b)): the guided
         /// shift's openings, left on the welcome card. Their fingerprints are the original's but for TutorialState.stepAt
         /// (noted at the first tutorial check, tick 11) until the step has waited half an hour (tick 5441), when the shift
-        /// hands the yard to the autopilot (SimTests.CS_CASES says what and why), in the quiet-run step; every run's other
+        /// hands the yard to the autopilot (SimTests.CS_CASES says what and why), in the quiet-run step, whose prints from
+        /// then on also hold the shift's own wait for a door (TutorialState.ownAssignWait); every run's other
         /// readings (ticks, effects, what run() returned, the modifiers, the racks filled) are the original's.
         /// </summary>
         static readonly HashSet<string> CS_RUNS = new HashSet<string> { "tutorial", "tutorial-unit-11" };

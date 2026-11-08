@@ -30,7 +30,9 @@ namespace WareFlow.Sim.Tests
         /// waiting, its order's clock waits too (ProgressionSystem.HoldForThePlayer): from tick 6581, 36.5 game minutes in,
         /// the delivery's deadline stays 45 minutes off until it has a door, so it is unloaded on time where the original's
         /// 81.5-minute deadline made it late. Once both have left the site the shift ends by itself as a skip ends it, unpaid
-        /// (tick 17261), and the day's offers and events come from then. Day 1 closes at +$6,307 with 39 shipped and one late
+        /// (tick 17261), and the day's offers and events come from then. From the handover it also keeps the shift's own trucks'
+        /// wait for a door that day (TutorialState.ownAssignWait: 320 s at tick 10000, 347 s from the shift's end on), which the
+        /// advice for the day's wait for a door reads (DelayViews.CauseAdvice). Day 1 closes at +$6,307 with 39 shipped and one late
         /// (a client's order), its $810 of penalties a client's lateness, a client's detention and the damage claims of the
         /// day's events. Every other case, and the cases' list itself, stays on the TypeScript game's fixture; the C# game's
         /// recording is the original's until the handover (TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover).

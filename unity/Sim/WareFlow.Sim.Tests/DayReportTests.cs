@@ -212,6 +212,8 @@ namespace WareFlow.Sim.Tests
         /// -$9,164 (revenue $1,291, penalties $7,280, 3 shipments) with the guided shift holding the yard all day; the C#
         /// game hands the yard over after half an hour, serves the shift's own two orders on time, ends the shift once they
         /// have gone, and closes the day at +$6,307 (revenue $10,817, penalties $810, 39 shipments, one a client's order late).
+        /// Its Fix first is the wait for a dock assignment (1.7 h), put down to the shift's own two trucks held for the player
+        /// (58 of the day's 102 minutes, TutorialState.ownAssignWait), with no upgrade.
         /// </summary>
         static readonly HashSet<string> CS_CASES = SimTests.CS_CASES;
         const string CS_FIXTURE = "dayReport-cs.json";

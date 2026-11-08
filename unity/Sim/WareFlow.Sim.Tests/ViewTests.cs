@@ -25,7 +25,9 @@ namespace WareFlow.Sim.Tests
         /// are the original's to tick 3000; at tick 10000 the yard has been handed over (the clients' trucks booked and
         /// coming, the autopilot on), the delivery's deadline is waiting with it, and the delays panel's advice for the
         /// trucks left waiting for a door names the two the guided shift keeps for the player (DelayViews.HandedOverAssignAdvice)
-        /// where the original pointed at Operations software.
+        /// where the original pointed at Operations software. From tick 30000, the shift over, the rest of day 1's advice for
+        /// that wait still says it was mostly the shift's own trucks', with no upgrade (TutorialState.ownAssignWait), so the
+        /// Operations software card no longer says it goes at today's biggest hold-up.
         /// </summary>
         static readonly HashSet<string> CS_CASES = SimTests.CS_CASES;
         const string CS_FIXTURE = "views-cs.json";
