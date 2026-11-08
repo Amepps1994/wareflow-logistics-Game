@@ -326,12 +326,14 @@ namespace WareFlow.Sim
         /// </summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? handoverAt;
         /// <summary>
-        /// Sim seconds the shift's own two trucks waited for a dock assignment (DelayCause.assign) on the day it handed the
-        /// yard over, while it kept them for the player: their orders' wait so far at the hand-over, then what the delay
-        /// system books on them while the shift keeps them that day (ProgressionSystem.NoteShiftWait), and no more once the
-        /// shift is over. The advice for that day's wait for a door reads it (DelayViews.CauseAdvice), so it still says whose
-        /// the wait was once the shift has ended and its orders have left the list of shipments. Null until a hand-over, and
-        /// on saves from before.
+        /// Sim seconds the shift's own two trucks waited for a dock assignment (DelayCause.assign) while it held them for the
+        /// player, on the shift's day (ProgressionSystem.ShiftWaitDay): their orders' wait so far at the shift's first check,
+        /// then what the delay system books on them while the shift runs and holds the yard, or once it has handed the yard
+        /// over, keeps them for the player that day (ProgressionSystem.NoteShiftWait); read off their orders again at the
+        /// hand-over, the same value. No more once the shift is over. The advice for that day's wait for a door reads it
+        /// (DelayViews.CauseAdvice), so it still says whose the wait was once the shift has ended and its orders have left the
+        /// list of shipments. Null until the shift's first check, and on saves from before: one with the shift running has it
+        /// noted from its orders at the next check; one made after the shift ended keeps the usual advice for that day.
         /// </summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? ownAssignWait;
     }

@@ -141,29 +141,39 @@ namespace WareFlow.Sim.UiModel
             $"The guided shift holds the yard autopilot so you can dock its trucks yourself: give each a door as its card asks, or skip the tutorial. If a step waits {Js.S(ProgressionSystem.TUTORIAL_WAIT_YARD)} minutes the autopilot takes over your clients’ trucks, and at {Js.S(ProgressionSystem.TUTORIAL_WAIT_OWN)} minutes the shift’s own too.";
 
         /// <summary>
-        /// Once the guided shift has handed the yard over (ProgressionSystem.TUTORIAL_WAIT_YARD) the autopilot docks the
-        /// clients' trucks, and what waits for a dock assignment is the shift's own trucks, kept for the player: give them a
-        /// door, or skip the tutorial. Names the ones it keeps now that still wait for a door (TutorialContext.KeptWaitingForADoor,
-        /// not one loaded and pulling out); once it keeps none, says whose the wait was.
+        /// Who gives the clients' trucks their doors now: the yard autopilot, which the guided shift turns on when it hands the
+        /// yard over or ends, unless the player has switched it off since (Settings), when they do.
+        /// </summary>
+        static string WhoDocksTheClients(GameState s) =>
+            s.settings.autopilot ? "The autopilot docks your clients’ trucks" : "The yard autopilot is off, so you give your clients’ trucks their doors";
+
+        /// <summary>
+        /// The guided shift's own trucks waited for a dock assignment while the clients' trucks come: once it has handed the
+        /// yard over (ProgressionSystem.TUTORIAL_WAIT_YARD), or once it is over. Names the ones it keeps for the player now
+        /// that still wait for a door (TutorialContext.KeptWaitingForADoor, not one loaded and pulling out): give them a door,
+        /// or skip the tutorial. Once it keeps none, says whose the wait was: its own trucks', held for the player to dock, a
+        /// shift that never handed the yard over too (it held the yard for the player until it ended). Either line says who
+        /// docks the clients' trucks as the toggle stands (WhoDocksTheClients).
         /// </summary>
         public static string HandedOverAssignAdvice(GameState s)
         {
             var kept = TutorialContext.KeptWaitingForADoor(s);
-            if (kept.Count == 0) return "The autopilot docks your clients’ trucks: this wait was the guided shift’s own trucks, kept for you until each had a door, which no upgrade shortens.";
-            return $"The autopilot docks your clients’ trucks; the guided shift keeps {string.Join(" and ", kept)} for you: give {(kept.Count == 1 ? "it" : "them")} a door, or skip the tutorial.";
+            if (kept.Count == 0) return $"{WhoDocksTheClients(s)}: this wait was mostly the guided shift’s own trucks, kept for you to dock, which no upgrade shortens.";
+            return $"{WhoDocksTheClients(s)}; the guided shift keeps {string.Join(" and ", kept)} for you: give {(kept.Count == 1 ? "it" : "them")} a door, or skip the tutorial.";
         }
 
         /// <summary>
         /// At least half of a day's wait for a dock assignment (<paramref name="assignWait"/>, sim seconds) was the guided
-        /// shift's own two trucks', kept for the player once it had handed the yard over (TutorialState.ownAssignWait, which
-        /// the shift notes for the day of its hand-over and keeps once it is over), so it was the player's to end, not a slow
-        /// autopilot's. Only for <paramref name="day"/> the hand-over's day: the shift is over by the next.
+        /// shift's own two trucks', held for the player (TutorialState.ownAssignWait, which the shift notes from its start, and
+        /// keeps once it is over), so it was the player's to end, not a slow autopilot's. Only for <paramref name="day"/> the
+        /// shift's day (ProgressionSystem.ShiftWaitDay: the hand-over's, or day 1 for a shift that never handed the yard over).
+        /// A save made after the shift ended by a build that did not note the wait has none: the usual advice.
         /// </summary>
         static bool ShiftTrucksWaitedMost(GameState s, int day, double assignWait)
         {
             var tut = s.tutorial;
-            if (tut?.handoverAt == null || Format.DayOf(tut.handoverAt.Value) != day) return false;
-            double own = tut.ownAssignWait ?? 0;
+            if (tut?.ownAssignWait == null || ProgressionSystem.ShiftWaitDay(tut) != day) return false;
+            double own = tut.ownAssignWait.Value;
             return own > 0 && own * 2 >= assignWait;
         }
 
@@ -174,9 +184,9 @@ namespace WareFlow.Sim.UiModel
         /// What helps with a cause at this site on <paramref name="day"/>, whose wait for a dock assignment came to
         /// <paramref name="assignWait"/> sim seconds (today's for the delays panel, the day's record for its report): DELAY's
         /// advice, unless it names an upgrade the site cannot buy, or the trucks waited for a dock assignment during the
-        /// guided shift: while it holds the yard (TutorialAssignAdvice), and on the day it handed the yard over when the wait
-        /// was mostly its own trucks' (HandedOverAssignAdvice, once the shift is over too: its line then says whose the wait
-        /// was).
+        /// guided shift: while it holds the yard (TutorialAssignAdvice), and on the shift's day when the wait was mostly its
+        /// own trucks' (HandedOverAssignAdvice: once it has handed the yard over, and once it is over, handed over or not,
+        /// when its line says whose the wait was).
         /// </summary>
         public static AdviceText CauseAdvice(GameState s, DelayCause cause, int day, double assignWait)
         {

@@ -73,7 +73,7 @@ namespace WareFlow.Sim.Systems
             if (seconds <= 0) return;
             var today = s.metrics.delayToday ??= new Dictionary<DelayCause, double>();
             today[cause] = today.Get(cause) + seconds;
-            // the guided shift's own trucks, kept for the player once it has handed the yard over: whose this wait was
+            // the guided shift's own trucks, held for the player while it runs: whose this wait was
             if (cause == DelayCause.assign) ProgressionSystem.NoteShiftWait(s, t, seconds);
             var sh = s.shipments[t.shipmentId];
             if (sh != null && Counting(sh))
