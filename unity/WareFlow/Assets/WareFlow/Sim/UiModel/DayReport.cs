@@ -152,11 +152,19 @@ namespace WareFlow.Sim.UiModel
             // the conveyor backing up: the forecast says whether the sorters, the sorting area's lane or the forklifts were the limit
             var site = topCause != null ? states.FindFirst(x => x.siteId == topSite) : null;
             var sortWhy = topCause == DelayCause.sorting && site != null ? DelayViews.SortingAdvice(site) : null;
-            // the advice as it stands at that site: no dock to add where the building has no room for one
+            // the advice as it stands at that site for this day: no dock to add where the building has no room for one, and
+            // the guided shift's own trucks named when the day's wait for a door was mostly theirs (that day's record)
+            DayRecord siteDay = null;
+            foreach (var (s, d) in rows)
+                if (s == site)
+                {
+                    siteDay = d;
+                    break;
+                }
             AdviceText bas = topCause == null
                 ? null
-                : site != null
-                    ? DelayViews.CauseAdvice(site, topCause.Value)
+                : site != null && siteDay != null
+                    ? DelayViews.CauseAdvice(site, topCause.Value, day, siteDay.delays.Get(DelayCause.assign))
                     : new AdviceText { detail = DELAY[topCause.Value].advice, upgrade = DELAY[topCause.Value].upgrade };
             DelayAdvice advice = null;
             if (topCause != null)

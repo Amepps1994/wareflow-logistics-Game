@@ -399,6 +399,8 @@ namespace WareFlow.Sim.Systems
             var s = ctx.s;
             var tut = s.tutorial;
             tut.handoverAt = s.time;
+            // whose the day's wait for a door was so far: the shift's own trucks' (NoteShiftWait adds to it from now)
+            tut.ownAssignWait = ShiftAssignWaitSoFar(s);
             s.settings.autopilot = true;
             ContractSystem.RestartStarterFlows(ctx);
             // the shift's own trucks still on site with no door: the player can still dock them
@@ -421,6 +423,32 @@ namespace WareFlow.Sim.Systems
         }
 
         /// <summary>
+        /// The shift's own two trucks' wait for a dock assignment so far, read off their orders: the day's whole wait for a
+        /// door until the hand-over, when no client's truck has come yet and no finished order has left the list.
+        /// </summary>
+        static double ShiftAssignWaitSoFar(GameState s)
+        {
+            double own = 0;
+            foreach (var sh in s.shipments.ValuesInPlace)
+                if (sh.delays != null && (sh.truckId == Tutorial.TUTORIAL_TRUCK || sh.truckId == Tutorial.TUTORIAL_OUTBOUND_TRUCK)) own += sh.delays.Get(DelayCause.assign);
+            return own;
+        }
+
+        /// <summary>
+        /// The delay system has booked `seconds` of a wait for a dock assignment on a truck (DelaySystem.AddDelay). Once the
+        /// shift has handed the yard over, one of its own trucks that it keeps for the player (KeptForThePlayer) adds them to
+        /// the shift's own wait (TutorialState.ownAssignWait), on the hand-over's day only, and only while the shift runs:
+        /// what the advice for that day's wait for a door reads (DelayViews.CauseAdvice). Nothing else changes.
+        /// </summary>
+        public static void NoteShiftWait(GameState s, Truck t, double seconds)
+        {
+            var tut = s.tutorial;
+            if (tut.ownAssignWait == null || tut.handoverAt == null || !tut.active || !IsShiftTruck(t) || !KeptForThePlayer(s, t)) return;
+            if (Format.DayOf(s.time) != Format.DayOf(tut.handoverAt.Value)) return;
+            tut.ownAssignWait = tut.ownAssignWait.Value + seconds;
+        }
+
+        /// <summary>
         /// The guided shift keeps the player on the inbound delivery and the stock list until both are done, so the express
         /// order's clock starts when the player is free to act on it.
         /// </summary>
@@ -437,6 +465,8 @@ namespace WareFlow.Sim.Systems
             {
                 var today = s.metrics.delayToday;
                 if (today != null && today.Get(DelayCause.assign) != 0) today[DelayCause.assign] = Math.Max(0, today[DelayCause.assign] - d[DelayCause.assign]);
+                // nor in the shift's own wait it notes once it has handed the yard over (NoteShiftWait)
+                if (s.tutorial.ownAssignWait != null) s.tutorial.ownAssignWait = Math.Max(0, s.tutorial.ownAssignWait.Value - d[DelayCause.assign]);
                 d[DelayCause.assign] = 0;
             }
             if (string.IsNullOrEmpty(@out.assignedDock) && Format.IsSet(@out.waitStartAt)) @out.waitStartAt = s.time;
@@ -603,6 +633,8 @@ namespace WareFlow.Sim.Systems
             if (!tut.active) return;
             // a save from before the steps' start was kept: its wait is unknown, so it counts from now (the load)
             if (tut.stepAt == null) tut.stepAt = s.time;
+            // a save made after a hand-over, from before the shift's own wait was kept: its orders' wait so far
+            if (tut.handoverAt != null && tut.ownAssignWait == null) tut.ownAssignWait = ShiftAssignWaitSoFar(s);
             // until the loading step the player is kept on the delivery and the stock list, so the express order's clock
             // waits; not once the autopilot may dock its truck, which must be able to wait its turn for a door
             if (tut.step < Tutorial.TUTORIAL_STEP.load && !OwnTrucksFree(s)) HoldTutorialOutbound(s);

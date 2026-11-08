@@ -325,6 +325,15 @@ namespace WareFlow.Sim
         /// trucks come from then on); null until it does, and on saves from before.
         /// </summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? handoverAt;
+        /// <summary>
+        /// Sim seconds the shift's own two trucks waited for a dock assignment (DelayCause.assign) on the day it handed the
+        /// yard over, while it kept them for the player: their orders' wait so far at the hand-over, then what the delay
+        /// system books on them while the shift keeps them that day (ProgressionSystem.NoteShiftWait), and no more once the
+        /// shift is over. The advice for that day's wait for a door reads it (DelayViews.CauseAdvice), so it still says whose
+        /// the wait was once the shift has ended and its orders have left the list of shipments. Null until a hand-over, and
+        /// on saves from before.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? ownAssignWait;
     }
 
     public enum TaskPolicy { balanced, inbound, outbound }

@@ -159,31 +159,38 @@ namespace WareFlow.Sim.UiModel
         }
 
         /// <summary>
-        /// At least half of today's wait for a dock assignment was the guided shift's own two trucks' (their orders' delays,
-        /// against the day's total), so it is the player's to end, not a slow autopilot's.
+        /// At least half of a day's wait for a dock assignment (<paramref name="assignWait"/>, sim seconds) was the guided
+        /// shift's own two trucks', kept for the player once it had handed the yard over (TutorialState.ownAssignWait, which
+        /// the shift notes for the day of its hand-over and keeps once it is over), so it was the player's to end, not a slow
+        /// autopilot's. Only for <paramref name="day"/> the hand-over's day: the shift is over by the next.
         /// </summary>
-        static bool ShiftTrucksWaitedMost(GameState s)
+        static bool ShiftTrucksWaitedMost(GameState s, int day, double assignWait)
         {
-            double total = s.metrics.delayToday?.Get(DelayCause.assign) ?? 0;
-            double own = 0;
-            foreach (var sh in s.shipments.ValuesInPlace)
-                if (sh.delays != null && (sh.truckId == Tutorial.TUTORIAL_TRUCK || sh.truckId == Tutorial.TUTORIAL_OUTBOUND_TRUCK)) own += sh.delays.Get(DelayCause.assign);
-            return own > 0 && own * 2 >= total;
+            var tut = s.tutorial;
+            if (tut?.handoverAt == null || Format.DayOf(tut.handoverAt.Value) != day) return false;
+            double own = tut.ownAssignWait ?? 0;
+            return own > 0 && own * 2 >= assignWait;
         }
 
+        /// <summary>What helps with a cause at this site today (<see cref="CauseAdvice(GameState, DelayCause, int, double)"/> for today's wait).</summary>
+        public static AdviceText CauseAdvice(GameState s, DelayCause cause) => CauseAdvice(s, cause, s.day, s.metrics.delayToday?.Get(DelayCause.assign) ?? 0);
+
         /// <summary>
-        /// What helps with a cause at this site: DELAY's advice, unless it names an upgrade the site cannot buy, or the trucks
-        /// waited for a dock assignment during the guided shift: while it holds the yard (TutorialAssignAdvice), and once it
-        /// has handed the yard over when the wait was mostly its own trucks' (HandedOverAssignAdvice).
+        /// What helps with a cause at this site on <paramref name="day"/>, whose wait for a dock assignment came to
+        /// <paramref name="assignWait"/> sim seconds (today's for the delays panel, the day's record for its report): DELAY's
+        /// advice, unless it names an upgrade the site cannot buy, or the trucks waited for a dock assignment during the
+        /// guided shift: while it holds the yard (TutorialAssignAdvice), and on the day it handed the yard over when the wait
+        /// was mostly its own trucks' (HandedOverAssignAdvice, once the shift is over too: its line then says whose the wait
+        /// was).
         /// </summary>
-        public static AdviceText CauseAdvice(GameState s, DelayCause cause)
+        public static AdviceText CauseAdvice(GameState s, DelayCause cause, int day, double assignWait)
         {
             if (cause == DelayCause.sorting && Warehouse.IsHub(s))
                 return new AdviceText { detail = "Every chute in the sort hall was full, so the line backed up to the inbound doors: more sorters on each shift scan the cages and push them to the holding rows sooner." };
-            if (cause == DelayCause.assign && s.tutorial != null && s.tutorial.active)
+            if (cause == DelayCause.assign && s.tutorial != null)
             {
-                if (s.tutorial.handoverAt == null) return new AdviceText { detail = TutorialAssignAdvice() };
-                if (ShiftTrucksWaitedMost(s)) return new AdviceText { detail = HandedOverAssignAdvice(s) };
+                if (s.tutorial.active && s.tutorial.handoverAt == null) return new AdviceText { detail = TutorialAssignAdvice() };
+                if (ShiftTrucksWaitedMost(s, day, assignWait)) return new AdviceText { detail = HandedOverAssignAdvice(s) };
             }
             var def = DELAY[cause];
             var up = def.upgrade;
