@@ -125,10 +125,10 @@ namespace WareFlow.Sim.Tests.Ported
         /// <summary>
         /// The runs compared with the C# game's own recording (harness-cs.json, its "runs") instead of the TypeScript
         /// harness's, because the C# game plays them differently on purpose (Andrew's decision D-PARITY (b)): the guided
-        /// shift's openings, left on the welcome card. Their fingerprints are the original's but for TutorialState.stepAt
-        /// (noted at the first tutorial check, tick 11) until the step has waited half an hour (tick 5441), when the shift
-        /// hands the yard to the autopilot (SimTests.CS_CASES says what and why), in the quiet-run step, whose prints from
-        /// then on also hold the shift's own wait for a door (TutorialState.ownAssignWait); every run's other
+        /// shift's openings, left on the welcome card. Their fingerprints are the original's but for TutorialState.stepAt and
+        /// the shift's own wait for a door, TutorialState.ownAssignWait (both noted at the first tutorial check, tick 11),
+        /// until the step has waited half an hour (tick 5441), when the shift hands the yard to the autopilot
+        /// (SimTests.CS_CASES says what and why), in the quiet-run step; every run's other
         /// readings (ticks, effects, what run() returned, the modifiers, the racks filled) are the original's.
         /// </summary>
         static readonly HashSet<string> CS_RUNS = new HashSet<string> { "tutorial", "tutorial-unit-11" };
@@ -161,8 +161,8 @@ namespace WareFlow.Sim.Tests.Ported
         /// <summary>
         /// The guided runs' own recordings are the TypeScript harness's at every step before the shift hands the yard over:
         /// every reading but the print as recorded, and the print as the run gives it without the times the C# game keeps for
-        /// the shift's wait (TutorialState.stepAt and handoverAt, which the original has not, and which the recorded print, a
-        /// hash, cannot leave out).
+        /// the shift's wait (TutorialState.stepAt, handoverAt and ownAssignWait, which the original has not, and which the
+        /// recorded print, a hash, cannot leave out).
         /// </summary>
         [Fact]
         public void TheGuidedRunsAreTheOriginalsUntilTheHandover()
@@ -189,15 +189,20 @@ namespace WareFlow.Sim.Tests.Ported
             }
         }
 
-        /// <summary>The state's print without the times the C# game keeps for the guided shift's wait (TutorialState.stepAt and handoverAt).</summary>
+        /// <summary>
+        /// The state's print without the times the C# game keeps for the guided shift's wait (TutorialState.stepAt and
+        /// handoverAt) and its own trucks' wait for a door (ownAssignWait, noted from the shift's first check).
+        /// </summary>
         static JObject PrintWithoutShiftWait(GameState s)
         {
-            double? stepAt = s.tutorial.stepAt, handoverAt = s.tutorial.handoverAt;
+            double? stepAt = s.tutorial.stepAt, handoverAt = s.tutorial.handoverAt, own = s.tutorial.ownAssignWait;
             s.tutorial.stepAt = null;
             s.tutorial.handoverAt = null;
+            s.tutorial.ownAssignWait = null;
             var p = Print(s);
             s.tutorial.stepAt = stepAt;
             s.tutorial.handoverAt = handoverAt;
+            s.tutorial.ownAssignWait = own;
             return p;
         }
 

@@ -22,17 +22,18 @@ namespace WareFlow.Sim.Tests
         /// classic-tutorial: the guided shift left on its welcome card. The original held the yard for it all day: the
         /// autopilot off, no client truck booked, TRK-2481 at the gate and TRK-2489 in staging billing detention until
         /// midnight (day 1 closed at -$9,164, $7,280 of it detention). The C# game notes when each step began
-        /// (TutorialState.stepAt, the only difference until then: 0.367 s, noted at the first tutorial check, tick 11) and,
-        /// once a step has waited half an hour for the player (tick 5441), hands the yard to the autopilot
+        /// (TutorialState.stepAt: 0.367 s) and the shift's own trucks' wait for a door (TutorialState.ownAssignWait, their
+        /// orders' wait: 0.5 s at tick 30, 86 s at tick 3000), both from the first tutorial check, tick 11, the only
+        /// differences until then, and, once a step has waited half an hour for the player (tick 5441), hands the yard to the autopilot
         /// (TutorialState.handoverAt): the clients' flows start and their trucks are docked; at an hour it docks the shift's
         /// own two trucks too (TRK-2481 at tick 10815, TRK-2489 at tick 10995), which bill no detention once the yard is
         /// handed over (ProgressionSystem.TUTORIAL_WAIT_YARD, TUTORIAL_WAIT_OWN). While the shift keeps a truck of its own
         /// waiting, its order's clock waits too (ProgressionSystem.HoldForThePlayer): from tick 6581, 36.5 game minutes in,
         /// the delivery's deadline stays 45 minutes off until it has a door, so it is unloaded on time where the original's
         /// 81.5-minute deadline made it late. Once both have left the site the shift ends by itself as a skip ends it, unpaid
-        /// (tick 17261), and the day's offers and events come from then. From the handover it also keeps the shift's own trucks'
-        /// wait for a door that day (TutorialState.ownAssignWait: 320 s at tick 10000, 347 s from the shift's end on), which the
-        /// advice for the day's wait for a door reads (DelayViews.CauseAdvice). Day 1 closes at +$6,307 with 39 shipped and one late
+        /// (tick 17261), and the day's offers and events come from then. From the handover it notes the shift's own trucks'
+        /// wait for a door while it keeps them for the player (TutorialState.ownAssignWait: 320 s at tick 10000, 347 s from the
+        /// shift's end on), which the advice for the day's wait for a door reads (DelayViews.CauseAdvice). Day 1 closes at +$6,307 with 39 shipped and one late
         /// (a client's order), its $810 of penalties a client's lateness, a client's detention and the damage claims of the
         /// day's events. Every other case, and the cases' list itself, stays on the TypeScript game's fixture; the C# game's
         /// recording is the original's until the handover (TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover).

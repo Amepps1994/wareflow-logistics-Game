@@ -177,8 +177,8 @@ namespace WareFlow.Sim.Tests
 
         /// <summary>
         /// The C# game's own recording of a guided case is the TypeScript game's at every snapshot before its shift hands the
-        /// yard over, ignoring the times the C# game keeps for the shift's wait (TutorialState.stepAt and handoverAt, which
-        /// the original has not): the hand-over is the change the case was moved to the C# recording for, so nothing before it
+        /// yard over, ignoring the times the C# game keeps for the shift's wait (TutorialState.stepAt, handoverAt and
+        /// ownAssignWait, which the original has not): the hand-over is the change the case was moved to the C# recording for, so nothing before it
         /// may move. Each snapshot is { tick, <paramref name="key"/>: ... } in both (the whole snapshot is compared when
         /// <paramref name="key"/> is null). Returns how many were compared (at least one, or it fails).
         /// </summary>
@@ -219,7 +219,10 @@ namespace WareFlow.Sim.Tests
         public static void GuidedCasesSameBeforeHandover(string tsFixture, string csFixture, IEnumerable<string> csCases, Func<string, GameState> opening, string key) =>
             GuidedCasesSameBeforeHandover(csCases, opening, n => (JArray)Load(tsFixture)[n], n => (JArray)Load(csFixture)[n], key, csFixture);
 
-        /// <summary>A copy of a snapshot without the guided shift's wait times (TutorialState.stepAt and handoverAt) wherever a tutorial state is in it.</summary>
+        /// <summary>
+        /// A copy of a snapshot without the guided shift's wait times (TutorialState.stepAt and handoverAt) and its own trucks'
+        /// wait for a door (ownAssignWait, noted from the shift's first check) wherever a tutorial state is in it.
+        /// </summary>
         static JToken WithoutShiftWait(JToken t)
         {
             if (t == null) return null;
@@ -230,6 +233,7 @@ namespace WareFlow.Sim.Tests
             {
                 o.Remove("stepAt");
                 o.Remove("handoverAt");
+                o.Remove("ownAssignWait");
             }
             return c;
         }
