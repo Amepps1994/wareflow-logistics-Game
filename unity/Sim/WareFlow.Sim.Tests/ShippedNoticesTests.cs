@@ -101,7 +101,8 @@ namespace WareFlow.Sim.Tests
         {
             string build = File.ReadAllText(Path.Combine(Assets, "WareFlow", "Game", "Editor", "BuildTools.cs"));
             var copied = Regex.Matches(build, @"\(""(WareFlow/[^""]+)"", ""([^""]+)""\)").Select(m => (from: m.Groups[1].Value, to: m.Groups[2].Value)).ToList();
-            Assert.Equal(3, copied.Count);
+            // the sounds' and the surface textures' credits, the fonts' licence and the notices
+            Assert.Equal(4, copied.Count);
             foreach (var (from, _) in copied) Assert.True(File.Exists(Path.Combine(Assets, from)), $"BuildTools copies Assets/{from}, which is not there");
             string installer = File.ReadAllText(Path.Combine(UnityDir(), "Installer", "build-installer.ps1"));
             var m = Regex.Match(installer, @"^\$notices = @\(([^)]*)\)", RegexOptions.Multiline);
