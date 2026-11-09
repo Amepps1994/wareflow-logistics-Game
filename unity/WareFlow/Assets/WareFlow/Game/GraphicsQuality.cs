@@ -135,6 +135,20 @@ namespace WareFlow.Game
             }
         }
 
+        /// <summary>
+        /// When the screen-space reflections run for the Graphics setting now (see <see cref="Preset.reflections"/>). On
+        /// integrated graphics High runs none: in the rain they cost the Intel GPU about 2 ms a frame (the bench's 22:00 is in rain:
+        /// High 67 fps with them, 78 without, 2.2.0 98), most of what High lost there; Ultra still reflects.
+        /// </summary>
+        public static int Reflections
+        {
+            get
+            {
+                var p = Of(GameSettings.Graphics);
+                return p.reflections == 1 && Integrated ? 0 : p.reflections;
+            }
+        }
+
         static int integrated = -1;
 
         /// <summary>
@@ -241,7 +255,7 @@ namespace WareFlow.Game
                 data.antialiasingQuality = p.antialiasingQuality;
                 data.dithering = p.dithering;
                 data.stopNaN = false;
-                PostStack.Apply(cam, p.post, p.reflections);
+                PostStack.Apply(cam, p.post, Reflections);
             }
             var sun = Sun();
             if (sun != null) sun.GetUniversalAdditionalLightData().softShadowQuality = p.softShadows;
