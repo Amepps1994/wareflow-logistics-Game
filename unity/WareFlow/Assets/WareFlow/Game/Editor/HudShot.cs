@@ -100,6 +100,8 @@ namespace WareFlow.Game.EditorTools
                 {
                     runner.speed = 0;
                     runner.FastForward(ticks);
+                    // the shadows fitted to the camera as a player's are (the editor's URP asset, put back before the run quits)
+                    GraphicsQuality.BeginShotShadows();
                     // the camera sees the picture's shape from the start, so labels land where the world is drawn
                     if (Camera.main != null) Camera.main.aspect = (float)width / height;
                     // the HUD into a texture of the picture's size, at one pixel to a point
@@ -222,6 +224,7 @@ namespace WareFlow.Game.EditorTools
                 EditorApplication.update -= Step;
                 SessionState.EraseString(KEY);
                 UnblockSave();
+                GraphicsQuality.EndShotShadows();
                 EditorApplication.Exit(0);
             }
             catch (Exception e)
@@ -230,6 +233,7 @@ namespace WareFlow.Game.EditorTools
                 EditorApplication.update -= Step;
                 SessionState.EraseString(KEY);
                 UnblockSave();
+                GraphicsQuality.EndShotShadows();
                 EditorApplication.Exit(1);
             }
         }

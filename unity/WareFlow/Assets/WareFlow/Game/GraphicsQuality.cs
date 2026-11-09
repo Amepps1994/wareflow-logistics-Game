@@ -312,7 +312,8 @@ namespace WareFlow.Game
         /// </summary>
         public static void FitShadows(float cameraDistance, float pitchDegrees, float fovDegrees, float aspect)
         {
-            if (copy == null || !fitPreset.shadows) return;
+            var target = copy != null ? copy : shotAsset;
+            if (target == null || !fitPreset.shadows) return;
             float s = Mathf.Log(Mathf.Max(1f, cameraDistance)) / FIT_STEP;
             float t = Mathf.Tan(Mathf.Clamp(fovDegrees, 10, 120) * 0.5f * Mathf.Deg2Rad);
             bool same = fitStep != NO_FIT && Mathf.Abs(s - fitStep) < FIT_HOLD && Mathf.Abs(pitchDegrees - fitPitch) < 0.5f
@@ -324,10 +325,50 @@ namespace WareFlow.Game
             fitAspect = aspect;
             float d = Mathf.Exp(fitStep * FIT_STEP);
             float far = Mathf.Min(fitPreset.shadowDistance, FarthestGround(d, pitchDegrees, t, aspect) / (1 - SHADOW_BORDER) * 1.04f);
-            copy.shadowDistance = far;
+            target.shadowDistance = far;
             float first = Mathf.Clamp(d / far, 0.15f, 0.8f);
-            if (fitPreset.cascades >= 3) copy.cascade3Split = new Vector2(first, Mathf.Clamp(1.2f * d / far, first + 0.05f, 0.9f));
-            else if (fitPreset.cascades == 2) copy.cascade2Split = first;
+            // the asset's own count of cascades (the player's copy has the preset's; the editor's keeps its two)
+            int cascades = target.shadowCascadeCount;
+            if (cascades >= 3) target.cascade3Split = new Vector2(first, Mathf.Clamp(1.2f * d / far, first + 0.05f, 0.9f));
+            else if (cascades == 2) target.cascade2Split = first;
+        }
+
+        /// <summary>
+        /// The editor's own URP asset, fitted as the player's copy is, while HudShot takes its pictures (null otherwise):
+        /// without it the editor draws every picture with the asset's fixed reach (178 m, the opening view's), so a close
+        /// view's shadows came out several times softer than a player sees them. HudShot keeps the asset's own values and
+        /// puts them back before it quits (<see cref="BeginShotShadows"/>, <see cref="EndShotShadows"/>), so the asset on
+        /// disk never changes.
+        /// </summary>
+        static UniversalRenderPipelineAsset shotAsset;
+        static float shotDistance, shotBorder, shotSplit2;
+        static Vector2 shotSplit3;
+
+        /// <summary>HudShot's pictures get the player's shadows: the editor's URP asset fitted to the camera from now until <see cref="EndShotShadows"/>.</summary>
+        public static void BeginShotShadows()
+        {
+            if (shotAsset != null) return;
+            var asset = (QualitySettings.renderPipeline ?? GraphicsSettings.defaultRenderPipeline) as UniversalRenderPipelineAsset;
+            if (asset == null) return;
+            shotAsset = asset;
+            shotDistance = asset.shadowDistance;
+            shotBorder = asset.cascadeBorder;
+            shotSplit2 = asset.cascade2Split;
+            shotSplit3 = asset.cascade3Split;
+            asset.cascadeBorder = SHADOW_BORDER;
+            fitStep = NO_FIT;
+        }
+
+        /// <summary>The editor's URP asset back as it was (HudShot calls it before it quits, however its run ended).</summary>
+        public static void EndShotShadows()
+        {
+            if (shotAsset == null) return;
+            shotAsset.shadowDistance = shotDistance;
+            shotAsset.cascadeBorder = shotBorder;
+            shotAsset.cascade2Split = shotSplit2;
+            shotAsset.cascade3Split = shotSplit3;
+            shotAsset = null;
+            fitStep = NO_FIT;
         }
 
         /// <summary>
