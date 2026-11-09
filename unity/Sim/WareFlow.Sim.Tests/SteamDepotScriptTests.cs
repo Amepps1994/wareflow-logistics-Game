@@ -68,7 +68,8 @@ namespace WareFlow.Sim.Tests
                 .Select(m => $"{m.Groups[2].Value} <- {m.Groups[1].Value}").OrderBy(x => x, StringComparer.Ordinal).ToList();
             var compared = Regex.Matches(Module(), @"^\s*'([^']+)'\s*=\s*'(WareFlow/[^']+)'", RegexOptions.Multiline)
                 .Select(m => $"{m.Groups[1].Value} <- {m.Groups[2].Value}").OrderBy(x => x, StringComparer.Ordinal).ToList();
-            Assert.Equal(3, copied.Count);
+            // the sounds' and the surface textures' credits, the fonts' licence and the notices
+            Assert.Equal(4, copied.Count);
             Assert.Equal(copied, compared);
         }
 

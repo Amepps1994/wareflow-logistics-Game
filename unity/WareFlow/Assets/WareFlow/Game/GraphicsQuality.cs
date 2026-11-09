@@ -53,6 +53,16 @@ namespace WareFlow.Game
             public string renderer;
             /// <summary>The post look in Resources (PostStack: its bloom catches lamps, windows and signs at night); null for none (Low).</summary>
             public string post;
+            /// <summary>URP's screen-space reflections (PostStack): 2 always (Ultra), 1 only while the ground is wet (High), 0 never.</summary>
+            public int reflections;
+            /// <summary>
+            /// Real lights for the lamps after dark (WorldNight): 2 every lamp, the hall's high-bay lamps too (Ultra); 1 the
+            /// yard's lamps and the dock floodlights (High); 0 none, the lamplight drawn as pools on the ground alone.
+            /// Changing it rebuilds the static world (WorldView.StaticKey).
+            /// </summary>
+            public int lamps;
+            /// <summary>The surface detail's texels a side (SurfaceTextures): 1024 Ultra, 512 High, 256 Balanced, 0 none (Low).</summary>
+            public int surface;
             /// <summary>8-bit dithering of the final picture, against banding in night skies and fog.</summary>
             public bool dithering;
             /// <summary>Concrete slabs and grain on the ground, and the wear decals over it.</summary>
@@ -78,14 +88,14 @@ namespace WareFlow.Game
                     {
                         scale = 1, shadows = true, shadowMap = 4096, shadowDistance = 340, cascades = 3, softShadows = SoftShadowQuality.High, msaa = 4,
                         antialiasing = AntialiasingMode.None, antialiasingQuality = AntialiasingQuality.High, renderer = RENDERER_ULTRA, post = "WareFlowPostUltra",
-                        dithering = true, groundTexture = true, anisotropy = 16, detail = 2,
+                        dithering = true, groundTexture = true, anisotropy = 16, detail = 2, reflections = 2, lamps = 2, surface = 1024,
                     };
                 case "balanced":
                     return new Preset
                     {
                         scale = 1, shadows = true, shadowMap = 1024, shadowDistance = 300, cascades = 1, softShadows = SoftShadowQuality.Low, msaa = 1,
                         antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing, antialiasingQuality = AntialiasingQuality.Medium, renderer = RENDERER_BALANCED,
-                        post = "WareFlowPostBalanced", dithering = true, groundTexture = true, anisotropy = 2, detail = 1,
+                        post = "WareFlowPostBalanced", dithering = true, groundTexture = true, anisotropy = 2, detail = 1, surface = 256,
                     };
                 case "low":
                     return new Preset
@@ -99,7 +109,7 @@ namespace WareFlow.Game
                     {
                         scale = 1, shadows = true, shadowMap = 2048, shadowDistance = 300, cascades = 2, softShadows = SoftShadowQuality.Medium, msaa = 2,
                         antialiasing = AntialiasingMode.None, antialiasingQuality = AntialiasingQuality.High, renderer = RENDERER_HIGH, post = "WareFlowPost",
-                        dithering = true, groundTexture = true, anisotropy = 8, detail = 2,
+                        dithering = true, groundTexture = true, anisotropy = 8, detail = 2, reflections = 1, lamps = 1, surface = 512,
                     };
             }
         }
@@ -108,6 +118,69 @@ namespace WareFlow.Game
 
         /// <summary>The world detail of the Graphics setting now (see <see cref="Preset.detail"/>).</summary>
         public static int Detail => Of(GameSettings.Graphics).detail;
+
+        /// <summary>The surface detail's texels a side for the Graphics setting now (see <see cref="Preset.surface"/>).</summary>
+        public static int SurfaceSize => Of(GameSettings.Graphics).surface;
+
+        /// <summary>
+        /// The lamps' real lights for the Graphics setting now (see <see cref="Preset.lamps"/>). On integrated graphics High
+        /// keeps the painted pools instead (Andrew, 2026-11-09: the real lights cost the Intel GPU about a third of its frame
+        /// rate at night on High); Ultra still lights every lamp there.
+        /// </summary>
+        public static int Lamps
+        {
+            get
+            {
+                var p = Of(GameSettings.Graphics);
+                return p.lamps == 1 && Integrated ? 0 : p.lamps;
+            }
+        }
+
+        /// <summary>
+        /// When the screen-space reflections run for the Graphics setting now (see <see cref="Preset.reflections"/>). On
+        /// integrated graphics High runs none: in the rain they cost the Intel GPU about 2 ms a frame (the bench's 22:00 is in rain:
+        /// High 67 fps with them, 78 without, 2.2.0 98), most of what High lost there; Ultra still reflects.
+        /// </summary>
+        public static int Reflections
+        {
+            get
+            {
+                var p = Of(GameSettings.Graphics);
+                return p.reflections == 1 && Integrated ? 0 : p.reflections;
+            }
+        }
+
+        static int integrated = -1;
+
+        /// <summary>
+        /// Whether the game draws on integrated graphics (sharing the computer's memory): Intel's own graphics but not its Arc
+        /// A and B cards, and AMD's graphics built into its processors (named "Radeon(TM) Graphics" or by an M model such as
+        /// 780M). Read once; a device it cannot tell counts as dedicated.
+        /// </summary>
+        public static bool Integrated
+        {
+            get
+            {
+                if (integrated < 0) integrated = IsIntegrated(SystemInfo.graphicsDeviceVendor, SystemInfo.graphicsDeviceName) ? 1 : 0;
+                return integrated == 1;
+            }
+        }
+
+        /// <summary>The test behind <see cref="Integrated"/>, by the device's vendor and name.</summary>
+        public static bool IsIntegrated(string vendor, string name)
+        {
+            vendor = (vendor ?? "").ToLowerInvariant();
+            name = (name ?? "").ToLowerInvariant();
+            if (vendor.Contains("intel") || name.StartsWith("intel", System.StringComparison.Ordinal))
+                return !System.Text.RegularExpressions.Regex.IsMatch(name, @"arc(tm) [ab]d|arc [ab]d");
+            if (vendor.Contains("amd") || vendor.Contains("ati") || name.Contains("radeon"))
+                return name.Contains("radeon(tm) graphics") || name.EndsWith("radeon graphics", System.StringComparison.Ordinal)
+                    || System.Text.RegularExpressions.Regex.IsMatch(name, @"radeon((tm))? d{3}m");
+            return false;
+        }
+
+        /// <summary>What the static world is built for (WorldView.StaticKey): the world detail and the lamps' lights.</summary>
+        public static int WorldKey => Detail * 10 + Lamps;
 
         /// <summary>The world's resolution as a share of the display's, from the Graphics, Upscaling and Render scale settings.</summary>
         public static float RenderScale
@@ -123,8 +196,10 @@ namespace WareFlow.Game
         /// <summary>Apply the settings: the render pipeline's in a player build, the camera's and the light's wherever the game plays (see above).</summary>
         public static void Apply()
         {
-            // the detail level goes to the shaders everywhere, the editor's pictures included
+            // the detail level goes to the shaders everywhere, the editor's pictures included, and with it the surface
+            // detail's textures (SurfaceTextures: 1024 texels on Ultra, 512 on High, 256 on Balanced, none on Low)
             Shader.SetGlobalFloat("_WfDetail", Detail);
+            SurfaceTextures.Apply(SurfaceSize);
             var p = Of(GameSettings.Graphics);
             fitPreset = p;
             fitStep = NO_FIT;
@@ -185,7 +260,7 @@ namespace WareFlow.Game
                 data.stopNaN = false;
                 // URP's sharpening after DLSS (UpscalerChoice); the editor's pictures run no upscaler
                 UpscalerChoice.ApplyCamera(data, Application.isEditor ? UpscalerChoice.OFF : UpscalerChoice.Running, GameSettings.Sharpness);
-                PostStack.Apply(cam, p.post);
+                PostStack.Apply(cam, p.post, Reflections);
             }
             var sun = Sun();
             if (sun != null) sun.GetUniversalAdditionalLightData().softShadowQuality = p.softShadows;
@@ -237,7 +312,8 @@ namespace WareFlow.Game
         /// </summary>
         public static void FitShadows(float cameraDistance, float pitchDegrees, float fovDegrees, float aspect)
         {
-            if (copy == null || !fitPreset.shadows) return;
+            var target = copy != null ? copy : shotAsset;
+            if (target == null || !fitPreset.shadows) return;
             float s = Mathf.Log(Mathf.Max(1f, cameraDistance)) / FIT_STEP;
             float t = Mathf.Tan(Mathf.Clamp(fovDegrees, 10, 120) * 0.5f * Mathf.Deg2Rad);
             bool same = fitStep != NO_FIT && Mathf.Abs(s - fitStep) < FIT_HOLD && Mathf.Abs(pitchDegrees - fitPitch) < 0.5f
@@ -249,10 +325,50 @@ namespace WareFlow.Game
             fitAspect = aspect;
             float d = Mathf.Exp(fitStep * FIT_STEP);
             float far = Mathf.Min(fitPreset.shadowDistance, FarthestGround(d, pitchDegrees, t, aspect) / (1 - SHADOW_BORDER) * 1.04f);
-            copy.shadowDistance = far;
+            target.shadowDistance = far;
             float first = Mathf.Clamp(d / far, 0.15f, 0.8f);
-            if (fitPreset.cascades >= 3) copy.cascade3Split = new Vector2(first, Mathf.Clamp(1.2f * d / far, first + 0.05f, 0.9f));
-            else if (fitPreset.cascades == 2) copy.cascade2Split = first;
+            // the asset's own count of cascades (the player's copy has the preset's; the editor's keeps its two)
+            int cascades = target.shadowCascadeCount;
+            if (cascades >= 3) target.cascade3Split = new Vector2(first, Mathf.Clamp(1.2f * d / far, first + 0.05f, 0.9f));
+            else if (cascades == 2) target.cascade2Split = first;
+        }
+
+        /// <summary>
+        /// The editor's own URP asset, fitted as the player's copy is, while HudShot takes its pictures (null otherwise):
+        /// without it the editor draws every picture with the asset's fixed reach (178 m, the opening view's), so a close
+        /// view's shadows came out several times softer than a player sees them. HudShot keeps the asset's own values and
+        /// puts them back before it quits (<see cref="BeginShotShadows"/>, <see cref="EndShotShadows"/>), so the asset on
+        /// disk never changes.
+        /// </summary>
+        static UniversalRenderPipelineAsset shotAsset;
+        static float shotDistance, shotBorder, shotSplit2;
+        static Vector2 shotSplit3;
+
+        /// <summary>HudShot's pictures get the player's shadows: the editor's URP asset fitted to the camera from now until <see cref="EndShotShadows"/>.</summary>
+        public static void BeginShotShadows()
+        {
+            if (shotAsset != null) return;
+            var asset = (QualitySettings.renderPipeline ?? GraphicsSettings.defaultRenderPipeline) as UniversalRenderPipelineAsset;
+            if (asset == null) return;
+            shotAsset = asset;
+            shotDistance = asset.shadowDistance;
+            shotBorder = asset.cascadeBorder;
+            shotSplit2 = asset.cascade2Split;
+            shotSplit3 = asset.cascade3Split;
+            asset.cascadeBorder = SHADOW_BORDER;
+            fitStep = NO_FIT;
+        }
+
+        /// <summary>The editor's URP asset back as it was (HudShot calls it before it quits, however its run ended).</summary>
+        public static void EndShotShadows()
+        {
+            if (shotAsset == null) return;
+            shotAsset.shadowDistance = shotDistance;
+            shotAsset.cascadeBorder = shotBorder;
+            shotAsset.cascade2Split = shotSplit2;
+            shotAsset.cascade3Split = shotSplit3;
+            shotAsset = null;
+            fitStep = NO_FIT;
         }
 
         /// <summary>

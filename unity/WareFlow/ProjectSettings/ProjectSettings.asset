@@ -846,7 +846,7 @@ PlayerSettings:
   webEnableSubmoduleStrippingCompatibility: 0
   webProgressiveAssetLoading: 0
   scriptingDefineSymbols:
-    Standalone: ENABLE_UPSCALER_FRAMEWORK
+    Standalone: ENABLE_UPSCALER_FRAMEWORK;URP_SCREEN_SPACE_REFLECTION
   additionalCompilerArguments: {}
   platformArchitecture: {}
   scriptingBackend:

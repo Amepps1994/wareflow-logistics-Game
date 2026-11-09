@@ -32,6 +32,7 @@ Material:
     - _DstBlend: 0
     - _Emission: 0
     - _GroundTile: 0
+    - _KindGloss: 1
     - _Lift: 0
     - _Metallic: 0
     - _RippleFollow: 0

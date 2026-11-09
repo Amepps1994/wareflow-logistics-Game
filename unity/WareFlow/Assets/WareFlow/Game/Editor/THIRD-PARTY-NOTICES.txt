@@ -2,9 +2,9 @@ WareFlow: third-party notices
 =============================
 
 WareFlow's code, its world (built from code as the game starts), its interface text and its icon are WareFlow's
-own. The game in this folder also contains the fonts, sounds, libraries and runtime below, each under the licence
-named with it. Three files beside WareFlow.exe carry the notices those licences ask for: this one, OFL.txt (the
-fonts' licence) and SOUND-CREDITS.md (the sounds' credits).
+own. The game in this folder also contains the fonts, sounds, surface textures, libraries and runtime below, each
+under the licence named with it. Four files beside WareFlow.exe carry the notices and credits: this one, OFL.txt (the
+fonts' licence), SOUND-CREDITS.md (the sounds' credits) and TEXTURE-CREDITS.md (the surface textures' credits).
 
 What the folder holds
 
@@ -17,8 +17,9 @@ What the folder holds
   AMDUnityPlugin.dll                  Unity's plugins that run them (section 7)
   WareFlow_Data\                      the game: its code (Managed\WareFlow.Game.dll and WareFlow.Sim.dll), Unity's
                                       engine modules and packages (sections 4 and 6), Newtonsoft.Json (section 2),
-                                      the fonts (section 1) and the sounds (section 3)
+                                      the fonts (section 1), the sounds and the surface textures (section 3)
   SOUND-CREDITS.md, OFL.txt,          the credits and licences
+  TEXTURE-CREDITS.md,
   THIRD-PARTY-NOTICES.txt
 
 
@@ -127,6 +128,10 @@ The game's recorded sounds are made from published, freely licensed recordings: 
 sound's heading in SOUND-CREDITS.md says so. That file, beside this one, names each sound's recordings, their
 authors, their licences and links, and what was changed; the game shows the same credits under Settings, Sound,
 Sound credits. The rain and the conveyors' rollers are not recordings: the game makes them itself.
+
+Surface textures: the concrete, asphalt, metal sheeting, timber, grass, block and gravel surfaces are made from
+photo-scanned textures from Poly Haven (https://polyhaven.com), released under CC0 1.0 (public domain dedication).
+TEXTURE-CREDITS.md, beside this one, names each set, its authors and link, and how it was changed.
 
 
 4. Unity
