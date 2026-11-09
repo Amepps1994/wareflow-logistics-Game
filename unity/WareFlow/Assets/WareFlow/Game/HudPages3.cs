@@ -1391,7 +1391,10 @@ namespace WareFlow.Game
 
         void FinancesSection(VisualElement c, GameState s, PerfView p)
         {
-            double net = p.revenueToday - p.costsToday - p.penaltiesToday;
+            // the lines and their notes come from Sim/UiModel (FinanceViews.Today): the day's counters as Views.Perf has them,
+            // the purchases and rewards the overlays' tally counts as their ledger lines arrive (moneyTally), and the late
+            // penalties at risk on the shipments running late
+            var f = FinanceViews.Today(s, p, moneyTally.Today(s), FinanceViews.PenaltiesAtRisk(s), runner?.Net?.sites.Count ?? 1);
             double cash = JsMath.Round(s.economy.cash);
             var cashSeries = Last30(s.metrics.series, x => JsMath.Round(x.cash));
             var body = Ui.Section(c, "Finances", "today");
@@ -1408,16 +1411,37 @@ namespace WareFlow.Game
             body.Add(money);
             var kvs = new VisualElement();
             kvs.style.marginTop = 8;
-            // .pos and .neg: bold green-700 and red-700
+            // .pos and .neg: bold green-700 and red-700 (the reputation lines below use them)
             var pos = Theme.Green700;
             var neg = Theme.Red700;
-            KvRow(kvs, "Revenue", Format.FmtMoney(p.revenueToday, true), pos);
-            KvRow(kvs, "Staff wages", Format.FmtMoney(-p.wagesToday), neg);
-            KvRow(kvs, "Facility, equipment & energy", Format.FmtMoney(-Math.Max(0, p.costsToday - p.wagesToday - p.feesToday)), neg);
-            KvRow(kvs, "Fees, repairs & training", Format.FmtMoney(-p.feesToday), p.feesToday != 0 ? neg : (Color?)null);
-            KvRow(kvs, "Penalties, claims & detention", Format.FmtMoney(-p.penaltiesToday), p.penaltiesToday != 0 ? neg : (Color?)null);
-            KvRow(kvs, "Net today", Format.FmtMoney(net, true), net >= 0 ? pos : neg, true);
+            // the penalties at risk are in no figure yet: a block of their own under the column
+            VisualElement aside = null;
+            foreach (var l in f.lines)
+            {
+                var into = kvs;
+                if (l.row == FinanceRow.risk)
+                {
+                    if (aside == null)
+                    {
+                        aside = new VisualElement();
+                        aside.style.marginTop = 8;
+                    }
+                    into = aside;
+                }
+                // a figure in its tone's ink (green-700, red-700, amber-700), plain ink without one; the subtotal and the total
+                // bold, the margin's figure bold in ink
+                bool strong = l.row == FinanceRow.subtotal || l.row == FinanceRow.total;
+                var row = KvRow(into, l.label, l.value, l.tone != null ? Theme.ToneInk(l.tone.Value) : (Color?)null, strong, l.row == FinanceRow.ratio);
+                if (l.tip != null) row.tooltip = l.tip;
+            }
             body.Add(kvs);
+            if (aside != null) body.Add(aside);
+            foreach (var note in f.notes)
+            {
+                var caption = Ui.T(note, Theme.FsCaption, Theme.Ink400);
+                caption.style.marginTop = 6;
+                body.Add(caption);
+            }
 
             // Panel.module.css .progressBlock: an ink-50 block, the head in ink-500 with the figure bold in ink, the bar, the
             // explanation in ink-400
@@ -1505,6 +1529,13 @@ namespace WareFlow.Game
                 Ui.Kids(r, time, Ui.Grow(Ui.T(l.label, Theme.FsMeta, Theme.Ink700)), Ui.T(Format.FmtMoney(l.amount, true), Theme.FsMeta, l.amount >= 0 ? Theme.Green700 : Theme.Red700, true, false));
                 ledger.Add(r);
             }
+            // the ledger's cap, said where its lines are shown (Helpers.AddLedger keeps its newest FinanceViews.LEDGER_CAP)
+            if (rows.Count > 0)
+            {
+                var cap = Ui.T(FinanceViews.LedgerNote(), Theme.FsCaption, Theme.Ink400);
+                cap.style.marginTop = 6;
+                body.Add(cap);
+            }
         }
 
         void PreviousDaysSection(VisualElement c, GameState s)
@@ -1546,6 +1577,9 @@ namespace WareFlow.Game
                     Cell(Format.FmtMoney(dayNet, true), 66, dayNet >= 0 ? Theme.Green700 : Theme.Red700, false, false, null, true), Cell(Js.S(d.shipments), 52, td),
                     Cell(Js.S(d.late), 36, d.late > 0 ? Theme.Red700 : td, false, false, null, d.late > 0));
                 table.Add(r);
+                // a row opens that day's report card again (any day still on record: HudOverlays.OpenDayReport)
+                int dayNo = d.day;
+                StylePa.Click(r, () => OpenDayReport(dayNo), $"Open the day {dayNo} report", Theme.Blue50);
             }
             body.Add(table);
             // the chart's tip goes after the table, so it draws over what follows the chart

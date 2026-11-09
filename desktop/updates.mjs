@@ -1,7 +1,7 @@
 /**
  * Updates for the Windows app (used by main.mjs). Once per launch the game asks
  * GitHub for the newest release: electron-updater reads the latest.yml that
- * .github/workflows/windows.yml publishes with every v* tag on the public
+ * .github/workflows/windows.yml publishes (Run workflow, Publish) on the public
  * download repo (the publish section of electron-builder.yml). The installed copy
  * then downloads the new installer in the background (straight away with
  * automatic updates on, the default; when the player presses Update with them

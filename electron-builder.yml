@@ -20,7 +20,8 @@ npmRebuild: false
 # Where players download the game and installed copies look for updates: the
 # public repo wareflow-releases, which holds nothing but releases, so this repo's
 # code stays private. .github/workflows/windows.yml publishes a release there
-# for each v* tag, with the installer, its .blockmap and latest.yml. Building
+# (Run workflow with Publish ticked), with the installer, its .blockmap and
+# latest.yml. Building
 # writes this into the app as app-update.yml.
 publish:
   provider: github

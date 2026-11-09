@@ -508,8 +508,30 @@ namespace WareFlow.Game
                 var f = s.forklifts[sel.id];
                 cause = f != null ? Waiting.ForkliftWait(s, f)?.cause : null;
             }
-            else if (sel?.kind == EntityKind.dock) cause = Waiting.DockWait(s, sel.id)?.cause;
+            else if (sel?.kind == EntityKind.dock) cause = DockCause(s, sel.id);
             return cause != null && !(cause.kind == sel.kind && cause.id == sel.id) ? cause : null;
+        }
+
+        static readonly WeakReference<GameState> dockCauseState = new WeakReference<GameState>(null);
+        static long dockCauseTick = -1;
+        static float dockCauseAt;
+        static string dockCauseId;
+        static EntityRef dockCause;
+
+        /// <summary>
+        /// A selected dock's cause (Waiting.DockWait), worked out once a tick, not every frame: with no forklift on its
+        /// truck's work it replays a dispatch round (Waiting.NotTaken). Paused, again as the panel is drawn (0.4 s), for an
+        /// order the player gives meanwhile.
+        /// </summary>
+        static EntityRef DockCause(GameState s, string dockId)
+        {
+            if (dockCauseState.TryGetTarget(out var was) && ReferenceEquals(was, s) && dockCauseTick == s.tick && dockCauseId == dockId && Time.unscaledTime < dockCauseAt + 0.4f) return dockCause;
+            dockCause = Waiting.DockWait(s, dockId)?.cause;
+            dockCauseState.SetTarget(s);
+            dockCauseTick = s.tick;
+            dockCauseAt = Time.unscaledTime;
+            dockCauseId = dockId;
+            return dockCause;
         }
 
         /// <summary>Order preview: a selected truck over a dock, or a selected forklift over somewhere it can take a pallet.</summary>

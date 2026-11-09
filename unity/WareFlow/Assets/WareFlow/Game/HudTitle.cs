@@ -268,6 +268,33 @@ namespace WareFlow.Game
                 Ui.Kids(row, new StyleTs.Glyph("sparkles", 16, Theme.Blue600), text, StyleTs.Btn("Get it", () => Application.OpenURL(u.url)));
                 c.Add(row);
             }
+            // the last run never quit (ProblemReporter): amber-edged as .replaceNote, the alert icon, its words, and a report
+            // (without the save: Settings → Advanced can add it) or Not now
+            if (ProblemReporter.NoticeOpen)
+            {
+                var row = NoteBox(Theme.Amber100, Theme.Amber50);
+                row.style.alignItems = Align.FlexStart;
+                row.style.marginBottom = 14;
+                row.style.paddingTop = 10;
+                row.style.paddingBottom = 10;
+                row.style.paddingLeft = 12;
+                row.style.paddingRight = 12;
+                var alert = new StyleTs.Glyph("triangle-alert", 16, Theme.Amber700);
+                alert.style.marginTop = 2;
+                var noticeBody = new VisualElement();
+                Ui.Grow(noticeBody);
+                noticeBody.Add(Ui.T(ProblemReporter.NoticeText(), Theme.FsBody, Theme.Ink800));
+                var noticeButtons = Ui.Row(6);
+                noticeButtons.style.marginTop = 8;
+                Ui.Kids(noticeButtons, StyleTs.Btn("Save a report", () => SaveProblemReport(false, true)), StyleTs.Btn("Not now", () =>
+                {
+                    ProblemReporter.DismissNotice();
+                    Refresh();
+                }, StyleTs.Kind.Ghost));
+                noticeBody.Add(noticeButtons);
+                Ui.Kids(row, alert, noticeBody);
+                c.Add(row);
+            }
             if (profileForm)
             {
                 // the form stands in for the new game options until it is saved or skipped
@@ -482,6 +509,8 @@ namespace WareFlow.Game
                 StyleTs.Btn("Settings", () =>
                 {
                     settingsOpen = true;
+                    // the problem report's switch off and its last word gone, each time Settings opens (HudProblemReport)
+                    ProblemReportReset();
                     Refresh();
                 }, StyleTs.Kind.Ghost),
                 StyleTs.Btn("Quit", Quit, StyleTs.Kind.Ghost, "log-out"));
@@ -632,8 +661,10 @@ namespace WareFlow.Game
             Section("Game");
             Line("Pause for decisions", "Stops the clock when an event needs your call, and carries on once you decide.", Toggle("pauseForDecisions", GameSettings.PauseForDecisions));
             Line("Pause in the background", "On: pauses when you switch to another window and carries on when you come back. Off: keeps running while the window can be seen (on a second monitor, say); a minimized window always stops.", Toggle("pauseInBackground", GameSettings.PauseInBackground));
-            Line("Check for updates", "Look for a newer version when the game starts", Toggle("updateCheck", GameSettings.UpdateCheck));
-            Line("Day report", "A summary of each day when it closes at midnight.", Toggle("dayReport", GameSettings.DayReport));
+            // the GitHub copy's launch check; the Steam copy has none, as Steam keeps it up to date (BuildChannel)
+            if (UpdateCheck.Offered) Line("Check for updates", "Look for a newer version when the game starts", Toggle("updateCheck", GameSettings.UpdateCheck));
+            string reportKey = Keybinds.CapIfFires("lastReport");
+            Line("Day report", $"A summary of each day when it closes at midnight. Either way, {(reportKey != null ? $"{reportKey} or " : "")}the Performance tab opens the last one again.", Toggle("dayReport", GameSettings.DayReport));
             // the career on screen: its difficulty and its seed, to start the same career again (over a game only)
             if (!runner.InTitle && runner.Net != null)
             {
@@ -706,7 +737,7 @@ namespace WareFlow.Game
                 });
                 Line("Auto-charge below", "Forklifts head to a charger after their job.", StyleTs.RangeWrap(slider, shown));
             }
-            // the developer tools and the saved game (HudProfile)
+            // the developer tools, the saved game (HudProfile) and the problem report (HudProblemReport)
             BuildAdvancedSettings(c, Section, Line);
             c.Add(StyleTs.Note($"Saves and settings are kept in {GameRunner.SaveDir}", 16));
             StyleTs.EndGroups(c);

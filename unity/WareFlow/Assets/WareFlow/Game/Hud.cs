@@ -104,9 +104,14 @@ namespace WareFlow.Game
 
         void Start()
         {
+            // the running marker, if the data folder was not known before the scene loaded (ProblemReporter: once per run),
+            // so the title screen built next knows whether the last run closed
+            ProblemReporter.Begin();
             Build();
-            // once per launch, unless the player turned it off (and never in batch runs: screenshots and checks)
-            if (!Application.isBatchMode && runner.CheckForUpdates) UpdateCheck.Start(Application.version);
+            // the GitHub copy checks once per launch, unless the player turned it off (and never in batch runs: screenshots
+            // and checks); the Steam copy never does, as Steam keeps it up to date (BuildChannel), and its log says so
+            if (BuildChannel.Steam) Debug.Log("WareFlow: the Steam copy; Steam keeps it up to date, so it never asks GitHub for a newer release.");
+            else if (!Application.isBatchMode && runner.CheckForUpdates) UpdateCheck.Start(Application.version);
         }
 
         /// <summary>The top bar's update button and a notice, the first time a newer release is found.</summary>
@@ -241,6 +246,8 @@ namespace WareFlow.Game
             BuildFocusRing(root);
             // hover hints on top of everything (UI Toolkit shows tooltips in the editor only)
             BuildTooltip(root);
+            // the note that the HUD is hidden for a screenshot and how to bring it back, the one part drawn while the rest is not (HudKeys)
+            BuildHudHiddenNote(root);
         }
 
         /// <summary>A notice (HudOverlays.ToastCard: icon, dismiss, timer, and a button when it has a link or a thing to show).</summary>
@@ -257,6 +264,9 @@ namespace WareFlow.Game
             UpdateAccess(net);
             // ('[' and ']' or the network menu may have switched sites)
             s = net.Active.state;
+            // the HUD hidden for a screenshot comes back for a decision just come up (the top bar's watch above), the game held
+            // for a page, a dialog, the orders menu or the title screen, and its note goes when its time is up (HudKeys)
+            WatchHudHidden(net);
             onTime.text = $"On time {Format.FmtPct(MetricsSystem.OnTimeRate(s) * 100, 0)}";
             // broken and in-service forklifts are counted apart as down, not as busy (Sim/UiModel/StatusLine)
             status.text = Sim.UiModel.StatusLine.Text(s, net.GameOver);

@@ -1211,6 +1211,7 @@ namespace WareFlow.Game
             tutorialSig = "";
             tutorialStepSeen = -1;
             tutorialMovedByPlayer = false;
+            tutorialDockedByAutopilot = null;
             topSlowAt = 0;
             cashKey = null;
             bellUnread = -1;

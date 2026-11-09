@@ -63,9 +63,12 @@ browser or Node.js needed. Every build comes in two forms:
 the public `wareflow-releases` repository, which holds nothing but the
 downloads, so this repository's code stays private. A release goes there for
 each version you publish (see Updates below), and installed copies update from
-it. The **Windows app** workflow also builds both on every push to `main`: open
-the run in the Actions tab and download the `wareflow-windows` artifact (a zip
-with both files, kept for a day). To build them
+it. The **Windows app** workflow also builds both when you choose **Run
+workflow** in the Actions tab (with Publish left unticked) and on a pull request
+that changes the desktop shell or the dependencies: open the run and download
+the `wareflow-windows` artifact (a zip with both files, kept for a day). Pushes
+to `main` and version tags no longer start it, since 2.0.0's game is the Unity
+one in `unity/`, built and published from the PC. To build them
 yourself, run `npm ci` and `npm run desktop:win` on a Windows PC; they land in
 `release/`. The builds are not code-signed, so the first launch shows
 "Windows protected your PC": choose **More info → Run anyway**.
@@ -128,9 +131,9 @@ Then, for each release:
 1. Set the new `version` in `package.json` (for example `1.3.0`), commit it and
    merge it to `main`.
 2. In the Actions tab open **Windows app**, choose **Run workflow** on `main`
-   and tick **Publish**. Pushing a tag such as `v1.3.0` does the same; a tag
-   that doesn't match `package.json` is refused, and so is a version that is
-   already published.
+   and tick **Publish**. A version that is already published is refused, and so
+   is one older than the latest release there (2.x is, so a 1.x version can no
+   longer be published over it). Pushing a tag no longer publishes.
 3. The **Windows app** workflow builds and tests the release and publishes it
    on `wareflow-releases` with both `.exe` files, `latest.yml` and the
    installer's `.blockmap`. Installed copies pick it up the next time they
@@ -203,7 +206,8 @@ save intact.
 the locked dependencies with `npm ci` (cached between runs), then runs the
 type-check, the linter, the unit tests, the acceptance scenario and a production build, and
 uploads `dist/` as a build artifact for a day. `.github/workflows/windows.yml` builds
-and checks the Windows app (see above). `package-lock.json` pins every package,
+and checks the Windows app on Run workflow and on pull requests that touch the
+desktop shell or the dependencies (see above). `package-lock.json` pins every package,
 including the platform builds of esbuild and Rollup for Linux, macOS and
 Windows, so a fresh clone installs the same versions everywhere.
 

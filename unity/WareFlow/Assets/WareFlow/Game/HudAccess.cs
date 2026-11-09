@@ -2,13 +2,15 @@ using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WareFlow.Sim;
+using WareFlow.Sim.UiModel;
 
 namespace WareFlow.Game
 {
     /// <summary>
     /// Settings → Accessibility and what it does over the game: high contrast's ring round the control in use, Pause
-    /// while reading (the controls help and Settings over the game stop the clock), and the larger interface sizes kept
-    /// to what the window has room for. The Settings card's sound levels are here too. The sums are in Accessibility.cs.
+    /// while reading (the controls help, Settings, the Goals page, the day report and the guided shift's cards to read
+    /// stop the clock), and the larger interface sizes kept to what the window has room for. The Settings card's sound
+    /// levels are here too. The sums are in Accessibility.cs.
     /// </summary>
     public sealed partial class Hud
     {
@@ -21,8 +23,20 @@ namespace WareFlow.Game
         Vector2Int uiScaleScreen;
         float uiScaleApplied = 1;
 
-        /// <summary>A full page or dialog is open over the game for the player to read: the controls help or Settings.</summary>
-        bool Reading => helpOpen || (settingsOverGame && !runner.InTitle);
+        /// <summary>
+        /// What is open over the game for the player to read (Accessibility.PagesOpen): the controls help, Settings, the
+        /// Goals page (in the panel, not collapsed, with nothing selected over it), the day report's card (reportDay with
+        /// its card drawn: BuildReport draws none for a day with no record), and the guided shift's card on a step with
+        /// nothing to do in the world (TutorialContext.ReadingCard). None behind the title screen. Read every frame: nothing
+        /// here allocates.
+        /// </summary>
+        Accessibility.ReadingPages ReadingPagesOpen(Network n) => Accessibility.PagesOpen(
+            runner.InTitle,
+            helpOpen,
+            settingsOverGame,
+            tab == HudTab.goals && selected == null && !panelCollapsed,
+            reportDay != null && reportBox != null && reportBox.childCount > 0,
+            TutorialContext.ReadingCard(n.Active.state));
 
         /// <summary>Every frame, after the top bar: Pause while reading, the interface size against the window's, the focus ring.</summary>
         void UpdateAccess(Network net)
@@ -37,13 +51,18 @@ namespace WareFlow.Game
 
         void WatchReadingPause(Network n)
         {
-            if (n != readingNet)
+            // another career: nothing held from the last one, and on its first frame nothing counts as open, so a page open
+            // from its start (the guided shift's welcome card) is a page opening on the next; by then the last career's help
+            // and day report have gone (HudOverlays.Watch, later in this frame)
+            bool another = n != readingNet;
+            if (another)
             {
                 readingNet = n;
                 readingPause.Reset();
             }
+            var pages = another ? Accessibility.ReadingPages.none : ReadingPagesOpen(n);
             // (a decision waiting with Pause for decisions is HudTopBar's WatchDecisionPauses, which waits for the page too)
-            switch (readingPause.Step(GameSettings.PauseWhileReading, Reading, runner.speed, !runner.InTitle, decisionsHeld.Count > 0))
+            switch (readingPause.Step(GameSettings.PauseWhileReading, pages, runner.speed, !runner.InTitle, decisionsHeld.Count > 0))
             {
                 case Accessibility.ReadingPause.Act.pause:
                     runner.SetSpeed(0);
@@ -154,7 +173,7 @@ namespace WareFlow.Game
                 if (Math.Abs(value - speed) < Math.Abs(shown - speed)) shown = value;
             line("Camera speed", "How fast the keys, the window's edges, the wheel and the middle button pan, turn and zoom the view. Dragging the ground always follows the pointer.",
                 Ui.Segmented(shown, Array.ConvertAll(Accessibility.CAMERA_SPEEDS, s => (s.value, s.label)), v => GameSettings.Set("cameraSpeed", v)));
-            line("Pause while reading", "Stops the clock while the controls help or Settings is open over the game, and carries on at the same speed when it closes. A game you paused stays paused.",
+            line("Pause while reading", "Stops the clock while the controls help, Settings, the Goals tab, the day report or a guided shift card with nothing to do in the yard is open, and carries on at the same speed once they close. A game you paused stays paused.",
                 StyleTs.Toggle(GameSettings.PauseWhileReading, v => GameSettings.Set("pauseWhileReading", v)));
         }
     }

@@ -9,16 +9,22 @@ using UnityEngine;
 namespace WareFlow.Game.EditorTools
 {
     /// <summary>
-    /// The Windows player (the GitHub copy the plan's decisions call for): the main scene built for 64-bit Windows into a
-    /// folder of its own, the game's credits and licences beside the exe (Notices), the window's settings as the game
-    /// wants them (a resizable window that keeps running in the background, so the simulation is not paused by a click
-    /// elsewhere), and the game's identity written into Player Settings before each build: the product WareFlow, the
-    /// company WareFlow (the original's package.json author), the version from GameVersion (2.0.0 for the Unity game) and
-    /// the WareFlow icon (Resources/AppIcon.png, the original's desktop/icon.png) for the exe and its window. From the menu
-    /// (WareFlow > Build Windows player) or the command line:
+    /// The Windows players: the GitHub copy (the plan's decisions call for it; unity/Installer packs it) and the Steam copy
+    /// (Game/BuildChannel: the same game compiled with WAREFLOW_STEAM, so it has no GitHub update check, into a folder of
+    /// its own). Each is the main scene built for 64-bit Windows into a folder of its own, the game's credits and licences
+    /// beside the exe (Notices), the window's settings as the game wants them (a resizable window that keeps running in
+    /// the background, so the simulation is not paused by a click elsewhere), and the game's identity written into Player
+    /// Settings before each build: the product WareFlow, the company WareFlow (the original's package.json author; the
+    /// saves folder no longer follows it, Game/DataFolder pins it), the version from GameVersion (2.0.0 for the Unity game)
+    /// and the WareFlow icon (Resources/AppIcon.png, the original's desktop/icon.png) for the exe and its window. From the
+    /// menu (WareFlow > Build Windows player, WareFlow > Build Steam player) or the command line:
     ///   Unity.exe -batchmode -quit -projectPath unity/WareFlow -executeMethod WareFlow.Game.EditorTools.BuildTools.Windows
     ///     [-buildOut unity/Build/WareFlow]
-    /// Nothing here signs or publishes the build; unity/Installer/build-installer.ps1 packages it as an installer.
+    ///   Unity.exe -batchmode -quit -projectPath unity/WareFlow -executeMethod WareFlow.Game.EditorTools.BuildTools.Steam
+    ///     [-buildOut unity/Build/WareFlow-Steam]
+    /// Nothing here signs, uploads or publishes a build, and the Steam copy holds no Steamworks code;
+    /// unity/Installer/build-installer.ps1 packages the GitHub copy as an installer. Each build also leaves
+    /// WareFlow_Data/build-info.json, the commit it was built from, for problem reports (WriteStamp).
     /// </summary>
     public static class BuildTools
     {
@@ -126,16 +132,93 @@ namespace WareFlow.Game.EditorTools
             return AssetDatabase.LoadAssetAtPath<Texture2D>(AppIcon);
         }
 
+        /// <summary>
+        /// WareFlow_Data/build-info.json: the version, git's commit (HEAD, 12 characters), whether C# under Assets had
+        /// changes not yet committed (Unity rewrites some .asset files on its own, so only *.cs counts), when it was built
+        /// and with which Unity. The game's problem reports read it back (ProblemReport.ReadStamp). Without git it says the
+        /// commit is unknown; the installer packs it with WareFlow_Data.
+        /// </summary>
+        static void WriteStamp(string dataDir)
+        {
+            try
+            {
+                string commit = Git("rev-parse --short=12 HEAD");
+                // (--no-optional-locks: never git's index.lock, in case another git runs in the checkout meanwhile)
+                string changed = commit != null ? Git("--no-optional-locks status --porcelain -uall -- \":/unity/WareFlow/Assets/*.cs\"") : null;
+                if (commit == null) Debug.LogWarning("WareFlow build: git gave no commit (is git on the PATH?); the player's problem reports will say the build is unknown.");
+                string path = Path.Combine(dataDir, ProblemReport.STAMP_FILE);
+                File.WriteAllText(path, ProblemReport.StampJson(GameVersion.Version, commit, !string.IsNullOrEmpty(changed), DateTime.UtcNow, Application.unityVersion));
+                Debug.Log($"WareFlow build: {ProblemReport.STAMP_FILE}: {ProblemReport.StampText(ProblemReport.ReadStamp(path))}.");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"WareFlow build: {ProblemReport.STAMP_FILE} could not be written ({e.Message}); the player's problem reports will say the build is unknown.");
+            }
+        }
+
+        /// <summary>
+        /// A git command in the project's checkout: what it printed, trimmed, or null when it failed (no git, not a
+        /// checkout, ten seconds gone). System.Diagnostics stays written out: a using of it would make Debug ambiguous.
+        /// </summary>
+        static string Git(string args)
+        {
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo("git", args)
+                {
+                    WorkingDirectory = Path.GetFullPath(Path.Combine(Application.dataPath, "..")),
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true,
+                };
+                using (var p = System.Diagnostics.Process.Start(psi))
+                {
+                    if (p == null) return null;
+                    string output = p.StandardOutput.ReadToEnd();
+                    if (!p.WaitForExit(10000)) return null;
+                    return p.ExitCode == 0 ? output.Trim() : null;
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>The GitHub copy's folder, which unity/Installer/build-installer.ps1 packs: the Steam copy never goes there.</summary>
+        static string GitHubFolder => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "Build", "WareFlow"));
+
+        /// <summary>The Steam copy's folder under unity/Build, beside the GitHub copy's.</summary>
+        const string STEAM_FOLDER = "WareFlow-Steam";
+
         [MenuItem("WareFlow/Build Windows player")]
         public static void WindowsFromMenu() => Build(Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "Build", "WareFlow")), false);
 
         /// <summary>The command-line entry: builds and quits with 0 on success, 1 on failure.</summary>
         public static void Windows() => Build(Path.GetFullPath(Arg("-buildOut", Path.Combine(Application.dataPath, "..", "..", "Build", "WareFlow"))), true);
 
-        static void Build(string outDir, bool exit)
+        /// <summary>
+        /// The Steam copy (Game/BuildChannel): the same player compiled with the scripting define WAREFLOW_STEAM for this
+        /// build alone, so it never asks GitHub for a newer release and Settings has no Check for updates line, into
+        /// unity/Build/WareFlow-Steam. Nothing in it is Steamworks, and nothing uploads it.
+        /// </summary>
+        [MenuItem("WareFlow/Build Steam player")]
+        public static void SteamFromMenu() => Build(Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "Build", STEAM_FOLDER)), false, true);
+
+        /// <summary>The Steam copy from the command line (-buildOut, by default unity/Build/WareFlow-Steam): quits with 0 on success, 1 on failure.</summary>
+        public static void Steam() => Build(Path.GetFullPath(Arg("-buildOut", Path.Combine(Application.dataPath, "..", "..", "Build", STEAM_FOLDER))), true, true);
+
+        static void Build(string outDir, bool exit, bool steam = false)
         {
             try
             {
+                // the installer packs the GitHub copy's folder: a Steam copy there would ship to GitHub players without the update check
+                if (steam && string.Equals(outDir.TrimEnd('\\', '/'), GitHubFolder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+                {
+                    Debug.LogError($"WareFlow Steam build: {outDir} is the GitHub copy's folder, which the installer packs; build the Steam copy into a folder of its own (by default unity/Build/{STEAM_FOLDER}).");
+                    if (exit) EditorApplication.Exit(1);
+                    return;
+                }
                 SceneTools.EnsurePanelSettings();
                 PlayerIdentity();
                 PlayerWindow();
@@ -148,11 +231,17 @@ namespace WareFlow.Game.EditorTools
                     targetGroup = BuildTargetGroup.Standalone,
                     options = BuildOptions.None,
                 };
+                // the Steam copy alone compiles with the define (BuildChannel); Player Settings never carry it, so the editor
+                // and the GitHub copy compile as before
+                if (steam) options.extraScriptingDefines = new[] { BuildChannel.STEAM_DEFINE };
                 var report = BuildPipeline.BuildPlayer(options);
                 var sum = report.summary;
                 bool ok = sum.result == BuildResult.Succeeded;
                 if (ok)
                 {
+                    // the commit beside the game's data, for problem reports (Game/ProblemReporter); a stamp that cannot be
+                    // written leaves the reports saying the build is unknown, not a failed build
+                    WriteStamp(Path.Combine(outDir, Path.GetFileNameWithoutExtension(options.locationPathName) + "_Data"));
                     var missing = new List<string>();
                     foreach (var (from, to) in Notices)
                     {
@@ -166,7 +255,7 @@ namespace WareFlow.Game.EditorTools
                         ok = false;
                     }
                 }
-                Debug.Log($"WareFlow {PlayerSettings.bundleVersion} build: {sum.result} in {sum.totalTime.TotalSeconds:0}s, {sum.totalSize / (1024 * 1024)} MB, {sum.totalErrors} error(s), {sum.totalWarnings} warning(s), at {options.locationPathName}.");
+                Debug.Log($"WareFlow {PlayerSettings.bundleVersion} {(steam ? "Steam " : "")}build: {sum.result} in {sum.totalTime.TotalSeconds:0}s, {sum.totalSize / (1024 * 1024)} MB, {sum.totalErrors} error(s), {sum.totalWarnings} warning(s), at {options.locationPathName}.");
                 if (exit) EditorApplication.Exit(ok ? 0 : 1);
             }
             catch (Exception e)

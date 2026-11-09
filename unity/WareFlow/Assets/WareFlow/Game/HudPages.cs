@@ -473,13 +473,15 @@ namespace WareFlow.Game
         }
 
         /// <summary>
-        /// Operations KPIs with their trends, where the trucks' time went, forklift traffic and its heat map, the day's
-        /// money and reputation, the site office, recent ledger lines and the previous days (the original PerformancePanel;
-        /// the sections are in HudPages3).
+        /// The way back to the last day report, operations KPIs with their trends, where the trucks' time went, forklift
+        /// traffic and its heat map, the day's money, the rescue loan and reputation, the site office, recent ledger lines and
+        /// the previous days (the original PerformancePanel; the sections are in HudPages3).
         /// </summary>
         void PerformancePage(VisualElement c, GameState s)
         {
             var p = Views.Perf(s);
+            // the day report's card closes for good with its ×: here it opens again (HudOverlays.OpenDayReport)
+            DayReportStrip(c);
             OperationsSection(c, s, p);
             DelaySection(c, s);
             TrafficSection(c, s);
@@ -488,6 +490,24 @@ namespace WareFlow.Game
             OfficeSection(c, s);
             TransactionsSection(c, s);
             PreviousDaysSection(c, s);
+        }
+
+        /// <summary>
+        /// The newest day report opened again in the left column, as midnight shows it (its card closes for good with its ×,
+        /// and Settings can have it off): a button with the report's calendar, the line beside it saying what it opens, the
+        /// report key in both; off, with the reason, before the first midnight.
+        /// </summary>
+        void DayReportStrip(VisualElement c)
+        {
+            // (the key named only when it opens the report: another shortcut may have it first)
+            var link = DayReports.LastReportLink(runner.Net.States, Keybinds.CapIfFires("lastReport"), ReportOpenDay);
+            int day = link.day;
+            var row = Ui.Row(10);
+            var open = IconBtn("calendar-clock", link.label, () => OpenDayReport(day), false, link.enabled, link.note);
+            open.style.flexShrink = 0;
+            var note = Ui.T(link.note, Theme.FsCaption, Theme.Ink500);
+            Ui.Kids(row, open, Ui.Grow(note));
+            c.Add(row);
         }
     }
 }

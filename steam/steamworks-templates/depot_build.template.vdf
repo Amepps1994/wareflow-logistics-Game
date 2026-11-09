@@ -1,11 +1,13 @@
 // SteamPipe depot build script for WareFlow's Windows depot: a TEMPLATE.
-// scripts/steampipe-scripts.mjs fills in <WINDOWS_DEPOT_ID> and writes it next
-// to the app build script; see app_build.template.vdf.
+// unity/Steam/steampipe-scripts.ps1 (2.x) and scripts/steampipe-scripts.mjs (1.x)
+// fill in <WINDOWS_DEPOT_ID> and write it next to the app build script; see
+// app_build.template.vdf.
 //
-// The depot is the whole Steam build folder (the app build script's
-// ContentRoot, release-steam\win-unpacked\) at the root of the install folder,
-// so Steam installs WareFlow.exe at steamapps\common\<install folder>\WareFlow.exe
-// and the launch option in Steamworks is just "WareFlow.exe".
+// The depot is the whole checked depot folder (the app build script's
+// ContentRoot: unity\Build\Steam\depot\ for 2.x, release-steam\win-unpacked\ for 1.x)
+// at the root of the install folder, so Steam installs WareFlow.exe at
+// steamapps\common\<install folder>\WareFlow.exe and the launch option in
+// Steamworks is just "WareFlow.exe".
 "DepotBuild"
 {
 	"DepotID" "<WINDOWS_DEPOT_ID>"
@@ -17,8 +19,9 @@
 		"DepotPath" "."
 		"Recursive" "1"
 	}
-	// scripts/steam-validate.mjs already refuses a folder carrying any of these;
-	// excluding them here as well keeps a stray one out of the depot
+	// the depot checks (unity/Steam/steam-validate.ps1 for 2.x, scripts/steam-validate.mjs
+	// for 1.x) already refuse a folder carrying any of these; excluding them here as
+	// well keeps a stray one out of the depot
 	"FileExclusion" "*.pdb"
 	"FileExclusion" "*.vdf"
 	"FileExclusion" "*.log"

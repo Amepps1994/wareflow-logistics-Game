@@ -46,7 +46,8 @@ namespace WareFlow.Game
         {
             if (tooltipBox == null) return;
             var mouse = Mouse.current;
-            if (mouse == null || mouse.leftButton.isPressed || mouse.rightButton.isPressed)
+            // (none with the HUD hidden for a screenshot: nothing of it is under the pointer)
+            if (mouse == null || mouse.leftButton.isPressed || mouse.rightButton.isPressed || hudHide.Hidden)
             {
                 HideTooltip();
                 return;

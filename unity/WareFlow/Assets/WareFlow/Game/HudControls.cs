@@ -49,7 +49,49 @@ namespace WareFlow.Game
             new Def("labels", "Labels: smart, all, off", "l"),
             new Def("search", "Search", "/"),
             new Def("help", "Controls help", "h"),
+            // the other six tabs, each on a key of its own (again to close, as G and B). Last in the list: a key a player
+            // had already moved one of the shortcuts above onto stays with that shortcut (Resolve takes the first), and
+            // Settings → Controls says which tab lost it
+            new Def("tabOverview", "Overview tab (again to close)", "m"),
+            new Def("tabContracts", "Contracts tab (again to close)", "j"),
+            new Def("tabStock", "Stock tab (again to close)", "k"),
+            new Def("tabStaff", "Staff tab (again to close)", "t"),
+            new Def("tabUpgrades", "Upgrades tab (again to close)", "u"),
+            new Def("tabPerformance", "Performance tab (again to close)", "p"),
+            // the newest day report again once its card is closed (HudOverlays.ToggleLastReport), Y for yesterday's. Last
+            // for the same reason as the tab keys
+            new Def("lastReport", "Last day report (again to close)", "y"),
+            // the whole HUD hidden for a screenshot while the world goes on (HudKeys, HudHide), X for "no HUD": again or
+            // Escape shows it. Last for the same reason as the tab keys
+            new Def("hideHud", "Hide the HUD for a screenshot (again or Esc to show it)", "x"),
         };
+
+        /// <summary>The tab each tab shortcut opens (G and B open Goals and the Dock schedule).</summary>
+        public static readonly (string id, HudTab tab)[] TAB_KEYS =
+        {
+            ("tabOverview", HudTab.overview), ("tabContracts", HudTab.contracts), ("tabStock", HudTab.stock), ("tabStaff", HudTab.staff),
+            ("tabUpgrades", HudTab.upgrades), ("tabPerformance", HudTab.performance), ("goals", HudTab.goals), ("schedule", HudTab.schedule),
+        };
+
+        /// <summary>The shortcut that opens a tab.</summary>
+        public static string TabKeyId(HudTab t) => Array.Find(TAB_KEYS, x => x.tab == t).id;
+
+        /// <summary>
+        /// Up to `n` letters no shortcut is on now and a shortcut may be moved to (for the note that refuses a key), from
+        /// the far end of the alphabet first, where the free ones are.
+        /// </summary>
+        public static string FreeLetters(int n)
+        {
+            var kb = Current;
+            var free = new List<string>();
+            for (char ch = 'z'; ch >= 'a' && free.Count < n; ch--)
+            {
+                string k = ch.ToString();
+                if (KeyAllowed(k) && UsedBy(k, kb) == null) free.Add(KeyCap(k));
+            }
+            free.Reverse();
+            return free.Count == 0 ? "" : free.Count == 1 ? free[0] : string.Join(", ", free.GetRange(0, free.Count - 1)) + " or " + free[free.Count - 1];
+        }
 
         static readonly Dictionary<string, Def> BY_ID = new Dictionary<string, Def>();
 
@@ -60,6 +102,12 @@ namespace WareFlow.Game
         /// the keys that go by position is refused as well (<see cref="KeyAllowed"/>).
         /// </summary>
         static readonly HashSet<string> RESERVED = new HashSet<string> { " ", "1", "2", "3", "4", "8", "w", "a", "s", "d", "q", "e", "+", "=", "-", "_", "[", "]", "`", "?", "Escape", "Tab" };
+
+        /// <summary>
+        /// The pause key and the speed keys as the HUD's text names them (the guided shift's card): fixed, as RESERVED keeps
+        /// them (GameRunner reads Space, and the top row's 1 to 4 by where they sit).
+        /// </summary>
+        public const string PAUSE_CAP = "Space", SPEED_CAPS = "1 to 4";
 
         static readonly Dictionary<string, string> NONE = new Dictionary<string, string>();
         static Dictionary<string, string> current;
@@ -190,6 +238,20 @@ namespace WareFlow.Game
         /// <summary>The key an action is on now, as printed ("F").</summary>
         public static string Cap(string id) => KeyCap(BoundKey(id, Current));
 
+        /// <summary>
+        /// The action's key fires it: no shortcut earlier in the list is on the same key. A key a player moved a shortcut
+        /// onto before a later one came with it as its default stays with the earlier one (Resolve takes the first), and
+        /// the later one has no working key until it is given one (Settings → Controls says so).
+        /// </summary>
+        public static bool Fires(string id)
+        {
+            var kb = Current;
+            return UsedBy(BoundKey(id, kb), kb) == id;
+        }
+
+        /// <summary>The key an action is on now, as printed, when it fires it; null when another shortcut has it first.</summary>
+        public static string CapIfFires(string id) => Fires(id) ? Cap(id) : null;
+
         /// <summary>Keep new bindings in the settings (an empty set: the default keys).</summary>
         public static void Save(Dictionary<string, string> kb)
         {
@@ -246,6 +308,12 @@ namespace WareFlow.Game
                 }
                 b.style.minWidth = 44;
                 ControlsLine(c, def.label, b);
+                // a key moved onto before this shortcut came with its own default there stays with the one it was moved
+                // for (Keybinds.Resolve takes the first), so this one does not fire until it is given a key of its own
+                string bound = Keybinds.BoundKey(id, kb);
+                string first = Keybinds.UsedBy(bound, kb);
+                if (!listening && first != null && first != id)
+                    c.Add(StyleTs.Note($"{Keybinds.KeyCap(bound)} also does “{Short(Keybinds.DefOf(first).label)}”, which comes first: click the key above to give this one a key of its own."));
             }
             if (bindNote != null) c.Add(StyleTs.Note(bindNote));
             if (kb.Count > 0)
@@ -261,6 +329,16 @@ namespace WareFlow.Game
                 ControlsLine(c, "Default keys", reset);
             }
         }
+
+        /// <summary>A shortcut's label without its closing note in brackets ("Staff tab (again to close)" → "Staff tab").</summary>
+        static string Short(string label)
+        {
+            int cut = label.IndexOf(" (", StringComparison.Ordinal);
+            return cut > 0 ? label.Substring(0, cut) : label;
+        }
+
+        /// <summary>A label as it reads inside a sentence: its first letter in lower case, the rest as written ("Hide the HUD" → "hide the HUD").</summary>
+        static string LowerFirst(string s) => string.IsNullOrEmpty(s) ? s : char.ToLowerInvariant(s[0]) + s.Substring(1);
 
         /// <summary>A label and its control on one line, as the other settings are laid out (HudTitle's Line: primitives' .field).</summary>
         static void ControlsLine(VisualElement c, string label, VisualElement control) => c.Add(StyleTs.Field(label, null, control));
@@ -316,13 +394,16 @@ namespace WareFlow.Game
             titleDirty = true;
             if (!Keybinds.KeyAllowed(key))
             {
-                bindNote = key == " " ? "Space pauses; it cannot be moved." : $"{Keybinds.KeyCap(pressed)} is spoken for (pause, speed, pan, rotate, zoom, the sites). Try a letter such as J, K or X.";
+                string free = Keybinds.FreeLetters(3);
+                bindNote = key == " " ? "Space pauses; it cannot be moved." : $"{Keybinds.KeyCap(pressed)} is spoken for (pause, speed, pan, rotate, zoom, the sites).{(free != "" ? $" Try a letter such as {free}." : " Move another shortcut off its key first.")}";
                 return;
             }
             string other = Keybinds.UsedBy(key, kb);
             if (other != null && other != bindListening)
             {
-                bindNote = $"{Keybinds.KeyCap(key)} already {(other == "help" ? "opens the" : "does")} {Keybinds.DefOf(other).label.ToLowerInvariant()}.";
+                bool opens = other == "help" || other == "lastReport" || other.StartsWith("tab", StringComparison.Ordinal);
+                // (the label's first letter only: "hide the HUD", not "hide the hud")
+                bindNote = $"{Keybinds.KeyCap(key)} already {(opens ? "opens the" : "does")} {LowerFirst(Short(Keybinds.DefOf(other).label))}.";
                 return;
             }
             var def = Keybinds.DefOf(bindListening);

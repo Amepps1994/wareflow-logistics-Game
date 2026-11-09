@@ -184,7 +184,9 @@ namespace WareFlow.Sim.UiModel
         /// What helps with a cause at this site on <paramref name="day"/>, whose wait for a dock assignment came to
         /// <paramref name="assignWait"/> sim seconds (today's for the delays panel, the day's record for its report): DELAY's
         /// advice, unless it names an upgrade the site cannot buy, or the trucks waited for a dock assignment during the
-        /// guided shift: while it holds the yard (TutorialAssignAdvice), and on the shift's day when the wait was mostly its
+        /// guided shift: while it keeps the yard autopilot from docking (TutorialContext.AutopilotHeldByTheShift: held until
+        /// its loading step as DockSystem.YardAutopilot reads it, or still off as the shift started it; TutorialAssignAdvice),
+        /// and on the shift's day when the wait was mostly its
         /// own trucks' (HandedOverAssignAdvice: once it has handed the yard over, and once it is over, handed over or not,
         /// when its line says whose the wait was).
         /// </summary>
@@ -194,7 +196,7 @@ namespace WareFlow.Sim.UiModel
                 return new AdviceText { detail = "Every chute in the sort hall was full, so the line backed up to the inbound doors: more sorters on each shift scan the cages and push them to the holding rows sooner." };
             if (cause == DelayCause.assign && s.tutorial != null)
             {
-                if (s.tutorial.active && s.tutorial.handoverAt == null) return new AdviceText { detail = TutorialAssignAdvice() };
+                if (TutorialContext.AutopilotHeldByTheShift(s)) return new AdviceText { detail = TutorialAssignAdvice() };
                 if (ShiftTrucksWaitedMost(s, day, assignWait)) return new AdviceText { detail = HandedOverAssignAdvice(s) };
             }
             var def = DELAY[cause];
