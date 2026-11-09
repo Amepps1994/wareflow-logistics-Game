@@ -36,6 +36,7 @@ namespace WareFlow.Game.EditorTools
         static readonly (string from, string to)[] Notices =
         {
             ("WareFlow/Resources/Audio/CREDITS.md", "SOUND-CREDITS.md"),
+            ("WareFlow/Resources/Surfaces/CREDITS.md", "TEXTURE-CREDITS.md"),
             ("WareFlow/Resources/Fonts/OFL.txt", "OFL.txt"),
             ("WareFlow/Game/Editor/THIRD-PARTY-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"),
         };

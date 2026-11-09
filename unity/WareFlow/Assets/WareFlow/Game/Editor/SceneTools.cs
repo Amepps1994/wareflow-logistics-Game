@@ -202,7 +202,7 @@ namespace WareFlow.Game.EditorTools
                 // and its surface detail
                 GraphicsQuality.ApplyCamera(cam);
                 Shader.SetGlobalFloat("_WfDetail", GraphicsQuality.Detail);
-                SurfaceTextures.Apply(GraphicsQuality.Detail);
+                SurfaceTextures.Apply(GraphicsQuality.SurfaceSize);
                 var sim = new Simulation(InitialState.CreateInitialState(new NewGameOptions { tutorial = false, seed = 20481, unit = unit }));
                 for (int i = 0; i < ticks; i++)
                 {

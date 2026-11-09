@@ -126,6 +126,10 @@ sound's heading in SOUND-CREDITS.md says so. That file, beside this one, names e
 authors, their licences and links, and what was changed; the game shows the same credits under Settings, Sound,
 Sound credits. The rain and the conveyors' rollers are not recordings: the game makes them itself.
 
+Surface textures: the concrete, asphalt, metal sheeting, timber, grass, block and gravel surfaces are made from
+photo-scanned textures from Poly Haven (https://polyhaven.com), released under CC0 1.0 (public domain dedication).
+TEXTURE-CREDITS.md, beside this one, names each set, its authors and link, and how it was changed.
+
 
 4. Unity
 --------

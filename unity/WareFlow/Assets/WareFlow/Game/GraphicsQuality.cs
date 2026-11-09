@@ -60,6 +60,8 @@ namespace WareFlow.Game
             /// Changing it rebuilds the static world (WorldView.StaticKey).
             /// </summary>
             public int lamps;
+            /// <summary>The surface detail's texels a side (SurfaceTextures): 1024 Ultra, 512 High, 256 Balanced, 0 none (Low).</summary>
+            public int surface;
             /// <summary>8-bit dithering of the final picture, against banding in night skies and fog.</summary>
             public bool dithering;
             /// <summary>Concrete slabs and grain on the ground, and the wear decals over it.</summary>
@@ -85,14 +87,14 @@ namespace WareFlow.Game
                     {
                         scale = 1, shadows = true, shadowMap = 4096, shadowDistance = 340, cascades = 3, softShadows = SoftShadowQuality.High, msaa = 4,
                         antialiasing = AntialiasingMode.None, antialiasingQuality = AntialiasingQuality.High, renderer = RENDERER_ULTRA, post = "WareFlowPostUltra",
-                        dithering = true, groundTexture = true, anisotropy = 16, detail = 2, reflections = 2, lamps = 2,
+                        dithering = true, groundTexture = true, anisotropy = 16, detail = 2, reflections = 2, lamps = 2, surface = 1024,
                     };
                 case "balanced":
                     return new Preset
                     {
                         scale = 1, shadows = true, shadowMap = 1024, shadowDistance = 300, cascades = 1, softShadows = SoftShadowQuality.Low, msaa = 1,
                         antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing, antialiasingQuality = AntialiasingQuality.Medium, renderer = RENDERER_BALANCED,
-                        post = "WareFlowPostBalanced", dithering = true, groundTexture = true, anisotropy = 2, detail = 1,
+                        post = "WareFlowPostBalanced", dithering = true, groundTexture = true, anisotropy = 2, detail = 1, surface = 256,
                     };
                 case "low":
                     return new Preset
@@ -106,7 +108,7 @@ namespace WareFlow.Game
                     {
                         scale = 1, shadows = true, shadowMap = 2048, shadowDistance = 300, cascades = 2, softShadows = SoftShadowQuality.Medium, msaa = 2,
                         antialiasing = AntialiasingMode.None, antialiasingQuality = AntialiasingQuality.High, renderer = RENDERER_HIGH, post = "WareFlowPost",
-                        dithering = true, groundTexture = true, anisotropy = 8, detail = 2, reflections = 1, lamps = 1,
+                        dithering = true, groundTexture = true, anisotropy = 8, detail = 2, reflections = 1, lamps = 1, surface = 512,
                     };
             }
         }
@@ -115,6 +117,9 @@ namespace WareFlow.Game
 
         /// <summary>The world detail of the Graphics setting now (see <see cref="Preset.detail"/>).</summary>
         public static int Detail => Of(GameSettings.Graphics).detail;
+
+        /// <summary>The surface detail's texels a side for the Graphics setting now (see <see cref="Preset.surface"/>).</summary>
+        public static int SurfaceSize => Of(GameSettings.Graphics).surface;
 
         /// <summary>
         /// The lamps' real lights for the Graphics setting now (see <see cref="Preset.lamps"/>). On integrated graphics High
@@ -177,9 +182,9 @@ namespace WareFlow.Game
         public static void Apply()
         {
             // the detail level goes to the shaders everywhere, the editor's pictures included, and with it the surface
-            // detail's textures (SurfaceTextures: 512 texels on Ultra and High, 256 on Balanced, none on Low)
+            // detail's textures (SurfaceTextures: 1024 texels on Ultra, 512 on High, 256 on Balanced, none on Low)
             Shader.SetGlobalFloat("_WfDetail", Detail);
-            SurfaceTextures.Apply(Detail);
+            SurfaceTextures.Apply(SurfaceSize);
             var p = Of(GameSettings.Graphics);
             fitPreset = p;
             fitStep = NO_FIT;

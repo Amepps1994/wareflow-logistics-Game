@@ -78,7 +78,7 @@ $required = @('WareFlow.exe', 'UnityPlayer.dll', 'WareFlow_Data', 'MonoBleedingE
 # DirectStorage runtimes
 $optional = @('UnityCrashHandler64.exe', 'D3D12', 'dstorage.dll', 'dstoragecore.dll')
 # the credits and licences Editor/BuildTools writes beside the exe (its Notices; keep the two lists in step)
-$notices = @('SOUND-CREDITS.md', 'OFL.txt', 'THIRD-PARTY-NOTICES.txt')
+$notices = @('SOUND-CREDITS.md', 'TEXTURE-CREDITS.md', 'OFL.txt', 'THIRD-PARTY-NOTICES.txt')
 $dontShip = '(DoNotShip|ButDontShipItWithYourGame)$'
 
 # a file, or a folder with at least one file somewhere in it

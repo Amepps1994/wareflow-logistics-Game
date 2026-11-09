@@ -15,42 +15,49 @@ namespace WareFlow.Game
     ///   _WfSurfC[kind]     the layer's mean albedo and gloss codes (read back from its smallest mip, so the detail never
     ///                      shifts a part's average colour), the large-scale tone variation, and how readily rain pools;
     ///   _WfSurfOn          0 when the Graphics setting draws no detail (Low), 1 otherwise; _WfSurfAmount its strength.
-    /// The textures are 512 texels a side on Ultra and High, 256 on Balanced, none on Low (about 22 MB and 5.6 MB of video
-    /// memory with mips). A render texture can be lost (a device reset), so <see cref="Tick"/> draws it again if so.
+    /// Where the game has a photo-scanned layer for a kind (Resources/Surfaces/&lt;set&gt;.png: CC0 sets from Poly Haven,
+    /// packed by the editor's SurfacePhotos in the same encoding), it is copied over the drawn one, and the kind's tile is
+    /// the photo's real size. The layers are 1024 texels a side on Ultra, 512 on High, 256 on Balanced and none on Low
+    /// (about 95, 24 and 6 MB of video memory with mips). A render texture can be lost (a device reset), so
+    /// <see cref="Tick"/> draws it again if so; the photos are let go a few frames after they were copied.
     /// </summary>
     public static class SurfaceTextures
     {
         struct Kind
         {
             public float tile, albedo, normal, gloss, smooth, metal, seed, dirt, macro, puddle;
+            /// <summary>The photo layer's size in the world (m), its albedo and normal strength; 0: no photo for this kind.</summary>
+            public float photo, photoAlbedo, photoNormal;
+            /// <summary>The photo set (Resources/Surfaces/&lt;set&gt;.png), when photo is above 0.</summary>
+            public string photoSet;
         }
 
         static Kind K(float tile, float smooth, float metal = 0, bool seed = false, float dirt = 0, float macro = 0, float puddle = 0,
-            float albedo = 1, float normal = 1, float gloss = 1) => new Kind
+            float albedo = 1, float normal = 1, float gloss = 1, string photoSet = null, float photo = 0, float photoAlbedo = 1, float photoNormal = 1) => new Kind
         {
             tile = tile, albedo = albedo, normal = normal, gloss = gloss, smooth = smooth, metal = metal, seed = seed ? 1 : 0, dirt = dirt,
-            macro = macro, puddle = puddle,
+            macro = macro, puddle = puddle, photoSet = photoSet, photo = photoSet != null ? photo : 0, photoAlbedo = photoAlbedo, photoNormal = photoNormal,
         };
 
         /// <summary>Each kind's tile (metres a repeat), own smoothness and metalness, per-part seed, foot grime, tone variation and puddles (Surface's order).</summary>
         static readonly Kind[] KINDS =
         {
             K(1, -1),                                                       // None (never sampled)
-            K(4, 0.3f, dirt: 0.5f, macro: 0.5f, puddle: 0.7f),              // Concrete
-            K(2.5f, 0.2f, dirt: 0.3f, macro: 1, puddle: 1),                 // Asphalt
-            K(2, 0.45f, dirt: 1, macro: 0.6f),                              // Cladding
-            K(4, 0.32f, macro: 1),                                          // Roof
+            K(4, 0.3f, dirt: 0.5f, macro: 0.9f, puddle: 0.7f, photoSet: "concrete_floor_worn_001", photo: 3), // Concrete
+            K(2.5f, 0.2f, dirt: 0.3f, macro: 1, puddle: 1, photoSet: "asphalt_04", photo: 4.04f), // Asphalt
+            K(2, 0.45f, dirt: 1, macro: 0.6f, photoSet: "box_profile_metal_sheet", photo: 2), // Cladding
+            K(4, 0.32f, macro: 1, photoSet: "box_profile_metal_sheet", photo: 2),  // Roof
             K(1, 0.5f, seed: true, dirt: 0.5f, macro: 0.3f),                // Paint
             K(0.5f, 0.12f, seed: true),                                     // Rubber
-            K(1.2f, 0.2f, seed: true, dirt: 0.3f),                          // Wood
+            K(1.2f, 0.2f, seed: true, dirt: 0.3f, photoSet: "rough_wood", photo: 0.5f), // Wood
             K(0.6f, 0.1f, seed: true),                                      // Cardboard
             K(0.8f, 0.55f, seed: true),                                     // Plastic
             K(2, 0.92f, seed: true, normal: 0),                             // Glass
             K(1, 0.55f, metal: 0.8f, seed: true, dirt: 0.4f),               // Metal
-            K(1.5f, 0.15f, macro: 1),                                       // Grass
+            K(1.5f, 0.15f, macro: 1, photoSet: "leafy_grass", photo: 2),           // Grass
             K(0.25f, 0.08f, seed: true),                                    // Fabric
-            K(1.8f, 0.18f, dirt: 0.8f, macro: 0.6f),                        // Masonry
-            K(1.5f, 0.12f, macro: 0.6f, puddle: 0.4f),                      // Gravel
+            K(1.8f, 0.18f, dirt: 0.8f, macro: 0.6f, photoSet: "concrete_block_wall", photo: 2), // Masonry
+            K(1.5f, 0.12f, macro: 0.6f, puddle: 0.4f, photoSet: "clean_pebbles", photo: 2), // Gravel
             K(3, 0.35f, puddle: 0.5f),                                      // Marking
         };
 
@@ -61,16 +68,17 @@ namespace WareFlow.Game
         static RenderTexture array;
         static Material bake;
         static int size, level;
+        static readonly int BAKE_SOURCE = Shader.PropertyToID("_WfBakeSource"), BAKE_LOD = Shader.PropertyToID("_WfBakeLod");
+        /// <summary>The photos copied in the last bake, let go once the GPU has surely drawn them (a few frames on).</summary>
+        static readonly System.Collections.Generic.List<Texture2D> photos = new System.Collections.Generic.List<Texture2D>();
+        static int photosAt;
         static readonly Vector4[] a = new Vector4[Surfaces.COUNT], b = new Vector4[Surfaces.COUNT], c = new Vector4[Surfaces.COUNT];
 
-        /// <summary>The detail's size for the Graphics setting's world detail (GraphicsQuality.Preset.detail): 2 → 512, 1 → 256, 0 → none.</summary>
-        public static int SizeFor(int detail) => detail >= 2 ? 512 : detail == 1 ? 256 : 0;
-
-        /// <summary>Draw the detail for a world detail level (0 turns it off) and hand it to the shaders; nothing is redrawn if it is already there.</summary>
-        public static void Apply(int detail)
+        /// <summary>Draw the detail at this many texels a side (GraphicsQuality.Preset.surface; 0 turns it off) and hand it to the shaders; nothing is redrawn if it is already there.</summary>
+        public static void Apply(int texels)
         {
-            level = detail;
-            int want = SizeFor(detail);
+            level = texels;
+            int want = texels >= 1024 ? 1024 : texels >= 512 ? 512 : texels >= 256 ? 256 : 0;
             if (want == 0 || !SystemInfo.supports2DArrayTextures)
             {
                 Shader.SetGlobalFloat(ON, 0);
@@ -99,6 +107,11 @@ namespace WareFlow.Game
         public static void Tick()
         {
             if (array != null && !array.IsCreated()) Apply(level);
+            if (photos.Count > 0 && Time.frameCount > photosAt + 3)
+            {
+                foreach (var t in photos) if (t != null) Resources.UnloadAsset(t);
+                photos.Clear();
+            }
         }
 
         static void Bake(int px)
@@ -147,6 +160,21 @@ namespace WareFlow.Game
                 cb.SetGlobalFloat(BAKE_TILE, KINDS[k].tile);
                 cb.DrawProcedural(Matrix4x4.identity, bake, 0, MeshTopology.Triangles, 3);
             }
+            // the photo-scanned layers over the drawn ones, at the mip of the array's size
+            var photoKinds = new bool[Surfaces.COUNT];
+            for (int k = 1; k < Surfaces.COUNT; k++)
+            {
+                if (KINDS[k].photo <= 0) continue;
+                var tex = Resources.Load<Texture2D>("Surfaces/" + KINDS[k].photoSet);
+                if (tex == null) continue;
+                photoKinds[k] = true;
+                photos.Add(tex);
+                cb.SetRenderTarget(array, 0, CubemapFace.Unknown, k);
+                cb.SetGlobalTexture(BAKE_SOURCE, tex);
+                cb.SetGlobalFloat(BAKE_LOD, Mathf.Max(0, Mathf.Log(tex.width / (float)px, 2)));
+                cb.DrawProcedural(Matrix4x4.identity, bake, 1, MeshTopology.Triangles, 3);
+            }
+            photosAt = Time.frameCount;
             cb.GenerateMips(array);
             Graphics.ExecuteCommandBuffer(cb);
             cb.Release();
@@ -154,7 +182,7 @@ namespace WareFlow.Game
             for (int k = 0; k < Surfaces.COUNT; k++)
             {
                 var d = KINDS[k];
-                a[k] = new Vector4(1 / d.tile, d.albedo, d.normal, d.gloss);
+                a[k] = photoKinds[k] ? new Vector4(1 / d.photo, d.albedo * d.photoAlbedo, d.normal * d.photoNormal, d.gloss) : new Vector4(1 / d.tile, d.albedo, d.normal, d.gloss);
                 b[k] = new Vector4(d.smooth, d.metal, d.seed, d.dirt);
                 c[k] = new Vector4(0.5f, 0.5f, d.macro, d.puddle);
             }

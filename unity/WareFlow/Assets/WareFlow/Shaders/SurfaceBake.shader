@@ -8,6 +8,9 @@
 //      layer's tile, so the bumps are as deep as they would be in life (a 1.5 mm crack, a 4 mm stone).
 // On a wall the layer's v runs up (rain streaks run down it, the cladding's stiffeners stand upright); on the ground
 // and on roofs u runs east and v along the plan's z (the roof's ribs run along z).
+//
+// A second pass ("Copy") puts a photo-scanned layer in place of a drawn one where the game has it (Resources/Surfaces,
+// packed by SurfacePhotos in the same encoding), at the mip that matches the array's size.
 Shader "Hidden/WareFlow/SurfaceBake"
 {
     SubShader
@@ -15,25 +18,28 @@ Shader "Hidden/WareFlow/SurfaceBake"
         Tags { "RenderPipeline" = "UniversalPipeline" }
         ZWrite Off ZTest Always Cull Off Blend Off
 
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+
+        // the layer drawn now (a Surface value), the texture's size in texels, and the layer's tile in metres
+        float _WfBakeKind;
+        float _WfBakeSize;
+        float _WfBakeTile;
+
+        float4 vert(uint id : SV_VertexID) : SV_POSITION
+        {
+            // one triangle over the whole target
+            float2 uv = float2((id << 1) & 2, id & 2);
+            return float4(uv * 2 - 1, 0.5, 1);
+        }
+        ENDHLSL
+
         Pass
         {
             Name "Bake"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
-
-            // the layer drawn now (a Surface value), the texture's size in texels, and the layer's tile in metres
-            float _WfBakeKind;
-            float _WfBakeSize;
-            float _WfBakeTile;
-
-            float4 vert(uint id : SV_VertexID) : SV_POSITION
-            {
-                // one triangle over the whole target
-                float2 uv = float2((id << 1) & 2, id & 2);
-                return float4(uv * 2 - 1, 0.5, 1);
-            }
 
             // ---------------------------------------------------------------- seamless noise (everything wraps at the tile)
 
@@ -367,6 +373,25 @@ Shader "Hidden/WareFlow/SurfaceBake"
                 float run = 2 * e * _WfBakeTile;
                 float3 n = normalize(float3(-hx / run, -hy / run, 1));
                 return float4(saturate(d.a * 0.5), saturate(0.5 + d.g), n.xy * 0.5 + 0.5);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Copy"
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+
+            // a packed photo layer, and the mip of it that has the array's size (log2 of its size over the array's)
+            TEXTURE2D(_WfBakeSource);
+            SAMPLER(sampler_WfBakeSource);
+            float _WfBakeLod;
+
+            float4 frag(float4 positionCS : SV_POSITION) : SV_Target
+            {
+                return SAMPLE_TEXTURE2D_LOD(_WfBakeSource, sampler_WfBakeSource, positionCS.xy / _WfBakeSize, _WfBakeLod);
             }
             ENDHLSL
         }
