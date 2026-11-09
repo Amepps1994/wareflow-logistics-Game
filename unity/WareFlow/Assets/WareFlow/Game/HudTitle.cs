@@ -21,6 +21,12 @@ namespace WareFlow.Game
         int confirmDelete;
         /// <summary>A new game (guided or quick) or an import waiting for the slot to replace, every slot being in use.</summary>
         (bool tutorial, string importPath)? replacing;
+        /// <summary>New game's difficulty (DIFFICULTY) and its seed as typed (blank: a new one), for New game and Quick start alike.</summary>
+        Difficulty newDifficulty = Difficulty.standard;
+        string newSeedText = "";
+
+        /// <summary>The seed typed at New game: a whole number, or null for a new one.</summary>
+        int? NewSeed() => int.TryParse((newSeedText ?? "").Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int v) ? v : (int?)null;
         string titleError, titleNotice;
         bool titleWasOpen, titleHidRest;
         /// <summary>The card's frame (it scrolls when the card is taller than the window) and the title screen's wash behind it.</summary>
@@ -321,6 +327,40 @@ namespace WareFlow.Game
                 }
                 Ui.Kids(grid, Option("New game", "With a guided first-shift mission", true, "graduation-cap"), Option("Quick start", "Skip the tutorial, autopilot on", false, "fast-forward"));
                 c.Add(grid);
+                // how hard the new career plays, and its seed (blank: a new one), for either option
+                var setup = new VisualElement();
+                setup.style.marginTop = 10;
+                var diffRow = Ui.Row(8);
+                diffRow.style.alignItems = Align.Center;
+                var diffLabel = Ui.T("Difficulty", Theme.FsMeta, Theme.Ink500, false, false);
+                diffLabel.style.width = 70;
+                diffLabel.style.flexShrink = 0;
+                var diffOptions = Array.ConvertAll(DIFFICULTY.ALL, d => (d.id, d.label));
+                Ui.Kids(diffRow, diffLabel, Ui.Segmented(newDifficulty, diffOptions, v =>
+                {
+                    newDifficulty = v;
+                    Refresh();
+                }));
+                setup.Add(diffRow);
+                var diffBlurb = Ui.T(DIFFICULTY.Of(newDifficulty).blurb, Theme.FsCaption, Theme.Ink500);
+                diffBlurb.style.marginTop = 3;
+                diffBlurb.style.marginLeft = 78;
+                setup.Add(diffBlurb);
+                var seedRow = Ui.Row(8);
+                seedRow.style.alignItems = Align.Center;
+                seedRow.style.marginTop = 8;
+                var seedLabel = Ui.T("Seed", Theme.FsMeta, Theme.Ink500, false, false);
+                seedLabel.style.width = 70;
+                seedLabel.style.flexShrink = 0;
+                var seedField = ProfileInput(newSeedText, 10, "A new one", out _);
+                seedField.style.width = 130;
+                seedField.style.marginTop = 0;
+                seedField.style.flexShrink = 0;
+                seedField.RegisterValueChangedCallback(e => newSeedText = e.newValue);
+                var seedNote = Ui.T("The same seed starts the same career: replay a start, or share one.", Theme.FsCaption, Theme.Ink500);
+                Ui.Kids(seedRow, seedLabel, seedField, Ui.Grow(seedNote));
+                setup.Add(seedRow);
+                c.Add(setup);
             }
             // the save slots
             if (used > 0 && !profileForm)
@@ -478,7 +518,7 @@ namespace WareFlow.Game
                 return;
             }
             titleReplay = false;
-            runner.StartNew(tutorial, slot);
+            runner.StartNew(tutorial, slot, NewSeed(), newDifficulty);
             Refresh();
         }
 
@@ -489,7 +529,7 @@ namespace WareFlow.Game
             if (r.importPath != null) ImportInto(r.importPath, slot);
             else
             {
-                runner.StartNew(r.tutorial, slot);
+                runner.StartNew(r.tutorial, slot, NewSeed(), newDifficulty);
                 Refresh();
             }
         }
@@ -594,6 +634,13 @@ namespace WareFlow.Game
             Line("Pause in the background", "On: pauses when you switch to another window and carries on when you come back. Off: keeps running while the window can be seen (on a second monitor, say); a minimized window always stops.", Toggle("pauseInBackground", GameSettings.PauseInBackground));
             Line("Check for updates", "Look for a newer version when the game starts", Toggle("updateCheck", GameSettings.UpdateCheck));
             Line("Day report", "A summary of each day when it closes at midnight.", Toggle("dayReport", GameSettings.DayReport));
+            // the career on screen: its difficulty and its seed, to start the same career again (over a game only)
+            if (!runner.InTitle && runner.Net != null)
+            {
+                int careerSeed = runner.Net.Active.state.seed;
+                var copy = StyleTs.Btn($"{careerSeed} · Copy", () => GUIUtility.systemCopyBuffer = careerSeed.ToString(System.Globalization.CultureInfo.InvariantCulture), StyleTs.Kind.Secondary);
+                Line("Career seed", $"{DIFFICULTY.Of(runner.Net.progress).label} difficulty. Type the seed at New game to start this career again from day 1.", copy);
+            }
             Line("Rescue loan", "On: the first time a career's cash falls below the credit line, the bank lends enough to carry on, repaid from a quarter of each day's takings. Once a career. Off: the career ends there.", Toggle("rescueLoan", GameSettings.RescueLoan));
             // high contrast, the camera's speed and pause while reading (HudAccess)
             BuildAccessSettings(c, Section, Line);

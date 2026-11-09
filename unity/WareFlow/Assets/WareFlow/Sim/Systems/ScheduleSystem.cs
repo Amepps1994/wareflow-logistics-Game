@@ -328,7 +328,7 @@ namespace WareFlow.Sim.Systems
                 deadline = deadline,
                 priority = Priority.standard,
                 revenue = JsMath.Round(revenue),
-                penalty = JsMath.Round(revenue * 0.35),
+                penalty = JsMath.Round(revenue * 0.35 * DIFFICULTY.Of(s.progress).penalties),
                 transitTime = 0,
             });
             sh.contractId = b.contractId;
@@ -436,7 +436,7 @@ namespace WareFlow.Sim.Systems
                 deadline = deadline,
                 priority = priority,
                 revenue = revenue,
-                penalty = opts.collection ? 0 : JsMath.Round(revenue * ECONOMY.latePenaltyShare),
+                penalty = opts.collection ? 0 : JsMath.Round(revenue * ECONOMY.latePenaltyShare * DIFFICULTY.Of(s.progress).penalties),
                 transitTime = transit,
             });
             sh.contractId = b.contractId;

@@ -242,6 +242,38 @@ namespace WareFlow.Sim.Config
         public const double repayShare = 0.25;
     }
 
+    /// <summary>
+    /// Difficulty at New game (the proposal's deeper-management item 15): Relaxed for a gentler first career, Demanding for
+    /// a harder one; Standard is the game as it always was (every multiplier 1, the usual starting cash). What each
+    /// changes: the starting cash; the late penalties, damage claims and detention the clients and carriers charge; every
+    /// loss of reputation; and the gap between incident cards.
+    /// </summary>
+    public static class DIFFICULTY
+    {
+        public sealed class Def
+        {
+            public Difficulty id;
+            public string label;
+            /// <summary>One line for the New game screen.</summary>
+            public string blurb;
+            public double startCash;
+            public double penalties;
+            public double reputationLoss;
+            public double eventGap;
+        }
+
+        public static readonly Def RELAXED = new Def { id = Difficulty.relaxed, label = "Relaxed", blurb = "$40,000 to start, a third less in penalties, slower to lose reputation, fewer incidents.", startCash = 40000, penalties = 0.7, reputationLoss = 0.75, eventGap = 1.3 };
+        public static readonly Def STANDARD = new Def { id = Difficulty.standard, label = "Standard", blurb = "The game as it is meant to be played: $25,000 to start.", startCash = Balance.START_CASH, penalties = 1, reputationLoss = 1, eventGap = 1 };
+        public static readonly Def DEMANDING = new Def { id = Difficulty.demanding, label = "Demanding", blurb = "$20,000 to start, a quarter more in penalties, quicker to lose reputation, more incidents.", startCash = 20000, penalties = 1.25, reputationLoss = 1.25, eventGap = 0.8 };
+
+        public static readonly Def[] ALL = { RELAXED, STANDARD, DEMANDING };
+
+        public static Def Of(Difficulty? d) => d == Difficulty.relaxed ? RELAXED : d == Difficulty.demanding ? DEMANDING : STANDARD;
+
+        /// <summary>The career's difficulty (Standard for one with none).</summary>
+        public static Def Of(Progress p) => Of(p?.difficulty);
+    }
+
     public static class SLOTTING
     {
         /// <summary>Demand halves every this many sim seconds (3.5 game hours).</summary>

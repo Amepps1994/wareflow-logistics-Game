@@ -83,7 +83,8 @@ namespace WareFlow.Sim.Systems
             if (open || s.time < s.scheduler.nextEventAt) return;
             var created = CreateRandomEvent(ctx);
             // a breakdown a service caught takes its turn like a decision (the next comes no sooner than after one)
-            s.scheduler.nextEventAt = s.time + (created != null || caught ? Rng.Rand(s, EVENTS.minGap, EVENTS.maxGap) : 20);
+            // the career's difficulty spaces the cards out or closer together (exactly as it is on Standard)
+            s.scheduler.nextEventAt = s.time + (created != null || caught ? Rng.Rand(s, EVENTS.minGap, EVENTS.maxGap) * DIFFICULTY.Of(s.progress).eventGap : 20);
         }
 
         /// <summary>The event's subject has passed on its own, or so nearly that a repair would not bring it back any sooner.</summary>

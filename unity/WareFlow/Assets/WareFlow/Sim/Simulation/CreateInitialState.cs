@@ -19,6 +19,8 @@ namespace WareFlow.Sim
         public int? seed;
         /// <summary>true: a new career's small van unit; false (the default): the three-dock building from before warehouse sizes.</summary>
         public bool unit;
+        /// <summary>How hard the career plays (DIFFICULTY); null or Standard: as it always was.</summary>
+        public Difficulty? difficulty;
     }
 
     public sealed class SiteOpening
@@ -241,6 +243,12 @@ namespace WareFlow.Sim
             int seed = opts.seed ?? 20481;
             bool unit = opts.unit;
             var s = EmptyState(seed);
+            // the difficulty chosen at New game: its starting cash, and kept with the career (Standard is kept as none)
+            if (opts.difficulty != null && opts.difficulty != Difficulty.standard)
+            {
+                s.progress.difficulty = opts.difficulty;
+                s.economy.cash = DIFFICULTY.Of(opts.difficulty).startCash;
+            }
             // the small unit plays under the warehouse sizes, as a parcel hub (the classic building keeps its old fixtures)
             if (unit) s.building = Warehouse.NewHubBuilding(1);
             s.tutorial = new TutorialState { active = opts.tutorial, step = 0, done = false, offered = true };

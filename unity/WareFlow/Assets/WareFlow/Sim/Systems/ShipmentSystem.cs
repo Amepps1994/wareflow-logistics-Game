@@ -363,7 +363,7 @@ namespace WareFlow.Sim.Systems
         static double DamageClaims(SimContext ctx, Shipment sh)
         {
             if (sh.damagedShipped > 0) Helpers.AdjustReputation(ctx.s, -2 * sh.damagedShipped, ReputationCause.damaged);
-            return sh.damagedShipped * 220;
+            return sh.damagedShipped * 220 * DIFFICULTY.Of(ctx.s.progress).penalties;
         }
 
         static void Prune(SimContext ctx)

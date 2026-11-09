@@ -510,6 +510,8 @@ namespace WareFlow.Sim
         /// </summary>
         public static void AdjustReputation(GameState s, double delta, ReputationCause? cause = null)
         {
+            // the career's difficulty: every loss a little more or less (exactly as it is on Standard)
+            if (delta < 0) delta *= DIFFICULTY.Of(s.progress).reputationLoss;
             if (delta < 0 && cause != null && CappedReputationCause(cause.Value)) delta = CapLoss(s, delta);
             double before = s.reputation;
             s.reputation = Math.Max(0, Math.Min(100, s.reputation + delta));

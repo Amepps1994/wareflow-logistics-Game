@@ -13,6 +13,9 @@ namespace WareFlow.Sim
     /// </summary>
     public enum LedgerKind { revenue, cost, fee, penalty, purchase, loan }
 
+    /// <summary>How hard a career plays (Config.DIFFICULTY), chosen at New game.</summary>
+    public enum Difficulty { relaxed, standard, demanding }
+
     /// <summary>The rescue loan (LOAN), once taken: when, how much, and what is still owed.</summary>
     public sealed class RescueLoan
     {
@@ -345,6 +348,8 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public AchievementTally tally;
         /// <summary>A debug command (the developer tools) has changed this career: for good, so achievements and leaderboards can leave it out.</summary>
         public bool devToolsUsed;
+        /// <summary>How hard the career plays (DIFFICULTY), chosen at New game; missing for Standard, as every career before it.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public Difficulty? difficulty;
         /// <summary>The career's rescue loan (LOAN), once the bank has paid one in: there is only one a career. Missing until then.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public RescueLoan loan;
         /// <summary>

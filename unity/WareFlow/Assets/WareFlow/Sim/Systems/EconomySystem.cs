@@ -70,7 +70,7 @@ namespace WareFlow.Sim.Systems
                     double dwell = Format.GameMinutes(s.time - t.gateInAt);
                     double over = dwell - ECONOMY.detentionFreeMinutes;
                     if (over <= 0) continue;
-                    double owed = Math.Floor(over * ECONOMY.detentionPerMinute * ctx.mods.detention);
+                    double owed = Math.Floor(over * ECONOMY.detentionPerMinute * ctx.mods.detention * DIFFICULTY.Of(s.progress).penalties);
                     double due = owed - t.detentionCharged;
                     if (due >= 20)
                     {
