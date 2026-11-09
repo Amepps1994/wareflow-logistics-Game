@@ -163,7 +163,12 @@ namespace WareFlow.Game
             var light = Daylight.At(GameSettings.DayNight ? (float)Format.HourOf(sim.state.time) : 13.5f);
             Daylight.WithWeather(ref light, look, camDistance, out float fogNear, out float fogFar);
             Daylight.Apply(light, sunLight, cam, fogNear, fogFar);
+            // the clouds' shadows drifting over the site (still while the game is paused or Reduced motion is on)
+            bool still = (runner != null && runner.speed == 0) || GameSettings.Calm;
+            CloudShadows.Apply(look, light, still ? 0 : Time.unscaledDeltaTime);
             SetNight(light.night);
+            // the lamps' halos in rain, fog and snow after dark (WorldHalos)
+            UpdateHalos(cam);
             // the night's bloom (PostStack); the shadows are fitted to the camera after it moves (CameraRig.LateUpdate)
             PostStack.Night = light.night;
             // the surface detail's textures drawn again if the GPU lost them

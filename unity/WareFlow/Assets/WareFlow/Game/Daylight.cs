@@ -213,6 +213,7 @@ namespace WareFlow.Game
         static readonly Color WARM = new Color(1f, 0.88f, 0.68f), COOL = new Color(0.8f, 0.92f, 1f);
 
         static readonly int GRADE = Shader.PropertyToID("_WfGrade"), GRADE_TINT = Shader.PropertyToID("_WfGradeTint"), HAZE = Shader.PropertyToID("_WfHaze");
+        static readonly int GRADE_SHADE = Shader.PropertyToID("_WfGradeShade"), FOG_SUN = Shader.PropertyToID("_WfFogSun"), TO_SUN = Shader.PropertyToID("_WfToSun");
         static readonly int AMBIENT_ON = Shader.PropertyToID("_WfAmbientOn");
         static readonly int[] SH_IDS =
         {
@@ -266,6 +267,7 @@ namespace WareFlow.Game
                 towards = toLight,
             });
             SetGrade(d);
+            SetFogSun(d, sun, toLight);
             SetHaze(d);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
@@ -361,15 +363,43 @@ namespace WareFlow.Game
 
         // ------------------------------------------------------------------ the grade and the haze
 
-        /// <summary>The hour's grade to VertexLit: saturation and contrast, and the warmth as a white balance at the brightness of white.</summary>
+        /// <summary>
+        /// How far the shade's white balance leans cool when the hour is warm, for each unit of warmth: at the golden hour
+        /// (warmth 0.3) the shade keeps about a fifth of the cool balance while the sunlit parts take the warm one.
+        /// </summary>
+        const float SHADE_COOL = 0.65f;
+
+        /// <summary>
+        /// The hour's grade to VertexLit: saturation and contrast, and the warmth as a white balance at the brightness of
+        /// white, split between what the sun lights and the shade: a warm hour warms the sunlit parts, while the shade, lit
+        /// by the blue sky alone, leans cool (a cool hour cools both alike).
+        /// </summary>
         static void SetGrade(in DaylightState d)
         {
             float sat = d.saturation > 0 ? d.saturation : 1;
             float w = Mathf.Clamp(d.warmth, -1, 1);
             var t = Color.Lerp(Color.white, w >= 0 ? WARM : COOL, Mathf.Abs(w));
             float luma = 0.2126f * t.r + 0.7152f * t.g + 0.0722f * t.b;
+            var shade = w > 0 ? Color.Lerp(Color.white, COOL, w * SHADE_COOL) : t;
+            float shadeLuma = 0.2126f * shade.r + 0.7152f * shade.g + 0.0722f * shade.b;
             Shader.SetGlobalVector(GRADE, new Vector4(sat, Mathf.Clamp(d.contrast, -1, 1), 0, 1));
             Shader.SetGlobalVector(GRADE_TINT, new Vector4(t.r / luma, t.g / luma, t.b / luma, 0));
+            Shader.SetGlobalVector(GRADE_SHADE, new Vector4(shade.r / shadeLuma, shade.g / shadeLuma, shade.b / shadeLuma, 1));
+        }
+
+        /// <summary>
+        /// The light the air scatters towards the camera round the sun, as a share of the sun's light on the ground at a
+        /// low sun (less as it climbs: the path through the air is shorter), and how tightly it gathers (a cosine power).
+        /// </summary>
+        const float FOG_SUN_SHARE = 0.16f, FOG_SUN_POWER = 6;
+
+        /// <summary>The far fog's sun side to VertexLit (WfFogColour): the sun's or the moon's colour, strongest low in the sky.</summary>
+        static void SetFogSun(in DaylightState d, Color sunLinear, Vector3 toLight)
+        {
+            float low = 1 - Mathf.Clamp01(toLight.y);
+            var glow = sunLinear * (FOG_SUN_SHARE * (0.25f + 0.75f * low * low));
+            Shader.SetGlobalVector(FOG_SUN, new Vector4(glow.r, glow.g, glow.b, FOG_SUN_POWER));
+            Shader.SetGlobalVector(TO_SUN, new Vector4(toLight.x, toLight.y, toLight.z, 0));
         }
 
         /// <summary>The ground haze to both shaders: strength, falloff with height, where it starts and how fast it thickens (off when there is none).</summary>

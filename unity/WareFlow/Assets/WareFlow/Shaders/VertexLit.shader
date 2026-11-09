@@ -354,6 +354,20 @@ Shader "WareFlow/VertexLit"
             float _WfGlow;
             // the ground haze (Daylight): strength, 1 / the height it halves over, where it starts from the camera, 1 / how far it thickens
             float4 _WfHaze;
+            // the clouds' shadows (CloudShadows): their noise; x the noise value a cloud starts at, y how soft its edge is,
+            // z how much of the sun a cloud takes (0: no clouds, the branch skipped), w 1 / the ground one tile covers (m);
+            // the drift so far (tile units) and how much faster the detail goes; the sun's slant (sideways metres per metre
+            // up, x and z) and the cloud base's height
+            TEXTURE2D(_WfCloudTex);
+            SAMPLER(sampler_WfCloudTex);
+            float4 _WfCloud, _WfCloudMove, _WfCloudSun;
+            // the far fog's sun side (Daylight): the light the air scatters towards the camera round the sun or the moon
+            // (rgb, added to the fog's colour) and how tightly it gathers round it (w, a cosine power; 0 none); the way to it
+            float4 _WfFogSun;
+            float4 _WfToSun;
+            // the grade's white balance in the shade (Daylight; w 1 once set): at the golden hour the sunlit parts take the
+            // warm balance and the shade, lit by the blue sky alone, keeps a cool one
+            float4 _WfGradeShade;
 
             struct Attributes
             {
@@ -399,14 +413,42 @@ Shader "WareFlow/VertexLit"
             // The hour's grade (Daylight's keys, flattened by cloud and fog): saturation about the colour's luminance, an
             // S-curve of contrast about a mid grey (on the square root, close to how the eye sees it, keeping black and white
             // where they are) and a white balance at the brightness of white. Gentle: noon nearly neutral with a touch more
-            // contrast and colour, the golden hour warm, the blue hour cool. Never past 1.0.
-            half3 WfGrade(half3 c)
+            // contrast and colour, the golden hour warm, the blue hour cool. `sunlit` is the share of the light here that comes
+            // straight from the sun: at the golden hour that share takes the warm balance and the rest (the shade, lit by the
+            // sky) the shade's cooler one, so shadows read blue against the warm light as a camera sees them, not sepia.
+            // Never past 1.0.
+            half3 WfGrade(half3 c, half sunlit)
             {
                 half l = dot(c, half3(0.2126h, 0.7152h, 0.0722h));
                 c = saturate(l + (c - l) * (half)_WfGrade.x);
                 half3 s = sqrt(c);
                 s += (half)_WfGrade.y * s * (1.0h - s) * (2.0h * s - 1.0h);
-                return saturate(s * s * (half3)_WfGradeTint.rgb);
+                half3 tint = (half3)_WfGradeTint.rgb;
+                if (_WfGradeShade.w > 0) tint = lerp((half3)_WfGradeShade.rgb, tint, sunlit);
+                return saturate(s * s * tint);
+            }
+
+            // How much of the sun reaches p past the clouds (1 in the clear): the cloud noise where the line from p towards
+            // the sun meets the cloud base, its large shapes and finer detail drifting a little faster (so the clouds change
+            // shape as they go), against the threshold that gives the sky's cover, with a soft edge.
+            half WfCloudShadow(float3 p)
+            {
+                float2 q = (p.xz + _WfCloudSun.xy * max(_WfCloudSun.z - p.y, 0)) * _WfCloud.w;
+                half a = SAMPLE_TEXTURE2D(_WfCloudTex, sampler_WfCloudTex, q + _WfCloudMove.xy).r;
+                half b = SAMPLE_TEXTURE2D(_WfCloudTex, sampler_WfCloudTex, q * 2.7 + 0.37 + _WfCloudMove.xy * _WfCloudMove.z).r;
+                half n = a * 0.72h + b * 0.28h;
+                half cloud = smoothstep((half)(_WfCloud.x - _WfCloud.y), (half)(_WfCloud.x + _WfCloud.y), n);
+                return 1.0h - (half)_WfCloud.z * cloud;
+            }
+
+            // The far fog's colour seen from the camera towards p: the horizon's, brighter and warmer towards the sun, where
+            // the air scatters its light forwards (most at a low sun, as at the golden hour, and in fog).
+            half3 WfFogColour(float3 p)
+            {
+                half3 fog = unity_FogColor.rgb;
+                if (_WfFogSun.w > 0)
+                    fog = saturate(fog + (half3)_WfFogSun.rgb * (half)pow(saturate(dot(normalize(p - _WorldSpaceCameraPos), _WfToSun.xyz)), _WfFogSun.w));
+                return fog;
             }
 
             // The hour's ambient light on a surface facing n (Daylight.SetAmbient): the even grey, the cool sky above, the
@@ -429,13 +471,17 @@ Shader "WareFlow/VertexLit"
             // engine's default reflection reaches a shader that does not blend probes only through the per-draw
             // unity_SpecCube0, which does not follow the hour, so the shader reads the game's cubemap itself. Where URP's
             // screen-space reflections found what the surface sees (Ultra and High), that wins over the sky, as URP blends it.
-            half3 WfLit(InputData inputData, SurfaceData surfaceData)
+            //
+            // `sunlit` comes back as the share of the light that came straight from the sun or the moon (for the grade).
+            half3 WfLit(InputData inputData, SurfaceData surfaceData, out half sunlit)
             {
                 BRDFData brdfData;
                 InitializeBRDFData(surfaceData, brdfData);
                 half4 shadowMask = CalculateShadowMask(inputData);
                 AmbientOcclusionFactor aoFactor = CreateAmbientOcclusionFactor(inputData, surfaceData);
                 Light mainLight = GetMainLight(inputData, shadowMask, aoFactor);
+                // a cloud passing over takes the sun's light (the sky's stays, as under a real cloud)
+                if (_WfCloud.z > 0) mainLight.shadowAttenuation *= WfCloudShadow(inputData.positionWS);
 
                 half3 reflectVector = reflect(-inputData.viewDirectionWS, inputData.normalWS);
                 half NoV = saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
@@ -448,7 +494,9 @@ Shader "WareFlow/VertexLit"
                 half4 ssr = GetScreenSpaceReflection(inputData.normalizedScreenSpaceUV, inputData.positionWS, brdfData.perceptualRoughness);
                 indirectSpecular = lerp(indirectSpecular, ssr.rgb, ssr.a);
                 half3 color = EnvironmentBRDF(brdfData, inputData.bakedGI, indirectSpecular, fresnelTerm) * aoFactor.indirectAmbientOcclusion;
-                color += LightingPhysicallyBased(brdfData, mainLight, inputData.normalWS, inputData.viewDirectionWS);
+                half3 sun = LightingPhysicallyBased(brdfData, mainLight, inputData.normalWS, inputData.viewDirectionWS);
+                color += sun;
+                half sunL = dot(sun, half3(0.2126h, 0.7152h, 0.0722h));
 
             #if defined(_ADDITIONAL_LIGHTS)
                 uint pixelLightCount = GetAdditionalLightsCount();
@@ -465,6 +513,7 @@ Shader "WareFlow/VertexLit"
                     color += LightingPhysicallyBased(brdfData, light, inputData.normalWS, inputData.viewDirectionWS);
                 LIGHT_LOOP_END
             #endif
+                sunlit = saturate(sunL / max(dot(color, half3(0.2126h, 0.7152h, 0.0722h)), 1e-4h));
                 return color;
             }
 
@@ -510,18 +559,20 @@ Shader "WareFlow/VertexLit"
                 surface.specular = half3(0, 0, 0);
                 surface.normalTS = half3(0, 0, 1);
 
-                half3 c = WfLit(input, surface);
+                half sunlit;
+                half3 c = WfLit(input, surface, sunlit);
                 // snow's own brightness on the ground; the ripples' crests catching a little of the sky's light
                 c += _Lift + input.bakedGI * (s.rings * 0.12h);
                 // inside the building after dark, everything gets the high-bay lamps' light
                 c += surface.albedo * _WfIndoor.rgb * s.wfIn;
                 c = PbrNeutral(c);
-                if (_WfGrade.w > 0) c = WfGrade(c);
+                if (_WfGrade.w > 0) c = WfGrade(c, sunlit);
                 // what glows after dark goes on after the tone map, so only it passes 1.0 and the bloom catches only it:
                 // the material's warm glow (lit windows, screens) and each part's own in its own colour
                 c += _GlowColor.rgb * _Emission + s.tint * (s.glow * (half)_WfGlow);
-                c = MixFog(c, input.fogCoord);
-                if (_WfHaze.x > 0) c = lerp(c, unity_FogColor.rgb, WfHaze(p));
+                half3 fog = WfFogColour(p);
+                c = MixFogColor(c, fog, input.fogCoord);
+                if (_WfHaze.x > 0) c = lerp(c, fog, WfHaze(p));
                 return half4(c, surface.alpha);
             }
             ENDHLSL

@@ -71,6 +71,8 @@ namespace WareFlow.Game
         /// </summary>
         Transform LightPools(Transform parent, IEnumerable<PoolSpot> spots, string name = "Lamplight", float lampHeight = 0, bool indoor = false)
         {
+            // the outdoor lamps' halos and shafts in rain, fog and snow (WorldHalos), whatever draws their pools
+            if (lampHeight > 0 && !indoor) Halos(parent, spots, name, lampHeight);
             // real lights in place of the decals, where the Graphics setting draws them (lamps 2: all; 1: outdoors only)
             int lamps = GraphicsQuality.Lamps;
             if (lampHeight > 0 && (lamps >= 2 || (lamps == 1 && !indoor))) return LampLights(parent, spots, name, lampHeight);
