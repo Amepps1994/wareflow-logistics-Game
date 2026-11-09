@@ -848,8 +848,13 @@ namespace WareFlow.Game
             float postTop = FORKLIFT_GUARD_Y + 0.025f;
             foreach (var (x, z) in new[] { (0.42f, 0.5f), (0.42f, -0.5f), (-0.78f, 0.5f), (-0.78f, -0.5f) })
                 b.Box(0.07f, postTop - 1.045f, 0.07f, x, (postTop + 1.045f) / 2, z, forkliftDark);
-            Hard(b, 1.32f, 0.06f, 1.08f, -0.18f, FORKLIFT_GUARD_Y + 0.03f, 0, forkliftDark);
-            for (int k = -2; k <= 2; k++) b.Box(1.2f, 0.07f, 0.04f, -0.18f, FORKLIFT_GUARD_Y + 0.08f, k * 0.2f, forkliftDark);
+            // the overhead guard: a frame of box section round its edge and open slats across it (the driver shows through)
+            foreach (int s in new[] { -1, 1 })
+            {
+                Hard(b, 1.32f, 0.07f, 0.07f, -0.18f, FORKLIFT_GUARD_Y + 0.035f, s * 0.505f, forkliftDark);
+                Hard(b, 0.07f, 0.07f, 0.94f, -0.18f + s * 0.625f, FORKLIFT_GUARD_Y + 0.035f, 0, forkliftDark);
+            }
+            for (int k = -3; k <= 3; k++) b.Box(1.18f, 0.035f, 0.05f, -0.18f, FORKLIFT_GUARD_Y + 0.052f, k * 0.135f, forkliftDark);
             b.Box(0.04f, 0.04f, 0.08f, -0.74f, 1.5f, 0.56f, forkliftDark);
             b.Cyl(0.045f, 0.045f, 0.3f, 8, -0.72f, 1.5f, 0.61f, "#c8473d");
             var l = new LampSet();

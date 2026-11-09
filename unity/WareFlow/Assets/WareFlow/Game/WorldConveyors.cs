@@ -103,8 +103,7 @@ namespace WareFlow.Game
             var b = new GeoBuilder();
             if (kind == "sack")
             {
-                b.RBox(1, 1, 1, 0.38f, 0, 0.5f, 0, "#f4f4f4");
-                b.Cyl(0.11f, 0.15f, 0.14f, 8, 0, 1.03f, 0, "#8d96a8");
+                CargoModels.Sack(b, 1, 0.92f, 1, 0, 0, 0, "#f4f4f4", "#8d96a8");
             }
             else
             {

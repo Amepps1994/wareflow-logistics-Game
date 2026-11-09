@@ -204,6 +204,28 @@ namespace WareFlow.Game
             foreach (float sx in new[] { -0.32f, 0.32f }) b.Box(0.028f, h + 0.03f, D + 0.035f, x + sx, y0 + (h + 0.03f) / 2 - 0.02f, z, c("#5f6a80"), new GeoBuilder.PartOpts { gloss = 0.3f, surface = Surface.Plastic });
         }
 
+        /// <summary>
+        /// A filled mail sack standing on y, w × h × d: soft sides bulging out from a narrower base, gathered at the neck
+        /// under its tie, the gathered top showing above it. Also the conveyor's sack piece, built at unit size and scaled.
+        /// </summary>
+        public static void Sack(GeoBuilder b, float w, float h, float d, float x, float y, float z, string colour, string tie)
+        {
+            float m = Mathf.Min(w, d);
+            var s = new List<GeoBuilder.LoftSection>
+            {
+                new GeoBuilder.LoftSection(0, 0, w * 0.8f, d * 0.78f, m * 0.32f),
+                new GeoBuilder.LoftSection(h * 0.12f, 0, w * 0.96f, d * 0.95f, m * 0.42f),
+                new GeoBuilder.LoftSection(h * 0.45f, 0, w, d, m * 0.46f),
+                new GeoBuilder.LoftSection(h * 0.76f, 0, w * 0.88f, d * 0.86f, m * 0.4f),
+                new GeoBuilder.LoftSection(h * 0.9f, 0, w * 0.46f, d * 0.44f, m * 0.2f),
+                new GeoBuilder.LoftSection(h * 0.96f, 0, w * 0.16f, d * 0.16f, m * 0.07f),
+            };
+            var cloth = new GeoBuilder.PartOpts { vary = TONE, gloss = 0.05f, surface = Surface.Fabric };
+            b.Loft(s, 2, x, y, z, colour, cloth, true, false);
+            b.Cyl(w * 0.07f, w * 0.1f, h * 0.16f, 8, x, y + h * 1.02f, z, colour, cloth);
+            b.Cyl(w * 0.105f, w * 0.105f, h * 0.045f, 8, x, y + h * 0.95f, z, tie, new GeoBuilder.PartOpts { surface = Surface.Plastic });
+        }
+
         /// <summary>Load styles that travel in a roll cage with its own wheeled base (no wooden pallet).</summary>
         public static bool IsCage(LoadStyle s) => s == LoadStyle.mailbags || s == LoadStyle.parcels;
 
@@ -352,9 +374,8 @@ namespace WareFlow.Game
                             {
                                 float sy = CAGE_BASE + 0.22f + l * 0.44f;
                                 float j = (k % 3) * 0.02f - 0.02f;
-                                b.RBox(0.46f, 0.42f, 0.34f, 0.15f, sx + j, sy, sz - j, sack[k % sack.Length], O(vary: TONE));
-                                b.Cyl(0.045f, 0.06f, 0.08f, 8, sx + j, sy + 0.24f, sz - j, "#8d96a8");
-                                if (k % 3 == 1) b.Box(0.05f, 0.07f, 0.012f, sx + j + 0.12f, sy + 0.02f, sz - j + 0.176f, "#f2c230");
+                                Sack(b, 0.46f, 0.42f, 0.34f, sx + j, sy - 0.21f, sz - j, sack[k % sack.Length], "#8d96a8");
+                                if (k % 3 == 1) b.Box(0.05f, 0.07f, 0.012f, sx + j + 0.1f, sy, sz - j + 0.168f, "#f2c230");
                                 k++;
                             }
                     b.Box(0.3f, 0.02f, 0.2f, 0.25f, CAGE_BASE + 0.89f, 0.19f, "#e14b3f");

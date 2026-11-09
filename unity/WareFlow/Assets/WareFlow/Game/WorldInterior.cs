@@ -11,8 +11,8 @@ using static WareFlow.Sim.Layout.Walkways;
 namespace WareFlow.Game
 {
     /// <summary>
-    /// The warehouse's interior (the racks and interior equipment of the original `render/layers/warehouse.ts`): teal
-    /// rack frames with their lacing, beams, decks, end protectors and location labels; the cold room's racks and shell;
+    /// The warehouse's interior (the racks and interior equipment of the original `render/layers/warehouse.ts`): the
+    /// racks and the cold room's racks (built in WorldRacking), the cold room's shell;
     /// the chargers, the hazard cage, the sort benches or the packing benches and stretch wrapper, the automated sorter,
     /// the dispatch office and the break area with what the breakroom upgrades add.
     /// </summary>
