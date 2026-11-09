@@ -57,6 +57,11 @@ namespace WareFlow.Game
         /// last day closed, taken when it closed.
         /// </summary>
         readonly PenaltyTally penaltyTally = new PenaltyTally();
+        /// <summary>
+        /// Every site's purchases and rewards today, as their ledger lines arrive (neither has a day total, and the ledger keeps
+        /// only 80 lines), for the Finances section (FinanceViews.Today).
+        /// </summary>
+        readonly MoneyTally moneyTally = new MoneyTally();
         List<PenaltyPart> reportPenalties;
         int reportPenaltiesDay = -1;
 
@@ -174,7 +179,11 @@ namespace WareFlow.Game
             var net = runner.Net;
             if (net != watchedNet) Watch(net);
             // each site's new penalty lines, before the day report looks for a day that has closed (no allocation when there are none)
-            foreach (var sim in net.sites.Values) penaltyTally.Watch(sim.state);
+            foreach (var sim in net.sites.Values)
+            {
+                penaltyTally.Watch(sim.state);
+                moneyTally.Watch(sim.state);
+            }
             bool playing = !runner.InTitle;
             WatchMilestones(net, playing);
             WatchDayReport(net, playing);
@@ -203,6 +212,7 @@ namespace WareFlow.Game
             reportBox.Clear();
             // (seeded again from each site's ledger at the next look)
             penaltyTally.Clear();
+            moneyTally.Clear();
             reportPenalties = null;
             reportPenaltiesDay = -1;
             foldedEvents.Clear();
