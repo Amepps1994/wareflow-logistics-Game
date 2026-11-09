@@ -298,7 +298,7 @@ a door as its Assign button does, `title:menu` and
 `new:guided`, `save:x`, `import:<file>` and `load:N` work the save slots in that folder. `-shotUnit` starts the
 parcel hub. The HUD's own states: `account:menu` (`editor`, `off`), `settings:game` (Settings over the game; `off`),
 `search:TRK` (`off`), `debug:on`, `help:on` (each `off` too) and, only with `-wareflowSaveDir`, `profile:Name|Title|badge`
-or `profile:skip`. Steps cannot hold spaces (PowerShell's Start-Process does not quote them); without a profile in
+or `profile:skip`. `scroll:Finances` scrolls the open page to the section with that heading. Steps cannot hold spaces (PowerShell's Start-Process does not quote them); without a profile in
 the saves folder the title screen opens on the profile form, as the original's first launch.
 
 Steps for the states a player reaches only when something goes wrong or a key is pressed:

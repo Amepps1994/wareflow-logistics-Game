@@ -71,9 +71,27 @@ namespace WareFlow.Game
                 case "menurun":
                     ShotMenuRun(arg);
                     return true;
+                case "scroll":
+                    ShotScrollPanel(arg);
+                    return true;
                 default:
                     return false;
             }
+        }
+
+        /// <summary>
+        /// The panel scrolled so a section's heading (its text as drawn: "scroll:Finances") is near its top: tried every
+        /// tenth of a second for two seconds, as the panel is drawn again (it keeps its scroll when it is).
+        /// </summary>
+        void ShotScrollPanel(string head)
+        {
+            panelScroll?.schedule.Execute(() =>
+            {
+                var h = panelBody?.Query<Label>().Where(l => l.text == head).First();
+                if (h == null) return;
+                float y = h.ChangeCoordinatesTo(panelScroll.contentContainer, Vector2.zero).y;
+                if (!float.IsNaN(y)) panelScroll.scrollOffset = new Vector2(0, Mathf.Max(0, y - 8));
+            }).Every(100).ForDuration(2000);
         }
 
         /// <summary>
