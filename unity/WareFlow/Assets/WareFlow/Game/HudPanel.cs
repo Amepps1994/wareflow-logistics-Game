@@ -328,6 +328,8 @@ namespace WareFlow.Game
             var s = runner.Net.Active.state;
             // a truck's departure waiting for its second press lapses, or goes with another selection (HudSelectionTrucks)
             WatchDepartConfirm(s);
+            // so does a forklift's sell back waiting for its second press (HudSelectionFloor)
+            WatchFloorConfirm(s);
             // the cutaway opens for something inside that is selected (the original's isInterior)
             var view = runner.GetComponent<WorldView>();
             if (view != null)

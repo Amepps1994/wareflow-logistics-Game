@@ -30,6 +30,13 @@ namespace WareFlow.Game
             public bool danger;
             public bool disabled;
             public Func<CommandResult> run;
+            /// <summary>
+            /// An order that cannot be taken back asks first (the panel's floorConfirm, a ConfirmGate): its key, and what
+            /// its button says and its tip says while it waits for the second press. Null for an order that just runs.
+            /// </summary>
+            public string confirmKey;
+            public string confirmLabel;
+            public string confirmHint;
         }
 
         /// <summary>A forklift that could take a manual pick-up of a pallet, how far off it is and what it is doing.</summary>
@@ -95,11 +102,23 @@ namespace WareFlow.Game
                     o.Add(new Order { id = "service-night", label = $"Service tonight · ${Js.S(SERVICE.feeNight)}", hint = $"From {Format.ClockString(Maintenance.NextNight(s))}, once it is free", run = () => cmd.ForkliftService(id, true) });
                 }
             }
-            // a forklift the site bought can go back, the newest first, for what its age and hours leave of its price
+            // a forklift the site bought can go back, the newest first, for what its age and hours leave of its price; there
+            // is no buying it back at that price, so it asks first
             if (s.upgrades.Get(UpgradeId.buyForklift) > 0)
             {
                 string sell = Maintenance.SellBlock(s, f);
-                o.Add(new Order { id = "sell", label = $"Sell back · {Format.FmtMoney(Maintenance.ResaleValue(s, f))}", hint = sell ?? "The fleet is one fewer; the next forklift bought costs what this one did", disabled = sell != null, run = () => cmd.SellForklift(id) });
+                string value = Format.FmtMoney(Maintenance.ResaleValue(s, f));
+                o.Add(new Order
+                {
+                    id = "sell",
+                    label = $"Sell back · {value}",
+                    hint = sell ?? "The fleet is one fewer; the next forklift bought costs what this one did",
+                    disabled = sell != null,
+                    run = () => cmd.SellForklift(id),
+                    confirmKey = $"sell:{s.siteId}:{id}",
+                    confirmLabel = $"Confirm: sell {id} for {value}",
+                    confirmHint = $"Press again to sell {id} back for {value}. It cannot be undone: a new forklift costs the full price.",
+                });
             }
             return o;
         }
@@ -907,13 +926,19 @@ namespace WareFlow.Game
             grid.style.flexWrap = Wrap.Wrap;
             grid.style.justifyContent = Justify.SpaceBetween;
             grid.style.marginTop = 2;
+            float clock = Time.unscaledTime;
             foreach (var a in list)
             {
                 string id = a.id;
+                // one that cannot be taken back and waits for its second press says so, in solid red (floorConfirm)
+                bool armed = a.confirmKey != null && floorConfirm.Armed(a.confirmKey, clock);
+                string label = armed ? a.confirmLabel : a.label;
+                string tip = armed ? a.confirmHint : string.IsNullOrEmpty(a.hint) ? a.label : $"{a.label}: {a.hint}";
                 // the order's variant: danger, primary or secondary (common.tsx ActionButtons), each small (.btn-sm)
-                var b = StyleRp.Act(a.label, null, a.danger ? StyleRp.Variant.danger : a.primary ? StyleRp.Variant.primary : StyleRp.Variant.secondary,
-                    !a.disabled, string.IsNullOrEmpty(a.hint) ? a.label : $"{a.label}: {a.hint}");
+                var b = StyleRp.Act(label, null, a.danger ? StyleRp.Variant.danger : a.primary ? StyleRp.Variant.primary : StyleRp.Variant.secondary,
+                    !a.disabled, tip, armed);
                 b.style.whiteSpace = WhiteSpace.Normal;
+                // (the order's own label sets the width, so one asking to be confirmed keeps its place in the grid)
                 b.style.width = new Length(columns == 1 || a.label.Length > 20 ? 100 : 49, LengthUnit.Percent);
                 b.style.marginTop = 6;
                 b.style.unityTextAlign = TextAnchor.MiddleLeft;
@@ -924,12 +949,43 @@ namespace WareFlow.Game
                     if (evt is IPointerEvent pe && pe.clickCount > 1) return;
                     var now = build(runner.Net.Active.state).FindFirst(x => x.id == id);
                     if (now == null || now.disabled) return;
-                    if (!FloorOnce($"{selected?.kind}:{selected?.id}:{id}")) return;
+                    if (now.confirmKey == null)
+                    {
+                        floorConfirm.Clear();
+                        if (!FloorOnce($"{selected?.kind}:{selected?.id}:{id}")) return;
+                    }
+                    else if (!floorConfirm.Press(now.confirmKey, Time.unscaledTime))
+                    {
+                        // the first press arms it and the button asks again (the gate itself drops a double-click's second press)
+                        panelDirty = true;
+                        return;
+                    }
                     Run(now.run);
                 };
                 grid.Add(b);
             }
             parent.Add(grid);
+        }
+
+        /// <summary>
+        /// An order on the floor waiting for its second press (Sell back). Kept on the HUD, keyed by site, thing and order
+        /// (the panel is drawn again every 0.4 s, and its buttons with it), as the truck panel's departConfirm.
+        /// </summary>
+        readonly ConfirmGate floorConfirm = new ConfirmGate();
+
+        /// <summary>
+        /// Every frame (UpdatePanel): the waiting order lapses after ConfirmGate.LAPSE_SECONDS of real time, or at once when
+        /// the panel is on anything but that thing at that site, and its button goes back to its own words.
+        /// </summary>
+        void WatchFloorConfirm(GameState s)
+        {
+            string key = floorConfirm.Key;
+            if (key == null) return;
+            var parts = key.Split(':');
+            bool same = parts.Length == 3 && selected != null && parts[1] == s.siteId && parts[2] == selected.id;
+            if (same && !floorConfirm.Lapsed(Time.unscaledTime)) return;
+            floorConfirm.Clear();
+            panelDirty = true;
         }
 
         // -------------------------------------------------------------------------------------------------------------
