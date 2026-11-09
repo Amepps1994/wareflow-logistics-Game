@@ -188,6 +188,31 @@ namespace WareFlow.Game.EditorTools
                         var view = runner.GetComponent<WorldView>();
                         if (view != null) view.debugCutaway = kv[1] == "setting" ? null : kv[1];
                     }
+                    else if (kv[0] == "hud") hudOff = kv[1] == "off";
+                    else if (kv[0] == "near")
+                    {
+                        // the camera on a thing without selecting it (no marker, panel closed), for model pictures:
+                        // "near:truck:first:14:200:35" = kind:id(first):distance[:yaw[:pitch]]
+                        var p = kv[1].Split(':');
+                        hud.Select(null);
+                        hud.ClosePanel();
+                        var rig = Camera.main != null ? Camera.main.GetComponent<CameraRig>() : null;
+                        if (p.Length >= 3 && rig != null && Enum.TryParse<EntityKind>(p[0], out var nk))
+                        {
+                            var st = runner.Net.Active.state;
+                            string id = p[1] == "first" ? First(st, nk) : p[1];
+                            var at = WareFlow.Sim.UiModel.Describe.EntityWorldPos(st, WareFlow.Sim.Layout.Site.GetLayout(st), new EntityRef(nk, id));
+                            if (at != null)
+                            {
+                                rig.follow = null;
+                                rig.target = new Vector3((float)at.Value.x, 0, -(float)at.Value.z);
+                                rig.distance = float.Parse(p[2], CultureInfo.InvariantCulture);
+                                if (p.Length >= 4) rig.yaw = float.Parse(p[3], CultureInfo.InvariantCulture);
+                                if (p.Length >= 5) rig.pitch = float.Parse(p[4], CultureInfo.InvariantCulture);
+                            }
+                            Debug.Log($"WareFlow HUD shot: {what} -> {(at == null ? "not found" : $"{id} at {at.Value.x:0.0}, {at.Value.z:0.0}")}");
+                        }
+                    }
                     else if (kv[0] == "zoom")
                     {
                         // nothing selected and the camera back out to a distance (85 is the opening view)
@@ -352,6 +377,8 @@ namespace WareFlow.Game.EditorTools
         }
 
         static System.Collections.Generic.List<string> shots;
+        /// <summary>The HUD left out of the pictures from a "hud:off" step on (the world alone, for model pictures).</summary>
+        static bool hudOff;
         static int next, nextAt;
         static double nextAtTime;
 
@@ -369,15 +396,19 @@ namespace WareFlow.Game.EditorTools
                 UnityEngine.Rendering.GraphicsSettings.useScriptableRenderPipelineBatching = batching;
                 cam.targetTexture = null;
                 var baseTex = Read(world, width, height);
-                var uiTex = Read(uiTarget, width, height);
                 var px = baseTex.GetPixels();
-                var ui = uiTex.GetPixels();
-                for (int i = 0; i < px.Length; i++)
+                if (!hudOff)
                 {
-                    // the panel is drawn over a clear texture: its colours come premultiplied by their cover
-                    var u = ui[i];
-                    px[i] = new Color(u.r + px[i].r * (1 - u.a), u.g + px[i].g * (1 - u.a), u.b + px[i].b * (1 - u.a), 1);
+                    var uiTex = Read(uiTarget, width, height);
+                    var ui = uiTex.GetPixels();
+                    for (int i = 0; i < px.Length; i++)
+                    {
+                        // the panel is drawn over a clear texture: its colours come premultiplied by their cover
+                        var u = ui[i];
+                        px[i] = new Color(u.r + px[i].r * (1 - u.a), u.g + px[i].g * (1 - u.a), u.b + px[i].b * (1 - u.a), 1);
+                    }
                 }
+                else for (int i = 0; i < px.Length; i++) px[i].a = 1;
                 baseTex.SetPixels(px);
                 baseTex.Apply();
                 File.WriteAllBytes(outPath, baseTex.EncodeToPNG());
