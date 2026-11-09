@@ -257,6 +257,70 @@ namespace WareFlow.Sim.Tests
             Assert.False(p.Held);
         }
 
+        [Fact(DisplayName = "a game the player set running with a page open is theirs: a decision's pause then is left to the decision, which carries on once settled")]
+        public void RunningWithAPageOpenADecisionsPauseIsTheDecisions()
+        {
+            var p = new Accessibility.ReadingPause();
+            // paused by hand, Goals opened, then running again with Goals still open
+            Assert.Equal(Act.none, p.Step(true, Pages.none, 0, true, false));
+            Assert.Equal(Act.none, p.Step(true, Pages.goals, 0, true, false));
+            Assert.Equal(Act.none, p.Step(true, Pages.goals, 2, true, false));
+            // a decision pauses it, and is settled with Goals still open: not held, so the decision's own resume goes ahead
+            Assert.Equal(Act.none, p.Step(true, Pages.goals, 0, true, true));
+            Assert.False(p.Held);
+            Assert.Equal(Act.none, p.Step(true, Pages.goals, 0, true, false));
+            Assert.False(p.Held);
+            // the same after another page's pause ended with Goals still open
+            var q = new Accessibility.ReadingPause();
+            q.Step(true, Pages.none, 2, true, false);
+            Assert.Equal(Act.pause, q.Step(true, Pages.goals, 2, true, false));
+            Assert.Equal(Act.none, q.Step(true, Pages.goals, 2, true, false));
+            Assert.Equal(Act.pause, q.Step(true, Pages.goals | Pages.dayReport, 2, true, false));
+            Assert.Equal(Act.resume, q.Step(true, Pages.goals, 0, true, false));
+            Assert.Equal(Act.none, q.Step(true, Pages.goals, 2, true, false));
+            Assert.Equal(Act.none, q.Step(true, Pages.goals, 0, true, true));
+            Assert.False(q.Held);
+        }
+
+        [Fact(DisplayName = "a page opened during a decision's pause holds it for that page only, not for the page the player chose to run with")]
+        public void ADecisionsPauseOverAChosenPageIsHeldOnlyForTheNewPage()
+        {
+            var p = new Accessibility.ReadingPause();
+            p.Step(true, Pages.none, 2, true, false);
+            Assert.Equal(Act.pause, p.Step(true, Pages.goals, 2, true, false));
+            // the player runs the game with Goals open
+            Assert.Equal(Act.none, p.Step(true, Pages.goals, 2, true, false));
+            // a decision pauses it; the help opens over it, and is closed again
+            Assert.Equal(Act.none, p.Step(true, Pages.goals, 0, true, true));
+            Assert.False(p.Held);
+            Assert.Equal(Act.none, p.Step(true, Pages.goals | Pages.help, 0, true, true));
+            Assert.True(p.Held);
+            Assert.Equal(Act.none, p.Step(true, Pages.goals, 0, true, true));
+            Assert.False(p.Held);
+            Assert.Equal(Act.none, p.Step(true, Pages.goals, 0, true, true));
+            Assert.False(p.Held);
+            // the decision settled with Goals still open: not held, so the decision's own resume goes ahead
+            Assert.Equal(Act.none, p.Step(true, Pages.goals, 0, true, false));
+            Assert.False(p.Held);
+        }
+
+        [Fact(DisplayName = "back from the title screen to the same career, a page still open is not a page opening: the speed the player chose with it stands")]
+        public void BackFromTheTitleAPageStillOpenDoesNotPauseAgain()
+        {
+            var p = new Accessibility.ReadingPause();
+            p.Step(true, Pages.none, 2, true, false);
+            Assert.Equal(Act.pause, p.Step(true, Pages.goals, 2, true, false));
+            // the player runs the game on with Goals open
+            Assert.Equal(Act.none, p.Step(true, Pages.goals, 2, true, false));
+            Assert.False(p.Held);
+            // the title screen (the HUD counts no page behind it), then back
+            Assert.Equal(Act.none, p.Step(true, Pages.none, 2, false, false));
+            Assert.Equal(Act.none, p.Step(true, Pages.goals, 2, true, false));
+            Assert.False(p.Held);
+            // a page that opens later still pauses
+            Assert.Equal(Act.pause, p.Step(true, Pages.goals | Pages.help, 2, true, false));
+        }
+
         [Fact(DisplayName = "opening and shutting pages fast never leaves the game paused: each time they are all shut it carries on at the speed it had")]
         public void FastPagesNeverLeaveTheGamePaused()
         {

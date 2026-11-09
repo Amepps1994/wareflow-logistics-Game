@@ -178,7 +178,7 @@ namespace WareFlow.Sim.UiModel
                 Add(o, FinanceRow.total, "Cash change today", o.cashChange, Format.FmtMoney(o.cashChange, true), o.cashChange >= 0 ? Tone.good : Tone.bad, CASH_TIP);
             }
             if (o.risk.count > 0) Add(o, FinanceRow.risk, "Penalties at risk", -o.risk.amount, Format.FmtMoney(-o.risk.amount), Tone.warn, null);
-            if (o.since != null) o.notes.Add($"Rewards and purchases counted from {Format.ClockString(o.since.Value)}: the ledger keeps only its newest {LEDGER_CAP} lines, and any booked earlier today dropped out of it before they could be counted.");
+            if (o.since != null) o.notes.Add($"Rewards and purchases booked today before {Format.ClockString(o.since.Value)} may be missing: the ledger keeps only its newest {LEDGER_CAP} lines, and some of today's earlier ones dropped out before they could be counted.");
             if (o.risk.count > 0) o.notes.Add(RiskNote(o.risk));
             if (sites > 1) o.notes.Add($"Cash is the company's, shared by every site. These figures are {Sites.SiteDef(s.siteId).@short}'s alone, so the cash also moves with the other sites' days.");
             return o;

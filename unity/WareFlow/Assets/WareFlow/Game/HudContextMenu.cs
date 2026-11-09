@@ -308,7 +308,12 @@ namespace WareFlow.Game
                 if (it.disabled) row.style.opacity = 0.45f;
                 int k = i;
                 row.RegisterCallback<PointerEnterEvent>(_ => SetWorldMenuActive(k, false));
-                row.RegisterCallback<ClickEvent>(_ => RunWorldMenuItem(k));
+                // (the second click of a double-click is dropped: the row is repainted, not rebuilt, so the count holds)
+                row.RegisterCallback<ClickEvent>(e =>
+                {
+                    if (e.clickCount > 1) return;
+                    RunWorldMenuItem(k);
+                });
                 worldMenuScroll.Add(row);
                 worldMenuRows.Add(row);
                 worldMenuLabels.Add(label);
@@ -448,6 +453,8 @@ namespace WareFlow.Game
             var r = a.run();
             if (r == null) return;
             if (r.ok) Sound(SoundId.click);
+            // (the guided shift's delivery given its door by this order: the player's, read at once)
+            WatchTutorialDelivery();
             if (at != null && !string.IsNullOrEmpty(r.message)) HudPingAt(at.Value, r.message, r.ok);
             else if (!r.ok) Toast(r.message, "", NotificationSeverity.warning);
             panelDirty = true;

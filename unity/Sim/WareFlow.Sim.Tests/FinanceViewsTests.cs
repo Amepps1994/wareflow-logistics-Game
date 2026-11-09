@@ -159,7 +159,7 @@ namespace WareFlow.Sim.Tests
             Assert.Equal(800, t.purchases);
             Assert.Equal((double?)s.economy.ledger[0].t, t.since);
             var f = FinanceViews.Today(s, Views.Perf(s), t, new PenaltyRisk(), 1);
-            Assert.Contains(f.notes, x => x.StartsWith($"Rewards and purchases counted from {Format.ClockString(t.since.Value)}"));
+            Assert.Contains(f.notes, x => x.StartsWith($"Rewards and purchases booked today before {Format.ClockString(t.since.Value)} may be missing"));
             Assert.Contains(f.lines, l => l.row == FinanceRow.total);
             // a ledger never trimmed reaches back to midnight
             var fresh = Create().s;

@@ -141,6 +141,8 @@ namespace WareFlow.Game
 
             /// <summary>The pages open at the last step, and the ones the pause held now is for (those it began for, and any opened since).</summary>
             ReadingPages wasOpen, heldFor;
+            /// <summary>The pages the player chose to run the game with (set going again with them open), while they stay open.</summary>
+            ReadingPages waivedPages;
             bool wasOn, waived;
 
             /// <summary>Another career on screen: whatever was held belonged to the last one.</summary>
@@ -148,6 +150,7 @@ namespace WareFlow.Game
             {
                 Held = false;
                 heldFor = ReadingPages.none;
+                waivedPages = ReadingPages.none;
                 waived = false;
             }
 
@@ -162,15 +165,18 @@ namespace WareFlow.Game
             /// </summary>
             public Act Step(bool on, ReadingPages pages, int speed, bool playing, bool othersHold)
             {
+                // behind the title screen nothing changes, not even what it remembers: back on the same career, a page still
+                // open is not a page opening (the player's speed with it stands), one shut meanwhile is shut, and a hold is
+                // let go once its pages are
+                if (!playing) return Act.none;
                 bool reading = pages != ReadingPages.none;
                 var opened = pages & ~wasOpen;
                 bool turnedOn = on && !wasOn;
                 wasOpen = pages;
                 wasOn = on;
+                waivedPages &= pages;
                 // a speed the player picked stands until its pages are shut, or another page opens
                 if (!reading || turnedOn || opened != ReadingPages.none) waived = false;
-                // behind the title screen nothing changes; back on the same career a hold is let go once its pages are shut
-                if (!playing) return Act.none;
                 if (Held)
                 {
                     // the player picked a speed: theirs until a page opens or they are all shut
@@ -179,6 +185,7 @@ namespace WareFlow.Game
                         Held = false;
                         heldFor = ReadingPages.none;
                         waived = true;
+                        waivedPages = pages;
                         return Act.none;
                     }
                     // a page opened while paused for another is read in the same pause
@@ -196,11 +203,22 @@ namespace WareFlow.Game
                     heldFor = turnedOn ? pages : opened;
                     return Act.pause;
                 }
-                // a decision's pause, kept while the page is open (its own resume waits for the page)
-                if (speed == 0 && othersHold)
+                // running with its pages open and none new: the player's choice (they set it going again, or the pause
+                // for another page ended), which stands as a speed picked while held does, so a decision's pause later is
+                // left to the decision
+                if (speed != 0)
+                {
+                    waived = true;
+                    waivedPages = pages;
+                    return Act.none;
+                }
+                // a decision's pause, kept while a page is open (its own resume waits for the page); not for one the player
+                // chose to run the game with
+                var hold = pages & ~waivedPages;
+                if (speed == 0 && othersHold && hold != ReadingPages.none)
                 {
                     Held = true;
-                    heldFor = pages;
+                    heldFor = hold;
                 }
                 return Act.none;
             }

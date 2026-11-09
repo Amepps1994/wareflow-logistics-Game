@@ -235,6 +235,20 @@ namespace WareFlow.Game
         /// <summary>The key an action is on now, as printed ("F").</summary>
         public static string Cap(string id) => KeyCap(BoundKey(id, Current));
 
+        /// <summary>
+        /// The action's key fires it: no shortcut earlier in the list is on the same key. A key a player moved a shortcut
+        /// onto before a later one came with it as its default stays with the earlier one (Resolve takes the first), and
+        /// the later one has no working key until it is given one (Settings → Controls says so).
+        /// </summary>
+        public static bool Fires(string id)
+        {
+            var kb = Current;
+            return UsedBy(BoundKey(id, kb), kb) == id;
+        }
+
+        /// <summary>The key an action is on now, as printed, when it fires it; null when another shortcut has it first.</summary>
+        public static string CapIfFires(string id) => Fires(id) ? Cap(id) : null;
+
         /// <summary>Keep new bindings in the settings (an empty set: the default keys).</summary>
         public static void Save(Dictionary<string, string> kb)
         {

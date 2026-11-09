@@ -121,6 +121,86 @@ namespace WareFlow.Sim.Tests
             Assert.Equal("", Waiting.DockWait(h.s, "D1").action);
         }
 
+        [Fact(DisplayName = "every forklift busy and a job of another's ranks first at the truck's door, which takes one forklift: that job is named, not every job on the site counted ahead")]
+        public void AJobOfAnothersTakesTheDoorFirst()
+        {
+            var (h, _, job, f1, _) = AtDock1(f2Busy: true);
+            f1.taskId = "T-other";
+            f1.status = ForkliftStatus.moving;
+            h.s.settings.forkliftsPerDoor = 1;
+            var urgent = Urgent(h, "D1");
+            // a recount elsewhere that ranks below the truck's load
+            var L = h.L();
+            var p = h.s.pallets.Values.FindFirst(x => x.loc is PalletInSlot ps && L.slots[ps.slotId]?.kind == SlotKind.rack && string.IsNullOrEmpty(x.taskId) && x.id != urgent.palletId);
+            Assert.NotNull(p);
+            var at = new EndpointSlot(((PalletInSlot)p.loc).slotId);
+            Factories.CreateTask(h.s, TaskType.recount, at, at, new TaskOpts { palletId = p.id, priority = 1 });
+            var w = Waiting.DockWait(h.s, "D1");
+            Assert.Equal($"Recounting {urgent.palletId} ranks first at Dock 1, which takes one forklift at a time with Forklifts per door at One: loading {job.palletId} starts when it is through.", w.detail);
+            Assert.Equal("Prioritize the truck (its panel) to have its pallets taken first.", w.action);
+            Assert.Equal(Tone.info, w.tone);
+        }
+
+        [Fact(DisplayName = "every forklift busy going back to loading another truck that has pallets ready at its door: this truck comes after that, and prioritizing would not change it")]
+        public void BusyForkliftsGoingBackToLoadingAnotherTruckComeFirst()
+        {
+            var (h, _, _, f1, f2) = AtDock1(f2Busy: true);
+            // TRK-2481 at Dock 2, being loaded by both forklifts, with one more load ready
+            var x = h.s.trucks["TRK-2481"];
+            Assert.NotNull(x);
+            x.assignedDock = "D2";
+            x.status = TruckStatus.loading;
+            h.s.docks["D2"].truckId = x.id;
+            var L = h.L();
+            var used = new List<string>();
+            void Load(Forklift f)
+            {
+                var p = h.s.pallets.Values.FindFirst(q => q.loc is PalletInSlot ps && L.slots[ps.slotId]?.kind == SlotKind.rack && string.IsNullOrEmpty(q.taskId) && !used.Contains(q.id));
+                Assert.NotNull(p);
+                used.Add(p.id);
+                var k = Factories.CreateTask(h.s, TaskType.load, new EndpointSlot(((PalletInSlot)p.loc).slotId), new EndpointTruck(x.id), new TaskOpts { palletId = p.id, truckId = x.id, dockId = "D2" });
+                if (f == null) return;
+                k.status = TaskStatus.active;
+                k.forkliftId = f.id;
+                f.taskId = k.id;
+                f.status = ForkliftStatus.moving;
+            }
+            Load(f1);
+            Load(f2);
+            // one load ready for two forklifts: whichever finishes first takes it, and the other comes to the rank order
+            Load(null);
+            var one = Waiting.DockWait(h.s, "D1");
+            Assert.Equal("All 2 forklifts are busy with other work; this truck's pallets are next in line by priority.", one.detail);
+            Assert.Equal("Prioritize the truck (its panel) to have its pallets taken first.", one.action);
+            // a load ready for each: both go back to TRK-2481 first, whatever the priorities
+            Load(null);
+            string before = Fingerprint(h.s);
+            var w = Waiting.DockWait(h.s, "D1");
+            Assert.Equal(before, Fingerprint(h.s));
+            Assert.Equal("All 2 forklifts are busy with other work, and FL-01 and FL-02 go back to loading TRK-2481 while it has pallets ready at the door: this truck's pallets come after that.", w.detail);
+            Assert.Equal("", w.action);
+            Assert.Equal(Tone.warn, w.tone);
+            // and a job that ranks ahead of the truck's after that: the truck's priority can change that part
+            Urgent(h);
+            var then = Waiting.DockWait(h.s, "D1");
+            Assert.Equal("All 2 forklifts are busy with other work, and FL-01 and FL-02 go back to loading TRK-2481 while it has pallets ready at the door; then 1 job ranks ahead of this truck's pallets.", then.detail);
+            Assert.Equal("Prioritize the truck (its panel) to have its pallets taken first.", then.action);
+        }
+
+        [Fact(DisplayName = "no forklift free, one held for orders, and a job of another's ranking first at the truck's one-forklift door: the fix that frees a forklift comes first, the door after")]
+        public void AHeldForkliftsFixComesBeforeTheDoorTakenFirst()
+        {
+            var (h, _, job, f1, _) = AtDock1(f2Busy: true);
+            h.s.settings.forkliftsPerDoor = 1;
+            f1.manual = true;
+            var urgent = Urgent(h, "D1");
+            var w = Waiting.DockWait(h.s, "D1");
+            Assert.Equal($"No forklift can start loading {job.palletId} now: FL-02 is on other work; FL-01 is holding position for your orders. Recounting {urgent.palletId} ranks first at Dock 1, which takes one forklift at a time with Forklifts per door at One: loading {job.palletId} starts when it is through.", w.detail);
+            Assert.Equal("Send FL-01 back to automatic work (Resume in its panel) to free it for this work.", w.action);
+            Assert.Equal(Tone.warn, w.tone);
+            Cause(w.cause, "FL-01");
+        }
+
         [Fact(DisplayName = "no forklift free for other reasons: each one named, and the fix that frees one (resume, crew)")]
         public void NoForkliftFreeForOtherReasonsEachOneNamedAndTheFix()
         {

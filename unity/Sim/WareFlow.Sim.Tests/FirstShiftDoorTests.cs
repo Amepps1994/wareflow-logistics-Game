@@ -190,6 +190,8 @@ namespace WareFlow.Sim.Tests
             // the keys as the HUD passes them (HudTutorial: Keybinds.Cap of nextIssue and lastReport, PAUSE_CAP, SPEED_CAPS): a moved key is the one named
             Assert.EndsWith("Press J to jump to each one in turn.", TutorialCopy.Step(TUTORIAL_STEP.load, v.Copy("C", "I", "J")).points[1]);
             Assert.EndsWith(" X or the Performance tab opens it again.", TutorialCopy.Step(TUTORIAL_STEP.grow, v.Copy("C", "I", "N", "X")).points[3]);
+            // a report key another shortcut has first: none named
+            Assert.EndsWith(" what to fix first. The Performance tab opens it again.", TutorialCopy.Step(TUTORIAL_STEP.grow, v.Copy("C", "I", "N", "")).points[3]);
             Assert.StartsWith("Press P to pause or resume. Keys F5 to F8 set the speed", TutorialCopy.Step(TUTORIAL_STEP.welcome, v.Copy("C", "I", "N", "Y", "P", "F5 to F8")).points[2]);
             // each is told once in the whole shift, on its own card
             for (int step = 0; step <= TUTORIAL_STEP.grow; step++)
@@ -1630,6 +1632,29 @@ namespace WareFlow.Sim.Tests
             Assert.True(mine == false);
             Assert.False(TutorialContext.MovedOnByTheAutopilot(b.s, mine));
             Assert.False(TutorialContext.MovedOnByTheAutopilot(b.s));
+        }
+
+        [Theory(DisplayName = "{0}: a delivery the player never touched is told by the player's mark (none): no guess while it waits for a door, and the autopilot's docking an hour on is read as the autopilot's")]
+        [InlineData("unit")]
+        [InlineData("classic")]
+        public void AnUnmarkedDeliveryIsToldByTheMark(string start)
+        {
+            var h = Create(tutorial: true, start: start);
+            DeliveryAtTheGate(h);
+            bool? seen = null;
+            bool guessed = false;
+            Assert.True(h.Run(Min(2 * 60), () =>
+            {
+                var t = h.s.trucks[TUTORIAL_TRUCK];
+                TutorialContext.WatchTheDelivery(h.s, ref seen);
+                if (t != null && string.IsNullOrEmpty(t.assignedDock) && seen != null) guessed = true;
+                return h.s.tutorial.step == TUTORIAL_STEP.unload;
+            }), "the autopilot docked the delivery");
+            Assert.False(guessed, "no guess for a delivery the player never touched: a dock order of theirs is told by its mark");
+            Assert.False(h.s.trucks[TUTORIAL_TRUCK].manual);
+            Assert.True(seen == true, "given its door with the shift's mark still on: the autopilot's");
+            Assert.True(TutorialContext.MovedOnByTheAutopilot(h.s, seen));
+            Assert.True(TutorialContext.MovedOnByTheAutopilot(h.s));
         }
 
         [Fact(DisplayName = "the guided shift's cards to read are the welcome, the four tab steps and growing, so Pause while reading stops the clock for them; the yard's steps, where the world must run, are not")]

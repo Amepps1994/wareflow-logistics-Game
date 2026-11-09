@@ -478,7 +478,8 @@ namespace WareFlow.Game
         /// </summary>
         void DayReportStrip(VisualElement c)
         {
-            var link = DayReports.LastReportLink(runner.Net.States, Keybinds.Cap("lastReport"), ReportOpenDay);
+            // (the key named only when it opens the report: another shortcut may have it first)
+            var link = DayReports.LastReportLink(runner.Net.States, Keybinds.CapIfFires("lastReport"), ReportOpenDay);
             int day = link.day;
             var row = Ui.Row(10);
             var open = IconBtn("calendar-clock", link.label, () => OpenDayReport(day), false, link.enabled, link.note);

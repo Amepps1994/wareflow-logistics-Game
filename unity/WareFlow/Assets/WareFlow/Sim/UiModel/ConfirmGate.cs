@@ -11,8 +11,11 @@ namespace WareFlow.Sim.UiModel
     {
         /// <summary>How long an armed order waits for its second press.</summary>
         public const double LAPSE_SECONDS = 4;
-        /// <summary>A second press sooner than this after the first is a double-click's, not a decision.</summary>
-        public const double MIN_SECONDS = 0.4;
+        /// <summary>
+        /// A second press sooner than this after the first is a double-click's, not a decision: the HUD's double-click time
+        /// (Windows' default, as HudPages4.DOUBLE_CLICK, FloorOnce and WorldClick have it).
+        /// </summary>
+        public const double MIN_SECONDS = 0.5;
 
         string key;
         double armedAt;

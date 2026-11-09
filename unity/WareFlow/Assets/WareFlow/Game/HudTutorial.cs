@@ -41,6 +41,17 @@ namespace WareFlow.Game
         /// </summary>
         bool? tutorialDockedByAutopilot;
 
+        /// <summary>
+        /// Who gives the guided shift's delivery its door, read now (TutorialContext.WatchTheDelivery): every frame, and at
+        /// once after an order the HUD runs, so the player's own dock order is read as theirs even when the next tick moves
+        /// the shift on to its unload before the next frame.
+        /// </summary>
+        void WatchTutorialDelivery()
+        {
+            var s = runner?.Net?.Active?.state;
+            if (s != null) TutorialContext.WatchTheDelivery(s, ref tutorialDockedByAutopilot);
+        }
+
         /// <summary>The room the left column leaves under itself at the window's foot.</summary>
         const float LeftStackFoot = 12;
 
@@ -119,7 +130,7 @@ namespace WareFlow.Game
             // who gives the delivery its door, read every frame until the shift is on the unload, so the step the yard
             // autopilot brings is told from the player's though the player moved the delivery to staging (Truck.manual set):
             // TutorialContext.WatchTheDelivery, read as the step changes below
-            TutorialContext.WatchTheDelivery(s, ref tutorialDockedByAutopilot);
+            WatchTutorialDelivery();
             var tut = s.tutorial;
             if (tut == null || !tut.active || runner.InTitle)
             {
@@ -165,7 +176,8 @@ namespace WareFlow.Game
             string dock = v.dock;
             // the roof's, the Operations view's, Needs attention's and the day report's keys as the player has bound them
             // (Settings → Controls), and the pause and speed keys, which stay where they are (Keybinds.PAUSE_CAP, SPEED_CAPS)
-            string roofKey = Keybinds.Cap("roof"), opsKey = Keybinds.Cap("operations"), nextKey = Keybinds.Cap("nextIssue"), reportKey = Keybinds.Cap("lastReport");
+            // (the report's key only when it opens the report, "" for none: another shortcut may have it first)
+            string roofKey = Keybinds.Cap("roof"), opsKey = Keybinds.Cap("operations"), nextKey = Keybinds.Cap("nextIssue"), reportKey = Keybinds.CapIfFires("lastReport") ?? "";
             var copy = TutorialCopy.Step(step, v.Copy(roofKey, opsKey, nextKey, reportKey, Keybinds.PAUSE_CAP, Keybinds.SPEED_CAPS));
             // a tab step explains the tab once it is the open view
             bool tabOpen = copy.tab != null && selected == null && tab != null && tab.Value.ToString() == copy.tab.Value.ToString();

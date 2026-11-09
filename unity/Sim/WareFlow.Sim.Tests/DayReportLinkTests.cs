@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using WareFlow.Sim.Config;
+using WareFlow.Sim.Systems;
 using WareFlow.Sim.UiModel;
 using Xunit;
 using static WareFlow.Sim.Config.Balance;
@@ -68,6 +70,34 @@ namespace WareFlow.Sim.Tests
             Assert.Equal(first, Fixture.ToJson(DayReports.DayReportOf(states, 5)).ToString());
             Assert.Equal(18, DayReports.LastReportLink(states).day);
             Assert.Equal(14, states[0].economy.days.Count);
+        }
+
+        [Fact(DisplayName = "an older day's card opened again leaves out today's off-peak terms, and a services line the full log may have cut short")]
+        public void AnOlderDaysCardLeavesOutWhatTodaysStateCannotTell()
+        {
+            var s = SiteWith("southfield", 3, 4);
+            var states = new List<GameState> { s };
+            Contract deal = null;
+            foreach (var c in s.contracts.active.ValuesInPlace)
+                if (deal == null && c.status == ContractStatus.active && c.terms.inPerDay > 0) deal = c;
+            Assert.NotNull(deal);
+            // off-peak deliveries agreed now: the newest day's card names them, an older day's does not (no record of then)
+            deal.terms.offPeak = true;
+            Assert.Contains(DayReports.YourChoices(states, 4), x => x.StartsWith("Off-peak deliveries"));
+            Assert.DoesNotContain(DayReports.YourChoices(states, 3, false), x => x.StartsWith("Off-peak deliveries"));
+            deal.terms.offPeak = null;
+            // a full maintenance log of day 3 only: services that day may have dropped out of it before the first kept
+            double at = WeatherSystem.DayStartTime(3) + 600;
+            for (int i = 0; i < SERVICE.logSize; i++)
+                s.maintenance.log.Add(new MaintenanceEntry { at = at + i, forkliftId = "FL-01", kind = MaintenanceKind.serviced, cost = 100 });
+            Assert.Contains(DayReports.YourChoices(states, 3), x => x.StartsWith("Services"));
+            Assert.DoesNotContain(DayReports.YourChoices(states, 3, false), x => x.StartsWith("Services"));
+            // the newest day's card opened again the next day, once that day's own entries push the full log on: cut short too
+            s.maintenance.log.RemoveAt(0);
+            s.maintenance.log.Add(new MaintenanceEntry { at = WeatherSystem.DayStartTime(4) + 600, forkliftId = "FL-02", kind = MaintenanceKind.serviced, cost = 100 });
+            Assert.DoesNotContain(DayReports.YourChoices(states, 3, true, true), x => x.StartsWith("Services"));
+            // (the original's reading, which the recordings compare, keeps it)
+            Assert.Contains(DayReports.YourChoices(states, 3), x => x.StartsWith("Services"));
         }
 
         [Fact(DisplayName = "the first midnight in the simulation gives the link its day, and building the report again changes nothing")]

@@ -473,6 +473,9 @@ namespace WareFlow.Game
         List<(string[] keys, string v)> OvHelpKeys()
         {
             string K(string id) => Keybinds.Cap(id);
+            // a new shortcut whose key another one had first (moved there before it came) has no working key: a dash, and a
+            // line below says which
+            string N(string id) => Keybinds.CapIfFires(id) ?? "–";
             // Shift goes back only on a letter with a capital (HudKeys.Shortcut): Shift on a digit or a symbol types another
             // character, and a symbol typed with Shift always goes forward
             string next = Keybinds.BoundKey("nextIssue", Keybinds.Current);
@@ -487,10 +490,10 @@ namespace WareFlow.Game
                 (new[] { K("nextIssue") }, $"Next thing that needs attention{back}"),
                 // by the character typed (HudKeys.Shortcut), wherever the layout puts it
                 (new[] { "[", "]" }, "Previous / next site"),
-                (new[] { K("tabOverview"), K("tabContracts"), K("tabStock"), K("tabStaff"), K("tabUpgrades"), K("tabPerformance") }, "The Overview, Contracts, Stock, Staff, Upgrades and Performance tabs, in that order (again to close)"),
+                (new[] { N("tabOverview"), N("tabContracts"), N("tabStock"), N("tabStaff"), N("tabUpgrades"), N("tabPerformance") }, "The Overview, Contracts, Stock, Staff, Upgrades and Performance tabs, in that order (again to close)"),
                 (new[] { K("goals") }, "Goals and achievements (again to close)"),
                 (new[] { K("schedule") }, "Dock schedule (again to close)"),
-                (new[] { K("lastReport") }, "The last day report again, after its card is closed (again to close)"),
+                (new[] { N("lastReport") }, "The last day report again, after its card is closed (again to close)"),
                 (new[] { K("page") }, "Close the open page, or open the last one again"),
                 (new[] { HelpKeyAt(k => k.wKey, "W"), HelpKeyAt(k => k.aKey, "A"), HelpKeyAt(k => k.sKey, "S"), HelpKeyAt(k => k.dKey, "D") }, "Pan (arrow keys too)"),
                 (new[] { HelpKeyAt(k => k.qKey, "Q"), HelpKeyAt(k => k.eKey, "E") }, "Rotate 90°"),
@@ -512,9 +515,24 @@ namespace WareFlow.Game
                 rows.Add((clash.ToArray(), clash.Count == 1
                     ? "On this keyboard this key pans, rotates or sets the speed, so its shortcut does not fire from it: move the shortcut in Settings → Controls"
                     : "On this keyboard these keys pan, rotate or set the speed, so their shortcuts do not fire from them: move the shortcuts in Settings → Controls"));
+            // a shortcut that came after a key had been moved onto its default one: that key does the other, so this has none
+            foreach (var def in Keybinds.SHORTCUTS)
+            {
+                if (Keybinds.Fires(def.id)) continue;
+                string key = Keybinds.BoundKey(def.id, Keybinds.Current);
+                var first = Keybinds.DefOf(Keybinds.UsedBy(key, Keybinds.Current));
+                rows.Add((new[] { K(def.id) }, $"Does “{HelpShort(first.label)}”, which comes first, so “{HelpShort(def.label)}” has no key of its own: give it one in Settings → Controls"));
+            }
             if (DevToolsOn) rows.Add((new[] { "`" }, "Debug panel (with developer tools on)"));
             if (WindowState.Available) rows.Add((new[] { "F11" }, "Fullscreen (Alt+Enter too)"));
             return rows;
+        }
+
+        /// <summary>A shortcut's label without its note in brackets ("Staff tab (again to close)" → "Staff tab").</summary>
+        static string HelpShort(string label)
+        {
+            int cut = label.IndexOf(" (", StringComparison.Ordinal);
+            return cut > 0 ? label.Substring(0, cut) : label;
         }
 
         /// <summary>What the help shows that can change while it is open: the keys as bound and printed, and the list it puts first.</summary>
@@ -1043,8 +1061,9 @@ namespace WareFlow.Game
             // an upgrade bought the day before: what it was expected to ease, and what this day showed (the Upgrades tab
             // notes it in the runner's store with the session on screen; another career, a load or another site is a new one)
             var after = DayReports.AfterAction(states, runner.Decisions.All, runner.Session, day);
-            // services, off-peak deliveries and rebookings that day, with what the day showed
-            var choices = DayReports.YourChoices(states, day);
+            // services, off-peak deliveries and rebookings that day, with what the day showed (an older day's card, opened
+            // again from Previous days, leaves out what today's state cannot tell of that day)
+            var choices = DayReports.YourChoices(states, day, day == OvLastDay(net), true);
             // LeftStack.module.css .report: the edge in green 500, amber 500 or red 500 by the day's tone; pos/neg in green or red 700
             var edge = r.tone == Tone.bad ? Theme.Red500 : r.tone == Tone.warn ? Theme.Amber500 : Theme.Green500;
             var good = Theme.Green700;

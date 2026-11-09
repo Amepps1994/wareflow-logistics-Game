@@ -35,7 +35,7 @@ namespace WareFlow.Sim.UiModel
         public string opsKey;
         /// <summary>The key for the next thing that needs attention, as the player has bound it (null: N).</summary>
         public string nextKey;
-        /// <summary>The key that opens the last day report again, as the player has bound it (null: Y).</summary>
+        /// <summary>The key that opens the last day report again, as the player has bound it (null: Y; "": none, another shortcut has it first).</summary>
         public string reportKey;
         /// <summary>The pause key and the speed keys as the HUD names them (null: Space, and 1 to 4); neither can be moved.</summary>
         public string pauseKey, speedKeys;
@@ -283,7 +283,7 @@ namespace WareFlow.Sim.UiModel
                             "Level 3 and 75 reputation: a distribution centre for artics and large contracts.",
                             "New sites open as you level up and build reputation. The Goals tab shows what to aim for next, with a reward for each.",
                             // the end-of-day card (HudOverlays.WatchDayReport, on unless Settings → Day report is off) and the way back to it
-                            $"Each day closes at midnight with a day report: the money, the on-time record, the XP earned and what to fix first. {v.reportKey ?? "Y"} or the Performance tab opens it again.",
+                            $"Each day closes at midnight with a day report: the money, the on-time record, the XP earned and what to fix first. {(v.reportKey == "" ? "The Performance tab" : $"{v.reportKey ?? "Y"} or the Performance tab")} opens it again.",
                         },
                     };
             }

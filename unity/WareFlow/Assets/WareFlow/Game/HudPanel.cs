@@ -309,6 +309,9 @@ namespace WareFlow.Game
             var r = run();
             if (r == null) return;
             if (r.ok) Sound(SoundId.click);
+            // the guided shift's delivery given its door by this order is read as the player's at once, before a tick can
+            // move the shift on (HudTutorial: TutorialContext.WatchTheDelivery)
+            WatchTutorialDelivery();
             // beside the pointer, done or refused (HudContextMenu.cs)
             RunResultPing(r, done);
             panelDirty = true;
@@ -403,10 +406,11 @@ namespace WareFlow.Game
                 // NavTabs .badge: white numerals on the darker green, or on red when something is wrong (.alarm)
                 badge.style.backgroundColor = alarm ? Theme.Red700 : Theme.Green700;
             }
-            // each tab's hint names its key as bound now (Settings → Controls moves them)
+            // each tab's hint names its key as bound now (Settings → Controls moves them), unless another shortcut has it first
             foreach (var (id, _, hint) in TABS)
             {
-                string tip = $"{hint} ({Keybinds.Cap(Keybinds.TabKeyId(id))})";
+                string key = Keybinds.CapIfFires(Keybinds.TabKeyId(id));
+                string tip = key != null ? $"{hint} ({key})" : hint;
                 var (button, _) = tabButtons[id];
                 if (button.tooltip != tip) button.tooltip = tip;
             }

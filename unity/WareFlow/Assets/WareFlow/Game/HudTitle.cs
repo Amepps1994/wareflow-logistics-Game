@@ -593,7 +593,8 @@ namespace WareFlow.Game
             Line("Pause for decisions", "Stops the clock when an event needs your call, and carries on once you decide.", Toggle("pauseForDecisions", GameSettings.PauseForDecisions));
             Line("Pause in the background", "On: pauses when you switch to another window and carries on when you come back. Off: keeps running while the window can be seen (on a second monitor, say); a minimized window always stops.", Toggle("pauseInBackground", GameSettings.PauseInBackground));
             Line("Check for updates", "Look for a newer version when the game starts", Toggle("updateCheck", GameSettings.UpdateCheck));
-            Line("Day report", $"A summary of each day when it closes at midnight. Either way, {Keybinds.Cap("lastReport")} or the Performance tab opens the last one again.", Toggle("dayReport", GameSettings.DayReport));
+            string reportKey = Keybinds.CapIfFires("lastReport");
+            Line("Day report", $"A summary of each day when it closes at midnight. Either way, {(reportKey != null ? $"{reportKey} or " : "")}the Performance tab opens the last one again.", Toggle("dayReport", GameSettings.DayReport));
             // high contrast, the camera's speed and pause while reading (HudAccess)
             BuildAccessSettings(c, Section, Line);
             Section("Display");

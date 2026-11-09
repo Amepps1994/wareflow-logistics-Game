@@ -241,7 +241,9 @@ namespace WareFlow.Sim.UiModel
             var t = s.trucks[TUTORIAL_TRUCK];
             if (t == null) byAutopilot = null;
             else if (!string.IsNullOrEmpty(t.assignedDock)) byAutopilot = t.tutorial || !t.manual;
-            else byAutopilot = s.settings.autopilot && !ShiftHoldsTheYard(s) && !t.hold && !ProgressionSystem.KeptForThePlayer(s, t);
+            // (the guess only for a delivery the player's own order has marked, which the mark would read as the player's;
+            // an unmarked one is told by the mark: null)
+            else byAutopilot = t.manual ? s.settings.autopilot && !ShiftHoldsTheYard(s) && !t.hold && !ProgressionSystem.KeptForThePlayer(s, t) : (bool?)null;
         }
 
         /// <summary>
