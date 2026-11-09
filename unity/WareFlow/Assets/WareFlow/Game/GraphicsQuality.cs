@@ -52,6 +52,14 @@ namespace WareFlow.Game
             public string renderer;
             /// <summary>The post look in Resources (PostStack: its bloom catches lamps, windows and signs at night); null for none (Low).</summary>
             public string post;
+            /// <summary>URP's screen-space reflections (PostStack): 2 always (Ultra), 1 only while the ground is wet (High), 0 never.</summary>
+            public int reflections;
+            /// <summary>
+            /// Real lights for the lamps after dark (WorldNight): 2 every lamp, the hall's high-bay lamps too (Ultra); 1 the
+            /// yard's lamps and the dock floodlights (High); 0 none, the lamplight drawn as pools on the ground alone.
+            /// Changing it rebuilds the static world (WorldView.StaticKey).
+            /// </summary>
+            public int lamps;
             /// <summary>8-bit dithering of the final picture, against banding in night skies and fog.</summary>
             public bool dithering;
             /// <summary>Concrete slabs and grain on the ground, and the wear decals over it.</summary>
@@ -77,7 +85,7 @@ namespace WareFlow.Game
                     {
                         scale = 1, shadows = true, shadowMap = 4096, shadowDistance = 340, cascades = 3, softShadows = SoftShadowQuality.High, msaa = 4,
                         antialiasing = AntialiasingMode.None, antialiasingQuality = AntialiasingQuality.High, renderer = RENDERER_ULTRA, post = "WareFlowPostUltra",
-                        dithering = true, groundTexture = true, anisotropy = 16, detail = 2,
+                        dithering = true, groundTexture = true, anisotropy = 16, detail = 2, reflections = 2, lamps = 2,
                     };
                 case "balanced":
                     return new Preset
@@ -98,7 +106,7 @@ namespace WareFlow.Game
                     {
                         scale = 1, shadows = true, shadowMap = 2048, shadowDistance = 300, cascades = 2, softShadows = SoftShadowQuality.Medium, msaa = 2,
                         antialiasing = AntialiasingMode.None, antialiasingQuality = AntialiasingQuality.High, renderer = RENDERER_HIGH, post = "WareFlowPost",
-                        dithering = true, groundTexture = true, anisotropy = 8, detail = 2,
+                        dithering = true, groundTexture = true, anisotropy = 8, detail = 2, reflections = 1, lamps = 1,
                     };
             }
         }
@@ -107,6 +115,12 @@ namespace WareFlow.Game
 
         /// <summary>The world detail of the Graphics setting now (see <see cref="Preset.detail"/>).</summary>
         public static int Detail => Of(GameSettings.Graphics).detail;
+
+        /// <summary>The lamps' real lights for the Graphics setting now (see <see cref="Preset.lamps"/>).</summary>
+        public static int Lamps => Of(GameSettings.Graphics).lamps;
+
+        /// <summary>What the static world is built for (WorldView.StaticKey): the world detail and the lamps' lights.</summary>
+        public static int WorldKey => Detail * 10 + Lamps;
 
         /// <summary>The world's resolution as a share of the display's, from the Graphics, Upscaling and Render scale settings.</summary>
         public static float RenderScale
@@ -122,8 +136,10 @@ namespace WareFlow.Game
         /// <summary>Apply the settings: the render pipeline's in a player build, the camera's and the light's wherever the game plays (see above).</summary>
         public static void Apply()
         {
-            // the detail level goes to the shaders everywhere, the editor's pictures included
+            // the detail level goes to the shaders everywhere, the editor's pictures included, and with it the surface
+            // detail's textures (SurfaceTextures: 512 texels on Ultra and High, 256 on Balanced, none on Low)
             Shader.SetGlobalFloat("_WfDetail", Detail);
+            SurfaceTextures.Apply(Detail);
             var p = Of(GameSettings.Graphics);
             fitPreset = p;
             fitStep = NO_FIT;
@@ -180,7 +196,7 @@ namespace WareFlow.Game
                 data.antialiasingQuality = p.antialiasingQuality;
                 data.dithering = p.dithering;
                 data.stopNaN = false;
-                PostStack.Apply(cam, p.post);
+                PostStack.Apply(cam, p.post, p.reflections);
             }
             var sun = Sun();
             if (sun != null) sun.GetUniversalAdditionalLightData().softShadowQuality = p.softShadows;

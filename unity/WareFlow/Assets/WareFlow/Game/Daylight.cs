@@ -65,21 +65,27 @@ namespace WareFlow.Game
         // across the view rather than away from it. At the clock's normal speed (an hour in six minutes) the swing is about
         // 0.15° a second. The golden hour is longer (a key at 17:42) and warmer, from the left, with long shadows across the
         // picture. The night keys are the original's.
+        //
+        // The balance of sun and sky by day is a clear day's: on open ground the sun gives about two and a half to three
+        // times the light of the whole sky, so a shadow reads clearly darker and cooler (the sky's blue alone) and a wall
+        // turned from the sun is lit by the sky and the ground's bounce. (2.2.0 had the sky's light stronger than the
+        // sun's on the ground, which left midday flat and shadows faint.) Cloud gives the light back to the sky
+        // (WithWeather), so an overcast day is soft and even, as it is.
         static readonly Key[] KEYS =
         {
             Night(0, 1.65f, 58),
             Night(4.8f, 0.55f, 30),
             // dawn: a low pink sun from the east (the view's right), a little mist lying in the yard
-            K(5.9f, "#ffb59a", 1.15f, 0.2f, 9, "#c9c4e6", "#77789c", 1.32f, "#cbc6e2", 0.45f, 1.04f, 0.05f, 0.22f, 0.16f),
-            K(7.2f, "#ffe6c8", 2.3f, 0.55f, 26, "#edf0f5", "#b3b1aa", 1.5f, "#e6e8ea", 0, 1.04f, 0.08f, 0.08f, 0.05f),
+            K(5.9f, "#ffb59a", 1.7f, 0.2f, 9, "#c9c4e6", "#77789c", 1.05f, "#cbc6e2", 0.45f, 1.04f, 0.05f, 0.22f, 0.16f),
+            K(7.2f, "#ffe6c8", 3.1f, 0.55f, 26, "#e4ebf5", "#b3b1aa", 0.88f, "#e6e8ea", 0, 1.05f, 0.08f, 0.08f, 0.05f),
             // late morning: three-quarter light from behind the view's right
-            K(10.4f, "#fff6ea", 2.4f, 0.95f, 50, "#f0f4f8", "#b6b3aa", 1.45f, "#eceeed", 0, 1.05f, 0.11f, 0.02f),
+            K(10.4f, "#fff6ea", 3.4f, 0.95f, 50, "#dde8f5", "#b6b3aa", 0.78f, "#eceeed", 0, 1.07f, 0.1f, 0.02f),
             // early afternoon: past the camera's back, three-quarter light from behind the left
-            K(12.9f, "#fffaf3", 2.4f, 2.5f, 57, "#f2f5f8", "#b6b3aa", 1.45f, "#eef0ee", 0, 1.06f, 0.12f, 0),
-            K(16.5f, "#fff2df", 2.4f, 2.85f, 38, "#f1f3f6", "#b8b3a8", 1.45f, "#ecece8", 0, 1.05f, 0.1f, 0.05f),
+            K(12.9f, "#fffaf3", 3.4f, 2.5f, 57, "#dfe9f5", "#b6b3aa", 0.78f, "#eef0ee", 0, 1.08f, 0.1f, 0),
+            K(16.5f, "#fff2df", 3.4f, 2.85f, 38, "#e1e8f3", "#b8b3a8", 0.8f, "#ecece8", 0, 1.07f, 0.09f, 0.05f),
             // golden hour: longer and warmer than the original's, from the left
-            K(17.7f, "#ffd7a0", 2.7f, 2.98f, 25, "#ebe9ef", "#b2a99c", 1.35f, "#f0e3d0", 0, 1.08f, 0.1f, 0.2f),
-            K(18.8f, "#ffa84e", 3.2f, 3.1f, 13, "#dcdcea", "#a99c8f", 1.12f, "#f2d8b8", 0.15f, 1.12f, 0.09f, 0.3f),
+            K(17.7f, "#ffd7a0", 3.8f, 2.98f, 25, "#dfe1ec", "#b2a99c", 0.78f, "#f0e3d0", 0, 1.08f, 0.08f, 0.2f),
+            K(18.8f, "#ffa84e", 4.3f, 3.1f, 13, "#d4d6e8", "#a99c8f", 0.72f, "#f2d8b8", 0.15f, 1.12f, 0.08f, 0.3f),
             // the blue hour
             K(20.1f, "#ff9a7a", 0.7f, 3.25f, 3, "#8f93bd", "#4a4f74", 1.28f, "#5d6491", 0.75f, 1, 0.05f, -0.26f),
             Night(21.2f, 2.75f, 30),
@@ -109,8 +115,9 @@ namespace WareFlow.Game
             float day = 1 - d.night;
             if (cloud > 0)
             {
-                d.sunIntensity *= 1 - 0.6f * cloud;
-                d.hemiIntensity *= 1 + 0.1f * cloud * day;
+                // the sun's light goes to the sky: under full cloud the whole sky glows evenly and the sun barely shows
+                d.sunIntensity *= 1 - 0.72f * cloud;
+                d.hemiIntensity *= 1 + 1.5f * cloud * day;
                 var grey = Color.Lerp(CLOUD_SKY, NIGHT_CLOUD, d.night);
                 d.sky = Color.Lerp(d.sky, grey, cloud * 0.85f);
                 var greyH = Color.Lerp(CLOUD_HORIZON, NIGHT_CLOUD, d.night);
@@ -181,11 +188,11 @@ namespace WareFlow.Game
         /// <summary>How strongly the original's soft room environment lit everything by day and at night, and its light as an even grey.</summary>
         const float ENV_DAY = 0.5f, ENV_NIGHT = 0.12f, ENV_RADIANCE = 0.8f;
         /// <summary>
-        /// By day the even grey is trimmed by this much (it lit every face alike, which flattened midday); the sun is a
-        /// little stronger in the keys to make up for it on lit faces, so only what faces away from the sun reads darker.
-        /// Night keeps the original's.
+        /// By day the even grey is trimmed to this share (it lit every face alike, which flattened midday): a little
+        /// light from everywhere for the inside corners the sky and the ground both miss; the sun is stronger in the
+        /// keys, so a clear day has a clear day's contrast. Night keeps the original's.
         /// </summary>
-        const float EVEN_TRIM = 0.85f;
+        const float EVEN_TRIM = 0.3f;
         /// <summary>Shadow strength by day (the original's 0.75, a touch more for modelling) and at night.</summary>
         const float DAY_SHADOW = 1f, NIGHT_SHADOW = 0.45f;
         /// <summary>

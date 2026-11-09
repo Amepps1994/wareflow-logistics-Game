@@ -80,15 +80,19 @@ namespace WareFlow.Game.EditorTools
         public const string VertexMaterialPath = "Assets/WareFlow/Resources/WareFlowVertexLit.mat";
         public const string OverlayShaderPath = "Assets/WareFlow/Shaders/Overlay.shader";
         public const string OverlayMaterialPath = "Assets/WareFlow/Resources/WareFlowOverlay.mat";
+        public const string SurfaceBakeShaderPath = "Assets/WareFlow/Shaders/SurfaceBake.shader";
+        public const string SurfaceBakeMaterialPath = "Assets/WareFlow/Resources/WareFlowSurfaceBake.mat";
 
         /// <summary>
         /// The game's own materials in Resources, so their shaders go into a player build with them: the models'
-        /// vertex-colour material and the markers' overlay. The render tiers' hand-made assets are checked here too.
+        /// vertex-colour material, the markers' overlay and the surface detail's generator. The render tiers' hand-made assets are checked here too.
         /// </summary>
         public static void EnsureMaterials()
         {
             EnsureMaterial(ShaderPath, VertexMaterialPath, "WareFlowVertexLit");
             EnsureMaterial(OverlayShaderPath, OverlayMaterialPath, "WareFlowOverlay");
+            // the surface detail's generator (SurfaceTextures), drawn once at start into a texture array
+            EnsureMaterial(SurfaceBakeShaderPath, SurfaceBakeMaterialPath, "WareFlowSurfaceBake");
             AssetDatabase.SaveAssets();
             CheckRenderTiers();
         }
@@ -194,8 +198,11 @@ namespace WareFlow.Game.EditorTools
                     rig.target = WorldView.W(double.Parse(xz[0], System.Globalization.CultureInfo.InvariantCulture), 0, double.Parse(xz[1], System.Globalization.CultureInfo.InvariantCulture));
                 }
                 rig.Apply();
-                // the Graphics setting's camera, post look and sun filter (High by default), as the game's play mode has them
+                // the Graphics setting's camera, post look and sun filter (High by default), as the game's play mode has them,
+                // and its surface detail
                 GraphicsQuality.ApplyCamera(cam);
+                Shader.SetGlobalFloat("_WfDetail", GraphicsQuality.Detail);
+                SurfaceTextures.Apply(GraphicsQuality.Detail);
                 var sim = new Simulation(InitialState.CreateInitialState(new NewGameOptions { tutorial = false, seed = 20481, unit = unit }));
                 for (int i = 0; i < ticks; i++)
                 {

@@ -24,6 +24,13 @@ namespace WareFlow.Game
     /// for profiles it finds in the project (one with high-quality filtering, one without). The game draws with a copy
     /// made here, so the strength can change every frame without touching the asset (or saving it from the editor).
     /// The URP asset's own volume profile is the neutral DefaultVolumeProfile, so nothing else applies.
+    ///
+    /// The Ultra and High looks also carry URP's screen-space reflections (its renderer feature is on the Ultra and
+    /// High renderers; the scripting define URP_SCREEN_SPACE_REFLECTION turns the feature on in URP 17.6): wet ground,
+    /// puddles, the hall's sealed floor and glossy paint reflect what stands on and around them, where the sky
+    /// cubemap alone could only give them the sky. Ultra traces at half resolution with a depth pyramid and a Gaussian
+    /// blur for rough reflections; High at half resolution with a cheaper linear march and box blur, and only while the
+    /// ground is wet (<see cref="Wet"/>), when the reflections matter most, so a dry day costs the integrated GPUs nothing.
     /// </summary>
     public static class PostStack
     {
@@ -33,6 +40,9 @@ namespace WareFlow.Game
             public VolumeProfile profile;
             public Bloom bloom;
             public float nightBloom;
+#if URP_SCREEN_SPACE_REFLECTION
+            public ScreenSpaceReflectionVolumeSettings ssr;
+#endif
         }
 
         /// <summary>
@@ -42,7 +52,9 @@ namespace WareFlow.Game
         static readonly Dictionary<string, Look> looks = new Dictionary<string, Look>();
         static Look look;
         static Volume volume;
-        static float night;
+        static float night, wet;
+        /// <summary>When the screen-space reflections run (the preset's): 0 never, 1 while the ground is wet, 2 always.</summary>
+        static int reflections;
 
         /// <summary>Below this much night the bloom is off, so dusk and dawn do not pay for a bloom nobody sees.</summary>
         const float NIGHT_FROM = 0.02f;
@@ -67,8 +79,9 @@ namespace WareFlow.Game
         /// (null: URP's neutral defaults then apply). Called from GraphicsQuality.ApplyCamera whenever the Graphics
         /// setting changes; the Volume is made the first time, and again after a scene change took the old one.
         /// </summary>
-        public static void Apply(Camera cam, string post)
+        public static void Apply(Camera cam, string post, int reflect = 0)
         {
+            reflections = reflect;
             if (cam == null) return;
             if (volume == null || volume.gameObject != cam.gameObject)
             {
@@ -88,6 +101,29 @@ namespace WareFlow.Game
             volume.sharedProfile = look != null ? look.profile : null;
             volume.enabled = look != null;
             Night = night;
+            Reflect();
+        }
+
+        /// <summary>How wet the ground is (WorldWeather, 0..1): on High the screen-space reflections run only while it is wet.</summary>
+        public static float Wet
+        {
+            get => wet;
+            set
+            {
+                wet = value;
+                Reflect();
+            }
+        }
+
+        /// <summary>The reflections on or off for the preset and the weather (a parameter's value is a plain field: setting it costs nothing).</summary>
+        static void Reflect()
+        {
+#if URP_SCREEN_SPACE_REFLECTION
+            if (look == null || look.ssr == null) return;
+            bool on = reflections >= 2 || (reflections == 1 && wet > 0.05f);
+            var mode = on ? ScreenSpaceReflectionVolumeSettings.ReflectionMode.OpaquesOnly : ScreenSpaceReflectionVolumeSettings.ReflectionMode.Disabled;
+            if (look.ssr.mode.value != mode) look.ssr.mode.value = mode;
+#endif
         }
 
         /// <summary>The runtime copy of a post look, made the first time it is asked for (a neutral, empty one if the asset is missing).</summary>
@@ -111,6 +147,9 @@ namespace WareFlow.Game
                 }
             profile.TryGet(out Bloom bloom);
             var made = new Look { profile = profile, bloom = bloom, nightBloom = bloom != null ? bloom.intensity.value : 0 };
+#if URP_SCREEN_SPACE_REFLECTION
+            profile.TryGet(out made.ssr);
+#endif
             looks[name] = made;
             return made;
         }

@@ -13,6 +13,12 @@ namespace WareFlow.Game
     /// the warehouse lit from within, so whatever stands inside the building gets extra light and the cutaway reads at
     /// night (VertexLit's indoor light, a test of the world position against the building's box).
     ///
+    /// On Ultra and High the lamps are real lights as well (GraphicsQuality.Preset.lamps): a spot light under each yard
+    /// lamp and dock floodlight (and on Ultra each high-bay lamp in the hall), shadowless, through URP's Forward+ light
+    /// loop, so a lorry, a forklift or a person walking under a lamp is lit by it, the light falls off over its pool,
+    /// walls take it, and wet ground and puddles shine with it. Those pools are then the lights' own (their decals are
+    /// not drawn); Balanced and Low keep the decals alone, which cost next to nothing.
+    ///
     /// The glow goes on after VertexLit's tone map, so after dark lit windows and lamps pass 1.0 and the bloom (PostStack,
     /// threshold about 1.1) catches them and nothing else: the shader globals _WfGlow (the parts' glow, 0 by day, 2.5 at
     /// night) and _WfNight (0..1, which also fades in Overlay's _HdrBoost on lamp heads) are set here.
@@ -32,6 +38,11 @@ namespace WareFlow.Game
         static Material poolMat, beamMat;
         static Mesh beamForklift, beamTractor;
         static readonly List<MeshRenderer> poolRenderers = new List<MeshRenderer>();
+        /// <summary>The lamps' real lights (Ultra and High), and each one's strength at full night.</summary>
+        static readonly List<(Light light, float full)> lampLights = new List<(Light, float)>();
+        /// <summary>The ground's light at the middle of a lamp's pool at full night (in the units of the sun's light: about a third of a clear noon's).</summary>
+        const float LAMP_LIGHT = 0.42f;
+        static readonly Color LAMP_COLOUR = Palette.Hex("#ffd2a0");
         float night;
 
         /// <summary>
@@ -58,8 +69,11 @@ namespace WareFlow.Game
         /// Pools of lamplight on the ground, merged into one mesh: discs whose light falls off from the middle (the
         /// original's glow texture: full, half at a third of the way out, a sixth at two thirds, none at the rim).
         /// </summary>
-        Transform LightPools(Transform parent, IEnumerable<PoolSpot> spots, string name = "Lamplight")
+        Transform LightPools(Transform parent, IEnumerable<PoolSpot> spots, string name = "Lamplight", float lampHeight = 0, bool indoor = false)
         {
+            // real lights in place of the decals, where the Graphics setting draws them (lamps 2: all; 1: outdoors only)
+            int lamps = GraphicsQuality.Lamps;
+            if (lampHeight > 0 && (lamps >= 2 || (lamps == 1 && !indoor))) return LampLights(parent, spots, name, lampHeight);
             const int SEG = 24;
             float[] radii = { 0, 0.35f, 0.7f, 1 };
             float[] alphas = { 1, 0.55f, 0.16f, 0 };
@@ -99,6 +113,38 @@ namespace WareFlow.Game
             poolRenderers.Add(mr);
             mr.enabled = night > 0.01f;
             return t;
+        }
+
+        /// <summary>
+        /// Spot lights so high over each pool, pointing down, their cones reaching a little past the pool's edge and their
+        /// strength set so the middle of the pool gets LAMP_LIGHT; off by day, faded in with the night (SetNight).
+        /// </summary>
+        Transform LampLights(Transform parent, IEnumerable<PoolSpot> spots, string name, float height)
+        {
+            var root = new GameObject(name).transform;
+            root.SetParent(parent, false);
+            foreach (var p in spots)
+            {
+                var go = new GameObject("Lamp");
+                go.transform.SetParent(root, false);
+                go.transform.localPosition = W(p.x, p.y + height, p.z);
+                go.transform.localRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
+                var l = go.AddComponent<Light>();
+                l.type = LightType.Spot;
+                float reach = p.r * 1.25f;
+                l.spotAngle = Mathf.Clamp(2 * Mathf.Atan(reach / height) * Mathf.Rad2Deg, 20, 150);
+                l.innerSpotAngle = l.spotAngle * 0.4f;
+                l.range = Mathf.Sqrt(height * height + reach * reach) * 1.35f;
+                l.color = LAMP_COLOUR;
+                l.shadows = LightShadows.None;
+                l.renderMode = LightRenderMode.ForcePixel;
+                // the light at the pool's middle is intensity / height squared (URP's inverse square)
+                float full = LAMP_LIGHT * height * height;
+                l.intensity = full * night;
+                l.enabled = night > 0.01f;
+                lampLights.Add((l, full));
+            }
+            return root;
         }
 
         /// <summary>
@@ -209,6 +255,12 @@ namespace WareFlow.Game
             bool on = night > 0.01f;
             poolRenderers.RemoveAll(r => r == null);
             foreach (var r in poolRenderers) if (r.enabled != on) r.enabled = on;
+            lampLights.RemoveAll(l => l.light == null);
+            foreach (var (l, full) in lampLights)
+            {
+                if (l.enabled != on) l.enabled = on;
+                if (on) l.intensity = full * night;
+            }
             // the light inside the warehouse, as strong as the night is
             var indoor = NIGHT_INDOOR * (night * 0.62f);
             Shader.SetGlobalVector(ID_WF_INDOOR, new Vector4(indoor.r, indoor.g, indoor.b, 0));

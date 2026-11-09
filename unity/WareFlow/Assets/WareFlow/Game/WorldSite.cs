@@ -72,6 +72,9 @@ namespace WareFlow.Game
             readonly List<Color> col = new List<Color>();
             readonly List<int> tris = new List<int>();
 
+            /// <summary>What the grid is made of, for VertexLit's surface detail (Surface.cs; None: flat), as GeoBuilder writes it into UV0.</summary>
+            public Surface surface = Surface.None;
+
             // a cell's corners in Unity's frame: d (low x, far z on the plan), a (low x, near z), b (high x, near z),
             // c (high x, far z); these two triangles face up there
             void Quad(int d, int a, int b, int c)
@@ -136,6 +139,12 @@ namespace WareFlow.Game
                 m.SetVertices(pos);
                 m.SetNormals(up);
                 m.SetColors(col);
+                if (surface != Surface.None)
+                {
+                    var kind = new List<Vector2>(pos.Count);
+                    for (int i = 0; i < pos.Count; i++) kind.Add(new Vector2((float)surface, 0));
+                    m.SetUVs(0, kind);
+                }
                 m.SetTriangles(tris, 0);
                 m.RecalculateBounds();
                 pos.Clear();
@@ -253,7 +262,7 @@ namespace WareFlow.Game
                         || (water && Inside(-450, farZ, 450, bankZ));
                 }
                 var lines = GridLines(176, 8, 450, 7);
-                groundGrid = new TintGrid().Shared(lines, lines, 0, Tint, Covered);
+                groundGrid = new TintGrid { surface = Surface.Grass }.Shared(lines, lines, 0, Tint, Covered);
             }
             float reach = F(road.x1) + 100, lane0 = spineX - 4.5f, lane1 = spineX + 4.5f;
             land.Flat(lane0 + reach, 1.0f, (lane0 - reach) / 2, 0.02f, sz1 + 0.7f, grass);
@@ -743,7 +752,8 @@ namespace WareFlow.Game
             if (!contact.Empty) contact.Build(staticRoot, "Yard contact shadows");
             if (!lit.Empty) OwnedChild(staticRoot, "windows", lit.Build("windows"), GlowMaterial());
             YardDecals();
-            LightPools(staticRoot, pools, "Yard lamplight");
+            // (the lamp heads stand 7.4 m up on their poles)
+            LightPools(staticRoot, pools, "Yard lamplight", 7.3f);
             // the surroundings that depend on the site: the river, the harbour or the interstate (WorldScenery)
             if (scenery == Scenery.river) BuildRiver(sz0);
             else if (scenery == Scenery.harbour) BuildHarbour(sz0);

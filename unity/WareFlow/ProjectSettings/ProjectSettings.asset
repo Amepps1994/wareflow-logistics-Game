@@ -845,7 +845,8 @@ PlayerSettings:
   webWasm2023: 1
   webEnableSubmoduleStrippingCompatibility: 0
   webProgressiveAssetLoading: 0
-  scriptingDefineSymbols: {}
+  scriptingDefineSymbols:
+    Standalone: URP_SCREEN_SPACE_REFLECTION
   additionalCompilerArguments: {}
   platformArchitecture: {}
   scriptingBackend:
