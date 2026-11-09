@@ -134,7 +134,8 @@ namespace WareFlow.Game
                 float reach = p.r * 1.25f;
                 l.spotAngle = Mathf.Clamp(2 * Mathf.Atan(reach / height) * Mathf.Rad2Deg, 20, 150);
                 l.innerSpotAngle = l.spotAngle * 0.4f;
-                l.range = Mathf.Sqrt(height * height + reach * reach) * 1.35f;
+                // (the range only as far as the cone reaches, so each light covers as few of Forward+'s clusters as it can)
+                l.range = Mathf.Sqrt(height * height + reach * reach) * 1.12f;
                 l.color = LAMP_COLOUR;
                 l.shadows = LightShadows.None;
                 l.renderMode = LightRenderMode.ForcePixel;

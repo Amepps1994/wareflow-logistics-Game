@@ -129,7 +129,8 @@ namespace WareFlow.Game
                 autoGenerateMips = false,
                 wrapMode = TextureWrapMode.Repeat,
                 filterMode = FilterMode.Trilinear,
-                anisoLevel = 8,
+                // (4: the camera looks down at 50°, so the ground is never seen at the grazing angles 8 or 16 would pay for)
+                anisoLevel = 4,
                 hideFlags = HideFlags.DontSave,
             };
             array.Create();
