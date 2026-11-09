@@ -303,11 +303,13 @@ namespace WareFlow.Sim
             if (info.phase == PeakPhase.coming && p.announcedYear != info.year)
             {
                 p.announcedYear = info.year;
+                // from the second year on: heavier than the last, and a best to beat
+                string heavier = info.year > 0 ? $" It is heavier than last year's{(p.best != null ? $", and your best score to beat is {p.best} shipments on time" : "")}." : "";
                 Helpers.Notify(
                     ctx,
                     NotificationSeverity.info,
                     $"Peak season in {info.daysToStart} day{(info.daysToStart == 1 ? "" : "s")}",
-                    $"For {Peak.PEAK.days} days from day {info.firstDay} ({Peak.PeakSpan()}) the post and parcel carriers book {Peak.PctMore(Peak.PEAK.volumeParcels)} more trucks and the other clients {Peak.PctMore(Peak.PEAK.volumeGoods)} more, and every pallet pays {Peak.PctMore(Peak.PEAK.pay)} more. Agency crews can be taken on from the Overview page from now.",
+                    $"For {Peak.PEAK.days} days from day {info.firstDay} ({Peak.PeakSpan()}) the post and parcel carriers book {Peak.PctMore(Peak.VolumeParcels(info.year))} more trucks and the other clients {Peak.PctMore(Peak.VolumeGoods(info.year))} more, and every pallet pays {Peak.PctMore(Peak.Pay(info.year))} more.{heavier} Agency crews can be taken on from the Overview page from now.",
                     null,
                     true);
             }
@@ -315,7 +317,7 @@ namespace WareFlow.Sim
             {
                 p.startedYear = info.year;
                 p.announcedYear = info.year;
-                Helpers.Notify(ctx, NotificationSeverity.info, "Peak season has begun", $"{Peak.PEAK.days} days of extra trucks at {Peak.PctMore(Peak.PEAK.pay)} more a pallet. Keep the doors turning and the sort lanes clear; the Overview page keeps the score.", null, true);
+                Helpers.Notify(ctx, NotificationSeverity.info, "Peak season has begun", $"{Peak.PEAK.days} days of extra trucks at {Peak.PctMore(Peak.Pay(info.year))} more a pallet. Keep the doors turning and the sort lanes clear; the Overview page keeps the score, and the share on time sets the grade.", null, true);
                 ctx.fx.Add(new SoundEffect { id = SoundId.chime });
             }
             else if (info.phase == PeakPhase.none && p.startedYear != null && p.reportedYear != p.startedYear)
@@ -344,15 +346,40 @@ namespace WareFlow.Sim
                     StaffSystem.SyncRoster(st);
                 }
                 double onTime = shipments != 0 ? JsMath.Round(((shipments - late) / (double)shipments) * 100) : 100;
+                // graded by the share on time, with a bonus for a good grade and a score (shipments on time) to beat next year
+                string grade = Peak.GradeOf(shipments, late);
+                int score = Math.Max(0, shipments - late);
+                double bonus = Peak.GradeBonus(grade, revenue);
+                int? oldBest = p.best;
+                int? oldBestYear = p.bestYear;
+                (p.history ??= new List<PeakRecord>()).Add(new PeakRecord { year = year, shipments = shipments, late = late, revenue = JsMath.Round(revenue), grade = grade, score = score, bonus = bonus });
+                bool newBest = oldBest == null || score > oldBest.Value;
+                if (newBest)
+                {
+                    p.best = score;
+                    p.bestYear = year;
+                }
+                if (bonus > 0)
+                {
+                    lead.economy.cash += bonus;
+                    Helpers.AddLedger(ctx, LedgerKind.revenue, bonus, $"Peak season bonus (grade {grade})");
+                }
+                string best = oldBest == null
+                    ? $" Score {score} on time: the best to beat next year."
+                    : newBest
+                        ? $" Score {score} on time: a new best (it was {oldBest} in year {oldBestYear + 1})."
+                        : $" Score {score} on time; your best is {oldBest} (year {oldBestYear + 1}).";
                 Helpers.Notify(
                     ctx,
                     NotificationSeverity.success,
-                    "Peak season is over",
-                    $"{shipments} shipments in {Peak.PEAK.days} days, {Js.S(onTime)}% on time, {Format.FmtMoney(revenue)} of revenue.{(released != 0 ? " The agency crews have been released: they go home at the end of their shift." : "")}",
+                    $"Peak season is over: grade {grade}",
+                    $"{shipments} shipments in {Peak.PEAK.days} days, {Js.S(onTime)}% on time, {Format.FmtMoney(revenue)} of revenue.{best}{(bonus > 0 ? $" Grade bonus {Format.FmtMoney(bonus, true)}." : "")}{(released != 0 ? " The agency crews have been released: they go home at the end of their shift." : "")}",
                     null,
                     true,
                     NotificationLink.performance);
                 ctx.fx.Add(new SoundEffect { id = SoundId.success });
+                // into the company total now, as a goal's reward is
+                if (bonus > 0) Settle();
             }
         }
 

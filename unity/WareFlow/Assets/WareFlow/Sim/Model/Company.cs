@@ -264,6 +264,25 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? announcedYear;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? startedYear;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? reportedYear;
+        /// <summary>Every peak season reported, oldest first, with its grade and score; missing until the first report.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public List<PeakRecord> history;
+        /// <summary>The best score so far (shipments on time in one peak) and the year it was made; missing until the first report.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? best;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? bestYear;
+    }
+
+    /// <summary>One peak season as reported (config/peak): what the company moved in it, its grade, score and bonus.</summary>
+    public sealed class PeakRecord
+    {
+        public int year;
+        public int shipments;
+        public int late;
+        public double revenue;
+        /// <summary>A to E (Peak.GRADES), from the share of its shipments on time.</summary>
+        public string grade;
+        /// <summary>Shipments on time in it: the best to beat.</summary>
+        public int score;
+        public double bonus;
     }
 
     public sealed class AchievementRecord

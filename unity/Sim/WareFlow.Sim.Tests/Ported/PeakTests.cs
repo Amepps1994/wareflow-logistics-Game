@@ -121,14 +121,15 @@ namespace WareFlow.Sim.Tests.Ported
             for (int d = PEAK.startDoy; d < PEAK.startDoy + PEAK.days; d++) s.economy.days.Add(new DayRecord { day = d, revenue = 1000, costs = 400, penalties = 0, shipments = 10, late = 1 });
             s.day = PEAK.startDoy + PEAK.days;
             net.CheckPeak();
-            var report = s.notifications.FindFirst(n => n.title == "Peak season is over");
+            // the C# game grades the peak in its report title (the 2.3 plan): 90% on time is a B
+            var report = s.notifications.FindFirst(n => n.title == "Peak season is over: grade B");
             Assert.True(report != null, "reported");
             Assert.True(report.body.Contains($"{10 * PEAK.days} shipments"), report.body);
             Assert.True(report.body.Contains("90% on time"), report.body);
             Assert.True(report.body.Contains("released"), report.body);
             Assert.True(s.staffing.agency == 0, "crews released");
             net.CheckPeak();
-            Assert.True(s.notifications.Count(n => n.title == "Peak season is over") == 1, "reported once");
+            Assert.True(s.notifications.Count(n => n.title.StartsWith("Peak season is over", StringComparison.Ordinal)) == 1, "reported once");
             // the view during the peak
             s.day = PEAK.startDoy + 2;
             s.metrics.completedToday = 4;

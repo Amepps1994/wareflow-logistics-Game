@@ -522,6 +522,12 @@ namespace WareFlow.Game
             var text = StylePb.Text(v.volumeText, Theme.FsCaption, Theme.Ink600, 500);
             text.style.marginTop = 6;
             box.Add(text);
+            // graded by the share on time (A from 95%), with the best score of earlier years to beat
+            string gradeNote = $"Graded by the share on time: A from {Js.S(JsMath.Round(Peak.GRADE_ON_TIME[0] * 100))}% pays a {Js.S(JsMath.Round(Peak.GRADE_BONUS[0] * 100))}% bonus on the peak's revenue, B from {Js.S(JsMath.Round(Peak.GRADE_ON_TIME[1] * 100))}% pays {Js.S(JsMath.Round(Peak.GRADE_BONUS[1] * 100))}%.";
+            string bestNote = v.best != null ? $" Best to beat: {Format.FmtInt(v.best.Value)} shipments on time (year {Js.S((v.bestYear ?? 0) + 1)})." : "";
+            var grading = StylePb.Text(gradeNote + bestNote, Theme.FsXs, Theme.Ink500, 500);
+            grading.style.marginTop = 4;
+            box.Add(grading);
             if (!coming)
             {
                 var row = new VisualElement();
@@ -549,7 +555,8 @@ namespace WareFlow.Game
                 Ui.Kids(figures,
                     Figure("Shipped", Format.FmtInt(v.shipments)),
                     Figure("On time", v.onTime == null ? "–" : $"{Js.S(JsMath.Round(v.onTime.Value * 100))}%", v.onTime != null && v.onTime.Value < 0.9 ? Theme.Red700 : (Color?)null),
-                    Figure("Revenue", Format.FmtMoney(v.revenue, false, true)));
+                    Figure("Revenue", Format.FmtMoney(v.revenue, false, true)),
+                    Figure("Grade", v.grade ?? "–", v.grade != null && Peak.GradeRank(v.grade) >= 2 ? Theme.Red700 : (Color?)null));
                 box.Add(figures);
             }
             var crews = new VisualElement();

@@ -45,6 +45,8 @@ namespace WareFlow.Sim.Config
         public int dailyStreak;
         /// <summary>The longest run of company days in the record (the last 14) each at least PUNCTUAL_DAY_SHARE on time with PUNCTUAL_DAY_MIN shipments.</summary>
         public int punctualRun;
+        /// <summary>Peak seasons reported with a grade of B or better (Progress.peak.history).</summary>
+        public int goodPeaks;
 
         public void CopyTo(GoalFacts o)
         {
@@ -52,7 +54,7 @@ namespace WareFlow.Sim.Config
             o.clients = clients; o.upgrades = upgrades; o.experts = experts; o.reputation = reputation; o.byDemand = byDemand;
             o.bestDayNet = bestDayNet; o.bestSignedDayNet = bestSignedDayNet; o.bestOnTimeDay = bestOnTimeDay; o.cash = cash;
             o.cheapestUpgrade = cheapestUpgrade; o.nextSite = nextSite; o.expansions = expansions; o.grownToDc = grownToDc; o.growthBlocker = growthBlocker;
-            o.dailyStreak = dailyStreak; o.punctualRun = punctualRun;
+            o.dailyStreak = dailyStreak; o.punctualRun = punctualRun; o.goodPeaks = goodPeaks;
         }
     }
 
@@ -278,6 +280,7 @@ namespace WareFlow.Sim.Config
             f.growthBlocker = growthBlocker;
             f.dailyStreak = progress.daily != null ? Math.Max(progress.daily.best, progress.daily.streak) : 0;
             f.punctualRun = PunctualRun(states);
+            f.goodPeaks = progress.peak?.history?.Count(r => Peak.GradeRank(r.grade) <= 1) ?? 0;
             return f;
         }
 
@@ -386,6 +389,15 @@ namespace WareFlow.Sim.Config
                 title = t => $"{Js.S(t)} punctual days in a row",
                 detail = $"Company days with at least {PUNCTUAL_DAY_MIN} shipments and {Js.S(JsMath.Round(PUNCTUAL_DAY_SHARE * 100))}% of them on time, one after another.",
                 value = f => f.punctualRun,
+            },
+            new LadderDef
+            {
+                id = "peak", format = GoalFormat.count,
+                target = n => n,
+                reward = (n, t) => 5000 * n,
+                title = t => t == 1 ? "A peak season graded B or better" : $"{Js.S(t)} peak seasons graded B or better",
+                detail = "Keep nine in ten of the peak's shipments on time; each year's peak is heavier than the last.",
+                value = f => f.goodPeaks,
             },
         };
 

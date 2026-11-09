@@ -25,6 +25,11 @@ namespace WareFlow.Sim.UiModel
         public int maxCrews;
         public string crewAdds;
         public double crewCostPerDay;
+        /// <summary>The year of the career it is (0 the first), the grade the share on time so far would give, and the best score to beat (null before the first report).</summary>
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)] public int year;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)] public string grade;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)] public int? best;
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)] public int? bestYear;
     }
 
     public sealed class ForecastLine
@@ -173,7 +178,11 @@ namespace WareFlow.Sim.UiModel
                 daysLeft = info.daysLeft,
                 firstDay = info.firstDay,
                 span = Peak.PeakSpan(),
-                volumeText = $"The post and parcel carriers book {Peak.PctMore(Peak.PEAK.volumeParcels)} more trucks and the other clients {Peak.PctMore(Peak.PEAK.volumeGoods)} more; every pallet pays {Peak.PctMore(Peak.PEAK.pay)} more.",
+                volumeText = Peak.VolumeText(info.year),
+                year = info.year,
+                grade = info.phase == PeakPhase.peak && shipments > 0 ? Peak.GradeOf(shipments, late) : null,
+                best = site.progress.peak?.best,
+                bestYear = site.progress.peak?.bestYear,
                 shipments = shipments,
                 late = late,
                 onTime = shipments != 0 ? (double)(shipments - late) / shipments : (double?)null,
