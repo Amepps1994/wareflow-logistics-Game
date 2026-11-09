@@ -1330,7 +1330,8 @@ namespace WareFlow.Sim.Systems
                 bool onShift = StaffSystem.CanWork(s, f);
                 // Low battery: head for a charger (or wait for one to free up). One holding position for the player goes
                 // too, so it never runs flat there; that ends the hold.
-                double threshold = s.settings.chargeThreshold;
+                // (raised while the batteries are topped up before a power limit: WarningSystem)
+                double threshold = WarningSystem.ChargeThreshold(s);
                 if (onShift && string.IsNullOrEmpty(f.chargerId) && f.battery < threshold)
                 {
                     string c = FreeCharger(ctx, f);

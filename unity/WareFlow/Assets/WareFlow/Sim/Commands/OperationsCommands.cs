@@ -291,6 +291,8 @@ namespace WareFlow.Sim.Commands
             var s = S();
             var d = s.docks[dockId];
             if (d == null || d.status != DockStatus.offline) return Fail("Dock is not offline.");
+            // works at the door are not a fault a crew can fix (WarningSystem)
+            if (d.works != null) return Fail($"The contractor has {DockName(d)} for its works until {Format.ClockString(d.offlineUntil)}.");
             var ev = !string.IsNullOrEmpty(d.faultEventId) ? s.events.FindFirst(e => e.id == d.faultEventId && !e.resolved) : null;
             if (ev != null)
             {

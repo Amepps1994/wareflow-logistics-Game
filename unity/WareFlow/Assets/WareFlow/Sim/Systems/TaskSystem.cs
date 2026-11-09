@@ -112,7 +112,7 @@ namespace WareFlow.Sim.Systems
             // charging forklifts stay put unless nearly full
             if (f.chargerId != null && f.battery < Math.Min(f.chargeTarget != 0 ? f.chargeTarget : FORKLIFT.chargeTarget, 90)) return false;
             // below the charge threshold it goes to charge rather than start another job, if a charger is free
-            if (f.chargerId == null && f.battery < s.settings.chargeThreshold && s.chargers.Some(c => c.forkliftId == null)) return false;
+            if (f.chargerId == null && f.battery < WarningSystem.ChargeThreshold(s) && s.chargers.Some(c => c.forkliftId == null)) return false;
             // parking manoeuvres can be interrupted only on the open floor
             if (f.steps.Count > 0 && (f.locks.Count > 0 || f.waitingFor != null)) return false;
             // still driving out of a junction, breaking a jam, or not yet clear of a forklift it drove through

@@ -204,6 +204,21 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? nearMissAt;
         /// <summary>Off work after an accident until this sim time.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? injuredUntil;
+        /// <summary>Away from work until this sim time (their shift runs without them), and why: off sick (WarningSystem).</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? offUntil;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public StaffOff? off;
+    }
+
+    /// <summary>Why someone is away from their shift (StaffMember.off).</summary>
+    public enum StaffOff { sick }
+
+    /// <summary>Agency temps standing in for one shift in one floor role (a sick call's cover, WarningSystem), until a sim time.</summary>
+    public sealed class AgencyCover
+    {
+        public ShiftId shift;
+        public FloorRole role;
+        public int count;
+        public double until;
     }
 
     public sealed class StaffRoster
@@ -231,5 +246,7 @@ namespace WareFlow.Sim
         public int wageDay;
         /// <summary>Hours worked on site today, everyone together (labour hours, for the moves per labour hour); missing in a save from before it.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? hoursToday;
+        /// <summary>Agency temps called in to cover sick calls (WarningSystem), each until its shift ends; missing while there are none.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public List<AgencyCover> cover;
     }
 }

@@ -98,5 +98,7 @@ namespace WareFlow.Sim
         public TrafficRecord traffic = new TrafficRecord();
         /// <summary>Forklift services and the faults they caught (systems/maintenance).</summary>
         public MaintenanceRecord maintenance = new MaintenanceRecord();
+        /// <summary>Incidents the site is warned of ahead of time (systems/WarningSystem); missing while none is coming.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public WarningBook warnings;
     }
 }

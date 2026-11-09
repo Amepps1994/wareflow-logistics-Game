@@ -111,6 +111,10 @@ namespace WareFlow.Sim.Systems
                 }
                 case EventKind.damagedPallet:
                     return !(!string.IsNullOrEmpty(d.palletId) && s.pallets[d.palletId] != null);
+                case EventKind.sickCall:
+                case EventKind.dockWorks:
+                case EventKind.powerLimit:
+                    return WarningSystem.Overtaken(s, ev);
                 default:
                     return false;
             }
@@ -175,6 +179,21 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>Raise a specific event now (debug tools and tests). Null when its preconditions are not met.</summary>
         public static GameEvent TriggerEvent(SimContext ctx, EventKind kind) => Raise(ctx, BuildEvent(ctx, kind));
+
+        /// <summary>A card's option (for the cards other systems raise: WarningSystem, MoraleSystem).</summary>
+        public static EventOption Option(string id, string label, OptionTone tone, string hint, double cost = 0) => Opt(id, label, tone, hint, cost);
+
+        /// <summary>
+        /// Put up a decision card made outside the random draw (a warned incident, a staff notice), with its sound. The
+        /// caller checks that no other decision is open, as the random draw does.
+        /// </summary>
+        public static GameEvent RaiseCard(SimContext ctx, EventKind kind, string title, string message, EventSeverity severity, List<EventOption> options, string def, EntityRef entity, EventData data)
+        {
+            var ev = Base(ctx.s, kind, title, message, severity, options, def);
+            ev.entity = entity;
+            ev.data = data ?? new EventData();
+            return Raise(ctx, ev);
+        }
 
         /// <summary>An event made outside the random draw put up for the player, with its sound (null stays null).</summary>
         static GameEvent Raise(SimContext ctx, GameEvent ev)
@@ -518,6 +537,11 @@ namespace WareFlow.Sim.Systems
                     if (p != null && optionId == "repack" && p.damaged) RepackPallet(ctx, p, OptionCost(ev, optionId, ECONOMY.repackCost));
                     break;
                 }
+                case EventKind.sickCall:
+                case EventKind.dockWorks:
+                case EventKind.powerLimit:
+                    WarningSystem.Resolve(ctx, ev, optionId, OptionCost(ev, optionId, 0));
+                    break;
             }
             // a pallet left as it was keeps a link in the bell, so its Repack or Recount can be found later
             var left = !string.IsNullOrEmpty(d.palletId) ? s.pallets[d.palletId] : null;

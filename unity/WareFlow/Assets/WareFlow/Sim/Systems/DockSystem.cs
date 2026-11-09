@@ -59,7 +59,10 @@ namespace WareFlow.Sim.Systems
                     d.faultEventId = null;
                     var th = d.truckId != null ? s.trucks[d.truckId] : null;
                     d.status = th != null ? (Helpers.IsDockedStatus(th) ? DockStatus.occupied : DockStatus.reserved) : DockStatus.available;
-                    Helpers.Record(ctx, NotificationSeverity.success, $"{DockName(d)} back online", "The door fault has been repaired.", new EntityRef(EntityKind.dock, d.id));
+                    // works at the door (WarningSystem) are over too
+                    bool works = d.works != null;
+                    d.works = null;
+                    Helpers.Record(ctx, NotificationSeverity.success, $"{DockName(d)} back online", works ? "The contractor has finished the works at the door." : "The door fault has been repaired.", new EntityRef(EntityKind.dock, d.id));
                 }
                 var t = d.truckId != null ? s.trucks[d.truckId] : null;
                 if (d.truckId != null && t == null)
@@ -84,7 +87,8 @@ namespace WareFlow.Sim.Systems
                     scan ??= ScanTasks(s.tasks.Values);
                     ServiceDockedTruck(ctx, d, t, scan);
                 }
-                if (d.truckId == null && d.status != DockStatus.offline)
+                // (a door kept clear for works due there gives nobody queued for it the door: WarningSystem)
+                if (d.truckId == null && d.status != DockStatus.offline && !WarningSystem.KeepClear(s, d))
                 {
                     while (d.queue.Count > 0)
                     {
@@ -415,7 +419,7 @@ namespace WareFlow.Sim.Systems
                 return rest == TruckSystem.AtGate || rest == TruckSystem.AtStall;
             });
             if (ready.Count == 0) return;
-            bool Fits(Dock d, Truck t) => d.status != DockStatus.offline && d.conveyor != DockConveyor.fitting && d.conveyor == null && ModeFits(d, t);
+            bool Fits(Dock d, Truck t) => d.status != DockStatus.offline && d.conveyor != DockConveyor.fitting && d.conveyor == null && ModeFits(d, t) && !WarningSystem.KeepClear(s, d);
             // a door one of them could have anyway: no need to clear one
             if (s.docks.Some(d => d.truckId == null && d.queue.Count == 0 && ready.Any(t => Fits(d, t)))) return;
             foreach (var d in s.docks.Values)
@@ -476,9 +480,10 @@ namespace WareFlow.Sim.Systems
                 if (t.direction != TruckDirection.inbound || t.waitCause != DelayCause.storage || t.assignedDock != null) continue;
                 if (!outboundWaiting || StorageRoom(ctx, t) >= t.cargo.Count) t.waitCause = null;
             }
-            // a door being fitted with a conveyor takes nobody new; a hub's eastmost inbound door takes one follower while
-            // a truck has it, which drives round and waits on the north dock lane (truckSystem FollowerMayGo)
-            var free = s.docks.Values.Filter(d => (d.truckId == null && d.status == DockStatus.available && d.queue.Count == 0 && d.conveyor != DockConveyor.fitting) || TruckSystem.NorthLaneQueue(s, d));
+            // a door being fitted with a conveyor (or kept clear for works: WarningSystem) takes nobody new; a hub's eastmost
+            // inbound door takes one follower while a truck has it, which drives round and waits on the north dock lane
+            // (truckSystem FollowerMayGo)
+            var free = s.docks.Values.Filter(d => ((d.truckId == null && d.status == DockStatus.available && d.queue.Count == 0 && d.conveyor != DockConveyor.fitting) || TruckSystem.NorthLaneQueue(s, d)) && !WarningSystem.KeepClear(s, d));
             free.StableSort((a, b) =>
             {
                 double c = (a.truckId != null ? 1 : 0) - (b.truckId != null ? 1 : 0);

@@ -80,7 +80,8 @@ namespace WareFlow.Sim
                 yardSpeed = (u.Get(UpgradeId.improvedYard) > 0 ? 1.2 : 1) * wx.yard,
                 checkIn = u.Get(UpgradeId.improvedYard) > 0 ? 0.55 : 1,
                 docking = wx.docking, // the yard tractor speeds docking only while it stands beside the door (yardSystem)
-                chargeRate = 1 + 0.6 * u.Get(UpgradeId.fastCharger),
+                // a power limit (WarningSystem) slows the chargers unless a generator was hired for it
+                chargeRate = (1 + 0.6 * u.Get(UpgradeId.fastCharger)) * WarningSystem.ChargeFactor(s),
                 forkliftSpeed = 1 + 0.12 * u.Get(UpgradeId.forkliftSpeed),
                 batteryDrain = (u.Get(UpgradeId.forkliftBattery) > 0 ? 0.65 : 1) * wx.battery,
                 detention = 1,

@@ -787,7 +787,9 @@ namespace WareFlow.Sim.UiModel
                 o.Add(new Bottleneck
                 {
                     id = $"off:{d.id}", tone = Tone.bad, title = $"{DockName(d)} is offline",
-                    detail = repairing ? $"Back {Format.ClockString(d.offlineUntil)}." : $"Back {Format.ClockString(d.offlineUntil)}, or repair it now for {Format.FmtMoney(EventSystem.DockRepairCost(s))}.",
+                    // works at the door (WarningSystem) run their time: no repair crew for them
+                    detail = d.works != null ? $"Works at the door until {Format.ClockString(d.offlineUntil)}."
+                        : repairing ? $"Back {Format.ClockString(d.offlineUntil)}." : $"Back {Format.ClockString(d.offlineUntil)}, or repair it now for {Format.FmtMoney(EventSystem.DockRepairCost(s))}.",
                     entity = new EntityRef(EntityKind.dock, d.id),
                 });
             }

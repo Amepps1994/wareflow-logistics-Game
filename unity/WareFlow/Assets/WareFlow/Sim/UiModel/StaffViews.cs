@@ -381,6 +381,18 @@ namespace WareFlow.Sim.UiModel
             foreach (var m in StaffSystem.Members(s))
                 if ((m.injuredUntil ?? -1) > s.time)
                     issues.Add(new StaffIssue { key = $"hurt:{m.id}", text = $"{m.name} is off work after an accident, back {Format.ClockString(m.injuredUntil.Value)} tomorrow; the {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift runs one short.", tone = Tone.bad });
+                else if (WarningSystem.Away(s, m))
+                {
+                    // a sick call (WarningSystem): covered by an agency temp, or the shift runs short
+                    bool covered = WarningSystem.CoverExtra(s, m.shift, m.role) > 0;
+                    string shift = SHIFT_BY_ID[m.shift].label.ToLowerInvariant();
+                    issues.Add(new StaffIssue
+                    {
+                        key = $"sick:{m.id}",
+                        text = $"{m.name} is off sick until {Format.ClockString(m.offUntil.Value)}; {(covered ? $"an agency temp stands in on the {shift} shift." : $"the {shift} shift runs one short.")}",
+                        tone = covered ? Tone.warn : Tone.bad,
+                    });
+                }
             if (safety.nearMissesToday >= SAFETY.warnMisses || safety.score < SAFETY.warnBelow)
             {
                 string text = $"{safety.nearMissesToday} near miss{(safety.nearMissesToday == 1 ? "" : "es")} between people and forklifts today (safety {Js.S(safety.score)}/100). {(SafetySystem.HasBarriers(s) ? "" : "Pedestrian barriers (Upgrades → Site) keep them apart. ")}{(SafetySystem.HasSafetyTraining(s) ? "" : "Safety training makes an accident less likely.")}";
