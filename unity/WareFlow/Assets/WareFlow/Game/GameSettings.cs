@@ -58,7 +58,7 @@ namespace WareFlow.Game
 
         // each setting's allowed values, made once (a params array at every read would allocate every frame)
         static readonly string[] LABEL_IDS = { "smart", "all", "off" }, CUTAWAY_IDS = { "auto", "on", "off" }, GRAPHICS_IDS = { "ultra", "high", "balanced", "low" },
-            UPSCALER_IDS = { "auto", "fsr", "off" }, VEST_PALETTE_IDS = { "standard", "distinct" };
+            UPSCALER_IDS = UpscalerChoice.IDS, VEST_PALETTE_IDS = { "standard", "distinct" };
 
         public static string Labels => Str("labels", "smart", LABEL_IDS);
         public static string Cutaway => Str("cutaway", "auto", CUTAWAY_IDS);
@@ -79,7 +79,10 @@ namespace WareFlow.Game
         public static string UiScale => Str("uiScale", "standard", Accessibility.UI_SCALE_IDS);
         /// <summary>The Graphics preset (GraphicsQuality): Ultra, High, Balanced or Low.</summary>
         public static string Graphics => Str("graphics", "high", GRAPHICS_IDS);
-        /// <summary>Upscaling: Auto and AMD FSR scale a lower render resolution up sharply; Off draws at full resolution.</summary>
+        /// <summary>
+        /// Upscaling (UpscalerChoice): auto, dlss (NVIDIA DLSS), fsr2 (AMD FSR 2), stp (Unity STP), fsr (AMD FSR 1) or off.
+        /// "fsr" keeps its 2.2 meaning (FSR 1), so saved settings mean what they did; a choice this card cannot run plays as Auto.
+        /// </summary>
         public static string Upscaler => Str("upscaler", "auto", UPSCALER_IDS);
         /// <summary>The world's resolution as a percentage of the display's when an upscaler is on.</summary>
         public static int RenderScale => (int)Num("renderScale", 100) is int r && Array.IndexOf(RENDER_SCALES, r) >= 0 ? r : 100;

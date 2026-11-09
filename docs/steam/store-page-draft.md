@@ -94,7 +94,7 @@ the Electron game and don't carry over.
 | Processor | TBD | TBD |
 | Memory | TBD | TBD |
 | Graphics | TBD | TBD |
-| Storage | 200 MB available (the game is about 103 MB) | 200 MB available |
+| Storage | 300 MB available (the game is about 167 MB) | 300 MB available |
 | Notes | mouse and keyboard; 1280 × 720 or larger | 1920 × 1080 or larger |
 
 So far, and not enough to state anything: the first player bench (6 November 2026, a 1920 × 1080 window, the parcel

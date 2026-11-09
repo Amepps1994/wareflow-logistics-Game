@@ -452,5 +452,21 @@ Shader "WareFlow/VertexLit"
             half4 frag(Varyings i) : SV_Target { return half4(NormalizeNormalPerPixel(i.normalWS), 0); }
             ENDHLSL
         }
+
+        // Each moving object's own motion since the last frame, for the temporal upscalers (DLSS, FSR 2, STP:
+        // UpscalerChoice): without it they see only the camera's motion, and a truck, forklift or person moving across
+        // the yard leaves a smear behind it. URP draws it for opaque things that moved (a renderer whose transform
+        // changed, or a skinned mesh, whose last frame's vertices come in TEXCOORD4); everything still gets the camera's
+        // motion from the depth. The shader moves no vertex of its own, so URP's object pass fits it as it is.
+        Pass
+        {
+            Name "MotionVectors"
+            Tags { "LightMode" = "MotionVectors" }
+            ColorMask RG
+
+            HLSLPROGRAM
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
+            ENDHLSL
+        }
     }
 }

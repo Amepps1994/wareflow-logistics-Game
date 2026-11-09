@@ -172,7 +172,8 @@ and the NSIS that electron-builder keeps in its cache (`%LOCALAPPDATA%\electron-
 the PC from the original's builds; `-MakeNsis` points at another NSIS 3). It lists the player's files for the
 installer and the uninstaller from a fixed list: `WareFlow.exe`, `UnityPlayer.dll`, `WareFlow_Data`,
 `MonoBleedingEdge`, the credits and licences above (a player without one is refused), and
-`UnityCrashHandler64.exe`, `D3D12`, `dstorage.dll` and `dstoragecore.dll` when the build has them. Anything else in
+`UnityCrashHandler64.exe`, `D3D12`, `dstorage.dll`, `dstoragecore.dll`, `nvngx_dlss.dll`, `NVUnityPlugin.dll` and
+`AMDUnityPlugin.dll` (the Upscaling setting's DLSS and FSR 2) when the build has them. Anything else in
 the folder (a log, a screenshot, a file an older build left) is named in a warning and left out, and Unity's "don't
 ship" folders quietly; nothing in the folder is changed or deleted. It takes the version from `GameVersion.cs` and
 builds with warnings as errors. `-PlayerDir`, `-OutDir` and `-Version` change the defaults; `-LatestYml` also
@@ -228,7 +229,7 @@ pwsh unity/Steam/steam-selftest.ps1                                      # the s
   kept unless `-Replace`, which moves it aside (`depot.replaced-<UTC time>`) and prints the command to remove it. When
   every check passes it writes `unity/Build/Steam/depot-manifest.json` beside the depot, never in it: every file's
   path, size and SHA-256 in byte order and one SHA-256 over that list (the original's format), with the version, the
-  Unity version and the commit. The 2.2.0 player stages as 191 files (its build stamp among them), about 103 MB.
+  Unity version and the commit. The 2.2.0 player with DLSS and FSR 2 stages as 194 files (its build stamp among them), about 167 MB.
 - **The checks** (`steam-validate.ps1`; the other two run them too; each failure says how to fix it, and the script
   exits 1): only the player's own files at the root, no link or junction, the data folder whole with every assembly
   `ScriptingAssemblies.json` names, `app.info` and the version in the player's settings as `GameVersion.cs` says, the
