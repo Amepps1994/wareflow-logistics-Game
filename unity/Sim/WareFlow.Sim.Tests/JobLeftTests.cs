@@ -57,6 +57,33 @@ namespace WareFlow.Sim.Tests
             Assert.True(before < first.metres || f.taskId != task, "it drove some of the route");
         }
 
+        [Fact(DisplayName = "a drive to a charger ends the count with the wait; a forklift already on its charger has no line")]
+        public void ADriveToAChargerEndsTheCountWithTheWait()
+        {
+            var h = Create();
+            Quiet(h.s);
+            var f = h.s.forklifts.Values[0];
+            f.taskId = "test-charge";
+            f.stepIndex = 0;
+            f.stepProgress = 0;
+            f.carried = null;
+            f.steps = new System.Collections.Generic.List<ForkliftStep>
+            {
+                new StepDrive { path = new System.Collections.Generic.List<Vec2> { new Vec2 { x = f.x + 30, z = f.z } } },
+                new StepCharge { chargerId = "C1" },
+                new StepDrive { path = new System.Collections.Generic.List<Vec2> { new Vec2 { x = f.x + 90, z = f.z } } },
+            };
+            var left = JobViews.Left(h.s, f);
+            Assert.NotNull(left);
+            Assert.True(left.open);
+            // only the drive before the charge counts: 30 m, not the 90 after it
+            Assert.InRange(left.metres, 29.9, 30.1);
+            Assert.EndsWith("then it waits", left.text);
+            // on its charger already: nothing to drive or lift before the wait, so no line
+            f.steps.RemoveAt(0);
+            Assert.Null(JobViews.Left(h.s, f));
+        }
+
         [Fact(DisplayName = "the job's words: metres to drive and about how long, under a minute for a short one, and the wait at the end")]
         public void TheJobsWords()
         {

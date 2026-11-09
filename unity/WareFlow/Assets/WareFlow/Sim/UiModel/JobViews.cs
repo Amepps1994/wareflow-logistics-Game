@@ -25,7 +25,7 @@ namespace WareFlow.Sim.UiModel
     /// </summary>
     public static class JobViews
     {
-        /// <summary>The rest of the forklift's job, or null while it has none (or nothing left to do in it).</summary>
+        /// <summary>The rest of the forklift's job, or null while it has none (or nothing left to do in it before its end or its wait).</summary>
         public static JobLeft Left(GameState s, Forklift f)
         {
             if (f == null || string.IsNullOrEmpty(f.taskId) || f.steps == null || f.stepIndex < 0 || f.stepIndex >= f.steps.Count) return null;
@@ -89,7 +89,8 @@ namespace WareFlow.Sim.UiModel
                 }
             }
             double minutes = Format.GameMinutes(seconds);
-            if (metres < 0.5 && minutes < 0.05 && !open) return null;
+            // nothing to drive or lift before the end, or before a wait that has begun (on its charger already): no line
+            if (metres < 0.5 && minutes < 0.05) return null;
             return new JobLeft { metres = metres, minutes = minutes, open = open, text = Text(metres, minutes, open) };
         }
 
