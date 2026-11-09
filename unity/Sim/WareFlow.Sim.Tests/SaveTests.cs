@@ -18,9 +18,12 @@ namespace WareFlow.Sim.Tests
         /// game plays differently on purpose: v1.11.0-grow-day4, a grown career whose reputation the rule of 2.3 moves from
         /// its first late shipment (SimTests.REPUTATION_RULE_CASES), and whose cards play at the incident scale's most;
         /// v1.4.0-two-sites, a career on day 6, whose daily target is set afresh on loading by the five-kind rotation of 2.3
-        /// (Daily.DAILY_KINDS: day 6 asks for shipments, where the original's three kinds asked for a profit).
+        /// (Daily.DAILY_KINDS: day 6 asks for shipments, where the original's three kinds asked for a profit);
+        /// v1.9.0-two-sites and v1.10.0-two-sites, whose second site has an Expert on a day past MORALE.firstDay at a
+        /// welfare under MORALE.poor, so the morale look four hours into the shift strains them a step (MoraleSystem;
+        /// StaffMember.strain, from tick 30000).
         /// </summary>
-        static readonly HashSet<string> CS_CASES = new HashSet<string> { "v1.11.0-grow-day4", "v1.4.0-two-sites" };
+        static readonly HashSet<string> CS_CASES = new HashSet<string> { "v1.11.0-grow-day4", "v1.4.0-two-sites", "v1.9.0-two-sites", "v1.10.0-two-sites" };
         const string CS_FIXTURE = "saves-cs.json";
 
         static IEnumerable<(int at, JToken states)> Play(string name, JArray shots)
