@@ -74,6 +74,15 @@ namespace WareFlow.Game
             if (want == 0 || !SystemInfo.supports2DArrayTextures)
             {
                 Shader.SetGlobalFloat(ON, 0);
+                // Low gives the video memory back (integrated graphics share it with everything else)
+                if (array != null)
+                {
+                    array.Release();
+                    if (Application.isPlaying) Object.Destroy(array);
+                    else Object.DestroyImmediate(array);
+                    array = null;
+                    size = 0;
+                }
                 return;
             }
             if (array == null || size != want || !array.IsCreated()) Bake(want);
