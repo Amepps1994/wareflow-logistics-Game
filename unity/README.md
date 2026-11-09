@@ -229,7 +229,7 @@ pwsh unity/Steam/steam-selftest.ps1                                      # the s
   kept unless `-Replace`, which moves it aside (`depot.replaced-<UTC time>`) and prints the command to remove it. When
   every check passes it writes `unity/Build/Steam/depot-manifest.json` beside the depot, never in it: every file's
   path, size and SHA-256 in byte order and one SHA-256 over that list (the original's format), with the version, the
-  Unity version and the commit. The 2.2.0 player stages as 191 files (its build stamp among them), about 103 MB.
+  Unity version and the commit. The 2.2.0 player with DLSS and FSR 2 stages as 194 files (its build stamp among them), about 167 MB.
 - **The checks** (`steam-validate.ps1`; the other two run them too; each failure says how to fix it, and the script
   exits 1): only the player's own files at the root, no link or junction, the data folder whole with every assembly
   `ScriptingAssemblies.json` names, `app.info` and the version in the player's settings as `GameVersion.cs` says, the

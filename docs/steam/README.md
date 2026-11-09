@@ -10,7 +10,7 @@ uploaded, submitted or published, and the game has no Steam App ID yet.
 | --- | --- |
 | Version | `Game/GameVersion.cs` (2.2.0 on main; the next number comes with a publish, on Andrew's word) |
 | Engine | Unity 6000.6.8f1, Windows 64-bit player (Mono) |
-| Size | about 103 MB in 191 files (the 2.2.0 player, measured 9 November 2026) |
+| Size | about 167 MB in 194 files (the 2.2.0 player with DLSS and FSR 2, measured 9 November 2026) |
 | Builds | the GitHub copy (WareFlow > Build Windows player → `unity/Build/WareFlow/`, then the installer) and the Steam build (WareFlow > Build Steam player → `unity/Build/WareFlow-Steam/`, staged into the depot folder `unity/Build/Steam/depot/`), from the same commit |
 | Saves | `%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\saves`, shared by both builds and pinned there whatever the publisher name becomes (`Game/DataFolder.cs`) |
 | Log | `Player.log` and `Player-prev.log` in `%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\` (Unity's; this folder follows the company and product names in Player Settings) |

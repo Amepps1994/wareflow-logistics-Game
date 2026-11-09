@@ -56,7 +56,7 @@ $script:DataFiles = @(
 $script:ChannelAssembly = 'WareFlow_Data/Managed/WareFlow.Game.dll'
 $script:ChannelType = 'WareFlow.Game.BuildChannel'
 $script:ChannelProperty = 'Steam'
-# A whole 2.2.0 player is 191 files (WareFlow_Data/build-info.json among them), about 103 MB.
+# A whole 2.2.0 player with DLSS and FSR 2 is 194 files (WareFlow_Data/build-info.json among them), about 167 MB.
 $script:MinBytes = 50MB
 $script:MaxBytes = 400MB
 # The placeholders in steam/steamworks-templates the SteamPipe scripts fill (SteamDepotScriptTests checks the templates).
@@ -497,7 +497,7 @@ function Test-SteamDepot {
 
     $mb = $total / 1MB
     if ($total -lt $MinBytes) { Add-Check FAIL size ('{0:N1} MB, less than the {1:N0} MB a whole player has at least' -f $mb, ($MinBytes / 1MB)) $rebuild }
-    elseif ($total -gt $MaxBytes) { Add-Check WARN size ('{0:N1} MB, more than {1:N0} MB (the 2.2.0 player is about 103 MB)' -f $mb, ($MaxBytes / 1MB)) 'Look in the manifest for a large file that does not belong (a capture, a copy of a build).' }
+    elseif ($total -gt $MaxBytes) { Add-Check WARN size ('{0:N1} MB, more than {1:N0} MB (the 2.2.0 player is about 167 MB)' -f $mb, ($MaxBytes / 1MB)) 'Look in the manifest for a large file that does not belong (a capture, a copy of a build).' }
     else { Add-Check PASS size ('{0:N1} MB' -f $mb) }
 
     if (-not $SkipExeInfo -and (Has 'WareFlow.exe')) {

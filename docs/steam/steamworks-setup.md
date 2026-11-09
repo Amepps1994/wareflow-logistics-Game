@@ -70,7 +70,7 @@ files if you prefer.
 
 4. A preview writes only logs and a manifest to `unity\Build\Steam\steampipe\output\`. Read the `.log` files there
    (errors show there, not in the console) and check that the file count and size match
-   `unity\Build\Steam\depot-manifest.json` (about 191 files and 103 MB for 2.2.0).
+   `unity\Build\Steam\depot-manifest.json` (about 194 files and 167 MB for 2.2.0 with DLSS and FSR 2).
 
 ## 4. A real upload to a private beta branch (ANDREW runs it)
 
