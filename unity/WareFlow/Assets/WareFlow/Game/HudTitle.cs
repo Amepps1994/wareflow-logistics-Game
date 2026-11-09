@@ -614,6 +614,8 @@ namespace WareFlow.Game
                 sharpShown.text = $"{(int)Math.Round(v * 100)}%";
             });
             Line("Sharpness", "How much the upscaler sharpens; 50% is the strength AMD and NVIDIA tune around.", StyleTs.RangeWrap(sharpSlider, sharpShown));
+            // who makes DLSS and FSR 2 (NVIDIA's licence asks for the credit), as the Sound credits are shown
+            c.Add(UpscalerCreditsView.Build());
             Line("Vest colours", "Standard: orange operators, lime checkers, blue clerks, yellow sorters. Distinct: orange, white, blue and dark grey, told apart by brightness as well as hue, for colour-blind players. The Staff tab shows a role icon beside everyone either way.",
                 Choice("vestPalette", GameSettings.VestPalette, new[] { ("standard", "Standard"), ("distinct", "Distinct") }));
             Line("Frame rate", "Lower it to keep a laptop cool", Ui.Segmented(GameSettings.FrameCap, new[] { (0, "Display"), (60, "60"), (30, "30") }, v => GameSettings.Set("frameCap", v)));
