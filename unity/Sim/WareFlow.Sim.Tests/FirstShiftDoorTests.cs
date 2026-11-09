@@ -1128,7 +1128,9 @@ namespace WareFlow.Sim.Tests
                 // (the classic building's 10-minute reader: the clients' trucks waited longer by the evening, 21:50, and the
                 // day's biggest hold-up was the wait for forklifts)
                 Assert.True(own * 2 < dayWait);
-                Assert.NotEqual(DelayCause.assign, report.advice.cause);
+                // the usual advice, not the shift's line (under the reputation rule of 2.3 the day's biggest hold-up is the
+                // wait for a door itself, SimTests.REPUTATION_RULE_CASES; either way it is not put down to the shift)
+                Assert.NotEqual(SHIFT_WAITED, report.advice.detail);
             }
             // through a save; a save made after the shift by a build that did not keep its wait has the usual advice
             var back = SaveSystem.RestoreSave(SaveSystem.Serialize(SaveSystem.MakeSaveFile(h.s, new JObject()))).state;

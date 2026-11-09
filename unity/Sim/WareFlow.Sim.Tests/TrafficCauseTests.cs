@@ -23,7 +23,8 @@ namespace WareFlow.Sim.Tests
         /// differently on purpose (SimTests.CS_CASES says what and why): classic-tutorial's forklifts work the clients'
         /// trucks from the yard's handover on, so the heat map and its causes are their own from then.
         /// </summary>
-        static readonly HashSet<string> CS_CASES = SimTests.CS_CASES;
+        /// <summary>SimTests.CS_CASES, and the classic building with a sorting area, whose floor the reputation rule moves too (SimTests.REPUTATION_RULE_CASES).</summary>
+        static readonly HashSet<string> CS_CASES = new HashSet<string>(SimTests.CS_CASES) { "classic-sorting" };
         const string CS_FIXTURE = "trafficCause-cs.json";
 
         /// <summary>An id no site has a zone for (Dump/trafficCause-dump.ts's NO_ZONE).</summary>

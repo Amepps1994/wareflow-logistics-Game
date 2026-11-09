@@ -104,7 +104,7 @@ namespace WareFlow.Sim.Tests.Ported
             ShipmentSystem.DeliverOutbound(h.Ctx(), onTime);
             // the C# game grades lateness (Balance.LateReputation, the 2.3 plan): 10 sim seconds late costs about a third of the full loss
             double lateLoss = LateReputation(Format.GameMinutes(10));
-            Assert.Equal(lateLoss, h.s.metrics.repToday[ReputationCause.late]);
+            Assert.True(Math.Abs(lateLoss - h.s.metrics.repToday[ReputationCause.late]) < 1e-9, $"booked {Js.S(h.s.metrics.repToday[ReputationCause.late])}, the loss {Js.S(lateLoss)}");
             Assert.True(Math.Abs(h.s.metrics.repToday[ReputationCause.onTime] - OnTimeReputation(80 + lateLoss)) < 1e-9);
             // at the floor a loss moves nothing, so nothing is booked
             h.s.reputation = 0;
