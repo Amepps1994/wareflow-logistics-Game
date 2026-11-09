@@ -418,11 +418,26 @@ namespace WareFlow.Game
             var g = new GeoBuilder();
             var housing = Opt(ao: 0.8f, glow: 0.3f);
             var lens = Opt(glow: 1);
+            // a round LED high-bay: its driver box on top, a finned heat sink, a shallow reflector rim round a frosted lens,
+            // hung from a hook on a cable (the fins only at the finer details)
+            var metal = Opt(ao: 0.8f, glow: 0.3f);
+            metal.surface = Surface.Metal;
+            var sink = new List<Vector2> { new Vector2(0, -0.1f), new Vector2(0.19f, -0.1f), new Vector2(0.2f, -0.07f), new Vector2(0.15f, -0.04f), new Vector2(0.14f, 0.06f), new Vector2(0.06f, 0.08f), new Vector2(0.06f, 0.14f), new Vector2(0, 0.14f) };
             foreach (var p in lamps)
             {
-                g.Cyl(0.22f, 0.32f, 0.2f, seg, p.x, y, p.z, "#d4d8dc", housing);
-                g.Cyl(0.27f, 0.27f, 0.02f, seg, p.x, y - 0.11f, p.z, "#fff3dc", lens);
-                if (detail >= 1) g.Box(0.025f, 0.55f, 0.025f, p.x, y + 0.37f, p.z, "#7d858e");
+                g.Lathe(sink, seg, p.x, y, p.z, "#c9cdd2", metal, 40);
+                g.Cyl(0.17f, 0.17f, 0.012f, seg, p.x, y - 0.106f, p.z, "#fff3dc", lens);
+                if (detail >= 2)
+                    for (int k = 0; k < 12; k++)
+                    {
+                        float a = k * Mathf.PI / 6;
+                        g.Box(0.05f, 0.09f, 0.006f, p.x + Mathf.Cos(a) * 0.165f, y + 0.01f, p.z + Mathf.Sin(a) * 0.165f, "#b9bec4", Opt(ry: -a, ao: 0.85f));
+                    }
+                if (detail >= 1)
+                {
+                    g.Box(0.012f, 0.62f, 0.012f, p.x, y + 0.45f, p.z, "#5d646d");
+                    g.Cyl(0.025f, 0.025f, 0.02f, 6, p.x, y + 0.155f, p.z, "#7d858e", Opt(rx: Mathf.PI / 2));
+                }
             }
             if (g.Empty) return;
             var t = OwnedChild(staticRoot, "High-bay lamps", g.Build("high-bay lamps"), VertexMaterial());
