@@ -500,3 +500,48 @@ Not run: a real upload (needs the App ID and Andrew), the game installed by Stea
 
 Revert newest first: the report, `e715a5d`, `c0fc573`, `1481f4a`, `ab6ab63`. No save field, setting default or
 simulation behaviour changed. The data folder is the one 2.2.0 used, so reverting moves nothing.
+## 11. Gameplay pass 2 (2026-11-09)
+
+On branch `claude/project-thread-4n4uey` in `.worktrees\gameplay-2`, off main 1f3457f, built on Andrew's PC in one
+session. Report and pictures: [briefs/gameplay-2/README.md](../../briefs/gameplay-2/README.md). Nothing pushed.
+
+### 11.1 How the work was done
+
+1. Read the depth report's open items and the proposal's gameplay table against the code (EventSystem, Maintenance's
+   own random stream, StaffSystem's roster and shift timeline, welfare, the dock and charger code, the HUD's decision
+   cards and person panel), then built each feature in its own commit with its tests, the simulation first.
+2. Every new draw is a hash of the site's seed and the day (WarningSystem) or no draw at all (MoraleSystem), and every
+   new save field is missing until used, so a game that never meets one plays and saves exactly as before.
+3. Tests, acceptance and peaks after each simulation change; a 14-day bot career for the Experts (no suite run lasts
+   long enough to make one); the Game code compiled against Unity's assemblies; HudShot pictures, two fixes from them.
+
+### 11.2 What changed (by item)
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Sell back asks first | `Game/HudSelectionFloor.cs` (FloorOrders.Order confirm fields, floorConfirm, WatchFloorConfirm), `HudPanel.cs` | VERIFIED (picture 07) |
+| Warned incidents | `Sim/Config/Warnings.cs`, `Sim/Systems/WarningSystem.cs`; hooks in `EventSystem.cs` (RaiseCard, Option, resolve/overtaken), `Simulation.cs`, `StaffSystem.cs` (Due, Wanted, SyncRoster), `Context.cs` (charge rate), `ForkliftSystem.cs`/`TaskSystem.cs`/`Waiting.cs`/`ForkliftCommands.cs` (charge threshold), `DockSystem.cs` (keep clear, works over), `OperationsCommands.cs` (no repair for works); model fields in `Company.cs`, `GameState.cs`, `People.cs`, `Vehicles.cs`; `Gameplay2/WarningsTests` | VERIFIED (tests, peaks, pictures 01-04) |
+| Experts who may leave | `Sim/Config/Morale.cs`, `Sim/Systems/MoraleSystem.cs`, `Sim/UiModel/MoraleViews.cs`; `Staff.cs` (MemberWage with a raise), `StaffSystem.cs` (activity), `StaffViews.cs` (issues), `OperationsCommands.cs` (KeepStaff); `Gameplay2/MoraleTests` | VERIFIED (tests, 14-day career, pictures 05-06) |
+| HUD and tools | `Sim/UiModel/Views.cs` (Needs attention lines), `Game/HudSelectionFloor.cs` (Morale section), `HudDebug.cs`, `HudShotHooks.cs`, `Sim/Commands/DebugCommands.cs` (WarnNow, StrainExpert), `WarningSystem.Now` | VERIFIED (tests, pictures) |
+
+### 11.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite with the warned incidents (41346ac) | 1128 passed, 25 skipped, 0 failed of 1153 (35 min); no recording moved | VERIFIED |
+| Full suite at the tip (34634a7) | 1140 passed, 2 failed, 25 skipped of 1167 (36 min): two old saves the Expert strain moves; re-recorded from C# (15cce41, only `strain` differs), SaveTests 6 passed | VERIFIED |
+| `Gameplay2/` tests | 26 passed | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; grow, grow-reload and grown move (from day 4), the Regional runs do not; the tip equals the warned-incidents run (427 of 427 values) and is the new baseline | VERIFIED |
+| 14-day career, seed 20481, grow | no stuck or quiet spell, no game over; 36 Experts, 35 strained, one notice standing | VERIFIED |
+| Game code compiles against Unity 6000.6.8f1 | 0 errors | VERIFIED |
+| Windows player at 34634a7, `-wareflowSmoke`, `-wareflowSaveCheck` | 167.6 MB; picture written, 0 errors logged; 5 of 5 points identical | VERIFIED |
+| HudShot pictures | 7 in `briefs/gameplay-2/pictures` | VERIFIED |
+
+Not run: a person playing the new cards; a frame-rate bench (nothing new is drawn in the world).
+
+### 11.4 Rollback
+
+Revert newest first. Saves made with the branch carry the new optional fields; 2.3 ignores fields it does not know
+when it loads them, except the four new card kinds (`sickCall`, `dockWorks`, `powerLimit`, `staffNotice`), which it
+could not read in an open card: settle open cards before going back.
