@@ -301,8 +301,12 @@ namespace WareFlow.Game
             var head = StylePa.Text($"{string.Join(StylePa.Col(" · ", Theme.Ink400), counts)} {StylePa.Col("· most urgent first", Theme.Ink400)}", Theme.FsCaption, Theme.Ink500, 500, false);
             head.style.marginBottom = 4;
             body.Add(head);
-            foreach (var r in board.rows)
+            // a busy hub can have dozens open: the most urgent ORDERS_SHOWN, and a link for the rest, so the sections under
+            // the list stay in reach
+            int shown = ordersAll ? board.rows.Count : Mathf.Min(board.rows.Count, ORDERS_SHOWN);
+            for (int i = 0; i < shown; i++)
             {
+                var r = board.rows[i];
                 string id = r.id;
                 string rush = r.priority != Priority.standard ? $"{r.priority.ToString().ToUpperInvariant()} · " : "";
                 string where = r.door != "" ? $" · {r.door}" : "";
@@ -314,7 +318,23 @@ namespace WareFlow.Game
                 // the pointer on an order marks its truck in the world, while it has one there
                 if (r.truckId != null) PointsAt(row, new EntityRef(EntityKind.truck, r.truckId));
             }
+            if (board.rows.Count > ORDERS_SHOWN)
+            {
+                var more = StylePa.Link(ordersAll ? $"Show the {ORDERS_SHOWN} most urgent only" : $"Show all {board.rows.Count} open orders", () =>
+                {
+                    ordersAll = !ordersAll;
+                    panelDirty = true;
+                }, ordersAll ? "Fewer rows, so the sections below stay in reach" : $"{board.rows.Count - ORDERS_SHOWN} more, less urgent");
+                more.style.marginTop = 6;
+                body.Add(more);
+            }
         }
+
+        /// <summary>Open orders the list shows before its "Show all" link.</summary>
+        const int ORDERS_SHOWN = 12;
+
+        /// <summary>The Orders list shows every open order, not only the most urgent ORDERS_SHOWN.</summary>
+        bool ordersAll;
 
         /// <summary>A list row's name column: one width for every row, so the lines beside the names start in one column; a longer name ends in an ellipsis (its full text under the pointer).</summary>
         const float ListNameWidth = 140;
