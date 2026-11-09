@@ -189,6 +189,31 @@ namespace WareFlow.Game.EditorTools
                         if (view != null) view.debugCutaway = kv[1] == "setting" ? null : kv[1];
                     }
                     else if (kv[0] == "hud") hudOff = kv[1] == "off";
+                    else if (kv[0] == "stats")
+                    {
+                        // triangles by part of the world (each renderer's mesh, grouped by its own or its top object's name), largest first
+                        var view = runner.GetComponent<WorldView>();
+                        var sums = new System.Collections.Generic.Dictionary<string, (long tris, int count)>();
+                        long total = 0;
+                        foreach (var r in view.GetComponentsInChildren<Renderer>(false))
+                        {
+                            var mfl = r.GetComponent<MeshFilter>();
+                            Mesh m = r is SkinnedMeshRenderer sk ? sk.sharedMesh : mfl != null ? mfl.sharedMesh : null;
+                            if (m == null || !r.enabled) continue;
+                            long tc = 0;
+                            for (int i = 0; i < m.subMeshCount; i++) tc += (long)m.GetIndexCount(i) / 3;
+                            var top = r.transform;
+                            while (top.parent != null && top.parent != view.transform && top.parent.parent != view.transform) top = top.parent;
+                            string key = (r is SkinnedMeshRenderer ? "person/" + r.name : top.name.StartsWith("TRK") ? "truck/" + r.name : top.name.StartsWith("FL") ? "forklift/" + r.name : top.name + "/" + r.name);
+                            sums.TryGetValue(key, out var v);
+                            sums[key] = (v.tris + tc, v.count + 1);
+                            total += tc;
+                        }
+                        var list = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, (long tris, int count)>>(sums);
+                        list.Sort((a, b) => b.Value.tris.CompareTo(a.Value.tris));
+                        Debug.Log($"WareFlow HUD shot stats: {total} triangles in {list.Count} groups (all LODs, before culling)");
+                        for (int i = 0; i < Math.Min(40, list.Count); i++) Debug.Log($"WareFlow HUD shot stats: {list[i].Value.tris,9} tris  {list[i].Value.count,4} x  {list[i].Key}");
+                    }
                     else if (kv[0] == "showroom")
                     {
                         // every vehicle and a few people lined up on a plan point ("showroom:x:z[:heading]"), for model pictures

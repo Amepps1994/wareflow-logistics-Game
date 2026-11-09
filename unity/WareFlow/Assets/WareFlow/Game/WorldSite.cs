@@ -544,16 +544,17 @@ namespace WareFlow.Game
                         string c = k < 0.4f ? hedge : k < 0.75f ? Shade(hedge, 1.06) : Shade(hedgeLight, 0.96);
                         var o = ho;
                         o.ry = ang;
-                        b.RBox(len / runs + 0.12f, hh, 0.95f, 0.3f, hx2, hh / 2, hz2, c, o);
-                        if (detail < 1) continue;
-                        int lumps = detail >= 2 ? 4 : 2;
+                        if (detail >= 1) b.CBox(len / runs + 0.12f, hh, 0.95f, 0.22f, hx2, hh / 2, hz2, c, o);
+                        else b.Box(len / runs + 0.12f, hh, 0.95f, hx2, hh / 2, hz2, c, o);
+                        if (detail < 2) continue;
+                        int lumps = 2;
                         for (int j = 0; j < lumps; j++)
                         {
                             float tj = (i + (j + 0.5f) / lumps) / runs, kj = (float)rh2();
                             float lx = ax + (bx - ax) * tj, lz = az + (bz - az) * tj;
                             float side = (j % 2 == 0 ? 1 : -1) * 0.12f;
                             float nx2 = -(bz - az) / Mathf.Max(1e-3f, len), nz2 = (bx - ax) / Mathf.Max(1e-3f, len);
-                            b.Blob(0.38f + kj * 0.12f, lx + nx2 * side, hh - 0.12f, lz + nz2 * side, kj < 0.5f ? Shade(c, 1.06) : c, 0.16f, ++hedgeSeed, 7, 5, ho);
+                            b.Blob(0.38f + kj * 0.12f, lx + nx2 * side, hh - 0.12f, lz + nz2 * side, kj < 0.5f ? Shade(c, 1.06) : c, 0.16f, ++hedgeSeed, 6, 4, ho);
                         }
                     }
                     // its shadow along both sides
@@ -640,8 +641,8 @@ namespace WareFlow.Game
                 float sc = scale * (0.85f + (float)rand() * 0.35f);
                 string col = rand() < 0.33 ? treeLight : rand() < 0.5 ? treeDark : tree;
                 int cw = far ? (detail == 0 ? 6 : 7) : crownW, ch = far ? (detail == 0 ? 4 : 5) : crownH;
-                int cw2 = Mathf.Max(6, cw - 1), ch2 = Mathf.Max(4, ch - 1);
-                int lobes = far ? (detail >= 2 ? 5 : 4) : detail >= 2 ? 8 : detail == 1 ? 6 : 4;
+                int cw2 = Mathf.Max(6, cw - 2), ch2 = Mathf.Max(4, ch - 2);
+                int lobes = far ? (detail >= 2 ? 4 : 3) : detail >= 2 ? 6 : detail == 1 ? 5 : 4;
                 int seed = ++treeSeed * 7;
                 float turn = (float)rand() * Mathf.PI * 2;
                 // (the far ones only on Low, where nothing else grounds them)
@@ -758,11 +759,7 @@ namespace WareFlow.Game
                     b.Box(w * 0.86f, 1.1f, d + 0.05f, x, y, z, cityWindow, glaze);
                     if (detail >= 2)
                     {
-                        // mullions every 1.6 m across the bands on the two faces the site sees, and a sill under each band
-                        string mull = Shade(tone, 0.9);
-                        int nx3 = Mathf.Max(1, Mathf.FloorToInt(d * 0.86f / 1.6f)), nz3 = Mathf.Max(1, Mathf.FloorToInt(w * 0.86f / 1.6f));
-                        for (int k = 1; k < nx3; k++) b.Box(0.08f, 1.1f, 0.1f, x + fx * (w / 2 + 0.05f), y, z - d * 0.43f + k * d * 0.86f / nx3, mull);
-                        for (int k = 1; k < nz3; k++) b.Box(0.1f, 1.1f, 0.08f, x - w * 0.43f + k * w * 0.86f / nz3, y, z + fz * (d / 2 + 0.05f), mull);
+                        // a sill under each band on the two faces the site sees
                         b.Box(0.14f, 0.08f, d * 0.88f, x + fx * (w / 2 + 0.06f), y - 0.58f, z, Shade(tone, 1.05));
                         b.Box(w * 0.88f, 0.08f, 0.14f, x, y - 0.58f, z + fz * (d / 2 + 0.06f), Shade(tone, 1.05));
                     }

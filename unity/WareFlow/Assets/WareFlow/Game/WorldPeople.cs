@@ -121,7 +121,7 @@ namespace WareFlow.Game
             string key = $"person:{vest}:{skin}:{hair}:{desk}:{style}:{lod}";
             if (personMeshes.TryGetValue(key, out var hit) && hit != null) return hit;
             bool fine = lod == 0;
-            int seg = fine ? 10 : 6;
+            int seg = fine ? 8 : 5;
             // cloth, rubber soles, a plastic hat and scanner; skin and hair stay as they are
             var b = new GeoBuilder { surface = Surface.Fabric };
             string sleeve = desk ? DESK_SLEEVE : SHIRT;
@@ -132,16 +132,19 @@ namespace WareFlow.Game
                 bool left = side < 0;
                 // the boot: a toe-capped shoe from heel to toe on a darker sole
                 b.bone = (int)(left ? B.footL : B.footR);
-                b.RBox(0.26f, 0.085f, 0.1f, fine ? 0.035f : 0.02f, 0.05f, 0.056f, z, BOOT);
-                if (fine) b.Sphere(1, 0.155f, 0.045f, z, BOOT, 8, 5, PO(sx: 0.05f, sy: 0.04f, sz: 0.05f));
-                b.RBox(0.255f, 0.018f, 0.1f, 0.008f, 0.045f, 0.009f, z, SOLE, new GeoBuilder.PartOpts { surface = Surface.Rubber });
+                if (fine) b.CBox(0.26f, 0.085f, 0.1f, 0.03f, 0.05f, 0.056f, z, BOOT);
+                else b.Box(0.26f, 0.085f, 0.1f, 0.05f, 0.056f, z, BOOT);
+                if (fine) b.Sphere(1, 0.155f, 0.045f, z, BOOT, 6, 4, PO(sx: 0.05f, sy: 0.04f, sz: 0.05f));
+                b.Box(0.255f, 0.018f, 0.1f, 0.045f, 0.009f, z, SOLE, new GeoBuilder.PartOpts { surface = Surface.Rubber });
                 // the shin in its trouser leg, the boot's cuff round the ankle
                 b.bone = (int)(left ? B.shinL : B.shinR);
-                b.Capsule(0.047f, 0.06f, 0.43f, seg, 0, 0.07f, z, TROUSERS);
+                if (fine) b.Capsule(0.047f, 0.06f, 0.43f, seg, 0, 0.07f, z, TROUSERS);
+                else b.Cyl(0.06f, 0.047f, 0.42f, seg, 0, 0.28f, z, TROUSERS);
                 b.Cyl(0.056f, 0.058f, 0.09f, seg, 0.005f, 0.12f, z, BOOT);
                 // the thigh, fuller at the top
                 b.bone = (int)(left ? B.thighL : B.thighR);
-                b.Capsule(0.064f, 0.085f, 0.44f, seg, 0, 0.445f, z, TROUSERS);
+                if (fine) b.Capsule(0.064f, 0.085f, 0.44f, seg, 0, 0.445f, z, TROUSERS);
+                else b.Cyl(0.085f, 0.064f, 0.42f, seg, 0, 0.66f, z, TROUSERS);
             }
             // the trousers' seat and the belt
             b.bone = (int)B.pelvis;
@@ -184,9 +187,9 @@ namespace WareFlow.Game
             b.surface = Surface.None;
             // the neck and the head: an oval skull with its jaw, nose, ears, eyes and brows
             b.bone = (int)B.head;
-            b.Capsule(0.05f, 0.047f, 0.12f, seg, 0.005f, 1.43f, 0, skin);
-            b.Sphere(1, 0.005f, 1.625f, 0, skin, fine ? 14 : 8, fine ? 10 : 6, PO(sx: 0.1f, sy: 0.115f, sz: 0.08f));
-            b.Sphere(1, 0.03f, 1.575f, 0, skin, fine ? 10 : 6, fine ? 8 : 5, PO(sx: 0.07f, sy: 0.058f, sz: 0.065f));
+            b.Cyl(0.047f, 0.05f, 0.12f, seg, 0.005f, 1.49f, 0, skin);
+            b.Sphere(1, 0.005f, 1.625f, 0, skin, fine ? 12 : 7, fine ? 8 : 5, PO(sx: 0.1f, sy: 0.115f, sz: 0.08f));
+            if (fine) b.Sphere(1, 0.03f, 1.575f, 0, skin, 8, 6, PO(sx: 0.07f, sy: 0.058f, sz: 0.065f));
             if (fine)
             {
                 b.Box(0.034f, 0.045f, 0.024f, 0.1f, 1.612f, 0, P.Shade(skin, 0.96), PO(rz: -0.25f));
@@ -200,20 +203,20 @@ namespace WareFlow.Game
             // hair: a cap of it round the back and top (under a hat it shows at the back and sides), and by style a bun, a
             // longer back or a close crop
             float hairScale = style == 2 ? 0.97f : 1;
-            b.Sphere(1, -0.02f, 1.655f, 0, hair, fine ? 14 : 8, fine ? 10 : 6, PO(sx: 0.104f * hairScale, sy: 0.112f * hairScale, sz: 0.085f * hairScale));
-            if (style == 1) b.Sphere(1, -0.115f, 1.63f, 0, hair, fine ? 10 : 6, fine ? 8 : 5, PO(sx: 0.045f, sy: 0.05f, sz: 0.045f));
-            if (style == 3) b.Sphere(1, -0.07f, 1.53f, 0, hair, fine ? 10 : 6, fine ? 8 : 5, PO(sx: 0.055f, sy: 0.09f, sz: 0.075f));
+            b.Sphere(1, -0.02f, 1.655f, 0, hair, fine ? 12 : 7, fine ? 8 : 5, PO(sx: 0.104f * hairScale, sy: 0.112f * hairScale, sz: 0.085f * hairScale));
+            if (style == 1) b.Sphere(1, -0.115f, 1.63f, 0, hair, fine ? 8 : 5, fine ? 6 : 4, PO(sx: 0.045f, sy: 0.05f, sz: 0.045f));
+            if (style == 3) b.Sphere(1, -0.07f, 1.53f, 0, hair, fine ? 8 : 5, fine ? 6 : 4, PO(sx: 0.055f, sy: 0.09f, sz: 0.075f));
             if (!desk)
             {
                 b.surface = Surface.Plastic;
                 // the hard hat: a glossy shell shading down from a bright crown, its rim, the peak at the front, the ridge
                 // (profiles run round anticlockwise in the radius-height plane: out along the bottom, up the side, in over the top)
                 var shell = new List<Vector2> { new Vector2(0, 0.002f), new Vector2(0.133f, 0), new Vector2(0.131f, 0.02f), new Vector2(0.122f, 0.052f), new Vector2(0.105f, 0.083f), new Vector2(0.08f, 0.104f), new Vector2(0.045f, 0.115f), new Vector2(0, 0.118f) };
-                b.Lathe(shell, fine ? 16 : 10, 0.008f, 1.695f, 0, HAT, PO(ao: 0.82f, gloss: HAT_GLOSS, sx: 1.08f, sz: 0.9f));
+                b.Lathe(shell, fine ? 12 : 7, 0.008f, 1.695f, 0, HAT, PO(ao: 0.82f, gloss: HAT_GLOSS, sx: 1.08f, sz: 0.9f));
                 var rim = new List<Vector2> { new Vector2(0.12f, -0.004f), new Vector2(0.143f, -0.006f), new Vector2(0.143f, 0.003f), new Vector2(0.126f, 0.014f) };
-                b.Lathe(rim, fine ? 16 : 10, 0.008f, 1.695f, 0, BRIM, PO(sx: 1.08f, sz: 0.9f), 30);
-                b.Sphere(1, 0.135f, 1.697f, 0, BRIM, fine ? 10 : 6, 4, PO(rz: -0.12f, sx: 0.06f, sy: 0.01f, sz: 0.085f));
-                if (fine) b.RBox(0.2f, 0.022f, 0.032f, 0.011f, 0.005f, 1.808f, 0, HAT, PO(gloss: HAT_GLOSS));
+                if (fine) b.Lathe(rim, 12, 0.008f, 1.695f, 0, BRIM, PO(sx: 1.08f, sz: 0.9f), 30);
+                b.Sphere(1, 0.135f, 1.697f, 0, BRIM, fine ? 8 : 5, 3, PO(rz: -0.12f, sx: 0.06f, sy: 0.01f, sz: 0.085f));
+                if (fine) b.CBox(0.2f, 0.022f, 0.032f, 0.008f, 0.005f, 1.808f, 0, HAT, PO(gloss: HAT_GLOSS));
             }
             b.surface = Surface.Fabric;
             // the arms: a sleeve over the shoulder and down to the elbow, the forearm's sleeve, a glove or a bare hand
@@ -222,13 +225,16 @@ namespace WareFlow.Game
                 float z = side * (SHOULDER_Z + 0.01f);
                 bool left = side < 0;
                 b.bone = (int)(left ? B.upperArmL : B.upperArmR);
-                b.Capsule(0.048f, 0.062f, 0.35f, seg, 0, 1.085f, z, sleeve);
-                b.Sphere(0.068f, 0, SHOULDER - 0.01f, side * (SHOULDER_Z - 0.005f), sleeve, fine ? 10 : 6, fine ? 8 : 5);
+                if (fine) b.Capsule(0.048f, 0.062f, 0.35f, seg, 0, 1.085f, z, sleeve);
+                else b.Cyl(0.062f, 0.048f, 0.33f, seg, 0, 1.26f, z, sleeve);
+                b.Sphere(0.068f, 0, SHOULDER - 0.01f, side * (SHOULDER_Z - 0.005f), sleeve, fine ? 8 : 5, fine ? 6 : 4);
                 b.bone = (int)(left ? B.forearmL : B.forearmR);
-                b.Capsule(0.039f, 0.049f, 0.28f, seg, 0, 0.845f, z, sleeve);
+                if (fine) b.Capsule(0.039f, 0.049f, 0.28f, seg, 0, 0.845f, z, sleeve);
+                else b.Cyl(0.049f, 0.039f, 0.27f, seg, 0, 0.98f, z, sleeve);
                 b.bone = (int)(left ? B.handL : B.handR);
-                b.RBox(0.088f, 0.15f, 0.042f, 0.019f, 0.006f, WRIST_Y - 0.08f, z, hand);
-                b.Box(0.03f, 0.065f, 0.028f, 0.042f, WRIST_Y - 0.05f, z - side * 0.012f, hand, PO(rz: 0.35f));
+                if (fine) b.CBox(0.088f, 0.15f, 0.042f, 0.016f, 0.006f, WRIST_Y - 0.08f, z, hand);
+                else b.Box(0.088f, 0.15f, 0.042f, 0.006f, WRIST_Y - 0.08f, z, hand);
+                if (fine) b.Box(0.03f, 0.065f, 0.028f, 0.042f, WRIST_Y - 0.05f, z - side * 0.012f, hand, PO(rz: 0.35f));
             }
             // what they may hold: the scanner in the right hand, its screen lit at night; the tablet and a label in the left
             // (hung on bones of their own, which shrink to nothing while they are put away)

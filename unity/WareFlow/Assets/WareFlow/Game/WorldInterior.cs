@@ -425,12 +425,12 @@ namespace WareFlow.Game
             var sink = new List<Vector2> { new Vector2(0, -0.1f), new Vector2(0.19f, -0.1f), new Vector2(0.2f, -0.07f), new Vector2(0.15f, -0.04f), new Vector2(0.14f, 0.06f), new Vector2(0.06f, 0.08f), new Vector2(0.06f, 0.14f), new Vector2(0, 0.14f) };
             foreach (var p in lamps)
             {
-                g.Lathe(sink, seg, p.x, y, p.z, "#c9cdd2", metal, 40);
+                g.Lathe(sink, Mathf.Min(seg, 8), p.x, y, p.z, "#c9cdd2", metal, 40);
                 g.Cyl(0.17f, 0.17f, 0.012f, seg, p.x, y - 0.106f, p.z, "#fff3dc", lens);
                 if (detail >= 2)
-                    for (int k = 0; k < 12; k++)
+                    for (int k = 0; k < 8; k++)
                     {
-                        float a = k * Mathf.PI / 6;
+                        float a = k * Mathf.PI / 4;
                         g.Box(0.05f, 0.09f, 0.006f, p.x + Mathf.Cos(a) * 0.165f, y + 0.01f, p.z + Mathf.Sin(a) * 0.165f, "#b9bec4", Opt(ry: -a, ao: 0.85f));
                     }
                 if (detail >= 1)
