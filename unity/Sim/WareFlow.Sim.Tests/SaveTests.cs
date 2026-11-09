@@ -16,9 +16,11 @@ namespace WareFlow.Sim.Tests
         /// <summary>
         /// The saves compared with the C# game's own recording (saves-cs.json, at the TypeScript fixture's ticks), where the
         /// game plays differently on purpose: v1.11.0-grow-day4, a grown career whose reputation the rule of 2.3 moves from
-        /// its first late shipment (SimTests.REPUTATION_RULE_CASES).
+        /// its first late shipment (SimTests.REPUTATION_RULE_CASES), and whose cards play at the incident scale's most;
+        /// v1.4.0-two-sites, a career on day 6, whose daily target is set afresh on loading by the five-kind rotation of 2.3
+        /// (Daily.DAILY_KINDS: day 6 asks for shipments, where the original's three kinds asked for a profit).
         /// </summary>
-        static readonly HashSet<string> CS_CASES = new HashSet<string> { "v1.11.0-grow-day4" };
+        static readonly HashSet<string> CS_CASES = new HashSet<string> { "v1.11.0-grow-day4", "v1.4.0-two-sites" };
         const string CS_FIXTURE = "saves-cs.json";
 
         static IEnumerable<(int at, JToken states)> Play(string name, JArray shots)
