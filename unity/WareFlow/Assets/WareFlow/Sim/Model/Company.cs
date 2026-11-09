@@ -340,6 +340,23 @@ namespace WareFlow.Sim
         public bool devToolsUsed;
         /// <summary>The career's rescue loan (LOAN), once the bank has paid one in: there is only one a career. Missing until then.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public RescueLoan loan;
+        /// <summary>
+        /// What each client remembers of the company (Contracts.STANDING), by client name, across every site: missing until a
+        /// first term is seen out or a client is lost.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public Dictionary<string, ClientStanding> clients;
+    }
+
+    /// <summary>A client's memory of the company (Contracts.STANDING): terms seen out on target, and the times it was lost.</summary>
+    public sealed class ClientStanding
+    {
+        /// <summary>Terms seen out in good standing: renewed, or run to their end on target.</summary>
+        public int goodTerms;
+        /// <summary>Times it ended a contract over poor service, and times the company cancelled one of its contracts.</summary>
+        public int walkedOut;
+        public int cancelled;
+        /// <summary>Sim time before which it makes no new offer (after it walked away or was cancelled); missing when it would.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? awayUntil;
     }
 
     /// <summary>

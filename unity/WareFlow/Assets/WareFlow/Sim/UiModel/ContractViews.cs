@@ -36,6 +36,9 @@ namespace WareFlow.Sim.UiModel
         public CapacityView capacity;
         public string impact;
         public Tone impactTone;
+        /// <summary>What the client remembers of the company (ContractSystem.StandingText), and whether it is to its credit; null with nothing to say.</summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)] public string standing;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)] public bool standingGood;
     }
 
     public sealed class OffPeakLine
@@ -181,6 +184,8 @@ namespace WareFlow.Sim.UiModel
                 capacity = weighed.view,
                 impact = weighed.summary,
                 impactTone = weighed.tone,
+                standing = ContractSystem.StandingText(s.progress, o.client),
+                standingGood = ContractSystem.StandingPay(s.progress, o.client) > 1,
             };
         }
 

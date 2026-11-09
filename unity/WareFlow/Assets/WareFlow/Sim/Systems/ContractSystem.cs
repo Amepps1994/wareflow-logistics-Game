@@ -114,7 +114,7 @@ namespace WareFlow.Sim.Systems
             }
             else kinds0 = new List<TruckKind>(def.truckKinds);
             var fit = FitToSite(kinds0, style == ClientStyle.bulk ? new[] { def.pallets[0] + 1, def.pallets[1] + 2 } : new[] { def.pallets[0], def.pallets[1] }, SiteTrucks(s));
-            double pay = def.value * PayForReputation(s.reputation) * Rng.Rand(s, 0.95, 1.08);
+            double pay = def.value * PayForReputation(s.reputation) * Rng.Rand(s, 0.95, 1.08) * StandingPay(s.progress, client?.name);
             double express = style == ClientStyle.express ? Math.Min(0.5, def.expressShare * 1.8) : style == ClientStyle.bulk ? def.expressShare * 0.5 : def.expressShare;
             return new ContractTerms
             {
@@ -281,6 +281,58 @@ namespace WareFlow.Sim.Systems
         /// <summary>Shipments an unhappy client allows after its warning before it walks away: the agreed grace, and more with account managers.</summary>
         public static double GraceFor(GameState s) => SLA.grace + OfficeEffects.Of(s).grace;
 
+        // -------------------------------------------------------------------------------------------------------------
+        // What clients remember (Contracts.STANDING, Progress.clients): the company's, across every site
+        // -------------------------------------------------------------------------------------------------------------
+
+        /// <summary>What this client remembers of the company, or null when nothing yet.</summary>
+        public static ClientStanding Standing(Progress p, string client) =>
+            client != null && p?.clients != null && p.clients.TryGetValue(client, out var cs) ? cs : null;
+
+        /// <summary>This client's record, made when it is first needed.</summary>
+        static ClientStanding Remember(GameState s, string client)
+        {
+            var all = s.progress.clients ??= new Dictionary<string, ClientStanding>();
+            if (!all.TryGetValue(client, out var cs)) all[client] = cs = new ClientStanding();
+            return cs;
+        }
+
+        /// <summary>The client is staying away for now (it walked out, or was cancelled, lately).</summary>
+        public static bool Away(GameState s, string client) => Standing(s.progress, client)?.awayUntil is double until && s.time < until;
+
+        /// <summary>
+        /// What the client's standing does to its new offers' pay: +STANDING.loyalPay for each term on target (up to
+        /// STANDING.loyalTerms), -STANDING.lostPay for each time it was lost (up to STANDING.lostTimes); exactly 1 for a
+        /// client with no record.
+        /// </summary>
+        public static double StandingPay(Progress p, string client)
+        {
+            var cs = Standing(p, client);
+            if (cs == null) return 1;
+            return 1 + STANDING.loyalPay * Math.Min(cs.goodTerms, STANDING.loyalTerms) - STANDING.lostPay * Math.Min(cs.walkedOut + cs.cancelled, STANDING.lostTimes);
+        }
+
+        /// <summary>
+        /// One line on what the client remembers, for its offers: "Loyal: 3 terms on target, pays 6% more" or "Walked out
+        /// once: pays 5% less", or null with nothing to say.
+        /// </summary>
+        public static string StandingText(Progress p, string client)
+        {
+            var cs = Standing(p, client);
+            if (cs == null) return null;
+            int lost = cs.walkedOut + cs.cancelled;
+            double pay = StandingPay(p, client) - 1;
+            string paysText = Math.Abs(pay) < 1e-9 ? "pays as usual" : pay > 0 ? $"pays {Js.S(JsMath.Round(pay * 100))}% more" : $"pays {Js.S(JsMath.Round(-pay * 100))}% less";
+            var parts = new List<string>();
+            if (cs.goodTerms > 0) parts.Add($"{Format.Plural(cs.goodTerms, "term")} on target");
+            if (cs.walkedOut > 0) parts.Add(cs.walkedOut == 1 ? "walked out once" : $"walked out {Js.S(cs.walkedOut)} times");
+            if (cs.cancelled > 0) parts.Add(cs.cancelled == 1 ? "you cancelled them once" : $"you cancelled them {Js.S(cs.cancelled)} times");
+            if (parts.Count == 0) return null;
+            string head = lost == 0 && cs.goodTerms >= STANDING.loyalFrom ? "Loyal: " : "";
+            string text = string.Join(", ", parts);
+            return $"{head}{char.ToUpperInvariant(text[0])}{text.Substring(1)}; {paysText}{(lost == 0 && cs.goodTerms >= STANDING.loyalFrom ? ", renews a day longer" : "")}.";
+        }
+
         /// <summary>A new offer for this site at the network level, or null when no client fits.</summary>
         public static ContractOffer MakeOffer(GameState s)
         {
@@ -289,7 +341,7 @@ namespace WareFlow.Sim.Systems
             var taken = new HashSet<string>();
             foreach (var c in s.contracts.active.ValuesInPlace) if (c.status == ContractStatus.active) taken.Add(c.client);
             foreach (var o in s.contracts.offers) taken.Add(o.client);
-            var pool = Clients.CLIENTS.Filter(c => c.minLevel <= level && !taken.Contains(c.name) && c.skus.Any(k => Products.Product(k).unlockLevel <= level));
+            var pool = Clients.CLIENTS.Filter(c => c.minLevel <= level && !taken.Contains(c.name) && !Away(s, c.name) && c.skus.Any(k => Products.Product(k).unlockLevel <= level));
             if (pool.Count == 0) return null;
             // the site's specialities come up more often
             double Weight(ClientDef c)
@@ -327,6 +379,8 @@ namespace WareFlow.Sim.Systems
             terms.outPerDay = Round1(t.outPerDay * RENEWAL.volume);
             terms.rateIn = JsMath.Round(t.rateIn * RENEWAL.pay);
             terms.rateOut = JsMath.Round(t.rateOut * RENEWAL.pay);
+            // a loyal client (STANDING.loyalFrom terms on target) asks for a longer term
+            if (Standing(s.progress, c.client)?.goodTerms >= STANDING.loyalFrom) terms.termDays = Math.Min(STANDING.longestTerm, t.termDays + 1);
             return new ContractOffer
             {
                 id = $"OF-{++s.contracts.offerSeq}",
@@ -359,6 +413,7 @@ namespace WareFlow.Sim.Systems
                 rc.terms = offer.terms;
                 rc.endsAt += offer.terms.termDays * DAY_SIM_SECONDS;
                 rc.renewalOffered = false;
+                Remember(s, rc.client).goodTerms++;
                 Helpers.Record(ctx, NotificationSeverity.success, $"{rc.client} renewed", $"{offer.terms.termDays} more days at the new terms.");
                 ctx.fx.Add(new SoundEffect { id = SoundId.cash });
                 return new ContractResult { ok = true, message = $"Renewed {rc.client} for {offer.terms.termDays} days.", contract = rc };
@@ -392,6 +447,9 @@ namespace WareFlow.Sim.Systems
             double fee = CancelFee(c);
             Helpers.Spend(ctx, fee, $"Cancelled {c.client}", LedgerKind.fee);
             Helpers.AdjustReputation(s, SLA.cancelledRep, ReputationCause.clients);
+            var cs = Remember(s, c.client);
+            cs.cancelled++;
+            cs.awayUntil = s.time + STANDING.awayDaysCancelled * DAY_SIM_SECONDS;
             EndContract(ctx, c, ContractStatus.cancelled);
             return new ContractResult { ok = true, message = $"Cancelled {c.client}: ${Format.FmtInt(fee)} fee. Booked trucks still come." };
         }
@@ -481,7 +539,10 @@ namespace WareFlow.Sim.Systems
                 if (++c.sinceWarning >= GraceFor(s))
                 {
                     Helpers.AdjustReputation(s, SLA.terminatedRep, ReputationCause.clients);
-                    Helpers.Notify(ctx, NotificationSeverity.critical, $"{c.client} ended the contract", $"Service stayed below {Js.S(JsMath.Round(c.terms.sla * 100))}% on time. Reputation {Js.S(SLA.terminatedRep)}.", null, true, NotificationLink.contracts);
+                    var cs = Remember(s, c.client);
+                    cs.walkedOut++;
+                    cs.awayUntil = s.time + STANDING.awayDaysWalked * DAY_SIM_SECONDS;
+                    Helpers.Notify(ctx, NotificationSeverity.critical, $"{c.client} ended the contract", $"Service stayed below {Js.S(JsMath.Round(c.terms.sla * 100))}% on time. Reputation {Js.S(SLA.terminatedRep)}. They will not offer work again for {Js.S(STANDING.awayDaysWalked)} days, and pay less when they do.", null, true, NotificationLink.contracts);
                     EndContract(ctx, c, ContractStatus.terminated);
                 }
             }
@@ -535,6 +596,8 @@ namespace WareFlow.Sim.Systems
                 }
                 if (s.time >= c.endsAt)
                 {
+                    // seen out on target: the client remembers it
+                    if (c.warnedAt < 0 && !BelowService(c)) Remember(s, c.client).goodTerms++;
                     Helpers.Notify(ctx, NotificationSeverity.info, $"{c.client}'s contract has ended", "No more trucks will be booked for them.", null, false, NotificationLink.contracts);
                     EndContract(ctx, c, ContractStatus.ended);
                 }

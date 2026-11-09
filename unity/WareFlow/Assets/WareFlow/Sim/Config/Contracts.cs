@@ -123,6 +123,27 @@ namespace WareFlow.Sim.Config
             public const double cancelFeeMin = 1000;
         }
 
+        /// <summary>
+        /// Clients remember how they were treated (Progress.clients, ContractSystem): each term seen out on target makes a
+        /// client's new offers pay a little more, and a loyal client's renewals run longer; a client that walked away or
+        /// was cancelled stays away for a while and pays less when it comes back.
+        /// </summary>
+        public static class STANDING
+        {
+            /// <summary>New offers pay this much more for each term on target, up to `loyalTerms` of them.</summary>
+            public const double loyalPay = 0.02;
+            public const int loyalTerms = 5;
+            /// <summary>From this many terms on target the client is loyal: its renewals run a day longer, up to `longestTerm` days.</summary>
+            public const int loyalFrom = 2;
+            public const int longestTerm = 6;
+            /// <summary>New offers pay this much less for each time the client was lost, up to `lostTimes` of them.</summary>
+            public const double lostPay = 0.05;
+            public const int lostTimes = 2;
+            /// <summary>Game days a client stays away after walking out, and after the company cancelled it.</summary>
+            public const double awayDaysWalked = 4;
+            public const double awayDaysCancelled = 2;
+        }
+
         public static class RENEWAL
         {
             /// <summary>A client in good standing offers to renew this long before the term ends (game minutes).</summary>

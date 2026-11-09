@@ -227,6 +227,13 @@ namespace WareFlow.Game
                 terms.Add(r);
             }
             box.Add(terms);
+            // what the client remembers of the company: green to its credit, amber against it
+            if (!string.IsNullOrEmpty(o.standing))
+            {
+                var st = StylePa.Text(o.standing, Theme.FsCaption, o.standingGood ? Theme.Green700 : Theme.Amber700, 600);
+                st.style.marginTop = 5;
+                box.Add(st);
+            }
 
             // .impact: a pale block with a small capital heading
             var impact = StylePa.Box(Theme.Ink50, Theme.Ink50, 8);
