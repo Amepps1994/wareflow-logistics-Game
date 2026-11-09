@@ -85,6 +85,26 @@ namespace WareFlow.Game
                     QuickSave();
                     Debug.Log($"WareFlow HUD shot: quicksave -> slot {runner.Slot}{(runner.SaveError != null ? $", failed: {runner.SaveError}" : runner.CanSave ? ", saved" : ", not saved (no slot)")}");
                     return true;
+                case "site":
+                {
+                    // "site:open:riverside" leases and opens a site as the site menu does (with the level and cash it
+                    // needs given first); "site:go:<id>" switches to an open site as the menu's row does; "site:go:first"
+                    // is the career's first site. The camera log line says where it was put.
+                    var p = arg.Split(':');
+                    var net = runner.Net;
+                    string id = p.Length > 1 ? (p[1] == "first" ? net.States[0].siteId : p[1]) : "";
+                    if (p[0] == "open")
+                    {
+                        var c = runner.Commands;
+                        while (net.progress.level < 2 && c.Debug.LevelUp().ok) runner.FastForward(30);
+                        if (net.Active.state.economy.cash < 60000) c.Debug.AddCash(60000);
+                        OpenSiteFromMenu(id);
+                    }
+                    else if (p[0] == "go") BarGoToSite(id);
+                    var rig = Camera.main != null ? Camera.main.GetComponent<CameraRig>() : null;
+                    Debug.Log($"WareFlow HUD shot: site:{arg} -> on {net.activeId}{(siteMessage != null ? $" ({siteMessage.Value.text})" : "")}; camera at ({rig?.target.x:0.0}, {-(rig?.target.z ?? 0):0.0}) distance {rig?.distance:0.0} yaw {rig?.yaw:0.0}");
+                    return true;
+                }
                 case "rowpoint":
                     // as the pointer resting on the Nth row (from 0) of the panel's lists marks its thing in the world
                     // ("rowpoint:2"); "rowpoint:off" lets the pointer decide again
