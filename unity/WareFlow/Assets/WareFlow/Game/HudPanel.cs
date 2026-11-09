@@ -401,6 +401,13 @@ namespace WareFlow.Game
                 // NavTabs .badge: white numerals on the darker green, or on red when something is wrong (.alarm)
                 badge.style.backgroundColor = alarm ? Theme.Red700 : Theme.Green700;
             }
+            // each tab's hint names its key as bound now (Settings → Controls moves them)
+            foreach (var (id, _, hint) in TABS)
+            {
+                string tip = $"{hint} ({Keybinds.Cap(Keybinds.TabKeyId(id))})";
+                var (button, _) = tabButtons[id];
+                if (button.tooltip != tip) button.tooltip = tip;
+            }
             Set(HudTab.contracts, offers + unhappy, unhappy > 0);
             Set(HudTab.stock, low, true);
             Set(HudTab.staff, staff, true);

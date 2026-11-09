@@ -14,7 +14,8 @@ namespace WareFlow.Game
     /// requests of actions.ts and WorldRenderer.ts). The lettered shortcuts go by the character typed, so a letter works
     /// wherever the layout puts it, and each can be moved to another key in Settings → Controls (Keybinds, HudControls):
     /// F focuses the selected thing (twice within 0.9 s follows a truck or forklift, again stops), N and Shift+N go to
-    /// the next or previous thing that needs attention, G the goals, B the dock schedule (again to close), V closes the
+    /// the next or previous thing that needs attention, M, J, K, T, U and P the Overview, Contracts, Stock, Staff,
+    /// Upgrades and Performance tabs, G the goals, B the dock schedule (each again to close), V closes the
     /// open page or brings it back, R resets the camera, O shows the whole site, I the Operations view (again to go
     /// back), C turns the roof auto → open → closed, L the labels smart → all → off, / the search box, H (and ?) the
     /// controls help; + and − zoom, [ and ] the previous or next site (by the character too, as the original read them:
@@ -210,6 +211,25 @@ namespace WareFlow.Game
                     // the Dock schedule, or closed again when it is the page on screen
                     PageKey(HudTab.schedule);
                     return;
+                // the other tabs, each on its own key (Keybinds.TAB_KEYS), again to close as G and B
+                case "m":
+                    PageKey(HudTab.overview);
+                    return;
+                case "j":
+                    PageKey(HudTab.contracts);
+                    return;
+                case "k":
+                    PageKey(HudTab.stock);
+                    return;
+                case "t":
+                    PageKey(HudTab.staff);
+                    return;
+                case "u":
+                    PageKey(HudTab.upgrades);
+                    return;
+                case "p":
+                    PageKey(HudTab.performance);
+                    return;
                 case "v":
                     TogglePageKey();
                     return;
@@ -261,7 +281,7 @@ namespace WareFlow.Game
             }
         }
 
-        /// <summary>G and B: open the page, or close it when it is the one on screen (a collapsed panel opens again).</summary>
+        /// <summary>A tab's key (G, B, M, J, K, T, U, P): open the page, or close it when it is the one on screen (a collapsed panel opens again).</summary>
         void PageKey(HudTab t)
         {
             if (panelCollapsed && tab == t && selected == null) panelCollapsed = false;

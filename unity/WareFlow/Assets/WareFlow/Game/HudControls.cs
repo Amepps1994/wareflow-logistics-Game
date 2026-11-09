@@ -49,7 +49,43 @@ namespace WareFlow.Game
             new Def("labels", "Labels: smart, all, off", "l"),
             new Def("search", "Search", "/"),
             new Def("help", "Controls help", "h"),
+            // the other six tabs, each on a key of its own (again to close, as G and B). Last in the list: a key a player
+            // had already moved one of the shortcuts above onto stays with that shortcut (Resolve takes the first), and
+            // Settings → Controls says which tab lost it
+            new Def("tabOverview", "Overview tab (again to close)", "m"),
+            new Def("tabContracts", "Contracts tab (again to close)", "j"),
+            new Def("tabStock", "Stock tab (again to close)", "k"),
+            new Def("tabStaff", "Staff tab (again to close)", "t"),
+            new Def("tabUpgrades", "Upgrades tab (again to close)", "u"),
+            new Def("tabPerformance", "Performance tab (again to close)", "p"),
         };
+
+        /// <summary>The tab each tab shortcut opens (G and B open Goals and the Dock schedule).</summary>
+        public static readonly (string id, HudTab tab)[] TAB_KEYS =
+        {
+            ("tabOverview", HudTab.overview), ("tabContracts", HudTab.contracts), ("tabStock", HudTab.stock), ("tabStaff", HudTab.staff),
+            ("tabUpgrades", HudTab.upgrades), ("tabPerformance", HudTab.performance), ("goals", HudTab.goals), ("schedule", HudTab.schedule),
+        };
+
+        /// <summary>The shortcut that opens a tab.</summary>
+        public static string TabKeyId(HudTab t) => Array.Find(TAB_KEYS, x => x.tab == t).id;
+
+        /// <summary>
+        /// Up to `n` letters no shortcut is on now and a shortcut may be moved to (for the note that refuses a key), from
+        /// the far end of the alphabet first, where the free ones are.
+        /// </summary>
+        public static string FreeLetters(int n)
+        {
+            var kb = Current;
+            var free = new List<string>();
+            for (char ch = 'z'; ch >= 'a' && free.Count < n; ch--)
+            {
+                string k = ch.ToString();
+                if (KeyAllowed(k) && UsedBy(k, kb) == null) free.Add(KeyCap(k));
+            }
+            free.Reverse();
+            return free.Count == 0 ? "" : free.Count == 1 ? free[0] : string.Join(", ", free.GetRange(0, free.Count - 1)) + " or " + free[free.Count - 1];
+        }
 
         static readonly Dictionary<string, Def> BY_ID = new Dictionary<string, Def>();
 
@@ -246,6 +282,12 @@ namespace WareFlow.Game
                 }
                 b.style.minWidth = 44;
                 ControlsLine(c, def.label, b);
+                // a key moved onto before this shortcut came with its own default there stays with the one it was moved
+                // for (Keybinds.Resolve takes the first), so this one does not fire until it is given a key of its own
+                string bound = Keybinds.BoundKey(id, kb);
+                string first = Keybinds.UsedBy(bound, kb);
+                if (!listening && first != null && first != id)
+                    c.Add(StyleTs.Note($"{Keybinds.KeyCap(bound)} also does “{Short(Keybinds.DefOf(first).label)}”, which comes first: click the key above to give this one a key of its own."));
             }
             if (bindNote != null) c.Add(StyleTs.Note(bindNote));
             if (kb.Count > 0)
@@ -260,6 +302,13 @@ namespace WareFlow.Game
                 }, StyleTs.Kind.Ghost, "rotate-ccw");
                 ControlsLine(c, "Default keys", reset);
             }
+        }
+
+        /// <summary>A shortcut's label without its closing note in brackets ("Staff tab (again to close)" → "Staff tab").</summary>
+        static string Short(string label)
+        {
+            int cut = label.IndexOf(" (", StringComparison.Ordinal);
+            return cut > 0 ? label.Substring(0, cut) : label;
         }
 
         /// <summary>A label and its control on one line, as the other settings are laid out (HudTitle's Line: primitives' .field).</summary>
@@ -316,13 +365,15 @@ namespace WareFlow.Game
             titleDirty = true;
             if (!Keybinds.KeyAllowed(key))
             {
-                bindNote = key == " " ? "Space pauses; it cannot be moved." : $"{Keybinds.KeyCap(pressed)} is spoken for (pause, speed, pan, rotate, zoom, the sites). Try a letter such as J, K or X.";
+                string free = Keybinds.FreeLetters(3);
+                bindNote = key == " " ? "Space pauses; it cannot be moved." : $"{Keybinds.KeyCap(pressed)} is spoken for (pause, speed, pan, rotate, zoom, the sites).{(free != "" ? $" Try a letter such as {free}." : " Move another shortcut off its key first.")}";
                 return;
             }
             string other = Keybinds.UsedBy(key, kb);
             if (other != null && other != bindListening)
             {
-                bindNote = $"{Keybinds.KeyCap(key)} already {(other == "help" ? "opens the" : "does")} {Keybinds.DefOf(other).label.ToLowerInvariant()}.";
+                bool opens = other == "help" || other.StartsWith("tab", StringComparison.Ordinal);
+                bindNote = $"{Keybinds.KeyCap(key)} already {(opens ? "opens the" : "does")} {Short(Keybinds.DefOf(other).label).ToLowerInvariant()}.";
                 return;
             }
             var def = Keybinds.DefOf(bindListening);

@@ -43,6 +43,8 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
   kept as `slotN.json.deleted`. A slot that cannot be read says so on the title screen (or that a newer version of
   WareFlow wrote it), can still be exported as it is, and offers Restore the backup when its `.bak` loads: the backup
   takes its place and the file that could not be read is kept beside it as `slotN.json.unreadable`.
+- Each tab has a key, again to close it: M Overview, J Contracts, K Stock, T Staff, U Upgrades, P Performance, G Goals
+  and B the Dock schedule.
 - F11 or Alt+Enter switch fullscreen in a built player (Settings → Display → Fullscreen too).
 - / puts the cursor in the search box (trucks, forklifts, people, pallets, docks, sites). Settings → Controls (on the
   title screen, or from the top bar's gear over a game) moves any single-key shortcut to another key (Esc gives up);
@@ -310,7 +312,8 @@ Steps for the states a player reaches only when something goes wrong or a key is
   key as a click on its key does, and hands it the key as a key press does (Settings → Controls' `BindPress`).
   `rebind:focus` leaves the row waiting ("Press a key…"), `rebind:focus:Escape` gives up, and a fixed key
   (`rebind:goals:w`) shows the note that refuses it. The ids are `Keybinds.SHORTCUTS`' (`focus`, `nextIssue`, `goals`,
-  `page`, `schedule`, `reset`, `overview`, `operations`, `roof`, `labels`, `search`, `help`). The binding is kept in
+  `page`, `schedule`, `reset`, `overview`, `operations`, `roof`, `labels`, `search`, `help`, `tabOverview`,
+  `tabContracts`, `tabStock`, `tabStaff`, `tabUpgrades`, `tabPerformance`). The binding is kept in
   the settings file, so only with `-wareflowSaveDir`; `settings:off,help:on` after it shows the new key in the help.
 - `pickup:FL-01:PAL-1034` gives a forklift a pick-up order as its orders menu does, and
   `pickup:FL-01:first-in-truck:TRK-2481` orders it to a pallet still aboard that truck that no forklift is on its way

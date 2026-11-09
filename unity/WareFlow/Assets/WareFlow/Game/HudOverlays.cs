@@ -477,6 +477,7 @@ namespace WareFlow.Game
                 (new[] { K("nextIssue") }, $"Next thing that needs attention{back}"),
                 // by the character typed (HudKeys.Shortcut), wherever the layout puts it
                 (new[] { "[", "]" }, "Previous / next site"),
+                (new[] { K("tabOverview"), K("tabContracts"), K("tabStock"), K("tabStaff"), K("tabUpgrades"), K("tabPerformance") }, "The Overview, Contracts, Stock, Staff, Upgrades and Performance tabs, in that order (again to close)"),
                 (new[] { K("goals") }, "Goals and achievements (again to close)"),
                 (new[] { K("schedule") }, "Dock schedule (again to close)"),
                 (new[] { K("page") }, "Close the open page, or open the last one again"),
