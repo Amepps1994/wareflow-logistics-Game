@@ -21,8 +21,8 @@ Every item below was checked against main 80ca2c3 (2.2.0). Line numbers are from
 - Art stays procedural and built in code (D-ART a). Scope stays the pallet-level 3PL / parcel-hub loop (D-SCOPE).
 - Don't permanently delete any data; give Andrew the command instead.
 - Checks at the end of each phase: `dotnet test` for unity/Sim, acceptance 19/19, peaks (baseline unchanged for
-  phase 1), a Windows player build (Unity 6000.6.8f1) plus `-wareflowSmoke`, and HudShot before/after pictures of
-  every HUD change.
+  phase 1), a Windows player build (Unity 6000.6.8f1) plus `-wareflowSmoke` (and from phase 3 on `-wareflowSaveCheck
+  -wareflowSaveDir <new folder>`, phase 3 item 6), and HudShot before/after pictures of every HUD change.
 - Steam work (phase 3) may run beside phases 1 and 2 on the same branch in its own commits.
 
 ## Phase 1: Clear and safe (no change to how the game plays)

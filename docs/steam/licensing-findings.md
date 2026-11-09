@@ -20,6 +20,23 @@ is research to support a decision, **not legal advice or clearance**. The full r
 | 3D models, textures | generated from code at start-up; no third-party art files ship (the validator finds no images in dist/) | VERIFIED IN CODE |
 | Names (clients, carriers, staff, products) | invented, generic | low risk; optional trademark search |
 
+## The Unity game (2.x), checked 2026-11-09
+
+What the Unity player ships, row by row, is in the inventory: the rows from "Barlow and Barlow Semi Condensed (Unity
+player)" down. Against the findings above:
+
+| Area | In 2.x | Status |
+| --- | --- | --- |
+| The 15 sounds | the same files, byte for byte (SHA-256 compared 2026-11-06); credits in `SOUND-CREDITS.md` beside the exe and Settings → Sound → Sound credits | **REQUIRES HUMAN CHECK**: the AltSFX and CC-Sounds questions stand for 5 of them (reverse-beep, engine-idle, forklift-motor, yard-ambience, breakdown); options A to C below are unchanged |
+| Fonts | Barlow and Barlow Semi Condensed, `OFL.txt` beside the exe | VERIFIED |
+| Newtonsoft.Json, Unity's packages, the render pipeline's third-party code | MIT (Newtonsoft.Json), the Unity Companion License (the packages), and MIT, zlib and a BSD-style licence (the render pipeline's third-party code); all in `THIRD-PARTY-NOTICES.txt` beside the exe, which `ShippedNoticesTests` keeps in step with the lock file | VERIFIED IN CODE |
+| Unity's runtime and its Mono | Unity's terms; the Unity install has no licence file for Mono | **REQUIRES HUMAN CHECK** |
+| DirectX 12 Agility SDK and DirectStorage | Microsoft's redistribution terms, not in the Unity install | **REQUIRES HUMAN CHECK** |
+| ffmpeg and its codecs, Electron and Chromium, electron-updater | not in the Unity player | no longer apply |
+| 3D models and textures | built from code at start-up; no model, texture or animation files under `Assets` | VERIFIED IN CODE |
+| Unity's hardware statistics | on in Player Settings (`submitAnalytics: 1`); what the engine sends is not checked, and it decides the store's privacy line | **REQUIRES HUMAN CHECK** |
+| AI-assisted content | as for 1.x: the code, the procedural world, all text and names, the icon | the draft survey answer below still fits; check its wording against the Unity game on the day |
+
 ## Recheck after 1.11.0 (2026-10-19)
 
 The five sounds added in 1.8.0 (dock-door, fork-lift, scan, rack-clunk, breakdown) were not in the inventory; they
@@ -105,4 +122,6 @@ box, to be checked against the survey's wording on the day it is filled in:
 | Sounds: option A, B or C | | | |
 | ffmpeg codecs: keep or swap | | | |
 | AI content disclosure text | | | |
-| Publisher name in package.json `author` (CompanyName, copyright) | currently "WareFlow" | | |
+| Unity runtime, Mono and DirectX redistributable terms read | | | |
+| Unity's hardware statistics (`submitAnalytics: 1`): keep or turn off | | | |
+| Publisher name: `author` in package.json (1.x) and `Company` in `Game/GameVersion.cs` (2.x: Player Settings' company, which names the log's folder but not the saves folder) | both "WareFlow" now | | |

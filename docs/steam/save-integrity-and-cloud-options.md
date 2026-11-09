@@ -1,54 +1,66 @@
 # Saves, data integrity and Steam Cloud
 
-## Where a player's data lives (VERIFIED IN CODE, PASSED AUTOMATED TEST)
+> Electron-era: the 1.x version of this page is in Git: `git show 80ca2c3:docs/steam/save-integrity-and-cloud-options.md`.
 
-- The desktop app serves the game from `wareflow://game`, a fixed origin, so its saves are that origin's
-  `localStorage` inside the Electron profile. The profile is Electron's `userData`, which for
-  productName `WareFlow` is **`%APPDATA%\WareFlow`** (`C:\Users\<name>\AppData\Roaming\WareFlow`). The same
-  folder is used by the installed, portable and Steam copies on that PC, so a player moving to Steam keeps
-  their careers. The single-instance lock lives there too, so two copies can't run (and write) at once.
-- Keys (`src/game/config/balance.ts` `SAVE`): `wareflow.save` (slot 1), `wareflow.save.2`, `.3`; each slot's
-  `.backup`; `.owner` claims; `wareflow.settings`; `wareflow.profile`. A save is
-  `{ version: 7, savedAt, state, others, settings, selectedSite }` (`src/game/save/saveSystem.ts`).
-- Beside them: `window-state.json` (window size and place) and, in the GitHub channel, `update.log`.
-- The install folder holds no player data, so Steam's verify, update and uninstall never touch saves.
-- **Back up**: Export on each saved game (title screen) writes a `.json` file to Documents; Import save reads
-  it back. Or, with the game closed, copy the whole `%APPDATA%\WareFlow` folder.
+## Where a player's data lives (VERIFIED IN CODE)
 
-## What protects saves today
+In one folder, `%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\saves` (`GameRunner.SaveDir`), the same for the
+GitHub copy and the Steam build. The folder is pinned to that path whatever the company or product name in Player
+Settings becomes (`Game/DataFolder.cs`), and a test keeps it there (`DataFolderTests`), so naming a publisher later
+moves no one's careers.
+
+| File | What it holds | Written |
+| --- | --- | --- |
+| `slot1.json` to `slot3.json` | a career each, in the original game's JSON format (save version 11) | every 30 seconds of play, on Main menu, on quitting and when the window is minimised |
+| `slotN.json.bak` | the save before the last one | with each save |
+| `slotN.json.deleted` | a deleted career | on Delete |
+| `slotN.json.unreadable` | a file that could not be read, moved aside when its backup was put back | on Restore the backup |
+| `settings.json` | Settings, the key bindings among them | when a setting changes |
+| `profile.json`, `profile.skipped` | the name, job title and badge colour, never inside a save or an export; or that the player chose not to give them | when it changes |
+| `window-state.json` | the window's size and place | on quitting and minimising |
+| `running.json` | that a run is under way: left behind only by a run that did not close normally, so the next one can offer a problem report | at start; removed on quitting |
+
+Unity's logs, `Player.log` and `Player-prev.log`, are one folder up; that folder does follow the company and product
+names. The install folder holds no player data, so Steam's verify, update and uninstall never touch a career.
+`-wareflowSaveDir <folder>` points a launch at another folder: the checks and the bench use it so they never touch
+the player's own.
+
+**Back up.** Export on a saved game (title screen) writes a `.json` file where the player chooses; Import a save
+reads it back, an export from 1.x too. Or, with the game closed, copy the `saves` folder.
+
+**From 1.x.** 1.x careers stay where 1.x kept them (`%APPDATA%\WareFlow`, inside Chromium's storage). 2.x opens them
+only from a file exported in 1.x; the installer says so when it finds 1.x.
+
+## What protects saves (VERIFIED IN CODE, PASSED AUTOMATED TEST)
 
 | Case | Behaviour | Evidence |
 | --- | --- | --- |
-| Normal quit, Save and quit, window closed | saved on the way out (pagehide/beforeunload), written to disk | PASSED AUTOMATED TEST: smoke launches 1→2→4 |
-| Hard stop (Task Manager, Steam's Stop if it kills, forced shutdown, crash) | **was**: the last save lost if the stop came within ~4 s of it (Chromium commits localStorage a few seconds late). **Now**: every save, import and delete asks Chromium to write to disk at once; at most the last 30 s autosave interval is lost | measured kill probe: 0–4 s lost, 8 s kept; with the flush kept at 0 ms. Smoke launch 3 is killed after saving and launch 4 finds it; with the flush removed, it doesn't |
-| Disk or storage full | the write is refused, the previous save stays, the game says nothing was saved | `tests/saveSafety.test.ts` |
-| Quota | about 52 million characters at this origin in Electron 44 (measured); a four-site save is about 0.4 MB, two sites at day 6 0.15 MB, so three slots and backups use under 5 % | measured |
-| Corrupt or unreadable save | kept in its slot, copied to the slot's backup, never overwritten without asking | `tests/saves.test.ts` |
-| Save from a newer version (e.g. a GitHub copy ahead of Steam) | refused, left exactly as it is, kept out of Continue, shown as "Saved by a newer version" | `tests/saveSafety.test.ts` |
-| Older saves | migrated step by step (v1 → v7) | `tests/saves.test.ts`; a real two-site save written by the **v1.4.0 release's own code** loads and plays on: `tests/fixtures/saves/v1.4.0-two-sites.json.gz`, made with `scripts/save-fixture.ts` |
-| Delete or replace a career | settings, profile and other slots untouched; asks first | `tests/saveSafety.test.ts`, `tests/startCareer.test.ts` |
-| Two browser tabs | the newer tab owns the slot; the older one stops saving | `tests/saves.test.ts` (browser only; the desktop app runs one copy) |
-
-localStorage writes one key at a time and Chromium's storage is crash-safe (its LevelDB journal), so a
-save is either the old one or the new one, never half of each. The save format is unchanged by this work.
+| Quit, Main menu, the window closed or minimised | the career on screen is saved on the way | `Game/GameRunner.cs` |
+| Hard stop (Task Manager, Steam's Stop, a crash, a power cut) | each write goes to `<file>.tmp`, is flushed to the disk, then takes the old file's place in one step: the slot holds the old save or the new one, never half of each; at most the last 30 seconds of play are lost | `Game/SafeFile.cs`, `SafeFileTests` |
+| A write refused (a read-only file, a file another program holds open, a folder that can't be written) | the save there before stays as it was, with its backup | `SafeFileTests`, `SlotStoreTests` |
+| A slot that can't be read | kept as it is and shown as unreadable; it can still be exported; Restore the backup when its `.bak` loads | `SlotStoreTests` |
+| A save from a newer version | shown as written by a newer WareFlow, never Continue's career, left as it is | `SlotStoreTests` |
+| An import of a damaged file or a newer version's save | refused, saying which; the slot is left as it was | `SlotStoreTests` |
+| Older saves (1.4.0 to 2.x) | migrated step by step on load | `SaveTests` |
+| The real player | a career saved to a slot, loaded back and compared at five points of a day's play, in the built player | the save check (`-wareflowSaveCheck`, [steam-build-and-qa.md](steam-build-and-qa.md)); the same points without Unity in `SaveCompareTests` |
 
 ## Steam Cloud: options
 
-Auto-Cloud (Valve's docs, read 2026-10-15) syncs files matching a root + subfolder + pattern before launch
-and after exit, needs no SDK, keeps per-user byte and file quotas, and Valve advises against syncing large,
-frequently changing or machine-specific files. Roots on Windows include WinAppDataRoaming, WinMyDocuments
-and WinSavedGames. It syncs **files**; WareFlow's saves are rows inside Chromium's LevelDB files.
+Auto-Cloud (Valve's docs, read 2026-10-15) syncs files matching a root, a subfolder and a pattern before the game
+starts and after it quits, needs no SDK, and keeps per-user byte and file quotas; Valve advises against syncing large,
+often-changing or machine-specific files. The 1.x obstacle (saves inside Chromium's database) is gone: each 2.x slot
+is one small file written in one step, which is what Auto-Cloud syncs.
 
 | Option | What | Risk | Recommendation |
 | --- | --- | --- | --- |
-| 1. Defer | Ship without Steam Cloud; keep local saves and Export/Import; store page doesn't mention cloud saves | none to existing saves | **Recommended for the playtest and launch** |
-| 2. Files for Auto-Cloud | Write each slot also as a file (e.g. `%APPDATA%\WareFlow\saves\slot1.json`, atomic temp-file + rename, with version and checksum), read the newer of file and localStorage at start, and point Auto-Cloud at `WinAppDataRoaming` / `WareFlow/saves` / `*.json` only | changes how saves are stored; needs conflict rules (two PCs, offline sessions), migration that never deletes the localStorage copy, and a test on two PCs | later, with an RFC and owner approval |
-| 3. ISteamRemoteStorage | Steamworks SDK through a native module (e.g. steamworks.js) | a native dependency in Electron, more code, Steam-only path | not justified for a single-player game with small saves |
+| 1. Defer | No Steam Cloud; local saves and Export/Import; the store page says nothing about cloud saves | none | **for the first private-branch test and the playtest** |
+| 2. Auto-Cloud on the slot files | Steamworks → Steam Cloud, no game code: root `WinAppDataLocalLow`, subfolder `WareFlow/WareFlow/saves`, pattern `slot?.json`, and `profile.json` if the profile should follow the player | two PCs that both played offline (Steam asks which to keep); a newer version's save reaching an older copy (it is refused and kept); quotas; must pass on two PCs before the store page mentions it | **the natural next step** once the client checks pass; Andrew decides |
+| 3. ISteamRemoteStorage | Steamworks SDK code in the game | an SDK in the game, and a Steam-only path to test | not justified for a single-player game with small files |
 
-**Never** point Auto-Cloud at `Local Storage`, `IndexedDB`, `Cache`, `GPUCache` or the whole
-`%APPDATA%\WareFlow`: those are Chromium's live database and caches, synced mid-write they can corrupt the
-very saves they were meant to protect, and they carry device-only data (window place, GPU caches).
+Never sync `window-state.json` (one PC's screen), `settings.json` (one PC's graphics; the key bindings would be the
+only gain), `running.json` (one PC's run), `profile.skipped`, `*.tmp` and `*.old` (writes in progress), or the `.bak`,
+`.deleted` and `.unreadable` copies (local recovery: syncing them doubles the quota and can bring back a deleted
+career). Check on the day that Valve's list of roots still has `WinAppDataLocalLow`.
 
-**DECISION FOR THE OWNER** (Phase 2 gate): stay with Option 1 for now, or commission Option 2. Nothing in
-the persisted format was changed; Option 2 would start with a short RFC (file layout, conflict policy,
-migration, rollback) before any code.
+**DECISION FOR ANDREW** (needs the App ID): option 1 for the first tests, then option 2. Nothing in the save format
+changes either way.

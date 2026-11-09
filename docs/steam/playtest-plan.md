@@ -4,6 +4,14 @@ A plan for 10–20 independent players. None has taken place yet; nothing below 
 come from the headless simulations, which play far more consistently than people, so they bound the
 experience rather than measure it.
 
+> **2.x note (2026-11-09).** The plan holds for the Unity game. The simulation table below is 1.x (`npm.cmd` scripts
+> on the TypeScript game); the Unity game's headless tools are `wareflow-sim` (unity/README.md, "The headless tools").
+> Leave out tasks 28 and 36 (blind comparisons with 1.x builds), the blind half of task 39 and task 42 (1.x lighting
+> experiments). "No telemetry"
+> below is true of the game's own code; whether Unity's hardware statistics send anything is still to check
+> ([release-checklist.md](release-checklist.md)). Testers report with the survey and Settings → Advanced → Problem
+> report.
+
 ## What the simulations say about the first hours (PASSED AUTOMATED TEST, not player data)
 
 The site clock runs 10 game minutes per real minute at 1× (`src/game/config/balance.ts`), so one game hour
@@ -191,7 +199,7 @@ From Valve's Playtest documentation (read 2026-10-15):
   different product decision (not assumed here).
 
 Steps once the main app exists (HUMAN ACTION REQUIRED): create the Playtest app → add its depot (the same
-Steam folder; upload with `npm.cmd run steam:scripts -- --app <Playtest App ID> --depot <its depot> --upload`)
+Steam depot; upload with `pwsh unity/Steam/steampipe-scripts.ps1 -App <Playtest App ID> -Depot <its depot> -Upload`)
 → library capsule and icons → submit its review → set Limited signups → show the signup section → grant 10–20
 players → collect feedback ([playtest-survey.md](playtest-survey.md)) → triage
 ([feedback-triage.md](feedback-triage.md)).
