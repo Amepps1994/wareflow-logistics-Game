@@ -13,23 +13,33 @@ namespace WareFlow.Game
     /// step on the inside for the deck and an end connector against each upright, wire mesh decks on their support
     /// channels, ground beams under the floor level's pallets, yellow guards round the uprights by the aisle, a steel
     /// barrier at the end of each run, and spacers between runs that stand back to back. The racks keep Andrew's teal.
-    /// At the lower world details the uprights and beams are plain boxes, the decks solid, and the fine parts left out.
+    /// At the lower world details the uprights and beams are plain boxes and the fine parts left out (Balanced: decks of
+    /// bare channels and a few wires; Low: solid decks).
     ///
-    /// Two meshes: the steel that casts shadows, and the flat detail that does not (the slots, the deck's wires, the
-    /// connectors, bolts, bands and labels), which adds triangles but no shadow-pass cost.
+    /// At Ultra and High each run is its own pair of meshes under a LODGroup: all the detail close in, plain steel once the
+    /// run is less than RACK_LOD of the screen's height (the opening view, the whole site, the bench's floor view), and the
+    /// plain steel alone casts the run's shadow at every distance (the shadow cascades multiply whatever casts). Balanced
+    /// and Low build one mesh for all the racks: the steel that casts shadows, and the flat detail that does not.
     /// </summary>
     public sealed partial class WorldView
     {
         /// <summary>Rack steel (m): an upright's face along the run and its depth across it; a beam's width and height; how far down its step is.</summary>
         const float UP_W = 0.09f, UP_D = 0.08f, BEAM_W = 0.05f, BEAM_H = 0.11f, BEAM_STEP = 0.028f;
         const string BEAM_END = "#227569", RACK_SLOT = "#0f2b28", DECK_WIRE = "#aab2bb", RACK_BOLT = "#6b737c";
+        /// <summary>The share of the screen's height below which a run of racking (about 16.6 m long) draws its plain steel: about 38 m away.</summary>
+        const float RACK_LOD = 0.6f;
         static readonly int[] SIDES = { -1, 1 };
 
-        /// <summary>A run of racking being built: the steel, the flat detail, the world detail, which way it runs (along the plan's x or z) and the floor.</summary>
+        /// <summary>
+        /// A run of racking being built: the steel, the flat detail (the same builder for a run's own meshes), the world
+        /// detail, whether it is a run's far mesh (plain: no footplates, labels or bands, fewer braces), which way it runs
+        /// (along the plan's x or z) and the floor.
+        /// </summary>
         sealed class RackKit
         {
             public GeoBuilder g, flat;
             public int detail;
+            public bool far;
             public bool alongX;
             public float fy;
         }
@@ -86,6 +96,7 @@ namespace WareFlow.Game
                 }
             }
             else RackPart(k, UP_W, h, UP_D, u, yc, v, rackUpright);
+            if (k.far) return;
             RackPart(k, UP_W + 0.07f, 0.008f, UP_D + 0.06f, u, y0 + 0.004f, v, rackUpright);
             if (k.detail < 2) return;
             foreach (int s in SIDES) RackPart(k, 0.018f, 0.02f, 0.018f, u + s * (UP_W / 2 + 0.018f), y0 + 0.018f, v, RACK_BOLT, Kind(Surface.Metal, -1), true);
@@ -129,17 +140,25 @@ namespace WareFlow.Game
             }
         }
 
-        /// <summary>The deck of one bay between the beams on vLo and vHi, its top level with theirs: mesh on three support channels, or a plain sheet.</summary>
+        /// <summary>
+        /// The deck of one bay between the beams on vLo and vHi, its top level with theirs: wire mesh on three support
+        /// channels (at Balanced and far off, the channels and four wires; at Low a plain sheet).
+        /// </summary>
         static void RackDeck(RackKit k, float ua, float ub, float vLo, float vHi, float top)
         {
             float len = ub - ua - UP_W - 0.02f, mu = (ua + ub) / 2;
             float span = vHi - vLo - 0.012f, mv = (vLo + vHi) / 2;
-            if (k.detail < 2)
+            if (k.detail == 0)
             {
                 RackPart(k, len, 0.025f, span, mu, top - 0.0125f, mv, rackDeck);
                 return;
             }
             foreach (float du in new[] { -0.36f, 0, 0.36f }) RackPart(k, 0.03f, BEAM_STEP, span, mu + du * len, top - BEAM_STEP / 2, mv, rackDeck);
+            if (k.detail < 2)
+            {
+                for (int i = 0; i < 4; i++) RackWire(k, len, 0.01f, mu, top + 0.001f, mv - span / 2 + 0.05f + i * (span - 0.1f) / 3);
+                return;
+            }
             const int along = 12, across = 15;
             for (int i = 0; i < along; i++) RackWire(k, len, 0.008f, mu, top + 0.001f, mv - span / 2 + 0.03f + i * (span - 0.06f) / (along - 1));
             for (int j = 0; j < across; j++) RackWire(k, 0.007f, span, mu - len / 2 + 0.02f + j * (len - 0.04f) / (across - 1), top + 0.002f, mv);
@@ -152,7 +171,7 @@ namespace WareFlow.Game
             var exact = new GeoBuilder.PartOpts { vary = -1, surface = Surface.Paint };
             float front = v + o * (UP_D / 2 + gap + t / 2), wide = UP_W + 2 * (gap + t);
             RackPart(k, wide, gh, t, u, k.fy + gh / 2, front, hazard, exact);
-            if (k.detail == 0) return;
+            if (k.detail == 0 || k.far) return;
             // the returns run back along the upright's sides as far as the ground beam's face
             float back = BEAM_W / 2 + 0.004f, reach = UP_D / 2 + gap - back;
             foreach (int s in SIDES) RackPart(k, t, gh, reach, u + s * (UP_W / 2 + gap + t / 2), k.fy + gh / 2, v + o * (back + reach / 2), hazard, exact);
@@ -168,7 +187,7 @@ namespace WareFlow.Game
             {
                 RackPart(k, 0.1f, 0.62f, 0.1f, u, k.fy + 0.31f, v, hazard, exact);
                 RackPart(k, 0.17f, 0.012f, 0.17f, u, k.fy + 0.006f, v, RACK_BOLT, Kind(Surface.Metal, -1));
-                if (k.detail >= 1)
+                if (k.detail >= 1 && !k.far)
                     foreach (float by in new[] { 0.16f, 0.42f }) RackPart(k, 0.104f, 0.07f, 0.104f, u, k.fy + by, v, hazardDark, exact);
             }
             foreach (float ry in new[] { 0.26f, 0.54f }) RackPart(k, 0.07f, 0.1f, vHi - vLo - 0.1f, u, k.fy + ry, (vLo + vHi) / 2, hazard, exact);
@@ -191,8 +210,8 @@ namespace WareFlow.Game
                 float a = vLo + 0.02f, b = vHi - 0.02f;
                 float yb = fy + 0.15f, yt = fy + h - 0.2f;
                 RackBrace(k, u, a, yb, b, yb);
-                RackBrace(k, u, a, yt, b, yt);
-                int panels = Mathf.Max(2, Mathf.RoundToInt((yt - yb) / 0.75f));
+                if (!k.far) RackBrace(k, u, a, yt, b, yt);
+                int panels = Mathf.Max(2, Mathf.RoundToInt((yt - yb) / (k.far ? 1.0f : 0.75f)));
                 float rise = (yt - yb) / panels;
                 for (int p = 0; p < panels; p++)
                 {
@@ -221,9 +240,28 @@ namespace WareFlow.Game
         {
             float fy = F(FLOOR_Y);
             int detail = GraphicsQuality.Detail;
+            bool lods = detail >= 2;
             // the frames, beams and decks vary a little in tone, as steel painted in different batches does; labels,
             // notices and the yellow guards keep their colours exactly
-            var k = new RackKit { g = new GeoBuilder { vary = 0.035f }, flat = new GeoBuilder { vary = 0.03f }, detail = detail, fy = fy };
+            var all = new RackKit { g = new GeoBuilder { vary = 0.035f }, flat = new GeoBuilder { vary = 0.03f }, detail = detail, fy = fy };
+            // one run drawn by `draw`: into the one mesh at Balanced and Low; at Ultra and High into a near and a far kit of
+            // its own, under a LODGroup (RackLods)
+            void Run(string name, bool alongX, System.Action<RackKit> draw)
+            {
+                if (!lods)
+                {
+                    all.alongX = alongX;
+                    draw(all);
+                    return;
+                }
+                var near = new RackKit { g = new GeoBuilder { vary = 0.035f }, detail = 2, alongX = alongX, fy = fy };
+                near.flat = near.g;
+                var far = new RackKit { g = new GeoBuilder { vary = 0.035f }, detail = 1, far = true, alongX = alongX, fy = fy };
+                far.flat = far.g;
+                draw(near);
+                draw(far);
+                RackLods(name, near.g.Build(name), far.g.Build(name + " far"));
+            }
             var exact = Opt(vary: -1);
             var bays = INTERIOR.rackBays;
             float bayLen = F(INTERIOR.bayLength);
@@ -241,42 +279,46 @@ namespace WareFlow.Game
             for (int l = 1; l < INTERIOR.rackLevels.Length; l++) deckTops.Add(F(INTERIOR.rackLevels[l]) - 0.005f);
             var faces = RackFacesOf(false, L.rackFaces);
             int count = L.hub ? 0 : faces.Count;
+            float Back(int f) => F(faces[f].x) - (-faces[f].side) * (depth / 2 - 0.05f);
             for (int f = 0; f < count; f++)
             {
                 var face = faces[f];
                 float fx = F(face.x);
                 int o = -face.side;
                 float vFront = fx + o * (depth / 2 - 0.05f), vBack = fx - o * (depth / 2 - 0.05f);
-                RackRun(k, frames, vFront, o, vBack, top + 0.04f, beamTops, deckTops, true, false);
-                RackEndBarrier(k, zFront + 0.5f, Mathf.Min(vFront, vBack), Mathf.Max(vFront, vBack));
-                // a location label on each bay's beam by the aisle, and the rack's load notice on its end frame
-                float ax = vFront + o * BEAM_W / 2;
-                for (int l = 1; l < INTERIOR.rackLevels.Length; l++)
+                int fi = f;
+                Run($"racks {f + 1}", false, k =>
                 {
-                    float ly = fy + F(INTERIOR.rackLevels[l]) - 0.005f - BEAM_H / 2;
-                    for (int b = 0; b < bays.Length; b++)
+                    RackRun(k, frames, vFront, o, vBack, top + 0.04f, beamTops, deckTops, true, false);
+                    RackEndBarrier(k, zFront + 0.5f, Mathf.Min(vFront, vBack), Mathf.Max(vFront, vBack));
+                    // spacers to a run standing back to back with this one, bolted between their back uprights
+                    for (int b = fi + 1; b < count; b++)
                     {
-                        float z = zFront - (b + 0.5f) * bayLen;
-                        k.flat.Box(0.004f, 0.075f, 0.2f, ax + o * 0.002f, ly, z, "#f4f6fa", exact);
-                        k.flat.Box(0.004f, 0.022f, 0.13f, ax + o * 0.005f, ly - 0.005f, z, "#2b2f3a", exact);
+                        if (Mathf.Abs(Mathf.Abs(F(faces[b].x) - fx) - depth) > 0.05f) continue;
+                        float va = Back(fi), vb = Back(b);
+                        foreach (float u in frames)
+                            foreach (float sy in new[] { 1.05f, 2.65f })
+                                RackPart(k, 0.05f, 0.04f, Mathf.Abs(vb - va) + UP_D * 0.5f, u, fy + sy, (va + vb) / 2, rackUpright);
                     }
-                }
-                k.flat.Box(0.38f, 0.3f, 0.004f, fx, fy + 1.15f, zFront + 0.017f, "#f2c230", exact);
-                k.flat.Box(0.3f, 0.05f, 0.004f, fx, fy + 1.2f, zFront + 0.02f, "#2b2f3a", exact);
-                k.flat.Box(0.22f, 0.03f, 0.004f, fx, fy + 1.1f, zFront + 0.02f, "#2b2f3a", exact);
+                    // the rack's load notice on its end frame, and (close in) a location label on each bay's beam by the aisle
+                    k.flat.Box(0.38f, 0.3f, 0.004f, fx, fy + 1.15f, zFront + 0.017f, "#f2c230", exact);
+                    k.flat.Box(0.3f, 0.05f, 0.004f, fx, fy + 1.2f, zFront + 0.02f, "#2b2f3a", exact);
+                    k.flat.Box(0.22f, 0.03f, 0.004f, fx, fy + 1.1f, zFront + 0.02f, "#2b2f3a", exact);
+                    if (k.far) return;
+                    float ax = vFront + o * BEAM_W / 2;
+                    for (int l = 1; l < INTERIOR.rackLevels.Length; l++)
+                    {
+                        float ly = fy + F(INTERIOR.rackLevels[l]) - 0.005f - BEAM_H / 2;
+                        for (int b = 0; b < bays.Length; b++)
+                        {
+                            float z = zFront - (b + 0.5f) * bayLen;
+                            k.flat.Box(0.004f, 0.075f, 0.2f, ax + o * 0.002f, ly, z, "#f4f6fa", exact);
+                            k.flat.Box(0.004f, 0.022f, 0.13f, ax + o * 0.005f, ly - 0.005f, z, "#2b2f3a", exact);
+                        }
+                    }
+                });
                 contact.Around(fx - depth / 2, zBack, fx + depth / 2, zFront, 0.9f, 0.2f, fy + 0.03f, 0.14f);
             }
-            // spacers between runs that stand back to back, bolted between their back uprights
-            for (int a = 0; a < count; a++)
-                for (int b = a + 1; b < count; b++)
-                {
-                    float xa = F(faces[a].x), xb = F(faces[b].x);
-                    if (Mathf.Abs(Mathf.Abs(xa - xb) - depth) > 0.05f) continue;
-                    float va = xa - (-faces[a].side) * (depth / 2 - 0.05f), vb = xb - (-faces[b].side) * (depth / 2 - 0.05f);
-                    foreach (float u in frames)
-                        foreach (float sy in new[] { 1.05f, 2.65f })
-                            RackPart(k, 0.05f, 0.04f, Mathf.Abs(vb - va) + UP_D * 0.5f, u, fy + sy, (va + vb) / 2, rackUpright);
-                }
             // the cold room's racks: frames across its slot line, beams along it (no aisle guards in the room)
             if (L.cold != null)
             {
@@ -285,11 +327,30 @@ namespace WareFlow.Game
                 float xa = F(xs[0]) - 0.8f;
                 var coldFrames = new float[xs.Length + 1];
                 for (int i = 0; i <= xs.Length; i++) coldFrames[i] = xa + i * 1.6f;
-                var ck = new RackKit { g = k.g, flat = k.flat, detail = detail, alongX = true, fy = fy };
-                RackRun(ck, coldFrames, cz + 0.6f, 1, cz - 0.6f, 3.06f, new[] { 1.71f, 3.02f }, new float[0], false, true);
+                Run("cold room racks", true, k => RackRun(k, coldFrames, cz + 0.6f, 1, cz - 0.6f, 3.06f, new[] { 1.71f, 3.02f }, new float[0], false, true));
             }
-            if (!k.g.Empty) OwnedChild(staticRoot, "racks", k.g.Build("racks"), SteelMaterial());
-            if (!k.flat.Empty) OwnedChild(staticRoot, "rack details", k.flat.Build("rack details"), SteelMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (!all.g.Empty) OwnedChild(staticRoot, "racks", all.g.Build("racks"), SteelMaterial());
+            if (!all.flat.Empty) OwnedChild(staticRoot, "rack details", all.flat.Build("rack details"), SteelMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        /// <summary>
+        /// A run of racking's two meshes under a LODGroup: all the detail close in, the plain steel further out, neither
+        /// casting a shadow; the plain steel again as a shadow caster alone, so the shadow is the same at every distance and
+        /// costs the plain steel's triangles in each cascade.
+        /// </summary>
+        void RackLods(string name, Mesh near, Mesh far)
+        {
+            var root = new GameObject(name).transform;
+            root.SetParent(staticRoot, false);
+            var n = OwnedChild(root, "near", near, SteelMaterial()).GetComponent<MeshRenderer>();
+            var f = OwnedChild(root, "far", far, SteelMaterial()).GetComponent<MeshRenderer>();
+            n.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            f.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // the far mesh is owned (destroyed) by its own renderer above; this one only borrows it
+            MeshChild(root, "shadow", far, SteelMaterial()).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+            var lod = root.gameObject.AddComponent<LODGroup>();
+            lod.SetLODs(new[] { new LOD(RACK_LOD, new Renderer[] { n }), new LOD(0, new Renderer[] { f }) });
+            lod.RecalculateBounds();
         }
     }
 }
