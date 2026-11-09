@@ -108,6 +108,25 @@ evidence in the [implementation log](implementation-log.md), section 10.
 | SOAK-GATE | `soak --gate` with a memory reading and `--max-growth-mb` | done |
 | STEAM-DOCS | docs/steam rewritten for the Unity game; the store draft corrected | done; store text waits for Andrew |
 
+## 3d. After 2.3: further enhancements (2026-11-09)
+
+Quality of life, HUD and controls, on branch `claude/project-thread-p5qxib` in `.worktrees\enhance-2` (off main
+`1f3457f`). No simulation or save change. Report and pictures in
+[briefs/enhance-2/README.md](../../briefs/enhance-2/README.md); evidence in the [implementation log](implementation-log.md),
+section 11.
+
+| ID | Item | Result |
+| --- | --- | --- |
+| ORDERS-1 | An Orders list on the Overview: every open order by urgency, its time left, pallets, door and what holds it | done (as a fourth option of the Overview's list, not a ninth tab; no sorting by column) |
+| WORK-1 | Forklift panel: what is left of the current job (metres to drive, about how long) | done for forklifts; utilisation today and the person panel left (no per-day busy time is kept) |
+| ROW-POINT | The pointer on a list row marks that dock, forklift or truck in the world | done |
+| SITE-VIEW | Each site keeps its camera view when switching sites | done |
+| QUICK-SAVE | F5 saves now, with a note | done |
+| ESC-MENU | Escape with nothing left to close opens the menu under the profile badge | done |
+| CLICKS | A click for speed changes (keys and buttons) and pages | done |
+| HUD-COST | Measure the panel draw (HudShot `drawcost`); the Goals page drawn every 1.5 s | partly done (measured; only the Goals page's cadence changed) |
+| FIX | "1 trucks on site"; the hub-only inbound door shown as built in at a distribution centre | done |
+
 ## 4. Next stages (recommended order, after stage 2)
 
 | ID | Item | Pri | Effort | Flags | Risk | Depends on |
@@ -115,11 +134,11 @@ evidence in the [implementation log](implementation-log.md), section 10.
 | TEST-PLAY | Unity Test Framework: a play-mode test that boots the scene with a temporary save folder, runs ~3000 ticks, asserts no logged errors and a slot round trip | P1 | M | adds a package | production readiness | B |
 | WAIT-1 | **Done in next-2.3 (section 3b).** Honest wait text when a docked truck's job cannot start (names the job and the fix); the recorded 1.x sentences kept where true, so no parity view moved | P1 | S | — | player-facing correctness | F |
 | A11Y-WORLD | **Done in the play-through pass (section 3a).** Give dock status lamps and bollard signals a shape or symbol as well as a colour | P2 | S | — | visual consistency | — |
-| HUD-COST | Skip unchanged panel pages by signature; patch heavy sections (rack map) in place; cut per-frame label strings | P2 | M | — | scalability | PERF-BENCH |
-| ORDERS-1 | An Orders page: every active shipment with its lines, deadline, lateness risk and blocker, sortable | P2 | M | — | gameplay depth | A2 |
+| HUD-COST | **Measured after 2.3 (section 3d): 1-5 ms a draw in the editor, the Goals page drawn every 1.5 s.** Skip unchanged panel pages by signature; patch heavy sections (rack map) in place; cut per-frame label strings | P2 | M | — | scalability | PERF-BENCH |
+| ORDERS-1 | **Done after 2.3 (section 3d), as the Overview's Orders list, most urgent first, not sortable by column.** An Orders page: every active shipment with its lines, deadline, lateness risk and blocker, sortable | P2 | M | — | gameplay depth | A2 |
 | FIN-1 | **Done in next-2.3 (section 3b).** Finances: today's purchases and rewards, margin %, penalties at risk on late-running shipments; the ledger's 80-line limit stated | P2 | S | — | player-facing correctness | — |
 | UPG-1 | **Done in the play-through pass (section 3a), without the payback estimate** (the forecast gives load, not revenue). Upgrade cards state the running cost they add and a payback estimate | P2 | S | — | gameplay depth | — |
-| WORK-1 | Forklift and person panels: job ETA, remaining route and utilisation today | P2 | S | — | gameplay depth | — |
+| WORK-1 | **Partly done after 2.3 (section 3d): the forklift's route left and a rough time to finish.** Forklift and person panels: job ETA, remaining route and utilisation today | P2 | S | — | gameplay depth | — |
 | INV-WATCH | **Done in next-2.3 (section 3c).** Run the invariants check in the game when developer tools are on, and show violations in the debug panel | P1 | S | — | production readiness | — |
 | SOAK-GATE | **Done in next-2.3 (section 3c).** `wareflow-sim soak 30 --gate` exits 1 on stuck work, invariant violations, game over or memory growth | P2 | S | — | production readiness | — |
 | REND-1 | **Partly done in the play-through pass (section 3a): SSAO and cascades per preset.** Instancing or batching for pallets, loads, rollers and trays; SSAO and cascades per quality preset | P2 | M | — | scalability | PERF-BENCH |
