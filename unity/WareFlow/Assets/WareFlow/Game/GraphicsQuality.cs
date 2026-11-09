@@ -116,8 +116,48 @@ namespace WareFlow.Game
         /// <summary>The world detail of the Graphics setting now (see <see cref="Preset.detail"/>).</summary>
         public static int Detail => Of(GameSettings.Graphics).detail;
 
-        /// <summary>The lamps' real lights for the Graphics setting now (see <see cref="Preset.lamps"/>).</summary>
-        public static int Lamps => Of(GameSettings.Graphics).lamps;
+        /// <summary>
+        /// The lamps' real lights for the Graphics setting now (see <see cref="Preset.lamps"/>). On integrated graphics High
+        /// keeps the painted pools instead (Andrew, 2026-11-09: the real lights cost the Intel GPU about a third of its frame
+        /// rate at night on High); Ultra still lights every lamp there.
+        /// </summary>
+        public static int Lamps
+        {
+            get
+            {
+                var p = Of(GameSettings.Graphics);
+                return p.lamps == 1 && Integrated ? 0 : p.lamps;
+            }
+        }
+
+        static int integrated = -1;
+
+        /// <summary>
+        /// Whether the game draws on integrated graphics (sharing the computer's memory): Intel's own graphics but not its Arc
+        /// A and B cards, and AMD's graphics built into its processors (named "Radeon(TM) Graphics" or by an M model such as
+        /// 780M). Read once; a device it cannot tell counts as dedicated.
+        /// </summary>
+        public static bool Integrated
+        {
+            get
+            {
+                if (integrated < 0) integrated = IsIntegrated(SystemInfo.graphicsDeviceVendor, SystemInfo.graphicsDeviceName) ? 1 : 0;
+                return integrated == 1;
+            }
+        }
+
+        /// <summary>The test behind <see cref="Integrated"/>, by the device's vendor and name.</summary>
+        public static bool IsIntegrated(string vendor, string name)
+        {
+            vendor = (vendor ?? "").ToLowerInvariant();
+            name = (name ?? "").ToLowerInvariant();
+            if (vendor.Contains("intel") || name.StartsWith("intel", System.StringComparison.Ordinal))
+                return !System.Text.RegularExpressions.Regex.IsMatch(name, @"arc(tm) [ab]d|arc [ab]d");
+            if (vendor.Contains("amd") || vendor.Contains("ati") || name.Contains("radeon"))
+                return name.Contains("radeon(tm) graphics") || name.EndsWith("radeon graphics", System.StringComparison.Ordinal)
+                    || System.Text.RegularExpressions.Regex.IsMatch(name, @"radeon((tm))? d{3}m");
+            return false;
+        }
 
         /// <summary>What the static world is built for (WorldView.StaticKey): the world detail and the lamps' lights.</summary>
         public static int WorldKey => Detail * 10 + Lamps;
