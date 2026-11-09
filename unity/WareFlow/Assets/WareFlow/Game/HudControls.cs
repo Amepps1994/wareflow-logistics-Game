@@ -100,6 +100,12 @@ namespace WareFlow.Game
         /// </summary>
         static readonly HashSet<string> RESERVED = new HashSet<string> { " ", "1", "2", "3", "4", "8", "w", "a", "s", "d", "q", "e", "+", "=", "-", "_", "[", "]", "`", "?", "Escape", "Tab" };
 
+        /// <summary>
+        /// The pause key and the speed keys as the HUD's text names them (the guided shift's card): fixed, as RESERVED keeps
+        /// them (GameRunner reads Space, and the top row's 1 to 4 by where they sit).
+        /// </summary>
+        public const string PAUSE_CAP = "Space", SPEED_CAPS = "1 to 4";
+
         static readonly Dictionary<string, string> NONE = new Dictionary<string, string>();
         static Dictionary<string, string> current;
 

@@ -102,7 +102,7 @@ namespace WareFlow.Game
         public static bool HighContrast => Bool("highContrast", false);
         /// <summary>Camera speed: keyboard and edge panning, turning and zooming go this much faster, 0.5 to 2 (CameraRig).</summary>
         public static float CameraSpeed => (float)Accessibility.CameraSpeed(Num("cameraSpeed", 1));
-        /// <summary>Pause while reading: the controls help and Settings over the game stop the clock while they are open (Hud.WatchReadingPause).</summary>
+        /// <summary>Pause while reading: the controls help, Settings over the game, the Goals page, the day report and the guided shift's cards to read stop the clock while they are open (Hud.WatchReadingPause).</summary>
         public static bool PauseWhileReading => Bool("pauseWhileReading", false);
         /// <summary>The level of the sounds placed in the world (doors, pallets, beepers), 0 to 1 under Volume (GameAudio).</summary>
         public static float WorldVolume => (float)Level("worldVolume");

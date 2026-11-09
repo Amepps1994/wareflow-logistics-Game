@@ -1,6 +1,7 @@
 using WareFlow.Game;
 using Xunit;
 using Act = WareFlow.Game.Accessibility.ReadingPause.Act;
+using Pages = WareFlow.Game.Accessibility.ReadingPages;
 
 namespace WareFlow.Sim.Tests
 {
@@ -202,6 +203,76 @@ namespace WareFlow.Sim.Tests
             p.Reset();
             Assert.False(p.Held);
             Assert.Equal(Act.none, p.Step(true, false, 0, true, false));
+        }
+
+        [Fact(DisplayName = "the pages that pause are the controls help, Settings over the game, the Goals page, the day report and a guided-shift card to read, any of them at once, and none behind the title screen")]
+        public void ThePagesThatPause()
+        {
+            Assert.Equal(Pages.none, Accessibility.PagesOpen(false, false, false, false, false, false));
+            Assert.Equal(Pages.help, Accessibility.PagesOpen(false, true, false, false, false, false));
+            Assert.Equal(Pages.settings, Accessibility.PagesOpen(false, false, true, false, false, false));
+            Assert.Equal(Pages.goals, Accessibility.PagesOpen(false, false, false, true, false, false));
+            Assert.Equal(Pages.dayReport, Accessibility.PagesOpen(false, false, false, false, true, false));
+            Assert.Equal(Pages.guide, Accessibility.PagesOpen(false, false, false, false, false, true));
+            Assert.Equal(Pages.goals | Pages.dayReport | Pages.guide, Accessibility.PagesOpen(false, false, false, true, true, true));
+            Assert.Equal(Pages.none, Accessibility.PagesOpen(true, true, true, true, true, true));
+        }
+
+        [Fact(DisplayName = "a page opening while another is open pauses a game the player set running, and its closing lets it run on though the other is still open")]
+        public void ASecondPagePausesAndLetsGo()
+        {
+            var p = new Accessibility.ReadingPause();
+            p.Step(true, Pages.none, 2, true, false);
+            // the guided shift's card to read pauses; the player runs the game on with it open
+            Assert.Equal(Act.pause, p.Step(true, Pages.guide, 2, true, false));
+            Assert.Equal(Act.none, p.Step(true, Pages.guide, 2, true, false));
+            Assert.False(p.Held);
+            // the help over it: paused for the help
+            Assert.Equal(Act.pause, p.Step(true, Pages.guide | Pages.help, 2, true, false));
+            Assert.True(p.Held);
+            Assert.Equal(Act.none, p.Step(true, Pages.guide | Pages.help, 0, true, false));
+            // the help shut, the card still up: back to the speed the player chose for it
+            Assert.Equal(Act.resume, p.Step(true, Pages.guide, 0, true, false));
+            Assert.False(p.Held);
+            Assert.Equal(Act.none, p.Step(true, Pages.guide, 2, true, false));
+            // the day report at midnight with the card still up: a page of its own
+            Assert.Equal(Act.pause, p.Step(true, Pages.guide | Pages.dayReport, 2, true, false));
+            Assert.Equal(Act.resume, p.Step(true, Pages.guide, 0, true, false));
+        }
+
+        [Fact(DisplayName = "pages opened while paused for another are read in the same pause, which ends only once they are all shut")]
+        public void PagesOpenedWhilePausedShareThePause()
+        {
+            var p = new Accessibility.ReadingPause();
+            p.Step(true, Pages.none, 4, true, false);
+            Assert.Equal(Act.pause, p.Step(true, Pages.dayReport, 4, true, false));
+            // Goals opened from the paused game, then the report closed: still paused, for the Goals page
+            Assert.Equal(Act.none, p.Step(true, Pages.dayReport | Pages.goals, 0, true, false));
+            Assert.Equal(Act.none, p.Step(true, Pages.goals, 0, true, false));
+            Assert.True(p.Held);
+            // one page shut as another opens, in the same frame: the same pause
+            Assert.Equal(Act.none, p.Step(true, Pages.help, 0, true, false));
+            Assert.True(p.Held);
+            Assert.Equal(Act.resume, p.Step(true, Pages.none, 0, true, false));
+            Assert.False(p.Held);
+        }
+
+        [Fact(DisplayName = "opening and shutting pages fast never leaves the game paused: each time they are all shut it carries on at the speed it had")]
+        public void FastPagesNeverLeaveTheGamePaused()
+        {
+            var p = new Accessibility.ReadingPause();
+            int speed = 4;
+            p.Step(true, Pages.none, speed, true, false);
+            var frames = new[] { Pages.goals, Pages.none, Pages.goals, Pages.none, Pages.help, Pages.goals, Pages.none, Pages.dayReport | Pages.goals, Pages.none, Pages.guide, Pages.none };
+            foreach (var open in frames)
+            {
+                // as the HUD applies it: pause to 0, resume to the speed from before
+                var act = p.Step(true, open, speed, true, false);
+                if (act == Act.pause) speed = 0;
+                else if (act == Act.resume) speed = 4;
+                Assert.Equal(open == Pages.none ? 4 : 0, speed);
+                Assert.Equal(open != Pages.none, p.Held);
+            }
         }
     }
 }

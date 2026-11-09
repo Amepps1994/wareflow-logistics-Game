@@ -63,8 +63,8 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
   on its saved game.
 - Settings → Accessibility: High contrast (darker ink and lines, solid panels, a ring round the control in use, bolder
   selection brackets; from the next start), Camera speed (0.5× to 2× for the keys, the edges, the wheel and the middle
-  button) and Pause while reading (the help and Settings over the game stop the clock; a pause or a speed the player
-  set stands). Interface size (Display) goes to 150 %, as far as the window has room for a 1280 × 720 HUD; Reduced
+  button) and Pause while reading (the help, Settings over the game, the Goals tab, the day report and the guided
+  shift's cards with nothing to do in the yard stop the clock; a pause or a speed the player set stands). Interface size (Display) goes to 150 %, as far as the window has room for a 1280 × 720 HUD; Reduced
   motion (World) also stills the selection, the pins, the counting figures and the notices' timer bars; Sound has a
   level for each kind of sound. All are off or at the game's own values unless the player changes them.
 

@@ -33,6 +33,13 @@ namespace WareFlow.Game
         /// from there are theirs too (TutorialContext.StepByAutopilot, which clears it).
         /// </summary>
         bool tutorialMovedByPlayer;
+        /// <summary>
+        /// Who gave the guided shift's delivery its door, as the card read the game each frame before the unload
+        /// (TutorialContext.WatchTheDelivery): the yard autopilot (true), the player (false), or not seen (null: a career
+        /// loaded with the delivery at its door already, told by the player's mark as before). Starts over with each career
+        /// (ResetForCareer); never saved.
+        /// </summary>
+        bool? tutorialDockedByAutopilot;
 
         /// <summary>The room the left column leaves under itself at the window's foot.</summary>
         const float LeftStackFoot = 12;
@@ -109,6 +116,10 @@ namespace WareFlow.Game
         void UpdateTutorial(GameState s)
         {
             if (tutorialCard == null) return;
+            // who gives the delivery its door, read every frame until the shift is on the unload, so the step the yard
+            // autopilot brings is told from the player's though the player moved the delivery to staging (Truck.manual set):
+            // TutorialContext.WatchTheDelivery, read as the step changes below
+            TutorialContext.WatchTheDelivery(s, ref tutorialDockedByAutopilot);
             var tut = s.tutorial;
             if (tut == null || !tut.active || runner.InTitle)
             {
@@ -128,13 +139,13 @@ namespace WareFlow.Game
             // door the delivery unloads at (Inbound door 1 at a hub, Dock 2 in the classic building)
             var v = TutorialContext.Of(s);
             // each new step brings the camera (and the trucks list) to what it is about; not one the yard autopilot moved the
-            // shift on to after a hand-over (it docked the delivery, TutorialContext.StepByAutopilot) with no move of the
-            // player's on the card: the camera stays where the player has it, and the unload forces no cutaway (UpdatePanel).
-            // Show me still goes there.
+            // shift on to after a hand-over (it docked the delivery, as the card saw it get its door: TutorialContext
+            // .StepByAutopilot) with no move of the player's on the card: the camera stays where the player has it, and the
+            // unload forces no cutaway (UpdatePanel). Show me still goes there.
             if (step != tutorialStepSeen)
             {
                 tutorialStepSeen = step;
-                tutorialStepByAutopilot = TutorialContext.StepByAutopilot(s, ref tutorialMovedByPlayer);
+                tutorialStepByAutopilot = TutorialContext.StepByAutopilot(s, ref tutorialMovedByPlayer, tutorialDockedByAutopilot);
                 if (!tutorialStepByAutopilot)
                 {
                     if (step == TUTORIAL_STEP.arrival)
@@ -152,13 +163,14 @@ namespace WareFlow.Game
             bool outLeaving = v.outLeaving;
             string outTo = v.outTo;
             string dock = v.dock;
-            // the roof's and the Operations view's keys as the player has bound them (Settings → Controls)
-            string roofKey = Keybinds.Cap("roof"), opsKey = Keybinds.Cap("operations");
-            var copy = TutorialCopy.Step(step, v.Copy(roofKey, opsKey));
+            // the roof's, the Operations view's, Needs attention's and the day report's keys as the player has bound them
+            // (Settings → Controls), and the pause and speed keys, which stay where they are (Keybinds.PAUSE_CAP, SPEED_CAPS)
+            string roofKey = Keybinds.Cap("roof"), opsKey = Keybinds.Cap("operations"), nextKey = Keybinds.Cap("nextIssue"), reportKey = Keybinds.Cap("lastReport");
+            var copy = TutorialCopy.Step(step, v.Copy(roofKey, opsKey, nextKey, reportKey, Keybinds.PAUSE_CAP, Keybinds.SPEED_CAPS));
             // a tab step explains the tab once it is the open view
             bool tabOpen = copy.tab != null && selected == null && tab != null && tab.Value.ToString() == copy.tab.Value.ToString();
             // the card is rebuilt only when what it shows changes
-            string sig = $"{step}|{unloaded}|{stored}|{total}|{outLoaded}|{outTotal}|{outDockNow}|{outLeaving}|{v.dock1Truck}|{dock}|{tabOpen}|{outTo}|{v.inDock}|{v.inDoorId}|{ProfileStore.Profile?.name}|{roofKey}{opsKey}";
+            string sig = $"{step}|{unloaded}|{stored}|{total}|{outLoaded}|{outTotal}|{outDockNow}|{outLeaving}|{v.dock1Truck}|{dock}|{tabOpen}|{outTo}|{v.inDock}|{v.inDoorId}|{ProfileStore.Profile?.name}|{roofKey}{opsKey}{nextKey}{reportKey}";
             if (tutorialCard.style.display != DisplayStyle.Flex) tutorialCard.style.display = DisplayStyle.Flex;
             if (sig == tutorialSig) return;
             tutorialSig = sig;

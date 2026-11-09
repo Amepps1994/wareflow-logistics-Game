@@ -577,7 +577,18 @@ namespace WareFlow.Game
             tip.style.marginTop = 4;
             right.Add(tip);
 
-            c.Add(OvTip("Goal: keep shipments on time and the cash flowing. The tabs along the top open each part of the business: Overview, Contracts, Stock, Staff, Upgrades and Performance; click the tab again, or press Esc, to close it. The work comes from the clients you sign in the Contracts tab: check the rush-hour workload before you accept, and keep each client’s on-time share above what they agreed or they walk away. Late orders cost penalties and reputation, and a full warehouse stops inbound unloading. You start in a small unit that only takes vans: with the level and reputation for it, grow it (Upgrades → Warehouse size) into a warehouse for lorries, then a distribution centre for artics, and the bigger contracts follow."));
+            c.Add(OvTip($"Goal: keep shipments on time and the cash flowing. The tabs along the top open each part of the business: {HelpTabNames()}; click the tab again, or press Esc, to close it. The work comes from the clients you sign in the Contracts tab: check the rush-hour workload before you accept, and keep each client’s on-time share above what they agreed or they walk away. Late orders cost penalties and reputation, and a full warehouse stops inbound unloading. You start in a small unit that only takes vans: with the level and reputation for it, grow it (Upgrades → Warehouse size) into a warehouse for lorries, then a distribution centre for artics, and the bigger contracts follow."));
+        }
+
+        /// <summary>
+        /// The tabs' names as the strip under the top bar shows them, in its order (TABS): "Overview, Contracts, Stock, Staff,
+        /// Upgrades, Performance, Goals and Dock schedule", for the help's paragraph.
+        /// </summary>
+        static string HelpTabNames()
+        {
+            var names = new List<string>();
+            foreach (var (_, label, _) in TABS) names.Add(label);
+            return names.Count > 1 ? $"{string.Join(", ", names.GetRange(0, names.Count - 1))} and {names[names.Count - 1]}" : string.Join("", names);
         }
 
         /// <summary>Overlays' .tip: a pale blue box of dark blue text at the body size.</summary>
