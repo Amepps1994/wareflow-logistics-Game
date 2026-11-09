@@ -74,6 +74,7 @@ namespace WareFlow.Game
         public static bool ShowFps => Bool("showFps", false);
         /// <summary>A desktop game stops when you switch away (on by default, as the original desktop app).</summary>
         public static bool PauseInBackground => Bool("pauseInBackground", true);
+        /// <summary>Check for updates: the GitHub copy's launch check (on unless turned off). The Steam copy ignores it and shows no line for it (UpdateCheck.Offered, BuildChannel).</summary>
         public static bool UpdateCheck => Bool("updateCheck", true);
         public static string UiScale => Str("uiScale", "standard", Accessibility.UI_SCALE_IDS);
         /// <summary>The Graphics preset (GraphicsQuality): Ultra, High, Balanced or Low.</summary>
@@ -105,7 +106,7 @@ namespace WareFlow.Game
         public static bool HighContrast => Bool("highContrast", false);
         /// <summary>Camera speed: keyboard and edge panning, turning and zooming go this much faster, 0.5 to 2 (CameraRig).</summary>
         public static float CameraSpeed => (float)Accessibility.CameraSpeed(Num("cameraSpeed", 1));
-        /// <summary>Pause while reading: the controls help and Settings over the game stop the clock while they are open (Hud.WatchReadingPause).</summary>
+        /// <summary>Pause while reading: the controls help, Settings over the game, the Goals page, the day report and the guided shift's cards to read stop the clock while they are open (Hud.WatchReadingPause).</summary>
         public static bool PauseWhileReading => Bool("pauseWhileReading", false);
         /// <summary>The level of the sounds placed in the world (doors, pallets, beepers), 0 to 1 under Volume (GameAudio).</summary>
         public static float WorldVolume => (float)Level("worldVolume");

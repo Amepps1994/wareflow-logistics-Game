@@ -4,9 +4,9 @@ using System.Runtime.InteropServices;
 namespace WareFlow.Game
 {
     /// <summary>
-    /// Windows' own Open and Save As dialogs (comdlg32), for importing and exporting save files: a runtime Unity game has
-    /// no file dialog of its own. Each call is modal to the game's window and returns the path chosen, or null when the
-    /// player cancels (or off Windows).
+    /// Windows' own Open and Save As dialogs (comdlg32), for importing and exporting save files and saving a problem
+    /// report (.zip): a runtime Unity game has no file dialog of its own. Each call is modal to the game's window and
+    /// returns the path chosen, or null when the player cancels (or off Windows).
     /// </summary>
     public static class WinFileDialog
     {
@@ -52,16 +52,20 @@ namespace WareFlow.Game
         const int OFN_OVERWRITEPROMPT = 0x2, OFN_NOCHANGEDIR = 0x8, OFN_PATHMUSTEXIST = 0x800, OFN_FILEMUSTEXIST = 0x1000, OFN_EXPLORER = 0x80000;
         const int MAX_PATH_CHARS = 1024;
         const string FILTER = "WareFlow save (*.json)\0*.json\0All files (*.*)\0*.*\0\0";
+        const string ZIP_FILTER = "Zip archive (*.zip)\0*.zip\0All files (*.*)\0*.*\0\0";
 
         static string Documents => Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 
         /// <summary>Pick a save file to import.</summary>
-        public static string Open(string title) => Show(title, null, false);
+        public static string Open(string title) => Show(title, null, false, FILTER, "json");
 
         /// <summary>Pick where to export a save, starting from a suggested file name in Documents.</summary>
-        public static string Save(string title, string suggested) => Show(title, suggested, true);
+        public static string Save(string title, string suggested) => Show(title, suggested, true, FILTER, "json");
 
-        static string Show(string title, string suggested, bool save)
+        /// <summary>Pick where to save a problem report (a .zip), starting from a suggested file name in Documents.</summary>
+        public static string SaveZip(string title, string suggested) => Show(title, suggested, true, ZIP_FILTER, "zip");
+
+        static string Show(string title, string suggested, bool save, string filter, string defaultExt)
         {
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             var buffer = Marshal.AllocHGlobal(MAX_PATH_CHARS * 2);
@@ -74,13 +78,13 @@ namespace WareFlow.Game
                 var ofn = new OpenFileName
                 {
                     owner = GetActiveWindow(),
-                    filter = FILTER,
+                    filter = filter,
                     filterIndex = 1,
                     file = buffer,
                     maxFile = MAX_PATH_CHARS,
                     initialDir = Documents,
                     title = title,
-                    defaultExt = "json",
+                    defaultExt = defaultExt,
                     flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST),
                 };
                 bool ok = save ? GetSaveFileNameW(ofn) : GetOpenFileNameW(ofn);

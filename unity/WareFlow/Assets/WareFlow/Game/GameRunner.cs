@@ -62,14 +62,23 @@ namespace WareFlow.Game
         float sinceSave;
         int speedBeforeFocusLoss = -1;
 
-        public bool CheckForUpdates => GameSettings.UpdateCheck;
+        /// <summary>The GitHub copy's launch check, as the player's setting says; never in the Steam copy (BuildChannel).</summary>
+        public bool CheckForUpdates => BuildChannel.UpdateCheckRuns(BuildChannel.Steam, GameSettings.UpdateCheck);
         public string LabelsMode => GameSettings.Labels;
         public bool WeatherOn => GameSettings.Weather;
 
         static string saveDir;
 
         /// <summary>
-        /// Where the save slots and settings live: saves/ in the game's data folder, or the folder given with
+        /// The game's data folder: Unity's persistentDataPath with its company and product folders pinned to
+        /// WareFlow\WareFlow (DataFolder), so it stays %USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow whatever names
+        /// Player Settings carry later (today it is persistentDataPath itself); "" while the engine does not know it yet,
+        /// very early in the start. Worked out each time it is asked (SaveDir keeps its own first answer).
+        /// </summary>
+        public static string DataDir => DataFolder.Pinned(Application.persistentDataPath, Application.companyName, Application.productName) ?? "";
+
+        /// <summary>
+        /// Where the save slots and settings live: saves/ in the game's data folder (DataDir), or the folder given with
         /// -wareflowSaveDir (checks that must not touch the player's own saves).
         /// </summary>
         public static string SaveDir
@@ -79,7 +88,7 @@ namespace WareFlow.Game
                 if (saveDir != null) return saveDir;
                 var args = Environment.GetCommandLineArgs();
                 int i = Array.IndexOf(args, "-wareflowSaveDir");
-                saveDir = i >= 0 && i + 1 < args.Length ? Path.GetFullPath(args[i + 1]) : Path.Combine(Application.persistentDataPath, "saves");
+                saveDir = i >= 0 && i + 1 < args.Length ? Path.GetFullPath(args[i + 1]) : Path.Combine(DataDir, DataFolder.SAVES);
                 return saveDir;
             }
         }
@@ -112,9 +121,11 @@ namespace WareFlow.Game
                 noSave = true;
                 showTitle = false;
             }
-            // so does a benchmark or a leak check (-wareflowBench, -wareflowLeakCheck), which sets up the game it wants first
+            // so does a benchmark or a leak check (-wareflowBench, -wareflowLeakCheck), which sets up the game it wants first;
+            // a save check (-wareflowSaveCheck) sets up its own too, saved only in slot 1 of its own new -wareflowSaveDir
             if (BenchRun.Requested) gameObject.AddComponent<BenchRun>();
             else if (LeakCheck.Requested) gameObject.AddComponent<LeakCheck>();
+            else if (SaveCheck.Requested) gameObject.AddComponent<SaveCheck>();
             Network start = null;
             if (showTitle)
             {
@@ -264,6 +275,28 @@ namespace WareFlow.Game
             var n = ReadSlot(slot, out var settings);
             if (n == null) return false;
             SaveNow();
+            PutOnScreen(slot, n, settings);
+            return true;
+        }
+
+        /// <summary>
+        /// Read the career on screen back from its slot and put what was read on screen in its place, as Continue does once
+        /// the game is started again (the save check, -wareflowSaveCheck: SaveCheck). Nothing is saved first, so what is read
+        /// is the last save. False, with the career left on screen, when it is not saved to a slot (the world behind the
+        /// title screen, a practice run, a check that saves nothing) or the slot cannot be read.
+        /// </summary>
+        public bool ReloadSlot()
+        {
+            if (!CanSave) return false;
+            var n = ReadSlot(Slot, out var settings);
+            if (n == null) return false;
+            PutOnScreen(Slot, n, settings);
+            return true;
+        }
+
+        /// <summary>A career read from a slot put on screen (LoadSlot, ReloadSlot): its settings adopted, at 1×, the HUD started clean.</summary>
+        void PutOnScreen(int slot, Network n, JToken settings)
+        {
             GameSettings.Adopt(settings);
             Practice = false;
             careerSpeed = null;
@@ -272,7 +305,6 @@ namespace WareFlow.Game
             Use(n);
             InTitle = false;
             CareerSwapped?.Invoke(false);
-            return true;
         }
 
         /// <summary>How the career was running when the player left it for a practice run (its speed and the one Play brings back), for Back to my career.</summary>

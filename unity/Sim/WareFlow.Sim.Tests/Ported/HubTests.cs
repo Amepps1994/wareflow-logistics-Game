@@ -10,7 +10,7 @@ using static WareFlow.Sim.Config.Staff;
 using static WareFlow.Sim.Config.Tutorial;
 using static WareFlow.Sim.Layout.OfficeDesks;
 using static WareFlow.Sim.Tests.Ported.Harness;
-using static WareFlow.Sim.Tests.Ported.Invariants;
+using static WareFlow.Sim.Invariants;
 
 namespace WareFlow.Sim.Tests.Ported
 {

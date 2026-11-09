@@ -60,7 +60,7 @@ namespace WareFlow.Game
             return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal) ? args[i + 1] : null;
         }
 
-        /// <summary>Errors, exceptions and failed assertions logged since the game started (any thread), for the bench and the leak check.</summary>
+        /// <summary>Errors, exceptions and failed assertions logged since the game started (any thread), for the bench, the leak check and the save check.</summary>
         static int errors;
 
         internal static int ErrorsLogged => Volatile.Read(ref errors);
@@ -74,7 +74,7 @@ namespace WareFlow.Game
         {
             errors = 0;
             Application.logMessageReceivedThreaded -= Heard;
-            if (Requested || LeakCheck.Requested) Application.logMessageReceivedThreaded += Heard;
+            if (Requested || LeakCheck.Requested || SaveCheck.Requested) Application.logMessageReceivedThreaded += Heard;
         }
 
         static void Heard(string message, string stack, LogType type)

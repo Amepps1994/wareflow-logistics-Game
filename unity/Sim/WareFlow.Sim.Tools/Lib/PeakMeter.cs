@@ -257,7 +257,7 @@ namespace WareFlow.Sim.Tools
 
         void Checks(GameState s)
         {
-            var bad = Invariants.Check(s);
+            var bad = Invariants.CheckInvariants(s);
             invariantCount += bad.Count;
             foreach (var b in bad) if (invariants.Count < 6) invariants.Add($"d{s.day} {Clock(s.time)} {s.siteId}: {b}");
             // a job for a pallet, truck or order that has gone, still there ten game minutes later

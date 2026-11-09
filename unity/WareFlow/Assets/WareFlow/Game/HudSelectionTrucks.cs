@@ -27,6 +27,11 @@ namespace WareFlow.Game
         public bool disabled;
         /// <summary>The command it runs; a null result says nothing (a change of view, not a command).</summary>
         public Func<CommandResult> run;
+        /// <summary>
+        /// An order that cannot be taken back (turning a truck away, sending it off short or unfinished: DepartOrders):
+        /// what its first press arms, and its label and hint while it waits for the second; null for any other order.
+        /// </summary>
+        public string confirmKey, confirmLabel, confirmHint;
     }
 
     /// <summary>A dock's state for one truck; refused: the command turns this truck down there (a loading door for a delivery, a conveyor door for an order).</summary>
@@ -159,34 +164,20 @@ namespace WareFlow.Game
             }
             if (rest == TruckSystem.AtGate || rest == TruckSystem.AtDock)
                 o.Add(new YardOrder { id = "staging", label = "Move to staging", hint = "Park in a staging bay", run = () => cmd.MoveTruckToStaging(id) });
-            if (rest != null)
-            {
-                string label = "Depart site";
-                string hint = "Leave through the exit gate";
-                bool danger = false;
-                // an outbound truck with pallets aboard is dispatched with them wherever it stands; only an empty one is turned away
-                if (t.direction == TruckDirection.outbound && sh != null && sh.status != ShipmentStatus.delivered && (docked || sh.loaded > 0) && sh.loaded < sh.totalPallets)
+            // send it off: what that costs is in the label, and one that cannot be taken back asks first (DepartOrders)
+            var depart = DepartOrders.For(s, t);
+            if (depart != null)
+                o.Add(new YardOrder
                 {
-                    label = $"Dispatch part-loaded ({sh.loaded}/{sh.totalPallets})";
-                    hint = "Revenue is pro-rated";
-                    danger = true;
-                }
-                else if (t.direction == TruckDirection.inbound && t.cargo.Count > 0 && sh != null && sh.status != ShipmentStatus.delivered && sh.picked > 0)
-                {
-                    // part-unloaded, at its door or moved to staging since: what came off is received, the rest goes back
-                    label = "Send away unfinished";
-                    hint = $"{Format.Plural(t.cargo.Count, "pallet")} {(t.cargo.Count == 1 ? "goes" : "go")} back to the supplier";
-                    danger = true;
-                }
-                else if ((!docked || t.direction == TruckDirection.inbound) && sh != null && sh.status != ShipmentStatus.delivered)
-                {
-                    // nothing off it yet (at its door too): the delivery is refused
-                    label = "Turn away";
-                    hint = "Cancels the shipment and costs reputation";
-                    danger = true;
-                }
-                o.Add(new YardOrder { id = "depart", label = label, hint = hint, danger = danger, run = () => cmd.DepartTruck(id) });
-            }
+                    id = "depart",
+                    label = depart.label,
+                    hint = depart.hint,
+                    danger = depart.danger,
+                    confirmKey = depart.confirmKey,
+                    confirmLabel = depart.confirmLabel,
+                    confirmHint = depart.confirmHint,
+                    run = () => cmd.DepartTruck(id),
+                });
             if (sh != null)
             {
                 string shipmentId = sh.id;
@@ -447,16 +438,50 @@ namespace WareFlow.Game
 
         // (Focus and Follow are on the panel bar for every page: HudKeys.AddPanelBarButtons)
 
-        /// <summary>Run an order unless it is off (the original perform).</summary>
+        /// <summary>
+        /// A departure in the truck panel waiting for its second press (Turn away, Dispatch part-loaded, Send away
+        /// unfinished). Kept here on the HUD, keyed by site, truck and kind (DepartOrders.Key), not on its button: the panel
+        /// is drawn again every 0.4 s, and the button with it.
+        /// </summary>
+        readonly ConfirmGate departConfirm = new ConfirmGate();
+
+        /// <summary>
+        /// Every frame (UpdatePanel): the waiting departure lapses after ConfirmGate.LAPSE_SECONDS of real time, or at once
+        /// when the panel is on anything but that truck (another selection, a page, another site, a new career), and its
+        /// button goes back to its own words.
+        /// </summary>
+        void WatchDepartConfirm(GameState s)
+        {
+            string key = departConfirm.Key;
+            if (key == null) return;
+            bool same = selected != null && selected.kind == EntityKind.truck && DepartOrders.Belongs(key, s.siteId, selected.id);
+            if (same && !departConfirm.Lapsed(Time.unscaledTime)) return;
+            departConfirm.Clear();
+            panelDirty = true;
+        }
+
+        /// <summary>
+        /// Run an order unless it is off (the original perform). One that cannot be taken back asks first: the first press
+        /// turns its button into "Confirm …" (departConfirm, drawn by YardOrderButtons), a second press within
+        /// ConfirmGate.LAPSE_SECONDS runs it as it stands then; a press of any other order lets it go.
+        /// </summary>
         void RunYardOrder(YardOrder a)
         {
             if (a == null || a.disabled || a.run == null) return;
+            if (a.confirmKey == null) departConfirm.Clear();
+            else if (!departConfirm.Press(a.confirmKey, Time.unscaledTime))
+            {
+                panelDirty = true;
+                return;
+            }
             Run(a.run);
         }
 
         /// <summary>
         /// Buttons for a list of orders built from live state, two to a row (a long label takes the row); a press builds
-        /// the list again and runs that order as it stands now. The second click of a double-click is dropped.
+        /// the list again and runs that order as it stands now. The second click of a double-click is dropped. An order
+        /// waiting for its second press (departConfirm) shows its Confirm words in solid red, at the place and width of its
+        /// own label.
         /// </summary>
         void YardOrderButtons(VisualElement parent, Func<List<YardOrder>> build, int columns = 2)
         {
@@ -468,12 +493,18 @@ namespace WareFlow.Game
             grid.style.flexWrap = Wrap.Wrap;
             grid.style.justifyContent = Justify.SpaceBetween;
             grid.style.marginTop = 2;
+            float now = Time.unscaledTime;
             foreach (var a in list)
             {
                 string id = a.id;
-                // the order's variant: danger, primary or secondary (common.tsx ActionButtons), each small (.btn-sm)
-                var b = StyleRp.Act(a.label, null, a.danger ? StyleRp.Variant.danger : a.primary ? StyleRp.Variant.primary : StyleRp.Variant.secondary,
-                    !a.disabled, string.IsNullOrEmpty(a.hint) ? a.label : $"{a.label}: {a.hint}");
+                bool armed = a.confirmKey != null && departConfirm.Armed(a.confirmKey, now);
+                string label = armed ? a.confirmLabel : a.label;
+                string tip = armed ? a.confirmHint : string.IsNullOrEmpty(a.hint) ? a.label : $"{a.label}: {a.hint}";
+                // the order's variant: danger, primary or secondary (common.tsx ActionButtons), each small (.btn-sm); one
+                // waiting for its second press in solid red
+                var b = StyleRp.Act(label, null, a.danger ? StyleRp.Variant.danger : a.primary ? StyleRp.Variant.primary : StyleRp.Variant.secondary,
+                    !a.disabled, tip, armed);
+                // (the order's own label sets the width, so a button asking to be confirmed keeps its place in the grid)
                 bool wide = columns == 1 || a.label.Length > 20;
                 b.style.width = Length.Percent(wide ? 100 : 49);
                 b.style.height = 26;

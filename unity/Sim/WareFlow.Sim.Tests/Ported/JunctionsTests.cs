@@ -8,7 +8,7 @@ using static WareFlow.Sim.Config.Balance;
 using static WareFlow.Sim.Layout.Site;
 using static WareFlow.Sim.Systems.Junctions;
 using static WareFlow.Sim.Tests.Ported.Harness;
-using static WareFlow.Sim.Tests.Ported.Invariants;
+using static WareFlow.Sim.Invariants;
 
 namespace WareFlow.Sim.Tests.Ported
 {

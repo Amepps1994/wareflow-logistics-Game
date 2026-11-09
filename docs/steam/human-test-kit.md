@@ -8,6 +8,35 @@ Automated checks that support these (and what they cannot tell) are listed with 
 Use a scratch copy of a save for every check (Settings → Saves → Export, then Import into a spare slot). Never test
 on a real career, and don't send a save that holds a name you would rather keep private.
 
+> **2.x note (2026-11-09).** Sections 1, 3 and 4 hold for the Unity game, with these changes: Export and Import are on
+> the title screen's save slots; the automated support is the Unity checks (`pwsh unity/Sim/test.ps1`, the smoke and
+> save checks in [steam-build-and-qa.md](steam-build-and-qa.md)), not the `npm.cmd` scripts named below; and a tester
+> sends Settings → Advanced → Problem report with any problem. Section 2 is the Electron-era laptop run (Chromium's
+> GPU process); for 2.x use section 0.
+
+## 0. The laptop run for the Unity game (the owner or a tester with the hardware, about 1 hour)
+
+Why: the minimum specification stays TBD until a busy site has run on low-end hardware. Record the laptop as in
+section 2.1. Copy a built player folder to the laptop (`unity/Build/WareFlow-Steam/`, or install the GitHub copy on a
+laptop where nobody plays a career), then in PowerShell 7 (paths without spaces):
+
+```powershell
+$b = "$env:TEMP\wareflow-bench"; New-Item -ItemType Directory -Force $b | Out-Null
+$exe = '<the folder>\WareFlow.exe'
+$p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowBench $b\hub.csv -wareflowSaveDir $b\saves-hub -logFile $b\hub.log -screen-fullscreen 1 -screen-width 1920 -screen-height 1080"; $p.ExitCode
+$p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowBench $b\classic.csv -wareflowBenchClassic -wareflowSaveDir $b\saves-classic -logFile $b\classic.log -screen-fullscreen 1 -screen-width 1920 -screen-height 1080"; $p.ExitCode
+$p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowLeakCheck $b\leaks.csv -wareflowSaveDir $b\saves-leaks -logFile $b\leaks.log"; $p.ExitCode
+```
+
+Each exits 0 when it ran through and quits by itself; keep the mouse off the window, and use the laptop's own screen
+size if it has no 1920 × 1080. Every 5 minutes note Task Manager → Performance → Memory "In use" and "Committed".
+Then 30 minutes of play by hand on a scratch career, as at the end of section 2.3 (1× and 8×, a page open half the
+time, switch sites, alt-tab, minimise and restore, resize once), noting any stutter, black screen or freeze.
+
+Send back the folder `$b` (the CSV files, the logs and anything else the runs wrote), the notes and the record from
+2.1. The bench's scene is light (the parcel hub at 15:00 on day 1); the busy-site bench (backlog BENCH-PC) is still
+to come and runs the same way once it exists. **State: NOT RUN — REQUIRES HARDWARE.**
+
 ## 1. Headphones listening review (a person, 20–30 minutes)
 
 **Automated already (not proof of a good mix):** every sound has a file and a credit; voices are capped and cleaned

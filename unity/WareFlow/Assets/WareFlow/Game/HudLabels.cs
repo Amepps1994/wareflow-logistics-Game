@@ -341,9 +341,11 @@ namespace WareFlow.Game
         void UpdateLabels(GameState s, IReadOnlyList<SimEffect> effects)
         {
             if (labelLayer == null) return;
-            // none behind the title screen (the labels set their own visibility, so the layer goes as a whole)
-            labelLayer.style.display = runner.InTitle ? DisplayStyle.None : DisplayStyle.Flex;
-            if (runner.InTitle) return;
+            // none behind the title screen or with the HUD hidden for a screenshot (the labels set their own visibility, so
+            // the layer goes as a whole)
+            bool off = runner.InTitle || hudHide.Hidden;
+            labelLayer.style.display = off ? DisplayStyle.None : DisplayStyle.Flex;
+            if (off) return;
             var view = runner.GetComponent<WorldView>();
             var cam = Camera.main;
             if (view == null || cam == null) return;
