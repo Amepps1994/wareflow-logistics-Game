@@ -70,6 +70,8 @@ namespace WareFlow.Game
         public static bool PauseForDecisions => Bool("pauseForDecisions", false);
         /// <summary>A summary of each day when it closes at midnight (HudOverlays).</summary>
         public static bool DayReport => Bool("dayReport", true);
+        /// <summary>The bank's rescue loan (the simulation's LOAN): off, the first fall below the credit line ends the career, as it always has.</summary>
+        public static bool RescueLoan => Bool("rescueLoan", false);
         public static int FrameCap => (int)Num("frameCap", 0) is int f && (f == 30 || f == 60) ? f : 0;
         public static bool ShowFps => Bool("showFps", false);
         /// <summary>A desktop game stops when you switch away (on by default, as the original desktop app).</summary>

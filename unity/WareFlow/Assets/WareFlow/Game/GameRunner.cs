@@ -444,6 +444,8 @@ namespace WareFlow.Game
             }
             // a career waits behind the title screen; the world of the title screen itself goes on
             Net.speed = InTitle && Slot > 0 ? 0 : speed;
+            // Settings → Rescue loan, for whichever career is on screen
+            Net.rescueLoan = GameSettings.RescueLoan;
             Net.Advance(Time.unscaledDeltaTime);
             frameEffects.Clear();
             frameEffects.AddRange(Net.DrainEffects());

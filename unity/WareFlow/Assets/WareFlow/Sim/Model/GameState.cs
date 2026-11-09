@@ -56,6 +56,11 @@ namespace WareFlow.Sim
         /// <summary>Ids of products whose contracts are active at this level.</summary>
         public List<string> activeSkus = new List<string>();
         public bool gameOver;
+        /// <summary>
+        /// Settings → Rescue loan, as the network last passed it to this site (Network.rescueLoan): the player's setting, not
+        /// the career's, so never saved.
+        /// </summary>
+        [JsonIgnore] public bool rescueLoanOn;
         /// <summary>Last time a "storage nearly full" alert fired.</summary>
         public double lastCapacityAlert;
         /// <summary>SKUs currently flagged as low stock (alert sent).</summary>

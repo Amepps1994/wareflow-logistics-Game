@@ -225,6 +225,23 @@ namespace WareFlow.Sim.Config
         public const double rerouteCost = 400;
     }
 
+    /// <summary>
+    /// The rescue loan (the 2.3 plan, phase 2 item 5, the terms Andrew took): with Settings → Rescue loan on, the first
+    /// time in a career that cash falls below CREDIT_LIMIT the bank lends enough to get back above zero instead of ending
+    /// it, once per career, repaid from each day's takings. Off (the default), the career ends there as before.
+    /// </summary>
+    public static class LOAN
+    {
+        /// <summary>What the loan leaves in the account at least, beyond clearing the overdraft (or the site's next shift's wages, if more).</summary>
+        public const double cushion = 5000;
+        /// <summary>Loans come in whole thousands.</summary>
+        public const double step = 1000;
+        /// <summary>The bank's charge, added to what is owed: this share of the loan.</summary>
+        public const double fee = 0.1;
+        /// <summary>Each day's revenue, across the company, this share goes to the bank until the loan is repaid.</summary>
+        public const double repayShare = 0.25;
+    }
+
     public static class SLOTTING
     {
         /// <summary>Demand halves every this many sim seconds (3.5 game hours).</summary>

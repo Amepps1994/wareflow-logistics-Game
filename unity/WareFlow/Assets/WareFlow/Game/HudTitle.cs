@@ -594,6 +594,7 @@ namespace WareFlow.Game
             Line("Pause in the background", "On: pauses when you switch to another window and carries on when you come back. Off: keeps running while the window can be seen (on a second monitor, say); a minimized window always stops.", Toggle("pauseInBackground", GameSettings.PauseInBackground));
             Line("Check for updates", "Look for a newer version when the game starts", Toggle("updateCheck", GameSettings.UpdateCheck));
             Line("Day report", "A summary of each day when it closes at midnight.", Toggle("dayReport", GameSettings.DayReport));
+            Line("Rescue loan", "On: the first time a career's cash falls below the credit line, the bank lends enough to carry on, repaid from a quarter of each day's takings. Once a career. Off: the career ends there.", Toggle("rescueLoan", GameSettings.RescueLoan));
             // high contrast, the camera's speed and pause while reading (HudAccess)
             BuildAccessSettings(c, Section, Line);
             Section("Display");

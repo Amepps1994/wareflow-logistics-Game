@@ -453,6 +453,26 @@ namespace WareFlow.Game
         // Performance
 
         /// <summary>
+        /// The career's rescue loan, once the bank has paid it in (Settings → Rescue loan): what is still owed and how it is
+        /// repaid, or that it is paid off. Nothing for a career that has not needed one.
+        /// </summary>
+        void LoanSection(VisualElement c)
+        {
+            var loan = runner.Net.progress.loan;
+            if (loan == null) return;
+            bool owing = loan.owed > 0;
+            var box = TintBlock(owing ? Theme.Amber500 : Theme.Green500);
+            box.Add(Ui.T(owing ? "Rescue loan" : "Rescue loan repaid", Theme.FsMeta, Theme.Ink900, true));
+            string text = owing
+                ? $"{Format.FmtMoney(loan.owed)} of {Format.FmtMoney(loan.total)} still owed to the bank (lent {Format.FmtMoney(loan.amount)} on day {loan.day}). A quarter of each day's takings goes to it at midnight, never taking the account below zero. A career gets one: below the credit line again, it ends."
+                : $"The {Format.FmtMoney(loan.total)} lent on day {loan.day} is paid off. A career gets one rescue: below the credit line again, it ends.";
+            var t = StylePb.Text(text, Theme.FsCaption, Theme.Ink600, 500);
+            t.style.marginTop = 4;
+            box.Add(t);
+            c.Add(box);
+        }
+
+        /// <summary>
         /// Operations KPIs with their trends, where the trucks' time went, forklift traffic and its heat map, the day's
         /// money and reputation, the site office, recent ledger lines and the previous days (the original PerformancePanel;
         /// the sections are in HudPages3).
@@ -464,6 +484,7 @@ namespace WareFlow.Game
             DelaySection(c, s);
             TrafficSection(c, s);
             FinancesSection(c, s, p);
+            LoanSection(c);
             OfficeSection(c, s);
             TransactionsSection(c, s);
             PreviousDaysSection(c, s);

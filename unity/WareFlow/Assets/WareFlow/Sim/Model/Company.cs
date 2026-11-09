@@ -7,8 +7,25 @@ namespace WareFlow.Sim
     // Economy, metrics, events, progression
     // -----------------------------------------------------------------------------------------------------------------
 
-    /// <summary>'fee' is a one-off spend by decision (training, repairs, cancellation and reorder fees): it counts in the day's costs and in the fees as well.</summary>
-    public enum LedgerKind { revenue, cost, fee, penalty, purchase }
+    /// <summary>
+    /// 'fee' is a one-off spend by decision (training, repairs, cancellation and reorder fees): it counts in the day's costs
+    /// and in the fees as well. 'loan' is the rescue loan paid in and its repayments: money moved, neither revenue nor a cost.
+    /// </summary>
+    public enum LedgerKind { revenue, cost, fee, penalty, purchase, loan }
+
+    /// <summary>The rescue loan (LOAN), once taken: when, how much, and what is still owed.</summary>
+    public sealed class RescueLoan
+    {
+        /// <summary>The game day it was paid in, and the sim time.</summary>
+        public int day;
+        public double at;
+        /// <summary>What the bank lent, and what it was owed with its charge (LOAN.fee).</summary>
+        public double amount;
+        public double total;
+        /// <summary>Still to repay (0 once repaid), and the last day whose takings it was repaid from.</summary>
+        public double owed;
+        public int repaidThrough;
+    }
 
     public sealed class LedgerEntry
     {
@@ -321,6 +338,8 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public AchievementTally tally;
         /// <summary>A debug command (the developer tools) has changed this career: for good, so achievements and leaderboards can leave it out.</summary>
         public bool devToolsUsed;
+        /// <summary>The career's rescue loan (LOAN), once the bank has paid one in: there is only one a career. Missing until then.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public RescueLoan loan;
     }
 
     /// <summary>

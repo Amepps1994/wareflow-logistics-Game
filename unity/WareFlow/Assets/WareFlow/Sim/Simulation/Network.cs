@@ -64,6 +64,11 @@ namespace WareFlow.Sim
         /// <summary>Company cash and reputation as last copied to every site.</summary>
         double cash;
         double rep;
+        /// <summary>
+        /// Settings → Rescue loan (LOAN), which the game keeps in step with the player's setting: on, the first fall below
+        /// the credit line in a career brings the bank's loan instead of the end. Off unless the game turns it on.
+        /// </summary>
+        public bool rescueLoan;
 
         public Network(IList<GameState> states, string activeId = null)
         {
@@ -224,6 +229,7 @@ namespace WareFlow.Sim
             {
                 var sim = sites[id];
                 var s = sim.state;
+                s.rescueLoanOn = rescueLoan;
                 if (s != lead)
                 {
                     s.economy.cash = lead.economy.cash;
@@ -255,7 +261,41 @@ namespace WareFlow.Sim
             if (t == 11) CheckPeak();
             if (t == 17) CheckGoals();
             if (t == 23) CheckDaily();
+            if (t == 27) CheckLoan();
             if (t == 29) CheckAchievements();
+        }
+
+        /// <summary>
+        /// The rescue loan's repayments (LOAN): once a new day has begun, LOAN.repayShare of each closed day's revenue across
+        /// the company goes to the bank until the loan is repaid, never taking the account below zero (a day that closed in
+        /// the red repays only what is in hand). Told as a record in the bell, and once repaid as a notice.
+        /// </summary>
+        public void CheckLoan()
+        {
+            var loan = progress.loan;
+            var lead = Active.state;
+            if (loan == null || loan.owed <= 0 || lead.gameOver) return;
+            int last = lead.day - 1;
+            if (last <= loan.repaidThrough) return;
+            double revenue = 0;
+            foreach (var st in States)
+                foreach (var d in st.economy.days)
+                    if (d.day > loan.repaidThrough && d.day <= last) revenue += d.revenue;
+            loan.repaidThrough = last;
+            double pay = Math.Min(loan.owed, JsMath.Round(revenue * LOAN.repayShare));
+            pay = Math.Min(pay, Math.Max(0, Math.Floor(lead.economy.cash)));
+            if (pay <= 0) return;
+            var ctx = LeadContext();
+            lead.economy.cash -= pay;
+            loan.owed = JsMath.Round(loan.owed - pay);
+            Helpers.AddLedger(ctx, LedgerKind.loan, -pay, "Rescue loan repayment");
+            if (loan.owed <= 0)
+            {
+                loan.owed = 0;
+                Helpers.Notify(ctx, NotificationSeverity.success, "Rescue loan repaid", $"The last {Format.FmtMoney(pay)} went to the bank: the {Format.FmtMoney(loan.total)} is paid off.", null, true, NotificationLink.performance);
+            }
+            else Helpers.Record(ctx, NotificationSeverity.info, "Rescue loan repayment", $"{Format.FmtMoney(pay)} of day {last}'s takings to the bank; {Format.FmtMoney(loan.owed)} still owed.", null, NotificationLink.performance);
+            Settle();
         }
 
         SimContext LeadContext() => SimContext.Make(Active.state, Active.effects, TICK);
@@ -497,10 +537,13 @@ namespace WareFlow.Sim
             var ctx = LeadContext();
             string left = Format.FmtMoney(Helpers.CreditLeft(lead));
             string line = Format.FmtMoney(-CREDIT_LIMIT);
+            // with the rescue loan on and not yet used, the end of the line is the bank's loan instead
+            bool rescue = rescueLoan && progress.loan == null;
+            string end = rescue ? "where the rescue loan (Settings) steps in, once a career" : "which ends the career";
             if (band == 1)
-                Helpers.Notify(ctx, NotificationSeverity.critical, "Cash is below zero", $"The bank allows {line} of credit and freezes the account at {Format.FmtMoney(CREDIT_LIMIT)}, which ends the career. {left} of credit is left.", null, true, NotificationLink.performance);
+                Helpers.Notify(ctx, NotificationSeverity.critical, "Cash is below zero", $"The bank allows {line} of credit and freezes the account at {Format.FmtMoney(CREDIT_LIMIT)}, {end}. {left} of credit is left.", null, true, NotificationLink.performance);
             else
-                Helpers.Notify(ctx, NotificationSeverity.critical, "Credit line nearly used up", $"{left} of the {line} credit line is left; below {Format.FmtMoney(CREDIT_LIMIT)} the bank freezes the account. Deliver what you have and cut shifts or crews.", null, true, NotificationLink.performance);
+                Helpers.Notify(ctx, NotificationSeverity.critical, "Credit line nearly used up", $"{left} of the {line} credit line is left; below {Format.FmtMoney(CREDIT_LIMIT)} the bank {(rescue ? "lends its one rescue loan" : "freezes the account")}. Deliver what you have and cut shifts or crews.", null, true, NotificationLink.performance);
         }
 
         /// <summary>Pay out any career goal met since the last check (into the company cash, through the site on screen).</summary>
