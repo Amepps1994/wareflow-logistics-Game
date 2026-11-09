@@ -13,8 +13,9 @@
 ;    replaces an installed WareFlow 1.x (the Electron game) or an earlier 2.x in place: their own uninstaller runs
 ;    first, quietly, as electron-builder's installer ran the previous one;
 ;  - a running WareFlow is asked to close first (it saves as it quits), with the original's wording;
-;  - saves are never touched: the Unity game's are under %USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow, the
-;    original's under %APPDATA%\WareFlow, and uninstalling removes only the files this installer put in.
+;  - saves are never touched: the Unity game's are under %USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow (pinned
+;    there by Game/DataFolder.cs whatever the company name becomes), the original's under %APPDATA%\WareFlow, and
+;    uninstalling removes only the files this installer put in.
 ; /S installs silently and /D=<folder> picks the folder; --updated skips the folder page and, with /S, --force-run
 ; opens the game afterwards (what an updater passes).
 ;
@@ -39,6 +40,7 @@ RequestExecutionLevel user
 !insertmacro Needs ICON
 
 !define PRODUCT_NAME "WareFlow"
+; the publisher shown in Settings > Apps and the file properties; the saves folder does not follow it (Game/DataFolder.cs)
 !define COMPANY_NAME "WareFlow"
 !define DESCRIPTION "WareFlow: Logistics Command — an isometric warehouse logistics management game."
 !define APP_GUID "5183b3b4-b7d1-5a06-8c75-44cee4bc7076"

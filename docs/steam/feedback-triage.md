@@ -17,10 +17,13 @@ no scores or counts are invented, and a quantitative claim needs the raw answers
 1. Version (title screen), Windows version, GPU, resolution and display scaling, graphics setting.
 2. The exported save, if the tester offered one: import it into a spare slot (Import save) on a test PC,
    never into a real career.
-3. For a simulation problem, a seed: `npm.cmd run sim:career -- <hours> <seed>` or `sim:soak` reproduces
-   headless runs deterministically; turn a confirmed bug into a seeded test in `tests/`.
-4. For a desktop problem: `%APPDATA%\WareFlow` holds `window-state.json` (and `update.log` in the GitHub
-   channel); ask for those, not the whole folder.
+3. For a simulation problem, a seed: `wareflow-sim career <hours> <seed>` or `wareflow-sim soak <sim minutes>`
+   reproduces headless runs deterministically (unity/README.md, "The headless tools"); turn a confirmed bug into a
+   seeded test in `unity/Sim/WareFlow.Sim.Tests`.
+4. For anything else, the tester's problem report (Settings → Advanced → Problem report): `Player.log` and
+   `Player-prev.log`, the version, the commit, the computer and the settings, and the save only if they switched it
+   on. Without one, ask for `Player.log` from `%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\`, not the whole
+   folder.
 
 ## Log
 

@@ -57,6 +57,22 @@ namespace WareFlow.Sim.UiModel
     }
 
     /// <summary>
+    /// The way back to the newest day report once its card is closed (the Performance tab's button, the report key's
+    /// note): the day it opens, whether there is one, the button's words and the line that goes with them.
+    /// </summary>
+    public sealed class DayReportLink
+    {
+        /// <summary>The day it opens: the newest on record at any site; -1 before the first midnight.</summary>
+        public int day;
+        /// <summary>Whether there is a report to open.</summary>
+        public bool enabled;
+        /// <summary>"Day 4 report"; "Day report" while there is none.</summary>
+        public string label;
+        /// <summary>What it opens, that its card is on screen already, or when the first one comes.</summary>
+        public string note;
+    }
+
+    /// <summary>
     /// The end-of-day report (the original `ui-model/dayReport.ts`): how the day that just closed went for the company
     /// (money, shipments, lateness), how each site did, and the one delay most worth fixing tomorrow. Built from the day
     /// records the economy system writes at midnight, so it reads the same at any game speed. Also what an upgrade bought
@@ -77,6 +93,28 @@ namespace WareFlow.Sim.UiModel
                 day = Math.Max(day, last != null ? last.day : -1);
             }
             return day;
+        }
+
+        /// <summary>
+        /// The newest day report as a way back to it once its card is closed (<see cref="DayReportLink"/>). It is built again
+        /// from the day records the economy writes at midnight and the save keeps (the last 14 at each site: see
+        /// <see cref="DayReportOf"/>), so it opens after a load as well; there is none before the first midnight. `key` is the
+        /// report key as printed ("Y"; null names none), `open` the day whose card is on screen (null while none is).
+        /// </summary>
+        public static DayReportLink LastReportLink(IList<GameState> states, string key = null, int? open = null)
+        {
+            int day = LastRecordedDay(states);
+            bool named = !string.IsNullOrEmpty(key);
+            if (day < 0)
+            {
+                int today = states.Count > 0 ? states[0].day : 1;
+                return new DayReportLink { day = -1, enabled = false, label = "Day report", note = $"The first report comes at midnight, when day {Js.S(today)} closes." };
+            }
+            string d = Js.S(day);
+            string note = open == day
+                ? $"The day {d} report is open on the left{(named ? $"; {key} closes it" : "")}."
+                : $"How day {d} went: money, shipments and what to fix first{(named ? $" ({key})" : "")}.";
+            return new DayReportLink { day = day, enabled = true, label = $"Day {d} report", note = note };
         }
 
         /// <summary>The report for `day` (default: the newest on record), or null if no site has it.</summary>
@@ -298,8 +336,13 @@ namespace WareFlow.Sim.UiModel
         /// have cost is not known: it never happened), the clients delivering off-peak and what it took off their pay, and the
         /// arrivals moved in the Dock schedule with their fees, each against what the trucks lost waiting for a door that day and
         /// the day before. Observations with other things changing, and they say so; nothing for a choice not made.
+        /// `newest`: `day` is the newest on record (the card midnight shows). An older day's card, opened again from the
+        /// Performance tab, leaves out the off-peak line (the contracts' terms are today's, not that day's) and the services
+        /// line when the maintenance log, which keeps its last SERVICE.logSize entries, may have dropped some of that day's.
+        /// `strict` (the HUD's card): the newest day's services line is left out too once the next day's own entries have
+        /// filled the log (the card opened again late the next day); left off, the line reads as the original's did.
         /// </summary>
-        public static List<string> YourChoices(IList<GameState> states, int day)
+        public static List<string> YourChoices(IList<GameState> states, int day, bool newest = true, bool strict = false)
         {
             var o = new List<string>();
             bool many = states.Count > 1;
@@ -313,11 +356,16 @@ namespace WareFlow.Sim.UiModel
                 string Vs(double? now, double? was) =>
                     now == null ? "" : $"{DelayViews.LostText(now.Value)} lost waiting for a door{(was == null ? "" : $" ({DelayViews.LostText(was.Value)} the day before)")}";
                 // services that day, and faults their cover caught
-                var log = (s.maintenance?.log ?? new List<MaintenanceEntry>()).Filter(e => Format.DayOf(e.at) == day);
+                var all = s.maintenance?.log ?? new List<MaintenanceEntry>();
+                var log = all.Filter(e => Format.DayOf(e.at) == day);
                 var served = log.Filter(e => e.kind == MaintenanceKind.serviced);
                 var caught = log.Filter(e => e.kind == MaintenanceKind.caught);
                 var calledOff = log.Filter(e => e.kind == MaintenanceKind.cancelled);
-                if (served.Count > 0 || caught.Count > 0)
+                // (when the log is full from that day on, some of its entries may have dropped out: for an older day, or for
+                // the newest once a later day's entries have come into the log, the next day's own work pushing them out)
+                bool later = strict && all.Count > 0 && Format.DayOf(all[all.Count - 1].at) > day;
+                bool partial = all.Count >= SERVICE.logSize && Format.DayOf(all[0].at) >= day && (!newest || later);
+                if ((served.Count > 0 || caught.Count > 0) && !partial)
                 {
                     double fees = 0;
                     foreach (var e in served) fees += e.cost;
@@ -330,10 +378,11 @@ namespace WareFlow.Sim.UiModel
                     string off = calledOff.Count > 0 ? $" Called off: {string.Join(", ", calledOff.Map(e => e.forkliftId))}." : "";
                     o.Add($"{services} {faults}{off}");
                 }
-                // off-peak deliveries in force that day
+                // off-peak deliveries in force that day (the contracts' terms now: only the newest day's)
                 var offPeak = new List<Contract>();
-                foreach (var c in s.contracts.active.ValuesInPlace)
-                    if (c.status == ContractStatus.active && c.terms.offPeak == true && c.terms.inPerDay > 0) offPeak.Add(c);
+                if (newest)
+                    foreach (var c in s.contracts.active.ValuesInPlace)
+                        if (c.status == ContractStatus.active && c.terms.offPeak == true && c.terms.inPerDay > 0) offPeak.Add(c);
                 if (offPeak.Count > 0)
                 {
                     double cost = 0;

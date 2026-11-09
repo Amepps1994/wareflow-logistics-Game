@@ -143,9 +143,10 @@ namespace WareFlow.Game
         /// <summary>
         /// primitives .btn .btn-sm in a variant (the panels' order buttons): 26 high, 6 round, 13 px semibold; primary
         /// blue with white text, secondary white with an Ink200 line, danger white with a pale red line and red text. Off
-        /// at half strength. The pointer brings each variant's hover face.
+        /// at half strength. The pointer brings each variant's hover face. `armed`: a danger order waiting for its second
+        /// press (Hud.YardOrderButtons), solid red 700 with white text, the same under the pointer.
         /// </summary>
-        public static Button Act(string text, Action onClick, Variant v, bool enabled = true, string tooltip = null)
+        public static Button Act(string text, Action onClick, Variant v, bool enabled = true, string tooltip = null, bool armed = false)
         {
             var b = Bare(new Button(() => onClick?.Invoke()) { text = text }, Theme.FsMeta, 600);
             Ui.Round(b, 6);
@@ -160,9 +161,9 @@ namespace WareFlow.Game
                     ink = Color.white;
                     break;
                 case Variant.danger:
-                    face = Theme.Paper;
-                    edge = DangerEdge;
-                    ink = Theme.Red700;
+                    face = armed ? Theme.Red700 : Theme.Paper;
+                    edge = armed ? Theme.Red700 : DangerEdge;
+                    ink = armed ? Color.white : Theme.Red700;
                     break;
                 default:
                     face = Theme.Paper;
@@ -187,7 +188,8 @@ namespace WareFlow.Game
                         Theme.Border(b, Theme.Blue700);
                         break;
                     case Variant.danger:
-                        b.style.backgroundColor = Theme.Red100;
+                        // (one waiting for its second press keeps its solid red)
+                        if (!armed) b.style.backgroundColor = Theme.Red100;
                         break;
                     default:
                         b.style.backgroundColor = Theme.Blue50;

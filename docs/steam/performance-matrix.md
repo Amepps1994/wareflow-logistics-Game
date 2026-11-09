@@ -1,5 +1,10 @@
 # Performance matrix
 
+> **Electron-era record (1.x).** Every number here is the 1.x Electron game (Chromium, WebGL, its GPU process) and is
+> kept as measured; none applies to the Unity game. For 2.x see the player's bench in
+> [test-and-performance-plan.md](../unity/test-and-performance-plan.md), section 4; the store's system requirements
+> stay TBD until a busy-site bench.
+
 Measured on **one PC** (2026-10-15): Windows 11 Pro 26300, Intel Core Ultra 7 270K Plus (24 cores), 64 GB,
 NVIDIA GeForce RTX 5070 Ti (driver 32.0.16.1742) and the CPU's Intel Graphics (Xe-LPG, driver
 32.0.101.5869), a 3840×2160 60 Hz display at 150 % scaling. Electron 44.7.0 (Chromium 152), WebGL 2 through
@@ -163,8 +168,8 @@ Low-latency 3D view: Auto; On and Off for any card). Still open: the 8 GB laptop
 
 ## Proposed requirements (PROVISIONAL)
 
-See [store-page-draft.md](store-page-draft.md#system-requirements-provisional). Change them once the
-low-end laptop numbers exist.
+The 1.x figures that stood in the store draft are in Git (`git show 80ca2c3:docs/steam/store-page-draft.md`); the 2.x
+draft's are [TBD](store-page-draft.md#system-requirements-tbd) until a busy-site bench.
 
 ## Repeating these runs
 

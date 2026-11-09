@@ -309,6 +309,9 @@ namespace WareFlow.Game
             var r = run();
             if (r == null) return;
             if (r.ok) Sound(SoundId.click);
+            // the guided shift's delivery given its door by this order is read as the player's at once, before a tick can
+            // move the shift on (HudTutorial: TutorialContext.WatchTheDelivery)
+            WatchTutorialDelivery();
             // beside the pointer, done or refused (HudContextMenu.cs)
             RunResultPing(r, done);
             panelDirty = true;
@@ -323,6 +326,8 @@ namespace WareFlow.Game
             // the orders menu closes once the selection or the page is not the one it was opened over (HudContextMenu)
             WatchWorldMenu();
             var s = runner.Net.Active.state;
+            // a truck's departure waiting for its second press lapses, or goes with another selection (HudSelectionTrucks)
+            WatchDepartConfirm(s);
             // the cutaway opens for something inside that is selected (the original's isInterior)
             var view = runner.GetComponent<WorldView>();
             if (view != null)
@@ -331,7 +336,8 @@ namespace WareFlow.Game
                 // when the yard autopilot docked the delivery after a hand-over: the player is elsewhere, HudTutorial)
                 view.wantInterior = (selected != null && Describe.IsInterior(s, selected)) || (s.tutorial != null && s.tutorial.active && s.tutorial.step == Tutorial.TUTORIAL_STEP.unload && !tutorialStepByAutopilot);
                 view.selection = selected;
-                view.hover = Hovered(s);
+                // (no hover brackets in the world with the HUD hidden for a screenshot: a resting pointer would draw them)
+                view.hover = hudHide.Hidden ? null : Hovered(s);
             }
             if (Time.unscaledTime >= badgeRefreshAt)
             {
@@ -344,8 +350,9 @@ namespace WareFlow.Game
             panel.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
             UpdatePanelBar(open);
             if (!open) return;
-            // collapsed to its strip (HudKeys.cs): nothing to draw, and drawn at once when it is shown again
-            if (panelCollapsed)
+            // collapsed to its strip, or hidden with the HUD for a screenshot (HudKeys.cs): nothing to draw, and drawn at once
+            // when it is shown again
+            if (panelCollapsed || hudHide.Hidden)
             {
                 panelDirty = true;
                 return;
@@ -401,6 +408,14 @@ namespace WareFlow.Game
                 // NavTabs .badge: white numerals on the darker green, or on red when something is wrong (.alarm)
                 badge.style.backgroundColor = alarm ? Theme.Red700 : Theme.Green700;
             }
+            // each tab's hint names its key as bound now (Settings → Controls moves them), unless another shortcut has it first
+            foreach (var (id, _, hint) in TABS)
+            {
+                string key = Keybinds.CapIfFires(Keybinds.TabKeyId(id));
+                string tip = key != null ? $"{hint} ({key})" : hint;
+                var (button, _) = tabButtons[id];
+                if (button.tooltip != tip) button.tooltip = tip;
+            }
             Set(HudTab.contracts, offers + unhappy, unhappy > 0);
             Set(HudTab.stock, low, true);
             Set(HudTab.staff, staff, true);
@@ -417,6 +432,8 @@ namespace WareFlow.Game
         /// <summary>Is the pointer over a piece of the HUD (so a click there is not a click in the world)?</summary>
         bool OverHud(Vector2 screen)
         {
+            // hidden for a screenshot (HudKeys): the whole window is the world's (its note takes no pointer)
+            if (hudHide.Hidden) return false;
             var p = doc.rootVisualElement?.panel;
             if (p == null) return false;
             var at = RuntimePanelUtils.ScreenToPanel(p, new Vector2(screen.x, Screen.height - screen.y));

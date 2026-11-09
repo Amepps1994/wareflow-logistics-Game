@@ -239,6 +239,7 @@ namespace WareFlow.Game
             settingsOverGame = true;
             settingsOpen = true;
             settingsConfirmReset = false;
+            ProblemReportReset();
             titleDirty = true;
         }
 
@@ -789,7 +790,7 @@ namespace WareFlow.Game
         // -------------------------------------------------------------------------------------------------------------
         // The Settings card: the Advanced section
 
-        /// <summary>The Advanced section: the developer tools (where this copy offers them) and the saved game.</summary>
+        /// <summary>The Advanced section: the developer tools (where this copy offers them), the saved game, its folder and the problem report.</summary>
         void BuildAdvancedSettings(VisualElement c, Action<string> section, Action<string, string, VisualElement> line)
         {
             section("Advanced");
@@ -857,6 +858,9 @@ namespace WareFlow.Game
                     Debug.LogWarning($"WareFlow: could not open {folder} ({e.Message}).");
                 }
             }, StyleTb.Variant.secondary));
+            // the logs, the version and build, the computer and the settings (and the save when asked) zipped into a file of
+            // the player's choosing (HudProblemReport); nothing is sent
+            BuildProblemReportSettings(line);
         }
 
         static string FileSize(long bytes)

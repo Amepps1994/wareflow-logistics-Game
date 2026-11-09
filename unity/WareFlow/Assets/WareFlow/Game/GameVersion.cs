@@ -13,10 +13,14 @@ namespace WareFlow.Game
         /// <summary>This copy's version (semantic: major.minor.patch, an optional -pre-release after it).</summary>
         public const string Version = "2.2.0";
 
-        /// <summary>The product name: the exe, the data folder, the shortcuts and the installer.</summary>
+        /// <summary>The product name: the shortcuts and the installer, and Player Settings' product (Unity's Player.log folder). The saves folder does not follow it: Game/DataFolder pins it to WareFlow\WareFlow.</summary>
         public const string ProductName = "WareFlow";
 
-        /// <summary>The company (the original's package.json author).</summary>
+        /// <summary>
+        /// The company (the original's package.json author), written into Player Settings by Editor/BuildTools. The saves
+        /// folder no longer follows it (Game/DataFolder pins it to LocalLow\WareFlow\WareFlow), so a publisher's name here
+        /// later moves no careers; Unity's own Player.log does move with it.
+        /// </summary>
         public const string Company = "WareFlow";
 
         /// <summary>The window's title, as the original's (desktop/main.mjs).</summary>

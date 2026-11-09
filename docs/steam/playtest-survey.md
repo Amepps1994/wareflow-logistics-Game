@@ -31,5 +31,7 @@ offers one.
 
 ## Optional attachments
 
-- An exported save (title screen → Export) if something went wrong, with the in-game time it happened.
+- The problem report (Settings → Advanced → Problem report: Save a report) if something went wrong, with the in-game
+  time it happened. Switch on "Saved game in the report" only if you are happy to share your career.
+- Or an exported save (title screen → Export on the slot).
 - The game version (bottom of the title screen) and Windows version.
