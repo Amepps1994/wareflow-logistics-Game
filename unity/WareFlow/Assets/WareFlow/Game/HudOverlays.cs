@@ -480,6 +480,7 @@ namespace WareFlow.Game
                 (new[] { K("tabOverview"), K("tabContracts"), K("tabStock"), K("tabStaff"), K("tabUpgrades"), K("tabPerformance") }, "The Overview, Contracts, Stock, Staff, Upgrades and Performance tabs, in that order (again to close)"),
                 (new[] { K("goals") }, "Goals and achievements (again to close)"),
                 (new[] { K("schedule") }, "Dock schedule (again to close)"),
+                (new[] { K("lastReport") }, "The last day report again, after its card is closed (again to close)"),
                 (new[] { K("page") }, "Close the open page, or open the last one again"),
                 (new[] { HelpKeyAt(k => k.wKey, "W"), HelpKeyAt(k => k.aKey, "A"), HelpKeyAt(k => k.sKey, "S"), HelpKeyAt(k => k.dKey, "D") }, "Pan (arrow keys too)"),
                 (new[] { HelpKeyAt(k => k.qKey, "Q"), HelpKeyAt(k => k.eKey, "E") }, "Rotate 90°"),
@@ -944,8 +945,9 @@ namespace WareFlow.Game
                 reportPenalties = penaltyTally.Day(d, net.States);
                 reportPenaltiesDay = d;
                 penaltyTally.ForgetThrough(d);
-                // shown when a day closes at midnight while playing, if the player wants it (Settings)
-                if (playing && GameSettings.DayReport) reportDay = d;
+                // shown when a day closes at midnight while playing, if the player wants it (Settings); a card opened again
+                // from the Performance tab or the report key moves on to the day that has just closed, whatever the setting
+                if (playing && (GameSettings.DayReport || reportDay != null)) reportDay = d;
             }
             if ((reportDay ?? -1) != reportShown)
             {
@@ -956,6 +958,49 @@ namespace WareFlow.Game
         }
 
         void CloseReport() => reportDay = null;
+
+        /// <summary>The day whose report card is on screen (null while none is), for the Performance tab's button.</summary>
+        int? ReportOpenDay => reportDay;
+
+        /// <summary>
+        /// Open a day's report card again, the newest on record when no day is given: the card midnight shows, built the same
+        /// way (BuildReport, from the day records the economy keeps and the save holds: the last 14 days at each site), so it
+        /// opens after a load too and whatever Settings' Day report says. Nothing else is done: no sound, no pause, no
+        /// notice, nothing counted or marked as seen (the penalty tally and the day watch stay as midnight left them).
+        /// False when no site has that day on record (before the first midnight, or a day trimmed away), behind the title
+        /// screen or with no career.
+        /// </summary>
+        bool OpenDayReport(int? day = null)
+        {
+            var net = runner?.Net;
+            if (net == null || runner.InTitle || reportBox == null) return false;
+            // a career just put on screen is watched first, as the next frame would, so that does not drop the card
+            if (net != watchedNet) Watch(net);
+            int d = day ?? OvLastDay(net);
+            if (d < 0 || DayReports.DayReportOf(net.States, d) == null) return false;
+            reportDay = d;
+            // the Performance tab's line says the card is open
+            panelDirty = true;
+            return true;
+        }
+
+        /// <summary>
+        /// The report key (Y, Settings → Controls moves it): the newest day's report again, or closed when it is the card on
+        /// screen; before the first midnight a note at the top of the world says when the first one comes.
+        /// </summary>
+        void ToggleLastReport()
+        {
+            var net = runner?.Net;
+            if (net == null) return;
+            int last = OvLastDay(net);
+            if (last >= 0 && reportDay == last)
+            {
+                CloseReport();
+                panelDirty = true;
+                return;
+            }
+            if (!OpenDayReport(last)) HudPingTop(DayReports.LastReportLink(net.States).note);
+        }
 
         void OpenFromReport(HudTab t)
         {

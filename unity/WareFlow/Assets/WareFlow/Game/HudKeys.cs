@@ -15,7 +15,7 @@ namespace WareFlow.Game
     /// wherever the layout puts it, and each can be moved to another key in Settings → Controls (Keybinds, HudControls):
     /// F focuses the selected thing (twice within 0.9 s follows a truck or forklift, again stops), N and Shift+N go to
     /// the next or previous thing that needs attention, M, J, K, T, U and P the Overview, Contracts, Stock, Staff,
-    /// Upgrades and Performance tabs, G the goals, B the dock schedule (each again to close), V closes the
+    /// Upgrades and Performance tabs, G the goals, B the dock schedule, Y the last day report (each again to close), V closes the
     /// open page or brings it back, R resets the camera, O shows the whole site, I the Operations view (again to go
     /// back), C turns the roof auto → open → closed, L the labels smart → all → off, / the search box, H (and ?) the
     /// controls help; + and − zoom, [ and ] the previous or next site (by the character too, as the original read them:
@@ -229,6 +229,10 @@ namespace WareFlow.Game
                     return;
                 case "p":
                     PageKey(HudTab.performance);
+                    return;
+                case "y":
+                    // the newest day report again, or closed when it is the card on screen (HudOverlays)
+                    ToggleLastReport();
                     return;
                 case "v":
                     TogglePageKey();

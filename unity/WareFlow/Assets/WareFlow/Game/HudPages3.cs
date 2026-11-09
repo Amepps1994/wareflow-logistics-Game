@@ -1516,6 +1516,9 @@ namespace WareFlow.Game
                     Cell(Format.FmtMoney(dayNet, true), 66, dayNet >= 0 ? Theme.Green700 : Theme.Red700, false, false, null, true), Cell(Js.S(d.shipments), 52, td),
                     Cell(Js.S(d.late), 36, d.late > 0 ? Theme.Red700 : td, false, false, null, d.late > 0));
                 table.Add(r);
+                // a row opens that day's report card again (any day still on record: HudOverlays.OpenDayReport)
+                int dayNo = d.day;
+                StylePa.Click(r, () => OpenDayReport(dayNo), $"Open the day {dayNo} report", Theme.Blue50);
             }
             body.Add(table);
             // the chart's tip goes after the table, so it draws over what follows the chart

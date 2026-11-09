@@ -58,6 +58,9 @@ namespace WareFlow.Game
             new Def("tabStaff", "Staff tab (again to close)", "t"),
             new Def("tabUpgrades", "Upgrades tab (again to close)", "u"),
             new Def("tabPerformance", "Performance tab (again to close)", "p"),
+            // the newest day report again once its card is closed (HudOverlays.ToggleLastReport), Y for yesterday's. Last
+            // for the same reason as the tab keys
+            new Def("lastReport", "Last day report (again to close)", "y"),
         };
 
         /// <summary>The tab each tab shortcut opens (G and B open Goals and the Dock schedule).</summary>
@@ -372,7 +375,7 @@ namespace WareFlow.Game
             string other = Keybinds.UsedBy(key, kb);
             if (other != null && other != bindListening)
             {
-                bool opens = other == "help" || other.StartsWith("tab", StringComparison.Ordinal);
+                bool opens = other == "help" || other == "lastReport" || other.StartsWith("tab", StringComparison.Ordinal);
                 bindNote = $"{Keybinds.KeyCap(key)} already {(opens ? "opens the" : "does")} {Short(Keybinds.DefOf(other).label).ToLowerInvariant()}.";
                 return;
             }

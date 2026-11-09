@@ -74,9 +74,30 @@ namespace WareFlow.Game
                 case "scroll":
                     ShotScrollPanel(arg);
                     return true;
+                case "dayreport":
+                    ShotDayReport(arg);
+                    return true;
                 default:
                     return false;
             }
+        }
+
+        /// <summary>
+        /// The day report card opened again as the Performance tab's button and the report key open it ("dayreport:last", or
+        /// a day still on record: "dayreport:3"), or closed as its × closes it ("dayreport:off"); what came of it to the log.
+        /// (Not "report:…": HudShot runs that on to the next midnight before it asks here.)
+        /// </summary>
+        void ShotDayReport(string arg)
+        {
+            if (arg == "off")
+            {
+                CloseReport();
+                Debug.Log("WareFlow HUD shot: dayreport:off -> closed");
+                return;
+            }
+            int? day = arg == "" || arg == "last" ? (int?)null : int.TryParse(arg, out var n) ? n : -1;
+            bool ok = OpenDayReport(day);
+            Debug.Log($"WareFlow HUD shot: dayreport:{arg} -> {(ok ? $"day {reportDay} report open" : $"nothing to open: {WareFlow.Sim.UiModel.DayReports.LastReportLink(runner.Net.States).note}")}");
         }
 
         /// <summary>

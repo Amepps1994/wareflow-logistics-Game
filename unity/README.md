@@ -45,6 +45,10 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
   takes its place and the file that could not be read is kept beside it as `slotN.json.unreadable`.
 - Each tab has a key, again to close it: M Overview, J Contracts, K Stock, T Staff, U Upgrades, P Performance, G Goals
   and B the Dock schedule.
+- The day report's card closes with its ×; the Performance tab's Day N report button (at the top of the tab) or Y
+  (again to close) opens the newest one again, and a row of Previous days opens that day's. It is built from the day
+  records the save keeps (14 days a site), so it also works after a load and with Settings' Day report off. Before the
+  first midnight the button is off and says when the first comes.
 - F11 or Alt+Enter switch fullscreen in a built player (Settings → Display → Fullscreen too).
 - / puts the cursor in the search box (trucks, forklifts, people, pallets, docks, sites). Settings → Controls (on the
   title screen, or from the top bar's gear over a game) moves any single-key shortcut to another key (Esc gives up);
@@ -313,7 +317,7 @@ Steps for the states a player reaches only when something goes wrong or a key is
   `rebind:focus` leaves the row waiting ("Press a key…"), `rebind:focus:Escape` gives up, and a fixed key
   (`rebind:goals:w`) shows the note that refuses it. The ids are `Keybinds.SHORTCUTS`' (`focus`, `nextIssue`, `goals`,
   `page`, `schedule`, `reset`, `overview`, `operations`, `roof`, `labels`, `search`, `help`, `tabOverview`,
-  `tabContracts`, `tabStock`, `tabStaff`, `tabUpgrades`, `tabPerformance`). The binding is kept in
+  `tabContracts`, `tabStock`, `tabStaff`, `tabUpgrades`, `tabPerformance`, `lastReport`). The binding is kept in
   the settings file, so only with `-wareflowSaveDir`; `settings:off,help:on` after it shows the new key in the help.
 - `pickup:FL-01:PAL-1034` gives a forklift a pick-up order as its orders menu does, and
   `pickup:FL-01:first-in-truck:TRK-2481` orders it to a pallet still aboard that truck that no forklift is on its way
@@ -324,7 +328,9 @@ Steps for the states a player reaches only when something goes wrong or a key is
 - `buy:buyForklift` buys an upgrade as the Upgrades tab's Buy does: its message, and the note of what the forecast
   expected it to ease, which the report of the day after the purchase reads out under "Since your upgrade"
   (`upgrade:Id` buys through the command alone, with no note). `report:next` runs on to the next midnight, so that
-  day's report opens (with Settings' Day report on, as a fresh `-wareflowSaveDir` has it).
+  day's report opens (with Settings' Day report on, as a fresh `-wareflowSaveDir` has it). `dayreport:last` opens the
+  newest day's report again as the Performance tab's button and Y do (`dayreport:3` a day still on record;
+  `dayreport:off` closes it as its × does); before the first midnight it logs why there is nothing to open.
 
 Recipes for them (the classic opening, seed 20481; the pick-up and report numbers were checked on the same game in
 the simulation):
@@ -344,6 +350,10 @@ $shot = "-batchmode", "-projectPath", "unity/WareFlow", "-executeMethod", "WareF
   -shotSelect pickup:FL-01:first-in-truck:TRK-2481,forklift:FL-01,breakdown:FL-01
 # bought at 00:40 on day 2; the day 3 report (the last picture) has the "Since your upgrade" line
 & $unity @shot -shotOut report.png -shotTicks 180000 -shotTab overview -shotSelect buy:buyForklift,report:next,report:next
+# 23:44 on day 1: the Performance tab's report button off with its reason; day 1 closes and its card opens; closed;
+# opened again as the button and Y open it
+& $unity @shot -shotOut reopen.png -wareflowSaveDir $env:TEMP\wf-shot-reopen -shotTicks 170000 -shotTab performance `
+  -shotSelect report:next,dayreport:off,dayreport:last
 ```
 
 The pick-up also works with `pickup:first:first-in-truck:first,breakdown:picked` at 12,000 or 36,000 ticks (FL-02
