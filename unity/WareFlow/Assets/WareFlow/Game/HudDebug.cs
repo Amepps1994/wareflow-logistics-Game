@@ -158,9 +158,9 @@ namespace WareFlow.Game
         /// <summary>The upscaler in use and its render scale, for the frame counter ('' while drawing plainly, and in the editor, where the render settings are left alone).</summary>
         static string UpscaleLabel()
         {
-            if (Application.isEditor || GameSettings.Upscaler == "off") return "";
+            if (Application.isEditor) return "";
             float scale = GraphicsQuality.RenderScale;
-            return scale < 0.999f ? $"FSR {Mathf.RoundToInt(scale * 100)}%" : "";
+            return UpscalerChoice.Label(UpscalerChoice.Resolve(GameSettings.Upscaler, scale), scale);
         }
 
         /// <summary>A software rasteriser draws the world (no GPU): only a lower Graphics setting helps then.</summary>

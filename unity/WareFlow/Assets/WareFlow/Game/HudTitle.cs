@@ -678,11 +678,12 @@ namespace WareFlow.Game
             Section("Display");
             Line("Interface size", UiScaleHint(), Choice("uiScale", GameSettings.UiScale, Array.ConvertAll(Accessibility.UI_SCALES, u => (u.id, u.label))));
             Line("Graphics", "Ultra and High draw the finest shapes, crisp shadows fitted to the view, shading in corners, smooth edges and a glow round lights at night; Ultra is the sharpest. Balanced draws plainer shapes with coarser shadows and corner shading, smooths edges more cheaply and keeps the glow round lights at night. Low draws the world at 85% resolution in its plainest shapes, without shadows, corner shading, ground texture or the glow round lights: for integrated graphics and older laptops.", Choice("graphics", GameSettings.Graphics, new[] { ("ultra", "Ultra"), ("high", "High"), ("balanced", "Balanced"), ("low", "Low") }));
-            Line("Upscaling", "AMD FSR 1 draws the world at a lower resolution and scales it up sharply, for more frames a second. It works on any graphics card.", Choice("upscaler", GameSettings.Upscaler, new[] { ("auto", "Auto"), ("fsr", "AMD FSR"), ("off", "Off") }));
-            Line("Render scale", "The world's resolution as a share of the display's: lower is faster.", Ui.Segmented(GameSettings.RenderScale, System.Array.ConvertAll(GameSettings.RENDER_SCALES, v => (v, $"{v}%")), v => GameSettings.Set("renderScale", v)));
-            // the upscaler's sharpening, 0 to 100 % in steps of 5, its value beside it; off with no upscaler, and (unlike the
-            // original, whose upscalers sharpen at 100 % too) while the world is drawn at full resolution, where FSR does not run
-            var sharpSlider = StyleTs.Range(new Slider(0, 1) { value = GameSettings.Sharpness }, 96, GameSettings.Upscaler != "off" && GraphicsQuality.RenderScale < 0.999f);
+            // the upscalers this card can run (UpscalerChoice); a saved choice it cannot run shows, and plays, as Auto
+            Line("Upscaling", UpscalingHint(), Choice("upscaler", UpscalerChoice.Shown(GameSettings.Upscaler), UpscalerChoice.Choices()));
+            Line("Render scale", RenderScaleHint(), Ui.Segmented(GameSettings.RenderScale, System.Array.ConvertAll(GameSettings.RENDER_SCALES, v => (v, $"{v}%")), v => GameSettings.Set("renderScale", v)));
+            // the upscaler's sharpening, 0 to 100 % in steps of 5, its value beside it; off when the upscaler running has
+            // none (STP, none at all, FSR 1 at full resolution, where it does not run)
+            var sharpSlider = StyleTs.Range(new Slider(0, 1) { value = GameSettings.Sharpness }, 96, UpscalerChoice.Sharpens(UpscalerChoice.Running));
             var sharpShown = StyleTs.RangeValue($"{Mathf.RoundToInt(GameSettings.Sharpness * 100)}%");
             sharpSlider.RegisterValueChangedCallback(e =>
             {
@@ -692,6 +693,8 @@ namespace WareFlow.Game
                 sharpShown.text = $"{(int)Math.Round(v * 100)}%";
             });
             Line("Sharpness", "How much the upscaler sharpens; 50% is the strength AMD and NVIDIA tune around.", StyleTs.RangeWrap(sharpSlider, sharpShown));
+            // who makes DLSS and FSR 2 (NVIDIA's licence asks for the credit), as the Sound credits are shown
+            c.Add(UpscalerCreditsView.Build());
             Line("Vest colours", "Standard: orange operators, lime checkers, blue clerks, yellow sorters. Distinct: orange, white, blue and dark grey, told apart by brightness as well as hue, for colour-blind players. The Staff tab shows a role icon beside everyone either way.",
                 Choice("vestPalette", GameSettings.VestPalette, new[] { ("standard", "Standard"), ("distinct", "Distinct") }));
             Line("Frame rate", "Lower it to keep a laptop cool", Ui.Segmented(GameSettings.FrameCap, new[] { (0, "Display"), (60, "60"), (30, "30") }, v => GameSettings.Set("frameCap", v)));
@@ -741,6 +744,33 @@ namespace WareFlow.Game
             BuildAdvancedSettings(c, Section, Line);
             c.Add(StyleTs.Note($"Saves and settings are kept in {GameRunner.SaveDir}", 16));
             StyleTs.EndGroups(c);
+        }
+
+        /// <summary>What the Upscaling setting does, naming only the upscalers this card can run (UpscalerChoice).</summary>
+        static string UpscalingHint()
+        {
+            var sb = new System.Text.StringBuilder("Draws the world below full resolution and scales it up, for more frames a second. ");
+            bool dlss = UpscalerChoice.DlssAvailable, fsr2 = UpscalerChoice.Fsr2Available, stp = UpscalerChoice.StpAvailable;
+            if (dlss || fsr2 || stp)
+            {
+                var names = new System.Collections.Generic.List<string>();
+                if (dlss) names.Add("NVIDIA DLSS");
+                if (fsr2) names.Add("AMD FSR 2");
+                if (stp) names.Add("Unity STP");
+                string list = names.Count == 1 ? names[0] : string.Join(", ", names.GetRange(0, names.Count - 1)) + " and " + names[names.Count - 1];
+                sb.Append($"{list} build a sharp picture from several frames and smooth edges in place of the Graphics setting's own, even at 100%{(dlss ? " (DLSS needs an NVIDIA RTX card)" : "")}. ");
+            }
+            sb.Append("AMD FSR 1 is the cheapest and works on any card, below 100% only. ");
+            sb.Append(dlss ? "Auto uses DLSS below 100% on this card." : "Auto uses FSR 1 below 100%.");
+            return sb.ToString();
+        }
+
+        /// <summary>The Render scale setting's line, with DLSS's own steps when DLSS runs.</summary>
+        static string RenderScaleHint()
+        {
+            const string plain = "The world's resolution as a share of the display's: lower is faster.";
+            if (UpscalerChoice.Running != UpscalerChoice.DLSS) return plain;
+            return plain + $" DLSS takes the nearest of its own steps: 100% is DLAA (edges smoothed at full resolution), 77% and 67% Quality, 59% Balanced, 50% Performance. Now: {UpscalerChoice.DlssModeName(GraphicsQuality.RenderScale)}.";
         }
     }
 }

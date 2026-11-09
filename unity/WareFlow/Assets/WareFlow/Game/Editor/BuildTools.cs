@@ -232,9 +232,19 @@ namespace WareFlow.Game.EditorTools
                     options = BuildOptions.None,
                 };
                 // the Steam copy alone compiles with the define (BuildChannel); Player Settings never carry it, so the editor
-                // and the GitHub copy compile as before
+                // and the GitHub copy compile as before (extraScriptingDefines adds to the project's own, the upscaler one too)
                 if (steam) options.extraScriptingDefines = new[] { BuildChannel.STEAM_DEFINE };
-                var report = BuildPipeline.BuildPlayer(options);
+                // STP's compute shaders stay in the player only if the build's pipeline asset selects STP (UpscalerChoice)
+                var restoreUpscaler = UpscalerChoice.KeepStpForBuild();
+                BuildReport report;
+                try
+                {
+                    report = BuildPipeline.BuildPlayer(options);
+                }
+                finally
+                {
+                    restoreUpscaler();
+                }
                 var sum = report.summary;
                 bool ok = sum.result == BuildResult.Succeeded;
                 if (ok)
