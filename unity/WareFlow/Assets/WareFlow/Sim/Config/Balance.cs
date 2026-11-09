@@ -209,6 +209,22 @@ namespace WareFlow.Sim.Config
         public const double seconds = 12;
     }
 
+    /// <summary>
+    /// Incident cards that scale with the site (the 2.3 plan, phase 2 item 4): a rush order's pallets, a surge's loads and
+    /// what a repair, reroute, recount or repack costs grow with the work the site's clients book, so that paying is not
+    /// always right late in a career (EventSystem.IncidentScale). A site booking up to `reference` shipments a day (every
+    /// site as it opens) plays at 1, as before.
+    /// </summary>
+    public static class INCIDENT
+    {
+        /// <summary>Shipments a day the site's clients book (Daily.BookedShipments) at which the cards start to grow.</summary>
+        public const double reference = 48;
+        /// <summary>The most the cards grow.</summary>
+        public const double maxScale = 2.5;
+        /// <summary>A traffic delay's reroute (before the scale).</summary>
+        public const double rerouteCost = 400;
+    }
+
     public static class SLOTTING
     {
         /// <summary>Demand halves every this many sim seconds (3.5 game hours).</summary>

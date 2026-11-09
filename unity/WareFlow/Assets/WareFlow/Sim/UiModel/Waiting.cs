@@ -107,7 +107,7 @@ namespace WareFlow.Sim.UiModel
                 {
                     kind = WaitKind.breakdownAhead, tone = Tone.warn, title = title, cause = cause,
                     detail = $"{head.id} has broken down in its way and is back in service at {Format.ClockString(head.brokenUntil)}. It goes round when the other lane is clear.",
-                    action = card ? $"Repair {head.id} now from its breakdown card (${Js.S(FORKLIFT_REPAIR.cost)}) to clear the way sooner." : "",
+                    action = card ? $"Repair {head.id} now from its breakdown card (${Format.FmtInt(EventSystem.BreakdownRepairCost(s, head.id))}) to clear the way sooner." : "",
                 };
             if (kind == Stuck.crew)
                 return new WaitReason { kind = WaitKind.crewAhead, tone = Tone.warn, title = title, cause = cause, detail = $"{head.id} has nobody aboard, so it stays where it is.", action = $"Put an operator on {head.id} for this shift in the Staff tab." };
@@ -133,7 +133,7 @@ namespace WareFlow.Sim.UiModel
                 {
                     kind = WaitKind.broken, tone = Tone.bad, title = "Broken down",
                     detail = $"A hydraulic fault: back in service at {Format.ClockString(f.brokenUntil)}. Its job has gone back to the others.",
-                    action = card ? $"Repair now from the breakdown card (${Js.S(FORKLIFT_REPAIR.cost)}) to have it back sooner." : "",
+                    action = card ? $"Repair now from the breakdown card (${Format.FmtInt(EventSystem.BreakdownRepairCost(s, f.id))}) to have it back sooner." : "",
                     cause = null,
                 };
             }
@@ -241,7 +241,7 @@ namespace WareFlow.Sim.UiModel
                     title = $"Waiting for {LaneTitle(lane.heldBy)}",
                     detail = $"{lane.blockedReason}.",
                     action = card
-                        ? $"Repair {holder.id} now from its breakdown card (${Js.S(FORKLIFT_REPAIR.cost)}) to open it sooner."
+                        ? $"Repair {holder.id} now from its breakdown card (${Format.FmtInt(EventSystem.BreakdownRepairCost(s, holder.id))}) to open it sooner."
                         : conveyor
                             ? $"A conveyor at Dock {d.number} (its panel) would take this door's deliveries to the sort lanes without a forklift."
                             : "",
