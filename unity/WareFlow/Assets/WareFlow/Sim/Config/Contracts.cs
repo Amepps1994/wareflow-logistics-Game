@@ -144,6 +144,44 @@ namespace WareFlow.Sim.Config
             public const double awayDaysCancelled = 2;
         }
 
+        /// <summary>
+        /// Signing becomes a trade-off (the proposal's deeper-management item 10): an offer can be signed as it stands
+        /// (the tier's service level), on strict terms (a higher on-time share for more pay) or on relaxed ones (a lower share
+        /// for less). The express clients pay most for strict terms, the bulk clients least.
+        /// </summary>
+        public static class OFFER_TERMS
+        {
+            public const double strictSla = 0.9;
+            public const double strictPay = 1.12;
+            public const double strictPayExpress = 1.15;
+            public const double strictPayBulk = 1.08;
+            public const double relaxedSla = 0.7;
+            public const double relaxedPay = 0.9;
+        }
+
+        /// <summary>
+        /// One counter-offer an offer (ContractSystem.CounterOffer): the chance the client meets it grows with reputation and
+        /// the client's record; what it meets, and how soon an offer whose client says no wants an answer.
+        /// </summary>
+        public static class COUNTER
+        {
+            /// <summary>The chance at 60 reputation with no record, and what each point of reputation over 60 adds (or under it takes).</summary>
+            public const double baseChance = 0.35;
+            public const double perReputation = 0.01;
+            /// <summary>What each term on target adds, and each time the client was lost takes away.</summary>
+            public const double perGoodTerm = 0.06;
+            public const double perLost = 0.2;
+            public const double minChance = 0.1;
+            public const double maxChance = 0.85;
+            /// <summary>Beyond the chance of a yes, this much more chance the client meets it half way.</summary>
+            public const double halfChance = 0.25;
+            /// <summary>The pay a yes adds, and a half way.</summary>
+            public const double ask = 1.08;
+            public const double half = 1.04;
+            /// <summary>Game minutes left on an offer whose client says no (if it had more).</summary>
+            public const double noAnswerMinutes = 60;
+        }
+
         public static class RENEWAL
         {
             /// <summary>A client in good standing offers to renew this long before the term ends (game minutes).</summary>

@@ -41,6 +41,33 @@ namespace WareFlow.Sim.UiModel
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)] public bool standingGood;
     }
 
+    /// <summary>
+    /// How an offer can be signed and its counter-offer (ContractSystem.TermsFor, CounterOffer): a view of its own, apart
+    /// from OfferCard, which the view tests compare with the original game's.
+    /// </summary>
+    public sealed class OfferTermsView
+    {
+        /// <summary>A new offer's three ways to sign it, as offered first: null for a renewal, which is signed on its running terms.</summary>
+        public List<TermsOption> choices;
+        /// <summary>
+        /// The counter-offer: null while it can still be asked (a new offer), or what the client said ("Agreed: 8% more a
+        /// pallet", "Half way: 4% more a pallet", "Said no: answer within the hour"); and the chance it says yes, for its hint.
+        /// </summary>
+        public string counter;
+        public bool canCounter;
+        public double counterChance;
+    }
+
+    /// <summary>One way to sign an offer: its name, the on-time share it asks, its pay and what it is worth a day.</summary>
+    public sealed class TermsOption
+    {
+        public TermsChoice choice;
+        public string label;
+        public string sla;
+        public string pay;
+        public string daily;
+    }
+
     public sealed class OffPeakLine
     {
         public bool on;
@@ -187,6 +214,38 @@ namespace WareFlow.Sim.UiModel
                 standing = ContractSystem.StandingText(s.progress, o.client),
                 standingGood = ContractSystem.StandingPay(s.progress, o.client) > 1,
             };
+        }
+
+        /// <summary>How an offer can be signed, and where its counter-offer stands.</summary>
+        public static OfferTermsView OfferTerms(GameState s, ContractOffer o)
+        {
+            bool renewal = !string.IsNullOrEmpty(o.renewalOf);
+            return new OfferTermsView
+            {
+                choices = renewal ? null : Choices(o),
+                counter = o.counter == null ? null : o.counter == "yes" ? $"Agreed: {Js.S(JsMath.Round((COUNTER.ask - 1) * 100))}% more a pallet" : o.counter == "half" ? $"Half way: {Js.S(JsMath.Round((COUNTER.half - 1) * 100))}% more a pallet" : "Said no: answer within the hour",
+                canCounter = !renewal && o.counter == null,
+                counterChance = !renewal && o.counter == null ? JsMath.Round(ContractSystem.CounterChance(s, o.client) * 100) / 100 : 0,
+            };
+        }
+
+        /// <summary>The three ways to sign a new offer, as offered first.</summary>
+        static List<TermsOption> Choices(ContractOffer o)
+        {
+            var list = new List<TermsOption>();
+            foreach (var (choice, name) in new[] { (TermsChoice.standard, "As offered"), (TermsChoice.strict, "Strict"), (TermsChoice.relaxed, "Relaxed") })
+            {
+                var t = ContractSystem.TermsFor(o, choice);
+                list.Add(new TermsOption
+                {
+                    choice = choice,
+                    label = name,
+                    sla = $"{Js.S(JsMath.Round(t.sla * 100))}% on time",
+                    pay = $"${Js.S(t.rateIn)} in · ${Js.S(t.rateOut)} out",
+                    daily = Format.FmtMoney(ContractSystem.DailyValue(t)),
+                });
+            }
+            return list;
         }
 
         public static ContractCard Card(GameState s, Contract c)

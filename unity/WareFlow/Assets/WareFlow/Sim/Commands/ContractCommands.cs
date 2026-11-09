@@ -10,9 +10,19 @@ namespace WareFlow.Sim.Commands
     /// </summary>
     public sealed partial class GameCommands
     {
-        public CommandResult AcceptOffer(string offerId)
+        public CommandResult AcceptOffer(string offerId) => AcceptOffer(offerId, TermsChoice.standard);
+
+        /// <summary>Accept an offer on the terms chosen: as offered, strict (more pay for a higher on-time share) or relaxed.</summary>
+        public CommandResult AcceptOffer(string offerId, TermsChoice choice)
         {
-            var r = ContractSystem.AcceptOffer(Ctx(), offerId);
+            var r = ContractSystem.AcceptOffer(Ctx(), offerId, choice);
+            return r.ok ? Ok(r.message) : Fail(r.message);
+        }
+
+        /// <summary>Ask an offer's client for more pay, once an offer.</summary>
+        public CommandResult CounterOffer(string offerId)
+        {
+            var r = ContractSystem.CounterOffer(Ctx(), offerId);
             return r.ok ? Ok(r.message) : Fail(r.message);
         }
 

@@ -395,8 +395,81 @@ namespace WareFlow.Sim.Systems
             };
         }
 
-        /// <summary>Accept an offer: a new contract starts (or a renewal extends one).</summary>
-        public static ContractResult AcceptOffer(SimContext ctx, string offerId)
+        /// <summary>
+        /// An offer's terms as signed on the player's choice (Contracts.OFFER_TERMS): as offered, strict (a higher on-time
+        /// share, more pay: most from an express client, least from a bulk one) or relaxed (a lower share, less pay). A
+        /// renewal is signed as offered.
+        /// </summary>
+        public static ContractTerms TermsFor(ContractOffer offer, TermsChoice choice)
+        {
+            if (choice == TermsChoice.standard || !string.IsNullOrEmpty(offer.renewalOf)) return offer.terms;
+            var t = offer.terms.Copy();
+            var style = Clients.ClientDef(offer.client)?.style ?? ClientStyle.steady;
+            double pay = choice == TermsChoice.strict
+                ? style == ClientStyle.express ? OFFER_TERMS.strictPayExpress : style == ClientStyle.bulk ? OFFER_TERMS.strictPayBulk : OFFER_TERMS.strictPay
+                : OFFER_TERMS.relaxedPay;
+            t.sla = choice == TermsChoice.strict ? Math.Max(t.sla, OFFER_TERMS.strictSla) : Math.Min(t.sla, OFFER_TERMS.relaxedSla);
+            t.rateIn = JsMath.Round(t.rateIn * pay);
+            t.rateOut = JsMath.Round(t.rateOut * pay);
+            return t;
+        }
+
+        /// <summary>The chance a client meets the player's counter-offer (Contracts.COUNTER): reputation and its record.</summary>
+        public static double CounterChance(GameState s, string client)
+        {
+            var cs = Standing(s.progress, client);
+            double p = COUNTER.baseChance + COUNTER.perReputation * (s.reputation - 60);
+            if (cs != null) p += COUNTER.perGoodTerm * Math.Min(cs.goodTerms, STANDING.loyalTerms) - COUNTER.perLost * Math.Min(cs.walkedOut + cs.cancelled, STANDING.lostTimes);
+            return MathUtil.Clamp(p, COUNTER.minChance, COUNTER.maxChance);
+        }
+
+        /// <summary>
+        /// The client's answer to the counter-offer, drawn once from the game's seed and the offer's own id (never from the
+        /// game's random stream, so a career where nobody asks plays exactly as before): a number in [0, 1).
+        /// </summary>
+        static double CounterRoll(GameState s, ContractOffer o)
+        {
+            int h = s.seed;
+            foreach (char ch in o.id) h = unchecked(h * 31 + ch);
+            int r = unchecked(h ^ 0x2c1b3c6d);
+            Rng.Next(ref r);
+            return Rng.Next(ref r);
+        }
+
+        /// <summary>
+        /// Ask the client of an open offer for more pay, once an offer: it meets it (Contracts.COUNTER.ask), meets it half
+        /// way, or says no; on a no the terms stand and it wants an answer within the hour.
+        /// </summary>
+        public static ContractResult CounterOffer(SimContext ctx, string offerId)
+        {
+            var s = ctx.s;
+            var offer = s.contracts.offers.FindFirst(o => o.id == offerId);
+            if (offer == null) return new ContractResult { ok = false, message = "That offer is no longer open." };
+            if (!string.IsNullOrEmpty(offer.renewalOf)) return new ContractResult { ok = false, message = $"{offer.client}'s renewal is offered on their running terms." };
+            if (offer.counter != null) return new ContractResult { ok = false, message = $"You have already asked {offer.client} once." };
+            double p = CounterChance(s, offer.client);
+            double roll = CounterRoll(s, offer);
+            var t = offer.terms;
+            if (roll < p + COUNTER.halfChance)
+            {
+                bool yes = roll < p;
+                double k = yes ? COUNTER.ask : COUNTER.half;
+                offer.counter = yes ? "yes" : "half";
+                t.rateIn = JsMath.Round(t.rateIn * k);
+                t.rateOut = JsMath.Round(t.rateOut * k);
+                string pct = Js.S(JsMath.Round((k - 1) * 100));
+                return new ContractResult { ok = true, message = yes ? $"{offer.client} agreed: {pct}% more a pallet." : $"{offer.client} met you half way: {pct}% more a pallet." };
+            }
+            offer.counter = "no";
+            offer.expiresAt = Math.Min(offer.expiresAt, s.time + Minutes(COUNTER.noAnswerMinutes));
+            return new ContractResult { ok = true, message = $"{offer.client} said no: the terms stand, and they want an answer within the hour." };
+        }
+
+        /// <summary>Accept an offer as offered: a new contract starts (or a renewal extends one).</summary>
+        public static ContractResult AcceptOffer(SimContext ctx, string offerId) => AcceptOffer(ctx, offerId, TermsChoice.standard);
+
+        /// <summary>Accept an offer on the terms chosen (TermsFor): a new contract starts (or a renewal extends one).</summary>
+        public static ContractResult AcceptOffer(SimContext ctx, string offerId, TermsChoice choice)
         {
             var s = ctx.s;
             var book = s.contracts;
@@ -418,7 +491,7 @@ namespace WareFlow.Sim.Systems
                 ctx.fx.Add(new SoundEffect { id = SoundId.cash });
                 return new ContractResult { ok = true, message = $"Renewed {rc.client} for {offer.terms.termDays} days.", contract = rc };
             }
-            var c = NewContract(s, offer.client, offer.category, offer.skus, offer.destinations, offer.terms, false);
+            var c = NewContract(s, offer.client, offer.category, offer.skus, offer.destinations, TermsFor(offer, choice), false);
             RefreshSkus(s);
             Helpers.Record(ctx, NotificationSeverity.success, $"Contract signed: {c.client}", $"First delivery in about {Js.S(JsMath.Round(Format.GameMinutes(c.nextInAt - s.time)))} min; orders start once their stock is in.");
             ctx.fx.Add(new SoundEffect { id = SoundId.cash });
