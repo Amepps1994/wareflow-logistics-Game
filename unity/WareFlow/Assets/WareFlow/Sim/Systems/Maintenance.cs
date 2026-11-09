@@ -88,6 +88,8 @@ namespace WareFlow.Sim.Systems
             f.brokenUntil = until;
             f.servicedAt = until;
             f.serviceAt = null;
+            // a service puts its wear back to nothing (WEAR)
+            f.serviceBusy = f.busyTime;
             if (!string.IsNullOrEmpty(f.chargerId)) TaskSystem.LeaveCharger(s, f);
             f.chargeAfterJob = false;
             // a parking trip cut short: it parks again afterwards (one already standing in its bay keeps it)
@@ -139,6 +141,7 @@ namespace WareFlow.Sim.Systems
         public static void Run(SimContext ctx)
         {
             var s = ctx.s;
+            if (s.tick % WEAR_TICKS == WEAR_TICKS / 2) WearCheck(ctx);
             if (s.tick % 30 != 0) return;
             foreach (var f in s.forklifts.Values)
             {
@@ -156,6 +159,137 @@ namespace WareFlow.Sim.Systems
                 Log(s, new MaintenanceEntry { at = s.time, forkliftId = f.id, kind = MaintenanceKind.serviced, cost = SERVICE.feeNight });
             }
         }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Wear (WEAR)
+        // -------------------------------------------------------------------------------------------------------------
+
+        /// <summary>Ticks between wear checks: a game hour.</summary>
+        const int WEAR_TICKS = 30 * 60 * 6;
+
+        /// <summary>Busy game hours since its last service, or since new.</summary>
+        public static double WearHours(Forklift f) => Math.Max(0, f.busyTime - (f.serviceBusy ?? 0)) / (60 * MIN);
+
+        /// <summary>Game days since it joined the fleet.</summary>
+        public static double AgeDays(Forklift f) => f.totalTime / DAY_SIM_SECONDS;
+
+        /// <summary>The chance a game hour of a worn part failing on it now (0 short of both onsets).</summary>
+        public static double WearHazard(Forklift f)
+        {
+            double worn = Math.Max(0, WearHours(f) - WEAR.onsetHours) / 10 * WEAR.perTenHours;
+            double old = Math.Max(0, AgeDays(f) - WEAR.ageOnsetDays) * WEAR.perAgeDay;
+            return Math.Min(WEAR.maxPerHour, worn + old);
+        }
+
+        /// <summary>
+        /// Once a game hour: a worn forklift (WearHazard above 0) that the breakdown card could pick may have a worn part
+        /// fail, drawn from the service's own stream; at most one a check, and none while a decision is open at the site.
+        /// </summary>
+        public static void WearCheck(SimContext ctx)
+        {
+            var s = ctx.s;
+            if (s.tutorial.active || s.events.Any(e => !e.resolved)) return;
+            foreach (var f in s.forklifts.Values)
+            {
+                double p = WearHazard(f);
+                if (p <= 0 || InService(s, f) || !EventSystem.CanBreakDown(s, f)) continue;
+                var m = s.maintenance ??= EmptyMaintenance(s.seed);
+                if (ServiceRandom(m) >= p) continue;
+                Log(s, new MaintenanceEntry { at = s.time, forkliftId = f.id, kind = MaintenanceKind.worn, cost = 0 });
+                EventSystem.WearBreakdown(ctx, f, WearHours(f));
+                return;
+            }
+        }
+
+        /// <summary>
+        /// What a forklift's panel says about its wear: its busy hours since its service and its age, and how that weighs
+        /// on a worn part failing.
+        /// </summary>
+        public static string WearLine(GameState s, Forklift f)
+        {
+            double hours = JsMath.Round(WearHours(f));
+            double days = Math.Floor(AgeDays(f));
+            string since = f.serviceBusy != null ? "since its last service" : "since it was new";
+            string age = days >= WEAR.ageOnsetDays ? $" {Js.S(days)} days old: age adds to the chance, which only a new forklift mends." : days >= 1 ? $" {Js.S(days)} day{(days == 1 ? "" : "s")} old." : "";
+            string state = hours < WEAR.onsetHours
+                ? $"a worn part may fail from {Js.S(WEAR.onsetHours)}"
+                : $"a worn part may fail any hour now (about {Js.S(JsMath.Round(WearHazard(f) * 100))}% an hour); a service puts it back to nothing";
+            return $"{Js.S(hours)} busy hours {since}: {state}.{age}";
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Selling one back (WEAR.resale*)
+        // -------------------------------------------------------------------------------------------------------------
+
+        /// <summary>A forklift's number (FL-04 is 4), or 0 for one with none.</summary>
+        static int Number(Forklift f) => f?.id != null && f.id.StartsWith("FL-") && int.TryParse(f.id.Substring(3), out int n) ? n : 0;
+
+        /// <summary>What this forklift fetches sold back now: a share of the price it was bought at, less its age and its hours.</summary>
+        public static double ResaleValue(GameState s, Forklift f)
+        {
+            var def = Upgrades.UPGRADE_BY_ID[UpgradeId.buyForklift];
+            int level = Math.Max(1, s.upgrades.Get(UpgradeId.buyForklift));
+            double bought = Upgrades.UpgradeCost(def, level - 1);
+            double share = WEAR.resaleNew - WEAR.resalePerDay * AgeDays(f) - WEAR.resalePerBusyHour * (f.busyTime / (60 * MIN));
+            share = Math.Max(WEAR.resaleFloor, Math.Min(WEAR.resaleNew, share));
+            return JsMath.Round(bought * share / 50) * 50;
+        }
+
+        /// <summary>
+        /// Why this forklift cannot be sold back now, or null: only one the site bought, the newest first, and only when it
+        /// stands free (no job, nothing aboard its forks, not charging, broken down, in service or in a lane).
+        /// </summary>
+        public static string SellBlock(GameState s, Forklift f)
+        {
+            if (f == null) return "Unknown forklift.";
+            if (s.upgrades.Get(UpgradeId.buyForklift) <= 0) return "Only forklifts bought for the site can be sold back: the fleet it opened with stays.";
+            var newest = s.forklifts.Values.Filter(x => x != null);
+            newest.StableSort((a, b) => Number(b) - Number(a));
+            if (newest.Count == 0 || newest[0] != f) return $"{newest.At(0)?.id ?? "The newest"} goes back first: the newest forklift bought is the one sold.";
+            if (InService(s, f)) return $"{f.id} is in service until {Format.ClockString(f.serviceUntil.Value)}.";
+            if (f.brokenUntil > s.time) return $"{f.id} is broken down: it is repaired first.";
+            if (!string.IsNullOrEmpty(f.carried)) return $"{f.id} is carrying a pallet: wait until it sets it down.";
+            if (!string.IsNullOrEmpty(f.taskId)) return $"{f.id} is on a job: wait until it is free.";
+            if (!string.IsNullOrEmpty(f.chargerId) || f.status == ForkliftStatus.charging) return $"{f.id} is on a charger: wait until it is off.";
+            if (f.locks.Count > 0 || !string.IsNullOrEmpty(f.waitingFor)) return $"{f.id} is in a lane: wait until it is out.";
+            return null;
+        }
+
+        /// <summary>
+        /// Sell the forklift back: the site's fleet is one fewer (and the next one bought costs what this one did), the cash
+        /// is the company's, its operator goes to another post, and what it held is let go.
+        /// </summary>
+        public static ServiceResult SellForklift(SimContext ctx, string id)
+        {
+            var s = ctx.s;
+            var f = s.forklifts[id];
+            string block = SellBlock(s, f);
+            if (block != null) return new ServiceResult { ok = false, message = block };
+            double value = ResaleValue(s, f);
+            // its operator steps off: the staff system finds them another post (a forklift gone leaves a driver idle)
+            if (s.staff != null)
+            foreach (var m in s.staff.ValuesInPlace)
+                if (m.post is PostForklift pf && pf.id == f.id)
+                {
+                    m.post = null;
+                    if (m.status == StaffStatus.working || m.status == StaffStatus.handover) m.status = StaffStatus.idle;
+                }
+            foreach (var c in s.chargers.ValuesInPlace) if (c.forkliftId == f.id) c.forkliftId = null;
+            foreach (var queue in s.lockQueue.ValuesInPlace) queue.RemoveAll(x => x == f.id);
+            foreach (var other in s.forklifts.ValuesInPlace) if (other.blockedBy == f.id) other.blockedBy = null;
+            foreach (var task in s.tasks.ValuesInPlace) if (task.forkliftId == f.id) task.forkliftId = null;
+            s.forklifts.Remove(f.id);
+            s.upgrades[UpgradeId.buyForklift] = s.upgrades.Get(UpgradeId.buyForklift) - 1;
+            s.economy.cash += value;
+            Helpers.AddLedger(ctx, LedgerKind.purchase, value, $"Sold {f.id} back");
+            StaffSystem.SyncRoster(s);
+            Log(s, new MaintenanceEntry { at = s.time, forkliftId = f.id, kind = MaintenanceKind.sold, cost = -value });
+            Helpers.Record(ctx, NotificationSeverity.info, $"{f.id} sold back", $"{Format.FmtMoney(value)} for a forklift {Js.S(Math.Floor(AgeDays(f)))} days old with {Js.S(JsMath.Round(f.busyTime / (60 * MIN)))} busy hours.", null, NotificationLink.upgrades);
+            return new ServiceResult { ok = true, message = $"{f.id} sold back for {Format.FmtMoney(value)}." };
+        }
+
+        /// <summary>Worn past the point the panel flags it (WEAR.wornHours past the onset, or old).</summary>
+        public static bool Worn(Forklift f) => WearHours(f) >= WEAR.onsetHours + WEAR.wornHours || AgeDays(f) >= WEAR.ageOnsetDays;
 
         /// <summary>What a forklift's panel says about its service: under way, booked, covered, or due.</summary>
         public static string ServiceLine(GameState s, Forklift f)

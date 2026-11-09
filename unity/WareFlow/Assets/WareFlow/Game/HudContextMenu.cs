@@ -853,11 +853,11 @@ namespace WareFlow.Game
             var truck = p.loc is PalletOnTruck pt ? s.trucks[pt.truckId] : null;
             if (p.damaged && (!(p.loc is PalletOnTruck) || (truck != null && Helpers.IsDockedStatus(truck))))
             {
-                string broke = Blockers.CreditBlocker(Helpers.CreditLeft(s), ECONOMY.repackCost);
+                string broke = Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.RepackCost(s));
                 o.Add(new Act
                 {
                     id = "repack",
-                    label = $"Repack · {Format.FmtMoney(ECONOMY.repackCost)}",
+                    label = $"Repack · {Format.FmtMoney(EventSystem.RepackCost(s))}",
                     hint = broke ?? "Good as new: no claim when it ships",
                     primary = true,
                     disabled = broke != null,
@@ -868,13 +868,13 @@ namespace WareFlow.Game
             {
                 var task = !string.IsNullOrEmpty(p.taskId) ? s.tasks[p.taskId] : null;
                 bool booked = task?.type == TaskType.recount;
-                string broke = booked ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), ECONOMY.recountCost);
+                string broke = booked ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.RecountCost(s));
                 // standing in the racks a forklift counts it; picked for an order or on the move, the records are fixed at once
                 bool scan = task == null && p.loc is PalletInSlot ps && L.slots[ps.slotId]?.kind == SlotKind.rack;
                 o.Add(new Act
                 {
                     id = "recount",
-                    label = $"Recount · {Format.FmtMoney(ECONOMY.recountCost)}",
+                    label = $"Recount · {Format.FmtMoney(EventSystem.RecountCost(s))}",
                     hint = booked ? "Booked: a forklift will count it" : broke ?? (scan ? "A forklift checks the slot and fixes the records" : "The records are fixed at once"),
                     primary = true,
                     disabled = booked || broke != null,
@@ -903,11 +903,11 @@ namespace WareFlow.Game
             {
                 bool repairing = Helpers.DockRepairing(s, d);
                 // past the credit line the command refuses it: the row says why instead of offering it
-                string broke = repairing ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), DOCK_REPAIR.cost);
+                string broke = repairing ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.DockRepairCost(s));
                 o.Add(new Act
                 {
                     id = "repair",
-                    label = $"Repair now · {Format.FmtMoney(DOCK_REPAIR.cost)}",
+                    label = $"Repair now · {Format.FmtMoney(EventSystem.DockRepairCost(s))}",
                     hint = repairing ? $"Back {Format.ClockString(d.offlineUntil)}: a repair would not be any sooner" : broke ?? $"Back online in about {Format.FmtDuration(Format.GameMinutes(DOCK_REPAIR.seconds))}",
                     primary = true,
                     disabled = repairing || broke != null,

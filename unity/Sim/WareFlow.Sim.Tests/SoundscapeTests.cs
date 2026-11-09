@@ -16,6 +16,14 @@ namespace WareFlow.Sim.Tests
     {
         const string FIXTURE = "soundscape-ts.json";
 
+        /// <summary>
+        /// The cases compared with the C# game's own recording (soundscape-cs.json: the TypeScript fixture's listener views and
+        /// ticks, with what the C# game hears there), where the game plays differently on purpose: classic-77, whose trucks
+        /// and forklifts are elsewhere by its later checkpoints under the reputation rule of 2.3 (SimTests.REPUTATION_RULE_CASES).
+        /// </summary>
+        static readonly HashSet<string> CS_CASES = new HashSet<string> { "classic-77" };
+        const string CS_FIXTURE = "soundscape-cs.json";
+
         public static IEnumerable<object[]> Scenarios()
         {
             foreach (var p in ((JObject)Fixture.Load(FIXTURE)).Properties()) yield return new object[] { p.Name };
@@ -49,7 +57,7 @@ namespace WareFlow.Sim.Tests
         [MemberData(nameof(Scenarios))]
         public void MatchesTheTypeScriptGame(string name)
         {
-            var shots = (JArray)Fixture.Load(FIXTURE)[name];
+            var shots = (JArray)Fixture.Load(CS_CASES.Contains(name) ? CS_FIXTURE : FIXTURE)[name];
             var sim = new Simulation(SimTests.Opening(name));
             int i = 0;
             int heard = 0;
@@ -76,12 +84,49 @@ namespace WareFlow.Sim.Tests
                         ["conveyor"] = Soundscape.ConveyorLevel(sim.state, view),
                     };
                     var d = Fixture.Diff(expected, actual, 20);
-                    if (d.Count > 0) throw new XunitException($"{name}: the soundscape differs from the TypeScript game at tick {at}, view {k}:\n  " + string.Join("\n  ", d));
+                    if (d.Count > 0) throw new XunitException($"{name}: the soundscape differs from {(CS_CASES.Contains(name) ? "the C# game's own recording" : "the TypeScript game")} at tick {at}, view {k}:\n  " + string.Join("\n  ", d));
                     heard += ((JArray)h["soundscape"]["voices"]).Count;
                     k++;
                 }
             }
             Assert.True(heard > 50, $"only {heard} voices heard in {name}: the views miss the vehicles");
+        }
+
+        /// <summary>
+        /// Records the C# game's own soundscape for the cases in <see cref="CS_CASES"/> (Fixtures/soundscape-cs.json.gz): the
+        /// TypeScript fixture's snapshots with what the C# game hears from the same views at the same ticks.
+        /// </summary>
+        [Fact(Skip = Fixture.RECORD)]
+        public void RecordTheCSharpGamesOwnSoundscapeFixture()
+        {
+            var o = new JObject();
+            foreach (var name in CS_CASES)
+            {
+                var shots = (JArray)Fixture.Load(FIXTURE)[name].DeepClone();
+                var sim = new Simulation(SimTests.Opening(name));
+                int i = 0;
+                foreach (var shot in shots)
+                {
+                    int at = (int)shot["tick"];
+                    while (i < at)
+                    {
+                        sim.Tick();
+                        if (i % 60 == 0) sim.DrainEffects();
+                        i++;
+                    }
+                    foreach (var h in (JArray)shot["heard"])
+                    {
+                        var view = View(h["view"]);
+                        bool paused = (bool)h["paused"];
+                        double rain = (double)h["rain"];
+                        h["soundscape"] = Mix(Soundscape.Of(sim.state, view, paused, rain));
+                        h["loopLevels"] = Levels(Soundscape.LoopLevels(sim.state, view, paused, rain));
+                        h["conveyor"] = Soundscape.ConveyorLevel(sim.state, view);
+                    }
+                }
+                o[name] = shots;
+            }
+            Fixture.WriteRecording(CS_FIXTURE, o);
         }
     }
 }

@@ -40,13 +40,17 @@ namespace WareFlow.Sim.UiModel
         public bool disputed;
     }
 
-    /// <summary>A site's purchases and rewards today, as the tally has them (MoneyTally.Today).</summary>
+    /// <summary>A site's purchases, sales, rewards and rescue loan lines today, as the tally has them (MoneyTally.Today).</summary>
     public struct MoneyDay
     {
         /// <summary>Upgrades, growth, conveyors and a site's opening paid today (dollars, positive).</summary>
         public double purchases;
-        /// <summary>Goals', day targets' and the guided shift's rewards paid today (dollars).</summary>
+        /// <summary>Forklifts sold back today (dollars, positive): booked as purchases with the money coming in.</summary>
+        public double sales;
+        /// <summary>Goals', milestones', day targets', the yearly peak's and the guided shift's rewards paid today (dollars).</summary>
         public double rewards;
+        /// <summary>The rescue loan today: + the bank's loan paid in, − what went to repay it (dollars).</summary>
+        public double loans;
         /// <summary>Lines of today booked before this sim time may have dropped out of the ledger unseen; null when counted from midnight.</summary>
         public double? since;
     }
@@ -61,9 +65,11 @@ namespace WareFlow.Sim.UiModel
         public double penalties;
         public double rewards;
         public double purchases;
+        public double sales;
+        public double loans;
         /// <summary>Revenue less the day's costs and penalties: the day record's net, a profit target's and the top bar's.</summary>
         public double net;
-        /// <summary>Net with the rewards paid and the purchases made: what the day has done to the cash at this site.</summary>
+        /// <summary>Net with the rewards paid, the purchases made, the sales and the rescue loan: what the day has done to the cash at this site.</summary>
         public double cashChange;
         /// <summary>Net as a whole percent of revenue; null with no revenue yet.</summary>
         public double? margin;
@@ -77,9 +83,11 @@ namespace WareFlow.Sim.UiModel
     /// <summary>
     /// The Performance tab's Finances lines. Revenue, wages, running costs, fees and penalties are the site's day counters as
     /// Views.Perf has them, and Net today is still their net: the figure the day records, the Previous days table, a profit
-    /// target and the top bar go by. Two things move the cash outside them with only a ledger line to show for it: a
-    /// purchase (Helpers.Spend with LedgerKind.purchase: an upgrade, growing the building, a conveyor, opening a site) and a
-    /// reward the network or the guided shift pays straight into the cash (a goal, a day target, the first shift). The HUD
+    /// target and the top bar go by. Four things move the cash outside them with only a ledger line to show for it: a
+    /// purchase (Helpers.Spend with LedgerKind.purchase: an upgrade, growing the building, a conveyor, opening a site), a
+    /// forklift sold back (LedgerKind.purchase with the money coming in), a reward the network or the guided shift pays
+    /// straight into the cash (a goal, a milestone, a day target, the yearly peak's bonus, the first shift) and the rescue
+    /// loan (LedgerKind.loan: the bank's money in, the repayments out at midnight). The HUD
     /// counts those as their lines arrive (<see cref="MoneyTally"/>), and the lines add them after Net today with the cash
     /// change they come to: at one site, and summed over the company's sites, what the cash did since midnight, to the
     /// dollar (Sim.Tools PeakMeter checks the same books). The late penalties at risk stand apart: not charged yet.
@@ -91,19 +99,23 @@ namespace WareFlow.Sim.UiModel
 
         const string NET_TIP = "Revenue less the day's wages, running costs, fees and penalties: the figure the day records, the Previous days table and a profit target go by.";
         const string MARGIN_TIP = "Net today as a share of the day's revenue.";
-        const string REWARDS_TIP = "Paid straight into the cash: career goals met, the day target (paid just after midnight, for the day before) and the guided shift's reward.";
+        const string REWARDS_TIP = "Paid straight into the cash: career goals and milestones met, the day target (paid just after midnight, for the day before), the yearly peak's bonus and the guided shift's reward.";
         const string PURCHASES_TIP = "Upgrades, growing the building, conveyors and opening a site: investments, kept out of the day's costs and Net today.";
-        const string CASH_TIP = "Net today with the rewards paid and the purchases made: what the day has done to the cash at this site.";
+        const string SALES_TIP = "Forklifts sold back: money in, kept out of the day's revenue and Net today.";
+        const string LOAN_TIP = "The bank's rescue loan paid in, or the share of the takings that went to repay it at midnight: kept out of Net today.";
+        const string CASH_TIP = "Net today with the rewards paid, the purchases made and any sale or rescue loan: what the day has done to the cash at this site.";
 
         /// <summary>
         /// A revenue line booked for a reward paid straight into the cash, outside the day's revenue: "Goal: …"
-        /// (Network.CheckGoals), "Day 12 target" (Network.CheckDaily) and "Mission: first shift" (ProgressionSystem's guided shift).
+        /// (Network.CheckGoals), "Milestone: …" (Network.CheckMilestones), "Day 12 target" (Network.CheckDaily), "Peak season
+        /// bonus (grade A)" (Network's yearly peak) and "Mission: first shift" (ProgressionSystem's guided shift).
         /// </summary>
         public static bool IsReward(LedgerEntry x)
         {
             if (x == null || x.kind != LedgerKind.revenue || string.IsNullOrEmpty(x.label)) return false;
             string l = x.label;
-            if (l.StartsWith("Goal: ", StringComparison.Ordinal) || l == "Mission: first shift") return true;
+            if (l.StartsWith("Goal: ", StringComparison.Ordinal) || l.StartsWith("Milestone: ", StringComparison.Ordinal) || l == "Mission: first shift") return true;
+            if (l.StartsWith("Peak season bonus (grade ", StringComparison.Ordinal) && l.EndsWith(")", StringComparison.Ordinal)) return true;
             const string head = "Day ", tail = " target";
             if (l.Length <= head.Length + tail.Length || !l.StartsWith(head, StringComparison.Ordinal) || !l.EndsWith(tail, StringComparison.Ordinal)) return false;
             for (int i = head.Length; i < l.Length - tail.Length; i++)
@@ -159,10 +171,12 @@ namespace WareFlow.Sim.UiModel
                 net = p.revenueToday - p.costsToday - p.penaltiesToday,
                 rewards = JsMath.Round(money.rewards),
                 purchases = JsMath.Round(money.purchases),
+                sales = JsMath.Round(money.sales),
+                loans = JsMath.Round(money.loans),
                 since = money.since,
                 risk = risk ?? new PenaltyRisk(),
             };
-            o.cashChange = o.net + o.rewards - o.purchases;
+            o.cashChange = o.net + o.rewards - o.purchases + o.sales + o.loans;
             o.margin = o.revenue > 0 ? JsMath.Round(o.net / o.revenue * 100) : (double?)null;
             Item(o, "Revenue", o.revenue, Tone.good);
             Item(o, "Staff wages", -o.wages, Tone.bad);
@@ -171,10 +185,13 @@ namespace WareFlow.Sim.UiModel
             Item(o, "Penalties, claims & detention", -o.penalties, o.penalties != 0 ? Tone.bad : (Tone?)null);
             Add(o, FinanceRow.subtotal, "Net today", o.net, Format.FmtMoney(o.net, true), o.net >= 0 ? Tone.good : Tone.bad, NET_TIP);
             Add(o, FinanceRow.ratio, "Margin", 0, MarginText(o.margin), null, MARGIN_TIP);
-            if (o.rewards != 0 || o.purchases != 0 || o.since != null)
+            if (o.rewards != 0 || o.purchases != 0 || o.sales != 0 || o.loans != 0 || o.since != null)
             {
                 Item(o, "Rewards: goals & daily target", o.rewards, o.rewards != 0 ? Tone.good : (Tone?)null, REWARDS_TIP);
                 Item(o, "Purchases: upgrades & growth", -o.purchases, o.purchases != 0 ? Tone.bad : (Tone?)null, PURCHASES_TIP);
+                // only on a day that has them: a forklift sold back, the rescue loan paid in or repaid
+                if (o.sales != 0) Item(o, "Sales: forklifts sold back", o.sales, Tone.good, SALES_TIP);
+                if (o.loans != 0) Item(o, o.loans > 0 ? "Rescue loan from the bank" : "Rescue loan repaid", o.loans, o.loans > 0 ? Tone.warn : Tone.bad, LOAN_TIP);
                 Add(o, FinanceRow.total, "Cash change today", o.cashChange, Format.FmtMoney(o.cashChange, true), o.cashChange >= 0 ? Tone.good : Tone.bad, CASH_TIP);
             }
             if (o.risk.count > 0) Add(o, FinanceRow.risk, "Penalties at risk", -o.risk.amount, Format.FmtMoney(-o.risk.amount), Tone.warn, null);
@@ -225,7 +242,9 @@ namespace WareFlow.Sim.UiModel
             /// <summary>The day the sums are for.</summary>
             public int day;
             public double purchases;
+            public double sales;
             public double rewards;
+            public double loans;
             /// <summary>Lines of that day before this time may have dropped out of the ledger unseen.</summary>
             public double? since;
         }
@@ -280,7 +299,7 @@ namespace WareFlow.Sim.UiModel
         {
             Watch(s);
             if (s?.siteId == null || !sites.TryGetValue(s.siteId, out var w) || !ReferenceEquals(w.state, s) || w.day != s.day) return new MoneyDay();
-            return new MoneyDay { purchases = w.purchases, rewards = w.rewards, since = w.since };
+            return new MoneyDay { purchases = w.purchases, sales = w.sales, rewards = w.rewards, loans = w.loans, since = w.since };
         }
 
         void Seed(GameState s)
@@ -299,13 +318,16 @@ namespace WareFlow.Sim.UiModel
 
         static void Count(SiteMoney w, LedgerEntry x)
         {
-            bool purchase = x.kind == LedgerKind.purchase;
-            if (!purchase && !FinanceViews.IsReward(x)) return;
+            bool purchase = x.kind == LedgerKind.purchase, loan = x.kind == LedgerKind.loan;
+            if (!purchase && !loan && !FinanceViews.IsReward(x)) return;
             int day = Format.DayOf(x.t);
             if (day < w.day) return;
             if (day > w.day) Roll(w, day);
-            // a purchase is booked as money out (negative), a reward as money in
-            if (purchase) w.purchases -= x.amount;
+            // a purchase is booked as money out (negative), a forklift sold back as a purchase with the money coming in, a
+            // reward as money in, and the rescue loan signed as it moved the cash
+            if (loan) w.loans += x.amount;
+            else if (purchase && x.amount > 0) w.sales += x.amount;
+            else if (purchase) w.purchases -= x.amount;
             else w.rewards += x.amount;
         }
 
@@ -321,7 +343,9 @@ namespace WareFlow.Sim.UiModel
         {
             w.day = day;
             w.purchases = 0;
+            w.sales = 0;
             w.rewards = 0;
+            w.loans = 0;
             w.since = null;
         }
     }

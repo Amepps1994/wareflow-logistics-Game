@@ -64,6 +64,11 @@ namespace WareFlow.Sim
         /// <summary>Company cash and reputation as last copied to every site.</summary>
         double cash;
         double rep;
+        /// <summary>
+        /// Settings → Rescue loan (LOAN), which the game keeps in step with the player's setting: on, the first fall below
+        /// the credit line in a career brings the bank's loan instead of the end. Off unless the game turns it on.
+        /// </summary>
+        public bool rescueLoan;
 
         public Network(IList<GameState> states, string activeId = null)
         {
@@ -124,6 +129,19 @@ namespace WareFlow.Sim
         }
 
         public Simulation Active => sites[activeId];
+
+        /// <summary>
+        /// The seed the career began with: its first site's (WH-01). A site opened later takes a seed made from the one on
+        /// screen then, so the site on screen's own seed would not start this career again.
+        /// </summary>
+        public int CareerSeed
+        {
+            get
+            {
+                var order = Order();
+                return order.Count > 0 ? sites[order[0]].state.seed : Active.state.seed;
+            }
+        }
 
         public List<GameState> States
         {
@@ -224,6 +242,7 @@ namespace WareFlow.Sim
             {
                 var sim = sites[id];
                 var s = sim.state;
+                s.rescueLoanOn = rescueLoan;
                 if (s != lead)
                 {
                     s.economy.cash = lead.economy.cash;
@@ -255,7 +274,41 @@ namespace WareFlow.Sim
             if (t == 11) CheckPeak();
             if (t == 17) CheckGoals();
             if (t == 23) CheckDaily();
+            if (t == 27) CheckLoan();
             if (t == 29) CheckAchievements();
+        }
+
+        /// <summary>
+        /// The rescue loan's repayments (LOAN): once a new day has begun, LOAN.repayShare of each closed day's revenue across
+        /// the company goes to the bank until the loan is repaid, never taking the account below zero (a day that closed in
+        /// the red repays only what is in hand). Told as a record in the bell, and once repaid as a notice.
+        /// </summary>
+        public void CheckLoan()
+        {
+            var loan = progress.loan;
+            var lead = Active.state;
+            if (loan == null || loan.owed <= 0 || lead.gameOver) return;
+            int last = lead.day - 1;
+            if (last <= loan.repaidThrough) return;
+            double revenue = 0;
+            foreach (var st in States)
+                foreach (var d in st.economy.days)
+                    if (d.day > loan.repaidThrough && d.day <= last) revenue += d.revenue;
+            loan.repaidThrough = last;
+            double pay = Math.Min(loan.owed, JsMath.Round(revenue * LOAN.repayShare));
+            pay = Math.Min(pay, Math.Max(0, Math.Floor(lead.economy.cash)));
+            if (pay <= 0) return;
+            var ctx = LeadContext();
+            lead.economy.cash -= pay;
+            loan.owed = JsMath.Round(loan.owed - pay);
+            Helpers.AddLedger(ctx, LedgerKind.loan, -pay, "Rescue loan repayment");
+            if (loan.owed <= 0)
+            {
+                loan.owed = 0;
+                Helpers.Notify(ctx, NotificationSeverity.success, "Rescue loan repaid", $"The last {Format.FmtMoney(pay)} went to the bank: the {Format.FmtMoney(loan.total)} is paid off.", null, true, NotificationLink.performance);
+            }
+            else Helpers.Record(ctx, NotificationSeverity.info, "Rescue loan repayment", $"{Format.FmtMoney(pay)} of day {last}'s takings to the bank; {Format.FmtMoney(loan.owed)} still owed.", null, NotificationLink.performance);
+            Settle();
         }
 
         SimContext LeadContext() => SimContext.Make(Active.state, Active.effects, TICK);
@@ -303,11 +356,13 @@ namespace WareFlow.Sim
             if (info.phase == PeakPhase.coming && p.announcedYear != info.year)
             {
                 p.announcedYear = info.year;
+                // from the second year on: heavier than the last, and a best to beat
+                string heavier = info.year > 0 ? $" It is heavier than last year's{(p.best != null ? $", and your best score to beat is {p.best} shipments on time" : "")}." : "";
                 Helpers.Notify(
                     ctx,
                     NotificationSeverity.info,
                     $"Peak season in {info.daysToStart} day{(info.daysToStart == 1 ? "" : "s")}",
-                    $"For {Peak.PEAK.days} days from day {info.firstDay} ({Peak.PeakSpan()}) the post and parcel carriers book {Peak.PctMore(Peak.PEAK.volumeParcels)} more trucks and the other clients {Peak.PctMore(Peak.PEAK.volumeGoods)} more, and every pallet pays {Peak.PctMore(Peak.PEAK.pay)} more. Agency crews can be taken on from the Overview page from now.",
+                    $"For {Peak.PEAK.days} days from day {info.firstDay} ({Peak.PeakSpan()}) the post and parcel carriers book {Peak.PctMore(Peak.VolumeParcels(info.year))} more trucks and the other clients {Peak.PctMore(Peak.VolumeGoods(info.year))} more, and every pallet pays {Peak.PctMore(Peak.Pay(info.year))} more.{heavier} Agency crews can be taken on from the Overview page from now.",
                     null,
                     true);
             }
@@ -315,7 +370,7 @@ namespace WareFlow.Sim
             {
                 p.startedYear = info.year;
                 p.announcedYear = info.year;
-                Helpers.Notify(ctx, NotificationSeverity.info, "Peak season has begun", $"{Peak.PEAK.days} days of extra trucks at {Peak.PctMore(Peak.PEAK.pay)} more a pallet. Keep the doors turning and the sort lanes clear; the Overview page keeps the score.", null, true);
+                Helpers.Notify(ctx, NotificationSeverity.info, "Peak season has begun", $"{Peak.PEAK.days} days of extra trucks at {Peak.PctMore(Peak.Pay(info.year))} more a pallet. Keep the doors turning and the sort lanes clear; the Overview page keeps the score, and the share on time sets the grade.", null, true);
                 ctx.fx.Add(new SoundEffect { id = SoundId.chime });
             }
             else if (info.phase == PeakPhase.none && p.startedYear != null && p.reportedYear != p.startedYear)
@@ -344,15 +399,40 @@ namespace WareFlow.Sim
                     StaffSystem.SyncRoster(st);
                 }
                 double onTime = shipments != 0 ? JsMath.Round(((shipments - late) / (double)shipments) * 100) : 100;
+                // graded by the share on time, with a bonus for a good grade and a score (shipments on time) to beat next year
+                string grade = Peak.GradeOf(shipments, late);
+                int score = Math.Max(0, shipments - late);
+                double bonus = Peak.GradeBonus(grade, revenue);
+                int? oldBest = p.best;
+                int? oldBestYear = p.bestYear;
+                (p.history ??= new List<PeakRecord>()).Add(new PeakRecord { year = year, shipments = shipments, late = late, revenue = JsMath.Round(revenue), grade = grade, score = score, bonus = bonus });
+                bool newBest = oldBest == null || score > oldBest.Value;
+                if (newBest)
+                {
+                    p.best = score;
+                    p.bestYear = year;
+                }
+                if (bonus > 0)
+                {
+                    lead.economy.cash += bonus;
+                    Helpers.AddLedger(ctx, LedgerKind.revenue, bonus, $"Peak season bonus (grade {grade})");
+                }
+                string best = oldBest == null
+                    ? $" Score {score} on time: the best to beat next year."
+                    : newBest
+                        ? $" Score {score} on time: a new best (it was {oldBest} in year {oldBestYear + 1})."
+                        : $" Score {score} on time; your best is {oldBest} (year {oldBestYear + 1}).";
                 Helpers.Notify(
                     ctx,
                     NotificationSeverity.success,
-                    "Peak season is over",
-                    $"{shipments} shipments in {Peak.PEAK.days} days, {Js.S(onTime)}% on time, {Format.FmtMoney(revenue)} of revenue.{(released != 0 ? " The agency crews have been released: they go home at the end of their shift." : "")}",
+                    $"Peak season is over: grade {grade}",
+                    $"{shipments} shipments in {Peak.PEAK.days} days, {Js.S(onTime)}% on time, {Format.FmtMoney(revenue)} of revenue.{best}{(bonus > 0 ? $" Grade bonus {Format.FmtMoney(bonus, true)}." : "")}{(released != 0 ? " The agency crews have been released: they go home at the end of their shift." : "")}",
                     null,
                     true,
                     NotificationLink.performance);
                 ctx.fx.Add(new SoundEffect { id = SoundId.success });
+                // into the company total now, as a goal's reward is
+                if (bonus > 0) Settle();
             }
         }
 
@@ -377,7 +457,10 @@ namespace WareFlow.Sim
             bool met = Daily.DailyMet(d, p);
             var ctx = LeadContext();
             double onTime = p.shipments != 0 ? JsMath.Round(((p.shipments - p.late) / (double)p.shipments) * 100) : 0;
-            bool profit = Daily.KindOf(d) == DailyKind.profit;
+            var kind = Daily.KindOf(d);
+            bool profit = kind == DailyKind.profit;
+            string Pct(double x) => $"{Js.S(JsMath.Round(x * 100))}%";
+            string penaltyPart = p.revenue > 0 ? Pct(p.penalties / p.revenue) : "none";
             int streak = 0;
             // whole days are left of a day that has just begun (a target from a game left for days is not caught up)
             DailyTarget Next(int st) => Daily.MakeDailyTarget(States, lead.day, hoursLeft, st, Math.Max(d.best, st));
@@ -387,7 +470,10 @@ namespace WareFlow.Sim
                 lead.economy.cash += d.reward;
                 Helpers.AddLedger(ctx, LedgerKind.revenue, d.reward, $"Day {d.day} target");
                 progress.xp += Daily.DAILY.xp;
-                string how = profit ? $"{Format.FmtMoney(p.net, true)} net against {Format.FmtMoney(d.net ?? 0)}" : $"{p.shipments} of {d.shipments} shipments, {Js.S(onTime)}% on time";
+                string how = profit ? $"{Format.FmtMoney(p.net, true)} net against {Format.FmtMoney(d.net ?? 0)}"
+                    : kind == DailyKind.revenue ? $"{Format.FmtMoney(p.revenue)} of revenue against {Format.FmtMoney(d.revenue ?? 0)}"
+                    : kind == DailyKind.clean ? $"{p.shipments} of {d.shipments} shipments, penalties {penaltyPart} of revenue"
+                    : $"{p.shipments} of {d.shipments} shipments, {Js.S(onTime)}% on time";
                 Helpers.Notify(
                     ctx,
                     NotificationSeverity.success,
@@ -401,6 +487,10 @@ namespace WareFlow.Sim
             {
                 string why = profit
                     ? $"{Format.FmtMoney(p.net, true)} net of the {Format.FmtMoney(d.net ?? 0)} needed"
+                    : kind == DailyKind.revenue
+                        ? $"{Format.FmtMoney(p.revenue)} of revenue of the {Format.FmtMoney(d.revenue ?? 0)} needed"
+                    : kind == DailyKind.clean && p.shipments >= d.shipments
+                        ? $"penalties {penaltyPart} of revenue, {Pct(d.penaltyShare ?? Daily.DAILY.cleanShare)} at most"
                     : p.shipments < d.shipments
                         ? $"{p.shipments} of {d.shipments} shipments"
                         : $"{Js.S(onTime)}% on time, {Js.S(JsMath.Round(d.onTime * 100))}% needed";
@@ -470,10 +560,13 @@ namespace WareFlow.Sim
             var ctx = LeadContext();
             string left = Format.FmtMoney(Helpers.CreditLeft(lead));
             string line = Format.FmtMoney(-CREDIT_LIMIT);
+            // with the rescue loan on and not yet used, the end of the line is the bank's loan instead
+            bool rescue = rescueLoan && progress.loan == null;
+            string end = rescue ? "where the rescue loan (Settings) steps in, once a career" : "which ends the career";
             if (band == 1)
-                Helpers.Notify(ctx, NotificationSeverity.critical, "Cash is below zero", $"The bank allows {line} of credit and freezes the account at {Format.FmtMoney(CREDIT_LIMIT)}, which ends the career. {left} of credit is left.", null, true, NotificationLink.performance);
+                Helpers.Notify(ctx, NotificationSeverity.critical, "Cash is below zero", $"The bank allows {line} of credit and freezes the account at {Format.FmtMoney(CREDIT_LIMIT)}, {end}. {left} of credit is left.", null, true, NotificationLink.performance);
             else
-                Helpers.Notify(ctx, NotificationSeverity.critical, "Credit line nearly used up", $"{left} of the {line} credit line is left; below {Format.FmtMoney(CREDIT_LIMIT)} the bank freezes the account. Deliver what you have and cut shifts or crews.", null, true, NotificationLink.performance);
+                Helpers.Notify(ctx, NotificationSeverity.critical, "Credit line nearly used up", $"{left} of the {line} credit line is left; below {Format.FmtMoney(CREDIT_LIMIT)} the bank {(rescue ? "lends its one rescue loan" : "freezes the account")}. Deliver what you have and cut shifts or crews.", null, true, NotificationLink.performance);
         }
 
         /// <summary>Pay out any career goal met since the last check (into the company cash, through the site on screen).</summary>
@@ -481,7 +574,13 @@ namespace WareFlow.Sim
         {
             var done = progress.goals ??= new List<string>();
             // the guided first shift has its own steps; goals met during it pay out when it ends
-            if (done.Count >= Goals.GOALS.Count || Active.state.tutorial.active) return;
+            if (Active.state.tutorial.active) return;
+            // once every goal is done, the career milestones take over
+            if (Goals.AllGoalsDone(progress))
+            {
+                CheckMilestones();
+                return;
+            }
             var facts = Goals.GoalFactsOf(States, progress);
             var met = Goals.GOALS.Filter(g => !done.Contains(g.id) && Goals.GoalStatus(g, facts).done);
             if (met.Count == 0) return;
@@ -495,11 +594,39 @@ namespace WareFlow.Sim
                 var g = met[i];
                 s.economy.cash += g.reward;
                 Helpers.AddLedger(ctx, LedgerKind.revenue, g.reward, $"Goal: {g.title}");
-                string after = i < met.Count - 1 ? "" : next != null ? $" Next: {next.title}." : " Every goal is done.";
+                string after = i < met.Count - 1 ? "" : next != null ? $" Next: {next.title}." : $" Every goal is done: the {Goals.MILESTONES_CHAPTER.ToLowerInvariant()} on the Goals tab keep going from here.";
                 Helpers.Notify(ctx, NotificationSeverity.success, $"Goal complete: {g.title}", $"{Format.FmtMoney(g.reward, true)} to the company.{after}", null, true, NotificationLink.goals);
             }
             ctx.fx.Add(new SoundEffect { id = SoundId.success });
             // into the company total now, so switching site and acting there before the next tick cannot drop it
+            Settle();
+        }
+
+        /// <summary>
+        /// The career milestones (Goals.LADDERS), once every goal is done: each ladder's next rung pays out when it is met,
+        /// one rung a ladder a check, told like a goal with the rung that comes after it.
+        /// </summary>
+        void CheckMilestones()
+        {
+            var facts = Goals.GoalFactsOf(States, progress);
+            var s = Active.state;
+            SimContext ctx = null;
+            foreach (var l in Goals.LADDERS)
+            {
+                int n = Goals.NextRung(progress, l);
+                double? target = l.target(n);
+                if (target == null || l.value(facts) < target.Value) continue;
+                progress.goals.Add(Goals.RungId(l, n));
+                double reward = l.reward(n, target.Value);
+                ctx ??= SimContext.Make(s, Active.effects, TICK);
+                s.economy.cash += reward;
+                Helpers.AddLedger(ctx, LedgerKind.revenue, reward, $"Milestone: {l.title(target.Value)}");
+                double? after = l.target(n + 1);
+                string next = after != null ? $" Next: {l.title(after.Value)}." : " That ladder is complete.";
+                Helpers.Notify(ctx, NotificationSeverity.success, $"Milestone: {l.title(target.Value)}", $"{Format.FmtMoney(reward, true)} to the company.{next}", null, true, NotificationLink.goals);
+            }
+            if (ctx == null) return;
+            ctx.fx.Add(new SoundEffect { id = SoundId.success });
             Settle();
         }
 

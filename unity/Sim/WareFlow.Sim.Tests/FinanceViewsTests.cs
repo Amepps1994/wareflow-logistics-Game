@@ -50,6 +50,10 @@ namespace WareFlow.Sim.Tests
             Assert.True(FinanceViews.IsReward(R("Day 1 target")));
             Assert.True(FinanceViews.IsReward(R("Day 128 target")));
             Assert.True(FinanceViews.IsReward(R("Mission: first shift")));
+            // the career milestones and the yearly peak's bonus, paid the same way (Network.CheckMilestones, the peak's grade)
+            Assert.True(FinanceViews.IsReward(R("Milestone: 1,000 shipments delivered")));
+            Assert.True(FinanceViews.IsReward(R("Peak season bonus (grade A)")));
+            Assert.False(FinanceViews.IsReward(R("Peak season bonus")));
             Assert.False(FinanceViews.IsReward(R("Delivered SHP-14")));
             Assert.False(FinanceViews.IsReward(R("Received SHP-3")));
             Assert.False(FinanceViews.IsReward(R("Collected SHP-9")));
@@ -273,6 +277,72 @@ namespace WareFlow.Sim.Tests
             Assert.Equal(f1.cashChange, Items(f1));
             // Net today is still the day record's net: rewards and purchases stay out of it
             Assert.Equal(JsMath.Round(s.economy.revenueToday) - JsMath.Round(s.economy.costsToday) - JsMath.Round(s.economy.penaltiesToday), f1.net);
+        }
+
+        [Fact(DisplayName = "a forklift sold back and the bank's rescue loan get rows of their own, and the lines still add up to what the cash did")]
+        public void ASaleAndTheRescueLoanAddUpToTheCashChange()
+        {
+            var st = InitialState.CreateInitialState(new NewGameOptions { tutorial = false, seed = 20481 });
+            Quiet(st);
+            var n = new Network(new List<GameState> { st }) { rescueLoan = true };
+            var s = n.Active.state;
+            s.economy.cash = 100000;
+            n.Spread(s);
+            var cmd = new GameCommands(n.Active);
+            var tally = new MoneyTally();
+            var f0 = View(s, tally);
+            double cash0 = s.economy.cash;
+            // a forklift bought, then sold back for less: a purchase and a sale of the day
+            Assert.True(cmd.PurchaseUpgrade(UpgradeId.buyForklift).ok);
+            var f = s.forklifts.Values.OrderByDescending(x => int.Parse(x.id.Substring(3))).First();
+            if (!string.IsNullOrEmpty(f.chargerId)) TaskSystem.LeaveCharger(s, f);
+            f.status = ForkliftStatus.idle;
+            var sold = cmd.SellForklift(f.id);
+            Assert.True(sold.ok, sold.message);
+            for (int i = 0; i < 60; i++) { n.Tick(); tally.Watch(s); }
+            var f1 = View(s, tally);
+            Assert.True(f1.sales > 0 && f1.purchases > f1.sales, $"bought {f1.purchases}, sold {f1.sales}");
+            Assert.Contains(f1.lines, l => l.label == "Sales: forklifts sold back" && l.amount == f1.sales);
+            Assert.Equal(s.economy.cash - cash0, f1.cashChange - f0.cashChange);
+            Assert.Equal(f1.cashChange, Items(f1));
+            // below the credit line (the cash set by hand, which no line books): the bank's loan comes in on the next tick
+            double drawn = CREDIT_LIMIT - 500 - s.economy.cash;
+            s.economy.cash += drawn;
+            n.Spread(s);
+            n.Tick();
+            tally.Watch(s);
+            Assert.NotNull(n.progress.loan);
+            var f2 = View(s, tally);
+            Assert.Equal(n.progress.loan.amount, f2.loans);
+            Assert.Contains(f2.lines, l => l.label == "Rescue loan from the bank" && l.amount == n.progress.loan.amount && l.tone == Tone.warn);
+            Assert.Equal(s.economy.cash - cash0 - drawn, f2.cashChange - f0.cashChange);
+            Assert.Equal(f2.cashChange, Items(f2));
+            // Net today is still the day record's net: the sale and the loan stay out of it
+            Assert.Equal(JsMath.Round(s.economy.revenueToday) - JsMath.Round(s.economy.costsToday) - JsMath.Round(s.economy.penaltiesToday), f2.net);
+        }
+
+        [Fact(DisplayName = "the loan's repayment at midnight is a row of the new day, money out")]
+        public void TheRepaymentIsMoneyOut()
+        {
+            var st = InitialState.CreateInitialState(new NewGameOptions { tutorial = false, seed = 20481 });
+            Quiet(st);
+            var n = new Network(new List<GameState> { st }) { rescueLoan = true };
+            var s = n.Active.state;
+            // just past midnight into day 2, with day 1 closed on $8,000 of takings
+            s.day = 2;
+            s.time = (86400 + 1800 - SHIFT_START_HOUR * 3600) / GAME_SECONDS_PER_SIM_SECOND;
+            Assert.Equal(2, Format.DayOf(s.time));
+            n.progress.loan = new RescueLoan { day = 1, amount = 10000, total = 11000, owed = 11000, repaidThrough = 0 };
+            s.economy.days.Add(new DayRecord { day = 1, revenue = 8000 });
+            s.economy.cash = 20000;
+            n.Spread(s);
+            var tally = new MoneyTally();
+            var f0 = View(s, tally);
+            n.CheckLoan();
+            var f1 = View(s, tally);
+            Assert.Equal(-2000, f1.loans - f0.loans);
+            Assert.Contains(f1.lines, l => l.label == "Rescue loan repaid" && l.amount == f1.loans && l.tone == Tone.bad);
+            Assert.Equal(-2000, f1.cashChange - f0.cashChange);
         }
 
         [Fact(DisplayName = "over the company's sites the cash changes add up to what the shared cash did, and each site says it is its own")]

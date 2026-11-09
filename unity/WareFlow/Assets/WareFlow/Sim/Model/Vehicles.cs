@@ -437,6 +437,8 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? serviceUntil;
         /// <summary>Sim time its last service ended: faults are caught for SERVICE.coverHours after it.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? servicedAt;
+        /// <summary>Its busyTime when its last service ended (WEAR counts the busy hours since); missing until its first service, when wear counts from new.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? serviceBusy;
         /// <summary>A service booked for tonight: it starts from this sim time, once the forklift is free.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? serviceAt;
 

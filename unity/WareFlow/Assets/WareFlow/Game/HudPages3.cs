@@ -522,6 +522,12 @@ namespace WareFlow.Game
             var text = StylePb.Text(v.volumeText, Theme.FsCaption, Theme.Ink600, 500);
             text.style.marginTop = 6;
             box.Add(text);
+            // graded by the share on time (A from 95%), with the best score of earlier years to beat
+            string gradeNote = $"Graded by the share on time: A from {Js.S(JsMath.Round(Peak.GRADE_ON_TIME[0] * 100))}% pays a {Js.S(JsMath.Round(Peak.GRADE_BONUS[0] * 100))}% bonus on the peak's revenue, B from {Js.S(JsMath.Round(Peak.GRADE_ON_TIME[1] * 100))}% pays {Js.S(JsMath.Round(Peak.GRADE_BONUS[1] * 100))}%.";
+            string bestNote = v.best != null ? $" Best to beat: {Format.FmtInt(v.best.Value)} shipments on time (year {Js.S((v.bestYear ?? 0) + 1)})." : "";
+            var grading = StylePb.Text(gradeNote + bestNote, Theme.FsXs, Theme.Ink500, 500);
+            grading.style.marginTop = 4;
+            box.Add(grading);
             if (!coming)
             {
                 var row = new VisualElement();
@@ -549,7 +555,8 @@ namespace WareFlow.Game
                 Ui.Kids(figures,
                     Figure("Shipped", Format.FmtInt(v.shipments)),
                     Figure("On time", v.onTime == null ? "–" : $"{Js.S(JsMath.Round(v.onTime.Value * 100))}%", v.onTime != null && v.onTime.Value < 0.9 ? Theme.Red700 : (Color?)null),
-                    Figure("Revenue", Format.FmtMoney(v.revenue, false, true)));
+                    Figure("Revenue", Format.FmtMoney(v.revenue, false, true)),
+                    Figure("Grade", v.grade ?? "–", v.grade != null && Peak.GradeRank(v.grade) >= 2 ? Theme.Red700 : (Color?)null));
                 box.Add(figures);
             }
             var crews = new VisualElement();
@@ -631,7 +638,30 @@ namespace WareFlow.Game
             row.style.marginTop = 8;
             var foot = Ui.Row(8);
             foot.style.marginTop = 7;
-            if (kind == DailyKind.profit)
+            if (kind == DailyKind.revenue)
+            {
+                double takings = d.revenue ?? 0;
+                row.Add(Ui.T($"Revenue today {StylePb.Strong(Format.FmtMoney(p.revenue))} / {Format.FmtMoney(takings)}", Theme.FsMeta, Theme.Ink600));
+                var bar = Ui.Bar(Math.Max(0, Math.Min(1, p.revenue / Math.Max(1, takings))), p.revenue >= takings ? Tone.good : Tone.info, -1, 4);
+                bar.tooltip = "Revenue towards the day's target";
+                bar.style.marginTop = 4;
+                row.Add(bar);
+                Ui.Kids(foot, Ui.Grow(StylePb.Text("What the deliveries and orders paid today, all sites", Theme.FsCaption, Theme.Ink400, 500)), Reward());
+            }
+            else if (kind == DailyKind.clean)
+            {
+                row.Add(Ui.T($"Shipments {StylePb.Strong($"{p.shipments}")} / {d.shipments}", Theme.FsMeta, Theme.Ink600));
+                var bar = Ui.Bar(Math.Min(1, (double)p.shipments / Math.Max(1, d.shipments)), p.shipments >= d.shipments ? Tone.good : Tone.info, -1, 4);
+                bar.tooltip = "Shipments towards the day's target";
+                bar.style.marginTop = 4;
+                row.Add(bar);
+                double allowed = d.penaltyShare ?? Daily.DAILY.cleanShare;
+                double share = p.revenue > 0 ? p.penalties / p.revenue : 0;
+                bool clean = p.penalties <= allowed * p.revenue + 1e-9;
+                var pen = StylePb.Text($"Penalties {Js.S(JsMath.Round(share * 100))}% of revenue {Col($"(at most {Js.S(JsMath.Round(allowed * 100))}%)", Theme.Ink400)}", Theme.FsCaption, clean ? Theme.Green700 : Theme.Red700, 600);
+                Ui.Kids(foot, Ui.Grow(pen), Reward());
+            }
+            else if (kind == DailyKind.profit)
             {
                 row.Add(Ui.T($"Net today {StylePb.Strong(Format.FmtMoney(p.net))} / {Format.FmtMoney(netTarget)}", Theme.FsMeta, Theme.Ink600));
                 var bar = Ui.Bar(Math.Max(0, Math.Min(1, p.net / Math.Max(1, netTarget))), p.net >= netTarget ? Tone.good : Tone.info, -1, 4);

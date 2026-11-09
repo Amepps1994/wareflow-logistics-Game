@@ -43,6 +43,13 @@ namespace WareFlow.Sim.UiModel
         public string chapter;
         public double earned;
         public int carried;
+        /// <summary>
+        /// Once every goal is done: each career milestone ladder's next rung (Goals.LADDERS), in the ladders' order, and
+        /// the rungs met so far with what they paid. Null and 0 before then.
+        /// </summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)] public List<GoalRow> milestones;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)] public int milestonesDone;
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)] public double milestonesEarned;
     }
 
     public sealed class UpgradeImpact
@@ -115,7 +122,7 @@ namespace WareFlow.Sim.UiModel
             foreach (var r in rows) earned += r.done && !r.carried ? r.reward : 0;
             var next = new List<GoalRow>();
             for (int i = 0; i < open.Count && i < show; i++) next.Add(open[i]);
-            return new GoalsView
+            var view = new GoalsView
             {
                 done = rows.Count - open.Count,
                 total = rows.Count,
@@ -125,6 +132,45 @@ namespace WareFlow.Sim.UiModel
                 earned = earned,
                 carried = rows.Count(r => r.carried),
             };
+            // every goal done: the card carries on with the career milestones (each ladder's next rung)
+            if (open.Count == 0 && Goals.AllGoalsDone(progress)) Milestones(view, facts, progress, show);
+            return view;
+        }
+
+        /// <summary>The chapter number the milestones' rows carry (after the goals' three).</summary>
+        public static int MILESTONES_CHAPTER_INDEX => Goals.GOAL_CHAPTERS.Length;
+
+        /// <summary>Each ladder's next rung as a row (closest to done first on the card), and the rungs met so far.</summary>
+        static void Milestones(GoalsView v, GoalFacts facts, Progress progress, int show)
+        {
+            v.milestonesDone = Goals.MilestonesMet(progress, out double paid);
+            v.milestonesEarned = paid;
+            var rungs = new List<GoalRow>();
+            foreach (var l in Goals.LADDERS)
+            {
+                int n = Goals.NextRung(progress, l);
+                double? target = l.target(n);
+                if (target == null) continue;
+                double value = Math.Min(l.value(facts), target.Value);
+                double share = target.Value > 0 ? JsMath.Round(Math.Max(0, Math.Min(1, value / target.Value)) * 100) / 100 : 0;
+                rungs.Add(new GoalRow
+                {
+                    id = Goals.RungId(l, n),
+                    chapter = MILESTONES_CHAPTER_INDEX,
+                    title = l.title(target.Value),
+                    detail = l.detail,
+                    reward = l.reward(n, target.Value),
+                    done = false,
+                    state = value > 0 ? GoalState.active : GoalState.available,
+                    share = share,
+                    progress = ProgressText(new GoalDef { format = l.format }, value, target.Value),
+                });
+            }
+            v.milestones = new List<GoalRow>(rungs);
+            rungs.StableSort((a, b) => b.share - a.share);
+            v.next = new List<GoalRow>();
+            for (int i = 0; i < rungs.Count && i < show; i++) v.next.Add(rungs[i]);
+            v.chapter = Goals.MILESTONES_CHAPTER;
         }
 
         static double? Whole(double? x) => x == null ? (double?)null : JsMath.Round(x.Value * 100);

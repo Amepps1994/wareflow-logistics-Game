@@ -270,6 +270,13 @@ namespace WareFlow.Sim.Commands
         }
 
         /// <summary>A preventive service now (the forklift must be free) or booked for tonight (Maintenance).</summary>
+        /// <summary>Sell a forklift the site bought back (the newest first, when it stands free).</summary>
+        public CommandResult SellForklift(string id)
+        {
+            var r = Maintenance.SellForklift(Ctx(), id);
+            return r.ok ? Ok(r.message) : Fail(r.message);
+        }
+
         public CommandResult ForkliftService(string id, bool tonight)
         {
             var c = Ctx();
