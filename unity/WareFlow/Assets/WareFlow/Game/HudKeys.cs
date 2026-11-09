@@ -22,7 +22,8 @@ namespace WareFlow.Game
     /// on QWERTZ the key where US has ] types +, and only zooms), and ` the debug panel with developer tools on. What a
     /// key that goes by where it sits types (pan, rotate, the speed digits) fires no shortcut (Keybinds.OnPositionalKey).
     /// Tab and Shift+Tab cycle through the trucks on site and the forklifts. Escape closes the top bar's menus, then the
-    /// orders menu, then stops following, then clears the selection, then closes the page. Nothing here runs behind the
+    /// orders menu, then takes back a truck's departure waiting to be confirmed, then stops following, then clears the
+    /// selection, then closes the page. Nothing here runs behind the
     /// title screen or while the player types in a field; touch on the world is read here too (HudControls).
     ///
     /// The panel's bar gets the Focus camera (F) and Follow with camera buttons, Collapse panel (a strip that brings it
@@ -363,11 +364,17 @@ namespace WareFlow.Game
             CamRequestFocus(next, false);
         }
 
-        /// <summary>Escape: the top bar's menus, then the orders menu, then follow mode, then the selection, then the open page (a dialog first: UpdateKeys).</summary>
+        /// <summary>Escape: the top bar's menus, then the orders menu, then a truck's departure waiting for its second press, then follow mode, then the selection, then the open page (a dialog first: UpdateKeys).</summary>
         void EscapeChain()
         {
             if (CloseTopMenus()) return;
             if (WorldMenuOpen) CloseWorldMenu();
+            else if (departConfirm.Key != null)
+            {
+                // "Confirm turn away" taken back: the truck stays, and so does its panel
+                departConfirm.Clear();
+                panelDirty = true;
+            }
             else if (camFollow != null) CamStopFollowing();
             else if (selected != null || tab != null) ClosePanel();
         }

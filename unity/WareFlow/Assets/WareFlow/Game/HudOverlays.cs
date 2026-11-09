@@ -438,7 +438,7 @@ namespace WareFlow.Game
 
         static readonly (string k, string v)[] HELP_ORDERS =
         {
-            ("Truck selected", "Right-click a dock to assign it, a staging bay to park, the gate to depart; its panel also holds or prioritises it"),
+            ("Truck selected", "Right-click a dock to assign it, a staging bay to park, the gate to depart; its panel also holds or prioritises it. Turning it away or sending it off short asks you to press again"),
             ("Forklift selected", "Right-click a pallet to pick it up, a rack slot to store, a dock to deliver, a truck at its door to unload or load, a charger to charge, the floor to drive there"),
             ("Pallet selected", "Use “Pick up with FL-xx” to send the nearest free forklift"),
             ("Dock selected", "Its panel sets what the door handles, repairs it, assigns a waiting truck or fits a conveyor to the sorting area"),
@@ -472,7 +472,7 @@ namespace WareFlow.Game
                 (new[] { "Space" }, "Pause / resume"),
                 (new[] { "1", "2", "3", "4" }, $"Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× slow to {Network.FAST_FORWARD_DECISION_SPEED}× for decisions); the number pad's 1, 2, 4 and 8 too"),
                 (new[] { K("focus") }, "Focus selected (press twice to follow, again to stop)"),
-                (new[] { "Esc" }, "Close a menu or this help, stop following, deselect, then close the open page"),
+                (new[] { "Esc" }, "Close a menu or this help, take back an order waiting to be confirmed, stop following, deselect, then close the open page"),
                 (new[] { "Tab" }, "Cycle trucks and forklifts (Shift+Tab back)"),
                 (new[] { K("nextIssue") }, $"Next thing that needs attention{back}"),
                 // by the character typed (HudKeys.Shortcut), wherever the layout puts it

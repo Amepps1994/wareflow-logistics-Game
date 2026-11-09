@@ -323,6 +323,8 @@ namespace WareFlow.Game
             // the orders menu closes once the selection or the page is not the one it was opened over (HudContextMenu)
             WatchWorldMenu();
             var s = runner.Net.Active.state;
+            // a truck's departure waiting for its second press lapses, or goes with another selection (HudSelectionTrucks)
+            WatchDepartConfirm(s);
             // the cutaway opens for something inside that is selected (the original's isInterior)
             var view = runner.GetComponent<WorldView>();
             if (view != null)

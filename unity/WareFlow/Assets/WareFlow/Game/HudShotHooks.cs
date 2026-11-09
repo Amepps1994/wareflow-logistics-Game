@@ -77,9 +77,32 @@ namespace WareFlow.Game
                 case "dayreport":
                     ShotDayReport(arg);
                     return true;
+                case "order":
+                    ShotPanelOrder(arg);
+                    return true;
                 default:
                     return false;
             }
+        }
+
+        /// <summary>
+        /// The selected truck's panel order pressed as its button presses it ("order:depart", "order:hold"); a two-step one
+        /// (Turn away, Dispatch part-loaded, Send away unfinished) only asks on its first press, and the same step again
+        /// within four seconds sends it. What came of it to the log.
+        /// </summary>
+        void ShotPanelOrder(string id)
+        {
+            var s = runner.Net.Active.state;
+            var t = selected != null && selected.kind == EntityKind.truck ? s.trucks[selected.id] : null;
+            if (t == null)
+            {
+                Debug.LogWarning($"WareFlow HUD shot: order:{id} needs a truck selected first (truck:first).");
+                return;
+            }
+            var a = YardOrders.TruckActions(s, t, runner.Commands, ViewTruckShipment).Find(x => x.id == id);
+            RunYardOrder(a);
+            bool asks = a != null && departConfirm.Armed(a.confirmKey, Time.unscaledTime);
+            Debug.Log($"WareFlow HUD shot: order:{id} ({t.id}) -> {(a == null ? "no such order" : asks ? $"asks first: \"{a.confirmLabel}\"" : $"\"{a.label}\" run; ping: \"{hudPingLabel?.text}\"")}");
         }
 
         /// <summary>
@@ -151,7 +174,11 @@ namespace WareFlow.Game
             Debug.Log($"WareFlow HUD shot: menu:{arg} ({kind} {id}) -> {m.title}{(m.subtitle != null ? $" / {m.subtitle}" : "")}{rows}");
         }
 
-        /// <summary>The open orders menu's row run as a click on it runs it ("menurun:0", or the start of its label: "menurun:Send to"); what came of it to the log.</summary>
+        /// <summary>
+        /// The open orders menu's row run as a click on it runs it ("menurun:0", or the start of its label: "menurun:Send to");
+        /// what came of it to the log. A two-step row (Turn away, Dispatch part-loaded, Send away unfinished) only asks on its
+        /// first run: the same step again confirms it.
+        /// </summary>
         void ShotMenuRun(string arg)
         {
             var items = worldMenuItems;
@@ -166,10 +193,13 @@ namespace WareFlow.Game
                 Debug.LogWarning($"WareFlow HUD shot: menurun:{arg} matches no row.");
                 return;
             }
-            string label = items[i].label;
-            bool off = items[i].disabled;
+            var it = items[i];
+            string label = it.label;
+            bool off = it.disabled;
             RunWorldMenuItem(i);
-            Debug.Log($"WareFlow HUD shot: menurun:{arg} -> \"{label}\"{(off ? " is off, not run" : $" run; ping: \"{hudPingLabel?.text}\"")}");
+            // a two-step order's first press only asks (the menu stays open on its Confirm row): the same step again confirms it
+            bool asks = !off && WorldMenuOpen && it.confirmKey != null && menuConfirm.Armed(it.confirmKey, Time.unscaledTime);
+            Debug.Log($"WareFlow HUD shot: menurun:{arg} -> \"{label}\"{(off ? " is off, not run" : asks ? $" asks first: \"{it.confirmLabel}\" (menurun:{arg} again confirms it)" : $" run; ping: \"{hudPingLabel?.text}\"")}");
         }
 
         static string ShotFirst(GameState s, EntityKind kind)

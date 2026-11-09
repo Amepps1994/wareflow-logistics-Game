@@ -32,7 +32,9 @@ object's Game Runner to go straight into a game (slot 1 if it holds a career; ti
   hold, priority, staging, send away; charge, automatic work, service; door repair, direction and conveyor); a double
   click also focuses the camera on it. Right-click (or a long press) opens the orders menu for what is under the
   pointer: the selected unit's orders aimed there (a truck to a dock, a staging bay or the gate; a forklift to a
-  pallet, a slot, a dock, a docked truck, a charger or the floor), then that thing's own actions.
+  pallet, a slot, a dock, a docked truck, a charger or the floor), then that thing's own actions. Turning a truck away,
+  dispatching it part-loaded or sending a delivery away unfinished asks first: the button (or the menu's row) turns into
+  Confirm …, a second press within four seconds sends it, and Escape takes it back.
 - Decisions come up as cards at the top of the left column, with their options and timer.
 - The career on screen is saved to its slot every 30 seconds of play, on Main menu (the account menu under the
   profile badge, top right) and on quitting
@@ -331,6 +333,9 @@ Steps for the states a player reaches only when something goes wrong or a key is
   day's report opens (with Settings' Day report on, as a fresh `-wareflowSaveDir` has it). `dayreport:last` opens the
   newest day's report again as the Performance tab's button and Y do (`dayreport:3` a day still on record;
   `dayreport:off` closes it as its × does); before the first midnight it logs why there is nothing to open.
+  `order:depart` presses the selected truck's panel order of that id (`order:hold`, `order:priority`, …): a
+  two-step one (Turn away, Dispatch part-loaded, Send away unfinished) only asks, and the same step again sends it;
+  `menurun:Turn away` likewise asks first in the orders menu.
 
 Recipes for them (the classic opening, seed 20481; the pick-up and report numbers were checked on the same game in
 the simulation):
