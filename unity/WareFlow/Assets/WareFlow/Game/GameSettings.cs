@@ -74,6 +74,7 @@ namespace WareFlow.Game
         public static bool ShowFps => Bool("showFps", false);
         /// <summary>A desktop game stops when you switch away (on by default, as the original desktop app).</summary>
         public static bool PauseInBackground => Bool("pauseInBackground", true);
+        /// <summary>Check for updates: the GitHub copy's launch check (on unless turned off). The Steam copy ignores it and shows no line for it (UpdateCheck.Offered, BuildChannel).</summary>
         public static bool UpdateCheck => Bool("updateCheck", true);
         public static string UiScale => Str("uiScale", "standard", Accessibility.UI_SCALE_IDS);
         /// <summary>The Graphics preset (GraphicsQuality): Ultra, High, Balanced or Low.</summary>

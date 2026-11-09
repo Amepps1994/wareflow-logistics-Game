@@ -8,8 +8,9 @@ namespace WareFlow.Game
     /// <summary>
     /// The HUD's own states for the batch pictures (Editor/HudShot): the account menu, Settings over the game, the search
     /// box with a query, the debug panel, the controls help, a player profile, a shortcut moved in Settings → Controls and
-    /// an upgrade bought as the Upgrades tab buys it. A profile and a moved shortcut are only written when the run was
-    /// given its own save folder (-wareflowSaveDir), so a picture never touches the player's.
+    /// an upgrade bought as the Upgrades tab buys it, the HUD hidden as its key hides it, and the debug panel's bookkeeping
+    /// row on a broken copy of the site. A profile and a moved shortcut are only written when the run was given its own
+    /// save folder (-wareflowSaveDir), so a picture never touches the player's.
     /// </summary>
     public sealed partial class Hud
     {
@@ -24,7 +25,13 @@ namespace WareFlow.Game
                     return true;
                 case "settings":
                     if (arg == "off") CloseSettingsOverGame();
-                    else OpenSettingsOverGame();
+                    else
+                    {
+                        OpenSettingsOverGame();
+                        // settings:GAME (a group's heading as drawn, in capitals) also scrolls Settings to that group;
+                        // settings:game and the rest open it as before
+                        if (arg.Length > 0 && arg == arg.ToUpperInvariant()) ShotScrollTo(arg);
+                    }
                     return true;
                 case "search":
                     if (arg == "off")
@@ -45,6 +52,14 @@ namespace WareFlow.Game
                     return true;
                 case "help":
                     if ((arg == "on") != HelpOpen) ToggleHelp();
+                    return true;
+                case "hidehud":
+                    // the HUD hidden as its key hides it, its note held for the picture ("hidehud:on": its three seconds can pass
+                    // before the editor takes it), or without the note ("hidehud:quiet": the world alone), or shown again ("hidehud:off")
+                    if (arg == "off") ShowHud();
+                    else HideHud(arg == "quiet" ? 0 : 60);
+                    string hid = hudHide.Hidden ? (hudHide.NoteShown(Time.unscaledTime) ? "hidden, note up" : "hidden") : arg == "off" ? "shown" : "shown (refused while something needs the HUD)";
+                    Debug.Log($"WareFlow HUD shot: hidehud:{arg} -> {hid}");
                     return true;
                 case "profile":
                     if (!GameRunner.SaveDirOverridden)
@@ -80,9 +95,55 @@ namespace WareFlow.Game
                 case "order":
                     ShotPanelOrder(arg);
                     return true;
+                case "problem":
+                    // the title screen's notice after a run that did not close, and Settings → Advanced's problem report (HudProblemReport)
+                    ShotProblem(arg);
+                    return true;
+                case "books":
+                    ShotBooks(arg);
+                    return true;
                 default:
                     return false;
             }
+        }
+
+        /// <summary>
+        /// The debug panel's bookkeeping row for a picture (after debug:on): "books:broken" checks a copy of the site on screen
+        /// with a lane lock held by a forklift that does not exist and a racked pallet put on a truck that is not there (three
+        /// problems; the game itself is left as it is) and holds that result on show for a minute; "books:now" checks the
+        /// game at once. What came of it to the log.
+        /// </summary>
+        void ShotBooks(string arg)
+        {
+            var net = runner.Net;
+            if (net == null)
+            {
+                Debug.LogWarning($"WareFlow HUD shot: books:{arg} needs a game on screen.");
+                return;
+            }
+            double now = Time.unscaledTimeAsDouble;
+            if (!ReferenceEquals(net, invariantNet))
+            {
+                invariantNet = net;
+                invariantWatch.Reset();
+            }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            if (arg == "broken")
+            {
+                // a copy through the game's JSON, so the broken state is never the one being played
+                var copy = Json.Parse<GameState>(Json.Stringify(net.Active.state));
+                copy.locks["test:zone"] = "FL-99";
+                var racked = copy.pallets.Find(p => p.loc is PalletInSlot);
+                if (racked != null) racked.loc = new PalletOnTruck("TRK-0000");
+                invariantWatch.Check(new[] { copy }, now);
+                // HudShot takes the picture 45 frames and 1.5 s after the step at the soonest: keep the real check off it
+                invariantWatch.CheckAt(now + 60);
+            }
+            else invariantWatch.Check(net.States, now);
+            invariantMs = sw.Elapsed.TotalMilliseconds;
+            debugRefreshAt = 0;
+            string detail = invariantWatch.Detail.Replace("\n", " | ");
+            Debug.Log($"WareFlow HUD shot: books:{arg} -> {invariantWatch.Summary}{(detail != "" ? ": " + detail : "")}");
         }
 
         /// <summary>

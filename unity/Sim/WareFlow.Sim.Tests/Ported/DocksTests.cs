@@ -7,7 +7,7 @@ using Xunit;
 using static WareFlow.Sim.Config.Balance;
 using static WareFlow.Sim.Tests.Ported.Group1Helpers;
 using static WareFlow.Sim.Tests.Ported.Harness;
-using static WareFlow.Sim.Tests.Ported.Invariants;
+using static WareFlow.Sim.Invariants;
 
 namespace WareFlow.Sim.Tests.Ported
 {

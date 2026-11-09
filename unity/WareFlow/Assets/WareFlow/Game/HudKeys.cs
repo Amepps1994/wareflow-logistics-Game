@@ -18,12 +18,13 @@ namespace WareFlow.Game
     /// Upgrades and Performance tabs, G the goals, B the dock schedule, Y the last day report (each again to close), V closes the
     /// open page or brings it back, R resets the camera, O shows the whole site, I the Operations view (again to go
     /// back), C turns the roof auto → open → closed, L the labels smart → all → off, / the search box, H (and ?) the
-    /// controls help; + and − zoom, [ and ] the previous or next site (by the character too, as the original read them:
-    /// on QWERTZ the key where US has ] types +, and only zooms), and ` the debug panel with developer tools on. What a
-    /// key that goes by where it sits types (pan, rotate, the speed digits) fires no shortcut (Keybinds.OnPositionalKey).
-    /// Tab and Shift+Tab cycle through the trucks on site and the forklifts. Escape closes the top bar's menus, then the
-    /// orders menu, then takes back a truck's departure waiting to be confirmed, then stops following, then clears the
-    /// selection, then closes the page. Nothing here runs behind the
+    /// controls help, X hides the whole HUD for a screenshot (again to show it); + and − zoom, [ and ] the previous or
+    /// next site (by the character too, as the original read them: on QWERTZ the key where US has ] types +, and only
+    /// zooms), and ` the debug panel with developer tools on. What a key that goes by where it sits types (pan, rotate,
+    /// the speed digits) fires no shortcut (Keybinds.OnPositionalKey). Tab and Shift+Tab cycle through the trucks on
+    /// site and the forklifts. With the HUD hidden Escape only shows it again; otherwise it closes the top bar's menus,
+    /// then the orders menu, then takes back a truck's departure waiting to be confirmed, then stops following, then
+    /// clears the selection, then closes the page. Nothing here runs behind the
     /// title screen or while the player types in a field; touch on the world is read here too (HudControls).
     ///
     /// The panel's bar gets the Focus camera (F) and Follow with camera buttons, Collapse panel (a strip that brings it
@@ -92,8 +93,9 @@ namespace WareFlow.Game
                 rig.inputBlocked = title;
                 rig.keysBlocked = typing || binding;
                 rig.arrowsBlocked = WorldMenuOpen;
-                // a panel coming or going must not slide the world; the first framing and the title screen centre in the free area instead
-                rig.SetInsets(title ? Vector4.zero : HudInsets(), !title && camInsetsSynced);
+                // a panel coming or going must not slide the world; the first framing and the title screen centre in the free
+                // area instead; with the HUD hidden for a screenshot the whole window is free (the world does not slide then either)
+                rig.SetInsets(title || hudHide.Hidden ? Vector4.zero : HudInsets(), !title && camInsetsSynced);
                 camInsetsSynced = true;
             }
             // follow mode lasts while the rig follows and the selection is what it follows (a drag, a reset or the vehicle leaving end it)
@@ -118,6 +120,14 @@ namespace WareFlow.Game
             }
             if (kb == null || title || typing)
             {
+                typedChars.Clear();
+                return;
+            }
+            // the HUD hidden for a screenshot: Escape brings it back and does nothing else (the chain below waits for the next
+            // press, so a selection or a page is not lost to a press meant for the HUD)
+            if (hudHide.Hidden && kb.escapeKey.wasPressedThisFrame)
+            {
+                ShowHud();
                 typedChars.Clear();
                 return;
             }
@@ -195,6 +205,10 @@ namespace WareFlow.Game
             // the character typed, as the switch below knows it: a shortcut moved to another key (Settings → Controls)
             // arrives as its default character, and its default key is then inert (Keybinds.Resolve)
             string lower = Keybinds.Resolve(char.ToLowerInvariant(ch).ToString(), Keybinds.Current);
+            // with the HUD hidden for a screenshot, a key that opens or changes something on it (a page, a card, the labels,
+            // search, the help, the debug panel with developer tools on) brings it back first and then does what it does; the
+            // camera's keys work on with it hidden, so the picture can be framed (HudHide.BringsBack)
+            if (hudHide.Hidden && HudHide.BringsBack(lower) && (lower != "`" || DevToolsOn)) ShowHud();
             var rig = CamRig;
             switch (lower)
             {
@@ -273,11 +287,18 @@ namespace WareFlow.Game
                     GameSettings.Set("labels", LABEL_NEXT.TryGetValue(GameSettings.Labels, out var labels) ? labels : "smart");
                     return;
                 case "/":
-                    FocusSearch();
+                    // (the key that has just brought the HUD back: the box takes the cursor next frame, once it is drawn again,
+                    // as a field out of sight cannot take the keys: WatchHudHidden)
+                    if (hudShownFrame == Time.frameCount) searchAfterShow = true;
+                    else FocusSearch();
                     return;
                 case "h":
                 case "?":
                     ToggleHelp();
+                    return;
+                case "x":
+                    // the whole HUD hidden for a screenshot, or shown again (Escape shows it too)
+                    ToggleHudHidden();
                     return;
                 case "`":
                     // the debug panel, with developer tools on (HudDebug)
@@ -605,6 +626,119 @@ namespace WareFlow.Game
                 if (panelStripBtn.tooltip != tip) panelStripBtn.tooltip = tip;
                 // blue while a selection waits in the collapsed panel
                 StyleRp.Repaint(panelStripBtn);
+            }
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // The HUD hidden for a screenshot (the hide key, X unless Settings → Controls moves it; the rules are HudHide's)
+
+        readonly HudHide hudHide = new HudHide();
+        /// <summary>The note at the top of the window that says how to bring the HUD back, drawn over the hidden rest.</summary>
+        Label hudHiddenNote;
+        /// <summary>The career on screen when the HUD was hidden: another one shows it again.</summary>
+        Network hudHiddenNet;
+        /// <summary>The frame the HUD was last shown again.</summary>
+        int hudShownFrame = -10;
+        /// <summary>The search key brought the HUD back: the box takes the cursor once the HUD is drawn again (next frame).</summary>
+        bool searchAfterShow;
+
+        /// <summary>The HUD is hidden for a screenshot (the world goes on drawing).</summary>
+        public bool HudHidden => hudHide.Hidden;
+
+        /// <summary>The note, over everything (it takes no pointer), out of sight until the HUD hides.</summary>
+        void BuildHudHiddenNote(VisualElement root)
+        {
+            // the command ping's look (ContextMenu.module.css .ping): white semibold at the meta size on ink, top middle
+            hudHiddenNote = StyleOv.T("", Theme.FsMeta, Theme.Paper, 600, false);
+            hudHiddenNote.name = "HUD hidden";
+            hudHiddenNote.pickingMode = PickingMode.Ignore;
+            hudHiddenNote.style.position = Position.Absolute;
+            hudHiddenNote.style.top = 16;
+            hudHiddenNote.style.left = new Length(50, LengthUnit.Percent);
+            hudHiddenNote.style.translate = new Translate(new Length(-50, LengthUnit.Percent), new Length(0, LengthUnit.Pixel));
+            hudHiddenNote.style.backgroundColor = StyleTs.Alpha(Theme.Ink900, 0.88f);
+            Ui.Round(hudHiddenNote, 9);
+            Ui.Pad(hudHiddenNote, 6, 12);
+            hudHiddenNote.style.display = DisplayStyle.None;
+            root.Add(hudHiddenNote);
+        }
+
+        /// <summary>
+        /// Something that needs the HUD on screen, so it never stays hidden over it: the title screen, a dialog over the game
+        /// (the help, the game over, Settings or the account menu), the orders menu, a key binding waiting, a field taking the
+        /// keys, or (`freshDecision`) a decision just come up on the site on screen, whose card has a timer.
+        /// </summary>
+        bool HudNeeded(bool freshDecision) => runner.InTitle || OverlayOpen || WorldMenuOpen || bindListening != null || TypingInHud() || freshDecision;
+
+        /// <summary>The hide key: show the hidden HUD again, or hide it.</summary>
+        void ToggleHudHidden()
+        {
+            if (!ShowHud()) HideHud();
+        }
+
+        /// <summary>
+        /// Hide the whole HUD for a screenshot: nothing of it drawn and nothing of it under the pointer (a click, the wheel and
+        /// a drag are the world's), its layout kept so nothing moves when it comes back; the world, the camera's keys, Tab,
+        /// Space and the speed keys go on. The note naming the key that brings it back stays up `noteSeconds` (none at 0).
+        /// Refused while something needs the HUD (HudNeeded). False when it did not hide.
+        /// </summary>
+        bool HideHud(float noteSeconds = HudHide.NOTE_SECONDS)
+        {
+            var root = doc != null ? doc.rootVisualElement : null;
+            if (root == null || hudHiddenNote == null || runner?.Net == null) return false;
+            if (!hudHide.Hide(Time.unscaledTime, HudNeeded(false), noteSeconds, readingPause.Held)) return false;
+            hudHiddenNet = runner.Net;
+            searchAfterShow = false;
+            // the bar's menus go (they would come back open), so does the hover hint, and no control keeps the keys: Space
+            // or Enter must not press a button out of sight
+            CloseTopMenus();
+            HideTooltip();
+            hudHasKeys = false;
+            root.panel?.focusController?.focusedElement?.Blur();
+            // inherited by everything in it but the note, which is drawn on its own (the title screen's pass over the HUD's
+            // parts may have set the note's visibility since: set again each time)
+            root.style.visibility = Visibility.Hidden;
+            // the labels set their own visibility: their layer goes now, not a frame late (UpdateLabels keeps it gone)
+            if (labelLayer != null) labelLayer.style.display = DisplayStyle.None;
+            string key = Keybinds.CapIfFires("hideHud");
+            hudHiddenNote.text = key != null ? $"HUD hidden · {key} or Esc shows it" : "HUD hidden · Esc shows it";
+            hudHiddenNote.style.visibility = Visibility.Visible;
+            hudHiddenNote.style.display = hudHide.NoteShown(Time.unscaledTime) ? DisplayStyle.Flex : DisplayStyle.None;
+            hudHiddenNote.BringToFront();
+            return true;
+        }
+
+        /// <summary>The HUD drawn again just as it was (true when it was hidden). The only way back: hudHide.Show alone would leave the root hidden.</summary>
+        bool ShowHud()
+        {
+            if (!hudHide.Show()) return false;
+            hudShownFrame = Time.frameCount;
+            var root = doc != null ? doc.rootVisualElement : null;
+            if (root != null) root.style.visibility = StyleKeyword.Null;
+            if (hudHiddenNote != null) hudHiddenNote.style.display = DisplayStyle.None;
+            // the panel was not drawn while hidden (UpdatePanel): drawn at once
+            panelDirty = true;
+            return true;
+        }
+
+        /// <summary>
+        /// Every frame, after the top bar's decision watch and Pause while reading (HudAccess): the hidden HUD comes back for
+        /// whatever needs it (HudNeeded, a decision just come up on the site on screen among them), for the game held for a
+        /// page that opened while it was hidden (the day report at midnight: HudHide.MustShow) and for another career on
+        /// screen; the note goes when its time is up; the search key that brought the HUD back puts the cursor in the box
+        /// now it is drawn.
+        /// </summary>
+        void WatchHudHidden(Network net)
+        {
+            if (hudHide.Hidden)
+            {
+                if (net != hudHiddenNet || hudHide.MustShow(HudNeeded(decisionsFresh.Count > 0), readingPause.Held)) ShowHud();
+                else if (hudHiddenNote != null && hudHiddenNote.style.display == DisplayStyle.Flex && !hudHide.NoteShown(Time.unscaledTime)) hudHiddenNote.style.display = DisplayStyle.None;
+            }
+            if (searchAfterShow && Time.frameCount > hudShownFrame)
+            {
+                searchAfterShow = false;
+                if (!hudHide.Hidden && !runner.InTitle && !OverlayOpen) FocusSearch();
             }
         }
     }

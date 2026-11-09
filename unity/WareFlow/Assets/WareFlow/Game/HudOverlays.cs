@@ -503,6 +503,8 @@ namespace WareFlow.Game
                 (new[] { K("operations") }, "Operations view: docks, racks and sorting with the roof lifted (again to go back)"),
                 (new[] { K("roof") }, "Roof: auto / open / closed"),
                 (new[] { K("labels") }, "Labels: smart / all / off"),
+                // appended to the shortcuts last (Keybinds), so it can be left without a key of its own: a dash then, as the tab keys
+                (new[] { N("hideHud") }, "Hide the HUD for a screenshot; again or Esc shows it, and so do a decision, a dialog or a key that opens a page (the camera's keys, Space and the speeds work with it hidden)"),
                 (new[] { K("search") }, "Search"),
                 (new[] { K("help"), "?" }, "This help (the keys can be changed in Settings → Controls)"),
             };

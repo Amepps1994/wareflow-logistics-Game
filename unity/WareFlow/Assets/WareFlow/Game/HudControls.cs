@@ -61,6 +61,9 @@ namespace WareFlow.Game
             // the newest day report again once its card is closed (HudOverlays.ToggleLastReport), Y for yesterday's. Last
             // for the same reason as the tab keys
             new Def("lastReport", "Last day report (again to close)", "y"),
+            // the whole HUD hidden for a screenshot while the world goes on (HudKeys, HudHide), X for "no HUD": again or
+            // Escape shows it. Last for the same reason as the tab keys
+            new Def("hideHud", "Hide the HUD for a screenshot (again or Esc to show it)", "x"),
         };
 
         /// <summary>The tab each tab shortcut opens (G and B open Goals and the Dock schedule).</summary>
@@ -334,6 +337,9 @@ namespace WareFlow.Game
             return cut > 0 ? label.Substring(0, cut) : label;
         }
 
+        /// <summary>A label as it reads inside a sentence: its first letter in lower case, the rest as written ("Hide the HUD" → "hide the HUD").</summary>
+        static string LowerFirst(string s) => string.IsNullOrEmpty(s) ? s : char.ToLowerInvariant(s[0]) + s.Substring(1);
+
         /// <summary>A label and its control on one line, as the other settings are laid out (HudTitle's Line: primitives' .field).</summary>
         static void ControlsLine(VisualElement c, string label, VisualElement control) => c.Add(StyleTs.Field(label, null, control));
 
@@ -396,7 +402,8 @@ namespace WareFlow.Game
             if (other != null && other != bindListening)
             {
                 bool opens = other == "help" || other == "lastReport" || other.StartsWith("tab", StringComparison.Ordinal);
-                bindNote = $"{Keybinds.KeyCap(key)} already {(opens ? "opens the" : "does")} {Short(Keybinds.DefOf(other).label).ToLowerInvariant()}.";
+                // (the label's first letter only: "hide the HUD", not "hide the hud")
+                bindNote = $"{Keybinds.KeyCap(key)} already {(opens ? "opens the" : "does")} {LowerFirst(Short(Keybinds.DefOf(other).label))}.";
                 return;
             }
             var def = Keybinds.DefOf(bindListening);

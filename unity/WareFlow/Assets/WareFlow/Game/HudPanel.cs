@@ -336,7 +336,8 @@ namespace WareFlow.Game
                 // when the yard autopilot docked the delivery after a hand-over: the player is elsewhere, HudTutorial)
                 view.wantInterior = (selected != null && Describe.IsInterior(s, selected)) || (s.tutorial != null && s.tutorial.active && s.tutorial.step == Tutorial.TUTORIAL_STEP.unload && !tutorialStepByAutopilot);
                 view.selection = selected;
-                view.hover = Hovered(s);
+                // (no hover brackets in the world with the HUD hidden for a screenshot: a resting pointer would draw them)
+                view.hover = hudHide.Hidden ? null : Hovered(s);
             }
             if (Time.unscaledTime >= badgeRefreshAt)
             {
@@ -349,8 +350,9 @@ namespace WareFlow.Game
             panel.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
             UpdatePanelBar(open);
             if (!open) return;
-            // collapsed to its strip (HudKeys.cs): nothing to draw, and drawn at once when it is shown again
-            if (panelCollapsed)
+            // collapsed to its strip, or hidden with the HUD for a screenshot (HudKeys.cs): nothing to draw, and drawn at once
+            // when it is shown again
+            if (panelCollapsed || hudHide.Hidden)
             {
                 panelDirty = true;
                 return;
@@ -430,6 +432,8 @@ namespace WareFlow.Game
         /// <summary>Is the pointer over a piece of the HUD (so a click there is not a click in the world)?</summary>
         bool OverHud(Vector2 screen)
         {
+            // hidden for a screenshot (HudKeys): the whole window is the world's (its note takes no pointer)
+            if (hudHide.Hidden) return false;
             var p = doc.rootVisualElement?.panel;
             if (p == null) return false;
             var at = RuntimePanelUtils.ScreenToPanel(p, new Vector2(screen.x, Screen.height - screen.y));

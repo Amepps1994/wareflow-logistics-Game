@@ -19,7 +19,8 @@ namespace WareFlow.Game
     ///  - a minimised window saves the career on screen and stops until it comes back, as the original's page did when
     ///    its window was hidden (whatever Pause in the background says).
     /// Nothing here runs in the editor, in batch mode or in a check of a build (-wareflowSmoke, -wareflowBench,
-    /// -wareflowLeakCheck), whose window is left as Unity opens it (Unity's -screen-width and -screen-height set it).
+    /// -wareflowLeakCheck, -wareflowSaveCheck), whose window is left as Unity opens it (Unity's -screen-width and
+    /// -screen-height set it).
     /// </summary>
     public sealed class WindowState : MonoBehaviour
     {
@@ -65,24 +66,25 @@ namespace WareFlow.Game
 
         /// <summary>
         /// window-state.json beside settings.json, or null while the data folder is not known yet. Worked out as
-        /// GameRunner.SaveDir is (the -wareflowSaveDir folder, else saves/ in the data folder) without asking it: SaveDir
-        /// keeps the first answer for the whole game, and this is asked before the engine is fully up.
+        /// GameRunner.SaveDir is (the -wareflowSaveDir folder, else saves/ in the pinned data folder, GameRunner.DataDir)
+        /// without asking SaveDir: it keeps the first answer for the whole game, and this is asked before the engine is
+        /// fully up.
         /// </summary>
         static string StatePath()
         {
             if (GameRunner.SaveDirOverridden) return Path.Combine(GameRunner.SaveDir, FILE);
-            string data = Application.persistentDataPath;
-            return string.IsNullOrEmpty(data) ? null : Path.Combine(data, "saves", FILE);
+            string data = GameRunner.DataDir;
+            return string.IsNullOrEmpty(data) ? null : Path.Combine(data, DataFolder.SAVES, FILE);
         }
 
-        /// <summary>A Windows player playing for real (not the editor, a batch run or a check of the build).</summary>
-        static bool Wanted
+        /// <summary>A Windows player playing for real (not the editor, a batch run or a check of the build); ProblemReporter's running marker asks it too.</summary>
+        internal static bool Wanted
         {
             get
             {
                 if (Application.platform != RuntimePlatform.WindowsPlayer || Application.isBatchMode) return false;
                 var args = Environment.GetCommandLineArgs();
-                return Array.IndexOf(args, "-wareflowSmoke") < 0 && Array.IndexOf(args, "-wareflowShot") < 0 && !BenchRun.Requested && !LeakCheck.Requested;
+                return Array.IndexOf(args, "-wareflowSmoke") < 0 && Array.IndexOf(args, "-wareflowShot") < 0 && !BenchRun.Requested && !LeakCheck.Requested && !SaveCheck.Requested;
             }
         }
 

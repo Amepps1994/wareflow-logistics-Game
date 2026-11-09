@@ -11,8 +11,10 @@ namespace WareFlow.Game
     /// than this one the HUD says so, with a button that opens the release page. Nothing is downloaded or installed; the
     /// player runs the new installer, and the saves carry over. A check that failed (offline at launch) is made again the
     /// next time it is asked for. The player's "Check for updates" setting (<c>updateCheck</c>, on unless turned off) is
-    /// honoured by the caller. Releases are compared with this copy's version, <see cref="Current"/> (2.0.0 for the first
-    /// Unity game, so the original's 1.x releases are never offered to it).
+    /// honoured by the caller. The Steam copy (BuildChannel) has none of this: Steam keeps it up to date, so Start never
+    /// asks GitHub there and Settings shows no line for it (<see cref="Offered"/>). Releases are compared with this
+    /// copy's version, <see cref="Current"/> (2.0.0 for the first Unity game, so the original's 1.x releases are never
+    /// offered to it).
     /// </summary>
     public static class UpdateCheck
     {
@@ -35,16 +37,23 @@ namespace WareFlow.Game
 
         static Task<Found> pending;
 
+        /// <summary>
+        /// This copy has the update check at all: the GitHub copy does; the Steam copy, which Steam keeps up to date, never
+        /// asks GitHub and shows no Check for updates line (BuildChannel).
+        /// </summary>
+        public static bool Offered => !BuildChannel.Steam;
+
         /// <summary>Start the check (once; again only after a failed one) against this copy's version.</summary>
         public static void Start() => Start(Current);
 
         /// <summary>
         /// Start the check (once; again only after a failed one) against the version given (the HUD passes
         /// Application.version); one that is not a version (an editor whose Player Settings were never built) counts as
-        /// <see cref="Current"/>.
+        /// <see cref="Current"/>. Nothing at all in the Steam copy, whoever asks.
         /// </summary>
         public static void Start(string current)
         {
+            if (!Offered) return;
             if (pending != null && !pending.IsFaulted && !pending.IsCanceled) return;
             string mine = IsVersion(current) ? current : Current;
             pending = Task.Run(() => Check(mine));

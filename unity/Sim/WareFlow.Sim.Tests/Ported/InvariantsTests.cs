@@ -4,12 +4,13 @@ using Newtonsoft.Json.Linq;
 using Xunit;
 using Xunit.Sdk;
 using static WareFlow.Sim.Tests.Ported.Harness;
-using static WareFlow.Sim.Tests.Ported.Invariants;
+using static WareFlow.Sim.Invariants;
 
 namespace WareFlow.Sim.Tests.Ported
 {
     /// <summary>
-    /// The C# invariants (Ported/Invariants.cs) against tests/invariants.ts on the TypeScript game
+    /// The C# invariants (Sim/Simulation/Invariants.cs, the one copy the tests, the tools and the game share) against
+    /// tests/invariants.ts on the TypeScript game
     /// (Fixtures/harness-ts.json.gz, made by Dump/harness-dump.ts): whole games checked every ten game minutes, with the
     /// footprints of the forklifts near each other; two forklifts set at a grid of offsets and headings; and four states
     /// broken one way at a time, where every check must say what the original says, word for word.
