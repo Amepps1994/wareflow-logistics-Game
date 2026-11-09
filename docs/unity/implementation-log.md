@@ -396,3 +396,52 @@ package first (`0038713`, `1d0f78f`, `253c36d`, `469ed31`, `18aa0fe`, `26d47ab`,
 (`TutorialState.stepAt`, `handoverAt`, `ownAssignWait`) are optional and ignored by older builds; the save format is
 otherwise unchanged. The review-round fixes after the merge (`b6bd08f` to `c4a8078`) are plain commits on top: revert
 them newest first, before P5.
+
+## 9. After 2.2.0, phase 1: Clear and safe (2026-11-09)
+
+The first phase of the [post-2.2.0 build plan](../../briefs/next-2.3/plan.md), on branch `claude/project-thread-bn7eyw`
+in `.worktrees\next-2.3` (off main `80ca2c3`), built on Andrew's PC. Report and pictures:
+[briefs/next-2.3/README.md](../../briefs/next-2.3/README.md). Nothing pushed.
+
+### 9.1 How the work was done
+
+1. Before pictures with HudShot on 2.2.0's code (a `scroll:Heading` step added first, `81f0c6d`).
+2. Eight read-only researchers, one per item, each returning a plan checked against the code (dispatcher, ledger,
+   tutorial timers, keybinds); the items were then built one after another in the one worktree, each in its own commit
+   (the three guided-shift items share one), with the Unity project compiled after each.
+3. An independent review: one reviewer per item and a skeptic per finding (11 confirmed, 1 refuted), the fixes, then a
+   second review of the fixes (6 confirmed), fixed in `b60b317` with tests.
+4. The whole suite, acceptance and peaks on the tip, a player build with `-wareflowSmoke`, after pictures.
+
+### 9.2 What changed (by item)
+
+| Item | Where | Status |
+| --- | --- | --- |
+| WAIT-1 wait text | `Sim/UiModel/Waiting.cs` (NotTaken, NextRound, BusyRelays), `Game/WorldMarkers.cs` (cause read once a tick); `DockWaitTests` | VERIFIED (tests; ViewTests' recordings unchanged) |
+| FIN-1 finances | `Sim/UiModel/FinanceViews.cs` (Today, PenaltiesAtRisk, MoneyTally), `Game/HudPages3.cs`, `Game/HudOverlays.cs`; `FinanceViewsTests` | VERIFIED (tests, picture) |
+| Confirm | `Sim/UiModel/ConfirmGate.cs`, `DepartOrders.cs`, `Game/HudSelectionTrucks.cs`, `HudContextMenu.cs`, `StyleRp.cs`, `HudKeys.cs`; `DepartConfirmTests` | VERIFIED (tests, pictures); not tried by hand |
+| Day report again | `Sim/UiModel/DayReport.cs` (LastReportLink; YourChoices for an older day), `Game/HudOverlays.cs`, `HudPages.cs`, `HudPages3.cs`, `HudTitle.cs`; `DayReportLinkTests` | VERIFIED (tests, pictures) |
+| Guided shift wording | `Sim/UiModel/TutorialCopy.cs`, `TutorialContext.cs`, `Game/HudTutorial.cs`, `HudOverlays.cs` (help paragraph); `FirstShiftDoorTests` | VERIFIED (tests, pictures) |
+| Guided shift edges | `Sim/UiModel/TutorialContext.cs` (ShiftHoldsTheYard, AutopilotHeldByTheShift, WatchTheDelivery), `DelayViews.cs`, `Game/HudTutorial.cs`, `HudPanel.cs`, `HudContextMenu.cs`, `HudTopBar.cs`; `FirstShiftDoorTests` | VERIFIED (tests) |
+| Pause while reading | `Game/Accessibility.cs` (ReadingPages, Step), `Game/HudAccess.cs`, `TutorialCopy.ReadingStep`, `TutorialContext.ReadingCard`; `AccessibilityTests`, `FirstShiftDoorTests` | VERIFIED (tests); not tried by hand |
+| Tab keys | `Game/HudControls.cs` (SHORTCUTS, Fires, CapIfFires, FreeLetters), `HudKeys.cs`, `HudPanel.cs`, `HudOverlays.cs` | CODE REVIEWED and compiled; pictures; not tried by hand |
+
+### 9.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite on the tip (`b60b317`) | **974 passed, 23 skipped, 0 failed of 997** (27 min); 2.2.0 had 925 | VERIFIED |
+| Full suite before the review fixes (`9860952`) | 965 passed, 23 skipped, 0 failed of 988 (30 min) | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 426 of 426 values equal the baseline | VERIFIED |
+| Game code compiles against Unity 6000.6.8f1 | 0 warnings, 0 errors | VERIFIED |
+| Windows player build and `-wareflowSmoke` | 103 MB; picture written, 0 errors logged | VERIFIED |
+| HudShot pictures | 8 in `briefs/next-2.3/pictures` | VERIFIED |
+
+Not run: a person playing; a bench (no rendering change).
+
+### 9.4 Rollback
+
+Every commit is a plain commit on the branch; revert newest first (`b60b317` the review fixes, then `9860952`,
+`8e5687b`, `b6be146`, `c0ee8c1`, `bd3354c`, `81f0c6d`, `1d1dbe4`). No save field, setting default or simulation
+behaviour changed, so nothing else needs undoing.
