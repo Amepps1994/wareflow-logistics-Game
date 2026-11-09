@@ -81,13 +81,16 @@ $git = Get-GitSource
 # Assets had uncommitted changes then. An upload goes by this, not by the commit the depot was staged at.
 $stamp = $null
 try { $stamp = [IO.File]::ReadAllText((Join-Path $DepotDir 'WareFlow_Data/build-info.json')) | ConvertFrom-Json } catch { $stamp = $null }
+# ConvertFrom-Json reads the stamp's ISO time as a date, which [string] would write as 11/09/2026 13:05:49: keep it ISO
+$builtAt = if ($stamp -and $stamp.PSObject.Properties['builtAt']) { $stamp.builtAt } else { $null }
+if ($builtAt -is [DateTime]) { $builtAt = $builtAt.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture) }
 $extra = [ordered]@{
     product    = $id.ProductName
     version    = $id.Version
     unity      = $id.UnityVersion
     channel    = $result.Channel
     source     = $(if ($git) { [ordered]@{ commit = $git.commit; short = $git.short; dirty = $git.dirty } } else { $null })
-    build      = $(if ($stamp -and $stamp.commit) { [ordered]@{ commit = [string]$stamp.commit; dirty = [bool]$stamp.dirty; builtAt = [string]$stamp.builtAt } } else { $null })
+    build      = $(if ($stamp -and $stamp.PSObject.Properties['commit'] -and $stamp.commit) { [ordered]@{ commit = [string]$stamp.commit; dirty = [bool]$stamp.dirty; builtAt = [string]$builtAt } } else { $null })
     stagedFrom = $PlayerDir
     stagedAt   = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
 }
