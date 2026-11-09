@@ -1227,6 +1227,13 @@ namespace WareFlow.Game
                 if (taskFrom != "") FloorUi.Kv(job, "From", taskFrom);
                 if (taskTo != "") FloorUi.Kv(job, "To", taskTo);
                 if (!string.IsNullOrEmpty(task.truckId)) FloorUi.Kv(job, "Truck", FloorLink(task.truckId, new EntityRef(EntityKind.truck, task.truckId)));
+                // what is left of it: the driving still to do and a rough time to finish, at the standard pace (JobViews)
+                var left = JobViews.Left(s, f);
+                if (left != null)
+                {
+                    var row = FloorUi.Kv(job, "Left to do", left.text);
+                    if (row != null) row.tooltip = "Read from the route the forklift is driving and the lifts, scans and paperwork still to come, at its standard pace. Turns, traffic and waits for a lane add to it.";
+                }
                 if (!string.IsNullOrEmpty(f.waitingFor))
                 {
                     // (the original's replace(':', ' '): the first colon only)
