@@ -66,7 +66,7 @@ namespace WareFlow.Game
         // 0.15° a second. The golden hour is longer (a key at 17:42) and warmer, from the left, with long shadows across the
         // picture. The night keys are the original's.
         //
-        // The balance of sun and sky by day is a clear day's: on open ground the sun gives about two and a half to three
+        // The balance of sun and sky by day is a clear day's: on open ground the sun gives about two to two and a half
         // times the light of the whole sky, so a shadow reads clearly darker and cooler (the sky's blue alone) and a wall
         // turned from the sun is lit by the sky and the ground's bounce. (2.2.0 had the sky's light stronger than the
         // sun's on the ground, which left midday flat and shadows faint.) Cloud gives the light back to the sky
