@@ -272,6 +272,8 @@ namespace WareFlow.Game
         public void OpenTab(HudTab t)
         {
             CloseWorldMenu();
+            // the HUD's click as a page opens or closes (its tab, its key, a tile or a Fix button), as a thing picked has
+            Sound(SoundId.click);
             if (tab == t && selected == null) tab = null;
             else tab = t;
             selected = null;
@@ -363,6 +365,12 @@ namespace WareFlow.Game
             if (mouse != null && (mouse.leftButton.isPressed || mouse.rightButton.isPressed)) return;
             panelDirty = false;
             panelRefreshAt = Time.unscaledTime + 0.4f;
+            DrawPanel(s);
+        }
+
+        /// <summary>The panel drawn afresh from the view models: the open page, or what is selected over it (its scroll kept).</summary>
+        void DrawPanel(GameState s)
+        {
             var offset = panelScroll.scrollOffset;
             panelBody.Clear();
             // the way back, the heading or the kind (RightPanel .back, .heading, .kind)

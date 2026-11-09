@@ -77,6 +77,19 @@ namespace WareFlow.Game
                 case "rebind":
                     ShotRebind(arg);
                     return true;
+                case "drawcost":
+                    ShotDrawCost(int.TryParse(arg, out int n) && n > 0 ? n : 20);
+                    return true;
+                case "quicksave":
+                    // as F5 saves the career and says so ("quicksave:now"); saves only into a run's own folder (-shotSaves)
+                    QuickSave();
+                    Debug.Log($"WareFlow HUD shot: quicksave -> slot {runner.Slot}{(runner.SaveError != null ? $", failed: {runner.SaveError}" : runner.CanSave ? ", saved" : ", not saved (no slot)")}");
+                    return true;
+                case "fleet":
+                    // the Overview's list of docks, forklifts, trucks or orders ("fleet:orders"), as its options pick it
+                    fleetTab = arg;
+                    panelDirty = true;
+                    return true;
                 case "buy":
                     ShotBuy(arg);
                     return true;
@@ -185,6 +198,52 @@ namespace WareFlow.Game
         }
 
         /// <summary>
+        /// What drawing the right panel costs ("drawcost:N"): each page, and the Overview with each of its lists, drawn N
+        /// times in a row after one warm-up, the mean and the slowest draw in milliseconds to the log. The page that was open
+        /// is opened again after.
+        /// </summary>
+        void ShotDrawCost(int n)
+        {
+            var s = runner.Net.Active.state;
+            var keepTab = tab;
+            var keepSel = selected;
+            string keepFleet = fleetTab;
+            selected = null;
+            var lines = new System.Collections.Generic.List<string>();
+            void Measure(string name)
+            {
+                DrawPanel(s);
+                var sw = new System.Diagnostics.Stopwatch();
+                double worst = 0, total = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    sw.Restart();
+                    DrawPanel(s);
+                    double ms = sw.Elapsed.TotalMilliseconds;
+                    total += ms;
+                    if (ms > worst) worst = ms;
+                }
+                lines.Add($"{name} {total / n:0.00} ms (slowest {worst:0.00}, {panelBody.Query<VisualElement>().ToList().Count} elements)");
+            }
+            foreach (HudTab t in System.Enum.GetValues(typeof(HudTab)))
+            {
+                tab = t;
+                if (t == HudTab.overview)
+                    foreach (var f in new[] { "docks", "forklifts", "trucks", "orders" })
+                    {
+                        fleetTab = f;
+                        Measure($"overview/{f}");
+                    }
+                else Measure(t.ToString());
+            }
+            Debug.Log($"WareFlow HUD shot: drawcost:{n} -> {string.Join("; ", lines)}");
+            tab = keepTab;
+            selected = keepSel;
+            fleetTab = keepFleet;
+            panelDirty = true;
+        }
+
+        /// <summary>
         /// The panel scrolled so a section's heading (its text as drawn: "scroll:Finances") is near its top: tried every
         /// tenth of a second for two seconds, as the panel is drawn again (it keeps its scroll when it is).
         /// </summary>
@@ -192,7 +251,8 @@ namespace WareFlow.Game
         {
             panelScroll?.schedule.Execute(() =>
             {
-                var h = panelBody?.Query<Label>().Where(l => l.text == head).First();
+                // (its whole text, or how it starts: a heading with a comma in it cannot be named whole in a list of steps)
+                var h = panelBody?.Query<Label>().Where(l => l.text == head).First() ?? panelBody?.Query<Label>().Where(l => l.text != null && head.Length > 0 && l.text.StartsWith(head, System.StringComparison.Ordinal)).First();
                 if (h == null) return;
                 float y = h.ChangeCoordinatesTo(panelScroll.contentContainer, Vector2.zero).y;
                 if (!float.IsNaN(y)) panelScroll.scrollOffset = new Vector2(0, Mathf.Max(0, y - 8));

@@ -526,6 +526,7 @@ namespace WareFlow.Game
                 rows.Add((new[] { K(def.id) }, $"Does “{HelpShort(first.label)}”, which comes first, so “{HelpShort(def.label)}” has no key of its own: give it one in Settings → Controls"));
             }
             if (DevToolsOn) rows.Add((new[] { "`" }, "Debug panel (with developer tools on)"));
+            rows.Add((new[] { "F5" }, $"Save now (the game also saves by itself every {Js.S(SAVE.autosaveSeconds)} seconds)"));
             if (WindowState.Available) rows.Add((new[] { "F11" }, "Fullscreen (Alt+Enter too)"));
             return rows;
         }
@@ -1310,7 +1311,9 @@ namespace WareFlow.Game
                 trackedShipment = null;
                 helpOpen = false;
                 panelDirty = true;
-                runner.SwitchSite(siteId);
+                // each site keeps its own view (HudTopBar.RestoreSiteView); a notice about a thing then goes to that thing
+                RememberSiteView();
+                if (runner.SwitchSite(siteId)) RestoreSiteView(siteId);
             }
             if (link != null) OvOpenLink(link.Value);
             else if (entity != null) OvShow(entity);

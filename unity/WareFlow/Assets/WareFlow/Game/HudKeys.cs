@@ -131,6 +131,8 @@ namespace WareFlow.Game
                 typedChars.Clear();
                 return;
             }
+            // F5 saves the career now, and a note says so (the account menu's Save now; the game also saves every 30 s)
+            if (kb.f5Key.wasPressedThisFrame) QuickSave();
             // a dialog over the game (the controls help, the game over dialog) takes Escape and keeps the other keys; the
             // help's own key closes it again
             if (OverlayOpen)

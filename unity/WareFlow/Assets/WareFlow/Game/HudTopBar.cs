@@ -253,7 +253,8 @@ namespace WareFlow.Game
             foreach (var (sp, title) in BAR_SPEEDS)
             {
                 int v = sp;
-                var b = SmallButton(sp == 0 ? "" : $"{sp}×", () => runner.SetSpeed(v));
+                // (the player's choice: a click when the speed changes, GameRunner.ChooseSpeed)
+                var b = SmallButton(sp == 0 ? "" : $"{sp}×", () => runner.ChooseSpeed(v));
                 b.tooltip = title;
                 b.style.minHeight = 26;
                 b.style.paddingTop = 0;
@@ -934,6 +935,8 @@ namespace WareFlow.Game
                 topMenuDirty = true;
                 return;
             }
+            // the site left behind keeps its view for when the player comes back to it
+            RememberSiteView();
             runner.SwitchSite(id);
             selected = null;
             trackedShipment = null;
@@ -952,7 +955,9 @@ namespace WareFlow.Game
             confirmCancel = null;
             panelDirty = true;
             CloseTopMenus();
-            runner.SwitchSite(id);
+            // the camera comes back to where the player left each site (HudTopBar.RestoreSiteView)
+            RememberSiteView();
+            if (runner.SwitchSite(id)) RestoreSiteView(id);
         }
 
         static readonly Dictionary<NotificationSeverity, (HudGlyph glyph, Tone tone)> BAR_SEVERITY = new Dictionary<NotificationSeverity, (HudGlyph, Tone)>
@@ -1215,7 +1220,32 @@ namespace WareFlow.Game
             topSlowAt = 0;
             cashKey = null;
             bellUnread = -1;
+            // the views kept for the last career's sites go with it
+            siteViews.Clear();
             BarResetCamera();
+        }
+
+        /// <summary>Each open site's view (look-at point, zoom and turn) as the player last left it, while this career is on screen.</summary>
+        readonly Dictionary<string, (Vector3 at, float zoom, float yaw)> siteViews = new Dictionary<string, (Vector3, float, float)>();
+
+        /// <summary>Keep the view of the site on screen, to come back to it there (where the camera is headed, if it is gliding).</summary>
+        void RememberSiteView()
+        {
+            var rig = Camera.main != null ? Camera.main.GetComponent<CameraRig>() : null;
+            if (rig == null || runner?.Net == null) return;
+            siteViews[runner.Net.activeId] = (rig.Desired, rig.DesiredZoom, rig.DesiredYaw);
+        }
+
+        /// <summary>
+        /// The view of a site the player has switched to: where they left it, or (the first visit this session) the view
+        /// a site opens on. Each site's layout is its own, so the last site's view would show the wrong place.
+        /// </summary>
+        void RestoreSiteView(string id)
+        {
+            var rig = Camera.main != null ? Camera.main.GetComponent<CameraRig>() : null;
+            if (rig == null) return;
+            if (siteViews.TryGetValue(id, out var v)) rig.GoTo(v.at, v.zoom, v.yaw);
+            else BarResetCamera();
         }
 
         /// <summary>The camera back to its starting view of the site.</summary>

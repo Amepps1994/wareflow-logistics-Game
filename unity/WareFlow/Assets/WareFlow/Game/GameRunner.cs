@@ -220,6 +220,21 @@ namespace WareFlow.Game
         /// <summary>Pause, or go on at the speed it had before.</summary>
         public void TogglePause() => SetSpeed(speed == 0 ? resumeSpeed : 0);
 
+        /// <summary>
+        /// The player chose a speed (Space, the speed keys, the top bar's buttons): set it, with the HUD's click in the ear
+        /// when it changes, as a command done has. The game's own pauses (a decision, reading, a minimised window) stay silent.
+        /// </summary>
+        public void ChooseSpeed(int s)
+        {
+            if (s == speed) return;
+            SetSpeed(s);
+            var audio = GetComponent<GameAudio>();
+            if (audio != null) audio.Play(SoundId.click);
+        }
+
+        /// <summary>The player's pause key: pause, or go on at the speed it had before, with the click.</summary>
+        public void ChoosePause() => ChooseSpeed(speed == 0 ? resumeSpeed : 0);
+
         public bool SwitchSite(string id)
         {
             if (!Net.SwitchTo(id)) return false;
@@ -468,12 +483,12 @@ namespace WareFlow.Game
             var kb = Keyboard.current;
             if (kb != null && !InTitle && !KeysTaken)
             {
-                if (kb.spaceKey.wasPressedThisFrame) TogglePause();
+                if (kb.spaceKey.wasPressedThisFrame) ChoosePause();
                 // the top row by position: 1, 2, 3, 4 are 1x, 2x, 4x, 8x; the number pad by digit
-                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) SetSpeed(1);
-                if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) SetSpeed(2);
-                if (kb.digit3Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) SetSpeed(4);
-                if (kb.digit4Key.wasPressedThisFrame || kb.numpad8Key.wasPressedThisFrame) SetSpeed(8);
+                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) ChooseSpeed(1);
+                if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) ChooseSpeed(2);
+                if (kb.digit3Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) ChooseSpeed(4);
+                if (kb.digit4Key.wasPressedThisFrame || kb.numpad8Key.wasPressedThisFrame) ChooseSpeed(8);
             }
             // a career waits behind the title screen; the world of the title screen itself goes on
             Net.speed = InTitle && Slot > 0 ? 0 : speed;
