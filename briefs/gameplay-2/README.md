@@ -47,7 +47,7 @@ their next shift and the roster takes on a rookie. One notice stands at a time a
 
 ## Checks
 
-- Unit tests with the warned incidents (41346ac): 1128 passed, 0 failed, 25 skipped of 1153 (main had 1114 passed);
+- Unit tests with the warned incidents (41346ac): 1128 passed, 0 failed, 25 skipped of 1153;
   no recording of the 1.x game or of the C# game moved, the old saves (1.4.0 to 1.11.0) included.
 - Unit tests at the tip (34634a7): 1140 passed, 2 failed, 25 skipped of 1167. The two were old saves (v1.9.0 and v1.10.0, two sites) whose second site has an Expert at poor welfare past day 4, so the morale look strains them a step; re-recorded from C# in 15cce41 (only `StaffMember.strain` moves), they pass: 1142 of 1167, 0 failed.
 - The new tests, `Gameplay2/`: 26 (15 for the warned incidents, 11 for the Experts, the developer tools among them).
