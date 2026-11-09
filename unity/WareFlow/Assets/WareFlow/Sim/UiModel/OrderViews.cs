@@ -63,6 +63,46 @@ namespace WareFlow.Sim.UiModel
         public OrderHold hold;
     }
 
+    /// <summary>One open order on the Overview's Orders list: who it is for, how far along it is, its clock and what holds it.</summary>
+    public sealed class OrderBoardRow
+    {
+        public string id;
+        public bool inbound;
+        public Priority priority;
+        /// <summary>The client's supplier it comes from, or the customer it goes to.</summary>
+        public string party;
+        /// <summary>"4/9 pallets": off the truck (inbound) or aboard (outbound).</summary>
+        public string pallets;
+        /// <summary>Pallets moved over the order's total (0..1).</summary>
+        public double progress;
+        /// <summary>Its door ("Dock 2"), or '' while it has none.</summary>
+        public string door;
+        /// <summary>The status chip: "Unloading", "Delayed", "In transit".</summary>
+        public string status;
+        public Tone tone;
+        /// <summary>"1 h 17 min left", "12 min late", "no deadline"; for a load still at the site, the time left to leave by.</summary>
+        public string clock;
+        public bool late;
+        /// <summary>An outbound load whose truck has pulled out (Describe.OnItsWay): nothing at the site can change it now.</summary>
+        public bool onWay;
+        /// <summary>Game minutes left on its clock (negative once late; +infinity for a collection).</summary>
+        public double left;
+        /// <summary>What holds it up now, in a sentence (OrderViews.Lines), or null when nothing does.</summary>
+        public string hold;
+        public Tone holdTone;
+        /// <summary>Its truck, while it has one on site or on the road.</summary>
+        public string truckId;
+    }
+
+    /// <summary>The Orders list: every open order, the most urgent first, and the counts its heading shows.</summary>
+    public sealed class OrderBoard
+    {
+        public List<OrderBoardRow> rows = new List<OrderBoardRow>();
+        public int late;
+        /// <summary>Not late yet, but something holds it up (short of stock, its truck stuck or waiting for a door).</summary>
+        public int held;
+    }
+
     /// <summary>The guided shift's express order after it has left the site: when it is due, then what it paid.</summary>
     public sealed class FirstOrderNews
     {
@@ -146,6 +186,65 @@ namespace WareFlow.Sim.UiModel
             v.hold = Hold(s, sh, v, truck);
             return v;
         }
+
+        /// <summary>
+        /// Every open order (not delivered, not cancelled) for the Overview's Orders list, the most urgent first: the late
+        /// ones still at the site (or on their way in), the latest first; then the ones something holds up; then the rest by
+        /// the time left on their clocks (an outbound load still at the site counts down to its leave-by time, as its panel
+        /// does); then the loads already on the road, which nothing at the site can change now; collections, which have no
+        /// deadline, last of their group. Each row has what holds it up from the order's own panel (Lines), so the list and
+        /// the panel never disagree.
+        /// </summary>
+        public static OrderBoard Board(GameState s)
+        {
+            var board = new OrderBoard();
+            var keyed = new List<(OrderBoardRow row, int group)>();
+            foreach (var sh in s.shipments.ValuesInPlace)
+            {
+                if (sh.status == ShipmentStatus.delivered || sh.status == ShipmentStatus.cancelled) continue;
+                bool inbound = sh.type == ShipmentType.inbound;
+                var clock = Describe.Clock(s, sh);
+                var hold = Lines(s, sh).hold;
+                var truck = !string.IsNullOrEmpty(sh.truckId) ? s.trucks[sh.truckId] : null;
+                int moved = inbound ? sh.picked : sh.loaded;
+                bool onWay = Describe.OnItsWay(s, sh);
+                string doorId = truck != null && !string.IsNullOrEmpty(truck.assignedDock) ? truck.assignedDock : sh.dockId ?? sh.plannedDock;
+                var row = new OrderBoardRow
+                {
+                    id = sh.id,
+                    inbound = inbound,
+                    priority = sh.priority,
+                    party = inbound ? sh.origin ?? "" : !string.IsNullOrEmpty(sh.customer) ? sh.customer : sh.destination ?? "",
+                    pallets = $"{moved}/{sh.totalPallets} pallets",
+                    progress = sh.totalPallets > 0 ? Math.Min(1, (double)moved / sh.totalPallets) : 0,
+                    door = onWay ? "" : Describe.DoorName(s, doorId),
+                    status = Describe.ShipmentStatusText(sh, s),
+                    tone = Describe.ShipmentTone(sh, s),
+                    clock = sh.collection ? "no deadline" : clock.countdown,
+                    late = clock.late,
+                    onWay = onWay,
+                    left = sh.collection ? double.PositiveInfinity : clock.left,
+                    hold = hold?.text,
+                    holdTone = hold?.tone ?? Tone.neutral,
+                    truckId = truck != null && truck.spawned ? truck.id : null,
+                };
+                if (row.late) board.late++;
+                else if (hold != null) board.held++;
+                keyed.Add((row, Group(row)));
+            }
+            keyed.StableSort((a, b) => a.group != b.group ? a.group - b.group : Compare(a.row.left, b.row.left));
+            foreach (var k in keyed) board.rows.Add(k.row);
+            return board;
+        }
+
+        /// <summary>
+        /// Where a row stands in the list: 0 late and still to be dealt with here, 1 held up, 2 on track here, 3 on the road
+        /// (late or not: nothing at the site can change it now).
+        /// </summary>
+        public static int Group(OrderBoardRow r) => r.onWay ? 3 : r.late ? 0 : r.hold != null ? 1 : 2;
+
+        /// <summary>Time left, least first (an infinite one, a collection's, last).</summary>
+        static double Compare(double a, double b) => a == b ? 0 : double.IsPositiveInfinity(a) ? 1 : double.IsPositiveInfinity(b) ? -1 : a - b;
 
         /// <summary>The one thing holding an order up: stock it is short of first, then its truck at the door, then its truck waiting for one.</summary>
         static OrderHold Hold(GameState s, Shipment sh, OrderLinesView v, Truck t)

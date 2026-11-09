@@ -90,9 +90,9 @@ namespace WareFlow.Game
             tiles.Add(OverviewTile("On-time delivery", AnimatedNumber($"{id}:onTime", k.onTime, n => $"{Js.Fixed(n, 1)}%", Theme.FsSub), delta != 0 ? StylePa.Delta($"{Format.FmtSigned(delta, 1)}%", delta > 0) : null, "last 56 shipments", k.onTime < 85 ? Tone.bad : k.onTime < 92 ? Tone.warn : (Tone?)null, () => OpenTab(HudTab.performance), "Share of recent shipments completed before their deadline. Opens the Performance tab."));
             tiles.Add(OverviewTile("Active shipments", AnimatedNumber($"{id}:active", k.activeShipments, Format.FmtInt, Theme.FsSub, false), k.late > 0 ? Unit($"{k.late} late", Theme.Red700) : null, $"{k.inboundShipments} in · {k.outboundShipments} out", k.late > 0 ? Tone.bad : (Tone?)null, () =>
             {
-                fleetTab = "trucks";
+                fleetTab = "orders";
                 panelDirty = true;
-            }, "Orders and deliveries not yet completed. Shows the trucks below."));
+            }, "Orders and deliveries not yet completed. Lists them below, the most urgent first."));
             tiles.Add(OverviewTile("Outbound today", AnimatedNumber($"{id}:outbound", w.outboundToday, Format.FmtInt, Theme.FsSub, false), Unit("trucks"), $"{w.inboundToday} inbound received"));
             tiles.Add(OverviewTile("Put-aways today", AnimatedNumber($"{id}:putaway", w.putawayToday, Format.FmtInt, Theme.FsSub, false), Unit("pallets"), "stored in racks"));
             // .tiles: 8 px apart, 12 px under the status line
@@ -216,16 +216,19 @@ namespace WareFlow.Game
             int busy = s.docks.CountWhere(d => !string.IsNullOrEmpty(d.truckId));
             int working = s.forklifts.CountWhere(f => !string.IsNullOrEmpty(f.taskId));
             int trucks = s.trucks.CountWhere(t => !(t.status == TruckStatus.inTransit && !t.spawned));
-            var body = Ui.Section(c, "Docks, forklifts and trucks");
+            // every open order, the most urgent first (OrderViews.Board), counted on its option as the others are
+            var board = fleetTab == "orders" ? OrderViews.Board(s) : null;
+            int orders = s.shipments.CountWhere(x => x.status != ShipmentStatus.delivered && x.status != ShipmentStatus.cancelled);
+            var body = Ui.Section(c, "Docks, forklifts, trucks and orders");
             // FleetSection: each option's count in the faint ink beside its name
             string Count(string n) => StylePa.Col(n, Theme.Ink400);
-            var segments = Ui.Segmented(fleetTab, new[] { ("docks", $"Docks {Count($"{busy}/{s.docks.Count}")}"), ("forklifts", $"Forklifts {Count($"{working}/{s.forklifts.Count}")}"), ("trucks", $"Trucks {Count($"{trucks}")}") }, v =>
+            var segments = Ui.Segmented(fleetTab, new[] { ("docks", $"Docks {Count($"{busy}/{s.docks.Count}")}"), ("forklifts", $"Forklifts {Count($"{working}/{s.forklifts.Count}")}"), ("trucks", $"Trucks {Count($"{trucks}")}"), ("orders", $"Orders {Count($"{orders}")}") }, v =>
             {
                 fleetTab = v;
                 panelDirty = true;
             });
             // each option's hint, as the original's Segmented titles
-            string[] segmentHints = { "Each dock door and the truck at it", "Each forklift, its operator, work and battery", "Every truck on site or on its way" };
+            string[] segmentHints = { "Each dock door and the truck at it", "Each forklift, its operator, work and battery", "Every truck on site or on its way", "Every open order, the most urgent first: its time left and what holds it up" };
             for (int i = 0; i < segments.childCount && i < segmentHints.Length; i++) segments[i].tooltip = segmentHints[i];
             // the picker sits at the start as wide as its options (FleetSection's justify-self: start), 6 px over the rows
             segments.style.alignSelf = Align.FlexStart;
@@ -251,6 +254,7 @@ namespace WareFlow.Game
                     string op = r.@operator == "No operator" ? StylePa.Strong("No operator", Theme.Amber700) : r.@operator.Split(' ')[0];
                     ListRow(body, $"{r.id} · {op}", r.activity, r.status, r.tone, r.battery / 100, $"{(r.status == "Charging" ? "⚡ " : "")}{r.battery}%", () => Select(new EntityRef(EntityKind.forklift, id)), selected?.kind == EntityKind.forklift && selected.id == id, r.battery < 20 ? Tone.bad : r.battery < 40 ? Tone.warn : Tone.good);
                 }
+            else if (fleetTab == "orders") OrdersList(body, board);
             else
             {
                 var truckRows = Views.TruckRows(s);
@@ -272,6 +276,40 @@ namespace WareFlow.Game
                 var link = StylePa.Link("Dock schedule: move booked arrivals", () => OpenTab(HudTab.schedule), $"Booked arrivals you can move to quieter quarter-hours ({Keybinds.Cap("schedule")})");
                 link.style.marginTop = 6;
                 body.Add(link);
+            }
+        }
+
+        /// <summary>
+        /// The Orders option of the fleet list: every open order, the most urgent first (OrderViews.Board), one row each
+        /// with its direction, who it is for (or, in its tone's dot, what holds it up), its status, how many of its pallets
+        /// have moved and the time left on its clock. A row opens the order's panel.
+        /// </summary>
+        void OrdersList(VisualElement body, OrderBoard board)
+        {
+            if (board == null || board.rows.Count == 0)
+            {
+                var none = StylePa.Text("No open orders right now.", Theme.FsMeta, Theme.Ink500);
+                Ui.Pad(none, 14, 6);
+                body.Add(none);
+                return;
+            }
+            // the counts first, the late ones in red and the held-up ones in amber (the quiet ink when there are none)
+            var counts = new List<string>();
+            if (board.late > 0) counts.Add(StylePa.Strong($"{board.late} late", Theme.Red700));
+            if (board.held > 0) counts.Add(StylePa.Strong($"{board.held} held up", Theme.Amber700));
+            counts.Add($"{board.rows.Count} open");
+            var head = StylePa.Text($"{string.Join(StylePa.Col(" · ", Theme.Ink400), counts)} {StylePa.Col("· most urgent first", Theme.Ink400)}", Theme.FsCaption, Theme.Ink500, 500, false);
+            head.style.marginBottom = 4;
+            body.Add(head);
+            foreach (var r in board.rows)
+            {
+                string id = r.id;
+                string rush = r.priority != Priority.standard ? $"{r.priority.ToString().ToUpperInvariant()} · " : "";
+                string where = r.door != "" ? $" · {r.door}" : "";
+                string main = r.hold ?? $"{rush}{r.party} · {r.pallets}{where}";
+                bool on = selected?.kind == EntityKind.shipment && selected.id == id;
+                ListRow(body, $"{id} {(r.inbound ? "↓" : "↑")}", main, r.status, r.tone, r.progress, r.clock, () => Select(new EntityRef(EntityKind.shipment, id)), on,
+                    r.late ? Tone.bad : Tone.good, r.hold != null ? Theme.ToneFill(r.holdTone) : (Color?)null);
             }
         }
 
