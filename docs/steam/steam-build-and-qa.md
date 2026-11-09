@@ -153,5 +153,6 @@ pwsh unity/Steam/steam-validate.ps1 -Folder 'C:\Program Files (x86)\Steam\steama
 No GitHub workflow builds or checks the Unity player or the Steam depot: the runners have no Unity editor.
 `.github/workflows/unity-sim.yml` runs the simulation's tests (`SteamDepotScriptTests` and `SteamDocsTests` among them)
 and the acceptance scenario on pushes and pull requests that touch `unity/`, and at night the whole suite and the
-peaks suite. `.github/workflows/windows.yml` builds only the 1.x Electron game ([README.md](README.md), "Left alone,
-for Andrew"); what this heading said about it for 1.x, with freeing artifact storage, is in the 1.x page in Git.
+peaks suite. `.github/workflows/windows.yml` builds only the 1.x Electron game, and only on Run workflow or a pull
+request that touches its files ([README.md](README.md), "The 1.x workflows"); what this heading said about it for
+1.x, with freeing artifact storage, is in the 1.x page in Git.

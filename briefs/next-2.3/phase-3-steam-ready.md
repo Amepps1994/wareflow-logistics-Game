@@ -103,8 +103,9 @@ manifest's build time, then this report.
 
 ## For Andrew (left alone, as the plan said)
 
-- **The old 1.x `windows.yml` workflow** still runs on every merge to main and fails on every 2.x tag (it builds the
-  Electron game). Changing or turning it off needs your OK.
+- **The old 1.x `windows.yml` workflow** ran on every merge to main and failed on every 2.x tag (it builds the
+  Electron game). Fixed after this report on Andrew's "Fix this for me": it now runs only on Run workflow and on pull
+  requests that touch the Electron files, and its Publish refuses a version older than the latest release.
 - **Store art and achievement icons**: none made; they wait for your call on art.
 - **Steamworks**: the App ID and depot ID, the beta branch and the first upload (you run steamcmd), Steam Cloud and
   achievements all need the App ID first. [docs/steam/steamworks-setup.md](../../docs/steam/steamworks-setup.md) has

@@ -47,17 +47,18 @@ The 1.x tools (`scripts/steam-validate.mjs`, `scripts/steampipe-scripts.mjs`, `s
 the VDF templates in `steam/steamworks-templates/`, and `steam-selftest.ps1` tests them (unity/README.md, "The Steam
 depot").
 
+## The 1.x workflows
+
+`.github/workflows/windows.yml` builds and checks the 1.x Electron game and its Steam folder; it never builds the
+Unity game, which is built and published from the PC. Until 9 November 2026 it ran on every push to main and every
+`v*` tag, so every 2.x tag showed a failed run (its first check compared the tag with `package.json`, which still
+says 1.16.3) and every merge spent Windows minutes on a game no longer released. On Andrew's word it now runs only on
+Run workflow and on pull requests that touch the Electron files, and its Publish refuses a version older than the
+latest release, so a 1.x build can never be published over 2.x. `.github/workflows/ci.yml` still runs the 1.x
+TypeScript checks on every push and pull request; it passes.
+
 ## Left alone, for Andrew
 
-- **The 1.x Windows app workflow** (`.github/workflows/windows.yml`). It runs on every push to main, so on every
-  merge whatever it changes, on every `v*` tag, on pull requests that touch the Electron files, and on Run workflow.
-  It builds and checks the 1.x Electron game and its Steam folder; it never builds the Unity game, which is built and
-  published from the PC. On a 2.x tag its first check, "Check the release can be published", compares the tag with
-  `package.json`, which still says 1.16.3, and stops ("Tag v2.1.0 does not match version 1.16.3 in package.json"), so
-  every 2.x tag shows a failed run, and every merge spends Windows minutes on a game that is no longer released.
-  Changing it changes what GitHub runs, so it waits for Andrew: leave it, keep it for Run workflow only (drop its
-  `push` triggers for main and tags), or retire it. `.github/workflows/ci.yml` still runs the 1.x TypeScript checks
-  on every push and pull request; it passes.
 - **Store art**: the capsules, library art, icons, five or more screenshots and a trailer. None is made
   ([marketing-assets-checklist.md](marketing-assets-checklist.md)).
 - **Achievement icons**: only if the game's 30 achievements become Steam achievements, which needs Steamworks code and
