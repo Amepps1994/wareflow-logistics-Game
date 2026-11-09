@@ -168,6 +168,31 @@ namespace WareFlow.Sim.Tests
             Assert.DoesNotContain(@"\sam", readme);
         }
 
+        [Fact(DisplayName = "the user's name is taken out where it stands outside a folder: Unity's stack walker and crash handler lines, and any whole word that is one of the user's names")]
+        public void TheUsersNameIsTakenOut()
+        {
+            File.WriteAllText(At("Player-prev.log"), "Crash!!!\nSymInit: Symbol-SearchPath: '.;C:\\Users\\sam\\x', symOptions: 530, UserName: 'Sam'\nOS-Version: 10.0.0\n");
+            File.WriteAllText(At("error.log"), "D:\\Games\\WareFlow\\WareFlow.exe, run by sam.\nsam's samples\n");
+            var r = new ProblemReport(PROFILE, null, new[] { "sam", "Samuel.Jones" });
+            r.AddFile("Player-prev.log", At("Player-prev.log"), 0, true);
+            r.AddFile("crash/error.log", At("error.log"), 0, true);
+            r.AddText("report.txt", "Signed in as Samuel.Jones on PC-1\n");
+            Assert.Null(r.Write(At("r.zip"), NOW));
+            var e = Entries(At("r.zip"));
+            string prev = Text(e, "Player-prev.log");
+            Assert.Contains("UserName: '%USERNAME%'", prev);
+            Assert.Contains("%USERPROFILE%\\x", prev);
+            Assert.DoesNotContain("sam", prev, StringComparison.OrdinalIgnoreCase);
+            string crash = Text(e, "crash/error.log");
+            Assert.Contains("run by %USERNAME%.", crash);
+            // a whole word only: "samples" stays
+            Assert.Contains("%USERNAME%'s samples", crash);
+            Assert.Equal("Signed in as %USERNAME% on PC-1\n", Text(e, "report.txt"));
+            Assert.Contains("your Windows user name %USERNAME%", Text(e, ProblemReport.README));
+            // with no names given, Unity's two forms are still taken out
+            Assert.Equal("UserName: '%USERNAME%', run by %USERNAME%.", ProblemReport.Redact("UserName: 'kim', run by kim.", null, null));
+        }
+
         [Fact(DisplayName = "a report replaces a file already at its name, leaves no .tmp, and refuses to be written over one of the files it reads")]
         public void WritingTheZip()
         {

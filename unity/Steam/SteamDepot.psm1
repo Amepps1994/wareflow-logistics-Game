@@ -56,7 +56,7 @@ $script:DataFiles = @(
 $script:ChannelAssembly = 'WareFlow_Data/Managed/WareFlow.Game.dll'
 $script:ChannelType = 'WareFlow.Game.BuildChannel'
 $script:ChannelProperty = 'Steam'
-# A whole 2.2.0 player is 190 files, about 103 MB.
+# A whole 2.2.0 player is 191 files (WareFlow_Data/build-info.json among them), about 103 MB.
 $script:MinBytes = 50MB
 $script:MaxBytes = 400MB
 # The placeholders in steam/steamworks-templates the SteamPipe scripts fill (SteamDepotScriptTests checks the templates).
@@ -179,9 +179,14 @@ function Get-GitSource([string] $RepoRoot = $script:RepoRoot) {
         $commit = & git -C $RepoRoot rev-parse HEAD 2>$null
         if ($LASTEXITCODE -ne 0 -or -not $commit) { return $null }
         $short = & git -C $RepoRoot rev-parse --short HEAD 2>$null
-        $status = @(& git -C $RepoRoot status --porcelain 2>$null)
+        # dirty by content, staged or not, and new files: a settings file Unity re-saved with other line endings only
+        # (the same text once Git normalises it) does not count, as it would in git status until the index is refreshed
+        & git -C $RepoRoot diff --quiet HEAD 2>$null
+        $code = $LASTEXITCODE
+        if ($code -gt 1) { return $null }
+        $new = @(& git -C $RepoRoot ls-files --others --exclude-standard 2>$null)
         if ($LASTEXITCODE -ne 0) { return $null }
-        [pscustomobject]@{ commit = ([string]$commit).Trim(); short = ([string]$short).Trim(); dirty = $status.Count -gt 0 }
+        [pscustomobject]@{ commit = ([string]$commit).Trim(); short = ([string]$short).Trim(); dirty = ($code -eq 1) -or $new.Count -gt 0 }
     }
     catch { $null }
 }

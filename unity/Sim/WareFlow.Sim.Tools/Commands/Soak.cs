@@ -28,10 +28,16 @@ namespace WareFlow.Sim.Tools
         public static int Run(Args a)
         {
             // the original's arguments are positional; the flags are this port's, and any other is refused so that a
-            // misspelt --gate cannot pass a run unchecked
+            // misspelt --gate cannot pass a run unchecked: two dashes, one, or a dash pasted from a document (no
+            // positional starts with one, bar a negative number)
             foreach (var arg in a.all)
-                if (arg.StartsWith("--", StringComparison.Ordinal) && arg != "--gate" && !arg.StartsWith("--max-growth-mb=", StringComparison.Ordinal))
+            {
+                bool flag = arg.StartsWith("--", StringComparison.Ordinal);
+                bool dash = arg.StartsWith("-", StringComparison.Ordinal) || arg.StartsWith("–", StringComparison.Ordinal) || arg.StartsWith("—", StringComparison.Ordinal);
+                if (flag ? arg != "--gate" && !arg.StartsWith("--max-growth-mb=", StringComparison.Ordinal) : dash && !Js.Finite(Args.Number(arg)))
                     throw new ArgumentException($"unknown soak flag {arg} (--gate, --max-growth-mb=<MB>)");
+            }
+            if (a.positional.Count > 5) throw new ArgumentException($"soak takes at most 5 arguments before its flags (sim minutes, upgrades, seed, storage, level); unexpected {a.positional[5]}");
             bool gated = a.Has("--gate");
             var gate = new SoakGate();
             string growth = a.Flag("max-growth-mb");
@@ -44,6 +50,9 @@ namespace WareFlow.Sim.Tools
             }
             string Arg(int i) => a.Pos(i);
             double minutes = Args.NumberOrMissing(Arg(0), 60);
+            // a gated run must simulate something: "30min", "" or 0 would run no tick and pass
+            if (gated && (!Js.Finite(minutes) || minutes <= 0))
+                throw new ArgumentException($"soak --gate needs a number of sim minutes above 0, not '{Arg(0)}'");
             var upgrades = (Arg(1) ?? "").Split(',').Where(x => x.Length > 0).ToList();
             int seed = (int)Args.NumberOr(Arg(2), 20481);
             string storage = string.IsNullOrEmpty(Arg(3)) ? "nearest" : Arg(3);

@@ -138,7 +138,11 @@ namespace WareFlow.Game
         {
             try
             {
-                var r = new ProblemReport(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Path.GetTempPath());
+                // the user's folder, the temp folder and the user's names (the account's, and the profile folder's own,
+                // which a Microsoft account's can differ from) taken out of every text
+                string profileDir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string folderName = string.IsNullOrEmpty(profileDir) ? null : Path.GetFileName(profileDir.TrimEnd('\\', '/'));
+                var r = new ProblemReport(profileDir, Path.GetTempPath(), new[] { Environment.UserName, folderName });
                 int slot = withSave && runner != null && runner.Slot > 0 && !runner.Practice ? runner.Slot : 0;
                 if (slot > 0 && runner.CanSave && runner.Net != null && !runner.Net.GameOver) runner.Save();
                 r.AddFacts("report.txt", Facts(runner, slot), "the version and build, this computer's system and graphics card, and the career on screen");

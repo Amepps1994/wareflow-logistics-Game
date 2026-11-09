@@ -59,6 +59,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'SteamDepot.psm1') -Force
+# the repository (this script is in unity/Steam), for the build stamp's commit checks
+$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
 function Stop-With([int] $Code, [string] $Message) {
     [Console]::Error.WriteLine($Message)
@@ -124,6 +126,29 @@ if ($Upload) {
         $when = if ($stagedCommit) { $stagedShort + $(if ($stagedDirty) { ' with uncommitted changes' } else { '' }) } else { 'an unknown commit' }
         Stop-With 1 "The depot was staged at $when, not from a clean tree at $($git.short): build the Steam player, stage it again (pwsh unity/Steam/steam-depot.ps1 -Replace), then run this."
     }
+    # the player's own build stamp: built from committed code, and no code changed between its commit and this one
+    # (the settings files Unity re-saves when it builds may have been committed since)
+    $build = Get-Field $saved 'build'
+    $buildCommit = [string](Get-Field $build 'commit')
+    if (-not $buildCommit) {
+        Stop-With 1 'The staged player has no build stamp (WareFlow_Data/build-info.json) saying which commit it was built from: build the Steam player again from the clean tree, stage it again, then run this.'
+    }
+    if ([bool](Get-Field $build 'dirty')) {
+        Stop-With 1 "The staged player was built at $buildCommit with uncommitted C# changes: commit them, build the Steam player again, stage it again, then run this."
+    }
+    $full = (& git -C $repoRoot rev-parse --verify --quiet "$buildCommit^{commit}" 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $full) {
+        Stop-With 1 "The staged player was built at $buildCommit, which this repository does not have: build the Steam player again here, stage it again, then run this."
+    }
+    & git -C $repoRoot merge-base --is-ancestor $full HEAD 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Stop-With 1 "The staged player was built at $buildCommit, which is not part of this branch's history: build the Steam player again, stage it again, then run this."
+    }
+    & git -C $repoRoot diff --quiet $full HEAD -- 'unity/WareFlow/Assets/*.cs' 'unity/WareFlow/Packages/manifest.json' 'unity/WareFlow/Packages/packages-lock.json' 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Stop-With 1 "The staged player was built at $buildCommit and the game's code has changed since: build the Steam player again, stage it again (pwsh unity/Steam/steam-depot.ps1 -Replace), then run this."
+    }
+    $stagedShort = $buildCommit.Substring(0, [Math]::Min(12, $buildCommit.Length))
 }
 
 $commitText = if ($stagedShort) { $stagedShort } else { 'unknown commit' }

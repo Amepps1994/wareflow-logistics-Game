@@ -77,12 +77,17 @@ if ($failed.Count) {
 
 $id = Get-WareFlowIdentity
 $git = Get-GitSource
+# the player's own stamp (BuildTools writes it at build time): the commit its code came from, and whether C# under
+# Assets had uncommitted changes then. An upload goes by this, not by the commit the depot was staged at.
+$stamp = $null
+try { $stamp = [IO.File]::ReadAllText((Join-Path $DepotDir 'WareFlow_Data/build-info.json')) | ConvertFrom-Json } catch { $stamp = $null }
 $extra = [ordered]@{
     product    = $id.ProductName
     version    = $id.Version
     unity      = $id.UnityVersion
     channel    = $result.Channel
     source     = $(if ($git) { [ordered]@{ commit = $git.commit; short = $git.short; dirty = $git.dirty } } else { $null })
+    build      = $(if ($stamp -and $stamp.commit) { [ordered]@{ commit = [string]$stamp.commit; dirty = [bool]$stamp.dirty; builtAt = [string]$stamp.builtAt } } else { $null })
     stagedFrom = $PlayerDir
     stagedAt   = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
 }

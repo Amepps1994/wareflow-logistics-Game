@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -41,12 +42,20 @@ namespace WareFlow.Game
         readonly List<Part> parts = new List<Part>();
         readonly List<string> notes = new List<string>();
         readonly string profile, temp;
+        readonly List<string> names = new List<string>();
 
-        /// <summary>A report whose texts have `profileDir` (the Windows user's folder) written %USERPROFILE% and `tempDir` %TEMP%; either may be null.</summary>
-        public ProblemReport(string profileDir, string tempDir = null)
+        /// <summary>
+        /// A report whose texts have `profileDir` (the Windows user's folder) written %USERPROFILE%, `tempDir` %TEMP% and
+        /// the Windows user's names (`userNames`: the account name, and the profile folder's own name when that differs)
+        /// %USERNAME%; any may be null.
+        /// </summary>
+        public ProblemReport(string profileDir, string tempDir = null, IEnumerable<string> userNames = null)
         {
             profile = profileDir;
             temp = tempDir;
+            if (userNames != null)
+                foreach (var n in userNames)
+                    if (!string.IsNullOrWhiteSpace(n) && !names.Contains(n.Trim())) names.Add(n.Trim());
         }
 
         /// <summary>A text written into the report as `name`, the player's folders taken out; `what` says what it is in the README.</summary>
@@ -69,8 +78,8 @@ namespace WareFlow.Game
             if (!string.IsNullOrEmpty(line)) notes.Add(line);
         }
 
-        /// <summary>This report's folders taken out of a text.</summary>
-        public string Redact(string text) => Redact(text, profile, temp);
+        /// <summary>This report's folders and the user's names taken out of a text.</summary>
+        public string Redact(string text) => Redact(text, profile, temp, names);
 
         /// <summary>Write the zip to `zipPath` (replacing a file there): null when it was written, else why not (the system's words). Never throws.</summary>
         public string Write(string zipPath, DateTime nowUtc)
@@ -173,7 +182,7 @@ namespace WareFlow.Game
                 foreach (var n in notes) sb.Append("- ").Append(Redact(n)).Append(NL);
             }
             if (!string.IsNullOrEmpty(profile) || !string.IsNullOrEmpty(temp))
-                sb.Append(NL).Append("In the logs and lists your Windows user folder is written %USERPROFILE% and the temporary folder %TEMP%, so your user name is not in them. A saved game is as the game wrote it.").Append(NL);
+                sb.Append(NL).Append("In the logs and lists your Windows user folder is written %USERPROFILE%, the temporary folder %TEMP% and your Windows user name %USERNAME%, so your user name is not in them. A saved game is as the game wrote it.").Append(NL);
             return sb.ToString();
         }
 
@@ -250,14 +259,42 @@ namespace WareFlow.Game
         /// <summary>
         /// `text` with the temp folder written %TEMP% and then the user's folder %USERPROFILE%, with either slash and in any
         /// case, where the folder's name ends there (C:\Users\sam is not taken out of C:\Users\samantha); a folder shorter
-        /// than four characters (a drive's root) is not taken out.
+        /// than four characters (a drive's root) is not taken out. Then the user's name where it stands outside a folder:
+        /// Unity's own two forms in a log and a crash report (UserName: 'sam', run by sam.), whatever the name, and every
+        /// whole word that is one of `userNames` (three characters or more), all written %USERNAME%.
         /// </summary>
-        public static string Redact(string text, string profileDir, string tempDir)
+        public static string Redact(string text, string profileDir, string tempDir, IList<string> userNames = null)
         {
             if (string.IsNullOrEmpty(text)) return text ?? "";
             // the temp folder first: it is usually inside the user's, and Windows may give it in its short form (SAM~1)
             text = Hide(text, tempDir, "%TEMP%");
-            return Hide(text, profileDir, "%USERPROFILE%");
+            text = Hide(text, profileDir, "%USERPROFILE%");
+            // Unity's stack walker ("SymInit: ... UserName: 'sam'") and crash handler ("WareFlow.exe, run by sam.")
+            text = Regex.Replace(text, @"(UserName:\s*')[^'\r\n]*(')", "$1%USERNAME%$2", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            text = Regex.Replace(text, @"(\brun by\s+)[^\s.,;:'""]+", "$1%USERNAME%", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (userNames != null)
+                foreach (var name in userNames)
+                    if (!string.IsNullOrEmpty(name) && name.Length >= 3 && name != "%USERNAME%") text = ReplaceWord(text, name, "%USERNAME%");
+            return text;
+        }
+
+        /// <summary>Every whole-word match of `find` (any case: letters or digits on neither side) written `with`.</summary>
+        static string ReplaceWord(string text, string find, string with)
+        {
+            int at = text.IndexOf(find, StringComparison.OrdinalIgnoreCase);
+            if (at < 0) return text;
+            var sb = new StringBuilder(text.Length);
+            int from = 0;
+            while (at >= 0)
+            {
+                int end = at + find.Length;
+                bool whole = (at == 0 || !char.IsLetterOrDigit(text[at - 1])) && (end >= text.Length || !char.IsLetterOrDigit(text[end]));
+                sb.Append(text, from, at - from).Append(whole ? with : text.Substring(at, find.Length));
+                from = end;
+                at = text.IndexOf(find, from, StringComparison.OrdinalIgnoreCase);
+            }
+            sb.Append(text, from, text.Length - from);
+            return sb.ToString();
         }
 
         static string Hide(string text, string dir, string token)
