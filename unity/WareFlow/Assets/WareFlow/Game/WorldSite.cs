@@ -57,6 +57,12 @@ namespace WareFlow.Game
         /// <summary>A palette colour as a vertex colour (linear, as GeoBuilder bakes them).</summary>
         static Color Lin(string hex) => Palette.Hex(hex).linear;
 
+        /// <summary>
+        /// The open ground round the site: a rough field's mid green (duller and darker than the mown lawns and verges,
+        /// P.grass), lusher in the hollows and drier, sun-bleached on the rises. It carries the Grass surface's photo layer.
+        /// </summary>
+        const string FIELD = "#88a070", FIELD_LUSH = "#77905f", FIELD_DRY = "#a5a582";
+
         /// <summary>A linear colour scaled by `k` (kept at or below 1, opaque: no gloss or glow in its alpha).</summary>
         static Color Toned(Color c, float k) => new Color(Mathf.Min(1, c.r * k), Mathf.Min(1, c.g * k), Mathf.Min(1, c.b * k), 1);
 
@@ -238,22 +244,25 @@ namespace WareFlow.Game
             pave.Flat(rlen, 2.4f, 0, 0.03f, rz - rh - 1.2f, sidewalk);
             pave.Flat(rlen, 2.4f, 0, 0.03f, rz + rh + 1.2f, sidewalk);
             Verge(-rlen / 2, rz + rh + 2.4f, rlen / 2, rz + rh + 5.0f, 0.02f, true);
-            // the open ground: a grid whose tone wanders a few per cent either way over tens of metres, with greener
-            // patches here and there (the only variety the ground has on Low, where it carries no grain); fine near the
-            // site and coarse out to the edge, and none under the yard, the road or the water, which cover it
+            // the open ground: rough grass and meadow round the site (a field's mid green, where 2.2 had a pale, paper-like
+            // ground), its tone wandering over tens of metres between lusher hollows and drier, sun-bleached rises (the only
+            // variety the ground has on Low, where it carries no grain); fine near the site and coarse out to the edge, and
+            // none under the yard, the road or the water, which cover it
             TintGrid groundGrid;
             {
-                var groundLin = Lin(ground);
-                var greenLin = Lin(grass);
+                var fieldLin = Lin(FIELD);
+                var lushLin = Lin(FIELD_LUSH);
+                var dryLin = Lin(FIELD_DRY);
                 float bankZ = sz0 - BANK_OFFSET;
                 bool water = scenery == Scenery.river || scenery == Scenery.harbour;
                 float farZ = scenery == Scenery.river ? -150 : -260;
                 Color Tint(float x, float z)
                 {
                     float n = 0.65f * Noise2(x, z, 70, 1) + 0.35f * Noise2(x, z, 23, 2);
-                    float patch = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.6f, 0.8f, Noise2(x + 300, z - 170, 46, 3)));
-                    var c = Color.Lerp(groundLin, greenLin, 0.3f * patch);
-                    return Toned(c, (1 + 0.08f * (n - 0.5f)) * (1 - 0.03f * patch));
+                    float lush = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.55f, 0.8f, Noise2(x + 300, z - 170, 46, 3)));
+                    float dry = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.58f, 0.85f, Noise2(x - 210, z + 90, 61, 4)));
+                    var c = Color.Lerp(Color.Lerp(fieldLin, lushLin, 0.75f * lush), dryLin, 0.6f * dry);
+                    return Toned(c, 1 + 0.14f * (n - 0.5f));
                 }
                 bool Covered(float x0, float z0, float x1, float z1)
                 {
