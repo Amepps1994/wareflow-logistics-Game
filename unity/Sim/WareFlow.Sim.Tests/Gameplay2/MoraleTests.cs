@@ -208,6 +208,22 @@ namespace WareFlow.Sim.Tests.Gameplay2
             Assert.All(experts, m => Assert.Null(m.strain));
         }
 
+        [Fact(DisplayName = "the developer tools' Expert's notice makes someone at work an Expert at the end of their strain, and their card goes up")]
+        public void DeveloperToolsNotice()
+        {
+            var h = Create();
+            Quiet(h.s);
+            h.Run(60);
+            var r = h.cmd.Debug.StrainExpert();
+            Assert.True(r.ok, r.message);
+            var card = OpenCard(h);
+            Assert.Equal(EventKind.staffNotice, card.kind);
+            var m = h.s.staff[card.data.staffId];
+            Assert.Equal(3, SkillLevel(m.xp));
+            Assert.NotNull(m.noticeUntil);
+            Assert.True(h.s.progress.devToolsUsed);
+        }
+
         [Fact(DisplayName = "strain, a notice and a raise are kept in the save; staff without any write none of them")]
         public void KeptInTheSave()
         {

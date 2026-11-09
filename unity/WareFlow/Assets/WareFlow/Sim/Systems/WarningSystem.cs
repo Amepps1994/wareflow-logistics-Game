@@ -176,6 +176,56 @@ namespace WareFlow.Sim.Systems
             return w;
         }
 
+        /// <summary>
+        /// A warned incident of this kind told now (the developer tools and the batch pictures): its card goes up at once
+        /// when no other decision is open (else as soon as one is not), and it starts its usual warning ahead from now (a
+        /// sick call at the next shift change far enough ahead). Null when nothing it could fall on is there.
+        /// </summary>
+        public static WarnedIncident Now(SimContext ctx, EventKind kind)
+        {
+            var s = ctx.s;
+            int day = Format.DayOf(s.time);
+            var w = new WarnedIncident { id = $"WN-{day}-{s.tick}", kind = kind, day = day, phase = WarnPhase.planned, warnAt = s.time };
+            switch (kind)
+            {
+                case EventKind.sickCall:
+                {
+                    var next = NextShiftChange(s.time);
+                    double at = next.at;
+                    var shift = next.shift;
+                    if (at - s.time < (WARN.minLeadMinutes + 5) * MIN)
+                    {
+                        var after = NextShiftChange(at + MIN);
+                        at = after.at;
+                        shift = after.shift;
+                    }
+                    w.shift = shift;
+                    w.at = at;
+                    w.until = at + 8 * HOUR;
+                    break;
+                }
+                case EventKind.dockWorks:
+                    w.at = s.time + WARN.worksLeadMinutes * MIN;
+                    w.until = w.at + 60 * MIN;
+                    break;
+                case EventKind.powerLimit:
+                    w.at = s.time + WARN.powerLeadMinutes * MIN;
+                    w.until = w.at + 120 * MIN;
+                    break;
+                default:
+                    return null;
+            }
+            if (!s.events.Any(e => !e.resolved))
+            {
+                var ev = Warn(ctx, w);
+                if (ev == null) return null;
+                w.eventId = ev.id;
+                w.phase = WarnPhase.warned;
+            }
+            (s.warnings ??= new WarningBook()).list.Add(w);
+            return w;
+        }
+
         static void Step(SimContext ctx, WarningBook book)
         {
             var s = ctx.s;

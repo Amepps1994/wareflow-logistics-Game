@@ -118,6 +118,31 @@ namespace WareFlow.Sim.Commands
             return Mark(ev != null ? CommandResult.Ok($"{f.id} broke down.") : CommandResult.Fail($"{f.id} cannot break down now."));
         }
 
+        /// <summary>A warned incident told now (sickCall, dockWorks or powerLimit): its card goes up, and it starts after its usual warning.</summary>
+        public CommandResult WarnNow(EventKind kind)
+        {
+            var w = WarningSystem.Now(Ctx(), kind);
+            return Mark(w != null ? CommandResult.Ok($"{kind} warned: it starts at {Format.ClockString(w.at)}.") : CommandResult.Fail($"No {kind} could come now."));
+        }
+
+        /// <summary>
+        /// Someone on the floor (the first at work, or `staffId`) made an Expert at the end of their strain: they hand in
+        /// their notice now if no other decision is open, else at the next look.
+        /// </summary>
+        public CommandResult StrainExpert(string staffId = null)
+        {
+            var s = S();
+            var m = !string.IsNullOrEmpty(staffId) ? s.staff?[staffId]
+                : StaffSystem.Members(s).FindFirst(x => StaffRoles.IsFloor(x.role) && !x.dismissed && x.agency != true && x.status == StaffStatus.working);
+            if (m == null || !StaffRoles.IsFloor(m.role) || m.dismissed || m.agency == true) return Mark(CommandResult.Fail("Nobody on the floor to strain."));
+            if (m.noticeUntil != null) return Mark(CommandResult.Fail($"{m.name} has handed in their notice already."));
+            m.xp = System.Math.Max(m.xp, Staff.SKILL.xpFor[2]);
+            m.strain = MoraleSystem.Threshold(m);
+            StaffSystem.OfficeChanged(s);
+            if (!s.events.Any(e => !e.resolved)) MoraleSystem.HandInNotice(Ctx(), m);
+            return Mark(CommandResult.Ok($"{m.name} is an Expert at the end of their strain."));
+        }
+
         public CommandResult DeliverNow(string shipmentId)
         {
             var s = S();

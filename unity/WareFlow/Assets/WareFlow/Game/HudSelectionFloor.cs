@@ -1557,6 +1557,36 @@ namespace WareFlow.Game
                 skills.Add(train);
             }
 
+            // how an Expert is holding up at this site, and a notice they have handed in with what keeps them (MoraleSystem)
+            var mv = MoraleViews.Of(s, selected.id);
+            if (mv != null && (mv.text != null || mv.notice || mv.restText != null || mv.raise > 0))
+            {
+                var mor = Ui.Section(c, "Morale");
+                if (mv.notice) FloorUi.Note(mor, mv.noticeText, Tone.bad);
+                else if (mv.text != null) FloorUi.Note(mor, mv.text, mv.tone);
+                if (mv.restText != null) FloorUi.Note(mor, mv.restText, Tone.warn);
+                if (mv.raise > 0) FloorUi.Kv(mor, "Raises", $"+${Js.S(mv.raise)} an hour");
+                if (mv.notice)
+                {
+                    string pid = v.id;
+                    foreach (var (label, hint, raise) in new[] { (mv.restLabel, mv.restHint, false), (mv.raiseLabel, mv.raiseHint, true) })
+                    {
+                        bool r = raise;
+                        var keep = StyleRp.Act(label, null, StyleRp.Variant.primary, true, $"{label}: {hint}");
+                        keep.style.marginTop = 6;
+                        Pad(keep, 4, 9);
+                        keep.clickable.clickedWithEventInfo += evt =>
+                        {
+                            if (evt is IPointerEvent pe && pe.clickCount > 1) return;
+                            if (!FloorOnce($"keep:{pid}")) return;
+                            Run(() => Warned(cmd.KeepStaff(pid, r)));
+                        };
+                        mor.Add(keep);
+                        FloorUi.Hint(mor, hint, 3);
+                    }
+                }
+            }
+
             var det = Ui.Section(c, "Details");
             var role = Ui.Row(6);
             var roleText = Ui.T(v.roleLabel, Theme.FsMeta, Theme.Ink900, false, false);

@@ -224,6 +224,45 @@ namespace WareFlow.Sim.Tests.Gameplay2
             Assert.Equal(rate, g.Ctx().mods.chargeRate, 9);
         }
 
+        [Fact(DisplayName = "Needs attention names what is coming once its card is answered, and a limit under way")]
+        public void NeedsAttentionNamesIt()
+        {
+            var (h, w) = With(EventKind.powerLimit, 12, 90, WARN.powerLeadMinutes);
+            Assert.DoesNotContain(Views.Bottlenecks(h.s), b => b.id == "warn:WN-T");
+            Assert.True(h.Run(6 * HOUR, () => OpenCard(h) != null));
+            Assert.True(h.cmd.ResolveEvent(OpenCard(h).id, "ride").ok);
+            var coming = Views.Bottlenecks(h.s).First(b => b.id == "warn:WN-T");
+            Assert.Equal("Power limit 12:00–13:30", coming.title);
+            h.Run(w.at - h.s.time + 1);
+            var on = Views.Bottlenecks(h.s).First(b => b.id == "warn:WN-T");
+            Assert.Equal("Power limit", on.title);
+            Assert.Equal("Chargers at 33% of their rate until 13:30.", on.detail);
+
+            var (g, v) = With(EventKind.sickCall, 14, 8 * 60, WARN.sickLeadMinutes);
+            Assert.True(g.Run(6 * HOUR, () => OpenCard(g) != null));
+            Assert.True(g.cmd.ResolveEvent(OpenCard(g).id, "short").ok);
+            var sick = Views.Bottlenecks(g.s).First(b => b.id == "warn:WN-T");
+            Assert.StartsWith($"Evening shift: {v.staffIds.Count} off sick from 14:00", sick.title);
+            Assert.True(sick.staff);
+        }
+
+        [Fact(DisplayName = "the developer tools tell each kind now: its card goes up at once, and the career is marked")]
+        public void DeveloperToolsTellThemNow()
+        {
+            foreach (var kind in new[] { EventKind.sickCall, EventKind.dockWorks, EventKind.powerLimit })
+            {
+                var h = Create();
+                Quiet(h.s);
+                var r = h.cmd.Debug.WarnNow(kind);
+                Assert.True(r.ok, r.message);
+                Assert.Equal(kind, OpenCard(h).kind);
+                Assert.True(h.s.progress.devToolsUsed);
+                var w = h.s.warnings.list.Single();
+                Assert.Equal(WarnPhase.warned, w.phase);
+                Assert.True(w.at - h.s.time >= WARN.minLeadMinutes * MIN);
+            }
+        }
+
         [Fact(DisplayName = "a card left alone takes its free default when its time comes")]
         public void TheDefaultApplies()
         {

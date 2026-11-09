@@ -102,6 +102,32 @@ namespace WareFlow.Game
                 case "books":
                     ShotBooks(arg);
                     return true;
+                case "warn":
+                {
+                    // a warned incident told now, its card up (WarningSystem): "warn:sickCall", "warn:dockWorks", "warn:powerLimit"
+                    var r = System.Enum.TryParse<EventKind>(arg, out var kind) ? runner.Commands.Debug.WarnNow(kind) : null;
+                    Debug.Log($"WareFlow HUD shot: warn:{arg} -> {(r == null ? "no such kind" : (r.ok ? "ok" : "refused"))}: {r?.message}");
+                    return true;
+                }
+                case "strain":
+                {
+                    // someone on the floor an Expert at the end of their strain, their notice card up (MoraleSystem): "strain:first" or "strain:ST-004"
+                    var r = runner.Commands.Debug.StrainExpert(arg == "first" ? null : arg);
+                    Debug.Log($"WareFlow HUD shot: strain:{arg} -> {(r.ok ? "ok" : "refused")}: {r.message}");
+                    return true;
+                }
+                case "sellback":
+                    ShotSellBack(arg);
+                    return true;
+                case "decide":
+                {
+                    // the open decision card answered as its button answers it ("decide:later", "decide:allow")
+                    var s = runner.Net.Active.state;
+                    var ev = s.events.Find(e => !e.resolved);
+                    var r = ev != null ? runner.Commands.ResolveEvent(ev.id, arg) : null;
+                    Debug.Log($"WareFlow HUD shot: decide:{arg} -> {(r == null ? "no card open" : (r.ok ? "ok" : "refused"))}: {r?.message}");
+                    return true;
+                }
                 default:
                     return false;
             }
@@ -164,6 +190,36 @@ namespace WareFlow.Game
             RunYardOrder(a);
             bool asks = a != null && departConfirm.Armed(a.confirmKey, Time.unscaledTime);
             Debug.Log($"WareFlow HUD shot: order:{id} ({t.id}) -> {(a == null ? "no such order" : asks ? $"asks first: \"{a.confirmLabel}\"" : $"\"{a.label}\" run; ping: \"{hudPingLabel?.text}\"")}");
+        }
+
+        /// <summary>
+        /// The newest forklift the site bought selected and its Sell back pressed as its button presses it ("sellback:press":
+        /// the first press only asks, so the button reads "Confirm: …"; "sellback:confirm" presses it again to sell). What came
+        /// of it to the log.
+        /// </summary>
+        void ShotSellBack(string arg)
+        {
+            var s = runner.Net.Active.state;
+            Forklift f = null;
+            foreach (var x in s.forklifts.Values)
+                if (f == null || string.CompareOrdinal(x.id, f.id) > 0) f = x;
+            if (f == null)
+            {
+                Debug.LogWarning("WareFlow HUD shot: sellback needs a forklift.");
+                return;
+            }
+            Select(new EntityRef(EntityKind.forklift, f.id));
+            var a = FloorOrders.ForkliftActions(s, f, runner.Commands).Find(o => o.id == "sell");
+            if (a == null || a.disabled)
+            {
+                Debug.Log($"WareFlow HUD shot: sellback:{arg} ({f.id}) -> {(a == null ? "no Sell back (nothing bought)" : $"off: {a.hint}")}");
+                return;
+            }
+            // as a click does: the gate's own clock, and a press a second after the first is a decision, not a double-click
+            bool run = floorConfirm.Press(a.confirmKey, Time.unscaledTime + (arg == "confirm" ? 1 : 0));
+            if (run) Run(a.run);
+            panelDirty = true;
+            Debug.Log($"WareFlow HUD shot: sellback:{arg} ({f.id}) -> {(run ? $"sold; ping: \"{hudPingLabel?.text}\"" : $"asks first: \"{a.confirmLabel}\"")}");
         }
 
         /// <summary>
