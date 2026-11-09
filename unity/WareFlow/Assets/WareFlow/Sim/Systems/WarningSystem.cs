@@ -185,7 +185,8 @@ namespace WareFlow.Sim.Systems
         {
             var s = ctx.s;
             int day = Format.DayOf(s.time);
-            var w = new WarnedIncident { id = $"WN-{day}-{s.tick}", kind = kind, day = day, phase = WarnPhase.planned, warnAt = s.time };
+            // (an id of its own: several may be told in one tick, beside the day's planned one, WN-{day})
+            var w = new WarnedIncident { id = $"WN-{day}-{s.tick}-{s.warnings?.list.Count ?? 0}", kind = kind, day = day, phase = WarnPhase.planned, warnAt = s.time };
             switch (kind)
             {
                 case EventKind.sickCall:

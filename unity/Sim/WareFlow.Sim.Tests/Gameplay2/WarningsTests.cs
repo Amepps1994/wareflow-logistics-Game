@@ -263,6 +263,21 @@ namespace WareFlow.Sim.Tests.Gameplay2
             }
         }
 
+        [Fact(DisplayName = "two told in the same tick keep their own ids, and each card's answer goes to its own incident")]
+        public void TwoInOneTick()
+        {
+            var h = Create();
+            Quiet(h.s);
+            Assert.True(h.cmd.Debug.WarnNow(EventKind.dockWorks).ok);
+            Assert.True(h.cmd.ResolveEvent(OpenCard(h).id, "allow").ok);
+            Assert.True(h.cmd.Debug.WarnNow(EventKind.powerLimit).ok);
+            Assert.True(h.cmd.ResolveEvent(OpenCard(h).id, "topup").ok);
+            var list = h.s.warnings.list;
+            Assert.Equal(2, list.Select(w => w.id).Distinct().Count());
+            Assert.Equal("allow", list.Single(w => w.kind == EventKind.dockWorks).choice);
+            Assert.Equal("topup", list.Single(w => w.kind == EventKind.powerLimit).choice);
+        }
+
         [Fact(DisplayName = "a card left alone takes its free default when its time comes")]
         public void TheDefaultApplies()
         {

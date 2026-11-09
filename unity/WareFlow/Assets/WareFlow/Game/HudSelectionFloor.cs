@@ -114,6 +114,8 @@ namespace WareFlow.Game
                     label = $"Sell back · {value}",
                     hint = sell ?? "The fleet is one fewer; the next forklift bought costs what this one did",
                     disabled = sell != null,
+                    // (a danger order: one waiting for its second press shows in solid red)
+                    danger = true,
                     run = () => cmd.SellForklift(id),
                     confirmKey = $"sell:{s.siteId}:{id}",
                     confirmLabel = $"Confirm: sell {id} for {value}",

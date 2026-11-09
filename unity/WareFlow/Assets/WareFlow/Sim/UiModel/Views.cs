@@ -794,7 +794,7 @@ namespace WareFlow.Sim.UiModel
                         {
                             id = $"warn:{w.id}", tone = covered ? Tone.info : Tone.warn, staff = true, entity = who,
                             title = $"{label} shift: {sick.Count} off sick from {Clock(w.at)}",
-                            detail = covered ? "Agency temps stand in for them." : $"The shift runs {sick.Count} short.",
+                            detail = covered ? "Agency temps stand in for them." : w.choice == null ? $"Unless you call agency cover on the card, the shift runs {sick.Count} short." : $"The shift runs {sick.Count} short.",
                         };
                     if (covered) return null;
                     return new Bottleneck { id = $"warn:{w.id}", tone = Tone.warn, staff = true, entity = who, title = $"{label} shift {sick.Count} short", detail = $"Off sick until {Clock(w.until)}." };
