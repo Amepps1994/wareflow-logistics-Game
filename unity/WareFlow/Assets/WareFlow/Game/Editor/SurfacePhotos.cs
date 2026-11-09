@@ -172,7 +172,10 @@ namespace WareFlow.Game.EditorTools
             return dst;
         }
 
-        /// <summary>A packed layer imported as data: linear, mipmapped, repeating, uncompressed (block compression smears normals).</summary>
+        /// <summary>
+        /// A packed layer imported as data: linear, mipmapped, repeating, compressed at high quality (BC7 on PCs, a quarter of
+        /// the uncompressed size with its normals intact; uncompressed, the seven layers added 37 MB to the player).
+        /// </summary>
         static void Configure(string path)
         {
             var imp = AssetImporter.GetAtPath(path) as TextureImporter;
@@ -190,7 +193,7 @@ namespace WareFlow.Game.EditorTools
             imp.filterMode = FilterMode.Trilinear;
             imp.anisoLevel = 4;
             imp.maxTextureSize = SIZE;
-            imp.textureCompression = TextureImporterCompression.Uncompressed;
+            imp.textureCompression = TextureImporterCompression.CompressedHQ;
             imp.isReadable = false;
             imp.SaveAndReimport();
         }
