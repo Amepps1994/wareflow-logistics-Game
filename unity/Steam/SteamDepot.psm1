@@ -28,7 +28,7 @@ $script:Templates = Join-Path $script:RepoRoot 'steam\steamworks-templates'
 
 # The player's files: the fixed lists unity/Installer/build-installer.ps1 packs (SteamDepotScriptTests keeps them in step).
 $script:Required = @('WareFlow.exe', 'UnityPlayer.dll', 'WareFlow_Data', 'MonoBleedingEdge')
-$script:Optional = @('UnityCrashHandler64.exe', 'D3D12', 'dstorage.dll', 'dstoragecore.dll')
+$script:Optional = @('UnityCrashHandler64.exe', 'D3D12', 'dstorage.dll', 'dstoragecore.dll', 'nvngx_dlss.dll', 'NVUnityPlugin.dll', 'AMDUnityPlugin.dll')
 $script:Notices = @('SOUND-CREDITS.md', 'OFL.txt', 'THIRD-PARTY-NOTICES.txt')
 # Where Editor/BuildTools copies each of them from, under Assets (its Notices; SteamDepotScriptTests keeps them in step).
 $script:NoticeSources = [ordered]@{

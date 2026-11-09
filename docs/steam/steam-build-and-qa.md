@@ -65,6 +65,8 @@ files the installer packs, from the same fixed list (`SteamDepotScriptTests` kee
 - `UnityPlayer.dll`, `WareFlow_Data\` (the game's code, scene and resources) and `MonoBleedingEdge\` (the Mono runtime).
 - `D3D12\D3D12Core.dll`, `dstorage.dll` and `dstoragecore.dll`: Microsoft's DirectX 12 Agility SDK and DirectStorage
   runtimes, which Unity's player carries.
+- `nvngx_dlss.dll`, `NVUnityPlugin.dll` and `AMDUnityPlugin.dll`: NVIDIA DLSS and AMD FSR 2 for the Upscaling setting,
+  with Unity's plugins for them (from the engine's NVIDIA and AMD modules).
 - `SOUND-CREDITS.md`, `OFL.txt` and `THIRD-PARTY-NOTICES.txt`: the credits and licences (a build without one fails).
 - Never: `WareFlow_BackUpThisFolder_ButDontShipItWithYourGame\` (the debugging files Unity leaves beside a build,
   which staging leaves out), `latest.yml`, the installer, logs, saves or screenshots.

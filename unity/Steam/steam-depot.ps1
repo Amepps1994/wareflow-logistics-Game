@@ -7,7 +7,8 @@
     Copies the Steam player (unity/Build/WareFlow-Steam, what WareFlow > Build Steam player writes) into a folder of its
     own, unity/Build/Steam/depot, the folder SteamPipe uploads. Only the player's own files go in, the same fixed list
     unity/Installer/build-installer.ps1 packs: WareFlow.exe, UnityPlayer.dll, WareFlow_Data and MonoBleedingEdge;
-    UnityCrashHandler64.exe, D3D12 and the DirectStorage runtime when the build has them; and the credits and licences
+    UnityCrashHandler64.exe, D3D12, the DirectStorage runtime and the DLSS and FSR 2 plugins when the build has them;
+    and the credits and licences
     BuildTools writes beside the exe. Anything else in the player's folder (Unity's "don't ship" folders, a log, a
     picture) is named and left out, and nothing in the player's folder is changed.
 

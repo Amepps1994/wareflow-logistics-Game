@@ -172,7 +172,8 @@ and the NSIS that electron-builder keeps in its cache (`%LOCALAPPDATA%\electron-
 the PC from the original's builds; `-MakeNsis` points at another NSIS 3). It lists the player's files for the
 installer and the uninstaller from a fixed list: `WareFlow.exe`, `UnityPlayer.dll`, `WareFlow_Data`,
 `MonoBleedingEdge`, the credits and licences above (a player without one is refused), and
-`UnityCrashHandler64.exe`, `D3D12`, `dstorage.dll` and `dstoragecore.dll` when the build has them. Anything else in
+`UnityCrashHandler64.exe`, `D3D12`, `dstorage.dll`, `dstoragecore.dll`, `nvngx_dlss.dll`, `NVUnityPlugin.dll` and
+`AMDUnityPlugin.dll` (the Upscaling setting's DLSS and FSR 2) when the build has them. Anything else in
 the folder (a log, a screenshot, a file an older build left) is named in a warning and left out, and Unity's "don't
 ship" folders quietly; nothing in the folder is changed or deleted. It takes the version from `GameVersion.cs` and
 builds with warnings as errors. `-PlayerDir`, `-OutDir` and `-Version` change the defaults; `-LatestYml` also
