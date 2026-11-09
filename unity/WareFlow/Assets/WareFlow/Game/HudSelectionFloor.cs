@@ -1247,9 +1247,11 @@ namespace WareFlow.Game
             var service = Ui.Section(c, "Service");
             var priority = ServiceAdviceViews.ServicePriority(s, f);
             FloorUi.Note(service, $"<b>Advice:</b> {priority.text}", priority.tone == Tone.warn ? Tone.warn : Tone.info);
+            // its wear: busy hours since its service and its age (Maintenance.WearLine), amber once it is worn
+            FloorUi.Note(service, $"<b>Wear:</b> {Maintenance.WearLine(s, f)}", Maintenance.Worn(f) ? Tone.warn : Tone.info);
             FloorUi.Hint(service,
-                $"{Maintenance.ServiceLine(s, f)} A service takes it off the floor for {Js.S(SERVICE.minutes)} minutes; for two days after, about half of the faults that would stop it are caught first. " +
-                "Tonight's rate is lower, and it starts once the forklift is free. Faults fall on forklifts at random, whoever works hardest, so the advice weighs when a forklift down would hurt rather than which one. " +
+                $"{Maintenance.ServiceLine(s, f)} A service takes it off the floor for {Js.S(SERVICE.minutes)} minutes; for two days after, about half of the faults that would stop it are caught first, and its wear goes back to nothing. " +
+                "Tonight's rate is lower, and it starts once the forklift is free. Faults fall on forklifts at random, and more on one worked long since its service or getting old, so the advice weighs when a forklift down would hurt as well as which one. " +
                 "The Fleet list (Overview, Forklifts) has the advice for the whole fleet.");
         }
 

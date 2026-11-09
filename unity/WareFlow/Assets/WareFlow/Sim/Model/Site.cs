@@ -151,7 +151,8 @@ namespace WareFlow.Sim
         public OrderedMap<double[]> zones = new OrderedMap<double[]>();
     }
 
-    public enum MaintenanceKind { booked, serviced, cancelled, caught }
+    /// <summary>A service log line: booked, done, called off, a fault a service caught, or a worn part that failed (WEAR).</summary>
+    public enum MaintenanceKind { booked, serviced, cancelled, caught, worn }
 
     public sealed class MaintenanceEntry
     {

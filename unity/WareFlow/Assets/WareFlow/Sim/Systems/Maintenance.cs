@@ -88,6 +88,8 @@ namespace WareFlow.Sim.Systems
             f.brokenUntil = until;
             f.servicedAt = until;
             f.serviceAt = null;
+            // a service puts its wear back to nothing (WEAR)
+            f.serviceBusy = f.busyTime;
             if (!string.IsNullOrEmpty(f.chargerId)) TaskSystem.LeaveCharger(s, f);
             f.chargeAfterJob = false;
             // a parking trip cut short: it parks again afterwards (one already standing in its bay keeps it)
@@ -139,6 +141,7 @@ namespace WareFlow.Sim.Systems
         public static void Run(SimContext ctx)
         {
             var s = ctx.s;
+            if (s.tick % WEAR_TICKS == WEAR_TICKS / 2) WearCheck(ctx);
             if (s.tick % 30 != 0) return;
             foreach (var f in s.forklifts.Values)
             {
@@ -156,6 +159,66 @@ namespace WareFlow.Sim.Systems
                 Log(s, new MaintenanceEntry { at = s.time, forkliftId = f.id, kind = MaintenanceKind.serviced, cost = SERVICE.feeNight });
             }
         }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Wear (WEAR)
+        // -------------------------------------------------------------------------------------------------------------
+
+        /// <summary>Ticks between wear checks: a game hour.</summary>
+        const int WEAR_TICKS = 30 * 60 * 6;
+
+        /// <summary>Busy game hours since its last service, or since new.</summary>
+        public static double WearHours(Forklift f) => Math.Max(0, f.busyTime - (f.serviceBusy ?? 0)) / (60 * MIN);
+
+        /// <summary>Game days since it joined the fleet.</summary>
+        public static double AgeDays(Forklift f) => f.totalTime / DAY_SIM_SECONDS;
+
+        /// <summary>The chance a game hour of a worn part failing on it now (0 short of both onsets).</summary>
+        public static double WearHazard(Forklift f)
+        {
+            double worn = Math.Max(0, WearHours(f) - WEAR.onsetHours) / 10 * WEAR.perTenHours;
+            double old = Math.Max(0, AgeDays(f) - WEAR.ageOnsetDays) * WEAR.perAgeDay;
+            return Math.Min(WEAR.maxPerHour, worn + old);
+        }
+
+        /// <summary>
+        /// Once a game hour: a worn forklift (WearHazard above 0) that the breakdown card could pick may have a worn part
+        /// fail, drawn from the service's own stream; at most one a check, and none while a decision is open at the site.
+        /// </summary>
+        public static void WearCheck(SimContext ctx)
+        {
+            var s = ctx.s;
+            if (s.tutorial.active || s.events.Any(e => !e.resolved)) return;
+            foreach (var f in s.forklifts.Values)
+            {
+                double p = WearHazard(f);
+                if (p <= 0 || InService(s, f) || !EventSystem.CanBreakDown(s, f)) continue;
+                var m = s.maintenance ??= EmptyMaintenance(s.seed);
+                if (ServiceRandom(m) >= p) continue;
+                Log(s, new MaintenanceEntry { at = s.time, forkliftId = f.id, kind = MaintenanceKind.worn, cost = 0 });
+                EventSystem.WearBreakdown(ctx, f, WearHours(f));
+                return;
+            }
+        }
+
+        /// <summary>
+        /// What a forklift's panel says about its wear: its busy hours since its service and its age, and how that weighs
+        /// on a worn part failing.
+        /// </summary>
+        public static string WearLine(GameState s, Forklift f)
+        {
+            double hours = JsMath.Round(WearHours(f));
+            double days = Math.Floor(AgeDays(f));
+            string since = f.serviceBusy != null ? "since its last service" : "since it was new";
+            string age = days >= WEAR.ageOnsetDays ? $" {Js.S(days)} days old: age adds to the chance, which only a new forklift mends." : days >= 1 ? $" {Js.S(days)} day{(days == 1 ? "" : "s")} old." : "";
+            string state = hours < WEAR.onsetHours
+                ? $"a worn part may fail from {Js.S(WEAR.onsetHours)}"
+                : $"a worn part may fail any hour now (about {Js.S(JsMath.Round(WearHazard(f) * 100))}% an hour); a service puts it back to nothing";
+            return $"{Js.S(hours)} busy hours {since}: {state}.{age}";
+        }
+
+        /// <summary>Worn past the point the panel flags it (WEAR.wornHours past the onset, or old).</summary>
+        public static bool Worn(Forklift f) => WearHours(f) >= WEAR.onsetHours + WEAR.wornHours || AgeDays(f) >= WEAR.ageOnsetDays;
 
         /// <summary>What a forklift's panel says about its service: under way, booked, covered, or due.</summary>
         public static string ServiceLine(GameState s, Forklift f)

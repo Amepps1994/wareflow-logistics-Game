@@ -383,7 +383,14 @@ namespace WareFlow.Sim.Systems
         public static bool CanBreakDown(GameState s, Forklift f) => f.brokenUntil <= s.time && string.IsNullOrEmpty(f.carried) && f.status != ForkliftStatus.charging;
 
         /// <summary>The breakdown event once it has picked its forklift (and no service caught the fault): it breaks down, and the card says what that ended.</summary>
-        static GameEvent BreakdownEvent(SimContext ctx, Forklift f)
+        /// <summary>
+        /// A worn part fails on this forklift (Maintenance.WearCheck): the breakdown card, saying it was wear after so many
+        /// busy hours since its service, raised as the random card is.
+        /// </summary>
+        public static GameEvent WearBreakdown(SimContext ctx, Forklift f, double hours) =>
+            Raise(ctx, BreakdownEvent(ctx, f, $"a worn part fail after {Js.S(JsMath.Round(hours))} busy hours {(f.serviceBusy != null ? "since its last service" : "since it was new")}"));
+
+        static GameEvent BreakdownEvent(SimContext ctx, Forklift f, string fault = null)
         {
             var s = ctx.s;
             double seconds = 90;
@@ -400,7 +407,9 @@ namespace WareFlow.Sim.Systems
                 s,
                 EventKind.forkliftBreakdown,
                 "Forklift breakdown",
-                $"{f.id} has a hydraulic fault and is unavailable for {Format.FmtDuration(seconds / 6)}. A mobile technician can fix it now.{over}",
+                fault == null
+                    ? $"{f.id} has a hydraulic fault and is unavailable for {Format.FmtDuration(seconds / 6)}. A mobile technician can fix it now.{over}"
+                    : $"{f.id} had {fault} and is unavailable for {Format.FmtDuration(seconds / 6)}. A mobile technician can fix it now; a service would have put its wear back to nothing.{over}",
                 EventSeverity.warning,
                 new List<EventOption>
                 {
