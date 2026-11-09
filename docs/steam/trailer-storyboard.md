@@ -5,9 +5,13 @@ A 60–75 second gameplay-first trailer, captured from the game at 1920×1080 or
 for commercial video (none is in the game). Every shot is real gameplay; nothing is staged outside the
 game.
 
+For the Unity game (2.x): where the table says HUD hidden, use the Hide HUD shortcut (X unless moved; Settings →
+Controls shows its key). The camera (Q/E), roof (C), follow (F twice), speed (1 to 4) and whole-site (O) keys are as
+below.
+
 | # | Time | Shot | On screen | Captured how |
 | --- | --- | --- | --- | --- |
-| 1 | 0–4 s | Dawn over Southfield DC, camera slowly rotating (Q/E), first truck at the gate | WAREFLOW: LOGISTICS COMMAND | clean view (V), roof on |
+| 1 | 0–4 s | Dawn over the Southfield parcel hub, camera slowly turning (Q/E), the first truck at the gate | WAREFLOW: LOGISTICS COMMAND | HUD hidden, roof on |
 | 2 | 4–10 s | A truck reverses onto a dock; a forklift picks the first pallet | Every pallet is real. | follow the truck (F twice) |
 | 3 | 10–16 s | Roof cut away: pallets going into racks, stock counter rising | Stock rises only when it lands. | C for the roof |
 | 4 | 16–24 s | Contracts tab: an offer, the workload bar moving past 85 % | Sign clients… | UI visible |
@@ -21,7 +25,7 @@ game.
 
 Notes
 
-- Hide the FPS counter and keep Developer tools off; the debug panel must not appear.
+- Settings → Display → Frame counter off, and developer tools off (they come only with `-wareflowDevTools`): no debug panel.
 - Record with OBS or the GPU's recorder at the game's native resolution; no upscaled footage.
-- Claims in the text match the game: no "Steam Cloud", "controller" or "coming to Mac".
+- Claims in the text match the game: no "Steam Cloud", "Steam achievements", "controller" or "coming to Mac".
 - Valve's trailer guidance (Steamworks → Trailers) applies: check its formats before encoding.

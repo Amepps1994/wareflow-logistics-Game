@@ -70,7 +70,7 @@ namespace WareFlow.Sim.Systems
                     double dwell = Format.GameMinutes(s.time - t.gateInAt);
                     double over = dwell - ECONOMY.detentionFreeMinutes;
                     if (over <= 0) continue;
-                    double owed = Math.Floor(over * ECONOMY.detentionPerMinute * ctx.mods.detention);
+                    double owed = Math.Floor(over * ECONOMY.detentionPerMinute * ctx.mods.detention * DIFFICULTY.Of(s.progress).penalties);
                     double due = owed - t.detentionCharged;
                     if (due >= 20)
                     {
@@ -130,6 +130,8 @@ namespace WareFlow.Sim.Systems
                 m.crossDockedToday = 0;
                 m.perfectToday = 0;
                 m.xpToday = 0;
+                // kept missing until the cap first holds a loss back
+                if (m.repSparedToday != null) m.repSparedToday = 0;
                 m.travelYesterday = m.travelToday;
                 m.travelMovesYesterday = m.travelMovesToday;
                 m.travelToday = 0;
@@ -176,9 +178,42 @@ namespace WareFlow.Sim.Systems
 
             if (!s.gameOver && e.cash < CREDIT_LIMIT)
             {
+                // the player's opt-in rescue: once a career, the bank lends enough to carry on
+                if (s.rescueLoanOn && s.progress.loan == null)
+                {
+                    GrantRescueLoan(ctx);
+                    return;
+                }
                 s.gameOver = true;
-                Helpers.Notify(ctx, NotificationSeverity.critical, "Credit line exhausted", "WareFlow can no longer pay its bills. Start a new game to try again.");
+                string used = s.progress.loan != null ? " The bank's rescue loan was already used once in this career." : "";
+                Helpers.Notify(ctx, NotificationSeverity.critical, "Credit line exhausted", $"WareFlow can no longer pay its bills.{used} Start a new game to try again.");
             }
+        }
+
+        /// <summary>
+        /// The rescue loan (LOAN): enough to clear the overdraft and leave LOAN.cushion (or this site's next shift's wages, if
+        /// more) in the account, in whole thousands, owed back with the bank's charge from each day's takings.
+        /// </summary>
+        public static RescueLoan GrantRescueLoan(SimContext ctx)
+        {
+            var s = ctx.s;
+            var e = s.economy;
+            double keep = Math.Max(LOAN.cushion, Math.Ceiling(NextShiftWages(s)));
+            double amount = Math.Ceiling((keep - e.cash) / LOAN.step) * LOAN.step;
+            double total = JsMath.Round(amount * (1 + LOAN.fee));
+            var loan = new RescueLoan { day = s.day, at = s.time, amount = amount, total = total, owed = total, repaidThrough = s.day - 1 };
+            s.progress.loan = loan;
+            e.cash += amount;
+            Helpers.AddLedger(ctx, LedgerKind.loan, amount, "Rescue loan from the bank");
+            Helpers.Notify(
+                ctx,
+                NotificationSeverity.critical,
+                "The bank's rescue loan",
+                $"Cash fell below the {Format.FmtMoney(CREDIT_LIMIT)} credit line, so the bank has lent {Format.FmtMoney(amount)} to keep WareFlow going. {Format.FmtMoney(total)} is owed back, {Js.S(JsMath.Round(LOAN.repayShare * 100))}% of each day's takings until it is repaid. This is the only rescue a career gets: below the line again, it ends.",
+                null,
+                true,
+                NotificationLink.performance);
+            return loan;
         }
     }
 

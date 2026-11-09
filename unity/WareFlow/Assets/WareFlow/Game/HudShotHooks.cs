@@ -8,8 +8,9 @@ namespace WareFlow.Game
     /// <summary>
     /// The HUD's own states for the batch pictures (Editor/HudShot): the account menu, Settings over the game, the search
     /// box with a query, the debug panel, the controls help, a player profile, a shortcut moved in Settings → Controls and
-    /// an upgrade bought as the Upgrades tab buys it. A profile and a moved shortcut are only written when the run was
-    /// given its own save folder (-wareflowSaveDir), so a picture never touches the player's.
+    /// an upgrade bought as the Upgrades tab buys it, the HUD hidden as its key hides it, and the debug panel's bookkeeping
+    /// row on a broken copy of the site. A profile and a moved shortcut are only written when the run was given its own
+    /// save folder (-wareflowSaveDir), so a picture never touches the player's.
     /// </summary>
     public sealed partial class Hud
     {
@@ -24,7 +25,13 @@ namespace WareFlow.Game
                     return true;
                 case "settings":
                     if (arg == "off") CloseSettingsOverGame();
-                    else OpenSettingsOverGame();
+                    else
+                    {
+                        OpenSettingsOverGame();
+                        // settings:GAME (a group's heading as drawn, in capitals) also scrolls Settings to that group;
+                        // settings:game and the rest open it as before
+                        if (arg.Length > 0 && arg == arg.ToUpperInvariant()) ShotScrollTo(arg);
+                    }
                     return true;
                 case "search":
                     if (arg == "off")
@@ -45,6 +52,14 @@ namespace WareFlow.Game
                     return true;
                 case "help":
                     if ((arg == "on") != HelpOpen) ToggleHelp();
+                    return true;
+                case "hidehud":
+                    // the HUD hidden as its key hides it, its note held for the picture ("hidehud:on": its three seconds can pass
+                    // before the editor takes it), or without the note ("hidehud:quiet": the world alone), or shown again ("hidehud:off")
+                    if (arg == "off") ShowHud();
+                    else HideHud(arg == "quiet" ? 0 : 60);
+                    string hid = hudHide.Hidden ? (hudHide.NoteShown(Time.unscaledTime) ? "hidden, note up" : "hidden") : arg == "off" ? "shown" : "shown (refused while something needs the HUD)";
+                    Debug.Log($"WareFlow HUD shot: hidehud:{arg} -> {hid}");
                     return true;
                 case "profile":
                     if (!GameRunner.SaveDirOverridden)
@@ -71,9 +86,117 @@ namespace WareFlow.Game
                 case "menurun":
                     ShotMenuRun(arg);
                     return true;
+                case "scroll":
+                    ShotScrollPanel(arg);
+                    return true;
+                case "dayreport":
+                    ShotDayReport(arg);
+                    return true;
+                case "order":
+                    ShotPanelOrder(arg);
+                    return true;
+                case "problem":
+                    // the title screen's notice after a run that did not close, and Settings → Advanced's problem report (HudProblemReport)
+                    ShotProblem(arg);
+                    return true;
+                case "books":
+                    ShotBooks(arg);
+                    return true;
                 default:
                     return false;
             }
+        }
+
+        /// <summary>
+        /// The debug panel's bookkeeping row for a picture (after debug:on): "books:broken" checks a copy of the site on screen
+        /// with a lane lock held by a forklift that does not exist and a racked pallet put on a truck that is not there (three
+        /// problems; the game itself is left as it is) and holds that result on show for a minute; "books:now" checks the
+        /// game at once. What came of it to the log.
+        /// </summary>
+        void ShotBooks(string arg)
+        {
+            var net = runner.Net;
+            if (net == null)
+            {
+                Debug.LogWarning($"WareFlow HUD shot: books:{arg} needs a game on screen.");
+                return;
+            }
+            double now = Time.unscaledTimeAsDouble;
+            if (!ReferenceEquals(net, invariantNet))
+            {
+                invariantNet = net;
+                invariantWatch.Reset();
+            }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            if (arg == "broken")
+            {
+                // a copy through the game's JSON, so the broken state is never the one being played
+                var copy = Json.Parse<GameState>(Json.Stringify(net.Active.state));
+                copy.locks["test:zone"] = "FL-99";
+                var racked = copy.pallets.Find(p => p.loc is PalletInSlot);
+                if (racked != null) racked.loc = new PalletOnTruck("TRK-0000");
+                invariantWatch.Check(new[] { copy }, now);
+                // HudShot takes the picture 45 frames and 1.5 s after the step at the soonest: keep the real check off it
+                invariantWatch.CheckAt(now + 60);
+            }
+            else invariantWatch.Check(net.States, now);
+            invariantMs = sw.Elapsed.TotalMilliseconds;
+            debugRefreshAt = 0;
+            string detail = invariantWatch.Detail.Replace("\n", " | ");
+            Debug.Log($"WareFlow HUD shot: books:{arg} -> {invariantWatch.Summary}{(detail != "" ? ": " + detail : "")}");
+        }
+
+        /// <summary>
+        /// The selected truck's panel order pressed as its button presses it ("order:depart", "order:hold"); a two-step one
+        /// (Turn away, Dispatch part-loaded, Send away unfinished) only asks on its first press, and the same step again
+        /// within four seconds sends it. What came of it to the log.
+        /// </summary>
+        void ShotPanelOrder(string id)
+        {
+            var s = runner.Net.Active.state;
+            var t = selected != null && selected.kind == EntityKind.truck ? s.trucks[selected.id] : null;
+            if (t == null)
+            {
+                Debug.LogWarning($"WareFlow HUD shot: order:{id} needs a truck selected first (truck:first).");
+                return;
+            }
+            var a = YardOrders.TruckActions(s, t, runner.Commands, ViewTruckShipment).Find(x => x.id == id);
+            RunYardOrder(a);
+            bool asks = a != null && departConfirm.Armed(a.confirmKey, Time.unscaledTime);
+            Debug.Log($"WareFlow HUD shot: order:{id} ({t.id}) -> {(a == null ? "no such order" : asks ? $"asks first: \"{a.confirmLabel}\"" : $"\"{a.label}\" run; ping: \"{hudPingLabel?.text}\"")}");
+        }
+
+        /// <summary>
+        /// The day report card opened again as the Performance tab's button and the report key open it ("dayreport:last", or
+        /// a day still on record: "dayreport:3"), or closed as its × closes it ("dayreport:off"); what came of it to the log.
+        /// (Not "report:…": HudShot runs that on to the next midnight before it asks here.)
+        /// </summary>
+        void ShotDayReport(string arg)
+        {
+            if (arg == "off")
+            {
+                CloseReport();
+                Debug.Log("WareFlow HUD shot: dayreport:off -> closed");
+                return;
+            }
+            int? day = arg == "" || arg == "last" ? (int?)null : int.TryParse(arg, out var n) ? n : -1;
+            bool ok = OpenDayReport(day);
+            Debug.Log($"WareFlow HUD shot: dayreport:{arg} -> {(ok ? $"day {reportDay} report open" : $"nothing to open: {WareFlow.Sim.UiModel.DayReports.LastReportLink(runner.Net.States).note}")}");
+        }
+
+        /// <summary>
+        /// The panel scrolled so a section's heading (its text as drawn: "scroll:Finances") is near its top: tried every
+        /// tenth of a second for two seconds, as the panel is drawn again (it keeps its scroll when it is).
+        /// </summary>
+        void ShotScrollPanel(string head)
+        {
+            panelScroll?.schedule.Execute(() =>
+            {
+                var h = panelBody?.Query<Label>().Where(l => l.text == head).First();
+                if (h == null) return;
+                float y = h.ChangeCoordinatesTo(panelScroll.contentContainer, Vector2.zero).y;
+                if (!float.IsNaN(y)) panelScroll.scrollOffset = new Vector2(0, Mathf.Max(0, y - 8));
+            }).Every(100).ForDuration(2000);
         }
 
         /// <summary>
@@ -112,7 +235,11 @@ namespace WareFlow.Game
             Debug.Log($"WareFlow HUD shot: menu:{arg} ({kind} {id}) -> {m.title}{(m.subtitle != null ? $" / {m.subtitle}" : "")}{rows}");
         }
 
-        /// <summary>The open orders menu's row run as a click on it runs it ("menurun:0", or the start of its label: "menurun:Send to"); what came of it to the log.</summary>
+        /// <summary>
+        /// The open orders menu's row run as a click on it runs it ("menurun:0", or the start of its label: "menurun:Send to");
+        /// what came of it to the log. A two-step row (Turn away, Dispatch part-loaded, Send away unfinished) only asks on its
+        /// first run: the same step again confirms it.
+        /// </summary>
         void ShotMenuRun(string arg)
         {
             var items = worldMenuItems;
@@ -127,10 +254,13 @@ namespace WareFlow.Game
                 Debug.LogWarning($"WareFlow HUD shot: menurun:{arg} matches no row.");
                 return;
             }
-            string label = items[i].label;
-            bool off = items[i].disabled;
+            var it = items[i];
+            string label = it.label;
+            bool off = it.disabled;
             RunWorldMenuItem(i);
-            Debug.Log($"WareFlow HUD shot: menurun:{arg} -> \"{label}\"{(off ? " is off, not run" : $" run; ping: \"{hudPingLabel?.text}\"")}");
+            // a two-step order's first press only asks (the menu stays open on its Confirm row): the same step again confirms it
+            bool asks = !off && WorldMenuOpen && it.confirmKey != null && menuConfirm.Armed(it.confirmKey, Time.unscaledTime);
+            Debug.Log($"WareFlow HUD shot: menurun:{arg} -> \"{label}\"{(off ? " is off, not run" : asks ? $" asks first: \"{it.confirmLabel}\" (menurun:{arg} again confirms it)" : $" run; ping: \"{hudPingLabel?.text}\"")}");
         }
 
         static string ShotFirst(GameState s, EntityKind kind)

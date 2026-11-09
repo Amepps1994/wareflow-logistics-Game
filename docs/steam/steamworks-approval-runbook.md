@@ -4,6 +4,9 @@ From a Steamworks account to a released game, in order. Every step here is **HUM
 happens in the developer's Steamworks account, and nothing is approved, priced or listed yet. Based on
 Valve's release, review, store asset, Playtest and content survey docs as read on 2026-10-15.
 
+For the Unity game (2.x) the order and Valve's checks are unchanged; the build and upload steps are in
+[steamworks-setup.md](steamworks-setup.md).
+
 ## Order of work
 
 | # | Step | Where | Needs | Time to allow |
@@ -34,7 +37,10 @@ Valve's release, review, store asset, Playtest and content survey docs as read o
 ## Things that would fail review today
 
 - No capsules, library art or screenshots yet.
-- Any mention of Steam Cloud, achievements, controller support, Mac/Linux or multiplayer (none exist).
+- Any mention of Steam Cloud, Steam achievements, controller support, Mac/Linux or multiplayer (none exist). The
+  game's own 30 achievements may be described as kept in the game.
+- The Goals page's line "a Steam copy will unlock the same ones there" (`Game/HudOverlays.cs`, the Goals page's summary): no build does, so
+  Valve's build review could read it as a promise. Andrew decides whether it stays.
 - A build on the default branch that differs from the store page's feature list.
 
 ## Permissions to plan for

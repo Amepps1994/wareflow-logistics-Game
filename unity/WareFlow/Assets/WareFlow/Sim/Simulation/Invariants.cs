@@ -2,14 +2,17 @@ using System;
 using System.Collections.Generic;
 using WareFlow.Sim.Config;
 
-namespace WareFlow.Sim.Tests.Ported
+namespace WareFlow.Sim
 {
     /// <summary>
-    /// State invariants shared by the tests and the traffic check (tests/invariants.ts, also used by scripts/traffic.ts):
-    /// lane locks, pallet locations, task ownership, chargers and finite numbers. Each returns a list of readable
-    /// violations, word for word the original's (Ported/InvariantsTests.cs compares them with the TypeScript helpers on
-    /// whole games and on states broken one way at a time). Then the forklifts' footprints: how deep two are inside each
-    /// other, and whether they overlap at all.
+    /// The bookkeeping checks (the original tests/invariants.ts, shared there by the unit tests, scripts/traffic.ts and
+    /// scripts/peaks.ts): lane locks, pallet locations, task ownership, chargers and finite numbers. Each returns a list of
+    /// readable violations, word for word the original's (unity/Sim's Ported/InvariantsTests compares them with the
+    /// TypeScript helpers on whole games and on states broken one way at a time): null prints as "null" where the original's
+    /// template literal can meet one, and whole numbers as JavaScript writes them, in any culture. Then the forklifts'
+    /// footprints: how deep two are inside each other, and whether they overlap at all. The one copy: the tests, the
+    /// headless tools (peaks, soak --gate, traffic) and the game's debug panel (UiModel/InvariantWatch) all call these.
+    /// Every check only reads the state (map getters, never setters), so running one changes nothing in the game.
     /// </summary>
     public static class Invariants
     {
@@ -17,6 +20,15 @@ namespace WareFlow.Sim.Tests.Ported
         static string T(string x) => x ?? "null";
 
         static bool Truthy(string x) => !string.IsNullOrEmpty(x);
+
+        /// <summary><c>list.filter((x) => x === id).length</c>.</summary>
+        static int Times(List<string> list, string id)
+        {
+            int n = 0;
+            foreach (var x in list)
+                if (x == id) n++;
+            return n;
+        }
 
         public static List<string> LockViolations(GameState s)
         {
@@ -30,7 +42,7 @@ namespace WareFlow.Sim.Tests.Ported
                 else if (!f.locks.Contains(zone)) o.Add($"{zone} is held by {T(holder)}, which does not know it");
             }
             var held = new Dictionary<string, string>();
-            foreach (var f in s.forklifts.Values)
+            foreach (var f in s.forklifts.ValuesInPlace)
             {
                 foreach (var z in f.locks)
                 {
@@ -45,41 +57,40 @@ namespace WareFlow.Sim.Tests.Ported
         public static List<string> PalletViolations(GameState s)
         {
             var o = new List<string>();
-            foreach (var p in s.pallets.Values)
+            foreach (var p in s.pallets.ValuesInPlace)
             {
                 var loc = p.loc;
-                if (loc.kind == "slot")
+                if (loc is PalletInSlot inSlot)
                 {
-                    var l = (PalletInSlot)loc;
-                    if (s.slots[l.slotId]?.palletId != p.id) o.Add($"{p.id} is in {l.slotId}, which holds {s.slots[l.slotId]?.palletId ?? "nothing"}");
+                    if (s.slots[inSlot.slotId]?.palletId != p.id) o.Add($"{p.id} is in {inSlot.slotId}, which holds {s.slots[inSlot.slotId]?.palletId ?? "nothing"}");
                 }
-                else if (loc.kind == "truck")
+                else if (loc is PalletOnTruck onTruck)
                 {
-                    var l = (PalletOnTruck)loc;
-                    var t = s.trucks[l.truckId];
-                    if (t == null) o.Add($"{p.id} is on {l.truckId}, which does not exist");
-                    else if (Times(t.cargo, p.id) != 1) o.Add($"{p.id} is on {l.truckId} {Times(t.cargo, p.id)} times");
+                    var t = s.trucks[onTruck.truckId];
+                    if (t == null) o.Add($"{p.id} is on {onTruck.truckId}, which does not exist");
+                    else
+                    {
+                        int n = Times(t.cargo, p.id);
+                        if (n != 1) o.Add($"{p.id} is on {onTruck.truckId} {Js.S(n)} times");
+                    }
                 }
-                else if (loc.kind == "forklift")
+                else if (loc is PalletOnForklift onForklift)
                 {
-                    var l = (PalletOnForklift)loc;
-                    if (s.forklifts[l.forkliftId]?.carried != p.id) o.Add($"{p.id} is on {l.forkliftId}, which carries {s.forklifts[l.forkliftId]?.carried ?? "nothing"}");
+                    if (s.forklifts[onForklift.forkliftId]?.carried != p.id) o.Add($"{p.id} is on {onForklift.forkliftId}, which carries {s.forklifts[onForklift.forkliftId]?.carried ?? "nothing"}");
                 }
-                else if (loc.kind == "staff")
+                else if (loc is PalletWithStaff withStaff)
                 {
-                    var l = (PalletWithStaff)loc;
-                    var m = s.staff[l.memberId];
-                    var inTrain = m?.train?.Find(t => t.id == p.id);
-                    if (m?.pushing != p.id && inTrain == null) o.Add($"{p.id} is pushed by {l.memberId}, who pushes {m?.pushing ?? "nothing"}");
+                    var m = s.staff[withStaff.memberId];
+                    var inTrain = m?.train?.Find(c => c.id == p.id);
+                    if (m?.pushing != p.id && inTrain == null) o.Add($"{p.id} is pushed by {withStaff.memberId}, who pushes {m?.pushing ?? "nothing"}");
                     string to = m?.pushing == p.id ? m.pushTo : inTrain?.to;
                     if (Truthy(to) && s.slots[to]?.reservedBy != $"push:{m.id}") o.Add($"{p.id} is on its way to {to}, which is held for {s.slots[to]?.reservedBy ?? "nobody"}");
                 }
-                else if (loc.kind == "conveyor")
+                else if (loc is PalletOnConveyor onBelt)
                 {
-                    var l = (PalletOnConveyor)loc;
-                    if (s.docks[l.dockId]?.conveyor == null) o.Add($"{p.id} is on the conveyor from {l.dockId}, which has none");
-                    if (Truthy(l.lane) && s.slots[l.lane]?.reservedBy != $"belt:{p.id}") o.Add($"{p.id} is heading for {l.lane}, which is held for {s.slots[l.lane]?.reservedBy ?? "nobody"}");
-                    if (!Js.Finite(l.s) || l.s < 0) o.Add($"{p.id} is {Js.S(l.s)} m along {T(l.seg)}");
+                    if (s.docks[onBelt.dockId]?.conveyor == null) o.Add($"{p.id} is on the conveyor from {onBelt.dockId}, which has none");
+                    if (Truthy(onBelt.lane) && s.slots[onBelt.lane]?.reservedBy != $"belt:{p.id}") o.Add($"{p.id} is heading for {onBelt.lane}, which is held for {s.slots[onBelt.lane]?.reservedBy ?? "nobody"}");
+                    if (!Js.Finite(onBelt.s) || onBelt.s < 0) o.Add($"{p.id} is {Js.S(onBelt.s)} m along {T(onBelt.seg)}");
                 }
                 if (Truthy(p.taskId) && s.tasks[p.taskId] == null) o.Add($"{p.id} is reserved by {p.taskId}, which no longer exists");
             }
@@ -89,44 +100,35 @@ namespace WareFlow.Sim.Tests.Ported
                 var st = kv.Value;
                 if (!Truthy(st.palletId)) continue;
                 var p = s.pallets[st.palletId];
-                if (p == null || p.loc.kind != "slot" || ((PalletInSlot)p.loc).slotId != id) o.Add($"{id} holds {st.palletId}, which is elsewhere");
+                if (p == null || !(p.loc is PalletInSlot ps) || ps.slotId != id) o.Add($"{id} holds {st.palletId}, which is elsewhere");
             }
-            foreach (var t in s.trucks.Values)
+            foreach (var t in s.trucks.ValuesInPlace)
             {
                 foreach (var pid in t.cargo)
                 {
                     var p = s.pallets[pid];
-                    if (p == null || p.loc.kind != "truck" || ((PalletOnTruck)p.loc).truckId != t.id) o.Add($"{t.id} carries {T(pid)}, which is elsewhere");
+                    if (p == null || !(p.loc is PalletOnTruck pt) || pt.truckId != t.id) o.Add($"{t.id} carries {T(pid)}, which is elsewhere");
                 }
             }
-            foreach (var f in s.forklifts.Values)
+            foreach (var f in s.forklifts.ValuesInPlace)
             {
                 if (!Truthy(f.carried)) continue;
                 var p = s.pallets[f.carried];
-                if (p == null || p.loc.kind != "forklift" || ((PalletOnForklift)p.loc).forkliftId != f.id) o.Add($"{f.id} carries {f.carried}, which is elsewhere");
+                if (p == null || !(p.loc is PalletOnForklift pf) || pf.forkliftId != f.id) o.Add($"{f.id} carries {f.carried}, which is elsewhere");
             }
             return o;
-        }
-
-        /// <summary><c>list.filter((x) => x === id).length</c>.</summary>
-        static int Times(List<string> list, string id)
-        {
-            int n = 0;
-            foreach (var x in list)
-                if (x == id) n++;
-            return n;
         }
 
         public static List<string> TaskViolations(GameState s)
         {
             var o = new List<string>();
-            foreach (var t in s.tasks.Values)
+            foreach (var t in s.tasks.ValuesInPlace)
             {
                 if (t.status != TaskStatus.active) continue;
                 var f = Truthy(t.forkliftId) ? s.forklifts[t.forkliftId] : null;
                 if (f == null || f.taskId != t.id) o.Add($"active {t.type} {t.id} belongs to {t.forkliftId ?? "nobody"}, which works on {f?.taskId ?? "nothing"}");
             }
-            foreach (var f in s.forklifts.Values)
+            foreach (var f in s.forklifts.ValuesInPlace)
             {
                 if (!Truthy(f.taskId)) continue;
                 var t = s.tasks[f.taskId];
@@ -135,26 +137,26 @@ namespace WareFlow.Sim.Tests.Ported
             foreach (var kv in s.slots)
             {
                 string id = kv.Key;
-                var st = kv.Value;
+                string rb = kv.Value.reservedBy;
                 // a sort lane held for a cage on the conveyor, by that cage
-                if (st.reservedBy != null && st.reservedBy.StartsWith("belt:", StringComparison.Ordinal))
+                if (rb != null && rb.StartsWith("belt:", StringComparison.Ordinal))
                 {
-                    var p = s.pallets[st.reservedBy.Substring(5)];
-                    if (p?.loc.kind != "conveyor" || ((PalletOnConveyor)p.loc).lane != id) o.Add($"{id} is held for {st.reservedBy}, which is not heading for it");
+                    var p = s.pallets[rb.Substring(5)];
+                    if (!(p?.loc is PalletOnConveyor pc) || pc.lane != id) o.Add($"{id} is held for {rb}, which is not heading for it");
                     continue;
                 }
-                if (st.reservedBy != null && st.reservedBy.StartsWith("push:", StringComparison.Ordinal))
+                if (rb != null && rb.StartsWith("push:", StringComparison.Ordinal))
                 {
-                    var m = s.staff[st.reservedBy.Substring(5)];
-                    if (m == null || (m.pushTo != id && !(m.train?.Exists(t => t.to == id) ?? false))) o.Add($"{id} is held for {st.reservedBy}, who is not pushing a cage to it");
+                    var m = s.staff[rb.Substring(5)];
+                    if (m == null || (m.pushTo != id && !(m.train?.Exists(c => c.to == id) ?? false))) o.Add($"{id} is held for {rb}, who is not pushing a cage to it");
                 }
-                else if (Truthy(st.reservedBy) && s.tasks[st.reservedBy] == null) o.Add($"{id} is reserved by {st.reservedBy}, which no longer exists");
+                else if (Truthy(rb) && s.tasks[rb] == null) o.Add($"{id} is reserved by {rb}, which no longer exists");
             }
-            foreach (var c in s.chargers.Values)
+            foreach (var c in s.chargers.ValuesInPlace)
             {
                 if (Truthy(c.forkliftId) && s.forklifts[c.forkliftId]?.chargerId != c.id) o.Add($"charger {c.id} is held for {c.forkliftId}, which is not using it");
             }
-            foreach (var f in s.forklifts.Values)
+            foreach (var f in s.forklifts.ValuesInPlace)
             {
                 if (Truthy(f.chargerId) && s.chargers[f.chargerId]?.forkliftId != f.id) o.Add($"{f.id} thinks it has charger {f.chargerId}");
             }
@@ -164,22 +166,29 @@ namespace WareFlow.Sim.Tests.Ported
         public static List<string> NumberViolations(GameState s)
         {
             var o = new List<string>();
-            foreach (var f in s.forklifts.Values)
+            foreach (var f in s.forklifts.ValuesInPlace)
             {
-                foreach (var (k, v) in new[] { ("x", f.x), ("z", f.z), ("heading", f.heading), ("speed", f.speed), ("fork", f.fork), ("battery", f.battery), ("stepProgress", f.stepProgress) })
-                {
-                    if (!Js.Finite(v)) o.Add($"{f.id}.{k} is {Js.S(v)}");
-                }
-                if (f.stepIndex < 0 || (f.steps.Count != 0 && f.stepIndex > f.steps.Count)) o.Add($"{f.id} is at step {f.stepIndex} of {f.steps.Count}");
+                CheckFinite(o, f, "x", f.x);
+                CheckFinite(o, f, "z", f.z);
+                CheckFinite(o, f, "heading", f.heading);
+                CheckFinite(o, f, "speed", f.speed);
+                CheckFinite(o, f, "fork", f.fork);
+                CheckFinite(o, f, "battery", f.battery);
+                CheckFinite(o, f, "stepProgress", f.stepProgress);
+                if (f.stepIndex < 0 || (f.steps.Count != 0 && f.stepIndex > f.steps.Count)) o.Add($"{f.id} is at step {Js.S(f.stepIndex)} of {Js.S(f.steps.Count)}");
             }
             return o;
+        }
+
+        static void CheckFinite(List<string> o, Forklift f, string k, double v)
+        {
+            if (!Js.Finite(v)) o.Add($"{f.id}.{k} is {Js.S(v)}");
         }
 
         /// <summary>Every check's violations, locks first, then pallets, tasks and numbers.</summary>
         public static List<string> CheckInvariants(GameState s)
         {
-            var o = new List<string>();
-            o.AddRange(LockViolations(s));
+            var o = LockViolations(s);
             o.AddRange(PalletViolations(s));
             o.AddRange(TaskViolations(s));
             o.AddRange(NumberViolations(s));
@@ -189,7 +198,8 @@ namespace WareFlow.Sim.Tests.Ported
         /// <summary>
         /// How far two forklifts' bodies are inside one another (m): the least overlap along the separating axes of their
         /// footprints, 0 when they do not touch. A few centimetres is a corner grazing a corner; half a metre is one visibly
-        /// inside the other.
+        /// inside the other. The projections' extremes are taken as Math.max(...xs) / Math.min(...xs) take them (Js.Max,
+        /// Js.Min: the first NaN sticks), without the arrays.
         /// </summary>
         public static double FootprintDepth(Forklift a, Forklift b)
         {
@@ -201,14 +211,17 @@ namespace WareFlow.Sim.Tests.Ported
             {
                 foreach (var (ux, uz) in new[] { (JsMath.Cos(f.heading), JsMath.Sin(f.heading)), (-JsMath.Sin(f.heading), JsMath.Cos(f.heading)) })
                 {
-                    var ia = new double[4];
-                    var ib = new double[4];
+                    double aMax = double.NegativeInfinity, aMin = double.PositiveInfinity, bMax = double.NegativeInfinity, bMin = double.PositiveInfinity;
                     for (int i = 0; i < 4; i++)
                     {
-                        ia[i] = pa[i].x * ux + pa[i].z * uz;
-                        ib[i] = pb[i].x * ux + pb[i].z * uz;
+                        double da = pa[i].x * ux + pa[i].z * uz;
+                        double db = pb[i].x * ux + pb[i].z * uz;
+                        if (da > aMax || double.IsNaN(da)) aMax = da;
+                        if (da < aMin || double.IsNaN(da)) aMin = da;
+                        if (db > bMax || double.IsNaN(db)) bMax = db;
+                        if (db < bMin || double.IsNaN(db)) bMin = db;
                     }
-                    double d = Math.Min(Js.Max(ia) - Js.Min(ib), Js.Max(ib) - Js.Min(ia));
+                    double d = Math.Min(aMax - bMin, bMax - aMin);
                     if (d <= 0) return 0;
                     depth = Math.Min(depth, d);
                 }
@@ -221,7 +234,7 @@ namespace WareFlow.Sim.Tests.Ported
         {
             double front = (Truthy(f.carried) ? FORKLIFT.bodyFront : FORKLIFT.bodyFront - 0.5) - 0.15;
             double rear = FORKLIFT.bodyRear - 0.15;
-            double half = 0.5;
+            const double half = 0.5;
             double c = JsMath.Cos(f.heading);
             double sn = JsMath.Sin(f.heading);
             var pts = new[] { (front, half), (front, -half), (-rear, -half), (-rear, half) };

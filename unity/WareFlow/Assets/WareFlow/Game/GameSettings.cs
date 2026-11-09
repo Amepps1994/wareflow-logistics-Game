@@ -58,7 +58,7 @@ namespace WareFlow.Game
 
         // each setting's allowed values, made once (a params array at every read would allocate every frame)
         static readonly string[] LABEL_IDS = { "smart", "all", "off" }, CUTAWAY_IDS = { "auto", "on", "off" }, GRAPHICS_IDS = { "ultra", "high", "balanced", "low" },
-            UPSCALER_IDS = { "auto", "fsr", "off" }, VEST_PALETTE_IDS = { "standard", "distinct" };
+            UPSCALER_IDS = UpscalerChoice.IDS, VEST_PALETTE_IDS = { "standard", "distinct" };
 
         public static string Labels => Str("labels", "smart", LABEL_IDS);
         public static string Cutaway => Str("cutaway", "auto", CUTAWAY_IDS);
@@ -70,15 +70,21 @@ namespace WareFlow.Game
         public static bool PauseForDecisions => Bool("pauseForDecisions", false);
         /// <summary>A summary of each day when it closes at midnight (HudOverlays).</summary>
         public static bool DayReport => Bool("dayReport", true);
+        /// <summary>The bank's rescue loan (the simulation's LOAN): off, the first fall below the credit line ends the career, as it always has.</summary>
+        public static bool RescueLoan => Bool("rescueLoan", false);
         public static int FrameCap => (int)Num("frameCap", 0) is int f && (f == 30 || f == 60) ? f : 0;
         public static bool ShowFps => Bool("showFps", false);
         /// <summary>A desktop game stops when you switch away (on by default, as the original desktop app).</summary>
         public static bool PauseInBackground => Bool("pauseInBackground", true);
+        /// <summary>Check for updates: the GitHub copy's launch check (on unless turned off). The Steam copy ignores it and shows no line for it (UpdateCheck.Offered, BuildChannel).</summary>
         public static bool UpdateCheck => Bool("updateCheck", true);
         public static string UiScale => Str("uiScale", "standard", Accessibility.UI_SCALE_IDS);
         /// <summary>The Graphics preset (GraphicsQuality): Ultra, High, Balanced or Low.</summary>
         public static string Graphics => Str("graphics", "high", GRAPHICS_IDS);
-        /// <summary>Upscaling: Auto and AMD FSR scale a lower render resolution up sharply; Off draws at full resolution.</summary>
+        /// <summary>
+        /// Upscaling (UpscalerChoice): auto, dlss (NVIDIA DLSS), fsr2 (AMD FSR 2), stp (Unity STP), fsr (AMD FSR 1) or off.
+        /// "fsr" keeps its 2.2 meaning (FSR 1), so saved settings mean what they did; a choice this card cannot run plays as Auto.
+        /// </summary>
         public static string Upscaler => Str("upscaler", "auto", UPSCALER_IDS);
         /// <summary>The world's resolution as a percentage of the display's when an upscaler is on.</summary>
         public static int RenderScale => (int)Num("renderScale", 100) is int r && Array.IndexOf(RENDER_SCALES, r) >= 0 ? r : 100;
@@ -102,7 +108,7 @@ namespace WareFlow.Game
         public static bool HighContrast => Bool("highContrast", false);
         /// <summary>Camera speed: keyboard and edge panning, turning and zooming go this much faster, 0.5 to 2 (CameraRig).</summary>
         public static float CameraSpeed => (float)Accessibility.CameraSpeed(Num("cameraSpeed", 1));
-        /// <summary>Pause while reading: the controls help and Settings over the game stop the clock while they are open (Hud.WatchReadingPause).</summary>
+        /// <summary>Pause while reading: the controls help, Settings over the game, the Goals page, the day report and the guided shift's cards to read stop the clock while they are open (Hud.WatchReadingPause).</summary>
         public static bool PauseWhileReading => Bool("pauseWhileReading", false);
         /// <summary>The level of the sounds placed in the world (doors, pallets, beepers), 0 to 1 under Volume (GameAudio).</summary>
         public static float WorldVolume => (float)Level("worldVolume");

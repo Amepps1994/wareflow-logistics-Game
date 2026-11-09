@@ -40,7 +40,13 @@ namespace WareFlow.Sim.Tests
         /// the original's to tick 3000, the C# game's own from tick 10000. Every other case, and the cases' list itself,
         /// stays on the TypeScript game's fixture.
         /// </summary>
-        static readonly HashSet<string> CS_CASES = new HashSet<string> { "classic-demand", "classic-tutorial" };
+        /// (and every other case: the reputation rule of 2.3 moves them, as SimTests.REPUTATION_RULE_CASES says, the
+        /// grouped and by-demand runs and the 1.11.0 save among them)
+        static readonly HashSet<string> CS_CASES = new HashSet<string>
+        {
+            "classic-demand", "classic-tutorial", "classic", "classic-77", "regional", "regional-demand", "riverside",
+            "save:v1.11.0-grow-day4", "unit", "unit-5", "unit-grouped",
+        };
         const string CS_FIXTURE = "storage-cs.json";
 
         public static IEnumerable<object[]> Scenarios()
@@ -62,7 +68,10 @@ namespace WareFlow.Sim.Tests
                 case "classic-demand": return WithStrategy(SimTests.Opening("classic"), SlottingStrategy.demand);
                 case "regional-demand": return WithStrategy(SimTests.Opening("regional"), SlottingStrategy.demand);
                 case "unit-grouped": return WithStrategy(SimTests.Opening("unit"), SlottingStrategy.grouped);
-                default: return SimTests.Opening(name);
+                default:
+                    // a saved career: the site on screen (its network plays the comparison)
+                    if (name.StartsWith(SAVE, StringComparison.Ordinal)) return SaveSystem.RestoreSave(Fixture.Load($"saves/{name.Substring(SAVE.Length)}.json")).state;
+                    return SimTests.Opening(name);
             }
         }
 
@@ -162,6 +171,31 @@ namespace WareFlow.Sim.Tests
             var o = new JObject();
             foreach (var name in CS_CASES)
             {
+                // a saved career plays as a network, every site's storage at each snapshot, as the comparison reads it
+                if (name.StartsWith(SAVE, StringComparison.Ordinal))
+                {
+                    var res = SaveSystem.RestoreSave(Fixture.Load($"saves/{name.Substring(SAVE.Length)}.json"));
+                    var states = new List<GameState> { res.state };
+                    states.AddRange(res.others);
+                    var net = new Network(states, res.selectedSite);
+                    var netShots = new JArray();
+                    int n = 0;
+                    foreach (var shot in (JArray)Fixture.Load(FIXTURE)[name])
+                    {
+                        int at = (int)shot["tick"];
+                        while (n < at)
+                        {
+                            net.Tick();
+                            if (n % 60 == 0) net.DrainEffects();
+                            n++;
+                        }
+                        var all = new JArray();
+                        foreach (var st in net.States) all.Add(StorageOf(st));
+                        netShots.Add(new JObject { ["tick"] = at, ["views"] = all });
+                    }
+                    o[name] = netShots;
+                    continue;
+                }
                 var sim = new Simulation(Opening(name));
                 var shots = new JArray();
                 int i = 0;

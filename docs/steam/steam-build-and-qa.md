@@ -1,130 +1,160 @@
 # Steam build and local QA
 
-How the Steam depot folder is built, what it must hold, and how it is checked before anything goes to
-Steam. Everything here runs on the developer's PC and uploads nothing.
+How the Unity game's Steam depot is built, what it holds and how it is checked before anything goes to Steam.
+Everything here runs on the PC and uploads nothing, and none of it changes the GitHub copy: its build, installer,
+update check and releases stay as they are.
 
-## Build, check, smoke-test
+> Electron-era: the 1.x version of this page is in Git: `git show 80ca2c3:docs/steam/steam-build-and-qa.md`.
 
-```powershell
-Set-Location 'C:\Users\andre\Documents\GitHub\wareflow-logistics-command\.worktrees\steam-launch'
-npm.cmd ci --no-audit --no-fund; node node_modules\electron\install.js   # once per lockfile; npm 11 skips Electron's install script
-npm.cmd run desktop:steam                 # type-check, Vite build, package → release-steam\win-unpacked\
-npm.cmd run steam:validate                # file-by-file check + release-steam\steam-manifest.json
-node scripts/desktop-smoke.mjs --channel steam release-steam/win-unpacked/WareFlow.exe
-```
+## Two builds from one commit
 
-`desktop:steam` takes about 6 s on this PC once dist/ is built. Two builds of the same commit come out
-identical file for file (same content SHA-256), so a manifest identifies a build.
+| | GitHub copy | Steam build |
+| --- | --- | --- |
+| Built by | WareFlow > Build Windows player (`BuildTools.Windows`) | WareFlow > Build Steam player (`BuildTools.Steam`): the same game compiled with the scripting define `WAREFLOW_STEAM` for that build alone (`Game/BuildChannel.cs`) |
+| Folder | `unity/Build/WareFlow/` | `unity/Build/WareFlow-Steam/`, then staged into the depot, `unity/Build/Steam/depot/` |
+| Goes out as | `WareFlow-Setup-<version>.exe` on wareflow-releases (`unity/Installer/build-installer.ps1`) | the depot, through SteamPipe |
+| Update check | on unless the player turns it off (Settings → Game → Check for updates): reads `latest.yml` from wareflow-releases at launch | off, and the setting is not shown; Steam updates the game |
+| Web requests | that check only (`Game/UpdateCheck.cs`, the game's only one) | none |
+| Saves | `%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\saves` | the same folder, so a player who moves to Steam keeps every career |
 
-## What the depot holds (VERIFIED IN CODE, PASSED AUTOMATED TEST)
+Both carry the version in `Game/GameVersion.cs`. One copy of the game runs at a time: starting either while the other
+runs brings the running one forward. The Steam build refuses to build into `unity/Build/WareFlow/`, the folder the
+installer packs, and the define never goes into Player Settings, so the editor and the GitHub copy compile as before.
 
-`release-steam\win-unpacked\` is the depot root: 72 files, 390 MB.
+## Build, check, stage
 
-- `WareFlow.exe` at the root: the only program. The Steamworks launch option is just `WareFlow.exe`.
-- Electron 44.7.0's runtime beside it (`resources.pak`, `icudtl.dat`, the V8 snapshots, `ffmpeg.dll`,
-  the D3D compiler, SwiftShader/Vulkan for PCs without a usable GPU, `locales\*.pak`), `LICENSE.electron.txt`
-  and `LICENSES.chromium.html`.
-- `resources\app.asar`: the game (`dist/`: index.html, one JS and one CSS bundle, the Barlow fonts, the
-  10 MP3s with `audio/CREDITS.md`, `THIRD-PARTY-NOTICES.md`), the desktop shell (`desktop/*.mjs`,
-  `preload.cjs`, the window icon), the packaged `package.json` with `"wareflowChannel": "steam"`, and
-  electron-updater's 16 runtime packages. electron-updater ships because `main.mjs` imports it, but in the
-  Steam channel it is never started.
-- No `app-update.yml`, no installer, uninstaller or `elevate.exe` (those are the GitHub build's).
-
-## `npm run steam:validate` (scripts/steam-validate.mjs)
-
-Reads only the folder and this repository's `package.json`, `package-lock.json`, `public/audio` and
-`desktop/icon.ico`; never follows a link out of the folder; never opens a save. Each failure prints how to
-fix it, and the script exits 1.
-
-| Check | Fails when |
-| --- | --- |
-| exe, one-program | WareFlow.exe isn't at the root, or another `.exe/.msi/.bat/.cmd/.ps1/.vbs` is in the folder |
-| runtime | an Electron file (compared with `node_modules/electron/dist`) or `locales/en-US.pak` is missing or empty |
-| no-updater | any `.yml` (app-update.yml would turn the GitHub updater on) |
-| asar, asar-contents, page, audio | app.asar unreadable; the desktop files, index.html, notices or credits missing; an asset index.html loads isn't inside; a sound differs from `public/audio` |
-| channel, version, entry | packaged `wareflowChannel` isn't `steam`; version isn't package.json's; `main` isn't `desktop/main.mjs` |
-| dependencies | a package in app.asar that package-lock.json marks as development only (React, Three.js… belong in the bundle) |
-| forbidden | `.env*`, keys and certificate stores, SSH keys, `.npmrc`, Steam Guard `ssfn*` and `config.vdf`/`loginusers.vdf`, `.vdf` build scripts, `.git`, logs and dumps, archives, updater files, `window-state.json`/`result.json`, Electron profile folders (Local Storage, IndexedDB, caches), exported saves, source maps, source/doc folders, screenshots |
-| exe-info, exe-icon | WareFlow.exe's ProductName/FileVersion don't match package.json; it doesn't carry every image of `desktop/icon.ico` |
-| exe-company (warning) | CompanyName is empty or Electron's "GitHub, Inc." |
-| signature (warning) | no Authenticode signature |
-
-It also writes `release-steam\steam-manifest.json` (beside the folder, never inside it): every file's
-path, size and SHA-256 in byte order, the version, the commit and whether the tree was dirty, and one
-content SHA-256. To check a copy Steam installed against the build you uploaded:
+In PowerShell 7, from the repository (or worktree) root, with the editor closed on the project and on paths without
+spaces (Start-Process passes the line as it is):
 
 ```powershell
-node scripts/steam-validate.mjs "C:\Program Files (x86)\Steam\steamapps\common\WareFlow" --compare release-steam\steam-manifest.json
+New-Item -ItemType Directory -Force unity/Build | Out-Null
+$unity = 'C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe'
+$p = Start-Process $unity -Wait -PassThru -ArgumentList "-batchmode -quit -projectPath unity/WareFlow -executeMethod WareFlow.Game.EditorTools.BuildTools.Steam -logFile $PWD\unity\Build\steam-build.log"; $p.ExitCode
+$b = "$env:TEMP\wareflow-steam-check-$(Get-Date -Format yyyyMMdd-HHmmss)"; New-Item -ItemType Directory $b | Out-Null
+$exe = (Resolve-Path unity/Build/WareFlow-Steam/WareFlow.exe).Path
+$p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowSmoke -wareflowShot $b\smoke.png -logFile $b\smoke.log"; $p.ExitCode
+Select-String -Path $b\smoke.log -Pattern 'the Steam copy'
+$p = Start-Process $exe -Wait -PassThru -ArgumentList "-wareflowSaveCheck -wareflowSaveDir $b\saves -logFile $b\save-check.log"; $p.ExitCode
+pwsh unity/Steam/steam-depot.ps1           # add -Replace when a depot is already there
 ```
 
-## Smoke test (scripts/desktop-smoke.mjs)
+The build exits 0 and its log says "WareFlow <version> Steam build: Succeeded". The smoke check starts a new game that
+never touches the saves, writes the screen to `smoke.png` after ten seconds and quits; in the Steam build its log says
+"the Steam copy", which shows the define reached the player. The save check opens a new career in slot 1 of its own
+new folder (it refuses a folder that already holds a slot), saves and reloads it at five points from the first
+morning to just past midnight, compares each save with the one before, and exits 1 on a difference or an error in the
+log. Both exiting 0, with a picture of the game in `smoke.png`, is a pass. Their pictures, logs and saves go to the
+temporary folder, never into the player's folder or the depot.
 
-Launches the exe four times with its data in a temporary folder (never `%APPDATA%\WareFlow`), then deletes
-it. Launches 1, 2 and 4 quit by themselves; launch 3 is killed (`taskkill /F /T`) the moment it has saved,
-and launch 4 must still find that save. Each launch checks: served from `wareflow://game/`, title screen
-rendered, WebGL, the bundled fonts, a sound file, the desktop bridge, the Quit button, the version, exit
-code 0, **no request to the network** (every Electron session is watched, so the game is shown to start and
-run offline), no console errors, and per channel: Steam has no update calls and no `app-update.yml`, GitHub
-has both. `--channel steam|github` fails on the wrong channel; `--steam-env` starts the game with the
-variables the Steam client sets (`SteamAppId=480` etc.), which must switch any build to the Steam channel.
+`steam-depot.ps1` then copies the player's own files, and only those, into `unity/Build/Steam/depot/`, runs every
+check below on it, and when none fails writes `unity/Build/Steam/depot-manifest.json` beside it. Anything else in the
+player's folder is named and left out, and the player's folder is not changed. A depot already there is kept unless
+`-Replace`, which moves it aside (`depot.replaced-<UTC time>`) and prints the command to remove it; nothing is
+deleted.
 
-| Run (2026-10-15, this PC) | Result |
-| --- | --- |
-| `--channel steam release-steam/win-unpacked/WareFlow.exe` | PASSED (4 launches, ~1–2 s each) |
-| `--channel github release/win-unpacked/WareFlow.exe` | PASSED |
-| `--steam-env release/win-unpacked/WareFlow.exe` | PASSED: GitHub build started as Steam would → channel steam, updater off |
-| Same run with the save flush removed (control) | FAILED as expected: launch 4 lost launch 3's save |
+**These are direct launches of WareFlow.exe, not Steam client launches.** Installing and starting through the Steam
+client is checked only by the list in [steamworks-setup.md](steamworks-setup.md#verify-in-the-steam-client).
 
-**This is a direct launch of WareFlow.exe, not a Steam client launch.** Installing and starting through the
-Steam client is only verified by the checklist in [steamworks-setup.md](steamworks-setup.md#verify-in-the-steam-client).
+## What the depot holds
 
-## Launch model (A1)
+`unity/Build/Steam/depot/` is the depot root; Steam installs it as `steamapps\common\WareFlow\`. It holds the same
+files the installer packs, from the same fixed list (`SteamDepotScriptTests` keeps the two in step):
 
-- **UAC / admin**: none needed. The exe's manifest asks for `asInvoker` (no elevation), the smoke tests
-  ran from a non-elevated shell, and saves go to the user's `%APPDATA%`. Steam installs it in the library
+- `WareFlow.exe`, the game: the only program the launch option names. `UnityCrashHandler64.exe` beside it is Unity's
+  crash handler, which runs alongside the game and writes a report if it crashes.
+- `UnityPlayer.dll`, `WareFlow_Data\` (the game's code, scene and resources) and `MonoBleedingEdge\` (the Mono runtime).
+- `D3D12\D3D12Core.dll`, `dstorage.dll` and `dstoragecore.dll`: Microsoft's DirectX 12 Agility SDK and DirectStorage
+  runtimes, which Unity's player carries.
+- `nvngx_dlss.dll`, `NVUnityPlugin.dll` and `AMDUnityPlugin.dll`: NVIDIA DLSS and AMD FSR 2 for the Upscaling setting,
+  with Unity's plugins for them (from the engine's NVIDIA and AMD modules).
+- `SOUND-CREDITS.md`, `OFL.txt` and `THIRD-PARTY-NOTICES.txt`: the credits and licences (a build without one fails).
+- Never: `WareFlow_BackUpThisFolder_ButDontShipItWithYourGame\` (the debugging files Unity leaves beside a build,
+  which staging leaves out), `latest.yml`, the installer, logs, saves or screenshots.
+
+The 2.2.0 GitHub player with DLSS and FSR 2 is 194 files, about 167 MB (175 million bytes) without that folder, 66 MB
+of it the three upscaler libraries; the Steam depot should come out about the same.
+
+## The depot check (`unity/Steam/steam-validate.ps1`)
+
+`steam-depot.ps1` and `steampipe-scripts.ps1` run the same checks (`unity/Steam/SteamDepot.psm1`). They read only
+the folder and this repository (`Game/GameVersion.cs`, `ProjectVersion.txt`, the credits and licences under Assets),
+never follow a link out of the folder and never open a save. Each failure says how to fix it, and the script exits 1.
+A folder fails when it:
+
+- is not a folder, or holds a link or junction;
+- holds anything at its root besides the player's own files (the list above);
+- lacks `WareFlow.exe`, `UnityPlayer.dll`, `WareFlow_Data\` or `MonoBleedingEdge\`, or one of them is empty;
+- lacks a file the player cannot start without (`app.info`, `boot.config`, `ScriptingAssemblies.json`, the game's
+  assemblies, Unity's default resources, Mono's runtime, the scene and its settings);
+- lacks an assembly `ScriptingAssemblies.json` names;
+- has a company or product in `app.info` other than `Game/GameVersion.cs`'s;
+- holds a version other than `Game/GameVersion.cs`'s in the player's settings (a warning only when the player is
+  packed, so its version can't be read);
+- was not built as the Steam copy: `BuildChannel.Steam` in its `WareFlow_Data\Managed\WareFlow.Game.dll` is not
+  compiled as true (read from the assembly's code without loading or running it);
+- is a Development Build (a debugger or profiler connection in `boot.config`);
+- lacks one of the three credit and licence files, or has one that differs from its source under Assets;
+- holds any other program than `WareFlow.exe` and `UnityCrashHandler64.exe` (`.exe`, `.msi`, `.bat`, `.cmd`,
+  `.ps1`, `.psm1`, `.vbs`, `.com`, `.scr`, `.lnk`);
+- holds anything that must never ship: `.env` files, keys and certificates, Steam login and Steam Guard files
+  (`config.vdf`, `loginusers.vdf`, `ssfn*`), `.vdf` build scripts, `steam_appid.txt` and the Steamworks library,
+  `.git` and editor folders, Unity project and source files, Unity's "don't ship" folders, debug symbols and the
+  Direct3D 12 debug layer, logs and crash dumps, archives, `latest.yml` and other updater files, a `saves` folder,
+  slots and their copies, `settings.json`, `window-state.json` and `profile.json`, exported careers, any other JSON,
+  bench results and pictures;
+- is under 50 MB (over 400 MB is a warning);
+- has a `WareFlow.exe` that is not a 64-bit Windows program, or was made with another Unity than `ProjectVersion.txt`'s.
+
+`WareFlow.exe` not being code-signed is a warning only (below). Run on the default depot, the check also compares it
+with `depot-manifest.json`, which lists each file's path, size and SHA-256 with one hash of the whole content, the
+version, the Unity version, the commit and whether the tree had uncommitted changes. To check a copy Steam installed
+against the depot that was staged:
+
+```powershell
+pwsh unity/Steam/steam-validate.ps1 -Folder 'C:\Program Files (x86)\Steam\steamapps\common\WareFlow' -Compare unity/Build/Steam/depot-manifest.json
+```
+
+`pwsh unity/Steam/steam-selftest.ps1` tests the scripts themselves on made-up folders in `%TEMP%` (no Pester needed).
+
+## Launch model
+
+- **No administrator rights.** The game writes only to the player's own `AppData\LocalLow`, never to the install
   folder.
-- **Working directory**: irrelevant: main.mjs finds its files from its own location (`import.meta.url`)
-  and `process.resourcesPath`, not the current directory.
-- **Offline**: the game makes no network request in the Steam channel (smoke test). Fonts and sounds are
-  bundled. Links (sound credits) open the default browser only when clicked.
-- **Exit**: Quit on the title screen, Save and quit, or closing the window ends every process (exit code 0).
-  A second launch only brings the open window forward (single-instance lock).
-- **Uninstall**: Steam removes the install folder. Saves stay in `%APPDATA%\WareFlow` and come back on a
-  reinstall (and are shared with a GitHub copy on the same PC).
-- **Code signing**: WareFlow.exe is **not signed**. electron-builder prints "signing with signtool.exe" even
-  with no certificate; `Get-AuthenticodeSignature` says NotSigned. Steam doesn't require a signature.
-  Signing (an OV/EV certificate, `win.signtoolOptions` in electron-builder.yml) only matters for the GitHub
-  download's SmartScreen warning; it's an owner decision with a yearly cost.
-- **Icon and name**: the exe carries all 7 images of `desktop/icon.ico`; ProductName WareFlow, FileVersion
-  = package.json version, CompanyName now `WareFlow` (package.json `author`; set your publisher name there).
+- **Working directory.** Not needed: Unity finds `WareFlow_Data` beside the exe. Leave it empty in Steamworks.
+- **Offline.** The Steam build makes no web request; the sound credits' links open the browser only when clicked.
+  Unity's own hardware statistics are on in Player Settings (`submitAnalytics: 1` in `ProjectSettings.asset`); what
+  the engine sends with them is **not checked**.
+- **Quitting.** Quit on the title screen, Main menu in the account menu, or closing the window: the career on screen
+  is saved on the way out, as it is every 30 seconds of play and when the window is minimised.
+- **One copy.** A second launch brings the running window forward and quits.
+- **Uninstall.** Steam removes the install folder; the saves, settings, profile and log stay in `LocalLow`.
+- **Code signing.** `WareFlow.exe` is not signed; Steam doesn't need it (it matters only for the GitHub download's
+  SmartScreen prompt). Its file properties show Unity's engine version; the title screen shows the game's.
+- **Logs.** `Player.log` (this launch) and `Player-prev.log` (the one before) in
+  `%USERPROFILE%\AppData\LocalLow\WareFlow\WareFlow\`. Settings → Advanced → Problem report (Save a report) puts them
+  in a zip the player saves where they choose, with the version, the commit the build was made from, the computer's
+  details, the settings and a list of the saves folder, and the saved game only if they switch on "Saved game in the
+  report"; nothing is sent. After a run that did not close normally (a crash, or a stop from outside), the title
+  screen offers the same report. The log's folder follows the company and product names in Player Settings; the saves
+  folder is pinned and does not.
 
-## Versions and the two channels (A5)
+## Versions and the two channels
 
-- The GitHub channel only publishes from the **Windows app** workflow (tag `v<version>` or Run workflow on
-  main with Publish ticked). Its first step refuses a tag that doesn't match package.json and a version
-  already on `wareflow-releases`; that guard stopped the 15 Oct `v1.4.0` tag run and is unchanged.
-- The Steam build has its own upload (`npm run steam:scripts`, below) and never touches GitHub releases.
-  Uploading a revised Steam build: commit, `npm.cmd run desktop:steam`, `npm.cmd run steam:validate`,
-  `npm.cmd run steam:scripts -- --app <id> --depot <id> --upload --branch <beta>`, then steamcmd. No tag, no
-  workflow run, no GitHub release.
-- A new player-facing version (either channel): bump `version` in package.json first. Keep one version
-  number per content: if the same commit goes to both channels, use the same version; a Steam-only fix still
-  gets a new patch number, so a later GitHub release of it doesn't collide with the guard.
-- Building a Windows release without publishing: Run workflow with Publish unticked (artifact only), or build
-  locally with `npm.cmd run desktop:win`.
+- One version per content, from `Game/GameVersion.cs`. A commit that goes to both channels has one version; a
+  Steam-only fix still takes a new patch number, so the GitHub release after it doesn't repeat one.
+- The GitHub copy is built and published from the PC on Andrew's word: the player, `build-installer.ps1 -LatestYml`,
+  then a release on wareflow-releases. No workflow builds it.
+- The Steam build: build, check, stage (`steam-depot.ps1`), `unity/Steam/steampipe-scripts.ps1`, then Andrew runs
+  steamcmd ([steamworks-setup.md](steamworks-setup.md)). An upload needs a clean Git tree, a depot staged from that
+  very commit and a player built from the same game code (its build stamp, `WareFlow_Data/build-info.json`, names the
+  commit), and each build's Desc on Steam names the version and the commit the player was built from. No tag, no workflow run, no GitHub
+  release.
 
 ## CI
 
-`.github/workflows/windows.yml` now also validates the Steam folder (`node scripts/steam-validate.mjs`),
-smoke-tests it with `--channel steam`, and smoke-tests the GitHub build with `--steam-env`. Artifacts are
-kept 7 days (`retention-days: 7`, unchanged). Storage was 491 MB on 15 Oct (35 artifacts, two of 224 MB).
-If the next run fails at "upload-artifact" with a quota message, that is storage, not the build. Freeing the
-older Windows build (the owner's call; it can't be undone):
-
-```powershell
-gh api -X DELETE repos/Amepps1994/wareflow-logistics-Game/actions/artifacts/11778809493
-```
-
-`scripts/desktop-update-test.mjs` installs WareFlow over this Windows user's copy and updates it to a test
-build, so it now runs only where `CI` is set (GitHub Actions) or with `--allow-install` on a test PC.
+No GitHub workflow builds or checks the Unity player or the Steam depot: the runners have no Unity editor.
+`.github/workflows/unity-sim.yml` runs the simulation's tests (`SteamDepotScriptTests` and `SteamDocsTests` among them)
+and the acceptance scenario on pushes and pull requests that touch `unity/`, and at night the whole suite and the
+peaks suite. `.github/workflows/windows.yml` builds only the 1.x Electron game, and only on Run workflow or a pull
+request that touches its files ([README.md](README.md), "The 1.x workflows"); what this heading said about it for
+1.x, with freeing artifact storage, is in the 1.x page in Git.

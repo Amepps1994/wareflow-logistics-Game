@@ -57,6 +57,11 @@ namespace WareFlow.Game
         /// last day closed, taken when it closed.
         /// </summary>
         readonly PenaltyTally penaltyTally = new PenaltyTally();
+        /// <summary>
+        /// Every site's purchases and rewards today, as their ledger lines arrive (neither has a day total, and the ledger keeps
+        /// only 80 lines), for the Finances section (FinanceViews.Today).
+        /// </summary>
+        readonly MoneyTally moneyTally = new MoneyTally();
         List<PenaltyPart> reportPenalties;
         int reportPenaltiesDay = -1;
 
@@ -174,7 +179,11 @@ namespace WareFlow.Game
             var net = runner.Net;
             if (net != watchedNet) Watch(net);
             // each site's new penalty lines, before the day report looks for a day that has closed (no allocation when there are none)
-            foreach (var sim in net.sites.Values) penaltyTally.Watch(sim.state);
+            foreach (var sim in net.sites.Values)
+            {
+                penaltyTally.Watch(sim.state);
+                moneyTally.Watch(sim.state);
+            }
             bool playing = !runner.InTitle;
             WatchMilestones(net, playing);
             WatchDayReport(net, playing);
@@ -203,6 +212,7 @@ namespace WareFlow.Game
             reportBox.Clear();
             // (seeded again from each site's ledger at the next look)
             penaltyTally.Clear();
+            moneyTally.Clear();
             reportPenalties = null;
             reportPenaltiesDay = -1;
             foldedEvents.Clear();
@@ -438,7 +448,7 @@ namespace WareFlow.Game
 
         static readonly (string k, string v)[] HELP_ORDERS =
         {
-            ("Truck selected", "Right-click a dock to assign it, a staging bay to park, the gate to depart; its panel also holds or prioritises it"),
+            ("Truck selected", "Right-click a dock to assign it, a staging bay to park, the gate to depart; its panel also holds or prioritises it. Turning it away or sending it off short asks you to press again"),
             ("Forklift selected", "Right-click a pallet to pick it up, a rack slot to store, a dock to deliver, a truck at its door to unload or load, a charger to charge, the floor to drive there"),
             ("Pallet selected", "Use “Pick up with FL-xx” to send the nearest free forklift"),
             ("Dock selected", "Its panel sets what the door handles, repairs it, assigns a waiting truck or fits a conveyor to the sorting area"),
@@ -463,6 +473,9 @@ namespace WareFlow.Game
         List<(string[] keys, string v)> OvHelpKeys()
         {
             string K(string id) => Keybinds.Cap(id);
+            // a new shortcut whose key another one had first (moved there before it came) has no working key: a dash, and a
+            // line below says which
+            string N(string id) => Keybinds.CapIfFires(id) ?? "–";
             // Shift goes back only on a letter with a capital (HudKeys.Shortcut): Shift on a digit or a symbol types another
             // character, and a symbol typed with Shift always goes forward
             string next = Keybinds.BoundKey("nextIssue", Keybinds.Current);
@@ -472,13 +485,15 @@ namespace WareFlow.Game
                 (new[] { "Space" }, "Pause / resume"),
                 (new[] { "1", "2", "3", "4" }, $"Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× slow to {Network.FAST_FORWARD_DECISION_SPEED}× for decisions); the number pad's 1, 2, 4 and 8 too"),
                 (new[] { K("focus") }, "Focus selected (press twice to follow, again to stop)"),
-                (new[] { "Esc" }, "Close a menu or this help, stop following, deselect, then close the open page"),
+                (new[] { "Esc" }, "Close a menu or this help, take back an order waiting to be confirmed, stop following, deselect, then close the open page"),
                 (new[] { "Tab" }, "Cycle trucks and forklifts (Shift+Tab back)"),
                 (new[] { K("nextIssue") }, $"Next thing that needs attention{back}"),
                 // by the character typed (HudKeys.Shortcut), wherever the layout puts it
                 (new[] { "[", "]" }, "Previous / next site"),
+                (new[] { N("tabOverview"), N("tabContracts"), N("tabStock"), N("tabStaff"), N("tabUpgrades"), N("tabPerformance") }, "The Overview, Contracts, Stock, Staff, Upgrades and Performance tabs, in that order (again to close)"),
                 (new[] { K("goals") }, "Goals and achievements (again to close)"),
                 (new[] { K("schedule") }, "Dock schedule (again to close)"),
+                (new[] { N("lastReport") }, "The last day report again, after its card is closed (again to close)"),
                 (new[] { K("page") }, "Close the open page, or open the last one again"),
                 (new[] { HelpKeyAt(k => k.wKey, "W"), HelpKeyAt(k => k.aKey, "A"), HelpKeyAt(k => k.sKey, "S"), HelpKeyAt(k => k.dKey, "D") }, "Pan (arrow keys too)"),
                 (new[] { HelpKeyAt(k => k.qKey, "Q"), HelpKeyAt(k => k.eKey, "E") }, "Rotate 90°"),
@@ -488,6 +503,8 @@ namespace WareFlow.Game
                 (new[] { K("operations") }, "Operations view: docks, racks and sorting with the roof lifted (again to go back)"),
                 (new[] { K("roof") }, "Roof: auto / open / closed"),
                 (new[] { K("labels") }, "Labels: smart / all / off"),
+                // appended to the shortcuts last (Keybinds), so it can be left without a key of its own: a dash then, as the tab keys
+                (new[] { N("hideHud") }, "Hide the HUD for a screenshot; again or Esc shows it, and so do a decision, a dialog or a key that opens a page (the camera's keys, Space and the speeds work with it hidden)"),
                 (new[] { K("search") }, "Search"),
                 (new[] { K("help"), "?" }, "This help (the keys can be changed in Settings → Controls)"),
             };
@@ -500,9 +517,24 @@ namespace WareFlow.Game
                 rows.Add((clash.ToArray(), clash.Count == 1
                     ? "On this keyboard this key pans, rotates or sets the speed, so its shortcut does not fire from it: move the shortcut in Settings → Controls"
                     : "On this keyboard these keys pan, rotate or set the speed, so their shortcuts do not fire from them: move the shortcuts in Settings → Controls"));
+            // a shortcut that came after a key had been moved onto its default one: that key does the other, so this has none
+            foreach (var def in Keybinds.SHORTCUTS)
+            {
+                if (Keybinds.Fires(def.id)) continue;
+                string key = Keybinds.BoundKey(def.id, Keybinds.Current);
+                var first = Keybinds.DefOf(Keybinds.UsedBy(key, Keybinds.Current));
+                rows.Add((new[] { K(def.id) }, $"Does “{HelpShort(first.label)}”, which comes first, so “{HelpShort(def.label)}” has no key of its own: give it one in Settings → Controls"));
+            }
             if (DevToolsOn) rows.Add((new[] { "`" }, "Debug panel (with developer tools on)"));
             if (WindowState.Available) rows.Add((new[] { "F11" }, "Fullscreen (Alt+Enter too)"));
             return rows;
+        }
+
+        /// <summary>A shortcut's label without its note in brackets ("Staff tab (again to close)" → "Staff tab").</summary>
+        static string HelpShort(string label)
+        {
+            int cut = label.IndexOf(" (", StringComparison.Ordinal);
+            return cut > 0 ? label.Substring(0, cut) : label;
         }
 
         /// <summary>What the help shows that can change while it is open: the keys as bound and printed, and the list it puts first.</summary>
@@ -565,7 +597,18 @@ namespace WareFlow.Game
             tip.style.marginTop = 4;
             right.Add(tip);
 
-            c.Add(OvTip("Goal: keep shipments on time and the cash flowing. The tabs along the top open each part of the business: Overview, Contracts, Stock, Staff, Upgrades and Performance; click the tab again, or press Esc, to close it. The work comes from the clients you sign in the Contracts tab: check the rush-hour workload before you accept, and keep each client’s on-time share above what they agreed or they walk away. Late orders cost penalties and reputation, and a full warehouse stops inbound unloading. You start in a small unit that only takes vans: with the level and reputation for it, grow it (Upgrades → Warehouse size) into a warehouse for lorries, then a distribution centre for artics, and the bigger contracts follow."));
+            c.Add(OvTip($"Goal: keep shipments on time and the cash flowing. The tabs along the top open each part of the business: {HelpTabNames()}; click the tab again, or press Esc, to close it. The work comes from the clients you sign in the Contracts tab: check the rush-hour workload before you accept, and keep each client’s on-time share above what they agreed or they walk away. Late orders cost penalties and reputation, and a full warehouse stops inbound unloading. You start in a small unit that only takes vans: with the level and reputation for it, grow it (Upgrades → Warehouse size) into a warehouse for lorries, then a distribution centre for artics, and the bigger contracts follow."));
+        }
+
+        /// <summary>
+        /// The tabs' names as the strip under the top bar shows them, in its order (TABS): "Overview, Contracts, Stock, Staff,
+        /// Upgrades, Performance, Goals and Dock schedule", for the help's paragraph.
+        /// </summary>
+        static string HelpTabNames()
+        {
+            var names = new List<string>();
+            foreach (var (_, label, _) in TABS) names.Add(label);
+            return names.Count > 1 ? $"{string.Join(", ", names.GetRange(0, names.Count - 1))} and {names[names.Count - 1]}" : string.Join("", names);
         }
 
         /// <summary>Overlays' .tip: a pale blue box of dark blue text at the body size.</summary>
@@ -943,8 +986,9 @@ namespace WareFlow.Game
                 reportPenalties = penaltyTally.Day(d, net.States);
                 reportPenaltiesDay = d;
                 penaltyTally.ForgetThrough(d);
-                // shown when a day closes at midnight while playing, if the player wants it (Settings)
-                if (playing && GameSettings.DayReport) reportDay = d;
+                // shown when a day closes at midnight while playing, if the player wants it (Settings); a card opened again
+                // from the Performance tab or the report key moves on to the day that has just closed, whatever the setting
+                if (playing && (GameSettings.DayReport || reportDay != null)) reportDay = d;
             }
             if ((reportDay ?? -1) != reportShown)
             {
@@ -955,6 +999,49 @@ namespace WareFlow.Game
         }
 
         void CloseReport() => reportDay = null;
+
+        /// <summary>The day whose report card is on screen (null while none is), for the Performance tab's button.</summary>
+        int? ReportOpenDay => reportDay;
+
+        /// <summary>
+        /// Open a day's report card again, the newest on record when no day is given: the card midnight shows, built the same
+        /// way (BuildReport, from the day records the economy keeps and the save holds: the last 14 days at each site), so it
+        /// opens after a load too and whatever Settings' Day report says. Nothing else is done: no sound, no pause, no
+        /// notice, nothing counted or marked as seen (the penalty tally and the day watch stay as midnight left them).
+        /// False when no site has that day on record (before the first midnight, or a day trimmed away), behind the title
+        /// screen or with no career.
+        /// </summary>
+        bool OpenDayReport(int? day = null)
+        {
+            var net = runner?.Net;
+            if (net == null || runner.InTitle || reportBox == null) return false;
+            // a career just put on screen is watched first, as the next frame would, so that does not drop the card
+            if (net != watchedNet) Watch(net);
+            int d = day ?? OvLastDay(net);
+            if (d < 0 || DayReports.DayReportOf(net.States, d) == null) return false;
+            reportDay = d;
+            // the Performance tab's line says the card is open
+            panelDirty = true;
+            return true;
+        }
+
+        /// <summary>
+        /// The report key (Y, Settings → Controls moves it): the newest day's report again, or closed when it is the card on
+        /// screen; before the first midnight a note at the top of the world says when the first one comes.
+        /// </summary>
+        void ToggleLastReport()
+        {
+            var net = runner?.Net;
+            if (net == null) return;
+            int last = OvLastDay(net);
+            if (last >= 0 && reportDay == last)
+            {
+                CloseReport();
+                panelDirty = true;
+                return;
+            }
+            if (!OpenDayReport(last)) HudPingTop(DayReports.LastReportLink(net.States).note);
+        }
 
         void OpenFromReport(HudTab t)
         {
@@ -976,8 +1063,9 @@ namespace WareFlow.Game
             // an upgrade bought the day before: what it was expected to ease, and what this day showed (the Upgrades tab
             // notes it in the runner's store with the session on screen; another career, a load or another site is a new one)
             var after = DayReports.AfterAction(states, runner.Decisions.All, runner.Session, day);
-            // services, off-peak deliveries and rebookings that day, with what the day showed
-            var choices = DayReports.YourChoices(states, day);
+            // services, off-peak deliveries and rebookings that day, with what the day showed (an older day's card, opened
+            // again from Previous days, leaves out what today's state cannot tell of that day)
+            var choices = DayReports.YourChoices(states, day, day == OvLastDay(net), true);
             // LeftStack.module.css .report: the edge in green 500, amber 500 or red 500 by the day's tone; pos/neg in green or red 700
             var edge = r.tone == Tone.bad ? Theme.Red500 : r.tone == Tone.warn ? Theme.Amber500 : Theme.Green500;
             var good = Theme.Green700;
@@ -1384,7 +1472,38 @@ namespace WareFlow.Game
                     GoalListRow(c, mark, text, reward);
                 }
             }
+            MilestonesList(c, v);
             AchievementsList(c);
+        }
+
+        /// <summary>
+        /// Once every goal is done: the career milestones, each ladder's next rung with its progress and reward, under a
+        /// line saying how many have been reached and what they paid.
+        /// </summary>
+        static void MilestonesList(VisualElement c, GoalsView v)
+        {
+            if (v.milestones == null) return;
+            GoalChapter(c, Goals.MILESTONES_CHAPTER);
+            string reached = v.milestonesDone > 0 ? $"{v.milestonesDone} reached so far, {Format.FmtMoney(v.milestonesEarned)} earned. " : "";
+            c.Add(OvGap(StyleOv.T($"{reached}Every goal is done, so these keep rising: each pays when it is met, then the next step up comes.", Theme.FsMeta, Theme.Ink600), 2));
+            foreach (var g in v.milestones)
+            {
+                var mark = new VisualElement();
+                mark.style.width = 22;
+                mark.style.height = 18;
+                mark.style.flexShrink = 0;
+                mark.style.alignItems = Align.Center;
+                mark.style.justifyContent = Justify.Center;
+                mark.tooltip = g.state == GoalState.active ? "Active" : "Available";
+                mark.Add(OvRing(g.state == GoalState.active));
+                var text = new VisualElement();
+                text.Add(StyleOv.T(g.title, Theme.FsBody, Theme.Ink900, 700));
+                var detail = StyleOv.T(g.detail, Theme.FsMeta, Theme.Ink600);
+                detail.style.marginTop = 2;
+                text.Add(detail);
+                if (!string.IsNullOrEmpty(g.progress)) text.Add(GoalMeter(g));
+                GoalListRow(c, mark, text, StyleOv.T(Format.FmtMoney(g.reward, true), Theme.FsMeta, Theme.Green700, 700, false));
+            }
         }
 
         /// <summary>Goals' .chapter h3: spaced violet capitals, bold at the meta size.</summary>

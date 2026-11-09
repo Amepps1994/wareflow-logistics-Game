@@ -33,6 +33,12 @@ namespace WareFlow.Sim.UiModel
         public bool hub;
         public string roofKey = "C";
         public string opsKey;
+        /// <summary>The key for the next thing that needs attention, as the player has bound it (null: N).</summary>
+        public string nextKey;
+        /// <summary>The key that opens the last day report again, as the player has bound it (null: Y; "": none, another shortcut has it first).</summary>
+        public string reportKey;
+        /// <summary>The pause key and the speed keys as the HUD names them (null: Space, and 1 to 4); neither can be moved.</summary>
+        public string pauseKey, speedKeys;
     }
 
     /// <summary>
@@ -40,7 +46,9 @@ namespace WareFlow.Sim.UiModel
     /// the welcome, the delivery arriving, giving it a dock, unloading (or the conveyor at a hub), stock, loading,
     /// staff, upgrades, contracts and growing. A parcel hub (every new career since the hub came) has its own welcome,
     /// door, unloading and crew text, which the original never had: its deliveries come in at the north wall, ride the
-    /// conveyor to the sort hall's chutes and are pushed to the holding rows by the sorters.
+    /// conveyor to the sort hall's chutes and are pushed to the holding rows by the sorters. Three lines the original
+    /// never had come last on their cards: the pause and speed keys on the welcome, Needs attention at the loading step
+    /// and the day report at midnight on the last card.
     /// </summary>
     public static class TutorialCopy
     {
@@ -76,6 +84,30 @@ namespace WareFlow.Sim.UiModel
         /// <summary>The loading step once the truck leaves (loaded, or sent off early by the player).</summary>
         public static string LeavingBody(string to, bool loaded) => $"{TUTORIAL_OUTBOUND_TRUCK} is {(loaded ? "loaded and " : "")}leaving for {to}. The step is done once it is through the gate.";
 
+        /// <summary>
+        /// A step whose card is there to be read, with nothing for the player to do in the world: the welcome, the four tab
+        /// steps (a tab to open, then Next, Not now or a purchase, all done from the HUD and all working with the clock
+        /// stopped) and growing. Not the yard steps (finding the delivery, giving it a door, watching it unload, docking the
+        /// order's truck), whose work happens in the world as it runs. Settings → Accessibility's Pause while reading stops
+        /// the clock for these (TutorialContext.ReadingCard); the shift's waits for the player are game minutes, so they wait
+        /// with it.
+        /// </summary>
+        public static bool ReadingStep(int step)
+        {
+            switch (step)
+            {
+                case TUTORIAL_STEP.welcome:
+                case TUTORIAL_STEP.stock:
+                case TUTORIAL_STEP.staff:
+                case TUTORIAL_STEP.upgrades:
+                case TUTORIAL_STEP.contracts:
+                case TUTORIAL_STEP.grow:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         public static StepCopy Step(int step, StepContext v)
         {
             string roof = $"The roof lifts while you watch. Press {v.roofKey}, or the roof button with the camera controls, to open it again any time; {v.opsKey ?? "I"} frames the whole warehouse floor (the Operations view).";
@@ -95,6 +127,8 @@ namespace WareFlow.Sim.UiModel
                         {
                             "This mission walks you through one shift: unloading, stock, loading, staff, upgrades and contracts.",
                             $"Finish it for ${Format.FmtInt(TUTORIAL_REWARD.cash)} and {Js.S(TUTORIAL_REWARD.xp)} XP.",
+                            // the keys that stay where they are (GameRunner: Space, and the top row's 1 to 4 by where they sit)
+                            $"Press {v.pauseKey ?? "Space"} to pause or resume. Keys {v.speedKeys ?? "1 to 4"} set the speed, from normal up to 8×; the buttons by the clock do the same.",
                         },
                     };
                 case TUTORIAL_STEP.arrival:
@@ -179,7 +213,12 @@ namespace WareFlow.Sim.UiModel
                         topic = "Loading",
                         title = "Send an order out",
                         body = $"{TUTORIAL_OUTBOUND_TRUCK}’s express order is picked and waiting at Dock {v.outDock}. Assign the truck to Dock {v.outDock}: a forklift loads each pallet and it leaves for {v.outTo}.",
-                        points = new List<string> { "An order must be out of the gate by its leave-by time. Late ones pay less and cost reputation." },
+                        points = new List<string>
+                        {
+                            "An order must be out of the gate by its leave-by time. Late ones pay less and cost reputation.",
+                            // the Overview's list (Views.Bottlenecks), which has the shift's own trucks in it from this step on, on the key the player has it on
+                            $"When something needs you, the Overview tab lists it under Needs attention, most urgent first: late shipments, trucks waiting for a dock and more. Press {v.nextKey ?? "N"} to jump to each one in turn.",
+                        },
                     };
                 case TUTORIAL_STEP.staff:
                     return new StepCopy
@@ -243,6 +282,8 @@ namespace WareFlow.Sim.UiModel
                             "Level 2 and 65 reputation: grow into a warehouse for lorries and medium contracts.",
                             "Level 3 and 75 reputation: a distribution centre for artics and large contracts.",
                             "New sites open as you level up and build reputation. The Goals tab shows what to aim for next, with a reward for each.",
+                            // the end-of-day card (HudOverlays.WatchDayReport, on unless Settings → Day report is off) and the way back to it
+                            $"Each day closes at midnight with a day report: the money, the on-time record, the XP earned and what to fix first. {(v.reportKey == "" ? "The Performance tab" : $"{v.reportKey ?? "Y"} or the Performance tab")} opens it again.",
                         },
                     };
             }

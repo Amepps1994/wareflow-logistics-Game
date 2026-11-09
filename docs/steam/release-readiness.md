@@ -1,5 +1,9 @@
 # WareFlow on Steam: release readiness (2026-10-15)
 
+> **Electron-era record (1.x).** This report is about the 1.4.0 Electron game on 2026-10-15 and is kept as written;
+> its folders, sizes, commands and results are not true of the Unity game (2.x). The current state is in
+> [README.md](README.md) and [release-checklist.md](release-checklist.md).
+
 **Recommendation: GO FOR INTERNAL STEAM TEST** as soon as Steamworks gives the game an App ID. NO-GO for a
 public playtest or a paid launch until the human-only items below are done. The Steam build is ready to
 upload to a private branch; nothing has been uploaded, submitted, priced or published.

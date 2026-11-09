@@ -13,6 +13,8 @@ What the folder holds
   MonoBleedingEdge\                   the Mono runtime that Unity's player runs the game's code on (section 4)
   D3D12\, dstorage.dll,               Microsoft's DirectX 12 Agility SDK and DirectStorage runtimes, as Unity's player
   dstoragecore.dll                    carries them (section 5)
+  nvngx_dlss.dll, NVUnityPlugin.dll,  NVIDIA DLSS and AMD FidelityFX Super Resolution 2 for the Upscaling setting, with
+  AMDUnityPlugin.dll                  Unity's plugins that run them (section 7)
   WareFlow_Data\                      the game: its code (Managed\WareFlow.Game.dll and WareFlow.Sim.dll), Unity's
                                       engine modules and packages (sections 4 and 6), Newtonsoft.Json (section 2),
                                       the fonts (section 1) and the sounds (section 3)
@@ -280,3 +282,37 @@ PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
 OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+7. NVIDIA DLSS and AMD FidelityFX Super Resolution 2
+---------------------------------------------------
+
+The Upscaling setting's NVIDIA DLSS and AMD FSR 2 run through Unity's NVIDIA and AMD engine modules
+(com.unity.modules.nvidia and com.unity.modules.amd), whose runtime files Unity's Windows player carries with it:
+
+  nvngx_dlss.dll      NVIDIA DLSS (Deep Learning Super Sampling) 310.5.3, copyright NVIDIA Corporation. It is
+                      redistributed as it is, under the NVIDIA RTX SDKs licence (https://github.com/NVIDIA/DLSS,
+                      LICENSE.txt), and runs only on NVIDIA RTX graphics cards. NVIDIA, GeForce RTX and DLSS are
+                      trademarks of NVIDIA Corporation.
+  NVUnityPlugin.dll   Unity's bridge to NVIDIA's libraries, part of Unity's runtime (section 4).
+  AMDUnityPlugin.dll  Unity's build of AMD FidelityFX Super Resolution 2, part of Unity's runtime (section 4).
+                      FidelityFX Super Resolution 2 is copyright Advanced Micro Devices, Inc. and licensed under the
+                      MIT licence:
+
+Copyright (c) 2022-2023 Advanced Micro Devices, Inc. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+AMD, FidelityFX and FSR are trademarks of Advanced Micro Devices, Inc. Unity STP and AMD FSR 1, the other two
+upscalers, are part of the Universal Render Pipeline (section 6).

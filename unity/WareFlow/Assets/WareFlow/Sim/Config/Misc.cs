@@ -53,6 +53,36 @@ namespace WareFlow.Sim.Config
         public const int logSize = 12;
     }
 
+    /// <summary>
+    /// Forklift wear (the proposal's deeper-management item 13): a forklift worked long since its last service, or getting
+    /// old, may have a worn part fail, on top of the random breakdown cards. A service puts its wear back to nothing; its
+    /// age only a new forklift mends. Checked once a game hour (Maintenance.WearCheck), drawn from the service's own random
+    /// stream, so a forklift short of the onsets draws nothing and a career plays as before.
+    /// </summary>
+    public static class WEAR
+    {
+        /// <summary>Busy game hours since its last service (or since new) before a worn part may fail.</summary>
+        public const double onsetHours = 80;
+        /// <summary>The chance a game hour of a worn part failing, for every 10 busy hours past the onset.</summary>
+        public const double perTenHours = 0.01;
+        /// <summary>Game days old before age adds to it, and what each day past that adds an hour.</summary>
+        public const double ageOnsetDays = 20;
+        public const double perAgeDay = 0.0005;
+        /// <summary>The most it comes to in an hour.</summary>
+        public const double maxPerHour = 0.08;
+        /// <summary>Busy hours past the onset at which the forklift panel calls it worn.</summary>
+        public const double wornHours = 20;
+        /// <summary>
+        /// Selling a bought forklift back (Maintenance.SellForklift, the proposal's deeper-management item 14): this share of
+        /// what it cost when new, less this much for each game day of its age and each busy game hour it has worked, never
+        /// below the floor; to the nearest $50.
+        /// </summary>
+        public const double resaleNew = 0.6;
+        public const double resalePerDay = 0.01;
+        public const double resalePerBusyHour = 0.001;
+        public const double resaleFloor = 0.25;
+    }
+
     /// <summary>The guided first shift's trucks, steps and reward (the original `config/tutorial.ts`; the steps themselves run in systems/progressionSystem).</summary>
     public static class Tutorial
     {

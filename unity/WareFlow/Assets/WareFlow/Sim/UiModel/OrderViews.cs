@@ -165,7 +165,7 @@ namespace WareFlow.Sim.UiModel
                     return new OrderHold
                     {
                         kind = OrderHoldKind.truck, tone = Tone.bad, text = $"{t.id} is waiting at {door}, which is offline.",
-                        hint = Helpers.DockRepairing(s, at) ? $"It is back at {Format.ClockString(at.offlineUntil)}." : $"It is back at {Format.ClockString(at.offlineUntil)}, or sooner with Repair now ({Format.FmtMoney(DOCK_REPAIR.cost)}) in the dock's panel.",
+                        hint = Helpers.DockRepairing(s, at) ? $"It is back at {Format.ClockString(at.offlineUntil)}." : $"It is back at {Format.ClockString(at.offlineUntil)}, or sooner with Repair now ({Format.FmtMoney(EventSystem.DockRepairCost(s))}) in the dock's panel.",
                         cause = new EntityRef(EntityKind.dock, at.id),
                     };
                 // the dock's own wait (a forklift on its load held up, its jobs held back), else the truck's note

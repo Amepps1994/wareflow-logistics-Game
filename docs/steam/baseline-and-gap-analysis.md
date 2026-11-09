@@ -1,5 +1,8 @@
 # Baseline and gap analysis (2026-10-15)
 
+> **Electron-era record (1.x).** The baseline of the 1.4.0 Electron game on 2026-10-15, kept as written; none of its
+> tools, sizes or folders are the Unity game's (2.x). For 2.x start at [README.md](README.md).
+
 Where WareFlow stood when the Steam launch work started, measured on the developer's PC, and what was
 missing. Labels: **VERIFIED IN CODE**, **PASSED AUTOMATED TEST**, **MANUALLY TESTED**, **REQUIRES HUMAN
 CHECK**, **UNKNOWN**, **BLOCKED**.

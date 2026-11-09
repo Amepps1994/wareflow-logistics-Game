@@ -301,9 +301,10 @@ namespace WareFlow.Sim.Commands
             }
             // a crew already on its way cannot be hurried: a second click is not a second bill
             if (Helpers.DockRepairing(s, d)) return Ok($"{DockName(d)} is already due back in {Js.S(Math.Max(1, Math.Ceiling(d.offlineUntil - s.time)))} s.");
-            string why = Blockers.CreditBlocker(Helpers.CreditLeft(s), DOCK_REPAIR.cost);
+            double cost = EventSystem.DockRepairCost(s);
+            string why = Blockers.CreditBlocker(Helpers.CreditLeft(s), cost);
             if (why != null) return Fail(why);
-            Helpers.Spend(Ctx(), DOCK_REPAIR.cost, $"Repair {DockName(d)}", LedgerKind.fee);
+            Helpers.Spend(Ctx(), cost, $"Repair {DockName(d)}", LedgerKind.fee);
             d.offlineUntil = Math.Min(d.offlineUntil, s.time + DOCK_REPAIR.seconds);
             return Ok($"Repair crew dispatched to {DockName(d)}.");
         }
@@ -376,7 +377,7 @@ namespace WareFlow.Sim.Commands
                 var t = s.trucks[pt.truckId];
                 if (t == null || !Helpers.IsDockedStatus(t)) return Fail($"{p.id} is aboard {pt.truckId}, which has left its dock.");
             }
-            string why = Blockers.CreditBlocker(Helpers.CreditLeft(s), ECONOMY.repackCost);
+            string why = Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.RepackCost(s));
             if (why != null) return Fail(why);
             // a card still open about it is answered, so the repack is paid once
             var ev = EventSystem.OpenPalletEvent(s, EventKind.damagedPallet, p.id);
@@ -399,7 +400,7 @@ namespace WareFlow.Sim.Commands
             var task = !string.IsNullOrEmpty(p.taskId) ? s.tasks[p.taskId] : null;
             if (task?.type == TaskType.recount) return Fail($"A recount of {p.id} is already booked.");
             if (p.loc is PalletOnTruck pt) return Fail($"{p.id} is already aboard {pt.truckId}.");
-            string why = Blockers.CreditBlocker(Helpers.CreditLeft(s), ECONOMY.recountCost);
+            string why = Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.RecountCost(s));
             if (why != null) return Fail(why);
             var ev = EventSystem.OpenPalletEvent(s, EventKind.inventoryMismatch, p.id);
             if (ev != null) EventSystem.ResolveEvent(c, ev.id, "recount");

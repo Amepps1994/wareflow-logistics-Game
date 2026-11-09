@@ -72,20 +72,56 @@ they can be. Six packages on branches `play22/*` from the groundwork commit `4b7
 | P4 | HUD: the orders menu closes, refused reasons wrap, Overview lists line up, the day report itemises penalties, the left column scrolls (LEFT-COLUMN), running costs (UPG-1), title wording | — | done; HUD pictures |
 | P5 | The guided shift hands the yard over after 30 game minutes waiting, keeps its own trucks and their orders' clocks, and ends by itself | SIM (D-PARITY b) | done; only the guided career's C# recordings moved |
 
+## 3b. After 2.2.0, phase 1: Clear and safe (2026-11-09)
+
+The [post-2.2.0 build plan](../../briefs/next-2.3/plan.md)'s first phase, on branch `claude/project-thread-bn7eyw` in
+`.worktrees\next-2.3` (off main `80ca2c3`). No simulation or save change. Report and pictures in
+[briefs/next-2.3/README.md](../../briefs/next-2.3/README.md); evidence in the [implementation log](implementation-log.md),
+section 9.
+
+| ID | Item | Result |
+| --- | --- | --- |
+| WAIT-1 | Honest wait text for a docked truck whose jobs have no forklift | done; the recorded 1.x views did not move |
+| FIN-1 | Finances that add up: purchases, rewards, cash change, margin, penalties at risk, the ledger's cap | done |
+| CONFIRM | Turn away, Dispatch part-loaded and Send away unfinished ask first (panel and orders menu) | done |
+| REPORT-AGAIN | The last day report opens again (Performance tab, Y, a row of Previous days) | done |
+| GUIDE-WORDS | The guided shift names pause and speed, Needs attention and the day report; the help names all eight tabs | done |
+| GUIDE-EDGES | The two guided-shift edges left open in 2.2.0 (the hold's advice, the camera on a staged delivery) | done |
+| PAUSE-MORE | Pause while reading also covers Goals, the day report and the guided shift's reading cards | done |
+| TAB-KEYS | A key for every tab (M J K T U P, with G and B) | done |
+
+## 3c. After 2.2.0, phase 3: Steam-ready build (2026-11-09)
+
+The plan's third phase, on the same branch. No Steamworks code, nothing uploaded or published, no simulation or save
+change. Report and pictures in [briefs/next-2.3/phase-3-steam-ready.md](../../briefs/next-2.3/phase-3-steam-ready.md);
+evidence in the [implementation log](implementation-log.md), section 10.
+
+| ID | Item | Result |
+| --- | --- | --- |
+| STEAM-CHANNEL | A Steam copy (BuildTools.Steam) with no GitHub update check; a build stamp in every player | done |
+| DATA-PIN | The data folder pinned to LocalLow\WareFlow\WareFlow whatever the company name becomes | done; the folder did not move |
+| STEAM-DEPOT | Depot staging, 16 checks, a manifest, SteamPipe scripts with the upload gate (pwsh 7) | done; nothing uploaded |
+| PROBLEM-REPORT | Settings → Advanced → Save a report, and a notice after a crash; local only, paths and user name taken out | done |
+| HIDE-HUD | X hides the HUD for screenshots | done |
+| SAVE-CHECK | `-wareflowSaveCheck`: save, reload and compare at five points in the real player | done; 5/5 |
+| INV-WATCH | The invariants in one file, run in the game with developer tools on, shown in the debug panel | done |
+| SOAK-GATE | `soak --gate` with a memory reading and `--max-growth-mb` | done |
+| STEAM-DOCS | docs/steam rewritten for the Unity game; the store draft corrected | done; store text waits for Andrew |
+
 ## 4. Next stages (recommended order, after stage 2)
 
 | ID | Item | Pri | Effort | Flags | Risk | Depends on |
 | --- | --- | --- | --- | --- | --- | --- |
 | TEST-PLAY | Unity Test Framework: a play-mode test that boots the scene with a temporary save folder, runs ~3000 ticks, asserts no logged errors and a slot round trip | P1 | M | adds a package | production readiness | B |
-| WAIT-1 | Honest wait text when a docked truck's job cannot start (names the job and the fix) | P1 | S | changes a parity-checked view: needs D-PARITY (b) | player-facing correctness | F |
+| WAIT-1 | **Done in next-2.3 (section 3b).** Honest wait text when a docked truck's job cannot start (names the job and the fix); the recorded 1.x sentences kept where true, so no parity view moved | P1 | S | — | player-facing correctness | F |
 | A11Y-WORLD | **Done in the play-through pass (section 3a).** Give dock status lamps and bollard signals a shape or symbol as well as a colour | P2 | S | — | visual consistency | — |
 | HUD-COST | Skip unchanged panel pages by signature; patch heavy sections (rack map) in place; cut per-frame label strings | P2 | M | — | scalability | PERF-BENCH |
 | ORDERS-1 | An Orders page: every active shipment with its lines, deadline, lateness risk and blocker, sortable | P2 | M | — | gameplay depth | A2 |
-| FIN-1 | Finances: today's purchases and rewards, margin %, penalties at risk on late-running shipments; the ledger's 80-line limit stated | P2 | S | — | player-facing correctness | — |
+| FIN-1 | **Done in next-2.3 (section 3b).** Finances: today's purchases and rewards, margin %, penalties at risk on late-running shipments; the ledger's 80-line limit stated | P2 | S | — | player-facing correctness | — |
 | UPG-1 | **Done in the play-through pass (section 3a), without the payback estimate** (the forecast gives load, not revenue). Upgrade cards state the running cost they add and a payback estimate | P2 | S | — | gameplay depth | — |
 | WORK-1 | Forklift and person panels: job ETA, remaining route and utilisation today | P2 | S | — | gameplay depth | — |
-| INV-WATCH | Run the invariants check in the game when developer tools are on, and show violations in the debug panel | P1 | S | — | production readiness | — |
-| SOAK-GATE | `wareflow-sim soak 30 --gate` exits 1 on stuck work, invariant violations, game over or memory growth | P2 | S | — | production readiness | — |
+| INV-WATCH | **Done in next-2.3 (section 3c).** Run the invariants check in the game when developer tools are on, and show violations in the debug panel | P1 | S | — | production readiness | — |
+| SOAK-GATE | **Done in next-2.3 (section 3c).** `wareflow-sim soak 30 --gate` exits 1 on stuck work, invariant violations, game over or memory growth | P2 | S | — | production readiness | — |
 | REND-1 | **Partly done in the play-through pass (section 3a): SSAO and cascades per preset.** Instancing or batching for pallets, loads, rollers and trays; SSAO and cascades per quality preset | P2 | M | — | scalability | PERF-BENCH |
 | ART-1 | **Partly done in the play-through pass (section 3a): the two-stage mast and the high-bay lamps; prop thinning left.** Two-stage forklift mast; modelled high-bay fixtures; per-zoom prop thinning (art bible section 8) | P2 | S–M | — | visual consistency | — |
 | TUT-PICK | The guided shift shows one pick from the holding rows to the staging lane (the express order starts pre-picked today) | P2 | M | SIM | gameplay depth | — (D-PARITY b decided) |
@@ -153,7 +189,7 @@ The raw list (119 rows) behind the sections above, sorted by priority; wording i
 | P2 | S | Simulation systems (tasks, fleet, traff… | Worker inspect: job ETA, expected duration and utilization per person | 2.2 inspect worker | gameplay depth | no | no | UiModel and HUD only. Remaining route length can be computed from f.steps; utilization from busyTime/totalTime (already kept on the forklift).. ForkliftPanel already shows efficiency, moves and distance. |
 | P2 | S | Simulation systems (tasks, fleet, traff… | Aging for jobs not tied to a docked truck (put-aways from staging, recounts) and tunable dispatch weights | 2.1 prevent starvation, adjustable weights | gameplay depth | yes | no | Changes dispatch order, so it breaks parity: it needs a gate and new baselines.. DOCKED_AGING applies only to docked trucks (TaskSystem.cs:89-90). |
 | P2 | XS | Simulation systems (tasks, fleet, traff… | Measure memory in the soak and peaks tools | 2.8 runaway memory | production readiness | no | no | Tools only (unity/Sim/WareFlow.Sim.Tools/Commands/Soak.cs)..  |
-| P2 | S | Economy, contracts and progression | Finances: today's capex and rewards, margin %, and late-running shipments' penalties at risk | 2.6 financial UI separates cash, gross revenue, o… | player-facing correctness | no | no | A new read-only UiModel helper. The ledger keeps only 80 lines, so a busy day's purchases can scroll out: exact daily totals need new Sim fields (parity-gated).. Today cash moves by rewards and purchases that 'Net today' leaves out. Showing them explains the… |
+| P2 | S | Economy, contracts and progression | **Done in next-2.3 (FIN-1).** Finances: today's capex and rewards, margin %, and late-running shipments' penalties at risk | 2.6 financial UI separates cash, gross revenue, o… | player-facing correctness | no | no | A new read-only UiModel helper. The ledger keeps only 80 lines, so a busy day's purchases can scroll out: exact daily totals need new Sim fields (parity-gated).. Today cash moves by rewards and purchases that 'Net today' leaves out. Showing them explains the… |
 | P2 | S | Economy, contracts and progression | Upgrade cards state the running cost they add (per hour/day) and a rough payback | 3.7 previews of capex, upkeep, power draw, expect… | gameplay depth | no | no | Config values (ECONOMY.forkliftPerHour, Warehouse SizeDef.facilityPerHour, operator wage) are already readable. Only buyForklift's effect text names a running cost today. Payback would come from the forecast and DailyValue, and must be labelled an estimate. |
 | P2 | M | Economy, contracts and progression | A way back from bankruptcy (an emergency loan or restructuring before the credit line ends the career) | 2.6 preserve recovery from a bad decision; 3.6 fa… | gameplay depth | yes | no | Must be gated off in SimTests/peaks (the gates count collapses), or the baseline re-recorded. Warnings already exist (Network.CheckCash/CheckCredit). Game over is final. |
 | P2 | S | Saves, settings and robustness | Better messages for unreadable slots: 'from a newer version' vs 'damaged', log the refusal reason, allow Export or Open… | Roadmap 6 Saves: corruption handling; contract E | player-facing correctness | no | no | GameRunner.Summary/ReadSlot (read raw version before RestoreSave); HudTitle slot rows. Can be done Game-side without touching SaveSystem, so parity tests are unaffected. |
@@ -168,7 +204,7 @@ The raw list (119 rows) behind the sections above, sorted by priority; wording i
 | P2 | XS | HUD, controls, camera and accessibility | Throughput (pallets/h) in the header or status line | 1.4 throughput and cash header; 4 top bar | visual consistency | no | no | Views.Perf(s).throughput already exists.  |
 | P2 | S | HUD, controls, camera and accessibility | Make Reduced motion cover the selection pulse, pin bob, animated numbers and toast bars | [9]; 3.5; 3.10 reduced motion | production readiness | no | no | GameSettings.Calm in WorldMarkers.cs:529-586 and HudPages3.cs AnimatedNumber.  |
 | P2 | S | HUD, controls, camera and accessibility | Separate volume sliders (effects, ambience, alerts) and camera pan/rotate/zoom speed settings | 3.5 volume controls; 3.10 audio sliders, camera s… | production readiness | no | no | GameAudio mixing; CameraRig PAN_SPEED and zoom factor become settings.  |
-| P2 | XS | HUD, controls, camera and accessibility | Optional pause while reading (help, Settings, Goals, day report) | 3.10 pause-while-reading | player-facing correctness | no | no | Reuse WatchDecisionPauses resume logic (HudTopBar.cs:1235).  |
+| P2 | XS | HUD, controls, camera and accessibility | **Done in next-2.3 (section 3b).** Optional pause while reading (help, Settings, Goals, day report) | 3.10 pause-while-reading | player-facing correctness | no | no | Reuse WatchDecisionPauses resume logic (HudTopBar.cs:1235).  |
 | P2 | M | HUD, controls, camera and accessibility | Lower the HUD rebuild cost: skip while collapsed, skip unchanged pages by signature, patch heavy sections in place, del… | 3.5 aggregation/caching; Phase 5 performance | scalability | no | no | Measure GC alloc/s with the Unity Profiler before and after on Overview and Stock tabs; HudShot pixel comparisons.  |
 | P2 | L | HUD, controls, camera and accessibility | Toggleable world overlays for dock occupancy, order status, inventory location and worker assignments | 3.9 essential overlays | gameplay depth | no | no | WorldView overlay layers like WorldHeatmap (stripes and labels, not colour only).  |
 | P2 | M | HUD, controls, camera and accessibility | Refusal messages that also say how to fix | Design contract E | player-facing correctness | yes | no | The strings live in Sim/Commands, so editing them diverges from the TS game and may break Ported tests; prefer a Game-side mapping from refusal to fix hint.  |

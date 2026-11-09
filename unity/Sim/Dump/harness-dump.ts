@@ -1,7 +1,7 @@
 /**
  * The TypeScript tests' shared helpers (tests/harness.ts, tests/invariants.ts) run on the TypeScript game, for the
- * C# port of them (WareFlow.Sim.Tests/Ported/Harness.cs, Invariants.cs; checked by Ported/HarnessTests.cs and
- * Ported/InvariantsTests.cs) to be compared with:
+ * C# port of them (WareFlow.Sim.Tests/Ported/Harness.cs and Sim/Simulation/Invariants.cs; checked by
+ * Ported/HarnessTests.cs and Ported/InvariantsTests.cs) to be compared with:
  *   npx.cmd tsx unity/Sim/Dump/harness-dump.ts <out.json>   (from the repository root; gzip the output for the fixtures)
  *
  * - runs: each opening as harness() makes it, run in steps (an exact half tick rounded as Math.round rounds it, a

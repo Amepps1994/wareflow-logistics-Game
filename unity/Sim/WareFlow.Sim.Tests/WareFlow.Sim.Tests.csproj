@@ -29,6 +29,13 @@
     <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\PlayerProfile.cs" Link="Game\PlayerProfile.cs" />
     <!-- Settings → Accessibility's sums: the interface sizes, the camera speed, the sound levels, Pause while reading. -->
     <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\Accessibility.cs" Link="Game\Accessibility.cs" />
+    <!-- Problem reports and the running marker (Settings → Advanced, the title screen's notice after a run that did not close). -->
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\ProblemReport.cs" Link="Game\ProblemReport.cs" />
+    <!-- The HUD hidden for a screenshot: when it hides, its note, what brings it back and the keys that do. -->
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\HudHide.cs" Link="Game\HudHide.cs" />
+    <!-- The GitHub and Steam copies (BuildChannel) and the data folder pinned to LocalLow\WareFlow\WareFlow (DataFolder). -->
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\BuildChannel.cs" Link="Game\BuildChannel.cs" />
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\DataFolder.cs" Link="Game\DataFolder.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -39,6 +46,16 @@
   <ItemGroup>
     <!-- The arithmetic and the CSV of the player's benchmark and leak check, which has no Unity in it either. -->
     <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\CheckReport.cs" Link="Game\CheckReport.cs" />
+    <!-- The save check's comparison (-wareflowSaveCheck): two saves' texts held to each other, what loading may tidy, and the points the check stops at. -->
+    <Compile Include="..\..\WareFlow\Assets\WareFlow\Game\SaveCompare.cs" Link="Game\SaveCompare.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The soak's gate (wareflow-sim soak with its gate flag): what fails a run, its verdict and its memory line, plain C# with no game state. -->
+    <Compile Include="..\WareFlow.Sim.Tools\Lib\SoakGate.cs" Link="Tools\SoakGate.cs" />
+    <!-- The peaks suite's meter, for its cash check: every move of the company's cash is in some site's books. -->
+    <Compile Include="..\WareFlow.Sim.Tools\Lib\PeakMeter.cs" Link="Tools\PeakMeter.cs" />
+    <Compile Include="..\WareFlow.Sim.Tools\Lib\JsJson.cs" Link="Tools\JsJson.cs" />
   </ItemGroup>
 
 </Project>

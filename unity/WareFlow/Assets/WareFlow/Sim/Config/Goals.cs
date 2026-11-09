@@ -41,6 +41,12 @@ namespace WareFlow.Sim.Config
         public bool grownToDc;
         /// <summary>Why the first site that can still grow cannot now (level, reputation or cash), or null.</summary>
         public string growthBlocker;
+        /// <summary>The longest run of daily targets met in a row (the current run or the best before it).</summary>
+        public int dailyStreak;
+        /// <summary>The longest run of company days in the record (the last 14) each at least PUNCTUAL_DAY_SHARE on time with PUNCTUAL_DAY_MIN shipments.</summary>
+        public int punctualRun;
+        /// <summary>Peak seasons reported with a grade of B or better (Progress.peak.history).</summary>
+        public int goodPeaks;
 
         public void CopyTo(GoalFacts o)
         {
@@ -48,6 +54,7 @@ namespace WareFlow.Sim.Config
             o.clients = clients; o.upgrades = upgrades; o.experts = experts; o.reputation = reputation; o.byDemand = byDemand;
             o.bestDayNet = bestDayNet; o.bestSignedDayNet = bestSignedDayNet; o.bestOnTimeDay = bestOnTimeDay; o.cash = cash;
             o.cheapestUpgrade = cheapestUpgrade; o.nextSite = nextSite; o.expansions = expansions; o.grownToDc = grownToDc; o.growthBlocker = growthBlocker;
+            o.dailyStreak = dailyStreak; o.punctualRun = punctualRun; o.goodPeaks = goodPeaks;
         }
     }
 
@@ -271,7 +278,162 @@ namespace WareFlow.Sim.Config
             f.expansions = expansions;
             f.grownToDc = grownToDc;
             f.growthBlocker = growthBlocker;
+            f.dailyStreak = progress.daily != null ? Math.Max(progress.daily.best, progress.daily.streak) : 0;
+            f.punctualRun = PunctualRun(states);
+            f.goodPeaks = progress.peak?.history?.Count(r => Peak.GradeRank(r.grade) <= 1) ?? 0;
             return f;
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // Career milestones: what the goals card offers once the 18 goals are done (the 2.3 plan, phase 2 item 2). Each is
+        // a ladder of rungs that keeps rising, paid once per rung like a goal; a rung met is kept in Progress.goals as
+        // "milestone:<ladder>:<rung>". They never show, and nothing is checked for them, before every goal is done, so a
+        // career short of that plays and saves exactly as before.
+        // -------------------------------------------------------------------------------------------------------------
+
+        /// <summary>The goals card's heading for the milestones.</summary>
+        public const string MILESTONES_CHAPTER = "Career milestones";
+
+        /// <summary>A punctual day for the milestones: at least this share of the company's shipments on time, with at least this many.</summary>
+        public const double PUNCTUAL_DAY_SHARE = 0.95;
+        public const int PUNCTUAL_DAY_MIN = 30;
+
+        /// <summary>
+        /// The longest run of company days in a row in the sites' records (each site keeps its last 14) with at least
+        /// PUNCTUAL_DAY_MIN shipments and PUNCTUAL_DAY_SHARE of them on time.
+        /// </summary>
+        public static int PunctualRun(IList<GameState> states)
+        {
+            var shipments = new SortedDictionary<int, int>();
+            var late = new Dictionary<int, int>();
+            foreach (var s in states)
+                foreach (var d in s.economy.days)
+                {
+                    shipments[d.day] = (shipments.TryGetValue(d.day, out var n) ? n : 0) + d.shipments;
+                    late[d.day] = (late.TryGetValue(d.day, out var l) ? l : 0) + d.late;
+                }
+            int best = 0, run = 0, last = int.MinValue;
+            foreach (var kv in shipments)
+            {
+                bool punctual = kv.Value >= PUNCTUAL_DAY_MIN && (kv.Value - late[kv.Key]) / (double)kv.Value >= PUNCTUAL_DAY_SHARE;
+                run = punctual ? (kv.Key == last + 1 ? run + 1 : 1) : 0;
+                last = kv.Key;
+                best = Math.Max(best, run);
+            }
+            return best;
+        }
+
+        public sealed class LadderDef
+        {
+            public string id;
+            public GoalFormat format;
+            /// <summary>Rung n's target (1-based), or null when the ladder has no more rungs.</summary>
+            public Func<int, double?> target;
+            /// <summary>What rung n pays, given its target.</summary>
+            public Func<int, double, double> reward;
+            /// <summary>Rung n's title, given its target.</summary>
+            public Func<double, string> title;
+            /// <summary>How to get there, in a sentence.</summary>
+            public string detail;
+            public Func<GoalFacts, double> value;
+        }
+
+        static double? FromTable(double[] table, int n, Func<int, double?> after = null) => n >= 1 && n <= table.Length ? table[n - 1] : after?.Invoke(n - table.Length);
+
+        static double RoundTo(double x, double step) => JsMath.Round(x / step) * step;
+
+        public static readonly List<LadderDef> LADDERS = new List<LadderDef>
+        {
+            new LadderDef
+            {
+                id = "best-day", format = GoalFormat.money,
+                target = n => FromTable(new double[] { 45000, 60000, 80000, 100000 }, n, k => 100000 + 25000 * k),
+                reward = (n, t) => RoundTo(t * 0.25, 500),
+                title = t => $"A {Format.FmtMoney(t)} day",
+                detail = "Close a day this far in profit across the company.",
+                value = f => Math.Max(0, f.bestDayNet ?? 0),
+            },
+            new LadderDef
+            {
+                id = "clients", format = GoalFormat.count,
+                target = n => 5 + 3 * n,
+                reward = (n, t) => 3000 + 1500 * n,
+                title = t => $"{Js.S(t)} clients at once",
+                detail = "Clients under contract at the same time, all sites together.",
+                value = f => f.clients,
+            },
+            new LadderDef
+            {
+                id = "experts", format = GoalFormat.count,
+                target = n => 10 + 5 * n,
+                reward = (n, t) => 4000 + 2000 * n,
+                title = t => $"{Js.S(t)} Experts on the team",
+                detail = "Train and keep your best people across the sites.",
+                value = f => f.experts,
+            },
+            new LadderDef
+            {
+                id = "streak", format = GoalFormat.count,
+                target = n => FromTable(new double[] { 5, 7, 10, 14 }, n, k => 14 + 7 * k),
+                reward = (n, t) => 2500 * n,
+                title = t => $"{Js.S(t)} daily targets in a row",
+                detail = "Meet the day's target, day after day.",
+                value = f => f.dailyStreak,
+            },
+            new LadderDef
+            {
+                id = "punctual-run", format = GoalFormat.count,
+                // the sites keep 14 days of records: the ladder ends there
+                target = n => FromTable(new double[] { 2, 3, 5, 7, 10, 14 }, n),
+                reward = (n, t) => 6000 * n,
+                title = t => $"{Js.S(t)} punctual days in a row",
+                detail = $"Company days with at least {PUNCTUAL_DAY_MIN} shipments and {Js.S(JsMath.Round(PUNCTUAL_DAY_SHARE * 100))}% of them on time, one after another.",
+                value = f => f.punctualRun,
+            },
+            new LadderDef
+            {
+                id = "peak", format = GoalFormat.count,
+                target = n => n,
+                reward = (n, t) => 5000 * n,
+                title = t => t == 1 ? "A peak season graded B or better" : $"{Js.S(t)} peak seasons graded B or better",
+                detail = "Keep nine in ten of the peak's shipments on time; each year's peak is heavier than the last.",
+                value = f => f.goodPeaks,
+            },
+        };
+
+        /// <summary>The id a ladder's rung is kept under in Progress.goals.</summary>
+        public static string RungId(LadderDef l, int n) => $"milestone:{l.id}:{n}";
+
+        /// <summary>Every one of the 18 goals is done (or carried): the milestones are open.</summary>
+        public static bool AllGoalsDone(Progress progress)
+        {
+            var done = progress.goals;
+            if (done == null) return false;
+            foreach (var g in GOALS) if (!done.Contains(g.id)) return false;
+            return true;
+        }
+
+        /// <summary>The ladder's next rung to reach (1-based): one past the rungs already met.</summary>
+        public static int NextRung(Progress progress, LadderDef l)
+        {
+            int n = 1;
+            while (progress.goals != null && progress.goals.Contains(RungId(l, n))) n++;
+            return n;
+        }
+
+        /// <summary>Rungs met on every ladder, and what they paid.</summary>
+        public static int MilestonesMet(Progress progress, out double earned)
+        {
+            int count = 0;
+            earned = 0;
+            foreach (var l in LADDERS)
+                for (int n = 1; progress.goals != null && progress.goals.Contains(RungId(l, n)); n++)
+                {
+                    count++;
+                    double? t = l.target(n);
+                    if (t != null) earned += l.reward(n, t.Value);
+                }
+            return count;
         }
 
         public static GoalStatusInfo GoalStatus(GoalDef g, GoalFacts f)

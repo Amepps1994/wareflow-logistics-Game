@@ -453,20 +453,61 @@ namespace WareFlow.Game
         // Performance
 
         /// <summary>
-        /// Operations KPIs with their trends, where the trucks' time went, forklift traffic and its heat map, the day's
-        /// money and reputation, the site office, recent ledger lines and the previous days (the original PerformancePanel;
-        /// the sections are in HudPages3).
+        /// The career's rescue loan, once the bank has paid it in (Settings → Rescue loan): what is still owed and how it is
+        /// repaid, or that it is paid off. Nothing for a career that has not needed one.
+        /// </summary>
+        void LoanSection(VisualElement c)
+        {
+            var loan = runner.Net.progress.loan;
+            if (loan == null) return;
+            bool owing = loan.owed > 0;
+            var box = TintBlock(owing ? Theme.Amber500 : Theme.Green500);
+            box.Add(Ui.T(owing ? "Rescue loan" : "Rescue loan repaid", Theme.FsMeta, Theme.Ink900, true));
+            string text = owing
+                ? $"{Format.FmtMoney(loan.owed)} of {Format.FmtMoney(loan.total)} still owed to the bank (lent {Format.FmtMoney(loan.amount)} on day {loan.day}). A quarter of each day's takings goes to it at midnight, never taking the account below zero. A career gets one: below the credit line again, it ends."
+                : $"The {Format.FmtMoney(loan.total)} lent on day {loan.day} is paid off. A career gets one rescue: below the credit line again, it ends.";
+            var t = StylePb.Text(text, Theme.FsCaption, Theme.Ink600, 500);
+            t.style.marginTop = 4;
+            box.Add(t);
+            c.Add(box);
+        }
+
+        /// <summary>
+        /// The way back to the last day report, operations KPIs with their trends, where the trucks' time went, forklift
+        /// traffic and its heat map, the day's money, the rescue loan and reputation, the site office, recent ledger lines and
+        /// the previous days (the original PerformancePanel; the sections are in HudPages3).
         /// </summary>
         void PerformancePage(VisualElement c, GameState s)
         {
             var p = Views.Perf(s);
+            // the day report's card closes for good with its ×: here it opens again (HudOverlays.OpenDayReport)
+            DayReportStrip(c);
             OperationsSection(c, s, p);
             DelaySection(c, s);
             TrafficSection(c, s);
             FinancesSection(c, s, p);
+            LoanSection(c);
             OfficeSection(c, s);
             TransactionsSection(c, s);
             PreviousDaysSection(c, s);
+        }
+
+        /// <summary>
+        /// The newest day report opened again in the left column, as midnight shows it (its card closes for good with its ×,
+        /// and Settings can have it off): a button with the report's calendar, the line beside it saying what it opens, the
+        /// report key in both; off, with the reason, before the first midnight.
+        /// </summary>
+        void DayReportStrip(VisualElement c)
+        {
+            // (the key named only when it opens the report: another shortcut may have it first)
+            var link = DayReports.LastReportLink(runner.Net.States, Keybinds.CapIfFires("lastReport"), ReportOpenDay);
+            int day = link.day;
+            var row = Ui.Row(10);
+            var open = IconBtn("calendar-clock", link.label, () => OpenDayReport(day), false, link.enabled, link.note);
+            open.style.flexShrink = 0;
+            var note = Ui.T(link.note, Theme.FsCaption, Theme.Ink500);
+            Ui.Kids(row, open, Ui.Grow(note));
+            c.Add(row);
         }
     }
 }

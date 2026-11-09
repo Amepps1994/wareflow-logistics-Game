@@ -155,7 +155,7 @@ namespace WareFlow.Sim.Tests.Ported
         {
             var runs = new JObject();
             foreach (var name in CS_RUNS) runs[name] = Run(name).steps;
-            Fixture.WriteRecording(CS_FIXTURE, new JObject { ["runs"] = runs });
+            Fixture.WriteRecording(CS_FIXTURE, new JObject { ["runs"] = runs, ["classicUnit"] = ClassicUnitSteps() });
         }
 
         /// <summary>
@@ -281,15 +281,31 @@ namespace WareFlow.Sim.Tests.Ported
             Assert.True(found, "the set-up: a decision came up");
         }
 
-        [Fact]
-        public void MakesTheClassicUnitAsTheTypeScriptHarnessDoes()
+        /// <summary>The classic unit's steps: converted, then run for 900 sim seconds.</summary>
+        static JArray ClassicUnitSteps()
         {
             var h = Create(start: "unit");
             var back = ClassicUnit(h.s);
             var steps = new JArray { new JObject { ["name"] = "converted", ["same"] = ReferenceEquals(back, h.s), ["print"] = Print(h.s) } };
             bool ret = h.Run(900);
             steps.Add(new JObject { ["name"] = "run", ["ret"] = ret, ["tick"] = h.s.tick, ["print"] = Print(h.s), ["invariants"] = Strings(Invariants.CheckInvariants(h.s)) });
-            Same(Dump["classicUnit"], steps, "the classic unit");
+            return steps;
+        }
+
+        /// <summary>
+        /// The classic unit as the TypeScript harness makes it, converted and then run, against the C# game's own recording
+        /// (harness-cs.json, its "classicUnit"): its run has a late shipment, which the reputation rule of 2.3 grades
+        /// (SimTests.REPUTATION_RULE_CASES), so its print after the run is the C# game's; the converted step, and every reading
+        /// but that print, are the original's (checked against the TypeScript harness below).
+        /// </summary>
+        [Fact]
+        public void MakesTheClassicUnitAsTheTypeScriptHarnessDoes()
+        {
+            var steps = ClassicUnitSteps();
+            Same(Fixture.Load(CS_FIXTURE)["classicUnit"], steps, "the classic unit (against the C# game's own recording)");
+            var ts = (JArray)Dump["classicUnit"];
+            Same(ts[0], steps[0], "the classic unit, converted");
+            foreach (var key in new[] { "name", "ret", "tick", "invariants" }) Same(ts[1][key], steps[1][key], $"the classic unit's run, {key}");
         }
 
         [Fact]

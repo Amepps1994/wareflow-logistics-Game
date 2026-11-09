@@ -38,7 +38,9 @@ namespace WareFlow.Game
         /// <summary>15:00 on day 1: a new game opens at 08:00 and 10,800 ticks are an hour on the site clock (the afternoon rush runs 14:00 to 16:30).</summary>
         const int TICKS = 7 * 10800;
         const double WARM_UP = 8, CAPTURE = 10;
-        static readonly string[] PRESETS = { "ultra", "high", "balanced", "low" };
+        /// <summary>The presets measured, in turn: all four, or those `-wareflowBenchPresets high,low` names.</summary>
+        static readonly string[] ALL_PRESETS = { "ultra", "high", "balanced", "low" };
+        static string[] PRESETS = ALL_PRESETS;
         /// <summary>The frames kept for one capture (10 s at up to 4,000 fps); more are counted, not kept.</summary>
         const int MAX_FRAMES = 40000;
         /// <summary>However the run goes, it quits this long after the time the presets should take.</summary>
@@ -58,7 +60,7 @@ namespace WareFlow.Game
             return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal) ? args[i + 1] : null;
         }
 
-        /// <summary>Errors, exceptions and failed assertions logged since the game started (any thread), for the bench and the leak check.</summary>
+        /// <summary>Errors, exceptions and failed assertions logged since the game started (any thread), for the bench, the leak check and the save check.</summary>
         static int errors;
 
         internal static int ErrorsLogged => Volatile.Read(ref errors);
@@ -72,7 +74,7 @@ namespace WareFlow.Game
         {
             errors = 0;
             Application.logMessageReceivedThreaded -= Heard;
-            if (Requested || LeakCheck.Requested) Application.logMessageReceivedThreaded += Heard;
+            if (Requested || LeakCheck.Requested || SaveCheck.Requested) Application.logMessageReceivedThreaded += Heard;
         }
 
         static void Heard(string message, string stack, LogType type)
@@ -265,6 +267,7 @@ namespace WareFlow.Game
             "main_thread_ms", "render_thread_ms", "gpu_ms", "batches", "draw_calls", "setpass_calls", "triangles", "vertices",
             "gc_alloc_bytes_per_frame", "gc_growth_bytes_per_frame", "total_used_mb", "gc_used_mb",
             "renderers", "trucks", "forklifts", "pallets", "staff", "site_clock", "gpu_name", "graphics_api", "unity_version", "game_version",
+            "upscaler_running", "upscaler_mode",
         };
 
         void Awake()
@@ -301,6 +304,45 @@ namespace WareFlow.Game
                 return;
             }
             if (Application.isEditor) Debug.LogWarning("WareFlow bench: in the editor the Graphics presets change nothing (GraphicsQuality applies in a player only).");
+            // the upscaler and render scale to measure with (`-wareflowBenchUpscaler dlss -wareflowBenchScale 67`), set
+            // as the Settings screen sets them; without them the saves folder's settings stand
+            string up = Arg("-wareflowBenchUpscaler");
+            if (up != null)
+            {
+                if (Array.IndexOf(UpscalerChoice.IDS, up) < 0)
+                {
+                    Debug.LogError($"WareFlow bench: -wareflowBenchUpscaler wants one of {string.Join(", ", UpscalerChoice.IDS)}, not \"{up}\".");
+                    Finish(false);
+                    return;
+                }
+                GameSettings.Set("upscaler", up);
+            }
+            string sc = Arg("-wareflowBenchScale");
+            if (sc != null)
+            {
+                if (!int.TryParse(sc, NumberStyles.Integer, CultureInfo.InvariantCulture, out int pct) || Array.IndexOf(GameSettings.RENDER_SCALES, pct) < 0)
+                {
+                    Debug.LogError($"WareFlow bench: -wareflowBenchScale wants one of {string.Join(", ", GameSettings.RENDER_SCALES)}, not \"{sc}\".");
+                    Finish(false);
+                    return;
+                }
+                GameSettings.Set("renderScale", pct);
+            }
+            string ps = Arg("-wareflowBenchPresets");
+            PRESETS = ALL_PRESETS;
+            if (ps != null)
+            {
+                var list = new List<string>();
+                foreach (var id in ps.Split(','))
+                    if (Array.IndexOf(ALL_PRESETS, id.Trim()) >= 0) list.Add(id.Trim());
+                if (list.Count == 0)
+                {
+                    Debug.LogError($"WareFlow bench: -wareflowBenchPresets wants a list of ultra, high, balanced, low, not \"{ps}\".");
+                    Finish(false);
+                    return;
+                }
+                PRESETS = list.ToArray();
+            }
             string t = Arg("-wareflowBenchTicks");
             if (t != null && (!int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out ticks) || ticks < 0))
             {
@@ -477,7 +519,8 @@ namespace WareFlow.Game
                 ["height"] = Screen.height,
                 ["render_scale"] = Math.Round(GraphicsQuality.RenderScale, 3),
                 ["upscaler"] = GameSettings.Upscaler,
-                ["msaa"] = p.msaa,
+                // the MSAA that ran: none under a temporal upscaler (GraphicsQuality)
+                ["msaa"] = UpscalerChoice.IsTemporal(UpscalerChoice.Running) ? 1 : p.msaa,
                 ["shadows"] = p.shadows,
                 ["seconds"] = Math.Round(seconds, 3),
                 ["frames"] = all,
@@ -510,8 +553,11 @@ namespace WareFlow.Game
             row["graphics_api"] = SystemInfo.graphicsDeviceType.ToString();
             row["unity_version"] = Application.unityVersion;
             row["game_version"] = GameVersion.Version;
+            // the upscaler that actually ran (a choice this card cannot run plays as Auto) and its mode or resolution
+            row["upscaler_running"] = UpscalerChoice.Running;
+            row["upscaler_mode"] = UpscalerChoice.Label(UpscalerChoice.Running, GraphicsQuality.RenderScale);
             rows.Add(row);
-            Debug.Log($"WareFlow bench: {Building} {PRESETS[preset]}: {all} frames in {seconds:0.0} s, {row["fps"]} fps; frame time p50 {row["frame_ms_p50"]} ms, p95 {row["frame_ms_p95"]}, p99 {row["frame_ms_p99"]}, max {row["frame_ms_max"]}; " +
+            Debug.Log($"WareFlow bench: {Building} {PRESETS[preset]} ({(row["upscaler_mode"].ToString() is string um && um.Length > 0 ? um : "no upscaler")}): {all} frames in {seconds:0.0} s, {row["fps"]} fps; frame time p50 {row["frame_ms_p50"]} ms, p95 {row["frame_ms_p95"]}, p99 {row["frame_ms_p99"]}, max {row["frame_ms_max"]}; " +
                 $"main thread {Text(row, "main_thread_ms")} ms, render thread {Text(row, "render_thread_ms")} ms, GPU {Text(row, "gpu_ms")} ms; {Text(row, "draw_calls")} draw calls, {Text(row, "setpass_calls")} set-pass calls, {Text(row, "triangles")} triangles; " +
                 $"GC {Text(row, "gc_alloc_bytes_per_frame")} B a frame (growth {Text(row, "gc_growth_bytes_per_frame")} B); {row["total_used_mb"]} MB in use.");
             WriteFiles(null);

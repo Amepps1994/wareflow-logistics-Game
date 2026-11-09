@@ -223,7 +223,7 @@ namespace WareFlow.Sim.UiModel
                     coverLeft = left,
                     faults = faults,
                     caught = caught,
-                    savedCash = payer ? caught * FORKLIFT_REPAIR.cost : 0,
+                    savedCash = payer ? caught * EventSystem.ForkliftRepairCost(s) : 0,
                     savedMinutes = caught * (payer ? FORKLIFT_REPAIR.seconds / SIM_SECONDS_PER_GAME_MINUTE : ADVICE.stopMinutes),
                     why = $"{cover}; it would likely catch about {One(caught)} of the faults due on it over two days (an estimate).",
                 });
@@ -231,7 +231,7 @@ namespace WareFlow.Sim.UiModel
             var first = picks[0];
             double fee = SERVICE.feeNight;
             // what tonight's service is worth, both ways, in the player's own terms
-            double ifPaid = first.caught * FORKLIFT_REPAIR.cost;
+            double ifPaid = first.caught * EventSystem.ForkliftRepairCost(s);
             double ifWaited = first.caught * ADVICE.stopMinutes;
             if (!payer)
             {
@@ -240,13 +240,13 @@ namespace WareFlow.Sim.UiModel
                 bool weigh = ifWaited > SERVICE.minutes && (oneDown ?? 0) >= ADVICE.busyFrom && night.load < ADVICE.busyFrom;
                 string reason =
                     $"You wait breakdowns out (free; each stops a forklift for {Js.S(ADVICE.stopMinutes)} minutes). A service on {first.id} costs {Money(fee)} and {Js.S(SERVICE.minutes)} minutes off the floor and would save about {Js.S(JsMath.Round(ifWaited))} minutes of stops over two days (an estimate)" +
-                    (weigh ? ", at a rush with no forklift to spare." : $", so it costs more than it saves. If you paid {Money(FORKLIFT_REPAIR.cost)} call-outs, it would save about {Money(ifPaid)}.");
+                    (weigh ? ", at a rush with no forklift to spare." : $", so it costs more than it saves. If you paid {Money(EventSystem.ForkliftRepairCost(s))} call-outs, it would save about {Money(ifPaid)}.");
                 if (!weigh) return None("No service needed: it costs more than it saves.", reason, picks);
                 if (s.economy.cash - fee < ADVICE.cashFloor) return None("No service advised: cash is tight.", $"A service at the night rate ({Money(fee)}) would leave less than {Money(ADVICE.cashFloor)} in hand.", picks);
                 return WithTonight(s, ServiceVerdict.weigh, picks, reason, oneDown, shift, crew, night, callOuts, caveats, perNight);
             }
             if (s.economy.cash - fee < ADVICE.cashFloor) return None("No service advised: cash is tight.", $"A service at the night rate ({Money(fee)}) would leave less than {Money(ADVICE.cashFloor)} in hand.", picks);
-            string value = $"You paid {Js.S(callOuts)} breakdown call-out{(callOuts == 1 ? "" : "s")} lately ({Money(FORKLIFT_REPAIR.cost)} each). A service on {first.id} ({Money(fee)}, {Js.S(SERVICE.minutes)} minutes off at night) would save about {Money(ifPaid)} in call-outs over two days (an estimate)";
+            string value = $"You paid {Js.S(callOuts)} breakdown call-out{(callOuts == 1 ? "" : "s")} lately ({Money(EventSystem.ForkliftRepairCost(s))} each). A service on {first.id} ({Money(fee)}, {Js.S(SERVICE.minutes)} minutes off at night) would save about {Money(ifPaid)} in call-outs over two days (an estimate)";
             if (ifPaid < fee * ADVICE.weighFrom) return None("No service needed: too few faults to catch.", $"{value}: not enough to cover the fee on a fleet of {Js.S(fl.Count)}.", picks);
             if (night.load >= ADVICE.busyFrom)
             {

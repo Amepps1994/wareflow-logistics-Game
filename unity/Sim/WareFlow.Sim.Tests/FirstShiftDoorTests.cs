@@ -103,20 +103,22 @@ namespace WareFlow.Sim.Tests
         /// <summary>
         /// The classic building's card, step by step, as it read before the hub had text of its own: topic, title, the
         /// copy's text, the text shown (Dock 1 is loading TRK-2206 at the dock step), then the points. The dock step has one
-        /// line more since the guided shift stopped holding the yard all day: what the autopilot does if a step waits.
+        /// line more since the guided shift stopped holding the yard all day: what the autopilot does if a step waits. The
+        /// welcome, loading and growing steps have one line more each, last: the pause and speed keys, Needs attention and
+        /// the day report.
         /// </summary>
         static readonly string[] CLASSIC =
         {
-            "Mission: your first shift\nWelcome to WareFlow\nYou run a distribution centre at Southfield. Trucks bring goods in, forklifts put them away, and orders go back out before their deadline.\nYou run a distribution centre at Southfield. Trucks bring goods in, forklifts put them away, and orders go back out before their deadline.\nThis mission walks you through one shift: unloading, stock, loading, staff, upgrades and contracts.\nFinish it for $2,000 and 150 XP.",
+            "Mission: your first shift\nWelcome to WareFlow\nYou run a distribution centre at Southfield. Trucks bring goods in, forklifts put them away, and orders go back out before their deadline.\nYou run a distribution centre at Southfield. Trucks bring goods in, forklifts put them away, and orders go back out before their deadline.\nThis mission walks you through one shift: unloading, stock, loading, staff, upgrades and contracts.\nFinish it for $2,000 and 150 XP.\nPress Space to pause or resume. Keys 1 to 4 set the speed, from normal up to 8×; the buttons by the clock do the same.",
             "Deliveries\nA delivery is arriving\nTRK-2481 is pulling up to the gate with pallets for your racks. Click it in the yard (blue marker) to see what it carries, or find it in the Trucks list on the Overview tab.\nTRK-2481 is pulling up to the gate with pallets for your racks. Click it in the yard (blue marker) to see what it carries, or find it in the Trucks list on the Overview tab.",
             "Unloading\nGive it a dock\nA truck can only unload at a dock door. Press the highlighted Assign Dock button in the truck panel, or right-click a free dock in the yard.\nDock 1 is busy loading TRK-2206, so press Assign Dock 2 in the truck panel, or right-click Dock 2 in the yard.\nOnce the tutorial is over, the yard autopilot gives trucks a dock for you. Your own orders always win.\nIf a step waits 30 minutes, the autopilot takes over your clients’ trucks; after 60 it docks this one too.",
             "Unloading\nWatch the forklifts unload\nA forklift lifts each pallet off the truck, a dock checker signs for it at the door, and it is carried to a free rack slot.\nA forklift lifts each pallet off the truck, a dock checker signs for it at the door, and it is carried to a free rack slot.\nStock only counts once a pallet lands in the racks.\nMore forklifts, and a checker at every door, make this faster.\nThe roof lifts while you watch. Press C, or the roof button with the camera controls, to open it again any time; I frames the whole warehouse floor (the Operations view).",
             "Stock management\nCheck your stock\nOpen the Stock tab at the top of the screen to see what is in your racks.\nOpen the Stock tab at the top of the screen to see what is in your racks.\nEach product shows units on hand and what is on its way.\nRed means below its reorder point: orders for it may leave short. Book a reorder, or wait for the client’s next delivery.\nStorage strategy decides which rack each pallet goes to.",
-            "Loading\nSend an order out\nTRK-2489’s express order is picked and waiting at Dock 3. Assign the truck to Dock 3: a forklift loads each pallet and it leaves for Oakridge.\nTRK-2489’s express order is picked and waiting at Dock 3. Assign the truck to Dock 3: a forklift loads each pallet and it leaves for Oakridge.\nAn order must be out of the gate by its leave-by time. Late ones pay less and cost reputation.",
+            "Loading\nSend an order out\nTRK-2489’s express order is picked and waiting at Dock 3. Assign the truck to Dock 3: a forklift loads each pallet and it leaves for Oakridge.\nTRK-2489’s express order is picked and waiting at Dock 3. Assign the truck to Dock 3: a forklift loads each pallet and it leaves for Oakridge.\nAn order must be out of the gate by its leave-by time. Late ones pay less and cost reputation.\nWhen something needs you, the Overview tab lists it under Needs attention, most urgent first: late shipments, trucks waiting for a dock and more. Press N to jump to each one in turn.",
             "Staff\nMeet your crew\nOpen the Staff tab to see who works each shift.\nOpen the Staff tab to see who works each shift.\nOperators drive the forklifts, one each. A forklift without one stays parked.\nDock checkers sign pallets in and out at the doors; a gate clerk checks trucks in.\nThree shifts cover the day and wages are your biggest cost. Staff get faster with experience, and training speeds that up.",
             "Upgrades\nBuy your first upgrade\nOpen the Upgrades tab to spend some of your cash on the site.\nOpen the Upgrades tab to spend some of your cash on the site.\nUpgrades work straight away: forklifts, faster chargers, more racks, better software.\nBuy one now. A forklift speed kit is a cheap start; Warehouse size at the top is how the site grows.",
             "Contracts\nWhere the work comes from\nOpen the Contracts tab to see your clients.\nOpen the Contracts tab to see your clients.\nEach client books deliveries and orders every day. New offers arrive every few hours.\nCheck the workload bar before signing: clients expect most shipments on time and leave if service stays poor.\nOn-time work earns XP and reputation, and both open the way to bigger things.",
-            "Growing\nGrow your business\nMore work needs more room: grow your sites and open new ones.\nMore work needs more room: grow your sites and open new ones.\nLevel 2 and 65 reputation: grow into a warehouse for lorries and medium contracts.\nLevel 3 and 75 reputation: a distribution centre for artics and large contracts.\nNew sites open as you level up and build reputation. The Goals tab shows what to aim for next, with a reward for each.",
+            "Growing\nGrow your business\nMore work needs more room: grow your sites and open new ones.\nMore work needs more room: grow your sites and open new ones.\nLevel 2 and 65 reputation: grow into a warehouse for lorries and medium contracts.\nLevel 3 and 75 reputation: a distribution centre for artics and large contracts.\nNew sites open as you level up and build reputation. The Goals tab shows what to aim for next, with a reward for each.\nEach day closes at midnight with a day report: the money, the on-time record, the XP earned and what to fix first. Y or the Performance tab opens it again.",
         };
 
         [Fact(DisplayName = "the classic building's guided shift reads word for word as it did, step by step, and so does its truck panel note")]
@@ -163,6 +165,42 @@ namespace WareFlow.Sim.Tests
                 Said(v, TUTORIAL_STEP.unload));
             Assert.Equal("Dock checkers sign pallets in and out at the doors; a gate clerk checks trucks in.", Card(v, TUTORIAL_STEP.staff).copy.points[1]);
             Assert.Equal("Dock 1 is busy loading TRK-2206. Click “Assign Dock 2” below, or right-click Dock 2 in the yard.", TutorialContext.TruckNote(v));
+        }
+
+        [Theory(DisplayName = "{0}: the guided shift names the pause and speed keys on the welcome, Needs attention on the key the player has it on at the loading step, and the day report and its key on the last card, each once and after the card's own points")]
+        [InlineData("classic")]
+        [InlineData("hub")]
+        public void TheGuidedShiftNamesThePauseAndSpeedKeysNeedsAttentionAndTheDayReport(string start)
+        {
+            var h = start == "hub" ? Create(tutorial: true, start: "unit") : Create(tutorial: true);
+            var v = TutorialContext.Of(h.s);
+            Assert.Equal(start == "hub", v.hub);
+            // the default keys, as Card passes them: Space, 1 to 4, N and Y
+            var welcome = Card(v, TUTORIAL_STEP.welcome).copy.points;
+            Assert.Equal(3, welcome.Count);
+            Assert.Equal("This mission walks you through one shift: unloading, stock, loading, staff, upgrades and contracts.", welcome[0]);
+            Assert.Equal("Press Space to pause or resume. Keys 1 to 4 set the speed, from normal up to 8×; the buttons by the clock do the same.", welcome[2]);
+            var load = Card(v, TUTORIAL_STEP.load).copy.points;
+            Assert.Equal(2, load.Count);
+            Assert.Equal("An order must be out of the gate by its leave-by time. Late ones pay less and cost reputation.", load[0]);
+            Assert.Equal("When something needs you, the Overview tab lists it under Needs attention, most urgent first: late shipments, trucks waiting for a dock and more. Press N to jump to each one in turn.", load[1]);
+            var grow = Card(v, TUTORIAL_STEP.grow).copy.points;
+            Assert.Equal(4, grow.Count);
+            Assert.Equal("Each day closes at midnight with a day report: the money, the on-time record, the XP earned and what to fix first. Y or the Performance tab opens it again.", grow[3]);
+            // the keys as the HUD passes them (HudTutorial: Keybinds.Cap of nextIssue and lastReport, PAUSE_CAP, SPEED_CAPS): a moved key is the one named
+            Assert.EndsWith("Press J to jump to each one in turn.", TutorialCopy.Step(TUTORIAL_STEP.load, v.Copy("C", "I", "J")).points[1]);
+            Assert.EndsWith(" X or the Performance tab opens it again.", TutorialCopy.Step(TUTORIAL_STEP.grow, v.Copy("C", "I", "N", "X")).points[3]);
+            // a report key another shortcut has first: none named
+            Assert.EndsWith(" what to fix first. The Performance tab opens it again.", TutorialCopy.Step(TUTORIAL_STEP.grow, v.Copy("C", "I", "N", "")).points[3]);
+            Assert.StartsWith("Press P to pause or resume. Keys F5 to F8 set the speed", TutorialCopy.Step(TUTORIAL_STEP.welcome, v.Copy("C", "I", "N", "Y", "P", "F5 to F8")).points[2]);
+            // each is told once in the whole shift, on its own card
+            for (int step = 0; step <= TUTORIAL_STEP.grow; step++)
+            {
+                string said = Said(v, step);
+                Assert.True(said.Contains("to pause or resume") == (step == TUTORIAL_STEP.welcome), $"step {step}: the pause key only on the welcome");
+                Assert.True(said.Contains("Needs attention") == (step == TUTORIAL_STEP.load), $"step {step}: Needs attention only at the loading step");
+                Assert.True(said.Contains("day report") == (step == TUTORIAL_STEP.grow), $"step {step}: the day report only on the last card");
+            }
         }
 
         /// <summary>
@@ -1128,7 +1166,9 @@ namespace WareFlow.Sim.Tests
                 // (the classic building's 10-minute reader: the clients' trucks waited longer by the evening, 21:50, and the
                 // day's biggest hold-up was the wait for forklifts)
                 Assert.True(own * 2 < dayWait);
-                Assert.NotEqual(DelayCause.assign, report.advice.cause);
+                // the usual advice, not the shift's line (under the reputation rule of 2.3 the day's biggest hold-up is the
+                // wait for a door itself, SimTests.REPUTATION_RULE_CASES; either way it is not put down to the shift)
+                Assert.NotEqual(SHIFT_WAITED, report.advice.detail);
             }
             // through a save; a save made after the shift by a build that did not keep its wait has the usual advice
             var back = SaveSystem.RestoreSave(SaveSystem.Serialize(SaveSystem.MakeSaveFile(h.s, new JObject()))).state;
@@ -1448,6 +1488,223 @@ namespace WareFlow.Sim.Tests
             Assert.True(p.cmd.AssignDock(TUTORIAL_TRUCK, p.s.docks["N1"] != null ? "N1" : "D2").ok);
             Assert.True(p.Run(2, () => p.s.tutorial.step == TUTORIAL_STEP.unload));
             Assert.False(TutorialContext.StepByAutopilot(p.s, ref moved));
+        }
+
+        [Theory(DisplayName = "{0}: the advice for a wait for a door follows the yard autopilot as the guided shift has it, as its Settings line does: the hold's advice while the shift keeps it off or holds it, not from the loading step once it is switched on and docks the order's truck itself, the hold's again once switched off before a hand-over, and never once the shift has handed the yard over or is over")]
+        [InlineData("unit")]
+        [InlineData("classic")]
+        public void TheAssignAdviceFollowsTheAutopilotAsTheShiftHasIt(string start)
+        {
+            string hold = DelayViews.TutorialAssignAdvice();
+            var usual = Config.Delays.DELAY[DelayCause.assign];
+            string AssignAdviceOf(SimHarness g) => DelayViews.CauseAdvice(g.s, DelayCause.assign).detail;
+            var p = Create(tutorial: true, start: start);
+            // off as the shift starts it: the shift turns it on at a hand-over or its end
+            Assert.False(p.s.settings.autopilot);
+            Assert.True(TutorialContext.AutopilotHeldByTheShift(p.s));
+            Assert.Equal(hold, AssignAdviceOf(p));
+            // switched on before a hand-over: held until the loading step, as DockSystem.YardAutopilot holds it
+            Assert.True(p.cmd.SetAutopilot(true).ok);
+            Assert.True(TutorialContext.ShiftHoldsTheYard(p.s));
+            Assert.True(TutorialContext.AutopilotHeldByTheShift(p.s));
+            Assert.Equal(hold, AssignAdviceOf(p));
+            DeliveryUnloaded(p);
+            Assert.True(string.IsNullOrEmpty(p.s.trucks[TUTORIAL_OUTBOUND_TRUCK]?.assignedDock), "held: the order's truck has no door yet");
+            Assert.Equal(hold, AssignAdviceOf(p));
+            // from the loading step it runs (the Settings line is the usual one) and docks the order's truck: not the hold's advice
+            p.cmd.TutorialAdvance(TUTORIAL_STEP.load);
+            Assert.Null(p.s.tutorial.handoverAt);
+            Assert.False(TutorialContext.ShiftHoldsTheYard(p.s));
+            Assert.False(TutorialContext.AutopilotHeldByTheShift(p.s));
+            Assert.Null(TutorialContext.AutopilotHint(p.s));
+            Assert.NotEqual(hold, AssignAdviceOf(p));
+            Assert.Contains(AssignAdviceOf(p), new[] { SHIFT_WAITED, usual.advice, usual.adviceHave });
+            Assert.True(p.Run(Min(60), () => !string.IsNullOrEmpty(p.s.trucks[TUTORIAL_OUTBOUND_TRUCK]?.assignedDock)), "the autopilot docked the order's truck, as ShiftHoldsTheYard said it would");
+            Assert.Null(p.s.tutorial.handoverAt);
+            Assert.NotEqual(hold, AssignAdviceOf(p));
+            // switched off again before a hand-over: the shift keeps it off (the line it had at the start), so the hold's advice
+            Assert.True(p.cmd.SetAutopilot(false).ok);
+            Assert.Equal(HINT_HELD_OFF, TutorialContext.AutopilotHint(p.s));
+            Assert.True(TutorialContext.AutopilotHeldByTheShift(p.s));
+            Assert.Equal(hold, AssignAdviceOf(p));
+            // the shift over: never the hold's
+            Assert.True(p.cmd.SkipTutorial().ok);
+            Assert.False(TutorialContext.AutopilotHeldByTheShift(p.s));
+            Assert.NotEqual(hold, AssignAdviceOf(p));
+            // handed over: never the hold's, the toggle on or off (the shift's own trucks' line, HandedOverAssignAdvice)
+            var h = Create(tutorial: true, start: start);
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
+            Assert.True(h.Run(Min(ProgressionSystem.TUTORIAL_WAIT_YARD) + 2, () => h.s.tutorial.handoverAt != null), "handed over");
+            Assert.False(TutorialContext.AutopilotHeldByTheShift(h.s));
+            Assert.NotEqual(hold, AssignAdviceOf(h));
+            Assert.True(h.cmd.SetAutopilot(false).ok);
+            Assert.False(TutorialContext.AutopilotHeldByTheShift(h.s));
+            Assert.NotEqual(hold, AssignAdviceOf(h));
+        }
+
+        [Theory(DisplayName = "{0}: the yard autopilot, switched on during the guided shift, docks the express order's truck exactly from the step TutorialContext.ShiftHoldsTheYard stops holding it (the test DockSystem.YardAutopilot makes)")]
+        [InlineData("unit")]
+        [InlineData("classic")]
+        public void ShiftHoldsTheYardIsTheAutopilotsOwnTest(string start)
+        {
+            var p = Create(tutorial: true, start: start);
+            Assert.True(p.cmd.SetAutopilot(true).ok);
+            DeliveryUnloaded(p);
+            // held: an hour on, still no door for the order's truck, though the autopilot is on
+            Assert.True(TutorialContext.ShiftHoldsTheYard(p.s));
+            p.Run(Min(20), () => false);
+            if (p.s.tutorial.handoverAt == null && p.s.tutorial.step < TUTORIAL_STEP.load)
+                Assert.True(string.IsNullOrEmpty(p.s.trucks[TUTORIAL_OUTBOUND_TRUCK]?.assignedDock), "held while ShiftHoldsTheYard");
+            // the loading step: not held, and the autopilot docks it
+            p.cmd.TutorialAdvance(TUTORIAL_STEP.load);
+            Assert.False(TutorialContext.ShiftHoldsTheYard(p.s));
+            Assert.True(p.Run(Min(60), () => !string.IsNullOrEmpty(p.s.trucks[TUTORIAL_OUTBOUND_TRUCK]?.assignedDock)), "docked once not held");
+        }
+
+        /// <summary>The delivery standing at the gate, checked in, with no door: where Move to staging takes it from.</summary>
+        static bool DeliveryAtRestAtTheGate(GameState s)
+        {
+            var t = s.trucks[TUTORIAL_TRUCK];
+            return t != null && TruckSystem.TruckAtRest(t) == TruckSystem.AtGate;
+        }
+
+        /// <summary>
+        /// On to the dock step, the delivery moved to staging by the player as it waits at the gate: the order marks it as the
+        /// player's (Truck.manual) and gives it no door, so the shift still keeps it for them (Truck.tutorial).
+        /// </summary>
+        static void DeliveryStagedByThePlayer(SimHarness h)
+        {
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.dock);
+            Assert.True(h.Run(180, () => DeliveryAtRestAtTheGate(h.s)), "the delivery waits at the gate");
+            var r = h.cmd.MoveTruckToStaging(TUTORIAL_TRUCK);
+            Assert.True(r.ok, r.message);
+            var t = h.s.trucks[TUTORIAL_TRUCK];
+            Assert.True(t.manual && t.tutorial && string.IsNullOrEmpty(t.assignedDock));
+            Assert.True(ProgressionSystem.KeptForThePlayer(h.s, t));
+        }
+
+        [Theory(DisplayName = "{0}: a delivery the player moved to staging and left there, docked by the yard autopilot an hour into the step after a hand-over, moved the shift on by itself though the move marked it as theirs (Truck.manual): the HUD tells it by what it saw as the delivery got its door, at a tick a frame and at eight; one the player docks from staging is theirs")]
+        [InlineData("unit")]
+        [InlineData("classic")]
+        public void AStagedDeliveryTheAutopilotDocksMovedTheShiftOnByItself(string start)
+        {
+            foreach (int frame in new[] { 1, 8 })
+            {
+                var g = Create(tutorial: true, start: start);
+                DeliveryStagedByThePlayer(g);
+                // the HUD reads the game once a frame (Hud.UpdateTutorial): a tick a frame at 1x, eight at 8x and 30 frames a second
+                bool? seen = null;
+                Assert.True(g.Run(Min(2 * 60), () =>
+                {
+                    if (g.s.tick % frame == 0) TutorialContext.WatchTheDelivery(g.s, ref seen);
+                    return g.s.tutorial.step == TUTORIAL_STEP.unload;
+                }), "the autopilot docked the delivery");
+                Assert.NotNull(g.s.tutorial.handoverAt);
+                var t = g.s.trucks[TUTORIAL_TRUCK];
+                Assert.True(t.manual, "still marked by the player's move to staging");
+                Assert.True(seen == true, $"seen {seen} at {frame} ticks a frame");
+                // the mark alone (nothing seen: a career loaded at the unload) reads it as the player's, as 2.2.0 did
+                Assert.False(TutorialContext.MovedOnByTheAutopilot(g.s));
+                Assert.True(TutorialContext.MovedOnByTheAutopilot(g.s, seen));
+                bool moved = false;
+                Assert.True(TutorialContext.StepByAutopilot(g.s, ref moved, seen), "the camera and the cutaway stay as the player has them");
+                // nothing changes the answer from the unload on
+                TutorialContext.WatchTheDelivery(g.s, ref seen);
+                Assert.True(seen == true);
+            }
+            // a player back within the hour who docks the staged delivery after the hand-over: their own order, which the camera follows
+            var b = Create(tutorial: true, start: start);
+            DeliveryStagedByThePlayer(b);
+            bool? mine = null;
+            b.Run(Min(45), () =>
+            {
+                TutorialContext.WatchTheDelivery(b.s, ref mine);
+                return false;
+            });
+            Assert.NotNull(b.s.tutorial.handoverAt);
+            Assert.True(mine == false, "kept for the player: the autopilot leaves it");
+            Assert.True(b.cmd.AssignDock(TUTORIAL_TRUCK, b.s.docks["N1"] != null ? "N1" : "D2").ok);
+            Assert.True(b.Run(2, () =>
+            {
+                TutorialContext.WatchTheDelivery(b.s, ref mine);
+                return b.s.tutorial.step == TUTORIAL_STEP.unload;
+            }));
+            Assert.True(mine == false);
+            Assert.False(TutorialContext.MovedOnByTheAutopilot(b.s, mine));
+            Assert.False(TutorialContext.MovedOnByTheAutopilot(b.s));
+        }
+
+        [Theory(DisplayName = "{0}: a delivery the player never touched is told by the player's mark (none): no guess while it waits for a door, and the autopilot's docking an hour on is read as the autopilot's")]
+        [InlineData("unit")]
+        [InlineData("classic")]
+        public void AnUnmarkedDeliveryIsToldByTheMark(string start)
+        {
+            var h = Create(tutorial: true, start: start);
+            DeliveryAtTheGate(h);
+            bool? seen = null;
+            bool guessed = false;
+            Assert.True(h.Run(Min(2 * 60), () =>
+            {
+                var t = h.s.trucks[TUTORIAL_TRUCK];
+                TutorialContext.WatchTheDelivery(h.s, ref seen);
+                if (t != null && string.IsNullOrEmpty(t.assignedDock) && seen != null) guessed = true;
+                return h.s.tutorial.step == TUTORIAL_STEP.unload;
+            }), "the autopilot docked the delivery");
+            Assert.False(guessed, "no guess for a delivery the player never touched: a dock order of theirs is told by its mark");
+            Assert.False(h.s.trucks[TUTORIAL_TRUCK].manual);
+            Assert.True(seen == true, "given its door with the shift's mark still on: the autopilot's");
+            Assert.True(TutorialContext.MovedOnByTheAutopilot(h.s, seen));
+            Assert.True(TutorialContext.MovedOnByTheAutopilot(h.s));
+        }
+
+        [Fact(DisplayName = "the guided shift's cards to read are the welcome, the four tab steps and growing, so Pause while reading stops the clock for them; the yard's steps, where the world must run, are not")]
+        public void TheGuidedShiftsCardsToRead()
+        {
+            var reading = new[] { TUTORIAL_STEP.welcome, TUTORIAL_STEP.stock, TUTORIAL_STEP.staff, TUTORIAL_STEP.upgrades, TUTORIAL_STEP.contracts, TUTORIAL_STEP.grow };
+            for (int step = TUTORIAL_STEP.welcome; step <= TUTORIAL_STEP.grow; step++)
+                Assert.True(TutorialCopy.ReadingStep(step) == (Array.IndexOf(reading, step) >= 0), $"step {step}");
+            // every step that sends the player to a tab is one to read: the tab, Next, Not now and buying all work with the clock stopped
+            var v = TutorialContext.Of(Create(tutorial: true, start: "unit").s);
+            for (int step = TUTORIAL_STEP.welcome; step <= TUTORIAL_STEP.grow; step++)
+                if (TutorialCopy.Step(step, v.Copy("C", "I")).tab != null) Assert.True(TutorialCopy.ReadingStep(step), $"tab step {step}");
+            // over a shift: the welcome is, the delivery's arrival is not, the crew card is, and nothing once it is skipped
+            var h = Create(tutorial: true, start: "unit");
+            Assert.True(TutorialContext.ReadingCard(h.s), "the welcome");
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.arrival);
+            Assert.False(TutorialContext.ReadingCard(h.s), "the delivery to find in the yard");
+            h.cmd.TutorialAdvance(TUTORIAL_STEP.staff);
+            Assert.True(TutorialContext.ReadingCard(h.s), "the crew card");
+            Assert.True(h.cmd.SkipTutorial().ok);
+            Assert.False(TutorialContext.ReadingCard(h.s), "no card once the shift is over");
+            Assert.False(TutorialContext.ReadingCard(Create(start: "unit").s), "a quick start has no guided shift");
+        }
+
+        [Fact(DisplayName = "the guided shift's wait for the player is game time: a career stopped on a card to read never hands the yard over however long it stands, and once it runs again the half hour goes on from where it was, with no catching up")]
+        public void TheShiftsWaitStopsWithTheClock()
+        {
+            var n = new Network(new[] { InitialState.CreateInitialState(new NewGameOptions { tutorial = true, seed = SEED, unit = true }) });
+            GameState S() => n.Active.state;
+            Assert.True(TutorialContext.ReadingCard(S()), "the welcome card is one to read");
+            // 20 game minutes on the welcome card at 1x, a tenth of a second a frame
+            n.speed = 1;
+            double start = S().time;
+            while (S().time < start + Min(20)) n.Advance(0.1);
+            Assert.Null(S().tutorial.handoverAt);
+            // stopped (the HUD's speed 0) for twenty real minutes, far past the half hour at 1x
+            double stoppedAt = S().time;
+            n.speed = 0;
+            for (int i = 0; i < 12000; i++) Assert.Equal(0, n.Advance(0.1));
+            Assert.Equal(stoppedAt, S().time);
+            Assert.Null(S().tutorial.handoverAt);
+            // running again: one frame's ticks, not the stop's backlog
+            n.speed = 1;
+            Assert.True(n.Advance(0.1) <= 3, "no ticks owed for the stop");
+            double step = S().tutorial.stepAt ?? -1;
+            while (S().tutorial.handoverAt == null && S().time < start + Min(60)) n.Advance(0.1);
+            double handover = S().tutorial.handoverAt ?? -1;
+            Assert.True(handover >= step + Min(ProgressionSystem.TUTORIAL_WAIT_YARD) && handover <= step + Min(ProgressionSystem.TUTORIAL_WAIT_YARD) + 1.01, $"handed over {Js.S(Format.GameMinutes(handover - step))} game min into the welcome");
         }
     }
 }
