@@ -130,6 +130,8 @@ namespace WareFlow.Sim.Systems
                 m.crossDockedToday = 0;
                 m.perfectToday = 0;
                 m.xpToday = 0;
+                // kept missing until the cap first holds a loss back
+                if (m.repSparedToday != null) m.repSparedToday = 0;
                 m.travelYesterday = m.travelToday;
                 m.travelMovesYesterday = m.travelMovesToday;
                 m.travelToday = 0;

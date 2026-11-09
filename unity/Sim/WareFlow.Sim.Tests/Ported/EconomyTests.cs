@@ -62,7 +62,9 @@ namespace WareFlow.Sim.Tests.Ported
                 EconomySystem.Run(ctx);
             }
             double lost = 80 - h.s.reputation;
-            Ok(Math.Abs(lost - 2 * 10 * ECONOMY.roadQueueRepPerMinute) < 0.01, $"lost {Js.Fixed(lost, 3)}, expected {Js.S(2 * 10 * ECONOMY.roadQueueRepPerMinute)}");
+            // within one game hour the C# game holds the service's losses to REPUTATION.hourCap (the 2.3 plan): six would come off, the cap allows four
+            double expected = Math.Min(2 * 10 * ECONOMY.roadQueueRepPerMinute, REPUTATION.hourCap);
+            Ok(Math.Abs(lost - expected) < 0.01, $"lost {Js.Fixed(lost, 3)}, expected {Js.S(expected)}");
             Ok(Math.Abs(h.s.metrics.repToday.Get(ReputationCause.road) + lost) < 0.01, "booked to the road");
         }
 

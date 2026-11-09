@@ -117,6 +117,21 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public List<double> dockToStockSamples;
         /// <summary>XP this site's shipments earned today; missing in a save from before it was kept.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? xpToday;
+        /// <summary>
+        /// Reputation the hourly cap held back today (REPUTATION.hourCap): losses that would have come off had the cap not
+        /// been reached. Missing until the cap first holds one back.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? repSparedToday;
+    }
+
+    /// <summary>
+    /// The game hour a site's capped reputation losses are counted in (REPUTATION.hourCap), and how much it has lost in it.
+    /// </summary>
+    public sealed class ReputationHour
+    {
+        /// <summary>Game hours since the network clock began (Helpers.GameHourOf).</summary>
+        public int hour;
+        public double lost;
     }
 
     public enum EventKind { rushOrder, forkliftBreakdown, trafficDelay, dockFault, inventoryMismatch, earlyArrival, peakSurge, damagedPallet }

@@ -36,6 +36,22 @@ namespace WareFlow.Sim.Config
             double room = Math.Max(0, REPUTATION.max - reputation);
             return REPUTATION.onTime * Math.Min(1, room / REPUTATION.onTimeHeadroom);
         }
+
+        /// <summary>
+        /// What a late shipment costs reputation, by how late it was (game minutes past its deadline): `lateMin` for one
+        /// only just late, rising in proportion to the full `late` at `lateFullMinutes` and beyond.
+        /// </summary>
+        public static double LateReputation(double minutesLate) =>
+            REPUTATION.lateMin + (REPUTATION.late - REPUTATION.lateMin) * Math.Min(1, Math.Max(0, minutesLate) / REPUTATION.lateFullMinutes);
+
+        /// <summary>
+        /// The losses the hourly cap holds back (REPUTATION.hourCap): the service going wrong on its own (late and short
+        /// loads, trucks queued on the road), which runs away in a bad evening. A choice of the player's (turning a truck
+        /// away, declining a rush order, shipping a damaged pallet), a client walking away and an accident cost what they
+        /// cost.
+        /// </summary>
+        public static bool CappedReputationCause(ReputationCause cause) =>
+            cause == ReputationCause.late || cause == ReputationCause.@short || cause == ReputationCause.road;
     }
 
     public static class TRUCK
@@ -135,7 +151,19 @@ namespace WareFlow.Sim.Config
         /// proportion above that, so reputation settles a little above the on-time share instead of filling up.
         /// </summary>
         public const double onTimeHeadroom = 25;
+        /// <summary>
+        /// A late shipment costs `lateMin` when it is only just late and the full `late` once it is `lateFullMinutes` late
+        /// or more (Balance.LateReputation). Until 2.2.0 every late shipment cost the full `late`, however late.
+        /// </summary>
         public const double late = -3;
+        public const double lateMin = -1;
+        public const double lateFullMinutes = 60;
+        /// <summary>
+        /// The most one site can lose in a game hour to the service going wrong on its own (Balance.CappedReputationCause):
+        /// a bad evening is a setback, not the end of a career. What the cap holds back is counted in the day's metrics
+        /// (Metrics.repSparedToday).
+        /// </summary>
+        public const double hourCap = 4;
         public const double partial = -4;
         public const double declinedRush = -1.5;
         public const double min = 0;

@@ -42,6 +42,8 @@ namespace WareFlow.Sim
         public Metrics metrics = new Metrics();
         public Progress progress = new Progress();
         public double reputation;
+        /// <summary>This site's capped reputation losses in the current game hour (Helpers.CapLoss); missing until the first.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public ReputationHour repHour;
         public Dictionary<UpgradeId, int> upgrades = new Dictionary<UpgradeId, int>();
         /// <summary>The building's size (vans, lorries, artics); missing on a site from before sizes.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public BuildingState building;
