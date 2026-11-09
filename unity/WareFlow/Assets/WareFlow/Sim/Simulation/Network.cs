@@ -444,7 +444,10 @@ namespace WareFlow.Sim
             bool met = Daily.DailyMet(d, p);
             var ctx = LeadContext();
             double onTime = p.shipments != 0 ? JsMath.Round(((p.shipments - p.late) / (double)p.shipments) * 100) : 0;
-            bool profit = Daily.KindOf(d) == DailyKind.profit;
+            var kind = Daily.KindOf(d);
+            bool profit = kind == DailyKind.profit;
+            string Pct(double x) => $"{Js.S(JsMath.Round(x * 100))}%";
+            string penaltyPart = p.revenue > 0 ? Pct(p.penalties / p.revenue) : "none";
             int streak = 0;
             // whole days are left of a day that has just begun (a target from a game left for days is not caught up)
             DailyTarget Next(int st) => Daily.MakeDailyTarget(States, lead.day, hoursLeft, st, Math.Max(d.best, st));
@@ -454,7 +457,10 @@ namespace WareFlow.Sim
                 lead.economy.cash += d.reward;
                 Helpers.AddLedger(ctx, LedgerKind.revenue, d.reward, $"Day {d.day} target");
                 progress.xp += Daily.DAILY.xp;
-                string how = profit ? $"{Format.FmtMoney(p.net, true)} net against {Format.FmtMoney(d.net ?? 0)}" : $"{p.shipments} of {d.shipments} shipments, {Js.S(onTime)}% on time";
+                string how = profit ? $"{Format.FmtMoney(p.net, true)} net against {Format.FmtMoney(d.net ?? 0)}"
+                    : kind == DailyKind.revenue ? $"{Format.FmtMoney(p.revenue)} of revenue against {Format.FmtMoney(d.revenue ?? 0)}"
+                    : kind == DailyKind.clean ? $"{p.shipments} of {d.shipments} shipments, penalties {penaltyPart} of revenue"
+                    : $"{p.shipments} of {d.shipments} shipments, {Js.S(onTime)}% on time";
                 Helpers.Notify(
                     ctx,
                     NotificationSeverity.success,
@@ -468,6 +474,10 @@ namespace WareFlow.Sim
             {
                 string why = profit
                     ? $"{Format.FmtMoney(p.net, true)} net of the {Format.FmtMoney(d.net ?? 0)} needed"
+                    : kind == DailyKind.revenue
+                        ? $"{Format.FmtMoney(p.revenue)} of revenue of the {Format.FmtMoney(d.revenue ?? 0)} needed"
+                    : kind == DailyKind.clean && p.shipments >= d.shipments
+                        ? $"penalties {penaltyPart} of revenue, {Pct(d.penaltyShare ?? Daily.DAILY.cleanShare)} at most"
                     : p.shipments < d.shipments
                         ? $"{p.shipments} of {d.shipments} shipments"
                         : $"{Js.S(onTime)}% on time, {Js.S(JsMath.Round(d.onTime * 100))}% needed";

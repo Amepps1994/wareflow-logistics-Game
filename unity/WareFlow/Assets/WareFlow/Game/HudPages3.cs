@@ -638,7 +638,30 @@ namespace WareFlow.Game
             row.style.marginTop = 8;
             var foot = Ui.Row(8);
             foot.style.marginTop = 7;
-            if (kind == DailyKind.profit)
+            if (kind == DailyKind.revenue)
+            {
+                double takings = d.revenue ?? 0;
+                row.Add(Ui.T($"Revenue today {StylePb.Strong(Format.FmtMoney(p.revenue))} / {Format.FmtMoney(takings)}", Theme.FsMeta, Theme.Ink600));
+                var bar = Ui.Bar(Math.Max(0, Math.Min(1, p.revenue / Math.Max(1, takings))), p.revenue >= takings ? Tone.good : Tone.info, -1, 4);
+                bar.tooltip = "Revenue towards the day's target";
+                bar.style.marginTop = 4;
+                row.Add(bar);
+                Ui.Kids(foot, Ui.Grow(StylePb.Text("What the deliveries and orders paid today, all sites", Theme.FsCaption, Theme.Ink400, 500)), Reward());
+            }
+            else if (kind == DailyKind.clean)
+            {
+                row.Add(Ui.T($"Shipments {StylePb.Strong($"{p.shipments}")} / {d.shipments}", Theme.FsMeta, Theme.Ink600));
+                var bar = Ui.Bar(Math.Min(1, (double)p.shipments / Math.Max(1, d.shipments)), p.shipments >= d.shipments ? Tone.good : Tone.info, -1, 4);
+                bar.tooltip = "Shipments towards the day's target";
+                bar.style.marginTop = 4;
+                row.Add(bar);
+                double allowed = d.penaltyShare ?? Daily.DAILY.cleanShare;
+                double share = p.revenue > 0 ? p.penalties / p.revenue : 0;
+                bool clean = p.penalties <= allowed * p.revenue + 1e-9;
+                var pen = StylePb.Text($"Penalties {Js.S(JsMath.Round(share * 100))}% of revenue {Col($"(at most {Js.S(JsMath.Round(allowed * 100))}%)", Theme.Ink400)}", Theme.FsCaption, clean ? Theme.Green700 : Theme.Red700, 600);
+                Ui.Kids(foot, Ui.Grow(pen), Reward());
+            }
+            else if (kind == DailyKind.profit)
             {
                 row.Add(Ui.T($"Net today {StylePb.Strong(Format.FmtMoney(p.net))} / {Format.FmtMoney(netTarget)}", Theme.FsMeta, Theme.Ink600));
                 var bar = Ui.Bar(Math.Max(0, Math.Min(1, p.net / Math.Max(1, netTarget))), p.net >= netTarget ? Tone.good : Tone.info, -1, 4);

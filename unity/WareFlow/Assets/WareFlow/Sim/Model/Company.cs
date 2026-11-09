@@ -253,8 +253,11 @@ namespace WareFlow.Sim
         safetyTraining,
     }
 
-    /// <summary>What a day's target asks for (config/daily): enough shipments with most on time, a punctual day, or a net result.</summary>
-    public enum DailyKind { shipments, punctual, profit }
+    /// <summary>
+    /// What a day's target asks for (config/daily): enough shipments with most on time, a punctual day, a net result, a
+    /// clean day (enough shipments with penalties a small share of the revenue) or a day's takings.
+    /// </summary>
+    public enum DailyKind { shipments, punctual, profit, clean, revenue }
 
     /// <summary>The day's target (config/daily): shipments to complete by midnight, enough of them on time, or a net result, for a reward.</summary>
     public sealed class DailyTarget
@@ -269,6 +272,10 @@ namespace WareFlow.Sim
         public double onTime;
         /// <summary>A profit target's net result for the day (revenue less costs and penalties), in dollars.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? net;
+        /// <summary>A takings target's revenue for the day, in dollars.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? revenue;
+        /// <summary>A clean day's most penalties, claims and detention, as a share of the day's revenue (0..1).</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? penaltyShare;
         public double reward;
         /// <summary>Days met in a row before this one, and the best run so far.</summary>
         public int streak;
