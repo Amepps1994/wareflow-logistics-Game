@@ -200,12 +200,13 @@ namespace WareFlow.Game.EditorTools
                         if (p.Length >= 3 && rig != null && Enum.TryParse<EntityKind>(p[0], out var nk))
                         {
                             var st = runner.Net.Active.state;
-                            string id = p[1] == "first" ? First(st, nk) : p[1];
+                            // staff can be picked by what they do: checker, sorter, walking, break, office, driver
+                            string id = p[1] == "first" ? First(st, nk) : nk == EntityKind.staff ? StaffDoing(st, p[1]) ?? p[1] : p[1];
                             var at = WareFlow.Sim.UiModel.Describe.EntityWorldPos(st, WareFlow.Sim.Layout.Site.GetLayout(st), new EntityRef(nk, id));
                             if (at != null)
                             {
                                 rig.follow = null;
-                                rig.target = new Vector3((float)at.Value.x, 0, -(float)at.Value.z);
+                                rig.target = new Vector3((float)at.Value.x, (float)at.Value.y + (nk == EntityKind.staff ? 0.9f : 0.6f), -(float)at.Value.z);
                                 rig.distance = float.Parse(p[2], CultureInfo.InvariantCulture);
                                 if (p.Length >= 4) rig.yaw = float.Parse(p[3], CultureInfo.InvariantCulture);
                                 if (p.Length >= 5) rig.pitch = float.Parse(p[4], CultureInfo.InvariantCulture);
@@ -374,6 +375,27 @@ namespace WareFlow.Game.EditorTools
                 default:
                     return "";
             }
+        }
+
+        /// <summary>The first member of staff doing something (for "near:staff:checker" and the like), or null.</summary>
+        static string StaffDoing(GameState s, string what)
+        {
+            foreach (var m in s.staff.ValuesInPlace)
+            {
+                if (m.status == StaffStatus.offsite) continue;
+                bool hit = what switch
+                {
+                    "checker" => m.role == StaffRole.checker && m.status == StaffStatus.working && m.speed <= 0.05,
+                    "sorter" => m.role == StaffRole.sorter && m.status == StaffStatus.working,
+                    "walking" => m.speed > 0.3 && m.status != StaffStatus.offsite,
+                    "break" => m.post is PostBreak && m.speed <= 0.05,
+                    "office" => m.post is PostOffice && m.status == StaffStatus.working,
+                    "driver" => m.post is PostForklift && m.status == StaffStatus.working,
+                    _ => false,
+                };
+                if (hit) return m.id;
+            }
+            return null;
         }
 
         static System.Collections.Generic.List<string> shots;

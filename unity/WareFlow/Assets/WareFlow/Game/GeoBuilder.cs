@@ -40,7 +40,19 @@ namespace WareFlow.Game
             /// its colour's kind; null means unset. <see cref="Surface.None"/> keeps a part flat whatever its colour.
             /// </summary>
             public Surface? surface;
+            /// <summary>
+            /// The part scaled along its own axes before it is turned (0 means unset: 1): a sphere into an ellipsoid (a head,
+            /// a hard hat's shell, a tree's crown), a lathe's round into an oval.
+            /// </summary>
+            public float sx, sy, sz;
         }
+
+        /// <summary>
+        /// The bone every part added from now on hangs from (a skinned model: WorldPeople), -1 for none. Build gives each
+        /// vertex its part's bone at full weight, so the parts move rigidly with their bones and the model draws in one call.
+        /// </summary>
+        public int bone = -1;
+        readonly List<int> boneOf = new List<int>();
 
         /// <summary>
         /// Brightness variation for every part added after it is set, ± this share (0: none), from a fixed hash of where the
@@ -131,6 +143,21 @@ namespace WareFlow.Game
                 FlatTri(a, b, c, n);
                 FlatTri(a, c, d, n);
             }
+
+            /// <summary>
+            /// A smooth-shaded quad round its edge in either order, wound to face the way its corners' normals point (the
+            /// diagonals' cross product, so a quad with two corners at one point, at a lathe's pole, still knows its face).
+            /// </summary>
+            public void SmoothQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 na, Vector3 nb, Vector3 nc, Vector3 nd)
+            {
+                if (Vector3.Dot(Vector3.Cross(c - a, d - b), na + nb + nc + nd) < 0)
+                {
+                    (b, d) = (d, b);
+                    (nb, nd) = (nd, nb);
+                }
+                if ((a - b).sqrMagnitude > 1e-12f && (a - d).sqrMagnitude > 1e-12f && (b - d).sqrMagnitude > 1e-12f) Tri(a, b, d, na, nb, nd);
+                if ((b - c).sqrMagnitude > 1e-12f && (c - d).sqrMagnitude > 1e-12f && (b - d).sqrMagnitude > 1e-12f) Tri(b, c, d, nb, nc, nd);
+            }
         }
 
         /// <summary>
@@ -149,6 +176,17 @@ namespace WareFlow.Game
         {
             float ao = o.ao == 0 ? 1 : o.ao;
             float top = o.top == 0 ? 1 : o.top;
+            if (o.sx != 0 || o.sy != 0 || o.sz != 0)
+            {
+                // scaled on its own axes first: points by the scale, normals by its inverse (then made unit again)
+                var s = new Vector3(o.sx == 0 ? 1 : o.sx, o.sy == 0 ? 1 : o.sy, o.sz == 0 ? 1 : o.sz);
+                var inv = new Vector3(1 / s.x, 1 / s.y, 1 / s.z);
+                for (int i = 0; i < g.p.Count; i++)
+                {
+                    g.p[i] = Vector3.Scale(g.p[i], s);
+                    g.n[i] = Vector3.Scale(g.n[i], inv).normalized;
+                }
+            }
             float minY = float.PositiveInfinity, maxY = float.NegativeInfinity;
             foreach (var v in g.p)
             {
@@ -175,6 +213,7 @@ namespace WareFlow.Game
                 pos.Add(rot.MultiplyPoint3x4(v) + t);
                 nrm.Add(rot.MultiplyVector(g.n[i]).normalized);
                 uv.Add(kindSeed);
+                boneOf.Add(bone);
             }
             return this;
         }
@@ -381,6 +420,126 @@ namespace WareFlow.Game
             return g;
         }
 
+        /// <summary>
+        /// A profile turned round the y axis: `profile` is (radius, height) from one end to the other, run round
+        /// anticlockwise in the (radius, height) plane (out along the bottom, up the outside, in over the top), which is
+        /// what makes its faces face out (a radius of 0 closes
+        /// it at a pole), `seg` steps round. Smooth round the turn; along the profile smooth where two steps meet at less
+        /// than `crease` degrees and hard where they meet more sharply (a tyre's shoulder rounds, a rim's lip is crisp).
+        /// </summary>
+        static Part LathePart(IList<Vector2> profile, int seg, float crease)
+        {
+            var g = new Part();
+            int n = profile.Count;
+            if (n < 2) return g;
+            // each step's outward normal in the (radius, height) plane
+            var stepN = new Vector2[n - 1];
+            for (int j = 0; j < n - 1; j++)
+            {
+                var d = profile[j + 1] - profile[j];
+                var nn = new Vector2(d.y, -d.x);
+                stepN[j] = nn.sqrMagnitude > 1e-12f ? nn.normalized : Vector2.right;
+            }
+            float cosCrease = Mathf.Cos(crease * Mathf.Deg2Rad);
+            // the normal at each end of each step: shared with the neighbouring step unless they meet at a crease
+            Vector2 EndN(int j, bool upper)
+            {
+                int k = upper ? j + 1 : j - 1;
+                if (k < 0 || k >= n - 1) return stepN[j];
+                return Vector2.Dot(stepN[j], stepN[k]) >= cosCrease ? (stepN[j] + stepN[k]).normalized : stepN[j];
+            }
+            for (int j = 0; j < n - 1; j++)
+            {
+                var p0 = profile[j];
+                var p1 = profile[j + 1];
+                var n0 = EndN(j, false);
+                var n1 = EndN(j, true);
+                for (int i = 0; i < seg; i++)
+                {
+                    float a0 = (float)i / seg * Mathf.PI * 2, a1 = (float)(i + 1) / seg * Mathf.PI * 2;
+                    // as three's CylinderGeometry: x = r sin(t), z = r cos(t)
+                    Vector3 P(Vector2 p, float a) => new Vector3(p.x * Mathf.Sin(a), p.y, p.x * Mathf.Cos(a));
+                    Vector3 N(Vector2 q, float a) => new Vector3(q.x * Mathf.Sin(a), q.y, q.x * Mathf.Cos(a)).normalized;
+                    g.SmoothQuad(P(p0, a0), P(p0, a1), P(p1, a1), P(p1, a0), N(n0, a0), N(n0, a1), N(n1, a1), N(n1, a0));
+                }
+            }
+            return g;
+        }
+
+        /// <summary>One slice of a loft: a rounded rectangle at height y, centred on (cx, cz), w along x and d along z, its corners rounded to r.</summary>
+        public struct LoftSection
+        {
+            public float y, cx, cz, w, d, r;
+
+            public LoftSection(float y, float cx, float w, float d, float r, float cz = 0)
+            {
+                this.y = y;
+                this.cx = cx;
+                this.cz = cz;
+                this.w = w;
+                this.d = d;
+                this.r = r;
+            }
+        }
+
+        /// <summary>
+        /// A body skinned over rounded-rectangle slices stacked up y (a truck's cab raked back and tapered, a van's bonnet
+        /// and windscreen, a forklift's counterweight): smooth all round, its top and bottom capped flat. Put two slices
+        /// close together where the body should turn sharply.
+        /// </summary>
+        static Part LoftPart(IList<LoftSection> sections, int cornerSeg, bool capBottom, bool capTop)
+        {
+            var g = new Part();
+            int ns = sections.Count;
+            if (ns < 2) return g;
+            int per = 4 * (cornerSeg + 1);
+            var ring = new Vector3[ns, per];
+            for (int s = 0; s < ns; s++)
+            {
+                var q = sections[s];
+                float hx = q.w / 2, hz = q.d / 2;
+                float r = Mathf.Clamp(q.r, 0.001f, Mathf.Min(hx, hz) - 0.0005f);
+                int k = 0;
+                // the corners in turn, each from its own start angle: (+x,+z), (-x,+z), (-x,-z), (+x,-z)
+                var corners = new[] { (1, 1, 0f), (-1, 1, 90f), (-1, -1, 180f), (1, -1, 270f) };
+                foreach (var (sx, sz, start) in corners)
+                {
+                    float ccx = q.cx + sx * (hx - r), ccz = q.cz + sz * (hz - r);
+                    for (int c = 0; c <= cornerSeg; c++)
+                    {
+                        float a = (start + 90f * c / cornerSeg) * Mathf.Deg2Rad;
+                        ring[s, k++] = new Vector3(ccx + r * Mathf.Cos(a), q.y, ccz + r * Mathf.Sin(a));
+                    }
+                }
+            }
+            // smooth normals from the neighbours round the ring and up the stack, pointing away from the slice's middle
+            var nrmG = new Vector3[ns, per];
+            for (int s = 0; s < ns; s++)
+                for (int k = 0; k < per; k++)
+                {
+                    var around = ring[s, (k + 1) % per] - ring[s, (k + per - 1) % per];
+                    var up = ring[Mathf.Min(ns - 1, s + 1), k] - ring[Mathf.Max(0, s - 1), k];
+                    var nn = Vector3.Cross(up, around);
+                    var mid = new Vector3(sections[s].cx, sections[s].y, sections[s].cz);
+                    if (Vector3.Dot(nn, ring[s, k] - mid) < 0) nn = -nn;
+                    nrmG[s, k] = nn.sqrMagnitude > 1e-12f ? nn.normalized : (ring[s, k] - mid).normalized;
+                }
+            for (int s = 0; s < ns - 1; s++)
+                for (int k = 0; k < per; k++)
+                {
+                    int k1 = (k + 1) % per;
+                    g.SmoothQuad(ring[s, k], ring[s, k1], ring[s + 1, k1], ring[s + 1, k], nrmG[s, k], nrmG[s, k1], nrmG[s + 1, k1], nrmG[s + 1, k]);
+                }
+            void Cap(int s, Vector3 n)
+            {
+                var c = new Vector3(sections[s].cx, sections[s].y, sections[s].cz);
+                for (int k = 0; k < per; k++) g.FlatTri(c, ring[s, k], ring[s, (k + 1) % per], n);
+            }
+            if (capBottom) Cap(0, Vector3.down);
+            if (capTop) Cap(ns - 1, Vector3.up);
+            return g;
+        }
+
         // -------------------------------------------------------------------------------------------------------------
         // The original's primitives
 
@@ -410,6 +569,36 @@ namespace WareFlow.Game
         public GeoBuilder Blob(float r, float x, float y, float z, string color, float amount, int seed, int wSeg = 10, int hSeg = 8, PartOpts o = default) => Add(BlobPart(r, amount, seed, wSeg, hSeg), color, x, y, z, o);
 
         public GeoBuilder Cone(float r, float h, int seg, float x, float y, float z, string color, PartOpts o = default) => Add(CylinderPart(0, r, h, seg), color, x, y, z, o);
+
+        /// <summary>A profile (radius, height) turned round the part's y axis at (x, y, z): see LathePart. Turn it with rx = π/2 for an axle across z.</summary>
+        public GeoBuilder Lathe(IList<Vector2> profile, int seg, float x, float y, float z, string color, PartOpts o = default, float crease = 50) =>
+            Add(LathePart(profile, seg, crease), color, x, y, z, o);
+
+        /// <summary>Rounded-rectangle slices skinned into one body (see LoftPart), placed at (x, y, z).</summary>
+        public GeoBuilder Loft(IList<LoftSection> sections, int cornerSeg, float x, float y, float z, string color, PartOpts o = default, bool capBottom = true, bool capTop = true) =>
+            Add(LoftPart(sections, Mathf.Max(1, cornerSeg), capBottom, capTop), color, x, y, z, o);
+
+        /// <summary>
+        /// A capsule standing on y (its lower end at y): round ends of radius rBottom and rTop joined by a tapered side, the
+        /// whole `len` long; a limb or a post with a soft end.
+        /// </summary>
+        public GeoBuilder Capsule(float rBottom, float rTop, float len, int seg, float x, float y, float z, string color, PartOpts o = default)
+        {
+            var prof = new List<Vector2>();
+            int cap = Mathf.Max(2, seg / 4);
+            float mid0 = rBottom, mid1 = len - rTop;
+            for (int i = 0; i <= cap; i++)
+            {
+                float a = -Mathf.PI / 2 + Mathf.PI / 2 * i / cap;
+                prof.Add(new Vector2(rBottom * Mathf.Cos(a), mid0 + rBottom * Mathf.Sin(a)));
+            }
+            for (int i = 0; i <= cap; i++)
+            {
+                float a = Mathf.PI / 2 * i / cap;
+                prof.Add(new Vector2(rTop * Mathf.Cos(a), mid1 + rTop * Mathf.Sin(a)));
+            }
+            return Add(LathePart(prof, seg, 89), color, x, y, z, o);
+        }
 
         /// <summary>Flat quad on the ground plane (facing up) centred at (x, y, z).</summary>
         public GeoBuilder Flat(float w, float d, float x, float y, float z, string color, float ry = 0) => Add(FlatPart(w, d), color, x, y, z, new PartOpts { ry = ry });
@@ -445,36 +634,81 @@ namespace WareFlow.Game
             return this;
         }
 
-        /// <summary>The merged mesh in Unity's frame: z mirrored (the plan's south is Unity's -z) and the winding reversed to match.</summary>
-        public Mesh Build(string name = "geo")
+        /// <summary>
+        /// The merged mesh in Unity's frame: z mirrored (the plan's south is Unity's -z) and the winding reversed to match.
+        /// With `weld`, corners that agree in place, normal, colour and bone are shared (an indexed mesh: a third to a sixth
+        /// of the vertices for smooth parts, which a skinned model pays for every frame). Parts given a bone carry it as a
+        /// full weight; the caller sets the bind poses.
+        /// </summary>
+        public Mesh Build(string name = "geo", bool weld = false)
         {
             var m = new Mesh { name = name };
-            if (pos.Count > 65000) m.indexFormat = IndexFormat.UInt32;
-            var p = new Vector3[pos.Count];
-            var n = new Vector3[pos.Count];
+            bool skinned = false;
+            foreach (int b in boneOf)
+                if (b >= 0)
+                {
+                    skinned = true;
+                    break;
+                }
+            var p = new List<Vector3>(pos.Count);
+            var n = new List<Vector3>(pos.Count);
+            var c = new List<Color>(pos.Count);
+            var t0 = new List<Vector2>(pos.Count);
+            var bw = skinned ? new List<BoneWeight>(pos.Count) : null;
+            var tris = new int[pos.Count];
+            Dictionary<(int, int, int, int, int, int, int, int), int> seen = weld ? new Dictionary<(int, int, int, int, int, int, int, int), int>(pos.Count / 3) : null;
             for (int i = 0; i < pos.Count; i++)
             {
-                p[i] = new Vector3(pos[i].x, pos[i].y, -pos[i].z);
-                n[i] = new Vector3(nrm[i].x, nrm[i].y, -nrm[i].z);
+                var v = new Vector3(pos[i].x, pos[i].y, -pos[i].z);
+                var nn = new Vector3(nrm[i].x, nrm[i].y, -nrm[i].z);
+                int index;
+                if (weld)
+                {
+                    var key = (Mathf.RoundToInt(v.x * 4000), Mathf.RoundToInt(v.y * 4000), Mathf.RoundToInt(v.z * 4000),
+                        Mathf.RoundToInt(nn.x * 500) * 4096 + Mathf.RoundToInt(nn.y * 500), Mathf.RoundToInt(nn.z * 500),
+                        Mathf.RoundToInt(col[i].r * 1023) * 1024 + Mathf.RoundToInt(col[i].g * 1023), Mathf.RoundToInt(col[i].b * 1023) * 1024 + Mathf.RoundToInt(col[i].a * 1023),
+                        boneOf[i] * 65536 + Mathf.RoundToInt(uv[i].x) * 1024 + Mathf.RoundToInt(uv[i].y * 1023));
+                    if (!seen.TryGetValue(key, out index))
+                    {
+                        index = p.Count;
+                        seen[key] = index;
+                        p.Add(v);
+                        n.Add(nn);
+                        c.Add(col[i]);
+                        t0.Add(uv[i]);
+                        bw?.Add(new BoneWeight { boneIndex0 = Mathf.Max(0, boneOf[i]), weight0 = 1 });
+                    }
+                }
+                else
+                {
+                    index = p.Count;
+                    p.Add(v);
+                    n.Add(nn);
+                    c.Add(col[i]);
+                        t0.Add(uv[i]);
+                    bw?.Add(new BoneWeight { boneIndex0 = Mathf.Max(0, boneOf[i]), weight0 = 1 });
+                }
+                tris[i] = index;
             }
-            var tris = new int[pos.Count];
-            for (int i = 0; i < tris.Length; i += 3)
-            {
-                tris[i] = i;
-                tris[i + 1] = i + 2;
-                tris[i + 2] = i + 1;
-            }
+            // the winding reversed with the mirror
+            for (int i = 0; i < tris.Length; i += 3) (tris[i + 1], tris[i + 2]) = (tris[i + 2], tris[i + 1]);
+            if (p.Count > 65000) m.indexFormat = IndexFormat.UInt32;
             m.SetVertices(p);
             m.SetNormals(n);
-            m.SetColors(col);
-            m.SetUVs(0, uv);
+            m.SetColors(c);
+            m.SetUVs(0, t0);
             m.SetTriangles(tris, 0);
+            if (bw != null) m.boneWeights = bw.ToArray();
             m.RecalculateBounds();
             pos.Clear();
             nrm.Clear();
             col.Clear();
             uv.Clear();
+            boneOf.Clear();
             return m;
         }
+
+        /// <summary>The triangles added so far (for the level-of-detail budgets).</summary>
+        public int Triangles => pos.Count / 3;
     }
 }
