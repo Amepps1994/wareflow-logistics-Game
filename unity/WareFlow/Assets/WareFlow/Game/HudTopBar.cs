@@ -1244,8 +1244,18 @@ namespace WareFlow.Game
         {
             var rig = Camera.main != null ? Camera.main.GetComponent<CameraRig>() : null;
             if (rig == null) return;
-            if (siteViews.TryGetValue(id, out var v)) rig.GoTo(v.at, v.zoom, v.yaw);
-            else BarResetCamera();
+            if (!siteViews.TryGetValue(id, out var v))
+            {
+                BarResetCamera();
+                return;
+            }
+            // put there at once, as the opening view is (the whole world under the camera has just changed): the glide's
+            // end set, then the camera itself, which the rig adopts as it is (CameraRig.Adopt)
+            rig.GoTo(v.at, v.zoom, v.yaw);
+            rig.target = new Vector3(v.at.x, 0, v.at.z);
+            rig.distance = rig.DistanceFor(v.zoom);
+            rig.yaw = v.yaw;
+            rig.Apply();
         }
 
         /// <summary>The camera back to its starting view of the site.</summary>
