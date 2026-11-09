@@ -441,6 +441,23 @@ Shader "WareFlow/VertexLit"
                 return 1.0h - (half)_WfCloud.z * cloud;
             }
 
+            // How much of a point the far fog leaves to be seen (1: none of the fog's colour), as URP's MixFogColor works it
+            // out (with no fog keyword on, or fog off, all of it).
+            half WfFogSeen(half fogFactor)
+            {
+                bool any = false;
+            #if defined(FOG_LINEAR_KEYWORD_DECLARED)
+                if (FOG_LINEAR) any = true;
+            #endif
+            #if defined(FOG_EXP_KEYWORD_DECLARED)
+                if (FOG_EXP) any = true;
+            #endif
+            #if defined(FOG_EXP2_KEYWORD_DECLARED)
+                if (FOG_EXP2) any = true;
+            #endif
+                return any && IsFogEnabled() ? ComputeFogIntensity(fogFactor) : 1.0h;
+            }
+
             // The far fog's colour seen from the camera towards p: the horizon's, brighter and warmer towards the sun, where
             // the air scatters its light forwards (most at a low sun, as at the golden hour, and in fog).
             half3 WfFogColour(float3 p)
@@ -496,7 +513,6 @@ Shader "WareFlow/VertexLit"
                 half3 color = EnvironmentBRDF(brdfData, inputData.bakedGI, indirectSpecular, fresnelTerm) * aoFactor.indirectAmbientOcclusion;
                 half3 sun = LightingPhysicallyBased(brdfData, mainLight, inputData.normalWS, inputData.viewDirectionWS);
                 color += sun;
-                half sunL = dot(sun, half3(0.2126h, 0.7152h, 0.0722h));
 
             #if defined(_ADDITIONAL_LIGHTS)
                 uint pixelLightCount = GetAdditionalLightsCount();
@@ -513,7 +529,10 @@ Shader "WareFlow/VertexLit"
                     color += LightingPhysicallyBased(brdfData, light, inputData.normalWS, inputData.viewDirectionWS);
                 LIGHT_LOOP_END
             #endif
-                sunlit = saturate(sunL / max(dot(color, half3(0.2126h, 0.7152h, 0.0722h)), 1e-4h));
+                // (only while the grade splits its white balance: the warm hours)
+                sunlit = 1;
+                if (_WfGradeShade.w > 0)
+                    sunlit = saturate(dot(sun, half3(0.2126h, 0.7152h, 0.0722h)) / max(dot(color, half3(0.2126h, 0.7152h, 0.0722h)), 1e-4h));
                 return color;
             }
 
@@ -570,9 +589,14 @@ Shader "WareFlow/VertexLit"
                 // what glows after dark goes on after the tone map, so only it passes 1.0 and the bloom catches only it:
                 // the material's warm glow (lit windows, screens) and each part's own in its own colour
                 c += _GlowColor.rgb * _Emission + s.tint * (s.glow * (half)_WfGlow);
-                half3 fog = WfFogColour(p);
-                c = MixFogColor(c, fog, input.fogCoord);
-                if (_WfHaze.x > 0) c = lerp(c, fog, WfHaze(p));
+                // the far fog and the ground haze, worked out only where there is some (by day the fog starts some 300 m out)
+                half seen = WfFogSeen(input.fogCoord);
+                half haze = _WfHaze.x > 0 ? WfHaze(p) : 0.0h;
+                if (seen < 0.999h || haze > 0.001h)
+                {
+                    half3 fog = WfFogColour(p);
+                    c = lerp(lerp(fog, c, seen), fog, haze);
+                }
                 return half4(c, surface.alpha);
             }
             ENDHLSL

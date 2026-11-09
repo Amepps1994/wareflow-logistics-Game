@@ -384,7 +384,8 @@ namespace WareFlow.Game
             float shadeLuma = 0.2126f * shade.r + 0.7152f * shade.g + 0.0722f * shade.b;
             Shader.SetGlobalVector(GRADE, new Vector4(sat, Mathf.Clamp(d.contrast, -1, 1), 0, 1));
             Shader.SetGlobalVector(GRADE_TINT, new Vector4(t.r / luma, t.g / luma, t.b / luma, 0));
-            Shader.SetGlobalVector(GRADE_SHADE, new Vector4(shade.r / shadeLuma, shade.g / shadeLuma, shade.b / shadeLuma, 1));
+            // (the split only while it shows: below a warmth of 0.03 the shade's balance is the lit parts' to within a per cent)
+            Shader.SetGlobalVector(GRADE_SHADE, new Vector4(shade.r / shadeLuma, shade.g / shadeLuma, shade.b / shadeLuma, w > 0.03f ? 1 : 0));
         }
 
         /// <summary>
