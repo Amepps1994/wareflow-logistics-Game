@@ -481,7 +481,13 @@ namespace WareFlow.Sim
         {
             var done = progress.goals ??= new List<string>();
             // the guided first shift has its own steps; goals met during it pay out when it ends
-            if (done.Count >= Goals.GOALS.Count || Active.state.tutorial.active) return;
+            if (Active.state.tutorial.active) return;
+            // once every goal is done, the career milestones take over
+            if (Goals.AllGoalsDone(progress))
+            {
+                CheckMilestones();
+                return;
+            }
             var facts = Goals.GoalFactsOf(States, progress);
             var met = Goals.GOALS.Filter(g => !done.Contains(g.id) && Goals.GoalStatus(g, facts).done);
             if (met.Count == 0) return;
@@ -495,11 +501,39 @@ namespace WareFlow.Sim
                 var g = met[i];
                 s.economy.cash += g.reward;
                 Helpers.AddLedger(ctx, LedgerKind.revenue, g.reward, $"Goal: {g.title}");
-                string after = i < met.Count - 1 ? "" : next != null ? $" Next: {next.title}." : " Every goal is done.";
+                string after = i < met.Count - 1 ? "" : next != null ? $" Next: {next.title}." : $" Every goal is done: the {Goals.MILESTONES_CHAPTER.ToLowerInvariant()} on the Goals tab keep going from here.";
                 Helpers.Notify(ctx, NotificationSeverity.success, $"Goal complete: {g.title}", $"{Format.FmtMoney(g.reward, true)} to the company.{after}", null, true, NotificationLink.goals);
             }
             ctx.fx.Add(new SoundEffect { id = SoundId.success });
             // into the company total now, so switching site and acting there before the next tick cannot drop it
+            Settle();
+        }
+
+        /// <summary>
+        /// The career milestones (Goals.LADDERS), once every goal is done: each ladder's next rung pays out when it is met,
+        /// one rung a ladder a check, told like a goal with the rung that comes after it.
+        /// </summary>
+        void CheckMilestones()
+        {
+            var facts = Goals.GoalFactsOf(States, progress);
+            var s = Active.state;
+            SimContext ctx = null;
+            foreach (var l in Goals.LADDERS)
+            {
+                int n = Goals.NextRung(progress, l);
+                double? target = l.target(n);
+                if (target == null || l.value(facts) < target.Value) continue;
+                progress.goals.Add(Goals.RungId(l, n));
+                double reward = l.reward(n, target.Value);
+                ctx ??= SimContext.Make(s, Active.effects, TICK);
+                s.economy.cash += reward;
+                Helpers.AddLedger(ctx, LedgerKind.revenue, reward, $"Milestone: {l.title(target.Value)}");
+                double? after = l.target(n + 1);
+                string next = after != null ? $" Next: {l.title(after.Value)}." : " That ladder is complete.";
+                Helpers.Notify(ctx, NotificationSeverity.success, $"Milestone: {l.title(target.Value)}", $"{Format.FmtMoney(reward, true)} to the company.{next}", null, true, NotificationLink.goals);
+            }
+            if (ctx == null) return;
+            ctx.fx.Add(new SoundEffect { id = SoundId.success });
             Settle();
         }
 

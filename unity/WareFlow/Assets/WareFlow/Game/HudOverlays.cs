@@ -1384,7 +1384,38 @@ namespace WareFlow.Game
                     GoalListRow(c, mark, text, reward);
                 }
             }
+            MilestonesList(c, v);
             AchievementsList(c);
+        }
+
+        /// <summary>
+        /// Once every goal is done: the career milestones, each ladder's next rung with its progress and reward, under a
+        /// line saying how many have been reached and what they paid.
+        /// </summary>
+        static void MilestonesList(VisualElement c, GoalsView v)
+        {
+            if (v.milestones == null) return;
+            GoalChapter(c, Goals.MILESTONES_CHAPTER);
+            string reached = v.milestonesDone > 0 ? $"{v.milestonesDone} reached so far, {Format.FmtMoney(v.milestonesEarned)} earned. " : "";
+            c.Add(OvGap(StyleOv.T($"{reached}Every goal is done, so these keep rising: each pays when it is met, then the next step up comes.", Theme.FsMeta, Theme.Ink600), 2));
+            foreach (var g in v.milestones)
+            {
+                var mark = new VisualElement();
+                mark.style.width = 22;
+                mark.style.height = 18;
+                mark.style.flexShrink = 0;
+                mark.style.alignItems = Align.Center;
+                mark.style.justifyContent = Justify.Center;
+                mark.tooltip = g.state == GoalState.active ? "Active" : "Available";
+                mark.Add(OvRing(g.state == GoalState.active));
+                var text = new VisualElement();
+                text.Add(StyleOv.T(g.title, Theme.FsBody, Theme.Ink900, 700));
+                var detail = StyleOv.T(g.detail, Theme.FsMeta, Theme.Ink600);
+                detail.style.marginTop = 2;
+                text.Add(detail);
+                if (!string.IsNullOrEmpty(g.progress)) text.Add(GoalMeter(g));
+                GoalListRow(c, mark, text, StyleOv.T(Format.FmtMoney(g.reward, true), Theme.FsMeta, Theme.Green700, 700, false));
+            }
         }
 
         /// <summary>Goals' .chapter h3: spaced violet capitals, bold at the meta size.</summary>
