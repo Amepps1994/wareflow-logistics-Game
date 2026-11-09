@@ -36,7 +36,7 @@ namespace WareFlow.Game
         static readonly Kind[] KINDS =
         {
             K(1, -1),                                                       // None (never sampled)
-            K(4, 0.3f, dirt: 0.5f, macro: 1, puddle: 0.7f),                 // Concrete
+            K(4, 0.3f, dirt: 0.5f, macro: 0.5f, puddle: 0.7f),              // Concrete
             K(2.5f, 0.2f, dirt: 0.3f, macro: 1, puddle: 1),                 // Asphalt
             K(2, 0.45f, dirt: 1, macro: 0.6f),                              // Cladding
             K(4, 0.32f, macro: 1),                                          // Roof
@@ -51,6 +51,7 @@ namespace WareFlow.Game
             K(0.25f, 0.08f, seed: true),                                    // Fabric
             K(1.8f, 0.18f, dirt: 0.8f, macro: 0.6f),                        // Masonry
             K(1.5f, 0.12f, macro: 0.6f, puddle: 0.4f),                      // Gravel
+            K(3, 0.35f, puddle: 0.5f),                                      // Marking
         };
 
         static readonly int TEX = Shader.PropertyToID("_WfSurfTex"), ON = Shader.PropertyToID("_WfSurfOn"), AMOUNT = Shader.PropertyToID("_WfSurfAmount");

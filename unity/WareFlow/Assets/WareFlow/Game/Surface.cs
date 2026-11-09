@@ -13,7 +13,7 @@ namespace WareFlow.Game
     /// can hold concrete, steel and rubber at no extra draw call. A part gets its kind from, in order: its PartOpts.surface,
     /// the builder's <see cref="GeoBuilder.surface"/> for everything added after it is set, or the table below by its
     /// palette colour (so the world's parts are mostly right without a word from the model code). <see cref="None"/> draws
-    /// the part as before, flat: status colours, markers, lane words and anything whose colour carries meaning.
+    /// the part as before, flat: status colours, markers, floor words and anything whose colour must stay exactly as it is.
     /// </summary>
     public enum Surface : byte
     {
@@ -49,12 +49,17 @@ namespace WareFlow.Game
         Masonry = 14,
         /// <summary>Gravel and bare earth: planters, verges' edges, rough ground.</summary>
         Gravel = 15,
+        /// <summary>
+        /// Line paint on floors and roads: lanes, bays, walkways. Worn where wheels cross it and scuffed dull, but its colour
+        /// is kept (the wear only darkens it a little), so the markings still read as they did.
+        /// </summary>
+        Marking = 16,
     }
 
     public static class Surfaces
     {
         /// <summary>The number of kinds (the texture array's layers).</summary>
-        public const int COUNT = 16;
+        public const int COUNT = 17;
 
         /// <summary>
         /// The kind a palette colour is made of when the model code does not say (GeoBuilder, when neither the part nor the
@@ -108,6 +113,11 @@ namespace WareFlow.Game
             [P.office] = Surface.Cladding,
             [P.officeTrim] = Surface.Paint,
             [P.cityBlock] = Surface.Masonry,
+            // markings (worn and scuffed, colour kept)
+            [P.laneWhite] = Surface.Marking,
+            [P.laneYellow] = Surface.Marking,
+            [P.stallLine] = Surface.Marking,
+            [P.walkway] = Surface.Marking,
             // storage, equipment, fences
             [P.rackUpright] = Surface.Paint,
             [P.rackBeam] = Surface.Paint,

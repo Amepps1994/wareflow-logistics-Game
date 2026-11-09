@@ -73,7 +73,7 @@ Shader "WareFlow/VertexLit"
         TEXTURE2D_ARRAY(_WfSurfTex);
         SAMPLER(sampler_WfSurfTex);
         float _WfSurfOn, _WfSurfAmount;
-        float4 _WfSurfA[16], _WfSurfB[16], _WfSurfC[16];
+        float4 _WfSurfA[17], _WfSurfB[17], _WfSurfC[17];
         // the light inside the warehouse after dark (WorldNight): its colour, the building's box (x0, z0, x1, z1 in
         // world space) and the height it reaches
         float4 _WfIndoor;
@@ -239,7 +239,7 @@ Shader "WareFlow/VertexLit"
 
             // ---- surface detail
             int kind = (int)(kindSeed.x + 0.5);
-            if (_WfSurfOn > 0.5 && kind > 0 && kind < 16)
+            if (_WfSurfOn > 0.5 && kind > 0 && kind < 17)
             {
                 float4 A = _WfSurfA[kind], B = _WfSurfB[kind], C = _WfSurfC[kind];
                 float dist = distance(p, _WorldSpaceCameraPos);

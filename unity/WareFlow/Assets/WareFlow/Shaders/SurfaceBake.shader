@@ -140,7 +140,7 @@ Shader "Hidden/WareFlow/SurfaceBake"
                 float pore = (1 - smoothstep(0.05, 0.16, pores.x)) * step(pores.z, 0.18);
                 float stain = smoothstep(0.6, 0.82, Fbm(uv, 4, 4, 9));
                 float crack = Crack(uv, 5, 7, 0.02);
-                float a = 1 + (mottle - 0.5) * 0.34 + (fine - 0.5) * 0.14 + (speck - 0.5) * 0.10 - 0.3 * pore - 0.38 * crack - 0.16 * stain;
+                float a = 1 + (mottle - 0.5) * 0.2 + (fine - 0.5) * 0.12 + (speck - 0.5) * 0.10 - 0.3 * pore - 0.38 * crack - 0.12 * stain;
                 float g = (mottle - 0.5) * 0.34 - (fine - 0.5) * 0.12 - 0.15 * pore + 0.14 * stain;
                 float h = (mottle - 0.5) * 0.002 + (fine - 0.5) * 0.0006 + (speck - 0.5) * 0.0003 - 0.0006 * pore - 0.0014 * crack;
                 return Make(a, g, h);
@@ -318,6 +318,18 @@ Shader "Hidden/WareFlow/SurfaceBake"
                 return Make(a, g, h);
             }
 
+            Detail Marking(float2 uv)
+            {
+                // paint worn through in patches where wheels turn on it, scuffed dull, tyre smudges along u, dust speckle
+                float wear = smoothstep(0.58, 0.82, Fbm(uv, 4, 5, 151));
+                float scuff = smoothstep(0.55, 0.85, Fbm(uv, float2(2, 18), 3, 152));
+                float dust = Noise(uv, 200, 153);
+                float a = 1 - 0.32 * wear - 0.12 * scuff + (dust - 0.5) * 0.08;
+                float g = -0.2 * wear - 0.1 * scuff;
+                float h = 0.0003 * (1 - wear) + (dust - 0.5) * 0.0002;
+                return Make(a, g, h);
+            }
+
             Detail Of(int kind, float2 uv)
             {
                 switch (kind)
@@ -337,6 +349,7 @@ Shader "Hidden/WareFlow/SurfaceBake"
                     case 13: return Fabric(uv);
                     case 14: return Masonry(uv);
                     case 15: return Gravel(uv);
+                    case 16: return Marking(uv);
                     default: return Make(1, 0, 0);
                 }
             }

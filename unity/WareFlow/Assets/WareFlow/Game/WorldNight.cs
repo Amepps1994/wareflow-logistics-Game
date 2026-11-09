@@ -40,9 +40,9 @@ namespace WareFlow.Game
         static readonly List<MeshRenderer> poolRenderers = new List<MeshRenderer>();
         /// <summary>The lamps' real lights (Ultra and High), and each one's strength at full night.</summary>
         static readonly List<(Light light, float full)> lampLights = new List<(Light, float)>();
-        /// <summary>The ground's light at the middle of a lamp's pool at full night (in the units of the sun's light: about a third of a clear noon's).</summary>
-        const float LAMP_LIGHT = 0.42f;
-        static readonly Color LAMP_COLOUR = Palette.Hex("#ffd2a0");
+        /// <summary>The ground's light at the middle of a lamp's pool at full night (in the units of the sun's light: about a clear noon's, as under a real yard lamp at the eye's night exposure).</summary>
+        const float LAMP_LIGHT = 1.15f;
+        static readonly Color LAMP_COLOUR = Palette.Hex("#ffc98e");
         float night;
 
         /// <summary>
