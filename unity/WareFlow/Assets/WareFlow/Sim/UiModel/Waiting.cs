@@ -681,7 +681,7 @@ namespace WareFlow.Sim.UiModel
                 }
                 var fix = Find(Unavailable.broken, true);
                 string act;
-                if (fix != null) act = $"Repair {fix.id} now from its breakdown card (${Js.S(FORKLIFT_REPAIR.cost)}) to have it back sooner.";
+                if (fix != null) act = $"Repair {fix.id} now from its breakdown card (${Format.FmtInt(EventSystem.BreakdownRepairCost(s, fix.id))}) to have it back sooner.";
                 else if ((fix = Find(Unavailable.held)) != null) act = $"Send {fix.id} back to automatic work (Resume in its panel) to free it for this work.";
                 else if ((fix = Find(Unavailable.crew)) != null) act = $"Put an operator on {fix.id} for this shift in the Staff tab.";
                 else act = (busy > 0 && !allRelay) || ahead > 0 || taker != null ? prioritize : "";
