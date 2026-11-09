@@ -400,6 +400,9 @@ namespace WareFlow.Game
             }
             else if (camFollow != null) CamStopFollowing();
             else if (selected != null || tab != null) ClosePanel();
+            // nothing left to close: the menu under the profile badge (Save now, Main menu, Settings, help), as Escape opens
+            // a game's menu; Escape again closes it (an overlay over the game: UpdateKeys)
+            else OpenAccount(AccountView.menu);
         }
 
         // -------------------------------------------------------------------------------------------------------------
