@@ -211,7 +211,8 @@ namespace WareFlow.Sim.UiModel
 
         /// <summary>
         /// Why the truck at a dock is not getting on: a forklift working its load that is itself held up, its jobs held back
-        /// by where they would go, or waiting for a free forklift. Null when the door is working, empty or served by a conveyor crew.
+        /// by where they would go, or why the dispatcher has given none of them a forklift yet (NotTaken). Null when the door
+        /// is working, empty or served by a conveyor crew.
         /// </summary>
         public static WaitReason DockWait(GameState s, string dockId)
         {
@@ -251,20 +252,347 @@ namespace WareFlow.Sim.UiModel
             }
             var held = pending.FindFirst(k => !string.IsNullOrEmpty(k.blockedReason));
             if (held != null) return new WaitReason { title = "This truck's load is held up", detail = $"{held.blockedReason}.", action = "", tone = Tone.warn, cause = null };
-            if (pending.Count > 0 && !tasks.Any(k => k.status == TaskStatus.active))
+            // none of its jobs has a forklift and nothing above holds them back: what the dispatcher's own checks say
+            if (pending.Count > 0 && !tasks.Any(k => k.status == TaskStatus.active)) return NotTaken(s, t, pending);
+            return null;
+        }
+
+        static string UpperFirst(string t) => string.IsNullOrEmpty(t) ? t : char.ToUpperInvariant(t[0]) + t.Substring(1);
+
+        /// <summary>A job in a few words, for a sentence: "unloading PAL-1195", "loading PAL-1031".</summary>
+        static string JobName(Task k)
+        {
+            string verb;
+            switch (k.type)
             {
-                var fleet = s.forklifts.Values;
-                int free = fleet.Count(f => string.IsNullOrEmpty(f.taskId) && f.brokenUntil <= s.time && StaffSystem.Crewed(s, f));
+                case TaskType.unload: verb = "unloading"; break;
+                case TaskType.load: verb = "loading"; break;
+                case TaskType.pick: verb = "picking"; break;
+                case TaskType.putaway: verb = "putting away"; break;
+                case TaskType.recount: verb = "recounting"; break;
+                default: verb = "moving"; break;
+            }
+            return string.IsNullOrEmpty(k.palletId) ? $"{verb} its next pallet" : $"{verb} {k.palletId}";
+        }
+
+        /// <summary>"FL-01", "FL-01 and FL-02", "FL-01, FL-02 and FL-03".</summary>
+        static string Names(List<string> ids)
+        {
+            if (ids.Count == 0) return "";
+            if (ids.Count == 1) return ids[0];
+            return $"{string.Join(", ", ids.GetRange(0, ids.Count - 1))} and {ids[ids.Count - 1]}";
+        }
+
+        /// <summary>Why a forklift takes no new job, in the order TaskSystem.ForkliftAvailable checks it (none: it would take one).</summary>
+        enum Unavailable { none, service, broken, busy, held, chargeOrdered, crew, shiftEnd, flat, charging, low, manoeuvre }
+
+        /// <summary>The battery a forklift on a charger goes back to work at (TaskSystem.ForkliftAvailable).</summary>
+        static double BackToWorkAt(Forklift f) => Math.Min(f.chargeTarget != 0 ? f.chargeTarget : FORKLIFT.chargeTarget, 90);
+
+        static Unavailable UnavailableOf(GameState s, Forklift f)
+        {
+            if (TaskSystem.ForkliftAvailable(s, f)) return Unavailable.none;
+            // in TaskSystem.ForkliftAvailable's order
+            if (f.brokenUntil > s.time) return Maintenance.InService(s, f) ? Unavailable.service : Unavailable.broken;
+            if (f.taskId != null) return Unavailable.busy;
+            if (f.manual) return Unavailable.held;
+            if (f.chargeAfterJobSet) return Unavailable.chargeOrdered;
+            if (!StaffSystem.CanWork(s, f)) return StaffSystem.Crewed(s, f) ? Unavailable.shiftEnd : Unavailable.crew;
+            if (f.battery <= FORKLIFT.criticalBattery) return Unavailable.flat;
+            if (f.chargerId != null && f.battery < BackToWorkAt(f)) return Unavailable.charging;
+            if (f.chargerId == null && f.battery < s.settings.chargeThreshold && s.chargers.Some(c => c.forkliftId == null)) return Unavailable.low;
+            // a parking manoeuvre in a lane, a junction it is still driving out of, a jam it is breaking
+            return Unavailable.manoeuvre;
+        }
+
+        static string UnavailableText(GameState s, Forklift f, Unavailable why)
+        {
+            string pct = $"{Js.S(JsMath.Round(f.battery))}%";
+            switch (why)
+            {
+                case Unavailable.service: return $"{f.id} is in its service until {Format.ClockString(f.brokenUntil)}";
+                case Unavailable.broken: return $"{f.id} has broken down and is back in service at {Format.ClockString(f.brokenUntil)}";
+                case Unavailable.busy: return $"{f.id} is on other work";
+                case Unavailable.held: return $"{f.id} is holding position for your orders";
+                case Unavailable.chargeOrdered: return $"{f.id} charges first, as you ordered";
+                case Unavailable.crew: return $"{f.id} has nobody aboard";
+                case Unavailable.shiftEnd: return $"{f.id}'s operator is handing over at the end of the shift";
+                case Unavailable.flat: return $"{f.id}'s battery is flat ({pct})";
+                case Unavailable.charging: return $"{f.id} is charging ({pct}) and takes work again from {Js.S(BackToWorkAt(f))}%";
+                case Unavailable.low: return $"{f.id} is low on battery ({pct}) and charges first";
+                default: return $"{f.id} is finishing a manoeuvre";
+            }
+        }
+
+        /// <summary>
+        /// TaskSystem.Assignable and PickupPoint without their writes (Assignable clears and sets blockedReason): may the job
+        /// start now as far as its pallet, its truck and its door go?
+        /// </summary>
+        static bool CouldStart(GameState s, SiteLayout L, Task k)
+        {
+            var p = k.palletId != null ? s.pallets[k.palletId] : null;
+            if (k.palletId != null && p == null) return false;
+            if (k.dockId != null && s.docks[k.dockId]?.status == DockStatus.offline) return false;
+            var truck = k.truckId != null ? s.trucks[k.truckId] : null;
+            switch (k.type)
+            {
+                case TaskType.unload:
+                    if (truck == null || !Helpers.IsDockedStatus(truck) || p == null || !(p.loc is PalletOnTruck)) return false;
+                    break;
+                case TaskType.load:
+                    if (truck == null || !Helpers.IsDockedStatus(truck) || p == null || !(p.loc is PalletInSlot)) return false;
+                    break;
+                case TaskType.pick:
+                case TaskType.putaway:
+                case TaskType.move:
+                case TaskType.recount:
+                    if (!(p != null && p.loc is PalletInSlot ps && L.slots[ps.slotId] != null)) return false;
+                    break;
+                default:
+                    return false;
+            }
+            // where it picks the pallet up: its truck at a door, or its slot
+            if (k.from is EndpointTruck et) return s.trucks[et.truckId]?.assignedDock != null;
+            if (k.from is EndpointSlot es) return L.slots[es.slotId] != null;
+            return false;
+        }
+
+        /// <summary>The job of these that dispatch hands out first: the best rank (priority less the door penalty), the older on a tie.</summary>
+        static Task FirstInLine(SimContext ctx, List<Task> jobs, Dictionary<string, int> atDock)
+        {
+            Task best = null;
+            double bestRank = 0;
+            foreach (var k in jobs)
+            {
+                string lane = TaskSystem.LaneOf(ctx.s, k);
+                double r = TaskSystem.EffectivePriority(ctx, k) - (lane != null ? TaskSystem.LanePenalty(atDock.Get(lane)) : 0);
+                if (best == null || r > bestRank || (r == bestRank && k.createdAt < best.createdAt))
+                {
+                    best = k;
+                    bestRank = r;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// The next dispatch round as TaskSystem.Run plays it, read from the state as it is now without changing it: `free`
+        /// forklifts (null: as many as it takes, to count the line for the next one to come free), a forklift that has just
+        /// loaded a truck first taking that truck's next load ready at the door, then the best-ranked job each time (priority
+        /// less the penalty of a door that already has forklifts on its work, the older on a tie), passing over a job at a door
+        /// with all the forklifts it takes, one whose pallet is not where it takes it from, one held for a lane or kept back for
+        /// want of somewhere to go (as the last round left them: heldBy, blockedReason) and one ordered for a forklift that is
+        /// not free. How many jobs go before `t`'s first, and how many of `t`'s get a forklift. It leaves out the lane claims
+        /// each start adds (the round after settles those).
+        /// </summary>
+        static (int ahead, int going) NextRound(SimContext ctx, Truck t, List<Forklift> free, Dictionary<string, int> atDock)
+        {
+            var s = ctx.s;
+            var door = new Dictionary<string, int>(atDock);
+            int perDoor = TaskSystem.ForkliftsPerDoor(s);
+            int left = free != null ? free.Count : int.MaxValue;
+            var pool = free != null ? new List<Forklift>(free) : new List<Forklift>();
+            var queue = new List<(Task k, double p, string lane)>();
+            foreach (var k in s.tasks.ValuesInPlace)
+                if (k.status == TaskStatus.pending) queue.Add((k, TaskSystem.EffectivePriority(ctx, k), TaskSystem.LaneOf(s, k)));
+            int ahead = 0;
+            int going = 0;
+            void Hand(Task job, string lane)
+            {
+                if (lane != null) door[lane] = door.Get(lane) + 1;
+                left--;
+                if (job.truckId == t.id) going++;
+                else if (going == 0) ahead++;
+            }
+            // a forklift that has just loaded a truck keeps loading it, ahead of everything else
+            foreach (var f in new List<Forklift>(pool))
+            {
+                var lt = !string.IsNullOrEmpty(f.loadingTruck) ? s.trucks[f.loadingTruck] : null;
+                if (lt == null || !Helpers.IsDockedStatus(lt) || lt.assignedDock == null) continue;
+                int bi = -1;
+                for (int i = 0; i < queue.Count; i++)
+                {
+                    var q = queue[i];
+                    if (q.k.type != TaskType.load || !(q.k.to is EndpointTruck qt) || qt.truckId != lt.id) continue;
+                    if (q.k.manual && q.k.forkliftId != null && q.k.forkliftId != f.id) continue;
+                    if (!CouldStart(s, ctx.L, q.k)) continue;
+                    if (bi < 0 || q.p > queue[bi].p || (q.p == queue[bi].p && q.k.createdAt < queue[bi].k.createdAt)) bi = i;
+                }
+                if (bi < 0) continue;
+                Hand(queue[bi].k, queue[bi].lane);
+                queue.RemoveAt(bi);
+                pool.Remove(f);
+            }
+            double Rank(int i) => queue[i].p - (queue[i].lane != null ? TaskSystem.LanePenalty(door.Get(queue[i].lane)) : 0);
+            while (left > 0 && queue.Count > 0)
+            {
+                int bi = 0;
+                for (int i = 1; i < queue.Count; i++)
+                {
+                    double diff = Rank(i) - Rank(bi);
+                    if (diff > 0 || (diff == 0 && queue[i].k.createdAt < queue[bi].k.createdAt)) bi = i;
+                }
+                var (job, _, lane) = queue[bi];
+                queue.RemoveAt(bi);
+                if (lane != null && door.Get(lane) >= perDoor) continue;
+                if (!CouldStart(s, ctx.L, job) || !string.IsNullOrEmpty(job.heldBy) || !string.IsNullOrEmpty(job.blockedReason)) continue;
+                if (job.manual && job.forkliftId != null)
+                {
+                    var pin = pool.FindFirst(f => f.id == job.forkliftId);
+                    if (pin == null) continue;
+                    pool.Remove(pin);
+                }
+                Hand(job, lane);
+                // counting the line for the next forklift to come free: it ends at the truck's first job
+                if (free == null && going > 0) break;
+            }
+            return (ahead, going);
+        }
+
+        /// <summary>
+        /// A docked truck's jobs wait in the list with nothing holding them (no lane, no reason of their own): why the
+        /// dispatcher (TaskSystem.Run, a round every 6 ticks) has given none of them a forklift, by its own checks on the state
+        /// as it is now. Free forklifts the next round hands its work to (in a moment); its door already having all the
+        /// forklifts it takes on its work (Forklifts per door); no forklift free, each one's reason named
+        /// (TaskSystem.ForkliftAvailable) with the fix that frees one; the free ones going to jobs that rank higher; a job
+        /// ordered for a forklift that is not free. Dispatch has no other check: it never asks whether a forklift can reach a
+        /// job (the nearest one goes). The original's two lines ("N forklifts are free and on the way to this work", "All N
+        /// forklifts are busy with other work; ... next in line by priority") are kept word for word where they are true.
+        /// </summary>
+        static WaitReason NotTaken(GameState s, Truck t, List<Task> mine)
+        {
+            var ctx = SimContext.Make(s, new List<SimEffect>(), Balance.TICK);
+            // forklifts on each door's work now (TaskSystem.Run's atDock)
+            var atDock = new Dictionary<string, int>();
+            foreach (var k in s.tasks.ValuesInPlace)
+            {
+                if (k.status != TaskStatus.active) continue;
+                string d = TaskSystem.LaneOf(s, k);
+                if (d != null) atDock[d] = atDock.Get(d) + 1;
+            }
+            int perDoor = TaskSystem.ForkliftsPerDoor(s);
+            var first = FirstInLine(ctx, mine, atDock);
+            string job = JobName(first);
+            var fleet = s.forklifts.Values;
+            var free = fleet.Filter(f => TaskSystem.ForkliftAvailable(s, f));
+            string prioritize = t.priority ? "" : "Prioritize the truck (its panel) to have its pallets taken first.";
+            // free forklifts the next round gives its work to
+            int before = 0;
+            if (free.Count > 0)
+            {
+                var (ahead, going) = NextRound(ctx, t, free, atDock);
+                if (going > 0)
+                    return new WaitReason
+                    {
+                        title = "Waiting for a forklift",
+                        detail = going >= free.Count
+                            ? $"{free.Count} forklift{(free.Count == 1 ? " is" : "s are")} free and on the way to this work."
+                            : $"{free.Count} forklifts are free: {going} of them take{(going == 1 ? "s" : "")} this truck's work at the next dispatch round, in a moment.",
+                        action = "",
+                        tone = Tone.info,
+                        cause = null,
+                    };
+                before = ahead;
+            }
+            // its door already has all the forklifts it takes on its work (TaskSystem.ForkliftsPerDoor)
+            bool DoorFull(Task k)
+            {
+                string ln = TaskSystem.LaneOf(s, k);
+                return ln != null && atDock.Get(ln) >= perDoor;
+            }
+            if (mine.All(DoorFull))
+            {
+                string door = TaskSystem.LaneOf(s, first);
+                int n = atDock.Get(door);
+                var on = new List<string>();
+                foreach (var k in s.tasks.ValuesInPlace)
+                    if (k.status == TaskStatus.active && !string.IsNullOrEmpty(k.forkliftId) && TaskSystem.LaneOf(s, k) == door && !on.Contains(k.forkliftId)) on.Add(k.forkliftId);
                 return new WaitReason
                 {
                     title = "Waiting for a forklift",
-                    detail = free > 0 ? $"{free} forklift{(free == 1 ? " is" : "s are")} free and on the way to this work." : $"All {fleet.Count} forklift{(fleet.Count == 1 ? " is" : "s are")} busy with other work; this truck's pallets are next in line by priority.",
-                    action = free > 0 || t.priority ? "" : "Prioritize the truck (its panel) to have its pallets taken first.",
-                    tone = free > 0 ? Tone.info : Tone.warn,
-                    cause = null,
+                    detail = $"{Describe.DoorName(s, door)} already has {Format.Plural(n, "forklift")} on its work{(on.Count > 0 ? $" ({Names(on)})" : "")}, all a door takes at once with Forklifts per door at {(perDoor == 1 ? "One" : "Two")}: {job} starts when {(n == 1 ? "it is" : "one is")} through.",
+                    // (no advice to raise the setting: One is what the congestion advice recommends, DelayViews and Views)
+                    action = "",
+                    tone = Tone.info,
+                    cause = on.Count > 0 ? new EntityRef(EntityKind.forklift, on[0]) : null,
                 };
             }
-            return null;
+            // no forklift free: why not, each one, and what frees one
+            if (free.Count == 0)
+            {
+                if (fleet.Count == 0) return new WaitReason { title = "Waiting for a forklift", detail = $"This site has no forklift to start {job}.", action = "Buy one in Upgrades (Buy another forklift).", tone = Tone.warn, cause = null };
+                var (ahead, _) = NextRound(ctx, t, null, atDock);
+                string line = ahead == 1 ? "1 job ranks" : $"{ahead} jobs rank";
+                var offs = fleet.Map(f => (f, why: UnavailableOf(s, f)));
+                int busy = offs.Count(x => x.why == Unavailable.busy);
+                if (busy == fleet.Count)
+                    return new WaitReason
+                    {
+                        title = "Waiting for a forklift",
+                        detail = ahead == 0
+                            ? $"All {fleet.Count} forklift{(fleet.Count == 1 ? " is" : "s are")} busy with other work; this truck's pallets are next in line by priority."
+                            : $"All {fleet.Count} forklift{(fleet.Count == 1 ? " is" : "s are")} busy with other work, and {line} ahead of this truck's pallets.",
+                        action = prioritize,
+                        tone = Tone.warn,
+                        cause = null,
+                    };
+                var parts = new List<string>();
+                if (busy == 1) parts.Add(UnavailableText(s, offs[offs.FindIndexOf(x => x.why == Unavailable.busy)].f, Unavailable.busy));
+                else if (busy > 1) parts.Add($"{busy} are on other work");
+                foreach (var x in offs) if (x.why != Unavailable.busy) parts.Add(UnavailableText(s, x.f, x.why));
+                Forklift Find(Unavailable why, bool card = false)
+                {
+                    foreach (var x in offs) if (x.why == why && (!card || BreakdownCard(s, x.f.id))) return x.f;
+                    return null;
+                }
+                var fix = Find(Unavailable.broken, true);
+                string act;
+                if (fix != null) act = $"Repair {fix.id} now from its breakdown card (${Js.S(FORKLIFT_REPAIR.cost)}) to have it back sooner.";
+                else if ((fix = Find(Unavailable.held)) != null) act = $"Send {fix.id} back to automatic work (Resume in its panel) to free it for this work.";
+                else if ((fix = Find(Unavailable.crew)) != null) act = $"Put an operator on {fix.id} for this shift in the Staff tab.";
+                else act = busy > 0 || ahead > 0 ? prioritize : "";
+                string tail = ahead > 0 ? $" {line} ahead of this truck's pallets." : busy > 0 ? " This truck's pallets are next in line by priority." : "";
+                return new WaitReason
+                {
+                    title = "Waiting for a forklift",
+                    detail = $"No forklift can start {job} now: {string.Join("; ", parts)}.{tail}",
+                    action = act,
+                    tone = Tone.warn,
+                    cause = fix != null ? new EntityRef(EntityKind.forklift, fix.id) : null,
+                };
+            }
+            // the free ones go to jobs that rank higher
+            if (before > 0)
+                return new WaitReason
+                {
+                    title = "Waiting for a forklift",
+                    detail = $"{Names(free.Map(f => f.id))} {(free.Count == 1 ? "is" : "are")} free, but {(before == 1 ? "1 job that ranks higher takes" : $"{before} jobs that rank higher take")} {(free.Count == 1 ? "it" : "them")} first: {job} waits for the next forklift to come free.",
+                    action = prioritize,
+                    tone = Tone.info,
+                    cause = null,
+                };
+            // a job ordered for one forklift waits for that one
+            var pinned = first.manual && first.forkliftId != null ? s.forklifts[first.forkliftId] : null;
+            var off = pinned != null ? UnavailableOf(s, pinned) : Unavailable.none;
+            if (off != Unavailable.none)
+                return new WaitReason
+                {
+                    title = $"Waiting for {pinned.id}",
+                    detail = $"{UpperFirst(job)} is ordered for {pinned.id}: {UnavailableText(s, pinned, off)}.",
+                    action = "",
+                    tone = Tone.warn,
+                    cause = new EntityRef(EntityKind.forklift, pinned.id),
+                };
+            // nothing the round checks names it, yet none of its jobs can be handed out as they stand (a pallet moved since
+            // its job was made): the job list catches up within a tick or a round
+            return new WaitReason
+            {
+                title = "Waiting for a forklift",
+                detail = $"{Format.Plural(free.Count, "forklift")} {(free.Count == 1 ? "is" : "are")} free, but none of this truck's jobs can be handed out as they stand; the next dispatch round, in a moment, looks at them again.",
+                action = "",
+                tone = Tone.info,
+                cause = null,
+            };
         }
     }
 }
