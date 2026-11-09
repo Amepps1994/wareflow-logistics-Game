@@ -148,7 +148,17 @@ namespace WareFlow.Game.EditorTools
                     targetGroup = BuildTargetGroup.Standalone,
                     options = BuildOptions.None,
                 };
-                var report = BuildPipeline.BuildPlayer(options);
+                // STP's compute shaders stay in the player only if the build's pipeline asset selects STP (UpscalerChoice)
+                var restoreUpscaler = UpscalerChoice.KeepStpForBuild();
+                BuildReport report;
+                try
+                {
+                    report = BuildPipeline.BuildPlayer(options);
+                }
+                finally
+                {
+                    restoreUpscaler();
+                }
                 var sum = report.summary;
                 bool ok = sum.result == BuildResult.Succeeded;
                 if (ok)
