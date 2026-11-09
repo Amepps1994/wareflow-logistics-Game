@@ -217,6 +217,77 @@ namespace WareFlow.Sim.Systems
             return $"{Js.S(hours)} busy hours {since}: {state}.{age}";
         }
 
+        // -------------------------------------------------------------------------------------------------------------
+        // Selling one back (WEAR.resale*)
+        // -------------------------------------------------------------------------------------------------------------
+
+        /// <summary>A forklift's number (FL-04 is 4), or 0 for one with none.</summary>
+        static int Number(Forklift f) => f?.id != null && f.id.StartsWith("FL-") && int.TryParse(f.id.Substring(3), out int n) ? n : 0;
+
+        /// <summary>What this forklift fetches sold back now: a share of the price it was bought at, less its age and its hours.</summary>
+        public static double ResaleValue(GameState s, Forklift f)
+        {
+            var def = Upgrades.UPGRADE_BY_ID[UpgradeId.buyForklift];
+            int level = Math.Max(1, s.upgrades.Get(UpgradeId.buyForklift));
+            double bought = Upgrades.UpgradeCost(def, level - 1);
+            double share = WEAR.resaleNew - WEAR.resalePerDay * AgeDays(f) - WEAR.resalePerBusyHour * (f.busyTime / (60 * MIN));
+            share = Math.Max(WEAR.resaleFloor, Math.Min(WEAR.resaleNew, share));
+            return JsMath.Round(bought * share / 50) * 50;
+        }
+
+        /// <summary>
+        /// Why this forklift cannot be sold back now, or null: only one the site bought, the newest first, and only when it
+        /// stands free (no job, nothing aboard its forks, not charging, broken down, in service or in a lane).
+        /// </summary>
+        public static string SellBlock(GameState s, Forklift f)
+        {
+            if (f == null) return "Unknown forklift.";
+            if (s.upgrades.Get(UpgradeId.buyForklift) <= 0) return "Only forklifts bought for the site can be sold back: the fleet it opened with stays.";
+            var newest = s.forklifts.Values.Filter(x => x != null);
+            newest.StableSort((a, b) => Number(b) - Number(a));
+            if (newest.Count == 0 || newest[0] != f) return $"{newest.At(0)?.id ?? "The newest"} goes back first: the newest forklift bought is the one sold.";
+            if (InService(s, f)) return $"{f.id} is in service until {Format.ClockString(f.serviceUntil.Value)}.";
+            if (f.brokenUntil > s.time) return $"{f.id} is broken down: it is repaired first.";
+            if (!string.IsNullOrEmpty(f.carried)) return $"{f.id} is carrying a pallet: wait until it sets it down.";
+            if (!string.IsNullOrEmpty(f.taskId)) return $"{f.id} is on a job: wait until it is free.";
+            if (!string.IsNullOrEmpty(f.chargerId) || f.status == ForkliftStatus.charging) return $"{f.id} is on a charger: wait until it is off.";
+            if (f.locks.Count > 0 || !string.IsNullOrEmpty(f.waitingFor)) return $"{f.id} is in a lane: wait until it is out.";
+            return null;
+        }
+
+        /// <summary>
+        /// Sell the forklift back: the site's fleet is one fewer (and the next one bought costs what this one did), the cash
+        /// is the company's, its operator goes to another post, and what it held is let go.
+        /// </summary>
+        public static ServiceResult SellForklift(SimContext ctx, string id)
+        {
+            var s = ctx.s;
+            var f = s.forklifts[id];
+            string block = SellBlock(s, f);
+            if (block != null) return new ServiceResult { ok = false, message = block };
+            double value = ResaleValue(s, f);
+            // its operator steps off: the staff system finds them another post (a forklift gone leaves a driver idle)
+            if (s.staff != null)
+            foreach (var m in s.staff.ValuesInPlace)
+                if (m.post is PostForklift pf && pf.id == f.id)
+                {
+                    m.post = null;
+                    if (m.status == StaffStatus.working || m.status == StaffStatus.handover) m.status = StaffStatus.idle;
+                }
+            foreach (var c in s.chargers.ValuesInPlace) if (c.forkliftId == f.id) c.forkliftId = null;
+            foreach (var queue in s.lockQueue.ValuesInPlace) queue.RemoveAll(x => x == f.id);
+            foreach (var other in s.forklifts.ValuesInPlace) if (other.blockedBy == f.id) other.blockedBy = null;
+            foreach (var task in s.tasks.ValuesInPlace) if (task.forkliftId == f.id) task.forkliftId = null;
+            s.forklifts.Remove(f.id);
+            s.upgrades[UpgradeId.buyForklift] = s.upgrades.Get(UpgradeId.buyForklift) - 1;
+            s.economy.cash += value;
+            Helpers.AddLedger(ctx, LedgerKind.purchase, value, $"Sold {f.id} back");
+            StaffSystem.SyncRoster(s);
+            Log(s, new MaintenanceEntry { at = s.time, forkliftId = f.id, kind = MaintenanceKind.sold, cost = -value });
+            Helpers.Record(ctx, NotificationSeverity.info, $"{f.id} sold back", $"{Format.FmtMoney(value)} for a forklift {Js.S(Math.Floor(AgeDays(f)))} days old with {Js.S(JsMath.Round(f.busyTime / (60 * MIN)))} busy hours.", null, NotificationLink.upgrades);
+            return new ServiceResult { ok = true, message = $"{f.id} sold back for {Format.FmtMoney(value)}." };
+        }
+
         /// <summary>Worn past the point the panel flags it (WEAR.wornHours past the onset, or old).</summary>
         public static bool Worn(Forklift f) => WearHours(f) >= WEAR.onsetHours + WEAR.wornHours || AgeDays(f) >= WEAR.ageOnsetDays;
 

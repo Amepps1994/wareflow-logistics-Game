@@ -72,6 +72,15 @@ namespace WareFlow.Sim.Config
         public const double maxPerHour = 0.08;
         /// <summary>Busy hours past the onset at which the forklift panel calls it worn.</summary>
         public const double wornHours = 20;
+        /// <summary>
+        /// Selling a bought forklift back (Maintenance.SellForklift, the proposal's deeper-management item 14): this share of
+        /// what it cost when new, less this much for each game day of its age and each busy game hour it has worked, never
+        /// below the floor; to the nearest $50.
+        /// </summary>
+        public const double resaleNew = 0.6;
+        public const double resalePerDay = 0.01;
+        public const double resalePerBusyHour = 0.001;
+        public const double resaleFloor = 0.25;
     }
 
     /// <summary>The guided first shift's trucks, steps and reward (the original `config/tutorial.ts`; the steps themselves run in systems/progressionSystem).</summary>

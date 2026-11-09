@@ -95,6 +95,12 @@ namespace WareFlow.Game
                     o.Add(new Order { id = "service-night", label = $"Service tonight · ${Js.S(SERVICE.feeNight)}", hint = $"From {Format.ClockString(Maintenance.NextNight(s))}, once it is free", run = () => cmd.ForkliftService(id, true) });
                 }
             }
+            // a forklift the site bought can go back, the newest first, for what its age and hours leave of its price
+            if (s.upgrades.Get(UpgradeId.buyForklift) > 0)
+            {
+                string sell = Maintenance.SellBlock(s, f);
+                o.Add(new Order { id = "sell", label = $"Sell back · {Format.FmtMoney(Maintenance.ResaleValue(s, f))}", hint = sell ?? "The fleet is one fewer; the next forklift bought costs what this one did", disabled = sell != null, run = () => cmd.SellForklift(id) });
+            }
             return o;
         }
 

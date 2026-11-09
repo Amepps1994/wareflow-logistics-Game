@@ -152,7 +152,7 @@ namespace WareFlow.Sim
     }
 
     /// <summary>A service log line: booked, done, called off, a fault a service caught, or a worn part that failed (WEAR).</summary>
-    public enum MaintenanceKind { booked, serviced, cancelled, caught, worn }
+    public enum MaintenanceKind { booked, serviced, cancelled, caught, worn, sold }
 
     public sealed class MaintenanceEntry
     {
