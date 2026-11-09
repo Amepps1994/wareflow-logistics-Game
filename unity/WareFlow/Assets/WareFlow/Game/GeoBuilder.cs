@@ -603,6 +603,13 @@ namespace WareFlow.Game
         /// <summary>Flat quad on the ground plane (facing up) centred at (x, y, z).</summary>
         public GeoBuilder Flat(float w, float d, float x, float y, float z, string color, float ry = 0) => Add(FlatPart(w, d), color, x, y, z, new PartOpts { ry = ry });
 
+        /// <summary>
+        /// One flat quad, w along x and d along z before it is turned, facing up unless the options turn it (rz = -π/2 faces
+        /// +x with w upright, rx = π/2 faces +z with d upright). One side only, two triangles: for fine detail seen from one
+        /// side, such as the holes punched down a rack upright's face or a wire deck's grid seen from above.
+        /// </summary>
+        public GeoBuilder Face(float w, float d, float x, float y, float z, string color, PartOpts o = default) => Add(FlatPart(w, d), color, x, y, z, o);
+
         /// <summary>Thin painted line segment on the ground from a to b.</summary>
         public GeoBuilder Line(float ax, float az, float bx, float bz, float width, float y, string color)
         {

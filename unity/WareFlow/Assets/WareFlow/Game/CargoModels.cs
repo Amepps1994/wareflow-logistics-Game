@@ -78,15 +78,32 @@ namespace WareFlow.Game
             foreach (float dy in new[] { -0.025f, 0.02f }) b.Box(0.003f, 0.012f, Mathf.Min(0.11f, d * 0.24f), lx + 0.0055f, y + h * 0.56f + dy, z, C(INK));
         }
 
+        /// <summary>Moulded plastic: a little gloss, the plastic's own surface detail (tinted colours carry no kind of their own).</summary>
+        static GeoBuilder.PartOpts Moulded(float vary = 0, float gloss = 0.3f, float ao = 0) => new GeoBuilder.PartOpts { vary = vary, gloss = gloss, ao = ao, surface = Surface.Plastic };
+
+        /// <summary>
+        /// A plastic stacking crate (a 600 × 400 container): its body with chamfered edges, a thicker rim round the top,
+        /// the stacking foot set in at the bottom, vertical ribs moulded down its sides and a hand hold in each end.
+        /// </summary>
         static void Crate(GeoBuilder b, float x, float y, float z, Func<string, string> c)
         {
-            const float w = 0.55f, h = 0.3f, d = 0.46f;
-            b.Box(w, h, d, x, y + h / 2, z, c("#dfe5ff"), O(vary: TONE));
-            b.Box(w + 0.02f, 0.04f, d + 0.02f, x, y + h - 0.015f, z, c(WHITE));
+            const float w = 0.55f, h = 0.3f, d = 0.46f, foot = 0.016f, rim = 0.034f;
+            string body = c("#dfe5ff"), groove = c("#b4bedf"), hold = c("#353a4d");
+            b.CBox(w, h - foot - rim + 0.004f, d, 0.012f, x, y + foot + (h - foot - rim) / 2, z, body, Moulded(TONE));
+            b.Box(w + 0.012f, rim, d + 0.012f, x, y + h - rim / 2, z, c(WHITE), Moulded(gloss: 0.35f));
+            b.Box(w - 0.03f, foot, d - 0.03f, x, y + foot / 2, z, groove, Moulded(ao: 0.8f));
+            float gh = h - foot - rim - 0.04f, gy = y + foot + 0.02f + gh / 2;
+            var g = Moulded(-1, 0.2f);
             foreach (int s in new[] { -1, 1 })
             {
-                foreach (float dx in new[] { -0.17f, 0, 0.17f }) b.Box(0.03f, h - 0.1f, 0.012f, x + dx, y + h / 2 - 0.03f, z + s * (d / 2 + 0.006f), c("#cdd5f0"));
-                b.Box(0.012f, 0.05f, 0.16f, x + s * (w / 2 + 0.006f), y + h - 0.1f, z, c("#5a6480"));
+                // ribs down the long sides (facing ±z) and the ends (facing ±x), then the hand hold under each end's rim
+                g.rx = s * PI / 2;
+                g.rz = 0;
+                foreach (float dx in new[] { -0.2f, -0.1f, 0, 0.1f, 0.2f }) b.Face(0.014f, gh, x + dx, gy, z + s * (d / 2 + 0.0015f), groove, g);
+                g.rx = 0;
+                g.rz = -s * PI / 2;
+                foreach (float dz in new[] { -0.12f, 0.12f }) b.Face(gh, 0.014f, x + s * (w / 2 + 0.0015f), gy, z + dz, groove, g);
+                b.Face(0.036f, 0.12f, x + s * (w / 2 + 0.0016f), y + h - rim - 0.035f, z, hold, g);
             }
         }
 
@@ -102,12 +119,89 @@ namespace WareFlow.Game
             b.Box(0.006f, 0.085f, 0.085f, x + 0.262f, y + 0.45f, z, c("#3a3a3a"), O(rx: PI / 4));
         }
 
+        /// <summary>A hard hat's shell and rim turned round its crown (radius, height; anticlockwise: out, up the side, in over the top), as the staff wear.</summary>
+        static readonly List<Vector2> HAT_SHELL = new List<Vector2>
+        {
+            new Vector2(0, 0.002f), new Vector2(0.133f, 0), new Vector2(0.131f, 0.02f), new Vector2(0.122f, 0.052f), new Vector2(0.105f, 0.083f),
+            new Vector2(0.08f, 0.104f), new Vector2(0.045f, 0.115f), new Vector2(0, 0.118f),
+        };
+        static readonly List<Vector2> HAT_RIM = new List<Vector2> { new Vector2(0.12f, -0.004f), new Vector2(0.143f, -0.006f), new Vector2(0.143f, 0.003f), new Vector2(0.126f, 0.014f) };
+
+        /// <summary>A hard hat lying on the load, its peak turned to `ry`: the glossy oval shell, its rim, the peak and the ridge over the crown.</summary>
         static void Helmet(GeoBuilder b, float x, float y, float z, float ry, Func<string, string> c)
         {
             string shell = c("#fff1b8");
-            b.Sphere(0.165f, x, y + 0.07f, z, shell, 10, 6, O(top: 1));
-            b.Cyl(0.19f, 0.19f, 0.02f, 14, x, y + 0.03f, z, shell);
-            b.Box(0.07f, 0.02f, 0.12f, x + 0.2f * Mathf.Cos(ry), y + 0.03f, z - 0.2f * Mathf.Sin(ry), shell, O(ry: ry));
+            var o = Moulded(gloss: 0.55f, ao: 0.82f);
+            o.ry = ry;
+            o.sx = 1.08f;
+            o.sz = 0.9f;
+            b.Lathe(HAT_SHELL, 10, x, y + 0.006f, z, shell, o);
+            o.ao = 0;
+            b.Lathe(HAT_RIM, 10, x, y + 0.006f, z, shell, o, 30);
+            // the peak juts forward at the front, the ridge runs over the crown front to back
+            float fx = Mathf.Cos(ry), fz = -Mathf.Sin(ry);
+            var peak = Moulded(gloss: 0.5f);
+            peak.ry = ry;
+            peak.rz = -0.12f;
+            peak.sx = 0.06f;
+            peak.sy = 0.01f;
+            peak.sz = 0.085f;
+            b.Sphere(1, x + 0.135f * fx, y + 0.008f, z + 0.135f * fz, shell, 8, 3, peak);
+            var ridge = Moulded(gloss: 0.5f);
+            ridge.ry = ry;
+            b.Box(0.2f, 0.014f, 0.024f, x, y + 0.118f, z, shell, ridge);
+        }
+
+        /// <summary>
+        /// Bottled water as it leaves the bottler: packs shrink-wrapped in layers on the pallet (the film bulging over each
+        /// layer of bottles and pulled in between), the bottles' caps in rows across the top, corner boards and two straps
+        /// over the top. `tiers` 2 is two half-height tiers with a card sheet between them.
+        /// </summary>
+        static void WaterPacks(GeoBuilder b, float x, float y0, float z, int tiers, Func<string, string> c)
+        {
+            const float W = 1.16f, D = 0.96f, H = 0.95f;
+            float th = tiers == 2 ? (H - 0.02f) / 2 : H;
+            int layers = tiers == 2 ? 2 : 4;
+            string film = c("#f2f8ff");
+            for (int t = 0; t < tiers; t++)
+            {
+                float ty = y0 + t * (th + 0.02f), lh = th / layers;
+                var s = new List<GeoBuilder.LoftSection> { new GeoBuilder.LoftSection(0, 0, W - 0.03f, D - 0.03f, 0.05f), new GeoBuilder.LoftSection(0.025f, 0, W, D, 0.06f) };
+                for (int l = 0; l < layers; l++)
+                {
+                    // the film stands proud over each layer and is drawn in where the layers meet
+                    s.Add(new GeoBuilder.LoftSection((l + 0.5f) * lh, 0, W + 0.016f, D + 0.016f, 0.07f));
+                    if (l < layers - 1) s.Add(new GeoBuilder.LoftSection((l + 1) * lh, 0, W - 0.006f, D - 0.006f, 0.06f));
+                }
+                s.Add(new GeoBuilder.LoftSection(th - 0.025f, 0, W - 0.004f, D - 0.004f, 0.06f));
+                s.Add(new GeoBuilder.LoftSection(th, 0, W - 0.05f, D - 0.05f, 0.04f));
+                b.Loft(s, 2, x, ty, z, film, new GeoBuilder.PartOpts { top = 0.98f, gloss = WRAP_GLOSS, surface = Surface.Plastic });
+                if (t < tiers - 1) b.Box(W + 0.02f, 0.012f, D + 0.02f, x, ty + th + 0.01f, z, c("#d9cbb0"), new GeoBuilder.PartOpts { surface = Surface.Cardboard });
+            }
+            // the caps of the top layer's bottles under the film, a 1.5 litre bottle's pitch apart
+            float top = y0 + (tiers == 2 ? 2 * th + 0.02f : th) + 0.002f;
+            var cap = new GeoBuilder.PartOpts { vary = -1, gloss = 0.4f, surface = Surface.Plastic };
+            const int nx = 12, nz = 10;
+            const float pitch = 0.088f;
+            for (int i = 0; i < nx; i++)
+                for (int j = 0; j < nz; j++)
+                    b.Face(0.036f, 0.036f, x + (i - (nx - 1) / 2f) * pitch, top, z + (j - (nz - 1) / 2f) * pitch, c("#3a6ce8"), cap);
+            float h = top - y0;
+            // through the film down each side, the dark lines between the columns of bottles
+            var seam = new GeoBuilder.PartOpts { vary = -1, gloss = WRAP_GLOSS, surface = Surface.Plastic };
+            string gap = c("#d3e1f2");
+            float sh = h - 0.07f, sy = y0 + 0.03f + sh / 2;
+            foreach (int s in new[] { -1, 1 })
+            {
+                seam.rz = 0;
+                seam.rx = s * PI / 2;
+                for (int i = 1; i < nx; i++) b.Face(0.012f, sh, x + (i - nx / 2f) * pitch, sy, z + s * (D / 2 + 0.0095f), gap, seam);
+                seam.rx = 0;
+                seam.rz = -s * PI / 2;
+                for (int j = 1; j < nz; j++) b.Face(sh, 0.012f, x + s * (W / 2 + 0.0095f), sy, z + (j - nz / 2f) * pitch, gap, seam);
+            }
+            foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 }) b.Box(0.06f, h - 0.04f, 0.06f, x + sx * 0.555f, y0 + (h - 0.04f) / 2, z + sz * 0.455f, c("#d9cbb0"), new GeoBuilder.PartOpts { surface = Surface.Cardboard, vary = TONE });
+            foreach (float sx in new[] { -0.32f, 0.32f }) b.Box(0.028f, h + 0.03f, D + 0.035f, x + sx, y0 + (h + 0.03f) / 2 - 0.02f, z, c("#5f6a80"), new GeoBuilder.PartOpts { gloss = 0.3f, surface = Surface.Plastic });
         }
 
         /// <summary>Load styles that travel in a roll cage with its own wheeled base (no wooden pallet).</summary>
@@ -121,11 +215,13 @@ namespace WareFlow.Game
 
         static void RollCage(GeoBuilder b)
         {
+            // a castor at each corner: the wheel between the plates of its swivel fork, the fork's top plate under the base
             foreach (float x in new[] { -0.46f, 0.46f })
                 foreach (float z in new[] { -0.34f, 0.34f })
                 {
-                    b.Cyl(0.055f, 0.055f, 0.045f, 8, x, 0.055f, z, "#2b2f3a", O(rx: PI / 2));
-                    b.Box(0.05f, 0.05f, 0.05f, x, 0.12f, z, CAGE_FRAME);
+                    b.Cyl(0.055f, 0.055f, 0.04f, 8, x, 0.055f, z, "#2b2f3a", new GeoBuilder.PartOpts { rx = PI / 2, surface = Surface.Rubber });
+                    foreach (int s in new[] { -1, 1 }) b.Box(0.07f, 0.06f, 0.006f, x - 0.01f, 0.07f, z + s * 0.025f, CAGE_FRAME, new GeoBuilder.PartOpts { surface = Surface.Metal });
+                    b.Box(0.075f, 0.012f, 0.075f, x, 0.104f, z, CAGE_FRAME, new GeoBuilder.PartOpts { surface = Surface.Metal });
                 }
             b.Box(CAGE_W, 0.04f, CAGE_D, 0, CAGE_BASE - 0.02f, 0, "#9aa3b5");
             float x0 = -CAGE_W / 2 + 0.02f, x1 = CAGE_W / 2 - 0.02f, z0 = -CAGE_D / 2 + 0.02f, z1 = CAGE_D / 2 - 0.02f;
@@ -301,19 +397,7 @@ namespace WareFlow.Game
                     break;
                 }
                 case LoadStyle.wrapped:
-                    if (look == 1)
-                    {
-                        foreach (float ty in new[] { 0f, 0.47f }) b.RBox(1.16f, 0.45f, 0.96f, 0.07f, x, y0 + ty + 0.225f, z, C("#f2f8ff"), O(top: 0.98f, gloss: WRAP_GLOSS));
-                        b.Box(1.18f, 0.012f, 0.98f, x, y0 + 0.459f, z, C("#d9cbb0"));
-                        for (int i = 0; i < 4; i++) for (int j = 0; j < 3; j++) b.Cyl(0.07f, 0.07f, 0.04f, 6, x - 0.42f + i * 0.28f, y0 + 0.94f, z - 0.3f + j * 0.3f, C("#3a6ce8"));
-                        foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 }) b.Box(0.06f, 0.91f, 0.06f, x + sx * 0.555f, y0 + 0.465f, z + sz * 0.455f, C("#d9cbb0"));
-                        foreach (float sy in new[] { 0.2f, 0.7f }) b.Box(1.18f, 0.03f, 0.98f, x, y0 + sy, z, C("#5f6a80"));
-                        break;
-                    }
-                    b.RBox(1.16f, 0.95f, 0.96f, 0.08f, x, y0 + 0.48f, z, C("#f2f8ff"), O(top: 0.98f, gloss: WRAP_GLOSS));
-                    for (int i = 0; i < 4; i++) for (int j = 0; j < 3; j++) b.Cyl(0.07f, 0.07f, 0.06f, 6, x - 0.42f + i * 0.28f, y0 + 0.98f, z - 0.3f + j * 0.3f, C("#3a6ce8"));
-                    foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 }) b.Box(0.06f, 0.93f, 0.06f, x + sx * 0.555f, y0 + 0.475f, z + sz * 0.455f, C("#d9cbb0"));
-                    foreach (float sy in new[] { 0.3f, 0.66f }) b.Box(1.18f, 0.03f, 0.98f, x, y0 + sy, z, C("#5f6a80"));
+                    WaterPacks(b, x, y0, z, look == 1 ? 2 : 1, C);
                     break;
                 case LoadStyle.drums:
                 {
