@@ -1948,7 +1948,10 @@ namespace WareFlow.Sim.Systems
             {
                 case StaffStatus.offsite:
                     if ((m.injuredUntil ?? -1) > s.time) return $"Off work after an accident, back {Format.ClockString(m.injuredUntil.Value)} tomorrow";
-                    if (WarningSystem.Away(s, m)) return $"Off sick: back for the next {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift after {Format.ClockString(m.offUntil.Value)}";
+                    if (WarningSystem.Away(s, m))
+                        return m.off == StaffOff.rest
+                            ? $"On a rest day: back for the next {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift after {Format.ClockString(m.offUntil.Value)}"
+                            : $"Off sick: back for the next {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift after {Format.ClockString(m.offUntil.Value)}";
                     return m.dismissed ? "At home, off the roster" : $"Off duty until the {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift";
                 case StaffStatus.arriving:
                 {

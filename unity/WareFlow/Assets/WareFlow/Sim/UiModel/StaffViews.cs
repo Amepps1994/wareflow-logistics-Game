@@ -378,9 +378,15 @@ namespace WareFlow.Sim.UiModel
             var welfare = StaffSystem.SiteWelfare(s);
             if (welfare.reasons.Any(r => r.label.Contains("on break"))) issues.Add(new StaffIssue { key = "seats", text = "More people on break than seats: welfare suffers. A bigger breakroom (Upgrades → Site) has more.", tone = Tone.warn });
             var safety = SafetySystem.SiteSafety(s);
+            // an Expert who has handed in their notice (MoraleSystem), with when they go and what keeps them
+            foreach (var m in StaffSystem.Members(s))
+                if (m.noticeUntil != null)
+                    issues.Add(new StaffIssue { key = $"notice:{m.id}", text = $"{m.name}, an Expert {ROLE_LABEL[m.role].ToLowerInvariant()}, has handed in their notice and leaves {MoraleSystem.When(s, m.noticeUntil.Value)}: a rest day or a raise in their panel keeps them.", tone = Tone.bad });
             foreach (var m in StaffSystem.Members(s))
                 if ((m.injuredUntil ?? -1) > s.time)
                     issues.Add(new StaffIssue { key = $"hurt:{m.id}", text = $"{m.name} is off work after an accident, back {Format.ClockString(m.injuredUntil.Value)} tomorrow; the {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift runs one short.", tone = Tone.bad });
+                else if (WarningSystem.Away(s, m) && m.off == StaffOff.rest)
+                    issues.Add(new StaffIssue { key = $"rest:{m.id}", text = $"{m.name} is on a rest day until {MoraleSystem.When(s, m.offUntil.Value)}; the {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift runs one short.", tone = Tone.warn });
                 else if (WarningSystem.Away(s, m))
                 {
                     // a sick call (WarningSystem): covered by an agency temp, or the shift runs short

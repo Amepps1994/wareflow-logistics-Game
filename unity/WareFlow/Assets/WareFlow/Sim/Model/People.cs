@@ -204,13 +204,19 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? nearMissAt;
         /// <summary>Off work after an accident until this sim time.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? injuredUntil;
-        /// <summary>Away from work until this sim time (their shift runs without them), and why: off sick (WarningSystem).</summary>
+        /// <summary>Away from work until this sim time (their shift runs without them), and why: off sick (WarningSystem) or a rest day (MoraleSystem).</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? offUntil;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public StaffOff? off;
+        /// <summary>An Expert's strain from shifts at a site that looks after its crews badly (MoraleSystem); missing at none.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? strain;
+        /// <summary>They have handed in their notice: they leave once home after this sim time (the end of their next shift).</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? noticeUntil;
+        /// <summary>Raises given to keep them, in dollars per hour before the shift premium (MoraleSystem).</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? raise;
     }
 
     /// <summary>Why someone is away from their shift (StaffMember.off).</summary>
-    public enum StaffOff { sick }
+    public enum StaffOff { sick, rest }
 
     /// <summary>Agency temps standing in for one shift in one floor role (a sick call's cover, WarningSystem), until a sim time.</summary>
     public sealed class AgencyCover

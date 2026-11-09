@@ -115,6 +115,8 @@ namespace WareFlow.Sim.Systems
                 case EventKind.dockWorks:
                 case EventKind.powerLimit:
                     return WarningSystem.Overtaken(s, ev);
+                case EventKind.staffNotice:
+                    return MoraleSystem.Overtaken(s, ev);
                 default:
                     return false;
             }
@@ -541,6 +543,9 @@ namespace WareFlow.Sim.Systems
                 case EventKind.dockWorks:
                 case EventKind.powerLimit:
                     WarningSystem.Resolve(ctx, ev, optionId, OptionCost(ev, optionId, 0));
+                    break;
+                case EventKind.staffNotice:
+                    MoraleSystem.Resolve(ctx, ev, optionId);
                     break;
             }
             // a pallet left as it was keeps a link in the bell, so its Repack or Recount can be found later

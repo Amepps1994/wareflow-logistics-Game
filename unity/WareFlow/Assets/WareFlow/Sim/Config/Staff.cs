@@ -174,7 +174,7 @@ namespace WareFlow.Sim.Config
         public static double WageRate(StaffRole role, ShiftId shift, int level = 1) => (STAFF.wagePerHour[role] + SKILL.payRise[level - 1]) * SHIFT_BY_ID[shift].premium;
 
         /// <summary>What this person is paid per game hour on site (an agency temp for the peak season costs a premium: config/peak).</summary>
-        public static double MemberWage(StaffMember m) => WageRate(m.role, m.shift, SkillLevel(m.xp)) * (m.agency == true ? Peak.PEAK.crewPremium : 1);
+        public static double MemberWage(StaffMember m) => (WageRate(m.role, m.shift, SkillLevel(m.xp)) + (m.raise ?? 0) * SHIFT_BY_ID[m.shift].premium) * (m.agency == true ? Peak.PEAK.crewPremium : 1);
 
         // -------------------------------------------------------------------------------------------------------------
         // Skills: experience levels, training and traits
