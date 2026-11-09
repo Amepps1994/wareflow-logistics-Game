@@ -668,7 +668,7 @@ namespace WareFlow.Game
             // the career on screen: its difficulty and its seed, to start the same career again (over a game only)
             if (!runner.InTitle && runner.Net != null)
             {
-                int careerSeed = runner.Net.Active.state.seed;
+                int careerSeed = runner.Net.CareerSeed;
                 var copy = StyleTs.Btn($"{careerSeed} · Copy", () => GUIUtility.systemCopyBuffer = careerSeed.ToString(System.Globalization.CultureInfo.InvariantCulture), StyleTs.Kind.Secondary);
                 Line("Career seed", $"{DIFFICULTY.Of(runner.Net.progress).label} difficulty. Type the seed at New game to start this career again from day 1.", copy);
             }

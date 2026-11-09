@@ -130,6 +130,19 @@ namespace WareFlow.Sim
 
         public Simulation Active => sites[activeId];
 
+        /// <summary>
+        /// The seed the career began with: its first site's (WH-01). A site opened later takes a seed made from the one on
+        /// screen then, so the site on screen's own seed would not start this career again.
+        /// </summary>
+        public int CareerSeed
+        {
+            get
+            {
+                var order = Order();
+                return order.Count > 0 ? sites[order[0]].state.seed : Active.state.seed;
+            }
+        }
+
         public List<GameState> States
         {
             get

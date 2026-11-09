@@ -117,5 +117,20 @@ namespace WareFlow.Sim.Tests.Depth
             Assert.Empty(Fixture.Diff(Fixture.ToJson(a.state), Fixture.ToJson(b.state)));
             Assert.NotEmpty(Fixture.Diff(Fixture.ToJson(a.state), Fixture.ToJson(c.state)));
         }
+
+        [Fact(DisplayName = "the career's seed (Settings' Career seed) is the first site's, with a later site on screen too")]
+        public void TheCareerSeedIsTheFirstSites()
+        {
+            var net = new Network(new List<GameState> { New(null, 4242, unit: false) });
+            net.progress.level = 4;
+            net.Active.state.economy.cash = 400000;
+            net.Active.state.reputation = 90;
+            net.Spread(net.Active.state);
+            Assert.True(net.OpenSite("riverside").ok);
+            Assert.True(net.SwitchTo("riverside"));
+            Assert.Equal("riverside", net.Active.state.siteId);
+            Assert.NotEqual(4242, net.Active.state.seed);
+            Assert.Equal(4242, net.CareerSeed);
+        }
     }
 }
