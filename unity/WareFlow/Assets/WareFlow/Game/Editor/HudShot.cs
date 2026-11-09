@@ -189,6 +189,13 @@ namespace WareFlow.Game.EditorTools
                         if (view != null) view.debugCutaway = kv[1] == "setting" ? null : kv[1];
                     }
                     else if (kv[0] == "hud") hudOff = kv[1] == "off";
+                    else if (kv[0] == "showroom")
+                    {
+                        // every vehicle and a few people lined up on a plan point ("showroom:x:z[:heading]"), for model pictures
+                        var p = kv[1].Split(':');
+                        var view = runner.GetComponent<WorldView>();
+                        if (view != null && p.Length >= 2) view.Showroom(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture), p.Length >= 3 ? float.Parse(p[2], CultureInfo.InvariantCulture) : 0);
+                    }
                     else if (kv[0] == "near")
                     {
                         // the camera on a thing without selecting it (no marker, panel closed), for model pictures:
@@ -201,7 +208,7 @@ namespace WareFlow.Game.EditorTools
                         {
                             var st = runner.Net.Active.state;
                             // staff can be picked by what they do: checker, sorter, walking, break, office, driver
-                            string id = p[1] == "first" ? First(st, nk) : nk == EntityKind.staff ? StaffDoing(st, p[1]) ?? p[1] : p[1];
+                            string id = p[1] == "first" ? First(st, nk) : nk == EntityKind.staff ? StaffDoing(st, p[1]) ?? p[1] : nk == EntityKind.truck && Enum.TryParse<TruckKind>(p[1], out var tk) ? st.trucks.Find(t => t.kind == tk && t.spawned && t.status != TruckStatus.inTransit && t.status != TruckStatus.completed)?.id ?? p[1] : p[1];
                             var at = WareFlow.Sim.UiModel.Describe.EntityWorldPos(st, WareFlow.Sim.Layout.Site.GetLayout(st), new EntityRef(nk, id));
                             if (at != null)
                             {

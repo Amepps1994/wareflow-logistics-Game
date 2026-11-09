@@ -134,14 +134,14 @@ namespace WareFlow.Game
                 b.bone = (int)(left ? B.footL : B.footR);
                 b.RBox(0.26f, 0.085f, 0.1f, fine ? 0.035f : 0.02f, 0.05f, 0.056f, z, BOOT);
                 if (fine) b.Sphere(1, 0.155f, 0.045f, z, BOOT, 8, 5, PO(sx: 0.05f, sy: 0.04f, sz: 0.05f));
-                b.Box(0.272f, 0.016f, 0.108f, 0.05f, 0.008f, z, SOLE, new GeoBuilder.PartOpts { surface = Surface.Rubber });
+                b.RBox(0.255f, 0.018f, 0.1f, 0.008f, 0.045f, 0.009f, z, SOLE, new GeoBuilder.PartOpts { surface = Surface.Rubber });
                 // the shin in its trouser leg, the boot's cuff round the ankle
                 b.bone = (int)(left ? B.shinL : B.shinR);
                 b.Capsule(0.047f, 0.06f, 0.43f, seg, 0, 0.07f, z, TROUSERS);
                 b.Cyl(0.056f, 0.058f, 0.09f, seg, 0.005f, 0.12f, z, BOOT);
                 // the thigh, fuller at the top
                 b.bone = (int)(left ? B.thighL : B.thighR);
-                b.Capsule(0.06f, 0.08f, 0.44f, seg, 0, 0.445f, z, TROUSERS);
+                b.Capsule(0.064f, 0.085f, 0.44f, seg, 0, 0.445f, z, TROUSERS);
             }
             // the trousers' seat and the belt
             b.bone = (int)B.pelvis;
@@ -321,10 +321,16 @@ namespace WareFlow.Game
             string hair = HAIR_COLORS[People.PersonHash(s.seed ^ 0x2c6b1f, n) % (uint)HAIR_COLORS.Length];
             int style = (int)(People.PersonHash(s.seed ^ 0x6a09e6, n) % 4u);
             string vest = desk ? Sim.Config.Staff.OFFICE_SHIRT[m.role] : GameSettings.VestColor(m.role);
-            var v = new PersonView { key = key };
-            v.scale = 0.94f + 0.12f * (People.PersonHash(s.seed ^ 0x3c6ef3, n) % 1000u) / 1000f;
-            v.root = new GameObject(m.id).transform;
-            v.root.SetParent(dynamicRoot, false);
+            float scale = 0.94f + 0.12f * (People.PersonHash(s.seed ^ 0x3c6ef3, n) % 1000u) / 1000f;
+            return BuildPerson(dynamicRoot, m.id, key, vest, skin, hair, desk, style, scale);
+        }
+
+        /// <summary>A person's rig and its two meshes (near and far, under a LODGroup), standing at rest under its parent.</summary>
+        static PersonView BuildPerson(Transform parent, string name, string key, string vest, string skin, string hair, bool desk, int style, float scale)
+        {
+            var v = new PersonView { key = key, scale = scale };
+            v.root = new GameObject(name).transform;
+            v.root.SetParent(parent, false);
             v.root.localScale = Vector3.one * v.scale;
             for (int i = 0; i < BONES; i++)
             {
@@ -369,6 +375,82 @@ namespace WareFlow.Game
             if (showing == show) return;
             showing = show;
             bone.localScale = show ? Vector3.one : Vector3.zero;
+        }
+
+        /// <summary>
+        /// A person's bones posed: walking at stride `phase` (a full stride every 2π), seated (as a driver, at a desk or on a
+        /// bench), at work in `pose` (the scanning arm nodded by `nod`), or standing.
+        /// </summary>
+        static void Pose(PersonView v, bool walking, bool seated, bool driver, bool desk, bool bench, WorkPose? pose, float phase, float nod)
+        {
+            float sw = Mathf.Sin(phase), cw = Mathf.Cos(phase);
+            var bn = v.bones;
+            // the legs
+            float thighL, thighR, shinL, shinR, footL, footR;
+            if (seated)
+            {
+                float t = driver ? 1.42f : 1.5f;
+                float k = driver ? 1.25f : 1.5f;
+                thighL = thighR = t;
+                shinL = shinR = -k;
+                footL = footR = k - t;
+            }
+            else if (walking)
+            {
+                // the hip swings the thigh; the knee folds through the swing (the leg coming forward) and straightens for
+                // the heel strike; the ankle keeps the foot near level, toe up at the strike and pushing off behind
+                const float HIP_SWING = 0.42f, KNEE = 0.95f;
+                thighL = HIP_SWING * sw;
+                thighR = -HIP_SWING * sw;
+                shinL = -(0.06f + KNEE * Mathf.Pow(Mathf.Max(0, cw), 1.6f));
+                shinR = -(0.06f + KNEE * Mathf.Pow(Mathf.Max(0, -cw), 1.6f));
+                footL = -(thighL + shinL) * 0.75f + 0.12f * Mathf.Max(0, sw);
+                footR = -(thighR + shinR) * 0.75f + 0.12f * Mathf.Max(0, -sw);
+            }
+            else
+            {
+                // standing: knees soft, weight even
+                thighL = thighR = 0.03f;
+                shinL = shinR = -0.06f;
+                footL = footR = 0.03f;
+            }
+            bn[(int)B.thighL].localRotation = Swing(thighL);
+            bn[(int)B.thighR].localRotation = Swing(thighR);
+            bn[(int)B.shinL].localRotation = Swing(shinL);
+            bn[(int)B.shinR].localRotation = Swing(shinR);
+            bn[(int)B.footL].localRotation = Swing(footL);
+            bn[(int)B.footR].localRotation = Swing(footR);
+            // the hips and chest turn against each other with the stride; the chest leans a touch into the walk
+            bn[(int)B.pelvis].localRotation = walking ? Quaternion.Euler(0, -5f * sw, 0) : Quaternion.identity;
+            bn[(int)B.chest].localRotation = walking ? Quaternion.Euler(0, 8f * sw, 0) * Swing(0.05f) : seated && !driver ? Swing(desk ? 0.12f : 0.06f) : Quaternion.identity;
+            bn[(int)B.head].localRotation = walking ? Quaternion.Euler(0, -3f * sw, 0) : Quaternion.identity;
+            // the arms: against the legs while walking, on the wheel at the wheel, on the knees on a bench, forearms on the
+            // desk, by the work at a post (the scanning arm nods with the sim clock, so it holds when the game is paused,
+            // and not at all with reduced motion)
+            float upL, elL, upR, elR;
+            if (driver) { upL = upR = 0.6f; elL = elR = 0.95f; }
+            else if (desk) { upL = upR = 0.42f; elL = elR = 1.15f; }
+            else if (bench) { upL = upR = 0.62f; elL = elR = 0.5f; }
+            else if (pose != null)
+            {
+                var a = ARMS[pose.Value];
+                upR = a.upperR + nod; elR = a.elbowR; upL = a.upperL; elL = a.elbowL;
+            }
+            else if (walking)
+            {
+                upL = -0.34f * sw; upR = 0.34f * sw;
+                elL = 0.22f + 0.32f * Mathf.Max(0, -sw);
+                elR = 0.22f + 0.32f * Mathf.Max(0, sw);
+            }
+            else { upL = upR = 0.02f; elL = elR = 0.14f; }
+            bn[(int)B.upperArmL].localRotation = Swing(upL);
+            bn[(int)B.upperArmR].localRotation = Swing(upR);
+            bn[(int)B.forearmL].localRotation = Swing(elL);
+            bn[(int)B.forearmR].localRotation = Swing(elR);
+            // a scanner in hand at work; a tablet while checking a load; a label while labelling
+            Hold(bn[(int)B.scanner], ref v.scanner, pose != null);
+            Hold(bn[(int)B.tablet], ref v.tablet, pose == WorkPose.check);
+            Hold(bn[(int)B.label], ref v.label, pose == WorkPose.label);
         }
 
         void SyncPeopleModels(GameState s, float alpha)
@@ -433,7 +515,7 @@ namespace WareFlow.Game
                 bool walking = !seated && m.speed > 0.05;
                 // the gait: a full stride (two steps) every 1.5 m walked
                 float phase = (float)m.stride * 4.2f;
-                float sw = Mathf.Sin(phase), cw = Mathf.Cos(phase);
+                float sw = Mathf.Sin(phase);
                 // at their post: posed from their work, turned to face the pallet they scan (never while walking or sitting)
                 var work = seated || walking ? null : WorkPoseOf(s, m);
                 float turn = work != null ? TurnTowards(h, x, z, work.Value.face) : 0;
@@ -441,75 +523,9 @@ namespace WareFlow.Game
                 float bob = walking ? (0.012f - 0.03f * sw * sw) * v.scale : 0;
                 v.root.localPosition = new Vector3(x, y + bob, -z);
                 v.root.localRotation = Quaternion.Euler(0, (h + turn) * Mathf.Rad2Deg, 0);
-                var bn = v.bones;
-                // the legs
-                float thighL, thighR, shinL, shinR, footL, footR;
-                if (seated)
-                {
-                    float t = driver ? 1.42f : 1.5f;
-                    float k = driver ? 1.25f : 1.5f;
-                    thighL = thighR = t;
-                    shinL = shinR = -k;
-                    footL = footR = k - t;
-                }
-                else if (walking)
-                {
-                    // the hip swings the thigh; the knee folds through the swing (the leg coming forward) and straightens for
-                    // the heel strike; the ankle keeps the foot near level, toe up at the strike and pushing off behind
-                    const float HIP_SWING = 0.42f, KNEE = 0.95f;
-                    thighL = HIP_SWING * sw;
-                    thighR = -HIP_SWING * sw;
-                    shinL = -(0.06f + KNEE * Mathf.Pow(Mathf.Max(0, cw), 1.6f));
-                    shinR = -(0.06f + KNEE * Mathf.Pow(Mathf.Max(0, -cw), 1.6f));
-                    footL = -(thighL + shinL) * 0.75f + 0.12f * Mathf.Max(0, sw);
-                    footR = -(thighR + shinR) * 0.75f + 0.12f * Mathf.Max(0, -sw);
-                }
-                else
-                {
-                    // standing: knees soft, weight even
-                    thighL = thighR = 0.03f;
-                    shinL = shinR = -0.06f;
-                    footL = footR = 0.03f;
-                }
-                bn[(int)B.thighL].localRotation = Swing(thighL);
-                bn[(int)B.thighR].localRotation = Swing(thighR);
-                bn[(int)B.shinL].localRotation = Swing(shinL);
-                bn[(int)B.shinR].localRotation = Swing(shinR);
-                bn[(int)B.footL].localRotation = Swing(footL);
-                bn[(int)B.footR].localRotation = Swing(footR);
-                // the hips and chest turn against each other with the stride; the chest leans a touch into the walk
-                bn[(int)B.pelvis].localRotation = walking ? Quaternion.Euler(0, -5f * sw, 0) : Quaternion.identity;
-                bn[(int)B.chest].localRotation = walking ? Quaternion.Euler(0, 8f * sw, 0) * Swing(0.05f) : seated && !driver ? Swing(desk ? 0.12f : 0.06f) : Quaternion.identity;
-                bn[(int)B.head].localRotation = walking ? Quaternion.Euler(0, -3f * sw, 0) : Quaternion.identity;
-                // the arms: against the legs while walking, on the wheel at the wheel, on the knees on a bench, forearms on the
-                // desk, by the work at a post (the scanning arm nods with the sim clock, so it holds when the game is paused,
-                // and not at all with reduced motion)
-                float upL, elL, upR, elR;
                 var pose = work?.pose;
-                if (driver) { upL = upR = 0.6f; elL = elR = 0.95f; }
-                else if (desk) { upL = upR = 0.42f; elL = elR = 1.15f; }
-                else if (bench) { upL = upR = 0.62f; elL = elR = 0.5f; }
-                else if (pose != null)
-                {
-                    var a = ARMS[pose.Value];
-                    float nod = pose == WorkPose.scan && !calm ? Mathf.Sin((float)(s.time * SCAN_RATE) + NumberOf(m.id)) * SCAN_NOD : 0;
-                    upR = a.upperR + nod; elR = a.elbowR; upL = a.upperL; elL = a.elbowL;
-                }
-                else if (walking)
-                {
-                    upL = -0.34f * sw; upR = 0.34f * sw;
-                    elL = 0.22f + 0.32f * Mathf.Max(0, -sw);
-                    elR = 0.22f + 0.32f * Mathf.Max(0, sw);
-                }
-                else { upL = upR = 0.02f; elL = elR = 0.14f; }
-                bn[(int)B.upperArmL].localRotation = Swing(upL);
-                bn[(int)B.upperArmR].localRotation = Swing(upR);
-                bn[(int)B.forearmL].localRotation = Swing(elL);
-                bn[(int)B.forearmR].localRotation = Swing(elR);
-                // a scanner in hand at work; a tablet while checking a load; a label while labelling
-                Hold(bn[(int)B.scanner], ref v.scanner, pose != null);
-                Hold(bn[(int)B.tablet], ref v.tablet, pose == WorkPose.check);
-                Hold(bn[(int)B.label], ref v.label, pose == WorkPose.label);
+                float nod = pose == WorkPose.scan && !calm ? Mathf.Sin((float)(s.time * SCAN_RATE) + NumberOf(m.id)) * SCAN_NOD : 0;
+                Pose(v, walking, seated, driver, desk, bench, pose, phase, nod);
             }
             List<string> gone = null;
             foreach (var kv in personViews) if (!seen.Contains(kv.Key)) (gone ??= new List<string>()).Add(kv.Key);
