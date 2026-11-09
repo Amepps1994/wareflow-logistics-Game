@@ -71,13 +71,13 @@ namespace WareFlow.Sim.UiModel
         public Priority priority;
         /// <summary>The client's supplier it comes from, or the customer it goes to.</summary>
         public string party;
-        /// <summary>"4/9 pallets": off the truck (inbound) or aboard (outbound).</summary>
+        /// <summary>"4/9": pallets off the truck (inbound) or aboard (outbound), of the order's total.</summary>
         public string pallets;
         /// <summary>Pallets moved over the order's total (0..1).</summary>
         public double progress;
         /// <summary>Its door ("Dock 2"), or '' while it has none.</summary>
         public string door;
-        /// <summary>The status chip: "Unloading", "Delayed", "In transit".</summary>
+        /// <summary>The status chip, short enough for a list row: "Unloading", "Delayed", "In transit", "Picking", "Confirmed".</summary>
         public string status;
         public Tone tone;
         /// <summary>"1 h 17 min left", "12 min late", "no deadline"; for a load still at the site, the time left to leave by.</summary>
@@ -215,10 +215,10 @@ namespace WareFlow.Sim.UiModel
                     inbound = inbound,
                     priority = sh.priority,
                     party = inbound ? sh.origin ?? "" : !string.IsNullOrEmpty(sh.customer) ? sh.customer : sh.destination ?? "",
-                    pallets = $"{moved}/{sh.totalPallets} pallets",
+                    pallets = $"{moved}/{sh.totalPallets}",
                     progress = sh.totalPallets > 0 ? Math.Min(1, (double)moved / sh.totalPallets) : 0,
                     door = onWay ? "" : Describe.DoorName(s, doorId),
-                    status = Describe.ShipmentStatusText(sh, s),
+                    status = ChipStatus(s, sh),
                     tone = Describe.ShipmentTone(sh, s),
                     clock = sh.collection ? "no deadline" : clock.countdown,
                     late = clock.late,
@@ -242,6 +242,13 @@ namespace WareFlow.Sim.UiModel
         /// (late or not: nothing at the site can change it now).
         /// </summary>
         public static int Group(OrderBoardRow r) => r.onWay ? 3 : r.late ? 0 : r.hold != null ? 1 : 2;
+
+        /// <summary>
+        /// The status as a list row's chip has room for it: an order still "Order confirmed" is "Picking" once its picking
+        /// has been released, "Confirmed" before; otherwise the order's own status (Describe.ShipmentStatusText, "Delayed" once late).
+        /// </summary>
+        public static string ChipStatus(GameState s, Shipment sh) =>
+            sh.status == ShipmentStatus.orderConfirmed && !Describe.RunningLate(s, sh) ? (sh.released ? "Picking" : "Confirmed") : Describe.ShipmentStatusText(sh, s);
 
         /// <summary>Time left, least first (an infinite one, a collection's, last).</summary>
         static double Compare(double a, double b) => a == b ? 0 : double.IsPositiveInfinity(a) ? 1 : double.IsPositiveInfinity(b) ? -1 : a - b;

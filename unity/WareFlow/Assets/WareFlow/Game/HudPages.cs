@@ -244,7 +244,7 @@ namespace WareFlow.Game
                     string label = r.label.Contains(" · ") ? r.label.Substring(0, r.label.IndexOf(" · ")) : r.label;
                     // the door's mode after its name, unless the name says it already ("Inbound door 1", not "Inbound door 1 (inbound)")
                     string mode = r.mode != DockMode.any && !r.name.StartsWith(r.mode.ToString(), System.StringComparison.OrdinalIgnoreCase) ? $" ({r.mode})" : "";
-                    ListRow(body, r.name + mode, main, label, r.tone, r.progress, r.cargo, () => Select(new EntityRef(EntityKind.dock, id)), selected?.kind == EntityKind.dock && selected.id == id, Tone.good, r.truckId != null ? Theme.ToneFill(r.tone) : (Color?)null);
+                    PointsAt(ListRow(body, r.name + mode, main, label, r.tone, r.progress, r.cargo, () => Select(new EntityRef(EntityKind.dock, id)), selected?.kind == EntityKind.dock && selected.id == id, Tone.good, r.truckId != null ? Theme.ToneFill(r.tone) : (Color?)null), new EntityRef(EntityKind.dock, id));
                 }
             else if (fleetTab == "forklifts")
                 foreach (var r in Views.ForkliftRows(s))
@@ -252,7 +252,7 @@ namespace WareFlow.Game
                     string id = r.id;
                     // nobody aboard: said in bold amber, as the original's noCrew
                     string op = r.@operator == "No operator" ? StylePa.Strong("No operator", Theme.Amber700) : r.@operator.Split(' ')[0];
-                    ListRow(body, $"{r.id} · {op}", r.activity, r.status, r.tone, r.battery / 100, $"{(r.status == "Charging" ? "⚡ " : "")}{r.battery}%", () => Select(new EntityRef(EntityKind.forklift, id)), selected?.kind == EntityKind.forklift && selected.id == id, r.battery < 20 ? Tone.bad : r.battery < 40 ? Tone.warn : Tone.good);
+                    PointsAt(ListRow(body, $"{r.id} · {op}", r.activity, r.status, r.tone, r.battery / 100, $"{(r.status == "Charging" ? "⚡ " : "")}{r.battery}%", () => Select(new EntityRef(EntityKind.forklift, id)), selected?.kind == EntityKind.forklift && selected.id == id, r.battery < 20 ? Tone.bad : r.battery < 40 ? Tone.warn : Tone.good), new EntityRef(EntityKind.forklift, id));
                 }
             else if (fleetTab == "orders") OrdersList(body, board);
             else
@@ -270,7 +270,7 @@ namespace WareFlow.Game
                 foreach (var r in truckRows)
                 {
                     string id = r.id;
-                    ListRow(body, $"{r.id} {(r.direction == TruckDirection.inbound ? "↓" : "↑")}", $"{r.carrier} · {r.where}", r.status, r.tone, r.progress, r.eta, () => Select(new EntityRef(EntityKind.truck, id)), selected?.kind == EntityKind.truck && selected.id == id);
+                    PointsAt(ListRow(body, $"{r.id} {(r.direction == TruckDirection.inbound ? "↓" : "↑")}", $"{r.carrier} · {r.where}", r.status, r.tone, r.progress, r.eta, () => Select(new EntityRef(EntityKind.truck, id)), selected?.kind == EntityKind.truck && selected.id == id), new EntityRef(EntityKind.truck, id));
                 }
                 // a link under the list (Panel.module.css .link: bold blue, underlined under the pointer)
                 var link = StylePa.Link("Dock schedule: move booked arrivals", () => OpenTab(HudTab.schedule), $"Booked arrivals you can move to quieter quarter-hours ({Keybinds.Cap("schedule")})");
@@ -306,10 +306,13 @@ namespace WareFlow.Game
                 string id = r.id;
                 string rush = r.priority != Priority.standard ? $"{r.priority.ToString().ToUpperInvariant()} · " : "";
                 string where = r.door != "" ? $" · {r.door}" : "";
-                string main = r.hold ?? $"{rush}{r.party} · {r.pallets}{where}";
+                // the pallets first, so the count shows however narrow the row ("2/5 · Northgate Retail · Dock 2")
+                string main = r.hold ?? $"{r.pallets} · {rush}{r.party}{where}";
                 bool on = selected?.kind == EntityKind.shipment && selected.id == id;
-                ListRow(body, $"{id} {(r.inbound ? "↓" : "↑")}", main, r.status, r.tone, r.progress, r.clock, () => Select(new EntityRef(EntityKind.shipment, id)), on,
+                var row = ListRow(body, $"{id} {(r.inbound ? "↓" : "↑")}", main, r.status, r.tone, r.progress, r.clock, () => Select(new EntityRef(EntityKind.shipment, id)), on,
                     r.late ? Tone.bad : Tone.good, r.hold != null ? Theme.ToneFill(r.holdTone) : (Color?)null);
+                // the pointer on an order marks its truck in the world, while it has one there
+                if (r.truckId != null) PointsAt(row, new EntityRef(EntityKind.truck, r.truckId));
             }
         }
 
@@ -323,7 +326,7 @@ namespace WareFlow.Game
         /// its whole figure ("waiting 1 h 40 min") however wide, and the line between them gives way, ending in an
         /// ellipsis, at any interface size.
         /// </summary>
-        static void ListRow(VisualElement parent, string name, string main, string chip, Tone tone, double? bar, string end, System.Action onClick, bool on, Tone barTone = Tone.good, Color? dot = null, VisualElement lead = null)
+        static VisualElement ListRow(VisualElement parent, string name, string main, string chip, Tone tone, double? bar, string end, System.Action onClick, bool on, Tone barTone = Tone.good, Color? dot = null, VisualElement lead = null)
         {
             var r = Ui.Row(6);
             StylePa.ListRow(r, parent, 40, on, false);
@@ -368,6 +371,34 @@ namespace WareFlow.Game
             c.style.maxWidth = 92;
             Ui.Kids(r, n, Ui.Grow(mainCell), c, tail);
             parent.Add(StylePa.Click(r, onClick, null, on ? Theme.Blue50 : Theme.Ink50));
+            return r;
+        }
+
+        /// <summary>The thing in the world each list row stands for (rows of the panel drawn now), so the pointer on a row marks it there.</summary>
+        readonly Dictionary<VisualElement, EntityRef> rowPoints = new Dictionary<VisualElement, EntityRef>();
+
+        /// <summary>A list row stands for this thing in the world: with the pointer on the row, the world marks it as it marks a thing under the pointer.</summary>
+        void PointsAt(VisualElement row, EntityRef e)
+        {
+            if (row != null && e != null) rowPoints[row] = e;
+        }
+
+        /// <summary>
+        /// The thing the list row under the pointer stands for, or null when the pointer is on no such row. Found by picking
+        /// the panel every frame (as the hover hints are), not by enter and leave events, which a panel drawn again a few
+        /// times a second would lose.
+        /// </summary>
+        EntityRef RowPointedAt()
+        {
+            if (rowPoints.Count == 0 || panel == null || panel.style.display == DisplayStyle.None) return null;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            var p = doc != null && doc.rootVisualElement != null ? doc.rootVisualElement.panel : null;
+            if (mouse == null || p == null) return null;
+            var pos = mouse.position.ReadValue();
+            var at = RuntimePanelUtils.ScreenToPanel(p, new Vector2(pos.x, Screen.height - pos.y));
+            for (var e = p.Pick(at); e != null && e != panelBody; e = e.parent)
+                if (rowPoints.TryGetValue(e, out var r)) return r;
+            return null;
         }
 
         void Tracking(VisualElement c, GameState s)

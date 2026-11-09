@@ -85,6 +85,18 @@ namespace WareFlow.Game
                     QuickSave();
                     Debug.Log($"WareFlow HUD shot: quicksave -> slot {runner.Slot}{(runner.SaveError != null ? $", failed: {runner.SaveError}" : runner.CanSave ? ", saved" : ", not saved (no slot)")}");
                     return true;
+                case "rowpoint":
+                    // as the pointer resting on the Nth row (from 0) of the panel's lists marks its thing in the world
+                    // ("rowpoint:2"); "rowpoint:off" lets the pointer decide again
+                    shotRowPoint = null;
+                    if (int.TryParse(arg, out int nth) && nth >= 0)
+                    {
+                        int k = 0;
+                        foreach (var kv in rowPoints)
+                            if (k++ == nth) shotRowPoint = kv.Value;
+                    }
+                    Debug.Log($"WareFlow HUD shot: rowpoint:{arg} -> {(shotRowPoint != null ? $"{shotRowPoint.kind} {shotRowPoint.id}" : "none")} of {rowPoints.Count} rows");
+                    return true;
                 case "fleet":
                     // the Overview's list of docks, forklifts, trucks or orders ("fleet:orders"), as its options pick it
                     fleetTab = arg;

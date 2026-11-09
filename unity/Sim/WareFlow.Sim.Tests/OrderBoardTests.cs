@@ -57,7 +57,8 @@ namespace WareFlow.Sim.Tests
                     Assert.Equal(Describe.RunningLate(s, sh), r.late);
                     Assert.Equal(Describe.OnItsWay(s, sh), r.onWay);
                     Assert.Equal(Group(r), OrderViews.Group(r));
-                    Assert.Equal(Describe.ShipmentStatusText(sh, s), r.status);
+                    // the chip: the order's own status, but "Order confirmed" short for a row ("Picking" once released)
+                    Assert.Equal(sh.status == ShipmentStatus.orderConfirmed && !r.late ? (sh.released ? "Picking" : "Confirmed") : Describe.ShipmentStatusText(sh, s), r.status);
                     Assert.Equal(OrderViews.Lines(s, sh).hold?.text, r.hold);
                     Assert.InRange(r.progress, 0, 1);
                 }
@@ -107,7 +108,7 @@ namespace WareFlow.Sim.Tests
             Assert.NotNull(row);
             Assert.False(row.inbound);
             Assert.Equal(!string.IsNullOrEmpty(sh.customer) ? sh.customer : sh.destination, row.party);
-            Assert.Equal($"{sh.loaded}/{sh.totalPallets} pallets", row.pallets);
+            Assert.Equal($"{sh.loaded}/{sh.totalPallets}", row.pallets);
             // its pallets are staged at its planned door, and its truck has none yet
             Assert.Equal(Describe.DoorName(s, sh.plannedDock), row.door);
             Assert.Equal(Describe.Clock(s, sh).countdown, row.clock);
