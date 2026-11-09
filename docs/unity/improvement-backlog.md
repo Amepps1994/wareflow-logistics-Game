@@ -90,6 +90,24 @@ section 9.
 | PAUSE-MORE | Pause while reading also covers Goals, the day report and the guided shift's reading cards | done |
 | TAB-KEYS | A key for every tab (M J K T U P, with G and B) | done |
 
+## 3c. After 2.2.0, phase 3: Steam-ready build (2026-11-09)
+
+The plan's third phase, on the same branch. No Steamworks code, nothing uploaded or published, no simulation or save
+change. Report and pictures in [briefs/next-2.3/phase-3-steam-ready.md](../../briefs/next-2.3/phase-3-steam-ready.md);
+evidence in the [implementation log](implementation-log.md), section 10.
+
+| ID | Item | Result |
+| --- | --- | --- |
+| STEAM-CHANNEL | A Steam copy (BuildTools.Steam) with no GitHub update check; a build stamp in every player | done |
+| DATA-PIN | The data folder pinned to LocalLow\WareFlow\WareFlow whatever the company name becomes | done; the folder did not move |
+| STEAM-DEPOT | Depot staging, 16 checks, a manifest, SteamPipe scripts with the upload gate (pwsh 7) | done; nothing uploaded |
+| PROBLEM-REPORT | Settings → Advanced → Save a report, and a notice after a crash; local only, paths and user name taken out | done |
+| HIDE-HUD | X hides the HUD for screenshots | done |
+| SAVE-CHECK | `-wareflowSaveCheck`: save, reload and compare at five points in the real player | done; 5/5 |
+| INV-WATCH | The invariants in one file, run in the game with developer tools on, shown in the debug panel | done |
+| SOAK-GATE | `soak --gate` with a memory reading and `--max-growth-mb` | done |
+| STEAM-DOCS | docs/steam rewritten for the Unity game; the store draft corrected | done; store text waits for Andrew |
+
 ## 4. Next stages (recommended order, after stage 2)
 
 | ID | Item | Pri | Effort | Flags | Risk | Depends on |
@@ -102,8 +120,8 @@ section 9.
 | FIN-1 | **Done in next-2.3 (section 3b).** Finances: today's purchases and rewards, margin %, penalties at risk on late-running shipments; the ledger's 80-line limit stated | P2 | S | — | player-facing correctness | — |
 | UPG-1 | **Done in the play-through pass (section 3a), without the payback estimate** (the forecast gives load, not revenue). Upgrade cards state the running cost they add and a payback estimate | P2 | S | — | gameplay depth | — |
 | WORK-1 | Forklift and person panels: job ETA, remaining route and utilisation today | P2 | S | — | gameplay depth | — |
-| INV-WATCH | Run the invariants check in the game when developer tools are on, and show violations in the debug panel | P1 | S | — | production readiness | — |
-| SOAK-GATE | `wareflow-sim soak 30 --gate` exits 1 on stuck work, invariant violations, game over or memory growth | P2 | S | — | production readiness | — |
+| INV-WATCH | **Done in next-2.3 (section 3c).** Run the invariants check in the game when developer tools are on, and show violations in the debug panel | P1 | S | — | production readiness | — |
+| SOAK-GATE | **Done in next-2.3 (section 3c).** `wareflow-sim soak 30 --gate` exits 1 on stuck work, invariant violations, game over or memory growth | P2 | S | — | production readiness | — |
 | REND-1 | **Partly done in the play-through pass (section 3a): SSAO and cascades per preset.** Instancing or batching for pallets, loads, rollers and trays; SSAO and cascades per quality preset | P2 | M | — | scalability | PERF-BENCH |
 | ART-1 | **Partly done in the play-through pass (section 3a): the two-stage mast and the high-bay lamps; prop thinning left.** Two-stage forklift mast; modelled high-bay fixtures; per-zoom prop thinning (art bible section 8) | P2 | S–M | — | visual consistency | — |
 | TUT-PICK | The guided shift shows one pick from the holding rows to the staging lane (the express order starts pre-picked today) | P2 | M | SIM | gameplay depth | — (D-PARITY b decided) |

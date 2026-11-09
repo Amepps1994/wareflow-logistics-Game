@@ -445,3 +445,58 @@ Not run: a person playing; a bench (no rendering change).
 Every commit is a plain commit on the branch; revert newest first (`b60b317` the review fixes, then `9860952`,
 `8e5687b`, `b6be146`, `c0ee8c1`, `bd3354c`, `81f0c6d`, `1d1dbe4`). No save field, setting default or simulation
 behaviour changed, so nothing else needs undoing.
+
+## 10. After 2.2.0, phase 3: Steam-ready build (2026-11-09)
+
+The plan's third phase, on branch `claude/project-thread-bn7eyw` in `.worktrees\next-2.3`, built on Andrew's PC.
+Report and pictures: [briefs/next-2.3/phase-3-steam-ready.md](../../briefs/next-2.3/phase-3-steam-ready.md). No
+Steamworks code; nothing uploaded, published or pushed.
+
+### 10.1 How the work was done
+
+1. Read-only research per item against the code (Player Settings and the data folder, the 1.x Steam scripts, Unity's
+   logs, the two Invariants copies, Soak.cs), then the items built in one worktree and committed together (`ab6ab63`),
+   with the Unity project compiled and both players built.
+2. An independent review of the whole phase: one reviewer per item and a skeptic per finding; 8 confirmed, fixed in
+   `1481f4a` (code, with a test) and `c0fc573` (docs). Checking the fixes on a real staged depot found the manifest's
+   build time written in the invariant culture's date form, fixed in `e715a5d`.
+3. The suite, acceptance and peaks on the tip; the Steam player rebuilt from `c0fc573`, smoked, save-checked, staged,
+   and the SteamPipe scripts run as a preview and as an upload with made-up IDs, the upload gate tried with the wrong
+   build stamps.
+
+### 10.2 What changed (by item)
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Steam channel | `Game/BuildChannel.cs`, `Game/UpdateCheck.cs` (Offered), `Editor/BuildTools.cs` (Steam, WriteStamp), `Hud.cs`, `HudTitle.cs`; `SteamBuildTests` | VERIFIED (tests, both players, picture) |
+| Data folder | `Game/DataFolder.cs`, `GameRunner.cs` (DataDir, SaveDir), `WindowState.cs`, `Installer/WareFlow.nsi` (comments); `SteamBuildTests` | VERIFIED (tests); the folder is 2.2.0's |
+| Depot and SteamPipe | `unity/Steam/SteamDepot.psm1`, `steam-depot.ps1`, `steam-validate.ps1`, `steampipe-scripts.ps1`, `steam-selftest.ps1`; `steam/steamworks-templates`; `SteamDepotScriptTests` | VERIFIED (self-test 111/111, real depot, upload gate) |
+| Problem report | `Game/ProblemReport.cs`, `ProblemReporter.cs`, `HudProblemReport.cs`, `WinFileDialog.cs` (SaveZip), `HudTitle.cs`, `HudProfile.cs`; `ProblemReportTests` | VERIFIED (tests, HudShot zip, pictures); not tried after a real crash |
+| Hide HUD | `Game/HudHide.cs`, `HudKeys.cs`, `HudControls.cs` (hideHud, X), `HudTooltip.cs`, `HudLabels.cs`; `HudHideTests` | VERIFIED (tests, pictures); not tried by hand |
+| Save check | `Game/SaveCheck.cs`, `SaveCompare.cs`, `GameRunner.cs` (ReloadSlot, PutOnScreen); `SaveCompareTests` | VERIFIED (5/5 in the Steam player) |
+| Bookkeeping checks | `Sim/Simulation/Invariants.cs` (one copy; the tools' and tests' copies deleted), `Sim/UiModel/InvariantWatch.cs`, `Game/HudDebug.cs`; `InvariantWatchTests`, `InvariantsTests` | VERIFIED (tests, pictures) |
+| Soak gate | `Tools/Commands/Soak.cs`, `Tools/Lib/SoakGate.cs`; `SoakGateTests` | VERIFIED (tests, runs, refusals) |
+| Docs | `docs/steam/*` (README new), `unity/README.md`, `docs/unity/architecture-map.md`; `SteamDocsTests` | VERIFIED (tests) |
+
+### 10.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite on the review fixes (`c0fc573`) | **1051 passed, 23 skipped, 0 failed of 1074** (28 min); phase 1 ended at 974 | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 426 of 426 values equal the baseline | VERIFIED |
+| `unity/Steam/steam-selftest.ps1` | 111 of 111 cases | VERIFIED |
+| Game code compiles against Unity 6000.6.8f1 | 0 warnings, 0 errors | VERIFIED |
+| Windows and Steam players, `-wareflowSmoke` | 103 MB each; picture written, 0 errors logged | VERIFIED |
+| `-wareflowSaveCheck` in the Steam player | 5 of 5 points identical, 0 errors logged | VERIFIED |
+| Steam depot from the final player | 191 files, 103.2 MB; 15 of 16 checks pass, the 16th (code signing) a warning | VERIFIED |
+| Upload gate | passes the player built at `c0fc573`; refuses no stamp, a dirty build, an unknown commit, a commit off the branch, changed code | VERIFIED |
+| Problem report zip | the Windows user name 0 times (4 before the fix) | VERIFIED |
+| HudShot pictures | 4 in `briefs/next-2.3/pictures` (09 to 12) | VERIFIED |
+
+Not run: a real upload (needs the App ID and Andrew), the game installed by Steam, a person playing.
+
+### 10.4 Rollback
+
+Revert newest first: the report, `e715a5d`, `c0fc573`, `1481f4a`, `ab6ab63`. No save field, setting default or
+simulation behaviour changed. The data folder is the one 2.2.0 used, so reverting moves nothing.

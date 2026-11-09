@@ -64,7 +64,7 @@ Readings for the playtest (to confirm or refute with people, not conclusions):
 3. Before signing a new contract, explain in their own words what the workload bar means.
 4. Buy an upgrade and point at its effect in the world or the UI (the card's workload line, the ping).
 5. Resolve or explain a late shipment, and a forklift held up in traffic (its panel now says why).
-6. Switch between day and night, turn and zoom the camera, fold a decision card, hide the HUD (V).
+6. Switch between day and night, turn and zoom the camera, fold a decision card, hide the HUD (X).
 7. Save, quit, continue, and say what the next business goal is.
 8. Explain how to unlock and afford a second site (or do it).
 9. At about 30, 90 and 180 minutes, say whether it felt active, repetitive, confusing or rewarding.

@@ -5,6 +5,8 @@ with no change to how the game plays: nothing under `Sim/Systems`, `Sim/Commands
 save format is the same, and no setting changed its default. Built on Andrew's PC in `.worktrees\next-2.3`, branch
 `claude/project-thread-bn7eyw`, off main `80ca2c3` (2.2.0). Nothing is pushed.
 
+Phase 3 (Steam-ready build) has its own report: [phase-3-steam-ready.md](phase-3-steam-ready.md).
+
 ## What changed
 
 1. **The dock panel says truly why a docked truck's jobs have no forklift** (WAIT-1). 2.2.0 said "N forklifts are free
@@ -47,7 +49,7 @@ save format is the same, and no setting changed its default. Built on Andrew's P
 
 ## How it was checked
 
-- **Simulation suite** (`unity/Sim/test.ps1`): **974 passed, 0 failed**, 23 skipped (the fixture recorders), of 997, in 27 minutes, on the tip `b60b317`. 2.2.0 had 925; the 49 new tests cover the
+- **Simulation suite** (`unity/Sim/test.ps1`): **974 passed, 0 failed**, 23 skipped (10 fixture recorders, and 13 tests from the 1.x game whose subject is its old React screens or 3D renderer), of 997, in 27 minutes, on the tip `b60b317`. 2.2.0 had 925; the 49 new tests cover the
   wait text, finances, the confirm, the report link, the guided shift's words and edges, and Pause while reading.
 - **`wareflow-sim acceptance`**: 19/19.
 - **`wareflow-sim peaks`** against `tests/fixtures/peaks/baseline-hub.json`: gates pass, and all 426 values (gates,
