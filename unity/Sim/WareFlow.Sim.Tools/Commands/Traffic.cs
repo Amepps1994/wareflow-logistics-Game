@@ -707,7 +707,7 @@ namespace WareFlow.Sim.Tools
                 }
                 if (i % 30 == 0)
                 {
-                    foreach (var v in Invariants.Check(S())) if (res.violations.Count < 20) res.violations.Add($"{Format.ClockString(S().time)} {v}");
+                    foreach (var v in Invariants.CheckInvariants(S())) if (res.violations.Count < 20) res.violations.Add($"{Format.ClockString(S().time)} {v}");
                 }
             }
             res.tickMs = t0.Elapsed.TotalMilliseconds / ticks;

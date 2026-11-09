@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using WareFlow.Sim.Config;
 using WareFlow.Sim.Save;
 using WareFlow.Sim.Systems;
+using WareFlow.Sim.UiModel;
 
 namespace WareFlow.Sim.Tools
 {
@@ -72,7 +72,6 @@ namespace WareFlow.Sim.Tools
         public double unbooked;
         public int unbookedCount;
 
-        static readonly Regex REWARD = new Regex(@"^(Goal: |Day \d+ target$)", RegexOptions.CultureInvariant);
 
         public static double Pct(List<double> xs, double p)
         {
@@ -219,7 +218,9 @@ namespace WareFlow.Sim.Tools
 
         /// <summary>
         /// Every dollar the company's cash moves is in some site's books: revenue, running costs, fees and wages, penalties,
-        /// or (only in the ledger) a purchase, a goal's or a day target's reward. A move with no entry for it is an economy fault.
+        /// or (only in the ledger) a purchase or a forklift sold back, a reward paid straight into the cash (a goal, a
+        /// milestone, a day target, the yearly peak's bonus: FinanceViews.IsReward, the HUD's own test) or the rescue loan
+        /// paid in or repaid. A move with no entry for it is an economy fault.
         /// </summary>
         void Conservation(double cash, List<Simulation> sims)
         {
@@ -235,7 +236,7 @@ namespace WareFlow.Sim.Tools
                 for (int i = from; i < e.ledger.Count; i++)
                 {
                     var l = e.ledger[i];
-                    if (l.kind == LedgerKind.purchase || (l.kind == LedgerKind.revenue && REWARD.IsMatch(l.label ?? ""))) booked += l.amount;
+                    if (l.kind == LedgerKind.purchase || l.kind == LedgerKind.loan || FinanceViews.IsReward(l)) booked += l.amount;
                 }
                 books[sim.state.siteId] = (e.revenueTotal, e.costsTotal, e.penaltiesTotal, e.ledger.Count > 0 ? e.ledger[e.ledger.Count - 1] : null);
             }
@@ -257,7 +258,7 @@ namespace WareFlow.Sim.Tools
 
         void Checks(GameState s)
         {
-            var bad = Invariants.Check(s);
+            var bad = Invariants.CheckInvariants(s);
             invariantCount += bad.Count;
             foreach (var b in bad) if (invariants.Count < 6) invariants.Add($"d{s.day} {Clock(s.time)} {s.siteId}: {b}");
             // a job for a pallet, truck or order that has gone, still there ten game minutes later

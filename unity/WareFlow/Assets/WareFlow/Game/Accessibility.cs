@@ -90,62 +90,136 @@ namespace WareFlow.Game
         // Pause while reading
 
         /// <summary>
-        /// Pause while reading: the game stops when a full page or a dialog opens over it (the controls help, Settings over
-        /// the game) and goes on at the speed it had once that closes. It never fights the player: a game they had paused
-        /// stays paused, and a speed they pick while the page is open stands until the page closes. A pause someone else
-        /// holds (a decision waiting, with Pause for decisions) is held on while the page is open and left to them once it
-        /// closes. Turning the setting on with a page open pauses at once; turning it off lets go.
+        /// What is open over the game for the player to read, any of them at once: the controls help, Settings over the
+        /// game, the Goals page, the day report and the guided shift's card on a step with nothing to do in the world.
+        /// </summary>
+        [Flags]
+        public enum ReadingPages
+        {
+            none = 0,
+            /// <summary>The controls help (H).</summary>
+            help = 1,
+            /// <summary>Settings over the game (the top bar's gear).</summary>
+            settings = 2,
+            /// <summary>The Goals tab's page in the panel, with nothing selected over it and the panel not collapsed.</summary>
+            goals = 4,
+            /// <summary>The end-of-day report's card in the left column.</summary>
+            dayReport = 8,
+            /// <summary>The guided shift's card on a step to read (TutorialCopy.ReadingStep): the welcome, the tab steps and growing.</summary>
+            guide = 16,
+        }
+
+        /// <summary>The pages Pause while reading counts as open: none behind the title screen, whatever was left open there.</summary>
+        public static ReadingPages PagesOpen(bool inTitle, bool help, bool settings, bool goals, bool dayReport, bool guide)
+        {
+            if (inTitle) return ReadingPages.none;
+            var p = ReadingPages.none;
+            if (help) p |= ReadingPages.help;
+            if (settings) p |= ReadingPages.settings;
+            if (goals) p |= ReadingPages.goals;
+            if (dayReport) p |= ReadingPages.dayReport;
+            if (guide) p |= ReadingPages.guide;
+            return p;
+        }
+
+        /// <summary>
+        /// Pause while reading: the game stops when a page opens over it for the player to read (<see cref="ReadingPages"/>)
+        /// and goes on at the speed it had once the pages it stopped for have closed. It never fights the player: a game they
+        /// had paused stays paused, and a speed they pick while a page is open stands until it closes or another page opens.
+        /// A page opening with another open already is a page opening too: it pauses a game the player set running with the
+        /// other one open, and that pause ends when the new page closes, with the other still open; pages opened while the
+        /// game is paused for one are read in the same pause. A pause someone else holds (a decision waiting, with Pause for
+        /// decisions) is held on while a page is open and left to them once it closes. Turning the setting on with a page
+        /// open pauses at once; turning it off lets go.
         /// </summary>
         public sealed class ReadingPause
         {
             public enum Act { none, pause, resume }
 
-            /// <summary>The game is paused for the page (and the speed it had is the one to go back to).</summary>
+            /// <summary>The game is paused for a page (and the speed it had is the one to go back to).</summary>
             public bool Held { get; private set; }
 
-            bool wasReading, wasOn, waived;
+            /// <summary>The pages open at the last step, and the ones the pause held now is for (those it began for, and any opened since).</summary>
+            ReadingPages wasOpen, heldFor;
+            /// <summary>The pages the player chose to run the game with (set going again with them open), while they stay open.</summary>
+            ReadingPages waivedPages;
+            bool wasOn, waived;
 
             /// <summary>Another career on screen: whatever was held belonged to the last one.</summary>
             public void Reset()
             {
                 Held = false;
+                heldFor = ReadingPages.none;
+                waivedPages = ReadingPages.none;
                 waived = false;
             }
 
+            /// <summary>One frame with a single page, open or not, as <see cref="Step(bool, ReadingPages, int, bool, bool)"/> takes it.</summary>
+            public Act Step(bool on, bool reading, int speed, bool playing, bool othersHold) =>
+                Step(on, reading ? ReadingPages.help : ReadingPages.none, speed, playing, othersHold);
+
             /// <summary>
-            /// One frame: the setting, whether a page is open, the game's speed now (0 paused), whether a career is being
-            /// played (not the title screen) and whether another pause is waiting. Says whether to pause, go on at the
-            /// speed from before, or leave the speed alone.
+            /// One frame: the setting, the pages open now (<see cref="PagesOpen"/>), the game's speed now (0 paused), whether a
+            /// career is being played (not the title screen) and whether another pause is waiting. Says whether to pause, go
+            /// on at the speed from before, or leave the speed alone.
             /// </summary>
-            public Act Step(bool on, bool reading, int speed, bool playing, bool othersHold)
+            public Act Step(bool on, ReadingPages pages, int speed, bool playing, bool othersHold)
             {
-                bool opened = reading && !wasReading, turnedOn = on && !wasOn;
-                wasReading = reading;
-                wasOn = on;
-                if (!reading || turnedOn) waived = false;
-                // behind the title screen nothing changes; back on the same career a hold is let go once the page is shut
+                // behind the title screen nothing changes, not even what it remembers: back on the same career, a page still
+                // open is not a page opening (the player's speed with it stands), one shut meanwhile is shut, and a hold is
+                // let go once its pages are
                 if (!playing) return Act.none;
+                bool reading = pages != ReadingPages.none;
+                var opened = pages & ~wasOpen;
+                bool turnedOn = on && !wasOn;
+                wasOpen = pages;
+                wasOn = on;
+                waivedPages &= pages;
+                // a speed the player picked stands until its pages are shut, or another page opens
+                if (!reading || turnedOn || opened != ReadingPages.none) waived = false;
                 if (Held)
                 {
-                    // the player picked a speed: theirs until the page closes
+                    // the player picked a speed: theirs until a page opens or they are all shut
                     if (speed != 0)
                     {
                         Held = false;
+                        heldFor = ReadingPages.none;
                         waived = true;
+                        waivedPages = pages;
                         return Act.none;
                     }
-                    if (on && reading) return Act.none;
+                    // a page opened while paused for another is read in the same pause
+                    heldFor |= opened;
+                    if (on && (pages & heldFor) != ReadingPages.none) return Act.none;
                     Held = false;
+                    heldFor = ReadingPages.none;
                     return othersHold ? Act.none : Act.resume;
                 }
                 if (!on || !reading || waived) return Act.none;
-                if ((opened || turnedOn) && speed != 0)
+                if ((opened != ReadingPages.none || turnedOn) && speed != 0)
                 {
                     Held = true;
+                    // turned on with pages open: for all of them; otherwise for the ones that opened
+                    heldFor = turnedOn ? pages : opened;
                     return Act.pause;
                 }
-                // a decision's pause, kept while the page is open (its own resume waits for the page)
-                if (speed == 0 && othersHold) Held = true;
+                // running with its pages open and none new: the player's choice (they set it going again, or the pause
+                // for another page ended), which stands as a speed picked while held does, so a decision's pause later is
+                // left to the decision
+                if (speed != 0)
+                {
+                    waived = true;
+                    waivedPages = pages;
+                    return Act.none;
+                }
+                // a decision's pause, kept while a page is open (its own resume waits for the page); not for one the player
+                // chose to run the game with
+                var hold = pages & ~waivedPages;
+                if (speed == 0 && othersHold && hold != ReadingPages.none)
+                {
+                    Held = true;
+                    heldFor = hold;
+                }
                 return Act.none;
             }
         }

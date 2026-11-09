@@ -1,5 +1,10 @@
 # UI and accessibility QA
 
+> **Electron-era record (1.x).** This audit ran on the 1.x Electron game's web page (DOM contrast, CSS tokens) and is
+> kept as written. The Unity game's HUD is UI Toolkit (`Game/Theme.cs`, with Settings → Accessibility in
+> `Game/HudAccess.cs` and `Game/Accessibility.cs`); this audit has not been repeated on it, and the human checks
+> below are still open.
+
 Targeted checks of readability and controls on the real build. This is **not** a WCAG audit or
 certification: contrast was measured with an automated approximation, and screen readers, colour
 blindness and touch were not tested.

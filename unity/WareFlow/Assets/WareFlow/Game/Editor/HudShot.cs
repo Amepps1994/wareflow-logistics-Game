@@ -200,8 +200,9 @@ namespace WareFlow.Game.EditorTools
                         var rig = Camera.main != null ? Camera.main.GetComponent<CameraRig>() : null;
                         if (rig != null) rig.distance = float.Parse(kv[1], CultureInfo.InvariantCulture);
                     }
-                    // the HUD's own states: account:menu, settings:game, search:TRK, debug:on, help:on, profile:Name|Title|badge,
-                    // rebind:focus:k, buy:extraDock
+                    // the HUD's own states: account:menu, settings:game, search:TRK, debug:on, help:on, hidehud:on (quiet, off),
+                    // profile:Name|Title|badge, rebind:focus:k, buy:extraDock, books:broken (the debug panel's bookkeeping row on
+                    // a broken copy of the site; books:now checks the game), problem:crash (stopped, off, settings, withsave, save)
                     else if (hud.ShotStep(kv[0], kv.Length > 1 ? kv[1] : "")) { }
                     else if (Enum.TryParse<EntityKind>(kv[0], out var kind)) hud.Select(new EntityRef(kind, kv[1] == "first" ? First(runner.Net.Active.state, kind) : kv[1] == "picked" ? picked ?? "" : kv[1]));
                     return;

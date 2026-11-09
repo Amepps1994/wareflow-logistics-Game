@@ -50,9 +50,12 @@ namespace WareFlow.Game
     /// <summary>
     /// The developer tools' debug panel (the original DebugPanel.tsx), shown only with Developer tools on in the settings
     /// and toggled with the backtick key: spawn trucks and work, add cash, finish a task, refill the batteries, clear the
-    /// truck queue, level up, force a contract offer, the game speed, and the simulation's counters. Its commands mark the
-    /// career (DebugCommands). Also the frame counter (the original FpsMeter.tsx: frames a second, bottom centre, with the
-    /// upscaler in use) and the notice that the game is running slowly (the original WorldRenderer's FrameMeter check).
+    /// truck queue, level up, force a contract offer, the game speed, the simulation's counters and the bookkeeping checks
+    /// (Sim/UiModel/InvariantWatch: locks, pallets, jobs, chargers and numbers on every open site every few seconds of real
+    /// time while developer tools are on, panel open or not; read-only, and they do not mark the career). Its commands mark
+    /// the career (DebugCommands). Also the frame counter (the original FpsMeter.tsx: frames a second, bottom centre,
+    /// with the upscaler in use) and the notice that the game is running slowly (the original WorldRenderer's FrameMeter
+    /// check).
     /// </summary>
     public sealed partial class Hud
     {
@@ -70,6 +73,13 @@ namespace WareFlow.Game
         readonly FrameMeter frameMeter = new FrameMeter();
         float fpsShownAt;
         bool fpsBuilt;
+
+        // the bookkeeping checks (Sim/UiModel/InvariantWatch over Sim/Simulation/Invariants): with developer tools on, every
+        // few seconds of real time on every open site, whether the panel is open or not; the panel shows what they found
+        readonly InvariantWatch invariantWatch = new InvariantWatch();
+        Network invariantNet;
+        double invariantMs;
+        Label debugBooks, debugBooksLines;
 
         static readonly string[] DEBUG_STATS = { "tick", "sim s", "trucks", "forklifts", "pallets", "tasks", "shipments", "zone locks", "xp / rep", "next event" };
 
@@ -113,11 +123,12 @@ namespace WareFlow.Game
             GameSettings.Changed += toolsSettingsChanged;
         }
 
-        /// <summary>Every frame (one call from Hud.Update): the search box, the camera toolbar, the debug panel, the frame counter and the slow-running check.</summary>
+        /// <summary>Every frame (one call from Hud.Update): the search box, the camera toolbar, the bookkeeping checks, the debug panel, the frame counter and the slow-running check.</summary>
         void UpdatePlayerTools(GameState s)
         {
             UpdateSearch(s);
             UpdateCameraBar();
+            UpdateBookkeeping();
             UpdateDebugPanel(s);
             UpdateFrameMeter(s);
         }
@@ -147,9 +158,9 @@ namespace WareFlow.Game
         /// <summary>The upscaler in use and its render scale, for the frame counter ('' while drawing plainly, and in the editor, where the render settings are left alone).</summary>
         static string UpscaleLabel()
         {
-            if (Application.isEditor || GameSettings.Upscaler == "off") return "";
+            if (Application.isEditor) return "";
             float scale = GraphicsQuality.RenderScale;
-            return scale < 0.999f ? $"FSR {Mathf.RoundToInt(scale * 100)}%" : "";
+            return UpscalerChoice.Label(UpscalerChoice.Resolve(GameSettings.Upscaler, scale), scale);
         }
 
         /// <summary>A software rasteriser draws the world (no GPU): only a lower Graphics setting helps then.</summary>
@@ -297,6 +308,7 @@ namespace WareFlow.Game
             }
             debugPanel.Add(stats);
             BuildMeshCount(debugPanel);
+            BuildBookkeeping(debugPanel);
 
             // .ok / .fail: the last tool's answer
             debugLast = Ui.T("", Theme.FsCaption, StyleTs.DebugOk);
@@ -320,6 +332,8 @@ namespace WareFlow.Game
             if (mouse != null) HudPingAt(ScreenToHud(mouse.position.ReadValue()) + new Vector2(0, -34), r.message, r.ok);
             panelDirty = true;
             debugRefreshAt = 0;
+            // what the tool did to the books, at the next look rather than up to InvariantWatch.INTERVAL later
+            invariantWatch.CheckAt(double.NegativeInfinity);
         }
 
         /// <summary>The backtick key: the debug panel, with developer tools on.</summary>
@@ -364,6 +378,7 @@ namespace WareFlow.Game
             if (t < debugRefreshAt) return;
             debugRefreshAt = t + 0.25f;
             UpdateMeshCount();
+            ShowBookkeeping();
             int pending = 0, active = 0;
             foreach (var k in s.tasks.ValuesInPlace)
             {
@@ -413,6 +428,66 @@ namespace WareFlow.Game
             if (debugMeshes == null) return;
             string v = $"{OwnedMesh.Live} world · {Resources.FindObjectsOfTypeAll<Mesh>().Length} in all";
             if (debugMeshes.text != v) debugMeshes.text = v;
+        }
+
+        // -------------------------------------------------------------------------------------------------------------
+        // The bookkeeping checks (Sim/Simulation/Invariants through Sim/UiModel/InvariantWatch)
+
+        /// <summary>
+        /// A line under the meshes: all in order, or how many problems (and what the latest check cost); under it the
+        /// problems themselves and the first one seen, in the panel's red.
+        /// </summary>
+        void BuildBookkeeping(VisualElement panel)
+        {
+            var row = Ui.Row(6, false);
+            row.style.marginTop = 2;
+            debugBooks = Ui.T("", Theme.FsMeta, Theme.Paper);
+            Ui.Grow(debugBooks);
+            debugBooks.style.unityTextAlign = TextAnchor.UpperRight;
+            var term = Ui.T("bookkeeping", Theme.FsMeta, StyleTs.DebugTerm, false, false);
+            term.style.flexShrink = 0;
+            Ui.Kids(row, term, debugBooks);
+            panel.Add(row);
+            debugBooksLines = Ui.T("", Theme.FsCaption, StyleTs.DebugFail);
+            debugBooksLines.style.marginTop = 4;
+            debugBooksLines.style.display = DisplayStyle.None;
+            panel.Add(debugBooksLines);
+        }
+
+        /// <summary>
+        /// Every frame (UpdatePlayerTools), with developer tools on and a game on screen (not the title screen's world): the
+        /// checks on every open site when they are due (InvariantWatch.INTERVAL seconds of real time apart, so paused too),
+        /// between ticks and read-only. Another career or network starts afresh; the first problem goes to the log once.
+        /// </summary>
+        void UpdateBookkeeping()
+        {
+            var net = runner.Net;
+            if (net == null || runner.InTitle || !DevToolsOn) return;
+            if (!ReferenceEquals(net, invariantNet))
+            {
+                invariantNet = net;
+                invariantWatch.Reset();
+            }
+            double now = Time.unscaledTimeAsDouble;
+            if (!invariantWatch.Due(now)) return;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            string news = invariantWatch.Check(net.States, now);
+            invariantMs = sw.Elapsed.TotalMilliseconds;
+            // a warning, not an error: the smoke and bench runs count logged errors, and this is a finding for a developer
+            if (news != null) UnityEngine.Debug.LogWarning($"WareFlow bookkeeping check: {news}");
+        }
+
+        /// <summary>With the counters (four times a second, only while the panel is open): what the latest check found.</summary>
+        void ShowBookkeeping()
+        {
+            if (debugBooks == null) return;
+            var w = invariantWatch;
+            string v = w.Checks > 0 ? $"{w.Summary} · {Js.Fixed(invariantMs, 1)} ms" : w.Summary;
+            if (debugBooks.text != v) debugBooks.text = v;
+            debugBooks.style.color = w.Count > 0 || w.Error != null ? StyleTs.DebugFail : w.Faulty > 0 ? StyleTs.DebugHead : w.Checks > 0 ? StyleTs.DebugOk : Theme.Paper;
+            string d = w.Detail;
+            if (debugBooksLines.text != d) debugBooksLines.text = d;
+            BarUi.Show(debugBooksLines, d != "");
         }
     }
 }

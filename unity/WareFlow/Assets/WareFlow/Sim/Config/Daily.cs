@@ -10,6 +10,9 @@ namespace WareFlow.Sim.Config
         public int shipments;
         public int late;
         public double net;
+        /// <summary>The day's revenue, and its penalties, claims and detention.</summary>
+        public double revenue;
+        public double penalties;
     }
 
     /// <summary>
@@ -40,18 +43,26 @@ namespace WareFlow.Sim.Config
             public const int streakCap = 4;
             /// <summary>XP for a target met.</summary>
             public const double xp = 50;
+            /// <summary>A clean day: penalties, claims and detention at most this share of the day's revenue, with a punctual day's count of shipments.</summary>
+            public const double cleanShare = 0.03;
+            /// <summary>A takings day: revenue of at least this share of what the clients pay in a day.</summary>
+            public const double revenueShare = 0.9;
         }
 
-        /// <summary>The kinds in the order the days take them: day 1 (the first after the guided shift) asks for shipments.</summary>
-        public static readonly DailyKind[] DAILY_KINDS = { DailyKind.shipments, DailyKind.punctual, DailyKind.profit };
+        /// <summary>
+        /// The kinds in the order the days take them: day 1 (the first after the guided shift) asks for shipments. The clean
+        /// day and the takings day (2.3) come after the first three, so days 1 to 3 ask what they always did.
+        /// </summary>
+        public static readonly DailyKind[] DAILY_KINDS = { DailyKind.shipments, DailyKind.punctual, DailyKind.profit, DailyKind.clean, DailyKind.revenue };
 
         /// <summary>What each kind is called on the card and in its notices.</summary>
         public static readonly Dictionary<DailyKind, string> DAILY_KIND_NAME = new Dictionary<DailyKind, string>
         {
             [DailyKind.shipments] = "Shipments day", [DailyKind.punctual] = "Punctual day", [DailyKind.profit] = "Profit day",
+            [DailyKind.clean] = "Clean day", [DailyKind.revenue] = "Takings day",
         };
 
-        /// <summary>A punctual or profit day is the harder ask, so it pays more.</summary>
+        /// <summary>Every kind but a shipments day is the harder ask, so it pays more.</summary>
         static double KindReward(DailyKind k) => k == DailyKind.shipments ? 1 : 1.25;
 
         /// <summary>The day's kind, in turn.</summary>
@@ -103,6 +114,12 @@ namespace WareFlow.Sim.Config
                 return new DailyTarget { day = day, kind = kind, shipments = 0, onTime = 0, net = net, reward = reward, streak = streak, best = best };
             }
             if (kind == DailyKind.punctual) return new DailyTarget { day = day, kind = kind, shipments = (int)Math.Max(least, JsMath.Round(@base * DAILY.punctualShare)), onTime = DAILY.punctualOnTime, reward = reward, streak = streak, best = best };
+            if (kind == DailyKind.clean) return new DailyTarget { day = day, kind = kind, shipments = (int)Math.Max(least, JsMath.Round(@base * DAILY.punctualShare)), onTime = 0, penaltyShare = DAILY.cleanShare, reward = reward, streak = streak, best = best };
+            if (kind == DailyKind.revenue)
+            {
+                double takings = Math.Max(500, JsMath.Round((BookedValue(list) * DAILY.revenueShare * left) / 250) * 250);
+                return new DailyTarget { day = day, kind = kind, shipments = 0, onTime = 0, revenue = takings, reward = reward, streak = streak, best = best };
+            }
             return new DailyTarget { day = day, kind = kind, shipments = (int)@base, onTime = DAILY.onTime, reward = reward, streak = streak, best = best };
         }
 
@@ -110,7 +127,7 @@ namespace WareFlow.Sim.Config
         public static DailyProgressInfo DailyProgress(IEnumerable<GameState> states, int day)
         {
             int shipments = 0, late = 0;
-            double net = 0;
+            double net = 0, revenue = 0, penalties = 0;
             foreach (var s in states)
             {
                 if (s.day == day)
@@ -118,6 +135,8 @@ namespace WareFlow.Sim.Config
                     shipments += s.metrics.completedToday;
                     late += s.metrics.lateToday;
                     net += s.economy.revenueToday - s.economy.costsToday - s.economy.penaltiesToday;
+                    revenue += s.economy.revenueToday;
+                    penalties += s.economy.penaltiesToday;
                     continue;
                 }
                 var rec = s.economy.days.FindFirst(d => d.day == day);
@@ -126,15 +145,20 @@ namespace WareFlow.Sim.Config
                     shipments += rec.shipments;
                     late += rec.late;
                     net += rec.revenue - rec.costs - rec.penalties;
+                    revenue += rec.revenue;
+                    penalties += rec.penalties;
                 }
             }
-            return new DailyProgressInfo { shipments = shipments, late = late, net = JsMath.Round(net) };
+            return new DailyProgressInfo { shipments = shipments, late = late, net = JsMath.Round(net), revenue = JsMath.Round(revenue), penalties = JsMath.Round(penalties) };
         }
 
         /// <summary>Was the target met: enough shipments with enough of them on time, or (a profit day) the net result.</summary>
         public static bool DailyMet(DailyTarget t, DailyProgressInfo p)
         {
-            if (KindOf(t) == DailyKind.profit) return p.net >= (t.net ?? 0);
+            var kind = KindOf(t);
+            if (kind == DailyKind.profit) return p.net >= (t.net ?? 0);
+            if (kind == DailyKind.revenue) return p.revenue >= (t.revenue ?? 0);
+            if (kind == DailyKind.clean) return p.shipments >= t.shipments && p.penalties <= (t.penaltyShare ?? DAILY.cleanShare) * p.revenue + 1e-9;
             return p.shipments >= t.shipments && (p.shipments - p.late) / (double)Math.Max(1, p.shipments) >= t.onTime - 1e-9;
         }
 
@@ -154,6 +178,16 @@ namespace WareFlow.Sim.Config
             {
                 if (!Num("net")) return null;
                 o.net = (double)d["net"];
+            }
+            if (k2 == DailyKind.revenue)
+            {
+                if (!Num("revenue")) return null;
+                o.revenue = (double)d["revenue"];
+            }
+            if (k2 == DailyKind.clean)
+            {
+                if (!Num("penaltyShare")) return null;
+                o.penaltyShare = (double)d["penaltyShare"];
             }
             return o;
         }

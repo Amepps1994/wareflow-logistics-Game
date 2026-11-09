@@ -207,6 +207,9 @@ namespace WareFlow.Game
             return foot;
         }
 
+        /// <summary>The terms the player has picked on each open offer's card (as offered until they pick), kept across the panel's rebuilds.</summary>
+        readonly Dictionary<string, TermsChoice> offerTerms = new Dictionary<string, TermsChoice>();
+
         void OfferCardView(VisualElement parent, OfferCard o)
         {
             var cmd = runner.Commands;
@@ -227,6 +230,41 @@ namespace WareFlow.Game
                 terms.Add(r);
             }
             box.Add(terms);
+            // the terms to sign on: as offered, strict or relaxed (a new offer only), with what the pick asks and pays
+            var choice = offerTerms.TryGetValue(o.id, out var picked) ? picked : TermsChoice.standard;
+            var offerNow = runner.Net.Active.state.contracts.offers.Find(x => x.id == o.id);
+            var tv = offerNow != null ? ContractViews.OfferTerms(runner.Net.Active.state, offerNow) : new OfferTermsView();
+            if (tv.choices != null)
+            {
+                string oid = o.id;
+                var opts = new (TermsChoice id, string label)[tv.choices.Count];
+                for (int i = 0; i < tv.choices.Count; i++) opts[i] = (tv.choices[i].choice, tv.choices[i].label);
+                var pick = Ui.Row(8);
+                pick.style.marginTop = 7;
+                var pickLabel = StylePa.Text("Sign on", Theme.FsMeta, Theme.Ink400, 400, false);
+                pickLabel.style.width = 58;
+                pickLabel.style.flexShrink = 0;
+                Ui.Kids(pick, pickLabel, Ui.Segmented(choice, opts, v => offerTerms[oid] = v));
+                box.Add(pick);
+                var chosen = tv.choices.Find(x => x.choice == choice) ?? tv.choices[0];
+                var what = StylePa.Text($"{chosen.sla} · {chosen.pay} per pallet · about {chosen.daily} a day", Theme.FsCaption, Theme.Ink600, 500);
+                what.style.marginTop = 3;
+                what.style.marginLeft = 66;
+                box.Add(what);
+            }
+            if (!string.IsNullOrEmpty(tv.counter))
+            {
+                var said = StylePa.Text($"You asked for more. {tv.counter}.", Theme.FsCaption, tv.counter.StartsWith("Said no") ? Theme.Amber700 : Theme.Green700, 600);
+                said.style.marginTop = 4;
+                box.Add(said);
+            }
+            // what the client remembers of the company: green to its credit, amber against it
+            if (!string.IsNullOrEmpty(o.standing))
+            {
+                var st = StylePa.Text(o.standing, Theme.FsCaption, o.standingGood ? Theme.Green700 : Theme.Amber700, 600);
+                st.style.marginTop = 5;
+                box.Add(st);
+            }
 
             // .impact: a pale block with a small capital heading
             var impact = StylePa.Box(Theme.Ink50, Theme.Ink50, 8);
@@ -256,8 +294,10 @@ namespace WareFlow.Game
 
             string id = o.id;
             var foot = Foot(box, o.renewal ? $"Term ends in {o.expiresIn}" : $"Expires in {o.expiresIn}", o.expiring);
+            var signOn = tv.choices != null ? choice : TermsChoice.standard;
             Ui.Kids(foot, StylePa.Btn(o.renewal ? "Let it end" : "Decline", () => Ping(cmd.DeclineOffer(id)), StylePa.Kind.Ghost),
-                StylePa.Btn(o.renewal ? "Renew" : "Accept", () => Ping(cmd.AcceptOffer(id)), StylePa.Kind.Primary, string.IsNullOrEmpty(o.missing), string.IsNullOrEmpty(o.missing) ? null : o.missing));
+                tv.canCounter ? StylePa.Btn("Ask for more", () => Ping(cmd.CounterOffer(id)), StylePa.Kind.Ghost, true, $"Once an offer: ask for {Js.S(JsMath.Round((Contracts.COUNTER.ask - 1) * 100))}% more a pallet. About {Js.S(JsMath.Round(tv.counterChance * 10))} in 10 clients like this say yes now; some meet you half way, and a no wants an answer within the hour.") : null,
+                StylePa.Btn(o.renewal ? "Renew" : "Accept", () => { offerTerms.Remove(id); Ping(cmd.AcceptOffer(id, signOn)); }, StylePa.Kind.Primary, string.IsNullOrEmpty(o.missing), string.IsNullOrEmpty(o.missing) ? null : o.missing));
             parent.Add(box);
         }
 

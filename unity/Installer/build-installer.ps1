@@ -6,8 +6,8 @@
     Reads the player that Editor/BuildTools built (unity/Build/WareFlow by default), lists its files for WareFlow.nsi
     (what the installer copies and the uninstaller removes), and runs makensis from electron-builder's cache (NSIS
     3.0.4, already on the PC from the original's builds) with warnings as errors. The list is a fixed one: the exe,
-    Unity's runtime beside it (UnityPlayer.dll, MonoBleedingEdge, and UnityCrashHandler64.exe, D3D12 and the
-    DirectStorage runtime when the build has them), WareFlow_Data, and the credits and licences BuildTools writes. Any
+    Unity's runtime beside it (UnityPlayer.dll, MonoBleedingEdge, and UnityCrashHandler64.exe, D3D12, the
+    DirectStorage runtime and the DLSS and FSR 2 plugins when the build has them), WareFlow_Data, and the credits and licences BuildTools writes. Any
     other file or folder in the player's folder is named in a warning and left out (Unity's "don't ship" folders
     quietly); nothing there is changed or deleted. The installer is written to unity/Build by default. The version
     comes from Assets/WareFlow/Game/GameVersion.cs, the same constant BuildTools writes into the player.
@@ -74,9 +74,10 @@ $versionWin = '{0}.{1}.{2}.0' -f $Matches[1], $Matches[2], $Matches[3]
 # save, a file an older build left) reaches players. Anything else is named in a warning and left out; Unity's own
 # "don't ship" folders (debug symbols and the like) are left out quietly. Nothing in the folder is changed or deleted.
 $required = @('WareFlow.exe', 'UnityPlayer.dll', 'WareFlow_Data', 'MonoBleedingEdge')
-# what Unity's Windows player brings when its build has them: the crash handler, and the DirectX 12 Agility SDK and
-# DirectStorage runtimes
-$optional = @('UnityCrashHandler64.exe', 'D3D12', 'dstorage.dll', 'dstoragecore.dll')
+# what Unity's Windows player brings when its build has them: the crash handler, the DirectX 12 Agility SDK and
+# DirectStorage runtimes, and the Upscaling setting's NVIDIA DLSS and AMD FSR 2 with Unity's plugins for them (from the
+# engine's NVIDIA and AMD modules)
+$optional = @('UnityCrashHandler64.exe', 'D3D12', 'dstorage.dll', 'dstoragecore.dll', 'nvngx_dlss.dll', 'NVUnityPlugin.dll', 'AMDUnityPlugin.dll')
 # the credits and licences Editor/BuildTools writes beside the exe (its Notices; keep the two lists in step)
 $notices = @('SOUND-CREDITS.md', 'TEXTURE-CREDITS.md', 'OFL.txt', 'THIRD-PARTY-NOTICES.txt')
 $dontShip = '(DoNotShip|ButDontShipItWithYourGame)$'

@@ -7,8 +7,28 @@ namespace WareFlow.Sim
     // Economy, metrics, events, progression
     // -----------------------------------------------------------------------------------------------------------------
 
-    /// <summary>'fee' is a one-off spend by decision (training, repairs, cancellation and reorder fees): it counts in the day's costs and in the fees as well.</summary>
-    public enum LedgerKind { revenue, cost, fee, penalty, purchase }
+    /// <summary>
+    /// 'fee' is a one-off spend by decision (training, repairs, cancellation and reorder fees): it counts in the day's costs
+    /// and in the fees as well. 'loan' is the rescue loan paid in and its repayments: money moved, neither revenue nor a cost.
+    /// </summary>
+    public enum LedgerKind { revenue, cost, fee, penalty, purchase, loan }
+
+    /// <summary>How hard a career plays (Config.DIFFICULTY), chosen at New game.</summary>
+    public enum Difficulty { relaxed, standard, demanding }
+
+    /// <summary>The rescue loan (LOAN), once taken: when, how much, and what is still owed.</summary>
+    public sealed class RescueLoan
+    {
+        /// <summary>The game day it was paid in, and the sim time.</summary>
+        public int day;
+        public double at;
+        /// <summary>What the bank lent, and what it was owed with its charge (LOAN.fee).</summary>
+        public double amount;
+        public double total;
+        /// <summary>Still to repay (0 once repaid), and the last day whose takings it was repaid from.</summary>
+        public double owed;
+        public int repaidThrough;
+    }
 
     public sealed class LedgerEntry
     {
@@ -117,6 +137,21 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public List<double> dockToStockSamples;
         /// <summary>XP this site's shipments earned today; missing in a save from before it was kept.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? xpToday;
+        /// <summary>
+        /// Reputation the hourly cap held back today (REPUTATION.hourCap): losses that would have come off had the cap not
+        /// been reached. Missing until the cap first holds one back.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? repSparedToday;
+    }
+
+    /// <summary>
+    /// The game hour a site's capped reputation losses are counted in (REPUTATION.hourCap), and how much it has lost in it.
+    /// </summary>
+    public sealed class ReputationHour
+    {
+        /// <summary>Game hours since the network clock began (Helpers.GameHourOf).</summary>
+        public int hour;
+        public double lost;
     }
 
     public enum EventKind { rushOrder, forkliftBreakdown, trafficDelay, dockFault, inventoryMismatch, earlyArrival, peakSurge, damagedPallet }
@@ -221,8 +256,11 @@ namespace WareFlow.Sim
         safetyTraining,
     }
 
-    /// <summary>What a day's target asks for (config/daily): enough shipments with most on time, a punctual day, or a net result.</summary>
-    public enum DailyKind { shipments, punctual, profit }
+    /// <summary>
+    /// What a day's target asks for (config/daily): enough shipments with most on time, a punctual day, a net result, a
+    /// clean day (enough shipments with penalties a small share of the revenue) or a day's takings.
+    /// </summary>
+    public enum DailyKind { shipments, punctual, profit, clean, revenue }
 
     /// <summary>The day's target (config/daily): shipments to complete by midnight, enough of them on time, or a net result, for a reward.</summary>
     public sealed class DailyTarget
@@ -237,6 +275,10 @@ namespace WareFlow.Sim
         public double onTime;
         /// <summary>A profit target's net result for the day (revenue less costs and penalties), in dollars.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? net;
+        /// <summary>A takings target's revenue for the day, in dollars.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? revenue;
+        /// <summary>A clean day's most penalties, claims and detention, as a share of the day's revenue (0..1).</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? penaltyShare;
         public double reward;
         /// <summary>Days met in a row before this one, and the best run so far.</summary>
         public int streak;
@@ -249,6 +291,25 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? announcedYear;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? startedYear;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? reportedYear;
+        /// <summary>Every peak season reported, oldest first, with its grade and score; missing until the first report.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public List<PeakRecord> history;
+        /// <summary>The best score so far (shipments on time in one peak) and the year it was made; missing until the first report.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? best;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? bestYear;
+    }
+
+    /// <summary>One peak season as reported (config/peak): what the company moved in it, its grade, score and bonus.</summary>
+    public sealed class PeakRecord
+    {
+        public int year;
+        public int shipments;
+        public int late;
+        public double revenue;
+        /// <summary>A to E (Peak.GRADES), from the share of its shipments on time.</summary>
+        public string grade;
+        /// <summary>Shipments on time in it: the best to beat.</summary>
+        public int score;
+        public double bonus;
     }
 
     public sealed class AchievementRecord
@@ -287,6 +348,27 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public AchievementTally tally;
         /// <summary>A debug command (the developer tools) has changed this career: for good, so achievements and leaderboards can leave it out.</summary>
         public bool devToolsUsed;
+        /// <summary>How hard the career plays (DIFFICULTY), chosen at New game; missing for Standard, as every career before it.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public Difficulty? difficulty;
+        /// <summary>The career's rescue loan (LOAN), once the bank has paid one in: there is only one a career. Missing until then.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public RescueLoan loan;
+        /// <summary>
+        /// What each client remembers of the company (Contracts.STANDING), by client name, across every site: missing until a
+        /// first term is seen out or a client is lost.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public Dictionary<string, ClientStanding> clients;
+    }
+
+    /// <summary>A client's memory of the company (Contracts.STANDING): terms seen out on target, and the times it was lost.</summary>
+    public sealed class ClientStanding
+    {
+        /// <summary>Terms seen out in good standing: renewed, or run to their end on target.</summary>
+        public int goodTerms;
+        /// <summary>Times it ended a contract over poor service, and times the company cancelled one of its contracts.</summary>
+        public int walkedOut;
+        public int cancelled;
+        /// <summary>Sim time before which it makes no new offer (after it walked away or was cancelled); missing when it would.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? awayUntil;
     }
 
     /// <summary>

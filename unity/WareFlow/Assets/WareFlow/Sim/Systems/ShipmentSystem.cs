@@ -203,8 +203,9 @@ namespace WareFlow.Sim.Systems
                 if (h >= 22 || h < 6) tally.night++;
                 Achievements.TallyWeather(tally, WeatherSystem.CurrentWeather(s).kind);
             }
-            // gains shrink towards the top, so reputation tracks the service instead of filling up
-            Helpers.AdjustReputation(s, onTime ? OnTimeReputation(s.reputation) : REPUTATION.late, onTime ? ReputationCause.onTime : ReputationCause.late);
+            // gains shrink towards the top, so reputation tracks the service instead of filling up; a loss grows with how late
+            // it was (a few minutes late costs a third of an hour late)
+            Helpers.AdjustReputation(s, onTime ? OnTimeReputation(s.reputation) : LateReputation(Format.GameMinutes(s.time - sh.deadline)), onTime ? ReputationCause.onTime : ReputationCause.late);
             if (!inFull) Helpers.AdjustReputation(s, REPUTATION.partial * (1 - fraction), ReputationCause.@short);
             double xp = ShipmentXp(sh, onTime, fraction);
             s.progress.xp += xp;
@@ -362,7 +363,7 @@ namespace WareFlow.Sim.Systems
         static double DamageClaims(SimContext ctx, Shipment sh)
         {
             if (sh.damagedShipped > 0) Helpers.AdjustReputation(ctx.s, -2 * sh.damagedShipped, ReputationCause.damaged);
-            return sh.damagedShipped * 220;
+            return sh.damagedShipped * 220 * DIFFICULTY.Of(ctx.s.progress).penalties;
         }
 
         static void Prune(SimContext ctx)

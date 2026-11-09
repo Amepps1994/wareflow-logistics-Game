@@ -21,6 +21,41 @@ namespace WareFlow.Sim.Systems
             return o;
         }
 
+        /// <summary>
+        /// How much bigger than a newly opened site's the incident cards here are (INCIDENT): the shipments a day the site's
+        /// clients book against INCIDENT.reference, from 1 (every site as it opens) to INCIDENT.maxScale, in hundredths.
+        /// </summary>
+        public static double IncidentScale(GameState s) =>
+            MathUtil.Clamp(JsMath.Round(Daily.BookedShipments(new[] { s }) / INCIDENT.reference * 100) / 100, 1, INCIDENT.maxScale);
+
+        /// <summary>A price at this site's scale, to the nearest $50 (the price itself at a scale of 1).</summary>
+        public static double Scaled(GameState s, double cost)
+        {
+            double k = IncidentScale(s);
+            return k <= 1 ? cost : JsMath.Round(cost * k / 50) * 50;
+        }
+
+        /// <summary>What a repair, a reroute, a recount and a repack cost at this site now.</summary>
+        public static double DockRepairCost(GameState s) => Scaled(s, DOCK_REPAIR.cost);
+        public static double ForkliftRepairCost(GameState s) => Scaled(s, FORKLIFT_REPAIR.cost);
+        public static double RerouteCost(GameState s) => Scaled(s, INCIDENT.rerouteCost);
+        public static double RecountCost(GameState s) => Scaled(s, ECONOMY.recountCost);
+        public static double RepackCost(GameState s) => Scaled(s, ECONOMY.repackCost);
+
+        /// <summary>A count on a card at this site's scale (a rush order's pallets, a surge's loads): the count itself at a scale of 1.</summary>
+        static int ScaledCount(GameState s, int n)
+        {
+            double k = IncidentScale(s);
+            return k <= 1 ? n : (int)JsMath.Round(n * k);
+        }
+
+        /// <summary>What repairing this forklift costs: the price its open breakdown card states, or the site's price now.</summary>
+        public static double BreakdownRepairCost(GameState s, string forkliftId) =>
+            s.events.FindFirst(e => !e.resolved && e.kind == EventKind.forkliftBreakdown && e.data.forkliftId == forkliftId)?.options.FindFirst(o => o.id == "repair")?.cost ?? ForkliftRepairCost(s);
+
+        /// <summary>What an option of a card costs as the card stated it, or the fallback for a card from before cards kept their price.</summary>
+        static double OptionCost(GameEvent ev, string optionId, double fallback) => ev.options.FindFirst(o => o.id == optionId)?.cost ?? fallback;
+
         /// <summary>Game minutes from a rush order's arrival until its truck must be out of the gate.</summary>
         static readonly double RUSH_MINUTES = JsMath.Round(50 * Contracts.STANDARD.rushWindow);
 
@@ -48,7 +83,8 @@ namespace WareFlow.Sim.Systems
             if (open || s.time < s.scheduler.nextEventAt) return;
             var created = CreateRandomEvent(ctx);
             // a breakdown a service caught takes its turn like a decision (the next comes no sooner than after one)
-            s.scheduler.nextEventAt = s.time + (created != null || caught ? Rng.Rand(s, EVENTS.minGap, EVENTS.maxGap) : 20);
+            // the career's difficulty spaces the cards out or closer together (exactly as it is on Standard)
+            s.scheduler.nextEventAt = s.time + (created != null || caught ? Rng.Rand(s, EVENTS.minGap, EVENTS.maxGap) * DIFFICULTY.Of(s.progress).eventGap : 20);
         }
 
         /// <summary>The event's subject has passed on its own, or so nearly that a repair would not bring it back any sooner.</summary>
@@ -178,7 +214,8 @@ namespace WareFlow.Sim.Systems
                     var skus = s.activeSkus.Filter(k => (inv[k]?.pallets ?? 0) - (inv[k]?.reserved ?? 0) >= 2);
                     if (skus.Count == 0) return null;
                     string sku = Rng.Pick(s, skus);
-                    int pallets = Math.Min(Rng.RandInt(s, 2, 4), inv[sku].pallets - inv[sku].reserved);
+                    // more pallets at a busier site (as many as are in stock)
+                    int pallets = Math.Min(ScaledCount(s, Rng.RandInt(s, 2, 4)), inv[sku].pallets - inv[sku].reserved);
                     double minutes = RUSH_MINUTES;
                     // the allowance runs to the exit gate; its truck must pull out of the dock the drive out of the yard sooner
                     double leaveWithin = minutes - Format.GameMinutes(EXIT_ALLOWANCE);
@@ -219,13 +256,14 @@ namespace WareFlow.Sim.Systems
                     t.eta += delay;
                     SyncEta(s, t);
                     t.status = TruckStatus.delayed;
+                    double reroute = RerouteCost(s);
                     var ev = Base(
                         s,
                         kind,
                         "Traffic delay",
                         $"{t.id} ({t.direction}) is stuck in traffic. New arrival {Format.ClockString(t.eta)}, {minutes} min late.",
                         EventSeverity.warning,
-                        new List<EventOption> { Opt("expedite", "Reroute · $400", OptionTone.primary, "Driver takes the toll road: delay halved", 400), Opt("accept", "Accept delay", OptionTone.neutral, "Free; deadlines may slip") },
+                        new List<EventOption> { Opt("expedite", $"Reroute · ${Format.FmtInt(reroute)}", OptionTone.primary, "Driver takes the toll road: delay halved", reroute), Opt("accept", "Accept delay", OptionTone.neutral, "Free; deadlines may slip") },
                         "accept");
                     ev.entity = new EntityRef(EntityKind.truck, t.id);
                     ev.data = new EventData { truckId = t.id, minutes = minutes };
@@ -248,7 +286,7 @@ namespace WareFlow.Sim.Systems
                         EventSeverity.warning,
                         new List<EventOption>
                         {
-                            Opt("repair", $"Repair now · ${Js.S(DOCK_REPAIR.cost)}", OptionTone.primary, $"Back online in ~{Format.FmtDuration(Format.GameMinutes(DOCK_REPAIR.seconds))}", DOCK_REPAIR.cost),
+                            Opt("repair", $"Repair now · ${Format.FmtInt(DockRepairCost(s))}", OptionTone.primary, $"Back online in ~{Format.FmtDuration(Format.GameMinutes(DOCK_REPAIR.seconds))}", DockRepairCost(s)),
                             Opt("schedule", "Schedule repair", OptionTone.neutral, "Free, offline for 20 min"),
                         },
                         "schedule");
@@ -275,7 +313,7 @@ namespace WareFlow.Sim.Systems
                         EventSeverity.warning,
                         new List<EventOption>
                         {
-                            Opt("recount", $"Recount · ${Js.S(ECONOMY.recountCost)}", OptionTone.primary, "A forklift checks the slot and fixes records", ECONOMY.recountCost),
+                            Opt("recount", $"Recount · ${Format.FmtInt(RecountCost(s))}", OptionTone.primary, "A forklift checks the slot and fixes records", RecountCost(s)),
                             Opt("writeoff", $"Write off · ${Js.S(writeOff)}", OptionTone.neutral, "Adjust records now", writeOff),
                             Opt("ignore", "Ignore", OptionTone.danger, "Accuracy stays low"),
                         },
@@ -304,7 +342,8 @@ namespace WareFlow.Sim.Systems
                 }
                 case EventKind.peakSurge:
                 {
-                    int n = Rng.RandInt(s, 2, 3);
+                    // more loads at a busier site
+                    int n = ScaledCount(s, Rng.RandInt(s, 2, 3));
                     var ev = Base(
                         s,
                         kind,
@@ -329,7 +368,7 @@ namespace WareFlow.Sim.Systems
                         "Damaged pallet",
                         $"{p0.id} ({pr.name}) was found crushed during a stock check. Shipping it as-is risks a customer claim.",
                         EventSeverity.warning,
-                        new List<EventOption> { Opt("repack", $"Repack · ${Js.S(ECONOMY.repackCost)}", OptionTone.primary, "Pallet is good as new", ECONOMY.repackCost), Opt("ship", "Ship as is", OptionTone.danger, "Claim + reputation hit if shipped") },
+                        new List<EventOption> { Opt("repack", $"Repack · ${Format.FmtInt(RepackCost(s))}", OptionTone.primary, "Pallet is good as new", RepackCost(s)), Opt("ship", "Ship as is", OptionTone.danger, "Claim + reputation hit if shipped") },
                         "ship");
                     ev.entity = new EntityRef(EntityKind.pallet, p0.id);
                     ev.data = new EventData { palletId = p0.id };
@@ -344,7 +383,14 @@ namespace WareFlow.Sim.Systems
         public static bool CanBreakDown(GameState s, Forklift f) => f.brokenUntil <= s.time && string.IsNullOrEmpty(f.carried) && f.status != ForkliftStatus.charging;
 
         /// <summary>The breakdown event once it has picked its forklift (and no service caught the fault): it breaks down, and the card says what that ended.</summary>
-        static GameEvent BreakdownEvent(SimContext ctx, Forklift f)
+        /// <summary>
+        /// A worn part fails on this forklift (Maintenance.WearCheck): the breakdown card, saying it was wear after so many
+        /// busy hours since its service, raised as the random card is.
+        /// </summary>
+        public static GameEvent WearBreakdown(SimContext ctx, Forklift f, double hours) =>
+            Raise(ctx, BreakdownEvent(ctx, f, $"a worn part fail after {Js.S(JsMath.Round(hours))} busy hours {(f.serviceBusy != null ? "since its last service" : "since it was new")}"));
+
+        static GameEvent BreakdownEvent(SimContext ctx, Forklift f, string fault = null)
         {
             var s = ctx.s;
             double seconds = 90;
@@ -361,11 +407,13 @@ namespace WareFlow.Sim.Systems
                 s,
                 EventKind.forkliftBreakdown,
                 "Forklift breakdown",
-                $"{f.id} has a hydraulic fault and is unavailable for {Format.FmtDuration(seconds / 6)}. A mobile technician can fix it now.{over}",
+                fault == null
+                    ? $"{f.id} has a hydraulic fault and is unavailable for {Format.FmtDuration(seconds / 6)}. A mobile technician can fix it now.{over}"
+                    : $"{f.id} had {fault} and is unavailable for {Format.FmtDuration(seconds / 6)}. A mobile technician can fix it now; a service would have put its wear back to nothing.{over}",
                 EventSeverity.warning,
                 new List<EventOption>
                 {
-                    Opt("repair", $"Repair now · ${Js.S(FORKLIFT_REPAIR.cost)}", OptionTone.primary, $"Back in service in about {Format.FmtDuration(Format.GameMinutes(FORKLIFT_REPAIR.seconds))}", FORKLIFT_REPAIR.cost),
+                    Opt("repair", $"Repair now · ${Format.FmtInt(ForkliftRepairCost(s))}", OptionTone.primary, $"Back in service in about {Format.FmtDuration(Format.GameMinutes(FORKLIFT_REPAIR.seconds))}", ForkliftRepairCost(s)),
                     Opt("wait", "Wait it out", OptionTone.neutral, "Free, but one forklift down"),
                 },
                 "wait");
@@ -406,7 +454,7 @@ namespace WareFlow.Sim.Systems
                     // nothing to pay for once a repair would not bring it back any sooner
                     if (f != null && optionId == "repair" && f.brokenUntil - s.time > FORKLIFT_REPAIR.seconds)
                     {
-                        Helpers.Spend(ctx, FORKLIFT_REPAIR.cost, $"Repair {f.id}", LedgerKind.fee);
+                        Helpers.Spend(ctx, OptionCost(ev, optionId, FORKLIFT_REPAIR.cost), $"Repair {f.id}", LedgerKind.fee);
                         f.brokenUntil = s.time + FORKLIFT_REPAIR.seconds;
                     }
                     break;
@@ -416,7 +464,7 @@ namespace WareFlow.Sim.Systems
                     var t = !string.IsNullOrEmpty(d.truckId) ? s.trucks[d.truckId] : null;
                     if (t != null && optionId == "expedite" && !t.spawned)
                     {
-                        Helpers.Spend(ctx, 400, $"Reroute {t.id}", LedgerKind.fee);
+                        Helpers.Spend(ctx, OptionCost(ev, optionId, INCIDENT.rerouteCost), $"Reroute {t.id}", LedgerKind.fee);
                         double back = Format.SimSecondsFromGameMinutes(t.delayMinutes / 2);
                         t.spawnAt = Math.Max(s.time, t.spawnAt - back);
                         t.eta -= back;
@@ -430,7 +478,7 @@ namespace WareFlow.Sim.Systems
                     var dock = !string.IsNullOrEmpty(d.dockId) ? s.docks[d.dockId] : null;
                     if (dock != null && optionId == "repair" && dock.status == DockStatus.offline && !Helpers.DockRepairing(s, dock))
                     {
-                        Helpers.Spend(ctx, DOCK_REPAIR.cost, $"Repair {DockName(dock)}", LedgerKind.fee);
+                        Helpers.Spend(ctx, OptionCost(ev, optionId, DOCK_REPAIR.cost), $"Repair {DockName(dock)}", LedgerKind.fee);
                         dock.offlineUntil = Math.Min(dock.offlineUntil, s.time + DOCK_REPAIR.seconds);
                     }
                     break;
@@ -439,7 +487,7 @@ namespace WareFlow.Sim.Systems
                 {
                     var p = !string.IsNullOrEmpty(d.palletId) ? s.pallets[d.palletId] : null;
                     if (p == null) break;
-                    if (optionId == "recount") RecountPallet(ctx, p);
+                    if (optionId == "recount") RecountPallet(ctx, p, OptionCost(ev, optionId, ECONOMY.recountCost));
                     else if (optionId == "writeoff")
                     {
                         double units = p.recordedUnits - p.units;
@@ -467,7 +515,7 @@ namespace WareFlow.Sim.Systems
                 case EventKind.damagedPallet:
                 {
                     var p = !string.IsNullOrEmpty(d.palletId) ? s.pallets[d.palletId] : null;
-                    if (p != null && optionId == "repack" && p.damaged) RepackPallet(ctx, p);
+                    if (p != null && optionId == "repack" && p.damaged) RepackPallet(ctx, p, OptionCost(ev, optionId, ECONOMY.repackCost));
                     break;
                 }
             }
@@ -488,10 +536,10 @@ namespace WareFlow.Sim.Systems
             s.events.FindFirst(e => !e.resolved && e.kind == kind && e.data.palletId == palletId);
 
         /// <summary>Repack a damaged pallet: paid, and it is good as new.</summary>
-        public static void RepackPallet(SimContext ctx, Pallet p)
+        public static void RepackPallet(SimContext ctx, Pallet p, double? cost = null)
         {
             var s = ctx.s;
-            Helpers.Spend(ctx, ECONOMY.repackCost, $"Repack {p.id}", LedgerKind.fee);
+            Helpers.Spend(ctx, cost ?? RepackCost(s), $"Repack {p.id}", LedgerKind.fee);
             p.damaged = false;
             // already aboard a truck: the claim booked at loading is withdrawn
             if (p.loc is PalletOnTruck pt)
@@ -505,10 +553,10 @@ namespace WareFlow.Sim.Systems
         /// Recount a pallet: paid, and a forklift scans it where it stands in the racks (one picked for an order or on the
         /// move has its records corrected at once, so its loading never waits for a count).
         /// </summary>
-        public static void RecountPallet(SimContext ctx, Pallet p)
+        public static void RecountPallet(SimContext ctx, Pallet p, double? cost = null)
         {
             var s = ctx.s;
-            Helpers.Spend(ctx, ECONOMY.recountCost, $"Recount {p.id}", LedgerKind.fee);
+            Helpers.Spend(ctx, cost ?? RecountCost(s), $"Recount {p.id}", LedgerKind.fee);
             if (p.loc is PalletInSlot ps && ctx.L.slots[ps.slotId]?.kind == SlotKind.rack && string.IsNullOrEmpty(p.taskId))
                 Factories.CreateTask(s, TaskType.recount, new EndpointSlot(ps.slotId), new EndpointSlot(ps.slotId), new TaskOpts { palletId = p.id, priority = 66 });
             else p.recordedUnits = p.units;

@@ -10,8 +10,9 @@ namespace WareFlow.Game
     /// fine its shadows are, how much ambient occlusion, which anti-aliasing, whether lamps glow at night (bloom) and
     /// whether the ground carries its concrete and grain (with the floor's and yard's wear decals). Low suits integrated
     /// graphics and older laptops. With an upscaler on, the Render scale setting draws the world at a share of the
-    /// display's resolution and AMD's FSR 1 scales it up sharply (URP's own, in its final post-processing pass, which is
-    /// why the camera keeps post-processing on; NVIDIA Image Scaling has no URP filter, so the port offers FSR or none).
+    /// display's resolution and the Upscaling setting's upscaler scales it up (UpscalerChoice: NVIDIA DLSS, AMD FSR 2,
+    /// Unity STP or AMD FSR 1, all URP's own, in its post-processing passes, which is why the camera keeps
+    /// post-processing on; the temporal ones, DLSS, FSR 2 and STP, also take the place of MSAA).
     ///
     /// Two kinds of setting, applied two ways:
     ///  - the render pipeline's (resolution, upscaler, MSAA, the shadow map, its distance and cascades) go on a copy of
@@ -215,17 +216,19 @@ namespace WareFlow.Game
                 if (source == null) return;
                 copy = Object.Instantiate(source);
                 copy.name = "WareFlow render settings";
+                // the upscalers' options go on before the copy becomes the pipeline, which reads them once
+                UpscalerChoice.AddOptions(copy);
                 QualitySettings.renderPipeline = copy;
             }
             float scale = RenderScale;
             copy.renderScale = scale;
             // a narrow fade at the shadows' far edge, so less of the map is spent fading out (FitShadows reaches past the screen's corners)
             copy.cascadeBorder = SHADOW_BORDER;
-            // FSR runs in URP's final post-processing pass: the camera keeps post-processing on whenever it is chosen (ApplyCamera)
-            copy.upscalingFilter = GameSettings.Upscaler != "off" && scale < 0.999f ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Auto;
-            copy.fsrOverrideSharpness = true;
-            copy.fsrSharpness = GameSettings.Sharpness;
-            copy.msaaSampleCount = p.msaa;
+            // the upscalers run in URP's post-processing passes: the camera keeps post-processing on (ApplyCamera); a
+            // temporal one (DLSS, FSR 2, STP) smooths edges itself and needs MSAA off
+            string upscaler = UpscalerChoice.Resolve(GameSettings.Upscaler, scale);
+            UpscalerChoice.ApplyPipeline(copy, upscaler, scale, GameSettings.Sharpness);
+            copy.msaaSampleCount = UpscalerChoice.IsTemporal(upscaler) ? 1 : p.msaa;
             copy.mainLightShadowmapResolution = p.shadowMap;
             copy.shadowCascadeCount = Mathf.Clamp(p.cascades, 1, 4);
             // the farthest reach until the first frame fits it to the camera (FitShadows)
@@ -255,6 +258,8 @@ namespace WareFlow.Game
                 data.antialiasingQuality = p.antialiasingQuality;
                 data.dithering = p.dithering;
                 data.stopNaN = false;
+                // URP's sharpening after DLSS (UpscalerChoice); the editor's pictures run no upscaler
+                UpscalerChoice.ApplyCamera(data, Application.isEditor ? UpscalerChoice.OFF : UpscalerChoice.Running, GameSettings.Sharpness);
                 PostStack.Apply(cam, p.post, Reflections);
             }
             var sun = Sun();

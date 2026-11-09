@@ -215,7 +215,8 @@ namespace WareFlow.Sim.Tests
         /// Its Fix first is the wait for a dock assignment (1.7 h), put down to the shift's own two trucks held for the player
         /// (58 of the day's 102 minutes, TutorialState.ownAssignWait), with no upgrade.
         /// </summary>
-        static readonly HashSet<string> CS_CASES = SimTests.CS_CASES;
+        /// <summary>SimTests.CS_CASES, and the network of two sites, whose reports the reputation rule moves too (SimTests.REPUTATION_RULE_CASES).</summary>
+        static readonly HashSet<string> CS_CASES = new HashSet<string>(SimTests.CS_CASES) { "network" };
         const string CS_FIXTURE = "dayReport-cs.json";
 
         /// <summary>A case played as the comparison plays it: every opening a step at a time, the decisions noted at each of the fixture's ticks, and the report read there.</summary>

@@ -34,8 +34,36 @@ namespace WareFlow.Game
 
         public static VisualElement Build()
         {
+            var box = Disclosure("Sound credits");
+            var list = box.contentContainer;
+            // .credits b (bold Ink800), its lines with the authors linked in Blue700, and small print in Ink400
+            string linkHex = "#" + ColorUtility.ToHtmlStringRGB(Theme.Blue700);
+            bool first = true;
+            foreach (var c in Credits.SOUND_CREDITS)
+            {
+                var li = new VisualElement();
+                if (!first) li.style.marginTop = 6;
+                first = false;
+                li.Add(Ui.T(SOUND_LABEL.TryGetValue(c.file, out var label) ? label : c.file, Theme.FsCaption, Theme.Ink800, true));
+                foreach (var src in c.sources)
+                {
+                    // the author is a link to where the recording is published
+                    var line = Ui.T($"{src.title} by <link=\"{src.link}\"><color={linkHex}><u>{src.author}</u></color></link> ({src.license})", Theme.FsCaption, Theme.Ink500);
+                    line.enableRichText = true;
+                    line.RegisterCallback<UnityEngine.UIElements.Experimental.PointerUpLinkTagEvent>(e => Application.OpenURL(e.linkID));
+                    li.Add(line);
+                }
+                if (c.license != "CC0 1.0") li.Add(Ui.T($"This sample: {c.license}", Theme.FsXs, Theme.Ink400));
+                list.Add(li);
+            }
+            return box;
+        }
+
+        /// <summary>A closed credits disclosure as the Settings card draws them (Sound credits, Upscaler credits), its list in contentContainer.</summary>
+        public static Foldout Disclosure(string title)
+        {
             // SettingsMenu .credits: 12 px Ink500 text under a disclosure whose summary is semibold Ink600, blue under the pointer
-            var box = new Foldout { text = "Sound credits", value = false };
+            var box = new Foldout { text = title, value = false };
             box.style.marginTop = 2;
             box.style.marginBottom = 2;
             box.style.color = Theme.Ink500;
@@ -73,26 +101,33 @@ namespace WareFlow.Game
             list.style.marginLeft = 0;
             list.style.marginTop = 2;
             list.style.maxWidth = 300;
-            // .credits b (bold Ink800), its lines with the authors linked in Blue700, and small print in Ink400
-            string linkHex = "#" + ColorUtility.ToHtmlStringRGB(Theme.Blue700);
-            bool first = true;
-            foreach (var c in Credits.SOUND_CREDITS)
+            return box;
+        }
+    }
+
+    /// <summary>
+    /// The upscalers' credits under the Upscaling settings, as the Sound credits are drawn: NVIDIA DLSS (whose licence
+    /// asks games that use it to credit it), AMD FSR 2, and URP's own STP and FSR 1. Words only: NVIDIA's and AMD's
+    /// logos need their owners' approval. The full notices are THIRD-PARTY-NOTICES.txt beside the exe (section 7).
+    /// </summary>
+    public static class UpscalerCreditsView
+    {
+        public static VisualElement Build()
+        {
+            var box = SoundCreditsView.Disclosure("Upscaler credits");
+            var list = box.contentContainer;
+            void Item(string name, string line, bool first = false)
             {
                 var li = new VisualElement();
                 if (!first) li.style.marginTop = 6;
-                first = false;
-                li.Add(Ui.T(SOUND_LABEL.TryGetValue(c.file, out var label) ? label : c.file, Theme.FsCaption, Theme.Ink800, true));
-                foreach (var src in c.sources)
-                {
-                    // the author is a link to where the recording is published
-                    var line = Ui.T($"{src.title} by <link=\"{src.link}\"><color={linkHex}><u>{src.author}</u></color></link> ({src.license})", Theme.FsCaption, Theme.Ink500);
-                    line.enableRichText = true;
-                    line.RegisterCallback<UnityEngine.UIElements.Experimental.PointerUpLinkTagEvent>(e => Application.OpenURL(e.linkID));
-                    li.Add(line);
-                }
-                if (c.license != "CC0 1.0") li.Add(Ui.T($"This sample: {c.license}", Theme.FsXs, Theme.Ink400));
+                li.Add(Ui.T(name, Theme.FsCaption, Theme.Ink800, true));
+                li.Add(Ui.T(line, Theme.FsCaption, Theme.Ink500));
                 list.Add(li);
             }
+            Item("NVIDIA DLSS", "Deep Learning Super Sampling 4.5, copyright NVIDIA Corporation, under the NVIDIA RTX SDKs licence. NVIDIA, GeForce RTX and DLSS are trademarks of NVIDIA Corporation.", true);
+            Item("AMD FidelityFX Super Resolution 2", "Copyright Advanced Micro Devices, Inc., under the MIT licence. AMD, FidelityFX and FSR are trademarks of Advanced Micro Devices, Inc.");
+            Item("Unity STP and AMD FSR 1", "Part of Unity's Universal Render Pipeline.");
+            list.Add(Ui.T("The full notices are in THIRD-PARTY-NOTICES.txt beside WareFlow.exe.", Theme.FsXs, Theme.Ink400));
             return box;
         }
     }

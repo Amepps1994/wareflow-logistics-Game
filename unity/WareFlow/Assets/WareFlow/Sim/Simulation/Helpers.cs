@@ -504,14 +504,47 @@ namespace WareFlow.Sim
             FileNotice(s, new GameNotification { id = Factories.NextNotificationId(s), t = s.time, severity = severity, title = title, body = body, entity = entity, link = link, read = true });
         }
 
-        /// <summary>Change reputation (kept within 0–100), booking what it really moved to today's split by cause when one is given.</summary>
+        /// <summary>
+        /// Change reputation (kept within 0–100), booking what it really moved to today's split by cause when one is given.
+        /// A loss to the service going wrong on its own is held to what is left of this site's hourly cap (CapLoss).
+        /// </summary>
         public static void AdjustReputation(GameState s, double delta, ReputationCause? cause = null)
         {
+            // the career's difficulty: every loss a little more or less (exactly as it is on Standard)
+            if (delta < 0) delta *= DIFFICULTY.Of(s.progress).reputationLoss;
+            if (delta < 0 && cause != null && CappedReputationCause(cause.Value)) delta = CapLoss(s, delta);
             double before = s.reputation;
             s.reputation = Math.Max(0, Math.Min(100, s.reputation + delta));
             if (cause == null || s.reputation == before) return;
             var by = s.metrics.repToday ??= new Dictionary<ReputationCause, double>();
             by[cause.Value] = by.Get(cause.Value) + (s.reputation - before);
+        }
+
+        /// <summary>The game hour a sim time falls in, counted from the start of the network clock.</summary>
+        public static int GameHourOf(double time) => (int)Math.Floor(time / (SIM_SECONDS_PER_GAME_MINUTE * 60));
+
+        /// <summary>
+        /// A capped loss (negative) held to what is left of this site's REPUTATION.hourCap for the current game hour: the
+        /// part it takes is counted against the hour, and the part held back is added to today's spared reputation.
+        /// </summary>
+        public static double CapLoss(GameState s, double delta)
+        {
+            int hour = GameHourOf(s.time);
+            var h = s.repHour;
+            if (h == null || h.hour != hour) h = s.repHour = new ReputationHour { hour = hour, lost = 0 };
+            double room = Math.Max(0, REPUTATION.hourCap - h.lost);
+            double take = Math.Max(delta, -room);
+            h.lost += -take;
+            double spared = take - delta;
+            if (spared > 0) s.metrics.repSparedToday = (s.metrics.repSparedToday ?? 0) + spared;
+            return take;
+        }
+
+        /// <summary>What is left of this site's hourly cap on capped losses right now (REPUTATION.hourCap at the start of an hour).</summary>
+        public static double CapRoom(GameState s)
+        {
+            var h = s.repHour;
+            return h == null || h.hour != GameHourOf(s.time) ? REPUTATION.hourCap : Math.Max(0, REPUTATION.hourCap - h.lost);
         }
 
         /// <summary>Trucks physically inside the site (between the gate and the exit).</summary>

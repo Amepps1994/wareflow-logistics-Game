@@ -21,6 +21,12 @@ namespace WareFlow.Game
         int confirmDelete;
         /// <summary>A new game (guided or quick) or an import waiting for the slot to replace, every slot being in use.</summary>
         (bool tutorial, string importPath)? replacing;
+        /// <summary>New game's difficulty (DIFFICULTY) and its seed as typed (blank: a new one), for New game and Quick start alike.</summary>
+        Difficulty newDifficulty = Difficulty.standard;
+        string newSeedText = "";
+
+        /// <summary>The seed typed at New game: a whole number, or null for a new one.</summary>
+        int? NewSeed() => int.TryParse((newSeedText ?? "").Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int v) ? v : (int?)null;
         string titleError, titleNotice;
         bool titleWasOpen, titleHidRest;
         /// <summary>The card's frame (it scrolls when the card is taller than the window) and the title screen's wash behind it.</summary>
@@ -262,6 +268,33 @@ namespace WareFlow.Game
                 Ui.Kids(row, new StyleTs.Glyph("sparkles", 16, Theme.Blue600), text, StyleTs.Btn("Get it", () => Application.OpenURL(u.url)));
                 c.Add(row);
             }
+            // the last run never quit (ProblemReporter): amber-edged as .replaceNote, the alert icon, its words, and a report
+            // (without the save: Settings → Advanced can add it) or Not now
+            if (ProblemReporter.NoticeOpen)
+            {
+                var row = NoteBox(Theme.Amber100, Theme.Amber50);
+                row.style.alignItems = Align.FlexStart;
+                row.style.marginBottom = 14;
+                row.style.paddingTop = 10;
+                row.style.paddingBottom = 10;
+                row.style.paddingLeft = 12;
+                row.style.paddingRight = 12;
+                var alert = new StyleTs.Glyph("triangle-alert", 16, Theme.Amber700);
+                alert.style.marginTop = 2;
+                var noticeBody = new VisualElement();
+                Ui.Grow(noticeBody);
+                noticeBody.Add(Ui.T(ProblemReporter.NoticeText(), Theme.FsBody, Theme.Ink800));
+                var noticeButtons = Ui.Row(6);
+                noticeButtons.style.marginTop = 8;
+                Ui.Kids(noticeButtons, StyleTs.Btn("Save a report", () => SaveProblemReport(false, true)), StyleTs.Btn("Not now", () =>
+                {
+                    ProblemReporter.DismissNotice();
+                    Refresh();
+                }, StyleTs.Kind.Ghost));
+                noticeBody.Add(noticeButtons);
+                Ui.Kids(row, alert, noticeBody);
+                c.Add(row);
+            }
             if (profileForm)
             {
                 // the form stands in for the new game options until it is saved or skipped
@@ -321,6 +354,40 @@ namespace WareFlow.Game
                 }
                 Ui.Kids(grid, Option("New game", "With a guided first-shift mission", true, "graduation-cap"), Option("Quick start", "Skip the tutorial, autopilot on", false, "fast-forward"));
                 c.Add(grid);
+                // how hard the new career plays, and its seed (blank: a new one), for either option
+                var setup = new VisualElement();
+                setup.style.marginTop = 10;
+                var diffRow = Ui.Row(8);
+                diffRow.style.alignItems = Align.Center;
+                var diffLabel = Ui.T("Difficulty", Theme.FsMeta, Theme.Ink500, false, false);
+                diffLabel.style.width = 70;
+                diffLabel.style.flexShrink = 0;
+                var diffOptions = Array.ConvertAll(DIFFICULTY.ALL, d => (d.id, d.label));
+                Ui.Kids(diffRow, diffLabel, Ui.Segmented(newDifficulty, diffOptions, v =>
+                {
+                    newDifficulty = v;
+                    Refresh();
+                }));
+                setup.Add(diffRow);
+                var diffBlurb = Ui.T(DIFFICULTY.Of(newDifficulty).blurb, Theme.FsCaption, Theme.Ink500);
+                diffBlurb.style.marginTop = 3;
+                diffBlurb.style.marginLeft = 78;
+                setup.Add(diffBlurb);
+                var seedRow = Ui.Row(8);
+                seedRow.style.alignItems = Align.Center;
+                seedRow.style.marginTop = 8;
+                var seedLabel = Ui.T("Seed", Theme.FsMeta, Theme.Ink500, false, false);
+                seedLabel.style.width = 70;
+                seedLabel.style.flexShrink = 0;
+                var seedField = ProfileInput(newSeedText, 10, "A new one", out _);
+                seedField.style.width = 130;
+                seedField.style.marginTop = 0;
+                seedField.style.flexShrink = 0;
+                seedField.RegisterValueChangedCallback(e => newSeedText = e.newValue);
+                var seedNote = Ui.T("The same seed starts the same career: replay a start, or share one.", Theme.FsCaption, Theme.Ink500);
+                Ui.Kids(seedRow, seedLabel, seedField, Ui.Grow(seedNote));
+                setup.Add(seedRow);
+                c.Add(setup);
             }
             // the save slots
             if (used > 0 && !profileForm)
@@ -442,6 +509,8 @@ namespace WareFlow.Game
                 StyleTs.Btn("Settings", () =>
                 {
                     settingsOpen = true;
+                    // the problem report's switch off and its last word gone, each time Settings opens (HudProblemReport)
+                    ProblemReportReset();
                     Refresh();
                 }, StyleTs.Kind.Ghost),
                 StyleTs.Btn("Quit", Quit, StyleTs.Kind.Ghost, "log-out"));
@@ -478,7 +547,7 @@ namespace WareFlow.Game
                 return;
             }
             titleReplay = false;
-            runner.StartNew(tutorial, slot);
+            runner.StartNew(tutorial, slot, NewSeed(), newDifficulty);
             Refresh();
         }
 
@@ -489,7 +558,7 @@ namespace WareFlow.Game
             if (r.importPath != null) ImportInto(r.importPath, slot);
             else
             {
-                runner.StartNew(r.tutorial, slot);
+                runner.StartNew(r.tutorial, slot, NewSeed(), newDifficulty);
                 Refresh();
             }
         }
@@ -592,18 +661,29 @@ namespace WareFlow.Game
             Section("Game");
             Line("Pause for decisions", "Stops the clock when an event needs your call, and carries on once you decide.", Toggle("pauseForDecisions", GameSettings.PauseForDecisions));
             Line("Pause in the background", "On: pauses when you switch to another window and carries on when you come back. Off: keeps running while the window can be seen (on a second monitor, say); a minimized window always stops.", Toggle("pauseInBackground", GameSettings.PauseInBackground));
-            Line("Check for updates", "Look for a newer version when the game starts", Toggle("updateCheck", GameSettings.UpdateCheck));
-            Line("Day report", "A summary of each day when it closes at midnight.", Toggle("dayReport", GameSettings.DayReport));
+            // the GitHub copy's launch check; the Steam copy has none, as Steam keeps it up to date (BuildChannel)
+            if (UpdateCheck.Offered) Line("Check for updates", "Look for a newer version when the game starts", Toggle("updateCheck", GameSettings.UpdateCheck));
+            string reportKey = Keybinds.CapIfFires("lastReport");
+            Line("Day report", $"A summary of each day when it closes at midnight. Either way, {(reportKey != null ? $"{reportKey} or " : "")}the Performance tab opens the last one again.", Toggle("dayReport", GameSettings.DayReport));
+            // the career on screen: its difficulty and its seed, to start the same career again (over a game only)
+            if (!runner.InTitle && runner.Net != null)
+            {
+                int careerSeed = runner.Net.CareerSeed;
+                var copy = StyleTs.Btn($"{careerSeed} · Copy", () => GUIUtility.systemCopyBuffer = careerSeed.ToString(System.Globalization.CultureInfo.InvariantCulture), StyleTs.Kind.Secondary);
+                Line("Career seed", $"{DIFFICULTY.Of(runner.Net.progress).label} difficulty. Type the seed at New game to start this career again from day 1.", copy);
+            }
+            Line("Rescue loan", "On: the first time a career's cash falls below the credit line, the bank lends enough to carry on, repaid from a quarter of each day's takings. Once a career. Off: the career ends there.", Toggle("rescueLoan", GameSettings.RescueLoan));
             // high contrast, the camera's speed and pause while reading (HudAccess)
             BuildAccessSettings(c, Section, Line);
             Section("Display");
             Line("Interface size", UiScaleHint(), Choice("uiScale", GameSettings.UiScale, Array.ConvertAll(Accessibility.UI_SCALES, u => (u.id, u.label))));
             Line("Graphics", "Ultra and High draw the finest shapes and surfaces (photo-scanned concrete, asphalt, sheeting and timber up close), crisp shadows fitted to the view, shading in corners, smooth edges and a glow round lights at night. Ultra is the sharpest: reflections on wet ground and glossy floors at all times, and every lamp a real light. High shows reflections in the wet and its yard and dock lamps are real lights, though not on integrated graphics, where it paints the lamps' pools of light and draws no reflections. Balanced draws plainer shapes and its surfaces at less detail, with coarser shadows and corner shading, smooths edges more cheaply and keeps the glow round lights at night. Low draws the world at 85% resolution in its plainest shapes, without shadows, corner shading, surface or ground texture or the glow round lights: for integrated graphics and older laptops.", Choice("graphics", GameSettings.Graphics, new[] { ("ultra", "Ultra"), ("high", "High"), ("balanced", "Balanced"), ("low", "Low") }));
-            Line("Upscaling", "AMD FSR 1 draws the world at a lower resolution and scales it up sharply, for more frames a second. It works on any graphics card.", Choice("upscaler", GameSettings.Upscaler, new[] { ("auto", "Auto"), ("fsr", "AMD FSR"), ("off", "Off") }));
-            Line("Render scale", "The world's resolution as a share of the display's: lower is faster.", Ui.Segmented(GameSettings.RenderScale, System.Array.ConvertAll(GameSettings.RENDER_SCALES, v => (v, $"{v}%")), v => GameSettings.Set("renderScale", v)));
-            // the upscaler's sharpening, 0 to 100 % in steps of 5, its value beside it; off with no upscaler, and (unlike the
-            // original, whose upscalers sharpen at 100 % too) while the world is drawn at full resolution, where FSR does not run
-            var sharpSlider = StyleTs.Range(new Slider(0, 1) { value = GameSettings.Sharpness }, 96, GameSettings.Upscaler != "off" && GraphicsQuality.RenderScale < 0.999f);
+            // the upscalers this card can run (UpscalerChoice); a saved choice it cannot run shows, and plays, as Auto
+            Line("Upscaling", UpscalingHint(), Choice("upscaler", UpscalerChoice.Shown(GameSettings.Upscaler), UpscalerChoice.Choices()));
+            Line("Render scale", RenderScaleHint(), Ui.Segmented(GameSettings.RenderScale, System.Array.ConvertAll(GameSettings.RENDER_SCALES, v => (v, $"{v}%")), v => GameSettings.Set("renderScale", v)));
+            // the upscaler's sharpening, 0 to 100 % in steps of 5, its value beside it; off when the upscaler running has
+            // none (STP, none at all, FSR 1 at full resolution, where it does not run)
+            var sharpSlider = StyleTs.Range(new Slider(0, 1) { value = GameSettings.Sharpness }, 96, UpscalerChoice.Sharpens(UpscalerChoice.Running));
             var sharpShown = StyleTs.RangeValue($"{Mathf.RoundToInt(GameSettings.Sharpness * 100)}%");
             sharpSlider.RegisterValueChangedCallback(e =>
             {
@@ -613,6 +693,8 @@ namespace WareFlow.Game
                 sharpShown.text = $"{(int)Math.Round(v * 100)}%";
             });
             Line("Sharpness", "How much the upscaler sharpens; 50% is the strength AMD and NVIDIA tune around.", StyleTs.RangeWrap(sharpSlider, sharpShown));
+            // who makes DLSS and FSR 2 (NVIDIA's licence asks for the credit), as the Sound credits are shown
+            c.Add(UpscalerCreditsView.Build());
             Line("Vest colours", "Standard: orange operators, lime checkers, blue clerks, yellow sorters. Distinct: orange, white, blue and dark grey, told apart by brightness as well as hue, for colour-blind players. The Staff tab shows a role icon beside everyone either way.",
                 Choice("vestPalette", GameSettings.VestPalette, new[] { ("standard", "Standard"), ("distinct", "Distinct") }));
             Line("Frame rate", "Lower it to keep a laptop cool", Ui.Segmented(GameSettings.FrameCap, new[] { (0, "Display"), (60, "60"), (30, "30") }, v => GameSettings.Set("frameCap", v)));
@@ -658,10 +740,37 @@ namespace WareFlow.Game
                 });
                 Line("Auto-charge below", "Forklifts head to a charger after their job.", StyleTs.RangeWrap(slider, shown));
             }
-            // the developer tools and the saved game (HudProfile)
+            // the developer tools, the saved game (HudProfile) and the problem report (HudProblemReport)
             BuildAdvancedSettings(c, Section, Line);
             c.Add(StyleTs.Note($"Saves and settings are kept in {GameRunner.SaveDir}", 16));
             StyleTs.EndGroups(c);
+        }
+
+        /// <summary>What the Upscaling setting does, naming only the upscalers this card can run (UpscalerChoice).</summary>
+        static string UpscalingHint()
+        {
+            var sb = new System.Text.StringBuilder("Draws the world below full resolution and scales it up, for more frames a second. ");
+            bool dlss = UpscalerChoice.DlssAvailable, fsr2 = UpscalerChoice.Fsr2Available, stp = UpscalerChoice.StpAvailable;
+            if (dlss || fsr2 || stp)
+            {
+                var names = new System.Collections.Generic.List<string>();
+                if (dlss) names.Add("NVIDIA DLSS");
+                if (fsr2) names.Add("AMD FSR 2");
+                if (stp) names.Add("Unity STP");
+                string list = names.Count == 1 ? names[0] : string.Join(", ", names.GetRange(0, names.Count - 1)) + " and " + names[names.Count - 1];
+                sb.Append($"{list} build a sharp picture from several frames and smooth edges in place of the Graphics setting's own, even at 100%{(dlss ? " (DLSS needs an NVIDIA RTX card)" : "")}. ");
+            }
+            sb.Append("AMD FSR 1 is the cheapest and works on any card, below 100% only. ");
+            sb.Append(dlss ? "Auto uses DLSS below 100% on this card." : "Auto uses FSR 1 below 100%.");
+            return sb.ToString();
+        }
+
+        /// <summary>The Render scale setting's line, with DLSS's own steps when DLSS runs.</summary>
+        static string RenderScaleHint()
+        {
+            const string plain = "The world's resolution as a share of the display's: lower is faster.";
+            if (UpscalerChoice.Running != UpscalerChoice.DLSS) return plain;
+            return plain + $" DLSS takes the nearest of its own steps: 100% is DLAA (edges smoothed at full resolution), 77% and 67% Quality, 59% Balanced, 50% Performance. Now: {UpscalerChoice.DlssModeName(GraphicsQuality.RenderScale)}.";
         }
     }
 }

@@ -151,7 +151,8 @@ namespace WareFlow.Sim
         public OrderedMap<double[]> zones = new OrderedMap<double[]>();
     }
 
-    public enum MaintenanceKind { booked, serviced, cancelled, caught }
+    /// <summary>A service log line: booked, done, called off, a fault a service caught, or a worn part that failed (WEAR).</summary>
+    public enum MaintenanceKind { booked, serviced, cancelled, caught, worn, sold }
 
     public sealed class MaintenanceEntry
     {
@@ -263,7 +264,18 @@ namespace WareFlow.Sim
         public double expiresAt;
         /// <summary>Renewing this contract (accepting extends it with these terms).</summary>
         public string renewalOf;
+        /// <summary>
+        /// The player asked for more once (ContractSystem.CounterOffer): "yes" (the client met it), "half" (half way) or
+        /// "no" (the terms stand, and it wants an answer soon). Missing until asked.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string counter;
     }
+
+    /// <summary>
+    /// The terms the player signs an offer on (Contracts.OFFER_TERMS): as offered, stricter on-time terms for more pay, or
+    /// easier ones for less.
+    /// </summary>
+    public enum TermsChoice { standard, strict, relaxed }
 
     public sealed class ContractBook
     {

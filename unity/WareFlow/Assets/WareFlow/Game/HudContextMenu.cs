@@ -21,7 +21,9 @@ namespace WareFlow.Game
     /// is under the pointer. The menu lists first the selected unit's orders aimed at the target (a forklift sent to pick
     /// up, store, drive, deliver, unload, load or charge; a truck sent to a dock, a staging bay or away; the yard tractor
     /// sent to a door), then the target's own actions, then Show details and Focus camera, or on open ground Center camera
-    /// here and Clear selection. The arrow keys move through it, Enter or Space runs a row, Escape closes it.
+    /// here and Clear selection. The arrow keys move through it, Enter or Space runs a row, Escape closes it. An order that
+    /// cannot be taken back (turning a truck away, dispatching it part-loaded, sending a delivery away unfinished) asks
+    /// first: its row turns into Confirm … and the menu stays open for a second click or Enter within four seconds.
     /// </summary>
     public sealed partial class Hud
     {
@@ -30,6 +32,9 @@ namespace WareFlow.Game
             public string id, label, hint;
             public bool danger, disabled;
             public Action run;
+            /// <summary>A two-step order (WorldOrders.Act.confirmKey): what its first press arms, its words while it waits, and its key as the live state has it now.</summary>
+            public string confirmKey, confirmLabel, confirmHint;
+            public Func<string> confirmNow;
             public bool Sep => id == "sep";
         }
 
@@ -43,6 +48,10 @@ namespace WareFlow.Game
         ScrollView worldMenuScroll;
         readonly List<VisualElement> worldMenuRows = new List<VisualElement>();
         readonly List<Label> worldMenuLabels = new List<Label>();
+        /// <summary>Each row's hint (null for a separator or a row with none): a two-step order's says what its second press does.</summary>
+        readonly List<Label> worldMenuHints = new List<Label>();
+        /// <summary>The menu's two-step order waiting for its second press (a click or Enter); cleared whenever the menu opens or closes.</summary>
+        readonly ConfirmGate menuConfirm = new ConfirmGate();
         List<WorldMenuItem> worldMenuItems;
         int worldMenuActive;
         Vector2 worldMenuAt;
@@ -198,6 +207,8 @@ namespace WareFlow.Game
         {
             worldMenuItems = null;
             worldMenuSel = null;
+            // (an order waiting for its second press goes with the menu)
+            menuConfirm.Clear();
             if (worldMenu != null) worldMenu.style.display = DisplayStyle.None;
         }
 
@@ -205,13 +216,24 @@ namespace WareFlow.Game
         /// Every frame while the menu is open: a selection or a page other than the one it was opened over closes it, so
         /// "Orders for TRK-2481" never stays up (and never gives TRK-2481's orders) once FL-01 is selected. A press
         /// outside it closes it in WorldClick; this catches the routes that are not a press: Tab and the other keys, a
-        /// link or button pressed from the keyboard, a notice, the guided shift.
+        /// link or button pressed from the keyboard, a notice, the guided shift. A two-step order not pressed again in time
+        /// goes back to its own words.
         /// </summary>
         void WatchWorldMenu()
         {
             if (!WorldMenuOpen) return;
             bool sameSel = worldMenuSel == null ? selected == null : WorldSame(worldMenuSel, selected);
-            if (!sameSel || tab != worldMenuTab) CloseWorldMenu();
+            if (!sameSel || tab != worldMenuTab)
+            {
+                CloseWorldMenu();
+                return;
+            }
+            // a two-step order not pressed again in time goes back to its own words, and the menu stays open
+            if (menuConfirm.Lapsed(Time.unscaledTime))
+            {
+                menuConfirm.Clear();
+                SetWorldMenuActive(worldMenuActive, false);
+            }
         }
 
         void ShowWorldMenu(WorldMenuModel m, Vector2 at)
@@ -219,6 +241,9 @@ namespace WareFlow.Game
             worldMenu.Clear();
             worldMenuRows.Clear();
             worldMenuLabels.Clear();
+            worldMenuHints.Clear();
+            // a menu opens with nothing waiting for its second press
+            menuConfirm.Clear();
             // .head: the title bold at the body size, the subtitle at the caption size in mid ink, a line under them
             var head = new VisualElement();
             head.style.paddingTop = 6;
@@ -254,6 +279,7 @@ namespace WareFlow.Game
                     worldMenuScroll.Add(line);
                     worldMenuRows.Add(line);
                     worldMenuLabels.Add(null);
+                    worldMenuHints.Add(null);
                     continue;
                 }
                 // .item: 7 px by 9, radius 8; .label semibold at the body size; .hint one line at the caption size
@@ -263,6 +289,7 @@ namespace WareFlow.Game
                 var label = StyleOv.T(it.label, Theme.FsBody, it.danger ? MenuDanger : Theme.Ink900, 600);
                 label.pickingMode = PickingMode.Ignore;
                 row.Add(label);
+                Label hintLabel = null;
                 if (!string.IsNullOrEmpty(it.hint))
                 {
                     // an order that is off says why in its hint ("Dock 1 loads orders: deliveries come in at the inbound
@@ -276,14 +303,21 @@ namespace WareFlow.Game
                     hint.style.marginTop = 1;
                     if (shown != it.hint) row.tooltip = it.hint;
                     row.Add(hint);
+                    hintLabel = hint;
                 }
                 if (it.disabled) row.style.opacity = 0.45f;
                 int k = i;
                 row.RegisterCallback<PointerEnterEvent>(_ => SetWorldMenuActive(k, false));
-                row.RegisterCallback<ClickEvent>(_ => RunWorldMenuItem(k));
+                // (the second click of a double-click is dropped: the row is repainted, not rebuilt, so the count holds)
+                row.RegisterCallback<ClickEvent>(e =>
+                {
+                    if (e.clickCount > 1) return;
+                    RunWorldMenuItem(k);
+                });
                 worldMenuScroll.Add(row);
                 worldMenuRows.Add(row);
                 worldMenuLabels.Add(label);
+                worldMenuHints.Add(hintLabel);
             }
             worldMenu.Add(worldMenuScroll);
             worldMenuItems = m.items;
@@ -322,18 +356,37 @@ namespace WareFlow.Game
         {
             if (worldMenuItems == null) return;
             worldMenuActive = i;
-            for (int j = 0; j < worldMenuRows.Count; j++)
-            {
-                var it = worldMenuItems[j];
-                if (it.Sep) continue;
-                bool on = j == i && !it.disabled;
-                worldMenuRows[j].style.backgroundColor = on ? MenuActiveBg : OvMenuRowIdle;
-                // (.active .label outranks .danger .label in the original's CSS: the row in hand reads blue)
-                var l = worldMenuLabels[j];
-                if (l != null) l.style.color = on ? MenuActiveInk : it.danger ? MenuDanger : Theme.Ink900;
-            }
+            for (int j = 0; j < worldMenuRows.Count; j++) PaintWorldMenuRow(j);
             // a menu taller than the window scrolls: keep the row the arrow keys land on in view
             if (reveal && i >= 0 && i < worldMenuRows.Count) worldMenuScroll?.ScrollTo(worldMenuRows[i]);
+        }
+
+        /// <summary>
+        /// One row's face and words: the row under the keys or the pointer on blue 50 with its label in blue 700, danger in
+        /// red 700; a two-step order waiting for its second press on red 50 (red 100 in hand) with its Confirm label in red
+        /// and its hint saying what the second press does.
+        /// </summary>
+        void PaintWorldMenuRow(int j)
+        {
+            var it = worldMenuItems[j];
+            if (it.Sep) return;
+            bool on = j == worldMenuActive && !it.disabled;
+            bool armed = it.confirmKey != null && menuConfirm.Armed(it.confirmKey, Time.unscaledTime);
+            worldMenuRows[j].style.backgroundColor = armed ? (on ? Theme.Red100 : Theme.Red50) : on ? MenuActiveBg : OvMenuRowIdle;
+            var l = worldMenuLabels[j];
+            if (l != null)
+            {
+                string text = armed ? it.confirmLabel : it.label;
+                if (l.text != text) l.text = text;
+                // (.active .label outranks .danger .label in the original's CSS: the row in hand reads blue, unless it asks to be confirmed)
+                l.style.color = armed ? MenuDanger : on ? MenuActiveInk : it.danger ? MenuDanger : Theme.Ink900;
+            }
+            var h = worldMenuHints[j];
+            if (h != null && !it.disabled)
+            {
+                string hint = armed ? it.confirmHint : it.hint;
+                if (h.text != hint) h.text = hint;
+            }
         }
 
         void MoveWorldMenu(int d)
@@ -349,12 +402,35 @@ namespace WareFlow.Game
             SetWorldMenuActive(i, true);
         }
 
+        /// <summary>
+        /// Run a row (a click on it, or Enter or Space on the row in hand). A two-step order (turning a truck away, sending
+        /// it off short or unfinished: DepartOrders) runs on its second press only: the first turns the row into its
+        /// Confirm words and leaves the menu open; a press within ConfirmGate.MIN_SECONDS of that (a double-click's second
+        /// click) does nothing, and it lapses after ConfirmGate.LAPSE_SECONDS (WatchWorldMenu).
+        /// </summary>
         void RunWorldMenuItem(int i)
         {
             var items = worldMenuItems;
             if (items == null || i < 0 || i >= items.Count) return;
             var it = items[i];
             if (it.disabled || it.Sep) return;
+            if (it.confirmKey != null)
+            {
+                // the rows were built when the menu opened: what the order would do now (a pallet may have come off since)
+                string now = it.confirmNow != null ? it.confirmNow() : it.confirmKey;
+                if (now != null && now != it.confirmKey)
+                {
+                    CloseWorldMenu();
+                    HudPingAt(worldMenuPoint, "The truck's load changed since the menu opened: right-click it again", false);
+                    return;
+                }
+                // (now == null: nothing left to confirm; the truck simply leaves, or the command says why it cannot)
+                if (now != null && !menuConfirm.Press(it.confirmKey, Time.unscaledTime))
+                {
+                    SetWorldMenuActive(i, true);
+                    return;
+                }
+            }
             CloseWorldMenu();
             it.run?.Invoke();
         }
@@ -377,6 +453,8 @@ namespace WareFlow.Game
             var r = a.run();
             if (r == null) return;
             if (r.ok) Sound(SoundId.click);
+            // (the guided shift's delivery given its door by this order: the player's, read at once)
+            WatchTutorialDelivery();
             if (at != null && !string.IsNullOrEmpty(r.message)) HudPingAt(at.Value, r.message, r.ok);
             else if (!r.ok) Toast(r.message, "", NotificationSeverity.warning);
             panelDirty = true;
@@ -416,7 +494,11 @@ namespace WareFlow.Game
         // -------------------------------------------------------------------------------------------------------------
         // What the menu holds (actions.ts buildContextMenu)
 
-        WorldMenuItem ToItem(WorldOrders.Act a) => new WorldMenuItem { id = a.id, label = a.label, hint = a.hint, danger = a.danger, disabled = a.disabled, run = () => PerformOrder(a, worldMenuPoint) };
+        WorldMenuItem ToItem(WorldOrders.Act a) => new WorldMenuItem
+        {
+            id = a.id, label = a.label, hint = a.hint, danger = a.danger, disabled = a.disabled, run = () => PerformOrder(a, worldMenuPoint),
+            confirmKey = a.confirmKey, confirmLabel = a.confirmLabel, confirmHint = a.confirmHint, confirmNow = a.confirmNow,
+        };
 
         WorldMenuModel BuildWorldMenu(PickResult target, Vector2 at)
         {
@@ -493,6 +575,13 @@ namespace WareFlow.Game
             public bool primary, danger, disabled;
             /// <summary>The command; null for an action that only moves the view or the selection.</summary>
             public Func<CommandResult> run;
+            /// <summary>
+            /// An order that cannot be taken back (DepartOrders: turning a truck away, sending it off short or unfinished):
+            /// what its first press arms, and the row's words while it waits for the second; null for any other.
+            /// </summary>
+            public string confirmKey, confirmLabel, confirmHint;
+            /// <summary>What confirmKey would be now, from the live state (the menu's rows are built once, when it opens); null when nothing needs confirming any more.</summary>
+            public Func<string> confirmNow;
 
             public Act AsPrimary()
             {
@@ -612,7 +701,6 @@ namespace WareFlow.Game
             bool docked = Helpers.IsDockedStatus(t);
             bool committed = t.status == TruckStatus.movingToDock || t.status == TruckStatus.docking || docked || rest == TruckSystem.AtApproach;
             bool leaving = t.status == TruckStatus.leaving || t.status == TruckStatus.inTransit || t.status == TruckStatus.completed;
-            var sh = s.shipments[t.shipmentId];
             string id = t.id;
             if (!committed && !leaving && t.spawned)
             {
@@ -635,34 +723,26 @@ namespace WareFlow.Game
                 });
             if (rest == TruckSystem.AtGate || rest == TruckSystem.AtDock)
                 o.Add(new Act { id = "staging", label = "Move to staging", hint = "Park in a staging bay", run = () => cmd.MoveTruckToStaging(id) });
-            if (rest != null)
-            {
-                string label = "Depart site";
-                string hint = "Leave through the exit gate";
-                bool danger = false;
-                // an outbound truck with pallets aboard is dispatched with them wherever it stands; only an empty one is turned away
-                if (t.direction == TruckDirection.outbound && sh != null && sh.status != ShipmentStatus.delivered && (docked || sh.loaded > 0) && sh.loaded < sh.totalPallets)
+            // send it off: what that costs is in the label, and one that cannot be taken back asks first (DepartOrders)
+            var depart = DepartOrders.For(s, t);
+            if (depart != null)
+                o.Add(new Act
                 {
-                    label = $"Dispatch part-loaded ({sh.loaded}/{sh.totalPallets})";
-                    hint = "Revenue is pro-rated";
-                    danger = true;
-                }
-                else if (t.direction == TruckDirection.inbound && t.cargo.Count > 0 && sh != null && sh.status != ShipmentStatus.delivered && sh.picked > 0)
-                {
-                    // part-unloaded, at its door or moved to staging since: what came off is received, the rest goes back
-                    label = "Send away unfinished";
-                    hint = $"{Format.Plural(t.cargo.Count, "pallet")} {(t.cargo.Count == 1 ? "goes" : "go")} back to the supplier";
-                    danger = true;
-                }
-                else if ((!docked || t.direction == TruckDirection.inbound) && sh != null && sh.status != ShipmentStatus.delivered)
-                {
-                    // nothing off it yet (at its door too): the delivery is refused
-                    label = "Turn away";
-                    hint = "Cancels the shipment and costs reputation";
-                    danger = true;
-                }
-                o.Add(new Act { id = "depart", label = label, hint = hint, danger = danger, run = () => cmd.DepartTruck(id) });
-            }
+                    id = "depart",
+                    label = depart.label,
+                    hint = depart.hint,
+                    danger = depart.danger,
+                    confirmKey = depart.confirmKey,
+                    confirmLabel = depart.confirmLabel,
+                    confirmHint = depart.confirmHint,
+                    // the menu's rows are built when it opens: at the second press, the departure as it would be now
+                    confirmNow = depart.confirmKey == null ? (Func<string>)null : () =>
+                    {
+                        var now = s.trucks[id];
+                        return now != null ? DepartOrders.For(s, now)?.confirmKey : null;
+                    },
+                    run = () => cmd.DepartTruck(id),
+                });
             return o;
         }
 
@@ -773,11 +853,11 @@ namespace WareFlow.Game
             var truck = p.loc is PalletOnTruck pt ? s.trucks[pt.truckId] : null;
             if (p.damaged && (!(p.loc is PalletOnTruck) || (truck != null && Helpers.IsDockedStatus(truck))))
             {
-                string broke = Blockers.CreditBlocker(Helpers.CreditLeft(s), ECONOMY.repackCost);
+                string broke = Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.RepackCost(s));
                 o.Add(new Act
                 {
                     id = "repack",
-                    label = $"Repack · {Format.FmtMoney(ECONOMY.repackCost)}",
+                    label = $"Repack · {Format.FmtMoney(EventSystem.RepackCost(s))}",
                     hint = broke ?? "Good as new: no claim when it ships",
                     primary = true,
                     disabled = broke != null,
@@ -788,13 +868,13 @@ namespace WareFlow.Game
             {
                 var task = !string.IsNullOrEmpty(p.taskId) ? s.tasks[p.taskId] : null;
                 bool booked = task?.type == TaskType.recount;
-                string broke = booked ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), ECONOMY.recountCost);
+                string broke = booked ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.RecountCost(s));
                 // standing in the racks a forklift counts it; picked for an order or on the move, the records are fixed at once
                 bool scan = task == null && p.loc is PalletInSlot ps && L.slots[ps.slotId]?.kind == SlotKind.rack;
                 o.Add(new Act
                 {
                     id = "recount",
-                    label = $"Recount · {Format.FmtMoney(ECONOMY.recountCost)}",
+                    label = $"Recount · {Format.FmtMoney(EventSystem.RecountCost(s))}",
                     hint = booked ? "Booked: a forklift will count it" : broke ?? (scan ? "A forklift checks the slot and fixes the records" : "The records are fixed at once"),
                     primary = true,
                     disabled = booked || broke != null,
@@ -823,11 +903,11 @@ namespace WareFlow.Game
             {
                 bool repairing = Helpers.DockRepairing(s, d);
                 // past the credit line the command refuses it: the row says why instead of offering it
-                string broke = repairing ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), DOCK_REPAIR.cost);
+                string broke = repairing ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.DockRepairCost(s));
                 o.Add(new Act
                 {
                     id = "repair",
-                    label = $"Repair now · {Format.FmtMoney(DOCK_REPAIR.cost)}",
+                    label = $"Repair now · {Format.FmtMoney(EventSystem.DockRepairCost(s))}",
                     hint = repairing ? $"Back {Format.ClockString(d.offlineUntil)}: a repair would not be any sooner" : broke ?? $"Back online in about {Format.FmtDuration(Format.GameMinutes(DOCK_REPAIR.seconds))}",
                     primary = true,
                     disabled = repairing || broke != null,

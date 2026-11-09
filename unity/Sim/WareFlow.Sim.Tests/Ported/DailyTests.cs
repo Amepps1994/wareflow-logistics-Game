@@ -132,15 +132,16 @@ namespace WareFlow.Sim.Tests.Ported
         [Fact(DisplayName = "each day asks for something different, in turn: shipments, a punctual day, then a profit day")]
         public void EachDayAsksForSomethingDifferentInTurn()
         {
+            // the C# game (2.3) adds a clean day and a takings day after the original three: days 1 to 3 are as they were
             Assert.Equal(
-                new[] { DailyKind.shipments, DailyKind.punctual, DailyKind.profit, DailyKind.shipments, DailyKind.punctual, DailyKind.profit },
-                new[] { 1, 2, 3, 4, 5, 6 }.Map(day => DailyKindOf(day)));
-            Assert.Equal(new[] { DailyKind.shipments, DailyKind.punctual, DailyKind.profit }, DAILY_KINDS);
+                new[] { DailyKind.shipments, DailyKind.punctual, DailyKind.profit, DailyKind.clean, DailyKind.revenue, DailyKind.shipments, DailyKind.punctual, DailyKind.profit },
+                new[] { 1, 2, 3, 4, 5, 6, 7, 8 }.Map(day => DailyKindOf(day)));
+            Assert.Equal(new[] { DailyKind.shipments, DailyKind.punctual, DailyKind.profit, DailyKind.clean, DailyKind.revenue }, DAILY_KINDS);
             var n = Career();
             var states = n.States;
-            var ship = MakeDailyTarget(states, 4, 24, 0, 0);
-            var punctual = MakeDailyTarget(states, 5, 24, 0, 0);
-            var profit = MakeDailyTarget(states, 6, 24, 0, 0);
+            var ship = MakeDailyTarget(states, 6, 24, 0, 0);
+            var punctual = MakeDailyTarget(states, 7, 24, 0, 0);
+            var profit = MakeDailyTarget(states, 8, 24, 0, 0);
             Assert.Equal(DailyKind.shipments, KindOf(ship));
             // a punctual day asks for fewer shipments, nearly all on time, and pays more
             Assert.True(punctual.shipments < ship.shipments);

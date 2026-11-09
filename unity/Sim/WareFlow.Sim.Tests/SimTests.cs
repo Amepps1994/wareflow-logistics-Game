@@ -38,7 +38,18 @@ namespace WareFlow.Sim.Tests
         /// day's events. Every other case, and the cases' list itself, stays on the TypeScript game's fixture; the C# game's
         /// recording is the original's until the handover (TheGuidedCasesOwnRecordingIsTheOriginalsUntilTheHandover).
         /// </summary>
-        public static readonly HashSet<string> CS_CASES = new HashSet<string> { "classic-tutorial" };
+        /// <summary>
+        /// The cases the reputation rule of 2.3 moves (the 2.3 plan, phase 2 item 1, the rule Andrew took: a late shipment
+        /// costs by how late it was, Balance.LateReputation, and the service's own losses are capped at REPUTATION.hourCap a
+        /// game hour per site, Helpers.CapLoss). Every whole-game opening has a late shipment or a truck queued on the road
+        /// within its days, so from its first such loss its reputation differs from the original's (higher), the state has
+        /// GameState.repHour, and from there the offers' pay and pace (Contracts.PayForReputation, ContractSystem.OfferPace),
+        /// the trucks they book and the floor play out differently. Their snapshots before the first loss are the original's.
+        /// </summary>
+        public static readonly HashSet<string> REPUTATION_RULE_CASES = new HashSet<string> { "classic", "classic-77", "unit", "unit-5", "riverside", "regional" };
+
+        /// <summary>The guided career left untouched (above) and the cases the reputation rule moves (REPUTATION_RULE_CASES).</summary>
+        public static readonly HashSet<string> CS_CASES = new HashSet<string>(REPUTATION_RULE_CASES) { "classic-tutorial" };
         const string CS_FIXTURE = "sim-cs.json";
 
         /// <summary>A newly opened site, as the dump opens one: level 3, at the start of day 1.</summary>

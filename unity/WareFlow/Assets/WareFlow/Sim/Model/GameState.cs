@@ -42,6 +42,8 @@ namespace WareFlow.Sim
         public Metrics metrics = new Metrics();
         public Progress progress = new Progress();
         public double reputation;
+        /// <summary>This site's capped reputation losses in the current game hour (Helpers.CapLoss); missing until the first.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public ReputationHour repHour;
         public Dictionary<UpgradeId, int> upgrades = new Dictionary<UpgradeId, int>();
         /// <summary>The building's size (vans, lorries, artics); missing on a site from before sizes.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public BuildingState building;
@@ -54,6 +56,11 @@ namespace WareFlow.Sim
         /// <summary>Ids of products whose contracts are active at this level.</summary>
         public List<string> activeSkus = new List<string>();
         public bool gameOver;
+        /// <summary>
+        /// Settings → Rescue loan, as the network last passed it to this site (Network.rescueLoan): the player's setting, not
+        /// the career's, so never saved.
+        /// </summary>
+        [JsonIgnore] public bool rescueLoanOn;
         /// <summary>Last time a "storage nearly full" alert fired.</summary>
         public double lastCapacityAlert;
         /// <summary>SKUs currently flagged as low stock (alert sent).</summary>

@@ -95,6 +95,12 @@ namespace WareFlow.Game
                     o.Add(new Order { id = "service-night", label = $"Service tonight · ${Js.S(SERVICE.feeNight)}", hint = $"From {Format.ClockString(Maintenance.NextNight(s))}, once it is free", run = () => cmd.ForkliftService(id, true) });
                 }
             }
+            // a forklift the site bought can go back, the newest first, for what its age and hours leave of its price
+            if (s.upgrades.Get(UpgradeId.buyForklift) > 0)
+            {
+                string sell = Maintenance.SellBlock(s, f);
+                o.Add(new Order { id = "sell", label = $"Sell back · {Format.FmtMoney(Maintenance.ResaleValue(s, f))}", hint = sell ?? "The fleet is one fewer; the next forklift bought costs what this one did", disabled = sell != null, run = () => cmd.SellForklift(id) });
+            }
             return o;
         }
 
@@ -196,11 +202,11 @@ namespace WareFlow.Game
             var truck = p.loc is PalletOnTruck pt ? s.trucks[pt.truckId] : null;
             if (p.damaged && (!(p.loc is PalletOnTruck) || (truck != null && Helpers.IsDockedStatus(truck))))
             {
-                string broke = Blockers.CreditBlocker(Helpers.CreditLeft(s), ECONOMY.repackCost);
+                string broke = Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.RepackCost(s));
                 o.Add(new Order
                 {
                     id = "repack",
-                    label = $"Repack · {Format.FmtMoney(ECONOMY.repackCost)}",
+                    label = $"Repack · {Format.FmtMoney(EventSystem.RepackCost(s))}",
                     hint = broke ?? "Good as new: no claim when it ships",
                     primary = true,
                     disabled = broke != null,
@@ -211,13 +217,13 @@ namespace WareFlow.Game
             {
                 var task = Has(p.taskId) ? s.tasks[p.taskId] : null;
                 bool booked = task != null && task.type == TaskType.recount;
-                string broke = booked ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), ECONOMY.recountCost);
+                string broke = booked ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.RecountCost(s));
                 // standing in the racks a forklift counts it; picked for an order or on the move, the records are fixed at once
                 bool scan = task == null && p.loc is PalletInSlot ps && GetLayout(s).slots[ps.slotId]?.kind == SlotKind.rack;
                 o.Add(new Order
                 {
                     id = "recount",
-                    label = $"Recount · {Format.FmtMoney(ECONOMY.recountCost)}",
+                    label = $"Recount · {Format.FmtMoney(EventSystem.RecountCost(s))}",
                     hint = booked ? "Booked: a forklift will count it" : broke ?? (scan ? "A forklift checks the slot and fixes the records" : "The records are fixed at once"),
                     primary = true,
                     disabled = booked || broke != null,
@@ -250,11 +256,11 @@ namespace WareFlow.Game
             {
                 bool repairing = Helpers.DockRepairing(s, d);
                 // past the credit line the command refuses it: the button says why instead of offering it
-                string broke = repairing ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), DOCK_REPAIR.cost);
+                string broke = repairing ? null : Blockers.CreditBlocker(Helpers.CreditLeft(s), EventSystem.DockRepairCost(s));
                 o.Add(new Order
                 {
                     id = "repair",
-                    label = $"Repair now · {Format.FmtMoney(DOCK_REPAIR.cost)}",
+                    label = $"Repair now · {Format.FmtMoney(EventSystem.DockRepairCost(s))}",
                     hint = repairing ? $"Back {Format.ClockString(d.offlineUntil)}: a repair would not be any sooner" : broke ?? $"Back online in about {Format.FmtDuration(Format.GameMinutes(DOCK_REPAIR.seconds))}",
                     primary = true,
                     disabled = repairing || broke != null,
@@ -1247,9 +1253,11 @@ namespace WareFlow.Game
             var service = Ui.Section(c, "Service");
             var priority = ServiceAdviceViews.ServicePriority(s, f);
             FloorUi.Note(service, $"<b>Advice:</b> {priority.text}", priority.tone == Tone.warn ? Tone.warn : Tone.info);
+            // its wear: busy hours since its service and its age (Maintenance.WearLine), amber once it is worn
+            FloorUi.Note(service, $"<b>Wear:</b> {Maintenance.WearLine(s, f)}", Maintenance.Worn(f) ? Tone.warn : Tone.info);
             FloorUi.Hint(service,
-                $"{Maintenance.ServiceLine(s, f)} A service takes it off the floor for {Js.S(SERVICE.minutes)} minutes; for two days after, about half of the faults that would stop it are caught first. " +
-                "Tonight's rate is lower, and it starts once the forklift is free. Faults fall on forklifts at random, whoever works hardest, so the advice weighs when a forklift down would hurt rather than which one. " +
+                $"{Maintenance.ServiceLine(s, f)} A service takes it off the floor for {Js.S(SERVICE.minutes)} minutes; for two days after, about half of the faults that would stop it are caught first, and its wear goes back to nothing. " +
+                "Tonight's rate is lower, and it starts once the forklift is free. Faults fall on forklifts at random, and more on one worked long since its service or getting old, so the advice weighs when a forklift down would hurt as well as which one. " +
                 "The Fleet list (Overview, Forklifts) has the advice for the whole fleet.");
         }
 
@@ -1287,7 +1295,7 @@ namespace WareFlow.Game
             {
                 FloorUi.Note(c, repairing
                     ? $"Door fault: the dock is back at {offlineUntil}. Trucks can’t use it until then."
-                    : $"Door fault: the dock is offline until {offlineUntil}, or about {Format.FmtDuration(Format.GameMinutes(DOCK_REPAIR.seconds))} after you pay {Format.FmtMoney(DOCK_REPAIR.cost)} for a repair crew. Trucks can’t use it until then.", Tone.bad);
+                    : $"Door fault: the dock is offline until {offlineUntil}, or about {Format.FmtDuration(Format.GameMinutes(DOCK_REPAIR.seconds))} after you pay {Format.FmtMoney(EventSystem.DockRepairCost(s))} for a repair crew. Trucks can’t use it until then.", Tone.bad);
             }
 
             FloorWait(c, Waiting.DockWait(s, id));

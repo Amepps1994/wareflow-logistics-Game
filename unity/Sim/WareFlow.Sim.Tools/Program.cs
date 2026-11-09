@@ -10,7 +10,7 @@ namespace WareFlow.Sim.Tools
     /// The headless simulation tools (the original scripts/*.ts) as commands of one console app:
     ///
     ///   wareflow-sim acceptance                     the opening's acceptance test (scripts/acceptance.ts)
-    ///   wareflow-sim soak [minutes] [upgrades] ...  long-run stability on autopilot (scripts/soak.ts)
+    ///   wareflow-sim soak [minutes] [upgrades] ... [--gate]  long-run stability on autopilot (scripts/soak.ts); --gate: pass or fail
     ///   wareflow-sim career [hours] [seed] ...      the career check's player (scripts/career.ts)
     ///   wareflow-sim peaks [scenarios] [--baseline=<file>] ...  the multi-day suite and its gates (scripts/peaks.ts)
     ///   wareflow-sim workload [scenarios] ...       the workload audit (scripts/workload-audit.ts)
@@ -19,7 +19,8 @@ namespace WareFlow.Sim.Tools
     ///   wareflow-sim trace &lt;opening&gt; &lt;seed&gt; ...      state fingerprints against the TypeScript game's (Dump/trace-dump.ts)
     ///
     /// Arguments are the originals': positional ones in order, flags as `--name=value`. Each command prints what the
-    /// original prints, and exits 1 where the original sets a failing exit code.
+    /// original prints, and exits 1 where the original sets a failing exit code; `soak --gate` (the port's own) adds its
+    /// lines after the original's and exits 1 when the run fails it.
     /// </summary>
     public static class Program
     {
@@ -62,7 +63,9 @@ namespace WareFlow.Sim.Tools
         const string Usage = @"wareflow-sim <command> [arguments]   (the original scripts/*.ts, headless, on the C# simulation)
 
   acceptance                                              the opening's acceptance test: pass or fail
-  soak [simMinutes=60] [upgrades=a,b] [seed] [storage] [level]   autopilot only, events auto-resolved
+  soak [simMinutes=60] [upgrades=a,b] [seed] [storage] [level] [--gate] [--max-growth-mb=N]
+       autopilot only, events auto-resolved; --gate: exit 1 on stuck work, invariant violations, game over
+       or (with --max-growth-mb) the live managed heap growing more than N MB
   career [gameHours=48] [seed=20481] [maxLoad=0.85] [reportEvery=4] [unit|classic] [decide|defaults]
          [grow|save|expand|hybrid] [network] [--player=forecast] [--save=<file>] [--trace=<d>:<h>-<d>:<h>]
   peaks [scenarios=all] [--seeds=N] [--hours=H] [--par=8] [--json=<file>] [--baseline=<file>]

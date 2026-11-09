@@ -36,6 +36,22 @@ namespace WareFlow.Sim.Config
             double room = Math.Max(0, REPUTATION.max - reputation);
             return REPUTATION.onTime * Math.Min(1, room / REPUTATION.onTimeHeadroom);
         }
+
+        /// <summary>
+        /// What a late shipment costs reputation, by how late it was (game minutes past its deadline): `lateMin` for one
+        /// only just late, rising in proportion to the full `late` at `lateFullMinutes` and beyond.
+        /// </summary>
+        public static double LateReputation(double minutesLate) =>
+            REPUTATION.lateMin + (REPUTATION.late - REPUTATION.lateMin) * Math.Min(1, Math.Max(0, minutesLate) / REPUTATION.lateFullMinutes);
+
+        /// <summary>
+        /// The losses the hourly cap holds back (REPUTATION.hourCap): the service going wrong on its own (late and short
+        /// loads, trucks queued on the road), which runs away in a bad evening. A choice of the player's (turning a truck
+        /// away, declining a rush order, shipping a damaged pallet), a client walking away and an accident cost what they
+        /// cost.
+        /// </summary>
+        public static bool CappedReputationCause(ReputationCause cause) =>
+            cause == ReputationCause.late || cause == ReputationCause.@short || cause == ReputationCause.road;
     }
 
     public static class TRUCK
@@ -135,7 +151,19 @@ namespace WareFlow.Sim.Config
         /// proportion above that, so reputation settles a little above the on-time share instead of filling up.
         /// </summary>
         public const double onTimeHeadroom = 25;
+        /// <summary>
+        /// A late shipment costs `lateMin` when it is only just late and the full `late` once it is `lateFullMinutes` late
+        /// or more (Balance.LateReputation). Until 2.2.0 every late shipment cost the full `late`, however late.
+        /// </summary>
         public const double late = -3;
+        public const double lateMin = -1;
+        public const double lateFullMinutes = 60;
+        /// <summary>
+        /// The most one site can lose in a game hour to the service going wrong on its own (Balance.CappedReputationCause):
+        /// a bad evening is a setback, not the end of a career. What the cap holds back is counted in the day's metrics
+        /// (Metrics.repSparedToday).
+        /// </summary>
+        public const double hourCap = 4;
         public const double partial = -4;
         public const double declinedRush = -1.5;
         public const double min = 0;
@@ -179,6 +207,71 @@ namespace WareFlow.Sim.Config
     {
         public const double cost = 600;
         public const double seconds = 12;
+    }
+
+    /// <summary>
+    /// Incident cards that scale with the site (the 2.3 plan, phase 2 item 4): a rush order's pallets, a surge's loads and
+    /// what a repair, reroute, recount or repack costs grow with the work the site's clients book, so that paying is not
+    /// always right late in a career (EventSystem.IncidentScale). A site booking up to `reference` shipments a day (every
+    /// site as it opens) plays at 1, as before.
+    /// </summary>
+    public static class INCIDENT
+    {
+        /// <summary>Shipments a day the site's clients book (Daily.BookedShipments) at which the cards start to grow.</summary>
+        public const double reference = 48;
+        /// <summary>The most the cards grow.</summary>
+        public const double maxScale = 2.5;
+        /// <summary>A traffic delay's reroute (before the scale).</summary>
+        public const double rerouteCost = 400;
+    }
+
+    /// <summary>
+    /// The rescue loan (the 2.3 plan, phase 2 item 5, the terms Andrew took): with Settings → Rescue loan on, the first
+    /// time in a career that cash falls below CREDIT_LIMIT the bank lends enough to get back above zero instead of ending
+    /// it, once per career, repaid from each day's takings. Off (the default), the career ends there as before.
+    /// </summary>
+    public static class LOAN
+    {
+        /// <summary>What the loan leaves in the account at least, beyond clearing the overdraft (or the site's next shift's wages, if more).</summary>
+        public const double cushion = 5000;
+        /// <summary>Loans come in whole thousands.</summary>
+        public const double step = 1000;
+        /// <summary>The bank's charge, added to what is owed: this share of the loan.</summary>
+        public const double fee = 0.1;
+        /// <summary>Each day's revenue, across the company, this share goes to the bank until the loan is repaid.</summary>
+        public const double repayShare = 0.25;
+    }
+
+    /// <summary>
+    /// Difficulty at New game (the proposal's deeper-management item 15): Relaxed for a gentler first career, Demanding for
+    /// a harder one; Standard is the game as it always was (every multiplier 1, the usual starting cash). What each
+    /// changes: the starting cash; the late penalties, damage claims and detention the clients and carriers charge; every
+    /// loss of reputation; and the gap between incident cards.
+    /// </summary>
+    public static class DIFFICULTY
+    {
+        public sealed class Def
+        {
+            public Difficulty id;
+            public string label;
+            /// <summary>One line for the New game screen.</summary>
+            public string blurb;
+            public double startCash;
+            public double penalties;
+            public double reputationLoss;
+            public double eventGap;
+        }
+
+        public static readonly Def RELAXED = new Def { id = Difficulty.relaxed, label = "Relaxed", blurb = "$40,000 to start, a third less in penalties, slower to lose reputation, fewer incidents.", startCash = 40000, penalties = 0.7, reputationLoss = 0.75, eventGap = 1.3 };
+        public static readonly Def STANDARD = new Def { id = Difficulty.standard, label = "Standard", blurb = "The game as it is meant to be played: $25,000 to start.", startCash = Balance.START_CASH, penalties = 1, reputationLoss = 1, eventGap = 1 };
+        public static readonly Def DEMANDING = new Def { id = Difficulty.demanding, label = "Demanding", blurb = "$20,000 to start, a quarter more in penalties, quicker to lose reputation, more incidents.", startCash = 20000, penalties = 1.25, reputationLoss = 1.25, eventGap = 0.8 };
+
+        public static readonly Def[] ALL = { RELAXED, STANDARD, DEMANDING };
+
+        public static Def Of(Difficulty? d) => d == Difficulty.relaxed ? RELAXED : d == Difficulty.demanding ? DEMANDING : STANDARD;
+
+        /// <summary>The career's difficulty (Standard for one with none).</summary>
+        public static Def Of(Progress p) => Of(p?.difficulty);
     }
 
     public static class SLOTTING

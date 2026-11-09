@@ -4,6 +4,9 @@ For the moderator of a playtest session ([playtest-plan.md](playtest-plan.md)). 
 personal data: the tester is a code you make up (T01, T02 …), and a quotation goes in only with the tester's
 consent. Record what the tester did and said; keep your own reading in the last column, apart.
 
+> **2.x note.** For the Unity game, skip row 36 and the blind half of row 39 (they compare 1.x builds) and row 42 (a
+> 1.x lighting experiment), and take the version from the bottom of the title screen.
+
 **Tester code:** ___ **Date:** ___ **Game version** (title screen): ___ **Windows:** 10 / 11
 **Screen:** ___ × ___ at ___ % scaling **Graphics setting:** Low / Balanced / High / Ultra **GPU:** integrated / dedicated
 **Played management or tycoon games before:** often / sometimes / rarely / never
