@@ -194,6 +194,14 @@ namespace WareFlow.Game.EditorTools
                         if (view != null) view.debugCutaway = kv[1] == "setting" ? null : kv[1];
                     }
                     else if (kv[0] == "hud") hudOff = kv[1] == "off";
+                    // the sound's state in the log ("audio:now": what is loaded, the loops' and voices' levels, the life and traffic layers)
+                    else if (kv[0] == "audio")
+                    {
+                        var ga = runner.GetComponent<GameAudio>();
+                        Debug.Log($"WareFlow HUD shot audio:\n{(ga != null ? ga.DebugState() : "no GameAudio")}");
+                    }
+                    // the road's traffic in the log ("traffic:now": lane by lane, and the trucks blocking it)
+                    else if (kv[0] == "traffic") Debug.Log($"WareFlow HUD shot traffic:\n{runner.GetComponent<WorldView>()?.TrafficDebug()}");
                     else if (kv[0] == "stats")
                     {
                         // triangles by part of the world (each renderer's mesh, grouped by its own or its top object's name), largest first

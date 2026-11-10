@@ -71,6 +71,11 @@ namespace WareFlow.Sim.Audio
             new SoundCredit("birds-day", "CC BY-SA 4.0", new SoundSource("Sunny spring day, birdsong (Freesound #574108)", "Modding", "CC0 1.0", "https://freesound.org/people/Modding/sounds/574108/")),
             new SoundCredit("night-ambience", "CC BY-SA 4.0", new SoundSource("Cloudy night outdoors (Freesound #259987)", "beambot", "CC0 1.0", "https://freesound.org/people/beambot/sounds/259987/")),
             new SoundCredit("cab-door", "CC BY-SA 4.0", new SoundSource("Closing a car door (Freesound #208695)", "monotraum", "CC0 1.0", "https://freesound.org/people/monotraum/sounds/208695/")),
+            // the road's traffic (scripts/build-audio-traffic.py; BigSoundBank's recordings are CC0)
+            new SoundCredit("car-pass", "CC0 1.0", new SoundSource("Car passing 50km/h #3 (BigSoundBank #2987)", "Joseph Sardin (BigSoundBank)", "CC0 1.0", "https://bigsoundbank.com/car-passing-50km-h-3-s2987.html")),
+            new SoundCredit("car-pass-2", "CC0 1.0", new SoundSource("Car passing 50km/h #12 (BigSoundBank #2996)", "Joseph Sardin (BigSoundBank)", "CC0 1.0", "https://bigsoundbank.com/car-passing-50km-h-12-s2996.html")),
+            new SoundCredit("lorry-pass", "CC0 1.0", new SoundSource("Truck, passage 50km/h #1 (BigSoundBank #2999)", "Joseph Sardin (BigSoundBank)", "CC0 1.0", "https://bigsoundbank.com/truck-passage-50km-h-1-s2999.html")),
+            new SoundCredit("road-distant", "CC0 1.0", new SoundSource("Highway (BigSoundBank #0122)", "Joseph Sardin (BigSoundBank)", "CC0 1.0", "https://bigsoundbank.com/highway-s0122.html")),
         };
     }
 }

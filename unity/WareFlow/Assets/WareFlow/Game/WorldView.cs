@@ -82,6 +82,8 @@ namespace WareFlow.Game
             BuildStatic(L);
             BuildInterior(L, sim.state);
             BuildSite(L, sim.state);
+            // the yard's kit, the bus stops and the road's traffic (world pass: WorldSiteKit, WorldTraffic, WorldTownsfolk)
+            BuildWorld4(L, sim.state);
             BuildShell(L, sim.state);
             // the hall lit by its lamps and rooflights, from the ones just built (WorldHallLight)
             BuildHallLight(L);
@@ -194,6 +196,8 @@ namespace WareFlow.Game
             SyncPeopleModels(s, alpha);
             // the world's own life: drivers on foot at the doors (WorldDrivers), birds (WorldBirds)
             SyncLife(s, L);
+            // the flags, the smoker, the road's traffic and the people in the street (world pass)
+            SyncWorld4(s, L);
             UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
             PoseDockGear(s, alpha);
             UpdateWear();
