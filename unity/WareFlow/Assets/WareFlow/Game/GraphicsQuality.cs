@@ -202,6 +202,22 @@ namespace WareFlow.Game
             }
         }
 
+        /// <summary>
+        /// Whether the shader draws its finer shading (see Apply): Balanced and up, not on integrated graphics. A
+        /// `-wareflowFine 1` or `0` on the command line forces it, for the bench and pictures.
+        /// </summary>
+        public static bool Fine
+        {
+            get
+            {
+                string forced = BenchRun.Arg("-wareflowFine");
+                if (forced == "1" || forced == "0") return forced == "1";
+                return Detail >= 1 && !Integrated;
+            }
+        }
+
+        const string FINE = "_WF_FINE";
+
         static int integrated = -1;
 
         /// <summary>
@@ -251,9 +267,11 @@ namespace WareFlow.Game
             // the detail level goes to the shaders everywhere, the editor's pictures included, and with it the surface
             // detail's textures (SurfaceTextures: 1024 texels on Ultra, 512 on High, 256 on Balanced, none on Low)
             Shader.SetGlobalFloat("_WfDetail", Detail);
-            // the shader's finer shading (its specular anti-aliasing and the multi-bounce occlusion): Balanced and up, but not on
-            // integrated graphics (a few per cent of the Intel GPU's frame, more than the shimmer and the corners are worth there)
-            Shader.SetGlobalFloat("_WfFine", Detail >= 1 && !Integrated ? 1 : 0);
+            // the shader's finer shading (VertexLit's _WF_FINE variant: the turf, the specular anti-aliasing, the multi-bounce
+            // occlusion, the air's haze, the hall's lamp-light field and roof reflections): Balanced and up, but not on integrated
+            // graphics, where it cost the Intel GPU about 3 % of its frame, its code alone taking registers even when unused
+            if (Fine) Shader.EnableKeyword(FINE);
+            else Shader.DisableKeyword(FINE);
             SurfaceTextures.Apply(SurfaceSize);
             var p = Now;
             fitPreset = p;

@@ -93,9 +93,6 @@ Shader "WareFlow/VertexLit"
         // (a heatwave yellows it: WorldWeather), both from WorldHallLight and WorldWeather
         float4 _WfSiteBox;
         float _WfGrassDry;
-        // the finer shading on (1) or off (GraphicsQuality: off on Low and on integrated graphics): the geometric specular
-        // anti-aliasing and the multi-bounce occlusion
-        float _WfFine;
 
         // A fixed hash of a point of the plan to [0, 1) (Dave Hoskins' hash12).
         float WfHash(float2 q)
@@ -287,7 +284,9 @@ Shader "WareFlow/VertexLit"
                 // grass on the ground (not hedges or tree crowns): turf is never one green, but drier, yellower patches and
                 // lusher, bluer ones over tens of metres and over a few, yellowing in a heatwave; and the site's own lawns
                 // are mown in stripes, each a mower's width, light or dark as the blades lie towards the camera or away
-                if (kind == 12 && geomN.y > 0.85h && p.y < 0.6 && _WfDetail > 0.5)
+                // (the finer shading only: _WF_FINE, see the lit pass)
+            #if defined(_WF_FINE)
+                if (kind == 12 && geomN.y > 0.85h && p.y < 0.6)
                 {
                     half n1 = WfNoise(p.xz * 0.045 + 3.7).r, n2 = WfNoise(p.xz * 0.17 + 11.3).g;
                     half dry = saturate((n1 - 0.46h) * 2.6h + (n2 - 0.5h) * 0.9h + (half)_WfGrassDry);
@@ -304,6 +303,7 @@ Shader "WareFlow/VertexLit"
                         albedo *= 1.0h + 0.08h * band * toCam * mown * (1.0h - dry * 0.5h);
                     }
                 }
+            #endif
                 // shallow puddles where the ground dips, mirror-smooth and darker (the ground's own kinds)
                 if (C.w > 0 && _WfWet > 0.01 && abs(_Weather) > 0.5)
                 {
@@ -349,14 +349,15 @@ Shader "WareFlow/VertexLit"
             // geometric specular anti-aliasing (Kaplanyan and Tokuyoshi's, as HDRP's NormalFiltering has it): where the
             // normal turns within a pixel (fine detail far off, rain rings, ribs), the highlight widens to cover what the
             // pixel holds instead of glinting on and off from frame to frame as the camera moves
-            // (Balanced and up on dedicated cards: GraphicsQuality's _WfFine; a uniform branch, so the derivatives stay sound)
-            if (_WfFine > 0.5)
+            // (the finer shading only: _WF_FINE)
+        #if defined(_WF_FINE)
             {
                 float3 dndx = ddx(normalWS), dndy = ddy(normalWS);
                 float variance = 0.1 * (dot(dndx, dndx) + dot(dndy, dndy));
                 float rough = (1 - smoothness) * (1 - smoothness);
                 smoothness = (half)(1 - sqrt(sqrt(saturate(rough * rough + min(2 * variance, 0.04)))));
             }
+        #endif
 
             s.albedo = albedo;
             s.smoothness = smoothness;
@@ -382,6 +383,10 @@ Shader "WareFlow/VertexLit"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
+            // the finer shading (GraphicsQuality: Balanced and up, not on integrated graphics, whose GPUs it slowed by some
+            // 3 % even switched off at run time, its code alone costing them registers): the turf, the geometric specular
+            // anti-aliasing, the multi-bounce occlusion, the air's haze, and the hall's lamp-light field and roof reflections
+            #pragma multi_compile_fragment _ _WF_FINE
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -641,8 +646,12 @@ Shader "WareFlow/VertexLit"
                 half fresnelTerm = Pow4(1.0h - NoV);
                 half3 indirectSpecular;
                 if (hall)
-                    // (Ultra and High; Balanced and Low reflect the roof's mean, cheaper than the sky's cubemap was)
+                    // (Ultra and High with the finer shading; elsewhere the roof's mean, cheaper than the sky's cubemap was)
+                #if defined(_WF_FINE)
                     indirectSpecular = _WfDetail > 1.5 ? WfHallReflection(inputData.positionWS, reflectVector, brdfData.perceptualRoughness) : (half3)_WfHallAvg.rgb;
+                #else
+                    indirectSpecular = (half3)_WfHallAvg.rgb;
+                #endif
                 else if (_WfSkyOn > 0.5)
                     indirectSpecular = SAMPLE_TEXTURECUBE_LOD(_WfSkyCube, sampler_WfSkyCube, reflectVector, PerceptualRoughnessToMipmapLevel(brdfData.perceptualRoughness)).rgb;
                 else
@@ -652,9 +661,8 @@ Shader "WareFlow/VertexLit"
                 half4 ssr = GetScreenSpaceReflection(inputData.normalizedScreenSpaceUV, inputData.positionWS, brdfData.perceptualRoughness);
                 indirectSpecular = lerp(indirectSpecular, ssr.rgb, ssr.a);
                 // (the screen-space occlusion's corners with the light they bounce: only where it runs, and not on integrated graphics)
-            #if defined(_SCREEN_SPACE_OCCLUSION)
-                half3 occ = _WfFine > 0.5 ? WfMultiBounce(aoFactor.indirectAmbientOcclusion, surfaceData.albedo) : (half3)aoFactor.indirectAmbientOcclusion;
-                half3 color = EnvironmentBRDF(brdfData, inputData.bakedGI, indirectSpecular, fresnelTerm) * occ;
+            #if defined(_SCREEN_SPACE_OCCLUSION) && defined(_WF_FINE)
+                half3 color = EnvironmentBRDF(brdfData, inputData.bakedGI, indirectSpecular, fresnelTerm) * WfMultiBounce(aoFactor.indirectAmbientOcclusion, surfaceData.albedo);
             #else
                 half3 color = EnvironmentBRDF(brdfData, inputData.bakedGI, indirectSpecular, fresnelTerm) * aoFactor.indirectAmbientOcclusion;
             #endif
@@ -721,8 +729,12 @@ Shader "WareFlow/VertexLit"
                 bool hall = _WfHall.x > 0 && s.wfIn > 0.5h;
                 if (hall)
                 {
-                    // (Low takes the hall's mean: an even light)
-                    half2 field = _WfDetail > 0.5 ? (half2)SAMPLE_TEXTURE2D_LOD(_WfHallTex, sampler_WfHallTex, WfHallUV(p.xz), 0).rg * 2.0h : half2(1, 1);
+                    // (without the finer shading, the hall's mean: an even light)
+                #if defined(_WF_FINE)
+                    half2 field = (half2)SAMPLE_TEXTURE2D_LOD(_WfHallTex, sampler_WfHallTex, WfHallUV(p.xz), 0).rg * 2.0h;
+                #else
+                    half2 field = half2(1, 1);
+                #endif
                     half ny = s.normalWS.y;
                     half facing = 0.55h + (ny >= 0 ? 0.45h : 0.4h) * ny;
                     half lamps = (half)_WfHallCeil.w + (1.0h - (half)_WfHallCeil.w) * field.r;
@@ -758,7 +770,9 @@ Shader "WareFlow/VertexLit"
                 // over a couple of hundred metres in fine weather, more in rain, snow and a heatwave's haze, so the far side
                 // of the site sits back a little paler, as it does from a drone
                 // (the horizon's plain colour, so the far fog's sun-side work still runs only where there is fog)
+            #if defined(_WF_FINE)
                 if (_WfAir.x > 0) c = lerp((half3)unity_FogColor.rgb, c, (half)exp2(-distance(p, _WorldSpaceCameraPos) * _WfAir.x));
+            #endif
                 half haze = _WfHaze.x > 0 ? WfHaze(p) : 0.0h;
                 if (seen < 0.999h || haze > 0.001h)
                 {
