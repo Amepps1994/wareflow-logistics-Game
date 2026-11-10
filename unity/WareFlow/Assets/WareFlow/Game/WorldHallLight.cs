@@ -213,7 +213,8 @@ namespace WareFlow.Game
             Color sky = d.sky.linear * (d.hemiIntensity * INV_PI);
             float sunOn = Mathf.Max(0, d.sunDir.y) * d.sunIntensity * INV_PI;
             Color panel = (sky + d.sun.linear * sunOn * 0.5f) * ROOFLIGHT_TRANSMIT;
-            Shader.SetGlobalVector(ID_HALL_SKY, new Vector4(panel.r, panel.g, panel.b, HALL_DAYLIGHT));
+            // (the daylight share's sign: after dark, negative, and the shader lets no moonlight in through the rooflights)
+            Shader.SetGlobalVector(ID_HALL_SKY, new Vector4(panel.r, panel.g, panel.b, d.night > 0.5f ? -HALL_DAYLIGHT : HALL_DAYLIGHT));
             // the lamps' light (WorldNight's _WfIndoor) on the roof's dark deck and on the pale walls and stock
             var led = HallLed;
             Shader.SetGlobalVector(ID_HALL_CEIL, new Vector4(led.r * 0.12f, led.g * 0.12f, led.b * 0.12f, HALL_BOUNCE));

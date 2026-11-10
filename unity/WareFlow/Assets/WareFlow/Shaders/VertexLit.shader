@@ -638,8 +638,9 @@ Shader "WareFlow/VertexLit"
                 Light mainLight = GetMainLight(inputData, shadowMask, aoFactor);
                 // a cloud passing over takes the sun's light (the sky's stays, as under a real cloud)
                 if (_WfCloud.z > 0) mainLight.shadowAttenuation *= WfCloudShadow(inputData.positionWS);
-                // inside, the roof and the walls keep the sun out but for the rooflights
-                if (hall) mainLight.shadowAttenuation *= WfHallSun(inputData.positionWS, mainLight.direction);
+                // inside, the roof and the walls keep the sun out but for the rooflights (after dark the moon not at all: what it
+                // would give through them is lost beside the lamps, and the read is saved: _WfHallSky.w's sign)
+                if (hall) mainLight.shadowAttenuation *= _WfHallSky.w > 0 ? WfHallSun(inputData.positionWS, mainLight.direction) : 0.0h;
 
                 half3 reflectVector = reflect(-inputData.viewDirectionWS, inputData.normalWS);
                 half NoV = saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
@@ -738,7 +739,7 @@ Shader "WareFlow/VertexLit"
                     half ny = s.normalWS.y;
                     half facing = 0.55h + (ny >= 0 ? 0.45h : 0.4h) * ny;
                     half lamps = (half)_WfHallCeil.w + (1.0h - (half)_WfHallCeil.w) * field.r;
-                    input.bakedGI = input.bakedGI * ((half)_WfHallSky.w * field.g) + (half3)_WfIndoor.rgb * (facing * lamps * lerp(1.0h, skyOcc, 0.6h));
+                    input.bakedGI = input.bakedGI * ((half)abs(_WfHallSky.w) * field.g) + (half3)_WfIndoor.rgb * (facing * lamps * lerp(1.0h, skyOcc, 0.6h));
                 }
                 input.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 input.shadowMask = half4(1, 1, 1, 1);
