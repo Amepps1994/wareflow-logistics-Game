@@ -129,9 +129,40 @@ namespace WareFlow.Sim.UiModel
         public string hint;
     }
 
+    /// <summary>One slow product in the Stock tab (Config.SlowStock).</summary>
+    public sealed class SlowRow
+    {
+        public string sku;
+        public string name;
+        /// <summary>"Brightway · 14 pallets, the oldest in 2 days, next to no orders".</summary>
+        public string text;
+        /// <summary>The button's words, or null once its collection is booked.</summary>
+        public string action;
+        public string hint;
+    }
+
     /// <summary>The views of how the player runs a site (gameplay depth, round 3). Read-only.</summary>
     public static class PolicyViews
     {
+        /// <summary>The Stock tab's slow stock, and what asking for it back does.</summary>
+        public static List<SlowRow> Slow(GameState s)
+        {
+            var o = new List<SlowRow>();
+            foreach (var l in SlowStockSystem.Lines(s))
+            {
+                string name = Data.Products.Product(l.sku)?.name ?? l.sku;
+                o.Add(new SlowRow
+                {
+                    sku = l.sku,
+                    name = name,
+                    text = l.booked ? $"{l.client} · going back: its truck is booked" : $"{l.client} · {Format.Plural(l.pallets, "pallet")} free in the racks, the oldest in {Js.S(System.Math.Floor(l.days))} day{(System.Math.Floor(l.days) == 1 ? "" : "s")}, next to no orders",
+                    action = l.booked ? null : $"Ask {l.client} to take {l.back} back",
+                    hint = $"Frees {Format.Plural(l.back, "rack position")}; {l.client} pays ${Js.S(COLLECTION.feePerPallet)} a pallet for the handling and {Js.S(SlowStock.SLOW.keep)} stay for the odd order. If it orders {name} again before its next delivery, those orders may leave short.",
+                });
+            }
+            return o;
+        }
+
         /// <summary>The key account line for a running contract, or null.</summary>
         public static KeyAccountView KeyAccount(GameState s, string contractId)
         {

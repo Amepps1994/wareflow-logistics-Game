@@ -31,6 +31,77 @@ namespace WareFlow.Game
     /// </summary>
     public sealed partial class Hud
     {
+        /// <summary>
+        /// The batch pictures' steps for this round (HudShotHooks "depth:…"): "pay:below|market|above", "bonus:day|evening|night",
+        /// "course:first" (the first operator selected, booked on a course), "select:first-operator", "hire" (a forklift taken on
+        /// hire), "ask" (the first client asking for a third more, as VolumeSystem asks), "key:first", "tariff:timeOfUse",
+        /// "charge:nightTopUp|avoidPeak", "cash:N". What came of each to the log.
+        /// </summary>
+        void ShotDepth3(string arg)
+        {
+            var cmd = runner.Commands;
+            var s = runner.Net.Active.state;
+            var p = arg.Split(':');
+            string what = p[0], val = p.Length > 1 ? p[1] : "";
+            Sim.Commands.CommandResult r = null;
+            StaffMember FirstOperator() => s.staff.Values.FirstOrDefault(m => m.role == StaffRole.@operator && !m.dismissed && m.status != StaffStatus.offsite) ?? s.staff.Values.FirstOrDefault(m => m.role == StaffRole.@operator);
+            switch (what)
+            {
+                case "pay":
+                    r = System.Enum.TryParse<PayLevel>(val, out var level) ? cmd.SetPay(level) : null;
+                    break;
+                case "bonus":
+                    r = System.Enum.TryParse<ShiftId>(val, out var shift) ? cmd.SetBonus(shift, true) : null;
+                    break;
+                case "select":
+                {
+                    var m = FirstOperator();
+                    if (m != null) Select(new EntityRef(EntityKind.staff, m.id));
+                    Debug.Log($"WareFlow HUD shot: depth:{arg} -> {m?.id ?? "nobody"}");
+                    return;
+                }
+                case "course":
+                {
+                    var m = FirstOperator();
+                    var c = m != null ? Sim.Systems.CourseSystem.CoursesFor(m).FirstOrDefault() : null;
+                    r = c != null ? cmd.SendOnCourse(m.id, c.teaches) : null;
+                    if (m != null) Select(new EntityRef(EntityKind.staff, m.id));
+                    break;
+                }
+                case "hire":
+                    r = cmd.HireForklift();
+                    break;
+                case "ask":
+                {
+                    var c = s.contracts.active.Values.FirstOrDefault(x => x.status == ContractStatus.active && x.ask == null);
+                    if (c != null)
+                    {
+                        c.ask = new VolumeAsk { share = 0.3, at = s.time, until = s.time + Sim.Config.Volume.VOLUME.answerHours * 60 * Sim.Config.Balance.SIM_SECONDS_PER_GAME_MINUTE };
+                        r = Sim.Commands.CommandResult.Ok($"{c.client} asks for 30% more");
+                    }
+                    break;
+                }
+                case "key":
+                {
+                    var c = s.contracts.active.Values.FirstOrDefault(x => x.status == ContractStatus.active);
+                    r = c != null ? cmd.SetKeyAccount(c.id, true) : null;
+                    break;
+                }
+                case "tariff":
+                    r = System.Enum.TryParse<EnergyTariff>(val, out var tariff) ? cmd.SetTariff(tariff) : null;
+                    break;
+                case "charge":
+                    r = System.Enum.TryParse<ChargeRule>(val, out var rule) ? cmd.SetChargeRule(rule) : null;
+                    break;
+                case "cash":
+                    if (double.TryParse(val, out var cash)) s.economy.cash = cash;
+                    r = Sim.Commands.CommandResult.Ok($"cash {cash}");
+                    break;
+            }
+            panelDirty = true;
+            Debug.Log($"WareFlow HUD shot: depth:{arg} -> {(r == null ? "nothing to do" : (r.ok ? "ok" : "refused"))}: {r?.message}");
+        }
+
         /// <summary>Staff tab → Pay and bonus: the site's pay against the market, and the pallet bonus shift by shift.</summary>
         void PaySection(VisualElement c, GameState s)
         {
@@ -139,6 +210,31 @@ namespace WareFlow.Game
             td.style.marginTop = 6;
             box.Add(td);
             parent.Add(box);
+        }
+
+        /// <summary>Stock tab → Slow stock: a running client's products sitting unordered in the racks, and asking for them back.</summary>
+        void SlowStockSection(VisualElement c, GameState s)
+        {
+            var rows = PolicyViews.Slow(s);
+            if (rows.Count == 0) return;
+            var cmd = runner.Commands;
+            var body = Ui.Section(c, "Slow stock", $"{rows.Count} product{(rows.Count == 1 ? "" : "s")}");
+            foreach (var r in rows)
+            {
+                var row = Ui.Row(9);
+                StylePa.ListRow(row, body, 40);
+                row.tooltip = r.hint;
+                var name = new VisualElement();
+                name.Add(StylePa.Text(r.name, Theme.FsMeta, Theme.Ink800, 600));
+                name.Add(StylePa.Text(r.text, Theme.FsCaption, Theme.Ink500, 500));
+                string sku = r.sku;
+                VisualElement end = r.action != null
+                    ? StylePa.Btn(r.action, () => Order(() => cmd.ReturnSlowStock(sku)), StylePa.Kind.Secondary, true, r.hint)
+                    : (VisualElement)Ui.Chip("Truck booked", Tone.info);
+                Ui.Kids(row, Ui.Grow(name), end);
+                body.Add(row);
+            }
+            Hint(body, "Products a running client keeps here that have sat in the racks a day or more with next to no orders. Asking the client to take them back frees rack positions and earns the handling fee; the risk is the client ordering them again before its next delivery.");
         }
 
         /// <summary>A client card's key account switch: on, or how many of the site's key accounts are named.</summary>

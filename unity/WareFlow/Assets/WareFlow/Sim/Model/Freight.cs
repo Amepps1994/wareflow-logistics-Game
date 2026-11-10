@@ -332,5 +332,10 @@ namespace WareFlow.Sim
         /// miss, and stays out of the on-time record, the client's service level, XP and the shipment counts.
         /// </summary>
         public bool collection;
+        /// <summary>
+        /// A collection the player asked a running client for: its slow stock taken back (Config.SlowStock), so it is not
+        /// called off for being under contract. Missing on every other shipment.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? returned;
     }
 }

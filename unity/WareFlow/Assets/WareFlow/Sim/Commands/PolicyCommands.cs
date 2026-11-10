@@ -16,6 +16,9 @@ namespace WareFlow.Sim.Commands
         /// <summary>Turn the pallet bonus on or off for one shift's crew.</summary>
         public CommandResult SetBonus(ShiftId shift, bool on) => Of(PolicySystem.SetBonus(Ctx(), shift, on));
 
+        /// <summary>Ask a running client to take its slow stock of a product back (Config.SlowStock).</summary>
+        public CommandResult ReturnSlowStock(string sku) => Of(SlowStockSystem.Return(Ctx(), sku));
+
         /// <summary>Change the site's energy contract: the flat rate or time-of-use (once a game day).</summary>
         public CommandResult SetTariff(EnergyTariff tariff) => Of(PolicySystem.SetTariff(Ctx(), tariff));
 

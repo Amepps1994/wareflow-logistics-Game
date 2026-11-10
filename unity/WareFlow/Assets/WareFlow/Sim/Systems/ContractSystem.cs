@@ -704,7 +704,8 @@ namespace WareFlow.Sim.Systems
                 // one called off while its truck was driving: the truck goes once it stops
                 if (sh.collection && sh.status == ShipmentStatus.cancelled && !string.IsNullOrEmpty(sh.truckId) && s.trucks[sh.truckId] != null) SendOffEmpty(ctx, s.trucks[sh.truckId]);
                 if (!Collecting(sh)) continue;
-                if (sh.lines.Any(l => under.Contains(l.sku)) && CallOffCollection(ctx, sh)) continue;
+                // (slow stock a running client takes back at the player's ask stays booked: SlowStockSystem)
+                if (sh.returned != true && sh.lines.Any(l => under.Contains(l.sku)) && CallOffCollection(ctx, sh)) continue;
                 open.Add(sh);
             }
             if (open.Count >= COLLECTION.maxOpen) return;
