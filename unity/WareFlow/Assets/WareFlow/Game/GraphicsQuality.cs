@@ -127,9 +127,9 @@ namespace WareFlow.Game
         /// <summary>
         /// The preset as this GPU draws it: as it is, but High on integrated graphics smooths its edges in post-processing
         /// instead of multisampling (<see cref="INTEGRATED_HIGH_AA"/>), so the renderer primes the depth (Preset.msaa): on the
-        /// Intel GPU at the bench's 15:00 that took High from about 72 to about 95 fps, where 2.2.0 drew 94. A
-        /// `-wareflowAntialiasing taa|smaa|fxaa|none|msaa2|msaa4` on the command line sets the anti-aliasing for any preset,
-        /// for pictures and the bench.
+        /// Intel GPU that made High about 28 % faster than 2.3.0 at the bench's 15:00 and 40 % at 22:00 in rain (runs
+        /// interleaved with 2.3.0's, 10 November 2026). A `-wareflowAntialiasing taa|smaa|fxaa|none|msaa2|msaa4` on the
+        /// command line sets the anti-aliasing for any preset, for pictures and the bench.
         /// </summary>
         public static Preset ForThisGpu(Preset p)
         {
