@@ -94,6 +94,9 @@ Every gate passes against 2.5.0's baseline except Grow-reload's dock dwell (35.7
 collapses that did not before (Regional 10 5 to 4). Revenue and shipments move within 3%, on time and reputation within
 the suite's run-to-run noise (the medians swing several points from a one-tick difference). Turning each piece off in
 turn (an experiment switch, taken out again) showed returns as the dwell's cause and the recount as the claims' cure.
+Two quieter count rules were tried and left out: no counts at a shift's handover, and none while a truck is at a
+door. Each moved the suite by chance more than it helped (one run had Grown's reputation 5 points down, the other a
+collapse in Grow and in Grown), so counts keep the plain rule: a forklift free that no waiting job would take.
 `tests/fixtures/peaks/baseline-hub.json` is re-recorded from this branch (its `made` says so) and the gates pass against it.
 
 The real books, the career bot over 25 game days from the small unit (`wareflow-sim career 600 <seed> 0.85 24 unit
@@ -124,6 +127,28 @@ far one changed tick carries over 25 days than about either.
   trafficCause-cs, dayReport-cs, offPeakAdvice-cs, serviceAdvice-cs, saves-cs, soundscape-cs, harness-cs and
   invariants-cs.
 - Acceptance: 19 of 19.
+- Peaks: the gates pass against the re-recorded baseline; against 2.5.0's they fail only on Grow-reload's dock dwell
+  (35.7 against 33.9 game min), as the table above says.
+- Soak (`soak 30 --gate`): passed (no stuck work, no stuck yard, no invariant violations, no game over).
+- Old saves: every new field is optional and missing until used; the save tests' 1.4.0 to 1.11.0 saves load and play, and a
+  fresh game's save holds none of it until something happens (StockControlTests.Saves).
+- Player: the Windows player built (183 MB, 0 errors, 0 warnings, commit ea9863e, the sim as it is now), its smoke run
+  wrote its picture with 0 errors logged, and the save check passed 5 of 5.
+- Not checked: a person playing it; a frame-rate bench (nothing new is drawn in the world, only panel text and a card).
+- Four existing tests switch the cycle counts off in their set-up (039f3b5): the pre-use check test and three ported
+  staff tests expect the forklifts idle or the walkway clear at a moment a quiet site now spends counting. The ported
+  "mismatch left as it was" test now checks the system's free recount instead of a paid one.
+
+## Open questions for Andrew
+
+1. **Corporation tax at 25%** (the UK main rate) on the real books. A growing company pays little while it invests (full
+   expensing); the 25-day careers paid $2k to $10k and set aside up to $24k for the quarter. Recommended: keep.
+2. **The shrinkage allowance at 1.5%** of the goods received. The inventory mismatch cards lose stock far more often than
+   a real warehouse does, so at the 0.5% real contracts often use, careers paid about 5% of revenue for it; at 1.5% it is
+   $0.5k to $5k a month. Recommended: keep; `ALLOWANCE.share` is the lever.
+3. **The mismatch card's Ignore** now has the system recount the pallet for free (and hold it from orders), so the paid
+   Recount only makes it quicker. Recommended: keep; the alternative is a short shipment and its claim whenever the
+   card lapses.
 
 ## Pictures
 
