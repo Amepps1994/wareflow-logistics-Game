@@ -35,6 +35,11 @@ namespace WareFlow.Game
             public float glow;
             /// <summary>Brightness variation for this part, ± this share (0 means unset: the builder's <see cref="vary"/>); negative turns it off.</summary>
             public float vary;
+            /// <summary>
+            /// What this part is made of (see <see cref="Surface"/>), in place of the builder's <see cref="GeoBuilder.surface"/> or
+            /// its colour's kind; null means unset. <see cref="Surface.None"/> keeps a part flat whatever its colour.
+            /// </summary>
+            public Surface? surface;
         }
 
         /// <summary>
@@ -44,9 +49,17 @@ namespace WareFlow.Game
         /// </summary>
         public float vary;
 
+        /// <summary>
+        /// What every part added after it is set is made of (see <see cref="Surface"/>), unless the part says otherwise;
+        /// null (the default) takes each part's kind from its palette colour (Surfaces.Of). It goes into the mesh's first UV
+        /// channel with a fixed seed per part (UV0 = kind, seed), so VertexLit shades each part with its own surface detail.
+        /// </summary>
+        public Surface? surface;
+
         readonly List<Vector3> pos = new List<Vector3>();
         readonly List<Vector3> nrm = new List<Vector3>();
         readonly List<Color> col = new List<Color>();
+        readonly List<Vector2> uv = new List<Vector2>();
 
         /// <summary>
         /// The vertex alpha that carries a part's gloss or glow to VertexLit (opaque materials never read the vertex alpha
@@ -127,7 +140,12 @@ namespace WareFlow.Game
         /// </summary>
         static Color ParseColor(string hex) => Palette.Hex(hex).linear;
 
-        GeoBuilder Add(Part g, Color color, float x, float y, float z, PartOpts o)
+        /// <summary>The part's surface kind: its own, else the builder's, else its palette colour's.</summary>
+        Surface KindOf(string hex, in PartOpts o) => o.surface ?? surface ?? Surfaces.Of(hex);
+
+        GeoBuilder Add(Part g, string hex, float x, float y, float z, PartOpts o) => Add(g, ParseColor(hex), x, y, z, o, KindOf(hex, o));
+
+        GeoBuilder Add(Part g, Color color, float x, float y, float z, PartOpts o, Surface kind)
         {
             float ao = o.ao == 0 ? 1 : o.ao;
             float top = o.top == 0 ? 1 : o.top;
@@ -143,7 +161,10 @@ namespace WareFlow.Game
             var t = new Vector3(x, y, z);
             float alpha = AlphaOf(o.gloss, o.glow);
             float share = o.vary != 0 ? Mathf.Max(0, o.vary) : vary;
-            float tone = share > 0 ? 1 + share * (Hash01(x, y, z, color) * 2 - 1) : 1;
+            float hash = Hash01(x, y, z, color);
+            float tone = share > 0 ? 1 + share * (hash * 2 - 1) : 1;
+            // the kind, and a seed of its own (another draw of the same hash) so two like parts do not show one pattern
+            var kindSeed = new Vector2((float)kind, (hash * 7.31f) % 1f);
             for (int i = 0; i < g.p.Count; i++)
             {
                 var v = g.p[i];
@@ -153,6 +174,7 @@ namespace WareFlow.Game
                 col.Add(new Color(Mathf.Min(1, color.r * m), Mathf.Min(1, color.g * m), Mathf.Min(1, color.b * m), alpha));
                 pos.Add(rot.MultiplyPoint3x4(v) + t);
                 nrm.Add(rot.MultiplyVector(g.n[i]).normalized);
+                uv.Add(kindSeed);
             }
             return this;
         }
@@ -363,7 +385,7 @@ namespace WareFlow.Game
         // The original's primitives
 
         /// <summary>Axis-aligned box centred at (x, y, z).</summary>
-        public GeoBuilder Box(float w, float h, float d, float x, float y, float z, string color, PartOpts o = default) => Add(BoxPart(w, h, d), ParseColor(color), x, y, z, o);
+        public GeoBuilder Box(float w, float h, float d, float x, float y, float z, string color, PartOpts o = default) => Add(BoxPart(w, h, d), color, x, y, z, o);
 
         /// <summary>Box resting on y (bottom at y).</summary>
         public GeoBuilder Block(float w, float h, float d, float x, float y, float z, string color, PartOpts o = default) => Box(w, h, d, x, y + h / 2, z, color, o);
@@ -371,33 +393,33 @@ namespace WareFlow.Game
         public GeoBuilder RBox(float w, float h, float d, float r, float x, float y, float z, string color, PartOpts o = default)
         {
             float rr = Mathf.Min(Mathf.Min(r, w / 2 - 1e-3f), Mathf.Min(h / 2 - 1e-3f, d / 2 - 1e-3f));
-            return Add(RoundedBoxPart(w, h, d, 2, Mathf.Max(0.001f, rr)), ParseColor(color), x, y, z, o);
+            return Add(RoundedBoxPart(w, h, d, 2, Mathf.Max(0.001f, rr)), color, x, y, z, o);
         }
 
-        public GeoBuilder Cyl(float rTop, float rBottom, float h, int seg, float x, float y, float z, string color, PartOpts o = default) => Add(CylinderPart(rTop, rBottom, h, seg), ParseColor(color), x, y, z, o);
+        public GeoBuilder Cyl(float rTop, float rBottom, float h, int seg, float x, float y, float z, string color, PartOpts o = default) => Add(CylinderPart(rTop, rBottom, h, seg), color, x, y, z, o);
 
-        public GeoBuilder Sphere(float r, float x, float y, float z, string color, int wSeg = 10, int hSeg = 8, PartOpts o = default) => Add(SpherePart(r, wSeg, hSeg), ParseColor(color), x, y, z, o);
+        public GeoBuilder Sphere(float r, float x, float y, float z, string color, int wSeg = 10, int hSeg = 8, PartOpts o = default) => Add(SpherePart(r, wSeg, hSeg), color, x, y, z, o);
 
         /// <summary>A box centred at (x, y, z) with its edges chamfered to width `bevel` (see ChamferBoxPart).</summary>
-        public GeoBuilder CBox(float w, float h, float d, float bevel, float x, float y, float z, string color, PartOpts o = default) => Add(ChamferBoxPart(w, h, d, bevel), ParseColor(color), x, y, z, o);
+        public GeoBuilder CBox(float w, float h, float d, float bevel, float x, float y, float z, string color, PartOpts o = default) => Add(ChamferBoxPart(w, h, d, bevel), color, x, y, z, o);
 
         /// <summary>A chamfered box resting on y (bottom at y).</summary>
         public GeoBuilder CBlock(float w, float h, float d, float bevel, float x, float y, float z, string color, PartOpts o = default) => CBox(w, h, d, bevel, x, y + h / 2, z, color, o);
 
         /// <summary>A lumpy sphere (see BlobPart): `amount` is the share of the radius it pushes in and out, `seed` picks the pattern.</summary>
-        public GeoBuilder Blob(float r, float x, float y, float z, string color, float amount, int seed, int wSeg = 10, int hSeg = 8, PartOpts o = default) => Add(BlobPart(r, amount, seed, wSeg, hSeg), ParseColor(color), x, y, z, o);
+        public GeoBuilder Blob(float r, float x, float y, float z, string color, float amount, int seed, int wSeg = 10, int hSeg = 8, PartOpts o = default) => Add(BlobPart(r, amount, seed, wSeg, hSeg), color, x, y, z, o);
 
-        public GeoBuilder Cone(float r, float h, int seg, float x, float y, float z, string color, PartOpts o = default) => Add(CylinderPart(0, r, h, seg), ParseColor(color), x, y, z, o);
+        public GeoBuilder Cone(float r, float h, int seg, float x, float y, float z, string color, PartOpts o = default) => Add(CylinderPart(0, r, h, seg), color, x, y, z, o);
 
         /// <summary>Flat quad on the ground plane (facing up) centred at (x, y, z).</summary>
-        public GeoBuilder Flat(float w, float d, float x, float y, float z, string color, float ry = 0) => Add(FlatPart(w, d), ParseColor(color), x, y, z, new PartOpts { ry = ry });
+        public GeoBuilder Flat(float w, float d, float x, float y, float z, string color, float ry = 0) => Add(FlatPart(w, d), color, x, y, z, new PartOpts { ry = ry });
 
         /// <summary>Thin painted line segment on the ground from a to b.</summary>
         public GeoBuilder Line(float ax, float az, float bx, float bz, float width, float y, string color)
         {
             float len = Mathf.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
             if (len < 1e-3f) return this;
-            return Add(FlatPart(len, width), ParseColor(color), (ax + bx) / 2, y, (az + bz) / 2, new PartOpts { ry = -Mathf.Atan2(bz - az, bx - ax) });
+            return Add(FlatPart(len, width), color, (ax + bx) / 2, y, (az + bz) / 2, new PartOpts { ry = -Mathf.Atan2(bz - az, bx - ax) });
         }
 
         /// <summary>Dashed ground line.</summary>
@@ -445,11 +467,13 @@ namespace WareFlow.Game
             m.SetVertices(p);
             m.SetNormals(n);
             m.SetColors(col);
+            m.SetUVs(0, uv);
             m.SetTriangles(tris, 0);
             m.RecalculateBounds();
             pos.Clear();
             nrm.Clear();
             col.Clear();
+            uv.Clear();
             return m;
         }
     }

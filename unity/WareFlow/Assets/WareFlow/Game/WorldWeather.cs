@@ -77,7 +77,14 @@ namespace WareFlow.Game
         /// The warehouse floor: the same concrete in larger slabs (14 m). Indoors, so it stays dry and clear in the
         /// weather (the original shared the yard's paving material, which darkened it in rain and whitened it in snow).
         /// </summary>
-        static Material FloorMaterial() => floorMat != null ? floorMat : floorMat = GroundTextured("WareFlow floor", WearTextures.Concrete(), 14, 0);
+        static Material FloorMaterial()
+        {
+            if (floorMat != null) return floorMat;
+            floorMat = GroundTextured("WareFlow floor", WearTextures.Concrete(), 14, 0);
+            // a power-floated, sealed slab: a soft sheen that catches the high-bay lamps and, on Ultra and High, the racks
+            floorMat.SetFloat("_Smoothness", 0.56f);
+            return floorMat;
+        }
 
         /// <summary>
         /// VertexLit's _Weather for the ground and the paving: the rain's ripples, but not the shader's own wet and snow,
@@ -92,6 +99,8 @@ namespace WareFlow.Game
             m.SetTexture("_GroundTex", tex);
             m.SetFloat("_GroundTile", tile);
             m.SetFloat("_Weather", weather);
+            // its smoothness follows the rain (ShadeGround), so its surface kinds only vary it
+            m.SetFloat("_KindGloss", 0);
             return m;
         }
 
@@ -207,6 +216,8 @@ namespace WareFlow.Game
             groundSnow = sn;
             Shader.SetGlobalFloat(ID_WF_WET, w);
             Shader.SetGlobalFloat(ID_WF_SNOW, sn);
+            // High's screen-space reflections run while the ground is wet
+            PostStack.Wet = w;
             float dry = 1 - sn;
             float shade = (1 - 0.24f * w) * dry + 1.0f * sn;
             ShadeGround(GroundMaterial(), shade, w, sn, dry);

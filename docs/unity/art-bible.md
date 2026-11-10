@@ -55,22 +55,33 @@ dock panel and labels say the same thing in words. Pairing the lamps with a shap
 
 - **Geometry:** `GeoBuilder` builds boxes, rounded boxes, cylinders, cones, spheres and flats, bakes a colour into
   every vertex with a soft darkening towards the bottom of each part (fake ambient occlusion), and merges the parts
-  into one unindexed mesh without UVs.
+  into one unindexed mesh. Its first UV channel carries each part's surface kind and a seed (`Game/Surface.cs`; see
+  Textures), not texture coordinates.
 - **Materials:** one lit shader, `Shaders/VertexLit.shader` (URP physically based lighting on vertex colour ×
   `_BaseColor`, the original's PbrNeutral tone mapping in the fragment shader, an indoor night-light term, an optional
   world-space ground texture), and one unlit shader, `Shaders/Overlay.shader` (markers, light pools, decals, beams,
   world text). Shared materials per family; per-colour tint materials for pallets, pieces and cars.
 - **Textures:** none imported. The ground's concrete, grain, wear, door tracks, wheel paths, puddles and tyre marks are
-  drawn in code (`Game/WearTextures.cs`) and laid in world space.
+  drawn in code (`Game/WearTextures.cs`) and laid in world space. Surface detail (render-real pass, November 2026): each
+  part has a kind (concrete, asphalt, cladding, roof, paint, rubber, wood, cardboard, plastic, glass, metal, grass,
+  fabric, masonry, gravel, marking; from its palette colour unless the model code sets `GeoBuilder.surface` or
+  `PartOpts.surface`), and VertexLit maps that kind's layer of a texture array drawn on the GPU at start
+  (`Game/SurfaceTextures.cs`, `Shaders/SurfaceBake.shader`; albedo shade, gloss and normal) triplanar in the part's own
+  space. The detail only shades the vertex colour, and each layer's mean is divided out, so the palette holds on average.
+  Colours that must stay exact (status, markers, floor words) are kind None.
 - **Animation:** transforms driven by simulation state (no rig, no Animator): wheels roll by distance and steer,
   carriages lift, masts tilt, shutters and dock doors roll, levellers and curtains move, beacons blink, staff take
   work poses (ready, check, scan, label, confirm) with scanner and tablet.
-- **Lighting:** one sun/moon keyframed by the site clock (`Game/Daylight.cs`), trilight ambient, linear fog by
-  weather, soft shadows (4 cascades to 180 m on the PC renderer), an SSAO renderer feature, baked contact-shadow
-  meshes, and faked night light (additive pools, glow material, indoor term). No post-processing on the camera.
-- **Quality tiers:** Ultra, High, Balanced, Low (render scale, shadows, map size, distance, MSAA, ground textures and
-  wear) plus FSR 1 upscaling, render scale and a frame cap (`Game/GraphicsQuality.cs`, player builds only). SSAO and
-  the cascade count are not tiered yet.
+- **Lighting:** one sun/moon keyframed by the site clock (`Game/Daylight.cs`) with a clear day's balance of sun to
+  sky (cloud hands the light to the sky), directional ambient as spherical harmonics, the hour's sky in a small
+  cubemap for reflections, URP screen-space reflections on Ultra (always) and High (wet ground), linear fog and ground
+  haze by weather, soft shadows fitted to the camera, SSAO, baked contact-shadow meshes, and night light: real
+  shadowless spot lights for the yard lamps and dock floodlights (High) and the high-bay lamps (Ultra), pool decals on
+  Balanced and Low, glow material and an indoor term. Post-processing: bloom on what glows at night, the anti-aliasing,
+  dithering and FSR; tone mapping and the hour's grade stay in VertexLit.
+- **Quality tiers:** Ultra, High, Balanced, Low (render scale, shadows, map size, distance, cascades, SSAO, MSAA or
+  post anti-aliasing, ground textures and wear, surface detail 512/512/256/none, reflections always/wet/none/none,
+  lamp lights all/outdoor/none/none) plus FSR 1 upscaling, render scale and a frame cap (`Game/GraphicsQuality.cs`).
 
 ## 5. Technical limits and budgets (provisional)
 

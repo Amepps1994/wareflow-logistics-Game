@@ -396,7 +396,8 @@ namespace WareFlow.Game
                 OwnedChild(ws.solid, "cladding", g.Build($"wall {side}"), CladdingMaterial());
                 // (the portals and floodlights are this wall's fittings, built with the rest at the end)
                 // the floodlights' pools are on the apron, so they stay when the wall is cut away
-                LightPools(staticRoot, pools, $"Dock lamplight {side}");
+                // (the floodlights sit high on the dock wall)
+                LightPools(staticRoot, pools, $"Dock lamplight {side}", 6.2f);
                 // on the apron, so they stay when the wall is cut away
                 if (!posts.Empty) OwnedChild(staticRoot, "bollards", posts.Build("bollards"), VertexMaterial());
                 // roll-up doors and status lamps per dock
@@ -473,7 +474,7 @@ namespace WareFlow.Game
             // the vents and the skylights with soft shadows round them; yellow walkways from the hatch to each unit; and
             // the skylights glowing from the lit hall after dark
             var r = new GeoBuilder();
-            var sheets = new TintGrid();
+            var sheets = new TintGrid { surface = Surface.Roof };
             var roofShade = new ContactShadows();
             // the sheets' top, the soft shadows just over the ribs (4 cm), the walkway pads over those
             float RY = H + 0.25f, SHADE_Y = RY + 0.052f, WALK_Y = RY + 0.066f;

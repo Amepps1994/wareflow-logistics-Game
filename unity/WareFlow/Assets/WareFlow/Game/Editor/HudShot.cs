@@ -100,6 +100,8 @@ namespace WareFlow.Game.EditorTools
                 {
                     runner.speed = 0;
                     runner.FastForward(ticks);
+                    // the shadows fitted to the camera as a player's are (the editor's URP asset, put back before the run quits)
+                    GraphicsQuality.BeginShotShadows();
                     // the camera sees the picture's shape from the start, so labels land where the world is drawn
                     if (Camera.main != null) Camera.main.aspect = (float)width / height;
                     // the HUD into a texture of the picture's size, at one pixel to a point
@@ -172,6 +174,11 @@ namespace WareFlow.Game.EditorTools
                         if (view != null) view.debugWeather = Enum.TryParse<WeatherKind>(kv[1], out var wk) ? wk : (WeatherKind?)null;
                     }
                     else if (kv[0] == "heat") hud.SetHeatmap(kv[1] == "on");
+                    // the world alone in the pictures that follow ("hud:off"), for comparing how it is drawn; "hud:on" back
+                    else if (kv[0] == "hud") hudOff = kv[1] == "off";
+                    // the Graphics setting for the pictures that follow ("graphics:ultra", high, balanced, low), as Settings
+                    // changes it (only the camera's and the scene's parts: the editor keeps its own render pipeline asset)
+                    else if (kv[0] == "graphics") GameSettings.Set("graphics", kv[1]);
                     else if (kv[0] == "savefail") SaveFail(runner, kv.Length > 1 && kv[1] == "on");
                     else if (kv[0] == "pickup") PickUp(runner, kv.Length > 1 ? kv[1] : "");
                     else if (kv[0] == "breakdown")
@@ -217,6 +224,7 @@ namespace WareFlow.Game.EditorTools
                 EditorApplication.update -= Step;
                 SessionState.EraseString(KEY);
                 UnblockSave();
+                GraphicsQuality.EndShotShadows();
                 EditorApplication.Exit(0);
             }
             catch (Exception e)
@@ -225,6 +233,7 @@ namespace WareFlow.Game.EditorTools
                 EditorApplication.update -= Step;
                 SessionState.EraseString(KEY);
                 UnblockSave();
+                GraphicsQuality.EndShotShadows();
                 EditorApplication.Exit(1);
             }
         }
@@ -355,6 +364,8 @@ namespace WareFlow.Game.EditorTools
         static System.Collections.Generic.List<string> shots;
         static int next, nextAt;
         static double nextAtTime;
+        /// <summary>Whether the pictures leave the HUD out ("hud:off").</summary>
+        static bool hudOff;
 
         /// <summary>The world camera and the HUD's texture laid one over the other into a PNG.</summary>
         static void Capture(GameRunner runner, string outPath, int width, int height)
@@ -370,17 +381,20 @@ namespace WareFlow.Game.EditorTools
                 UnityEngine.Rendering.GraphicsSettings.useScriptableRenderPipelineBatching = batching;
                 cam.targetTexture = null;
                 var baseTex = Read(world, width, height);
-                var uiTex = Read(uiTarget, width, height);
-                var px = baseTex.GetPixels();
-                var ui = uiTex.GetPixels();
-                for (int i = 0; i < px.Length; i++)
+                if (!hudOff)
                 {
-                    // the panel is drawn over a clear texture: its colours come premultiplied by their cover
-                    var u = ui[i];
-                    px[i] = new Color(u.r + px[i].r * (1 - u.a), u.g + px[i].g * (1 - u.a), u.b + px[i].b * (1 - u.a), 1);
+                    var uiTex = Read(uiTarget, width, height);
+                    var px = baseTex.GetPixels();
+                    var ui = uiTex.GetPixels();
+                    for (int i = 0; i < px.Length; i++)
+                    {
+                        // the panel is drawn over a clear texture: its colours come premultiplied by their cover
+                        var u = ui[i];
+                        px[i] = new Color(u.r + px[i].r * (1 - u.a), u.g + px[i].g * (1 - u.a), u.b + px[i].b * (1 - u.a), 1);
+                    }
+                    baseTex.SetPixels(px);
+                    baseTex.Apply();
                 }
-                baseTex.SetPixels(px);
-                baseTex.Apply();
                 File.WriteAllBytes(outPath, baseTex.EncodeToPNG());
                 var s = runner.Net.Active.state;
                 Debug.Log($"WareFlow HUD shot: {outPath} at tick {s.tick} ({Format.ClockString(s.time)} day {s.day}).");
