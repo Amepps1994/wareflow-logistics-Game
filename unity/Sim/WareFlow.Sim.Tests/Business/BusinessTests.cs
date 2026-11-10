@@ -570,6 +570,36 @@ namespace WareFlow.Sim.Tests.RealBusiness
             Assert.NotEmpty(acc.thisMonth.lines);
         }
 
+        [Fact(DisplayName = "a real career with two sites plays two days with its books whole: invariants hold every hour, no invoice is lost, the company's cash is one")]
+        public void TwoSitesPlayOn()
+        {
+            var h = Real(777);
+            var net = new Network(new List<GameState> { h.s });
+            net.progress.level = 2;
+            net.Active.state.economy.cash = 80000;
+            net.Spread(net.Active.state);
+            Assert.True(net.OpenSite("riverside").ok);
+            var riverside = net.sites["riverside"].state;
+            Assert.NotNull(riverside.economy.biz);
+            Assert.All(riverside.contracts.active.Values, c => Assert.True(c.terms.fixedPerDay > 0));
+            Assert.Null(riverside.staffing.vacancies);
+            for (int i = 0; i < 2 * DAY_SIM_SECONDS / TICK; i++)
+            {
+                net.Tick();
+                if (i % 60 == 0) net.DrainEffects();
+                if (i % (int)(HOUR / TICK) != 0) continue;
+                foreach (var s in net.States) Assert.Empty(Invariants.CheckInvariants(s));
+            }
+            Assert.False(net.GameOver);
+            var b = net.progress.business;
+            Assert.Contains(b.invoices, x => x.site == "riverside");
+            Assert.Contains(b.invoices, x => x.site == "southfield");
+            Assert.Equal(net.States[0].economy.cash, net.States[1].economy.cash);
+            Assert.All(b.months, m => Assert.True(m.days >= 1));
+            var acc = BusinessViews.Accounts(net.States, net.progress, net.Active.state);
+            Assert.True(acc.thisMonth.revenue > 0);
+        }
+
         [Fact(DisplayName = "the month's account adds up: revenue less every line is the operating profit, and with the day so far it matches the day's net")]
         public void AccountAddsUp()
         {
