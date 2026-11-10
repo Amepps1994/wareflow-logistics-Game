@@ -1094,6 +1094,7 @@ namespace WareFlow.Game
                 case NotificationLink.upgrades: ShowTab(HudTab.upgrades); break;
                 case NotificationLink.staff: ShowTab(HudTab.staff); break;
                 case NotificationLink.performance: ShowTab(HudTab.performance); break;
+                case NotificationLink.company: ShowTab(HudTab.company); break;
             }
             confirmCancel = null;
             if (panelScroll != null) panelScroll.scrollOffset = Vector2.zero;

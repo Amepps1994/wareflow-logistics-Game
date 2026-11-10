@@ -828,6 +828,19 @@ namespace WareFlow.Game
                     Line(false, 17.5f, 17.5f, 16, 16.3f, 16, 14);
                     Circle(16, 16, 6);
                     break;
+                // the Company tab's (lucide's trophy) and the research programme's flask
+                case "trophy":
+                    Line(false, 6, 9, 4.5f, 9, 3, 7.5f, 3, 5, 6, 5);
+                    Line(false, 18, 9, 19.5f, 9, 21, 7.5f, 21, 5, 18, 5);
+                    Line(false, 6, 3, 18, 3, 18, 9, 16, 13, 12, 15, 8, 13, 6, 9, 6, 3);
+                    Line(false, 12, 15, 12, 18);
+                    Line(false, 8, 21, 16, 21, 15, 18, 9, 18, 8, 21);
+                    break;
+                case "flask":
+                    Line(false, 10, 2, 10, 9, 4.5f, 19, 5.5f, 21, 18.5f, 21, 19.5f, 19, 14, 9, 14, 2);
+                    Line(false, 8.5f, 2, 15.5f, 2);
+                    Line(false, 7, 15, 17, 15);
+                    break;
             }
         }
     }

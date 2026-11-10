@@ -1233,6 +1233,7 @@ namespace WareFlow.Game
             [NotificationLink.upgrades] = "Open upgrades",
             [NotificationLink.staff] = "Open staff",
             [NotificationLink.performance] = "Open performance",
+            [NotificationLink.company] = "Open company",
         };
 
         /// <summary>
@@ -1329,6 +1330,7 @@ namespace WareFlow.Game
                 case NotificationLink.upgrades: ShowTab(HudTab.upgrades); break;
                 case NotificationLink.staff: ShowTab(HudTab.staff); break;
                 case NotificationLink.performance: ShowTab(HudTab.performance); break;
+                case NotificationLink.company: ShowTab(HudTab.company); break;
             }
         }
 
@@ -1357,6 +1359,8 @@ namespace WareFlow.Game
         /// <summary>The Overview page's last section: the next few career goals and how close each is. Hidden during the tutorial and once every goal is done.</summary>
         void GoalsCard(VisualElement c)
         {
+            // a challenge career pays no goals (Config/Challenges): its stars are on the Company tab
+            if (runner.Net.progress.challenge != null) return;
             var s = runner.Net.Active.state;
             var v = GoalViews.View(runner.Net.States, runner.Net.progress);
             if ((s.tutorial != null && s.tutorial.active) || v.next.Count == 0) return;

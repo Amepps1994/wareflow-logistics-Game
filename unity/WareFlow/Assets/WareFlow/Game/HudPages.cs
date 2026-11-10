@@ -29,6 +29,7 @@ namespace WareFlow.Game
                 case HudTab.performance: PerformancePage(c, s); break;
                 case HudTab.goals: GoalsPage(c); break;
                 case HudTab.schedule: SchedulePage(c, s); break;
+                case HudTab.company: CompanyPage(c, s); break;
             }
         }
 
@@ -99,6 +100,7 @@ namespace WareFlow.Game
             tiles.style.marginTop = 4;
             c.Add(tiles);
 
+            ChallengeCard(c, s);
             Attention(c, s);
             PeakSection(c, s);
             DailyTargetSection(c, s);

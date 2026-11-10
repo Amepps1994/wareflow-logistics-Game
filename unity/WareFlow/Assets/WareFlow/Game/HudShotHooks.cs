@@ -174,7 +174,8 @@ namespace WareFlow.Game
                     return true;
                 }
                 default:
-                    return false;
+                    // the new elements' own steps (HudElementsShot): research, the league, challenges
+                    return ElementsShotStep(what, arg);
             }
         }
 

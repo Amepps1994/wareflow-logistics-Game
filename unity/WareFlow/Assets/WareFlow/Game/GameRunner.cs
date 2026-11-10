@@ -278,6 +278,29 @@ namespace WareFlow.Game
             Save();
         }
 
+        /// <summary>The save a challenge is played in (Config/Challenges): beside the career slots, never listed with them.</summary>
+        public const int CHALLENGE_SLOT = SAVE.slots + 1;
+
+        /// <summary>The career on screen is a challenge, in its own save.</summary>
+        public bool InChallenge => Slot == CHALLENGE_SLOT && !Practice;
+
+        /// <summary>
+        /// Start a challenge in its own save (CHALLENGE_SLOT), replacing the one there; the career on screen is saved
+        /// first and stays in its slot. Continue it later with LoadSlot(CHALLENGE_SLOT).
+        /// </summary>
+        public void StartChallenge(ChallengeDef d, int? seed = null)
+        {
+            SaveNow();
+            Practice = false;
+            careerSpeed = null;
+            Slot = CHALLENGE_SLOT;
+            SetSpeed(1);
+            Use(new Network(new[] { Sim.Systems.ChallengeSystem.Create(d, seed ?? Environment.TickCount) }));
+            InTitle = false;
+            CareerSwapped?.Invoke(false);
+            Save();
+        }
+
         /// <summary>Carry on with the career in a slot; false when it cannot be read.</summary>
         public bool LoadSlot(int slot)
         {

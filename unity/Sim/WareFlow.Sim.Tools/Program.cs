@@ -47,6 +47,7 @@ namespace WareFlow.Sim.Tools
                     case "door-queue": return DoorQueue.Run(rest);
                     case "traffic": return Traffic.Run(rest);
                     case "trace": return Trace.Run(rest);
+                    case "challenge": return Challenge.Run(rest);
                     default:
                         Console.Error.WriteLine($"no command {args[0]}\n\n{Usage}");
                         return 1;
@@ -77,7 +78,8 @@ namespace WareFlow.Sim.Tools
   traffic [scenario|all|staged|everything] [seeds=6] [simMinutes=60] [verbose] [diag] [--json=<file>]
   trace <classic|unit|site:<id>|peaks:<scenario>> <seed> [--ticks=259200] [--every=30] [--from=0]
         [--out=<file>] [--against=<ts.json>] [--state-at=T --state-out=<file>]
-  trace diff <ts-state.json> <cs-state.json>";
+  trace diff <ts-state.json> <cs-state.json>
+  challenge [id|all] [--seeds=N] [--player=idle|grow|both] [--par=8]   each challenge played out, its measure and stars";
     }
 
     /// <summary>The original scripts' arguments: positional ones in order, and `--name=value` flags.</summary>

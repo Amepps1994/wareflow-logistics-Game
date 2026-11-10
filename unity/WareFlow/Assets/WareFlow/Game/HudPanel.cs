@@ -12,7 +12,7 @@ using static WareFlow.Sim.Layout.Site;
 
 namespace WareFlow.Game
 {
-    public enum HudTab { overview, contracts, stock, staff, upgrades, performance, goals, schedule }
+    public enum HudTab { overview, contracts, stock, staff, upgrades, performance, goals, schedule, company }
 
     /// <summary>
     /// The tabs under the top bar and the operations panel on the right (the original HUD's NavTabs and RightPanel): each
@@ -33,6 +33,7 @@ namespace WareFlow.Game
             (HudTab.performance, "Performance", "Money, on-time record and where time went"),
             (HudTab.goals, "Goals", "Career goals and their rewards"),
             (HudTab.schedule, "Dock schedule", "Booked arrivals you can move to quieter quarter-hours"),
+            (HudTab.company, "Company", "The research programme, the trade league against rival firms, and your trophies"),
         };
 
         readonly Dictionary<HudTab, (Button button, Label badge)> tabButtons = new Dictionary<HudTab, (Button, Label)>();
@@ -60,6 +61,7 @@ namespace WareFlow.Game
         {
             [HudTab.overview] = "dashboard", [HudTab.contracts] = "handshake", [HudTab.stock] = "boxes", [HudTab.staff] = "users",
             [HudTab.upgrades] = "sparkles", [HudTab.performance] = "chart", [HudTab.goals] = "target", [HudTab.schedule] = "calendar",
+            [HudTab.company] = "trophy",
         };
 
         /// <summary>The parts of a tab the strip repaints every frame: its cell (the hover face), its icon and its underline.</summary>
@@ -431,7 +433,9 @@ namespace WareFlow.Game
             // each tab's hint names its key as bound now (Settings → Controls moves them), unless another shortcut has it first
             foreach (var (id, _, hint) in TABS)
             {
-                string key = Keybinds.CapIfFires(Keybinds.TabKeyId(id));
+                // (the Company tab has no shortcut of its own)
+                string kid = Keybinds.TabKeyId(id);
+                string key = kid != null ? Keybinds.CapIfFires(kid) : null;
                 string tip = key != null ? $"{hint} ({key})" : hint;
                 var (button, _) = tabButtons[id];
                 if (button.tooltip != tip) button.tooltip = tip;
@@ -440,6 +444,8 @@ namespace WareFlow.Game
             Set(HudTab.stock, low, true);
             Set(HudTab.staff, staff, true);
             Set(HudTab.upgrades, upgrades, false);
+            // a research project the company could start now, with none in hand (the Company tab)
+            Set(HudTab.company, CompanyBadge(s), false);
             // Goals carries its count in a grey pill after the label (NavTabs .count)
             var (_, goalsCount) = tabButtons[HudTab.goals];
             goalsCount.style.display = DisplayStyle.Flex;
