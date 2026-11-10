@@ -1321,6 +1321,8 @@ namespace WareFlow.Game
             FloorOrdersView(orders, st => st.forklifts[id] != null ? FloorOrders.ForkliftActions(st, st.forklifts[id], cmd) : FloorNoOrders);
             FloorUi.Hint(orders, "Right-click a pallet to pick it up, a rack slot to store it, a dock to deliver it, or the floor to drive there.");
 
+            // a hired forklift is the hire company's to service (Config.Hire): its hire in place of the service (HudDepth3)
+            if (HiredSection(c, s, f)) return;
             var service = Ui.Section(c, "Service");
             var priority = ServiceAdviceViews.ServicePriority(s, f);
             FloorUi.Note(service, $"<b>Advice:</b> {priority.text}", priority.tone == Tone.warn ? Tone.warn : Tone.info);

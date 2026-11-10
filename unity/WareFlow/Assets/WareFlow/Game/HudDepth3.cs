@@ -128,10 +128,7 @@ namespace WareFlow.Game
             var seg = Ui.Segmented(current.id, v.options.Select(o => (o.id, o.label)).ToArray(), level => Ping(cmd.SetPay(level)));
             seg.style.alignSelf = Align.Stretch;
             body.Add(seg);
-            var blurb = StylePa.Text(current.blurb, Theme.FsCaption, Theme.Ink500);
-            blurb.style.marginTop = 6;
-            body.Add(blurb);
-            // a day's rostered wages at each level, the one in force bold
+            // a day's rostered wages at each level, the one in force bold (what it does is the hint under them)
             var days = Ui.Row(12);
             days.style.marginTop = 6;
             foreach (var o in v.options)
@@ -221,7 +218,7 @@ namespace WareFlow.Game
             box.Add(rt);
             string today = v.tariff == EnergyTariff.flat
                 ? $"Charging today: {Format.FmtMoney(v.flatToday)} at the flat rate."
-                : $"Charging today: {Format.FmtMoney(v.flatToday + v.deltaToday)}, {(v.deltaToday <= 0 ? $"{Format.FmtMoney(-v.deltaToday)} less" : $"{Format.FmtMoney(v.deltaToday)} more")} than the flat rate.";
+                : v.deltaToday == 0 ? $"Charging today: {Format.FmtMoney(v.flatToday)}, the same as on the flat rate so far." : $"Charging today: {Format.FmtMoney(v.flatToday + v.deltaToday)}, {(v.deltaToday < 0 ? $"{Format.FmtMoney(-v.deltaToday)} less" : $"{Format.FmtMoney(v.deltaToday)} more")} than on the flat rate.";
             var td = StylePa.Text(today, Theme.FsCaption, v.deltaToday > 0 ? Theme.Amber700 : Theme.Ink800, 600);
             td.style.marginTop = 6;
             box.Add(td);
@@ -292,6 +289,17 @@ namespace WareFlow.Game
             var time = StylePa.Text($"{v.time}. {v.betterHint}", Theme.FsCaption, Theme.Ink500);
             time.style.marginTop = 6;
             note.Add(time);
+        }
+
+        /// <summary>A hired forklift's panel: its hire (since when, paid to when) in place of the service section. False for one the site owns.</summary>
+        bool HiredSection(VisualElement c, GameState s, Forklift f)
+        {
+            if (!Sim.Systems.HireSystem.Hired(f)) return false;
+            var sec = Ui.Section(c, "On hire");
+            var row = PolicyViews.Hire(s).hired.FirstOrDefault(r => r.id == f.id);
+            FloorUi.Note(sec, $"<b>{f.id}</b> is {row?.text ?? "on hire"}, at {Format.FmtMoney(Sim.Config.Hire.HIRE.perDay)} a day billed a day ahead.", Tone.info);
+            FloorUi.Hint(sec, "The hire company services its own forklifts, so no worn part fails on it and it needs no service from you. Hand it back from Orders once it stands free: the day it is paid to is not refunded.");
+            return true;
         }
 
         /// <summary>The person panel's Courses section: the course they took, or the ones open to them with their prices.</summary>
