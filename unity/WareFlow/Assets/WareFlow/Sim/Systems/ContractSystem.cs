@@ -486,6 +486,8 @@ namespace WareFlow.Sim.Systems
                 rc.terms = offer.terms;
                 rc.endsAt += offer.terms.termDays * DAY_SIM_SECONDS;
                 rc.renewalOffered = false;
+                // a new term: the client may ask for more again (VolumeSystem)
+                rc.ask = null;
                 Remember(s, rc.client).goodTerms++;
                 Helpers.Record(ctx, NotificationSeverity.success, $"{rc.client} renewed", $"{offer.terms.termDays} more days at the new terms.");
                 ctx.fx.Add(new SoundEffect { id = SoundId.cash });
@@ -702,7 +704,8 @@ namespace WareFlow.Sim.Systems
                 // one called off while its truck was driving: the truck goes once it stops
                 if (sh.collection && sh.status == ShipmentStatus.cancelled && !string.IsNullOrEmpty(sh.truckId) && s.trucks[sh.truckId] != null) SendOffEmpty(ctx, s.trucks[sh.truckId]);
                 if (!Collecting(sh)) continue;
-                if (sh.lines.Any(l => under.Contains(l.sku)) && CallOffCollection(ctx, sh)) continue;
+                // (slow stock a running client takes back at the player's ask stays booked: SlowStockSystem)
+                if (sh.returned != true && sh.lines.Any(l => under.Contains(l.sku)) && CallOffCollection(ctx, sh)) continue;
                 open.Add(sh);
             }
             if (open.Count >= COLLECTION.maxOpen) return;

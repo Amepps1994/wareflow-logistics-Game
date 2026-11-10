@@ -70,7 +70,7 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>How far one person's office work goes: a rookie 1, a skilled person 1.3, an expert 1.6 (OFFICE.skill), an organiser a fifth more.</summary>
         public static double OfficeWeight(StaffMember m) =>
-            OFFICE.skill[Staff.SkillLevel(m.xp) - 1] * (Staff.TRAIT_BY_ID.TryGetValue(m.trait, out var t) ? t.office ?? 1 : 1);
+            OFFICE.skill[Staff.SkillLevel(m.xp) - 1] * (StaffSystem.EffectsOf(m).office ?? 1);
 
         /// <summary>The strength of one office role on the roster: its people, weighted.</summary>
         public static double OfficeStrength(GameState s, OfficeRole role)

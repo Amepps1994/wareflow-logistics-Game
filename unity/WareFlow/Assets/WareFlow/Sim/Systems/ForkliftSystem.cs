@@ -269,7 +269,8 @@ namespace WareFlow.Sim.Systems
                     f.battery = Math.Min(100, f.battery + add);
                     double gained = f.battery - before;
                     if (c != null) c.energyToday += gained * 0.24;
-                    s.economy.costAccumulator += gained * ECONOMY.energyPerPercent;
+                    // (at the hour's price on a time-of-use contract: PolicySystem)
+                    s.economy.costAccumulator += PolicySystem.ChargeCost(s, gained);
                     if (f.battery >= target)
                     {
                         if (c != null) c.sessionsToday++;
@@ -1134,6 +1135,8 @@ namespace WareFlow.Sim.Systems
             f.carried = null;
             f.movesToday++;
             s.metrics.moveStamps.Add(s.time);
+            // a crew on the pallet bonus earns it (PolicySystem)
+            PolicySystem.PalletMoved(ctx);
             var wp = Helpers.PalletWorldPos(s, L, p);
             // a pallet landing on a rack's wire deck rings differently from one set down on the floor or in a trailer
             bool onRack = !string.IsNullOrEmpty(task.destSlot) && L.slots[task.destSlot]?.kind == SlotKind.rack;

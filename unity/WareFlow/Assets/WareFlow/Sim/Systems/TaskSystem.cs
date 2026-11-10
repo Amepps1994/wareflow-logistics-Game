@@ -88,6 +88,8 @@ namespace WareFlow.Sim.Systems
             // the longer a truck has stood at its door, the more its work counts (no truck is starved)
             var truck = task.truckId != null ? s.trucks[task.truckId] : null;
             if (truck != null && Helpers.IsDockedStatus(truck) && Format.IsSet(truck.dockedAt)) p += Math.Min(DOCKED_AGING_MAX, Format.GameMinutes(s.time - truck.dockedAt) * DOCKED_AGING_PER_MINUTE);
+            // a key account's work goes ahead of other clients' (KeyAccountSystem; nothing at a site that names none)
+            p += KeyAccountSystem.KeyBoost(s, sh);
             if (ctx.mods.planned && sh != null)
             {
                 // an outbound load must be done by its leave-by time, a road trip before the customer's deadline

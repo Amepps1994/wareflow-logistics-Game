@@ -37,11 +37,12 @@ namespace WareFlow.Sim.UiModel
             int level = HireLevel(s);
             double sum = 0;
             foreach (var def in SHIFTS) sum += WageRate(role, def.id, level) * ((def.end - def.start + 24) % 24);
-            return sum;
+            // at the site's pay against the market (Config.Pay)
+            return sum * Pay.Of(s).wages;
         }
 
         /// <summary>The lowest hourly wage for a role (the day shift's, for a new hire here).</summary>
-        static double LowestRate(GameState s, StaffRole role) => WageRate(role, ShiftId.day, HireLevel(s));
+        static double LowestRate(GameState s, StaffRole role) => WageRate(role, ShiftId.day, HireLevel(s)) * Pay.Of(s).wages;
 
         /// <summary>The running cost line for buying an upgrade's next level (null for a plain one-off purchase).</summary>
         public static RunningCostNote Upgrade(GameState s, UpgradeId id)
@@ -75,7 +76,7 @@ namespace WareFlow.Sim.UiModel
                     foreach (var def in SHIFTS)
                     {
                         bool none = s.staffing?.roster?.counts == null || !s.staffing.roster.counts.TryGetValue(def.id, out var c) || c.Get(FloorRole.sorter) == 0;
-                        if (none) wages += WageRate(StaffRole.sorter, def.id, level) * ((def.end - def.start + 24) % 24);
+                        if (none) wages += WageRate(StaffRole.sorter, def.id, level) * ((def.end - def.start + 24) % 24) * Pay.Of(s).wages;
                     }
                     if (wages <= 0)
                         return new RunningCostNote { text = $"No running cost of its own; each sorter you roster is paid from {Format.FmtMoney(LowestRate(s, StaffRole.sorter))}/h." };
@@ -129,7 +130,7 @@ namespace WareFlow.Sim.UiModel
                     int have = s.staffing?.roster?.counts != null && s.staffing.roster.counts.TryGetValue(def.id, out var c) ? c.Get(FloorRole.sorter) : 0;
                     int more = Math.Max(0, target - have);
                     hires += more;
-                    wages += more * WageRate(StaffRole.sorter, def.id, level) * ((def.end - def.start + 24) % 24);
+                    wages += more * WageRate(StaffRole.sorter, def.id, level) * ((def.end - def.start + 24) % 24) * Pay.Of(s).wages;
                 }
             }
             string text = $"Running cost: the building's upkeep goes from {Format.FmtMoney(now)}/h to {Format.FmtMoney(then)}/h, {Format.FmtMoney(upkeep, true)} a day";

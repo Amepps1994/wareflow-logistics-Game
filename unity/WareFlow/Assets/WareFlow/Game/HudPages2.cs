@@ -309,6 +309,9 @@ namespace WareFlow.Game
             CardTop(box, k.client, $"{k.category} · {string.Join(", ", k.products)}", k.status, k.tone);
             Flows(box, k.flows, k.daily);
             ServiceLine(box, k);
+            // gameplay depth, round 3 (HudDepth3): a key account, and the client asking to send more this term
+            KeyAccountLine(box, id);
+            VolumeAskBox(box, id);
             if (k.offPeak != null)
             {
                 bool asking = askOffFor == id;
@@ -540,6 +543,7 @@ namespace WareFlow.Game
             }
 
             Roster(c, v);
+            PaySection(c, s);
             OfficeSection(c, v);
             TrainingSection(c, v);
         }
@@ -815,6 +819,9 @@ namespace WareFlow.Game
                 var body = Ui.Section(c, title);
                 foreach (var def in Upgrades.UPGRADES)
                     if (def.category == cat) UpgradeCard(body, s, def, cash);
+                // gameplay depth, round 3 (HudDepth3): forklifts on hire beside buying one
+                if (cat == UpgradeCategory.fleet) HireCard(body, s, cash);
+                if (cat == UpgradeCategory.warehouse) EnergyCard(body, s);
             }
         }
 

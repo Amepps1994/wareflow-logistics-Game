@@ -88,6 +88,12 @@ namespace WareFlow.Game
                     run = () => cmd.ForkliftResume(id),
                 });
             }
+            // a forklift on hire is the hire company's to service and nobody's to sell: it goes back (Config.Hire)
+            if (HireSystem.Hired(f))
+            {
+                o.Add(DepthOrders.HandBack(s, f, cmd));
+                return o;
+            }
             // preventive service (systems/maintenance): now if it is free, or booked for tonight at the lower rate
             if (!Maintenance.InService(s, f))
             {
@@ -1315,6 +1321,8 @@ namespace WareFlow.Game
             FloorOrdersView(orders, st => st.forklifts[id] != null ? FloorOrders.ForkliftActions(st, st.forklifts[id], cmd) : FloorNoOrders);
             FloorUi.Hint(orders, "Right-click a pallet to pick it up, a rack slot to store it, a dock to deliver it, or the floor to drive there.");
 
+            // a hired forklift is the hire company's to service (Config.Hire): its hire in place of the service (HudDepth3)
+            if (HiredSection(c, s, f)) return;
             var service = Ui.Section(c, "Service");
             var priority = ServiceAdviceViews.ServicePriority(s, f);
             FloorUi.Note(service, $"<b>Advice:</b> {priority.text}", priority.tone == Tone.warn ? Tone.warn : Tone.info);
@@ -1595,6 +1603,8 @@ namespace WareFlow.Game
                     }
                 }
             }
+
+            CourseSection(c, s, cmd, v.id);
 
             var det = Ui.Section(c, "Details");
             var role = Ui.Row(6);

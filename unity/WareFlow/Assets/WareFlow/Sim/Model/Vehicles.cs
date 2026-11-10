@@ -441,6 +441,9 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? serviceBusy;
         /// <summary>A service booked for tonight: it starts from this sim time, once the forklift is free.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? serviceAt;
+        /// <summary>Hired by the day (Config.Hire): when it came, and the sim time its hire is paid up to. Missing on a forklift the site owns.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? hiredAt;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? hirePaidTo;
 
         /// <summary>`chargeAfterJob` read as the original reads it: a charger id, or whether any free charger will do.</summary>
         [JsonIgnore] public string chargeAfterJobCharger => chargeAfterJob as string;
