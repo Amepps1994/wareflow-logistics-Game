@@ -71,6 +71,12 @@ namespace WareFlow.Game
             // (a jump of the clock, as a save loading or a picture's run on, moves the stock at once: measured again now)
             double clock = sim.state.time;
             if (System.Math.Abs(clock - skyClock) > SKY_JUMP) skyDirty = true;
+            // the volume's slices worked out a few a frame after the height map is drawn, so its GPU time is spread out
+            if (skySlice < SKY_SLICES && skyVolume != null && skyVolume.IsCreated())
+            {
+                DrawSkySlices(SKY_SLICES_A_FRAME);
+                return;
+            }
             if (!skyDirty && Time.unscaledTime < skyNextAt && skyVolume != null && skyVolume.IsCreated()) return;
             if (DrawSkyOcclusion(L))
             {
@@ -79,6 +85,10 @@ namespace WareFlow.Game
                 skyClock = clock;
             }
         }
+
+        /// <summary>The next of the volume's slices to work out from the height map last drawn (SKY_SLICES: all done), and how many a frame.</summary>
+        int skySlice = SKY_SLICES;
+        const int SKY_SLICES_A_FRAME = 3;
 
         /// <summary>The simulation's clock when the height map was last drawn, and how far it may move (s, ten minutes on the site's clock) before it is drawn again at once.</summary>
         double skyClock = double.NegativeInfinity;
@@ -124,7 +134,8 @@ namespace WareFlow.Game
                 };
                 skyBottom.Create();
             }
-            if (skyVolume == null || !skyVolume.IsCreated())
+            bool fresh = skyVolume == null || !skyVolume.IsCreated();
+            if (fresh)
             {
                 if (skyVolume != null) skyVolume.Release();
                 skyVolume = new RenderTexture(SKY_TEXELS, SKY_TEXELS, GraphicsFormat.R8G8B8A8_UNorm, GraphicsFormat.None)
@@ -158,22 +169,36 @@ namespace WareFlow.Game
                 cmd.SetGlobalMatrix(SKY_OBJECT, skyMatrices[i]);
                 for (int sub = 0; sub < mesh.subMeshCount; sub++) cmd.DrawMesh(mesh, Matrix4x4.identity, skyMat, sub, 1);
             }
-            cmd.SetGlobalTexture(SKY_HEIGHT, skyHeight);
-            cmd.SetGlobalTexture(SKY_BOTTOM, skyBottom);
-            cmd.SetGlobalVector(SKY_SIZE, new Vector4(SKY_TEXELS, SKY_TEXELS, 0, 0));
-            for (int k = 0; k < SKY_SLICES; k++)
-            {
-                cmd.SetRenderTarget(skyVolume, 0, CubemapFace.Unknown, k);
-                cmd.SetGlobalFloat(SKY_SLICE_Y, k * SKY_SLICE_M);
-                cmd.DrawProcedural(Matrix4x4.identity, skyMat, 2, MeshTopology.Triangles, 3);
-            }
             Graphics.ExecuteCommandBuffer(cmd);
+            // the volume from the new maps: all of it at once when it is new (it holds nothing yet), else a few slices now
+            // and the rest over the next frames
+            skySlice = 0;
+            DrawSkySlices(fresh ? SKY_SLICES : SKY_SLICES_A_FRAME);
             Shader.SetGlobalTexture(SKY_TEX, skyVolume);
             Shader.SetGlobalVector(SKY_OCC_BOX, skyBox);
             // a slice's middle stands at its own height: w = (y + half a slice) / the volume's height
             Shader.SetGlobalVector(SKY_OCC_Y, new Vector4(0.5f * SKY_SLICE_M, 1 / (SKY_SLICES * SKY_SLICE_M), 0, 0));
             Shader.SetGlobalVector(SKY_OCC, SKY_OCC_ON);
             return true;
+        }
+
+        /// <summary>The next `count` slices of the volume, from the height and bottom maps last drawn.</summary>
+        void DrawSkySlices(int count)
+        {
+            var cmd = skyCmd;
+            cmd.Clear();
+            cmd.SetGlobalVector(SKY_BOX, skyBox);
+            cmd.SetGlobalTexture(SKY_HEIGHT, skyHeight);
+            cmd.SetGlobalTexture(SKY_BOTTOM, skyBottom);
+            cmd.SetGlobalVector(SKY_SIZE, new Vector4(SKY_TEXELS, SKY_TEXELS, 0, 0));
+            int end = Mathf.Min(SKY_SLICES, skySlice + count);
+            for (; skySlice < end; skySlice++)
+            {
+                cmd.SetRenderTarget(skyVolume, 0, CubemapFace.Unknown, skySlice);
+                cmd.SetGlobalFloat(SKY_SLICE_Y, skySlice * SKY_SLICE_M);
+                cmd.DrawProcedural(Matrix4x4.identity, skyMat, 2, MeshTopology.Triangles, 3);
+            }
+            Graphics.ExecuteCommandBuffer(cmd);
         }
 
         /// <summary>
@@ -250,6 +275,7 @@ namespace WareFlow.Game
                 skyVolume = null;
             }
             skyDirty = true;
+            skySlice = SKY_SLICES;
         }
 
         static void DestroySky(Object o)
