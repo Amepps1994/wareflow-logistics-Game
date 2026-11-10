@@ -61,7 +61,10 @@ namespace WareFlow.Game
         static readonly int ID_HALL = Shader.PropertyToID("_WfHall"), ID_HALL_BOX = Shader.PropertyToID("_WfHallBox");
         static readonly int ID_HALL_CEIL_TEX = Shader.PropertyToID("_WfCeilTex"), ID_HALL_FIELD_TEX = Shader.PropertyToID("_WfHallTex");
         static readonly int ID_HALL_SKY = Shader.PropertyToID("_WfHallSky"), ID_HALL_CEIL = Shader.PropertyToID("_WfHallCeil");
-        static readonly int ID_HALL_WALL = Shader.PropertyToID("_WfHallWall"), ID_SITE_BOX = Shader.PropertyToID("_WfSiteBox");
+        static readonly int ID_HALL_WALL = Shader.PropertyToID("_WfHallWall"), ID_SITE_BOX = Shader.PropertyToID("_WfSiteBox"), ID_HALL_AVG = Shader.PropertyToID("_WfHallAvg");
+
+        /// <summary>How much of the ceiling the lamps' lenses and the rooflights cover (for the roof's mean in the reflections on Balanced and Low).</summary>
+        float hallLampCover, hallRoofCover;
 
         /// <summary>
         /// The hall's two textures from the lamps and rooflights the static world was just built with (Rebuild, after
@@ -115,6 +118,10 @@ namespace WareFlow.Game
             hallCeiling.SetPixels32(ceil);
             // its mips are the reflections' blur (box filtered: the rougher the surface, the further down it reads)
             hallCeiling.Apply(true, false);
+            float roofArea = 0;
+            foreach (var r in rooflights) roofArea += r.z * r.w;
+            hallLampCover = hallLamps.Count * Mathf.PI * HALL_LAMP_R * HALL_LAMP_R / (sx * sz);
+            hallRoofCover = roofArea / (sx * sz);
 
             // the light field: on the floor, the lamps' light (each a point at its height: h³/r³, the inverse square times
             // the cosine) and the daylight through the rooflights (each a diffusing panel, sampled every metre: the
@@ -211,6 +218,9 @@ namespace WareFlow.Game
             var led = HallLed;
             Shader.SetGlobalVector(ID_HALL_CEIL, new Vector4(led.r * 0.12f, led.g * 0.12f, led.b * 0.12f, HALL_BOUNCE));
             Shader.SetGlobalVector(ID_HALL_WALL, new Vector4(led.r * 0.32f, led.g * 0.32f, led.b * 0.32f, HALL_LAMP_RADIANCE));
+            // the roof's underside as a whole: its deck, the lamps and the rooflights by how much of it each covers
+            var avg = led * (0.12f + hallLampCover * HALL_LAMP_RADIANCE) + panel * hallRoofCover;
+            Shader.SetGlobalVector(ID_HALL_AVG, new Vector4(avg.r, avg.g, avg.b, 0));
         }
 
         void ReleaseHallLight()

@@ -251,9 +251,9 @@ namespace WareFlow.Game
             // the detail level goes to the shaders everywhere, the editor's pictures included, and with it the surface
             // detail's textures (SurfaceTextures: 1024 texels on Ultra, 512 on High, 256 on Balanced, none on Low)
             Shader.SetGlobalFloat("_WfDetail", Detail);
-            // the shader's specular anti-aliasing: Balanced and up, but not on integrated graphics (its few derivatives and
-            // square roots a pixel cost the Intel GPU more than the shimmer it saves is worth there)
-            Shader.SetGlobalFloat("_WfSpecAA", Detail >= 1 && !Integrated ? 1 : 0);
+            // the shader's finer shading (its specular anti-aliasing and the multi-bounce occlusion): Balanced and up, but not on
+            // integrated graphics (a few per cent of the Intel GPU's frame, more than the shimmer and the corners are worth there)
+            Shader.SetGlobalFloat("_WfFine", Detail >= 1 && !Integrated ? 1 : 0);
             SurfaceTextures.Apply(SurfaceSize);
             var p = Now;
             fitPreset = p;
