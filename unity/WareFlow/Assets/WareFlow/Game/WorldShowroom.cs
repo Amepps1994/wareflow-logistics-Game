@@ -103,6 +103,79 @@ namespace WareFlow.Game
                     default: Pose(p, false, false, false, false, false, null, 0, 0); break;
                 }
             }
+            LifeRow(z + 4.5f);
+        }
+
+        /// <summary>
+        /// The life layer's habits and moments at their height (WorldPeopleLife), in two rows facing south from plan z
+        /// `z0` (local to the showroom): standing habits, then the break table's and the desk's, two operators (looking back
+        /// while reversing, up at the forks) and two climbing aboard (a foot on the step, swinging into the seat).
+        /// </summary>
+        void LifeRow(float z0)
+        {
+            var standing = new[] { Habit.foldArms, Habit.hipHands, Habit.watch, Habit.phone, Habit.scratch, Habit.behindBack, Habit.pockets };
+            PersonView Person(string name, int i, bool desk = false)
+            {
+                string vest = desk ? Sim.Config.Staff.OFFICE_SHIRT[StaffRole.clerk] : GameSettings.VestColor(i % 2 == 0 ? StaffRole.checker : StaffRole.@operator);
+                var p = BuildPerson(showroom, name, "showroom", vest, SKIN_TONES[(i + 2) % SKIN_TONES.Length], HAIR_COLORS[(i * 5) % HAIR_COLORS.Length], desk, i % 4, 1);
+                p.seed = 9 + i * 6;
+                p.root.localRotation = Quaternion.Euler(0, 90, 0);
+                return p;
+            }
+            for (int i = 0; i < standing.Length; i++)
+            {
+                var p = Person($"habit {standing[i]}", i);
+                p.root.localPosition = new Vector3(-4.2f + i * 1.4f, 0, -z0);
+                Pose(p, false, false, false, false, false, null, 0, 0);
+                TakeUp(p, standing[i], 1, 0.4f);
+            }
+            var seated = new[] { (Habit.drink, LifeMode.bench), (Habit.phone, LifeMode.bench), (Habit.talk, LifeMode.bench), (Habit.sitBack, LifeMode.bench), (Habit.call, LifeMode.desk), (Habit.type, LifeMode.desk) };
+            for (int i = 0; i < seated.Length; i++)
+            {
+                bool desk = seated[i].Item2 == LifeMode.desk;
+                var p = Person($"seated {seated[i].Item1}", i + 7, desk);
+                p.root.localPosition = new Vector3(7f + i * 1.4f, 0.46f - HIP * p.scale, -z0);
+                Pose(p, false, true, false, desk, !desk, null, 0, 0);
+                SeatedHabit(p, seated[i].Item2, seated[i].Item1, 1, 0, 1);
+            }
+            // two operators (looking back over the shoulder reversing, up at the forks on a high lift), then two forklifts
+            // with someone climbing aboard (a foot up on the step; swinging round into the seat)
+            for (int i = 0; i < 4; i++)
+            {
+                var m = VehicleModels.Forklift();
+                var root = new GameObject($"life forklift {i}").transform;
+                root.SetParent(showroom, false);
+                root.localPosition = new Vector3(18f + i * 3.2f, 0, -(z0 + 1f));
+                root.localRotation = Quaternion.Euler(0, 180, 0);
+                MeshChild(root, "body", m.body, VehicleMaterial());
+                var mast = new GameObject("mast").transform;
+                mast.SetParent(root, false);
+                mast.localPosition = new Vector3(VehicleModels.MAST_X, VehicleModels.MAST_Y, 0);
+                MeshChild(mast, "uprights", m.mast, VehicleMaterial());
+                float fork = i == 0 ? 0.2f : 3.0f;
+                MeshChild(mast, "inner mast", m.inner, VehicleMaterial()).localPosition = new Vector3(0, VehicleModels.InnerLift(fork), 0);
+                MeshChild(mast, "carriage", m.carriage, VehicleMaterial()).localPosition = new Vector3(-VehicleModels.MAST_X, fork - VehicleModels.MAST_Y, 0);
+                AddWheels(root, m.wheels, new System.Collections.Generic.List<Wheel>());
+                if (i < 2)
+                {
+                    var d = Person($"operator {i}", 13 + i);
+                    d.root.SetParent(root, false);
+                    d.root.localPosition = new Vector3(-0.38f, VehicleModels.FORKLIFT_SEAT_Y - HIP * d.scale, 0);
+                    d.root.localRotation = Quaternion.identity;
+                    Pose(d, false, true, true, false, false, null, 0, 0);
+                    if (i == 0) { d.lookYaw = 72; d.chestYaw = 30; d.lookPitch = -8; }
+                    else d.lookPitch = Mathf.Atan2(3.0f + 0.35f - 1.95f, 1.5f) * Mathf.Rad2Deg;
+                    ApplyLook(d, 0);
+                    continue;
+                }
+                // (on its left side, as the forklift faces: the model's -z is its right)
+                var c = new Climb { side = -1, sit = i == 2 ? 0 : 0.5f, step = i == 2 ? 0.5f : 1, grab = i == 2 ? 1 : 0.5f, leg = i == 2 ? 1 : 0 };
+                var p = Person($"climbing {i}", 15 + i);
+                p.root.SetParent(root, false);
+                p.root.localPosition = new Vector3(-0.38f + (i == 2 ? 0.2f : 0.1f), i == 2 ? 0.17f : Mathf.Lerp(0.34f, VehicleModels.FORKLIFT_SEAT_Y - HIP * p.scale, 0.5f), i == 2 ? 0.62f : 0.33f);
+                p.root.localRotation = Quaternion.Euler(0, i == 2 ? 90 : 45, 0);
+                PoseClimb(p, c);
+            }
         }
     }
 }

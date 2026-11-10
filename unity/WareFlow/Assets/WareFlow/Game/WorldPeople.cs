@@ -60,11 +60,11 @@ namespace WareFlow.Game
         // -------------------------------------------------------------------------------------------------------------
         // The rig
 
-        enum B { pelvis, chest, head, upperArmL, forearmL, handL, upperArmR, forearmR, handR, thighL, shinL, footL, thighR, shinR, footR, scanner, tablet, label }
+        enum B { pelvis, chest, head, upperArmL, forearmL, handL, upperArmR, forearmR, handR, thighL, shinL, footL, thighR, shinR, footR, scanner, tablet, label, phone, cup }
 
-        const int BONES = 18;
-        static readonly int[] BONE_PARENT = { -1, 0, 1, 1, 3, 4, 1, 6, 7, 0, 9, 10, 0, 12, 13, 8, 5, 5 };
-        static readonly string[] BONE_NAME = { "pelvis", "chest", "head", "upper arm L", "forearm L", "hand L", "upper arm R", "forearm R", "hand R", "thigh L", "shin L", "foot L", "thigh R", "shin R", "foot R", "scanner", "tablet", "label" };
+        const int BONES = 20;
+        static readonly int[] BONE_PARENT = { -1, 0, 1, 1, 3, 4, 1, 6, 7, 0, 9, 10, 0, 12, 13, 8, 5, 5, 8, 8 };
+        static readonly string[] BONE_NAME = { "pelvis", "chest", "head", "upper arm L", "forearm L", "hand L", "upper arm R", "forearm R", "hand R", "thigh L", "shin L", "foot L", "thigh R", "shin R", "foot R", "scanner", "tablet", "label", "phone", "cup" };
         const float SHOULDER_Z = 0.19f, ELBOW_Y = 1.105f, WRIST_Y = 0.855f, HIP_Z = 0.095f, KNEE_Y = 0.465f, ANKLE_Y = 0.085f;
 
         /// <summary>Each bone's joint at rest (standing, arms hanging), in the original's frame: x forward, y up, z to the right.</summary>
@@ -76,6 +76,7 @@ namespace WareFlow.Game
             new Vector3(0, HIP, -HIP_Z), new Vector3(0, KNEE_Y, -HIP_Z), new Vector3(0, ANKLE_Y, -HIP_Z),
             new Vector3(0, HIP, HIP_Z), new Vector3(0, KNEE_Y, HIP_Z), new Vector3(0, ANKLE_Y, HIP_Z),
             new Vector3(0, WRIST_Y, SHOULDER_Z + 0.01f), new Vector3(0, WRIST_Y, -SHOULDER_Z - 0.01f), new Vector3(0, WRIST_Y, -SHOULDER_Z - 0.01f),
+            new Vector3(0, WRIST_Y, SHOULDER_Z + 0.01f), new Vector3(0, WRIST_Y, SHOULDER_Z + 0.01f),
         };
 
         /// <summary>A point of the original's frame in Unity's (z mirrored, as GeoBuilder.Build does it).</summary>
@@ -99,8 +100,14 @@ namespace WareFlow.Game
             public string key;
             /// <summary>This person's height against the model's (0.94 to 1.06).</summary>
             public float scale = 1;
-            /// <summary>Which accessories show: scanner, tablet, label (only a change touches their bones).</summary>
-            public bool scanner = true, tablet = true, label = true;
+            /// <summary>Which accessories show: scanner, tablet, label, phone, cup (only a change touches their bones).</summary>
+            public bool scanner = true, tablet = true, label = true, phone = true, cup = true;
+            /// <summary>How far into their stride they are (0 standing, 1 walking), eased so they never snap in or out of a step (WorldPeopleLife).</summary>
+            public float walkW;
+            /// <summary>Who they are to the life layer (WorldPeopleLife): seeds their breathing, weight shifts and habits.</summary>
+            public int seed;
+            /// <summary>A forklift driver's eased look (WorldPeopleLife.DriverLook): head and chest yaw, head pitch, lean (degrees).</summary>
+            public float lookYaw, lookPitch, chestYaw, lean;
         }
 
         readonly Dictionary<string, PersonView> personViews = new Dictionary<string, PersonView>();
@@ -257,6 +264,14 @@ namespace WareFlow.Game
             b.Box(0.003f, 0.23f, 0.17f, 0.0385f, WRIST_Y - 0.12f, -zr + 0.04f, "#8fc3e8", PO(glow: SCREEN_GLOW));
             b.bone = (int)B.label;
             b.Box(0.004f, 0.14f, 0.1f, 0.03f, WRIST_Y - 0.1f, -zr + 0.02f, "#f4f6fa");
+            // a phone in the right palm, its screen to the thumb's side (lit softly), and a mug of tea in the same hand
+            // (each shown only while the life layer has them out: WorldPeopleLife)
+            b.bone = (int)B.phone;
+            b.Box(0.012f, 0.15f, 0.072f, 0.045f, WRIST_Y - 0.135f, zr - 0.012f, "#16181d");
+            b.Box(0.003f, 0.13f, 0.06f, 0.0525f, WRIST_Y - 0.135f, zr - 0.012f, "#7fa8d8", PO(glow: SCREEN_GLOW));
+            b.bone = (int)B.cup;
+            b.Cyl(0.04f, 0.036f, 0.1f, fine ? 10 : 6, 0.075f, WRIST_Y - 0.17f, zr, "#f1efe9");
+            if (fine) b.Cyl(0.034f, 0.034f, 0.004f, 10, 0.075f, WRIST_Y - 0.121f, zr, "#6b4a2e");
             var m = b.Build(key, true);
             m.bindposes = BindPoses();
             personMeshes[key] = m;
@@ -393,11 +408,14 @@ namespace WareFlow.Game
 
         /// <summary>
         /// A person's bones posed: walking at stride `phase` (a full stride every 2π), seated (as a driver, at a desk or on a
-        /// bench), at work in `pose` (the scanning arm nodded by `nod`), or standing.
+        /// bench), at work in `pose` (the scanning arm nodded by `nod`), or standing. `stride` (0..1) is how far into a walk
+        /// they are: the swing of the legs and arms grows from standing as they set off and dies away as they stop
+        /// (WorldPeopleLife eases it), so nobody snaps from mid-stride to standing.
         /// </summary>
-        static void Pose(PersonView v, bool walking, bool seated, bool driver, bool desk, bool bench, WorkPose? pose, float phase, float nod)
+        static void Pose(PersonView v, bool walking, bool seated, bool driver, bool desk, bool bench, WorkPose? pose, float phase, float nod, float stride = 1)
         {
-            float sw = Mathf.Sin(phase), cw = Mathf.Cos(phase);
+            float amp = walking ? Mathf.Clamp01(stride) : 0;
+            float sw = Mathf.Sin(phase) * amp, cw = Mathf.Cos(phase);
             var bn = v.bones;
             // the legs
             float thighL, thighR, shinL, shinR, footL, footR;
@@ -414,10 +432,10 @@ namespace WareFlow.Game
                 // the hip swings the thigh; the knee folds through the swing (the leg coming forward) and straightens for
                 // the heel strike; the ankle keeps the foot near level, toe up at the strike and pushing off behind
                 const float HIP_SWING = 0.42f, KNEE = 0.95f;
-                thighL = HIP_SWING * sw;
-                thighR = -HIP_SWING * sw;
-                shinL = -(0.06f + KNEE * Mathf.Pow(Mathf.Max(0, cw), 1.6f));
-                shinR = -(0.06f + KNEE * Mathf.Pow(Mathf.Max(0, -cw), 1.6f));
+                thighL = HIP_SWING * sw + 0.03f * (1 - amp);
+                thighR = -HIP_SWING * sw + 0.03f * (1 - amp);
+                shinL = -(0.06f + KNEE * amp * Mathf.Pow(Mathf.Max(0, cw), 1.6f));
+                shinR = -(0.06f + KNEE * amp * Mathf.Pow(Mathf.Max(0, -cw), 1.6f));
                 footL = -(thighL + shinL) * 0.75f + 0.12f * Mathf.Max(0, sw);
                 footR = -(thighR + shinR) * 0.75f + 0.12f * Mathf.Max(0, -sw);
             }
@@ -436,7 +454,7 @@ namespace WareFlow.Game
             bn[(int)B.footR].localRotation = Swing(footR);
             // the hips and chest turn against each other with the stride; the chest leans a touch into the walk
             bn[(int)B.pelvis].localRotation = walking ? Quaternion.Euler(0, -5f * sw, 0) : Quaternion.identity;
-            bn[(int)B.chest].localRotation = walking ? Quaternion.Euler(0, 8f * sw, 0) * Swing(0.05f) : seated && !driver ? Swing(desk ? 0.12f : 0.06f) : Quaternion.identity;
+            bn[(int)B.chest].localRotation = walking ? Quaternion.Euler(0, 8f * sw, 0) * Swing(0.05f * amp) : seated && !driver ? Swing(desk ? 0.12f : 0.06f) : Quaternion.identity;
             bn[(int)B.head].localRotation = walking ? Quaternion.Euler(0, -3f * sw, 0) : Quaternion.identity;
             // the arms: against the legs while walking, on the wheel at the wheel, on the knees on a bench, forearms on the
             // desk, by the work at a post (the scanning arm nods with the sim clock, so it holds when the game is paused,
@@ -452,9 +470,9 @@ namespace WareFlow.Game
             }
             else if (walking)
             {
-                upL = -0.34f * sw; upR = 0.34f * sw;
-                elL = 0.22f + 0.32f * Mathf.Max(0, -sw);
-                elR = 0.22f + 0.32f * Mathf.Max(0, sw);
+                upL = -0.34f * sw + 0.02f * (1 - amp); upR = 0.34f * sw + 0.02f * (1 - amp);
+                elL = 0.14f + 0.08f * amp + 0.32f * Mathf.Max(0, -sw);
+                elR = 0.14f + 0.08f * amp + 0.32f * Mathf.Max(0, sw);
             }
             else { upL = upR = 0.02f; elL = elR = 0.14f; }
             bn[(int)B.upperArmL].localRotation = Swing(upL);
@@ -465,6 +483,9 @@ namespace WareFlow.Game
             Hold(bn[(int)B.scanner], ref v.scanner, pose != null);
             Hold(bn[(int)B.tablet], ref v.tablet, pose == WorkPose.check);
             Hold(bn[(int)B.label], ref v.label, pose == WorkPose.label);
+            // (the phone and the mug come out only in the life layer's habits: WorldPeopleLife puts them in hand)
+            Hold(bn[(int)B.phone], ref v.phone, false);
+            Hold(bn[(int)B.cup], ref v.cup, false);
         }
 
         void SyncPeopleModels(GameState s, float alpha)
@@ -476,12 +497,24 @@ namespace WareFlow.Game
             // the vest's colour is in the model: a change of Vest colours (Settings) makes everyone on the floor again
             GameSettings.SyncVestPalette();
             string floorKey = GameSettings.VestPalette == "distinct" ? "floor:distinct" : "floor";
+            float dtReal = Mathf.Min(0.1f, Time.unscaledDeltaTime);
+            // the sim's clock between its last two ticks, so a climb aboard moves every frame
+            double now = s.time + alpha * Sim.Config.Balance.TICK;
             foreach (var m in s.staff.ValuesInPlace)
             {
                 if (m.status == StaffStatus.offsite) continue;
                 float x, y, z, h;
                 bool seated = false, desk = false, bench = false, driver = false;
-                if (m.post is PostOffice && m.status == StaffStatus.working)
+                // climbing onto or off a forklift: where they are on the way up (WorldPeopleLife.Climb)
+                Climb climb = null;
+                if (m.post is PostForklift pc && (m.status == StaffStatus.boarding || m.status == StaffStatus.alighting) && s.forklifts[pc.id] != null && !calm)
+                    climb = ClimbOf(s, L, m, s.forklifts[pc.id], alpha, now);
+                if (climb != null)
+                {
+                    x = climb.x; z = climb.z; h = climb.h;
+                    y = (float)FLOOR_Y + climb.y;
+                }
+                else if (m.post is PostOffice && m.status == StaffStatus.working)
                 {
                     x = (float)m.x; z = (float)m.z; h = (float)m.heading;
                     y = (float)OfficeDesks.OFFICE_BLOCK.floorY + 0.5f;
@@ -524,24 +557,49 @@ namespace WareFlow.Game
                     v = MakePerson(s, m, desk, key);
                     personViews[m.id] = v;
                 }
+                if (v.seed == 0) v.seed = LifeSeed(s.seed, m.id);
+                if (climb != null)
+                {
+                    // the climb poses them itself (standing at the foot, seated at the top)
+                    v.walkW = 0;
+                    v.root.localPosition = new Vector3(x, y, -z);
+                    v.root.localRotation = Quaternion.Euler(0, h * Mathf.Rad2Deg, 0);
+                    PoseClimb(v, climb);
+                    continue;
+                }
                 // seated, the hips go on the seat (y is the seat's height); standing, the feet go on the floor
                 if (seated) y -= HIP * v.scale;
-                bool walking = !seated && m.speed > 0.05;
+                bool stepping = !seated && m.speed > 0.05;
+                // into their stride as they set off, out of it as they stop (a quarter of a second each way)
+                v.walkW = seated ? 0 : Mathf.MoveTowards(v.walkW, stepping ? 1 : 0, dtReal * (stepping ? 4.5f : 3.5f));
+                if (calm) v.walkW = stepping ? 1 : 0;
+                bool walking = !seated && v.walkW > 0.01f;
+                float stride = v.walkW * v.walkW * (3 - 2 * v.walkW);
                 // the gait: a full stride (two steps) every 1.5 m walked
                 float phase = (float)m.stride * 4.2f;
-                float sw = Mathf.Sin(phase);
+                float sw = Mathf.Sin(phase) * stride;
                 // at their post: posed from their work, turned to face the pallet they scan (never while walking or sitting)
-                var work = seated || walking ? null : WorkPoseOf(s, m);
+                var work = seated || stepping ? null : WorkPoseOf(s, m);
                 float turn = work != null ? TurnTowards(h, x, z, work.Value.face) : 0;
                 // the pelvis is highest over a straight stance leg and dips as both feet touch
-                float bob = walking ? (0.012f - 0.03f * sw * sw) * v.scale : 0;
+                float bob = walking ? (0.012f - 0.03f * sw * sw) * v.scale * stride : 0;
                 v.root.localPosition = new Vector3(x, y + bob, -z);
                 v.root.localRotation = Quaternion.Euler(0, (h + turn) * Mathf.Rad2Deg, 0);
                 var pose = work?.pose;
                 float nod = pose == WorkPose.scan && !calm ? Mathf.Sin((float)(s.time * SCAN_RATE) + NumberOf(m.id)) * SCAN_NOD : 0;
-                Pose(v, walking, seated, driver, desk, bench, pose, phase, nod);
+                Pose(v, walking, seated, driver, desk, bench, pose, phase, nod, stride);
+                // the life in them (WorldPeopleLife): a driver's eyes on the way they go and on the forks; breathing, the
+                // weight from foot to foot and the habits of someone standing about; the tea, the phone and the talk at the
+                // break table; the typing at a desk
+                if (!calm)
+                {
+                    if (driver) DriverLook(s, v, s.forklifts[((PostForklift)m.post).id], alpha, dtReal);
+                    else if (bench) SeatedLife(v, now, LifeMode.bench);
+                    else if (desk) SeatedLife(v, now, LifeMode.desk);
+                    else if (!stepping) StandLife(v, now, pose != null ? LifeMode.post : m.status == StaffStatus.waiting ? LifeMode.waiting : LifeMode.idle, 1 - stride);
+                }
                 // on the floor they keep an eye on a forklift driving close by (WorldVehicleSignals)
-                if (!seated && !calm) GlanceAtForklifts(s, m.id, v, x, z, h + turn, m.indoor, !walking && pose == null);
+                if (!seated && !calm) GlanceAtForklifts(s, m.id, v, x, z, h + turn, m.indoor, !stepping && pose == null);
             }
             List<string> gone = null;
             foreach (var kv in personViews) if (!seen.Contains(kv.Key)) (gone ??= new List<string>()).Add(kv.Key);

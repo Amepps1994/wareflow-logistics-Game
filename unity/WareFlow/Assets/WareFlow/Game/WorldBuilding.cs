@@ -442,6 +442,9 @@ namespace WareFlow.Game
             // band, foot line and wall lamps
             if (L.hub) BuildHubFrame(L, Fit, detail);
             else ClassicInnerWalls(L, s, Fit, edge, detail);
+            // and the kit a working hall has on its walls and floor: the doors' controls and bay lights, fire points and
+            // exits, the welfare point and its clock, trays, heaters, signs, mirrors, pallet trucks (WorldHallKit)
+            BuildHallKit(L, s, Fit, edge, detail);
             // the personnel door in the east wall, with a canopy and a step
             {
                 var pd = Fit(WallSideId.E);

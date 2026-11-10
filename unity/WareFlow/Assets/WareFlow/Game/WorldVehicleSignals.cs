@@ -432,12 +432,12 @@ namespace WareFlow.Game
         void GlanceAtForklifts(GameState s, string id, PersonView v, float x, float zPlan, float facing, bool indoor, bool idle)
         {
             float want = 0;
-            // standing about with nothing in hand: a slow look round now and then, and the weight on one leg then the other
+            // standing about with nothing in hand: a slow look round now and then (the weight from one leg to the other is
+            // the life layer's: WorldPeopleLife.StandLife)
             if (idle)
             {
                 float k = (float)s.time * 0.09f + (id.Length > 3 ? id[id.Length - 1] * 0.37f : 0);
                 want = Mathf.Sin(k) * Mathf.Sin(k * 0.43f + 1.3f) * 45;
-                v.bones[(int)B.pelvis].localRotation = Quaternion.Euler(Mathf.Sin(k * 0.7f) * 2.2f, 0, 0) * v.bones[(int)B.pelvis].localRotation;
             }
             if (indoor)
             {
