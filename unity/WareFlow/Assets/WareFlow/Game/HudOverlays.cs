@@ -100,6 +100,8 @@ namespace WareFlow.Game
             stack.Insert(1, milestoneBox);
             int at = toasts != null && toasts.parent == stack ? stack.IndexOf(toasts) : stack.childCount;
             stack.Insert(at, reportBox);
+            // the advisor's card, after a milestone (round 5: HudHandbook)
+            BuildAdvisor(stack);
 
             overlayLayer = new VisualElement { name = "Overlays", pickingMode = PickingMode.Ignore };
             OvFill(overlayLayer);
@@ -191,6 +193,8 @@ namespace WareFlow.Game
             UpdateDecisions(s, playing);
             // the guided shift's express order on its way, then its payday (HudFirstOrder)
             UpdateFirstOrder(s, playing);
+            // the advisor's next tip (round 5: HudHandbook)
+            UpdateAdvisor(s, net, playing);
             UpdateToastTimers();
             UpdateSaveNotice();
             if (pingLabel.style.display == DisplayStyle.Flex && Time.unscaledTime >= pingUntil) pingLabel.style.display = DisplayStyle.None;
@@ -543,17 +547,25 @@ namespace WareFlow.Game
         {
             var sb = new StringBuilder();
             foreach (var (keys, _) in OvHelpKeys()) sb.Append(string.Join(" ", keys)).Append('|');
+            // the Handbook's page and topic (round 5: HudHandbook)
+            sb.Append(HandbookSig()).Append('|');
             return sb.Append(Touchscreen.current != null).ToString();
         }
 
         void BuildHelp(VisualElement c, bool tutorialActive)
         {
+            // the help's second page, the Handbook (round 5: HudHandbook)
+            if (helpPage == HELP_HANDBOOK)
+            {
+                BuildHandbook(c);
+                return;
+            }
             OvDialogWidth(780);
             // .head: the title extra bold at the dialog size, the close at the right on its pale face
             var head = Ui.Row(8);
             head.style.marginBottom = 12;
             var close = StyleOv.IconBtn(StyleOv.Glyph.x, () => helpOpen = false, "Close help", 32, 16, 9, true);
-            Ui.Kids(head, Ui.Grow(StyleOv.T("Controls", Theme.FsH1, Theme.Ink900, 800, false)), close);
+            Ui.Kids(head, Ui.Grow(StyleOv.T("Controls", Theme.FsH1, Theme.Ink900, 800, false)), HelpPages(), close);
             c.Add(head);
             // .cols: two columns, 24 px apart
             var cols = Ui.Row(24, false);

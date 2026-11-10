@@ -61,7 +61,7 @@ namespace WareFlow.Sim.UiModel
         public static string Opens(SchemeDef d)
         {
             var c = Clients.ClientDef(d.client);
-            string goods = c != null ? string.Join(" and ", Array.ConvertAll(c.skus, k => Products.Product(k).name.ToLowerInvariant())) : "";
+            string goods = c != null ? Products.Product(c.skus[0]).name.ToLowerInvariant() : "";
             return $"{d.client} ({goods}) offers work here at {Pct(Accreditation.SPECIALIST_PAY - 1)} over the usual rates, and {d.industryWords}' offers pay {Pct(d.premium)} more.";
         }
 
@@ -111,7 +111,7 @@ namespace WareFlow.Sim.UiModel
                 card.tone = Tone.info;
                 int majors = 0, minors = 0;
                 foreach (var f in audit.findings) if (f.major) majors++; else minors++;
-                card.status = $"Auditor on site until {Format.ClockString(audit.until)}{(audit.unannounced ? " (unannounced)" : "")}: {(majors + minors == 0 ? "nothing found yet" : $"{Format.Plural(majors, "major finding")} and {Format.Plural(minors, "minor one")} so far")}. The service is judged at the end.";
+                card.status = $"Auditor on site until {Format.ClockString(audit.until)}{(audit.unannounced ? " (unannounced)" : "")}: {(majors + minors == 0 ? "nothing found yet" : $"{FindingsText(majors, minors)} so far")}. The service is judged at the end.";
                 card.share = Math.Max(0, Math.Min(1, (s.time - audit.at) / Math.Max(1, audit.until - audit.at)));
                 card.findingsHead = "Found so far";
                 foreach (var f in audit.findings) card.findings.Add($"{(f.major ? "Major" : "Minor")}: {f.text}");
@@ -157,6 +157,10 @@ namespace WareFlow.Sim.UiModel
             }
             return card;
         }
+
+        /// <summary>"1 minor finding", "2 major findings and 1 minor one", "no findings".</summary>
+        public static string FindingsText(int majors, int minors) =>
+            majors + minors == 0 ? "no findings" : majors == 0 ? Format.Plural(minors, "minor finding") : minors == 0 ? Format.Plural(majors, "major finding") : $"{Format.Plural(majors, "major finding")} and {Format.Plural(minors, "minor one")}";
 
         /// <summary>The scheme is out of reach for reasons the player cannot fix by waiting for cash: its level or what it needs.</summary>
         static bool Locked(GameState s, SchemeDef d)

@@ -116,7 +116,7 @@ namespace WareFlow.Game
                     box.Add(why);
                 }
             }
-            else if (locked && card.blocker != null)
+            else if (locked && card.blocker != null && !missing)
             {
                 var r = Ui.Row(5);
                 r.style.marginTop = 5;

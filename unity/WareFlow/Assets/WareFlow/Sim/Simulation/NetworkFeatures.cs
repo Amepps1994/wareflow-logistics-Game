@@ -57,7 +57,7 @@ namespace WareFlow.Sim
                 var r = AccreditationSystem.Close(s, a, d);
                 book.audits.Remove(a);
                 AccreditationSystem.Keep(book, r);
-                string count = r.majors + r.minors == 0 ? "no findings" : $"{Format.Plural(r.majors, "major finding")} and {Format.Plural(r.minors, "minor one")}";
+                string count = UiModel.AccreditationViews.FindingsText(r.majors, r.minors);
                 if (r.grade != null)
                 {
                     var c = AccreditationSystem.Grant(book, r, s);
