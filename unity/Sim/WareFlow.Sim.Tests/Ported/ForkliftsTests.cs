@@ -31,7 +31,29 @@ namespace WareFlow.Sim.Tests.Ported
             foreach (var k in h.s.tasks.Values) h.s.tasks.Remove(k.id);
             foreach (var p in h.s.pallets.Values) p.taskId = null;
             h.cmd.SetAutopilot(false);
+            // The fleet as the opening has always left it (these tests' premises): FL-01 parked in the bay at x -12.6 and
+            // FL-02 standing on the cross aisle by Dock 1. Since the dock routine (round 4: TRK-2206 is let go from its door
+            // before it pulls away) the two finish the opening the other way round, so they are put back.
+            var f1 = h.s.forklifts["FL-01"];
+            var f2 = h.s.forklifts["FL-02"];
+            Pose(f1, -12.623582274808888, -27.5, -Math.PI / 2, 0.05, "P:-12.6", 4.15);
+            Pose(f2, -33.82136362089417, -23.35, 0, FORKLIFT.travelForkHeight, null, 0);
             return h;
+        }
+
+        /// <summary>An idle forklift set where and how it stands: parked in a bay (how far into it) or not.</summary>
+        static void Pose(Forklift f, double x, double z, double heading, double fork, string parkedAt, double parked)
+        {
+            f.x = f.prevX = x;
+            f.z = f.prevZ = z;
+            f.heading = f.prevHeading = heading;
+            f.fork = f.prevFork = fork;
+            f.parkedAt = parkedAt;
+            f.parked = parked;
+            f.steps = new List<ForkliftStep>();
+            f.stepIndex = 0;
+            f.stepProgress = 0;
+            f.speed = 0;
         }
 
         static void Place(Forklift f, double x, double z)

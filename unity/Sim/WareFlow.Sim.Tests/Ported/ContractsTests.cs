@@ -610,18 +610,21 @@ namespace WareFlow.Sim.Tests.Ported
             // a truck takes about 9 game minutes to reach a door, then at least 3 a pallet
             double service = 9 + pallets * 3;
             bool Close(double a, double b) => Math.Abs(a - b) < 1e-6;
+            // (a booked slot also allows for the dock routine: locking on, and letting a loaded truck go; DockLock, round 4)
+            double routineOut = Format.GameMinutes(DockLock.BookedIn + DockLock.BookedOut);
+            double routineIn = Format.GameMinutes(DockLock.BookedIn);
             var order = h.s.shipments[ScheduleSystem.ScheduleOutbound(h.Ctx(), new OutboundOpts { booking = ScheduleSystem.ContractBooking(c), pallets = pallets, priority = Priority.express })];
             double loadMinutes = Format.GameMinutes(order.deadline - order.eta - order.transitTime);
             Ok(loadMinutes >= service, $"a {pallets}-pallet express order gets {Js.S(loadMinutes)} min for {Js.S(service)} min of work");
-            Ok(Close(loadMinutes, c.terms.loadWindow * STANDARD.expressWindow + ScheduleSystem.LoadAllowance(pallets)), "the express share applies to the base window only");
+            Ok(Close(loadMinutes, c.terms.loadWindow * STANDARD.expressWindow + ScheduleSystem.LoadAllowance(pallets) + routineOut), "the express share applies to the base window only");
             var delivery = h.s.shipments[ScheduleSystem.ScheduleInbound(h.Ctx(), new InboundOpts { booking = ScheduleSystem.ContractBooking(c), pallets = pallets })];
             double unloadMinutes = Format.GameMinutes(delivery.deadline - delivery.eta);
             Ok(unloadMinutes >= service, $"a {pallets}-pallet delivery gets {Js.S(unloadMinutes)} min for {Js.S(service)} min of work");
-            Ok(Close(unloadMinutes, c.terms.unloadWindow + ScheduleSystem.LoadAllowance(pallets)));
+            Ok(Close(unloadMinutes, c.terms.unloadWindow + ScheduleSystem.LoadAllowance(pallets) + routineIn));
             // a small load keeps the plain window (so the lower tiers' usual loads are as they were)
             var small = h.s.contracts.active.Values[1];
             var sh = h.s.shipments[ScheduleSystem.ScheduleOutbound(h.Ctx(), new OutboundOpts { booking = ScheduleSystem.ContractBooking(small), pallets = (int)STANDARD.basePallets, priority = Priority.standard })];
-            Ok(Close(Format.GameMinutes(sh.deadline - sh.eta - sh.transitTime), small.terms.loadWindow));
+            Ok(Close(Format.GameMinutes(sh.deadline - sh.eta - sh.transitTime), small.terms.loadWindow + routineOut));
             Assert.Equal(0, ScheduleSystem.LoadAllowance(STANDARD.basePallets - 1));
         }
 

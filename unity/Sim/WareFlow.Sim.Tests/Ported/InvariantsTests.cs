@@ -84,9 +84,12 @@ namespace WareFlow.Sim.Tests.Ported
         /// invariants', because the C# game plays them differently on purpose (Andrew's decision D-PARITY (b)): the guided
         /// shift left on its welcome card, which hands the yard to the autopilot after half an hour and has the clients'
         /// trucks in from then (SimTests.CS_CASES says what and why), so the forklifts are elsewhere from snapshot 6 on. The
-        /// invariants hold throughout, as in the original.
+        /// invariants hold throughout, as in the original. The realistic operations pass (round 4: the dock routine, the
+        /// pre-use checks, rest breaks, the small hours and the cold chain) moves the other three games and the four bases of
+        /// the broken states the same way (CS_BASES): the trucks are held at their doors a little longer and the floor plays
+        /// out differently from the first truck to dock.
         /// </summary>
-        static readonly HashSet<string> CS_GAMES = new HashSet<string> { "tutorial" };
+        static readonly HashSet<string> CS_GAMES = new HashSet<string> { "tutorial", "default", "unit", "classic-unit" };
         const string CS_FIXTURE = "invariants-cs.json";
 
         /// <summary>A game's checks every ten game minutes, as the dump takes them: the tick, what the invariants say, the forklifts near each other.</summary>
@@ -120,7 +123,9 @@ namespace WareFlow.Sim.Tests.Ported
         {
             var natural = new JObject();
             foreach (var name in CS_GAMES) natural[name] = Checks(name, ((JArray)Dump["natural"][name]).Count);
-            Fixture.WriteRecording(CS_FIXTURE, new JObject { ["natural"] = natural });
+            var corruptions = new JObject();
+            foreach (var name in CS_BASES) corruptions[name] = Broken(name).got;
+            Fixture.WriteRecording(CS_FIXTURE, new JObject { ["natural"] = natural, ["corruptions"] = corruptions });
         }
 
         /// <summary>The guided game's own recording is the TypeScript invariants' at every check before its shift hands the yard over (Fixture.SameBeforeHandover).</summary>
@@ -657,17 +662,18 @@ namespace WareFlow.Sim.Tests.Ported
             foreach (var p in ((JObject)Dump["corruptions"]).Properties()) yield return new object[] { p.Name };
         }
 
-        [Theory]
-        [MemberData(nameof(Bases))]
-        public void ReportsBrokenStatesAsTheTypeScriptInvariantsDo(string name)
+        /// <summary>
+        /// The bases compared with the C# game's own recording (invariants-cs.json, its "corruptions"): the realistic operations
+        /// pass plays each base to a different moment (CS_GAMES says what), so the ids and the words naming them differ; what
+        /// is broken, and how each check words it, is the original's.
+        /// </summary>
+        static readonly HashSet<string> CS_BASES = new HashSet<string> { "classic", "unit", "classic-busy", "unit-busy" };
+
+        /// <summary>A base's tick, its own checks, and each corruption's applied and checks, as the dump records them; and how many applied.</summary>
+        static (JObject got, int applied) Broken(string name)
         {
-            var want = (JObject)Dump["corruptions"][name];
             var h = Base(name);
-            Same(want["tick"], new JValue(h.s.tick), $"{name}: the tick the base stopped on");
-            Same(want["clean"], Strings(CheckInvariants(h.s)), $"{name}: the base itself");
-            var names = new List<string>();
-            foreach (var p in want.Properties()) if (p.Name != "tick" && p.Name != "clean") names.Add(p.Name);
-            Assert.Equal(names, CORRUPTIONS.Map(c => c.name));
+            var got = new JObject { ["tick"] = h.s.tick, ["clean"] = Strings(CheckInvariants(h.s)) };
             var basis = Clone(h.s);
             Assert.Equal(Fingerprint(h.s), Fingerprint(basis));
             int applied = 0;
@@ -676,7 +682,7 @@ namespace WareFlow.Sim.Tests.Ported
                 var s = Clone(basis);
                 bool did = apply(s, h);
                 if (did) applied++;
-                var got = new JObject
+                got[corruption] = new JObject
                 {
                     ["applied"] = did,
                     ["locks"] = Strings(LockViolations(s)),
@@ -685,8 +691,26 @@ namespace WareFlow.Sim.Tests.Ported
                     ["numbers"] = Strings(NumberViolations(s)),
                     ["all"] = Strings(CheckInvariants(s)),
                 };
-                Same(want[corruption], got, $"{name}, {corruption}");
             }
+            return (got, applied);
+        }
+
+        [Theory]
+        [MemberData(nameof(Bases))]
+        public void ReportsBrokenStatesAsTheTypeScriptInvariantsDo(string name)
+        {
+            var ts = (JObject)Dump["corruptions"][name];
+            var want = CS_BASES.Contains(name) ? (JObject)Fixture.Load(CS_FIXTURE)["corruptions"][name] : ts;
+            string whose = CS_BASES.Contains(name) ? " (against the C# game's own recording)" : "";
+            var names = new List<string>();
+            foreach (var p in ts.Properties()) if (p.Name != "tick" && p.Name != "clean") names.Add(p.Name);
+            Assert.Equal(names, CORRUPTIONS.Map(c => c.name));
+            var (got, applied) = Broken(name);
+            Same(want["tick"], got["tick"], $"{name}: the tick the base stopped on{whose}");
+            Same(want["clean"], got["clean"], $"{name}: the base itself{whose}");
+            foreach (var (corruption, _) in CORRUPTIONS) Same(want[corruption], got[corruption], $"{name}, {corruption}{whose}");
+            // a base of the C# game's own: nothing broken in it before the corruptions
+            if (CS_BASES.Contains(name)) Assert.Empty((JArray)got["clean"]);
             Assert.True(applied >= 35, $"only {applied} corruptions applied on {name}");
         }
 

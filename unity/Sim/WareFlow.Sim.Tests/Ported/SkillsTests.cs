@@ -120,6 +120,8 @@ namespace WareFlow.Sim.Tests.Ported
             var a = crew[0];
             var b = crew[1];
             b.trait = StaffTraitId.quickLearner;
+            // (their rest breaks taken already, so both hours are all at work: StaffBreaks, round 4)
+            a.restedAt = b.restedAt = s.time;
             h.Run(HOUR);
             Ok(Math.Abs(b.xp - 2 * a.xp) < 0.05, $"quick learner {Js.Fixed(b.xp, 2)} h against {Js.Fixed(a.xp, 2)} h");
             s.upgrades[UpgradeId.trainingCentre] = 1;

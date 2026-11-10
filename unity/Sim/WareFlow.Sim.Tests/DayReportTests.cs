@@ -284,13 +284,29 @@ namespace WareFlow.Sim.Tests
             var all = compared.ToString(Newtonsoft.Json.Formatting.None);
             foreach (var words in new[]
             {
-                "\"headline\":\"A day in profit\"", "In profit, every shipment on time", "In profit, but ", "\"vsPrevious\":-", "\"siteId\":\"riverside\"", ", mostly at ",
+                "\"headline\":\"A day in profit\"", "In profit, every shipment on time", "\"vsPrevious\":-", "\"floor\":\"On the floor: ", "\"siteId\":\"riverside\"", ", mostly at ",
                 "was expected to ease doors (92% → about 74% at the rush). Trucks lost", "Sorters (new, about ", "and the wait for a door (about 12 min → about 5 min at the rush)",
                 "Services: ", "Services at ", "No service that day.", "Faults a service caught: ", "No fault was caught that day.", " Called off: ",
                 "Off-peak deliveries: ", "Off-peak deliveries at ", "the day before)", "Arrivals moved: ", "in carrier fees", "all free); every deadline stayed.",
                 "The day closed at a loss", "\"title\":\"Sorting area full: ", "\"title\":\"Gate queue: ", "\"staff\":true", "\"staff\":false",
             })
                 Assert.True(all.Contains(words, StringComparison.Ordinal), $"no line in the fixture has \"{words}\"");
+            // (no recorded day of round 4's C# game closes in profit with more than one shipment in ten late: that headline
+            // is checked on a day made for it, InProfitButLate)
+        }
+
+        /// <summary>A day in profit with more than one shipment in ten late: the card says how many were late.</summary>
+        [Fact]
+        public void InProfitButLate()
+        {
+            var s = SimTests.Opening("classic");
+            s.economy.days.Add(new DayRecord { day = 1, revenue = 9000, costs = 4000, penalties = 300, shipments = 20, late = 3, delays = new Dictionary<DelayCause, double>() });
+            var r = DayReports.DayReportOf(new List<GameState> { s }, 1);
+            Assert.Equal(Tone.warn, r.tone);
+            Assert.Equal("In profit, but 3 shipments late", r.headline);
+            Assert.Null(r.floor);
+            s.economy.days[0].floor = new FloorDay { breaks = 12, checks = 6, defects = 1, cold = 0 };
+            Assert.Equal("On the floor: 12 rest breaks taken, 6 forklift pre-use checks (1 worn part found and replaced before it could fail).", DayReports.DayReportOf(new List<GameState> { s }, 1).floor);
         }
     }
 }

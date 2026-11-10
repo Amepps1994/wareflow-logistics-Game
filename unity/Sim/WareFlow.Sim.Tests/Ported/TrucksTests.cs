@@ -341,7 +341,8 @@ namespace WareFlow.Sim.Tests.Ported
             Eq(sh.loaded, 6, "with what there is");
             Ok(h.s.notifications.Any(n => n.title == $"{T().id} left part-loaded"));
             double after = h.s.time - Helpers.LeaveBy(sh);
-            Ok(after > 0 && after <= TICK + 1e-9, $"pulled out as its leave-by time passed ({Js.Fixed(after, 3)} s after)");
+            // (sent off as the time to let it go from the door before its leave-by time came, so it pulls out by then: DockLock, round 4)
+            Ok(after > -DockLock.PLANNED_LOCK_OUT - TICK && after <= TICK + 1e-9, $"pulled out by its leave-by time ({Js.Fixed(after, 3)} s after)");
             Ok(h.Run(900, Watch(() => sh.status == ShipmentStatus.delivered)), $"delivered ({sh.status})");
             Eq(sh.late, false, $"delivered {Format.ClockString(sh.steps.delivered ?? double.NaN)}, due {Format.ClockString(sh.deadline)}");
             Num(sh.penaltyCharged, 0);
