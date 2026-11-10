@@ -143,6 +143,9 @@ namespace WareFlow.Game
             }
             if (fieldDirty || fieldBase == null || !fieldBase.IsCreated() || fieldLive == null || !fieldLive.IsCreated())
             {
+                // (the contact shadows looked for again only when the world was built again: if the GPU lost the field,
+                // the ones already switched off are drawn into it again)
+                if (fieldDirty) GatherFieldContacts();
                 BuildFieldBase(L);
                 fieldDirty = false;
                 fieldFresh = true;
@@ -186,17 +189,8 @@ namespace WareFlow.Game
             fieldCpu.SetPixels32(fieldPixels);
             fieldCpu.Apply(false, false);
 
-            // the ground-level contact shadows (not the roof's): drawn into the field, their decals off
-            fieldContacts.Clear();
-            var contactMat = ContactShadows.Material();
-            float top = (float)FLOOR_Y + 0.5f;
-            foreach (var r in GetComponentsInChildren<MeshRenderer>(true))
-            {
-                if (r.sharedMaterial != contactMat || r.bounds.max.y > top) continue;
-                var f = r.GetComponent<MeshFilter>();
-                if (f == null || f.sharedMesh == null) continue;
-                fieldContacts.Add(r);
-            }
+            // the ground-level contact shadows: drawn into the field, their decals off
+            fieldContacts.RemoveAll(r => r == null);
             var cmd = fieldCmd ??= new CommandBuffer { name = "WareFlow site field" };
             cmd.Clear();
             cmd.CopyTexture(fieldCpu, fieldBase);
@@ -213,6 +207,24 @@ namespace WareFlow.Game
             Shader.SetGlobalTexture(ID_FIELD_TEX, fieldLive);
             Shader.SetGlobalVector(ID_FIELD_BOX, fieldBox);
             Debug.Log($"WareFlow site field: built over {fieldSize:0} m ({fieldSize / FIELD_TEXELS * 100:0} cm a texel): {fieldContacts.Count} contact shadow meshes, {fieldLamps.Count} lamps lit through it, the hall's light field {(hallFieldLamp != null ? $"{hallFieldW}x{hallFieldH}" : "missing")}.");
+        }
+
+        /// <summary>
+        /// The contact shadows the field takes over: those drawn now (active and on) at the ground or the hall's floor, not
+        /// the roof's, which lie over the hall and would shade its floor in a map seen from above.
+        /// </summary>
+        void GatherFieldContacts()
+        {
+            fieldContacts.Clear();
+            var contactMat = ContactShadows.Material();
+            float top = (float)FLOOR_Y + 0.5f;
+            foreach (var r in GetComponentsInChildren<MeshRenderer>(false))
+            {
+                if (!r.enabled || r.sharedMaterial != contactMat || r.bounds.max.y > top) continue;
+                var f = r.GetComponent<MeshFilter>();
+                if (f == null || f.sharedMesh == null) continue;
+                fieldContacts.Add(r);
+            }
         }
 
         static RenderTexture MakeFieldTarget(RenderTexture old, string name)
