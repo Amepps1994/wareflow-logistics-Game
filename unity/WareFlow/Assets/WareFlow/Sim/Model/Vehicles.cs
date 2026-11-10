@@ -484,6 +484,11 @@ namespace WareFlow.Sim
         public double offlineUntil;
         /// <summary>Event id of an open fault, if any.</summary>
         public string faultEventId;
+        /// <summary>
+        /// Works at this door (WarningSystem: a warned incident's id): due (no new truck is sent here, the works start when
+        /// the door is clear) or under way (the dock is offline until they finish). Missing on a dock without any.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string works;
         public int trucksToday;
         public double busyTime;
         /// <summary>Door animation target 0..1.</summary>

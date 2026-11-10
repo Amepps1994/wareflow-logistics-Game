@@ -274,6 +274,11 @@ namespace WareFlow.Game
             Tool("Clear truck queue", () => Dbg().ClearTruckQueue());
             Tool("Level up", () => Dbg().LevelUp());
             Tool("Contract offer", () => Dbg().ContractOffer());
+            // the incidents told ahead of time (WarningSystem), and an Expert's notice (MoraleSystem, the selected person if any)
+            Tool("Warn: sick call", () => Dbg().WarnNow(EventKind.sickCall));
+            Tool("Warn: dock works", () => Dbg().WarnNow(EventKind.dockWorks));
+            Tool("Warn: power limit", () => Dbg().WarnNow(EventKind.powerLimit));
+            Tool("Expert's notice", () => Dbg().StrainExpert(selected != null && selected.kind == EntityKind.staff ? selected.id : null));
             debugPanel.Add(grid);
 
             // .row: "Game speed" in the panel's light blue-grey, the speeds at the right

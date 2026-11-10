@@ -92,9 +92,11 @@ namespace WareFlow.Sim.Systems
         public static int Wanted(GameState s, ShiftId shift, StaffRole role)
         {
             if (Office.IsOfficeRole(role)) return shift == ShiftId.day ? (s.staffing.office != null && s.staffing.office.TryGetValue(StaffRoles.AsOffice(role), out var n) ? n : 0) : 0;
-            if (role == StaffRole.@operator && s.staffing.roster.autoCrew) return s.forklifts.Count;
+            // agency temps standing in for sick calls come on top (WarningSystem)
+            int cover = WarningSystem.CoverExtra(s, shift, role);
+            if (role == StaffRole.@operator && s.staffing.roster.autoCrew) return s.forklifts.Count + cover;
             int @base = RosterCount(s, shift, role);
-            return @base + AgencyExtra(s, role, @base);
+            return @base + AgencyExtra(s, role, @base) + cover;
         }
 
         /// <summary>
@@ -220,8 +222,8 @@ namespace WareFlow.Sim.Systems
                 foreach (var role in ROLES)
                 {
                     int want = Wanted(s, shift, role);
-                    // the roster's own people; anyone hired beyond them is an agency temp for the peak season
-                    int own = Office.IsOfficeRole(role) ? want : want - AgencyExtra(s, role, RosterCount(s, shift, role));
+                    // the roster's own people; anyone hired beyond them is an agency temp (the peak season's, or a sick call's cover)
+                    int own = Office.IsOfficeRole(role) ? want : want - AgencyExtra(s, role, RosterCount(s, shift, role)) - WarningSystem.CoverExtra(s, shift, role);
                     var list = Members(s).Filter(m => m.shift == shift && m.role == role && !m.dismissed);
                     if (list.Count < want)
                     {
@@ -880,8 +882,8 @@ namespace WareFlow.Sim.Systems
         /// <summary>Is this member's crew due on site now (their shift, or the next one about to start)?</summary>
         static bool Due(GameState s, StaffMember m)
         {
-            // off the roster, or off work after an accident (systems/safetySystem)
-            if (m.dismissed || (m.injuredUntil ?? -1) > s.time) return false;
+            // off the roster, off work after an accident (systems/safetySystem), or off sick (systems/WarningSystem)
+            if (m.dismissed || (m.injuredUntil ?? -1) > s.time || WarningSystem.Away(s, m)) return false;
             if (m.shift == ShiftAt(s.time)) return true;
             var next = NextShiftChange(s.time);
             return m.shift == next.shift && next.at - s.time <= STAFF.callLeadMinutes * SIM_SECONDS_PER_GAME_MINUTE;
@@ -1946,6 +1948,10 @@ namespace WareFlow.Sim.Systems
             {
                 case StaffStatus.offsite:
                     if ((m.injuredUntil ?? -1) > s.time) return $"Off work after an accident, back {Format.ClockString(m.injuredUntil.Value)} tomorrow";
+                    if (WarningSystem.Away(s, m))
+                        return m.off == StaffOff.rest
+                            ? $"On a rest day: back for the next {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift after {Format.ClockString(m.offUntil.Value)}"
+                            : $"Off sick: back for the next {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift after {Format.ClockString(m.offUntil.Value)}";
                     return m.dismissed ? "At home, off the roster" : $"Off duty until the {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift";
                 case StaffStatus.arriving:
                 {

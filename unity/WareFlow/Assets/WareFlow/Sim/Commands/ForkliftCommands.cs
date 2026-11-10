@@ -193,7 +193,7 @@ namespace WareFlow.Sim.Commands
             if (why != null) return Fail(why);
             if (!string.IsNullOrEmpty(f.carried)) return Fail($"{f.id} is carrying a pallet: right-click a rack slot or dock to set it down.");
             // low on battery with a charger to go to: it would leave to charge as soon as it got there
-            bool low = f.battery < s.settings.chargeThreshold;
+            bool low = f.battery < WarningSystem.ChargeThreshold(s);
             if (low && StaffSystem.CanWork(s, f) && (!string.IsNullOrEmpty(f.chargerId) || ForkliftSystem.FreeCharger(c, f) != null))
                 return Fail($"{f.id}'s battery is low ({Js.S(JsMath.Round(f.battery))}%), so it would go straight back to charge. Let it charge first, or lower the Auto-charge below setting (Settings, top right).");
             // not where another forklift holds position, or is on its way to

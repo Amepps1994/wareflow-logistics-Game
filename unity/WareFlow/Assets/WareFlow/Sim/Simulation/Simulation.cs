@@ -10,9 +10,9 @@ namespace WareFlow.Sim
     /// by the game speed and runs fixed 1/30 s ticks (bounded per frame), so 1× to 8× produce the same results, only
     /// faster, and a slow frame can never explode the sim. Each tick runs the systems in a fixed order:
     ///
-    ///   1. contracts + schedule + weather + events (+ booked forklift services)   2. trucks + yard tractor
+    ///   1. contracts + schedule + weather + events (+ warned incidents, booked forklift services)   2. trucks + yard tractor
     ///   3. docks (+ delay bookkeeping, the conveyors)   4. slotting, forklift tasks + forklifts
-    ///   5. staff + safety + office   6. inventory   7. shipments   8. economy   9. metrics (+ progression)
+    ///   5. staff + safety + morale + office   6. inventory   7. shipments   8. economy   9. metrics (+ progression)
     ///  10. the traffic meter (read only: the heat map's record)
     ///
     /// Vehicle positions from the previous tick are kept so the renderer can interpolate between ticks (`alpha`).
@@ -76,6 +76,7 @@ namespace WareFlow.Sim
             ScheduleSystem.Run(ctx);
             WeatherSystem.Run(ctx);
             EventSystem.Run(ctx);
+            WarningSystem.Run(ctx);
             Maintenance.Run(ctx);
             TruckSystem.Run(ctx);
             YardSystem.Run(ctx);
@@ -87,6 +88,7 @@ namespace WareFlow.Sim
             ForkliftSystem.Run(ctx);
             StaffSystem.Run(ctx);
             SafetySystem.Run(ctx);
+            MoraleSystem.Run(ctx);
             OfficeSystem.Run(ctx);
             InventorySystem.Run(ctx);
             ShipmentSystem.Run(ctx);

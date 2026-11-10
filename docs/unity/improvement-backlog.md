@@ -127,6 +127,21 @@ section 11.
 | HUD-COST | Measure the panel draw (HudShot `drawcost`); the Goals page drawn every 1.5 s | partly done (measured; only the Goals page's cadence changed) |
 | FIX | "1 trucks on site"; the hub-only inbound door shown as built in at a distribution centre | done |
 
+## 3e. Gameplay pass 2 (2026-11-09)
+
+After the 2.3 work merged (main 1f3457f), on branch `claude/project-thread-4n4uey` in `.worktrees\gameplay-2`: the
+two gameplay items the depth round left open, and its review's Sell back confirm. Report and pictures in
+[briefs/gameplay-2/README.md](../../briefs/gameplay-2/README.md); evidence in the
+[implementation log](implementation-log.md), section 12.
+
+| ID | Item | Result |
+| --- | --- | --- |
+| SELL-CONFIRM | Sell back asks first (ConfirmGate in the forklift panel) | done |
+| WARN-1 | Incidents you can see coming: a sick call before a shift, works at a dock door, a power limit (WarningSystem; SIM, from day 4) | done |
+| MORALE-1 | Experts who may leave, the gentle version: strain from poor welfare or an accident, a day's notice, a rest day or a raise keeps them (MoraleSystem; SIM, Experts only) | done |
+| WARN-HUD | Needs attention names what is coming; the person panel's Morale section; developer tools and HudShot steps for both | done |
+
+
 ## 4. Next stages (recommended order, after stage 2)
 
 | ID | Item | Pri | Effort | Flags | Risk | Depends on |

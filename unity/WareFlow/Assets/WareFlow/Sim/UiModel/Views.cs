@@ -772,6 +772,80 @@ namespace WareFlow.Sim.UiModel
         /// <summary>Jobs held back by full or shut lanes before Needs attention lists them.</summary>
         public const int HELD_NOTICE = 3;
 
+        /// <summary>
+        /// A warned incident in Needs attention (WarningSystem): what is coming and when, as the player answered its card, or
+        /// one under way that no other line names (a door shut by works is listed as offline above). Null for one that is
+        /// still only planned, called off or over.
+        /// </summary>
+        static Bottleneck WarnedLine(GameState s, WarnedIncident w)
+        {
+            string Clock(double t) => Format.ClockString(t);
+            switch (w.kind)
+            {
+                case EventKind.sickCall:
+                {
+                    var sick = (w.staffIds ?? new List<string>()).Map(id => s.staff?[id]).Filter(m => m != null);
+                    if (sick.Count == 0 || w.shift == null || (w.phase != WarnPhase.warned && w.phase != WarnPhase.on)) return null;
+                    bool covered = w.choice == "cover";
+                    string label = Staff.SHIFT_BY_ID[w.shift.Value].label;
+                    var who = new EntityRef(EntityKind.staff, sick[0].id);
+                    if (w.phase == WarnPhase.warned)
+                        return new Bottleneck
+                        {
+                            id = $"warn:{w.id}", tone = covered ? Tone.info : Tone.warn, staff = true, entity = who,
+                            title = $"{label} shift: {sick.Count} off sick from {Clock(w.at)}",
+                            detail = covered ? "Agency temps stand in for them." : w.choice == null ? $"Unless you call agency cover on the card, the shift runs {sick.Count} short." : $"The shift runs {sick.Count} short.",
+                        };
+                    if (covered) return null;
+                    return new Bottleneck { id = $"warn:{w.id}", tone = Tone.warn, staff = true, entity = who, title = $"{label} shift {sick.Count} short", detail = $"Off sick until {Clock(w.until)}." };
+                }
+                case EventKind.dockWorks:
+                {
+                    var d = s.docks[w.dockId ?? ""];
+                    if (d == null || w.choice == "move") return null;
+                    var at = new EntityRef(EntityKind.dock, d.id);
+                    if (w.phase == WarnPhase.warned)
+                    {
+                        double clear = w.at - Warnings.WARN.worksKeepClearMinutes * SIM_SECONDS_PER_GAME_MINUTE;
+                        return new Bottleneck
+                        {
+                            id = $"warn:{w.id}", tone = s.time >= clear ? Tone.warn : Tone.info, entity = at,
+                            title = $"Works at {DockName(d)} from {Clock(w.at)}",
+                            detail = $"About {Format.FmtDuration(Format.GameMinutes(w.until - w.at))}; no new truck goes to the door from {Clock(clear)}.",
+                        };
+                    }
+                    if (w.phase == WarnPhase.due)
+                    {
+                        var t = d.truckId != null ? s.trucks[d.truckId] : null;
+                        return new Bottleneck
+                        {
+                            id = $"warn:{w.id}", tone = Tone.warn, entity = at,
+                            title = $"Works at {DockName(d)} are due",
+                            detail = $"They start once {(t != null ? t.id : "the truck")} leaves the door, by {Clock(w.at + Warnings.WARN.worksWaitMinutes * SIM_SECONDS_PER_GAME_MINUTE)} at the latest.",
+                        };
+                    }
+                    return null;
+                }
+                case EventKind.powerLimit:
+                {
+                    bool generator = w.choice == "generator";
+                    string pct = $"{Js.S(JsMath.Round(Warnings.WARN.powerFactor * 100))}%";
+                    if (w.phase == WarnPhase.warned)
+                        return new Bottleneck
+                        {
+                            id = $"warn:{w.id}", tone = generator ? Tone.info : Tone.warn,
+                            title = $"Power limit {Clock(w.at)}–{Clock(w.until)}",
+                            detail = generator ? "A generator keeps the chargers going." : w.choice == "topup" ? $"Topping up: a free forklift below {Js.S(Warnings.WARN.topUpTo)}% charges until then; after, the chargers run at {pct}." : $"The chargers will run at {pct} of their rate.",
+                        };
+                    if (w.phase == WarnPhase.on && !generator)
+                        return new Bottleneck { id = $"warn:{w.id}", tone = Tone.warn, title = "Power limit", detail = $"Chargers at {pct} of their rate until {Clock(w.until)}." };
+                    return null;
+                }
+                default:
+                    return null;
+            }
+        }
+
         /// <summary>What is currently slowing the warehouse down, most severe first, from live state.</summary>
         public static List<Bottleneck> Bottlenecks(GameState s)
         {
@@ -787,10 +861,19 @@ namespace WareFlow.Sim.UiModel
                 o.Add(new Bottleneck
                 {
                     id = $"off:{d.id}", tone = Tone.bad, title = $"{DockName(d)} is offline",
-                    detail = repairing ? $"Back {Format.ClockString(d.offlineUntil)}." : $"Back {Format.ClockString(d.offlineUntil)}, or repair it now for {Format.FmtMoney(EventSystem.DockRepairCost(s))}.",
+                    // works at the door (WarningSystem) run their time: no repair crew for them
+                    detail = d.works != null ? $"Works at the door until {Format.ClockString(d.offlineUntil)}."
+                        : repairing ? $"Back {Format.ClockString(d.offlineUntil)}." : $"Back {Format.ClockString(d.offlineUntil)}, or repair it now for {Format.FmtMoney(EventSystem.DockRepairCost(s))}.",
                     entity = new EntityRef(EntityKind.dock, d.id),
                 });
             }
+            // incidents the site was warned of (WarningSystem): coming up, or under way where nothing else lists them
+            if (s.warnings != null)
+                foreach (var w in s.warnings.list)
+                {
+                    var b = WarnedLine(s, w);
+                    if (b != null) o.Add(b);
+                }
             // late shipments: an outbound load is once its leave-by time has passed; a collection has no deadline to miss
             var late = s.shipments.Values.Filter(x => RunningLate(s, x));
             if (late.Count > 0)

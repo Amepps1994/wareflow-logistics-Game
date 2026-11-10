@@ -448,6 +448,11 @@ Steps for the states a player reaches only when something goes wrong or a key is
   `order:depart` presses the selected truck's panel order of that id (`order:hold`, `order:priority`, …): a
   two-step one (Turn away, Dispatch part-loaded, Send away unfinished) only asks, and the same step again sends it;
   `menurun:Turn away` likewise asks first in the orders menu.
+- `warn:sickCall` (`warn:dockWorks`, `warn:powerLimit`) tells a warned incident now as the debug panel's Warn buttons
+  do (`Debug.WarnNow`, which marks the career), its card up; `strain:first` (or `strain:ST-004`) makes someone at work
+  an Expert at the end of their strain, so their notice card comes up (`Debug.StrainExpert`); `decide:allow` answers
+  the open card with that option as its button does. `sellback:press` selects the newest forklift and presses its Sell
+  back once (it only asks: "Confirm: sell …" in red), `sellback:confirm` presses it again to sell.
 - `problem:crash` and `problem:stopped` put the title screen's notice up as after a run that crashed or did not close
   (`problem:off` takes it away), `problem:settings` opens Settings at its Advanced section, `problem:withsave` turns on
   Saved game in the report, and `problem:save` saves a report as Save a report does, as `problem-report-shot.zip` in the

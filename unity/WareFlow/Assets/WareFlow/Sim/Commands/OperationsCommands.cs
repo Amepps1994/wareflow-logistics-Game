@@ -259,6 +259,24 @@ namespace WareFlow.Sim.Commands
             return Ok($"{m.name} trained: now {SkillLabel(level)}.");
         }
 
+        /// <summary>
+        /// Keep an Expert who has handed in their notice (MoraleSystem): a rest day (their next shift off) or a raise. A
+        /// notice card still open about them is answered with it.
+        /// </summary>
+        public CommandResult KeepStaff(string id, bool raise)
+        {
+            var s = S();
+            var m = s.staff?[id];
+            if (m == null) return Fail("Nobody by that name works here.");
+            if (m.noticeUntil == null) return Fail($"{m.name} has not handed in their notice.");
+            var c = Ctx();
+            var card = s.events.FindFirst(e => !e.resolved && e.kind == EventKind.staffNotice && e.data.staffId == id);
+            if (card != null) EventSystem.ResolveEvent(c, card.id, raise ? "raise" : "rest");
+            else MoraleSystem.Keep(c, m, raise);
+            c.fx.Add(new SoundEffect { id = SoundId.success });
+            return Ok(raise ? $"{m.name} stays: a raise of ${Js.S(Morale.MORALE.raise)} an hour." : $"{m.name} stays: a rest day on their next shift.");
+        }
+
         /// <summary>Train everyone on a shift's crew up one level, if the cash covers all of it.</summary>
         public CommandResult TrainShift(ShiftId shift)
         {
@@ -291,6 +309,8 @@ namespace WareFlow.Sim.Commands
             var s = S();
             var d = s.docks[dockId];
             if (d == null || d.status != DockStatus.offline) return Fail("Dock is not offline.");
+            // works at the door are not a fault a crew can fix (WarningSystem)
+            if (d.works != null) return Fail($"The contractor has {DockName(d)} for its works until {Format.ClockString(d.offlineUntil)}.");
             var ev = !string.IsNullOrEmpty(d.faultEventId) ? s.events.FindFirst(e => e.id == d.faultEventId && !e.resolved) : null;
             if (ev != null)
             {

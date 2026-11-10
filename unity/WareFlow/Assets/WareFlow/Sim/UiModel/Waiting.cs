@@ -300,7 +300,7 @@ namespace WareFlow.Sim.UiModel
             if (!StaffSystem.CanWork(s, f)) return StaffSystem.Crewed(s, f) ? Unavailable.shiftEnd : Unavailable.crew;
             if (f.battery <= FORKLIFT.criticalBattery) return Unavailable.flat;
             if (f.chargerId != null && f.battery < BackToWorkAt(f)) return Unavailable.charging;
-            if (f.chargerId == null && f.battery < s.settings.chargeThreshold && s.chargers.Some(c => c.forkliftId == null)) return Unavailable.low;
+            if (f.chargerId == null && f.battery < WarningSystem.ChargeThreshold(s) && s.chargers.Some(c => c.forkliftId == null)) return Unavailable.low;
             // a parking manoeuvre in a lane, a junction it is still driving out of, a jam it is breaking
             return Unavailable.manoeuvre;
         }

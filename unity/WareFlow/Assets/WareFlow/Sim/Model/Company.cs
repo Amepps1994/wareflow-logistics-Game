@@ -154,7 +154,12 @@ namespace WareFlow.Sim
         public double lost;
     }
 
-    public enum EventKind { rushOrder, forkliftBreakdown, trafficDelay, dockFault, inventoryMismatch, earlyArrival, peakSurge, damagedPallet }
+    /// <summary>
+    /// What a decision card is about. The first eight are the random incidents (EventSystem); the warned ones come with
+    /// notice ahead of time (WarningSystem: sick calls before a shift, works at a dock door, a power limit), and a staff
+    /// notice is an Expert handing theirs in (MoraleSystem). New kinds go at the end: saves name kinds by their words.
+    /// </summary>
+    public enum EventKind { rushOrder, forkliftBreakdown, trafficDelay, dockFault, inventoryMismatch, earlyArrival, peakSurge, damagedPallet, sickCall, dockWorks, powerLimit, staffNotice }
 
     public enum OptionTone { primary, neutral, danger }
 
@@ -202,6 +207,10 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string shipmentId;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? amount;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? minutes;
+        /// <summary>A warned incident's id in WarningBook (sick call, dock works, power limit); missing on every other card.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string warningId;
+        /// <summary>The member of staff a notice card is about; missing on every other card.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string staffId;
     }
 
     public sealed class GameEvent
@@ -441,6 +450,40 @@ namespace WareFlow.Sim
         public int @event;
         public int notification;
         public int lot;
+    }
+
+    /// <summary>Where a warned incident is (WarningSystem): planned, warned (its card is up or answered), under way, over.</summary>
+    public enum WarnPhase { planned, warned, due, on, over }
+
+    /// <summary>
+    /// One incident the site is warned of ahead of time (WarningSystem): a sick call before a shift, works at a dock door,
+    /// or a power limit. Planned at WARN.planHour for the day, warned WARN lead minutes before it starts.
+    /// </summary>
+    public sealed class WarnedIncident
+    {
+        public string id;
+        /// <summary>sickCall, dockWorks or powerLimit.</summary>
+        public EventKind kind;
+        public int day;
+        public WarnPhase phase;
+        /// <summary>When its card goes up, when it starts and when it ends (sim times).</summary>
+        public double warnAt;
+        public double at;
+        public double until;
+        /// <summary>Its card, and the option the player took (or the card's default).</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string eventId;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string choice;
+        /// <summary>A sick call's shift and the people who called in sick.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public ShiftId? shift;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public List<string> staffIds;
+        /// <summary>The dock door the works are at.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string dockId;
+    }
+
+    /// <summary>The warned incidents a site has coming or under way (WarningSystem); missing while it has none.</summary>
+    public sealed class WarningBook
+    {
+        public List<WarnedIncident> list = new List<WarnedIncident>();
     }
 
     public sealed class Scheduler
