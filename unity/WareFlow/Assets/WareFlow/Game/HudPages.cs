@@ -90,9 +90,9 @@ namespace WareFlow.Game
             tiles.Add(OverviewTile("On-time delivery", AnimatedNumber($"{id}:onTime", k.onTime, n => $"{Js.Fixed(n, 1)}%", Theme.FsSub), delta != 0 ? StylePa.Delta($"{Format.FmtSigned(delta, 1)}%", delta > 0) : null, "last 56 shipments", k.onTime < 85 ? Tone.bad : k.onTime < 92 ? Tone.warn : (Tone?)null, () => OpenTab(HudTab.performance), "Share of recent shipments completed before their deadline. Opens the Performance tab."));
             tiles.Add(OverviewTile("Active shipments", AnimatedNumber($"{id}:active", k.activeShipments, Format.FmtInt, Theme.FsSub, false), k.late > 0 ? Unit($"{k.late} late", Theme.Red700) : null, $"{k.inboundShipments} in · {k.outboundShipments} out", k.late > 0 ? Tone.bad : (Tone?)null, () =>
             {
-                fleetTab = "trucks";
+                fleetTab = "orders";
                 panelDirty = true;
-            }, "Orders and deliveries not yet completed. Shows the trucks below."));
+            }, "Orders and deliveries not yet completed. Lists them below, the most urgent first."));
             tiles.Add(OverviewTile("Outbound today", AnimatedNumber($"{id}:outbound", w.outboundToday, Format.FmtInt, Theme.FsSub, false), Unit("trucks"), $"{w.inboundToday} inbound received"));
             tiles.Add(OverviewTile("Put-aways today", AnimatedNumber($"{id}:putaway", w.putawayToday, Format.FmtInt, Theme.FsSub, false), Unit("pallets"), "stored in racks"));
             // .tiles: 8 px apart, 12 px under the status line
@@ -216,16 +216,19 @@ namespace WareFlow.Game
             int busy = s.docks.CountWhere(d => !string.IsNullOrEmpty(d.truckId));
             int working = s.forklifts.CountWhere(f => !string.IsNullOrEmpty(f.taskId));
             int trucks = s.trucks.CountWhere(t => !(t.status == TruckStatus.inTransit && !t.spawned));
-            var body = Ui.Section(c, "Docks, forklifts and trucks");
+            // every open order, the most urgent first (OrderViews.Board), counted on its option as the others are
+            var board = fleetTab == "orders" ? OrderViews.Board(s) : null;
+            int orders = s.shipments.CountWhere(x => x.status != ShipmentStatus.delivered && x.status != ShipmentStatus.cancelled);
+            var body = Ui.Section(c, "Docks, forklifts, trucks and orders");
             // FleetSection: each option's count in the faint ink beside its name
             string Count(string n) => StylePa.Col(n, Theme.Ink400);
-            var segments = Ui.Segmented(fleetTab, new[] { ("docks", $"Docks {Count($"{busy}/{s.docks.Count}")}"), ("forklifts", $"Forklifts {Count($"{working}/{s.forklifts.Count}")}"), ("trucks", $"Trucks {Count($"{trucks}")}") }, v =>
+            var segments = Ui.Segmented(fleetTab, new[] { ("docks", $"Docks {Count($"{busy}/{s.docks.Count}")}"), ("forklifts", $"Forklifts {Count($"{working}/{s.forklifts.Count}")}"), ("trucks", $"Trucks {Count($"{trucks}")}"), ("orders", $"Orders {Count($"{orders}")}") }, v =>
             {
                 fleetTab = v;
                 panelDirty = true;
             });
             // each option's hint, as the original's Segmented titles
-            string[] segmentHints = { "Each dock door and the truck at it", "Each forklift, its operator, work and battery", "Every truck on site or on its way" };
+            string[] segmentHints = { "Each dock door and the truck at it", "Each forklift, its operator, work and battery", "Every truck on site or on its way", "Every open order, the most urgent first: its time left and what holds it up" };
             for (int i = 0; i < segments.childCount && i < segmentHints.Length; i++) segments[i].tooltip = segmentHints[i];
             // the picker sits at the start as wide as its options (FleetSection's justify-self: start), 6 px over the rows
             segments.style.alignSelf = Align.FlexStart;
@@ -241,7 +244,7 @@ namespace WareFlow.Game
                     string label = r.label.Contains(" · ") ? r.label.Substring(0, r.label.IndexOf(" · ")) : r.label;
                     // the door's mode after its name, unless the name says it already ("Inbound door 1", not "Inbound door 1 (inbound)")
                     string mode = r.mode != DockMode.any && !r.name.StartsWith(r.mode.ToString(), System.StringComparison.OrdinalIgnoreCase) ? $" ({r.mode})" : "";
-                    ListRow(body, r.name + mode, main, label, r.tone, r.progress, r.cargo, () => Select(new EntityRef(EntityKind.dock, id)), selected?.kind == EntityKind.dock && selected.id == id, Tone.good, r.truckId != null ? Theme.ToneFill(r.tone) : (Color?)null);
+                    PointsAt(ListRow(body, r.name + mode, main, label, r.tone, r.progress, r.cargo, () => Select(new EntityRef(EntityKind.dock, id)), selected?.kind == EntityKind.dock && selected.id == id, Tone.good, r.truckId != null ? Theme.ToneFill(r.tone) : (Color?)null), new EntityRef(EntityKind.dock, id));
                 }
             else if (fleetTab == "forklifts")
                 foreach (var r in Views.ForkliftRows(s))
@@ -249,8 +252,9 @@ namespace WareFlow.Game
                     string id = r.id;
                     // nobody aboard: said in bold amber, as the original's noCrew
                     string op = r.@operator == "No operator" ? StylePa.Strong("No operator", Theme.Amber700) : r.@operator.Split(' ')[0];
-                    ListRow(body, $"{r.id} · {op}", r.activity, r.status, r.tone, r.battery / 100, $"{(r.status == "Charging" ? "⚡ " : "")}{r.battery}%", () => Select(new EntityRef(EntityKind.forklift, id)), selected?.kind == EntityKind.forklift && selected.id == id, r.battery < 20 ? Tone.bad : r.battery < 40 ? Tone.warn : Tone.good);
+                    PointsAt(ListRow(body, $"{r.id} · {op}", r.activity, r.status, r.tone, r.battery / 100, $"{(r.status == "Charging" ? "⚡ " : "")}{r.battery}%", () => Select(new EntityRef(EntityKind.forklift, id)), selected?.kind == EntityKind.forklift && selected.id == id, r.battery < 20 ? Tone.bad : r.battery < 40 ? Tone.warn : Tone.good), new EntityRef(EntityKind.forklift, id));
                 }
+            else if (fleetTab == "orders") OrdersList(body, board);
             else
             {
                 var truckRows = Views.TruckRows(s);
@@ -266,7 +270,7 @@ namespace WareFlow.Game
                 foreach (var r in truckRows)
                 {
                     string id = r.id;
-                    ListRow(body, $"{r.id} {(r.direction == TruckDirection.inbound ? "↓" : "↑")}", $"{r.carrier} · {r.where}", r.status, r.tone, r.progress, r.eta, () => Select(new EntityRef(EntityKind.truck, id)), selected?.kind == EntityKind.truck && selected.id == id);
+                    PointsAt(ListRow(body, $"{r.id} {(r.direction == TruckDirection.inbound ? "↓" : "↑")}", $"{r.carrier} · {r.where}", r.status, r.tone, r.progress, r.eta, () => Select(new EntityRef(EntityKind.truck, id)), selected?.kind == EntityKind.truck && selected.id == id), new EntityRef(EntityKind.truck, id));
                 }
                 // a link under the list (Panel.module.css .link: bold blue, underlined under the pointer)
                 var link = StylePa.Link("Dock schedule: move booked arrivals", () => OpenTab(HudTab.schedule), $"Booked arrivals you can move to quieter quarter-hours ({Keybinds.Cap("schedule")})");
@@ -274,6 +278,63 @@ namespace WareFlow.Game
                 body.Add(link);
             }
         }
+
+        /// <summary>
+        /// The Orders option of the fleet list: every open order, the most urgent first (OrderViews.Board), one row each
+        /// with its direction, who it is for (or, in its tone's dot, what holds it up), its status, how many of its pallets
+        /// have moved and the time left on its clock. A row opens the order's panel.
+        /// </summary>
+        void OrdersList(VisualElement body, OrderBoard board)
+        {
+            if (board == null || board.rows.Count == 0)
+            {
+                var none = StylePa.Text("No open orders right now.", Theme.FsMeta, Theme.Ink500);
+                Ui.Pad(none, 14, 6);
+                body.Add(none);
+                return;
+            }
+            // the counts first, the late ones in red and the held-up ones in amber (the quiet ink when there are none)
+            var counts = new List<string>();
+            if (board.late > 0) counts.Add(StylePa.Strong($"{board.late} late", Theme.Red700));
+            if (board.held > 0) counts.Add(StylePa.Strong($"{board.held} held up", Theme.Amber700));
+            counts.Add($"{board.rows.Count} open");
+            var head = StylePa.Text($"{string.Join(StylePa.Col(" · ", Theme.Ink400), counts)} {StylePa.Col("· most urgent first", Theme.Ink400)}", Theme.FsCaption, Theme.Ink500, 500, false);
+            head.style.marginBottom = 4;
+            body.Add(head);
+            // a busy hub can have dozens open: the most urgent ORDERS_SHOWN, and a link for the rest, so the sections under
+            // the list stay in reach
+            int shown = ordersAll ? board.rows.Count : Mathf.Min(board.rows.Count, ORDERS_SHOWN);
+            for (int i = 0; i < shown; i++)
+            {
+                var r = board.rows[i];
+                string id = r.id;
+                string rush = r.priority != Priority.standard ? $"{r.priority.ToString().ToUpperInvariant()} · " : "";
+                string where = r.door != "" ? $" · {r.door}" : "";
+                // the pallets first, so the count shows however narrow the row ("2/5 · Northgate Retail · Dock 2")
+                string main = r.hold ?? $"{r.pallets} · {rush}{r.party}{where}";
+                bool on = selected?.kind == EntityKind.shipment && selected.id == id;
+                var row = ListRow(body, $"{id} {(r.inbound ? "↓" : "↑")}", main, r.status, r.tone, r.progress, r.clock, () => Select(new EntityRef(EntityKind.shipment, id)), on,
+                    r.late ? Tone.bad : Tone.good, r.hold != null ? Theme.ToneFill(r.holdTone) : (Color?)null);
+                // the pointer on an order marks its truck in the world, while it has one there
+                if (r.truckId != null) PointsAt(row, new EntityRef(EntityKind.truck, r.truckId));
+            }
+            if (board.rows.Count > ORDERS_SHOWN)
+            {
+                var more = StylePa.Link(ordersAll ? $"Show the {ORDERS_SHOWN} most urgent only" : $"Show all {board.rows.Count} open orders", () =>
+                {
+                    ordersAll = !ordersAll;
+                    panelDirty = true;
+                }, ordersAll ? "Fewer rows, so the sections below stay in reach" : $"{board.rows.Count - ORDERS_SHOWN} more, less urgent");
+                more.style.marginTop = 6;
+                body.Add(more);
+            }
+        }
+
+        /// <summary>Open orders the list shows before its "Show all" link.</summary>
+        const int ORDERS_SHOWN = 12;
+
+        /// <summary>The Orders list shows every open order, not only the most urgent ORDERS_SHOWN.</summary>
+        bool ordersAll;
 
         /// <summary>A list row's name column: one width for every row, so the lines beside the names start in one column; a longer name ends in an ellipsis (its full text under the pointer).</summary>
         const float ListNameWidth = 140;
@@ -285,7 +346,7 @@ namespace WareFlow.Game
         /// its whole figure ("waiting 1 h 40 min") however wide, and the line between them gives way, ending in an
         /// ellipsis, at any interface size.
         /// </summary>
-        static void ListRow(VisualElement parent, string name, string main, string chip, Tone tone, double? bar, string end, System.Action onClick, bool on, Tone barTone = Tone.good, Color? dot = null, VisualElement lead = null)
+        static VisualElement ListRow(VisualElement parent, string name, string main, string chip, Tone tone, double? bar, string end, System.Action onClick, bool on, Tone barTone = Tone.good, Color? dot = null, VisualElement lead = null)
         {
             var r = Ui.Row(6);
             StylePa.ListRow(r, parent, 40, on, false);
@@ -330,6 +391,34 @@ namespace WareFlow.Game
             c.style.maxWidth = 92;
             Ui.Kids(r, n, Ui.Grow(mainCell), c, tail);
             parent.Add(StylePa.Click(r, onClick, null, on ? Theme.Blue50 : Theme.Ink50));
+            return r;
+        }
+
+        /// <summary>The thing in the world each list row stands for (rows of the panel drawn now), so the pointer on a row marks it there.</summary>
+        readonly Dictionary<VisualElement, EntityRef> rowPoints = new Dictionary<VisualElement, EntityRef>();
+
+        /// <summary>A list row stands for this thing in the world: with the pointer on the row, the world marks it as it marks a thing under the pointer.</summary>
+        void PointsAt(VisualElement row, EntityRef e)
+        {
+            if (row != null && e != null) rowPoints[row] = e;
+        }
+
+        /// <summary>
+        /// The thing the list row under the pointer stands for, or null when the pointer is on no such row. Found by picking
+        /// the panel every frame (as the hover hints are), not by enter and leave events, which a panel drawn again a few
+        /// times a second would lose.
+        /// </summary>
+        EntityRef RowPointedAt()
+        {
+            if (rowPoints.Count == 0 || panel == null || panel.style.display == DisplayStyle.None) return null;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            var p = doc != null && doc.rootVisualElement != null ? doc.rootVisualElement.panel : null;
+            if (mouse == null || p == null) return null;
+            var pos = mouse.position.ReadValue();
+            var at = RuntimePanelUtils.ScreenToPanel(p, new Vector2(pos.x, Screen.height - pos.y));
+            for (var e = p.Pick(at); e != null && e != panelBody; e = e.parent)
+                if (rowPoints.TryGetValue(e, out var r)) return r;
+            return null;
         }
 
         void Tracking(VisualElement c, GameState s)

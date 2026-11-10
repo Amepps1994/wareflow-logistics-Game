@@ -824,12 +824,19 @@ namespace WareFlow.Game
         void UpgradeCard(VisualElement parent, GameState s, UpgradeDef def, double cash)
         {
             int level = s.upgrades.Get(def.id);
+            // a parcel hub's extra inbound door has no place at a distribution centre or a warehouse: no card there (it
+            // read "Built into this site" before, which it is not)
+            if (def.id == UpgradeId.inboundDock && !Sites.BaseFixtures(s).hub && level == 0) return;
             // the building caps what it can take: a small unit has room for no more docks, Eastport's cold room is already there
             int limit = Sites.UpgradeLimit(def, s);
             // full at this size, but a bigger building would have room (a staged upgrade names the size its next stage needs)
             bool needsSize = Sites.NeedsBiggerSize(def, s);
             var sizeNeeded = needsSize ? Sites.SizeForNextLevel(def, s) : null;
-            bool builtIn = limit == 0 && !needsSize;
+            // only what the site was built with is built in (Eastport's cold room, a hub's sorting area); a building with no
+            // room left for more docks or rack faces, even at its biggest, is full rather than built in
+            bool fixture = def.id == UpgradeId.coldRoom || def.id == UpgradeId.sortingArea;
+            bool builtIn = limit == 0 && !needsSize && fixture;
+            bool noRoom = limit == 0 && !needsSize && !fixture;
             bool maxed = level >= limit;
             bool runningShown = false;
             bool locked = s.progress.level < def.requiresLevel;
@@ -891,11 +898,12 @@ namespace WareFlow.Game
             string note = needsSize
                 ? (sizeNeeded != null ? $"{(def.levelNames != null && level < def.levelNames.Length ? def.levelNames[level] : "The next stage")} needs a {sizeNeeded.name.ToLowerInvariant()}: grow the building first" : level > 0 ? "Full for now: grow the warehouse for more room" : "No room yet: grow the warehouse first")
                 : builtIn ? "Built into this site"
+                : noRoom ? (level > 0 ? "Full: this building has no room for more" : "No room for one in this building")
                 : maxed ? (limit > 1 ? "Fully upgraded" : "Installed")
                 : locked ? Blockers.LevelBlocker(s.progress.level, def.requiresLevel)
                 : effect;
             // .lockNote in quiet ink with its padlock; .upgradeEffect semibold green
-            bool lockNote = needsSize || locked;
+            bool lockNote = needsSize || locked || noRoom;
             var color = lockNote ? Theme.Ink500 : Theme.Green700;
             var nl = lockNote ? StylePa.Text(note, Theme.FsCaption, color) : StylePa.Text(maxed || builtIn ? $"✓ {note}" : note, Theme.FsMeta, color, 600);
             if (lockNote) Ui.Kids(bottom, LockIcon(color));

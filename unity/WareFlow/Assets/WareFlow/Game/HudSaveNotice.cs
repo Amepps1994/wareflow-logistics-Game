@@ -58,6 +58,35 @@ namespace WareFlow.Game
             stack.Insert(at, saveNotice);
         }
 
+        /// <summary>
+        /// F5: the career saved to its slot now, and a passing note that says so with the slot and the game clock. A practice
+        /// run, a career that is over and a game with no slot are not saved, and the note says why. A save that fails is said
+        /// by the Saving failed card above, which stays until a save works.
+        /// </summary>
+        void QuickSave()
+        {
+            var net = runner.Net;
+            if (net == null || runner.InTitle) return;
+            if (runner.Practice)
+            {
+                Toast("Not saved", "A practice run is not saved. Back to my career is in the account menu.", NotificationSeverity.info);
+                return;
+            }
+            if (net.GameOver)
+            {
+                Toast("Not saved", "This career is over, so it is not saved again.", NotificationSeverity.info);
+                return;
+            }
+            if (!runner.CanSave)
+            {
+                Toast("Not saved", "This game is not in a save slot.", NotificationSeverity.info);
+                return;
+            }
+            if (!runner.Save()) return;
+            var s = net.Active.state;
+            Toast("Saved", $"Slot {runner.Slot}, day {s.day} at {Format.ClockString(s.time)}. The game also saves by itself every {Js.S(SAVE.autosaveSeconds)} seconds.", NotificationSeverity.success);
+        }
+
         /// <summary>Every frame (from UpdateOverlays): the card while the career on screen cannot be saved, gone once a save works.</summary>
         void UpdateSaveNotice()
         {

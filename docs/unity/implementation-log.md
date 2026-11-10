@@ -500,3 +500,55 @@ Not run: a real upload (needs the App ID and Andrew), the game installed by Stea
 
 Revert newest first: the report, `e715a5d`, `c0fc573`, `1481f4a`, `ab6ab63`. No save field, setting default or
 simulation behaviour changed. The data folder is the one 2.2.0 used, so reverting moves nothing.
+## 11. After 2.3: further enhancements (2026-11-09)
+
+Quality of life, HUD and controls after the 2.3 work, on branch `claude/project-thread-p5qxib` in `.worktrees\enhance-2`
+(off main `1f3457f`), built on Andrew's PC as one of several parallel threads (the others own simulation rules, models
+and rendering). Report and pictures: [briefs/enhance-2/README.md](../../briefs/enhance-2/README.md). Nothing pushed.
+
+### 11.1 How the work was done
+
+1. Every tab and the main panels pictured on 2.3 with HudShot (classic site and hub, 1920 × 1080 and 1280 × 720) and
+   read as a player would; the backlog's open HUD items weighed against them.
+2. Two measurements before changing anything for speed: the panel draw per page (HudShot `drawcost:N`, added for it) and
+   the autosave (a scratch .NET 9 console over 3-day careers: making the text about 4.4 ms, the write with its flush
+   about 5 ms, 110 KB). Only the Goals page's cadence changed; the autosave was left on the main thread.
+3. The items built one at a time in the one worktree, each commit compiled against Unity's assemblies (a scratch
+   `GameCheck.csproj`) and the new view models tested; HudShot pictures after each group. No multi-agent review (the
+   coordinator asked for one session); the whole diff was read again before the final checks.
+
+### 11.2 What changed (by item)
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Status line plurals | `Sim/UiModel/StatusLine.cs`; `StatusLineTests` | VERIFIED (tests, picture) |
+| Hub-only door card, full buildings | `Game/HudPages2.cs` (UpgradeCard) | VERIFIED (pictures) |
+| Orders list | `Sim/UiModel/OrderViews.cs` (Board, Group, ChipStatus), `Game/HudPages.cs` (Fleet, OrdersList), `Editor/HudShot.cs` (shipment:first); `OrderBoardTests` | VERIFIED (tests, pictures at both sizes and the hub) |
+| Left to do | `Sim/UiModel/JobViews.cs`, `Game/HudSelectionFloor.cs` (ForkliftPanel); `JobLeftTests` | VERIFIED (tests, pictures) |
+| Row marks its thing | `Game/HudPages.cs` (ListRow returns its row, PointsAt, RowPointedAt), `HudPanel.cs` | VERIFIED (picture through `rowpoint:N`); the pointer itself not tried by hand |
+| Site views | `Game/HudTopBar.cs` (RememberSiteView, RestoreSiteView), `HudOverlays.cs` (ToastAction); HudShot `site:` steps | VERIFIED (pictures and the camera's place in the log, both ways) |
+| F5 save | `Game/HudKeys.cs`, `HudSaveNotice.cs` (QuickSave), `HudOverlays.cs` (help row); HudShot `quicksave:now` | VERIFIED (picture); the key not pressed by hand |
+| Escape menu | `Game/HudKeys.cs` (EscapeChain), `HudOverlays.cs` (help row) | CODE REVIEWED and compiled; not tried by hand |
+| Clicks | `Game/GameRunner.cs` (ChooseSpeed, ChoosePause), `HudTopBar.cs`, `HudPanel.cs` (OpenTab) | CODE REVIEWED and compiled; not heard |
+| Goals page cadence, draw cost | `Game/HudPanel.cs` (PanelEvery, DrawPanel), `HudShotHooks.cs` (drawcost, fleet, rowpoint, scroll by a heading's start) | VERIFIED (log numbers) |
+
+### 11.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite on the tip (`7d67e79`) | **1127 passed, 25 skipped, 0 failed of 1152** (37 min); main `1f3457f` had 1114 | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; a fresh `--baseline-out` matches the baseline in all 427 numbers (only its free-text `made` note differs) | VERIFIED |
+| Game code compiles against Unity 6000.6.8f1 | 0 errors | VERIFIED |
+| Windows player build, `-wareflowSmoke` | 167.5 MB; picture written, 0 errors logged | VERIFIED |
+| `-wareflowSaveCheck` | 5 of 5 points identical, 0 errors logged | VERIFIED |
+| HudShot pictures | 10 in `briefs/enhance-2/pictures` | VERIFIED |
+
+Not run: a person playing (the clicks, F5, Escape's menu and the pointer on a row were not tried by hand); a bench (no
+rendering change).
+
+### 11.4 Rollback
+
+Every commit is a plain commit on the branch; revert newest first (the docs, `f542493`, `ffd25c2`, `92dd207`,
+`de1fe59`, `08c2049`, `e513054`, `5f53730`, `80e3316`, `9ecaa64`). No save field, setting default or simulation
+behaviour changed, so nothing else needs undoing.

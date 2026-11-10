@@ -25,7 +25,7 @@ namespace WareFlow.Game
     {
         static readonly (HudTab id, string label, string hint)[] TABS =
         {
-            (HudTab.overview, "Overview", "The site's key numbers, what needs attention, docks, forklifts, trucks and shipment tracking"),
+            (HudTab.overview, "Overview", "The site's key numbers, what needs attention, docks, forklifts, trucks, open orders and shipment tracking"),
             (HudTab.contracts, "Contracts", "Your clients and new contract offers"),
             (HudTab.stock, "Stock", "What is in the racks, what is low, and where pallets are stored"),
             (HudTab.staff, "Staff", "Operators, dock checkers, gate clerks and sorters on each shift, and the site office"),
@@ -272,6 +272,8 @@ namespace WareFlow.Game
         public void OpenTab(HudTab t)
         {
             CloseWorldMenu();
+            // the HUD's click as a page opens or closes (its tab, its key, a tile or a Fix button), as a thing picked has
+            Sound(SoundId.click);
             if (tab == t && selected == null) tab = null;
             else tab = t;
             selected = null;
@@ -336,8 +338,9 @@ namespace WareFlow.Game
                 // when the yard autopilot docked the delivery after a hand-over: the player is elsewhere, HudTutorial)
                 view.wantInterior = (selected != null && Describe.IsInterior(s, selected)) || (s.tutorial != null && s.tutorial.active && s.tutorial.step == Tutorial.TUTORIAL_STEP.unload && !tutorialStepByAutopilot);
                 view.selection = selected;
-                // (no hover brackets in the world with the HUD hidden for a screenshot: a resting pointer would draw them)
-                view.hover = hudHide.Hidden ? null : Hovered(s);
+                // (no hover brackets in the world with the HUD hidden for a screenshot: a resting pointer would draw them); the
+                // pointer on a row of the panel's lists marks that dock, forklift or truck as the pointer on it would (HudPages)
+                view.hover = hudHide.Hidden ? null : shotRowPoint ?? RowPointedAt() ?? Hovered(s);
             }
             if (Time.unscaledTime >= badgeRefreshAt)
             {
@@ -362,8 +365,23 @@ namespace WareFlow.Game
             var mouse = Mouse.current;
             if (mouse != null && (mouse.leftButton.isPressed || mouse.rightButton.isPressed)) return;
             panelDirty = false;
-            panelRefreshAt = Time.unscaledTime + 0.4f;
+            panelRefreshAt = Time.unscaledTime + PanelEvery();
+            DrawPanel(s);
+        }
+
+        /// <summary>
+        /// How often the open page is drawn again unasked. The Goals page costs the most to draw (about 5 ms a draw in the
+        /// editor against 1 to 3 ms for the others, HudShot drawcost) and its figures move slowly, so every 1.5 s; the rest
+        /// every 0.4 s. Anything the player does draws it at once (panelDirty).
+        /// </summary>
+        float PanelEvery() => selected == null && tab == HudTab.goals ? 1.5f : 0.4f;
+
+        /// <summary>The panel drawn afresh from the view models: the open page, or what is selected over it (its scroll kept).</summary>
+        void DrawPanel(GameState s)
+        {
             var offset = panelScroll.scrollOffset;
+            // the rows drawn last time go, and with them what they stood for in the world
+            rowPoints.Clear();
             panelBody.Clear();
             // the way back, the heading or the kind (RightPanel .back, .heading, .kind)
             RpBarTitle();
@@ -455,6 +473,9 @@ namespace WareFlow.Game
 
         EntityRef hovered;
         float hoverAt;
+
+        /// <summary>A list row's thing marked for a batch picture as the pointer on the row would mark it (HudShotHooks rowpoint:N); null in play.</summary>
+        EntityRef shotRowPoint;
 
         /// <summary>What the pointer is over in the world, picked again every 0.15 s (a vehicle driving under a resting pointer changes it).</summary>
         EntityRef Hovered(GameState s)

@@ -412,6 +412,10 @@ namespace WareFlow.Game.EditorTools
                     return s.docks.Find(d => !string.IsNullOrEmpty(d.truckId))?.id ?? s.docks.Find(d => true)?.id ?? "";
                 case EntityKind.staff:
                     return s.staff.Find(m => m.status == StaffStatus.working)?.id ?? "";
+                case EntityKind.shipment:
+                    // the most urgent open order, as the Overview's Orders list has it first
+                    var board = Sim.UiModel.OrderViews.Board(s);
+                    return board.rows.Count > 0 ? board.rows[0].id : "";
                 default:
                     return "";
             }

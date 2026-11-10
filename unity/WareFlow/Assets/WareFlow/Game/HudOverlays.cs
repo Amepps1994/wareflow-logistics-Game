@@ -485,7 +485,7 @@ namespace WareFlow.Game
                 (new[] { "Space" }, "Pause / resume"),
                 (new[] { "1", "2", "3", "4" }, $"Speed: key 1 is 1×, 2 is 2×, 3 is 4×, 4 is 8× (4× and 8× slow to {Network.FAST_FORWARD_DECISION_SPEED}× for decisions); the number pad's 1, 2, 4 and 8 too"),
                 (new[] { K("focus") }, "Focus selected (press twice to follow, again to stop)"),
-                (new[] { "Esc" }, "Close a menu or this help, take back an order waiting to be confirmed, stop following, deselect, then close the open page"),
+                (new[] { "Esc" }, "Close a menu or this help, take back an order waiting to be confirmed, stop following, deselect, then close the open page; with nothing left to close, open the menu under your profile (Save now, Main menu, Settings)"),
                 (new[] { "Tab" }, "Cycle trucks and forklifts (Shift+Tab back)"),
                 (new[] { K("nextIssue") }, $"Next thing that needs attention{back}"),
                 // by the character typed (HudKeys.Shortcut), wherever the layout puts it
@@ -526,6 +526,7 @@ namespace WareFlow.Game
                 rows.Add((new[] { K(def.id) }, $"Does “{HelpShort(first.label)}”, which comes first, so “{HelpShort(def.label)}” has no key of its own: give it one in Settings → Controls"));
             }
             if (DevToolsOn) rows.Add((new[] { "`" }, "Debug panel (with developer tools on)"));
+            rows.Add((new[] { "F5" }, $"Save now (the game also saves by itself every {Js.S(SAVE.autosaveSeconds)} seconds)"));
             if (WindowState.Available) rows.Add((new[] { "F11" }, "Fullscreen (Alt+Enter too)"));
             return rows;
         }
@@ -1310,7 +1311,9 @@ namespace WareFlow.Game
                 trackedShipment = null;
                 helpOpen = false;
                 panelDirty = true;
-                runner.SwitchSite(siteId);
+                // each site keeps its own view (HudTopBar.RestoreSiteView); a notice about a thing then goes to that thing
+                RememberSiteView();
+                if (runner.SwitchSite(siteId)) RestoreSiteView(siteId);
             }
             if (link != null) OvOpenLink(link.Value);
             else if (entity != null) OvShow(entity);
