@@ -88,7 +88,10 @@ namespace WareFlow.Sim.Systems
                 p.thawed = true;
                 s.metrics.coldBreachesToday = (s.metrics.coldBreachesToday ?? 0) + 1;
                 double claim = COLD_CHAIN.claim * DIFFICULTY.Of(s.progress).penalties;
-                Helpers.Penalize(ctx, claim, $"Cold chain breach {p.id}");
+                // a damage claim like any other: in a career that keeps the real books it comes off the order's client's
+                // invoice (stock with no order yet is paid out of the cash, as in a classic career)
+                var sh = !string.IsNullOrEmpty(p.shipmentId) ? s.shipments[p.shipmentId] : null;
+                Helpers.Penalize(ctx, claim, $"Cold chain breach {p.id}", null, BusinessSystem.ClientOf(s, sh), claim);
                 Helpers.AdjustReputation(s, COLD_CHAIN.reputation, ReputationCause.damaged);
                 Helpers.Notify(ctx, NotificationSeverity.warning, $"{p.id} out of the freezer too long",
                     $"{Products.Product(p.sku).name} sat out of the cold chain for {Js.S(COLD_CHAIN.minutes)} minutes: probed and part written off, the client's claim ${Format.FmtInt(claim)}. Frozen goods go first; keep their trucks' doors free.",
