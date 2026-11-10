@@ -90,6 +90,12 @@ namespace WareFlow.Sim.Data
             // mail and parcels come in from the post's own sorting offices and the couriers' depots
             ["Mail"] = new[] { "Larkspur Post" },
             ["Parcels"] = new[] { "Parcelway Couriers", "Larkspur Post" },
+            // round 5: the specialist clients' own plants and import depots (Config/Accreditation)
+            ["Automotive"] = new[] { "Castlegate Parts Plant" },
+            ["Confectionery"] = new[] { "Crestwood Confectionery" },
+            ["Mobile phones"] = new[] { "Apex Mobile Import Hub" },
+            ["Pharmaceuticals"] = new[] { "Meridian Pharma" },
+            ["Batteries"] = new[] { "Voltcell Energy" },
         };
     }
 }

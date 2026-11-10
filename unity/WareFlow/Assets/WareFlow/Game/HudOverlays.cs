@@ -891,7 +891,8 @@ namespace WareFlow.Game
                     lines.Add($"{site.name} can open ({Js.S(site.minReputation)} reputation, {Format.FmtMoney(site.openCost)})");
             var ups = Upgrades.UPGRADES.Filter(u => u.requiresLevel == level).Map(u => u.name.ToLowerInvariant());
             if (ups.Count > 0) lines.Add($"New upgrades: {string.Join(" and ", ups)}");
-            var goods = Products.PRODUCTS.Filter(p => p.unlockLevel == level).Map(p => p.name.ToLowerInvariant());
+            // (the specialist clients' goods come with an accreditation, not with a level: Config/Accreditation)
+            var goods = Products.PRODUCTS.Filter(p => p.unlockLevel == level && !Accreditation.SPECIALIST_SKUS.Contains(p.sku)).Map(p => p.name.ToLowerInvariant());
             if (goods.Count > 0) lines.Add($"Clients for {string.Join(", ", goods)}");
             return new OvMilestone
             {

@@ -48,6 +48,13 @@ namespace WareFlow.Sim.Data
             // the post and the parcel carriers: their deliveries are sacks of mail and parcels in roll cages, not pallets of goods
             C("Larkspur Post", "Mail & parcels", new[] { "MAIL-B", "PCL-M" }, new[] { "Northgate", "Sunvale", "Metro City", "Clearwater" }, 1, ClientStyle.express),
             C("Parcelway Couriers", "Parcels", new[] { "PCL-M", "BX-M", "TPE-48" }, new[] { "Oakridge", "Lakeview", "Metro City" }, 1, ClientStyle.steady),
+            // round 5: specialist clients, each offering work only to a site holding its accreditation (Config/Accreditation
+            // SchemeDef.client); appended, and kept out of every other site's pool, so no other offer's draw moves
+            C("Castlegate Motors", "Automotive", new[] { "AUT-P", "PLC-40" }, new[] { "Metro City", "Lakeview", "Northgate" }, 1, ClientStyle.express),
+            C("Crestwood Confectionery", "Confectionery", new[] { "CNF-S", "BX-M" }, new[] { "Sunvale", "Oakridge", "Clearwater" }, 2, ClientStyle.steady),
+            C("Apex Mobile", "High-value electronics", new[] { "PHN-X", "ELC-T" }, new[] { "Summit Park", "Metro City" }, 2, ClientStyle.express),
+            C("Meridian Pharma", "Pharmaceuticals", new[] { "VAC-F", "GLV-N" }, new[] { "Clearwater", "Riverside Hub", "Eastport" }, 3, ClientStyle.express),
+            C("Voltcell Energy", "Dangerous goods", new[] { "BAT-L", "PLC-40" }, new[] { "Metro City", "Summit Park" }, 4, ClientStyle.bulk),
         };
 
         public static ClientDef ClientDef(string name)

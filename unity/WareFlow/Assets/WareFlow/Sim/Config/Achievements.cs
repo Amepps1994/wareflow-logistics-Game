@@ -4,7 +4,8 @@ using WareFlow.Sim.Systems;
 
 namespace WareFlow.Sim.Config
 {
-    public enum AchievementGroup { career, mastery, oddities }
+    /// <summary>The achievements' groups; `company` (round 5) covers the long-term game: research, the league, accreditations, clients and people.</summary>
+    public enum AchievementGroup { career, mastery, oddities, company }
 
     public sealed class DayRow
     {
@@ -37,6 +38,9 @@ namespace WareFlow.Sim.Config
         public bool fullHouse;
         /// <summary>The newest day on record.</summary>
         public int day;
+        /// <summary>The company's record and its sites (the company group reads research, the league, accreditations, contracts and staff from them).</summary>
+        public Progress progress;
+        public IList<GameState> states;
     }
 
     public sealed class AchievementDef
@@ -61,7 +65,7 @@ namespace WareFlow.Sim.Config
     {
         public static readonly Dictionary<AchievementGroup, string> ACHIEVEMENT_GROUPS = new Dictionary<AchievementGroup, string>
         {
-            [AchievementGroup.career] = "The career", [AchievementGroup.mastery] = "Mastery", [AchievementGroup.oddities] = "Oddities",
+            [AchievementGroup.career] = "The career", [AchievementGroup.mastery] = "Mastery", [AchievementGroup.oddities] = "Oddities", [AchievementGroup.company] = "The company",
         };
 
         public static AchievementTally EmptyTally() => new AchievementTally { night = 0, rain = 0, fog = 0, snow = 0, heat = 0 };
@@ -130,6 +134,8 @@ namespace WareFlow.Sim.Config
             f.safeSite = safeSite;
             f.fullHouse = fullHouse;
             f.day = day;
+            f.progress = progress;
+            f.states = states;
             return f;
         }
 
@@ -191,6 +197,20 @@ namespace WareFlow.Sim.Config
             A("full-house", AchievementGroup.oddities, "Full house", "Every dock busy and every forklift on the move at once (three or more of each).", f => f.fullHouse, true),
             A("hundred-day", AchievementGroup.oddities, "The hundred club", "100 shipments across the company in one day.", f => SomeDay(f, r => r.shipments >= 100)),
             A("the-office", AchievementGroup.oddities, "Head office", "Rent the site office and the yard tractor at the same site, with a sorting area.", f => f.headOffice, true),
+            // the company (round 5): research, the trade league, accreditations, clients and people (CompanyFacts)
+            A("research-first", AchievementGroup.company, "Research and development", "Finish a research project.", f => CompanyFacts.Researched(f) >= 1),
+            A("research-focus", AchievementGroup.company, "A company with a focus", "Finish a company focus in the research programme.", f => CompanyFacts.FocusDone(f)),
+            A("research-ten", AchievementGroup.company, "Fully researched", "Finish ten research projects, the most one company can.", f => CompanyFacts.Researched(f) >= 10),
+            A("league-win", AchievementGroup.company, "Top of the table", "Win a month of the trade league.", f => CompanyFacts.Trophies(f, true) >= 1),
+            A("league-national", AchievementGroup.company, "The big league", "Play a month in the National Logistics League.", f => CompanyFacts.National(f)),
+            A("trade-award", AchievementGroup.company, "Award winner", "Win one of the quarterly trade awards.", f => CompanyFacts.Trophies(f, false) >= 1),
+            A("trophy-cabinet", AchievementGroup.company, "Trophy cabinet", "Win ten trophies: league months and trade awards together.", f => CompanyFacts.Trophies(f, true) + CompanyFacts.Trophies(f, false) >= 10),
+            A("certified", AchievementGroup.company, "Certified", "Pass an accreditation audit.", f => CompanyFacts.Passed(f, false)),
+            A("aa-plus", AchievementGroup.company, "AA+", "Earn grade AA in an unannounced audit.", f => CompanyFacts.Passed(f, true)),
+            A("fully-accredited", AchievementGroup.company, "Fully accredited", "Hold all five accreditations at once, at any of your sites.", f => CompanyFacts.SchemesHeld(f) >= Accreditation.SCHEMES.Count),
+            A("specialist", AchievementGroup.company, "Specialist", "Sign a client that only works with accredited sites.", f => CompanyFacts.Specialist(f)),
+            A("key-account", AchievementGroup.company, "Key account", "Make a client one of your key accounts.", f => CompanyFacts.KeyAccount(f)),
+            A("courses", AchievementGroup.company, "Learning culture", "Five people on the payroll who have been on a course.", f => CompanyFacts.Trained(f) >= 5),
         };
 
         public static readonly Dictionary<string, AchievementDef> ACHIEVEMENT_BY_ID = Index();

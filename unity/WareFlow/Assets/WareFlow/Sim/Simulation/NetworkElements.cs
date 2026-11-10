@@ -24,6 +24,8 @@ namespace WareFlow.Sim
             if (t == 7) CheckResearch();
             else if (t == 13) CheckLeague();
             else if (t == 19) CheckChallenge();
+            // round 5: the sites' audits and certificates (NetworkFeatures)
+            else if (t == 21) CheckAccreditation();
         }
 
         /// <summary>The research project in hand is finished once its hours are up: its effect starts at every site, and the player hears.</summary>

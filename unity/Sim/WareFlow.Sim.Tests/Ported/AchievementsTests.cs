@@ -34,7 +34,8 @@ namespace WareFlow.Sim.Tests.Ported
         [Fact(DisplayName = "thirty achievements with distinct ids in three groups, none earned by a new career apart from what it starts with")]
         public void ThirtyAchievementsWithDistinctIdsInThreeGroups()
         {
-            Assert.Equal(30, ACHIEVEMENTS.Count);
+            // the original's thirty, and the company group round 5 added after them (Features5/CompanyAchievementTests)
+            Assert.Equal(30, ACHIEVEMENTS.Count(a => a.group != AchievementGroup.company));
             Assert.Equal(ACHIEVEMENTS.Count, ACHIEVEMENTS.Select(a => a.id).Distinct().Count());
             foreach (var group in new[] { AchievementGroup.career, AchievementGroup.mastery, AchievementGroup.oddities }) Assert.Contains(ACHIEVEMENTS, a => a.group == group);
             var net = new Network(new List<GameState> { UnitState() });
@@ -63,7 +64,8 @@ namespace WareFlow.Sim.Tests.Ported
             Assert.Equal(1, s.notifications.Count(n => n.title == "Achievement: Regional operator"));
             var v = SiteViews.AchievementsOf(net.States, net.progress);
             Assert.Equal(2, v.done);
-            Assert.Equal(30, v.total);
+            // every achievement, the company group's (round 5) with the original's thirty
+            Assert.Equal(ACHIEVEMENTS.Count, v.total);
             var row = v.groups.Find(g => g.group == AchievementGroup.career).rows.Find(r => r.id == "level-2");
             Assert.True(row.done);
             Assert.Equal(s.day, row.day);
@@ -209,6 +211,9 @@ namespace WareFlow.Sim.Tests.Ported
                     "first-client", "first-upgrade", "level-2", "level-3", "level-4", "warehouse", "dc", "second-site", "all-sites", "ship-100",
                     "ship-1000", "ship-5000", "reputation-90", "perfect-day", "big-day", "golden-week", "thirty-k", "xp-day", "peak", "ten-experts",
                     "safe-site", "two-belts", "night-shift", "rain", "fog", "snow", "heat", "full-house", "hundred-day", "the-office",
+                    // round 5's company group, appended after the original thirty
+                    "research-first", "research-focus", "research-ten", "league-win", "league-national", "trade-award", "trophy-cabinet",
+                    "certified", "aa-plus", "fully-accredited", "specialist", "key-account", "courses",
                 },
                 ACHIEVEMENTS.Select(a => a.id).ToArray());
         }
