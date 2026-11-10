@@ -564,12 +564,12 @@ namespace WareFlow.Sim.UiModel
             {
                 "Work is invoiced each midnight and paid on the client's terms: 1 to 3 days. Clients are rated A, B or C for credit; a C may pay late or go under owing you money, and you can stop work for a client who does not pay.",
                 $"The bank lends against your invoices ({Js.S(JsMath.Round(BANK.advance * 100))}% of those not yet overdue) on top of the overdraft, at {Js.S(JsMath.Round(BANK.rate * 100))}% a year on what is overdrawn.",
-                "New contracts are priced as a fixed daily charge plus a rate per pallet, as contract logistics firms price them. Service credits for late work come off the invoice, capped at a quarter of it.",
+                "New contracts are priced as contract logistics firms price them, a fixed daily charge plus a rate per pallet, at the real market's rates (about a fifth below the classic game's); renewals follow the costs, and some clients put their work out to tender. Service credits for late work come off the invoice, capped at a quarter of it.",
                 "The building costs rent and rates and insurance, paid a month ahead, and daily bills; utilities are dearer in winter, and insurance is priced on your accidents. Payroll goes out at midnight.",
                 "Every April the going rate for warehouse work rises, and your prices with it at the next renewal.",
                 "People resign (about two in five a year, more on low pay and poor welfare), and a post takes hours and a fee to fill, with an agency temp covering meanwhile.",
             },
-            warning = "Switching is for good, and the rest of this month's rent, rates and insurance is paid at once.",
+            warning = "Switching is for good: the rest of this month's rent, rates and insurance is paid at once, and running contracts keep their terms until they renew.",
         };
     }
 }

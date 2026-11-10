@@ -56,7 +56,8 @@ Sources (2025-2026, vendor surveys and filings; treat as indicative):
 | Clients' troubles | BusinessSystem.Troubles/Fail/Failures, Network.StopWork | A hashed chance a day by rating (B 0.15%, C 0.9%; not in the first five days, nor an opening client in its first term); two days without paying, then administration: what it owes is written off less 45% the lien brings back the next day, its contracts end at every site with no reputation lost, it stays away 21 days |
 | Real costs | BusinessSystem.Run, PayMonthAhead | Rent, rates, insurance (accident-priced), utilities (seasonal), upkeep, systems, forklift leases accrue each tick into the day's costs; the daily ones are paid at midnight, rent/rates/insurance a month ahead; the chargers' electricity as before |
 | Payroll | StaffSystem.PayWages | The wage bill accrues as before but is paid at midnight with the employer's on-costs (22% on own staff and the office) |
-| Pricing | BusinessSystem.PriceTerms/RenewTerms | New offers, opening clients and renewals: market rate (0.8), price index, C-rated pays 5% more; a quarter of the value as a fixed daily charge; renewals indexed |
+| Pricing | BusinessSystem.PriceTerms/RenewTerms | New offers and renewals: market rate (0.8 of classic), price index, C-rated pays 5% more; a quarter of the value as a fixed daily charge; renewals indexed. A site's opening clients keep the rates they came with, as a fixed charge plus per pallet |
+| Re-tendering | BusinessSystem.Retender | At renewal a client may put its work out to tender (bulk 60%, steady 30%, express 15%, a hash): the renewal is priced at a rival's 2-6% lower quote, told on a warning and on the offer card |
 | Pay review | BusinessSystem.PayReview | Each April: market pay and the price list rise; Pay.Wage follows |
 | People | `Systems/BusinessStaff.cs` | Resignations at midnight (at most two a site a day, none in the first three days); the roster recruits for a post with a lead time and a fee on hire; agency temps cover floor posts meanwhile (Staff tab switch); office desks wait |
 | The accounts | `UiModel/BusinessViews.cs`, `Game/HudFinance.cs` | Company tab, first: the month's P&L (revenue by kind, credits, direct costs, gross margin, overheads, EBITDA, depreciation of a year's investment, interest, operating profit; last month too), cash and the bank with a seven-day forecast, debtors with Stop work, client margins (direct costs by pallets, overheads by billing), key figures (revenue and cost a pallet, labour share, EBITDA margin vs a big firm's 7%, debtor days, overdue share). Performance → Finances adds "Cash timing: invoices, payroll & rent" so the cash change still adds up to the dollar |
@@ -67,18 +68,32 @@ Sources (2025-2026, vendor surveys and filings; treat as indicative):
 
 ## Calibration
 
-Career runs (unit start, grow, network, 7 game days), real books:
+The career bot (`wareflow-sim career 336 <seed> 0.85 24 unit <cards> <policy> network --business`), 14 game days from
+the small unit, real books against classic:
 
-| Run | Revenue (Oct) | EBITDA | Labour share | Lowest cash | End |
-| --- | --- | --- | --- | --- | --- |
-| seed 20481, cards left to default | $157k | 29% | 47% | about −$19k (limit −$49k) | fine |
-| seed 777, cards left to default | $131k | 24% | 62% (Nov day 1) | about −$7k | fine |
-| seed 20481, every incident paid | $150k | 0% | 58% | about −$7k | fine |
+| Run | October EBITDA | November EBITDA | Revenue, 14 days (classic) | Lowest cash (classic) | End cash (classic) | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 20481, cards left to default, grow | 32% | 31% | $468k ($835k) | −$23.5k ($2.5k) | $19.6k ($430k) | |
+| 777, default, grow | 24% | 17% | $407k ($801k) | −$19.8k ($4.2k) | $2.0k ($398k) | Larkspur Post failed day 14 owing $7.8k; a dock jam on day 13 (over-signing) collapsed reputation |
+| 31337, default, grow | 33% | 22% | $442k | −$18.2k | $7.5k | Clearwater Clinic failed day 11 owing $15.9k |
+| 20481, default, expand (Riverside opened at 80 h) | 40% | 27% | $823k | −$47.2k | −$34.5k (within the limit) | |
+| 20481, every incident paid, grow | −5% | −15% | $305k ($395k) | −$23.8k (−$8.6k) | −$18.1k ($4.5k) | alive, as on classic |
+| 777, every incident paid, hybrid | 8% | −29% | $295k ($902k) | −$22.9k | −$20.4k (classic: game over) | |
 
-Classic careers are unchanged: the same career run before and after is identical line for line.
+What it shows: labour is now the biggest cost (about half of revenue on a well-run site), a well-run site makes a quarter
+or so of its revenue before interest and depreciation, a careless one loses money, and growth is paced by cash: the bot
+buys upgrades only from cash in hand, and on the real books a week or two of revenue is tied up in invoices, so it grows
+about half as fast as on the classic books. No career ended in 14 days on the real books.
+
+Classic careers are unchanged: the same career run before and after is identical line for line, and the gates (tests,
+acceptance, peaks against baseline-hub.json) pass with no fixture or baseline re-recorded.
 
 ## Open questions for Andrew
 
-1. **Real margins.** The real business lands a well-run site at ~25-30% EBITDA and a careless one at break-even. A real
-   firm makes ~7%. Going there means fewer or cheaper incident cards on the real books as well; recommended to leave as is.
-2. **Default at New game.** Real business is picked by default; Classic is one click away. Recommended to keep.
+1. **Real margins.** The real business lands a well-run site at roughly a quarter of revenue before interest and
+   depreciation and a careless one at a loss; a real firm makes about 7%. Going all the way means fewer or cheaper
+   incident cards on the real books too (the operations thread's area). Recommended: leave as is.
+2. **Growth pace.** On the real books cash is tied up in invoices, so a career grows about half as fast as on the
+   classic books (the bot's revenue over 14 days: $470k against $835k). Recommended: leave as is; if it feels slow in
+   play, the bank's advance (80%) or the payment terms are the levers.
+3. **Default at New game.** Real business is picked by default; Classic is one click away. Recommended: keep.
