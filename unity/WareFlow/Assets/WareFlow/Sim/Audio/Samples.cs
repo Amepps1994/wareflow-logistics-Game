@@ -133,7 +133,27 @@ namespace WareFlow.Sim.Audio
             ["night-ambience"] = 15,
         };
 
-        /// <summary>Every distinct file the game loads, the one-shots' first, then the loops', then the site's life, each once.</summary>
+        /// <summary>
+        /// The road's traffic (world pass, November 2026): cars and lorries going by (one-shots started so their loudest
+        /// moment, TRAFFIC_PASS_PEAK seconds in, falls as the vehicle passes the view) and the distant road's hum (a loop,
+        /// its length in TRAFFIC_LOOP_SECONDS). The game's traffic layer plays them (Game/GameAudioTraffic.cs);
+        /// scripts/build-audio-traffic.py makes them.
+        /// </summary>
+        public static readonly IReadOnlyList<string> TRAFFIC_FILES = new[] { "car-pass", "car-pass-2", "lorry-pass", "road-distant" };
+
+        public static readonly IReadOnlyDictionary<string, double> TRAFFIC_LOOP_SECONDS = new Dictionary<string, double>
+        {
+            ["road-distant"] = 12,
+        };
+
+        public static readonly IReadOnlyDictionary<string, double> TRAFFIC_PASS_PEAK = new Dictionary<string, double>
+        {
+            ["car-pass"] = 3.5,
+            ["car-pass-2"] = 3.5,
+            ["lorry-pass"] = 5.0,
+        };
+
+        /// <summary>Every distinct file the game loads, the one-shots' first, then the loops', then the site's life and the road's traffic, each once.</summary>
         public static List<string> SampleFiles()
         {
             var o = new List<string>();
@@ -144,6 +164,7 @@ namespace WareFlow.Sim.Audio
                 if (!string.IsNullOrEmpty(f) && !o.Contains(f)) o.Add(f);
             }
             foreach (var f in LIFE_FILES) if (!o.Contains(f)) o.Add(f);
+            foreach (var f in TRAFFIC_FILES) if (!o.Contains(f)) o.Add(f);
             return o;
         }
 

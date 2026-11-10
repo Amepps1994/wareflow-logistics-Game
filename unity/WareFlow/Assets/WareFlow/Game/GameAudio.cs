@@ -212,6 +212,8 @@ namespace WareFlow.Game
             StartPending();
             // the site's life: day and night, the hall, reversing alarms, air brakes and the rest (GameAudioLife)
             StartLife();
+            // the road's traffic: the distant hum and vehicles going by (GameAudioTraffic)
+            StartTraffic();
         }
 
         void ReadSettings()
@@ -265,6 +267,7 @@ namespace WareFlow.Game
             foreach (var e in runner.frameEffects)
                 if (e is SoundEffect se && (!runner.InTitle || (se.x != null && se.z != null)) && !LifeReplaces(se.id)) Play(se.id, se.x, se.z);
             UpdateLife(s, dt);
+            UpdateTraffic(s, dt);
         }
 
         /// <summary>
@@ -531,6 +534,7 @@ namespace WareFlow.Game
             }
             foreach (var s in slots) sb.Append($"voice {s.kind} {s.index}: {s.id ?? "-"} {s.gain:0.###} pan {s.pan:0.##} pitch {s.pitch:0.##}\n");
             sb.Append(LifeDebug());
+            sb.Append(TrafficDebug());
             return sb.ToString();
         }
     }
