@@ -86,9 +86,51 @@ namespace WareFlow.Sim.UiModel
         public string text;
     }
 
+    /// <summary>A client's open ask for more on its card in the Contracts tab (VolumeSystem).</summary>
+    public sealed class VolumeAskView
+    {
+        public string contractId;
+        public string client;
+        /// <summary>"Brightway wants to send 30% more…" with what it brings a day.</summary>
+        public string text;
+        /// <summary>The busiest hour now and with the extra work ("busiest hour 74% → 91% of what the forklifts can move").</summary>
+        public string load;
+        public Tone tone;
+        /// <summary>"answer within 2 h 40 min".</summary>
+        public string time;
+        public string betterLabel;
+        public string betterHint;
+    }
+
     /// <summary>The views of how the player runs a site (gameplay depth, round 3). Read-only.</summary>
     public static class PolicyViews
     {
+        /// <summary>The open ask on a contract, or null.</summary>
+        public static VolumeAskView Ask(GameState s, string contractId)
+        {
+            var c = s.contracts.active[contractId ?? ""];
+            if (c?.ask == null || c.ask.answer != null || c.status != ContractStatus.active) return null;
+            string pct = $"{Js.S(JsMath.Round(c.ask.share * 100))}%";
+            var now = ContractSystem.WorkloadOf(s);
+            var with = ContractSystem.WorkloadOf(s, VolumeSystem.Extra(c));
+            double a = JsMath.Round(now.peak * 100), b = JsMath.Round(with.peak * 100);
+            string what = with.peakDocks >= with.peakForklifts ? "the doors" : "the forklifts";
+            var tone = b >= 100 ? Tone.bad : b >= Capacity.LOAD_MARK * 100 ? Tone.warn : Tone.good;
+            double left = Format.GameMinutes(c.ask.until - s.time);
+            string more = Js.S(JsMath.Round((Volume.VOLUME.betterRate - 1) * 100));
+            return new VolumeAskView
+            {
+                contractId = c.id,
+                client = c.client,
+                text = $"{c.client} wants to send {pct} more deliveries and orders for the rest of the term, about {Format.FmtMoney(VolumeSystem.ExtraPerDay(c))} a day more at the same rates.",
+                load = $"Busiest hour {Js.S(a)}% → {Js.S(b)}% of what {what} can handle (estimate).{(b >= 100 ? " More than the site can take: trucks would queue and run late." : "")}",
+                tone = tone,
+                time = left >= 1 ? $"Answer within {Format.FmtDuration(left)}" : "Answer now",
+                betterLabel = $"Ask {more}% more a pallet",
+                betterHint = $"On the whole contract for the rest of the term. {c.client} agrees about {Js.S(JsMath.Round(VolumeSystem.BetterChance(s, c) * 100))}% of the time; if not, the extra work goes elsewhere.",
+            };
+        }
+
         public static HireView Hire(GameState s)
         {
             var v = new HireView { perDay = Config.Hire.HIRE.perDay, dayCost = HireSystem.DayCost(s), block = HireSystem.HireBlock(s) };

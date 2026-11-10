@@ -486,6 +486,8 @@ namespace WareFlow.Sim.Systems
                 rc.terms = offer.terms;
                 rc.endsAt += offer.terms.termDays * DAY_SIM_SECONDS;
                 rc.renewalOffered = false;
+                // a new term: the client may ask for more again (VolumeSystem)
+                rc.ask = null;
                 Remember(s, rc.client).goodTerms++;
                 Helpers.Record(ctx, NotificationSeverity.success, $"{rc.client} renewed", $"{offer.terms.termDays} more days at the new terms.");
                 ctx.fx.Add(new SoundEffect { id = SoundId.cash });

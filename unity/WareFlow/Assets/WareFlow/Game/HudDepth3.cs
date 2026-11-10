@@ -110,6 +110,30 @@ namespace WareFlow.Game
             parent.Add(box);
         }
 
+        /// <summary>A client's open ask for more on its card (Contracts tab): what it brings, the busiest hour with it, and the three answers.</summary>
+        void VolumeAskBox(VisualElement box, string contractId)
+        {
+            var s = runner.Net.Active.state;
+            var v = PolicyViews.Ask(s, contractId);
+            if (v == null) return;
+            var cmd = runner.Commands;
+            var note = NoteBox(box, Tone.info, v.text);
+            var load = StylePa.Text(v.load, Theme.FsCaption, StylePa.TextInk(v.tone), 600);
+            load.style.marginTop = 4;
+            note.Add(load);
+            var row = Ui.Row(6);
+            row.style.marginTop = 8;
+            row.style.flexWrap = Wrap.Wrap;
+            var yes = StylePa.Btn("Take it on", () => Ping(cmd.AnswerVolumeAsk(contractId, "yes")), StylePa.Kind.Primary);
+            var better = StylePa.Btn(v.betterLabel, () => Ping(cmd.AnswerVolumeAsk(contractId, "better")), StylePa.Kind.Secondary, true, v.betterHint);
+            var no = StylePa.Btn("Not this term", () => Ping(cmd.AnswerVolumeAsk(contractId, "no")), StylePa.Kind.Ghost);
+            Ui.Kids(row, yes, better, no);
+            note.Add(row);
+            var time = StylePa.Text($"{v.time}. {v.betterHint}", Theme.FsCaption, Theme.Ink500);
+            time.style.marginTop = 6;
+            note.Add(time);
+        }
+
         /// <summary>The person panel's Courses section: the course they took, or the ones open to them with their prices.</summary>
         void CourseSection(VisualElement c, GameState s, Sim.Commands.GameCommands cmd, string staffId)
         {

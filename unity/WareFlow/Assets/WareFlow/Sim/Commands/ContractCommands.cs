@@ -26,6 +26,13 @@ namespace WareFlow.Sim.Commands
             return r.ok ? Ok(r.message) : Fail(r.message);
         }
 
+        /// <summary>Answer a client's ask for more this term (VolumeSystem): "yes", "better" (a better rate) or "no".</summary>
+        public CommandResult AnswerVolumeAsk(string contractId, string answer)
+        {
+            var r = VolumeSystem.Answer(Ctx(), contractId, answer);
+            return r.ok ? Ok(r.message) : Fail(r.message);
+        }
+
         public CommandResult DeclineOffer(string offerId)
         {
             var r = ContractSystem.DeclineOffer(Ctx(), offerId);

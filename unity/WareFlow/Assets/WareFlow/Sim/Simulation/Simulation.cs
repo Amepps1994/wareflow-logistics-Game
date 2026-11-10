@@ -73,6 +73,7 @@ namespace WareFlow.Sim
             }
             var ctx = SimContext.Make(s, effects, dt);
             ContractSystem.Run(ctx);
+            VolumeSystem.Run(ctx);
             ScheduleSystem.Run(ctx);
             WeatherSystem.Run(ctx);
             EventSystem.Run(ctx);

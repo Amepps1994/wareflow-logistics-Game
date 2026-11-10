@@ -309,6 +309,8 @@ namespace WareFlow.Game
             CardTop(box, k.client, $"{k.category} · {string.Join(", ", k.products)}", k.status, k.tone);
             Flows(box, k.flows, k.daily);
             ServiceLine(box, k);
+            // gameplay depth, round 3 (HudDepth3): the client asking to send more this term
+            VolumeAskBox(box, id);
             if (k.offPeak != null)
             {
                 bool asking = askOffFor == id;
