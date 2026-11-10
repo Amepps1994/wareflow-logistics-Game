@@ -598,3 +598,51 @@ Not run: a person playing the new cards; a frame-rate bench (nothing new is draw
 Revert newest first. Saves made with the branch carry the new optional fields; 2.3 ignores fields it does not know
 when it loads them, except the four new card kinds (`sickCall`, `dockWorks`, `powerLimit`, `staffNotice`), which it
 could not read in an open card: settle open cards before going back.
+
+## 13. Round 3: new game elements (2026-11-10)
+
+On branch `claude/project-thread-c4w1h2` in `.worktrees\elements-3`, off main bb5b5c8 (2.3.0), built on Andrew's PC
+in one session beside three sibling threads (graphics, realism, gameplay depth). Report and pictures:
+[briefs/elements-3/README.md](../../briefs/elements-3/README.md). Nothing pushed.
+
+### 13.1 How the work was done
+
+1. Researched what other management and tycoon games use for long-term depth (research trees with exclusive branches,
+   rivals and yearly awards, scenarios with stars), and checked WareFlow's progression code for what it already had
+   (goals, milestones, achievements, the graded peak, daily targets, warned incidents, difficulty).
+2. Agreed the lane with the depth thread through the coordinator: new systems here, no pay, crews, training,
+   forklift hire, client volume, energy, slow stock or loans; one multiplier at the end of the accident chance.
+3. Every new record is missing until used and every new check returns before writing anything until it has something
+   to keep, so no parity recording moved; the rivals come from a hash of the seed, never the game's random numbers.
+4. Set the challenges' star targets from headless play-outs (`wareflow-sim challenge`); fixed what the pictures of a
+   week-long run showed (volume in the league score, promotion at a month's end, the first month local).
+
+### 13.2 What changed
+
+| Item | Where | Status |
+| --- | --- | --- |
+| Research programme | `Sim/Config/Research.cs`, `Sim/Systems/ResearchSystem.cs`; hooks in `Context.cs` (Make), `EventSystem.cs`, `SafetySystem.cs`, `ShipmentSystem.cs`, `ScheduleSystem.cs`; `Sim/Commands/ElementsCommands.cs`; `Elements/ResearchTests` | VERIFIED (tests, pictures) |
+| Trade league and awards | `Sim/Config/League.cs`, `Sim/Systems/LeagueSystem.cs`, `FinanceViews.IsReward`; `Elements/LeagueTests` | VERIFIED (tests, a week-long picture run) |
+| Challenges | `Sim/Config/Challenges.cs`, `Sim/Systems/ChallengeSystem.cs`, guards in `Network.cs`; `Game/ChallengeStore.cs`, `GameRunner.StartChallenge` (slot 4); `Elements/ChallengeTests`; `wareflow-sim challenge` | VERIFIED (tests, play-outs, pictures) |
+| Model and checks | `Sim/Model/Elements.cs` (Progress `partial`: research, league, challenge), `Sim/Simulation/NetworkElements.cs` (Network `partial`: slots 7, 13, 19), `NotificationLink.company` | VERIFIED (SaveCompatTests, SaveTests) |
+| HUD | `Game/HudCompany.cs` (Company tab), `Game/HudChallenges.cs` (title list, Overview card), `Game/HudElementsShot.cs` (HudShot steps); `HudPanel.cs`, `HudPages.cs`, `HudOverlays.cs`, `HudTopBar.cs`, `HudTitle.cs`, `HudSelectionFloor.cs` (glyphs) | VERIFIED (pictures) |
+
+### 13.3 Validation
+
+| Check | Result | Status |
+| --- | --- | --- |
+| Full suite (2750ad2) | 1189 passed, 25 skipped, 0 failed of 1214 (39 min); no recording moved | VERIFIED |
+| `Elements/` tests at the tip | 38 passed | VERIFIED |
+| `wareflow-sim acceptance` | 19/19 | VERIFIED |
+| `wareflow-sim peaks --baseline=tests/fixtures/peaks/baseline-hub.json` | gates pass; 36 of 36 runs identical to the baseline | VERIFIED |
+| `wareflow-sim challenge all --seeds=3` | turnaround, profit and volume targets set from it (brief) | VERIFIED |
+| Game code compiles against Unity 6000.6.8f1 | 0 errors | VERIFIED |
+| Windows player (e078eec), smoke, save check, Steam self-test | 177 MB; 0 errors; 5 of 5; 111 of 111 | VERIFIED |
+| HudShot pictures | 7 in `briefs/elements-3/pictures` | VERIFIED |
+
+Not run: a person playing the challenges; a frame-rate bench (only HUD pages are new).
+
+### 13.4 Rollback
+
+Revert newest first. 2.3 ignores the new optional records; a notice linked to the Company tab is the one thing it
+could not read (clear the bell first). The challenge save (`slot4.json`) and `challenges.json` are not read by 2.3.
