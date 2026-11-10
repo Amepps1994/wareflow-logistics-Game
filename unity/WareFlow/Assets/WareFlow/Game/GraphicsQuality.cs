@@ -49,7 +49,7 @@ namespace WareFlow.Game
             /// shader is heavy (surface detail, weather, sky), so on the Intel GPU that was about a quarter of High's frame.
             /// </summary>
             public int msaa;
-            /// <summary>Anti-aliasing in post-processing, for the presets without MSAA: SMAA on Balanced, FXAA on Low, temporal on High on integrated graphics.</summary>
+            /// <summary>Anti-aliasing in post-processing, for the presets without MSAA: SMAA on Balanced and on High on integrated graphics, FXAA on Low.</summary>
             public AntialiasingMode antialiasing;
             public AntialiasingQuality antialiasingQuality;
             /// <summary>
@@ -127,7 +127,7 @@ namespace WareFlow.Game
         /// <summary>
         /// The preset as this GPU draws it: as it is, but High on integrated graphics smooths its edges in post-processing
         /// instead of multisampling (<see cref="INTEGRATED_HIGH_AA"/>), so the renderer primes the depth (Preset.msaa): on the
-        /// Intel GPU at the bench's 15:00 that took High from about 72 to 100 fps, where 2.2.0 drew 94. A
+        /// Intel GPU at the bench's 15:00 that took High from about 72 to about 95 fps, where 2.2.0 drew 94. A
         /// `-wareflowAntialiasing taa|smaa|fxaa|none|msaa2|msaa4` on the command line sets the anti-aliasing for any preset,
         /// for pictures and the bench.
         /// </summary>
@@ -151,8 +151,12 @@ namespace WareFlow.Game
             return p;
         }
 
-        /// <summary>High's anti-aliasing on integrated graphics (<see cref="ForThisGpu"/>).</summary>
-        public const AntialiasingMode INTEGRATED_HIGH_AA = AntialiasingMode.TemporalAntiAliasing;
+        /// <summary>
+        /// High's anti-aliasing on integrated graphics (<see cref="ForThisGpu"/>): SMAA at high quality. On the Intel GPU
+        /// (High, 15:00) it cost about 1 ms where URP's temporal anti-aliasing cost about 3.5, as much as the multisampling
+        /// it replaces; the temporal one looked smoother on fine lines but would have given the gain back.
+        /// </summary>
+        public const AntialiasingMode INTEGRATED_HIGH_AA = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
         /// <summary>URP's contrast-adaptive sharpening after temporal anti-aliasing (0..1).</summary>
         const float TAA_SHARPENING = 0.3f;
 
@@ -309,7 +313,7 @@ namespace WareFlow.Game
                 data.stopNaN = false;
                 // URP's sharpening after DLSS (UpscalerChoice); the editor's pictures run no upscaler
                 UpscalerChoice.ApplyCamera(data, Application.isEditor ? UpscalerChoice.OFF : UpscalerChoice.Running, GameSettings.Sharpness);
-                // temporal anti-aliasing (High on integrated graphics): its best quality, and a touch of URP's sharpening
+                // temporal anti-aliasing (-wareflowAntialiasing taa): its best quality, and a touch of URP's sharpening
                 // against the softness of blending frames
                 if (data.antialiasing == AntialiasingMode.TemporalAntiAliasing)
                 {
