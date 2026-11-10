@@ -52,7 +52,7 @@ namespace WareFlow.Sim
             int last = League.MonthOf(lead.day) - 1;
             if (last < 0) return;
             if (progress.league != null && progress.league.closed >= last) return;
-            int division = LeagueSystem.DivisionNow(progress);
+            int division = LeagueSystem.DivisionNow(progress, last);
             var lg = progress.league ??= new LeagueState();
             var states = States;
             int seed = LeagueSystem.SeedOf(states);

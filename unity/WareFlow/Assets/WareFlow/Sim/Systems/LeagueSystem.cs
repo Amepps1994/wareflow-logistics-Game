@@ -103,10 +103,11 @@ namespace WareFlow.Sim.Systems
         }
 
         /// <summary>
-        /// The division this month is played in: the one set when the last month closed (the network level then), or for
-        /// a career's first month the network level now.
+        /// The division `month` is played in: the one set when the month before it closed (the network level then); with
+        /// none set, the local league for a career's first month (every career starts at level 1, and a level-up in it
+        /// is a promotion for the next), else the network level now (a career from before the league).
         /// </summary>
-        public static int DivisionNow(Progress p) => p.league?.division ?? League.DivisionOf(p.level);
+        public static int DivisionNow(Progress p, int month) => p.league?.division ?? (month == 0 ? 0 : League.DivisionOf(p.level));
 
         /// <summary>The seed the league's rivals are made from: the career's (its first site's).</summary>
         public static int SeedOf(IList<GameState> states) => states.Count > 0 ? states[0].seed : 0;

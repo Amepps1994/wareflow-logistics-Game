@@ -206,15 +206,22 @@ namespace WareFlow.Sim.Tests.Elements
             Assert.Equal(1, League.DivisionOf(2));
             Assert.Equal(1, League.DivisionOf(3));
             Assert.Equal(2, League.DivisionOf(4));
+            // a career's first month is the local league's, whatever the level reached in it
             var n = Career();
             n.progress.level = 3;
+            Assert.Equal(0, LeagueSystem.DivisionNow(n.progress, 0));
             At(n, 8, 40, 0);
             n.CheckLeague();
-            Assert.Equal(1, n.progress.league.months[0].division);
+            Assert.Equal(0, n.progress.league.months[0].division);
             Assert.Equal(1, n.progress.league.division);
+            Assert.Contains(n.Active.state.notifications, x => x.title == "Promoted to the Regional Logistics League");
+            // a career from before the league, first closing a later month, plays at its level
+            var old = Career();
+            old.progress.level = 3;
+            Assert.Equal(1, LeagueSystem.DivisionNow(old.progress, 3));
             // a level-up during November: November stays in the Regional league, December is the National one
             n.progress.level = 4;
-            Assert.Equal(1, LeagueSystem.DivisionNow(n.progress));
+            Assert.Equal(1, LeagueSystem.DivisionNow(n.progress, 1));
             Assert.Contains("Promoted", ElementsViews.League(n.States, n.progress, n.Active.state).standing);
             At(n, 15, 40, 0, 8);
             n.CheckLeague();

@@ -177,7 +177,7 @@ namespace WareFlow.Sim.UiModel
                 return v;
             }
             int month = Config.League.MonthOf(lead.day);
-            int division = LeagueSystem.DivisionNow(p);
+            int division = LeagueSystem.DivisionNow(p, month);
             var div = Config.League.DIVISIONS[division];
             int seed = LeagueSystem.SeedOf(states);
             var company = LeagueSystem.CompanyMonth(states, month);
