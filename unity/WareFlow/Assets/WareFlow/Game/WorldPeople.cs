@@ -116,9 +116,9 @@ namespace WareFlow.Game
         /// A person's mesh in their clothes, skin and hair (cached by all of them): at rest, every part on its bone. `lod` 1
         /// is the lighter one, with fewer facets and without the face's small parts.
         /// </summary>
-        static Mesh PersonMesh(string vest, string skin, string hair, bool desk, int style, int lod)
+        static Mesh PersonMesh(string vest, string skin, string hair, bool desk, int style, int lod, bool hat = true)
         {
-            string key = $"person:{vest}:{skin}:{hair}:{desk}:{style}:{lod}";
+            string key = $"person:{vest}:{skin}:{hair}:{desk}:{style}:{lod}{(hat ? "" : ":bare")}";
             if (personMeshes.TryGetValue(key, out var hit) && hit != null) return hit;
             bool fine = lod == 0;
             int seg = fine ? 8 : 5;
@@ -206,7 +206,7 @@ namespace WareFlow.Game
             b.Sphere(1, -0.02f, 1.655f, 0, hair, fine ? 12 : 7, fine ? 8 : 5, PO(sx: 0.104f * hairScale, sy: 0.112f * hairScale, sz: 0.085f * hairScale));
             if (style == 1) b.Sphere(1, -0.115f, 1.63f, 0, hair, fine ? 8 : 5, fine ? 6 : 4, PO(sx: 0.045f, sy: 0.05f, sz: 0.045f));
             if (style == 3) b.Sphere(1, -0.07f, 1.53f, 0, hair, fine ? 8 : 5, fine ? 6 : 4, PO(sx: 0.055f, sy: 0.09f, sz: 0.075f));
-            if (!desk)
+            if (!desk && hat)
             {
                 b.surface = Surface.Plastic;
                 // the hard hat: a glossy shell shading down from a bright crown, its rim, the peak at the front, the ridge
@@ -332,7 +332,7 @@ namespace WareFlow.Game
         }
 
         /// <summary>A person's rig and its two meshes (near and far, under a LODGroup), standing at rest under its parent.</summary>
-        static PersonView BuildPerson(Transform parent, string name, string key, string vest, string skin, string hair, bool desk, int style, float scale)
+        static PersonView BuildPerson(Transform parent, string name, string key, string vest, string skin, string hair, bool desk, int style, float scale, bool hat = true)
         {
             var v = new PersonView { key = key, scale = scale };
             v.root = new GameObject(name).transform;
@@ -363,8 +363,8 @@ namespace WareFlow.Game
                 r.receiveShadows = true;
                 return r;
             }
-            var near = Skin("person", PersonMesh(vest, skin, hair, desk, style, 0));
-            var far = Skin("person far", PersonMesh(vest, skin, hair, desk, style, 1));
+            var near = Skin("person", PersonMesh(vest, skin, hair, desk, style, 0, hat));
+            var far = Skin("person far", PersonMesh(vest, skin, hair, desk, style, 1, hat));
             var lod = v.root.gameObject.AddComponent<LODGroup>();
             lod.SetLODs(new[] { new LOD(PERSON_LOD, new[] { near }), new LOD(0, new[] { far }) });
             lod.localReferencePoint = new Vector3(0, 0.9f, 0);
@@ -532,6 +532,8 @@ namespace WareFlow.Game
                 var pose = work?.pose;
                 float nod = pose == WorkPose.scan && !calm ? Mathf.Sin((float)(s.time * SCAN_RATE) + NumberOf(m.id)) * SCAN_NOD : 0;
                 Pose(v, walking, seated, driver, desk, bench, pose, phase, nod);
+                // on the floor they keep an eye on a forklift driving close by (WorldVehicleSignals)
+                if (!seated && !calm) GlanceAtForklifts(s, m.id, v, x, z, h + turn, m.indoor, !walking && pose == null);
             }
             List<string> gone = null;
             foreach (var kv in personViews) if (!seen.Contains(kv.Key)) (gone ??= new List<string>()).Add(kv.Key);

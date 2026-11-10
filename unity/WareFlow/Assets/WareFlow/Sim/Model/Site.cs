@@ -248,6 +248,25 @@ namespace WareFlow.Sim
         /// <summary>Signed before the player took over (the site's opening clients).</summary>
         public bool starter;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public OffPeakChange offPeakChange;
+        /// <summary>The client's ask for more this term (Config.Volume), open or answered; missing until it asks, and again after a renewal.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public VolumeAsk ask;
+        /// <summary>A key account: its work goes ahead of other clients' (Config.KeyAccounts); missing on any other.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? key;
+    }
+
+    /// <summary>A client's ask to send more work for the rest of its term (Config.Volume, Systems.VolumeSystem).</summary>
+    public sealed class VolumeAsk
+    {
+        /// <summary>How much more: a share of its deliveries and orders a day (0.25 is a quarter more).</summary>
+        public double share;
+        /// <summary>When it asked, and when it takes the work elsewhere if nobody answers (sim times).</summary>
+        public double at;
+        public double until;
+        /// <summary>
+        /// Missing while open; then "yes" (taken on), "better" (taken on at a better rate), "refused" (it would not pay more:
+        /// the work went elsewhere), "no" (let pass) or "lapsed" (nobody answered).
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string answer;
     }
 
     public sealed class ContractOffer

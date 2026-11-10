@@ -134,8 +134,8 @@ namespace WareFlow.Sim.Systems
                 var crew = Members(s).Filter(m => m.shift == shift && m.role == r && !m.dismissed);
                 if (crew.Count > want) crew = crew.GetRange(0, Math.Max(0, want));
                 double a = 0;
-                foreach (var m in crew) a += MemberWage(m);
-                sum += a + Math.Max(0, want - crew.Count) * WageRate(r, shift);
+                foreach (var m in crew) a += Pay.Wage(s, m);
+                sum += a + Math.Max(0, want - crew.Count) * WageRate(r, shift) * Pay.Of(s).wages;
             }
             return sum;
         }
@@ -193,7 +193,8 @@ namespace WareFlow.Sim.Systems
                 dismissed = false,
                 dismissedAt = NOT_DISMISSED,
                 trait = trait,
-                xp = Math.Max(TRAIT_BY_ID[trait].startXp ?? 0, s.upgrades.Get(UpgradeId.trainingCentre) >= 2 ? TRAINING_CENTRE.hireXp : 0),
+                // (pay above the market draws applicants with some experience to the floor: Config.Pay)
+                xp = Math.Max(Math.Max(TRAIT_BY_ID[trait].startXp ?? 0, s.upgrades.Get(UpgradeId.trainingCentre) >= 2 ? TRAINING_CENTRE.hireXp : 0), StaffRoles.IsFloor(role) ? Pay.Of(s).hireXp : 0),
             };
             s.staff[id] = m;
             PayrollChanged(s);
@@ -329,7 +330,7 @@ namespace WareFlow.Sim.Systems
         }
 
         /// <summary>How fast a sorter scans and labels pallets: skill, trait and welfare, and twice as fast with the automated sorter.</summary>
-        public static double SortPace(GameState s, StaffMember m) => PaceOf(m) * (TraitOf(m).sort ?? 1) * WelfarePace(s) * (s.upgrades.Get(UpgradeId.automatedSorting) > 0 ? 2 : 1);
+        public static double SortPace(GameState s, StaffMember m) => PaceOf(m) * (EffectsOf(m).sort ?? 1) * PolicySystem.CrewPace(s) * (s.upgrades.Get(UpgradeId.automatedSorting) > 0 ? 2 : 1);
 
         /// <summary>Gate check-in/out time multiplier from the clerks on duty (how many, and how quick they are).</summary>
         public static double GateFactor(GameState s)
@@ -341,7 +342,7 @@ namespace WareFlow.Sim.Systems
             {
                 if (m.role != StaffRole.clerk || m.status != StaffStatus.working || !(m.post is PostGate)) continue;
                 n++;
-                speed += PaceOf(m) * (TraitOf(m).gate ?? 1) * WelfarePace(s);
+                speed += PaceOf(m) * (EffectsOf(m).gate ?? 1) * PolicySystem.CrewPace(s);
             }
             if (n == 0) return STAFF.gateNoClerk;
             return (n == 1 ? STAFF.gateOneClerk : STAFF.gateTwoClerks) / (speed / n);
@@ -367,6 +368,9 @@ namespace WareFlow.Sim.Systems
             int level = s.upgrades.Get(UpgradeId.breakroom);
             if (level > 0) reasons.Add(new WelfareReason { label = level >= 2 ? "Welfare suite" : "Staff breakroom", delta = WELFARE.breakroom[Math.Min(2, level)] });
             if (OfficeEffects.Of(s).staffed[OfficeRole.manager] > 0) reasons.Add(new WelfareReason { label = "Operations manager", delta = WELFARE.manager });
+            // the site's pay against the local market (Config.Pay; nothing at the market rate)
+            var pay = Pay.Of(s);
+            if (pay.welfare != 0) reasons.Add(new WelfareReason { label = pay.label, delta = pay.welfare });
             int road = s.carPark?.overflowToday ?? 0;
             if (road > 0) reasons.Add(new WelfareReason { label = $"{road} parked on the road today", delta = -Math.Min(WELFARE.roadCap, road * WELFARE.roadEach) });
             int onBreak = 0;
@@ -396,8 +400,30 @@ namespace WareFlow.Sim.Systems
 
         public static TraitDef TraitOf(StaffMember m) => TRAIT_BY_ID.TryGetValue(m.trait, out var t) ? t : NO_TRAIT;
 
+        /// <summary>Their own trait and a course's strength together (Config.Courses), one multiplier per effect, made once per pair.</summary>
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<(StaffTraitId, StaffTraitId), TraitDef> withCourse = new System.Collections.Concurrent.ConcurrentDictionary<(StaffTraitId, StaffTraitId), TraitDef>();
+
+        static double? Both(double? a, double? b) => a == null && b == null ? (double?)null : (a ?? 1) * (b ?? 1);
+
+        /// <summary>
+        /// What someone's strengths do to their work: their trait, and the strength a course taught them on top
+        /// (StaffMember.course). Labels and texts stay their own trait's (TraitOf).
+        /// </summary>
+        public static TraitDef EffectsOf(StaffMember m)
+        {
+            var own = TraitOf(m);
+            if (m.course == null || !TRAIT_BY_ID.TryGetValue(m.course.Value, out var c)) return own;
+            return withCourse.GetOrAdd((m.trait, c.id), _ => new TraitDef
+            {
+                id = own.id, label = own.label, text = own.text, roles = own.roles, weight = own.weight, shift = own.shift, startXp = own.startXp,
+                drive = Both(own.drive, c.drive), handling = Both(own.handling, c.handling), drain = Both(own.drain, c.drain),
+                door = Both(own.door, c.door), gate = Both(own.gate, c.gate), sort = Both(own.sort, c.sort), walk = Both(own.walk, c.walk),
+                pace = Both(own.pace, c.pace), learn = Both(own.learn, c.learn), office = Both(own.office, c.office),
+            });
+        }
+
         /// <summary>How much faster than a rookie someone does all their work (level and trait).</summary>
-        public static double PaceOf(StaffMember m) => SKILL.pace[SkillLevel(m.xp) - 1] * (TraitOf(m).pace ?? 1);
+        public static double PaceOf(StaffMember m) => SKILL.pace[SkillLevel(m.xp) - 1] * (EffectsOf(m).pace ?? 1);
 
         static readonly OperatorPaceInfo ROOKIE_PACE = new OperatorPaceInfo { drive = 1, handling = 1, drain = 1 };
 
@@ -406,8 +432,8 @@ namespace WareFlow.Sim.Systems
         {
             var d = DriverOf(s, f);
             if (d == null) return ROOKIE_PACE;
-            var t = TraitOf(d);
-            double p = PaceOf(d) * WelfarePace(s);
+            var t = EffectsOf(d);
+            double p = PaceOf(d) * PolicySystem.CrewPace(s);
             return new OperatorPaceInfo { drive = p * (t.drive ?? 1), handling = p * (t.handling ?? 1), drain = t.drain ?? 1 };
         }
 
@@ -415,14 +441,14 @@ namespace WareFlow.Sim.Systems
         public static double DoorPace(GameState s, string dockId)
         {
             var c = CheckerAt(s, dockId);
-            return c != null ? PaceOf(c) * (TraitOf(c).door ?? 1) * WelfarePace(s) : 1;
+            return c != null ? PaceOf(c) * (EffectsOf(c).door ?? 1) * PolicySystem.CrewPace(s) : 1;
         }
 
         /// <summary>Experience gained per hour at the post (trait and training centre; the floor learns faster under an operations manager).</summary>
         public static double LearnRate(GameState s, StaffMember m)
         {
             double coaching = Office.IsOfficeRole(m.role) ? 1 : OfficeEffects.Of(s).learn;
-            return (TraitOf(m).learn ?? 1) * (s.upgrades.Get(UpgradeId.trainingCentre) >= 1 ? TRAINING_CENTRE.learnRate : 1) * coaching;
+            return (EffectsOf(m).learn ?? 1) * (s.upgrades.Get(UpgradeId.trainingCentre) >= 1 ? TRAINING_CENTRE.learnRate : 1) * coaching;
         }
 
         /// <summary>What training this person up one level costs, or null when they are an expert already.</summary>
@@ -1622,7 +1648,7 @@ namespace WareFlow.Sim.Systems
             m.yieldTo = null;
             m.heading = MathUtil.ApproachAngle(m.heading, JsMath.Atan2(dz, dx), STAFF.turnRate * dt);
             // rain, snow and heat slow a walk across the yard; indoors the pace is the same in any weather
-            m.speed = Math.Min(STAFF.walkSpeed * (TraitOf(m).walk ?? 1) * (m.indoor ? 1 : ctx.mods.walk), m.speed + 3 * dt);
+            m.speed = Math.Min(STAFF.walkSpeed * (EffectsOf(m).walk ?? 1) * (m.indoor ? 1 : ctx.mods.walk), m.speed + 3 * dt);
             double step = Math.Min(m.speed * dt, d);
             m.x += (dx / d) * step;
             m.z += (dz / d) * step;
@@ -1849,7 +1875,7 @@ namespace WareFlow.Sim.Systems
             foreach (var m in Members(s))
             {
                 if (m.status == StaffStatus.offsite) continue;
-                rate += MemberWage(m);
+                rate += Pay.Wage(s, m);
                 here++;
             }
             st.hoursToday = (st.hoursToday ?? 0) + (here * dt) / GAME_HOUR;
@@ -1951,7 +1977,9 @@ namespace WareFlow.Sim.Systems
                     if (WarningSystem.Away(s, m))
                         return m.off == StaffOff.rest
                             ? $"On a rest day: back for the next {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift after {Format.ClockString(m.offUntil.Value)}"
-                            : $"Off sick: back for the next {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift after {Format.ClockString(m.offUntil.Value)}";
+                            : m.off == StaffOff.course
+                                ? $"Away on a course: back for the next {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift after {Format.ClockString(m.offUntil.Value)}"
+                                : $"Off sick: back for the next {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift after {Format.ClockString(m.offUntil.Value)}";
                     return m.dismissed ? "At home, off the roster" : $"Off duty until the {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift";
                 case StaffStatus.arriving:
                 {

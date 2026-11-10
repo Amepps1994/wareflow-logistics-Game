@@ -86,6 +86,8 @@ namespace WareFlow.Game
             BuildFloorWear(L);
             BuildYardWear(sim.state.siteId, L.hub);
             ApplyGraphics();
+            // the sky's occlusion measured again from the new world on the next frame (WorldSkyOcclusion)
+            SkyOcclusionDirty();
         }
 
         /// <summary>What the static world is built from: the layout, the upgrades that add furniture (the automated sorter, the breakroom) and the Graphics setting's world detail.</summary>
@@ -173,6 +175,8 @@ namespace WareFlow.Game
             PostStack.Night = light.night;
             // the surface detail's textures drawn again if the GPU lost them
             SurfaceTextures.Tick();
+            // how much sky each point sees, measured again every couple of seconds for the stock (WorldSkyOcclusion)
+            UpdateSkyOcclusion(GetLayout(sim.state));
         }
 
         /// <summary>Put every moving thing where the simulation has it, `alpha` of the way from the last tick to this one.</summary>
@@ -184,6 +188,8 @@ namespace WareFlow.Game
             SyncVehicles(s, alpha);
             SyncPalletModels(s, L, alpha);
             SyncPeopleModels(s, alpha);
+            // the world's own life: drivers on foot at the doors (WorldDrivers), birds (WorldBirds)
+            SyncLife(s, L);
             UpdateShell(s, Time.unscaledDeltaTime, Camera.main != null ? Camera.main.transform.forward : Vector3.forward, wantInterior);
             PoseDockGear(s, alpha);
             UpdateWear();

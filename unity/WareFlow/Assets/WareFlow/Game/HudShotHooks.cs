@@ -19,6 +19,10 @@ namespace WareFlow.Game
         {
             switch (what)
             {
+                case "depth":
+                    // gameplay depth, round 3 (HudDepth3.ShotDepth3): "depth:pay:above", "depth:hire", "depth:ask", ...
+                    ShotDepth3(arg);
+                    return true;
                 case "account":
                     if (arg == "off") CloseAccount();
                     else OpenAccount(arg == "editor" ? AccountView.editor : AccountView.menu);

@@ -537,6 +537,8 @@ namespace WareFlow.Game
                 Ui.Kids(row, swatch, Ui.Grow(name), qty, end);
                 body.Add(row);
             }
+            // gameplay depth, round 3 (HudDepth3): a running client's products sitting unordered in the racks
+            SlowStockSection(c, s);
             StorageSection(c, s);
         }
 

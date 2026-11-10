@@ -213,10 +213,12 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? noticeUntil;
         /// <summary>Raises given to keep them, in dollars per hour before the shift premium (MoraleSystem).</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? raise;
+        /// <summary>A second strength learnt on a course (Config.Courses), on top of their own trait; missing until they take one.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public StaffTraitId? course;
     }
 
-    /// <summary>Why someone is away from their shift (StaffMember.off).</summary>
-    public enum StaffOff { sick, rest }
+    /// <summary>Why someone is away from their shift (StaffMember.off): off sick, a rest day, or away on a course (Config.Courses).</summary>
+    public enum StaffOff { sick, rest, course }
 
     /// <summary>Agency temps standing in for one shift in one floor role (a sick call's cover, WarningSystem), until a sim time.</summary>
     public sealed class AgencyCover

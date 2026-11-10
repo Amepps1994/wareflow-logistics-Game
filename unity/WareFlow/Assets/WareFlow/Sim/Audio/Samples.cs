@@ -120,7 +120,20 @@ namespace WareFlow.Sim.Audio
             return d;
         }
 
-        /// <summary>Every distinct file the game loads, the one-shots' first and then the loops', each once.</summary>
+        /// <summary>
+        /// The site's life (realism pass, November 2026): the day's birdsong and the night's bed (loops, their lengths in
+        /// LIFE_LOOP_SECONDS) and a truck's cab door. The game's life layer plays them (Game/GameAudioLife.cs), not the
+        /// soundscape; scripts/build-audio-life.py makes them.
+        /// </summary>
+        public static readonly IReadOnlyList<string> LIFE_FILES = new[] { "birds-day", "night-ambience", "cab-door" };
+
+        public static readonly IReadOnlyDictionary<string, double> LIFE_LOOP_SECONDS = new Dictionary<string, double>
+        {
+            ["birds-day"] = 16,
+            ["night-ambience"] = 15,
+        };
+
+        /// <summary>Every distinct file the game loads, the one-shots' first, then the loops', then the site's life, each once.</summary>
         public static List<string> SampleFiles()
         {
             var o = new List<string>();
@@ -130,6 +143,7 @@ namespace WareFlow.Sim.Audio
                 var f = LOOP_FILES[ch];
                 if (!string.IsNullOrEmpty(f) && !o.Contains(f)) o.Add(f);
             }
+            foreach (var f in LIFE_FILES) if (!o.Contains(f)) o.Add(f);
             return o;
         }
 
