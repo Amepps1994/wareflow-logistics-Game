@@ -174,8 +174,6 @@ namespace WareFlow.Game.EditorTools
                         if (view != null) view.debugWeather = Enum.TryParse<WeatherKind>(kv[1], out var wk) ? wk : (WeatherKind?)null;
                     }
                     else if (kv[0] == "heat") hud.SetHeatmap(kv[1] == "on");
-                    // the world alone in the pictures that follow ("hud:off"), for comparing how it is drawn; "hud:on" back
-                    else if (kv[0] == "hud") hudOff = kv[1] == "off";
                     // the Graphics setting for the pictures that follow ("graphics:ultra", high, balanced, low), as Settings
                     // changes it (only the camera's and the scene's parts: the editor keeps its own render pipeline asset)
                     else if (kv[0] == "graphics") GameSettings.Set("graphics", kv[1]);
@@ -194,6 +192,64 @@ namespace WareFlow.Game.EditorTools
                         // the walls and roof for a picture: on, off or auto ("cutaway:setting" goes back to the player's)
                         var view = runner.GetComponent<WorldView>();
                         if (view != null) view.debugCutaway = kv[1] == "setting" ? null : kv[1];
+                    }
+                    else if (kv[0] == "hud") hudOff = kv[1] == "off";
+                    else if (kv[0] == "stats")
+                    {
+                        // triangles by part of the world (each renderer's mesh, grouped by its own or its top object's name), largest first
+                        var view = runner.GetComponent<WorldView>();
+                        var sums = new System.Collections.Generic.Dictionary<string, (long tris, int count)>();
+                        long total = 0;
+                        foreach (var r in view.GetComponentsInChildren<Renderer>(false))
+                        {
+                            var mfl = r.GetComponent<MeshFilter>();
+                            Mesh m = r is SkinnedMeshRenderer sk ? sk.sharedMesh : mfl != null ? mfl.sharedMesh : null;
+                            if (m == null || !r.enabled) continue;
+                            long tc = 0;
+                            for (int i = 0; i < m.subMeshCount; i++) tc += (long)m.GetIndexCount(i) / 3;
+                            var top = r.transform;
+                            while (top.parent != null && top.parent != view.transform && top.parent.parent != view.transform) top = top.parent;
+                            string key = (r is SkinnedMeshRenderer ? "person/" + r.name : top.name.StartsWith("TRK") ? "truck/" + r.name : top.name.StartsWith("FL") ? "forklift/" + r.name : top.name + "/" + r.name);
+                            sums.TryGetValue(key, out var v);
+                            sums[key] = (v.tris + tc, v.count + 1);
+                            total += tc;
+                        }
+                        var list = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, (long tris, int count)>>(sums);
+                        list.Sort((a, b) => b.Value.tris.CompareTo(a.Value.tris));
+                        Debug.Log($"WareFlow HUD shot stats: {total} triangles in {list.Count} groups (all LODs, before culling)");
+                        for (int i = 0; i < Math.Min(40, list.Count); i++) Debug.Log($"WareFlow HUD shot stats: {list[i].Value.tris,9} tris  {list[i].Value.count,4} x  {list[i].Key}");
+                    }
+                    else if (kv[0] == "showroom")
+                    {
+                        // every vehicle and a few people lined up on a plan point ("showroom:x:z[:heading]"), for model pictures
+                        var p = kv[1].Split(':');
+                        var view = runner.GetComponent<WorldView>();
+                        if (view != null && p.Length >= 2) view.Showroom(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture), p.Length >= 3 ? float.Parse(p[2], CultureInfo.InvariantCulture) : 0);
+                    }
+                    else if (kv[0] == "near")
+                    {
+                        // the camera on a thing without selecting it (no marker, panel closed), for model pictures:
+                        // "near:truck:first:14:200:35" = kind:id(first):distance[:yaw[:pitch]]
+                        var p = kv[1].Split(':');
+                        hud.Select(null);
+                        hud.ClosePanel();
+                        var rig = Camera.main != null ? Camera.main.GetComponent<CameraRig>() : null;
+                        if (p.Length >= 3 && rig != null && Enum.TryParse<EntityKind>(p[0], out var nk))
+                        {
+                            var st = runner.Net.Active.state;
+                            // staff can be picked by what they do: checker, sorter, walking, break, office, driver
+                            string id = p[1] == "first" ? First(st, nk) : nk == EntityKind.staff ? StaffDoing(st, p[1]) ?? p[1] : nk == EntityKind.truck && Enum.TryParse<TruckKind>(p[1], out var tk) ? st.trucks.Find(t => t.kind == tk && t.spawned && t.status != TruckStatus.inTransit && t.status != TruckStatus.completed)?.id ?? p[1] : p[1];
+                            var at = WareFlow.Sim.UiModel.Describe.EntityWorldPos(st, WareFlow.Sim.Layout.Site.GetLayout(st), new EntityRef(nk, id));
+                            if (at != null)
+                            {
+                                rig.follow = null;
+                                rig.target = new Vector3((float)at.Value.x, (float)at.Value.y + (nk == EntityKind.staff ? 0.9f : 0.6f), -(float)at.Value.z);
+                                rig.distance = float.Parse(p[2], CultureInfo.InvariantCulture);
+                                if (p.Length >= 4) rig.yaw = float.Parse(p[3], CultureInfo.InvariantCulture);
+                                if (p.Length >= 5) rig.pitch = float.Parse(p[4], CultureInfo.InvariantCulture);
+                            }
+                            Debug.Log($"WareFlow HUD shot: {what} -> {(at == null ? "not found" : $"{id} at {at.Value.x:0.0}, {at.Value.z:0.0}")}");
+                        }
                     }
                     else if (kv[0] == "zoom")
                     {
@@ -361,11 +417,32 @@ namespace WareFlow.Game.EditorTools
             }
         }
 
+        /// <summary>The first member of staff doing something (for "near:staff:checker" and the like), or null.</summary>
+        static string StaffDoing(GameState s, string what)
+        {
+            foreach (var m in s.staff.ValuesInPlace)
+            {
+                if (m.status == StaffStatus.offsite) continue;
+                bool hit = what switch
+                {
+                    "checker" => m.role == StaffRole.checker && m.status == StaffStatus.working && m.speed <= 0.05,
+                    "sorter" => m.role == StaffRole.sorter && m.status == StaffStatus.working,
+                    "walking" => m.speed > 0.3 && m.status != StaffStatus.offsite,
+                    "break" => m.post is PostBreak && m.speed <= 0.05,
+                    "office" => m.post is PostOffice && m.status == StaffStatus.working,
+                    "driver" => m.post is PostForklift && m.status == StaffStatus.working,
+                    _ => false,
+                };
+                if (hit) return m.id;
+            }
+            return null;
+        }
+
         static System.Collections.Generic.List<string> shots;
+        /// <summary>The HUD left out of the pictures from a "hud:off" step on (the world alone, for model pictures).</summary>
+        static bool hudOff;
         static int next, nextAt;
         static double nextAtTime;
-        /// <summary>Whether the pictures leave the HUD out ("hud:off").</summary>
-        static bool hudOff;
 
         /// <summary>The world camera and the HUD's texture laid one over the other into a PNG.</summary>
         static void Capture(GameRunner runner, string outPath, int width, int height)
@@ -381,10 +458,10 @@ namespace WareFlow.Game.EditorTools
                 UnityEngine.Rendering.GraphicsSettings.useScriptableRenderPipelineBatching = batching;
                 cam.targetTexture = null;
                 var baseTex = Read(world, width, height);
+                var px = baseTex.GetPixels();
                 if (!hudOff)
                 {
                     var uiTex = Read(uiTarget, width, height);
-                    var px = baseTex.GetPixels();
                     var ui = uiTex.GetPixels();
                     for (int i = 0; i < px.Length; i++)
                     {
@@ -392,9 +469,10 @@ namespace WareFlow.Game.EditorTools
                         var u = ui[i];
                         px[i] = new Color(u.r + px[i].r * (1 - u.a), u.g + px[i].g * (1 - u.a), u.b + px[i].b * (1 - u.a), 1);
                     }
-                    baseTex.SetPixels(px);
-                    baseTex.Apply();
                 }
+                else for (int i = 0; i < px.Length; i++) px[i].a = 1;
+                baseTex.SetPixels(px);
+                baseTex.Apply();
                 File.WriteAllBytes(outPath, baseTex.EncodeToPNG());
                 var s = runner.Net.Active.state;
                 Debug.Log($"WareFlow HUD shot: {outPath} at tick {s.tick} ({Format.ClockString(s.time)} day {s.day}).");
