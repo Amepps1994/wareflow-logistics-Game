@@ -32,8 +32,10 @@ namespace WareFlow.Game
             var net = runner.Net;
             var ch = ElementsViews.Challenge(net.States, net.progress, s);
             if (ch != null) ChallengeSection(c, ch);
+            // the league's table first (short, and it moves every day), then the programme, then the cabinet
+            var league = LeagueSection(c, net, s);
             ResearchSection(c, s);
-            LeagueSection(c, net, s);
+            if (league != null) TrophySection(c, league);
         }
 
         // ------------------------------------------------------------------------------------------------- challenge
@@ -132,7 +134,19 @@ namespace WareFlow.Game
         {
             bool done = card.state == ResearchCardState.done;
             bool locked = card.state == ResearchCardState.locked;
-            var box = StylePa.Box(done ? Theme.Ink50 : Theme.Paper, card.state == ResearchCardState.current ? Theme.Blue300 : Theme.Ink150);
+            if (done)
+            {
+                // a finished project folds to one line: its name and what it does now, on the pale ink
+                var line = StylePa.Box(Theme.Ink50, Theme.Ink100);
+                StylePa.Pad(line, 6, 12, 6, 12);
+                line.style.marginTop = 4;
+                var row = Ui.Row(6, false);
+                Ui.Kids(row, OvCircleCheck(Theme.Green600, 14), Ui.Grow(StylePa.Text($"{StylePa.Strong(card.title, Theme.Ink700)}  {card.effect}", Theme.FsCaption, Theme.Ink500)));
+                line.Add(row);
+                parent.Add(line);
+                return;
+            }
+            var box = StylePa.Box(Theme.Paper, card.state == ResearchCardState.current ? Theme.Blue300 : Theme.Ink150);
             StylePa.Pad(box, 9, 12, 9, 12);
             box.style.marginTop = 6;
             if (locked) box.style.opacity = 0.72f;
@@ -184,14 +198,15 @@ namespace WareFlow.Game
 
         // ------------------------------------------------------------------------------------------------- league
 
-        void LeagueSection(VisualElement c, Network net, GameState s)
+        /// <summary>The league's table and where the company stands; the view back for the trophies (null in a challenge career).</summary>
+        LeagueView LeagueSection(VisualElement c, Network net, GameState s)
         {
             var v = ElementsViews.League(net.States, net.progress, s);
             var body = Ui.Section(c, "Trade league", v.month);
             if (v.closed != null)
             {
                 body.Add(StylePa.Text(v.closed, Theme.FsCaption, Theme.Ink500));
-                return;
+                return null;
             }
             var div = StylePa.Text(v.division, Theme.FsBody, Theme.Ink900, 700);
             body.Add(div);
@@ -222,7 +237,12 @@ namespace WareFlow.Game
             var prizes = StylePa.Text($"{v.prizes} {v.awards}", Theme.FsCaption, Theme.Ink500);
             prizes.style.marginTop = 4;
             body.Add(prizes);
-            // the trophy cabinet
+            return v;
+        }
+
+        /// <summary>The trophy cabinet: every league month won and trade award, newest first (the last twelve).</summary>
+        void TrophySection(VisualElement c, LeagueView v)
+        {
             var cab = Ui.Section(c, "Trophies", v.trophies.Count > 0 ? $"{v.trophies.Count} won" : null);
             if (v.trophies.Count == 0)
             {

@@ -85,7 +85,13 @@ namespace WareFlow.Sim.Tools
                     if (who != "idle") jobs.Add((d, seed, true));
                 }
             var results = new Result[jobs.Count];
-            Parallel.For(0, jobs.Count, new ParallelOptions { MaxDegreeOfParallelism = par }, i => results[i] = Play(jobs[i].d, jobs[i].seed, jobs[i].grow));
+            var gate = new object();
+            Parallel.For(0, jobs.Count, new ParallelOptions { MaxDegreeOfParallelism = par }, i =>
+            {
+                var r = results[i] = Play(jobs[i].d, jobs[i].seed, jobs[i].grow);
+                // each run as it ends, so a long calibration shows its progress
+                lock (gate) Console.WriteLine($"run: {r.id} {r.player} seed {r.seed}: best {S(Math.Round(r.best))}, {r.stars} stars{(r.gameOver ? ", GAME OVER" : "")}");
+            });
             foreach (var d in defs)
             {
                 Console.WriteLine($"{d.id} ({d.measure}, stars at {string.Join(" / ", d.stars.Select(S))}, {d.days} days):");
