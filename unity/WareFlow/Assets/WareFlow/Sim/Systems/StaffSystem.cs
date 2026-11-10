@@ -46,7 +46,7 @@ namespace WareFlow.Sim.Systems
     /// change the new crew takes over. Everyone has a trait and grows from rookie to skilled to expert. Wages are paid
     /// by the game hour for everyone on site. Runs after the forklift system; walkers give way to moving forklifts.
     /// </summary>
-    public static class StaffSystem
+    public static partial class StaffSystem
     {
         const double GAME_HOUR = SIM_SECONDS_PER_GAME_MINUTE * 60;
         const double NOT_ON_SITE = -1;
@@ -303,7 +303,8 @@ namespace WareFlow.Sim.Systems
             var coming = new HashSet<string>();
             foreach (var m in Members(s)) if (m.post is PostForklift pf && Present(m.status)) coming.Add(pf.id);
             foreach (var m in Members(s)) if (m.status == StaffStatus.alighting && m.post is PostForklift pf) coming.Add(pf.id);
-            return s.forklifts.Values.Filter(f => !Crewed(s, f) && !coming.Contains(f.id));
+            // (one parked for its operator's rest break has its operator coming back: StaffBreaks)
+            return s.forklifts.Values.Filter(f => !Crewed(s, f) && !coming.Contains(f.id) && OnBreakFrom(s, f) == null);
         }
 
         /// <summary>Dock checker standing at this dock's door, if any.</summary>
@@ -329,8 +330,8 @@ namespace WareFlow.Sim.Systems
             return n;
         }
 
-        /// <summary>How fast a sorter scans and labels pallets: skill, trait and welfare, and twice as fast with the automated sorter.</summary>
-        public static double SortPace(GameState s, StaffMember m) => PaceOf(m) * (EffectsOf(m).sort ?? 1) * PolicySystem.CrewPace(s) * (s.upgrades.Get(UpgradeId.automatedSorting) > 0 ? 2 : 1);
+        /// <summary>How fast a sorter scans and labels pallets: skill, trait, welfare and the small hours (SmallHours), and twice as fast with the automated sorter.</summary>
+        public static double SortPace(GameState s, StaffMember m) => PaceOf(m) * (EffectsOf(m).sort ?? 1) * PolicySystem.CrewPace(s) * SmallHours(s, m) * (s.upgrades.Get(UpgradeId.automatedSorting) > 0 ? 2 : 1);
 
         /// <summary>Gate check-in/out time multiplier from the clerks on duty (how many, and how quick they are).</summary>
         public static double GateFactor(GameState s)
@@ -342,7 +343,7 @@ namespace WareFlow.Sim.Systems
             {
                 if (m.role != StaffRole.clerk || m.status != StaffStatus.working || !(m.post is PostGate)) continue;
                 n++;
-                speed += PaceOf(m) * (EffectsOf(m).gate ?? 1) * PolicySystem.CrewPace(s);
+                speed += PaceOf(m) * (EffectsOf(m).gate ?? 1) * PolicySystem.CrewPace(s) * SmallHours(s, m);
             }
             if (n == 0) return STAFF.gateNoClerk;
             return (n == 1 ? STAFF.gateOneClerk : STAFF.gateTwoClerks) / (speed / n);
@@ -433,7 +434,7 @@ namespace WareFlow.Sim.Systems
             var d = DriverOf(s, f);
             if (d == null) return ROOKIE_PACE;
             var t = EffectsOf(d);
-            double p = PaceOf(d) * PolicySystem.CrewPace(s);
+            double p = PaceOf(d) * PolicySystem.CrewPace(s) * SmallHours(s, d);
             return new OperatorPaceInfo { drive = p * (t.drive ?? 1), handling = p * (t.handling ?? 1), drain = t.drain ?? 1 };
         }
 
@@ -441,7 +442,7 @@ namespace WareFlow.Sim.Systems
         public static double DoorPace(GameState s, string dockId)
         {
             var c = CheckerAt(s, dockId);
-            return c != null ? PaceOf(c) * (EffectsOf(c).door ?? 1) * PolicySystem.CrewPace(s) : 1;
+            return c != null ? PaceOf(c) * (EffectsOf(c).door ?? 1) * PolicySystem.CrewPace(s) * SmallHours(s, c) : 1;
         }
 
         /// <summary>Experience gained per hour at the post (trait and training centre; the floor learns faster under an operations manager).</summary>
@@ -740,6 +741,8 @@ namespace WareFlow.Sim.Systems
             var desk = m.post is PostOffice po ? OfficeDesks.OfficeDeskAt(po.slot) : null;
             m.post = null;
             m.sorting = null;
+            // a break under way ends with the shift
+            m.restUntil = null;
             // a train gathered at the bank but not pushed stays there for the others
             m.gathered = new List<string>();
             m.status = StaffStatus.leaving;
@@ -897,6 +900,7 @@ namespace WareFlow.Sim.Systems
             if (m.onSiteSince == NOT_ON_SITE) m.onSiteSince = s.time;
             f.driverId = m.id;
             f.@operator = m.name;
+            f.breakOf = null;
             Place(m, new Vec2(f.x, f.z), f.heading);
             m.indoor = true;
         }
@@ -938,7 +942,8 @@ namespace WareFlow.Sim.Systems
             var L = ctx.L;
             var crew = Members(s).Filter(m => m.shift == cur && !m.dismissed && Present(m.status));
             bool Arrived(StaffMember m) => m.status == StaffStatus.idle || (m.status == StaffStatus.walking && m.post is PostBreak);
-            List<StaffMember> Free(StaffRole role) => crew.Filter(m => m.role == role && Arrived(m) && (m.post == null || m.post is PostBreak));
+            // (someone on their rest break is left to it: StaffBreaks)
+            List<StaffMember> Free(StaffRole role) => crew.Filter(m => m.role == role && Arrived(m) && (m.post == null || m.post is PostBreak) && !OnBreak(s, m));
 
             // operators: every forklift without a driver of this shift gets one
             var ops = crew.Filter(m => m.role == StaffRole.@operator);
@@ -947,6 +952,16 @@ namespace WareFlow.Sim.Systems
             var idleOps = Free(StaffRole.@operator);
             var sortedForklifts = s.forklifts.Values;
             sortedForklifts.StableSort((a, b) => string.CompareOrdinal(a.id, b.id));
+            // back from a rest break: their own forklift first, if nobody has taken it over meanwhile (StaffBreaks)
+            foreach (var f in sortedForklifts)
+            {
+                if (string.IsNullOrEmpty(f.breakOf) || covered.Contains(f.id) || f.brokenUntil > s.time + 600) continue;
+                var back = idleOps.FindFirst(m => m.id == f.breakOf);
+                if (back == null) continue;
+                idleOps.Remove(back);
+                GoTo(s, L, back, new PostForklift(f.id));
+                covered.Add(f.id);
+            }
             foreach (var f in sortedForklifts)
             {
                 if (covered.Contains(f.id) || f.brokenUntil > s.time + 600) continue;
@@ -983,7 +998,7 @@ namespace WareFlow.Sim.Systems
 
             // gate clerks: the booth window first, then the barrier
             var clerks = crew.Filter(m => m.role == StaffRole.clerk);
-            var idleClerks = crew.Filter(m => m.role == StaffRole.clerk && m.post == null && (m.status == StaffStatus.idle || m.status == StaffStatus.arriving || m.status == StaffStatus.walking));
+            var idleClerks = crew.Filter(m => m.role == StaffRole.clerk && m.post == null && (m.status == StaffStatus.idle || m.status == StaffStatus.arriving || m.status == StaffStatus.walking) && !OnBreak(s, m));
             for (int slot = 0; slot < WALK.gateSlots.Length; slot++)
             {
                 if (clerks.Any(m => m.post is PostGate pg && pg.slot == slot)) continue;
@@ -1313,6 +1328,8 @@ namespace WareFlow.Sim.Systems
             p.loc = new PalletInSlot(slotId);
             s.metrics.pushedToday = (s.metrics.pushedToday ?? 0) + 1;
             var def = L.slots[slotId];
+            // set down in a freezer row: a frozen cage's clock stops (ColdChain)
+            if (def.kind == SlotKind.rack && def.zone == SlotZone.cold) ColdChain.In(p);
             if (def.kind == SlotKind.rack)
             {
                 var sh = !string.IsNullOrEmpty(p.shipmentId) ? s.shipments[p.shipmentId] : null;
@@ -1707,7 +1724,9 @@ namespace WareFlow.Sim.Systems
                             relief.status = StaffStatus.boarding;
                             relief.timer = s.time;
                         }
-                        SendHome(s, L, m);
+                        // climbed off for a rest break: to the break area, not home (StaffBreaks)
+                        if (OnBreak(s, m)) GoTo(s, L, m, new PostBreak(BreakSlot(s, m)));
+                        else SendHome(s, L, m);
                     }
                     return;
                 }
@@ -1729,7 +1748,11 @@ namespace WareFlow.Sim.Systems
                             m.status = StaffStatus.waiting;
                             return;
                         }
+                        // one parked for a rest break has been driven this shift already: no second walk-round (StaffBreaks)
+                        bool inUse = !string.IsNullOrEmpty(f.breakOf);
                         Seat(s, m, f);
+                        // the first operator of the shift aboard walks round it before driving it (PreUseCheck)
+                        if (!inUse) PreUseCheck.Begin(ctx, f, m);
                     }
                     return;
                 }
@@ -1915,6 +1938,8 @@ namespace WareFlow.Sim.Systems
                 SyncRoster(s);
                 // call the crews that are due
                 foreach (var m in Members(s)) if (m.status == StaffStatus.offsite && Due(s, m)) Arrive(s, L, m);
+                // staggered rest breaks: over, and starting (StaffBreaks)
+                RestBreaks(ctx, cur);
                 AssignPosts(ctx, cur);
                 ReleaseOutgoing(ctx, cur);
             }
@@ -1923,6 +1948,8 @@ namespace WareFlow.Sim.Systems
                 Step(ctx, m, cur);
                 GainExperience(ctx, m);
             }
+            // pre-use checks that are done, and what they found (PreUseCheck)
+            PreUseCheck.Run(ctx);
             PayWages(ctx);
             // keep each forklift's operator name in step with who is aboard
             if (s.tick % 30 == 0)
@@ -1988,7 +2015,7 @@ namespace WareFlow.Sim.Systems
                 }
                 case StaffStatus.walking:
                     if (m.post is PostForklift wf) return $"Walking to {wf.id} to take it over";
-                    if (m.post is PostBreak) return "Walking to the break area";
+                    if (m.post is PostBreak) return OnBreak(s, m) ? $"Off for their rest break, back at {Format.ClockString(m.restUntil.Value)}" : "Walking to the break area";
                     return $"Walking to {Where(m.post)}";
                 case StaffStatus.waiting:
                 {
@@ -2011,6 +2038,7 @@ namespace WareFlow.Sim.Systems
                     {
                         var f = s.forklifts[pf.id];
                         if (f == null) return "Driving";
+                        if (PreUseCheck.Checking(s, f)) return $"Walking round {f.id}: its pre-use check";
                         if (!string.IsNullOrEmpty(f.chargerId) && f.steps.At(f.stepIndex) is StepCharge) return $"Charging {f.id}";
                         return !string.IsNullOrEmpty(f.taskId) ? $"Driving {f.id}" : $"On {f.id}, waiting for work";
                     }
@@ -2029,6 +2057,7 @@ namespace WareFlow.Sim.Systems
                     return "Working";
                 }
                 case StaffStatus.idle:
+                    if (OnBreak(s, m)) return $"On their rest break until {Format.ClockString(m.restUntil.Value)}";
                     return m.role == StaffRole.clerk ? "Waiting by the gate booth" : "In the break area";
                 case StaffStatus.leaving:
                     return (m.bay ?? 0) < 0 ? "Going home: walking out to the car on the road" : "Going home";

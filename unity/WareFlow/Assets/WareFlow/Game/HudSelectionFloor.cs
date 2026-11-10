@@ -1090,6 +1090,14 @@ namespace WareFlow.Game
 
             FloorUi.Head(c, "package", Tone.warn, $"Pallet · {storage}", p.id, $"{pr.name} · {p.sku}", where, whereTone);
             if (p.damaged) FloorUi.Note(c, "Damaged in handling. Shipping it risks a claim from the customer.", Tone.bad);
+            // frozen goods out of the freezer: the cold chain's clock (ColdChain)
+            if (p.thawed == true) FloorUi.Note(c, "Out of the freezer too long: probed and part written off, the client's claim paid.", Tone.bad);
+            else if (p.warmSince != null)
+            {
+                double outFor = ColdChain.MinutesOut(s, p);
+                double left = Operations.COLD_CHAIN.minutes - outFor;
+                FloorUi.Note(c, $"Frozen, out of the freezer {Js.S(Math.Floor(outFor))} min: into a freezer rack or onto its truck within {Js.S(Math.Max(0, Math.Ceiling(left)))} min, or it is written off.", left < 10 ? Tone.bad : Tone.warn);
+            }
             var block = FloorUi.Block(c);
             var fig = Ui.Row(10);
             var figText = new VisualElement();

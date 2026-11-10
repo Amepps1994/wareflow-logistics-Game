@@ -1042,6 +1042,8 @@ namespace WareFlow.Sim.Systems
                 var p = s.pallets[pid];
                 p.loc = new PalletOnForklift(f.id);
                 p.taskId = task.id;
+                // off the reefer: a frozen pallet's clock starts (ColdChain)
+                ColdChain.Out(ctx, p);
                 task.palletId = pid;
                 f.carried = pid;
                 t.lastProgressAt = s.time;
@@ -1058,6 +1060,8 @@ namespace WareFlow.Sim.Systems
                 p.loc = new PalletOnForklift(f.id);
                 p.taskId = task.id;
                 f.carried = pid;
+                // out of the freezer rack (or on from a lane, where it was out already): ColdChain
+                ColdChain.Out(ctx, p);
                 var def = L.slots[es.slotId];
                 var sh = !string.IsNullOrEmpty(p.shipmentId) ? s.shipments[p.shipmentId] : null;
                 // picked for an order, from the racks or cross-docked from a sort lane
@@ -1092,6 +1096,8 @@ namespace WareFlow.Sim.Systems
                 if (st.reservedBy == task.id) st.reservedBy = null;
                 p.loc = new PalletInSlot(task.destSlot);
                 var def = L.slots[task.destSlot];
+                // back in the freezer racks: a frozen pallet's clock stops (ColdChain)
+                if (def?.kind == SlotKind.rack && def.zone == SlotZone.cold) ColdChain.In(p);
                 if (def?.kind == SlotKind.rack)
                 {
                     var sh = !string.IsNullOrEmpty(p.shipmentId) ? s.shipments[p.shipmentId] : null;
@@ -1121,6 +1127,8 @@ namespace WareFlow.Sim.Systems
                 {
                     t.cargo.Add(pid);
                     p.loc = new PalletOnTruck(t.id);
+                    // in its reefer: the clock stops (ColdChain)
+                    ColdChain.In(p);
                     t.lastProgressAt = s.time;
                     var sh = s.shipments[t.shipmentId];
                     if (sh != null && sh.type == ShipmentType.outbound)
@@ -1317,6 +1325,8 @@ namespace WareFlow.Sim.Systems
                 }
                 // nobody aboard: it stays where it is
                 if (!StaffSystem.Crewed(s, f)) continue;
+                // its operator is walking round it (PreUseCheck): it stays where it is until that is done
+                if (PreUseCheck.Checking(s, f)) continue;
                 // A charge ordered while it was carrying: go now the pallet is down, to the charger it was given unless that
                 // one has been taken meanwhile (it waits, out of dispatch, until a charger is free).
                 if (f.chargeAfterJobSet)

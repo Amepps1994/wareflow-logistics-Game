@@ -194,6 +194,9 @@ namespace WareFlow.Sim.UiModel
             if (sh.type == ShipmentType.inbound) return s.time > sh.deadline;
             if (sh.status == ShipmentStatus.inTransit) return sh.deliverAt > sh.deadline;
             if (OnItsWay(s, sh)) return LeavingArrival(s, sh) > sh.deadline;
+            // loaded and being let go from its door (DockLock): late if it will pull away too late to make it
+            var t = !string.IsNullOrEmpty(sh.truckId) ? s.trucks[sh.truckId] : null;
+            if (t?.releaseAt != null) return t.releaseAt.Value + EXIT_ALLOWANCE + sh.transitTime > sh.deadline;
             return s.time > Helpers.LeaveBy(sh);
         }
 
@@ -288,6 +291,8 @@ namespace WareFlow.Sim.UiModel
                     return $"Reversing onto {dock}";
                 case TruckStatus.loading:
                 case TruckStatus.unloading:
+                    // being locked onto its door, or let go from it (DockLock): the note says what is being done
+                    if ((DockLock.Securing(s, t) || DockLock.Releasing(t)) && !string.IsNullOrEmpty(t.note)) return $"{t.note} · {dock}";
                     // at a conveyor door the dock crew lifts the load onto the conveyor
                     if (t.status == TruckStatus.unloading && !string.IsNullOrEmpty(t.assignedDock) && s.docks[t.assignedDock]?.conveyor == DockConveyor.fitted) return $"Unloading {TruckCargoText(s, t)} onto the conveyor at {dock}";
                     return $"{TRUCK_STATUS_LABEL[t.status]} {TruckCargoText(s, t)} at {dock}";
@@ -306,6 +311,11 @@ namespace WareFlow.Sim.UiModel
         public static string ForkliftActivity(GameState s, Forklift f, SiteLayout L = null)
         {
             if (f.status == ForkliftStatus.broken) return $"{(Maintenance.InService(s, f) ? "In service" : "Broken down")}, back {Format.FmtRelative(f.brokenUntil - s.time)}";
+            // the operator's walk-round before the shift's first job (PreUseCheck)
+            if (PreUseCheck.Checking(s, f) && string.IsNullOrEmpty(f.taskId)) return $"Pre-use check: forks, tyres, brakes, horn, lights; ready {Format.FmtRelative(f.checkUntil.Value - s.time)}";
+            // parked while its operator has their rest break (StaffBreaks)
+            var resting = string.IsNullOrEmpty(f.taskId) ? StaffSystem.OnBreakFrom(s, f) : null;
+            if (resting != null && !(f.steps.At(f.stepIndex) is StepCharge)) return $"Parked: {resting.name.Split(' ')[0]} is on a rest break until {Format.ClockString(resting.restUntil.Value)}";
             var step = f.steps.At(f.stepIndex);
             if (step is StepCharge sc) return $"Charging at {sc.chargerId}";
             if (string.IsNullOrEmpty(f.taskId))

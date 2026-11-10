@@ -106,6 +106,14 @@ namespace WareFlow.Sim.Systems
                     late = s.metrics.lateToday,
                     delays = new Dictionary<DelayCause, double>(s.metrics.delayToday ?? new Dictionary<DelayCause, double>()),
                     xp = s.metrics.xpToday ?? 0,
+                    // the floor's routines that day (Config.Operations), once there were any
+                    floor = s.metrics.breaksToday == null && s.metrics.checksToday == null && s.metrics.coldBreachesToday == null ? null : new FloorDay
+                    {
+                        breaks = s.metrics.breaksToday ?? 0,
+                        checks = s.metrics.checksToday ?? 0,
+                        defects = s.metrics.defectsToday ?? 0,
+                        cold = s.metrics.coldBreachesToday ?? 0,
+                    },
                 });
                 if (e.days.Count > 14) e.days.RemoveAt(0);
                 e.revenueToday = 0;
@@ -132,6 +140,11 @@ namespace WareFlow.Sim.Systems
                 m.xpToday = 0;
                 // kept missing until the cap first holds a loss back
                 if (m.repSparedToday != null) m.repSparedToday = 0;
+                // (the operations counters too: missing until their first)
+                if (m.breaksToday != null) m.breaksToday = 0;
+                if (m.checksToday != null) m.checksToday = 0;
+                if (m.defectsToday != null) m.defectsToday = 0;
+                if (m.coldBreachesToday != null) m.coldBreachesToday = 0;
                 m.travelYesterday = m.travelToday;
                 m.travelMovesYesterday = m.travelMovesToday;
                 m.travelToday = 0;

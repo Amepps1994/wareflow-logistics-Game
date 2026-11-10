@@ -50,6 +50,17 @@ namespace WareFlow.Sim
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public Dictionary<DelayCause, double> delays;
         /// <summary>XP the site's shipments earned that day; missing on days saved before it was kept.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? xp;
+        /// <summary>The floor's routines that day (Config.Operations); missing on days before them.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public FloorDay floor;
+    }
+
+    /// <summary>A day's floor routines (Config.Operations): rest breaks taken, pre-use checks made, defects they found, frozen pallets out too long.</summary>
+    public sealed class FloorDay
+    {
+        public int breaks;
+        public int checks;
+        public int defects;
+        public int cold;
     }
 
     public sealed class Economy
@@ -142,6 +153,12 @@ namespace WareFlow.Sim
         /// been reached. Missing until the cap first holds one back.
         /// </summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? repSparedToday;
+        /// <summary>Rest breaks taken today, forklift pre-use checks made and the defects they found (Config.Operations); missing until the first.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? breaksToday;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? checksToday;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? defectsToday;
+        /// <summary>Frozen pallets out of the cold chain too long today (systems/ColdChain); missing until the first.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? coldBreachesToday;
     }
 
     /// <summary>

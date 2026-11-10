@@ -313,7 +313,8 @@ namespace WareFlow.Sim.Systems
             var supplierList = SUPPLIERS.TryGetValue(Products.Product(first).category, out var sl) ? sl : new[] { "Generic Supply" };
             string supplier = Rng.Pick(s, supplierList);
             double eta = s.time + Format.SimSecondsFromGameMinutes(opts.etaMinutes ?? Rng.RandInt(s, 20, 34));
-            double deadline = eta + Format.SimSecondsFromGameMinutes(b.unloadWindow + LoadAllowance(total));
+            // (a booked slot allows for locking the truck onto its door before it is unloaded: DockLock)
+            double deadline = eta + Format.SimSecondsFromGameMinutes(b.unloadWindow + LoadAllowance(total)) + DockLock.BookedIn;
             double revenue = total * b.rateIn * PeakPay(s.day);
             if (opts.surge) revenue *= 1.2;
             var sh = Factories.CreateShipment(s, new ShipmentInit
@@ -421,7 +422,8 @@ namespace WareFlow.Sim.Systems
             double allowance = opts.allowanceMinutes ?? b.loadWindow * (priority == Priority.express ? STANDARD.expressWindow : priority == Priority.rush ? STANDARD.rushWindow : 1) + LoadAllowance(total);
             double eta = s.time + Format.SimSecondsFromGameMinutes(opts.etaMinutes ?? Rng.RandInt(s, 24, 38));
             double transit = Format.SimSecondsFromGameMinutes(dest.transit);
-            double deadline = eta + Format.SimSecondsFromGameMinutes(allowance) + transit;
+            // (a booked slot allows for locking the truck onto its door and letting it go loaded: DockLock)
+            double deadline = eta + Format.SimSecondsFromGameMinutes(allowance) + transit + DockLock.BookedIn + DockLock.BookedOut;
             double revenue = JsMath.Round(total * b.rateOut * prioMult * PeakPay(s.day));
             var carrier = Rng.Chance(s, 0.45) ? CARRIERS.FindFirst(c => c.id == "wareflow") : Rng.Pick(s, CARRIERS.Filter(c => c.id != "wareflow"));
             var sh = Factories.CreateShipment(s, new ShipmentInit

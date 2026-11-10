@@ -243,7 +243,8 @@ namespace WareFlow.Sim.Systems
                     int pallets = Math.Min(ScaledCount(s, Rng.RandInt(s, 2, 4)), inv[sku].pallets - inv[sku].reserved);
                     double minutes = RUSH_MINUTES;
                     // the allowance runs to the exit gate; its truck must pull out of the dock the drive out of the yard sooner
-                    double leaveWithin = minutes - Format.GameMinutes(EXIT_ALLOWANCE);
+                    // (and its booked slot allows for the dock routine too: DockLock)
+                    double leaveWithin = minutes - Format.GameMinutes(EXIT_ALLOWANCE) + Format.GameMinutes(DockLock.BookedIn + DockLock.BookedOut);
                     string client = ScheduleSystem.BookingForSku(s, sku).client;
                     var ev = Base(
                         s,

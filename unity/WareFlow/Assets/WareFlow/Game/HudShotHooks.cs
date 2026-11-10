@@ -23,6 +23,10 @@ namespace WareFlow.Game
                     // gameplay depth, round 3 (HudDepth3.ShotDepth3): "depth:pay:above", "depth:hire", "depth:ask", ...
                     ShotDepth3(arg);
                     return true;
+                case "ops":
+                    // realistic operations, round 4 (HudOps4.ShotOps4): "ops:securing", "ops:check", "ops:break", ...
+                    ShotOps4(arg);
+                    return true;
                 case "account":
                     if (arg == "off") CloseAccount();
                     else OpenAccount(arg == "editor" ? AccountView.editor : AccountView.menu);
