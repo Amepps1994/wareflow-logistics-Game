@@ -128,7 +128,7 @@ namespace WareFlow.Sim.Config
             {
                 id = "dangerous-goods", title = "Dangerous goods", site = "regional", cash = 40000, reputation = 82, level = 4, days = 3,
                 upgrades = new[] { UpgradeId.safetyTraining }, certs = new[] { "adr" }, sign = "Voltcell Energy",
-                blurb = "Lithium batteries, a hazard cage and no accidents.",
+                blurb = "Lithium batteries under ADR, and no accidents.",
                 briefing = "The Regional Distribution Center holds its ADR approval and Voltcell Energy has moved its lithium batteries in. Move as much as you can on time in three days, safely: an accident with dangerous goods on site costs far more than a late load.",
                 measure = ChallengeMeasure.onTime, stars = new double[] { 90, 200, 275 }, unlock = 12,
             },
