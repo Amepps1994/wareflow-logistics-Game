@@ -61,5 +61,35 @@ namespace WareFlow.Game
             }
             Hint(body, v.bonusText);
         }
+
+        /// <summary>The person panel's Courses section: the course they took, or the ones open to them with their prices.</summary>
+        void CourseSection(VisualElement c, GameState s, Sim.Commands.GameCommands cmd, string staffId)
+        {
+            var v = PolicyViews.Courses(s, staffId);
+            if (v == null) return;
+            var sec = Ui.Section(c, "Courses", v.taken != null ? "one taken" : null);
+            if (v.taken != null) FloorUi.Note(sec, v.taken, Tone.good);
+            if (v.away != null) FloorUi.Note(sec, v.away, Tone.info);
+            double cash = JsMath.Round(s.economy.cash);
+            foreach (var o in v.options)
+            {
+                bool affordable = cash >= o.cost;
+                bool can = o.block == null && affordable;
+                var teaches = o.teaches;
+                string tip = o.block ?? (affordable ? $"{o.label}: {o.text}" : $"Need {Format.FmtMoney(o.cost - cash)} more");
+                var b = StyleRp.Act($"{o.label} · {Format.FmtMoney(o.cost)}", null, can ? StyleRp.Variant.primary : StyleRp.Variant.secondary, can, tip);
+                b.style.marginTop = 6;
+                Pad(b, 4, 9);
+                b.clickable.clickedWithEventInfo += evt =>
+                {
+                    if (evt is IPointerEvent pe && pe.clickCount > 1) return;
+                    if (!FloorOnce($"course:{staffId}")) return;
+                    Run(() => Warned(cmd.SendOnCourse(staffId, teaches)));
+                };
+                sec.Add(b);
+                FloorUi.Hint(sec, o.text, 3);
+            }
+            if (v.options.Count > 0) FloorUi.Hint(sec, v.note, 6);
+        }
     }
 }

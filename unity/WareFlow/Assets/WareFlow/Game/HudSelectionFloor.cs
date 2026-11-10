@@ -1596,6 +1596,8 @@ namespace WareFlow.Game
                 }
             }
 
+            CourseSection(c, s, cmd, v.id);
+
             var det = Ui.Section(c, "Details");
             var role = Ui.Row(6);
             var roleText = Ui.T(v.roleLabel, Theme.FsMeta, Theme.Ink900, false, false);

@@ -387,6 +387,8 @@ namespace WareFlow.Sim.UiModel
                     issues.Add(new StaffIssue { key = $"hurt:{m.id}", text = $"{m.name} is off work after an accident, back {Format.ClockString(m.injuredUntil.Value)} tomorrow; the {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift runs one short.", tone = Tone.bad });
                 else if (WarningSystem.Away(s, m) && m.off == StaffOff.rest)
                     issues.Add(new StaffIssue { key = $"rest:{m.id}", text = $"{m.name} is on a rest day until {MoraleSystem.When(s, m.offUntil.Value)}; the {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift runs one short.", tone = Tone.warn });
+                else if (WarningSystem.Away(s, m) && m.off == StaffOff.course)
+                    issues.Add(new StaffIssue { key = $"course:{m.id}", text = $"{m.name} is away on a course until {MoraleSystem.When(s, m.offUntil.Value)}; the {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift runs one short.", tone = Tone.info });
                 else if (WarningSystem.Away(s, m))
                 {
                     // a sick call (WarningSystem): covered by an agency temp, or the shift runs short
