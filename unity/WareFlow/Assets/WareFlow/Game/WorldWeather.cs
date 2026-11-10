@@ -186,12 +186,25 @@ namespace WareFlow.Game
             }
             SetGroundWeather(wet * (1 - lying), lying);
             SetRain(look.rain, paused ? 0 : dt);
+            // a heatwave yellows the grass as it goes on, and it greens again after (over a minute or so of watching; VertexLit's turf)
+            parched += ((look.heat > 0.05f ? look.heat : 0) - parched) * Mathf.Min(1, dt * (look.heat > 0.05f ? 0.02f : 0.04f));
+            if (debugWeather != null) parched = look.heat;
+            if (Mathf.Abs(parched - grassDry) > 0.004f || (parched < 0.005f && grassDry != 0))
+            {
+                grassDry = parched < 0.005f ? 0 : parched;
+                Shader.SetGlobalFloat(ID_WF_GRASS_DRY, GRASS_DRY * grassDry);
+            }
             BuildWeather();
             FallWeather(paused ? 0 : dt, lookAt, look.rain, look.snow, night, zoom, building, camDistance);
         }
 
         bool rainInit;
         float groundWet = -1, groundSnow = -1;
+        /// <summary>How parched the grass is (0..1, the heatwave's, eased over a minute or so) and what the shaders last heard.</summary>
+        float parched, grassDry = -1;
+        /// <summary>How far a full heatwave yellows the turf (VertexLit's grass: 1 is every patch straw-dry).</summary>
+        const float GRASS_DRY = 0.6f;
+        static readonly int ID_WF_GRASS_DRY = Shader.PropertyToID("_WfGrassDry");
         /// <summary>The rain as the shaders last heard it, and the ripples' own clock (s; still while paused or with Reduced motion on).</summary>
         float shaderRain = -1, rippleTime;
 

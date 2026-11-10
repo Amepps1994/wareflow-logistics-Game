@@ -106,7 +106,7 @@ namespace WareFlow.Game
 
         // ------------------------------------------------------------------ effects switched off
 
-        static readonly string[] SWITCHES = { "surf", "clouds", "fogsun", "gradeshade", "haze", "ao", "ssr", "msaa", "shadows", "surfaniso", "macro", "skyocc", "depthprime" };
+        static readonly string[] SWITCHES = { "surf", "clouds", "fogsun", "gradeshade", "haze", "ao", "ssr", "msaa", "shadows", "surfaniso", "macro", "skyocc", "depthprime", "hall", "air" };
         static HashSet<string> off;
         static bool hooked;
 
@@ -187,6 +187,9 @@ namespace WareFlow.Game
             if (off.Contains("gradeshade")) Zero("_WfGradeShade", 3);
             if (off.Contains("haze")) Zero("_WfHaze", 0);
             if (off.Contains("skyocc")) Shader.SetGlobalVector("_WfSkyOcc", Vector4.zero);
+            // the hall lit as a building, the air's haze (WorldHallLight, Daylight)
+            if (off.Contains("hall")) Shader.SetGlobalVector("_WfHall", Vector4.zero);
+            if (off.Contains("air")) Shader.SetGlobalVector("_WfAir", Vector4.zero);
             if (off.Contains("macro"))
             {
                 var c = Shader.GetGlobalVectorArray("_WfSurfC");

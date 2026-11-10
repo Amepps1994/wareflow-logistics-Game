@@ -138,6 +138,7 @@ namespace WareFlow.Game
             foreach (var w in walls) keepCut[(int)w.side] = w.cut;
             walls.Clear();
             doorPanels.Clear();
+            rooflights.Clear();
             // the dock doors' machinery first: the walls hang each door's curtains on it
             BuildDockGear(L);
             // the doors kept to one kind of truck, whose plates say so
@@ -576,6 +577,8 @@ namespace WareFlow.Game
                     r.Block(2.2f, 0.18f, 22, x, RY, skyZ, mine ? skylight : P.hvac, Opt(top: 1.05f, glow: mine ? SKYLIGHT_GLOW : 0));
                     roofShade.AroundBox(x, skyZ, 2.2f, 22, 0.45f, 0.14f, SHADE_Y);
                     skylights.Add(x);
+                    // the daylight and the sun come into the hall through it (WorldHallLight)
+                    rooflights.Add(new Vector4(x, skyZ, 2.2f, 22));
                 }
                 string rib = mine ? roofRib : Shade(roofGrey, 1.06);
                 var ribOpt = Opt(vary: 0.02f);

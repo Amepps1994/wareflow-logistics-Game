@@ -83,6 +83,8 @@ namespace WareFlow.Game
             BuildInterior(L, sim.state);
             BuildSite(L, sim.state);
             BuildShell(L, sim.state);
+            // the hall lit by its lamps and rooflights, from the ones just built (WorldHallLight)
+            BuildHallLight(L);
             BuildFloorWear(L);
             BuildYardWear(sim.state.siteId, L.hub);
             ApplyGraphics();
@@ -165,6 +167,8 @@ namespace WareFlow.Game
             var light = Daylight.At(GameSettings.DayNight ? (float)Format.HourOf(sim.state.time) : 13.5f);
             Daylight.WithWeather(ref light, look, camDistance, out float fogNear, out float fogFar);
             Daylight.Apply(light, sunLight, cam, fogNear, fogFar);
+            // the hall's rooflights and lamps for the hour (WorldHallLight)
+            UpdateHallLight(light);
             // the clouds' shadows drifting over the site (still while the game is paused or Reduced motion is on)
             bool still = (runner != null && runner.speed == 0) || GameSettings.Calm;
             CloudShadows.Apply(look, light, still ? 0 : Time.unscaledDeltaTime);
