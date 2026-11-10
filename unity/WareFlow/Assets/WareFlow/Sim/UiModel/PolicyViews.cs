@@ -64,9 +64,46 @@ namespace WareFlow.Sim.UiModel
         public string note;
     }
 
+    /// <summary>A forklift on hire, as the Upgrades tab lists it.</summary>
+    public sealed class HiredRow
+    {
+        public string id;
+        /// <summary>"on hire 2 days, paid to tomorrow 09:40".</summary>
+        public string text;
+        /// <summary>Why it cannot go back now (null when it can).</summary>
+        public string block;
+    }
+
+    /// <summary>Upgrades → Fleet → Hire a forklift (Config.Hire).</summary>
+    public sealed class HireView
+    {
+        public double perDay;
+        /// <summary>A day of hire with its running cost and an operator on every shift (when Crew every forklift is on).</summary>
+        public double dayCost;
+        public List<HiredRow> hired = new List<HiredRow>();
+        /// <summary>Why another cannot be hired now (null when it can; the cash is the HUD's check).</summary>
+        public string block;
+        public string text;
+    }
+
     /// <summary>The views of how the player runs a site (gameplay depth, round 3). Read-only.</summary>
     public static class PolicyViews
     {
+        public static HireView Hire(GameState s)
+        {
+            var v = new HireView { perDay = Config.Hire.HIRE.perDay, dayCost = HireSystem.DayCost(s), block = HireSystem.HireBlock(s) };
+            foreach (var f in s.forklifts.Values)
+            {
+                if (!HireSystem.Hired(f)) continue;
+                double days = System.Math.Max(1, System.Math.Round(((f.hirePaidTo ?? s.time) - f.hiredAt.Value) / Balance.DAY_SIM_SECONDS));
+                v.hired.Add(new HiredRow { id = f.id, text = $"on hire {Format.Plural(days, "day")}, paid to {MoraleSystem.When(s, f.hirePaidTo ?? s.time)}", block = HireSystem.ReturnBlock(s, f) });
+            }
+            var buy = Upgrades.UPGRADE_BY_ID[UpgradeId.buyForklift];
+            double price = Upgrades.UpgradeCost(buy, s.upgrades.Get(UpgradeId.buyForklift));
+            v.text = $"{Format.FmtMoney(v.perDay)} a day to the hire company, billed a day ahead, on top of its running cost{(s.staffing?.roster?.autoCrew == true ? " and an operator on every shift" : "")}: about {Format.FmtMoney(v.dayCost)} a day in all. Buying one costs {Format.FmtMoney(price)} up front, so hire for a rush of a week or so and buy for good. The hire company services its own forklifts, and one goes back from its panel whenever it stands free (no refund for the day it is paid to).";
+            return v;
+        }
+
         /// <summary>The Courses section for one person (null for nobody, or an agency temp).</summary>
         public static CourseView Courses(GameState s, string staffId)
         {

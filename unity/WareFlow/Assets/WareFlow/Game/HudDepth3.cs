@@ -6,6 +6,25 @@ using WareFlow.Sim.UiModel;
 
 namespace WareFlow.Game
 {
+    /// <summary>The floor orders gameplay depth round 3 adds to FloorOrders' lists (the forklift panel and its right-click menu).</summary>
+    public static class DepthOrders
+    {
+        /// <summary>A hired forklift's one order: hand it back to the hire company (once it stands free).</summary>
+        public static FloorOrders.Order HandBack(GameState s, Forklift f, Sim.Commands.GameCommands cmd)
+        {
+            string id = f.id;
+            string block = Sim.Systems.HireSystem.ReturnBlock(s, f);
+            return new FloorOrders.Order
+            {
+                id = "hire-return",
+                label = "Hand back to the hire company",
+                hint = block ?? $"On hire at {Format.FmtMoney(Sim.Config.Hire.HIRE.perDay)} a day, paid to {Sim.Systems.MoraleSystem.When(s, f.hirePaidTo ?? s.time)}",
+                disabled = block != null,
+                run = () => cmd.ReturnForklift(id),
+            };
+        }
+    }
+
     /// <summary>
     /// The HUD for gameplay depth, round 3 (PolicySystem and its views): Staff tab → Pay and bonus. Each section is drawn
     /// from a Sim/UiModel view and called from its page with one line, so the pages themselves barely change.
@@ -60,6 +79,35 @@ namespace WareFlow.Game
                 body.Add(row);
             }
             Hint(body, v.bonusText);
+        }
+
+        /// <summary>Upgrades → Fleet: hire a forklift by the day, and the ones on hire with how long and paid to when.</summary>
+        void HireCard(VisualElement parent, GameState s, double cash)
+        {
+            var cmd = runner.Commands;
+            var v = PolicyViews.Hire(s);
+            var box = Ui.CardBox();
+            var head = Ui.Row(8);
+            var title = StylePa.Text("Hire a forklift", Theme.FsMeta, Theme.Ink900, 700, false);
+            bool affordable = cash - Sim.Config.Balance.CREDIT_LIMIT >= v.perDay;
+            bool can = v.block == null && affordable;
+            var b = StylePa.Btn($"Hire · {Format.FmtMoney(v.perDay)}/day", () => Order(() => cmd.HireForklift()), can ? StylePa.Kind.Secondary : StylePa.Kind.Ghost, can, v.block ?? (affordable ? null : "Past the credit line"));
+            Ui.Kids(head, Ui.Grow(title), b);
+            box.Add(head);
+            var t = StylePa.Text(v.text, Theme.FsCaption, Theme.Ink500);
+            t.style.marginTop = 4;
+            box.Add(t);
+            foreach (var r in v.hired)
+            {
+                var row = Ui.Row(8);
+                row.style.marginTop = 6;
+                string id = r.id;
+                var name = StylePa.Text($"{r.id} · {r.text}", Theme.FsCaption, Theme.Ink800, 600);
+                var back = StylePa.Btn("Hand back", () => Order(() => cmd.ReturnForklift(id)), r.block == null ? StylePa.Kind.Secondary : StylePa.Kind.Ghost, r.block == null, r.block);
+                Ui.Kids(row, Ui.Grow(name), back);
+                box.Add(row);
+            }
+            parent.Add(box);
         }
 
         /// <summary>The person panel's Courses section: the course they took, or the ones open to them with their prices.</summary>

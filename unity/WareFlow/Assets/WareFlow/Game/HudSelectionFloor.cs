@@ -88,6 +88,12 @@ namespace WareFlow.Game
                     run = () => cmd.ForkliftResume(id),
                 });
             }
+            // a forklift on hire is the hire company's to service and nobody's to sell: it goes back (Config.Hire)
+            if (HireSystem.Hired(f))
+            {
+                o.Add(DepthOrders.HandBack(s, f, cmd));
+                return o;
+            }
             // preventive service (systems/maintenance): now if it is free, or booked for tonight at the lower rate
             if (!Maintenance.InService(s, f))
             {

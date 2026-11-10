@@ -176,6 +176,8 @@ namespace WareFlow.Sim.Systems
         /// <summary>The chance a game hour of a worn part failing on it now (0 short of both onsets).</summary>
         public static double WearHazard(Forklift f)
         {
+            // the hire company keeps its own forklifts serviced (Config.Hire)
+            if (f.hiredAt != null) return 0;
             double worn = Math.Max(0, WearHours(f) - WEAR.onsetHours) / 10 * WEAR.perTenHours;
             double old = Math.Max(0, AgeDays(f) - WEAR.ageOnsetDays) * WEAR.perAgeDay;
             return Math.Min(WEAR.maxPerHour, worn + old);
@@ -242,8 +244,10 @@ namespace WareFlow.Sim.Systems
         public static string SellBlock(GameState s, Forklift f)
         {
             if (f == null) return "Unknown forklift.";
+            if (f.hiredAt != null) return $"{f.id} is on hire: hand it back to the hire company instead.";
             if (s.upgrades.Get(UpgradeId.buyForklift) <= 0) return "Only forklifts bought for the site can be sold back: the fleet it opened with stays.";
-            var newest = s.forklifts.Values.Filter(x => x != null);
+            // (a forklift on hire is not the site's to sell, so it never counts as the newest bought)
+            var newest = s.forklifts.Values.Filter(x => x != null && x.hiredAt == null);
             newest.StableSort((a, b) => Number(b) - Number(a));
             if (newest.Count == 0 || newest[0] != f) return $"{newest.At(0)?.id ?? "The newest"} goes back first: the newest forklift bought is the one sold.";
             if (InService(s, f)) return $"{f.id} is in service until {Format.ClockString(f.serviceUntil.Value)}.";
@@ -259,14 +263,12 @@ namespace WareFlow.Sim.Systems
         /// Sell the forklift back: the site's fleet is one fewer (and the next one bought costs what this one did), the cash
         /// is the company's, its operator goes to another post, and what it held is let go.
         /// </summary>
-        public static ServiceResult SellForklift(SimContext ctx, string id)
+        /// <summary>
+        /// A forklift leaves the site (sold back, or a hired one handed back): its operator steps off (the staff system finds
+        /// them another post), and whatever it held, a charger, a lane queue, a job, is let go.
+        /// </summary>
+        public static void TakeOffFleet(GameState s, Forklift f)
         {
-            var s = ctx.s;
-            var f = s.forklifts[id];
-            string block = SellBlock(s, f);
-            if (block != null) return new ServiceResult { ok = false, message = block };
-            double value = ResaleValue(s, f);
-            // its operator steps off: the staff system finds them another post (a forklift gone leaves a driver idle)
             if (s.staff != null)
             foreach (var m in s.staff.ValuesInPlace)
                 if (m.post is PostForklift pf && pf.id == f.id)
@@ -279,6 +281,16 @@ namespace WareFlow.Sim.Systems
             foreach (var other in s.forklifts.ValuesInPlace) if (other.blockedBy == f.id) other.blockedBy = null;
             foreach (var task in s.tasks.ValuesInPlace) if (task.forkliftId == f.id) task.forkliftId = null;
             s.forklifts.Remove(f.id);
+        }
+
+        public static ServiceResult SellForklift(SimContext ctx, string id)
+        {
+            var s = ctx.s;
+            var f = s.forklifts[id];
+            string block = SellBlock(s, f);
+            if (block != null) return new ServiceResult { ok = false, message = block };
+            double value = ResaleValue(s, f);
+            TakeOffFleet(s, f);
             s.upgrades[UpgradeId.buyForklift] = s.upgrades.Get(UpgradeId.buyForklift) - 1;
             s.economy.cash += value;
             Helpers.AddLedger(ctx, LedgerKind.purchase, value, $"Sold {f.id} back");

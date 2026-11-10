@@ -816,6 +816,8 @@ namespace WareFlow.Game
                 var body = Ui.Section(c, title);
                 foreach (var def in Upgrades.UPGRADES)
                     if (def.category == cat) UpgradeCard(body, s, def, cash);
+                // gameplay depth, round 3 (HudDepth3): forklifts on hire beside buying one
+                if (cat == UpgradeCategory.fleet) HireCard(body, s, cash);
             }
         }
 

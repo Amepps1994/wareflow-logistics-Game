@@ -457,7 +457,7 @@ namespace WareFlow.Sim.Commands
                     break;
                 case UpgradeId.buyForklift:
                 {
-                    int n = s.forklifts.Count + 1;
+                    int n = NextForkliftNumber(s);
                     var L = InitialState.SyncLayoutState(s);
                     var f = PlaceNewForklift(s, L, n);
                     f.homeZone = ForkliftHomeZone(ForkliftDocks(L).Count, n);
