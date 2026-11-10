@@ -135,7 +135,7 @@ namespace WareFlow.Sim.Systems
                 if (crew.Count > want) crew = crew.GetRange(0, Math.Max(0, want));
                 double a = 0;
                 foreach (var m in crew) a += Pay.Wage(s, m);
-                sum += a + Math.Max(0, want - crew.Count) * WageRate(r, shift) * Pay.Of(s).wages;
+                sum += a + Math.Max(0, want - crew.Count) * WageRate(r, shift) * Pay.Of(s).wages * Business.WageIndex(s);
             }
             return sum;
         }
@@ -163,7 +163,7 @@ namespace WareFlow.Sim.Systems
 
         public static bool OnSite(StaffMember m) => m.status != StaffStatus.offsite;
 
-        static StaffMember Hire(GameState s, StaffRole role, ShiftId shift, string name = null)
+        internal static StaffMember Hire(GameState s, StaffRole role, ShiftId shift, string name = null)
         {
             int n = ++s.staffing.seq;
             string id = $"ST-{Js.Pad(n, 3)}";
@@ -205,10 +205,13 @@ namespace WareFlow.Sim.Systems
 
         /// <summary>
         /// Hire or let go so each shift has the people the roster asks for. Someone let go stays on the books for a day
-        /// (STAFF.rehireHours) and comes back, the most experienced first, before anyone new is hired.
+        /// (STAFF.rehireHours) and comes back, the most experienced first, before anyone new is hired. In a career that
+        /// keeps the real books (Config/Business) a new hire is recruited for, with an agency temp meanwhile
+        /// (BusinessStaff.Recruit), unless `recruit` is off: a site's opening crew is on the books from the start.
         /// </summary>
-        public static void SyncRoster(GameState s)
+        public static void SyncRoster(GameState s, bool recruit = true)
         {
+            bool real = recruit && Business.On(s);
             // strike off anyone let go a day ago who is at home
             foreach (var m in Members(s))
             {
@@ -226,7 +229,8 @@ namespace WareFlow.Sim.Systems
                     // the roster's own people; anyone hired beyond them is an agency temp (the peak season's, or a sick call's cover)
                     int own = Office.IsOfficeRole(role) ? want : want - AgencyExtra(s, role, RosterCount(s, shift, role)) - WarningSystem.CoverExtra(s, shift, role);
                     var list = Members(s).Filter(m => m.shift == shift && m.role == role && !m.dismissed);
-                    if (list.Count < want)
+                    if (real) BusinessStaff.Recruit(s, shift, role, want, own, list);
+                    if (!real && list.Count < want)
                     {
                         // bring back the people who were let go (on site or at home), the most experienced first, then hire
                         var back = Members(s).Filter(m => m.shift == shift && m.role == role && m.dismissed);
@@ -247,12 +251,14 @@ namespace WareFlow.Sim.Systems
                     }
                     else if (list.Count > want)
                     {
-                        // agency temps go first; then keep the most skilled: let go of the least skilled, those at home
-                        // before those on site, the newest first
+                        // agency temps go first (and anyone who has resigned: the real business); then keep the most
+                        // skilled: let go of the least skilled, those at home before those on site, the newest first
                         var order = new List<StaffMember>(list);
                         order.StableSort((a, b) =>
                         {
                             double c = B(b.agency == true) - B(a.agency == true);
+                            if (c != 0) return c;
+                            c = B(b.leavesAt != null) - B(a.leavesAt != null);
                             if (c != 0) return c;
                             c = SkillLevel(a.xp) - SkillLevel(b.xp);
                             if (c != 0) return c;
@@ -787,7 +793,8 @@ namespace WareFlow.Sim.Systems
         {
             s.staff ??= new OrderedMap<StaffMember>();
             s.staffing ??= EmptyStaffing();
-            SyncRoster(s);
+            // the opening crew is on the books from the start, not recruited for (the real business)
+            SyncRoster(s, false);
             var cur = ShiftAt(s.time);
             var crew = Members(s).Filter(m => m.shift == cur && !m.dismissed);
             // they came in at the start of the shift
@@ -1872,11 +1879,25 @@ namespace WareFlow.Sim.Systems
             }
             double rate = 0;
             int here = 0;
+            // the real books (Config/Business) split the wage bill: agency temps and the office apart from the floor
+            var biz = Business.On(s) ? BusinessSystem.Biz(s) : null;
+            double agency = 0, office = 0;
             foreach (var m in Members(s))
             {
                 if (m.status == StaffStatus.offsite) continue;
-                rate += Pay.Wage(s, m);
+                double w = Pay.Wage(s, m);
+                rate += w;
                 here++;
+                if (biz == null) continue;
+                if (m.agency == true) agency += w;
+                else if (Office.IsOfficeRole(m.role)) office += w;
+            }
+            if (biz != null)
+            {
+                biz.agencyWages += agency / GAME_HOUR * dt;
+                biz.officeWages += office / GAME_HOUR * dt;
+                // the employer's on-costs on the company's own people (an agency temp's rate has them already)
+                biz.acc[BizLine.onCosts] = biz.acc.Get(BizLine.onCosts) + (rate - agency) * Business.PAYROLL.onCosts / GAME_HOUR * dt;
             }
             st.hoursToday = (st.hoursToday ?? 0) + (here * dt) / GAME_HOUR;
             double amount = (rate / GAME_HOUR) * dt;
@@ -1888,10 +1909,18 @@ namespace WareFlow.Sim.Systems
                 double due = Math.Floor(st.wageAccumulator);
                 st.wageAccumulator -= due;
                 var e = s.economy;
-                e.cash -= due;
+                // the real books pay the payroll at midnight: a cost of the day now, the cash then (BusinessSystem.CloseDay)
+                if (biz != null)
+                {
+                    biz.wagesOwed += due;
+                    biz.timing += due;
+                }
+                else e.cash -= due;
                 e.costsToday += due;
                 e.costsTotal += due;
                 e.wagesPaidToday += due;
+                // (the real books list the payroll once, when it is paid)
+                if (biz != null) return;
                 var last = e.ledger.Last();
                 if (last != null && last.kind == LedgerKind.cost && last.label == "Wages" && s.time - last.t < 60)
                 {

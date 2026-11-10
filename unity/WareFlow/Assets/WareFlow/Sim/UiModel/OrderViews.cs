@@ -356,7 +356,7 @@ namespace WareFlow.Sim.UiModel
             if (!s.activeSkus.Contains(pick.sku)) hint = "No client here takes it any more, so it cannot be reordered: its truck can leave part-loaded.";
             else if (pr.storage == StorageType.cold && !Sites.EffectiveFixtures(s).coldRoom) hint = "Build a cold room (Upgrades) to reorder it.";
             // and the credit line, as the command does: no button the command would refuse
-            else if (Blockers.CreditBlocker(Helpers.CreditLeft(s), ECONOMY.reorderFee) is string broke) hint = $"Reordering it costs ${Js.S(ECONOMY.reorderFee)}. {broke}";
+            else if (Blockers.CreditBlocker(s, ECONOMY.reorderFee) is string broke) hint = $"Reordering it costs ${Js.S(ECONOMY.reorderFee)}. {broke}";
             else
             {
                 hint = $"Reorder it for ${Js.S(ECONOMY.reorderFee)}: an expedited delivery brings it.";

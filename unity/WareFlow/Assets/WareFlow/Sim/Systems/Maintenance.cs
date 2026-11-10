@@ -115,7 +115,7 @@ namespace WareFlow.Sim.Systems
                 Log(s, new MaintenanceEntry { at = s.time, forkliftId = f.id, kind = MaintenanceKind.booked, cost = 0 });
                 return new ServiceResult { ok = true, message = $"{f.id}'s service is booked from {Format.ClockString(f.serviceAt.Value)}, when it is free (${Js.S(SERVICE.feeNight)}, paid when it starts)." };
             }
-            string block = ServiceBlock(s, f) ?? Blockers.CreditBlocker(Helpers.CreditLeft(s), SERVICE.feeNow);
+            string block = ServiceBlock(s, f) ?? Blockers.CreditBlocker(s, SERVICE.feeNow);
             if (block != null) return new ServiceResult { ok = false, message = block };
             Helpers.Spend(ctx, SERVICE.feeNow, $"Service {f.id}", LedgerKind.fee);
             StartService(ctx, f);
@@ -146,7 +146,7 @@ namespace WareFlow.Sim.Systems
             foreach (var f in s.forklifts.Values)
             {
                 if (f.serviceAt == null || f.serviceAt.Value > s.time || ServiceBlock(s, f) != null) continue;
-                string credit = Blockers.CreditBlocker(Helpers.CreditLeft(s), SERVICE.feeNight);
+                string credit = Blockers.CreditBlocker(s, SERVICE.feeNight);
                 if (credit != null)
                 {
                     f.serviceAt = null;

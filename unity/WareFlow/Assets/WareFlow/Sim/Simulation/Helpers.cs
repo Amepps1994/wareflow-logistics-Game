@@ -413,12 +413,17 @@ namespace WareFlow.Sim
             if (e.ledger.Count > 80) e.ledger.RemoveRange(0, e.ledger.Count - 80);
         }
 
-        /// <summary>Book revenue; with `at`, a +$ floats up there (followed by `note`, such as the XP the shipment earned).</summary>
-        public static void Earn(SimContext ctx, double amount, string label, Vec2? at = null, string note = "")
+        /// <summary>
+        /// Book revenue; with `at`, a +$ floats up there (followed by `note`, such as the XP the shipment earned). In a career
+        /// that keeps the real books (Config/Business) it goes on `client`'s invoice, as `line`, and the cash comes when the
+        /// client pays (BusinessSystem).
+        /// </summary>
+        public static void Earn(SimContext ctx, double amount, string label, Vec2? at = null, string note = "", string client = null, BizLine line = BizLine.handling, int pallets = 0)
         {
             if (amount <= 0) return;
             var e = ctx.s.economy;
-            e.cash += amount;
+            if (Business.On(ctx.s)) BusinessSystem.Bill(ctx.s, client, amount, line, pallets);
+            else e.cash += amount;
             e.revenueToday += amount;
             e.revenueTotal += amount;
             AddLedger(ctx, LedgerKind.revenue, amount, label);
@@ -428,13 +433,16 @@ namespace WareFlow.Sim
 
         /// <summary>
         /// Charge a penalty, claim or detention invoice. With accountants in the office a share of it is disputed and
-        /// never paid (officeEffects.dispute).
+        /// never paid (officeEffects.dispute). In a career that keeps the real books (Config/Business) what a `client`
+        /// charges comes off its invoice instead of out of the cash: `claims` of it as damage claims, the rest as service
+        /// credits (capped when the invoice is issued); a carrier's detention, with no client, is paid as before.
         /// </summary>
-        public static void Penalize(SimContext ctx, double amount, string label, Vec2? at = null)
+        public static void Penalize(SimContext ctx, double amount, string label, Vec2? at = null, string client = null, double claims = 0)
         {
             if (amount <= 0) return;
             var s = ctx.s;
             double share = OfficeEffects.Of(s).dispute;
+            double before = amount;
             if (share > 0 && s.office != null)
             {
                 double disputed = MathUtil.Round(amount * share);
@@ -443,19 +451,43 @@ namespace WareFlow.Sim
                 if (amount <= 0) return;
             }
             var e = s.economy;
-            e.cash -= amount;
+            if (client != null && Business.On(s))
+            {
+                double claimed = Math.Min(amount, claims * amount / before);
+                BusinessSystem.Credit(s, client, amount - claimed, claimed);
+            }
+            else e.cash -= amount;
             e.penaltiesToday += amount;
             e.penaltiesTotal += amount;
             AddLedger(ctx, LedgerKind.penalty, -amount, label);
             if (at != null) ctx.fx.Add(new FloatEffect { x = at.Value.x, y = 5, z = at.Value.z, text = $"−${Format.FmtInt(amount)}", tone = FloatTone.bad });
         }
 
-        /// <summary>Credit still available before the bank freezes the account (the run ends below CREDIT_LIMIT).</summary>
-        public static double CreditLeft(GameState s) => s.economy.cash - CREDIT_LIMIT;
+        /// <summary>Credit still available before the bank freezes the account (the run ends below CreditLimit).</summary>
+        public static double CreditLeft(GameState s) => s.economy.cash - CreditLimit(s);
+
+        /// <summary>
+        /// Where the bank freezes the account: CREDIT_LIMIT, and in a career that keeps the real books lower by the invoice
+        /// finance the bank advances on the open invoices not yet overdue (Config/Business BANK). Worked out once a tick.
+        /// </summary>
+        public static double CreditLimit(GameState s)
+        {
+            var b = s?.progress?.business;
+            if (b == null) return CREDIT_LIMIT;
+            if (b.limitTick == s.tick) return b.limit;
+            double backed = 0;
+            foreach (var inv in b.invoices)
+                if (inv.status == InvoiceStatus.open && inv.dueAt != null && s.time <= inv.dueAt.Value) backed += Math.Max(0, inv.Net);
+            b.limitTick = s.tick;
+            b.limit = CREDIT_LIMIT - Math.Floor(backed * Business.BANK.advance);
+            return b.limit;
+        }
 
         public static void Spend(SimContext ctx, double amount, string label, LedgerKind kind = LedgerKind.cost)
         {
             var e = ctx.s.economy;
+            // an investment, for the real books' monthly accounts (written off over a year)
+            if (kind == LedgerKind.purchase && amount > 0) BusinessSystem.Capex(ctx.s, amount);
             e.cash -= amount;
             if (kind == LedgerKind.cost || kind == LedgerKind.fee)
             {

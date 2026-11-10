@@ -26,7 +26,7 @@ namespace WareFlow.Sim.Commands
         {
             var s = S();
             var c = Ctx();
-            string why = HireSystem.HireBlock(s) ?? Blockers.CreditBlocker(Helpers.CreditLeft(s), HIRE.perDay);
+            string why = HireSystem.HireBlock(s) ?? Blockers.CreditBlocker(s, HIRE.perDay);
             if (why != null) return Fail(why);
             int n = NextForkliftNumber(s);
             var L = InitialState.SyncLayoutState(s);

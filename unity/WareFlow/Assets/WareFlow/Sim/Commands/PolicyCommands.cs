@@ -31,7 +31,7 @@ namespace WareFlow.Sim.Commands
             var s = S();
             var m = s.staff?[staffId ?? ""];
             var c = CourseSystem.Find(teaches);
-            string why = CourseSystem.Block(s, m, c) ?? UiModel.Blockers.CreditBlocker(Helpers.CreditLeft(s), CourseSystem.Cost(s, c));
+            string why = CourseSystem.Block(s, m, c) ?? UiModel.Blockers.CreditBlocker(s, CourseSystem.Cost(s, c));
             if (why != null) return Fail(why);
             return Of(CourseSystem.Send(Ctx(), staffId, teaches));
         }

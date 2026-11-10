@@ -150,7 +150,9 @@ namespace WareFlow.Sim.Systems
                 s.staff.Remove(m.id);
                 StaffSystem.PayrollChanged(s);
                 string role = ROLE_LABEL[m.role].ToLowerInvariant();
-                Helpers.Notify(ctx, NotificationSeverity.warning, $"{m.name} has left", $"An Expert {role} gone from the {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift: a rookie takes their place.", null, true, NotificationLink.staff);
+                // (a career that keeps the real books recruits for the post: BusinessStaff.Recruit)
+                string after = Business.On(s) ? "the roster recruits for the post." : "a rookie takes their place.";
+                Helpers.Notify(ctx, NotificationSeverity.warning, $"{m.name} has left", $"An Expert {role} gone from the {SHIFT_BY_ID[m.shift].label.ToLowerInvariant()} shift: {after}", null, true, NotificationLink.staff);
             }
             StaffSystem.SyncRoster(s);
         }

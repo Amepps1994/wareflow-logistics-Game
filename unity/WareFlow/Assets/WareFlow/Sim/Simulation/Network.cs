@@ -42,7 +42,7 @@ namespace WareFlow.Sim
         public static Action<string> onAchievement;
 
         /// <summary>How far into the credit line the company is: 0 in the black, 1 overdrawn, 2 close to the limit.</summary>
-        static int CreditBand(double cash, double margin = 0) => cash >= margin ? 0 : cash - CREDIT_LIMIT >= CREDIT_ALERT_LEFT + margin ? 1 : 2;
+        static int CreditBand(double cash, double limit, double margin = 0) => cash >= margin ? 0 : cash - limit >= CREDIT_ALERT_LEFT + margin ? 1 : 2;
 
         /// <summary>Real seconds a decision has left at this speed (the eased one above 2×; paused counts as 1×).</summary>
         public static double RealSecondsLeft(double simSeconds, int speed) => Math.Ceiling(simSeconds / Math.Max(1, Math.Min(speed, FAST_FORWARD_DECISION_SPEED)));
@@ -80,7 +80,7 @@ namespace WareFlow.Sim
                 sites[id] = new Simulation(st);
             }
             this.activeId = Sites.IsSiteId(activeId) && sites.ContainsKey(activeId) ? activeId : Order().At(0) ?? "southfield";
-            creditAlerted = CreditBand(Active.state.economy.cash);
+            creditAlerted = CreditBand(Active.state.economy.cash, Helpers.CreditLimit(Active.state));
             // one progress record for the company: the most advanced of the saved copies, marked if any copy is
             var best = states[0];
             foreach (var b in states) if (b.progress.xp > best.progress.xp) best = b;
@@ -535,7 +535,7 @@ namespace WareFlow.Sim
             if (c >= need) return;
             foreach (var st in states) st.cashWarnedAt = lead.time;
             var ctx = LeadContext();
-            string credit = c < 0 ? $" {Format.FmtMoney(Helpers.CreditLeft(lead))} of the {Format.FmtMoney(-CREDIT_LIMIT)} credit line is left." : "";
+            string credit = c < 0 ? $" {Format.FmtMoney(Helpers.CreditLeft(lead))} of the {Format.FmtMoney(-Helpers.CreditLimit(lead))} credit line is left." : "";
             Helpers.Notify(
                 ctx,
                 NotificationSeverity.warning,
@@ -554,24 +554,25 @@ namespace WareFlow.Sim
         {
             var lead = Active.state;
             if (lead.gameOver || lead.tutorial.active) return;
-            int band = CreditBand(lead.economy.cash);
+            double limit = Helpers.CreditLimit(lead);
+            int band = CreditBand(lead.economy.cash, limit);
             if (band <= creditAlerted)
             {
                 // back over a threshold only counts once clear of it, so cash hovering at one is told once
-                creditAlerted = Math.Min(creditAlerted, CreditBand(lead.economy.cash, CREDIT_ALERT_MARGIN));
+                creditAlerted = Math.Min(creditAlerted, CreditBand(lead.economy.cash, limit, CREDIT_ALERT_MARGIN));
                 return;
             }
             creditAlerted = band;
             var ctx = LeadContext();
             string left = Format.FmtMoney(Helpers.CreditLeft(lead));
-            string line = Format.FmtMoney(-CREDIT_LIMIT);
+            string line = Format.FmtMoney(-limit);
             // with the rescue loan on and not yet used, the end of the line is the bank's loan instead
             bool rescue = rescueLoan && progress.loan == null;
             string end = rescue ? "where the rescue loan (Settings) steps in, once a career" : "which ends the career";
             if (band == 1)
-                Helpers.Notify(ctx, NotificationSeverity.critical, "Cash is below zero", $"The bank allows {line} of credit and freezes the account at {Format.FmtMoney(CREDIT_LIMIT)}, {end}. {left} of credit is left.", null, true, NotificationLink.performance);
+                Helpers.Notify(ctx, NotificationSeverity.critical, "Cash is below zero", $"The bank allows {line} of credit{(Business.On(lead) ? " (its overdraft and what it advances on your invoices)" : "")} and freezes the account at {Format.FmtMoney(limit)}, {end}. {left} of credit is left.", null, true, NotificationLink.performance);
             else
-                Helpers.Notify(ctx, NotificationSeverity.critical, "Credit line nearly used up", $"{left} of the {line} credit line is left; below {Format.FmtMoney(CREDIT_LIMIT)} the bank {(rescue ? "lends its one rescue loan" : "freezes the account")}. Deliver what you have and cut shifts or crews.", null, true, NotificationLink.performance);
+                Helpers.Notify(ctx, NotificationSeverity.critical, "Credit line nearly used up", $"{left} of the {line} credit line is left; below {Format.FmtMoney(limit)} the bank {(rescue ? "lends its one rescue loan" : "freezes the account")}. Deliver what you have and cut shifts or crews.", null, true, NotificationLink.performance);
         }
 
         /// <summary>Pay out any career goal met since the last check (into the company cash, through the site on screen).</summary>

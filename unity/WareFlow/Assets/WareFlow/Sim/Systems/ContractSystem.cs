@@ -77,7 +77,8 @@ namespace WareFlow.Sim.Systems
             double inPallets = Math.Min(t.inPerDay * InboundPallets(t.pallets), outPallets);
             // off-peak deliveries agreed: a little less a pallet in (OffPeak)
             double rateIn = t.offPeak == true ? t.rateIn * (1 - OFF_PEAK.discount) : t.rateIn;
-            return JsMath.Round(inPallets * rateIn + outPallets * t.rateOut * express);
+            // a contract priced the real way (Config/Business PRICING) adds its fixed daily charge
+            return JsMath.Round(inPallets * rateIn + outPallets * t.rateOut * express + (t.fixedPerDay ?? 0));
         }
 
         /// <summary>XP a day at these terms when every delivery and order is on time (the same pallets as DailyValue).</summary>
@@ -357,6 +358,9 @@ namespace WareFlow.Sim.Systems
             var skus = new List<string>();
             foreach (var k in client.skus) if (Products.Product(k).unlockLevel <= level) skus.Add(k);
             var book = s.contracts;
+            var terms = BuildTerms(s, tier, client, 1);
+            // the real business prices it as a fixed daily charge plus a rate per pallet, at its price list and the client's credit
+            if (Business.On(s)) BusinessSystem.PriceTerms(s, terms, client.name);
             return new ContractOffer
             {
                 id = $"OF-{++book.offerSeq}",
@@ -364,7 +368,7 @@ namespace WareFlow.Sim.Systems
                 category = client.category,
                 skus = skus,
                 destinations = new List<string>(client.destinations),
-                terms = BuildTerms(s, tier, client, 1),
+                terms = terms,
                 tier = tier,
                 expiresAt = s.time + Minutes(Rng.Rand(s, OFFERS.expires[0], OFFERS.expires[1])),
                 renewalOf = null,
@@ -381,8 +385,23 @@ namespace WareFlow.Sim.Systems
             terms.rateOut = JsMath.Round(t.rateOut * RENEWAL.pay);
             // a loyal client (STANDING.loyalFrom terms on target) asks for a longer term
             if (Standing(s.progress, c.client)?.goodTerms >= STANDING.loyalFrom) terms.termDays = Math.Min(STANDING.longestTerm, t.termDays + 1);
+            // the real business: put out to tender, the renewal matches a rival's lower price; otherwise the fixed charge
+            // goes up with the rates, and the whole is indexed to the price list
+            double? cut = BusinessSystem.Retender(s, c);
+            if (cut != null)
+            {
+                terms.rateIn = JsMath.Round(t.rateIn * (1 - cut.Value));
+                terms.rateOut = JsMath.Round(t.rateOut * (1 - cut.Value));
+                BusinessSystem.ScaleFixed(terms, 1 - cut.Value);
+            }
+            else if (Business.On(s))
+            {
+                BusinessSystem.ScaleFixed(terms, RENEWAL.pay);
+                BusinessSystem.RenewTerms(s, terms, c.client);
+            }
             return new ContractOffer
             {
+                rivalCut = cut,
                 id = $"OF-{++s.contracts.offerSeq}",
                 client = c.client,
                 category = c.category,
@@ -411,6 +430,7 @@ namespace WareFlow.Sim.Systems
             t.sla = choice == TermsChoice.strict ? Math.Max(t.sla, OFFER_TERMS.strictSla) : Math.Min(t.sla, OFFER_TERMS.relaxedSla);
             t.rateIn = JsMath.Round(t.rateIn * pay);
             t.rateOut = JsMath.Round(t.rateOut * pay);
+            BusinessSystem.ScaleFixed(t, pay);
             return t;
         }
 
@@ -457,6 +477,7 @@ namespace WareFlow.Sim.Systems
                 offer.counter = yes ? "yes" : "half";
                 t.rateIn = JsMath.Round(t.rateIn * k);
                 t.rateOut = JsMath.Round(t.rateOut * k);
+                BusinessSystem.ScaleFixed(t, k);
                 string pct = Js.S(JsMath.Round((k - 1) * 100));
                 return new ContractResult { ok = true, message = yes ? $"{offer.client} agreed: {pct}% more a pallet." : $"{offer.client} met you half way: {pct}% more a pallet." };
             }
@@ -528,6 +549,9 @@ namespace WareFlow.Sim.Systems
             EndContract(ctx, c, ContractStatus.cancelled);
             return new ContractResult { ok = true, message = $"Cancelled {c.client}: ${Format.FmtInt(fee)} fee. Booked trucks still come." };
         }
+
+        /// <summary>End a running contract now, as the real business does when a client fails or is put on stop: no fee, no reputation.</summary>
+        public static void EndAs(SimContext ctx, Contract c, ContractStatus status) => EndContract(ctx, c, status);
 
         static void EndContract(SimContext ctx, Contract c, ContractStatus status)
         {
@@ -665,8 +689,11 @@ namespace WareFlow.Sim.Systems
                     c.renewalOffered = true;
                     if (c.warnedAt < 0 && !BelowService(c))
                     {
-                        book.offers.Add(RenewalOffer(s, c));
-                        Helpers.Notify(ctx, NotificationSeverity.info, $"{c.client} would like to renew", $"Their contract ends in {Js.S(JsMath.Round(RENEWAL.lead / 60))} h.", null, true, NotificationLink.contracts);
+                        var renewal = RenewalOffer(s, c);
+                        book.offers.Add(renewal);
+                        if (renewal.rivalCut != null)
+                            Helpers.Notify(ctx, NotificationSeverity.warning, $"{c.client} has put its work out to tender", $"A rival warehouse quoted {Js.S(JsMath.Round(renewal.rivalCut.Value * 1000) / 10)}% less. Renew at that price, or let the contract end in {Js.S(JsMath.Round(RENEWAL.lead / 60))} h.", null, true, NotificationLink.contracts);
+                        else Helpers.Notify(ctx, NotificationSeverity.info, $"{c.client} would like to renew", $"Their contract ends in {Js.S(JsMath.Round(RENEWAL.lead / 60))} h.", null, true, NotificationLink.contracts);
                     }
                 }
                 if (s.time >= c.endsAt)

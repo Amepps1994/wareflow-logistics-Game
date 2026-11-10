@@ -253,11 +253,12 @@ namespace WareFlow.Sim.Systems
             double revenue = sh.revenue * fraction;
             if (onTime) revenue *= 1 + ECONOMY.onTimeBonusShare * ResearchSystem.OnTimeBonusFactor(s);
             sh.revenueEarned = JsMath.Round(revenue);
-            Helpers.Earn(ctx, sh.revenueEarned, $"Received {sh.id}", c, XpNote(ShipmentXp(sh, onTime, fraction)));
+            string client = BusinessSystem.ClientOf(s, sh);
+            Helpers.Earn(ctx, sh.revenueEarned, $"Received {sh.id}", c, XpNote(ShipmentXp(sh, onTime, fraction)), client, BizLine.handling, sh.picked);
             if (!onTime)
             {
                 sh.penaltyCharged = JsMath.Round(sh.penalty * fraction);
-                Helpers.Penalize(ctx, sh.penaltyCharged, $"Late unloading {sh.id}");
+                Helpers.Penalize(ctx, sh.penaltyCharged, $"Late unloading {sh.id}", null, client);
             }
             RecordOutcome(ctx, sh, onTime, fraction);
             double lateBy = JsMath.Round(Format.GameMinutes(s.time - sh.deadline));
@@ -305,14 +306,16 @@ namespace WareFlow.Sim.Systems
             revenue *= 1 + tracking;
             sh.revenueEarned = JsMath.Round(revenue);
             var at = new Vec2(LANES.spine.south, LANES.road.z);
-            Helpers.Earn(ctx, sh.revenueEarned, $"Delivered {sh.id}", at, XpNote(ShipmentXp(sh, onTime, fraction)));
+            string client = BusinessSystem.ClientOf(s, sh);
+            Helpers.Earn(ctx, sh.revenueEarned, $"Delivered {sh.id}", at, XpNote(ShipmentXp(sh, onTime, fraction)), client, BizLine.handling, sh.loaded);
             double penalty = 0;
             if (!onTime) penalty += sh.penalty * fraction;
-            penalty += DamageClaims(ctx, sh);
+            double claims = DamageClaims(ctx, sh);
+            penalty += claims;
             if (penalty > 0)
             {
                 sh.penaltyCharged = JsMath.Round(penalty);
-                Helpers.Penalize(ctx, sh.penaltyCharged, onTime ? $"Damage claim {sh.id}" : $"Late delivery {sh.id}");
+                Helpers.Penalize(ctx, sh.penaltyCharged, onTime ? $"Damage claim {sh.id}" : $"Late delivery {sh.id}", null, client, claims);
             }
             RecordOutcome(ctx, sh, onTime, fraction);
             double lateBy = JsMath.Round(Format.GameMinutes(s.time - sh.deadline));
@@ -345,9 +348,10 @@ namespace WareFlow.Sim.Systems
         {
             sh.late = false;
             sh.revenueEarned = JsMath.Round(sh.revenue * (sh.totalPallets != 0 ? (double)sh.loaded / sh.totalPallets : 1));
-            Helpers.Earn(ctx, sh.revenueEarned, $"Collected {sh.id}", new Vec2(LANES.spine.south, LANES.road.z));
+            string client = BusinessSystem.ClientOf(ctx.s, sh);
+            Helpers.Earn(ctx, sh.revenueEarned, $"Collected {sh.id}", new Vec2(LANES.spine.south, LANES.road.z), "", client, BizLine.otherRevenue, sh.loaded);
             sh.penaltyCharged = DamageClaims(ctx, sh);
-            Helpers.Penalize(ctx, sh.penaltyCharged, $"Damage claim {sh.id}");
+            Helpers.Penalize(ctx, sh.penaltyCharged, $"Damage claim {sh.id}", null, client, sh.penaltyCharged);
             string names = string.Join(" and ", sh.lines.Map(l => Products.Product(l.sku).name));
             string body = $"{sh.customer} took {Format.Plural(sh.loaded, "pallet")} of {names}. Handling fee +${Format.FmtInt(sh.revenueEarned)}{ClaimsNote(sh)}";
             // routine unless damaged pallets brought claims
