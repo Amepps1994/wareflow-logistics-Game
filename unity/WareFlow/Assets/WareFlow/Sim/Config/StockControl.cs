@@ -49,7 +49,7 @@ namespace WareFlow.Sim.Config
             public const double hardware = 0.04;
             public const double healthcare = 0.02;
             /// <summary>Grading a returned pallet takes this many times a scan.</summary>
-            public const double gradeFactor = 3;
+            public const double gradeFactor = 2;
             /// <summary>What the client pays a pallet graded.</summary>
             public const double fee = 60;
             /// <summary>The share of a returned pallet's units that are unsellable, from and to.</summary>
@@ -85,6 +85,12 @@ namespace WareFlow.Sim.Config
             public static readonly double[] dueHours = { 6, 12, 24 };
             /// <summary>A count's priority in the job list: behind every other job.</summary>
             public const double priority = 12;
+            /// <summary>
+            /// A location with a variance on record (the inventory mismatch card, left as it was) is recounted at once, as a
+            /// warehouse system locks a location with a variance until it is counted: this priority (just behind a put-away), with
+            /// no wait for a quiet moment. The pallet is not allocated to an order meanwhile.
+            /// </summary>
+            public const double flaggedPriority = 40;
         }
 
         /// <summary>
@@ -112,12 +118,13 @@ namespace WareFlow.Sim.Config
         /// <summary>
         /// The shrinkage allowance (the real books only): the goods a warehouse holds are its clients', and a contract lets a
         /// small share of what it handles go missing (losses found at counts, net of what turns up) before the warehouse pays
-        /// for it. Contracts cite 0.5 to 2% of the inventory's value; this is the tight end, a share of the value of the goods
-        /// received for the client in the month. Settled at each month's end on the client's invoice, at the goods' value.
+        /// for it. Contracts cite 0.5 to 2% of the inventory's value a year; the game's floor loses stock far more often than a real one (an
+        /// inventory mismatch card every few hours), so this is the generous end, a share of the value of the goods received for
+        /// the client in the month. Settled at each month's end on the client's invoice, at the goods' value.
         /// </summary>
         public static class ALLOWANCE
         {
-            public const double share = 0.005;
+            public const double share = 0.015;
         }
 
         /// <summary>

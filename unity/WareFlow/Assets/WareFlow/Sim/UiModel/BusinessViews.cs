@@ -292,7 +292,7 @@ namespace WareFlow.Sim.UiModel
             Line(PnlRow.item, "Fixed charges (space, systems, management)", fixedFees, Tone.good);
             if (other != 0) Line(PnlRow.item, "Other (collections, returns grading)", other, Tone.good);
             Line(PnlRow.item, "Service credits and damage claims", -credits, credits != 0 ? Tone.bad : (Tone?)null, null, "Late work and damaged goods come off the client's invoice; credits on one invoice are capped at a quarter of its charges.");
-            if (shrinkage != 0) Line(PnlRow.item, "Stock losses over the allowance", -shrinkage, Tone.bad, null, "Each client's goods found missing at counts, past half a percent of the goods received for it in the month, charged off its invoice at their value.");
+            if (shrinkage != 0) Line(PnlRow.item, "Stock losses over the allowance", -shrinkage, Tone.bad, null, $"Each client's goods found missing at counts, past {Format.FmtPct(StockControl.ALLOWANCE.share * 100)} of the goods received for it in the month, charged off its invoice at their value.");
             Line(PnlRow.subtotal, "Net revenue", netRevenue, null);
             double floor = G(BizLine.floorWages), onCosts = G(BizLine.onCosts), agency = G(BizLine.agencyWages), recruit = G(BizLine.recruitment), leases = G(BizLine.leases), energy = G(BizLine.energy);
             double direct = floor + onCosts + agency + recruit + leases + energy;

@@ -19,7 +19,7 @@ namespace WareFlow.Game
         {
             var v = StockControlViews.Of(s);
             var cmd = runner.Commands;
-            var body = Ui.Section(c, "Stock control", v.accuracy != null ? $"records {v.accuracy}" : null);
+            var body = Ui.Section(c, "Stock control", v.countsToday > 0 ? Format.Plural(v.countsToday, "count") + " today" : null);
             if (v.accuracy != null)
             {
                 var kvs = new VisualElement();
@@ -30,7 +30,7 @@ namespace WareFlow.Game
             var at = StylePa.Text(v.accuracyText, Theme.FsCaption, Theme.Ink500);
             at.style.marginTop = 2;
             body.Add(at);
-            var gi = StylePa.Text(v.goodsIn, Theme.FsCaption, StylePa.TextInk(v.goodsInTone), 600);
+            var gi = StylePa.Text(v.goodsIn, Theme.FsCaption, v.goodsInTone == Tone.warn ? Theme.Amber700 : Theme.Ink700, 600);
             gi.style.marginTop = 6;
             body.Add(gi);
             if (v.shortShipped != null)
@@ -98,7 +98,7 @@ namespace WareFlow.Game
         /// The batch pictures' steps for this round (HudShotHooks "sim5:…"): "count" (the game runs on until a cycle count is
         /// under way and its forklift is selected), "amber", "red" and "collapse" (a knock to the racking of that grade at the
         /// first loaded rack position, its position selected), "short" (a rack pallet made short and signed for unchecked,
-        /// selected), "countsoff" and "countson". What came of each to the log.
+        /// selected), "countsoff" and "countson", and "scroll" (the open page scrolled to Stock control). What came of each to the log.
         /// </summary>
         void ShotSim5(string arg)
         {
@@ -139,6 +139,10 @@ namespace WareFlow.Game
                     break;
                 case "countson":
                     r = cmd.SetCycleCounts(true);
+                    break;
+                case "scroll":
+                    // the open page scrolled to the Stock control section (a step cannot hold the space in its name)
+                    ShotScrollTo("Stock control");
                     break;
             }
             if (picked != null) Select(new EntityRef(kind, picked));

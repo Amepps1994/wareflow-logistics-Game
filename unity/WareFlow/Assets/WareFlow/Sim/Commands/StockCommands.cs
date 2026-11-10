@@ -59,7 +59,11 @@ namespace WareFlow.Sim.Commands
             var d = Racking.Strike(c, f, L.slots[slot], grade == RackGrade.collapsed ? RackGrade.red : grade);
             if (d == null) return Fail("Nothing came of it.");
             if (grade == RackGrade.collapsed) Racking.Collapse(c, d);
-            else if (d.foundAt == null) Racking.Found(c, d, "Reported by the driver");
+            else if (d.foundAt == null)
+            {
+                d.reported = true;
+                Racking.Found(c, d, "Reported by the driver");
+            }
             s.progress.devToolsUsed = true;
             return Ok($"{d.label}: {d.grade}.");
         }

@@ -192,7 +192,10 @@ namespace WareFlow.Sim.Systems
         {
             var s = ctx.s;
             var L = ctx.L;
-            if (s.tutorial.active || !CountsOn(s)) return;
+            if (s.tutorial.active) return;
+            // a variance on record is recounted at once, counts switched on or off (Recount)
+            Recounts(ctx);
+            if (!CountsOn(s)) return;
             var st = s.stock;
             if (st?.countTask != null)
             {
@@ -236,6 +239,30 @@ namespace WareFlow.Sim.Systems
             st.countsInHour++;
         }
 
+        /// <summary>
+        /// The pallets with a variance on record (the inventory mismatch card, answered or lapsed) get a recount at once
+        /// (COUNT.flaggedPriority), which also keeps them from being allocated to an order meanwhile. One the player had
+        /// written off (its records right again) needs none; one on the move or picked for an order is left (it goes as it is).
+        /// </summary>
+        static void Recounts(SimContext ctx)
+        {
+            var s = ctx.s;
+            var L = ctx.L;
+            foreach (var p in s.pallets.ValuesInPlace)
+            {
+                if (p.flagged != true || !string.IsNullOrEmpty(p.taskId)) continue;
+                if (p.recordedUnits == p.units)
+                {
+                    p.flagged = null;
+                    continue;
+                }
+                if (!(p.loc is PalletInSlot ps) || L.slots[ps.slotId]?.kind != SlotKind.rack || !string.IsNullOrEmpty(p.shipmentId)) continue;
+                // not while its card is still up for an answer
+                if (s.events.Any(e => !e.resolved && e.data.palletId == p.id)) continue;
+                Factories.CreateTask(s, TaskType.recount, new EndpointSlot(ps.slotId), new EndpointSlot(ps.slotId), new TaskOpts { palletId = p.id, priority = COUNT.flaggedPriority });
+            }
+        }
+
         /// <summary>Is this job the system's cycle count (not a recount the player paid for)?</summary>
         public static bool IsCycleCount(GameState s, Task task) => task != null && s.stock?.countTask == task.id;
 
@@ -247,11 +274,14 @@ namespace WareFlow.Sim.Systems
         {
             var s = ctx.s;
             p.countedAt = s.time;
+            // the system's own recount of a variance on record is told as a cycle count is
+            bool flagged = p.flagged == true && task?.priority == COUNT.flaggedPriority;
+            p.flagged = null;
             string uncheckedAt = p.uncheckedAt;
             p.uncheckedAt = null;
             if (diff != 0) Lost(s, p, diff);
-            if (!IsCycleCount(s, task)) return false;
-            var st = s.stock;
+            if (!IsCycleCount(s, task) && !flagged) return false;
+            var st = Of(s);
             // (the job stays the count in hand until its forklift has backed out: BookCount books the next after it)
             st.today.counts++;
             if (diff == 0) return true;

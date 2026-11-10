@@ -24,6 +24,8 @@ namespace WareFlow.Sim
         /// it was signed for unchecked at. Missing otherwise, and once a count or a scan has put its records right.
         /// </summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string uncheckedAt;
+        /// <summary>A count found its records wrong (the inventory mismatch card): the system recounts it once the card is answered, before it can go to an order. Missing otherwise.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? flagged;
         /// <summary>A customer return, still to be graded at the sort scan (Config/StockControl RETURNS); missing otherwise.</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? returns;
     }

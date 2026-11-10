@@ -47,7 +47,7 @@ namespace WareFlow.Sim.Systems
                         ctx,
                         NotificationSeverity.warning,
                         $"Stock losses: {kv.Key}",
-                        $"{kv.Key}'s goods found missing at {s.siteName} in {Weather.MONTHS[Weather.MonthOf(closingDay)]} came to {Format.FmtMoney(cs.lost)}, past its allowance of {Format.FmtMoney(allowance)} ({Format.FmtPct(ALLOWANCE.share * 100)} of the {Format.FmtMoney(cs.received)} of goods received for it). The difference, {Format.FmtMoney(over)}, comes off its invoice. Count at the door and keep the cycle counts going.",
+                        $"{kv.Key}'s goods found missing at {s.siteName} in {Weather.MONTHS[Weather.MonthOf(closingDay)]} came to {Format.FmtMoney(cs.lost)}, past its allowance of {Format.FmtMoney(allowance)} ({Format.FmtPct(ALLOWANCE.share * 100)} of the {Format.FmtMoney(cs.received)} of goods received for it). The difference, {Format.FmtMoney(over)}, comes off its invoice. Grouped storage, IT in the office and the sorting area's scans all make stock go missing less often.",
                         null,
                         false,
                         NotificationLink.finance);

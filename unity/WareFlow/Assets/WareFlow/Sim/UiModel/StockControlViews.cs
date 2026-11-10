@@ -41,6 +41,7 @@ namespace WareFlow.Sim.UiModel
         /// <summary>Cycle counts run here, and what they did today.</summary>
         public bool countsOn;
         public bool countsHere;
+        public int countsToday;
         public string countsText;
         /// <summary>Goods in today: received, unchecked at the door, noted on delivery notes; and pallets shipped short.</summary>
         public string goodsIn;
@@ -74,21 +75,22 @@ namespace WareFlow.Sim.UiModel
             var L = Layout.Site.GetLayout(s);
             var st = s.stock;
             var t = st?.today ?? new StockDay();
-            var v = new StockControlView { countsOn = StockSystem.CountsOn(s), countsHere = true };
+            var v = new StockControlView { countsOn = StockSystem.CountsOn(s), countsHere = true, countsToday = t.counts };
             var (share, pallets, wrong) = StockSystem.Accuracy(s, L);
             if (share != null)
             {
                 v.accuracy = Pct(share.Value);
                 v.accuracyTone = share.Value >= ACCURACY.bestInClass ? Tone.good : share.Value >= ACCURACY.median ? Tone.info : Tone.warn;
+                string where = L.hub ? "in the holding rows" : "in the racks";
                 v.accuracyText = wrong == 0
-                    ? $"Every one of the {Format.Plural(pallets, "pallet")} in the racks matches its records. Best in class is {Pct(ACCURACY.bestInClass)} or better."
-                    : $"{Js.S(pallets - wrong)} of {Format.Plural(pallets, "pallet")} in the racks match their records. Best in class is {Pct(ACCURACY.bestInClass)} or better, the median {Pct(ACCURACY.median)}. A pallet whose records are wrong goes out short, and its customer claims for it.";
+                    ? $"Every one of the {Format.Plural(pallets, "pallet")} of goods {where} matches its records. Best in class is {Pct(ACCURACY.bestInClass)} or better."
+                    : $"{Js.S(pallets - wrong)} of {Format.Plural(pallets, "pallet")} of goods {where} match their records. Best in class is {Pct(ACCURACY.bestInClass)} or better, the median {Pct(ACCURACY.median)}. A pallet whose records are wrong goes out short, and its customer claims for it.";
             }
             else v.accuracyText = L.hub ? "No goods in the holding rows yet." : "No goods in the racks yet.";
             v.countsText = !v.countsOn
                     ? "Cycle counts are off: the records are put right only when a pallet is recounted, or when its customer finds it short."
                     : t.counts == 0
-                        ? $"The system books a count when the floor is quiet: a forklift scans the rack pallet longest uncounted (the fast movers every {Js.S(COUNT.dueHours[0])} hours, the slowest every {Js.S(COUNT.dueHours[2])}), {Js.S(COUNT.perHour)} an hour at most. None yet today."
+                        ? $"The system books a count when the floor is quiet: a forklift scans the pallet of goods longest uncounted (the fast movers every {Js.S(COUNT.dueHours[0])} hours, the slowest every {Js.S(COUNT.dueHours[2])}), {Js.S(COUNT.perHour)} an hour at most. None yet today."
                         : $"{Format.Plural(t.counts, "count")} today{(t.found > 0 ? $", {Js.S(t.found)} put right ({UnitsWord(t.units)})" : ", every one matching its records")}. The system counts when the floor is quiet, {Js.S(COUNT.perHour)} an hour at most.";
             if (t.received > 0)
             {
@@ -109,7 +111,9 @@ namespace WareFlow.Sim.UiModel
                 v.allowance = $"Stock lost this month: {Format.FmtMoney(Math.Max(0, lost))} of {Format.FmtMoney(allowed)} allowed ({Format.FmtPct(ALLOWANCE.share * 100)} of the goods received). Past the allowance, the clients charge it off their invoices at the month's end.";
                 v.allowanceTone = lost > allowed ? Tone.bad : lost > allowed * 0.75 ? Tone.warn : Tone.neutral;
             }
-            v.hint = "A pallet's records come from its advice note unless someone counts it. A dock checker counts at the door; the cycle counts catch what slips through, before an order goes out short.";
+            v.hint = Sorts(L)
+                ? "A pallet's records come from its advice note until someone counts it: here the sorter does at the scan. Counts in the holding rows catch what goes missing after that (the inventory mismatch cards left as they were), before an order goes out short."
+                : "A pallet's records come from its advice note until someone counts it. A dock checker counts at the door; the cycle counts catch what slips through, before an order goes out short.";
             return v;
         }
 

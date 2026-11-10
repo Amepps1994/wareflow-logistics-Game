@@ -182,6 +182,29 @@ namespace WareFlow.Sim.Tests.Sim5
             Assert.Contains(h.s.notifications, n => n.title == $"Cycle count: {p.id} 5 short" && n.read);
         }
 
+        [Fact(DisplayName = "a variance the mismatch card flagged and the player left as it was is recounted at once, and kept from orders meanwhile")]
+        public void FlaggedVarianceRecounted()
+        {
+            var h = Game();
+            Harness.AutoResolve(h);
+            var ev = EventSystem.TriggerEvent(h.Ctx(), EventKind.inventoryMismatch);
+            Assert.NotNull(ev);
+            var p = h.s.pallets[ev.data.palletId];
+            Assert.True(p.flagged);
+            Assert.True(p.recordedUnits > p.units);
+            // while the card is up nothing is booked
+            h.Run(2);
+            Assert.Null(p.taskId);
+            Assert.True(h.cmd.ResolveEvent(ev.id, "ignore").ok);
+            h.Run(2);
+            var task = h.s.tasks[p.taskId];
+            Assert.Equal(TaskType.recount, task.type);
+            Assert.Equal(COUNT.flaggedPriority, task.priority);
+            Assert.True(h.Run(2 * HOUR, () => p.flagged == null), "not recounted");
+            Assert.Equal(p.units, p.recordedUnits);
+            Assert.Contains(h.s.notifications, n => n.title.StartsWith($"Cycle count: {p.id}") && n.read);
+        }
+
         [Fact(DisplayName = "the system counts at most COUNT.perHour an hour, one at a time, and none while counts are switched off")]
         public void CountPace()
         {
@@ -503,7 +526,7 @@ namespace WareFlow.Sim.Tests.Sim5
             var ctx = h.Ctx();
             var cs = StockSystem.ClientStockOf(h.s, "Northgate Retail");
             cs.received = 100000;
-            cs.lost = 900;
+            cs.lost = 2400;
             var small = StockSystem.ClientStockOf(h.s, "Metro Builders");
             small.received = 100000;
             small.lost = 200;
@@ -514,9 +537,9 @@ namespace WareFlow.Sim.Tests.Sim5
             BusinessSystem.SettleShrinkage(ctx, League.LastDay(month), League.LastDay(month) + 1);
             Assert.Null(h.s.stock.losses);
             var inv = BusinessSystem.Draft(h.s, "Northgate Retail");
-            Assert.Equal(900 - 100000 * ALLOWANCE.share, inv.claims, 6);
+            Assert.Equal(2400 - 100000 * ALLOWANCE.share, inv.claims, 6);
             Assert.Equal(0, BusinessSystem.Draft(h.s, "Metro Builders").claims);
-            Assert.Equal(900 - 100000 * ALLOWANCE.share, BusinessSystem.DayLines(h.s).Get(BizLine.shrinkage), 6);
+            Assert.Equal(2400 - 100000 * ALLOWANCE.share, BusinessSystem.DayLines(h.s).Get(BizLine.shrinkage), 6);
             Assert.Equal(0, BusinessSystem.DayLines(h.s).Get(BizLine.detention));
         }
 

@@ -331,6 +331,8 @@ namespace WareFlow.Sim.Systems
                     var p0 = Rng.WeightedPick(s, stored, x => x.sorted == true ? 0.35 : 1);
                     double units = Math.Min(p0.units - 1, Rng.RandInt(s, 5, 12));
                     p0.units -= units; // physical shrinkage; system records still show them
+                    // the warehouse system has the variance on record: left as it is, it recounts the pallet (StockSystem.BookCount)
+                    p0.flagged = true;
                     var pr = Products.Product(p0.sku);
                     double writeOff = JsMath.Round(units * pr.unitValue);
                     var ev = Base(
@@ -343,7 +345,7 @@ namespace WareFlow.Sim.Systems
                         {
                             Opt("recount", $"Recount · ${Format.FmtInt(RecountCost(s))}", OptionTone.primary, "A forklift checks the slot and fixes records", RecountCost(s)),
                             Opt("writeoff", $"Write off · ${Js.S(writeOff)}", OptionTone.neutral, "Adjust records now", writeOff),
-                            Opt("ignore", "Ignore", OptionTone.danger, "Accuracy stays low"),
+                            Opt("ignore", "Ignore", OptionTone.danger, "The system recounts it when a forklift is free"),
                         },
                         "ignore");
                     ev.entity = new EntityRef(EntityKind.pallet, p0.id);
